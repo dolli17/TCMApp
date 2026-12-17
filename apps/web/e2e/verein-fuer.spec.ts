@@ -86,6 +86,13 @@ test.describe("Für im Verein", () => {
     }
   });
 
+  test("Arbeitsdienst nennt das gewählte Kind", async ({ page }) => {
+    await anmelden(page, NUTZER.eltern);
+    await page.goto("/verein/arbeitsdienst");
+    await expect(page.locator(".ad-stand")).toContainText("Stand von Kai");
+    await expect(page.locator(".ad-stand")).not.toContainText(/für dich|Du hast/);
+  });
+
   test("Getränke: Eva ist kein Mitglied, vorgewählt ist Kai", async ({ page }) => {
     await anmelden(page, NUTZER.eltern);
     await page.goto("/verein/getraenke");

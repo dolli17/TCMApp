@@ -1,7 +1,7 @@
 import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { notFound } from "next/navigation";
 import {
-  EVENT_KIND_LABEL, EVENT_KIND_TON, eventBelegungAnteil, eventBelegungText, eventLangeZeit, eventSchluss,
+  EVENT_KIND_LABEL, EVENT_KIND_TON, eventBelegungAnteil, eventBelegungText, eventSchluss,
   eventStatusMarke, eventTagKurz, eventZeitText, formatCents, stundenText, type MitgliedEvent,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -9,11 +9,6 @@ import { vereinPerson } from "@/app/verein/mitglied";
 import { FuerZeile, fuerParameter } from "@/components/FuerZeile";
 import { EventAnmeldung } from "@/components/EventAnmeldung";
 import { VereinSegmente } from "@/components/VereinSegmente";
-
-const TAG = new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Berlin" });
-const UHR = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Berlin" });
-const MON = new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: "Europe/Berlin" });
-const TAGZAHL = new Intl.DateTimeFormat("de-DE", { day: "2-digit", timeZone: "Europe/Berlin" });
 
 /** Ein Symbol links an der Zeile der Eckdaten (Board Veranstaltung). */
 function Zeichen({ d }: { d: string }) {
@@ -29,8 +24,7 @@ export const dynamic = "force-dynamic";
 /**
  * Eine Veranstaltung für Mitglieder (Entwurf Detail)
  *
- * Eckdaten, Belegung als Zahl (keine Namen), Beschreibung und darunter die
- * eigene Anmeldung. Die eigene Gebühr und ihr Stand kommen mit der Zeile aus
+ * Eigene Anmeldung, Eckdaten, Belegung als Zahl und Beschreibung. Die eigene Gebühr und ihr Stand kommen mit der Zeile aus
  * veranstaltungen_fuer_mich (meine_gebuehr_cent, meine_forderung_stand) - so
  * steht da, was auch im Konto steht. Gelesen für die Person unter „Für“
  * (?fuer=, vorgewählt man selbst); an- und abgemeldet wird genau sie.
@@ -55,9 +49,6 @@ export default async function VeranstaltungSeite({
   const anteil = eventBelegungAnteil(e);
   const dienst = e.art === "arbeitseinsatz" && e.stunden != null;
 
-  const start = new Date(e.beginn);
-  const ende = e.ende ? new Date(e.ende) : null;
-  const uhr = `${UHR.format(start)}${ende ? `–${UHR.format(ende)}` : ""} Uhr`;
   const zurueck = `${e.art === "arbeitseinsatz" ? "/verein/arbeitsdienst" : "/verein/veranstaltungen"}${frage ? `?${frage}` : ""}`;
 
   return (
@@ -72,32 +63,34 @@ export default async function VeranstaltungSeite({
           className="event-zurueck"
         />
         <div className="event-titelzeile">
-          <span className={`va-datum-kachel${e.mein_stand === "angemeldet" ? " deins" : ""}`} aria-hidden="true">
-            <small>{MON.format(start).replace(".", "").toUpperCase()}</small>
-            <b>{TAGZAHL.format(start)}</b>
-          </span>
-          <div>
-            <div className="event-marken">
-              <span className={`marke-klein ${EVENT_KIND_TON[e.art]}`}>{EVENT_KIND_LABEL[e.art]}</span>
-              {(e.stand === "abgesagt" || marke.text === "Abgeschlossen") && (
-                <span className={`marke-klein ${marke.ton}`}>{marke.text}</span>
-              )}
-            </div>
-            <h1 className="pagetitle">{e.titel}</h1>
-            <p className="nur-einspaltig">{eventLangeZeit(e.beginn, e.ende)}</p>
+          <div className="event-marken">
+            <span className={`marke-klein ${EVENT_KIND_TON[e.art]}`}>{EVENT_KIND_LABEL[e.art]}</span>
+            {(e.stand === "abgesagt" || marke.text === "Abgeschlossen") && (
+              <span className={`marke-klein ${marke.ton}`}>{marke.text}</span>
+            )}
           </div>
+          <h1 className="pagetitle">{e.titel}</h1>
+          <p>{eventZeitText(e.beginn, e.ende)}</p>
         </div>
       </header>
 
       <div className="event-raster">
+        <div className="event-seite" id="anmeldung">
+          {wahl && (
+            <FuerZeile titel="Anmelden für" personen={wahl.personen} aktiv={wahl.person.id} pfad={`/verein/veranstaltungen/${e.id}`} />
+          )}
+          <EventAnmeldung
+            key={wahl?.person.id ?? "ich"}
+            e={e}
+            jetztIso={jetzt.toISOString()}
+            wartePlatz={platzRes.data ?? null}
+            fuer={wahl?.andere ? wahl.person.id : null}
+            fuerName={wahl?.andere ?? null}
+          />
+        </div>
         <div className="event-haupt">
           <section className="eck-liste" aria-label="Eckdaten">
             <dl>
-              <div>
-                <Zeichen d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2" />
-                <dt className="sr-only">Wann</dt>
-                <dd><b>{TAG.format(start)}</b><small>{uhr}</small><span className="sr-only">{eventZeitText(e.beginn, e.ende)}</span></dd>
-              </div>
               {e.ort && (
                 <div>
                   <Zeichen d="M12 21s-7-6.5-7-12a7 7 0 0 1 14 0c0 5.5-7 12-7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z" />
@@ -127,7 +120,7 @@ export default async function VeranstaltungSeite({
                   <dt className="sr-only">Stunden</dt>
                   <dd>
                     <b>{stundenText(e.stunden!)} Std. Arbeitsdienst</b>
-                    <small>Werden gutgeschrieben, sobald der Vorstand deine Teilnahme bestätigt.</small>
+                    <small>Werden gutgeschrieben, sobald der Vorstand {wahl?.andere ? `die Teilnahme von ${wahl.andere}` : "deine Teilnahme"} bestätigt.</small>
                   </dd>
                 </div>
               )}
@@ -167,26 +160,13 @@ export default async function VeranstaltungSeite({
             <section className="wer-kommt" aria-labelledby="h-wer">
               <h2 id="h-wer">Wer kommt</h2>
               <p>
-                {e.mein_stand === "angemeldet" && <span className="du-kreis" aria-hidden="true">Du</span>}
+                {!wahl?.andere && e.mein_stand === "angemeldet" && <span className="du-kreis" aria-hidden="true">Du</span>}
                 {e.personen} angemeldet
               </p>
             </section>
           )}
         </div>
 
-        <div className="event-seite" id="anmeldung">
-          {wahl && (
-            <FuerZeile titel="Anmelden für" personen={wahl.personen} aktiv={wahl.person.id} pfad={`/verein/veranstaltungen/${e.id}`} />
-          )}
-          <EventAnmeldung
-            key={wahl?.person.id ?? "ich"}
-            e={e}
-            jetztIso={jetzt.toISOString()}
-            wartePlatz={platzRes.data ?? null}
-            fuer={wahl?.andere ? wahl.person.id : null}
-            fuerName={wahl?.andere ?? null}
-          />
-        </div>
       </div>
     </div>
   );

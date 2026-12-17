@@ -5,17 +5,19 @@ import {
 } from "@tcm/core";
 import { ZeilenPfeil } from "@/components/Gruppe";
 
+const DATUM = new Intl.DateTimeFormat("de-DE", { dateStyle: "long", timeZone: "Europe/Berlin" });
+
 /**
  * Eine Veranstaltung als Zeile einer Gruppe (docs/design/ios-stil.md,
  * Abschnitt 2; Gegenstück zu `EventZeile` in iOS): links das Datum als
  * Kalender-Kachel, daneben Titel, Zeit und Ort, darunter Plätze oder Frist.
- * Rechts der eigene Stand - gelb heißt „deins“ - oder bei Arbeitsdiensten die
+ * Darunter der eigene Stand - gelb heißt „deins“ - oder bei Arbeitsdiensten die
  * Stunden, die es gibt.
  */
 export function EventZeile({ e, jetzt, frage = "" }: { e: MitgliedEvent; jetzt: Date; /** etwa „fuer=…“ (FuerZeile) */ frage?: string }) {
   const vorbei = eventVorbei(e, jetzt) || e.stand === "abgesagt";
   const marke = eventMeineMarke(e, jetzt);
-  // Abgesagt steht schon als Marke rechts, nicht noch einmal darunter.
+  // Abgesagt steht schon als Marke, nicht noch einmal darunter.
   const zeile = e.stand === "abgesagt" ? null : eventKartenZeile(e, jetzt);
   return (
     <Link
@@ -24,19 +26,20 @@ export function EventZeile({ e, jetzt, frage = "" }: { e: MitgliedEvent; jetzt: 
     >
       <DatumsKachel beginn={e.beginn} leise={vorbei} />
       <span className="titel">
+        <span className="sr-only">{DATUM.format(new Date(e.beginn))}</span>
         <b>{e.titel}</b>
         <span className="zeit">{eventKartenZeit(e)}</span>
         {zeile && <small>{zeile}</small>}
+        {e.stand === "abgesagt" ? (
+          <span className="neben-marke rot">Abgesagt</span>
+        ) : e.mein_stand === "angemeldet" && marke ? (
+          <span className="dein-marker">{marke.text}</span>
+        ) : marke ? (
+          <span className="neben-marke">{marke.text}</span>
+        ) : e.art === "arbeitseinsatz" && e.stunden && e.stunden > 0 && !vorbei ? (
+          <span className="stunden-marke">+{stundenText(e.stunden)} h</span>
+        ) : null}
       </span>
-      {e.stand === "abgesagt" ? (
-        <span className="neben-marke rot">Abgesagt</span>
-      ) : e.mein_stand === "angemeldet" && marke ? (
-        <span className="dein-marker">{marke.text}</span>
-      ) : marke ? (
-        <span className="neben-marke">{marke.text}</span>
-      ) : e.art === "arbeitseinsatz" && e.stunden && e.stunden > 0 && !vorbei ? (
-        <span className="stunden-marke">+{stundenText(e.stunden)} h</span>
-      ) : null}
       <ZeilenPfeil />
     </Link>
   );
