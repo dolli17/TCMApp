@@ -1475,11 +1475,11 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 }
 
 /* --- Verwaltung: Anträge (Board VwAntraege) ----------------------------------- */
-.antraege-neu { display: grid; gap: 20px; }
+.antraege-neu { container: antraege / inline-size; display: grid; gap: 20px; }
 .antraege-neu > .verwaltung-kopf { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; max-width: none; width: 100%; }
 .antraege-neu > .verwaltung-kopf .pagetitle { font-family: var(--font-display); font-size: 36px; font-weight: 700; letter-spacing: -.02em; }
 .antraege-neu > .verwaltung-kopf .unterzeile { margin: 6px 0 0; color: var(--muted); font-size: 16px; }
-.antrag-raster { display: grid; grid-template-columns: 300px minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+.antrag-raster { display: grid; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; gap: 20px; align-items: start; }
 .antrag-liste.liste-gruppe { list-style: none; margin: 0; padding: 10px; border: 1px solid var(--line); border-radius: 20px; background: var(--surf); display: grid; gap: 2px; }
 .antrag-liste > li { border: 0; }
 .antrag-liste .listenzeile { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: 14px; background: none; text-align: left; font: inherit; cursor: pointer; }
@@ -1502,7 +1502,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .antrag-detail h3 { margin: 0 0 10px; font-size: 16px; font-weight: 700; color: var(--ink); }
 .antrag-angaben { margin: 0 0 20px; padding-bottom: 20px; border-bottom: 1px solid var(--line); display: grid; gap: 10px; }
 .antrag-angaben:last-child { border-bottom: 0; padding-bottom: 0; margin-bottom: 0; }
-.antrag-angaben > div { display: grid; grid-template-columns: 186px minmax(0, 1fr); gap: 12px; font-size: 15px; }
+.antrag-angaben > div { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px; font-size: 15px; }
 .antrag-angaben dt { color: var(--ink-2); }
 .antrag-angaben dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .antrag-entscheidung { padding: 22px; display: grid; gap: 14px; }
@@ -1519,15 +1519,20 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .antrag-entscheidung .tasten { margin: 0; padding-top: 12px; border-top: 1px solid var(--line); display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
 .antrag-entscheidung .tasten kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: 6px; background: var(--chip); font: inherit; font-size: 11px; font-weight: 700; }
 .antrag-entscheidung .tasten kbd + * { margin-right: 8px; }
-@media (max-width: 1279px) {
+/* Die Akte braucht mindestens 500 px für Beschriftung und Wert. */
+@container antraege (width < 1140px) {
+  .antrag-liste.liste-gruppe { max-height: 50vh; overflow-y: auto; }
+}
+@container antraege (780px <= width < 1140px) {
   .antrag-raster { grid-template-columns: 260px minmax(0, 1fr); }
+  .antrag-liste { grid-row: span 2; }
   .antrag-entscheidung { grid-column: 2; }
 }
-.antrag-raster { grid-template-columns: 260px minmax(0, 1fr) 300px; }
+@container antraege (width >= 1140px) {
+  .antrag-raster { grid-template-columns: 280px minmax(0, 1fr) 320px; }
+}
 .antrag-entscheidung label.antrag-feld { display: grid; width: 100%; box-sizing: border-box; height: auto; min-height: 0; margin: 0; padding: 8px 14px; background: var(--surf); border: 1px solid var(--line-2, #CBD5E1); border-radius: 14px; }
 .antrag-entscheidung label.antrag-feld > :is(input, select) { width: 100%; height: 28px; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: 16px; color: var(--ink); appearance: auto; }
-.antrag-kopf h2 { overflow-wrap: anywhere; }
-.antrag-angaben > div { grid-template-columns: 170px minmax(0, 1fr); }
 .antrag-entscheidung, .antrag-entscheidung form > *, .antrag-entscheidung > div > * { min-width: 0; }
 .antrag-entscheidung .beschreibung { overflow-wrap: anywhere; }
 .antrag-entscheidung label.antrag-feld > span { position: static; transform: none; opacity: 1; }

@@ -82,7 +82,7 @@ export default async function AntraegeSeite({ searchParams }: { searchParams: Pr
         ))}
       </nav>
 
-      <AntragsAkte key={`${wert}:${auswahl?.antrag_id ?? ""}`} filter={wert} antraege={antraege} akte={akte} beitragsarten={beitragsarten} alleArten={alleArten} />
+      <AntragsAkte key={wert} filter={wert} antraege={antraege} akte={akte} beitragsarten={beitragsarten} alleArten={alleArten} />
     </div>
   );
 }
