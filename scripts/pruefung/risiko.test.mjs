@@ -31,6 +31,8 @@ const FAELLE = [
   // Rot: Migrationen
   [["supabase/migrations/20261202000000_x.sql"], "rot"],
   [["apps/web/src/app/page.tsx", "supabase/migrations/x.sql"], "rot"],
+  [["AGENTS.md"], "rot"],
+  [["apps/ios/AGENTS.md"], "rot"],
   [["CLAUDE.md"], "rot"],
   [["apps/ios/CLAUDE.md"], "rot"],
   [["docs/pruefung.md"], "rot"],

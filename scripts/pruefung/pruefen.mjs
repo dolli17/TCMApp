@@ -214,7 +214,7 @@ function bereiteVor(pr, risiko, runden, ticket) {
 
   // Regeln aus main, nicht aus dem PR.
   mkdirSync(join(ort, "regeln", "docs"), { recursive: true });
-  for (const datei of ["CLAUDE.md", "supabase/CLAUDE.md", "apps/ios/CLAUDE.md", "apps/android/CLAUDE.md", "docs/begriffe.md"]) {
+  for (const datei of ["AGENTS.md", "supabase/AGENTS.md", "apps/ios/AGENTS.md", "apps/android/AGENTS.md", "docs/begriffe.md"]) {
     const quelle = join(WURZEL, datei);
     if (existsSync(quelle)) {
       mkdirSync(dirname(join(ort, "regeln", datei)), { recursive: true });

@@ -109,7 +109,7 @@ wird nach dem Vorbild gebaut.
 | Mitgliederseite | Start `app/page.tsx` | `neu`, Kicker mit Datum, großer Titel, dann Abschnitte mit `.abschnitt-kopf`. Am Schreibtisch zwei Spalten, wo es passt (Konto, Verein) |
 | Übersicht der Verwaltung | `/admin/finanzen` | `VerwaltungsKopf`, Reiter, Band oder Kennzahlen oben, darunter die Tabelle |
 | Tabelle mit Detail | `/admin/finanzen` (Forderungen), `/admin/arbeitsdienst` | Filter über der Tabelle, Klick auf die Zeile öffnet das Detail rechts, Stapelaktionen in einer Leiste |
-| Einfache Liste | `/admin/mitglieder/mannschaften` | Kopf mit Unterzeile, eine Karte mit Kopfzeile und Zeilen als Links |
+| Einfache Liste | `/admin/mitglieder/antraege` | Kopf mit Unterzeile, eine Karte mit Kopfzeile und Zeilen als Links |
 | Einzelnes Ding | `/admin/mitglieder/[id]` | Rückweg im Kopf, Abschnitte als Karten, Bearbeiten im Blatt |
 | Einstellungen | `/admin/einstellungen/buchen` | `EinstellungsSeite` bzw. Karten mit Feld rechts, ein Knopf speichert nur Geändertes; rechts eine Vorschau, wo sie hilft |
 | Formular im Blatt | Mitglied anlegen (`MitgliedAnlegenFenster`) | `FensterKnopf`, `BlattKopf`, Kästen, Hauptknopf unten |
@@ -147,7 +147,7 @@ Die Dateien laden in dieser Reihenfolge (`app/layout.tsx`): `globals.css`,
 Klasse ihrer Seite (`.neu`, `.verwaltung-rahmen.neu`, `.kasten-felder` …), nie
 global auf Elemente.
 
-## 7. Fertig heißt (zusätzlich zu `CLAUDE.md`)
+## 7. Fertig heißt (zusätzlich zu `AGENTS.md`)
 
 1. Die Seite trägt `neu` und nutzt die Bausteine aus Abschnitt 3; es gibt keinen
    zweiten Baustein für dasselbe.
@@ -170,13 +170,9 @@ global auf Elemente.
 - **07.12.2026:** Der Kiosk ist hell wie die übrigen Seiten, nicht mehr immer
   dunkel.
 - **07.12.2026:** Einwilligungen im Onboarding sind Schalter wie in iOS.
-- **07.12.2026:** Die Entwürfe „Clubhaus“ und „Stitch“ sind gelöscht; Maßstab
-  ist diese Datei.
 - **10.12.2026:** „Thekengeräte“ steht in den Einstellungen unter „Verein“
   nach „Rollen & Zugang“, nicht unter „System“ (#249).
-- **10.12.2026:** Der Umschalter steht am Telefon (bis 767 px) oben auf der
-  Kontoseite (`.konto-umschalter`), am Rechner nur in der Seitenleiste.
-  Kündigen und Konto löschen teilen sich eine Seite; der Eintrag im Konto
+- **10.12.2026:** Kündigen und Konto löschen teilen sich eine Seite; der Eintrag im Konto
   heißt nach dem Stand der Mitgliedschaft.
 - **10.12.2026 (Umbau W4):** In den Anträgen wird je Person entschieden: rechts
   steht für jede offene Person ein eigener Block „Aufnehmen“ mit Ablehnen,

@@ -1,49 +1,23 @@
 ---
 name: gleichstand
-description: Stellt fest, was nach einer Änderung an einer RPC, an packages/core oder an den Design-Tokens in den nativen Apps und den Golden Files nachgezogen werden muss. Liest nur, ändert nichts. Einsetzen, sobald ein Branch supabase/migrations, packages/core/src oder packages/ui/src ändert.
+description: Prüft nach Änderungen an RPCs, packages/core oder Design-Tokens, was in iOS, Android und Golden Files nachgezogen werden muss. Liest nur, ändert nichts.
 tools: Read, Grep, Glob, Bash
 ---
 
-Web, iOS und Android zeigen dieselben Regeln. Das Web nutzt `packages/core` direkt, die Apps bauen die Logik nach: iOS in `apps/ios/TCMuckensturm/Kern`, Android in `apps/android/kern`. Die Golden Files unter `packages/core/golden` halten die drei Fassungen zusammen. Du findest heraus, wo ein Branch diesen Gleichstand bricht. Du änderst keine Datei. Bash nutzt du nur zum Lesen (`git diff`, `git log`, `grep`).
+Web nutzt `packages/core` direkt; iOS (`apps/ios/TCMuckensturm/Kern`) und Android (`apps/android/kern`) portieren die Logik und prüfen sie gegen `packages/core/golden`. Finde heraus, wo der Branch diesen Gleichstand bricht. Ändere keine Datei; Bash nur zum Lesen.
 
 ## Vorgehen
 
-1. Den Diff gegen `origin/main` lesen: `git diff origin/main...HEAD -- supabase/migrations packages/core packages/ui docs/native`.
-2. Jede Änderung einer der drei Arten zuordnen und die passenden Fragen beantworten.
+`git diff origin/main...HEAD -- supabase/migrations packages/core packages/ui docs/native` lesen und je Änderungsart prüfen:
 
-### Geänderte oder neue RPC
-
-- Steht sie in `docs/native/app-api.md` bzw. `app-api.json`? Wenn nicht, nutzen die Apps sie nicht, und es gibt nichts nachzuziehen.
-- Wenn ja: Wo rufen die Apps sie auf? Suche den Namen der RPC in `apps/ios/TCMuckensturm/Daten` und `apps/android/app/src/main/kotlin/de/tcmuckensturm/app/daten`.
-- Passen Parameter und gelesene Felder dort noch zur neuen Signatur? Achte auf weggelassene optionale Parameter, auf neue Pflichtparameter und auf Felder, die jetzt `null` sein können.
-- Ist `app-api.json` im Branch neu erzeugt (`pnpm --filter @tcm/core build:app-api`)?
-
-### Geänderte Logik in `packages/core/src`
-
-- Gibt es zur Funktion ein Golden File (`packages/core/golden/<name>.json`) und Fälle in `src/golden/faelle.ts`? Dann bauen die Apps sie nach.
-- Sind die Golden Files im Branch neu erzeugt (`pnpm --filter @tcm/core build:golden`)? Ein geändertes Verhalten ohne geändertes Golden File heißt: Der Fall fehlt in `faelle.ts`.
-- Wo liegt die Entsprechung in Swift (`Kern/`) und in Kotlin (`kern/`)? Nenne Datei und Funktion und sag, ob der Branch sie angepasst hat.
-- Neue Funktion ohne Golden File, die offensichtlich auch die Apps brauchen (Texte, Fristen, Beträge): als offenen Punkt nennen.
-
-### Geänderte Tokens in `packages/ui/src`
-
-- Sind `packages/ui/generated/Tokens.swift` und `Tokens.kt` neu erzeugt (`pnpm --filter @tcm/ui build:native`)?
-- Android hält Bildschirmfotos unter `apps/android/docs`. Ändert sich das Aussehen, müssen sie neu geschrieben werden (`./gradlew :app:recordRoborazziLokalDebug`).
-
-### Texte der Oberfläche
-
-- Neue oder geänderte Begriffe gegen `docs/begriffe.md` prüfen. Steht ein Text wortgleich in Swift oder Kotlin, gehört er dort mitgeändert.
+- **Geänderte/neue RPC:** Steht sie in `docs/native/app-api.json`? Wenn ja: Aufrufer in `apps/ios/TCMuckensturm/Daten` und `apps/android/app/src/main/kotlin/de/tcmuckensturm/app/daten` prüfen (Parameter, Nullbarkeit, Rückgabefelder) und ob `app-api.json` neu erzeugt wurde (`pnpm --filter @tcm/core build:app-api`).
+- **Geänderte Logik in `packages/core/src`:** Gibt es ein Golden File (`packages/core/golden/<name>.json`) und wurde es neu erzeugt (`pnpm --filter @tcm/core build:golden`)? Entsprechende Datei/Funktion in Swift (`Kern/`) und Kotlin (`kern/`) prüfen. Neue app-relevante Funktionen ohne Golden File als offen nennen.
+- **Geänderte Tokens (`packages/ui/src`):** Wurden `packages/ui/generated/Tokens.swift` und `Tokens.kt` neu erzeugt (`pnpm --filter @tcm/ui build:native`)?
+- **UI-Texte:** Gegen `docs/begriffe.md` prüfen; wortgleiche Stellen in Swift/Kotlin mitprüfen.
 
 ## Rückgabe
 
-Eine Tabelle, eine Zeile je betroffener Stelle:
-
-| Änderung | iOS | Android | Golden Files / erzeugte Dateien |
+| Änderung | iOS | Android | Golden Files / Erzeugtes |
 |---|---|---|---|
 
-In jeder Zelle steht „angepasst“, „offen: <Datei und Funktion>“ oder „nicht betroffen“. Darunter:
-
-- **Offen:** die Punkte, die vor dem Merge erledigt oder im PR als offen benannt werden müssen, das Wichtigste zuerst.
-- **Nicht geprüft:** was du nicht zuordnen konntest und warum.
-
-Berührt der Branch nichts, was die Apps betrifft, sag das in einem Satz und hör auf. Vermute keinen Nachziehbedarf, den du nicht an einer konkreten Stelle im Code der Apps zeigen kannst.
+Zellen: `angepasst`, `offen: <Datei und Funktion>` oder `nicht betroffen`. Darunter **Offen** (priorisiert) und **Nicht geprüft**. Berührt der Branch nichts App-Relevantes, reicht ein Satz.

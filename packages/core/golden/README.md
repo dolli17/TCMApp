@@ -2,8 +2,6 @@
 
 Eingabe und erwartete Ausgabe der Rechenlogik aus `@tcm/core`, die die App benutzt. Die nativen Apps (Swift, Kotlin) portieren diese Funktionen und prüfen ihre Portierung gegen genau diese Dateien. So rechnen Web, iOS und Android dasselbe, ohne dass jemand die Regeln ein zweites Mal aus dem Code abschreiben muss.
 
-Fahrplan des Umzugs: [`docs/native-apps.md`](../../../docs/native-apps.md).
-
 ## Format
 
 Eine Datei je Funktion, `<funktion>.json`, als Liste:
