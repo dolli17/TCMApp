@@ -73,7 +73,9 @@ test.describe("Formularfelder im iOS-Stil (TCM-54)", () => {
       await expect(beginn).toHaveCSS("color", await token(page, "--muted"));
       await page.getByLabel("Beginn", { exact: true }).fill("2026-12-18T18:30");
       await istDatumswert(beginn, "18.12.2026");
-      // Die Uhrzeit ist ein sichtbares natives Feld (Safari hat kein Auswahlfenster dafür).
+      // Deutsche Anzeige, beim Bearbeiten das native Feld für Safari.
+      await istDatumswert(gruppe.locator("label", { hasText: "Beginn" }).locator(".kapsel-zeit"), "18:30");
+      await page.getByLabel("Uhrzeit Beginn").focus();
       await expect(page.getByLabel("Uhrzeit Beginn")).toHaveValue("18:30");
       await expect(page.getByLabel("Uhrzeit Beginn")).toHaveCSS("opacity", "1");
       await expect(beginn).toHaveCSS("color", await token(page, "--ink"));

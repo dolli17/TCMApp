@@ -67,9 +67,14 @@ test.describe("Lesbarkeit und Bedienung (TCM-90)", () => {
     // Genau „Beginn“: das Label des Anmeldeschlusses sagt „bis zum Beginn“.
     const kasten = page.locator("label").filter({ has: page.getByText("Beginn", { exact: true }) });
     await expect(kasten.locator(".kapsel-feld:not(.kapsel-zeit)")).toHaveAttribute("data-wert", "18.12.2026");
-    // Sichtbar und groß genug zum Tippen.
+    // Beim Bearbeiten bleibt auch für eine native AM/PM-Anzeige Platz.
+    await zeit.focus();
     await expect(zeit).toHaveCSS("opacity", "1");
     expect((await zeit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(await zeit.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await zeit.blur();
+    await expect(kasten.locator(".kapsel-zeit")).toHaveAttribute("data-wert", "20:15");
+    await expect(zeit).toHaveCSS("opacity", "0");
   });
 
   test("Notiz für den Vorstand ist im Dunkeln lesbar", async ({ page }) => {

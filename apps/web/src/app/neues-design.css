@@ -46,7 +46,7 @@ a.marke-neu:hover { text-decoration: none; color: var(--ink); }
 
 /* --- Rahmen: Glocke als Kreis, Zahl in blau --------------------------------- */
 .glocke {
-  width: 48px; height: 48px; border-radius: 50%;
+  width: var(--glocken-groesse); height: var(--glocken-groesse); border-radius: 50%;
   background: var(--chip); color: var(--ink);
 }
 .glocke:hover { background: var(--surf-3); }
@@ -62,22 +62,31 @@ a.marke-neu:hover { text-decoration: none; color: var(--ink); }
 body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
 
 /* Die Glocke steht in der Zeile des Titels, nicht darüber. */
-.inhalt:has(.neu) { position: relative; max-width: none; }
+.inhalt {
+  --glocken-groesse: calc(var(--size-zeile) + var(--space-xs));
+  --glocken-platz: calc(var(--glocken-groesse) + var(--space-m));
+}
+.inhalt:has(.neu) { position: relative; min-width: 0; max-width: none; }
 .inhalt:has(.neu) .seitenkopf {
-  position: absolute; top: 16px; right: var(--space-rand); margin: 0; z-index: 2;
+  position: absolute; top: var(--space-gruppen-rand); right: var(--space-rand); margin: 0; z-index: 2;
 }
 @media (min-width: 768px) {
-  .inhalt:has(.neu) { padding: 40px clamp(20px, 4vw, 56px) 56px; }
-  .inhalt:has(.neu) .seitenkopf { top: 40px; right: clamp(20px, 4vw, 56px); }
+  .inhalt:has(.neu) {
+    --glocken-platz: calc(var(--glocken-groesse) + var(--space-gruppen-rand));
+    --seitenrand: clamp(var(--space-rand), 4vw, 56px);
+    padding: 40px var(--seitenrand) 56px;
+  }
+  .inhalt:has(.neu) .seitenkopf { top: 40px; right: var(--seitenrand); }
 }
 
 /* .inhalt h1.pagetitle aus ios-stil.css ist spezifischer, daher hier ebenso */
 .neu .pagetitle,
 .inhalt .neu h1.pagetitle {
-  margin: 0; font-family: var(--font-display); font-size: 34px; font-weight: 700;
+  min-width: 0; hyphens: auto; overflow-wrap: anywhere;
+  margin: 0; font-family: var(--font-display); font-size: var(--font-size-rolle-grosser-titel); font-weight: 700;
   line-height: 1.05; letter-spacing: -.02em;
 }
-@media (min-width: 768px) { .neu .pagetitle, .inhalt .neu h1.pagetitle { font-size: 44px; } }
+@media (min-width: 768px) { .neu .pagetitle, .inhalt .neu h1.pagetitle { font-size: var(--font-size-hero); } }
 
 .kicker-datum {
   margin: 0 0 6px; font-family: var(--font-display); font-size: 13px; font-weight: 600;
@@ -86,7 +95,7 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
 
 /* Abschnitt: fetter Titel links, blauer Verweis rechts */
 .neu .abschnitt-kopf {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-m);
 }
 .neu .abschnitt-kopf h2 {
   margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 700; color: var(--ink);
@@ -94,7 +103,12 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
 @media (min-width: 768px) { .neu .abschnitt-kopf h2 { font-size: 22px; } }
 .neu .abschnitt-kopf .kopf-zusatz { font-weight: 500; color: var(--muted); }
 .neu .kopf-verweis {
+  min-width: var(--size-zeile); min-height: var(--size-zeile); justify-content: flex-end;
   font-family: var(--font-text); font-size: 15px; font-weight: 500; color: var(--blue-ink);
+}
+
+.neu .kopf-verweis:focus-visible, .segtoggle > :is(a, button):focus-visible {
+  outline: 2px solid var(--blue-ink); outline-offset: 2px;
 }
 
 .neu .leerzustand {
@@ -137,7 +151,7 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
 }
 @media (min-width: 768px) { .home.neu { gap: 32px; } }
 /* Rechts steht die Glocke; der Gruß bricht vorher um. */
-.home.neu .home-kopf { margin: 0; padding-right: 60px; }
+.home.neu .home-kopf { margin: 0; padding-right: var(--glocken-platz); }
 
 .home.neu .home-spalten {
   display: flex; flex-wrap: wrap; gap: 28px 40px; align-items: flex-start;
@@ -329,17 +343,16 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
 /* Kopf: Titel links, Segment rechts; rechts daneben steht die Glocke. */
 .neu .plaetze-kopf {
   display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
-  gap: 12px 16px; margin: 0; padding-right: 60px;
+  gap: var(--space-m) var(--space-gruppen-rand); margin: 0; padding-right: var(--glocken-platz);
 }
 .neu .kopf-text { min-width: 0; }
 .neu .plaetze-kopf .unterzeile { margin: 6px 0 0; font-size: 16px; color: var(--muted); }
 .neu .plaetze-kopf .plan-hinweis { margin: 2px 0 0; font-size: 14px; color: var(--muted); }
 @media (max-width: 767px) {
   .neu .plaetze-kopf { padding-right: 0; align-items: stretch; }
-  .neu .kopf-text { padding-right: 60px; }
+  .neu .kopf-text { padding-right: var(--glocken-platz); }
   .neu .plaetze-kopf .plan-segmente { flex: 1 1 100%; }
 }
-@media (min-width: 768px) { .neu .plaetze-kopf { padding-right: 64px; } }
 
 /* Segment: graue Schiene, die Wahl als weiße Kapsel */
 .neu .plan-segmente {
@@ -650,7 +663,7 @@ body .neu .plan-segmente a[aria-current="page"] {
 
 /* Eine Veranstaltung: Titel groß, Anmeldung rechts mitlaufend */
 .veranstaltung-mitglied.neu { max-width: 1180px; margin: 0 auto; }
-.veranstaltung-mitglied.neu .event-kopf { padding-right: 60px; }
+.veranstaltung-mitglied.neu .event-kopf { padding-right: var(--glocken-platz); }
 .inhalt .veranstaltung-mitglied.neu .event-kopf h1.pagetitle { margin: 12px 0 4px; }
 @media (min-width: 1024px) {
   .veranstaltung-mitglied.neu .event-raster {
@@ -711,7 +724,7 @@ body .neu .plan-segmente a[aria-current="page"] {
   display: flex; flex-direction: column; gap: 16px;
 }
 @media (min-width: 768px) { .konto-unterseite.neu { gap: 24px; } }
-.konto-unterseite.neu .unterseite-kopf { padding-right: 60px; }
+.neu .unterseite-kopf { padding-right: var(--glocken-platz); }
 .konto-unterseite.neu .gruppen-abschnitt ~ .gruppen-abschnitt { margin-top: 0; }
 .konto-unterseite.neu .gruppe { margin-bottom: 0; }
 
@@ -781,14 +794,17 @@ body .neu .plan-segmente a[aria-current="page"] {
 }
 .verwaltung-suche-treffer button:hover { background: var(--surf-2); }
 /* In der Verwaltung keine Glocke im Kopf (Board Verwaltung). */
-@media (min-width: 1024px) { .huelle:has(.verwaltung-menue) .seitenkopf .glocke { display: none; } }
+@media (min-width: 1024px) {
+  .huelle:has(.verwaltung-menue) .seitenkopf .glocke { display: none; }
+  .huelle:has(.verwaltung-menue) .inhalt { --glocken-platz: 0px; }
+}
 
 .verwaltung-handy { display: none; }
 @media (max-width: 1023px) {
   .verwaltung-handy {
     display: flex; flex-direction: column; gap: 12px; max-width: 520px; margin: 0 auto; padding: 8px 0 24px;
   }
-  .verwaltung-handy h1 { margin: 0 0 4px; padding-right: 60px; }
+  .verwaltung-handy h1 { margin: 0 0 4px; padding-right: var(--glocken-platz); }
   .verwaltung-handy p { margin: 0; font-size: 16px; line-height: 1.5; color: var(--ink-2); }
   .verwaltung-handy .knopfreihe { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
   .verwaltung-rahmen:not(.ueberall) { display: none; }
@@ -798,7 +814,7 @@ body .neu .plan-segmente a[aria-current="page"] {
 .verwaltung-rahmen.neu { max-width: 1240px; margin: 0 auto; }
 .verwaltung-rahmen.neu .verwaltung-kopf {
   display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
-  gap: 12px 16px; padding-right: 64px; margin-bottom: 24px;
+  gap: var(--space-m) var(--space-gruppen-rand); padding-right: var(--glocken-platz); margin-bottom: 24px;
 }
 .inhalt .verwaltung-rahmen.neu h1.pagetitle { font-size: 36px; letter-spacing: -.02em; }
 .verwaltung-rahmen.neu .verwaltung-kopf .unterzeile { margin: 6px 0 0; font-size: 16px; color: var(--muted); }
@@ -852,6 +868,12 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
   background: var(--surf); color: var(--ink); box-shadow: 0 1px 3px rgba(10, 22, 36, .12);
 }
 
+@media (max-width: 767px) {
+  .neu .segtoggle > :is(a, button), .verwaltung-rahmen.neu .bereich-segmente a {
+    min-height: var(--size-zeile);
+  }
+}
+
 /* Kurzform im Raster nur am Rechner */
 .plaetze.neu .beleg .kurz { display: none; }
 
@@ -865,8 +887,6 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
 @media (min-width: 1024px) {
   .plan-gross { display: revert; }
   .plan-klein { display: none !important; }
-
-  .neu .plaetze-kopf h1.pagetitle { font-size: 44px; }
 
   .plaetze.neu .plan-leiste { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; flex-wrap: wrap; }
   .plaetze.neu .plan-leiste .tag-wahl { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; }
@@ -1640,7 +1660,7 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
 .einstellungen-gruppe a[aria-current="page"] { background: var(--blue-soft); color: var(--blue-ink); font-weight: 600; }
 .einstellungen-inhalt { padding: 32px 48px 56px; min-width: 0; }
 .einstellungen-seite { max-width: 1180px; display: flex; flex-direction: column; gap: 24px; }
-.einstellungen-kopf { padding-right: 64px; display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.einstellungen-kopf { padding-right: var(--glocken-platz); display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .einstellungen-kopf .kopf-aktionen { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .einstellungen-kopf .brotkrumen { margin: 0 0 4px; font-size: 14px; color: var(--muted); }
 .einstellungen-kopf .brotkrumen a { color: var(--blue-ink); text-decoration: none; font-weight: 500; }
@@ -2230,7 +2250,6 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .einstellungen-inhalt .matrix-karte { border: 0 !important; border-radius: 0 0 24px 24px !important; margin: 0 !important; }
 
 /* --- Konto mit Reitern (Boards Konto, Profil, Abrechnung, Mannschaft) -------- */
-.konto-reiter-kopf .pagetitle { margin: 0; font-family: var(--font-display); font-size: 44px; font-weight: 700; line-height: 1.05; color: var(--ink); letter-spacing: -.02em; }
 @media (max-width: 1023px) {
   .konto-segmente { display: none !important; }
   .konto-unterseite.neu > .konto-reiter-kopf { display: none; }
