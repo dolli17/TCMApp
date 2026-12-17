@@ -1,6 +1,6 @@
 ---
 name: council
-description: Trigger this if the user says 'council'.
+description: Three-provider review council. Run automatically before filing or merging features, database migrations, or larger changes (feature/*, supabase/migrations/*), or whenever the user says "council".
 ---
 
 # Council

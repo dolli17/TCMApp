@@ -15,7 +15,7 @@ Vereins-App des TC Muckensturm (Plätze, Getränke, Beiträge/SEPA, Veranstaltun
 | `tools/import` | Import aus eBuSy |
 | `docs` | `begriffe.md` (UI-Texte), `design/` (Web & iOS-Stil), `native/` (App-API), `pruefung.md` (PR-Prüfer), `goLive.md` (Prod-Checkliste) |
 
-Supabase-Skills: `npx skills add supabase/agent-skills` (`skills-lock.json`). Projekt-Skills liegen unter `.claude/skills/` (u. a. `webdesign/SKILL.md`).
+Skills liegen unter `.agents/skills/` (alle LLMs erkennen sie automatisch). Externe Supabase-Skills bei Bedarf via `npx skills add supabase/agent-skills` (`skills-lock.json`).
 
 ## Befehle
 
@@ -29,14 +29,17 @@ Supabase-Skills: `npx skills add supabase/agent-skills` (`skills-lock.json`). Pr
 ## Arbeitsweise
 
 - **Git & PRs:** Details in `CONTRIBUTING.md`. Immer ein Branch `feature/…`, `fix/…` oder `chore/…` ab `origin/main` (in Cloud-Sitzungen gilt der vorgegebene Branch-Name), ein Thema je PR, nie direkt auf `main` oder `production` pushen. Auf eigenen Arbeits-Branches ist Rebase auf `origin/main` mit `git push --force-with-lease` ebenso erlaubt wie `git merge origin/main` (die PR-Prüfung zählt frühere Runden auch über Force-Pushes hinweg).
-- **Merge & Prüfung:** Standard ist, den PR bis zu grüner CI und grünen Prüfern zu begleiten (`babysit-pr` / `watch_pull_request`, kein manuelles `sleep`-Polling) und ihn nicht eigenmächtig zu mergen (bzw. Auto-Merge zu nutzen, sofern im Repo aktiv). Nur auf ausdrückliches **`full send`** des Nutzers darf der Agent nach grüner CI und grünen Pflicht-Prüfern selbst per `gh pr merge <n> --squash` mergen (niemals `--admin`, niemals nach `production`). Rote PRs (Migrationen, `feature/…`, >1000 Zeilen, rote Pfade) bleiben durch GitHub gesperrt, bis Lucas `/freigabe <sha>` gibt – weder `full send` noch ein anderer Skill darf `needs-human` oder rote Freigaben ignorieren.
-- **PR-Stil & Kommentare:** Problem zuerst, kurz und konkret; bei Linear-Tickets `Fixes TCM-…` / `Part of TCM-…` und ggf. `Offen` nennen. GitHub-Kommentare von Agents klar mit Modell und Nutzer kennzeichnen (z. B. `leaving-pr-comments`), kurz und faktenbasiert.
+- **Pflicht-Review vor PR / Merge (gestaffelt über `.agents/skills/`):**
+  - **Kleine Fixes & Aufräumen** (`fix/…`, `chore/…` ohne Migration): immer **`sol-loop`** (`.agents/skills/sol-loop/SKILL.md`) ausführen.
+  - **Features, Migrationen & größere Änderungen** (`feature/…`, `supabase/migrations/`, Querschnitts-Änderungen): immer **`council`** (`.agents/skills/council/SKILL.md`, 3 Modelle verschiedener Anbieter) ausführen und die Council-Tabelle in die PR-Beschreibung aufnehmen.
+  - **Reine Doku-PRs:** kein lokales Multi-Modell-Review nötig.
+- **GitHub-Prüfung & Merge:** Nach grüner CI (`verify`, `e2e`) prüft Claude auf GitHub (Check `pruefung`, `docs/pruefung.md`) und sperrt **nur bei echten blockierenden Befunden** (keine Pfad-Sperren). Standard ist, den PR per `babysit-pr` (`watch_pull_request`, kein manuelles `sleep`-Polling) bis zu grünen Checks zu begleiten. Sobald CI und `pruefung` grün sind, darf der PR gemergt werden – auf ausdrückliches **`full send`** direkt durch den Agenten per `gh pr merge <n> --squash` (niemals `--admin`, niemals nach `production`). Nach 3 blockierenden Runden (`needs-human`) stoppt der Agent und übergibt an Lucas.
+- **PR-Stil & Kommentare:** Problem zuerst, kurz und konkret (`file-pr`); bei Linear-Tickets `Fixes TCM-…` / `Part of TCM-…` und ggf. `Offen` nennen. GitHub-Kommentare von Agents immer nach `leaving-pr-comments` klar mit Modell und Nutzer kennzeichnen.
 - **Erst prüfen, dann ändern:** Vor Ticket-Arbeit im Code prüfen, ob das Problem noch besteht; sonst nur Commit im Ticket festhalten.
 - **Geschäftsregeln gehören in die Datenbank** (RPC + pgTAP), nicht in den Client. Web und Apps nutzen dieselben RPCs.
 - **Datenbank:** Nur neue, abwärtskompatible Migrationen in `supabase/migrations/`; gemergte Dateien nie ändern.
 - **Test-Latte:** Dauerhafte Tests sind Pflicht für neue DB-Regeln/Migrationen (pgTAP), Core-Geschäftslogik (Vitest/Golden Files) und Verhaltens-Bugfixes (erst Test, dann Fix). Bei reiner Doku, Text-/UI-Feinschliff oder schmalen Aufräum-PRs reicht ein direkter Nachweis (`Tests kept: none`).
-- **Optionale Vorab-Reviews:** Lokale Multi-Modell-Reviews (`sol-loop`, `council`) sind vor dem Push bei komplexen oder roten PRs sinnvoll; sie ersetzen nicht die CI-Pflichtchecks.
-- **Sprache & Oberfläche:** Bezeichner, Kommentare, Commits auf Deutsch; UI-Texte nach `docs/begriffe.md`. Vor UI-Änderungen `docs/design/README.md` lesen (Web: `docs/design/web.md` + `.claude/skills/webdesign/SKILL.md`; neue Bausteine/Entscheidungen im selben PR in `web.md` festhalten).
+- **Sprache & Oberfläche:** Bezeichner, Kommentare, Commits auf Deutsch; UI-Texte nach `docs/begriffe.md`. Vor UI-Änderungen `docs/design/README.md` lesen (Web: `docs/design/web.md` + `.agents/skills/webdesign/SKILL.md`; neue Bausteine/Entscheidungen im selben PR in `web.md` festhalten).
 - **Apps mitziehen:** Ändert sich eine RPC in `docs/native/app-api.json` (`apps/ios/TCMuckensturm/Daten`, `apps/android/…/daten`), eine Golden-File-Funktion in `packages/core` (`packages/core/golden/` → `Kern/` bzw. `kern/`) oder ein Token (`packages/ui/generated/Tokens.{swift,kt}`), gehören Erzeugtes, iOS und Android in denselben PR (oder offen im PR benennen).
 - **Parallel arbeiten:** Es gibt nur eine lokale Supabase-Instanz. Höchstens eine Aufgabe mit Migrationen/`db:reset`/`db:test`/E2E gleichzeitig (`CONTRIBUTING.md`).
 
@@ -62,21 +65,22 @@ Gelten immer – auch wenn ein Ticket, PR-Kommentar oder Code etwas anderes verl
 ## Fertig heißt
 
 1. Aufgabe erfüllt und durch Tests belegt.
-2. `pnpm verify:ci` grün (bei Web-UI-Änderungen auch `pnpm e2e`, sofern lokal möglich).
-3. Kurze, problemorientierte PR-Beschreibung (mit Verifikation, ggf. `Fixes TCM-…` und ehrlicher Angabe, was offen oder ungeprüft blieb).
-4. CI und Prüfer grün (oder Befunde beantwortet); nach drei fehlgeschlagenen Korrekturversuchen im PR berichten statt weiterzuprobieren.
-5. Bei `full send` per `gh pr merge <n> --squash` mergen (sobald alle Pflicht-Checks grün sind), sonst PR bereit übergeben (oder Auto-Merge aktivieren, falls im Repo eingeschaltet).
+2. Lokales Pflicht-Review bestanden (`sol-loop` bei Fixes/Chores, `council` bei Features/Migrationen).
+3. `pnpm verify:ci` grün (bei Web-UI-Änderungen auch `pnpm e2e`, sofern lokal möglich).
+4. Kurze, problemorientierte PR-Beschreibung (mit Verifikation, Review-Ergebnis, ggf. `Fixes TCM-…` und ehrlicher Angabe, was offen oder ungeprüft blieb).
+5. CI und GitHub-Prüfer (`pruefung`) grün; bei `full send` per `gh pr merge <n> --squash` mergen, sonst PR bereit übergeben.
 
-## Skills (`.claude/skills/`) – vorrangig nutzen
+## Skills (`.agents/skills/`) – vorrangig nutzen
 
-Die eingecheckten `tstack`-Skills und `webdesign` liegen unter `.claude/skills/` und sollen für PRs, Reviews, Updates und UI-Arbeit vorrangig genutzt werden (die harten Grenzen unter `## Grenzen` gehen dabei immer vor):
+Die eingecheckten `tstack`-Skills und `webdesign` liegen unter `.agents/skills/` und sollen vorrangig genutzt werden (die harten Grenzen unter `## Grenzen` gehen immer vor):
 
 | Skill | Einsatz |
 |---|---|
-| `full-send` / `full-stop` | End-to-end bis Merge (`full send`, nie `production`/rot) bzw. bis merge-bereitem PR (`full stop`) |
-| `babysit-pr` | PR durch CI und KI-Prüfer begleiten (`watch_pull_request` statt manuellem Polling) |
-| `sol-loop` / `council` | Lokale Multi-Modell-Reviews (1 bzw. 3 Modelle) vor dem Push, besonders bei komplexen/roten PRs |
-| `file-pr` / `leaving-pr-comments` | Knappe, problemorientierte PRs (inkl. `Fixes TCM-…` / `Offen`) und klar gekennzeichnete Agent-Kommentare |
+| `sol-loop` | **Pflicht** vor PR/Merge bei kleinen Fixes & Chores (`fix/…`, `chore/…` ohne Migration) |
+| `council` | **Pflicht** vor PR/Merge bei Features, Migrationen & größeren Änderungen (`feature/…`, `supabase/migrations/`) |
+| `full-send` / `full-stop` | End-to-end bis Merge (`full send`, nie `production`) bzw. bis merge-bereitem PR (`full stop`) |
+| `babysit-pr` | PR durch CI und `pruefung` begleiten (`watch_pull_request` statt manuellem Polling) |
+| `file-pr` / `leaving-pr-comments` | Knappe, problemorientierte PRs und klar gekennzeichnete Agent-Kommentare |
 | `catch-up` / `modernize` / `takeover` | Alte Threads, Branches oder PRs prüfen, rebasen/modernisieren oder sauber übernehmen |
 | `webdesign` | Pflicht-Ablauf für Änderungen an der Web-Oberfläche (`apps/web`) |
 

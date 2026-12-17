@@ -21,9 +21,12 @@ merge it.
 
 1. **Finish the change:** Create a branch if on the default branch. Make the
    smallest change that solves the goal.
-2. **Prove it:** Verify every change directly (repro before/after, repo checks,
-   or running the app for UI/runtime work). Delete temporary repro tests unless
-   they clear the repo's testing bar.
+2. **Prove & review it:** Verify every change directly (repro before/after, repo checks,
+   or running the app for UI/runtime work). Run the repo's mandatory local review skill:
+   `sol-loop` for small fixes/chores (`fix/*`, `chore/*` without migrations), `council`
+   for features, migrations, or larger changes (`feature/*`, `supabase/migrations/*`).
+   Skip for pure docs-only PRs. Delete temporary repro tests unless they clear the repo's
+   testing bar.
 3. **Open the PR:** Rebase onto the latest default branch and open a real PR
    (not a draft) with a short problem/fix summary, a Verification note
    (`Tests kept: none` is fine), and your model/harness blurb. Attach

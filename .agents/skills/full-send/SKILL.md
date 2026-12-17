@@ -21,9 +21,12 @@ Only assume this autonomy when the user explicitly says "full send".
 
 1. **Finish the change:** Create a branch if on the default branch. Make the
    smallest change that solves the goal.
-2. **Prove it:** Verify every change directly (repro before/after, repo checks,
-   or running the app for UI/runtime work). Delete temporary repro tests unless
-   they clear the repo's testing bar.
+2. **Prove & review it:** Verify every change directly (repro before/after, repo checks,
+   or running the app for UI/runtime work). Run the repo's mandatory local review skill
+   before filing/merging: `sol-loop` for small fixes/chores (`fix/*`, `chore/*` without
+   migrations), `council` for features, migrations, or larger changes (`feature/*`,
+   `supabase/migrations/*`). Skip for pure docs-only PRs. Delete temporary repro tests
+   unless they clear the repo's testing bar.
 3. **Open the PR:** Rebase onto the latest default branch and open a real PR
    (not a draft) with a short problem/fix summary, a Verification note
    (`Tests kept: none` is fine), and your model/harness blurb. Attach
@@ -41,7 +44,7 @@ Only assume this autonomy when the user explicitly says "full send".
 All true on the latest commit:
 
 - Proof covers every change in the diff.
-- Required checks (including `pruefung` and `pruefung-gemini`) are green and review bots finished (each finding fixed or dismissed with a reason). Never ignore `needs-human` or red `/freigabe` gates — stop watching and hand off to Lucas instead.
+- Required checks (CI + `pruefung`) are green and review bots finished (each finding fixed or dismissed with a reason). Never ignore `needs-human` (after 3 blocking rounds) — stop watching and hand off to Lucas instead.
 - No human review still requests changes.
 - Branch is up to date with the default branch and mergeable (`BEHIND` or
   `DIRTY` means rebase and re-verify).

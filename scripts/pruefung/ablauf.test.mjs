@@ -128,9 +128,9 @@ fall("wiederverwendete blockierende Runde zählt nicht doppelt", () => {
   assert.equal(a.mensch, false);
   assert.match(a.titel, /Runde 2 von 3/);
 });
-fall("rote Pfade ohne Befund: wartet auf Freigabe", () =>
-  assert.equal(abschluss({ stufe: "rot", aktion: "pruefen", blockierend: 0 }).conclusion, "failure"));
-fall("rote Pfade mit Freigabe: grün", () => assert.equal(abschluss({ stufe: "rot", aktion: "freigegeben" }).conclusion, "success"));
+fall("sensible Pfade ohne Befund: grün (keine Pfad-Sperre)", () =>
+  assert.equal(abschluss({ stufe: "gelb", aktion: "pruefen", blockierend: 0 }).conclusion, "success"));
+fall("mit Freigabe nach Befunden: grün", () => assert.equal(abschluss({ stufe: "gelb", aktion: "freigegeben" }).conclusion, "success"));
 fall("Limit erreicht: rot und Mensch", () => {
   const a = abschluss({ stufe: "gelb", aktion: "needs-human" });
   assert.equal(a.conclusion, "failure");

@@ -1,6 +1,6 @@
 # Design – hier anfangen
 
-Wer eine Oberfläche baut oder ändert, liest zuerst diese Übersicht und dann die passende Detaildatei. Für das Web führt der Skill `.claude/skills/webdesign` durch die Arbeit.
+Wer eine Oberfläche baut oder ändert, liest zuerst diese Übersicht und dann die passende Detaildatei. Für das Web führt der Skill `.agents/skills/webdesign` durch die Arbeit.
 
 ## Was gilt
 

@@ -1,6 +1,6 @@
 ---
 name: sol-loop
-description: Use when the user says "sol loop".
+description: Second-model review loop. Run automatically before filing or merging small fixes and chores (fix/*, chore/* without migrations), or whenever the user says "sol loop".
 ---
 
 # sol-loop

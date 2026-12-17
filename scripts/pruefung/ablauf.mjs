@@ -104,7 +104,7 @@ export function plane({ stufe, runden, sha, freigabe }) {
  * fehlender Check ebenso wenig wie "failure".
  * `blockiert` sind die blockierenden Runden vor dieser.
  */
-export function abschluss({ stufe, aktion, blockierend = 0, blockiert = 0 }) {
+export function abschluss({ aktion, blockierend = 0, blockiert = 0 }) {
   if (aktion === "freigegeben") {
     return { conclusion: "success", titel: "Von Lucas freigegeben", mensch: false };
   }
@@ -129,9 +129,6 @@ export function abschluss({ stufe, aktion, blockierend = 0, blockiert = 0 }) {
         : `${blockierend} blockierende Befunde (Runde ${nummer} von ${MAX_RUNDEN})`,
       mensch: letzte,
     };
-  }
-  if (stufe === "rot") {
-    return { conclusion: "failure", titel: "Keine Befunde, aber Pflicht-Freigabe: wartet auf Lucas", mensch: false };
   }
   return { conclusion: "success", titel: "Keine blockierenden Befunde", mensch: false };
 }
