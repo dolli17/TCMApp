@@ -135,7 +135,7 @@ wird nach dem Vorbild gebaut.
 | Formular im Blatt | Mitglied anlegen (`MitgliedAnlegenFenster`) | `FensterKnopf`, `BlattKopf`, Kästen, Hauptknopf unten |
 | Öffentliche Seite | `/login`, `/antrag` | `AnmeldeBuehne karte`, Logo oben, Titel, Kästen, breiter Hauptknopf, leise Verweise unten |
 | Assistent | `/onboarding` (`OnboardingAssistent`) | Leiste mit Zurück und Schritten, Kicker „Schritt n von m“, Titel, Kästen, Hauptknopf unten (am Telefon klebend). Vorlage ist der Assistent der iOS-App |
-| Kiosk | `/kiosk` (`KioskOberflaeche`) | hell, drei Spalten (Mitglieder, Kacheln, Kasse als Karte), Tippziele mindestens 52 |
+| Kiosk | `/kiosk` (`KioskOberflaeche`) | Ab 1024 px drei Spalten, darunter dieselben Schritte einzeln (Person, Getränke, Kasse). „Person ändern“ und „Getränke ändern“ behalten den Korb, „Von vorn“ leert ihn. Name blau hinterlegt, Gesamtbetrag groß, Hinweis auf weitere Getränke neben „Was?“, Tippziele mindestens 52 px. |
 
 ## 5. Telefon
 
