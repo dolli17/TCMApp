@@ -332,7 +332,16 @@ class Verwalten(
     /** Nur beim Storno einer fremden Buchung ist ein Grund Pflicht. */
     val grundNoetig: Boolean
 
-    /** Die Zeile unter dem Titel: "Doppel · gebucht von dir", "Gesperrt · Platzpflege", "Training · Serientermin" */
+    /**
+     * tagesplan verbirgt Bucher und Spieler (TCM-120, Einstellung "Namen in
+     * der Belegung"): kein Name, keine Spielerliste.
+     */
+    val namenVerborgen: Boolean = Platzplan.namenVerborgen(b)
+
+    /**
+     * Die Zeile unter dem Titel: "Doppel · gebucht von dir", "Gesperrt · Platzpflege",
+     * "Training · Serientermin"; ohne Namen "Einzel · gebucht".
+     */
     val untertitel: String
 
     init {
@@ -354,6 +363,7 @@ class Verwalten(
         untertitel = when {
             serientermin -> "${Platzplan.nichtLeer(b.titel) ?: b.artName ?: ""} · Serientermin"
             nurStorno -> "Gesperrt · ${Platzplan.blockingLabel(b.titel, b.artName).kategorie}"
+            namenVerborgen && b.istEigene != true -> "${b.artName ?: "Spiel"} · gebucht"
             else -> "${b.artName ?: ""} · gebucht von ${
                 when {
                     b.istEigene == true && fuerName != null -> fuerName

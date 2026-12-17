@@ -3763,6 +3763,24 @@ export type Database = {
         Args: { p_daten: Json; p_mitgliedschaft?: Json }
         Returns: string
       }
+      person_belegungen: {
+        Args: { p_person: string }
+        Returns: {
+          angelegt_am: string
+          art_name: string
+          art_schluessel: string
+          beginn: string
+          belegung_id: string
+          bucher_name: string
+          ende: string
+          gaeste: string[]
+          ist_bucher: boolean
+          platz_name: string
+          sorte: Database["public"]["Enums"]["belegungssorte"]
+          spieler: string[]
+          titel: string
+        }[]
+      }
       person_finanzen: { Args: { p_person: string }; Returns: Json }
       person_fuer_anmeldung: {
         Args: { p_person_id: string }

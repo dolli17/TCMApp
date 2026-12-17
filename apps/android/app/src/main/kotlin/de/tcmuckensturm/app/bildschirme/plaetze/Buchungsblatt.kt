@@ -1032,7 +1032,8 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
             )
         }
 
-        if (!v.nurStorno && !v.darfVerwalten) {
+        // Ohne Namen (TCM-120) keine Spielerliste: leere Felder heissen nicht, dass niemand spielt.
+        if (!v.nurStorno && !v.darfVerwalten && !v.namenVerborgen) {
             // Fremdes Spiel wie im Entwurf: alle als Kreise nebeneinander, freie gestrichelt.
             val leute = (listOf(b.bucherName ?: "") + b.spieler.orEmpty().filterNotNull()).filter { it.isNotEmpty() }.distinct()
             Column {

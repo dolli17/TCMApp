@@ -53,9 +53,10 @@ auch in Unterordner.
 | `32_sammel_2.sql` | Zweite Sammel-Migration (S1 bis S12): Wiederaufnahme mit neuer Mitgliedschaft und erneuter Zustimmung, Kinderzugang pausieren, Filter „Ohne Mandat“, Summen der Forderungen, nur ganze Stunden, gescheiterter Versand, Zahler im Beitrag, kein Mandatsschritt für Kinder, Storno-Minuten der Getränke, Lesen für die Verwaltung (Sperrungen, Belegungsarten, Arbeitsstunden), Reihenfolge im Tagesplan, deutsche Anführungszeichen |
 | `33_schlusspaket.sql` | Schlusspaket vor der Gesamtprüfung (Teil 23, Z-a und Z-b): Zustimmungen zu Texten für alle bleiben nach einer Wiederaufnahme stehen, `erteilt_von` gilt weiter für alle Texte, `personen_anzahl` zählt wie `personen_uebersicht` (je Filter, mit Suche, ohne die Grenze von 1000 Zeilen, nur volle Rechte) |
 | `34_rueckmeldungen.sql` | Ideen & Fehler (TCM-100): Einreichen mit eigener Stimme und allen Prüfungen, wer darf (ohne Mitgliedschaft, minderjährig, Kopf wirkt nicht, Theke, gesperrt), höchstens 5 in 24 Stunden, `ideen` ohne Namen und Fehler mit Sortierung, Stimme setzen und zurücknehmen, Liste und Entfernen nur mit vollen Rechten, Protokoll, kein direkter Zugriff, Konto löschen |
+| `35_namen_sichtbar.sql` | Namen im Belegungsplan (TCM-120): Einstellung `buchung.namen_sichtbar` (nur Vorstand und App Admins ändern), `tagesplan` ohne Namen für Fremde, Beteiligte samt Eltern und die Platzverwaltung sehen alles, Sperrung und Training unverändert, Suche mit freiem Platz (passt, passt nicht, voll) in `tagesplan` und `offene_spiele`, `mitspieler` und `belegungen.person_id` direkt, `person_belegungen` für die Akte |
 | `99_runtests.sql` | Führt die Suite aus |
 
-Die Dateien `01` bis `34` **definieren nur Funktionen** `tests.test_…`.
+Die Dateien `01` bis `35` **definieren nur Funktionen** `tests.test_…`.
 Ausgeführt wird alles in `99_runtests.sql`, jede Funktion in einer eigenen
 Transaktion, die danach zurückgerollt wird.
 

@@ -41,7 +41,7 @@ Was die Funktionen bedeuten, steht im Kommentar über der jeweiligen Funktion in
 | `getraenke` | `basketAfterBatch`, `basketReminder`, `basketSummary`, `canVoidSelf`, `changeBasket`, `drinkBatchReport`, `entnahmeStornoHinweis` |
 | `grundlage` | `buchenFuer`, `sichererWeiterPfad`, `translateDbError`, `umschalter`, `zugangsGrund` |
 | `konto` | `arbeitsdienstText`, `mandatZeile`, `merkmalBeschreibung`, `onboardingSchritte`, `wartetAufElternteil` |
-| `plaetze` | `blockingLabel`, `bookingActions`, `canStartAt`, `checkPlayers`, `courtStatusAt`, `eventFuerText`, `freeCourtsNow`, `freeGaps`, `freeSlotsOfDay`, `missingPlayers`, `occupancyKind`, `occupancyLabel`, `offenesSpielText`, `otherPlayersLabel`, `startInGap`, `sumOpenDrinks`, `termineImKreis`, `terminNamen`, `umsetzZiele`, `upcomingBookings` |
+| `plaetze` | `blockingLabel`, `bookingActions`, `canStartAt`, `checkPlayers`, `courtStatusAt`, `eventFuerText`, `freeCourtsNow`, `freeGaps`, `freeSlotsOfDay`, `missingPlayers`, `namenVerborgen`, `occupancyKind`, `occupancyLabel`, `offenesSpielText`, `otherPlayersLabel`, `startInGap`, `sumOpenDrinks`, `termineImKreis`, `terminNamen`, `umsetzZiele`, `upcomingBookings` |
 | `veranstaltungen` | `eventAbmeldbar`, `eventAbmeldenKnopf`, `eventAenderbar`, `eventAnmeldenKnopf`, `eventBelegungText`, `eventGebuehrHinweis`, `eventLangeZeit`, `eventMonatsGruppen`, `eventNurWarteliste`, `eventPersonenText`, `eventStatusMarke`, `eventWartelisteText`, `eventZeitText` |
 | `versand` | `benachrichtigungTitel`, `notificationSymbol`, `notificationZiel`, `pushMeldung` |
 | `zeit` | `berlinTime`, `dayLabel`, `dayTag`, `minutesOf`, `minutesToTime`, `timeToMinutes` |

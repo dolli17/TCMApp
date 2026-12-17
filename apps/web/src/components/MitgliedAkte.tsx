@@ -64,14 +64,6 @@ const datum = (iso: string) => new Intl.DateTimeFormat("de-DE", { timeZone: ZONE
 const naechsterTag = (tag: string) => new Date(Date.parse(`${tag}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
 const kurzTag = (iso: string) => new Intl.DateTimeFormat("de-DE", { timeZone: ZONE, weekday: "short", day: "numeric", month: "numeric" }).format(new Date(iso));
 
-/** Der Bereich eines Platzes aus der Range der Datenbank */
-function slotGrenzen(slot: unknown): { von: string; bis: string } | null {
-  const m = typeof slot === "string" ? slot.match(/^[[(]"?([^",]+)"?,"?([^")]+)"?[\])]$/) : null;
-  if (!m) return null;
-  const iso = (s: string) => new Date(s.trim().replace(" ", "T").replace(/([+-]\d\d)$/, "$1:00")).toISOString();
-  return { von: iso(m[1]!), bis: iso(m[2]!) };
-}
-
 function tagTitel(schluessel: string, heute: string, gestern: string): string {
   if (schluessel === heute) return "Heute";
   if (schluessel === gestern) return "Gestern";
@@ -109,7 +101,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
 
   const [
     akteRes, forderungenRes, summenRes, finanzenRes, dienstRes, dienstEintraegeRes, aenderungenRes, notizenRes, spieleRes,
-    eigeneRes, getraenkeRes, anmeldungenRes, stand,
+    getraenkeRes, anmeldungenRes, stand,
   ] = await Promise.all([
     supabase.rpc("person_akte", { p_person_id: id }),
     supabase.rpc("forderungen_uebersicht", { p_filter: { person_id: id, grenze: 500 } }),
@@ -121,8 +113,8 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
     // Notizen stehen schon als eigene Einträge im Verlauf.
     supabase.from("protokoll").select("id, tabelle, zeile_id, betrifft_id, aktion, aenderung, ereignis, kennung, gehandelt_von, gehandelt_als, geaendert_am").eq("betrifft_id", id).neq("tabelle", "notizen").neq("aktion", "gelesen").order("geaendert_am", { ascending: false }).limit(30),
     supabase.rpc("notizen", { p_person_id: id }),
-    supabase.from("mitspieler").select("belegung_id, belegungen(zeit, storniert_am, sorte, titel, plaetze(name), mitspieler(person_id, gast_name, personen(vorname, nachname)))").eq("person_id", id).order("angelegt_am", { ascending: false }).limit(60),
-    supabase.from("belegungen").select("id, zeit, storniert_am, sorte, titel, angelegt_am, plaetze(name)").eq("person_id", id).order("angelegt_am", { ascending: false }).limit(60),
+    // Bucher und Mitspieler liest die Verwaltung über die RPC, nicht aus den Tabellen (TCM-120).
+    supabase.rpc("person_belegungen", { p_person: id }),
     supabase.from("entnahmen").select("angelegt_am, menge, summe_cent, einzelpreis_cent, storniert_am, getraenke(name)").eq("person_id", id).gte("angelegt_am", jahresbeginn).order("angelegt_am", { ascending: false }).limit(200),
     supabase.from("anmeldungen").select("angemeldet_am, stand, veranstaltungen(titel, beginn)").eq("person_id", id).order("angemeldet_am", { ascending: false }).limit(30),
     ladeAnmeldungStand([id]),
@@ -161,34 +153,17 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
   const vertreten = akte.vertretungen.filter((v) => v.gueltig && v.vertretene_id === id);
   const vertritt = akte.vertretungen.filter((v) => v.gueltig && v.vertreter_id === id);
 
-  // Buchungen: als Spieler eingetragen oder selbst gebucht (Training, Sperre)
+  // Buchungen: selbst gebucht oder als Mitspieler eingetragen (person_belegungen, ohne stornierte)
   const buchungen = new Map<string, Eintrag>();
   let buchungenJahr = 0;
-  for (const p of spieleRes.data ?? []) {
-    const b = p.belegungen;
-    const g = b ? slotGrenzen(b.zeit) : null;
-    if (!b || !g || b.storniert_am) continue;
-    if (g.von >= jahresbeginn) buchungenJahr += 1;
-    const andere = (b.mitspieler ?? [])
-      .filter((x) => x.person_id !== id)
-      .map((x) => (x.personen ? `${x.personen.vorname} ${x.personen.nachname}` : x.gast_name ? `${x.gast_name} (Gast)` : null))
-      .filter(Boolean);
-    const form = (b.mitspieler ?? []).length > 2 ? "Doppel" : "Einzel";
-    buchungen.set(p.belegung_id, {
+  for (const b of spieleRes.data ?? []) {
+    if (b.beginn >= jahresbeginn) buchungenJahr += 1;
+    const andere = [...b.spieler, ...b.gaeste.map((g) => `${g} (Gast)`)];
+    buchungen.set(b.belegung_id, {
       art: "buchung",
-      wann: g.von,
-      titel: `${b.plaetze?.name ?? "Platz"} gebucht`,
-      text: `${kurzTag(g.von)}, ${uhrzeit(g.von)} · ${form}${andere.length ? ` mit ${andere.join(", ")}` : ""}`,
-    });
-  }
-  for (const b of eigeneRes.data ?? []) {
-    const g = slotGrenzen(b.zeit);
-    if (!g || b.storniert_am || buchungen.has(b.id)) continue;
-    buchungen.set(b.id, {
-      art: "buchung",
-      wann: g.von,
-      titel: `${b.plaetze?.name ?? "Platz"} · ${b.titel ?? (b.sorte === "sperrung" ? "Sperre" : "Buchung")}`,
-      text: `${kurzTag(g.von)}, ${uhrzeit(g.von)}–${uhrzeit(g.bis)}`,
+      wann: b.beginn,
+      titel: `${b.platz_name ?? "Platz"} gebucht`,
+      text: `${kurzTag(b.beginn)}, ${uhrzeit(b.beginn)} · ${b.art_name}${andere.length ? ` mit ${andere.join(", ")}` : ""}`,
     });
   }
 

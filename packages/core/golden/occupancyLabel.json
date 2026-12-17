@@ -38,6 +38,26 @@
     }
   },
   {
+    "name": "Buchung ohne Namen",
+    "input": {
+      "b": {
+        "platz_id": "p1",
+        "beginn": "2026-09-28T15:00:00.000Z",
+        "ende": "2026-09-28T17:00:00.000Z",
+        "sorte": "buchung",
+        "art_name": "Einzel",
+        "bucher_id": null,
+        "bucher_name": null
+      }
+    },
+    "output": {
+      "art": "belegt",
+      "title": "Gebucht",
+      "detail": "Einzel",
+      "spoken": "17:00 bis 19:00 Uhr, gebucht, Einzel"
+    }
+  },
+  {
     "name": "sucht Mitspieler",
     "input": {
       "b": {

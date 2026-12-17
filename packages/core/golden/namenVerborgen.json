@@ -1,0 +1,72 @@
+[
+  {
+    "name": "Buchung ohne Namen",
+    "input": {
+      "b": {
+        "sorte": "buchung",
+        "bucher_id": null,
+        "bucher_name": null
+      }
+    },
+    "output": true
+  },
+  {
+    "name": "Buchung ohne Felder fuer den Bucher",
+    "input": {
+      "b": {
+        "sorte": "buchung"
+      }
+    },
+    "output": true
+  },
+  {
+    "name": "Buchung mit Bucher",
+    "input": {
+      "b": {
+        "sorte": "buchung",
+        "bucher_id": "p1",
+        "bucher_name": "Eva Muster"
+      }
+    },
+    "output": false
+  },
+  {
+    "name": "Buchung mit Namen, ohne Id",
+    "input": {
+      "b": {
+        "sorte": "buchung",
+        "bucher_name": "Eva Muster"
+      }
+    },
+    "output": false
+  },
+  {
+    "name": "Name nur Leerzeichen",
+    "input": {
+      "b": {
+        "sorte": "buchung",
+        "bucher_id": null,
+        "bucher_name": "  "
+      }
+    },
+    "output": true
+  },
+  {
+    "name": "Sperrung",
+    "input": {
+      "b": {
+        "sorte": "sperrung",
+        "bucher_id": null,
+        "bucher_name": null
+      }
+    },
+    "output": false
+  },
+  {
+    "name": "ohne Sorte",
+    "input": {
+      "b": {}
+    },
+    "output": false
+  }
+]

@@ -89,7 +89,7 @@ data class TagesBelegung(
     @SerialName("art_schluessel") val artSchluessel: String? = null,
     @SerialName("art_name") override val artName: String? = null,
     override val titel: String? = null,
-    @SerialName("bucher_id") val bucherId: String? = null,
+    @SerialName("bucher_id") override val bucherId: String? = null,
     @SerialName("bucher_name") override val bucherName: String? = null,
     @SerialName("ist_eigene") override val istEigene: Boolean? = null,
     @SerialName("bin_dabei") override val binDabei: Boolean? = null,

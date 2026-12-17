@@ -1680,6 +1680,19 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
 .mini-kalender span.heute { background: var(--blue); color: #fff; font-weight: 700; }
 .vorschau-fuss { display: flex; flex-direction: column; gap: 2px; margin: 0; font-size: 14px; color: var(--ink-2); }
 .vorschau-fuss b { font-size: 15px; color: var(--ink); }
+/* Namen in der Belegung (TCM-120): Schalter als Satz, Vorschau einer fremden Buchung */
+.regeln-karte .satz-schalter label.schalter {
+  display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; margin: 0;
+}
+.regeln-karte .satz-schalter label.schalter > input { flex: none; }
+.regeln-karte .satz-schalter label.schalter > span { font-family: var(--font-text); font-size: 17px; font-weight: 400; color: var(--ink); line-height: 1.5; }
+.vorschau-fremd { display: flex; flex-direction: column; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); font-size: 14px; color: var(--ink-2); }
+.vorschau-beleg {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; width: 120px; padding: 10px 8px;
+  border-radius: 10px; background: var(--surf-3); color: var(--ink); text-align: center;
+}
+.vorschau-beleg b { font-size: 14px; }
+.vorschau-beleg small { font-size: 12px; color: var(--ink-2); }
 
 /* Buchungsarten */
 .arten-tabelle { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 15px; }

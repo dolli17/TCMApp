@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   berlinTime, blockingLabel, bookingActions, bookingTypeInfo, checkPlayers, istEingeschraenkt, lkText,
-  missingPlayers, otherPlayersLabel, partnerFilterAusEingabe, partnerFilterAusZeile, partnerFilterText,
+  missingPlayers, namenVerborgen, NAMEN_VERBORGEN_TEXT, otherPlayersLabel, partnerFilterAusEingabe, partnerFilterAusZeile, partnerFilterText,
   timeToMinutes, umsetzZiele, LK_MAX, LK_MIN, PARTNER_FUER_TEXT, type PartnerFilter, type PartnerFuer,
 } from "@tcm/core";
 import type { AktionsErgebnis, TagesBelegung } from "@/app/plan/aktionen";
@@ -787,9 +787,12 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
   const fuerKind = b.ist_eigene ? (b.fuer ?? null) : null;
   // Spielt ein Kind bei einem fremden Spiel mit, trägt der Knopf es aus.
   const dabeiKind = !b.ist_eigene && b.bin_dabei ? (b.fuer ?? null) : null;
+  // Namen ausgeschaltet (TCM-120): Der Plan öffnet so eine Buchung nicht
+  // (verwaltbar), das Blatt sagt trotzdem nur „Gebucht“.
+  const verborgen = namenVerborgen(b);
   const bucher = {
     initialen: b.ist_eigene && !fuerKind ? "Du" : initialen(vorname, rest.at(-1)),
-    name: b.ist_eigene ? (fuerKind?.vorname ?? "Du") : (b.bucher_name ?? "Bucher"),
+    name: b.ist_eigene ? (fuerKind?.vorname ?? "Du") : verborgen ? NAMEN_VERBORGEN_TEXT : (b.bucher_name ?? "Bucher"),
     gelb: b.ist_eigene,
   };
   // „Mitspielen für“, wenn mehr als eine Person buchen kann.
@@ -906,7 +909,9 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
     ? `${b.titel ?? b.art_name} · Serientermin`
     : nurStorno
       ? `Gesperrt · ${sperre.kategorie}`
-      : `${b.art_name} · gebucht von ${b.ist_eigene ? (fuerKind?.vorname ?? "dir") : (b.bucher_name ?? "unbekannt")}`;
+      : verborgen
+        ? `${b.art_name} · ${NAMEN_VERBORGEN_TEXT}`
+        : `${b.art_name} · gebucht von ${b.ist_eigene ? (fuerKind?.vorname ?? "dir") : (b.bucher_name ?? "unbekannt")}`;
   const restMinuten = laeuftGerade ? Math.ceil((ende - props.jetzt.getTime()) / 60_000) : 0;
   const zeigeKreise = !nurStorno && !istSerientermin && (sucht || darf.join);
   const zeigeListe = !nurStorno && !istSerientermin && !zeigeKreise;

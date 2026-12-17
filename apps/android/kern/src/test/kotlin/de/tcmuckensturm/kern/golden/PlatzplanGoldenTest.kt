@@ -47,6 +47,7 @@ class PlatzplanGoldenTest {
         override val titel get() = roh.text("titel")
         override val artName get() = roh.text("art_name")
         override val bucherName get() = roh.text("bucher_name")
+        override val bucherId get() = roh.text("bucher_id")
     }
 
     private fun JsonObject.slots(name: String) = getValue(name).jsonArray.map { Slot(it.jsonObject) }
@@ -159,6 +160,11 @@ class PlatzplanGoldenTest {
             put("detail", l.detail)
             put("spoken", l.spoken)
         }
+    }
+
+    @TestFactory
+    fun namenVerborgen() = Golden.pruefen("namenVerborgen") { i ->
+        JsonPrimitive(Platzplan.namenVerborgen(i.slot("b")))
     }
 
     @TestFactory

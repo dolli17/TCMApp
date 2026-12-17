@@ -3,7 +3,7 @@
  *
  * Portierung aus packages/core/src: courtStatus.ts (courtStatusAt),
  * freeSlots.ts (freeSlotsOfDay, freeGaps, startInGap, occupancyLabel),
- * home.ts (blockingLabel) und booking.ts (bookingActions, checkPlayers,
+ * home.ts (blockingLabel, namenVerborgen) und booking.ts (bookingActions, checkPlayers,
  * missingPlayers, otherPlayersLabel, umsetzZiele), wie Kern/Platzplan.swift
  * der iOS-App. Gerechnet wird in Europe/Berlin (Zeit). Gepruefte Faelle:
  * packages/core/golden/<funktion>.json (PlatzplanGoldenTest).
@@ -24,6 +24,9 @@ interface PlanSlot : BelegterSlot, Belegungsmerkmale {
     val titel: String?
     val artName: String?
     val bucherName: String?
+
+    /** null, wenn tagesplan den Bucher verbirgt (TCM-120, namenVerborgen). */
+    val bucherId: String?
 }
 
 /** Eine Belegung mit Kennung - fuers Umsetzen (UmsetzBuchung). */
@@ -303,7 +306,8 @@ object Platzplan {
     /**
      * Wie eine Belegung im Raster beschriftet ist: "Du / Einzel",
      * "[Name] / Doppel", "sucht 2 / Doppel", "Training / bis 19:00",
-     * "Platzpflege / Grund".
+     * "Platzpflege / Grund". Sieht der Betrachter die Namen nicht
+     * (namenVerborgen), steht "Gebucht / Einzel".
      */
     fun occupancyLabel(b: PlanSlot): OccupancyLabel {
         val von = Zeit.minutesToTime(Zeit.minutesOf(b.beginn))
@@ -329,7 +333,9 @@ object Platzplan {
                     "$zeit, gesperrt, ${l.kategorie}${l.grund?.let { ", $it" } ?: ""}",
                 )
             }
-            TimelineKind.BELEGT -> {
+            TimelineKind.BELEGT -> if (namenVerborgen(b)) {
+                OccupancyLabel(art, NAMEN_VERBORGEN_TEXT, typ, "$zeit, gebucht, $typ")
+            } else {
                 val wer = nichtLeer(b.bucherName) ?: "belegt"
                 OccupancyLabel(art, wer, typ, "$zeit, belegt von $wer, $typ")
             }
@@ -337,6 +343,23 @@ object Platzplan {
     }
 
     // ---- home.ts --------------------------------------------------------------
+
+    /** Was im Plan statt des Namens steht, wenn der Betrachter ihn nicht sieht (TCM-120). */
+    const val NAMEN_VERBORGEN_TEXT = "Gebucht"
+
+    /**
+     * Sind die Namen dieses Plan-Eintrags verborgen? Ist die Einstellung
+     * buchung.namen_sichtbar aus, liefert tagesplan eine fremde Buchung ohne
+     * bucher_id und bucher_name, mit leeren spieler, spieler_ids und gaeste.
+     * Sonst hat jede Buchung einen Bucher, eine Sperrung nie. Dann zeigt der
+     * Plan NAMEN_VERBORGEN_TEXT statt eines Namens, und niemand darf aus den
+     * leeren Feldern schliessen, dass keiner mitspielt. Steht ein Name da, ist
+     * nichts verborgen, auch ohne bucher_id.
+     */
+    fun namenVerborgen(sorte: String?, bucherId: String?, bucherName: String?): Boolean =
+        sorte == "buchung" && bucherId.isNullOrEmpty() && nichtLeer(bucherName) == null
+
+    fun namenVerborgen(b: PlanSlot): Boolean = namenVerborgen(b.sorte, b.bucherId, b.bucherName)
 
     /** Kategorie und Grund einer Sperrung; der Grund ist freiwillig. */
     fun blockingLabel(titel: String?, artName: String?): BlockingLabel =

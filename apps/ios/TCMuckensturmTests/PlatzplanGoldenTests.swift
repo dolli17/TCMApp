@@ -39,11 +39,13 @@ final class PlatzplanGoldenTests: XCTestCase {
         let serieId: String?
         let titel: String?
         let artName: String?
+        let bucherId: String?
         let bucherName: String?
         enum CodingKeys: String, CodingKey {
             case sorte, frei, titel, beginn, ende
             case platzId = "platz_id", istEigene = "ist_eigene", binDabei = "bin_dabei"
-            case suchtMitspieler = "sucht_mitspieler", serieId = "serie_id", artName = "art_name", bucherName = "bucher_name"
+            case suchtMitspieler = "sucht_mitspieler", serieId = "serie_id", artName = "art_name"
+            case bucherId = "bucher_id", bucherName = "bucher_name"
         }
     }
 
@@ -166,6 +168,20 @@ final class PlatzplanGoldenTests: XCTestCase {
         for f in try faelle("occupancyLabel", In.self, Aus.self) {
             let l = Platzplan.occupancyLabel(f.input.b)
             XCTAssertEqual(Aus(art: l.art.rawValue, title: l.title, detail: l.detail, spoken: l.spoken), f.output, f.name)
+        }
+    }
+
+    func testNamenVerborgen() throws {
+        struct B: Decodable {
+            let sorte: String?
+            let bucherId: String?
+            let bucherName: String?
+            enum CodingKeys: String, CodingKey { case sorte, bucherId = "bucher_id", bucherName = "bucher_name" }
+        }
+        struct In: Decodable { let b: B }
+        for f in try faelle("namenVerborgen", In.self, Bool.self) {
+            let b = f.input.b
+            XCTAssertEqual(Platzplan.namenVerborgen(sorte: b.sorte, bucherId: b.bucherId, bucherName: b.bucherName), f.output, f.name)
         }
     }
 

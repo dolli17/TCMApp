@@ -1,6 +1,6 @@
 # Begriffe in der Oberfläche
 
-Stand: 16.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Buchen für, Familie, Ideen & Fehler, TCM-111). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
+Stand: 16.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Buchen für, Familie, Ideen & Fehler, TCM-111, TCM-120). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
 
 ## Bereiche
 
@@ -9,6 +9,7 @@ Stand: 16.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Buchen für, Famili
 | **Start** | Die Startseite (`/`, App-Tab `home`). Menü und Tab heißen gleich. | Home |
 | **Plätze** | Der Bereich zum Buchen (`/plan`, App-Tab `plaetze`): Menü, Tab und Seitentitel. In der Verwaltung heißt auch der Bereich für Plätze, Sperrungen und Serien (`/admin/plaetze`) nur „Plätze“. | Belegungsplan, Platzplan, Plätze & Serien |
 | **Belegung** | Die Ansicht mit dem Raster aller Plätze, Segment neben „Meine & offene Spiele“. Im Text: „in der Belegung“. | Belegungsplan |
+| **Gebucht** | Steht in der Belegung statt des Namens, wenn der Verein die Namen ausgeschaltet hat (Einstellung „Namen in der Belegung“) und man an der Buchung nicht beteiligt ist. Art und Zeit bleiben („Gebucht“, darunter „Einzel“). | belegt, privat, anonym |
 | **Verein** | Getränke, Veranstaltungen und Arbeitsdienst (`/verein`), drei Reiter. | |
 | **Konto** | Der eigene Bereich (`/konto`): Menü, Tab, Avatar und großer Titel. Die Seite hinter der Zeile mit dem Namen (Persönlich, Einstellungen; `/konto/profil`) trägt den Namen des Mitglieds. Darunter „Meine Daten“ usw. | Mein Konto, Profil |
 | **Verwaltung** | Alles für Vorstand und Platzwart (`/admin`, App-Tab `verwaltung`): Abschnitt in der Seitenleiste, Tab am Telefon, Titel der Übersicht. | Admin, Administration, Dashboard |

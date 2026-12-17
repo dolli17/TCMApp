@@ -314,7 +314,9 @@ struct Verwalten: Equatable {
     let kannSperreAendern: Bool
     /// Nur beim Storno einer fremden Buchung ist ein Grund Pflicht.
     let grundNoetig: Bool
-    /// Die Zeile unter dem Titel: "Doppel · gebucht von dir", "Gesperrt · Platzpflege", "Training · Serientermin"
+    /// Fremde Buchung ohne sichtbare Namen (Platzplan.namenVerborgen): keine Spieler zeigen.
+    let namenVerborgen: Bool
+    /// Die Zeile unter dem Titel: "Doppel · gebucht von dir", "Gebucht · Doppel" (Namen verborgen), "Gesperrt · Platzpflege", "Training · Serientermin"
     let untertitel: String
 
     /// fuerName: das Spiel eines Kindes (PlaetzeModell.fuerJe), sein Vorname statt "dir".
@@ -334,10 +336,15 @@ struct Verwalten: Equatable {
         kannSperreAendern = darfPlaetze && nurStorno && !serientermin
         grundNoetig = darfPlaetze && b.istEigene != true && b.sorte == "buchung"
 
+        // Die eigene Rolle geht vor, wie in occupancyLabel.
+        namenVerborgen = Startseite.occupancyKind(b) != .eigen && Platzplan.namenVerborgen(b)
+
         if serientermin {
             untertitel = "\(Platzplan.nichtLeer(b.titel) ?? b.artName ?? "") · Serientermin"
         } else if nurStorno {
             untertitel = "Gesperrt · \(Platzplan.blockingLabel(titel: b.titel, artName: b.artName).kategorie)"
+        } else if namenVerborgen {
+            untertitel = [Platzplan.namenVerborgenText, Platzplan.nichtLeer(b.artName)].compactMap { $0 }.joined(separator: " · ")
         } else {
             let von = b.istEigene == true ? (fuerName ?? "dir") : (b.bucherName ?? "unbekannt")
             untertitel = "\(b.artName ?? "") · gebucht von \(von)"

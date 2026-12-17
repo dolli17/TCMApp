@@ -14,7 +14,7 @@ import {
   berlinTime, canStartAt, latestStart, minutesOf, minutesToTime, nextSlotMinute, type OccupiedSlot,
 } from "./booking";
 import { courtStatusAt, type CourtSlot, type CourtStatus } from "./courtStatus";
-import { blockingLabel, occupancyKind, type TimelineKind } from "./home";
+import { blockingLabel, namenVerborgen, NAMEN_VERBORGEN_TEXT, occupancyKind, type TimelineKind } from "./home";
 
 export interface FreeSlotRow<T extends CourtSlot = CourtSlot> {
   /** Startzeit in Minuten seit Mitternacht */
@@ -160,9 +160,10 @@ export interface OccupancyLabel {
  * Wie eine Belegung im Raster beschriftet ist: "Du / Einzel",
  * "[Name] / Doppel", "sucht 2 / Doppel", "Training / bis 19:00",
  * "Platzpflege / Grund" (Kategorie der Sperrung, darunter der Grund, falls es einen gibt).
+ * Sieht der Betrachter die Namen nicht (namenVerborgen), steht "Gebucht / Einzel".
  */
 export function occupancyLabel(
-  b: CourtSlot & { bucher_name?: string | null },
+  b: CourtSlot & { bucher_name?: string | null; bucher_id?: string | null },
 ): OccupancyLabel {
   const von = minutesToTime(minutesOf(b.beginn));
   const bis = minutesToTime(minutesOf(b.ende));
@@ -190,6 +191,9 @@ export function occupancyLabel(
       };
     }
     default: {
+      if (namenVerborgen(b)) {
+        return { art, title: NAMEN_VERBORGEN_TEXT, detail: typ, spoken: `${zeit}, gebucht, ${typ}` };
+      }
       const wer = b.bucher_name?.trim() || "belegt";
       return { art, title: wer, detail: typ, spoken: `${zeit}, belegt von ${wer}, ${typ}` };
     }

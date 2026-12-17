@@ -18,7 +18,8 @@ import { istLokalerStack, sqlLokal } from "./lokale-db";
  * - Benachrichtigungen, die nach dem Seed entstanden sind, weg (die zwei des
  *   Seeds an Anna bleiben);
  * - Rollen wie im Seed: Vera Vorstand, Adam App Admin, Paul Platzwart;
- * - Vorlauf und Kontingent auf den Werten der Migration;
+ * - Vorlauf und Kontingent auf den Werten der Migration, die Namen in der
+ *   Belegung an (TCM-120);
  * - die Wahl bei den E-Mail-Benachrichtigungen wie im Seed (nur Anna: alle);
  * - eine fremde Buchung für die Berechtigungstests: Bernd Block mit Clara
  *   Cross, morgen 12:00 auf Platz 8, angelegt über buchung_anlegen als
@@ -72,6 +73,7 @@ on conflict do nothing;
 
 update public.einstellungen set wert = '7'::jsonb where schluessel = 'buchung.vorlauf_tage';
 update public.einstellungen set wert = '0'::jsonb where schluessel = 'buchung.max_offen';
+update public.einstellungen set wert = 'true'::jsonb where schluessel = 'buchung.namen_sichtbar';
 
 delete from public.merkmale m using public.merkmalsarten a
  where a.id = m.merkmalsart_id and a.code = 'mailbenachrichtigung'

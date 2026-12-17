@@ -5,6 +5,7 @@ import de.tcmuckensturm.app.daten.Kontingent
 import de.tcmuckensturm.app.daten.Mitglied
 import de.tcmuckensturm.app.daten.SupabaseVerbindung
 import de.tcmuckensturm.app.daten.TagesBelegung
+import de.tcmuckensturm.app.daten.testIch
 import de.tcmuckensturm.kern.BookingTypeInfo
 import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.Platzplan
@@ -273,6 +274,46 @@ class PlaetzeLogikTest {
         // Schon eingetragen: nicht noch einmal mitspielen.
         val dabei = belegung("sucht_mitspieler" to true, "frei" to 1, "bin_dabei" to true)
         assertFalse(Verwalten(dabei, darfPlaetze = false, jetzt = jetzt).kannMitspielen)
+    }
+
+    /** TCM-120: tagesplan verbirgt Bucher und Spieler - "Gebucht" statt eines Namens, keine Aktionen. */
+    @Test
+    fun fremdeBuchungOhneNamen() {
+        val b = belegung(
+            "bucher_id" to null, "bucher_name" to null, "art_name" to "Einzel", "ist_eigene" to false,
+            "bin_dabei" to false, "sucht_mitspieler" to false, "frei" to 0,
+        )
+        assertTrue(Platzplan.namenVerborgen(b))
+        val v = Verwalten(b, darfPlaetze = false, jetzt = jetzt)
+        assertTrue(v.namenVerborgen)
+        assertFalse(v.darfVerwalten)
+        assertFalse(v.kannMitspielen)
+        assertFalse(v.kannUmsetzen)
+        assertEquals("Einzel · gebucht", v.untertitel)
+        assertNull(Verwalten.suchtText(b))
+
+        val l = Platzplan.occupancyLabel(b)
+        assertEquals(TimelineKind.BELEGT, l.art)
+        assertEquals("Gebucht", l.title)
+        assertEquals("Einzel", l.detail)
+        assertEquals("17:00 bis 18:00 Uhr, gebucht, Einzel", l.spoken)
+
+        // Mit Namen bleibt alles wie bisher.
+        val mit = belegung("bucher_id" to "m2", "bucher_name" to "Eva Muster", "art_name" to "Einzel")
+        assertFalse(Verwalten(mit, darfPlaetze = false, jetzt = jetzt).namenVerborgen)
+        assertEquals("Eva Muster", Platzplan.occupancyLabel(mit).title)
+        // Sperrungen haben nie einen Bucher und gelten nicht als verborgen.
+        assertFalse(Platzplan.namenVerborgen(belegung("sorte" to "sperrung", "art_name" to "Platzpflege")))
+    }
+
+    /** Ohne Namen schliesst die Sicht des Kreises nichts: weder eigen noch dabei, kein Kind. */
+    @Test
+    fun kreisPlanOhneNamen() {
+        val ich = testIch(weitere = listOf(PlatzAttrappe.KAI))
+        val (plan, fuer) = PlaetzeModell.kreisPlan(ich, listOf(PlatzAttrappe.OHNE_NAMEN))
+        assertEquals(false, plan.single().istEigene)
+        assertEquals(false, plan.single().binDabei)
+        assertTrue(fuer.isEmpty())
     }
 
     @Test

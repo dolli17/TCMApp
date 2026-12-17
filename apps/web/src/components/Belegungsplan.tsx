@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties
 import { useSearchParams } from "next/navigation";
 import {
   berlinTime, blockingLabel, canStartAt, courtStatusAt, freeCourtsNow, freeGaps, localMinutes, minutesOf,
-  minutesToTime, nextSlotMinute, occupancyKind, timeToMinutes, type BookingTypeRow, type Database, type PartnerFilter,
+  minutesToTime, namenVerborgen, NAMEN_VERBORGEN_TEXT, nextSlotMinute, occupancyKind, timeToMinutes, type BookingTypeRow, type Database, type PartnerFilter,
   type TimelineKind,
 } from "@tcm/core";
 import {
@@ -465,6 +465,8 @@ export function Belegungsplan(props: Props) {
   function verwaltbar(b: Belegung): boolean {
     if (props.darfPlaetze) return true;
     if (vergangen(lokaleMinuten(b.beginn)) || b.sorte !== "buchung") return false;
+    // Ohne Namen (TCM-120) ist die Buchung fremd und sucht niemanden: nur Anzeige.
+    if (namenVerborgen(b)) return false;
     // Wer eingetragen ist, öffnet sein Spiel wie der Bucher: Blatt „Du bist dabei“
     // mit „Mich austragen“ (Board Buchungsblätter, 5).
     return b.ist_eigene || b.bin_dabei || (b.sucht_mitspieler && b.frei > 0);
@@ -475,6 +477,8 @@ export function Belegungsplan(props: Props) {
     if (b.serie_id) return b.titel ?? b.art_name;
     // Sperrung: oben die Kategorie, der Grund steht darunter (siehe unten).
     if (b.sorte === "sperrung") return blockingLabel(b).kategorie;
+    // Namen ausgeschaltet (TCM-120): „Gebucht“, die Art steht darunter.
+    if (namenVerborgen(b)) return NAMEN_VERBORGEN_TEXT;
     return b.bucher_name ?? "belegt";
   }
 
@@ -489,7 +493,9 @@ export function Belegungsplan(props: Props) {
     // Spiele der Kinder tragen ihren Vornamen statt „Du“ (kreisSicht).
     const name = b.ist_eigene || b.bin_dabei
       ? (b.fuer?.vorname ?? "Du")
-      : (b.bucher_name?.trim().split(/\s+/).at(-1) ?? "belegt");
+      : namenVerborgen(b)
+        ? NAMEN_VERBORGEN_TEXT
+        : (b.bucher_name?.trim().split(/\s+/).at(-1) ?? "belegt");
     return b.sucht_mitspieler && b.frei > 0 ? `${name} · ${b.frei} gesucht` : name;
   }
 
@@ -755,6 +761,7 @@ export function Belegungsplan(props: Props) {
                           {b.sucht_mitspieler && b.frei > 0 && <span className="sucht-marke">sucht {b.frei}</span>}
                         </span>
                         {b.spieler.length > 0 && <span className="mit">{b.spieler.join(", ")}</span>}
+                        {namenVerborgen(b) && <span className="mit">{b.art_name}</span>}
                         {b.sorte === "sperrung" && !b.serie_id && blockingLabel(b).grund && (
                           <span className="mit">{blockingLabel(b).grund}</span>
                         )}
