@@ -3,6 +3,7 @@
 import { useState, useTransition, type FormEvent } from "react";
 import { formatCentsZahl, NAMEN_VERBORGEN_TEXT } from "@tcm/core";
 import { einstellungenSpeichern } from "@/app/admin/einstellungs-aktionen";
+import { KapselFeld } from "@/components/KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
@@ -96,9 +97,9 @@ export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: str
         <div className="satz">
           <p>
             Die Plätze sind von{" "}
-            <input className="satz-feld" type="time" step={900} aria-label="Öffnungszeit" value={v.oeffnung} onChange={(e) => setV({ ...v, oeffnung: e.target.value })} />{" "}
+            <KapselFeld type="time" step={900} aria-label="Öffnungszeit" value={v.oeffnung} onChange={(e) => setV({ ...v, oeffnung: e.target.value })} />{" "}
             bis{" "}
-            <input className="satz-feld" type="time" step={900} aria-label="Schließzeit" value={v.schluss} onChange={(e) => setV({ ...v, schluss: e.target.value })} />{" "}
+            <KapselFeld type="time" step={900} aria-label="Schließzeit" value={v.schluss} onChange={(e) => setV({ ...v, schluss: e.target.value })} />{" "}
             buchbar.
           </p>
           <small>Öffnungs- und Schließzeit</small>
@@ -151,6 +152,7 @@ export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: str
         </div>
         <p className="vorschau-fuss">
           <b>Buchbar bis {lang.format(bis)}</b>
+          <span>Belegung in Schritten von {v.anzeige} Minuten</span>
           <span>täglich {v.oeffnung}–{v.schluss}{v.offen > 0 ? ` · bis zu ${v.offen} offene Buchungen` : " · ohne Kontingent"}</span>
         </p>
         {/* Wie eine fremde Buchung im Raster steht (TCM-120): Name oder „Gebucht“, darunter die Art. */}

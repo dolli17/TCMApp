@@ -100,6 +100,7 @@ export function EinzugVorbereiten({
   const dabei = (vorschau ?? []).filter((z) => !z.grund);
   const ausnahmen = (vorschau ?? []).filter((z) => z.grund);
   const summe = dabei.reduce((s, z) => s + z.summe_cent, 0);
+  const ausgeschlossen = ausnahmen.reduce((s, z) => s + z.summe_cent, 0);
   const beispiel = dabei[0];
   const bereit = auswahl.length > 0 && datumOk && dabei.length > 0 && !laedt;
 
@@ -200,7 +201,9 @@ export function EinzugVorbereiten({
               <div className={`kachel ${ausnahmen.length > 0 ? "gelb" : "grau"}`}>
                 <b className="dpl tnum">{ausnahmen.length}</b>
                 <span>{ausnahmen.length === 1 ? "Ausnahme" : "Ausnahmen"}</span>
-                <small>Geht nicht mit und bekommt keine Ankündigung; der Grund steht an der Zeile</small>
+                {!laedt && ausnahmen.length > 0 && (
+                  <small className="tnum">{formatCents(ausgeschlossen)} ohne Einzug und Ankündigung</small>
+                )}
               </div>
             </div>
             {ausnahmen.length > 0 && (

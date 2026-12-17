@@ -158,6 +158,15 @@ test.describe("SEPA-Datei", () => {
     const wer = page.locator("section", { has: page.getByRole("heading", { name: "Wer ist dabei?" }) });
     await expect(wer.locator(".kachel.gruen")).toContainText("Lastschrift", { timeout: 20_000 });
 
+    await expect(wer).toHaveAttribute("aria-busy", "false");
+    const betraege = await wer.getByRole("list", { name: "Ausnahmen" }).locator(".betrag").allTextContents();
+    if (betraege.length) {
+      const gesamt = await wer.locator(".kachel.gelb small").innerText();
+      expect(euroZuCent(gesamt)).toBe(betraege.reduce((summe, betrag) => summe + euroZuCent(betrag), 0));
+    } else {
+      await expect(wer.locator(".kachel.grau")).toContainText("0");
+    }
+
     await page.getByRole("button", { name: "Ankündigen und Einzug anlegen" }).click();
     const rueckfrage = page.getByRole("dialog", { name: "Rückfrage" });
     const frage = (await rueckfrage.textContent()) ?? "";

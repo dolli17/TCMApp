@@ -181,8 +181,9 @@ body .protokoll-filter {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   margin: 0 0 24px; padding: 0; border: 0; background: none;
 }
-body .protokoll-filter .filter-kapsel { display: inline-flex; margin: 0; padding: 0; border: 0; }
+body .protokoll-filter .filter-kapsel { max-width: 15rem; display: inline-flex; margin: 0; padding: 0; border: 0; }
 body .verwaltung-rahmen .protokoll-filter .filter-kapsel select.filter-wahl, body .protokoll-filter .filter-kapsel select {
+  field-sizing: content; width: auto; min-width: 0; max-width: 100%; text-overflow: ellipsis;
   height: 38px; min-height: 0; padding: 0 34px 0 14px; border: 1px solid var(--line-2); border-radius: 999px;
   background-color: var(--surf); background-position: right 12px center;
   font-size: 14px; font-weight: 600; color: var(--ink); text-align: left; text-align-last: left; cursor: pointer;

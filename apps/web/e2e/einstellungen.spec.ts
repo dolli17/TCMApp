@@ -7,7 +7,7 @@ import { alsKonto } from "./verwaltung-hilfen";
  * Die Einstellungen der Verwaltung (Board VwLastschrift): eine zweite Spalte
  * mit allen Bereichen, je Bereich Karten mit Zeilen, das Feld rechts.
  * Bezeichnungen aus der Tabelle statt Schlüssel, Euro statt Cent, Schalter
- * statt An/Aus, Häkchen für E-Mail und Push (U12, U64).
+ * statt An/Aus, Schalter für E-Mail und Push (U12, U64).
  *
  * Geprüft wird, was in der Datenbank ankommt, nicht nur, was die Seite nach
  * dem Neuladen zeigt - eine falsche Umrechnung in beide Richtungen sähe auf
@@ -67,6 +67,28 @@ test.describe("Einstellungen der Verwaltung", () => {
         await admin.rpc("benachrichtigungsart_setzen", { p_art: a.art, p_mail: a.mail, p_push: a.push });
       }
     }
+  });
+
+  test("Bei 1024 px bleiben Untermenü, Uhrzeiten und Vorschau erreichbar", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 720 });
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/einstellungen/allgemein");
+    await expect(karte(page, "Minderjährige").getByRole("switch")).toHaveCount(3);
+    await page.goto("/admin/einstellungen/buchen");
+    const nav = page.locator(".einstellungen-nav");
+    await expect(page.locator(".verwaltung-titel .marke-bereich")).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1024);
+    for (const name of ["Öffnungszeit", "Schließzeit"]) {
+      const feld = page.getByLabel(name, { exact: true });
+      await feld.focus();
+      await expect(feld).toHaveCSS("opacity", "1");
+      await feld.blur();
+      await expect(page.locator(".kapsel-feld").filter({ has: feld })).toHaveAttribute("data-wert", await feld.inputValue());
+    }
+    await page.getByLabel("Öffnungszeit", { exact: true }).fill("07:15");
+    await expect(page.locator(".vorschau-fuss")).toContainText("07:15");
+    await page.locator(".mitglied-vorschau").scrollIntoViewIfNeeded();
+    await expect(nav).toBeInViewport();
   });
 
   test("Einstellungen öffnen das Layout mit der zweiten Spalte, alte Adressen leiten dorthin", async ({ page }) => {
@@ -182,12 +204,12 @@ test.describe("Einstellungen der Verwaltung", () => {
     expect(await wert(admin, AUTOMATISCH)).toBe(warAn);
   });
 
-  test("Häkchen speichern Push je Benachrichtigungsart, eine Pflichtmail bleibt fest", async ({ page }) => {
+  test("Schalter speichern Push je Benachrichtigungsart, eine Pflichtmail bleibt fest", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/einstellungen/benachrichtigungen");
 
-    await expect(page.getByRole("checkbox", { name: "Lastschrift angekündigt – E-Mail" })).toBeDisabled();
-    const haken = page.getByRole("checkbox", { name: "Erinnerung an eine Veranstaltung – Push" });
+    await expect(page.getByRole("switch", { name: "Lastschrift angekündigt – E-Mail" })).toBeDisabled();
+    const haken = page.getByRole("switch", { name: "Erinnerung an eine Veranstaltung – Push" });
     const warAn = await haken.isChecked();
     await haken.setChecked(!warAn);
     await page.getByRole("button", { name: "Alle Änderungen speichern" }).click();

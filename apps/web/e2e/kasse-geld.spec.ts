@@ -486,9 +486,28 @@ test.describe("Getränkemonat", () => {
         // Seit dem Umbau wählt ?art= die Art vor (W5); die Karte stellt W2 um.
         new RegExp(`/admin/finanzen/einzuege/neu\\?art=getraenke`),
       );
+      await page.setViewportSize({ width: 1024, height: 800 });
       const fenster = await forderungOeffnen(page, { art: "getraenke", stand: "offen" }, `Getränke ${m.titel}`);
+      await expect(fenster).toBeFocused();
       await expect(fenster).toContainText(ZAHLERIN);
+      for (const width of [1024, 1440]) {
+        await page.setViewportSize({ width, height: 800 });
+        const karte = page.locator(".fz-karte");
+        expect(await karte.evaluate((el) => el.clientWidth)).toBeGreaterThanOrEqual(640);
+        expect(await karte.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      }
       await expect(fenster.locator(".fz-betrag")).toHaveText(/3,00\s€/);
+      const suche = page.getByLabel("Person oder Zweck suchen");
+      await suche.fill("ZZTestKeinTreffer");
+      await suche.fill(`Getränke ${m.titel}`);
+      const zeilenknopf = page.getByRole("table", { name: "Forderungen" }).getByRole("button", { name: / öffnen$/ });
+      await expect(zeilenknopf).toBeVisible();
+      await fenster.getByRole("button", { name: "Schließen" }).click();
+      await expect(zeilenknopf).toBeFocused();
+      await zeilenknopf.click();
+      await suche.fill("ZZTestKeinTreffer");
+      await fenster.getByRole("button", { name: "Schließen" }).click();
+      await expect(suche).toBeFocused();
     } finally {
       wegraeumen(m);
     }

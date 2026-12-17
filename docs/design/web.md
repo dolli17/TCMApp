@@ -282,6 +282,16 @@ global auf Elemente.
   Seite eines Kindes. Unter „Bankverbindung & Mandat“ fügt die Person ihr
   Mandat im Blatt hinzu oder wechselt es; was sich dabei ändert (altes Mandat
   widerrufen, laufende Einzüge, bisheriger Zahler), steht vor dem Formular.
+- **17.12.2026 (Finanzen):** Unter 1040 px Inhaltsbreite öffnet sich die
+  Forderung über der Tabelle und erhält den Fokus. Unter 940 px füllen drei
+  und zwei Kennzahlen jeweils eine Zeile. Die Vorschau zeigt die Summe der
+  Ausnahmen getrennt von den Lastschriften.
+- **17.12.2026 (Einstellungen):** Das Untermenü bleibt beim Scrollen sichtbar
+  und scrollt bei geringer Höhe selbst. Bis 1300 px Fensterbreite wird
+  nur das Untermenü schmaler und die Buchungsvorschau folgt unter den Regeln.
+  Rechte Minderjähriger und Versandwege sind einzelne Schalter. Bei der
+  Auswahl mehrerer Forderungsarten bleiben die Häkchen. „Entfernen“ in
+  der Rückmeldungstabelle bleibt dezent bis zur roten Rückfrage.
 - **17.12.2026 (Verein):** Zwischen 768 und 1023 px steht die Seitenleiste
   links, die drei Vereinsreiter stehen unter dem Titel. Bis zur zweiten
   Inhaltsspalte bei 1024 px bleiben Korbleiste und Zeitraumzeile sichtbar

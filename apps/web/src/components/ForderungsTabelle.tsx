@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   CHARGE_KIND_LABEL, CHARGE_KINDS, FORDERUNGSSTAND, LASTSCHRIFTSTAND, RUECKGABEFOLGE, ZAHLUNGSWEG,
   beschriftung, formatCents, formatCentsZahl, isoDateLabel,
@@ -63,6 +63,8 @@ export function ForderungsTabelle({
   // Eine Vorwahl des Stands (aus Kennzahl oder Aufgabe) zeigt alle Jahre,
   // sonst fiele ein Rückläufer aus dem Vorjahr aus der Ansicht.
   const [zeitraum, setZeitraum] = useState<string>(standVorwahl ? "" : String(jahr));
+  const suchfeld = useRef<HTMLInputElement>(null);
+  const ausloeser = useRef<HTMLButtonElement | null>(null);
   const [gewaehlt, setGewaehlt] = useState<string | null>(null);
   const [markiert, setMarkiert] = useState<Set<string>>(new Set());
   const [stapelMeldung, setStapelMeldung] = useState<string | null>(null);
@@ -114,7 +116,7 @@ export function ForderungsTabelle({
         <div className="fz-leiste">
           <label className="fz-suche">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
-            <input value={suche} onChange={(e) => setSuche(e.target.value)} placeholder="Person oder Zweck" aria-label="Person oder Zweck suchen" />
+            <input ref={suchfeld} value={suche} onChange={(e) => setSuche(e.target.value)} placeholder="Person oder Zweck" aria-label="Person oder Zweck suchen" />
           </label>
           <label className="fz-wahl">
             <span>Art:</span>
@@ -178,7 +180,7 @@ export function ForderungsTabelle({
                       />
                     </td>
                     <td>
-                      <button type="button" className="fz-name" aria-label={`${f.person}, ${f.bezeichnung} öffnen`}>
+                      <button ref={f.id === gewaehlt ? ausloeser : undefined} type="button" className="fz-name" aria-label={`${f.person}, ${f.bezeichnung} öffnen`}>
                         <b>{f.person}</b>
                       </button>
                       <small className={f.hat_mandat ? undefined : "ohne"}>
@@ -208,7 +210,10 @@ export function ForderungsTabelle({
         )}
       </section>
 
-      {auswahl && <ForderungDetail key={auswahl.id} f={auswahl} onSchliessen={() => setGewaehlt(null)} />}
+      {auswahl && <ForderungDetail key={auswahl.id} f={auswahl} onSchliessen={() => {
+        setGewaehlt(null);
+        (ausloeser.current ?? suchfeld.current)?.focus();
+      }} />}
     </div>
   );
 }
@@ -268,6 +273,7 @@ function offeneKlaerung(akte: ForderungAkte | null): string | null {
 }
 
 function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onSchliessen: () => void }) {
+  const detail = useRef<HTMLElement>(null);
   const [akte, setAkte] = useState<ForderungAkte | null>(null);
   const [akteFehler, setAkteFehler] = useState<string | null>(null);
   const [weg, setWeg] = useState<Weg>(f.stand === "ruecklaeufer" ? "weiter" : f.stand === "zur_klaerung" ? "erneut" : "bezahlt");
@@ -278,6 +284,10 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
   const s = stand(f.stand);
 
   useEffect(() => {
+    // In der einspaltigen Ansicht steht das Detail vor der langen Tabelle.
+    if (detail.current && getComputedStyle(detail.current).position === "static") {
+      detail.current.focus();
+    }
     let aktuell = true;
     forderungAkteLaden(f.id).then((e) => {
       if (!aktuell) return;
@@ -303,7 +313,7 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
   }
 
   return (
-    <aside className="fz-detail" aria-label={`Forderung von ${f.person}`}>
+    <aside ref={detail} tabIndex={-1} className="fz-detail" aria-label={`Forderung von ${f.person}`}>
       <div className="fz-detail-kopf">
         <span className={`statusmarke ${s.ton}`}>{s.bezeichnung}</span>
         <button type="button" className="fz-zu" aria-label="Schließen" onClick={onSchliessen}>×</button>
