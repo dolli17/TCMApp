@@ -963,6 +963,8 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
 
 /* Mitglieder: nur das Zeitraster scrollt. Kopf und Körper reservieren
    denselben Platz für die Bildlaufleiste, auch unter Windows. */
+/* Der Inhaltsbereich muss neben der Navigation schmaler als das Zeitraster werden dürfen. */
+.inhalt:has(.mitglieder-plaetze) { min-width: 0; }
 .plaetze.neu.mitglieder-plaetze {
   --vorbei: color-mix(in srgb, var(--ink) 16%, transparent);
   gap: var(--space-m);
