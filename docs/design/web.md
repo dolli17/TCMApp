@@ -174,6 +174,10 @@ global auf Elemente.
   nach „Rollen & Zugang“, nicht unter „System“ (#249).
 - **10.12.2026:** Kündigen und Konto löschen teilen sich eine Seite; der Eintrag im Konto
   heißt nach dem Stand der Mitgliedschaft.
+- **17.12.2026 (Anträge):** Bei weniger als 780 px Inhaltsbreite stehen
+  Liste, Akte und Entscheidung untereinander. Ab 780 px steht die Liste
+  links neben Akte und Entscheidung. Ab 1140 px stehen alle drei nebeneinander.
+  So bleiben der Akte mindestens 500 px, auch neben der Verwaltungsnavigation.
 - **10.12.2026 (Umbau W4):** In den Anträgen wird je Person entschieden: rechts
   steht für jede offene Person ein eigener Block „Aufnehmen“ mit Ablehnen,
   darunter „Ganzer Antrag ist Spam“. Die Liste links führt per Link
@@ -222,7 +226,3 @@ global auf Elemente.
   Seite eines Kindes. Unter „Bankverbindung & Mandat“ fügt die Person ihr
   Mandat im Blatt hinzu oder wechselt es; was sich dabei ändert (altes Mandat
   widerrufen, laufende Einzüge, bisheriger Zahler), steht vor dem Formular.
-- **17.12.2026 (Anträge):** Bei weniger als 780 px Inhaltsbreite stehen
-  Liste, Akte und Entscheidung untereinander. Ab 780 px steht die Liste
-  links neben Akte und Entscheidung. Ab 1140 px stehen alle drei nebeneinander.
-  So bleiben der Akte mindestens 500 px, auch neben der Verwaltungsnavigation.
