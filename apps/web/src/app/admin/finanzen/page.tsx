@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
+  EINZUGSSTAND, beschriftung, einzugLaeuft, isoDateLabel, naechsterEinzug,
   CHARGE_KINDS, FORDERUNGSSTAND, beitraegeVorschauLesen, einzuegeUebersichtLesen, formatCents,
   forderungenUebersichtLesen, summeFuerStand, translateDbError,
   type BeitraegeVorschau, type ForderungenSumme, type BeitragsvorschauPerson, type EinzugZeile,
@@ -71,8 +72,6 @@ const ZURUECK: Record<string, string> = {
   beitraege: "/admin/finanzen?abschnitt=forderungen",
 };
 
-/** Ein Einzug läuft, solange er nicht abgeschlossen oder abgebrochen ist. */
-const LAUFEND = new Set(["entwurf", "datei_erzeugt", "eingereicht"]);
 const BEENDET = [
   { stand: "abgeschlossen", titel: "Abgeschlossen", id: "h-abgeschlossen", leer: "Noch kein Einzug abgeschlossen." },
   { stand: "abgebrochen", titel: "Abgebrochen", id: "h-abgebrochen", leer: null },
@@ -136,7 +135,7 @@ export default async function FinanzenSeite({
   ] = await Promise.all([
     einstellungenLaden(supabase, ["sepa", "einzug"]),
     mitForderungen ? supabase.rpc("forderungen_uebersicht", { p_filter: { grenze: 5000 } }) : KEINE,
-    gewaehlt === "einzuege" || mitForderungen ? supabase.rpc("einzuege_uebersicht", { p_grenze: 24 }) : KEINE,
+    gewaehlt === "einzuege" || mitForderungen ? supabase.rpc("einzuege_uebersicht", { p_grenze: 500 }) : KEINE,
     // Für „Forderung anlegen“ im Kopf: auch wer ausgetreten ist, kann noch etwas schulden.
     mitForderungen ? supabase.rpc("personen_uebersicht", { p_filter: "alle", p_limit: 5000 }) : KEINE,
     mitForderungen ? supabase.rpc("naechster_einzugstag") : KEINE,
@@ -164,7 +163,8 @@ export default async function FinanzenSeite({
 
   const forderungen = forderungenRes.data ? forderungenUebersichtLesen(forderungenRes.data) : [];
   const einzuege = einzuegeRes.data ? einzuegeUebersichtLesen(einzuegeRes.data) : [];
-  const laufend = einzuege.find((e) => LAUFEND.has(e.stand) && e.anzahl > 0) ?? null;
+  const laufend = naechsterEinzug(einzuege, heute);
+  const tag = laufend?.einzugstag ?? einzugstagRes.data;
   const einziehbar = forderungen.some((f) => (f.stand === "offen" || f.stand === "ruecklaeufer") && f.hat_mandat);
   const personen = (personenRes.data ?? []).map((p) => ({ id: p.id, name: `${p.vorname ?? ""} ${p.nachname ?? ""}`.trim() }));
 
@@ -213,16 +213,15 @@ export default async function FinanzenSeite({
 
           {!ladefehler && (
             <>
-              {typeof einzugstagRes.data === "string" && (
+              {typeof tag === "string" && (
                 <NaechsterEinzug
-                  tag={einzugstagRes.data}
-                  heute={heute}
+                  tag={tag}
+                  lauf={laufend}
                   automatisch={wert("einzug.automatisch") === "true"}
-                  angekuendigt={summeFuerStand(summenRes.data ?? [], "angekuendigt")}
-                  href={laufend ? `/admin/finanzen/einzuege/${laufend.id}` : einziehbar ? "/admin/finanzen/einzuege/neu" : null}
+                  einziehbar={einziehbar}
                 />
               )}
-              <StandKennzahlen summen={summenRes.data ?? []} summenJahr={summenJahrRes.data ?? []} jahr={jahr} laufend={laufend} />
+              <StandKennzahlen summen={summenRes.data ?? []} summenJahr={summenJahrRes.data ?? []} jahr={jahr} />
               <ForderungsTabelle forderungen={forderungen} jahr={jahr} artVorwahl={art} standVorwahl={stand} />
             </>
           )}
@@ -238,7 +237,7 @@ export default async function FinanzenSeite({
           <section className="liste-abschnitt" aria-labelledby="h-laufend">
             <Gruppenkopf titel="Laufend" id="h-laufend" />
             <LaufListe
-              einzuege={einzuege.filter((e) => LAUFEND.has(e.stand))}
+              einzuege={einzuege.filter(einzugLaeuft)}
               heute={heute}
               eingezogenNachTagen={eingezogenNachTagen}
               leer="Gerade läuft kein Einzug."
@@ -426,24 +425,15 @@ function Jahresbeitraege({
   );
 }
 
-/**
- * Der nächste Einzug als Band oben in der Übersicht (Board Finanzen): wann
- * er ist und ob die App ihn von selbst anlegt (einzug.automatisch).
- */
-function NaechsterEinzug({
-  tag, heute, automatisch, angekuendigt, href,
-}: {
-  tag: string; heute: string; automatisch: boolean;
-  /** Angekündigte Forderungen: Summe und Zahl der Zahler (forderungen_summen) */
-  angekuendigt: ForderungenSumme;
-  /** Der laufende Einzug oder „Einzug vorbereiten“; null, wenn es nichts einzuziehen gibt */
-  href: string | null;
+/** Ohne anstehenden Einzug ist der Termin nur ein Vorschlag für einen neuen Einzug. */
+function NaechsterEinzug({ tag, lauf, automatisch, einziehbar }: {
+  tag: string;
+  lauf: EinzugZeile | null;
+  automatisch: boolean;
+  einziehbar: boolean;
 }) {
-  const tage = Math.round((Date.parse(`${tag}T12:00:00Z`) - Date.parse(`${heute}T12:00:00Z`)) / 86_400_000);
   const datum = new Date(`${tag}T12:00:00Z`);
   const monat = new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: "UTC" }).format(datum).replace(".", "");
-  const summe = angekuendigt.summe_cent;
-  const zahler = angekuendigt.zahler;
   return (
     <section className="naechster-einzug" aria-label="Nächster Einzug">
       <span className="datums-kachel gross" aria-hidden="true">
@@ -451,17 +441,19 @@ function NaechsterEinzug({
         <b>{datum.getUTCDate()}</b>
       </span>
       <span className="text">
-        <b>{tage <= 0 ? "Einzug heute" : tage === 1 ? "Nächster Einzug morgen" : `Nächster Einzug in ${tage} Tagen`}</b>
+        <b>Nächster Einzug{lauf ? " am " : " · Vorschlag für den "}<time dateTime={tag}>{isoDateLabel(tag)}</time></b>
         <span>
-          {angekuendigt.anzahl > 0
-            ? `${formatCents(summe)} von ${zahler} ${zahler === 1 ? "Zahler" : "Zahlern"} · angekündigt`
+          {lauf
+            ? `${formatCents(lauf.summe_cent)} · ${lauf.anzahl} ${lauf.anzahl === 1 ? "Lastschrift" : "Lastschriften"} · ${beschriftung(EINZUGSSTAND, lauf.stand).bezeichnung}`
             : automatisch
-              ? "Die App legt ihn mit dem Monatslauf von selbst an und kündigt ihn an."
-              : "Die Automatik ist aus. Bereite den Einzug von Hand vor oder schalte sie in den Einstellungen ein."}
+              ? "Die App legt den Einzug mit dem Monatslauf an und kündigt ihn an."
+              : "Die Automatik ist aus. Du kannst sie in den Einstellungen einschalten."}
         </span>
       </span>
-      {href ? (
-        <Link className="knopf haupt" href={href}>Einzug prüfen <span aria-hidden="true">›</span></Link>
+      {lauf ? (
+        <Link className="knopf haupt" href={`/admin/finanzen/einzuege/${lauf.id}`}>Einzug prüfen <span aria-hidden="true">›</span></Link>
+      ) : einziehbar ? (
+        <Link className="knopf haupt" href="/admin/finanzen/einzuege/neu">Einzug vorbereiten</Link>
       ) : (
         <Link className="knopf" href="/admin/einstellungen/lastschrift">Zu den Einstellungen</Link>
       )}
@@ -470,13 +462,12 @@ function NaechsterEinzug({
 }
 
 /** Fünf Karten, eine je Stand (Board Finanzen); ein Klick filtert die Tabelle. */
-function StandKennzahlen({ summen, summenJahr, jahr, laufend }: {
+function StandKennzahlen({ summen, summenJahr, jahr }: {
   /** Je Stand Anzahl und Summe über alle Forderungen (forderungen_summen, Teil 21, S4) */
   summen: ForderungenSumme[];
   /** Dasselbe, nur Fälligkeiten im Jahr: für „bezahlt in …“ */
   summenJahr: ForderungenSumme[];
   jahr: number;
-  laufend: EinzugZeile | null;
 }) {
   type Summe = { anzahl: number; summe_cent: number };
   const von = (...staende: string[]): Summe => staende.map((s) => summeFuerStand(summen, s)).reduce(
@@ -491,12 +482,9 @@ function StandKennzahlen({ summen, summenJahr, jahr, laufend }: {
   const zurueck = von("ruecklaeufer", "zur_klaerung");
   const klaerung = summeFuerStand(summen, "zur_klaerung").anzahl;
   const bezahlt = summeFuerStand(summenJahr, "bezahlt");
-  const tag = laufend
-    ? new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit", timeZone: "UTC" }).format(new Date(`${laufend.einzugstag}T12:00:00Z`))
-    : null;
   const karten = [
     { s: "offen", z: offen, info: `${n(offen)}${ohne ? ` · ${ohne} ohne Mandat` : ""}` },
-    { s: "angekuendigt", z: angekuendigt, info: `${n(angekuendigt)}${tag ? ` · Einzug ${tag}` : ""}` },
+    { s: "angekuendigt", z: angekuendigt, info: `${n(angekuendigt)} insgesamt` },
     { s: "im_einzug", z: imEinzug, info: imEinzug.anzahl ? n(imEinzug) : "gerade kein Einzug offen" },
     { s: "ruecklaeufer", z: zurueck, info: `${n(zurueck)}${klaerung ? ` · ${klaerung} zur Klärung` : ""}` },
     { s: "bezahlt", z: bezahlt, info: `in ${jahr}` },

@@ -1135,11 +1135,22 @@ test.describe("Verwaltung", () => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/finanzen");
 
-    // Board Finanzen: die blaue Karte nennt den Tag und den Weg dorthin –
-    // „Einzug prüfen“, wenn es etwas einzuziehen gibt, sonst die Einstellungen.
     const karte = page.getByRole("region", { name: "Nächster Einzug" });
     await expect(karte).toContainText(/Nächster Einzug/);
-    await expect(karte.getByRole("link", { name: /Einzug prüfen|Zu den Einstellungen/ })).toBeVisible();
+    await expect(page.locator('.stand-karte[href$="stand=angekuendigt"] small')).toHaveText(/^\d+ Forderung(en)? insgesamt$/);
+    const link = karte.getByRole("link");
+    await expect(link).toHaveAccessibleName(/Einzug prüfen|Einzug vorbereiten|Zu den Einstellungen/);
+    if (await karte.getByRole("link", { name: "Einzug prüfen" }).count()) {
+      const tag = await karte.locator("time").getAttribute("datetime");
+      const datum = new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", timeZone: "UTC" })
+        .format(new Date(`${tag}T12:00:00Z`));
+      const [betrag, anzahl, stand] = (await karte.locator(".text > span").innerText()).split(" · ");
+      await link.click();
+      await expect(page.getByRole("heading", { name: `Einzug am ${datum}`, exact: true })).toBeVisible();
+      await expect(page.locator(".ez-summe")).toHaveText(betrag!);
+      await expect(page.locator(".ez-unter")).toContainText(`in ${anzahl},`);
+      await expect(page.locator(".ez-kopf .statusmarke")).toHaveText(stand!);
+    }
   });
 
   test("der Beitragslauf eines künftigen Jahres sagt, wann die Beiträge entstehen", async ({ page }) => {
