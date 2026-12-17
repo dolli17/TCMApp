@@ -1754,7 +1754,6 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
   .einstellungen-gruppe { margin-bottom: var(--space-m); }
   .einstellungen-gruppe a { padding-inline: var(--space-s); overflow-wrap: anywhere; }
   .einstellungen-inhalt { padding: var(--space-abschnitt) var(--space-rand); }
-  .huelle:has(.einstellungen-rahmen) .seitenleiste { width: 14rem; flex-basis: 14rem; }
 }
 .regeln-karte .satz p { display: block; line-height: 2.6; }
 .regeln-karte .satz .kapsel-feld:has(> input[type="time"]:focus)::before { content: none; }

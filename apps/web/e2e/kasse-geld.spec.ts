@@ -490,7 +490,7 @@ test.describe("Getränkemonat", () => {
       const fenster = await forderungOeffnen(page, { art: "getraenke", stand: "offen" }, `Getränke ${m.titel}`);
       await expect(fenster).toBeFocused();
       await expect(fenster).toContainText(ZAHLERIN);
-      for (const width of [1024, 1280]) {
+      for (const width of [1024, 1440]) {
         await page.setViewportSize({ width, height: 800 });
         const karte = page.locator(".fz-karte");
         expect(await karte.evaluate((el) => el.clientWidth)).toBeGreaterThanOrEqual(640);
@@ -499,6 +499,11 @@ test.describe("Getränkemonat", () => {
       await expect(fenster.locator(".fz-betrag")).toHaveText(/3,00\s€/);
       await fenster.getByRole("button", { name: "Schließen" }).click();
       await expect(page.getByRole("table", { name: "Forderungen" }).getByRole("button", { name: / öffnen$/ })).toBeFocused();
+      await page.getByRole("table", { name: "Forderungen" }).getByRole("button", { name: / öffnen$/ }).click();
+      const suche = page.getByLabel("Person oder Zweck suchen");
+      await suche.fill("ZZTestKeinTreffer");
+      await fenster.getByRole("button", { name: "Schließen" }).click();
+      await expect(suche).toBeFocused();
     } finally {
       wegraeumen(m);
     }

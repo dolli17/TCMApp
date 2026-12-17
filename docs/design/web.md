@@ -175,8 +175,8 @@ global auf Elemente.
   und zwei Kennzahlen jeweils eine Zeile. Die Vorschau zeigt die Summe der
   Ausnahmen getrennt von den Lastschriften.
 - **17.12.2026 (Einstellungen)** Das Untermenü bleibt beim Scrollen sichtbar
-  und scrollt bei geringer Höhe selbst. Bis 1300 px Fensterbreite werden
-  beide Menüs schmaler und die Buchungsvorschau folgt unter den Regeln.
+  und scrollt bei geringer Höhe selbst. Bis 1300 px Fensterbreite wird
+  nur das Untermenü schmaler und die Buchungsvorschau folgt unter den Regeln.
   Rechte Minderjähriger und Versandwege sind einzelne Schalter. Bei der
   Auswahl mehrerer Forderungsarten bleiben die Häkchen. „Entfernen“ in
   der Rückmeldungstabelle bleibt dezent bis zur roten Rückfrage.

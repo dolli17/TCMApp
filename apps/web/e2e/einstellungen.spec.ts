@@ -76,6 +76,7 @@ test.describe("Einstellungen der Verwaltung", () => {
     await expect(karte(page, "Minderjährige").getByRole("switch")).toHaveCount(3);
     await page.goto("/admin/einstellungen/buchen");
     const nav = page.locator(".einstellungen-nav");
+    await expect(page.locator(".verwaltung-titel .marke-bereich")).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1024);
     for (const name of ["Öffnungszeit", "Schließzeit"]) {
       const feld = page.getByLabel(name, { exact: true });

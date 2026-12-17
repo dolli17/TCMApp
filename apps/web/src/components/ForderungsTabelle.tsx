@@ -63,6 +63,7 @@ export function ForderungsTabelle({
   // Eine Vorwahl des Stands (aus Kennzahl oder Aufgabe) zeigt alle Jahre,
   // sonst fiele ein Rückläufer aus dem Vorjahr aus der Ansicht.
   const [zeitraum, setZeitraum] = useState<string>(standVorwahl ? "" : String(jahr));
+  const suchfeld = useRef<HTMLInputElement>(null);
   const ausloeser = useRef<HTMLButtonElement | null>(null);
   const [gewaehlt, setGewaehlt] = useState<string | null>(null);
   const [markiert, setMarkiert] = useState<Set<string>>(new Set());
@@ -115,7 +116,7 @@ export function ForderungsTabelle({
         <div className="fz-leiste">
           <label className="fz-suche">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
-            <input value={suche} onChange={(e) => setSuche(e.target.value)} placeholder="Person oder Zweck" aria-label="Person oder Zweck suchen" />
+            <input ref={suchfeld} value={suche} onChange={(e) => setSuche(e.target.value)} placeholder="Person oder Zweck" aria-label="Person oder Zweck suchen" />
           </label>
           <label className="fz-wahl">
             <span>Art:</span>
@@ -214,7 +215,8 @@ export function ForderungsTabelle({
 
       {auswahl && <ForderungDetail key={auswahl.id} f={auswahl} onSchliessen={() => {
         setGewaehlt(null);
-        ausloeser.current?.focus();
+        if (ausloeser.current?.isConnected) ausloeser.current.focus();
+        else suchfeld.current?.focus();
       }} />}
     </div>
   );
