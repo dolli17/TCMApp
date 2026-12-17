@@ -261,12 +261,13 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
   background-repeat: no-repeat;
 }
 .home.neu .frei-reihe .frei-kapsel {
+  display: inline-flex; align-items: center; min-height: var(--size-zeile);
   flex: none; scroll-snap-align: start; gap: var(--space-s); padding: 0 var(--space-m);
   border: 1px solid var(--line); border-radius: var(--radius-knopf); background: var(--surf);
   font-size: var(--font-size-rolle-nebentext);
 }
 .home.neu .frei-reihe .frei-kapsel:hover { border-color: var(--line-2); background: var(--surf-2); }
-.home.neu .frei-kapsel i { background: var(--green); }
+.home.neu .frei-kapsel i { width: 8px; height: 8px; border-radius: 50%; background: var(--green); }
 .home.neu .frei-kapsel b { font-family: var(--font-display); font-size: inherit; font-weight: 600; }
 .home.neu .frei-kapsel span { color: var(--muted); }
 @container (max-width: 420px) {
@@ -855,7 +856,7 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
   background: var(--surf); color: var(--ink); box-shadow: 0 1px 3px rgba(10, 22, 36, .12);
 }
 
-/* Grundzustand für das gemeinsame Raster */
+/* Kurzform im Raster nur am Rechner */
 .plaetze.neu .beleg .kurz { display: none; }
 
 /* --- Plätze: Raster und Kopf nach dem Board Plätze ---------------------------
@@ -985,7 +986,7 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
   container-type: inline-size;
 }
 .mitglieder-plaetze.neu .raster-scroller,
-.mitglieder-plaetze.neu .raster-kopf-huelle { scrollbar-gutter: stable; }
+.mitglieder-plaetze.neu .raster-kopf-huelle { overflow-y: auto; scrollbar-gutter: stable; }
 .mitglieder-plaetze.neu .raster-scroller {
   overflow: auto; max-height: max(calc(4 * var(--size-zeile)), 46dvh);
   scroll-padding-inline-start: var(--zeitspalte);
@@ -1016,7 +1017,7 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
 .mitglieder-plaetze.neu .frei-slot:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 @media (min-width: 768px) and (max-width: 1023px) {
   .mitglieder-plaetze.neu .plaetze-kopf { padding-right: 0; align-items: stretch; }
-  .mitglieder-plaetze.neu .kopf-text { padding-right: var(--glocken-platz); }
+  .mitglieder-plaetze.neu .kopf-text { padding-right: var(--glocken-platz, 64px); }
   .mitglieder-plaetze.neu .plan-segmente { flex: 1 1 100%; max-width: none; }
 }
 @media (min-width: 1024px) {

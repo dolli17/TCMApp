@@ -325,6 +325,7 @@ test.describe("Layout", () => {
       const karten = page.locator(".frei-reihe a:visible");
       test.skip((await karten.count()) === 0, "heute ist kein Platz mehr frei");
       const karte = karten.last();
+      expect((await karte.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       expect(await karte.getAttribute("href")).toMatch(/^\/plan\?buchen=jetzt&platz=/);
       const name = await karte.locator("b").first().innerText();
 
