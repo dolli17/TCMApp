@@ -546,7 +546,72 @@ begin
   return next is((select mandat_id from public.lastschriften where id = tests.lastschrift(v_e2, b.person_id)), b.mandat_id,
     'Nach der Datei bleibt die Lastschrift beim alten Mandat');
   return next ok(exists (select 1 from public.benachrichtigungen where art = 'bankdatei_pruefen' and betrifft_id = b.person_id),
-    'und die Verwaltung soll die Datei verwerfen');
+    'und die Verwaltung erfährt es');
+end; $f$;
+
+-- TCM-123: Ein ersetztes Mandat hält die erzeugte Bankdatei nicht auf.
+create or replace function tests.test_datei_nach_mandatswechsel()
+returns setof text language plpgsql as $f$
+declare v record; a record; b record; v_e uuid; v_neu uuid; v_ia text := tests.iban(21); v_ib text := tests.iban(22);
+        v_alt_ende text := right(tests.iban(1), 4);
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.zahler('Anna', 1);
+  select * into b from tests.zahler('Bert', 2);
+  v_e := tests.einzug();
+
+  perform tests.act_as(a.auth_id);
+  return next is(public.mein_mandat() -> 'laufende_lastschriften', '[]'::jsonb, 'Im Entwurf läuft noch nichts über das alte Mandat');
+  perform set_config('role', 'postgres', true);
+  update public.einzuege set stand = 'datei_erzeugt', datei_pfad = 'x' where id = v_e;
+
+  perform tests.act_as(a.auth_id);
+  return next is(jsonb_array_length(public.mein_mandat() -> 'laufende_lastschriften'), 1, 'Nach der Datei steht die eigene Lastschrift da, die von Bert nicht');
+  v_neu := public.mandat_erteilen(v_ia, null, true);
+  return next is((select array[x ->> 'mandat_id', x ->> 'iban_ende'] from jsonb_array_elements(public.mein_mandat() -> 'laufende_lastschriften') x),
+    array[a.mandat_id::text, v_alt_ende], 'Nach dem Wechsel läuft sie noch über das alte Mandat und die alte IBAN');
+  return next is(public.mein_mandat() -> 'mandat' ->> 'id', v_neu::text, 'das neue Mandat gilt schon');
+  perform set_config('role', 'postgres', true);
+
+  -- Sperre aus einer Rückgabe (nicht streng), dann von der Verwaltung ersetzt: weiter abgewiesen.
+  perform private.mandat_sperren(b.mandat_id, 'Rücklastschrift', false);
+  perform tests.act_as(v.auth_id);
+  perform public.mandat_erfassen(b.person_id, v_ib, 'Bert', private.heute());
+  return next throws_ok(format($$ select public.einzug_eingereicht(%L) $$, v_e), '23514', null,
+    'Ein gesperrtes Mandat hält die Datei auf, auch wenn es danach ersetzt wurde');
+  perform set_config('role', 'postgres', true);
+  return next ok(exists (select 1 from public.benachrichtigungen where art = 'bankdatei_pruefen' and betrifft_id = b.person_id
+                           and text like '%Bitte die Datei verwerfen%'), 'und die Verwaltung soll sie verwerfen');
+  return next ok(exists (select 1 from public.benachrichtigungen where art = 'bankdatei_pruefen' and betrifft_id = a.person_id
+                           and text like '%kann so eingereicht werden%'), 'bei Anna kann sie eingereicht werden');
+end; $f$;
+
+create or replace function tests.test_datei_mit_ersetztem_mandat_einreichen()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_e uuid; v_ia text := tests.iban(21); v_neu uuid;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.zahler('Anna', 1);
+  v_e := tests.einzug();
+  update public.einzuege set stand = 'datei_erzeugt', datei_pfad = 'x' where id = v_e;
+  perform tests.act_as(a.auth_id);
+  v_neu := public.mandat_erteilen(v_ia, null, true);
+  perform set_config('role', 'postgres', true);
+
+  -- Ohne geltendes neues Mandat ist es ein Widerruf, kein Wechsel.
+  perform tests.act_as(v.auth_id);
+  perform public.mandat_sperren(v_neu, 'Konto aufgelöst');
+  return next throws_ok(format($$ select public.einzug_eingereicht(%L) $$, v_e), '23514', null,
+    'Gilt auch das neue Mandat nicht mehr, hält das die Datei auf');
+  perform public.mandat_entsperren(v_neu);
+
+  return next lives_ok(format($$ select public.einzug_eingereicht(%L) $$, v_e), 'Die Datei mit dem ersetzten Mandat lässt sich einreichen');
+  perform set_config('role', 'postgres', true);
+  return next is((select array[stand::text, mandat_id::text] from public.lastschriften where id = tests.lastschrift(v_e, a.person_id)),
+    array['eingereicht', a.mandat_id::text], 'die Lastschrift ist eingereicht, über das alte Mandat');
+  perform tests.zurueckdatieren(v_e);
+  perform private.lastschrift_schalten(tests.lastschrift(v_e, a.person_id), 'eingezogen');
+  return next is(private.forderung_stand(a.forderung_id), 'bezahlt', 'und die Forderung nach dem Einzug bezahlt');
 end; $f$;
 
 create or replace function tests.test_widerruf_sperre_lastschriften()
