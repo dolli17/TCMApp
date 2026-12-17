@@ -24,6 +24,7 @@ export default async function KontoLoeschenSeite() {
   await handelnAbgelehntBehandeln(hindernisseRes.error);
 
   const profil = profilRes.error ? null : meinProfilLesen(profilRes.data);
+  const name = basis !== "/konto" && profil ? `${profil.vorname} ${profil.nachname}` : null;
   const kuendigung = kuendigungStand(profil?.mitgliedschaft ?? null);
   const mitKuendigung = kuendigung !== null && kuendigung.stand !== "beendet";
   const fehler = profilRes.error ?? hindernisseRes.error;
@@ -34,9 +35,9 @@ export default async function KontoLoeschenSeite() {
         <Fehlerzustand kompakt titel="Das ließ sich gerade nicht laden." text={translateDbError(fehler)} />
       ) : (
         <>
-          {mitKuendigung && kuendigung && <KuendigungKarte stand={kuendigung} zurueck={basis} />}
+          {mitKuendigung && kuendigung && <KuendigungKarte name={name} stand={kuendigung} zurueck={basis} />}
           {mitKuendigung && <h2 className="gruppen-kopf">{KONTO_LOESCHEN_TEXT.titel}</h2>}
-          <KontoLoeschenKarte hindernisse={hindernisseRes.data ?? []} zurueck="/konto" />
+          <KontoLoeschenKarte name={name} hindernisse={hindernisseRes.data ?? []} zurueck="/konto" />
         </>
       )}
     </KontoUnterseite>

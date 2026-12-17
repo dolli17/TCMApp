@@ -95,6 +95,7 @@ interface Props {
   text?: string;
   /** Konto: nur Merkmale, die die Person selbst pflegt, in der Anrede „du“. */
   nurSelbstpflege?: boolean;
+  fuerAndere?: boolean;
   /** Den Titel nur als Namen der Karte führen, wenn die Seite ihn schon als Überschrift trägt. */
   ohneTitel?: boolean;
 }
@@ -161,7 +162,7 @@ export function MerkmaleKarte(props: Props) {
           <div key={m.code} className="einstellung">
             <span className="titel">{m.name}</span>
             <span className="beschreibung">
-              {merkmalBeschreibung(m.code, m.beschreibung, props.nurSelbstpflege ? "mitglied" : "verwaltung")}
+              {merkmalBeschreibung(m.code, m.beschreibung, props.nurSelbstpflege && !props.fuerAndere ? "mitglied" : "verwaltung")}
             </span>
 
             {m.wertart === "ja_nein" ? (

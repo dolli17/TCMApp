@@ -5,7 +5,7 @@ export type KontoReiterName = "uebersicht" | "profil" | "abrechnung";
 
 const UNTERZEILE: Record<KontoReiterName, string> = {
   uebersicht: "Persönliches und Einstellungen",
-  profil: "Meine Daten, Tennis, Bank und Einstellungen",
+  profil: "Daten, Tennis, Bank und Einstellungen",
   abrechnung: "Was offen ist und was schon bezahlt wurde",
 };
 
@@ -32,7 +32,8 @@ export function KontoReiter({ aktiv, basis = "/konto", titel = "Konto", ohneReit
   return (
     <header className="plan-kopf plaetze-kopf konto-kopf konto-reiter-kopf">
       <div className="kopf-text">
-        <p className="pagetitle" aria-hidden={aktiv !== "uebersicht" ? undefined : true}>{titel}</p>
+        {basis !== "/konto" && <Link className="mein-konto" href="/konto"><span aria-hidden="true">‹ </span>Mein Konto</Link>}
+        {aktiv === "uebersicht" ? <h1 className="pagetitle">{titel}</h1> : <p className="pagetitle">{titel}</p>}
         <p className="unterzeile">{UNTERZEILE[aktiv]}</p>
       </div>
       {!ohneReiter && (
@@ -53,7 +54,7 @@ export function KontoReiter({ aktiv, basis = "/konto", titel = "Konto", ohneReit
  */
 export function ProfilNav({ aktiv, endeText, basis = "/konto" }: { aktiv: string; endeText: string; basis?: string }) {
   const eintraege = [
-    { href: "/konto/daten", label: "Meine Daten", d: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" },
+    { href: "/konto/daten", label: basis === "/konto" ? "Meine Daten" : "Daten", d: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" },
     { href: "/konto/notfall", label: "Notfallkontakt", d: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" },
     { href: "/konto/tennis", label: "Tennis", d: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM6 5.5c3 3 3 10 0 13M18 5.5c-3 3-3 10 0 13" },
     { href: "/konto/bank", label: "Bankverbindung & Mandat", d: "M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z" },

@@ -30,6 +30,13 @@ const DATUM = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day:
  * wegspringt.
  */
 export function IdeenListe({ ideen }: { ideen: Idee[] }) {
+  const [suche, setSuche] = useState("");
+  const mitSuche = ideen.length >= 10;
+  const begriff = mitSuche ? suche.trim().toLowerCase() : "";
+  const treffer = begriff
+    ? ideen.filter((i) => i.titel.toLowerCase().includes(begriff) || i.beschreibung?.toLowerCase().includes(begriff))
+    : ideen;
+
   // Nur die Abweichungen vom geladenen Stand. Kommen neue Daten vom Server
   // (router.refresh nach „Idee vorschlagen“), gelten wieder diese.
   const [stand, setStand] = useState<Record<string, { an: boolean; zahl: number }>>({});
@@ -72,24 +79,30 @@ export function IdeenListe({ ideen }: { ideen: Idee[] }) {
   }
 
   return (
-    <ul className="ideen-liste">
-      {ideen.map((i) => {
-        const jetzt = stand[i.id] ?? { an: i.meine_stimme, zahl: i.stimmen };
-        return (
-          <li key={i.id} className="karte idee-karte">
-            <h2>{i.titel}</h2>
-            {i.beschreibung && <p className="idee-text">{i.beschreibung}</p>}
-            <div className="idee-fuss">
-              {i.ist_eigene ? (
-                <span className="statusmarke gelb">Deine Idee</span>
-              ) : (
-                <time dateTime={i.angelegt_am} className="tnum">{DATUM.format(new Date(i.angelegt_am))}</time>
-              )}
-              <HerzKapsel an={jetzt.an} zahl={jetzt.zahl} titel={i.titel} onWechsel={(d) => wechseln(i, d)} />
-            </div>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="ideen-ergebnisse">
+      {mitSuche && (
+        <input type="search" aria-label="Ideen suchen" placeholder="Ideen suchen" value={suche} onChange={(e) => setSuche(e.target.value)} />
+      )}
+      {treffer.length === 0 && <p role="status">Keine passende Idee gefunden.</p>}
+      <ul className="ideen-liste">
+        {treffer.map((i) => {
+          const jetzt = stand[i.id] ?? { an: i.meine_stimme, zahl: i.stimmen };
+          return (
+            <li key={i.id} className="karte idee-karte">
+              <h2>{i.titel}</h2>
+              {i.beschreibung && <p className="idee-text">{i.beschreibung}</p>}
+              <div className="idee-fuss">
+                {i.ist_eigene ? (
+                  <span className="statusmarke gelb">Deine Idee</span>
+                ) : (
+                  <time dateTime={i.angelegt_am} className="tnum">{DATUM.format(new Date(i.angelegt_am))}</time>
+                )}
+                <HerzKapsel an={jetzt.an} zahl={jetzt.zahl} titel={i.titel} onWechsel={(d) => wechseln(i, d)} />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }

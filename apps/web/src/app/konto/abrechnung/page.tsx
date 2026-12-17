@@ -107,7 +107,7 @@ export default async function AbrechnungSeite() {
   const einzugText = einzug ? `Einzug am ${datumDe(einzug).slice(0, 6)} per Lastschrift` : mandatDa ? "Per Lastschrift beim nächsten Einzug" : null;
 
   return (
-    <KontoUnterseite reiter="abrechnung" titel={eigene ? "Abrechnung" : `Abrechnung ${fuer?.vorname ?? ""}`.trim()}>
+    <KontoUnterseite reiter="abrechnung" titel="Abrechnung">
       <div className="abr-raster">
       <div className="abr-links">
         {!fehler && (
@@ -149,7 +149,7 @@ export default async function AbrechnungSeite() {
       <section className="gruppen-abschnitt" aria-labelledby="h-offen">
         <h2 className="gruppen-kopf" id="h-offen">Offen</h2>
         {fehler && (
-          <Fehlerzustand kompakt titel="Deine Abrechnung ließ sich nicht laden." text={translateDbError(fehler)} />
+          <Fehlerzustand kompakt titel="Die Abrechnung ließ sich nicht laden." text={translateDbError(fehler)} />
         )}
         {!fehler && zurueck > 0 && (
           <div className="hinweis fehler">{ruecklastschriftText(zurueck)}</div>

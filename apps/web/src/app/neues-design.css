@@ -2229,20 +2229,49 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .einstellungen-inhalt .einstellungs-raster { display: block !important; }
 .einstellungen-inhalt .matrix-karte { border: 0 !important; border-radius: 0 0 24px 24px !important; margin: 0 !important; }
 
-/* --- Konto mit Reitern (Boards Konto, Profil, Abrechnung, Mannschaft) -------- */
+/* --- Konto mit Reitern ----------------------------------------------------- */
+.profil-inhalt, .abr-rechts {
+  display: flex; flex-direction: column; gap: var(--space-gruppe); min-width: 0;
+}
+.konto-unterseite.neu > .unterseite-kopf,
+.konto-unterseite .profil-inhalt > :is(.karte, .beschreibung, .unterseite-kopf) { margin: 0; }
+.konto-unterseite .profil-inhalt > .karte.einstellungen:has(.formraster) {
+  padding: 0; border: 0; background: none; box-shadow: none;
+}
+@media (max-width: 559px) {
+  .konto-unterseite .kasten-felder .formraster > label.halb { grid-column: 1 / -1; }
+}
+.konto-unterseite .loeschhindernisse {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-s);
+  margin: 0; padding: var(--space-gruppen-rand) var(--space-abschnitt);
+  background: var(--surf-2); border-radius: var(--radius-karte); overflow-wrap: anywhere;
+}
+.konto-reiter-kopf .mein-konto {
+  display: inline-flex; gap: var(--space-s); align-items: center; min-height: var(--size-zeile);
+  color: var(--blue-ink); font-weight: 600; text-decoration: none;
+}
+.konto-reiter-kopf .pagetitle, .konto-profil h2, .gesperrt-feld b,
+.konto-unterseite .pagetitle, .konto-person, .kuendigen { overflow-wrap: anywhere; }
 @media (max-width: 1023px) {
   .konto-segmente { display: none !important; }
   .konto-unterseite.neu > .konto-reiter-kopf { display: none; }
+  /* Rückweg und Name neben der Glocke, langer Titel darunter in voller Breite. */
+  .konto-unterseite.neu .unterseite-kopf { padding-right: 0; }
+  .konto-unterseite .titel-mit-zurueck {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) var(--glocken-groesse);
+    grid-template-rows: minmax(var(--glocken-groesse), auto) auto;
+  }
+  .konto-unterseite .titel-mit-zurueck .pagetitle { grid-column: 1 / -1; grid-row: 2; }
+  .konto-person { color: var(--ink-2); font-weight: 600; }
 }
 @media (min-width: 1024px) {
   .konto-unterseite.neu { max-width: 1120px; }
   .konto-unterseite.neu .unterseite-kopf .rueck-kreis { display: none; }
   .konto-unterseite.neu:not(.mit-profil-nav) > .unterseite-kopf { display: none; }
   .profil-rahmen { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; align-items: start; }
-  .profil-inhalt { display: flex; flex-direction: column; gap: 20px; min-width: 0; max-width: 720px; }
-  .profil-inhalt .unterseite-kopf { padding-right: 0 !important; }
-  .profil-inhalt .unterseite-kopf .pagetitle { font-size: 30px; }
-  .konto-unterseite.neu[data-pfad="/konto/profil"] .profil-inhalt > .gruppen-abschnitt:first-of-type { display: none; }
+  .profil-inhalt { max-width: 720px; }
+  .profil-inhalt .unterseite-kopf { padding-right: 0; }
+  .profil-inhalt .konto-person { display: none; }
 }
 @media (max-width: 1023px) { .profil-nav.profil-nav { display: none; } }
 .profil-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 24px; }
@@ -2260,49 +2289,37 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .konto-profil h2 { margin: 0; font-family: var(--font-display); font-size: 30px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); }
 .konto-profil p { margin: 4px 0 0; font-size: 16px; color: var(--ink-2); }
 .konto-geld {
-  padding: 26px 28px; border-radius: 28px; color: #fff;
-  background: linear-gradient(135deg, var(--blue), color-mix(in srgb, var(--blue) 60%, #fff));
-  box-shadow: 0 16px 40px color-mix(in srgb, var(--blue) 25%, transparent);
+  padding: var(--space-rand); border-radius: var(--radius-karte); color: var(--on-brand);
+  background: var(--blue); box-shadow: none;
 }
 .konto-geld p { margin: 0; }
 .konto-geld .geld-kicker { font-weight: 700; font-size: 16px; }
 .konto-geld .geld-summe, .konto-geld .geld-summe.offen { color: inherit; }
 .konto-geld .geld-summe { margin: 4px 0; font-family: var(--font-display); font-size: 52px; font-weight: 700; line-height: 1.05; }
-.konto-geld .geld-einzug { font-size: 15px; opacity: .92; }
-.konto-geld .geld-zurueck { margin-bottom: 10px; padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, .18); font-size: 14px; }
-.konto-geld .geld-knopf { display: inline-flex; align-items: center; height: 44px; margin-top: 18px; padding: 0 20px; border: 1.5px solid rgba(255, 255, 255, .85); border-radius: 999px; color: #fff; text-decoration: none; font-weight: 700; font-size: 15px; }
-.konto-geld .geld-knopf:hover { background: rgba(255, 255, 255, .12); }
-/* Ohne Mandat kein Einzug: die ganze Karte rot (TCM-123) */
-.konto-geld.ohne-mandat { background: var(--red); box-shadow: 0 16px 40px color-mix(in srgb, var(--red) 25%, transparent); }
+.konto-geld .geld-einzug { font-size: 15px; }
+.konto-geld .geld-zurueck { margin-bottom: var(--space-m); font-weight: 600; }
+.konto-geld .geld-knopf { display: inline-flex; align-items: center; height: 44px; margin-top: 18px; padding: 0 20px; border: 1.5px solid var(--on-brand); border-radius: var(--radius-chip); color: var(--on-brand); text-decoration: none; font-weight: 700; font-size: 15px; }
+.konto-geld .geld-knopf:hover { text-decoration: underline; }
+.konto-geld.ohne-mandat { background: var(--red); }
 .konto-geld .geld-ohne-mandat { font-size: 16px; font-weight: 600; line-height: 1.4; }
 .konto-geld .geld-knopf.voll { margin-right: 10px; border-color: transparent; background: var(--on-brand); color: var(--red); }
-.konto-geld .geld-knopf.voll:hover { background: color-mix(in srgb, var(--on-brand) 90%, var(--red)); }
+
 .konto-dienst { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 20px 48px 20px 20px; border: 1px solid var(--line); border-radius: 22px; background: var(--surf); color: inherit; text-decoration: none; }
 .konto-dienst:hover { background: var(--surf-2); }
 .konto-dienst .dienst-kicker { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
 .konto-dienst b { font-family: var(--font-display); font-size: 22px; color: var(--ink); }
 .konto-dienst > svg, .konto-dienst > .zeilen-pfeil { position: absolute; right: 20px; top: 50%; transform: translateY(-50%); }
 .konto-uebersicht .konto-rechts .gruppen-kopf { font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
-.konto-fuss { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.konto-fuss .gruppen-abschnitt { flex: none; }
-.konto-fuss .abmelden-gruppe { border-radius: 999px !important; }
-.konto-kuendigen { color: var(--red-ink); font-weight: 600; text-decoration: none; }
-@media (max-width: 1023px) { .konto-fuss { flex-direction: column; align-items: stretch; } .konto-kuendigen { text-align: center; padding: 8px; } }
+.konto-fuss { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-abschnitt); margin-top: 0; padding-top: 0; border: 0; }
+.konto-fuss section + nav { border-top: 1px solid var(--line); padding-top: var(--space-gruppen-rand); }
+.konto-kuendigen {
+  display: flex; align-items: center; justify-content: center; min-height: var(--size-zeile);
+  color: var(--red-ink); font-weight: 600; text-decoration: none; overflow-wrap: anywhere;
+}
 @media (min-width: 1024px) {
   .profil-inhalt .unterseite-kopf .pagetitle { font-size: 30px !important; line-height: 1.15; }
   .profil-inhalt .unterseite-kopf .unterzeile { font-size: 15px; }
-  .profil-inhalt .karte.einstellungen { padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
-  .profil-inhalt .karte.einstellungen .formraster { display: grid !important; grid-template-columns: repeat(6, minmax(0, 1fr)) !important; gap: 12px !important; border: 0 !important; background: none !important; padding: 0 !important; }
-  .profil-inhalt .karte.einstellungen .formraster > label { grid-column: span 6; display: flex !important; flex-direction: column; gap: 2px; min-height: 0 !important; padding: 10px 16px !important; border: 1px solid var(--line-2) !important; border-radius: 14px !important; background: var(--surf) !important; }
-  .profil-inhalt .karte.einstellungen .formraster > label::before { content: none !important; }
-  .profil-inhalt .karte.einstellungen .formraster > label.halb { grid-column: span 3; }
-  .profil-inhalt .karte.einstellungen .formraster > label:has(input[name="wert:plz"]) { grid-column: span 2; }
-  .profil-inhalt .karte.einstellungen .formraster > label:has(input[name="wert:ort"]) { grid-column: span 4; }
-  .profil-inhalt .karte.einstellungen .formraster > label > span:first-child { width: auto !important; font-size: 12px !important; color: var(--ink-2) !important; }
-  .profil-inhalt .karte.einstellungen .formraster > label :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select) { width: 100% !important; height: 26px !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; text-align: left !important; font-size: 16px !important; color: var(--ink) !important; }
-  .profil-inhalt .karte.einstellungen .formraster > label.schalter-zeile { flex-direction: row; align-items: center; justify-content: space-between; }
   .profil-inhalt .karte.einstellungen .knopf.haupt { width: auto !important; align-self: flex-end; margin-left: auto; display: flex; height: 48px !important; padding: 0 28px !important; border-radius: 999px; }
-  .profil-inhalt .karte.einstellungen form { display: flex; flex-direction: column; gap: 16px; }
 }
 .vorstand-feld h2 { margin: 8px 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
 .gesperrt-feld { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 10px 48px 10px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--surf-2); }
@@ -2310,20 +2327,8 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .gesperrt-feld b { font-weight: 500; font-size: 16px; color: var(--ink); }
 .gesperrt-feld svg { position: absolute; right: 16px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--muted); }
 .konto-uebersicht .konto-rechts .icon-kachel { background: transparent !important; color: var(--ink) !important; }
-@media (min-width: 1024px) {
-  .profil-inhalt .karte.einstellungen .formraster > label > span:first-child { text-align: left !important; align-self: stretch !important; margin: 0 !important; }
-  .profil-inhalt .karte.einstellungen .formraster > label { justify-content: center; min-height: 62px !important; align-items: stretch !important; }
-  .profil-inhalt .karte.einstellungen .formraster > label:is(:has(input[name="wert:telefon"]), :has(input[name="wert:mobil"])) { grid-column: span 3; }
-}
 .konto-segmente { flex: none !important; width: auto !important; }
-/* Konto „Familie“ (Entscheidung 13.12.2026): Kürzel der Person in der
-   Kachel; auf ihrem Konto oben der Weg zurück, am Rechner steht der Name im
-   Kopf (KontoReiter), hier also nur bis 767 px. */
 .konto-uebersicht .familie-kuerzel { font-family: var(--font-display); font-size: 13px; font-weight: 700; }
-.konto-uebersicht .familie-kopf { margin: 0 0 16px; }
-@media (min-width: 768px) {
-  .konto-uebersicht .familie-kopf { display: none; }
-}
 /* Abrechnung (Board Konto Abrechnung) */
 .abr-raster { display: flex; flex-direction: column; gap: 20px; }
 .abr-links { display: flex; flex-direction: column; gap: 16px; }
@@ -2336,7 +2341,7 @@ a.abr-mandat:hover { background: var(--surf-2); }
 .abr-mandat .pfeil { color: var(--muted); }
 @media (min-width: 1024px) {
   .abr-raster { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 40px; align-items: start; }
-  .abr-rechts { display: flex; flex-direction: column; gap: 28px; }
+  .abr-rechts { gap: var(--space-abschnitt); }
   .abr-rechts .gruppen-kopf { font-family: var(--font-display); font-size: 22px; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--ink); }
   .abr-rechts .forderung { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px !important; }
   .abr-rechts .forderung .was { display: flex; flex-direction: column; gap: 4px; }
@@ -2598,7 +2603,7 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
 .ideen-seite .ideen-sortierung { grid-area: sortierung; margin: 0; }
 .ideen-seite .ideen-sortierung a { flex: 1 1 0; justify-content: center; }
 .ideen-seite .ideen-aktion { grid-area: aktion; }
-.ideen-seite .ideen > :is(.ideen-liste, .leerzustand, .fehlerzustand) { grid-area: liste; }
+.ideen-seite .ideen > :is(.ideen-ergebnisse, .leerzustand, .fehlerzustand) { grid-area: liste; }
 .ideen-seite .ideen-vorschlagen { width: 100%; }
 @media (min-width: 768px) {
   .ideen-seite .ideen {
@@ -2610,6 +2615,8 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
   .ideen-seite .ideen-sortierung a { flex: 0 0 auto; min-width: 120px; }
   .ideen-seite .ideen-vorschlagen { width: auto; }
 }
+.ideen-seite .ideen-ergebnisse { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-gruppen-rand); }
+.ideen-seite .ideen-ergebnisse input { width: 100%; min-height: var(--size-zeile); }
 .ideen-seite .ideen-liste { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
 .ideen-seite .idee-karte {
   display: grid; gap: 6px; padding: 18px 20px 16px; margin: 0;
@@ -2624,8 +2631,8 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
 .ideen-seite .idee-fuss time { font-size: 14px; color: var(--muted); }
 /* Gelb heißt „deins“ (web.md, Grundsätze) */
 .ideen-seite .idee-fuss .statusmarke.gelb {
-  display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border-radius: var(--radius-chip);
-  background: var(--gold); color: var(--on-gold); font-family: var(--font-display); font-size: 13px; font-weight: 600;
+  padding: 0 0 0 var(--space-s); border-left: var(--space-xs) solid var(--gold); border-radius: 0;
+  background: transparent; color: var(--ink-2); font-family: var(--font-text); font-weight: 500;
 }
 
 /* Herz-Kapsel (web.md, Abschnitt 3): grau mit Umriss, abgestimmt blau.

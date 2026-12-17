@@ -36,7 +36,7 @@ export default async function IdeenSeite({ searchParams }: { searchParams: Promi
           <ZurueckKnopf href="/konto" label="Zurück zum Konto" />
           <h1 className="pagetitle">Ideen</h1>
         </div>
-        <p className="unterzeile">Was soll die App noch können?</p>
+        <p className="unterzeile">Alle Mitglieder sehen die Ideen ohne Namen. Nur die Verwaltung sieht deinen Namen.</p>
       </header>
       <div className="ideen">
         <nav className="segtoggle plan-segmente ideen-sortierung" aria-label="Sortierung">
