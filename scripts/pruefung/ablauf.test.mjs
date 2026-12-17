@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import process from "node:process";
 import {
-  Ausfall, PRUEFER, abschluss, ausfallSperrtNicht, findeFreigabe, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane, ticketNummern, ticketText,
+  Ausfall, PRUEFER, abschluss, ausfallSperrtNicht, commitShasDesPrs, findeFreigabe, kennung, leseRunden, leseUrteil, leseUrteilGemini, mitWiederholung, ohneGeheimnisse, plane, ticketNummern, ticketText,
   zaehleBlockierend,
 } from "./ablauf.mjs";
 
@@ -198,6 +198,22 @@ fall("Token-Muster werden entfernt", () => {
 fall("Schlüssel von Google werden entfernt", () => assert.equal(ohneGeheimnisse(`k AIza${"b".repeat(35)} e`), "k [entfernt] e"));
 fall("private Schlüssel werden entfernt", () =>
   assert.equal(ohneGeheimnisse("-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----"), "[entfernt]"));
+
+// --- Force-Push-feste Commit-Liste -------------------------------------------
+fall("commitShasDesPrs nimmt aktuelle Commits und Force-Push-Vorgänger ohne Doppel", () => {
+  const shas = commitShasDesPrs(
+    [{ sha: SHA }],
+    [
+      { beforeCommit: { oid: ALT }, afterCommit: { oid: A2 } },
+      { beforeCommit: { oid: A2 }, afterCommit: { oid: SHA } },
+    ],
+  );
+  assert.deepEqual(new Set(shas), new Set([SHA, ALT, A2]));
+  assert.equal(shas.length, 3);
+});
+fall("commitShasDesPrs verkraftet leere oder unvollständige Force-Push-Einträge", () => {
+  assert.deepEqual(commitShasDesPrs([{ sha: SHA }], [null, {}, { beforeCommit: null }]), [SHA]);
+});
 
 // --- Netzfehler (erster echter Lauf, 02.12.2026: "fetch failed" nach dem Prüfer) ---
 const netzfehler = () => Object.assign(new TypeError("fetch failed"), { cause: { code: "UND_ERR_SOCKET" } });

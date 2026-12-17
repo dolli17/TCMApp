@@ -66,7 +66,7 @@ Worauf es dabei ankommt:
 - **Zeitstempel von Migrationen:** Eine neue Migration muss jünger sein als die neueste schon gemergte. Sonst lehnt `supabase db push` sie in Dev oder Prod ab, weil sie vor einer bereits eingespielten Migration läge. Die CI prüft das. Schlägt die Prüfung fehl, die Datei vor dem Merge mit aktuellem Zeitstempel umbenennen (`date -u +%Y%m%d%H%M%S`).
 - **Ports:** Web (3000) gibt es nur einmal. Für einen zweiten Server einen eigenen Port nehmen: `pnpm dev -- -p 3001`.
 - **Konfliktträchtige Dateien:** `pnpm-lock.yaml` und `packages/core/src/database.types.ts`. Neue Pakete und Typ-Generierung möglichst nicht in mehreren Branches gleichzeitig.
-- **Nacheinander mergen**, jeweils mit „Squash and merge“. Jeder Merge deployt Dev. Ein Branch, der danach Konflikte hat, holt sich `main` per `git merge origin/main`.
+- **Nacheinander mergen**, jeweils mit „Squash and merge“. Jeder Merge deployt Dev. Ein Branch, der danach Konflikte hat oder hinterherhinkt, aktualisiert sich per `git merge origin/main` oder per Rebase (`git rebase origin/main` + `git push --force-with-lease`).
 - **Aufräumen:** Nach dem Merge den Worktree entfernen (`herdr worktree remove` bzw. `git worktree remove <pfad>`). Den Remote-Branch löscht GitHub automatisch.
 
 ## Release-Ablauf

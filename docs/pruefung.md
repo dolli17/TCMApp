@@ -54,7 +54,7 @@ Der Prüfer holt das Ticket, das der PR in der Beschreibung nennt (`Fixes TCM-n`
 - Jeder neue Kopf-Commit, dessen CI grün ist, bekommt eine Prüfung. Der Prüfer sieht seine früheren Berichte und das, was sich seitdem geändert hat. Er meldet behobene Befunde und wiederholt keine alten.
 - Ein schon geprüfter Commit wird nicht noch einmal geprüft.
 - **Nach drei Prüfungen mit blockierenden Befunden** setzt der Prüfer das Label `needs-human` und läuft für diesen PR nicht mehr. Jeder Prüfer zählt für sich. Prüfungen ohne blockierenden Befund zählen nicht mit. Sitzungen bessern dann nicht mehr von sich aus nach. Lucas entscheidet: Ansatz ändern, PR schließen oder freigeben (`/freigabe` je Commit). Das Label zu entfernen hebt das Limit nicht auf; der Zähler steht in den Check Runs.
-- Den Stand der Runden speichert der Prüfer in seinen Check Runs (`external_id`, Bericht im Text). Die kann nur die App schreiben. Kommentare dagegen kann das Konto `dolli17` bearbeiten, also auch jede Claude-Sitzung; deshalb zählen sie nicht. Ein Force-Push, der alte Commits aus dem PR entfernt, setzt den Zähler zurück; Sitzungen pushen deshalb nicht mit Gewalt.
+- Den Stand der Runden speichert der Prüfer in seinen Check Runs (`external_id`, Bericht im Text). Die kann nur die App schreiben. Kommentare dagegen kann das Konto `dolli17` bearbeiten, also auch jede Agent-Sitzung; deshalb zählen sie nicht. Um frühere Runden auch nach einem Rebase mit `--force-with-lease` zu erhalten, liest der Prüfer zusätzlich die vorigen Commit-SHAs aus den unveränderlichen `HEAD_REF_FORCE_PUSHED_EVENT`-Einträgen der PR-Timeline (GraphQL).
 
 ### Freigabe durch Lucas
 

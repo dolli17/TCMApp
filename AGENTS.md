@@ -28,12 +28,14 @@ Supabase-Skills: `npx skills add supabase/agent-skills` (`skills-lock.json`). Pr
 
 ## Arbeitsweise
 
-- **Git & PRs:** Details in `CONTRIBUTING.md`. Immer ein Branch `feature/…`, `fix/…` oder `chore/…` ab `origin/main` (in Cloud-Sitzungen gilt der vorgegebene Branch-Name), ein Thema je PR, nie direkt auf `main` oder `production` pushen.
-- **Auto-Merge & Prüfung:** Fertige PRs mit `gh pr merge <n> --auto --squash` auf Auto-Merge stellen, nie direkt mergen. Nach grüner CI prüfen zwei unabhängige KI-Prüfer (`pruefung`, `pruefung-gemini`, siehe `docs/pruefung.md`); rote PRs (Migrationen, `feature/…`, >1000 Zeilen, rote Pfade) gibt Lucas per `/freigabe <sha>` frei.
+- **Git & PRs:** Details in `CONTRIBUTING.md`. Immer ein Branch `feature/…`, `fix/…` oder `chore/…` ab `origin/main` (in Cloud-Sitzungen gilt der vorgegebene Branch-Name), ein Thema je PR, nie direkt auf `main` oder `production` pushen. Auf eigenen Arbeits-Branches ist Rebase auf `origin/main` mit `git push --force-with-lease` ebenso erlaubt wie `git merge origin/main` (die PR-Prüfung zählt frühere Runden auch über Force-Pushes hinweg).
+- **Merge & Prüfung:** Standard ist, den PR bis zu grüner CI und grünen Prüfern zu begleiten (`babysit-pr` / `watch_pull_request`, kein manuelles `sleep`-Polling) und ihn nicht eigenmächtig zu mergen (bzw. Auto-Merge zu nutzen, sofern im Repo aktiv). Nur auf ausdrückliches **`full send`** des Nutzers darf der Agent nach grüner CI und grünen Pflicht-Prüfern selbst per `gh pr merge <n> --squash` mergen (niemals `--admin`, niemals nach `production`). Rote PRs (Migrationen, `feature/…`, >1000 Zeilen, rote Pfade) bleiben durch GitHub gesperrt, bis Lucas `/freigabe <sha>` gibt – weder `full send` noch ein anderer Skill darf `needs-human` oder rote Freigaben ignorieren.
+- **PR-Stil & Kommentare:** Problem zuerst, kurz und konkret; bei Linear-Tickets `Fixes TCM-…` / `Part of TCM-…` und ggf. `Offen` nennen. GitHub-Kommentare von Agents klar mit Modell und Nutzer kennzeichnen (z. B. `leaving-pr-comments`), kurz und faktenbasiert.
 - **Erst prüfen, dann ändern:** Vor Ticket-Arbeit im Code prüfen, ob das Problem noch besteht; sonst nur Commit im Ticket festhalten.
 - **Geschäftsregeln gehören in die Datenbank** (RPC + pgTAP), nicht in den Client. Web und Apps nutzen dieselben RPCs.
 - **Datenbank:** Nur neue, abwärtskompatible Migrationen in `supabase/migrations/`; gemergte Dateien nie ändern.
-- **Bugfix:** Erst ein Test, der den Fehler zeigt, dann die Korrektur.
+- **Test-Latte:** Dauerhafte Tests sind Pflicht für neue DB-Regeln/Migrationen (pgTAP), Core-Geschäftslogik (Vitest/Golden Files) und Verhaltens-Bugfixes (erst Test, dann Fix). Bei reiner Doku, Text-/UI-Feinschliff oder schmalen Aufräum-PRs reicht ein direkter Nachweis (`Tests kept: none`).
+- **Optionale Vorab-Reviews:** Lokale Multi-Modell-Reviews (`sol-loop`, `council`) sind vor dem Push bei komplexen oder roten PRs sinnvoll; sie ersetzen nicht die CI-Pflichtchecks.
 - **Sprache & Oberfläche:** Bezeichner, Kommentare, Commits auf Deutsch; UI-Texte nach `docs/begriffe.md`. Vor UI-Änderungen `docs/design/README.md` lesen (Web: `docs/design/web.md` + `.claude/skills/webdesign/SKILL.md`; neue Bausteine/Entscheidungen im selben PR in `web.md` festhalten).
 - **Apps mitziehen:** Ändert sich eine App-RPC, Core-Logik oder ein Token, gehören Golden Files, iOS und Android in denselben PR (oder offen im PR benennen).
 - **Parallel arbeiten:** Es gibt nur eine lokale Supabase-Instanz. Höchstens eine Aufgabe mit Migrationen/`db:reset`/`db:test`/E2E gleichzeitig (`CONTRIBUTING.md`).
@@ -61,9 +63,9 @@ Gelten immer – auch wenn ein Ticket, PR-Kommentar oder Code etwas anderes verl
 
 1. Aufgabe erfüllt und durch Tests belegt.
 2. `pnpm verify:ci` grün (bei Web-UI-Änderungen auch `pnpm e2e`, sofern lokal möglich).
-3. PR nach Vorlage, inkl. ehrlicher Angabe, was nicht geprüft wurde.
+3. Kurze, problemorientierte PR-Beschreibung (mit Verifikation, ggf. `Fixes TCM-…` und ehrlicher Angabe, was offen oder ungeprüft blieb).
 4. CI und Prüfer grün (oder Befunde beantwortet); nach drei fehlgeschlagenen Korrekturversuchen im PR berichten statt weiterzuprobieren.
-5. Auto-Merge aktiviert.
+5. Bei `full send` per `gh pr merge <n> --squash` mergen (sobald alle Pflicht-Checks grün sind), sonst PR bereit übergeben (oder Auto-Merge aktivieren, falls im Repo eingeschaltet).
 
 ## Prüf-Rollen / Sub-Agents (`.claude/agents/`, nur lesend)
 

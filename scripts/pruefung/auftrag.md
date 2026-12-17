@@ -25,7 +25,7 @@ Nur, was beim Merge echten Schaden anrichtet. Jeder blockierende Befund braucht 
 - Regeln des Projekts (`regeln/AGENTS.md`):
   - Geschäftsregeln gehören in die Datenbank (RPC und pgTAP-Test), nicht in den Client.
   - Migrationen nur als neue Datei, abwärtskompatibel; eine gemergte Migration wird nie geändert.
-  - Ein Bugfix braucht einen Test, der den Fehler zeigt.
+  - Neue DB-Regeln, Core-Logik und Verhaltens-Bugfixes brauchen einen dauerhaften Test; bei reiner Doku, Text-/UI-Feinschliff oder schmalen Aufräum-PRs genügt ein direkter Nachweis (`Tests kept: none`).
   - Ändert sich eine RPC oder eine Regel in `packages/core`, die die Apps nutzen, gehören Golden Files, iOS und Android in denselben PR, oder der PR sagt, was offen bleibt.
 - Die Aufgabe ist nicht erfüllt: Eine Anforderung aus `ticket.md` oder ein Abnahmekriterium aus `pr.md` fehlt sichtbar, und der PR sagt nicht unter „Offen“, dass und warum sie bleibt. Ein „Part of TCM-…“ muss nicht alles erledigen, aber was er erledigt, muss stimmen.
 - Der PR tut etwas anderes, als das Ticket verlangt, oder widerspricht ihm (etwa ein anderes Verhalten, eine andere Stelle, ein Text gegen `docs/begriffe.md`).
