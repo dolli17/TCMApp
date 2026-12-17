@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { anmeldeFehlerText, sichererWeiterPfad } from "@tcm/core";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
-import { AnmeldeFeld, AnmeldeHinweis } from "@/components/AnmeldeFeld";
+import { AnmeldeFeld, AnmeldeHinweis, useAnmeldePruefung } from "@/components/AnmeldeFeld";
 import { aktivitaetMerken } from "@/lib/inaktivitaet";
 import { kontoGewechselt } from "@/lib/konto-kanal";
 import { createClient } from "@/lib/supabase/client";
@@ -29,14 +29,16 @@ function Formular() {
           ? "Du wurdest in diesem Tab abgemeldet, weil du dich in einem anderen Tab abgemeldet hast."
           : null;
 
+  const pruefung = useAnmeldePruefung();
   const [email, setEmail] = useState("");
   const [passwort, setPasswort] = useState("");
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, setLaeuft] = useState(false);
 
-  async function anmelden(e: React.FormEvent) {
+  async function anmelden(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setFehler(null);
+    if (!pruefung.pruefen(e.currentTarget)) return;
     setLaeuft(true);
 
     const supabase = createClient();
@@ -74,14 +76,15 @@ function Formular() {
 
   return (
     <AnmeldeBuehne karte titel="Willkommen zurück auf dem Platz." unterzeile="Melde dich mit deiner Vereins-E-Mail an.">
-      <form onSubmit={anmelden}>
-        {hinweis && !fehler && (
+      <form noValidate onSubmit={anmelden}>
+        {hinweis && !fehler && !pruefung.hinweis && (
           <div className="hinweis" role="status">
             {hinweis}
           </div>
         )}
         <div className="anmelde-gruppe">
           <AnmeldeFeld
+            {...pruefung.eingabe("email")}
             beschriftung="E-Mail"
             type="email"
             value={email}
@@ -90,6 +93,7 @@ function Formular() {
             required
           />
           <AnmeldeFeld
+            {...pruefung.eingabe("passwort")}
             beschriftung="Passwort"
             passwort
             value={passwort}
@@ -97,6 +101,7 @@ function Formular() {
             autoComplete="current-password"
             required
           />
+          {pruefung.hinweis}
           {fehler && <AnmeldeHinweis>{fehler}</AnmeldeHinweis>}
         </div>
         <Link className="leiser-verweis vergessen" href="/passwort-vergessen">Passwort vergessen?</Link>

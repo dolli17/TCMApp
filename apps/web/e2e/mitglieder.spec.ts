@@ -581,6 +581,14 @@ test.describe("Mitgliederverwaltung", () => {
     // Als die Eingeladene, ohne die Sitzung des Admins.
     await ohneSitzung(page);
     await page.goto(link);
+    const speichern = page.getByRole("button", { name: "Passwort speichern" });
+    await speichern.click();
+    await expect(page.getByLabel("Neues Passwort")).toBeFocused();
+    await expect(page.getByLabel("Neues Passwort")).toHaveAccessibleDescription("Bitte mindestens acht Zeichen wählen.");
+    await page.getByLabel("Neues Passwort").fill("Einladung-2026!");
+    await speichern.click();
+    await expect(page.getByLabel("Noch einmal")).toBeFocused();
+    await expect(page.getByLabel("Noch einmal")).toHaveAccessibleDescription("Die beiden Eingaben stimmen nicht überein.");
     await passwortSetzen(page, "Einladung-2026!");
     await page.waitForURL(/\/onboarding/, { timeout: 20_000 });
 

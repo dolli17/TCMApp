@@ -82,7 +82,7 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Rechtstext | `Rechtsseite` | Satzung, Beitragsordnung, Datenschutz, Impressum |
 | Familie (Konto) | Gruppe „Familie“ auf `/konto` (`.familie-kuerzel`, `.familie-kopf`) | nur wenn ein Konto für mehr als eine Person handelt oder zahlt: je Person eine Zeile mit Kürzel, sie führt auf `/konto/familie/<id>` (Anmeldung offen: auf deren Onboarding). Wer nur zahlt, trägt „Nur Abrechnung“. Oben auf der Seite der Person „‹ Mein Konto“ und „Konto von Kai“; dort kein „Abmelden“ |
 | Kündigen und Löschen | `KuendigungKarte`, `KontoLoeschenKarte` (`KontoloeschungFormular.tsx`) | `/konto/loeschen`: oben die Kündigung mit ihrem Stand, darunter das Löschen mit dem, was dagegen steht (Sätze der Datenbank). Rückfrage auf der Seite, Knopf `gefahr-leise` |
-| Antrag aus dem Konto | `AntragAusKonto` (`Antragsformular.tsx`) | `/antrag` angemeldet: Schalter je Person („Ich werde Mitglied“, Kinder), weitere Kinder als Kästen. Ohne Anmeldung bleibt `Antragsformular` in der `AnmeldeBuehne` |
+| Antrag aus dem Konto | `AntragAusKonto` (`Antragsformular.tsx`) | `/antrag` angemeldet: Schalter je Person („Ich werde Mitglied“, Kinder), weitere Kinder als Kästen. Wer schon Mitglied ist und keine Kinder zur Auswahl hat, startet über „Kind hinzufügen“ im `Leerzustand`. Ohne Anmeldung steht der Weg ins Konto vor dem Gastformular |
 | Wieder aufnehmen | `WiederAufnehmen` | Akte eines Ausgetretenen, rechts eine Karte „Ausgetreten“ mit dem Knopf. Blatt mit Beginn (Kapsel), Beitragsart (Kasten) und Zahler (`Personensuche`, vorbelegt mit dem bisherigen Zahler) |
 | Zugang pausieren | `ZugangPausieren` | Konto › Einstellungen bei gewähltem Kind: ein Schalter in `.einwilligungs-karten`, wirkt sofort, Toast als Rückmeldung |
 | Antrag zurückziehen | `AntragZurueckziehen` | `/antrag` unter dem eigenen offenen Antrag: `gefahr-link`, danach `Rueckfrage` |
@@ -183,6 +183,12 @@ global auf Elemente.
 5. Fotos vom Schreibtisch und vom Telefon in der PR-Beschreibung.
 
 ## 8. Entschieden
+
+- **17.12.2026 (Öffentliche Seiten):** Bei Anmeldung und Passwort-Hilfe
+  bleibt der deutsche Hinweis am ersten ungültigen Feld lesbar. Das Feld
+  bekommt den Fokus und verweist mit `aria-describedby` auf den Hinweis.
+  Die vier Rechtstexte sind bei 390 px in zwei Reihen erreichbar, damit
+  der aktive Reiter auch beim direkten Aufruf sichtbar ist.
 
 - **04.12.2026:** Das Web am Telefon folgt der iOS-App; es gibt keine eigenen
   Entwürfe für schmale Bildschirme.
