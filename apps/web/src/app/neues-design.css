@@ -512,6 +512,21 @@ body .neu .plan-segmente a[aria-current="page"] {
    VeranstaltungenAnsicht, ArbeitsdienstAnsicht); am Rechner bekommt jede Seite
    eine Haupt- und eine Seitenspalte. Die Reihenfolge im Dokument ändert sich
    dabei nicht, die Spalten legt das Grid fest. */
+/* Im Verein wechselt die zweite Spalte erst bei 1024 px, die Navigation
+   schon bei 768 px. Dazwischen brauchen die Reiter eine eigene Zeile. */
+@media (width < 1024px) {
+  .verein.neu .nur-rechner { display: none; }
+}
+@media (min-width: 1024px) {
+  .verein.neu .nur-einspaltig { display: none; }
+}
+@media (768px <= width < 1024px) {
+  .inhalt:has(.verein.neu) { min-width: 0; }
+  .verein.neu .plaetze-kopf { padding-right: 0; }
+  .verein.neu .kopf-text { padding-right: calc(var(--size-zeile) + var(--space-rand)); }
+  .verein.neu .verein-segmente { flex-basis: 100%; max-width: none; }
+  .verein.neu .verein-segmente a { flex-basis: auto; padding-inline: var(--space-s); }
+}
 .verein.neu {
   max-width: 1180px; margin: 0 auto;
   display: flex; flex-direction: column; gap: 16px;
@@ -2360,9 +2375,7 @@ a.abr-mandat:hover { background: var(--surf-2); }
 .abr-rechts .forderung .was-zeile > small { display: inline !important; }
 
 /* --- Getränke (Board Verein Getränke) ---------------------------------------- */
-@media (max-width: 1023px) { .nur-rechner { display: none !important; } }
 @media (min-width: 1024px) {
-  .nur-telefon { display: none !important; }
   .verein.neu .getraenke-monat > .gruppen-abschnitt { display: none; }
   .monat-karte { display: flex; flex-direction: column; gap: 8px; padding: 22px 24px; border-radius: 24px; background: var(--blue); color: #fff; }
   .monat-karte .kicker { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }

@@ -222,3 +222,8 @@ global auf Elemente.
   Seite eines Kindes. Unter „Bankverbindung & Mandat“ fügt die Person ihr
   Mandat im Blatt hinzu oder wechselt es; was sich dabei ändert (altes Mandat
   widerrufen, laufende Einzüge, bisheriger Zahler), steht vor dem Formular.
+- **17.12.2026 (Verein):** Zwischen 768 und 1023 px steht die Seitenleiste
+  links, die drei Vereinsreiter stehen unter dem Titel. Bis zur zweiten
+  Inhaltsspalte bei 1024 px bleiben Korbleiste und Zeitraumzeile sichtbar
+  (`.nur-einspaltig`). Ab 1024 px übernehmen Korbkarte und Zeitraumreiter
+  (`.nur-rechner`).

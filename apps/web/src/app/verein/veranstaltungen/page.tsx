@@ -77,7 +77,7 @@ export default async function VeranstaltungenSeite({
         ))
       )}
 
-      <div className="nur-telefon">
+      <div className="nur-einspaltig">
       <Gruppe als="nav" label="Zeitraum">
         <GruppenZeile
           href={vergangen ? `/verein/veranstaltungen${frage ? `?${frage}` : ""}` : `/verein/veranstaltungen?vergangen=1${frage ? `&${frage}` : ""}`}

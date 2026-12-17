@@ -84,7 +84,7 @@ export default async function VeranstaltungSeite({
               )}
             </div>
             <h1 className="pagetitle">{e.titel}</h1>
-            <p className="nur-telefon">{eventLangeZeit(e.beginn, e.ende)}</p>
+            <p className="nur-einspaltig">{eventLangeZeit(e.beginn, e.ende)}</p>
           </div>
         </div>
       </header>
