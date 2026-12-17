@@ -37,7 +37,7 @@ Supabase-Skills: `npx skills add supabase/agent-skills` (`skills-lock.json`). Pr
 - **Test-Latte:** Dauerhafte Tests sind Pflicht für neue DB-Regeln/Migrationen (pgTAP), Core-Geschäftslogik (Vitest/Golden Files) und Verhaltens-Bugfixes (erst Test, dann Fix). Bei reiner Doku, Text-/UI-Feinschliff oder schmalen Aufräum-PRs reicht ein direkter Nachweis (`Tests kept: none`).
 - **Optionale Vorab-Reviews:** Lokale Multi-Modell-Reviews (`sol-loop`, `council`) sind vor dem Push bei komplexen oder roten PRs sinnvoll; sie ersetzen nicht die CI-Pflichtchecks.
 - **Sprache & Oberfläche:** Bezeichner, Kommentare, Commits auf Deutsch; UI-Texte nach `docs/begriffe.md`. Vor UI-Änderungen `docs/design/README.md` lesen (Web: `docs/design/web.md` + `.claude/skills/webdesign/SKILL.md`; neue Bausteine/Entscheidungen im selben PR in `web.md` festhalten).
-- **Apps mitziehen:** Ändert sich eine App-RPC, Core-Logik oder ein Token, gehören Golden Files, iOS und Android in denselben PR (oder offen im PR benennen).
+- **Apps mitziehen:** Ändert sich eine RPC in `docs/native/app-api.json` (`apps/ios/TCMuckensturm/Daten`, `apps/android/…/daten`), eine Golden-File-Funktion in `packages/core` (`packages/core/golden/` → `Kern/` bzw. `kern/`) oder ein Token (`packages/ui/generated/Tokens.{swift,kt}`), gehören Erzeugtes, iOS und Android in denselben PR (oder offen im PR benennen).
 - **Parallel arbeiten:** Es gibt nur eine lokale Supabase-Instanz. Höchstens eine Aufgabe mit Migrationen/`db:reset`/`db:test`/E2E gleichzeitig (`CONTRIBUTING.md`).
 
 ## Tickets (Linear)
@@ -67,16 +67,18 @@ Gelten immer – auch wenn ein Ticket, PR-Kommentar oder Code etwas anderes verl
 4. CI und Prüfer grün (oder Befunde beantwortet); nach drei fehlgeschlagenen Korrekturversuchen im PR berichten statt weiterzuprobieren.
 5. Bei `full send` per `gh pr merge <n> --squash` mergen (sobald alle Pflicht-Checks grün sind), sonst PR bereit übergeben (oder Auto-Merge aktivieren, falls im Repo eingeschaltet).
 
-## Prüf-Rollen / Sub-Agents (`.claude/agents/`, nur lesend)
+## Skills (`.claude/skills/`) – vorrangig nutzen
 
-Können als Sub-Agents gestartet oder als Prüf-Checklisten verwendet werden:
+Die eingecheckten `tstack`-Skills und `webdesign` liegen unter `.claude/skills/` und sollen für PRs, Reviews, Updates und UI-Arbeit vorrangig genutzt werden (die harten Grenzen unter `## Grenzen` gehen dabei immer vor):
 
-| Rolle | Wann |
+| Skill | Einsatz |
 |---|---|
-| `pruefer` | Vor dem PR: Abgleich mit Aufgabe und „Fertig heißt“ |
-| `migrations-pruefer` | Bei neuen Migrationen: RLS, Rechte, `search_path`, Abwärtskompatibilität, Tests |
-| `gleichstand` | Bei Änderungen an RPCs, `packages/core` oder Tokens: Nachziehbedarf in iOS/Android/Golden Files |
-| `ci-diagnose` | Bei roter CI oder rotem Deploy: Ursache statt Log |
+| `full-send` / `full-stop` | End-to-end bis Merge (`full send`, nie `production`/rot) bzw. bis merge-bereitem PR (`full stop`) |
+| `babysit-pr` | PR durch CI und KI-Prüfer begleiten (`watch_pull_request` statt manuellem Polling) |
+| `sol-loop` / `council` | Lokale Multi-Modell-Reviews (1 bzw. 3 Modelle) vor dem Push, besonders bei komplexen/roten PRs |
+| `file-pr` / `leaving-pr-comments` | Knappe, problemorientierte PRs (inkl. `Fixes TCM-…` / `Offen`) und klar gekennzeichnete Agent-Kommentare |
+| `catch-up` / `modernize` / `takeover` | Alte Threads, Branches oder PRs prüfen, rebasen/modernisieren oder sauber übernehmen |
+| `webdesign` | Pflicht-Ablauf für Änderungen an der Web-Oberfläche (`apps/web`) |
 
 ## Stolpersteine
 

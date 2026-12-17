@@ -16,7 +16,7 @@ Maßstab ist `docs/design/web.md` (Einstieg: `docs/design/README.md`).
 ## 2. Bauen
 - Vorhandene Bausteine aus `web.md` (Abschnitt 3) und `apps/web/src/components` wiederverwenden.
 - Seite trägt Klasse `neu`; neues CSS nur in die passende Datei aus `web.md` (Abschnitt 6), nie in `globals.css` oder alte `ios-stil*.css`.
-- Werte nur über Tokens (`var(--…)` aus `packages/ui/src/tokens.ts`; neue Tokens per `pnpm --filter @tcm/ui build:css` + Agent `gleichstand`).
+- Werte nur über Tokens (`var(--…)` aus `packages/ui/src/tokens.ts`; neue Tokens per `pnpm --filter @tcm/ui build:css` und `build:native` erzeugen, iOS/Android mitziehen).
 - Kein `loading.tsx`, kein `window.confirm`, Rückmeldungen über Toast (`meldungZeigen`), keine Geschäftsregeln in der UI.
 
 ## 3. Ansehen
