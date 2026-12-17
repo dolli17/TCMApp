@@ -552,12 +552,25 @@ body .neu .plan-segmente a[aria-current="page"] {
 @media (min-width: 1024px) {
   .verein.neu .nur-einspaltig { display: none; }
 }
+.verein.neu .verein-segmente {
+  flex-wrap: wrap;
+  font-size: var(--font-size-rolle-nebentext);
+  border-radius: var(--radius-feld);
+}
+.verein.neu .verein-segmente a {
+  flex: 1 0 auto;
+  padding-inline: var(--space-s);
+  font-size: inherit;
+  min-height: var(--size-zeile);
+}
+@media (width < 768px) {
+  .verein.neu .verein-segmente a { padding-inline: var(--space-xs); }
+}
 @media (768px <= width < 1024px) {
   .inhalt:has(.verein.neu) { min-width: 0; }
   .verein.neu .plaetze-kopf { padding-right: 0; }
   .verein.neu .kopf-text { padding-right: calc(var(--size-zeile) + var(--space-rand)); }
   .verein.neu .verein-segmente { flex-basis: 100%; max-width: none; }
-  .verein.neu .verein-segmente a { flex-basis: auto; padding-inline: var(--space-s); }
 }
 .verein.neu {
   max-width: 1180px; margin: 0 auto;
@@ -572,6 +585,26 @@ body .neu .plan-segmente a[aria-current="page"] {
 /* Auf weißem Grund braucht die Gruppe ihren Rahmen. */
 :is(.verein, .konto, .konto-unterseite).neu .gruppe { box-shadow: none; border: 1px solid var(--line); border-radius: 20px; }
 .verein.neu .monats-zeile .titel { flex: 1 1 auto; }
+.verein.neu .monats-zeile { gap: var(--space-s); }
+.verein.neu .monats-zeile .summe { white-space: nowrap; }
+.verein.neu .haeufig-gewaehlt {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-s);
+}
+.verein.neu .haeufig-gewaehlt .knopf {
+  min-height: var(--size-zeile); max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+}
+.verein.neu .getraenke-liste .titel { overflow-wrap: anywhere; }
+@media (width < 768px) {
+  .verein.neu .eintragen-leiste {
+    min-height: auto; padding: var(--space-s) var(--space-s) var(--space-s) var(--space-m);
+    gap: var(--space-s); border-radius: var(--radius-feld);
+  }
+  .verein.neu .eintragen-leiste b { font-size: var(--font-size-rolle-nebentext); }
+  .verein.neu .eintragen-leiste .knopf {
+    min-height: var(--size-zeile); padding-inline: var(--space-m); max-width: 50%;
+    white-space: normal; overflow-wrap: anywhere; height: auto;
+  }
+}
 
 /* Getränke: Karte links, Dein Monat und Zuletzt rechts */
 .verein.neu .getraenke-spalten,
@@ -594,10 +627,9 @@ body .neu .plan-segmente a[aria-current="page"] {
   .verein.neu .getraenke-monat .monats-zeile .summe,
   .verein.neu .getraenke-monat .monats-zeile svg { color: #fff; }
   .verein.neu .getraenke-monat .monats-zeile .summe { font-size: 30px; }
-  .verein.neu .getraenke-monat .icon-kachel { background: color-mix(in srgb, #fff 18%, transparent); color: #fff; }
-  /* Die Getränke als Kacheln in zwei Spalten */
+  /* Zwei Kacheln nebeneinander, sobald Titel und Stepper Platz haben. */
   .verein.neu .getraenke-liste {
-    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-m);
     background: transparent; border: 0; border-radius: 0; overflow: visible;
   }
   .verein.neu .getraenke-liste > li::before { display: none; }
@@ -688,7 +720,7 @@ body .neu .plan-segmente a[aria-current="page"] {
   .veranstaltung-mitglied.neu .event-raster {
     grid-template-columns: minmax(0, 1fr) 380px; gap: 48px; align-items: start;
   }
-  .veranstaltung-mitglied.neu .event-seite { position: sticky; top: 24px; }
+  .veranstaltung-mitglied.neu .event-seite { grid-column: 2; grid-row: 1; position: sticky; top: 24px; }
 }
 .veranstaltung-mitglied.neu .karte.eckdaten,
 .veranstaltung-mitglied.neu .event-seite .karte {
@@ -2609,9 +2641,9 @@ a.abr-mandat:hover { background: var(--surf-2); }
   .verein.neu .getraenke-monat > .gruppen-abschnitt { display: none; }
   .monat-karte { display: flex; flex-direction: column; gap: 8px; padding: 22px 24px; border-radius: 24px; background: var(--blue); color: #fff; }
   .monat-karte .kicker { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-  .monat-karte .zeile { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .monat-karte .zeile { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; }
   .monat-karte .zeile b { font-family: var(--font-display); font-size: 18px; }
-  .monat-karte .summe { font-family: var(--font-display); font-size: 36px; font-weight: 700; }
+  .monat-karte .summe { white-space: nowrap; font-family: var(--font-display); font-size: 36px; font-weight: 700; }
   .monat-karte small { font-size: 14px; }
   .verein.neu .getraenke-spalten .korb-karte { grid-column: 2; grid-row: 2; }
   .verein.neu .getraenke-spalten #zuletzt { grid-row: 3; }
@@ -2626,7 +2658,14 @@ a.abr-mandat:hover { background: var(--surf-2); }
   .korb-karte .knopf.breit { width: 100%; height: 50px; border-radius: 999px; justify-content: center; }
   .karte-kopfzeile { display: flex; justify-content: space-between; align-items: baseline; }
   .karte-kopfzeile > span { font-size: 13px; color: var(--ink-2); }
-  .verein.neu .getraenke-liste .gruppen-zeile { gap: 14px; }
+  /* Die Klickfläche des Plus reicht bis zum Kachelrand. Das Minus bleibt darüber. */
+  .verein.neu .getraenke-liste .gruppen-zeile { gap: var(--space-m); position: relative; isolation: isolate; }
+  .verein.neu .getraenke-liste .stepper .mehr { position: static; }
+  .verein.neu .getraenke-liste .mehr:enabled::after {
+    content: ""; position: absolute; inset: 0; z-index: 1; cursor: pointer;
+  }
+  .verein.neu .getraenke-liste .weniger { position: relative; z-index: 2; }
+  .verein.neu .getraenke-liste .gruppen-zeile:has(.mehr:enabled:hover) { border-color: var(--blue); }
   .artikel-symbol { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surf-2); color: var(--blue-ink); flex: none; }
   .artikel-symbol svg { width: 20px; height: 20px; }
   .artikel-symbol svg path { stroke-width: 1.8; }
@@ -2655,8 +2694,20 @@ a.abr-mandat:hover { background: var(--surf-2); }
 .zeitraum-segmente { align-self: flex-start; display: inline-flex; }
 .event-zeile.abgesagt .titel b { text-decoration: line-through; color: var(--ink-2); }
 .neben-marke.rot { background: #FBEAE8 !important; color: #B3372D !important; }
-.event-zeile.deins .kalender-kachel { background: #FFF6D1 !important; }
-.event-zeile.deins .kalender-kachel small { color: #7A5C00 !important; }
+.verein.neu .event-zeile.deins .kalender-kachel { background: var(--gold-soft); }
+.verein.neu .event-zeile.deins .kalender-kachel small { background: transparent; color: var(--gold-ink); }
+.verein.neu .event-zeile .titel, .verein.neu .meine-anmeldungen .titel {
+  grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere;
+}
+.verein.neu .event-zeile :is(.neben-marke, .dein-marker, .stunden-marke) {
+  justify-self: start; max-width: 100%; height: auto; padding-block: var(--space-xs); white-space: normal;
+}
+.verein.neu .anmeldungen-kurz summary {
+  cursor: pointer; min-height: var(--size-zeile); padding: var(--space-m) var(--space-gruppen-rand);
+  background: var(--gold-soft); color: var(--gold-ink); border-radius: var(--radius-karte);
+  font-weight: 700; overflow-wrap: anywhere;
+}
+.verein.neu .anmeldungen-kurz .meine-anmeldungen { margin-top: var(--space-s); }
 .va-legende { list-style: none; margin: 16px 4px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: var(--ink-2); }
 .va-legende li { display: flex; align-items: center; gap: 8px; }
 .va-legende li::before { content: ""; width: 12px; height: 12px; border-radius: 3px; }
@@ -2672,13 +2723,12 @@ a.abr-mandat:hover { background: var(--surf-2); }
 .event-zeile .neben-marke:not(.rot) { background: var(--chip); color: var(--ink-2); }
 
 /* --- Veranstaltung für Mitglieder (Board Verein Veranstaltung) --------------- */
-.event-titelzeile { display: flex; align-items: center; gap: 20px; }
-.va-datum-kachel { display: none; }
+.veranstaltung-mitglied.neu .event-kopf { margin-bottom: 0; }
+.veranstaltung-mitglied.neu .event-raster { overflow-wrap: anywhere; }
+@media (width < 1024px) {
+  .veranstaltung-mitglied.neu .event-raster { grid-template-columns: minmax(0, 1fr); }
+}
 @media (min-width: 1024px) {
-  .va-datum-kachel { display: grid; place-content: center; text-align: center; width: 84px; height: 88px; border-radius: 22px; background: var(--blue-soft); flex: none; }
-  .va-datum-kachel small { font-size: 13px; font-weight: 700; color: var(--blue-ink); }
-  .va-datum-kachel b { font-family: var(--font-display); font-size: 36px; line-height: 1; color: var(--ink); }
-  .va-datum-kachel.deins { background: #FFF6D1; } .va-datum-kachel.deins small { color: #7A5C00; }
   .veranstaltung-mitglied .event-kopf .pagetitle { font-size: 40px; margin: 4px 0 0; }
   .veranstaltung-mitglied .event-raster { margin-top: 20px; }
 }
@@ -2697,11 +2747,20 @@ a.abr-mandat:hover { background: var(--surf-2); }
 .veranstaltung-mitglied .event-text p { margin: 0; font-size: 16px; color: var(--ink); }
 .wer-kommt p { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 15px; color: var(--ink); }
 .du-kreis { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #FFF6D1; color: #7A5C00; box-shadow: inset 0 0 0 2px #E8C547; font-size: 13px; font-weight: 700; }
-.va-datum-kachel small, .va-datum-kachel b { display: block; }
 @media (min-width: 1024px) { .veranstaltung-mitglied .event-kopf { margin-bottom: 0; } .veranstaltung-mitglied .event-raster { margin-top: 8px !important; } }
 
 /* --- Arbeitsdienst im Verein (Board Verein Arbeitsdienst) -------------------- */
-.verein-arbeitsdienst .ad-oben { display: grid; gap: 16px; }
+.verein-arbeitsdienst .ad-oben { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-gruppen-rand); }
+.verein-arbeitsdienst .ad-zahl, .verein-arbeitsdienst .ad-einsatz-fuss { flex-wrap: wrap; }
+.verein-arbeitsdienst .titel, .verein-arbeitsdienst .ad-kicker { overflow-wrap: anywhere; }
+.verein-arbeitsdienst .ad-stand .dienst-fortschritt {
+  height: var(--space-m); border-radius: var(--radius-knopf); background: var(--surf);
+  outline: 1px solid var(--rahmen);
+}
+.verein-arbeitsdienst .ad-stand .dienst-fortschritt i { border-radius: inherit; }
+.verein-arbeitsdienst .ad-rest { display: grid; gap: var(--space-xs); margin-top: var(--space-gruppen-rand); }
+.verein-arbeitsdienst .ad-rest strong { font-family: var(--font-display); font-size: var(--font-size-titel); }
+.verein-arbeitsdienst .ad-rest span { color: var(--ink-2); font-size: var(--font-size-rolle-nebentext); }
 .ad-karte { padding: 22px 24px; border: 1px solid var(--line); border-radius: 24px; background: var(--surf); }
 .ad-karte h2 { margin: 0 0 8px; font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--ink); }
 .ad-karte h2.ad-kicker { font-family: inherit; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--blue-ink); }

@@ -1,5 +1,5 @@
 import {
-  eventDatumKachel, eventKartenZeit, eventMonatsGruppen, eventVorbei, translateDbError, type MitgliedEvent,
+  eventDatumKachel, eventKartenZeit, eventMonatsGruppen, translateDbError, type MitgliedEvent,
 } from "@tcm/core";
 import Link from "next/link";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -11,6 +11,8 @@ import { VereinSegmente } from "@/components/VereinSegmente";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
 export const dynamic = "force-dynamic";
+
+const DATUM = new Intl.DateTimeFormat("de-DE", { dateStyle: "long", timeZone: "Europe/Berlin" });
 
 /**
  * Veranstaltungen für Mitglieder (docs/design/ios-stil.md, Abschnitt 4)
@@ -37,9 +39,28 @@ export default async function VeranstaltungenSeite({
   const jetzt = new Date();
   // Arbeitsdienste haben ihren eigenen Reiter.
   const liste: MitgliedEvent[] = (data ?? []).filter((e) => e.art !== "arbeitseinsatz");
-  const gruppen = eventMonatsGruppen(liste, jetzt, vergangen);
-  // Seitenspalte am Rechner (Board Veranstaltungen): wofür ich angemeldet bin
-  const meine = liste.filter((e) => e.mein_stand === "angemeldet" && e.stand !== "abgesagt" && !eventVorbei(e, jetzt));
+  const aktive = liste.filter((e) => e.stand !== "abgesagt");
+  const kommende = eventMonatsGruppen(aktive, jetzt);
+  const gruppen = vergangen ? eventMonatsGruppen(aktive, jetzt, true) : kommende;
+  const abgesagt = eventMonatsGruppen(liste.filter((e) => e.stand === "abgesagt"), jetzt, vergangen);
+  const meine = kommende.flatMap((g) => g.events).filter((e) => e.mein_stand === "angemeldet");
+  const kopf = andere ? `Anmeldungen von ${andere}` : "Deine Anmeldungen";
+  const anmeldungen = (
+    <ul className="meine-anmeldungen">
+      {meine.map((e) => {
+        const k = eventDatumKachel(e.beginn);
+        return (
+          <li key={e.id}>
+            <Link href={`/verein/veranstaltungen/${e.id}${frage ? `?${frage}` : ""}`}>
+              <span className="sr-only">{DATUM.format(new Date(e.beginn))}</span>
+              <span className="mini-kachel" aria-hidden="true"><small>{k.monat}</small><b>{k.tag}</b></span>
+              <span className="titel"><b>{e.titel}</b><small>{eventKartenZeit(e)}</small></span>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   return (
     <div className="verein-veranstaltungen verein neu">
@@ -51,13 +72,19 @@ export default async function VeranstaltungenSeite({
 
       <div className="verein-spalten">
       <div className="verein-haupt">
+      {!error && !vergangen && meine.length > 0 && (
+        <details className="anmeldungen-kurz nur-einspaltig">
+          <summary>{kopf} ({meine.length})</summary>
+          {anmeldungen}
+        </details>
+      )}
       <nav className="segtoggle plan-segmente zeitraum-segmente nur-rechner" aria-label="Zeitraum wählen">
         <Link href={`/verein/veranstaltungen${frage ? `?${frage}` : ""}`} aria-current={vergangen ? undefined : "page"}>Kommende</Link>
         <Link href={`/verein/veranstaltungen?vergangen=1${frage ? `&${frage}` : ""}`} aria-current={vergangen ? "page" : undefined}>Vergangene</Link>
       </nav>
       {error ? (
         <Fehlerzustand kompakt titel="Die Veranstaltungen ließen sich nicht laden." text={translateDbError(error)} />
-      ) : gruppen.length === 0 ? (
+      ) : gruppen.length === 0 && abgesagt.length === 0 ? (
         <Gruppe kopf={vergangen ? "Vergangene Veranstaltungen" : undefined} id="h-leer">
           <li className="gruppen-zeile leer-zeile">
             {vergangen ? "Noch keine vergangenen Veranstaltungen." : "Gerade ist nichts geplant."}
@@ -77,6 +104,18 @@ export default async function VeranstaltungenSeite({
         ))
       )}
 
+      {!error && abgesagt.map((g, i) => (
+        <Gruppe
+          key={g.schluessel}
+          kopf={`${vergangen && !gruppen.length && i === 0 ? "Vergangene Veranstaltungen · " : ""}Abgesagt · ${g.titel}`}
+          id={`h-abgesagt-${g.schluessel}`}
+        >
+          {g.events.map((e) => (
+            <li key={e.id}><EventZeile e={e} jetzt={jetzt} frage={frage} /></li>
+          ))}
+        </Gruppe>
+      ))}
+
       <div className="nur-einspaltig">
       <Gruppe als="nav" label="Zeitraum">
         <GruppenZeile
@@ -90,23 +129,11 @@ export default async function VeranstaltungenSeite({
       {!error && (
         <aside className="verein-seite" aria-labelledby="h-meine">
           <section className="seiten-karte">
-            <h2 id="h-meine">{andere ? `Anmeldungen von ${andere}` : "Deine Anmeldungen"}</h2>
+            <h2 id="h-meine">{kopf}</h2>
             {meine.length === 0 ? (
               <p className="leer-klein">{andere ? `${andere} ist für nichts angemeldet.` : "Du bist für nichts angemeldet."}</p>
             ) : (
-              <ul className="meine-anmeldungen">
-                {meine.map((e) => {
-                  const k = eventDatumKachel(e.beginn);
-                  return (
-                    <li key={e.id}>
-                      <Link href={`/verein/veranstaltungen/${e.id}${frage ? `?${frage}` : ""}`}>
-                        <span className="mini-kachel" aria-hidden="true"><small>{k.monat}</small><b>{k.tag}</b></span>
-                        <span className="titel"><b>{e.titel}</b><small>{eventKartenZeit(e)}</small></span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
+              anmeldungen
             )}
           </section>
           <ul className="va-legende" aria-label="Legende">

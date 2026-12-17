@@ -286,4 +286,14 @@ global auf Elemente.
   links, die drei Vereinsreiter stehen unter dem Titel. Bis zur zweiten
   Inhaltsspalte bei 1024 px bleiben Korbleiste und Zeitraumzeile sichtbar
   (`.nur-einspaltig`). Ab 1024 px übernehmen Korbkarte und Zeitraumreiter
-  (`.nur-rechner`).
+  (`.nur-rechner`). Sind die Reiter zusammen zu breit, rutscht der letzte
+  als Ganzes in die nächste Zeile.
+- **17.12.2026 (Vereinsseiten):** Eigene Anmeldungen stehen einspaltig als
+  aufklappbare Liste über den Terminen. Die Marke steht unter dem Titel,
+  bei eigener Anmeldung bleibt die ganze Datumskachel gelb. Absagen folgen
+  in eigenen Monatsgruppen mit Jahr. Im Detail steht die Zeit einmal im Kopf und die Anmeldung
+  einspaltig vor den Eckdaten. Beim Arbeitsdienst kommen Reststunden und
+  möglicher Ersatzbetrag aus `mein_arbeitsdienst`.
+  „Häufig gewählt“ zeigt bis zu drei eindeutig zuordenbare Artikel mit
+  mindestens zwei nicht stornierten Entnahmen der gewählten Person im laufenden
+  Monat. Am Rechner reicht die Klickfläche des Plus bis an den Kachelrand.

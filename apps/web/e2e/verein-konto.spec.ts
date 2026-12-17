@@ -55,9 +55,9 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     await expect(page).toHaveURL(/\/verein\/arbeitsdienst$/);
   });
 
-  test("Verein am Tablet: Reiter passen, Zeitraum und Eintragen bleiben erreichbar", async ({ page }) => {
+  test("Verein am Telefon und Tablet: Reiter passen, Zeitraum und Eintragen bleiben erreichbar", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
-    for (const breite of [768, 1023]) {
+    for (const breite of [320, 390, 768, 1023]) {
       await page.setViewportSize({ width: breite, height: 900 });
       for (const bereich of ["arbeitsdienst", "veranstaltungen", "getraenke"]) {
         await page.goto(`/verein/${bereich}`);
@@ -83,6 +83,21 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(breite);
       await page.getByRole("button", { name: /eins weniger/ }).first().click();
     }
+  });
+
+  test("Getränkekachel am Rechner zählt je Klick genau einmal", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/verein/getraenke");
+    const kachel = page.locator(".getraenke-liste li").first();
+    await kachel.click({ position: { x: 12, y: 30 } });
+    await expect(kachel.locator("output")).toHaveText("1");
+    await kachel.locator(".mehr").click();
+    await expect(kachel.locator("output")).toHaveText("2");
+    await kachel.locator(".weniger").click();
+    await expect(kachel.locator("output")).toHaveText("1");
+    await kachel.locator(".weniger").click();
+    await expect(kachel.locator("output")).toHaveCount(0);
   });
 
   test("Getränke: Dein Monat, Gruppen je Kategorie, Stepper und Korbleiste", async ({ page }) => {
@@ -122,7 +137,7 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
   });
 
   test("Veranstaltungen: Gruppen je Monat mit Kalender-Kachel", async ({ page }) => {
-    const titel = testName("Kachel");
+    const titel = testName("Sommermannschaftsmeisterschaft mit anschließendem Grillfest");
     const admin = await alsKonto(NUTZER.admin);
     const beginn = new Date(Date.now() + 12 * 86_400_000);
     beginn.setUTCHours(17, 0, 0, 0);
@@ -164,9 +179,16 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
       await page.setViewportSize({ width: 768, height: 900 });
       await page.goto(`/verein/veranstaltungen/${id}`);
       await expect(page.locator(".event-titelzeile p")).toBeVisible();
+      await expect(page.locator(".eck-liste dt", { hasText: "Wann" })).toHaveCount(0);
+      await expect(page.locator("#anmeldung")).toBeInViewport();
     } finally {
       await admin.rpc("veranstaltung_absagen", { p_id: id! });
     }
+    await page.setViewportSize({ width: 320, height: 844 });
+    await page.goto("/verein/veranstaltungen");
+    const abgesagt = page.getByRole("region", { name: /^Abgesagt · .*\d{4}$/ }).locator(".event-zeile", { hasText: titel });
+    await expect(abgesagt).toBeVisible();
+    expect(await abgesagt.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   });
 
   test("Konto: Profilzeile, Abrechnung, Rechtliches, Abmelden, Kündigen", async ({ page }) => {

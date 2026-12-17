@@ -363,6 +363,21 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await page.goto("/verein");
       await expect(page).toHaveURL(/\/verein\/veranstaltungen$/);
       await expect(page.locator(".event-zeile", { hasText: titel })).toContainText("Angemeldet");
+      await page.setViewportSize({ width: 320, height: 844 });
+      const ueberblick = page.locator(".verein-veranstaltungen summary");
+      await expect(ueberblick).toBeInViewport();
+      await ueberblick.click();
+      const anmeldung = page.locator("details").getByRole("link", { name: new RegExp(titel) });
+      await expect(anmeldung).toBeVisible();
+      const datum = new Intl.DateTimeFormat("de-DE", { dateStyle: "long", timeZone: "Europe/Berlin" }).format(beginn);
+      await expect(anmeldung).toHaveAccessibleName(new RegExp(datum.replace(".", "[.]")));
+      const zeile = page.locator(".event-zeile", { hasText: titel });
+      expect(await zeile.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      for (const thema of ["hell", "dunkel"]) {
+        await page.evaluate((wert) => document.documentElement.dataset.theme = wert, thema);
+        await expect(zeile.locator(".kalender-kachel small")).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      }
+      await page.setViewportSize({ width: 1280, height: 900 });
       // Am Schreibtisch steht sie auch rechts unter „Deine Anmeldungen“.
       await expect(
         page.getByRole("complementary", { name: "Deine Anmeldungen" }).getByRole("link", { name: new RegExp(titel) }),

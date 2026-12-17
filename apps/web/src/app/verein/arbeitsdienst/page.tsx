@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
   arbeitsdienstText, berlinDay, eventKartenZeit, eventMonatsGruppen, eventSchluss, eventSchlussVorbei, eventTagKurz,
-  stundenText, translateDbError, type ArbeitsdienstZeile, type ArbeitsstundenZeile, type MitgliedEvent,
+  formatCents, stundenText, translateDbError, type ArbeitsdienstZeile, type ArbeitsstundenZeile, type MitgliedEvent,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { vereinPerson } from "@/app/verein/mitglied";
@@ -63,7 +63,7 @@ export default async function ArbeitsdienstSeite({ searchParams }: { searchParam
         {standRes.error ? (
           <section className="ad-karte" aria-labelledby="h-stand">
             <h2 id="h-stand" className="ad-kicker">{standText}</h2>
-            <Fehlerzustand kompakt titel="Dein Arbeitsdienst ließ sich nicht laden." text={translateDbError(standRes.error)} />
+            <Fehlerzustand kompakt titel="Der Arbeitsdienst ließ sich nicht laden." text={translateDbError(standRes.error)} />
           </section>
         ) : stand && dienst ? (
           <section className="ad-karte ad-stand" aria-labelledby="h-stand">
@@ -75,7 +75,20 @@ export default async function ArbeitsdienstSeite({ searchParams }: { searchParam
               {erledigt && <span className="erledigt"><HakenKreis /> Erledigt</span>}
             </p>
             {dienst.soll > 0 && <DienstBalken ist={dienst.ist} soll={dienst.soll} />}
-            <p className="ad-text">{stand.satz}</p>
+            {stand.fall === "fehlt" ? (
+              <div className="ad-rest tnum">
+                <strong>Noch {stundenText(dienst.fehlend)} h offen</strong>
+                <span>Möglicher Ersatzbetrag <b>{formatCents(dienst.betrag_cent)}</b></span>
+              </div>
+            ) : (
+              <p className="ad-text">
+                {andere && stand.fall === "kein_soll"
+                  ? `Für ${andere} ist ${dienst.jahr} kein Arbeitsdienst vorgesehen.`
+                  : andere && stand.fall === "erfuellt"
+                    ? `${andere} hat den Arbeitsdienst für ${dienst.jahr} erfüllt.`
+                    : stand.satz}
+              </p>
+            )}
           </section>
         ) : null}
 
@@ -83,7 +96,7 @@ export default async function ArbeitsdienstSeite({ searchParams }: { searchParam
         <section className="ad-karte ad-geleistet" aria-labelledby="h-geleistet">
           <h2 id="h-geleistet">Geleistet {jahr}</h2>
           {eintraegeRes.error ? (
-            <Fehlerzustand kompakt titel="Deine Einsätze ließen sich nicht laden." text={translateDbError(eintraegeRes.error)} />
+            <Fehlerzustand kompakt titel="Die Einsätze ließen sich nicht laden." text={translateDbError(eintraegeRes.error)} />
           ) : eintraege.length === 0 ? (
             <p className="ad-leer">Noch keine Stunden eingetragen.</p>
           ) : (
@@ -112,7 +125,7 @@ export default async function ArbeitsdienstSeite({ searchParams }: { searchParam
         ) : (
           <ul className="ad-einsaetze">
             {kommende.map((e) => {
-              const angemeldet = e.mein_stand === "angemeldet";
+              const angemeldet = e.stand !== "abgesagt" && e.mein_stand === "angemeldet";
               const zu = e.stand === "abgesagt" || eventSchlussVorbei(e, jetzt);
               return (
                 <li key={e.id} className={angemeldet ? "deins" : undefined}>

@@ -4,7 +4,7 @@ import { Leerzustand } from "@/components/Leerzustand";
 import { nurFuerMitglieder } from "@/app/verein/mitglied";
 import { FuerZeile } from "@/components/FuerZeile";
 import { Getraenkekarte } from "@/components/Getraenkekarte";
-import { Gruppe, IconKachel, ZeilenPfeil } from "@/components/Gruppe";
+import { Gruppe, ZeilenPfeil } from "@/components/Gruppe";
 import { VereinSegmente } from "@/components/VereinSegmente";
 
 export const dynamic = "force-dynamic";
@@ -64,11 +64,6 @@ export default async function GetraenkeSeite({ searchParams }: { searchParams: P
       <div className="getraenke-monat">
       <Gruppe kopf={monatKopf} id="h-monat" als="nav" label={`Getränke im ${monat}`} fuss="Wird mit der Monatsabrechnung eingezogen.">
         <a href="#zuletzt" className="gruppen-zeile monats-zeile">
-          <IconKachel>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" focusable="false">
-              <path d="M5 8h11v6a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V8zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3v2M11 3v2" />
-            </svg>
-          </IconKachel>
           <span className="titel">
             {monat} · läuft noch
             <small>{entnahmen} {entnahmen === 1 ? "Entnahme" : "Entnahmen"}</small>
@@ -81,7 +76,7 @@ export default async function GetraenkeSeite({ searchParams }: { searchParams: P
       <section className="monat-karte nur-rechner" aria-label={`${monatKopf}: ${monat}`}>
         <span className="kicker">{monatKopf}</span>
         <div className="zeile">
-          <b>{monat} · läuft noch</b>
+          <b>{monat}</b>
           <span className="summe tnum"><Hochzaehlen cents={summe} /></span>
         </div>
         <small>{entnahmen} {entnahmen === 1 ? "Entnahme" : "Entnahmen"} · Wird mit der Monatsabrechnung eingezogen.</small>

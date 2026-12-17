@@ -42,3 +42,25 @@ export function kartenAbschnitte<T extends { kategorie?: string | null }>(
   if (gruppen.length <= 1) return karte.length === 0 ? [] : [{ titel: "Getränkekarte", artikel: [...karte] }];
   return gruppen;
 }
+
+/** Die Entnahmen enthalten nur den Namen. Bei Mehrdeutigkeit keine Abkürzung anbieten. */
+export function haeufigGewaehlt<T extends { name: string }>(
+  karte: readonly T[],
+  buchungen: readonly { getraenk_name: string; storniert_am: string | null }[],
+): T[] {
+  const angebot = new Set<string>();
+  const mehrfach = new Set<string>();
+  for (const a of karte) {
+    if (angebot.has(a.name)) mehrfach.add(a.name);
+    angebot.add(a.name);
+  }
+  const anzahl = new Map<string, number>();
+  for (const b of buchungen) {
+    if (!b.storniert_am) anzahl.set(b.getraenk_name, (anzahl.get(b.getraenk_name) ?? 0) + 1);
+  }
+  const haeufigkeit = (a: T) => anzahl.get(a.name) ?? 0;
+  return karte
+    .filter((a) => haeufigkeit(a) >= 2 && !mehrfach.has(a.name))
+    .sort((a, b) => haeufigkeit(b) - haeufigkeit(a))
+    .slice(0, 3);
+}

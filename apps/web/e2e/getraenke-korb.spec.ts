@@ -64,7 +64,7 @@ test.describe("Getränke-Korb", () => {
     const weniger = page.getByRole("button", { name: /eins weniger/ }).first();
     await weniger.click();
     await weniger.click();
-    await expect(leiste).toContainText("Wähle links mit +");
+    await expect(leiste).toContainText("Wähle links, was du genommen hast.");
     await veranstaltungen.click();
     await expect(page).toHaveURL(/\/verein\/veranstaltungen$/);
     await expect(frage, "Ohne Korb darf es keine Rückfrage geben").toHaveCount(0);

@@ -11,7 +11,7 @@ import { getraenkBuchen, getraenkStornieren } from "@/app/verein/getraenke/aktio
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { Toast, type Meldung } from "@/components/Toast";
 import { meldungZeigen } from "@/components/Rueckmeldung";
-import { kartenAbschnitte } from "@/lib/verein";
+import { haeufigGewaehlt, kartenAbschnitte } from "@/lib/verein";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 
@@ -84,6 +84,7 @@ export function Getraenkekarte({
   const router = useRouter();
 
   const { lines: gewaehlt, count: stueck, totalCents: betrag } = basketSummary(artikel, korb);
+  const haeufig = haeufigGewaehlt(artikel, buchungen);
   const abschnitte = kartenAbschnitte(artikel);
 
   // Merken - erst nachdem der gemerkte Korb gelesen ist, sonst loeschte der
@@ -229,11 +230,27 @@ export function Getraenkekarte({
       )}
 
       <div className="getraenke-haupt">
+      {haeufig.length > 0 && (
+        <section className="haeufig-gewaehlt" aria-label="Häufig gewählt">
+          <strong>Häufig gewählt</strong>
+          {haeufig.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              className="knopf"
+              disabled={laeuft || (korb[a.id] ?? 0) >= MAX_DRINK_QUANTITY}
+              onClick={() => aendern(a.id, 1)}
+            >
+              + {a.name} · {formatCents(a.preis_cent)}
+            </button>
+          ))}
+        </section>
+      )}
       {abschnitte.map((g, i) => (
         <section key={g.titel} className="gruppen-abschnitt" aria-labelledby={`h-karte-${i}`}>
           <div className="karte-kopfzeile">
             <h2 className="gruppen-kopf" id={`h-karte-${i}`}>{g.titel}</h2>
-            {i === 0 && <span className="nur-rechner">Mit + auswählen, rechts eintragen</span>}
+            {i === 0 && <span className="nur-rechner">Kachel wählen, rechts eintragen</span>}
           </div>
           <ul className="gruppe getraenke-liste">
             {g.artikel.map((a) => {
@@ -297,7 +314,7 @@ export function Getraenkekarte({
           <span>{gewaehlt.length} gewählt</span>
         </div>
         {gewaehlt.length === 0 ? (
-          <p className="korb-leer">Wähle links mit +, was du genommen hast.</p>
+          <p className="korb-leer">Wähle links, was du genommen hast.</p>
         ) : (
           <ul>
             {gewaehlt.map((a) => (
