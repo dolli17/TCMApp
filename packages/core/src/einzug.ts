@@ -67,11 +67,12 @@ export function einzugLaeuft(einzug: EinzugZeile): boolean {
   return ["entwurf", "datei_erzeugt", "eingereicht"].includes(einzug.stand);
 }
 
-/** Für die Übersicht ab heute, bei gleichem Tag zuerst der erste Eintrag der RPC. */
+/** Offene Entwürfe und Bankdateien bleiben auch nach dem Termin sichtbar. Bei Gleichstand zählt die RPC-Reihenfolge. */
 export function naechsterEinzug(einzuege: readonly EinzugZeile[], heute: string): EinzugZeile | null {
   let naechster: EinzugZeile | null = null;
   for (const einzug of einzuege) {
-    if (!einzugLaeuft(einzug) || einzug.anzahl <= 0 || einzug.einzugstag < heute) continue;
+    if (!einzugLaeuft(einzug) || einzug.anzahl <= 0) continue;
+    if (einzug.stand === "eingereicht" && einzug.einzugstag < heute) continue;
     if (!naechster || einzug.einzugstag < naechster.einzugstag) naechster = einzug;
   }
   return naechster;

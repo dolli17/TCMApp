@@ -135,7 +135,7 @@ export default async function FinanzenSeite({
   ] = await Promise.all([
     einstellungenLaden(supabase, ["sepa", "einzug"]),
     mitForderungen ? supabase.rpc("forderungen_uebersicht", { p_filter: { grenze: 5000 } }) : KEINE,
-    gewaehlt === "einzuege" || mitForderungen ? supabase.rpc("einzuege_uebersicht", { p_grenze: 500 }) : KEINE,
+    gewaehlt === "einzuege" || mitForderungen ? supabase.rpc("einzuege_uebersicht", { p_grenze: mitForderungen ? 500 : 24 }) : KEINE,
     // Für „Forderung anlegen“ im Kopf: auch wer ausgetreten ist, kann noch etwas schulden.
     mitForderungen ? supabase.rpc("personen_uebersicht", { p_filter: "alle", p_limit: 5000 }) : KEINE,
     mitForderungen ? supabase.rpc("naechster_einzugstag") : KEINE,
@@ -217,6 +217,7 @@ export default async function FinanzenSeite({
                 <NaechsterEinzug
                   tag={tag}
                   lauf={laufend}
+                  ueberfaellig={laufend !== null && tag < heute}
                   automatisch={wert("einzug.automatisch") === "true"}
                   einziehbar={einziehbar}
                 />
@@ -426,7 +427,8 @@ function Jahresbeitraege({
 }
 
 /** Ohne anstehenden Einzug ist der Termin nur ein Vorschlag für einen neuen Einzug. */
-function NaechsterEinzug({ tag, lauf, automatisch, einziehbar }: {
+function NaechsterEinzug({ tag, lauf, ueberfaellig, automatisch, einziehbar }: {
+  ueberfaellig: boolean;
   tag: string;
   lauf: EinzugZeile | null;
   automatisch: boolean;
@@ -441,7 +443,7 @@ function NaechsterEinzug({ tag, lauf, automatisch, einziehbar }: {
         <b>{datum.getUTCDate()}</b>
       </span>
       <span className="text">
-        <b>Nächster Einzug{lauf ? " am " : " · Vorschlag für den "}<time dateTime={tag}>{isoDateLabel(tag)}</time></b>
+        <b>Nächster Einzug{ueberfaellig ? " · überfällig seit " : lauf ? " am " : " · Vorschlag für den "}<time dateTime={tag}>{isoDateLabel(tag)}</time></b>
         <span>
           {lauf
             ? `${formatCents(lauf.summe_cent)} · ${lauf.anzahl} ${lauf.anzahl === 1 ? "Lastschrift" : "Lastschriften"} · ${beschriftung(EINZUGSSTAND, lauf.stand).bezeichnung}`

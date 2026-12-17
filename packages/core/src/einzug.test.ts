@@ -52,8 +52,18 @@ describe("naechsterEinzug", () => {
   });
 
   it("behält am selben Tag die Reihenfolge der Einzugsliste und trennt die Beträge", () => {
-    expect(naechsterEinzug(einzuege, "2027-01-01")).toBe(januar);
-    expect(naechsterEinzug(einzuege, "2027-01-16")).toBeNull();
+    expect(naechsterEinzug([januar, gleicherTag], "2027-01-01")).toBe(januar);
+  });
+
+  it.each(["entwurf", "datei_erzeugt"])("zeigt einen überfälligen Einzug im Stand %s vor dem nächsten Termin", (stand) => {
+    const offen = { ...dezember, stand };
+    expect(naechsterEinzug([januar, offen], "2027-01-01")).toBe(offen);
+  });
+
+  it("überspringt abgelaufene bereits eingereichte Einzüge", () => {
+    const eingereicht = { ...dezember, stand: "eingereicht" };
+    expect(naechsterEinzug([eingereicht, januar], "2027-01-01")).toBe(januar);
+    expect(naechsterEinzug([eingereicht], "2027-01-01")).toBeNull();
   });
 
   it.each(["datei_erzeugt", "eingereicht"])("berücksichtigt %s, überspringt leere und beendete Einzüge", (stand) => {
