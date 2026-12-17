@@ -87,14 +87,15 @@ export function KioskOberflaeche({
   const suchfeld = useRef<HTMLInputElement>(null);
   const [kasseOffen, setKasseOffen] = useState(false);
   const schritt = !gewaehlt ? "wer" : kasseOffen ? "kasse" : "was";
-  const getraenkeTitel = useRef<HTMLHeadingElement>(null);
+  const getraenkeBereich = useRef<HTMLElement>(null);
   const kassenTitel = useRef<HTMLHeadingElement>(null);
 
   // Erst nach dem Einblenden fokussieren. Am großen Schirm bleibt der
   // Fokus beim gewählten Namen, damit man dort weiter suchen kann.
   useEffect(() => {
+    if (meldung?.ok) return;
     const schmal = window.matchMedia("(width < 1024px)");
-    const ziel = schritt === "wer" ? suchfeld : schritt === "was" ? getraenkeTitel : kassenTitel;
+    const ziel = schritt === "wer" ? suchfeld : schritt === "was" ? getraenkeBereich : kassenTitel;
     if (schritt === "wer" || schmal.matches) ziel.current?.focus();
 
     // Beim Drehen nur dann nachführen, wenn das bisherige Ziel verschwindet.
@@ -104,7 +105,7 @@ export function KioskOberflaeche({
     }
     schmal.addEventListener("change", fokusPruefen);
     return () => schmal.removeEventListener("change", fokusPruefen);
-  }, [schritt]);
+  }, [schritt, meldung?.ok]);
 
   const druck = useRef<{ id: string; timer: ReturnType<typeof setTimeout>; lang: boolean } | null>(null);
   /** Laeuft, solange nach einer Buchung die Bestaetigung steht. */
@@ -234,6 +235,7 @@ export function KioskOberflaeche({
       if (bericht.ok) {
         // Sofort leer, nicht erst nach der Bestaetigung - sonst bucht der
         // Naechste in den Korb des Vorgaengers (B8).
+        setKasseOffen(false);
         setKorb({});
         setGewaehlt(null);
         setSuche("");
@@ -249,7 +251,7 @@ export function KioskOberflaeche({
   }
 
   return (
-    <div className="kiosk neu" data-schritt={schritt}>
+    <div className="kiosk" data-schritt={schritt}>
       <header className="kiosk-kopf">
         <div>
           <span className="kiosk-logo">
@@ -336,15 +338,15 @@ export function KioskOberflaeche({
           )}
         </section>
 
-        <section className="kiosk-was" aria-labelledby="k2">
+        <section ref={getraenkeBereich} tabIndex={-1} className="kiosk-was" aria-labelledby="k2">
           {gewaehlt && (
-            <button type="button" className="kiosk-knopf kiosk-mobil person-wechseln" onClick={() => setGewaehlt(null)}>
-              <strong>{gewaehlt.vorname} {gewaehlt.nachname}</strong>
+            <button type="button" className="kiosk-knopf kiosk-mobil person-wechseln" disabled={laeuft} onClick={() => setGewaehlt(null)}>
+              <strong>{gewaehlt.vorname} {gewaehlt.nachname}</strong>{" "}
               <span>Person ändern</span>
             </button>
           )}
           <div className="kiosk-artikelkopf">
-            <h2 id="k2" ref={getraenkeTitel} tabIndex={-1}><span className="schritt">2</span>Was?</h2>
+            <h2 id="k2"><span className="schritt">2</span>Was?</h2>
             {weitere > 0 && (
               <div className="kiosk-mehr">
                 <button

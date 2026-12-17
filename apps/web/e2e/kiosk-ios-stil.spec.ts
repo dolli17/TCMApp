@@ -50,7 +50,9 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
     const suche = page.getByPlaceholder("Name eingeben…");
     await suche.fill("Aufschlag");
     await page.locator(".kiosk-treffer button").filter({ hasText: "Anna" }).click();
-    await expect(page.locator("#k2")).toBeFocused();
+    await expect(page.locator(".kiosk-was")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: /Person ändern/ })).toBeFocused();
     const mehr = page.locator(".kiosk-mehr button");
     await expect(mehr).toBeVisible();
     const hinweis = (await mehr.boundingBox())!;
@@ -66,6 +68,7 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
       await page.setViewportSize({ width, height: 360 });
       if (width === 1024) {
         await expect(suche).toBeVisible();
+        await suche.focus();
         await expect(page.locator(".kiosk-was")).toBeVisible();
       }
       await expect(los).toBeEnabled();
@@ -74,6 +77,7 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
       await expect(page.locator(".posten li")).toContainText("× 1");
       expect(await page.locator(".kiosk").evaluate(e => e.scrollWidth <= e.clientWidth)).toBe(true);
     }
+    await expect(page.locator("#k3")).toBeFocused();
     await page.getByRole("button", { name: "Getränke ändern" }).click();
     await page.getByRole("button", { name: /Person ändern/ }).click();
     await expect(suche).toBeFocused();
