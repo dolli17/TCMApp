@@ -1080,7 +1080,7 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
   overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
 }
 .mitglieder-plaetze.neu .jetzt-linie span { left: calc(var(--space-xs) - var(--zeitspalte)); }
-.mitglieder-plaetze.neu .legende i.vorbei { background: var(--vorbei); }
+.mitglieder-plaetze.neu .legende i.vorbei { background: var(--vorbei); border: 1px dotted var(--muted); }
 .mitglieder-plaetze.neu .plan-raster .raster .vorbei-flaeche { background: var(--vorbei); z-index: 1; }
 .mitglieder-plaetze.neu .stunden-kachel { border-color: var(--line-2); }
 .mitglieder-plaetze.neu .frei-slot:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
@@ -1123,7 +1123,7 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
   .mitglieder-plaetze.neu:has(.plan-raster) { height: 100%; }
   .mitglieder-plaetze.neu:has(.plan-raster) { gap: var(--space-s); }
   .mitglieder-plaetze.neu .plan-buehne {
-    flex: 1 0 calc(6 * var(--size-zeile)); min-height: 0;
+    flex: 1 0 calc(5 * var(--size-zeile)); min-height: 0;
   }
   .mitglieder-plaetze.neu .plan-raster {
     display: flex; flex-direction: column; height: 100%;
@@ -1179,6 +1179,7 @@ dialog.fenster.blatt.blatt-neu {
   font-family: var(--font-text);
 }
 @media (min-width: 1024px) {
+  .mitglieder-plaetze.neu .plan-buehne > dialog.fenster.blatt.blatt-neu:not(:modal) { max-height: 100%; }
   /* Nicht modal (show): als Spalte rechts neben dem Raster */
   .plan-buehne > dialog.fenster.blatt.blatt-neu:not(:modal) {
     position: sticky; top: 24px; inset-inline: auto; margin: 0;

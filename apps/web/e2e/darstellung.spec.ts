@@ -320,6 +320,7 @@ test.describe("Layout", () => {
     test("eine freie Zeit mit der Tastatur wählen öffnet das Blatt rechts neben dem Plan", async ({ page }) => {
       await anmelden(page);
       // Morgen statt heute: am Abend ist heute keine Stunde mehr frei.
+      await page.setViewportSize({ width: 1440, height: 800 });
       await page.goto(`/plan?tag=${morgen()}`);
 
       const uhr = "11:00";
@@ -341,6 +342,7 @@ test.describe("Layout", () => {
         fenster.boundingBox(),
       ]);
       expect(blatt!.x).toBeGreaterThanOrEqual(raster!.x + raster!.width);
+      await expect(fenster).toBeInViewport({ ratio: 1 });
 
       await page.keyboard.press("Escape");
       await expect(fenster).toHaveCount(0);

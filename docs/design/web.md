@@ -236,7 +236,10 @@ global auf Elemente.
   Ab 1024 px mit präzisem Zeiger ist eine Stunde je nach Platz 44 bis 56 px
   hoch, bei engem Zeitraster mindestens 24 px je Start. Auf Touchgeräten
   bleiben je Start mindestens 44 × 44 px. Die gemeinsame Schließzeit steht
-  einmal unter dem Titel. Die Verwaltung
+  einmal unter dem Titel. Vergangene Zeiten sind mit 7 % Textfarbe hinterlegt,
+  damit sie den Plan abends optisch weniger dominieren. Eine gepunktete Kontur
+  unterscheidet „vorbei“ von „frei“ in der Legende. Das seitliche Buchungsblatt
+  scrollt innerhalb der verfügbaren Höhe neben dem Raster. Die Verwaltung
   behält ihr eigenes Raster. Gold kennzeichnet eigene Termine, offene Spiele
   nennen Tag und Zeitspanne.
 
