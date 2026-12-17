@@ -1,5 +1,5 @@
 import { meinProfilLesen, translateDbError } from "@tcm/core";
-import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { handelnAbgelehntBehandeln, kontoBasis, supabaseFuerPerson } from "@/lib/person";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
 import { Stammdatenkarte, type Feld } from "@/components/Stammdatenkarte";
@@ -14,13 +14,15 @@ export default async function MeineDatenSeite() {
   await handelnAbgelehntBehandeln(error);
   const ich = error ? null : meinProfilLesen(data);
 
+  const titel = (await kontoBasis()) === "/konto" ? "Meine Daten" : "Daten";
+
   const felder: Feld[] = ich
     ? [
         { name: "vorname", halb: true, label: "Vorname", art: "text", wert: ich.vorname, autoComplete: "given-name" },
         { name: "nachname", halb: true, label: "Nachname", art: "text", wert: ich.nachname, autoComplete: "family-name" },
         { name: "titel", label: "Titel", art: "text", wert: ich.titel, autoComplete: "honorific-prefix" },
-        { name: "telefon", label: "Telefon", art: "tel", wert: ich.telefon, autoComplete: "home tel" },
-        { name: "mobil", label: "Mobil", art: "tel", wert: ich.mobil, autoComplete: "mobile tel" },
+        { name: "telefon", halb: true, label: "Telefon", art: "tel", wert: ich.telefon, autoComplete: "home tel" },
+        { name: "mobil", halb: true, label: "Mobil", art: "tel", wert: ich.mobil, autoComplete: "mobile tel" },
         { name: "strasse", label: "Straße und Hausnummer", art: "text", wert: ich.strasse, breit: true, autoComplete: "street-address" },
         { name: "plz", halb: true, label: "PLZ", art: "text", wert: ich.plz, autoComplete: "postal-code" },
         { name: "ort", halb: true, label: "Ort", art: "text", wert: ich.ort, autoComplete: "address-level2" },
@@ -30,13 +32,13 @@ export default async function MeineDatenSeite() {
   return (
     <KontoUnterseite pfad="/konto/daten"
       zuProfil
-      titel="Meine Daten"
-      text="Adresse und Rufnummern pflegst du selbst. E-Mail und Geburtsdatum ändert der Vorstand – sie hängen am Zugang und an den Beiträgen."
+      titel={titel}
+      text="E-Mail und Geburtsdatum ändert der Vorstand – sie hängen am Zugang und an den Beiträgen."
     >
-      {error && <Fehlerzustand kompakt titel="Deine Daten ließen sich nicht laden." text={translateDbError(error)} />}
+      {error && <Fehlerzustand kompakt titel="Die Daten ließen sich nicht laden." text={translateDbError(error)} />}
       {ich && (
         <Stammdatenkarte
-          titel="Meine Daten"
+          titel={titel}
           ohneTitel
           hauptaktion
           felder={felder}

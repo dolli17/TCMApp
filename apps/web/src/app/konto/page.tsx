@@ -35,7 +35,6 @@ import { Gruppe, GruppenZeile, IconKachel, ZeilenPfeil } from "@/components/Grup
 import { KontoSymbol } from "@/components/KontoSymbole";
 import { kontoLink } from "@/lib/konto-link";
 import { MandatFehlt } from "@/components/MandatFehlt";
-import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { RueckmeldungBlatt } from "@/components/RueckmeldungBlatt";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +43,7 @@ export const dynamic = "force-dynamic";
  * Konto (docs/design/ios-stil.md, Abschnitt 4; Gegenstück zu
  * `KontoBildschirm` in iOS; TCM-42)
  *
- * Oben die Profilzeile; sie führt zu Persönlich und Einstellungen
+ * Oben die Profilzeile. Sie führt zu den Einstellungen
  * (/konto/profil). Darunter die Abrechnung als eine Zeile „Offen · N Posten“
  * (führt zu den Posten), der Arbeitsdienst mit Balken (führt in den Reiter
  * im Verein), Rechtliches, Abmelden und abgesetzt Kündigen bzw. Löschen.
@@ -134,17 +133,7 @@ export default async function KontoSeite() {
 
   return (
     <div className="konto neu konto-uebersicht">
-      <h1 className="sr-only">Konto</h1>
       <KontoReiter aktiv="uebersicht" basis={basis} titel={fremd ? `Konto von ${fremd.vorname}` : "Konto"} />
-      {fremd && (
-        <header className="unterseite-kopf familie-kopf">
-          <div className="titel-mit-zurueck">
-            <ZurueckKnopf href="/konto" label="Zurück zu meinem Konto" />
-            <p className="pagetitle">Konto von {fremd.vorname}</p>
-          </div>
-        </header>
-      )}
-
       <div className="konto-spalten">
       <div className="konto-links">
       {/* --- Profil (Board Konto: Avatar mit Stift, Name, Marken) ----------- */}
@@ -153,7 +142,7 @@ export default async function KontoSeite() {
           <span aria-hidden="true">{initialen}</span>
           {/* Name als verborgener Text statt aria-label: die Initialen sind
               zu sehen, ein abweichendes aria-label widerspräche ihnen (WCAG 2.5.3). */}
-          <span className="sr-only">Persönliches und Einstellungen</span>
+          <span className="sr-only">Kontoeinstellungen öffnen</span>
           <span className="stift" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>
           </span>
@@ -163,60 +152,6 @@ export default async function KontoSeite() {
           {marken.length > 0 && <p>{marken.join(" · ")}</p>}
         </div>
       </section>
-
-      {/* --- Abrechnung als blaue Karte; rot, wenn das Mandat fehlt --------- */}
-      <section className={`konto-geld${ohneMandat ? " ohne-mandat" : ""}`} aria-labelledby="h-abrechnung">
-        <h2 className="sr-only" id="h-abrechnung">Abrechnung</h2>
-        {forderungenFehler ? (
-          <Fehlerzustand
-            kompakt
-            titel="Deine Abrechnung ließ sich nicht laden."
-            text={translateDbError(forderungenFehler)}
-          />
-        ) : kurz.art === "stand" ? (
-          <>
-            {zurueckText && <p className="geld-zurueck" role="status">{zurueckText}</p>}
-            <p className="geld-kicker">{kurz.posten === 0 ? "Nichts offen" : `Offen · ${postenText(kurz.posten)}`}</p>
-            <p className="geld-summe tnum">{formatCents(kurz.summeCents)}</p>
-            {ohneMandat
-              ? <MandatFehlt hinweis={ohneMandat} />
-              : kurz.posten > 0 && einzugText && <p className="geld-einzug">{einzugText}</p>}
-            <Link href={k("/konto/abrechnung")} className="geld-knopf">Abrechnung ansehen</Link>
-          </>
-        ) : null}
-      </section>
-
-      {/* --- Arbeitsdienst ------------------------------------------------- */}
-      {arbeitsdienstRes.error ? (
-        <Fehlerzustand
-          kompakt
-          titel="Dein Arbeitsdienst ließ sich nicht laden."
-          text={translateDbError(arbeitsdienstRes.error)}
-        />
-      ) : stand && dienst && dienstText ? (
-        <nav aria-label="Arbeitsdienst">
-          <Link href={fremd ? `/verein/arbeitsdienst?fuer=${fremd.id}` : "/verein/arbeitsdienst"} className="konto-dienst">
-            <span className="dienst-kicker">Arbeitsdienst {dienst.jahr}</span>
-            <b className="tnum">{dienstText.kurz}</b>
-            {stand.soll > 0 && <DienstBalken ist={stand.ist} soll={stand.soll} />}
-            <ZeilenPfeil />
-            <span className="sr-only">{dienstText.satz}</span>
-          </Link>
-        </nav>
-      ) : null}
-      </div>
-
-      <div className="konto-rechts">
-      <Gruppe kopf="Persönlich" id="h-persoenlich" als="nav" label="Persönlich">
-        <GruppenZeile href={k("/konto/daten")} titel="Meine Daten" kachel={<IconKachel><KontoSymbol name="person" /></IconKachel>} />
-        <GruppenZeile href={k("/konto/notfall")} titel="Notfallkontakt" wert={profil?.notfall_name || undefined} kachel={<IconKachel><KontoSymbol name="notfall" /></IconKachel>} />
-        {/* Ließ sich das Profil nicht laden, steht die Zeile ohne Kurzfassung da -
-            "Noch keine Angaben" wäre dann falsch (B14). */}
-        <GruppenZeile href={k("/konto/tennis")} titel="Tennis" wert={profil ? tennisKurzfassung(profil) : undefined} kachel={<IconKachel><KontoSymbol name="tennis" /></IconKachel>} />
-        <GruppenZeile href={k("/konto/bank")} titel="Bankverbindung & Mandat" wert={mandatWert} kachel={<IconKachel><KontoSymbol name="karte" /></IconKachel>} />
-        <GruppenZeile href={k("/konto/einwilligungen")} titel="Einwilligungen" kachel={<IconKachel><KontoSymbol name="hand" /></IconKachel>} />
-        <GruppenZeile href={k("/konto/profil")} titel="Einstellungen" kachel={<IconKachel><KontoSymbol name="halbkreis" /></IconKachel>} />
-      </Gruppe>
 
       {familie.length > 0 && (
         <Gruppe kopf="Familie" id="h-familie" als="nav" label="Familie">
@@ -236,10 +171,66 @@ export default async function KontoSeite() {
         </Gruppe>
       )}
 
+      {/* --- Abrechnung als blaue Karte; rot, wenn das Mandat fehlt --------- */}
+      <section className={`konto-geld${ohneMandat ? " ohne-mandat" : ""}`} aria-labelledby="h-abrechnung">
+        <h2 className="sr-only" id="h-abrechnung">Abrechnung</h2>
+        {forderungenFehler ? (
+          <Fehlerzustand
+            kompakt
+            titel="Die Abrechnung ließ sich nicht laden."
+            text={translateDbError(forderungenFehler)}
+          />
+        ) : kurz.art === "stand" ? (
+          <>
+            {zurueckText && <p className="geld-zurueck" role="status">{zurueckText}</p>}
+            <p className="geld-kicker">{kurz.posten === 0 ? "Nichts offen" : `Offen · ${postenText(kurz.posten)}`}</p>
+            <p className="geld-summe tnum">{formatCents(kurz.summeCents)}</p>
+            {ohneMandat
+              ? <MandatFehlt hinweis={ohneMandat} />
+              : kurz.posten > 0 && einzugText && <p className="geld-einzug">{einzugText}</p>}
+            <Link href={k("/konto/abrechnung")} className="geld-knopf">Abrechnung ansehen</Link>
+          </>
+        ) : null}
+      </section>
+
+      {/* --- Arbeitsdienst ------------------------------------------------- */}
+      {arbeitsdienstRes.error ? (
+        <Fehlerzustand
+          kompakt
+          titel="Der Arbeitsdienst ließ sich nicht laden."
+          text={translateDbError(arbeitsdienstRes.error)}
+        />
+      ) : stand && dienst && dienstText ? (
+        <nav aria-label="Arbeitsdienst">
+          <Link href={fremd ? `/verein/arbeitsdienst?fuer=${fremd.id}` : "/verein/arbeitsdienst"} className="konto-dienst">
+            <span className="dienst-kicker">Arbeitsdienst {dienst.jahr}</span>
+            <b className="tnum">{dienstText.kurz}</b>
+            {stand.soll > 0 && <DienstBalken ist={stand.ist} soll={stand.soll} />}
+            <ZeilenPfeil />
+            {(!fremd || dienstText.fall === "fehlt" || dienstText.fall === "abgerechnet") && (
+              <span className="sr-only">{dienstText.satz}</span>
+            )}
+          </Link>
+        </nav>
+      ) : null}
+      </div>
+
+      <div className="konto-rechts">
+      <Gruppe kopf="Persönlich" id="h-persoenlich" als="nav" label="Persönlich">
+        <GruppenZeile href={k("/konto/daten")} titel={fremd ? `Daten von ${fremd.vorname}` : "Meine Daten"} kachel={<IconKachel><KontoSymbol name="person" /></IconKachel>} />
+        <GruppenZeile href={k("/konto/notfall")} titel="Notfallkontakt" wert={profil?.notfall_name || undefined} kachel={<IconKachel><KontoSymbol name="notfall" /></IconKachel>} />
+        {/* Ließ sich das Profil nicht laden, steht die Zeile ohne Kurzfassung da -
+            "Noch keine Angaben" wäre dann falsch (B14). */}
+        <GruppenZeile href={k("/konto/tennis")} titel="Tennis" wert={profil ? tennisKurzfassung(profil) : undefined} kachel={<IconKachel><KontoSymbol name="tennis" /></IconKachel>} />
+        <GruppenZeile href={k("/konto/bank")} titel="Bankverbindung & Mandat" wert={mandatWert} kachel={<IconKachel><KontoSymbol name="karte" /></IconKachel>} />
+        <GruppenZeile href={k("/konto/einwilligungen")} titel="Einwilligungen" kachel={<IconKachel><KontoSymbol name="hand" /></IconKachel>} />
+        <GruppenZeile href={k("/konto/profil")} titel="Einstellungen" kachel={<IconKachel><KontoSymbol name="halbkreis" /></IconKachel>} />
+      </Gruppe>
+
       {/* Ideen & Fehler (TCM-101): nur im eigenen Konto. Es stimmt und
           meldet immer die angemeldete Person, nie ein Kind. */}
       {!fremd && (
-        <Gruppe kopf="App" id="h-app" als="nav" label="App">
+        <Gruppe kopf="App" id="h-app" als="nav" label="App" fuss="Ideen sehen alle Mitglieder ohne Namen. Nur die Verwaltung sieht, wer Ideen und Fehler meldet.">
           <GruppenZeile href="/konto/ideen" titel="Ideen" kachel={<IconKachel><KontoSymbol name="idee" /></IconKachel>} />
           <RueckmeldungBlatt start="fehler" als="zeile" />
         </Gruppe>
@@ -262,7 +253,7 @@ export default async function KontoSeite() {
         )}
         {/* Abgesetzt, damit niemand sie beim Abmelden streift (U44). */}
         <nav aria-label={endeText}>
-          <Link href={k("/konto/loeschen")} className="konto-kuendigen">{endeText}</Link>
+          <Link href={k("/konto/loeschen")} className="konto-kuendigen">{endeText}{fremd && ` für ${vorname} ${nachname}`}</Link>
         </nav>
       </div>
       </div>

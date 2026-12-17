@@ -43,6 +43,24 @@ test.describe("Ideen & Fehler", () => {
 
   test.afterAll(() => aufraeumen());
 
+  test("viele Ideen lassen sich nach Titel und Beschreibung durchsuchen", async ({ page }) => {
+    sqlLokal(`insert into public.rueckmeldungen (art, titel, beschreibung)
+      select 'idee', 'E2E Suchtest ' || n, 'Treffer-' || n from generate_series(1, 10) n`, "Suchideen anlegen");
+    try {
+      await anmelden(page, NUTZER.mitglied);
+      await page.goto("/konto/ideen");
+      const suche = page.getByRole("searchbox", { name: "Ideen suchen" });
+      await suche.fill(" treffer-7 ");
+      await expect(page.locator(".idee-karte")).toHaveCount(1);
+      await suche.fill("suchtest 8");
+      await expect(karte(page, "E2E Suchtest 8")).toBeVisible();
+      await suche.fill("kein-suchtreffer");
+      await expect(page.getByText("Keine passende Idee gefunden.")).toBeVisible();
+    } finally {
+      sqlLokal("delete from public.rueckmeldungen where titel like 'E2E Suchtest %'", "Suchideen entfernen");
+    }
+  });
+
   test("Mitglied schlägt eine Idee vor und hat sofort die eigene Stimme", async ({ page }) => {
     const titel = `E2E Idee von Anna ${STEMPEL}`;
     await anmelden(page, NUTZER.mitglied);
@@ -51,6 +69,7 @@ test.describe("Ideen & Fehler", () => {
     await expect(page).toHaveURL(/\/konto\/ideen$/);
     await expect(page.getByRole("heading", { level: 1, name: "Ideen" })).toBeVisible();
 
+    await expect(page.getByText(/Nur die Verwaltung sieht deinen Namen/)).toBeVisible();
     await page.getByRole("button", { name: "Idee vorschlagen" }).click();
     const blatt = page.getByRole("dialog", { name: "Idee vorschlagen" });
     await expect(blatt.getByRole("button", { name: "Idee", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -308,10 +327,10 @@ test.describe("Ideen & Fehler", () => {
     await anmelden(page, NUTZER.eltern);
     await page.goto("/konto");
     await expect(page.getByRole("navigation", { name: "App" })).toBeVisible();
-    // Zwischen „Persönlich“ (und „Familie“) und „Rechtliches“
-    const koepfe = await page.locator(".konto-rechts .gruppen-kopf").allTextContents();
+    // Familie folgt direkt dem Profil, App steht vor Rechtliches.
+    const koepfe = await page.locator(".konto-spalten .gruppen-kopf").allTextContents();
     expect(koepfe.indexOf("App")).toBeGreaterThan(koepfe.indexOf("Persönlich"));
-    expect(koepfe.indexOf("App")).toBeGreaterThan(koepfe.indexOf("Familie"));
+    expect(koepfe[0]).toBe("Familie");
     expect(koepfe.indexOf("App")).toBe(koepfe.indexOf("Rechtliches") - 1);
     await page.goto(`/konto/familie/${PERSON_ID.kind}`);
     await expect(page.getByText("Konto von Kai").first()).toBeVisible();
@@ -374,7 +393,7 @@ test.describe("Ideen & Fehler", () => {
     expect(await stil(".idee-karte", "box-shadow")).toBe("none");
     expect(await stil(".idee-karte h2", "font-family")).toContain("Space Grotesk");
     // Gelb heißt „deins“
-    expect(await stil(".idee-fuss .statusmarke.gelb", "background-color")).toBe("rgb(255, 210, 31)");
+    expect(await stil(".idee-fuss .statusmarke.gelb", "border-left-color")).toBe("rgb(255, 210, 31)");
 
     const aus = page.locator(".herz-kapsel[aria-pressed=false]").first();
     const an = page.locator(".herz-kapsel[aria-pressed=true]").first();

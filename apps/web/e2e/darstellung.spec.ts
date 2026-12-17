@@ -550,8 +550,8 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
         page.locator(".seitenkopf .glocke").boundingBox(),
       ]);
       expect(Math.min(knopf!.width, knopf!.height)).toBeGreaterThanOrEqual(44);
-      expect(knopf!.x + knopf!.width).toBeLessThan(titel!.x);
-      expect(titel!.x + titel!.width).toBeLessThan(glocke!.x);
+      expect(knopf!.x + knopf!.width).toBeLessThan(glocke!.x);
+      expect(titel!.y).toBeGreaterThanOrEqual(Math.max(knopf!.y + knopf!.height, glocke!.y + glocke!.height));
     });
 
     test("Plätze: Unterzeile, Segment vor der Datumsleiste, Kreis für den Tag", async ({ page }) => {

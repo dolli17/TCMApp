@@ -33,17 +33,33 @@ test.describe("Familie", () => {
     await expect(page.getByRole("navigation", { name: "Konto" })).toBeVisible();
 
     // Links im Konto bleiben bei Kai.
-    await page.getByRole("link", { name: /Meine Daten/ }).first().click();
+    await page.getByRole("link", { name: "Einwilligungen" }).click();
+    await expect(page.getByText(/Darf die Person auf Fotos/)).toBeVisible();
+    await page.getByRole("link", { name: "Übersicht", exact: true }).click();
+    await page.getByRole("link", { name: /Daten von Kai/ }).first().click();
     await expect(page).toHaveURL(new RegExp(`/konto/familie/${PERSON_ID.kind}/daten$`));
     await page.getByRole("navigation", { name: "Konto" }).getByRole("link", { name: "Übersicht" }).click();
     await expect(page).toHaveURL(new RegExp(`/konto/familie/${PERSON_ID.kind}$`));
 
-    // Das eigene Konto ist wieder Evas, ohne etwas zurückzusetzen.
-    await page.goto("/konto");
+    await page.setViewportSize({ width: 320, height: 800 });
+    await expect(page.getByText("Konto von Kai", { exact: true })).toHaveCount(1);
+    await page.getByRole("link", { name: "Mein Konto", exact: true }).click();
     await expect(page.locator(".konto-profil h2")).toHaveText("Eva Elternteil");
     // Die übrigen Seiten zeigen nie Kai: kein Hinweis „Du handelst für …“.
     await page.goto("/");
     await expect(page.locator(".handeln-hinweis")).toHaveCount(0);
+  });
+
+  test("Kündigung nennt das Kind auch in der Rückfrage und die Hindernisse passen aufs Telefon", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await anmelden(page, NUTZER.eltern);
+    await page.goto(`/konto/familie/${PERSON_ID.kind}/loeschen`);
+    await expect(page.locator(".kuendigen").first()).toContainText("Kai Elternteil");
+    await expect(page.locator(".profil-inhalt")).not.toContainText(/deine Mitgliedschaft|dein Konto/i);
+    await expect(page.locator(".kuendigen li").first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.getByRole("button", { name: "Kündigung einreichen" }).click();
+    await expect(page.getByText(/Mitgliedschaft von Kai Elternteil wirklich/)).toBeVisible();
   });
 
   test("für eine Person, für die man nur zahlt, gibt es nur ihre Abrechnung", async ({ page }) => {

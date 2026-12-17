@@ -1,5 +1,5 @@
 import { translateDbError } from "@tcm/core";
-import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { handelnAbgelehntBehandeln, kontoBasis, supabaseFuerPerson } from "@/lib/person";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
 import { MerkmaleKarte } from "@/components/MerkmaleKarte";
@@ -19,12 +19,12 @@ export default async function EinwilligungenSeite() {
     <KontoUnterseite pfad="/konto/einwilligungen"
       zuProfil
       titel="Einwilligungen"
-      text="Du entscheidest, was der Verein darf. Jede Angabe gilt sofort und lässt sich jederzeit widerrufen."
+      text="Jede Angabe gilt sofort und lässt sich jederzeit widerrufen."
     >
       {error ? (
-        <Fehlerzustand kompakt titel="Deine Einwilligungen ließen sich nicht laden." text={translateDbError(error)} />
+        <Fehlerzustand kompakt titel="Die Einwilligungen ließen sich nicht laden." text={translateDbError(error)} />
       ) : (
-        <MerkmaleKarte zeilen={data ?? []} titel="Einwilligungen" ohneTitel nurSelbstpflege />
+        <MerkmaleKarte zeilen={data ?? []} titel="Einwilligungen" ohneTitel nurSelbstpflege fuerAndere={(await kontoBasis()) !== "/konto"} />
       )}
       <p className="beschreibung">Jede Änderung wird protokolliert und ist für den Vorstand einsehbar.</p>
     </KontoUnterseite>

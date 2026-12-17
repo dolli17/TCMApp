@@ -207,7 +207,7 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     const profil = page.getByRole("region", { name: "Profil" });
     const titel = ((await profil.getByRole("heading", { level: 2 }).textContent()) ?? "").trim();
     expect(titel.length).toBeGreaterThan(0);
-    await profil.getByRole("link", { name: "Persönliches und Einstellungen" }).click();
+    await profil.getByRole("link", { name: "Kontoeinstellungen öffnen" }).click();
     await page.waitForURL(/\/konto\/profil$/);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(titel);
     const erscheinungsbild = page.getByRole("group", { name: "Erscheinungsbild" });
@@ -217,9 +217,23 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     expect(lage!.x).toBeGreaterThanOrEqual(0);
     expect(lage!.x + lage!.width).toBeLessThanOrEqual(390);
     // Einwilligungen stehen bei Persönlich; unter Einstellungen bleibt das Erscheinungsbild.
-    await expect(page.getByRole("link", { name: "Einwilligungen" })).toHaveCount(1);
+    await expect(page.getByRole("link", { name: "Einwilligungen" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Zurück zum Konto" })).toHaveAttribute("href", "/konto");
     // Die Navigation des Rechners steht am Telefon nicht zusätzlich über der Seite.
     await expect(page.getByRole("navigation", { name: "Profil" })).toBeHidden();
+  });
+
+  test("Konto am Telefon hat Feldkästen und Platz für die Glocke", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await anmelden(page, NUTZER.mitglied);
+    for (const ziel of ["daten", "notfall", "tennis"]) {
+      await page.goto(`/konto/${ziel}`);
+      await expect(page.locator(".kasten-felder .formraster > label").first()).toHaveCSS("border-top-style", "solid");
+    }
+    await page.goto("/konto/bank");
+    const titel = await page.locator("h1.pagetitle").boundingBox();
+    expect(titel!.y >= 60 || titel!.x + titel!.width <= 260).toBeTruthy();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
 });
 
