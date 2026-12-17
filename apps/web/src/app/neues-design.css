@@ -1876,9 +1876,6 @@ dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked +
 }
 .belegung-seite .spalten-kopf { container: platzkopf / inline-size; }
 .belegung-seite .verfuegbar-kurz { display: none; }
-@media (min-width: 1024px) {
-  .belegung-seite .legende .freie-stunden { display: none; }
-}
 @container platzkopf (max-width: 78px) {
   .belegung-seite .verfuegbar-lang { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .belegung-seite .verfuegbar-kurz { display: inline; }
@@ -1920,6 +1917,10 @@ dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked +
 body .kasten-felder .serienformular .formraster { margin-bottom: 0; }
 .serienformular { min-width: 0; overflow-wrap: anywhere; }
 .serienformular .formraster > label { min-width: 0; }
+.serienformular .kapsel-feld:has(> input[type="time"]:focus)::before { content: none; }
+.serienformular .kapsel-feld > input[type="time"]:focus {
+  position: static; opacity: 1; width: 9em; max-width: 100%; color: inherit; min-height: var(--size-zeile);
+}
 .sf-tage { min-width: 0; margin: 0; padding: 0; border: 0; }
 .sf-tage legend { padding: 0; margin-bottom: 8px; font-size: 13px; color: var(--muted); }
 .sf-tage div { display: flex; flex-wrap: wrap; gap: var(--space-xs); }

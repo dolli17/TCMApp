@@ -127,7 +127,12 @@ test.describe("Verwaltung bei wenig Platz", () => {
     await ohneUeberlauf(blatt);
     await expect(blatt.locator(".kapsel-feld input[type=time][step='1800']")).toHaveCount(2);
     await expect(blatt.locator(".kapsel-feld input[type=date]")).toHaveCount(2);
+    await blatt.getByLabel("Titel", { exact: true }).fill("Training");
+    const von = blatt.getByLabel("Von", { exact: true });
+    await von.focus();
+    await expect(von).toHaveCSS("opacity", "1");
     await blatt.getByLabel("Ab", { exact: true }).fill("");
+    await expect(blatt.getByText("Bitte Zeitraum und Uhrzeiten ergänzen.")).toBeVisible();
     await expect(blatt.getByRole("button", { name: /anlegen$/ })).toBeDisabled();
     await blatt.getByRole("button", { name: /anlegen$/ }).scrollIntoViewIfNeeded();
     await expect(blatt.getByRole("button", { name: /anlegen$/ })).toBeInViewport();
