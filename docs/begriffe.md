@@ -11,7 +11,7 @@ Stand: 16.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Buchen für, Famili
 | **Belegung** | Die Ansicht mit dem Raster aller Plätze, Segment neben „Meine & offene Spiele“. Im Text: „in der Belegung“. | Belegungsplan |
 | **Gebucht** | Steht in der Belegung statt des Namens, wenn der Verein die Namen ausgeschaltet hat (Einstellung „Namen in der Belegung“) und man an der Buchung nicht beteiligt ist. Art und Zeit bleiben („Gebucht“, darunter „Einzel“). | belegt, privat, anonym |
 | **Verein** | Getränke, Veranstaltungen und Arbeitsdienst (`/verein`), drei Reiter. | |
-| **Konto** | Der eigene Bereich (`/konto`): Menü, Tab, Avatar und großer Titel. Die Seite hinter der Zeile mit dem Namen (Persönlich, Einstellungen; `/konto/profil`) trägt den Namen des Mitglieds. Darunter „Meine Daten“ usw. | Mein Konto, Profil |
+| **Konto** | Der eigene Bereich (`/konto`): Menü, Tab, Avatar und großer Titel. Im Web steht „Persönlich“ mit „Meine Daten“ und weiteren Einträgen direkt auf der Kontoübersicht. Die Namenszeile öffnet die Einstellungen für Zugang und Erscheinungsbild (`/konto/profil`). Die Seite trägt den Namen des Mitglieds. | Mein Konto, Profil |
 | **Verwaltung** | Alles für Vorstand und Platzwart (`/admin`, App-Tab `verwaltung`): Abschnitt in der Seitenleiste, Tab am Telefon, Titel der Übersicht. | Admin, Administration, Dashboard |
 | **Finanzen** | Bereich der Verwaltung für Geld (`/admin/finanzen`): Forderungen, Einzüge, Abrechnen. | Kasse, Buchhaltung |
 | **Einstellungen** | Abgesetzter Bereich der Verwaltung für alles, was man einmal einrichtet (`/admin/einstellungen`). | System |
