@@ -11,7 +11,8 @@
 @media (min-width: 768px) {
   .auth-karte .anmelde-logo img { width: 200px; }
 }
-.auth-karte .anmelde-gruppe .anmelde-zeile:has(input[aria-invalid="true"]) { border-color: var(--red); }
+.auth-karte .anmelde-gruppe .anmelde-zeile:has(input[aria-invalid="true"]),
+.auth-karte .anmelde-gruppe .anmelde-zeile:focus-within:has(input[aria-invalid="true"]) { border-color: var(--red); }
 .auth-karte .anmelde-kopf { overflow-wrap: anywhere; }
 .nicht-gefunden.neu h1.pagetitle { margin: 0 0 var(--space-m); text-wrap: balance; }
 

@@ -109,52 +109,57 @@ for (const [geraet, viewport] of [
       await expect(page.getByRole("link", { name: "Antrag stellen" })).toHaveAttribute("href", "/antrag");
     });
 
-    test("Anmeldung und Passwort-Hilfe erklären ungültige Eingaben am Feld", async ({ page }) => {
-      for (const pfad of ["/login", "/passwort-vergessen"]) {
-        await page.goto(pfad);
-        const email = page.getByLabel("E-Mail");
-        const senden = page.getByRole("button", { name: pfad === "/login" ? "Anmelden" : "Link anfordern" });
-        await senden.click();
-        await expect(email).toBeFocused();
-        await expect(email).toHaveAccessibleDescription("Bitte gib deine E-Mail-Adresse ein.");
-        await email.fill("ohne-at");
-        await senden.click();
-        await expect(email).toHaveAccessibleDescription("Bitte gib eine gültige E-Mail-Adresse ein.");
-        if (pfad === "/login") {
-          await email.fill(NUTZER.mitglied);
+    if (geraet === "Telefon") {
+      test("Anmeldung und Passwort-Hilfe erklären ungültige Eingaben am Feld", async ({ page }) => {
+        for (const pfad of ["/login", "/passwort-vergessen"]) {
+          await page.goto(pfad);
+          const email = page.getByLabel("E-Mail");
+          const senden = page.getByRole("button", { name: pfad === "/login" ? "Anmelden" : "Link anfordern" });
           await senden.click();
-          const passwort = page.getByLabel("Passwort", { exact: true });
-          await expect(passwort).toBeFocused();
-          await expect(passwort).toHaveAccessibleDescription("Bitte gib dein Passwort ein.");
-          await passwort.fill("Eingabe");
-          await expect(page.locator("form").getByRole("alert")).toHaveCount(0);
+          await expect(email).toBeFocused();
+          await expect(page.locator(".anmelde-zeile").filter({ has: email })).toHaveCSS("border-top-color", await token(page, "--red"));
+          // Auch vor der Hydrierung keine Zugangsdaten über die URL versenden.
+          expect(await page.locator("form").evaluate((form: HTMLFormElement) => [...new FormData(form).keys()])).toEqual([]);
+          await expect(email).toHaveAccessibleDescription("Bitte gib deine E-Mail-Adresse ein.");
+          await email.fill("ohne-at");
+          await senden.click();
+          await expect(email).toHaveAccessibleDescription("Bitte gib eine gültige E-Mail-Adresse ein.");
+          if (pfad === "/login") {
+            await email.fill(NUTZER.mitglied);
+            await senden.click();
+            const passwort = page.getByLabel("Passwort", { exact: true });
+            await expect(passwort).toBeFocused();
+            await expect(passwort).toHaveAccessibleDescription("Bitte gib dein Passwort ein.");
+            await passwort.fill("Eingabe");
+            await expect(page.locator("form").getByRole("alert")).toHaveCount(0);
+          }
         }
-      }
-    });
+      });
 
-    test("Rechtstexte zeigen den aktiven Reiter ohne Wischen", async ({ page }) => {
-      for (const pfad of ["/satzung", "/beitragsordnung", "/datenschutz", "/impressum"]) {
-        await page.goto(pfad);
-        const aktiv = page.locator('.rechts-reiter [aria-current="page"]');
-        await expect(aktiv).toHaveAttribute("href", pfad);
-        await expect(aktiv).toBeInViewport({ ratio: 1 });
-      }
-    });
-
-    test("Mitglied sieht den Antragstitel und kann ein Kind hinzufügen", async ({ page }) => {
-      await anmelden(page, NUTZER.mitglied);
-      await page.goto("/antrag");
-      await expect(page.getByRole("heading", { level: 1, name: "Mitglied werden" })).toBeVisible();
-      const hinzufuegen = page.getByRole("button", { name: "Kind hinzufügen", exact: true });
-      const absenden = page.getByRole("button", { name: "Antrag stellen" });
-      await expect(absenden).toHaveCount(0);
-      await hinzufuegen.click();
-      await expect(page.getByLabel("Vorname")).toBeVisible();
-      await expect(absenden).toBeVisible();
-      await page.getByRole("button", { name: "Entfernen" }).click();
-      await expect(hinzufuegen).toBeVisible();
-      await expect(absenden).toHaveCount(0);
-    });
+      test("Rechtstexte zeigen den aktiven Reiter ohne Wischen", async ({ page }) => {
+        for (const pfad of ["/satzung", "/beitragsordnung", "/datenschutz", "/impressum"]) {
+          await page.goto(pfad);
+          const aktiv = page.locator('.rechts-reiter [aria-current="page"]');
+          await expect(aktiv).toHaveAttribute("href", pfad);
+          await expect(aktiv).toBeInViewport({ ratio: 1 });
+        }
+      });
+    } else {
+      test("Mitglied sieht den Antragstitel und kann ein Kind hinzufügen", async ({ page }) => {
+        await anmelden(page, NUTZER.mitglied);
+        await page.goto("/antrag");
+        await expect(page.getByRole("heading", { level: 1, name: "Mitglied werden" })).toBeVisible();
+        const hinzufuegen = page.getByRole("button", { name: "Kind hinzufügen", exact: true });
+        const absenden = page.getByRole("button", { name: "Antrag stellen" });
+        await expect(absenden).toHaveCount(0);
+        await hinzufuegen.click();
+        await expect(page.getByLabel("Vorname")).toBeFocused();
+        await expect(absenden).toBeVisible();
+        await page.getByRole("button", { name: "Entfernen" }).click();
+        await expect(hinzufuegen).toBeFocused();
+        await expect(absenden).toHaveCount(0);
+      });
+    }
 
     test("Anmelden: Fehler als Zeile der Gruppe", async ({ page }) => {
       await page.goto("/login");

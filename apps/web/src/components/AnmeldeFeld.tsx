@@ -13,19 +13,19 @@ export function useAnmeldePruefung() {
       setFehler(null);
       return true;
     }
-    const text = feld.name === "passwort"
+    const text = feld.dataset.feld === "passwort"
       ? "Bitte gib dein Passwort ein."
       : feld.validity.valueMissing
         ? "Bitte gib deine E-Mail-Adresse ein."
         : "Bitte gib eine gültige E-Mail-Adresse ein.";
-    setFehler({ feld: feld.name, text });
+    setFehler({ feld: feld.dataset.feld ?? "", text });
     feld.focus();
     return false;
   }
 
   function eingabe(name: "email" | "passwort") {
     return {
-      name,
+      "data-feld": name,
       "aria-invalid": fehler?.feld === name || undefined,
       "aria-describedby": fehler?.feld === name ? id : undefined,
       onInput: () => { if (fehler?.feld === name) setFehler(null); },

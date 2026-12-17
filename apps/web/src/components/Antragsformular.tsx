@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { berlinDay, formatCents, type Database } from "@tcm/core";
 import { antragAusKontoStellen, antragEinreichen } from "@/app/antrag/aktionen";
 import { KapselFeld } from "@/components/KapselFeld";
@@ -318,6 +318,15 @@ export function AntragAusKonto({ selbstWaehlbar, kinder }: { selbstWaehlbar: boo
     setNeue(neue.map((k, j) => (j === i ? { ...k, [feld]: wert } : k)));
   }
 
+  const vorher = useRef(neue.length);
+  const vorname = useRef<HTMLInputElement>(null);
+  const hinzufuegen = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (neue.length > vorher.current) vorname.current?.focus();
+    if (neue.length < vorher.current) hinzufuegen.current?.focus();
+    vorher.current = neue.length;
+  }, [neue.length]);
+
   const auswahl = selbstWaehlbar || kinder.length > 0;
   function kindHinzufuegen() {
     setMeldung(null);
@@ -328,7 +337,7 @@ export function AntragAusKonto({ selbstWaehlbar, kinder }: { selbstWaehlbar: boo
     return (
       <Leerzustand
         text="Du bist bereits Mitglied. Hier kannst du die Mitgliedschaft für dein Kind beantragen."
-        knopf={<button type="button" className="knopf haupt" onClick={kindHinzufuegen}>Kind hinzufügen</button>}
+        knopf={<button type="button" className="knopf haupt" ref={hinzufuegen} onClick={kindHinzufuegen}>Kind hinzufügen</button>}
       />
     );
   }
@@ -366,7 +375,7 @@ export function AntragAusKonto({ selbstWaehlbar, kinder }: { selbstWaehlbar: boo
           <legend className="gruppen-kopf">Kind {i + 1}</legend>
           <label className="halb">
             <span>Vorname</span>
-            <input required value={k.vorname} onChange={(e) => kindAendern(i, "vorname", e.target.value)} />
+            <input ref={i === neue.length - 1 ? vorname : undefined} required value={k.vorname} onChange={(e) => kindAendern(i, "vorname", e.target.value)} />
           </label>
           <label className="halb">
             <span>Nachname</span>
@@ -393,7 +402,7 @@ export function AntragAusKonto({ selbstWaehlbar, kinder }: { selbstWaehlbar: boo
         </fieldset>
       ))}
 
-      <button type="button" className="knopf leise" onClick={kindHinzufuegen}>
+      <button type="button" className="knopf leise" ref={hinzufuegen} onClick={kindHinzufuegen}>
         {kinder.length + neue.length > 0 ? "Weiteres Kind hinzufügen" : "Kind hinzufügen"}
       </button>
 
