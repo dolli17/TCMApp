@@ -185,7 +185,8 @@ global auf Elemente.
   öffnet unter 1024 px ein modales Blatt, darüber das Seitenblatt. Datum
   und Zeit nutzen `KapselFeld` mit dem bisherigen Halbstundenraster.
   Schmale Platzköpfe zeigen die freien Stunden als „13,5h“, „×“ bedeutet
-  ganztägig gesperrt. Die Legende erklärt beide Zeichen.
+  ganztägig gesperrt. Die Legende erklärt beide Zeichen. Unter 560 px
+  stehen die Aktionen einer Sperrung unter dem Text und dürfen umbrechen.
 - **17.12.2026 (Verwaltung):** Dringende Aufgaben stehen im Eingang zuerst.
   In der Akte führen kurze Links oben zu Telefon, Geld und Zugang. Die
   Verlaufsreiter dürfen umbrechen. Bei bis zu 650 px Tabellenbreite im

@@ -116,6 +116,19 @@ test.describe("Verwaltung bei wenig Platz", () => {
     await expect.poll(() => bereich.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   }
 
+  test("Sperrung und Rückfrage passen auf 320 px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/plaetze?ansicht=sperrungen");
+    const zeile = page.locator(".sperr-zeile").first();
+    await ohneUeberlauf(zeile);
+    await ohneUeberlauf(page.locator("html"));
+    await zeile.getByRole("button", { name: /aufheben$/ }).click();
+    await expect(zeile.getByRole("button", { name: "Wirklich aufheben" })).toBeInViewport({ ratio: 1 });
+    await ohneUeberlauf(page.locator("html"));
+    await zeile.getByRole("button", { name: "Behalten" }).click();
+  });
+
   test("Serien als Liste und neues Blatt am Telefon", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await anmelden(page, NUTZER.admin);

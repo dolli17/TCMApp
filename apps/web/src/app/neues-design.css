@@ -2632,6 +2632,11 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
 .sperr-text small { font-size: 13px; color: var(--muted); }
 .sperr-text .hinweis { margin-top: 6px; }
 .sperr-knoepfe { display: flex; gap: 8px; flex-shrink: 0; }
+@media (max-width: 559px) {
+  .sperr-zeile { flex-direction: column; align-items: stretch; gap: var(--space-s); overflow-wrap: anywhere; }
+  .sperr-knoepfe { flex-wrap: wrap; }
+  .sperr-knoepfe .knopf.klein { min-height: var(--size-zeile); }
+}
 .fz-stapel-erfolg { margin: 12px 18px 0; }
 .fz-weiter .fz-hinweis { margin: 0; font-size: 13px; color: var(--muted); }
 
