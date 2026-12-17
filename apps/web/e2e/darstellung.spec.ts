@@ -96,6 +96,25 @@ test.describe("Layout", () => {
     expect(zeit!.height).toBeGreaterThanOrEqual(44);
   });
 
+  test("Platzplan nutzt am Rechner die Resthöhe und zeigt auf hohen Bildschirmen den ganzen Tag", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await anmelden(page);
+    await page.goto(`/plan?tag=${morgen()}`);
+    const karte = page.locator(".plan-raster .raster");
+    const raster = karte.locator(".raster-scroller");
+    await expect(karte).toBeVisible();
+    const unten = await karte.evaluate((el) => innerHeight - el.getBoundingClientRect().bottom);
+    expect(unten).toBeGreaterThanOrEqual(20);
+    expect(unten).toBeLessThanOrEqual(28);
+    // Im Seed öffnet der Verein 13 Stunden, von 8 bis 21 Uhr.
+    const tag = raster.locator(".raster-koerper");
+    expect((await tag.boundingBox())!.height).toBeLessThanOrEqual(13 * 56);
+    expect((await raster.boundingBox())!.height).toBeGreaterThanOrEqual(9 * 44);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    expect(await raster.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    expect((await tag.boundingBox())!.height).toBeGreaterThanOrEqual(13 * 44);
+  });
+
   test("Heute scrollt nur das Raster zur Uhrzeit und behält den Fokus außerhalb", async ({ page }) => {
     await anmelden(page);
     await page.goto("/plan");

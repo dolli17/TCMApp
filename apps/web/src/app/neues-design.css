@@ -1033,7 +1033,7 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
 /* Der Inhaltsbereich muss neben der Navigation schmaler als das Zeitraster werden dürfen. */
 .inhalt:has(.mitglieder-plaetze) { min-width: 0; }
 .plaetze.neu.mitglieder-plaetze {
-  --vorbei: color-mix(in srgb, var(--ink) 16%, transparent);
+  --vorbei: color-mix(in srgb, var(--ink) 7%, transparent);
   gap: var(--space-m);
 }
 .mitglieder-plaetze.neu .plan-segmente a,
@@ -1102,6 +1102,51 @@ body .verwaltung-rahmen.neu .bereich-segmente a[aria-current="page"] {
     position: static; width: auto; height: auto; clip-path: none;
     font-size: var(--font-size-klein); max-width: 100%;
   }
+}
+
+/* Der Plan erhält den Platz unter dem Kopf, auch wenn die Legende umbricht.
+   Die gemeinsame Schließzeit steht bereits bei den Öffnungszeiten. */
+.mitglieder-plaetze.neu .raster-kopf .spalten-kopf .status-schluss { display: none; }
+.mitglieder-plaetze.neu .plaetze-kopf .plan-anstehend { align-self: center; }
+@media (max-width: 1023px) {
+  .mitglieder-plaetze.neu .plaetze-kopf .plan-anstehend { order: 1; align-self: flex-start; }
+}
+@media (min-width: 768px) {
+  .inhalt:has(.mitglieder-plaetze .plan-raster) {
+    height: 100dvh;
+    padding-bottom: calc(2 * var(--space-m));
+  }
+  .inhalt > main:has(.mitglieder-plaetze .plan-raster),
+  .mitglieder-plaetze.neu:has(.plan-raster) { height: 100%; }
+  .mitglieder-plaetze.neu:has(.plan-raster) { gap: var(--space-s); }
+  .mitglieder-plaetze.neu .plan-buehne {
+    flex: 1 0 calc(6 * var(--size-zeile)); min-height: 0;
+  }
+  .mitglieder-plaetze.neu .plan-raster {
+    display: flex; flex-direction: column; height: 100%;
+  }
+  .mitglieder-plaetze.neu .raster {
+    display: flex; flex-direction: column; flex: 1;
+    padding-block: var(--space-s);
+  }
+  .mitglieder-plaetze.neu .raster-kopf-huelle { flex: none; }
+  .mitglieder-plaetze.neu .raster-scroller {
+    flex: 1; max-height: none; container-type: size;
+  }
+}
+@media (min-width: 1024px) and (pointer: fine) {
+  /* Auf hohen Monitoren endet die Karte zusammen mit dem letzten Platztermin. */
+  .mitglieder-plaetze.neu .raster {
+    --start-min: calc(var(--starts-pro-stunde) * 2 * var(--space-m));
+    --stunde-max: max(var(--size-zeile) + var(--space-m), var(--start-min));
+    flex: 0 1 auto; min-height: 0;
+  }
+  .mitglieder-plaetze.neu .raster-scroller { flex: 1 1 auto; height: calc(var(--tag-stunden) * var(--stunde-max)); }
+  /* Die Höhe des Scrollbereichs bestimmt die Stunde. Mindestens 24 px je Start. */
+  .mitglieder-plaetze.neu .raster-koerper {
+    --std: max(var(--start-min), var(--size-zeile), 100cqh / var(--tag-stunden));
+  }
+  .mitglieder-plaetze.neu .beleg > .kurz { -webkit-line-clamp: 1; }
 }
 
 /* Buchungsblatt und Spielkarten */

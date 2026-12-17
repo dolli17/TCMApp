@@ -617,7 +617,7 @@ export function Belegungsplan(props: Props) {
           className="raster"
           role="region"
           aria-label="Belegung nach Plätzen"
-          style={{ "--plaetze": props.plaetze.length, "--starts-pro-stunde": 60 / props.rasterMinuten } as CSSProperties}
+          style={{ "--plaetze": props.plaetze.length, "--starts-pro-stunde": 60 / props.rasterMinuten, "--tag-stunden": (schlussMin - oeffnungMin) / 60 } as CSSProperties}
         >
           <div className="raster-kopf-huelle" ref={kopfHuelle}>
           <div className="raster-kopf" style={{ gridTemplateColumns: `var(--zeitspalte) repeat(${props.plaetze.length}, minmax(var(--spalte-min), 1fr))` }}>
