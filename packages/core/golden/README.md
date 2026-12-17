@@ -40,7 +40,7 @@ Was die Funktionen bedeuten, steht im Kommentar über der jeweiligen Funktion in
 | `geld` | `CHARGE_KIND_LABEL`, `formatCents` |
 | `getraenke` | `basketAfterBatch`, `basketReminder`, `basketSummary`, `canVoidSelf`, `changeBasket`, `drinkBatchReport`, `entnahmeStornoHinweis` |
 | `grundlage` | `buchenFuer`, `sichererWeiterPfad`, `translateDbError`, `umschalter`, `zugangsGrund` |
-| `konto` | `arbeitsdienstText`, `mandatZeile`, `merkmalBeschreibung`, `onboardingSchritte`, `wartetAufElternteil` |
+| `konto` | `arbeitsdienstText`, `laufendeEinzuegeText`, `mandatAktion`, `mandatHinweis`, `mandatZeile`, `merkmalBeschreibung`, `onboardingSchritte`, `wartetAufElternteil`, `zahlerWechselText` |
 | `plaetze` | `blockingLabel`, `bookingActions`, `canStartAt`, `checkPlayers`, `courtStatusAt`, `eventFuerText`, `freeCourtsNow`, `freeGaps`, `freeSlotsOfDay`, `missingPlayers`, `namenVerborgen`, `occupancyKind`, `occupancyLabel`, `offenesSpielText`, `otherPlayersLabel`, `startInGap`, `sumOpenDrinks`, `termineImKreis`, `terminNamen`, `umsetzZiele`, `upcomingBookings` |
 | `veranstaltungen` | `eventAbmeldbar`, `eventAbmeldenKnopf`, `eventAenderbar`, `eventAnmeldenKnopf`, `eventBelegungText`, `eventGebuehrHinweis`, `eventLangeZeit`, `eventMonatsGruppen`, `eventNurWarteliste`, `eventPersonenText`, `eventStatusMarke`, `eventWartelisteText`, `eventZeitText` |
 | `versand` | `benachrichtigungTitel`, `notificationSymbol`, `notificationZiel`, `pushMeldung` |

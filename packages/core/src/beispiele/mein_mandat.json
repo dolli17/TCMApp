@@ -21,5 +21,6 @@
       "nachname": "Elternteil"
     }
   ],
-  "braucht_mandat": true
+  "braucht_mandat": true,
+  "laufende_lastschriften": []
 }

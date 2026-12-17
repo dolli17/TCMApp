@@ -176,12 +176,19 @@ describe("meinMandatLesen", () => {
   });
 
   it("ohne Mandat", () => {
-    expect(meinMandatLesen(beispiel("mein_mandat-ohne"))).toEqual({ mandat: null, braucht_mandat: true, zahlt_fuer: [] });
+    expect(meinMandatLesen(beispiel("mein_mandat-ohne"))).toEqual({ mandat: null, braucht_mandat: true, zahlt_fuer: [], laufende_lastschriften: [] });
   });
 
   it("wirft nie", () => {
-    for (const k of kaputt) expect(meinMandatLesen(k)).toEqual({ mandat: null, braucht_mandat: false, zahlt_fuer: [] });
+    for (const k of kaputt) expect(meinMandatLesen(k)).toEqual({ mandat: null, braucht_mandat: false, zahlt_fuer: [], laufende_lastschriften: [] });
     expect(meinMandatLesen({ mandat: [], braucht_mandat: "ja" }).mandat).toBeNull();
+  });
+
+  it("was noch über ein Mandat läuft (TCM-123)", () => {
+    const l = { einzugstag: "2027-01-15", betrag_cent: 12000, mandat_id: "m1", iban_ende: "0007" };
+    expect(meinMandatLesen({ laufende_lastschriften: [l] }).laufende_lastschriften).toEqual([l]);
+    expect(meinMandatLesen({ laufende_lastschriften: [{}] }).laufende_lastschriften)
+      .toEqual([{ einzugstag: "", betrag_cent: 0, mandat_id: "", iban_ende: null }]);
   });
 });
 
@@ -253,9 +260,9 @@ describe("mandatZeile (Teil 24, Y-b)", () => {
     expect(mandatZeile({ stand: "widerrufen", iban_ende: "" })).toBe("Mandat widerrufen");
   });
 
-  it("„Noch kein Mandat …“ nur, wenn es nie eines gab", () => {
+  it("„Noch kein Mandat“ nur, wenn es nie eines gab", () => {
     expect(mandatZeile(null)).toBe(MANDAT_FEHLT);
-    expect(MANDAT_FEHLT).toBe("Noch kein Mandat – der Vorstand meldet sich.");
+    expect(MANDAT_FEHLT).toBe("Noch kein Mandat");
   });
 });
 

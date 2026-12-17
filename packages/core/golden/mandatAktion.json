@@ -1,0 +1,133 @@
+[
+  {
+    "name": "nie ein Mandat",
+    "input": {
+      "stand": null,
+      "vorschau": {
+        "moeglich": true,
+        "volljaehrig": true,
+        "mandatstext": "SEPA-Lastschriftmandat …"
+      }
+    },
+    "output": {
+      "knopf": "Mandat hinzufügen",
+      "text": null
+    }
+  },
+  {
+    "name": "aktiv",
+    "input": {
+      "stand": "aktiv",
+      "vorschau": {
+        "moeglich": true,
+        "volljaehrig": true,
+        "mandatstext": "SEPA-Lastschriftmandat …"
+      }
+    },
+    "output": {
+      "knopf": "Mandat wechseln",
+      "text": null
+    }
+  },
+  {
+    "name": "widerrufen",
+    "input": {
+      "stand": "widerrufen",
+      "vorschau": {
+        "moeglich": true,
+        "volljaehrig": true,
+        "mandatstext": "SEPA-Lastschriftmandat …"
+      }
+    },
+    "output": {
+      "knopf": "Mandat hinzufügen",
+      "text": null
+    }
+  },
+  {
+    "name": "erloschen",
+    "input": {
+      "stand": "erloschen",
+      "vorschau": {
+        "moeglich": true,
+        "volljaehrig": true,
+        "mandatstext": "SEPA-Lastschriftmandat …"
+      }
+    },
+    "output": {
+      "knopf": "Mandat hinzufügen",
+      "text": null
+    }
+  },
+  {
+    "name": "gesperrt",
+    "input": {
+      "stand": "gesperrt",
+      "vorschau": {
+        "moeglich": true,
+        "volljaehrig": true,
+        "mandatstext": "SEPA-Lastschriftmandat …"
+      }
+    },
+    "output": {
+      "knopf": null,
+      "text": "Dein Mandat ist gesperrt. Bitte wende dich an den Vorstand."
+    }
+  },
+  {
+    "name": "minderjaehrig",
+    "input": {
+      "stand": null,
+      "vorschau": {
+        "moeglich": true,
+        "volljaehrig": false,
+        "mandatstext": "SEPA-Lastschriftmandat …"
+      }
+    },
+    "output": {
+      "knopf": null,
+      "text": "Ein Mandat erteilen Erwachsene. Für dich zahlt ein Elternteil."
+    }
+  },
+  {
+    "name": "Glaeubigerdaten fehlen",
+    "input": {
+      "stand": null,
+      "vorschau": {
+        "moeglich": false,
+        "volljaehrig": true,
+        "mandatstext": null
+      }
+    },
+    "output": {
+      "knopf": null,
+      "text": "Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand."
+    }
+  },
+  {
+    "name": "Mandatstext leer",
+    "input": {
+      "stand": "aktiv",
+      "vorschau": {
+        "moeglich": true,
+        "volljaehrig": true,
+        "mandatstext": " "
+      }
+    },
+    "output": {
+      "knopf": null,
+      "text": "Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand."
+    }
+  },
+  {
+    "name": "Vorschau nicht geladen",
+    "input": {
+      "stand": null,
+      "vorschau": null
+    },
+    "output": {
+      "knopf": null,
+      "text": "Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand."
+    }
+  }
+]

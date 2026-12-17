@@ -192,6 +192,15 @@ export interface MeinMandat {
   braucht_mandat: boolean;
   /** Personen, fuer die die Person zahlt. */
   zahlt_fuer: { id: string; vorname: string; nachname: string }[];
+  /** Was schon in einer Bankdatei steckt oder bei der Bank liegt: Ein Wechsel des Mandats ändert es nicht mehr (TCM-123). */
+  laufende_lastschriften: LaufendeLastschrift[];
+}
+
+export interface LaufendeLastschrift {
+  einzugstag: string;
+  betrag_cent: number;
+  mandat_id: string;
+  iban_ende: string | null;
 }
 
 /** Antwort von mein_mandat(). */
@@ -210,11 +219,17 @@ export function meinMandatLesen(json: unknown): MeinMandat {
     })),
     braucht_mandat: wahr(o.braucht_mandat),
     zahlt_fuer: objektListe(o.zahlt_fuer, (p) => ({ id: text(p.id), vorname: text(p.vorname), nachname: text(p.nachname) })),
+    laufende_lastschriften: objektListe(o.laufende_lastschriften, (l) => ({
+      einzugstag: text(l.einzugstag),
+      betrag_cent: zahl(l.betrag_cent),
+      mandat_id: text(l.mandat_id),
+      iban_ende: textOderNull(l.iban_ende),
+    })),
   };
 }
 
-/** Wenn es nie ein Mandat gab (Teil 21, W10; docs/begriffe.md). */
-export const MANDAT_FEHLT = "Noch kein Mandat – der Vorstand meldet sich.";
+/** Wenn es nie ein Mandat gab (docs/begriffe.md). Hinzufügen kann die Person es selbst (mandat.ts). */
+export const MANDAT_FEHLT = "Noch kein Mandat";
 
 /**
  * Die Zeile unter „SEPA-Lastschrift“ für die eigene Person (konto/abrechnung,
@@ -232,7 +247,7 @@ export function mandatZeile(mandat: { stand: string; iban_ende: string | null } 
 /**
  * Die Zeile für die eigene Person aus der Antwort von mein_mandat ({ data,
  * error } des Clients). Nach einem Ladefehler null: Dann steht keine Zeile da,
- * wie in den Apps, statt „Noch kein Mandat …“ ohne Wissen (Teil 24, Y-b).
+ * wie in den Apps, statt „Noch kein Mandat“ ohne Wissen (Teil 24, Y-b).
  */
 export function eigeneMandatZeile(antwort: { data: unknown; error: unknown }): string | null {
   if (antwort.error) return null;

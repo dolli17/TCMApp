@@ -101,8 +101,106 @@ const mandatZeileFaelle: GoldenEingabe[] = [
   { name: "kein Mandat", input: { mandat: null } },
 ];
 
+// Mandat im Konto (TCM-123, mandat.test.ts): rote Karte, Knopf und Hinweise.
+const zahlerVon = (person_id: string, vorname: string, selbst: boolean, hat_mandat: boolean) =>
+  ({ person_id, vorname, nachname: "Elternteil", selbst, hat_mandat });
+const CLARA = "00000000-0000-4000-a000-000000000003";
+const hinweis = (o: Record<string, unknown> = {}) => ({
+  ich: { id: CLARA, minderjaehrig: false },
+  andere: false,
+  mandat: { stand: null, braucht_mandat: true },
+  zahler: zahlerVon(CLARA, "Clara", true, false),
+  forderungen: [{ stand: "offen" }],
+  getraenkeLaufendCents: 0,
+  ...o,
+});
+const ALS_EVA = { ich: { id: EVA, minderjaehrig: false }, andere: true };
+const ALS_IDA = { ich: { id: IDA, minderjaehrig: true } };
+const mandatHinweisFaelle: GoldenEingabe[] = [
+  { name: "nie ein Mandat", input: hinweis() },
+  { name: "widerrufen", input: hinweis({ mandat: { stand: "widerrufen", braucht_mandat: true } }) },
+  { name: "erloschen", input: hinweis({ mandat: { stand: "erloschen", braucht_mandat: true } }) },
+  { name: "gesperrt: nur der Vorstand", input: hinweis({ mandat: { stand: "gesperrt", braucht_mandat: true } }) },
+  { name: "aktiv", input: hinweis({ mandat: { stand: "aktiv", braucht_mandat: true } }) },
+  { name: "Mandat nicht geladen", input: hinweis({ mandat: null }) },
+  { name: "Zahler nicht bekannt", input: hinweis({ zahler: null }) },
+  { name: "ohne Mitgliedschaft, nur Getraenke", input: hinweis({ mandat: { stand: null, braucht_mandat: false }, forderungen: [], getraenkeLaufendCents: 250 }) },
+  { name: "nichts offen", input: hinweis({ forderungen: [{ stand: "bezahlt" }] }) },
+  { name: "alles schon im Einzug", input: hinweis({ forderungen: [{ stand: "angekuendigt" }, { stand: "im_einzug" }] }) },
+  { name: "Ruecklaeufer", input: hinweis({ forderungen: [{ stand: "im_einzug" }, { stand: "ruecklaeufer" }] }) },
+  { name: "zur Klaerung", input: hinweis({ forderungen: [{ stand: "zur_klaerung" }] }) },
+  {
+    name: "Eva zahlt fuer Clara",
+    input: hinweis({ mandat: { stand: null, braucht_mandat: false }, zahler: zahlerVon(EVA, "Eva", false, true) }),
+  },
+  {
+    name: "Eva zahlt fuer Clara, ohne Mandat",
+    input: hinweis({ mandat: { stand: null, braucht_mandat: false }, zahler: zahlerVon(EVA, "Eva", false, false) }),
+  },
+  {
+    name: "Eva zahlt fuer Clara, Clara zahlt selbst fuer andere",
+    input: hinweis({ zahler: zahlerVon(EVA, "Eva", false, true) }),
+  },
+  {
+    name: "Kind ohne Zahler, eigenes Konto",
+    input: hinweis({ ...ALS_IDA, mandat: { stand: null, braucht_mandat: false }, zahler: zahlerVon(IDA, "Ida", true, false) }),
+  },
+  { name: "Elternteil im Konto des Kindes, ohne Mandat", input: hinweis({ ...ALS_EVA, zahler: zahlerVon(EVA, "Eva", false, false) }) },
+  {
+    name: "Elternteil im Konto des Kindes, mit Mandat",
+    input: hinweis({ ...ALS_EVA, mandat: { stand: "aktiv", braucht_mandat: true }, zahler: zahlerVon(EVA, "Eva", false, true) }),
+  },
+  {
+    name: "Elternteil im Konto des Kindes, ein anderer zahlt ohne Mandat",
+    input: hinweis({ ...ALS_EVA, zahler: zahlerVon("00000000-0000-4000-a000-000000000099", "Uwe", false, false) }),
+  },
+  {
+    name: "Elternteil im Konto des Kindes, ein anderer zahlt mit Mandat",
+    input: hinweis({ ...ALS_EVA, zahler: zahlerVon("00000000-0000-4000-a000-000000000099", "Uwe", false, true) }),
+  },
+  { name: "Kind ohne Zahler, Konto Familie", input: hinweis({ ...ALS_EVA, zahler: zahlerVon(IDA, "Ida", true, false) }) },
+  { name: "andere Person, Zahler nicht geladen", input: hinweis({ ...ALS_EVA, zahler: null }) },
+];
+
+const vorschau = (o: Record<string, unknown> = {}) => ({ moeglich: true, volljaehrig: true, mandatstext: "SEPA-Lastschriftmandat …", ...o });
+const mandatAktionFaelle: GoldenEingabe[] = [
+  { name: "nie ein Mandat", input: { stand: null, vorschau: vorschau() } },
+  { name: "aktiv", input: { stand: "aktiv", vorschau: vorschau() } },
+  { name: "widerrufen", input: { stand: "widerrufen", vorschau: vorschau() } },
+  { name: "erloschen", input: { stand: "erloschen", vorschau: vorschau() } },
+  { name: "gesperrt", input: { stand: "gesperrt", vorschau: vorschau() } },
+  { name: "minderjaehrig", input: { stand: null, vorschau: vorschau({ volljaehrig: false }) } },
+  { name: "Glaeubigerdaten fehlen", input: { stand: null, vorschau: vorschau({ moeglich: false, mandatstext: null }) } },
+  { name: "Mandatstext leer", input: { stand: "aktiv", vorschau: vorschau({ mandatstext: " " }) } },
+  { name: "Vorschau nicht geladen", input: { stand: null, vorschau: null } },
+];
+
+const LAUFEND = [
+  { einzugstag: "2027-01-15", betrag_cent: 12000, mandat_id: "m1", iban_ende: "0007" },
+  { einzugstag: "2027-02-01", betrag_cent: 450, mandat_id: "m1", iban_ende: null },
+];
+const laufendFall = (mandat: string | null, laufende: unknown[], vorWechsel: boolean) =>
+  ({ mein_mandat: { mandat: mandat ? { id: mandat } : null, laufende_lastschriften: laufende }, vorWechsel });
+const laufendeEinzuegeTextFaelle: GoldenEingabe[] = [
+  { name: "vor dem Wechsel", input: laufendFall("m1", [LAUFEND[0]], true) },
+  { name: "vor dem Wechsel, zwei Einzuege", input: laufendFall("m1", LAUFEND, true) },
+  { name: "nichts laeuft", input: laufendFall("m1", [], true) },
+  { name: "ohne Wechsel nichts zu sagen", input: laufendFall("m1", LAUFEND, false) },
+  { name: "nach dem Wechsel", input: laufendFall("m2", [LAUFEND[0], { ...LAUFEND[0], mandat_id: "m2" }], false) },
+];
+
+const zahlerWechselTextFaelle: GoldenEingabe[] = [
+  { name: "Eva zahlt bisher", input: { zahler: zahlerVon(EVA, "Eva", false, true) } },
+  { name: "zahlt schon selbst", input: { zahler: zahlerVon(CLARA, "Clara", true, true) } },
+  { name: "Zahler nicht bekannt", input: { zahler: null } },
+];
+
 export const faelle: Record<string, GoldenEingabe[]> = {
   mandatZeile: mandatZeileFaelle,
+  mandatHinweis: mandatHinweisFaelle,
+  mandatAktion: mandatAktionFaelle,
+  laufendeEinzuegeText: laufendeEinzuegeTextFaelle,
+  zahlerWechselText: zahlerWechselTextFaelle,
   merkmalBeschreibung: merkmalBeschreibungFaelle,
   onboardingSchritte: onboardingSchritteFaelle,
   wartetAufElternteil: wartetAufElternteilFaelle,
