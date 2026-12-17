@@ -352,7 +352,10 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       const ueberblick = page.locator(".verein-veranstaltungen summary");
       await expect(ueberblick).toBeInViewport();
       await ueberblick.click();
-      await expect(page.locator("details").getByRole("link", { name: new RegExp(titel) })).toBeVisible();
+      const anmeldung = page.locator("details").getByRole("link", { name: new RegExp(titel) });
+      await expect(anmeldung).toBeVisible();
+      const datum = new Intl.DateTimeFormat("de-DE", { dateStyle: "long", timeZone: "Europe/Berlin" }).format(beginn);
+      await expect(anmeldung).toHaveAccessibleName(new RegExp(datum.replace(".", "[.]")));
       const zeile = page.locator(".event-zeile", { hasText: titel });
       expect(await zeile.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       for (const thema of ["hell", "dunkel"]) {

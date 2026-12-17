@@ -12,6 +12,8 @@ import { Fehlerzustand } from "@/components/Fehlerzustand";
 
 export const dynamic = "force-dynamic";
 
+const DATUM = new Intl.DateTimeFormat("de-DE", { dateStyle: "long", timeZone: "Europe/Berlin" });
+
 /**
  * Veranstaltungen für Mitglieder (docs/design/ios-stil.md, Abschnitt 4)
  *
@@ -50,6 +52,7 @@ export default async function VeranstaltungenSeite({
         return (
           <li key={e.id}>
             <Link href={`/verein/veranstaltungen/${e.id}${frage ? `?${frage}` : ""}`}>
+              <span className="sr-only">{DATUM.format(new Date(e.beginn))}</span>
               <span className="mini-kachel" aria-hidden="true"><small>{k.monat}</small><b>{k.tag}</b></span>
               <span className="titel"><b>{e.titel}</b><small>{eventKartenZeit(e)}</small></span>
             </Link>
