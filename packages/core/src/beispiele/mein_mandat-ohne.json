@@ -1,5 +1,6 @@
 {
   "mandat": null,
   "zahlt_fuer": [],
-  "braucht_mandat": true
+  "braucht_mandat": true,
+  "laufende_lastschriften": []
 }

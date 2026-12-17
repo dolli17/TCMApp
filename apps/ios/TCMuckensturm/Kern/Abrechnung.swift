@@ -66,11 +66,20 @@ struct ZahltFuer: Equatable, Sendable {
     let nachname: String
 }
 
+/// Was schon in einer Bankdatei steckt oder bei der Bank liegt: Ein Wechsel des Mandats aendert es nicht mehr (TCM-123).
+struct LaufendeLastschrift: Equatable, Sendable {
+    let einzugstag: String
+    let betragCent: Int
+    let mandatId: String
+    let ibanEnde: String?
+}
+
 struct MeinMandat: Equatable, Sendable {
     /// Das laufende Mandat, sonst das juengste; nil ohne Mandat.
     var mandat: Mandat?
     var brauchtMandat = false
     var zahltFuer: [ZahltFuer] = []
+    var laufendeLastschriften: [LaufendeLastschrift] = []
 }
 
 struct Beitragsart: Equatable, Sendable {
@@ -181,6 +190,12 @@ enum Abrechnung {
             brauchtMandat: Leser.wahr(o["braucht_mandat"]),
             zahltFuer: Leser.objektListe(o["zahlt_fuer"]) {
                 ZahltFuer(id: Leser.text($0["id"]), vorname: Leser.text($0["vorname"]), nachname: Leser.text($0["nachname"]))
+            },
+            laufendeLastschriften: Leser.objektListe(o["laufende_lastschriften"]) {
+                LaufendeLastschrift(
+                    einzugstag: Leser.text($0["einzugstag"]), betragCent: Leser.ganz($0["betrag_cent"]),
+                    mandatId: Leser.text($0["mandat_id"]), ibanEnde: Leser.textOderNil($0["iban_ende"])
+                )
             }
         )
     }

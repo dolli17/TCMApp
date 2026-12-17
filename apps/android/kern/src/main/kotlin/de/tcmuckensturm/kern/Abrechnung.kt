@@ -61,11 +61,15 @@ data class Mandat(
 
 data class ZahltFuer(val id: String, val vorname: String, val nachname: String)
 
+/** Was schon in einer Bankdatei steckt oder bei der Bank liegt: Ein Wechsel des Mandats aendert es nicht mehr (TCM-123). */
+data class LaufendeLastschrift(val einzugstag: String, val betragCent: Int, val mandatId: String, val ibanEnde: String?)
+
 data class MeinMandat(
     /** Das laufende Mandat, sonst das juengste; null ohne Mandat. */
     val mandat: Mandat? = null,
     val brauchtMandat: Boolean = false,
     val zahltFuer: List<ZahltFuer> = emptyList(),
+    val laufendeLastschriften: List<LaufendeLastschrift> = emptyList(),
 )
 
 data class Beitragsart(
@@ -168,6 +172,11 @@ object Abrechnung {
             zahltFuer = Leser.objektListe(o["zahlt_fuer"]) {
                 ZahltFuer(Leser.text(it["id"]), Leser.text(it["vorname"]), Leser.text(it["nachname"]))
             },
+            laufendeLastschriften = Leser.objektListe(o["laufende_lastschriften"]) {
+                LaufendeLastschrift(
+                    Leser.text(it["einzugstag"]), Leser.ganz(it["betrag_cent"]), Leser.text(it["mandat_id"]), Leser.textOderNull(it["iban_ende"]),
+                )
+            },
         )
     }
 
@@ -213,7 +222,7 @@ object Abrechnung {
     fun mandatMarke(stand: String): String = "Mandat ${(mandatsstand[stand] ?: stand).lowercase()}"
 
     /** Wenn es nie ein Mandat gab, wie im Web (konto/bank). */
-    const val MANDAT_FEHLT = "Noch kein Mandat – der Vorstand meldet sich."
+    const val MANDAT_FEHLT = "Noch kein Mandat"
 
     /**
      * Die Zeile "SEPA-Lastschrift" der eigenen Abrechnung (mandatZeile): das

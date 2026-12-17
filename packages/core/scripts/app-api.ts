@@ -118,7 +118,7 @@ export const NATIVE_RPCS: Record<string, string> = {
   ich:
     "Wer angemeldet ist: Person, Name, Rollen, volle Rechte, Platzrechte, Theke, Zugang und Grund, " +
     "die Personen fuer den Umschalter (ersetzt members, member_roles und mein_zugang).",
-  mein_mandat: "Das gueltige eigene SEPA-Mandat mit Kontoinhaber, Bank und den letzten Stellen der IBAN (ersetzt sepa_mandates).",
+  mein_mandat: "Das gueltige eigene SEPA-Mandat mit Kontoinhaber, Bank und den letzten Stellen der IBAN, dazu die laufenden Lastschriften (ersetzt sepa_mandates).",
   mein_profil:
     "Stammdaten, Notfallkontakt, Tennisangaben und die Mitgliedschaft der betroffenen Person " +
     "(ersetzt members und memberships; geaendert wird ueber person_aendern).",

@@ -18,6 +18,13 @@ struct KontoInhalt: Sendable {
     let mandat: Abschnitt<MeinMandat?>
     let merkmale: Abschnitt<[MerkmalZeile]>
     var beitrag: Abschnitt<MeinBeitrag?> = .wert(nil)
+    /// Gezeigt ist die Abrechnung einer anderen Person (Konto „Familie“).
+    var abrechnungAndere = false
+    /// Die angemeldete Person, nicht die gezeigte: Das Mandat ist immer ihres.
+    var ichId = ""
+    var ichMinderjaehrig = false
+    /// mandat_vorschau: ob und mit welchem Text sich ein Mandat erteilen laesst (TCM-123).
+    var vorschau: Abschnitt<MandatVorschau?> = .wert(nil)
 }
 
 /// Ein Merkmal mit allen seinen Werten (buendeln in MerkmaleKarte.tsx).
@@ -237,8 +244,42 @@ enum KontoLogik {
 
     // MARK: - Mandat
 
-    /// Ohne aktives Mandat (Teil 21, W10; docs/begriffe.md), wie MANDAT_FEHLT im Web.
-    static let mandatFehlt = "Noch kein Mandat – der Vorstand meldet sich."
+    /// Wenn es nie ein Mandat gab (docs/begriffe.md), wie MANDAT_FEHLT im Web.
+    static let mandatFehlt = "Noch kein Mandat"
+
+    /**
+     * Der Hinweis auf der Karte "Offen", wenn das Mandat fehlt (TCM-123); mit
+     * ihm ist die ganze Karte rot. nil auch nach einem Ladefehler.
+     */
+    static func ohneMandat(_ d: KontoInhalt) -> MandatHinweis? {
+        guard d.forderungen.fehler == nil, d.getraenke.fehler == nil else { return nil }
+        return Mandatregeln.mandatHinweis(
+            ichId: d.ichId, minderjaehrig: d.ichMinderjaehrig, andere: d.abrechnungAndere,
+            mandat: d.mandat.wert ?? nil, zahler: (d.beitrag.wert ?? nil)?.zahler,
+            staende: (d.forderungen.wert ?? []).map(\.stand),
+            getraenkeLaufendCents: Startseite.sumOpenDrinks(d.getraenke.wert ?? [])
+        )
+    }
+
+    /// Der Knopf unter "Bankverbindung & Mandat" oder der Satz, warum nicht.
+    static func mandatAktion(_ d: KontoInhalt) -> MandatAktion {
+        Mandatregeln.mandatAktion(stand: (d.mandat.wert ?? nil)?.mandat?.stand, vorschau: d.vorschau.wert ?? nil)
+    }
+
+    static let mandatErsetzt = "Mit dem neuen Mandat wird dein bisheriges automatisch widerrufen."
+
+    /// Im Konto einer anderen Person: Das Mandat gehoert zum eigenen Konto.
+    static let mandatEigenes = "Dein eigenes Mandat änderst du in deinem Konto."
+
+    /// Was vor dem neuen Mandat zu sagen ist, wie im Blatt im Web.
+    static func mandatHinweise(_ d: KontoInhalt) -> [String] {
+        let m = d.mandat.wert ?? nil
+        return [
+            mandatAktiv(m) ? mandatErsetzt : nil,
+            m.flatMap { Mandatregeln.laufendeEinzuegeText($0, vorWechsel: true) },
+            Mandatregeln.zahlerWechselText((d.beitrag.wert ?? nil)?.zahler),
+        ].compactMap { $0 }
+    }
 
     /// Das eigene Mandat laeuft; ein beendetes oder widerrufenes zaehlt nicht.
     static func mandatAktiv(_ m: MeinMandat?) -> Bool { m?.mandat?.stand == "aktiv" }

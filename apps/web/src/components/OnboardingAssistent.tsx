@@ -9,10 +9,8 @@ import {
   LK_FELD_LABEL,
   NULIGA_ID_MAX,
   fehlendeStammdaten,
-  isValidIban,
   LASTSCHRIFT_NICHT_EINGERICHTET_TEXT,
   lkNormalisieren,
-  normalizeIban,
   type MeinOnboarding,
   type MeinProfil,
   type OnboardingSchritt,
@@ -33,6 +31,7 @@ import {
 import { AbmeldeKnopf } from "@/components/AbmeldeKnopf";
 import { KapselFeld } from "@/components/KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { MandatFelder, useMandatEingabe } from "@/components/MandatFelder";
 import { NACH_ABSCHLUSS } from "@/lib/onboarding";
 
 type Schritt = OnboardingSchritt & { erreichbar: boolean };
@@ -495,10 +494,7 @@ function Mandat({
   abschliessen: () => void;
 }) {
   const v = daten.onboarding.mandat_vorschau;
-  const [iban, setIban] = useState("");
-  const [geprueft, setGeprueft] = useState(false);
-  const [inhaber, setInhaber] = useState(v?.inhaber ?? "");
-  const [zustimmung, setZustimmung] = useState(false);
+  const form = useMandatEingabe(v);
 
   // Kein Mandat nötig (es liegt schon eins vor, oder jemand anderes zahlt):
   // dann schließt dieser Schritt nur ab.
@@ -538,10 +534,8 @@ function Mandat({
     );
   }
 
-  const ibanOk = isValidIban(iban);
-
   return (
-    <Formular onSubmit={() => erteilen({ iban: normalizeIban(iban), inhaber, zustimmung })}>
+    <Formular onSubmit={() => erteilen(form.eingabe)}>
       <p className="unterzeile">
         Beiträge und Getränke zieht der Verein per Lastschrift ein. Eine Überweisung gibt es nicht.
       </p>
@@ -551,46 +545,11 @@ function Mandat({
           <dd>{daten.beitrag || "legt der Vorstand fest"}</dd>
         </div>
       </dl>
-      <div className="formraster">
-      <Feld
-        label="Kontoinhaber"
-        required
-        maxLength={70}
-        autoComplete="name"
-        value={inhaber}
-        onChange={(e) => setInhaber(e.target.value)}
-        beschreibung="So, wie er bei der Bank steht."
-      />
-      <label>
-        <span>IBAN</span>
-        <input
-          required
-          value={iban}
-          onChange={(e) => setIban(e.target.value)}
-          onBlur={() => setGeprueft(true)}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="DE00 0000 0000 0000 0000 00"
-          aria-invalid={geprueft && iban !== "" && !ibanOk}
-        />
-        {geprueft && iban !== "" && !ibanOk && (
-          <span className="beschreibung fehlertext">Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.</span>
-        )}
-      </label>
-      </div>
-      <pre className="mandatstext" aria-label="Mandatstext">
-        {v.mandatstext}
-      </pre>
-      <div className="formraster">
-      <label className="schalter">
-        <input type="checkbox" checked={zustimmung} onChange={(e) => setZustimmung(e.target.checked)} />
-        <span>Ich erteile dieses SEPA-Lastschriftmandat.</span>
-      </label>
-      </div>
+      <MandatFelder mandatstext={v.mandatstext} form={form} />
       <Knoepfe
         laeuft={laeuft}
         text="Mandat erteilen und Konto freischalten"
-        deaktiviert={!ibanOk || !zustimmung || !inhaber.trim()}
+        deaktiviert={!form.bereit}
       />
     </Formular>
   );

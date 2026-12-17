@@ -1,37 +1,60 @@
 import Link from "next/link";
-import { MANDATSSTAND, beschriftung, meinMandatLesen, translateDbError } from "@tcm/core";
+import {
+  MANDATSSTAND,
+  MANDAT_FEHLT,
+  beschriftung,
+  laufendeEinzuegeText,
+  mandatAktion,
+  mandatVorschauLesen,
+  meinBeitragLesen,
+  meinMandatLesen,
+  translateDbError,
+  zahlerWechselText,
+} from "@tcm/core";
+import { kontoBasis } from "@/lib/person";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { datumDe } from "@/lib/konto";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
+import { MandatBlatt } from "@/components/MandatBlatt";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Bankverbindung & Mandat - nur lesen (mein_mandat). Das Mandat gehört dem,
- * der zahlt: mein_mandat liest immer das angemeldete Konto, ohne Kopf, auch
- * wenn gerade für ein Kind gehandelt wird. Die IBAN steht ausschließlich mit
- * ihren letzten Stellen da; geändert wird sie über den Vorstand.
+ * Bankverbindung & Mandat (mein_mandat). Das Mandat gehört dem, der zahlt:
+ * Alles hier liest und schreibt das angemeldete Konto, ohne Kopf, auch im
+ * Konto eines Kindes. Die IBAN steht ausschließlich mit ihren letzten Stellen
+ * da. Hinzufügen und wechseln geht im Blatt (TCM-123), im eigenen Konto;
+ * ?mandat=neu öffnet es gleich. Was geht, sagt mandatAktion im Kern.
  */
-export default async function BankSeite() {
+export default async function BankSeite({ searchParams }: { searchParams: Promise<{ mandat?: string }> }) {
   const supabase = await createServerSupabase();
-  const { data, error } = await supabase.rpc("mein_mandat");
-  const stand = error ? null : meinMandatLesen(data);
+  const [mandatRes, vorschauRes, beitragRes, basis, suche] = await Promise.all([
+    supabase.rpc("mein_mandat"),
+    supabase.rpc("mandat_vorschau"),
+    supabase.rpc("mein_beitrag"),
+    kontoBasis(),
+    searchParams,
+  ]);
+  const { error } = mandatRes;
+  const stand = error ? null : meinMandatLesen(mandatRes.data);
   const mandat = stand?.mandat ?? null;
   const marke = mandat ? beschriftung(MANDATSSTAND, mandat.stand) : null;
   const fuer = (stand?.zahlt_fuer ?? []).map((p) => p.vorname).join(", ");
+
+  const vorschau = vorschauRes.error ? null : mandatVorschauLesen(vorschauRes.data);
+  const aktion = mandatAktion({ stand: mandat?.stand ?? null, vorschau });
+  const zahlerText = beitragRes.error ? null : zahlerWechselText(meinBeitragLesen(beitragRes.data).zahler);
+  const laeuftVorher = stand && laufendeEinzuegeText(stand, true);
+  const laeuftNoch = stand && laufendeEinzuegeText(stand, false);
 
   return (
     <KontoUnterseite pfad="/konto/bank" zuProfil titel="Bankverbindung & Mandat">
       {error ? (
         <Fehlerzustand kompakt titel="Dein Mandat ließ sich nicht laden." text={translateDbError(error)} />
       ) : !mandat ? (
-        // Kein Mandat ist kein Fehler, aber die Person braucht einen Weg
-        // dorthin (U56). Eine Vereinsadresse kennt die App nicht; sie steht im
-        // Impressum, das der Vorstand pflegt.
         <div className="karte bank-ohne-mandat">
-          <p>Noch kein Mandat – der Vorstand meldet sich.</p>
-          <p><Link href="/impressum#kontakt">So erreichst du den Vorstand</Link></p>
+          <p>{MANDAT_FEHLT}</p>
         </div>
       ) : (
         <dl className="gruppe angaben mandat">
@@ -46,11 +69,31 @@ export default async function BankSeite() {
           {fuer && <div><dt>Zahlt auch für</dt><dd>{fuer}</dd></div>}
         </dl>
       )}
-      {mandat && (
-        <p className="beschreibung">
-          Die Bankverbindung ändert der Vorstand – <Link href="/impressum#kontakt">schreib ihm</Link>, wenn sich
-          etwas geändert hat.
-        </p>
+      {!error && (
+        <div className="bank-aktion">
+          {laeuftNoch && <p className="hinweis">{laeuftNoch}</p>}
+          {basis !== "/konto" ? (
+            <p className="beschreibung">
+              Hier steht dein eigenes Mandat. Du änderst es in <Link href="/konto/bank">deinem Konto</Link>.
+            </p>
+          ) : aktion.knopf && vorschau ? (
+            <MandatBlatt
+              titel={aktion.knopf}
+              vorschau={vorschau}
+              hinweise={[
+                mandat?.stand === "aktiv" ? "Mit dem neuen Mandat wird dein bisheriges automatisch widerrufen." : null,
+                laeuftVorher,
+                zahlerText,
+              ].filter((h): h is string => Boolean(h))}
+              offen={suche.mandat === "neu"}
+            />
+          ) : (
+            // Eine Vereinsadresse kennt die App nicht; sie steht im Impressum, das der Vorstand pflegt (U56).
+            <p className="beschreibung">
+              {aktion.text} <Link href="/impressum#kontakt">So erreichst du den Vorstand</Link>
+            </p>
+          )}
+        </div>
       )}
     </KontoUnterseite>
   );

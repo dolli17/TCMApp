@@ -95,6 +95,8 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Kind wartet aufs Elternteil | `OnboardingWartet` (`.onboarding-wartet`) | `/onboarding` statt der Schritte, wenn ein minderjähriges Kind sein eigenes Onboarding offen hat (`wartetAufElternteil` in `@tcm/core`, TCM-111): Leiste des Assistenten ohne Fortschritt, rechts „Abmelden“; Kicker „Konto einrichten“, Titel „Dein Elternteil richtet dein Konto ein.“, ein Satz, Hauptknopf „Noch einmal prüfen“. Ist das Elternteil fertig, leitet die Seite in die App, sonst steht darunter leise „Dein Konto ist noch nicht eingerichtet.“ |
 | Regel als Satz | `BuchungsRegeln` (`.regeln-karte .satz`, Ja/Nein als `.satz-schalter`) | Regeln fürs Buchen: je Regel ein Satz mit dem Feld darin, darunter klein Bezeichnung und Erklärung. Ein Ja/Nein ist ein ganzer Satz mit dem Schalter rechts („Mitglieder sehen in der Belegung, wer einen Platz gebucht hat.“). Rechts zeigt „So sieht es ein Mitglied“ die Wirkung, bei den Namen eine fremde Buchung als Kachel (`.vorschau-beleg`) |
 | Buchung ohne Namen | `namenVerborgen`, `NAMEN_VERBORGEN_TEXT` aus `@tcm/core` | Belegung, wenn die Namen ausgeschaltet sind (TCM-120): Kachel grau wie „belegt“, Text „Gebucht“, vorgelesen mit Zeit und Art. Nur Anzeige, kein Knopf; im Buchungsblatt „Gebucht“ statt des Namens |
+| Karte „Offen“ ohne Mandat | `MandatFehlt` in `.konto-geld.ohne-mandat` | `/konto` und `/konto/abrechnung`, wenn etwas offen ist und das Mandat fehlt (`ohneMandatHinweis`, TCM-123): ganze Karte `--red`, der Satz aus `mandatHinweis` und, wenn die Person es selbst kann, der weiße Knopf „Mandat hinzufügen“ zum Blatt |
+| Mandat hinzufügen und wechseln | `MandatBlatt`, Felder `MandatFelder` mit `useMandatEingabe` | `/konto/bank` (`?mandat=neu` öffnet es gleich). Dieselben Felder wie im Onboarding; darüber, was sich ändert |
 | Bewegung | `Bewegung`, `bewegung.css` | Blätter fahren ein, Listen blenden ein; `prefers-reduced-motion` schaltet ab |
 
 ## 4. Seitentypen
@@ -217,3 +219,10 @@ global auf Elemente.
   Tippen springt es kurz. Die Verwaltung sieht Ideen und Fehler als schlichte
   Tabelle in den Einstellungen unter „System“, ohne Detail rechts, ohne Stand
   und ohne Antwort; einzige Aktion ist „Entfernen“.
+- **17.12.2026 (Mandat im Konto, TCM-123):** Ohne Mandat ist die ganze Karte
+  „Offen“ im Konto und in der Abrechnung rot, mit „Kein Mandat,
+  Lastschrifteinzug nicht möglich. Bitte Mandat hinzufügen.“ und dem weißen
+  Knopf „Mandat hinzufügen“. Er führt immer ins eigene Konto, auch von der
+  Seite eines Kindes. Unter „Bankverbindung & Mandat“ fügt die Person ihr
+  Mandat im Blatt hinzu oder wechselt es; was sich dabei ändert (altes Mandat
+  widerrufen, laufende Einzüge, bisheriger Zahler), steht vor dem Formular.

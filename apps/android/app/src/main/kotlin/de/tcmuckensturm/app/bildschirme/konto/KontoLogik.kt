@@ -20,11 +20,16 @@ import de.tcmuckensturm.kern.BeitragsZahler
 import de.tcmuckensturm.kern.Forderungen
 import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.kern.IchPerson
+import de.tcmuckensturm.kern.MandatAktion
+import de.tcmuckensturm.kern.MandatHinweis
+import de.tcmuckensturm.kern.MandatVorschau
+import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.MeinBeitrag
 import de.tcmuckensturm.kern.MeinMandat
 import de.tcmuckensturm.kern.MeinProfil
 import de.tcmuckensturm.kern.Merkmaltexte
 import de.tcmuckensturm.kern.Profil
+import de.tcmuckensturm.kern.Startseite
 import de.tcmuckensturm.kern.Veranstaltungen
 import de.tcmuckensturm.kern.Zahlen
 import de.tcmuckensturm.kern.Zeit
@@ -69,6 +74,11 @@ data class KontoInhalt(
     val abrechnungAndere: Boolean = false,
     /** Gewaehlt ist ein vertretenes, minderjaehriges Kind: dann gibt es "Zugang pausieren" (Teil 21, S2). */
     val kind: IchPerson? = null,
+    /** Die angemeldete Person, nicht die gezeigte: Das Mandat ist immer ihres. */
+    val ichId: String = "",
+    val ichMinderjaehrig: Boolean = false,
+    /** mandat_vorschau: ob und mit welchem Text sich ein Mandat erteilen laesst (TCM-123). */
+    val vorschau: Abschnitt<MandatVorschau?> = Abschnitt.Wert(null),
 )
 
 /** Ein Merkmal mit allen seinen Werten (buendeln in MerkmaleKarte.tsx). */
@@ -248,6 +258,41 @@ object KontoLogik {
 
     // ---- Mandat und Zahler (Teil 21, S7/W10) ---------------------------------
 
+    /**
+     * Der Hinweis auf der Karte "Offen", wenn das Mandat fehlt (TCM-123); mit
+     * ihm ist die ganze Karte rot. null auch nach einem Ladefehler.
+     */
+    fun ohneMandat(d: KontoInhalt): MandatHinweis? {
+        if (d.forderungen.fehler != null || d.getraenke.fehler != null) return null
+        return Mandatregeln.mandatHinweis(
+            ichId = d.ichId,
+            minderjaehrig = d.ichMinderjaehrig,
+            andere = d.abrechnungAndere,
+            mandat = d.mandat.wert,
+            zahler = d.beitrag.wert?.zahler,
+            staende = d.forderungen.wert.orEmpty().map { it.stand },
+            getraenkeLaufendCents = Startseite.sumOpenDrinks(d.getraenke.wert.orEmpty()),
+        )
+    }
+
+    /** Der Knopf unter "Bankverbindung & Mandat" oder der Satz, warum nicht. */
+    fun mandatAktion(d: KontoInhalt): MandatAktion = Mandatregeln.mandatAktion(d.mandat.wert?.mandat?.stand, d.vorschau.wert)
+
+    const val MANDAT_ERSETZT = "Mit dem neuen Mandat wird dein bisheriges automatisch widerrufen."
+
+    /** Im Konto einer anderen Person: Das Mandat ist trotzdem das eigene. */
+    const val MANDAT_EIGENES = "Hier steht dein eigenes Mandat. Du änderst es in deinem Konto."
+
+    /** Was vor dem neuen Mandat zu sagen ist, wie im Blatt im Web. */
+    fun mandatHinweise(d: KontoInhalt): List<String> {
+        val m = d.mandat.wert
+        return listOfNotNull(
+            MANDAT_ERSETZT.takeIf { mandatAktiv(m?.mandat?.stand) },
+            m?.let { Mandatregeln.laufendeEinzuegeText(it, vorWechsel = true) },
+            Mandatregeln.zahlerWechselText(d.beitrag.wert?.zahler),
+        )
+    }
+
     /** Wenn es nie ein Mandat gab, wie im Web (konto/bank). */
     const val MANDAT_FEHLT = Abrechnung.MANDAT_FEHLT
 
@@ -264,7 +309,7 @@ object KontoLogik {
         }
         if (mandat.fehler != null) return null
         // Ein widerrufenes oder erloschenes Mandat steht mit seiner Marke da (Teil 23, Z-m);
-        // "Noch kein Mandat …" nur, wenn es nie eines gab. Der Text kommt aus dem Kern
+        // "Noch kein Mandat" nur, wenn es nie eines gab. Der Text kommt aus dem Kern
         // (Abrechnung.mandatZeile, gegen packages/core/golden/mandatZeile.json; Teil 24, Y-b).
         return Abrechnung.mandatZeile(mandat.wert?.mandat)
     }

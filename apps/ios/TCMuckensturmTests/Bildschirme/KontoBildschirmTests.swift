@@ -22,7 +22,7 @@ final class KontoBildschirmTests: BildschirmTestfall {
         XCTAssertEqual(
             Set(a.rpcs),
             ["mein_profil", "mein_beitrag", "meine_forderungen", "meine_entnahmen", "mein_arbeitsdienst", "mein_mandat",
-             "meine_merkmale", "meine_ungelesenen"]
+             "mandat_vorschau", "meine_merkmale", "meine_ungelesenen"]
         )
         // Die Merkmale gelten fuer die gewaehlte Person (Kopf), nicht mehr ueber einen Parameter.
         XCTAssertNil(a.letzte("meine_merkmale")?["p_member_id"])

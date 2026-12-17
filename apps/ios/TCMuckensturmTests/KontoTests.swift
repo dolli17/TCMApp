@@ -232,7 +232,7 @@ final class KontoTests: XCTestCase {
     func testZahlerText() {
         XCTAssertEqual(KontoLogik.zahlerText(zahler(selbst: false, mandat: true)), "Zahlt Eva Elternteil · Mandat aktiv")
         XCTAssertEqual(KontoLogik.zahlerText(zahler(selbst: true, mandat: true)), "Mandat aktiv")
-        XCTAssertEqual(KontoLogik.zahlerText(zahler(selbst: false, mandat: false)), "Noch kein Mandat – der Vorstand meldet sich.")
+        XCTAssertEqual(KontoLogik.zahlerText(zahler(selbst: false, mandat: false)), "Noch kein Mandat")
         XCTAssertEqual(KontoLogik.zahlerText(zahler(selbst: true, mandat: false)), KontoLogik.mandatFehlt)
         XCTAssertEqual(KontoLogik.zahlerText(zahler(selbst: false, mandat: true, nachname: "")), "Zahlt Eva · Mandat aktiv")
         XCTAssertNil(KontoLogik.zahlerText(nil))
@@ -244,7 +244,7 @@ final class KontoTests: XCTestCase {
         let beendet = Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":{"id":"m1","referenz":"R","erteilt_am":"2024-03-01","stand":"widerrufen"}}"#))
         let ohne = MeinMandat()
         XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(aktiv), beitrag: nil), .mandat(aktiv))
-        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(ohne), beitrag: nil), .satz("Noch kein Mandat – der Vorstand meldet sich."))
+        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(ohne), beitrag: nil), .satz("Noch kein Mandat"))
         // Z-m (Teil 23): ein widerrufenes eigenes Mandat steht mit seiner Marke da, nicht als "Noch kein Mandat".
         XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(beendet), beitrag: nil), .mandat(beendet))
         XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(nil), beitrag: nil), .satz(KontoLogik.mandatFehlt))
@@ -283,7 +283,7 @@ final class KontoTests: XCTestCase {
         let ohne: Abschnitt<MeinMandat?> = .wert(MeinMandat())
         let kai: Abschnitt<MeinBeitrag?> = .wert(MeinBeitrag(personId: "k", zahler: zahler(selbst: false, mandat: true)))
         XCTAssertEqual(KontoLogik.abrechnungSepa(eigene: true, mandat: .wert(aktiv), beitrag: .wert(nil)), "Mandat aktiv · IBAN •••• 0007")
-        XCTAssertEqual(KontoLogik.abrechnungSepa(eigene: true, mandat: ohne, beitrag: .wert(nil)), "Noch kein Mandat – der Vorstand meldet sich.")
+        XCTAssertEqual(KontoLogik.abrechnungSepa(eigene: true, mandat: ohne, beitrag: .wert(nil)), "Noch kein Mandat")
         XCTAssertNil(KontoLogik.abrechnungSepa(eigene: true, mandat: .fehler("weg"), beitrag: .wert(nil)), "Nach einem Fehler keine Behauptung")
         XCTAssertEqual(KontoLogik.abrechnungSepa(eigene: false, mandat: .wert(aktiv), beitrag: kai), "Zahlt Eva Elternteil · Mandat aktiv")
         XCTAssertNil(KontoLogik.abrechnungSepa(eigene: false, mandat: .wert(aktiv), beitrag: .wert(MeinBeitrag())), "Ohne Zahler keine Zeile, wie im Web")

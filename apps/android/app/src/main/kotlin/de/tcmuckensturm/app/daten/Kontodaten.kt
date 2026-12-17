@@ -4,7 +4,7 @@
  * Wie Daten/Kontodaten.swift der iOS-App, nur ueber RPCs
  * (docs/native/app-api.md, Abschnitt Konto): mein_profil und person_aendern
  * fuer Stammdaten, Notfallkontakt und Tennis; meine_merkmale,
- * merkmal_setzen/entfernen; mein_mandat, meine_forderungen, mein_beitrag,
+ * merkmal_setzen/entfernen; mein_mandat, mandat_vorschau, mandat_erteilen, meine_forderungen, mein_beitrag,
  * meine_lastschriften; kinderzugang_pausieren (ohne Kopf); kuendigen, kuendigung_zuruecknehmen,
  * konto_loeschen_pruefen und konto_loeschen. Die jsonb-Antworten liest der
  * Kern (Profil, Abrechnung), ohne zu werfen. Den Kopf x-tcm-person setzt
@@ -18,12 +18,15 @@ package de.tcmuckensturm.app.daten
 
 import de.tcmuckensturm.kern.Abrechnung
 import de.tcmuckensturm.kern.ForderungZeile
+import de.tcmuckensturm.kern.Iban
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
+import de.tcmuckensturm.kern.MandatVorschau
 import de.tcmuckensturm.kern.MeinBeitrag
 import de.tcmuckensturm.kern.MeinMandat
 import de.tcmuckensturm.kern.MeinProfil
 import de.tcmuckensturm.kern.MeineLastschrift
+import de.tcmuckensturm.kern.Onboarding
 import de.tcmuckensturm.kern.Profil
 import io.github.jan.supabase.SupabaseClient
 import kotlinx.serialization.SerialName
@@ -102,6 +105,29 @@ class Kontodaten(private val client: SupabaseClient, handeln: Handeln = Handeln.
 
     /** Das eigene Mandat; ohne Kopf (Kinder zahlen ueber das Mandat des Elternteils). */
     suspend fun mandat(): MeinMandat = Abrechnung.meinMandatLesen(rpc.json("mein_mandat"))
+
+    /** Was zum eigenen Mandat geht, mit dem Mandatstext; ohne Kopf. */
+    suspend fun mandatVorschau(): MandatVorschau = Onboarding.mandatVorschauLesen(Rpc(client, Handeln.OHNE).json("mandat_vorschau"))
+
+    /**
+     * Erteilt das SEPA-Mandat (mandat_erteilen), im Onboarding wie im Konto
+     * (TCM-123); ein bisheriges widerruft die Datenbank dabei. Laeuft ohne
+     * Kopf: es gilt immer fuer das angemeldete Konto, fuer Kinder zahlt der
+     * Elternteil.
+     */
+    suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean): Ergebnis {
+        if (!bestaetigt) return Ergebnis.fehler("Bitte bestätige das Mandat ausdrücklich.")
+        if (!Iban.istGueltig(iban)) return Ergebnis.fehler("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.")
+        return schreiben(
+            "Das Mandat ist erteilt.",
+            "mandat_erteilen",
+            buildJsonObject {
+                put("p_iban", Iban.normalisiert(iban))
+                put("p_inhaber", kontoinhaber.trim())
+                put("p_zustimmung", true)
+            },
+        )
+    }
 
     suspend fun lastschriften(): List<MeineLastschrift> = Abrechnung.meineLastschriftenLesen(rpc.json("meine_lastschriften"))
 

@@ -66,11 +66,11 @@ test.describe("Y-b Abrechnung", () => {
     await expect(page.locator(".mandat .kopf .marke-klein")).toHaveText("Mandat widerrufen");
   });
 
-  test("nie ein Mandat: „Noch kein Mandat – der Vorstand meldet sich.“", async ({ page }) => {
+  test("nie ein Mandat: „Noch kein Mandat“", async ({ page }) => {
     expect(sqlWert(`select count(*) from public.mandate where person_id = '${PERSON_ID.clara}'`, "Mandate von Clara")).toBe("0");
     await anmelden(page, NUTZER.clara);
     await page.goto("/konto/abrechnung");
-    await expect(zeile(page)).toHaveText("Noch kein Mandat – der Vorstand meldet sich.");
+    await expect(zeile(page)).toHaveText("Noch kein Mandat");
   });
 
   test.describe("Ladefehler", () => {

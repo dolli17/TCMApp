@@ -3,7 +3,8 @@
  *
  * Meine Daten und Notfallkontakt (person_aendern), Tennis (LK und
  * nuLiga-ID, TennisLogik), Einwilligungen (meine_merkmale),
- * Bankverbindung & Mandat (mein_mandat), Passwort aendern und am Ende
+ * Bankverbindung & Mandat (mein_mandat), das Mandat hinzufuegen oder
+ * wechseln (mandat_erteilen, TCM-123), Passwort aendern und am Ende
  * Kuendigen (Mitglied) bzw. Konto loeschen (ohne Mitgliedschaft), wie
  * KontoBlaetter.kt der Android-App. Alles fuer die Person der Seite (kontoHandeln, Konto „Familie“).
  *
@@ -20,6 +21,8 @@ struct KontoBlattInhalt: View {
     @Environment(\.kontoHandeln) private var kontoHandeln
     let art: KontoBlatt
     let inhalt: KontoInhalt?
+    /// Von der Bankseite zum Formular des Mandats; nil, wo es das nicht gibt.
+    var zuMandat: (() -> Void)?
     let zu: () -> Void
     /// Gespeichert: Blatt zu, die Meldung steht auf der Seite.
     let gespeichert: (String) -> Void
@@ -51,7 +54,9 @@ struct KontoBlattInhalt: View {
             case .einwilligungen:
                 FormBlatt(titel: titel, zu: zu) { einwilligungen }
             case .bank:
-                FormBlatt(titel: titel, grosserTitel: true, zu: zu) { bank }
+                let knopf = eigeneAbrechnung && inhalt?.mandat.fehler == nil ? mandatAktion?.knopf : nil
+                FormBlatt(titel: titel, grosserTitel: true, speichern: knopf == nil ? nil : zuMandat, speichernLabel: knopf ?? "", zu: zu) { bank }
+            case .mandat: mandat
             case .passwort: PasswortAendern(zu: zu, gespeichert: mitHaken)
             case .loeschen: EndeFormular(profil: inhalt?.profil.wert ?? nil, daten: daten, zu: zu, geaendert: geaendert)
             }
@@ -67,6 +72,7 @@ struct KontoBlattInhalt: View {
         case .tennis: TennisLogik.titel
         case .einwilligungen: "Einwilligungen"
         case .bank: "Bankverbindung & Mandat"
+        case .mandat: "Mandat"
         case .passwort: "Passwort ändern"
         case .loeschen: (inhalt?.profil.wert ?? nil)?.mitglied == false ? KontoLoeschen.titel : Kuendigung.titel
         }
@@ -154,12 +160,39 @@ struct KontoBlattInhalt: View {
 
     // MARK: - Bankverbindung & Mandat
 
-    /// Nur zum Lesen - geaendert wird es ueber den Vorstand.
+    private var eigeneAbrechnung: Bool {
+        let h = handeln
+        return h.abrechnungsPerson == nil || h.abrechnungsPerson?.id == h.ich?.person?.id
+    }
+
+    private var mandatAktion: MandatAktion? { inhalt.map(KontoLogik.mandatAktion) }
+
+    /// Das eigene Mandat hinzufuegen oder wechseln; geht es nicht, steht hier, warum.
+    @ViewBuilder private var mandat: some View {
+        if let inhalt, inhalt.mandat.fehler == nil, inhalt.vorschau.fehler == nil {
+            if let knopf = mandatAktion?.knopf, let vorschau = inhalt.vorschau.wert ?? nil {
+                MandatFormular(
+                    titel: knopf, vorschau: vorschau, hinweise: KontoLogik.mandatHinweise(inhalt),
+                    daten: daten, zu: zu, gespeichert: mitHaken
+                )
+            } else {
+                FormBlatt(titel: titel, zu: zu) { FormMeldung(text: mandatAktion?.text ?? "") }
+            }
+        } else {
+            FormBlatt(titel: titel, zu: zu) {
+                if let f = inhalt?.mandat.fehler ?? inhalt?.vorschau.fehler {
+                    FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
+                } else {
+                    ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
+                }
+            }
+        }
+    }
+
+    /// Das eigene Mandat; hinzufuegen und wechseln geht ueber den Knopf unten (TCM-123).
     /// Fuer eine andere Person nur ihr Zahler (mein_beitrag.zahler), ohne Bankdaten (Teil 21, W10).
     @ViewBuilder private var bank: some View {
-        let h = handeln
-        let eigene = h.abrechnungsPerson == nil || h.abrechnungsPerson?.id == h.ich?.person?.id
-        switch KontoLogik.bankAnzeige(eigene: eigene, mandat: inhalt?.mandat, beitrag: inhalt?.beitrag) {
+        switch KontoLogik.bankAnzeige(eigene: eigeneAbrechnung, mandat: inhalt?.mandat, beitrag: inhalt?.beitrag) {
         case let .fehler(f):
             FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
         case let .mandat(alles):
@@ -169,6 +202,7 @@ struct KontoBlattInhalt: View {
                 Label(text, systemImage: "info.circle")
                     .foregroundStyle(Farbe.ink)
             }
+            bankSatz
         }
     }
 
@@ -217,10 +251,84 @@ struct KontoBlattInhalt: View {
             if let auch = KontoLogik.zahltFuerText(alles) {
                 Text(auch).font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
             }
-            Text("Die Bankverbindung ändert der Vorstand – schreib ihm, wenn sich etwas geändert hat.")
-                .font(.footnote)
-                .foregroundStyle(Farbe.ink2)
-                .padding(.horizontal, 4)
+            if let text = Mandatregeln.laufendeEinzuegeText(alles, vorWechsel: false) { HinweisKasten(text: text) }
+            bankSatz
+        }
+    }
+
+    /// Warum es hier keinen Knopf gibt.
+    @ViewBuilder private var bankSatz: some View {
+        if let text = eigeneAbrechnung ? mandatAktion?.text : KontoLogik.mandatEigenes {
+            Text(text).font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
+        }
+    }
+}
+
+/// Ein Satz, den man vor oder nach dem Wechsel des Mandats wissen muss.
+private struct HinweisKasten: View {
+    let text: String
+
+    var body: some View {
+        GrauFlaeche {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: "info.circle").foregroundStyle(Farbe.blueInk).accessibilityHidden(true)
+                Text(text).foregroundStyle(Farbe.ink).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.subheadline)
+        }
+    }
+}
+
+/// Das eigene Mandat hinzufuegen oder wechseln, mit den Feldern des Onboardings (TCM-123).
+private struct MandatFormular: View {
+    let titel: String
+    let vorschau: MandatVorschau
+    let hinweise: [String]
+    let daten: Kontodaten
+    let zu: () -> Void
+    let gespeichert: (String) -> Void
+
+    @State private var kontoinhaber: String
+    @State private var iban = ""
+    @State private var bestaetigt = false
+    @State private var fehler: String?
+    @State private var laeuft = false
+
+    init(titel: String, vorschau: MandatVorschau, hinweise: [String], daten: Kontodaten, zu: @escaping () -> Void, gespeichert: @escaping (String) -> Void) {
+        self.titel = titel
+        self.vorschau = vorschau
+        self.hinweise = hinweise
+        self.daten = daten
+        self.zu = zu
+        self.gespeichert = gespeichert
+        _kontoinhaber = State(initialValue: vorschau.inhaber)
+    }
+
+    private func leer(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    var body: some View {
+        FormBlatt(
+            titel: titel, geaendert: !leer(iban) || bestaetigt, laeuft: laeuft,
+            speichern: absenden, speichernLabel: titel,
+            speichernGesperrt: leer(iban) || leer(kontoinhaber) || !bestaetigt, zu: zu
+        ) {
+            if let fehler { FormMeldung(text: fehler) }
+            ForEach(hinweise, id: \.self) { HinweisKasten(text: $0) }
+            MandatFelder(
+                mandatstext: OnboardingLogik.mandatstext(vorschau) ?? "", volljaehrig: vorschau.volljaehrig,
+                kontoinhaber: $kontoinhaber, iban: $iban, bestaetigt: $bestaetigt
+            )
+        }
+        .onChange(of: iban) { fehler = nil }
+    }
+
+    private func absenden() {
+        guard !laeuft else { return }
+        laeuft = true
+        Task {
+            let r = await daten.erteileMandat(iban: iban, kontoinhaber: kontoinhaber, bestaetigt: bestaetigt)
+            laeuft = false
+            if r.ok { gespeichert(r.meldung) } else { fehler = r.meldung }
         }
     }
 }

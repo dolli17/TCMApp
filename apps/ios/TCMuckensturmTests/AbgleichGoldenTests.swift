@@ -58,4 +58,65 @@ final class AbgleichGoldenTests: XCTestCase {
             )
         }
     }
+
+    // MARK: - Das Mandat im Konto (TCM-123)
+
+    /// Ein Teil der Eingabe so, wie ihn die Leser des Kerns lesen; nil bei null.
+    private func wert(_ objekt: Any?) throws -> JSONWert? {
+        guard let objekt = objekt as? [String: Any] else { return nil }
+        return Leser.parse(String(decoding: try JSONSerialization.data(withJSONObject: objekt), as: UTF8.self))
+    }
+
+    private func zahler(_ input: [String: Any]) throws -> BeitragsZahler? {
+        Abrechnung.meinBeitragLesen(try wert(["zahler": input["zahler"] ?? NSNull()])).zahler
+    }
+
+    func testMandatHinweis() throws {
+        for f in try faelle("mandatHinweis") {
+            let ich = try XCTUnwrap(f.input["ich"] as? [String: Any], f.name)
+            let mandat = try (f.input["mandat"] as? [String: Any]).map { m in
+                let stand = m["stand"] as? String
+                return Abrechnung.meinMandatLesen(try wert([
+                    "braucht_mandat": m["braucht_mandat"] ?? false,
+                    "mandat": stand.map { ["stand": $0] as Any } ?? NSNull(),
+                ]))
+            }
+            let h = Mandatregeln.mandatHinweis(
+                ichId: try XCTUnwrap(ich["id"] as? String, f.name),
+                minderjaehrig: ich["minderjaehrig"] as? Bool ?? false,
+                andere: f.input["andere"] as? Bool ?? false,
+                mandat: mandat,
+                zahler: try zahler(f.input),
+                staende: (f.input["forderungen"] as? [[String: Any]] ?? []).compactMap { $0["stand"] as? String },
+                getraenkeLaufendCents: f.input["getraenkeLaufendCents"] as? Int ?? 0
+            )
+            let soll = f.output as? [String: Any]
+            XCTAssertEqual(h?.text, soll?["text"] as? String, f.name)
+            XCTAssertEqual(h?.knopf, soll?["knopf"] as? Bool, f.name)
+        }
+    }
+
+    func testMandatAktion() throws {
+        for f in try faelle("mandatAktion") {
+            let vorschau = try wert(f.input["vorschau"]).map { Onboarding.mandatVorschauLesen($0) }
+            let a = Mandatregeln.mandatAktion(stand: f.input["stand"] as? String, vorschau: vorschau)
+            let soll = try XCTUnwrap(f.output as? [String: Any], f.name)
+            XCTAssertEqual(a.knopf, soll["knopf"] as? String, f.name)
+            XCTAssertEqual(a.text, soll["text"] as? String, f.name)
+        }
+    }
+
+    func testLaufendeEinzuegeText() throws {
+        for f in try faelle("laufendeEinzuegeText") {
+            let m = Abrechnung.meinMandatLesen(try wert(f.input["mein_mandat"]))
+            let text = Mandatregeln.laufendeEinzuegeText(m, vorWechsel: f.input["vorWechsel"] as? Bool ?? false)
+            XCTAssertEqual(text, f.output as? String, f.name)
+        }
+    }
+
+    func testZahlerWechselText() throws {
+        for f in try faelle("zahlerWechselText") {
+            XCTAssertEqual(Mandatregeln.zahlerWechselText(try zahler(f.input)), f.output as? String, f.name)
+        }
+    }
 }

@@ -1,4 +1,6 @@
-import { stundenText, type ArbeitsdienstZeile } from "@tcm/core";
+import {
+  mandatHinweis, meinBeitragLesen, meinMandatLesen, stundenText, type ArbeitsdienstZeile, type Ich, type MandatHinweis,
+} from "@tcm/core";
 
 /**
  * Kleine Lesehilfen für Konto und Arbeitsdienst, wie `KontoLogik` in iOS
@@ -39,4 +41,32 @@ export function datumDe(iso: string | null | undefined): string {
   if (!iso) return "";
   const [j, m, t] = iso.slice(0, 10).split("-");
   return `${t}.${m}.${j}`;
+}
+
+/**
+ * Der Hinweis auf der Karte „Offen“, wenn das Mandat fehlt (mandatHinweis im
+ * Kern), aus den Antworten von mein_mandat (ohne Kopf: das eigene) und
+ * mein_beitrag (wer für die gezeigte Person zahlt). Nach einem Ladefehler null.
+ */
+export function ohneMandatHinweis(e: {
+  ich: Ich;
+  /** Die Abrechnung einer anderen Person (Konto „Familie“). */
+  andere: boolean;
+  mandat: { data: unknown; error: unknown };
+  beitrag: { data: unknown; error: unknown };
+  forderungen: readonly { stand: string }[];
+  getraenkeLaufendCents: number;
+}): MandatHinweis | null {
+  const eigenes = e.mandat.error ? null : meinMandatLesen(e.mandat.data);
+  return mandatHinweis({
+    ich: {
+      id: e.ich.person?.id ?? "",
+      minderjaehrig: e.ich.personen.some((p) => p.art === "selbst" && p.minderjaehrig),
+    },
+    andere: e.andere,
+    mandat: eigenes && { stand: eigenes.mandat?.stand ?? null, braucht_mandat: eigenes.braucht_mandat },
+    zahler: e.beitrag.error ? null : meinBeitragLesen(e.beitrag.data).zahler,
+    forderungen: e.forderungen,
+    getraenkeLaufendCents: e.getraenkeLaufendCents,
+  });
 }

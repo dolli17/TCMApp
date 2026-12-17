@@ -33,6 +33,7 @@ export * from "./sepa/pain008";
 
 // Mitgliedschaft und Verein (Paket 3)
 export * from "./onboarding";
+export * from "./mandat";
 export * from "./einladung";
 export * from "./kontoloeschung";
 export * from "./merkmaltexte";

@@ -17,7 +17,7 @@ import {
   translateDbError,
 } from "@tcm/core";
 import { redirect } from "next/navigation";
-import { ichHolen } from "@/lib/supabase/server";
+import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import {
   abrechnungsPerson,
   handelndePerson,
@@ -27,13 +27,14 @@ import {
   supabaseFuerPerson,
 } from "@/lib/person";
 import { KontoReiter } from "@/components/KontoReiter";
-import { dienstStand, laufendeEntnahmen, postenText } from "@/lib/konto";
+import { dienstStand, laufendeEntnahmen, ohneMandatHinweis, postenText } from "@/lib/konto";
 import { AbmeldeKnopf } from "@/components/AbmeldeKnopf";
 import { DienstBalken } from "@/components/DienstBalken";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { Gruppe, GruppenZeile, IconKachel, ZeilenPfeil } from "@/components/Gruppe";
 import { KontoSymbol } from "@/components/KontoSymbole";
 import { kontoLink } from "@/lib/konto-link";
+import { MandatFehlt } from "@/components/MandatFehlt";
 import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { RueckmeldungBlatt } from "@/components/RueckmeldungBlatt";
 
@@ -72,15 +73,16 @@ export default async function KontoSeite() {
   // Abrechnung einer Person gewählt, für die man nur zahlt, fehlen sie.
   const mitGetraenken = !abrechnungFuer || abrechnungFuer.id === handelnd?.id;
 
-  // Für eine gewählte andere Person zählt das Mandat ihres Zahlers (mein_beitrag, Teil 21, S7/W10).
+  // Wer zahlt, sagt mein_beitrag (Teil 21, S7/W10); das eigene Mandat kommt ohne Kopf.
   const andere = Boolean(abrechnungFuer && abrechnungFuer.id !== ich.person?.id);
 
-  const [forderungenRes, getraenkeRes, arbeitsdienstRes, profilRes, beitragRes] = await Promise.all([
+  const [forderungenRes, getraenkeRes, arbeitsdienstRes, profilRes, beitragRes, mandatRes] = await Promise.all([
     abrechnung.rpc("meine_forderungen"),
     mitGetraenken ? person.rpc("meine_entnahmen", {}) : Promise.resolve({ data: [], error: null }),
     person.rpc("mein_arbeitsdienst", {}),
     person.rpc("mein_profil"),
-    andere ? abrechnung.rpc("mein_beitrag") : Promise.resolve({ data: null, error: null }),
+    abrechnung.rpc("mein_beitrag"),
+    createServerSupabase().then((s) => s.rpc("mein_mandat")),
   ]);
   for (const r of [forderungenRes, getraenkeRes, arbeitsdienstRes, profilRes, beitragRes]) await handelnAbgelehntBehandeln(r.error);
 
@@ -93,11 +95,8 @@ export default async function KontoSeite() {
   // Eine gescheiterte Abfrage ist nicht "Nichts offen" (B14) und auch keine
   // Teilsumme: dann steht nur der Fehler da.
   const forderungenFehler = forderungenRes.error ?? getraenkeRes.error;
-  const kurz = abrechnungKurz({
-    fehler: Boolean(forderungenFehler),
-    forderungen,
-    getraenkeLaufendCents: sumOpenDrinks(laufendeEntnahmen(getraenkeRes.data ?? [])),
-  });
+  const getraenkeLaufendCents = sumOpenDrinks(laufendeEntnahmen(getraenkeRes.data ?? []));
+  const kurz = abrechnungKurz({ fehler: Boolean(forderungenFehler), forderungen, getraenkeLaufendCents });
   const zurueckText = kurz.art === "stand" ? ruecklastschriftText(kurz.zurueck) : null;
 
   const dienst = arbeitsdienstRes.data?.[0];
@@ -116,16 +115,18 @@ export default async function KontoSeite() {
   // Kündigen, solange die Mitgliedschaft läuft; sonst das Konto löschen.
   const endeText = handelnd?.mitglied ? KUENDIGUNG_TEXT.titel : KONTO_LOESCHEN_TEXT.titel;
 
-  const zahler = andere && !beitragRes.error && beitragRes.data ? meinBeitragLesen(beitragRes.data).zahler : null;
-  const mandatDa = andere ? Boolean(zahler?.hat_mandat) : ich.hat_mandat;
+  const zahler = beitragRes.error ? null : meinBeitragLesen(beitragRes.data).zahler;
+  const mandatDa = zahler ? zahler.hat_mandat : !andere && ich.hat_mandat;
   // Ließ sich mein_beitrag nicht laden, steht die Zeile ohne Kurzfassung da (B14).
   const mandatWert = andere && beitragRes.error ? undefined : !mandatDa
     ? "kein Mandat"
     : zahler && !zahler.selbst ? `zahlt ${zahler.vorname}` : "Mandat aktiv";
 
+  // Ohne Mandat ist die ganze Karte rot (TCM-123); überwiesen wird nicht.
+  const ohneMandat = forderungenFehler ? null : ohneMandatHinweis({ ich, andere, mandat: mandatRes, beitrag: beitragRes, forderungen, getraenkeLaufendCents });
   const einzugText = naechsterEinzug
     ? `Einzug am ${naechsterEinzug.slice(8, 10)}.${naechsterEinzug.slice(5, 7)}. per Lastschrift`
-    : mandatDa ? "Per Lastschrift beim nächsten Einzug" : "Ohne Mandat: bitte überweisen";
+    : mandatDa ? "Per Lastschrift beim nächsten Einzug" : null;
 
   // Das Konto einer anderen Person aus der Familie, sonst das eigene.
   const fremd = basis !== "/konto" ? abrechnungFuer : null;
@@ -163,8 +164,8 @@ export default async function KontoSeite() {
         </div>
       </section>
 
-      {/* --- Abrechnung als blaue Karte ------------------------------------ */}
-      <section className="konto-geld" aria-labelledby="h-abrechnung">
+      {/* --- Abrechnung als blaue Karte; rot, wenn das Mandat fehlt --------- */}
+      <section className={`konto-geld${ohneMandat ? " ohne-mandat" : ""}`} aria-labelledby="h-abrechnung">
         <h2 className="sr-only" id="h-abrechnung">Abrechnung</h2>
         {forderungenFehler ? (
           <Fehlerzustand
@@ -177,7 +178,9 @@ export default async function KontoSeite() {
             {zurueckText && <p className="geld-zurueck" role="status">{zurueckText}</p>}
             <p className="geld-kicker">{kurz.posten === 0 ? "Nichts offen" : `Offen · ${postenText(kurz.posten)}`}</p>
             <p className="geld-summe tnum">{formatCents(kurz.summeCents)}</p>
-            {kurz.posten > 0 && <p className="geld-einzug">{einzugText}</p>}
+            {ohneMandat
+              ? <MandatFehlt hinweis={ohneMandat} />
+              : kurz.posten > 0 && einzugText && <p className="geld-einzug">{einzugText}</p>}
             <Link href={k("/konto/abrechnung")} className="geld-knopf">Abrechnung ansehen</Link>
           </>
         ) : null}

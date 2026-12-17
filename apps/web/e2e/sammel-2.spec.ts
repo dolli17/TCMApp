@@ -370,9 +370,9 @@ test.describe("W9 Jahr abrechnen", () => {
 
 test.describe("W10 Mandat", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
-  const OHNE = "Noch kein Mandat – der Vorstand meldet sich.";
+  const OHNE = "Noch kein Mandat";
 
-  test("ohne Mandat: Bank und Abrechnung sagen, dass der Vorstand sich meldet", async ({ page }) => {
+  test("ohne Mandat: Bank und Abrechnung sagen es (hinzufügen: mandat-konto.spec.ts)", async ({ page }) => {
     await anmelden(page, NUTZER.clara);
     await page.goto("/konto/bank");
     await expect(page.locator(".bank-ohne-mandat")).toContainText(OHNE);

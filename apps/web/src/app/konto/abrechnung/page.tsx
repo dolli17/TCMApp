@@ -29,8 +29,9 @@ import {
 } from "@/lib/person";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { kontoLink } from "@/lib/konto-link";
-import { datumDe, laufendeEntnahmen, postenText } from "@/lib/konto";
+import { datumDe, laufendeEntnahmen, ohneMandatHinweis, postenText } from "@/lib/konto";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
+import { MandatFehlt } from "@/components/MandatFehlt";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
 export const dynamic = "force-dynamic";
@@ -70,18 +71,19 @@ export default async function AbrechnungSeite() {
     abrechnung.rpc("meine_forderungen"),
     mitGetraenken ? person.rpc("meine_entnahmen", {}) : Promise.resolve({ data: [], error: null }),
     eigene ? ohneKopf.rpc("meine_lastschriften") : Promise.resolve({ data: null, error: null }),
-    eigene ? ohneKopf.rpc("mein_mandat") : Promise.resolve({ data: null, error: null }),
-    // Für eine andere Person: wer zahlt und ob dafür ein Mandat da ist (mein_beitrag, Teil 21, S7/W10).
-    eigene ? Promise.resolve({ data: null, error: null }) : abrechnung.rpc("mein_beitrag"),
+    ohneKopf.rpc("mein_mandat"),
+    // Wer zahlt und ob dafür ein Mandat da ist (mein_beitrag, Teil 21, S7/W10).
+    abrechnung.rpc("mein_beitrag"),
   ]);
   await handelnAbgelehntBehandeln(forderungenRes.error);
   await handelnAbgelehntBehandeln(getraenkeRes.error);
 
   // Das letzte eigene Mandat mit seiner Marke, auch widerrufen oder erloschen;
-  // „Noch kein Mandat …“ nur, wenn es nie eines gab; nach einem Ladefehler
+  // „Noch kein Mandat“ nur, wenn es nie eines gab; nach einem Ladefehler
   // keine Zeile, wie in den Apps (Teil 24, Y-b).
   const mandatText = eigene ? eigeneMandatZeile(mandatRes) : null;
-  const zahler = !eigene && !beitragRes.error && beitragRes.data ? meinBeitragLesen(beitragRes.data).zahler : null;
+  const zahler = beitragRes.error ? null : meinBeitragLesen(beitragRes.data).zahler;
+  const mandatDa = zahler ? zahler.hat_mandat : eigene && ich.hat_mandat;
 
   // Eine gescheiterte Abfrage ist nicht "Nichts offen" (B14).
   const fehler = forderungenRes.error ?? getraenkeRes.error;
@@ -98,20 +100,23 @@ export default async function AbrechnungSeite() {
   const einzug = offen.map((f) => f.einzugstag).filter((t): t is string => Boolean(t)).sort()[0];
   const lastschriften = !lastschriftenRes.error && lastschriftenRes.data ? meineLastschriftenLesen(lastschriftenRes.data) : [];
   const mehrere = gruppen.length > 1;
+  // Ohne Mandat ist die ganze Karte rot (TCM-123); überwiesen wird nicht.
+  const ohneMandat = ohneMandatHinweis({
+    ich, andere: !eigene, mandat: mandatRes, beitrag: beitragRes, forderungen, getraenkeLaufendCents: getraenkeLaufend,
+  });
+  const einzugText = einzug ? `Einzug am ${datumDe(einzug).slice(0, 6)} per Lastschrift` : mandatDa ? "Per Lastschrift beim nächsten Einzug" : null;
 
   return (
     <KontoUnterseite reiter="abrechnung" titel={eigene ? "Abrechnung" : `Abrechnung ${fuer?.vorname ?? ""}`.trim()}>
       <div className="abr-raster">
       <div className="abr-links">
         {!fehler && (
-          <section className="konto-geld" aria-label="Summe">
+          <section className={`konto-geld${ohneMandat ? " ohne-mandat" : ""}`} aria-label="Summe">
             <p className="geld-kicker">{posten === 0 ? "Nichts offen" : `Offen · ${postenText(posten)}`}</p>
             <p className="geld-summe tnum">{formatCents(summe)}</p>
-            {posten > 0 && (
-              <p className="geld-einzug">
-                {einzug ? `Einzug am ${datumDe(einzug).slice(0, 6)} per Lastschrift` : ich.hat_mandat ? "Per Lastschrift beim nächsten Einzug" : "Ohne Mandat: bitte überweisen"}
-              </p>
-            )}
+            {ohneMandat
+              ? <MandatFehlt hinweis={ohneMandat} />
+              : posten > 0 && einzugText && <p className="geld-einzug">{einzugText}</p>}
           </section>
         )}
         {eigene && (
@@ -124,7 +129,7 @@ export default async function AbrechnungSeite() {
             <span aria-hidden="true" className="pfeil">›</span>
           </Link>
         )}
-        {zahler && (
+        {!eigene && zahler && (
           // Für eine gewählte andere Person: der Stand ihres Zahlers, ohne Weg
           // zu dessen Bankdaten (Teil 21, W10).
           <div className="abr-mandat" role="group" aria-label="SEPA-Lastschrift">

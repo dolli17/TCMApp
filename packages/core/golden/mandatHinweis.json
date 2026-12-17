@@ -1,0 +1,647 @@
+[
+  {
+    "name": "nie ein Mandat",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000003",
+        "minderjaehrig": false
+      },
+      "andere": false,
+      "mandat": {
+        "stand": null,
+        "braucht_mandat": true
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000003",
+        "vorname": "Clara",
+        "nachname": "Elternteil",
+        "selbst": true,
+        "hat_mandat": false
+      },
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": {
+      "text": "Kein Mandat, Lastschrifteinzug nicht möglich. Bitte Mandat hinzufügen.",
+      "knopf": true
+    }
+  },
+  {
+    "name": "widerrufen",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000003",
+        "minderjaehrig": false
+      },
+      "andere": false,
+      "mandat": {
+        "stand": "widerrufen",
+        "braucht_mandat": true
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000003",
+        "vorname": "Clara",
+        "nachname": "Elternteil",
+        "selbst": true,
+        "hat_mandat": false
+      },
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": {
+      "text": "Kein Mandat, Lastschrifteinzug nicht möglich. Bitte Mandat hinzufügen.",
+      "knopf": true
+    }
+  },
+  {
+    "name": "erloschen",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000003",
+        "minderjaehrig": false
+      },
+      "andere": false,
+      "mandat": {
+        "stand": "erloschen",
+        "braucht_mandat": true
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000003",
+        "vorname": "Clara",
+        "nachname": "Elternteil",
+        "selbst": true,
+        "hat_mandat": false
+      },
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": {
+      "text": "Kein Mandat, Lastschrifteinzug nicht möglich. Bitte Mandat hinzufügen.",
+      "knopf": true
+    }
+  },
+  {
+    "name": "gesperrt: nur der Vorstand",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000003",
+        "minderjaehrig": false
+      },
+      "andere": false,
+      "mandat": {
+        "stand": "gesperrt",
+        "braucht_mandat": true
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000003",
+        "vorname": "Clara",
+        "nachname": "Elternteil",
+        "selbst": true,
+        "hat_mandat": false
+      },
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": {
+      "text": "Dein Mandat ist gesperrt, Lastschrifteinzug nicht möglich. Bitte wende dich an den Vorstand.",
+      "knopf": false
+    }
+  },
+  {
+    "name": "aktiv",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000003",
+        "minderjaehrig": false
+      },
+      "andere": false,
+      "mandat": {
+        "stand": "aktiv",
+        "braucht_mandat": true
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000003",
+        "vorname": "Clara",
+        "nachname": "Elternteil",
+        "selbst": true,
+        "hat_mandat": false
+      },
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": null
+  },
+  {
+    "name": "Mandat nicht geladen",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000003",
+        "minderjaehrig": false
+      },
+      "andere": false,
+      "mandat": null,
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000003",
+        "vorname": "Clara",
+        "nachname": "Elternteil",
+        "selbst": true,
+        "hat_mandat": false
+      },
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": null
+  },
+  {
+    "name": "Zahler nicht bekannt",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000003",
+        "minderjaehrig": false
+      },
+      "andere": false,
+      "mandat": {
+        "stand": null,
+        "braucht_mandat": true
+      },
+      "zahler": null,
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": {
+      "text": "Kein Mandat, Lastschrifteinzug nicht möglich. Bitte Mandat hinzufügen.",
+      "knopf": true
+    }
+  },
+  {
+    "name": "ohne Mitgliedschaft, nur Getraenke",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000003",
+        "minderjaehrig": false
+      },
+      "andere": false,
+      "mandat": {
+        "stand": null,
+        "braucht_mandat": false
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000003",
+        "vorname": "Clara",
+        "nachname": "Elternteil",
+        "selbst": true,
+        "hat_mandat": false
+      },
+      "forderungen": [],
+      "getraenkeLaufendCents": 250
+    },
+    "output": {
+      "text": "Kein Mandat, Lastschrifteinzug nicht möglich. Bitte Mandat hinzufügen.",
+      "knopf": true
+    }
+  },
+  {
+    "name": "nichts offen",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000003",
+        "minderjaehrig": false
+      },
+      "andere": false,
+      "mandat": {
+        "stand": null,
+        "braucht_mandat": true
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000003",
+        "vorname": "Clara",
+        "nachname": "Elternteil",
+        "selbst": true,
+        "hat_mandat": false
+      },
+      "forderungen": [
+        {
+          "stand": "bezahlt"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": null
+  },
+  {
+    "name": "alles schon im Einzug",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000003",
+        "minderjaehrig": false
+      },
+      "andere": false,
+      "mandat": {
+        "stand": null,
+        "braucht_mandat": true
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000003",
+        "vorname": "Clara",
+        "nachname": "Elternteil",
+        "selbst": true,
+        "hat_mandat": false
+      },
+      "forderungen": [
+        {
+          "stand": "angekuendigt"
+        },
+        {
+          "stand": "im_einzug"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": null
+  },
+  {
+    "name": "Ruecklaeufer",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000003",
+        "minderjaehrig": false
+      },
+      "andere": false,
+      "mandat": {
+        "stand": null,
+        "braucht_mandat": true
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000003",
+        "vorname": "Clara",
+        "nachname": "Elternteil",
+        "selbst": true,
+        "hat_mandat": false
+      },
+      "forderungen": [
+        {
+          "stand": "im_einzug"
+        },
+        {
+          "stand": "ruecklaeufer"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": {
+      "text": "Kein Mandat, Lastschrifteinzug nicht möglich. Bitte Mandat hinzufügen.",
+      "knopf": true
+    }
+  },
+  {
+    "name": "zur Klaerung",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000003",
+        "minderjaehrig": false
+      },
+      "andere": false,
+      "mandat": {
+        "stand": null,
+        "braucht_mandat": true
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000003",
+        "vorname": "Clara",
+        "nachname": "Elternteil",
+        "selbst": true,
+        "hat_mandat": false
+      },
+      "forderungen": [
+        {
+          "stand": "zur_klaerung"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": {
+      "text": "Kein Mandat, Lastschrifteinzug nicht möglich. Bitte Mandat hinzufügen.",
+      "knopf": true
+    }
+  },
+  {
+    "name": "Eva zahlt fuer Clara",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000003",
+        "minderjaehrig": false
+      },
+      "andere": false,
+      "mandat": {
+        "stand": null,
+        "braucht_mandat": false
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000007",
+        "vorname": "Eva",
+        "nachname": "Elternteil",
+        "selbst": false,
+        "hat_mandat": true
+      },
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": null
+  },
+  {
+    "name": "Eva zahlt fuer Clara, ohne Mandat",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000003",
+        "minderjaehrig": false
+      },
+      "andere": false,
+      "mandat": {
+        "stand": null,
+        "braucht_mandat": false
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000007",
+        "vorname": "Eva",
+        "nachname": "Elternteil",
+        "selbst": false,
+        "hat_mandat": false
+      },
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": {
+      "text": "Kein Mandat von Eva Elternteil, Lastschrifteinzug nicht möglich.",
+      "knopf": false
+    }
+  },
+  {
+    "name": "Eva zahlt fuer Clara, Clara zahlt selbst fuer andere",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000003",
+        "minderjaehrig": false
+      },
+      "andere": false,
+      "mandat": {
+        "stand": null,
+        "braucht_mandat": true
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000007",
+        "vorname": "Eva",
+        "nachname": "Elternteil",
+        "selbst": false,
+        "hat_mandat": true
+      },
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": {
+      "text": "Kein Mandat, Lastschrifteinzug nicht möglich. Bitte Mandat hinzufügen.",
+      "knopf": true
+    }
+  },
+  {
+    "name": "Kind ohne Zahler, eigenes Konto",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000014",
+        "minderjaehrig": true
+      },
+      "andere": false,
+      "mandat": {
+        "stand": null,
+        "braucht_mandat": false
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000014",
+        "vorname": "Ida",
+        "nachname": "Elternteil",
+        "selbst": true,
+        "hat_mandat": false
+      },
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": {
+      "text": "Kein Mandat, Lastschrifteinzug nicht möglich. Das Mandat erteilt ein Elternteil.",
+      "knopf": false
+    }
+  },
+  {
+    "name": "Elternteil im Konto des Kindes, ohne Mandat",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000007",
+        "minderjaehrig": false
+      },
+      "andere": true,
+      "mandat": {
+        "stand": null,
+        "braucht_mandat": true
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000007",
+        "vorname": "Eva",
+        "nachname": "Elternteil",
+        "selbst": false,
+        "hat_mandat": false
+      },
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": {
+      "text": "Kein Mandat, Lastschrifteinzug nicht möglich. Bitte Mandat hinzufügen.",
+      "knopf": true
+    }
+  },
+  {
+    "name": "Elternteil im Konto des Kindes, mit Mandat",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000007",
+        "minderjaehrig": false
+      },
+      "andere": true,
+      "mandat": {
+        "stand": "aktiv",
+        "braucht_mandat": true
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000007",
+        "vorname": "Eva",
+        "nachname": "Elternteil",
+        "selbst": false,
+        "hat_mandat": true
+      },
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": null
+  },
+  {
+    "name": "Elternteil im Konto des Kindes, ein anderer zahlt ohne Mandat",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000007",
+        "minderjaehrig": false
+      },
+      "andere": true,
+      "mandat": {
+        "stand": null,
+        "braucht_mandat": true
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000099",
+        "vorname": "Uwe",
+        "nachname": "Elternteil",
+        "selbst": false,
+        "hat_mandat": false
+      },
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": {
+      "text": "Kein Mandat von Uwe Elternteil, Lastschrifteinzug nicht möglich.",
+      "knopf": false
+    }
+  },
+  {
+    "name": "Elternteil im Konto des Kindes, ein anderer zahlt mit Mandat",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000007",
+        "minderjaehrig": false
+      },
+      "andere": true,
+      "mandat": {
+        "stand": null,
+        "braucht_mandat": true
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000099",
+        "vorname": "Uwe",
+        "nachname": "Elternteil",
+        "selbst": false,
+        "hat_mandat": true
+      },
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": null
+  },
+  {
+    "name": "Kind ohne Zahler, Konto Familie",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000007",
+        "minderjaehrig": false
+      },
+      "andere": true,
+      "mandat": {
+        "stand": null,
+        "braucht_mandat": true
+      },
+      "zahler": {
+        "person_id": "00000000-0000-4000-a000-000000000014",
+        "vorname": "Ida",
+        "nachname": "Elternteil",
+        "selbst": true,
+        "hat_mandat": false
+      },
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": {
+      "text": "Kein Mandat, Lastschrifteinzug nicht möglich. Bitte wende dich an den Vorstand.",
+      "knopf": false
+    }
+  },
+  {
+    "name": "andere Person, Zahler nicht geladen",
+    "input": {
+      "ich": {
+        "id": "00000000-0000-4000-a000-000000000007",
+        "minderjaehrig": false
+      },
+      "andere": true,
+      "mandat": {
+        "stand": null,
+        "braucht_mandat": true
+      },
+      "zahler": null,
+      "forderungen": [
+        {
+          "stand": "offen"
+        }
+      ],
+      "getraenkeLaufendCents": 0
+    },
+    "output": null
+  }
+]

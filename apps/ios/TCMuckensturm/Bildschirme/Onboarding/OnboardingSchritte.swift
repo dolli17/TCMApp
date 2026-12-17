@@ -289,80 +289,97 @@ struct SchrittMandat: View {
         let m = k.zustand.mandat
         switch OnboardingLogik.mandatSchritt(erledigt: k.zustand.erledigt(.mandat), vorschau: m) {
         case .liegtVor:
-            SchrittHinweis(text: "Für dich liegt ein SEPA-Mandat vor. Ändern kann es der Vorstand.", ok: true)
+            SchrittHinweis(text: "Für dich liegt ein SEPA-Mandat vor. Wechseln kannst du es später im Konto.", ok: true)
                 .fuss(OnboardingAktionen(k: k, speichern: k.weiter))
         case .gesperrt:
             // Ohne Mandatstext, ohne Glaeubigerdaten oder ohne Vorschau kein Mandat (Teil 21, W10).
             SchrittHinweis(text: OnboardingLogik.mandatFehlt, warnung: true)
                 .fuss(OnboardingAktionen(k: k, gesperrt: true, speichern: k.weiter))
         case let .formular(mandatstext):
-            // Erst die Angaben, dann der Mandatstext, darunter die Zustimmung.
-            Group {
-                // Wie im Entwurf: die Sorge zuerst nehmen.
-                Label {
-                    (Text("Jetzt wird nichts abgebucht.").bold() + Text(" Jeden Einzug kündigt der Verein vorher an."))
-                        .foregroundStyle(Farbe.blueInk)
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: "info.circle").foregroundStyle(Farbe.blueInk)
-                }
-                .font(.system(size: 15))
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Farbe.blue, lineWidth: 1.5))
-                Section {
-                    FormFeld(
-                        label: "Kontoinhaber",
-                        text: Binding(get: { kontoinhaber ?? m?.inhaber ?? "" }, set: { kontoinhaber = $0 }),
-                        inhaltsTyp: .name,
-                        gross: .words
-                    )
-                    FormFeld(label: "IBAN", text: $iban, platzhalter: "DE…", tastatur: .asciiCapable, gross: .characters)
-                } footer: {
-                    if m?.volljaehrig == false {
-                        Text("Bei Kindern ist der Kontoinhaber ein Elternteil.").font(.footnote).foregroundStyle(Farbe.ink2)
-                    }
-                }
-                Section {
-                    Text(mandatstext)
-                        .font(.footnote)
-                        .foregroundStyle(Farbe.ink2)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    // Zustimmung als Haken vor dem Satz
-                    Button { bestaetigt.toggle() } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: bestaetigt ? "checkmark.circle.fill" : "circle")
-                                .font(.title2)
-                                .foregroundStyle(bestaetigt ? Farbe.blue : Farbe.line2)
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Ich erteile dieses Mandat").foregroundStyle(Farbe.ink)
-                                Text("Als Kontoinhaber oder mit dessen Einverständnis.").font(.footnote).foregroundStyle(Farbe.muted)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.vertical, 6)
-                    .sensoryFeedback(.selection, trigger: bestaetigt)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Ich erteile dieses Mandat. Als Kontoinhaber oder mit dessen Einverständnis.")
-                    .accessibilityAddTraits(bestaetigt ? [.isButton, .isSelected] : .isButton)
-                } header: {
-                    KleinKopf(titel: "Mandat").padding(.top, 10)
-                }
-            }
+            MandatFelder(
+                mandatstext: mandatstext, volljaehrig: m?.volljaehrig != false,
+                kontoinhaber: Binding(get: { kontoinhaber ?? m?.inhaber ?? "" }, set: { kontoinhaber = $0 }),
+                iban: $iban, bestaetigt: $bestaetigt
+            )
             .fuss(OnboardingAktionen(k: k, weiterText: "Mandat erteilen") {
                 let r = await k.daten.erteileMandat(
                     iban: iban, kontoinhaber: kontoinhaber ?? m?.inhaber ?? "", bestaetigt: bestaetigt
                 )
                 return r.ok ? await k.weiter() : r
             })
+        }
+    }
+}
+
+/// Kontoinhaber, IBAN, Mandatstext und Zustimmung: dieselben Felder im Onboarding und im Konto (TCM-123).
+/// Erst die Angaben, dann der Mandatstext, darunter die Zustimmung.
+struct MandatFelder: View {
+    let mandatstext: String
+    let volljaehrig: Bool
+    @Binding var kontoinhaber: String
+    @Binding var iban: String
+    @Binding var bestaetigt: Bool
+
+    var body: some View {
+        Group {
+            // Wie im Entwurf: die Sorge zuerst nehmen.
+            Label {
+                (Text("Jetzt wird nichts abgebucht.").bold() + Text(" Jeden Einzug kündigt der Verein vorher an."))
+                    .foregroundStyle(Farbe.blueInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "info.circle").foregroundStyle(Farbe.blueInk)
+            }
+            .font(.system(size: 15))
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Farbe.blue, lineWidth: 1.5))
+            Section {
+                FormFeld(
+                    label: "Kontoinhaber",
+                    text: $kontoinhaber,
+                    inhaltsTyp: .name,
+                    gross: .words
+                )
+                FormFeld(label: "IBAN", text: $iban, platzhalter: "DE…", tastatur: .asciiCapable, gross: .characters)
+            } footer: {
+                if !volljaehrig {
+                    Text("Bei Kindern ist der Kontoinhaber ein Elternteil.").font(.footnote).foregroundStyle(Farbe.ink2)
+                }
+            }
+            Section {
+                Text(mandatstext)
+                    .font(.footnote)
+                    .foregroundStyle(Farbe.ink2)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                // Zustimmung als Haken vor dem Satz
+                Button { bestaetigt.toggle() } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: bestaetigt ? "checkmark.circle.fill" : "circle")
+                            .font(.title2)
+                            .foregroundStyle(bestaetigt ? Farbe.blue : Farbe.line2)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Ich erteile dieses Mandat").foregroundStyle(Farbe.ink)
+                            Text("Als Kontoinhaber oder mit dessen Einverständnis.").font(.footnote).foregroundStyle(Farbe.muted)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.vertical, 6)
+                .sensoryFeedback(.selection, trigger: bestaetigt)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Ich erteile dieses Mandat. Als Kontoinhaber oder mit dessen Einverständnis.")
+                .accessibilityAddTraits(bestaetigt ? [.isButton, .isSelected] : .isButton)
+            } header: {
+                KleinKopf(titel: "Mandat").padding(.top, 10)
+            }
         }
     }
 }

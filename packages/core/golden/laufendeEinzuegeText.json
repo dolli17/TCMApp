@@ -1,0 +1,113 @@
+[
+  {
+    "name": "vor dem Wechsel",
+    "input": {
+      "mein_mandat": {
+        "mandat": {
+          "id": "m1"
+        },
+        "laufende_lastschriften": [
+          {
+            "einzugstag": "2027-01-15",
+            "betrag_cent": 12000,
+            "mandat_id": "m1",
+            "iban_ende": "0007"
+          }
+        ]
+      },
+      "vorWechsel": true
+    },
+    "output": "Laufende Einzüge werden noch über dein bisheriges Mandat abgerechnet: 120,00 € am 15.01.2027 (IBAN •••• 0007)."
+  },
+  {
+    "name": "vor dem Wechsel, zwei Einzuege",
+    "input": {
+      "mein_mandat": {
+        "mandat": {
+          "id": "m1"
+        },
+        "laufende_lastschriften": [
+          {
+            "einzugstag": "2027-01-15",
+            "betrag_cent": 12000,
+            "mandat_id": "m1",
+            "iban_ende": "0007"
+          },
+          {
+            "einzugstag": "2027-02-01",
+            "betrag_cent": 450,
+            "mandat_id": "m1",
+            "iban_ende": null
+          }
+        ]
+      },
+      "vorWechsel": true
+    },
+    "output": "Laufende Einzüge werden noch über dein bisheriges Mandat abgerechnet: 120,00 € am 15.01.2027 (IBAN •••• 0007), 4,50 € am 01.02.2027."
+  },
+  {
+    "name": "nichts laeuft",
+    "input": {
+      "mein_mandat": {
+        "mandat": {
+          "id": "m1"
+        },
+        "laufende_lastschriften": []
+      },
+      "vorWechsel": true
+    },
+    "output": null
+  },
+  {
+    "name": "ohne Wechsel nichts zu sagen",
+    "input": {
+      "mein_mandat": {
+        "mandat": {
+          "id": "m1"
+        },
+        "laufende_lastschriften": [
+          {
+            "einzugstag": "2027-01-15",
+            "betrag_cent": 12000,
+            "mandat_id": "m1",
+            "iban_ende": "0007"
+          },
+          {
+            "einzugstag": "2027-02-01",
+            "betrag_cent": 450,
+            "mandat_id": "m1",
+            "iban_ende": null
+          }
+        ]
+      },
+      "vorWechsel": false
+    },
+    "output": null
+  },
+  {
+    "name": "nach dem Wechsel",
+    "input": {
+      "mein_mandat": {
+        "mandat": {
+          "id": "m2"
+        },
+        "laufende_lastschriften": [
+          {
+            "einzugstag": "2027-01-15",
+            "betrag_cent": 12000,
+            "mandat_id": "m1",
+            "iban_ende": "0007"
+          },
+          {
+            "einzugstag": "2027-01-15",
+            "betrag_cent": 12000,
+            "mandat_id": "m2",
+            "iban_ende": "0007"
+          }
+        ]
+      },
+      "vorWechsel": false
+    },
+    "output": "Laufende Einzüge werden noch über dein bisheriges Mandat abgerechnet: 120,00 € am 15.01.2027 (IBAN •••• 0007)."
+  }
+]

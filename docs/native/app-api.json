@@ -1093,7 +1093,7 @@
         "objekt": {}
       },
       "returns": "Json",
-      "zweck": "Das gueltige eigene SEPA-Mandat mit Kontoinhaber, Bank und den letzten Stellen der IBAN (ersetzt sepa_mandates)."
+      "zweck": "Das gueltige eigene SEPA-Mandat mit Kontoinhaber, Bank und den letzten Stellen der IBAN, dazu die laufenden Lastschriften (ersetzt sepa_mandates)."
     },
     "mein_profil": {
       "args": {

@@ -168,18 +168,9 @@ struct Onboardingdaten: Sendable {
         return await schreiben("Notfallkontakt gespeichert.", "person_aendern", ["p_aenderung": Self.objekt(werte)])
     }
 
-    /**
-     * Erteilt das SEPA-Mandat (mandat_erteilen). Laeuft ohne Kopf: es gilt
-     * immer fuer das angemeldete Konto, fuer Kinder zahlt der Elternteil.
-     */
+    /// Das SEPA-Mandat, wie im Konto (Kontodaten.erteileMandat).
     func erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Bool) async -> Ergebnis {
-        if !bestaetigt { return .fehler("Bitte bestätige das Mandat ausdrücklich.") }
-        if !Iban.istGueltig(iban) { return .fehler("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.") }
-        return await schreiben("Das Mandat ist erteilt.", "mandat_erteilen", [
-            "p_iban": .string(Iban.normalisiert(iban)),
-            "p_inhaber": .string(kontoinhaber.trimmingCharacters(in: .whitespacesAndNewlines)),
-            "p_zustimmung": .bool(true),
-        ])
+        await konto.erteileMandat(iban: iban, kontoinhaber: kontoinhaber, bestaetigt: bestaetigt)
     }
 
     /// LK und nuLiga-ID, wie im Konto.
