@@ -185,6 +185,10 @@ body .onboarding-inhalt .formraster > label.schalter small { margin-top: 2px; }
 /* Das Mandat im Blatt unter Bankverbindung & Mandat, wie im Onboarding (TCM-123) */
 .mandat-formular > .hinweis { margin: 0 0 12px; }
 .mandat-formular .mandatstext { margin: 12px 0; max-height: none; font-size: 13px; line-height: 1.55; }
+/* Die Zeilenansicht bricht um: der Hinweis liefe neben den Kasten, der Satz am Schalter darunter. */
+body .kasten-felder .mandat-formular .formraster.formraster > label { flex-wrap: nowrap; }
+body .kasten-felder .mandat-formular .formraster.formraster > label > .beschreibung { flex: none; }
+body .kasten-felder .mandat-formular .formraster.formraster > .schalter > span { min-width: 0; }
 .bank-aktion { margin-top: 16px; }
 .bank-aktion > .hinweis { margin: 0 0 12px; }
 /* App-Einstellungen: Wahlkarten */

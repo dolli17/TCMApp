@@ -9,7 +9,7 @@
  * Server (Standard http://localhost:3001, `next start -p 3001` nach dem Build).
  *
  * Optionen:
- *   --wer admin|vorstand|platzwart|mitglied|eltern|kind|kind_neu|neu|kiosk|ohne
+ *   --wer admin|vorstand|platzwart|mitglied|eltern|kind|kind_neu|neu|clara|kiosk|ohne
  *                                  Konto aus supabase/seed.sql (Standard mitglied),
  *                                  wie NUTZER in apps/web/e2e/hilfen.ts
  *   --breiten 1280,390                          Breiten in px
@@ -56,6 +56,7 @@ const KONTEN = {
   kind: "kai@tcm.local",
   kind_neu: "ida@tcm.local",
   neu: "nora@tcm.local",
+  clara: "clara@tcm.local",
   kiosk: "theke@tcm.local",
 };
 const PASSWORT = process.env.DEV_PASSWORD || "tcm-lokal-2026";
