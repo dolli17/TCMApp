@@ -139,6 +139,7 @@ export default async function VerwaltungSeite() {
     action: t.marke,
   }));
   aufgaben.push(...eventAufgaben);
+  aufgaben.sort((a, b) => Number(b.urgent) - Number(a.urgent));
   const aufgabenFehler =
     antraegeRes.error ?? einzuegeRes.error ?? klaerungenRes.error ?? ohneMandatRes.error ?? pfandRes.error ?? vorschauRes?.error;
 
@@ -283,7 +284,10 @@ export default async function VerwaltungSeite() {
             {anlageFehler ? (
               <div className="hinweis fehler">Die Belegung konnte nicht geladen werden.</div>
             ) : heutePlaetze.length === 0 ? (
-              <p className="eingang-leer">Heute ist nichts eingetragen.</p>
+              <p className="eingang-leer">
+                Heute ist nichts eingetragen.
+                <Link className="knopf klein" href="/admin/plaetze?ansicht=serien&neu=1">Neue Serie anlegen</Link>
+              </p>
             ) : (
               <ul>
                 {heutePlaetze.map((g) => (

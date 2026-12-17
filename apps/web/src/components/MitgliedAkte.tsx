@@ -265,6 +265,11 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
         <p className="unterzeile">
           {[s?.nummer ? `Nr. ${s.nummer}` : null, s ? `Mitglied seit ${s.beginn.slice(0, 4)}` : "ohne Mitgliedschaft"].filter(Boolean).join(" · ")}
         </p>
+        <div className="akte-kurz">
+          {telefon && <a href={`tel:${telefon}`}>{telefon}</a>}
+          <a href="#geld">{offenSumme > 0 ? `${formatCents(offenSumme)} offen` : "Nichts offen"}</a>
+          <a href="#zugang">Zugang zur App</a>
+        </div>
       </header>
 
       <div className="akte-raster">

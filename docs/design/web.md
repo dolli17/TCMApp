@@ -222,3 +222,14 @@ global auf Elemente.
   Seite eines Kindes. Unter „Bankverbindung & Mandat“ fügt die Person ihr
   Mandat im Blatt hinzu oder wechselt es; was sich dabei ändert (altes Mandat
   widerrufen, laufende Einzüge, bisheriger Zahler), steht vor dem Formular.
+- **17.12.2026 (Platzverwaltung):** Bei bis zu 860 px Listenbreite steht
+  jede Serie in mehreren Zeilen mit „Bearbeiten“ rechts oben. „Neue Serie“
+  öffnet unter 1024 px ein modales Blatt, darüber das Seitenblatt. Datum
+  und Zeit nutzen `KapselFeld` mit dem bisherigen Halbstundenraster.
+  Schmale Platzköpfe zeigen die freien Stunden als „13,5h“, „×“ bedeutet
+  ganztägig gesperrt. Die Legende erklärt beide Zeichen.
+- **17.12.2026 (Verwaltung):** Dringende Aufgaben stehen im Eingang zuerst.
+  In der Akte führen kurze Links oben zu Telefon, Geld und Zugang. Die
+  Verlaufsreiter dürfen umbrechen. Bei bis zu 650 px Tabellenbreite im
+  Arbeitsdienst stehen Name, Beitragsart und Stunden untereinander, damit
+  das Detail neben der Liste sichtbar bleibt.

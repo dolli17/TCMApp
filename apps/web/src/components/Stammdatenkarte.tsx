@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
@@ -53,8 +54,6 @@ function eingabetyp(art: FeldArt): string {
       return "email";
     case "tel":
       return "tel";
-    case "datum":
-      return "date";
     default:
       return "text";
   }
@@ -144,6 +143,8 @@ export function Stammdatenkarte(props: Props) {
                       </option>
                     ))}
                   </select>
+                ) : f.art === "datum" ? (
+                  <KapselFeld type="date" name={`wert:${f.name}`} defaultValue={wert} disabled={props.gesperrt} />
                 ) : (
                   <input
                     type={eingabetyp(f.art)}

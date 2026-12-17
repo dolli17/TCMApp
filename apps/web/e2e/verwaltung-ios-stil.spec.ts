@@ -107,3 +107,67 @@ test.describe("Verwaltung im iOS-Stil, Teil 3 (TCM-44)", () => {
   });
 
 });
+
+test.describe("Verwaltung bei wenig Platz", () => {
+  test.skip(!NUTZER.admin || !PASSWORT, "Testkonten fehlen in .env.local");
+
+  async function ohneUeberlauf(bereich: Locator) {
+    await expect(bereich).toBeVisible();
+    await expect.poll(() => bereich.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  }
+
+  test("Serien als Liste und neues Blatt am Telefon", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/plaetze?ansicht=serien");
+    await ohneUeberlauf(page.locator("html"));
+    await ohneUeberlauf(page.locator(".serien-tabelle"));
+    await page.getByRole("link", { name: "Neue Serie" }).click();
+    const blatt = page.getByRole("dialog", { name: "Neue Serie" });
+    await ohneUeberlauf(blatt);
+    await expect(blatt.locator(".kapsel-feld input[type=time][step='1800']")).toHaveCount(2);
+    await expect(blatt.locator(".kapsel-feld input[type=date]")).toHaveCount(2);
+    await blatt.getByLabel("Ab", { exact: true }).fill("");
+    await expect(blatt.getByRole("button", { name: /anlegen$/ })).toBeDisabled();
+    await blatt.getByRole("button", { name: /anlegen$/ }).scrollIntoViewIfNeeded();
+    await expect(blatt.getByRole("button", { name: /anlegen$/ })).toBeInViewport();
+    await blatt.getByRole("button", { name: "Schließen" }).click();
+    await expect(page).toHaveURL(/ansicht=serien$/);
+  });
+
+  test("Belegung zeigt freie Stunden und ausreichend große Platzknöpfe", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/plaetze");
+    await ohneUeberlauf(page.locator(".status-verwaltung").first());
+    await page.goto("/admin/plaetze?sperren=1");
+    const plaetze = page.locator(".sperrformular .chipwahl");
+    await ohneUeberlauf(plaetze);
+    for (const knopf of await plaetze.getByRole("button").all()) {
+      const masse = await knopf.boundingBox();
+      expect(Math.min(masse!.width, masse!.height)).toBeGreaterThanOrEqual(44);
+    }
+  });
+
+  test("Mitglieder, Aktenreiter und Arbeitsdienst passen neben die Navigation", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 800 });
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/mitglieder");
+    await ohneUeberlauf(page.locator(".mitglieder-tabelle"));
+    const filter = page.locator(".mitglieder-filter .filter-menue").first();
+    await filter.locator("summary").click();
+    await ohneUeberlauf(filter.locator(".filter-liste"));
+    await filter.locator("summary").press("Escape");
+    await page.getByRole("button", { name: "Neues Mitglied" }).first().click();
+    const blatt = page.getByRole("dialog", { name: "Mitglied anlegen" });
+    await ohneUeberlauf(blatt);
+    await expect(blatt.getByRole("button", { name: "Anlegen", exact: true })).toHaveClass(/haupt/);
+    await blatt.getByRole("button", { name: "Schließen" }).click();
+    await page.goto(`/admin/mitglieder/${MITGLIED_ID.mitglied}`);
+    await ohneUeberlauf(page.locator(".verlauf-reiter"));
+    await page.getByRole("link", { name: "Person bearbeiten" }).click();
+    await expect(page.locator('.kapsel-feld input[name="wert:geburtsdatum"]')).toHaveCount(1);
+    await page.goto("/admin/arbeitsdienst");
+    await ohneUeberlauf(page.locator(".dienst-tabelle"));
+  });
+});
