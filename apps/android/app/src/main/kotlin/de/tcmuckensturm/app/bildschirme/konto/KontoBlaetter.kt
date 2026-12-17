@@ -111,6 +111,7 @@ import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.SymbolZeile
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
+import de.tcmuckensturm.app.bildschirme.onboarding.MandatFelder
 import de.tcmuckensturm.app.bildschirme.onboarding.OnboardingLogik
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Kontodaten
@@ -122,6 +123,8 @@ import de.tcmuckensturm.app.ui.tokens.Radius
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.Lk
+import de.tcmuckensturm.kern.MandatVorschau
+import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.MeinMandat
 import de.tcmuckensturm.kern.MeinProfil
 import de.tcmuckensturm.kern.Profil
@@ -139,6 +142,9 @@ interface KontoAktionen {
     suspend fun speichereTennis(lk: String, nuligaId: String): Ergebnis
     suspend fun setzeMerkmal(code: String, option: String? = null, text: String? = null): Ergebnis
     suspend fun entferneMerkmal(code: String, option: String? = null): Ergebnis
+
+    /** Das eigene SEPA-Mandat hinzufuegen oder wechseln (mandat_erteilen). */
+    suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean): Ergebnis
 
     /** null bei Erfolg, sonst der Satz fuer die Anzeige. */
     suspend fun passwortSpeichern(neu: String): String?
@@ -166,6 +172,8 @@ class SitzungsAktionen(
     override suspend fun setzeMerkmal(code: String, option: String?, text: String?) = daten.setzeMerkmal(code, option, text)
     override suspend fun entferneMerkmal(code: String, option: String?) = daten.entferneMerkmal(code, option)
 
+    override suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean) = daten.erteileMandat(iban, kontoinhaber, bestaetigt)
+
     // imKonto: ist die Sitzung weg (401, session_not_found), heisst es "neu anmelden" statt "Link abgelaufen".
     override suspend fun passwortSpeichern(neu: String) = sitzung.passwortSpeichern(neu, imKonto = true)
     override suspend fun kuendigen(grund: String?) = daten.kuendigen(grund)
@@ -187,6 +195,7 @@ fun KontoBlatt.titel(): String = when (this) {
     KontoBlatt.TENNIS -> "Tennis"
     KontoBlatt.EINWILLIGUNGEN -> "Einwilligungen"
     KontoBlatt.BANK -> "Bankverbindung & Mandat"
+    KontoBlatt.MANDAT -> "Mandat"
     KontoBlatt.PASSWORT -> "Passwort ändern"
     KontoBlatt.LOESCHEN -> Kuendigung.TITEL
 }
@@ -234,6 +243,8 @@ fun KontoBlattInhalt(
     gespeichert: (String) -> Unit,
     geaendert: () -> Unit,
     erneut: () -> Unit,
+    /** Von der Bankseite zum Formular des Mandats; null im Konto einer anderen Person. */
+    zuMandat: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     var erledigt by remember { mutableStateOf(false) }
@@ -299,9 +310,33 @@ fun KontoBlattInhalt(
                     Einwilligungen(KontoLogik.merkmale(inhalt?.merkmale?.wert.orEmpty()), aktionen, geaendert)
                 }
             }
-            KontoBlatt.BANK -> FormSeite(titel, grosserTitel = true, zu = zu) {
-                val fehler = inhalt?.mandat?.fehler
-                if (fehler != null) FehlerKarte(fehler, erneut = nochmal.aktion) else Bank(inhalt?.mandat?.wert)
+            KontoBlatt.BANK -> {
+                val aktion = inhalt?.takeIf { it.mandat.fehler == null }?.let(KontoLogik::mandatAktion)
+                FormSeite(
+                    titel,
+                    grosserTitel = true,
+                    speichern = zuMandat?.takeIf { aktion?.knopf != null },
+                    speichernText = aktion?.knopf ?: "",
+                    zu = zu,
+                ) {
+                    val fehler = inhalt?.mandat?.fehler
+                    if (fehler != null) {
+                        FehlerKarte(fehler, erneut = nochmal.aktion)
+                    } else {
+                        Bank(inhalt?.mandat?.wert, if (zuMandat == null) KontoLogik.MANDAT_EIGENES else aktion?.text)
+                    }
+                }
+            }
+            KontoBlatt.MANDAT -> {
+                val vorschau = inhalt?.vorschau?.wert
+                val aktion = inhalt?.let(KontoLogik::mandatAktion)
+                val fehler = inhalt?.mandat?.fehler ?: inhalt?.vorschau?.fehler
+                when {
+                    fehler != null -> FormSeite(titel, zu = zu) { FehlerKarte(fehler, erneut = nochmal.aktion) }
+                    inhalt == null -> FormSeite(titel, zu = zu) {}
+                    aktion?.knopf == null || vorschau == null -> FormSeite(titel, zu = zu) { FormMeldung(aktion?.text ?: "") }
+                    else -> MandatFormular(aktion.knopf!!, vorschau, KontoLogik.mandatHinweise(inhalt), aktionen, zu, mitHaken)
+                }
             }
             KontoBlatt.PASSWORT -> PasswortAendern(email, aktionen, zu, mitHaken)
             KontoBlatt.LOESCHEN -> EndeFormular(inhalt?.profil?.wert, aktionen, zu, geaendert)
@@ -325,6 +360,7 @@ private fun FormSeite(
     /** null: nichts zu speichern, kein Knopf unten. */
     speichern: (() -> Unit)? = null,
     speichernGesperrt: Boolean = false,
+    speichernText: String = "Speichern",
     zu: () -> Unit,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
@@ -358,7 +394,7 @@ private fun FormSeite(
         if (speichern != null) {
             FussLeiste {
                 GrossKnopf(
-                    "Speichern",
+                    speichernText,
                     laeuft = laeuft,
                     gesperrt = speichernGesperrt,
                     erledigt = if (erledigt) Erledigt("Gespeichert") else null,
@@ -802,9 +838,9 @@ private fun WahlZeile(text: String, an: Boolean, gesperrt: Boolean, einzeln: Boo
 
 // ---- Bankverbindung & Mandat ------------------------------------------------
 
-/** Nur zum Lesen - geaendert wird es ueber den Vorstand. */
+/** Das eigene Mandat; hinzufuegen und wechseln geht ueber den Knopf unten (TCM-123). [satz] sagt, wenn nicht, warum. */
 @Composable
-private fun Bank(m: MeinMandat?) {
+private fun Bank(m: MeinMandat?, satz: String?) {
     val f = TcmTheme.farben
     if (m?.mandat == null) {
         GrauFlaeche {
@@ -813,6 +849,7 @@ private fun Bank(m: MeinMandat?) {
                 Text(KontoLogik.MANDAT_FEHLT, style = Entwurf.body, color = f.ink)
             }
         }
+        BankSatz(satz)
         return
     }
     // Wie im Entwurf: oben die Karte mit IBAN und "Mandat aktiv", darunter die Angaben.
@@ -866,12 +903,66 @@ private fun Bank(m: MeinMandat?) {
             }
         }
     }
-    Text(
-        "Die Bankverbindung ändert der Vorstand – schreib ihm, wenn sich etwas geändert hat.",
-        style = Entwurf.footnote,
-        color = f.ink2,
-        modifier = Modifier.padding(horizontal = 4.dp),
-    )
+    Mandatregeln.laufendeEinzuegeText(m, vorWechsel = false)?.let { HinweisKasten(it) }
+    BankSatz(satz)
+}
+
+@Composable
+private fun BankSatz(text: String?) {
+    if (text != null) Text(text, style = Entwurf.footnote, color = TcmTheme.farben.ink2, modifier = Modifier.padding(horizontal = 4.dp))
+}
+
+/** Ein Satz, den man vor oder nach dem Wechsel wissen muss. */
+@Composable
+private fun HinweisKasten(text: String) {
+    val f = TcmTheme.farben
+    GrauFlaeche {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(Icons.Outlined.Info, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(20.dp))
+            Text(text, style = Entwurf.subheadline, color = f.ink, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+/** Das eigene Mandat hinzufuegen oder wechseln, mit den Feldern des Onboardings (TCM-123). */
+@Composable
+private fun MandatFormular(
+    titel: String,
+    vorschau: MandatVorschau,
+    hinweise: List<String>,
+    aktionen: KontoAktionen,
+    zu: () -> Unit,
+    gespeichert: (String) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    // Die IBAN nicht im Saveable: Sie laege sonst im gespeicherten Zustand der App.
+    var kontoinhaber by remember { mutableStateOf(vorschau.inhaber) }
+    var iban by remember { mutableStateOf("") }
+    var bestaetigt by remember { mutableStateOf(false) }
+    var fehler by remember { mutableStateOf<String?>(null) }
+    var laeuft by remember { mutableStateOf(false) }
+    FormSeite(
+        titel,
+        geaendert = iban.isNotBlank() || bestaetigt,
+        laeuft = laeuft,
+        speichernText = titel,
+        speichernGesperrt = iban.isBlank() || kontoinhaber.isBlank() || !bestaetigt,
+        speichern = {
+            if (!laeuft) {
+                laeuft = true
+                scope.launch {
+                    val r = aktionen.erteileMandat(iban, kontoinhaber, bestaetigt)
+                    laeuft = false
+                    if (r.ok) gespeichert(r.meldung) else fehler = r.meldung
+                }
+            }
+        },
+        zu = zu,
+    ) {
+        fehler?.let { FormMeldung(it) }
+        hinweise.forEach { HinweisKasten(it) }
+        MandatFelder(vorschau, kontoinhaber, { kontoinhaber = it }, iban, { iban = it; fehler = null }, bestaetigt, { bestaetigt = it })
+    }
 }
 
 // ---- Passwort aendern -------------------------------------------------------

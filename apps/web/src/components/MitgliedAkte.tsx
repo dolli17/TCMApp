@@ -387,7 +387,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
               <p className="geld-mandat ok">SEPA-Mandat gültig</p>
             ) : (
               <>
-                <p className="geld-mandat warnung" role="note">Kein SEPA-Mandat. Ohne Mandat geht nur Überweisung.</p>
+                <p className="geld-mandat warnung" role="note">Kein SEPA-Mandat. Ohne Mandat kein Lastschrifteinzug.</p>
                 <Link className="knopf haupt breit" href={teil("bank")}>Mandat erfassen</Link>
               </>
             )}

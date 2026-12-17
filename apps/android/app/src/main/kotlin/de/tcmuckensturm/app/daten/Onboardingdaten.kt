@@ -17,7 +17,6 @@
 
 package de.tcmuckensturm.app.daten
 
-import de.tcmuckensturm.kern.Iban
 import de.tcmuckensturm.kern.MandatVorschau
 import de.tcmuckensturm.kern.MeinOnboarding
 import de.tcmuckensturm.kern.MeinProfil
@@ -189,23 +188,9 @@ class Onboardingdaten(private val client: SupabaseClient, private val handeln: H
         return schreiben("Notfallkontakt gespeichert.", "person_aendern", buildJsonObject { put("p_aenderung", aenderung) })
     }
 
-    /**
-     * Erteilt das SEPA-Mandat (mandat_erteilen). Laeuft ohne Kopf: es gilt
-     * immer fuer das angemeldete Konto, fuer Kinder zahlt der Elternteil.
-     */
-    suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean): Ergebnis {
-        if (!bestaetigt) return Ergebnis.fehler("Bitte bestätige das Mandat ausdrücklich.")
-        if (!Iban.istGueltig(iban)) return Ergebnis.fehler("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.")
-        return schreiben(
-            "Das Mandat ist erteilt.",
-            "mandat_erteilen",
-            buildJsonObject {
-                put("p_iban", Iban.normalisiert(iban))
-                put("p_inhaber", kontoinhaber.trim())
-                put("p_zustimmung", true)
-            },
-        )
-    }
+    /** Das SEPA-Mandat, wie im Konto (Kontodaten.erteileMandat). */
+    suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean): Ergebnis =
+        konto.erteileMandat(iban, kontoinhaber, bestaetigt)
 
     /** LK und nuLiga-ID, wie im Konto. */
     suspend fun speichereTennis(lk: String, nuligaId: String): Ergebnis = konto.speichereTennis(lk, nuligaId)

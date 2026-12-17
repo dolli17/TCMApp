@@ -77,7 +77,7 @@ export function BankUndMandatKarte({
         {zahler
           ? `Für ${vorname} zahlt ${zahler.name}. Eingezogen wird über dessen Mandat.`
           : finanzen.braucht_mandat
-            ? "Ohne gültiges Mandat kommen die Forderungen in keinen Einzug und müssen überwiesen werden."
+            ? "Ohne gültiges Mandat kommen die Forderungen in keinen Einzug. Das Mandat kann auch die Person selbst in ihrem Konto hinzufügen."
             : "Gerade ist nichts einzuziehen."}
       </p>
       {zahler && (

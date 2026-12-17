@@ -82,6 +82,7 @@ import de.tcmuckensturm.app.daten.OnboardingZustand
 import de.tcmuckensturm.app.start.PasswortRegeln
 import de.tcmuckensturm.app.start.PasswortTexte
 import de.tcmuckensturm.app.theme.TcmTheme
+import de.tcmuckensturm.kern.MandatVorschau
 import de.tcmuckensturm.kern.OnboardingSchrittKey
 import de.tcmuckensturm.kern.Lk
 import de.tcmuckensturm.kern.Profil
@@ -420,7 +421,7 @@ fun SchrittMandat(k: OnboardingKontext) {
     val m = k.zustand.mandat
     when {
         k.zustand.erledigt(OnboardingSchrittKey.MANDAT) -> {
-            SchrittHinweis("Für dich liegt ein SEPA-Mandat vor. Ändern kann es der Vorstand.", ok = true)
+            SchrittHinweis("Für dich liegt ein SEPA-Mandat vor. Wechseln kannst du es später im Konto.", ok = true)
             OnboardingKnoepfe(k, speichern = k.weiter)
         }
         // Eine vertretene oder minderjaehrige Person bekommt den Schritt nicht mehr (Teil 21, S8):
@@ -435,13 +436,31 @@ fun SchrittMandat(k: OnboardingKontext) {
 
 @Composable
 private fun SepaFormular(k: OnboardingKontext) {
-    val f = TcmTheme.farben
     val m = k.zustand.mandat
-    val haptik = LocalHapticFeedback.current
     var kontoinhaber by remember { mutableStateOf(m?.inhaber ?: "") }
     var iban by remember { mutableStateOf("") }
     var bestaetigt by remember { mutableStateOf(false) }
 
+    MandatFelder(m, kontoinhaber, { kontoinhaber = it }, iban, { iban = it }, bestaetigt, { bestaetigt = it })
+    OnboardingKnoepfe(k, weiterText = "Mandat erteilen") {
+        val r = k.aktionen.erteileMandat(iban, kontoinhaber, bestaetigt)
+        if (r.ok) k.weiter() else r
+    }
+}
+
+/** Kontoinhaber, IBAN, Mandatstext und Zustimmung: dieselben Felder im Onboarding und im Konto (TCM-123). */
+@Composable
+fun MandatFelder(
+    m: MandatVorschau?,
+    kontoinhaber: String,
+    kontoinhaberAendern: (String) -> Unit,
+    iban: String,
+    ibanAendern: (String) -> Unit,
+    bestaetigt: Boolean,
+    bestaetigen: (Boolean) -> Unit,
+) {
+    val f = TcmTheme.farben
+    val haptik = LocalHapticFeedback.current
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(
             Modifier
@@ -461,9 +480,9 @@ private fun SepaFormular(k: OnboardingKontext) {
                 color = f.blueInk,
             )
         }
-        RahmenFeld("Kontoinhaber", kontoinhaber, { kontoinhaber = it }, inhaltsTyp = ContentType.PersonFullName,
+        RahmenFeld("Kontoinhaber", kontoinhaber, kontoinhaberAendern, inhaltsTyp = ContentType.PersonFullName,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next))
-        RahmenFeld("IBAN", iban, { iban = it }, platzhalter = "DE…",
+        RahmenFeld("IBAN", iban, ibanAendern, platzhalter = "DE…",
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii))
         if (m?.volljaehrig == false) Fuss("Bei Kindern ist der Kontoinhaber ein Elternteil.")
 
@@ -480,7 +499,7 @@ private fun SepaFormular(k: OnboardingKontext) {
             Modifier
                 .fillMaxWidth()
                 .toggleable(bestaetigt, role = Role.Checkbox) {
-                    bestaetigt = it
+                    bestaetigen(it)
                     haptik.performHapticFeedback(HapticFeedbackType.SegmentTick)
                 }
                 .padding(vertical = 6.dp)
@@ -498,10 +517,6 @@ private fun SepaFormular(k: OnboardingKontext) {
                 Text("Als Kontoinhaber oder mit dessen Einverständnis.", style = Entwurf.footnote, color = f.muted)
             }
         }
-    }
-    OnboardingKnoepfe(k, weiterText = "Mandat erteilen") {
-        val r = k.aktionen.erteileMandat(iban, kontoinhaber, bestaetigt)
-        if (r.ok) k.weiter() else r
     }
 }
 

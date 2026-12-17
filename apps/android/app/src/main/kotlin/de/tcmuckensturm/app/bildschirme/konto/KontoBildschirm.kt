@@ -134,6 +134,8 @@ import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.ForderungZeile
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
+import de.tcmuckensturm.kern.MandatHinweis
+import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.MeinProfil
 import de.tcmuckensturm.kern.Startseite
 import de.tcmuckensturm.kern.Zeit
@@ -148,7 +150,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** Die Blaetter des Kontos. */
-enum class KontoBlatt { DATEN, NOTFALL, TENNIS, EINWILLIGUNGEN, BANK, PASSWORT, LOESCHEN }
+enum class KontoBlatt { DATEN, NOTFALL, TENNIS, EINWILLIGUNGEN, BANK, MANDAT, PASSWORT, LOESCHEN }
 
 // ---- Laden ------------------------------------------------------------------
 
@@ -205,6 +207,7 @@ class KontoModell(
             mitGetraenken = abrechnung == handeln.handelndePerson?.id,
             abrechnungAndere = eigene != null && abrechnung != null && abrechnung != eigene,
             kind = KontoLogik.kindFuerZugang(handeln.ich.value, handeln.handelndePerson),
+            ich = handeln.ich.value,
         )
     }
 
@@ -241,6 +244,7 @@ class KontoModell(
             mitGetraenken: Boolean = true,
             abrechnungAndere: Boolean = false,
             kind: de.tcmuckensturm.kern.IchPerson? = null,
+            ich: de.tcmuckensturm.kern.Ich? = null,
         ): KontoInhalt = coroutineScope {
             val profil = async { Abschnitt.von { k.profil() } }
             val forderungen = async { Abschnitt.von { k.forderungen() } }
@@ -249,6 +253,7 @@ class KontoModell(
             val mandat = async { Abschnitt.von { k.mandat() } }
             val merkmale = async { Abschnitt.von { k.merkmale() } }
             val beitrag = async { Abschnitt.von<de.tcmuckensturm.kern.MeinBeitrag?> { k.beitrag() } }
+            val vorschau = async { Abschnitt.von<de.tcmuckensturm.kern.MandatVorschau?> { k.mandatVorschau() } }
             KontoInhalt(
                 profil = profil.await(),
                 forderungen = forderungen.await(),
@@ -259,6 +264,9 @@ class KontoModell(
                 beitrag = beitrag.await(),
                 abrechnungAndere = abrechnungAndere,
                 kind = kind,
+                ichId = ich?.person?.id ?: "",
+                ichMinderjaehrig = ich?.personen.orEmpty().any { it.art == "selbst" && it.minderjaehrig },
+                vorschau = vorschau.await(),
             )
         }
     }
@@ -278,6 +286,8 @@ class KontoWege(
     val zuAbrechnung: () -> Unit = {},
     val zuFormular: (KontoBlatt) -> Unit = {},
     val zurueck: () -> Unit = {},
+    /** Das eigene Mandat hinzufuegen oder wechseln, auch aus dem Konto eines Kindes (TCM-123). */
+    val zuMandat: () -> Unit = {},
     /** Konto „Familie“: das Konto einer anderen Person oeffnen. */
     val zuFamilie: (FamilienEintrag) -> Unit = {},
     /** Gruppe "App": die Liste der Ideen (TCM-103). */
@@ -352,8 +362,8 @@ fun KontoBildschirm(
     // Zurueck auf den Tab, etwa nach einem Getraenk: die Forderungen stimmen sonst nicht mehr (B19).
     // Auf jeder Seite, auch den Unterseiten. Mit Inhalt laedt das still nach.
     LaunchedEffect(Unit) { modell.erscheinen() }
-    // "Gespeichert." zeigt die Seite unter dem Formular, nicht das Formular selbst.
-    MeldungZeigen(meldung, aktiv = seite != KontoSeite.FORMULAR, snackbar = snackbar, gemeldet = modell::gemeldet)
+    // "Gespeichert." zeigt die Seite unter dem Formular, nicht das Formular selbst. Unter dem Mandat liegt die Bankseite.
+    MeldungZeigen(meldung, aktiv = seite != KontoSeite.FORMULAR || formular == KontoBlatt.BANK, snackbar = snackbar, gemeldet = modell::gemeldet)
 
     Box(Modifier.fillMaxSize().background(TcmTheme.farben.bg)) {
         if (seite == KontoSeite.FORMULAR && formular != null) {
@@ -370,6 +380,7 @@ fun KontoBildschirm(
                 },
                 geaendert = { modell.laden(KontoModell.Art.STILL) },
                 erneut = { modell.laden(KontoModell.Art.NACHLADEN) },
+                zuMandat = if (familie == null) wege.zuMandat else null,
             )
         } else {
             TennisAktualisieren(
@@ -514,7 +525,7 @@ fun KontoAnsicht(
                     if (d == null) {
                         Ladekreis()
                     } else {
-                        AbrechnungKurz(d.forderungen, d.getraenke, nochmal, wege.zuAbrechnung)
+                        AbrechnungKurz(d.forderungen, d.getraenke, nochmal, wege.zuAbrechnung, KontoLogik.ohneMandat(d), wege.zuMandat)
                         Persoenlich(d, oeffnen, wege.zuEinstellungen)
                         ZugangKind(d, zustand.pausierenZiel, zugangPausieren)
                         if (familie.isNotEmpty()) Familie(familie, wege.zuFamilie)
@@ -549,7 +560,7 @@ fun KontoAnsicht(
                     }
                 }
                 KontoSeite.EINSTELLUNGEN -> Einstellungen(d, erscheinungsbild, oeffnen, erscheinungsbildWaehlen, push)
-                KontoSeite.ABRECHNUNG -> if (d == null) Ladekreis() else Abrechnung(d.forderungen, d.getraenke, nochmal, jetzt, KontoLogik.sepaText(d.abrechnungAndere, d.mandat, d.beitrag), KontoLogik.abrechnungFuss(d.abrechnungAndere, d.mandat), abrechnungTitel)
+                KontoSeite.ABRECHNUNG -> if (d == null) Ladekreis() else Abrechnung(d.forderungen, d.getraenke, nochmal, jetzt, KontoLogik.sepaText(d.abrechnungAndere, d.mandat, d.beitrag), KontoLogik.abrechnungFuss(d.abrechnungAndere, d.mandat), abrechnungTitel, KontoLogik.ohneMandat(d), wege.zuMandat)
                 KontoSeite.FORMULAR -> {}
             }
         }
@@ -613,13 +624,18 @@ private fun Profilkopf(profil: Abschnitt<MeinProfil?>, erneut: Erneut, aktion: (
 
 // ---- Abrechnung kurz --------------------------------------------------------
 
-/** Im Konto nur der Stand: blau, was zusammen offen ist, und "Abrechnung ansehen"; ohne Offenes eine helle Karte. */
+/**
+ * Im Konto nur der Stand: blau, was zusammen offen ist, und "Abrechnung ansehen"; ohne Offenes eine helle Karte.
+ * Rot, wenn eine Lastschrift zurueckkam oder das Mandat fehlt (TCM-123).
+ */
 @Composable
 private fun AbrechnungKurz(
     forderungen: Abschnitt<List<ForderungZeile>>,
     getraenke: Abschnitt<List<EigenesGetraenk>>,
     erneut: Erneut,
     aktion: () -> Unit,
+    ohneMandat: MandatHinweis?,
+    zuMandat: () -> Unit,
 ) {
     val f = TcmTheme.farben
     val fehler = forderungen.fehler ?: getraenke.fehler
@@ -657,44 +673,15 @@ private fun AbrechnungKurz(
             }
         }
         if (posten > 0) {
-            val einzug = KontoLogik.naechsterEinzug(offen)
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .shadow(12.dp, gross, ambientColor = f.blue.copy(alpha = 0.25f), spotColor = f.blue.copy(alpha = 0.25f))
-                    .clip(gross)
-                    .then(if (zurueck > 0) Modifier.background(f.red) else Modifier.background(Entwurf.verlauf))
-                    .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 18.dp),
-            ) {
-                Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        if (posten == 1) "Offen · 1 Posten" else "Offen · $posten Posten",
-                        style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
-                        color = f.onBrand.copy(alpha = 0.9f),
-                    )
-                    Text(
-                        Geld.formatCents(summe),
-                        style = Entwurf.schrift(40.sp, FontWeight.ExtraBold, (-1).sp).copy(fontFeatureSettings = "tnum"),
-                        color = f.onBrand,
-                        maxLines = 1,
-                    )
-                    if (einzug != null) {
-                        Text("Einzug am $einzug per Lastschrift", style = Entwurf.subheadline, color = f.onBrand.copy(alpha = 0.9f))
-                    }
-                }
-                Text(
-                    "Abrechnung ansehen",
-                    style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
-                    color = f.onBrand,
-                    modifier = Modifier
-                        .padding(top = 18.dp)
-                        .heightIn(min = 40.dp)
-                        .clip(CircleShape)
-                        .border(1.5.dp, f.onBrand.copy(alpha = 0.85f), CircleShape)
-                        .clickable(role = Role.Button, onClick = aktion)
-                        .padding(horizontal = 18.dp, vertical = 10.dp),
-                )
-            }
+            OffenKarte(
+                posten,
+                summe,
+                rot = zurueck > 0 || ohneMandat != null,
+                unterzeile = KontoLogik.naechsterEinzug(offen)?.let { "Einzug am $it per Lastschrift" },
+                ohneMandat = ohneMandat,
+                zuMandat = zuMandat,
+                zuAbrechnung = aktion,
+            )
         } else if (fehler == null) {
             // Nach einem Ladefehler waere "Nichts offen" falsch beruhigend.
             Row(
@@ -719,6 +706,74 @@ private fun AbrechnungKurz(
             }
         }
     }
+}
+
+/**
+ * Die Karte "Offen · 2 Posten" mit der Summe: blau, oder ganz rot. Fehlt das
+ * Mandat, steht statt des Einzugs der Satz dazu und, wenn die Person es selbst
+ * kann, der Knopf "Mandat hinzufügen" (Mandatregeln.mandatHinweis).
+ */
+@Composable
+private fun OffenKarte(
+    posten: Int,
+    summe: Int,
+    rot: Boolean,
+    unterzeile: String?,
+    ohneMandat: MandatHinweis?,
+    zuMandat: () -> Unit,
+    /** null auf der Abrechnung selbst. */
+    zuAbrechnung: (() -> Unit)? = null,
+) {
+    val f = TcmTheme.farben
+    val gross = RoundedCornerShape(24.dp)
+    val schatten = (if (rot) f.red else f.blue).copy(alpha = 0.25f)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .shadow(12.dp, gross, ambientColor = schatten, spotColor = schatten)
+            .clip(gross)
+            .then(if (rot) Modifier.background(f.red) else Modifier.background(Entwurf.verlauf))
+            .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 18.dp),
+    ) {
+        Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                if (posten == 1) "Offen · 1 Posten" else "Offen · $posten Posten",
+                style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
+                color = f.onBrand.copy(alpha = if (rot) 1f else 0.9f),
+            )
+            Text(
+                Geld.formatCents(summe),
+                style = Entwurf.schrift(40.sp, FontWeight.ExtraBold, (-1).sp).copy(fontFeatureSettings = "tnum"),
+                color = f.onBrand,
+                maxLines = 1,
+            )
+            if (ohneMandat != null) {
+                Text(ohneMandat.text, style = Entwurf.schrift(16.sp, FontWeight.SemiBold), color = f.onBrand)
+            } else if (unterzeile != null) {
+                Text(unterzeile, style = Entwurf.subheadline, color = f.onBrand.copy(alpha = 0.9f))
+            }
+        }
+        if (ohneMandat?.knopf == true) KartenKnopf(Mandatregeln.HINZUFUEGEN, voll = true, aktion = zuMandat)
+        if (zuAbrechnung != null) KartenKnopf("Abrechnung ansehen", voll = false, aktion = zuAbrechnung)
+    }
+}
+
+/** Knopf auf der farbigen Karte: weiss gefuellt oder nur mit Rand. */
+@Composable
+private fun KartenKnopf(titel: String, voll: Boolean, aktion: () -> Unit) {
+    val f = TcmTheme.farben
+    Text(
+        titel,
+        style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
+        color = if (voll) f.red else f.onBrand,
+        modifier = Modifier
+            .padding(top = if (voll) 16.dp else 18.dp)
+            .heightIn(min = 40.dp)
+            .clip(CircleShape)
+            .then(if (voll) Modifier.background(f.onBrand) else Modifier.border(1.5.dp, f.onBrand.copy(alpha = 0.85f), CircleShape))
+            .clickable(role = Role.Button, onClick = aktion)
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+    )
 }
 
 // ---- Persoenlich ------------------------------------------------------------
@@ -953,6 +1008,8 @@ private fun Abrechnung(
     /** Der Satz unter den Posten (KontoLogik.abrechnungFuss). */
     fuss: String,
     titel: String = "Abrechnung",
+    ohneMandat: MandatHinweis? = null,
+    zuMandat: () -> Unit = {},
 ) {
     val f = TcmTheme.farben
     val fehler = forderungen.fehler ?: getraenke.fehler
@@ -992,7 +1049,11 @@ private fun Abrechnung(
             )
         }
     } else if (posten > 0) {
-        Einzugskarte(offen, summe, zurueck)
+        if (ohneMandat != null) {
+            OffenKarte(posten, summe, rot = true, unterzeile = null, ohneMandat = ohneMandat, zuMandat = zuMandat)
+        } else {
+            Einzugskarte(offen, summe, zurueck)
+        }
         if (zurueck) {
             KontoLogik.zurueckText(KontoLogik.zurueck(offen))?.let {
                 Text(it, style = Entwurf.subheadline, color = f.ink2, modifier = Modifier.padding(horizontal = 4.dp))

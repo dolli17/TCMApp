@@ -16,6 +16,7 @@ import {
   type MeinProfil,
   type ProfilFeld,
 } from "@tcm/core";
+import { mandatErteilenRpc, type MandatEingabe } from "@/lib/mandat-erteilen";
 import { handelndePerson, handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
 import { anmeldedienst } from "@/lib/supabase/member-login";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
@@ -35,6 +36,18 @@ export interface AktionsErgebnis {
 function neuLaden(...pfade: string[]) {
   revalidatePath("/konto");
   for (const p of pfade) revalidatePath(p);
+}
+
+/**
+ * Das eigene SEPA-Mandat hinzufügen oder wechseln (TCM-123). Anders als alles
+ * andere hier gilt es immer für das angemeldete Konto: Für Kinder zahlt der
+ * Elternteil. Hat bisher jemand anderes gezahlt, endet das damit.
+ */
+export async function mandatSpeichern(d: MandatEingabe): Promise<AktionsErgebnis> {
+  const fehler = await mandatErteilenRpc(d);
+  if (fehler) return { ok: false, meldung: fehler };
+  neuLaden("/konto/bank", "/konto/abrechnung");
+  return { ok: true, meldung: "Das Mandat ist erteilt." };
 }
 
 /** Das Profil der gewählten Person, als Vergleich für profilAenderung. */

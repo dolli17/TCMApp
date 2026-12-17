@@ -137,7 +137,7 @@ class KontoLogikTest {
         assertEquals("Mandat aktiv · IBAN •••• 4321", KontoLogik.sepaText(false, Abschnitt.Wert(einMandat()), ohne))
         assertEquals("Mandat aktiv", KontoLogik.sepaText(false, Abschnitt.Wert(einMandat(ibanEnde = null)), ohne))
         // Z-m (Teil 23): ein widerrufenes oder erloschenes Mandat steht mit seiner Marke da;
-        // "Noch kein Mandat …" nur, wenn es nie eines gab.
+        // "Noch kein Mandat" nur, wenn es nie eines gab.
         val ruht = MeinMandat(mandat = einMandat().mandat!!.copy(stand = "widerrufen"))
         assertEquals("Mandat widerrufen · IBAN •••• 4321", KontoLogik.sepaText(false, Abschnitt.Wert(ruht), ohne))
         val aus = MeinMandat(mandat = einMandat(ibanEnde = null).mandat!!.copy(stand = "erloschen"))

@@ -10,6 +10,8 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -37,7 +39,10 @@ import de.tcmuckensturm.kern.IchPerson
 import de.tcmuckensturm.kern.MeinBeitrag
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
+import de.tcmuckensturm.kern.LaufendeLastschrift
 import de.tcmuckensturm.kern.Mandat
+import de.tcmuckensturm.kern.MandatVorschau
+import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.MeinMandat
 import de.tcmuckensturm.kern.MeineMitgliedschaft
 import de.tcmuckensturm.kern.MeinProfil
@@ -85,6 +90,13 @@ object KontoBeispiel {
                 zahltFuer = listOf(ZahltFuer("lena", "Lena", "Meier")),
             ),
         ),
+        ichId = "anna",
+        vorschau = Abschnitt.Wert(
+            MandatVorschau(
+                true, "TC Muckensturm e. V.", "DE98ZZZ09999999999", "Anna Meier", true,
+                "SEPA-Lastschriftmandat\n\nIch ermächtige den TC Muckensturm e. V., Zahlungen von meinem Konto mittels Lastschrift einzuziehen.",
+            ),
+        ),
         merkmale = Abschnitt.Wert(
             listOf(
                 MerkmalZeile(
@@ -117,6 +129,7 @@ object KontoBeispiel {
         override suspend fun speichereTennis(lk: String, nuligaId: String) = Ergebnis.erfolg("Gespeichert.")
         override suspend fun setzeMerkmal(code: String, option: String?, text: String?) = Ergebnis.erfolg("Gespeichert.")
         override suspend fun entferneMerkmal(code: String, option: String?) = Ergebnis.erfolg("Entfernt.")
+        override suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean) = Ergebnis.erfolg("Das Mandat ist erteilt.")
         override suspend fun passwortSpeichern(neu: String): String? = null
         override suspend fun kuendigen(grund: String?) = Ergebnis.erfolg(Kuendigung.EINGEREICHT)
         override suspend fun kuendigungZuruecknehmen() = Ergebnis.erfolg(Kuendigung.ZURUECKGENOMMEN)
@@ -150,8 +163,25 @@ object KontoBeispiel {
         beitrag = Abschnitt.Wert(MeinBeitrag("ben", zahler = BeitragsZahler("anna", "Anna", "Meier", selbst = false, hatMandat = true))),
     )
 
-    /** Ohne Mandat: der Satz aus N-d in der Abrechnung und im Blatt Bank. */
-    val ohneMandat = inhalt.copy(mandat = Abschnitt.Wert(MeinMandat(mandat = null)))
+    /** Ohne Mandat: die Karte "Offen" ist rot und fuehrt zum Mandat (TCM-123). */
+    val ohneMandat = inhalt.copy(mandat = Abschnitt.Wert(MeinMandat(mandat = null, brauchtMandat = true)))
+
+    /** Das Mandat ist gewechselt, ein Einzug laeuft noch ueber das alte. */
+    val mandatGewechselt = inhalt.copy(
+        mandat = Abschnitt.Wert(
+            MeinMandat(
+                mandat = Mandat("m2", "TCM-0077", "2026-10-29", "aktiv", null, "Anna Meier", "Volksbank Backnang", "8888"),
+                laufendeLastschriften = listOf(LaufendeLastschrift("2026-11-02", 18000, "m1", "4321")),
+            ),
+        ),
+    )
+
+    /** Vor dem Wechsel: ein Einzug laeuft ueber das bisherige Mandat. */
+    val vorWechsel = inhalt.copy(
+        mandat = Abschnitt.Wert(
+            inhalt.mandat.wert!!.copy(laufendeLastschriften = listOf(LaufendeLastschrift("2026-11-02", 18000, "m1", "4321"))),
+        ),
+    )
 
     /** Z-n (Teil 23): Bens Abrechnung mit Posten; Anna zahlt, der Satz zum Einzug ueber "dein" Mandat entfaellt. */
     val benMitPosten = benAbrechnung.copy(forderungen = inhalt.forderungen, getraenke = inhalt.getraenke)
@@ -159,7 +189,7 @@ object KontoBeispiel {
     /** Z-m (Teil 23): das eigene Mandat ist widerrufen - es steht mit seiner Marke da. */
     val mandatWiderrufen = inhalt.copy(
         mandat = Abschnitt.Wert(
-            MeinMandat(mandat = Mandat("m1", "TCM-0042", "2024-03-01", "widerrufen", "2026-11-15", "Anna Meier", "Volksbank Backnang", "4321")),
+            MeinMandat(mandat = Mandat("m1", "TCM-0042", "2024-03-01", "widerrufen", "2026-11-15", "Anna Meier", "Volksbank Backnang", "4321"), brauchtMandat = true),
         ),
     )
 
@@ -225,8 +255,8 @@ class KontoBildfotoTest {
         )
 
     @Composable
-    private fun Blatt(art: KontoBlatt, inhalt: KontoInhalt = KontoBeispiel.inhalt, zu: () -> Unit = {}) =
-        KontoBlattInhalt(art, inhalt, "anna.meier@example.com", KontoBeispiel.aktionen, zu, {}, {}, {})
+    private fun Blatt(art: KontoBlatt, inhalt: KontoInhalt = KontoBeispiel.inhalt, zu: () -> Unit = {}, zuMandat: (() -> Unit)? = {}) =
+        KontoBlattInhalt(art, inhalt, "anna.meier@example.com", KontoBeispiel.aktionen, zu, {}, {}, {}, zuMandat)
 
     @Test
     fun kontoHell() = foto("konto-hell", dunkel = false) { Seite() }
@@ -386,6 +416,68 @@ class KontoBildfotoTest {
         compose.setContent { TcmTheme(dunkel = false) { Blatt(KontoBlatt.BANK, KontoBeispiel.ohneMandat) } }
         compose.onNodeWithText(KontoLogik.MANDAT_FEHLT, substring = true).assertExists()
         compose.onNodeWithText("Gläubiger", substring = true).assertDoesNotExist()
+    }
+
+    /** TCM-123: ohne Mandat ist die Karte rot, sagt warum und fuehrt zum Mandat; ueberwiesen wird nicht. */
+    @Test
+    fun ohneMandatHell() = foto("konto-ohne-mandat-hell", dunkel = false) { Seite(KontoBeispiel.ohneMandat) }
+
+    @Test
+    fun ohneMandatDunkel() = foto("konto-ohne-mandat-dunkel", dunkel = true) { Seite(KontoBeispiel.ohneMandat, Erscheinungsbild.DUNKEL) }
+
+    @Test
+    fun abrechnungOhneMandatHell() = foto("konto-abrechnung-ohne-mandat-hell", dunkel = false) {
+        Seite(KontoBeispiel.ohneMandat, seite = KontoSeite.ABRECHNUNG)
+    }
+
+    @Test
+    fun abrechnungOhneMandatDunkel() = foto("konto-abrechnung-ohne-mandat-dunkel", dunkel = true) {
+        Seite(KontoBeispiel.ohneMandat, seite = KontoSeite.ABRECHNUNG)
+    }
+
+    @Test
+    fun mandatWechselnHell() = foto("konto-mandat-wechseln-hell", dunkel = false) { Blatt(KontoBlatt.MANDAT, KontoBeispiel.vorWechsel) }
+
+    @Test
+    fun mandatWechselnDunkel() = foto("konto-mandat-wechseln-dunkel", dunkel = true) { Blatt(KontoBlatt.MANDAT, KontoBeispiel.vorWechsel) }
+
+    @Test
+    fun bankNachWechselHell() = foto("konto-bank-gewechselt-hell", dunkel = false) { Blatt(KontoBlatt.BANK, KontoBeispiel.mandatGewechselt) }
+
+    @Test
+    fun roteKarteFuehrtZumMandat() {
+        var mandat = 0
+        compose.setContent {
+            TcmTheme(dunkel = false) { Seite(KontoBeispiel.ohneMandat, wege = KontoWege(zuMandat = { mandat++ })) }
+        }
+        compose.onNodeWithText(Mandatregeln.KEIN_MANDAT, substring = true).assertExists()
+        compose.onNodeWithText("überweis", substring = true, ignoreCase = true).assertDoesNotExist()
+        compose.onNodeWithText(Mandatregeln.HINZUFUEGEN).performClick()
+        assertEquals(1, mandat)
+    }
+
+    @Test
+    fun bankseiteFuehrtZumFormular() {
+        var mandat = 0
+        compose.setContent { TcmTheme(dunkel = false) { Blatt(KontoBlatt.BANK, zuMandat = { mandat++ }) } }
+        compose.onNodeWithText(Mandatregeln.WECHSELN).performClick()
+        assertEquals(1, mandat)
+    }
+
+    @Test
+    fun bankImKontoDesKindesOhneKnopf() {
+        compose.setContent { TcmTheme(dunkel = false) { Blatt(KontoBlatt.BANK, zuMandat = null) } }
+        compose.onNodeWithText(Mandatregeln.WECHSELN).assertDoesNotExist()
+        compose.onNodeWithText(KontoLogik.MANDAT_EIGENES).assertExists()
+    }
+
+    @Test
+    fun wechselNenntLaufendeEinzuege() {
+        compose.setContent { TcmTheme(dunkel = false) { Blatt(KontoBlatt.MANDAT, KontoBeispiel.vorWechsel) } }
+        compose.onNodeWithText("Laufende Einzüge werden noch über dein bisheriges Mandat abgerechnet", substring = true).assertExists()
+        compose.onNodeWithText(KontoLogik.MANDAT_ERSETZT).assertExists()
+        // Erst mit IBAN und Zustimmung.
+        compose.onNode(hasText(Mandatregeln.WECHSELN) and hasClickAction()).assertIsNotEnabled()
     }
 
     /** Reihenfolge wie in iOS; Profilzeile, Abrechnung und Arbeitsdienst fuehren weiter. */

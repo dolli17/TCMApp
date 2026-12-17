@@ -108,6 +108,7 @@ private fun wege(nav: NavHostController): KontoWege {
         zuFormular = { nav.navigate(KontoFormular(it.name)) { launchSingleTop = true } },
         zuAbrechnung = { nav.navigate(KontoAbrechnung) { launchSingleTop = true } },
         zurueck = { nav.popBackStack() },
+        zuMandat = { zuMandat(nav) },
         zuFamilie = { nav.navigate(KontoFamilie(it.id, it.nurAbrechnung)) { launchSingleTop = true } },
         zuIdeen = { nav.navigate(KontoIdeen) { launchSingleTop = true } },
     )
@@ -120,5 +121,9 @@ private fun familienWege(nav: NavHostController, id: String): KontoWege {
         zuFormular = { nav.navigate(KontoFamilieFormular(id, it.name)) { launchSingleTop = true } },
         zuAbrechnung = { nav.navigate(KontoFamilieAbrechnung(id)) { launchSingleTop = true } },
         zurueck = { nav.popBackStack() },
+        zuMandat = { zuMandat(nav) },
     )
 }
+
+/** Immer das eigene Konto mit dem Modell von KontoStart: Fuer ein Kind zahlt das Mandat des Elternteils. */
+private fun zuMandat(nav: NavHostController) = nav.navigate(KontoFormular(KontoBlatt.MANDAT.name)) { launchSingleTop = true }
