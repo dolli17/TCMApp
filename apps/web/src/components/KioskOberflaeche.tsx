@@ -86,6 +86,7 @@ export function KioskOberflaeche({
   const [laeuft, setLaeuft] = useState(false);
   const suchfeld = useRef<HTMLInputElement>(null);
   const [kasseOffen, setKasseOffen] = useState(false);
+  const fertig = meldung?.ok === true;
   const schritt = !gewaehlt ? "wer" : kasseOffen ? "kasse" : "was";
   const getraenkeBereich = useRef<HTMLElement>(null);
   const kassenTitel = useRef<HTMLHeadingElement>(null);
@@ -93,7 +94,7 @@ export function KioskOberflaeche({
   // Erst nach dem Einblenden fokussieren. Am großen Schirm bleibt der
   // Fokus beim gewählten Namen, damit man dort weiter suchen kann.
   useEffect(() => {
-    if (meldung?.ok) return;
+    if (fertig) return;
     const schmal = window.matchMedia("(width < 1024px)");
     const ziel = schritt === "wer" ? suchfeld : schritt === "was" ? getraenkeBereich : kassenTitel;
     if (schritt === "wer" || schmal.matches) ziel.current?.focus();
@@ -105,7 +106,7 @@ export function KioskOberflaeche({
     }
     schmal.addEventListener("change", fokusPruefen);
     return () => schmal.removeEventListener("change", fokusPruefen);
-  }, [schritt, meldung?.ok]);
+  }, [schritt, fertig]);
 
   const druck = useRef<{ id: string; timer: ReturnType<typeof setTimeout>; lang: boolean } | null>(null);
   /** Laeuft, solange nach einer Buchung die Bestaetigung steht. */
