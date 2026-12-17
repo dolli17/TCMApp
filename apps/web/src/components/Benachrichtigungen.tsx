@@ -77,6 +77,9 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
     });
   }
 
+  // Der Name des Knopfs nennt dieselbe Zahl, die man sieht (axe label-content-name-mismatch).
+  const zahl = zaehler > 9 ? "9+" : String(zaehler);
+
   return (
     <>
       <button
@@ -84,7 +87,7 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
         className="glocke"
         onClick={oeffnen}
         aria-label={
-          zaehler > 0 ? `Benachrichtigungen, ${zaehler} ungelesen` : "Benachrichtigungen"
+          zaehler > 0 ? `Benachrichtigungen, ${zahl} ungelesen` : "Benachrichtigungen"
         }
       >
         <svg viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true" focusable="false">
@@ -97,8 +100,7 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
           />
         </svg>
         <span className="glocke-text">{label}</span>
-        {/* Die Zahl steht schon im Namen des Knopfs; „9+“ widerspräche ihm (axe label-content-name-mismatch). */}
-        {zaehler > 0 && <span className="glocke-zahl tnum" aria-hidden="true">{zaehler > 9 ? "9+" : zaehler}</span>}
+        {zaehler > 0 && <span className="glocke-zahl tnum">{zahl}</span>}
       </button>
 
       {offen && (
