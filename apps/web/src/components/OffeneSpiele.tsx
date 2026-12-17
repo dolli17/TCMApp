@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { bookingActions, offenesSpielText, partnerFilterAusZeile, partnerFilterText } from "@tcm/core";
+import { bookingActions, dayLabel, offenesSpielText, partnerFilterAusZeile, partnerFilterText } from "@tcm/core";
 import { mitspielen } from "@/app/plan/aktionen";
 import { Leerzustand } from "@/components/Leerzustand";
-import { Avatare, LANGDATUM, UHR, relativerTag } from "./SpielKarteTeile";
+import { Avatare, LANGDATUM, UHR } from "./SpielKarteTeile";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 import type { BuchbarePerson } from "@/components/Belegungsplan";
 
@@ -99,9 +99,8 @@ export function OffeneSpiele({
                 <div className="wann">
                   <b className="dpl tnum">
                     <span className="sr-only">{LANGDATUM.format(von)}, </span>
-                    <span aria-hidden="true">{relativerTag(von, new Date(jetzt), true)}, </span>
-                    {UHR.format(von)}
-                    <span className="sr-only"> bis {UHR.format(bis)}</span>
+                    <span aria-hidden="true">{dayLabel(s.beginn, new Date(jetzt))}</span>
+                    <time dateTime={s.beginn}>{UHR.format(von)} – {UHR.format(bis)}</time>
                   </b>
                   <small>{s.platz_name ?? "Platz"} · {s.art_name}</small>
                 </div>
@@ -123,7 +122,11 @@ export function OffeneSpiele({
                 <strong>{text.kopf}</strong>
                 {text.dabei && <span className="sr-only">{text.dabei}</span>}
                 {s.bin_dabei || eigenes ? (
-                  <span className="dein-marker">{s.dabeiFuer ? `${s.dabeiFuer.vorname} ist dabei` : "Du bist dabei"}</span>
+                  <span className="dein-marker">
+                    {eigenes
+                      ? s.dabeiFuer ? `Spiel von ${s.dabeiFuer.vorname}` : "Dein Spiel"
+                      : s.dabeiFuer ? `${s.dabeiFuer.vorname} ist dabei` : "Du bist dabei"}
+                  </span>
                 ) : !darf.join ? null : personen.length > 1 ? (
                   <span className="mitspielen-fuer" role="group" aria-label="Mitspielen für">
                     <span aria-hidden="true">Mitspielen:</span>

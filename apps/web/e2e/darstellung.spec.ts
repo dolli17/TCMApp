@@ -81,6 +81,34 @@ test.describe("Anmeldeseiten", () => {
 });
 
 test.describe("Layout", () => {
+  test("Plätze bei 768 px: Glocke, alle Nummern und ausreichend große Startzeiten", async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 900 });
+    await anmelden(page);
+    await page.goto(`/plan?tag=${morgen()}`);
+    await expect(page.locator(".glocke")).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(768);
+    const nummern = page.locator(".spalten-kopf .kurz");
+    await expect(nummern).toHaveCount(8);
+    await expect(nummern.last()).toHaveText("8");
+    await expect(nummern.last()).toBeInViewport({ ratio: 1 });
+    const zeit = await freieStunde(page, "Platz 8", "11:00").boundingBox();
+    expect(zeit!.width).toBeGreaterThanOrEqual(44);
+    expect(zeit!.height).toBeGreaterThanOrEqual(44);
+  });
+
+  test("Heute scrollt nur das Raster zur Uhrzeit und behält den Fokus außerhalb", async ({ page }) => {
+    await anmelden(page);
+    await page.goto("/plan");
+    const raster = page.locator(".raster-scroller");
+    const jetzt = raster.locator(".jetzt-linie");
+    if (await jetzt.count()) await expect(jetzt).toBeInViewport();
+    await expect(page.locator(".plan-segmente")).toBeInViewport();
+    await expect(raster).not.toBeFocused();
+    expect(await raster.evaluate((el) => el.contains(document.activeElement))).toBe(false);
+    await page.goto(`/plan?tag=${morgen()}`);
+    expect(await raster.evaluate((el) => el.scrollTop)).toBe(0);
+  });
+
   // "/" ist Home - mit wischbaren Reihen bis an den Rand besonders anfaellig.
   const SEITEN = ["/", "/plan", "/plan/spiele", "/verein/getraenke", "/verein/veranstaltungen", "/verein/arbeitsdienst", "/konto", "/konto/profil", "/konto/abrechnung", "/konto/daten", "/konto/tennis"];
 
@@ -495,6 +523,10 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       await expect(aktionen.getByRole("link", { name: "Platz buchen" })).toBeVisible();
       await expect(aktionen.getByRole("link", { name: "Getränk eintragen" })).toBeVisible();
 
+      await expect(page.locator(".termin-leer a")).toHaveCount(0);
+      for (const zeit of await page.locator(".offen-zeile time").all()) {
+        await expect(zeit).toHaveText(/(Heute|Morgen|[A-Za-z]+tag|Mittwoch).*\d{2}:\d{2}/);
+      }
       expect(await page.locator(".frei-reihe a").count()).toBeLessThanOrEqual(6);
       // Sind mehr als sechs frei, führt „Alle N anzeigen“ zur Belegung.
       // allTextContents wartet nicht: am Abend ist nichts frei und der Zusatz fehlt.
@@ -569,8 +601,13 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       await anmelden(page);
       await page.goto(`/plan?tag=${morgen()}`);
       const kopf = page.locator(".raster-kopf-huelle");
-      await page.mouse.wheel(0, 900);
-      await expect.poll(async () => (await kopf.boundingBox())!.y).toBeLessThan(2);
+      const oben = (await kopf.boundingBox())!.y;
+      const wegNachUnten = await page.locator(".raster-scroller").evaluate((el) => {
+        el.scrollTop = 900;
+        return el.scrollTop;
+      });
+      expect(wegNachUnten).toBeGreaterThan(0);
+      expect((await kopf.boundingBox())!.y).toBe(oben);
     });
 
     test("Buchungsblatt wie im Board: Kicker, Zeit groß, Schließen rechts, „Platz N buchen“ unten", async ({ page }) => {
@@ -579,6 +616,7 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       const fenster = await waehleUndBuche(page, page.locator(".plan-raster button.frei-slot").first());
       const kopf = fenster.locator(".blatt-kopf");
       await expect(kopf.locator(".blatt-kicker")).toHaveText("Neue Buchung");
+      await expect(kopf.locator(".blatt-ort")).toContainText("Morgen");
       await expect(kopf.locator("h2")).toHaveText(/^\d{2}:\d{2} – \d{2}:\d{2}$/);
       const zu = kopf.getByRole("button", { name: "Schließen" });
       const [knopf, kopfBox] = await Promise.all([zu.boundingBox(), kopf.boundingBox()]);
@@ -766,9 +804,13 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       expect(Math.abs(spalte1 - (await page.locator(".raster .spalten-kopf").first().boundingBox())!.x)).toBeLessThan(2);
 
       // Senkrecht scrollen: der Kopf bleibt oben stehen.
-      await page.mouse.move(160, 400);
-      await page.mouse.wheel(0, 900);
-      await expect.poll(async () => (await kopf.boundingBox())!.y).toBeLessThan(2);
+      const oben = (await kopf.boundingBox())!.y;
+      const wegNachUnten = await page.locator(".raster-scroller").evaluate((el) => {
+        el.scrollTop = 900;
+        return el.scrollTop;
+      });
+      expect(wegNachUnten).toBeGreaterThan(0);
+      expect((await kopf.boundingBox())!.y).toBe(oben);
 
       // Die Seite selbst scrollt nicht waagerecht.
       const ueberbreite = await page.evaluate(

@@ -164,6 +164,16 @@ global auf Elemente.
 
 ## 8. Entschieden
 
+- **17.12.2026 (Start und Plätze)** Die beiden Schnellaktionen stehen gleichwertig
+  nebeneinander. „Jetzt frei“ zeigt eine wischbare Reihe mit Randverläufen.
+  Passt erst später eine Buchung, nennt Start die nächste Lücke im Tagesplan.
+  Ist der Tag voll, führt „Morgen ansehen“ zur Belegung, sofern der Vorlauf reicht.
+  Im Mitgliederbereich scrollt nur das Zeitraster beim Aufrufen von heute zur
+  Uhrzeit. Der Fokus bleibt stehen. Platznummern und Zeitspalte bleiben beim
+  Scrollen sichtbar, jede Startzeit hat mindestens 44 × 44 px. Die Verwaltung
+  behält ihr eigenes Raster. Gold kennzeichnet eigene Termine, offene Spiele
+  nennen Tag und Zeitspanne.
+
 - **04.12.2026:** Das Web am Telefon folgt der iOS-App; es gibt keine eigenen
   Entwürfe für schmale Bildschirme.
 - **06.12.2026:** Verwaltung am Telefon gesperrt außer Plätze.
