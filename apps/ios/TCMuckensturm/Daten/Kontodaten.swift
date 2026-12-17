@@ -4,7 +4,8 @@
  * Wie daten/Kontodaten.kt der Android-App, nur ueber RPCs
  * (docs/native/app-api.md, Abschnitt Konto): mein_profil und person_aendern
  * fuer Stammdaten, Notfallkontakt und Tennis; meine_merkmale,
- * merkmal_setzen/entfernen; mein_mandat, meine_forderungen, mein_beitrag,
+ * merkmal_setzen/entfernen; mein_mandat, mandat_vorschau, mandat_erteilen,
+ * meine_forderungen, mein_beitrag,
  * meine_lastschriften; kuendigen, kuendigung_zuruecknehmen,
  * konto_loeschen_pruefen und konto_loeschen. Die jsonb-Antworten liest der
  * Kern (Profil, Abrechnung), ohne zu werfen. Den Kopf x-tcm-person setzt
@@ -125,6 +126,27 @@ struct Kontodaten: Sendable {
     /// Das eigene Mandat; ohne Kopf (Kinder zahlen ueber das Mandat des Elternteils).
     func mandat() async throws -> MeinMandat {
         Abrechnung.meinMandatLesen(try await rpc.json("mein_mandat"))
+    }
+
+    /// Was zum eigenen Mandat geht, mit dem Mandatstext; ohne Kopf.
+    func mandatVorschau() async throws -> MandatVorschau {
+        Onboarding.mandatVorschauLesen(try await rpc.json("mandat_vorschau"))
+    }
+
+    /**
+     * Erteilt das SEPA-Mandat (mandat_erteilen), im Onboarding wie im Konto
+     * (TCM-123); ein bisheriges widerruft die Datenbank dabei. Laeuft ohne
+     * Kopf: es gilt immer fuer das angemeldete Konto, fuer Kinder zahlt der
+     * Elternteil.
+     */
+    func erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Bool) async -> Ergebnis {
+        if !bestaetigt { return .fehler("Bitte bestätige das Mandat ausdrücklich.") }
+        if !Iban.istGueltig(iban) { return .fehler("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.") }
+        return await schreiben("Das Mandat ist erteilt.", "mandat_erteilen", [
+            "p_iban": .string(Iban.normalisiert(iban)),
+            "p_inhaber": .string(kontoinhaber.trimmingCharacters(in: .whitespacesAndNewlines)),
+            "p_zustimmung": .bool(true),
+        ])
     }
 
     func lastschriften() async throws -> [MeineLastschrift] {

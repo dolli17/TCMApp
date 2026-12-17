@@ -24,7 +24,7 @@
 import SwiftUI
 
 enum KontoBlatt: String, Identifiable, Hashable, Sendable {
-    case daten, notfall, tennis, einwilligungen, bank, passwort, loeschen
+    case daten, notfall, tennis, einwilligungen, bank, mandat, passwort, loeschen
     var id: String { rawValue }
 }
 
@@ -124,7 +124,10 @@ struct KontoBildschirm: View {
                                 }
                                 .id(kind.id)
                             }
-                            AbrechnungKurzKarte(forderungen: d.forderungen, getraenke: d.getraenke, erneut: erneut) {
+                            AbrechnungKurzKarte(
+                                forderungen: d.forderungen, getraenke: d.getraenke, erneut: erneut,
+                                ohneMandat: KontoLogik.ohneMandat(d), zuMandat: zuMandat
+                            ) {
                                 gehe(.abrechnung)
                             }
                             persoenlich(d)
@@ -167,7 +170,7 @@ struct KontoBildschirm: View {
                 case .abrechnung: abrechnungSeite
                 case .ideen: IdeenBildschirm()
                 case let .blatt(art):
-                    KontoBlattInhalt(art: art, inhalt: inhalt, zu: { zurueck() }) { text in
+                    KontoBlattInhalt(art: art, inhalt: inhalt, zuMandat: zuMandat, zu: { zurueck() }) { text in
                         zurueck()
                         meldung = text
                         Task { await laden(.still) }
@@ -254,6 +257,16 @@ struct KontoBildschirm: View {
         if familie != nil { eigenerPfad.append(ziel) } else { zustand.pfad.append(ziel) }
     }
 
+    /**
+     * Das eigene Mandat hinzufuegen oder wechseln (TCM-123). Immer im eigenen
+     * Konto: Fuer ein Kind zahlt das Mandat des Elternteils, die Seite der
+     * Familie schliesst deshalb.
+     */
+    private func zuMandat() {
+        zustand.pfad.append(.blatt(.mandat))
+        if familie != nil { schliessen() }
+    }
+
     // MARK: - Einstellungen
 
     @ViewBuilder private var einstellungenSeite: some View {
@@ -313,6 +326,7 @@ struct KontoBildschirm: View {
                         forderungen: d.forderungen, getraenke: d.getraenke,
                         sepa: KontoLogik.abrechnungSepa(eigene: !anderePerson, mandat: d.mandat, beitrag: d.beitrag),
                         fuss: KontoLogik.abrechnungFuss(eigene: !anderePerson, mandat: d.mandat),
+                        ohneMandat: KontoLogik.ohneMandat(d), zuMandat: zuMandat,
                         erneut: erneut
                     )
                         .padding(.horizontal, Entwurf.rand)
@@ -389,6 +403,7 @@ struct KontoBildschirm: View {
                 sepa: KontoLogik.abrechnungSepa(eigene: false, mandat: d.mandat, beitrag: d.beitrag),
                 fuss: KontoLogik.abrechnungFuss(eigene: false, mandat: d.mandat),
                 titel: FamilienLogik.seitenTitel(f),
+                ohneMandat: KontoLogik.ohneMandat(d), zuMandat: zuMandat,
                 erneut: erneut
             )
         }
@@ -429,8 +444,12 @@ struct KontoBildschirm: View {
         if art == .nachladen { aktualisiert = true }
         if art != .still { meldung = nil }
         let h = handeln
-        inhalt = await Self.lade(Kontodaten(rpc), Startdaten(rpc),
-                                 mitGetraenken: h.abrechnungsPerson?.id == h.handelndePerson?.id)
+        var neu = await Self.lade(Kontodaten(rpc), Startdaten(rpc),
+                                  mitGetraenken: h.abrechnungsPerson?.id == h.handelndePerson?.id)
+        neu.abrechnungAndere = anderePerson
+        neu.ichId = h.ich?.person?.id ?? ""
+        neu.ichMinderjaehrig = h.ich?.personen.contains { $0.art == "selbst" && $0.minderjaehrig } ?? false
+        inhalt = neu
         laedt = false
         aktualisiert = false
     }
@@ -438,15 +457,16 @@ struct KontoBildschirm: View {
     /// - Parameter mitGetraenken: meine_entnahmen liest nur fuer die handelnde Person. Ist die
     ///   Abrechnung einer Person gewaehlt, fuer die man nur zahlt, fehlen die Getraenke (wie Android und Web).
     nonisolated static func lade(_ k: Kontodaten, _ s: Startdaten, mitGetraenken: Bool = true) async -> KontoInhalt {
-        // Ohne `async let`: sieben davon brechen im optimierten Build ab (Daten/Gleichzeitig.swift, TCM-107).
-        let (profil, forderungen, getraenke, dienst, mandat, merkmale, beitrag) = await gleichzeitig(
+        // Ohne `async let`: mehrere davon brechen im optimierten Build ab (Daten/Gleichzeitig.swift, TCM-107).
+        let (profil, forderungen, getraenke, dienst, mandat, merkmale, beitrag, vorschau) = await gleichzeitig(
             { await Abschnitt.von { try await k.profil() } },
             { await Abschnitt.von { try await k.forderungen() } },
             { await Abschnitt.von { mitGetraenken ? try await s.eigeneGetraenke() : [] } },
             { await Abschnitt.von { try await s.arbeitsdienst() } },
             { await Abschnitt.von { try await k.mandat() } },
             { await Abschnitt.von { try await k.merkmale() } },
-            { await Abschnitt.von { try await k.beitrag() } }
+            { await Abschnitt.von { try await k.beitrag() } },
+            { await Abschnitt.von { try await k.mandatVorschau() } }
         )
         return KontoInhalt(
             profil: profil.map { Optional($0) },
@@ -455,7 +475,8 @@ struct KontoBildschirm: View {
             dienst: dienst,
             mandat: mandat.map { Optional($0) },
             merkmale: merkmale,
-            beitrag: beitrag.map { Optional($0) }
+            beitrag: beitrag.map { Optional($0) },
+            vorschau: vorschau.map { Optional($0) }
         )
     }
 }
@@ -585,10 +606,13 @@ private struct Profilkopf: View {
 // MARK: - Abrechnung
 
 /// Im Konto nur der Stand: blau, was zusammen offen ist, und "Abrechnung ansehen"; ohne Offenes eine helle Karte.
+/// Rot, wenn eine Lastschrift zurueckkam oder das Mandat fehlt (TCM-123).
 private struct AbrechnungKurzKarte: View {
     let forderungen: Abschnitt<[ForderungZeile]>
     let getraenke: Abschnitt<[EigenesGetraenk]>
     let erneut: Erneut
+    let ohneMandat: MandatHinweis?
+    let zuMandat: () -> Void
     let aktion: () -> Void
 
     var body: some View {
@@ -630,43 +654,11 @@ private struct AbrechnungKurzKarte: View {
                 .buttonStyle(.plain)
             }
             if posten > 0 {
-                VStack(alignment: .leading, spacing: 4) {
-                  VStack(alignment: .leading, spacing: 4) {
-                    Text(posten == 1 ? "Offen · 1 Posten" : "Offen · \(posten) Posten")
-                        .font(.subheadline.weight(.semibold))
-                        .opacity(0.9)
-                    Text(Geld.formatCents(summe))
-                        .font(.system(size: 40, weight: .heavy))
-                        .tracking(-1)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                    if let einzug = KontoLogik.naechsterEinzug(offen) {
-                        Text("Einzug am \(einzug) per Lastschrift").font(.subheadline).opacity(0.9)
-                    }
-                  }
-                  .accessibilityElement(children: .combine)
-                    Button(action: aktion) {
-                        Text("Abrechnung ansehen")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 18)
-                            .frame(minHeight: 40)
-                            .overlay(Capsule().strokeBorder(Farbe.onBrand.opacity(0.85), lineWidth: 1.5))
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.top, 14)
-                }
-                .foregroundStyle(Farbe.onBrand)
-                .padding(.horizontal, 20)
-                .padding(.top, 20)
-                .padding(.bottom, 18)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background {
-                    let form = RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    if zurueck > 0 { form.fill(Farbe.red) } else { form.fill(Entwurf.verlauf) }
-                }
-                .shadow(color: Farbe.blue.opacity(0.25), radius: 12, y: 10)
+                OffenKarte(
+                    posten: posten, summe: summe, rot: zurueck > 0 || ohneMandat != nil,
+                    unterzeile: KontoLogik.naechsterEinzug(offen).map { "Einzug am \($0) per Lastschrift" },
+                    ohneMandat: ohneMandat, zuMandat: zuMandat, zuAbrechnung: aktion
+                )
             } else if fehler == nil {
                 // Nach einem Ladefehler waere "Nichts offen" falsch beruhigend.
                 Button(action: aktion) {
@@ -697,6 +689,72 @@ private struct AbrechnungKurzKarte: View {
 }
 
 /**
+ * Die Karte "Offen · 2 Posten" mit der Summe: blau, oder ganz rot. Fehlt das
+ * Mandat, steht statt des Einzugs der Satz dazu und, wenn die Person es selbst
+ * kann, der Knopf "Mandat hinzufügen" (Mandatregeln.mandatHinweis).
+ */
+private struct OffenKarte: View {
+    let posten: Int
+    let summe: Int
+    let rot: Bool
+    var unterzeile: String?
+    let ohneMandat: MandatHinweis?
+    let zuMandat: () -> Void
+    /// nil auf der Abrechnung selbst.
+    var zuAbrechnung: (() -> Void)?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(posten == 1 ? "Offen · 1 Posten" : "Offen · \(posten) Posten")
+                    .font(.subheadline.weight(.semibold))
+                    .opacity(rot ? 1 : 0.9)
+                Text(Geld.formatCents(summe))
+                    .font(.system(size: 40, weight: .heavy))
+                    .tracking(-1)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                if let ohneMandat {
+                    Text(ohneMandat.text).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                } else if let unterzeile {
+                    Text(unterzeile).font(.subheadline).opacity(0.9)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            if ohneMandat?.knopf == true { knopf(Mandatregeln.hinzufuegen, voll: true, aktion: zuMandat) }
+            if let zuAbrechnung { knopf("Abrechnung ansehen", voll: false, aktion: zuAbrechnung) }
+        }
+        .foregroundStyle(Farbe.onBrand)
+        .padding(.horizontal, 20)
+        .padding(.top, 20)
+        .padding(.bottom, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            let form = RoundedRectangle(cornerRadius: 24, style: .continuous)
+            if rot { form.fill(Farbe.red) } else { form.fill(Entwurf.verlauf) }
+        }
+        .shadow(color: (rot ? Farbe.red : Farbe.blue).opacity(0.25), radius: 12, y: 10)
+    }
+
+    /// Knopf auf der farbigen Karte: weiss gefuellt oder nur mit Rand.
+    private func knopf(_ titel: String, voll: Bool, aktion: @escaping () -> Void) -> some View {
+        Button(action: aktion) {
+            Text(titel)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(voll ? Farbe.red : Farbe.onBrand)
+                .padding(.horizontal, 18)
+                .frame(minHeight: 40)
+                .background { if voll { Capsule().fill(Farbe.onBrand) } }
+                .overlay { if !voll { Capsule().strokeBorder(Farbe.onBrand.opacity(0.85), lineWidth: 1.5) } }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, voll ? 12 : 10)
+    }
+}
+
+/**
  * Die Abrechnung wie im Entwurf: gross der Titel, eine Karte mit dem naechsten
  * Einzug und den Stufen Angekuendigt, Einzug, Bezahlt, darunter die Posten mit
  * Datumskachel. Der laufende Getraenkemonat steht als Normalfall da ("läuft
@@ -711,6 +769,9 @@ private struct AbrechnungSeite: View {
     var fuss: String = KontoLogik.abrechnungFuss(eigene: true, mandat: nil)
     /// Der grosse Titel; fuer eine Person, fuer die man nur zahlt, „Abrechnung von Pia“.
     var titel = "Abrechnung"
+    /// Fehlt das Mandat: die rote Karte statt "Nächster Einzug" (KontoLogik.ohneMandat).
+    var ohneMandat: MandatHinweis?
+    var zuMandat: () -> Void = {}
     let erneut: Erneut
 
     var body: some View {
@@ -768,7 +829,11 @@ private struct AbrechnungSeite: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 80)
             } else if posten > 0 {
-                Einzugskarte(offen: offen, summe: summe, zurueck: zurueck)
+                if let ohneMandat {
+                    OffenKarte(posten: posten, summe: summe, rot: true, ohneMandat: ohneMandat, zuMandat: zuMandat)
+                } else {
+                    Einzugskarte(offen: offen, summe: summe, zurueck: zurueck)
+                }
                 if zurueck, let text = KontoLogik.zurueckText(KontoLogik.zurueck(offen)) {
                     Text(text).font(.subheadline).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
                 }
