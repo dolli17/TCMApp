@@ -19,7 +19,7 @@ import {
   oeffneFreieStunde,
   tagIn,
   waehleUndBuche,
-  ZAHLERIN,
+  EINZUG_PERSON,
   erfolgIn, gebuchtFertig } from "./hilfen";
 import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
 import { alsKonto } from "./verwaltung-hilfen";
@@ -485,7 +485,7 @@ test.describe("Berechtigungen", () => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/finanzen?abschnitt=beitraege");
     await expect(page.getByRole("heading", { name: /Beitragslauf/ }).first()).toBeVisible();
-    // Die Mandatslage steht als Kachel: Zahler ohne Mandat, deren Beiträge warten.
+    // Die Mandatslage steht als Kachel: Personen ohne Mandat, deren Beiträge warten.
     // (Die Gläubigerdaten setzt der Seed, ein Hinweis darauf erscheint deshalb nicht.)
     await expect(page.getByText("Ohne Mandat", { exact: true })).toBeVisible();
   });
@@ -1390,7 +1390,7 @@ test.describe("Verwaltung", () => {
     await page.goto("/admin/finanzen?abschnitt=forderungen");
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
     const fenster = page.locator("dialog.fenster");
-    await fenster.getByLabel("Person").fill(ZAHLERIN);
+    await fenster.getByLabel("Person").fill(EINZUG_PERSON);
     await fenster.getByLabel("Art").selectOption("sonstiges");
     await fenster.getByLabel("Betrag in Euro").fill("12,50");
     await fenster.getByLabel("Beschreibung").fill("ZZTest Sonstiges Einzug");
@@ -1418,7 +1418,7 @@ test.describe("Verwaltung", () => {
 
     // Bis zur Datei lässt sich eine Lastschrift verwerfen; die Forderung ist dann
     // wieder offen. War es die letzte, bricht die Datenbank den Einzug ab.
-    await page.getByRole("button", { name: `${ZAHLERIN}: Lastschrift verwerfen` }).click();
+    await page.getByRole("button", { name: `${EINZUG_PERSON}: Lastschrift verwerfen` }).click();
     await page.locator("dialog.fenster").getByRole("button", { name: "Lastschrift verwerfen" }).click();
     await expect(page.locator(".hinweis.erfolg").last()).toContainText("wieder offen", { timeout: 20_000 });
     await expect(page.locator(".lauf-arten .statusmarke")).toHaveText("Abgebrochen", { timeout: 20_000 });
@@ -1431,7 +1431,7 @@ test.describe("Verwaltung", () => {
     await page.goto("/admin/finanzen?abschnitt=forderungen");
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
     const fenster = page.locator("dialog.fenster");
-    await fenster.getByLabel("Person").fill(ZAHLERIN);
+    await fenster.getByLabel("Person").fill(EINZUG_PERSON);
     await fenster.getByLabel("Art").selectOption("sonstiges");
     await fenster.getByLabel("Betrag in Euro").fill("13,70");
     await fenster.getByLabel("Beschreibung").fill(beschreibung);
@@ -1476,7 +1476,7 @@ test.describe("Verwaltung", () => {
     await page.goto("/admin/finanzen?abschnitt=forderungen");
     await page.getByRole("button", { name: /Forderung anlegen/ }).first().click();
     const fenster = page.locator("dialog.fenster");
-    await fenster.getByLabel("Person").fill(ZAHLERIN);
+    await fenster.getByLabel("Person").fill(EINZUG_PERSON);
     await fenster.getByLabel("Art").selectOption("sonstiges");
     await fenster.getByLabel("Betrag in Euro").fill("7,50");
     await fenster.getByLabel("Beschreibung").fill("ZZTest Sonstiges Rückfrage");
@@ -1530,7 +1530,7 @@ test.describe("Verwaltung", () => {
     await expect(page.getByText("Danach schließt sich der Einzug von selbst ab")).toBeVisible();
 
     // Rückgaben lassen sich erfassen; das gibt die Forderung auch wieder frei
-    await page.getByRole("button", { name: `${ZAHLERIN}: Rückgabe erfassen` }).first().click();
+    await page.getByRole("button", { name: `${EINZUG_PERSON}: Rückgabe erfassen` }).first().click();
     const blatt = page.getByRole("dialog", { name: "Rückgabe erfassen" });
     await blatt.getByLabel("Grund der Rückgabe").fill("ZZTest Konto nicht gedeckt");
     await blatt.getByRole("button", { name: "Rückgabe erfassen" }).click();

@@ -6,7 +6,7 @@ import { gefahrenzone, mitgliedAnlegen, mitgliedLoeschen } from "./verwaltung-hi
 /**
  * Abläufe der Mitgliederverwaltung, die mitglieder.spec nicht abdeckt: ein
  * Papiermandat erfassen und widerrufen, den Zugang sperren, das Konto löschen,
- * Kündigung bestätigen, Rollen und Zahler, Spam bei den Anträgen.
+ * Kündigung bestätigen, Rollen, Spam bei den Anträgen.
  *
  * Archivieren, Mannschaften und Trainer gibt es im neuen Modell nicht mehr:
  * Wer austritt, hat eine beendete Mitgliedschaft; Trainer ist eine
@@ -96,7 +96,7 @@ test.describe("Person: Bank, Zugang und Konto löschen", () => {
   });
 });
 
-test.describe("Mitgliedschaft, Rollen und Zahler", () => {
+test.describe("Mitgliedschaft und Rollen", () => {
   test.skip(!NUTZER.admin || !PASSWORT, "Testkonten fehlen in .env.local");
 
   test("die eingereichte Kündigung steht in der Akte zur Bestätigung", async ({ page }) => {
@@ -126,13 +126,18 @@ test.describe("Mitgliedschaft, Rollen und Zahler", () => {
     await expect(page.locator('section[aria-label="Mitgliedschaft"]')).toContainText("Keine Mitgliedschaft erfasst");
   });
 
-  test("Pia zahlt nicht selbst: der Zahler steht an der Mitgliedschaft und in Bank & Mandat", async ({ page }) => {
+  // TCM-129: Jede Person zahlt selbst, einen Zahler gibt es nicht mehr.
+  test("Pia zahlt selbst: kein Zahler an der Mitgliedschaft, ihr eigenes Mandat in Bank & Mandat", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto(`/admin/mitglieder/${PERSON_ID.pia}?teil=mitgliedschaft`);
-    await expect(page.locator('section[aria-label="Mitgliedschaft"]')).toContainText("Paul Platzwart");
+    const karte = page.locator('section[aria-label="Mitgliedschaft"]');
+    await expect(karte).toBeVisible();
+    await expect(karte).not.toContainText(/zahlt|Zahler/);
 
     await page.goto(`/admin/mitglieder/${PERSON_ID.pia}?teil=bank`);
-    await expect(page.locator('section[aria-label="Bankverbindung und Mandat"]')).toContainText("zahlt Paul Platzwart");
+    const bank = page.locator('section[aria-label="Bankverbindung und Mandat"]');
+    await expect(bank).toContainText("Pia Platzwart");
+    await expect(bank).not.toContainText(/zahlt|Zahlt auch für/);
   });
 });
 

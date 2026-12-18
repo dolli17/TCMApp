@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, PERSON_ID, NUTZER, PASSWORT, testName, ZAHLERIN, erfolgIn } from "./hilfen";
+import { anmelden, PERSON_ID, NUTZER, PASSWORT, testName, EINZUG_PERSON, erfolgIn } from "./hilfen";
 import { istLokalerStack, sqlLokal } from "./lokale-db";
 import {
   alsKonto, blatt, diesesJahr, forderungAnlegen, forderungErledigen, forderungOeffnen, mitgliedAnlegen, mitgliedBeenden, zeileIn,
@@ -18,7 +18,7 @@ import {
  *   Jahresbeiträge   ein eigenes Mitglied im laufenden Jahr; „Jetzt nachziehen“
  *                    erzeugt nur, was zum heutigen Tag fehlt
  *   Arbeitsdienst    eine eigene Beitragsart, ein eigenes Mitglied, das Vorvorjahr
- *   Einzug           eine eigene Forderung der Art „Sonstiges“ für die Zahlerin
+ *   Einzug           eine eigene Forderung der Art „Sonstiges“ für Vera
  *   Getränkemonat    ein eigener, vergangener Monat mit einer Entnahme
  */
 
@@ -337,11 +337,11 @@ test.describe("Einzug: verwerfen, abbrechen, abschließen", () => {
   test("die letzte Lastschrift verwerfen bricht den Einzug ab", async ({ page }) => {
     const beschreibung = `ZZTest Sonstiges Entfernen ${Date.now().toString().slice(-6)}`;
     await anmelden(page, NUTZER.admin);
-    await forderungAnlegen(page, { mitglied: ZAHLERIN, art: "sonstiges", betrag: "11,30", beschreibung });
+    await forderungAnlegen(page, { mitglied: EINZUG_PERSON, art: "sonstiges", betrag: "11,30", beschreibung });
     await einzugAusSonstigem(page);
 
     // Bis zur Bankdatei lässt sich eine Lastschrift verwerfen; ihre Forderungen sind dann wieder offen.
-    await page.getByRole("button", { name: `${ZAHLERIN}: Lastschrift verwerfen` }).click();
+    await page.getByRole("button", { name: `${EINZUG_PERSON}: Lastschrift verwerfen` }).click();
     await blatt(page).getByRole("button", { name: "Lastschrift verwerfen" }).click();
     await expect(erfolg(page)).toHaveText("Die Lastschrift ist verworfen. Ihre Forderungen sind wieder offen.", {
       timeout: 20_000,
@@ -364,7 +364,7 @@ test.describe("Einzug: verwerfen, abbrechen, abschließen", () => {
     const beschreibung = `ZZTest Sonstiges Abschluss ${Date.now().toString().slice(-6)}`;
     await setzeGlaeubigerIban();
     await anmelden(page, NUTZER.admin);
-    await forderungAnlegen(page, { mitglied: ZAHLERIN, art: "sonstiges", betrag: "9,40", beschreibung });
+    await forderungAnlegen(page, { mitglied: EINZUG_PERSON, art: "sonstiges", betrag: "9,40", beschreibung });
     const id = await einzugAusSonstigem(page);
 
     const marke = page.locator(".lauf-arten .statusmarke");
@@ -392,7 +392,7 @@ test.describe("Einzug: verwerfen, abbrechen, abschließen", () => {
     );
     await page.reload();
     await expect(marke).toHaveText("Abgeschlossen");
-    await expect(zeileIn(page, "Je Zahler", ZAHLERIN).locator(".statusmarke")).toHaveText("Eingezogen");
+    await expect(zeileIn(page, "Lastschriften", EINZUG_PERSON).locator(".statusmarke")).toHaveText("Eingezogen");
 
     // Die Forderung ist damit bezahlt.
     const fenster = await forderungOeffnen(page, { art: "sonstiges", stand: "bezahlt" }, beschreibung);
@@ -445,7 +445,7 @@ test.describe("Getränkemonat", () => {
   test("der Monatslauf rechnet den Monat ab, die Forderung steht in der Kasse", async ({ page }) => {
     const m = testmonat();
     wegraeumen(m);
-    // Zwei Entnahmen der Zahlerin mitten im Testmonat. Der Trigger lässt
+    // Zwei Entnahmen von Vera mitten im Testmonat. Der Trigger lässt
     // keine Buchung in einen vergangenen Monat zu; für diese Zeile ist er aus.
     sqlLokal(
       `begin;
@@ -489,7 +489,7 @@ test.describe("Getränkemonat", () => {
       await page.setViewportSize({ width: 1024, height: 800 });
       const fenster = await forderungOeffnen(page, { art: "getraenke", stand: "offen" }, `Getränke ${m.titel}`);
       await expect(fenster).toBeFocused();
-      await expect(fenster).toContainText(ZAHLERIN);
+      await expect(fenster).toContainText(EINZUG_PERSON);
       for (const width of [1024, 1440]) {
         await page.setViewportSize({ width, height: 800 });
         const karte = page.locator(".fz-karte");

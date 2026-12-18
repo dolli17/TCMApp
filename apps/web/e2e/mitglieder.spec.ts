@@ -147,7 +147,7 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(liste).toContainText("Ausgetreten");
     await expect(liste).not.toContainText("Aufschlag");
 
-    // Eva Elternteil ist kein Mitglied, sie vertritt nur.
+    // Eva Elternteil ist kein Mitglied.
     await page.goto("/admin/mitglieder?art=ohne-mitgliedschaft");
     await expect(liste).toContainText("Elternteil");
     await expect(liste).toContainText("ohne Mitgliedschaft");
