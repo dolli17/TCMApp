@@ -64,7 +64,7 @@ export default async function AntragSeite() {
         <p className="unterzeile">Der Vorstand entscheidet über den Antrag und meldet sich bei dir.</p>
       </header>
       {fehler ? (
-        <Fehlerzustand kompakt titel="Deine Anträge ließen sich nicht laden." text={translateDbError(fehler)} />
+        <Fehlerzustand kompakt titel="Die Seite ließ sich nicht laden." text={translateDbError(fehler)} />
       ) : offen.length > 0 ? (
         <section className="gruppen-abschnitt" aria-labelledby="h-antrag">
           <h2 className="gruppen-kopf" id="h-antrag">Dein Antrag</h2>

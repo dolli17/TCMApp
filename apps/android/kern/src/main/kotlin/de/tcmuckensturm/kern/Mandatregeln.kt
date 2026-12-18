@@ -43,7 +43,7 @@ object Mandatregeln {
      * wartet oder es nicht bekannt ist (Ladefehler).
      *
      * @param ichId die angemeldete Person
-     * @param andere die Abrechnung einer anderen Person (Konto "Familie")
+     * @param andere die Abrechnung einer anderen Person, für die man zahlt (Zahler, TCM-129)
      * @param mandat mein_mandat der angemeldeten Person; null, wenn nicht geladen
      * @param zahler mein_beitrag.zahler der gezeigten Person; null, wenn unbekannt
      * @param staende die Staende der Forderungen

@@ -58,15 +58,19 @@ export function ohneMandatHinweis(e: {
   getraenkeLaufendCents: number;
 }): MandatHinweis | null {
   const eigenes = e.mandat.error ? null : meinMandatLesen(e.mandat.data);
-  const hinweis = mandatHinweis({
-    ich: { id: e.ich.person?.id ?? "", minderjaehrig: e.minderjaehrig ?? false },
+  const hinweis = (minderjaehrig: boolean) => mandatHinweis({
+    ich: { id: e.ich.person?.id ?? "", minderjaehrig },
     andere: false,
     mandat: eigenes && { stand: eigenes.mandat?.stand ?? null, braucht_mandat: eigenes.braucht_mandat },
     zahler: e.beitrag.error ? null : meinBeitragLesen(e.beitrag.data).zahler,
     forderungen: e.forderungen,
     getraenkeLaufendCents: e.getraenkeLaufendCents,
   });
-  // Ohne bekanntes Alter kein Knopf: Einem Kind böte er ein Mandat an, das
-  // die Datenbank abweist (wie die Apps über mandat_vorschau).
-  return hinweis && e.minderjaehrig === null ? { ...hinweis, knopf: false } : hinweis;
+  if (e.minderjaehrig !== null) return hinweis(e.minderjaehrig);
+  // Alter unbekannt (Profil nicht geladen): nur ein Hinweis, der für Kinder
+  // und Erwachsene gleich lautet, etwa zum Zahler; sonst bleibt die Karte
+  // blau wie nach jedem Ladefehler (wie die Apps).
+  const erwachsen = hinweis(false);
+  const kind = hinweis(true);
+  return erwachsen?.text === kind?.text && erwachsen?.knopf === kind?.knopf ? erwachsen : null;
 }

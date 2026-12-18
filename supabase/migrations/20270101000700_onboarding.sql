@@ -118,7 +118,7 @@ end;
 $$;
 
 /**
- * Speichert die Stammdaten im Onboarding über private.person_schreiben und
+ * Speichert die Stammdaten im Onboarding über private.person_selbst_schreiben und
  * bestätigt sie. Danach darf nichts fehlen.
  */
 create function public.onboarding_stammdaten_speichern(p_daten jsonb)
