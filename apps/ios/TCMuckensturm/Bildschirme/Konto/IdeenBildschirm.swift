@@ -1,5 +1,5 @@
 /**
- * Ideen (TCM-102, Entwurf B): Unterseite des eigenen Kontos
+ * Ideen (TCM-102, Entwurf B): Unterseite des Kontos
  *
  * Kopf wie die Tabs (SeitenKopf mit Unterzeile, darunter „Beliebt | Neu“ als
  * ReiterWahl wie auf Plätze und Verein), je Idee eine Karte wie unter

@@ -350,7 +350,7 @@ private struct OffeneSpielZeile: View {
                     .foregroundStyle(Farbe.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if o.binDabei == true {
+                if o.binDabei == true || SpieleLogik.eigenes(o, eigene) {
                     DeinMarker("Du bist dabei")
                         .transition(.scale(scale: 0.8).combined(with: .opacity))
                 } else if SpieleLogik.darfMitspielen(o, eigene: eigene, jetzt: jetzt) {

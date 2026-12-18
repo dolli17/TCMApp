@@ -189,7 +189,7 @@ private struct Segmente<Wert: Hashable>: View {
     let beschriftung: String
     let optionen: [(wert: Wert, label: String, aus: Bool)]
     @Binding var wert: Wert
-    var hoehe: CGFloat = 48
+    private let hoehe: CGFloat = 40
 
     var body: some View {
         // Alle nebeneinander, hoechstens vier.
@@ -248,8 +248,7 @@ private struct NurFuer: View {
             Segmente(
                 beschriftung: "Für wen",
                 optionen: SucheFuer.allCases.map { ($0, $0.label, false) },
-                wert: $filter.fuer,
-                hoehe: 40
+                wert: $filter.fuer
             )
             HStack(alignment: .top, spacing: 12) {
                 lkWahl("LK von", wert: filter.vonZehntel) { filter = filter.mitVon($0) }
@@ -677,8 +676,7 @@ private struct BuchenInhalt: View {
                     Segmente(
                         beschriftung: "Beginn",
                         optionen: haelften.map { ($0, Zeit.minutesToTime($0), !startzeiten.contains($0)) },
-                        wert: $start,
-                        hoehe: 40
+                        wert: $start
                     )
                     .padding(.vertical, 4)
                     .listRowSeparator(.hidden)

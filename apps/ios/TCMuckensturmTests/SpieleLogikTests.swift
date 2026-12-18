@@ -20,11 +20,12 @@ final class SpieleLogikTests: XCTestCase {
 
     private func spiel(
         id: String = "o1", start: String = "2026-09-29T15:00:00Z", players: [String?] = [], frei: Int = 2,
-        dabei: Bool = false, owner: String? = "Erika Mustermann"
+        dabei: Bool = false, eigenes: Bool = false, owner: String? = "Erika Mustermann"
     ) throws -> OffenesSpiel {
         let json: [String: Any?] = [
             "belegung_id": id, "beginn": start, "ende": "2026-09-29T16:30:00Z", "platz_name": "Platz 2",
             "art_name": "Doppel", "bucher_name": owner, "spieler": players, "frei": frei, "bin_dabei": dabei,
+            "ist_eigene": eigenes,
         ]
         let daten = try JSONSerialization.data(withJSONObject: json.mapValues { $0 ?? NSNull() })
         return try JSONDecoder().decode(OffenesSpiel.self, from: daten)
@@ -131,6 +132,9 @@ final class SpieleLogikTests: XCTestCase {
     func testMitspielen() throws {
         XCTAssertTrue(SpieleLogik.darfMitspielen(try spiel(), eigene: [], jetzt: jetzt))
         XCTAssertFalse(SpieleLogik.darfMitspielen(try spiel(), eigene: ["o1"], jetzt: jetzt), "eigenes Spiel")
+        // Ohne meine_buchungen zaehlt ist_eigene aus offene_spiele.
+        XCTAssertFalse(SpieleLogik.darfMitspielen(try spiel(eigenes: true), eigene: [], jetzt: jetzt), "ist_eigene")
+        XCTAssertEqual(SpieleLogik.offenesSpielText(try spiel(eigenes: true), eigene: []).kopf, "Du suchst 2 Mitspieler")
         XCTAssertFalse(SpieleLogik.darfMitspielen(try spiel(dabei: true), eigene: [], jetzt: jetzt), "schon dabei")
         XCTAssertFalse(SpieleLogik.darfMitspielen(try spiel(frei: 0), eigene: [], jetzt: jetzt), "voll")
         XCTAssertFalse(SpieleLogik.darfMitspielen(try spiel(start: "2026-09-28T11:00:00Z"), eigene: [], jetzt: jetzt), "begonnen")

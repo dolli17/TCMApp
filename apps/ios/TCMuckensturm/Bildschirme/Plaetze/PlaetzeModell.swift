@@ -92,7 +92,6 @@ final class PlaetzeModell {
     var einstellungen: Buchungsregeln?
     var darfPlaetze = false
     var meineId: String?
-    var meinName: MeinName?
 
     var fenster: Fenster?
     var fensterFehler: String?
@@ -139,30 +138,33 @@ final class PlaetzeModell {
         let tag = tag ?? datum
         if !still { laedt = true }
         let d = daten
-        do {
-            async let p = d.start.plaetze()
-            async let e = d.start.buchungsregeln()
-            async let a = d.start.buchungsarten()
-            async let ba = d.sperrarten()
-            async let v = d.verzeichnis()
-            async let b = d.start.tagesplan(tag)
-            let i = try await d.ich()
-            let k = try await d.kontingent()
-            let werte = try await (p, b, e, a, ba, v)
-            // Inzwischen auf einen anderen Tag gewechselt: diese Antwort gilt nicht mehr.
-            guard tag == datum else { return }
-            (plaetze, belegung, einstellungen, arten, blockungsarten, verzeichnis) =
-                (werte.0, werte.1, werte.2, werte.3, werte.4, werte.5)
-            kontingent = k
-            darfPlaetze = i.platzRechte
-            meineId = i.person?.id
-            meinName = i.name
-            geladenFuer = tag
-            ladeFehler = nil
-        } catch {
-            if tag == datum { ladeFehler = Meldung.aus(error).text }
+        // Ohne `async let`: mehrere davon brechen im optimierten Build ab (Daten/Gleichzeitig.swift, TCM-107).
+        let (p, b, e, a, ba, v, i, k) = await gleichzeitig(
+            { await Abschnitt.von { try await d.start.plaetze() } },
+            { await Abschnitt.von { try await d.start.tagesplan(tag) } },
+            { await Abschnitt.von { try await d.start.buchungsregeln() } },
+            { await Abschnitt.von { try await d.start.buchungsarten() } },
+            { await Abschnitt.von { try await d.sperrarten() } },
+            { await Abschnitt.von { try await d.verzeichnis() } },
+            { await Abschnitt.von { try await d.ich() } },
+            { await Abschnitt.von { try await d.kontingent() } }
+        )
+        // Inzwischen auf einen anderen Tag gewechselt: diese Antwort gilt nicht mehr.
+        guard tag == datum else { return }
+        laedt = false
+        guard let pw = p.wert, let bw = b.wert, let ew = e.wert, let aw = a.wert,
+              let baw = ba.wert, let vw = v.wert, let iw = i.wert, let kw = k.wert
+        else {
+            ladeFehler = [p.fehler, b.fehler, e.fehler, a.fehler, ba.fehler, v.fehler, i.fehler, k.fehler]
+                .compactMap { $0 }.first
+            return
         }
-        if tag == datum { laedt = false }
+        (plaetze, belegung, einstellungen, arten, blockungsarten, verzeichnis) = (pw, bw, ew, aw, baw, vw)
+        kontingent = kw
+        darfPlaetze = iw.platzRechte
+        meineId = iw.person?.id
+        geladenFuer = tag
+        ladeFehler = nil
     }
 
     /// Herunterziehen laedt nach, ohne den Plan gegen einen Ladekreis zu tauschen.

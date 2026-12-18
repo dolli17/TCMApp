@@ -484,7 +484,7 @@ struct FormEinleitung: View {
 }
 
 /// Weisse Karte mit Titel, grauem Text darunter und rechts einem Schalter.
-struct SchalterKarte: View {
+private struct SchalterKarte: View {
     let titel: String
     var text: String?
     @Binding var an: Bool

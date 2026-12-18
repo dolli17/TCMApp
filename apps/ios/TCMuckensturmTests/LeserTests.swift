@@ -54,7 +54,7 @@ final class LeserTests: XCTestCase {
             XCTAssertEqual(o.schritte.first?.schluessel, "passwort", name)
             XCTAssertTrue(o.schritte.allSatisfy { $0.titel != $0.schluessel }, name)
         }
-        // Teil 24, Y-d: das Onboarding eines Kindes (Kai, ueber Eva) kennt keinen Schritt mandat.
+        // Teil 24, Y-d: das Onboarding eines Kindes (Kai) kennt keinen Schritt mandat.
         let kind = Onboarding.meinOnboardingLesen(try beispiel("mein_onboarding-kind"))
         XCTAssertEqual(kind.personId, "00000000-0000-4000-a000-000000000008")
         XCTAssertTrue(kind.minderjaehrig)

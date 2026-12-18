@@ -76,7 +76,7 @@ enum KontoZiel: Hashable, Sendable {
     case einstellungen
     /// Eine Formularseite (Meine Daten, Notfallkontakt, Tennis, ...)
     case blatt(KontoBlatt)
-    /// Ideen aller Mitglieder (Gruppe „App“, nur im eigenen Konto)
+    /// Ideen aller Mitglieder (Gruppe „App“ im Konto)
     case ideen
 }
 

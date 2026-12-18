@@ -178,7 +178,12 @@ enum SpieleLogik {
     }
 
     static func offenesSpielText(_ o: OffenesSpiel, eigene: Set<String>) -> OffenesSpielText {
-        offenesSpielText(ownerName: o.bucherName, players: o.spieler ?? [], frei: o.frei ?? 0, eigenes: eigene.contains(o.belegungId))
+        offenesSpielText(ownerName: o.bucherName, players: o.spieler ?? [], frei: o.frei ?? 0, eigenes: eigenes(o, eigene))
+    }
+
+    /// Selbst gebucht: laut offene_spiele oder laut meine_buchungen.
+    static func eigenes(_ o: OffenesSpiel, _ eigene: Set<String>) -> Bool {
+        o.istEigene == true || eigene.contains(o.belegungId)
     }
 
     /// Bucher und Mitspieler; players nennt die Mitspieler ohne den Bucher.
@@ -211,7 +216,7 @@ enum SpieleLogik {
     /// Nicht fuer eigene, schon besetzte oder begonnene Spiele (buchung_mitspielen).
     static func darfMitspielen(_ o: OffenesSpiel, eigene: Set<String>, jetzt: Date) -> Bool {
         Platzplan.bookingActions(
-            startsAt: o.beginn, own: eigene.contains(o.belegungId), joined: o.binDabei, partnerWanted: true,
+            startsAt: o.beginn, own: eigenes(o, eigene), joined: o.binDabei, partnerWanted: true,
             free: o.frei, now: jetzt
         ).join
     }

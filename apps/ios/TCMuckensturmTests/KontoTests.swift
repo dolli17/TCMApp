@@ -158,11 +158,31 @@ final class KontoTests: XCTestCase {
         XCTAssertEqual(KontoLogik.profilTitel(p), "Max Muster")
         XCTAssertEqual(KontoLogik.profilTitel(nil), "Persönlich und Einstellungen")
 
-        // Kein Mitglied (nur Abrechnung): keine Marke.
+        // Kein Mitglied: keine Marke.
         XCTAssertEqual(KontoLogik.marken(profil(#"{"id":"p2","vorname":"Eva","nachname":"E","mitglied":false}"#)), [])
     }
 
     private func forderungen(_ json: String) -> [ForderungZeile] { Abrechnung.meineForderungenLesen(Leser.parse(json)) }
+
+    /// Minderjaehrig ohne Mandat mit offenem Posten: das Mandat erteilt ein Elternteil, kein Knopf.
+    func testOhneMandatMinderjaehrig() {
+        let offen = forderungen("""
+        [{"id":"1","art":"beitrag","bezeichnung":"Beitrag","betrag_cent":6000,"faellig_ab":"2026-11-02","stand":"offen",
+          "person":"Ida","person_id":"p1"}]
+        """)
+        let ohne = Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":null,"braucht_mandat":true}"#))
+        func inhalt(_ profil: Abschnitt<MeinProfil?>) -> KontoInhalt {
+            KontoInhalt(
+                profil: profil, forderungen: .wert(offen), getraenke: .wert([]), dienst: .wert(nil),
+                mandat: .wert(ohne), merkmale: .wert([]), ichId: "p1"
+            )
+        }
+        let hinweis = KontoLogik.ohneMandat(inhalt(.wert(profil(#"{"id":"p1","vorname":"Ida","nachname":"I","minderjaehrig":true}"#))))
+        XCTAssertEqual(hinweis?.text, "Kein Mandat, Lastschrifteinzug nicht möglich. Das Mandat erteilt ein Elternteil.")
+        XCTAssertEqual(hinweis?.knopf, false)
+        // Ohne Profil ist offen, wer das Mandat erteilt: lieber kein Hinweis als ein falscher.
+        XCTAssertNil(KontoLogik.ohneMandat(inhalt(.fehler("Netz"))))
+    }
 
     func testForderungenUndSumme() {
         let f = forderungen("""
