@@ -24,12 +24,12 @@ final class NachzugBildschirmTests: BildschirmTestfall {
 
     // MARK: - N-c, N-d Mandat
 
-    /// Die eigene Abrechnung zeigt das eigene Mandat, keinen Zahler.
-    func testAbrechnungEigeneOhneZahler() async throws {
+    /// Die eigene Abrechnung zeigt das eigene Mandat.
+    func testAbrechnungEigenesMandat() async throws {
         let a = Attrappe()
         a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat"))
         let s = await sitzung(a)
-        await pruefe("nachzug-abrechnung", schemata: [.hell], erwartet: ["Abrechnung", "Mandat aktiv · IBAN •••• 0007"], nicht: ["Zahlt "]) {
+        await pruefe("nachzug-abrechnung", schemata: [.hell], erwartet: ["Abrechnung", "Mandat aktiv · IBAN •••• 0007"]) {
             konto(s, pfad: [.abrechnung])
         }
     }

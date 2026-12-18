@@ -12,7 +12,6 @@ import Foundation
 /// Eine Forderung, wie private.forderung_zeile sie liefert (meine_forderungen).
 struct ForderungZeile: Equatable, Sendable, Identifiable {
     let id: String
-    let personId: String
     /// Vorname der Person
     let person: String
     /// Enum forderungsart
@@ -127,7 +126,6 @@ enum Abrechnung {
     static func forderungZeileLesen(_ o: [String: JSONWert]) -> ForderungZeile {
         ForderungZeile(
             id: Leser.text(o["id"]),
-            personId: Leser.text(o["person_id"]),
             person: Leser.text(o["person"]),
             art: Leser.text(o["art"]),
             zeitraum: Leser.textOderNil(o["zeitraum"]),

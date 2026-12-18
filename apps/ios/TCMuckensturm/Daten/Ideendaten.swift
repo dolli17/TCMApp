@@ -70,8 +70,6 @@ enum StimmErgebnis: Equatable, Sendable {
 struct Ideendaten: Sendable {
     let rpc: Rpc
 
-    init(_ rpc: Rpc) { self.rpc = rpc }
-
     init(client: SupabaseClient) { self.rpc = Rpc(client: client) }
 
     /// Plattform fuer p_plattform.

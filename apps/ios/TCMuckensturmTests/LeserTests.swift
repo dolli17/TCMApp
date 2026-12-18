@@ -103,7 +103,10 @@ final class LeserTests: XCTestCase {
             return XCTFail("Stand erwartet")
         }
         XCTAssertEqual(posten, f.filter { Abrechnung.istOffeneForderung($0.stand) }.count)
-        XCTAssertFalse(Abrechnung.meineForderungenLesen(try beispiel("meine_forderungen")).isEmpty)
+        // Fuer den Postentitel: wen der Posten betrifft und wer ihn zahlt.
+        let alle = Abrechnung.meineForderungenLesen(try beispiel("meine_forderungen"))
+        XCTAssertEqual(alle.first?.person, "Kai")
+        XCTAssertEqual(alle.first?.zahlt, "Eva Elternteil")
 
         let l = Abrechnung.meineLastschriftenLesen(try beispiel("meine_lastschriften"))
         XCTAssertEqual(l.first?.betragCent, 2850)

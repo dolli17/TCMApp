@@ -211,8 +211,7 @@ struct Benachrichtigung: Decodable, Equatable, Identifiable, Sendable, Benachric
     var gelesenAm: String?
     var veranstaltungId: String?
     var belegungId: String?
-    /// Fuer eine vertretene Person: wen die Nachricht betrifft.
-    var betrifftId: String?
+    /// Fuer eine vertretene Person: wen die Nachricht betrifft (liefert die Datenbank bis TCM-128).
     var betrifftName: String?
     var betrifftVorname: String?
 
@@ -222,7 +221,6 @@ struct Benachrichtigung: Decodable, Equatable, Identifiable, Sendable, Benachric
         case gelesenAm = "gelesen_am"
         case veranstaltungId = "veranstaltung_id"
         case belegungId = "belegung_id"
-        case betrifftId = "betrifft_id"
         case betrifftName = "betrifft_name"
         case betrifftVorname = "betrifft_vorname"
     }
