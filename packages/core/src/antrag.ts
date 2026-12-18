@@ -75,7 +75,7 @@ export const ANTRAG_TEXT = {
   geburtsdatum: "Bitte das Geburtsdatum angeben.",
 } as const;
 
-export type AntragEingabeErgebnis<T> = { ok: true; daten: T } | { ok: false; meldung: string };
+export type AntragEingabeErgebnis = { ok: true; daten: AntragEingabe } | { ok: false; meldung: string };
 
 const TEXT_FELDER = ANTRAG_PERSON_FELDER.filter(
   (f): f is AntragTextFeld => f !== "ist_antragsteller" && f !== "wird_mitglied",
@@ -125,7 +125,7 @@ function nachricht(wert: string | null | undefined): { nachricht?: string } {
 export function antragEingabe(formular: {
   nachricht?: string | null;
   personen: readonly AntragFormularPerson[];
-}): AntragEingabeErgebnis<AntragEingabe> {
+}): AntragEingabeErgebnis {
   const roh = formular.personen ?? [];
   if (roh.length === 0) return { ok: false, meldung: ANTRAG_TEXT.keinePerson };
   if (roh.filter((p) => p.ist_antragsteller === true).length !== 1) {

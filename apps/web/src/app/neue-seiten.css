@@ -58,16 +58,9 @@ body .auth-karte .kasten-felder .formraster > label:has(> textarea) > span:first
 /* Der Antrag hat keine Profilnavigation, die am Schreibtisch den Titel übernimmt. */
 .konto-unterseite.neu.antrag-konto { max-width: 760px; }
 .konto-unterseite.neu.antrag-konto > .unterseite-kopf { display: block; margin-bottom: 0; }
-.antrag-konto .antrag-formular { display: grid; gap: var(--space-gruppen-rand); container-type: inline-size; }
-.antrag-konto .antrag-formular > .knopf.leise { justify-self: start; }
+.antrag-konto .antrag-formular { display: grid; gap: var(--space-gruppen-rand); }
 .antrag-konto .antrag-formular > .formraster.formraster,
-.antrag-konto .antrag-formular > .gruppen-kopf,
 .antrag-konto.neu form.antrag-formular > .knopf.block { margin: 0; }
-.antrag-konto .antrag-formular fieldset { min-width: 0; }
-.antrag-konto .antrag-formular fieldset > button { justify-self: start; }
-@container (width < 560px) {
-  body .antrag-konto .kasten-felder .formraster > .halb { grid-column: 1 / -1; }
-}
 
 /* --- Kein Zugang und Bestätigen: Text und Knöpfe in der Karte ------------- */
 .auth-karte .kein-zugang { display: flex; flex-direction: column; gap: 12px; }
@@ -188,22 +181,22 @@ body .onboarding-inhalt .formraster > .feldhinweis {
 .onboarding-inhalt .formraster > label > .beschreibung { line-height: var(--line-height); }
 .onboarding-inhalt .formraster > label > .beschreibung.fehlertext { color: var(--red-ink); }
 /* Geschlecht als Kasten mit Segmenten */
-body :is(.onboarding-inhalt, .antrag-konto) .formraster > fieldset.geschlecht {
+body .onboarding-inhalt .formraster > fieldset.geschlecht {
   display: block; min-height: 58px; margin: 0; padding: 8px 8px 8px 14px;
   border: 1px solid var(--line-2); border-radius: 14px; background: var(--surf);
 }
-body :is(.onboarding-inhalt, .antrag-konto) .formraster > fieldset.geschlecht > legend {
+body .onboarding-inhalt .formraster > fieldset.geschlecht > legend {
   float: left; width: 100%; margin: 0 0 4px; padding: 0; font-family: var(--font-text); font-size: 12px; font-weight: 500;
   letter-spacing: normal; text-transform: none; color: var(--muted);
 }
-body :is(.onboarding-inhalt, .antrag-konto) fieldset.geschlecht > .segment-leiste { clear: both; display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--chip); }
-body :is(.onboarding-inhalt, .antrag-konto) fieldset.geschlecht .segment {
+body .onboarding-inhalt fieldset.geschlecht > .segment-leiste { clear: both; display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--chip); }
+body .onboarding-inhalt fieldset.geschlecht .segment {
   flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; height: 30px; border: 0; border-radius: 999px;
   background: transparent; font-family: var(--font-text); font-size: 14px; font-weight: 500; color: var(--ink); cursor: pointer;
 }
-body :is(.onboarding-inhalt, .antrag-konto) fieldset.geschlecht .segment input { position: absolute; opacity: 0; pointer-events: none; }
-body :is(.onboarding-inhalt, .antrag-konto) fieldset.geschlecht .segment:has(input:checked) { background: var(--surf); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .14); }
-body :is(.onboarding-inhalt, .antrag-konto) fieldset.geschlecht .segment:has(input:focus-visible) { outline: 2px solid var(--blue); outline-offset: 1px; }
+body .onboarding-inhalt fieldset.geschlecht .segment input { position: absolute; opacity: 0; pointer-events: none; }
+body .onboarding-inhalt fieldset.geschlecht .segment:has(input:checked) { background: var(--surf); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .14); }
+body .onboarding-inhalt fieldset.geschlecht .segment:has(input:focus-visible) { outline: 2px solid var(--blue); outline-offset: 1px; }
 /* Schreibgeschützt: die E-Mail */
 body .onboarding-inhalt .formraster > label:has(input[readonly]) { background: transparent; border-style: dashed; }
 /* Ja/Nein und Zustimmungen: Kasten, Schalter rechts wie OnboardingSchalter in iOS */

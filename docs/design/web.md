@@ -86,7 +86,7 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Antrag zurückziehen | `AntragZurueckziehen` | `/antrag` unter dem eigenen offenen Antrag: `gefahr-link`, danach `Rueckfrage` |
 | Monatslauf jetzt starten | `MonatslaufStarten` | Getränkemonate, im Kopf als leiser Knopf, mit `Rueckfrage`; Notweg, kein Hauptknopf |
 | Herz-Kapsel | `HerzKapsel` (`.herz-kapsel`) | Stimme für eine Idee (`/konto/ideen`): Kapsel mit Herz und Zahl, Tippziel mindestens 44. Nicht abgestimmt Fläche `chip`, Herz als Umriss, Zahl `ink`; abgestimmt `blueSoft`, Herz gefüllt `blue`, Zahl `blueInk`. Nie Rot. Ein `button` mit `aria-pressed`, der Name nennt Idee und Zahl. Beim Geben springt das Herz (1 → 1,3 → 1, rund 300 ms), beim Zurücknehmen schrumpft es kurz (`bewegung.css`). Die Stimme wechselt sofort; solange die Antwort aussteht, fällt ein weiterer Tipp still weg (wie in den Apps). Lehnt die Datenbank ab oder fehlt die Verbindung, springt die Kapsel zurück und der Toast sagt es. In der Tabelle der Verwaltung nur Herz und Zahl ohne Kapsel |
-| Ideen | `IdeenListe` (`.idee-karte`), `RueckmeldungBlatt` | Karte je Idee wie „Offene Spiele“: Titel, ganze Beschreibung, unten links Datum oder „Deine Idee“ mit gelbem Strich, rechts die Herz-Kapsel. Segment „Beliebt \| Neu“ als Links (`?sortierung=neu`). Das Blatt „Idee vorschlagen“/„Fehler melden“ hat oben das Segment „Idee \| Fehler“ (`.segtoggle` mit `aria-pressed`), Titel und Hauptknopf folgen ihm. Im Konto die Gruppe „App“, nur im eigenen Konto |
+| Ideen | `IdeenListe` (`.idee-karte`), `RueckmeldungBlatt` | Karte je Idee wie „Offene Spiele“: Titel, ganze Beschreibung, unten links Datum oder „Deine Idee“ mit gelbem Strich, rechts die Herz-Kapsel. Segment „Beliebt \| Neu“ als Links (`?sortierung=neu`). Das Blatt „Idee vorschlagen“/„Fehler melden“ hat oben das Segment „Idee \| Fehler“ (`.segtoggle` mit `aria-pressed`), Titel und Hauptknopf folgen ihm. Im Konto die Gruppe „App“ |
 | Kind wartet aufs Elternteil | `OnboardingWartet` (`.onboarding-wartet`) | `/onboarding` statt der Schritte, wenn ein minderjähriges Kind sein eigenes Onboarding offen hat (`wartetAufElternteil` in `@tcm/core`, TCM-111): Leiste des Assistenten ohne Fortschritt, rechts „Abmelden“; Kicker „Konto einrichten“, Titel „Dein Elternteil richtet dein Konto ein.“, ein Satz, Hauptknopf „Noch einmal prüfen“. Ist das Elternteil fertig, leitet die Seite in die App, sonst steht darunter leise „Dein Konto ist noch nicht eingerichtet.“ |
 | Regel als Satz | `BuchungsRegeln` (`.regeln-karte .satz`, Ja/Nein als `.satz-schalter`) | Regeln fürs Buchen: je Regel ein Satz mit dem Feld darin, darunter klein Bezeichnung und Erklärung. Ein Ja/Nein ist ein ganzer Satz mit dem Schalter rechts („Mitglieder sehen in der Belegung, wer einen Platz gebucht hat.“). Rechts zeigt „So sieht es ein Mitglied“ die Wirkung, bei den Namen eine fremde Buchung als Kachel (`.vorschau-beleg`) |
 | Buchung ohne Namen | `namenVerborgen`, `NAMEN_VERBORGEN_TEXT` aus `@tcm/core` | Belegung, wenn die Namen ausgeschaltet sind (TCM-120): Kachel grau wie „belegt“, Text „Gebucht“, vorgelesen mit Zeit und Art. Nur Anzeige, kein Knopf; im Buchungsblatt „Gebucht“ statt des Namens |
@@ -287,9 +287,10 @@ global auf Elemente.
   mindestens zwei eigenen, nicht stornierten Entnahmen im laufenden Monat. Am Rechner reicht die Klickfläche des Plus bis an den Kachelrand.
 - **18.12.2026 (ohne Familie, TCM-125):** Ein Konto ist eine Person. Im Web
   gibt es weder „Familie“ im Konto noch „Buchen für“, „Mitspielen für“ oder
-  „Für“ im Verein; Spiele, Termine und Abrechnung sind die eigenen. Der Antrag
-  aus dem Konto gilt nur für einen selbst. Wer kein Mitglied ist, sieht auf
-  Start, Plätzen und Getränken den Leerzustand mit „Mitglied werden“. Die
-  Verwaltung (Vertretung und Zahler in der Akte, Einzug) und der Hinweis
-  „Dein Elternteil richtet dein Konto ein“ bleiben, bis die Datenbank folgt
-  (TCM-128, TCM-129).
+  „Für“ im Verein; Spiele und Termine sind die eigenen. Der Antrag aus dem
+  Konto gilt nur für einen selbst. Wer kein Mitglied ist, sieht auf Start,
+  Plätzen und Getränken den Leerzustand mit „Mitglied werden“. Bis die
+  Datenbank folgt (TCM-128, TCM-129), bleiben die Verwaltung (Vertretung und
+  Zahler in der Akte, Einzug), der Hinweis „Dein Elternteil richtet dein
+  Konto ein“ und in Abrechnung und Mandat, wer für einen zahlt, samt den
+  Forderungen der Personen, für die man selbst zahlt.

@@ -756,8 +756,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
         />
         <div className="fenster-inhalt">
           <Mitspielersuche
-            zeilen
-            kopf={bucher}
+            zeilen={bucher}
             verzeichnis={props.verzeichnis.filter((m) => m.id !== b.bucher_id)}
             mitglieder={mitglieder}
             gaeste={gaeste}

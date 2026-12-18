@@ -9,10 +9,9 @@ export interface MandatEingabe {
 
 /**
  * Das SEPA-Mandat erteilen (mandat_erteilen), im Onboarding wie im Konto;
- * null, wenn es geklappt hat, sonst der Fehlertext. Läuft ohne Kopf: Es gilt
- * immer für das angemeldete Konto. Ein bisheriges Mandat widerruft die
- * Datenbank dabei. Fehlen die Gläubigerdaten des Vereins, sehen Mitglieder den
- * Satz der Apps statt dem der Datenbank (Teil 23, Z-h).
+ * null, wenn es geklappt hat, sonst der Fehlertext. Ein bisheriges Mandat
+ * widerruft die Datenbank dabei. Fehlen die Gläubigerdaten des Vereins, sehen
+ * Mitglieder den Satz der Apps statt dem der Datenbank (Teil 23, Z-h).
  */
 export async function mandatErteilenRpc(d: MandatEingabe): Promise<string | null> {
   const supabase = await createServerSupabase();

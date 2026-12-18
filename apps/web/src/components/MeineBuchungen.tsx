@@ -9,7 +9,7 @@ import { Avatare, DatumKachel, LANGDATUM, UHR } from "./SpielKarteTeile";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 /** Eine Zeile aus meine_buchungen; was dort leer sein kann, ist nullable. */
-export interface MeineBuchung {
+interface MeineBuchung {
   belegung_id: string;
   platz_name: string | null;
   beginn: string;
