@@ -110,67 +110,14 @@ enum SpieleLogik {
     static func terminZeile(_ b: MeineBuchung) -> String {
         if b.binBucher == true {
             let mit = (b.spieler ?? []).compactMap { $0 }.filter { !$0.isEmpty && $0 != b.bucherName }
-            return mit.isEmpty ? "nur \(b.fuerName ?? "du")" : "mit \(mit.joined(separator: ", "))"
+            return mit.isEmpty ? "nur du" : "mit \(mit.joined(separator: ", "))"
         }
-        let wer = b.fuerName.map { "\($0) ist eingetragen" } ?? "du bist eingetragen"
-        return "\(wer) · gebucht von \(b.bucherName ?? "")"
+        return "du bist eingetragen · gebucht von \(b.bucherName ?? "")"
     }
 
-    // MARK: - Handeln ohne Umschalter (Entscheidung 13.12.2026)
-
-    /**
-     * Die Termine des ganzen Kreises: je Person ihre meine_buchungen, die
-     * eigene Person zuerst. Jeder Termin nur einmal, die eigene Sicht geht vor;
-     * Termine der Kinder tragen ihren Namen. Nach Beginn sortiert.
-     */
-    static func kreisTermine(selbstId: String?, _ je: [(person: IchPerson, termine: [MeineBuchung])]) -> [MeineBuchung] {
-        var gesehen = Set<String>()
-        let sortiert = je.enumerated().sorted { a, b in
-            let ra = a.element.person.id == selbstId ? 0 : 1
-            let rb = b.element.person.id == selbstId ? 0 : 1
-            return ra != rb ? ra < rb : a.offset < b.offset
-        }
-        return sortiert
-            .flatMap { e in
-                e.element.termine.map { t -> MeineBuchung in
-                    guard e.element.person.id != selbstId else { return t }
-                    var c = t
-                    c.fuerId = e.element.person.id
-                    c.fuerName = e.element.person.vorname
-                    return c
-                }
-            }
-            .filter { gesehen.insert($0.belegungId).inserted }
-            .enumerated()
-            .sorted { $0.element.beginn != $1.element.beginn ? $0.element.beginn < $1.element.beginn : $0.offset < $1.offset }
-            .map(\.element)
-    }
-
-    /**
-     * Offene Spiele aus Sicht des Kreises: dabei ist, wer einen Termin dazu
-     * hat. Hat nur ein Kind ihn, steht sein Name. Massgeblich sind die Termine,
-     * nicht bin_dabei: das gilt fuer die vorbelegte Person, und das kann bei
-     * einem Elternteil ohne Mitgliedschaft das Kind sein.
-     */
-    static func kreisOffene(_ offen: [OffenesSpiel], meine: [MeineBuchung]) -> [OffenesSpiel] {
-        let je = Dictionary(meine.map { ($0.belegungId, $0) }, uniquingKeysWith: { a, _ in a })
-        return offen.map { o in
-            guard let t = je[o.belegungId] else { return o }
-            var c = o
-            c.binDabei = true
-            c.kindName = t.fuerName
-            return c
-        }
-    }
-
-    /// Der Marker eines Termins: "Dein Spiel", "Du bist dabei", "Gebucht für Kai", "Kai ist dabei".
+    /// Der Marker eines Termins: "Dein Spiel" oder "Du bist dabei".
     static func terminMarker(_ b: MeineBuchung) -> String {
-        switch (b.fuerName, b.binBucher == true) {
-        case let (name?, true): "Gebucht für \(name)"
-        case let (name?, false): "\(name) ist dabei"
-        case (nil, true): "Dein Spiel"
-        case (nil, false): "Du bist dabei"
-        }
+        b.binBucher == true ? "Dein Spiel" : "Du bist dabei"
     }
 
     /// Fuer den Screenreader, die ganze Karte in einem Satz.
@@ -231,7 +178,23 @@ enum SpieleLogik {
     }
 
     static func offenesSpielText(_ o: OffenesSpiel, eigene: Set<String>) -> OffenesSpielText {
-        offenesSpielText(ownerName: o.bucherName, players: o.spieler ?? [], frei: o.frei ?? 0, eigenes: eigene.contains(o.belegungId))
+        offenesSpielText(ownerName: o.bucherName, players: o.spieler ?? [], frei: o.frei ?? 0, eigenes: eigenes(o, eigene))
+    }
+
+    /// Selbst gebucht: laut offene_spiele oder laut meine_buchungen.
+    static func eigenes(_ o: OffenesSpiel, _ eigene: Set<String>) -> Bool {
+        o.istEigene == true || eigene.contains(o.belegungId)
+    }
+
+    /**
+     * Die Marke eines offenen Spiels (offenMarker in Android): "Dein Spiel" fuer
+     * ein selbst gebuchtes, "Du bist dabei", wenn man mitspielt, sonst keine.
+     * Abgeglichen mit meine_buchungen, falls offene_spiele noch nicht so weit ist.
+     */
+    static func offenMarker(_ o: OffenesSpiel, eigene: Set<String>, termine: Set<String>) -> String? {
+        if eigenes(o, eigene) { return "Dein Spiel" }
+        if o.binDabei == true || termine.contains(o.belegungId) { return "Du bist dabei" }
+        return nil
     }
 
     /// Bucher und Mitspieler; players nennt die Mitspieler ohne den Bucher.
@@ -264,7 +227,7 @@ enum SpieleLogik {
     /// Nicht fuer eigene, schon besetzte oder begonnene Spiele (buchung_mitspielen).
     static func darfMitspielen(_ o: OffenesSpiel, eigene: Set<String>, jetzt: Date) -> Bool {
         Platzplan.bookingActions(
-            startsAt: o.beginn, own: eigene.contains(o.belegungId), joined: o.binDabei, partnerWanted: true,
+            startsAt: o.beginn, own: eigenes(o, eigene), joined: o.binDabei, partnerWanted: true,
             free: o.frei, now: jetzt
         ).join
     }

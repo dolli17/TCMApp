@@ -5,8 +5,7 @@
  * RPCs (plaetze_uebersicht, serien_uebersicht, sperrung_anlegen,
  * serie_vorschau, serie_anlegen, serie_aendern, serie_beenden); jede davon
  * prueft die Platzrechte selbst. Die Sperrarten kommen aus
- * belegungsarten_aktiv, Oeffnung und Schluss aus buchungsregeln. Ohne Kopf:
- * die Verwaltung handelt immer als die angemeldete Person.
+ * belegungsarten_aktiv, Oeffnung und Schluss aus buchungsregeln.
  *
  * Lesen wirft den uebersetzten Satz als `Meldung`, Schreiben gibt ein
  * `PlatzErgebnis` zurueck und wirft nie.

@@ -4,12 +4,6 @@
  * Vertrag: docs/native/app-api.md, Abschnitt Plaetze, und app-api.json. Nur
  * RPCs, alle ueber Rpc.
  *
- * Ohne Umschalter (Entscheidung 13.12.2026, "Buchen fuer"): jeder Aufruf,
- * der fuer eine Person handelt, nennt sie mit `fuer` (Platzdaten.fuer). Ohne
- * Angabe gilt die eigene Person, ohne Kopf. Den Kopf rechnet
- * IchLogik.kopfFuer; eine Person, fuer die man nicht handeln darf, bekommt
- * keinen Aufruf, sondern `nichtErlaubt`. Wie daten/Platzdaten.kt in Android.
- *
  * Lesende Aufrufe werfen den uebersetzten Satz als `Meldung`; schreibende
  * geben ein `PlatzErgebnis` zurueck, dessen Meldung im Blatt oder als
  * Hinweis erscheint. Tagesplan, Plaetze, Regeln und Buchungsarten liest
@@ -92,21 +86,6 @@ struct Platzdaten: Sendable {
 
     var start: Startdaten { Startdaten(rpc) }
 
-    /// Die Antwort, wenn eine Aktion fuer eine Person laufen soll, fuer die man nicht handeln darf.
-    static let nichtErlaubt = "Für diese Person darfst du nicht handeln."
-
-    /**
-     * Dieselben Daten, handelnd fuer `personId`: ohne Kopf fuer die eigene
-     * Person (und ohne Angabe), mit Kopf fuer eine vertretene, nil fuer jede
-     * andere Kennung. Nie ein Rueckfall auf die eigene Person.
-     */
-    func fuer(_ personId: String?, ich: Ich?) -> Platzdaten? {
-        let ohne = Platzdaten(Rpc(client: rpc.client))
-        guard let personId else { return ohne }
-        guard let ich, let kopf = IchLogik.kopfFuer(ich, personId) else { return nil }
-        return kopf.isEmpty ? ohne : Platzdaten(Rpc(client: rpc.client, wahl: .fest(ich, personId)))
-    }
-
     /// Fuehrt eine schreibende RPC aus; jeder Fehler wird zur Meldung im PlatzErgebnis.
     private func schreibe(_ erfolg: String, _ name: String, _ p: RpcParameter) async -> PlatzErgebnis {
         if let fehler = await rpc.schreiben(name, p) { return PlatzErgebnis(ok: false, meldung: fehler) }
@@ -128,7 +107,7 @@ struct Platzdaten: Sendable {
         try await rpc.liste("verzeichnis")
     }
 
-    /// Rollen und Platzrechte aus ich() (ohne Kopf).
+    /// Rollen und Platzrechte aus ich().
     func ich() async throws -> Ich {
         try await start.ich()
     }
@@ -185,9 +164,8 @@ struct Platzdaten: Sendable {
         await schreibe("Die Sperrung ist aufgehoben.", "sperrung_aufheben", ["p_id": .string(bookingId)])
     }
 
-    /// erfolg: eigener Satz, wenn fuer ein Kind mitgespielt wird.
-    func spieleMit(_ bookingId: String, erfolg: String? = nil) async -> PlatzErgebnis {
-        await schreibe(erfolg ?? "Du bist eingetragen. Viel Spaß!", "buchung_mitspielen", ["p_id": .string(bookingId)])
+    func spieleMit(_ bookingId: String) async -> PlatzErgebnis {
+        await schreibe("Du bist eingetragen. Viel Spaß!", "buchung_mitspielen", ["p_id": .string(bookingId)])
     }
 
     /// Als Mitspieler austragen - das storniert die ganze Buchung, die Datenbank benachrichtigt alle.

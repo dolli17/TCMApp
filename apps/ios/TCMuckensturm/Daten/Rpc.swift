@@ -1,12 +1,10 @@
 /**
  * Ein Aufruf einer RPC, an einer Stelle fuer alle Bereiche
  *
- * Wie daten/Rpc.kt der Android-App: setzt den Kopf x-tcm-person nach der
- * Wahl im Umschalter (Handeln.swift), uebersetzt jeden Fehler mit
- * translateDbError und faengt den abgelehnten Kopf ab (istHandelnAbgelehnt):
- * dann geht die Wahl auf die eigene Person zurueck. Lesende Aufrufe werfen
- * den Satz als `Meldung`, schreibende geben ihn zurueck
- * (docs/native/app-api.md, "Fehler").
+ * Wie daten/Rpc.kt der Android-App: uebersetzt jeden Fehler mit
+ * translateDbError. Lesende Aufrufe werfen den Satz als `Meldung`,
+ * schreibende geben ihn zurueck (docs/native/app-api.md, "Fehler").
+ * Jeder Aufruf gilt der angemeldeten Person.
  *
  * Kein direkter Zugriff auf Tabellen: alles geht hier durch.
  */
@@ -19,36 +17,13 @@ typealias RpcParameter = [String: AnyJSON]
 
 struct Rpc: Sendable {
     let client: SupabaseClient
-    /// Die Wahl zur Zeit des Aufrufs; nil heisst: nie ein Kopf (Widgets, Push, Tests).
-    let wahl: HandelnStand?
-
-    init(client: SupabaseClient, wahl: HandelnStand? = nil) {
-        self.client = client
-        self.wahl = wahl
-    }
-
-    /// Der Kopf fuer einen Aufruf: abrechnungKopf, handelnKopf oder keiner.
-    func kopf(_ name: String) -> [String: String] {
-        wahl?.kopf(name) ?? [:]
-    }
 
     private func antwort(_ name: String, _ parameter: RpcParameter) async throws -> PostgrestResponse<Void> {
         do {
-            var abfrage = try client.rpc(name, params: parameter)
-            for (k, v) in kopf(name) { abfrage = abfrage.setHeader(name: k, value: v) }
-            return try await abfrage.execute()
+            return try await client.rpc(name, params: parameter).execute()
         } catch {
-            throw await uebersetzt(error)
+            throw Meldung.aus(error)
         }
-    }
-
-    /// Jeder Fehler wird zum Satz; ein abgelehnter Kopf setzt die Wahl zurueck.
-    private func uebersetzt(_ error: any Error) async -> Meldung {
-        if let m = error as? Meldung { return m }
-        let form = Meldung.form(error)
-        let satz = DbFehler.translateDbError(form)
-        if DbFehler.istHandelnAbgelehnt(form) { await wahl?.abgelehnt(satz) }
-        return Meldung(text: satz)
     }
 
     private func dekodiert<T: Decodable>(_ daten: Data) throws -> T {

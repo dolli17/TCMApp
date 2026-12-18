@@ -72,7 +72,6 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
         a.setze("ich", json: Beispiel.objekt("ich") { o in
             o["onboarding_offen"] = true
             o["mitglied"] = false
-            o["personen"] = (o["personen"] as? [[String: Any]] ?? []).map { $0.merging(["mitglied": false]) { $1 } }
         })
         a.setze("mein_onboarding", json: onboarding([("rechtliches", false)]))
         a.setze("meine_zustimmungen", json: "[]")
@@ -85,49 +84,34 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
         buehne.zeige(StartAnsicht().environment(sitzung))
         let fehlt = await buehne.warteAuf(["Weiter"])
         XCTAssertEqual(fehlt, [])
-        XCTAssertEqual(sitzung.ich.map(IchLogik.buchbarePersonen)?.count, 0)
+        XCTAssertEqual(sitzung.ich?.mitglied, false)
         XCTAssertTrue(buehne.tippe("Weiter"))
         let da = await buehne.warte { sitzung.ziel == .tabs }
         XCTAssertTrue(da, "Ziel: \(sitzung.ziel)")
         // Genau danach entscheiden Plaetze und Verein zwischen Inhalt und "können nur Mitglieder".
         await buehne.warte { sitzung.ich?.mitglied == true }
         XCTAssertEqual(sitzung.ich?.mitglied, true)
-        XCTAssertEqual(sitzung.ich.map(IchLogik.buchbarePersonen)?.isEmpty, false)
         XCTAssertEqual(sitzung.ziel, .tabs)
     }
 
     // MARK: - TCM-97: Home ohne Mitgliedschaft
 
-    /// Die Datenbank lehnt alles fuer Mitglieder ab, ausser mit dem Kopf eines Kindes.
+    /// Die Datenbank lehnt alles ab, was nur Mitglieder duerfen.
     private func nurFuerMitglieder(_ a: Attrappe, ich: String) {
         a.setze("ich", json: ich)
         for rpc in ["meine_buchungen", "plaetze_aktiv", "tagesplan", "buchungsregeln", "belegungsarten_aktiv", "offene_spiele", "veranstaltungen_fuer_mich"] {
-            a.setze(rpc) { anfrage in
-                anfrage.kopf.contains { $0.key.lowercased() == IchLogik.handelnKopfName }
-                    ? .json("[]") : .fehler("42501", "Das geht nur für Mitglieder.")
-            }
+            a.setze(rpc, .fehler("42501", "Das geht nur für Mitglieder."))
         }
     }
 
-    func testHomeElternteilOhneMitgliedschaft() async {
-        let a = Attrappe()
-        nurFuerMitglieder(a, ich: Beispiel.text("ich-eltern")!)
-        await pruefe(
-            "home-elternteil", erwartet: ["Hallo, Eva", "Noch nichts geplant", "Platz buchen", "können nur Mitglieder."],
-            nicht: ["Das geht nur für Mitglieder.", "Noch einmal", "Jetzt frei", "Offene Spiele", "Getränk eintragen"]
-        ) { HomeBildschirm().environment(a.sitzung()) }
-        // Nur fuer die Kinder gefragt, nie fuer Eva selbst.
-        XCTAssertTrue(a.aufrufe("plaetze_aktiv").isEmpty)
-        XCTAssertFalse(a.aufrufe("meine_buchungen").isEmpty)
-    }
-
+    /// Die App liest die Mitgliedschaft aus `mitglied`.
     func testHomeAusgetreten() async {
         let a = Attrappe()
-        nurFuerMitglieder(a, ich: Beispiel.objekt("ich-eltern") { o in
-            o["personen"] = Array((o["personen"] as! [[String: Any]]).prefix(1))
+        nurFuerMitglieder(a, ich: Beispiel.objekt("ich") { o in
+            o["mitglied"] = false
         })
         await pruefe(
-            "home-ohne-mitgliedschaft", erwartet: ["Hallo, Eva", "können nur Mitglieder."],
+            "home-ohne-mitgliedschaft", erwartet: ["Hallo, Noah", "können nur Mitglieder."],
             nicht: ["Das geht nur für Mitglieder.", "Noch einmal", "Platz buchen", "Jetzt frei", "Offene Spiele", "Noch nichts geplant"]
         ) { HomeBildschirm().environment(a.sitzung()) }
         XCTAssertTrue(a.aufrufe("meine_buchungen").isEmpty)
@@ -141,70 +125,19 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
         }
     }
 
-    // MARK: - TCM-111: Kind mit eigenem Zugang
+    // MARK: - TCM-111, TCM-128: Kind mit eigenem Zugang
 
     private static let ida = "00000000-0000-4000-a000-000000000014"
 
-    private func idaIch(fertig: Bool) -> String {
-        #"{"zugang":true,"grund":null,"onboarding_offen":\#(!fertig),"mitglied":\#(fertig),"person":{"id":"\#(Self.ida)","vorname":"Ida","nachname":"Elternteil"},"personen":[{"id":"\#(Self.ida)","vorname":"Ida","nachname":"Elternteil","art":"selbst","mitglied":\#(fertig),"minderjaehrig":true,"onboarding_offen":\#(!fertig)}]}"#
-    }
-
-    /// Mit offenem Onboarding ist Ida noch kein Mitglied (private.ist_mitglied).
-    private func kind(_ a: Attrappe, passwort: Bool = true) {
-        a.setze("ich", json: idaIch(fertig: false))
-        a.setze("mein_onboarding", json: onboarding([("passwort", passwort), ("stammdaten", false)]) { o in
+    /// Ein Konto ist eine Person: ein Kind richtet sein Konto selbst ein, wie jedes andere Mitglied.
+    func testKindDurchlaeuftDasOnboarding() async {
+        let a = Attrappe()
+        a.setze("ich", json: #"{"zugang":true,"grund":null,"onboarding_offen":true,"mitglied":false,"person":{"id":"\#(Self.ida)","vorname":"Ida","nachname":"Beispiel"}}"#)
+        a.setze("mein_onboarding", json: onboarding([("passwort", true), ("stammdaten", false)]) { o in
             o["person_id"] = Self.ida
             o["minderjaehrig"] = true
         })
-    }
-
-    func testKindWartetAufDasElternteil() async {
-        let a = Attrappe()
-        kind(a)
-        let sitzung = a.sitzung()
-        sitzung.starten()
-        await pruefe(
-            "onboarding-kind-wartet", erwartet: ["Dein Elternteil richtet dein Konto ein", "Noch einmal prüfen", "Abmelden"],
-            nicht: ["Geburtsdatum", "Vorname", "Weiter"]
-        ) { StartAnsicht().environment(sitzung) }
-
-        // Das Elternteil ist fertig: "Noch einmal prüfen" fuehrt in die App.
-        buehne.zeige(StartAnsicht().environment(sitzung))
-        let fehlt = await buehne.warteAuf(["Noch einmal prüfen"])
-        XCTAssertEqual(fehlt, [])
-        XCTAssertEqual(sitzung.ich?.mitglied, false)
-        a.setze("ich", json: idaIch(fertig: true))
-        a.setze("mein_onboarding", json: onboarding([("stammdaten", true)]) { $0["abgeschlossen_am"] = "2026-12-16T10:00:00Z" })
-        XCTAssertTrue(buehne.tippe("Noch einmal prüfen"))
-        _ = await buehne.warte { sitzung.ziel == .tabs }
-        XCTAssertEqual(sitzung.ziel, .tabs)
-        await buehne.warte { sitzung.ich?.mitglied == true }
-        XCTAssertEqual(sitzung.ich?.mitglied, true)
-        XCTAssertEqual(sitzung.ich.map(IchLogik.buchbarePersonen)?.count, 1)
-    }
-
-    /// Solange nichts fertig ist, bleibt der Hinweis nach "Noch einmal prüfen" stehen.
-    func testKindPruefenOhneErgebnis() async {
-        let a = Attrappe()
-        kind(a)
-        let sitzung = a.sitzung()
-        sitzung.starten()
-        buehne.zeige(StartAnsicht().environment(sitzung))
-        var fehlt = await buehne.warteAuf(["Noch einmal prüfen"])
-        XCTAssertEqual(fehlt, [])
-        let vorher = a.aufrufe("mein_onboarding").count
-        buehne.tippe("Noch einmal prüfen")
-        await buehne.warte { a.aufrufe("mein_onboarding").count > vorher }
-        fehlt = await buehne.warteAuf(["Dein Konto ist noch nicht eingerichtet."])
-        XCTAssertEqual(fehlt, [])
-        XCTAssertEqual(sitzung.ziel, .onboarding)
-    }
-
-    /// Ohne Passwort kommt zuerst dieser Schritt, dann der Hinweis (wie im Web).
-    func testKindSetztZuerstSeinPasswort() async {
-        let a = Attrappe()
-        kind(a, passwort: false)
-        await pruefe("onboarding-kind-passwort", schemata: [.hell], erwartet: ["Neues Passwort", "Weiter"], nicht: ["Noch einmal prüfen"]) {
+        await pruefe("onboarding-kind", schemata: [.hell], erwartet: [Onboarding.titel[.stammdaten]!, "Weiter"]) {
             OnboardingBildschirm().environment(a.sitzung())
         }
     }

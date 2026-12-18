@@ -20,11 +20,12 @@ final class SpieleLogikTests: XCTestCase {
 
     private func spiel(
         id: String = "o1", start: String = "2026-09-29T15:00:00Z", players: [String?] = [], frei: Int = 2,
-        dabei: Bool = false, owner: String? = "Erika Mustermann"
+        dabei: Bool = false, eigenes: Bool = false, owner: String? = "Erika Mustermann"
     ) throws -> OffenesSpiel {
         let json: [String: Any?] = [
             "belegung_id": id, "beginn": start, "ende": "2026-09-29T16:30:00Z", "platz_name": "Platz 2",
             "art_name": "Doppel", "bucher_name": owner, "spieler": players, "frei": frei, "bin_dabei": dabei,
+            "ist_eigene": eigenes,
         ]
         let daten = try JSONSerialization.data(withJSONObject: json.mapValues { $0 ?? NSNull() })
         return try JSONDecoder().decode(OffenesSpiel.self, from: daten)
@@ -134,6 +135,18 @@ final class SpieleLogikTests: XCTestCase {
         XCTAssertFalse(SpieleLogik.darfMitspielen(try spiel(dabei: true), eigene: [], jetzt: jetzt), "schon dabei")
         XCTAssertFalse(SpieleLogik.darfMitspielen(try spiel(frei: 0), eigene: [], jetzt: jetzt), "voll")
         XCTAssertFalse(SpieleLogik.darfMitspielen(try spiel(start: "2026-09-28T11:00:00Z"), eigene: [], jetzt: jetzt), "begonnen")
+        // Ohne meine_buchungen zaehlt ist_eigene aus offene_spiele.
+        XCTAssertFalse(SpieleLogik.darfMitspielen(try spiel(eigenes: true), eigene: [], jetzt: jetzt), "ist_eigene")
+        XCTAssertEqual(SpieleLogik.offenesSpielText(try spiel(eigenes: true), eigene: []).kopf, "Du suchst 2 Mitspieler")
+    }
+
+    func testOffenMarker() throws {
+        XCTAssertNil(SpieleLogik.offenMarker(try spiel(), eigene: [], termine: []))
+        XCTAssertEqual(SpieleLogik.offenMarker(try spiel(dabei: true), eigene: [], termine: []), "Du bist dabei")
+        XCTAssertEqual(SpieleLogik.offenMarker(try spiel(eigenes: true), eigene: [], termine: []), "Dein Spiel")
+        // offene_spiele noch nicht so weit, meine_buchungen schon: als Bucher oder als Mitspieler
+        XCTAssertEqual(SpieleLogik.offenMarker(try spiel(), eigene: ["o1"], termine: ["o1"]), "Dein Spiel")
+        XCTAssertEqual(SpieleLogik.offenMarker(try spiel(), eigene: [], termine: ["o1"]), "Du bist dabei")
     }
 
     func testInitialen() {
@@ -185,48 +198,17 @@ final class SpieleLogikTests: XCTestCase {
         }
     }
 
-    // MARK: - Handeln ohne Umschalter (Entscheidung 13.12.2026)
-
-    private func termin(_ id: String, _ beginn: String, bucher: Bool = true) -> MeineBuchung {
-        MeineBuchung(belegungId: id, beginn: beginn, ende: beginn, bucherName: "Kai Beispiel", binBucher: bucher, spieler: [])
-    }
-
-    private let ich = IchPerson(id: "ich", vorname: "Lucas", nachname: "Beispiel", mitglied: true, art: "selbst")
-    private let kai = IchPerson(id: "kai", vorname: "Kai", nachname: "Beispiel", mitglied: true, art: "vertretung")
-
-    /// Jeder Termin einmal, die eigene Sicht geht vor; Kais tragen seinen Namen; nach Beginn sortiert.
-    func testKreisTermine() {
-        let t = SpieleLogik.kreisTermine(selbstId: "ich", [
-            (person: kai, termine: [termin("a", "2026-12-15T10:00:00+00:00"), termin("b", "2026-12-14T10:00:00+00:00")]),
-            (person: ich, termine: [termin("a", "2026-12-15T10:00:00+00:00", bucher: false)]),
-        ])
-        XCTAssertEqual(t.map(\.belegungId), ["b", "a"])
-        XCTAssertEqual(t.map(\.fuerName), ["Kai", nil])
-        XCTAssertEqual(t[1].binBucher, false, "Die eigene Sicht geht vor")
-    }
+    // MARK: - Meine Termine
 
     func testTerminMarkerUndZeile() {
-        var t = termin("a", "2026-12-15T10:00:00+00:00")
+        var t = MeineBuchung(
+            belegungId: "a", beginn: "2026-12-15T10:00:00+00:00", ende: "2026-12-15T10:00:00+00:00",
+            bucherName: "Kai Beispiel", binBucher: true, spieler: []
+        )
         XCTAssertEqual(SpieleLogik.terminMarker(t), "Dein Spiel")
         XCTAssertEqual(SpieleLogik.terminZeile(t), "nur du")
-        t.fuerName = "Kai"
-        XCTAssertEqual(SpieleLogik.terminMarker(t), "Gebucht für Kai")
-        XCTAssertEqual(SpieleLogik.terminZeile(t), "nur Kai")
         t.binBucher = false
-        XCTAssertEqual(SpieleLogik.terminMarker(t), "Kai ist dabei")
-        XCTAssertEqual(SpieleLogik.terminZeile(t), "Kai ist eingetragen · gebucht von Kai Beispiel")
-        t.fuerName = nil
         XCTAssertEqual(SpieleLogik.terminMarker(t), "Du bist dabei")
-    }
-
-    /// Dabei ist, wer einen Termin dazu hat; hat nur Kai ihn, steht sein Name.
-    func testKreisOffene() {
-        let o = OffenesSpiel(belegungId: "a", beginn: "2026-12-15T10:00:00+00:00", ende: "2026-12-15T11:00:00+00:00", binDabei: false)
-        let fremd = OffenesSpiel(belegungId: "x", beginn: "2026-12-15T10:00:00+00:00", ende: "2026-12-15T11:00:00+00:00", binDabei: false)
-        var t = termin("a", "2026-12-15T10:00:00+00:00", bucher: false)
-        t.fuerName = "Kai"
-        let r = SpieleLogik.kreisOffene([o, fremd], meine: [t])
-        XCTAssertEqual(r.map(\.binDabei), [true, false])
-        XCTAssertEqual(r.map(\.kindName), ["Kai", nil])
+        XCTAssertEqual(SpieleLogik.terminZeile(t), "du bist eingetragen · gebucht von Kai Beispiel")
     }
 }

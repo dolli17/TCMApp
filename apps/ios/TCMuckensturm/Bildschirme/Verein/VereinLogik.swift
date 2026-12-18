@@ -242,34 +242,13 @@ enum VereinLogik {
         return liste
     }
 
-    // MARK: - Für
+    // MARK: - Anmelden
 
-    /**
-     * Die Person unter „Für“: die gewaehlte (ohne Wahl man selbst), wenn sie in
-     * Frage kommt, sonst die erste. Wie VereinFuerLogik.aktiv in Android.
-     */
-    static func fuerAktiv(_ ich: Ich?, _ kandidaten: [IchPerson], gewaehlt: String?) -> IchPerson? {
-        kandidaten.first { $0.id == (gewaehlt ?? ich?.person?.id) } ?? kandidaten.first
+    static func anmeldenText(warteliste: Bool) -> String {
+        warteliste ? "Auf die Warteliste" : "Anmelden"
     }
 
-    /// Texte mit Kind statt „Du“: „Monat von Kai“, „Für Kai eintragen“, „Kai ist angemeldet“.
-    static func monatTitel(_ fuer: String?) -> String { fuer.map { "Monat von \($0)" } ?? "Dein Monat" }
-    static func standTitel(_ fuer: String?) -> String { fuer.map { "Stand von \($0)" } ?? "Dein Stand" }
-    static func eintragenText(_ fuer: String?) -> String { fuer.map { "Für \($0) eintragen" } ?? "Jetzt eintragen" }
-    static func anmeldenText(_ fuer: String?, warteliste: Bool) -> String {
-        switch (fuer, warteliste) {
-        case let (f?, true): "\(f) auf die Warteliste"
-        case let (f?, false): "\(f) anmelden"
-        case (nil, true): "Auf die Warteliste"
-        case (nil, false): "Anmelden"
-        }
-    }
-    static func angemeldetText(_ fuer: String?, wartet: Bool) -> String {
-        switch (fuer, wartet) {
-        case let (f?, true): "\(f) steht auf der Warteliste"
-        case let (f?, false): "\(f) ist angemeldet"
-        case (nil, true): "Du stehst auf der Warteliste"
-        case (nil, false): "Du bist angemeldet"
-        }
+    static func angemeldetText(wartet: Bool) -> String {
+        wartet ? "Du stehst auf der Warteliste" : "Du bist angemeldet"
     }
 }

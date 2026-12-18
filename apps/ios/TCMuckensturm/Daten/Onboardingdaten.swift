@@ -2,13 +2,11 @@
  * Was der Onboarding-Assistent von Supabase liest und schreibt
  *
  * Wie daten/Onboardingdaten.kt der Android-App: Die Schritte, ihre Pflicht
- * und ihren Stand liefert mein_onboarding() (fuer die gewaehlte Person; ein
- * Elternteil richtet so auch das Konto seines Kindes ein). Die Werte der
- * Formulare kommen aus mein_profil, meine_zustimmungen und meine_merkmale.
- * Gespeichert wird je Schritt: onboarding_stammdaten_speichern,
- * rechtstexte_zustimmen, person_aendern (Notfallkontakt, Tennis),
- * mandat_erteilen (ohne Kopf), merkmal_setzen und zuletzt
- * onboarding_abschliessen (docs/native/app-api.md, "Onboarding").
+ * und ihren Stand liefert mein_onboarding(). Die Werte der Formulare kommen
+ * aus mein_profil, meine_zustimmungen und meine_merkmale. Gespeichert wird
+ * je Schritt: onboarding_stammdaten_speichern, rechtstexte_zustimmen,
+ * person_aendern (Notfallkontakt, Tennis), mandat_erteilen, merkmal_setzen
+ * und zuletzt onboarding_abschliessen (docs/native/app-api.md, "Onboarding").
  *
  * Optionale Parameter fehlen, statt null zu sein (Grundsaetze in app-api.md).
  */

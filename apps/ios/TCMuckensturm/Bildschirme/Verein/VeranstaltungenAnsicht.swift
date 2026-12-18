@@ -77,7 +77,7 @@ struct VeranstaltungenAnsicht: View {
 
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
-        let d = Vereinsdaten(zustand.rpc(sitzung))
+        let d = Vereinsdaten(sitzung.rpc)
         do {
             events = try await d.veranstaltungen()
             fehler = nil

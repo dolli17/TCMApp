@@ -14,7 +14,7 @@ final class LeserTests: XCTestCase {
     /// Was ein Leser alles bekommen kann, wenn die Antwort nicht stimmt.
     private let kaputt: [JSONWert?] = [
         nil, .null, .zahl(3), .text("text"), .liste([.zahl(1)]),
-        .objekt(["schritte": .text("kein Array"), "personen": .zahl(5), "mandat": .text("x"), "posten": .wahr(true)]),
+        .objekt(["schritte": .text("kein Array"), "mandat": .text("x"), "posten": .wahr(true)]),
         .liste([.objekt(["id": .zahl(1), "betrag_cent": .text("viel"), "posten": .text("nichts")])]),
     ]
 
@@ -22,13 +22,11 @@ final class LeserTests: XCTestCase {
         let eltern = IchLogik.ichLesen(try beispiel("ich-eltern"))
         XCTAssertTrue(eltern.zugang)
         XCTAssertEqual(eltern.person?.vorname, "Eva")
-        XCTAssertEqual(eltern.personen.map(\.art), ["selbst", "vertretung", "vertretung"])
-        XCTAssertTrue(IchLogik.zeigtUmschalter(eltern))
+        XCTAssertFalse(eltern.mitglied)
 
         let theke = IchLogik.ichLesen(try beispiel("ich-theke"))
         XCTAssertTrue(theke.theke)
         XCTAssertNil(theke.person)
-        XCTAssertFalse(IchLogik.zeigtUmschalter(theke))
 
         let gesperrt = IchLogik.ichLesen(try beispiel("ich-gesperrt"))
         XCTAssertFalse(gesperrt.zugang)
@@ -39,20 +37,19 @@ final class LeserTests: XCTestCase {
         XCTAssertTrue(vorstand.platzRechte)
 
         let zahler = IchLogik.ichLesen(try beispiel("ich-zahler"))
-        XCTAssertTrue(zahler.personen.contains { $0.art == "zahler" })
-        // Fuer wen man nur zahlt, der steht nicht im Umschalter zum Handeln, aber in der Abrechnung.
-        XCTAssertFalse(IchLogik.handelbarePersonen(zahler).contains { $0.art == "zahler" })
-        XCTAssertTrue(IchLogik.abrechnungsPersonen(zahler).contains { $0.art == "zahler" })
+        XCTAssertEqual(zahler.rollen, ["platzwart"])
+        XCTAssertTrue(zahler.platzRechte)
+        XCTAssertFalse(zahler.volleRechte)
     }
 
     func testOnboardingUndMandatVorschau() throws {
-        for name in ["mein_onboarding", "mein_onboarding-offen", "mein_onboarding-eltern", "mein_onboarding-kind"] {
+        for name in ["mein_onboarding", "mein_onboarding-offen", "mein_onboarding-kind"] {
             let o = Onboarding.meinOnboardingLesen(try beispiel(name))
             XCTAssertFalse(o.personId.isEmpty, name)
             XCTAssertEqual(o.schritte.first?.schluessel, "passwort", name)
             XCTAssertTrue(o.schritte.allSatisfy { $0.titel != $0.schluessel }, name)
         }
-        // Teil 24, Y-d: das Onboarding eines Kindes (Kai, ueber Eva) kennt keinen Schritt mandat.
+        // Teil 24, Y-d: das Onboarding eines Kindes (Kai) kennt keinen Schritt mandat.
         let kind = Onboarding.meinOnboardingLesen(try beispiel("mein_onboarding-kind"))
         XCTAssertEqual(kind.personId, "00000000-0000-4000-a000-000000000008")
         XCTAssertTrue(kind.minderjaehrig)
@@ -60,7 +57,6 @@ final class LeserTests: XCTestCase {
             kind.schritte.map(\.schluessel),
             ["passwort", "stammdaten", "rechtliches", "notfallkontakt", "einwilligungen", "tennis", "einstellungen"]
         )
-        XCTAssertEqual(kind.personen.map(\.vorname), ["Eva", "Ida", "Kai", "Lina"])
         let v = Onboarding.mandatVorschauLesen(try beispiel("mandat_vorschau"))
         XCTAssertTrue(v.moeglich)
         XCTAssertEqual(v.inhaber, "Clara Cross")
@@ -102,8 +98,10 @@ final class LeserTests: XCTestCase {
             return XCTFail("Stand erwartet")
         }
         XCTAssertEqual(posten, f.filter { Abrechnung.istOffeneForderung($0.stand) }.count)
+        // Fuer den Postentitel: wen der Posten betrifft und wer ihn zahlt.
         let alle = Abrechnung.meineForderungenLesen(try beispiel("meine_forderungen"))
-        XCTAssertEqual(Abrechnung.forderungenNachPerson(alle).reduce(0) { $0 + $1.forderungen.count }, alle.count)
+        XCTAssertEqual(alle.first?.person, "Kai")
+        XCTAssertEqual(alle.first?.zahlt, "Eva Elternteil")
 
         let l = Abrechnung.meineLastschriftenLesen(try beispiel("meine_lastschriften"))
         XCTAssertEqual(l.first?.betragCent, 2850)
@@ -131,15 +129,6 @@ final class LeserTests: XCTestCase {
         XCTAssertNil(Abrechnung.meinBeitragLesen(.objekt(["zahler": .text("Eva")])).zahler)
         let halb = Abrechnung.meinBeitragLesen(.objekt(["zahler": .objekt(["vorname": .zahl(3), "hat_mandat": .text("ja")])])).zahler
         XCTAssertEqual(halb, BeitragsZahler(personId: "", vorname: "", nachname: "", selbst: false, hatMandat: false))
-    }
-
-    /// N-a: mein_profil.zugang_pausiert_am (Teil 21, S2).
-    func testProfilZugangPausiert() throws {
-        XCTAssertNil(Profil.meinProfilLesen(try beispiel("mein_profil")).zugangPausiertAm)
-        XCTAssertNil(Profil.meinProfilLesen(try beispiel("mein_profil-ohne")).zugangPausiertAm)
-        let pausiert = Beispiel.objekt("mein_profil") { $0["zugang_pausiert_am"] = "2026-12-10T09:00:00+00:00" }
-        XCTAssertEqual(Profil.meinProfilLesen(Leser.parse(pausiert)).zugangPausiertAm, "2026-12-10T09:00:00+00:00")
-        XCTAssertNil(Profil.meinProfilLesen(.objekt(["zugang_pausiert_am": .zahl(1)])).zugangPausiertAm, "Kaputt: nil")
     }
 
     func testKurzstand() {

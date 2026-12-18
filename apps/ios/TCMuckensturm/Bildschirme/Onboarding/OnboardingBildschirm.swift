@@ -5,16 +5,12 @@
  * und Stand der Schritte liefert mein_onboarding(), die Titel kommen aus
  * Kern/Onboarding.swift. Gespeichert wird je Schritt ueber die
  * Onboarding-RPCs (Daten/Onboardingdaten.swift); die Datenbank prueft alles
- * noch einmal selbst. Alles gilt der gewaehlten Person (Kopf x-tcm-person);
- * ist das ein Kind, steht oben "Du handelst für …".
+ * noch einmal selbst.
  *
  * Nach dem letzten Schritt vor den freiwilligen ruft der Assistent
  * onboarding_abschliessen() - dann ist das Konto freigeschaltet.
  * Einwilligungen, Tennis und Benachrichtigungen folgen danach, lassen sich
  * ueberspringen und bleiben im Konto erreichbar.
- *
- * Ein Kind mit eigenem Zugang richtet sein Konto nicht selbst ein: statt der
- * Schritte steht dann der Hinweis auf das Elternteil (TCM-111).
  *
  * Erreichbar bleiben waehrenddessen nur Abmelden, Datenschutz und Impressum
  * und die Rechtstexte selbst - alles uebrige sperren Weiche und Datenbank.
@@ -29,8 +25,6 @@ struct OnboardingBildschirm: View {
         case laeuft
         case fehler(String)
         case da(OnboardingZustand)
-        /// Ein Kind, dessen Konto das Elternteil einrichtet; `geprueft`: "Noch einmal prüfen" ergab nichts Neues.
-        case wartet(geprueft: Bool)
     }
 
     @State private var laden = Laden.laeuft
@@ -58,8 +52,6 @@ struct OnboardingBildschirm: View {
                         FehlerZeile(text: text, erneut: Erneut(laeuft: false) { Task { await erstesLaden() } }).gruppenZeile()
                     }
                 }
-            case let .wartet(geprueft):
-                ElternteilRichtetEin(geprueft: geprueft) { await erstesLaden(still: true) }
             case let .da(zustand):
                 if feiern {
                     FreigeschaltetSeite(
@@ -135,18 +127,13 @@ struct OnboardingBildschirm: View {
 
     // MARK: - Laden und Weiter
 
-    /// still: ohne Ladekreis ("Noch einmal prüfen").
-    private func erstesLaden(still: Bool = false) async {
-        if !still { laden = .laeuft }
+    private func erstesLaden() async {
+        laden = .laeuft
         do {
             let zustand = try await daten.laden()
             // Kein Mitglied (etwa der Kiosk) oder schon fertig: in die Tabs.
             guard let zustand, !zustand.schritte.isEmpty, zustand.abgeschlossenAm == nil || freigeschaltet else {
                 sitzung.onboardingVerlassen()
-                return
-            }
-            if wartet(zustand) {
-                laden = .wartet(geprueft: still)
                 return
             }
             laden = .da(zustand)
@@ -160,11 +147,6 @@ struct OnboardingBildschirm: View {
         } catch {
             laden = .fehler(Meldung.aus(error).text)
         }
-    }
-
-    /// Der Assistent zeigt immer das eigene Onboarding; ohne ich() gilt deshalb dessen Person.
-    private func wartet(_ zustand: OnboardingZustand) -> Bool {
-        OnboardingLogik.zeigtWarten(zustand.onboarding, eigeneId: sitzung.ich?.person?.id ?? zustand.onboarding.personId)
     }
 
     /**
@@ -181,11 +163,6 @@ struct OnboardingBildschirm: View {
         }
         guard let neu else {
             sitzung.onboardingVerlassen()
-            return .erfolg("")
-        }
-        // Ein Kind hat sein Passwort gesetzt: den Rest richtet das Elternteil ein.
-        if wartet(neu) {
-            laden = .wartet(geprueft: false)
             return .erfolg("")
         }
         laden = .da(neu)
@@ -217,39 +194,6 @@ struct OnboardingBildschirm: View {
         }
         schritt = liste[hier + 1].key
         return .erfolg("")
-    }
-}
-
-/// Statt der Schritte fuer ein Kind, dessen Konto das Elternteil einrichtet (TCM-111).
-private struct ElternteilRichtetEin: View {
-    @Environment(Sitzung.self) private var sitzung
-    let geprueft: Bool
-    let pruefen: () async -> Void
-    @State private var laeuft = false
-
-    var body: some View {
-        MittelSeite(titel: OnboardingLogik.wartetTitel, text: Text(OnboardingLogik.wartetText)) {
-            MittelBild.familie
-        } mitte: {
-            if geprueft && !laeuft {
-                Text(OnboardingLogik.wartetNoch)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Farbe.blueInk)
-                    .padding(.top, 8)
-                    .onAppear { UIAccessibility.post(notification: .announcement, argument: OnboardingLogik.wartetNoch) }
-            }
-        } unten: {
-            BreiterKnopf(text: OnboardingLogik.wartetPruefen, laeuft: laeuft) {
-                guard !laeuft else { return }
-                laeuft = true
-                Task {
-                    await pruefen()
-                    laeuft = false
-                }
-            }
-            LeiserVerweis(text: "Abmelden") { Task { await sitzung.abmelden() } }
-            OnboardingFusszeile()
-        }
     }
 }
 

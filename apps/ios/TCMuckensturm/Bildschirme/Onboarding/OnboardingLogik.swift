@@ -10,23 +10,6 @@
 import Foundation
 
 enum OnboardingLogik {
-    // MARK: - Kind mit eigenem Zugang (TCM-111)
-
-    // Texte wie ONBOARDING_ELTERNTEIL_* in packages/core/src/onboarding.ts.
-    static let wartetTitel = "Dein Elternteil richtet dein Konto ein."
-    static let wartetText = "Deine Daten und die Zustimmung zu den Vereinsregeln gibt dein Elternteil in seinem Konto unter Familie an. Sobald das erledigt ist, kannst du loslegen."
-    static let wartetPruefen = "Noch einmal prüfen"
-    static let wartetNoch = "Dein Konto ist noch nicht eingerichtet."
-
-    /**
-     * Statt der Schritte der Hinweis aufs Elternteil. Ein offenes Passwort geht
-     * vor: das setzt das Kind selbst, dafuer braucht es kein Recht.
-     */
-    static func zeigtWarten(_ o: MeinOnboarding, eigeneId: String?) -> Bool {
-        o.naechsterPflichtschritt?.schluessel != OnboardingSchrittKey.passwort.rawValue
-            && Onboarding.wartetAufElternteil(o, eigeneId: eigeneId, erlaubt: [])
-    }
-
     static let kicker = "Konto einrichten"
     static let freigeschaltetTitel = "Dein Konto ist freigeschaltet."
     static let freigeschaltetText = "Die nächsten Schritte sind freiwillig."
@@ -224,11 +207,7 @@ enum OnboardingLogik {
         case formular(mandatstext: String)
     }
 
-    /**
-     * Seit Teil 21 (S8) liefert mein_onboarding fuer eine vertretene oder
-     * minderjaehrige Person keinen Schritt mandat mehr; den frueheren Zweig
-     * "Wechsle dafür oben zu dir." gibt es deshalb nicht mehr.
-     */
+    /// Seit Teil 21 (S8) liefert mein_onboarding fuer eine minderjaehrige Person keinen Schritt mandat.
     static func mandatSchritt(erledigt: Bool, vorschau m: MandatVorschau?) -> MandatSchritt {
         if erledigt { return .liegtVor }
         guard m?.moeglich == true, let text = mandatstext(m) else { return .gesperrt }

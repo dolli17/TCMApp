@@ -158,11 +158,44 @@ final class KontoTests: XCTestCase {
         XCTAssertEqual(KontoLogik.profilTitel(p), "Max Muster")
         XCTAssertEqual(KontoLogik.profilTitel(nil), "Persönlich und Einstellungen")
 
-        // Kein Mitglied (nur Abrechnung): keine Marke.
+        // Kein Mitglied: keine Marke.
         XCTAssertEqual(KontoLogik.marken(profil(#"{"id":"p2","vorname":"Eva","nachname":"E","mitglied":false}"#)), [])
     }
 
     private func forderungen(_ json: String) -> [ForderungZeile] { Abrechnung.meineForderungenLesen(Leser.parse(json)) }
+
+    /// Minderjaehrig ohne Mandat mit offenem Posten: das Mandat erteilt ein Elternteil, kein Knopf.
+    func testOhneMandatMinderjaehrig() {
+        let offen = forderungen("""
+        [{"id":"1","art":"beitrag","bezeichnung":"Beitrag","betrag_cent":6000,"faellig_ab":"2026-11-02","stand":"offen",
+          "person":"Ida"}]
+        """)
+        let ohne = Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":null,"braucht_mandat":true}"#))
+        func inhalt(
+            _ profil: Abschnitt<MeinProfil?>, mandat: MeinMandat? = nil, beitrag: MeinBeitrag? = nil, vorschau: MandatVorschau? = nil
+        ) -> KontoInhalt {
+            KontoInhalt(
+                profil: profil, forderungen: .wert(offen), getraenke: .wert([]), dienst: .wert(nil),
+                mandat: .wert(mandat ?? ohne), merkmale: .wert([]), beitrag: .wert(beitrag), ichId: "p1", vorschau: .wert(vorschau)
+            )
+        }
+        let hinweis = KontoLogik.ohneMandat(inhalt(.wert(profil(#"{"id":"p1","vorname":"Ida","nachname":"I","minderjaehrig":true}"#))))
+        XCTAssertEqual(hinweis?.text, "Kein Mandat, Lastschrifteinzug nicht möglich. Das Mandat erteilt ein Elternteil.")
+        XCTAssertEqual(hinweis?.knopf, false)
+        // Ohne Profil ist offen, wer das Mandat erteilt: lieber kein Hinweis als ein falscher.
+        XCTAssertNil(KontoLogik.ohneMandat(inhalt(.fehler("Netz"))))
+        // Bestaetigt mandat_vorschau die Volljaehrigkeit, bleibt der Knopf zum Mandat.
+        var volljaehrig = MandatVorschau()
+        volljaehrig.volljaehrig = true
+        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.fehler("Netz"), vorschau: volljaehrig))?.knopf, true)
+        // Haengt der Hinweis nicht vom Alter ab, kommt er auch ohne Profil.
+        var beitrag = MeinBeitrag()
+        beitrag.zahler = BeitragsZahler(personId: "p2", vorname: "Eva", nachname: "E", selbst: false, hatMandat: false)
+        let fremd = KontoLogik.ohneMandat(inhalt(
+            .fehler("Netz"), mandat: Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":null,"braucht_mandat":false}"#)), beitrag: beitrag
+        ))
+        XCTAssertEqual(fremd?.text.hasPrefix("Kein Mandat von Eva"), true)
+    }
 
     func testForderungenUndSumme() {
         let f = forderungen("""
@@ -222,94 +255,36 @@ final class KontoTests: XCTestCase {
         XCTAssertNil(KontoLogik.zahltFuerText(ohne))
     }
 
-    // MARK: - Teil 22 (N-a, N-c, N-d)
+    // MARK: - Teil 22 (N-d)
 
-    private func zahler(selbst: Bool, mandat: Bool, vorname: String = "Eva", nachname: String = "Elternteil") -> BeitragsZahler {
-        BeitragsZahler(personId: "e", vorname: vorname, nachname: nachname, selbst: selbst, hatMandat: mandat)
-    }
-
-    /// N-c: wer fuer die gewaehlte Person zahlt, wie konto/abrechnung im Web.
-    func testZahlerText() {
-        XCTAssertEqual(KontoLogik.zahlerText(zahler(selbst: false, mandat: true)), "Zahlt Eva Elternteil · Mandat aktiv")
-        XCTAssertEqual(KontoLogik.zahlerText(zahler(selbst: true, mandat: true)), "Mandat aktiv")
-        XCTAssertEqual(KontoLogik.zahlerText(zahler(selbst: false, mandat: false)), "Noch kein Mandat")
-        XCTAssertEqual(KontoLogik.zahlerText(zahler(selbst: true, mandat: false)), KontoLogik.mandatFehlt)
-        XCTAssertEqual(KontoLogik.zahlerText(zahler(selbst: false, mandat: true, nachname: "")), "Zahlt Eva · Mandat aktiv")
-        XCTAssertNil(KontoLogik.zahlerText(nil))
-    }
-
-    /// N-d: ohne aktives Mandat der neue Satz; fuer eine andere Person nur der Zahler, nie die eigenen Bankdaten.
+    /// N-d: ohne aktives Mandat der neue Satz.
     func testBankAnzeige() {
         let aktiv = Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":{"id":"m1","referenz":"R","erteilt_am":"2024-03-01","stand":"aktiv"}}"#))
         let beendet = Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":{"id":"m1","referenz":"R","erteilt_am":"2024-03-01","stand":"widerrufen"}}"#))
         let ohne = MeinMandat()
-        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(aktiv), beitrag: nil), .mandat(aktiv))
-        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(ohne), beitrag: nil), .satz("Noch kein Mandat"))
+        XCTAssertEqual(KontoLogik.bankAnzeige(mandat: .wert(aktiv)), .mandat(aktiv))
+        XCTAssertEqual(KontoLogik.bankAnzeige(mandat: .wert(ohne)), .satz("Noch kein Mandat"))
         // Z-m (Teil 23): ein widerrufenes eigenes Mandat steht mit seiner Marke da, nicht als "Noch kein Mandat".
-        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(beendet), beitrag: nil), .mandat(beendet))
-        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(nil), beitrag: nil), .satz(KontoLogik.mandatFehlt))
-        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .fehler("weg"), beitrag: nil), .fehler("weg"))
+        XCTAssertEqual(KontoLogik.bankAnzeige(mandat: .wert(beendet)), .mandat(beendet))
+        XCTAssertEqual(KontoLogik.bankAnzeige(mandat: .wert(nil)), .satz(KontoLogik.mandatFehlt))
+        XCTAssertEqual(KontoLogik.bankAnzeige(mandat: nil), .satz(KontoLogik.mandatFehlt))
+        XCTAssertEqual(KontoLogik.bankAnzeige(mandat: .fehler("weg")), .fehler("weg"))
         XCTAssertFalse(KontoLogik.mandatAktiv(beendet))
         XCTAssertTrue(KontoLogik.mandatAktiv(aktiv))
-        // Fuer Kai: der Zahler aus mein_beitrag, das eigene Mandat zaehlt nicht.
-        let kai = MeinBeitrag(personId: "k", zahler: zahler(selbst: false, mandat: true))
-        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: false, mandat: .wert(aktiv), beitrag: .wert(kai)), .satz("Zahlt Eva Elternteil · Mandat aktiv"))
-        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: false, mandat: .wert(aktiv), beitrag: .wert(MeinBeitrag())), .satz(KontoLogik.mandatFehlt))
-        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: false, mandat: .wert(aktiv), beitrag: .fehler("nein")), .fehler("nein"))
-        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: false, mandat: nil, beitrag: nil), .satz(KontoLogik.mandatFehlt))
     }
 
-    /// N-a: der Schalter nur fuer ein gewaehltes, vertretenes, minderjaehriges Kind; nie fuer die eigene Person.
-    func testZugangPausierenFuer() {
-        let kai = IchPerson(id: "kai", vorname: "Kai", nachname: "E", minderjaehrig: true, art: "vertretung")
-        let erwachsen = IchPerson(id: "opa", vorname: "Otto", nachname: "E", minderjaehrig: false, art: "vertretung")
-        let pia = IchPerson(id: "pia", vorname: "Pia", nachname: "E", minderjaehrig: true, art: "zahler")
-        let ich = testIch(id: "eva", vorname: "Eva", weitere: [kai, erwachsen, pia])
-        let selbst = ich.personen[0]
-        XCTAssertEqual(KontoLogik.pausierenFuer(ich, gewaehlt: kai), kai)
-        XCTAssertNil(KontoLogik.pausierenFuer(ich, gewaehlt: selbst), "Nie für die eigene Person")
-        XCTAssertNil(KontoLogik.pausierenFuer(ich, gewaehlt: erwachsen), "Nur Minderjährige")
-        XCTAssertNil(KontoLogik.pausierenFuer(ich, gewaehlt: pia), "Nicht für Personen, für die man nur zahlt")
-        XCTAssertNil(KontoLogik.pausierenFuer(nil, gewaehlt: kai))
-        XCTAssertNil(KontoLogik.pausierenFuer(ich, gewaehlt: nil))
-        // Auch ein minderjaehriges Kind, das selbst angemeldet ist, pausiert sich nicht selbst.
-        let kaiSelbst = testIch(id: "kai", vorname: "Kai")
-        XCTAssertNil(KontoLogik.pausierenFuer(kaiSelbst, gewaehlt: IchPerson(id: "kai", vorname: "Kai", nachname: "E", minderjaehrig: true, art: "selbst")))
-    }
-
-    /// N-c, N-d: die Zeile "SEPA-Lastschrift" und der Satz unter den Posten auf der Abrechnungsseite.
+    /// N-d: die Zeile "SEPA-Lastschrift" und der Satz unter den Posten auf der Abrechnungsseite.
     func testAbrechnungSepaUndFuss() {
         let aktiv = Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":{"id":"m1","referenz":"R","erteilt_am":"2024-03-01","stand":"aktiv","iban_ende":"0007"}}"#))
         let ohne: Abschnitt<MeinMandat?> = .wert(MeinMandat())
-        let kai: Abschnitt<MeinBeitrag?> = .wert(MeinBeitrag(personId: "k", zahler: zahler(selbst: false, mandat: true)))
-        XCTAssertEqual(KontoLogik.abrechnungSepa(eigene: true, mandat: .wert(aktiv), beitrag: .wert(nil)), "Mandat aktiv · IBAN •••• 0007")
-        XCTAssertEqual(KontoLogik.abrechnungSepa(eigene: true, mandat: ohne, beitrag: .wert(nil)), "Noch kein Mandat")
-        XCTAssertNil(KontoLogik.abrechnungSepa(eigene: true, mandat: .fehler("weg"), beitrag: .wert(nil)), "Nach einem Fehler keine Behauptung")
-        XCTAssertEqual(KontoLogik.abrechnungSepa(eigene: false, mandat: .wert(aktiv), beitrag: kai), "Zahlt Eva Elternteil · Mandat aktiv")
-        XCTAssertNil(KontoLogik.abrechnungSepa(eigene: false, mandat: .wert(aktiv), beitrag: .wert(MeinBeitrag())), "Ohne Zahler keine Zeile, wie im Web")
-        XCTAssertNil(KontoLogik.abrechnungSepa(eigene: false, mandat: .wert(aktiv), beitrag: .fehler("x")))
+        XCTAssertEqual(KontoLogik.abrechnungSepa(mandat: .wert(aktiv)), "Mandat aktiv · IBAN •••• 0007")
+        XCTAssertEqual(KontoLogik.abrechnungSepa(mandat: ohne), "Noch kein Mandat")
+        XCTAssertNil(KontoLogik.abrechnungSepa(mandat: .fehler("weg")), "Nach einem Fehler keine Behauptung")
 
         let getraenke = "Die Getränke des laufenden Monats kommen mit dem nächsten Einzug."
-        XCTAssertEqual(KontoLogik.abrechnungFuss(eigene: true, mandat: .wert(aktiv)), "Der Einzug läuft über dein SEPA-Mandat. " + getraenke)
-        XCTAssertEqual(KontoLogik.abrechnungFuss(eigene: true, mandat: ohne), getraenke, "Ohne Mandat kein „dein SEPA-Mandat“")
-        XCTAssertEqual(KontoLogik.abrechnungFuss(eigene: false, mandat: .wert(aktiv)), getraenke, "Für Kai nicht Evas Mandat")
-    }
-
-    /// N-a: nur mit Zugang des Kindes und nur, wenn das Profil zum Kind gehoert (wie das Web).
-    func testZeigePausieren() {
-        let kai = IchPerson(id: "kai", vorname: "Kai", nachname: "E", minderjaehrig: true, art: "vertretung")
-        XCTAssertTrue(KontoLogik.zeigePausieren(kind: kai, profil: MeinProfil(id: "kai", hatZugang: true)))
-        XCTAssertFalse(KontoLogik.zeigePausieren(kind: kai, profil: MeinProfil(id: "kai", hatZugang: false)), "Ohne Zugang nichts zu pausieren")
-        XCTAssertFalse(KontoLogik.zeigePausieren(kind: kai, profil: MeinProfil(id: "eva", hatZugang: true)), "Profil noch von der vorigen Person")
-    }
-
-    /// N-a: Texte wie ZugangPausieren.tsx und zugangPausieren (konto/aktionen.ts).
-    func testZugangPausierenTexte() {
-        XCTAssertEqual(KontoLogik.pausierenTitel, "Zugang pausieren")
-        XCTAssertEqual(KontoLogik.pausierenBeschreibung(vorname: "Kai", pausiert: false), "Solange der Zugang pausiert ist, kann sich Kai nicht anmelden.")
-        XCTAssertEqual(KontoLogik.pausierenBeschreibung(vorname: "Kai", pausiert: true), "Kai kann sich gerade nicht anmelden. Buchungen und Daten bleiben.")
-        XCTAssertEqual(KontoLogik.pausierenMeldung(vorname: "Kai", pausiert: true), "Der Zugang von Kai ist pausiert.")
-        XCTAssertEqual(KontoLogik.pausierenMeldung(vorname: "Kai", pausiert: false), "Kai kann sich wieder anmelden.")
+        XCTAssertEqual(KontoLogik.abrechnungFuss(mandat: .wert(aktiv)), "Der Einzug läuft über dein SEPA-Mandat. " + getraenke)
+        XCTAssertEqual(KontoLogik.abrechnungFuss(mandat: ohne), getraenke, "Ohne Mandat kein „dein SEPA-Mandat“")
+        XCTAssertEqual(KontoLogik.abrechnungFuss(mandat: .fehler("weg")), getraenke)
     }
 
     func testTagDatum() {
@@ -321,7 +296,7 @@ final class KontoTests: XCTestCase {
 
     func testMerkmaleBuendeln() throws {
         let z: [MerkmalZeile] = try lies("""
-        [{"code":"foto","name":"Fotos","beschreibung":"Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen? Bei Minderjährigen erteilt der Elternteil die Einwilligung.",
+        [{"code":"foto","name":"Fotos","beschreibung":"Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen?",
           "wertart":"ja_nein","mehrfach":false,"optionen":[],"option_wert":"true","option_bezeichnung":null,"textwert":null,
           "gesetzt_am":"2026-05-01T10:00:00+00:00","selbst_aenderbar":true,"darf_ich":true},
          {"code":"bereich","name":"Bereiche","beschreibung":"","wertart":"liste","mehrfach":true,
@@ -387,19 +362,17 @@ extension KontoTests {
     func testWiderrufenesEigenesMandat() {
         let widerrufen = mandat("widerrufen", beendet: "2026-11-30")
         let erloschen = mandat("erloschen", iban: nil)
-        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(widerrufen), beitrag: nil), .mandat(widerrufen))
-        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(erloschen), beitrag: nil), .mandat(erloschen))
-        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: true, mandat: .wert(MeinMandat()), beitrag: nil), .satz(KontoLogik.mandatFehlt))
-        XCTAssertEqual(KontoLogik.abrechnungSepa(eigene: true, mandat: .wert(widerrufen), beitrag: .wert(nil)), "Mandat widerrufen · IBAN •••• 0007")
-        XCTAssertEqual(KontoLogik.abrechnungSepa(eigene: true, mandat: .wert(erloschen), beitrag: .wert(nil)), "Mandat erloschen")
-        XCTAssertEqual(KontoLogik.abrechnungSepa(eigene: true, mandat: .wert(MeinMandat()), beitrag: .wert(nil)), KontoLogik.mandatFehlt)
+        XCTAssertEqual(KontoLogik.bankAnzeige(mandat: .wert(widerrufen)), .mandat(widerrufen))
+        XCTAssertEqual(KontoLogik.bankAnzeige(mandat: .wert(erloschen)), .mandat(erloschen))
+        XCTAssertEqual(KontoLogik.bankAnzeige(mandat: .wert(MeinMandat())), .satz(KontoLogik.mandatFehlt))
+        XCTAssertEqual(KontoLogik.abrechnungSepa(mandat: .wert(widerrufen)), "Mandat widerrufen · IBAN •••• 0007")
+        XCTAssertEqual(KontoLogik.abrechnungSepa(mandat: .wert(erloschen)), "Mandat erloschen")
+        XCTAssertEqual(KontoLogik.abrechnungSepa(mandat: .wert(MeinMandat())), KontoLogik.mandatFehlt)
         // Der Einzug laeuft weiter nur ueber ein aktives Mandat.
-        XCTAssertEqual(KontoLogik.abrechnungFuss(eigene: true, mandat: .wert(widerrufen)), "Die Getränke des laufenden Monats kommen mit dem nächsten Einzug.")
+        XCTAssertEqual(KontoLogik.abrechnungFuss(mandat: .wert(widerrufen)), "Die Getränke des laufenden Monats kommen mit dem nächsten Einzug.")
         // Ein beendetes Mandat zeigt, seit wann (wie "Beendet am" auf /konto/bank).
         XCTAssertEqual(KontoLogik.mandatZeilen(widerrufen).last?.0, "Beendet am")
         XCTAssertEqual(KontoLogik.mandatZeilen(widerrufen).last?.1, "30.11.2026")
         XCTAssertFalse(KontoLogik.mandatZeilen(mandat("aktiv")).contains { $0.0 == "Beendet am" })
-        // Fuer eine andere Person bleibt es beim Zahler (Z-m gilt nur fuer die eigene).
-        XCTAssertEqual(KontoLogik.bankAnzeige(eigene: false, mandat: .wert(widerrufen), beitrag: .wert(MeinBeitrag())), .satz(KontoLogik.mandatFehlt))
     }
 }

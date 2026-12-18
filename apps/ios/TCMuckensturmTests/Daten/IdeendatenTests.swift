@@ -4,17 +4,12 @@ import XCTest
 
 /**
  * Ideendaten gegen die Attrappe: RPC-Namen, Parameter, Dekodierung und
- * Fehler. Die drei RPCs laufen nie mit dem Kopf x-tcm-person, auch wenn im
- * Konto ein Kind gewaehlt ist (app-api.md: "wirkt nicht").
+ * Fehler.
  */
 @MainActor
 final class IdeendatenTests: XCTestCase {
     /// Je Test eine neue Attrappe (XCTest legt je Test eine eigene Instanz an).
     private let a = Attrappe()
-
-    private func kopf(_ rpc: String) -> String? {
-        a.aufrufe(rpc).last?.kopf.first { $0.key.lowercased() == IchLogik.handelnKopfName }?.value
-    }
 
     func testIdeenLesen() async throws {
         let d = Ideendaten(client: a.client())
@@ -77,22 +72,5 @@ final class IdeendatenTests: XCTestCase {
         a.setze("rueckmeldung_anlegen", .fehler("23514", satz))
         let r = await Ideendaten(client: a.client()).anlegen(art: .idee, titel: "Noch eine", beschreibung: "")
         XCTAssertEqual(r, .fehler(satz))
-    }
-
-    /// Auch aus einem Rpc mit gewaehltem Kind: kein Kopf.
-    func testNieMitKopf() async throws {
-        let ich = testIch(id: "anna", vorname: "Anna", nachname: "Meier", weitere: [
-            IchPerson(id: "ben", vorname: "Ben", nachname: "Meier", minderjaehrig: true, art: "vertretung"),
-        ])
-        let fest = Handeln.fest(ich, "ben")
-        let d = Ideendaten(Rpc(client: a.client(), wahl: fest.stand))
-        a.setze("idee_stimme_setzen", json: "1")
-        _ = try await d.ideen(.beliebt)
-        _ = await d.stimmeSetzen("c1", dafuer: true)
-        _ = await d.anlegen(art: .idee, titel: "Titel", beschreibung: "")
-        for rpc in ["ideen", "idee_stimme_setzen", "rueckmeldung_anlegen"] {
-            XCTAssertEqual(a.aufrufe(rpc).count, 1, rpc)
-            XCTAssertNil(kopf(rpc), rpc)
-        }
     }
 }

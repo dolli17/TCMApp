@@ -54,7 +54,7 @@ struct ArbeitsdienstAnsicht: View {
     @ViewBuilder private func stand(_ stand: Abschnitt<Arbeitsdienst?>, erneut: Erneut) -> some View {
         if let f = stand.fehler {
             VStack(alignment: .leading, spacing: 10) {
-                KleinKopf(titel: VereinLogik.standTitel(zustand.fuerName))
+                KleinKopf(titel: "Dein Stand")
                 FehlerZeile(text: f, erneut: erneut)
             }
         } else if let d = stand.wert ?? nil {
@@ -62,7 +62,7 @@ struct ArbeitsdienstAnsicht: View {
             let ist = d.stand.ist
             // Wie im Entwurf: Karte mit Ring, in der Mitte "4 / 10 h", darunter der Satz.
             VStack(spacing: 14) {
-                Text("\(VereinLogik.standTitel(zustand.fuerName)) \(d.jahr.map(String.init) ?? "")")
+                Text("Dein Stand \(d.jahr.map(String.init) ?? "")")
                     .font(.footnote.weight(.bold))
                     .tracking(0.8)
                     .textCase(.uppercase)
@@ -189,7 +189,7 @@ struct ArbeitsdienstAnsicht: View {
 
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
-        let d = Vereinsdaten(zustand.rpc(sitzung))
+        let d = Vereinsdaten(sitzung.rpc)
         let jahr = ArbeitsdienstLogik.jahr(Date())
         async let stand = Abschnitt.von { try await d.arbeitsdienst() }
         async let einsaetze = Abschnitt.von { try await d.veranstaltungen().filter { $0.art == "arbeitseinsatz" } }

@@ -28,14 +28,6 @@ struct OnboardingSchritt: Equatable, Sendable {
     var key: OnboardingSchrittKey? { OnboardingSchrittKey(rawValue: schluessel) }
 }
 
-/// Eine Person, fuer die die angemeldete Person handeln darf.
-struct OnboardingPerson: Equatable, Sendable {
-    let id: String
-    let vorname: String
-    let nachname: String
-    let onboardingOffen: Bool
-}
-
 /// Was der Schritt Mandat zeigt (mandat_vorschau, abrechnung.ts).
 struct MandatVorschau: Equatable, Sendable {
     var moeglich = false
@@ -60,7 +52,6 @@ struct MeinOnboarding: Equatable, Sendable {
     /// Gewaehlte Mail-Vorliebe; nil heisst noch nicht gewaehlt, es gilt "wichtige".
     var mailbenachrichtigung: String?
     var pushGeraet = false
-    var personen: [OnboardingPerson] = []
 
     var naechsterPflichtschritt: OnboardingSchritt? { Onboarding.naechsterPflichtschritt(self) }
 }
@@ -97,22 +88,6 @@ enum Onboarding {
     /// Der erste Schritt mit Pflicht, der nicht erledigt ist, oder nil.
     static func naechsterPflichtschritt(_ o: MeinOnboarding) -> OnboardingSchritt? {
         o.schritte.first { $0.pflicht && !$0.erledigt }
-    }
-
-    /**
-     * Wartet ein Kind darauf, dass das Elternteil sein Konto einrichtet?
-     * (wartetAufElternteil, TCM-111). Minderjaehrig, das eigene Onboarding
-     * offen, und private.darf_selbst liesse es nicht selbst zu Ende bringen:
-     * Daten speichern und abschliessen brauchen "daten_aendern", offene
-     * Rechtstexte "einwilligungen".
-     * - Parameter erlaubt: Werte der Einstellung minderjaehrige.erlaubt. Die
-     *   kann ein Kind mit offenem Onboarding nicht lesen; wie im Web und in
-     *   Android uebergibt die App bis TCM-116 die leere Liste.
-     */
-    static func wartetAufElternteil(_ o: MeinOnboarding, eigeneId: String?, erlaubt: [String]) -> Bool {
-        guard o.minderjaehrig, o.abgeschlossenAm == nil, !o.personId.isEmpty, o.personId == eigeneId else { return false }
-        if !erlaubt.contains("daten_aendern") { return true }
-        return !o.offeneRechtstexte.isEmpty && !erlaubt.contains("einwilligungen")
     }
 
     /// Je Wort aus private.fehlende_stammdaten (FEHLENDE_STAMMDATEN).
@@ -163,10 +138,7 @@ enum Onboarding {
             offeneRechtstexte: Leser.textListe(o["offene_rechtstexte"]),
             mandatVorschau: Leser.objektOderNil(o["mandat_vorschau"]).map { mandatVorschauLesen(.objekt($0)) },
             mailbenachrichtigung: Leser.textOderNil(o["mailbenachrichtigung"]),
-            pushGeraet: Leser.wahr(o["push_geraet"]),
-            personen: Leser.objektListe(o["personen"]) {
-                OnboardingPerson(id: Leser.text($0["id"]), vorname: Leser.text($0["vorname"]), nachname: Leser.text($0["nachname"]), onboardingOffen: Leser.wahr($0["onboarding_offen"]))
-            }
+            pushGeraet: Leser.wahr(o["push_geraet"])
         )
     }
 }
