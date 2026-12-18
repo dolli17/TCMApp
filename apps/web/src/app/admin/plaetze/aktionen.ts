@@ -17,8 +17,6 @@ export interface AktionsErgebnis {
  * Auf plaetze, belegungsarten und belegungen gibt es nur "grant select" -
  * auch fuer volle Rechte. Ein direktes supabase.from("plaetze").update(...)
  * scheitert deshalb an der Berechtigung, nicht an der Regel.
- *
- * Verwaltung: createServerSupabase() ohne den Kopf x-tcm-person.
  */
 
 function frisch() {

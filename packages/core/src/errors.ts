@@ -8,9 +8,8 @@
  * weiter.
  *
  * Meldungen der Datenbank gehen sonst unveraendert durch. Am Wortlaut erkannt
- * wird nur an zwei Stellen: isSlotConflict und istHandelnAbgelehnt (unten).
- * Beide Wortlaute stehen als Konstante hier; ein Test prueft, dass sie in den
- * Migrationen stehen.
+ * wird nur an einer Stelle: isSlotConflict (unten). Der Wortlaut steht als
+ * Konstante hier; ein Test prueft, dass er in den Migrationen steht.
  */
 
 export interface PostgresLikeError {
@@ -107,27 +106,8 @@ export function translateDbError(error: PostgresLikeError | null | undefined): s
 /** Satz der Datenbank, wenn der Platz zu der Zeit schon belegt ist. */
 export const PLATZ_BELEGT_TEXT = "Dieser Platz ist zu der Zeit bereits belegt.";
 
-/**
- * Satz der Datenbank, wenn der Kopf x-tcm-person eine Person nennt, fuer die
- * nicht (mehr) gehandelt werden darf (private.betroffene_person).
- */
-export const HANDELN_ABGELEHNT_TEXT = "Für diese Person darfst du nicht handeln.";
-
 /** War es ein Konflikt mit einer bestehenden Buchung? Dann laedt der Plan neu. */
 export function isSlotConflict(error: PostgresLikeError | null | undefined): boolean {
   if (!error) return false;
   return error.code === "23P01" || (error.message?.includes(PLATZ_BELEGT_TEXT) ?? false);
-}
-
-/**
- * Hat die Datenbank das Handeln fuer die gewaehlte Person abgelehnt, etwa weil
- * die Vertretung zwischen zwei Aufrufen geendet hat? Dann setzt der Client den
- * Umschalter auf die eigene Person zurueck (ich.ts).
- */
-export function istHandelnAbgelehnt(error: PostgresLikeError | null | undefined): boolean {
-  if (!error) return false;
-  // Genau der Satz: Im Antrag steht derselbe Satz mit dem Namen davor
-  // ("Kai Elternteil: ..."). Das betrifft eine Person im Antrag, nicht den
-  // Umschalter.
-  return error.code === "42501" && error.message?.trim() === HANDELN_ABGELEHNT_TEXT;
 }

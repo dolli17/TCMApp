@@ -16,8 +16,7 @@ import type { AktionsErgebnis, HandWeg } from "../aktionen";
  * Lastschriften gelten nach einigen Bankarbeitstagen als eingezogen, dann
  * schließt er sich selbst.
  *
- * Alles ohne den Kopf x-tcm-person (Verwaltung); welcher Schritt in welchem
- * Stand geht, prüft die Datenbank.
+ * Welcher Schritt in welchem Stand geht, prüft die Datenbank.
  */
 
 type Forderungsart = Enums<"forderungsart">;

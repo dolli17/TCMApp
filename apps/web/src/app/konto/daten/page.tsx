@@ -1,5 +1,5 @@
 import { meinProfilLesen, translateDbError } from "@tcm/core";
-import { handelnAbgelehntBehandeln, kontoBasis, supabaseFuerPerson } from "@/lib/person";
+import { createServerSupabase } from "@/lib/supabase/server";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
 import { Stammdatenkarte, type Feld } from "@/components/Stammdatenkarte";
@@ -7,14 +7,11 @@ import { eigeneDatenSpeichern } from "../aktionen";
 
 export const dynamic = "force-dynamic";
 
-/** Meine Daten (mein_profil, gespeichert über person_aendern), für die gewählte Person. */
+/** Meine Daten (mein_profil, gespeichert über person_aendern). */
 export default async function MeineDatenSeite() {
-  const supabase = await supabaseFuerPerson();
+  const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("mein_profil");
-  await handelnAbgelehntBehandeln(error);
   const ich = error ? null : meinProfilLesen(data);
-
-  const titel = (await kontoBasis()) === "/konto" ? "Meine Daten" : "Daten";
 
   const felder: Feld[] = ich
     ? [
@@ -32,13 +29,13 @@ export default async function MeineDatenSeite() {
   return (
     <KontoUnterseite pfad="/konto/daten"
       zuProfil
-      titel={titel}
+      titel="Meine Daten"
       text="E-Mail und Geburtsdatum ändert der Vorstand – sie hängen am Zugang und an den Beiträgen."
     >
       {error && <Fehlerzustand kompakt titel="Die Daten ließen sich nicht laden." text={translateDbError(error)} />}
       {ich && (
         <Stammdatenkarte
-          titel={titel}
+          titel="Meine Daten"
           ohneTitel
           hauptaktion
           felder={felder}

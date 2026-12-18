@@ -11,7 +11,6 @@ import {
   translateDbError,
   zahlerWechselText,
 } from "@tcm/core";
-import { kontoBasis } from "@/lib/person";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { datumDe } from "@/lib/konto";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
@@ -21,26 +20,22 @@ import { MandatBlatt } from "@/components/MandatBlatt";
 export const dynamic = "force-dynamic";
 
 /**
- * Bankverbindung & Mandat (mein_mandat). Das Mandat gehört dem, der zahlt:
- * Alles hier liest und schreibt das angemeldete Konto, ohne Kopf, auch im
- * Konto eines Kindes. Die IBAN steht ausschließlich mit ihren letzten Stellen
- * da. Hinzufügen und wechseln geht im Blatt (TCM-123), im eigenen Konto;
+ * Bankverbindung & Mandat (mein_mandat). Die IBAN steht ausschließlich mit
+ * ihren letzten Stellen da. Hinzufügen und wechseln geht im Blatt (TCM-123);
  * ?mandat=neu öffnet es gleich. Was geht, sagt mandatAktion im Kern.
  */
 export default async function BankSeite({ searchParams }: { searchParams: Promise<{ mandat?: string }> }) {
   const supabase = await createServerSupabase();
-  const [mandatRes, vorschauRes, beitragRes, basis, suche] = await Promise.all([
+  const [mandatRes, vorschauRes, beitragRes, suche] = await Promise.all([
     supabase.rpc("mein_mandat"),
     supabase.rpc("mandat_vorschau"),
     supabase.rpc("mein_beitrag"),
-    kontoBasis(),
     searchParams,
   ]);
   const { error } = mandatRes;
   const stand = error ? null : meinMandatLesen(mandatRes.data);
   const mandat = stand?.mandat ?? null;
   const marke = mandat ? beschriftung(MANDATSSTAND, mandat.stand) : null;
-  const fuer = (stand?.zahlt_fuer ?? []).map((p) => p.vorname).join(", ");
 
   const vorschau = vorschauRes.error ? null : mandatVorschauLesen(vorschauRes.data);
   const aktion = mandatAktion({ stand: mandat?.stand ?? null, vorschau });
@@ -66,17 +61,12 @@ export default async function BankSeite({ searchParams }: { searchParams: Promis
           <div><dt>Mandatsreferenz</dt><dd className="tnum">{mandat.referenz}</dd></div>
           <div><dt>Erteilt am</dt><dd className="tnum">{datumDe(mandat.erteilt_am)}</dd></div>
           {mandat.beendet_am && <div><dt>Beendet am</dt><dd className="tnum">{datumDe(mandat.beendet_am)}</dd></div>}
-          {fuer && <div><dt>Zahlt auch für</dt><dd>{fuer}</dd></div>}
         </dl>
       )}
       {!error && (
         <div className="bank-aktion">
           {laeuftNoch && <p className="hinweis">{laeuftNoch}</p>}
-          {basis !== "/konto" ? (
-            <p className="beschreibung">
-              Hier steht dein eigenes Mandat. Du änderst es in <Link href="/konto/bank">deinem Konto</Link>.
-            </p>
-          ) : aktion.knopf && vorschau ? (
+          {aktion.knopf && vorschau ? (
             <MandatBlatt
               titel={aktion.knopf}
               vorschau={vorschau}

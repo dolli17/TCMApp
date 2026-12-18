@@ -44,8 +44,6 @@ interface Props {
   hauptaktion?: boolean;
   /** Nur Schalter: jede Änderung wird sofort gespeichert, ein Knopf entfällt. */
   sofort?: boolean;
-  /** Was der Knopf sagt, wenn es nicht „Speichern“ ist (etwa „Einladung senden“). */
-  knopfText?: string;
 }
 
 function eingabetyp(art: FeldArt): string {
@@ -171,7 +169,7 @@ export function Stammdatenkarte(props: Props) {
 
         {!props.gesperrt && !props.sofort && (
           <button className={props.hauptaktion ? "knopf haupt gross block" : "knopf haupt"} disabled={laeuft}>
-            <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>{props.knopfText ?? "Speichern"}</KnopfInhalt>
+            <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt>
           </button>
         )}
       </form>

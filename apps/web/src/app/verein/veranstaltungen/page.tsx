@@ -3,8 +3,6 @@ import {
 } from "@tcm/core";
 import Link from "next/link";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { vereinPerson } from "@/app/verein/mitglied";
-import { FuerZeile, fuerParameter } from "@/components/FuerZeile";
 import { EventZeile } from "@/components/EventZeile";
 import { Gruppe, GruppenZeile } from "@/components/Gruppe";
 import { VereinSegmente } from "@/components/VereinSegmente";
@@ -21,20 +19,15 @@ const DATUM = new Intl.DateTimeFormat("de-DE", { dateStyle: "long", timeZone: "E
  * Veranstaltungen“ (?vergangen=1). Arbeitsdienste stehen nur im eigenen Reiter
  * (/verein/arbeitsdienst), weder in der Liste noch bei den Anmeldungen, wie in
  * iOS und Android. Entwürfe liefert
- * veranstaltungen_fuer_mich gar nicht erst. Gelesen für die Person unter „Für“
- * (?fuer=, vorgewählt man selbst).
+ * veranstaltungen_fuer_mich gar nicht erst.
  */
 export default async function VeranstaltungenSeite({
   searchParams,
 }: {
-  searchParams: Promise<{ vergangen?: string; fuer?: string }>;
+  searchParams: Promise<{ vergangen?: string }>;
 }) {
-  const parameter = await searchParams;
-  const vergangen = parameter.vergangen === "1";
-  const wahl = await vereinPerson(parameter.fuer);
-  const supabase = wahl?.supabase ?? (await createServerSupabase());
-  const frage = wahl ? fuerParameter(wahl.personen, wahl.person.id) : "";
-  const andere = wahl?.andere ?? null;
+  const vergangen = (await searchParams).vergangen === "1";
+  const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("veranstaltungen_fuer_mich");
   const jetzt = new Date();
   // Arbeitsdienste haben ihren eigenen Reiter.
@@ -44,14 +37,13 @@ export default async function VeranstaltungenSeite({
   const gruppen = vergangen ? eventMonatsGruppen(aktive, jetzt, true) : kommende;
   const abgesagt = eventMonatsGruppen(liste.filter((e) => e.stand === "abgesagt"), jetzt, vergangen);
   const meine = kommende.flatMap((g) => g.events).filter((e) => e.mein_stand === "angemeldet");
-  const kopf = andere ? `Anmeldungen von ${andere}` : "Deine Anmeldungen";
   const anmeldungen = (
     <ul className="meine-anmeldungen">
       {meine.map((e) => {
         const k = eventDatumKachel(e.beginn);
         return (
           <li key={e.id}>
-            <Link href={`/verein/veranstaltungen/${e.id}${frage ? `?${frage}` : ""}`}>
+            <Link href={`/verein/veranstaltungen/${e.id}`}>
               <span className="sr-only">{DATUM.format(new Date(e.beginn))}</span>
               <span className="mini-kachel" aria-hidden="true"><small>{k.monat}</small><b>{k.tag}</b></span>
               <span className="titel"><b>{e.titel}</b><small>{eventKartenZeit(e)}</small></span>
@@ -66,21 +58,17 @@ export default async function VeranstaltungenSeite({
     <div className="verein-veranstaltungen verein neu">
       <VereinSegmente aktiv="veranstaltungen" unter={vergangen ? "Vergangene Veranstaltungen" : "Kommende Veranstaltungen"} />
 
-      {wahl && (
-        <FuerZeile personen={wahl.personen} aktiv={wahl.person.id} pfad={vergangen ? "/verein/veranstaltungen?vergangen=1" : "/verein/veranstaltungen"} />
-      )}
-
       <div className="verein-spalten">
       <div className="verein-haupt">
       {!error && !vergangen && meine.length > 0 && (
         <details className="anmeldungen-kurz nur-einspaltig">
-          <summary>{kopf} ({meine.length})</summary>
+          <summary>Deine Anmeldungen ({meine.length})</summary>
           {anmeldungen}
         </details>
       )}
       <nav className="segtoggle plan-segmente zeitraum-segmente nur-rechner" aria-label="Zeitraum wählen">
-        <Link href={`/verein/veranstaltungen${frage ? `?${frage}` : ""}`} aria-current={vergangen ? undefined : "page"}>Kommende</Link>
-        <Link href={`/verein/veranstaltungen?vergangen=1${frage ? `&${frage}` : ""}`} aria-current={vergangen ? "page" : undefined}>Vergangene</Link>
+        <Link href="/verein/veranstaltungen" aria-current={vergangen ? undefined : "page"}>Kommende</Link>
+        <Link href="/verein/veranstaltungen?vergangen=1" aria-current={vergangen ? "page" : undefined}>Vergangene</Link>
       </nav>
       {error ? (
         <Fehlerzustand kompakt titel="Die Veranstaltungen ließen sich nicht laden." text={translateDbError(error)} />
@@ -98,7 +86,7 @@ export default async function VeranstaltungenSeite({
             id={`h-${g.schluessel}`}
           >
             {g.events.map((e) => (
-              <li key={e.id}><EventZeile e={e} jetzt={jetzt} frage={frage} /></li>
+              <li key={e.id}><EventZeile e={e} jetzt={jetzt} /></li>
             ))}
           </Gruppe>
         ))
@@ -111,7 +99,7 @@ export default async function VeranstaltungenSeite({
           id={`h-abgesagt-${g.schluessel}`}
         >
           {g.events.map((e) => (
-            <li key={e.id}><EventZeile e={e} jetzt={jetzt} frage={frage} /></li>
+            <li key={e.id}><EventZeile e={e} jetzt={jetzt} /></li>
           ))}
         </Gruppe>
       ))}
@@ -119,7 +107,7 @@ export default async function VeranstaltungenSeite({
       <div className="nur-einspaltig">
       <Gruppe als="nav" label="Zeitraum">
         <GruppenZeile
-          href={vergangen ? `/verein/veranstaltungen${frage ? `?${frage}` : ""}` : `/verein/veranstaltungen?vergangen=1${frage ? `&${frage}` : ""}`}
+          href={vergangen ? "/verein/veranstaltungen" : "/verein/veranstaltungen?vergangen=1"}
           titel={<span className="link-text">{vergangen ? "Kommende Veranstaltungen" : "Vergangene Veranstaltungen"}</span>}
         />
       </Gruppe>
@@ -129,15 +117,15 @@ export default async function VeranstaltungenSeite({
       {!error && (
         <aside className="verein-seite" aria-labelledby="h-meine">
           <section className="seiten-karte">
-            <h2 id="h-meine">{kopf}</h2>
+            <h2 id="h-meine">Deine Anmeldungen</h2>
             {meine.length === 0 ? (
-              <p className="leer-klein">{andere ? `${andere} ist für nichts angemeldet.` : "Du bist für nichts angemeldet."}</p>
+              <p className="leer-klein">Du bist für nichts angemeldet.</p>
             ) : (
               anmeldungen
             )}
           </section>
           <ul className="va-legende" aria-label="Legende">
-            <li className="gelb">{andere ? `${andere} ist angemeldet` : "Du bist angemeldet"}</li>
+            <li className="gelb">Du bist angemeldet</li>
           </ul>
         </aside>
       )}

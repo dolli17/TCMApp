@@ -1,6 +1,6 @@
 # Begriffe in der Oberfläche
 
-Stand: 16.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Buchen für, Familie, Ideen & Fehler, TCM-111, TCM-120). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
+Stand: 18.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Ideen & Fehler, TCM-111, TCM-120, TCM-125). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
 
 ## Bereiche
 
@@ -11,7 +11,7 @@ Stand: 16.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Buchen für, Famili
 | **Belegung** | Die Ansicht mit dem Raster aller Plätze, Segment neben „Meine & offene Spiele“. Im Text: „in der Belegung“. | Belegungsplan |
 | **Gebucht** | Steht in der Belegung statt des Namens, wenn der Verein die Namen ausgeschaltet hat (Einstellung „Namen in der Belegung“) und man an der Buchung nicht beteiligt ist. Art und Zeit bleiben („Gebucht“, darunter „Einzel“). | belegt, privat, anonym |
 | **Verein** | Getränke, Veranstaltungen und Arbeitsdienst (`/verein`), drei Reiter. | |
-| **Konto** | Der eigene Bereich (`/konto`): Menü, Tab, Avatar und großer Titel. Im Web steht „Persönlich“ mit „Meine Daten“ und weiteren Einträgen direkt auf der Kontoübersicht. Die Namenszeile öffnet die Einstellungen für Zugang und Erscheinungsbild (`/konto/profil`). Die Seite trägt den Namen des Mitglieds. | Mein Konto, Profil |
+| **Konto** | Der eigene Bereich (`/konto`): Menü, Tab, Avatar und großer Titel. Im Web steht „Persönlich“ mit „Meine Daten“ und weiteren Einträgen direkt auf der Kontoübersicht. Die Namenszeile öffnet die Einstellungen mit dem Erscheinungsbild (`/konto/profil`). Die Seite trägt den Namen des Mitglieds. | Mein Konto, Profil |
 | **Verwaltung** | Alles für Vorstand und Platzwart (`/admin`, App-Tab `verwaltung`): Abschnitt in der Seitenleiste, Tab am Telefon, Titel der Übersicht. | Admin, Administration, Dashboard |
 | **Finanzen** | Bereich der Verwaltung für Geld (`/admin/finanzen`): Forderungen, Einzüge, Abrechnen. | Kasse, Buchhaltung |
 | **Einstellungen** | Abgesetzter Bereich der Verwaltung für alles, was man einmal einrichtet (`/admin/einstellungen`). | System |
@@ -20,16 +20,10 @@ Stand: 16.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Buchen für, Famili
 
 | Begriff | Wofür | Nicht |
 |---|---|---|
-| **Mitglied werden** | Der Antrag auf Mitgliedschaft (`/antrag`): ohne Anmeldung mit Bestätigungsmail, angemeldet aus dem Konto für sich und die eigenen Kinder. Menüeintrag, solange man kein Mitglied ist. | Aufnahmeantrag (als Titel), Registrieren |
-| **Familie** | Gruppe im Konto mit einer Zeile je Person, für die man handelt oder zahlt. Jede führt zum „Konto von Kai“ mit Daten, Einstellungen und Abrechnung; zurück über „Mein Konto“. | Umschalter, Kinder |
-| **Nur Abrechnung** | Marke in „Familie“: Personen, für die man zahlt, ohne für sie zu handeln. Ihre Seite zeigt die Abrechnung. | Zahler, Rechnungsempfänger |
-| **Buchen für** | Zeile oben im Buchungsblatt, wenn man für mehr als sich selbst buchen kann: Kapseln „Ich“, dann die Vornamen der vertretenen Mitglieder. Vorgewählt ist immer „Ich“. Der Knopf nennt das Kind („Platz 2 für Kai buchen“). Dasselbe als „Mitspielen für“ bei offenen Spielen. | Buchen als, Person wählen |
-| **Spiel von Kai** / **Kai ist dabei** / **Gebucht für Kai** | Marken an Spielen eines Kindes in Belegung und Terminen, statt „Dein Spiel“ und „Du bist dabei“. | |
-| **Für** | Zeile oben auf Getränke, Veranstaltungen und Arbeitsdienst: „Ich“ und die Vornamen der vertretenen Personen, jeweils mit Mitgliedschaft. Im Detail einer Veranstaltung „Anmelden für“. Texte nennen dann das Kind („Für Kai eintragen“, „Kai ist angemeldet“, „Monat von Kai“). | Umschalter |
+| **Mitglied werden** | Der Antrag auf Mitgliedschaft (`/antrag`): ohne Anmeldung mit Bestätigungsmail, angemeldet aus dem Konto für sich selbst. Menüeintrag, solange man kein Mitglied ist. | Aufnahmeantrag (als Titel), Registrieren |
 | **Mitgliedschaft kündigen** | Eintrag und Seite im Konto, solange eine Mitgliedschaft läuft. Die Kündigung gilt zum Jahresende, der Vorstand bestätigt sie; bis dahin „Kündigung zurücknehmen“. | Austritt beantragen, Kündigung beantragen |
 | **Konto löschen** | Derselbe Eintrag ohne laufende Mitgliedschaft: löscht den Zugang, nicht die Daten, die der Verein aufbewahren muss. | Account löschen |
 | **Antrag zurückziehen** | Knopf unter dem eigenen offenen Antrag (`/antrag`), mit Rückfrage. Nur wer den Antrag gestellt hat, und nur solange der Vorstand nicht entschieden hat. | Antrag löschen, stornieren |
-| **Zugang pausieren** | Schalter im Konto eines Elternteils, wenn ein minderjähriges Kind gewählt ist: Das Kind kann sich nicht mehr anmelden, bis der Schalter wieder aus ist. | Zugang sperren (das ist die Verwaltung), deaktivieren |
 | **Wieder aufnehmen** | Knopf und Blatt in der Akte eines Ausgetretenen: neue Mitgliedschaft mit Beginn, Beitragsart und Zahler. | Reaktivieren, Wiedereintritt (als Knopf) |
 
 ## Rollen
@@ -54,12 +48,12 @@ Stand: 16.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Buchen für, Famili
 | **Stand der Beiträge** | Die Karte unter „Beitragslauf …“: was zum heutigen Tag an Beiträgen fehlt, mit „Jetzt nachziehen“. | Forderungen erzeugen |
 | **Monatslauf jetzt starten** | Notweg in den Getränkemonaten, mit Rückfrage: startet von Hand, was sonst nachts läuft. | Monatslauf ausführen, Cron |
 | **Ohne Mandat** | Kachel und Ansicht in den Mitgliedern: wer zahlen muss und kein aktives Mandat hat. | Kein Mandat (als Titel), Mandat fehlt |
-| **Noch kein Mandat** | Zeile im Konto (Bank, Abrechnung), wenn es nie ein Mandat gab. Ein widerrufenes, erloschenes oder gesperrtes Mandat steht mit seiner Marke da („Mandat widerrufen · IBAN •••• 4321“). Für eine andere Person auch, wenn ihr Zahler kein aktives Mandat hat. | Noch kein Mandat – der Vorstand meldet sich, Es liegt noch kein SEPA-Mandat vor |
+| **Noch kein Mandat** | Zeile im Konto (Bank, Abrechnung), wenn es nie ein Mandat gab. Ein widerrufenes, erloschenes oder gesperrtes Mandat steht mit seiner Marke da („Mandat widerrufen · IBAN •••• 4321“). | Noch kein Mandat – der Vorstand meldet sich, Es liegt noch kein SEPA-Mandat vor |
 | **Kein Mandat, Lastschrifteinzug nicht möglich. Bitte Mandat hinzufügen.** | Satz auf der roten Karte „Offen“ im Konto, wenn etwas offen ist und das Mandat fehlt (TCM-123). Der Verein arbeitet nicht mit Überweisungen. | Ohne Mandat: bitte überweisen |
 | **Mandat hinzufügen**, **Mandat wechseln** | Knöpfe und Titel des Blatts unter „Bankverbindung & Mandat“: hinzufügen ohne aktives Mandat, wechseln mit einem. Das bisherige wird dabei widerrufen. | Mandat ändern, Bankverbindung ändern |
 | **Laufende Einzüge** | Was beim Wechsel des Mandats schon in einer Bankdatei steckt oder bei der Bank liegt: „Laufende Einzüge werden noch über dein bisheriges Mandat abgerechnet: …“ | Alte Lastschriften |
 | **Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand.** | Satz im Onboarding, wenn der Mandatstext fehlt (Gläubigerdaten unvollständig). | Die Gläubigerdaten des Vereins fehlen noch |
-| **Dein Elternteil richtet dein Konto ein** | Hinweis im Onboarding statt der Schritte, wenn ein minderjähriges Kind mit eigenem Zugang sein Onboarding noch offen hat (`wartetAufElternteil`, TCM-111). Dazu „Noch einmal prüfen“ und „Abmelden“. Das Elternteil richtet es unter Konto › Familie ein. | Deine Daten ändert dein Elternteil (als Fehler nach dem Absenden) |
+| **Dein Elternteil richtet dein Konto ein** | Hinweis im Onboarding statt der Schritte, wenn ein minderjähriges Kind mit eigenem Zugang sein Onboarding noch offen hat (`wartetAufElternteil`, TCM-111). Dazu „Noch einmal prüfen“ und „Abmelden“. | Deine Daten ändert dein Elternteil (als Fehler nach dem Absenden) |
 | **Beträge in Euro** | Eingaben und Anzeigen immer in Euro („15,00“). Cent gibt es nur in der Datenbank. | Angaben in Cent |
 
 ## Ideen & Fehler

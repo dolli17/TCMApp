@@ -5,8 +5,6 @@ import { formatCents } from "@tcm/core";
 import type { Mitglied } from "@/components/Belegungsplan";
 
 interface Props {
-  /** Der Bucher, fest vorn - nur wo er nicht "Du" ist (fremde Buchung verwalten). */
-  kopf?: { initialen: string; name: string; gelb?: boolean };
   verzeichnis: Mitglied[];
   mitglieder: string[];
   gaeste: string[];
@@ -18,8 +16,8 @@ interface Props {
   gefragt?: boolean;
   /** Betrag je Gast in Cent. */
   gastgebuehrCents: number;
-  /** Blatt "Eigenes Spiel": jede Person als eigene Zeile mit Avatar statt als Chip. */
-  zeilen?: boolean;
+  /** Blatt "Wer spielt mit?": jede Person als eigene Zeile mit Avatar, vorn fest der Bucher. */
+  zeilen?: { initialen: string; name: string; gelb: boolean };
   onMitglieder: (ids: string[]) => void;
   onGaeste: (namen: string[]) => void;
   ref?: Ref<MitspielerHandle>;
@@ -102,7 +100,6 @@ export function Mitspielersuche(props: Props) {
 
   const gebuehr = props.gastgebuehrCents > 0 ? formatCents(props.gastgebuehrCents) : null;
   const frei = Math.max(props.maxWeitere - props.mitglieder.length - props.gaeste.length, 0);
-  const kopf = props.kopf ?? { initialen: "Du", name: "Du", gelb: true };
 
   const sucheFeld = voll ? null : (
     <>
@@ -162,13 +159,14 @@ export function Mitspielersuche(props: Props) {
 
   // Blatt „Wer spielt mit?“ (Board Buchungsblätter, 12): jede Person als Zeile.
   if (props.zeilen) {
+    const bucher = props.zeilen;
     return (
       <div className="mitspieler zeilen" role="group" aria-labelledby={titelId}>
         <p className="sr-only" id={titelId}>Wer spielt mit?{props.umfang ? ` · ${props.umfang}` : ""}</p>
         <ul className="spieler-zeilen" aria-label="Gewählte Mitspieler">
           <li>
-            <span className={`avatar${kopf.gelb ? " ich" : ""}`} aria-hidden="true">{kopf.initialen}</span>
-            <span className="wer"><b>{kopf.name}</b><small>hat gebucht</small></span>
+            <span className={`avatar${bucher.gelb ? " ich" : ""}`} aria-hidden="true">{bucher.initialen}</span>
+            <span className="wer"><b>{bucher.name}</b><small>hat gebucht</small></span>
           </li>
           {gewaehlteMitglieder.map((m) => (
             <li key={m.id}>
@@ -217,8 +215,8 @@ export function Mitspielersuche(props: Props) {
       </div>
       <ul className="spieler-kreise" aria-label="Gewählte Mitspieler">
         <li className="kreis">
-          <span className={`avatar${kopf.gelb ? " ich" : ""}`} aria-hidden="true">{kopf.initialen}</span>
-          <small>{props.kopf ? kopf.name.split(" ")[0] : "bucht"}</small>
+          <span className="avatar ich" aria-hidden="true">Du</span>
+          <small>bucht</small>
         </li>
         {gewaehlteMitglieder.map((m) => (
           <li key={m.id} className="kreis gewaehlt">

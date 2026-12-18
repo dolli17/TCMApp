@@ -1,5 +1,5 @@
 import { meinProfilLesen, translateDbError } from "@tcm/core";
-import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { createServerSupabase } from "@/lib/supabase/server";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
 import { Stammdatenkarte, type Feld } from "@/components/Stammdatenkarte";
@@ -7,11 +7,10 @@ import { notfallkontaktSpeichern } from "../aktionen";
 
 export const dynamic = "force-dynamic";
 
-/** Notfallkontakt (mein_profil, gespeichert über person_aendern), für die gewählte Person. */
+/** Notfallkontakt (mein_profil, gespeichert über person_aendern). */
 export default async function NotfallkontaktSeite() {
-  const supabase = await supabaseFuerPerson();
+  const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("mein_profil");
-  await handelnAbgelehntBehandeln(error);
   const ich = error ? null : meinProfilLesen(data);
 
   const felder: Feld[] = ich

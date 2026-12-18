@@ -3,8 +3,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  ALLGEMEINER_FEHLER_TEXT, CONSTRAINT_TEXTE, HANDELN_ABGELEHNT_TEXT, PLATZ_BELEGT_TEXT, VERBINDUNGSFEHLER_TEXT,
-  isNetworkError, isSlotConflict, istHandelnAbgelehnt, translateDbError,
+  ALLGEMEINER_FEHLER_TEXT, CONSTRAINT_TEXTE, PLATZ_BELEGT_TEXT, VERBINDUNGSFEHLER_TEXT,
+  isNetworkError, isSlotConflict, translateDbError,
 } from "./errors";
 
 /**
@@ -36,8 +36,8 @@ describe("CONSTRAINT_TEXTE gegen die Migrationen", () => {
 });
 
 describe("Wortlaute, die der Kern erkennt, stehen in den Migrationen", () => {
-  it.each([PLATZ_BELEGT_TEXT, HANDELN_ABGELEHNT_TEXT])("%s", (satz) => {
-    expect(SQL).toContain(`'${satz}'`);
+  it("der belegte Platz", () => {
+    expect(SQL).toContain(`'${PLATZ_BELEGT_TEXT}'`);
   });
 });
 
@@ -65,7 +65,6 @@ describe("translateDbError", () => {
   it("reicht eine für Menschen geschriebene RPC-Meldung durch", () => {
     const satz = "Die letzte Person mit vollen Rechten kann die Rolle nicht abgeben.";
     expect(translateDbError({ message: satz, code: "23514" })).toBe(satz);
-    expect(translateDbError({ message: HANDELN_ABGELEHNT_TEXT, code: "42501" })).toBe(HANDELN_ABGELEHNT_TEXT);
   });
 
   it("reicht die Doppelbelegung einer Person durch, ohne sie als belegten Platz zu werten", () => {
@@ -143,25 +142,5 @@ describe("isSlotConflict", () => {
     expect(isSlotConflict({ code: "23505" })).toBe(false);
     expect(isSlotConflict({ message: "Diese Buchung ist bereits voll.", code: "23514" })).toBe(false);
     expect(isSlotConflict(null)).toBe(false);
-  });
-});
-
-describe("istHandelnAbgelehnt", () => {
-  it("erkennt die Ablehnung am Code und am Satz", () => {
-    expect(istHandelnAbgelehnt({ message: HANDELN_ABGELEHNT_TEXT, code: "42501" })).toBe(true);
-  });
-
-  it("nicht mit vorangestelltem Namen: das ist eine Person im Antrag, nicht der Umschalter", () => {
-    expect(istHandelnAbgelehnt({ message: `Kai Elternteil: ${HANDELN_ABGELEHNT_TEXT}`, code: "42501" })).toBe(false);
-  });
-
-  it("nicht bei anderen fehlenden Rechten", () => {
-    expect(istHandelnAbgelehnt({ message: "Dafür fehlen dir die Rechte.", code: "42501" })).toBe(false);
-    expect(istHandelnAbgelehnt({ code: "42501" })).toBe(false);
-  });
-
-  it("nicht beim selben Satz mit anderem Code", () => {
-    expect(istHandelnAbgelehnt({ message: HANDELN_ABGELEHNT_TEXT, code: "23514" })).toBe(false);
-    expect(istHandelnAbgelehnt(null)).toBe(false);
   });
 });

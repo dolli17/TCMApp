@@ -36,7 +36,6 @@ export default async function PlaetzeSeite({
   searchParams: Promise<{ ansicht?: string; sperren?: string; tag?: string; stand?: string; neu?: string; zeit?: string }>;
 }) {
   const p = await searchParams;
-  // Verwaltung: ohne den Kopf x-tcm-person (17-web-grundlage.md, Abschnitt 3).
   const supabase = await createServerSupabase();
   const heute = berlinDay(new Date());
 

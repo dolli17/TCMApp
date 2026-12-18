@@ -2,7 +2,6 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  ANMELDEDIENST_TEXT,
   KONTO_LOESCHEN_TEXT,
   KUENDIGUNG_TEXT,
   PROFIL_FELDER,
@@ -17,9 +16,7 @@ import {
   type ProfilFeld,
 } from "@tcm/core";
 import { mandatErteilenRpc, type MandatEingabe } from "@/lib/mandat-erteilen";
-import { handelndePerson, handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
-import { anmeldedienst } from "@/lib/supabase/member-login";
-import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
+import { createServerSupabase } from "@/lib/supabase/server";
 
 export interface AktionsErgebnis {
   ok: boolean;
@@ -27,10 +24,9 @@ export interface AktionsErgebnis {
 }
 
 /**
- * Die Aktionen des Kontos. Alle handeln für die gewählte Person
- * (supabaseFuerPerson, lib/person.ts): ein Elternteil pflegt so die Daten
- * seines Kindes. Was ein Kind selbst darf, entscheidet die Datenbank
- * (Einstellung minderjaehrige.erlaubt); ihren Satz zeigt das Formular.
+ * Die Aktionen des Kontos. Was ein Kind selbst darf, entscheidet die
+ * Datenbank (Einstellung minderjaehrige.erlaubt); ihren Satz zeigt das
+ * Formular.
  */
 
 function neuLaden(...pfade: string[]) {
@@ -39,9 +35,8 @@ function neuLaden(...pfade: string[]) {
 }
 
 /**
- * Das eigene SEPA-Mandat hinzufügen oder wechseln (TCM-123). Anders als alles
- * andere hier gilt es immer für das angemeldete Konto: Für Kinder zahlt der
- * Elternteil. Hat bisher jemand anderes gezahlt, endet das damit.
+ * Das eigene SEPA-Mandat hinzufügen oder wechseln (TCM-123). Hat bisher
+ * jemand anderes gezahlt, endet das damit.
  */
 export async function mandatSpeichern(d: MandatEingabe): Promise<AktionsErgebnis> {
   const fehler = await mandatErteilenRpc(d);
@@ -50,11 +45,10 @@ export async function mandatSpeichern(d: MandatEingabe): Promise<AktionsErgebnis
   return { ok: true, meldung: "Das Mandat ist erteilt." };
 }
 
-/** Das Profil der gewählten Person, als Vergleich für profilAenderung. */
+/** Das eigene Profil, als Vergleich für profilAenderung. */
 async function profilLaden(): Promise<{ profil: MeinProfil } | { fehler: string }> {
-  const supabase = await supabaseFuerPerson();
+  const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("mein_profil");
-  await handelnAbgelehntBehandeln(error);
   if (error) return { fehler: translateDbError(error) };
   return { profil: meinProfilLesen(data) };
 }
@@ -82,9 +76,8 @@ async function profilSpeichern(formData: FormData, felder: readonly ProfilFeld[]
   const aenderung = profilAenderung(eingabe, bisher);
   if (Object.keys(aenderung).length === 0) return { ok: false, meldung: "Nichts geändert." };
 
-  const supabase = await supabaseFuerPerson();
+  const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("person_aendern", { p_aenderung: aenderung });
-  await handelnAbgelehntBehandeln(error);
   if (error) return { ok: false, meldung: translateDbError(error) };
   return { ok: true, meldung: "Gespeichert." };
 }
@@ -120,9 +113,8 @@ export async function tennisAngabenSpeichern(formData: FormData): Promise<Aktion
   });
   if (!eingabe.ok) return { ok: false, meldung: eingabe.meldung };
 
-  const supabase = await supabaseFuerPerson();
+  const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("person_aendern", { p_aenderung: { ...eingabe.aenderung } });
-  await handelnAbgelehntBehandeln(error);
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   neuLaden("/konto/tennis", "/konto/profil");
@@ -137,9 +129,8 @@ export async function kuendigungEinreichen(formData: FormData): Promise<AktionsE
   const eingabe = kuendigungPruefen(String(formData.get("grund") ?? ""));
   if (!eingabe.ok) return { ok: false, meldung: eingabe.meldung };
 
-  const supabase = await supabaseFuerPerson();
+  const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("kuendigen", eingabe.grund ? { p_grund: eingabe.grund } : {});
-  await handelnAbgelehntBehandeln(error);
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   neuLaden("/konto/loeschen");
@@ -148,29 +139,20 @@ export async function kuendigungEinreichen(formData: FormData): Promise<AktionsE
 
 /** Eine eingereichte, noch nicht bestätigte Kündigung zurücknehmen. */
 export async function kuendigungZuruecknehmen(): Promise<AktionsErgebnis> {
-  const supabase = await supabaseFuerPerson();
+  const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("kuendigung_zuruecknehmen");
-  await handelnAbgelehntBehandeln(error);
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   neuLaden("/konto/loeschen");
   return { ok: true, meldung: KUENDIGUNG_TEXT.zurueckgenommen };
 }
 
-export interface LoeschErgebnis extends AktionsErgebnis {
-  /** Das eigene Konto ist gelöscht und die Sitzung beendet. */
-  abgemeldet?: boolean;
-}
-
 /**
  * Konto löschen (konto_loeschen). Bestätigt wird mit dem Nachnamen; was
- * dagegen steht, meldet die Datenbank in fertigen Sätzen. Löscht jemand sein
- * eigenes Konto, endet die Sitzung; löscht ein Elternteil das Konto seines
- * Kindes, handelt die Sitzung danach wieder für die eigene Person.
+ * dagegen steht, meldet die Datenbank in fertigen Sätzen. Danach endet die
+ * Sitzung.
  */
-export async function kontoLoeschen(formData: FormData): Promise<LoeschErgebnis> {
-  const angemeldet = await ichHolen();
-  if (!angemeldet) return { ok: false, meldung: ANMELDEDIENST_TEXT.nichtAngemeldet };
+export async function kontoLoeschen(formData: FormData): Promise<AktionsErgebnis> {
   const geladen = await profilLaden();
   if ("fehler" in geladen) return { ok: false, meldung: geladen.fehler };
 
@@ -178,70 +160,10 @@ export async function kontoLoeschen(formData: FormData): Promise<LoeschErgebnis>
   const vorpruefung = kontoLoeschenPruefen(bestaetigung, geladen.profil.nachname);
   if (!vorpruefung.ok) return { ok: false, meldung: vorpruefung.meldung };
 
-  const supabase = await supabaseFuerPerson();
-  const { error } = await supabase.rpc("konto_loeschen", { p_bestaetigung: bestaetigung.trim() });
-  await handelnAbgelehntBehandeln(error);
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
-  if (geladen.profil.id === angemeldet.ich.person?.id) {
-    await supabase.auth.signOut();
-    return { ok: true, meldung: KONTO_LOESCHEN_TEXT.geloescht, abgemeldet: true };
-  }
-  revalidatePath("/", "layout");
-  return { ok: true, meldung: KONTO_LOESCHEN_TEXT.geloescht };
-}
-
-/**
- * Einem vertretenen Kind einen eigenen Zugang geben: erst trägt
- * kind_zugang_vorbereiten seine Adresse ein (mit dem Kopf des Kindes), dann
- * schickt der Anmeldedienst die Einladung (kind_einladen, die Person im
- * Körper).
- */
-export async function kindZugangEinrichten(formData: FormData): Promise<AktionsErgebnis> {
-  const angemeldet = await ichHolen();
-  if (!angemeldet) return { ok: false, meldung: ANMELDEDIENST_TEXT.nichtAngemeldet };
-  const kind = await handelndePerson(angemeldet.ich);
-  if (!kind || kind.id === angemeldet.ich.person?.id) {
-    return { ok: false, meldung: ANMELDEDIENST_TEXT.nurVertretenesKind };
-  }
-
-  const supabase = await supabaseFuerPerson();
-  const { error } = await supabase.rpc("kind_zugang_vorbereiten", {
-    p_email: String(formData.get("wert:email") ?? "").trim(),
-  });
-  await handelnAbgelehntBehandeln(error);
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
-  const antwort = await anmeldedienst({ aktion: "kind_einladen", personId: kind.id });
-  neuLaden("/konto/profil");
-  return { ok: antwort.ok, meldung: antwort.meldung };
-}
-
-/**
- * Den Zugang des gewählten Kindes pausieren oder wieder freigeben
- * (kinderzugang_pausieren, Teil 21, S2 und W2). Die Datenbank prüft, dass der
- * Angemeldete für das Kind handeln darf und das Kind minderjährig ist.
- *
- * Ohne Kopf x-tcm-person (Teil 23, Z-f; docs/native/app-api.md): Das Kind
- * steht im Parameter, die RPC liest nur die angemeldete Person.
- */
-export async function zugangPausieren(pausiert: boolean): Promise<AktionsErgebnis> {
-  const angemeldet = await ichHolen();
-  if (!angemeldet) return { ok: false, meldung: ANMELDEDIENST_TEXT.nichtAngemeldet };
-  const kind = await handelndePerson(angemeldet.ich);
-  if (!kind || kind.id === angemeldet.ich.person?.id) {
-    return { ok: false, meldung: ANMELDEDIENST_TEXT.nurVertretenesKind };
-  }
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("kinderzugang_pausieren", { p_person_id: kind.id, p_pausiert: pausiert });
-  // Endete die Vertretung inzwischen, geht es zurück aufs eigene Konto.
-  await handelnAbgelehntBehandeln(error);
+  const { error } = await supabase.rpc("konto_loeschen", { p_bestaetigung: bestaetigung.trim() });
   if (error) return { ok: false, meldung: translateDbError(error) };
-  neuLaden("/konto/profil");
-  return {
-    ok: true,
-    meldung: pausiert
-      ? `Der Zugang von ${kind.vorname} ist pausiert.`
-      : `${kind.vorname} kann sich wieder anmelden.`,
-  };
+
+  await supabase.auth.signOut();
+  return { ok: true, meldung: KONTO_LOESCHEN_TEXT.geloescht };
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { anmelden, NUTZER, PERSON_ID } from "./hilfen";
+import { anmelden, NUTZER } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 import { alsKonto } from "./verwaltung-hilfen";
 
@@ -321,20 +321,6 @@ test.describe("Ideen & Fehler", () => {
     expect(knopf.y).toBeGreaterThan(liste.y + liste.height - 1);
     expect(segment.width).toBeGreaterThan(330);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  });
-
-  test("auf der Seite einer Familienperson gibt es die Gruppe App nicht", async ({ page }) => {
-    await anmelden(page, NUTZER.eltern);
-    await page.goto("/konto");
-    await expect(page.getByRole("navigation", { name: "App" })).toBeVisible();
-    // Familie folgt direkt dem Profil, App steht vor Rechtliches.
-    const koepfe = await page.locator(".konto-spalten .gruppen-kopf").allTextContents();
-    expect(koepfe.indexOf("App")).toBeGreaterThan(koepfe.indexOf("Persönlich"));
-    expect(koepfe[0]).toBe("Familie");
-    expect(koepfe.indexOf("App")).toBe(koepfe.indexOf("Rechtliches") - 1);
-    await page.goto(`/konto/familie/${PERSON_ID.kind}`);
-    await expect(page.getByText("Konto von Kai").first()).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "App" })).toHaveCount(0);
   });
 
   test("Vorstand sieht Ideen und Fehler mit Namen und entfernt einen Eintrag", async ({ page }) => {

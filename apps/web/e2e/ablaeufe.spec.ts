@@ -51,7 +51,6 @@ import { alsKonto } from "./verwaltung-hilfen";
  *   Tag +6  Platz 3 11:00  Meine Buchungen und Glocke
  *           Platz 4 11:00  offene Spiele und Gäste
  *           Platz 8 11:00  Sperrung bearbeiten
- *           Platz 6 13:00  Buchen für (buchen-fuer.spec.ts)
  *           Platz 5 12:00  Umsetzen
  */
 
@@ -437,6 +436,24 @@ test.describe("Berechtigungen", () => {
     const nav = page.getByRole("navigation", { name: "Hauptmenü" }).first();
     // Seit dem Umbau steht dort ein Eintrag statt fünf.
     await expect(nav.getByRole("link", { name: "Verwaltung" })).toHaveCount(0);
+  });
+
+  test("wer kein Mitglied ist, sieht auf Start, Plätzen und Getränken den Weg zum Antrag", async ({ page }) => {
+    await anmelden(page, NUTZER.eltern);
+    for (const [pfad, text] of [
+      ["/", "Plätze buchen und Getränke eintragen können nur Mitglieder."],
+      ["/plan", "Plätze buchen können nur Mitglieder."],
+      ["/plan/spiele", "Plätze buchen können nur Mitglieder."],
+      ["/verein/getraenke", "Getränke über die App gibt es für Mitglieder."],
+    ] as const) {
+      await page.goto(pfad);
+      const leer = page.locator(".leerzustand").filter({ hasText: text });
+      await expect(leer).toBeVisible();
+      await expect(leer.getByRole("link", { name: "Mitglied werden" })).toHaveAttribute("href", "/antrag");
+    }
+    // Termine anderer Personen (Kai bucht im Seed) stehen nicht auf der Startseite.
+    await page.goto("/");
+    await expect(page.locator(".home-spalten")).not.toContainText("Kai");
   });
 
   for (const pfad of [

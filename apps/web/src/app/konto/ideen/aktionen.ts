@@ -6,10 +6,8 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import paket from "../../../../../../package.json";
 
 /**
- * Ideen & Fehler (TCM-101). Es handelt immer die angemeldete Person: Der
- * Kopf x-tcm-person wirkt bei diesen RPCs nicht, deshalb der Client ohne
- * Kopf. Die Regeln (Grenzen, 5 je Tag, wer darf) prüft die Datenbank; ihre
- * Sätze gehen unverändert an die Oberfläche.
+ * Ideen & Fehler (TCM-101). Die Regeln (Grenzen, 5 je Tag, wer darf) prüft
+ * die Datenbank; ihre Sätze gehen unverändert an die Oberfläche.
  */
 
 export interface RueckmeldungErgebnis {

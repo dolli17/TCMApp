@@ -4,8 +4,6 @@ import {
   formatCents, stundenText, translateDbError, type ArbeitsdienstZeile, type ArbeitsstundenZeile, type MitgliedEvent,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { vereinPerson } from "@/app/verein/mitglied";
-import { FuerZeile, fuerParameter } from "@/components/FuerZeile";
 import { DienstBalken } from "@/components/DienstBalken";
 import { DatumsKachel } from "@/components/EventZeile";
 import { VereinSegmente } from "@/components/VereinSegmente";
@@ -23,17 +21,11 @@ export const dynamic = "force-dynamic";
  * ins Detail der Veranstaltung, dort meldet man sich an.
  *
  * Soll, Ist und Betrag rechnet die Datenbank (mein_arbeitsdienst), die Sätze
- * kommen aus arbeitsdienstText im Kern. Alles für die Person unter „Für“
- * (?fuer=, vorgewählt man selbst).
+ * kommen aus arbeitsdienstText im Kern.
  * Jede Quelle lädt für sich: schlägt eine fehl, steht dort der Fehler.
  */
-export default async function ArbeitsdienstSeite({ searchParams }: { searchParams: Promise<{ fuer?: string }> }) {
-  const wahl = await vereinPerson((await searchParams).fuer);
-  const supabase = wahl?.supabase ?? (await createServerSupabase());
-  const frage = wahl ? fuerParameter(wahl.personen, wahl.person.id) : "";
-  const anh = frage ? `?${frage}` : "";
-  const andere = wahl?.andere ?? null;
-  const standText = andere ? `Stand von ${andere}` : "Dein Stand";
+export default async function ArbeitsdienstSeite() {
+  const supabase = await createServerSupabase();
   const jahr = Number(berlinDay(new Date()).slice(0, 4));
 
   const [standRes, eventsRes, eintraegeRes] = await Promise.all([
@@ -55,19 +47,18 @@ export default async function ArbeitsdienstSeite({ searchParams }: { searchParam
 
   return (
     <div className="verein-arbeitsdienst verein neu">
-      <VereinSegmente aktiv="arbeitsdienst" unter={`${standText} ${jahr}`} />
-      {wahl && <FuerZeile personen={wahl.personen} aktiv={wahl.person.id} pfad="/verein/arbeitsdienst" />}
+      <VereinSegmente aktiv="arbeitsdienst" unter={`Dein Stand ${jahr}`} />
 
       <div className="ad-oben">
         {/* --- Dein Stand -------------------------------------------------- */}
         {standRes.error ? (
           <section className="ad-karte" aria-labelledby="h-stand">
-            <h2 id="h-stand" className="ad-kicker">{standText}</h2>
+            <h2 id="h-stand" className="ad-kicker">Dein Stand</h2>
             <Fehlerzustand kompakt titel="Der Arbeitsdienst ließ sich nicht laden." text={translateDbError(standRes.error)} />
           </section>
         ) : stand && dienst ? (
           <section className="ad-karte ad-stand" aria-labelledby="h-stand">
-            <h2 id="h-stand" className="ad-kicker">{standText} {dienst.jahr}</h2>
+            <h2 id="h-stand" className="ad-kicker">Dein Stand {dienst.jahr}</h2>
             <p className="ad-zahl tnum">
               <b>{stundenText(dienst.ist)}</b>
               {dienst.soll > 0 && <span> / {stundenText(dienst.soll)} h</span>}
@@ -81,13 +72,7 @@ export default async function ArbeitsdienstSeite({ searchParams }: { searchParam
                 <span>Möglicher Ersatzbetrag <b>{formatCents(dienst.betrag_cent)}</b></span>
               </div>
             ) : (
-              <p className="ad-text">
-                {andere && stand.fall === "kein_soll"
-                  ? `Für ${andere} ist ${dienst.jahr} kein Arbeitsdienst vorgesehen.`
-                  : andere && stand.fall === "erfuellt"
-                    ? `${andere} hat den Arbeitsdienst für ${dienst.jahr} erfüllt.`
-                    : stand.satz}
-              </p>
+              <p className="ad-text">{stand.satz}</p>
             )}
           </section>
         ) : null}
@@ -129,7 +114,7 @@ export default async function ArbeitsdienstSeite({ searchParams }: { searchParam
               const zu = e.stand === "abgesagt" || eventSchlussVorbei(e, jetzt);
               return (
                 <li key={e.id} className={angemeldet ? "deins" : undefined}>
-                  <Link href={`/verein/veranstaltungen/${e.id}${anh}`} className="ad-einsatz-kopf">
+                  <Link href={`/verein/veranstaltungen/${e.id}`} className="ad-einsatz-kopf">
                     <DatumsKachel beginn={e.beginn} />
                     <span className="titel"><b>{e.titel}</b><small>{eventKartenZeit(e)}</small></span>
                     {e.stunden ? <span className="stunden-marke">+{stundenText(e.stunden)} h</span> : null}
@@ -144,7 +129,7 @@ export default async function ArbeitsdienstSeite({ searchParams }: { searchParam
                     ) : e.stand === "abgesagt" ? (
                       <span className="neben-marke rot">Abgesagt</span>
                     ) : e.mit_anmeldung && !zu ? (
-                      <Link href={`/verein/veranstaltungen/${e.id}${anh}#anmeldung`} className="knopf haupt klein" aria-label={andere ? `${andere} für ${e.titel} anmelden` : `Für ${e.titel} anmelden`}>
+                      <Link href={`/verein/veranstaltungen/${e.id}#anmeldung`} className="knopf haupt klein" aria-label={`Für ${e.titel} anmelden`}>
                         Anmelden
                       </Link>
                     ) : null}
@@ -163,7 +148,7 @@ export default async function ArbeitsdienstSeite({ searchParams }: { searchParam
           <ul className="ad-vergangen">
             {vergangene.map((e) => (
               <li key={e.id}>
-                <Link href={`/verein/veranstaltungen/${e.id}${anh}`}>
+                <Link href={`/verein/veranstaltungen/${e.id}`}>
                   <DatumsKachel beginn={e.beginn} leise />
                   <span className="titel">
                     <b>{e.titel}</b>

@@ -33,7 +33,7 @@ Jeder Fehler geht durch `translateDbError` (`packages/core/src/errors.ts`, Golde
 4. Sonst nach SQLSTATE: `23P01` belegt, `23505` existiert bereits, `23503` verknüpft, `23514` Regel verletzt, `42501` keine Berechtigung, `22023` ungültig, `P0002` nicht gefunden.
 5. Sonst „Das hat nicht geklappt. Bitte versuche es erneut.“, ohne `message` „Unbekannter Fehler.“
 
-Am Wortlaut erkennt der Kern nur zwei Fälle: `isSlotConflict` (Platz belegt) und `istHandelnAbgelehnt` (Kopf abgelehnt, die App fällt auf die eigene Person zurück und lädt `ich()` neu). Lesende Aufrufe werfen den übersetzten Satz, der Bildschirm zeigt ihn mit „Erneut versuchen“. Schreibende geben `{ ok: false, meldung }` zurück, die Meldung erscheint im Formular oder als Hinweis.
+Am Wortlaut erkennt der Kern nur `isSlotConflict` (Platz belegt). Die Apps erkennen bis zum Ausbau der Vertretung (TCM-126, TCM-127, TCM-128) außerdem den abgelehnten Kopf (`istHandelnAbgelehnt` in `DbFehler.swift` und `DbFehler.kt`): Sie fallen auf die eigene Person zurück und laden `ich()` neu. Lesende Aufrufe werfen den übersetzten Satz, der Bildschirm zeigt ihn mit „Erneut versuchen“. Schreibende geben `{ ok: false, meldung }` zurück, die Meldung erscheint im Formular oder als Hinweis.
 
 ## Auth
 

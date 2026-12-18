@@ -1,14 +1,12 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
-  bookingKicker, buchungsregelnLesen, dayLabel, eventDemnaechst, eventFuerText, eventKartenZeit, eventMeineMarke, formatCents,
-  freeCourtsNow, handelbarePersonen, handelnKopf, isoPlusTage, minutesOf, minutesToTime, partnerFilterAusZeile,
-  partnerFilterText, terminNamen, termineImKreis, timeToMinutes, type MitgliedEvent, type TerminPerson,
+  bookingKicker, buchungsregelnLesen, dayLabel, eventDemnaechst, eventKartenZeit, eventMeineMarke, formatCents,
+  freeCourtsNow, isoPlusTage, minutesOf, minutesToTime, partnerFilterAusZeile,
+  partnerFilterText, timeToMinutes, upcomingBookings,
 } from "@tcm/core";
-import { handelnAbgelehntBehandeln } from "@/lib/person";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { naechsteLuecke } from "@/lib/freiePlaetze";
-import { TerminLink } from "@/components/TerminLink";
 import { Leerzustand } from "@/components/Leerzustand";
 import { ZeilenPfeil } from "@/components/Gruppe";
 
@@ -40,15 +38,8 @@ const uhr = (iso: string) => minutesToTime(minutesOf(iso));
  * Nur Lesen. Jede Quelle wird fuer sich geladen; schlaegt eine fehl, zeigt
  * nur ihr Abschnitt den Fehler.
  *
- * Die Termine (Platzbuchungen und Veranstaltungen) sind die des ganzen
- * Kreises: der angemeldeten Person und aller, die sie vertritt, mit dem Namen
- * am Termin (Teil 21, W13). Je Person ein Aufruf mit ihrem Kopf, ohne neue
- * RPC; wer nur zahlt, gehört nicht dazu. Ein Klick auf den Termin eines
- * Kindes öffnet ihn für das Kind (TerminLink).
- *
- * Alles andere laeuft fuer die angemeldete Person. Wer kein
- * Mitglied ist, sieht dort den Weg zum Antrag: auch veranstaltungen_fuer_mich
- * verlangt eine Mitgliedschaft.
+ * Wer kein Mitglied ist, sieht den Weg zum Antrag: auch
+ * veranstaltungen_fuer_mich verlangt eine Mitgliedschaft.
  */
 export default async function Start() {
   const angemeldet = await ichHolen();
@@ -64,45 +55,26 @@ export default async function Start() {
   const heute = heuteInBerlin();
   const supabase = await createServerSupabase();
 
-  // Der Kreis: die angemeldete Person und die Vertretenen, soweit Mitglied
-  // (meine_buchungen und veranstaltungen_fuer_mich verlangen das).
-  const { ich: ichAntwort } = angemeldet;
-  const kreis: TerminPerson[] = handelbarePersonen(ichAntwort)
-    .filter((p) => p.mitglied)
-    .map((p) => ({ id: p.id, vorname: p.vorname, selbst: p.id === ichAntwort.person?.id }));
-  const kreisRes = await Promise.all(kreis.map(async (p) => {
-    const db = await createServerSupabase(handelnKopf(ichAntwort, p.id));
-    const [buchungen, events] = await Promise.all([db.rpc("meine_buchungen", {}), db.rpc("veranstaltungen_fuer_mich")]);
-    return { person: p, buchungen, events };
-  }));
-  // Buchen, offene Spiele und Getraenke nur fuer Mitglieder: die RPCs lehnen
-  // alle anderen ab, und ein Fehler waere hier die falsche Antwort.
+  // Termine, Buchen, offene Spiele, Veranstaltungen und Getraenke nur fuer
+  // Mitglieder: die RPCs lehnen alle anderen ab, und ein Fehler waere hier
+  // die falsche Antwort.
   const nurMitglied = <T,>(abfrage: () => PromiseLike<T>): Promise<T | null> =>
     mitglied ? Promise.resolve(abfrage()) : Promise.resolve(null);
-  const [plaetzeRes, planRes, regelnRes, artenRes, offenRes, eventsRes, getraenkeRes] =
+  const [buchungenRes, plaetzeRes, planRes, regelnRes, artenRes, offenRes, eventsRes, getraenkeRes] =
     await Promise.all([
+      nurMitglied(() => supabase.rpc("meine_buchungen", {})),
       nurMitglied(() => supabase.rpc("plaetze_aktiv")),
       nurMitglied(() => supabase.rpc("tagesplan", { p_tag: heute })),
       supabase.rpc("buchungsregeln"),
       nurMitglied(() => supabase.rpc("belegungsarten_aktiv", { p_sorte: "buchung" })),
       nurMitglied(() => supabase.rpc("offene_spiele", {})),
-      // Sonst kommen die Veranstaltungen schon mit dem Kreis.
-      kreis.some((p) => p.selbst) ? Promise.resolve(null) : nurMitglied(() => supabase.rpc("veranstaltungen_fuer_mich")),
+      nurMitglied(() => supabase.rpc("veranstaltungen_fuer_mich")),
       // Ohne Monat zaehlt der laufende (Berlin).
       nurMitglied(() => supabase.rpc("meine_getraenke_summe", {})),
     ]);
-  for (const r of [planRes, offenRes, eventsRes, getraenkeRes]) await handelnAbgelehntBehandeln(r?.error);
 
   const jetzt = new Date();
-  const termineFehler = kreisRes.find((r) => r.buchungen.error)?.buchungen.error ?? null;
-  const termine = termineImKreis(
-    kreisRes.map((r) => ({ person: r.person, termine: r.buchungen.data ?? [] })),
-    (b) => b.belegung_id,
-    jetzt,
-  );
-  const [erster, ...weitere] = termine;
-  // Ein Termin eines Kindes öffnet sich für das Kind (TerminLink).
-  const wechsel = (p: TerminPerson) => (p.id === ichAntwort.person?.id ? null : p.id);
+  const [erster, ...weitere] = upcomingBookings(buchungenRes?.data ?? [], jetzt);
 
   // Jetzt frei: dieselbe Regel wie im Belegungsplan (@tcm/core)
   const einstellungen = buchungsregelnLesen(regelnRes.data);
@@ -131,17 +103,8 @@ export default async function Start() {
   const buchenLink = frei.length || spaeter ? "/plan?buchen=jetzt" : belegungLink.href;
 
   const offen = (offenRes?.data ?? []).slice(0, 3);
-  // Veranstaltungen: die nächsten zwei des Vereins, dazu jede, zu der jemand
-  // aus dem Kreis angemeldet ist, mit dem Namen (W13).
-  const eigeneEvents = kreisRes.find((r) => r.person.selbst);
-  const vereinsEvents: MitgliedEvent[] = (eigeneEvents ? eigeneEvents.events.data : eventsRes?.data) ?? [];
-  const eventsFehler = (eigeneEvents ? eigeneEvents.events.error : eventsRes?.error)
-    ?? kreisRes.find((r) => r.events.error)?.events.error ?? null;
-  const demnaechst = eventsImKreis(
-    eventDemnaechst(vereinsEvents, jetzt, 2),
-    kreisRes.filter((r) => !r.person.selbst).map((r) => ({ person: r.person, events: r.events.data ?? [] })),
-    jetzt,
-  );
+  // Veranstaltungen: die nächsten zwei des Vereins.
+  const demnaechst = eventDemnaechst(eventsRes?.data ?? [], jetzt, 2);
   const getraenkeCent = !getraenkeRes || getraenkeRes.error
     ? null
     : (getraenkeRes.data ?? []).reduce((s, z) => s + z.summe_cent, 0);
@@ -149,10 +112,6 @@ export default async function Start() {
   const [kickerTag, ...kickerRest] = erster ? bookingKicker(erster.beginn, erster.ende, jetzt).split(" · ") : [];
   const kickerWann = kickerRest.join(" · ") || undefined;
   const freiSichtbar = frei.slice(0, FREI_KAPSELN);
-  const terminInitialen = (p: TerminPerson) => {
-    const ganz = ichAntwort.personen.find((x) => x.id === p.id);
-    return initialen(`${ganz?.vorname ?? p.vorname} ${ganz?.nachname ?? ""}`);
-  };
 
   return (
     <div className="home neu">
@@ -164,7 +123,7 @@ export default async function Start() {
       {/* Am Schreibtisch zwei Spalten: links das Eigene, rechts der Verein. */}
       <div className="home-spalten">
         <div className="home-spalte">
-          {kreis.length === 0 ? (
+          {!mitglied ? (
             <section className="home-abschnitt" aria-labelledby="h-naechstes">
               <div className="abschnitt-kopf"><h2 id="h-naechstes">Plätze</h2></div>
               <Leerzustand
@@ -174,7 +133,7 @@ export default async function Start() {
             </section>
           ) : (
           <>
-          {/* --- Als Naechstes: Termine des ganzen Kreises (W13) ----------- */}
+          {/* --- Als Naechstes ------------------------------------------- */}
           <section className="home-abschnitt" aria-labelledby="h-naechstes">
             <div className="abschnitt-kopf">
               <h2 id="h-naechstes">
@@ -183,7 +142,7 @@ export default async function Start() {
               </h2>
               <Link href="/plan/spiele" className="kopf-verweis">Meine Spiele</Link>
             </div>
-            {termineFehler ? (
+            {buchungenRes?.error ? (
               <FehlerZeile text="Deine Termine konnten nicht geladen werden." />
             ) : !erster ? (
               <div className="termin-leer">
@@ -192,9 +151,8 @@ export default async function Start() {
             ) : (
               <>
                 <TerminKarte
-                  t={erster} jetzt={jetzt} kickerWann={kickerWann} ich={terminInitialen(erster.person)}
-                  fuer={terminNamen(erster)} wechselZu={wechsel(erster.person)}
-                  gebucht={erster.person.selbst ? "Du hast gebucht" : `${erster.person.vorname} hat gebucht`}
+                  t={erster} jetzt={jetzt} kickerWann={kickerWann}
+                  ich={initialen(`${vorname} ${angemeldet.ich.person.nachname}`)}
                 />
                 {weitere.length > 0 && (
                   <Link href="/plan/spiele" className="weitere-termine">
@@ -205,15 +163,6 @@ export default async function Start() {
             )}
           </section>
 
-          {!mitglied ? (
-            // Ein Elternteil ohne Mitgliedschaft sieht die Termine seiner
-            // Kinder; buchen kann es für sie über „Buchen für“.
-            <Leerzustand
-              text="Plätze buchen und Getränke eintragen können nur Mitglieder."
-              aktion={{ href: "/antrag", label: "Mitglied werden" }}
-            />
-          ) : (
-          <>
           {/* --- Die zwei Kacheln ----------------------------------------- */}
           <nav className="home-aktionen" aria-label="Schnellaktionen">
             {/* Das Blatt geht zur nächsten freien Zeit auf, wie in der App (U68) */}
@@ -271,8 +220,6 @@ export default async function Start() {
           </section>
           </>
           )}
-          </>
-          )}
         </div>
 
         <div className="home-spalte">
@@ -317,7 +264,7 @@ export default async function Start() {
           )}
 
           {/* --- Demnaechst im Verein: die naechsten zwei, der Rest unter Verein --- */}
-          {eventsFehler ? (
+          {eventsRes?.error ? (
             <section className="home-abschnitt" aria-labelledby="h-verein">
               <div className="abschnitt-kopf"><h2 id="h-verein">Demnächst im Verein</h2></div>
               <FehlerZeile text="Die Veranstaltungen konnten nicht geladen werden." />
@@ -329,30 +276,20 @@ export default async function Start() {
                 <Link href="/verein/veranstaltungen" className="kopf-verweis">Alle</Link>
               </div>
               <div className="event-liste">
-                {demnaechst.map(({ e, fuer }) => (
-                  <TerminLink
-                    key={e.id} href={`/verein/veranstaltungen/${e.id}`} className="event-kachel"
-                    fuer={fuer[0] ? wechsel(fuer[0].person) : null}
-                  >
+                {demnaechst.map((e) => (
+                  <Link key={e.id} href={`/verein/veranstaltungen/${e.id}`} className="event-kachel">
                     <DatumsKachel iso={e.beginn} />
                     <span className="titel">
                       <b>{e.titel}</b>
                       <small>{eventKartenZeit(e)}</small>
                     </span>
                     {(() => {
-                      // Eigene Anmeldung: die Marke wie in iOS (Warteliste ist nicht
-                      // „Angemeldet“). Für Vertretene je Person der Name, bei
-                      // Warteliste mit Zusatz: „Kai (Warteliste), Lina“ (eventFuerText,
-                      // Teil 23, Z-d). Grün, sobald jemand angemeldet ist.
-                      if (fuer.length > 0) {
-                        const ton = fuer.some((f) => f.stand !== "wartend") ? "gruen" : "gelb";
-                        return <span className={`dabei-marke ${ton}`}>{eventFuerText(fuer.map((f) => ({ vorname: f.person.vorname, stand: f.stand })))}</span>;
-                      }
+                      // Eigene Anmeldung: die Marke wie in iOS (Warteliste ist nicht „Angemeldet“).
                       const marke = eventMeineMarke(e, jetzt);
                       return marke && <span className={`dabei-marke ${marke.ton}`}>{marke.text}</span>;
                     })()}
                     <ZeilenPfeil />
-                  </TerminLink>
+                  </Link>
                 ))}
               </div>
             </section>
@@ -372,38 +309,8 @@ type Termin = {
   bucher_name: string | null; bin_bucher: boolean; art_name: string | null; titel: string | null;
 };
 
-/**
- * Die Veranstaltungen der Startseite: die des Vereins und dazu jede, zu der ein
- * Vertretener angemeldet ist (auch auf der Warteliste), mit Name und Marke.
- */
-function eventsImKreis(
-  verein: MitgliedEvent[],
-  andere: { person: TerminPerson; events: MitgliedEvent[] }[],
-  jetzt: Date,
-): { e: MitgliedEvent; fuer: { person: TerminPerson; stand: string | null }[] }[] {
-  const liste = verein.map((e) => ({ e, fuer: [] as { person: TerminPerson; stand: string | null }[] }));
-  for (const { person, events } of andere) {
-    for (const e of eventDemnaechst(events, jetzt, events.length)) {
-      // Nur, wo die Person angemeldet ist oder wartet (eventMeineMarke).
-      if (!eventMeineMarke(e, jetzt)) continue;
-      const eintrag = { person, stand: e.mein_stand ?? null };
-      const da = liste.find((x) => x.e.id === e.id);
-      if (da) da.fuer.push(eintrag);
-      else liste.push({ e, fuer: [eintrag] });
-    }
-  }
-  return liste.sort((a, b) => a.e.beginn.localeCompare(b.e.beginn));
-}
-
-/** Der nächste Termin als hellblaue Karte (Board Start, HomeBildschirm.swift); für ein Kind mit seinem Namen. */
-function TerminKarte({ t, jetzt, kickerWann, ich, fuer, wechselZu, gebucht }: {
-  t: Termin; jetzt: Date; kickerWann?: string; ich: string;
-  /** Name(n) der Vertretenen, denen der Termin gehört; null bei einem eigenen */
-  fuer: string | null;
-  wechselZu: string | null;
-  /** „Du hast gebucht“ oder „Kai hat gebucht“: die Person, aus deren Liste der Termin kommt (bin_bucher gilt für sie). */
-  gebucht: string;
-}) {
+/** Der nächste Termin als hellblaue Karte (Board Start, HomeBildschirm.swift). */
+function TerminKarte({ t, jetzt, kickerWann, ich }: { t: Termin; jetzt: Date; kickerWann?: string; ich: string }) {
   const mit = mitNamen(t);
   const beginn = new Date(t.beginn).getTime();
   const ende = new Date(t.ende).getTime();
@@ -411,11 +318,10 @@ function TerminKarte({ t, jetzt, kickerWann, ich, fuer, wechselZu, gebucht }: {
   const anteil = laeuft ? (jetzt.getTime() - beginn) / (ende - beginn) : 0;
   const art = [t.platz_name, t.art_name || t.titel].map((s) => s?.trim()).filter(Boolean).join(" · ");
   return (
-    <TerminLink href="/plan/spiele" className="termin-karte" fuer={wechselZu}>
+    <Link href="/plan/spiele" className="termin-karte">
       <span className="termin-oben">
         <DatumsKachel iso={t.beginn} gross />
         <span className="termin-text">
-          {fuer && <span className="termin-fuer">{fuer}</span>}
           {kickerWann && <span className={laeuft ? "termin-wann laeuft" : "termin-wann"}>{kickerWann}</span>}
           <span className="termin-zeit tnum">{uhr(t.beginn)} – {uhr(t.ende)}</span>
           <span className="termin-art">{art}</span>
@@ -434,10 +340,10 @@ function TerminKarte({ t, jetzt, kickerWann, ich, fuer, wechselZu, gebucht }: {
             {mit.slice(0, 3).map((n) => <span key={n} className="avatar-klein">{initialen(n)}</span>)}
           </span>
         )}
-        <span className="termin-mit">{mitText(t, gebucht)}</span>
-        {t.bin_bucher && mit.length > 0 && <span className="dein-marker">{gebucht}</span>}
+        <span className="termin-mit">{mitText(t)}</span>
+        {t.bin_bucher && mit.length > 0 && <span className="dein-marker">Du hast gebucht</span>}
       </span>
-    </TerminLink>
+    </Link>
   );
 }
 
@@ -469,10 +375,10 @@ function mitNamen(t: { spieler: string[]; bucher_name: string | null }): string[
   return t.spieler.filter((p) => p && p !== t.bucher_name);
 }
 
-function mitText(t: { spieler: string[]; bucher_name: string | null; bin_bucher: boolean }, gebucht: string): string {
+function mitText(t: { spieler: string[]; bucher_name: string | null; bin_bucher: boolean }): string {
   const mit = mitNamen(t);
   if (mit.length > 0) return `mit ${mit.join(", ")}`;
-  if (t.bin_bucher) return gebucht;
+  if (t.bin_bucher) return "Du hast gebucht";
   return `von ${t.bucher_name ?? "jemandem"}`;
 }
 

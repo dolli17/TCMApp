@@ -9,7 +9,7 @@ import { Avatare, DatumKachel, LANGDATUM, UHR } from "./SpielKarteTeile";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 /** Eine Zeile aus meine_buchungen; was dort leer sein kann, ist nullable. */
-export interface MeineBuchung {
+interface MeineBuchung {
   belegung_id: string;
   platz_name: string | null;
   beginn: string;
@@ -22,8 +22,6 @@ export interface MeineBuchung {
   /** Mitspieler ohne den Bucher */
   spieler: string[];
   bin_bucher: boolean;
-  /** Termin eines Kindes (Handeln ohne Umschalter): sein Name statt „Du“, Aktionen mit seinem Kopf. */
-  fuer?: { personId: string; vorname: string; name?: string } | null;
 }
 
 /**
@@ -39,7 +37,7 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
   buchungen: MeineBuchung[];
   /** Zeitpunkt der Seite als ISO-Zeitstempel - ab Spielbeginn gibt es nichts mehr zu stornieren. */
   jetzt: string;
-  /** Voller Name der handelnden Person - in der Liste der Mitspieler steht dafür „Du“. */
+  /** Der eigene volle Name - in der Liste der Mitspieler steht dafür „Du“. */
   ich?: string | null;
   /** Buchungen, die gerade Mitspieler suchen (offene_spiele). */
   gesucht?: string[];
@@ -48,9 +46,9 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
   const [nachfrage, setNachfrage] = useState<string | null>(null);
   const [laeuft, starte] = useTransition();
 
-  function ausfuehren(id: string, was: "storno" | "austragen", fuer?: string | null) {
+  function ausfuehren(id: string, was: "storno" | "austragen") {
     starte(async () => {
-      const e = was === "storno" ? await stornieren(id, undefined, fuer) : await austragen(id, fuer);
+      const e = was === "storno" ? await stornieren(id) : await austragen(id);
       setMeldung({ ok: e.ok, text: e.meldung });
       setNachfrage(null);
     });
@@ -97,9 +95,7 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
                 <div className="kopf">
                   <b className="zeit dpl tnum">{UHR.format(von)} – {UHR.format(bis)}</b>
                   <span className="dein-marker">
-                    {b.fuer
-                      ? b.bin_bucher ? `Gebucht für ${b.fuer.vorname}` : `${b.fuer.vorname} ist dabei`
-                      : b.bin_bucher ? "Dein Spiel" : "Du bist dabei"}
+                    {b.bin_bucher ? "Dein Spiel" : "Du bist dabei"}
                   </span>
                 </div>
                 <p className="wo">
@@ -109,11 +105,11 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
                 </p>
                 <div className="spieler-zeile">
                   <Avatare
-                    ich={b.fuer ? (b.fuer.name ?? b.fuer.vorname) : true}
+                    ich
                     eng
                     namen={[
                       ...(!b.bin_bucher && b.bucher_name ? [b.bucher_name] : []),
-                      ...b.spieler.filter((p) => p !== (b.fuer ? b.fuer.name : ich)),
+                      ...b.spieler.filter((p) => p !== ich),
                     ]}
                   />
                   <span className="mit-wem">
@@ -146,16 +142,14 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
                         <span>
                           {b.bin_bucher
                             ? "Die Buchung wird storniert. Alle Beteiligten werden benachrichtigt."
-                            : b.fuer
-                              ? `Trägst du ${b.fuer.vorname} aus, wird die ganze Buchung storniert. Alle Beteiligten werden benachrichtigt.`
-                              : "Trägst du dich aus, wird die ganze Buchung storniert. Alle Beteiligten werden benachrichtigt."}
+                            : "Trägst du dich aus, wird die ganze Buchung storniert. Alle Beteiligten werden benachrichtigt."}
                         </span>
                         <span className="knopfreihe">
                           <button data-laden
                             type="button"
                             className="knopf gefahr klein"
                             disabled={laeuft}
-                            onClick={() => ausfuehren(b.belegung_id, b.bin_bucher ? "storno" : "austragen", b.fuer?.personId)}
+                            onClick={() => ausfuehren(b.belegung_id, b.bin_bucher ? "storno" : "austragen")}
                           >
                             {b.bin_bucher ? "Wirklich stornieren" : "Austragen und stornieren"}
                           </button>

@@ -264,8 +264,7 @@ export function Seitenmenue({
 
 /**
  * Schwebende Leiste unter 768 px. Die Haupteintraege wie in der App, mit
- * Rechten dazu der Tab "Verwaltung". Ohne runden Buchen-Knopf (U43). Der
- * Umschalter steht am Telefon oben auf der Seite "Konto".
+ * Rechten dazu der Tab "Verwaltung". Ohne runden Buchen-Knopf (U43).
  */
 export function Fussmenue({ eintraege }: { eintraege: NavEintrag[] }) {
   return (

@@ -24,7 +24,7 @@ import "./bewegung.css";
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { headers } from "next/headers";
-import { ROLLEN, buchbarePersonen, hatPlatzRechte } from "@tcm/core";
+import { ROLLEN, hatPlatzRechte } from "@tcm/core";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { ANMELDESEITEN, OHNE_RAHMEN, PFAD_KOPF } from "@/lib/pfad";
 import { NONCE_KOPF } from "@/lib/sicherheit";
@@ -63,15 +63,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const mitPerson = Boolean(ich?.zugang && ich.person && !ich.theke);
   const mitRahmen = mitPerson && !OHNE_RAHMEN.includes(pfad);
 
-  // Keinen Umschalter mehr (Entscheidung 13.12.2026): Plätze und Verein
-  // wählen die Person in der Aktion, das Konto über „Familie“.
   const mitglied = ich?.mitglied ?? false;
-  // „Plätze“ steht im Menü, sobald jemand im Kreis buchen kann.
-  const kannBuchen = ich && mitPerson ? buchbarePersonen(ich).length > 0 : false;
 
   // Nur der Zaehler, nicht die Liste: die Glocke steht auf jeder Seite. Den
   // Inhalt holt die Glocke selbst, wenn jemand aufmacht. meine_ungelesenen
-  // zaehlt fuer das angemeldete Konto (handelnde_person), deshalb ohne Kopf.
+  // zaehlt fuer das angemeldete Konto.
   let ungelesen = 0;
   if (mitRahmen) {
     const supabase = await createServerSupabase();
@@ -83,7 +79,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     { href: "/", label: "Start", kurz: "Start", symbol: "homeNeu" },
     // Buchen nur fuer Mitglieder; wer keins ist, sieht Konto, Nachrichten,
     // Veranstaltungen (Verein) und den Weg zum Antrag.
-    ...(kannBuchen ? [{ href: "/plan", label: "Plätze", kurz: "Plätze", symbol: "platzNeu" } as NavEintrag] : []),
+    ...(mitglied ? [{ href: "/plan", label: "Plätze", kurz: "Plätze", symbol: "platzNeu" } as NavEintrag] : []),
     { href: "/verein", label: "Verein", kurz: "Verein", symbol: "vereinNeu", bereich: true },
     { href: "/konto", label: "Konto", kurz: "Konto", symbol: "kontoNeu" },
     ...(!mitglied ? [{ href: "/antrag", label: "Mitglied werden", kurz: "Antrag", symbol: "plus" } as NavEintrag] : []),
@@ -93,8 +89,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   // fuenfter Tab "Verwaltung", der auf die Uebersicht fuehrt
   // (docs/begriffe.md). Bei den Mitgliedern steht die Zahl der offenen
   // Antraege. Der Platzwart (nur Platzrechte) sieht allein die Plaetze, sein
-  // Verwaltungs-Tab fuehrt direkt dorthin. Ohne Kopf: die Verwaltung handelt
-  // nie fuer eine andere Person.
+  // Verwaltungs-Tab fuehrt direkt dorthin.
   const admin = Boolean(ich?.volle_rechte);
   const platzwart = !admin && hatPlatzRechte(ich?.rollen ?? []);
   let offeneAntraege = 0;

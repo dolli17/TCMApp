@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  ANTRAG_BESTAETIGUNG, ANTRAG_KONTO_PERSON_FELDER, ANTRAG_PERSON_FELDER, ANTRAG_TEXT, antragAkteLesen,
+  ANTRAG_BESTAETIGUNG, ANTRAG_PERSON_FELDER, ANTRAG_TEXT, antragAkteLesen,
   antragAusKontoEingabe, antragBestaetigungStand, antragEingabe, ANTRAGSPERSONENSTAND, antragsstand,
   ANTRAGSSTAND, einladenNachAnnahme, personAkteLesen,
 } from "./antrag";
@@ -35,19 +35,11 @@ function letzteFassung(name: string): string {
   return SQL.slice(start, ende);
 }
 
-/** Die Liste v_erlaubt einer Funktion. */
-function erlaubt(name: string): string[] {
-  const t = /v_erlaubt constant text\[\] := array\[([^\]]*)\]/.exec(letzteFassung(name));
-  if (!t) throw new Error(`v_erlaubt fehlt in ${name}`);
-  return [...t[1]!.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!);
-}
-
 describe("erlaubte Schlüssel wie in der Migration", () => {
   it("antrag_beginnen", () => {
-    expect([...ANTRAG_PERSON_FELDER]).toEqual(erlaubt("public.antrag_beginnen"));
-  });
-  it("antrag_aus_konto", () => {
-    expect([...ANTRAG_KONTO_PERSON_FELDER]).toEqual(erlaubt("public.antrag_aus_konto"));
+    const t = /v_erlaubt constant text\[\] := array\[([^\]]*)\]/.exec(letzteFassung("public.antrag_beginnen"));
+    expect(t, "v_erlaubt fehlt in antrag_beginnen").not.toBeNull();
+    expect([...ANTRAG_PERSON_FELDER]).toEqual([...t![1]!.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!));
   });
 });
 
@@ -121,33 +113,9 @@ describe("antragEingabe", () => {
 });
 
 describe("antragAusKontoEingabe", () => {
-  const KAI = "00000000-0000-4000-a000-000000000008";
-
-  it("Kinder als person_id, dann die neuen Personen", () => {
-    expect(antragAusKontoEingabe({
-      ich: false, kinder: [KAI],
-      neue: [{ vorname: "Mia", nachname: "Neu", geburtsdatum: "2018-02-02", email: "" }],
-    })).toEqual({
-      ok: true,
-      daten: { ich: false, personen: [{ person_id: KAI }, { vorname: "Mia", nachname: "Neu", geburtsdatum: "2018-02-02" }] },
-    });
-  });
-
-  it("nur selbst", () => {
-    expect(antragAusKontoEingabe({ ich: true, nachricht: "Gern" })).toEqual({
-      ok: true, daten: { nachricht: "Gern", ich: true, personen: [] },
-    });
-  });
-
-  it("niemand wird Mitglied", () => {
-    expect(antragAusKontoEingabe({ ich: false })).toEqual({ ok: false, meldung: "Mindestens eine Person muss Mitglied werden." });
-  });
-
-  it("neue Person ohne Geburtsdatum, gezählt nach den Kindern", () => {
-    expect(antragAusKontoEingabe({ ich: true, kinder: [KAI], neue: [{ vorname: "Mia", nachname: "Neu" }] }))
-      .toEqual({ ok: false, meldung: "Mia Neu: Bitte das Geburtsdatum angeben." });
-    expect(antragAusKontoEingabe({ ich: true, neue: [{ geburtsdatum: "2018-02-02" }] }))
-      .toEqual({ ok: false, meldung: "Person 1: Bitte Vor- und Nachnamen angeben." });
+  it("die angemeldete Person wird selbst Mitglied", () => {
+    expect(antragAusKontoEingabe("Gern")).toEqual({ nachricht: "Gern", ich: true });
+    expect(antragAusKontoEingabe(" ")).toEqual({ ich: true });
   });
 });
 

@@ -3,8 +3,7 @@ import { MANDAT_HINZUFUEGEN, type MandatHinweis } from "@tcm/core";
 
 /**
  * Auf der roten Karte „Offen“ (TCM-123): warum nichts eingezogen wird, und der
- * Knopf zum Mandat. Das Mandat ist immer das eigene, auch aus dem Konto eines
- * Kindes heraus.
+ * Knopf zum Mandat.
  */
 export function MandatFehlt({ hinweis }: { hinweis: MandatHinweis }) {
   return (

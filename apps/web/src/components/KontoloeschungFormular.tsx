@@ -26,23 +26,18 @@ type Meldung = { ok: boolean; text: string } | null;
  *
  * Die Rückfrage steht auf der Seite selbst statt in einem Browser-Dialog.
  */
-export function KuendigungKarte({ name, stand, zurueck = "/konto" }: {
-  name: string | null;
-  stand: KuendigungStand;
-  /** Wohin „Abbrechen“ führt: das Konto der gezeigten Person (kontoBasis) */
-  zurueck?: string;
-}) {
+export function KuendigungKarte({ stand }: { stand: KuendigungStand }) {
   const router = useRouter();
   const [grund, setGrund] = useState("");
   const [rueckfrage, setRueckfrage] = useState(false);
   const [meldung, setMeldung] = useState<Meldung>(null);
   const [laeuft, starte] = useTransition();
 
-  function ausfuehren(aktion: () => Promise<{ ok: boolean; meldung: string }>, erfolg: string) {
+  function ausfuehren(aktion: () => Promise<{ ok: boolean; meldung: string }>) {
     starte(async () => {
       const e = await aktion();
       setRueckfrage(false);
-      setMeldung({ ok: e.ok, text: e.ok && name ? erfolg : e.meldung });
+      setMeldung({ ok: e.ok, text: e.meldung });
       if (e.ok) router.refresh();
     });
   }
@@ -50,7 +45,7 @@ export function KuendigungKarte({ name, stand, zurueck = "/konto" }: {
   function einreichen() {
     const fd = new FormData();
     fd.set("grund", grund);
-    ausfuehren(() => kuendigungEinreichen(fd), `Die Kündigung für ${name} ist eingereicht. Der Vorstand bestätigt sie noch.`);
+    ausfuehren(() => kuendigungEinreichen(fd));
   }
 
   return (
@@ -59,16 +54,13 @@ export function KuendigungKarte({ name, stand, zurueck = "/konto" }: {
           Grund, unten die beiden Knöpfe über die volle Breite. */}
       {stand.stand === "laeuft" ? (
         <div className="erklaerung">
-          {(name ? [
-            `Die Mitgliedschaft von ${name} endet mit der Kündigung am 31.12. dieses Jahres.`,
-            "Bis zur Bestätigung durch den Vorstand lässt sich die Kündigung hier zurücknehmen, danach nur noch über den Vorstand.",
-          ] : K.erklaerung).map((satz) => (
+          {K.erklaerung.map((satz) => (
             <p key={satz}>{satz}</p>
           ))}
         </div>
       ) : (
         <div className="erklaerung" role="status">
-          <p><b>{name && `${name} · `}{stand.text}</b></p>
+          <p><b>{stand.text}</b></p>
         </div>
       )}
 
@@ -89,7 +81,7 @@ export function KuendigungKarte({ name, stand, zurueck = "/konto" }: {
 
           {rueckfrage ? (
             <Rueckfrage name="Rückfrage" gefahr onAbbrechen={() => setRueckfrage(false)}>
-              <p><b>{name ? `Die Mitgliedschaft von ${name} wirklich zum Jahresende kündigen?` : K.bestaetigungFrage}</b></p>
+              <p><b>{K.bestaetigungFrage}</b></p>
               <button type="button" className="knopf gefahr gross block" onClick={einreichen} disabled={laeuft}>
                 <KnopfInhalt laedt={laeuft} ladetext="Wird gesendet…">{K.bestaetigen}</KnopfInhalt>
               </button>
@@ -110,7 +102,7 @@ export function KuendigungKarte({ name, stand, zurueck = "/konto" }: {
               >
                 {K.absenden}
               </button>
-              <Link href={zurueck} className="knopf leise gross block">{K.abbrechen}</Link>
+              <Link href="/konto" className="knopf leise gross block">{K.abbrechen}</Link>
             </div>
           )}
         </>
@@ -119,8 +111,8 @@ export function KuendigungKarte({ name, stand, zurueck = "/konto" }: {
       {stand.zuruecknehmbar && (
         rueckfrage ? (
           <Rueckfrage name="Rückfrage" onAbbrechen={() => setRueckfrage(false)}>
-            <p><b>{name ? `Kündigung für ${name} zurücknehmen? Die Mitgliedschaft läuft dann weiter.` : K.zuruecknehmenFrage}</b></p>
-            <button type="button" className="knopf haupt gross block" onClick={() => ausfuehren(kuendigungZuruecknehmen, `Die Mitgliedschaft von ${name} läuft weiter.`)} disabled={laeuft}>
+            <p><b>{K.zuruecknehmenFrage}</b></p>
+            <button type="button" className="knopf haupt gross block" onClick={() => ausfuehren(kuendigungZuruecknehmen)} disabled={laeuft}>
               <KnopfInhalt laedt={laeuft} ladetext="Wird gesendet…">{K.zuruecknehmenBestaetigen}</KnopfInhalt>
             </button>
             <button data-laden type="button" className="knopf leise gross block" onClick={() => setRueckfrage(false)} disabled={laeuft}>
@@ -146,26 +138,13 @@ export function KuendigungKarte({ name, stand, zurueck = "/konto" }: {
   );
 }
 
-// Die RPC liefert fertige Sätze für das eigene Konto. Nur die Anrede wechselt.
-function hindernisFuer(satz: string, name: string) {
-  return satz
-    .replace(/^Du vertrittst /, () => `${name} vertritt `)
-    .replace(/^Du zahlst /, () => `${name} zahlt `)
-    .replace(/^Deine Getränke /, () => `Die Getränke von ${name} `);
-}
-
 /**
  * Konto löschen (konto_loeschen). Steht etwas dagegen
  * (konto_loeschen_pruefen, fertige Sätze der Datenbank), stehen nur diese
  * Sätze da. Sonst die Erklärung, der Nachname zur Bestätigung und eine
- * Rückfrage. Nach dem Löschen des eigenen Kontos geht es zur Anmeldung.
+ * Rückfrage. Nach dem Löschen geht es zur Anmeldung.
  */
-export function KontoLoeschenKarte({ name, hindernisse, zurueck = "/konto" }: {
-  name: string | null;
-  hindernisse: string[];
-  /** Wohin es nach dem Löschen eines Kindes geht: das Konto der gezeigten Person bzw. /konto */
-  zurueck?: string;
-}) {
+export function KontoLoeschenKarte({ hindernisse }: { hindernisse: string[] }) {
   const router = useRouter();
   const [nachname, setNachname] = useState("");
   const [rueckfrage, setRueckfrage] = useState(false);
@@ -179,18 +158,15 @@ export function KontoLoeschenKarte({ name, hindernisse, zurueck = "/konto" }: {
     starte(async () => {
       const e = await kontoLoeschen(fd);
       setRueckfrage(false);
-      setMeldung({ ok: e.ok, text: e.ok && name ? `Das Konto von ${name} ist gelöscht.` : e.meldung });
-      if (e.ok) router.replace(e.abgemeldet ? "/login" : zurueck);
+      setMeldung({ ok: e.ok, text: e.meldung });
+      if (e.ok) router.replace("/login");
     });
   }
 
   return (
     <section className="karte einstellungen kuendigen" aria-label={L.titel}>
       <div className="erklaerung">
-        {(name ? [
-          `Das Konto von ${name} wird gelöscht. Damit entfällt auch der Zugang für ${name} zu App und Web.`,
-          L.erklaerung[1],
-        ] : L.erklaerung).map((satz) => (
+        {L.erklaerung.map((satz) => (
           <p key={satz}>{satz}</p>
         ))}
       </div>
@@ -199,7 +175,7 @@ export function KontoLoeschenKarte({ name, hindernisse, zurueck = "/konto" }: {
         <div role="status">
           <ul className="loeschhindernisse">
             {hindernisse.map((h) => (
-              <li key={h}>{name ? hindernisFuer(h, name) : h}</li>
+              <li key={h}>{h}</li>
             ))}
           </ul>
         </div>
@@ -210,7 +186,7 @@ export function KontoLoeschenKarte({ name, hindernisse, zurueck = "/konto" }: {
       {hindernisse.length === 0 && !fertig && (
         <>
           <label>
-            <span>{name ? `Zur Bestätigung den Nachnamen von ${name} eingeben` : L.bestaetigungLabel}</span>
+            <span>{L.bestaetigungLabel}</span>
             <input
               value={nachname}
               onChange={(e) => setNachname(e.target.value)}
@@ -221,7 +197,7 @@ export function KontoLoeschenKarte({ name, hindernisse, zurueck = "/konto" }: {
 
           {rueckfrage ? (
             <Rueckfrage name="Rückfrage" gefahr onAbbrechen={() => setRueckfrage(false)}>
-              <p><b>{name ? `Das Konto von ${name} wirklich löschen? Das lässt sich nicht rückgängig machen.` : L.bestaetigungFrage}</b></p>
+              <p><b>{L.bestaetigungFrage}</b></p>
               <button type="button" className="knopf gefahr gross block" onClick={loeschen} disabled={laeuft}>
                 <KnopfInhalt laedt={laeuft} ladetext="Wird gelöscht…">{L.bestaetigen}</KnopfInhalt>
               </button>

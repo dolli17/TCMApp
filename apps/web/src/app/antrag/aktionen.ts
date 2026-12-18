@@ -152,20 +152,12 @@ export async function antragBestaetigen(formData: FormData): Promise<void> {
 
 /**
  * Antrag aus dem Konto (antrag_aus_konto): ohne Bestätigungsmail, denn die
- * Adresse ist mit der Anmeldung belegt. Ohne Kopf x-tcm-person: den Antrag
- * stellt immer die angemeldete Person, auch für ihre Kinder.
+ * Adresse ist mit der Anmeldung belegt. Die angemeldete Person stellt ihn
+ * für sich selbst.
  */
-export async function antragAusKontoStellen(formular: {
-  ich: boolean;
-  kinder: string[];
-  neue: AntragFormularPerson[];
-  nachricht: string;
-}): Promise<AntragsErgebnis> {
-  const eingabe = antragAusKontoEingabe(formular);
-  if (!eingabe.ok) return { ok: false, meldung: eingabe.meldung };
-
+export async function antragAusKontoStellen(nachricht: string): Promise<AntragsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("antrag_aus_konto", { p_daten: { ...eingabe.daten } });
+  const { error } = await supabase.rpc("antrag_aus_konto", { p_daten: { ...antragAusKontoEingabe(nachricht) } });
   if (error) return { ok: false, meldung: translateDbError(error) };
   revalidatePath("/antrag");
   return { ok: true, meldung: "Dein Antrag ist beim Vorstand angekommen." };
@@ -174,8 +166,7 @@ export async function antragAusKontoStellen(formular: {
 /**
  * Den eigenen offenen Antrag zurückziehen (antrag_zurueckziehen, Teil 21, W7).
  * Ob das noch geht, entscheidet die Datenbank: nur der Antragsteller, nur
- * solange der Vorstand nichts entschieden hat. Ohne Kopf x-tcm-person, wie
- * beim Stellen.
+ * solange der Vorstand nichts entschieden hat.
  */
 export async function antragZurueckziehen(antragId: string): Promise<AntragsErgebnis> {
   const supabase = await createServerSupabase();

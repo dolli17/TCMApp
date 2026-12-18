@@ -13,9 +13,7 @@ export const dynamic = "force-dynamic";
 /**
  * Ideen (TCM-101, docs/begriffe.md „Ideen & Fehler“): die Vorschläge aller
  * Mitglieder ohne Namen, sortiert nach „Beliebt“ oder „Neu“ (Wahl in der
- * Adresse), je Idee eine Karte mit Herz-Kapsel. Nur im eigenen Konto: Es
- * stimmt immer die angemeldete Person ab, nie ein Kind (ideen() liest den
- * Kopf x-tcm-person nicht).
+ * Adresse), je Idee eine Karte mit Herz-Kapsel.
  */
 export default async function IdeenSeite({ searchParams }: { searchParams: Promise<{ sortierung?: string }> }) {
   const angemeldet = await ichHolen();
