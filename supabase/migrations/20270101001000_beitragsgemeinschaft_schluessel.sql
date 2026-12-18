@@ -460,7 +460,7 @@ $$;
  * (Paket 5), Anmeldungen und Wartelistenplätze (Paket 7).
  *
  * Der Austritt sperrt nicht, löscht keine Anmeldung, widerruft kein Mandat
- * und beendet weder Vertretungen noch die Rolle als Zahler.
+ * und beendet nicht die Rolle als Zahler.
  */
 create or replace function private.austritt_vollziehen(p_mitgliedschaft_id uuid)
 returns void

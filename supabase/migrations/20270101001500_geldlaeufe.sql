@@ -357,9 +357,8 @@ as $$
 $$;
 
 /**
- * Forderungen der Person aus private.abrechnung_fuer() und, ohne Kopf, die
- * der Personen, für die sie zahlt (8.1). Wer nur zahlt, sieht nur, was er
- * zahlt.
+ * Forderungen der handelnden Person und der Personen, für die sie zahlt
+ * (8.1). Wer nur zahlt, sieht nur, was er zahlt.
  */
 create function public.meine_forderungen()
 returns jsonb
@@ -369,21 +368,19 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.abrechnung_fuer();
-  v_ich    uuid := private.handelnde_person();
+  v_ich uuid := private.handelnde_person();
 begin
-  if v_person is null then
+  if v_ich is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
   end if;
 
   return coalesce((
     select jsonb_agg(private.forderung_zeile(f.id) order by f.faellig_ab desc, f.angelegt_am desc)
     from public.forderungen f
-    where (f.person_id = v_person and private.darf_handeln_fuer(v_person))
-       or ((f.person_id = v_person or v_person = v_ich)
-           and (private.forderung_zahler(f.id) = v_ich
-                or exists (select 1 from public.lastschrift_posten x join public.lastschriften l on l.id = x.lastschrift_id
-                            where x.forderung_id = f.id and l.zahler_id = v_ich)))), '[]'::jsonb);
+    where f.person_id = v_ich
+       or private.forderung_zahler(f.id) = v_ich
+       or exists (select 1 from public.lastschrift_posten x join public.lastschriften l on l.id = x.lastschrift_id
+                   where x.forderung_id = f.id and l.zahler_id = v_ich)), '[]'::jsonb);
 end;
 $$;
 
@@ -744,7 +741,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.betroffene_person();
+  v_person uuid := private.handelnde_person();
   v_p      public.personen;
   v_fehlt  text[];
   v_namen  text[];
@@ -752,10 +749,6 @@ declare
 begin
   if v_person is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
-  end if;
-
-  if not private.darf_selbst('daten_aendern') then
-    raise exception 'Das Onboarding schließt dein Elternteil für dich ab.' using errcode = 'insufficient_privilege';
   end if;
 
   select * into v_p from public.personen where id = v_person for update;
@@ -796,8 +789,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.betroffene_person();
-  v_ich    uuid := private.handelnde_person();
+  v_person uuid := private.handelnde_person();
   v_p      public.personen;
 begin
   if v_person is null then
@@ -817,22 +809,11 @@ begin
       v_p.geburtsdatum, v_p.geschlecht, v_p.strasse, v_p.plz, v_p.ort, v_p.telefon, v_p.mobil)),
     'offene_rechtstexte', to_jsonb(private.offene_rechtstexte(v_p.id)),
     -- Paket 4: was der Schritt mandat zeigt.
-    'mandat_vorschau', public.mandat_vorschau(),
-    'personen', coalesce((
-      select jsonb_agg(jsonb_build_object(
-               'id', x.id, 'vorname', x.vorname, 'nachname', x.nachname,
-               'onboarding_offen', x.onboarding_abgeschlossen_am is null)
-             order by x.id <> v_ich, lower(x.nachname), lower(x.vorname))
-      from public.personen x
-      where (x.id = v_ich
-             or x.id in (select v.vertretene_id from public.vertretungen v
-                          where v.vertreter_id = v_ich and v.beendet_am is null
-                            and private.heute() < v.gueltig_bis))
-        and x.geloescht_am is null), '[]'::jsonb));
+    'mandat_vorschau', public.mandat_vorschau());
 end;
 $$;
 
-/** Paket 2, dazu braucht_mandat und hat_mandat. */
+/** Paket 1, dazu braucht_mandat und hat_mandat. */
 create or replace function public.ich()
 returns jsonb
 language plpgsql
@@ -859,15 +840,13 @@ begin
                  when v_p.id is null then case when private.ist_theke() then null else 'keine_person' end
                  when v_p.geloescht_am is not null then 'geloescht'
                  when v_p.gesperrt_am is not null then 'gesperrt'
-                 when v_p.zugang_pausiert_am is not null then 'pausiert'
                end,
       'theke', private.ist_theke(),
       'person', null,
       'rollen', '[]'::jsonb,
       'volle_rechte', false,
       'mitglied', false,
-      'onboarding_offen', false,
-      'personen', '[]'::jsonb);
+      'onboarding_offen', false);
   end if;
 
   select * into v_p from public.personen where id = v_ich;
@@ -886,35 +865,7 @@ begin
     'onboarding_offen', v_p.onboarding_abgeschlossen_am is null,
     -- Paket 4
     'braucht_mandat', private.braucht_mandat(v_ich),
-    'hat_mandat', exists (select 1 from public.mandate m where m.person_id = v_ich and m.stand = 'aktiv'),
-    'personen', coalesce((
-        select jsonb_agg(jsonb_build_object(
-                 'id', p.id,
-                 'vorname', p.vorname,
-                 'nachname', p.nachname,
-                 'minderjaehrig', private.ist_minderjaehrig(p.id),
-                 'mitglied', private.ist_mitglied(p.id),
-                 'art', z.art,
-                 'onboarding_offen', p.onboarding_abgeschlossen_am is null)
-               order by z.reihe, lower(p.nachname), lower(p.vorname))
-        from (
-          select v_ich as id, 'selbst' as art, 0 as reihe
-          union all
-          select v.vertretene_id, 'vertretung', 1
-          from public.vertretungen v
-          where v.vertreter_id = v_ich
-            and v.beendet_am is null
-            and private.heute() < v.gueltig_bis
-          union
-          select m.person_id, 'zahler', 2
-          from public.mitgliedschaften m
-          where m.zahler_id = v_ich
-            and private.zahler_von(m.person_id) = v_ich
-            and not private.darf_handeln_fuer(m.person_id)
-        ) z
-        join public.personen p on p.id = z.id
-        -- Gelöschte Personen stehen nicht im Umschalter.
-        where p.geloescht_am is null), '[]'::jsonb));
+    'hat_mandat', exists (select 1 from public.mandate m where m.person_id = v_ich and m.stand = 'aktiv'));
 end;
 $$;
 
@@ -929,10 +880,6 @@ as $$
   select array_remove(array[
     case when private.hat_mitgliedschaft_ab_heute(p_person)
          then 'Die Mitgliedschaft läuft noch. Bitte zuerst kündigen.' end,
-    case when exists (select 1 from public.vertretungen v
-                       where v.vertreter_id = p_person and v.beendet_am is null
-                         and private.heute() < v.gueltig_bis)
-         then 'Du vertrittst noch jemanden.' end,
     case when exists (select 1 from public.mitgliedschaften m
                        where m.zahler_id = p_person and m.austritt_vollzogen_am is null)
          then 'Du zahlst noch für jemanden.' end,
@@ -981,22 +928,17 @@ begin
     strasse = null, plz = null, ort = null, land = null, staatsangehoerigkeit = null,
     notfall_name = null, notfall_telefon = null, notfall_beziehung = null,
     lk = null, nuliga_id = null, ebusy_person_id = null, altdaten = null, import_hinweise = null,
-    eingeladen_am = null, auth_user_id = null, zugang_pausiert_am = null,
+    eingeladen_am = null, auth_user_id = null,
     geloescht_am = now()
   where id = p_person;
 
   -- 2. Was an der Person hängt. Rollen gehen mit, auch wenn der Austritt
-  -- noch nicht vollzogen war. Vertretungen: nur beendete oder abgelaufene
-  -- (7.5). Eine gültige als Vertreter verhindert das Löschen; eine gültige
-  -- des gelöschten Kindes bleibt, wirkt aber nicht (darf_handeln_fuer).
+  -- noch nicht vollzogen war.
   delete from public.merkmale where person_id = p_person;
   delete from public.notizen where person_id = p_person;
   -- Auch Benachrichtigungen an andere, die die Person betreffen: Ihr Text
   -- nennt den Namen.
   delete from public.benachrichtigungen where empfaenger_id = p_person or betrifft_id = p_person;
-  delete from public.vertretungen
-   where (vertretene_id = p_person or vertreter_id = p_person)
-     and (beendet_am is not null or gueltig_bis <= private.heute());
   delete from public.zustimmungen where person_id = p_person;
   delete from public.rollen where person_id = p_person;
 
@@ -1008,7 +950,7 @@ begin
     vorname = 'Gelöscht', nachname = v_name,
     titel = null, geschlecht = null, anrede = null, geburtsdatum = null, email = null,
     telefon = null, mobil = null, strasse = null, plz = null, ort = null, land = null,
-    hinweis = null
+    erziehungsberechtigt_name = null, hinweis = null
   where person_id = p_person;
   -- Der Kopf eines eigenen Antrags trägt die Adresse. Sie ist Pflicht und
   -- wird durch einen Platzhalter ersetzt.

@@ -408,9 +408,9 @@ $$;
 
 /**
  * Sieht die handelnde Person die Abrechnung der Person dieser
- * Mitgliedschaft? Für die Policy auf beitragszuordnungen: Der Zahler eines
- * volljährigen Kindes sieht dessen Mitgliedschaft nicht, über RLS käme die
- * Policy also nicht an die Person.
+ * Mitgliedschaft? Für die Policy auf beitragszuordnungen: Der Zahler sieht
+ * die Mitgliedschaft der anderen Person nicht, über RLS käme die Policy also
+ * nicht an die Person.
  */
 create function private.sieht_abrechnung_der_mitgliedschaft(p_mitgliedschaft uuid)
 returns boolean
@@ -421,40 +421,6 @@ set search_path = ''
 as $$
   select coalesce((select private.sieht_abrechnung_von(m.person_id)
                      from public.mitgliedschaften m where m.id = p_mitgliedschaft), false);
-$$;
-
-/**
- * Für wen eine Abrechnung gelesen wird (mein_beitrag, später
- * meine_forderungen). Wie betroffene_person(), nur darf der Kopf
- * x-tcm-person auch eine Person nennen, für die die handelnde Person zahlt
- * (sieht_abrechnung_von). Kein stiller Rückfall auf die eigene Person.
- */
-create function private.abrechnung_fuer()
-returns uuid
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-declare
-  v_kopf text := nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-tcm-person';
-  v_person uuid;
-begin
-  if v_kopf is null then
-    return private.handelnde_person();
-  end if;
-
-  begin
-    v_person := v_kopf::uuid;
-  exception when invalid_text_representation then
-    raise exception 'Für diese Person darfst du nicht handeln.' using errcode = 'insufficient_privilege';
-  end;
-
-  if not private.sieht_abrechnung_von(v_person) then
-    raise exception 'Für diese Person darfst du nicht handeln.' using errcode = 'insufficient_privilege';
-  end if;
-  return v_person;
-end;
 $$;
 
 /** Prüft, dass ein Wert einer jsonb-Eingabe eine ganze Zahl oder null ist, und liefert sie. */
@@ -1252,10 +1218,9 @@ end;
 $$;
 
 /**
- * Der Beitrag der betroffenen Person: laufende Beitragsart, Betrag des
+ * Der Beitrag der handelnden Person: laufende Beitragsart, Betrag des
  * Jahres, die nächste Zuordnung, falls eine geplant ist, und der Partner der
- * Beitragsgemeinschaft (nur der Name). Auch für den Zahler (Kopf
- * x-tcm-person, private.abrechnung_fuer).
+ * Beitragsgemeinschaft (nur der Name).
  */
 create function public.mein_beitrag()
 returns jsonb
@@ -1265,7 +1230,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.abrechnung_fuer();
+  v_person uuid := private.handelnde_person();
   v_heute  date := private.heute();
   v_m      public.mitgliedschaften;
   v_tag    date;
@@ -1648,7 +1613,7 @@ create policy beitragsstaffeln_lesen on public.beitragsstaffeln
   using ((select private.hat_volle_rechte())
          or exists (select 1 from public.beitragsarten a where a.id = beitragsart_id and a.aktiv));
 
--- beitragszuordnungen: wer für die Person handeln darf, ihr Zahler, volle Rechte.
+-- beitragszuordnungen: die Person selbst, ihr Zahler, volle Rechte.
 -- Ohne hinweis: Er ist ein interner Vermerk (Entscheidung von Lucas zu
 -- Frage 8). Die Verwaltung liest ihn über beitragszuordnungen().
 grant select (id, mitgliedschaft_id, beitragsart_id, gueltig_ab, gueltig_bis, berechnet_bis,
