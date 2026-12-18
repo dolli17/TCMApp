@@ -494,7 +494,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.betroffene_person();
+  v_person uuid := private.handelnde_person();
   v_p      public.personen;
   v_m      public.mitgliedschaften;
 begin
@@ -842,8 +842,8 @@ declare
   v_p          uuid;
   v_g          text;
 begin
-  perform private.pruefe_darf_buchen();
-  v_ich := private.betroffene_person();
+  perform private.pruefe_mitglied();
+  v_ich := private.handelnde_person();
 
   select * into v_art from public.belegungsarten where schluessel = p_art and aktiv;
   if not found then
@@ -958,7 +958,7 @@ declare
   v_besetzt integer;
   v_filter  record;
 begin
-  perform private.pruefe_darf_buchen();
+  perform private.pruefe_mitglied();
 
   select * into v_b from public.belegungen where id = p_id for update;
   if not found then
@@ -967,7 +967,7 @@ begin
   if v_b.sorte <> 'buchung' then
     raise exception 'Eine Sperrung sucht keine Mitspieler.' using errcode = 'invalid_parameter_value';
   end if;
-  if v_b.person_id is distinct from private.betroffene_person() and not private.darf_plaetze() then
+  if v_b.person_id is distinct from private.handelnde_person() and not private.darf_plaetze() then
     raise exception 'Nur der Bucher kann Mitspieler suchen.' using errcode = 'insufficient_privilege';
   end if;
   if v_b.storniert_am is not null then
@@ -1025,8 +1025,8 @@ declare
   v_p        uuid;
   v_g        text;
 begin
-  perform private.pruefe_darf_buchen();
-  v_ich := private.betroffene_person();
+  perform private.pruefe_mitglied();
+  v_ich := private.handelnde_person();
 
   -- Gesperrt wie in buchung_mitspielen: Die Besetzung wird gelesen, gelöscht
   -- und neu geschrieben, dazwischen darf niemand beitreten (B6).

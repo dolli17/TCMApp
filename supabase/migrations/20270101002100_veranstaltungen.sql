@@ -730,7 +730,7 @@ declare
   v_ich uuid;
 begin
   perform private.pruefe_mitglied();
-  v_ich := private.betroffene_person();
+  v_ich := private.handelnde_person();
   return query
     select v.id, v.art, v.titel, v.beschreibung, v.ort, v.beginn, v.ende, v.stand,
            v.mit_anmeldung, v.anmeldeschluss, v.plaetze, v.begleitpersonen_erlaubt,
@@ -772,7 +772,7 @@ declare
   v_mein  public.anmeldungen;
 begin
   perform private.pruefe_mitglied();
-  v_ich := private.betroffene_person();
+  v_ich := private.handelnde_person();
   select * into v_mein from public.anmeldungen a
    where a.veranstaltung_id = p_veranstaltung and a.person_id = v_ich and a.stand = 'wartend';
   if not found then
@@ -811,7 +811,7 @@ declare
   v_stand    public.anmeldestand;
 begin
   perform private.pruefe_darf_veranstaltungen();
-  v_person := private.betroffene_person();
+  v_person := private.handelnde_person();
 
   select * into v_v from public.veranstaltungen where id = p_veranstaltung for update;
   if not found or v_v.stand = 'entwurf' then
@@ -889,7 +889,7 @@ begin
 
   select * into v_v from public.veranstaltungen where id = p_veranstaltung for update;
   select * into v_a from public.anmeldungen a
-   where a.veranstaltung_id = p_veranstaltung and a.person_id = private.betroffene_person();
+   where a.veranstaltung_id = p_veranstaltung and a.person_id = private.handelnde_person();
   if v_a.id is null or v_a.stand = 'abgemeldet' or v_v.stand = 'entwurf' then
     raise exception 'Du bist nicht angemeldet.' using errcode = 'no_data_found';
   end if;
@@ -942,7 +942,7 @@ begin
 
   select * into v_v from public.veranstaltungen where id = p_veranstaltung for update;
   select * into v_a from public.anmeldungen a
-   where a.veranstaltung_id = p_veranstaltung and a.person_id = private.betroffene_person();
+   where a.veranstaltung_id = p_veranstaltung and a.person_id = private.handelnde_person();
   if v_a.id is null or v_a.stand = 'abgemeldet' or v_v.stand = 'entwurf' then
     raise exception 'Du bist nicht angemeldet.' using errcode = 'no_data_found';
   end if;
@@ -1580,7 +1580,7 @@ create policy veranstaltungen_lesen on public.veranstaltungen
 grant select on public.anmeldungen to authenticated;
 create policy anmeldungen_lesen on public.anmeldungen
   for select to authenticated
-  using (person_id = (select private.betroffene_person())
+  using (person_id = (select private.handelnde_person())
          or (select private.hat_volle_rechte())
          or ((select private.darf_plaetze())
              and exists (select 1 from public.veranstaltungen v

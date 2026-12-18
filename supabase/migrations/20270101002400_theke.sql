@@ -370,7 +370,7 @@ begin
     if v_fremd and v_grund is null then
       raise exception 'Bitte einen Grund angeben.' using errcode = 'invalid_parameter_value';
     end if;
-  elsif v_ich is not null and v_e.person_id = private.betroffene_person() then
+  elsif v_ich is not null and v_e.person_id = private.handelnde_person() then
     if not private.darf_selbst('getraenke') then
       raise exception 'Getränke bucht für dich dein Elternteil.'
         using errcode = 'insufficient_privilege';

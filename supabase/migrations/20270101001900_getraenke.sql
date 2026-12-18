@@ -433,7 +433,7 @@ begin
     raise exception 'Getränke bucht für dich dein Elternteil.'
       using errcode = 'insufficient_privilege';
   end if;
-  return private.entnahme_anlegen(private.betroffene_person(), p_getraenk, p_menge, 'app');
+  return private.entnahme_anlegen(private.handelnde_person(), p_getraenk, p_menge, 'app');
 end;
 $$;
 
@@ -524,7 +524,7 @@ begin
     if v_fremd and v_grund is null then
       raise exception 'Bitte einen Grund angeben.' using errcode = 'invalid_parameter_value';
     end if;
-  elsif v_ich is not null and v_e.person_id = private.betroffene_person() then
+  elsif v_ich is not null and v_e.person_id = private.handelnde_person() then
     if not private.darf_selbst('getraenke') then
       raise exception 'Getränke bucht für dich dein Elternteil.'
         using errcode = 'insufficient_privilege';
@@ -601,7 +601,7 @@ begin
   if private.anmeldung() is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
   end if;
-  v_person := private.betroffene_person();
+  v_person := private.handelnde_person();
   if v_person is null then
     raise exception 'Das geht nur mit einem eigenen Konto.' using errcode = 'insufficient_privilege';
   end if;
@@ -1009,7 +1009,7 @@ create policy getraenkepreise_lesen on public.getraenkepreise
 grant select on public.entnahmen to authenticated;
 create policy entnahmen_lesen on public.entnahmen
   for select to authenticated
-  using (person_id = (select private.betroffene_person()) or (select private.hat_volle_rechte()));
+  using (person_id = (select private.handelnde_person()) or (select private.hat_volle_rechte()));
 
 grant select on public.abrechnungsmonate to authenticated;
 create policy abrechnungsmonate_lesen on public.abrechnungsmonate

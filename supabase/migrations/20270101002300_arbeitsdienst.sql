@@ -848,7 +848,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_ich  uuid := private.betroffene_person();
+  v_ich  uuid := private.handelnde_person();
   v_jahr integer := coalesce(p_jahr, private.dieses_jahr());
   v_a    public.arbeitsdienst_abrechnungen;
   v_soll numeric;
@@ -885,7 +885,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_ich uuid := private.betroffene_person();
+  v_ich uuid := private.handelnde_person();
 begin
   if v_ich is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
@@ -1191,14 +1191,14 @@ create policy arbeitsdienst_regeln_lesen on public.arbeitsdienst_regeln
 grant select on public.arbeitsstunden to authenticated;
 create policy arbeitsstunden_lesen on public.arbeitsstunden
   for select to authenticated
-  using (person_id = (select private.betroffene_person())
+  using (person_id = (select private.handelnde_person())
          or (select private.hat_volle_rechte())
          or (select private.darf_plaetze()));
 
 grant select on public.arbeitsdienst_abrechnungen to authenticated;
 create policy arbeitsdienst_abrechnungen_lesen on public.arbeitsdienst_abrechnungen
   for select to authenticated
-  using (person_id = (select private.betroffene_person()) or (select private.hat_volle_rechte()));
+  using (person_id = (select private.handelnde_person()) or (select private.hat_volle_rechte()));
 
 -- ---------------------------------------------------------------------------
 -- Rechte an den Funktionen

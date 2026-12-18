@@ -293,7 +293,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.betroffene_person();
+  v_person uuid := private.handelnde_person();
   v_p      public.personen;
   v_m      public.mitgliedschaften;
 begin
@@ -1156,7 +1156,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.betroffene_person();
+  v_person uuid := private.handelnde_person();
   v_ich    uuid := private.handelnde_person();
   v_p      public.personen;
 begin
@@ -1357,7 +1357,7 @@ declare
   v_plaetze boolean := private.darf_plaetze();
 begin
   perform private.pruefe_mitglied();
-  v_ich := private.betroffene_person();
+  v_ich := private.handelnde_person();
 
   return query
     select b.id, b.platz_id, lower(b.zeit), upper(b.zeit), b.sorte, a.schluessel, a.name, b.titel,
@@ -1854,7 +1854,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person  uuid := private.betroffene_person();
+  v_person  uuid := private.handelnde_person();
   v_ich     uuid := private.handelnde_person();
   v_code    text;
   v_fassung integer;

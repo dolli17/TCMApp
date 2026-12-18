@@ -91,7 +91,7 @@ as $$
             or private.darf_plaetze()
             or private.passt_zur_suche(i.ich, b.suche_lk_von, b.suche_lk_bis, b.suche_fuer))
     from public.belegungen b
-    cross join (select private.betroffene_person() as ich) i
+    cross join (select private.handelnde_person() as ich) i
     where b.id = p_belegung), false);
 $$;
 
@@ -184,7 +184,7 @@ declare
   v_ich     uuid;
 begin
   perform private.pruefe_mitglied();
-  v_ich := private.betroffene_person();
+  v_ich := private.handelnde_person();
 
   return query
     select b.id, b.platz_id, lower(b.zeit), upper(b.zeit), b.sorte, a.schluessel, a.name, b.titel,
@@ -321,7 +321,7 @@ declare
   v_bis    timestamptz;
 begin
   perform private.pruefe_mitglied();
-  v_ich := private.betroffene_person();
+  v_ich := private.handelnde_person();
   v_von := coalesce((p_von::timestamp) at time zone 'Europe/Berlin', now());
   v_bis := coalesce(((p_bis + 1)::timestamp) at time zone 'Europe/Berlin',
                     now() + make_interval(days => private.einstellung_zahl('buchung.vorlauf_tage', 7)));

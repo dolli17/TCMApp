@@ -48,7 +48,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person    uuid := private.betroffene_person();
+  v_person    uuid := private.handelnde_person();
   v_ich       uuid := private.handelnde_person();
   v_code      text;
   v_fassung   integer;
