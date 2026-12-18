@@ -37,8 +37,8 @@ begin
       'antrag_bestaetigung_stand', 'antrag_optionen', 'antrag_zurueckziehen', 'antragsperson_ablehnen', 'antragsperson_annehmen',
       'beitraege_nachziehen_jetzt', 'beitraege_vorschau', 'beitragsart_aktiv_setzen', 'beitragsart_speichern', 'beitragsart_zuordnen',
       'beitragsarten_uebersicht', 'beitragsgemeinschaft_aufloesen', 'beitragsgemeinschaft_bilden', 'beitragspreis_setzen', 'beitragsstaffel_setzen',
-      'beitragszuordnung_aendern', 'beitragszuordnung_entfernen', 'beitragszuordnungen', 'ich', 'kind_zugang_pausieren',
-      'kind_zugang_vorbereiten', 'konto_loeschen', 'konto_loeschen_pruefen', 'konto_loeschen_verwaltung', 'kuendigen',
+      'beitragszuordnung_aendern', 'beitragszuordnung_entfernen', 'beitragszuordnungen', 'ich',
+      'konto_loeschen', 'konto_loeschen_pruefen', 'konto_loeschen_verwaltung', 'kuendigen',
       'kuendigung_bestaetigen', 'kuendigung_zuruecknehmen', 'mein_beitrag', 'mein_onboarding', 'mein_profil',
       'meine_antraege', 'meine_merkmale', 'meine_zustimmungen', 'merkmal_entfernen', 'merkmal_entfernen_verwaltung',
       'merkmal_setzen', 'merkmal_setzen_verwaltung', 'merkmale_verwaltung', 'merkmalsart_loeschen', 'merkmalsart_speichern',
@@ -46,7 +46,7 @@ begin
       'notiz_loeschen', 'notizen', 'onboarding_abschliessen', 'onboarding_stammdaten_speichern', 'person_aendern',
       'person_aendern_verwaltung', 'person_akte', 'person_anlegen', 'person_sperren', 'personen_uebersicht',
       'pfand_erledigen', 'pfand_hinweise', 'rechtstext_aendern', 'rechtstext_anlegen', 'rechtstexte_zustimmen',
-      'rolle_setzen', 'schluessel_setzen', 'vertretung_beenden', 'vertretung_setzen', 'verzeichnis',
+      'rolle_setzen', 'schluessel_setzen', 'verzeichnis',
       'zugang_protokollieren',
       -- Paket 4
       'mandat_entsperren', 'mandat_erfassen', 'mandat_erteilen', 'mandat_sperren', 'mandat_vorschau',
@@ -89,7 +89,7 @@ begin
       'benachrichtigungen_gelesen', 'push_geraet_anmelden', 'push_geraet_abmelden', 'push_geraet_aktiv',
       'ist_testadresse',
       -- Sammel 2 (Teil 21)
-      'mitgliedschaft_anlegen', 'kinderzugang_pausieren', 'forderungen_summen', 'zugang_versand_gescheitert',
+      'mitgliedschaft_anlegen', 'forderungen_summen', 'zugang_versand_gescheitert',
       'sperrungen_uebersicht', 'belegungsarten_uebersicht', 'arbeitsstunden_verwaltung',
       -- Schlusspaket (Teil 23)
       'personen_anzahl',
@@ -169,11 +169,14 @@ begin
   return next ok((v_ich ->> 'volle_rechte')::boolean, 'volle Rechte');
   return next ok((v_ich ->> 'mitglied')::boolean and (v_ich ->> 'zugang')::boolean, 'Mitglied mit Zugang');
   return next ok(not (v_ich ->> 'onboarding_offen')::boolean, 'Onboarding abgeschlossen');
-  return next is(v_ich -> 'personen',
-    jsonb_build_array(jsonb_build_object(
-      'id', v.person_id, 'vorname', 'Vorstand', 'nachname', (select nachname from public.personen where id = v.person_id),
-      'minderjaehrig', false, 'mitglied', true, 'art', 'selbst', 'onboarding_offen', false)),
-    'Die Liste enthält nur die Person selbst');
+  return next is((select array_agg(k order by k) from jsonb_object_keys(v_ich) k),
+    array['braucht_mandat', 'grund', 'hat_mandat', 'mitglied', 'onboarding_offen', 'person', 'rollen', 'theke',
+          'volle_rechte', 'zugang'],
+    'ich() liefert genau diese Felder, keine Liste von Personen');
+  return next is(v_ich -> 'person',
+    jsonb_build_object('id', v.person_id, 'vorname', 'Vorstand',
+                       'nachname', (select nachname from public.personen where id = v.person_id)),
+    'person nennt Kennung und Namen');
 
   perform set_config('role', 'postgres', true);
 
@@ -184,65 +187,22 @@ begin
     'Ein Mitglied ohne Rolle hat keine');
 end; $f$;
 
-create or replace function tests.test_ich_elternteil()
-returns setof text language plpgsql as $f$
-declare e record; k record; gross record; f record; v_ich jsonb; v_heute date := private.heute();
-begin
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
-  select * into gross from tests.kind(e.person_id, true, ((v_heute - 1) - interval '18 years')::date) limit 1;
-  select * into f from tests.person('Fremd') limit 1;
-
-  perform set_config('role', 'postgres', true);
-
-  perform tests.act_as(e.auth_id);
-  v_ich := public.ich();
-  perform set_config('role', 'postgres', true);
-
-  return next ok(not (v_ich ->> 'mitglied')::boolean, 'Der Elternteil ohne Mitgliedschaft ist kein Mitglied');
-  return next is(
-    (select jsonb_agg(jsonb_build_object('id', x ->> 'id', 'art', x ->> 'art', 'minderjaehrig', x -> 'minderjaehrig'))
-       from jsonb_array_elements(v_ich -> 'personen') x),
-    jsonb_build_array(
-      jsonb_build_object('id', e.person_id, 'art', 'selbst', 'minderjaehrig', false),
-      jsonb_build_object('id', k.person_id, 'art', 'vertretung', 'minderjaehrig', true),
-      jsonb_build_object('id', gross.person_id, 'art', 'zahler', 'minderjaehrig', false)),
-    'Liste für den Umschalter: selbst, das vertretene Kind, das volljährige Kind als Zahler');
-
-  perform set_config('role', 'postgres', true);
-
-  perform tests.act_as_fuer(f.auth_id, k.person_id::text);
-  return next throws_ok('select public.mein_profil()', '42501', null,
-    'Ein Fremder kann nicht für das Kind handeln');
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(f.auth_id);
-  v_ich := public.ich();
-  perform set_config('role', 'postgres', true);
-  return next is(jsonb_array_length(v_ich -> 'personen'), 1, 'und hat das Kind nicht in seiner Liste');
-end; $f$;
-
 create or replace function tests.test_ich_ohne_zugang()
 returns setof text language plpgsql as $f$
-declare g record; p record; l record; o record; v_ohne_person uuid := tests.anmeldung();
+declare g record; l record; o record; v_ohne_person uuid := tests.anmeldung();
 begin
   select * into g from tests.person('Gesperrt') limit 1;
-  select * into p from tests.person('Pausiert') limit 1;
   select * into l from tests.person('Geloescht') limit 1;
   select * into o from tests.person('Neu') limit 1;
   update public.personen set gesperrt_am = now() where id = g.person_id;
-  update public.personen set zugang_pausiert_am = now() where id = p.person_id;
   update public.personen set geloescht_am = now() where id = l.person_id;
   update public.personen set onboarding_abgeschlossen_am = null where id = o.person_id;
 
   perform set_config('role', 'postgres', true);
 
   perform tests.act_as(g.auth_id);
-  return next is(public.ich() - 'personen' - 'rollen' - 'theke' - 'person' - 'volle_rechte' - 'mitglied' - 'onboarding_offen',
+  return next is(public.ich() - 'rollen' - 'theke' - 'person' - 'volle_rechte' - 'mitglied' - 'onboarding_offen',
     '{"zugang": false, "grund": "gesperrt"}'::jsonb, 'Gesperrt: kein Zugang, mit Grund');
-  perform set_config('role', 'postgres', true);
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(p.auth_id);
-  return next is(public.ich() ->> 'grund', 'pausiert', 'Pausiert: kein Zugang, mit Grund');
   perform set_config('role', 'postgres', true);
   perform set_config('role', 'postgres', true);
   perform tests.act_as(l.auth_id);
@@ -274,12 +234,11 @@ end; $f$;
 -- ---------------------------------------------------------------------------
 create or replace function tests.test_mein_profil()
 returns setof text language plpgsql as $f$
-declare e record; k record; m record; f record; g record; v_profil jsonb;
+declare e record; k record; m record; g record; v_profil jsonb;
 begin
   select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
+  select * into k from tests.kind(e.person_id, true) limit 1;
   select * into m from tests.person('Mitglied') limit 1;
-  select * into f from tests.person('Fremd') limit 1;
   select * into g from tests.person('Gesperrt') limit 1;
   update public.personen set gesperrt_am = now() where id = g.person_id;
 
@@ -294,17 +253,18 @@ begin
 
   perform set_config('role', 'postgres', true);
 
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
+  perform tests.act_as(k.auth_id);
   v_profil := public.mein_profil();
   perform set_config('role', 'postgres', true);
-  return next is(v_profil ->> 'id', k.person_id::text, 'Mit Kopf: das Profil des Kindes');
-  return next ok((v_profil ->> 'minderjaehrig')::boolean and not (v_profil ->> 'hat_zugang')::boolean,
-    'minderjährig, ohne eigenen Zugang');
+  return next is(v_profil ->> 'id', k.person_id::text, 'Ein Kind mit Zugang bekommt sein eigenes Profil');
+  return next ok((v_profil ->> 'minderjaehrig')::boolean and (v_profil ->> 'hat_zugang')::boolean,
+    'minderjährig, mit eigenem Zugang');
 
   perform set_config('role', 'postgres', true);
 
-  perform tests.act_as_fuer(f.auth_id, k.person_id::text);
-  return next throws_ok('select public.mein_profil()', '42501', null, 'Ein Fremder bekommt es nicht');
+  perform tests.act_as(e.auth_id);
+  return next is(public.mein_profil() ->> 'id', e.person_id::text,
+    'Wer für das Kind zahlt, bekommt nur sein eigenes Profil');
   perform set_config('role', 'postgres', true);
   perform tests.act_as(g.auth_id);
   return next throws_ok('select public.mein_profil()', '42501', null, 'Gesperrt: kein Profil');
@@ -343,23 +303,19 @@ begin
 
   perform set_config('role', 'postgres', true);
 
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  return next lives_ok($q$select public.person_aendern('{"mobil": "0170 2"}'::jsonb)$q$,
-    'Der Elternteil ändert sein Kind');
-  perform set_config('role', 'postgres', true);
-  return next is((select mobil from public.personen where id = k.person_id), '0170 2', 'beim Kind');
-
-  perform set_config('role', 'postgres', true);
-
   perform tests.act_as(k.auth_id);
-  return next throws_ok($q$select public.person_aendern('{"mobil": "0170 3"}'::jsonb)$q$,
-    '42501', null, 'Das Kind ändert sich nicht selbst');
+  return next lives_ok($q$select public.person_aendern('{"mobil": "0170 2"}'::jsonb)$q$,
+    'Ein Kind mit Zugang ändert sich selbst');
+  perform set_config('role', 'postgres', true);
+  return next is((select mobil from public.personen where id = k.person_id), '0170 2', 'bei sich');
 
   perform set_config('role', 'postgres', true);
 
-  perform tests.act_as_fuer(f.auth_id, k.person_id::text);
-  return next throws_ok($q$select public.person_aendern('{"mobil": "0170 4"}'::jsonb)$q$,
-    '42501', null, 'Ein Fremder wird abgewiesen');
+  perform tests.act_as(e.auth_id);
+  return next lives_ok($q$select public.person_aendern('{"mobil": "0170 3"}'::jsonb)$q$,
+    'Wer für das Kind zahlt, ändert sich selbst');
+  perform set_config('role', 'postgres', true);
+  return next is((select mobil from public.personen where id = k.person_id), '0170 2', 'nicht das Kind');
 
   perform set_config('role', 'postgres', true);
 
@@ -400,7 +356,7 @@ returns setof text language plpgsql as $f$
 declare e record; k record; v record; a record; m record; aus record; v_eintrag record;
 begin
   select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id, false, '2014-06-01') limit 1;
+  select * into k from tests.kind(e.person_id, true, '2014-06-01') limit 1;
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
   select * into a from tests.person('Admin', 'app_admin') limit 1;
   select * into m from tests.person('Mitglied') limit 1;
@@ -408,14 +364,14 @@ begin
 
   perform set_config('role', 'postgres', true);
 
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
+  perform tests.act_as(k.auth_id);
   perform public.person_aendern('{"geburtsdatum": "2014-07-01"}'::jsonb);
   perform set_config('role', 'postgres', true);
 
   select * into v_eintrag from public.protokoll
    where betrifft_id = k.person_id and ereignis = 'geburtsdatum_geaendert';
   return next is(v_eintrag.aktion, 'ereignis', 'Das Geburtsdatum steht als Ereignis im Protokoll');
-  return next is(v_eintrag.gehandelt_von, e.person_id, 'mit dem Elternteil als Urheber');
+  return next is(v_eintrag.gehandelt_von, k.person_id, 'mit der Person als Urheber');
   return next is(v_eintrag.aenderung, '{"geburtsdatum": {"alt": "2014-06-01", "neu": "2014-07-01"}}'::jsonb,
     'mit altem und neuem Wert');
 
@@ -424,18 +380,16 @@ begin
       where art = 'geburtsdatum_geaendert' and betrifft_id = k.person_id
         and empfaenger_id in (v.person_id, a.person_id, m.person_id, aus.person_id, e.person_id)),
     (select array_agg(x order by x) from unnest(array[v.person_id, a.person_id]) x),
-    'Alle mit vollen Rechten bekommen eine Nachricht, nicht Mitglieder, Ausgeschiedene oder der Elternteil');
+    'Alle mit vollen Rechten bekommen eine Nachricht, nicht Mitglieder, Ausgeschiedene oder der Zahler');
   return next is(
     (select count(*)::integer from public.benachrichtigungen
       where art = 'geburtsdatum_geaendert' and betrifft_id = k.person_id),
     private.aktive_admins_ohne(null),
     'genau eine je Person, die volle Rechte ausüben kann, auch die aus dem Seed');
-  return next is((select gueltig_bis from public.vertretungen where vertretene_id = k.person_id),
-    '2032-07-01'::date, 'Die Vertretung folgt dem neuen Geburtsdatum');
 
   perform set_config('role', 'postgres', true);
 
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
+  perform tests.act_as(k.auth_id);
   perform public.person_aendern('{"ort": "Neustadt"}'::jsonb);
   perform set_config('role', 'postgres', true);
   return next is((select count(*)::integer from public.protokoll
@@ -446,12 +400,10 @@ end; $f$;
 create or replace function tests.test_geburtsdatum_meldung_empfaenger()
 returns setof text language plpgsql as $f$
 declare
-  v record; a record; p record; o record; g record; k record; v_vorher integer;
+  v record; a record; o record; g record; k record; v_vorher integer;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
   select * into a from tests.person('Admin', 'app_admin') limit 1;
-  select * into p from tests.person('Pausiert', 'vorstand') limit 1;
-  update public.personen set zugang_pausiert_am = now() where id = p.person_id;
   select * into o from tests.person('Ohnelogin', 'app_admin', false) limit 1;
   select * into g from tests.person('Gesperrt', 'vorstand') limit 1;
   update public.personen set gesperrt_am = now() where id = g.person_id;
@@ -469,9 +421,9 @@ begin
   return next is(
     (select array_agg(empfaenger_id) from public.benachrichtigungen
       where art = 'geburtsdatum_geaendert' and betrifft_id = k.person_id
-        and empfaenger_id in (v.person_id, p.person_id, o.person_id, g.person_id)),
+        and empfaenger_id in (v.person_id, o.person_id, g.person_id)),
     null,
-    'nicht der Ändernde, nicht Pausierte, nicht ohne Anmeldung, nicht Gesperrte');
+    'nicht der Ändernde, nicht ohne Anmeldung, nicht Gesperrte');
 
   -- Ohne Empfänger entsteht der Eintrag im Protokoll trotzdem.
   delete from public.rollen where person_id <> v.person_id;
@@ -518,7 +470,7 @@ end; $f$;
 
 create or replace function tests.test_verzeichnis()
 returns setof text language plpgsql as $f$
-declare m record; e record; k record; aus record; n record; f record; v_heute date := private.heute();
+declare m record; e record; k record; aus record; n record; v_heute date := private.heute();
 begin
   select * into m from tests.person('Mitglied') limit 1;
   select * into e from tests.person('Elternteil', null, true, false) limit 1;
@@ -528,7 +480,6 @@ begin
   values (aus.person_id, 'VZ-1', v_heute - 400, v_heute - 1);
   select * into n from tests.person('Neu') limit 1;
   update public.personen set onboarding_abgeschlossen_am = null where id = n.person_id;
-  select * into f from tests.person('Fremd') limit 1;
 
   perform set_config('role', 'postgres', true);
 
@@ -548,18 +499,11 @@ begin
 
   perform tests.act_as(e.auth_id);
   return next throws_ok('select * from public.verzeichnis()', '42501', null,
-    'Der Elternteil ohne Mitgliedschaft bekommt es nicht für sich');
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  return next lives_ok('select * from public.verzeichnis()', 'aber für sein Kind, das Mitglied ist');
+    'Der Elternteil ohne Mitgliedschaft bekommt es nicht');
   perform set_config('role', 'postgres', true);
   perform tests.act_as(n.auth_id);
   return next throws_ok('select * from public.verzeichnis()', '42501', null,
     'Mit offenem Onboarding nicht');
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(f.auth_id, k.person_id::text);
-  return next throws_ok('select * from public.verzeichnis()', '42501', null,
-    'Ein Fremder mit dem Kopf des Kindes wird abgewiesen');
   perform set_config('role', 'postgres', true);
   perform tests.act_as_anon();
   return next throws_ok('select * from public.verzeichnis()', '42501', null, 'Unangemeldet abgewiesen');
@@ -698,7 +642,7 @@ begin
   v_akte := public.person_akte(k.person_id);
   return next is(v_akte -> 'person' ->> 'id', k.person_id::text, 'Die Akte nennt die Person');
   return next is(v_akte -> 'mitgliedschaften' -> 0 ->> 'notizen', 'Notiz', 'mit Mitgliedschaften samt Notizen');
-  return next is(v_akte -> 'vertretungen' -> 0 ->> 'vertreter_id', e.person_id::text, 'und Vertretungen');
+  return next ok(not v_akte ? 'vertretungen', 'ohne Vertretungen');
   return next is(public.person_akte(e.person_id) -> 'rollen' -> 0 ->> 'rolle', 'platzwart', 'und Rollen');
   return next throws_ok(format('select public.person_akte(%L)', gen_random_uuid()), 'P0002', null,
     'Eine unbekannte Person');
@@ -1211,20 +1155,18 @@ end; $f$;
 /** alt/35 test_letzter_admin_zaehlt_nur_mit_zugang. */
 create or replace function tests.test_letzte_volle_rechte_nur_mit_zugang()
 returns setof text language plpgsql as $f$
-declare v record; g record; o record; p record; l record;
+declare v record; g record; o record; l record;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
   perform tests.nur_noch(v.person_id);
   select * into g from tests.person('Gesperrt', 'app_admin') limit 1;
   update public.personen set gesperrt_am = now() where id = g.person_id;
   select * into o from tests.person('Ohne', 'app_admin', false) limit 1;
-  select * into p from tests.person('Pausiert', 'app_admin') limit 1;
-  update public.personen set zugang_pausiert_am = now() where id = p.person_id;
   select * into l from tests.person('Geloescht', 'app_admin') limit 1;
   update public.personen set geloescht_am = now() where id = l.person_id;
 
   return next is(private.aktive_admins_ohne(v.person_id), 0,
-    'Gesperrt, ohne Anmeldung, pausiert und gelöscht zählen nicht');
+    'Gesperrt, ohne Anmeldung und gelöscht zählen nicht');
   return next tests.als_wirft(v.auth_id, format($q$select public.rolle_setzen(%L, 'vorstand', false)$q$, v.person_id),
     '23514', null, 'Der Vorstand bleibt der letzte');
 
