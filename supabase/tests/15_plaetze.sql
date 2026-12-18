@@ -277,7 +277,7 @@ returns setof text language plpgsql as $f$
 declare m record; e record; n record; v_platz uuid := tests.platz();
 begin
   select * into m from tests.person() limit 1;
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
+  select * into e from tests.person('Ehemalig', null, true, false) limit 1;
   select * into n from tests.person('Neu') limit 1;
   update public.personen set onboarding_abgeschlossen_am = null where id = n.person_id;
 
@@ -302,21 +302,20 @@ end; $f$;
  */
 create or replace function tests.test_sichtbarkeit_alter_belegungen()
 returns setof text language plpgsql as $f$
-declare a record; b record; fremd record; pw record; el record; k record;
+declare a record; b record; fremd record; pw record; j record;
         v_platz uuid := tests.platz();
-        v_alt uuid; v_eigen uuid; v_neu uuid; v_kind uuid; v_drei uuid;
+        v_alt uuid; v_eigen uuid; v_neu uuid; v_jung uuid; v_drei uuid;
 begin
   select * into a from tests.person() limit 1;
   select * into b from tests.person() limit 1;
   select * into fremd from tests.person() limit 1;
   select * into pw from tests.person('Platzwart', 'platzwart') limit 1;
-  select * into el from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(el.person_id) limit 1;
+  select * into j from tests.person('Jung', null, true, true, (private.heute() - interval '12 years')::date) limit 1;
 
   v_alt := tests.buchung(v_platz, tests.slot(-30, 10), b.person_id, 'doppel', array[fremd.person_id]);
   update public.belegungen set storniert_am = now(), storno_grund = 'privat' where id = v_alt;
   v_eigen := tests.buchung(v_platz, tests.slot(-31, 10), a.person_id);
-  v_kind := tests.buchung(v_platz, tests.slot(-32, 10), k.person_id);
+  v_jung := tests.buchung(v_platz, tests.slot(-32, 10), j.person_id);
   v_drei := tests.buchung(v_platz, tests.slot(-3, 10), b.person_id, 'doppel', array[fremd.person_id]);
   v_neu := tests.buchung(v_platz, tests.slot(2, 10), b.person_id);
 
@@ -350,19 +349,15 @@ begin
   perform set_config('role', 'postgres', true);
 
   perform tests.act_as(pw.auth_id);
-  return next is((select count(*)::integer from public.belegungen where id in (v_alt, v_eigen, v_kind)), 3,
+  return next is((select count(*)::integer from public.belegungen where id in (v_alt, v_eigen, v_jung)), 3,
     'Der Platzwart sieht auch alte Buchungen');
   return next is((select count(*)::integer from public.mitspieler where belegung_id = v_alt), 1,
     'samt Besetzung');
   perform set_config('role', 'postgres', true);
 
-  perform tests.act_as(el.auth_id);
-  return next is((select count(*)::integer from public.belegungen where id = v_kind), 0,
-    'Der Elternteil ohne Mitgliedschaft sieht ohne Kopf nichts');
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(el.auth_id, k.person_id::text);
-  return next is((select count(*)::integer from public.belegungen where id = v_kind), 1,
-    'mit dem Kopf des Kindes dessen alte Buchung');
+  perform tests.act_as(j.auth_id);
+  return next is((select count(*)::integer from public.belegungen where id = v_jung), 1,
+    'Eine minderjährige Person sieht ihre eigene alte Buchung');
   return next is((select count(*)::integer from public.belegungen where id = v_eigen), 0,
     'aber keine fremde alte');
   perform set_config('role', 'postgres', true);
@@ -543,14 +538,14 @@ begin
     'belegung_text nennt Tag, Uhrzeit in Berlin und Platz');
 end; $f$;
 
-/** belegung_melden: Person und Vertreter, betrifft die Person, nicht wer handelt. */
+/** belegung_melden: an die Person selbst, auch ohne Zugang; nicht an die, die handelt. */
 create or replace function tests.test_belegung_melden()
 returns setof text language plpgsql as $f$
-declare a record; el record; k record; v_id uuid;
+declare a record; z record; k record; v_id uuid;
 begin
   select * into a from tests.person() limit 1;
-  select * into el from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(el.person_id, true) limit 1;
+  select * into z from tests.person('Zahler', null, true, false) limit 1;
+  select * into k from tests.kind(z.person_id) limit 1;
   v_id := tests.buchung(tests.platz(), tests.slot(2, 10), a.person_id);
 
   perform tests.als(a.auth_id);
@@ -559,10 +554,9 @@ begin
   perform tests.als(null);
 
   return next is(
-    (select array_agg(empfaenger_id::text order by empfaenger_id) from public.benachrichtigungen
-      where belegung_id = v_id and betrifft_id = k.person_id),
-    (select array_agg(x::text order by x) from unnest(array[k.person_id, el.person_id]) x),
-    'Kind und Elternteil bekommen die Nachricht, betrifft ist das Kind');
+    (select array_agg(empfaenger_id) from public.benachrichtigungen where belegung_id = v_id and betrifft_id = k.person_id),
+    array[k.person_id],
+    'Die Nachricht bleibt bei der Person, auch ohne Zugang; wer für sie zahlt, bekommt keine');
   return next is((select count(*)::integer from public.benachrichtigungen where empfaenger_id = a.person_id), 0,
     'Wer selbst handelt, bekommt nichts');
 

@@ -63,9 +63,9 @@ returns setof text language plpgsql as $f$
 declare v record; v_art uuid := tests.beitragsart(7700); v_antrag uuid; v_zeile uuid; r record; v_person uuid;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  v_antrag := tests.antrag_bestaetigt(jsonb_build_array(
-    tests.antrag_erwachsen('Neu', 'neu-lauf@example.com', true) || jsonb_build_object('gewuenschte_beitragsart_id', v_art::text)));
-  v_zeile := tests.antragszeile(v_antrag, 'Neu');
+  v_antrag := tests.antrag_bestaetigt(
+    tests.antrag_erwachsen('Neu', 'neu-lauf@example.com') || jsonb_build_object('gewuenschte_beitragsart_id', v_art::text));
+  v_zeile := tests.antragszeile(v_antrag);
   perform tests.act_as(v.auth_id);
   select * into r from public.antragsperson_annehmen(v_zeile);
   perform set_config('role', 'postgres', true);
@@ -250,7 +250,7 @@ begin
   -- Ohne Geburtsdatum kein Wechsel.
   v_ohne := tests.mitglied_ab('Ohne', make_date(v_j - 3, 1, 1), null);
   perform tests.zuordnen(p, v_jug) from unnest(array[v_vorjahr, v_dieses, v_geplant, v_ohne]) p;
-  -- Ein Elternteil zahlt für „Vorjahr“.
+  -- Jemand zahlt für „Vorjahr“.
   select * into e from tests.person('Zahler', null, true, false) limit 1;
   update public.mitgliedschaften set zahler_id = e.person_id where person_id = v_vorjahr;
 

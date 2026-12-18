@@ -158,10 +158,6 @@ begin
   return next throws_ok(format($$ select public.mandat_erteilen(%L, null, true) $$, v_iban),
     '23514', 'Ein Mandat erteilen Erwachsene. Für Kinder zahlt der Elternteil.', 'Ein Minderjähriger erteilt kein Mandat');
   perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  return next throws_ok(format($$ select public.mandat_erteilen(%L, null, true) $$, v_iban),
-    '42501', 'Für Kinder zahlst du über dein eigenes Mandat.', 'Mit dem Kopf x-tcm-person abgewiesen');
-  perform set_config('role', 'postgres', true);
 
   perform tests.act_as(a.auth_id);
   return next throws_ok($$ select public.mandat_erteilen('DE18123456780000000001', null, true) $$,
@@ -263,11 +259,6 @@ begin
   perform tests.act_as(f.auth_id);
   return next throws_ok(format($$ select public.zahlen_beenden(%L) $$, g.person_id),
     '42501', 'Für diese Person zahlst du nicht.', 'Ein Fremder nicht');
-  perform set_config('role', 'postgres', true);
-
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  return next throws_ok(format($$ select public.zahlen_beenden(%L) $$, g.person_id),
-    '42501', 'Für Kinder zahlst du über dein eigenes Mandat.', 'Nicht mit dem Kopf eines Kindes');
   perform set_config('role', 'postgres', true);
 
   perform tests.act_as(e.auth_id);

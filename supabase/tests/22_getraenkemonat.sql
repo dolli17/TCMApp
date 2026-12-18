@@ -291,14 +291,13 @@ end; $f$;
 
 create or replace function tests.test_entnahmen_zur_forderung()
 returns setof text language plpgsql as $f$
-declare x record; z record; e record; k record; fremd record; adm record; v_theke uuid := tests.theke(); v_id uuid := tests.getraenk('T-Cola', 180);
+declare x record; z record; k record; fremd record; adm record; v_theke uuid := tests.theke(); v_id uuid := tests.getraenk('T-Cola', 180);
         v_monat date := tests.monat_vor(2); v_f uuid; v_fk uuid; v_storno uuid; v_zeilen text[];
 begin
   select * into x from tests.person('Xaver') limit 1;
   select * into z from tests.person('Zahler', null, true, false) limit 1;
   update public.mitgliedschaften set zahler_id = z.person_id where person_id = x.person_id;
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
+  select * into k from tests.person('Kira') limit 1;
   select * into fremd from tests.person('Fremd') limit 1;
   select * into adm from tests.person('Admin', 'app_admin') limit 1;
   perform tests.entnahme(x.person_id, v_id, tests.mitte(v_monat), 2);
@@ -321,9 +320,6 @@ begin
 
   perform tests.act_as(z.auth_id);
   return next is((select count(*)::integer from public.entnahmen_zur_forderung(v_f)), 2, 'Der Zahler sieht sie');
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  return next is((select count(*)::integer from public.entnahmen_zur_forderung(v_fk)), 1, 'Der Elternteil die seines Kindes');
   perform set_config('role', 'postgres', true);
   perform tests.act_as(adm.auth_id);
   return next is((select count(*)::integer from public.entnahmen_zur_forderung(v_f)), 2, 'Volle Rechte auch');

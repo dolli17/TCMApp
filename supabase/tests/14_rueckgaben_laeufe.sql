@@ -525,7 +525,7 @@ create or replace function tests.test_lesen_zahler_und_fremder()
 returns setof text language plpgsql as $f$
 declare z record; x record; f record; v_fx uuid; v_e uuid; v_r jsonb; v_l jsonb;
 begin
-  -- Zahler ohne Vertretung für eine erwachsene Person.
+  -- Zahler für eine erwachsene Person.
   select * into z from tests.person('Zahler', null, true, false) limit 1;
   select * into x from tests.person('Xaver') limit 1;
   select * into f from tests.person('Fremd') limit 1;
@@ -559,9 +559,6 @@ begin
   perform tests.act_as(f.auth_id);
   return next is(public.meine_forderungen(), '[]'::jsonb, 'Ein Fremder sieht keine Forderungen');
   return next is(public.meine_lastschriften(), '[]'::jsonb, 'und keine Lastschriften');
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(f.auth_id, x.person_id::text);
-  return next throws_ok($$ select public.meine_forderungen() $$, '42501', null, 'auch nicht mit dem Kopf');
   perform set_config('role', 'postgres', true);
 end; $f$;
 
