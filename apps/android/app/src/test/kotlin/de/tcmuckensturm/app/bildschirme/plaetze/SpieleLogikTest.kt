@@ -63,6 +63,9 @@ class SpieleLogikTest {
         assertNull(SpieleLogik.offenMarker(o))
         // Nicht beim eigenen, schon besetzten oder begonnenen Spiel
         assertFalse(SpieleLogik.darfMitspielen(o, setOf("o1"), jetzt))
+        // ist_eigene genuegt, auch wenn meine Buchungen (noch) fehlen
+        assertEquals("Du suchst 2 Mitspieler", SpieleLogik.offenesSpielText(o.copy(istEigene = true), emptySet()).kopf)
+        assertFalse(SpieleLogik.darfMitspielen(o.copy(istEigene = true), emptySet(), jetzt))
         assertFalse(SpieleLogik.darfMitspielen(o.copy(frei = 0), emptySet(), jetzt))
         assertFalse(SpieleLogik.darfMitspielen(offen[1], emptySet(), jetzt))
         assertFalse(SpieleLogik.darfMitspielen(o, emptySet(), Zeit.datum("2026-09-28T16:00:00Z")!!))

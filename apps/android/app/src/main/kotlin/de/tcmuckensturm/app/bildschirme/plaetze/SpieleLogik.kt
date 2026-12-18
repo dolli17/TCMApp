@@ -76,8 +76,11 @@ object SpieleLogik {
         return "${Startseite.dayLabel(b.beginn, jetzt)}, ${HomeLogik.zeitSpanne(b)}, ${terminTitel(b)}, ${terminZeile(b)}$laeuft"
     }
 
+    /** Eigen ist ein Spiel, das ich gebucht habe: laut Server (ist_eigene) oder laut meinen Buchungen. */
+    private fun istEigen(o: OffenesSpiel, eigene: Set<String>): Boolean = o.istEigene == true || eigene.contains(o.belegungId)
+
     fun offenesSpielText(o: OffenesSpiel, eigene: Set<String>): OffenesSpielText =
-        OffeneSpiele.offenesSpielText(o.bucherName, o.spieler.orEmpty(), o.frei ?: 0, eigene.contains(o.belegungId))
+        OffeneSpiele.offenesSpielText(o.bucherName, o.spieler.orEmpty(), o.frei ?: 0, istEigen(o, eigene))
 
     /** "Doppel · 2 von 4 dabei" */
     fun besetzung(o: OffenesSpiel): String {
@@ -91,7 +94,7 @@ object SpieleLogik {
 
     /** Nicht fuer eigene, schon besetzte oder begonnene Spiele (join_booking). */
     fun darfMitspielen(o: OffenesSpiel, eigene: Set<String>, jetzt: Instant): Boolean = Platzplan.bookingActions(
-        o.beginn, own = eigene.contains(o.belegungId), joined = o.binDabei, partnerWanted = true, free = o.frei, now = jetzt,
+        o.beginn, own = istEigen(o, eigene), joined = o.binDabei, partnerWanted = true, free = o.frei, now = jetzt,
     ).join
 
     /** Der Marker am offenen Spiel wie im Web: "Dein Spiel" beim eigenen, "Du bist dabei" als Mitspieler, sonst keiner. */

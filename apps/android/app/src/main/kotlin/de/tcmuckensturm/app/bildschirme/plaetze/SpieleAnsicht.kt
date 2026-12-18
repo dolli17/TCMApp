@@ -377,19 +377,16 @@ private fun OffeneSpielZeile(
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(text.kopf, style = Entwurf.subheadline, color = f.ink2, modifier = Modifier.weight(1f))
+                // Zustand: Marker-Text, "" fuer den Knopf, null fuer nichts.
                 AnimatedContent(
-                    when {
-                        marker != null -> 1
-                        SpieleLogik.darfMitspielen(o, eigene, jetzt) -> 2
-                        else -> 0
-                    },
+                    marker ?: if (SpieleLogik.darfMitspielen(o, eigene, jetzt)) "" else null,
                     transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.8f)) togetherWith fadeOut() },
                     label = "Mitspielen",
                 ) { stand ->
                     when (stand) {
-                        1 -> marker?.let { DeinMarker(it) }
-                        2 -> MitspielenKnopf(laeuft, SpieleLogik.mitspielenLabel(o, jetzt), mitspielen)
-                        else -> Box(Modifier)
+                        null -> Box(Modifier)
+                        "" -> MitspielenKnopf(laeuft, SpieleLogik.mitspielenLabel(o, jetzt), mitspielen)
+                        else -> DeinMarker(stand)
                     }
                 }
             }

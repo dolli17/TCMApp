@@ -180,12 +180,16 @@ class KontoLogikTest {
         val jung = d.copy(profil = Abschnitt.Wert(d.profil.wert!!.copy(minderjaehrig = true)))
         assertEquals(false, KontoLogik.ohneMandat(jung)?.knopf)
         assertTrue(KontoLogik.ohneMandat(jung)!!.text.endsWith("Das Mandat erteilt ein Elternteil."))
-        // Scheitert mein_profil, sagt mandat_vorschau das Alter; ohne beides bleibt der Hinweis, der Knopf nicht.
+        // Scheitert mein_profil, gibt nur eine nutzbare mandat_vorschau den Knopf; sonst bleibt der Hinweis, der Knopf nicht.
         val ohneProfil = d.copy(profil = Abschnitt.Fehler("x"))
-        fun vorschau(volljaehrig: Boolean) = Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, null, null, "Max Muster", volljaehrig, null))
+        fun vorschau(volljaehrig: Boolean, text: String? = "Mandatstext") =
+            Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, null, null, "Max Muster", volljaehrig, text))
+        val ohneKnopf = MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = false)
         assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = true), KontoLogik.ohneMandat(ohneProfil.copy(vorschau = vorschau(true))))
-        assertEquals(false, KontoLogik.ohneMandat(ohneProfil.copy(vorschau = vorschau(false)))?.knopf)
-        assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = false), KontoLogik.ohneMandat(ohneProfil.copy(vorschau = Abschnitt.Wert(null))))
+        assertEquals(ohneKnopf, KontoLogik.ohneMandat(ohneProfil.copy(vorschau = vorschau(true, text = null))))
+        // volljaehrig = false heisst dort auch "Geburtsdatum fehlt": kein Satz ueber ein Elternteil.
+        assertEquals(ohneKnopf, KontoLogik.ohneMandat(ohneProfil.copy(vorschau = vorschau(false))))
+        assertEquals(ohneKnopf, KontoLogik.ohneMandat(ohneProfil.copy(vorschau = Abschnitt.Wert(null))))
         // Mit aktivem Mandat und nach einem Ladefehler kein Hinweis.
         assertNull(KontoLogik.ohneMandat(KontoBeispiel.inhalt))
         assertNull(KontoLogik.ohneMandat(d.copy(forderungen = Abschnitt.Fehler("x"))))
@@ -197,6 +201,9 @@ class KontoLogikTest {
         assertFalse(KontoLogik.mitPerson(listOf(forderung("a"), forderung("b")), "p1"))
         assertTrue(KontoLogik.mitPerson(listOf(forderung("a")), "eva"))
         assertFalse(KontoLogik.mitPerson(emptyList(), "p1"))
+        // Ohne eigene Person (ich noch nicht geladen) erst bei mehreren Personen
+        assertFalse(KontoLogik.mitPerson(listOf(forderung("a")), ""))
+        assertTrue(KontoLogik.mitPerson(listOf(forderung("a"), forderung("b").copy(personId = "eva")), ""))
     }
 
     @Test

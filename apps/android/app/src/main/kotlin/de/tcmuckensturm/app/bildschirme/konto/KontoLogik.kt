@@ -228,7 +228,8 @@ object KontoLogik {
      * meine_forderungen liefert auch, was man fuer andere zahlt: gehoert ein Posten
      * nicht einem selbst, steht bei jedem, wen er betrifft (wie konto/abrechnung im Web).
      */
-    fun mitPerson(offen: List<ForderungZeile>, ichId: String): Boolean = offen.any { it.personId != ichId }
+    fun mitPerson(offen: List<ForderungZeile>, ichId: String): Boolean =
+        if (ichId.isEmpty()) offen.map { it.personId }.distinct().size > 1 else offen.any { it.personId != ichId }
 
     // ---- Mandat und Zahler (Teil 21, S7/W10) ---------------------------------
 
@@ -238,8 +239,10 @@ object KontoLogik {
      */
     fun ohneMandat(d: KontoInhalt): MandatHinweis? {
         if (d.forderungen.fehler != null || d.getraenke.fehler != null) return null
-        // Das Alter sagt mein_profil, sonst mandat_vorschau.
-        val minderjaehrig = d.profil.wert?.minderjaehrig ?: d.vorschau.wert?.let { !it.volljaehrig }
+        // Das Alter sagt mein_profil. Sonst nur eine nutzbare mandat_vorschau (dort
+        // heisst volljaehrig = false auch "Geburtsdatum fehlt"): dann volljaehrig.
+        val minderjaehrig = d.profil.wert?.minderjaehrig
+            ?: d.vorschau.wert?.takeIf { Mandatregeln.mandatAktion(null, it).knopf != null }?.let { false }
         val hinweis = Mandatregeln.mandatHinweis(
             ichId = d.ichId,
             minderjaehrig = minderjaehrig == true,
