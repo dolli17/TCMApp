@@ -13,6 +13,7 @@
 
 import { isValidIban, normalizeIban } from "../iban";
 import type { DirectDebitBatch, DebtorItem, ValidationIssue } from "./types";
+import { sepaText } from "./zeichensatz";
 
 /** Zeichen, die eine Kennung in der Datei haben darf (SEPA-Grundzeichensatz ohne Leerzeichen). */
 const KENNUNG = /^[A-Za-z0-9/\-?:().,'+]+$/;
@@ -97,8 +98,12 @@ export function validateBatch(
     if (!isValidIban(item.debtorIban)) {
       add("error", `Die IBAN von ${item.debtorName} ist ungültig.`, item);
     }
+    // Gemessen wird, was in der Datei steht: Zeichen außerhalb des
+    // SEPA-Zeichensatzes fallen dort weg (etwa Ø, Ł, kyrillisch).
     if (!item.debtorName?.trim()) {
       add("error", "Der Name des Kontoinhabers fehlt.", item);
+    } else if (!sepaText(item.debtorName)) {
+      add("error", `Der Kontoinhaber „${item.debtorName}“ enthält keine Zeichen, die die Bank annimmt.`, item);
     }
 
     const referenz = item.mandate.reference?.trim() ?? "";

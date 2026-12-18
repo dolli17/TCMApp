@@ -341,6 +341,10 @@ describe("validateBatch: jede verbliebene Prüfung", () => {
     expect(fehler(lauf({ items: [posten({ amountCents: 10.5 })] }))).toEqual(["Der Betrag muss ganzzahlig in Cent vorliegen."]);
     expect(fehler(lauf({ items: [posten({ debtorIban: "DE00" })] }))).toEqual(["Die IBAN von Max Mustermann ist ungültig."]);
     expect(fehler(lauf({ items: [posten({ debtorName: " " })] }))).toEqual(["Der Name des Kontoinhabers fehlt."]);
+    // In der Datei bliebe nichts übrig: kein leeres <Nm>, sondern ein Fehler.
+    expect(fehler(lauf({ items: [posten({ debtorName: "ØŁĐ" })] })))
+      .toEqual(["Der Kontoinhaber „ØŁĐ“ enthält keine Zeichen, die die Bank annimmt."]);
+    expect(fehler(lauf({ items: [posten({ debtorName: "Łukasz Øst" })] }))).toEqual([]);
   });
 
   it("Mandat: Referenz fehlt, zu lang, falsche Zeichen, Datum ungültig", () => {

@@ -697,7 +697,7 @@ as $$
 declare
   v_iban    text := private.iban_normalisieren(p_iban);
   -- Jeder Leerraum zählt wie ein Leerzeichen: auch Tabulator, Zeilenumbruch,
-  -- geschütztes und unsichtbares Leerzeichen (wie im Constraint der Bankverbindung).
+  -- geschütztes und unsichtbares Leerzeichen.
   v_inhaber text := nullif(btrim(regexp_replace(coalesce(p_inhaber, ''), '[[:space:]\u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+', ' ', 'g')), '');
   v_fp      bytea;
   v_konto   uuid;
@@ -727,7 +727,7 @@ begin
   -- (sepaText in packages/core): Ohne einen davon stünde dort kein Name, auch
   -- nicht bei unsichtbaren Zeichen. Wie im Constraint der Bankverbindung.
   if v_inhaber !~ '[A-Za-z0-9\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f]' then
-    raise exception 'Bitte den Kontoinhaber in lateinischen Buchstaben angeben, so wie er bei der Bank steht.'
+    raise exception 'Bitte den Kontoinhaber in lateinischer Umschrift angeben, so wie er bei der Bank steht.'
       using errcode = 'invalid_parameter_value';
   end if;
   if char_length(v_inhaber) > 70 then

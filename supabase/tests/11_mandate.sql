@@ -179,10 +179,10 @@ begin
     '22023', 'Bitte den Kontoinhaber angeben. Bei Minderjährigen ist das meist ein Elternteil.',
     'und nicht mit geschütztem oder unsichtbarem Leerzeichen');
   return next throws_ok(format($$ select public.mandat_erteilen(%L, U&'\2060\200D', true) $$, v_iban),
-    '22023', 'Bitte den Kontoinhaber in lateinischen Buchstaben angeben, so wie er bei der Bank steht.',
+    '22023', 'Bitte den Kontoinhaber in lateinischer Umschrift angeben, so wie er bei der Bank steht.',
     'Nur unsichtbare Zeichen: kein Name für die Bankdatei');
   return next throws_ok(format($$ select public.mandat_erteilen(%L, U&'\0415\0432\0430', true) $$, v_iban),
-    '22023', 'Bitte den Kontoinhaber in lateinischen Buchstaben angeben, so wie er bei der Bank steht.',
+    '22023', 'Bitte den Kontoinhaber in lateinischer Umschrift angeben, so wie er bei der Bank steht.',
     'und nicht in einer Schrift, die die Bankdatei nicht kennt');
   perform set_config('role', 'postgres', true);
 
