@@ -36,7 +36,7 @@ const MONAT = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europ
  * Normalfall („läuft noch“) und ist keine Schuld (U56).
  *
  * meine_forderungen liefert auch die Forderungen der Personen, für die man
- * zahlt; dann steht je Person ein Abschnitt.
+ * zahlt; dann steht bei den Posten, zu wem sie gehören.
  */
 export default async function AbrechnungSeite() {
   const angemeldet = await ichHolen();
@@ -74,7 +74,7 @@ export default async function AbrechnungSeite() {
   const zurueck = kurz.art === "stand" ? kurz.zurueck : 0;
   const einzug = offen.map((f) => f.einzugstag).filter((t): t is string => Boolean(t)).sort()[0];
   const lastschriften = !lastschriftenRes.error && lastschriftenRes.data ? meineLastschriftenLesen(lastschriftenRes.data) : [];
-  const mehrere = gruppen.length > 1;
+  const mitNamen = gruppen.some((g) => g.person_id !== ich.person?.id);
   // Ohne Mandat ist die ganze Karte rot (TCM-123); überwiesen wird nicht.
   const ohneMandat = ohneMandatHinweis({ ich, mandat: mandatRes, beitrag: beitragRes, forderungen, getraenkeLaufendCents: getraenkeLaufend });
   const einzugText = einzug ? `Einzug am ${datumDe(einzug).slice(0, 6)} per Lastschrift` : mandatDa ? "Per Lastschrift beim nächsten Einzug" : null;
@@ -116,7 +116,7 @@ export default async function AbrechnungSeite() {
               const offene = g.forderungen.filter(istOffeneForderung);
               if (offene.length === 0) return [];
               return [
-                ...(mehrere ? [<li key={`kopf-${g.person_id}`} className="gruppen-zeile leer-zeile"><b>{g.person}</b></li>] : []),
+                ...(mitNamen ? [<li key={`kopf-${g.person_id}`} className="gruppen-zeile leer-zeile"><b>{g.person}</b></li>] : []),
                 ...offene.map((f) => <Posten key={f.id} f={f} />),
               ];
             })}
@@ -146,7 +146,7 @@ export default async function AbrechnungSeite() {
           <h2 className="gruppen-kopf" id="h-frueher">Frühere Posten</h2>
           <ul className="gruppe forderungen">
             {forderungen.filter((f) => !istOffeneForderung(f)).map((f) => (
-              <Posten key={f.id} f={f} mitPerson={mehrere} />
+              <Posten key={f.id} f={f} mitPerson={mitNamen} />
             ))}
           </ul>
         </section>
