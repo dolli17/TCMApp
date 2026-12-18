@@ -110,16 +110,6 @@ class PlaetzeLogikTest {
     }
 
     @Test
-    fun kontingentEinesKindesNenntSeinenNamen() {
-        assertEquals(
-            "Kontingent von Kai: 2 von 2 offenen Buchungen. Buchungen, bei denen Kai als Mitspieler eingetragen ist, zählen mit.",
-            PlaetzeLogik.kontingentText(Kontingent(belegt = 2, erlaubt = 2), von = "Kai"),
-        )
-        assertEquals("Das Kontingent von Kai ist ausgeschöpft.", PlaetzeLogik.kontingentAusText("Kai"))
-        assertEquals("Dein Kontingent ist ausgeschöpft.", PlaetzeLogik.kontingentAusText())
-    }
-
-    @Test
     fun oeffnebar() {
         val sperre = belegung("sorte" to "sperrung")
         assertFalse(PlaetzeLogik.oeffnebar(sperre, darfPlaetze = false))
@@ -306,16 +296,6 @@ class PlaetzeLogikTest {
         assertFalse(Platzplan.namenVerborgen(belegung("sorte" to "sperrung", "art_name" to "Platzpflege")))
     }
 
-    /** Ohne Namen schliesst die Sicht des Kreises nichts: weder eigen noch dabei, kein Kind. */
-    @Test
-    fun kreisPlanOhneNamen() {
-        val ich = testIch(weitere = listOf(PlatzAttrappe.KAI))
-        val (plan, fuer) = PlaetzeModell.kreisPlan(ich, listOf(PlatzAttrappe.OHNE_NAMEN))
-        assertEquals(false, plan.single().istEigene)
-        assertEquals(false, plan.single().binDabei)
-        assertTrue(fuer.isEmpty())
-    }
-
     @Test
     fun platzrechte() {
         val fremd = belegung("bucher_name" to "Eva Muster", "art_name" to "Einzel")
@@ -443,31 +423,5 @@ class PlaetzeLogikTest {
         assertEquals(listOf("Alle"), PlaetzeLogik.gesuchtKapseln(Suchfilter.OFFEN))
         assertEquals(listOf("Herren", "LK 10–15"), PlaetzeLogik.gesuchtKapseln(Suchfilter(von = 100, bis = 150, fuer = SuchFuer.HERREN)))
         assertEquals(listOf("bis LK 16"), PlaetzeLogik.gesuchtKapseln(Suchfilter(bis = 160)))
-    }
-
-    // ---- Buchen fuer (ohne Umschalter, Entscheidung 13.12.2026) ----
-
-    @Test
-    fun buchenKnopfNenntDasKind() {
-        assertEquals("Platz 2 buchen", PlaetzeLogik.buchenKnopf("Platz 2", sucht = false, frei = 1))
-        assertEquals("Platz 2 für Kai buchen", PlaetzeLogik.buchenKnopf("Platz 2", sucht = false, frei = 1, fuer = "Kai"))
-        assertEquals("Platz 2 für Kai buchen · 1 gesucht", PlaetzeLogik.buchenKnopf("Platz 2", sucht = true, frei = 1, fuer = "Kai"))
-    }
-
-    @Test
-    fun kontingentVonText() {
-        assertEquals("Dein Kontingent ist ausgeschöpft.", PlaetzeLogik.kontingentVonText("Ich"))
-        assertEquals("Das Kontingent von Kai ist ausgeschöpft.", PlaetzeLogik.kontingentVonText("Kai"))
-    }
-
-    @Test
-    fun untertitelNenntDasKindStattDir() {
-        val b = TagesBelegung(
-            belegungId = "k", platzId = "p1", beginn = "2026-10-29T15:00:00Z", ende = "2026-10-29T16:00:00Z",
-            sorte = "buchung", artName = "Einzel", bucherName = "Kai Beispiel", istEigene = true,
-        )
-        val jetzt = Instant.parse("2026-10-29T10:00:00Z")
-        assertEquals("Einzel · gebucht von dir", Verwalten(b, false, jetzt).untertitel)
-        assertEquals("Einzel · gebucht von Kai", Verwalten(b, false, jetzt, fuerName = "Kai").untertitel)
     }
 }

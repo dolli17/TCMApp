@@ -182,14 +182,14 @@ class SitzungTest {
         val s = sitzung()
         assertNull(s.anmelden("ida@tcm.local", "geheim123"))
         s.wartetAuf(StartZiel.Onboarding)
-        assertFalse(s.handeln.ich.value!!.mitglied)
+        assertFalse(s.ich.value!!.mitglied)
 
         zugang("""{"zugang":true,"grund":null,"onboarding_offen":false,"mitglied":true,"person":{"id":"k1","vorname":"Ida","nachname":"Muster"}}""")
         s.onboardingVerlassen()
         s.wartetAuf(StartZiel.Tabs)
         // Die Tabs erscheinen erst mit dem neuen Stand.
-        assertTrue(s.handeln.ich.value!!.mitglied)
-        assertEquals(false, s.handeln.ich.value!!.onboardingOffen)
+        assertTrue(s.ich.value!!.mitglied)
+        assertEquals(false, s.ich.value!!.onboardingOffen)
     }
 
     /** Scheitert das Nachladen, geht es trotzdem in die Tabs, mit dem bisherigen Stand. */
@@ -204,7 +204,7 @@ class SitzungTest {
         server.rpc("ich", Antwort(500, """{"message":"kaputt"}"""))
         s.onboardingVerlassen()
         s.wartetAuf(StartZiel.Tabs)
-        assertEquals("k1", s.handeln.ich.value?.person?.id)
+        assertEquals("k1", s.ich.value?.person?.id)
     }
 
     /** Ausgetreten, archiviert, gesperrt: Hinweis statt leerer Seiten - und abgemeldet, damit der naechste Start bei der Anmeldung beginnt. */

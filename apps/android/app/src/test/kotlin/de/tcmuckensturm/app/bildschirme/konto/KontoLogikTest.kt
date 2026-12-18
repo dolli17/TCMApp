@@ -5,15 +5,12 @@ import de.tcmuckensturm.app.daten.MerkmalZeile
 import de.tcmuckensturm.app.daten.SupabaseVerbindung
 import de.tcmuckensturm.app.theme.Erscheinungsbild
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
-import de.tcmuckensturm.app.daten.testIch
 import de.tcmuckensturm.kern.Abrechnung
-import de.tcmuckensturm.kern.BeitragsZahler
-import de.tcmuckensturm.kern.IchPerson
-import de.tcmuckensturm.kern.MeinBeitrag
 import de.tcmuckensturm.kern.Arbeitsdienst
 import de.tcmuckensturm.kern.ForderungZeile
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.Mandat
+import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.MeinMandat
 import de.tcmuckensturm.kern.MeineMitgliedschaft
 import de.tcmuckensturm.kern.MeinProfil
@@ -129,33 +126,20 @@ class KontoLogikTest {
         assertEquals(emptyList<Pair<String, String>>(), KontoLogik.mandatZeilen(MeinMandat()))
     }
 
-    /** N-c/N-d (Teil 22): die Zeile unter "SEPA-Lastschrift", wie konto/abrechnung im Web. */
+    /** N-c/N-d (Teil 22): die Zeile unter "SEPA-Lastschrift" aus mein_mandat, wie konto/abrechnung im Web. */
     @Test
     fun sepaZeile() {
-        val ohne = Abschnitt.Wert<MeinBeitrag?>(null)
-        // Eigene Abrechnung: aus mein_mandat.
-        assertEquals("Mandat aktiv · IBAN •••• 4321", KontoLogik.sepaText(false, Abschnitt.Wert(einMandat()), ohne))
-        assertEquals("Mandat aktiv", KontoLogik.sepaText(false, Abschnitt.Wert(einMandat(ibanEnde = null)), ohne))
+        assertEquals("Mandat aktiv · IBAN •••• 4321", KontoLogik.sepaText(Abschnitt.Wert(einMandat())))
+        assertEquals("Mandat aktiv", KontoLogik.sepaText(Abschnitt.Wert(einMandat(ibanEnde = null))))
         // Z-m (Teil 23): ein widerrufenes oder erloschenes Mandat steht mit seiner Marke da;
         // "Noch kein Mandat" nur, wenn es nie eines gab.
         val ruht = MeinMandat(mandat = einMandat().mandat!!.copy(stand = "widerrufen"))
-        assertEquals("Mandat widerrufen · IBAN •••• 4321", KontoLogik.sepaText(false, Abschnitt.Wert(ruht), ohne))
+        assertEquals("Mandat widerrufen · IBAN •••• 4321", KontoLogik.sepaText(Abschnitt.Wert(ruht)))
         val aus = MeinMandat(mandat = einMandat(ibanEnde = null).mandat!!.copy(stand = "erloschen"))
-        assertEquals("Mandat erloschen", KontoLogik.sepaText(false, Abschnitt.Wert(aus), ohne))
-        assertEquals(KontoLogik.MANDAT_FEHLT, KontoLogik.sepaText(false, Abschnitt.Wert(MeinMandat()), ohne))
+        assertEquals("Mandat erloschen", KontoLogik.sepaText(Abschnitt.Wert(aus)))
+        assertEquals(KontoLogik.MANDAT_FEHLT, KontoLogik.sepaText(Abschnitt.Wert(MeinMandat())))
         // Nach einem Ladefehler keine Aussage.
-        assertNull(KontoLogik.sepaText(false, Abschnitt.Fehler("x"), ohne))
-
-        // Andere Person: aus mein_beitrag.zahler, ohne Bankdaten.
-        val eva = BeitragsZahler("e", "Eva", "Elternteil", selbst = false, hatMandat = true)
-        fun beitrag(z: BeitragsZahler?) = Abschnitt.Wert<MeinBeitrag?>(MeinBeitrag(zahler = z))
-        val egal = Abschnitt.Wert<MeinMandat?>(einMandat())
-        assertEquals("Zahlt Eva Elternteil · Mandat aktiv", KontoLogik.sepaText(true, egal, beitrag(eva)))
-        assertEquals("Mandat aktiv", KontoLogik.sepaText(true, egal, beitrag(eva.copy(selbst = true))))
-        assertEquals(KontoLogik.MANDAT_FEHLT, KontoLogik.sepaText(true, egal, beitrag(eva.copy(hatMandat = false))))
-        assertNull(KontoLogik.sepaText(true, egal, beitrag(null)))
-        assertNull(KontoLogik.sepaText(true, egal, Abschnitt.Fehler("x")))
-        assertEquals("Zahlt Eva · Mandat aktiv", KontoLogik.zahlerText(eva.copy(nachname = "")))
+        assertNull(KontoLogik.sepaText(Abschnitt.Fehler("x")))
     }
 
     /** Z-m (Teil 23): die Marke des Mandats wie MANDATSSTAND (forderungen.ts) und konto/bank im Web. */
@@ -174,40 +158,29 @@ class KontoLogikTest {
         assertEquals("Beendet am" to "15.11.2026", KontoLogik.mandatZeilen(beendet).last())
     }
 
-    /** Z-n (Teil 23): der Satz zum Einzug nur bei der eigenen Abrechnung mit aktivem Mandat, wie abrechnungFuss in iOS. */
+    /** Z-n (Teil 23): der Satz zum Einzug nur mit aktivem Mandat, wie abrechnungFuss in iOS. */
     @Test
     fun abrechnungFuss() {
         val getraenke = "Die Getränke des laufenden Monats kommen mit dem nächsten Einzug."
         val aktiv = Abschnitt.Wert<MeinMandat?>(einMandat())
-        assertEquals("Der Einzug läuft über dein SEPA-Mandat. $getraenke", KontoLogik.abrechnungFuss(false, aktiv))
-        // Zahlt jemand anderes (gezeigt wird ein Kind), entfaellt der Satz.
-        assertEquals(getraenke, KontoLogik.abrechnungFuss(true, aktiv))
+        assertEquals("Der Einzug läuft über dein SEPA-Mandat. $getraenke", KontoLogik.abrechnungFuss(aktiv))
         val ruht = MeinMandat(mandat = einMandat().mandat!!.copy(stand = "widerrufen"))
-        assertEquals(getraenke, KontoLogik.abrechnungFuss(false, Abschnitt.Wert(ruht)))
-        assertEquals(getraenke, KontoLogik.abrechnungFuss(false, Abschnitt.Wert(MeinMandat())))
-        assertEquals(getraenke, KontoLogik.abrechnungFuss(false, Abschnitt.Fehler("x")))
+        assertEquals(getraenke, KontoLogik.abrechnungFuss(Abschnitt.Wert(ruht)))
+        assertEquals(getraenke, KontoLogik.abrechnungFuss(Abschnitt.Wert(MeinMandat())))
+        assertEquals(getraenke, KontoLogik.abrechnungFuss(Abschnitt.Fehler("x")))
     }
 
-    /** N-a (Teil 22): der Schalter nur fuer ein vertretenes, minderjaehriges Kind, nie fuer sich selbst. */
+    /** Ob man minderjaehrig ist, sagt mein_profil; ich().personen braucht das Konto dafuer nicht. */
     @Test
-    fun zugangPausieren() {
-        val ben = IchPerson("ben", "Ben", "M", minderjaehrig = true, art = "vertretung")
-        val ich = testIch(id = "anna", weitere = listOf(ben, IchPerson("tom", "Tom", "M", art = "vertretung")))
-        assertEquals(ben, KontoLogik.kindFuerZugang(ich, ben))
-        assertNull(KontoLogik.kindFuerZugang(ich, ich.personen.first()))
-        assertNull(KontoLogik.kindFuerZugang(ich, IchPerson("tom", "Tom", "M", art = "vertretung")))
-        assertNull(KontoLogik.kindFuerZugang(ich, IchPerson("lena", "Lena", "M", minderjaehrig = true, art = "zahler")))
-        assertNull(KontoLogik.kindFuerZugang(null, ben))
-        assertNull(KontoLogik.kindFuerZugang(ich, null))
-        // Selbst wenn die eigene Person als vertreten und minderjaehrig daherkaeme: nie.
-        assertNull(KontoLogik.kindFuerZugang(ich, IchPerson("anna", "Anna", "M", minderjaehrig = true, art = "vertretung")))
-
-        assertEquals("Zugang für Ben", KontoLogik.zugangTitel("Ben"))
-        assertEquals("Zugang pausieren", KontoLogik.ZUGANG_PAUSIEREN)
-        assertEquals("Solange der Zugang pausiert ist, kann sich Ben nicht anmelden.", KontoLogik.pausierenBeschreibung("Ben", false))
-        assertEquals("Ben kann sich gerade nicht anmelden. Buchungen und Daten bleiben.", KontoLogik.pausierenBeschreibung("Ben", true))
-        assertEquals("Der Zugang von Ben ist pausiert.", KontoLogik.pausierenMeldung("Ben", true))
-        assertEquals("Ben kann sich wieder anmelden.", KontoLogik.pausierenMeldung("Ben", false))
+    fun ohneMandat() {
+        val d = KontoBeispiel.ohneMandat
+        assertEquals(Mandatregeln.KEIN_MANDAT, KontoLogik.ohneMandat(d)?.text)
+        val jung = d.copy(profil = Abschnitt.Wert(d.profil.wert!!.copy(minderjaehrig = true)))
+        assertEquals(false, KontoLogik.ohneMandat(jung)?.knopf)
+        assertTrue(KontoLogik.ohneMandat(jung)!!.text.endsWith("Das Mandat erteilt ein Elternteil."))
+        // Mit aktivem Mandat und nach einem Ladefehler kein Hinweis.
+        assertNull(KontoLogik.ohneMandat(KontoBeispiel.inhalt))
+        assertNull(KontoLogik.ohneMandat(d.copy(forderungen = Abschnitt.Fehler("x"))))
     }
 
     @Test

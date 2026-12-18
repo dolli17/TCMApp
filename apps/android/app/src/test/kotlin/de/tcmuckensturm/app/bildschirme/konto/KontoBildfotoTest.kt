@@ -8,14 +8,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.background
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -33,10 +31,7 @@ import de.tcmuckensturm.app.daten.MerkmalZeile
 import de.tcmuckensturm.app.push.PushSchalterAnsicht
 import de.tcmuckensturm.app.theme.Erscheinungsbild
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.kern.BeitragsZahler
 import de.tcmuckensturm.kern.ForderungZeile
-import de.tcmuckensturm.kern.IchPerson
-import de.tcmuckensturm.kern.MeinBeitrag
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.LaufendeLastschrift
@@ -60,7 +55,7 @@ object KontoBeispiel {
         id = "anna", vorname = "Anna", nachname = "Meier", telefon = "0711 123456", mobil = "0170 1234567",
         strasse = "Bahnhofstr. 20", plz = "71711", ort = "Murr", email = "anna.meier@example.com",
         notfallName = "Jonas Meier", notfallTelefon = "0170 7654321", notfallBeziehung = "Bruder",
-        lk = "LK14,5", nuligaId = "12345678", hatZugang = true, mitglied = true,
+        lk = "LK14,5", nuligaId = "12345678", mitglied = true,
         mitgliedschaft = MeineMitgliedschaft(nummer = "0042", beginn = "2019-04-01"),
     )
 
@@ -137,32 +132,6 @@ object KontoBeispiel {
         override suspend fun kontoLoeschen(bestaetigung: String, nachname: String) = Ergebnis.erfolg(KontoLoeschen.GELOESCHT)
     }
 
-    /** Gewaehlt ist Ben: das Konto zeigt seine Daten, ohne Posten und ohne Mitgliedschaft. */
-    val fuerBen = inhalt.copy(
-        profil = Abschnitt.Wert(
-            profil.copy(
-                id = "ben", vorname = "Ben", email = null, mobil = null, lk = null, nuligaId = null,
-                hatZugang = false, minderjaehrig = true, mitglied = false, mitgliedschaft = null,
-            ),
-        ),
-        forderungen = Abschnitt.Wert(emptyList()),
-        getraenke = Abschnitt.Wert(emptyList()),
-        dienst = Abschnitt.Wert(null),
-    )
-
-    /** Ben hat einen eigenen Zugang: Anna kann ihn pausieren (Teil 22, N-a). */
-    val benMitZugang = fuerBen.copy(
-        profil = Abschnitt.Wert((fuerBen.profil as Abschnitt.Wert).wert!!.copy(hatZugang = true)),
-        kind = IchPerson("ben", "Ben", "Meier", minderjaehrig = true, mitglied = false, art = "vertretung"),
-        abrechnungAndere = true,
-    )
-
-    /** Die Abrechnung von Ben: Anna zahlt, mit Mandat (Teil 22, N-c). */
-    val benAbrechnung = fuerBen.copy(
-        abrechnungAndere = true,
-        beitrag = Abschnitt.Wert(MeinBeitrag("ben", zahler = BeitragsZahler("anna", "Anna", "Meier", selbst = false, hatMandat = true))),
-    )
-
     /** Ohne Mandat: die Karte "Offen" ist rot und fuehrt zum Mandat (TCM-123). */
     val ohneMandat = inhalt.copy(mandat = Abschnitt.Wert(MeinMandat(mandat = null, brauchtMandat = true)))
 
@@ -183,20 +152,11 @@ object KontoBeispiel {
         ),
     )
 
-    /** Z-n (Teil 23): Bens Abrechnung mit Posten; Anna zahlt, der Satz zum Einzug ueber "dein" Mandat entfaellt. */
-    val benMitPosten = benAbrechnung.copy(forderungen = inhalt.forderungen, getraenke = inhalt.getraenke)
-
     /** Z-m (Teil 23): das eigene Mandat ist widerrufen - es steht mit seiner Marke da. */
     val mandatWiderrufen = inhalt.copy(
         mandat = Abschnitt.Wert(
             MeinMandat(mandat = Mandat("m1", "TCM-0042", "2024-03-01", "widerrufen", "2026-11-15", "Anna Meier", "Volksbank Backnang", "4321"), brauchtMandat = true),
         ),
-    )
-
-    /** Anna zahlt fuer Lena und handelt fuer Ben; Ben ist kein Mitglied. */
-    val familie = listOf(
-        FamilienEintrag("ben", "Ben Meier", nurAbrechnung = false),
-        FamilienEintrag("lena", "Lena Meier", nurAbrechnung = true),
     )
 
     val jetzt: Instant = Instant.parse("2026-10-30T10:00:00Z")
@@ -228,10 +188,6 @@ class KontoBildfotoTest {
         oeffnen: (KontoBlatt) -> Unit = {},
         abmelden: () -> Unit = {},
         waehlen: (Erscheinungsbild) -> Unit = {},
-        kopf: @Composable () -> Unit = {},
-        familie: List<FamilienEintrag> = emptyList(),
-        eigenes: Boolean = true,
-        abrechnungTitel: String = "Abrechnung",
     ) =
         KontoAnsicht(
             zustand = KontoZustand(inhalt = inhalt, laedt = false),
@@ -248,14 +204,10 @@ class KontoBildfotoTest {
             jetzt = KontoBeispiel.jetzt,
             seite = seite,
             wege = wege,
-            kopf = kopf,
-            familie = familie,
-            eigenes = eigenes,
-            abrechnungTitel = abrechnungTitel,
         )
 
     @Composable
-    private fun Blatt(art: KontoBlatt, inhalt: KontoInhalt = KontoBeispiel.inhalt, zu: () -> Unit = {}, zuMandat: (() -> Unit)? = {}) =
+    private fun Blatt(art: KontoBlatt, inhalt: KontoInhalt = KontoBeispiel.inhalt, zu: () -> Unit = {}, zuMandat: () -> Unit = {}) =
         KontoBlattInhalt(art, inhalt, "anna.meier@example.com", KontoBeispiel.aktionen, zu, {}, {}, {}, zuMandat)
 
     @Test
@@ -296,76 +248,7 @@ class KontoBildfotoTest {
     @Test
     fun abrechnungDunkel() = foto("konto-abrechnung-dunkel", dunkel = true) { Seite(seite = KontoSeite.ABRECHNUNG) }
 
-    // ---- Teil 22: Zugang pausieren, Zahler, ohne Mandat ----
-
-    @Test
-    @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
-    fun zugangPausierenHell() = foto("konto-zugang-kind-hell", dunkel = false) { Seite(KontoBeispiel.benMitZugang) }
-
-    @Test
-    @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
-    fun zugangPausierenDunkel() = foto("konto-zugang-kind-dunkel", dunkel = true) { Seite(KontoBeispiel.benMitZugang, Erscheinungsbild.DUNKEL) }
-
-    /** Der Schalter ruft zugangPausieren; ohne Kind gibt es ihn nicht. */
-    @Test
-    @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
-    fun zugangPausierenSchalter() {
-        val geschaltet = mutableListOf<Boolean>()
-        compose.setContent {
-            TcmTheme(dunkel = false) {
-                KontoAnsicht(
-                    zustand = KontoZustand(inhalt = KontoBeispiel.benMitZugang, laedt = false),
-                    erscheinungsbild = Erscheinungsbild.SYSTEM, datenschutz = null, impressum = null,
-                    oeffnen = {}, erneut = {}, erscheinungsbildWaehlen = {}, link = {}, abmelden = {},
-                    jetzt = KontoBeispiel.jetzt,
-                    zugangPausieren = { geschaltet += it },
-                )
-            }
-        }
-        compose.onNodeWithText(KontoLogik.zugangTitel("Ben"), substring = true, ignoreCase = true).assertExists()
-        compose.onNodeWithText(KontoLogik.ZUGANG_PAUSIEREN).performClick()
-        assertEquals(listOf(true), geschaltet)
-    }
-
-    @Test
-    fun ohneKindKeinSchalter() {
-        compose.setContent { TcmTheme(dunkel = false) { Seite(KontoBeispiel.fuerBen) } }
-        compose.onNodeWithText(KontoLogik.ZUGANG_PAUSIEREN).assertDoesNotExist()
-    }
-
-    @Test
-    fun abrechnungZahlerHell() = foto("konto-abrechnung-zahler-hell", dunkel = false) {
-        Seite(KontoBeispiel.benAbrechnung, seite = KontoSeite.ABRECHNUNG)
-    }
-
-    @Test
-    fun abrechnungZahlerDunkel() = foto("konto-abrechnung-zahler-dunkel", dunkel = true) {
-        Seite(KontoBeispiel.benAbrechnung, seite = KontoSeite.ABRECHNUNG)
-    }
-
-    @Test
-    fun abrechnungZeigtZahler() {
-        compose.setContent { TcmTheme(dunkel = false) { Seite(KontoBeispiel.benAbrechnung, seite = KontoSeite.ABRECHNUNG) } }
-        compose.onNodeWithText("Zahlt Anna Meier · Mandat aktiv").assertExists()
-    }
-
-    /** Z-n (Teil 23): zahlt jemand anderes, entfaellt der Satz zum Einzug ueber "dein" Mandat. */
-    @Test
-    fun abrechnungFremderZahlerOhneEinzugSatz() {
-        compose.setContent { TcmTheme(dunkel = false) { Seite(KontoBeispiel.benMitPosten, seite = KontoSeite.ABRECHNUNG) } }
-        compose.onNodeWithText("Der Einzug läuft über dein SEPA-Mandat.", substring = true).assertDoesNotExist()
-        compose.onNodeWithText("Die Getränke des laufenden Monats kommen mit dem nächsten Einzug.").assertExists()
-    }
-
-    @Test
-    fun abrechnungZahlerPostenHell() = foto("konto-abrechnung-zahler-posten-hell", dunkel = false) {
-        Seite(KontoBeispiel.benMitPosten, seite = KontoSeite.ABRECHNUNG)
-    }
-
-    @Test
-    fun abrechnungZahlerPostenDunkel() = foto("konto-abrechnung-zahler-posten-dunkel", dunkel = true) {
-        Seite(KontoBeispiel.benMitPosten, seite = KontoSeite.ABRECHNUNG)
-    }
+    // ---- Mandat ----
 
     @Test
     fun abrechnungEigenesMandatMitEinzugSatz() {
@@ -462,13 +345,6 @@ class KontoBildfotoTest {
         compose.setContent { TcmTheme(dunkel = false) { Blatt(KontoBlatt.BANK, zuMandat = { mandat++ }) } }
         compose.onNodeWithText(Mandatregeln.WECHSELN).performClick()
         assertEquals(1, mandat)
-    }
-
-    @Test
-    fun bankImKontoDesKindesOhneKnopf() {
-        compose.setContent { TcmTheme(dunkel = false) { Blatt(KontoBlatt.BANK, zuMandat = null) } }
-        compose.onNodeWithText(Mandatregeln.WECHSELN).assertDoesNotExist()
-        compose.onNodeWithText(KontoLogik.MANDAT_EIGENES).assertExists()
     }
 
     @Test
@@ -598,56 +474,6 @@ class KontoBildfotoTest {
 
     @Test
     fun kuendigungDunkel() = foto("konto-kuendigung-dunkel", dunkel = true) { Blatt(KontoBlatt.LOESCHEN) }
-
-    // ---- Familie: eine Seite je Person statt Umschalter (Entscheidung 13.12.2026) ----
-
-    /** Das eigene Konto mit der Gruppe „Familie“; wer nur zahlt, steht als „Nur Abrechnung“ da. */
-    @Test
-    @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
-    fun familieHell() = foto("konto-familie-hell", dunkel = false) {
-        Seite(familie = KontoBeispiel.familie)
-    }
-
-    /** Das Konto von Ben: oben der Weg zurueck, kein „Abmelden“. */
-    @Test
-    fun familieBen() = foto("konto-familie-ben-hell", dunkel = false) {
-        Seite(inhalt = KontoBeispiel.fuerBen, kopf = { ZurueckZeile("Mein Konto") {} }, eigenes = false)
-    }
-
-    @Test
-    fun familieBenDunkel() = foto("konto-familie-ben-dunkel", dunkel = true) {
-        Seite(
-            inhalt = KontoBeispiel.fuerBen,
-            erscheinungsbild = Erscheinungsbild.DUNKEL,
-            kopf = { ZurueckZeile("Mein Konto") {} },
-            eigenes = false,
-        )
-    }
-
-    @Test
-    fun familieOeffnetPerson() {
-        val geoeffnet = mutableListOf<String>()
-        compose.setContent {
-            TcmTheme(dunkel = false) {
-                Seite(familie = KontoBeispiel.familie, wege = KontoWege(zuFamilie = { geoeffnet += it.id }))
-            }
-        }
-        compose.onNodeWithText("Ben Meier").performScrollTo().performClick()
-        assertEquals(listOf("ben"), geoeffnet)
-        compose.onNodeWithText("Nur Abrechnung", substring = true).assertExists()
-    }
-
-    /** Lena, fuer die man nur zahlt: die Seite heisst „Abrechnung von Lena“. */
-    @Test
-    fun familieNurAbrechnungNenntDiePerson() {
-        val lena = KontoBeispiel.familie.first { it.nurAbrechnung }
-        compose.setContent {
-            TcmTheme(dunkel = false) {
-                Seite(KontoBeispiel.benAbrechnung, seite = KontoSeite.ABRECHNUNG, eigenes = false, abrechnungTitel = FamilienLogik.abrechnungTitel(lena))
-            }
-        }
-        compose.onNodeWithText("Abrechnung von Lena").assertExists()
-    }
 
     // ---- Nur fuer Mitglieder: Buchen und Getraenke ----
 

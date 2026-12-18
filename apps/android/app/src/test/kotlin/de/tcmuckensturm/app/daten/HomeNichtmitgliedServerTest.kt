@@ -1,7 +1,6 @@
 package de.tcmuckensturm.app.daten
 
 import de.tcmuckensturm.app.bildschirme.home.HomeModell
-import de.tcmuckensturm.kern.IchLogik
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -10,16 +9,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * TCM-97: Wer kein Mitglied ist (ein Elternteil wie Eva, ein ausgetretenes
- * Mitglied wie Otto, das Thekengeraet), bekam auf Home vier rote Karten
- * „Das geht nur für Mitglieder.“ Wie im Web (apps/web/src/app/page.tsx,
- * `nurMitglied`) fragt Home die RPCs fuer Mitglieder dann gar nicht erst;
- * die Termine der Kinder mit Mitgliedschaft kommen weiter mit ihrem Kopf.
+ * TCM-97: Wer kein Mitglied ist (ein ausgetretenes Mitglied wie Otto, das
+ * Thekengeraet), bekam auf Home vier rote Karten „Das geht nur für
+ * Mitglieder.“ Wie im Web (apps/web/src/app/page.tsx, `nurMitglied`) fragt
+ * Home die RPCs fuer Mitglieder dann gar nicht erst.
  */
 class HomeNichtmitgliedServerTest : ServerTest() {
-    private val kopf = IchLogik.HANDELN_KOPF
-
-    /** Die RPCs, die private.ist_mitglied() fuer die handelnde Person pruefen. */
+    /** Die RPCs, die private.ist_mitglied() pruefen. */
     private val nurMitglieder = listOf(
         "meine_buchungen", "plaetze_aktiv", "tagesplan", "buchungsregeln",
         "belegungsarten_aktiv", "offene_spiele", "veranstaltungen_fuer_mich",
@@ -27,28 +23,19 @@ class HomeNichtmitgliedServerTest : ServerTest() {
 
     private val abgelehnt = Antwort.dbFehler("Das geht nur für Mitglieder.", code = "42501", status = 403)
 
-    private fun buchung(id: String) = """{"belegung_id":"$id","beginn":"2030-10-30T15:00:00Z","ende":"2030-10-30T16:00:00Z"}"""
-
-    /** Wie die Datenbank: ohne Kopf (Eva selbst) abgelehnt, fuer Kai mit Kopf erlaubt. */
+    /** Wie die Datenbank: wer kein Mitglied ist, wird abgelehnt. */
     private fun datenbankWieLokal() {
-        for (rpc in nurMitglieder) {
-            server.rpc(rpc) { a ->
-                when {
-                    a.kopf[kopf] == null -> abgelehnt
-                    rpc == "meine_buchungen" -> Antwort(200, "[${buchung("b-" + a.kopf[kopf])}]")
-                    else -> Antwort(200, "[]")
-                }
-            }
-        }
+        for (rpc in nurMitglieder) server.rpc(rpc, abgelehnt)
     }
 
+    /** Auch mit weiteren Personen in ich() (die Datenbank liefert sie noch) fragt Home nur ich(). */
     @Test
-    fun elternteilOhneMitgliedschaftSiehtKeineFehler() = runBlocking {
+    fun ausgetretenesMitgliedSiehtKeineFehler() = runBlocking {
         server.rpc(
             "ich",
-            """{"zugang":true,"mitglied":false,"person":{"id":"eva","vorname":"Eva","nachname":"Elternteil"},
-                "personen":[{"id":"eva","vorname":"Eva","nachname":"Elternteil","art":"selbst","mitglied":false},
-                            {"id":"kai","vorname":"Kai","nachname":"Elternteil","art":"vertretung","mitglied":true,"minderjaehrig":true}]}""",
+            """{"zugang":true,"mitglied":false,"person":{"id":"otto","vorname":"Otto","nachname":"Ausgetreten"},
+                "personen":[{"id":"otto","vorname":"Otto","nachname":"Ausgetreten","art":"selbst","mitglied":false},
+                            {"id":"kai","vorname":"Kai","nachname":"Ausgetreten","art":"vertretung","mitglied":true,"minderjaehrig":true}]}""",
         )
         datenbankWieLokal()
         val inhalt = HomeModell.lade(Startdaten(client))
@@ -57,26 +44,6 @@ class HomeNichtmitgliedServerTest : ServerTest() {
         assertNull(inhalt.frei.fehler)
         assertNull(inhalt.offen.fehler)
         assertNull(inhalt.events.fehler)
-        // Ohne Kopf fragt Home keine RPC fuer Mitglieder.
-        assertTrue(server.anfragen.filter { it.rpc in nurMitglieder }.all { it.kopf[kopf] == "kai" })
-        // Die Termine von Kai kommen weiter.
-        assertEquals(listOf("kai"), inhalt.vertreten.map { it.person.id })
-        assertEquals(listOf("b-kai"), inhalt.vertreten[0].buchungen.map { it.belegungId })
-    }
-
-    @Test
-    fun ausgetretenesMitgliedSiehtKeineFehler() = runBlocking {
-        server.rpc(
-            "ich",
-            """{"zugang":true,"mitglied":false,"person":{"id":"otto","vorname":"Otto","nachname":"Ausgetreten"},
-                "personen":[{"id":"otto","vorname":"Otto","nachname":"Ausgetreten","art":"selbst","mitglied":false}]}""",
-        )
-        datenbankWieLokal()
-        val inhalt = HomeModell.lade(Startdaten(client))
-        assertFalse(inhalt.mitglied)
-        assertNull(inhalt.termine.fehler)
-        assertNull(inhalt.events.fehler)
-        assertTrue(inhalt.vertreten.isEmpty())
         assertEquals(listOf("ich"), server.gefragt)
     }
 

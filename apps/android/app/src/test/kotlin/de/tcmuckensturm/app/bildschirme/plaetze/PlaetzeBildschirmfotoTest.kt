@@ -58,10 +58,8 @@ import org.robolectric.annotation.GraphicsMode
 class PlaetzeBildschirmfotoTest {
     @get:Rule val compose = createComposeRule()
 
-    private fun modell(platzrechte: Boolean = false, familie: Boolean = false) = PlaetzeModell(
-        quelle = PlatzAttrappe(platzrechte = platzrechte, familie = familie).also {
-            if (familie) it.belegung = it.belegung + listOf(PlatzAttrappe.KAI_BUCHT, PlatzAttrappe.KAI_SPIELT)
-        },
+    private fun modell(platzrechte: Boolean = false) = PlaetzeModell(
+        quelle = PlatzAttrappe(platzrechte = platzrechte),
         uhr = { PlatzAttrappe.JETZT },
         live = false,
     ).also { runBlocking { it.laden() } }
@@ -312,51 +310,6 @@ class PlaetzeBildschirmfotoTest {
     @Test
     fun sperrung() = modell(platzrechte = true).let { m ->
         foto("plaetze-sperrung", dunkel = false) { Blatt(m, Fenster.Bestehend(PlatzAttrappe.SPERRE, "Platz 3", PlatzAttrappe.TAG)) }
-    }
-
-    // ---- Buchen fuer (ohne Umschalter, Entscheidung 13.12.2026) ------------------------------
-
-    /** Mit Kind: "Buchen fuer" mit Ich vorgewaehlt. */
-    @Test
-    fun buchenFuerIch() = modell(familie = true).let { m ->
-        foto("plaetze-buchen-fuer-ich", dunkel = false) { Blatt(m, buchen) }
-    }
-
-    /** Kai gewaehlt: sein Kreis gelb, der Knopf nennt ihn. */
-    @Test
-    fun buchenFuerKai() {
-        val m = modell(familie = true)
-        fotoNach("plaetze-buchen-fuer-kai", dunkel = true, { Blatt(m, buchen) }) {
-            compose.onNodeWithText("Kai").performClick()
-        }
-        compose.onNodeWithText("Platz 2 für Kai buchen").assertExists()
-    }
-
-    /** Kais Buchung im Plan eines Elternteils: "Spiel von Kai", gebucht von Kai. */
-    @Test
-    fun spielVonKai() {
-        val m = modell(familie = true)
-        // Wie in der App: die Belegung aus dem Plan des Modells (kreisSicht schon angewandt).
-        val kai = m.belegung.first { it.belegungId == PlatzAttrappe.KAI_BUCHT.belegungId }
-        foto("plaetze-spiel-von-kai", dunkel = false) { Blatt(m, Fenster.Bestehend(kai, "Platz 2", PlatzAttrappe.TAG)) }
-        compose.onNodeWithText("Spiel von Kai").assertExists()
-        compose.onNodeWithText("Einzel · gebucht von Kai").assertExists()
-    }
-
-    /** Im Plan traegt Kais Spiel seinen Vornamen statt "Du", TalkBack sagt "Spiel von Kai" (wie iOS und Web). */
-    @Test
-    fun rasterSpielVonKai() {
-        val m = modell(familie = true)
-        foto("plaetze-raster-kai", dunkel = false) { Plan(m) }
-        assertTrue(compose.onAllNodes(hasContentDescription("Spiel von Kai", substring = true)).fetchSemanticsNodes().isNotEmpty())
-    }
-
-    /** Ein offenes Spiel mit Kind: "Mitspielen fuer" Ich oder Kai. */
-    @Test
-    fun mitspielenFuer() {
-        val m = modell(familie = true)
-        foto("plaetze-mitspielen-fuer", dunkel = false) { Blatt(m, Fenster.Bestehend(PlatzAttrappe.SUCHT, "Platz 4", PlatzAttrappe.TAG)) }
-        compose.onNodeWithText("Mitspielen für").assertExists()
     }
 
     // ---- Weitere Ansichten des Blatts ---------------------------------------------------
