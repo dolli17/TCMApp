@@ -171,10 +171,12 @@ final class KontoTests: XCTestCase {
           "person":"Ida"}]
         """)
         let ohne = Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":null,"braucht_mandat":true}"#))
-        func inhalt(_ profil: Abschnitt<MeinProfil?>, mandat: MeinMandat? = nil, beitrag: MeinBeitrag? = nil) -> KontoInhalt {
+        func inhalt(
+            _ profil: Abschnitt<MeinProfil?>, mandat: MeinMandat? = nil, beitrag: MeinBeitrag? = nil, vorschau: MandatVorschau? = nil
+        ) -> KontoInhalt {
             KontoInhalt(
                 profil: profil, forderungen: .wert(offen), getraenke: .wert([]), dienst: .wert(nil),
-                mandat: .wert(mandat ?? ohne), merkmale: .wert([]), beitrag: .wert(beitrag), ichId: "p1"
+                mandat: .wert(mandat ?? ohne), merkmale: .wert([]), beitrag: .wert(beitrag), ichId: "p1", vorschau: .wert(vorschau)
             )
         }
         let hinweis = KontoLogik.ohneMandat(inhalt(.wert(profil(#"{"id":"p1","vorname":"Ida","nachname":"I","minderjaehrig":true}"#))))
@@ -182,6 +184,10 @@ final class KontoTests: XCTestCase {
         XCTAssertEqual(hinweis?.knopf, false)
         // Ohne Profil ist offen, wer das Mandat erteilt: lieber kein Hinweis als ein falscher.
         XCTAssertNil(KontoLogik.ohneMandat(inhalt(.fehler("Netz"))))
+        // Bestaetigt mandat_vorschau die Volljaehrigkeit, bleibt der Knopf zum Mandat.
+        var volljaehrig = MandatVorschau()
+        volljaehrig.volljaehrig = true
+        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.fehler("Netz"), vorschau: volljaehrig))?.knopf, true)
         // Haengt der Hinweis nicht vom Alter ab, kommt er auch ohne Profil.
         var beitrag = MeinBeitrag()
         beitrag.zahler = BeitragsZahler(personId: "p2", vorname: "Eva", nachname: "E", selbst: false, hatMandat: false)

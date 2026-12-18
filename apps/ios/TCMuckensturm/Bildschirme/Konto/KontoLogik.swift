@@ -180,7 +180,8 @@ enum KontoLogik {
     /**
      * Der Hinweis auf der Karte "Offen", wenn das Mandat fehlt (TCM-123); mit
      * ihm ist die ganze Karte rot. nil auch nach einem Ladefehler. Ohne Profil
-     * ist das Alter offen: dann nur ein Hinweis, der nicht davon abhaengt.
+     * ist das Alter offen, ausser mandat_vorschau bestaetigt die Volljaehrigkeit:
+     * dann nur ein Hinweis, der nicht davon abhaengt.
      */
     static func ohneMandat(_ d: KontoInhalt) -> MandatHinweis? {
         guard d.forderungen.fehler == nil, d.getraenke.fehler == nil else { return nil }
@@ -194,6 +195,7 @@ enum KontoLogik {
         }
         guard d.profil.fehler == nil else {
             let erwachsen = hinweis(false)
+            if (d.vorschau.wert ?? nil)?.volljaehrig == true { return erwachsen }
             return erwachsen == hinweis(true) ? erwachsen : nil
         }
         return hinweis((d.profil.wert ?? nil)?.minderjaehrig ?? false)
