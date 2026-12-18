@@ -294,7 +294,9 @@ private struct OffeneSpieleListe: View {
                 ) { zustand.wechsle(zu: .belegung) }
             }
             ForEach(offen.wert ?? []) { o in
-                OffeneSpielZeile(o: o, eigene: eigene, dabei: SpieleLogik.dabei(o, termine: termine), jetzt: jetzt, laeuft: laeuft) { mitspielen(o) }
+                OffeneSpielZeile(
+                    o: o, eigene: eigene, marker: SpieleLogik.offenMarker(o, eigene: eigene, termine: termine), jetzt: jetzt, laeuft: laeuft
+                ) { mitspielen(o) }
             }
         }
     }
@@ -304,7 +306,7 @@ private struct OffeneSpieleListe: View {
 private struct OffeneSpielZeile: View {
     let o: OffenesSpiel
     let eigene: Set<String>
-    let dabei: Bool
+    let marker: String?
     let jetzt: Date
     let laeuft: Bool
     let mitspielen: () -> Void
@@ -354,16 +356,16 @@ private struct OffeneSpielZeile: View {
                     .foregroundStyle(Farbe.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if dabei {
-                    DeinMarker("Du bist dabei")
+                if let marker {
+                    DeinMarker(marker)
                         .transition(.scale(scale: 0.8).combined(with: .opacity))
                 } else if SpieleLogik.darfMitspielen(o, eigene: eigene, jetzt: jetzt) {
                     knopf
                         .transition(.opacity)
                 }
             }
-            .animation(Bewegung.feder, value: dabei)
-            .sensoryFeedback(.success, trigger: dabei) { alt, neu in !alt && neu }
+            .animation(Bewegung.feder, value: marker)
+            .sensoryFeedback(.success, trigger: marker) { alt, neu in alt == nil && neu != nil }
         }
         .padding(16)
         .background(Farbe.surf, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))

@@ -186,9 +186,15 @@ enum SpieleLogik {
         o.istEigene == true || eigene.contains(o.belegungId)
     }
 
-    /// Marke "Du bist dabei": laut offene_spiele oder weil der Termin schon unter meine_buchungen steht.
-    static func dabei(_ o: OffenesSpiel, termine: Set<String>) -> Bool {
-        o.binDabei == true || o.istEigene == true || termine.contains(o.belegungId)
+    /**
+     * Die Marke eines offenen Spiels (offenMarker in Android): "Dein Spiel" fuer
+     * ein selbst gebuchtes, "Du bist dabei", wenn man mitspielt, sonst keine.
+     * Abgeglichen mit meine_buchungen, falls offene_spiele noch nicht so weit ist.
+     */
+    static func offenMarker(_ o: OffenesSpiel, eigene: Set<String>, termine: Set<String>) -> String? {
+        if eigenes(o, eigene) { return "Dein Spiel" }
+        if o.binDabei == true || termine.contains(o.belegungId) { return "Du bist dabei" }
+        return nil
     }
 
     /// Bucher und Mitspieler; players nennt die Mitspieler ohne den Bucher.

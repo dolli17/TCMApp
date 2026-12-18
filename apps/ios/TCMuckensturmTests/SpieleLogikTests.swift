@@ -140,12 +140,13 @@ final class SpieleLogikTests: XCTestCase {
         XCTAssertEqual(SpieleLogik.offenesSpielText(try spiel(eigenes: true), eigene: []).kopf, "Du suchst 2 Mitspieler")
     }
 
-    func testDabei() throws {
-        XCTAssertFalse(SpieleLogik.dabei(try spiel(), termine: []))
-        XCTAssertTrue(SpieleLogik.dabei(try spiel(dabei: true), termine: []))
-        XCTAssertTrue(SpieleLogik.dabei(try spiel(eigenes: true), termine: []), "selbst gebucht")
-        // offene_spiele noch ohne bin_dabei, meine_buchungen schon mit dem Termin
-        XCTAssertTrue(SpieleLogik.dabei(try spiel(), termine: ["o1"]))
+    func testOffenMarker() throws {
+        XCTAssertNil(SpieleLogik.offenMarker(try spiel(), eigene: [], termine: []))
+        XCTAssertEqual(SpieleLogik.offenMarker(try spiel(dabei: true), eigene: [], termine: []), "Du bist dabei")
+        XCTAssertEqual(SpieleLogik.offenMarker(try spiel(eigenes: true), eigene: [], termine: []), "Dein Spiel")
+        // offene_spiele noch nicht so weit, meine_buchungen schon: als Bucher oder als Mitspieler
+        XCTAssertEqual(SpieleLogik.offenMarker(try spiel(), eigene: ["o1"], termine: ["o1"]), "Dein Spiel")
+        XCTAssertEqual(SpieleLogik.offenMarker(try spiel(), eigene: [], termine: ["o1"]), "Du bist dabei")
     }
 
     func testInitialen() {
