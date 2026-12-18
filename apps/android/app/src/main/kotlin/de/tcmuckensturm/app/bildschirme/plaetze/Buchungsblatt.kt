@@ -262,7 +262,7 @@ fun Warnkasten(text: String) {
 
 // ---- Wer spielt mit? ------------------------------------------------------------------------
 
-/** Der erste Chip: der Bucher (oder du). */
+/** Die erste Zeile der Spieler: der Bucher (oder du). */
 private data class Kopfchip(val kuerzel: String, val name: String, val gelb: Boolean)
 
 /**
@@ -272,26 +272,24 @@ private data class Kopfchip(val kuerzel: String, val name: String, val gelb: Boo
  * Handlung sein.
  *
  * @param umfang wie viele mitspielen, aus der Buchungsart: "1 weitere Person"
- * @param zeilen beim bestehenden Spiel je Person eine Zeile, beim Buchen Chips
+ * @param bucher beim bestehenden Spiel der Bucher, darunter je Person eine Zeile; null beim
+ *   Buchen: wie im Entwurf alle Plaetze als Kreise nebeneinander, freie gestrichelt mit +
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Mitspieler(
-    kopf: Kopfchip,
+    bucher: Kopfchip?,
     verzeichnis: List<Mitglied>,
     mitglieder: List<String>,
     gaeste: List<String>,
     maxWeitere: Int,
     umfang: String,
     gastgebuehrCents: Int,
-    zeilen: Boolean,
     /** Zaehlt hoch, wenn der gesperrte Buchen-Knopf zur Suche schickt. */
     fokusAnfrage: Int = 0,
-    /** Beim Buchen wie im Entwurf: alle Plaetze als Kreise nebeneinander, freie gestrichelt mit +. */
-    kreise: Boolean = false,
     aendern: (mitglieder: List<String>, gaeste: List<String>) -> Unit,
 ) {
     val f = TcmTheme.farben
+    val kreise = bucher == null
     var suche by remember { mutableStateOf("") }
     val fokus = remember { FocusRequester() }
     val voll = mitglieder.size + gaeste.size >= maxWeitere
@@ -335,11 +333,10 @@ private fun Mitspieler(
         } else {
             AbschnittKopf("Spieler", zusatz = umfang.ifEmpty { null }, zusatzRechts = true, modifier = Modifier.padding(bottom = 8.dp))
         }
-        if (kreise) {
-            // Die Kreise oben zeigen schon alle.
-        } else if (zeilen) {
+        // Beim Buchen zeigen die Kreise oben schon alle.
+        if (bucher != null) {
             Column {
-                Spielerzeile(kopf.kuerzel, kopf.name, du = kopf.gelb)
+                Spielerzeile(bucher.kuerzel, bucher.name, du = bucher.gelb)
                 for (id in mitglieder) {
                     val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
                     Spielerzeile(
@@ -350,23 +347,6 @@ private fun Mitspieler(
                 gaeste.forEachIndexed { i, g ->
                     Spielerzeile(
                         "G", g, gast = true,
-                        weg = { aendern(mitglieder, gaeste.filterIndexed { j, _ -> j != i }) }, wegLabel = "Gast ${i + 1} entfernen",
-                    )
-                }
-            }
-        } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip(kopf.kuerzel, kopf.name, gelb = kopf.gelb)
-                for (id in mitglieder) {
-                    val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
-                    Chip(
-                        Initialen.von(mg.vorname, mg.nachname), mg.name,
-                        weg = { aendern(mitglieder - id, gaeste) }, wegLabel = "${mg.name} entfernen",
-                    )
-                }
-                gaeste.forEachIndexed { i, g ->
-                    Chip(
-                        "G", g, istGast = true,
                         weg = { aendern(mitglieder, gaeste.filterIndexed { j, _ -> j != i }) }, wegLabel = "Gast ${i + 1} entfernen",
                     )
                 }
@@ -594,16 +574,14 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
 
         // Sich selbst mitzunehmen weist die Datenbank ab - der Bucher zaehlt ohnehin mit.
         Mitspieler(
-            kopf = Kopfchip(Initialen.von(m.meinName), "Du", gelb = true),
+            bucher = null,
             verzeichnis = m.verzeichnis.filter { it.id != m.meineId },
             mitglieder = mitglieder,
             gaeste = gaeste,
             maxWeitere = maxWeitere,
             umfang = info?.let(Platzplan::otherPlayersLabel) ?: "",
             gastgebuehrCents = m.gastgebuehr,
-            zeilen = false,
             fokusAnfrage = fokusAnfrage,
-            kreise = true,
             aendern = { neueMitglieder, neueGaeste ->
                 mitglieder = neueMitglieder
                 gaeste = neueGaeste
@@ -958,14 +936,13 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
 
         if (!v.nurStorno && v.darfVerwalten) {
             Mitspieler(
-                kopf = bucher,
+                bucher = bucher,
                 verzeichnis = m.verzeichnis.filter { it.id != b.bucherId },
                 mitglieder = mitglieder,
                 gaeste = gaeste,
                 maxWeitere = maxWeitere,
                 umfang = art?.let { Platzplan.otherPlayersLabel(it.info) } ?: "",
                 gastgebuehrCents = m.gastgebuehr,
-                zeilen = true,
                 aendern = { neueMitglieder, neueGaeste ->
                     mitglieder = neueMitglieder
                     gaeste = neueGaeste
@@ -989,8 +966,8 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     for (n in leute) {
-                        val du = n == bucher.name && b.istEigene == true
-                        SpielerKreis(if (du) KreisArt.DU else KreisArt.ANDERE, Initialen.ausName(n), n.substringBefore(" "))
+                        val du = b.istEigene == true && n == b.bucherName
+                        SpielerKreis(if (du) KreisArt.DU else KreisArt.ANDERE, if (du) "" else Initialen.ausName(n), n.substringBefore(" "))
                     }
                     repeat(maxOf(b.frei ?: 0, 0)) { SpielerKreis(KreisArt.FREI, name = "frei") }
                 }

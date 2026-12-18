@@ -424,7 +424,7 @@ fun SchrittMandat(k: OnboardingKontext) {
             SchrittHinweis("Für dich liegt ein SEPA-Mandat vor. Wechseln kannst du es später im Konto.", ok = true)
             OnboardingKnoepfe(k, speichern = k.weiter)
         }
-        // Eine vertretene oder minderjaehrige Person bekommt den Schritt nicht mehr (Teil 21, S8):
+        // Eine minderjaehrige Person bekommt den Schritt nicht (Teil 21, S8):
         // fuer sie zahlt der Elternteil ueber sein eigenes Mandat.
         !OnboardingLogik.mandatEinrichtbar(m) -> {
             SchrittHinweis(OnboardingLogik.LASTSCHRIFT_FEHLT, warnung = true)

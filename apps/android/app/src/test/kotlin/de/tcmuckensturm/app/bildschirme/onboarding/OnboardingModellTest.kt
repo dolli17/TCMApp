@@ -160,8 +160,8 @@ class OnboardingModellTest {
     }
 
     /**
-     * N-e (Teil 22): Seit Teil 21 (S8) liefert die Datenbank fuer vertretene und
-     * minderjaehrige Personen keinen Schritt `mandat`. Die Liste laeuft ohne ihn
+     * N-e (Teil 22): Seit Teil 21 (S8) liefert die Datenbank fuer minderjaehrige
+     * Personen keinen Schritt `mandat`. Die Liste laeuft ohne ihn
      * sauber durch: nach dem Notfallkontakt wird abgeschlossen, dann die freiwilligen Schritte.
      */
     @Test

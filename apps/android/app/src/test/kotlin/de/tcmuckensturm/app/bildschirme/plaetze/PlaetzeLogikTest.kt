@@ -5,7 +5,6 @@ import de.tcmuckensturm.app.daten.Kontingent
 import de.tcmuckensturm.app.daten.Mitglied
 import de.tcmuckensturm.app.daten.SupabaseVerbindung
 import de.tcmuckensturm.app.daten.TagesBelegung
-import de.tcmuckensturm.app.daten.testIch
 import de.tcmuckensturm.kern.BookingTypeInfo
 import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.Platzplan

@@ -23,8 +23,7 @@ class ZugangsdatenTest : ServerTest() {
             """
             {"zugang":true,"grund":null,"theke":false,"person":{"id":"p1","vorname":"Max","nachname":"Muster"},
              "rollen":["vorstand","platzwart"],"volle_rechte":true,"mitglied":true,"onboarding_offen":false,
-             "personen":[{"id":"p1","vorname":"Max","nachname":"Muster","art":"selbst","mitglied":true},
-                         {"id":"k1","vorname":"Mia","nachname":"Muster","art":"vertretung","minderjaehrig":true}],
+             "personen":[{"id":"p1","vorname":"Max","nachname":"Muster","art":"selbst","mitglied":true}],
              "neu":1}
             """,
         )

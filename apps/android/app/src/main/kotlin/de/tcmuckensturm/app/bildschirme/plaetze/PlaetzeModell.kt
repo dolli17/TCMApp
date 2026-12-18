@@ -22,13 +22,11 @@ import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.daten.Buchungsart
 import de.tcmuckensturm.app.daten.Buchungsregeln
 import de.tcmuckensturm.app.daten.Kontingent
-import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Mitglied
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.daten.PlatzQuelle
 import de.tcmuckensturm.app.daten.TagesBelegung
-import de.tcmuckensturm.app.daten.name
 import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.Zeit
@@ -114,10 +112,6 @@ class PlaetzeModell(
     var meineId by mutableStateOf<String?>(null)
         private set
 
-    /** Der eigene Name, fuer den Chip im Buchungsblatt. */
-    var meinName by mutableStateOf<MeinName?>(null)
-        private set
-
     var fenster by mutableStateOf<Fenster?>(null)
         private set
     var fensterFehler by mutableStateOf<String?>(null)
@@ -188,7 +182,6 @@ class PlaetzeModell(
                 }
                 darfPlaetze = ich.platzRechte
                 meineId = ich.person?.id
-                meinName = ich.name
                 geladenFuer = tag
                 ladeFehler = null
             }

@@ -355,8 +355,6 @@ fun OnboardingAnsicht(
     /** Weg von der Seite "freigeschaltet"; null heisst: der naechste Schritt. */
     gefeiert: (OnboardingSchrittKey?) -> Unit = {},
     verlassen: () -> Unit = {},
-    /** "Du handelst für …" mit "Zurück zu mir"; in den Screenshot-Tests leer. */
-    hinweisZeile: @Composable () -> Unit = {},
     /** "Noch einmal prüfen", wenn ein Kind auf sein Elternteil wartet (TCM-111). */
     pruefen: () -> Unit = {},
 ) {
@@ -416,7 +414,6 @@ fun OnboardingAnsicht(
                     style = Entwurf.schrift(16.sp).copy(lineHeight = 22.sp),
                     color = TcmTheme.farben.ink2,
                 )
-                hinweisZeile()
                 stand.hinweis?.let { Hinweis(it.meldung, ok = it.ok) }
                 // Je Schritt ein frisches Formular.
                 key(aktuell) {

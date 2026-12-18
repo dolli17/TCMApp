@@ -722,9 +722,9 @@ private fun AppGruppe(zuIdeen: () -> Unit, fehlerMelden: () -> Unit) {
 
 /** „‹ Konto“ oben auf einer Unterseite (Ideen). */
 @Composable
-internal fun ZurueckZeile(text: String, aktion: () -> Unit) {
+internal fun ZurueckZeile(aktion: () -> Unit) {
     Text(
-        "‹ $text",
+        "‹ Konto",
         style = Entwurf.headline,
         color = TcmTheme.farben.blueInk,
         modifier = Modifier

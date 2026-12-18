@@ -67,8 +67,6 @@ class LeserTest {
             listOf("passwort", "stammdaten", "rechtliches", "notfallkontakt", "einwilligungen", "tennis", "einstellungen"),
             kind.schritte.map { it.schluessel },
         )
-        assertEquals(listOf("Eva", "Ida", "Kai", "Lina"), kind.personen.map { it.vorname })
-        assertEquals(3, Onboarding.meinOnboardingLesen(beispiel("mein_onboarding-eltern")).personen.size)
         val v = Onboarding.mandatVorschauLesen(beispiel("mandat_vorschau"))
         assertTrue(v.moeglich)
         assertEquals("Clara Cross", v.inhaber)
@@ -142,14 +140,11 @@ class LeserTest {
     }
 
     @Test
-    fun `Abrechnung - Kurzstand und Gruppen`() {
+    fun `Abrechnung - Kurzstand`() {
         assertEquals(AbrechnungKurz.Fehler, Abrechnung.abrechnungKurz(true, emptyList(), 500))
         assertEquals(AbrechnungKurz.Stand(1, 500, 0), Abrechnung.abrechnungKurz(false, emptyList(), 500))
         assertNull(Abrechnung.ruecklastschriftText(0))
         assertTrue(Abrechnung.ruecklastschriftText(2)!!.startsWith("2 Lastschriften kamen zurück"))
-        val f = Abrechnung.meineForderungenLesen(beispiel("meine_forderungen"))
-        val gruppen = Abrechnung.forderungenNachPerson(f)
-        assertEquals(f.size, gruppen.sumOf { it.forderungen.size })
     }
 
     @Test

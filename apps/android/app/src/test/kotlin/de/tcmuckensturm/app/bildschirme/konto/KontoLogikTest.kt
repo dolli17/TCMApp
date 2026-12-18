@@ -10,6 +10,7 @@ import de.tcmuckensturm.kern.Arbeitsdienst
 import de.tcmuckensturm.kern.ForderungZeile
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.Mandat
+import de.tcmuckensturm.kern.MandatHinweis
 import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.MeinMandat
 import de.tcmuckensturm.kern.MeineMitgliedschaft
@@ -178,6 +179,9 @@ class KontoLogikTest {
         val jung = d.copy(profil = Abschnitt.Wert(d.profil.wert!!.copy(minderjaehrig = true)))
         assertEquals(false, KontoLogik.ohneMandat(jung)?.knopf)
         assertTrue(KontoLogik.ohneMandat(jung)!!.text.endsWith("Das Mandat erteilt ein Elternteil."))
+        // Scheitert mein_profil, ist das Alter unbekannt: der Hinweis bleibt, der Knopf nicht.
+        val ohneProfil = KontoLogik.ohneMandat(d.copy(profil = Abschnitt.Fehler("x")))
+        assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = false), ohneProfil)
         // Mit aktivem Mandat und nach einem Ladefehler kein Hinweis.
         assertNull(KontoLogik.ohneMandat(KontoBeispiel.inhalt))
         assertNull(KontoLogik.ohneMandat(d.copy(forderungen = Abschnitt.Fehler("x"))))

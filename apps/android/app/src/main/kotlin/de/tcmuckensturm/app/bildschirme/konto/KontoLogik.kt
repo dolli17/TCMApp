@@ -232,7 +232,7 @@ object KontoLogik {
      */
     fun ohneMandat(d: KontoInhalt): MandatHinweis? {
         if (d.forderungen.fehler != null || d.getraenke.fehler != null) return null
-        return Mandatregeln.mandatHinweis(
+        val hinweis = Mandatregeln.mandatHinweis(
             ichId = d.ichId,
             minderjaehrig = d.profil.wert?.minderjaehrig == true,
             andere = false,
@@ -241,6 +241,8 @@ object KontoLogik {
             staende = d.forderungen.wert.orEmpty().map { it.stand },
             getraenkeLaufendCents = Startseite.sumOpenDrinks(d.getraenke.wert.orEmpty()),
         )
+        // Ohne mein_profil ist das Alter unbekannt: der Hinweis ja, der Knopf nicht.
+        return if (d.profil.fehler != null) hinweis?.copy(knopf = false) else hinweis
     }
 
     /** Der Knopf unter "Bankverbindung & Mandat" oder der Satz, warum nicht. */
