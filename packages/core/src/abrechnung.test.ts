@@ -11,8 +11,7 @@ import { FORDERUNGSSTAND } from "./forderungen";
 
 /**
  * Die Beispiele unter beispiele/ sind echte Antworten vom lokalen Stack mit
- * den Konten aus supabase/seed.sql (Passwort nur lokal), ohne Kopf
- * x-tcm-person:
+ * den Konten aus supabase/seed.sql (Passwort nur lokal):
  *
  *   meine_forderungen.json            eltern@tcm.local  (Eva zahlt fuer Kai)
  *   meine_forderungen-bernd.json      bernd@tcm.local   (eigene Forderungen)
@@ -23,7 +22,8 @@ import { FORDERUNGSSTAND } from "./forderungen";
  *   mandat_vorschau.json              clara@tcm.local
  *   mein_beitrag.json                 anna@tcm.local    (Paar mit Clara)
  *   mein_beitrag-ohne.json            eltern@tcm.local  (ohne Mitgliedschaft)
- *   mein_beitrag-kind.json            eltern@tcm.local  mit Kopf x-tcm-person Kai (Eva zahlt)
+ *   mein_beitrag-kind.json            kai@tcm.local     (Kai, Eva zahlt; bis TCM-128 über
+ *                                                       den Kopf x-tcm-person geholt, Inhalt gleich)
  */
 const ordner = join(dirname(fileURLToPath(import.meta.url)), "beispiele");
 const beispiel = (name: string): unknown => JSON.parse(readFileSync(join(ordner, `${name}.json`), "utf-8"));

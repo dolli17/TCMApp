@@ -1,24 +1,4 @@
 {
-  "personen": [
-    {
-      "id": "00000000-0000-4000-a000-000000000007",
-      "vorname": "Eva",
-      "nachname": "Elternteil",
-      "onboarding_offen": false
-    },
-    {
-      "id": "00000000-0000-4000-a000-000000000008",
-      "vorname": "Kai",
-      "nachname": "Elternteil",
-      "onboarding_offen": false
-    },
-    {
-      "id": "00000000-0000-4000-a000-000000000009",
-      "vorname": "Lina",
-      "nachname": "Elternteil",
-      "onboarding_offen": false
-    }
-  ],
   "schritte": [
     {
       "pflicht": true,
@@ -72,7 +52,7 @@
     "glaeubiger_id": "DE13ZZZ00000012345",
     "glaeubiger_name": "TC Muckensturm e.V."
   },
-  "abgeschlossen_am": "2026-12-09T18:45:25.94564+00:00",
+  "abgeschlossen_am": "2026-12-18T15:34:53.653033+00:00",
   "offene_rechtstexte": [],
   "fehlende_stammdaten": [],
   "mailbenachrichtigung": null

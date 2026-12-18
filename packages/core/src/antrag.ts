@@ -2,13 +2,19 @@
  * Mitgliedsantrag: Eingabe, Stände, Bestätigung und die Akten
  * (Teil 14, Abschnitt 3.2; Datenbank: 20270101000600_antrag.sql, Teil 2).
  *
- * Zwei Wege, einen Antrag zu stellen:
+ * Ein Antrag gilt für genau eine Person (TCM-128). Zwei Wege, ihn zu stellen:
  *
  *   Formular ohne Konto   antrag_beginnen(p_daten) über die Edge Function
- *                         mitgliedsantrag; p_daten = { nachricht?, personen }
+ *                         mitgliedsantrag; p_daten = { nachricht?,
+ *                         kontakt_email?, person, erziehungsberechtigt? }
  *   aus dem Konto         antrag_aus_konto(p_daten) direkt;
- *                         p_daten = { nachricht?, ich: true }: die angemeldete
- *                         Person wird selbst Mitglied
+ *                         p_daten = { nachricht?, erziehungsberechtigt? }:
+ *                         die angemeldete Person wird selbst Mitglied
+ *
+ * Bei Minderjährigen gehören Name und Zustimmung einer
+ * erziehungsberechtigten Person dazu, bei Erwachsenen nicht. Die
+ * Kontaktadresse darf bei Minderjährigen die der Eltern sein; die Adresse der
+ * Person selbst ist dann freiwillig.
  *
  * Die Datenbank weist unbekannte Schlüssel ab. Deshalb stehen die erlaubten
  * Schlüssel hier als Liste, und ein Test hält sie gleich mit der Migration.
@@ -16,8 +22,8 @@
  * (Volljährigkeit, Adressen, Sperren) meldet die Datenbank, und ihre
  * Meldung geht unverändert durch.
  *
- * Nach der Annahme einer Person (antragsperson_annehmen) lädt der Client die
- * Personen aus `einladen` über member-login ein (einladenNachAnnahme).
+ * Nach der Annahme (antragsperson_annehmen) lädt der Client die Person über
+ * member-login ein, wenn `einladen` wahr ist (einladenNachAnnahme).
  */
 
 import type { Enums } from "./client";
@@ -30,85 +36,69 @@ import {
 // Eingabe
 // ---------------------------------------------------------------------------
 
-/** Schlüssel je Person in antrag_beginnen (v_erlaubt). */
+/** Schlüssel der Person in antrag_beginnen (v_erlaubt in private.antragsperson_eingabe). */
 export const ANTRAG_PERSON_FELDER = [
-  "ist_antragsteller", "wird_mitglied", "vorname", "nachname", "titel", "geschlecht", "anrede",
-  "geburtsdatum", "email", "telefon", "mobil", "strasse", "plz", "ort", "land",
-  "gewuenschte_beitragsart_id",
+  "vorname", "nachname", "titel", "geschlecht", "anrede", "geburtsdatum", "email",
+  "telefon", "mobil", "strasse", "plz", "ort", "land", "gewuenschte_beitragsart_id",
 ] as const;
 
 export type AntragPersonFeld = (typeof ANTRAG_PERSON_FELDER)[number];
-type AntragTextFeld = Exclude<AntragPersonFeld, "ist_antragsteller" | "wird_mitglied">;
 
-/** Eine Person in p_daten. Leere Texte fehlen. */
-export type AntragPerson = { [F in AntragTextFeld]?: string } & {
-  ist_antragsteller: boolean;
-  wird_mitglied: boolean;
-};
+/** Die Person in p_daten. Leere Texte fehlen. */
+export type AntragPerson = { [F in AntragPersonFeld]?: string };
+
+/** Die erziehungsberechtigte Person, nur bei Minderjährigen. */
+export interface AntragErziehungsberechtigt {
+  name: string;
+  zustimmung: true;
+}
 
 /** p_daten für antrag_beginnen. */
 export interface AntragEingabe {
   nachricht?: string;
-  personen: AntragPerson[];
+  kontakt_email?: string;
+  person: AntragPerson;
+  erziehungsberechtigt?: AntragErziehungsberechtigt;
 }
-
-/** Die Texte einer Person, leere fehlen. */
-type AntragTexte = { [F in AntragTextFeld]?: string };
 
 /** p_daten für antrag_aus_konto: die angemeldete Person wird selbst Mitglied. */
 export interface AntragAusKontoEingabe {
   nachricht?: string;
-  ich: true;
+  erziehungsberechtigt?: AntragErziehungsberechtigt;
 }
 
-/** Eine Person, wie das Formular sie hält: Texte dürfen leer sein. */
-export type AntragFormularPerson = { [F in AntragTextFeld]?: string | null } & {
-  ist_antragsteller?: boolean;
-  wird_mitglied?: boolean;
-};
+/** Die Person, wie das Formular sie hält: Texte dürfen leer sein. */
+export type AntragFormularPerson = { [F in AntragPersonFeld]?: string | null };
+
+/** Die erziehungsberechtigte Person, wie das Formular sie hält. */
+export interface AntragFormularErziehungsberechtigt {
+  name?: string | null;
+  zustimmung?: boolean | null;
+}
 
 /** Die Sätze der Vorprüfung, wortgleich mit der Migration (der Test prüft das). */
 export const ANTRAG_TEXT = {
-  keinePerson: "Bitte mindestens eine Person angeben.",
-  genauEinAntragsteller: "Genau eine Person stellt den Antrag.",
   name: "Bitte Vor- und Nachnamen angeben.",
   geburtsdatum: "Bitte das Geburtsdatum angeben.",
+  erziehungsberechtigtName: "Bitte den Namen einer erziehungsberechtigten Person angeben.",
+  zustimmung: "Bitte die Zustimmung der erziehungsberechtigten Person bestätigen.",
 } as const;
 
-export type AntragEingabeErgebnis = { ok: true; daten: AntragEingabe } | { ok: false; meldung: string };
+export type AntragEingabeErgebnis<T> = { ok: true; daten: T } | { ok: false; meldung: string };
 
-const TEXT_FELDER = ANTRAG_PERSON_FELDER.filter(
-  (f): f is AntragTextFeld => f !== "ist_antragsteller" && f !== "wird_mitglied",
-);
-
-function bereinigt(wert: string | null | undefined, feld: AntragTextFeld): string | undefined {
+function bereinigt(wert: string | null | undefined, feld: AntragPersonFeld): string | undefined {
   const t = (wert ?? "").trim();
   if (t === "") return undefined;
   return feld === "email" ? t.toLowerCase() : t;
 }
 
-function textfelder(p: AntragFormularPerson): AntragTexte {
-  const aus: AntragTexte = {};
-  for (const f of TEXT_FELDER) {
+function textfelder(p: AntragFormularPerson): AntragPerson {
+  const aus: AntragPerson = {};
+  for (const f of ANTRAG_PERSON_FELDER) {
     const w = bereinigt(p[f], f);
     if (w !== undefined) aus[f] = w;
   }
   return aus;
-}
-
-/** Name vor einer Meldung, wie private.antragsperson_praefix: nur, wenn es mehrere Personen gibt. */
-function praefix(p: AntragTexte, nr: number, mehrere: boolean): string {
-  if (!mehrere) return "";
-  const name = `${p.vorname ?? ""} ${p.nachname ?? ""}`.trim();
-  return `${name || `Person ${nr}`}: `;
-}
-
-function namenUndGeburt(personen: AntragTexte[], mehrere: boolean): string | null {
-  for (const [i, p] of personen.entries()) {
-    if (!p.vorname || !p.nachname) return praefix(p, i + 1, mehrere) + ANTRAG_TEXT.name;
-    if (!p.geburtsdatum) return praefix(p, i + 1, mehrere) + ANTRAG_TEXT.geburtsdatum;
-  }
-  return null;
 }
 
 function nachricht(wert: string | null | undefined): { nachricht?: string } {
@@ -117,36 +107,77 @@ function nachricht(wert: string | null | undefined): { nachricht?: string } {
 }
 
 /**
+ * Die erziehungsberechtigte Person aus dem Formular. Ohne Namen und ohne
+ * Zustimmung fehlt sie ganz (Erwachsene, oder das Formular zeigt die Felder
+ * nicht); ob sie fehlen darf, sagt die Datenbank. Sonst braucht sie beides.
+ */
+function erziehungsberechtigt(
+  e: AntragFormularErziehungsberechtigt | null | undefined,
+): AntragEingabeErgebnis<{ erziehungsberechtigt?: AntragErziehungsberechtigt }> {
+  const name = (e?.name ?? "").trim();
+  const zustimmung = e?.zustimmung === true;
+  if (!name && !zustimmung) return { ok: true, daten: {} };
+  if (!name) return { ok: false, meldung: ANTRAG_TEXT.erziehungsberechtigtName };
+  if (!zustimmung) return { ok: false, meldung: ANTRAG_TEXT.zustimmung };
+  return { ok: true, daten: { erziehungsberechtigt: { name, zustimmung: true } } };
+}
+
+/**
  * Baut p_daten für antrag_beginnen aus dem Formular. Leere Texte fallen weg,
- * die E-Mail-Adresse wird klein, unbekannte Felder fallen weg. Vorgeprüft:
- * mindestens eine Person, genau ein Antragsteller, Vor- und Nachname,
- * Geburtsdatum. `wird_mitglied` ist ohne Angabe wahr, wie in der Datenbank.
+ * die E-Mail-Adressen werden klein, unbekannte Felder fallen weg. Vorgeprüft:
+ * Vor- und Nachname, Geburtsdatum, und eine angefangene Angabe zur
+ * erziehungsberechtigten Person braucht Namen und Zustimmung.
  */
 export function antragEingabe(formular: {
   nachricht?: string | null;
-  personen: readonly AntragFormularPerson[];
-}): AntragEingabeErgebnis {
-  const roh = formular.personen ?? [];
-  if (roh.length === 0) return { ok: false, meldung: ANTRAG_TEXT.keinePerson };
-  if (roh.filter((p) => p.ist_antragsteller === true).length !== 1) {
-    return { ok: false, meldung: ANTRAG_TEXT.genauEinAntragsteller };
-  }
+  kontakt_email?: string | null;
+  person: AntragFormularPerson;
+  erziehungsberechtigt?: AntragFormularErziehungsberechtigt | null;
+}): AntragEingabeErgebnis<AntragEingabe> {
+  const person = textfelder(formular.person ?? {});
+  if (!person.vorname || !person.nachname) return { ok: false, meldung: ANTRAG_TEXT.name };
+  if (!person.geburtsdatum) return { ok: false, meldung: ANTRAG_TEXT.geburtsdatum };
 
-  const personen: AntragPerson[] = roh.map((p) => ({
-    ...textfelder(p),
-    ist_antragsteller: p.ist_antragsteller === true,
-    wird_mitglied: p.wird_mitglied !== false,
-  }));
+  const erz = erziehungsberechtigt(formular.erziehungsberechtigt);
+  if (!erz.ok) return erz;
 
-  const fehler = namenUndGeburt(personen, personen.length > 1);
-  if (fehler) return { ok: false, meldung: fehler };
-
-  return { ok: true, daten: { ...nachricht(formular.nachricht), personen } };
+  const kontakt = (formular.kontakt_email ?? "").trim().toLowerCase();
+  return {
+    ok: true,
+    daten: {
+      ...nachricht(formular.nachricht),
+      ...(kontakt ? { kontakt_email: kontakt } : {}),
+      person,
+      ...erz.daten,
+    },
+  };
 }
 
 /** Baut p_daten für antrag_aus_konto: die angemeldete Person wird selbst Mitglied. */
-export function antragAusKontoEingabe(nachrichtText: string | null | undefined): AntragAusKontoEingabe {
-  return { ...nachricht(nachrichtText), ich: true };
+export function antragAusKontoEingabe(formular: {
+  nachricht?: string | null;
+  erziehungsberechtigt?: AntragFormularErziehungsberechtigt | null;
+}): AntragEingabeErgebnis<AntragAusKontoEingabe> {
+  const erz = erziehungsberechtigt(formular.erziehungsberechtigt);
+  if (!erz.ok) return erz;
+  return { ok: true, daten: { ...nachricht(formular.nachricht), ...erz.daten } };
+}
+
+/**
+ * Ob am Tag `heute` (YYYY-MM-DD, in Europe/Berlin) noch keine 18 Jahre seit
+ * `geburtsdatum` (YYYY-MM-DD) vergangen sind, wie private.volljaehrig_am. Das
+ * Formular zeigt danach die Felder zur erziehungsberechtigten Person; die
+ * Regel selbst prüft die Datenbank. Ohne gültiges Datum: false.
+ */
+export function minderjaehrigAm(geburtsdatum: string | null | undefined, heute: string): boolean {
+  const g = /^(\d{4})-(\d{2})-(\d{2})$/.exec(geburtsdatum ?? "");
+  const h = /^(\d{4})-(\d{2})-(\d{2})$/.exec(heute);
+  if (!g || !h) return false;
+  const jahr = Number(g[1]) + 18;
+  // Wie Postgres: der 29. Februar plus 18 Jahre ist in einem Gemeinjahr der 28.
+  const schalt = (jahr % 4 === 0 && jahr % 100 !== 0) || jahr % 400 === 0;
+  const tag = g[2] === "02" && g[3] === "29" && !schalt ? "28" : g[3];
+  return heute < `${String(jahr).padStart(4, "0")}-${g[2]}-${tag}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -255,8 +286,6 @@ export interface AntragDublette {
 
 export interface AntragAktePerson {
   id: string;
-  ist_antragsteller: boolean;
-  wird_mitglied: boolean;
   person_id: string | null;
   vorname: string;
   nachname: string;
@@ -280,6 +309,10 @@ export interface AntragAktePerson {
   mitgliedschaft_id: string | null;
   angelegt_am: string;
   minderjaehrig: boolean;
+  /** Name der erziehungsberechtigten Person, nur bei Minderjährigen. */
+  erziehungsberechtigt_name: string | null;
+  /** Wann sie zugestimmt hat (mit dem Antrag). */
+  erziehungsberechtigt_zugestimmt_am: string | null;
   dubletten: AntragDublette[];
 }
 
@@ -294,7 +327,8 @@ export interface AntragAkte {
     spam_am: string | null;
     offen: boolean;
   };
-  personen: AntragAktePerson[];
+  /** Die eine Person des Antrags; null nur bei einer kaputten Antwort. */
+  person: AntragAktePerson | null;
 }
 
 function dubletteLesen(o: Objekt): AntragDublette {
@@ -311,9 +345,6 @@ function dubletteLesen(o: Objekt): AntragDublette {
 function antragAktePersonLesen(o: Objekt): AntragAktePerson {
   return {
     id: text(o.id),
-    ist_antragsteller: wahr(o.ist_antragsteller),
-    // Ohne Angabe wird die Person Mitglied, wie in der Tabelle.
-    wird_mitglied: o.wird_mitglied !== false,
     person_id: textOderNull(o.person_id),
     vorname: text(o.vorname),
     nachname: text(o.nachname),
@@ -337,6 +368,8 @@ function antragAktePersonLesen(o: Objekt): AntragAktePerson {
     mitgliedschaft_id: textOderNull(o.mitgliedschaft_id),
     angelegt_am: text(o.angelegt_am),
     minderjaehrig: wahr(o.minderjaehrig),
+    erziehungsberechtigt_name: textOderNull(o.erziehungsberechtigt_name),
+    erziehungsberechtigt_zugestimmt_am: textOderNull(o.erziehungsberechtigt_zugestimmt_am),
     dubletten: objektListe(o.dubletten, dubletteLesen),
   };
 }
@@ -356,7 +389,7 @@ export function antragAkteLesen(json: unknown): AntragAkte {
       spam_am: textOderNull(a.spam_am),
       offen: wahr(a.offen),
     },
-    personen: objektListe(o.personen, antragAktePersonLesen),
+    person: objektOderNull(o.person, antragAktePersonLesen),
   };
 }
 
@@ -392,7 +425,6 @@ export interface AktePerson {
   onboarding_abgeschlossen_am: string | null;
   gesperrt_am: string | null;
   gesperrt_von: string | null;
-  zugang_pausiert_am: string | null;
   geloescht_am: string | null;
   herkunft: Enums<"herkunft"> | string;
   angelegt_am: string;
@@ -423,25 +455,12 @@ export interface AkteRolle {
   erteilt_von: string | null;
 }
 
-export interface AkteVertretung {
-  id: string;
-  vertreter_id: string;
-  vertreter_name: string;
-  vertretene_id: string;
-  vertretene_name: string;
-  art: Enums<"vertretungsart"> | string;
-  gueltig_bis: string | null;
-  beendet_am: string | null;
-  gueltig: boolean;
-}
-
 export interface PersonAkte {
   person: AktePerson;
   minderjaehrig: boolean;
   mitglied: boolean;
   mitgliedschaften: AkteMitgliedschaft[];
   rollen: AkteRolle[];
-  vertretungen: AkteVertretung[];
 }
 
 function aktePersonLesen(o: Objekt): AktePerson {
@@ -472,7 +491,6 @@ function aktePersonLesen(o: Objekt): AktePerson {
     onboarding_abgeschlossen_am: textOderNull(o.onboarding_abgeschlossen_am),
     gesperrt_am: textOderNull(o.gesperrt_am),
     gesperrt_von: textOderNull(o.gesperrt_von),
-    zugang_pausiert_am: textOderNull(o.zugang_pausiert_am),
     geloescht_am: textOderNull(o.geloescht_am),
     herkunft: text(o.herkunft),
     angelegt_am: text(o.angelegt_am),
@@ -504,20 +522,6 @@ function akteRolleLesen(o: Objekt): AkteRolle {
   return { rolle: text(o.rolle), erteilt_am: textOderNull(o.erteilt_am), erteilt_von: textOderNull(o.erteilt_von) };
 }
 
-function akteVertretungLesen(o: Objekt): AkteVertretung {
-  return {
-    id: text(o.id),
-    vertreter_id: text(o.vertreter_id),
-    vertreter_name: text(o.vertreter_name),
-    vertretene_id: text(o.vertretene_id),
-    vertretene_name: text(o.vertretene_name),
-    art: text(o.art),
-    gueltig_bis: textOderNull(o.gueltig_bis),
-    beendet_am: textOderNull(o.beendet_am),
-    gueltig: wahr(o.gueltig),
-  };
-}
-
 const LEERE_PERSON = aktePersonLesen({});
 
 /** Antwort von person_akte(p_person_id). Wirft nie. */
@@ -529,7 +533,6 @@ export function personAkteLesen(json: unknown): PersonAkte {
     mitglied: wahr(o.mitglied),
     mitgliedschaften: objektListe(o.mitgliedschaften, akteMitgliedschaftLesen),
     rollen: objektListe(o.rollen, akteRolleLesen),
-    vertretungen: objektListe(o.vertretungen, akteVertretungLesen),
   };
 }
 
@@ -538,17 +541,13 @@ export function personAkteLesen(json: unknown): PersonAkte {
 // ---------------------------------------------------------------------------
 
 /**
- * Aus den Zeilen von antragsperson_annehmen die Personen, die jetzt einen
- * Zugang brauchen (Spalte `einladen`), ohne Doppelte, in der Reihenfolge der
- * Zeilen. Das gibt der Client danach an member-login (`einladen`).
+ * Wen der Client nach der Annahme über member-login einlädt (`einladen`):
+ * die Person der ersten Zeile, wenn `einladen` wahr ist, sonst niemanden.
+ * Wirft nie.
  */
-export function einladenNachAnnahme(zeilen: unknown): string[] {
-  if (!Array.isArray(zeilen)) return [];
-  const ids = new Set<string>();
-  for (const z of zeilen) {
-    const liste = objekt(z).einladen;
-    if (!Array.isArray(liste)) continue;
-    for (const id of liste) if (typeof id === "string" && id !== "") ids.add(id);
-  }
-  return [...ids];
+export function einladenNachAnnahme(zeilen: unknown): string | null {
+  const z = Array.isArray(zeilen) ? objekt(zeilen[0]) : objekt(zeilen);
+  if (z.einladen !== true) return null;
+  const id = textOderNull(z.person_id);
+  return id || null;
 }

@@ -8,29 +8,25 @@
     "aenderung": {
       "wert": {
         "alt": null,
-        "neu": [
-          "plaetze_buchen",
-          "getraenke",
-          "veranstaltungen"
-        ]
+        "neu": 30
       },
       "schluessel": {
         "alt": null,
-        "neu": "minderjaehrige.erlaubt"
+        "neu": "antrag.spam_tage"
       },
       "bezeichnung": {
         "alt": null,
-        "neu": "Was Minderjährige selbst dürfen"
+        "neu": "Spam löschen nach Tagen"
       }
     },
     "ereignis": null,
     "kennung": {
-      "schluessel": "minderjaehrige.erlaubt",
-      "bezeichnung": "Was Minderjährige selbst dürfen"
+      "schluessel": "antrag.spam_tage",
+      "bezeichnung": "Spam löschen nach Tagen"
     },
     "gehandelt_von": null,
     "gehandelt_als": null,
-    "geaendert_am": "2026-12-09T18:45:25.111069+00:00"
+    "geaendert_am": "2026-12-18T15:34:52.611325+00:00"
   },
   {
     "id": 7,
@@ -345,7 +341,7 @@
       },
       "angelegt_am": {
         "alt": null,
-        "neu": "2026-12-09T18:45:25.94564+00:00"
+        "neu": "2026-12-18T15:34:53.653033+00:00"
       },
       "gesperrt_am": {
         "alt": null,
@@ -371,10 +367,6 @@
         "alt": null,
         "neu": null
       },
-      "eingeladen_am": {
-        "alt": null,
-        "neu": "2026-12-09T18:45:25.94564+00:00"
-      },
       "importiert_am": {
         "alt": null,
         "neu": null
@@ -391,10 +383,6 @@
         "alt": null,
         "neu": null
       },
-      "zugang_pausiert_am": {
-        "alt": null,
-        "neu": null
-      },
       "loesch_erinnerung_am": {
         "alt": null,
         "neu": null
@@ -403,17 +391,13 @@
         "alt": null,
         "neu": null
       },
-      "volljaehrig_gemeldet_am": {
-        "alt": null,
-        "neu": null
-      },
       "onboarding_stammdaten_am": {
         "alt": null,
-        "neu": "2026-12-09T18:45:25.94564+00:00"
+        "neu": "2026-12-18T15:34:53.653033+00:00"
       },
       "onboarding_abgeschlossen_am": {
         "alt": null,
-        "neu": "2026-12-09T18:45:25.94564+00:00"
+        "neu": "2026-12-18T15:34:53.653033+00:00"
       }
     },
     "ereignis": null,
@@ -423,7 +407,7 @@
     },
     "gehandelt_von": null,
     "gehandelt_als": null,
-    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
+    "geaendert_am": "2026-12-18T15:34:53.653033+00:00"
   },
   {
     "id": 113,
@@ -581,59 +565,6 @@
     "ereignis": null,
     "kennung": {
       "rolle": "vorstand"
-    },
-    "gehandelt_von": null,
-    "gehandelt_als": null,
-    "geaendert_am": "2026-12-09T18:45:25.94564+00:00"
-  },
-  {
-    "id": 128,
-    "tabelle": "vertretungen",
-    "zeile_id": "f056cff4-2bc1-40b2-85a4-a427996cd3bd",
-    "betrifft_id": "00000000-0000-4000-a000-000000000008",
-    "aktion": "angelegt",
-    "aenderung": {
-      "id": {
-        "alt": null,
-        "neu": "f056cff4-2bc1-40b2-85a4-a427996cd3bd"
-      },
-      "art": {
-        "alt": null,
-        "neu": "erziehungsberechtigt"
-      },
-      "beendet_am": {
-        "alt": null,
-        "neu": null
-      },
-      "angelegt_am": {
-        "alt": null,
-        "neu": "2026-12-09T18:45:25.94564+00:00"
-      },
-      "beendet_von": {
-        "alt": null,
-        "neu": null
-      },
-      "gueltig_bis": {
-        "alt": null,
-        "neu": "2031-05-10"
-      },
-      "angelegt_von": {
-        "alt": null,
-        "neu": "00000000-0000-4000-a000-000000000001"
-      },
-      "vertreter_id": {
-        "alt": null,
-        "neu": "00000000-0000-4000-a000-000000000007"
-      },
-      "vertretene_id": {
-        "alt": null,
-        "neu": "00000000-0000-4000-a000-000000000008"
-      }
-    },
-    "ereignis": null,
-    "kennung": {
-      "gueltig_bis": "2031-05-10",
-      "vertreter_id": "00000000-0000-4000-a000-000000000007"
     },
     "gehandelt_von": null,
     "gehandelt_als": null,

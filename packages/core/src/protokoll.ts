@@ -38,7 +38,7 @@ export const PROTOKOLL_BEREICHE: Record<ProtokollBereich, { titel: string; tabel
   mitglieder: {
     titel: "Mitglieder",
     tabellen: [
-      "personen", "mitgliedschaften", "rollen", "vertretungen", "beitragszuordnungen", "beitragsgemeinschaften",
+      "personen", "mitgliedschaften", "rollen", "beitragszuordnungen", "beitragsgemeinschaften",
       "bankverbindungen", "mandate", "merkmale", "notizen", "zustimmungen", "mitgliedsantraege", "antragspersonen",
     ],
   },
@@ -166,8 +166,6 @@ function gegenstand(tabelle: string, k: Werte, namen: Namen): string {
       return verbinde("Mitgliedschaft", text(k.nummer));
     case "rollen":
       return verbinde("Rolle", zitat(k.rolle ? rollenLabel(text(k.rolle)) : ""));
-    case "vertretungen":
-      return verbinde("Vertretung", name(k.vertreter_id) ? `durch ${name(k.vertreter_id)}` : "");
     case "rechtstexte":
       return verbinde("Rechtstext", zitat(text(k.titel) || text(k.code)), k.fassung ? `(Fassung ${text(k.fassung)})` : "");
     case "zustimmungen":
@@ -277,9 +275,6 @@ function verb(tabelle: string, aktion: string, a: Werte): string {
     case "antragspersonen":
       if (neu("stand") === "angenommen") return "angenommen";
       if (neu("stand") === "abgelehnt") return "abgelehnt";
-      break;
-    case "vertretungen":
-      if (hat("beendet_am") && neu("beendet_am")) return "beendet";
       break;
     case "rueckmeldungen":
       if (hat("entfernt_am") && neu("entfernt_am")) return "entfernt";
@@ -470,8 +465,9 @@ export function protokollVorgang(e: ProtokollEintrag, namen: Namen = KEINE_NAMEN
 /**
  * Wer gehandelt hat: die Person (gehandelt_von). Ohne Person steht das
  * Konto da, mit dem gehandelt wurde (gehandelt_als, etwa die Theke), ohne
- * beides die App. Fuer wen gehandelt wurde, steht in betrifft_id; das nennt
- * protokollVorgang ("… für Kai Elternteil angelegt").
+ * beides die App. Betrifft der Eintrag eine andere Person (die Verwaltung
+ * bucht etwa für ein Mitglied), nennt protokollVorgang sie ("… für Kai
+ * Elternteil angelegt").
  */
 export function protokollHandelnde(e: Pick<ProtokollEintrag, "gehandelt_von" | "gehandelt_als">, namen: Namen = KEINE_NAMEN): string {
   if (e.gehandelt_von) return namen(e.gehandelt_von) ?? "Eine Person";

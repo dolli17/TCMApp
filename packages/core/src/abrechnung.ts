@@ -3,8 +3,6 @@
  * Person und der Personen, fuer die sie zahlt (Teil 4, Abschnitt 8.1).
  *
  * Die Leser machen aus den Antworten in jsonb feste Typen (Teil 9, Regel 5).
- * Welcher Kopf zu welchem Aufruf gehoert, steht in ich.ts: mein_beitrag und
- * meine_forderungen nehmen abrechnungKopf, alle anderen handelnKopf.
  *
  * Eine gescheiterte Abfrage ist nicht "nichts offen" (B14) - und auch keine
  * Teilsumme: Schlaegt eine der beiden Quellen fehl, zeigt das Konto weder

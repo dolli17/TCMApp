@@ -2018,14 +2018,8 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
   position: static; opacity: 1; width: 9em; min-height: var(--size-zeile); color: inherit;
 }
 .regeln-karte .satz p > :is(.stepper, .kapsel-feld, .satz-feld, .satz-wahl, .satz-euro) { vertical-align: middle; margin: 0 4px; }
-.einstellungen-inhalt .einstellung.liste .rechte-liste {
-  grid-column: 1; grid-row: 3; margin-top: var(--space-s);
-}
-.einstellungen-inhalt :is(.rechte-liste, .benachrichtigungs-matrix) label.schalter {
+.einstellungen-inhalt .benachrichtigungs-matrix label.schalter {
   display: flex; align-items: center; justify-content: center; margin: 0; min-height: var(--size-zeile); cursor: pointer;
-}
-.einstellungen-inhalt .rechte-liste label.schalter {
-  flex-direction: row-reverse; justify-content: space-between; gap: var(--space-m);
 }
 .einstellungen-inhalt .benachrichtigungs-matrix td { padding-block: 0; }
 .einstellungen-karte .knopf.leise.klein {
@@ -2527,11 +2521,9 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .einstellungen-inhalt .feld-einheit { display: flex; align-items: center; gap: 8px; }
 .einstellungen-inhalt .feld-einheit input { flex: 1; min-width: 0; height: 40px; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; font-size: 15px; text-align: left !important; }
 .einstellungen-inhalt .feld-einheit span { font-size: 14px; color: var(--muted); white-space: nowrap; }
-.einstellungen-inhalt .einstellung.liste { grid-template-columns: 1fr !important; }
 /* Schalter wie im Board (VwLastschrift): 44 × 26, an blau, aus grau */
 .einstellungen-inhalt .schalter-zeile .titel { cursor: pointer; }
 .einstellungen-inhalt .schalter-platz { grid-column: 2; grid-row: 1 / span 2; justify-self: end; display: flex; align-items: center; }
-.einstellungen-inhalt .einstellung.liste .haken-raster { grid-column: 1; grid-row: 3; margin-top: 10px; }
 .ungespeichert-leiste[hidden] { display: none !important; }
 .ungespeichert-leiste {
   position: sticky; bottom: 20px; z-index: 30; display: flex; align-items: center; gap: 10px; margin: 0 12px 12px; padding: 10px 10px 10px 22px;

@@ -26,13 +26,11 @@ function auffrischen() {
 /**
  * Die Eingaben einer Karte als Werte je Schlüssel, wie der Kern sie prüft.
  *
- * Die Felder kommen in fünf Formen (EinstellungsGruppe, BuchungsRegeln):
- * `wert:` als Text, `euro:` als Eurobetrag für einen Wert in Cent,
- * `schalter:` als Marke für Ja/Nein (angehakt kommt dazu `an:`) und `liste:`
- * als Marke für eine Liste, deren angehakte Werte als `art:` kommen – ein
- * leeres Häkchenfeld schickt sonst gar nichts. `kommas:` ist eine freie
- * Liste, durch Kommas getrennt. Was sich geändert hat und welche Art ein
- * Wert hat, steht in der Tabelle.
+ * Die Felder kommen in drei Formen (EinstellungsGruppe, BuchungsRegeln):
+ * `wert:` als Text, `euro:` als Eurobetrag für einen Wert in Cent und
+ * `schalter:` als Marke für Ja/Nein (angehakt kommt dazu `an:`) – ein
+ * leeres Häkchenfeld schickt sonst gar nichts. Was sich geändert hat und
+ * welche Art ein Wert hat, steht in der Tabelle.
  */
 function eingabenAus(formData: FormData): Record<string, EinstellungsEingabeWert> {
   const eingaben: Record<string, EinstellungsEingabeWert> = {};
@@ -43,12 +41,6 @@ function eingabenAus(formData: FormData): Record<string, EinstellungsEingabeWert
     else if (feld.startsWith("schalter:")) {
       const schluessel = feld.slice("schalter:".length);
       eingaben[schluessel] = formData.has(`an:${schluessel}`);
-    } else if (feld.startsWith("liste:")) {
-      const schluessel = feld.slice("liste:".length);
-      eingaben[schluessel] = formData.getAll(`art:${schluessel}`).map(String);
-    } else if (feld.startsWith("kommas:")) {
-      // Eine freie Liste ohne feste Werte, durch Kommas getrennt
-      eingaben[feld.slice("kommas:".length)] = wert.split(",").map((t) => t.trim()).filter(Boolean);
     }
   }
   return eingaben;

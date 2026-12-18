@@ -36,41 +36,8 @@ const onboardingSchritteFaelle: GoldenEingabe[] = [
   },
 ];
 
-// wartetAufElternteil (TCM-111, onboarding.test.ts): Wann ein Kind statt der
-// Schritte den Hinweis „Dein Elternteil richtet dein Konto ein“ sieht.
 const IDA = "00000000-0000-4000-a000-000000000014";
 const EVA = "00000000-0000-4000-a000-000000000007";
-const VORGABE = ["plaetze_buchen", "getraenke", "veranstaltungen"];
-const ida = (o: Record<string, unknown> = {}) => ({
-  person_id: IDA, minderjaehrig: true, abgeschlossen_am: null,
-  offene_rechtstexte: ["beitragsordnung", "datenschutz", "satzung"], ...o,
-});
-const wartetAufElternteilFaelle: GoldenEingabe[] = [
-  { name: "Kind, Einstellung wie ausgeliefert", input: { onboarding: ida(), angemeldetePersonId: IDA, erlaubt: VORGABE } },
-  { name: "Einstellung nicht lesbar", input: { onboarding: ida(), angemeldetePersonId: IDA, erlaubt: [] } },
-  {
-    name: "darf Daten aendern und Einwilligungen geben",
-    input: { onboarding: ida(), angemeldetePersonId: IDA, erlaubt: [...VORGABE, "daten_aendern", "einwilligungen"] },
-  },
-  {
-    name: "darf Daten aendern, Rechtstexte offen",
-    input: { onboarding: ida(), angemeldetePersonId: IDA, erlaubt: ["daten_aendern"] },
-  },
-  {
-    name: "darf Daten aendern, keine Rechtstexte offen",
-    input: { onboarding: ida({ offene_rechtstexte: [] }), angemeldetePersonId: IDA, erlaubt: ["daten_aendern"] },
-  },
-  {
-    name: "nur Einwilligungen erlaubt",
-    input: { onboarding: ida({ offene_rechtstexte: [] }), angemeldetePersonId: IDA, erlaubt: ["einwilligungen"] },
-  },
-  {
-    name: "Onboarding abgeschlossen",
-    input: { onboarding: ida({ abgeschlossen_am: "2026-12-15T10:00:00Z" }), angemeldetePersonId: IDA, erlaubt: [] },
-  },
-  { name: "volljaehrig", input: { onboarding: ida({ minderjaehrig: false }), angemeldetePersonId: IDA, erlaubt: [] } },
-  { name: "Elternteil richtet das Konto des Kindes ein", input: { onboarding: ida(), angemeldetePersonId: EVA, erlaubt: [] } },
-];
 
 const zeile = (z: Record<string, unknown>) => ({
   jahr: 2026, soll: 10, ist: 4, fehlend: 6, abgerechnet: false, betrag_cent: 9000, forderung_id: null, ...z,
@@ -203,6 +170,5 @@ export const faelle: Record<string, GoldenEingabe[]> = {
   zahlerWechselText: zahlerWechselTextFaelle,
   merkmalBeschreibung: merkmalBeschreibungFaelle,
   onboardingSchritte: onboardingSchritteFaelle,
-  wartetAufElternteil: wartetAufElternteilFaelle,
   arbeitsdienstText: arbeitsdienstTextFaelle,
 };

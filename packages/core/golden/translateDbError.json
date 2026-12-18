@@ -29,15 +29,6 @@
     "output": "Diese nuLiga-ID ist schon vergeben."
   },
   {
-    "name": "Vertretung schon vergeben",
-    "input": {
-      "error": {
-        "message": "vertretungen_eine_je_person"
-      }
-    },
-    "output": "Diese Person wird bereits von jemand anderem vertreten."
-  },
-  {
     "name": "Doppelbelegung des Platzes am Ausschluss",
     "input": {
       "error": {
@@ -95,14 +86,14 @@
     "output": "Die letzte Person mit vollen Rechten kann die Rolle nicht abgeben."
   },
   {
-    "name": "Handeln abgelehnt wird durchgereicht",
+    "name": "Rechte fehlen: die Meldung wird durchgereicht",
     "input": {
       "error": {
-        "message": "Für diese Person darfst du nicht handeln.",
+        "message": "Das dürfen nur Vorstand und App Admin.",
         "code": "42501"
       }
     },
-    "output": "Für diese Person darfst du nicht handeln."
+    "output": "Das dürfen nur Vorstand und App Admin."
   },
   {
     "name": "Doppelbelegung einer Person wird durchgereicht",
