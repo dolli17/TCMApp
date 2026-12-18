@@ -2,8 +2,7 @@
  * Kuendigung und Konto loeschen (Teil 8; Apple-Regel 5.1.1(v))
  *
  * Portierung von packages/core/src/kontoloeschung.ts, wie
- * kern/Kontoloeschung.kt der Android-App. Zwei Wege im Konto; ein Elternteil
- * geht sie fuer sein Kind (Kopf x-tcm-person):
+ * kern/Kontoloeschung.kt der Android-App. Zwei Wege im Konto:
  *
  *   Kuendigung      kuendigen(p_grund) reicht sie ein, immer zum 31.12. Der
  *                   Vorstand bestaetigt; bis dahin nimmt die Person sie mit

@@ -6,12 +6,6 @@
  * Meldung kommt als Toast und die betroffene Belegung ist kurz
  * hervorgehoben (U16). Scheitert sie, bleibt das Blatt offen und der Grund
  * der Datenbank steht ueber dem Knopf.
- *
- * Ohne Umschalter (Entscheidung 13.12.2026): wer fuer wen bucht, waehlt das
- * Blatt ("Buchen für", vorbelegt mit der eigenen Person). Der Plan zeigt die
- * Spiele der Kinder wie eigene, mit ihrem Namen (IchLogik.kreisSicht); jede
- * Aktion an so einem Spiel laeuft mit dem Kopf des Kindes (fuerVon). Wie
- * PlaetzeModell.kt in Android.
  */
 
 import Foundation
@@ -84,9 +78,7 @@ struct ToastMeldung: Equatable, Identifiable {
 
 @MainActor @Observable
 final class PlaetzeModell {
-    /// Die Aufrufe ohne Kopf; fuer wen gehandelt wird, sagt jede Aktion selbst (daten(fuer:)).
-    @ObservationIgnored private let rpcQuelle: @MainActor () -> Rpc
-    var daten: Platzdaten { Platzdaten(rpcQuelle()) }
+    let daten: Platzdaten
 
     var datum = Zeit.berlinDay(Date())
     var auswahl: Auswahl?
@@ -99,18 +91,7 @@ final class PlaetzeModell {
     var kontingent = Kontingent.leer
     var einstellungen: Buchungsregeln?
     var darfPlaetze = false
-    /// Die eigene Person ("Du"); fuer die Spiele der Kinder steht ihr Name in fuerJe.
     var meineId: String?
-    var meinName: MeinName?
-    var ich: Ich?
-    /// Wer buchen kann, die eigene Person zuerst (IchLogik.buchbarePersonen).
-    var personen: [IchPerson] = []
-    /// Aus wessen Sicht der Tagesplan geladen ist: vorbelegtePerson, sonst niemand.
-    var planPersonId: String?
-    /// Kontingent je buchbarer Person.
-    var kontingente: [String: Kontingent] = [:]
-    /// Spiele, an denen ein Kind beteiligt ist und man selbst nicht: fuer wen man dort handelt.
-    var fuerJe: [String: IchLogik.FuerPerson] = [:]
 
     var fenster: Fenster?
     var fensterFehler: String?
@@ -131,8 +112,8 @@ final class PlaetzeModell {
     @ObservationIgnored private var letztesNachladen: Date?
     @ObservationIgnored private var nachladenWartet = false
 
-    init(rpc: @escaping @MainActor () -> Rpc) {
-        rpcQuelle = rpc
+    init(_ rpc: Rpc) {
+        daten = Platzdaten(rpc)
     }
 
     // MARK: - Einstellungen
@@ -157,59 +138,33 @@ final class PlaetzeModell {
         let tag = tag ?? datum
         if !still { laedt = true }
         let d = daten
-        do {
-            // Erst ich(): davon haengt ab, aus wessen Sicht geladen wird (tagesplan,
-            // plaetze_aktiv, Regeln, Arten und Verzeichnis verlangen eine
-            // Mitgliedschaft der handelnden Person) und wessen Kontingent zaehlt.
-            let i = try await d.ich()
-            let buchbar = IchLogik.buchbarePersonen(i)
-            let planPerson = IchLogik.vorbelegtePerson(i)
-            let selbst = i.person?.id
-            guard let planDaten = d.fuer(planPerson?.id == selbst ? nil : planPerson?.id, ich: i) else {
-                throw Meldung(text: Platzdaten.nichtErlaubt)
-            }
-            async let p = planDaten.start.plaetze()
-            async let e = planDaten.start.buchungsregeln()
-            async let a = planDaten.start.buchungsarten()
-            async let ba = planDaten.sperrarten()
-            async let v = planDaten.verzeichnis()
-            async let b = planDaten.start.tagesplan(tag)
-            let kont = try await Self.kontingente(d, ich: i, personen: buchbar)
-            let werte = try await (p, b, e, a, ba, v)
-            // Inzwischen auf einen anderen Tag gewechselt: diese Antwort gilt nicht mehr.
-            guard tag == datum else { return }
-            (plaetze, einstellungen, arten, blockungsarten, verzeichnis) = (werte.0, werte.2, werte.3, werte.4, werte.5)
-            ich = i
-            personen = buchbar
-            planPersonId = planPerson?.id
-            kontingente = kont
-            kontingent = planPerson.flatMap { kont[$0.id] } ?? .leer
-            let kreis = Self.kreisPlan(i, werte.1)
-            belegung = kreis.plan
-            fuerJe = kreis.fuer
-            darfPlaetze = i.platzRechte
-            meineId = selbst
-            meinName = i.name
-            geladenFuer = tag
-            ladeFehler = nil
-        } catch {
-            if tag == datum { ladeFehler = Meldung.aus(error).text }
+        // Ohne `async let`: mehrere davon brechen im optimierten Build ab (Daten/Gleichzeitig.swift, TCM-107).
+        let (p, b, e, a, ba, v, i, k) = await gleichzeitig(
+            { await Abschnitt.von { try await d.start.plaetze() } },
+            { await Abschnitt.von { try await d.start.tagesplan(tag) } },
+            { await Abschnitt.von { try await d.start.buchungsregeln() } },
+            { await Abschnitt.von { try await d.start.buchungsarten() } },
+            { await Abschnitt.von { try await d.sperrarten() } },
+            { await Abschnitt.von { try await d.verzeichnis() } },
+            { await Abschnitt.von { try await d.ich() } },
+            { await Abschnitt.von { try await d.kontingent() } }
+        )
+        // Inzwischen auf einen anderen Tag gewechselt: diese Antwort gilt nicht mehr.
+        guard tag == datum else { return }
+        laedt = false
+        guard let pw = p.wert, let bw = b.wert, let ew = e.wert, let aw = a.wert,
+              let baw = ba.wert, let vw = v.wert, let iw = i.wert, let kw = k.wert
+        else {
+            ladeFehler = [p.fehler, b.fehler, e.fehler, a.fehler, ba.fehler, v.fehler, i.fehler, k.fehler]
+                .compactMap { $0 }.first
+            return
         }
-        if tag == datum { laedt = false }
-    }
-
-    /// mein_kontingent je buchbarer Person, die eigene ohne Kopf.
-    nonisolated private static func kontingente(_ d: Platzdaten, ich: Ich, personen: [IchPerson]) async throws -> [String: Kontingent] {
-        try await withThrowingTaskGroup(of: (String, Kontingent).self) { gruppe in
-            for person in personen {
-                let fuer = person.id == ich.person?.id ? nil : person.id
-                guard let pd = d.fuer(fuer, ich: ich) else { continue }
-                gruppe.addTask { (person.id, try await pd.kontingent()) }
-            }
-            var alle: [String: Kontingent] = [:]
-            for try await (id, k) in gruppe { alle[id] = k }
-            return alle
-        }
+        (plaetze, belegung, einstellungen, arten, blockungsarten, verzeichnis) = (pw, bw, ew, aw, baw, vw)
+        kontingent = kw
+        darfPlaetze = iw.platzRechte
+        meineId = iw.person?.id
+        geladenFuer = tag
+        ladeFehler = nil
     }
 
     /// Herunterziehen laedt nach, ohne den Plan gegen einen Ladekreis zu tauschen.
@@ -273,31 +228,9 @@ final class PlaetzeModell {
 
     func oeffnebar(_ b: TagesBelegung) -> Bool { PlaetzeLogik.oeffnebar(b, darfPlaetze: darfPlaetze) }
 
-    /// Ausgeschoepft erst, wenn niemand mehr buchen kann, fuer den man bucht.
-    var kontingentAus: Bool {
-        guard !personen.isEmpty else { return PlaetzeLogik.kontingentAus(kontingent) }
-        return personen.allSatisfy { PlaetzeLogik.kontingentAus(kontingente[$0.id] ?? .leer) }
-    }
-
-    /// Fuer wen man an einer Belegung handelt: das Kind aus fuerJe, sonst man selbst (nil).
-    func fuerVon(_ belegungId: String) -> String? { fuerJe[belegungId]?.personId }
-
-    /// "Ich" oder der Vorname, wie unter "Buchen für".
-    func fuerText(_ person: IchPerson) -> String { ich.map { IchLogik.fuerText($0, person) } ?? person.vorname }
-
-    /// Vorname der Person, deren Kontingent oben steht, wenn man es nicht selbst ist.
-    var kontingentVon: String? {
-        personen.first { $0.id == planPersonId }.flatMap { $0.id == meineId ? nil : $0.vorname }
-    }
-
-    /// Die Daten fuer eine Person; nil, wenn man fuer sie nicht handeln darf. Die eigene laeuft ohne Kopf.
-    func daten(fuer personId: String?) -> Platzdaten? {
-        daten.fuer(personId == meineId ? nil : personId, ich: ich)
-    }
-
     func buchenAuf(_ platz: AktiverPlatz, minute: Int) {
-        if kontingentAus {
-            meldung = ToastMeldung(ok: false, text: PlaetzeLogik.kontingentAusText(von: kontingentVon))
+        if PlaetzeLogik.kontingentAus(kontingent) {
+            meldung = ToastMeldung(ok: false, text: PlaetzeLogik.kontingentAusText)
             return
         }
         let stunde = PlaetzeLogik.stunde(von: minute, oeffnung: oeffnung, anzeige: anzeige)
@@ -337,12 +270,6 @@ final class PlaetzeModell {
 
     // MARK: - Aktionen
 
-    /// Eine Aktion fuer eine Person; darf man fuer sie nicht handeln, kommt kein Aufruf.
-    private func mitLauf(fuer personId: String?, _ arbeit: (Platzdaten) async -> PlatzErgebnis) async -> PlatzErgebnis {
-        guard let d = daten(fuer: personId) else { return PlatzErgebnis(ok: false, meldung: Platzdaten.nichtErlaubt) }
-        return await mitLauf { await arbeit(d) }
-    }
-
     private func mitLauf(_ arbeit: () async -> PlatzErgebnis) async -> PlatzErgebnis {
         laeuft = true
         defer { laeuft = false }
@@ -375,10 +302,10 @@ final class PlaetzeModell {
     /// Der Zeitpunkt wird in Europe/Berlin gebildet, nicht in der Zeitzone des Telefons.
     func buchen(
         courtId: String, tag: String, start: Int, typ: String, mitglieder: [String], gaeste: [String], sucht: Bool,
-        filter: Suchfilter = .offen, bestaetigung: Gebucht? = nil, fuer: String? = nil
+        filter: Suchfilter = .offen, bestaetigung: Gebucht? = nil
     ) async {
         let beginn = Zeit.berlinTime(day: tag, minutes: start)
-        let r = await mitLauf(fuer: fuer) { daten in
+        let r = await mitLauf {
             await daten.bucheplatz(
                 courtId: courtId, beginn: beginn, typ: typ, mitspieler: mitglieder, gaeste: gaeste, sucheMitspieler: sucht,
                 filter: filter
@@ -406,14 +333,14 @@ final class PlaetzeModell {
 
     func speichern(_ id: String, mitglieder: [String], gaeste: [String]) async {
         await ergebnis(
-            await mitLauf(fuer: fuerVon(id)) { await $0.aendereMitspieler(bookingId: id, mitglieder: mitglieder, gaeste: gaeste) },
+            await mitLauf { await daten.aendereMitspieler(bookingId: id, mitglieder: mitglieder, gaeste: gaeste) },
             ziel: .buchung(id)
         )
     }
 
     func stornieren(_ id: String, grund: String) async {
         await ergebnis(
-            await mitLauf(fuer: fuerVon(id)) { await $0.storniereBuchung(id, grund: grund) },
+            await mitLauf { await daten.storniereBuchung(id, grund: grund) },
             erledigt: Erledigt(text: "Storniert", stil: .grau)
         )
     }
@@ -426,15 +353,11 @@ final class PlaetzeModell {
         await ergebnis(await mitLauf { await daten.hebeSperreAuf(id) })
     }
 
-    func ausschreiben(_ id: String, gesucht: Bool, filter: Suchfilter = .offen) async {
-        await ergebnis(await mitLauf(fuer: fuerVon(id)) { await $0.sucheMitspieler(id, gesucht: gesucht, filter: filter) }, ziel: .buchung(id))
-    }
-
     /// Den Filter einer laufenden Suche aendern - dieselbe RPC, eigene Meldung.
     func filterAendern(_ id: String, filter: Suchfilter) async {
         await ergebnis(
-            await mitLauf(fuer: fuerVon(id)) {
-                await $0.sucheMitspieler(id, gesucht: true, filter: filter, erfolg: PlaetzeLogik.filterGespeichert(filter))
+            await mitLauf {
+                await daten.sucheMitspieler(id, gesucht: true, filter: filter, erfolg: PlaetzeLogik.filterGespeichert(filter))
             },
             ziel: .buchung(id)
         )
@@ -448,7 +371,7 @@ final class PlaetzeModell {
     func bearbeitungSpeichern(
         _ id: String, mitspieler: (mitglieder: [String], gaeste: [String])?, suche: (gesucht: Bool, filter: Suchfilter)?
     ) async {
-        let r = await mitLauf(fuer: fuerVon(id)) { daten in
+        let r = await mitLauf {
             var letztes = PlatzErgebnis(ok: true, meldung: "Gespeichert.")
             if let mitspieler {
                 letztes = await daten.aendereMitspieler(bookingId: id, mitglieder: mitspieler.mitglieder, gaeste: mitspieler.gaeste)
@@ -462,13 +385,11 @@ final class PlaetzeModell {
         await ergebnis(r, ziel: .buchung(id))
     }
 
-    /// Mitspielen, fuer sich oder ("Mitspielen für") ein Kind.
-    func beitreten(_ id: String, fuer: String? = nil) async {
-        let kind = personen.first { $0.id == fuer && $0.id != meineId }
+    func beitreten(_ id: String) async {
         await ergebnis(
-            await mitLauf(fuer: kind?.id) { await $0.spieleMit(id, erfolg: kind == nil ? nil : "Eingetragen. Viel Spaß!") },
+            await mitLauf { await daten.spieleMit(id) },
             ziel: .buchung(id),
-            erledigt: Erledigt(text: kind.map { "\($0.vorname) ist dabei" } ?? "Du bist dabei", stil: .gelb)
+            erledigt: Erledigt(text: "Du bist dabei", stil: .gelb)
         )
     }
 
@@ -517,27 +438,6 @@ final class PlaetzeModell {
 
     /// Belegung eines anderen Tages, fuer das Umsetzen dorthin.
     func tagesplan(_ tag: String) async throws -> [TagesBelegung] {
-        guard let d = daten(fuer: planPersonId) else { throw Meldung(text: Platzdaten.nichtErlaubt) }
-        return try await d.start.tagesplan(tag)
-    }
-
-    /**
-     * Der Plan aus Sicht des Kreises: ist_eigene und bin_dabei aus kreisSicht
-     * (tagesplan rechnet sie nur fuer eine Person), dazu je Spiel eines
-     * Kindes, fuer wen man dort handelt.
-     */
-    nonisolated static func kreisPlan(_ ich: Ich?, _ plan: [TagesBelegung]) -> (plan: [TagesBelegung], fuer: [String: IchLogik.FuerPerson]) {
-        guard let ich else { return (plan, [:]) }
-        var fuer: [String: IchLogik.FuerPerson] = [:]
-        let neu = plan.map { b -> TagesBelegung in
-            guard b.sorte == "buchung" else { return b }
-            let sicht = IchLogik.kreisSicht(ich, b.bucherId, b.spielerIds?.compactMap { $0 })
-            if let f = sicht.fuer { fuer[b.belegungId] = f }
-            var c = b
-            c.istEigene = sicht.istEigene
-            c.binDabei = sicht.binDabei
-            return c
-        }
-        return (neu, fuer)
+        try await daten.start.tagesplan(tag)
     }
 }

@@ -72,7 +72,7 @@ struct NachrichtenBildschirm: View {
             laedt = false
             aktualisiert = false
         }
-        let daten = Startdaten(sitzung.rpcOhneWahl)
+        let daten = Startdaten(sitzung.rpc)
         do {
             let liste = try await daten.benachrichtigungen()
             nachrichten = liste

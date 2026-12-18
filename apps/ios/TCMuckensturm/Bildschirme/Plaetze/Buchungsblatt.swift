@@ -185,16 +185,15 @@ private struct Eingabe: View {
  * Optionen als gleich breite Pillen im Raster ("17:00 | 17:30"): gewaehlt
  * hellblau mit blauer Linie, sonst weiss mit Linie, nicht waehlbar grau.
  */
-struct Segmente<Wert: Hashable>: View {
+private struct Segmente<Wert: Hashable>: View {
     let beschriftung: String
     let optionen: [(wert: Wert, label: String, aus: Bool)]
     @Binding var wert: Wert
-    /// Spalten des Rasters; ohne Angabe alle nebeneinander, hoechstens vier.
-    var spalten: Int?
-    var hoehe: CGFloat = 48
+    private let hoehe: CGFloat = 40
 
     var body: some View {
-        let n = max(1, spalten ?? min(optionen.count, 4))
+        // Alle nebeneinander, hoechstens vier.
+        let n = max(1, min(optionen.count, 4))
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: n), spacing: 8) {
             ForEach(optionen, id: \.wert) { o in
                 let aktiv = o.wert == wert
@@ -249,8 +248,7 @@ private struct NurFuer: View {
             Segmente(
                 beschriftung: "Für wen",
                 optionen: SucheFuer.allCases.map { ($0, $0.label, false) },
-                wert: $filter.fuer,
-                hoehe: 40
+                wert: $filter.fuer
             )
             HStack(alignment: .top, spacing: 12) {
                 lkWahl("LK von", wert: filter.vonZehntel) { filter = filter.mitVon($0) }
@@ -578,8 +576,6 @@ private struct BuchenInhalt: View {
     @State private var suchen = false
     @State private var sperrenOffen = false
     @State private var suche = ""
-    /// "Buchen für": vorbelegt mit der eigenen Person (buchbarePersonen beginnt mit ihr).
-    @State private var fuer: String?
     @FocusState private var suchfokus: Bool
     @Environment(\.blattSchliessen) private var schliessen
 
@@ -593,12 +589,6 @@ private struct BuchenInhalt: View {
         self.kicker = kicker
         _start = State(initialValue: startzeiten.contains(vorgabe) ? vorgabe : (startzeiten.first ?? stunde))
         _art = State(initialValue: modell.arten.first?.schluessel ?? "einzel")
-        _fuer = State(initialValue: modell.personen.first?.id)
-    }
-
-    /// Die Person unter "Buchen für", wenn es nicht die eigene ist.
-    private var fuerKind: IchPerson? {
-        modell.personen.first { $0.id == fuer && $0.id != modell.meineId }
     }
 
     var body: some View {
@@ -647,7 +637,7 @@ private struct BuchenInhalt: View {
                 )
                 await m.buchen(
                     courtId: courtId, tag: tag, start: start, typ: art, mitglieder: mitglieder, gaeste: gaeste,
-                    sucht: sucht, filter: filter, bestaetigung: bestaetigung, fuer: fuerKind?.id
+                    sucht: sucht, filter: filter, bestaetigung: bestaetigung
                 )
             }
         }
@@ -682,21 +672,11 @@ private struct BuchenInhalt: View {
                     .listRowSeparator(.hidden)
                 }
 
-                // Nur wer fuer mehr als sich selbst buchen kann, sieht die Wahl.
-                if m.personen.count > 1 {
-                    FuerWahl(titel: "Buchen für", modell: m, wert: Binding(get: { fuer }, set: { neu in
-                        fuer = neu
-                        // Wer bucht, spielt ohnehin mit; als Mitspieler weist ihn die Datenbank ab.
-                        mitglieder.removeAll { $0 == neu }
-                    }))
-                }
-
                 Section {
                     Segmente(
                         beschriftung: "Beginn",
                         optionen: haelften.map { ($0, Zeit.minutesToTime($0), !startzeiten.contains($0)) },
-                        wert: $start,
-                        hoehe: 40
+                        wert: $start
                     )
                     .padding(.vertical, 4)
                     .listRowSeparator(.hidden)
@@ -794,9 +774,7 @@ private struct BuchenInhalt: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
                     GrossKnopf(
-                        titel: PlaetzeLogik.buchenKnopf(
-                            platzName, sucht: sucht, frei: maxWeitere - mitglieder.count - gaeste.count, fuer: fuerKind?.vorname
-                        ),
+                        titel: PlaetzeLogik.buchenKnopf(platzName, sucht: sucht, frei: maxWeitere - mitglieder.count - gaeste.count),
                         laeuft: m.laeuft, gesperrt: gesperrt, erledigt: m.erledigt
                     ) { buchen() }
                     .accessibilityHint(hinweis ?? "")
@@ -822,8 +800,7 @@ private struct BuchenInhalt: View {
 
     /// "Wer spielt mit?": Gewaehlte als Zeilen (wischen oder X entfernt), darunter das Suchfeld und "Gast hinzufügen".
     private func mitspielerAbschnitt(_ m: PlaetzeModell, maxWeitere: Int, umfang: String, hinweis: String?) -> some View {
-        // Wer bucht, steht schon im gelben Kreis: bucht man fuer ein Kind, ist es das Kind.
-        let verzeichnis = m.verzeichnis.filter { $0.id != (fuerKind?.id ?? m.meineId) }
+        let verzeichnis = m.verzeichnis.filter { $0.id != m.meineId }
         let voll = mitglieder.count + gaeste.count >= maxWeitere
         let gefunden = suche.trimmingCharacters(in: .whitespaces).isEmpty
             ? [] : PlaetzeLogik.treffer(suche, in: verzeichnis, ohne: mitglieder)
@@ -832,8 +809,7 @@ private struct BuchenInhalt: View {
             // Wie im Entwurf: alle Plaetze als Kreise nebeneinander, "Du" gelb, freie gestrichelt mit +.
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 14) {
-                    // Gelb wie "Du"; bucht man fuer ein Kind, mit seinen Initialen.
-                    SpielerKreis(art: .du, text: fuerKind.map { PlaetzeLogik.initialen($0.vorname, $0.nachname) } ?? "", name: "bucht")
+                    SpielerKreis(art: .du, name: "bucht")
                     ForEach(mitglieder, id: \.self) { id in
                         if let mg = verzeichnis.first(where: { $0.id == id }) {
                             SpielerKreis(text: PlaetzeLogik.initialen(mg.vorname, mg.nachname), name: mg.vorname ?? mg.name,
@@ -918,8 +894,6 @@ private struct PersonZeile: View {
     let kuerzel: String
     let name: String
     var zusatz: String?
-    /// Gelb wie "Du"; ohne Angabe, wenn das Kuerzel "Du" ist (auch ein Kind, fuer das man handelt).
-    var du: Bool?
     var weg: (() -> Void)?
     var wegLabel: String?
 
@@ -935,7 +909,7 @@ private struct PersonZeile: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(wegLabel ?? "\(name) entfernen")
             }
-            NamensKreis(text: kuerzel == "Du" ? "" : kuerzel, art: (du ?? (kuerzel == "Du")) ? .du : .andere, groesse: 38)
+            NamensKreis(text: kuerzel, art: kuerzel == "Du" ? .du : .andere, groesse: 38)
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
             Text(name).font(.system(size: 17)).foregroundStyle(Farbe.ink).lineLimit(1)
             Spacer(minLength: 0)
@@ -1077,15 +1051,12 @@ private struct VerwaltenInhalt: View {
     @FocusState private var suchfokus: Bool
     /// Einmal beim Oeffnen: die Uhr soll nicht unter dem Finger Knoepfe wegnehmen.
     @State private var jetzt = Date()
-    /// "Mitspielen für": vorbelegt mit der eigenen Person.
-    @State private var mitFuer: String?
 
     init(modell: PlaetzeModell, b: TagesBelegung, tag: String, kicker: String) {
         self.modell = modell
         self.b = b
         self.tag = tag
         self.kicker = kicker
-        _mitFuer = State(initialValue: modell.personen.first?.id)
         _mitglieder = State(initialValue: (b.spielerIds ?? []).compactMap { $0 })
         _gaeste = State(initialValue: (b.gaeste ?? []).compactMap { $0 })
         _sucht = State(initialValue: b.suchtMitspieler == true)
@@ -1096,14 +1067,8 @@ private struct VerwaltenInhalt: View {
         "\(Zeit.minutesToTime(Zeit.minutesOf(b.beginn))) – \(Zeit.minutesToTime(Zeit.minutesOf(b.ende)))"
     }
 
-    /// Das Spiel eines Kindes: sein Name statt "Du", Aktionen mit seinem Kopf (PlaetzeModell.fuerVon).
-    private var kind: IchLogik.FuerPerson? { modell.fuerJe[b.belegungId] }
-
-    /// Die Person unter "Mitspielen für", wenn es nicht die eigene ist.
-    private var mitKind: IchPerson? { modell.personen.first { $0.id == mitFuer && $0.id != modell.meineId } }
-
     var body: some View {
-        let v = Verwalten(b, darfPlaetze: modell.darfPlaetze, jetzt: jetzt, fuerName: kind?.vorname)
+        let v = Verwalten(b, darfPlaetze: modell.darfPlaetze, jetzt: jetzt)
         karte(v)
         .presentationDetents(umsetzOffen || sperreOffen ? [.large] : [.medium, .large], selection: $hoehe)
         // Beim Bearbeiten nicht versehentlich wegwischen; ✕ fragt nach, wenn etwas geaendert ist.
@@ -1166,9 +1131,6 @@ private struct VerwaltenInhalt: View {
             List {
                 kopf(v, eigen: eigen)
                 if !bearbeiten { aktionen(v) }
-                if v.kannMitspielen && !bearbeiten && m.personen.count > 1 {
-                    FuerWahl(titel: "Mitspielen für", modell: m, wert: $mitFuer)
-                }
                 if !v.nurStorno && !v.namenVerborgen { spieler(v, kannBearbeiten: kannBearbeiten) }
                 if !v.nurStorno { details(v, gesuchtZeile: gesuchtZeile) }
                 if v.darfVerwalten && !bearbeiten {
@@ -1224,11 +1186,8 @@ private struct VerwaltenInhalt: View {
                     VStack(spacing: 8) {
                         FehlerText(text: m.fensterFehler)
                         if v.kannMitspielen && !bearbeiten {
-                            GrossKnopf(
-                                titel: m.laeuft ? "Wird eingetragen …" : (mitKind.map { "\($0.vorname) spielt mit" } ?? "Mitspielen"),
-                                gesperrt: m.laeuft, erledigt: m.erledigt
-                            ) {
-                                Task { await m.beitreten(b.belegungId, fuer: mitKind?.id) }
+                            GrossKnopf(titel: m.laeuft ? "Wird eingetragen …" : "Mitspielen", gesperrt: m.laeuft, erledigt: m.erledigt) {
+                                Task { await m.beitreten(b.belegungId) }
                             }
                             Text("Hier fehlt noch jemand. Ein Tipp genügt.").font(.footnote).foregroundStyle(Farbe.muted)
                         }
@@ -1330,9 +1289,9 @@ private struct VerwaltenInhalt: View {
                 // Gelb heisst "deins"; hellblau: hier wird noch jemand gesucht. Wie im Entwurf ueber der Zeit.
                 Group {
                     if eigen && !v.nurStorno {
-                        DeinMarker(kind.map { "Spiel von \($0.vorname)" } ?? "Dein Spiel")
+                        DeinMarker("Dein Spiel")
                     } else if b.binDabei == true {
-                        DeinMarker(kind.map { "\($0.vorname) ist dabei" } ?? "Du bist dabei")
+                        DeinMarker("Du bist dabei")
                     } else if Verwalten.suchtText(b) != nil {
                         // Nach dem Einschalten gleitet die Marke in die Karte.
                         BlaueMarke("Mitspieler gesucht")
@@ -1449,12 +1408,10 @@ private struct VerwaltenInhalt: View {
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
             } else {
-            // Gelb: man selbst ("Du") oder das Kind, das gebucht hat (sein Name).
             personZeile(
-                eigen && kind == nil ? "Du" : PlaetzeLogik.initialen(name: b.bucherName),
-                eigen ? (kind?.vorname ?? "Du") : (b.bucherName ?? "Bucher"),
-                zusatz: "hat gebucht",
-                du: eigen
+                eigen ? "Du" : PlaetzeLogik.initialen(name: b.bucherName),
+                eigen ? "Du" : (b.bucherName ?? "Bucher"),
+                zusatz: "hat gebucht"
             )
             if bearbeiten {
                 ForEach(mitglieder, id: \.self) { id in
@@ -1529,8 +1486,8 @@ private struct VerwaltenInhalt: View {
         }
     }
 
-    private func personZeile(_ kuerzel: String, _ name: String, zusatz: String? = nil, du: Bool? = nil, weg: (() -> Void)? = nil) -> some View {
-        PersonZeile(kuerzel: kuerzel, name: name, zusatz: zusatz, du: du, weg: weg)
+    private func personZeile(_ kuerzel: String, _ name: String, zusatz: String? = nil, weg: (() -> Void)? = nil) -> some View {
+        PersonZeile(kuerzel: kuerzel, name: name, zusatz: zusatz, weg: weg)
     }
 
     // MARK: Details
@@ -1928,40 +1885,6 @@ private struct UmsetzAnsicht: View {
     }
 }
 
-/**
- * "Buchen für" und "Mitspielen für": eine Kapsel je Person, die eigene als
- * "Ich" zuerst (Entscheidung 13.12.2026). Ist das Kontingent der gewaehlten
- * Person ausgeschoepft, steht es darunter; die Datenbank weist ohnehin ab.
- */
-private struct FuerWahl: View {
-    let titel: String
-    let modell: PlaetzeModell
-    @Binding var wert: String?
-
-    var body: some View {
-        let m = modell
-        let gewaehlt = m.personen.first { $0.id == wert }
-        Section {
-            Segmente(
-                beschriftung: titel,
-                optionen: m.personen.map { ($0.id, m.fuerText($0), false) },
-                wert: Binding(get: { wert ?? "" }, set: { wert = $0 }),
-                spalten: min(max(m.personen.count, 1), 3),
-                hoehe: 40
-            )
-            .padding(.vertical, 4)
-            .listRowSeparator(.hidden)
-            .gruppenZeile()
-        } header: {
-            GruppenKopf(titel: titel)
-        } footer: {
-            if let g = gewaehlt, let k = m.kontingente[g.id], PlaetzeLogik.kontingentAus(k) {
-                Text(PlaetzeLogik.kontingentVonText(m.fuerText(g))).foregroundStyle(Farbe.ink2)
-            }
-        }
-    }
-}
-
 // MARK: - Bausteine des Entwurfs
 
 /// Ein Platz im Spiel als Kreis mit Namen darunter; "frei" gestrichelt mit +, antippbar zum Suchen.
@@ -1976,7 +1899,7 @@ private struct SpielerKreis: View {
     var body: some View {
         let kreis = Group {
             switch art {
-            case .du: NamensKreis(text: text, art: .du, groesse: 46)
+            case .du: NamensKreis(art: .du, groesse: 46)
             case .andere: NamensKreis(text: text, groesse: 46)
             case .frei:
                 Image(systemName: "plus")

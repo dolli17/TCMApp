@@ -1,5 +1,5 @@
 /**
- * Ideen (TCM-102, Entwurf B): Unterseite des eigenen Kontos
+ * Ideen (TCM-102, Entwurf B): Unterseite des Kontos
  *
  * Kopf wie die Tabs (SeitenKopf mit Unterzeile, darunter „Beliebt | Neu“ als
  * ReiterWahl wie auf Plätze und Verein), je Idee eine Karte wie unter
@@ -9,9 +9,8 @@
  *
  * Die Stimme ist optimistisch (IdeenLogik.stimmeGeben): Herz und Zahl
  * wechseln sofort; lehnt die Datenbank ab, gilt wieder der alte Stand und
- * ihr Satz erscheint als Fehlerleiste wie im Konto. Alles ohne Kopf
- * x-tcm-person (Ideendaten). Android und Web bauen dasselbe nach derselben
- * Vorgabe (TCM-99).
+ * ihr Satz erscheint als Fehlerleiste wie im Konto. Android und Web bauen
+ * dasselbe nach derselben Vorgabe (TCM-99).
  */
 
 import SwiftUI

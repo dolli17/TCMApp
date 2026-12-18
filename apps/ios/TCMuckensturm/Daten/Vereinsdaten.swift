@@ -2,7 +2,7 @@
  * Was der Tab Verein von Supabase liest und schreibt
  *
  * Vertrag: docs/native/app-api.md, Abschnitt "Verein", und app-api.json.
- * Nur RPCs, alle ueber Rpc (Kopf x-tcm-person). Das Fenster zum
+ * Nur RPCs, alle ueber Rpc. Das Fenster zum
  * Zuruecknehmen einer Entnahme kommt je Zeile aus meine_entnahmen
  * (stornierbar_bis), die eigene Forderung zur Veranstaltung aus
  * veranstaltungen_fuer_mich (meine_forderung_*).
@@ -177,10 +177,7 @@ struct Vereinsdaten: Sendable {
         do {
             let stand: String = try await rpc.wert("veranstaltung_anmelden", anmeldung(id, begleitpersonen, bemerkung))
             let warteliste = stand == "wartend"
-            // Fuer ein Kind ohne "du" (wie Android und Web).
-            let satz = kind
-                ? (warteliste ? "Ausgebucht – auf der Warteliste." : "Angemeldet.")
-                : (warteliste ? "Ausgebucht – du stehst auf der Warteliste." : "Du bist angemeldet.")
+            let satz = warteliste ? "Ausgebucht – du stehst auf der Warteliste." : "Du bist angemeldet."
             return (.erfolg(satz), warteliste)
         } catch {
             return (.fehler(Meldung.aus(error).text), false)
@@ -190,7 +187,6 @@ struct Vereinsdaten: Sendable {
     func aendereAnmeldung(_ id: String, begleitpersonen: Int, bemerkung: String) async -> Ergebnis {
         await schreiben {
             let stand: String = try await rpc.wert("anmeldung_aendern", anmeldung(id, begleitpersonen, bemerkung))
-            if kind { return stand == "wartend" ? "Geändert – weiter auf der Warteliste." : "Die Anmeldung ist geändert." }
             return stand == "wartend" ? "Geändert – du stehst weiter auf der Warteliste." : "Deine Anmeldung ist geändert."
         }
     }
@@ -198,10 +194,7 @@ struct Vereinsdaten: Sendable {
     func meldeAb(_ id: String) async -> Ergebnis {
         await schreiben {
             try await rpc.ausfuehren("veranstaltung_abmelden", ["p_veranstaltung": .string(id)])
-            return kind ? "Abgemeldet." : "Du bist abgemeldet."
+            return "Du bist abgemeldet."
         }
     }
-
-    /// Gehandelt wird fuer ein Kind („Für“ im Verein).
-    private var kind: Bool { rpc.wahl?.fuerAndere ?? false }
 }

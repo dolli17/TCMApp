@@ -52,7 +52,7 @@ final class AbgleichGoldenTests: XCTestCase {
             let json = String(decoding: try JSONSerialization.data(withJSONObject: mandat), as: UTF8.self)
             let gelesen = Abrechnung.meinMandatLesen(Leser.parse(json))
             XCTAssertEqual(
-                KontoLogik.abrechnungSepa(eigene: true, mandat: .wert(gelesen), beitrag: .wert(nil)),
+                KontoLogik.abrechnungSepa(mandat: .wert(gelesen)),
                 f.output as? String,
                 f.name
             )

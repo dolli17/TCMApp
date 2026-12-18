@@ -24,9 +24,8 @@ struct MeineMitgliedschaft: Equatable, Sendable {
     var spielrechtSeit: String?
 }
 
-/// Antwort von mein_profil(); mit Kopf die vertretene Person.
+/// Antwort von mein_profil().
 struct MeinProfil: Equatable, Sendable {
-    var id = ""
     var vorname = ""
     var nachname = ""
     var titel: String?
@@ -46,12 +45,9 @@ struct MeinProfil: Equatable, Sendable {
     var notfallBeziehung: String?
     var lk: String?
     var nuligaId: String?
-    var hatZugang = false
     var minderjaehrig = false
     var mitglied = false
     var mitgliedschaft: MeineMitgliedschaft?
-    /// Seit wann der Zugang pausiert ist (Kinderzugang, Teil 21, S2); sonst nil.
-    var zugangPausiertAm: String?
 
     /// Die Werte je Feld von Profil.felder, wie das Formular sie vorbelegt.
     var felder: [String: String?] {
@@ -116,16 +112,15 @@ enum Profil {
         let o = Leser.objekt(json)
         func t(_ n: String) -> String? { Leser.textOderNil(o[n]) }
         return MeinProfil(
-            id: Leser.text(o["id"]), vorname: Leser.text(o["vorname"]), nachname: Leser.text(o["nachname"]),
+            vorname: Leser.text(o["vorname"]), nachname: Leser.text(o["nachname"]),
             titel: t("titel"), geschlecht: t("geschlecht"), anrede: t("anrede"), geburtsdatum: t("geburtsdatum"),
             email: t("email"), telefon: t("telefon"), mobil: t("mobil"), strasse: t("strasse"), plz: t("plz"),
             ort: t("ort"), land: t("land"), staatsangehoerigkeit: t("staatsangehoerigkeit"),
             notfallName: t("notfall_name"), notfallTelefon: t("notfall_telefon"),
             notfallBeziehung: t("notfall_beziehung"), lk: t("lk"), nuligaId: t("nuliga_id"),
-            hatZugang: Leser.wahr(o["hat_zugang"]), minderjaehrig: Leser.wahr(o["minderjaehrig"]),
+            minderjaehrig: Leser.wahr(o["minderjaehrig"]),
             mitglied: Leser.wahr(o["mitglied"]),
-            mitgliedschaft: Leser.objektOderNil(o["mitgliedschaft"]).map(mitgliedschaftLesen),
-            zugangPausiertAm: t("zugang_pausiert_am")
+            mitgliedschaft: Leser.objektOderNil(o["mitgliedschaft"]).map(mitgliedschaftLesen)
         )
     }
 

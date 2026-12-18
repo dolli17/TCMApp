@@ -197,7 +197,7 @@ final class OnboardingTests: XCTestCase {
     }
 
     /**
-     * N-e: Fuer ein vertretenes oder minderjaehriges Kind liefert die Datenbank
+     * N-e: Fuer ein minderjaehriges Kind liefert die Datenbank
      * keinen Schritt mandat mehr (Teil 21, S8). Die Schrittliste laeuft dann
      * ohne Luecke: der Notfallkontakt ist der letzte Pflichtschritt, danach
      * schaltet onboarding_abschliessen frei, ein gewaehltes "mandat" faellt

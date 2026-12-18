@@ -12,7 +12,7 @@ import XCTest
  * (ueber project.yml als Ordner "beispiele" im Testbundle). Die Dateien unter
  * Antworten/ sind Aufzeichnungen vom lokalen Stack, mit dem Umbau (Paket A1)
  * auf die neuen Namen und Spalten umgeschrieben. Jede Anfrage wird
- * mitgeschrieben, damit Tests Namen, Parameter und den Kopf x-tcm-person
+ * mitgeschrieben, damit Tests Namen, Parameter und Kopfzeilen
  * pruefen.
  *
  * Die Adresse zeigt auf einen geschlossenen Port des eigenen Rechners: was am

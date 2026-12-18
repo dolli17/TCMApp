@@ -9,8 +9,7 @@
  *
  * Beide bauen den Schnappschuss mit WidgetSchnappschuss.aus - aus denselben
  * RPCs wie Home: meine_buchungen, plaetze_aktiv, tagesplan, buchungsregeln,
- * belegungsarten_aktiv, veranstaltungen_fuer_mich. Immer ohne Kopf:
- * die Widgets zeigen nur die angemeldete Person.
+ * belegungsarten_aktiv, veranstaltungen_fuer_mich.
  */
 
 import Foundation

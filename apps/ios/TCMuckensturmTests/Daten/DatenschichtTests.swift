@@ -223,7 +223,7 @@ final class DatenschichtTests: XCTestCase {
         let merkmale = try await d.merkmale()
         XCTAssertEqual(merkmale.count, 6)
         XCTAssertEqual(merkmale.first { $0.code == "mailbenachrichtigung" }?.optionWert, "wichtige")
-        // Fuer wen, sagt der Kopf; Parameter gibt es keine mehr.
+        // Parameter gibt es keine mehr.
         XCTAssertEqual(a.letzte("meine_merkmale")?.count, 0)
     }
 

@@ -72,7 +72,6 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
         a.setze("ich", json: Beispiel.objekt("ich") { o in
             o["onboarding_offen"] = true
             o["mitglied"] = false
-            o["personen"] = (o["personen"] as? [[String: Any]] ?? []).map { $0.merging(["mitglied": false]) { $1 } }
         })
         a.setze("mein_onboarding", json: onboarding([("rechtliches", false)]))
         a.setze("meine_zustimmungen", json: "[]")
@@ -85,49 +84,35 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
         buehne.zeige(StartAnsicht().environment(sitzung))
         let fehlt = await buehne.warteAuf(["Weiter"])
         XCTAssertEqual(fehlt, [])
-        XCTAssertEqual(sitzung.ich.map(IchLogik.buchbarePersonen)?.count, 0)
+        XCTAssertEqual(sitzung.ich?.mitglied, false)
         XCTAssertTrue(buehne.tippe("Weiter"))
         let da = await buehne.warte { sitzung.ziel == .tabs }
         XCTAssertTrue(da, "Ziel: \(sitzung.ziel)")
         // Genau danach entscheiden Plaetze und Verein zwischen Inhalt und "können nur Mitglieder".
         await buehne.warte { sitzung.ich?.mitglied == true }
         XCTAssertEqual(sitzung.ich?.mitglied, true)
-        XCTAssertEqual(sitzung.ich.map(IchLogik.buchbarePersonen)?.isEmpty, false)
         XCTAssertEqual(sitzung.ziel, .tabs)
     }
 
     // MARK: - TCM-97: Home ohne Mitgliedschaft
 
-    /// Die Datenbank lehnt alles fuer Mitglieder ab, ausser mit dem Kopf eines Kindes.
+    /// Die Datenbank lehnt alles ab, was nur Mitglieder duerfen.
     private func nurFuerMitglieder(_ a: Attrappe, ich: String) {
         a.setze("ich", json: ich)
         for rpc in ["meine_buchungen", "plaetze_aktiv", "tagesplan", "buchungsregeln", "belegungsarten_aktiv", "offene_spiele", "veranstaltungen_fuer_mich"] {
-            a.setze(rpc) { anfrage in
-                anfrage.kopf.contains { $0.key.lowercased() == IchLogik.handelnKopfName }
-                    ? .json("[]") : .fehler("42501", "Das geht nur für Mitglieder.")
-            }
+            a.setze(rpc, .fehler("42501", "Das geht nur für Mitglieder."))
         }
     }
 
-    func testHomeElternteilOhneMitgliedschaft() async {
-        let a = Attrappe()
-        nurFuerMitglieder(a, ich: Beispiel.text("ich-eltern")!)
-        await pruefe(
-            "home-elternteil", erwartet: ["Hallo, Eva", "Noch nichts geplant", "Platz buchen", "können nur Mitglieder."],
-            nicht: ["Das geht nur für Mitglieder.", "Noch einmal", "Jetzt frei", "Offene Spiele", "Getränk eintragen"]
-        ) { HomeBildschirm().environment(a.sitzung()) }
-        // Nur fuer die Kinder gefragt, nie fuer Eva selbst.
-        XCTAssertTrue(a.aufrufe("plaetze_aktiv").isEmpty)
-        XCTAssertFalse(a.aufrufe("meine_buchungen").isEmpty)
-    }
-
+    /// Die Antwort von ich() traegt hier kein Feld personen: Die App liest die Mitgliedschaft aus `mitglied`.
     func testHomeAusgetreten() async {
         let a = Attrappe()
-        nurFuerMitglieder(a, ich: Beispiel.objekt("ich-eltern") { o in
-            o["personen"] = Array((o["personen"] as! [[String: Any]]).prefix(1))
+        nurFuerMitglieder(a, ich: Beispiel.objekt("ich") { o in
+            o["mitglied"] = false
+            o["personen"] = nil
         })
         await pruefe(
-            "home-ohne-mitgliedschaft", erwartet: ["Hallo, Eva", "können nur Mitglieder."],
+            "home-ohne-mitgliedschaft", erwartet: ["Hallo, Noah", "können nur Mitglieder."],
             nicht: ["Das geht nur für Mitglieder.", "Noch einmal", "Platz buchen", "Jetzt frei", "Offene Spiele", "Noch nichts geplant"]
         ) { HomeBildschirm().environment(a.sitzung()) }
         XCTAssertTrue(a.aufrufe("meine_buchungen").isEmpty)
@@ -146,7 +131,7 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
     private static let ida = "00000000-0000-4000-a000-000000000014"
 
     private func idaIch(fertig: Bool) -> String {
-        #"{"zugang":true,"grund":null,"onboarding_offen":\#(!fertig),"mitglied":\#(fertig),"person":{"id":"\#(Self.ida)","vorname":"Ida","nachname":"Elternteil"},"personen":[{"id":"\#(Self.ida)","vorname":"Ida","nachname":"Elternteil","art":"selbst","mitglied":\#(fertig),"minderjaehrig":true,"onboarding_offen":\#(!fertig)}]}"#
+        #"{"zugang":true,"grund":null,"onboarding_offen":\#(!fertig),"mitglied":\#(fertig),"person":{"id":"\#(Self.ida)","vorname":"Ida","nachname":"Elternteil"}}"#
     }
 
     /// Mit offenem Onboarding ist Ida noch kein Mitglied (private.ist_mitglied).
@@ -180,7 +165,6 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
         XCTAssertEqual(sitzung.ziel, .tabs)
         await buehne.warte { sitzung.ich?.mitglied == true }
         XCTAssertEqual(sitzung.ich?.mitglied, true)
-        XCTAssertEqual(sitzung.ich.map(IchLogik.buchbarePersonen)?.count, 1)
     }
 
     /// Solange nichts fertig ist, bleibt der Hinweis nach "Noch einmal prüfen" stehen.
