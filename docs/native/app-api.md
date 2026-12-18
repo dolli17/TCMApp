@@ -124,9 +124,9 @@ Die Spalte „Auch in“ nennt weitere Bereiche der App. Die genauen Typen stehe
 | `kuendigen` | `p_grund?` | – | – | Kündigung der angemeldeten Person zum Ende der Frist; der Vorstand bestätigt sie. Seit Teil 21 im Vertrag. |
 | `kuendigung_zuruecknehmen` | – | – | – | Solange der Vorstand die Kündigung nicht bestätigt hat. Seit Teil 21 im Vertrag. |
 | `mein_arbeitsdienst` | `p_jahr?` | Liste `{abgerechnet, betrag_cent, fehlend, forderung_id, ist, jahr, soll}` | – |  |
-| `mein_beitrag` | – | Json, Leser `meinBeitragLesen (abrechnung.ts)` | – | Beitragsart, Partner und nächste Abbuchung der angemeldeten Person, ohne Bankdaten. Seit TCM-129 ohne `zahler`. |
+| `mein_beitrag` | – | Json, Leser `meinBeitragLesen (abrechnung.ts)` | – | Beitragsart, Partner und nächste geplante Beitragsart (`naechste`) der angemeldeten Person, ohne Bankdaten. Seit TCM-129 ohne `zahler`. |
 | `meine_arbeitsstunden` | `p_jahr?` | Liste `{beschreibung, id, stunden, tag, veranstaltung_id}` | – |  |
-| `meine_forderungen` | – | Json, Leser `meineForderungenLesen (abrechnung.ts)` | – | Nur eigene Posten (seit TCM-129 ohne Name am Posten). |
+| `meine_forderungen` | – | Json, Leser `meineForderungenLesen (abrechnung.ts)` | – | Seit TCM-129 nur eigene Posten. `person` ist der eigene Vorname; die Apps zeigen ihn nicht an. |
 | `meine_lastschriften` | – | Json, Leser `meineLastschriftenLesen (abrechnung.ts)` | – |  |
 | `meine_zustimmungen` | – | Liste `{code, fassung, gilt_fuer, offen, titel, zugestimmt_am, zugestimmt_von}` | – | Die Rechtstexte der angemeldeten Person mit Stand der Zustimmung. Seit Teil 21 im Vertrag. |
 | `meine_merkmale` | – | Liste `{beschreibung, code, darf_ich, einwilligung, gesetzt_am, gesetzt_von, mehrfach, name, option_bezeichnung, option_wert, optionen, selbst_aenderbar, textwert, wertart}` | – |  |

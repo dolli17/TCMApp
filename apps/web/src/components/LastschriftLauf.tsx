@@ -295,7 +295,7 @@ export function LastschriftLauf({
           <ul className="ez-pruefung">
             <li className="ok">
               <b>Angekündigt am {tagLang(einzug.angelegt_am)}</b>
-              <small>Jede Person hat Betrag und Abbuchungstag bekommen</small>
+              <small>Nachricht mit Betrag und Abbuchungstag an jede Person</small>
             </li>
             {einzug.eingereicht_am && (
               <li className="ok"><b>Eingereicht am {tagLang(einzug.eingereicht_am)}</b><small>bei der Bank</small></li>

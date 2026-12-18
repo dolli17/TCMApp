@@ -528,6 +528,7 @@ begin
   select * into f from tests.person('Fremd') limit 1;
   perform tests.mandat(x.person_id, 1, private.heute() - 30);
   v_fx := private.forderung_anlegen(x.person_id, tests.mitgliedschaft(x.person_id), 'beitrag', 19000, 'Beitrag 2027', '2027', private.heute());
+  perform tests.zuordnen(x.person_id, tests.beitragsart(19000));
   v_e := tests.einzug();
   perform tests.eingezogen(v_e);
   perform tests.rueckgabe(tests.lastschrift(v_e, x.person_id), '{"folge": "erneut", "grund": "Geheimer Grund", "bankgebuehr_cent": 300}');
@@ -556,6 +557,7 @@ begin
 
   perform tests.act_as(x.auth_id);
   return next is((select array_agg(id) from public.forderungen), array[v_fx], 'Direkt liest die Person nur ihre Forderung');
+  return next is((select count(*)::integer from public.beitragszuordnungen), 1, 'und ihre Beitragszuordnung');
   perform set_config('role', 'postgres', true);
 end; $f$;
 

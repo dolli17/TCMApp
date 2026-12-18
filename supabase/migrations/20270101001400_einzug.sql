@@ -1212,7 +1212,12 @@ begin
 end;
 $$;
 
-/** Verwendungszweck einer Lastschrift (6.4), höchstens 140 Zeichen. */
+/**
+ * Verwendungszweck einer Lastschrift (6.4), höchstens 140 Zeichen. Gehört
+ * das Konto jemand anderem (etwa einem Elternteil), steht der Name der Person
+ * davor: Zahlen zwei Geschwister vom selben Konto, unterscheidet der
+ * Kontoinhaber die Abbuchungen daran (TCM-129).
+ */
 create function private.verwendungszweck(p_lastschrift uuid)
 returns text
 language sql
@@ -1220,11 +1225,18 @@ stable
 security definer
 set search_path = ''
 as $$
-  select case when char_length(v.text) <= 140 then v.text
-              else v.anzahl || ' Posten, Einzelheiten in der App' end
+  select case when char_length(n.vor || v.text) <= 140 then n.vor || v.text
+              else n.vor || v.anzahl || ' Posten, Einzelheiten in der App' end
   from (select string_agg(f.bezeichnung, ', ' order by f.faellig_ab, f.angelegt_am) as text, count(*) as anzahl
         from public.lastschrift_posten x join public.forderungen f on f.id = x.forderung_id
-        where x.lastschrift_id = p_lastschrift and x.gilt) v;
+        where x.lastschrift_id = p_lastschrift and x.gilt) v,
+       (select case when coalesce(b.inhaber, m.inhaber_bestaetigt, private.person_name(l.person_id))
+                           is distinct from private.person_name(l.person_id)
+                    then private.person_name(l.person_id) || ': ' else '' end as vor
+        from public.lastschriften l
+        join public.bankverbindungen b on b.id = l.bankverbindung_id
+        join public.mandate m on m.id = l.mandat_id
+        where l.id = p_lastschrift) n;
 $$;
 
 /**

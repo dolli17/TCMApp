@@ -150,7 +150,7 @@ create table public.bankverbindungen (
   angelegt_von        uuid references public.personen (id) on delete set null,
   constraint bankverbindungen_iban_paarweise check ((iban_verschluesselt is null) = (iban_fingerabdruck is null)),
   constraint bankverbindungen_iban_ende_format check (iban_ende is null or iban_ende ~ '^[A-Z0-9]{4}$'),
-  constraint bankverbindungen_inhaber_laenge check (inhaber is null or (btrim(inhaber) <> '' and char_length(inhaber) <= 70)),
+  constraint bankverbindungen_inhaber_laenge check (inhaber is null or (inhaber ~ '[^[:space:]]' and char_length(inhaber) <= 70)),
   constraint bankverbindungen_bank_name_laenge check (char_length(bank_name) <= 100),
   -- Für den zusammengesetzten Fremdschlüssel aus mandate: Mandat und
   -- Bankverbindung gehören derselben Person.
@@ -696,7 +696,8 @@ set search_path = ''
 as $$
 declare
   v_iban    text := private.iban_normalisieren(p_iban);
-  v_inhaber text := nullif(btrim(coalesce(p_inhaber, '')), '');
+  -- Jeder Leerraum (auch Tabulator, Zeilenumbruch) zählt wie ein Leerzeichen.
+  v_inhaber text := nullif(btrim(regexp_replace(coalesce(p_inhaber, ''), '[[:space:]]+', ' ', 'g')), '');
   v_fp      bytea;
   v_konto   uuid;
   v_alt     uuid;

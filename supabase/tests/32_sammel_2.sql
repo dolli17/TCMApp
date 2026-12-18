@@ -6,8 +6,8 @@
 --   S4   test_sammel2_forderungen_summen
 --   S5   test_sammel2_ganze_stunden
 --   S6   test_sammel2_versand_gescheitert
---   S8   test_sammel2_onboarding_mandat_fuer_minderjaehrige (seit 18.12.2026
---        umgekehrt: auch Minderjährige haben den Schritt mandat)
+--   S8   entfällt seit 18.12.2026: Auch Minderjährige haben den Schritt
+--        mandat, das prüft 14_rueckgaben_laeufe.sql (test_minderjaehrig_ohne_mandat)
 --   S9   test_sammel2_getraenkekarte_storno_minuten
 --   S10  test_sammel2_sperrungen_uebersicht, test_sammel2_belegungsarten_uebersicht,
 --        test_sammel2_arbeitsdienst_verwaltung
@@ -299,29 +299,6 @@ begin
     '22023', 'Unbekanntes Ereignis: mail.', 'unbekanntes Ereignis');
   return next tests.als_wirft(a.auth_id, format('select public.zugang_versand_gescheitert(%L, %L, null)', gen_random_uuid(), 'einladung'),
     'P0002', 'Diese Person gibt es nicht.', 'unbekannte Person');
-end; $f$;
-
--- ---------------------------------------------------------------------------
--- S8 Mandatsschritt für jede Person, die ein Mandat braucht, auch Minderjährige
--- ---------------------------------------------------------------------------
-
-create or replace function tests.test_sammel2_onboarding_mandat_fuer_minderjaehrige()
-returns setof text language plpgsql as $f$
-declare e record; j record; v jsonb;
-  schritte text := $$ select coalesce(jsonb_agg(s ->> 'schluessel'), '[]') from jsonb_array_elements(public.mein_onboarding() -> 'schritte') s $$;
-begin
-  select * into e from tests.person('Eva') limit 1;
-  select * into j from tests.kind(true) limit 1;
-
-  perform tests.act_as(e.auth_id);
-  execute schritte into v;
-  perform set_config('role', 'postgres', true);
-  return next ok(v ? 'mandat', 'Für Volljährige: der Schritt mandat');
-
-  perform tests.act_as(j.auth_id);
-  execute schritte into v;
-  perform set_config('role', 'postgres', true);
-  return next ok(v ? 'mandat' and v ? 'rechtliches', 'Für Minderjährige auch: der Schritt mandat');
 end; $f$;
 
 -- ---------------------------------------------------------------------------

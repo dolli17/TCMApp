@@ -343,7 +343,8 @@ struct MandatFelder: View {
                 FormFeld(
                     label: "Kontoinhaber",
                     text: $kontoinhaber,
-                    inhaltsTyp: .name,
+                    // Ohne Vorschlag auch kein Autofill: Es schluege den eigenen Namen vor.
+                    inhaltsTyp: ohneVorschlag ? nil : .name,
                     gross: .words
                 )
                 FormFeld(label: "IBAN", text: $iban, platzhalter: "DE…", tastatur: .asciiCapable, gross: .characters)

@@ -481,12 +481,15 @@ fun MandatFelder(
                 color = f.blueInk,
             )
         }
-        RahmenFeld("Kontoinhaber", kontoinhaber, kontoinhaberAendern, inhaltsTyp = ContentType.PersonFullName,
+        // Ohne Vorschlag (Minderjaehrige, TCM-129) der Hinweis der Datenbank und
+        // kein Autofill, das schluege den eigenen Namen vor.
+        val ohneVorschlag = m != null && m.inhaber.isNullOrEmpty()
+        RahmenFeld("Kontoinhaber", kontoinhaber, kontoinhaberAendern,
+            inhaltsTyp = if (ohneVorschlag) null else ContentType.PersonFullName,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next))
         RahmenFeld("IBAN", iban, ibanAendern, platzhalter = "DE…",
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii))
-        // Ohne Vorschlag (Minderjaehrige, TCM-129) der Hinweis der Datenbank.
-        if (m != null && m.inhaber.isNullOrEmpty()) Fuss(Mandatregeln.INHABER_KIND_HINWEIS)
+        if (ohneVorschlag) Fuss(Mandatregeln.INHABER_KIND_HINWEIS)
 
         KleinKopf("Mandat", Modifier.padding(top = 10.dp))
         SelectionContainer {

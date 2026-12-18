@@ -172,6 +172,9 @@ begin
   return next throws_ok(format($$ select public.mandat_erteilen(%L, '  ', true) $$, v_iban),
     '22023', 'Bitte den Kontoinhaber angeben. Bei Minderjährigen ist das meist ein Elternteil.',
     'auch nicht mit einem leeren');
+  return next throws_ok(format($$ select public.mandat_erteilen(%L, E'\t\n ', true) $$, v_iban),
+    '22023', 'Bitte den Kontoinhaber angeben. Bei Minderjährigen ist das meist ein Elternteil.',
+    'und nicht mit Tabulator und Zeilenumbruch');
   perform set_config('role', 'postgres', true);
 
   perform tests.act_as(a.auth_id);

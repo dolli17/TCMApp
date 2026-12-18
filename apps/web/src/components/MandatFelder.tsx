@@ -37,7 +37,8 @@ export function MandatFelder({ mandatstext, form }: { mandatstext: string; form:
           <input
             required
             maxLength={70}
-            autoComplete="name"
+            // Ohne Vorschlag (Minderjährige) auch kein Autofill: Es schlüge den eigenen Namen vor.
+            autoComplete={form.ohneVorschlag ? "off" : "name"}
             value={form.inhaber}
             onChange={(e) => form.setInhaber(e.target.value)}
           />

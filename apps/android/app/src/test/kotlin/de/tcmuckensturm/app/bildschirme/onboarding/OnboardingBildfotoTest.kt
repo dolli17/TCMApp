@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertAll
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isHeading
@@ -329,7 +330,8 @@ class OnboardingBildfotoTest {
         compose.setContent { TcmTheme(dunkel = false) { Assistent(OnboardingBeispiel.kind, OnboardingSchrittKey.MANDAT) } }
         compose.onNodeWithText("Kontoinhaber").assertExists()
         compose.onNodeWithText(Mandatregeln.INHABER_KIND_HINWEIS).assertExists()
-        compose.onNodeWithText("Mandat erteilen").assertExists()
+        // Ohne Kontoinhaber bleibt der Knopf gesperrt.
+        compose.onNodeWithText("Mandat erteilen").assertIsNotEnabled()
     }
 
     @Test

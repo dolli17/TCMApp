@@ -1018,6 +1018,8 @@ begin
   return next is((select count(distinct x ->> 'iban')::integer from jsonb_array_elements(d -> 'lastschriften') x), 1, 'auf dieselbe IBAN');
   return next is((select array_agg(distinct x ->> 'inhaber') from jsonb_array_elements(d -> 'lastschriften') x),
     array['Erika Kontoinhaberin'], 'Schuldner in der Datei ist der Inhaber, nicht die Person');
+  return next is((select x ->> 'verwendungszweck' from jsonb_array_elements(d -> 'lastschriften') x where (x ->> 'betrag_cent')::integer = 1000),
+    private.person_name(a.person_id) || ': Testforderung', 'Im Verwendungszweck steht das Kind vor den Posten');
 end; $f$;
 
 /** alt/13 test_payload_liefert_alles_fuer_die_datei: Kennung, Mandat und Einzugstag in der Datei. */
