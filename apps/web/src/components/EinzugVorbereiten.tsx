@@ -30,7 +30,7 @@ export interface ArtZeile {
  * Prüfung, die der Einzug nimmt (einzug_vorschau): wer hier mit Grund steht,
  * bekommt keine Lastschrift und keine Ankündigung.
  *
- * Ankündigen schickt jeder Person eine Nachricht, auch per E-Mail. Deshalb
+ * Ankündigen schickt jeder Person eine Nachricht, mit E-Mail-Adresse auch per E-Mail. Deshalb
  * erst nach einer Rückfrage mit Anzahl, Summe und Abbuchungstag (U10).
  */
 export function EinzugVorbereiten({
@@ -269,7 +269,7 @@ export function EinzugVorbereiten({
           <Rueckfrage name="Rückfrage" onAbbrechen={() => setFrage(false)}>
             <span>
               {dabei.length} {dabei.length === 1 ? "Lastschrift" : "Lastschriften"}, {formatCents(summe)}, Abbuchung
-              am {isoDateLabel(abbuchung)} – wirklich ankündigen? Jede Person bekommt eine Nachricht, wer eine Adresse hat,
+              am {isoDateLabel(abbuchung)} – wirklich ankündigen? Jede Person bekommt eine Nachricht, mit E-Mail-Adresse
               auch per E-Mail.
             </span>
             <span className="knopfreihe">

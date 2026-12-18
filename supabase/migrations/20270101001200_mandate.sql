@@ -150,7 +150,7 @@ create table public.bankverbindungen (
   angelegt_von        uuid references public.personen (id) on delete set null,
   constraint bankverbindungen_iban_paarweise check ((iban_verschluesselt is null) = (iban_fingerabdruck is null)),
   constraint bankverbindungen_iban_ende_format check (iban_ende is null or iban_ende ~ '^[A-Z0-9]{4}$'),
-  constraint bankverbindungen_inhaber_laenge check (inhaber is null or (inhaber ~ '[^[:space:]\u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]' and char_length(inhaber) <= 70)),
+  constraint bankverbindungen_inhaber_laenge check (inhaber is null or (inhaber ~ '[A-Za-z0-9\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f]' and char_length(inhaber) <= 70)),
   constraint bankverbindungen_bank_name_laenge check (char_length(bank_name) <= 100),
   -- Für den zusammengesetzten Fremdschlüssel aus mandate: Mandat und
   -- Bankverbindung gehören derselben Person.
@@ -723,6 +723,13 @@ begin
       using errcode = 'invalid_parameter_value';
   end if;
   v_inhaber := coalesce(v_inhaber, private.person_name(p_person));
+  -- Die Bankdatei kennt nur lateinische Buchstaben, Ziffern und wenige Zeichen
+  -- (sepaText in packages/core): Ohne einen davon stünde dort kein Name, auch
+  -- nicht bei unsichtbaren Zeichen. Wie im Constraint der Bankverbindung.
+  if v_inhaber !~ '[A-Za-z0-9\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f]' then
+    raise exception 'Bitte den Kontoinhaber in lateinischen Buchstaben angeben, so wie er bei der Bank steht.'
+      using errcode = 'invalid_parameter_value';
+  end if;
   if char_length(v_inhaber) > 70 then
     raise exception 'Der Kontoinhaber darf höchstens 70 Zeichen lang sein.' using errcode = 'invalid_parameter_value';
   end if;

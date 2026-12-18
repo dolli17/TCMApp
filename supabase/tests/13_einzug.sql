@@ -19,7 +19,8 @@
 --       test_datei_mandat_ungueltig
 --   15  Abbrechen und Ablehnen: test_einzug_abbrechen, test_einzug_abgelehnt
 --   20  Eine Lastschrift je Person: test_einzug_anlegen,
---       test_gleiche_iban_zwei_geschwister, test_mindestbetrag_je_person
+--       test_gleiche_iban_zwei_geschwister, test_mindestbetrag_je_person,
+--       test_verwendungszweck_praefix
 --   21  Kein Mitglied liest einzuege, lastschriften, lastschrift_posten:
 --       test_einzug_tabellen_lesen
 --   22  Rechte der RPCs dieser Datei: test_einzug_rpcs_nur_volle_rechte
@@ -1020,6 +1021,38 @@ begin
     array['Erika Kontoinhaberin'], 'Schuldner in der Datei ist der Inhaber, nicht die Person');
   return next is((select x ->> 'verwendungszweck' from jsonb_array_elements(d -> 'lastschriften') x where (x ->> 'betrag_cent')::integer = 1000),
     private.person_name(a.person_id) || ': Testforderung', 'Im Verwendungszweck steht das Kind vor den Posten');
+end; $f$;
+
+/**
+ * Der Name vor dem Verwendungszweck: nicht, wenn der Inhaber nur anders
+ * geschrieben ist; höchstens 70 Zeichen, damit auch der Rückfall mit der
+ * Zahl der Posten unter 140 bleibt.
+ */
+create or replace function tests.test_verwendungszweck_praefix()
+returns setof text language plpgsql as $f$
+declare v record; a record; k record; v_e uuid; d jsonb; v_text text;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Anna') limit 1;
+  select * into k from tests.kind() limit 1;
+  update public.personen set vorname = repeat('Langer', 16) where id = k.person_id;
+  perform tests.mandat(a.person_id, 6, private.heute() - 30, upper(private.person_name(a.person_id)));
+  perform tests.mandat(k.person_id, 7, private.heute() - 30, 'Erika Kontoinhaberin');
+  perform tests.forderung(a.person_id, 1000);
+  for i in 1..12 loop
+    perform tests.forderung(k.person_id, 100);
+  end loop;
+  v_e := tests.einzug();
+
+  perform tests.act_as(v.auth_id);
+  d := public.einzug_datei_daten(v_e);
+  perform set_config('role', 'postgres', true);
+  return next is((select x ->> 'verwendungszweck' from jsonb_array_elements(d -> 'lastschriften') x where (x ->> 'betrag_cent')::integer = 1000),
+    'Testforderung', 'Eigener Name in Großbuchstaben als Inhaber: kein Name davor');
+  v_text := (select x ->> 'verwendungszweck' from jsonb_array_elements(d -> 'lastschriften') x where (x ->> 'betrag_cent')::integer = 1200);
+  return next is(v_text, left(private.person_name(k.person_id), 70) || ': 12 Posten, Einzelheiten in der App',
+    'Langer Name und viele Posten: der gekürzte Name vor dem Rückfall');
+  return next ok(char_length(v_text) <= 140, 'und höchstens 140 Zeichen');
 end; $f$;
 
 /** alt/13 test_payload_liefert_alles_fuer_die_datei: Kennung, Mandat und Einzugstag in der Datei. */
