@@ -109,7 +109,7 @@ $$;
 /**
  * Meldet eine Änderung des Geburtsdatums: Eintrag im Protokoll und eine
  * Benachrichtigung an alle mit vollen Rechten, weil daran Volljährigkeit und
- * Vertretung hängen.
+ * Beitragsart hängen.
  */
 create function private.geburtsdatum_melden(p_person uuid, p_alt date, p_neu date)
 returns void
@@ -137,7 +137,7 @@ begin
     perform private.benachrichtigen(
       v_empfaenger, p_person, 'geburtsdatum_geaendert',
       'Geburtsdatum geändert',
-      format('Bei %s steht jetzt der %s als Geburtsdatum (vorher: %s). Daran hängen Volljährigkeit und Vertretung.',
+      format('Bei %s steht jetzt der %s als Geburtsdatum (vorher: %s). Daran hängen Volljährigkeit und Beitragsart.',
              private.person_name(p_person),
              coalesce(to_char(p_neu, 'DD.MM.YYYY'), 'keins'),
              coalesce(to_char(p_alt, 'DD.MM.YYYY'), 'keins')));
@@ -210,11 +210,9 @@ $$;
 
 /**
  * Wer bin ich: die handelnde Person, ihre wirksamen Rollen, ob sie Mitglied
- * ist, der Stand des Onboardings und die Personen, für die sie handeln darf
- * oder zahlt. Grundlage des Umschalters. Ersetzt ich, mein_zugang und
- * am_i_admin.
+ * ist und der Stand des Onboardings. Ersetzt ich, mein_zugang und am_i_admin.
  *
- * Ein Konto ohne Zugang (gesperrt, pausiert, gelöscht, ohne Person) bekommt
+ * Ein Konto ohne Zugang (gesperrt, gelöscht, ohne Person) bekommt
  * zugang = false und den Grund.
  */
 create function public.ich()
@@ -243,15 +241,13 @@ begin
                  when v_p.id is null then case when private.ist_theke() then null else 'keine_person' end
                  when v_p.geloescht_am is not null then 'geloescht'
                  when v_p.gesperrt_am is not null then 'gesperrt'
-                 when v_p.zugang_pausiert_am is not null then 'pausiert'
                end,
       'theke', private.ist_theke(),
       'person', null,
       'rollen', '[]'::jsonb,
       'volle_rechte', false,
       'mitglied', false,
-      'onboarding_offen', false,
-      'personen', '[]'::jsonb);
+      'onboarding_offen', false);
   end if;
 
   select * into v_p from public.personen where id = v_ich;
@@ -267,38 +263,11 @@ begin
         where r.person_id = v_ich and private.hat_rolle(r.rolle)), '[]'::jsonb),
     'volle_rechte', private.hat_volle_rechte(),
     'mitglied', private.ist_mitglied(v_ich),
-    'onboarding_offen', v_p.onboarding_abgeschlossen_am is null,
-    'personen', coalesce((
-        select jsonb_agg(jsonb_build_object(
-                 'id', p.id,
-                 'vorname', p.vorname,
-                 'nachname', p.nachname,
-                 'minderjaehrig', private.ist_minderjaehrig(p.id),
-                 'mitglied', private.ist_mitglied(p.id),
-                 'art', z.art)
-               order by z.reihe, lower(p.nachname), lower(p.vorname))
-        from (
-          select v_ich as id, 'selbst' as art, 0 as reihe
-          union all
-          select v.vertretene_id, 'vertretung', 1
-          from public.vertretungen v
-          where v.vertreter_id = v_ich
-            and v.beendet_am is null
-            and private.heute() < v.gueltig_bis
-          union
-          select m.person_id, 'zahler', 2
-          from public.mitgliedschaften m
-          where m.zahler_id = v_ich
-            and private.zahler_von(m.person_id) = v_ich
-            and not private.darf_handeln_fuer(m.person_id)
-        ) z
-        join public.personen p on p.id = z.id
-        -- Gelöschte Personen stehen nicht im Umschalter.
-        where p.geloescht_am is null), '[]'::jsonb));
+    'onboarding_offen', v_p.onboarding_abgeschlossen_am is null);
 end;
 $$;
 
-/** Stammdaten und laufende oder letzte Mitgliedschaft der betroffenen Person. */
+/** Stammdaten und laufende oder letzte Mitgliedschaft der handelnden Person. */
 create function public.mein_profil()
 returns jsonb
 language plpgsql
@@ -307,7 +276,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.betroffene_person();
+  v_person uuid := private.handelnde_person();
   v_p      public.personen;
   v_m      public.mitgliedschaften;
 begin
@@ -359,9 +328,8 @@ end;
 $$;
 
 /**
- * Ändert die Stammdaten der betroffenen Person. Nicht änderbar: E-Mail-Adresse
- * (läuft über Supabase Auth), Anmeldung und technische Spalten. Minderjährige
- * ändern ihre Daten nicht selbst, das tut der Elternteil.
+ * Ändert die Stammdaten der handelnden Person. Nicht änderbar: E-Mail-Adresse
+ * (läuft über Supabase Auth), Anmeldung und technische Spalten.
  */
 create function public.person_aendern(p_aenderung jsonb)
 returns void
@@ -370,15 +338,10 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.betroffene_person();
+  v_person uuid := private.handelnde_person();
 begin
   if v_person is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
-  end if;
-
-  if not private.darf_selbst('daten_aendern') then
-    raise exception 'Deine Daten ändert dein Elternteil.'
-      using errcode = 'insufficient_privilege';
   end if;
 
   perform private.person_schreiben(v_person, p_aenderung, false);
@@ -503,7 +466,7 @@ begin
 end;
 $$;
 
-/** Die Akte einer Person: Stammdaten, Mitgliedschaften, Rollen, Vertretungen. */
+/** Die Akte einer Person: Stammdaten, Mitgliedschaften, Rollen. */
 create function public.person_akte(p_person_id uuid)
 returns jsonb
 language plpgsql
@@ -532,21 +495,7 @@ begin
         select jsonb_agg(jsonb_build_object(
                  'rolle', r.rolle, 'erteilt_am', r.erteilt_am, 'erteilt_von', r.erteilt_von)
                order by r.rolle)
-        from public.rollen r where r.person_id = v_p.id), '[]'::jsonb),
-    'vertretungen', coalesce((
-        select jsonb_agg(jsonb_build_object(
-                 'id', v.id,
-                 'vertreter_id', v.vertreter_id,
-                 'vertreter_name', private.person_name(v.vertreter_id),
-                 'vertretene_id', v.vertretene_id,
-                 'vertretene_name', private.person_name(v.vertretene_id),
-                 'art', v.art,
-                 'gueltig_bis', v.gueltig_bis,
-                 'beendet_am', v.beendet_am,
-                 'gueltig', v.beendet_am is null and private.heute() < v.gueltig_bis)
-               order by v.angelegt_am desc)
-        from public.vertretungen v
-        where v.vertreter_id = v_p.id or v.vertretene_id = v_p.id), '[]'::jsonb));
+        from public.rollen r where r.person_id = v_p.id), '[]'::jsonb));
 end;
 $$;
 
@@ -940,8 +889,6 @@ revoke execute on all functions in schema private from public, anon, authenticat
 
 grant execute on function private.heute() to authenticated;
 grant execute on function private.handelnde_person() to authenticated;
-grant execute on function private.betroffene_person() to authenticated;
-grant execute on function private.darf_handeln_fuer(uuid) to authenticated;
 grant execute on function private.ist_mitglied(uuid) to authenticated;
 grant execute on function private.hat_volle_rechte() to authenticated;
 grant execute on function private.ist_theke() to authenticated;

@@ -7,14 +7,14 @@
 --   rechtstexte     bisher legal_documents; beliebige Codes statt der festen
 --                   drei, dazu gilt_fuer (alle oder nur Mitglieder)
 --   zustimmungen    bisher member_consents; neu erteilt_von: wer zugestimmt
---                   hat, bei Minderjährigen der Elternteil
+--                   hat
 --   merkmalsarten, merkmalsoptionen, merkmale
 --                   bisher member_attribute_*; neu einwilligung, ohne
 --                   in_application und ohne mannschaft_interesse
 --   notizen         bisher member_note_entries
 --
--- Wer handelt und für wen, kommt aus private.handelnde_person() und
--- private.betroffene_person() (20270101000300_rechte.sql).
+-- Wer handelt, kommt aus private.handelnde_person()
+-- (20270101000300_rechte.sql).
 --
 -- Nicht abwärtskompatibel, gewollt (Zielbild, "Abweichung von den
 -- Projektregeln"). Die Inhalte (drei Rechtstexte, vier Merkmale) legt
@@ -47,7 +47,7 @@ create table public.rechtstexte (
 comment on table public.rechtstexte is
   'Rechtstexte mit Fassung. Je Code höchstens eine aktive Fassung. Zustimmungen verweisen auf (code, fassung).';
 comment on column public.rechtstexte.gilt_fuer is
-  'alle: auch Personen ohne Mitgliedschaft (Eltern) stimmen zu. mitglieder: nur wer eine laufende oder künftige Mitgliedschaft hat.';
+  'alle: auch Personen ohne Mitgliedschaft stimmen zu. mitglieder: nur wer eine laufende oder künftige Mitgliedschaft hat.';
 
 create unique index rechtstexte_eine_aktive on public.rechtstexte (code) where aktiv;
 
@@ -75,7 +75,7 @@ create table public.zustimmungen (
 comment on table public.zustimmungen is
   'Nachweis, wer wann welcher Fassung eines Rechtstexts zugestimmt hat.';
 comment on column public.zustimmungen.erteilt_von is
-  'Wer zugestimmt hat. Bei Minderjährigen der Elternteil. Ab dem 18. Geburtstag zählen nur Zustimmungen, die die Person selbst erteilt hat.';
+  'Wer zugestimmt hat: die Person selbst.';
 
 create index zustimmungen_rechtstext_idx on public.zustimmungen (code, fassung);
 create index zustimmungen_erteilt_von_idx on public.zustimmungen (erteilt_von);
@@ -136,7 +136,7 @@ create table public.merkmalsarten (
 comment on table public.merkmalsarten is
   'Frei definierbare Merkmale an der Person. Die Beschreibung ist die Zweckbindung.';
 comment on column public.merkmalsarten.einwilligung is
-  'Eine Zeile in merkmale heißt "erteilt", gesetzt_am ist der Zeitpunkt, gesetzt_von wer erteilt hat, Löschen ist der Widerruf. Minderjährige erteilen sie nicht selbst.';
+  'Eine Zeile in merkmale heißt "erteilt", gesetzt_am ist der Zeitpunkt, gesetzt_von wer erteilt hat, Löschen ist der Widerruf.';
 
 create trigger merkmalsarten_geaendert_am
   before update on public.merkmalsarten
@@ -278,8 +278,7 @@ $$;
  *
  * Es gelten alle aktiven Texte mit gilt_fuer = 'alle', dazu die mit
  * 'mitglieder', wenn die Person eine laufende oder künftige Mitgliedschaft
- * hat. Offen ist ein Text ohne Zustimmung zur aktiven Fassung. Ab dem 18.
- * Geburtstag zählen nur Zustimmungen, die die Person selbst erteilt hat.
+ * hat. Offen ist ein Text ohne Zustimmung zur aktiven Fassung.
  */
 create function private.offene_rechtstexte(p_person uuid)
 returns text[]
@@ -296,8 +295,7 @@ as $$
       select 1 from public.zustimmungen z
       where z.person_id = p_person
         and z.code = r.code
-        and z.fassung = r.fassung
-        and (private.ist_minderjaehrig(p_person) or z.erteilt_von = p_person));
+        and z.fassung = r.fassung);
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -408,13 +406,9 @@ end;
 $$;
 
 /**
- * Stimmt für die betroffene Person den aktiven Fassungen der genannten Texte
- * zu (bisher onboarding_accept_documents). erteilt_von ist die handelnde
- * Person. Minderjährige stimmen nicht selbst zu, das tut der Elternteil.
- *
- * Gibt es zur Fassung schon eine Zustimmung, die jemand anderes erteilt hat
- * (der Elternteil, bevor die Person 18 wurde), tritt die eigene an ihre
- * Stelle. Die frühere steht im Protokoll.
+ * Stimmt für die handelnde Person den aktiven Fassungen der genannten Texte
+ * zu (bisher onboarding_accept_documents). Eine vorhandene Zustimmung bleibt
+ * stehen.
  */
 create function public.rechtstexte_zustimmen(p_codes text[])
 returns void
@@ -423,18 +417,12 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person  uuid := private.betroffene_person();
-  v_ich     uuid := private.handelnde_person();
+  v_person  uuid := private.handelnde_person();
   v_code    text;
   v_fassung integer;
 begin
   if v_person is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
-  end if;
-
-  if not private.darf_selbst('einwilligungen') then
-    raise exception 'Den Rechtstexten stimmt dein Elternteil für dich zu.'
-      using errcode = 'insufficient_privilege';
   end if;
 
   if coalesce(cardinality(p_codes), 0) = 0 then
@@ -451,16 +439,14 @@ begin
     end if;
 
     insert into public.zustimmungen (person_id, code, fassung, erteilt_von)
-    values (v_person, v_code, v_fassung, v_ich)
-    on conflict (person_id, code, fassung) do update
-      set erteilt_am = now(), erteilt_von = excluded.erteilt_von
-      where public.zustimmungen.erteilt_von is distinct from excluded.erteilt_von;
+    values (v_person, v_code, v_fassung, v_person)
+    on conflict (person_id, code, fassung) do nothing;
   end loop;
 end;
 $$;
 
 /**
- * Je aktivem Rechtstext, der für die betroffene Person gilt: Fassung, wann
+ * Je aktivem Rechtstext, der für die handelnde Person gilt: Fassung, wann
  * und von wem zugestimmt, und ob die Zustimmung noch offen ist.
  */
 create function public.meine_zustimmungen()
@@ -474,7 +460,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.betroffene_person();
+  v_person uuid := private.handelnde_person();
   v_offen  text[];
 begin
   if v_person is null then
@@ -501,21 +487,6 @@ $$;
 -- 3.2 Merkmale: RPCs
 -- ---------------------------------------------------------------------------
 
-/**
- * Darf die handelnde Person dieses Merkmal für die betroffene Person selbst
- * setzen? Nur selbst änderbare; Einwilligungen nicht als Minderjähriger.
- */
-create function private.darf_merkmal_selbst(p_art public.merkmalsarten)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select p_art.selbst_aenderbar
-     and (not p_art.einwilligung or private.darf_selbst('einwilligungen'));
-$$;
-
 /** Die aktiven Merkmale einer Person mit Werten und Optionen. */
 create function private.merkmale_von(p_person uuid, p_verwaltung boolean)
 returns table (
@@ -531,7 +502,7 @@ set search_path = ''
 as $$
   select
     a.code, a.name, a.beschreibung, a.wertart, a.mehrfach, a.selbst_aenderbar, a.einwilligung,
-    p_verwaltung or private.darf_merkmal_selbst(a),
+    p_verwaltung or a.selbst_aenderbar,
     o.wert, o.bezeichnung, m.textwert, m.gesetzt_am, m.gesetzt_von,
     (select coalesce(jsonb_agg(jsonb_build_object('wert', x.wert, 'bezeichnung', x.bezeichnung)
                                order by x.reihenfolge, x.bezeichnung), '[]'::jsonb)
@@ -546,7 +517,7 @@ $$;
 
 /**
  * Setzt einen Wert. p_verwaltung: volle Rechte, jedes Merkmal. Sonst nur
- * selbst änderbare und Einwilligungen nicht als Minderjähriger.
+ * selbst änderbare.
  */
 create function private.merkmal_schreiben(
   p_person uuid, p_code text, p_option text, p_textwert text, p_verwaltung boolean
@@ -570,13 +541,8 @@ begin
     raise exception 'Das Merkmal "%" ist stillgelegt.', v_art.name using errcode = 'check_violation';
   end if;
 
-  if not p_verwaltung then
-    if not v_art.selbst_aenderbar then
-      raise exception 'Dieses Merkmal kann nur der Vorstand setzen.' using errcode = 'insufficient_privilege';
-    end if;
-    if v_art.einwilligung and not private.darf_selbst('einwilligungen') then
-      raise exception 'Einwilligungen erteilt dein Elternteil für dich.' using errcode = 'insufficient_privilege';
-    end if;
+  if not p_verwaltung and not v_art.selbst_aenderbar then
+    raise exception 'Dieses Merkmal kann nur der Vorstand setzen.' using errcode = 'insufficient_privilege';
   end if;
 
   if not exists (select 1 from public.personen where id = p_person) then
@@ -653,13 +619,8 @@ begin
     raise exception 'Das Merkmal "%" ist stillgelegt.', v_art.name using errcode = 'check_violation';
   end if;
 
-  if not p_verwaltung then
-    if not v_art.selbst_aenderbar then
-      raise exception 'Dieses Merkmal kann nur der Vorstand ändern.' using errcode = 'insufficient_privilege';
-    end if;
-    if v_art.einwilligung and not private.darf_selbst('einwilligungen') then
-      raise exception 'Einwilligungen widerruft dein Elternteil für dich.' using errcode = 'insufficient_privilege';
-    end if;
+  if not p_verwaltung and not v_art.selbst_aenderbar then
+    raise exception 'Dieses Merkmal kann nur der Vorstand ändern.' using errcode = 'insufficient_privilege';
   end if;
 
   if p_option is null then
@@ -676,7 +637,7 @@ begin
 end;
 $$;
 
-/** Die aktiven Merkmale der betroffenen Person (bisher member_attributes). */
+/** Die aktiven Merkmale der handelnden Person (bisher member_attributes). */
 create function public.meine_merkmale()
 returns table (
   code text, name text, beschreibung text, wertart public.wertart,
@@ -690,7 +651,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.betroffene_person();
+  v_person uuid := private.handelnde_person();
 begin
   -- Neu: wirft, statt leer zu antworten, wenn niemand angemeldet ist.
   if v_person is null then
@@ -701,7 +662,7 @@ begin
 end;
 $$;
 
-/** Setzt ein Merkmal der betroffenen Person (bisher set_member_attribute). */
+/** Setzt ein Merkmal der handelnden Person (bisher set_member_attribute). */
 create function public.merkmal_setzen(p_code text, p_option text default null, p_textwert text default null)
 returns void
 language plpgsql
@@ -709,7 +670,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.betroffene_person();
+  v_person uuid := private.handelnde_person();
 begin
   if v_person is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
@@ -718,7 +679,7 @@ begin
 end;
 $$;
 
-/** Entfernt ein Merkmal der betroffenen Person (bisher remove_member_attribute). */
+/** Entfernt ein Merkmal der handelnden Person (bisher remove_member_attribute). */
 create function public.merkmal_entfernen(p_code text, p_option text default null)
 returns void
 language plpgsql
@@ -726,7 +687,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.betroffene_person();
+  v_person uuid := private.handelnde_person();
 begin
   if v_person is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
@@ -1063,7 +1024,7 @@ grant select on public.zustimmungen to authenticated;
 
 create policy zustimmungen_lesen on public.zustimmungen
   for select to authenticated
-  using ((select private.darf_handeln_fuer(person_id)) or (select private.hat_volle_rechte()));
+  using (person_id = (select private.handelnde_person()) or (select private.hat_volle_rechte()));
 
 -- merkmalsarten und merkmalsoptionen: jede angemeldete Person. Ohne sie
 -- ließe sich nicht anzeigen, worum es bei einer Einwilligung geht.
@@ -1083,7 +1044,7 @@ grant select on public.merkmale to authenticated;
 
 create policy merkmale_lesen on public.merkmale
   for select to authenticated
-  using ((select private.darf_handeln_fuer(person_id)) or (select private.hat_volle_rechte()));
+  using (person_id = (select private.handelnde_person()) or (select private.hat_volle_rechte()));
 
 -- notizen: nur volle Rechte
 grant select on public.notizen to authenticated;
@@ -1116,8 +1077,6 @@ revoke execute on function public.notiz_loeschen(uuid) from public, anon, authen
 -- Was Policies aufrufen (aus Paket 1, unverändert).
 grant execute on function private.heute() to authenticated;
 grant execute on function private.handelnde_person() to authenticated;
-grant execute on function private.betroffene_person() to authenticated;
-grant execute on function private.darf_handeln_fuer(uuid) to authenticated;
 grant execute on function private.ist_mitglied(uuid) to authenticated;
 grant execute on function private.hat_volle_rechte() to authenticated;
 grant execute on function private.ist_theke() to authenticated;

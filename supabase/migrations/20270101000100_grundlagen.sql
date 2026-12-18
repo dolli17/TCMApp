@@ -71,7 +71,6 @@ create type public.spielrecht as enum ('keins', 'eigener_verein', 'zweitverein')
 -- Die Rolle "Mitglied" gibt es nicht mehr: Mitglied ist, wer eine laufende
 -- Mitgliedschaft hat.
 create type public.rolle as enum ('vorstand', 'app_admin', 'platzwart');
-create type public.vertretungsart as enum ('erziehungsberechtigt');
 
 -- ---------------------------------------------------------------------------
 -- Vereinszeit
@@ -332,7 +331,7 @@ create table public.benachrichtigungen (
 comment on table public.benachrichtigungen is
   'Nachrichten an eine Person (Glocke, Mail, Push). Angelegt nur über private.benachrichtigen(). Lesen: der Empfänger.';
 comment on column public.benachrichtigungen.betrifft_id is
-  'Die Person, um die es geht. Ein Elternteil sieht so, welches Kind gemeint ist.';
+  'Die Person, um die es geht, etwa bei Nachrichten an die Verwaltung.';
 comment on column public.benachrichtigungen.gemailt_am is
   'Abgehakt, nicht zwingend verschickt (siehe mail_verworfen_am).';
 comment on column public.benachrichtigungen.gepusht_am is
