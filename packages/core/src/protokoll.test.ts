@@ -151,7 +151,7 @@ describe("protokollSatz mit echten Einträgen", () => {
     expect(satz(276)).toBe("Die App hat Kiosk-Gerät „Theke Clubheim“ angelegt");
     expect(satz(100)).toBe("Die App hat Merkmal „E-Mail-Benachrichtigungen“ angelegt");
     expect(satz(1)).toBe("Die App hat Einstellung „Spam löschen nach Tagen“ angelegt");
-    expect(satz(58)).toBe("Die App hat Einstellung „Personen je Mitgliedsantrag“ geändert");
+    expect(satz(58)).toBe("Die App hat Einstellung „Spam löschen nach Tagen“ geändert");
     expect(satz(130)).toBe("Die App hat Rechtstext „Satzung“ (Fassung 1) angelegt");
   });
 

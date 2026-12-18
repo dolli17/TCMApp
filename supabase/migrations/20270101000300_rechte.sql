@@ -215,6 +215,26 @@ $$;
 -- 3.4 Minderjährige
 -- ---------------------------------------------------------------------------
 
+/**
+ * Ist jemand mit diesem Geburtsdatum am Tag p_tag volljährig? Ab dem
+ * 18. Geburtstag (§ 187 Abs. 2, § 188 Abs. 2 BGB). Wer am 29. Februar geboren
+ * ist, wird mit Ablauf des 28. Februar volljährig, also am 1. März
+ * (§ 188 Abs. 3 BGB): Ein Schaltjahr plus 18 ist nie ein Schaltjahr, und
+ * Postgres würde auf den 28. kürzen. Ohne Geburtsdatum: nein.
+ */
+create function private.volljaehrig_am(p_geburtsdatum date, p_tag date default private.heute())
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select p_geburtsdatum is not null
+     and case when to_char(p_geburtsdatum, 'MM-DD') = '02-29'
+              then make_date(extract(year from p_geburtsdatum)::integer + 18, 3, 1)
+              else (p_geburtsdatum + interval '18 years')::date
+         end <= p_tag;
+$$;
+
 /** Geburtsdatum bekannt und der 18. Geburtstag liegt nach heute. */
 create function private.ist_minderjaehrig(p_person uuid)
 returns boolean
@@ -224,7 +244,7 @@ security definer
 set search_path = ''
 as $$
   select coalesce((
-    select (p.geburtsdatum + interval '18 years')::date > private.heute()
+    select p.geburtsdatum is not null and not private.volljaehrig_am(p.geburtsdatum)
     from public.personen p
     where p.id = p_person), false);
 $$;

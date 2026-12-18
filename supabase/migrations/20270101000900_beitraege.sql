@@ -1510,6 +1510,14 @@ begin
   if v_p.gesperrt_am is not null then
     raise exception 'Diese Person ist gesperrt. Bitte zuerst die Sperre aufheben.' using errcode = 'check_violation';
   end if;
+  -- Eine bestehende Person (etwa eine Dublette) kann laut ihrem Geburtsdatum
+  -- minderjährig sein, auch wenn der Antrag eine erwachsene nannte. Dann
+  -- gilt die Pflicht wie beim Antrag selbst.
+  if v_p.geburtsdatum is not null and not private.volljaehrig_am(v_p.geburtsdatum)
+     and v_zeile.erziehungsberechtigt_zugestimmt_am is null then
+    raise exception 'Diese Person ist minderjährig. Dem Antrag fehlt die Zustimmung einer erziehungsberechtigten Person.'
+      using errcode = 'check_violation';
+  end if;
 
   -- 2. Mitgliedschaft.
   if private.hat_mitgliedschaft_ab_heute(v_person) then

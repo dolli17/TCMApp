@@ -961,6 +961,60 @@ begin
     'ohne Angaben aus dem Antrag (Adresse, Hinweis, Nachricht)');
 end; $f$;
 
+/** Volljährig ab dem 18. Geburtstag; am 29. Februar Geborene am 1. März (§ 188 Abs. 3 BGB). */
+create or replace function tests.test_volljaehrig_am()
+returns setof text language plpgsql as $f$
+begin
+  return next is(private.volljaehrig_am('2008-05-05', '2026-05-04'), false, 'Am Tag vor dem 18. Geburtstag minderjährig');
+  return next is(private.volljaehrig_am('2008-05-05', '2026-05-05'), true, 'am 18. Geburtstag volljährig');
+  return next is(private.volljaehrig_am('2008-02-29', '2026-02-28'), false, 'Am 29. Februar geboren: am 28. Februar noch minderjährig');
+  return next is(private.volljaehrig_am('2008-02-29', '2026-03-01'), true, 'am 1. März volljährig');
+  return next is(private.volljaehrig_am('2010-03-01', '2028-02-29'), false,
+    'Am 1. März geboren: am 29. Februar des Schaltjahres noch minderjährig');
+  return next is(private.volljaehrig_am('2010-03-01', '2028-03-01'), true, 'am 1. März volljährig');
+  return next is(private.volljaehrig_am(null, '2026-03-01'), false, 'Ohne Geburtsdatum nicht volljährig');
+end; $f$;
+
+/** Council zu TCM-128: Name aus Leerraum, Akte ohne Geburtsdatum, minderjährige Dublette. */
+create or replace function tests.test_antrag_minderjaehrig_grenzen()
+returns setof text language plpgsql as $f$
+declare vs record; k record; v_antrag uuid; z uuid; v_dublette uuid;
+begin
+  select * into vs from tests.person('Vorstand', 'vorstand') limit 1;
+  -- Alle Anträge gehen ein, bevor der Test als Vorstand handelt.
+  select * into k from tests.person('Klein', null, true, false, (private.heute() - interval '12 years')::date) limit 1;
+  v_dublette := tests.antragszeile(tests.antrag_bestaetigt(tests.antrag_erwachsen('Klein', 'klein-dublette@example.com')));
+
+  return next throws_ok(format($$ select * from public.antrag_beginnen(%L) $$,
+      jsonb_build_object('person', tests.antrag_kind('Tab'), 'kontakt_email', 'eltern-tab@example.com',
+                         'erziehungsberechtigt', jsonb_build_object('name', E'\t\n', 'zustimmung', true))),
+    '22023', 'Bitte den Namen einer erziehungsberechtigten Person angeben.',
+    'Ein Name nur aus Tabulator und Zeilenumbruch zählt nicht');
+
+  v_antrag := tests.antrag_bestaetigt(tests.antrag_kind('Leer'), 'eltern-leer@example.com');
+  z := tests.antragszeile(v_antrag);
+  return next throws_ok(format(
+      $$ update public.antragspersonen set erziehungsberechtigt_name = E'\t' where id = %L $$, z),
+    '23514', null, 'auch nicht in der Tabelle');
+
+  -- Akte ohne Geburtsdatum: nicht als minderjährig markiert.
+  v_antrag := tests.antrag_bestaetigt(tests.antrag_erwachsen('Ohne', 'ohne-geburt@example.com'));
+  update public.antragspersonen set geburtsdatum = null where antrag_id = v_antrag;
+  perform tests.act_as(vs.auth_id);
+  return next is((public.antrag_akte(v_antrag) #>> '{person,minderjaehrig}')::boolean, false,
+    'Ohne Geburtsdatum ist die Person in der Akte nicht minderjährig');
+  perform set_config('role', 'postgres', true);
+
+  -- Ein Erwachsenenantrag, verknüpft mit einer minderjährigen Person: ohne
+  -- Zustimmung keine Annahme.
+  perform tests.act_as(vs.auth_id);
+  return next throws_ok(format($$ select * from public.antragsperson_annehmen(%L, %L) $$, v_dublette,
+      jsonb_build_object('person_id', k.person_id)),
+    '23514', 'Diese Person ist minderjährig. Dem Antrag fehlt die Zustimmung einer erziehungsberechtigten Person.',
+    'Eine minderjährige Person wird ohne Zustimmung nicht verknüpft');
+  perform set_config('role', 'postgres', true);
+end; $f$;
+
 /** alt/04 test_antrag_verraet_keine_bestehende_mail: gleicher Ausgang, Hinweis auf die Dublette. */
 create or replace function tests.test_antrag_adresse_eines_mitglieds()
 returns setof text language plpgsql as $f$

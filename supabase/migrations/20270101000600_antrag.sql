@@ -157,7 +157,7 @@ create table public.antragspersonen (
     char_length(strasse) <= 200 and char_length(plz) <= 20 and char_length(ort) <= 200 and char_length(land) <= 100),
   constraint antragspersonen_erziehungsberechtigt_name_laenge check (
     erziehungsberechtigt_name is null
-    or (btrim(erziehungsberechtigt_name) <> '' and char_length(erziehungsberechtigt_name) <= 200)),
+    or (erziehungsberechtigt_name ~ '[^[:space:]]' and char_length(erziehungsberechtigt_name) <= 200)),
   constraint antragspersonen_erziehungsberechtigt_mit_zustimmung check (
     erziehungsberechtigt_name is null or erziehungsberechtigt_zugestimmt_am is not null),
   constraint antragspersonen_hinweis_laenge check (char_length(hinweis) <= 500)
@@ -321,16 +321,6 @@ as $$
     (select case when jsonb_typeof(e.wert) = 'number' then (e.wert #>> '{}')::integer end
        from public.einstellungen e where e.schluessel = p_schluessel),
     p_vorgabe);
-$$;
-
-/** Ist jemand mit diesem Geburtsdatum am Tag p_tag volljährig? */
-create function private.volljaehrig_am(p_geburtsdatum date, p_tag date default private.heute())
-returns boolean
-language sql
-stable
-set search_path = ''
-as $$
-  select p_geburtsdatum is not null and (p_geburtsdatum + interval '18 years')::date <= p_tag;
 $$;
 
 /** Stand einer Person zur Mitgliedschaft, wie in personen_uebersicht. */
@@ -510,12 +500,14 @@ begin
       using errcode = 'invalid_parameter_value';
   end if;
 
+  -- Mindestens ein sichtbares Zeichen; Leerraum jeder Art (auch Tabulator,
+  -- Zeilenumbruch) zählt nicht als Name.
   if jsonb_typeof(p_angabe -> 'name') is distinct from 'string'
-     or btrim(p_angabe ->> 'name') = '' then
+     or p_angabe ->> 'name' !~ '[^[:space:]]' then
     raise exception 'Bitte den Namen einer erziehungsberechtigten Person angeben.'
       using errcode = 'invalid_parameter_value';
   end if;
-  v_name := btrim(p_angabe ->> 'name');
+  v_name := regexp_replace(p_angabe ->> 'name', '^[[:space:]]+|[[:space:]]+$', '', 'g');
   if char_length(v_name) > 200 then
     raise exception 'Der Name der erziehungsberechtigten Person darf höchstens 200 Zeichen lang sein.'
       using errcode = 'invalid_parameter_value';
@@ -1164,7 +1156,7 @@ begin
     'person', (
       select (to_jsonb(p) - 'antrag_id')
              || jsonb_build_object(
-                  'minderjaehrig', not private.volljaehrig_am(p.geburtsdatum),
+                  'minderjaehrig', p.geburtsdatum is not null and not private.volljaehrig_am(p.geburtsdatum),
                   'dubletten', coalesce((
                     select jsonb_agg(jsonb_build_object(
                              'person_id', x.id, 'vorname', x.vorname, 'nachname', x.nachname,
@@ -1337,6 +1329,14 @@ begin
   end if;
   if v_p.gesperrt_am is not null then
     raise exception 'Diese Person ist gesperrt. Bitte zuerst die Sperre aufheben.' using errcode = 'check_violation';
+  end if;
+  -- Eine bestehende Person (etwa eine Dublette) kann laut ihrem Geburtsdatum
+  -- minderjährig sein, auch wenn der Antrag eine erwachsene nannte. Dann
+  -- gilt die Pflicht wie beim Antrag selbst.
+  if v_p.geburtsdatum is not null and not private.volljaehrig_am(v_p.geburtsdatum)
+     and v_zeile.erziehungsberechtigt_zugestimmt_am is null then
+    raise exception 'Diese Person ist minderjährig. Dem Antrag fehlt die Zustimmung einer erziehungsberechtigten Person.'
+      using errcode = 'check_violation';
   end if;
 
   -- 2. Mitgliedschaft.

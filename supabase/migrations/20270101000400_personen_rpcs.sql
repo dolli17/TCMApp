@@ -204,6 +204,36 @@ begin
 end;
 $$;
 
+/**
+ * Wie person_schreiben, wenn die Person ihre eigenen Stammdaten ändert
+ * (person_aendern, onboarding_stammdaten_speichern). Wer minderjährig ist,
+ * macht sich nicht selbst volljährig: Am Alter hängt die Zustimmung der
+ * erziehungsberechtigten Person zum Antrag. Andere Korrekturen bleiben
+ * erlaubt; geburtsdatum_melden zeigt sie der Verwaltung.
+ */
+create function private.person_selbst_schreiben(p_person uuid, p_aenderung jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_minderjaehrig boolean;
+begin
+  -- Erst sperren, dann den Altersstand lesen: Eine gleichzeitige Korrektur
+  -- durch den Vorstand ist dann schon gespeichert.
+  perform 1 from public.personen p where p.id = p_person for update;
+  v_minderjaehrig := private.ist_minderjaehrig(p_person);
+
+  perform private.person_schreiben(p_person, p_aenderung, false);
+
+  if v_minderjaehrig and not private.ist_minderjaehrig(p_person) then
+    raise exception 'Wer minderjährig ist, macht sich nicht selbst volljährig. Das Geburtsdatum ändert dann der Vorstand.'
+      using errcode = 'insufficient_privilege';
+  end if;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- 4.1 Für die Person
 -- ---------------------------------------------------------------------------
@@ -344,7 +374,7 @@ begin
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
   end if;
 
-  perform private.person_schreiben(v_person, p_aenderung, false);
+  perform private.person_selbst_schreiben(v_person, p_aenderung);
 end;
 $$;
 

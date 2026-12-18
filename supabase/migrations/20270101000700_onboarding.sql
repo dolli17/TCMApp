@@ -118,7 +118,7 @@ end;
 $$;
 
 /**
- * Speichert die Stammdaten im Onboarding über private.person_schreiben und
+ * Speichert die Stammdaten im Onboarding über private.person_selbst_schreiben und
  * bestätigt sie. Danach darf nichts fehlen.
  */
 create function public.onboarding_stammdaten_speichern(p_daten jsonb)
@@ -136,7 +136,7 @@ begin
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
   end if;
 
-  perform private.person_schreiben(v_person, p_daten, false);
+  perform private.person_selbst_schreiben(v_person, p_daten);
 
   select * into v_p from public.personen where id = v_person;
   v_fehlt := private.fehlende_stammdaten(v_p.geburtsdatum, v_p.geschlecht, v_p.strasse, v_p.plz,

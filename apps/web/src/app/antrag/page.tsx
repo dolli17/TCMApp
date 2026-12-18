@@ -51,7 +51,10 @@ export default async function AntragSeite() {
     supabase.rpc("meine_antraege"),
     supabase.rpc("mein_profil"),
   ]);
-  const minderjaehrig = !profilRes.error && meinProfilLesen(profilRes.data).minderjaehrig;
+  // Ohne Profil wüsste die Seite nicht, ob die Felder zur
+  // erziehungsberechtigten Person dazugehören: dann lieber der Fehler.
+  const fehler = error ?? profilRes.error;
+  const minderjaehrig = !fehler && meinProfilLesen(profilRes.data).minderjaehrig;
   const offen = (antraege ?? []).filter((a) => a.stand === "neu");
 
   return (
@@ -60,8 +63,8 @@ export default async function AntragSeite() {
         <h1 className="pagetitle">Mitglied werden</h1>
         <p className="unterzeile">Der Vorstand entscheidet über den Antrag und meldet sich bei dir.</p>
       </header>
-      {error ? (
-        <Fehlerzustand kompakt titel="Deine Anträge ließen sich nicht laden." text={translateDbError(error)} />
+      {fehler ? (
+        <Fehlerzustand kompakt titel="Die Seite ließ sich nicht laden." text={translateDbError(fehler)} />
       ) : offen.length > 0 ? (
         <section className="gruppen-abschnitt" aria-labelledby="h-antrag">
           <h2 className="gruppen-kopf" id="h-antrag">Dein Antrag</h2>
