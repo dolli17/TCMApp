@@ -186,6 +186,11 @@ enum SpieleLogik {
         o.istEigene == true || eigene.contains(o.belegungId)
     }
 
+    /// Marke "Du bist dabei": laut offene_spiele oder weil der Termin schon unter meine_buchungen steht.
+    static func dabei(_ o: OffenesSpiel, termine: Set<String>) -> Bool {
+        o.binDabei == true || o.istEigene == true || termine.contains(o.belegungId)
+    }
+
     /// Bucher und Mitspieler; players nennt die Mitspieler ohne den Bucher.
     static func leute(_ o: OffenesSpiel) -> [String] {
         [o.bucherName ?? ""] + (o.spieler ?? []).compactMap { $0 }

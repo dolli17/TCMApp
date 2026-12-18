@@ -179,17 +179,24 @@ enum KontoLogik {
 
     /**
      * Der Hinweis auf der Karte "Offen", wenn das Mandat fehlt (TCM-123); mit
-     * ihm ist die ganze Karte rot. nil auch nach einem Ladefehler; ohne Profil
-     * ist offen, ob ein Elternteil das Mandat erteilt.
+     * ihm ist die ganze Karte rot. nil auch nach einem Ladefehler. Ohne Profil
+     * ist das Alter offen: dann nur ein Hinweis, der nicht davon abhaengt.
      */
     static func ohneMandat(_ d: KontoInhalt) -> MandatHinweis? {
-        guard d.forderungen.fehler == nil, d.getraenke.fehler == nil, d.profil.fehler == nil else { return nil }
-        return Mandatregeln.mandatHinweis(
-            ichId: d.ichId, minderjaehrig: (d.profil.wert ?? nil)?.minderjaehrig ?? false, andere: false,
-            mandat: d.mandat.wert ?? nil, zahler: (d.beitrag.wert ?? nil)?.zahler,
-            staende: (d.forderungen.wert ?? []).map(\.stand),
-            getraenkeLaufendCents: Startseite.sumOpenDrinks(d.getraenke.wert ?? [])
-        )
+        guard d.forderungen.fehler == nil, d.getraenke.fehler == nil else { return nil }
+        let hinweis = { (minderjaehrig: Bool) in
+            Mandatregeln.mandatHinweis(
+                ichId: d.ichId, minderjaehrig: minderjaehrig, andere: false,
+                mandat: d.mandat.wert ?? nil, zahler: (d.beitrag.wert ?? nil)?.zahler,
+                staende: (d.forderungen.wert ?? []).map(\.stand),
+                getraenkeLaufendCents: Startseite.sumOpenDrinks(d.getraenke.wert ?? [])
+            )
+        }
+        guard d.profil.fehler == nil else {
+            let erwachsen = hinweis(false)
+            return erwachsen == hinweis(true) ? erwachsen : nil
+        }
+        return hinweis((d.profil.wert ?? nil)?.minderjaehrig ?? false)
     }
 
     /// Der Knopf unter "Bankverbindung & Mandat" oder der Satz, warum nicht.

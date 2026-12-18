@@ -168,13 +168,13 @@ final class KontoTests: XCTestCase {
     func testOhneMandatMinderjaehrig() {
         let offen = forderungen("""
         [{"id":"1","art":"beitrag","bezeichnung":"Beitrag","betrag_cent":6000,"faellig_ab":"2026-11-02","stand":"offen",
-          "person":"Ida","person_id":"p1"}]
+          "person":"Ida"}]
         """)
         let ohne = Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":null,"braucht_mandat":true}"#))
-        func inhalt(_ profil: Abschnitt<MeinProfil?>) -> KontoInhalt {
+        func inhalt(_ profil: Abschnitt<MeinProfil?>, mandat: MeinMandat? = nil, beitrag: MeinBeitrag? = nil) -> KontoInhalt {
             KontoInhalt(
                 profil: profil, forderungen: .wert(offen), getraenke: .wert([]), dienst: .wert(nil),
-                mandat: .wert(ohne), merkmale: .wert([]), ichId: "p1"
+                mandat: .wert(mandat ?? ohne), merkmale: .wert([]), beitrag: .wert(beitrag), ichId: "p1"
             )
         }
         let hinweis = KontoLogik.ohneMandat(inhalt(.wert(profil(#"{"id":"p1","vorname":"Ida","nachname":"I","minderjaehrig":true}"#))))
@@ -182,6 +182,13 @@ final class KontoTests: XCTestCase {
         XCTAssertEqual(hinweis?.knopf, false)
         // Ohne Profil ist offen, wer das Mandat erteilt: lieber kein Hinweis als ein falscher.
         XCTAssertNil(KontoLogik.ohneMandat(inhalt(.fehler("Netz"))))
+        // Haengt der Hinweis nicht vom Alter ab, kommt er auch ohne Profil.
+        var beitrag = MeinBeitrag()
+        beitrag.zahler = BeitragsZahler(personId: "p2", vorname: "Eva", nachname: "E", selbst: false, hatMandat: false)
+        let fremd = KontoLogik.ohneMandat(inhalt(
+            .fehler("Netz"), mandat: Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":null,"braucht_mandat":false}"#)), beitrag: beitrag
+        ))
+        XCTAssertEqual(fremd?.text.hasPrefix("Kein Mandat von Eva"), true)
     }
 
     func testForderungenUndSumme() {

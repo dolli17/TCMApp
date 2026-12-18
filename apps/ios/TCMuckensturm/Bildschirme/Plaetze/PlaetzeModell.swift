@@ -353,10 +353,6 @@ final class PlaetzeModell {
         await ergebnis(await mitLauf { await daten.hebeSperreAuf(id) })
     }
 
-    func ausschreiben(_ id: String, gesucht: Bool, filter: Suchfilter = .offen) async {
-        await ergebnis(await mitLauf { await daten.sucheMitspieler(id, gesucht: gesucht, filter: filter) }, ziel: .buchung(id))
-    }
-
     /// Den Filter einer laufenden Suche aendern - dieselbe RPC, eigene Meldung.
     func filterAendern(_ id: String, filter: Suchfilter) async {
         await ergebnis(

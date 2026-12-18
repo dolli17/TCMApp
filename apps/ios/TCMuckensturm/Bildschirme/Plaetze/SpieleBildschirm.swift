@@ -49,13 +49,14 @@ struct SpieleBildschirm: View {
                     } else if let d = inhalt {
                         let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
                         let eigene = SpieleLogik.eigene(d.meine.wert ?? [])
+                        let termine = Set((d.meine.wert ?? []).map(\.belegungId))
                         ForEach(SpieleLogik.abschnitte(offeneZuerst: zustand.offeneZuerst), id: \.self) { a in
                             switch a {
                             case .meine:
                                 DeineTermine(termine: d.meine, jetzt: jetzt, erneut: erneut) { oeffneKarte($0) }
                                     .padding(.bottom, 28)
                             case .offen:
-                                OffeneSpieleListe(offen: d.offen, eigene: eigene, jetzt: jetzt, laeuft: laeuft, erneut: erneut) { o in
+                                OffeneSpieleListe(offen: d.offen, eigene: eigene, termine: termine, jetzt: jetzt, laeuft: laeuft, erneut: erneut) { o in
                                     Task { await ausfuehren { await daten.spieleMit(o.belegungId) } }
                                 }
                                 .padding(.bottom, 28)
@@ -271,6 +272,8 @@ private struct OffeneSpieleListe: View {
     @Environment(PlaetzeZustand.self) private var zustand
     let offen: Abschnitt<[OffenesSpiel]>
     let eigene: Set<String>
+    /// Alle Termine aus meine_buchungen
+    let termine: Set<String>
     let jetzt: Date
     let laeuft: Bool
     let erneut: Erneut
@@ -291,7 +294,7 @@ private struct OffeneSpieleListe: View {
                 ) { zustand.wechsle(zu: .belegung) }
             }
             ForEach(offen.wert ?? []) { o in
-                OffeneSpielZeile(o: o, eigene: eigene, jetzt: jetzt, laeuft: laeuft) { mitspielen(o) }
+                OffeneSpielZeile(o: o, eigene: eigene, dabei: SpieleLogik.dabei(o, termine: termine), jetzt: jetzt, laeuft: laeuft) { mitspielen(o) }
             }
         }
     }
@@ -301,6 +304,7 @@ private struct OffeneSpieleListe: View {
 private struct OffeneSpielZeile: View {
     let o: OffenesSpiel
     let eigene: Set<String>
+    let dabei: Bool
     let jetzt: Date
     let laeuft: Bool
     let mitspielen: () -> Void
@@ -350,7 +354,7 @@ private struct OffeneSpielZeile: View {
                     .foregroundStyle(Farbe.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if o.binDabei == true || SpieleLogik.eigenes(o, eigene) {
+                if dabei {
                     DeinMarker("Du bist dabei")
                         .transition(.scale(scale: 0.8).combined(with: .opacity))
                 } else if SpieleLogik.darfMitspielen(o, eigene: eigene, jetzt: jetzt) {
@@ -358,8 +362,8 @@ private struct OffeneSpielZeile: View {
                         .transition(.opacity)
                 }
             }
-            .animation(Bewegung.feder, value: o.binDabei)
-            .sensoryFeedback(.success, trigger: o.binDabei) { alt, neu in alt != true && neu == true }
+            .animation(Bewegung.feder, value: dabei)
+            .sensoryFeedback(.success, trigger: dabei) { alt, neu in !alt && neu }
         }
         .padding(16)
         .background(Farbe.surf, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))
