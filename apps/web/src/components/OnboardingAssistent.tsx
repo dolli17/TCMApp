@@ -41,8 +41,6 @@ type Schritt = OnboardingSchritt & { erreichbar: boolean };
 export interface OnboardingDaten {
   onboarding: MeinOnboarding;
   profil: MeinProfil;
-  /** Richtet die angemeldete Person das Konto für jemand anderen ein (ihr Kind)? */
-  fuerAndere: boolean;
   zustimmungen: { code: string; titel: string; fassung: string | number; offen: boolean }[];
   einwilligungen: { code: string; name: string; beschreibung: string | null; gesetzt: boolean; darfIch: boolean }[];
   /** Das Merkmal mailbenachrichtigung mit seinen Optionen; null, wenn es fehlt. */
@@ -80,16 +78,10 @@ export function OnboardingAssistent({
   daten,
   schritte,
   aktuell,
-  basis = "/onboarding",
-  fertig = "/",
 }: {
   daten: OnboardingDaten;
   schritte: Schritt[];
   aktuell: OnboardingSchrittKey;
-  /** /onboarding, für ein Kind /konto/familie/<id>/onboarding (Konto „Familie“) */
-  basis?: string;
-  /** Wohin es nach dem Abschluss geht: Start, für ein Kind sein Konto */
-  fertig?: string;
 }) {
   const router = useRouter();
   const [meldung, setMeldung] = useState<string | null>(null);
@@ -103,11 +95,10 @@ export function OnboardingAssistent({
   const naechster = sichtbar[position]?.schluessel ?? null;
   // Der letzte Pflichtteil schließt ab; danach geht es zum ersten freiwilligen Schritt.
   const ersterNachher = schritte.find((s) => nachher(s.schluessel))?.schluessel ?? null;
-  const name = `${daten.profil.vorname} ${daten.profil.nachname}`.trim();
 
   function weiter(ziel: string | null = naechster) {
-    if (ziel) router.push(`${basis}?schritt=${ziel}`);
-    else router.push(fertig);
+    if (ziel) router.push(`/onboarding?schritt=${ziel}`);
+    else router.push("/");
     router.refresh();
   }
 
@@ -140,13 +131,11 @@ export function OnboardingAssistent({
 
   // "Zurück" führt zum vorigen Schritt, wenn er erreichbar ist (wie in iOS).
   const vorher = position > 1 ? sichtbar[position - 2] : undefined;
-  const zurueck = vorher?.erreichbar ? `${basis}?schritt=${vorher.schluessel}` : null;
+  const zurueck = vorher?.erreichbar ? `/onboarding?schritt=${vorher.schluessel}` : null;
 
-  const unterzeile = daten.fuerAndere
-    ? `Du richtest das Konto für ${name} ein.`
-    : abgeschlossen
-      ? "Freiwillig – du kannst jeden Schritt überspringen."
-      : "Ein paar Angaben, dann kannst du loslegen.";
+  const unterzeile = abgeschlossen
+    ? "Freiwillig – du kannst jeden Schritt überspringen."
+    : "Ein paar Angaben, dann kannst du loslegen.";
 
   const anteil = sichtbar.length > 1 ? position / sichtbar.length : 1;
 
@@ -175,7 +164,7 @@ export function OnboardingAssistent({
             return (
               <li key={s.schluessel} className={klasse} aria-current={s.schluessel === aktuell ? "step" : undefined}>
                 {s.erreichbar && s.schluessel !== aktuell ? (
-                  <Link href={`${basis}?schritt=${s.schluessel}`} title={s.titel}>{inhalt}</Link>
+                  <Link href={`/onboarding?schritt=${s.schluessel}`} title={s.titel}>{inhalt}</Link>
                 ) : (
                   <span>{inhalt}</span>
                 )}
@@ -183,12 +172,7 @@ export function OnboardingAssistent({
             );
           })}
         </ol>
-        {basis === "/onboarding" ? (
-          <AbmeldeKnopf alsText />
-        ) : (
-          // Für ein Kind: zurück ins eigene Konto, nicht abmelden (das träfe den Elternteil).
-          <Link href="/konto" className="knopf leise klein">Zum Konto</Link>
-        )}
+        <AbmeldeKnopf alsText />
       </header>
       <div className="onboarding-inhalt kasten-felder">
         <div className="onboarding-titel">
@@ -353,7 +337,7 @@ function Stammdaten({
   return (
     <Formular onSubmit={() => speichere(d)}>
       <p className="unterzeile">
-        So hat der Verein {daten.fuerAndere ? "die Daten" : "deine Daten"} erfasst. Bitte prüfen und
+        So hat der Verein deine Daten erfasst. Bitte prüfen und
         bei Bedarf korrigieren.
       </p>
       {fehlt.length > 0 && <p className="beschreibung">Es fehlt noch: {fehlt.join(", ")}.</p>}
@@ -408,7 +392,7 @@ function Rechtliches({ daten, laeuft, speichere }: SchrittProps & { speichere: (
   return (
     <Formular onSubmit={() => speichere(offen)}>
       <p className="unterzeile">
-        Die Texte öffnen sich in einem neuen Tab. Gespeichert wird, welcher Fassung {daten.fuerAndere ? "zugestimmt wurde" : "du zugestimmt hast"} und wann.
+        Die Texte öffnen sich in einem neuen Tab. Gespeichert wird, welcher Fassung du zugestimmt hast und wann.
       </p>
       <div className="formraster">
       {texte.map((t) => {
@@ -511,16 +495,6 @@ function Mandat({
       <div className="hinweis fehler">
         {/* Teil 21, W10; docs/begriffe.md */}
         {LASTSCHRIFT_NICHT_EINGERICHTET_TEXT}
-      </div>
-    );
-  }
-
-  // mandat_erteilen gilt immer für das angemeldete Konto: für eine andere
-  // Person lässt sich hier kein Mandat erteilen.
-  if (daten.fuerAndere) {
-    return (
-      <div className="hinweis">
-        Das Mandat erteilt die Person selbst, wenn sie sich anmeldet, oder der Vorstand legt es an.
       </div>
     );
   }

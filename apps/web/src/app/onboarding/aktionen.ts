@@ -9,7 +9,7 @@ import {
   type PostgresLikeError,
   type ProfilFeld,
 } from "@tcm/core";
-import { handelnAbgelehntBehandeln, supabaseFuerPerson } from "@/lib/person";
+import { createServerSupabase } from "@/lib/supabase/server";
 import { mandatErteilenRpc, type MandatEingabe } from "@/lib/mandat-erteilen";
 
 export interface AktionsErgebnis {
@@ -22,11 +22,9 @@ export interface AktionsErgebnis {
 /**
  * Die Schritte des Onboardings, je eine Aktion.
  *
- * Alle handeln für die gewählte Person (supabaseFuerPerson): ein Elternteil
- * richtet so auch das Konto seines Kindes ein. Geprüft wird in den RPCs
- * (Pflichtfelder, Minderjährigkeit, IBAN, Gläubigerdaten); was ein Kind
- * selbst darf, entscheidet die Datenbank, und ihr Satz geht durch
- * translateDbError. Hier wird nur weitergereicht.
+ * Geprüft wird in den RPCs (Pflichtfelder, Minderjährigkeit, IBAN,
+ * Gläubigerdaten); was ein Kind selbst darf, entscheidet die Datenbank, und
+ * ihr Satz geht durch translateDbError. Hier wird nur weitergereicht.
  */
 
 function fertig(meldung = "Gespeichert."): AktionsErgebnis {
@@ -34,8 +32,7 @@ function fertig(meldung = "Gespeichert."): AktionsErgebnis {
   return { ok: true, meldung };
 }
 
-async function fehlerOderNull(error: PostgresLikeError | null): Promise<AktionsErgebnis | null> {
-  await handelnAbgelehntBehandeln(error);
+function fehlerOderNull(error: PostgresLikeError | null): AktionsErgebnis | null {
   return error ? { ok: false, meldung: translateDbError(error) } : null;
 }
 
@@ -58,16 +55,16 @@ export async function stammdatenSpeichern(d: StammdatenEingabe): Promise<Aktions
   }
   const daten = Object.fromEntries(Object.entries(d).map(([k, v]) => [k, leerAlsNull(v)]));
 
-  const supabase = await supabaseFuerPerson();
+  const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("onboarding_stammdaten_speichern", { p_daten: daten });
-  return (await fehlerOderNull(error)) ?? fertig();
+  return fehlerOderNull(error) ?? fertig();
 }
 
 export async function rechtstexteZustimmen(codes: string[]): Promise<AktionsErgebnis> {
   if (codes.length === 0) return fertig();
-  const supabase = await supabaseFuerPerson();
+  const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("rechtstexte_zustimmen", { p_codes: codes });
-  return (await fehlerOderNull(error)) ?? fertig();
+  return fehlerOderNull(error) ?? fertig();
 }
 
 /** Notfallkontakt (person_aendern). Name und Telefon beide oder keins, wie in der Datenbank. */
@@ -83,9 +80,9 @@ export async function notfallkontaktSpeichern(d: {
   };
   if (!aenderung.notfall_name !== !aenderung.notfall_telefon) return { ok: false, meldung: NOTFALL_PAAR_TEXT };
 
-  const supabase = await supabaseFuerPerson();
+  const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("person_aendern", { p_aenderung: aenderung });
-  return (await fehlerOderNull(error)) ?? fertig();
+  return fehlerOderNull(error) ?? fertig();
 }
 
 /**
@@ -93,9 +90,9 @@ export async function notfallkontaktSpeichern(d: {
  * Pflichtschritte noch einmal; fehlt etwas, nennt die Meldung, was.
  */
 export async function onboardingAbschliessen(): Promise<AktionsErgebnis> {
-  const supabase = await supabaseFuerPerson();
+  const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("onboarding_abschliessen");
-  const fehler = await fehlerOderNull(error);
+  const fehler = fehlerOderNull(error);
   if (fehler) return fehler;
   // Ab jetzt gilt der volle Rahmen mit Menü, auch auf den übrigen Seiten.
   revalidatePath("/", "layout");
@@ -117,14 +114,14 @@ export async function mandatErteilen(d: MandatEingabe): Promise<AktionsErgebnis>
 
 /** Einwilligungen (Merkmale ja/nein): nur, was sich geändert hat. */
 export async function einwilligungenSpeichern(gewaehlt: string[], bisher: string[], angeboten: string[]): Promise<AktionsErgebnis> {
-  const supabase = await supabaseFuerPerson();
+  const supabase = await createServerSupabase();
   for (const code of angeboten) {
     const an = gewaehlt.includes(code);
     if (an === bisher.includes(code)) continue;
     const { error } = an
       ? await supabase.rpc("merkmal_setzen", { p_code: code })
       : await supabase.rpc("merkmal_entfernen", { p_code: code });
-    const fehler = await fehlerOderNull(error);
+    const fehler = fehlerOderNull(error);
     if (fehler) return fehler;
   }
   revalidatePath("/konto/einwilligungen");
@@ -135,9 +132,9 @@ export async function einwilligungenSpeichern(gewaehlt: string[], bisher: string
 export async function tennisSpeichern(d: { lk: string; nuliga_id: string }): Promise<AktionsErgebnis> {
   const eingabe = tennisEingabePruefen(d);
   if (!eingabe.ok) return { ok: false, meldung: eingabe.meldung };
-  const supabase = await supabaseFuerPerson();
+  const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("person_aendern", { p_aenderung: { ...eingabe.aenderung } });
-  const fehler = await fehlerOderNull(error);
+  const fehler = fehlerOderNull(error);
   if (fehler) return fehler;
   revalidatePath("/konto/tennis");
   return fertig();
@@ -145,9 +142,9 @@ export async function tennisSpeichern(d: { lk: string; nuliga_id: string }): Pro
 
 /** Welche Benachrichtigungen per E-Mail kommen: das Merkmal mailbenachrichtigung, ein Wert. */
 export async function mailbenachrichtigungSpeichern(wert: string): Promise<AktionsErgebnis> {
-  const supabase = await supabaseFuerPerson();
+  const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("merkmal_setzen", { p_code: "mailbenachrichtigung", p_option: wert });
-  const fehler = await fehlerOderNull(error);
+  const fehler = fehlerOderNull(error);
   if (fehler) return fehler;
   revalidatePath("/konto/einwilligungen");
   return fertig();

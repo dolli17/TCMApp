@@ -17,7 +17,7 @@ export interface MerkmalErgebnis {
   meldung: string;
 }
 
-/** Setzen und Entfernen, je nach Sicht für die gewählte Person oder in der Verwaltung (app/merkmale-aktionen.ts). */
+/** Setzen und Entfernen, je nach Sicht im eigenen Konto oder in der Verwaltung (app/merkmale-aktionen.ts). */
 export type MerkmalSetzen = (code: string, option?: string, textwert?: string) => Promise<MerkmalErgebnis>;
 export type MerkmalEntfernen = (code: string, option?: string) => Promise<MerkmalErgebnis>;
 
@@ -88,14 +88,13 @@ function datum(wert: string | null): string {
 
 interface Props {
   zeilen: MerkmalZeile[];
-  /** Ohne Angabe die Aktionen des Kontos (für die gewählte Person). Die Verwaltung reicht ihre mit der Person hinein. */
+  /** Ohne Angabe die Aktionen des Kontos. Die Verwaltung reicht ihre mit der Person hinein. */
   setzen?: MerkmalSetzen;
   entfernen?: MerkmalEntfernen;
   titel?: string;
   text?: string;
   /** Konto: nur Merkmale, die die Person selbst pflegt, in der Anrede „du“. */
   nurSelbstpflege?: boolean;
-  fuerAndere?: boolean;
   /** Den Titel nur als Namen der Karte führen, wenn die Seite ihn schon als Überschrift trägt. */
   ohneTitel?: boolean;
 }
@@ -162,7 +161,7 @@ export function MerkmaleKarte(props: Props) {
           <div key={m.code} className="einstellung">
             <span className="titel">{m.name}</span>
             <span className="beschreibung">
-              {merkmalBeschreibung(m.code, m.beschreibung, props.nurSelbstpflege && !props.fuerAndere ? "mitglied" : "verwaltung")}
+              {merkmalBeschreibung(m.code, m.beschreibung, props.nurSelbstpflege ? "mitglied" : "verwaltung")}
             </span>
 
             {m.wertart === "ja_nein" ? (

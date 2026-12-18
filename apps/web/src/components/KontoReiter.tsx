@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { kontoLink } from "@/lib/konto-link";
 
 export type KontoReiterName = "uebersicht" | "profil" | "abrechnung";
 
@@ -9,40 +8,29 @@ const UNTERZEILE: Record<KontoReiterName, string> = {
   abrechnung: "Was offen ist und was schon bezahlt wurde",
 };
 
+const REITER: { name: KontoReiterName; href: string; label: string }[] = [
+  { name: "uebersicht", href: "/konto", label: "Übersicht" },
+  { name: "profil", href: "/konto/daten", label: "Profil" },
+  { name: "abrechnung", href: "/konto/abrechnung", label: "Abrechnung" },
+];
+
 /**
  * Kopf des Kontos am Rechner (Boards Konto): Titel, Satz je Reiter und rechts
  * der Schalter Übersicht · Profil · Abrechnung. Am Telefon bleibt der Kopf der
  * Unterseite mit „‹ Konto“ wie in iOS; dieser hier ist dort ausgeblendet.
  */
-export function KontoReiter({ aktiv, basis = "/konto", titel = "Konto", ohneReiter = false }: {
-  aktiv: KontoReiterName;
-  /** Nur der Titel: eine Person, für die man nur zahlt, hat nur ihre Abrechnung. */
-  ohneReiter?: boolean;
-  /** /konto oder /konto/familie/<id> (kontoBasis) */
-  basis?: string;
-  /** „Konto“, für ein Kind „Konto von Kai“ */
-  titel?: string;
-}) {
-  const reiter: { name: KontoReiterName; href: string; label: string }[] = [
-    { name: "uebersicht", href: basis, label: "Übersicht" },
-    { name: "profil", href: kontoLink(basis, "/konto/daten"), label: "Profil" },
-    { name: "abrechnung", href: kontoLink(basis, "/konto/abrechnung"), label: "Abrechnung" },
-  ];
-
+export function KontoReiter({ aktiv }: { aktiv: KontoReiterName }) {
   return (
     <header className="plan-kopf plaetze-kopf konto-kopf konto-reiter-kopf">
       <div className="kopf-text">
-        {basis !== "/konto" && <Link className="mein-konto" href="/konto"><span aria-hidden="true">‹ </span>Mein Konto</Link>}
-        {aktiv === "uebersicht" ? <h1 className="pagetitle">{titel}</h1> : <p className="pagetitle">{titel}</p>}
+        {aktiv === "uebersicht" ? <h1 className="pagetitle">Konto</h1> : <p className="pagetitle">Konto</p>}
         <p className="unterzeile">{UNTERZEILE[aktiv]}</p>
       </div>
-      {!ohneReiter && (
-        <nav className="segtoggle plan-segmente konto-segmente" aria-label="Konto">
-          {reiter.map((r) => (
-            <Link key={r.name} href={r.href} aria-current={r.name === aktiv ? "page" : undefined}>{r.label}</Link>
-          ))}
-        </nav>
-      )}
+      <nav className="segtoggle plan-segmente konto-segmente" aria-label="Konto">
+        {REITER.map((r) => (
+          <Link key={r.name} href={r.href} aria-current={r.name === aktiv ? "page" : undefined}>{r.label}</Link>
+        ))}
+      </nav>
     </header>
   );
 }
@@ -52,9 +40,9 @@ export function KontoReiter({ aktiv, basis = "/konto", titel = "Konto", ohneReit
  * Eintrag heißt „Mitgliedschaft kündigen“ oder, ohne laufende
  * Mitgliedschaft, „Konto löschen“ (KontoUnterseite).
  */
-export function ProfilNav({ aktiv, endeText, basis = "/konto" }: { aktiv: string; endeText: string; basis?: string }) {
+export function ProfilNav({ aktiv, endeText }: { aktiv: string; endeText: string }) {
   const eintraege = [
-    { href: "/konto/daten", label: basis === "/konto" ? "Meine Daten" : "Daten", d: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" },
+    { href: "/konto/daten", label: "Meine Daten", d: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0" },
     { href: "/konto/notfall", label: "Notfallkontakt", d: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" },
     { href: "/konto/tennis", label: "Tennis", d: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM6 5.5c3 3 3 10 0 13M18 5.5c-3 3-3 10 0 13" },
     { href: "/konto/bank", label: "Bankverbindung & Mandat", d: "M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z" },
@@ -64,12 +52,12 @@ export function ProfilNav({ aktiv, endeText, basis = "/konto" }: { aktiv: string
   return (
     <nav className="profil-nav" aria-label="Profil">
       {eintraege.map((e) => (
-        <Link key={e.href} href={kontoLink(basis, e.href)} aria-current={aktiv === e.href ? "page" : undefined}>
+        <Link key={e.href} href={e.href} aria-current={aktiv === e.href ? "page" : undefined}>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d={e.d} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
           {e.label}
         </Link>
       ))}
-      <Link href={kontoLink(basis, "/konto/loeschen")} className="gefahr" aria-current={aktiv === "/konto/loeschen" ? "page" : undefined}>
+      <Link href="/konto/loeschen" className="gefahr" aria-current={aktiv === "/konto/loeschen" ? "page" : undefined}>
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" /></svg>
         {endeText}
       </Link>

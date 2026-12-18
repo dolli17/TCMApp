@@ -8,8 +8,7 @@ import {
   type OnboardingSchrittKey,
   wartetAufElternteil,
 } from "@tcm/core";
-import { handelnAbgelehntBehandeln, kontoBasis, onboardingBasis, supabaseFuerAbrechnung, supabaseFuerPerson } from "@/lib/person";
-import { ichHolen } from "@/lib/supabase/server";
+import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { OnboardingAssistent, type OnboardingDaten } from "@/components/OnboardingAssistent";
 import { OnboardingWartet } from "@/components/OnboardingWartet";
 import { NACH_ABSCHLUSS } from "@/lib/onboarding";
@@ -28,10 +27,9 @@ const MAIL_VORGABE = "wichtige";
  * Das Pflicht-Onboarding nach dem ersten Login.
  *
  * Die Middleware leitet hierher, solange ich().onboarding_offen gilt. Welche
- * Schritte es gibt, was Pflicht und was erledigt ist, sagt mein_onboarding()
- * (für die gewählte Person; ein Elternteil richtet so auch das Konto seines
- * Kindes ein). Die Werte der Formulare kommen aus mein_profil,
- * meine_zustimmungen und meine_merkmale, der Beitrag aus mein_beitrag.
+ * Schritte es gibt, was Pflicht und was erledigt ist, sagt mein_onboarding().
+ * Die Werte der Formulare kommen aus mein_profil, meine_zustimmungen und
+ * meine_merkmale, der Beitrag aus mein_beitrag.
  *
  * Der Schritt steht in der Adresse (?schritt=…), damit Zurück im Browser und
  * ein Neuladen dort weitermachen, wo man war. Springen lässt sich nur zu
@@ -48,22 +46,14 @@ export default async function OnboardingSeite({
   // Kein Konto mit Person, etwa ein Thekengerät: hier gibt es nichts einzurichten.
   if (!angemeldet?.ich.person) redirect("/");
 
-  // Das eigene Onboarding, oder das eines Kindes über Konto „Familie“.
-  const basis = await onboardingBasis(angemeldet.ich);
-  const kind = basis !== "/onboarding";
-  const fertigZiel = kind ? await kontoBasis(angemeldet.ich) : "/";
-  const supabase = await supabaseFuerPerson();
-  const abrechnung = await supabaseFuerAbrechnung();
+  const supabase = await createServerSupabase();
   const [onboardingRes, profilRes, zustimmungenRes, merkmaleRes, beitragRes] = await Promise.all([
     supabase.rpc("mein_onboarding"),
     supabase.rpc("mein_profil"),
     supabase.rpc("meine_zustimmungen"),
     supabase.rpc("meine_merkmale"),
-    abrechnung.rpc("mein_beitrag"),
+    supabase.rpc("mein_beitrag"),
   ]);
-  for (const r of [onboardingRes, profilRes, zustimmungenRes, merkmaleRes, beitragRes]) {
-    await handelnAbgelehntBehandeln(r.error);
-  }
   const fehler = onboardingRes.error ?? profilRes.error ?? zustimmungenRes.error ?? merkmaleRes.error;
   if (fehler) return <Fehlerzustand text={translateDbError(fehler)} />;
 
@@ -104,15 +94,15 @@ export default async function OnboardingSeite({
 
   if (!aktuell) {
     // Fertig und ohne ausdrücklichen Wunsch: zurück in die App.
-    if (abgeschlossen) redirect(fertigZiel);
+    if (abgeschlossen) redirect("/");
     // Das Passwort fehlt nur, wenn jemand den Link geöffnet, aber nichts
     // gesetzt hat. Dann zuerst dorthin.
-    if (!kind && passwort?.pflicht && !passwort.erledigt) redirect("/passwort-setzen");
+    if (passwort?.pflicht && !passwort.erledigt) redirect("/passwort-setzen");
     aktuell =
       schritte.find((s) => !nachher(s.schluessel) && s.pflicht && !s.erledigt)?.schluessel ??
       [...schritte].reverse().find((s) => !nachher(s.schluessel))?.schluessel ??
       null;
-    if (!aktuell) redirect(fertigZiel);
+    if (!aktuell) redirect("/");
   }
 
   // Pro Merkmal eine Zeile ohne Optionen; bei mehreren Werten mehrere Zeilen.
@@ -133,7 +123,6 @@ export default async function OnboardingSeite({
   const daten: OnboardingDaten = {
     onboarding,
     profil,
-    fuerAndere: onboarding.person_id !== angemeldet.ich.person.id,
     zustimmungen: (zustimmungenRes.data ?? []).map((z) => ({
       code: z.code,
       titel: z.titel,
@@ -150,8 +139,6 @@ export default async function OnboardingSeite({
   return (
     <OnboardingAssistent
       key={aktuell}
-      basis={basis}
-      fertig={fertigZiel}
       daten={daten}
       schritte={schritte.map((s) => ({ ...s, erreichbar: erreichbar(s.schluessel) }))}
       aktuell={aktuell as OnboardingSchrittKey}

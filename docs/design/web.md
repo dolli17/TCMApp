@@ -80,16 +80,11 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Leer / Fehler | `Leerzustand`, `Fehlerzustand` | ein Satz und, wenn es eine gibt, die eine Handlung, die weiterführt |
 | Öffentliche Seite | `AnmeldeBuehne` mit `karte` (`breit` für Formulare) | Anmelden, Passwort, Antrag, Kein Zugang |
 | Rechtstext | `Rechtsseite` | Satzung, Beitragsordnung, Datenschutz, Impressum |
-| Familie (Konto) | Gruppe „Familie“ auf `/konto` (`.familie-kuerzel`, `.mein-konto`) | nur wenn ein Konto für mehr als eine Person handelt oder zahlt: je Person eine Zeile mit Kürzel, sie führt auf `/konto/familie/<id>` (Anmeldung offen: auf deren Onboarding). Wer nur zahlt, trägt „Nur Abrechnung“. Oben auf der Seite der Person „‹ Mein Konto“ und „Konto von Kai“; dort kein „Abmelden“ |
 | Kündigen und Löschen | `KuendigungKarte`, `KontoLoeschenKarte` (`KontoloeschungFormular.tsx`) | `/konto/loeschen`: oben die Kündigung mit ihrem Stand, darunter das Löschen mit dem, was dagegen steht (Sätze der Datenbank). Rückfrage auf der Seite, Knopf `gefahr-leise` |
-| Antrag aus dem Konto | `AntragAusKonto` (`Antragsformular.tsx`) | `/antrag` angemeldet: Schalter je Person („Ich werde Mitglied“, Kinder), weitere Kinder als Kästen. Wer schon Mitglied ist und keine Kinder zur Auswahl hat, startet über „Kind hinzufügen“ im `Leerzustand`. Ohne Anmeldung steht der Weg ins Konto vor dem Gastformular |
+| Antrag aus dem Konto | `AntragAusKonto` (`Antragsformular.tsx`) | `/antrag` angemeldet und noch kein Mitglied: Nachricht an den Vorstand und „Antrag stellen“, immer für sich selbst. Wer schon Mitglied ist, sieht den `Leerzustand` „Du bist bereits Mitglied.“ Ohne Anmeldung steht der Weg ins Konto vor dem Gastformular |
 | Wieder aufnehmen | `WiederAufnehmen` | Akte eines Ausgetretenen, rechts eine Karte „Ausgetreten“ mit dem Knopf. Blatt mit Beginn (Kapsel), Beitragsart (Kasten) und Zahler (`Personensuche`, vorbelegt mit dem bisherigen Zahler) |
-| Zugang pausieren | `ZugangPausieren` | Konto › Einstellungen bei gewähltem Kind: ein Schalter in `.einwilligungs-karten`, wirkt sofort, Toast als Rückmeldung |
 | Antrag zurückziehen | `AntragZurueckziehen` | `/antrag` unter dem eigenen offenen Antrag: `gefahr-link`, danach `Rueckfrage` |
 | Monatslauf jetzt starten | `MonatslaufStarten` | Getränkemonate, im Kopf als leiser Knopf, mit `Rueckfrage`; Notweg, kein Hauptknopf |
-| Buchen für | `FuerWahl` in `BuchungsFenster.tsx` (`.fuer-wahl`, Kapseln `wahl-kapsel`) | im Buchungsblatt über „Beginn“, wenn man für mehr als sich selbst buchen kann; dieselbe Wahl als „Mitspielen für“ beim offenen Spiel, in „Offene Spiele“ als Knöpfe je Person (`.mitspielen-fuer`). „Ich“ zuerst und vorgewählt; ist das Kontingent der gewählten Person aus, steht es als Fußnote darunter |
-| Für (Seite) | `FuerZeile` (`.fuer-zeile`, `.fuer-kapsel`) | oben auf Getränke, Veranstaltungen, Arbeitsdienst und im Detail einer Veranstaltung („Anmelden für“): Kapseln „Ich“ und die vertretenen Personen als Links mit `?fuer=`. Erst ab zwei Personen; ohne Parameter die erste (man selbst, wenn möglich). Bei den Getränken nur Personen mit Mitgliedschaft |
-| Termin einer anderen Person | `TerminLink`, `.termin-fuer` | Start: Termine des Kreises. Ein Termin eines Vertretenen trägt den Vornamen als Kapsel über der Zeit (Veranstaltungen: „Kai: Angemeldet“); der Link nimmt die Person mit (`?fuer=` unter `/verein`), Plätze zeigen das Spiel ohnehin für sie |
 | Herz-Kapsel | `HerzKapsel` (`.herz-kapsel`) | Stimme für eine Idee (`/konto/ideen`): Kapsel mit Herz und Zahl, Tippziel mindestens 44. Nicht abgestimmt Fläche `chip`, Herz als Umriss, Zahl `ink`; abgestimmt `blueSoft`, Herz gefüllt `blue`, Zahl `blueInk`. Nie Rot. Ein `button` mit `aria-pressed`, der Name nennt Idee und Zahl. Beim Geben springt das Herz (1 → 1,3 → 1, rund 300 ms), beim Zurücknehmen schrumpft es kurz (`bewegung.css`). Die Stimme wechselt sofort; solange die Antwort aussteht, fällt ein weiterer Tipp still weg (wie in den Apps). Lehnt die Datenbank ab oder fehlt die Verbindung, springt die Kapsel zurück und der Toast sagt es. In der Tabelle der Verwaltung nur Herz und Zahl ohne Kapsel |
 | Ideen | `IdeenListe` (`.idee-karte`), `RueckmeldungBlatt` | Karte je Idee wie „Offene Spiele“: Titel, ganze Beschreibung, unten links Datum oder „Deine Idee“ mit gelbem Strich, rechts die Herz-Kapsel. Segment „Beliebt \| Neu“ als Links (`?sortierung=neu`). Das Blatt „Idee vorschlagen“/„Fehler melden“ hat oben das Segment „Idee \| Fehler“ (`.segtoggle` mit `aria-pressed`), Titel und Hauptknopf folgen ihm. Im Konto die Gruppe „App“, nur im eigenen Konto |
 | Kind wartet aufs Elternteil | `OnboardingWartet` (`.onboarding-wartet`) | `/onboarding` statt der Schritte, wenn ein minderjähriges Kind sein eigenes Onboarding offen hat (`wartetAufElternteil` in `@tcm/core`, TCM-111): Leiste des Assistenten ohne Fortschritt, rechts „Abmelden“; Kicker „Konto einrichten“, Titel „Dein Elternteil richtet dein Konto ein.“, ein Satz, Hauptknopf „Noch einmal prüfen“. Ist das Elternteil fertig, leitet die Seite in die App, sonst steht darunter leise „Dein Konto ist noch nicht eingerichtet.“ |
@@ -243,50 +238,27 @@ global auf Elemente.
   behält ihr eigenes Raster. Gold kennzeichnet eigene Termine, offene Spiele
   nennen Tag und Zeitspanne.
 
-- **13.12.2026:** Auf den Plätzen gibt es keinen Umschalter mehr. Für wen
-  gebucht wird, wählt das Buchungsblatt („Buchen für“, vorgewählt „Ich“);
-  Spiele der Kinder stehen in Belegung und Terminen wie eigene, mit ihrem
-  Namen („Spiel von Kai“), und jede Aktion daran läuft für das Kind. Kein
-  Hinweis „Du handelst für …“ auf `/plan`. Verein und Konto folgen in
-  eigenen PRs.
-- **13.12.2026 (Verein):** Getränke, Veranstaltungen und Arbeitsdienst folgen
-  nicht mehr dem Umschalter. Oben steht „Für“ (`FuerZeile`), die Wahl lebt nur
-  in der Adresse; jede Aktion nennt die Person ausdrücklich. Kein Hinweis „Du
-  handelst für …“ unter `/verein`. Zur Wahl stehen nur Personen mit
-  Mitgliedschaft (`buchbarePersonen`), denn die RPCs der Veranstaltungen
-  verlangen sie für die betroffene Person; vorgewählt ist man selbst, sonst das
-  erste Kind. In Android hat der Tab Verein seine eigene Wahl (`VereinFuer`).
 - **16.12.2026 (Verein):** Arbeitsdienste stehen nur im Reiter
   Arbeitsdienst, nicht mehr in der Liste der Veranstaltungen und nicht unter
   „Deine Anmeldungen“, wie in iOS und Android. Die Legende dort nennt nur
   noch „Du bist angemeldet“.
-- **13.12.2026 (Konto):** Den Umschalter gibt es nicht mehr, auch nicht den
-  Hinweis „Du handelst für …“. Im Konto steht die Gruppe „Familie“ mit einer
-  Seite je Person (`/konto/familie/<id>`, Unterseiten wie beim eigenen Konto).
-  Die Person steht in der Adresse, nicht in einem Cookie; die Routen unter
-  `app/konto/familie/[id]` nehmen dieselben Seiten, die Middleware gibt die
-  Kennung als Kopf weiter (kein Umschreiben: der Router des Browsers gäbe
-  sonst die zwischengespeicherte Seite `/konto` wieder). Android baut dasselbe
-  mit eigenen Zielen (`KontoFamilie…`).
 - **14.12.2026 (Ideen & Fehler, TCM-99):** Ideen stehen als Karte je Idee
   (Entwurf B) mit der Herz-Kapsel unten rechts, nicht als Zeilen einer Gruppe
   und nicht mit einer Kachel links. Das Herz ist Vereinsblau, nicht Rot; beim
   Tippen springt es kurz. Die Verwaltung sieht Ideen und Fehler als schlichte
   Tabelle in den Einstellungen unter „System“, ohne Detail rechts, ohne Stand
   und ohne Antwort; einzige Aktion ist „Entfernen“.
-- **17.12.2026 (Konto):** Familie steht direkt unter der Profilzeile.
-  Persönliche Daten sind von der Übersicht aus erreichbar. Die Einstellungen
-  zeigen Zugang und Erscheinungsbild. Am Telefon stehen Rückweg und Name neben
-  der Glocke, der Titel darunter. Stammdaten nutzen die Kästen wie im Onboarding.
-  Löschhindernisse stehen als Liste untereinander. Kündigung und Löschung nennen die vertretene Person auch in der Rückfrage.
+- **17.12.2026 (Konto):** Persönliche Daten sind von der Übersicht aus
+  erreichbar. Die Einstellungen zeigen das Erscheinungsbild. Am Telefon steht
+  der Rückweg neben der Glocke, der Titel darunter. Stammdaten nutzen die
+  Kästen wie im Onboarding. Löschhindernisse stehen als Liste untereinander.
   Die Geldkarte hat eine einfarbige Fläche ohne Schatten. Vor dem Vorschlagen
   einer Idee steht, wer den Namen sieht. Ab zehn Ideen gibt es eine Suche
   über Titel und Beschreibung.
 - **17.12.2026 (Mandat im Konto, TCM-123):** Ohne Mandat ist die ganze Karte
   „Offen“ im Konto und in der Abrechnung rot, mit „Kein Mandat,
   Lastschrifteinzug nicht möglich. Bitte Mandat hinzufügen.“ und dem weißen
-  Knopf „Mandat hinzufügen“. Er führt immer ins eigene Konto, auch von der
-  Seite eines Kindes. Unter „Bankverbindung & Mandat“ fügt die Person ihr
+  Knopf „Mandat hinzufügen“. Unter „Bankverbindung & Mandat“ fügt die Person ihr
   Mandat im Blatt hinzu oder wechselt es; was sich dabei ändert (altes Mandat
   widerrufen, laufende Einzüge, bisheriger Zahler), steht vor dem Formular.
 - **17.12.2026 (Finanzen):** Unter 1040 px Inhaltsbreite öffnet sich die
@@ -312,5 +284,12 @@ global auf Elemente.
   einspaltig vor den Eckdaten. Beim Arbeitsdienst kommen Reststunden und
   möglicher Ersatzbetrag aus `mein_arbeitsdienst`.
   „Häufig gewählt“ zeigt bis zu drei eindeutig zuordenbare Artikel mit
-  mindestens zwei nicht stornierten Entnahmen der gewählten Person im laufenden
-  Monat. Am Rechner reicht die Klickfläche des Plus bis an den Kachelrand.
+  mindestens zwei eigenen, nicht stornierten Entnahmen im laufenden Monat. Am Rechner reicht die Klickfläche des Plus bis an den Kachelrand.
+- **18.12.2026 (ohne Familie, TCM-125):** Ein Konto ist eine Person. Im Web
+  gibt es weder „Familie“ im Konto noch „Buchen für“, „Mitspielen für“ oder
+  „Für“ im Verein; Spiele, Termine und Abrechnung sind die eigenen. Der Antrag
+  aus dem Konto gilt nur für einen selbst. Wer kein Mitglied ist, sieht auf
+  Start, Plätzen und Getränken den Leerzustand mit „Mitglied werden“. Die
+  Verwaltung (Vertretung und Zahler in der Akte, Einzug) und der Hinweis
+  „Dein Elternteil richtet dein Konto ein“ bleiben, bis die Datenbank folgt
+  (TCM-128, TCM-129).

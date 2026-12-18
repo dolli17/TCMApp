@@ -12,9 +12,8 @@ export interface AktionsErgebnis {
 }
 
 /**
- * Die Verwaltung handelt nie für eine andere Person: alle Aufrufe hier gehen
- * über createServerSupabase() ohne den Kopf x-tcm-person, die RPCs nennen die
- * Person als Parameter. Was erlaubt ist, prüft die Datenbank (volle Rechte).
+ * Die RPCs nennen die Person als Parameter. Was erlaubt ist, prüft die
+ * Datenbank (volle Rechte).
  */
 
 /**

@@ -5,8 +5,6 @@ import {
   eventStatusMarke, eventTagKurz, eventZeitText, formatCents, stundenText, type MitgliedEvent,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { vereinPerson } from "@/app/verein/mitglied";
-import { FuerZeile, fuerParameter } from "@/components/FuerZeile";
 import { EventAnmeldung } from "@/components/EventAnmeldung";
 import { VereinSegmente } from "@/components/VereinSegmente";
 
@@ -26,16 +24,11 @@ export const dynamic = "force-dynamic";
  *
  * Eigene Anmeldung, Eckdaten, Belegung als Zahl und Beschreibung. Die eigene Gebühr und ihr Stand kommen mit der Zeile aus
  * veranstaltungen_fuer_mich (meine_gebuehr_cent, meine_forderung_stand) - so
- * steht da, was auch im Konto steht. Gelesen für die Person unter „Für“
- * (?fuer=, vorgewählt man selbst); an- und abgemeldet wird genau sie.
+ * steht da, was auch im Konto steht.
  */
-export default async function VeranstaltungSeite({
-  params, searchParams,
-}: { params: Promise<{ id: string }>; searchParams: Promise<{ fuer?: string }> }) {
+export default async function VeranstaltungSeite({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const wahl = await vereinPerson((await searchParams).fuer);
-  const supabase = wahl?.supabase ?? (await createServerSupabase());
-  const frage = wahl ? fuerParameter(wahl.personen, wahl.person.id) : "";
+  const supabase = await createServerSupabase();
 
   const [eventRes, platzRes] = await Promise.all([
     supabase.rpc("veranstaltungen_fuer_mich").eq("id", id).maybeSingle(),
@@ -49,8 +42,6 @@ export default async function VeranstaltungSeite({
   const anteil = eventBelegungAnteil(e);
   const dienst = e.art === "arbeitseinsatz" && e.stunden != null;
 
-  const zurueck = `${e.art === "arbeitseinsatz" ? "/verein/arbeitsdienst" : "/verein/veranstaltungen"}${frage ? `?${frage}` : ""}`;
-
   return (
     <div className="veranstaltung-mitglied neu verein">
       <div className="nur-rechner">
@@ -58,7 +49,7 @@ export default async function VeranstaltungSeite({
       </div>
       <header className="event-kopf">
         <ZurueckKnopf
-          href={zurueck}
+          href={e.art === "arbeitseinsatz" ? "/verein/arbeitsdienst" : "/verein/veranstaltungen"}
           label={e.art === "arbeitseinsatz" ? "Zurück zum Arbeitsdienst" : "Zurück zu den Veranstaltungen"}
           className="event-zurueck"
         />
@@ -76,17 +67,7 @@ export default async function VeranstaltungSeite({
 
       <div className="event-raster">
         <div className="event-seite" id="anmeldung">
-          {wahl && (
-            <FuerZeile titel="Anmelden für" personen={wahl.personen} aktiv={wahl.person.id} pfad={`/verein/veranstaltungen/${e.id}`} />
-          )}
-          <EventAnmeldung
-            key={wahl?.person.id ?? "ich"}
-            e={e}
-            jetztIso={jetzt.toISOString()}
-            wartePlatz={platzRes.data ?? null}
-            fuer={wahl?.andere ? wahl.person.id : null}
-            fuerName={wahl?.andere ?? null}
-          />
+          <EventAnmeldung e={e} jetztIso={jetzt.toISOString()} wartePlatz={platzRes.data ?? null} />
         </div>
         <div className="event-haupt">
           {(e.ort || e.gebuehr_cent || dienst || e.mit_anmeldung) ? (
@@ -121,7 +102,7 @@ export default async function VeranstaltungSeite({
                     <dt className="sr-only">Stunden</dt>
                     <dd>
                       <b>{stundenText(e.stunden!)} Std. Arbeitsdienst</b>
-                      <small>Werden gutgeschrieben, sobald der Vorstand {wahl?.andere ? `die Teilnahme von ${wahl.andere}` : "deine Teilnahme"} bestätigt.</small>
+                      <small>Werden gutgeschrieben, sobald der Vorstand deine Teilnahme bestätigt.</small>
                     </dd>
                   </div>
                 )}
@@ -162,7 +143,7 @@ export default async function VeranstaltungSeite({
             <section className="wer-kommt" aria-labelledby="h-wer">
               <h2 id="h-wer">Wer kommt</h2>
               <p>
-                {!wahl?.andere && e.mein_stand === "angemeldet" && <span className="du-kreis" aria-hidden="true">Du</span>}
+                {e.mein_stand === "angemeldet" && <span className="du-kreis" aria-hidden="true">Du</span>}
                 {e.personen} angemeldet
               </p>
             </section>

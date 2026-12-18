@@ -146,7 +146,7 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
 
     const feld = page.locator(".kiosk-suche");
     await expect(feld).toHaveCSS("border-top-width", "1px");
-    // Kai und Lina (Familie Elternteil): mehrere Treffer für die Trennlinie.
+    // Mehrere Personen heißen Elternteil: mehrere Treffer für die Trennlinie.
     await page.getByPlaceholder("Name eingeben…").fill("Elternteil");
 
     const liste = page.locator(".kiosk-treffer");

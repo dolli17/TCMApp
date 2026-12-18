@@ -23,11 +23,6 @@ function alsAdmin(ausdruck: string, zweck: string): string {
   );
 }
 
-/** Das Konto einer Person aus der Familie (Konto „Familie“, kein Umschalter mehr). */
-function familie(personId: string, rest = ""): string {
-  return `/konto/familie/${personId}${rest}`;
-}
-
 // ---------------------------------------------------------------------------
 // W1 Wieder aufnehmen
 // ---------------------------------------------------------------------------
@@ -77,48 +72,6 @@ test.describe("W1 Wieder aufnehmen", () => {
     await blatt.getByLabel("Beitragsart").selectOption({ index: 1 });
     await blatt.getByRole("button", { name: "Wieder aufnehmen" }).click();
     await expect(blatt.locator(".hinweis.fehler")).toContainText("Der Beginn liegt vor dem Ende der letzten Mitgliedschaft.");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// W2 Zugang pausieren
-// ---------------------------------------------------------------------------
-
-test.describe("W2 Zugang pausieren", () => {
-  test.use({ viewport: { width: 1280, height: 900 } });
-  const kai = PERSON_ID.kind;
-
-  test.afterEach(() => {
-    sqlLokal(`update public.personen set zugang_pausiert_am = null where id = '${kai}';`, "Pause von Kai aufheben");
-  });
-
-  test("der Elternteil pausiert den Zugang des Kindes und gibt ihn wieder frei", async ({ page, browser }) => {
-    await anmelden(page, NUTZER.eltern);
-    await page.goto(familie(kai, "/profil"));
-
-    const schalter = page.getByRole("switch", { name: "Zugang pausieren" });
-    await expect(schalter).not.toBeChecked();
-    await schalter.click();
-    await expect(erfolgIn(page)).toContainText("Der Zugang von Kai ist pausiert.");
-    await page.reload();
-    await expect(page.getByRole("switch", { name: "Zugang pausieren" })).toBeChecked();
-
-    // Kai selbst kommt jetzt nicht mehr hinein.
-    const kaiSeite = await (await browser.newContext()).newPage();
-    await anmelden(kaiSeite, NUTZER.kind);
-    await expect(kaiSeite).toHaveURL(/\/kein-zugang\?grund=pausiert$/);
-    await kaiSeite.context().close();
-
-    await page.getByRole("switch", { name: "Zugang pausieren" }).click();
-    await expect(erfolgIn(page)).toContainText("Kai kann sich wieder anmelden.");
-    await page.reload();
-    await expect(page.getByRole("switch", { name: "Zugang pausieren" })).not.toBeChecked();
-  });
-
-  test("für sich selbst gibt es keinen Schalter", async ({ page }) => {
-    await anmelden(page, NUTZER.eltern);
-    await page.goto("/konto/profil");
-    await expect(page.getByRole("switch", { name: "Zugang pausieren" })).toHaveCount(0);
   });
 });
 
@@ -234,7 +187,6 @@ test.describe("W7 Antrag zurückziehen", () => {
   test("wer einen Antrag aus dem Konto gestellt hat, kann ihn zurückziehen", async ({ page }) => {
     await anmelden(page, NUTZER.eltern);
     await page.goto("/antrag");
-    await page.getByRole("switch", { name: "Ich werde Mitglied" }).check();
     await page.getByRole("button", { name: "Antrag stellen" }).click();
     await expect(page.getByRole("heading", { name: "Dein Antrag" })).toBeVisible({ timeout: 20_000 });
 
@@ -380,12 +332,10 @@ test.describe("W10 Mandat", () => {
     await expect(page.locator("a.abr-mandat")).toContainText(OHNE);
   });
 
-  test("für ein gewähltes Kind zeigt das Konto den Zahler und sein Mandat", async ({ page }) => {
-    await anmelden(page, NUTZER.eltern);
-    await page.goto(familie(PERSON_ID.kind));
+  test("wer nicht selbst zahlt, sieht im Konto, wer zahlt", async ({ page }) => {
+    await anmelden(page, NUTZER.kind);
+    await page.goto("/konto");
     await expect(page.getByRole("link", { name: /Bankverbindung & Mandat/ })).toContainText("zahlt Eva");
-    await page.goto(familie(PERSON_ID.kind, "/abrechnung"));
-    await expect(page.getByRole("group", { name: "SEPA-Lastschrift" })).toContainText("Zahlt Eva Elternteil · Mandat aktiv");
   });
 
   test.describe("ohne Gläubigerdaten", () => {
@@ -419,26 +369,6 @@ test.describe("W10 Mandat", () => {
 });
 
 // ---------------------------------------------------------------------------
-// W11 Kein Mandatsschritt für ein Kind
-// ---------------------------------------------------------------------------
-
-test.describe("W11 Onboarding eines Kindes", () => {
-  test.use({ viewport: { width: 1280, height: 900 } });
-
-  test("für ein gewähltes Kind hat das Onboarding keinen Mandatsschritt", async ({ page }) => {
-    await anmelden(page, NUTZER.eltern);
-    await page.goto(familie(PERSON_ID.kind_neu, "/onboarding"));
-    await expect(page.locator(".onboarding-kicker")).toHaveText(/Schritt 1 von 3$/);
-    await expect(page.locator(".onboarding-schritte li")).toHaveCount(3);
-    await expect(page.locator(".onboarding-schritte")).not.toContainText("Mandat");
-    // Auch über die Adresse gibt es den Schritt nicht.
-    await page.goto(familie(PERSON_ID.kind_neu, "/onboarding?schritt=mandat"));
-    await expect(page.locator(".mandatstext")).toHaveCount(0);
-    await expect(page.locator(".onboarding-kicker")).toHaveText(/Schritt 1 von 3$/);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // W12 Storno-Minuten aus der Getränkekarte
 // ---------------------------------------------------------------------------
 
@@ -457,52 +387,6 @@ test.describe("W12 Getränke", () => {
     await anmelden(page, NUTZER.mitglied);
     await page.goto("/verein/getraenke");
     await expect(page.getByText("Eine Entnahme lässt sich 23 Minuten lang selbst zurücknehmen.")).toBeVisible();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// W13 Termine des Kreises auf der Startseite
-// ---------------------------------------------------------------------------
-
-test.describe("W13 Startseite", () => {
-  test.use({ viewport: { width: 1280, height: 900 } });
-
-  test("ein Elternteil sieht die Termine seiner Kinder mit Namen, ein Klick öffnet die Spiele", async ({ page }) => {
-    await anmelden(page, NUTZER.eltern);
-    await page.goto("/");
-    // Im Seed: Kai hat in drei Tagen Platz 3 gebucht, Lina spielt mit.
-    const karte = page.locator("a.termin-karte");
-    await expect(karte.locator(".termin-fuer")).toHaveText("Kai, Lina");
-    await expect(karte).toContainText("Platz 3");
-    // Gebucht hat nur Kai: der Hinweis nennt ihn allein, nicht beide.
-    await expect(karte.locator(".dein-marker")).toHaveText("Kai hat gebucht");
-    // Eva ist kein Mitglied: buchen kann sie nur für ihre Kinder („Buchen für“).
-    await expect(page.getByText("Plätze buchen und Getränke eintragen können nur Mitglieder.")).toBeVisible();
-
-    await karte.click();
-    await expect(page).toHaveURL(/\/plan\/spiele/);
-    // Kein Umschalter mehr: die Spiele zeigen Kais Termin ohnehin.
-    await expect(page.locator(".person-umschalter")).toHaveCount(0);
-  });
-
-  test("wer nur zahlt, sieht die Termine der Person nicht", async ({ page }) => {
-    // Pia spielt in sechs Tagen abends mit Bernd; Paul zahlt für Pia, vertritt sie aber nicht.
-    const id = sqlWert(
-      `select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-4000-b000-000000000005', 'role', 'authenticated')::text, false) \\g /dev/null
-       select public.buchung_anlegen('00000000-0000-4000-c000-000000000006',
-         (((now() at time zone 'Europe/Berlin')::date + 6) + time '20:00') at time zone 'Europe/Berlin', 'einzel',
-         array['${PERSON_ID.pia}']::uuid[])::text;`,
-      "Buchung für Pia anlegen",
-    );
-    try {
-      await anmelden(page, NUTZER.platzwart);
-      await page.goto("/");
-      await expect(page.getByRole("heading", { level: 1 })).toContainText("Hallo");
-      await expect(page.locator(".termin-fuer")).toHaveCount(0);
-      await expect(page.locator(".home-spalten")).not.toContainText("Pia");
-    } finally {
-      sqlLokal(`delete from public.belegungen where id = '${id}';`, "Buchung für Pia löschen");
-    }
   });
 });
 
@@ -576,20 +460,7 @@ test.describe("W15 Lesefunktionen", () => {
 test.describe("Aussehen der neuen Bausteine", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
-  test("Name am Termin, Blatt „Wieder aufnehmen“, Schalter und Rückfragen folgen dem Webdesign", async ({ page }) => {
-    // Name am Termin eines Kindes: Kapsel in der Anzeigeschrift.
-    await anmelden(page, NUTZER.eltern);
-    await page.goto("/");
-    const fuer = page.locator("a.termin-karte .termin-fuer");
-    await expect(fuer).toHaveCSS("border-top-left-radius", "99px");
-    await expect(fuer).toHaveCSS("font-weight", "600");
-    expect(await fuer.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/Space Grotesk/i);
-
-    // Zugang pausieren: ein Schalter, kein eckiges Häkchen.
-    await page.goto(familie(PERSON_ID.kind, "/profil"));
-    const schalter = page.getByRole("switch", { name: "Zugang pausieren" });
-    await expect(schalter).toHaveClass(/schalter-feld/);
-
+  test("Blatt „Wieder aufnehmen“ und Rückfragen folgen dem Webdesign", async ({ page }) => {
     // Wieder aufnehmen: Hauptknopf in der Karte, das Blatt im neuen Design mit Kästen.
     await anmelden(page, NUTZER.vorstand);
     await page.goto(`/admin/mitglieder/${PERSON_ID.ausgetreten}`);

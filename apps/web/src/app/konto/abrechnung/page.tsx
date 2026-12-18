@@ -3,7 +3,6 @@ import {
   abrechnungKurz,
   FORDERUNGSSTAND,
   LASTSCHRIFTSTAND,
-  MANDAT_FEHLT,
   beschriftung,
   forderungenNachPerson,
   formatCents,
@@ -19,16 +18,7 @@ import {
 } from "@tcm/core";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import {
-  abrechnungsPerson,
-  handelndePerson,
-  handelnAbgelehntBehandeln,
-  kontoBasis,
-  supabaseFuerAbrechnung,
-  supabaseFuerPerson,
-} from "@/lib/person";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
-import { kontoLink } from "@/lib/konto-link";
 import { datumDe, laufendeEntnahmen, ohneMandatHinweis, postenText } from "@/lib/konto";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
 import { MandatFehlt } from "@/components/MandatFehlt";
@@ -45,50 +35,35 @@ const MONAT = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europ
  * statt „Offene Forderungen“: der laufende Getränkemonat steht hier als
  * Normalfall („läuft noch“) und ist keine Schuld (U56).
  *
- * Die Forderungen kommen über supabaseFuerAbrechnung: für die gewählte
- * Person, auch eine, für die man nur zahlt. Ohne Wahl liefert
- * meine_forderungen auch die Personen, für die man zahlt; dann steht je
- * Person ein Abschnitt. Getränke, Lastschriften und Mandat gibt es nur für
- * die eigene bzw. handelnde Person.
+ * meine_forderungen liefert auch die Forderungen der Personen, für die man
+ * zahlt; dann steht je Person ein Abschnitt.
  */
 export default async function AbrechnungSeite() {
   const angemeldet = await ichHolen();
-  const basis = await kontoBasis(angemeldet?.ich);
   if (!angemeldet) redirect("/login");
   const { ich } = angemeldet;
 
-  const [abrechnung, person, handelnd, fuer] = await Promise.all([
-    supabaseFuerAbrechnung(),
-    supabaseFuerPerson(),
-    handelndePerson(ich),
-    abrechnungsPerson(ich),
-  ]);
-  const eigene = !fuer || fuer.id === ich.person?.id;
-  const mitGetraenken = !fuer || fuer.id === handelnd?.id;
-  const ohneKopf = await createServerSupabase();
-
+  const supabase = await createServerSupabase();
   const [forderungenRes, getraenkeRes, lastschriftenRes, mandatRes, beitragRes] = await Promise.all([
-    abrechnung.rpc("meine_forderungen"),
-    mitGetraenken ? person.rpc("meine_entnahmen", {}) : Promise.resolve({ data: [], error: null }),
-    eigene ? ohneKopf.rpc("meine_lastschriften") : Promise.resolve({ data: null, error: null }),
-    ohneKopf.rpc("mein_mandat"),
+    supabase.rpc("meine_forderungen"),
+    supabase.rpc("meine_entnahmen", {}),
+    supabase.rpc("meine_lastschriften"),
+    supabase.rpc("mein_mandat"),
     // Wer zahlt und ob dafür ein Mandat da ist (mein_beitrag, Teil 21, S7/W10).
-    abrechnung.rpc("mein_beitrag"),
+    supabase.rpc("mein_beitrag"),
   ]);
-  await handelnAbgelehntBehandeln(forderungenRes.error);
-  await handelnAbgelehntBehandeln(getraenkeRes.error);
 
   // Das letzte eigene Mandat mit seiner Marke, auch widerrufen oder erloschen;
   // „Noch kein Mandat“ nur, wenn es nie eines gab; nach einem Ladefehler
   // keine Zeile, wie in den Apps (Teil 24, Y-b).
-  const mandatText = eigene ? eigeneMandatZeile(mandatRes) : null;
+  const mandatText = eigeneMandatZeile(mandatRes);
   const zahler = beitragRes.error ? null : meinBeitragLesen(beitragRes.data).zahler;
-  const mandatDa = zahler ? zahler.hat_mandat : eigene && ich.hat_mandat;
+  const mandatDa = zahler ? zahler.hat_mandat : ich.hat_mandat;
 
   // Eine gescheiterte Abfrage ist nicht "Nichts offen" (B14).
   const fehler = forderungenRes.error ?? getraenkeRes.error;
   const forderungen = forderungenRes.error ? [] : meineForderungenLesen(forderungenRes.data);
-  const gruppen = forderungenNachPerson(forderungen, fuer?.id ?? ich.person?.id);
+  const gruppen = forderungenNachPerson(forderungen, ich.person?.id);
   const offen = forderungen.filter(istOffeneForderung);
   // Die Getränke des laufenden Monats sind noch keine Forderung - sie stehen
   // trotzdem da, damit "Zusammen" die ehrliche Zahl ist.
@@ -101,9 +76,7 @@ export default async function AbrechnungSeite() {
   const lastschriften = !lastschriftenRes.error && lastschriftenRes.data ? meineLastschriftenLesen(lastschriftenRes.data) : [];
   const mehrere = gruppen.length > 1;
   // Ohne Mandat ist die ganze Karte rot (TCM-123); überwiesen wird nicht.
-  const ohneMandat = ohneMandatHinweis({
-    ich, andere: !eigene, mandat: mandatRes, beitrag: beitragRes, forderungen, getraenkeLaufendCents: getraenkeLaufend,
-  });
+  const ohneMandat = ohneMandatHinweis({ ich, mandat: mandatRes, beitrag: beitragRes, forderungen, getraenkeLaufendCents: getraenkeLaufend });
   const einzugText = einzug ? `Einzug am ${datumDe(einzug).slice(0, 6)} per Lastschrift` : mandatDa ? "Per Lastschrift beim nächsten Einzug" : null;
 
   return (
@@ -119,31 +92,14 @@ export default async function AbrechnungSeite() {
               : posten > 0 && einzugText && <p className="geld-einzug">{einzugText}</p>}
           </section>
         )}
-        {eigene && (
-          <Link href={kontoLink(basis, "/konto/bank")} className="abr-mandat">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
-            <span>
-              <b>SEPA-Lastschrift</b>
-              {mandatText && <small>{mandatText}</small>}
-            </span>
-            <span aria-hidden="true" className="pfeil">›</span>
-          </Link>
-        )}
-        {!eigene && zahler && (
-          // Für eine gewählte andere Person: der Stand ihres Zahlers, ohne Weg
-          // zu dessen Bankdaten (Teil 21, W10).
-          <div className="abr-mandat" role="group" aria-label="SEPA-Lastschrift">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
-            <span>
-              <b>SEPA-Lastschrift</b>
-              <small>
-                {zahler.hat_mandat
-                  ? zahler.selbst ? "Mandat aktiv" : `Zahlt ${`${zahler.vorname} ${zahler.nachname}`.trim()} · Mandat aktiv`
-                  : MANDAT_FEHLT}
-              </small>
-            </span>
-          </div>
-        )}
+        <Link href="/konto/bank" className="abr-mandat">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /></svg>
+          <span>
+            <b>SEPA-Lastschrift</b>
+            {mandatText && <small>{mandatText}</small>}
+          </span>
+          <span aria-hidden="true" className="pfeil">›</span>
+        </Link>
       </div>
       <div className="abr-rechts">
       <section className="gruppen-abschnitt" aria-labelledby="h-offen">

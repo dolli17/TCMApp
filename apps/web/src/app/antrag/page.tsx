@@ -5,6 +5,7 @@ import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { AntragAusKonto, Antragsformular } from "@/components/Antragsformular";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
+import { Leerzustand } from "@/components/Leerzustand";
 
 export const dynamic = "force-dynamic";
 
@@ -20,8 +21,8 @@ export const metadata = {
  * mitgliedsantrag, dahinter antrag_beginnen). Die Beitragsarten kommen über
  * antrag_optionen, das auch `anon` aufrufen darf.
  *
- * Angemeldet (etwa als Elternteil oder Zahler ohne Mitgliedschaft) der Antrag
- * aus dem Konto (antrag_aus_konto). Liegt schon ein offener Antrag vor
+ * Angemeldet und noch kein Mitglied: der Antrag aus dem Konto
+ * (antrag_aus_konto) für sich selbst. Liegt schon ein offener Antrag vor
  * (meine_antraege), steht er da statt des Formulars; es gibt höchstens einen.
  */
 export default async function AntragSeite() {
@@ -47,11 +48,6 @@ export default async function AntragSeite() {
   const { ich } = angemeldet;
   const { data: antraege, error } = await supabase.rpc("meine_antraege");
   const offen = (antraege ?? []).filter((a) => a.stand === "neu");
-  // Kinder, für die man handelt und die noch kein Mitglied sind.
-  const kinder = ich.personen
-    .filter((p) => p.art === "vertretung" && p.minderjaehrig && !p.mitglied)
-    .filter((p) => !offen.some((a) => a.person_id === p.id))
-    .map((p) => ({ id: p.id, vorname: p.vorname, nachname: p.nachname }));
 
   return (
     <div className="konto neu konto-unterseite antrag-konto">
@@ -82,8 +78,10 @@ export default async function AntragSeite() {
           {/* Nur wer den Antrag gestellt hat, kann ihn zurückziehen (Teil 21, W7). */}
           {offen.some((a) => a.ist_antragsteller) && <AntragZurueckziehen antragId={offen[0]!.antrag_id} />}
         </section>
+      ) : ich.mitglied ? (
+        <Leerzustand text="Du bist bereits Mitglied." />
       ) : (
-        <AntragAusKonto selbstWaehlbar={!ich.mitglied} kinder={kinder} />
+        <AntragAusKonto />
       )}
     </div>
   );

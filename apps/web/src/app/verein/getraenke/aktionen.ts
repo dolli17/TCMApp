@@ -2,15 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { translateDbError } from "@tcm/core";
-import { NICHT_ERLAUBT, supabaseFuer } from "@/lib/person";
+import { createServerSupabase } from "@/lib/supabase/server";
 
-/**
- * Bucht ein Getränk (entnahme_buchen): für sich selbst, oder mit fuer für ein
- * vertretenes Kind (Kopf x-tcm-person, „Für“ oben auf der Seite).
- */
-export async function getraenkBuchen(getraenkId: string, menge: number, fuer?: string | null) {
-  const supabase = await supabaseFuer(fuer);
-  if (!supabase) return { ok: false, meldung: NICHT_ERLAUBT };
+/** Bucht ein Getränk (entnahme_buchen). */
+export async function getraenkBuchen(getraenkId: string, menge: number) {
+  const supabase = await createServerSupabase();
 
   const { data, error } = await supabase.rpc("entnahme_buchen", {
     p_getraenk: getraenkId,
@@ -25,9 +21,8 @@ export async function getraenkBuchen(getraenkId: string, menge: number, fuer?: s
 }
 
 /** Nimmt eine Entnahme zurück, solange stornierbar_bis es erlaubt (die Datenbank prüft). */
-export async function getraenkStornieren(entnahmeId: string, fuer?: string | null) {
-  const supabase = await supabaseFuer(fuer);
-  if (!supabase) return { ok: false, meldung: NICHT_ERLAUBT };
+export async function getraenkStornieren(entnahmeId: string) {
+  const supabase = await createServerSupabase();
 
   const { error } = await supabase.rpc("entnahme_stornieren", {
     p_id: entnahmeId,

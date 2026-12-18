@@ -10,7 +10,7 @@
  * gehandelt wird (private.betroffene_person). Erlaubt sind die eigene Person
  * und Personen mit art = vertretung. Fuer Personen mit art = zahler darf man
  * nicht handeln; man sieht nur ihre Abrechnung. Nennt der Kopf eine andere
- * Person, lehnt die Datenbank ab (istHandelnAbgelehnt in errors.ts).
+ * Person, lehnt die Datenbank ab.
  *
  * Welcher Kopf zu welchem Aufruf gehoert:
  *

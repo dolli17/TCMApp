@@ -88,8 +88,6 @@ const KEINE = Promise.resolve({ data: null, error: null });
  * Übersicht (nächster Einzug, Kennzahlen, Forderungen), Forderungen und
  * Einzüge; dazu der Beitragslauf. Was man einmal einrichtet, steht in den
  * Einstellungen.
- *
- * Die Verwaltung sendet nie den Kopf x-tcm-person (createServerSupabase).
  */
 export default async function FinanzenSeite({
   searchParams,

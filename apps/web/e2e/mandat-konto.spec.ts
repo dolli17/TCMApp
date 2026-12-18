@@ -137,12 +137,7 @@ test.describe("Mandat im Konto", () => {
     )).toBe("1");
   });
 
-  test("wer es nicht selbst kann, sieht warum: das Kind und das Konto des Kindes", async ({ page }) => {
-    await anmelden(page, NUTZER.eltern);
-    await page.goto(`/konto/familie/${PERSON_ID.kind}/bank`);
-    await expect(page.getByRole("button", { name: /^Mandat / })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "deinem Konto" })).toHaveAttribute("href", "/konto/bank");
-    await page.context().clearCookies();
+  test("wer es nicht selbst kann, sieht warum: das Kind", async ({ page }) => {
     await anmelden(page, NUTZER.kind);
     await page.goto("/konto/bank");
     await expect(page.locator(".bank-aktion")).toContainText("Ein Mandat erteilen Erwachsene.");

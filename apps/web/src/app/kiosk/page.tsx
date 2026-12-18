@@ -8,8 +8,7 @@ export const dynamic = "force-dynamic";
 /**
  * Kiosk-Ansicht für das Tablet an der Theke.
  *
- * Das Gerät ist als Thekengerät angemeldet (ich.theke), ohne eigene Person
- * und ohne den Kopf x-tcm-person.
+ * Das Gerät ist als Thekengerät angemeldet (ich.theke), ohne eigene Person.
  * Es sieht deshalb weder Buchungen noch Beitragsdaten - nur die Namensliste
  * und die Getränkekarte, beides über Funktionen, die genau das herausgeben und
  * sonst nichts.

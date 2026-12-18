@@ -7,10 +7,6 @@
  *
  * Auch hier ausschliesslich der oeffentliche Schluessel: was ein Benutzer
  * sehen darf, entscheidet RLS, nicht die Server-Komponente.
- *
- * Fuer wen gehandelt wird (Kopf x-tcm-person), steht in lib/person.ts. Der
- * Client hier sendet den Kopf nie: fuer die Verwaltung, die Theke, die
- * Anmeldung und alles, was die eigene Person betrifft.
  */
 
 import { cache } from "react";
@@ -19,12 +15,7 @@ import type { User } from "@supabase/supabase-js";
 import { ichLesen, type Database, type Ich } from "@tcm/core";
 import { cookies } from "next/headers";
 
-/**
- * kopfzeilen gehen mit jeder Anfrage an Supabase. Gebraucht für
- * x-forwarded-for beim Mitgliedsantrag (die Datenbank liest die Herkunft aus
- * dem Kopf, S6) und für x-tcm-person (lib/person.ts).
- */
-export async function createServerSupabase(kopfzeilen?: Record<string, string>) {
+export async function createServerSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -38,7 +29,6 @@ export async function createServerSupabase(kopfzeilen?: Record<string, string>) 
   const store = await cookies();
 
   return createServerClient<Database>(url, key, {
-    global: kopfzeilen && Object.keys(kopfzeilen).length > 0 ? { headers: kopfzeilen } : undefined,
     cookies: {
       getAll: () => store.getAll(),
       setAll: (list) => {
@@ -59,9 +49,7 @@ export async function createServerSupabase(kopfzeilen?: Record<string, string>) 
  * Angemeldetes Konto und die Antwort von ich(). null ohne Sitzung.
  *
  * Je Anfrage einmal (React cache): Layout, Seite und Aktionen fragen dasselbe.
- * ich() laeuft ohne den Kopf x-tcm-person; es beschreibt das Konto und nennt
- * die Personen, fuer die es handeln kann. Scheitert der Aufruf, gilt
- * ichLesen(null): kein Zugang, keine Rechte.
+ * Scheitert der Aufruf, gilt ichLesen(null): kein Zugang, keine Rechte.
  *
  * Rechte in der Oberflaeche: ich.volle_rechte (Vorstand, App Admin),
  * hatPlatzRechte(ich.rollen) (dazu der Platzwart), ich.theke (Thekengeraet),

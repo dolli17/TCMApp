@@ -14,14 +14,14 @@ const DATUM = new Intl.DateTimeFormat("de-DE", { dateStyle: "long", timeZone: "E
  * Darunter der eigene Stand - gelb heißt „deins“ - oder bei Arbeitsdiensten die
  * Stunden, die es gibt.
  */
-export function EventZeile({ e, jetzt, frage = "" }: { e: MitgliedEvent; jetzt: Date; /** etwa „fuer=…“ (FuerZeile) */ frage?: string }) {
+export function EventZeile({ e, jetzt }: { e: MitgliedEvent; jetzt: Date }) {
   const vorbei = eventVorbei(e, jetzt) || e.stand === "abgesagt";
   const marke = eventMeineMarke(e, jetzt);
   // Abgesagt steht schon als Marke, nicht noch einmal darunter.
   const zeile = e.stand === "abgesagt" ? null : eventKartenZeile(e, jetzt);
   return (
     <Link
-      href={`/verein/veranstaltungen/${e.id}${frage ? `?${frage}` : ""}`}
+      href={`/verein/veranstaltungen/${e.id}`}
       className={`gruppen-zeile event-zeile${vorbei ? " vorbei" : ""}${e.stand === "abgesagt" ? " abgesagt" : ""}${e.mein_stand === "angemeldet" && !vorbei ? " deins" : ""}`}
     >
       <DatumsKachel beginn={e.beginn} leise={vorbei} />

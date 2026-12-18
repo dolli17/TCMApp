@@ -145,19 +145,12 @@ for (const [geraet, viewport] of [
         }
       });
     } else {
-      test("Mitglied sieht den Antragstitel und kann ein Kind hinzufügen", async ({ page }) => {
+      test("Mitglied sieht den Antragstitel und keinen Antrag", async ({ page }) => {
         await anmelden(page, NUTZER.mitglied);
         await page.goto("/antrag");
         await expect(page.getByRole("heading", { level: 1, name: "Mitglied werden" })).toBeVisible();
-        const hinzufuegen = page.getByRole("button", { name: "Kind hinzufügen", exact: true });
-        const absenden = page.getByRole("button", { name: "Antrag stellen" });
-        await expect(absenden).toHaveCount(0);
-        await hinzufuegen.click();
-        await expect(page.getByLabel("Vorname")).toBeFocused();
-        await expect(absenden).toBeVisible();
-        await page.getByRole("button", { name: "Entfernen" }).click();
-        await expect(hinzufuegen).toBeFocused();
-        await expect(absenden).toHaveCount(0);
+        await expect(page.getByText("Du bist bereits Mitglied.")).toBeVisible();
+        await expect(page.getByRole("button", { name: "Antrag stellen" })).toHaveCount(0);
       });
     }
 

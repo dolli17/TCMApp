@@ -19,15 +19,7 @@ export interface ClientConfig {
   anonKey: string;
 }
 
-export interface ClientOptionen {
-  /**
-   * Kopfzeilen fuer jeden Aufruf, etwa der Kopf x-tcm-person aus
-   * handelnKopf() (ich.ts). Gehen als global.headers an supabase-js.
-   */
-  kopf?: Record<string, string>;
-}
-
-export function createTcmClient(config: ClientConfig, optionen: ClientOptionen = {}): TcmClient {
+export function createTcmClient(config: ClientConfig): TcmClient {
   if (!config.url || !config.anonKey) {
     throw new Error(
       "Supabase-Zugangsdaten fehlen. NEXT_PUBLIC_SUPABASE_URL und " +
@@ -42,10 +34,7 @@ export function createTcmClient(config: ClientConfig, optionen: ClientOptionen =
     );
   }
 
-  const kopf = optionen.kopf ?? {};
-  return Object.keys(kopf).length === 0
-    ? createClient<Database>(config.url, config.anonKey)
-    : createClient<Database>(config.url, config.anonKey, { global: { headers: { ...kopf } } });
+  return createClient<Database>(config.url, config.anonKey);
 }
 
 /** Typ-Kuerzel fuer Tabellenzeilen: Row<"personen"> */

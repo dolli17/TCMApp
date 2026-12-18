@@ -6,8 +6,8 @@ import { createServerSupabase } from "@/lib/supabase/server";
 
 /**
  * Für das Thekengerät: bucht auf eine Person aus dem Verzeichnis
- * (entnahme_buchen_fuer). Die Theke handelt ohne eigene Person und ohne den
- * Kopf x-tcm-person; ob das Gerät buchen darf, prüft die Datenbank.
+ * (entnahme_buchen_fuer). Die Theke hat keine eigene Person; ob das Gerät
+ * buchen darf, prüft die Datenbank.
  */
 export async function kioskBuchen(personId: string, getraenkId: string, menge: number) {
   const supabase = await createServerSupabase();

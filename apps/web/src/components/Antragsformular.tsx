@@ -1,12 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import { berlinDay, formatCents, type Database } from "@tcm/core";
 import { antragAusKontoStellen, antragEinreichen } from "@/app/antrag/aktionen";
 import { KapselFeld } from "@/components/KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Leerzustand } from "@/components/Leerzustand";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 /** Eine Beitragsart zur Wahl (antrag_optionen, auch ohne Anmeldung lesbar). */
@@ -277,29 +276,13 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
   );
 }
 
-/** Ein vertretenes Kind, das noch kein Mitglied ist (aus ich().personen). */
-export interface AntragKind {
-  id: string;
-  vorname: string;
-  nachname: string;
-}
-
-type NeuesKind = { vorname: string; nachname: string; geburtsdatum: string; geschlecht: string };
-
-const LEERES_KIND: NeuesKind = { vorname: "", nachname: "", geburtsdatum: "", geschlecht: "" };
-
 /**
- * Antrag aus dem Konto (antrag_aus_konto): wer angemeldet ist, stellt ihn
- * ohne Bestätigungsmail. Name, Anschrift und Geburtsdatum kennt der Verein
- * schon; gewählt wird nur, wer Mitglied werden soll. „Ich werde Mitglied“
- * steht nur da, solange man es nicht schon ist; dazu die vertretenen Kinder
- * und weitere Kinder, die noch nicht in der App sind.
+ * Antrag aus dem Konto (antrag_aus_konto): wer angemeldet ist, stellt ihn für
+ * sich selbst und ohne Bestätigungsmail. Name, Anschrift und Geburtsdatum
+ * kennt der Verein schon.
  */
-export function AntragAusKonto({ selbstWaehlbar, kinder }: { selbstWaehlbar: boolean; kinder: AntragKind[] }) {
+export function AntragAusKonto() {
   const router = useRouter();
-  const [ich, setIch] = useState(selbstWaehlbar);
-  const [gewaehlt, setGewaehlt] = useState<string[]>([]);
-  const [neue, setNeue] = useState<NeuesKind[]>([]);
   const [nachricht, setNachricht] = useState("");
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
@@ -308,104 +291,14 @@ export function AntragAusKonto({ selbstWaehlbar, kinder }: { selbstWaehlbar: boo
     e.preventDefault();
     setMeldung(null);
     starte(async () => {
-      const ergebnis = await antragAusKontoStellen({ ich, kinder: gewaehlt, neue, nachricht });
+      const ergebnis = await antragAusKontoStellen(nachricht);
       setMeldung({ ok: ergebnis.ok, text: ergebnis.meldung });
       if (ergebnis.ok) router.refresh();
     });
   }
 
-  function kindAendern(i: number, feld: keyof NeuesKind, wert: string) {
-    setNeue(neue.map((k, j) => (j === i ? { ...k, [feld]: wert } : k)));
-  }
-
-  const vorher = useRef(neue.length);
-  const vorname = useRef<HTMLInputElement>(null);
-  const hinzufuegen = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (neue.length > vorher.current) vorname.current?.focus();
-    if (neue.length < vorher.current) hinzufuegen.current?.focus();
-    vorher.current = neue.length;
-  }, [neue.length]);
-
-  const auswahl = selbstWaehlbar || kinder.length > 0;
-  function kindHinzufuegen() {
-    setMeldung(null);
-    setNeue([...neue, LEERES_KIND]);
-  }
-
-  if (!auswahl && neue.length === 0) {
-    return (
-      <Leerzustand
-        text="Du bist bereits Mitglied. Hier kannst du die Mitgliedschaft für dein Kind beantragen."
-        knopf={<button type="button" className="knopf haupt" ref={hinzufuegen} onClick={kindHinzufuegen}>Kind hinzufügen</button>}
-      />
-    );
-  }
-
   return (
     <form className="kasten-felder antrag-formular" onSubmit={absenden}>
-      {auswahl && (
-        <>
-          <h2 className="gruppen-kopf">Wer wird Mitglied?</h2>
-          <div className="formraster">
-            {selbstWaehlbar && (
-              <label className="schalter">
-                <input type="checkbox" role="switch" className="schalter-feld" checked={ich} onChange={(e) => setIch(e.target.checked)} />
-                <span>Ich werde Mitglied</span>
-              </label>
-            )}
-            {kinder.map((k) => (
-              <label key={k.id} className="schalter">
-                <input
-                  type="checkbox"
-                  role="switch"
-                  className="schalter-feld"
-                  checked={gewaehlt.includes(k.id)}
-                  onChange={(e) => setGewaehlt(e.target.checked ? [...gewaehlt, k.id] : gewaehlt.filter((g) => g !== k.id))}
-                />
-                <span>{`${k.vorname} ${k.nachname}`.trim()}</span>
-              </label>
-            ))}
-          </div>
-        </>
-      )}
-
-      {neue.map((k, i) => (
-        <fieldset key={i} className="formraster">
-          <legend className="gruppen-kopf">Kind {i + 1}</legend>
-          <label className="halb">
-            <span>Vorname</span>
-            <input ref={i === neue.length - 1 ? vorname : undefined} required value={k.vorname} onChange={(e) => kindAendern(i, "vorname", e.target.value)} />
-          </label>
-          <label className="halb">
-            <span>Nachname</span>
-            <input required value={k.nachname} onChange={(e) => kindAendern(i, "nachname", e.target.value)} />
-          </label>
-          <label className="halb">
-            <span>Geburtstag</span>
-            <KapselFeld type="date" required max={berlinDay(new Date())} value={k.geburtsdatum} onChange={(e) => kindAendern(i, "geburtsdatum", e.target.value)} />
-          </label>
-          <fieldset className="segmente geschlecht halb">
-            <legend>Geschlecht</legend>
-            <div className="segment-leiste">
-              {([["weiblich", "weiblich"], ["maennlich", "männlich"], ["divers", "divers"]] as const).map(([wert, text]) => (
-                <label key={wert} className="segment">
-                  <input type="radio" name={`geschlecht-${i}`} value={wert} checked={k.geschlecht === wert} onChange={() => kindAendern(i, "geschlecht", wert)} />
-                  <span>{text}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <button type="button" className="knopf leise" onClick={() => setNeue(neue.filter((_, j) => j !== i))}>
-            Entfernen
-          </button>
-        </fieldset>
-      ))}
-
-      <button type="button" className="knopf leise" ref={hinzufuegen} onClick={kindHinzufuegen}>
-        {kinder.length + neue.length > 0 ? "Weiteres Kind hinzufügen" : "Kind hinzufügen"}
-      </button>
-
       <div className="formraster">
         <label>
           <span>Nachricht an den Vorstand (freiwillig)</span>

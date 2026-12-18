@@ -51,7 +51,6 @@ import { alsKonto } from "./verwaltung-hilfen";
  *   Tag +6  Platz 3 11:00  Meine Buchungen und Glocke
  *           Platz 4 11:00  offene Spiele und Gäste
  *           Platz 8 11:00  Sperrung bearbeiten
- *           Platz 6 13:00  Buchen für (buchen-fuer.spec.ts)
  *           Platz 5 12:00  Umsetzen
  */
 

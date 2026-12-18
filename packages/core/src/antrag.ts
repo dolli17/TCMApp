@@ -7,9 +7,8 @@
  *   Formular ohne Konto   antrag_beginnen(p_daten) über die Edge Function
  *                         mitgliedsantrag; p_daten = { nachricht?, personen }
  *   aus dem Konto         antrag_aus_konto(p_daten) direkt;
- *                         p_daten = { nachricht?, ich?, personen }, je Person
- *                         entweder { person_id } (ein vertretenes Kind) oder
- *                         die Angaben einer neuen minderjährigen Person
+ *                         p_daten = { nachricht?, ich: true }: die angemeldete
+ *                         Person wird selbst Mitglied
  *
  * Die Datenbank weist unbekannte Schlüssel ab. Deshalb stehen die erlaubten
  * Schlüssel hier als Liste, und ein Test hält sie gleich mit der Migration.
@@ -38,12 +37,6 @@ export const ANTRAG_PERSON_FELDER = [
   "gewuenschte_beitragsart_id",
 ] as const;
 
-/** Schlüssel je neuer Person in antrag_aus_konto (v_erlaubt): ohne die beiden Wahrheitswerte. */
-export const ANTRAG_KONTO_PERSON_FELDER = [
-  "vorname", "nachname", "titel", "geschlecht", "anrede", "geburtsdatum", "email",
-  "telefon", "mobil", "strasse", "plz", "ort", "land", "gewuenschte_beitragsart_id",
-] as const;
-
 export type AntragPersonFeld = (typeof ANTRAG_PERSON_FELDER)[number];
 type AntragTextFeld = Exclude<AntragPersonFeld, "ist_antragsteller" | "wird_mitglied">;
 
@@ -59,15 +52,13 @@ export interface AntragEingabe {
   personen: AntragPerson[];
 }
 
-/** Eine neue Person in antrag_aus_konto. */
-export type AntragKontoPerson = { [F in AntragTextFeld]?: string };
+/** Die Texte einer Person, leere fehlen. */
+type AntragTexte = { [F in AntragTextFeld]?: string };
 
-/** p_daten für antrag_aus_konto. */
+/** p_daten für antrag_aus_konto: die angemeldete Person wird selbst Mitglied. */
 export interface AntragAusKontoEingabe {
   nachricht?: string;
-  /** Die handelnde Person wird selbst Mitglied. */
-  ich: boolean;
-  personen: (AntragKontoPerson | { person_id: string })[];
+  ich: true;
 }
 
 /** Eine Person, wie das Formular sie hält: Texte dürfen leer sein. */
@@ -82,7 +73,6 @@ export const ANTRAG_TEXT = {
   genauEinAntragsteller: "Genau eine Person stellt den Antrag.",
   name: "Bitte Vor- und Nachnamen angeben.",
   geburtsdatum: "Bitte das Geburtsdatum angeben.",
-  keinMitglied: "Mindestens eine Person muss Mitglied werden.",
 } as const;
 
 export type AntragEingabeErgebnis<T> = { ok: true; daten: T } | { ok: false; meldung: string };
@@ -97,9 +87,9 @@ function bereinigt(wert: string | null | undefined, feld: AntragTextFeld): strin
   return feld === "email" ? t.toLowerCase() : t;
 }
 
-function textfelder(p: AntragFormularPerson, felder: readonly AntragTextFeld[]): AntragKontoPerson {
-  const aus: AntragKontoPerson = {};
-  for (const f of felder) {
+function textfelder(p: AntragFormularPerson): AntragTexte {
+  const aus: AntragTexte = {};
+  for (const f of TEXT_FELDER) {
     const w = bereinigt(p[f], f);
     if (w !== undefined) aus[f] = w;
   }
@@ -107,13 +97,13 @@ function textfelder(p: AntragFormularPerson, felder: readonly AntragTextFeld[]):
 }
 
 /** Name vor einer Meldung, wie private.antragsperson_praefix: nur, wenn es mehrere Personen gibt. */
-function praefix(p: AntragKontoPerson, nr: number, mehrere: boolean): string {
+function praefix(p: AntragTexte, nr: number, mehrere: boolean): string {
   if (!mehrere) return "";
   const name = `${p.vorname ?? ""} ${p.nachname ?? ""}`.trim();
   return `${name || `Person ${nr}`}: `;
 }
 
-function namenUndGeburt(personen: AntragKontoPerson[], mehrere: boolean): string | null {
+function namenUndGeburt(personen: AntragTexte[], mehrere: boolean): string | null {
   for (const [i, p] of personen.entries()) {
     if (!p.vorname || !p.nachname) return praefix(p, i + 1, mehrere) + ANTRAG_TEXT.name;
     if (!p.geburtsdatum) return praefix(p, i + 1, mehrere) + ANTRAG_TEXT.geburtsdatum;
@@ -143,7 +133,7 @@ export function antragEingabe(formular: {
   }
 
   const personen: AntragPerson[] = roh.map((p) => ({
-    ...textfelder(p, TEXT_FELDER),
+    ...textfelder(p),
     ist_antragsteller: p.ist_antragsteller === true,
     wird_mitglied: p.wird_mitglied !== false,
   }));
@@ -154,41 +144,9 @@ export function antragEingabe(formular: {
   return { ok: true, daten: { ...nachricht(formular.nachricht), personen } };
 }
 
-/**
- * Baut p_daten für antrag_aus_konto. `kinder` sind vertretene Personen
- * (Kennungen aus ich().personen), `neue` minderjährige Personen ohne Konto.
- * Vorgeprüft: mindestens eine Person wird Mitglied, Vor- und Nachname und
- * Geburtsdatum der neuen Personen.
- */
-export function antragAusKontoEingabe(formular: {
-  nachricht?: string | null;
-  ich: boolean;
-  kinder?: readonly string[];
-  neue?: readonly AntragFormularPerson[];
-}): AntragEingabeErgebnis<AntragAusKontoEingabe> {
-  // Doppelte Kinder bleiben stehen: Die Datenbank weist sie mit Namen ab.
-  const kinder = [...(formular.kinder ?? [])];
-  const neue = (formular.neue ?? []).map((p) => textfelder(p, ANTRAG_KONTO_PERSON_FELDER));
-  if (!formular.ich && kinder.length + neue.length === 0) {
-    return { ok: false, meldung: ANTRAG_TEXT.keinMitglied };
-  }
-
-  // Die Datenbank zählt die Personen der Liste ab 1 und setzt den Namen
-  // immer davor (mehrere = true): Kinder zuerst, dann die neuen.
-  for (const [i, p] of neue.entries()) {
-    const nr = kinder.length + i + 1;
-    if (!p.vorname || !p.nachname) return { ok: false, meldung: praefix(p, nr, true) + ANTRAG_TEXT.name };
-    if (!p.geburtsdatum) return { ok: false, meldung: praefix(p, nr, true) + ANTRAG_TEXT.geburtsdatum };
-  }
-
-  return {
-    ok: true,
-    daten: {
-      ...nachricht(formular.nachricht),
-      ich: formular.ich,
-      personen: [...kinder.map((person_id) => ({ person_id })), ...neue],
-    },
-  };
+/** Baut p_daten für antrag_aus_konto: die angemeldete Person wird selbst Mitglied. */
+export function antragAusKontoEingabe(nachrichtText: string | null | undefined): AntragAusKontoEingabe {
+  return { ...nachricht(nachrichtText), ich: true };
 }
 
 // ---------------------------------------------------------------------------

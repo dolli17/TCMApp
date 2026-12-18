@@ -45,11 +45,9 @@ export function Getraenkekarte({
   buchungen,
   stornoFensterMinuten,
   kontoId,
-  fuer = null,
-  fuerName = null,
 }: {
   artikel: GetraenkekartenZeile[];
-  /** meine_entnahmen() der handelnden Person */
+  /** meine_entnahmen() */
   buchungen: Entnahme[];
   /**
    * Nur fuer den Satz unter "Zuletzt" (entnahmeStornoHinweis); null, wenn die
@@ -58,15 +56,10 @@ export function Getraenkekarte({
    */
   stornoFensterMinuten: number | null;
   /**
-   * Fuer den Speicherschluessel (Konto und handelnde Person): wer sich im
-   * selben Tab neu anmeldet oder fuer ein Kind handelt, sieht nicht den Korb
-   * des anderen.
+   * Fuer den Speicherschluessel: wer sich im selben Tab neu anmeldet, sieht
+   * nicht den Korb des anderen.
    */
   kontoId: string;
-  /** „Für“: Kennung des Kindes, für das eingetragen wird; null für sich selbst. */
-  fuer?: string | null;
-  /** Sein Vorname, für den Knopf („Für Kai eintragen“). */
-  fuerName?: string | null;
 }) {
   const [meldung, setMeldung] = useState<Meldung | null>(null);
   /**
@@ -181,7 +174,7 @@ export function Getraenkekarte({
       // Nacheinander, in der Reihenfolge der Karte - so liest sich auch die Meldung.
       for (const a of gewaehlt) {
         const menge = korb[a.id] ?? 0;
-        const r = await getraenkBuchen(a.id, menge, fuer);
+        const r = await getraenkBuchen(a.id, menge);
         ergebnisse.push({ id: a.id, name: a.name, quantity: menge, ok: r.ok, message: r.meldung, buchung: "id" in r ? r.id : undefined });
       }
       // Was geklappt hat, lässt sich im Toast mit „Rückgängig“ zurücknehmen.
@@ -189,7 +182,7 @@ export function Getraenkekarte({
       meldungZeigen(drinkBatchReport(ergebnisse), neu.length ? {
         label: "Rückgängig",
         ausfuehren: async () => {
-          const r = await Promise.all(neu.map((id) => getraenkStornieren(id, fuer)));
+          const r = await Promise.all(neu.map((id) => getraenkStornieren(id)));
           const fehler = r.find((x) => !x.ok);
           return fehler ? { ok: false, text: fehler.meldung } : { ok: true, text: "Zurückgenommen." };
         },
@@ -202,7 +195,7 @@ export function Getraenkekarte({
 
   function zuruecknehmen(id: string) {
     starte(async () => {
-      const r = await getraenkStornieren(id, fuer);
+      const r = await getraenkStornieren(id);
       setMeldung({ ok: r.ok, text: r.meldung });
       if (r.ok) setMarkiert({ id });
     });
@@ -326,7 +319,7 @@ export function Getraenkekarte({
           </ul>
         )}
         <button type="button" className="knopf haupt breit" onClick={eintragen} disabled={laeuft || stueck === 0}>
-          <KnopfInhalt laedt={laeuft} ladetext="Wird eingetragen…">{`${fuerName ? `Für ${fuerName} eintragen` : "Eintragen"}${stueck > 0 ? ` · ${formatCents(betrag)}` : ""}`}</KnopfInhalt>
+          <KnopfInhalt laedt={laeuft} ladetext="Wird eingetragen…">{`Eintragen${stueck > 0 ? ` · ${formatCents(betrag)}` : ""}`}</KnopfInhalt>
         </button>
       </section>
 
@@ -386,7 +379,7 @@ export function Getraenkekarte({
             <small className="offen">Noch nicht eingetragen</small>
           </div>
           <button type="button" className="knopf haupt" onClick={eintragen} disabled={laeuft}>
-            <KnopfInhalt laedt={laeuft} ladetext="Wird eingetragen…">{fuerName ? `Für ${fuerName} eintragen` : "Eintragen"}</KnopfInhalt>
+            <KnopfInhalt laedt={laeuft} ladetext="Wird eingetragen…">Eintragen</KnopfInhalt>
           </button>
         </div>
       )}

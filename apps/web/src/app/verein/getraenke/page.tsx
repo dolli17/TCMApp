@@ -1,8 +1,7 @@
 import { sumOpenDrinks } from "@tcm/core";
 import { Hochzaehlen } from "@/components/Hochzaehlen";
 import { Leerzustand } from "@/components/Leerzustand";
-import { nurFuerMitglieder } from "@/app/verein/mitglied";
-import { FuerZeile } from "@/components/FuerZeile";
+import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { Getraenkekarte } from "@/components/Getraenkekarte";
 import { Gruppe, ZeilenPfeil } from "@/components/Gruppe";
 import { VereinSegmente } from "@/components/VereinSegmente";
@@ -18,12 +17,12 @@ export const dynamic = "force-dynamic";
  * „Zuletzt“ steht im Web auf derselben Seite unter der Karte, damit
  * Zurücknehmen und Hervorheben ohne Seitenwechsel bleiben.
  */
-export default async function GetraenkeSeite({ searchParams }: { searchParams: Promise<{ fuer?: string }> }) {
+export default async function GetraenkeSeite() {
   const monat = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europe/Berlin" }).format(new Date());
 
-  // Getränke nimmt nur, wer Mitglied ist: man selbst oder ein vertretenes Kind („Für“).
-  const zugang = await nurFuerMitglieder((await searchParams).fuer);
-  if (!zugang.mitglied) {
+  // Getränke nimmt nur, wer Mitglied ist. Nur Darstellung: die Datenbank prüft es.
+  const angemeldet = await ichHolen();
+  if (!angemeldet?.ich.mitglied) {
     return (
       <div className="verein-getraenke verein neu">
         <VereinSegmente aktiv="getraenke" unter={`Getränke im ${monat}`} />
@@ -34,8 +33,7 @@ export default async function GetraenkeSeite({ searchParams }: { searchParams: P
       </div>
     );
   }
-  const { supabase, personId, person, personen, andere } = zugang;
-  const monatKopf = andere ? `Monat von ${andere}` : "Dein Monat";
+  const supabase = await createServerSupabase();
 
   // Das Fenster für das Storno nennt getraenkekarte in jeder Zeile
   // (storno_minuten, Teil 21, S9/W12); je Buchung entscheidet stornierbar_bis
@@ -55,14 +53,13 @@ export default async function GetraenkeSeite({ searchParams }: { searchParams: P
   return (
     <div className="verein-getraenke verein neu">
       <VereinSegmente aktiv="getraenke" unter={`Getränke im ${monat}`} />
-      <FuerZeile personen={personen} aktiv={person.id} pfad="/verein/getraenke" />
 
       {/* Am Rechner: links die Karte, rechts Dein Monat und Zuletzt
           (Board Getränke). Die Reihenfolge im Dokument bleibt Monat, Karte,
           Zuletzt; die Spalten legt das Grid fest. */}
       <div className="getraenke-spalten">
       <div className="getraenke-monat">
-      <Gruppe kopf={monatKopf} id="h-monat" als="nav" label={`Getränke im ${monat}`} fuss="Wird mit der Monatsabrechnung eingezogen.">
+      <Gruppe kopf="Dein Monat" id="h-monat" als="nav" label={`Getränke im ${monat}`} fuss="Wird mit der Monatsabrechnung eingezogen.">
         <a href="#zuletzt" className="gruppen-zeile monats-zeile">
           <span className="titel">
             {monat} · läuft noch
@@ -73,8 +70,8 @@ export default async function GetraenkeSeite({ searchParams }: { searchParams: P
         </a>
       </Gruppe>
       {/* Am Rechner als blaue Karte (Board Getränke) */}
-      <section className="monat-karte nur-rechner" aria-label={`${monatKopf}: ${monat}`}>
-        <span className="kicker">{monatKopf}</span>
+      <section className="monat-karte nur-rechner" aria-label={`Dein Monat: ${monat}`}>
+        <span className="kicker">Dein Monat</span>
         <div className="zeile">
           <b>{monat}</b>
           <span className="summe tnum"><Hochzaehlen cents={summe} /></span>
@@ -84,14 +81,10 @@ export default async function GetraenkeSeite({ searchParams }: { searchParams: P
       </div>
 
       <Getraenkekarte
-        // Je Person ein eigener Korb: beim Wechsel neu anlegen, nichts mitnehmen.
-        key={zugang.person.id}
         artikel={karteRes.data ?? []}
         buchungen={buchungen}
         stornoFensterMinuten={stornoFenster}
-        kontoId={personId}
-        fuer={andere ? person.id : null}
-        fuerName={andere}
+        kontoId={angemeldet.user.id}
       />
       </div>
     </div>
