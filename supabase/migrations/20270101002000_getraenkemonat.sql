@@ -191,10 +191,6 @@ as $$
   select array_remove(array[
     case when private.hat_mitgliedschaft_ab_heute(p_person)
          then 'Die Mitgliedschaft läuft noch. Bitte zuerst kündigen.' end,
-    case when exists (select 1 from public.vertretungen v
-                       where v.vertreter_id = p_person and v.beendet_am is null
-                         and private.heute() < v.gueltig_bis)
-         then 'Du vertrittst noch jemanden.' end,
     case when exists (select 1 from public.mitgliedschaften m
                        where m.zahler_id = p_person and m.austritt_vollzogen_am is null)
          then 'Du zahlst noch für jemanden.' end,

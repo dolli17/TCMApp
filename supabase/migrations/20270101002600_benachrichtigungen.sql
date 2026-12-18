@@ -10,10 +10,10 @@
 --   Zustellung  Merkmal mailbenachrichtigung, private.mail_vorliebe,
 --               private.mail_zustellbar, private.push_zustellbar,
 --               public.ist_testadresse
---   Vertreter   private.nachricht_empfaenger: ohne eigenen Zugang geht die
---               Nachricht an den Vertreter (4.4). private.benachrichtigen,
---               belegung_melden, veranstaltung_melden und
---               veranstaltung_rundnachricht nutzen sie
+--   Anlegen     private.benachrichtigen legt dieselbe Nachricht in einer
+--               Transaktion nur einmal an (4.4); belegung_melden,
+--               veranstaltung_melden und veranstaltung_rundnachricht
+--               schreiben ihre Zeile gleich mit Belegung oder Veranstaltung
 --   Lesen       meine_benachrichtigungen, meine_ungelesenen,
 --               benachrichtigungen_gelesen
 --   Geräte      push_geraete, push_geraet_anmelden, push_geraet_abmelden,
@@ -71,8 +71,6 @@ insert into public.benachrichtigungsarten (art, gruppe, bezeichnung, mail, push,
   ('antrag_angenommen',              'mitgliedschaft', 'Antrag angenommen',                   true,  true,  false, 2),
   ('austritt',                       'mitgliedschaft', 'Austritt',                            true,  true,  false, 2),
   ('kuendigung_bestaetigt',          'mitgliedschaft', 'Kündigung bestätigt',                 true,  true,  false, 2),
-  ('volljaehrig_bald',               'mitgliedschaft', 'Bald volljährig',                     true,  true,  false, 2),
-  ('volljaehrig',                    'mitgliedschaft', 'Volljährig',                          true,  true,  false, 2),
   ('beitragsart_wechsel',            'mitgliedschaft', 'Beitragsart gewechselt',              true,  true,  false, 2),
   ('beitragsgemeinschaft',           'mitgliedschaft', 'Beitragsgemeinschaft gebildet',       true,  true,  false, 2),
   ('beitragsgemeinschaft_aufgeloest','mitgliedschaft', 'Beitragsgemeinschaft aufgelöst',      true,  true,  false, 2),
@@ -307,7 +305,7 @@ begin
   if found and v_alt.person_id <> v_ich and v_alt.stillgelegt_am is null
      and exists (select 1 from public.personen p
                   where p.id = v_alt.person_id and p.auth_user_id is not null
-                    and p.gesperrt_am is null and p.zugang_pausiert_am is null and p.geloescht_am is null) then
+                    and p.gesperrt_am is null and p.geloescht_am is null) then
     raise exception 'Dieses Gerät ist noch für ein anderes Mitglied angemeldet. Bitte dort zuerst abmelden.'
       using errcode = 'check_violation';
   end if;
@@ -383,35 +381,13 @@ create trigger personen_push_geraete_loeschen
   execute function private.push_geraete_beim_loeschen();
 
 -- ---------------------------------------------------------------------------
--- 4.4 Personen ohne eigenen Zugang
+-- 4.4 Nachrichten anlegen
 -- ---------------------------------------------------------------------------
 
 /**
- * Wer eine Nachricht an p_person liest: die Person selbst, oder, wenn sie
- * keinen eigenen Zugang hat (keine Anmeldung oder pausiert), ihr Vertreter.
- * Eine Stufe, keine Kette. Ohne Vertreter bleibt es die Person.
- */
-create function private.nachricht_empfaenger(p_person uuid)
-returns uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select case
-           when p.auth_user_id is null or p.zugang_pausiert_am is not null
-             then coalesce(private.vertreter_von(p.id), p.id)
-           else p.id
-         end
-  from public.personen p where p.id = p_person;
-$$;
-
-/**
- * Legt eine Benachrichtigung an (die eine Stelle). Leitet an den Vertreter um
- * (4.4). Wird umgeleitet und ist der Vertreter die handelnde Person, entsteht
- * nichts: Wer selbst handelt, bekommt keine Nachricht über die eigene
- * Handlung (wie in Paket 5). Dieselbe Nachricht entsteht in einer
- * Transaktion nur einmal; dann kommt die vorhandene Id zurück.
+ * Legt eine Benachrichtigung an (die eine Stelle). Dieselbe Nachricht
+ * entsteht in einer Transaktion nur einmal; dann kommt die vorhandene Id
+ * zurück.
  */
 create or replace function private.benachrichtigen(p_empfaenger uuid, p_betrifft uuid, p_art text, p_titel text, p_text text)
 returns uuid
@@ -420,19 +396,11 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_an uuid := coalesce(private.nachricht_empfaenger(p_empfaenger), p_empfaenger);
   v_id uuid;
 begin
-  -- Die Pflichtmail (Vorabankündigung) entsteht immer, auch wenn der
-  -- Vertreter selbst gehandelt hat.
-  if v_an is distinct from p_empfaenger and v_an = private.handelnde_person()
-     and not (p_art = any (private.pflichtmail_arten())) then
-    return null;
-  end if;
-
   select n.id into v_id
   from public.benachrichtigungen n
-  where n.empfaenger_id = v_an
+  where n.empfaenger_id = p_empfaenger
     and n.betrifft_id is not distinct from p_betrifft
     and n.art = p_art and n.titel = p_titel and n.text = p_text
     and n.angelegt_am = now()
@@ -442,15 +410,15 @@ begin
   end if;
 
   insert into public.benachrichtigungen (empfaenger_id, betrifft_id, art, titel, text)
-  values (v_an, p_betrifft, p_art, p_titel, p_text)
+  values (p_empfaenger, p_betrifft, p_art, p_titel, p_text)
   returning id into v_id;
   return v_id;
 end;
 $$;
 
--- Paket 5: Empfänger sind die Person und ihr Vertreter, beide nach
--- nachricht_empfaenger aufgelöst, ohne die handelnde Person. So greifen das
--- Aufheben der Gegenstücke und die Doppelprüfung auch nach der Umleitung.
+-- Paket 5: schreibt die Zeile gleich mit der Belegung, an der Doppelprüfung
+-- von private.benachrichtigen vorbei. Gleicher Text zu zwei Belegungen bleibt
+-- so zwei Nachrichten.
 create or replace function private.belegung_melden(p_belegung uuid, p_person uuid, p_art text, p_titel text, p_text text)
 returns void
 language plpgsql
@@ -458,70 +426,50 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_ich        uuid := private.handelnde_person();
-  v_gegen      text := case p_art when 'buchung_eingetragen' then 'buchung_ausgetragen'
-                              when 'buchung_ausgetragen' then 'buchung_eingetragen' end;
-  v_empfaenger uuid;
-  v_id         uuid;
+  v_gegen text := case p_art when 'buchung_eingetragen' then 'buchung_ausgetragen'
+                         when 'buchung_ausgetragen' then 'buchung_eingetragen' end;
 begin
-  if p_person is null then
+  if p_person is null or p_person is not distinct from private.handelnde_person() then
     return;
   end if;
 
-  for v_empfaenger in
-    select distinct private.nachricht_empfaenger(e)
-    from unnest(array[p_person, private.vertreter_von(p_person)]) e
-    where e is not null
-  loop
-    continue when v_empfaenger is null or v_empfaenger = v_ich;
-    if v_gegen is not null then
-      delete from public.benachrichtigungen n
-       where n.belegung_id = p_belegung and n.empfaenger_id = v_empfaenger and n.art = v_gegen
-         and n.gemailt_am is null and n.gepusht_am is null and n.gelesen_am is null;
-      if found then
-        continue;
-      end if;
-      continue when exists (
-        select 1 from public.benachrichtigungen n
-         where n.belegung_id = p_belegung and n.empfaenger_id = v_empfaenger and n.art = p_art
-           and n.gemailt_am is null and n.gepusht_am is null and n.gelesen_am is null);
+  if v_gegen is not null then
+    delete from public.benachrichtigungen n
+     where n.belegung_id = p_belegung and n.empfaenger_id = p_person and n.art = v_gegen
+       and n.gemailt_am is null and n.gepusht_am is null and n.gelesen_am is null;
+    if found then
+      return;
     end if;
+    if exists (
+      select 1 from public.benachrichtigungen n
+       where n.belegung_id = p_belegung and n.empfaenger_id = p_person and n.art = p_art
+         and n.gemailt_am is null and n.gepusht_am is null and n.gelesen_am is null) then
+      return;
+    end if;
+  end if;
 
-    insert into public.benachrichtigungen (empfaenger_id, betrifft_id, art, titel, text, belegung_id)
-    values (v_empfaenger, p_person, p_art, p_titel, p_text, p_belegung);
-  end loop;
+  insert into public.benachrichtigungen (empfaenger_id, betrifft_id, art, titel, text, belegung_id)
+  values (p_person, p_person, p_art, p_titel, p_text, p_belegung);
 end;
 $$;
 
--- Paket 7: wie belegung_melden.
+-- Paket 7: wie belegung_melden, mit der Veranstaltung.
 create or replace function private.veranstaltung_melden(p_veranstaltung uuid, p_person uuid, p_art text, p_titel text, p_text text)
 returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
-declare
-  v_ich        uuid := private.handelnde_person();
-  v_empfaenger uuid;
 begin
-  if p_person is null then
+  if p_person is null or p_person is not distinct from private.handelnde_person() then
     return;
   end if;
-  for v_empfaenger in
-    select distinct private.nachricht_empfaenger(e)
-    from unnest(array[p_person, private.vertreter_von(p_person)]) e
-    where e is not null
-  loop
-    continue when v_empfaenger is null or v_empfaenger = v_ich;
-    insert into public.benachrichtigungen (empfaenger_id, betrifft_id, art, titel, text, veranstaltung_id)
-    values (v_empfaenger, p_person, p_art, p_titel, p_text, p_veranstaltung);
-  end loop;
+  insert into public.benachrichtigungen (empfaenger_id, betrifft_id, art, titel, text, veranstaltung_id)
+  values (p_person, p_person, p_art, p_titel, p_text, p_veranstaltung);
 end;
 $$;
 
--- Paket 7: Rundnachricht. Die Empfänger werden vor dem Bündeln aufgelöst;
--- so bekommt ein Elternteil eine Nachricht, nicht eine für sich und eine für
--- das Kind ohne Zugang.
+-- Paket 7: Rundnachricht, ebenso.
 create or replace function private.veranstaltung_rundnachricht(
   p_veranstaltung uuid, p_art text, p_titel text, p_text text, p_ohne_anmeldung boolean,
   p_nicht_seit timestamptz default null)
@@ -532,39 +480,22 @@ set search_path = ''
 as $$
 declare
   v_ich    uuid := private.handelnde_person();
-  v_e      record;
-  v_anzahl integer := 0;
+  v_anzahl integer;
 begin
-  for v_e in
-    with mitglieder as (
-      select p.id
-      from public.personen p
-      where p.geloescht_am is null
-        and private.ist_mitglied(p.id)
-        and (not p_ohne_anmeldung or not exists (
-              select 1 from public.anmeldungen a
-               where a.veranstaltung_id = p_veranstaltung and a.person_id = p.id))
-    ), paare as (
-      select private.nachricht_empfaenger(m.id) as empfaenger, m.id as betrifft from mitglieder m
-      union
-      select private.nachricht_empfaenger(private.vertreter_von(m.id)), m.id from mitglieder m
-    )
-    select x.empfaenger,
-           case when bool_or(x.empfaenger = x.betrifft) then x.empfaenger
-                when count(distinct x.betrifft) = 1 then (array_agg(x.betrifft))[1] end as betrifft
-    from paare x
-    where x.empfaenger is not null and x.empfaenger is distinct from v_ich
-      and (p_nicht_seit is null or not exists (
-            select 1 from public.benachrichtigungen n
-             where n.veranstaltung_id = p_veranstaltung and n.empfaenger_id = x.empfaenger
-               and n.art = 'veranstaltung_neu' and n.angelegt_am > p_nicht_seit))
-    group by x.empfaenger
-    order by x.empfaenger
-  loop
-    insert into public.benachrichtigungen (empfaenger_id, betrifft_id, art, titel, text, veranstaltung_id)
-    values (v_e.empfaenger, v_e.betrifft, p_art, p_titel, p_text, p_veranstaltung);
-    v_anzahl := v_anzahl + 1;
-  end loop;
+  insert into public.benachrichtigungen (empfaenger_id, betrifft_id, art, titel, text, veranstaltung_id)
+  select p.id, p.id, p_art, p_titel, p_text, p_veranstaltung
+  from public.personen p
+  where p.geloescht_am is null
+    and private.ist_mitglied(p.id)
+    and p.id is distinct from v_ich
+    and (not p_ohne_anmeldung or not exists (
+          select 1 from public.anmeldungen a
+           where a.veranstaltung_id = p_veranstaltung and a.person_id = p.id))
+    and (p_nicht_seit is null or not exists (
+          select 1 from public.benachrichtigungen n
+           where n.veranstaltung_id = p_veranstaltung and n.empfaenger_id = p.id
+             and n.art = 'veranstaltung_neu' and n.angelegt_am > p_nicht_seit));
+  get diagnostics v_anzahl = row_count;
   return v_anzahl;
 end;
 $$;
@@ -709,7 +640,6 @@ set search_path = ''
 as $$
 declare
   v_person uuid := private.handelnde_person();
-  v_ich    uuid := private.handelnde_person();
   v_p      public.personen;
 begin
   if v_person is null then
@@ -738,18 +668,7 @@ begin
         join public.merkmalsoptionen o on o.id = m.option_id
        where m.person_id = v_p.id limit 1),
     'push_geraet', exists (select 1 from public.push_geraete g
-                            where g.person_id = v_p.id and g.stillgelegt_am is null),
-    'personen', coalesce((
-      select jsonb_agg(jsonb_build_object(
-               'id', x.id, 'vorname', x.vorname, 'nachname', x.nachname,
-               'onboarding_offen', x.onboarding_abgeschlossen_am is null)
-             order by x.id <> v_ich, lower(x.nachname), lower(x.vorname))
-      from public.personen x
-      where (x.id = v_ich
-             or x.id in (select v.vertretene_id from public.vertretungen v
-                          where v.vertreter_id = v_ich and v.beendet_am is null
-                            and private.heute() < v.gueltig_bis))
-        and x.geloescht_am is null), '[]'::jsonb));
+                            where g.person_id = v_p.id and g.stillgelegt_am is null));
 end;
 $$;
 
@@ -759,7 +678,6 @@ $$;
 revoke execute on function private.mail_vorliebe(uuid) from public, anon, authenticated;
 revoke execute on function private.mail_zustellbar(uuid, text, timestamptz) from public, anon, authenticated;
 revoke execute on function private.push_zustellbar(uuid, text, timestamptz) from public, anon, authenticated;
-revoke execute on function private.nachricht_empfaenger(uuid) from public, anon, authenticated;
 revoke execute on function private.push_geraete_beim_loeschen() from public, anon, authenticated;
 revoke execute on function private.pflichtmail_arten() from public, anon, authenticated;
 

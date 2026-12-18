@@ -8,10 +8,6 @@
 --                 Notfallkontakts nur zusammen, beides oder keins. Eine
 --                 Prüfung der Eingabe, kein Constraint, damit Altdaten aus
 --                 dem Import stehen bleiben dürfen
---   Vertreter     private.vertreter_von: feste Reihenfolge (zuerst
---                 eingetragen, dann die Id). Heute verhindert schon der Index
---                 vertretungen_eine_je_person zwei laufende Vertretungen;
---                 die Sortierung sichert die Umleitung, falls sich das ändert
 --
 -- Signaturen und Rechte bleiben; create or replace behält die Grants.
 -- ===========================================================================
@@ -160,22 +156,4 @@ begin
 
   return v_neu;
 end;
-$$;
-
--- ---------------------------------------------------------------------------
--- Vertreter
--- ---------------------------------------------------------------------------
-
-/** Der gültige Vertreter einer Person; bei mehreren der zuerst eingetragene. */
-create or replace function private.vertreter_von(p_person uuid)
-returns uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select v.vertreter_id from public.vertretungen v
-  where v.vertretene_id = p_person and v.beendet_am is null and private.heute() < v.gueltig_bis
-  order by v.angelegt_am, v.id
-  limit 1;
 $$;

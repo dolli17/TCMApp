@@ -11,9 +11,8 @@
 --   1. buchung.namen_sichtbar ist an,
 --   2. private.darf_plaetze() (Platzwart, Vorstand, App Admin),
 --   3. die Belegung ist keine Buchung (Sperrung, Training, Serientermin),
---   4. Bucher oder ein Mitspieler ist eine Person, für die die handelnde
---      Person handeln darf (sie selbst oder etwa ihr Kind; die betroffene
---      Person gehört immer dazu). Wer beteiligt ist, sieht alle Namen,
+--   4. Bucher oder ein Mitspieler ist die handelnde Person. Wer beteiligt
+--      ist, sieht alle Namen,
 --   5. die Buchung sucht Mitspieler, hat noch nicht begonnen, es ist noch
 --      ein Platz frei, und der Betrachter darf die Suche sehen (wie
 --      offene_spiele).
@@ -56,7 +55,7 @@
 -- ---------------------------------------------------------------------------
 insert into public.einstellungen (schluessel, wert, art, bezeichnung, beschreibung, nur_verwaltung) values
   ('buchung.namen_sichtbar', 'true'::jsonb, 'wahrheitswert', 'Namen in der Belegung',
-   'An: Jedes Mitglied sieht in der Belegung, wer gebucht hat und wer mitspielt. Aus: Nur Beteiligte, ihre Eltern '
+   'An: Jedes Mitglied sieht in der Belegung, wer gebucht hat und wer mitspielt. Aus: Nur Beteiligte '
    || 'und die Platzverwaltung sehen die Namen; die anderen sehen nur, dass der Platz gebucht ist. Sucht '
    || 'eine Buchung Mitspieler, sehen die Namen weiter alle, die mitspielen könnten.', false);
 
@@ -65,7 +64,7 @@ insert into public.einstellungen (schluessel, wert, art, bezeichnung, beschreibu
 -- ---------------------------------------------------------------------------
 
 /**
- * Darf die betroffene Person die Suche nach Mitspielern dieser Belegung
+ * Darf die handelnde Person die Suche nach Mitspielern dieser Belegung
  * sehen? Bucher, Mitspieler, die Platzverwaltung und wer zum Filter passt.
  * Dieselbe Bedingung steht in offene_spiele; tagesplan nimmt sie von hier.
  * Ob noch ein Platz frei ist, prüft die Funktion nicht.
@@ -100,10 +99,6 @@ $$;
  * und ihre IDs)? Die ganze Regel aus TCM-120 an einer Stelle; tagesplan und
  * die Policy auf mitspieler fragen hier. Ob die Belegung überhaupt sichtbar
  * ist, sagt weiter private.belegung_sichtbar.
- *
- * Punkt 4 fragt private.darf_handeln_fuer: Das gilt für die handelnde Person
- * selbst und jede Person, die sie vertritt, also auch für die betroffene
- * Person aus dem Kopf x-tcm-person.
  */
 create function private.belegung_namen_sichtbar(p_belegung uuid)
 returns boolean
@@ -116,14 +111,15 @@ as $$
       or private.darf_plaetze()
       or coalesce((
            select b.sorte <> 'buchung'
-               or private.darf_handeln_fuer(b.person_id)
+               or b.person_id = i.ich
                or exists (select 1 from public.mitspieler m
-                           where m.belegung_id = b.id and private.darf_handeln_fuer(m.person_id))
+                           where m.belegung_id = b.id and m.person_id = i.ich)
                or (private.suche_sichtbar(b.id)
                    and a.max_spieler - 1
                        - (select count(*) from public.mitspieler m where m.belegung_id = b.id) > 0)
            from public.belegungen b
            join public.belegungsarten a on a.id = b.belegungsart_id
+           cross join (select private.handelnde_person() as ich) i
            where b.id = p_belegung), false);
 $$;
 
