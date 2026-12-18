@@ -1230,9 +1230,11 @@ as $$
   from (select string_agg(f.bezeichnung, ', ' order by f.faellig_ab, f.angelegt_am) as text, count(*) as anzahl
         from public.lastschrift_posten x join public.forderungen f on f.id = x.forderung_id
         where x.lastschrift_id = p_lastschrift and x.gilt) v,
-       (select case when coalesce(b.inhaber, m.inhaber_bestaetigt, private.person_name(l.person_id))
-                           is distinct from private.person_name(l.person_id)
-                    then private.person_name(l.person_id) || ': ' else '' end as vor
+       -- Der Name höchstens 70 Zeichen wie der Inhaber: So bleibt auch der
+       -- Rückfall mit der Zahl der Posten unter 140.
+       (select case when lower(coalesce(b.inhaber, m.inhaber_bestaetigt, private.person_name(l.person_id)))
+                           is distinct from lower(private.person_name(l.person_id))
+                    then left(private.person_name(l.person_id), 70) || ': ' else '' end as vor
         from public.lastschriften l
         join public.bankverbindungen b on b.id = l.bankverbindung_id
         join public.mandate m on m.id = l.mandat_id

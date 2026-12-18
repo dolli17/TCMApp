@@ -269,8 +269,8 @@ export function EinzugVorbereiten({
           <Rueckfrage name="Rückfrage" onAbbrechen={() => setFrage(false)}>
             <span>
               {dabei.length} {dabei.length === 1 ? "Lastschrift" : "Lastschriften"}, {formatCents(summe)}, Abbuchung
-              am {isoDateLabel(abbuchung)} – wirklich ankündigen? Jede Person bekommt eine Nachricht, auch per
-              E-Mail.
+              am {isoDateLabel(abbuchung)} – wirklich ankündigen? Jede Person bekommt eine Nachricht, wer eine Adresse hat,
+              auch per E-Mail.
             </span>
             <span className="knopfreihe">
               <button
