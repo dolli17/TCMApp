@@ -9,24 +9,23 @@ import XCTest
  * apps/android und mandat-konto.spec.ts im Web.
  */
 final class MandatBildschirmTests: BildschirmTestfall {
-    private let eva = "00000000-0000-4000-a000-000000000007"
-    private let kai = "00000000-0000-4000-a000-000000000008"
+    /// Noah aus Antworten/ich.json.
+    private let noah = "e2e00000-0000-4000-8000-000000000002"
 
-    /// Eva ist angemeldet; sie zahlt selbst und fuer Kai.
+    /// Noah ist angemeldet und zahlt selbst.
     @MainActor
     private func sitzung(_ a: Attrappe, mandat: String) async throws -> Sitzung {
-        a.setze("ich", json: try Beispiel.beispiel("ich-eltern"))
         a.setze("mein_mandat", json: mandat)
         a.setze("mein_beitrag", json: Beispiel.objekt("mein_beitrag") { o in
-            o["zahler"] = ["person_id": self.eva, "vorname": "Eva", "nachname": "Elternteil", "selbst": true, "hat_mandat": false]
+            o["zahler"] = ["person_id": self.noah, "vorname": "Noah", "nachname": "Brandt", "selbst": true, "hat_mandat": false]
         })
-        a.setze("mandat_vorschau", json: Beispiel.objekt("mandat_vorschau") { $0["inhaber"] = "Eva Elternteil" })
+        a.setze("mandat_vorschau", json: Beispiel.objekt("mandat_vorschau") { $0["inhaber"] = "Noah Brandt" })
         let s = a.sitzung()
         await s.ladeIch()
         return s
     }
 
-    /// Evas aktives Mandat m-heute; ein Einzug steckt schon in einer Bankdatei, ueber das Mandat `ueber`.
+    /// Noahs aktives Mandat m-heute; ein Einzug steckt schon in einer Bankdatei, ueber das Mandat `ueber`.
     private func mandat(ueber: String) -> String {
         Beispiel.objekt("mein_mandat") { o in
             var m = o["mandat"] as! [String: Any]
@@ -75,18 +74,6 @@ final class MandatBildschirmTests: BildschirmTestfall {
             "mandat-abrechnung-ohne", erwartet: [Mandatregeln.keinMandat, Mandatregeln.hinzufuegen, KontoLogik.mandatFehlt],
             nicht: ["Nächster Einzug", "Abrechnung ansehen"]
         ) { konto(s, pfad: [.abrechnung]) }
-    }
-
-    /// Auf Kais Seite fehlt Evas Mandat: Der Knopf schliesst sie und fuehrt in Evas Konto.
-    func testKaiFuehrtInsEigeneKonto() async throws {
-        let a = Attrappe()
-        let s = try await sitzung(a, mandat: try Beispiel.beispiel("mein_mandat-ohne"))
-        let e = try XCTUnwrap(FamilienLogik.eintraege(s.handeln.ich).first { $0.id == kai })
-        let zustand = KontoZustand()
-        await pruefe("mandat-kai-ohne", schemata: [.hell], erwartet: [Mandatregeln.keinMandat], danach: { b in
-            XCTAssertTrue(b.tippe(Mandatregeln.hinzufuegen))
-        }) { KontoBildschirm(familie: e).environment(zustand).environment(s) }
-        XCTAssertEqual(zustand.pfad, [.blatt(.mandat)])
     }
 
     /// Ohne Mandat auf der Bankseite: hinzufuegen.

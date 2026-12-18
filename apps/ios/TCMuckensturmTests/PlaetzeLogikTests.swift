@@ -52,6 +52,11 @@ final class PlaetzeLogikTests: XCTestCase {
         )
     }
 
+    func testBuchenKnopf() {
+        XCTAssertEqual(PlaetzeLogik.buchenKnopf("Platz 2", sucht: false, frei: 1), "Platz 2 buchen")
+        XCTAssertEqual(PlaetzeLogik.buchenKnopf("Platz 2", sucht: true, frei: 1), "Platz 2 buchen · 1 gesucht")
+    }
+
     func testOeffnebar() throws {
         let sperre = try belegung(["sorte": "sperrung"])
         XCTAssertFalse(PlaetzeLogik.oeffnebar(sperre, darfPlaetze: false))
@@ -262,39 +267,6 @@ final class PlaetzeLogikTests: XCTestCase {
         XCTAssertEqual(m.first?.name, "Eva Muster")
     }
 
-    // MARK: - Buchen für (Entscheidung 13.12.2026)
-
-    func testBuchenFuerTexte() {
-        XCTAssertEqual(PlaetzeLogik.buchenKnopf("Platz 2", sucht: false, frei: 1, fuer: "Kai"), "Platz 2 für Kai buchen")
-        XCTAssertEqual(PlaetzeLogik.buchenKnopf("Platz 2", sucht: true, frei: 1, fuer: "Kai"), "Platz 2 für Kai buchen · 1 gesucht")
-        XCTAssertEqual(PlaetzeLogik.buchenKnopf("Platz 2", sucht: false, frei: 1), "Platz 2 buchen")
-        XCTAssertEqual(PlaetzeLogik.kontingentVonText("Ich"), "Dein Kontingent ist ausgeschöpft.")
-        XCTAssertEqual(PlaetzeLogik.kontingentVonText("Kai"), "Das Kontingent von Kai ist ausgeschöpft.")
-        XCTAssertEqual(PlaetzeLogik.kontingentAusText(von: nil), PlaetzeLogik.kontingentAusText)
-        XCTAssertEqual(
-            PlaetzeLogik.kontingentText(Kontingent(belegt: 1, erlaubt: 3), von: "Kai"),
-            "Kontingent von Kai: 1 von 3 offenen Buchungen. Buchungen, bei denen Kai als Mitspieler eingetragen ist, zählen mit."
-        )
-    }
-
-    /// Der Plan eines Elternteils: Kais Buchung als eigene mit seinem Namen, ein Spiel mit Kai als "dabei".
-    func testKreisPlan() {
-        let kai = IchPerson(id: "kai", vorname: "Kai", nachname: "Beispiel", mitglied: true, art: "vertretung")
-        let ich = testIch(weitere: [kai])
-        func b(_ id: String, bucher: String, spieler: [String]) -> TagesBelegung {
-            var t = TagesBelegung(belegungId: id, platzId: "p", beginn: "2026-12-15T10:00:00+00:00", ende: "2026-12-15T11:00:00+00:00")
-            t.sorte = "buchung"
-            t.bucherId = bucher
-            t.spielerIds = spieler
-            return t
-        }
-        let plan = [b("bucht", bucher: "kai", spieler: []), b("spielt", bucher: "x", spieler: ["kai"]), b("selbst", bucher: "ich", spieler: ["kai"]), b("fremd", bucher: "x", spieler: [])]
-        let r = PlaetzeModell.kreisPlan(ich, plan)
-        XCTAssertEqual(r.plan.map(\.istEigene), [true, false, true, false])
-        XCTAssertEqual(r.plan.map(\.binDabei), [false, true, false, false])
-        XCTAssertEqual(r.fuer.mapValues(\.vorname), ["bucht": "Kai", "spielt": "Kai"])
-    }
-
     // MARK: - Namen verborgen (TCM-120)
 
     /// Eine fremde Buchung, wie tagesplan sie ohne Namen liefert.
@@ -329,18 +301,5 @@ final class PlaetzeLogikTests: XCTestCase {
         let b = try ohneNamen(["sucht_mitspieler": true, "frei": 0])
         XCTAssertEqual(Platzplan.occupancyLabel(b).title, "Gebucht")
         XCTAssertFalse(Verwalten(b, darfPlaetze: false, jetzt: jetzt).kannMitspielen)
-    }
-
-    /// Ohne Bucher und Mitspieler gehoert eine Buchung niemandem aus dem Kreis, auch wenn die eigene Person fehlt.
-    func testKreisPlanOhneNamen() throws {
-        let kai = IchPerson(id: "kai", vorname: "Kai", nachname: "Beispiel", mitglied: true, art: "vertretung")
-        var ohnePerson = testIch(weitere: [kai])
-        ohnePerson.person = nil
-        for ich in [testIch(weitere: [kai]), ohnePerson] {
-            let r = PlaetzeModell.kreisPlan(ich, [try ohneNamen()])
-            XCTAssertEqual(r.plan.map(\.istEigene), [false])
-            XCTAssertEqual(r.plan.map(\.binDabei), [false])
-            XCTAssertEqual(r.fuer, [:])
-        }
     }
 }

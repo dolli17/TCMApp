@@ -58,7 +58,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     func testSpiele() async {
         let a = Attrappe()
         await pruefe("plaetze-spiele", erwartet: ["Plätze", "Platz 3", "Platz 5", "Julia Stein", "Mitspielen"]) { plaetze(a, .spiele) }
-        XCTAssertEqual(Set(a.rpcs), ["ich", "meine_buchungen", "offene_spiele", "meine_ungelesenen"])
+        XCTAssertEqual(Set(a.rpcs), ["meine_buchungen", "offene_spiele", "meine_ungelesenen"])
     }
 
     func testSpieleOffeneZuerst() async {
