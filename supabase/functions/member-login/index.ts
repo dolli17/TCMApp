@@ -20,10 +20,8 @@
  *      Signatur und Ablauf serverseitig; ein selbst dekodiertes Token würde
  *      nichts beweisen. Sonst 401.
  *   3. anfrageLesen, sonst 400.
- *   4. ich() mit dem Token des Aufrufers. Alle Aktionen außer kind_einladen
- *      verlangen zugang und volle_rechte streng true. kind_einladen verlangt
- *      zugang und ein vertretenes, minderjähriges Kind (kindPruefen). Sonst
- *      403. Die Berechtigung entscheidet die Datenbank, nicht eine Liste in
+ *   4. ich() mit dem Token des Aufrufers. Alle Aktionen verlangen zugang
+ *      und volle_rechte streng true, sonst 403. Die Berechtigung entscheidet die Datenbank, nicht eine Liste in
  *      dieser Datei.
  *   5. Erst danach entsteht der Client mit dem Dienstschlüssel.
  *
@@ -60,9 +58,6 @@ const SITE_URL = Deno.env.get("SITE_URL") ?? "http://localhost:3000";
 // Adresse durch die Verwaltung selbst keinen Hinweis (adminUserUpdate).
 const BREVO_API_KEY = Deno.env.get("BREVO_API_KEY") ?? "";
 const MAIL_FROM = Deno.env.get("MAIL_FROM") ?? "TC Muckensturm <noreply@example.org>";
-
-/** Der Kopf, mit dem der Client für eine vertretene Person handelt (HANDELN_KOPF in packages/core/src/ich.ts). */
-const HANDELN_KOPF = "x-tcm-person";
 
 type Client = ReturnType<typeof createClient>;
 
@@ -121,14 +116,9 @@ Deno.serve(async (req) => {
   if (!gelesen.ok) return antwort(false, gelesen.meldung, 400);
   const anfrage = gelesen.anfrage;
 
-  // Tor 4: ich() mit dem Token des Aufrufers, ohne Kopf.
+  // Tor 4: ich() mit dem Token des Aufrufers.
   const { data: ich, error: ichFehler } = await alsAufrufer.rpc("ich");
-  const mitZugang = !ichFehler && istObjekt(ich) && ich.zugang === true;
-  if (anfrage.aktion === "kind_einladen") {
-    if (!mitZugang || !(await kindPruefen(token, ich, anfrage.personId))) {
-      return antwort(false, T.nurVertretenesKind, 403);
-    }
-  } else if (!mitZugang || ich.volle_rechte !== true) {
+  if (ichFehler || !istObjekt(ich) || ich.zugang !== true || ich.volle_rechte !== true) {
     return antwort(false, T.keineVollenRechte, 403);
   }
 
@@ -148,8 +138,6 @@ function ausfuehren(anfrage: AnmeldedienstAnfrage, alsAufrufer: Client, alsDiens
   switch (anfrage.aktion) {
     case "einladen":
       return einladen(alsAufrufer, alsDienst, anfrage.personIds);
-    case "kind_einladen":
-      return kindEinladen(alsAufrufer, alsDienst, anfrage.personId);
     case "einladung_erneut":
     case "passwort_zuruecksetzen":
       return erneutOderZuruecksetzen(alsAufrufer, alsDienst, anfrage.aktion, anfrage.personId);
@@ -162,31 +150,6 @@ function ausfuehren(anfrage: AnmeldedienstAnfrage, alsAufrufer: Client, alsDiens
     case "theke_passwort":
       return thekePasswort(alsAufrufer, alsDienst, anfrage.geraetId, anfrage.passwort);
   }
-}
-
-// ---------------------------------------------------------------------------
-// kind_einladen: Prüfung im Tor
-// ---------------------------------------------------------------------------
-
-/**
- * Darf der Aufrufer für dieses Kind einen Zugang anstoßen? Ein Client mit
- * dem Token des Aufrufers und dem Kopf x-tcm-person ruft mein_profil(); die
- * Datenbank lässt das nur für Personen zu, für die der Aufrufer handeln darf
- * (private.betroffene_person). Verlangt: das Profil ist die genannte Person,
- * sie ist minderjährig, und sie ist nicht die eigene Person (ich().person.id,
- * wie Ich in packages/core/src/ich.ts).
- */
-async function kindPruefen(token: string, ich: unknown, personId: string): Promise<boolean> {
-  if (!istObjekt(ich) || !istObjekt(ich.person)) return false;
-  const eigene = ich.person.id;
-  if (typeof eigene !== "string" || eigene.toLowerCase() === personId) return false;
-
-  const alsVertreter = createClient(SUPABASE_URL, ANON_KEY, {
-    global: { headers: { Authorization: token, [HANDELN_KOPF]: personId } },
-    auth: { persistSession: false },
-  });
-  const { data: profil, error } = await alsVertreter.rpc("mein_profil");
-  return !error && istObjekt(profil) && profil.id === personId && profil.minderjaehrig === true;
 }
 
 // ---------------------------------------------------------------------------
@@ -244,11 +207,10 @@ async function istTestadresse(alsDienst: Client, email: string): Promise<boolean
 }
 
 /**
- * Ein Eintrag im Protokoll für einen Zugang, den die Verwaltung oder ein
- * Elternteil anstößt. Mit dem Token des Aufrufers: Die Datenbank nimmt den
- * Urheber selbst daraus und verlangt volle Rechte, beim Ereignis einladung
- * für ein vertretenes minderjähriges Kind auch den Vertreter. Bei einladung
- * und einladung_erneut setzt sie personen.eingeladen_am auf den Versand.
+ * Ein Eintrag im Protokoll für einen Zugang, den die Verwaltung anstößt. Mit
+ * dem Token des Aufrufers: Die Datenbank nimmt den Urheber selbst daraus und
+ * verlangt volle Rechte. Bei einladung und einladung_erneut setzt sie
+ * personen.eingeladen_am auf den Versand.
  * Geschrieben wird vor dem Versand; ohne Eintrag geht nichts raus. Gibt den
  * Fehler zurück, sonst null.
  */
@@ -289,7 +251,7 @@ async function versandGescheitert(
 }
 
 // ---------------------------------------------------------------------------
-// einladen, kind_einladen
+// einladen
 // ---------------------------------------------------------------------------
 
 async function einladen(alsAufrufer: Client, alsDienst: Client, personIds: string[]): Promise<Response> {
@@ -304,13 +266,6 @@ async function einladen(alsAufrufer: Client, alsDienst: Client, personIds: strin
     ? ergebnisse[0]!.meldung
     : alle ? T.alleEingeladen : T.teilweiseEingeladen;
   return antwort(alle, meldung, 200, alle ? { ergebnisse } : { ergebnisse, teilweise: true });
-}
-
-async function kindEinladen(alsAufrufer: Client, alsDienst: Client, personId: string): Promise<Response> {
-  // Mit Protokoll wie einladen: Der Vertreter darf die Einladung seines
-  // Kindes festhalten (Sammel-Migration, S10).
-  const r = await einladenEine(alsDienst, personId, alsAufrufer);
-  return antwort(r.ok, r.meldung, r.ok ? 200 : 400);
 }
 
 /**

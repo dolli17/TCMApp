@@ -35,7 +35,7 @@ const EIGEN = "00000000-0000-4000-a000-000000000001";
 const NINA = "00000000-0000-4000-a000-000000000002";
 const OLE = "00000000-0000-4000-a000-000000000003";
 const KIRA = "00000000-0000-4000-a000-000000000004";
-const KIND = "00000000-0000-4000-a000-000000000005";
+const LEO = "00000000-0000-4000-a000-000000000005";
 const UNBEKANNT = "00000000-0000-4000-a000-0000000000ff";
 const GERAET = "00000000-0000-4000-d000-000000000001";
 
@@ -55,10 +55,9 @@ const ICH_VORSTAND = {
   volle_rechte: true,
   mitglied: true,
   onboarding_offen: false,
-  personen: [],
 };
 
-const ICH_ELTERNTEIL = { ...ICH_VORSTAND, rollen: [], volle_rechte: false, person: { id: EIGEN, vorname: "Eva", nachname: "Eltern" } };
+const ICH_MITGLIED = { ...ICH_VORSTAND, rollen: [], volle_rechte: false, person: { id: EIGEN, vorname: "Max", nachname: "Mitglied" } };
 
 interface Person {
   id: string;
@@ -77,7 +76,7 @@ const PERSONEN: Record<string, Person> = {
   [NINA]: person(NINA, { email: "nina@tcm.test", name: "Nina Neu" }),
   [OLE]: person(OLE, { email: "ole@example.org", name: "Ole Test" }),
   [KIRA]: person(KIRA, { email: "kira@tcm.test", auth_user_id: KIRA_LOGIN, name: "Kira Kasse" }),
-  [KIND]: person(KIND, { email: "kind@tcm.test", name: "Kim Kind" }),
+  [LEO]: person(LEO, { email: "leo@tcm.test", name: "Leo Lang" }),
 };
 
 function standZeile(p: Person, felder: Record<string, unknown> = {}) {
@@ -113,9 +112,6 @@ function vorgaben(personen: Record<string, Person> = PERSONEN): Router {
     .rpc("zugang_protokollieren", () => ({ json: null }))
     .rpc("zugang_versand_gescheitert", () => ({ json: null }))
     .rpc("anmeldung_verknuepfen", () => ({ json: null }))
-    .rpc("mein_profil", (a) => ({
-      json: { id: a.kopf.get("x-tcm-person") ?? EIGEN, minderjaehrig: a.kopf.get("x-tcm-person") === KIND },
-    }))
     .rpc("person_aendern_verwaltung", () => ({ json: null }))
     .rpc("kiosk_geraet_anlegen", () => ({ json: GERAET }))
     .route("POST", "/auth/v1/invite", (a) => ({
@@ -185,7 +181,6 @@ const ALLE: unknown[] = [
   { aktion: "stand", personIds: [KIRA] },
   { aktion: "theke_anlegen", email: "theke2@tcm.test", passwort: "ein-langes-passwort", name: "Bar" },
   { aktion: "theke_passwort", geraetId: GERAET, passwort: "ein-langes-passwort" },
-  { aktion: "kind_einladen", personId: KIND },
 ];
 
 // ---------------------------------------------------------------------------
@@ -230,6 +225,7 @@ Deno.test("Tor: unvollständige oder unbekannte Anfrage 400, noch vor ich()", as
     [{ aktion: "einladen", personIds: Array.from({ length: 21 }, (_, i) => `00000000-0000-4000-a000-${String(i).padStart(12, "0")}`) }, T.unvollstaendig],
     [{ aktion: "loeschen", personId: KIRA }, T.unbekannteAktion],
     [{ aktion: "login_deaktivieren", personId: KIRA }, T.unbekannteAktion],
+    [{ aktion: "kind_einladen", personId: LEO }, T.unbekannteAktion],
   ];
   for (const [koerper, meldung] of faelle) {
     const router = vorgaben();
@@ -241,15 +237,15 @@ Deno.test("Tor: unvollständige oder unbekannte Anfrage 400, noch vor ich()", as
   }
 });
 
-Deno.test("Tor: ohne volle Rechte 403 für jede Aktion außer kind_einladen, der Dienstschlüssel bleibt unbenutzt", async () => {
+Deno.test("Tor: ohne volle Rechte 403 für jede Aktion, der Dienstschlüssel bleibt unbenutzt", async () => {
   const ohne = [
-    { json: ICH_ELTERNTEIL },
+    { json: ICH_MITGLIED },
     { json: { ...ICH_VORSTAND, zugang: false, grund: "gesperrt" } },
     { json: { ...ICH_VORSTAND, volle_rechte: "true" } },
     { json: null },
     pgFehler("Bitte melde dich an.", "42501", 403),
   ];
-  for (const koerper of ALLE.slice(0, -1)) {
+  for (const koerper of ALLE) {
     for (const ich of ohne) {
       const router = vorgaben().rpc("ich", () => ich);
       const r = await rufe(router, koerper);
@@ -264,7 +260,6 @@ Deno.test("Tor: ohne volle Rechte 403 für jede Aktion außer kind_einladen, der
 Deno.test("Tor: kein Aufruf mit dem Dienstschlüssel vor ich(), bei jeder Aktion", async () => {
   for (const koerper of ALLE) {
     const router = vorgaben();
-    if ((koerper as { aktion: string }).aktion === "kind_einladen") router.rpc("ich", () => ({ json: ICH_ELTERNTEIL }));
     await rufe(router, koerper);
     dienstErstNachIch(router);
   }
@@ -456,101 +451,6 @@ Deno.test("einladen: alle gehen durch", async () => {
 });
 
 // ---------------------------------------------------------------------------
-// kind_einladen
-// ---------------------------------------------------------------------------
-
-function kindRouter(): Router {
-  return vorgaben().rpc("ich", () => ({ json: ICH_ELTERNTEIL }));
-}
-
-Deno.test("kind_einladen: der Vertreter lädt sein Kind ein, mit Protokoll vor dem Versand", async () => {
-  const router = kindRouter();
-  const r = await rufe(router, { aktion: "kind_einladen", personId: KIND });
-  assertEquals(r.status, 200);
-  assertEquals(r.koerper.meldung, "Einladung an kind@tcm.test verschickt.");
-
-  const [profil] = router.an("/rest/v1/rpc/mein_profil");
-  assertEquals(profil!.kopf.get("x-tcm-person"), KIND);
-  assertEquals(profil!.authorization, NUTZER);
-  assertEquals(profil!.schluessel, ANON);
-  // ich() lief ohne den Kopf.
-  assertEquals(router.an("/rest/v1/rpc/ich")[0]!.kopf.get("x-tcm-person"), null);
-
-  assertEquals(reihenfolge(router), [
-    "POST rpc:ich",
-    "POST rpc:mein_profil",
-    "POST rpc:person_fuer_anmeldung",
-    "POST rpc:anmeldung_stand",
-    "POST rpc:zugang_protokollieren",
-    "GET /auth/v1/admin/users",
-    "POST /auth/v1/invite",
-    "POST rpc:anmeldung_verknuepfen",
-  ]);
-  // Mit dem Token des Elternteils, ohne Kopf: Die Datenbank prüft die Vertretung selbst (S10).
-  const [protokoll] = router.an("/rest/v1/rpc/zugang_protokollieren");
-  assertEquals(protokoll!.authorization, NUTZER);
-  assertEquals(protokoll!.kopf.get("x-tcm-person"), null);
-  assertEquals(protokoll!.koerper, { p_person_id: KIND, p_ereignis: "einladung" });
-});
-
-Deno.test("kind_einladen: ohne Protokolleintrag geht keine Einladung raus", async () => {
-  const router = kindRouter().rpc("zugang_protokollieren", () =>
-    pgFehler("Das dürfen nur Vorstand und App Admin.", "42501", 403)
-  );
-  const r = await rufe(router, { aktion: "kind_einladen", personId: KIND });
-  assertEquals(r.status, 400);
-  assertEquals(r.koerper.meldung, "Das dürfen nur Vorstand und App Admin.");
-  assertEquals(router.an(/^\/auth\/v1\/(invite|admin)/), []);
-  assertEquals(router.an("/rest/v1/rpc/anmeldung_verknuepfen"), []);
-});
-
-Deno.test("kind_einladen: fremdes Kind 403", async () => {
-  const router = kindRouter().rpc("mein_profil", () =>
-    pgFehler("Für diese Person darfst du nicht handeln.", "42501", 403)
-  );
-  const r = await rufe(router, { aktion: "kind_einladen", personId: KIND });
-  assertEquals(r.status, 403);
-  assertEquals(r.koerper.meldung, T.nurVertretenesKind);
-  ohneDienst(router);
-});
-
-Deno.test("kind_einladen: volljährige Person 403", async () => {
-  const router = kindRouter().rpc("mein_profil", () => ({ json: { id: KIND, minderjaehrig: false } }));
-  const r = await rufe(router, { aktion: "kind_einladen", personId: KIND });
-  assertEquals(r.status, 403);
-  ohneDienst(router);
-});
-
-Deno.test("kind_einladen: die eigene Person 403, ohne mein_profil", async () => {
-  const router = kindRouter();
-  const r = await rufe(router, { aktion: "kind_einladen", personId: EIGEN });
-  assertEquals(r.status, 403);
-  assertEquals(router.an("/rest/v1/rpc/mein_profil"), []);
-  ohneDienst(router);
-});
-
-Deno.test("kind_einladen: Profil einer anderen Person, ohne Zugang oder ohne Person 403", async () => {
-  const faelle: [Router, string][] = [
-    [kindRouter().rpc("mein_profil", () => ({ json: { id: NINA, minderjaehrig: true } })), "anderes Profil"],
-    [kindRouter().rpc("ich", () => ({ json: { ...ICH_ELTERNTEIL, zugang: false } })), "ohne Zugang"],
-    [kindRouter().rpc("ich", () => ({ json: { ...ICH_ELTERNTEIL, person: null } })), "ohne Person"],
-  ];
-  for (const [router, fall] of faelle) {
-    const r = await rufe(router, { aktion: "kind_einladen", personId: KIND });
-    assertEquals(r.status, 403, fall);
-    ohneDienst(router);
-  }
-});
-
-Deno.test("kind_einladen: ein Abbruch kommt mit 400 und seinem Satz", async () => {
-  const router = vorgaben({ [KIND]: person(KIND, { email: "kind@tcm.test", auth_user_id: KIRA_LOGIN }) })
-    .rpc("ich", () => ({ json: ICH_ELTERNTEIL }));
-  const r = await rufe(router, { aktion: "kind_einladen", personId: KIND });
-  assertEquals(r.status, 400);
-  assertEquals(r.koerper.meldung, T.schonZugang);
-});
-
-// ---------------------------------------------------------------------------
 // einladung_erneut, passwort_zuruecksetzen
 // ---------------------------------------------------------------------------
 
@@ -578,14 +478,14 @@ Deno.test("passwort_zuruecksetzen und einladung_erneut: die Abbrüche", async ()
     [NINA]: person(NINA, { email: "nina@tcm.test" }),
     [OLE]: person(OLE, { email: "ole@example.org", auth_user_id: ALT_LOGIN }),
     [KIRA]: person(KIRA, { email: "kira@tcm.test", auth_user_id: KIRA_LOGIN, gesperrt: true }),
-    [KIND]: person(KIND, { geloescht: true }),
+    [LEO]: person(LEO, { geloescht: true }),
   };
   const faelle: [string, number, string][] = [
     [UNBEKANNT, 404, T.personFehlt],
     [NINA, 400, T.keinZugang],
     [OLE, 400, T.testadresse],
     [KIRA, 400, T.gesperrt],
-    [KIND, 400, T.geloescht],
+    [LEO, 400, T.geloescht],
   ];
   for (const aktion of ["passwort_zuruecksetzen", "einladung_erneut"]) {
     for (const [id, status, satz] of faelle) {
@@ -673,18 +573,6 @@ Deno.test("Versand gescheitert: erste Einladung ohne früheren Versand gibt null
   await rufe(router, { aktion: "einladen", personIds: [NINA] });
   const [aufruf] = router.an("/rest/v1/rpc/zugang_versand_gescheitert");
   assertEquals((aufruf!.koerper as { p_eingeladen_am: unknown }).p_eingeladen_am, null);
-});
-
-Deno.test("Versand gescheitert: kind_einladen auch, mit dem Token des Elternteils", async () => {
-  const router = vorgaben()
-    .rpc("ich", () => ({ json: ICH_ELTERNTEIL }))
-    .route("POST", "/auth/v1/invite", () => authFehler("kaputt", 500));
-  const r = await rufe(router, { aktion: "kind_einladen", personId: KIND });
-  assertEquals(r.koerper.ok, false);
-  const [aufruf] = router.an("/rest/v1/rpc/zugang_versand_gescheitert");
-  assertEquals(aufruf!.authorization, NUTZER);
-  assertEquals((aufruf!.koerper as { p_person_id: string; p_ereignis: string }).p_ereignis, "einladung");
-  assertEquals((aufruf!.koerper as { p_person_id: string }).p_person_id, KIND);
 });
 
 Deno.test("Versand gescheitert: einladung_erneut gibt den vorherigen Zeitpunkt zurück", async () => {
@@ -941,12 +829,4 @@ Deno.test("theke_passwort: unbekanntes Gerät, zu kurzes Passwort", async () => 
 
 Deno.test("die Prüfung der RPC-Namen gilt für alle Functions", () => {
   assertEquals(OHNE_NAMENSPRUEFUNG.size, 0);
-});
-
-Deno.test("der Kopf heißt wie HANDELN_KOPF in packages/core/src/ich.ts", () => {
-  const ich = Deno.readTextFileSync(new URL("../../../packages/core/src/ich.ts", import.meta.url));
-  const fn = Deno.readTextFileSync(MODUL);
-  const name = /HANDELN_KOPF = "([^"]+)"/;
-  assertEquals(name.exec(fn)?.[1], name.exec(ich)?.[1]);
-  assert(name.exec(ich));
 });

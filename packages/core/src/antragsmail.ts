@@ -6,14 +6,9 @@
  * hierher. Stil und Farben wie die übrigen Mails (templates/einladung.html).
  *
  * Kurz und fast ohne Antragsdaten: wer die Adresse eines anderen eingetragen
- * hat, soll dem Empfänger nichts in den Mund legen können außer Vornamen. Der
- * Vorname des Antragstellers kommt aus der Rückgabe von antrag_beginnen
- * (`vorname`), die Vornamen der weiteren Personen aus p_daten (weitereVornamen),
- * wie die Datenbank sie angenommen hat (Entscheidung Lucas, Teil 9, 1.3.5).
- *
- * Der Text stimmt auch, wenn der Antragsteller selbst nicht Mitglied wird
- * (ein Elternteil meldet Kinder an): Er spricht von „deinem Antrag“, nicht
- * von „deiner Mitgliedschaft“.
+ * hat, soll dem Empfänger nichts in den Mund legen können außer einem
+ * Vornamen. Er kommt aus der Rückgabe von antrag_beginnen (`vorname`): die
+ * Person, die der Antrag aufnimmt (ein Antrag, eine Person).
  *
  * Keine Importe: neben der Function liegt ein Symlink hierher.
  */
@@ -46,44 +41,14 @@ function anrede(vorname: string | null): string {
   return name ? `Hallo ${name},` : "Hallo,";
 }
 
-/** So viele weitere Vornamen nennt die Mail höchstens. */
-const WEITERE_HOECHSTENS = 8;
+/** Der erste Satz. */
+const DANK_SATZ = "danke für deinen Antrag beim TC Muckensturm.";
 
 /**
- * Die Vornamen der Personen in p_daten, die den Antrag nicht stellen, in der
- * Reihenfolge des Formulars. Wirft nie; leere Namen fallen weg.
- */
-export function weitereVornamen(daten: unknown): string[] {
-  if (typeof daten !== "object" || daten === null) return [];
-  const personen = (daten as { personen?: unknown }).personen;
-  if (!Array.isArray(personen)) return [];
-  return personen
-    .filter((p): p is Record<string, unknown> => typeof p === "object" && p !== null && !Array.isArray(p))
-    .filter((p) => p.ist_antragsteller !== true)
-    .map((p) => kurz(typeof p.vorname === "string" ? p.vorname : ""))
-    .filter((v) => v !== "")
-    .slice(0, WEITERE_HOECHSTENS);
-}
-
-/** „Finn“, „Finn und Mia“, „Finn, Mia und Lea“. */
-function aufzaehlung(namen: readonly string[]): string {
-  if (namen.length <= 1) return namen[0] ?? "";
-  return `${namen.slice(0, -1).join(", ")} und ${namen.at(-1)}`;
-}
-
-/** Der erste Satz: „danke für deinen Antrag …“, bei weiteren Personen mit ihren Vornamen. */
-function dankSatz(weitere: readonly string[]): string {
-  const namen = weitere.map(kurz).filter(Boolean).slice(0, WEITERE_HOECHSTENS);
-  const auch = namen.length > 0 ? `, auch für ${aufzaehlung(namen)}` : "";
-  return `danke für deinen Antrag beim TC Muckensturm${auch}.`;
-}
-
-/**
- * @param vorname  `vorname` aus antrag_beginnen: der Antragsteller
+ * @param vorname  `vorname` aus antrag_beginnen
  * @param link     antragsLink(SITE_URL, token) mit `token` aus antrag_beginnen
- * @param weitere  weitereVornamen(p_daten)
  */
-export function antragsmailHtml(vorname: string | null, link: string, weitere: readonly string[] = []): string {
+export function antragsmailHtml(vorname: string | null, link: string): string {
   const href = escape(link);
   return `<div style="font-family: Helvetica, Arial, sans-serif; font-size: 16px; line-height: 1.5; color: #16222e; max-width: 520px;">
   <h2 style="font-size: 20px; margin: 0 0 16px;">Fast geschafft</h2>
@@ -91,7 +56,7 @@ export function antragsmailHtml(vorname: string | null, link: string, weitere: r
   <p>${escape(anrede(vorname))}</p>
 
   <p>
-    ${escape(dankSatz(weitere))} Bitte bestätige noch, dass
+    ${DANK_SATZ} Bitte bestätige noch, dass
     diese E-Mail-Adresse dir gehört. Erst dann geht der Antrag an den Vorstand.
   </p>
 
@@ -123,11 +88,11 @@ export function antragsmailHtml(vorname: string | null, link: string, weitere: r
 }
 
 /** Dieselbe Nachricht als reiner Text, für die Zustellbarkeit. */
-export function antragsmailText(vorname: string | null, link: string, weitere: readonly string[] = []): string {
+export function antragsmailText(vorname: string | null, link: string): string {
   return [
     anrede(vorname),
     "",
-    `${dankSatz(weitere)} Bitte bestätige noch, dass`,
+    `${DANK_SATZ} Bitte bestätige noch, dass`,
     "diese E-Mail-Adresse dir gehört. Erst dann geht der Antrag an den Vorstand.",
     "",
     `Antrag bestätigen: ${link}`,

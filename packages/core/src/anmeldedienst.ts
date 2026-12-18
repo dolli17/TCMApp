@@ -18,7 +18,6 @@
 
 export const ANMELDEDIENST_AKTIONEN = [
   "einladen",
-  "kind_einladen",
   "einladung_erneut",
   "passwort_zuruecksetzen",
   "email_aendern",
@@ -41,8 +40,6 @@ export const THEKE_PASSWORT_MIN = 12;
 export type AnmeldedienstAnfrage =
   /** Volle Rechte. Personen ohne Zugang einladen, etwa nach person_anlegen oder antragsperson_annehmen. */
   | { aktion: "einladen"; personIds: string[] }
-  /** Der Vertreter, nach kind_zugang_vorbereiten: dem Kind einen Zugang geben. */
-  | { aktion: "kind_einladen"; personId: string }
   /** Volle Rechte. Neuer Link, solange das Onboarding offen ist. */
   | { aktion: "einladung_erneut"; personId: string }
   /** Volle Rechte. Link zum Zurücksetzen des Passworts. */
@@ -102,7 +99,6 @@ export const ANMELDEDIENST_TEXT = {
   unvollstaendig: "Die Anfrage ist unvollständig.",
   unbekannteAktion: "Unbekannte Aktion.",
   keineVollenRechte: "Zugänge verwaltet der Vorstand oder ein App Admin.",
-  nurVertretenesKind: "Das geht nur für ein Kind, das du vertrittst.",
   personFehlt: "Diese Person gibt es nicht.",
   schonZugang: "Diese Person hat schon einen Zugang. Für einen neuen Link gibt es „Einladung erneut senden“.",
   keinZugang: "Diese Person hat keinen Zugang.",
@@ -196,7 +192,6 @@ export function anfrageLesen(json: unknown): AnfrageGelesen {
         aktion === "einladen" ? EINLADEN_HOECHSTENS : STAND_HOECHSTENS);
       return ids ? { ok: true, anfrage: { aktion, personIds: ids } } : unvollstaendig;
     }
-    case "kind_einladen":
     case "einladung_erneut":
     case "passwort_zuruecksetzen":
       return istKennung(o.personId)
