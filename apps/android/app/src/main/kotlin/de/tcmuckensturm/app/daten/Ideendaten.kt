@@ -2,12 +2,9 @@
  * Ideen & Fehler (TCM-99, TCM-103): was die App von Supabase liest und schreibt
  *
  * Drei RPCs aus docs/native/app-api.md, Abschnitt "Ideen & Fehler": ideen,
- * idee_stimme_setzen und rueckmeldung_anlegen. Sie handeln immer als die
- * angemeldete Person, der Kopf x-tcm-person wirkt nicht; deshalb ruft diese
- * Datei ohne Handeln (Rpc mit Handeln.OHNE), auch wenn unter "Familie" eine
- * andere Person gewaehlt ist. Fehler gehen durch translateDbError (Rpc) und
- * erscheinen unveraendert. Die Regeln (Laenge des Titels, 5 Meldungen in
- * 24 Stunden …) prueft nur die Datenbank.
+ * idee_stimme_setzen und rueckmeldung_anlegen. Fehler gehen durch
+ * translateDbError (Rpc) und erscheinen unveraendert. Die Regeln (Laenge des
+ * Titels, 5 Meldungen in 24 Stunden …) prueft nur die Datenbank.
  */
 
 package de.tcmuckensturm.app.daten
@@ -61,8 +58,7 @@ class Ideendaten(
     /** versionName der App; geht als p_version mit (hoechstens 30 Zeichen prueft die Datenbank). */
     private val version: String?,
 ) : IdeenQuelle {
-    /** Immer ohne Kopf: die angemeldete Person stimmt ab und meldet. */
-    private val rpc = Rpc(client, Handeln.OHNE)
+    private val rpc = Rpc(client)
 
     override suspend fun ideen(sortierung: IdeenSortierung): List<Idee> =
         rpc.liste("ideen", buildJsonObject { put("p_sortierung", sortierung.wert) })

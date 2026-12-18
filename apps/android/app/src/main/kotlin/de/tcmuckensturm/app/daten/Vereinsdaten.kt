@@ -5,7 +5,7 @@
  * Abschnitte Getraenke und Veranstaltungen. Nur RPCs: das Stornofenster
  * kommt als stornierbar_bis je Entnahme aus meine_entnahmen, die eigene
  * Forderung zur Veranstaltung aus veranstaltungen_fuer_mich
- * (meine_forderung_*). Den Kopf x-tcm-person setzt Rpc.
+ * (meine_forderung_*).
  *
  * Lesende Aufrufe werfen den uebersetzten Satz als `Meldung`, schreibende
  * geben ein `Ergebnis` zurueck, dessen Meldung als Snackbar oder Hinweis erscheint.
@@ -59,7 +59,7 @@ data class VeranstaltungDetail(
 
 // ---- Laden und Schreiben -----------------------------------------------------
 
-class Vereinsdaten(val client: SupabaseClient, private val handeln: Handeln = Handeln.OHNE) {
+class Vereinsdaten(client: SupabaseClient) {
     /**
      * Was ein schreibender Aufruf zurueckgibt: der Satz fuer die Anzeige und ob es geklappt hat.
      * `id`: was die Datenbank angelegt hat (entnahme_buchen), sonst null.
@@ -67,8 +67,8 @@ class Vereinsdaten(val client: SupabaseClient, private val handeln: Handeln = Ha
      */
     data class Ergebnis(val ok: Boolean, val meldung: String, val id: String? = null, val warteliste: Boolean = false)
 
-    private val rpc = Rpc(client, handeln)
-    private val start = Startdaten(client, handeln)
+    private val rpc = Rpc(client)
+    private val start = Startdaten(client)
 
     private suspend fun schreiben(aufruf: suspend () -> String): Ergebnis = try {
         Ergebnis(true, aufruf())
@@ -156,29 +156,19 @@ class Vereinsdaten(val client: SupabaseClient, private val handeln: Handeln = Ha
         val r = schreiben {
             val stand = rpc.wert<String>("veranstaltung_anmelden", anmeldung(id, begleitpersonen, bemerkung))
             warteliste = stand == "wartend"
-            val kind = handeln.fuerAndere != null
-            if (warteliste) {
-                if (kind) "Ausgebucht – auf der Warteliste." else "Ausgebucht – du stehst auf der Warteliste."
-            } else {
-                if (kind) "Angemeldet." else "Du bist angemeldet."
-            }
+            if (warteliste) "Ausgebucht – du stehst auf der Warteliste." else "Du bist angemeldet."
         }
         return r.copy(warteliste = warteliste)
     }
 
     suspend fun aendereAnmeldung(id: String, begleitpersonen: Int, bemerkung: String): Ergebnis = schreiben {
         val stand = rpc.wert<String>("anmeldung_aendern", anmeldung(id, begleitpersonen, bemerkung))
-        val kind = handeln.fuerAndere != null
-        if (stand == "wartend") {
-            if (kind) "Geändert – weiter auf der Warteliste." else "Geändert – du stehst weiter auf der Warteliste."
-        } else {
-            if (kind) "Die Anmeldung ist geändert." else "Deine Anmeldung ist geändert."
-        }
+        if (stand == "wartend") "Geändert – du stehst weiter auf der Warteliste." else "Deine Anmeldung ist geändert."
     }
 
     suspend fun meldeAb(id: String): Ergebnis = schreiben {
         rpc.aufruf("veranstaltung_abmelden", buildJsonObject { put("p_veranstaltung", id) })
-        if (handeln.fuerAndere != null) "Abgemeldet." else "Du bist abgemeldet."
+        "Du bist abgemeldet."
     }
 
     /** Fuer den Avatar im Kopf, wie auf Home (Startdaten). */

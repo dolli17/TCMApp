@@ -41,23 +41,9 @@ data class KontoFormular(val art: String)
 @Serializable
 data object KontoAbrechnung
 
-/** Konto -> App -> Ideen (TCM-103): die Liste mit Herzen; nur aus dem eigenen Konto. */
+/** Konto -> App -> Ideen (TCM-103): die Liste mit Herzen. */
 @Serializable
 data object KontoIdeen
-
-/** Konto „Familie“: das Konto einer anderen Person (Entscheidung 13.12.2026). */
-@Serializable
-data class KontoFamilie(val id: String, val nurAbrechnung: Boolean = false)
-
-/** Dahinter dieselben Unterseiten wie beim eigenen Konto, mit dem Modell von KontoFamilie. */
-@Serializable
-data class KontoFamilieEinstellungen(val id: String)
-
-@Serializable
-data class KontoFamilieFormular(val id: String, val art: String)
-
-@Serializable
-data class KontoFamilieAbrechnung(val id: String)
 
 fun NavGraphBuilder.kontoGraph(nav: NavHostController) {
     navigation<KontoGraph>(startDestination = KontoStart) {
@@ -76,27 +62,6 @@ fun NavGraphBuilder.kontoGraph(nav: NavHostController) {
             KontoBildschirm(KontoSeite.ABRECHNUNG, wege(nav), modellOwner = start)
         }
         composable<KontoIdeen> { IdeenBildschirm(zurueck = { nav.popBackStack() }) }
-        composable<KontoFamilie> {
-            val ziel = it.toRoute<KontoFamilie>()
-            // Wer nur zahlt, hat nur seine Abrechnung (wie im Web).
-            val seite = if (ziel.nurAbrechnung) KontoSeite.ABRECHNUNG else KontoSeite.START
-            KontoBildschirm(seite, familienWege(nav, ziel.id), familie = ziel.id)
-        }
-        composable<KontoFamilieEinstellungen> {
-            val id = it.toRoute<KontoFamilieEinstellungen>().id
-            val start = remember(it) { nav.getBackStackEntry<KontoFamilie>() }
-            KontoBildschirm(KontoSeite.EINSTELLUNGEN, familienWege(nav, id), modellOwner = start, familie = id)
-        }
-        composable<KontoFamilieFormular> {
-            val ziel = it.toRoute<KontoFamilieFormular>()
-            val start = remember(it) { nav.getBackStackEntry<KontoFamilie>() }
-            KontoBildschirm(KontoSeite.FORMULAR, familienWege(nav, ziel.id), modellOwner = start, formular = KontoBlatt.valueOf(ziel.art), familie = ziel.id)
-        }
-        composable<KontoFamilieAbrechnung> {
-            val id = it.toRoute<KontoFamilieAbrechnung>().id
-            val start = remember(it) { nav.getBackStackEntry<KontoFamilie>() }
-            KontoBildschirm(KontoSeite.ABRECHNUNG, familienWege(nav, id), modellOwner = start, familie = id)
-        }
         neuigkeiten<KontoNeuigkeiten>(nav)
     }
 }
@@ -108,22 +73,7 @@ private fun wege(nav: NavHostController): KontoWege {
         zuFormular = { nav.navigate(KontoFormular(it.name)) { launchSingleTop = true } },
         zuAbrechnung = { nav.navigate(KontoAbrechnung) { launchSingleTop = true } },
         zurueck = { nav.popBackStack() },
-        zuMandat = { zuMandat(nav) },
-        zuFamilie = { nav.navigate(KontoFamilie(it.id, it.nurAbrechnung)) { launchSingleTop = true } },
+        zuMandat = { nav.navigate(KontoFormular(KontoBlatt.MANDAT.name)) { launchSingleTop = true } },
         zuIdeen = { nav.navigate(KontoIdeen) { launchSingleTop = true } },
     )
 }
-
-@Composable
-private fun familienWege(nav: NavHostController, id: String): KontoWege {
-    return KontoWege(
-        zuEinstellungen = { nav.navigate(KontoFamilieEinstellungen(id)) { launchSingleTop = true } },
-        zuFormular = { nav.navigate(KontoFamilieFormular(id, it.name)) { launchSingleTop = true } },
-        zuAbrechnung = { nav.navigate(KontoFamilieAbrechnung(id)) { launchSingleTop = true } },
-        zurueck = { nav.popBackStack() },
-        zuMandat = { zuMandat(nav) },
-    )
-}
-
-/** Immer das eigene Konto mit dem Modell von KontoStart: Fuer ein Kind zahlt das Mandat des Elternteils. */
-private fun zuMandat(nav: NavHostController) = nav.navigate(KontoFormular(KontoBlatt.MANDAT.name)) { launchSingleTop = true }

@@ -49,10 +49,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,7 +81,6 @@ import de.tcmuckensturm.app.bildschirme.GrauFlaeche
 import de.tcmuckensturm.app.bildschirme.Kapsel
 import de.tcmuckensturm.app.bildschirme.Karte
 import de.tcmuckensturm.app.bildschirme.LaeuftPunkt
-import de.tcmuckensturm.app.bildschirme.MarkeKlein
 import de.tcmuckensturm.app.bildschirme.NebeneinanderOderUntereinander
 import de.tcmuckensturm.app.bildschirme.NurFuerMitglieder
 import de.tcmuckensturm.app.bildschirme.NurFuerMitgliederAnsicht
@@ -100,7 +97,6 @@ import de.tcmuckensturm.app.bildschirme.plaetze.LocalZuPlaetze
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeZiel
 import de.tcmuckensturm.app.bildschirme.randlos
 import de.tcmuckensturm.app.bildschirme.tippbar
-import de.tcmuckensturm.app.bildschirme.verein.LocalVereinZustand
 import de.tcmuckensturm.app.bildschirme.verein.LocalZuVerein
 import de.tcmuckensturm.app.bildschirme.verein.VereinZiel
 import de.tcmuckensturm.app.daten.MeinName
@@ -111,17 +107,12 @@ import de.tcmuckensturm.app.daten.Startdaten
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.widgets.WidgetBruecke
-import de.tcmuckensturm.kern.Ich
-import de.tcmuckensturm.kern.IchLogik
-import de.tcmuckensturm.kern.KreisTermin
 import de.tcmuckensturm.kern.MitgliedEvent
-import de.tcmuckensturm.kern.TerminPerson
 import de.tcmuckensturm.kern.Startseite
 import de.tcmuckensturm.kern.Veranstaltungen
 import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -163,11 +154,9 @@ class HomeModell(
         suspend fun lade(d: Startdaten, jetzt: Instant = Instant.now()): HomeInhalt = coroutineScope {
             val heute = Zeit.berlinDay(jetzt)
             val ich = async { Abschnitt.von { d.ich() } }
-            // Die Termine der Kinder laufen neben den eigenen, sobald ich() da ist.
-            val vertreten = async { ich.await().wert?.let { ladeVertretene(d, it) }.orEmpty() }
-            // Ohne Mitgliedschaft (ein Elternteil, ein ausgetretenes Mitglied, das
-            // Thekengeraet) lehnen die RPCs fuer Mitglieder ab; Home fragt sie dann
-            // nicht (TCM-97, wie nurMitglied in apps/web/src/app/page.tsx). Ohne
+            // Ohne Mitgliedschaft (ein ausgetretenes Mitglied, das Thekengeraet)
+            // lehnen die RPCs fuer Mitglieder ab; Home fragt sie dann nicht
+            // (TCM-97, wie nurMitglied in apps/web/src/app/page.tsx). Ohne
             // Antwort von ich() wird gefragt wie bisher.
             val mitglied = ich.await().wert?.mitglied ?: true
             fun <T> nurMitglied(leer: T, laden: suspend () -> T) =
@@ -194,36 +183,14 @@ class HomeModell(
                 Abschnitt.Fehler(p.fehler ?: t.fehler ?: e.fehler ?: a.fehler ?: "Konnte nicht geladen werden.")
             }
 
-            val i = ich.await().wert
             HomeInhalt(
-                name = i?.name,
+                name = ich.await().wert?.name,
                 termine = meine.await(),
                 frei = frei,
                 offen = offen.await(),
                 events = events.await(),
-                selbstId = i?.person?.id,
-                vertreten = vertreten.await(),
                 mitglied = mitglied,
             )
-        }
-
-        /**
-         * Je vertretene Person ihre Buchungen und Veranstaltungen, mit ihrem
-         * Kopf (Teil 22, N-h; ladeVertretene in HomeBildschirm.swift).
-         * Schlaegt eine Abfrage fehl, bleibt nur diese Liste leer; ein
-         * abgelehnter Kopf aendert hier die Wahl im Umschalter nicht.
-         * Personen ohne laufende Mitgliedschaft fragt sie nicht (Teil 23, Z-j,
-         * wie apps/web/src/app/page.tsx): die RPCs lehnen sie ohnehin ab.
-         */
-        suspend fun ladeVertretene(d: Startdaten, ich: Ich): List<VertreteneTermine> = coroutineScope {
-            IchLogik.vertretenePersonen(ich).filter { it.mitglied }.map { p ->
-                async {
-                    val fuer = d.fuer(ich, p)
-                    val buchungen = async { Abschnitt.von { fuer.meineBuchungen() }.wert.orEmpty() }
-                    val events = async { Abschnitt.von { fuer.veranstaltungen() }.wert.orEmpty() }
-                    VertreteneTermine(p, buchungen.await(), events.await())
-                }
-            }.awaitAll()
         }
     }
 }
@@ -241,10 +208,8 @@ fun HomeBildschirm(zuNachrichten: () -> Unit) {
     }
     val sitzung = LocalSitzung.current
     val client = sitzung.client
-    val scope = rememberCoroutineScope()
     val zuPlaetze = LocalZuPlaetze.current
     val zuVerein = LocalZuVerein.current
-    val verein = LocalVereinZustand.current
     val context = LocalContext.current.applicationContext
     val modell = viewModel { HomeModell(Startdaten(client)) { WidgetBruecke.ablegen(context, it) } }
     val zustand by modell.zustand.collectAsStateWithLifecycle()
@@ -260,11 +225,6 @@ fun HomeBildschirm(zuNachrichten: () -> Unit) {
             zuVeranstaltung = { zuVerein(VereinZiel.Veranstaltung(it)) },
             zuNachrichten = zuNachrichten,
             zuVeranstaltungen = { zuVerein(VereinZiel.Veranstaltungen) },
-            // Eine Veranstaltung eines Kindes oeffnet sich im Verein fuer das Kind
-            // („Für“, VereinFuer). Einen Umschalter gibt es nicht mehr.
-            wechselZu = { p ->
-                scope.launch { verein.waehlenFuerTermin(p) }
-            },
         ),
         nachladen = { modell.laden(nachladen = true) },
         glocke = { Glocke() },
@@ -282,8 +242,6 @@ data class HomeZiele(
     val zuNachrichten: () -> Unit,
     /** "Alle" bei "Demnächst im Verein": der Reiter Veranstaltungen. */
     val zuVeranstaltungen: () -> Unit = {},
-    /** Vor dem Sprung zu einer Veranstaltung: „Für“ im Verein auf die Person des Termins stellen. */
-    val wechselZu: (TerminPerson) -> Unit = {},
 )
 
 /** Ohne Sitzung und Netz - fuer die Bildschirmfotos. */
@@ -325,15 +283,13 @@ fun HomeAnsicht(
                     Schnellaktionen(ziele)
                     JetztFrei(d.frei, erneut, ziele, jetzt)
                     OffeneSpiele(d.offen, HomeLogik.eigeneBuchungen(d.termine.wert.orEmpty()), erneut, ziele, jetzt)
-                    DemnaechstImVerein(d.events, HomeLogik.vertreteneEvents(d.vertreten, jetzt, n = Int.MAX_VALUE), erneut, ziele, jetzt)
+                    DemnaechstImVerein(d.events, erneut, ziele, jetzt)
                 }
-                // Ohne Mitgliedschaft (TCM-97, wie das Web): die Termine der Kinder,
-                // sonst ein ruhiger Hinweis statt Buchen, Jetzt frei und Offene Spiele.
+                // Ohne Mitgliedschaft (TCM-97, wie das Web): ein ruhiger Hinweis
+                // statt Buchen, Jetzt frei und Offene Spiele.
                 d != null -> {
-                    val erneut = Erneut(zustand.aktualisiert, nachladen)
-                    if (d.vertreten.isNotEmpty()) AlsNaechstes(d, erneut, ziele, jetzt)
                     nurMitglieder(NurMitglieder.HOME)
-                    DemnaechstImVerein(d.events, HomeLogik.vertreteneEvents(d.vertreten, jetzt, n = Int.MAX_VALUE), erneut, ziele, jetzt)
+                    DemnaechstImVerein(d.events, Erneut(zustand.aktualisiert, nachladen), ziele, jetzt)
                 }
                 else -> Text("Die Startseite konnte nicht geladen werden.", style = Entwurf.body, color = f.muted)
             }
@@ -402,24 +358,21 @@ private fun KleinerAvatar(initialen: String, dein: Boolean = false) {
 // ---- Als Naechstes ------------------------------------------------------------------
 
 /**
- * Der naechste Termin des Kreises als hellblaue Karte: der eigene oder der
- * eines vertretenen Kindes, dann mit seinem Namen (Teil 22, N-h). Darunter
- * die weiteren Termine der Kinder als Zeilen; ohne Termin eine leere Karte
- * mit "Platz buchen". Ein Tipp fuehrt zu den Spielen; die zeigen die des
- * Kreises ohnehin.
+ * Der naechste eigene Termin als hellblaue Karte, darunter "und N weitere
+ * Termine"; ohne Termin eine leere Karte mit "Platz buchen". Ein Tipp fuehrt
+ * zu den Spielen.
  */
 @Composable
 private fun AlsNaechstes(d: HomeInhalt, erneut: Erneut, ziele: HomeZiele, jetzt: Instant) {
     val f = TcmTheme.farben
     val termine = d.termine
-    val kreis = HomeLogik.kreisTermine(termine.wert.orEmpty(), HomeLogik.selbst(d.selbstId, d.name), d.vertreten, jetzt)
-    val (erster, zeilen, weitere) = HomeLogik.aufteilen(kreis)
+    val kommende = Startseite.upcomingBookings(termine.wert.orEmpty(), jetzt)
+    val erster = kommende.firstOrNull()
+    val weitere = kommende.size - 1
     val zuSpielen = { ziele.zuPlaetze(PlaetzeZiel.Spiele(offeneZuerst = false)) }
-    // Die Plaetze zeigen die Spiele des Kreises ohnehin; keine Wahl noetig.
-    val zuTermin = { _: KreisTermin<MeineBuchung> -> zuSpielen() }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AbschnittKopf(
-            erster?.let { HomeLogik.terminKicker(it.termin, jetzt).first } ?: "Heute",
+            erster?.let { HomeLogik.terminKicker(it, jetzt).first } ?: "Heute",
             verweis = "Meine Spiele",
             aktion = zuSpielen,
         )
@@ -427,8 +380,7 @@ private fun AlsNaechstes(d: HomeInhalt, erneut: Erneut, ziele: HomeZiele, jetzt:
         when {
             fehler != null -> FehlerKarte(fehler, erneut.laeuft, erneut.aktion)
             erster != null -> {
-                TerminKarte(erster, HomeLogik.kreisInitialen(erster, d.name, d.vertreten), jetzt) { zuTermin(erster) }
-                zeilen.forEach { t -> key(HomeLogik.kennung(t)) { VertretenZeile(t, jetzt) { zuTermin(t) } } }
+                TerminKarte(erster, HomeLogik.initialen(d.name), jetzt, zuSpielen)
                 if (weitere > 0) {
                     Text(
                         "${HomeLogik.weitereTermine(weitere)} ›",
@@ -446,39 +398,9 @@ private fun AlsNaechstes(d: HomeInhalt, erneut: Erneut, ziele: HomeZiele, jetzt:
     }
 }
 
-/** Ein weiterer Termin eines Kindes: Datumskachel, Zeit und Art, rechts der Name. */
 @Composable
-private fun VertretenZeile(t: KreisTermin<MeineBuchung>, jetzt: Instant, aktion: () -> Unit) {
+private fun TerminKarte(t: MeineBuchung, initialen: String, jetzt: Instant, aktion: () -> Unit) {
     val f = TcmTheme.farben
-    val (monat, tag) = HomeLogik.datumKachel(t.termin.beginn)
-    Karte(aktion = aktion, modifier = Modifier.clearAndSetSemantics { contentDescription = HomeLogik.kreisLabel(t, jetzt) }) {
-        Row(
-            Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            DatumKachel(monat, tag)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    "${HomeLogik.terminKicker(t.termin, jetzt).first} · ${HomeLogik.zeitSpanne(t.termin)}",
-                    style = Entwurf.schrift(17.sp, FontWeight.SemiBold),
-                    color = f.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(HomeLogik.terminArt(t.termin), style = Entwurf.subheadline, color = f.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            HomeLogik.fuerText(t)?.let { MarkeKlein(it) }
-            ZeilenPfeil()
-        }
-    }
-}
-
-@Composable
-private fun TerminKarte(k: KreisTermin<MeineBuchung>, initialen: String, jetzt: Instant, aktion: () -> Unit) {
-    val f = TcmTheme.farben
-    val t = k.termin
-    val fuer = HomeLogik.fuerText(k)
     val (tag, wann) = HomeLogik.terminKicker(t, jetzt)
     val (monat, tagZahl) = HomeLogik.datumKachel(t.beginn)
     val mit = HomeLogik.mitNamen(t)
@@ -489,7 +411,7 @@ private fun TerminKarte(k: KreisTermin<MeineBuchung>, initialen: String, jetzt: 
             .clip(RoundedCornerShape(24.dp))
             .background(f.blueSoft)
             .clickable(role = Role.Button, onClick = aktion)
-            .clearAndSetSemantics { contentDescription = HomeLogik.kreisLabel(k, jetzt) }
+            .clearAndSetSemantics { contentDescription = HomeLogik.terminLabel(t, jetzt) }
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -505,8 +427,6 @@ private fun TerminKarte(k: KreisTermin<MeineBuchung>, initialen: String, jetzt: 
                 Text(tagZahl, style = Entwurf.schrift(28.sp, FontWeight.ExtraBold).copy(lineHeight = 32.sp), color = f.ink)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                // Der Termin eines Kindes traegt seinen Namen (terminNamen).
-                if (fuer != null) Text(fuer, style = Entwurf.schrift(15.sp, FontWeight.Bold), color = f.blueInk, maxLines = 1)
                 if (wann != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (laeuft) {
@@ -557,17 +477,17 @@ private fun TerminKarte(k: KreisTermin<MeineBuchung>, initialen: String, jetzt: 
             if (gross) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     MitZeile(Modifier)
-                    if (t.binBucher == true) DeinMarker(HomeLogik.gebuchtText(k))
+                    if (t.binBucher == true) DeinMarker(HomeLogik.GEBUCHT)
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MitZeile(Modifier.weight(1f))
                     if (mit.isEmpty()) Spacer(Modifier.weight(1f))
-                    if (t.binBucher == true) DeinMarker(HomeLogik.gebuchtText(k))
+                    if (t.binBucher == true) DeinMarker(HomeLogik.GEBUCHT)
                 }
             }
         } else {
-            Text(HomeLogik.mitText(k), style = Entwurf.subheadline, color = f.ink2)
+            Text(HomeLogik.mitText(t), style = Entwurf.subheadline, color = f.ink2)
         }
     }
 }
@@ -758,19 +678,9 @@ private fun SpielZeile(o: OffenesSpiel, eigenes: Boolean, jetzt: Instant, mitspi
 
 // ---- Demnaechst im Verein ----------------------------------------------------------
 
-/**
- * Die naechste Veranstaltung des Vereins; der Rest steht unter Verein. Dazu
- * jede, zu der ein vertretenes Kind angemeldet ist oder wartet, mit seinem
- * Namen; ein Tipp oeffnet sie im Verein fuer das Kind („Für“).
- */
+/** Die naechste Veranstaltung des Vereins; der Rest steht unter Verein. */
 @Composable
-private fun DemnaechstImVerein(
-    events: Abschnitt<List<MitgliedEvent>>,
-    vertreten: List<KreisEvent>,
-    erneut: Erneut,
-    ziele: HomeZiele,
-    jetzt: Instant,
-) {
+private fun DemnaechstImVerein(events: Abschnitt<List<MitgliedEvent>>, erneut: Erneut, ziele: HomeZiele, jetzt: Instant) {
     val f = TcmTheme.farben
     val fehler = events.fehler
     if (fehler != null) {
@@ -780,64 +690,26 @@ private fun DemnaechstImVerein(
         }
         return
     }
-    val e = Veranstaltungen.eventDemnaechst(events.wert.orEmpty(), jetzt).firstOrNull()
-    // Die Veranstaltung des Vereins steht nicht noch einmal als Zeile eines Kindes da.
-    val kinder = vertreten.filter { it.event.id != e?.id }.take(3)
-    val kinderBeiErster = vertreten.firstOrNull { it.event.id == e?.id }
-    if (e == null && kinder.isEmpty()) return
+    val e = Veranstaltungen.eventDemnaechst(events.wert.orEmpty(), jetzt).firstOrNull() ?: return
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AbschnittKopf("Demnächst im Verein", verweis = "Alle", aktion = ziele.zuVeranstaltungen)
-        if (e != null) {
-            val (datum, titel) = HomeLogik.eventStreifen(e)
-            val (monat, tag) = HomeLogik.datumKachel(e.beginn)
-            Karte(aktion = {
-                // Ist ein Kind dabei, oeffnet der Tipp die Veranstaltung fuer das Kind (wie im Web).
-                kinderBeiErster?.let { ziele.wechselZu(HomeLogik.terminPerson(it.fuer.first().first)) }
-                ziele.zuVeranstaltung(e.id)
-            }, modifier = Modifier.clearAndSetSemantics {
-                contentDescription = "Demnächst im Verein: $datum, $titel" +
-                    (kinderBeiErster?.let { ", angemeldet: ${HomeLogik.eventFuerText(it)}" } ?: "")
-            }) {
-                Row(
-                    Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    DatumKachel(monat, tag)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(titel, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink)
-                        Text(datum, style = Entwurf.subheadline, color = f.ink2)
-                    }
-                    kinderBeiErster?.let { MarkeKlein(HomeLogik.eventFuerText(it)) }
-                    ZeilenPfeil()
+        val (datum, titel) = HomeLogik.eventStreifen(e)
+        val (monat, tag) = HomeLogik.datumKachel(e.beginn)
+        Karte(
+            aktion = { ziele.zuVeranstaltung(e.id) },
+            modifier = Modifier.clearAndSetSemantics { contentDescription = "Demnächst im Verein: $datum, $titel" },
+        ) {
+            Row(
+                Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                DatumKachel(monat, tag)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(titel, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink)
+                    Text(datum, style = Entwurf.subheadline, color = f.ink2)
                 }
-            }
-        }
-        for (k in kinder) {
-            key(k.event.id) {
-                val (datum, titel) = HomeLogik.eventStreifen(k.event)
-                val (monat, tag) = HomeLogik.datumKachel(k.event.beginn)
-                Karte(
-                    aktion = {
-                        ziele.wechselZu(HomeLogik.terminPerson(k.fuer.first().first))
-                        ziele.zuVeranstaltung(k.event.id)
-                    },
-                    modifier = Modifier.clearAndSetSemantics { contentDescription = HomeLogik.eventKreisLabel(k) },
-                ) {
-                    Row(
-                        Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        DatumKachel(monat, tag)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(titel, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink, maxLines = 2)
-                            Text(datum, style = Entwurf.subheadline, color = f.ink2)
-                        }
-                        MarkeKlein(HomeLogik.eventFuerText(k))
-                        ZeilenPfeil()
-                    }
-                }
+                ZeilenPfeil()
             }
         }
     }

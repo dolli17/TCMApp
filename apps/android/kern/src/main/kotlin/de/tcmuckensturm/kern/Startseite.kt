@@ -66,10 +66,7 @@ data class KreisTermin<T>(
     val termin: T,
     val person: TerminPerson,
     val auch: List<TerminPerson> = emptyList(),
-) {
-    /** Die Kennung fuer Listen: Person und Termin. */
-    fun kennung(schluessel: (T) -> String): String = "${person.id}|${schluessel(termin)}"
-}
+)
 
 data class TimelineSegment(
     /** Anteil vom linken Rand, 0 bis 100 */
@@ -125,8 +122,6 @@ object Startseite {
         val andere = (listOf(person) + auch).filter { !it.selbst }.map { it.vorname }
         return if (andere.isNotEmpty()) andere.joinToString(", ") else null
     }
-
-    fun terminNamen(t: KreisTermin<*>): String? = terminNamen(t.person, t.auch)
 
     /**
      * Die Marke einer Veranstaltung der Vertretenen (eventFuerText): je Person

@@ -22,7 +22,6 @@
 
 package de.tcmuckensturm.app.bildschirme.verein
 
-import de.tcmuckensturm.kern.IchLogik
 import androidx.compose.runtime.collectAsState
 import de.tcmuckensturm.app.bildschirme.NurMitglieder
 import de.tcmuckensturm.app.bildschirme.NurFuerMitgliederAnsicht
@@ -346,7 +345,7 @@ private fun aktionen(modell: GetraenkeModell, zuletzt: () -> Unit) = GetraenkeAk
 fun getraenkeModell(owner: ViewModelStoreOwner? = null): GetraenkeModell {
     val sitzung = LocalSitzung.current
     val zustand = LocalVereinZustand.current
-    val init: () -> GetraenkeModell = { GetraenkeModell(Vereinsdaten(sitzung.client, zustand.handeln), zustand) }
+    val init: () -> GetraenkeModell = { GetraenkeModell(Vereinsdaten(sitzung.client), zustand) }
     return if (owner == null) viewModel { init() } else viewModel(owner) { init() }
 }
 
@@ -358,17 +357,14 @@ fun GetraenkeAnsicht(kopf: @Composable () -> Unit, zuletzt: () -> Unit) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (modell.stand.inhalt != null) modell.laden(Ladeart.STILL)
     }
-    val handeln = zustand.handeln
-    LaunchedEffect(Unit) { handeln.wechsel.collect { modell.laden(Ladeart.NACHLADEN) } }
-    val ich by handeln.ich.collectAsState()
+    val ich by LocalSitzung.current.ich.collectAsState()
     GetraenkeSeite(
         stand = modell.stand,
         korb = zustand.korb,
         jetzt = takt(modell),
         kopf = kopf,
         aktionen = aktionen(modell, zuletzt),
-        // Getraenke nimmt, wer Mitglied ist: man selbst oder ein vertretenes Kind („Für“).
-        mitglied = ich?.let { IchLogik.buchbarePersonen(it).isNotEmpty() },
+        mitglied = ich?.mitglied,
         nurMitglieder = { NurFuerMitglieder(it) },
     )
 }
@@ -488,7 +484,7 @@ private fun Monatskarte(buchungen: List<EigenesGetraenk>, jetzt: Instant, zuletz
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                (LocalFuerName.current?.let { "Monat von $it" } ?: "Dein Monat").uppercase(),
+                "DEIN MONAT",
                 style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.6.sp),
                 color = f.onBrand.copy(alpha = 0.85f),
             )
@@ -746,8 +742,7 @@ private fun Korbleiste(stueck: Int, betrag: Int, laeuft: Boolean, eintragen: () 
         ) {
             RollendeZahl("$stueck", schrift, f.onBrand, Modifier.padding(horizontal = 6.dp))
         }
-        val fuer = LocalFuerName.current
-        Text(if (laeuft) "Wird eingetragen …" else if (fuer != null) "Für $fuer eintragen" else "Jetzt eintragen", style = schrift, color = f.onBrand, modifier = Modifier.weight(1f))
+        Text(if (laeuft) "Wird eingetragen …" else "Jetzt eintragen", style = schrift, color = f.onBrand, modifier = Modifier.weight(1f))
         RollendeZahl(Geld.formatCents(betrag), schrift, f.onBrand)
         Box(Modifier.size(40.dp).background(if (laeuft) Color.Transparent else f.onBrand, CircleShape), contentAlignment = Alignment.Center) {
             if (laeuft) {

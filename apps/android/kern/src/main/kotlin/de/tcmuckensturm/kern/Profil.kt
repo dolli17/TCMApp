@@ -51,12 +51,9 @@ data class MeinProfil(
     val notfallBeziehung: String? = null,
     val lk: String? = null,
     val nuligaId: String? = null,
-    val hatZugang: Boolean = false,
     val minderjaehrig: Boolean = false,
     val mitglied: Boolean = false,
     val mitgliedschaft: MeineMitgliedschaft? = null,
-    /** Seit wann der Zugang eines Kindes pausiert ist (Teil 21, S2); sonst null. */
-    val zugangPausiertAm: String? = null,
 ) {
     /** Die Werte je Feld von PROFIL_FELDER, wie das Formular sie vorbelegt. */
     val felder: Map<String, String?>
@@ -119,10 +116,8 @@ object Profil {
             ort = t("ort"), land = t("land"), staatsangehoerigkeit = t("staatsangehoerigkeit"),
             notfallName = t("notfall_name"), notfallTelefon = t("notfall_telefon"),
             notfallBeziehung = t("notfall_beziehung"), lk = t("lk"), nuligaId = t("nuliga_id"),
-            hatZugang = Leser.wahr(o["hat_zugang"]), minderjaehrig = Leser.wahr(o["minderjaehrig"]),
-            mitglied = Leser.wahr(o["mitglied"]),
+            minderjaehrig = Leser.wahr(o["minderjaehrig"]), mitglied = Leser.wahr(o["mitglied"]),
             mitgliedschaft = Leser.objektOderNull(o["mitgliedschaft"])?.let(::mitgliedschaftLesen),
-            zugangPausiertAm = t("zugang_pausiert_am"),
         )
     }
 

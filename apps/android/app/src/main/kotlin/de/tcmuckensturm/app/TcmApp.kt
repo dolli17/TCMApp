@@ -14,7 +14,6 @@ package de.tcmuckensturm.app
 
 import android.app.Application
 import android.content.Context
-import de.tcmuckensturm.app.daten.HandelnDataStore
 import de.tcmuckensturm.app.daten.Sitzungsspeicher
 import de.tcmuckensturm.app.daten.SupabaseVerbindung
 import de.tcmuckensturm.app.push.FirebaseMarken
@@ -27,7 +26,6 @@ import de.tcmuckensturm.app.widgets.WidgetBruecke
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 
 class TcmApp : Application() {
     /** So lange wie der Prozess; fuer Sitzung und spaeter Push. Die Widgets nehmen `sitzung.client` mit. */
@@ -63,10 +61,6 @@ class TcmApp : Application() {
                 push = push,
                 nachAbmelden = { WidgetBruecke.vergessen(this) },
             )
-        }.also {
-            // Den Umschalter gibt es nicht mehr (Entscheidung 13.12.2026): eine
-            // frueher gemerkte Wahl wird einmal geloescht und wirkt nie wieder.
-            appScope.launch { runCatching { HandelnDataStore(einstellungen).schreiben(null) } }
         }
     }
 

@@ -2,9 +2,8 @@
  * Wer bin ich, und darf ich herein? - ich()
  *
  * ich() ersetzt mein_zugang und die frueheren Tabellenzugriffe (members,
- * member_roles): Person, Rollen, volle Rechte, Theke, Zugang und Grund und die
- * Personen fuer den Umschalter. Gelesen mit IchLogik.ichLesen, das nie wirft.
- * Laeuft immer ohne Kopf (docs/native/app-api.md).
+ * member_roles): Person, Rollen, volle Rechte, Theke, Zugang und Grund.
+ * Gelesen mit IchLogik.ichLesen, das nie wirft.
  */
 
 package de.tcmuckensturm.app.daten

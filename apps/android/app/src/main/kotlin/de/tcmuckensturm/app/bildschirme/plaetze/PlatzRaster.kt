@@ -297,7 +297,6 @@ private fun Spalte(m: PlaetzeModell, platz: AktiverPlatz, jetzt: Instant, breite
                     platz = platz,
                     breite = innen,
                     hoehe = maxOf(RasterMass.px(bis - von) - RasterMass.rand * 2, 10.dp),
-                    fuer = m.fuerJe[b.belegungId]?.vorname,
                     kannAuf = m.oeffnebar(b),
                     markiert = m.markiert?.trifft(b) == true,
                     modifier = Modifier.offset(x = RasterMass.rand, y = RasterMass.px(von - oeffnung) + RasterMass.rand),
@@ -354,15 +353,13 @@ private fun FreieFlaeche(platz: AktiverPlatz, luecke: FreeGap, breite: Dp, modif
     )
 }
 
-/** Eine Belegung als Block. Die Spalten sind schmal: im Block steht nur "Du" (beim Spiel eines Kindes sein Vorname) oder "+", der Rest im Blatt. */
+/** Eine Belegung als Block. Die Spalten sind schmal: im Block steht nur "Du" oder "+", der Rest im Blatt. */
 @Composable
 private fun Block(
     belegung: TagesBelegung,
     platz: AktiverPlatz,
     breite: Dp,
     hoehe: Dp,
-    /** Das Kind, fuer das man an dieser Belegung handelt (PlaetzeModell.fuerJe) */
-    fuer: String?,
     kannAuf: Boolean,
     markiert: Boolean,
     modifier: Modifier,
@@ -371,10 +368,7 @@ private fun Block(
     val f = TcmTheme.farben
     val l = Platzplan.occupancyLabel(belegung)
     val form = RoundedCornerShape(RasterMass.ecke)
-    // Das Spiel eines Kindes: sein Vorname statt "Du" (wie iOS und Web).
-    val kind = if (l.art == TimelineKind.EIGEN) fuer else null
-    val zeichen = kind ?: belegungsZeichen(l.art)
-    val gesprochen = kind?.let { l.spoken.replace("deine Buchung", "Spiel von $it") } ?: l.spoken
+    val zeichen = belegungsZeichen(l.art)
     Box(
         modifier
             .size(breite, hoehe)
@@ -382,7 +376,7 @@ private fun Block(
             .belegungsFlaeche(l.art, f, RasterMass.ecke)
             .then(if (markiert) Modifier.border(2.5.dp, f.blue, form) else Modifier)
             .clickable(enabled = kannAuf, onClickLabel = "Öffnet die Buchung", role = Role.Button, onClick = aktion)
-            .semantics(mergeDescendants = true) { contentDescription = "${platz.name ?: ""}, $gesprochen" },
+            .semantics(mergeDescendants = true) { contentDescription = "${platz.name ?: ""}, ${l.spoken}" },
         contentAlignment = Alignment.Center,
     ) {
         if (zeichen != null && hoehe >= 20.dp) {

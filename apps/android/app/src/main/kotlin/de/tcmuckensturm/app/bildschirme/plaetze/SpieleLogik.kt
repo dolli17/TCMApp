@@ -12,7 +12,6 @@ package de.tcmuckensturm.app.bildschirme.plaetze
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.OffenesSpiel
-import de.tcmuckensturm.kern.IchPerson
 import de.tcmuckensturm.kern.OffeneSpiele
 import de.tcmuckensturm.kern.OffenesSpielText
 import de.tcmuckensturm.kern.Platzplan
@@ -66,10 +65,9 @@ object SpieleLogik {
     fun terminZeile(b: MeineBuchung): String {
         if (b.binBucher == true) {
             val mit = b.spieler.orEmpty().filterNotNull().filter { it.isNotEmpty() && it != b.bucherName }
-            return if (mit.isEmpty()) "nur ${b.fuerName ?: "du"}" else "mit ${mit.joinToString(", ")}"
+            return if (mit.isEmpty()) "nur du" else "mit ${mit.joinToString(", ")}"
         }
-        val wer = b.fuerName?.let { "$it ist eingetragen" } ?: "du bist eingetragen"
-        return "$wer · gebucht von ${b.bucherName ?: ""}"
+        return "du bist eingetragen · gebucht von ${b.bucherName ?: ""}"
     }
 
     /** Fuer TalkBack, die ganze Zeile in einem Satz. */
@@ -96,44 +94,8 @@ object SpieleLogik {
         o.beginn, own = eigene.contains(o.belegungId), joined = o.binDabei, partnerWanted = true, free = o.frei, now = jetzt,
     ).join
 
-    // ---- Handeln ohne Umschalter (Entscheidung 13.12.2026) ----
-
-    /**
-     * Die Termine des ganzen Kreises: je Person ihre meine_buchungen, die
-     * eigene Person zuerst. Jeder Termin nur einmal, die eigene Sicht geht vor;
-     * Termine der Kinder tragen ihren Namen. Nach Beginn sortiert.
-     */
-    fun kreisTermine(selbstId: String?, je: List<Pair<IchPerson, List<MeineBuchung>>>): List<MeineBuchung> {
-        val gesehen = mutableSetOf<String>()
-        return je.sortedBy { if (it.first.id == selbstId) 0 else 1 }
-            .flatMap { (p, liste) ->
-                liste.map { if (p.id == selbstId) it else it.copy(fuerId = p.id, fuerName = p.vorname) }
-            }
-            .filter { gesehen.add(it.belegungId) }
-            .sortedBy { it.beginn }
-    }
-
-    /**
-     * Offene Spiele aus Sicht des Kreises: dabei ist, wer einen Termin dazu
-     * hat. Hat nur ein Kind ihn, steht sein Name. Massgeblich sind die Termine,
-     * nicht bin_dabei: das gilt fuer die vorbelegte Person, und das kann bei
-     * einem Elternteil ohne Mitgliedschaft das Kind sein.
-     */
-    fun kreisOffene(offen: List<OffenesSpiel>, meine: List<MeineBuchung>): List<OffenesSpiel> {
-        val je = meine.associateBy { it.belegungId }
-        return offen.map { o ->
-            val t = je[o.belegungId] ?: return@map o
-            o.copy(binDabei = true, kindName = t.fuerName)
-        }
-    }
-
-    /** Der Marker eines Termins: "Dein Spiel", "Du bist dabei", "Gebucht für Kai", "Kai ist dabei". */
-    fun terminMarker(b: MeineBuchung): String = when {
-        b.fuerName != null && b.binBucher == true -> "Gebucht für ${b.fuerName}"
-        b.fuerName != null -> "${b.fuerName} ist dabei"
-        b.binBucher == true -> "Dein Spiel"
-        else -> "Du bist dabei"
-    }
+    /** Der Marker eines Termins: "Dein Spiel" oder "Du bist dabei". */
+    fun terminMarker(b: MeineBuchung): String = if (b.binBucher == true) "Dein Spiel" else "Du bist dabei"
 
     fun mitspielenLabel(o: OffenesSpiel, jetzt: Instant): String =
         "Mitspielen: ${o.artName ?: ""} ${Startseite.dayLabel(o.beginn, jetzt)} ${Zeit.minutesToTime(Zeit.minutesOf(o.beginn))}"

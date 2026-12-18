@@ -142,8 +142,8 @@ interface OnboardingAktionen {
 
 /** Im Betrieb: Onboardingdaten, Merkmale ueber Kontodaten, das Passwort ueber die Sitzung. */
 class SitzungsOnboarding(private val sitzung: Sitzung) : OnboardingAktionen {
-    private val daten = Onboardingdaten(sitzung.client, sitzung.handeln)
-    private val konto = Kontodaten(sitzung.client, sitzung.handeln)
+    private val daten = Onboardingdaten(sitzung.client)
+    private val konto = Kontodaten(sitzung.client)
 
     override suspend fun laden() = daten.laden()
     override suspend fun schliesseAb() = daten.schliesseAb()
@@ -297,12 +297,6 @@ class OnboardingModell(
             }
         }
     }
-
-    /** Der Umschalter hat gewechselt: das Onboarding der anderen Person von vorn. */
-    fun personGewechselt() {
-        _stand.update { OnboardingStand() }
-        erstesLaden()
-    }
 }
 
 /** Was jeder Schritt braucht (SchrittEigenschaften in onboarding.tsx). */
@@ -330,7 +324,6 @@ fun OnboardingBildschirm() {
     val stand by modell.stand.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { modell.starten() }
-    LaunchedEffect(sitzung) { sitzung.handeln.wechsel.collect { modell.personGewechselt() } }
 
     OnboardingAnsicht(
         stand = stand,

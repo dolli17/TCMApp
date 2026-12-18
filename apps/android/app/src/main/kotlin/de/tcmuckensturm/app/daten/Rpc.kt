@@ -1,18 +1,14 @@
 /*
  * Ein Aufruf einer RPC, an einer Stelle fuer alle Bereiche
  *
- * Setzt den Kopf x-tcm-person nach Handeln.kopf, uebersetzt jeden Fehler mit
- * translateDbError und faengt den abgelehnten Kopf ab (istHandelnAbgelehnt):
- * dann geht die Wahl auf die eigene Person zurueck (Handeln.kopfAbgelehnt).
- * Lesende Aufrufe werfen den Satz als Meldung, schreibende geben ihn als
- * Schreibergebnis zurueck (docs/native/app-api.md, "Fehler").
+ * Uebersetzt jeden Fehler mit translateDbError. Lesende Aufrufe werfen den
+ * Satz als Meldung, schreibende geben ihn als Schreibergebnis zurueck
+ * (docs/native/app-api.md, "Fehler").
  */
 
 package de.tcmuckensturm.app.daten
 
-import de.tcmuckensturm.kern.DbFehler
 import io.github.jan.supabase.SupabaseClient
-import io.github.jan.supabase.annotations.SupabaseExperimental
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.result.PostgrestResult
 import kotlin.coroutines.cancellation.CancellationException
@@ -29,23 +25,14 @@ sealed interface Schreibergebnis<out T> {
     val meldungOderNull: String? get() = (this as? Fehler)?.meldung
 }
 
-class Rpc(val client: SupabaseClient, val handeln: Handeln = Handeln.OHNE) {
-    /** Der Aufruf mit Kopf; Fehler kommen als Meldung heraus. */
-    @OptIn(SupabaseExperimental::class)
+class Rpc(private val client: SupabaseClient) {
+    /** Der Aufruf; Fehler kommen als Meldung heraus. */
     suspend fun aufruf(name: String, parameter: JsonObject = JsonObject(emptyMap())): PostgrestResult = try {
-        val kopf = handeln.kopf(name)
-        client.postgrest.rpc(name, parameter) {
-            kopf.forEach { (k, v) -> headers.append(k, v) }
-        }
+        client.postgrest.rpc(name, parameter)
     } catch (e: CancellationException) {
         throw e
-    } catch (e: Meldung) {
-        throw e
     } catch (e: Exception) {
-        val form = postgresFehler(e)
-        val satz = DbFehler.translateDbError(form)
-        if (DbFehler.istHandelnAbgelehnt(form)) handeln.kopfAbgelehnt(satz)
-        throw Meldung(satz)
+        throw Meldung.aus(e)
     }
 
     /** Liste von Zeilen (setof, returns table). */

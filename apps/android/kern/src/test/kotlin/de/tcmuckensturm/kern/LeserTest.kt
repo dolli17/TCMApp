@@ -36,12 +36,10 @@ class LeserTest {
         assertTrue(eltern.zugang)
         assertEquals("Eva", eltern.person?.vorname)
         assertEquals(listOf("selbst", "vertretung", "vertretung"), eltern.personen.map { it.art })
-        assertTrue(IchLogik.zeigtUmschalter(eltern))
 
         val theke = IchLogik.ichLesen(beispiel("ich-theke"))
         assertTrue(theke.theke)
         assertNull(theke.person)
-        assertFalse(IchLogik.zeigtUmschalter(theke))
 
         val gesperrt = IchLogik.ichLesen(beispiel("ich-gesperrt"))
         assertFalse(gesperrt.zugang)
@@ -88,19 +86,6 @@ class LeserTest {
         assertEquals("2015-04-01", p.mitgliedschaft?.beginn)
         assertEquals(Kuendigung.StandArt.LAEUFT, Kuendigung.stand(p.mitgliedschaft, "2026-12-10")?.stand)
         Profil.meinProfilLesen(beispiel("mein_profil-ohne"))
-        // Teil 21 (S2): zugang_pausiert_am steht in beiden Beispielen, dort null.
-        assertNull(p.zugangPausiertAm)
-        assertNull(Profil.meinProfilLesen(beispiel("mein_profil-ohne")).zugangPausiertAm)
-    }
-
-    /** N-a (Teil 22): der Stand des Schalters "Zugang pausieren". */
-    @Test
-    fun `mein_profil - zugang_pausiert_am`() {
-        val pausiert = Profil.meinProfilLesen(buildJsonObject { put("vorname", "Kai"); put("zugang_pausiert_am", "2026-12-10T09:00:00+00:00") })
-        assertEquals("2026-12-10T09:00:00+00:00", pausiert.zugangPausiertAm)
-        // Ein Wert, der kein Text ist, zaehlt als nicht pausiert und wirft nicht.
-        assertNull(Profil.meinProfilLesen(buildJsonObject { put("zugang_pausiert_am", 5) }).zugangPausiertAm)
-        assertNull(Profil.meinProfilLesen(buildJsonObject { put("zugang_pausiert_am", true) }).zugangPausiertAm)
     }
 
     /** N-c (Teil 22): mein_beitrag.zahler aus den drei Beispielen (Teil 21, S7). */
