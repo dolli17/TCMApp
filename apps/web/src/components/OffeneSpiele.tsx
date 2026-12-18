@@ -16,7 +16,6 @@ export interface OffenesSpiel {
   art_schluessel: string;
   art_name: string;
   bucher_name: string | null;
-  bucher_id: string | null;
   /** Die eigene Buchung. */
   ist_eigene: boolean;
   /** Mitspieler ohne den Bucher */

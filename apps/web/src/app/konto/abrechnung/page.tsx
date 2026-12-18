@@ -75,7 +75,11 @@ export default async function AbrechnungSeite() {
   const einzug = offen.map((f) => f.einzugstag).filter((t): t is string => Boolean(t)).sort()[0];
   const lastschriften = !lastschriftenRes.error && lastschriftenRes.data ? meineLastschriftenLesen(lastschriftenRes.data) : [];
   const eigeneId = ich.person?.id ?? "";
-  const mitNamen = gruppen.some((g) => g.person_id !== eigeneId);
+  // Namen nur, wo in diesem Abschnitt auch Posten einer anderen Person stehen.
+  const fremd = (passt: (f: ForderungZeile) => boolean) =>
+    gruppen.some((g) => g.person_id !== eigeneId && g.forderungen.some(passt));
+  const namenOffen = fremd(istOffeneForderung);
+  const namenFrueher = fremd((f) => !istOffeneForderung(f));
   // Die Getränke des laufenden Monats sind die eigenen: Sie stehen bei der
   // eigenen Person, auch wenn es von ihr sonst nichts Offenes gibt.
   const offenNachPerson = gruppen.some((g) => g.person_id === eigeneId)
@@ -123,7 +127,7 @@ export default async function AbrechnungSeite() {
               const getraenke = g.person_id === eigeneId && getraenkeLaufend > 0;
               if (offene.length === 0 && !getraenke) return [];
               return [
-                ...(mitNamen ? [<li key={`kopf-${g.person_id}`} className="gruppen-zeile leer-zeile"><b>{g.person}</b></li>] : []),
+                ...(namenOffen ? [<li key={`kopf-${g.person_id}`} className="gruppen-zeile leer-zeile"><b>{g.person}</b></li>] : []),
                 ...offene.map((f) => <Posten key={f.id} f={f} />),
                 ...(getraenke ? [
                   <li key="getraenke" className="forderung">
@@ -153,7 +157,7 @@ export default async function AbrechnungSeite() {
           <h2 className="gruppen-kopf" id="h-frueher">Frühere Posten</h2>
           <ul className="gruppe forderungen">
             {forderungen.filter((f) => !istOffeneForderung(f)).map((f) => (
-              <Posten key={f.id} f={f} mitPerson={mitNamen} />
+              <Posten key={f.id} f={f} mitPerson={namenFrueher} />
             ))}
           </ul>
         </section>

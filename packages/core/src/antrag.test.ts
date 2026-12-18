@@ -38,6 +38,7 @@ function letzteFassung(name: string): string {
 describe("erlaubte Schlüssel wie in der Migration", () => {
   it("antrag_beginnen", () => {
     const t = /v_erlaubt constant text\[\] := array\[([^\]]*)\]/.exec(letzteFassung("public.antrag_beginnen"));
+    expect(t, "v_erlaubt fehlt in antrag_beginnen").not.toBeNull();
     expect([...ANTRAG_PERSON_FELDER]).toEqual([...t![1]!.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!));
   });
 });

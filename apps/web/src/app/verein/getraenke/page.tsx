@@ -81,6 +81,8 @@ export default async function GetraenkeSeite() {
       </div>
 
       <Getraenkekarte
+        // Je Konto ein eigener Korb: beim Wechsel neu anlegen, nichts mitnehmen.
+        key={angemeldet.user.id}
         artikel={karteRes.data ?? []}
         buchungen={buchungen}
         stornoFensterMinuten={stornoFenster}
