@@ -27,6 +27,14 @@ async function token(page: Page, name: string): Promise<string> {
   }, name);
 }
 
+/**
+ * Gemessene Länge auf Hundertstel gerundet. Liegt ein Element auf einer krummen
+ * Position, meldet der Browser für 52 px auch einmal 51,99998.
+ */
+function px(laenge: number): number {
+  return Math.round(laenge * 100) / 100;
+}
+
 async function kioskOeffnen(page: Page) {
   await anmelden(page, NUTZER.kiosk);
   await expect(page).toHaveURL(/\/kiosk/);
@@ -56,7 +64,7 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
     const mehr = page.locator(".kiosk-mehr button");
     await expect(mehr).toBeVisible();
     const hinweis = (await mehr.boundingBox())!;
-    expect(hinweis.height).toBeGreaterThanOrEqual(52);
+    expect(px(hinweis.height)).toBeGreaterThanOrEqual(52);
     expect(hinweis.y + hinweis.height).toBeLessThanOrEqual((await page.locator(".kiosk-kacheln").boundingBox())!.y);
     await page.locator(".kachel-knopf").first().click();
     const kasse = page.getByRole("button", { name: /Zur Kasse/ });
@@ -130,7 +138,7 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
     const vonVorn = page.getByRole("button", { name: "Von vorn" });
     await expect(vonVorn).toHaveCSS("background-color", await token(page, "--surf"));
     await expect(vonVorn).toHaveCSS("border-top-width", "1px");
-    expect((await vonVorn.boundingBox())!.height).toBeGreaterThanOrEqual(52);
+    expect(px((await vonVorn.boundingBox())!.height)).toBeGreaterThanOrEqual(52);
   });
 
   test("Suche als Kasten, Treffer als Karte, gewählt in blue", async ({ page }) => {
@@ -147,7 +155,7 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
     await istKarte(page, liste);
     // Zeilen ohne eigenen Rand und mindestens 52 hoch (Finger)
     await expect(zeilen.first()).toHaveCSS("border-top-width", "0px");
-    expect((await zeilen.first().boundingBox())!.height).toBeGreaterThanOrEqual(52);
+    expect(px((await zeilen.first().boundingBox())!.height)).toBeGreaterThanOrEqual(52);
     // Trennlinie ab dem Namen, nicht über die volle Breite
     if ((await zeilen.count()) > 1) {
       const einzug = await zeilen.nth(1).evaluate((e) => getComputedStyle(e, "::before").left);
@@ -189,8 +197,8 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
     await expect(kapsel.locator(".zahl")).toHaveText("2");
     const weniger = eintrag.getByRole("button", { name: /eins weniger/ });
     const box = (await weniger.boundingBox())!;
-    expect(box.height).toBeGreaterThanOrEqual(52);
-    expect(box.width).toBeGreaterThanOrEqual(52);
+    expect(px(box.height)).toBeGreaterThanOrEqual(52);
+    expect(px(box.width)).toBeGreaterThanOrEqual(52);
     // Das Minus liegt unter der Mitte der Kachel: ein Tipp mitten auf eine
     // gewählte Kachel zählt dazu und nimmt nie weg.
     const flaeche = (await kachel.boundingBox())!;
@@ -244,7 +252,7 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
     const spalte = page.locator(".kiosk-eintragen");
     const posten = spalte.locator(".posten li");
     await expect(posten).toHaveCount(1);
-    expect((await posten.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect(px((await posten.first().boundingBox())!.height)).toBeGreaterThanOrEqual(44);
 
     const summe = spalte.locator(".zusammen b");
     await expect(summe).toHaveCSS("font-size", "36px");
@@ -255,7 +263,7 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
     await expect(los).toBeEnabled();
     await expect(los).toHaveCSS("background-color", await token(page, "--blue"));
     const box = (await los.boundingBox())!;
-    expect(box.height).toBeGreaterThanOrEqual(56);
+    expect(px(box.height)).toBeGreaterThanOrEqual(56);
     // Pille: Radius mindestens die halbe Höhe
     expect(parseFloat(await los.evaluate((e) => getComputedStyle(e).borderTopLeftRadius))).toBeGreaterThanOrEqual(
       box.height / 2,
