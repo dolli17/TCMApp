@@ -296,7 +296,7 @@ final class KontoTests: XCTestCase {
 
     func testMerkmaleBuendeln() throws {
         let z: [MerkmalZeile] = try lies("""
-        [{"code":"foto","name":"Fotos","beschreibung":"Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen? Bei Minderjährigen erteilt der Elternteil die Einwilligung.",
+        [{"code":"foto","name":"Fotos","beschreibung":"Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen?",
           "wertart":"ja_nein","mehrfach":false,"optionen":[],"option_wert":"true","option_bezeichnung":null,"textwert":null,
           "gesetzt_am":"2026-05-01T10:00:00+00:00","selbst_aenderbar":true,"darf_ich":true},
          {"code":"bereich","name":"Bereiche","beschreibung":"","wertart":"liste","mehrfach":true,

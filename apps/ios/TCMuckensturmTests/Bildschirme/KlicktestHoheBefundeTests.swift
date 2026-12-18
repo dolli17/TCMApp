@@ -104,12 +104,11 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
         }
     }
 
-    /// Die Antwort von ich() traegt hier kein Feld personen: Die App liest die Mitgliedschaft aus `mitglied`.
+    /// Die App liest die Mitgliedschaft aus `mitglied`.
     func testHomeAusgetreten() async {
         let a = Attrappe()
         nurFuerMitglieder(a, ich: Beispiel.objekt("ich") { o in
             o["mitglied"] = false
-            o["personen"] = nil
         })
         await pruefe(
             "home-ohne-mitgliedschaft", erwartet: ["Hallo, Noah", "können nur Mitglieder."],
@@ -126,69 +125,19 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
         }
     }
 
-    // MARK: - TCM-111: Kind mit eigenem Zugang
+    // MARK: - TCM-111, TCM-128: Kind mit eigenem Zugang
 
     private static let ida = "00000000-0000-4000-a000-000000000014"
 
-    private func idaIch(fertig: Bool) -> String {
-        #"{"zugang":true,"grund":null,"onboarding_offen":\#(!fertig),"mitglied":\#(fertig),"person":{"id":"\#(Self.ida)","vorname":"Ida","nachname":"Elternteil"}}"#
-    }
-
-    /// Mit offenem Onboarding ist Ida noch kein Mitglied (private.ist_mitglied).
-    private func kind(_ a: Attrappe, passwort: Bool = true) {
-        a.setze("ich", json: idaIch(fertig: false))
-        a.setze("mein_onboarding", json: onboarding([("passwort", passwort), ("stammdaten", false)]) { o in
+    /// Ein Konto ist eine Person: ein Kind richtet sein Konto selbst ein, wie jedes andere Mitglied.
+    func testKindDurchlaeuftDasOnboarding() async {
+        let a = Attrappe()
+        a.setze("ich", json: #"{"zugang":true,"grund":null,"onboarding_offen":true,"mitglied":false,"person":{"id":"\#(Self.ida)","vorname":"Ida","nachname":"Beispiel"}}"#)
+        a.setze("mein_onboarding", json: onboarding([("passwort", true), ("stammdaten", false)]) { o in
             o["person_id"] = Self.ida
             o["minderjaehrig"] = true
         })
-    }
-
-    func testKindWartetAufDasElternteil() async {
-        let a = Attrappe()
-        kind(a)
-        let sitzung = a.sitzung()
-        sitzung.starten()
-        await pruefe(
-            "onboarding-kind-wartet", erwartet: ["Dein Elternteil richtet dein Konto ein", "Noch einmal prüfen", "Abmelden"],
-            nicht: ["Geburtsdatum", "Vorname", "Weiter"]
-        ) { StartAnsicht().environment(sitzung) }
-
-        // Das Elternteil ist fertig: "Noch einmal prüfen" fuehrt in die App.
-        buehne.zeige(StartAnsicht().environment(sitzung))
-        let fehlt = await buehne.warteAuf(["Noch einmal prüfen"])
-        XCTAssertEqual(fehlt, [])
-        XCTAssertEqual(sitzung.ich?.mitglied, false)
-        a.setze("ich", json: idaIch(fertig: true))
-        a.setze("mein_onboarding", json: onboarding([("stammdaten", true)]) { $0["abgeschlossen_am"] = "2026-12-16T10:00:00Z" })
-        XCTAssertTrue(buehne.tippe("Noch einmal prüfen"))
-        _ = await buehne.warte { sitzung.ziel == .tabs }
-        XCTAssertEqual(sitzung.ziel, .tabs)
-        await buehne.warte { sitzung.ich?.mitglied == true }
-        XCTAssertEqual(sitzung.ich?.mitglied, true)
-    }
-
-    /// Solange nichts fertig ist, bleibt der Hinweis nach "Noch einmal prüfen" stehen.
-    func testKindPruefenOhneErgebnis() async {
-        let a = Attrappe()
-        kind(a)
-        let sitzung = a.sitzung()
-        sitzung.starten()
-        buehne.zeige(StartAnsicht().environment(sitzung))
-        var fehlt = await buehne.warteAuf(["Noch einmal prüfen"])
-        XCTAssertEqual(fehlt, [])
-        let vorher = a.aufrufe("mein_onboarding").count
-        buehne.tippe("Noch einmal prüfen")
-        await buehne.warte { a.aufrufe("mein_onboarding").count > vorher }
-        fehlt = await buehne.warteAuf(["Dein Konto ist noch nicht eingerichtet."])
-        XCTAssertEqual(fehlt, [])
-        XCTAssertEqual(sitzung.ziel, .onboarding)
-    }
-
-    /// Ohne Passwort kommt zuerst dieser Schritt, dann der Hinweis (wie im Web).
-    func testKindSetztZuerstSeinPasswort() async {
-        let a = Attrappe()
-        kind(a, passwort: false)
-        await pruefe("onboarding-kind-passwort", schemata: [.hell], erwartet: ["Neues Passwort", "Weiter"], nicht: ["Noch einmal prüfen"]) {
+        await pruefe("onboarding-kind", schemata: [.hell], erwartet: [Onboarding.titel[.stammdaten]!, "Weiter"]) {
             OnboardingBildschirm().environment(a.sitzung())
         }
     }

@@ -13,7 +13,7 @@ import Foundation
 
 enum ZugangsGrund: String, CaseIterable, Sendable {
     case keinePerson = "keine_person"
-    case geloescht, gesperrt, pausiert, unbekannt
+    case geloescht, gesperrt, unbekannt
 
     /// zugangsGrund: was die Datenbank sonst liefert, wird zu "unbekannt" - der Satz bleibt dann allgemein.
     init(wert: String?) {
@@ -24,7 +24,7 @@ enum ZugangsGrund: String, CaseIterable, Sendable {
 enum KeinZugang {
     static let titel = "Kein Zugang mehr"
 
-    /// Was man tun kann - fuer alle Gruende ausser "pausiert" derselbe Weg.
+    /// Was man tun kann - fuer alle Gruende derselbe Weg.
     static let kontakt =
         "Wenn das nicht stimmt oder du wieder einsteigen möchtest, melde dich beim Vorstand."
 
@@ -34,13 +34,7 @@ enum KeinZugang {
         case .keinePerson: "Zu diesem Konto gehört keine Person im Verein."
         case .geloescht: "Dieses Konto wurde gelöscht."
         case .gesperrt: "Der Verein hat deinen Zugang gesperrt."
-        case .pausiert: "Dein Zugang ist im Moment pausiert. Bitte sprich mit deinen Eltern."
         case .unbekannt: "Mit diesem Konto ist im Moment keine Anmeldung möglich."
         }
-    }
-
-    /// Der Kontakt-Satz unter dem Grund; bei "pausiert" entscheiden die Eltern, dann keiner.
-    static func kontakt(_ grund: ZugangsGrund) -> String? {
-        grund == .pausiert ? nil : kontakt
     }
 }

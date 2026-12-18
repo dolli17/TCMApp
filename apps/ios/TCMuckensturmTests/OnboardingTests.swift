@@ -254,42 +254,4 @@ final class OnboardingTests: XCTestCase {
         XCTAssertFalse(Iban.istGueltig(nil))
         XCTAssertEqual(Iban.normalisiert(" de89 3704-0044 "), "DE8937040044")
     }
-
-    // MARK: - Kind wartet auf das Elternteil (TCM-111), dieselben Faelle wie onboarding.test.ts
-
-    func testWartetAufElternteil() {
-        let ida = MeinOnboarding(personId: "ida", minderjaehrig: true, offeneRechtstexte: ["beitragsordnung", "datenschutz", "satzung"])
-        let vorgabe = ["plaetze_buchen", "getraenke", "veranstaltungen"]
-        func wartet(_ o: MeinOnboarding, _ erlaubt: [String], von id: String? = "ida") -> Bool {
-            Onboarding.wartetAufElternteil(o, eigeneId: id, erlaubt: erlaubt)
-        }
-        XCTAssertTrue(wartet(ida, vorgabe))
-        XCTAssertTrue(wartet(ida, []), "Einstellung nicht lesbar")
-        XCTAssertFalse(wartet(ida, vorgabe + ["daten_aendern", "einwilligungen"]))
-        XCTAssertTrue(wartet(ida, ["daten_aendern"]), "Rechtstexte offen, Einwilligungen nicht erlaubt")
-        var ohneTexte = ida
-        ohneTexte.offeneRechtstexte = []
-        XCTAssertFalse(wartet(ohneTexte, ["daten_aendern"]))
-        XCTAssertTrue(wartet(ohneTexte, ["einwilligungen"]), "Abschliessen braucht daten_aendern")
-        var fertig = ida
-        fertig.abgeschlossenAm = "2026-12-15T10:00:00Z"
-        XCTAssertFalse(wartet(fertig, []))
-        var erwachsen = ida
-        erwachsen.minderjaehrig = false
-        XCTAssertFalse(wartet(erwachsen, []))
-        XCTAssertFalse(wartet(ida, [], von: "eva"), "Das Elternteil richtet es ein")
-        XCTAssertFalse(wartet(ida, [], von: nil))
-    }
-
-    /// Das Passwort setzt das Kind selbst, erst danach steht der Hinweis da.
-    func testOffenesPasswortGehtDemWartenVor() {
-        func ida(passwort: Bool) -> MeinOnboarding {
-            MeinOnboarding(
-                personId: "ida", minderjaehrig: true,
-                schritte: Onboarding.onboardingSchritte([("passwort", true, passwort), ("stammdaten", true, false)])
-            )
-        }
-        XCTAssertFalse(OnboardingLogik.zeigtWarten(ida(passwort: false), eigeneId: "ida"))
-        XCTAssertTrue(OnboardingLogik.zeigtWarten(ida(passwort: true), eigeneId: "ida"))
-    }
 }

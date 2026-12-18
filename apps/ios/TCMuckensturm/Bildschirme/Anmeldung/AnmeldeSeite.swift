@@ -394,18 +394,6 @@ enum MittelBild {
         .frame(width: 200, height: 160)
     }
 
-    /// Zwei Personen im hellblauen Kreis und ein Tennisball (Kind wartet auf das Elternteil).
-    static var familie: some View {
-        ZStack {
-            Circle().fill(Farbe.blueSoft).frame(width: 144, height: 144)
-            Image(systemName: "figure.and.child.holdinghands")
-                .font(.system(size: 66, weight: .light))
-                .foregroundStyle(Farbe.blue)
-            ball.offset(x: 62, y: -48)
-        }
-        .frame(width: 200, height: 160)
-    }
-
     /// Blauer Haken im hellblauen Kreis, rundherum Konfetti und ein Tennisball.
     static var freigeschaltet: some View {
         ZStack {

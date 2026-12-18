@@ -14,7 +14,7 @@ final class LeserTests: XCTestCase {
     /// Was ein Leser alles bekommen kann, wenn die Antwort nicht stimmt.
     private let kaputt: [JSONWert?] = [
         nil, .null, .zahl(3), .text("text"), .liste([.zahl(1)]),
-        .objekt(["schritte": .text("kein Array"), "personen": .zahl(5), "mandat": .text("x"), "posten": .wahr(true)]),
+        .objekt(["schritte": .text("kein Array"), "mandat": .text("x"), "posten": .wahr(true)]),
         .liste([.objekt(["id": .zahl(1), "betrag_cent": .text("viel"), "posten": .text("nichts")])]),
     ]
 
@@ -22,7 +22,6 @@ final class LeserTests: XCTestCase {
         let eltern = IchLogik.ichLesen(try beispiel("ich-eltern"))
         XCTAssertTrue(eltern.zugang)
         XCTAssertEqual(eltern.person?.vorname, "Eva")
-        XCTAssertEqual(eltern.personen.map(\.art), ["selbst", "vertretung", "vertretung"])
         XCTAssertFalse(eltern.mitglied)
 
         let theke = IchLogik.ichLesen(try beispiel("ich-theke"))
@@ -38,13 +37,9 @@ final class LeserTests: XCTestCase {
         XCTAssertTrue(vorstand.platzRechte)
 
         let zahler = IchLogik.ichLesen(try beispiel("ich-zahler"))
-        XCTAssertTrue(zahler.personen.contains { $0.art == "zahler" })
-
-        // Ohne das Feld personen (nach TCM-128) liest der Leser alles Uebrige wie bisher.
-        let ohne = IchLogik.ichLesen(Leser.parse(Beispiel.objekt("ich") { $0["personen"] = nil }))
-        XCTAssertEqual(ohne.person?.vorname, "Noah")
-        XCTAssertTrue(ohne.mitglied)
-        XCTAssertEqual(ohne.personen, [])
+        XCTAssertEqual(zahler.rollen, ["platzwart"])
+        XCTAssertTrue(zahler.platzRechte)
+        XCTAssertFalse(zahler.volleRechte)
     }
 
     func testOnboardingUndMandatVorschau() throws {
