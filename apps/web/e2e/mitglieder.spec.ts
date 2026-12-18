@@ -347,7 +347,7 @@ test.describe("Mitgliederverwaltung", () => {
     const adresse = await mitgliedAnlegen(page, nachname);
 
     await page.goto(`${adresse.split("?")[0]}?teil=mitgliedschaft`);
-    const karte = page.locator('section[aria-label="Rollen und Vertretung"]');
+    const karte = page.locator('section[aria-label="Rollen"]');
     // Gesetzt werden volle Rechte hier nicht: liegengebliebene Admin-Rechte
     // stören spätere Läufe (O19).
     await expect(karte.getByLabel("Vorstand")).toBeEnabled();
@@ -899,7 +899,52 @@ test.describe("Mitgliederverwaltung", () => {
     await aufraeumen(page, adresse, nachname);
   });
 
-  test("eine Person eines Antrags ablehnen: der Antrag ist danach erledigt", async ({ page }) => {
+  // TCM-128: Ein Antrag gilt für eine Person. Bei Minderjährigen gehören
+  // Name und Zustimmung einer erziehungsberechtigten Person dazu, die Adresse
+  // für Rückfragen darf die der Eltern sein. Der Antrag wird am Ende
+  // abgelehnt, es entsteht kein Mitglied.
+  test("Antrag für ein Kind: erziehungsberechtigte Person und Adresse der Eltern", async ({ page }) => {
+    const nachname = testName("Kind");
+    const eltern = `${nachname.toLowerCase()}-eltern@example.com`;
+    await leerePostfach(eltern);
+
+    await page.goto("/antrag");
+    await page.getByLabel("Vorname").fill("Klein");
+    await page.getByLabel("Nachname").fill(nachname);
+    // Erwachsene sehen die Felder zur erziehungsberechtigten Person nicht.
+    await expect(page.getByRole("heading", { name: "Erziehungsberechtigte Person" })).toHaveCount(0);
+    await pflichtfelderFuellen(page, "2016-05-04");
+    await expect(page.getByRole("heading", { name: "Erziehungsberechtigte Person" })).toBeVisible();
+    await page.getByLabel("E-Mail für Rückfragen").fill(eltern);
+
+    // Ohne Name und Zustimmung geht der Antrag nicht raus.
+    await page.getByRole("button", { name: "Antrag absenden" }).click();
+    await expect(page.getByText("Bitte gib den Namen einer erziehungsberechtigten Person an.")).toBeVisible();
+    await page.getByLabel("Name", { exact: true }).fill(`Groß ${nachname}`);
+    await page.getByLabel("Die erziehungsberechtigte Person ist mit dem Antrag einverstanden.").check({ force: true });
+    await page.getByRole("button", { name: "Antrag absenden" }).click();
+    await expect(page.getByRole("heading", { name: "Fast geschafft." })).toBeVisible({ timeout: 20_000 });
+    // Der Bestätigungslink geht an die Adresse der Eltern.
+    await antragBestaetigen(page, eltern);
+
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/mitglieder/antraege");
+    const zeile = page.locator('.liste-gruppe[aria-label="Anträge"] li').filter({ hasText: nachname });
+    await zeile.locator("a.listenzeile").click();
+    await page.waitForURL(/[?&]antrag=/);
+    const akte = page.getByRole("region", { name: `Antrag von Klein ${nachname}` });
+    await expect(akte).toContainText("(minderjährig)");
+    await expect(akte).toContainText(`Groß ${nachname}, stimmt zu`);
+    await expect(akte).toContainText(eltern);
+
+    const fenster = page.locator(".antrag-raster");
+    await fenster.getByRole("button", { name: /^Ablehnen/ }).click();
+    await fenster.getByLabel("Grund (nur für die Akte)").fill("Testlauf");
+    await fenster.getByRole("button", { name: "Wirklich ablehnen" }).click();
+    await expect(zeile).toHaveCount(0, { timeout: 20_000 });
+  });
+
+  test("die Person eines Antrags ablehnen: der Antrag ist danach erledigt", async ({ page }) => {
     const nachname = testName("Absage");
     const email = `${nachname.toLowerCase()}@example.com`;
 

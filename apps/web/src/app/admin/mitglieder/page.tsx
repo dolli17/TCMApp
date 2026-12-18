@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  EINLADUNGS_STATUS_TEXT, formatCents, forderungenUebersichtLesen, istOffeneForderung, memberCategory, rollenMarken,
+  EINLADUNGS_STATUS_TEXT, formatCents, forderungenUebersichtLesen, istOffeneForderung, istOffenerAntrag, memberCategory, rollenMarken,
   translateDbError, type MemberCategory,
 } from "@tcm/core";
 import { ladeEinladungsstatus } from "@/lib/einladungen";
@@ -245,7 +245,7 @@ export default async function MitgliederSeite({
   // Die Beitragsarten, die in der Liste vorkommen, in ihrer Reihenfolge
   const arten = beitragsarten.filter((a) => zeilen.some((z) => z.beitragCodes.includes(a.code)));
   const mitgliederAnzahl = zeilen.filter((z) => z.stand === "mitglied").length;
-  const antraege = (antraegeRes.data ?? []).filter((a) => a.offene > 0 && !a.spam).length;
+  const antraege = (antraegeRes.data ?? []).filter(istOffenerAntrag).length;
 
   /** Alle Parameter behalten, einzelne ändern. */
   function link(aenderung: Partial<Record<"art" | "seite" | "sort", string>>): string {

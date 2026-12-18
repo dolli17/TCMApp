@@ -13,14 +13,14 @@ import { Leerzustand } from "@/components/Leerzustand";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
-/** Eine Zeile aus antraege_uebersicht(p_filter). */
+/** Eine Zeile aus antraege_uebersicht(p_filter): ein Antrag, eine Person. */
 export interface AntragZeile {
   antrag_id: string;
   antragsteller: string;
   email: string;
   eingegangen_am: string;
-  personen: number;
-  offene: number;
+  /** Stand der Person (antragsstand). */
+  stand: string;
   spam: boolean;
 }
 
@@ -43,10 +43,11 @@ function kuerzel(name: string): string {
 
 /**
  * Die Anträge in drei Spalten (Board VwAntraege): links die Liste, in der
- * Mitte der gewählte Antrag mit allen Personen, rechts je offene Person
- * „Aufnehmen“ mit Nummer, Eintritt und Beitragsart, darunter Ablehnen; Spam
- * gilt für den ganzen Antrag. Pfeil runter (oder J) springt zum nächsten
- * Antrag.
+ * Mitte der gewählte Antrag mit seiner Person, rechts „Aufnehmen“ mit
+ * Nummer, Eintritt und Beitragsart, darunter Ablehnen und Spam. Ein Antrag
+ * gilt für genau eine Person (TCM-128); bei Minderjährigen steht die
+ * erziehungsberechtigte Person mit ihrer Zustimmung dabei. Pfeil runter
+ * (oder J) springt zum nächsten Antrag.
  */
 export function AntragsAkte({ filter, antraege, akte, beitragsarten, alleArten }: {
   filter: string;
@@ -95,14 +96,14 @@ export function AntragsAkte({ filter, antraege, akte, beitragsarten, alleArten }
               <span className="text">
                 <b className="titel">{a.antragsteller}</b>
                 <small>
-                  {[a.personen > 1 ? `${a.personen} Personen` : null, vorTagen(a.eingegangen_am)].filter(Boolean).join(" · ")}
+                  {vorTagen(a.eingegangen_am)}
                   <span className="sr-only"> · {a.email}</span>
                 </small>
               </span>
               {a.spam ? (
                 <span className="antrag-marke">Spam</span>
-              ) : a.offene > 0 && a.offene < a.personen ? (
-                <span className="antrag-marke gelb">{a.offene} offen</span>
+              ) : a.stand !== "neu" ? (
+                <span className="antrag-marke">{beschriftung(ANTRAGSPERSONENSTAND, a.stand).bezeichnung}</span>
               ) : null}
             </Link>
           </li>
@@ -132,11 +133,16 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, onErled
 }) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
-  const { antrag, personen } = akte;
+  const { antrag, person } = akte;
   const stand = antragsstand(antrag);
-  const antragsteller = personen.find((p) => p.ist_antragsteller) ?? personen[0];
-  const titel = antragsteller ? `${antragsteller.vorname} ${antragsteller.nachname}` : antrag.email;
-  const offen = personen.filter((p) => p.wird_mitglied && p.stand === "neu");
+  const titel = person ? `${person.vorname} ${person.nachname}` : antrag.email;
+  const offen = stand === "offen" && person?.stand === "neu" ? person : null;
+  // Erledigt heißt bei einer Person: aufgenommen oder abgelehnt.
+  const standText =
+    stand === "spam" ? beschriftung(ANTRAGSSTAND, stand).bezeichnung
+      : stand === "erledigt" && person ? beschriftung(ANTRAGSPERSONENSTAND, person.stand).bezeichnung
+        : stand === "erledigt" ? beschriftung(ANTRAGSSTAND, stand).bezeichnung
+          : null;
 
   function spam() {
     starte(async () => {
@@ -156,7 +162,7 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, onErled
             <p>
               Eingegangen am {langDatum(antrag.eingegangen_am)} ·{" "}
               {antrag.bestaetigt_am ? "E-Mail bestätigt" : "E-Mail noch nicht bestätigt"}
-              {stand !== "offen" ? ` · ${beschriftung(ANTRAGSSTAND, stand).bezeichnung}` : ""}
+              {standText ? ` · ${standText}` : ""}
             </p>
           </div>
           <span className="antrag-zaehler">{nummer} von {gesamt}</span>
@@ -164,27 +170,23 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, onErled
 
         {antrag.nachricht && <blockquote className="antrag-nachricht">„{antrag.nachricht}“</blockquote>}
 
-        {personen.map((p) => (
-          <PersonAngaben key={p.id} person={p} beitragsarten={alleArten} />
-        ))}
+        {person && <PersonAngaben person={person} kontakt={antrag.email} beitragsarten={alleArten} />}
       </section>
 
       <aside className="antrag-akte antrag-entscheidung" aria-label="Entscheidung">
         {meldung && <Rueckmeldung bleibt meldung={meldung} />}
-        {stand !== "offen" || offen.length === 0 ? (
+        {!offen ? (
           <>
-            <h2>{beschriftung(ANTRAGSSTAND, stand).bezeichnung}</h2>
+            <h2>{standText ?? beschriftung(ANTRAGSSTAND, stand).bezeichnung}</h2>
             <p className="beschreibung">Für diesen Antrag ist nichts mehr zu entscheiden.</p>
           </>
         ) : (
           <>
-            {offen.map((p) => (
-              <Entscheidung key={p.id} person={p} beitragsarten={beitragsarten} laeuftAussen={laeuft} />
-            ))}
+            <Entscheidung person={offen} beitragsarten={beitragsarten} laeuftAussen={laeuft} />
             <div className="antrag-knoepfe">
               <button data-laden type="button" className="knopf leise" disabled={laeuft} onClick={spam}>
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9l6 6M15 9l-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
-                Ganzer Antrag ist Spam
+                Antrag ist Spam
               </button>
             </div>
             <p className="tasten" aria-hidden="true"><kbd>↓</kbd> Nächster Antrag</p>
@@ -195,17 +197,19 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, onErled
   );
 }
 
-function PersonAngaben({ person: p, beitragsarten }: { person: AntragAktePerson; beitragsarten: Beitragsart[] }) {
+/**
+ * Die Angaben der Person. Die Kontaktadresse des Antrags steht nur dabei,
+ * wenn sie nicht die eigene der Person ist (bei Minderjährigen oft die der
+ * Eltern).
+ */
+function PersonAngaben({ person: p, kontakt, beitragsarten }: {
+  person: AntragAktePerson;
+  kontakt: string;
+  beitragsarten: Beitragsart[];
+}) {
   const anschrift = [p.strasse, [p.plz, p.ort].filter(Boolean).join(" ")].filter(Boolean).join(", ");
-  const stand = beschriftung(ANTRAGSPERSONENSTAND, p.stand);
   return (
     <>
-      <h3>
-        {p.vorname} {p.nachname}
-        {p.ist_antragsteller ? " · stellt den Antrag" : ""}
-        {!p.wird_mitglied ? " · wird nicht Mitglied" : ""}{" "}
-        {p.wird_mitglied && <span className={`antrag-marke ${stand.ton === "gelb" ? "gelb" : ""}`}>{stand.bezeichnung}</span>}
-      </h3>
       {p.moegliches_duplikat && (
         <div className="hinweis">
           Diese Person gibt es womöglich schon:{" "}
@@ -226,21 +230,29 @@ function PersonAngaben({ person: p, beitragsarten }: { person: AntragAktePerson;
         </div>
         {p.geschlecht && <div><dt>Geschlecht</dt><dd>{GESCHLECHT[p.geschlecht] ?? p.geschlecht}</dd></div>}
         <div><dt>E-Mail</dt><dd>{p.email ?? "—"}</dd></div>
+        {kontakt && kontakt !== p.email && <div><dt>Kontakt</dt><dd>{kontakt}</dd></div>}
         <div><dt>Mobil</dt><dd>{p.mobil ?? p.telefon ?? "—"}</dd></div>
         <div><dt>Adresse</dt><dd>{anschrift || "—"}</dd></div>
-        {p.wird_mitglied && (
+        {p.erziehungsberechtigt_name && (
           <div>
-            <dt>Gewünschte Beitragsart</dt>
-            <dd>{beitragsarten.find((b) => b.id === p.gewuenschte_beitragsart_id)?.name ?? "keine Angabe"}</dd>
+            <dt>Erziehungsberechtigt</dt>
+            <dd>
+              {p.erziehungsberechtigt_name}
+              {p.erziehungsberechtigt_zugestimmt_am ? `, stimmt zu (${datum(p.erziehungsberechtigt_zugestimmt_am)})` : ""}
+            </dd>
           </div>
         )}
+        <div>
+          <dt>Gewünschte Beitragsart</dt>
+          <dd>{beitragsarten.find((b) => b.id === p.gewuenschte_beitragsart_id)?.name ?? "keine Angabe"}</dd>
+        </div>
         {p.hinweis && <div><dt>Hinweis</dt><dd>{p.hinweis}</dd></div>}
       </dl>
     </>
   );
 }
 
-/** Aufnehmen oder ablehnen, für eine Person des Antrags. */
+/** Aufnehmen oder ablehnen, für die Person des Antrags. */
 function Entscheidung({ person: p, beitragsarten, laeuftAussen }: {
   person: AntragAktePerson;
   beitragsarten: Beitragsart[];

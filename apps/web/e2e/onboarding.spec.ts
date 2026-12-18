@@ -2,19 +2,16 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   LK_FELD_FEHLER,
   LK_FELD_LABEL,
-  ONBOARDING_ELTERNTEIL_NOCH_OFFEN,
-  ONBOARDING_ELTERNTEIL_TITEL,
   ONBOARDING_SCHRITT_TITEL as TITEL,
 } from "@tcm/core";
-import { anmelden, NUTZER, PERSON_ID } from "./hilfen";
-import { istLokalerStack, sqlLokal } from "./lokale-db";
+import { anmelden, NUTZER } from "./hilfen";
 
 /**
  * Pflicht-Onboarding nach dem ersten Login.
  *
  * Nora Neu (NUTZER.neu) setzt das globalSetup vor jedem Lauf zurück
- * (onboarding-zuruecksetzen.ts). Ein minderjähriges Konto mit offenem
- * Onboarding hat der Seed nicht mehr.
+ * (onboarding-zuruecksetzen.ts). Ida (NUTZER.kind_neu) ist minderjährig und
+ * hat ihr Onboarding offen; die Tests mit ihr ändern nichts.
  */
 
 test.describe.configure({ mode: "serial" });
@@ -158,69 +155,19 @@ test.describe("Onboarding", () => {
     await expect(page.getByText(/Überweisung/)).toHaveCount(0);
   });
 
-  // TCM-111: Ida ist minderjährig, hat einen eigenen Zugang und ein offenes
-  // Onboarding, Eva vertritt sie. Ihre Daten darf sie nicht selbst ändern
-  // (minderjaehrige.erlaubt ohne daten_aendern). Früher stand hier das
-  // Formular „Deine Daten“, und jedes Absenden endete mit „Deine Daten ändert
-  // dein Elternteil.“ Der Test ändert nichts an Ida.
-  test("Kind Ida: Hinweis statt Formular, Abmelden und Noch einmal prüfen", async ({ page }) => {
+  // TCM-128: Ein Kind richtet sein Konto selbst ein, wie alle. Früher stand
+  // hier „Dein Elternteil richtet dein Konto ein“ (TCM-111). Der Test sieht
+  // nur den ersten Schritt an und ändert nichts an Ida.
+  test("Kind Ida: dasselbe Onboarding wie alle, ohne Hinweis aufs Elternteil", async ({ page }) => {
     await anmelden(page, NUTZER.kind_neu);
     await expect(page).toHaveURL(/\/onboarding/);
-    const titel = page.getByRole("heading", { level: 1, name: `${ONBOARDING_ELTERNTEIL_TITEL}.` });
-    await expect(titel).toBeVisible({ timeout: 20_000 });
-    await expect(titel).toHaveCSS("font-family", /Space Grotesk/);
-    await expect(page.getByText(/unter Familie an/)).toBeVisible();
-    // Kein Formular und kein Fortschritt, auch nicht mit Schritt in der Adresse.
-    await expect(page.getByLabel("Vorname")).toHaveCount(0);
-    await expect(page.locator(".onboarding-schritte")).toHaveCount(0);
-    await page.goto("/onboarding?schritt=stammdaten");
-    await expect(titel).toBeVisible();
-    await expect(page).toHaveURL(/\/onboarding$/);
-    await expect(page.getByLabel("Vorname")).toHaveCount(0);
-    // Die übrige App bleibt gesperrt.
+    await schritt(page, TITEL.stammdaten);
+    await expect(page.getByLabel("Vorname")).toHaveValue("Ida");
+    await expect(page.getByText(/Elternteil richtet/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Noch einmal prüfen" })).toHaveCount(0);
+    // Die übrige App bleibt gesperrt, bis das Onboarding fertig ist.
     await page.goto("/plan");
     await expect(page).toHaveURL(/\/onboarding/);
-
-    // Noch einmal prüfen: Eva ist noch nicht fertig, Ida bleibt hier.
-    await page.getByRole("button", { name: "Noch einmal prüfen" }).click();
-    await expect(page.getByRole("status").filter({ hasText: ONBOARDING_ELTERNTEIL_NOCH_OFFEN })).toBeVisible();
-    await expect(titel).toBeVisible();
-
-    // Abmelden führt zur Anmeldung.
-    await page.getByRole("button", { name: "Abmelden" }).click();
-    await expect(page).toHaveURL(/\/login/);
-  });
-
-  // TCM-111, Prüfung zu PR #284: Steht ein Schritt in der Adresse, der nach
-  // dem Abschluss erreichbar ist (tennis, einwilligungen, einstellungen),
-  // führte „Noch einmal prüfen“ nach dem Abschluss durch das Elternteil in
-  // diesen Schritt statt in die App. Der Test schließt nur Idas Onboarding
-  // per psql ab und öffnet es danach wieder.
-  test.describe("Kind Ida: Elternteil ist fertig", () => {
-    test.skip(!istLokalerStack(), "setzt Idas Onboarding per psql, nur gegen den lokalen Stack");
-    const IDA = PERSON_ID.kind_neu;
-    test.afterEach(() =>
-      sqlLokal(
-        `update public.personen set onboarding_abgeschlossen_am = null where id = '${IDA}';`,
-        "Idas Onboarding ließ sich nicht wieder öffnen",
-      ),
-    );
-
-    test("Noch einmal prüfen führt in die App, auch mit Schritt in der Adresse", async ({ page }) => {
-      await anmelden(page, NUTZER.kind_neu);
-      await page.goto("/onboarding?schritt=tennis");
-      const titel = page.getByRole("heading", { level: 1, name: `${ONBOARDING_ELTERNTEIL_TITEL}.` });
-      await expect(titel).toBeVisible({ timeout: 20_000 });
-
-      // Eva schließt ab (hier per psql).
-      sqlLokal(
-        `update public.personen set onboarding_abgeschlossen_am = now() where id = '${IDA}';`,
-        "Idas Onboarding ließ sich nicht abschließen",
-      );
-      await page.getByRole("button", { name: "Noch einmal prüfen" }).click();
-      await expect(page.getByRole("heading", { level: 1, name: "Hallo, Ida" })).toBeVisible({ timeout: 20_000 });
-      await expect(page).not.toHaveURL(/\/onboarding/);
-    });
   });
 
   test("Bestand: mitglied@ sieht kein Onboarding", async ({ page }) => {

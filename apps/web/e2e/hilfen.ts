@@ -16,14 +16,14 @@ export const PASSWORT = process.env.DEV_PASSWORD || "tcm-lokal-2026";
  *
  *   admin       Adam Admin, App Admin (volle Rechte)
  *   vorstand    Vera Vorstand, Vorstand (volle Rechte)
- *   platzwart   Paul Platzwart, Platzrechte; zahlt für Pia, ohne sie zu vertreten
+ *   platzwart   Paul Platzwart, Platzrechte; zahlt für Pia
  *   mitglied    Anna Aufschlag, Mitglied ohne Rolle
  *   bernd       Bernd Block, gekündigt zum Jahresende, Rückläufer
  *   clara       Clara Cross, ohne Mandat
- *   eltern      Eva Elternteil, kein Mitglied, vertritt Kai und Lina
+ *   eltern      Eva Elternteil, kein Mitglied, zahlt für Kai und Lina
  *   kind        Kai Elternteil, minderjährig, mit eigenem Zugang
  *   neu         Nora Neu, Onboarding offen
- *   kind_neu    Ida Elternteil, minderjährig, Onboarding offen, vertreten von Eva
+ *   kind_neu    Ida Elternteil, minderjährig, mit eigenem Zugang, Onboarding offen
  *   ausgetreten Otto Ausgetreten, Mitgliedschaft beendet, Zugang bleibt
  *   gesperrt    Gerd Gesperrt, vom Vorstand gesperrt
  *   widerruf    Wanda Widerruf, Mitglied, ihr Mandat ist widerrufen (IBAN-Ende 0015)

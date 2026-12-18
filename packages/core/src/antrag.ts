@@ -47,11 +47,11 @@ export type AntragPersonFeld = (typeof ANTRAG_PERSON_FELDER)[number];
 /** Die Person in p_daten. Leere Texte fehlen. */
 export type AntragPerson = { [F in AntragPersonFeld]?: string };
 
-/** Die erziehungsberechtigte Person, nur bei Minderjährigen. */
-export interface AntragErziehungsberechtigt {
+/** Die erziehungsberechtigte Person, nur bei Minderjährigen. Typen statt Schnittstellen: p_daten geht als Json an die RPC. */
+export type AntragErziehungsberechtigt = {
   name: string;
   zustimmung: true;
-}
+};
 
 /** p_daten für antrag_beginnen. */
 export interface AntragEingabe {
@@ -62,10 +62,10 @@ export interface AntragEingabe {
 }
 
 /** p_daten für antrag_aus_konto: die angemeldete Person wird selbst Mitglied. */
-export interface AntragAusKontoEingabe {
+export type AntragAusKontoEingabe = {
   nachricht?: string;
   erziehungsberechtigt?: AntragErziehungsberechtigt;
-}
+};
 
 /** Die Person, wie das Formular sie hält: Texte dürfen leer sein. */
 export type AntragFormularPerson = { [F in AntragPersonFeld]?: string | null };

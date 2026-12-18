@@ -18,13 +18,14 @@ function neuLaden() {
 }
 
 /**
- * Eine Person eines Antrags aufnehmen (antragsperson_annehmen).
+ * Die Person eines Antrags aufnehmen (antragsperson_annehmen).
  *
- * Die Datenbank legt Person (oder nimmt die gewählte bestehende), Mitgliedschaft,
- * Beitragsart, Vertretung und Einwilligungen in einer Transaktion an. Danach
- * lädt der Anmeldedienst ein, wen die Datenbank nennt (einladen) – das ist
- * ein eigener Schritt: Scheitert die Einladung, bleibt die Aufnahme bestehen,
- * und die Meldung sagt es. Einladen lässt sich dann in der Akte.
+ * Die Datenbank legt Person (oder nimmt die gewählte bestehende),
+ * Mitgliedschaft, Beitragsart und Einwilligungen in einer Transaktion an.
+ * Hat die Person eine E-Mail-Adresse und noch keinen Zugang (einladen), lädt
+ * der Anmeldedienst sie danach ein – das ist ein eigener Schritt: Scheitert
+ * die Einladung, bleibt die Aufnahme bestehen, und die Meldung sagt es.
+ * Einladen lässt sich dann in der Akte.
  *
  * „Später festlegen“ heißt: keine Beitragsart (beitragsart_id: null), nicht
  * der Wunsch aus dem Antrag.
@@ -48,8 +49,8 @@ export async function antragspersonAnnehmen(formData: FormData): Promise<Antrags
   const zeile = data?.[0];
   const teile = [zeile?.nummer ? `Aufgenommen mit Nummer ${zeile.nummer}.` : "Aufgenommen."];
   const einladen = einladenNachAnnahme(data);
-  if (einladen.length > 0) {
-    const e = await anmeldedienst({ aktion: "einladen", personIds: einladen });
+  if (einladen) {
+    const e = await anmeldedienst({ aktion: "einladen", personIds: [einladen] });
     teile.push(e.ok ? e.meldung : `Die Einladung ist nicht raus: ${e.meldung}`);
   }
 

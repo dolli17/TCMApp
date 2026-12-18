@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
-import { berlinDay, formatCents, type Database } from "@tcm/core";
+import { berlinDay, formatCents, minderjaehrigAm, type Database } from "@tcm/core";
 import { antragAusKontoStellen, antragEinreichen } from "@/app/antrag/aktionen";
 import { KapselFeld } from "@/components/KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
@@ -12,10 +12,12 @@ import { Rueckmeldung } from "@/components/Rueckmeldung";
 export type FormularOption = Database["public"]["Functions"]["antrag_optionen"]["Returns"][number];
 
 /**
- * Aufnahmeantrag.
+ * Aufnahmeantrag für eine Person (TCM-128).
  *
  * Dieselben Mindestdaten wie beim Anlegen durch den Vorstand, dazu die
- * gewünschte Beitragsart und eine Nachricht. Erziehungsberechtigte,
+ * gewünschte Beitragsart und eine Nachricht. Bei Minderjährigen gehören Name
+ * und Zustimmung einer erziehungsberechtigten Person dazu; die E-Mail-Adresse
+ * für Rückfragen darf dann die der Eltern sein, eine eigene ist freiwillig.
  * Notfallkontakt, Einwilligungen und das Lastschriftmandat kommen erst nach
  * der Aufnahme im Onboarding. Je länger das Formular, desto mehr Leute brechen
  * ab – und desto mehr Daten liegen bei uns, bevor überhaupt feststeht, ob
@@ -23,13 +25,17 @@ export type FormularOption = Database["public"]["Functions"]["antrag_optionen"][
  */
 /**
  * Die Pflichtfelder und was am Feld steht, wenn eines fehlt oder nicht passt.
- * Die Reihenfolge ist die im Formular: der Fokus springt aufs erste.
+ * Die Reihenfolge ist die im Formular: der Fokus springt aufs erste. Felder,
+ * die das Formular gerade nicht zeigt (die erziehungsberechtigte Person bei
+ * Erwachsenen), fallen weg.
  */
 const PFLICHT: { name: string; leer: string }[] = [
   { name: "vorname", leer: "Bitte gib deinen Vornamen an." },
   { name: "nachname", leer: "Bitte gib deinen Nachnamen an." },
   { name: "geburtsdatum", leer: "Bitte gib deinen Geburtstag an." },
   { name: "geschlecht", leer: "Bitte wähle eine Angabe." },
+  { name: "erziehungsberechtigt_name", leer: "Bitte gib den Namen einer erziehungsberechtigten Person an." },
+  { name: "erziehungsberechtigt_zustimmung", leer: "Ohne diese Zustimmung können wir den Antrag nicht annehmen." },
   { name: "email", leer: "Ohne E-Mail-Adresse können wir dir nicht antworten." },
   { name: "mobil", leer: "Bitte gib eine Telefonnummer an." },
   { name: "strasse", leer: "Bitte gib Straße und Hausnummer an." },
@@ -47,6 +53,10 @@ function pruefe(form: HTMLFormElement): Record<string, string> {
       if (!feld.value) fehler[f.name] = f.leer;
       continue;
     }
+    if (feld instanceof HTMLInputElement && feld.type === "checkbox") {
+      if (!feld.checked) fehler[f.name] = f.leer;
+      continue;
+    }
     if (!feld.value.trim()) fehler[f.name] = f.leer;
     else if (f.name === "email" && feld.validity.typeMismatch) {
       fehler[f.name] = "Diese E-Mail-Adresse stimmt nicht – bitte prüfen, etwa name@beispiel.de.";
@@ -62,6 +72,9 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [fehler, setFehler] = useState<Record<string, string>>({});
   const [laeuft, starte] = useTransition();
+  // Bei Minderjährigen erscheinen die Felder zur erziehungsberechtigten
+  // Person; ob sie nötig sind, entscheidet am Ende die Datenbank.
+  const [minderjaehrig, setMinderjaehrig] = useState(false);
 
   const beitragsarten = optionen;
 
@@ -94,7 +107,9 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
   // Ist ein Fehler einmal angezeigt, verschwindet er, sobald das Feld passt -
   // nicht erst beim nächsten Absenden.
   function nachpruefen(e: FormEvent<HTMLFormElement>) {
-    const name = (e.target as HTMLInputElement).name;
+    const feld = e.target as HTMLInputElement;
+    const name = feld.name;
+    if (name === "geburtsdatum") setMinderjaehrig(minderjaehrigAm(feld.value, berlinDay(new Date())));
     if (!fehler[name]) return;
     const neu = pruefe(e.currentTarget);
     setFehler((alt) => {
@@ -180,15 +195,53 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
         </div>
       </div>
 
+      {minderjaehrig && (
+        <>
+          <h2 className="gruppen-kopf">Erziehungsberechtigte Person</h2>
+          <div className="formraster">
+            <div className="feld">
+              <label>
+                <span>Name</span>
+                <input {...pflicht("erziehungsberechtigt_name")} autoComplete="off" />
+              </label>
+              {fehlerText("erziehungsberechtigt_name")}
+            </div>
+            <div className="feld">
+              <label className="schalter">
+                <input
+                  type="checkbox"
+                  value="ja"
+                  {...pflicht("erziehungsberechtigt_zustimmung")}
+                />
+                <span>Die erziehungsberechtigte Person ist mit dem Antrag einverstanden.</span>
+              </label>
+              {fehlerText("erziehungsberechtigt_zustimmung")}
+            </div>
+          </div>
+        </>
+      )}
+
       <h2 className="gruppen-kopf">So erreichen wir dich</h2>
       <div className="formraster">
         <div className="feld">
           <label>
-            <span>E-Mail</span>
+            <span>{minderjaehrig ? "E-Mail für Rückfragen" : "E-Mail"}</span>
             <input type="email" {...pflicht("email")} autoComplete="email" />
           </label>
+          {minderjaehrig && (
+            <span className="feldhinweis">Gern die Adresse der Eltern. Dorthin geht der Bestätigungslink.</span>
+          )}
           {fehlerText("email")}
         </div>
+        {minderjaehrig && (
+          <div className="feld">
+            <label>
+              <span>Eigene E-Mail (freiwillig)</span>
+              <input type="email" name="eigene_email" autoComplete="off" />
+            </label>
+            <span className="feldhinweis">Mit eigener Adresse bekommt die Person nach der Aufnahme einen eigenen Zugang zur App.</span>
+          </div>
+        )}
         <div className="feld">
           <label>
             <span>Telefon</span>
@@ -279,11 +332,14 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
 /**
  * Antrag aus dem Konto (antrag_aus_konto): wer angemeldet ist, stellt ihn für
  * sich selbst und ohne Bestätigungsmail. Name, Anschrift und Geburtsdatum
- * kennt der Verein schon.
+ * kennt der Verein schon. Minderjährige nennen die erziehungsberechtigte
+ * Person, die zustimmt.
  */
-export function AntragAusKonto() {
+export function AntragAusKonto({ minderjaehrig }: { minderjaehrig: boolean }) {
   const router = useRouter();
   const [nachricht, setNachricht] = useState("");
+  const [erziehungsberechtigt, setErziehungsberechtigt] = useState("");
+  const [zustimmung, setZustimmung] = useState(false);
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
 
@@ -291,7 +347,10 @@ export function AntragAusKonto() {
     e.preventDefault();
     setMeldung(null);
     starte(async () => {
-      const ergebnis = await antragAusKontoStellen(nachricht);
+      const ergebnis = await antragAusKontoStellen({
+        nachricht,
+        erziehungsberechtigt: minderjaehrig ? { name: erziehungsberechtigt, zustimmung } : null,
+      });
       setMeldung({ ok: ergebnis.ok, text: ergebnis.meldung });
       if (ergebnis.ok) router.refresh();
     });
@@ -299,6 +358,18 @@ export function AntragAusKonto() {
 
   return (
     <form className="kasten-felder antrag-formular" onSubmit={absenden}>
+      {minderjaehrig && (
+        <div className="formraster">
+          <label>
+            <span>Name der erziehungsberechtigten Person</span>
+            <input value={erziehungsberechtigt} onChange={(e) => setErziehungsberechtigt(e.target.value)} required />
+          </label>
+          <label className="schalter">
+            <input type="checkbox" checked={zustimmung} onChange={(e) => setZustimmung(e.target.checked)} />
+            <span>Die erziehungsberechtigte Person ist mit dem Antrag einverstanden.</span>
+          </label>
+        </div>
+      )}
       <div className="formraster">
         <label>
           <span>Nachricht an den Vorstand (freiwillig)</span>

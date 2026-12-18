@@ -502,7 +502,7 @@ function Mandat({
   if (!v.volljaehrig) {
     return (
       <div className="hinweis">
-        Das Mandat erteilt ein Elternteil. Bitte melde dich mit dem Zugang deiner Eltern an oder wende dich an den Vorstand.
+        Das Mandat erteilt ein Elternteil. Bitte wende dich an den Vorstand.
       </div>
     );
   }

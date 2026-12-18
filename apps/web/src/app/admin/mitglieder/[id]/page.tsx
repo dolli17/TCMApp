@@ -20,13 +20,13 @@ import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { BankUndMandatKarte } from "@/components/BankUndMandatKarte";
 import { BeitragsartenKarte } from "@/components/BeitragsartenKarte";
 import { GefahrenzoneKarte } from "@/components/GefahrenzoneKarte";
+import { RollenKarte } from "@/components/RollenKarte";
 import { LoginKarte } from "@/components/LoginKarte";
 import { ladeAnmeldungStand, ladeEinladungsstatus } from "@/lib/einladungen";
 import { MitgliedschaftsKarte } from "@/components/MitgliedschaftsKarte";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Stammdatenkarte, type Feld } from "@/components/Stammdatenkarte";
-import { ZugehoerigkeitKarte } from "@/components/ZugehoerigkeitKarte";
 import { MITGLIED_HERKUNFT, MitgliedAkte, VERLAUF_REITER, type MitgliedTeil, type VerlaufReiter } from "@/components/MitgliedAkte";
 import { ladeBeitragsarten } from "@/lib/beitragsarten";
 import { stammdatenSpeichern } from "./aktionen";
@@ -221,7 +221,7 @@ export default async function MitgliedSeite({
           />
           <Stammdatenkarte
             titel="Notfallkontakt"
-            text="Wen rufen wir an, wenn auf der Anlage etwas passiert? Wer ein Kind vertritt, steht unter Mitgliedschaft."
+            text="Wen rufen wir an, wenn auf der Anlage etwas passiert?"
             felder={notfallfelder}
             versteckt={versteckt}
             aktion={stammdatenSpeichern}
@@ -245,16 +245,13 @@ export default async function MitgliedSeite({
             verzeichnis={verzeichnis}
           />
 
-          <ZugehoerigkeitKarte
+          <RollenKarte
             mitgliedId={id}
             vorname={m.vorname}
             hatLogin={Boolean(m.auth_user_id)}
             rollen={rollen}
             einzigeVolleRechte={andereMitVollenRechten.size === 0}
             selbst={istSelbst}
-            minderjaehrig={akte.minderjaehrig}
-            vertretungen={akte.vertretungen.filter((v) => v.gueltig)}
-            verzeichnis={verzeichnis}
           />
 
           {akte.mitgliedschaften.length > 1 && (

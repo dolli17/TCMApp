@@ -126,13 +126,13 @@ test.describe("Lesbarkeit und Bedienung (TCM-90)", () => {
   });
 
   test("Personensuche: die Trefferliste steht unter dem Suchfeld", async ({ page }) => {
-    // Früher in den Mannschaften, die entfallen; die Suche steht jetzt in der
-    // Akte eines Kindes beim Vertreter. Es wird nichts gespeichert.
+    // Früher in den Mannschaften, dann beim Vertreter (bis TCM-128); die Suche
+    // steht jetzt beim Zahler der Mitgliedschaft. Es wird nichts gespeichert.
     await anmelden(page, NUTZER.admin);
-    await page.goto(`/admin/mitglieder/${PERSON_ID.kind}?teil=mitgliedschaft`);
-    const karte = page.getByRole("region", { name: "Rollen und Vertretung" });
-    await karte.getByRole("button", { name: /^Vertreter (wechseln|eintragen)$/ }).click();
-    const feld = karte.getByLabel("Vertreter", { exact: true });
+    await page.goto(`/admin/mitglieder/${PERSON_ID.clara}?teil=mitgliedschaft`);
+    const karte = page.locator('section[aria-label="Mitgliedschaft"]');
+    await karte.getByRole("button", { name: "Zahler eintragen" }).click();
+    const feld = karte.getByLabel("Zahler", { exact: true });
     await feld.fill("Xyzniemand");
     const liste = karte.getByRole("listbox", { name: "Gefundene Mitglieder" });
     await expect(liste).toContainText("Niemand gefunden");

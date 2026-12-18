@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   summeFuerStand,
-  adminTodos, beitraegeVorschauLesen, forderungAkteLesen, forderungenUebersichtLesen, isoDateLabel,
+  adminTodos, beitraegeVorschauLesen, forderungAkteLesen, forderungenUebersichtLesen, isoDateLabel, istOffenerAntrag,
   klaerungenLesen, memberCategory, ohneMandatLesen, personFinanzenLesen, type AdminTodoInput, type GeldAufgabenInput,
 } from "./admin";
 import { kasseTodos } from "./einzug";
@@ -266,16 +266,25 @@ describe("Aufgaben des Geldwegs (kasseTodos)", () => {
   });
 });
 
+describe("istOffenerAntrag", () => {
+  it("nur unentschieden und kein Spam", () => {
+    expect(istOffenerAntrag({ stand: "neu", spam: false })).toBe(true);
+    expect(istOffenerAntrag({ stand: "neu", spam: true })).toBe(false);
+    expect(istOffenerAntrag({ stand: "angenommen", spam: false })).toBe(false);
+    expect(istOffenerAntrag({ stand: "abgelehnt", spam: false })).toBe(false);
+  });
+});
+
 describe("adminTodos", () => {
   const admin = (e: Partial<AdminTodoInput>) => adminTodos({ ...leer, antraege: [], ...e });
 
   it("Mitgliedsanträge zuerst, mit dem Alter des ältesten", () => {
     const t = admin({
       antraege: [
-        { eingegangen_am: "2026-12-03T10:00:00+00:00", offene: 2, spam: false },
-        { eingegangen_am: "2026-12-08T22:30:00+00:00", offene: 1, spam: false },
-        { eingegangen_am: "2026-11-01T10:00:00+00:00", offene: 0, spam: false },
-        { eingegangen_am: "2026-10-01T10:00:00+00:00", offene: 1, spam: true },
+        { eingegangen_am: "2026-12-03T10:00:00+00:00", stand: "neu", spam: false },
+        { eingegangen_am: "2026-12-08T22:30:00+00:00", stand: "neu", spam: false },
+        { eingegangen_am: "2026-11-01T10:00:00+00:00", stand: "angenommen", spam: false },
+        { eingegangen_am: "2026-10-01T10:00:00+00:00", stand: "neu", spam: true },
       ],
       klaerungen: [{ id: "r", zahler: "Bernd Block", betrag_cent: 2850 }],
     });
@@ -288,9 +297,9 @@ describe("adminTodos", () => {
   });
 
   it("ein Antrag von heute (Berliner Tag)", () => {
-    const [t] = admin({ antraege: [{ eingegangen_am: "2026-12-08T23:30:00+00:00", offene: 1, spam: false }] });
+    const [t] = admin({ antraege: [{ eingegangen_am: "2026-12-08T23:30:00+00:00", stand: "neu", spam: false }] });
     expect([t!.title, t!.text]).toEqual(["1 Mitgliedsantrag", "Der älteste ist von heute."]);
-    expect(admin({ antraege: [{ eingegangen_am: "2026-12-08", offene: 1, spam: false }] })[0]!.text).toBe("Ältester seit 1 Tag offen");
+    expect(admin({ antraege: [{ eingegangen_am: "2026-12-08", stand: "neu", spam: false }] })[0]!.text).toBe("Ältester seit 1 Tag offen");
   });
 
   it("dieselben Aufgaben des Geldwegs wie in der Kasse, ohne Marke", () => {
