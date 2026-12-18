@@ -281,8 +281,9 @@ begin
     'Eine Einstellung dazu gibt es nicht');
 
   perform set_config('role', 'postgres', true);
-  perform tests.act_as(k.auth_id);
+  perform tests.als(k.auth_id);
   return next lives_ok('select private.pruefe_mitglied()', 'Sie handelt im Verein');
+  perform tests.act_as(k.auth_id);
   return next lives_ok($q$select public.person_aendern('{"ort": "Neustadt"}'::jsonb)$q$, 'ändert ihre Daten');
   return next lives_ok($q$select public.rechtstexte_zustimmen(array['t_satzung', 't_datenschutz'])$q$,
     'stimmt den Rechtstexten zu');

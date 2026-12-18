@@ -420,12 +420,13 @@ end; $f$;
 /** Protokolleinträge zur Antragszeile der Person, entstanden vor ihrer Verknüpfung, enthalten keinen Namen mehr. */
 create or replace function tests.test_konto_loeschen_protokoll_antrag()
 returns setof text language plpgsql as $f$
-declare vs record; v_antrag uuid; v_person uuid;
+declare vs record; v_antrag uuid; v_zeile uuid; v_person uuid;
 begin
   select * into vs from tests.person('Vorstand', 'vorstand') limit 1;
   v_antrag := tests.antrag_bestaetigt(tests.antrag_erwachsen('Annalena', 'annalena@example.com'));
+  v_zeile := tests.antragszeile(v_antrag);
   perform tests.act_as(vs.auth_id);
-  perform public.antragsperson_annehmen(tests.antragszeile(v_antrag));
+  perform public.antragsperson_annehmen(v_zeile);
   perform set_config('role', 'postgres', true);
   v_person := (select antragsteller_id from public.mitgliedsantraege where id = v_antrag);
   return next ok((select count(*) from public.protokoll

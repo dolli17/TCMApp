@@ -127,7 +127,7 @@ end; $f$;
 create or replace function tests.test_antrag_minderjaehrig()
 returns setof text language plpgsql as $f$
 declare
-  v record; v_kind jsonb := tests.antrag_kind('Karl'); v_antrag uuid; v_erg record; z uuid; v_zeile public.antragspersonen;
+  v record; v_kind jsonb := tests.antrag_kind('Karl'); v_antrag uuid; v_klara uuid; v_erg record; z uuid; v_zeile public.antragspersonen;
   v_fast jsonb := tests.antrag_kind('Fast')
                   || jsonb_build_object('geburtsdatum', (private.heute() - interval '18 years')::date + 1);
 begin
@@ -177,6 +177,7 @@ begin
   -- Mit beidem angenommen. Die Kontaktadresse ist die der Eltern, die Person
   -- selbst hat keine.
   v_antrag := tests.antrag_bestaetigt(v_kind, 'Eltern-M@example.com');
+  v_klara := tests.antrag_bestaetigt(tests.antrag_kind('Klara') || '{"email": "klara-m@example.com"}'::jsonb);
   z := tests.antragszeile(v_antrag);
   select * into v_zeile from public.antragspersonen where id = z;
   return next is(v_zeile.erziehungsberechtigt_name, 'Erna Antrag', 'Der Name der erziehungsberechtigten Person steht am Antrag');
@@ -201,13 +202,12 @@ begin
   return next is((select count(*)::integer from public.personen where email = 'eltern-m@example.com'), 0,
     'Zur Kontaktadresse entsteht keine Person');
 
-  -- Mit eigener Adresse wird auch ein Kind eingeladen.
-  v_antrag := tests.antrag_bestaetigt(tests.antrag_kind('Klara') || '{"email": "klara-m@example.com"}'::jsonb);
-  return next is((select email::text from public.mitgliedsantraege where id = v_antrag), 'klara-m@example.com',
-    'Ohne Kontaktadresse gilt die eigene Adresse des Kindes');
+  -- Mit eigener Adresse wird auch eine minderjährige Person eingeladen.
+  return next is((select email::text from public.mitgliedsantraege where id = v_klara), 'klara-m@example.com',
+    'Ohne Kontaktadresse gilt die eigene Adresse der Person');
+  z := tests.antragszeile(v_klara);
   perform tests.act_as(v.auth_id);
-  select * into v_erg from public.antragsperson_annehmen(
-    (select id from public.antragspersonen where antrag_id = v_antrag));
+  select * into v_erg from public.antragsperson_annehmen(z);
   perform set_config('role', 'postgres', true);
   return next is(v_erg.einladen, true, 'einladen nennt auch eine minderjährige Person mit eigener Adresse');
 end; $f$;
@@ -662,7 +662,7 @@ end; $f$;
 -- ---------------------------------------------------------------------------
 create or replace function tests.test_antrag_aus_konto()
 returns setof text language plpgsql as $f$
-declare a record; m record; vs record; v_antrag uuid; v_erg record;
+declare a record; m record; vs record; v_antrag uuid; v_zeile uuid; v_erg record;
 begin
   select * into vs from tests.person('Vorstand', 'vorstand') limit 1;
   select * into m from tests.person('Mitglied') limit 1;
@@ -685,8 +685,9 @@ begin
   return next is((select row(bestaetigt_am is not null, antragsteller_id)::text from public.mitgliedsantraege where id = v_antrag),
     row(true, a.person_id)::text, 'Aus dem Konto ist der Antrag gleich bestätigt und gehört zur Person');
 
+  v_zeile := tests.antragszeile(v_antrag);
   perform tests.act_as(vs.auth_id);
-  select * into v_erg from public.antragsperson_annehmen(tests.antragszeile(v_antrag));
+  select * into v_erg from public.antragsperson_annehmen(v_zeile);
   perform set_config('role', 'postgres', true);
   return next is(v_erg.person_id, a.person_id, 'Angenommen wird dieselbe Person');
   return next is((select count(*)::integer from public.mitgliedschaften where person_id = a.person_id), 2,

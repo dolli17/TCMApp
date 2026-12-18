@@ -273,13 +273,13 @@ end; $f$;
 /** Pflichtpunkt 3: Minderjährige buchen und stornieren selbst, ohne dass eine Einstellung es erlaubt. */
 create or replace function tests.test_buchung_minderjaehrig()
 returns setof text language plpgsql as $f$
-declare j record; b record; v_id uuid; s1 timestamptz := tests.slot(2, 10);
+declare j record; b record; v_id uuid; v_platz uuid := tests.platz(); s1 timestamptz := tests.slot(2, 10);
 begin
   select * into j from tests.person('Jung', null, true, true, (private.heute() - interval '12 years')::date) limit 1;
   select * into b from tests.person() limit 1;
 
   perform tests.act_as(j.auth_id);
-  v_id := public.buchung_anlegen(tests.platz(), s1, 'einzel', array[b.person_id]);
+  v_id := public.buchung_anlegen(v_platz, s1, 'einzel', array[b.person_id]);
   return next is((select count(*)::integer from public.meine_buchungen() x where x.belegung_id = v_id and x.bin_bucher), 1,
     'meine_buchungen zeigt die eigene Buchung');
   return next is((select x.belegt from public.mein_kontingent() x), 1, 'mein_kontingent zählt sie');
