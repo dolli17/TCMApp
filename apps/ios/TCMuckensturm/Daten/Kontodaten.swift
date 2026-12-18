@@ -8,8 +8,7 @@
  * meine_forderungen, mein_beitrag,
  * meine_lastschriften; kuendigen, kuendigung_zuruecknehmen,
  * konto_loeschen_pruefen und konto_loeschen. Die jsonb-Antworten liest der
- * Kern (Profil, Abrechnung), ohne zu werfen. Den Kopf x-tcm-person setzt
- * Rpc, fuer mein_beitrag und meine_forderungen den aus abrechnungKopf.
+ * Kern (Profil, Abrechnung), ohne zu werfen.
  *
  * Lesende Aufrufe werfen den uebersetzten Satz als `Meldung`, schreibende
  * geben ein `Ergebnis` zurueck, dessen Meldung im Formular erscheint.
@@ -108,36 +107,30 @@ struct Kontodaten: Sendable {
         return .erfolg(erfolg)
     }
 
-    /// mein_profil(); mit Kopf die vertretene Person.
     func profil() async throws -> MeinProfil {
         Profil.meinProfilLesen(try await rpc.json("mein_profil"))
     }
 
-    /// meine_forderungen() mit abrechnungKopf.
     func forderungen() async throws -> [ForderungZeile] {
         Abrechnung.meineForderungenLesen(try await rpc.json("meine_forderungen"))
     }
 
-    /// mein_beitrag() mit abrechnungKopf.
     func beitrag() async throws -> MeinBeitrag {
         Abrechnung.meinBeitragLesen(try await rpc.json("mein_beitrag"))
     }
 
-    /// Das eigene Mandat; ohne Kopf (Kinder zahlen ueber das Mandat des Elternteils).
     func mandat() async throws -> MeinMandat {
         Abrechnung.meinMandatLesen(try await rpc.json("mein_mandat"))
     }
 
-    /// Was zum eigenen Mandat geht, mit dem Mandatstext; ohne Kopf.
+    /// Was zum eigenen Mandat geht, mit dem Mandatstext.
     func mandatVorschau() async throws -> MandatVorschau {
         Onboarding.mandatVorschauLesen(try await rpc.json("mandat_vorschau"))
     }
 
     /**
      * Erteilt das SEPA-Mandat (mandat_erteilen), im Onboarding wie im Konto
-     * (TCM-123); ein bisheriges widerruft die Datenbank dabei. Laeuft ohne
-     * Kopf: es gilt immer fuer das angemeldete Konto, fuer Kinder zahlt der
-     * Elternteil.
+     * (TCM-123); ein bisheriges widerruft die Datenbank dabei.
      */
     func erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Bool) async -> Ergebnis {
         if !bestaetigt { return .fehler("Bitte bestätige das Mandat ausdrücklich.") }
@@ -204,22 +197,6 @@ struct Kontodaten: Sendable {
         var p: RpcParameter = ["p_code": .string(code)]
         p.wennDa("p_option", option)
         return await schreiben("Entfernt.", "merkmal_entfernen", p)
-    }
-
-    // MARK: Kinderzugang
-
-    /**
-     * Pausiert den Zugang eines vertretenen Kindes oder hebt die Pause auf
-     * (Teil 21, S2). Ohne Kopf: die Person steht im Parameter, die Datenbank
-     * prueft Vertretung und Alter und lehnt die eigene Person ab. Meldungen
-     * wie zugangPausieren in apps/web/src/app/konto/aktionen.ts. Steht seit
-     * Teil 23 (Z-e) in app-api.json, ohne Kopf.
-     */
-    func kinderzugangPausieren(_ kind: IchPerson, pausiert: Bool) async -> Ergebnis {
-        await schreiben(
-            KontoLogik.pausierenMeldung(vorname: kind.vorname, pausiert: pausiert), "kinderzugang_pausieren",
-            ["p_person_id": .string(kind.id), "p_pausiert": .bool(pausiert)]
-        )
     }
 
     // MARK: Kuendigung und Konto loeschen

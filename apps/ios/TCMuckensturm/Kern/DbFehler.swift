@@ -67,23 +67,10 @@ enum DbFehler {
     /// Satz der Datenbank, wenn der Platz zu der Zeit schon belegt ist.
     static let platzBelegtText = "Dieser Platz ist zu der Zeit bereits belegt."
 
-    /// Satz der Datenbank, wenn der Kopf x-tcm-person eine Person nennt, fuer die nicht gehandelt werden darf.
-    static let handelnAbgelehntText = "Für diese Person darfst du nicht handeln."
-
     /// War es ein Konflikt mit einer bestehenden Buchung? Dann laedt der Plan neu.
     static func isSlotConflict(_ fehler: PostgresFehler?) -> Bool {
         guard let fehler else { return false }
         return fehler.code == "23P01" || (fehler.message?.contains(platzBelegtText) ?? false)
-    }
-
-    /**
-     * Hat die Datenbank das Handeln fuer die gewaehlte Person abgelehnt? Dann
-     * setzt die App den Umschalter auf die eigene Person zurueck. Genau der
-     * Satz: im Antrag steht derselbe mit einem Namen davor.
-     */
-    static func istHandelnAbgelehnt(_ fehler: PostgresFehler?) -> Bool {
-        guard let fehler, fehler.code == "42501" else { return false }
-        return fehler.message?.trimmingCharacters(in: .whitespacesAndNewlines) == handelnAbgelehntText
     }
 
     static func translateDbError(_ fehler: PostgresFehler?) -> String {

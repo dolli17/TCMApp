@@ -10,14 +10,6 @@
  * Jede Quelle laedt fuer sich: schlaegt eine fehl (etwa das Mandat), zeigt
  * nur ihr Abschnitt den Fehler, und der Rest der Seite bleibt gefuellt.
  *
- * Konto „Familie“ (Entscheidung 13.12.2026, statt des Umschalters): unter
- * „Familie“ je vertretene Person und je Person, fuer die man zahlt, eine
- * Zeile. Sie oeffnet dieselbe Seite fuer diese Person („Konto von Kai“) als
- * eigenen Stapel mit fester Wahl (Handeln.fest); wer nur zahlt, sieht nur
- * „Abrechnung von Pia“. Ist die Person (nicht mehr) erlaubt oder lehnt die
- * Datenbank den Kopf ab, schliesst die Seite: nie still das eigene Konto
- * unter fremdem Namen. Wie KontoFamilie in Android und /konto/familie im Web.
- *
  * "Mitteilungen aufs Handy" meldet die APNs-Marke an und ab (App/PushSchalter.swift).
  */
 
@@ -45,85 +37,38 @@ extension View {
     }
 }
 
-extension EnvironmentValues {
-    /// Fuer wen die Seiten und Blaetter des Kontos handeln; nil: die Sitzung (das eigene Konto).
-    @Entry var kontoHandeln: Handeln?
-}
-
 struct KontoBildschirm: View {
-    /// Konto „Familie“: die Person dieser Seite; nil fuer das eigene Konto.
-    var familie: FamilienEintrag?
-
     @Environment(Sitzung.self) private var sitzung
     @Environment(KontoZustand.self) private var zustand
-    @Environment(\.dismiss) private var schliessen
-    /// Die feste Wahl fuer familie, sobald ich() sie erlaubt.
-    @State private var familienHandeln: Handeln?
-    /// Der Pfad einer Seite der Familie; das eigene Konto nimmt zustand.pfad.
-    @State private var eigenerPfad: [KontoZiel] = []
-    @State private var familieOffen: FamilienEintrag?
-
-    /// - Parameter pfad: nur fuer eine Seite der Familie, die gleich eine Unterseite zeigt (Tests).
-    init(familie: FamilienEintrag? = nil, pfad: [KontoZiel] = []) {
-        self.familie = familie
-        _eigenerPfad = State(initialValue: pfad)
-    }
     @AppStorage(Erscheinungsbild.schluessel) private var erscheinungsbild: Erscheinungsbild = .system
     @State private var inhalt: KontoInhalt?
     @State private var laedt = true
     @State private var aktualisiert = false
     @State private var blatt: KontoBlatt?
     @State private var meldung: String?
-    /// Ein Satz der Datenbank nach einem gescheiterten Schalter (Zugang pausieren).
-    @State private var fehlerMeldung: String?
     @State private var abmeldenFragen = false
     /// „Fehler melden“ aus der Gruppe „App“: das Blatt zum Einreichen.
     @State private var melden: RueckmeldungsArt?
     /// Nur fuer Bildschirmfotos (DEBUG): wohin die Seite nach dem Laden rollt.
     @State private var rollenZu: String?
 
-    private var handeln: Handeln { familienHandeln ?? sitzung.handeln }
-    private var rpc: Rpc { Rpc(client: sitzung.client, wahl: handeln.stand) }
-
     var body: some View {
         @Bindable var z = zustand
-        NavigationStack(path: familie == nil ? $z.pfad : $eigenerPfad) {
+        NavigationStack(path: $z.pfad) {
             ScrollViewReader { leser in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
-                        // Die Glocke wie auf allen Tabs oben rechts; auf der Seite der Familie links der Weg zurueck.
+                        // Die Glocke wie auf allen Tabs oben rechts.
                         HStack {
-                            if familie != nil {
-                                Button { schliessen() } label: {
-                                    Text("‹ \(FamilienLogik.zurueck)").font(.headline).foregroundStyle(Farbe.blueInk)
-                                }
-                                .buttonStyle(.plain)
-                                .frame(minHeight: 44)
-                            }
                             Spacer()
                             Glocke()
                         }
                         .padding(.bottom, -14)
-                        if let f = familie, f.nurAbrechnung {
-                            nurAbrechnung(f)
-                        } else if (laedt && inhalt == nil) || (familie != nil && familienHandeln == nil) {
+                        if laedt && inhalt == nil {
                             ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
                         } else if let d = inhalt {
                             let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
                             Profilkopf(profil: d.profil, erneut: erneut) { gehe(.blatt(.daten)) }
-                            // Nur fuer ein gewaehltes, minderjaehriges Kind mit Zugang (Teil 21, W2), nie fuer mich.
-                            if let kind = KontoLogik.pausierenFuer(handeln.ich, gewaehlt: handeln.handelndePerson),
-                               let p = d.profil.wert ?? nil, KontoLogik.zeigePausieren(kind: kind, profil: p) {
-                                ZugangPausieren(kind: kind, pausiert: p.zugangPausiertAm != nil, daten: Kontodaten(rpc)) { r in
-                                    if r.ok {
-                                        meldung = r.meldung
-                                        Task { await laden(.still) }
-                                    } else {
-                                        fehlerMeldung = r.meldung
-                                    }
-                                }
-                                .id(kind.id)
-                            }
                             AbrechnungKurzKarte(
                                 forderungen: d.forderungen, getraenke: d.getraenke, erneut: erneut,
                                 ohneMandat: KontoLogik.ohneMandat(d), zuMandat: zuMandat
@@ -131,17 +76,12 @@ struct KontoBildschirm: View {
                                 gehe(.abrechnung)
                             }
                             persoenlich(d)
-                            if familie == nil { familieAbschnitt }
-                            // Ideen & Fehler (TCM-102) nur im eigenen Konto, nie auf der Seite einer Person der Familie.
-                            if familie == nil { appAbschnitt }
+                            appAbschnitt
                             rechtliches
-                            // Abmelden nur auf dem eigenen Konto.
-                            if familie == nil {
-                                Button { abmeldenFragen = true } label: {
-                                    Karte { SymbolZeile(symbol: "rectangle.portrait.and.arrow.right", titel: "Abmelden", farbe: Farbe.redInk, ende: .keins) }
-                                }
-                                .buttonStyle(.plain)
+                            Button { abmeldenFragen = true } label: {
+                                Karte { SymbolZeile(symbol: "rectangle.portrait.and.arrow.right", titel: "Abmelden", farbe: Farbe.redInk, ende: .keins) }
                             }
+                            .buttonStyle(.plain)
                             // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
                             Button((d.profil.wert ?? nil)?.mitglied == false ? KontoLoeschen.titel : Kuendigung.titel) { blatt = .loeschen }
                                 .font(.subheadline)
@@ -162,7 +102,7 @@ struct KontoBildschirm: View {
                 }
             }
             .tint(Farbe.blue)
-            .navigationTitle(familie.map(FamilienLogik.seitenTitel) ?? "Konto")
+            .navigationTitle("Konto")
             .entwurfSeite()
             .navigationDestination(for: KontoZiel.self) { ziel in
                 switch ziel {
@@ -183,22 +123,7 @@ struct KontoBildschirm: View {
             }
             .zurueckWischen()
         }
-        // Die Seiten und Blaetter darunter handeln fuer dieselbe Person.
-        .environment(\.kontoHandeln, familienHandeln)
-        // Lehnt die Datenbank den Kopf ab, faellt die Wahl auf einen selbst zurueck: dann zu, statt die eigenen Daten zu zeigen.
-        .onChange(of: familienHandeln?.gewaehlt) { _, neu in
-            if let f = familie, familienHandeln != nil, neu != f.id { schliessen() }
-        }
-        .fullScreenCover(item: $familieOffen) { e in KontoBildschirm(familie: e) }
         .task {
-            if let f = familie {
-                // Erst mit ich(), und nur fuer eine Person, die unter „Familie“ steht (wie familienPerson im Web).
-                guard let ich = sitzung.handeln.ich, FamilienLogik.eintraege(ich).contains(where: { $0.id == f.id }) else {
-                    schliessen()
-                    return
-                }
-                familienHandeln = Handeln.fest(ich, f.id)
-            }
             await laden(.erstes)
             #if DEBUG
             // Fuer Bildschirmfotos per simctl (README): `-TCMKontoBlatt daten` oeffnet eine Formularseite.
@@ -218,7 +143,6 @@ struct KontoBildschirm: View {
         }
         // Ueber jeder Unterseite: gespeichert wird meist aus einer Formularseite heraus.
         .bestaetigung($meldung)
-        .bestaetigung($fehlerMeldung, ok: false)
         // Zurueck auf den Tab, etwa nach einem Getraenk: die Forderungen stimmen sonst nicht mehr (B19).
         .onAppear { if inhalt != nil { Task { await laden(.still) } } }
         // Die Kuendigung bleibt ein Blatt (Entwurf).
@@ -230,7 +154,6 @@ struct KontoBildschirm: View {
                 Task { await laden(.still) }
             } erneut: {}
             .environment(sitzung)
-            .environment(\.kontoHandeln, familienHandeln)
         }
         .sheet(item: $melden) { art in
             RueckmeldungBlatt(art: art) { _, text in meldung = text }
@@ -245,26 +168,17 @@ struct KontoBildschirm: View {
     }
 
     private func zurueck() {
-        if familie != nil {
-            if !eigenerPfad.isEmpty { eigenerPfad.removeLast() }
-        } else if !zustand.pfad.isEmpty {
-            zustand.pfad.removeLast()
-        }
+        if !zustand.pfad.isEmpty { zustand.pfad.removeLast() }
     }
 
-    /// Eine Unterseite oeffnen: im Stapel dieser Seite (das eigene Konto oder die Person der Familie).
+    /// Eine Unterseite oeffnen.
     private func gehe(_ ziel: KontoZiel) {
-        if familie != nil { eigenerPfad.append(ziel) } else { zustand.pfad.append(ziel) }
+        zustand.pfad.append(ziel)
     }
 
-    /**
-     * Das eigene Mandat hinzufuegen oder wechseln (TCM-123). Immer im eigenen
-     * Konto: Fuer ein Kind zahlt das Mandat des Elternteils, die Seite der
-     * Familie schliesst deshalb.
-     */
+    /// Das eigene Mandat hinzufuegen oder wechseln (TCM-123).
     private func zuMandat() {
-        zustand.pfad.append(.blatt(.mandat))
-        if familie != nil { schliessen() }
+        gehe(.blatt(.mandat))
     }
 
     // MARK: - Einstellungen
@@ -324,8 +238,8 @@ struct KontoBildschirm: View {
                     let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
                     AbrechnungSeite(
                         forderungen: d.forderungen, getraenke: d.getraenke,
-                        sepa: KontoLogik.abrechnungSepa(eigene: !anderePerson, mandat: d.mandat, beitrag: d.beitrag),
-                        fuss: KontoLogik.abrechnungFuss(eigene: !anderePerson, mandat: d.mandat),
+                        sepa: KontoLogik.abrechnungSepa(mandat: d.mandat),
+                        fuss: KontoLogik.abrechnungFuss(mandat: d.mandat),
                         ohneMandat: KontoLogik.ohneMandat(d), zuMandat: zuMandat,
                         erneut: erneut
                     )
@@ -339,13 +253,6 @@ struct KontoBildschirm: View {
         .navigationTitle("Abrechnung")
         .entwurfSeite()
         .navigationBarBackButtonHidden(true)
-    }
-
-    /// Die Abrechnung einer anderen Person ist gewaehlt (Kind oder jemand, fuer den man zahlt).
-    private var anderePerson: Bool {
-        let h = handeln
-        guard let p = h.abrechnungsPerson, let ich = h.ich?.person?.id else { return false }
-        return p.id != ich
     }
 
     // MARK: - Persoenlich
@@ -369,43 +276,6 @@ struct KontoBildschirm: View {
                 Trenner(einzug: 52)
                 Zeile(titel: "Einstellungen", symbol: "gearshape") { gehe(.einstellungen) }
             }
-        }
-    }
-
-    // MARK: - Familie
-
-    /// Konto „Familie“: je Person eine Zeile, sie oeffnet ihr Konto.
-    @ViewBuilder private var familieAbschnitt: some View {
-        let eintraege = FamilienLogik.eintraege(sitzung.handeln.ich)
-        if !eintraege.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                KleinKopf(titel: FamilienLogik.titel)
-                Karte {
-                    ForEach(Array(eintraege.enumerated()), id: \.element.id) { i, e in
-                        if i > 0 { Trenner(einzug: 52) }
-                        Zeile(titel: e.name, symbol: "person", wert: e.nurAbrechnung ? FamilienLogik.nurAbrechnung : nil) {
-                            familieOffen = e
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// Fuer eine Person, fuer die man nur zahlt: nur ihre Abrechnung (wie im Web und in Android).
-    @ViewBuilder private func nurAbrechnung(_ f: FamilienEintrag) -> some View {
-        if familienHandeln == nil || (laedt && inhalt == nil) {
-            ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
-        } else if let d = inhalt {
-            let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
-            AbrechnungSeite(
-                forderungen: d.forderungen, getraenke: d.getraenke,
-                sepa: KontoLogik.abrechnungSepa(eigene: false, mandat: d.mandat, beitrag: d.beitrag),
-                fuss: KontoLogik.abrechnungFuss(eigene: false, mandat: d.mandat),
-                titel: FamilienLogik.seitenTitel(f),
-                ohneMandat: KontoLogik.ohneMandat(d), zuMandat: zuMandat,
-                erneut: erneut
-            )
         }
     }
 
@@ -443,25 +313,19 @@ struct KontoBildschirm: View {
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
         if art != .still { meldung = nil }
-        let h = handeln
-        var neu = await Self.lade(Kontodaten(rpc), Startdaten(rpc),
-                                  mitGetraenken: h.abrechnungsPerson?.id == h.handelndePerson?.id)
-        neu.abrechnungAndere = anderePerson
-        neu.ichId = h.ich?.person?.id ?? ""
-        neu.ichMinderjaehrig = h.ich?.personen.contains { $0.art == "selbst" && $0.minderjaehrig } ?? false
+        var neu = await Self.lade(Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc))
+        neu.ichId = sitzung.ich?.person?.id ?? ""
         inhalt = neu
         laedt = false
         aktualisiert = false
     }
 
-    /// - Parameter mitGetraenken: meine_entnahmen liest nur fuer die handelnde Person. Ist die
-    ///   Abrechnung einer Person gewaehlt, fuer die man nur zahlt, fehlen die Getraenke (wie Android und Web).
-    nonisolated static func lade(_ k: Kontodaten, _ s: Startdaten, mitGetraenken: Bool = true) async -> KontoInhalt {
+    nonisolated static func lade(_ k: Kontodaten, _ s: Startdaten) async -> KontoInhalt {
         // Ohne `async let`: mehrere davon brechen im optimierten Build ab (Daten/Gleichzeitig.swift, TCM-107).
         let (profil, forderungen, getraenke, dienst, mandat, merkmale, beitrag, vorschau) = await gleichzeitig(
             { await Abschnitt.von { try await k.profil() } },
             { await Abschnitt.von { try await k.forderungen() } },
-            { await Abschnitt.von { mitGetraenken ? try await s.eigeneGetraenke() : [] } },
+            { await Abschnitt.von { try await s.eigeneGetraenke() } },
             { await Abschnitt.von { try await s.arbeitsdienst() } },
             { await Abschnitt.von { try await k.mandat() } },
             { await Abschnitt.von { try await k.merkmale() } },
@@ -478,48 +342,6 @@ struct KontoBildschirm: View {
             beitrag: beitrag.map { Optional($0) },
             vorschau: vorschau.map { Optional($0) }
         )
-    }
-}
-
-// MARK: - Zugang pausieren
-
-/**
- * Schalter "Zugang pausieren" fuer das gewaehlte Kind (ZugangPausieren.tsx im
- * Web). Der Stand kommt aus mein_profil.zugang_pausiert_am; geschaltet wird
- * ueber kinderzugang_pausieren ohne Kopf. Scheitert es, springt der Schalter
- * zurueck, und der Satz der Datenbank erscheint.
- */
-struct ZugangPausieren: View {
-    let kind: IchPerson
-    let pausiert: Bool
-    let daten: Kontodaten
-    let fertig: (Ergebnis) -> Void
-
-    @State private var an: Bool?
-    @State private var laeuft = false
-
-    var body: some View {
-        let stand = an ?? pausiert
-        SchalterKarte(
-            titel: KontoLogik.pausierenTitel,
-            text: KontoLogik.pausierenBeschreibung(vorname: kind.vorname, pausiert: stand),
-            an: Binding(get: { stand }, set: { umschalten($0) }),
-            gesperrt: laeuft
-        )
-        // Kommt nach dem Nachladen ein neuer Stand, gilt er statt des getippten.
-        .onChange(of: pausiert) { _, _ in if !laeuft { an = nil } }
-    }
-
-    private func umschalten(_ neu: Bool) {
-        guard !laeuft else { return }
-        an = neu
-        laeuft = true
-        Task {
-            let r = await daten.kinderzugangPausieren(kind, pausiert: neu)
-            if !r.ok { an = !neu }
-            laeuft = false
-            fertig(r)
-        }
     }
 }
 
@@ -764,14 +586,12 @@ private struct AbrechnungSeite: View {
     let forderungen: Abschnitt<[ForderungZeile]>
     let getraenke: Abschnitt<[EigenesGetraenk]>
     /// Die Zeile "SEPA-Lastschrift" (KontoLogik.abrechnungSepa); nil ohne Zeile.
-    var sepa: String?
+    let sepa: String?
     /// Der Satz unter den Posten (KontoLogik.abrechnungFuss).
-    var fuss: String = KontoLogik.abrechnungFuss(eigene: true, mandat: nil)
-    /// Der grosse Titel; fuer eine Person, fuer die man nur zahlt, „Abrechnung von Pia“.
-    var titel = "Abrechnung"
+    let fuss: String
     /// Fehlt das Mandat: die rote Karte statt "Nächster Einzug" (KontoLogik.ohneMandat).
-    var ohneMandat: MandatHinweis?
-    var zuMandat: () -> Void = {}
+    let ohneMandat: MandatHinweis?
+    let zuMandat: () -> Void
     let erneut: Erneut
 
     var body: some View {
@@ -783,7 +603,7 @@ private struct AbrechnungSeite: View {
         let posten = offen.count + (laufend > 0 ? 1 : 0)
 
         VStack(alignment: .leading, spacing: 22) {
-            Text(titel)
+            Text("Abrechnung")
                 .font(.system(size: 36, weight: .heavy))
                 .tracking(-0.8)
                 .lineLimit(2)
@@ -795,7 +615,6 @@ private struct AbrechnungSeite: View {
                 FehlerZeile(text: fehler, erneut: erneut)
             }
             if let sepa {
-                // Der Stand des Zahlers, ohne Weg zu dessen Bankdaten (Teil 21, W10).
                 Karte(innen: 16) {
                     HStack(spacing: 14) {
                         Image(systemName: "building.columns")

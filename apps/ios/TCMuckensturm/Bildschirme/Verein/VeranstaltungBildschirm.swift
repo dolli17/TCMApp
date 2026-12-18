@@ -19,8 +19,6 @@ import SwiftUI
 
 struct VeranstaltungBildschirm: View {
     @Environment(Sitzung.self) private var sitzung
-    /// „Für“ im Verein; ohne (Vorschau, Tests) handelt man fuer sich selbst.
-    @Environment(VereinZustand.self) private var verein: VereinZustand?
     let id: String
     @State private var detail: VeranstaltungDetail?
     @State private var fehler: String?
@@ -204,7 +202,7 @@ struct VeranstaltungBildschirm: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
                     Button { meldung = nil; karte = .neu } label: {
-                        Text(VereinLogik.anmeldenText(verein?.fuerName, warteliste: Veranstaltungen.eventNurWarteliste(e, begleitpersonen: 0)))
+                        Text(VereinLogik.anmeldenText(warteliste: Veranstaltungen.eventNurWarteliste(e, begleitpersonen: 0)))
                             .font(.system(size: 17, weight: .bold))
                             .foregroundStyle(Farbe.onBrand)
                             .padding(.horizontal, 30)
@@ -283,7 +281,7 @@ struct VeranstaltungBildschirm: View {
         if let b = Platzplan.nichtLeer(e.meineBemerkung) { zeilen.append("Bemerkung: \(b)") }
         return StatusKarte(
             symbol: wartet ? "hourglass" : "checkmark",
-            titel: VereinLogik.angemeldetText(verein?.fuerName, wartet: wartet),
+            titel: VereinLogik.angemeldetText(wartet: wartet),
             zeilen: zeilen,
             art: wartet ? .grau : .gold
         )
@@ -301,7 +299,7 @@ struct VeranstaltungBildschirm: View {
     // MARK: - Handlungen
 
     private func abmelden(_ id: String) {
-        let daten = Vereinsdaten(verein?.rpc(sitzung) ?? sitzung.rpc)
+        let daten = Vereinsdaten(sitzung.rpc)
         Task {
             laeuft = true
             let r = await daten.meldeAb(id)
@@ -314,7 +312,7 @@ struct VeranstaltungBildschirm: View {
     private func laden(nachladen: Bool) async {
         if nachladen { aktualisiert = true }
         do {
-            detail = try await Vereinsdaten(verein?.rpc(sitzung) ?? sitzung.rpc).veranstaltung(id)
+            detail = try await Vereinsdaten(sitzung.rpc).veranstaltung(id)
             fehler = nil
         } catch {
             fehler = Meldung.aus(error).text
@@ -514,7 +512,6 @@ struct AnmeldeKarte: View {
     }
 
     @Environment(Sitzung.self) private var sitzung
-    @Environment(VereinZustand.self) private var verein: VereinZustand?
     @Environment(\.dismiss) private var schliessen
     let e: MitgliedEvent
     let art: Art
@@ -715,7 +712,7 @@ struct AnmeldeKarte: View {
     }
 
     private func absenden() {
-        let daten = Vereinsdaten(verein?.rpc(sitzung) ?? sitzung.rpc)
+        let daten = Vereinsdaten(sitzung.rpc)
         let (b, text, id) = (begleitung, bemerkung, e.id)
         feld = false
         Task {

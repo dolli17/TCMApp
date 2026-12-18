@@ -63,7 +63,7 @@ struct WidgetSchnappschuss: Codable, Equatable, Sendable {
     }
 }
 
-/// Ein eigener Termin aus meine_buchungen (immer die angemeldete Person, ohne Kopf).
+/// Ein eigener Termin aus meine_buchungen.
 struct WidgetTermin: Codable, Equatable, Identifiable, Sendable, Zeitraum {
     let id: String
     let beginn: String

@@ -24,7 +24,7 @@ final class KontoBildschirmTests: BildschirmTestfall {
             ["mein_profil", "mein_beitrag", "meine_forderungen", "meine_entnahmen", "mein_arbeitsdienst", "mein_mandat",
              "mandat_vorschau", "meine_merkmale", "meine_ungelesenen"]
         )
-        // Die Merkmale gelten fuer die gewaehlte Person (Kopf), nicht mehr ueber einen Parameter.
+        // Die Merkmale gelten der angemeldeten Person, nicht mehr ueber einen Parameter.
         XCTAssertNil(a.letzte("meine_merkmale")?["p_member_id"])
     }
 
@@ -78,17 +78,6 @@ final class KontoBildschirmTests: BildschirmTestfall {
             XCTAssertEqual(fehlt, [])
         }) { konto(a) }
         XCTAssertFalse(a.anfragen.contains { $0.pfad.hasSuffix("/auth/v1/logout") }, "Ohne Bestaetigung wird nicht abgemeldet")
-    }
-
-    /// Nur Abrechnung (zahler): meine_entnahmen liest nur die handelnde Person, also keine Getraenke (wie Android).
-    func testNurAbrechnungOhneGetraenke() async {
-        let a = Attrappe()
-        let client = a.client()
-        let ohne = await KontoBildschirm.lade(Kontodaten(client: client), Startdaten(client: client), mitGetraenken: false)
-        XCTAssertTrue(a.aufrufe("meine_entnahmen").isEmpty)
-        XCTAssertEqual(ohne.getraenke.wert?.count, 0)
-        _ = await KontoBildschirm.lade(Kontodaten(client: client), Startdaten(client: client))
-        XCTAssertEqual(a.aufrufe("meine_entnahmen").count, 1)
     }
 
     // MARK: - Blaetter

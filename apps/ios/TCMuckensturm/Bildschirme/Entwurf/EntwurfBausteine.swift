@@ -565,8 +565,7 @@ struct NamensKreis: View {
         Group {
             switch art {
             case .du:
-                // Gelb heisst "deins"; mit Text die Initialen eines Kindes, fuer das man handelt.
-                Text(text.isEmpty ? "Du" : text)
+                Text("Du")
                     .foregroundStyle(Farbe.goldInk)
                     .frame(width: groesse, height: groesse)
                     .background(Farbe.goldSoft, in: Circle())

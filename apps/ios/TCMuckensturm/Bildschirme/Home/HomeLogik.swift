@@ -60,54 +60,17 @@ struct HomeInhalt: Sendable {
     let frei: Abschnitt<FreiDaten>
     let offen: Abschnitt<[OffenesSpiel]>
     let events: Abschnitt<[MitgliedEvent]>
-    /// Die Termine der vertretenen Personen (art = vertretung), je mit Kopf abgefragt.
-    var vertreten: [VertreteneTermine] = []
     /// Ob die angemeldete Person Mitglied ist (ich().mitglied); ohne Antwort von ich() true.
     var mitglied = true
 
     /**
-     * Ohne Mitgliedschaft (Elternteil, ausgetreten, Thekenkonto): nichts
+     * Ohne Mitgliedschaft (ausgetreten, Thekenkonto): nichts
      * gefragt, denn die Datenbank lehnt diese Abschnitte ab (TCM-97, wie
      * apps/web/src/app/page.tsx). `frei` hat keinen Wert, Home zeigt es nicht.
      */
     static func ohneMitgliedschaft(name: MeinName?) -> HomeInhalt {
         HomeInhalt(name: name, termine: .wert([]), frei: .fehler(""), offen: .wert([]), events: .wert([]), mitglied: false)
     }
-}
-
-/**
- * Was eine vertretene Person (ein Kind) vorhat: ihre Buchungen und die
- * Veranstaltungen, fuer die sie angemeldet ist. Entscheidung von Lucas
- * (10.12.2026): Die Startseite zeigt sie mit dem Namen am Termin; ein Tipp
- * wechselt den Umschalter auf diese Person. Zahler erscheinen nicht.
- */
-struct VertreteneTermine: Equatable, Sendable {
-    let person: IchPerson
-    var buchungen: [MeineBuchung] = []
-    var events: [MitgliedEvent] = []
-}
-
-/**
- * Eine Veranstaltung der vertretenen Personen, wie sie auf der Startseite
- * steht (KreisEvent in Android). Sind Geschwister angemeldet, steht sie
- * einmal da, mit allen in der Reihenfolge der Personen und ihrem Stand
- * (Teil 23, Z-k). Ein Tipp wechselt auf die erste Person.
- */
-struct KreisEvent: Equatable, Sendable, Identifiable {
-    struct Fuer: Equatable, Sendable {
-        let person: IchPerson
-        /// mein_stand der Person: "angemeldet" oder "wartend"
-        let stand: String?
-    }
-
-    let termin: MitgliedEvent
-    let fuer: [Fuer]
-
-    var id: String { termin.id }
-    /// Die erste Person; zu ihr wechselt ein Tipp.
-    var person: IchPerson { fuer[0].person }
-    /// "Kai (Warteliste), Lina" (Startseite.eventNamen)
-    var namen: String { Startseite.eventNamen(fuer.map { (vorname: $0.person.vorname, stand: $0.stand) }) }
 }
 
 /// Eine Zeile unter "Jetzt frei".
@@ -118,112 +81,6 @@ struct FreiKarte: Equatable, Identifiable, Sendable {
 }
 
 enum HomeLogik {
-    // MARK: - Termine des Kreises (termineImKreis, terminNamen)
-
-    /// Die Person im Kreis: die angemeldete ohne Namen am Termin, ein Kind mit.
-    static func terminPerson(_ p: IchPerson, selbst: Bool = false) -> TerminPerson {
-        TerminPerson(id: p.id, vorname: p.vorname, selbst: selbst)
-    }
-
-    /**
-     * Die Buchungen des ganzen Kreises (Teil 21, W13): die eigenen zuerst,
-     * dann je vertretene Person ihre, mit Kopf abgefragt. Ein Termin, den
-     * Geschwister oder Elternteil und Kind teilen, steht einmal da; die Namen
-     * am Termin baut terminNamen. Wie apps/web/src/app/page.tsx.
-     */
-    static func kreisTermine(
-        eigene: [MeineBuchung], selbst: TerminPerson, vertreten: [VertreteneTermine], jetzt: Date
-    ) -> [TerminImKreis<MeineBuchung>] {
-        let listen = [(person: selbst, termine: eigene)]
-            + vertreten.map { (person: terminPerson($0.person), termine: $0.buchungen) }
-        return Startseite.termineImKreis(listen, schluessel: \.belegungId, now: jetzt)
-    }
-
-    /// Was "Als Nächstes" zeigt: die Karte fuer den ersten Termin, darunter bis zu drei Termine mit Namen, der Rest als Zahl.
-    struct KreisAnzeige: Equatable, Sendable {
-        let erster: TerminImKreis<MeineBuchung>?
-        let mitNamen: [TerminImKreis<MeineBuchung>]
-        let weitere: Int
-    }
-
-    /**
-     * Unter der Karte je Person hoechstens eine Zeile, ihr naechster Termin
-     * nach der Karte (Teil 23, Z-i); massgeblich ist die erste Person des
-     * Termins (`person`, nicht `auch`). So verdraengt ein Kind mit vielen
-     * Terminen das Geschwisterkind nicht. Der Rest zaehlt in "weitere".
-     */
-    static func kreisAnzeige(_ termine: [TerminImKreis<MeineBuchung>], zeilen: Int = 3) -> KreisAnzeige {
-        guard let erster = termine.first else { return KreisAnzeige(erster: nil, mitNamen: [], weitere: 0) }
-        let rest = termine.dropFirst()
-        var personen = Set<String>()
-        var mitNamen: [TerminImKreis<MeineBuchung>] = []
-        for t in rest where t.namen != nil && mitNamen.count < zeilen {
-            if personen.insert(t.person.id).inserted { mitNamen.append(t) }
-        }
-        return KreisAnzeige(erster: erster, mitNamen: mitNamen, weitere: rest.count - mitNamen.count)
-    }
-
-    /// "Du hast gebucht" oder "Kai hat gebucht": bin_bucher gilt fuer die Person, aus deren Liste der Termin kommt.
-    static func gebuchtText(_ t: TerminImKreis<MeineBuchung>) -> String? {
-        guard t.termin.binBucher == true else { return nil }
-        return t.person.selbst ? "Du hast gebucht" : "\(t.person.vorname) hat gebucht"
-    }
-
-    /// Ein Tipp wechselt den Umschalter, wenn der Termin einer anderen Person gehoert als der, fuer die gerade gehandelt wird.
-    static func wechselZu(_ t: TerminImKreis<MeineBuchung>, handelnd: String?) -> String? {
-        t.person.id == handelnd ? nil : t.person.id
-    }
-
-    /// Der Name am Termin: "Für Kai" oder "Für Kai, Lina".
-    static func fuerText(_ namen: String) -> String { "Für \(namen)" }
-
-    static func fuerText(_ p: IchPerson) -> String { fuerText(p.vorname) }
-
-    /// Fuer den Screenreader: "Dein Termin: …" oder "Für Kai: …".
-    static func terminLabel(_ t: TerminImKreis<MeineBuchung>, jetzt: Date) -> String {
-        guard let namen = t.namen else { return terminLabel(t.termin, jetzt: jetzt) }
-        return "\(fuerText(namen)): \(Startseite.bookingKicker(beginn: t.termin.beginn, ende: t.termin.ende, now: jetzt)), \(zeitSpanne(t.termin)), \(terminArt(t.termin))"
-    }
-
-    // MARK: - Veranstaltungen der vertretenen Personen
-
-    /**
-     * Veranstaltungen, fuer die eine vertretene Person angemeldet ist oder
-     * wartet, nicht abgesagt und nicht vorbei; die naechsten `n` nach Beginn.
-     * Eine Veranstaltung mehrerer Geschwister steht einmal da, mit allen
-     * Namen (Teil 23, Z-k; vertreteneEvents in Android).
-     */
-    static func vertreteneEvents(_ je: [VertreteneTermine], jetzt: Date, n: Int = 3) -> [KreisEvent] {
-        var reihenfolge: [String] = []
-        var nachId: [String: KreisEvent] = [:]
-        for v in je {
-            for e in v.events where Veranstaltungen.eventIchDabei(e) && e.stand != "abgesagt" && !Veranstaltungen.eventVorbei(e, now: jetzt) {
-                let fuer = KreisEvent.Fuer(person: v.person, stand: e.meinStand)
-                if let schon = nachId[e.id] {
-                    if !schon.fuer.contains(where: { $0.person.id == v.person.id }) {
-                        nachId[e.id] = KreisEvent(termin: schon.termin, fuer: schon.fuer + [fuer])
-                    }
-                } else {
-                    nachId[e.id] = KreisEvent(termin: e, fuer: [fuer])
-                    reihenfolge.append(e.id)
-                }
-            }
-        }
-        // Stabil: bei gleichem Beginn bleibt die Reihenfolge der Personen.
-        let alle = reihenfolge.compactMap { nachId[$0] }.enumerated().sorted { a, b in
-            let x = Zeit.datum(a.element.termin.beginn) ?? .distantFuture
-            let y = Zeit.datum(b.element.termin.beginn) ?? .distantFuture
-            return x != y ? x < y : a.offset < b.offset
-        }
-        return Array(alle.map(\.element).prefix(n))
-    }
-
-    /// Fuer den Screenreader: "Für Kai (Warteliste), Lina: Samstag, 21. November, Sommerfest".
-    static func vertretenLabel(_ k: KreisEvent) -> String {
-        let s = eventStreifen(k.termin)
-        return "\(fuerText(k.namen)): \(s.datum), \(s.titel)"
-    }
-
     static func titel(vorname: String?) -> String {
         if let vorname, !vorname.isEmpty { return "Hallo, \(vorname)" }
         return "Hallo"

@@ -5,8 +5,7 @@
  * und Stand der Schritte liefert mein_onboarding(), die Titel kommen aus
  * Kern/Onboarding.swift. Gespeichert wird je Schritt ueber die
  * Onboarding-RPCs (Daten/Onboardingdaten.swift); die Datenbank prueft alles
- * noch einmal selbst. Alles gilt der gewaehlten Person (Kopf x-tcm-person);
- * ist das ein Kind, steht oben "Du handelst für …".
+ * noch einmal selbst.
  *
  * Nach dem letzten Schritt vor den freiwilligen ruft der Assistent
  * onboarding_abschliessen() - dann ist das Konto freigeschaltet.

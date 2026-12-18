@@ -58,7 +58,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     func testSpiele() async {
         let a = Attrappe()
         await pruefe("plaetze-spiele", erwartet: ["Plätze", "Platz 3", "Platz 5", "Julia Stein", "Mitspielen"]) { plaetze(a, .spiele) }
-        XCTAssertEqual(Set(a.rpcs), ["ich", "meine_buchungen", "offene_spiele", "meine_ungelesenen"])
+        XCTAssertEqual(Set(a.rpcs), ["meine_buchungen", "offene_spiele", "meine_ungelesenen"])
     }
 
     func testSpieleOffeneZuerst() async {
@@ -84,7 +84,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     /// Ein geladenes Modell fuer morgen - dann liegt kein Termin in der Vergangenheit.
     private func modell(_ a: Attrappe, platzrechte: Bool = false) async -> PlaetzeModell {
         if platzrechte { a.setze("ich", json: Beispiel.text("ich-admin")!) }
-        let m = PlaetzeModell(rpc: { Rpc(client: a.client()) })
+        let m = PlaetzeModell(Rpc(client: a.client()))
         m.datum = Beispiel.tag(1)
         await m.laden()
         XCTAssertNil(m.ladeFehler)

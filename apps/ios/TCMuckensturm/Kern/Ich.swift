@@ -103,11 +103,6 @@ enum IchLogik {
         return [selbst] + ich.personen.filter { $0.art == "vertretung" && $0.id != selbst.id }
     }
 
-    /// Die Vertretenen ohne die eigene Person (fuer die Termine der Startseite).
-    static func vertretenePersonen(_ ich: Ich) -> [IchPerson] {
-        Array(handelbarePersonen(ich).dropFirst())
-    }
-
     /// Personen, deren Abrechnung man als Zahler sieht, ohne fuer sie zu handeln.
     static func zahlerPersonen(_ ich: Ich) -> [IchPerson] { ich.personen.filter { $0.art == "zahler" } }
 
@@ -148,9 +143,6 @@ enum IchLogik {
         if let eigene = ich.person, person.id == eigene.id { return "Ich (\(person.vorname))" }
         return "\(person.vorname) \(person.nachname)".trimmingCharacters(in: .whitespaces)
     }
-
-    /// Gibt es mehr als die eigene Person? Dann zeigt das Konto den Umschalter.
-    static func zeigtUmschalter(_ ich: Ich) -> Bool { handelbarePersonen(ich).count > 1 }
 
     // MARK: - Buchen fuer (ohne Umschalter, Entscheidung 13.12.2026)
 

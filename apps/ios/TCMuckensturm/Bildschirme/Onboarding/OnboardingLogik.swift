@@ -224,11 +224,7 @@ enum OnboardingLogik {
         case formular(mandatstext: String)
     }
 
-    /**
-     * Seit Teil 21 (S8) liefert mein_onboarding fuer eine vertretene oder
-     * minderjaehrige Person keinen Schritt mandat mehr; den frueheren Zweig
-     * "Wechsle dafür oben zu dir." gibt es deshalb nicht mehr.
-     */
+    /// Seit Teil 21 (S8) liefert mein_onboarding fuer eine minderjaehrige Person keinen Schritt mandat.
     static func mandatSchritt(erledigt: Bool, vorschau m: MandatVorschau?) -> MandatSchritt {
         if erledigt { return .liegtVor }
         guard m?.moeglich == true, let text = mandatstext(m) else { return .gesperrt }
