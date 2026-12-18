@@ -1,5 +1,7 @@
 package de.tcmuckensturm.app.daten
 
+import de.tcmuckensturm.app.bildschirme.konto.KontoLogik
+import de.tcmuckensturm.app.bildschirme.konto.KontoModell
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.Profil
@@ -17,6 +19,24 @@ class KontodatenServerTest : ServerTest() {
         "vorname" to "Max", "nachname" to "Muster", "titel" to "", "telefon" to "06201 1234",
         "mobil" to "", "strasse" to "Am Platz 1", "plz" to "69469", "ort" to "Weinheim",
     )
+
+    /**
+     * Fehlt ich() beim Laden, gilt die id aus mein_profil (ohne Kopf immer die
+     * eigene Person): ein einzelner fremder Posten traegt dann seinen Namen.
+     */
+    @Test
+    fun ichIdAusMeinemProfil() = runBlocking {
+        server.rpc("mein_profil", """{"id":"p1","vorname":"Max","nachname":"Muster"}""")
+        server.rpc(
+            "meine_forderungen",
+            """[{"id":"f1","person_id":"eva","person":"Eva","art":"beitrag","bezeichnung":"","zeitraum":"2026",
+                 "betrag_cent":9000,"faellig_ab":"2026-03-01","stand":"offen"}]""",
+        )
+        val inhalt = KontoModell.lade(daten, Startdaten(client), ichId = "")
+        assertEquals("p1", inhalt.ichId)
+        assertTrue(KontoLogik.mitPerson(inhalt.forderungen.wert.orEmpty(), inhalt.ichId))
+        assertEquals("ich", KontoModell.lade(daten, Startdaten(client), ichId = "ich").ichId)
+    }
 
     @Test
     fun profilMandatForderungen() = runBlocking {

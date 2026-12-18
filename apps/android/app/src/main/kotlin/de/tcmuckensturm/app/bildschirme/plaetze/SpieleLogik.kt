@@ -45,8 +45,6 @@ object SpieleLogik {
     /** Was noch nicht vorbei ist, der naechste zuerst - laufende Spiele bleiben stehen. */
     fun termine(meine: List<MeineBuchung>, jetzt: Instant): List<MeineBuchung> = Startseite.upcomingBookings(meine, jetzt)
 
-    /** Die Buchungen, die man selbst gebucht hat - fuer "Du suchst" bei den offenen Spielen. */
-
     /** Hat das Spiel schon begonnen? Dann gibt es weder Stornieren noch Austragen. */
     fun laeuft(b: MeineBuchung, jetzt: Instant): Boolean {
         val bucher = b.binBucher == true
