@@ -438,6 +438,24 @@ test.describe("Berechtigungen", () => {
     await expect(nav.getByRole("link", { name: "Verwaltung" })).toHaveCount(0);
   });
 
+  test("wer kein Mitglied ist, sieht auf Start, Plätzen und Getränken den Weg zum Antrag", async ({ page }) => {
+    await anmelden(page, NUTZER.eltern);
+    for (const [pfad, text] of [
+      ["/", "Plätze buchen und Getränke eintragen können nur Mitglieder."],
+      ["/plan", "Plätze buchen können nur Mitglieder."],
+      ["/plan/spiele", "Plätze buchen können nur Mitglieder."],
+      ["/verein/getraenke", "Getränke über die App gibt es für Mitglieder."],
+    ] as const) {
+      await page.goto(pfad);
+      const leer = page.locator(".leerzustand").filter({ hasText: text });
+      await expect(leer).toBeVisible();
+      await expect(leer.getByRole("link", { name: "Mitglied werden" })).toHaveAttribute("href", "/antrag");
+    }
+    // Termine anderer Personen (Kai bucht im Seed) stehen nicht auf der Startseite.
+    await page.goto("/");
+    await expect(page.locator(".home-spalten")).not.toContainText("Kai");
+  });
+
   for (const pfad of [
     "/admin",
     "/admin/mitglieder",

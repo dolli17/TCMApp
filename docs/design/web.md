@@ -292,5 +292,6 @@ global auf Elemente.
   Plätzen und Getränken den Leerzustand mit „Mitglied werden“. Bis die
   Datenbank folgt (TCM-128, TCM-129), bleiben die Verwaltung (Vertretung und
   Zahler in der Akte, Einzug), der Hinweis „Dein Elternteil richtet dein
-  Konto ein“, in Abrechnung und Mandat, wer für einen zahlt, und in der
-  Abrechnung die Forderungen der Personen, für die man selbst zahlt.
+  Konto ein“, auf der Kontoübersicht („zahlt …“) und in den Hinweisen von
+  Abrechnung und Mandat, wer für einen zahlt, und in der Abrechnung die
+  Forderungen der Personen, für die man selbst zahlt.

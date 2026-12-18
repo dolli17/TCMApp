@@ -84,7 +84,7 @@ export default async function AbrechnungSeite() {
   // eigenen Person, auch wenn es von ihr sonst nichts Offenes gibt.
   const offenNachPerson = gruppen.some((g) => g.person_id === eigeneId)
     ? gruppen
-    : [{ person_id: eigeneId, person: `${ich.person?.vorname ?? ""} ${ich.person?.nachname ?? ""}`.trim(), forderungen: [] }, ...gruppen];
+    : [{ person_id: eigeneId, person: ich.person?.vorname ?? "", forderungen: [] }, ...gruppen];
   // Ohne Mandat ist die ganze Karte rot (TCM-123); überwiesen wird nicht.
   const ohneMandat = ohneMandatHinweis({ ich, mandat: mandatRes, beitrag: beitragRes, forderungen, getraenkeLaufendCents: getraenkeLaufend });
   const einzugText = einzug ? `Einzug am ${datumDe(einzug).slice(0, 6)} per Lastschrift` : mandatDa ? "Per Lastschrift beim nächsten Einzug" : null;
