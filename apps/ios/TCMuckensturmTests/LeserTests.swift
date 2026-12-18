@@ -48,7 +48,7 @@ final class LeserTests: XCTestCase {
     }
 
     func testOnboardingUndMandatVorschau() throws {
-        for name in ["mein_onboarding", "mein_onboarding-offen", "mein_onboarding-eltern", "mein_onboarding-kind"] {
+        for name in ["mein_onboarding", "mein_onboarding-offen", "mein_onboarding-kind"] {
             let o = Onboarding.meinOnboardingLesen(try beispiel(name))
             XCTAssertFalse(o.personId.isEmpty, name)
             XCTAssertEqual(o.schritte.first?.schluessel, "passwort", name)

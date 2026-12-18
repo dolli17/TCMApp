@@ -26,7 +26,6 @@ struct MeineMitgliedschaft: Equatable, Sendable {
 
 /// Antwort von mein_profil().
 struct MeinProfil: Equatable, Sendable {
-    var id = ""
     var vorname = ""
     var nachname = ""
     var titel: String?
@@ -113,7 +112,7 @@ enum Profil {
         let o = Leser.objekt(json)
         func t(_ n: String) -> String? { Leser.textOderNil(o[n]) }
         return MeinProfil(
-            id: Leser.text(o["id"]), vorname: Leser.text(o["vorname"]), nachname: Leser.text(o["nachname"]),
+            vorname: Leser.text(o["vorname"]), nachname: Leser.text(o["nachname"]),
             titel: t("titel"), geschlecht: t("geschlecht"), anrede: t("anrede"), geburtsdatum: t("geburtsdatum"),
             email: t("email"), telefon: t("telefon"), mobil: t("mobil"), strasse: t("strasse"), plz: t("plz"),
             ort: t("ort"), land: t("land"), staatsangehoerigkeit: t("staatsangehoerigkeit"),
