@@ -3,7 +3,6 @@ package de.tcmuckensturm.app.daten
 import de.tcmuckensturm.kern.DbFehler
 import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.kern.IchKurz
-import de.tcmuckensturm.kern.IchLogik
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,13 +32,19 @@ class ZugangsdatenTest : ServerTest() {
         assertEquals(IchKurz("p1", "Max", "Muster"), ich.person)
         assertEquals(listOf("vorstand", "platzwart"), ich.rollen)
         assertEquals(true, ich.platzRechte)
-        assertEquals(listOf("p1", "k1"), ich.personen.map { it.id })
 
         val anfrage = server.rpcAnfrage("ich")
         assertEquals("POST", anfrage.methode)
         assertEquals("{}", anfrage.parameter)
-        // ich() laeuft nie mit Kopf.
-        assertNull(anfrage.kopf[IchLogik.HANDELN_KOPF])
+    }
+
+    /** Ohne `personen` in der Antwort: die App braucht das Feld nicht. */
+    @Test
+    fun ichOhnePersonen() = runBlocking {
+        server.rpc("ich", """{"zugang":true,"mitglied":true,"person":{"id":"p1","vorname":"Max","nachname":"Muster"},"rollen":[]}""")
+        val ich = daten.ich()
+        assertEquals(IchKurz("p1", "Max", "Muster"), ich.person)
+        assertEquals(true, ich.mitglied)
     }
 
     /** Ohne Person (etwa die Theke): Zugang nach der Antwort, keine Personen. */

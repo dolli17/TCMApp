@@ -29,7 +29,7 @@ data class MeineMitgliedschaft(
     val spielrechtSeit: String? = null,
 )
 
-/** Antwort von mein_profil(); mit Kopf die vertretene Person. */
+/** Antwort von mein_profil(). */
 data class MeinProfil(
     val id: String = "",
     val vorname: String = "",
