@@ -11,18 +11,15 @@ import Foundation
 /// Alles, was der Konto-Tab laedt; jede Quelle fuer sich.
 struct KontoInhalt: Sendable {
     let profil: Abschnitt<MeinProfil?>
-    /// meine_forderungen mit abrechnungKopf: auch die der Personen, fuer die man zahlt.
+    /// meine_forderungen: die eigenen und, solange die Datenbank sie liefert, die der Personen, fuer die man zahlt.
     let forderungen: Abschnitt<[ForderungZeile]>
     let getraenke: Abschnitt<[EigenesGetraenk]>
     let dienst: Abschnitt<Arbeitsdienst?>
     let mandat: Abschnitt<MeinMandat?>
     let merkmale: Abschnitt<[MerkmalZeile]>
     var beitrag: Abschnitt<MeinBeitrag?> = .wert(nil)
-    /// Gezeigt ist die Abrechnung einer anderen Person (Konto „Familie“).
-    var abrechnungAndere = false
-    /// Die angemeldete Person, nicht die gezeigte: Das Mandat ist immer ihres.
+    /// Die angemeldete Person (ich().person.id).
     var ichId = ""
-    var ichMinderjaehrig = false
     /// mandat_vorschau: ob und mit welchem Text sich ein Mandat erteilen laesst (TCM-123).
     var vorschau: Abschnitt<MandatVorschau?> = .wert(nil)
 }
@@ -74,39 +71,6 @@ struct Statusmarke: Equatable, Sendable {
     enum Ton: Equatable, Sendable { case gold, rot, grau }
     let text: String
     let ton: Ton
-}
-
-/// Eine Zeile unter „Familie“ (Konto „Familie“, Entscheidung 13.12.2026).
-struct FamilienEintrag: Equatable, Hashable, Identifiable, Sendable {
-    let id: String
-    let vorname: String
-    let name: String
-    let nurAbrechnung: Bool
-}
-
-/// Konto „Familie“: wer dort steht und wie (wie FamilienLogik in Android und app/konto/page.tsx im Web).
-enum FamilienLogik {
-    /// Jede vertretene Person und jede, fuer die man zahlt; ohne einen selbst.
-    static func eintraege(_ ich: Ich?) -> [FamilienEintrag] {
-        guard let ich else { return [] }
-        return IchLogik.abrechnungsPersonen(ich)
-            .filter { $0.id != ich.person?.id }
-            .map {
-                FamilienEintrag(
-                    id: $0.id, vorname: $0.vorname,
-                    name: "\($0.vorname) \($0.nachname)".trimmingCharacters(in: .whitespaces),
-                    nurAbrechnung: $0.art == "zahler"
-                )
-            }
-    }
-
-    static let titel = "Familie"
-    static let nurAbrechnung = "Nur Abrechnung"
-    static let zurueck = "Mein Konto"
-    /// Oben auf der Seite: „Konto von Kai“, fuer eine Person, fuer die man nur zahlt, „Abrechnung von Pia“.
-    static func seitenTitel(_ e: FamilienEintrag) -> String {
-        e.nurAbrechnung ? "Abrechnung von \(e.vorname)" : "Konto von \(e.vorname)"
-    }
 }
 
 enum KontoLogik {
@@ -208,40 +172,6 @@ enum KontoLogik {
         return s.soll > 0 ? min(1, s.ist / s.soll) : 0
     }
 
-    // MARK: - Kinderzugang pausieren (Teil 21, S2/W2)
-
-    static let pausierenTitel = "Zugang pausieren"
-
-    /**
-     * Fuer wen der Schalter gilt: nur ein gewaehltes, vertretenes,
-     * minderjaehriges Kind, nie die eigene Person (wie ZugangPausieren im Web).
-     */
-    static func pausierenFuer(_ ich: Ich?, gewaehlt: IchPerson?) -> IchPerson? {
-        guard let ich, let p = gewaehlt, p.id != ich.person?.id, p.art == "vertretung", p.minderjaehrig else { return nil }
-        return p
-    }
-
-    /**
-     * Der Schalter steht nur, wenn das geladene Profil zum Kind gehoert und das
-     * Kind einen Zugang hat (wie konto/profil im Web: profil.hat_zugang).
-     * Ohne Zugang gibt es nichts zu pausieren.
-     */
-    static func zeigePausieren(kind: IchPerson, profil: MeinProfil) -> Bool {
-        profil.id == kind.id && profil.hatZugang
-    }
-
-    /// Unter dem Titel, je nach Stand (ZugangPausieren.tsx).
-    static func pausierenBeschreibung(vorname: String, pausiert: Bool) -> String {
-        pausiert
-            ? "\(vorname) kann sich gerade nicht anmelden. Buchungen und Daten bleiben."
-            : "Solange der Zugang pausiert ist, kann sich \(vorname) nicht anmelden."
-    }
-
-    /// Die Meldung nach dem Schalten (zugangPausieren in konto/aktionen.ts).
-    static func pausierenMeldung(vorname: String, pausiert: Bool) -> String {
-        pausiert ? "Der Zugang von \(vorname) ist pausiert." : "\(vorname) kann sich wieder anmelden."
-    }
-
     // MARK: - Mandat
 
     /// Wenn es nie ein Mandat gab (docs/begriffe.md), wie MANDAT_FEHLT im Web.
@@ -254,7 +184,7 @@ enum KontoLogik {
     static func ohneMandat(_ d: KontoInhalt) -> MandatHinweis? {
         guard d.forderungen.fehler == nil, d.getraenke.fehler == nil else { return nil }
         return Mandatregeln.mandatHinweis(
-            ichId: d.ichId, minderjaehrig: d.ichMinderjaehrig, andere: d.abrechnungAndere,
+            ichId: d.ichId, minderjaehrig: (d.profil.wert ?? nil)?.minderjaehrig ?? false, andere: false,
             mandat: d.mandat.wert ?? nil, zahler: (d.beitrag.wert ?? nil)?.zahler,
             staende: (d.forderungen.wert ?? []).map(\.stand),
             getraenkeLaufendCents: Startseite.sumOpenDrinks(d.getraenke.wert ?? [])
@@ -267,9 +197,6 @@ enum KontoLogik {
     }
 
     static let mandatErsetzt = "Mit dem neuen Mandat wird dein bisheriges automatisch widerrufen."
-
-    /// Im Konto einer anderen Person: Das Mandat gehoert zum eigenen Konto.
-    static let mandatEigenes = "Dein eigenes Mandat änderst du in deinem Konto."
 
     /// Was vor dem neuen Mandat zu sagen ist, wie im Blatt im Web.
     static func mandatHinweise(_ d: KontoInhalt) -> [String] {
@@ -295,38 +222,22 @@ enum KontoLogik {
     }
 
     /**
-     * Fuer eine gewaehlte andere Person: wer zahlt und ob dafuer ein Mandat da
-     * ist (mein_beitrag.zahler, Teil 21, S7/W10), wie konto/abrechnung im Web.
-     * Ohne Zahler nil.
+     * Die Zeile "SEPA-Lastschrift" auf der Abrechnungsseite: das letzte eigene
+     * Mandat mit seiner Marke ("Mandat aktiv · IBAN •••• 0007", "Mandat
+     * widerrufen · IBAN •••• 0007"; Teil 23, Z-m), mandatFehlt nur, wenn es nie
+     * eines gab. Nach einem Ladefehler keine Zeile.
      */
-    static func zahlerText(_ z: BeitragsZahler?) -> String? {
-        guard let z else { return nil }
-        guard z.hatMandat else { return mandatFehlt }
-        if z.selbst { return "Mandat aktiv" }
-        return "Zahlt \("\(z.vorname) \(z.nachname)".trimmingCharacters(in: .whitespaces)) · Mandat aktiv"
+    static func abrechnungSepa(mandat: Abschnitt<MeinMandat?>) -> String? {
+        guard mandat.fehler == nil else { return nil }
+        guard let m = (mandat.wert ?? nil)?.mandat else { return mandatFehlt }
+        let ende = m.ibanEnde ?? ""
+        return ende.isEmpty ? mandatMarke(m) : "\(mandatMarke(m)) · IBAN •••• \(ende)"
     }
 
-    /**
-     * Die Zeile "SEPA-Lastschrift" auf der Abrechnungsseite: fuer die eigene
-     * Person das letzte eigene Mandat mit seiner Marke ("Mandat aktiv · IBAN
-     * •••• 0007", "Mandat widerrufen · IBAN •••• 0007"; Teil 23, Z-m),
-     * mandatFehlt nur, wenn es nie eines gab; fuer eine andere der Zahler.
-     * Nach einem Ladefehler oder ohne Zahler keine Zeile.
-     */
-    static func abrechnungSepa(eigene: Bool, mandat: Abschnitt<MeinMandat?>, beitrag: Abschnitt<MeinBeitrag?>) -> String? {
-        if eigene {
-            guard mandat.fehler == nil else { return nil }
-            guard let m = (mandat.wert ?? nil)?.mandat else { return mandatFehlt }
-            let ende = m.ibanEnde ?? ""
-            return ende.isEmpty ? mandatMarke(m) : "\(mandatMarke(m)) · IBAN •••• \(ende)"
-        }
-        return zahlerText((beitrag.wert ?? nil)?.zahler)
-    }
-
-    /// Der Satz unter den Posten: der Einzug ueber "dein" Mandat nur, wenn es das eigene, aktive gibt.
-    static func abrechnungFuss(eigene: Bool, mandat: Abschnitt<MeinMandat?>?) -> String {
+    /// Der Satz unter den Posten: der Einzug ueber "dein" Mandat nur, wenn es ein aktives gibt.
+    static func abrechnungFuss(mandat: Abschnitt<MeinMandat?>) -> String {
         let getraenke = "Die Getränke des laufenden Monats kommen mit dem nächsten Einzug."
-        guard eigene, mandatAktiv(mandat?.wert ?? nil) else { return getraenke }
+        guard mandatAktiv(mandat.wert ?? nil) else { return getraenke }
         return "Der Einzug läuft über dein SEPA-Mandat. \(getraenke)"
     }
 
@@ -335,25 +246,19 @@ enum KontoLogik {
         case fehler(String)
         /// Das letzte eigene Mandat mit Bankdaten und Marke, auch widerrufen oder erloschen.
         case mandat(MeinMandat)
-        /// Ein Satz statt der Bankdaten: kein Mandat oder der Zahler einer anderen Person.
+        /// Ein Satz statt der Bankdaten: kein Mandat.
         case satz(String)
     }
 
     /**
-     * Fuer die eigene Person das letzte eigene Mandat (mein_mandat, ohne Kopf)
-     * mit seiner Marke, auch wenn es widerrufen oder erloschen ist (Teil 23,
-     * Z-m, wie /konto/bank im Web); mandatFehlt nur, wenn es nie eines gab. Ist eine andere Person gewaehlt,
-     * gehoert mein_mandat nicht zu ihr: dann nur, wer fuer sie zahlt und ob
-     * dafuer ein Mandat da ist (mein_beitrag.zahler), ohne Bankdaten.
+     * Das letzte eigene Mandat (mein_mandat) mit seiner Marke, auch wenn es
+     * widerrufen oder erloschen ist (Teil 23, Z-m, wie /konto/bank im Web);
+     * mandatFehlt nur, wenn es nie eines gab.
      */
-    static func bankAnzeige(eigene: Bool, mandat: Abschnitt<MeinMandat?>?, beitrag: Abschnitt<MeinBeitrag?>?) -> BankAnzeige {
-        if eigene {
-            if let f = mandat?.fehler { return .fehler(f) }
-            if let m = mandat?.wert ?? nil, m.mandat != nil { return .mandat(m) }
-            return .satz(mandatFehlt)
-        }
-        if let f = beitrag?.fehler { return .fehler(f) }
-        return .satz(zahlerText((beitrag?.wert ?? nil)?.zahler) ?? mandatFehlt)
+    static func bankAnzeige(mandat: Abschnitt<MeinMandat?>?) -> BankAnzeige {
+        if let f = mandat?.fehler { return .fehler(f) }
+        if let m = mandat?.wert ?? nil, m.mandat != nil { return .mandat(m) }
+        return .satz(mandatFehlt)
     }
 
     /// "•••• •••• •••• 0284" gross auf der Bankkarte.

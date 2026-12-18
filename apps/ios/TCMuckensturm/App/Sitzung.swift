@@ -5,10 +5,8 @@
  * fest, welcher Bildschirm zu sehen ist (StartLogik). An- und Abmelden laufen
  * nur hier durch - so gibt es fuer beides genau eine Stelle.
  *
- * Dazu Handeln: die Sitzung laedt ich() und gibt die Antwort weiter. Einen
- * Umschalter gibt es nicht mehr (Entscheidung 13.12.2026): fuer wen
- * gehandelt wird, waehlt die Aktion selbst („Buchen für“, „Für“ im Verein,
- * Konto „Familie“). `rpc` laeuft deshalb ohne Kopf, wie `rpcOhneWahl`.
+ * Dazu ich(): die Sitzung laedt die Antwort und haelt sie fuer die
+ * Bildschirme. Ein Konto ist genau eine Person; jeder Aufruf gilt ihr.
  *
  * Dazu der Link aus der E-Mail (Einladung, Passwort vergessen): Solange einer
  * offen ist, liegt "Passwort festlegen" ueber der Weiche (PasswortAblauf).
@@ -32,8 +30,8 @@ final class Sitzung {
      * es, die App zu beenden oder neu zu installieren, um hineinzukommen.
      */
     @ObservationIgnored private let sperre: LinkSperre
-    /// Fuer wen gehandelt wird; die Wahl ist je Geraet gemerkt (UserDefaults).
-    let handeln: Handeln
+    /// Die letzte Antwort von ich(); nil vor dem ersten Laden.
+    private(set) var ich: Ich?
     private(set) var ziel: StartZiel = .laden
     /// Der offene Link aus der E-Mail; nil, solange keiner offen ist.
     private(set) var passwort: PasswortZustand?
@@ -70,20 +68,10 @@ final class Sitzung {
         self.umgebung = umgebung
         self.sperre = LinkSperre(ablage: ablage ?? SupabaseVerbindung.ablage(fuer: umgebung))
         self.client = client ?? SupabaseVerbindung.client(fuer: umgebung)
-        self.handeln = Handeln()
-        // Eine frueher im Umschalter gemerkte Wahl einmal loeschen; sie wirkt nie wieder (wie Android).
-        if client == nil { HandelnUserDefaults().schreiben(nil) }
-        handeln.ichNeuLaden = { [weak self] in _ = await self?.ladeIch() }
     }
 
-    /// Aufrufe der Sitzung; ohne Umschalter ohne Kopf (die Wahl bleibt leer).
-    var rpc: Rpc { Rpc(client: client, wahl: handeln.stand) }
-
-    /// Aufrufe immer fuer die angemeldete Person (Widgets, Push, Startseite: eigene Werte).
-    var rpcOhneWahl: Rpc { Rpc(client: client) }
-
-    /// Die letzte Antwort von ich(); nil vor dem ersten Laden.
-    var ich: Ich? { handeln.ich }
+    /// Aufrufe der Sitzung, immer fuer die angemeldete Person.
+    var rpc: Rpc { Rpc(client: client) }
 
     /// Startet die Beobachtung. Das erste Ereignis meldet die gespeicherte Sitzung.
     func starten() {
@@ -147,16 +135,16 @@ final class Sitzung {
         if case .bereit = passwort { passwort = nil }
     }
 
-    /// ich() ohne Kopf; nil, wenn das Lesen ausfaellt (siehe StartLogik). Gibt die Antwort an Handeln.
+    /// ich(); nil, wenn das Lesen ausfaellt (siehe StartLogik). Merkt sich die Antwort.
     @discardableResult
     func ladeIch() async -> Ich? {
         do {
             // Erneuert eine abgelaufene Sitzung, bevor gefragt wird.
             let nutzer = try await client.auth.session.user.id
-            let ich = try await Startdaten(rpcOhneWahl).ich()
+            let ich = try await Startdaten(rpc).ich()
             // Inzwischen abgemeldet oder ein anderes Konto: diese Antwort gilt nicht mehr.
             guard client.auth.currentSession?.user.id == nutzer else { return nil }
-            handeln.ichSetzen(ich)
+            self.ich = ich
             return ich
         } catch {
             return nil
@@ -206,7 +194,7 @@ final class Sitzung {
         // weiter die Nachrichten des Vorbesitzers (wie meldeGeraetAb in push.ts).
         // Die laengere Frist: bricht sie ab, versucht es niemand noch einmal.
         _ = try? await mitFrist(Self.frist) { await PushZentrale.shared.abmelden(Pushdaten(client: client)) }
-        handeln.abmelden()
+        ich = nil
         // signOut entfernt die Sitzung zuerst lokal und meldet dann den Server;
         // faellt der aus (kein Netz), ist man trotzdem abgemeldet.
         try? await mitFrist(Self.abmeldeFrist) { try await client.auth.signOut() }
@@ -417,8 +405,8 @@ final class Sitzung {
     func onboardingVerlassen() {
         guard ziel == .onboarding else { return }
         runde += 1
-        if handeln.ich?.onboardingOffen == true {
-            handeln.ichSetzen(nil)
+        if ich?.onboardingOffen == true {
+            ich = nil
             Task { await ladeIch() }
         }
         ziel = .tabs

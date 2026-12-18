@@ -6,7 +6,7 @@
  * Bankverbindung & Mandat (mein_mandat), das Mandat hinzufuegen oder
  * wechseln (mandat_erteilen, TCM-123), Passwort aendern und am Ende
  * Kuendigen (Mitglied) bzw. Konto loeschen (ohne Mitgliedschaft), wie
- * KontoBlaetter.kt der Android-App. Alles fuer die Person der Seite (kontoHandeln, Konto „Familie“).
+ * KontoBlaetter.kt der Android-App.
  *
  * Gestaltet nach dem Entwurf "hell und luftig": eigene Seiten mit rundem
  * Zurueck oben, Felder mit dem Etikett oben, unten gross "Speichern". Ein
@@ -18,7 +18,6 @@ import SwiftUI
 
 struct KontoBlattInhalt: View {
     @Environment(Sitzung.self) private var sitzung
-    @Environment(\.kontoHandeln) private var kontoHandeln
     let art: KontoBlatt
     let inhalt: KontoInhalt?
     /// Von der Bankseite zum Formular des Mandats; nil, wo es das nicht gibt.
@@ -30,8 +29,7 @@ struct KontoBlattInhalt: View {
     let geaendert: () -> Void
     let erneut: () -> Void
 
-    private var handeln: Handeln { kontoHandeln ?? sitzung.handeln }
-    private var daten: Kontodaten { Kontodaten(Rpc(client: sitzung.client, wahl: handeln.stand)) }
+    private var daten: Kontodaten { Kontodaten(sitzung.rpc) }
     /// Nach dem Speichern zeigt der Knopf kurz "Gespeichert", dann schliesst das Blatt.
     @State private var erledigt = false
 
@@ -54,7 +52,7 @@ struct KontoBlattInhalt: View {
             case .einwilligungen:
                 FormBlatt(titel: titel, zu: zu) { einwilligungen }
             case .bank:
-                let knopf = eigeneAbrechnung && inhalt?.mandat.fehler == nil ? mandatAktion?.knopf : nil
+                let knopf = inhalt?.mandat.fehler == nil ? mandatAktion?.knopf : nil
                 FormBlatt(titel: titel, grosserTitel: true, speichern: knopf == nil ? nil : zuMandat, speichernLabel: knopf ?? "", zu: zu) { bank }
             case .mandat: mandat
             case .passwort: PasswortAendern(zu: zu, gespeichert: mitHaken)
@@ -160,11 +158,6 @@ struct KontoBlattInhalt: View {
 
     // MARK: - Bankverbindung & Mandat
 
-    private var eigeneAbrechnung: Bool {
-        let h = handeln
-        return h.abrechnungsPerson == nil || h.abrechnungsPerson?.id == h.ich?.person?.id
-    }
-
     private var mandatAktion: MandatAktion? { inhalt.map(KontoLogik.mandatAktion) }
 
     /// Das eigene Mandat hinzufuegen oder wechseln; geht es nicht, steht hier, warum.
@@ -190,9 +183,8 @@ struct KontoBlattInhalt: View {
     }
 
     /// Das eigene Mandat; hinzufuegen und wechseln geht ueber den Knopf unten (TCM-123).
-    /// Fuer eine andere Person nur ihr Zahler (mein_beitrag.zahler), ohne Bankdaten (Teil 21, W10).
     @ViewBuilder private var bank: some View {
-        switch KontoLogik.bankAnzeige(eigene: eigeneAbrechnung, mandat: inhalt?.mandat, beitrag: inhalt?.beitrag) {
+        switch KontoLogik.bankAnzeige(mandat: inhalt?.mandat) {
         case let .fehler(f):
             FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
         case let .mandat(alles):
@@ -258,7 +250,7 @@ struct KontoBlattInhalt: View {
 
     /// Warum es hier keinen Knopf gibt.
     @ViewBuilder private var bankSatz: some View {
-        if let text = eigeneAbrechnung ? mandatAktion?.text : KontoLogik.mandatEigenes {
+        if let text = mandatAktion?.text {
             Text(text).font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
         }
     }

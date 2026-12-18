@@ -28,14 +28,6 @@ struct OnboardingSchritt: Equatable, Sendable {
     var key: OnboardingSchrittKey? { OnboardingSchrittKey(rawValue: schluessel) }
 }
 
-/// Eine Person, fuer die die angemeldete Person handeln darf.
-struct OnboardingPerson: Equatable, Sendable {
-    let id: String
-    let vorname: String
-    let nachname: String
-    let onboardingOffen: Bool
-}
-
 /// Was der Schritt Mandat zeigt (mandat_vorschau, abrechnung.ts).
 struct MandatVorschau: Equatable, Sendable {
     var moeglich = false
@@ -60,7 +52,6 @@ struct MeinOnboarding: Equatable, Sendable {
     /// Gewaehlte Mail-Vorliebe; nil heisst noch nicht gewaehlt, es gilt "wichtige".
     var mailbenachrichtigung: String?
     var pushGeraet = false
-    var personen: [OnboardingPerson] = []
 
     var naechsterPflichtschritt: OnboardingSchritt? { Onboarding.naechsterPflichtschritt(self) }
 }
@@ -163,10 +154,7 @@ enum Onboarding {
             offeneRechtstexte: Leser.textListe(o["offene_rechtstexte"]),
             mandatVorschau: Leser.objektOderNil(o["mandat_vorschau"]).map { mandatVorschauLesen(.objekt($0)) },
             mailbenachrichtigung: Leser.textOderNil(o["mailbenachrichtigung"]),
-            pushGeraet: Leser.wahr(o["push_geraet"]),
-            personen: Leser.objektListe(o["personen"]) {
-                OnboardingPerson(id: Leser.text($0["id"]), vorname: Leser.text($0["vorname"]), nachname: Leser.text($0["nachname"]), onboardingOffen: Leser.wahr($0["onboarding_offen"]))
-            }
+            pushGeraet: Leser.wahr(o["push_geraet"])
         )
     }
 }

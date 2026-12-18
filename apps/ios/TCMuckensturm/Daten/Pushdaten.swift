@@ -3,7 +3,7 @@
  *
  * Mit der APNs-Marke: push_geraet_anmelden mit p_anbieter 'apns',
  * push_geraet_abmelden und push_geraet_aktiv (docs/native/app-api.md, Push).
- * Alle drei laufen ohne Kopf: das Geraet gehoert der angemeldeten Person.
+ * Das Geraet gehoert der angemeldeten Person.
  * Versandt wird von der Edge Function notification-pushes direkt an APNs.
  */
 
@@ -17,7 +17,7 @@ enum Pushmarke {
     }
 }
 
-/// Ohne Kopf: das Geraet gehoert der angemeldeten Person (push_geraet_*).
+/// Das Geraet gehoert der angemeldeten Person (push_geraet_*).
 struct Pushdaten: Sendable {
     let client: SupabaseClient
 

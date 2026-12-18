@@ -59,8 +59,7 @@ struct PlaetzeBildschirm: View {
 
     var body: some View {
         // Ohne Mitgliedschaft statt Belegung und Spielen der Weg zum Antrag (wie Android und Web).
-        // Ein Elternteil ohne eigene Mitgliedschaft bucht fuer sein Kind: dann gibt es die Plaetze.
-        if sitzung.ich.map({ IchLogik.buchbarePersonen($0).isEmpty }) == true {
+        if sitzung.ich?.mitglied == false {
             NavigationStack {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Tokens.Abstand.m) {
@@ -72,10 +71,8 @@ struct PlaetzeBildschirm: View {
                 .plaetzeTitel()
             }
         } else {
-            // Ohne Umschalter (Entscheidung 13.12.2026): fuer wen gebucht wird, waehlt das
-            // Blatt; die Wahl im Konto wirkt hier nicht. Kein Hinweis "Du handelst für …".
             switch zustand.sicht {
-            case .belegung: PlaetzeInhalt(modell: PlaetzeModell { [sitzung] in sitzung.rpcOhneWahl })
+            case .belegung: PlaetzeInhalt(modell: PlaetzeModell(sitzung.rpc))
             case .spiele: SpieleBildschirm()
             }
         }
@@ -133,7 +130,7 @@ private struct PlaetzeInhalt: View {
                     if m.laedt && m.geladenFuer != m.datum {
                         ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.top, 40)
                     } else if m.geladenFuer != nil {
-                        if let text = PlaetzeLogik.kontingentText(m.kontingent, von: m.kontingentVon) {
+                        if let text = PlaetzeLogik.kontingentText(m.kontingent) {
                             Text(text).leise().fixedSize(horizontal: false, vertical: true)
                         }
                         RasterLegende()

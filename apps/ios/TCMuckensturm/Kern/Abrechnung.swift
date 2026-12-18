@@ -2,10 +2,9 @@
  * Die Abrechnung im Konto: Forderungen, Lastschriften, Mandat und Beitrag
  *
  * Portierung der Leser aus packages/core/src/abrechnung.ts, wie
- * kern/Abrechnung.kt der Android-App. mein_beitrag und meine_forderungen
- * nehmen den Kopf aus IchLogik.abrechnungKopf, alle anderen handelnKopf bzw.
- * keinen. Eine gescheiterte Abfrage ist nicht "nichts offen" (B14): schlaegt
- * eine Quelle fehl, zeigt das Konto weder Anzahl noch Summe (TCM-42).
+ * kern/Abrechnung.kt der Android-App. Eine gescheiterte Abfrage ist nicht
+ * "nichts offen" (B14): schlaegt eine Quelle fehl, zeigt das Konto weder
+ * Anzahl noch Summe (TCM-42).
  */
 
 import Foundation
@@ -122,13 +121,6 @@ struct MeinBeitrag: Equatable, Sendable {
 enum AbrechnungKurz: Equatable, Sendable {
     case fehler
     case stand(posten: Int, summeCents: Int, zurueck: Int)
-}
-
-/// Die Forderungen einer Person, fuer die Abrechnung des Zahlers.
-struct ForderungenEinerPerson: Equatable, Sendable {
-    let personId: String
-    let person: String
-    var forderungen: [ForderungZeile]
 }
 
 enum Abrechnung {
@@ -262,22 +254,5 @@ enum Abrechnung {
         guard anzahl > 0 else { return nil }
         let wer = anzahl == 1 ? "Eine Lastschrift kam zurück" : "\(anzahl) Lastschriften kamen zurück"
         return "\(wer) – die Beträge sind wieder offen. Bitte melde dich beim Verein, damit wir das klären können."
-    }
-
-    /// Nach Person gruppiert, die eigene zuerst (forderungenNachPerson).
-    static func forderungenNachPerson(_ liste: [ForderungZeile], eigenePersonId: String? = nil) -> [ForderungenEinerPerson] {
-        var gruppen: [ForderungenEinerPerson] = []
-        for f in liste {
-            if let i = gruppen.firstIndex(where: { $0.personId == f.personId }) {
-                gruppen[i].forderungen.append(f)
-            } else {
-                gruppen.append(ForderungenEinerPerson(personId: f.personId, person: f.person, forderungen: [f]))
-            }
-        }
-        func istEigene(_ g: ForderungenEinerPerson) -> Bool {
-            if let eigenePersonId, !eigenePersonId.isEmpty { return g.personId == eigenePersonId }
-            return g.forderungen.allSatisfy { $0.zahlt == nil }
-        }
-        return gruppen.filter(istEigene) + gruppen.filter { !istEigene($0) }
     }
 }

@@ -4,8 +4,8 @@
  * Vertrag: docs/native/app-api.md und app-api.json. Die Felder heissen wie
  * in der Datenbank. Jede Rueckgabespalte ist optional, die nicht
  * offensichtlich Pflicht ist (Kennungen, Zeitpunkte). Alle Aufrufe gehen
- * ueber Rpc (Kopf x-tcm-person, translateDbError); lesende werfen den
- * uebersetzten Satz als `Meldung`.
+ * ueber Rpc (translateDbError); lesende werfen den uebersetzten Satz als
+ * `Meldung`.
  */
 
 import Foundation
@@ -52,10 +52,6 @@ struct MeineBuchung: Decodable, Equatable, Identifiable, Sendable, Zeitraum {
     var bucherName: String?
     var binBucher: Bool?
     var spieler: [String?]?
-    /// Termin eines Kindes (Handeln ohne Umschalter): seine Kennung; nil heisst man selbst. Nicht aus der Datenbank.
-    var fuerId: String?
-    /// Sein Vorname, statt "Du".
-    var fuerName: String?
 
     var id: String { belegungId }
 
@@ -89,8 +85,6 @@ struct OffenesSpiel: Decodable, Equatable, Identifiable, Sendable, Zeitraum {
     var lkBis: Double?
     /// Enum geschlecht: weiblich, maennlich; nil heisst alle
     var fuer: String?
-    /// Nur ein Kind ist dabei oder hat gebucht, man selbst nicht: sein Vorname statt "Du". Nicht aus der Datenbank.
-    var kindName: String?
 
     var id: String { belegungId }
 
@@ -331,12 +325,10 @@ struct Startdaten: Sendable {
 
     init(_ rpc: Rpc) { self.rpc = rpc }
 
-    /// Ohne Wahl: immer die angemeldete Person (Widgets, Tests).
     init(client: SupabaseClient) { self.rpc = Rpc(client: client) }
 
-    /// ich() laeuft immer ohne Kopf.
     func ich() async throws -> Ich {
-        IchLogik.ichLesen(try await Rpc(client: rpc.client).json("ich"))
+        IchLogik.ichLesen(try await rpc.json("ich"))
     }
 
     /// Name aus ich(), ohne Person nil.
@@ -383,7 +375,7 @@ struct Startdaten: Sendable {
         try await rpc.liste("veranstaltungen_fuer_mich")
     }
 
-    /// Ungelesen zuerst, dann die neuesten. Ohne Kopf: die Nachrichten der angemeldeten Person.
+    /// Ungelesen zuerst, dann die neuesten.
     func benachrichtigungen(limit: Int = 30) async throws -> [Benachrichtigung] {
         try await rpc.liste("meine_benachrichtigungen", ["p_limit": .integer(limit)])
     }

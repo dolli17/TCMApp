@@ -3,8 +3,6 @@
  *
  * Vertrag: docs/native/app-api.md, Abschnitt "Ideen & Fehler", und
  * app-api.json. Drei RPCs: ideen, idee_stimme_setzen, rueckmeldung_anlegen.
- * Sie handeln immer fuer die angemeldete Person, der Kopf x-tcm-person wirkt
- * nicht; deshalb laufen sie hier stets ohne Wahl (Rpc ohne HandelnStand).
  *
  * Keine eigenen Regeln: Laengen, Grenze je Tag und Plattform prueft die
  * Datenbank, ihre Saetze kommen ueber translateDbError unveraendert an.
@@ -72,8 +70,7 @@ enum StimmErgebnis: Equatable, Sendable {
 struct Ideendaten: Sendable {
     let rpc: Rpc
 
-    /// Immer ohne Wahl: auch aus einem Rpc mit Wahl wird einer ohne Kopf.
-    init(_ rpc: Rpc) { self.rpc = Rpc(client: rpc.client) }
+    init(_ rpc: Rpc) { self.rpc = rpc }
 
     init(client: SupabaseClient) { self.rpc = Rpc(client: client) }
 
