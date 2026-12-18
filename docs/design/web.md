@@ -232,7 +232,14 @@ global auf Elemente.
   Ist der Tag voll, führt „Morgen ansehen“ zur Belegung, sofern der Vorlauf reicht.
   Im Mitgliederbereich scrollt nur das Zeitraster beim Aufrufen von heute zur
   Uhrzeit. Der Fokus bleibt stehen. Platznummern und Zeitspalte bleiben beim
-  Scrollen sichtbar, jede Startzeit hat mindestens 44 × 44 px. Die Verwaltung
+  Scrollen sichtbar. Ab 768 px nutzt der Plan die Resthöhe unter dem Kopf.
+  Ab 1024 px mit präzisem Zeiger ist eine Stunde je nach Platz 44 bis 56 px
+  hoch, bei engem Zeitraster mindestens 24 px je Start. Auf Touchgeräten
+  bleiben je Start mindestens 44 × 44 px. Die gemeinsame Schließzeit steht
+  einmal unter dem Titel. Vergangene Zeiten sind mit 7 % Textfarbe hinterlegt,
+  damit sie den Plan abends optisch weniger dominieren. Eine gepunktete Kontur
+  unterscheidet „vorbei“ von „frei“ in der Legende. Das seitliche Buchungsblatt
+  scrollt innerhalb der verfügbaren Höhe neben dem Raster. Die Verwaltung
   behält ihr eigenes Raster. Gold kennzeichnet eigene Termine, offene Spiele
   nennen Tag und Zeitspanne.
 

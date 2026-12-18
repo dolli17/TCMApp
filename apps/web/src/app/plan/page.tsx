@@ -151,8 +151,8 @@ export default async function PlanSeite({
   if (!tage.includes(datum)) tage.unshift(datum);
   const dauer = artenRes.data?.[0]?.dauer_minuten ?? 60;
   const anzahlPlaetze = plaetzeRes.data?.length ?? 0;
-  const oeffnet = einstellungen.openingTime.slice(0, 2);
-  const schliesst = einstellungen.closingTime.slice(0, 2);
+  const oeffnet = einstellungen.openingTime.slice(0, 5).replace(/:00$/, "");
+  const schliesst = einstellungen.closingTime.slice(0, 5).replace(/:00$/, "");
 
   return (
     <div className="plaetze neu mitglieder-plaetze">
@@ -167,6 +167,21 @@ export default async function PlanSeite({
             {!unbegrenzt && <span className="plan-gross"> · Kontingent{kontingentVon ? ` von ${kontingentVon}` : ""}: {belegt} von {erlaubt} offenen Buchungen</span>}
           </p>
         </div>
+        {aktiv > 0 && unbegrenzt && (
+          <Link href="/plan/spiele" className="plan-anstehend">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <rect x="3.5" y="5" width="17" height="15" rx="3" fill="none" stroke="currentColor" strokeWidth="2" />
+              <path d="M3.5 10h17M8 3v4M16 3v4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+            <span>
+              {aktiv === 1 ? "Eine Buchung steht an" : `${aktiv} Buchungen stehen an`}
+              <span className="sr-only"> – zu deinen Spielen</span>
+            </span>
+            <svg className="pfeil" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </Link>
+        )}
         <PlanSegmente aktiv="plan" />
       </header>
 
@@ -213,21 +228,6 @@ export default async function PlanSeite({
 
       <PlanAbo datum={datum} />
 
-      {aktiv > 0 && unbegrenzt && (
-        <Link href="/plan/spiele" className="plan-anstehend">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <rect x="3.5" y="5" width="17" height="15" rx="3" fill="none" stroke="currentColor" strokeWidth="2" />
-            <path d="M3.5 10h17M8 3v4M16 3v4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
-          <span>
-            {aktiv === 1 ? "Eine Buchung steht an" : `${aktiv} Buchungen stehen an`}
-            <span className="sr-only"> – zu deinen Spielen</span>
-          </span>
-          <svg className="pfeil" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </Link>
-      )}
       {!unbegrenzt && (
         <p className="unterzeile plan-kontingent plan-klein">
           Kontingent{kontingentVon ? ` von ${kontingentVon}` : ""}: {belegt} von {erlaubt} offenen Buchungen.

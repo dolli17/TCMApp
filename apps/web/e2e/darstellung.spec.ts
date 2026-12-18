@@ -94,6 +94,37 @@ test.describe("Layout", () => {
     const zeit = await freieStunde(page, "Platz 8", "11:00").boundingBox();
     expect(zeit!.width).toBeGreaterThanOrEqual(44);
     expect(zeit!.height).toBeGreaterThanOrEqual(44);
+
+    await freieStunde(page, "Platz 8", "11:00").click();
+    const leiste = page.getByRole("region", { name: "Auswahl" });
+    await expect(leiste).toBeVisible();
+    const raster = page.locator(".raster-scroller");
+    await expect.poll(async () => {
+      const box = (await raster.boundingBox())!;
+      return (await leiste.boundingBox())!.y - (box.y + box.height);
+    }).toBeGreaterThanOrEqual(0);
+  });
+
+  test("Platzplan nutzt am Rechner die Resthöhe und zeigt auf hohen Bildschirmen den ganzen Tag", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await anmelden(page);
+    await page.goto(`/plan?tag=${morgen()}`);
+    const karte = page.locator(".plan-raster .raster");
+    const raster = karte.locator(".raster-scroller");
+    await expect(karte).toBeVisible();
+    const unten = await karte.evaluate((el) => innerHeight - el.getBoundingClientRect().bottom);
+    expect(unten).toBeGreaterThanOrEqual(20);
+    expect(unten).toBeLessThanOrEqual(28);
+    // Im Seed öffnet der Verein 13 Stunden, von 8 bis 21 Uhr.
+    const tag = raster.locator(".raster-koerper");
+    const vorher = (await tag.boundingBox())!.height;
+    expect(vorher).toBeGreaterThanOrEqual(13 * 44);
+    expect((await raster.boundingBox())!.height).toBeGreaterThanOrEqual(9 * 44);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    expect(await raster.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    const nachher = (await tag.boundingBox())!.height;
+    expect(nachher).toBeGreaterThan(vorher);
+    expect(nachher).toBeLessThanOrEqual(13 * 56);
   });
 
   test("Heute scrollt nur das Raster zur Uhrzeit und behält den Fokus außerhalb", async ({ page }) => {
@@ -289,6 +320,7 @@ test.describe("Layout", () => {
     test("eine freie Zeit mit der Tastatur wählen öffnet das Blatt rechts neben dem Plan", async ({ page }) => {
       await anmelden(page);
       // Morgen statt heute: am Abend ist heute keine Stunde mehr frei.
+      await page.setViewportSize({ width: 1440, height: 800 });
       await page.goto(`/plan?tag=${morgen()}`);
 
       const uhr = "11:00";
@@ -310,6 +342,7 @@ test.describe("Layout", () => {
         fenster.boundingBox(),
       ]);
       expect(blatt!.x).toBeGreaterThanOrEqual(raster!.x + raster!.width);
+      await expect(fenster).toBeInViewport({ ratio: 1 });
 
       await page.keyboard.press("Escape");
       await expect(fenster).toHaveCount(0);
