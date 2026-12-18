@@ -172,7 +172,7 @@ class KontoLogikTest {
         assertEquals(getraenke, KontoLogik.abrechnungFuss(Abschnitt.Fehler("x")))
     }
 
-    /** Ob man minderjaehrig ist, sagt mein_profil; ich().personen braucht das Konto dafuer nicht. */
+    /** Ob man minderjaehrig ist, sagt mein_profil. */
     @Test
     fun ohneMandat() {
         val d = KontoBeispiel.ohneMandat

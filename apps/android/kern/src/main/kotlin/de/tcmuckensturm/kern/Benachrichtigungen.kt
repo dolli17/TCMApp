@@ -65,8 +65,9 @@ object Benachrichtigungen {
         veranstaltungId?.takeIf { it.isNotEmpty() }?.let(::NotificationZiel)
 
     /**
-     * Der Titel mit dem Namen der betroffenen Person davor: der Vorname, sonst
-     * der volle Name („Lina: Du bist als Mitspieler eingetragen“).
+     * Der Titel mit dem Namen der betroffenen Person davor, wenn die Nachricht
+     * eine andere Person betrifft (etwa an die Verwaltung oder an den Zahler):
+     * der Vorname, sonst der volle Name („Kai: Gastgebühr prüfen“).
      */
     fun benachrichtigungTitel(titel: String, betrifftName: String?, betrifftVorname: String?): String {
         val name = Platzplan.nichtLeer(betrifftVorname) ?: Platzplan.nichtLeer(betrifftName)

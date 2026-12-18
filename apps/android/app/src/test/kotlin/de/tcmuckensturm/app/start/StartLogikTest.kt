@@ -4,7 +4,6 @@ import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.kern.KeinZugang
 import de.tcmuckensturm.kern.ZugangsGrund
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** Dieselben Faelle wie StartLogikTests der iOS-App. */
@@ -69,6 +68,11 @@ class StartLogikTest {
         assertEquals("Kein Zugang mehr", KeinZugang.TITEL)
         assertEquals("Der Verein hat deinen Zugang gesperrt.", KeinZugang.text(ZugangsGrund.GESPERRT))
         assertEquals("Mit diesem Konto ist im Moment keine Anmeldung möglich.", KeinZugang.text(ZugangsGrund.UNBEKANNT))
-        assertNull(KeinZugang.kontakt(ZugangsGrund.PAUSIERT))
+        assertEquals(
+            "Wenn das nicht stimmt oder du wieder einsteigen möchtest, melde dich beim Vorstand.",
+            KeinZugang.KONTAKT,
+        )
+        // Den frueheren Grund "pausiert" (Kinderzugang, TCM-128) gibt es nicht mehr.
+        assertEquals(ZugangsGrund.UNBEKANNT, ZugangsGrund.aus("pausiert"))
     }
 }

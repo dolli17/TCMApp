@@ -108,14 +108,6 @@ object OnboardingLogik {
         return Stelle(schritte.getOrNull(index)?.key ?: OnboardingSchrittKey.STAMMDATEN, index)
     }
 
-    /**
-     * Zeigt der Assistent den Hinweis "Dein Elternteil richtet dein Konto ein"
-     * statt eines Schritts (TCM-111)? Wenn das Kind wartet - ausser beim
-     * Passwort: das setzt es selbst, das verlangt kein Recht (wie im Web).
-     */
-    fun zeigtWarten(zustand: OnboardingZustand, gewaehlt: OnboardingSchrittKey?): Boolean =
-        zustand.wartetAufElternteil && aktuell(gewaehlt, zustand).key != OnboardingSchrittKey.PASSWORT
-
     /** Nach der Freischaltung fuehrt kein Weg zurueck in die Pflicht: die RPCs dort lehnen dann ab. */
     fun ersterErreichbarer(schritte: List<OnboardingSchritt>, freigeschaltet: Boolean): Int {
         if (!freigeschaltet) return 0

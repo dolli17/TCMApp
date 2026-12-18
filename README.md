@@ -6,7 +6,7 @@ Eigene Vereins-App für iOS, Android und Web (Ablösung von eBuSy) für rund 300
 
 | Modul | Inhalt |
 |---|---|
-| Mitglieder & Familie | Personen, Mitgliedschaften, Eltern-Vertretung, Zahler-Beziehungen, Rollen, Online-Antrag & Onboarding |
+| Mitglieder | Personen, Mitgliedschaften, Zahler-Beziehungen, Rollen, Online-Antrag & Onboarding |
 | Freiplatzbuchung | 8 Plätze, 60-Minuten-Buchungen zur vollen/halben Stunde, offene Spiele mit LK-/Geschlechtsfilter, Sperrungen & Serien |
 | Getränkeabrechnung | Self-Service in der App und am Kiosk-Tablet (`/kiosk`), automatischer Monatsabschluss |
 | Beiträge & SEPA | Beitragsarten/-staffeln, Beitragsgemeinschaften, Mandate, Einzüge, `pain.008`-Bankdatei, Rückgaben |
@@ -35,9 +35,9 @@ docs/            Begriffe, Design-System, App-API-Vertrag, PR-Prüfung, Go-Live
 
 ### Drei tragende Regeln
 
-1. **Geschäftsregeln liegen in der Datenbank:** Clients schreiben in keine Tabelle direkt; alle Aktionen laufen über `security definer`-RPCs mit Rechteprüfung (`private.handelnde_person()`, `private.betroffene_person()` über den Header `x-tcm-person`). Doppelbuchungen verhindert ein GiST-Ausschluss-Constraint auf `belegungen`.
+1. **Geschäftsregeln liegen in der Datenbank:** Clients schreiben in keine Tabelle direkt; alle Aktionen laufen über `security definer`-RPCs mit Rechteprüfung (`private.handelnde_person()`: jeder Aufruf handelt für die angemeldete Person). Doppelbuchungen verhindert ein GiST-Ausschluss-Constraint auf `belegungen`.
 2. **Geldweg je Zahler:** Forderungen (`forderungen`) haben keinen gespeicherten Stand – er ergibt sich aus unveränderlichen `zahlungen`, `lastschriften`/`einzuege` und `rueckgaben`. Eingezogen wird gesammelt je Zahler (Eltern zahlen für ihre Kinder über ihr eigenes Mandat); die Bankdatei (`pain.008`) wird im Onlinebanking hochgeladen.
-3. **Rollen:** **Vorstand** und **App Admin** haben volle Rechte; **Platzwart** verwaltet Plätze, Sperrungen und Serien; Mitglieder verwalten eigene Daten, Buchungen und ggf. vertretene Kinder.
+3. **Rollen:** **Vorstand** und **App Admin** haben volle Rechte; **Platzwart** verwaltet Plätze, Sperrungen und Serien; Mitglieder verwalten eigene Daten und Buchungen.
 
 ## Entwicklung
 

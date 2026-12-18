@@ -7,7 +7,7 @@ import { meinProfilLesen } from "./profil";
 
 /**
  * Die Beispiele unter beispiele/ sind echte Antworten von mein_profil() vom
- * lokalen Stack mit den Konten aus supabase/seed.sql, ohne Kopf x-tcm-person:
+ * lokalen Stack mit den Konten aus supabase/seed.sql:
  *
  *   mein_profil.json        anna@tcm.local    (Mitglied)
  *   mein_profil-ohne.json   eltern@tcm.local  (ohne Mitgliedschaft)

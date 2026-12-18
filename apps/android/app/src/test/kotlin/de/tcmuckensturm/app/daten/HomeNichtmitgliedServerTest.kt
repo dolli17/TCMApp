@@ -28,14 +28,12 @@ class HomeNichtmitgliedServerTest : ServerTest() {
         for (rpc in nurMitglieder) server.rpc(rpc, abgelehnt)
     }
 
-    /** Auch mit weiteren Personen in ich() (die Datenbank liefert sie noch) fragt Home nur ich(). */
+    /** Wer kein Mitglied mehr ist, laesst Home nur ich() fragen. */
     @Test
     fun ausgetretenesMitgliedSiehtKeineFehler() = runBlocking {
         server.rpc(
             "ich",
-            """{"zugang":true,"mitglied":false,"person":{"id":"otto","vorname":"Otto","nachname":"Ausgetreten"},
-                "personen":[{"id":"otto","vorname":"Otto","nachname":"Ausgetreten","art":"selbst","mitglied":false},
-                            {"id":"kai","vorname":"Kai","nachname":"Ausgetreten","art":"vertretung","mitglied":true,"minderjaehrig":true}]}""",
+            """{"zugang":true,"mitglied":false,"person":{"id":"otto","vorname":"Otto","nachname":"Ausgetreten"}}""",
         )
         datenbankWieLokal()
         val inhalt = HomeModell.lade(Startdaten(client))
@@ -49,7 +47,7 @@ class HomeNichtmitgliedServerTest : ServerTest() {
 
     @Test
     fun thekengeraetSiehtKeineFehler() = runBlocking {
-        server.rpc("ich", """{"zugang":true,"theke":true,"mitglied":false,"person":null,"rollen":[],"personen":[]}""")
+        server.rpc("ich", """{"zugang":true,"theke":true,"mitglied":false,"person":null,"rollen":[]}""")
         datenbankWieLokal()
         val inhalt = HomeModell.lade(Startdaten(client))
         assertFalse(inhalt.mitglied)
