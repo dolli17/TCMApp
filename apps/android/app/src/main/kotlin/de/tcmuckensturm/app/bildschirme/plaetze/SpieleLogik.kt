@@ -94,6 +94,13 @@ object SpieleLogik {
         o.beginn, own = eigene.contains(o.belegungId), joined = o.binDabei, partnerWanted = true, free = o.frei, now = jetzt,
     ).join
 
+    /** Der Marker am offenen Spiel wie im Web: "Dein Spiel" beim eigenen, "Du bist dabei" als Mitspieler, sonst keiner. */
+    fun offenMarker(o: OffenesSpiel): String? = when {
+        o.istEigene == true -> "Dein Spiel"
+        o.binDabei == true -> "Du bist dabei"
+        else -> null
+    }
+
     /** Der Marker eines Termins: "Dein Spiel" oder "Du bist dabei". */
     fun terminMarker(b: MeineBuchung): String = if (b.binBucher == true) "Dein Spiel" else "Du bist dabei"
 

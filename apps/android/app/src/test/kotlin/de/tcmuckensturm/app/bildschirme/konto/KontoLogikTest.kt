@@ -11,6 +11,7 @@ import de.tcmuckensturm.kern.ForderungZeile
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.Mandat
 import de.tcmuckensturm.kern.MandatHinweis
+import de.tcmuckensturm.kern.MandatVorschau
 import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.MeinMandat
 import de.tcmuckensturm.kern.MeineMitgliedschaft
@@ -179,12 +180,23 @@ class KontoLogikTest {
         val jung = d.copy(profil = Abschnitt.Wert(d.profil.wert!!.copy(minderjaehrig = true)))
         assertEquals(false, KontoLogik.ohneMandat(jung)?.knopf)
         assertTrue(KontoLogik.ohneMandat(jung)!!.text.endsWith("Das Mandat erteilt ein Elternteil."))
-        // Scheitert mein_profil, ist das Alter unbekannt: der Hinweis bleibt, der Knopf nicht.
-        val ohneProfil = KontoLogik.ohneMandat(d.copy(profil = Abschnitt.Fehler("x")))
-        assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = false), ohneProfil)
+        // Scheitert mein_profil, sagt mandat_vorschau das Alter; ohne beides bleibt der Hinweis, der Knopf nicht.
+        val ohneProfil = d.copy(profil = Abschnitt.Fehler("x"))
+        fun vorschau(volljaehrig: Boolean) = Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, null, null, "Max Muster", volljaehrig, null))
+        assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = true), KontoLogik.ohneMandat(ohneProfil.copy(vorschau = vorschau(true))))
+        assertEquals(false, KontoLogik.ohneMandat(ohneProfil.copy(vorschau = vorschau(false)))?.knopf)
+        assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = false), KontoLogik.ohneMandat(ohneProfil.copy(vorschau = Abschnitt.Wert(null))))
         // Mit aktivem Mandat und nach einem Ladefehler kein Hinweis.
         assertNull(KontoLogik.ohneMandat(KontoBeispiel.inhalt))
         assertNull(KontoLogik.ohneMandat(d.copy(forderungen = Abschnitt.Fehler("x"))))
+    }
+
+    /** Der Name am Posten, sobald einer nicht der eigenen Person gehoert - auch wenn alle derselben anderen gehoeren. */
+    @Test
+    fun mitPerson() {
+        assertFalse(KontoLogik.mitPerson(listOf(forderung("a"), forderung("b")), "p1"))
+        assertTrue(KontoLogik.mitPerson(listOf(forderung("a")), "eva"))
+        assertFalse(KontoLogik.mitPerson(emptyList(), "p1"))
     }
 
     @Test

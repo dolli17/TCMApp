@@ -57,6 +57,10 @@ class SpieleLogikTest {
         assertEquals("Erika Muster sucht 2 Mitspieler", SpieleLogik.offenesSpielText(o, emptySet()).kopf)
         assertEquals("Du suchst 2 Mitspieler", SpieleLogik.offenesSpielText(o, setOf("o1")).kopf)
         assertTrue(SpieleLogik.darfMitspielen(o, emptySet(), jetzt))
+        // Das eigene offene Spiel traegt "Dein Spiel" (ist_eigene), auch wenn bin_dabei fehlt.
+        assertEquals("Dein Spiel", SpieleLogik.offenMarker(o.copy(istEigene = true, binDabei = false)))
+        assertEquals("Du bist dabei", SpieleLogik.offenMarker(o.copy(binDabei = true)))
+        assertNull(SpieleLogik.offenMarker(o))
         // Nicht beim eigenen, schon besetzten oder begonnenen Spiel
         assertFalse(SpieleLogik.darfMitspielen(o, setOf("o1"), jetzt))
         assertFalse(SpieleLogik.darfMitspielen(o.copy(frei = 0), emptySet(), jetzt))

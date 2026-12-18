@@ -168,12 +168,9 @@ class PlatzAttrappe(
     override suspend fun aendereMitspieler(belegungId: String, mitglieder: List<String>, gaeste: List<String>) =
         ok("update_booking_players", belegungId, "Mitspieler aktualisiert.")
 
-    /** Gesetzt, gelingt das Stornieren (sonst hat die Spielzeit begonnen). */
-    var stornoOk = false
-
+    /** Das Stornieren scheitert: die Spielzeit hat begonnen. */
     override suspend fun storniereBuchung(belegungId: String, grund: String?) =
-        if (stornoOk) ok("cancel_booking", belegungId, "Buchung storniert.")
-        else PlatzErgebnis(ok = false, meldung = "Die Spielzeit hat schon begonnen.")
+        PlatzErgebnis(ok = false, meldung = "Die Spielzeit hat schon begonnen.")
 
     override suspend fun sageSerienterminAb(belegungId: String, grund: String?) =
         ok("cancel_series_occurrence", belegungId, "Der Termin ist abgesagt.")

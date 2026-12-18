@@ -67,6 +67,8 @@ class LeserTest {
             listOf("passwort", "stammdaten", "rechtliches", "notfallkontakt", "einwilligungen", "tennis", "einstellungen"),
             kind.schritte.map { it.schluessel },
         )
+        assertEquals(listOf("Eva", "Ida", "Kai", "Lina"), kind.personen.map { it.vorname })
+        assertEquals(3, Onboarding.meinOnboardingLesen(beispiel("mein_onboarding-eltern")).personen.size)
         val v = Onboarding.mandatVorschauLesen(beispiel("mandat_vorschau"))
         assertTrue(v.moeglich)
         assertEquals("Clara Cross", v.inhaber)

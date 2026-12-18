@@ -194,9 +194,8 @@ val Ich.name: MeinName?
     get() = person?.let { MeinName(it.vorname, it.nachname) }
 
 /**
- * Initialen fuer Avatar und Mitspieler-Chips, an einer Stelle fuer alle Tabs
- * (HomeLogik/KontoLogik/PlaetzeLogik.initialen in iOS). Ohne Buchstaben leer;
- * der Chip zeigt dann "?".
+ * Initialen fuer Avatar und Mitspieler, an einer Stelle fuer alle Tabs
+ * (HomeLogik/KontoLogik/PlaetzeLogik.initialen in iOS). Ohne Buchstaben leer.
  */
 object Initialen {
     /** "max", "Muster" -> "MM" */

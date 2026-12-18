@@ -327,6 +327,7 @@ private fun OffeneSpielZeile(
 ) {
     val f = TcmTheme.farben
     val text = SpieleLogik.offenesSpielText(o, eigene)
+    val marker = SpieleLogik.offenMarker(o)
     val leute = SpieleLogik.leute(o)
     val haptik = LocalHapticFeedback.current
     var warDabei by remember(o.belegungId) { mutableStateOf(o.binDabei == true) }
@@ -378,7 +379,7 @@ private fun OffeneSpielZeile(
                 Text(text.kopf, style = Entwurf.subheadline, color = f.ink2, modifier = Modifier.weight(1f))
                 AnimatedContent(
                     when {
-                        o.binDabei == true -> 1
+                        marker != null -> 1
                         SpieleLogik.darfMitspielen(o, eigene, jetzt) -> 2
                         else -> 0
                     },
@@ -386,7 +387,7 @@ private fun OffeneSpielZeile(
                     label = "Mitspielen",
                 ) { stand ->
                     when (stand) {
-                        1 -> DeinMarker("Du bist dabei")
+                        1 -> marker?.let { DeinMarker(it) }
                         2 -> MitspielenKnopf(laeuft, SpieleLogik.mitspielenLabel(o, jetzt), mitspielen)
                         else -> Box(Modifier)
                     }

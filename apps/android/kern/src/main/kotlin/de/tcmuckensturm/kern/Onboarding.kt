@@ -42,6 +42,9 @@ data class OnboardingSchritt(
     val key: OnboardingSchrittKey? get() = OnboardingSchrittKey.aus(schluessel)
 }
 
+/** Eine Person, fuer die die angemeldete Person handeln darf. */
+data class OnboardingPerson(val id: String, val vorname: String, val nachname: String, val onboardingOffen: Boolean)
+
 /** Was der Schritt Mandat zeigt (mandat_vorschau, abrechnung.ts). */
 data class MandatVorschau(
     val moeglich: Boolean,
@@ -66,6 +69,7 @@ data class MeinOnboarding(
     /** Gewaehlte Mail-Vorliebe; null heisst noch nicht gewaehlt, es gilt "wichtige". */
     val mailbenachrichtigung: String? = null,
     val pushGeraet: Boolean = false,
+    val personen: List<OnboardingPerson> = emptyList(),
 )
 
 /** Ein fehlendes Stammdatum fuers Formular: Bezeichnung und die Felder, die es fuellen. */
@@ -178,6 +182,12 @@ object Onboarding {
             mandatVorschau = Leser.objektOderNull(o["mandat_vorschau"])?.let(::mandatVorschauLesen),
             mailbenachrichtigung = Leser.textOderNull(o["mailbenachrichtigung"]),
             pushGeraet = Leser.wahr(o["push_geraet"]),
+            personen = Leser.objektListe(o["personen"]) {
+                OnboardingPerson(
+                    Leser.text(it["id"]), Leser.text(it["vorname"]), Leser.text(it["nachname"]),
+                    Leser.wahr(it["onboarding_offen"]),
+                )
+            },
         )
     }
 }

@@ -224,6 +224,12 @@ object KontoLogik {
 
     fun mandatAktiv(stand: String?): Boolean = stand == "aktiv"
 
+    /**
+     * meine_forderungen liefert auch, was man fuer andere zahlt: gehoert ein Posten
+     * nicht einem selbst, steht bei jedem, wen er betrifft (wie konto/abrechnung im Web).
+     */
+    fun mitPerson(offen: List<ForderungZeile>, ichId: String): Boolean = offen.any { it.personId != ichId }
+
     // ---- Mandat und Zahler (Teil 21, S7/W10) ---------------------------------
 
     /**
@@ -232,17 +238,19 @@ object KontoLogik {
      */
     fun ohneMandat(d: KontoInhalt): MandatHinweis? {
         if (d.forderungen.fehler != null || d.getraenke.fehler != null) return null
+        // Das Alter sagt mein_profil, sonst mandat_vorschau.
+        val minderjaehrig = d.profil.wert?.minderjaehrig ?: d.vorschau.wert?.let { !it.volljaehrig }
         val hinweis = Mandatregeln.mandatHinweis(
             ichId = d.ichId,
-            minderjaehrig = d.profil.wert?.minderjaehrig == true,
+            minderjaehrig = minderjaehrig == true,
             andere = false,
             mandat = d.mandat.wert,
             zahler = d.beitrag.wert?.zahler,
             staende = d.forderungen.wert.orEmpty().map { it.stand },
             getraenkeLaufendCents = Startseite.sumOpenDrinks(d.getraenke.wert.orEmpty()),
         )
-        // Ohne mein_profil ist das Alter unbekannt: der Hinweis ja, der Knopf nicht.
-        return if (d.profil.fehler != null) hinweis?.copy(knopf = false) else hinweis
+        // Ist das Alter unbekannt: der Hinweis ja, der Knopf nicht.
+        return if (minderjaehrig == null) hinweis?.copy(knopf = false) else hinweis
     }
 
     /** Der Knopf unter "Bankverbindung & Mandat" oder der Satz, warum nicht. */

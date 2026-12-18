@@ -441,7 +441,7 @@ fun KontoAnsicht(
                     }
                 }
                 KontoSeite.EINSTELLUNGEN -> Einstellungen(d, erscheinungsbild, oeffnen, erscheinungsbildWaehlen, push)
-                KontoSeite.ABRECHNUNG -> if (d == null) Ladekreis() else Abrechnung(d.forderungen, d.getraenke, nochmal, jetzt, KontoLogik.sepaText(d.mandat), KontoLogik.abrechnungFuss(d.mandat), KontoLogik.ohneMandat(d), wege.zuMandat)
+                KontoSeite.ABRECHNUNG -> if (d == null) Ladekreis() else Abrechnung(d.forderungen, d.getraenke, d.ichId, nochmal, jetzt, KontoLogik.sepaText(d.mandat), KontoLogik.abrechnungFuss(d.mandat), KontoLogik.ohneMandat(d), wege.zuMandat)
                 KontoSeite.FORMULAR -> {}
             }
         }
@@ -838,6 +838,7 @@ private fun androidx.compose.foundation.layout.RowScope.VorschauSeite(dunkel: Bo
 private fun Abrechnung(
     forderungen: Abschnitt<List<ForderungZeile>>,
     getraenke: Abschnitt<List<EigenesGetraenk>>,
+    ichId: String,
     erneut: Erneut,
     jetzt: Instant,
     /** Die Zeile unter "SEPA-Lastschrift" (KontoLogik.sepaText); null ohne Karte. */
@@ -851,8 +852,7 @@ private fun Abrechnung(
     val fehler = forderungen.fehler ?: getraenke.fehler
     val offen = KontoLogik.offen(forderungen.wert.orEmpty())
     val zurueck = KontoLogik.zurueck(offen) > 0
-    // meine_forderungen liefert auch, was man fuer andere zahlt: dann steht bei jedem Posten, wen er betrifft.
-    val mitPerson = offen.map { it.personId }.distinct().size > 1
+    val mitPerson = KontoLogik.mitPerson(offen, ichId)
     // Die Getraenke des laufenden Monats sind noch keine Forderung - sie stehen trotzdem da.
     val laufend = Startseite.sumOpenDrinks(getraenke.wert.orEmpty())
     val summe = KontoLogik.summe(offen, laufend)
