@@ -26,7 +26,7 @@ Stand: 18.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Ideen & Fehler, TCM
 | **Mitgliedschaft kündigen** | Eintrag und Seite im Konto, solange eine Mitgliedschaft läuft. Die Kündigung gilt zum Jahresende, der Vorstand bestätigt sie; bis dahin „Kündigung zurücknehmen“. | Austritt beantragen, Kündigung beantragen |
 | **Konto löschen** | Derselbe Eintrag ohne laufende Mitgliedschaft: löscht den Zugang, nicht die Daten, die der Verein aufbewahren muss. | Account löschen |
 | **Antrag zurückziehen** | Knopf unter dem eigenen offenen Antrag (`/antrag`), mit Rückfrage. Nur wer den Antrag gestellt hat, und nur solange der Vorstand nicht entschieden hat. | Antrag löschen, stornieren |
-| **Wieder aufnehmen** | Knopf und Blatt in der Akte eines Ausgetretenen: neue Mitgliedschaft mit Beginn, Beitragsart und Zahler. | Reaktivieren, Wiedereintritt (als Knopf) |
+| **Wieder aufnehmen** | Knopf und Blatt in der Akte eines Ausgetretenen: neue Mitgliedschaft mit Beginn und Beitragsart. | Reaktivieren, Wiedereintritt (als Knopf) |
 
 ## Rollen
 

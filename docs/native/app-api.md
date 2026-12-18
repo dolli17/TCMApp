@@ -16,7 +16,7 @@ Hier steht, was die nativen Apps (iOS und Android) mit Supabase sprechen: 61 Ber
 
 ## Eine Person je Konto
 
-Jeder Aufruf handelt für die angemeldete Person. Einen Kopf, mit dem die App eine andere Person wählt, gibt es seit TCM-128 nicht mehr; die Apps schicken keinen. Wer für eine andere Person zahlt, sieht deren Posten in `meine_forderungen` und `meine_lastschriften`, ohne für sie zu handeln.
+Jeder Aufruf handelt für die angemeldete Person. Einen Kopf, mit dem die App eine andere Person wählt, gibt es seit TCM-128 nicht mehr; die Apps schicken keinen. Seit TCM-129 zahlt jede Person selbst: `meine_forderungen` und `meine_lastschriften` zeigen nur eigene Posten, Mandat und Einzug gehören immer der Person selbst.
 
 ## Fehler
 
@@ -59,9 +59,9 @@ Die Spalte „Auch in“ nennt weitere Bereiche der App. Die genauen Typen stehe
 
 | RPC | Parameter | Rückgabe | Auch in | Hinweise |
 |---|---|---|---|---|
-| `mandat_erteilen` | `p_iban`, `p_inhaber`, `p_zustimmung` | `string` | Konto | Für Kinder zahlt ein Elternteil über sein eigenes Mandat. IBAN vorher mit `isValidIban`. |
+| `mandat_erteilen` | `p_iban`, `p_inhaber`, `p_zustimmung` | `string` | Konto | Jede Person erteilt ihr eigenes Mandat, auch eine minderjährige; Kontoinhaber ist dann meist ein Elternteil. IBAN vorher mit `isValidIban`. |
 | `mandat_vorschau` | – | Json, Leser `mandatVorschauLesen (abrechnung.ts)` | Konto |  |
-| `mein_onboarding` | – | Json, Leser `meinOnboardingLesen (onboarding.ts)` | – | Seit Teil 21 ohne den Schritt `mandat` für eine minderjährige Person. |
+| `mein_onboarding` | – | Json, Leser `meinOnboardingLesen (onboarding.ts)` | – | Seit TCM-129 mit dem Schritt `mandat` für jede Person, die ein Mandat braucht, auch für eine minderjährige. |
 | `onboarding_abschliessen` | – | `string` | – | Fehlt noch etwas, kommt `check_violation` mit den fehlenden Schritten. |
 | `onboarding_stammdaten_speichern` | `p_daten` | – | – |  |
 | `person_aendern` | `p_aenderung` | – | Konto | Das Objekt baut `profilAenderung` (profil.ts) und prüft `memberProfileSchema`; nur geänderte Felder. LK: „Die LK muss zwischen 1 und 25 liegen.“ |
@@ -113,7 +113,7 @@ Die Spalte „Auch in“ nennt weitere Bereiche der App. Die genauen Typen stehe
 | RPC | Parameter | Rückgabe | Auch in | Hinweise |
 |---|---|---|---|---|
 | `benachrichtigungen_gelesen` | `p_ids?` | `number` | – |  |
-| `meine_benachrichtigungen` | `p_limit?` | Liste `{angelegt_am, art, belegung_id, betrifft_id, betrifft_name, betrifft_vorname, gelesen_am, gruppe, id, text, titel, veranstaltung_id}` | – | Ungelesene zuerst. Betrifft eine Nachricht eine andere Person (etwa an die Verwaltung oder an den Zahler), stehen `betrifft_id`, `betrifft_name` und `betrifft_vorname`; den Titel baut `benachrichtigungTitel` (Vorname davor). |
+| `meine_benachrichtigungen` | `p_limit?` | Liste `{angelegt_am, art, belegung_id, betrifft_id, betrifft_name, betrifft_vorname, gelesen_am, gruppe, id, text, titel, veranstaltung_id}` | – | Ungelesene zuerst. Betrifft eine Nachricht eine andere Person (etwa an die Verwaltung), stehen `betrifft_id`, `betrifft_name` und `betrifft_vorname`; den Titel baut `benachrichtigungTitel` (Vorname davor). |
 
 ### Konto
 
@@ -124,9 +124,9 @@ Die Spalte „Auch in“ nennt weitere Bereiche der App. Die genauen Typen stehe
 | `kuendigen` | `p_grund?` | – | – | Kündigung der angemeldeten Person zum Ende der Frist; der Vorstand bestätigt sie. Seit Teil 21 im Vertrag. |
 | `kuendigung_zuruecknehmen` | – | – | – | Solange der Vorstand die Kündigung nicht bestätigt hat. Seit Teil 21 im Vertrag. |
 | `mein_arbeitsdienst` | `p_jahr?` | Liste `{abgerechnet, betrag_cent, fehlend, forderung_id, ist, jahr, soll}` | – |  |
-| `mein_beitrag` | – | Json, Leser `meinBeitragLesen (abrechnung.ts)` | – | Seit Teil 21 `zahler` (`person_id`, Name, `selbst`, `hat_mandat`), ohne Bankdaten. |
+| `mein_beitrag` | – | Json, Leser `meinBeitragLesen (abrechnung.ts)` | – | Beitragsart, Partner und nächste Abbuchung der angemeldeten Person, ohne Bankdaten. Seit TCM-129 ohne `zahler`. |
 | `meine_arbeitsstunden` | `p_jahr?` | Liste `{beschreibung, id, stunden, tag, veranstaltung_id}` | – |  |
-| `meine_forderungen` | – | Json, Leser `meineForderungenLesen (abrechnung.ts)` | – | Eigene Posten und die der Personen, für die man zahlt (Name am Posten). |
+| `meine_forderungen` | – | Json, Leser `meineForderungenLesen (abrechnung.ts)` | – | Nur eigene Posten (seit TCM-129 ohne Name am Posten). |
 | `meine_lastschriften` | – | Json, Leser `meineLastschriftenLesen (abrechnung.ts)` | – |  |
 | `meine_zustimmungen` | – | Liste `{code, fassung, gilt_fuer, offen, titel, zugestimmt_am, zugestimmt_von}` | – | Die Rechtstexte der angemeldeten Person mit Stand der Zustimmung. Seit Teil 21 im Vertrag. |
 | `meine_merkmale` | – | Liste `{beschreibung, code, darf_ich, einwilligung, gesetzt_am, gesetzt_von, mehrfach, name, option_bezeichnung, option_wert, optionen, selbst_aenderbar, textwert, wertart}` | – |  |
