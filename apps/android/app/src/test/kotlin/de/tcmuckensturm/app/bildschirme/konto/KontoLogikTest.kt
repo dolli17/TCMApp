@@ -180,7 +180,7 @@ class KontoLogikTest {
         val jung = d.copy(profil = Abschnitt.Wert(d.profil.wert!!.copy(minderjaehrig = true)))
         assertEquals(false, KontoLogik.ohneMandat(jung)?.knopf)
         assertTrue(KontoLogik.ohneMandat(jung)!!.text.endsWith("Das Mandat erteilt ein Elternteil."))
-        // Scheitert mein_profil, gibt nur eine nutzbare mandat_vorschau den Knopf; sonst bleibt der Hinweis, der Knopf nicht.
+        // Den Knopf gibt nur eine nutzbare mandat_vorschau; sonst bleibt der Hinweis, der Knopf nicht.
         val ohneProfil = d.copy(profil = Abschnitt.Fehler("x"))
         fun vorschau(volljaehrig: Boolean, text: String? = "Mandatstext") =
             Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, null, null, "Max Muster", volljaehrig, text))
@@ -190,6 +190,9 @@ class KontoLogikTest {
         // volljaehrig = false heisst dort auch "Geburtsdatum fehlt": kein Satz ueber ein Elternteil.
         assertEquals(ohneKnopf, KontoLogik.ohneMandat(ohneProfil.copy(vorschau = vorschau(false))))
         assertEquals(ohneKnopf, KontoLogik.ohneMandat(ohneProfil.copy(vorschau = Abschnitt.Wert(null))))
+        // Auch mit Profil: fehlt das Geburtsdatum, sagt mein_profil nicht minderjaehrig, die Vorschau sperrt aber.
+        assertEquals(ohneKnopf, KontoLogik.ohneMandat(d.copy(vorschau = vorschau(false))))
+        assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = true), KontoLogik.ohneMandat(d.copy(vorschau = vorschau(true))))
         // Mit aktivem Mandat und nach einem Ladefehler kein Hinweis.
         assertNull(KontoLogik.ohneMandat(KontoBeispiel.inhalt))
         assertNull(KontoLogik.ohneMandat(d.copy(forderungen = Abschnitt.Fehler("x"))))

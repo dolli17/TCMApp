@@ -126,7 +126,8 @@ class SpieleModell(
         inhalt = coroutineScope {
             val meine = async { Abschnitt.von { quelle.meineBuchungen() } }
             val offen = async { Abschnitt.von { quelle.offeneSpiele() } }
-            SpieleInhalt(meine.await(), offen.await())
+            val m = meine.await()
+            SpieleInhalt(m, offen.await().let { o -> o.wert?.let { Abschnitt.Wert(SpieleLogik.abgleich(it, m.wert.orEmpty())) } ?: o })
         }
         laedt = false
     }
@@ -192,12 +193,11 @@ fun SpieleAbschnitte(s: SpieleModell, offeneZuerst: Boolean, zuBelegung: () -> U
             }
         }
     }
-    val eigene = SpieleLogik.eigene(d.meine.wert.orEmpty())
     Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
         for (a in SpieleLogik.abschnitte(offeneZuerst)) {
             when (a) {
                 SpieleAbschnitt.MEINE -> DeineTermine(d.meine, jetzt, s, zuBelegung, oeffnen)
-                SpieleAbschnitt.OFFEN -> OffeneSpieleListe(d.offen, eigene, jetzt, s, zuBelegung)
+                SpieleAbschnitt.OFFEN -> OffeneSpieleListe(d.offen, jetzt, s, zuBelegung)
             }
         }
     }
@@ -294,7 +294,6 @@ private fun TerminZeile(b: MeineBuchung, jetzt: Instant, oeffnen: () -> Unit) {
 @Composable
 private fun OffeneSpieleListe(
     offen: Abschnitt<List<OffenesSpiel>>,
-    eigene: Set<String>,
     jetzt: Instant,
     s: SpieleModell,
     zuBelegung: () -> Unit,
@@ -312,7 +311,7 @@ private fun OffeneSpieleListe(
                 aktion = zuBelegung,
             )
         }
-        for (o in liste.orEmpty()) OffeneSpielZeile(o, eigene, jetzt, s.laeuft) { s.mitspielen(o) }
+        for (o in liste.orEmpty()) OffeneSpielZeile(o, jetzt, s.laeuft) { s.mitspielen(o) }
     }
 }
 
@@ -320,13 +319,12 @@ private fun OffeneSpieleListe(
 @Composable
 private fun OffeneSpielZeile(
     o: OffenesSpiel,
-    eigene: Set<String>,
     jetzt: Instant,
     laeuft: Boolean,
     mitspielen: () -> Unit,
 ) {
     val f = TcmTheme.farben
-    val text = SpieleLogik.offenesSpielText(o, eigene)
+    val text = SpieleLogik.offenesSpielText(o)
     val marker = SpieleLogik.offenMarker(o)
     val leute = SpieleLogik.leute(o)
     val haptik = LocalHapticFeedback.current
@@ -379,7 +377,7 @@ private fun OffeneSpielZeile(
                 Text(text.kopf, style = Entwurf.subheadline, color = f.ink2, modifier = Modifier.weight(1f))
                 // Zustand: Marker-Text, "" fuer den Knopf, null fuer nichts.
                 AnimatedContent(
-                    marker ?: if (SpieleLogik.darfMitspielen(o, eigene, jetzt)) "" else null,
+                    marker ?: if (SpieleLogik.darfMitspielen(o, jetzt)) "" else null,
                     transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.8f)) togetherWith fadeOut() },
                     label = "Mitspielen",
                 ) { stand ->

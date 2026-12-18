@@ -46,7 +46,6 @@ object SpieleLogik {
     fun termine(meine: List<MeineBuchung>, jetzt: Instant): List<MeineBuchung> = Startseite.upcomingBookings(meine, jetzt)
 
     /** Die Buchungen, die man selbst gebucht hat - fuer "Du suchst" bei den offenen Spielen. */
-    fun eigene(meine: List<MeineBuchung>): Set<String> = meine.filter { it.binBucher == true }.map { it.belegungId }.toSet()
 
     /** Hat das Spiel schon begonnen? Dann gibt es weder Stornieren noch Austragen. */
     fun laeuft(b: MeineBuchung, jetzt: Instant): Boolean {
@@ -76,11 +75,20 @@ object SpieleLogik {
         return "${Startseite.dayLabel(b.beginn, jetzt)}, ${HomeLogik.zeitSpanne(b)}, ${terminTitel(b)}, ${terminZeile(b)}$laeuft"
     }
 
-    /** Eigen ist ein Spiel, das ich gebucht habe: laut Server (ist_eigene) oder laut meinen Buchungen. */
-    private fun istEigen(o: OffenesSpiel, eigene: Set<String>): Boolean = o.istEigene == true || eigene.contains(o.belegungId)
+    /**
+     * Offene Spiele mit meinen Buchungen abgeglichen: beide Antworten laden
+     * nebeneinander, und was eine schon weiss, gilt (eigenes Spiel, schon dabei).
+     */
+    fun abgleich(offen: List<OffenesSpiel>, meine: List<MeineBuchung>): List<OffenesSpiel> {
+        val je = meine.associateBy { it.belegungId }
+        return offen.map { o ->
+            val t = je[o.belegungId] ?: return@map o
+            if (t.binBucher == true) o.copy(istEigene = true) else o.copy(binDabei = true)
+        }
+    }
 
-    fun offenesSpielText(o: OffenesSpiel, eigene: Set<String>): OffenesSpielText =
-        OffeneSpiele.offenesSpielText(o.bucherName, o.spieler.orEmpty(), o.frei ?: 0, istEigen(o, eigene))
+    fun offenesSpielText(o: OffenesSpiel): OffenesSpielText =
+        OffeneSpiele.offenesSpielText(o.bucherName, o.spieler.orEmpty(), o.frei ?: 0, o.istEigene == true)
 
     /** "Doppel · 2 von 4 dabei" */
     fun besetzung(o: OffenesSpiel): String {
@@ -93,8 +101,8 @@ object SpieleLogik {
     fun ortUndBesetzung(o: OffenesSpiel): String = listOfNotNull(Platzplan.nichtLeer(o.platzName), besetzung(o)).joinToString(" · ")
 
     /** Nicht fuer eigene, schon besetzte oder begonnene Spiele (join_booking). */
-    fun darfMitspielen(o: OffenesSpiel, eigene: Set<String>, jetzt: Instant): Boolean = Platzplan.bookingActions(
-        o.beginn, own = istEigen(o, eigene), joined = o.binDabei, partnerWanted = true, free = o.frei, now = jetzt,
+    fun darfMitspielen(o: OffenesSpiel, jetzt: Instant): Boolean = Platzplan.bookingActions(
+        o.beginn, own = o.istEigene == true, joined = o.binDabei, partnerWanted = true, free = o.frei, now = jetzt,
     ).join
 
     /** Der Marker am offenen Spiel wie im Web: "Dein Spiel" beim eigenen, "Du bist dabei" als Mitspieler, sonst keiner. */

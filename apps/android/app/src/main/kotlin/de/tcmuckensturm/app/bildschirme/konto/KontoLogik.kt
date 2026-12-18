@@ -239,21 +239,17 @@ object KontoLogik {
      */
     fun ohneMandat(d: KontoInhalt): MandatHinweis? {
         if (d.forderungen.fehler != null || d.getraenke.fehler != null) return null
-        // Das Alter sagt mein_profil. Sonst nur eine nutzbare mandat_vorschau (dort
-        // heisst volljaehrig = false auch "Geburtsdatum fehlt"): dann volljaehrig.
-        val minderjaehrig = d.profil.wert?.minderjaehrig
-            ?: d.vorschau.wert?.takeIf { Mandatregeln.mandatAktion(null, it).knopf != null }?.let { false }
         val hinweis = Mandatregeln.mandatHinweis(
             ichId = d.ichId,
-            minderjaehrig = minderjaehrig == true,
+            minderjaehrig = d.profil.wert?.minderjaehrig == true,
             andere = false,
             mandat = d.mandat.wert,
             zahler = d.beitrag.wert?.zahler,
             staende = d.forderungen.wert.orEmpty().map { it.stand },
             getraenkeLaufendCents = Startseite.sumOpenDrinks(d.getraenke.wert.orEmpty()),
         )
-        // Ist das Alter unbekannt: der Hinweis ja, der Knopf nicht.
-        return if (minderjaehrig == null) hinweis?.copy(knopf = false) else hinweis
+        // Den Knopf nur, wenn das Formular auch geht (mandat_vorschau: volljaehrig, moeglich, mit Mandatstext).
+        return if (mandatAktion(d).knopf == null) hinweis?.copy(knopf = false) else hinweis
     }
 
     /** Der Knopf unter "Bankverbindung & Mandat" oder der Satz, warum nicht. */

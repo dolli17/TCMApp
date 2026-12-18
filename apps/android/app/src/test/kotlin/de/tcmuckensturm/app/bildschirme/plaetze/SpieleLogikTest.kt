@@ -29,7 +29,6 @@ class SpieleLogikTest {
     @Test
     fun deineTermine() {
         assertEquals(listOf("b1", "b2"), SpieleLogik.termine(termine, jetzt).map { it.belegungId })
-        assertEquals(setOf("b1"), SpieleLogik.eigene(termine))
         assertEquals("1 Buchung", SpieleLogik.terminZaehler(1))
         assertEquals("2 Buchungen", SpieleLogik.terminZaehler(2))
         assertEquals("Platz 3 · Einzel", SpieleLogik.terminTitel(termine[0]))
@@ -54,22 +53,32 @@ class SpieleLogikTest {
         val o = offen[0]
         assertEquals("Doppel · 1 von 3 dabei", SpieleLogik.besetzung(o))
         assertEquals("Platz 2 · Doppel · 1 von 3 dabei", SpieleLogik.ortUndBesetzung(o))
-        assertEquals("Erika Muster sucht 2 Mitspieler", SpieleLogik.offenesSpielText(o, emptySet()).kopf)
-        assertEquals("Du suchst 2 Mitspieler", SpieleLogik.offenesSpielText(o, setOf("o1")).kopf)
-        assertTrue(SpieleLogik.darfMitspielen(o, emptySet(), jetzt))
+        assertEquals("Erika Muster sucht 2 Mitspieler", SpieleLogik.offenesSpielText(o).kopf)
+        assertEquals("Du suchst 2 Mitspieler", SpieleLogik.offenesSpielText(o.copy(istEigene = true)).kopf)
+        assertTrue(SpieleLogik.darfMitspielen(o, jetzt))
         // Das eigene offene Spiel traegt "Dein Spiel" (ist_eigene), auch wenn bin_dabei fehlt.
         assertEquals("Dein Spiel", SpieleLogik.offenMarker(o.copy(istEigene = true, binDabei = false)))
         assertEquals("Du bist dabei", SpieleLogik.offenMarker(o.copy(binDabei = true)))
         assertNull(SpieleLogik.offenMarker(o))
         // Nicht beim eigenen, schon besetzten oder begonnenen Spiel
-        assertFalse(SpieleLogik.darfMitspielen(o, setOf("o1"), jetzt))
-        // ist_eigene genuegt, auch wenn meine Buchungen (noch) fehlen
-        assertEquals("Du suchst 2 Mitspieler", SpieleLogik.offenesSpielText(o.copy(istEigene = true), emptySet()).kopf)
-        assertFalse(SpieleLogik.darfMitspielen(o.copy(istEigene = true), emptySet(), jetzt))
-        assertFalse(SpieleLogik.darfMitspielen(o.copy(frei = 0), emptySet(), jetzt))
-        assertFalse(SpieleLogik.darfMitspielen(offen[1], emptySet(), jetzt))
-        assertFalse(SpieleLogik.darfMitspielen(o, emptySet(), Zeit.datum("2026-09-28T16:00:00Z")!!))
+        assertFalse(SpieleLogik.darfMitspielen(o.copy(istEigene = true), jetzt))
+        assertFalse(SpieleLogik.darfMitspielen(o.copy(frei = 0), jetzt))
+        assertFalse(SpieleLogik.darfMitspielen(offen[1], jetzt))
+        assertFalse(SpieleLogik.darfMitspielen(o, Zeit.datum("2026-09-28T16:00:00Z")!!))
         assertEquals("Mitspielen: Doppel Heute 18:00", SpieleLogik.mitspielenLabel(o, jetzt))
+    }
+
+    /** Laden beide Antworten nebeneinander, gilt, was meine_buchungen schon weiss. */
+    @Test
+    fun abgleichMitMeinenBuchungen() {
+        val o = offen[0]
+        val (eigen, dabei, fremd) = SpieleLogik.abgleich(listOf(o.copy(belegungId = "b1"), o.copy(belegungId = "b2"), o), termine)
+        assertEquals("Dein Spiel", SpieleLogik.offenMarker(eigen))
+        assertEquals("Du suchst 2 Mitspieler", SpieleLogik.offenesSpielText(eigen).kopf)
+        assertFalse(SpieleLogik.darfMitspielen(eigen, jetzt))
+        assertEquals("Du bist dabei", SpieleLogik.offenMarker(dabei))
+        assertFalse(SpieleLogik.darfMitspielen(dabei, jetzt))
+        assertEquals(o, fremd)
     }
 
     @Test

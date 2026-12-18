@@ -200,15 +200,17 @@ class KontoModell(
             val merkmale = async { Abschnitt.von { k.merkmale() } }
             val beitrag = async { Abschnitt.von<de.tcmuckensturm.kern.MeinBeitrag?> { k.beitrag() } }
             val vorschau = async { Abschnitt.von<de.tcmuckensturm.kern.MandatVorschau?> { k.mandatVorschau() } }
+            val p = profil.await()
             KontoInhalt(
-                profil = profil.await(),
+                profil = p,
                 forderungen = forderungen.await(),
                 getraenke = getraenke.await(),
                 dienst = dienst.await(),
                 mandat = mandat.await(),
                 merkmale = merkmale.await(),
                 beitrag = beitrag.await(),
-                ichId = ichId,
+                // mein_profil ist immer die eigene Person: falls ich() noch fehlt
+                ichId = ichId.ifEmpty { p.wert?.id.orEmpty() },
                 vorschau = vorschau.await(),
             )
         }
