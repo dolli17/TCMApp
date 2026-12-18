@@ -64,7 +64,7 @@ function heuteInBerlin(): string {
  * Vier Kennzahlen mit Sprungziel, die Anlage heute und rechts, was heute zu
  * tun ist. Was auf die Liste gehört, rechnet @tcm/core (adminTodos,
  * eventTodos) aus dem, was die Datenbank liefert: Anträge, Einzüge,
- * Klärungen, Zahler ohne Mandat, Vorschau des nächsten Einzugs und
+ * Klärungen, Personen ohne Mandat, Vorschau des nächsten Einzugs und
  * Pfand-Hinweise. Ob eingezogen werden darf, entscheidet weiter allein die
  * Datenbank.
  *
@@ -89,7 +89,7 @@ export default async function VerwaltungSeite() {
     supabase.rpc("forderungen_summen", { p_filter: {} }),
     supabase.rpc("einzuege_uebersicht", { p_grenze: 6 }),
     supabase.rpc("klaerungen"),
-    // ohne_mandat: Zahler offener Forderungen ohne Mandat, für die Aufgabenliste.
+    // ohne_mandat: Personen mit offenen Forderungen ohne Mandat, für die Aufgabenliste.
     supabase.rpc("ohne_mandat"),
     // Die Kachel zählt wie die Liste „Ohne Mandat“ (personen_uebersicht mit
     // ohne_mandat), ohne deren Grenze von 1000 Zeilen (Teil 23, Z-b).
@@ -166,7 +166,7 @@ export default async function VerwaltungSeite() {
     {
       label: "Ohne Mandat",
       wert: ohneMandatAnzahlRes.error ? "–" : String(ohneMandatAnzahlRes.data ?? 0),
-      info: "Zahler ohne SEPA-Mandat",
+      info: "Personen ohne SEPA-Mandat",
       href: "/admin/mitglieder?art=ohne-mandat",
     },
     {

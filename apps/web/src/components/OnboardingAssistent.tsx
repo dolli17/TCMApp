@@ -479,8 +479,8 @@ function Mandat({
   const v = daten.onboarding.mandat_vorschau;
   const form = useMandatEingabe(v);
 
-  // Kein Mandat nötig (es liegt schon eins vor, oder jemand anderes zahlt):
-  // dann schließt dieser Schritt nur ab.
+  // Kein Mandat nötig (es liegt schon eins vor, oder der Schritt ist keine
+  // Pflicht): dann schließt dieser Schritt nur ab.
   if (!noetig) {
     return (
       <Formular onSubmit={abschliessen}>
@@ -495,14 +495,6 @@ function Mandat({
       <div className="hinweis fehler">
         {/* Teil 21, W10; docs/begriffe.md */}
         {LASTSCHRIFT_NICHT_EINGERICHTET_TEXT}
-      </div>
-    );
-  }
-
-  if (!v.volljaehrig) {
-    return (
-      <div className="hinweis">
-        Das Mandat erteilt ein Elternteil. Bitte wende dich an den Vorstand.
       </div>
     );
   }

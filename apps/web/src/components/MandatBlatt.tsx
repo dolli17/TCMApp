@@ -13,7 +13,7 @@ interface BlattProps {
   /** „Mandat hinzufügen“ oder „Mandat wechseln“ (mandatAktion im Kern). */
   titel: string;
   vorschau: MandatVorschau;
-  /** Was vorher zu sagen ist: laufende Einzüge, wer bisher zahlt, dass das alte Mandat endet. */
+  /** Was vorher zu sagen ist: laufende Einzüge, dass das alte Mandat endet. */
   hinweise: string[];
 }
 

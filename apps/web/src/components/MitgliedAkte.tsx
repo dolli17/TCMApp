@@ -138,7 +138,6 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
   const aeltesteOffen = [...offen].sort((a, b) => a.faellig_ab.localeCompare(b.faellig_ab))[0];
   const finanzen = finanzenRes.error ? null : personFinanzenLesen(finanzenRes.data);
   const mandatAktiv = Boolean(finanzen?.mandate.some((f) => f.stand === "aktiv"));
-  const zahler = finanzen?.zahler ?? null;
   const dienst = (dienstRes.data ?? []).find((d) => d.person_id === id) ?? null;
   const zugang = stand.get(id) ?? null;
   const hatLogin = Boolean(zugang?.hat_zugang ?? m.auth_user_id);
@@ -239,11 +238,9 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
     else tage.push({ titel: t, eintraege: [e] });
   }
 
-  // Ausgetreten: das Blatt „Wieder aufnehmen“ braucht Beitragsarten und Verzeichnis.
+  // Ausgetreten: das Blatt „Wieder aufnehmen“ braucht die Beitragsarten.
   const ausgetreten = Boolean(s?.ende && s.ende < heuteTag && !m.geloescht_am);
-  const [aufnahmeArten, aufnahmeVerzeichnis] = ausgetreten
-    ? await Promise.all([ladeBeitragsarten(supabase), supabase.rpc("verzeichnis", {}).then((r) => r.data ?? [])])
-    : [[], []];
+  const aufnahmeArten = ausgetreten ? await ladeBeitragsarten(supabase) : [];
 
   const reiterLink = (w: string) => {
     const p = new URLSearchParams();
@@ -308,7 +305,6 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
 
           <InfoKarte titel="Person" bearbeiten={teil("stammdaten")}>
             <Angabe label="Geburtstag" wert={m.geburtsdatum ? `${datum(m.geburtsdatum)}${alter !== null ? ` (${alter})` : ""}` : "—"} />
-            {zahler && <Angabe label="Es zahlt" wert={zahler.name} />}
             <Angabe label="Notfallkontakt" wert={m.notfall_name ? `${m.notfall_name}${m.notfall_beziehung ? ` (${m.notfall_beziehung})` : ""}` : "fehlt"} />
             {rollen.length > 0 && <Angabe label="Rollen" wert={rollen.join(", ")} />}
           </InfoKarte>
@@ -386,9 +382,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
                 </p>
               </>
             )}
-            {zahler ? (
-              <p className="geld-mandat ok">Es zahlt {zahler.name}</p>
-            ) : mandatAktiv ? (
+            {mandatAktiv ? (
               <p className="geld-mandat ok">SEPA-Mandat gültig</p>
             ) : (
               <>
@@ -446,8 +440,6 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
                 heute={heuteTag}
                 fruehestens={naechsterTag(s.ende)}
                 beitragsarten={aufnahmeArten}
-                verzeichnis={aufnahmeVerzeichnis}
-                bisherigerZahler={s.zahler_id}
               />
             </section>
           )}

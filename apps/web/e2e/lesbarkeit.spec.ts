@@ -1,11 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, NUTZER, PERSON_ID, platzId, testName } from "./hilfen";
+import { anmelden, NUTZER, platzId, testName } from "./hilfen";
 import { alsKonto, mitgliedAnlegen, mitgliedBeenden } from "./verwaltung-hilfen";
 
 /**
  * Kleine Fehler der Oberfläche aus TCM-90: Uhrzeit in Safari nicht wählbar,
- * Notiz und Grund einer Sperrung im Dunkeln nicht lesbar, die Trefferliste
- * der Personensuche verdeckt das Suchfeld.
+ * Notiz und Grund einer Sperrung im Dunkeln nicht lesbar. Die Personensuche,
+ * deren Trefferliste das Suchfeld verdeckte, gibt es seit TCM-129 nicht mehr.
  */
 
 async function dunkel(page: Page) {
@@ -123,21 +123,5 @@ test.describe("Lesbarkeit und Bedienung (TCM-90)", () => {
     } finally {
       for (const b of (sperrungen ?? []) as { id: string }[]) await admin.rpc("sperrung_aufheben", { p_id: b.id });
     }
-  });
-
-  test("Personensuche: die Trefferliste steht unter dem Suchfeld", async ({ page }) => {
-    // Früher in den Mannschaften, dann beim Vertreter (bis TCM-128); die Suche
-    // steht jetzt beim Zahler der Mitgliedschaft. Es wird nichts gespeichert.
-    await anmelden(page, NUTZER.admin);
-    await page.goto(`/admin/mitglieder/${PERSON_ID.clara}?teil=mitgliedschaft`);
-    const karte = page.locator('section[aria-label="Mitgliedschaft"]');
-    await karte.getByRole("button", { name: "Zahler eintragen" }).click();
-    const feld = karte.getByLabel("Zahler", { exact: true });
-    await feld.fill("Xyzniemand");
-    const liste = karte.getByRole("listbox", { name: "Gefundene Mitglieder" });
-    await expect(liste).toContainText("Niemand gefunden");
-    const f = (await feld.boundingBox())!;
-    const l = (await liste.boundingBox())!;
-    expect(l.y).toBeGreaterThanOrEqual(f.y + f.height);
   });
 });

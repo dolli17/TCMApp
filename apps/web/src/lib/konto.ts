@@ -1,5 +1,5 @@
 import {
-  mandatHinweis, meinBeitragLesen, meinMandatLesen, stundenText, type ArbeitsdienstZeile, type Ich, type MandatHinweis,
+  mandatHinweis, meinMandatLesen, stundenText, type ArbeitsdienstZeile, type MandatHinweis,
 } from "@tcm/core";
 
 /**
@@ -45,23 +45,17 @@ export function datumDe(iso: string | null | undefined): string {
 
 /**
  * Der Hinweis auf der Karte „Offen“, wenn das Mandat fehlt (mandatHinweis im
- * Kern), aus den Antworten von mein_mandat und mein_beitrag (wer zahlt);
- * minderjährig sagt mein_profil, wie in den Apps. Nach einem Ladefehler null.
+ * Kern), aus der Antwort von mein_mandat. Jede Person zahlt selbst (TCM-129).
+ * Nach einem Ladefehler null.
  */
 export function ohneMandatHinweis(e: {
-  ich: Ich;
-  minderjaehrig: boolean;
   mandat: { data: unknown; error: unknown };
-  beitrag: { data: unknown; error: unknown };
   forderungen: readonly { stand: string }[];
   getraenkeLaufendCents: number;
 }): MandatHinweis | null {
   const eigenes = e.mandat.error ? null : meinMandatLesen(e.mandat.data);
   return mandatHinweis({
-    ich: { id: e.ich.person?.id ?? "", minderjaehrig: e.minderjaehrig },
-    andere: false,
-    mandat: eigenes && { stand: eigenes.mandat?.stand ?? null, braucht_mandat: eigenes.braucht_mandat },
-    zahler: e.beitrag.error ? null : meinBeitragLesen(e.beitrag.data).zahler,
+    mandat: eigenes && { stand: eigenes.mandat?.stand ?? null },
     forderungen: e.forderungen,
     getraenkeLaufendCents: e.getraenkeLaufendCents,
   });

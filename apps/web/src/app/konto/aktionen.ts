@@ -34,8 +34,7 @@ function neuLaden(...pfade: string[]) {
 }
 
 /**
- * Das eigene SEPA-Mandat hinzufügen oder wechseln (TCM-123). Hat bisher
- * jemand anderes gezahlt, endet das damit.
+ * Das eigene SEPA-Mandat hinzufügen oder wechseln (TCM-123).
  */
 export async function mandatSpeichern(d: MandatEingabe): Promise<AktionsErgebnis> {
   const fehler = await mandatErteilenRpc(d);

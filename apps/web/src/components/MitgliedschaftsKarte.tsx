@@ -1,30 +1,25 @@
 "use client";
 
-import Link from "next/link";
 import { useState, useTransition } from "react";
 import { berlinDay, isoDateLabel, kuendigungStand, type AkteMitgliedschaft } from "@tcm/core";
 import {
   kuendigungBestaetigen,
   mitgliedschaftBeenden,
   mitgliedschaftEndeAufheben,
-  zahlerSetzen,
 } from "@/app/admin/mitglieder/[id]/aktionen";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Personensuche, type Person } from "@/components/Personensuche";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 interface Props {
   personId: string;
   /** Neueste zuerst, wie person_akte sie liefert. */
   mitgliedschaften: AkteMitgliedschaft[];
-  minderjaehrig: boolean;
-  /** Für den Zahler: wer im Verein gewählt werden kann (verzeichnis). */
-  verzeichnis: Person[];
 }
 
 /**
- * Mitgliedschaft: Nummer, Eintritt, Ende, Kündigung und wer zahlt.
+ * Mitgliedschaft: Nummer, Eintritt, Ende und Kündigung. Jede Person zahlt
+ * selbst (TCM-129).
  *
  * Eine Kündigung reicht die Person selbst ein; hier bestätigt sie der
  * Vorstand (kuendigung_bestaetigen). Ein Ende ohne Kündigung trägt der
@@ -39,8 +34,6 @@ export function MitgliedschaftsKarte(props: Props) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
   const [beendenOffen, setBeendenOffen] = useState(false);
-  const [zahlerOffen, setZahlerOffen] = useState(false);
-  const [zahler, setZahler] = useState<string | null>(null);
 
   const heute = berlinDay(new Date());
   // Der Regelfall im Verein ist der Austritt zum Jahresende (U46).
@@ -49,7 +42,6 @@ export function MitgliedschaftsKarte(props: Props) {
 
   const ms = props.mitgliedschaften[0] ?? null;
   const stand = ms ? kuendigungStand(ms, heute) : null;
-  const zahlerName = ms?.zahler_id ? props.verzeichnis.find((p) => p.id === ms.zahler_id) : null;
 
   function tun(aktion: () => Promise<{ ok: boolean; meldung: string }>, danach?: () => void) {
     starte(async () => {
@@ -64,8 +56,7 @@ export function MitgliedschaftsKarte(props: Props) {
       <section className="karte einstellungen" aria-label="Mitgliedschaft">
         <h2 className="dpl">Mitgliedschaft</h2>
         <p className="unterzeile">
-          Keine Mitgliedschaft erfasst. Die Person ist im Verein bekannt, etwa als Elternteil oder Zahler,
-          aber kein Mitglied.
+          Keine Mitgliedschaft erfasst. Die Person ist im Verein bekannt, aber kein Mitglied.
         </p>
       </section>
     );
@@ -162,67 +153,6 @@ export function MitgliedschaftsKarte(props: Props) {
           </form>
         ))}
 
-      {!vollzogen && (
-        <div className="einstellung">
-          <span className="titel">Wer zahlt</span>
-          <span className="beschreibung">
-            {ms.zahler_id ? (
-              <>
-                Es zahlt{" "}
-                <Link href={`/admin/mitglieder/${ms.zahler_id}?teil=bank`}>
-                  {zahlerName ? `${zahlerName.vorname} ${zahlerName.nachname}` : "eine andere Person"}
-                </Link>
-                , über deren Mandat.
-              </>
-            ) : props.minderjaehrig ? (
-              "Für eine minderjährige Person zahlt eine volljährige Person. Noch ist niemand eingetragen."
-            ) : (
-              "Die Person zahlt selbst."
-            )}
-          </span>
-          {!zahlerOffen && (
-            <button className="knopf leise klein" disabled={laeuft} onClick={() => setZahlerOffen(true)}>
-              {ms.zahler_id ? "Ändern" : "Zahler eintragen"}
-            </button>
-          )}
-        </div>
-      )}
-      {zahlerOffen && (
-        <div className="formraster">
-          <Personensuche
-            label="Zahler"
-            verzeichnis={props.verzeichnis}
-            gewaehlt={zahler}
-            onWahl={setZahler}
-            ausschluss={[props.personId]}
-            disabled={laeuft}
-          />
-          <div className="knopfreihe">
-            <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setZahlerOffen(false)}>
-              Abbrechen
-            </button>
-            {/* Ein Kind hat immer einen Zahler: leeren lässt die Datenbank nicht zu. */}
-            {ms.zahler_id && !props.minderjaehrig && (
-              <button
-                type="button"
-                className="knopf leise klein"
-                disabled={laeuft}
-                onClick={() => tun(() => zahlerSetzen(props.personId, ms.id, null), () => setZahlerOffen(false))}
-              >
-                Zahlt selbst
-              </button>
-            )}
-            <button
-              type="button"
-              className="knopf klein"
-              disabled={laeuft || !zahler}
-              onClick={() => tun(() => zahlerSetzen(props.personId, ms.id, zahler), () => setZahlerOffen(false))}
-            >
-              <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Speichern</KnopfInhalt>
-            </button>
-          </div>
-        </div>
-      )}
     </section>
   );
 }

@@ -18,7 +18,7 @@ const VORLAUF_TAGE = 14;
 
 /**
  * Einen Einzug vorbereiten: Arten wählen, Abbuchungstag festlegen,
- * ankündigen - der Einzug entsteht dabei mit je einer Lastschrift je Zahler
+ * ankündigen - der Einzug entsteht dabei mit je einer Lastschrift je Person
  * (einzug_vorschau, einzug_vorbereiten).
  *
  * `?art=getraenke` (auch mehrfach) wählt Arten vor, etwa aus den
@@ -53,7 +53,7 @@ export default async function EinzugVorbereitenSeite({
     : [...forderungenUebersichtLesen(offenRes.data), ...forderungenUebersichtLesen(rueckRes.data)];
   const arten: ArtZeile[] = CHARGE_KINDS.map((k) => {
     const z = einziehbar.filter((f) => f.art === k);
-    return { art: k, anzahl: z.length, personen: new Set(z.map((f) => f.zahler_id)).size, summe_cent: z.reduce((s, f) => s + f.betrag_cent, 0) };
+    return { art: k, anzahl: z.length, personen: new Set(z.map((f) => f.person_id)).size, summe_cent: z.reduce((s, f) => s + f.betrag_cent, 0) };
   }).filter((a) => a.anzahl > 0);
   const vorgewaehlt = (Array.isArray(art) ? art : art ? [art] : [])
     .filter((k): k is Forderungsart => arten.some((a) => a.art === k));
@@ -63,7 +63,7 @@ export default async function EinzugVorbereitenSeite({
       <VerwaltungsKopf
         titel="Einzug vorbereiten"
         zurueck={{ href: "/admin/finanzen?abschnitt=einzuege", text: "Einzüge" }}
-        unterzeile="Wähle aus, was eingezogen wird, und lege den Abbuchungstag fest. Mit einem Klick bekommt jeder Zahler seine Ankündigung, und der Einzug ist angelegt."
+        unterzeile="Wähle aus, was eingezogen wird, und lege den Abbuchungstag fest. Mit einem Klick bekommt jede Person ihre Ankündigung, und der Einzug ist angelegt."
       />
 
       {/* Mit dem Weg direkt zu den Einstellungen (U50) */}

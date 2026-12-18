@@ -4,14 +4,11 @@ import {
   FORDERUNGSSTAND,
   LASTSCHRIFTSTAND,
   beschriftung,
-  forderungenNachPerson,
   formatCents,
   istOffeneForderung,
   eigeneMandatZeile,
-  meinBeitragLesen,
   meineForderungenLesen,
   meineLastschriftenLesen,
-  meinProfilLesen,
   ruecklastschriftText,
   sumOpenDrinks,
   translateDbError,
@@ -36,8 +33,8 @@ const MONAT = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europ
  * statt „Offene Forderungen“: der laufende Getränkemonat steht hier als
  * Normalfall („läuft noch“) und ist keine Schuld (U56).
  *
- * meine_forderungen liefert auch die Forderungen der Personen, für die man
- * zahlt; dann steht bei den Posten, zu wem sie gehören.
+ * Jede Person zahlt selbst (TCM-129): Hier stehen nur die eigenen Posten,
+ * ohne Namen.
  */
 export default async function AbrechnungSeite() {
   const angemeldet = await ichHolen();
@@ -45,28 +42,22 @@ export default async function AbrechnungSeite() {
   const { ich } = angemeldet;
 
   const supabase = await createServerSupabase();
-  const [forderungenRes, getraenkeRes, lastschriftenRes, mandatRes, beitragRes, profilRes] = await Promise.all([
+  const [forderungenRes, getraenkeRes, lastschriftenRes, mandatRes] = await Promise.all([
     supabase.rpc("meine_forderungen"),
     supabase.rpc("meine_entnahmen", {}),
     supabase.rpc("meine_lastschriften"),
     supabase.rpc("mein_mandat"),
-    // Wer zahlt und ob dafür ein Mandat da ist (mein_beitrag, Teil 21, S7/W10).
-    supabase.rpc("mein_beitrag"),
-    // Ob die Person minderjährig ist, für den Satz ohne Mandat.
-    supabase.rpc("mein_profil"),
   ]);
 
   // Das letzte eigene Mandat mit seiner Marke, auch widerrufen oder erloschen;
   // „Noch kein Mandat“ nur, wenn es nie eines gab; nach einem Ladefehler
   // keine Zeile, wie in den Apps (Teil 24, Y-b).
   const mandatText = eigeneMandatZeile(mandatRes);
-  const zahler = beitragRes.error ? null : meinBeitragLesen(beitragRes.data).zahler;
-  const mandatDa = zahler ? zahler.hat_mandat : ich.hat_mandat;
+  const mandatDa = ich.hat_mandat;
 
   // Eine gescheiterte Abfrage ist nicht "Nichts offen" (B14).
   const fehler = forderungenRes.error ?? getraenkeRes.error;
   const forderungen = forderungenRes.error ? [] : meineForderungenLesen(forderungenRes.data);
-  const gruppen = forderungenNachPerson(forderungen, ich.person?.id);
   const offen = forderungen.filter(istOffeneForderung);
   // Die Getränke des laufenden Monats sind noch keine Forderung - sie stehen
   // trotzdem da, damit "Zusammen" die ehrliche Zahl ist.
@@ -77,26 +68,8 @@ export default async function AbrechnungSeite() {
   const zurueck = kurz.art === "stand" ? kurz.zurueck : 0;
   const einzug = offen.map((f) => f.einzugstag).filter((t): t is string => Boolean(t)).sort()[0];
   const lastschriften = !lastschriftenRes.error && lastschriftenRes.data ? meineLastschriftenLesen(lastschriftenRes.data) : [];
-  const eigeneId = ich.person?.id ?? "";
-  // Namen nur, wo in diesem Abschnitt auch Posten einer anderen Person stehen.
-  const fremd = (passt: (f: ForderungZeile) => boolean) =>
-    gruppen.some((g) => g.person_id !== eigeneId && g.forderungen.some(passt));
-  const namenOffen = fremd(istOffeneForderung);
-  const namenFrueher = fremd((f) => !istOffeneForderung(f));
-  // Die Getränke des laufenden Monats sind die eigenen: Sie stehen bei der
-  // eigenen Person, auch wenn es von ihr sonst nichts Offenes gibt.
-  const offenNachPerson = gruppen.some((g) => g.person_id === eigeneId)
-    ? gruppen
-    : [{ person_id: eigeneId, person: ich.person?.vorname ?? "", forderungen: [] }, ...gruppen];
   // Ohne Mandat ist die ganze Karte rot (TCM-123); überwiesen wird nicht.
-  const ohneMandat = ohneMandatHinweis({
-    ich,
-    minderjaehrig: !profilRes.error && meinProfilLesen(profilRes.data).minderjaehrig,
-    mandat: mandatRes,
-    beitrag: beitragRes,
-    forderungen,
-    getraenkeLaufendCents: getraenkeLaufend,
-  });
+  const ohneMandat = ohneMandatHinweis({ mandat: mandatRes, forderungen, getraenkeLaufendCents: getraenkeLaufend });
   const einzugText = einzug ? `Einzug am ${datumDe(einzug).slice(0, 6)} per Lastschrift` : mandatDa ? "Per Lastschrift beim nächsten Einzug" : null;
 
   return (
@@ -132,24 +105,16 @@ export default async function AbrechnungSeite() {
         )}
         {!fehler && (
           <ul className="gruppe forderungen">
-            {offenNachPerson.flatMap((g) => {
-              const offene = g.forderungen.filter(istOffeneForderung);
-              const getraenke = g.person_id === eigeneId && getraenkeLaufend > 0;
-              if (offene.length === 0 && !getraenke) return [];
-              return [
-                ...(namenOffen ? [<li key={`kopf-${g.person_id}`} className="gruppen-zeile leer-zeile"><b>{g.person}</b></li>] : []),
-                ...offene.map((f) => <Posten key={f.id} f={f} />),
-                ...(getraenke ? [
-                  <li key="getraenke" className="forderung">
-                    <span className="was">
-                      <b>Getränke {MONAT.format(new Date())}</b>
-                      <span className="was-zeile"><span className="statusmarke grau">läuft noch</span></span>
-                    </span>
-                    <span className="betrag tnum">{formatCents(getraenkeLaufend)}</span>
-                  </li>,
-                ] : []),
-              ];
-            })}
+            {offen.map((f) => <Posten key={f.id} f={f} />)}
+            {getraenkeLaufend > 0 && (
+              <li className="forderung">
+                <span className="was">
+                  <b>Getränke {MONAT.format(new Date())}</b>
+                  <span className="was-zeile"><span className="statusmarke grau">läuft noch</span></span>
+                </span>
+                <span className="betrag tnum">{formatCents(getraenkeLaufend)}</span>
+              </li>
+            )}
             {offen.length === 0 && getraenkeLaufend === 0 ? (
               <li className="gruppen-zeile leer-zeile">Nichts offen.</li>
             ) : (
@@ -167,7 +132,7 @@ export default async function AbrechnungSeite() {
           <h2 className="gruppen-kopf" id="h-frueher">Frühere Posten</h2>
           <ul className="gruppe forderungen">
             {forderungen.filter((f) => !istOffeneForderung(f)).map((f) => (
-              <Posten key={f.id} f={f} mitPerson={namenFrueher} />
+              <Posten key={f.id} f={f} />
             ))}
           </ul>
         </section>
@@ -185,7 +150,7 @@ export default async function AbrechnungSeite() {
                     <b>Einzug am {datumDe(l.einzugstag)}</b>
                     <span className="was-zeile">
                       <span className={`statusmarke ${m.ton}`}>{m.bezeichnung}</span>
-                      <small>{l.posten.map((p) => (p.vorname ? `${p.vorname}: ${p.bezeichnung}` : p.bezeichnung)).join(", ")}</small>
+                      <small>{l.posten.map((p) => p.bezeichnung).join(", ")}</small>
                     </span>
                   </span>
                   <span className="betrag tnum">{formatCents(l.betrag_cent)}</span>
@@ -202,7 +167,7 @@ export default async function AbrechnungSeite() {
 }
 
 /** Eine Forderung: Bezeichnung, Stand als Marke (Töne aus dem Kern), Betrag. */
-function Posten({ f, mitPerson = false }: { f: ForderungZeile; mitPerson?: boolean }) {
+function Posten({ f }: { f: ForderungZeile }) {
   const stand = beschriftung(FORDERUNGSSTAND, f.stand);
   const markeText = f.einzugstag && (f.stand === "angekuendigt" || f.stand === "im_einzug")
     ? `Einzug am ${datumDe(f.einzugstag)}`
@@ -214,7 +179,6 @@ function Posten({ f, mitPerson = false }: { f: ForderungZeile; mitPerson?: boole
         <b>{f.bezeichnung || art}{f.zeitraum && !f.bezeichnung.includes(f.zeitraum) ? ` ${f.zeitraum}` : ""}</b>
         <span className="was-zeile">
           <span className={`statusmarke ${stand.ton}`}>{markeText}</span>
-          {mitPerson && <small>{f.person}</small>}
           {f.storno_grund && <small>{f.storno_grund}</small>}
         </span>
       </span>

@@ -1,10 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { isValidIban, normalizeIban, type MandatVorschau } from "@tcm/core";
+import { MANDAT_INHABER_KIND_HINWEIS, isValidIban, normalizeIban, type MandatVorschau } from "@tcm/core";
 import type { MandatEingabe } from "@/lib/mandat-erteilen";
 
-/** Das Mandat, wie es gerade im Formular steht; `bereit`, wenn es sich abschicken lässt. */
+/**
+ * Das Mandat, wie es gerade im Formular steht; `bereit`, wenn es sich
+ * abschicken lässt. Den Kontoinhaber schlägt mandat_vorschau vor; bei
+ * Minderjährigen schlägt die Datenbank keinen vor (TCM-129), dann bleibt das
+ * Pflichtfeld leer.
+ */
 export function useMandatEingabe(vorschau: Pick<MandatVorschau, "inhaber"> | null) {
   const [iban, setIban] = useState("");
   const [inhaber, setInhaber] = useState(vorschau?.inhaber ?? "");
@@ -12,6 +17,7 @@ export function useMandatEingabe(vorschau: Pick<MandatVorschau, "inhaber"> | nul
   const eingabe: MandatEingabe = { iban: normalizeIban(iban), inhaber, zustimmung };
   return {
     iban, setIban, inhaber, setInhaber, zustimmung, setZustimmung, eingabe,
+    ohneVorschlag: !vorschau?.inhaber,
     bereit: isValidIban(iban) && zustimmung && inhaber.trim() !== "",
   };
 }
@@ -35,7 +41,9 @@ export function MandatFelder({ mandatstext, form }: { mandatstext: string; form:
             value={form.inhaber}
             onChange={(e) => form.setInhaber(e.target.value)}
           />
-          <span className="beschreibung">So, wie er bei der Bank steht.</span>
+          <span className="beschreibung">
+            So, wie er bei der Bank steht.{form.ohneVorschlag && ` ${MANDAT_INHABER_KIND_HINWEIS}`}
+          </span>
         </label>
         <label>
           <span>IBAN</span>
