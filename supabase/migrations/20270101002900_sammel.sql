@@ -125,9 +125,6 @@ begin
     when 'text' then v_typ = 'string'
     when 'uhrzeit' then v_typ = 'string' and v_text ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
     when 'datum' then v_typ = 'string' and v_text ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-    when 'liste' then case when v_typ = 'array'
-                           then not exists (select 1 from jsonb_array_elements(p_wert) x where jsonb_typeof(x) <> 'string')
-                           else false end
     else false
   end;
   if v_ok and p_e.art = 'datum' then

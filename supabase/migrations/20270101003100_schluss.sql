@@ -69,7 +69,7 @@ begin
     insert into public.zustimmungen (person_id, code, fassung, erteilt_von)
     values (v_person, v_code, v_fassung, v_person)
     on conflict (person_id, code, fassung) do update
-      set erteilt_am = now()
+      set erteilt_am = now(), erteilt_von = excluded.erteilt_von
       -- Sammel 2, S1, mit Z-a: nur eine Zustimmung zu einem Text für
       -- Mitglieder aus einer früheren Mitgliedschaft wird erneuert.
       where v_gilt_fuer = 'mitglieder'

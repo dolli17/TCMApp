@@ -100,7 +100,7 @@ create table public.einstellungen (
   geaendert_am  timestamptz not null default now(),
   geaendert_von uuid,
   constraint einstellungen_schluessel_laenge check (btrim(schluessel) <> '' and char_length(schluessel) <= 100),
-  constraint einstellungen_art_bekannt check (art in ('ganzzahl', 'text', 'wahrheitswert', 'uhrzeit', 'datum', 'dezimal', 'liste')),
+  constraint einstellungen_art_bekannt check (art in ('ganzzahl', 'text', 'wahrheitswert', 'uhrzeit', 'datum', 'dezimal')),
   constraint einstellungen_bezeichnung_laenge check (btrim(bezeichnung) <> '' and char_length(bezeichnung) <= 200),
   constraint einstellungen_beschreibung_laenge check (char_length(beschreibung) <= 2000)
 );

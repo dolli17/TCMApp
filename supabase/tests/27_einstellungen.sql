@@ -38,6 +38,8 @@ begin
     'genau diese');
   return next throws_ok($$insert into public.einstellungen (schluessel, wert, art, bezeichnung) values ('sepa.neu', '""', 'text', 'Neu')$$,
     '23514', null, 'Ein neuer Schlüssel dieser Bereiche ohne nur_verwaltung geht nicht');
+  return next throws_ok($$insert into public.einstellungen (schluessel, wert, art, bezeichnung) values ('test.liste', '[]', 'liste', 'Liste')$$,
+    '23514', null, 'Die Art liste gibt es nicht mehr');
 
   perform tests.act_as(m.auth_id);
   return next is((select count(*)::integer from public.einstellungen where schluessel = 'sepa.glaeubiger_iban'), 0,
@@ -92,24 +94,18 @@ returns setof text language plpgsql as $f$
 declare a record; v_anzahl integer; v_e public.einstellungen; v_protokoll bigint;
 begin
   select * into a from tests.person('Admin', 'app_admin') limit 1;
-  -- Eine Liste gibt es zum Start nicht; eine Zeile für den Test.
-  insert into public.einstellungen (schluessel, wert, art, bezeichnung) values
-    ('test.liste', '[]', 'liste', 'Testliste');
-
   perform tests.act_as(a.auth_id);
   v_anzahl := public.einstellungen_setzen(jsonb_build_object(
     'buchung.raster_minuten', 60, 'buchung.oeffnung', '07:30', 'einzug.automatisch', false,
-    'sepa.glaeubiger_name', 'TC Muckensturm', 'test.liste', jsonb_build_array('eins', 'zwei')));
+    'sepa.glaeubiger_name', 'TC Muckensturm'));
   perform set_config('role', 'postgres', true);
-  return next is(v_anzahl, 5, 'Fünf Werte, fünf geänderte Zeilen');
+  return next is(v_anzahl, 4, 'Vier Werte, vier geänderte Zeilen');
   select * into v_e from public.einstellungen where schluessel = 'buchung.raster_minuten';
   return next is(array[v_e.wert::text, v_e.geaendert_von::text], array['60', a.person_id::text],
     'Ganzzahl gespeichert, mit dem Urheber');
   return next is((select wert from public.einstellungen where schluessel = 'buchung.oeffnung'), '"07:30"'::jsonb, 'Uhrzeit');
   return next is((select wert from public.einstellungen where schluessel = 'einzug.automatisch'), 'false'::jsonb, 'Wahrheitswert');
   return next is((select wert from public.einstellungen where schluessel = 'sepa.glaeubiger_name'), '"TC Muckensturm"'::jsonb, 'Text');
-  return next is((select wert from public.einstellungen where schluessel = 'test.liste'),
-    '["eins", "zwei"]'::jsonb, 'Liste');
 
   select count(*) into v_protokoll from public.protokoll
    where tabelle = 'einstellungen' and kennung ->> 'schluessel' = 'buchung.raster_minuten';
@@ -140,8 +136,7 @@ begin
   insert into public.einstellungen (schluessel, wert, art, bezeichnung) values
     ('test.datum', '"2027-01-01"', 'datum', 'Testdatum'),
     ('test.dezimal', '1.5', 'dezimal', 'Testzahl'),
-    ('test.hoechstens', '1', 'ganzzahl', 'Testgrenze'),
-    ('test.liste', '[]', 'liste', 'Testliste');
+    ('test.hoechstens', '1', 'ganzzahl', 'Testgrenze');
   update public.einstellungen set maximum = 5 where schluessel = 'test.hoechstens';
 
   return next tests.setzen_wirft(a.auth_id, '{}', 'Es fehlt, was geändert werden soll.', 'Ohne Werte nichts');
@@ -170,10 +165,6 @@ begin
     '„1.2.2027“ ist kein gültiger Wert für Testdatum.', '2. Datum nur als JJJJ-MM-TT');
   return next tests.setzen_wirft(a.auth_id, '{"test.dezimal": "1,5"}',
     '„1,5“ ist kein gültiger Wert für Testzahl.', '2. Dezimalzahl als Text');
-  return next tests.setzen_wirft(a.auth_id, '{"test.liste": "eins"}',
-    '„eins“ ist kein gültiger Wert für Testliste.', '2. Liste als Text');
-  return next tests.setzen_wirft(a.auth_id, '{"test.liste": [1]}',
-    '„[1]“ ist kein gültiger Wert für Testliste.', '2. Liste mit Zahl');
   return next tests.setzen_wirft(a.auth_id, jsonb_build_object('sepa.glaeubiger_name', repeat('x', 201)),
     'Name des Gläubigers darf höchstens 200 Zeichen lang sein.', '2. Text höchstens 200 Zeichen');
   -- 3. Grenzen

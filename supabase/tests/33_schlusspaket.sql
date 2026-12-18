@@ -25,6 +25,8 @@ begin
   v_art := tests.beitragsart();
   select erteilt_am into v_alt_alle from public.zustimmungen where person_id = p.person_id and code = 't_datenschutz';
   select erteilt_am into v_alt_mitglieder from public.zustimmungen where person_id = p.person_id and code = 't_satzung';
+  -- Frühere Zustimmungen ohne Urheber (etwa aus dem Import).
+  update public.zustimmungen set erteilt_von = null where person_id = p.person_id;
 
   perform tests.act_as(a.auth_id);
   perform public.mitgliedschaft_anlegen(p.person_id, private.heute(), v_art);
@@ -39,6 +41,10 @@ begin
     v_alt_alle, 'Ein Text für alle: der Zeitpunkt der früheren Zustimmung bleibt stehen');
   return next ok((select erteilt_am > v_alt_mitglieder from public.zustimmungen where person_id = p.person_id and code = 't_satzung'),
     'Ein Text für Mitglieder: die Zustimmung wird erneuert');
+  return next is((select erteilt_von from public.zustimmungen where person_id = p.person_id and code = 't_satzung'),
+    p.person_id, 'mit der Person als Urheber');
+  return next is((select erteilt_von from public.zustimmungen where person_id = p.person_id and code = 't_datenschutz'),
+    null, 'Beim Text für alle bleibt auch der Urheber stehen');
   return next is(private.offene_rechtstexte(p.person_id), '{}'::text[], 'Danach ist nichts offen');
   return next is((select count(*)::integer from public.zustimmungen where person_id = p.person_id), 2,
     'eine Zeile je Text und Fassung');
