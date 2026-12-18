@@ -91,7 +91,7 @@ export default async function AbrechnungSeite() {
   // Ohne Mandat ist die ganze Karte rot (TCM-123); überwiesen wird nicht.
   const ohneMandat = ohneMandatHinweis({
     ich,
-    minderjaehrig: !profilRes.error && meinProfilLesen(profilRes.data).minderjaehrig,
+    minderjaehrig: profilRes.error ? null : meinProfilLesen(profilRes.data).minderjaehrig,
     mandat: mandatRes,
     beitrag: beitragRes,
     forderungen,

@@ -52,6 +52,10 @@ export async function antragspersonAnnehmen(formData: FormData): Promise<Antrags
   if (einladen) {
     const e = await anmeldedienst({ aktion: "einladen", personIds: [einladen] });
     teile.push(e.ok ? e.meldung : `Die Einladung ist nicht raus: ${e.meldung}`);
+  } else if (zeile) {
+    // Etwa ein Kind ohne eigene Adresse oder eine bestehende Person ohne
+    // Adresse: Den Zugang richtet die Verwaltung später in der Akte ein.
+    teile.push("Keine Einladung: Die Person hat keine eigene E-Mail-Adresse oder schon einen Zugang.");
   }
 
   // Bewusst ohne neuLaden(): sonst verschwindet die Meldung mit der Nummer,

@@ -218,8 +218,13 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_minderjaehrig boolean := private.ist_minderjaehrig(p_person);
+  v_minderjaehrig boolean;
 begin
+  -- Erst sperren, dann den Altersstand lesen: Eine gleichzeitige Korrektur
+  -- durch den Vorstand ist dann schon gespeichert.
+  perform 1 from public.personen p where p.id = p_person for update;
+  v_minderjaehrig := private.ist_minderjaehrig(p_person);
+
   perform private.person_schreiben(p_person, p_aenderung, false);
 
   if v_minderjaehrig and not private.ist_minderjaehrig(p_person) then

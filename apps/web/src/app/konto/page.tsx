@@ -92,7 +92,7 @@ export default async function KontoSeite() {
     : zahler && !zahler.selbst ? `zahlt ${zahler.vorname}` : "Mandat aktiv";
 
   // Ohne Mandat ist die ganze Karte rot (TCM-123); überwiesen wird nicht.
-  const ohneMandat = forderungenFehler ? null : ohneMandatHinweis({ ich, minderjaehrig: profil?.minderjaehrig === true, mandat: mandatRes, beitrag: beitragRes, forderungen, getraenkeLaufendCents });
+  const ohneMandat = forderungenFehler ? null : ohneMandatHinweis({ ich, minderjaehrig: profil ? profil.minderjaehrig : null, mandat: mandatRes, beitrag: beitragRes, forderungen, getraenkeLaufendCents });
   const einzugText = naechsterEinzug
     ? `Einzug am ${naechsterEinzug.slice(8, 10)}.${naechsterEinzug.slice(5, 7)}. per Lastschrift`
     : mandatDa ? "Per Lastschrift beim nächsten Einzug" : null;

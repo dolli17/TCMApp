@@ -112,20 +112,20 @@ const mandatHinweisFaelle: GoldenEingabe[] = [
     name: "Kind ohne Zahler, eigenes Konto",
     input: hinweis({ ...ALS_IDA, mandat: { stand: null, braucht_mandat: false }, zahler: zahlerVon(IDA, "Ida", true, false) }),
   },
-  { name: "Elternteil im Konto des Kindes, ohne Mandat", input: hinweis({ ...ALS_EVA, zahler: zahlerVon(EVA, "Eva", false, false) }) },
+  { name: "Abrechnung einer anderen Person, ohne Mandat", input: hinweis({ ...ALS_EVA, zahler: zahlerVon(EVA, "Eva", false, false) }) },
   {
-    name: "Elternteil im Konto des Kindes, mit Mandat",
+    name: "Abrechnung einer anderen Person, mit Mandat",
     input: hinweis({ ...ALS_EVA, mandat: { stand: "aktiv", braucht_mandat: true }, zahler: zahlerVon(EVA, "Eva", false, true) }),
   },
   {
-    name: "Elternteil im Konto des Kindes, ein anderer zahlt ohne Mandat",
+    name: "Abrechnung einer anderen Person, ein anderer zahlt ohne Mandat",
     input: hinweis({ ...ALS_EVA, zahler: zahlerVon("00000000-0000-4000-a000-000000000099", "Uwe", false, false) }),
   },
   {
-    name: "Elternteil im Konto des Kindes, ein anderer zahlt mit Mandat",
+    name: "Abrechnung einer anderen Person, ein anderer zahlt mit Mandat",
     input: hinweis({ ...ALS_EVA, zahler: zahlerVon("00000000-0000-4000-a000-000000000099", "Uwe", false, true) }),
   },
-  { name: "Kind ohne Zahler, Konto Familie", input: hinweis({ ...ALS_EVA, zahler: zahlerVon(IDA, "Ida", true, false) }) },
+  { name: "Abrechnung einer anderen Person, die selbst zahlt", input: hinweis({ ...ALS_EVA, zahler: zahlerVon(IDA, "Ida", true, false) }) },
   { name: "andere Person, Zahler nicht geladen", input: hinweis({ ...ALS_EVA, zahler: null }) },
 ];
 

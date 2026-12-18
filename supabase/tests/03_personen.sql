@@ -412,6 +412,8 @@ begin
   return next throws_ok($q$select public.onboarding_stammdaten_speichern('{"geburtsdatum": "1990-01-01"}'::jsonb)$q$,
     '42501', 'Wer minderjährig ist, macht sich nicht selbst volljährig. Das Geburtsdatum ändert dann der Vorstand.',
     'auch nicht im Onboarding');
+  return next throws_ok($q$select public.person_aendern('{"geburtsdatum": null}'::jsonb)$q$,
+    '42501', null, 'und löscht das Geburtsdatum nicht');
   return next lives_ok(format($q$select public.person_aendern('{"geburtsdatum": "%s"}'::jsonb)$q$,
       (private.heute() - interval '15 years')::date),
     'Ein anderes Geburtsdatum, unter dem es minderjährig bleibt, geht');

@@ -1019,7 +1019,7 @@ create policy rechtstexte_lesen on public.rechtstexte
   for select to authenticated
   using (aktiv or (select private.hat_volle_rechte()));
 
--- zustimmungen: wer für die Person handeln darf, und volle Rechte
+-- zustimmungen: die Person selbst und volle Rechte
 grant select on public.zustimmungen to authenticated;
 
 create policy zustimmungen_lesen on public.zustimmungen
@@ -1039,7 +1039,7 @@ create policy merkmalsoptionen_lesen on public.merkmalsoptionen
   for select to authenticated
   using (true);
 
--- merkmale: wer für die Person handeln darf, und volle Rechte
+-- merkmale: die Person selbst und volle Rechte
 grant select on public.merkmale to authenticated;
 
 create policy merkmale_lesen on public.merkmale

@@ -972,6 +972,9 @@ begin
   return next is(private.volljaehrig_am('2008-05-05', '2026-05-05'), true, 'am 18. Geburtstag volljährig');
   return next is(private.volljaehrig_am('2008-02-29', '2026-02-28'), false, 'Am 29. Februar geboren: am 28. Februar noch minderjährig');
   return next is(private.volljaehrig_am('2008-02-29', '2026-03-01'), true, 'am 1. März volljährig');
+  return next is(private.volljaehrig_am('2010-03-01', '2028-02-29'), false,
+    'Am 1. März geboren: am 29. Februar des Schaltjahres noch minderjährig');
+  return next is(private.volljaehrig_am('2010-03-01', '2028-03-01'), true, 'am 1. März volljährig');
   return next is(private.volljaehrig_am(null, '2026-03-01'), false, 'Ohne Geburtsdatum nicht volljährig');
 end; $f$;
 

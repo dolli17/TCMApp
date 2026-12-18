@@ -50,19 +50,23 @@ export function datumDe(iso: string | null | undefined): string {
  */
 export function ohneMandatHinweis(e: {
   ich: Ich;
-  minderjaehrig: boolean;
+  /** null: unbekannt, weil das Profil nicht geladen ist. */
+  minderjaehrig: boolean | null;
   mandat: { data: unknown; error: unknown };
   beitrag: { data: unknown; error: unknown };
   forderungen: readonly { stand: string }[];
   getraenkeLaufendCents: number;
 }): MandatHinweis | null {
   const eigenes = e.mandat.error ? null : meinMandatLesen(e.mandat.data);
-  return mandatHinweis({
-    ich: { id: e.ich.person?.id ?? "", minderjaehrig: e.minderjaehrig },
+  const hinweis = mandatHinweis({
+    ich: { id: e.ich.person?.id ?? "", minderjaehrig: e.minderjaehrig ?? false },
     andere: false,
     mandat: eigenes && { stand: eigenes.mandat?.stand ?? null, braucht_mandat: eigenes.braucht_mandat },
     zahler: e.beitrag.error ? null : meinBeitragLesen(e.beitrag.data).zahler,
     forderungen: e.forderungen,
     getraenkeLaufendCents: e.getraenkeLaufendCents,
   });
+  // Ohne bekanntes Alter kein Knopf: Einem Kind böte er ein Mandat an, das
+  // die Datenbank abweist (wie die Apps über mandat_vorschau).
+  return hinweis && e.minderjaehrig === null ? { ...hinweis, knopf: false } : hinweis;
 }

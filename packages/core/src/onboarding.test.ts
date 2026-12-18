@@ -167,11 +167,13 @@ describe("istMinderjaehrig", () => {
     expect(istMinderjaehrig("2008-02-29", "2026-02-27")).toBe(true);
     expect(istMinderjaehrig("2008-02-29", "2026-02-28")).toBe(true);
     expect(istMinderjaehrig("2008-02-29", "2026-03-01")).toBe(false);
+    expect(istMinderjaehrig("2010-03-01", "2028-02-29")).toBe(true);
+    expect(istMinderjaehrig("2010-03-01", "2028-03-01")).toBe(false);
     expect(istMinderjaehrig("18.12.2010", "2026-12-18")).toBe(false);
     expect(istMinderjaehrig("2012-02-29", "2030-02-27")).toBe(true);
     expect(istMinderjaehrig("2010-02-28", "2028-02-28")).toBe(false);
     expect(funktion("private.ist_minderjaehrig")).toContain("not private.volljaehrig_am(p.geburtsdatum)");
-    expect(funktion("private.volljaehrig_am")).toContain("((p_geburtsdatum - 1) + interval '18 years')::date + 1 <= p_tag");
+    expect(funktion("private.volljaehrig_am")).toContain("then make_date(extract(year from p_geburtsdatum)::integer + 18, 3, 1)");
   });
 
   it("ohne Geburtsdatum nicht minderjährig", () => {

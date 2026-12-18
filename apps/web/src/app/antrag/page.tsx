@@ -54,7 +54,7 @@ export default async function AntragSeite() {
   // Ohne Profil wüsste die Seite nicht, ob die Felder zur
   // erziehungsberechtigten Person dazugehören: dann lieber der Fehler.
   const fehler = error ?? profilRes.error;
-  const minderjaehrig = !profilRes.error && meinProfilLesen(profilRes.data).minderjaehrig;
+  const minderjaehrig = !fehler && meinProfilLesen(profilRes.data).minderjaehrig;
   const offen = (antraege ?? []).filter((a) => a.stand === "neu");
 
   return (

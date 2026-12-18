@@ -46,7 +46,7 @@ export interface MandatHinweis {
 export function mandatHinweis(e: {
   /** Die angemeldete Person. */
   ich: { id: string; minderjaehrig: boolean };
-  /** Die Abrechnung einer anderen Person (Konto „Familie“). */
+  /** Die Abrechnung einer anderen Person, für die man zahlt (Zahler, TCM-129). */
   andere: boolean;
   /** mein_mandat der angemeldeten Person; null, wenn es sich nicht laden ließ. */
   mandat: { stand: string | null; braucht_mandat: boolean } | null;

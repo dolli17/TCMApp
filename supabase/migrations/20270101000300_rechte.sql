@@ -254,9 +254,9 @@ $$;
 /**
  * Ist jemand mit diesem Geburtsdatum am Tag p_tag volljährig? Ab dem
  * 18. Geburtstag (§ 187 Abs. 2, § 188 Abs. 2 BGB). Wer am 29. Februar geboren
- * ist, wird in einem Gemeinjahr mit Ablauf des 28. Februar volljährig, also
- * am 1. März (§ 188 Abs. 3 BGB); deshalb vom Vortag aus gerechnet, statt
- * Postgres auf den 28. kürzen zu lassen. Ohne Geburtsdatum: nein.
+ * ist, wird mit Ablauf des 28. Februar volljährig, also am 1. März
+ * (§ 188 Abs. 3 BGB): Ein Schaltjahr plus 18 ist nie ein Schaltjahr, und
+ * Postgres würde auf den 28. kürzen. Ohne Geburtsdatum: nein.
  */
 create function private.volljaehrig_am(p_geburtsdatum date, p_tag date default private.heute())
 returns boolean
@@ -265,7 +265,10 @@ stable
 set search_path = ''
 as $$
   select p_geburtsdatum is not null
-     and ((p_geburtsdatum - 1) + interval '18 years')::date + 1 <= p_tag;
+     and case when to_char(p_geburtsdatum, 'MM-DD') = '02-29'
+              then make_date(extract(year from p_geburtsdatum)::integer + 18, 3, 1)
+              else (p_geburtsdatum + interval '18 years')::date
+         end <= p_tag;
 $$;
 
 /** Geburtsdatum bekannt und der 18. Geburtstag liegt nach heute. */

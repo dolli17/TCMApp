@@ -66,7 +66,7 @@ function pruefe(form: HTMLFormElement, minderjaehrig: boolean): Record<string, s
     }
     // Die eigene Adresse ist freiwillig, aber wenn, dann gültig. Sie steht
     // im Formular direkt unter der für Rückfragen.
-    if (f.name === "email") {
+    if (minderjaehrig && f.name === "email") {
       const eigene = form.elements.namedItem("eigene_email");
       if (eigene instanceof HTMLInputElement && eigene.value.trim() && eigene.validity.typeMismatch) {
         fehler.eigene_email = "Diese E-Mail-Adresse stimmt nicht – bitte prüfen, etwa name@beispiel.de.";
