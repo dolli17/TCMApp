@@ -1,25 +1,23 @@
 {
-  "zahler": null,
   "mandate": [
     {
-      "id": "5840c7e1-16a9-4c88-bb6d-b5a4f334238c",
+      "id": "d46c7830-dce8-4c33-b800-4a82ff264ab5",
       "stand": "aktiv",
       "online": false,
       "referenz": "TCM-2026-00005",
       "beendet_am": null,
-      "erteilt_am": "2026-10-10",
+      "erteilt_am": "2026-10-19",
       "sperrgrund": null,
-      "bankverbindung_id": "44620635-e438-48eb-9e9b-eb4650ba0ad0",
-      "zuletzt_genutzt_am": "2026-11-18"
+      "bankverbindung_id": "af375a5d-76cf-4c67-afdb-57fa9db06ff1",
+      "zuletzt_genutzt_am": "2026-11-27"
     }
   ],
-  "zahlt_fuer": [],
   "lastschriften": [
     {
-      "id": "494b4e5b-28f2-40f0-9af3-3f2a98a7fa68",
+      "id": "639bc1ba-243e-430a-b049-dd05424d772a",
       "stand": "geplant",
-      "einzug_id": "462e6ffd-bb24-4521-b9ed-13c71ceff1cc",
-      "einzugstag": "2026-12-23",
+      "einzug_id": "d350519e-d49b-4d21-837c-a98ac6e30169",
+      "einzugstag": "2027-01-04",
       "betrag_cent": 2850,
       "mandatsreferenz": "TCM-2026-00005"
     }
@@ -27,12 +25,12 @@
   "braucht_mandat": true,
   "bankverbindungen": [
     {
-      "id": "44620635-e438-48eb-9e9b-eb4650ba0ad0",
+      "id": "af375a5d-76cf-4c67-afdb-57fa9db06ff1",
       "aktiv": true,
       "inhaber": "Bernd Block",
       "bank_name": null,
       "iban_ende": "0005",
-      "angelegt_am": "2026-12-09T18:45:25.94564+00:00"
+      "angelegt_am": "2026-12-18T17:48:21.725387+00:00"
     }
   ]
 }

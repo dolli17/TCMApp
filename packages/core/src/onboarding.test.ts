@@ -15,8 +15,9 @@ import {
  *
  *   mein_onboarding-offen.json    nora@tcm.local    (Onboarding offen)
  *   mein_onboarding.json          anna@tcm.local    (fertig)
- *   mein_onboarding-eltern.json   eltern@tcm.local  (ohne Mitgliedschaft, zahlt für Kinder)
- *   mein_onboarding-kind.json     kai@tcm.local     (minderjährig, eigener Zugang)
+ *   mein_onboarding-eltern.json   eltern@tcm.local  (ohne Mitgliedschaft)
+ *   mein_onboarding-kind.json     kai@tcm.local     (minderjährig, eigener Zugang,
+ *                                                  eigenes Mandat)
  */
 const ordner = join(dirname(fileURLToPath(import.meta.url)), "beispiele");
 const beispiel = (name: string): unknown => JSON.parse(readFileSync(join(ordner, `${name}.json`), "utf-8"));
@@ -57,15 +58,16 @@ describe("meinOnboardingLesen", () => {
     expect(meinOnboardingLesen(roh)).not.toHaveProperty("personen");
   });
 
-  it("Kind mit eigenem Zugang: ohne Schritt mandat, Notfallkontakt Pflicht (Teil 21, S8; TCM-128)", () => {
+  it("Kind mit eigenem Zugang: Schritt mandat wie bei allen, Kontoinhaber ohne Vorschlag, Notfallkontakt Pflicht (TCM-128, TCM-129)", () => {
     const o = meinOnboardingLesen(beispiel("mein_onboarding-kind"));
     expect(o.person_id).toBe("00000000-0000-4000-a000-000000000008");
     expect(o.minderjaehrig).toBe(true);
     expect(o.schritte.map((s) => s.schluessel)).toEqual([
-      "passwort", "stammdaten", "rechtliches", "notfallkontakt", "einwilligungen", "tennis", "einstellungen",
+      "passwort", "stammdaten", "rechtliches", "notfallkontakt", "mandat", "einwilligungen", "tennis", "einstellungen",
     ]);
-    expect(o.schritte.some((s) => s.schluessel === "mandat")).toBe(false);
-    expect(onboardingSchritte(o).map((s) => s.schluessel)).not.toContain("mandat");
+    expect(o.schritte.find((s) => s.schluessel === "mandat")).toEqual({ schluessel: "mandat", pflicht: true, erledigt: true });
+    expect(onboardingSchritte(o).map((s) => s.schluessel)).toContain("mandat");
+    expect(o.mandat_vorschau).toMatchObject({ inhaber: null, moeglich: true });
     expect(o.schritte.find((s) => s.schluessel === "notfallkontakt")?.pflicht).toBe(true);
   });
 

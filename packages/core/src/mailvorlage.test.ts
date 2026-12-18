@@ -68,15 +68,15 @@ const angenommen = eintrag({
 
 describe("postenLesen", () => {
   it("liest eine echte Zeile (meine_benachrichtigungen hat dieselben Felder wie eintraege)", () => {
-    // beispiele/meine_benachrichtigungen-eltern.json: eltern@tcm.local, siehe benachrichtigungen.test.ts
-    const datei = join(dirname(fileURLToPath(import.meta.url)), "beispiele", "meine_benachrichtigungen-eltern.json");
+    // beispiele/meine_benachrichtigungen-kind.json: kai@tcm.local, siehe benachrichtigungen.test.ts
+    const datei = join(dirname(fileURLToPath(import.meta.url)), "beispiele", "meine_benachrichtigungen-kind.json");
     const [lastschrift] = postenLesen(JSON.parse(readFileSync(datei, "utf-8")));
     expect(lastschrift).toEqual({
       art: "lastschrift_angekuendigt",
       gruppe: "geld",
       titel: "Lastschrift am 04.01.2027",
-      text: "Am 04.01.2027 ziehen wir 60,00 Euro von deinem Konto ein: Trainingsgruppe Herbst für Kai. Mandat TCM-2026-00006, Gläubiger-ID DE13ZZZ00000012345. Bitte sorge für Deckung.",
-      angelegt_am: "2026-12-18T15:34:53.653033+00:00",
+      text: "Am 04.01.2027 ziehen wir 60,00 Euro von deinem Konto ein: Trainingsgruppe Herbst. Mandat TCM-2026-00006, Gläubiger-ID DE13ZZZ00000012345. Bitte sorge für Deckung.",
+      angelegt_am: "2026-12-18T17:48:21.725387+00:00",
       // meine_benachrichtigungen trägt kein pflichtmail; der Leser setzt false.
       pflichtmail: false,
       betrifft_name: null,

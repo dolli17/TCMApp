@@ -16,7 +16,7 @@ const buchung: PushPosten = {
   belegung_id: "b1",
 };
 const geld: PushPosten = { art: "mandat_fehlt", gruppe: "geld", titel: "Mandat fehlt", text: "…" };
-const mitgliedschaft: PushPosten = { art: "volljaehrig", gruppe: "mitgliedschaft", titel: "Volljährig", text: "…" };
+const mitgliedschaft: PushPosten = { art: "beitragsart_wechsel", gruppe: "mitgliedschaft", titel: "Neue Beitragsart", text: "…" };
 const verwaltung: PushPosten = { art: "antrag_neu", gruppe: "verwaltung", titel: "Neuer Mitgliedsantrag", text: "…" };
 
 describe("pushMeldung", () => {

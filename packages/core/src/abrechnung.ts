@@ -1,6 +1,6 @@
 /**
  * Die Abrechnung im Konto: Forderungen, Lastschriften, Mandat und Beitrag der
- * Person und der Personen, fuer die sie zahlt (Teil 4, Abschnitt 8.1).
+ * Person (Teil 4, Abschnitt 8.1). Jede Person zahlt selbst (TCM-129).
  *
  * Die Leser machen aus den Antworten in jsonb feste Typen (Teil 9, Regel 5).
  *
@@ -37,8 +37,6 @@ export interface ForderungZeile {
   storno_grund: string | null;
   /** Einzugstag der laufenden Lastschrift, sonst null. */
   einzugstag: string | null;
-  /** Name des Zahlers, wenn nicht die Person selbst zahlt. */
-  zahlt: string | null;
 }
 
 export function forderungZeileLesen(json: unknown): ForderungZeile {
@@ -55,7 +53,6 @@ export function forderungZeileLesen(json: unknown): ForderungZeile {
     stand: text(o.stand),
     storno_grund: textOderNull(o.storno_grund),
     einzugstag: textOderNull(o.einzugstag),
-    zahlt: textOderNull(o.zahlt),
   };
 }
 
@@ -109,38 +106,8 @@ export function ruecklastschriftText(anzahl: number): string | null {
   return `${wer} – die Beträge sind wieder offen. Bitte melde dich beim Verein, damit wir das klären können.`;
 }
 
-/** Die Forderungen einer Person, fuer die Abrechnung des Zahlers. */
-export interface ForderungenEinerPerson {
-  person_id: string;
-  person: string;
-  forderungen: ForderungZeile[];
-}
-
-/**
- * Gruppiert die Forderungen nach Person, fuer den Zahler (meine_forderungen
- * ohne Kopf liefert auch die Personen, fuer die er zahlt). Die eigene Person
- * steht zuerst, die uebrigen in der Reihenfolge der Liste. Ist
- * `eigenePersonId` nicht bekannt, gilt als eigene die Person, deren
- * Forderungen niemand anders zahlt (`zahlt` leer).
- */
-export function forderungenNachPerson(
-  liste: readonly ForderungZeile[],
-  eigenePersonId?: string | null,
-): ForderungenEinerPerson[] {
-  const gruppen = new Map<string, ForderungenEinerPerson>();
-  for (const f of liste) {
-    const g = gruppen.get(f.person_id) ?? { person_id: f.person_id, person: f.person, forderungen: [] };
-    g.forderungen.push(f);
-    gruppen.set(f.person_id, g);
-  }
-  const alle = [...gruppen.values()];
-  const istEigene = (g: ForderungenEinerPerson) =>
-    eigenePersonId ? g.person_id === eigenePersonId : g.forderungen.every((f) => f.zahlt === null);
-  return [...alle.filter(istEigene), ...alle.filter((g) => !istEigene(g))];
-}
-
 // ---------------------------------------------------------------------------
-// Lastschriften des Zahlers
+// Lastschriften
 // ---------------------------------------------------------------------------
 
 export interface MeineLastschrift {
@@ -151,7 +118,7 @@ export interface MeineLastschrift {
   mandatsreferenz: string;
   /** Tag der Rueckgabe, wenn die Lastschrift zurueckkam. */
   rueckgabe_datum: string | null;
-  posten: { bezeichnung: string; betrag_cent: number; vorname: string }[];
+  posten: { bezeichnung: string; betrag_cent: number }[];
 }
 
 /** Antwort von meine_lastschriften(). */
@@ -166,7 +133,6 @@ export function meineLastschriftenLesen(json: unknown): MeineLastschrift[] {
     posten: objektListe(o.posten, (p) => ({
       bezeichnung: text(p.bezeichnung),
       betrag_cent: zahl(p.betrag_cent),
-      vorname: text(p.vorname),
     })),
   }));
 }
@@ -188,8 +154,6 @@ export interface MeinMandat {
     iban_ende: string | null;
   } | null;
   braucht_mandat: boolean;
-  /** Personen, fuer die die Person zahlt. */
-  zahlt_fuer: { id: string; vorname: string; nachname: string }[];
   /** Was schon in einer Bankdatei steckt oder bei der Bank liegt: Ein Wechsel des Mandats ändert es nicht mehr (TCM-123). */
   laufende_lastschriften: LaufendeLastschrift[];
 }
@@ -216,7 +180,6 @@ export function meinMandatLesen(json: unknown): MeinMandat {
       iban_ende: textOderNull(m.iban_ende),
     })),
     braucht_mandat: wahr(o.braucht_mandat),
-    zahlt_fuer: objektListe(o.zahlt_fuer, (p) => ({ id: text(p.id), vorname: text(p.vorname), nachname: text(p.nachname) })),
     laufende_lastschriften: objektListe(o.laufende_lastschriften, (l) => ({
       einzugstag: text(l.einzugstag),
       betrag_cent: zahl(l.betrag_cent),
@@ -257,9 +220,11 @@ export interface MandatVorschau {
   moeglich: boolean;
   glaeubiger_name: string | null;
   glaeubiger_id: string | null;
-  /** Vorschlag fuer den Kontoinhaber: der eigene Name. */
-  inhaber: string;
-  volljaehrig: boolean;
+  /**
+   * Vorschlag fuer den Kontoinhaber: der eigene Name. null bei
+   * Minderjaehrigen: Den Inhaber tragen sie selbst ein (TCM-129).
+   */
+  inhaber: string | null;
   /** Text des Mandats; null, wenn die Gläubigerdaten fehlen. */
   mandatstext: string | null;
 }
@@ -271,8 +236,7 @@ export function mandatVorschauLesen(json: unknown): MandatVorschau {
     moeglich: wahr(o.moeglich),
     glaeubiger_name: textOderNull(o.glaeubiger_name),
     glaeubiger_id: textOderNull(o.glaeubiger_id),
-    inhaber: text(o.inhaber),
-    volljaehrig: wahr(o.volljaehrig),
+    inhaber: textOderNull(o.inhaber),
     mandatstext: textOderNull(o.mandatstext),
   };
 }
@@ -297,21 +261,6 @@ export interface MeinBeitrag {
   } | null;
   naechste: { id: string; name: string; ab: string; betrag_cent: number | null } | null;
   partner: { name: string } | null;
-  /**
-   * Wer den Beitrag zahlt, mit dem Stand des Mandats (Teil 21, S7). Ohne
-   * Bankdaten; null, wenn die Datenbank keinen Zahler kennt.
-   */
-  zahler: BeitragsZahler | null;
-}
-
-export interface BeitragsZahler {
-  person_id: string;
-  vorname: string;
-  nachname: string;
-  /** Die Person zahlt selbst. */
-  selbst: boolean;
-  /** Der Zahler hat heute ein gültiges Mandat. */
-  hat_mandat: boolean;
 }
 
 /** Antwort von mein_beitrag(). */
@@ -333,12 +282,5 @@ export function meinBeitragLesen(json: unknown): MeinBeitrag {
       id: text(n.id), name: text(n.name), ab: text(n.ab), betrag_cent: zahlOderNull(n.betrag_cent),
     })),
     partner: objektOderNull(o.partner, (p) => ({ name: text(p.name) })),
-    zahler: objektOderNull(o.zahler, (z) => ({
-      person_id: text(z.person_id),
-      vorname: text(z.vorname),
-      nachname: text(z.nachname),
-      selbst: wahr(z.selbst),
-      hat_mandat: wahr(z.hat_mandat),
-    })),
   };
 }

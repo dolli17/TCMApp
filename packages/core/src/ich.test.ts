@@ -11,13 +11,14 @@ import { ichLesen, type Ich } from "./ich";
  *
  *   ich-vorstand.json  vorstand@tcm.local  (Vera Vorstand, volle Rechte)
  *   ich-eltern.json    eltern@tcm.local    (Eva Elternteil, kein Mitglied,
- *                                           zahlt für Kai und Lina)
+ *                                           nichts offen)
  *   ich-theke.json     theke@tcm.local     (Thekengerät, keine Person)
  *   ich-gesperrt.json  gesperrt@tcm.local  (Gerd Gesperrt, kein Zugang)
- *   ich-zahler.json    platzwart@tcm.local (Paul Platzwart, zahlt für Pia)
+ *   ich-platzwart.json platzwart@tcm.local (Paul Platzwart)
  *
  * Ein Konto ist genau eine Person (TCM-128): Die Antwort nennt keine
- * weiteren Personen.
+ * weiteren Personen. Jede Person zahlt selbst (TCM-129): Wer kein Mitglied ist
+ * und nichts schuldet, braucht kein Mandat.
  */
 const ordner = join(dirname(fileURLToPath(import.meta.url)), "beispiele");
 const beispiel = (name: string): unknown => JSON.parse(readFileSync(join(ordner, `ich-${name}.json`), "utf-8"));
@@ -42,12 +43,12 @@ describe("ichLesen mit Antworten vom Stack", () => {
     });
   });
 
-  it("Elternteil ohne Mitgliedschaft", () => {
+  it("ohne Mitgliedschaft und ohne Forderung: braucht kein Mandat", () => {
     const ich = ichLesen(beispiel("eltern"));
     expect(ich.person?.id).toBe(EVA);
     expect(ich.mitglied).toBe(false);
     expect(ich.volle_rechte).toBe(false);
-    expect(ich.braucht_mandat).toBe(true);
+    expect(ich.braucht_mandat).toBe(false);
   });
 
   it("Thekenkonto: Zugang ohne Person, ohne Angaben zum Mandat", () => {
@@ -66,7 +67,7 @@ describe("ichLesen mit Antworten vom Stack", () => {
   });
 
   it("Platzwart", () => {
-    const ich = ichLesen(beispiel("zahler"));
+    const ich = ichLesen(beispiel("platzwart"));
     expect(ich.person?.id).toBe(PAUL);
     expect(ich.rollen).toEqual(["platzwart"]);
   });
@@ -79,7 +80,7 @@ describe("ichLesen mit Antworten vom Stack", () => {
     expect(ich.braucht_mandat).toBe(false);
   });
 
-  it.each(["vorstand", "eltern", "theke", "zahler", "gesperrt"])("%s: keine weiteren Personen", (name) => {
+  it.each(["vorstand", "eltern", "theke", "platzwart", "gesperrt"])("%s: keine weiteren Personen", (name) => {
     expect(Object.keys(beispiel(name) as object)).not.toContain("personen");
   });
 });

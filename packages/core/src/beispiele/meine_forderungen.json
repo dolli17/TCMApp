@@ -1,14 +1,13 @@
 [
   {
-    "id": "bbbf2084-97dd-4f2b-a3fc-8166c4adccfc",
+    "id": "4e53afc1-b825-40c0-bf0a-fb141b533723",
     "art": "sonstiges",
     "stand": "angekuendigt",
-    "zahlt": "Eva Elternteil",
     "person": "Kai",
     "zeitraum": null,
     "person_id": "00000000-0000-4000-a000-000000000008",
-    "einzugstag": "2026-12-23",
-    "faellig_ab": "2026-12-09",
+    "einzugstag": "2027-01-04",
+    "faellig_ab": "2026-12-18",
     "betrag_cent": 6000,
     "bezeichnung": "Trainingsgruppe Herbst",
     "storno_grund": null

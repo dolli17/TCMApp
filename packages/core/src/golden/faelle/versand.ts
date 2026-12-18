@@ -55,7 +55,7 @@ const pushMeldungFaelle: GoldenEingabe[] = [
   },
   {
     name: "mehrere zur Mitgliedschaft",
-    input: { items: [eintrag("volljaehrig", "mitgliedschaft", "A"), eintrag("austritt", "mitgliedschaft", "B")] },
+    input: { items: [eintrag("beitragsart_wechsel", "mitgliedschaft", "A"), eintrag("austritt", "mitgliedschaft", "B")] },
   },
   {
     name: "mehrere in der Verwaltung",

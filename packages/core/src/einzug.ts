@@ -95,14 +95,13 @@ export function einzuegeUebersichtLesen(json: unknown): EinzugZeile[] {
 /** Eine Lastschrift in einzug(). */
 export interface EinzugLastschrift {
   id: string;
-  zahler_id: string;
-  zahler: string;
+  person_id: string;
+  /** Name der Person, deren Forderungen die Lastschrift einzieht. */
+  name: string;
   kennung: string;
   betrag_cent: number;
   stand: Enums<"lastschriftstand"> | string;
   mandatsreferenz: string;
-  /** Namen der Personen, deren Forderungen darin stecken. */
-  personen: string[];
   arten: (Forderungsart | string)[];
   rueckgabe: {
     id: string;
@@ -142,13 +141,12 @@ export interface Einzug {
 function einzugLastschriftLesen(o: Objekt): EinzugLastschrift {
   return {
     id: text(o.id),
-    zahler_id: text(o.zahler_id),
-    zahler: text(o.zahler),
+    person_id: text(o.person_id),
+    name: text(o.name),
     kennung: text(o.kennung),
     betrag_cent: zahl(o.betrag_cent),
     stand: text(o.stand),
     mandatsreferenz: text(o.mandatsreferenz),
-    personen: textListe(o.personen),
     arten: textListe(o.arten),
     rueckgabe: objektOderNull(o.rueckgabe, (r) => ({
       id: text(r.id),

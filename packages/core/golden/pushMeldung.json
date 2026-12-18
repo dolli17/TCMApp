@@ -116,7 +116,7 @@
     "input": {
       "items": [
         {
-          "art": "volljaehrig",
+          "art": "beitragsart_wechsel",
           "gruppe": "mitgliedschaft",
           "titel": "A",
           "text": "Text zu A"
