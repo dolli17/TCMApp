@@ -115,7 +115,7 @@ alter table public.einzuege enable row level security;
 create table public.lastschriften (
   id                uuid primary key default gen_random_uuid(),
   einzug_id         uuid not null references public.einzuege (id) on delete restrict,
-  zahler_id         uuid not null references public.personen (id) on delete restrict,
+  person_id         uuid not null references public.personen (id) on delete restrict,
   betrag_cent       integer not null,
   kennung           text not null,
   mandat_id         uuid not null references public.mandate (id) on delete restrict,
@@ -135,19 +135,19 @@ create table public.lastschriften (
 );
 
 comment on table public.lastschriften is
-  'Eine Abbuchung je Zahler und Einzug, über alle seine Personen und Arten. Den Stand ändert nur private.lastschrift_schalten.';
+  'Eine Abbuchung je Person und Einzug, über alle ihre Arten. Den Stand ändert nur private.lastschrift_schalten.';
 comment on column public.lastschriften.kennung is 'EndToEndId der Bankdatei: TCM- + 12 Hex des Einzugs + - + 12 Hex der Lastschrift.';
-comment on column public.lastschriften.zahler_id is 'Beim Anlegen bestimmt; gilt weiter, wenn der Zahler danach wechselt.';
+comment on column public.lastschriften.person_id is 'Die Person, deren Forderungen die Lastschrift einzieht, über ihr eigenes Mandat.';
 
-create unique index lastschriften_eine_je_einzug_und_zahler
-  on public.lastschriften (einzug_id, zahler_id) where stand <> 'verworfen';
-create index lastschriften_zahler_idx on public.lastschriften (zahler_id, angelegt_am desc);
+create unique index lastschriften_eine_je_einzug_und_person
+  on public.lastschriften (einzug_id, person_id) where stand <> 'verworfen';
+create index lastschriften_person_idx on public.lastschriften (person_id, angelegt_am desc);
 create index lastschriften_mandat_idx on public.lastschriften (mandat_id);
 create index lastschriften_bankverbindung_idx on public.lastschriften (bankverbindung_id);
 create index lastschriften_stand_idx on public.lastschriften (stand) where stand in ('geplant', 'eingereicht');
 
 /**
- * Nie löschen. Fest bleiben Einzug, Zahler, Kennung und Ankündigung. Der
+ * Nie löschen. Fest bleiben Einzug, Person, Kennung und Ankündigung. Der
  * Betrag sinkt nur, und Betrag und Mandat ändern sich nur im Stand geplant.
  * Der Stand folgt der Liste aus 6.3.
  */
@@ -161,7 +161,7 @@ begin
   if TG_OP = 'DELETE' then
     raise exception 'Eine Lastschrift wird nie gelöscht.' using errcode = 'check_violation';
   end if;
-  if new.id <> old.id or new.einzug_id <> old.einzug_id or new.zahler_id <> old.zahler_id
+  if new.id <> old.id or new.einzug_id <> old.einzug_id or new.person_id <> old.person_id
      or new.kennung <> old.kennung or new.angelegt_am <> old.angelegt_am
      or (old.angekuendigt_am is not null and new.angekuendigt_am is distinct from old.angekuendigt_am)
      or (old.angekuendigt_cent is not null and new.angekuendigt_cent is distinct from old.angekuendigt_cent)
@@ -193,7 +193,7 @@ create trigger lastschriften_nicht_leeren
 create trigger lastschriften_protokollieren
   after insert or update or delete on public.lastschriften
   for each row execute function private.protokollieren(
-    'zahler_id', '=stand,betrag_cent,mandat_id', 'kennung,betrag_cent', '', 'sammeln');
+    'person_id', '=stand,betrag_cent,mandat_id', 'kennung,betrag_cent', '', 'sammeln');
 
 alter table public.lastschriften enable row level security;
 
@@ -389,7 +389,7 @@ alter table public.zahlungen
   add constraint zahlungen_lastschrift_fk foreign key (lastschrift_id) references public.lastschriften (id) on delete restrict,
   add constraint zahlungen_rueckgabe_fk foreign key (rueckgabe_id) references public.rueckgaben (id) on delete restrict;
 
--- Lesen: nur die Verwaltung direkt; Mitglieder und Zahler über die RPCs aus 8.
+-- Lesen: nur die Verwaltung direkt; Mitglieder über die RPCs aus 8.
 grant select on public.einzuege, public.lastschriften, public.lastschrift_posten, public.rueckgaben to authenticated;
 create policy einzuege_lesen on public.einzuege for select to authenticated using ((select private.hat_volle_rechte()));
 create policy lastschriften_lesen on public.lastschriften for select to authenticated using ((select private.hat_volle_rechte()));
@@ -631,7 +631,7 @@ as $$
   where e.id = p_einzug;
 $$;
 
-/** Text der Posten einer Lastschrift für den Zahler: "<Bezeichnung>[ für <Vorname>]; …". */
+/** Text der Posten einer Lastschrift für die Person: "<Bezeichnung>; …". */
 create function private.lastschrift_posten_text(p_lastschrift uuid)
 returns text
 language sql
@@ -639,12 +639,9 @@ stable
 security definer
 set search_path = ''
 as $$
-  select string_agg(f.bezeichnung || case when f.person_id <> l.zahler_id then ' für ' || p.vorname else '' end,
-                    '; ' order by f.faellig_ab, f.angelegt_am)
+  select string_agg(f.bezeichnung, '; ' order by f.faellig_ab, f.angelegt_am)
   from public.lastschrift_posten x
-  join public.lastschriften l on l.id = x.lastschrift_id
   join public.forderungen f on f.id = x.forderung_id
-  join public.personen p on p.id = f.person_id
   where x.lastschrift_id = p_lastschrift and x.gilt;
 $$;
 
@@ -744,7 +741,7 @@ $$;
 /**
  * Nimmt eine Forderung aus ihrer geplanten Lastschrift (6.3). Nur im
  * Entwurf. Der Betrag der Lastschrift sinkt; bleibt kein Posten, wird sie
- * verworfen. Keine neue Nachricht an den Zahler.
+ * verworfen. Keine neue Nachricht an die Person.
  */
 create function private.forderung_aus_lastschrift(p_forderung uuid)
 returns void
@@ -821,7 +818,7 @@ $$;
 -- 4.4 und 4.3: Lastschriften bei Widerruf, Sperre und neuem Mandat
 -- ---------------------------------------------------------------------------
 
-/** Nachricht an den Zahler, dass eine angekündigte Lastschrift entfällt. */
+/** Nachricht an die Person, dass eine angekündigte Lastschrift entfällt. */
 create function private.lastschrift_entfaellt(p_lastschrift uuid)
 returns void
 language plpgsql
@@ -834,7 +831,7 @@ declare
 begin
   select * into v_l from public.lastschriften where id = p_lastschrift;
   select einzugstag into v_tag from public.einzuege where id = v_l.einzug_id;
-  perform private.benachrichtigen(v_l.zahler_id, v_l.zahler_id, 'lastschrift_entfaellt',
+  perform private.benachrichtigen(v_l.person_id, v_l.person_id, 'lastschrift_entfaellt',
     format('Lastschrift am %s entfällt', private.tag_text(v_tag)),
     format('Die angekündigte Lastschrift über %s Euro am %s entfällt. Wir ziehen nichts ein.',
            private.betrag_text(coalesce(v_l.angekuendigt_cent, v_l.betrag_cent)), private.tag_text(v_tag)));
@@ -843,7 +840,7 @@ $$;
 
 /**
  * Laufende Lastschriften eines Mandats bei Widerruf und Sperre (4.4):
- * geplant im Entwurf wird verworfen (der Zahler erfährt es), geplant nach
+ * geplant im Entwurf wird verworfen (die Person erfährt es), geplant nach
  * der Datei wird abgewiesen, eingereicht läuft weiter. p_streng = false
  * (Sperre aus einer Rückgabe): Statt abzuweisen bekommt die Verwaltung eine
  * Nachricht, damit die Rückgabe sich erfassen lässt.
@@ -858,7 +855,7 @@ declare
   v_l record;
 begin
   for v_l in
-    select l.id, l.zahler_id, e.stand as einzugsstand
+    select l.id, l.person_id, e.stand as einzugsstand
     from public.lastschriften l join public.einzuege e on e.id = l.einzug_id
     where l.mandat_id = p_mandat and l.stand = 'geplant'
     order by l.angelegt_am
@@ -868,9 +865,9 @@ begin
         raise exception 'Für diese Person ist schon eine Bankdatei erzeugt. Bitte zuerst die Datei verwerfen.'
           using errcode = 'check_violation';
       end if;
-      perform private.verwaltung_benachrichtigen(v_l.zahler_id, 'bankdatei_pruefen', 'Bankdatei prüfen',
+      perform private.verwaltung_benachrichtigen(v_l.person_id, 'bankdatei_pruefen', 'Bankdatei prüfen',
         format('Das SEPA-Mandat von %s gilt nicht mehr, eine schon erzeugte Bankdatei enthält aber noch eine Lastschrift über dieses Mandat. Bitte die Datei verwerfen und die Lastschrift herausnehmen.',
-               private.person_name(v_l.zahler_id)));
+               private.person_name(v_l.person_id)));
     else
       perform private.lastschrift_schalten(v_l.id, 'verworfen');
       perform private.lastschrift_entfaellt(v_l.id);
@@ -948,7 +945,7 @@ begin
   select * into v_m from public.mandate where id = p_neu;
 
   for v_l in
-    select l.id, l.zahler_id, e.stand as einzugsstand
+    select l.id, l.person_id, e.stand as einzugsstand
     from public.lastschriften l join public.einzuege e on e.id = l.einzug_id
     where l.mandat_id = p_alt and l.stand = 'geplant'
   loop
@@ -957,9 +954,9 @@ begin
                                       mandat_erteilt_am = v_m.erteilt_am, bankverbindung_id = v_m.bankverbindung_id
        where id = v_l.id;
     else
-      perform private.verwaltung_benachrichtigen(v_l.zahler_id, 'bankdatei_pruefen', 'Bankdatei prüfen',
+      perform private.verwaltung_benachrichtigen(v_l.person_id, 'bankdatei_pruefen', 'Bankdatei prüfen',
         format('%s hat ein neues SEPA-Mandat erteilt. Die erzeugte Bankdatei trägt noch das alte, das nicht mehr gilt. Bitte die Datei verwerfen und die Lastschrift herausnehmen; die Forderungen gehen in den nächsten Einzug.',
-               private.person_name(v_l.zahler_id)));
+               private.person_name(v_l.person_id)));
     end if;
   end loop;
 end;
@@ -970,12 +967,12 @@ $$;
 -- ---------------------------------------------------------------------------
 
 /**
- * Je Zahler die einziehbaren Forderungen (auf Wunsch nur bestimmter Arten)
- * und ob für ihn eine Lastschrift entsteht. grund leer heißt: wird
- * eingezogen.
+ * Je Person die einziehbaren Forderungen (auf Wunsch nur bestimmter Arten)
+ * und ob für sie eine Lastschrift entsteht. grund leer heißt: wird
+ * eingezogen. Der Mindestbetrag gilt je Person.
  */
 create function private.einzug_gruppen(p_einzugstag date, p_arten public.forderungsart[])
-returns table (zahler_id uuid, forderungen uuid[], personen uuid[], anzahl integer, summe_cent bigint,
+returns table (person_id uuid, forderungen uuid[], anzahl integer, summe_cent bigint,
                mandat_id uuid, grund text)
 language sql
 stable
@@ -983,30 +980,30 @@ security definer
 set search_path = ''
 as $$
   with k as (
-    select f.id, f.person_id, f.betrag_cent, private.forderung_zahler(f.id) as zahler
+    select f.id, f.person_id, f.betrag_cent
     from public.forderungen f
     where f.storniert_am is null
       and f.faellig_ab <= private.heute()
       and (coalesce(cardinality(p_arten), 0) = 0 or f.art = any (p_arten))
       and private.forderung_einziehbar(f.id)
   ), g as (
-    select k.zahler, array_agg(k.id order by k.id) as forderungen,
-           array_agg(distinct k.person_id) as personen, count(*)::integer as anzahl, sum(k.betrag_cent) as summe
-    from k group by k.zahler
+    select k.person_id, array_agg(k.id order by k.id) as forderungen,
+           count(*)::integer as anzahl, sum(k.betrag_cent) as summe
+    from k group by k.person_id
   )
-  select g.zahler, g.forderungen, g.personen, g.anzahl, g.summe, m.id,
+  select g.person_id, g.forderungen, g.anzahl, g.summe, m.id,
          case
-           when m.id is null and exists (select 1 from public.mandate x where x.person_id = g.zahler and x.stand = 'gesperrt')
+           when m.id is null and exists (select 1 from public.mandate x where x.person_id = g.person_id and x.stand = 'gesperrt')
              then 'Das Mandat ist gesperrt.'
-           when m.id is null and exists (select 1 from public.mandate x where x.person_id = g.zahler and x.stand = 'aktiv')
+           when m.id is null and exists (select 1 from public.mandate x where x.person_id = g.person_id and x.stand = 'aktiv')
              then 'Das Mandat ist erst nach dem Abbuchungstag erteilt.'
            when m.id is null then 'Kein gültiges Mandat hinterlegt.'
            when g.summe < private.einstellung_zahl('einzug.mindestbetrag_cent', 500)
              then 'Unter dem Mindestbetrag. Der Betrag geht beim nächsten Einzug mit.'
          end
   from g
-  left join public.mandate m on m.id = private.gueltiges_mandat(g.zahler, p_einzugstag)
-  order by private.person_name(g.zahler);
+  left join public.mandate m on m.id = private.gueltiges_mandat(g.person_id, p_einzugstag)
+  order by private.person_name(g.person_id);
 $$;
 
 /** Prüft den Abbuchungstag (6.2, Schritt 1). */
@@ -1093,9 +1090,9 @@ begin
   for v_g in select * from private.einzug_gruppen(p_einzugstag, p_arten) g where g.grund is null loop
     select * into v_m from public.mandate where id = v_g.mandat_id;
     v_l := gen_random_uuid();
-    insert into public.lastschriften (id, einzug_id, zahler_id, betrag_cent, kennung, mandat_id, mandatsreferenz,
+    insert into public.lastschriften (id, einzug_id, person_id, betrag_cent, kennung, mandat_id, mandatsreferenz,
                                       mandat_erteilt_am, bankverbindung_id, angekuendigt_am, angekuendigt_cent)
-    values (v_l, v_e, v_g.zahler_id, v_g.summe_cent,
+    values (v_l, v_e, v_g.person_id, v_g.summe_cent,
             'TCM-' || upper(left(replace(v_e::text, '-', ''), 12)) || '-' || upper(left(replace(v_l::text, '-', ''), 12)),
             v_m.id, v_m.referenz, v_m.erteilt_am, v_m.bankverbindung_id, now(), v_g.summe_cent);
 
@@ -1103,7 +1100,7 @@ begin
     select v_l, f.id, f.betrag_cent from public.forderungen f where f.id = any (v_g.forderungen);
 
     -- 5. Vorabankündigung
-    perform private.benachrichtigen(v_g.zahler_id, v_g.zahler_id, 'lastschrift_angekuendigt',
+    perform private.benachrichtigen(v_g.person_id, v_g.person_id, 'lastschrift_angekuendigt',
       'Lastschrift am ' || private.tag_text(p_einzugstag),
       format('Am %s ziehen wir %s Euro von deinem Konto ein: %s. Mandat %s, Gläubiger-ID %s. Bitte sorge für Deckung.',
              private.tag_text(p_einzugstag), private.betrag_text(v_g.summe_cent), private.lastschrift_posten_text(v_l),
@@ -1157,9 +1154,9 @@ begin
 end;
 $$;
 
-/** Je Zahler: Name, Personen, Zahl, Summe und warum (nicht) eingezogen wird. */
+/** Je Person: Name, Zahl, Summe und warum (nicht) eingezogen wird. */
 create function public.einzug_vorschau(p_einzugstag date, p_arten public.forderungsart[] default null)
-returns table (zahler_id uuid, name text, personen text[], anzahl integer, summe_cent bigint, grund text)
+returns table (person_id uuid, name text, anzahl integer, summe_cent bigint, grund text)
 language plpgsql
 stable
 security definer
@@ -1171,9 +1168,7 @@ begin
     raise exception 'Bitte einen Abbuchungstag angeben.' using errcode = 'invalid_parameter_value';
   end if;
   return query
-    select g.zahler_id, private.person_name(g.zahler_id),
-           (select array_agg(private.person_name(p) order by private.person_name(p)) from unnest(g.personen) p),
-           g.anzahl, g.summe_cent, g.grund
+    select g.person_id, private.person_name(g.person_id), g.anzahl, g.summe_cent, g.grund
     from private.einzug_gruppen(p_einzugstag, p_arten) g;
 end;
 $$;
@@ -1196,7 +1191,7 @@ $$;
 -- 6.3 RPCs
 -- ---------------------------------------------------------------------------
 
-/** Nimmt einen Zahler aus einem Einzug im Entwurf. Der Zahler erfährt es. */
+/** Nimmt eine Lastschrift aus einem Einzug im Entwurf. Die Person erfährt es. */
 create function public.lastschrift_verwerfen(p_id uuid)
 returns void
 language plpgsql
@@ -1256,10 +1251,10 @@ begin
     raise exception 'Die Gläubigerdaten des Vereins sind unvollständig.' using errcode = 'check_violation';
   end if;
 
-  select private.person_name(l.zahler_id) into v_name
+  select private.person_name(l.person_id) into v_name
   from public.lastschriften l join public.mandate m on m.id = l.mandat_id
   where l.einzug_id = p_einzug and l.stand = 'geplant' and m.stand <> 'aktiv'
-  order by private.person_name(l.zahler_id) limit 1;
+  order by private.person_name(l.person_id) limit 1;
   if v_name is not null then
     raise exception 'Das Mandat von % ist nicht mehr gültig. Bitte die Lastschrift verwerfen.', v_name
       using errcode = 'check_violation';
@@ -1267,7 +1262,7 @@ begin
 
   for v_l in
     select l.id, l.kennung, l.betrag_cent, l.mandatsreferenz, l.mandat_erteilt_am, b.iban_verschluesselt,
-           left(coalesce(b.inhaber, m.inhaber_bestaetigt, private.person_name(l.zahler_id)), 70) as inhaber
+           left(coalesce(b.inhaber, m.inhaber_bestaetigt, private.person_name(l.person_id)), 70) as inhaber
     from public.lastschriften l
     join public.bankverbindungen b on b.id = l.bankverbindung_id
     join public.mandate m on m.id = l.mandat_id
@@ -1368,10 +1363,10 @@ begin
   end if;
   -- Wie beim Erzeugen der Datei: Seitdem kann ein Mandat gesperrt, erloschen
   -- oder ersetzt sein (dann nur eine Nachricht an die Verwaltung).
-  select private.person_name(l.zahler_id) into v_name
+  select private.person_name(l.person_id) into v_name
   from public.lastschriften l join public.mandate m on m.id = l.mandat_id
   where l.einzug_id = p_einzug and l.stand = 'geplant' and m.stand <> 'aktiv'
-  order by private.person_name(l.zahler_id) limit 1;
+  order by private.person_name(l.person_id) limit 1;
   if v_name is not null then
     raise exception 'Das Mandat von % ist nicht mehr gültig. Bitte die Lastschrift verwerfen.', v_name
       using errcode = 'check_violation';
@@ -1387,7 +1382,7 @@ begin
 end;
 $$;
 
-/** Abbrechen vor dem Einreichen: alle Lastschriften verworfen, jeder Zahler erfährt es. */
+/** Abbrechen vor dem Einreichen: alle Lastschriften verworfen, jede Person erfährt es. */
 create function public.einzug_abbrechen(p_einzug uuid, p_grund text)
 returns void
 language plpgsql
@@ -1569,7 +1564,7 @@ begin
 
   -- 4. Die Gebühr zuerst, damit die Rückgabe auf sie zeigt.
   if v_weiter and v_gebuehr > 0 then
-    v_gf := private.forderung_anlegen(v_l.zahler_id, null, 'bankgebuehr', v_gebuehr,
+    v_gf := private.forderung_anlegen(v_l.person_id, null, 'bankgebuehr', v_gebuehr,
                                       'Bankgebühr zur Rücklastschrift vom ' || private.tag_text(v_datum), null,
                                       private.heute());
   end if;
@@ -1595,11 +1590,11 @@ begin
 
   v_betrag := private.betrag_text(v_l.betrag_cent);
   if v_folge = 'erneut' then
-    perform private.benachrichtigen(v_l.zahler_id, v_l.zahler_id, 'lastschrift_zurueck', 'Lastschrift kam zurück',
+    perform private.benachrichtigen(v_l.person_id, v_l.person_id, 'lastschrift_zurueck', 'Lastschrift kam zurück',
       format('Die Lastschrift über %s Euro vom %s kam zurück. Wir ziehen den Betrag mit dem nächsten Einzug erneut ein. Bitte sorge für Deckung.',
              v_betrag, private.tag_text(v_e.einzugstag)));
   elsif v_folge = 'melden' then
-    perform private.benachrichtigen(v_l.zahler_id, v_l.zahler_id, 'lastschrift_zurueck', 'Lastschrift kam zurück',
+    perform private.benachrichtigen(v_l.person_id, v_l.person_id, 'lastschrift_zurueck', 'Lastschrift kam zurück',
       format('Die Lastschrift über %s Euro vom %s kam zurück. Der Vorstand meldet sich bei dir.',
              v_betrag, private.tag_text(v_e.einzugstag)));
   end if;
@@ -1671,8 +1666,6 @@ grant execute on function private.handelnde_person() to authenticated;
 grant execute on function private.ist_mitglied(uuid) to authenticated;
 grant execute on function private.hat_volle_rechte() to authenticated;
 grant execute on function private.ist_theke() to authenticated;
-grant execute on function private.sieht_abrechnung_von(uuid) to authenticated;
-grant execute on function private.sieht_abrechnung_der_mitgliedschaft(uuid) to authenticated;
 
 grant execute on function public.naechster_einzugstag() to authenticated;
 grant execute on function public.einzug_vorschau(date, public.forderungsart[]) to authenticated;

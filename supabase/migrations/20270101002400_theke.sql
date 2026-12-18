@@ -429,7 +429,7 @@ begin
   end if;
   if not exists (select 1 from public.forderungen f
                   where f.id = p_forderung
-                    and (private.hat_volle_rechte() or private.sieht_abrechnung_von(f.person_id))) then
+                    and (private.hat_volle_rechte() or f.person_id = private.handelnde_person())) then
     raise exception 'Diese Forderung gibt es nicht.' using errcode = 'no_data_found';
   end if;
   return query

@@ -19,8 +19,6 @@
 --        veranstaltung_speichern
 --   S6   neu zugang_versand_gescheitert: member-login setzt eingeladen_am
 --        zurück und hält den gescheiterten Versand im Protokoll fest
---   S7   mein_beitrag: zahler mit Stand des Mandats (neu private.zahler_angabe)
---   S8   mein_onboarding: kein Schritt mandat für minderjährige Personen
 --   S9   getraenkekarte: storno_minuten
 --   S10  neu sperrungen_uebersicht, belegungsarten_uebersicht,
 --        arbeitsstunden_verwaltung; arbeitsdienst_uebersicht liefert
@@ -37,8 +35,6 @@
 -- Strenger als bisher, ohne alte Clients zu brechen:
 --   - S5 lehnt Stunden ab, die keine ganze Zahl ab 1 sind. Der Seed hat nur
 --     ganze Stunden; das Web nimmt im selben PR nur noch ganze Zahlen an.
---   - S8 nennt den Schritt mandat für Minderjährige nicht mehr; er war für sie nie
---     Pflicht (private.braucht_mandat).
 --   - S1: Wer nach einer Wiederaufnahme den Texten für Mitglieder erneut
 --     zustimmen muss, sieht sie im Onboarding.
 -- ===========================================================================
@@ -103,7 +99,7 @@ $$;
 /**
  * Nimmt eine Person ohne laufende oder künftige Mitgliedschaft wieder auf:
  * eine neue Mitgliedschaft mit neuer Mitgliedsnummer, ab p_beginn, mit
- * Beitragsart und, wenn genannt, Zahler. Frühere Mitgliedschaften bleiben,
+ * Beitragsart. Frühere Mitgliedschaften bleiben,
  * wie sie sind. Das Onboarding ist danach wieder offen; Zustimmungen aus
  * der alten Mitgliedschaft zählen nicht (private.offene_rechtstexte). Das
  * Protokoll hält die neue Mitgliedschaft über den Trigger fest. Nur volle
@@ -115,8 +111,7 @@ $$;
 create function public.mitgliedschaft_anlegen(
   p_person_id      uuid,
   p_beginn         date,
-  p_beitragsart_id uuid,
-  p_zahler_id      uuid default null
+  p_beitragsart_id uuid
 )
 returns uuid
 language plpgsql
@@ -180,19 +175,14 @@ begin
     values (v_id, v_art.id, p_beginn, v_ich);
   end if;
 
-  -- Dieselben Regeln wie beim Ändern des Zahlers.
-  if p_zahler_id is not null then
-    perform public.zahler_setzen(v_id, p_zahler_id);
-  end if;
-
   update public.personen set onboarding_abgeschlossen_am = null where id = p_person_id;
 
   return v_id;
 end;
 $$;
 
-revoke execute on function public.mitgliedschaft_anlegen(uuid, date, uuid, uuid) from public, anon, authenticated;
-grant execute on function public.mitgliedschaft_anlegen(uuid, date, uuid, uuid) to authenticated;
+revoke execute on function public.mitgliedschaft_anlegen(uuid, date, uuid) from public, anon, authenticated;
+grant execute on function public.mitgliedschaft_anlegen(uuid, date, uuid) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- S3 Ohne Mandat
@@ -271,15 +261,10 @@ begin
             when 'ausgetreten' then z.stand = 'ausgetreten'
             when 'ohne_mitgliedschaft' then z.stand = 'ohne_mitgliedschaft'
             when 'gesperrt' then z.gesperrt
-            -- Sammel 2, S3: wer für eine laufende Mitgliedschaft zahlt (die eigene
-            -- ohne Zahler oder eine, für die die Person Zahler ist) und kein
-            -- gültiges Mandat hat.
+            -- Sammel 2, S3: wer ein Mandat braucht und kein gültiges hat.
             when 'ohne_mandat' then
-              private.gueltiges_mandat(z.id, private.heute()) is null
-              and exists (select 1 from public.mitgliedschaften m
-                           where (m.person_id = z.id and m.zahler_id is null or m.zahler_id = z.id)
-                             and m.beginn <= private.heute()
-                             and (m.ende is null or m.ende >= private.heute()))
+              private.braucht_mandat(z.id)
+              and private.gueltiges_mandat(z.id, private.heute()) is null
             else true
           end
     order by lower(z.nachname), lower(z.vorname)
@@ -295,8 +280,8 @@ $$;
  * Summen der Forderungen je Stand, für die Kennzahlen der Verwaltung
  * (Finanzen, Start, Akte). Bisher addierte das Web bis zu 5000 Zeilen von
  * forderungen_uebersicht selbst. Filter wie dort: art, person_id, zeitraum;
- * dazu jahr (Jahr der Fälligkeit). Je Stand: Anzahl, Summe, wie viele davon
- * einen Zahler ohne gültiges Mandat haben, und wie viele Zahler es sind.
+ * dazu jahr (Jahr der Fälligkeit). Je Stand: Anzahl, Summe und wie viele
+ * davon einer Person ohne gültiges Mandat gehören.
  * Ein Stand ohne Forderung fehlt in der Liste. Nur volle Rechte.
  */
 create function public.forderungen_summen(p_filter jsonb default '{}'::jsonb)
@@ -304,8 +289,7 @@ returns table (
   stand       text,
   anzahl      integer,
   summe_cent  bigint,
-  ohne_mandat integer,
-  zahler      integer
+  ohne_mandat integer
 )
 language plpgsql
 stable
@@ -340,13 +324,11 @@ begin
 
   return query
     select x.stand, count(*)::integer, sum(x.betrag_cent)::bigint,
-           (count(*) filter (where not x.hat_mandat))::integer,
-           count(distinct x.zahler)::integer
+           (count(*) filter (where not x.hat_mandat))::integer
     from (
-      select private.forderung_stand(f.id) as stand, f.betrag_cent, z.zahler,
-             private.gueltiges_mandat(z.zahler, private.heute()) is not null as hat_mandat
+      select private.forderung_stand(f.id) as stand, f.betrag_cent,
+             private.gueltiges_mandat(f.person_id, private.heute()) is not null as hat_mandat
       from public.forderungen f
-      cross join lateral (select private.forderung_zahler(f.id) as zahler) z
       where (v_art is null or f.art = v_art)
         and (v_person is null or f.person_id = v_person)
         and (v_zeit is null or f.zeitraum = v_zeit)
@@ -442,33 +424,6 @@ $$;
 
 revoke execute on function public.zugang_versand_gescheitert(uuid, text, timestamptz, text) from public, anon, authenticated;
 grant execute on function public.zugang_versand_gescheitert(uuid, text, timestamptz, text) to authenticated;
-
--- ---------------------------------------------------------------------------
--- S7 Zahler und Mandat in mein_beitrag
--- ---------------------------------------------------------------------------
-
-/**
- * Wer für p_person zahlt und ob er ein gültiges Mandat hat, ohne Bankdaten:
- * {person_id, vorname, nachname, selbst, hat_mandat}.
- */
-create function private.zahler_angabe(p_person uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select jsonb_build_object(
-    'person_id', z.id,
-    'vorname', p.vorname,
-    'nachname', p.nachname,
-    'selbst', z.id = p_person,
-    'hat_mandat', private.gueltiges_mandat(z.id, private.heute()) is not null)
-  from (select private.zahler_von(p_person) as id) z
-  join public.personen p on p.id = z.id;
-$$;
-
-revoke execute on function private.zahler_angabe(uuid) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- S10 Lesen für die Verwaltung
@@ -896,136 +851,6 @@ begin
 
   perform private.veranstaltung_nachruecken(p_id);
   return p_id;
-end;
-$$;
-
--- ---------------------------------------------------------------------------
--- S7 mein_beitrag
--- ---------------------------------------------------------------------------
-
-/**
- * Der Beitrag der handelnden Person: laufende Beitragsart, Betrag des
- * Jahres, die nächste Zuordnung, falls eine geplant ist, und der Partner der
- * Beitragsgemeinschaft (nur der Name). Sammel 2, S7: dazu der Zahler mit dem
- * Stand seines Mandats (private.zahler_angabe).
- */
-create or replace function public.mein_beitrag()
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-declare
-  v_person uuid := private.handelnde_person();
-  v_heute  date := private.heute();
-  v_m      public.mitgliedschaften;
-  v_tag    date;
-  v_z      public.beitragszuordnungen;
-  v_betrag integer;
-  v_anteil integer;
-  v_naechste public.beitragszuordnungen;
-  v_partner uuid;
-begin
-  if v_person is null then
-    raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
-  end if;
-
-  -- Die laufende Mitgliedschaft, sonst die nächste künftige.
-  select * into v_m from public.mitgliedschaften m
-   where m.person_id = v_person and (m.ende is null or m.ende >= v_heute)
-   order by m.beginn
-   limit 1;
-
-  if not found then
-    return jsonb_build_object('person_id', v_person, 'mitgliedschaft_id', null, 'beitragsart', null,
-                              'naechste', null, 'partner', null, 'zahler', private.zahler_angabe(v_person));
-  end if;
-
-  v_tag := greatest(v_heute, v_m.beginn);
-  select * into v_z from public.beitragszuordnungen where id = private.zuordnung_am(v_m.id, v_tag);
-  if v_z.id is not null then
-    select b.betrag_cent, b.anteil_prozent into v_betrag, v_anteil from private.beitrag_berechnen(v_z.id, v_tag) b;
-  end if;
-
-  select * into v_naechste from public.beitragszuordnungen z
-   where z.mitgliedschaft_id = v_m.id and z.gueltig_ab > v_tag
-   order by z.gueltig_ab limit 1;
-
-  if v_m.beitragsgemeinschaft_id is not null then
-    select m.person_id into v_partner from public.mitgliedschaften m
-     where m.beitragsgemeinschaft_id = v_m.beitragsgemeinschaft_id and m.id <> v_m.id
-     limit 1;
-  end if;
-
-  return jsonb_build_object(
-    'person_id', v_person,
-    'mitgliedschaft_id', v_m.id,
-    'beitragsart', case when v_z.id is not null then jsonb_build_object(
-        'id', v_z.beitragsart_id,
-        'name', (select a.name from public.beitragsarten a where a.id = v_z.beitragsart_id),
-        'gueltig_ab', v_z.gueltig_ab,
-        'gueltig_bis', v_z.gueltig_bis,
-        'jahr', extract(year from v_tag)::integer,
-        'betrag_cent', v_betrag,
-        'anteil_prozent', v_anteil) end,
-    'naechste', case when v_naechste.id is not null then jsonb_build_object(
-        'id', v_naechste.beitragsart_id,
-        'name', (select a.name from public.beitragsarten a where a.id = v_naechste.beitragsart_id),
-        'ab', v_naechste.gueltig_ab,
-        'betrag_cent', (select b.betrag_cent from private.beitrag_berechnen(v_naechste.id, v_naechste.gueltig_ab) b)) end,
-    'partner', case when v_partner is not null then jsonb_build_object('name', private.person_name(v_partner)) end,
-    -- Sammel 2, S7: wer zahlt und ob er ein gültiges Mandat hat, ohne Bankdaten.
-    'zahler', private.zahler_angabe(v_person));
-end;
-$$;
-
--- ---------------------------------------------------------------------------
--- S8 mein_onboarding
--- ---------------------------------------------------------------------------
-
-
-create or replace function public.mein_onboarding()
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-declare
-  v_person uuid := private.handelnde_person();
-  v_p      public.personen;
-begin
-  if v_person is null then
-    raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
-  end if;
-
-  select * into v_p from public.personen where id = v_person;
-
-  return jsonb_build_object(
-    'person_id', v_p.id,
-    'abgeschlossen_am', v_p.onboarding_abgeschlossen_am,
-    'minderjaehrig', private.ist_minderjaehrig(v_p.id),
-    'schritte', coalesce((
-      select jsonb_agg(jsonb_build_object('schluessel', s.schluessel, 'pflicht', s.pflicht, 'erledigt', s.erledigt))
-      from private.onboarding_schritte(v_p.id) s
-      -- Sammel 2, S8: Für eine minderjährige Person gibt es keinen
-      -- Mandatsschritt; es zahlt ihr Zahler über sein eigenes Mandat.
-      where not (s.schluessel = 'mandat' and private.ist_minderjaehrig(v_p.id))), '[]'::jsonb),
-    'fehlende_stammdaten', to_jsonb(private.fehlende_stammdaten(
-      v_p.geburtsdatum, v_p.geschlecht, v_p.strasse, v_p.plz, v_p.ort, v_p.telefon, v_p.mobil)),
-    'offene_rechtstexte', to_jsonb(private.offene_rechtstexte(v_p.id)),
-    -- Paket 4: was der Schritt mandat zeigt.
-    'mandat_vorschau', public.mandat_vorschau(),
-    -- Paket 8: was der Schritt einstellungen zeigt. Leer heißt: noch nicht
-    -- gewählt, es gilt "wichtige".
-    'mailbenachrichtigung', (
-      select o.wert from public.merkmale m
-        join public.merkmalsarten a on a.id = m.merkmalsart_id and a.code = 'mailbenachrichtigung'
-        join public.merkmalsoptionen o on o.id = m.option_id
-       where m.person_id = v_p.id limit 1),
-    'push_geraet', exists (select 1 from public.push_geraete g
-                            where g.person_id = v_p.id and g.stillgelegt_am is null));
 end;
 $$;
 

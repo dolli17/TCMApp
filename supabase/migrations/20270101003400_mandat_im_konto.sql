@@ -23,8 +23,7 @@
 --                        Ende der IBAN, von der abgebucht wird
 --
 -- Unverändert: Eine neue Bankdatei entsteht nie über ein ersetztes Mandat
--- (einzug_datei_daten); ein gesperrtes Mandat ersetzt nur die Verwaltung; ein
--- Mandat erteilen nur Erwachsene.
+-- (einzug_datei_daten); ein gesperrtes Mandat ersetzt nur die Verwaltung.
 --
 -- Abwärtskompatibel: gleiche Signaturen, in mein_mandat kommt nur ein Feld
 -- dazu. create or replace behält die Grants.
@@ -72,7 +71,7 @@ begin
   select * into v_m from public.mandate where id = p_neu;
 
   for v_l in
-    select l.id, l.zahler_id, e.stand as einzugsstand
+    select l.id, l.person_id, e.stand as einzugsstand
     from public.lastschriften l join public.einzuege e on e.id = l.einzug_id
     where l.mandat_id = p_alt and l.stand = 'geplant'
   loop
@@ -81,13 +80,13 @@ begin
                                       mandat_erteilt_am = v_m.erteilt_am, bankverbindung_id = v_m.bankverbindung_id
        where id = v_l.id;
     elsif v_gesperrt then
-      perform private.verwaltung_benachrichtigen(v_l.zahler_id, 'bankdatei_pruefen', 'Bankdatei prüfen',
+      perform private.verwaltung_benachrichtigen(v_l.person_id, 'bankdatei_pruefen', 'Bankdatei prüfen',
         format('%s hat ein neues SEPA-Mandat. Die erzeugte Bankdatei trägt noch das alte, das gesperrt war. Bitte die Datei verwerfen und die Lastschrift herausnehmen; die Forderungen gehen in den nächsten Einzug.',
-               private.person_name(v_l.zahler_id)));
+               private.person_name(v_l.person_id)));
     else
-      perform private.verwaltung_benachrichtigen(v_l.zahler_id, 'bankdatei_pruefen', 'Bankdatei mit bisherigem Mandat',
+      perform private.verwaltung_benachrichtigen(v_l.person_id, 'bankdatei_pruefen', 'Bankdatei mit bisherigem Mandat',
         format('%s hat ein neues SEPA-Mandat erteilt. Die schon erzeugte Bankdatei läuft noch über das bisherige Mandat und kann so eingereicht werden. Ab dem nächsten Einzug gilt das neue.',
-               private.person_name(v_l.zahler_id)));
+               private.person_name(v_l.person_id)));
     end if;
   end loop;
 end;
@@ -112,11 +111,11 @@ begin
   end if;
   -- Seit dem Erzeugen der Datei kann ein Mandat gesperrt oder erloschen sein.
   -- Wurde es nur durch ein neues ersetzt, gilt die Datei noch (TCM-123).
-  select private.person_name(l.zahler_id) into v_name
+  select private.person_name(l.person_id) into v_name
   from public.lastschriften l join public.mandate m on m.id = l.mandat_id
   where l.einzug_id = p_einzug and l.stand = 'geplant' and m.stand <> 'aktiv'
     and not private.mandat_ersetzt_gueltig(m.id)
-  order by private.person_name(l.zahler_id) limit 1;
+  order by private.person_name(l.person_id) limit 1;
   if v_name is not null then
     raise exception 'Das Mandat von % ist nicht mehr gültig. Bitte die Lastschrift verwerfen.', v_name
       using errcode = 'check_violation';
@@ -134,7 +133,7 @@ $$;
 
 /**
  * Das Mandat der handelnden Person (das aktive oder gesperrte, sonst das
- * jüngste), ob sie eines braucht, und für wen sie zahlt. Ohne Sperrgrund.
+ * jüngste) und ob sie eines braucht. Ohne Sperrgrund.
  * Seit TCM-123 dazu laufende_lastschriften: was ein Wechsel des Mandats nicht
  * mehr ändert, weil die Bankdatei schon erzeugt oder eingereicht ist.
  */
@@ -163,14 +162,6 @@ begin
       order by m.stand in ('aktiv', 'gesperrt') desc, m.angelegt_am desc
       limit 1),
     'braucht_mandat', private.braucht_mandat(v_ich),
-    'zahlt_fuer', coalesce((
-      select jsonb_agg(jsonb_build_object('id', p.id, 'vorname', p.vorname, 'nachname', p.nachname)
-                       order by lower(p.nachname), lower(p.vorname))
-      from public.personen p
-      where p.geloescht_am is null
-        and exists (select 1 from public.mitgliedschaften m
-                     where m.person_id = p.id and m.zahler_id = v_ich
-                       and (m.ende is null or m.ende >= private.heute()))), '[]'::jsonb),
     'laufende_lastschriften', coalesce((
       select jsonb_agg(jsonb_build_object(
                'einzugstag', e.einzugstag, 'betrag_cent', l.betrag_cent,
@@ -179,7 +170,7 @@ begin
       from public.lastschriften l
       join public.einzuege e on e.id = l.einzug_id
       join public.bankverbindungen b on b.id = l.bankverbindung_id
-      where l.zahler_id = v_ich
+      where l.person_id = v_ich
         and (l.stand = 'eingereicht' or (l.stand = 'geplant' and e.stand = 'datei_erzeugt'))), '[]'::jsonb));
 end;
 $$;

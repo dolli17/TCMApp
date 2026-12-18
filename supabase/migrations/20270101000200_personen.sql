@@ -136,7 +136,6 @@ create table public.mitgliedschaften (
   spielrecht_seit           date,
   schluessel                boolean not null default false,
   pfand_erledigt_am         timestamptz,
-  zahler_id                 uuid references public.personen (id) on delete restrict,
   beitragsgemeinschaft_id   uuid,
   ebusy_id                  bigint unique,
   herkunft                  public.herkunft not null default 'app',
@@ -150,7 +149,6 @@ create table public.mitgliedschaften (
   constraint mitgliedschaften_nummer_laenge check (btrim(nummer) <> '' and char_length(nummer) <= 20),
   constraint mitgliedschaften_zeitraum check (ende is null or ende >= beginn),
   constraint mitgliedschaften_kuendigung_grund_laenge check (char_length(kuendigung_grund) <= 500),
-  constraint mitgliedschaften_zahler_nicht_selbst check (zahler_id <> person_id),
   constraint mitgliedschaften_import_hinweise_laenge check (char_length(import_hinweise) <= 2000),
   constraint mitgliedschaften_notizen_laenge check (char_length(notizen) <= 2000),
   -- Je Person überschneiden sich keine zwei Mitgliedschaften. Ein
@@ -163,14 +161,11 @@ create table public.mitgliedschaften (
 comment on table public.mitgliedschaften is
   'Mitgliedschaft mit Nummer und Zeitraum. Kein Stand: Sie läuft an einem Tag, wenn beginn <= tag und (ende leer oder ende >= tag). Eine Person kann nacheinander mehrere haben.';
 comment on column public.mitgliedschaften.ende is 'Letzter Tag der Mitgliedschaft.';
-comment on column public.mitgliedschaften.zahler_id is
-  'Wer die Forderungen dieser Mitgliedschaft zahlt. Leer: die Person selbst.';
 comment on column public.mitgliedschaften.beitragsgemeinschaft_id is
   'Paar, später Familie. Der Fremdschlüssel kommt in Paket 3.';
 comment on column public.mitgliedschaften.schluessel is
   'Schlüsselpfand ja/nein. Die Logik kommt in Paket 3.';
 
-create index mitgliedschaften_zahler_idx on public.mitgliedschaften (zahler_id) where zahler_id is not null;
 create index mitgliedschaften_kuendigung_bestaetigt_von_idx on public.mitgliedschaften (kuendigung_bestaetigt_von);
 
 create trigger mitgliedschaften_geaendert_am

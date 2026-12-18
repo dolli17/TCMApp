@@ -8,16 +8,15 @@
 --
 --   Vorstand, App Admin, Platzwart        je mit Rolle und Mitgliedschaft
 --   drei erwachsene Mitglieder
---   ein Elternteil ohne Mitgliedschaft    zahlt für zwei Kinder
---     ein Kind mit eigenem Zugang
---     ein Kind ohne Zugang und ohne E-Mail-Adresse
+--   eine Person ohne Mitgliedschaft       Eva Elternteil, mit Zugang
+--   zwei Geschwister, ihre Kinder         Kai mit eigenem Zugang, Lina ohne
+--                                         Zugang und ohne E-Mail-Adresse
 --   ein ausgetretenes Mitglied            Konto bleibt, Mitgliedschaft beendet
 --   eine gesperrte Person                 Sperre durch den Vorstand
 --
 -- Phase 2, Paket 0 ergänzt:
 --
---   eine Person, für die nur gezahlt wird Pia Platzwart, erwachsen, ohne
---                                         Zugang; Paul zahlt ihren Beitrag.
+--   ein Mitglied ohne Zugang              Pia Platzwart, erwachsen.
 --                                         Mitglied erst seit diesem Jahr,
 --                                         damit das Vorjahr im Arbeitsdienst
 --                                         sie nicht betrifft
@@ -49,14 +48,16 @@
 -- Paket 4 ergänzt:
 --
 --   Gläubigerdaten des Vereins            DE13ZZZ00000012345, erfunden
---   Mandate auf Papier                    Vera, Adam, Paul, Anna, Bernd und
---                                         Eva (zahlt für die Kinder); Clara
---                                         hat keins
+--   Mandate auf Papier                    Vera, Adam, Paul, Anna, Bernd, Pia
+--                                         und Wanda; Kai und Lina je ein
+--                                         eigenes über Evas Konto (dieselbe
+--                                         IBAN, zwei Mandatsreferenzen,
+--                                         Kontoinhaberin Eva); Clara hat keins
 --   ein abgeschlossener Einzug            Umlage Platzpflege für Anna und
 --                                         Bernd, Bernds Lastschrift kam zurück
 --                                         (erneut einziehen, Gebühr 3,50 Euro)
 --   ein Einzug im Entwurf                 Bernds Rückläufer und Gebühr, Kais
---                                         Trainingsgruppe (zahlt Eva)
+--                                         Trainingsgruppe über sein Mandat
 --
 -- Paket 5 ergänzt (Belegungsarten stehen in der Migration):
 --
@@ -126,9 +127,9 @@
 -- Paket W7 (Schlusspaket Web) ergänzt:
 --
 --   ein Kind mit offenem Onboarding       Ida Elternteil (ida@tcm.local),
---                                         minderjährig, eigener Zugang, Eva
---                                         zahlt; Mitglied seit heute, nichts
---                                         bestätigt
+--                                         minderjährig, eigener Zugang;
+--                                         Mitglied seit heute, nichts
+--                                         bestätigt, noch ohne Mandat
 --
 -- Teil 24 (Abgleich) ergänzt:
 --
@@ -242,34 +243,33 @@ update public.personen
 -- ---------------------------------------------------------------------------
 -- Mitgliedschaften
 --
--- Der Elternteil (7) hat keine. Er zahlt für beide Kinder (zahler_id).
+-- Eva (7) hat keine. Ihre Kinder Kai (8) und Lina (9) sind Mitglieder und
+-- zahlen wie alle selbst, über ein eigenes Mandat.
 -- ---------------------------------------------------------------------------
-insert into public.mitgliedschaften (person_id, nummer, beginn, ende, zahler_id, spielrecht)
+insert into public.mitgliedschaften (person_id, nummer, beginn, ende, spielrecht)
 select
   ('00000000-0000-4000-a000-' || lpad(m.nr::text, 12, '0'))::uuid,
   m.nummer, m.beginn::date, m.ende::date,
-  case when m.zahler is not null then ('00000000-0000-4000-a000-' || lpad(m.zahler::text, 12, '0'))::uuid end,
   m.spielrecht::public.spielrecht
 from (values
-  (1,  '1',  '1995-04-01', null,         null, 'eigener_verein'),
-  (2,  '2',  '2010-04-01', null,         null, 'keins'),
-  (3,  '3',  '1988-04-01', null,         null, 'keins'),
-  (4,  '4',  '2015-04-01', null,         null, 'eigener_verein'),
-  (5,  '5',  '2019-03-01', null,         null, 'zweitverein'),
-  (6,  '6',  '2022-05-01', null,         null, 'keins'),
-  (8,  '7',  '2021-04-01', null,         7,    'eigener_verein'),
-  (9,  '8',  '2024-04-01', null,         7,    'keins'),
-  (10, '9',  '1990-04-01', '2025-12-31', null, 'keins'),
-  (11, '10', '2012-04-01', null,         null, 'keins')
-) as m (nr, nummer, beginn, ende, zahler, spielrecht);
+  (1,  '1',  '1995-04-01', null,         'eigener_verein'),
+  (2,  '2',  '2010-04-01', null,         'keins'),
+  (3,  '3',  '1988-04-01', null,         'keins'),
+  (4,  '4',  '2015-04-01', null,         'eigener_verein'),
+  (5,  '5',  '2019-03-01', null,         'zweitverein'),
+  (6,  '6',  '2022-05-01', null,         'keins'),
+  (8,  '7',  '2021-04-01', null,         'eigener_verein'),
+  (9,  '8',  '2024-04-01', null,         'keins'),
+  (10, '9',  '1990-04-01', '2025-12-31', 'keins'),
+  (11, '10', '2012-04-01', null,         'keins')
+) as m (nr, nummer, beginn, ende, spielrecht);
 
--- Pia (13) ist erwachsen; Paul (3) zahlt für sie.
+-- Pia (13) ist erwachsen und hat keinen Zugang.
 -- Beginn am 1. Januar dieses Jahres: Das Vorjahr im Arbeitsdienst betrifft
 -- sie nicht.
-insert into public.mitgliedschaften (person_id, nummer, beginn, zahler_id, spielrecht)
+insert into public.mitgliedschaften (person_id, nummer, beginn, spielrecht)
 values ('00000000-0000-4000-a000-000000000013', '12',
-        make_date(extract(year from current_date)::integer, 1, 1),
-        '00000000-0000-4000-a000-000000000003', 'keins');
+        make_date(extract(year from current_date)::integer, 1, 1), 'keins');
 
 -- Wanda (15, Teil 24): Mitglied seit dem 1. Januar dieses Jahres, wie Pia
 -- ohne Vorjahr im Arbeitsdienst. Ihr Mandat steht unter Paket 4.
@@ -291,7 +291,7 @@ insert into public.rollen (person_id, rolle, erteilt_von) values
 
 -- ---------------------------------------------------------------------------
 -- Rechtstexte: Satzung und Beitragsordnung für Mitglieder, Datenschutz für
--- alle (auch Eltern ohne Mitgliedschaft). Platzhaltertexte.
+-- alle (auch Personen ohne Mitgliedschaft). Platzhaltertexte.
 -- ---------------------------------------------------------------------------
 insert into public.rechtstexte (code, fassung, titel, text_md, gilt_fuer) values
   ('satzung', 1, 'Satzung',
@@ -357,8 +357,8 @@ values ('00000000-0000-4000-a000-000000000012', '11', current_date);
 
 -- ---------------------------------------------------------------------------
 -- Kind mit offenem Onboarding (Paket W7): Ida, minderjährig, mit eigenem
--- Zugang. Eva zahlt für sie. Noch nichts bestätigt; Ida richtet das Konto
--- ein.
+-- Zugang. Noch nichts bestätigt; Ida richtet das Konto ein, auch das Mandat
+-- (mit einem Elternteil als Kontoinhaber).
 -- ---------------------------------------------------------------------------
 insert into public.personen (
   id, auth_user_id, vorname, nachname, geschlecht, anrede, geburtsdatum, email,
@@ -369,9 +369,8 @@ insert into public.personen (
   'Teststraße 7', '77777', 'Musterstadt', 'DE', now()
 );
 
-insert into public.mitgliedschaften (person_id, nummer, beginn, zahler_id)
-values ('00000000-0000-4000-a000-000000000014', '13', current_date,
-        '00000000-0000-4000-a000-000000000007');
+insert into public.mitgliedschaften (person_id, nummer, beginn)
+values ('00000000-0000-4000-a000-000000000014', '13', current_date);
 
 -- ---------------------------------------------------------------------------
 -- Gekündigte Mitgliedschaft: Bernd zum Jahresende, noch nicht bestätigt.
@@ -480,17 +479,23 @@ update public.einstellungen set wert = '"DE13ZZZ00000012345"' where schluessel =
 update public.einstellungen set wert = '"DE82876543210000004711"' where schluessel = 'sepa.glaeubiger_iban';
 
 -- ---------------------------------------------------------------------------
--- Mandate auf Papier für die Erwachsenen 1 bis 5, Eva (7), die für die
--- Kinder zahlt, und Wanda (15). Die IBANs sind erfunden: Bankleitzahl
--- 12345678, Konto gleich der Nummer der Person, Prüfziffer gerechnet.
--- Clara (6) hat keins: Sie steht in "Ohne Mandat".
+-- Mandate auf Papier. Die IBANs sind erfunden: Bankleitzahl 12345678, Konto
+-- gleich der Nummer der Kontoinhaberin, Prüfziffer gerechnet.
+--
+-- Die Erwachsenen 1 bis 5, Pia (13) und Wanda (15) über ihr eigenes Konto.
+-- Die Geschwister Kai (8) und Lina (9) über das Konto ihrer Mutter Eva (7):
+-- dieselbe IBAN, je ein eigenes Mandat mit eigener Referenz, Kontoinhaberin
+-- Eva. Eva selbst braucht keins. Clara (6) hat keins: Sie steht in "Ohne
+-- Mandat".
 -- ---------------------------------------------------------------------------
 select private.mandat_anlegen(
-         ('00000000-0000-4000-a000-' || lpad(nr::text, 12, '0'))::uuid,
-         'DE' || lpad((98 - (('12345678' || lpad(nr::text, 10, '0') || '131400')::numeric % 97))::text, 2, '0')
-              || '12345678' || lpad(nr::text, 10, '0'),
-         null, current_date - 60, false)
-from unnest(array[1, 2, 3, 4, 5, 7, 15]) nr;
+         ('00000000-0000-4000-a000-' || lpad(m.nr::text, 12, '0'))::uuid,
+         'DE' || lpad((98 - (('12345678' || lpad(m.konto::text, 10, '0') || '131400')::numeric % 97))::text, 2, '0')
+              || '12345678' || lpad(m.konto::text, 10, '0'),
+         m.inhaber, current_date - 60, false)
+from (values (1, 1, null), (2, 2, null), (3, 3, null), (4, 4, null), (5, 5, null), (13, 13, null), (15, 15, null),
+             (8, 7, 'Eva Elternteil'), (9, 7, 'Eva Elternteil')) as m (nr, konto, inhaber)
+order by m.nr;
 
 -- Wanda (15, Teil 24) hat ihr Mandat widerrufen; ein neues gibt es nicht.
 -- So zeigen Konto und Abrechnung das letzte Mandat mit seiner Marke
@@ -506,8 +511,9 @@ update public.mandate set stand = 'widerrufen', beendet_am = current_date - 10
 -- Bank hat 3,50 Euro Gebühr berechnet, die er trägt, und die Umlage wird
 -- erneut eingezogen.
 --
--- Danach bekommt Eva eine Forderung für Kais Trainingsgruppe. Der Einzug im
--- Entwurf enthält sie, Bernds Rückläufer und seine Gebühr.
+-- Danach bekommt Kai eine Forderung für die Trainingsgruppe. Der Einzug im
+-- Entwurf enthält sie (über Kais Mandat, Kontoinhaberin Eva), Bernds
+-- Rückläufer und seine Gebühr.
 --
 -- Die Rückgabe erfasst Vera (Vorstand); dafür steht ihre Anmeldung kurz in
 -- den Claims.
@@ -516,7 +522,6 @@ do $$
 declare
   v_anna  uuid := '00000000-0000-4000-a000-000000000004';
   v_bernd uuid := '00000000-0000-4000-a000-000000000005';
-  v_eva   uuid := '00000000-0000-4000-a000-000000000007';
   v_kai   uuid := '00000000-0000-4000-a000-000000000008';
   v_e     uuid;
   v_tag   date;
@@ -542,7 +547,7 @@ begin
   perform set_config('request.jwt.claims',
     json_build_object('sub', '00000000-0000-4000-b000-000000000001', 'role', 'authenticated')::text, true);
   perform public.rueckgabe_erfassen(
-    (select id from public.lastschriften where einzug_id = v_e and zahler_id = v_bernd),
+    (select id from public.lastschriften where einzug_id = v_e and person_id = v_bernd),
     jsonb_build_object('datum', v_tag + 3, 'grund', 'MD06 Rückgabe auf Verlangen des Zahlers', 'folge', 'erneut',
                        'bankgebuehr_cent', 350, 'gebuehr_weitergeben', true));
   perform set_config('request.jwt.claims', null, true);
@@ -655,7 +660,7 @@ values ('00000000-0000-4000-e000-000000000009', (now() at time zone 'Europe/Berl
 -- Lauf wie im Monatslauf. Beide haben kein Mandat, ihre Forderungen bleiben
 -- also offen und geraten in keinen Einzug (die Tests aus Paket 4 rechnen mit
 -- dem Einzugsbestand des Seeds). Im laufenden Monat über die RPCs: Anna bucht
--- zwei Bier, Eva bucht für Lina eine Apfelschorle, Bernd bucht ein Radler und
+-- zwei Bier, Kai bucht eine Apfelschorle, Bernd bucht ein Radler und
 -- nimmt es zurück, die Verwaltung (Vera) trägt für Clara zwei Wasser nach.
 -- ---------------------------------------------------------------------------
 do $$
