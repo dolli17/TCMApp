@@ -36,7 +36,6 @@ export default async function BankSeite({ searchParams }: { searchParams: Promis
   const stand = error ? null : meinMandatLesen(mandatRes.data);
   const mandat = stand?.mandat ?? null;
   const marke = mandat ? beschriftung(MANDATSSTAND, mandat.stand) : null;
-  const fuer = (stand?.zahlt_fuer ?? []).map((p) => p.vorname).join(", ");
 
   const vorschau = vorschauRes.error ? null : mandatVorschauLesen(vorschauRes.data);
   const aktion = mandatAktion({ stand: mandat?.stand ?? null, vorschau });
@@ -62,7 +61,6 @@ export default async function BankSeite({ searchParams }: { searchParams: Promis
           <div><dt>Mandatsreferenz</dt><dd className="tnum">{mandat.referenz}</dd></div>
           <div><dt>Erteilt am</dt><dd className="tnum">{datumDe(mandat.erteilt_am)}</dd></div>
           {mandat.beendet_am && <div><dt>Beendet am</dt><dd className="tnum">{datumDe(mandat.beendet_am)}</dd></div>}
-          {fuer && <div><dt>Zahlt auch für</dt><dd>{fuer}</dd></div>}
         </dl>
       )}
       {!error && (

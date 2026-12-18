@@ -81,7 +81,7 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Öffentliche Seite | `AnmeldeBuehne` mit `karte` (`breit` für Formulare) | Anmelden, Passwort, Antrag, Kein Zugang |
 | Rechtstext | `Rechtsseite` | Satzung, Beitragsordnung, Datenschutz, Impressum |
 | Kündigen und Löschen | `KuendigungKarte`, `KontoLoeschenKarte` (`KontoloeschungFormular.tsx`) | `/konto/loeschen`: oben die Kündigung mit ihrem Stand, darunter das Löschen mit dem, was dagegen steht (Sätze der Datenbank). Rückfrage auf der Seite, Knopf `gefahr-leise` |
-| Antrag aus dem Konto | `AntragAusKonto` (`Antragsformular.tsx`) | `/antrag` angemeldet und noch kein Mitglied: Nachricht an den Vorstand und „Antrag stellen“, immer für sich selbst. Wer schon Mitglied ist, sieht den `Leerzustand` „Du bist bereits Mitglied.“ Ohne Anmeldung steht der Weg ins Konto vor dem Gastformular |
+| Antrag aus dem Konto | `AntragAusKonto` (`Antragsformular.tsx`) | `/antrag` angemeldet und noch kein Mitglied: Nachricht an den Vorstand und „Antrag stellen“, immer für sich selbst. Wer schon Mitglied ist, sieht den `Leerzustand` „Du bist bereits Mitglied.“ Ein offener Antrag steht statt des Formulars da, auch ein früher gestellter mit mehreren Personen. Ohne Anmeldung steht der Weg ins Konto vor dem Gastformular |
 | Wieder aufnehmen | `WiederAufnehmen` | Akte eines Ausgetretenen, rechts eine Karte „Ausgetreten“ mit dem Knopf. Blatt mit Beginn (Kapsel), Beitragsart (Kasten) und Zahler (`Personensuche`, vorbelegt mit dem bisherigen Zahler) |
 | Antrag zurückziehen | `AntragZurueckziehen` | `/antrag` unter dem eigenen offenen Antrag: `gefahr-link`, danach `Rueckfrage` |
 | Monatslauf jetzt starten | `MonatslaufStarten` | Getränkemonate, im Kopf als leiser Knopf, mit `Rueckfrage`; Notweg, kein Hauptknopf |
@@ -292,5 +292,5 @@ global auf Elemente.
   Plätzen und Getränken den Leerzustand mit „Mitglied werden“. Bis die
   Datenbank folgt (TCM-128, TCM-129), bleiben die Verwaltung (Vertretung und
   Zahler in der Akte, Einzug), der Hinweis „Dein Elternteil richtet dein
-  Konto ein“ und in Abrechnung und Mandat, wer für einen zahlt, samt den
-  Forderungen der Personen, für die man selbst zahlt.
+  Konto ein“, in Abrechnung und Mandat, wer für einen zahlt, und in der
+  Abrechnung die Forderungen der Personen, für die man selbst zahlt.

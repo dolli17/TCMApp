@@ -35,16 +35,10 @@ function letzteFassung(name: string): string {
   return SQL.slice(start, ende);
 }
 
-/** Die Liste v_erlaubt einer Funktion. */
-function erlaubt(name: string): string[] {
-  const t = /v_erlaubt constant text\[\] := array\[([^\]]*)\]/.exec(letzteFassung(name));
-  if (!t) throw new Error(`v_erlaubt fehlt in ${name}`);
-  return [...t[1]!.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!);
-}
-
 describe("erlaubte Schlüssel wie in der Migration", () => {
   it("antrag_beginnen", () => {
-    expect([...ANTRAG_PERSON_FELDER]).toEqual(erlaubt("public.antrag_beginnen"));
+    const t = /v_erlaubt constant text\[\] := array\[([^\]]*)\]/.exec(letzteFassung("public.antrag_beginnen"));
+    expect([...ANTRAG_PERSON_FELDER]).toEqual([...t![1]!.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!));
   });
 });
 

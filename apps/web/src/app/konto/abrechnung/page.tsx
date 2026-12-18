@@ -74,7 +74,13 @@ export default async function AbrechnungSeite() {
   const zurueck = kurz.art === "stand" ? kurz.zurueck : 0;
   const einzug = offen.map((f) => f.einzugstag).filter((t): t is string => Boolean(t)).sort()[0];
   const lastschriften = !lastschriftenRes.error && lastschriftenRes.data ? meineLastschriftenLesen(lastschriftenRes.data) : [];
-  const mitNamen = gruppen.some((g) => g.person_id !== ich.person?.id);
+  const eigeneId = ich.person?.id ?? "";
+  const mitNamen = gruppen.some((g) => g.person_id !== eigeneId);
+  // Die Getränke des laufenden Monats sind die eigenen: Sie stehen bei der
+  // eigenen Person, auch wenn es von ihr sonst nichts Offenes gibt.
+  const offenNachPerson = gruppen.some((g) => g.person_id === eigeneId)
+    ? gruppen
+    : [{ person_id: eigeneId, person: `${ich.person?.vorname ?? ""} ${ich.person?.nachname ?? ""}`.trim(), forderungen: [] }, ...gruppen];
   // Ohne Mandat ist die ganze Karte rot (TCM-123); überwiesen wird nicht.
   const ohneMandat = ohneMandatHinweis({ ich, mandat: mandatRes, beitrag: beitragRes, forderungen, getraenkeLaufendCents: getraenkeLaufend });
   const einzugText = einzug ? `Einzug am ${datumDe(einzug).slice(0, 6)} per Lastschrift` : mandatDa ? "Per Lastschrift beim nächsten Einzug" : null;
@@ -112,23 +118,24 @@ export default async function AbrechnungSeite() {
         )}
         {!fehler && (
           <ul className="gruppe forderungen">
-            {gruppen.flatMap((g) => {
+            {offenNachPerson.flatMap((g) => {
               const offene = g.forderungen.filter(istOffeneForderung);
-              if (offene.length === 0) return [];
+              const getraenke = g.person_id === eigeneId && getraenkeLaufend > 0;
+              if (offene.length === 0 && !getraenke) return [];
               return [
                 ...(mitNamen ? [<li key={`kopf-${g.person_id}`} className="gruppen-zeile leer-zeile"><b>{g.person}</b></li>] : []),
                 ...offene.map((f) => <Posten key={f.id} f={f} />),
+                ...(getraenke ? [
+                  <li key="getraenke" className="forderung">
+                    <span className="was">
+                      <b>Getränke {MONAT.format(new Date())}</b>
+                      <span className="was-zeile"><span className="statusmarke grau">läuft noch</span></span>
+                    </span>
+                    <span className="betrag tnum">{formatCents(getraenkeLaufend)}</span>
+                  </li>,
+                ] : []),
               ];
             })}
-            {getraenkeLaufend > 0 && (
-              <li className="forderung">
-                <span className="was">
-                  <b>Getränke {MONAT.format(new Date())}</b>
-                  <span className="was-zeile"><span className="statusmarke grau">läuft noch</span></span>
-                </span>
-                <span className="betrag tnum">{formatCents(getraenkeLaufend)}</span>
-              </li>
-            )}
             {offen.length === 0 && getraenkeLaufend === 0 ? (
               <li className="gruppen-zeile leer-zeile">Nichts offen.</li>
             ) : (
