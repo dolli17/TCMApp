@@ -104,10 +104,7 @@ export default async function ProtokollSeite({
     return [...menge];
   };
   const personen = [
-    ...new Set([
-      ...eintraege.flatMap((e) => [e.gehandelt_von, e.betrifft_id]).filter((x): x is string => Boolean(x)),
-      ...ids(["vertreter_id"]),
-    ]),
+    ...new Set(eintraege.flatMap((e) => [e.gehandelt_von, e.betrifft_id]).filter((x): x is string => Boolean(x))),
   ];
   const konten = [...new Set(eintraege.filter((e) => !e.gehandelt_von && e.gehandelt_als).map((e) => e.gehandelt_als!))];
   const lade = async (tabelle: "plaetze" | "beitragsarten" | "getraenke" | "merkmalsarten" | "einzuege" | "serien" | "veranstaltungen", spalte: "name" | "bezeichnung" | "titel", menge: string[]) => {
