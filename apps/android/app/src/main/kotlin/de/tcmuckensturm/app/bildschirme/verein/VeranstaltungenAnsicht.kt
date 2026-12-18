@@ -12,7 +12,6 @@
 
 package de.tcmuckensturm.app.bildschirme.verein
 
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import de.tcmuckensturm.app.bildschirme.Trennlinie
@@ -119,12 +118,8 @@ fun VeranstaltungenAnsicht(kopf: @Composable () -> Unit, oeffne: (String) -> Uni
     val zustand = LocalVereinZustand.current
     val context = LocalContext.current.applicationContext
     val modell = viewModel {
-        // Das Widget zeigt immer die angemeldete Person: abgelegt wird nur ohne gewaehlte andere Person.
-        VeranstaltungenModell(Vereinsdaten(sitzung.client, zustand.handeln), zustand) {
-            if (zustand.handeln.fuerAndere == null) WidgetBruecke.veranstaltungenAblegen(context, it)
-        }
+        VeranstaltungenModell(Vereinsdaten(sitzung.client), zustand) { WidgetBruecke.veranstaltungenAblegen(context, it) }
     }
-    LaunchedEffect(Unit) { zustand.handeln.wechsel.collect { modell.laden(Ladeart.NACHLADEN) } }
     // Zurueck aus dem Detail oder auf den Tab: still nachladen.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (modell.stand.events != null) modell.laden(Ladeart.STILL)

@@ -16,10 +16,7 @@ import de.tcmuckensturm.app.daten.MerkmalZeile
 import de.tcmuckensturm.kern.Abrechnung
 import de.tcmuckensturm.kern.Arbeitsdienst
 import de.tcmuckensturm.kern.ForderungZeile
-import de.tcmuckensturm.kern.BeitragsZahler
 import de.tcmuckensturm.kern.Forderungen
-import de.tcmuckensturm.kern.Ich
-import de.tcmuckensturm.kern.IchPerson
 import de.tcmuckensturm.kern.MandatAktion
 import de.tcmuckensturm.kern.MandatHinweis
 import de.tcmuckensturm.kern.MandatVorschau
@@ -37,46 +34,17 @@ import java.time.Instant
 import kotlin.math.min
 
 /** Alles, was der Konto-Tab laedt; jede Quelle fuer sich. */
-/** Eine Zeile unter „Familie“ (Konto „Familie“, Entscheidung 13.12.2026). */
-data class FamilienEintrag(
-    val id: String,
-    val name: String,
-    val nurAbrechnung: Boolean,
-    /** Fuer „Abrechnung von Pia“. */
-    val vorname: String = name.substringBefore(' '),
-)
-
-/** Konto „Familie“: wer unter „Familie“ steht und wie (wie app/konto/page.tsx im Web). */
-object FamilienLogik {
-    /** Jede vertretene Person und jede, fuer die man zahlt; ohne einen selbst. */
-    fun eintraege(ich: de.tcmuckensturm.kern.Ich?): List<FamilienEintrag> {
-        val i = ich ?: return emptyList()
-        return de.tcmuckensturm.kern.IchLogik.abrechnungsPersonen(i)
-            .filter { it.id != i.person?.id }
-            .map { FamilienEintrag(it.id, "${it.vorname} ${it.nachname}".trim(), nurAbrechnung = it.art == "zahler", vorname = it.vorname) }
-    }
-
-    /** Der grosse Titel der Abrechnung; fuer eine Person, fuer die man nur zahlt, „Abrechnung von Pia“ (wie iOS). */
-    fun abrechnungTitel(eintrag: FamilienEintrag?): String =
-        if (eintrag?.nurAbrechnung == true) "Abrechnung von ${eintrag.vorname}" else "Abrechnung"
-}
-
 data class KontoInhalt(
     val profil: Abschnitt<MeinProfil?>,
-    /** meine_forderungen mit abrechnungKopf: auch die der Personen, fuer die man zahlt. */
+    /** meine_forderungen: die eigenen und die, fuer die man zahlt. */
     val forderungen: Abschnitt<List<ForderungZeile>>,
     val getraenke: Abschnitt<List<EigenesGetraenk>>,
     val dienst: Abschnitt<ArbeitsdienstZeile?>,
     val mandat: Abschnitt<MeinMandat?>,
     val merkmale: Abschnitt<List<MerkmalZeile>>,
     val beitrag: Abschnitt<MeinBeitrag?> = Abschnitt.Wert(null),
-    /** Gezeigt wird die Abrechnung einer anderen Person (Kind oder jemand, fuer den man zahlt). */
-    val abrechnungAndere: Boolean = false,
-    /** Gewaehlt ist ein vertretenes, minderjaehriges Kind: dann gibt es "Zugang pausieren" (Teil 21, S2). */
-    val kind: IchPerson? = null,
-    /** Die angemeldete Person, nicht die gezeigte: Das Mandat ist immer ihres. */
+    /** Die angemeldete Person (ich().person.id). */
     val ichId: String = "",
-    val ichMinderjaehrig: Boolean = false,
     /** mandat_vorschau: ob und mit welchem Text sich ein Mandat erteilen laesst (TCM-123). */
     val vorschau: Abschnitt<MandatVorschau?> = Abschnitt.Wert(null),
 )
@@ -256,6 +224,13 @@ object KontoLogik {
 
     fun mandatAktiv(stand: String?): Boolean = stand == "aktiv"
 
+    /**
+     * meine_forderungen liefert auch, was man fuer andere zahlt: gehoert ein Posten
+     * nicht einem selbst, steht bei jedem, wen er betrifft (wie konto/abrechnung im Web).
+     */
+    fun mitPerson(offen: List<ForderungZeile>, ichId: String): Boolean =
+        if (ichId.isEmpty()) offen.map { it.personId }.distinct().size > 1 else offen.any { it.personId != ichId }
+
     // ---- Mandat und Zahler (Teil 21, S7/W10) ---------------------------------
 
     /**
@@ -264,24 +239,23 @@ object KontoLogik {
      */
     fun ohneMandat(d: KontoInhalt): MandatHinweis? {
         if (d.forderungen.fehler != null || d.getraenke.fehler != null) return null
-        return Mandatregeln.mandatHinweis(
+        val hinweis = Mandatregeln.mandatHinweis(
             ichId = d.ichId,
-            minderjaehrig = d.ichMinderjaehrig,
-            andere = d.abrechnungAndere,
+            minderjaehrig = d.profil.wert?.minderjaehrig == true,
+            andere = false,
             mandat = d.mandat.wert,
             zahler = d.beitrag.wert?.zahler,
             staende = d.forderungen.wert.orEmpty().map { it.stand },
             getraenkeLaufendCents = Startseite.sumOpenDrinks(d.getraenke.wert.orEmpty()),
         )
+        // Den Knopf nur, wenn das Formular auch geht (mandat_vorschau: volljaehrig, moeglich, mit Mandatstext).
+        return if (mandatAktion(d).knopf == null) hinweis?.copy(knopf = false) else hinweis
     }
 
     /** Der Knopf unter "Bankverbindung & Mandat" oder der Satz, warum nicht. */
     fun mandatAktion(d: KontoInhalt): MandatAktion = Mandatregeln.mandatAktion(d.mandat.wert?.mandat?.stand, d.vorschau.wert)
 
     const val MANDAT_ERSETZT = "Mit dem neuen Mandat wird dein bisheriges automatisch widerrufen."
-
-    /** Im Konto einer anderen Person: Das Mandat ist trotzdem das eigene. */
-    const val MANDAT_EIGENES = "Hier steht dein eigenes Mandat. Du änderst es in deinem Konto."
 
     /** Was vor dem neuen Mandat zu sagen ist, wie im Blatt im Web. */
     fun mandatHinweise(d: KontoInhalt): List<String> {
@@ -298,15 +272,9 @@ object KontoLogik {
 
     /**
      * Die Zeile unter "SEPA-Lastschrift" in der Abrechnung, wie
-     * konto/abrechnung im Web: fuer die eigene Abrechnung aus mein_mandat,
-     * fuer eine andere Person aus mein_beitrag.zahler (ohne Bankdaten). null,
-     * wenn nichts Verlaessliches da ist (Ladefehler, kein Zahler bekannt).
+     * konto/abrechnung im Web, aus mein_mandat. null nach einem Ladefehler.
      */
-    fun sepaText(andere: Boolean, mandat: Abschnitt<MeinMandat?>, beitrag: Abschnitt<MeinBeitrag?>): String? {
-        if (andere) {
-            val z = beitrag.wert?.zahler ?: return null
-            return zahlerText(z)
-        }
+    fun sepaText(mandat: Abschnitt<MeinMandat?>): String? {
         if (mandat.fehler != null) return null
         // Ein widerrufenes oder erloschenes Mandat steht mit seiner Marke da (Teil 23, Z-m);
         // "Noch kein Mandat" nur, wenn es nie eines gab. Der Text kommt aus dem Kern
@@ -316,50 +284,13 @@ object KontoLogik {
 
     /**
      * Der Satz unter den Posten, wie abrechnungFuss in iOS: der Einzug ueber
-     * "dein" Mandat nur bei der eigenen Abrechnung mit aktivem Mandat. Zahlt
-     * jemand anderes, entfaellt er (Teil 23, Z-n).
+     * "dein" Mandat nur mit aktivem Mandat (Teil 23, Z-n).
      */
-    fun abrechnungFuss(andere: Boolean, mandat: Abschnitt<MeinMandat?>): String {
+    fun abrechnungFuss(mandat: Abschnitt<MeinMandat?>): String {
         val getraenke = "Die Getränke des laufenden Monats kommen mit dem nächsten Einzug."
-        if (andere || !mandatAktiv(mandat.wert?.mandat?.stand)) return getraenke
+        if (!mandatAktiv(mandat.wert?.mandat?.stand)) return getraenke
         return "Der Einzug läuft über dein SEPA-Mandat. $getraenke"
     }
-
-    /** "Zahlt Eva Elternteil · Mandat aktiv", "Mandat aktiv" oder MANDAT_FEHLT. */
-    fun zahlerText(z: BeitragsZahler): String = when {
-        !z.hatMandat -> MANDAT_FEHLT
-        z.selbst -> "Mandat aktiv"
-        else -> "Zahlt ${"${z.vorname} ${z.nachname}".trim()} · Mandat aktiv"
-    }
-
-    // ---- Zugang pausieren (Teil 21, S2/W2) ----------------------------------
-
-    /**
-     * Das Kind, fuer das der Schalter "Zugang pausieren" erscheint: die gewaehlte
-     * Person, wenn sie vertreten und minderjaehrig ist. Nie die eigene Person.
-     */
-    fun kindFuerZugang(ich: Ich?, gewaehlt: IchPerson?): IchPerson? {
-        if (ich == null || gewaehlt == null) return null
-        if (gewaehlt.id == ich.person?.id) return null
-        return gewaehlt.takeIf { it.art == "vertretung" && it.minderjaehrig }
-    }
-
-    /** Ueber dem Schalter, wie im Web: "Zugang für Kai". */
-    fun zugangTitel(vorname: String): String = "Zugang für $vorname"
-
-    const val ZUGANG_PAUSIEREN = "Zugang pausieren"
-
-    /** Die Beschreibung am Schalter (ZugangPausieren.tsx). */
-    fun pausierenBeschreibung(vorname: String, pausiert: Boolean): String =
-        if (pausiert) "$vorname kann sich gerade nicht anmelden. Buchungen und Daten bleiben."
-        else "Solange der Zugang pausiert ist, kann sich $vorname nicht anmelden."
-
-    /** Die Meldung nach dem Umschalten (zugangPausieren in konto/aktionen.ts). */
-    fun pausierenMeldung(vorname: String, pausiert: Boolean): String =
-        if (pausiert) "Der Zugang von $vorname ist pausiert." else "$vorname kann sich wieder anmelden."
-
-    /** Fuer die eigene Person geht es nicht (ANMELDEDIENST_TEXT.nurVertretenesKind). */
-    const val NUR_VERTRETENES_KIND = "Das geht nur für ein Kind, das du vertrittst."
 
     /** "Zahlt auch für Lena und Tom", wenn das Mandat fuer weitere Personen gilt. */
     fun zahltFuerText(m: MeinMandat): String? =

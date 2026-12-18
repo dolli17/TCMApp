@@ -37,7 +37,7 @@ class PlatzdatenServerTest : ServerTest() {
         assertEquals("einzel", daten.buchungsarten().single().schluessel)
         assertEquals("sperre", daten.blockungsarten().single().schluessel)
         assertEquals(listOf("Erika Muster", "Solo"), daten.verzeichnis().map { it.name })
-        assertEquals(true, daten.ich()?.platzRechte)
+        assertEquals(true, daten.ich().platzRechte)
 
         assertEquals(
             listOf("""{"p_sorte":"buchung"}""", """{"p_sorte":"sperrung"}"""),

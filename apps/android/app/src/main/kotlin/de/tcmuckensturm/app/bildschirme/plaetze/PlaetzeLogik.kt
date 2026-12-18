@@ -104,14 +104,8 @@ object PlaetzeLogik {
     }
 
     /** Hauptknopf: "Platz 5 buchen", mit Suche "Platz 5 buchen · 2 gesucht" */
-    fun buchenKnopf(platz: String, sucht: Boolean, frei: Int, fuer: String? = null): String {
-        val wer = if (fuer == null) platz else "$platz für $fuer"
-        return if (sucht && frei > 0) "$wer buchen · $frei gesucht" else "$wer buchen"
-    }
-
-    /** Unter "Buchen fuer", wenn die gewaehlte Person nicht mehr buchen kann. */
-    fun kontingentVonText(fuerText: String): String =
-        if (fuerText == "Ich") "Dein Kontingent ist ausgeschöpft." else "Das Kontingent von $fuerText ist ausgeschöpft."
+    fun buchenKnopf(platz: String, sucht: Boolean, frei: Int): String =
+        if (sucht && frei > 0) "$platz buchen · $frei gesucht" else "$platz buchen"
 
     /** Kicker im Blatt: "Montag, 28.09." */
     fun tagText(datum: String): String = "${Zeit.wochentageLang[wochentag(datum)]}, ${tagMonat(datum)}"
@@ -128,20 +122,14 @@ object PlaetzeLogik {
 
     fun kontingentAus(k: Kontingent): Boolean = !unbegrenzt(k) && k.belegt >= k.erlaubt
 
-    /** [von]: Vorname, wenn das Kontingent einer anderen Person gezeigt wird (man ist selbst kein Mitglied). */
-    fun kontingentText(k: Kontingent, von: String? = null): String? =
+    fun kontingentText(k: Kontingent): String? =
         if (unbegrenzt(k)) {
             null
-        } else if (von == null) {
-            "Kontingent: ${k.belegt} von ${k.erlaubt} offenen Buchungen. Buchungen, bei denen du als Mitspieler eingetragen bist, zählen mit."
         } else {
-            "Kontingent von $von: ${k.belegt} von ${k.erlaubt} offenen Buchungen. Buchungen, bei denen $von als Mitspieler eingetragen ist, zählen mit."
+            "Kontingent: ${k.belegt} von ${k.erlaubt} offenen Buchungen. Buchungen, bei denen du als Mitspieler eingetragen bist, zählen mit."
         }
 
     const val KONTINGENT_AUS_TEXT = "Dein Kontingent ist ausgeschöpft."
-
-    fun kontingentAusText(von: String? = null): String =
-        if (von == null) KONTINGENT_AUS_TEXT else "Das Kontingent von $von ist ausgeschöpft."
 
     // ---- Plan -------------------------------------------------------------------
 
@@ -312,8 +300,6 @@ class Verwalten(
     b: TagesBelegung,
     darfPlaetze: Boolean,
     jetzt: Instant = Instant.now(),
-    /** Das Spiel eines Kindes (PlaetzeModell.fuerJe): sein Vorname statt "dir". */
-    fuerName: String? = null,
 ) {
     /** Eine Sperrung (auch ein Serientermin): nur aufheben bzw. absagen. */
     val nurStorno: Boolean = b.sorte == "sperrung"
@@ -364,13 +350,7 @@ class Verwalten(
             serientermin -> "${Platzplan.nichtLeer(b.titel) ?: b.artName ?: ""} · Serientermin"
             nurStorno -> "Gesperrt · ${Platzplan.blockingLabel(b.titel, b.artName).kategorie}"
             namenVerborgen && b.istEigene != true -> "${b.artName ?: "Spiel"} · gebucht"
-            else -> "${b.artName ?: ""} · gebucht von ${
-                when {
-                    b.istEigene == true && fuerName != null -> fuerName
-                    b.istEigene == true -> "dir"
-                    else -> b.bucherName ?: "unbekannt"
-                }
-            }"
+            else -> "${b.artName ?: ""} · gebucht von ${if (b.istEigene == true) "dir" else b.bucherName ?: "unbekannt"}"
         }
     }
 

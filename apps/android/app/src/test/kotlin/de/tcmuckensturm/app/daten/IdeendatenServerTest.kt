@@ -1,6 +1,5 @@
 package de.tcmuckensturm.app.daten
 
-import de.tcmuckensturm.kern.IchLogik
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -46,7 +45,6 @@ class IdeendatenServerTest : ServerTest() {
         assertEquals(true, liste[1].istEigene)
         val a = server.rpcAnfrage("ideen")
         assertEquals("""{"p_sortierung":"beliebt"}""", a.parameter)
-        assertNull(a.kopf[IchLogik.HANDELN_KOPF])
     }
 
     @Test
@@ -65,7 +63,6 @@ class IdeendatenServerTest : ServerTest() {
         assertEquals(Schreibergebnis.Ok(25), daten.stimmeSetzen("a1", true))
         val a = server.rpcAnfrage("idee_stimme_setzen")
         assertEquals("""{"p_dafuer":true,"p_id":"a1"}""", a.parameter)
-        assertNull(a.kopf[IchLogik.HANDELN_KOPF])
     }
 
     @Test
@@ -82,7 +79,6 @@ class IdeendatenServerTest : ServerTest() {
             """{"p_art":"idee","p_beschreibung":"Abends sehen.","p_plattform":"android","p_titel":"Flutlicht","p_version":"0.1.0"}""",
             server.rpcAnfrage("rueckmeldung_anlegen").parameter,
         )
-        assertNull(server.rpcAnfrage("rueckmeldung_anlegen").kopf[IchLogik.HANDELN_KOPF])
     }
 
     /** Ohne Beschreibung fehlt der Parameter, statt null zu sein. */

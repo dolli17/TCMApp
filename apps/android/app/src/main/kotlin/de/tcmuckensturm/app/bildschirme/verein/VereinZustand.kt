@@ -25,20 +25,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.core.content.edit
 import androidx.navigation.NavHostController
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
-import de.tcmuckensturm.app.bildschirme.home.HomeLogik
 import de.tcmuckensturm.app.daten.Getraenk
-import de.tcmuckensturm.app.daten.Handeln
-import de.tcmuckensturm.app.start.LocalSitzung
-import androidx.compose.runtime.collectAsState
 import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.navigation.HauptTab
 import de.tcmuckensturm.kern.Getraenke
 import de.tcmuckensturm.kern.Getraenkekorb
-import de.tcmuckensturm.kern.TerminPerson
 
 /** Wohin ein Sprung in den Verein fuehrt (Home, Neuigkeiten, Glocke). */
 sealed interface VereinZiel {
@@ -60,28 +54,6 @@ interface Reiterspeicher {
 }
 
 class VereinZustand(private val speicher: Reiterspeicher) {
-    /**
-     * „Für“ (VereinFuer): die eigene Wahl des Tabs, ohne Speicher und ohne Umschalter; vorgewaehlt man selbst.
-     * Der Kopf geht wie im Web an jeden Aufruf: auch getraenkekarte prueft die Mitgliedschaft.
-     */
-    val handeln = Handeln(ueberall = true)
-
-    /** Waehlt eine Person unter „Für“; der Korb gehoert der vorigen und wandert nicht mit (wie iOS und Web). */
-    suspend fun waehlen(id: String) {
-        val vorher = handeln.handelndePerson?.id
-        handeln.waehlen(id)
-        if (handeln.handelndePerson?.id != vorher) korb = emptyMap()
-    }
-
-    /**
-     * Von Home: Der Termin einer anderen Person oeffnet sich im Verein fuer sie („Für“),
-     * ohne den Umschalter zu aendern (Entscheidung 13.12.2026). Ein eigener Termin aendert nichts.
-     * Ueber waehlen, damit der Korb der vorigen Person nicht mitwandert.
-     */
-    suspend fun waehlenFuerTermin(person: TerminPerson) {
-        HomeLogik.wechselZiel(person, handeln.handelndePerson?.id)?.let { waehlen(it) }
-    }
-
     var reiter: VereinReiter by mutableStateOf(VereinReiter.aus(speicher.lesen()))
         private set
 
@@ -158,9 +130,6 @@ fun VereinTab(
 ) {
     val context = LocalContext.current
     val zustand = remember { VereinZustand(Einstellungsspeicher(context.applicationContext)) }
-    // ich() kommt aus der Sitzung; die Wahl „Für“ bleibt beim Tab. Vorschau und
-    // Bildschirmfotos der Tabs haben keine Sitzung.
-    if (!LocalInspectionMode.current) IchUebernehmen(zustand)
     val zuVerein: (VereinZiel) -> Unit = { ziel ->
         zustand.oeffne(ziel)
         zuTab(HauptTab.VEREIN)
@@ -201,10 +170,3 @@ fun Erinnerung(text: String, spaeter: () -> Unit, zuGetraenken: () -> Unit) = Ru
     bestaetigen = zuGetraenken,
     abbrechen = spaeter,
 )
-
-/** Haelt ich() fuer „Für“ im Verein aktuell (VereinFuer). */
-@Composable
-private fun IchUebernehmen(zustand: VereinZustand) {
-    val ich by LocalSitzung.current.handeln.ich.collectAsState()
-    LaunchedEffect(ich) { zustand.handeln.ichSetzen(ich) }
-}

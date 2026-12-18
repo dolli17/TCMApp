@@ -2,7 +2,7 @@
  * Was Home, Glocke und Neuigkeiten von Supabase lesen
  *
  * Wie Daten/Startdaten.swift der iOS-App, Vertrag: docs/native/app-api.md.
- * Felder heissen wie in der Datenbank. Den Kopf x-tcm-person setzt Rpc. Jede Rueckgabespalte ist optional, die nicht
+ * Felder heissen wie in der Datenbank. Jede Rueckgabespalte ist optional, die nicht
  * offensichtlich Pflicht ist (Kennungen, Zeitpunkte). Jeder Fehler geht durch
  * translateDbError (DbFehler); lesende Aufrufe werfen den uebersetzten Satz
  * als `Meldung`.
@@ -14,7 +14,6 @@ import de.tcmuckensturm.kern.ArbeitsdienstStand
 import de.tcmuckensturm.kern.Benachrichtigungen
 import de.tcmuckensturm.kern.Benachrichtigungsdaten
 import de.tcmuckensturm.kern.Ich
-import de.tcmuckensturm.kern.IchPerson
 import de.tcmuckensturm.kern.BuchungsSlot
 import de.tcmuckensturm.kern.Getraenkekauf
 import de.tcmuckensturm.kern.MitgliedEvent
@@ -26,7 +25,6 @@ import io.github.jan.supabase.SupabaseClient
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.Transient
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -46,10 +44,6 @@ data class MeineBuchung(
     @SerialName("bucher_name") val bucherName: String? = null,
     @SerialName("bin_bucher") val binBucher: Boolean? = null,
     val spieler: List<String?>? = null,
-    /** Termin eines Kindes (Handeln ohne Umschalter): seine Kennung; null heisst man selbst. */
-    @Transient val fuerId: String? = null,
-    /** Sein Vorname, statt "Du". */
-    @Transient val fuerName: String? = null,
 ) : Zeitraum
 
 /** Eine Zeile aus offene_spiele. */
@@ -70,8 +64,6 @@ data class OffenesSpiel(
     @Serializable(ZahlOderText::class) @SerialName("lk_von") val lkVon: Double? = null,
     @Serializable(ZahlOderText::class) @SerialName("lk_bis") val lkBis: Double? = null,
     val fuer: String? = null,
-    /** Nur ein Kind ist dabei oder hat gebucht, man selbst nicht: sein Vorname statt "Du". */
-    @Transient val kindName: String? = null,
 ) : Zeitraum {
     /** Fuer wen die Suche gilt; ohne die Spalten keine Einschraenkung. */
     val suchfilter: Suchfilter get() = Suchfilter.aus(lkVon, lkBis, fuer)
@@ -202,9 +194,8 @@ val Ich.name: MeinName?
     get() = person?.let { MeinName(it.vorname, it.nachname) }
 
 /**
- * Initialen fuer Avatar und Mitspieler-Chips, an einer Stelle fuer alle Tabs
- * (HomeLogik/KontoLogik/PlaetzeLogik.initialen in iOS). Ohne Buchstaben leer;
- * der Chip zeigt dann "?".
+ * Initialen fuer Avatar und Mitspieler, an einer Stelle fuer alle Tabs
+ * (HomeLogik/KontoLogik/PlaetzeLogik.initialen in iOS). Ohne Buchstaben leer.
  */
 object Initialen {
     /** "max", "Muster" -> "MM" */
@@ -221,18 +212,13 @@ object Initialen {
 
 // ---- Laden --------------------------------------------------------------------
 
-class Startdaten(client: SupabaseClient, handeln: Handeln = Handeln.OHNE) {
-    private val rpc = Rpc(client, handeln)
-    private val client = client
+class Startdaten(private val client: SupabaseClient) {
+    private val rpc = Rpc(client)
 
     /** Name der angemeldeten Person aus ich(), ohne Person null. */
-    suspend fun meinName(): MeinName? = Zugangsdaten(client).ich().name
+    suspend fun meinName(): MeinName? = ich().name
 
-    /** ich(), immer ohne Kopf. */
     suspend fun ich(): Ich = Zugangsdaten(client).ich()
-
-    /** Dieselben Abfragen mit dem Kopf einer vertretenen Person (Startseite, Teil 22). */
-    suspend fun fuer(ich: Ich, person: IchPerson): Startdaten = Startdaten(client, Handeln.fest(ich, person.id))
 
     suspend fun meineBuchungen(): List<MeineBuchung> = rpc.liste("meine_buchungen")
 

@@ -67,52 +67,18 @@ class OnboardingdatenServerTest : ServerTest() {
     }
 
     /**
-     * TCM-111: Ein minderjaehriges Kind sieht sein eigenes Onboarding (ohne Kopf)
-     * und darf es nicht selbst erledigen: der Assistent zeigt den Hinweis.
+     * TCM-111: Ein minderjaehriges Kind sieht sein eigenes Onboarding und darf
+     * es nicht selbst erledigen: der Assistent zeigt den Hinweis.
      * Die Einstellung minderjaehrige.erlaubt lesen die Apps nicht (keine
      * Tabelle direkt); sie gilt als leer, wie in private.darf_selbst ohne Eintrag.
      */
     @Test
     fun kindWartetAufElternteil() = runBlocking {
         onboarding()
-        server.rpc("ich", """{"zugang":true,"onboarding_offen":true,"person":{"id":"p1","vorname":"Ida","nachname":"Elternteil"}}""")
         val z = daten.laden()!!
         assertTrue(z.wartetAufElternteil)
         // Keine Tabelle direkt (app-api.json, tabellen leer).
         assertTrue(server.anfragen.none { it.pfad.startsWith("/rest/v1/") && it.rpc == null })
-    }
-
-    private fun eva() = testIch(
-        id = "eva", vorname = "Eva", nachname = "Elternteil", mitglied = false,
-        weitere = listOf(de.tcmuckensturm.kern.IchPerson("p1", "Ida", "Elternteil", minderjaehrig = true, art = "vertretung")),
-    )
-
-    /**
-     * Das Elternteil richtet das Konto des Kindes ein: Ida ist gewaehlt, mein_onboarding
-     * geht mit ihrem Kopf und meldet ihr Onboarding. Angemeldet ist aber Eva - dann
-     * der Assistent wie immer. Verglichen wird mit der angemeldeten Person aus ich(),
-     * nicht mit der gewaehlten (die waere Ida, und Eva saehe faelschlich den Hinweis).
-     */
-    @Test
-    fun elternteilFuerKindWartetNicht() = runBlocking {
-        onboarding()
-        val handeln = Handeln()
-        handeln.ichSetzen(eva())
-        handeln.waehlen("p1")
-        assertEquals("p1", handeln.handelndePerson?.id)
-        val z = Onboardingdaten(client, handeln).laden()!!
-        assertEquals("p1", server.rpcAnfrage("mein_onboarding").kopf[de.tcmuckensturm.kern.IchLogik.HANDELN_KOPF])
-        assertFalse(z.wartetAufElternteil)
-    }
-
-    /** Dasselbe mit fester Person (Handeln.fest), wie es ein Bildschirm je Kind nutzt. */
-    @Test
-    fun elternteilMitFesterPersonWartetNicht() = runBlocking {
-        onboarding()
-        val handeln = Handeln.fest(eva(), "p1")
-        val z = Onboardingdaten(client, handeln).laden()!!
-        assertEquals("p1", server.rpcAnfrage("mein_onboarding").kopf[de.tcmuckensturm.kern.IchLogik.HANDELN_KOPF])
-        assertFalse(z.wartetAufElternteil)
     }
 
     /** Ohne Person (Thekengeraet) gibt es keinen Assistenten. */

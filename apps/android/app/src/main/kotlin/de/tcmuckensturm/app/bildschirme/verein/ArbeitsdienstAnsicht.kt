@@ -16,7 +16,6 @@
 
 package de.tcmuckensturm.app.bildschirme.verein
 
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import de.tcmuckensturm.app.bildschirme.Trennlinie
@@ -133,8 +132,7 @@ class ArbeitsdienstModell(
 fun ArbeitsdienstAnsicht(kopf: @Composable () -> Unit, oeffne: (String) -> Unit) {
     val sitzung = LocalSitzung.current
     val zustand = LocalVereinZustand.current
-    val modell = viewModel { ArbeitsdienstModell(Vereinsdaten(sitzung.client, zustand.handeln), zustand) }
-    LaunchedEffect(Unit) { zustand.handeln.wechsel.collect { modell.laden(Ladeart.NACHLADEN) } }
+    val modell = viewModel { ArbeitsdienstModell(Vereinsdaten(sitzung.client), zustand) }
     // Zurueck aus dem Detail, etwa nach dem Anmelden: still nachladen.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (modell.stand.inhalt != null) modell.laden(Ladeart.STILL)
@@ -194,7 +192,7 @@ fun ArbeitsdienstSeite(
 private fun DeinStand(stand: Abschnitt<ArbeitsdienstZeile?>, laeuft: Boolean, erneut: () -> Unit) {
     val f = TcmTheme.farben
     stand.fehler?.let {
-        KleinKopf(LocalFuerName.current?.let { "Stand von $it" } ?: "Dein Stand", Modifier.padding(bottom = 10.dp))
+        KleinKopf("Dein Stand", Modifier.padding(bottom = 10.dp))
         FehlerKarte(it, laeuft, erneut)
         Spacer(Modifier.height(26.dp))
         return
@@ -214,7 +212,7 @@ private fun DeinStand(stand: Abschnitt<ArbeitsdienstZeile?>, laeuft: Boolean, er
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
-            "${LocalFuerName.current?.let { "Stand von $it" } ?: "Dein Stand"} ${d.jahr ?: ""}".trim().uppercase(),
+            "Dein Stand ${d.jahr ?: ""}".trim().uppercase(),
             style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.8.sp),
             color = f.ink2,
         )

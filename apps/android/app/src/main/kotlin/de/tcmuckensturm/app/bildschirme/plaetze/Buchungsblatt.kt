@@ -114,8 +114,6 @@ import de.tcmuckensturm.app.bildschirme.MarkeKlein
 import de.tcmuckensturm.app.bildschirme.NebeneinanderOderUntereinander
 import de.tcmuckensturm.app.bildschirme.Zweitknopf
 import de.tcmuckensturm.app.daten.Initialen
-import de.tcmuckensturm.app.daten.MeinName
-import de.tcmuckensturm.app.daten.name
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Mitglied
 import de.tcmuckensturm.app.daten.TagesBelegung
@@ -264,7 +262,7 @@ fun Warnkasten(text: String) {
 
 // ---- Wer spielt mit? ------------------------------------------------------------------------
 
-/** Der erste Chip: der Bucher (oder du). */
+/** Die erste Zeile der Spieler: der Bucher (oder du). */
 private data class Kopfchip(val kuerzel: String, val name: String, val gelb: Boolean)
 
 /**
@@ -274,26 +272,24 @@ private data class Kopfchip(val kuerzel: String, val name: String, val gelb: Boo
  * Handlung sein.
  *
  * @param umfang wie viele mitspielen, aus der Buchungsart: "1 weitere Person"
- * @param zeilen beim bestehenden Spiel je Person eine Zeile, beim Buchen Chips
+ * @param bucher beim bestehenden Spiel der Bucher, darunter je Person eine Zeile; null beim
+ *   Buchen: wie im Entwurf alle Plaetze als Kreise nebeneinander, freie gestrichelt mit +
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Mitspieler(
-    kopf: Kopfchip,
+    bucher: Kopfchip?,
     verzeichnis: List<Mitglied>,
     mitglieder: List<String>,
     gaeste: List<String>,
     maxWeitere: Int,
     umfang: String,
     gastgebuehrCents: Int,
-    zeilen: Boolean,
     /** Zaehlt hoch, wenn der gesperrte Buchen-Knopf zur Suche schickt. */
     fokusAnfrage: Int = 0,
-    /** Beim Buchen wie im Entwurf: alle Plaetze als Kreise nebeneinander, freie gestrichelt mit +. */
-    kreise: Boolean = false,
     aendern: (mitglieder: List<String>, gaeste: List<String>) -> Unit,
 ) {
     val f = TcmTheme.farben
+    val kreise = bucher == null
     var suche by remember { mutableStateOf("") }
     val fokus = remember { FocusRequester() }
     val voll = mitglieder.size + gaeste.size >= maxWeitere
@@ -315,8 +311,7 @@ private fun Mitspieler(
                 Modifier.randlos(BlattRand).horizontalScroll(rememberScrollState()).padding(horizontal = BlattRand, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                // Gelb wie "Du"; bucht man fuer ein Kind, mit seinen Initialen.
-                SpielerKreis(KreisArt.DU, if (kopf.name == "Du") "" else kopf.kuerzel, name = "bucht")
+                SpielerKreis(KreisArt.DU, name = "bucht")
                 for (id in mitglieder) {
                     val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
                     SpielerKreis(
@@ -338,11 +333,10 @@ private fun Mitspieler(
         } else {
             AbschnittKopf("Spieler", zusatz = umfang.ifEmpty { null }, zusatzRechts = true, modifier = Modifier.padding(bottom = 8.dp))
         }
-        if (kreise) {
-            // Die Kreise oben zeigen schon alle.
-        } else if (zeilen) {
+        // Beim Buchen zeigen die Kreise oben schon alle.
+        if (bucher != null) {
             Column {
-                Spielerzeile(kopf.kuerzel, kopf.name, du = kopf.gelb)
+                Spielerzeile(bucher.kuerzel, bucher.name, du = bucher.gelb)
                 for (id in mitglieder) {
                     val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
                     Spielerzeile(
@@ -353,23 +347,6 @@ private fun Mitspieler(
                 gaeste.forEachIndexed { i, g ->
                     Spielerzeile(
                         "G", g, gast = true,
-                        weg = { aendern(mitglieder, gaeste.filterIndexed { j, _ -> j != i }) }, wegLabel = "Gast ${i + 1} entfernen",
-                    )
-                }
-            }
-        } else {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip(kopf.kuerzel, kopf.name, gelb = kopf.gelb)
-                for (id in mitglieder) {
-                    val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
-                    Chip(
-                        Initialen.von(mg.vorname, mg.nachname), mg.name,
-                        weg = { aendern(mitglieder - id, gaeste) }, wegLabel = "${mg.name} entfernen",
-                    )
-                }
-                gaeste.forEachIndexed { i, g ->
-                    Chip(
-                        "G", g, istGast = true,
                         weg = { aendern(mitglieder, gaeste.filterIndexed { j, _ -> j != i }) }, wegLabel = "Gast ${i + 1} entfernen",
                     )
                 }
@@ -472,7 +449,7 @@ private fun Spielerzeile(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            NamensKreis(if (du && name == "Du") "" else kuerzel.ifEmpty { "?" }, if (du) KreisArt.DU else KreisArt.ANDERE, groesse = 38.dp)
+            NamensKreis(if (du) "" else kuerzel.ifEmpty { "?" }, if (du) KreisArt.DU else KreisArt.ANDERE, groesse = 38.dp)
             Text(
                 name,
                 style = Entwurf.body,
@@ -531,8 +508,6 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
     var filter by remember { mutableStateOf(Suchfilter.OFFEN) }
     var fokusAnfrage by remember { mutableIntStateOf(0) }
     var sperrOffen by remember { mutableStateOf(false) }
-    // "Buchen fuer": vorbelegt mit der eigenen Person (buchbarePersonen beginnt mit ihr).
-    var fuer by remember { mutableStateOf(m.personen.firstOrNull()?.id) }
 
     if (sperrOffen) {
         SperrAnsicht(m, b.platzId, b.platzName, b.tag, b.stunde, kicker, schliessen) { sperrOffen = false }
@@ -546,15 +521,6 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
     val nochPlatz = mitglieder.size + gaeste.size < maxWeitere
     val hinweis = PlaetzeLogik.buchenHinweis(info, mitglieder.size, gaeste.size, sucht)
     val haelften = (b.stunde until b.stunde + m.anzeige step maxOf(m.raster, 1)).toList()
-    // Der Kopfchip zeigt, fuer wen gebucht wird: die Person unter "Buchen fuer".
-    val fuerPerson = m.personen.firstOrNull { it.id == fuer }
-    val fuerSelbst = fuerPerson == null || fuerPerson.id == m.meineId
-    val ich = if (fuerSelbst) {
-        m.ich?.let { i -> i.personen.firstOrNull { it.id == m.meineId }?.let { MeinName(it.vorname, it.nachname) } ?: i.name }
-    } else {
-        MeinName(fuerPerson!!.vorname, fuerPerson.nachname)
-    }
-    val fuerName = if (fuerSelbst) null else fuerPerson?.vorname
 
     val frei = maxWeitere - mitglieder.size - gaeste.size
     Geruest(
@@ -563,17 +529,13 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
             if (hinweis != null && !m.laeuft) Besetzungshinweis(hinweis)
             // Die eine Hauptaktion fest unten: "Platz 5 buchen", darunter die Regel zum Stornieren.
             GrossKnopf(
-                if (m.laeuft) "Wird gebucht …" else PlaetzeLogik.buchenKnopf(b.platzName, sucht, frei, fuerName),
+                if (m.laeuft) "Wird gebucht …" else PlaetzeLogik.buchenKnopf(b.platzName, sucht, frei),
                 laeuft = m.laeuft,
                 gesperrt = hinweis != null,
-                beschreibung = if (m.laeuft) null else PlaetzeLogik.buchenKnopf(b.platzName, false, 0, fuerName) + (hinweis?.let { ". $it" } ?: ""),
+                beschreibung = if (m.laeuft) null else PlaetzeLogik.buchenKnopf(b.platzName, false, 0) + (hinweis?.let { ". $it" } ?: ""),
                 beiGesperrt = if (maxWeitere == 0) null else { { fokusAnfrage++ } },
             ) {
-                m.buchen(
-                    b.platzId, b.tag, start, art, mitglieder, gaeste, sucht,
-                    if (sucht && nochPlatz) filter else Suchfilter.OFFEN,
-                    fuer = fuerPerson?.id,
-                )
+                m.buchen(b.platzId, b.tag, start, art, mitglieder, gaeste, sucht, if (sucht && nochPlatz) filter else Suchfilter.OFFEN)
             }
             Fussnote("Stornieren geht bis Spielbeginn")
         },
@@ -585,15 +547,6 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
             unterzeile = PlaetzeLogik.blattUnterzeile(b.platzName, b.tag),
             schliessen = schliessen,
         )
-
-        // Nur wer fuer mehr als sich selbst buchen kann, sieht die Wahl.
-        if (m.personen.size > 1) {
-            FuerWahl("Buchen für", m, fuer) { neu ->
-                fuer = neu
-                // Wer bucht, spielt ohnehin mit; als Mitspieler weist ihn die Datenbank ab.
-                mitglieder = mitglieder - neu
-            }
-        }
 
         Column {
             AbschnittKopf("Beginn", modifier = Modifier.padding(bottom = 12.dp))
@@ -621,16 +574,14 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
 
         // Sich selbst mitzunehmen weist die Datenbank ab - der Bucher zaehlt ohnehin mit.
         Mitspieler(
-            kopf = Kopfchip(Initialen.von(ich), fuerName ?: "Du", gelb = true),
-            verzeichnis = m.verzeichnis.filter { it.id != (fuerPerson?.id ?: m.meineId) },
+            bucher = null,
+            verzeichnis = m.verzeichnis.filter { it.id != m.meineId },
             mitglieder = mitglieder,
             gaeste = gaeste,
             maxWeitere = maxWeitere,
             umfang = info?.let(Platzplan::otherPlayersLabel) ?: "",
             gastgebuehrCents = m.gastgebuehr,
-            zeilen = false,
             fokusAnfrage = fokusAnfrage,
-            kreise = true,
             aendern = { neueMitglieder, neueGaeste ->
                 mitglieder = neueMitglieder
                 gaeste = neueGaeste
@@ -648,24 +599,6 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
                 AbschnittKopf("Platzwart")
                 SperrenKarte { sperrOffen = true }
             }
-        }
-    }
-}
-
-/**
- * "Buchen fuer" und "Mitspielen fuer": eine Kapsel je Person, die eigene als
- * "Ich" zuerst (Entscheidung 13.12.2026). Ist das Kontingent der gewaehlten
- * Person ausgeschoepft, steht es darunter; die Datenbank weist ohnehin ab.
- */
-@Composable
-private fun FuerWahl(titel: String, m: PlaetzeModell, wert: String?, wahl: (String) -> Unit) {
-    Column {
-        AbschnittKopf(titel, modifier = Modifier.padding(bottom = 12.dp))
-        Segmente(titel, m.personen.map { Segment(it.id, m.fuerText(it)) }, wert ?: "", wahl)
-        val gewaehlt = m.personen.firstOrNull { it.id == wert }
-        val k = gewaehlt?.let { m.kontingente[it.id] }
-        if (gewaehlt != null && k != null && PlaetzeLogik.kontingentAus(k)) {
-            Box(Modifier.padding(top = 8.dp)) { Fussnote(PlaetzeLogik.kontingentVonText(m.fuerText(gewaehlt))) }
         }
     }
 }
@@ -909,21 +842,13 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
     // Einmal beim Oeffnen: die Uhr soll nicht unter dem Finger Knoepfe wegnehmen.
     val jetzt = remember { m.uhr() }
 
-    // Das Spiel eines Kindes: sein Name statt "Du", Aktionen mit seinem Kopf (PlaetzeModell.fuerVon).
-    val kind = m.fuerJe[b.belegungId]
-    val v = Verwalten(b, m.darfPlaetze, jetzt, fuerName = kind?.vorname)
-    // "Mitspielen fuer": wer noch nicht dabei ist; vorbelegt mit der eigenen Person.
-    var mitFuer by remember { mutableStateOf(m.personen.firstOrNull()?.id) }
+    val v = Verwalten(b, m.darfPlaetze, jetzt)
     val art = m.arten.firstOrNull { it.schluessel == b.artSchluessel }
     val maxWeitere = maxOf((art?.maxSpieler ?: 4) - 1, 0)
     val geaendert = mitglieder.sorted() != vorher.sorted() || gaeste.sorted() != vorherGaeste.sorted()
     val bucher = Kopfchip(
         Initialen.ausName(b.bucherName),
-        when {
-            b.istEigene == true && kind != null -> kind.vorname
-            b.istEigene == true -> "Du"
-            else -> b.bucherName ?: "Bucher"
-        },
+        if (b.istEigene == true) "Du" else (b.bucherName ?: "Bucher"),
         gelb = b.istEigene == true,
     )
 
@@ -953,9 +878,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                     GrossKnopf("Sperrung bearbeiten", gesperrt = m.laeuft) { bearbeitenOffen = true }
                 }
                 if (v.kannMitspielen) {
-                    val mitPerson = m.personen.firstOrNull { it.id == mitFuer }
-                    val text = if (mitPerson == null || mitPerson.id == m.meineId) "Mitspielen" else "${mitPerson.vorname} spielt mit"
-                    GrossKnopf(if (m.laeuft) "Wird eingetragen …" else text, gesperrt = m.laeuft) { m.beitreten(b.belegungId, mitPerson?.id) }
+                    GrossKnopf(if (m.laeuft) "Wird eingetragen …" else "Mitspielen", gesperrt = m.laeuft) { m.beitreten(b.belegungId) }
                     Fussnote("Hier fehlt noch jemand. Ein Tipp genügt.")
                 }
                 if (speichernOffen && !stornoOffen) {
@@ -996,8 +919,8 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
         // Wie im Entwurf: die Marke ueber der Zeit, die Zeit gross, darunter Platz und Tag.
         val marke: (@Composable () -> Unit)? = when {
             // Gelb heisst "deins"; hellblau: hier wird noch jemand gesucht.
-            b.istEigene == true && !v.nurStorno -> { { DeinMarker(kind?.let { "Spiel von ${it.vorname}" } ?: "Dein Spiel") } }
-            b.binDabei == true -> { { DeinMarker(kind?.let { "${it.vorname} ist dabei" } ?: "Du bist dabei") } }
+            b.istEigene == true && !v.nurStorno -> { { DeinMarker("Dein Spiel") } }
+            b.binDabei == true -> { { DeinMarker("Du bist dabei") } }
             Verwalten.suchtText(b) != null -> { { MarkeKlein("Mitspieler gesucht") } }
             else -> null
         }
@@ -1011,20 +934,15 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
             if (v.laeuftSchon) Leise("Die Spielzeit läuft bereits – Änderungen nur mit Platzrechten.")
         }
 
-        if (v.kannMitspielen && m.personen.size > 1) {
-            FuerWahl("Mitspielen für", m, mitFuer) { mitFuer = it }
-        }
-
         if (!v.nurStorno && v.darfVerwalten) {
             Mitspieler(
-                kopf = bucher,
+                bucher = bucher,
                 verzeichnis = m.verzeichnis.filter { it.id != b.bucherId },
                 mitglieder = mitglieder,
                 gaeste = gaeste,
                 maxWeitere = maxWeitere,
                 umfang = art?.let { Platzplan.otherPlayersLabel(it.info) } ?: "",
                 gastgebuehrCents = m.gastgebuehr,
-                zeilen = true,
                 aendern = { neueMitglieder, neueGaeste ->
                     mitglieder = neueMitglieder
                     gaeste = neueGaeste
@@ -1048,9 +966,8 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     for (n in leute) {
-                        // Gelb: man selbst ("Du") oder das Kind, fuer das man hier handelt (seine Initialen).
-                        val du = b.istEigene == true && (if (kind == null) n == bucher.name else n == b.bucherName)
-                        SpielerKreis(if (du) KreisArt.DU else KreisArt.ANDERE, if (du && kind == null) "" else Initialen.ausName(n), n.substringBefore(" "))
+                        val du = b.istEigene == true && n == b.bucherName
+                        SpielerKreis(if (du) KreisArt.DU else KreisArt.ANDERE, if (du) "" else Initialen.ausName(n), n.substringBefore(" "))
                     }
                     repeat(maxOf(b.frei ?: 0, 0)) { SpielerKreis(KreisArt.FREI, name = "frei") }
                 }

@@ -9,11 +9,6 @@
  *
  * Ein ViewModel je Tab-Eintrag: Beim Wechsel zwischen den Tabs bleiben Tag,
  * Ansicht und Plan stehen.
- *
- * Ohne Umschalter (Entscheidung 13.12.2026): wer fuer wen bucht, waehlt das
- * Blatt ("Buchen fuer", vorbelegt mit der eigenen Person). Der Plan zeigt die
- * Spiele der Kinder wie eigene, mit ihrem Namen (IchLogik.kreisSicht); jede
- * Aktion an so einem Spiel laeuft mit dem Kopf des Kindes (fuerVon).
  */
 
 package de.tcmuckensturm.app.bildschirme.plaetze
@@ -27,14 +22,12 @@ import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.daten.Buchungsart
 import de.tcmuckensturm.app.daten.Buchungsregeln
 import de.tcmuckensturm.app.daten.Kontingent
-import de.tcmuckensturm.kern.Ich
-import de.tcmuckensturm.kern.IchLogik
-import de.tcmuckensturm.kern.IchPerson
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Mitglied
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.daten.PlatzQuelle
 import de.tcmuckensturm.app.daten.TagesBelegung
+import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
@@ -115,26 +108,8 @@ class PlaetzeModell(
         private set
     var darfPlaetze by mutableStateOf(false)
         private set
-    /** Die eigene Person ("Du"); fuer die Spiele der Kinder steht ihr Name in fuerJe. */
+    /** Die eigene Person ("Du"). */
     var meineId by mutableStateOf<String?>(null)
-        private set
-    var ich by mutableStateOf<Ich?>(null)
-        private set
-
-    /** Wer buchen kann, die eigene Person zuerst (IchLogik.buchbarePersonen). */
-    var personen by mutableStateOf<List<IchPerson>>(emptyList())
-        private set
-
-    /** Aus wessen Sicht der Tagesplan geladen ist: vorbelegtePerson, sonst niemand. */
-    var planPersonId by mutableStateOf<String?>(null)
-        private set
-
-    /** Kontingent je buchbarer Person. */
-    var kontingente by mutableStateOf<Map<String, Kontingent>>(emptyMap())
-        private set
-
-    /** Spiele, an denen ein Kind beteiligt ist und man selbst nicht: fuer wen man dort handelt. */
-    var fuerJe by mutableStateOf<Map<String, IchLogik.FuerPerson>>(emptyMap())
         private set
 
     var fenster by mutableStateOf<Fenster?>(null)
@@ -183,43 +158,30 @@ class PlaetzeModell(
         if (!still) laedt = true
         try {
             coroutineScope {
-                // Erst ich(): davon haengt ab, aus wessen Sicht geladen wird (Plan,
-                // Plaetze, Regeln, Arten und Verzeichnis verlangen eine Mitgliedschaft)
-                // und wessen Kontingent zaehlt.
-                val i = quelle.ich()
-                val buchbar = i?.let(IchLogik::buchbarePersonen).orEmpty()
-                val planPerson = i?.let(IchLogik::vorbelegtePerson)
-                val selbst = i?.person?.id
-                val planFuer = planPerson?.id?.takeIf { it != selbst }
-                val p = async { quelle.plaetze(planFuer) }
-                val e = async { quelle.buchungsregeln(planFuer) }
-                val a = async { quelle.buchungsarten(planFuer) }
-                val ba = async { quelle.blockungsarten(planFuer) }
-                val v = async { quelle.verzeichnis(planFuer) }
-                val b = async { quelle.tagesplan(tag, planFuer) }
-                val k = buchbar.map { person -> person.id to async { quelle.kontingent(person.id.takeIf { it != selbst }) } }
-                val werte = listOf(p, b, e, a, ba, v).map { it.await() }
-                val kont = k.associate { (id, d) -> id to d.await() }
+                val i = async { quelle.ich() }
+                val p = async { quelle.plaetze() }
+                val e = async { quelle.buchungsregeln() }
+                val a = async { quelle.buchungsarten() }
+                val ba = async { quelle.blockungsarten() }
+                val v = async { quelle.verzeichnis() }
+                val b = async { quelle.tagesplan(tag) }
+                val k = async { quelle.kontingent() }
+                val werte = listOf(p, b, e, a, ba, v, k, i).map { it.await() }
                 // Inzwischen auf einen anderen Tag gewechselt: diese Antwort gilt nicht mehr.
                 if (tag != datum) return@coroutineScope
+                val ich = werte[7] as Ich
                 @Suppress("UNCHECKED_CAST")
                 run {
                     plaetze = werte[0] as List<AktiverPlatz>
+                    belegung = werte[1] as List<TagesBelegung>
                     einstellungen = werte[2] as Buchungsregeln?
                     arten = werte[3] as List<Buchungsart>
                     blockungsarten = werte[4] as List<Buchungsart>
                     verzeichnis = werte[5] as List<Mitglied>
-                    ich = i
-                    personen = buchbar
-                    planPersonId = planPerson?.id
-                    kontingente = kont
-                    kontingent = planPerson?.let { kont[it.id] } ?: Kontingent.LEER
-                    val kreis = kreisPlan(i, werte[1] as List<TagesBelegung>)
-                    belegung = kreis.first
-                    fuerJe = kreis.second
+                    kontingent = werte[6] as Kontingent
                 }
-                darfPlaetze = ich?.platzRechte == true
-                meineId = selbst
+                darfPlaetze = ich.platzRechte
+                meineId = ich.person?.id
                 geladenFuer = tag
                 ladeFehler = null
             }
@@ -290,27 +252,11 @@ class PlaetzeModell(
 
     fun oeffnebar(b: TagesBelegung): Boolean = PlaetzeLogik.oeffnebar(b, darfPlaetze)
 
-    /** Ausgeschoepft erst, wenn niemand mehr buchen kann, fuer den man bucht. */
-    val kontingentAus: Boolean
-        get() = if (personen.isEmpty()) {
-            PlaetzeLogik.kontingentAus(kontingent)
-        } else {
-            personen.all { PlaetzeLogik.kontingentAus(kontingente[it.id] ?: Kontingent.LEER) }
-        }
-
-    /** Fuer wen man an einer Belegung handelt: das Kind aus fuerJe, sonst man selbst (null). */
-    fun fuerVon(belegungId: String): String? = fuerJe[belegungId]?.personId
-
-    /** "Ich" oder der Vorname, wie unter "Buchen fuer". */
-    fun fuerText(person: IchPerson): String = ich?.let { IchLogik.fuerText(it, person) } ?: person.vorname
-
-    /** Vorname der Person, deren Kontingent oben steht, wenn man es nicht selbst ist. */
-    val kontingentVon: String?
-        get() = personen.firstOrNull { it.id == planPersonId }?.takeIf { it.id != meineId }?.vorname
+    val kontingentAus: Boolean get() = PlaetzeLogik.kontingentAus(kontingent)
 
     fun buchenAuf(platz: AktiverPlatz, minute: Int) {
         if (kontingentAus) {
-            meldung = Hinweis(ok = false, text = PlaetzeLogik.kontingentAusText(kontingentVon))
+            meldung = Hinweis(ok = false, text = PlaetzeLogik.KONTINGENT_AUS_TEXT)
             return
         }
         val stunde = PlaetzeLogik.stunde(minute, oeffnung, anzeige)
@@ -397,19 +343,17 @@ class PlaetzeModell(
         gaeste: List<String>,
         sucht: Boolean,
         filter: Suchfilter = Suchfilter.OFFEN,
-        fuer: String? = null,
     ) {
         val beginn = Zeit.berlinTime(tag, start)
-        val kopf = fuer?.takeIf { it != meineId }
         aktion(Markierung.Stelle(courtId, beginn)) {
-            quelle.bucheplatz(courtId, beginn, typ, mitglieder, gaeste, sucht, filter, kopf)
+            quelle.bucheplatz(courtId, beginn, typ, mitglieder, gaeste, sucht, filter)
         }
     }
 
     fun speichern(id: String, mitglieder: List<String>, gaeste: List<String>) =
-        aktion(Markierung.Buchung(id)) { quelle.aendereMitspieler(id, mitglieder, gaeste, fuerVon(id)) }
+        aktion(Markierung.Buchung(id)) { quelle.aendereMitspieler(id, mitglieder, gaeste) }
 
-    fun stornieren(id: String, grund: String) = aktion { quelle.storniereBuchung(id, grund, fuerVon(id)) }
+    fun stornieren(id: String, grund: String) = aktion { quelle.storniereBuchung(id, grund) }
 
     fun terminAbsagen(id: String, grund: String) = aktion { quelle.sageSerienterminAb(id, grund) }
 
@@ -417,11 +361,9 @@ class PlaetzeModell(
 
     /** Suche an/aus oder - mit nurFilter - nur den Filter einer laufenden Suche aendern. */
     fun ausschreiben(id: String, gesucht: Boolean, filter: Suchfilter = Suchfilter.OFFEN, nurFilter: Boolean = false) =
-        aktion(Markierung.Buchung(id)) { quelle.sucheMitspieler(id, gesucht, filter, nurFilter, fuerVon(id)) }
+        aktion(Markierung.Buchung(id)) { quelle.sucheMitspieler(id, gesucht, filter, nurFilter) }
 
-    /** Mitspielen, fuer sich oder (Mitspielen fuer) ein Kind. */
-    fun beitreten(id: String, fuer: String? = null) =
-        aktion(Markierung.Buchung(id)) { quelle.spieleMit(id, fuer?.takeIf { it != meineId }) }
+    fun beitreten(id: String) = aktion(Markierung.Buchung(id)) { quelle.spieleMit(id) }
 
     fun umsetzen(id: String, courtId: String, tag: String, minute: Int, grund: String) =
         aktion(Markierung.Buchung(id)) { quelle.setzeUm(id, courtId, tag, minute, grund) }
@@ -483,25 +425,5 @@ class PlaetzeModell(
     }
 
     /** Belegung eines anderen Tages, fuer das Umsetzen dorthin. */
-    suspend fun tagesplan(tag: String): List<TagesBelegung> =
-        quelle.tagesplan(tag, planPersonId?.takeIf { it != meineId })
-
-    companion object {
-        /**
-         * Der Plan aus Sicht des Kreises: ist_eigene und bin_dabei aus kreisSicht
-         * (tagesplan rechnet sie nur fuer eine Person), dazu je Spiel eines
-         * Kindes, fuer wen man dort handelt.
-         */
-        fun kreisPlan(ich: Ich?, plan: List<TagesBelegung>): Pair<List<TagesBelegung>, Map<String, IchLogik.FuerPerson>> {
-            if (ich == null) return plan to emptyMap()
-            val fuer = mutableMapOf<String, IchLogik.FuerPerson>()
-            val neu = plan.map { b ->
-                if (b.sorte != "buchung") return@map b
-                val sicht = IchLogik.kreisSicht(ich, b.bucherId, b.spielerIds)
-                sicht.fuer?.let { fuer[b.belegungId] = it }
-                b.copy(istEigene = sicht.istEigene, binDabei = sicht.binDabei)
-            }
-            return neu to fuer
-        }
-    }
+    suspend fun tagesplan(tag: String): List<TagesBelegung> = quelle.tagesplan(tag)
 }

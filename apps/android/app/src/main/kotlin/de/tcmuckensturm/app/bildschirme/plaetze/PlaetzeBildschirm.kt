@@ -67,16 +67,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
-import de.tcmuckensturm.app.daten.Handeln
-import de.tcmuckensturm.app.daten.MeineBuchung
-import de.tcmuckensturm.app.daten.OffenesSpiel
-import de.tcmuckensturm.kern.Ich
-import de.tcmuckensturm.kern.IchLogik
-import de.tcmuckensturm.kern.IchPerson
-import io.github.jan.supabase.SupabaseClient
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -123,54 +113,25 @@ import kotlinx.coroutines.delay
 fun PlaetzeBildschirm() {
     val sitzung = LocalSitzung.current
     val client = sitzung.client
-    val handeln = sitzung.handeln
-    // Ohne Umschalter (Entscheidung 13.12.2026): fuer wen gebucht wird, waehlt das
-    // Blatt; die Wahl im Konto wirkt hier nicht. Kein Hinweis "Du handelst fuer …".
-    val m = viewModel { PlaetzeModell(quelle = Platzdaten(client, handeln)) }
-    val spiele = viewModel { SpieleModell(SpieleDaten(client, Platzdaten(client, handeln))) }
-    val ich by handeln.ich.collectAsState()
+    val m = viewModel { PlaetzeModell(quelle = Platzdaten(client)) }
+    val spiele = viewModel { SpieleModell(SpieleDaten(Startdaten(client), Platzdaten(client))) }
+    val ich by sitzung.ich.collectAsState()
     PlaetzeInhalt(
         m,
         spiele,
         glocke = { Glocke() },
-        mitglied = ich?.let { IchLogik.buchbarePersonen(it).isNotEmpty() },
+        mitglied = ich?.mitglied,
         nurMitglieder = { NurFuerMitglieder(it) },
     )
 }
 
-/**
- * Die Spiele aus Startdaten (meine_buchungen, offene_spiele) und Platzdaten
- * (buchung_mitspielen). Die Termine kommen aus dem ganzen Kreis, je Person
- * mit ihrem Kopf; die offenen Spiele aus Sicht der vorbelegten Person.
- */
-private class SpieleDaten(private val client: SupabaseClient, private val plaetze: Platzdaten) : SpieleQuelle {
-    private suspend fun handeln(ich: Ich, person: IchPerson): Handeln =
-        if (person.id == ich.person?.id) Handeln.OHNE else Handeln.fest(ich, person.id)
+/** Die Spiele aus Startdaten (meine_buchungen, offene_spiele) und Platzdaten (buchung_mitspielen). */
+private class SpieleDaten(private val start: Startdaten, private val plaetze: Platzdaten) : SpieleQuelle {
+    override suspend fun meineBuchungen() = start.meineBuchungen()
 
-    override suspend fun meineBuchungen(): List<MeineBuchung> {
-        val ich = plaetze.ich() ?: return Startdaten(client).meineBuchungen()
-        val kreis = IchLogik.buchbarePersonen(ich)
-        if (kreis.isEmpty()) return Startdaten(client).meineBuchungen()
-        val je = coroutineScope {
-            kreis.map { p -> async { p to Startdaten(client, handeln(ich, p)).meineBuchungen() } }.awaitAll()
-        }
-        return SpieleLogik.kreisTermine(ich.person?.id, je)
-    }
+    override suspend fun offeneSpiele() = start.offeneSpiele()
 
-    override suspend fun offeneSpiele(): List<OffenesSpiel> {
-        val ich = plaetze.ich()
-        val person = ich?.let(IchLogik::vorbelegtePerson) ?: return Startdaten(client).offeneSpiele()
-        return Startdaten(client, handeln(ich, person)).offeneSpiele()
-    }
-
-    override suspend fun spieleMit(bookingId: String, fuer: String?) = plaetze.spieleMit(bookingId, fuer)
-
-    override suspend fun personen(): List<FuerKnopf> {
-        val ich = plaetze.ich() ?: return emptyList()
-        return IchLogik.buchbarePersonen(ich).map {
-            FuerKnopf(if (it.id == ich.person?.id) null else it.id, IchLogik.fuerText(ich, it))
-        }
-    }
+    override suspend fun spieleMit(bookingId: String) = plaetze.spieleMit(bookingId)
 }
 
 /** Eine Snackbar mit Haken oder Warnung. */
@@ -194,8 +155,6 @@ fun PlaetzeInhalt(
     glocke: @Composable () -> Unit = {},
     /** Das Modell der Karte eines eigenen Termins; die Tests reichen es herein, um sie zu pruefen. */
     karteVonAussen: PlaetzeModell? = null,
-    /** "Du handelst für …" mit "Zurück zu mir". */
-    hinweis: @Composable () -> Unit = {},
     /** false: kein Mitglied, statt Belegung und Spielen der Weg zum Antrag. null: noch unbekannt. */
     mitglied: Boolean? = null,
     nurMitglieder: @Composable (String) -> Unit = { NurFuerMitgliederAnsicht(it, null) {} },
@@ -294,7 +253,6 @@ fun PlaetzeInhalt(
                         "Plätze",
                         unterzeile = if (m.geladenFuer != null) PlaetzeLogik.kopfzeile(m.plaetze.size, m.oeffnung, m.schluss) else null,
                     ) { glocke() }
-                    hinweis()
                     if (spiele != null && !keinMitglied) {
                         ReiterWahl(
                             PlaetzeSicht.entries.map { it to it.label },
@@ -355,7 +313,7 @@ private fun Belegung(m: PlaetzeModell, rollen: ScrollState, rasterOben: (Int) ->
             CircularProgressIndicator(color = f.muted)
         }
     } else if (m.geladenFuer != null) {
-        PlaetzeLogik.kontingentText(m.kontingent, m.kontingentVon)?.let { Text(it, style = Entwurf.subheadline, color = f.ink2) }
+        PlaetzeLogik.kontingentText(m.kontingent)?.let { Text(it, style = Entwurf.subheadline, color = f.ink2) }
         RasterLegende()
         Box(
             Modifier.onGloballyPositioned {

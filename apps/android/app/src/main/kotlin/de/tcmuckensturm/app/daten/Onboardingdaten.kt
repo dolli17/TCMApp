@@ -3,12 +3,11 @@
  *
  * Wie Daten/Onboardingdaten.swift der iOS-App und apps/web/src/app/onboarding:
  * Welche Schritte es gibt, was Pflicht und was erledigt ist, sagt
- * mein_onboarding() (fuer die gewaehlte Person; ein Elternteil richtet so
- * auch das Konto seines Kindes ein). Die Werte der Formulare kommen aus
- * mein_profil, meine_zustimmungen und meine_merkmale. Gespeichert wird je
- * Schritt: onboarding_stammdaten_speichern, rechtstexte_zustimmen,
- * person_aendern (Notfallkontakt, Tennis), mandat_erteilen (ohne Kopf),
- * merkmal_setzen/entfernen, onboarding_abschliessen. Die Datenbank prueft
+ * mein_onboarding(). Die Werte der Formulare kommen aus mein_profil,
+ * meine_zustimmungen und meine_merkmale. Gespeichert wird je Schritt:
+ * onboarding_stammdaten_speichern, rechtstexte_zustimmen, person_aendern
+ * (Notfallkontakt, Tennis), mandat_erteilen, merkmal_setzen/entfernen,
+ * onboarding_abschliessen. Die Datenbank prueft
  * alles selbst; vorher prueft die App nur memberProfileSchema
  * (kern/Profil.kt), damit der Satz am Feld steht.
  *
@@ -25,7 +24,6 @@ import de.tcmuckensturm.kern.OnboardingSchritt
 import de.tcmuckensturm.kern.OnboardingSchrittKey
 import de.tcmuckensturm.kern.Profil
 import io.github.jan.supabase.SupabaseClient
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.SerialName
@@ -99,9 +97,9 @@ data class Abschluss(val ergebnis: Ergebnis)
 
 // ---- Laden und Speichern ----------------------------------------------------
 
-class Onboardingdaten(private val client: SupabaseClient, private val handeln: Handeln = Handeln.OHNE) {
-    private val rpc = Rpc(client, handeln)
-    private val konto = Kontodaten(client, handeln)
+class Onboardingdaten(client: SupabaseClient) {
+    private val rpc = Rpc(client)
+    private val konto = Kontodaten(client)
 
     private suspend fun schreiben(erfolg: String, name: String, parameter: JsonObject = JsonObject(emptyMap())): Ergebnis =
         when (val e = rpc.schreiben(name, parameter)) {
@@ -136,26 +134,15 @@ class Onboardingdaten(private val client: SupabaseClient, private val handeln: H
     }
 
     /**
-     * TCM-111: Wartet das angemeldete Kind auf sein Elternteil? Nur gefragt,
-     * wenn es darauf ankommt (minderjaehrig, offen). Die angemeldete Person
-     * kommt aus ich() (Handeln, sonst neu gelesen). Die Einstellung
+     * TCM-111: Wartet das angemeldete Kind auf sein Elternteil?
+     * mein_onboarding liefert immer die angemeldete Person. Die Einstellung
      * minderjaehrige.erlaubt lesen die Apps nicht: Sie greifen auf keine
      * Tabelle direkt zu (app-api.json), und eine RPC dafuer gibt es nicht.
      * Sie gilt deshalb als leer, wie in private.darf_selbst ohne Eintrag und
      * wie im Web, wenn die Zeile nicht lesbar ist.
      */
-    private suspend fun wartetAufElternteil(o: MeinOnboarding): Boolean {
-        if (!o.minderjaehrig || o.abgeschlossenAm != null) return false
-        val angemeldet = handeln.ich.value?.person?.id ?: try {
-            Zugangsdaten(client).ich().person?.id
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            // Ohne ich() der Assistent wie bisher; die Datenbank prueft ohnehin.
-            null
-        }
-        return Onboarding.wartetAufElternteil(o, angemeldet, erlaubt = emptyList())
-    }
+    private fun wartetAufElternteil(o: MeinOnboarding): Boolean =
+        Onboarding.wartetAufElternteil(o, o.personId, erlaubt = emptyList())
 
     /**
      * Stammdaten speichern und bestaetigen (onboarding_stammdaten_speichern).

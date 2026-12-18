@@ -142,8 +142,8 @@ interface OnboardingAktionen {
 
 /** Im Betrieb: Onboardingdaten, Merkmale ueber Kontodaten, das Passwort ueber die Sitzung. */
 class SitzungsOnboarding(private val sitzung: Sitzung) : OnboardingAktionen {
-    private val daten = Onboardingdaten(sitzung.client, sitzung.handeln)
-    private val konto = Kontodaten(sitzung.client, sitzung.handeln)
+    private val daten = Onboardingdaten(sitzung.client)
+    private val konto = Kontodaten(sitzung.client)
 
     override suspend fun laden() = daten.laden()
     override suspend fun schliesseAb() = daten.schliesseAb()
@@ -297,12 +297,6 @@ class OnboardingModell(
             }
         }
     }
-
-    /** Der Umschalter hat gewechselt: das Onboarding der anderen Person von vorn. */
-    fun personGewechselt() {
-        _stand.update { OnboardingStand() }
-        erstesLaden()
-    }
 }
 
 /** Was jeder Schritt braucht (SchrittEigenschaften in onboarding.tsx). */
@@ -330,7 +324,6 @@ fun OnboardingBildschirm() {
     val stand by modell.stand.collectAsStateWithLifecycle()
 
     LaunchedEffect(Unit) { modell.starten() }
-    LaunchedEffect(sitzung) { sitzung.handeln.wechsel.collect { modell.personGewechselt() } }
 
     OnboardingAnsicht(
         stand = stand,
@@ -362,8 +355,6 @@ fun OnboardingAnsicht(
     /** Weg von der Seite "freigeschaltet"; null heisst: der naechste Schritt. */
     gefeiert: (OnboardingSchrittKey?) -> Unit = {},
     verlassen: () -> Unit = {},
-    /** "Du handelst für …" mit "Zurück zu mir"; in den Screenshot-Tests leer. */
-    hinweisZeile: @Composable () -> Unit = {},
     /** "Noch einmal prüfen", wenn ein Kind auf sein Elternteil wartet (TCM-111). */
     pruefen: () -> Unit = {},
 ) {
@@ -423,7 +414,6 @@ fun OnboardingAnsicht(
                     style = Entwurf.schrift(16.sp).copy(lineHeight = 22.sp),
                     color = TcmTheme.farben.ink2,
                 )
-                hinweisZeile()
                 stand.hinweis?.let { Hinweis(it.meldung, ok = it.ok) }
                 // Je Schritt ein frisches Formular.
                 key(aktuell) {

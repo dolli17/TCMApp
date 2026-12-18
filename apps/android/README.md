@@ -65,7 +65,6 @@ apps/android/
 
 - **Sitzungsspeicher:** JSON, AES-256-GCM-verschlüsselt mit Android-Keystore-Schlüssel (`tcm-sitzung`) in DataStore (`allowBackup=false`). In Robolectric-Tests läuft ein Software-Schlüssel.
 - **Widgets:** Lesen einen lokalen `WidgetSchnappschuss` (`noBackupFilesDir`, ohne Bankdaten/fremde Namen) und aktualisieren sich per WorkManager (`tcm-widgets`) über den gemeinsamen `supabase-kt`-Client.
-- **Vertragsprüfung:** `KopfTest` prüft `x-tcm-person` direkt gegen `docs/native/app-api.json`.
 
 ## Offene Punkte
 

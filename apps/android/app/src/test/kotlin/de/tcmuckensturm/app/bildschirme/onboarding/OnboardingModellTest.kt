@@ -159,22 +159,9 @@ class OnboardingModellTest {
         assertEquals(OnboardingSchrittKey.EINWILLIGUNGEN, m.stand.value.schritt)
     }
 
-    /** Der Umschalter hat gewechselt: das Onboarding der anderen Person von vorn. */
-    @Test
-    fun personGewechseltLaedtNeu() = runTest {
-        val e = Ersatz(listOf(start, OnboardingBeispiel.erwachsen))
-        val m = modell(e)
-        m.zurueck(OnboardingSchrittKey.TENNIS)
-        m.personGewechselt()
-        assertEquals(OnboardingLaden.Da(OnboardingBeispiel.erwachsen), m.stand.value.laden)
-        assertEquals(null, m.stand.value.schritt)
-        assertFalse(m.stand.value.freigeschaltet)
-        assertEquals(2, e.geladen)
-    }
-
     /**
-     * N-e (Teil 22): Seit Teil 21 (S8) liefert die Datenbank fuer vertretene und
-     * minderjaehrige Personen keinen Schritt `mandat`. Die Liste laeuft ohne ihn
+     * N-e (Teil 22): Seit Teil 21 (S8) liefert die Datenbank fuer minderjaehrige
+     * Personen keinen Schritt `mandat`. Die Liste laeuft ohne ihn
      * sauber durch: nach dem Notfallkontakt wird abgeschlossen, dann die freiwilligen Schritte.
      */
     @Test

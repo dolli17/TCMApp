@@ -176,7 +176,7 @@ fun IdeenAnsicht(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    ZurueckZeile("Konto", zurueck)
+                    ZurueckZeile(zurueck)
                     SeitenKopf(IdeenLogik.TITEL, unterzeile = IdeenLogik.UNTERZEILE, rechts = { glocke() })
                 }
                 ReiterWahl(

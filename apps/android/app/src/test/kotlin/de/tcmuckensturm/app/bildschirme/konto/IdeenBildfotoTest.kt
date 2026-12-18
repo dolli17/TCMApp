@@ -179,7 +179,7 @@ class IdeenBildfotoTest {
     }
 
     @Composable
-    private fun Konto(eigenes: Boolean, wege: KontoWege = KontoWege(), fehlerMelden: () -> Unit = {}) = KontoAnsicht(
+    private fun Konto(wege: KontoWege, fehlerMelden: () -> Unit) = KontoAnsicht(
         zustand = KontoZustand(inhalt = KontoBeispiel.inhalt, laedt = false),
         erscheinungsbild = Erscheinungsbild.SYSTEM,
         datenschutz = "https://dev.tennisclub-muckensturm.de/datenschutz",
@@ -191,17 +191,16 @@ class IdeenBildfotoTest {
         abmelden = {},
         jetzt = KontoBeispiel.jetzt,
         wege = wege,
-        eigenes = eigenes,
         fehlerMelden = fehlerMelden,
     )
 
-    /** Gruppe "App" im eigenen Konto zwischen "Persönlich" und Datenschutz; "Ideen" fuehrt zur Liste, "Fehler melden" zum Blatt. */
+    /** Gruppe "App" im Konto zwischen "Persönlich" und Datenschutz; "Ideen" fuehrt zur Liste, "Fehler melden" zum Blatt. */
     @Test
     @Config(qualifiers = "w412dp-h2000dp-xxhdpi")
     fun kontoGruppeApp() {
         var ideen = 0
         var fehler = 0
-        compose.setContent { TcmTheme(dunkel = false) { Konto(eigenes = true, KontoWege(zuIdeen = { ideen++ }), { fehler++ }) } }
+        compose.setContent { TcmTheme(dunkel = false) { Konto(KontoWege(zuIdeen = { ideen++ })) { fehler++ } } }
         fun oben(text: String) = compose.onNode(hasText(text)).fetchSemanticsNode().boundsInRoot.top
         val reihe = listOf("PERSÖNLICH", "APP", "Datenschutz").map(::oben)
         assertEquals(reihe.sorted(), reihe)
@@ -209,15 +208,5 @@ class IdeenBildfotoTest {
         compose.onNodeWithText("Fehler melden").performScrollTo().performClick()
         assertEquals(1, ideen)
         assertEquals(1, fehler)
-    }
-
-    /** Im Konto einer Familienperson gibt es die Gruppe nicht: Ideen und Fehler gelten fuer die angemeldete Person. */
-    @Test
-    @Config(qualifiers = "w412dp-h2000dp-xxhdpi")
-    fun kontoFamilieOhneApp() {
-        compose.setContent { TcmTheme(dunkel = false) { Konto(eigenes = false) } }
-        compose.onNode(hasText("APP")).assertDoesNotExist()
-        compose.onNodeWithText("Fehler melden").assertDoesNotExist()
-        compose.onNodeWithText("Ideen").assertDoesNotExist()
     }
 }

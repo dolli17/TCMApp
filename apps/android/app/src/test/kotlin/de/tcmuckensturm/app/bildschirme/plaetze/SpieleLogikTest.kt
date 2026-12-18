@@ -29,13 +29,14 @@ class SpieleLogikTest {
     @Test
     fun deineTermine() {
         assertEquals(listOf("b1", "b2"), SpieleLogik.termine(termine, jetzt).map { it.belegungId })
-        assertEquals(setOf("b1"), SpieleLogik.eigene(termine))
         assertEquals("1 Buchung", SpieleLogik.terminZaehler(1))
         assertEquals("2 Buchungen", SpieleLogik.terminZaehler(2))
         assertEquals("Platz 3 · Einzel", SpieleLogik.terminTitel(termine[0]))
         assertEquals("mit Erika Muster", SpieleLogik.terminZeile(termine[0]))
         assertEquals("nur du", SpieleLogik.terminZeile(termine[0].copy(spieler = listOf("Max Muster"))))
         assertEquals("du bist eingetragen · gebucht von Jonas Weber", SpieleLogik.terminZeile(termine[1]))
+        assertEquals("Dein Spiel", SpieleLogik.terminMarker(termine[0]))
+        assertEquals("Du bist dabei", SpieleLogik.terminMarker(termine[1]))
         assertEquals("Heute, 17:00 – 18:00, Platz 3 · Einzel, mit Erika Muster", SpieleLogik.terminLabel(termine[0], jetzt))
     }
 
@@ -52,15 +53,32 @@ class SpieleLogikTest {
         val o = offen[0]
         assertEquals("Doppel · 1 von 3 dabei", SpieleLogik.besetzung(o))
         assertEquals("Platz 2 · Doppel · 1 von 3 dabei", SpieleLogik.ortUndBesetzung(o))
-        assertEquals("Erika Muster sucht 2 Mitspieler", SpieleLogik.offenesSpielText(o, emptySet()).kopf)
-        assertEquals("Du suchst 2 Mitspieler", SpieleLogik.offenesSpielText(o, setOf("o1")).kopf)
-        assertTrue(SpieleLogik.darfMitspielen(o, emptySet(), jetzt))
+        assertEquals("Erika Muster sucht 2 Mitspieler", SpieleLogik.offenesSpielText(o).kopf)
+        assertEquals("Du suchst 2 Mitspieler", SpieleLogik.offenesSpielText(o.copy(istEigene = true)).kopf)
+        assertTrue(SpieleLogik.darfMitspielen(o, jetzt))
+        // Das eigene offene Spiel traegt "Dein Spiel" (ist_eigene), auch wenn bin_dabei fehlt.
+        assertEquals("Dein Spiel", SpieleLogik.offenMarker(o.copy(istEigene = true, binDabei = false)))
+        assertEquals("Du bist dabei", SpieleLogik.offenMarker(o.copy(binDabei = true)))
+        assertNull(SpieleLogik.offenMarker(o))
         // Nicht beim eigenen, schon besetzten oder begonnenen Spiel
-        assertFalse(SpieleLogik.darfMitspielen(o, setOf("o1"), jetzt))
-        assertFalse(SpieleLogik.darfMitspielen(o.copy(frei = 0), emptySet(), jetzt))
-        assertFalse(SpieleLogik.darfMitspielen(offen[1], emptySet(), jetzt))
-        assertFalse(SpieleLogik.darfMitspielen(o, emptySet(), Zeit.datum("2026-09-28T16:00:00Z")!!))
+        assertFalse(SpieleLogik.darfMitspielen(o.copy(istEigene = true), jetzt))
+        assertFalse(SpieleLogik.darfMitspielen(o.copy(frei = 0), jetzt))
+        assertFalse(SpieleLogik.darfMitspielen(offen[1], jetzt))
+        assertFalse(SpieleLogik.darfMitspielen(o, Zeit.datum("2026-09-28T16:00:00Z")!!))
         assertEquals("Mitspielen: Doppel Heute 18:00", SpieleLogik.mitspielenLabel(o, jetzt))
+    }
+
+    /** Laden beide Antworten nebeneinander, gilt, was meine_buchungen schon weiss. */
+    @Test
+    fun abgleichMitMeinenBuchungen() {
+        val o = offen[0]
+        val (eigen, dabei, fremd) = SpieleLogik.abgleich(listOf(o.copy(belegungId = "b1"), o.copy(belegungId = "b2"), o), termine)
+        assertEquals("Dein Spiel", SpieleLogik.offenMarker(eigen))
+        assertEquals("Du suchst 2 Mitspieler", SpieleLogik.offenesSpielText(eigen).kopf)
+        assertFalse(SpieleLogik.darfMitspielen(eigen, jetzt))
+        assertEquals("Du bist dabei", SpieleLogik.offenMarker(dabei))
+        assertFalse(SpieleLogik.darfMitspielen(dabei, jetzt))
+        assertEquals(o, fremd)
     }
 
     @Test
@@ -123,70 +141,6 @@ class SpieleLogikTest {
         assertEquals("Erika und Jonas", SpieleLogik.aufzaehlung(listOf("Erika", "Jonas")))
         assertEquals("Erika, Jonas und Max", SpieleLogik.aufzaehlung(listOf("Erika", "Jonas", "Max")))
     }
-
-    // ---- Handeln ohne Umschalter (Entscheidung 13.12.2026) ----
-
-    private val ich = de.tcmuckensturm.kern.IchPerson("ich", "Lucas", "Beispiel", mitglied = true, art = "selbst")
-    private val kai = de.tcmuckensturm.kern.IchPerson("kai", "Kai", "Beispiel", mitglied = true, art = "vertretung")
-
-    private fun termin(id: String, beginn: String, bucher: Boolean) = de.tcmuckensturm.app.daten.MeineBuchung(
-        belegungId = id, beginn = beginn, ende = beginn, binBucher = bucher, bucherName = "Max", spieler = emptyList(),
-    )
-
-    @Test
-    fun kreisTermineEigeneSichtGehtVorKinderMitNamenNachBeginn() {
-        val gemeinsam = termin("g", "2026-10-30T10:00:00Z", bucher = true)
-        val kaiAllein = termin("k", "2026-10-29T10:00:00Z", bucher = false)
-        val liste = SpieleLogik.kreisTermine(
-            "ich",
-            listOf(kai to listOf(gemeinsam.copy(binBucher = false), kaiAllein), ich to listOf(gemeinsam)),
-        )
-        assertEquals(listOf("k", "g"), liste.map { it.belegungId })
-        assertEquals("Kai", liste[0].fuerName)
-        assertEquals("kai", liste[0].fuerId)
-        assertNull(liste[1].fuerName)
-        assertTrue(liste[1].binBucher == true)
-    }
-
-    @Test
-    fun terminMarkerUndZeileNennenDasKind() {
-        val k = termin("k", "2026-10-29T10:00:00Z", bucher = true).copy(fuerId = "kai", fuerName = "Kai")
-        assertEquals("Gebucht für Kai", SpieleLogik.terminMarker(k))
-        assertEquals("nur Kai", SpieleLogik.terminZeile(k))
-        val dabei = k.copy(binBucher = false)
-        assertEquals("Kai ist dabei", SpieleLogik.terminMarker(dabei))
-        assertEquals("Kai ist eingetragen · gebucht von Max", SpieleLogik.terminZeile(dabei))
-        assertEquals("Dein Spiel", SpieleLogik.terminMarker(k.copy(fuerId = null, fuerName = null)))
-    }
-
-    @Test
-    fun kreisOffeneMarkiertWerDabeiIst() {
-        val offen = listOf(
-            de.tcmuckensturm.app.daten.OffenesSpiel("a", "2026-10-29T10:00:00Z", "2026-10-29T11:00:00Z", binDabei = false),
-            de.tcmuckensturm.app.daten.OffenesSpiel("b", "2026-10-29T10:00:00Z", "2026-10-29T11:00:00Z", binDabei = true),
-            de.tcmuckensturm.app.daten.OffenesSpiel("c", "2026-10-29T10:00:00Z", "2026-10-29T11:00:00Z", binDabei = false),
-        )
-        val meine = listOf(
-            termin("a", "2026-10-29T10:00:00Z", bucher = false).copy(fuerId = "kai", fuerName = "Kai"),
-            termin("b", "2026-10-29T10:00:00Z", bucher = false),
-        )
-        val r = SpieleLogik.kreisOffene(offen, meine)
-        assertTrue(r[0].binDabei == true)
-        assertEquals("Kai", r[0].kindName)
-        assertTrue(r[1].binDabei == true)
-        assertNull(r[1].kindName)
-        assertFalse(r[2].binDabei == true)
-    }
-
-    @Test
-    fun mitspielenFuerEinKindGehtAnDieQuelle() = runTest {
-        val q = SpieleAttrappe()
-        val s = SpieleModell(q, uhr = { Beispiele.jetzt }, bereich = TestScope(testScheduler), live = false)
-        s.mitspielen(Beispiele.offen.first(), "kai")
-        advanceUntilIdle()
-        assertEquals(listOf("${Beispiele.offen.first().belegungId} für kai"), q.beigetreten)
-    }
-
 }
 
 /** Beispieldaten fuer die Spiele-Sicht; zaehlt, was gelesen und geschrieben wurde. */
@@ -203,9 +157,9 @@ class SpieleAttrappe(
 
     override suspend fun offeneSpiele() = offenFehler?.let { throw Meldung(it) } ?: Beispiele.offen
 
-    override suspend fun spieleMit(belegungId: String, fuer: String?): PlatzErgebnis {
+    override suspend fun spieleMit(belegungId: String): PlatzErgebnis {
         beitretenFehler?.let { return PlatzErgebnis(false, it) }
-        beigetreten += belegungId + (fuer?.let { " für $it" } ?: "")
+        beigetreten += belegungId
         return PlatzErgebnis(true, "Du spielst mit.")
     }
 }

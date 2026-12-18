@@ -14,14 +14,13 @@
 
 package de.tcmuckensturm.app.start
 
-import de.tcmuckensturm.app.daten.Handeln
-import de.tcmuckensturm.app.daten.HandelnSpeicher
 import de.tcmuckensturm.app.daten.Pushdaten
 import de.tcmuckensturm.app.daten.Zugangsdaten
 import de.tcmuckensturm.app.daten.authFehlerForm
 import de.tcmuckensturm.app.push.PushZentrale
 import de.tcmuckensturm.kern.Anmeldefehler
 import de.tcmuckensturm.kern.AuthFehlerForm
+import de.tcmuckensturm.kern.Ich
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.SignOutScope
@@ -61,13 +60,11 @@ class Sitzung(
     private val push: PushZentrale? = null,
     /** Nach jedem Abmelden: die Widgets vergessen alles (WidgetBruecke.vergessen). */
     private val nachAbmelden: suspend () -> Unit = {},
-    /** Wo die Wahl im Umschalter liegt (DataStore); null in Tests. */
-    handelnSpeicher: HandelnSpeicher? = null,
 ) {
-    /** Fuer wen gehandelt wird; die Bildschirme geben es an ihre Daten weiter (daten/Handeln.kt). */
-    val handeln = Handeln(handelnSpeicher).also { h ->
-        h.ichNeuLaden = { h.ichSetzen(Zugangsdaten(client).ichOderNull()) }
-    }
+    private val _ich = MutableStateFlow<Ich?>(null)
+
+    /** Die letzte Antwort von ich(); null vor dem ersten Laden und nach dem Abmelden. */
+    val ich: StateFlow<Ich?> = _ich.asStateFlow()
 
     private val _ziel = MutableStateFlow<StartZiel>(StartZiel.Laden)
     val ziel: StateFlow<StartZiel> = _ziel.asStateFlow()
@@ -101,7 +98,7 @@ class Sitzung(
                     } else {
                         runde += 1
                         _ziel.value = StartLogik.nachAbmelden(_ziel.value)
-                        handeln.abmelden()
+                        _ich.value = null
                         nachAbmelden()
                     }
                 }
@@ -120,7 +117,7 @@ class Sitzung(
         val meine = runde
         val ich = Zugangsdaten(client).ichOderNull()
         if (meine != runde) return
-        handeln.ichSetzen(ich)
+        _ich.value = ich
         val neu = StartLogik.ziel(angemeldet = true, ich = ich)
         _ziel.value = neu
         // Wie kein-zugang.tsx: abmelden, damit der naechste Start bei der Anmeldung beginnt.
@@ -289,7 +286,7 @@ class Sitzung(
      * Das Onboarding ist fertig (oder gar nicht noetig, etwa beim Kiosk): in
      * die Tabs. Vorher laedt die Sitzung ich() neu, denn mit dem Abschluss
      * aendert sich etwa `mitglied` - Plaetze und Getraenke lesen es aus
-     * `handeln.ich` (wie ladeIch() in iOS, TCM-114). Das Ziel entscheidet die
+     * `ich` (wie ladeIch() in iOS, TCM-114). Das Ziel entscheidet die
      * Antwort aber nicht: meldete sie das Onboarding noch als offen, pendelte
      * die Weiche sonst zwischen Onboarding und Tabs. Scheitert das Nachladen,
      * bleibt der bisherige Stand, und es geht trotzdem in die Tabs.
@@ -301,7 +298,7 @@ class Sitzung(
         scope.launch {
             val neu = Zugangsdaten(client).ichOderNull()
             if (meine != runde) return@launch
-            if (neu != null) handeln.ichSetzen(neu)
+            if (neu != null) _ich.value = neu
             _ziel.value = StartZiel.Tabs
         }
     }

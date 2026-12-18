@@ -243,8 +243,8 @@ fun KontoBlattInhalt(
     gespeichert: (String) -> Unit,
     geaendert: () -> Unit,
     erneut: () -> Unit,
-    /** Von der Bankseite zum Formular des Mandats; null im Konto einer anderen Person. */
-    zuMandat: (() -> Unit)? = null,
+    /** Von der Bankseite zum Formular des Mandats. */
+    zuMandat: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     var erledigt by remember { mutableStateOf(false) }
@@ -315,7 +315,7 @@ fun KontoBlattInhalt(
                 FormSeite(
                     titel,
                     grosserTitel = true,
-                    speichern = zuMandat?.takeIf { aktion?.knopf != null },
+                    speichern = zuMandat.takeIf { aktion?.knopf != null },
                     speichernText = aktion?.knopf ?: "",
                     zu = zu,
                 ) {
@@ -323,7 +323,7 @@ fun KontoBlattInhalt(
                     if (fehler != null) {
                         FehlerKarte(fehler, erneut = nochmal.aktion)
                     } else {
-                        Bank(inhalt?.mandat?.wert, if (zuMandat == null) KontoLogik.MANDAT_EIGENES else aktion?.text)
+                        Bank(inhalt?.mandat?.wert, aktion?.text)
                     }
                 }
             }

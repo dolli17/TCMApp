@@ -3,6 +3,7 @@ package de.tcmuckensturm.app.daten
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.runner.RunWith
 
@@ -20,6 +21,11 @@ abstract class ServerTest {
 
     @After
     fun schliessen() = runBlocking { client.close() }
+
+    /** Ein Konto ist eine Person: keine Anfrage traegt den Kopf x-tcm-person. */
+    @After
+    fun keinKopfFuerAndere() =
+        assertTrue(server.anfragen.none { a -> a.kopf.keys.any { it.equals("x-tcm-person", ignoreCase = true) } })
 
     /** Der Satz der Meldung, die ein lesender Aufruf wirft. */
     protected suspend fun meldung(aufruf: suspend () -> Any?): String {

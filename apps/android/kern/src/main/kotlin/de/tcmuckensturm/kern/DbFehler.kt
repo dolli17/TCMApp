@@ -77,20 +77,9 @@ object DbFehler {
     /** Satz der Datenbank, wenn der Platz zu der Zeit schon belegt ist. */
     const val PLATZ_BELEGT_TEXT = "Dieser Platz ist zu der Zeit bereits belegt."
 
-    /** Satz der Datenbank, wenn der Kopf x-tcm-person eine Person nennt, fuer die nicht gehandelt werden darf. */
-    const val HANDELN_ABGELEHNT_TEXT = "Für diese Person darfst du nicht handeln."
-
     /** War es ein Konflikt mit einer bestehenden Buchung? Dann laedt der Plan neu. */
     fun isSlotConflict(fehler: PostgresFehler?): Boolean =
         fehler != null && (fehler.code == "23P01" || fehler.message?.contains(PLATZ_BELEGT_TEXT) == true)
-
-    /**
-     * Hat die Datenbank das Handeln fuer die gewaehlte Person abgelehnt? Dann
-     * setzt die App den Umschalter auf die eigene Person zurueck. Genau der
-     * Satz: im Antrag steht derselbe mit einem Namen davor.
-     */
-    fun istHandelnAbgelehnt(fehler: PostgresFehler?): Boolean =
-        fehler != null && fehler.code == "42501" && fehler.message?.trim() == HANDELN_ABGELEHNT_TEXT
 
     fun translateDbError(fehler: PostgresFehler?): String {
         if (fehler == null) return "Unbekannter Fehler."

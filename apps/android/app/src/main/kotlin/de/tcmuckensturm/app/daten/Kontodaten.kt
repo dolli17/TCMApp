@@ -5,10 +5,9 @@
  * (docs/native/app-api.md, Abschnitt Konto): mein_profil und person_aendern
  * fuer Stammdaten, Notfallkontakt und Tennis; meine_merkmale,
  * merkmal_setzen/entfernen; mein_mandat, mandat_vorschau, mandat_erteilen, meine_forderungen, mein_beitrag,
- * meine_lastschriften; kinderzugang_pausieren (ohne Kopf); kuendigen, kuendigung_zuruecknehmen,
+ * meine_lastschriften; kuendigen, kuendigung_zuruecknehmen,
  * konto_loeschen_pruefen und konto_loeschen. Die jsonb-Antworten liest der
- * Kern (Profil, Abrechnung), ohne zu werfen. Den Kopf x-tcm-person setzt
- * Rpc, fuer mein_beitrag und meine_forderungen den aus abrechnungKopf.
+ * Kern (Profil, Abrechnung), ohne zu werfen.
  *
  * Lesende Aufrufe werfen den uebersetzten Satz als `Meldung`, schreibende
  * geben ein `Ergebnis` zurueck, dessen Meldung im Formular erscheint.
@@ -84,8 +83,8 @@ data class Ergebnis(
 
 // ---- Laden und Speichern ----------------------------------------------------
 
-class Kontodaten(private val client: SupabaseClient, handeln: Handeln = Handeln.OHNE) {
-    private val rpc = Rpc(client, handeln)
+class Kontodaten(client: SupabaseClient) {
+    private val rpc = Rpc(client)
 
     /** Schreibt und macht aus jedem Fehler die Meldung fuer das Formular. */
     private suspend fun schreiben(erfolg: String, name: String, parameter: JsonObject = JsonObject(emptyMap())): Ergebnis =
@@ -94,26 +93,20 @@ class Kontodaten(private val client: SupabaseClient, handeln: Handeln = Handeln.
             is Schreibergebnis.Fehler -> Ergebnis.fehler(e.meldung)
         }
 
-    /** mein_profil(); mit Kopf die vertretene Person. */
     suspend fun profil(): MeinProfil = Profil.meinProfilLesen(rpc.json("mein_profil"))
 
-    /** meine_forderungen() mit abrechnungKopf. */
     suspend fun forderungen(): List<ForderungZeile> = Abrechnung.meineForderungenLesen(rpc.json("meine_forderungen"))
 
-    /** mein_beitrag() mit abrechnungKopf. */
     suspend fun beitrag(): MeinBeitrag = Abrechnung.meinBeitragLesen(rpc.json("mein_beitrag"))
 
-    /** Das eigene Mandat; ohne Kopf (Kinder zahlen ueber das Mandat des Elternteils). */
     suspend fun mandat(): MeinMandat = Abrechnung.meinMandatLesen(rpc.json("mein_mandat"))
 
-    /** Was zum eigenen Mandat geht, mit dem Mandatstext; ohne Kopf. */
-    suspend fun mandatVorschau(): MandatVorschau = Onboarding.mandatVorschauLesen(Rpc(client, Handeln.OHNE).json("mandat_vorschau"))
+    /** Was zum eigenen Mandat geht, mit dem Mandatstext. */
+    suspend fun mandatVorschau(): MandatVorschau = Onboarding.mandatVorschauLesen(rpc.json("mandat_vorschau"))
 
     /**
      * Erteilt das SEPA-Mandat (mandat_erteilen), im Onboarding wie im Konto
-     * (TCM-123); ein bisheriges widerruft die Datenbank dabei. Laeuft ohne
-     * Kopf: es gilt immer fuer das angemeldete Konto, fuer Kinder zahlt der
-     * Elternteil.
+     * (TCM-123); ein bisheriges widerruft die Datenbank dabei.
      */
     suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean): Ergebnis {
         if (!bestaetigt) return Ergebnis.fehler("Bitte bestätige das Mandat ausdrücklich.")
@@ -178,26 +171,6 @@ class Kontodaten(private val client: SupabaseClient, handeln: Handeln = Handeln.
             buildJsonObject {
                 put("p_code", code)
                 option?.let { put("p_option", it) }
-            },
-        )
-
-    // ---- Zugang eines Kindes ---------------------------------------------------
-
-    /**
-     * Den Zugang eines vertretenen Kindes pausieren oder wieder freigeben
-     * (kinderzugang_pausieren, Teil 21, S2). Das Kind steht im Parameter; die
-     * Datenbank prueft ueber die Anmeldung (handelnde_person liest nur auth.uid),
-     * ob man fuer das Kind handeln darf. Der Kopf wirkt hier nicht, die RPC
-     * steht nicht in kopf.wirkt; deshalb ohne Kopf. Steht seit Teil 23 (Z-e)
-     * in app-api.json, ohne Kopf.
-     */
-    suspend fun zugangPausieren(personId: String, pausiert: Boolean, erfolg: String): Ergebnis =
-        schreiben(
-            erfolg,
-            "kinderzugang_pausieren",
-            buildJsonObject {
-                put("p_person_id", personId)
-                put("p_pausiert", pausiert)
             },
         )
 

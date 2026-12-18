@@ -2,10 +2,9 @@
  * Die Abrechnung im Konto: Forderungen, Lastschriften, Mandat und Beitrag
  *
  * Portierung der Leser aus packages/core/src/abrechnung.ts, wie
- * Kern/Abrechnung.swift der iOS-App. mein_beitrag und meine_forderungen
- * nehmen den Kopf aus IchLogik.abrechnungKopf, alle anderen handelnKopf bzw.
- * keinen. Eine gescheiterte Abfrage ist nicht "nichts offen" (B14): schlaegt
- * eine Quelle fehl, zeigt das Konto weder Anzahl noch Summe (TCM-42).
+ * Kern/Abrechnung.swift der iOS-App. Eine gescheiterte Abfrage ist nicht
+ * "nichts offen" (B14): schlaegt eine Quelle fehl, zeigt das Konto weder
+ * Anzahl noch Summe (TCM-42).
  */
 
 package de.tcmuckensturm.kern
@@ -114,9 +113,6 @@ sealed interface AbrechnungKurz {
 
     data class Stand(val posten: Int, val summeCents: Int, val zurueck: Int) : AbrechnungKurz
 }
-
-/** Die Forderungen einer Person, fuer die Abrechnung des Zahlers. */
-data class ForderungenEinerPerson(val personId: String, val person: String, val forderungen: List<ForderungZeile>)
 
 object Abrechnung {
     fun forderungZeileLesen(o: JsonObject) = ForderungZeile(
@@ -264,18 +260,5 @@ object Abrechnung {
         if (anzahl <= 0) return null
         val wer = if (anzahl == 1) "Eine Lastschrift kam zurück" else "$anzahl Lastschriften kamen zurück"
         return "$wer – die Beträge sind wieder offen. Bitte melde dich beim Verein, damit wir das klären können."
-    }
-
-    /** Nach Person gruppiert, die eigene zuerst (forderungenNachPerson). */
-    fun forderungenNachPerson(liste: List<ForderungZeile>, eigenePersonId: String? = null): List<ForderungenEinerPerson> {
-        val gruppen = linkedMapOf<String, ForderungenEinerPerson>()
-        for (f in liste) {
-            val g = gruppen[f.personId] ?: ForderungenEinerPerson(f.personId, f.person, emptyList())
-            gruppen[f.personId] = g.copy(forderungen = g.forderungen + f)
-        }
-        val alle = gruppen.values.toList()
-        fun istEigene(g: ForderungenEinerPerson) =
-            if (!eigenePersonId.isNullOrEmpty()) g.personId == eigenePersonId else g.forderungen.all { it.zahlt == null }
-        return alle.filter(::istEigene) + alle.filterNot(::istEigene)
     }
 }

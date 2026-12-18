@@ -100,9 +100,6 @@ object IchLogik {
         return listOf(selbst) + ich.personen.filter { it.art == "vertretung" && it.id != selbst.id }
     }
 
-    /** Die Vertretenen ohne die eigene Person (art = vertretung); nie Personen mit art = zahler. */
-    fun vertretenePersonen(ich: Ich): List<IchPerson> = handelbarePersonen(ich).drop(1)
-
     /** Personen, deren Abrechnung man als Zahler sieht, ohne fuer sie zu handeln. */
     fun zahlerPersonen(ich: Ich): List<IchPerson> = ich.personen.filter { it.art == "zahler" }
 
@@ -141,9 +138,6 @@ object IchLogik {
         if (ich.person != null && person.id == ich.person.id) return "Ich (${person.vorname})"
         return "${person.vorname} ${person.nachname}".trim()
     }
-
-    /** Gibt es mehr als die eigene Person? Dann zeigt das Konto den Umschalter. */
-    fun zeigtUmschalter(ich: Ich): Boolean = handelbarePersonen(ich).size > 1
 
     // ---- Buchen fuer (ohne Umschalter, Entscheidung 13.12.2026) ----
 

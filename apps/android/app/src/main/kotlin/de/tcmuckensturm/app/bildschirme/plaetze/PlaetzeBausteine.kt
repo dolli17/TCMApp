@@ -1,6 +1,6 @@
 /*
  * Bausteine des Tabs Plaetze: Farben einer Belegung, Legende, Knoepfe,
- * Segmente, Chips und Felder des Blatts
+ * Segmente und Felder des Blatts
  *
  * Wie die gleichnamigen Views in PlatzRaster.swift und Buchungsblatt.swift
  * der iOS-App. Ziele mindestens 48 dp hoch (Material, U18).
@@ -29,7 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -399,79 +398,6 @@ fun GesuchtKarte(an: Boolean, deaktiviert: Boolean = false, wechsel: (Boolean) -
             beschreibung = "Dein Spiel erscheint unter „Offene Spiele“. Wer mag, trägt sich selbst ein.",
             gesperrt = deaktiviert,
         )
-    }
-}
-
-/** Ein Mitspieler als Chip: Initialen im Kreis (ohne Buchstaben "?"), Name, optional ein X zum Entfernen. */
-@Composable
-fun Chip(
-    kuerzel: String,
-    name: String,
-    gelb: Boolean = false,
-    istGast: Boolean = false,
-    leer: Boolean = false,
-    weg: (() -> Unit)? = null,
-    wegLabel: String? = null,
-) {
-    val f = TcmTheme.farben
-    Row(
-        Modifier
-            .heightIn(min = 40.dp)
-            .then(
-                if (leer) {
-                    Modifier.gestrichelt(f.line2, 20.dp)
-                } else {
-                    Modifier.background(f.surf2, CircleShape).border(1.dp, f.line, CircleShape)
-                },
-            )
-            .padding(start = 4.dp, end = if (weg == null) 14.dp else 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            Modifier
-                .size(32.dp)
-                .background(
-                    when {
-                        leer -> Color.Transparent
-                        // Gelb heisst "du"; alle anderen hellblau, Gaeste neutral.
-                        gelb -> f.gold
-                        istGast -> f.surf3
-                        else -> f.blueSoft
-                    },
-                    CircleShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                kuerzel.ifEmpty { "?" },
-                style = TcmSchrift.display(Schrift.gewichtFett, Schrift.kicker),
-                color = when {
-                    gelb -> f.onGold
-                    istGast -> f.ink2
-                    else -> f.blueInk
-                },
-            )
-        }
-        Text(
-            name,
-            style = TcmSchrift.text(Schrift.gewichtHalbfett, 14.5.sp),
-            color = if (leer) f.muted else f.ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (weg != null) {
-            Box(
-                Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = weg)
-                    .semantics { contentDescription = wegLabel ?: "Entfernen" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Filled.Close, contentDescription = null, tint = f.ink2, modifier = Modifier.size(16.dp))
-            }
-        }
     }
 }
 

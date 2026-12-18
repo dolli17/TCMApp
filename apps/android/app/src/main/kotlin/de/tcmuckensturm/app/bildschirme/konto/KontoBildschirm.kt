@@ -6,14 +6,11 @@
  * "Abrechnung ansehen" (KontoSeite.ABRECHNUNG), die Karte "Persönlich"
  * (Meine Daten, Notfallkontakt, Tennis, Bankverbindung, Einstellungen),
  * Datenschutz und Impressum, Abmelden und abgesetzt die Kuendigung (fuer
- * Mitglieder) oder "Konto löschen" (ohne Mitgliedschaft). Im eigenen Konto
- * dazu die Gruppe "App" mit "Ideen" und "Fehler melden" (TCM-103).
+ * Mitglieder) oder "Konto löschen" (ohne Mitgliedschaft). Dazu die Gruppe
+ * "App" mit "Ideen" und "Fehler melden" (TCM-103).
  *
- * Ganz oben der Umschalter (Entscheidung von Lucas, 10.12.2026): wer fuer
- * Kinder oder andere handeln oder zahlen darf, waehlt hier die Person. Das
- * Konto zeigt dann deren Daten, die Abrechnung die des Zahlers
- * (abrechnungKopf), und darunter steht "Du handelst für …". Die Formulare sind eigene Seiten (KontoSeite.FORMULAR,
- * KontoBlaetter.kt); nur die Kuendigung bleibt ein Blatt.
+ * Die Formulare sind eigene Seiten (KontoSeite.FORMULAR, KontoBlaetter.kt);
+ * nur die Kuendigung bleibt ein Blatt.
  *
  * Jede Quelle laedt fuer sich: schlaegt eine fehl (etwa das Mandat), zeigt
  * nur ihr Abschnitt den Fehler, und der Rest der Seite bleibt gefuellt.
@@ -57,7 +54,6 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material3.Icon
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -106,7 +102,6 @@ import de.tcmuckensturm.app.bildschirme.Pille
 import de.tcmuckensturm.app.bildschirme.PillenTon
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
-import de.tcmuckensturm.app.bildschirme.SchalterZeile
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.SymbolZeile
 import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
@@ -122,7 +117,6 @@ import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Kontodaten
 import de.tcmuckensturm.app.daten.Ideendaten
 import de.tcmuckensturm.app.daten.RueckmeldungsArt
-import de.tcmuckensturm.app.daten.Handeln
 import de.tcmuckensturm.app.daten.Startdaten
 import de.tcmuckensturm.app.push.PushSchalter
 import de.tcmuckensturm.app.push.PushSchalterAnsicht
@@ -159,14 +153,13 @@ data class KontoZustand(
     val laedt: Boolean = true,
     /** Ziehen zum Aktualisieren oder "Erneut versuchen" laeuft. */
     val aktualisiert: Boolean = false,
-    /** "Zugang pausieren" laeuft: der Schalter zeigt schon den neuen Stand. */
-    val pausierenZiel: Boolean? = null,
 )
 
 class KontoModell(
     private val konto: Kontodaten,
     private val start: Startdaten,
-    private val handeln: Handeln = Handeln.OHNE,
+    /** Kennung der angemeldeten Person (ich().person.id); ohne Antwort leer. */
+    private val ichId: () -> String,
 ) : ViewModel() {
     private val _zustand = MutableStateFlow(KontoZustand())
     val zustand: StateFlow<KontoZustand> = _zustand.asStateFlow()
@@ -192,80 +185,32 @@ class KontoModell(
     fun laden(art: Art) {
         if (art == Art.NACHLADEN) _zustand.update { it.copy(aktualisiert = true) }
         viewModelScope.launch {
-            val neu = ladeFuerHandeln()
-            _zustand.update { KontoZustand(inhalt = neu, laedt = false, aktualisiert = false) }
-        }
-    }
-
-    /** Laedt fuer die Person, die gerade gewaehlt ist. */
-    private suspend fun ladeFuerHandeln(): KontoInhalt {
-        val eigene = handeln.ich.value?.person?.id
-        val abrechnung = handeln.abrechnungsPerson?.id
-        return lade(
-            konto,
-            start,
-            mitGetraenken = abrechnung == handeln.handelndePerson?.id,
-            abrechnungAndere = eigene != null && abrechnung != null && abrechnung != eigene,
-            kind = KontoLogik.kindFuerZugang(handeln.ich.value, handeln.handelndePerson),
-            ich = handeln.ich.value,
-        )
-    }
-
-    /**
-     * Schalter "Zugang pausieren" (Teil 21, S2/W2): nur fuer das gewaehlte
-     * vertretene Kind, nie fuer die eigene Person. Die Meldung zeigt die
-     * Seite; danach wird still nachgeladen, der Stand kommt aus mein_profil.
-     */
-    fun zugangPausieren(pausiert: Boolean) {
-        val kind = _zustand.value.inhalt?.kind
-        if (kind == null || kind.id == handeln.ich.value?.person?.id) {
-            melden(KontoLogik.NUR_VERTRETENES_KIND)
-            return
-        }
-        if (_zustand.value.pausierenZiel != null) return
-        _zustand.update { it.copy(pausierenZiel = pausiert) }
-        viewModelScope.launch {
-            val e = konto.zugangPausieren(kind.id, pausiert, KontoLogik.pausierenMeldung(kind.vorname, pausiert))
-            melden(e.meldung)
-            val neu = ladeFuerHandeln()
+            val neu = lade(konto, start, ichId())
             _zustand.update { KontoZustand(inhalt = neu, laedt = false, aktualisiert = false) }
         }
     }
 
     companion object {
-        /**
-         * @param mitGetraenken Die Getraenke liest meine_entnahmen nur fuer die
-         * handelnde Person. Ist die Abrechnung einer Person gewaehlt, fuer die
-         * man nur zahlt, fehlen sie (wie im Web).
-         */
-        suspend fun lade(
-            k: Kontodaten,
-            s: Startdaten,
-            mitGetraenken: Boolean = true,
-            abrechnungAndere: Boolean = false,
-            kind: de.tcmuckensturm.kern.IchPerson? = null,
-            ich: de.tcmuckensturm.kern.Ich? = null,
-        ): KontoInhalt = coroutineScope {
+        suspend fun lade(k: Kontodaten, s: Startdaten, ichId: String): KontoInhalt = coroutineScope {
             val profil = async { Abschnitt.von { k.profil() } }
             val forderungen = async { Abschnitt.von { k.forderungen() } }
-            val getraenke = async { Abschnitt.von { if (mitGetraenken) s.eigeneGetraenke() else emptyList() } }
+            val getraenke = async { Abschnitt.von { s.eigeneGetraenke() } }
             val dienst = async { Abschnitt.von { s.arbeitsdienst() } }
             val mandat = async { Abschnitt.von { k.mandat() } }
             val merkmale = async { Abschnitt.von { k.merkmale() } }
             val beitrag = async { Abschnitt.von<de.tcmuckensturm.kern.MeinBeitrag?> { k.beitrag() } }
             val vorschau = async { Abschnitt.von<de.tcmuckensturm.kern.MandatVorschau?> { k.mandatVorschau() } }
+            val p = profil.await()
             KontoInhalt(
-                profil = profil.await(),
+                profil = p,
                 forderungen = forderungen.await(),
                 getraenke = getraenke.await(),
                 dienst = dienst.await(),
                 mandat = mandat.await(),
                 merkmale = merkmale.await(),
                 beitrag = beitrag.await(),
-                abrechnungAndere = abrechnungAndere,
-                kind = kind,
-                ichId = ich?.person?.id ?: "",
-                ichMinderjaehrig = ich?.personen.orEmpty().any { it.art == "selbst" && it.minderjaehrig },
+                // mein_profil ist immer die eigene Person: falls ich() noch fehlt
+                ichId = ichId.ifEmpty { p.wert?.id.orEmpty() },
                 vorschau = vorschau.await(),
             )
         }
@@ -286,16 +231,11 @@ class KontoWege(
     val zuAbrechnung: () -> Unit = {},
     val zuFormular: (KontoBlatt) -> Unit = {},
     val zurueck: () -> Unit = {},
-    /** Das eigene Mandat hinzufuegen oder wechseln, auch aus dem Konto eines Kindes (TCM-123). */
+    /** Das Mandat hinzufuegen oder wechseln (TCM-123). */
     val zuMandat: () -> Unit = {},
-    /** Konto „Familie“: das Konto einer anderen Person oeffnen. */
-    val zuFamilie: (FamilienEintrag) -> Unit = {},
     /** Gruppe "App": die Liste der Ideen (TCM-103). */
     val zuIdeen: () -> Unit = {},
 )
-
-/** Die Wahl einer Seite unter Konto „Familie“: fest fuer die Person, ohne Speicher. */
-class FamilienWahl(val handeln: Handeln) : androidx.lifecycle.ViewModel()
 
 @Composable
 fun KontoBildschirm(
@@ -305,51 +245,19 @@ fun KontoBildschirm(
     modellOwner: ViewModelStoreOwner? = null,
     /** Nur mit KontoSeite.FORMULAR: welches Formular. */
     formular: KontoBlatt? = null,
-    /** Konto „Familie“: die Kennung der Person, deren Konto gezeigt wird; null fuer das eigene. */
-    familie: String? = null,
 ) {
     val sitzung = LocalSitzung.current
-    // Konto „Familie“: erst mit ich(), und nur fuer eine Person, die dort steht.
-    // Sonst zurueck aufs eigene Konto, nie still die eigenen Daten unter
-    // „Konto von Kai“ (wie lib/person.ts familienPerson im Web).
-    if (familie != null) {
-        val ichJetzt by sitzung.handeln.ich.collectAsStateWithLifecycle()
-        val i = ichJetzt
-        val erlaubt = i != null && FamilienLogik.eintraege(i).any { it.id == familie }
-        LaunchedEffect(i, erlaubt) { if (i != null && !erlaubt) wege.zurueck() }
-        if (!erlaubt) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (i == null) CircularProgressIndicator(color = TcmTheme.farben.muted)
-            }
-            return
-        }
-    }
-    // Das eigene Konto handelt ohne Kopf (sitzung.handeln hat keine Wahl mehr),
-    // eine Seite der Familie fest fuer ihre Person (Handeln.fest).
-    val handeln: Handeln = if (familie == null) {
-        sitzung.handeln
-    } else {
-        // ich() einmal beim Anlegen des Modells, nicht in der Komposition.
-        val init: () -> FamilienWahl = {
-            val ich = sitzung.handeln.ich.value
-            FamilienWahl(if (ich == null) Handeln() else kotlinx.coroutines.runBlocking { Handeln.fest(ich, familie) })
-        }
-        (if (modellOwner == null) viewModel(key = "familie-$familie") { init() } else viewModel(modellOwner, key = "familie-$familie") { init() }).handeln
-    }
-    if (familie != null) {
-        // Lehnt die Datenbank den Kopf ab (Vertretung beendet), faellt die Wahl
-        // auf einen selbst zurueck: dann zurueck, statt die eigenen Daten zu zeigen.
-        val gewaehlt by handeln.gewaehlt.collectAsStateWithLifecycle()
-        LaunchedEffect(gewaehlt) { if (gewaehlt != familie) wege.zurueck() }
-    }
     val context = LocalContext.current
     val links = LocalUriHandler.current
     val scope = rememberCoroutineScope()
-    val kontodaten = remember(sitzung, handeln) { Kontodaten(sitzung.client, handeln) }
-    val init: () -> KontoModell = { KontoModell(kontodaten, Startdaten(sitzung.client, handeln), handeln) }
+    val kontodaten = remember(sitzung) { Kontodaten(sitzung.client) }
+    val init: () -> KontoModell = {
+        KontoModell(kontodaten, Startdaten(sitzung.client)) { sitzung.ich.value?.person?.id ?: "" }
+    }
     val modell = if (modellOwner == null) viewModel { init() } else viewModel(modellOwner) { init() }
     val zustand by modell.zustand.collectAsStateWithLifecycle()
     val meldung by modell.meldung.collectAsStateWithLifecycle()
+    val ich by sitzung.ich.collectAsStateWithLifecycle()
     val speicher = remember { ErscheinungsbildSpeicher.fuer(context) }
     val erscheinungsbild by speicher.wahl.collectAsStateWithLifecycle(Erscheinungsbild.SYSTEM)
     val snackbar = remember { SnackbarHostState() }
@@ -380,7 +288,7 @@ fun KontoBildschirm(
                 },
                 geaendert = { modell.laden(KontoModell.Art.STILL) },
                 erneut = { modell.laden(KontoModell.Art.NACHLADEN) },
-                zuMandat = if (familie == null) wege.zuMandat else null,
+                zuMandat = wege.zuMandat,
             )
         } else {
             TennisAktualisieren(
@@ -402,14 +310,7 @@ fun KontoBildschirm(
                     push = { PushSchalter(beschreibung = PUSH_BESCHREIBUNG) },
                     seite = seite,
                     wege = wege,
-                    kopf = { if (familie != null) ZurueckZeile("Mein Konto", wege.zurueck) },
-                    familie = if (familie == null) FamilienLogik.eintraege(sitzung.handeln.ich.collectAsStateWithLifecycle().value) else emptyList(),
-                    eigenes = familie == null,
-                    abrechnungTitel = FamilienLogik.abrechnungTitel(
-                        familie?.let { id -> FamilienLogik.eintraege(sitzung.handeln.ich.collectAsStateWithLifecycle().value).firstOrNull { it.id == id } },
-                    ),
-                    mitglied = handeln.handelndePerson?.mitglied ?: true,
-                    zugangPausieren = modell::zugangPausieren,
+                    mitglied = ich?.mitglied ?: true,
                     fehlerMelden = { fehlerMelden = true },
                 )
             }
@@ -431,7 +332,7 @@ fun KontoBildschirm(
         )
     }
 
-    // "Fehler melden" (TCM-103): immer als die angemeldete Person, ohne Kopf (Ideendaten).
+    // "Fehler melden" (TCM-103).
     if (fehlerMelden) {
         val ideendaten = remember(sitzung) { Ideendaten(sitzung.client, BuildConfig.VERSION_NAME) }
         EinreichenBlatt(
@@ -479,19 +380,9 @@ fun KontoAnsicht(
     jetzt: Instant = Instant.now(),
     seite: KontoSeite = KontoSeite.START,
     wege: KontoWege = KontoWege(),
-    /** Links neben der Glocke: auf dem Konto einer anderen Person der Weg zurueck. */
-    kopf: @Composable () -> Unit = {},
-    /** Konto „Familie“: die anderen Personen, je eine Zeile (wege.zuFamilie). */
-    familie: List<FamilienEintrag> = emptyList(),
-    /** Das eigene Konto: nur hier „Abmelden“. */
-    eigenes: Boolean = true,
-    /** Der grosse Titel der Abrechnung (FamilienLogik.abrechnungTitel). */
-    abrechnungTitel: String = "Abrechnung",
     /** Mitglied: unten "Mitgliedschaft kündigen", sonst "Konto löschen". */
     mitglied: Boolean = true,
-    /** Schalter "Zugang pausieren" fuer das gewaehlte Kind. */
-    zugangPausieren: (Boolean) -> Unit = {},
-    /** Gruppe "App": "Fehler melden" oeffnet das Blatt (nur im eigenen Konto). */
+    /** Gruppe "App": "Fehler melden" oeffnet das Blatt. */
     fehlerMelden: () -> Unit = {},
 ) {
     val f = TcmTheme.farben
@@ -516,10 +407,7 @@ fun KontoAnsicht(
                 KontoSeite.START -> {
                     // Die Glocke steht wie auf allen Tabs oben rechts, der Name gleich darunter.
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { kopf() }
-                            glocke()
-                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { glocke() }
                         if (d != null) Profilkopf(d.profil, nochmal) { oeffnen(KontoBlatt.DATEN) }
                     }
                     if (d == null) {
@@ -527,10 +415,7 @@ fun KontoAnsicht(
                     } else {
                         AbrechnungKurz(d.forderungen, d.getraenke, nochmal, wege.zuAbrechnung, KontoLogik.ohneMandat(d), wege.zuMandat)
                         Persoenlich(d, oeffnen, wege.zuEinstellungen)
-                        ZugangKind(d, zustand.pausierenZiel, zugangPausieren)
-                        if (familie.isNotEmpty()) Familie(familie, wege.zuFamilie)
-                        // Ideen und Fehler gelten fuer die angemeldete Person, nie im Konto von Kai.
-                        if (eigenes) AppGruppe(wege.zuIdeen, fehlerMelden)
+                        AppGruppe(wege.zuIdeen, fehlerMelden)
                         // Datenschutz und Impressum liegen im Web; ohne Basisadresse (lokal) fehlen die Zeilen.
                         if (datenschutz != null && impressum != null) {
                             Karte {
@@ -539,10 +424,8 @@ fun KontoAnsicht(
                                 SymbolZeile(Icons.Outlined.Info, "Impressum", ende = ZeilenEnde.EXTERN) { link(impressum) }
                             }
                         }
-                        if (eigenes) {
-                            Karte {
-                                SymbolZeile(Symbol.abmelden, "Abmelden", farbe = f.redInk, ende = ZeilenEnde.KEINS, aktion = abmelden)
-                            }
+                        Karte {
+                            SymbolZeile(Symbol.abmelden, "Abmelden", farbe = f.redInk, ende = ZeilenEnde.KEINS, aktion = abmelden)
                         }
                         // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
                         Text(
@@ -560,7 +443,7 @@ fun KontoAnsicht(
                     }
                 }
                 KontoSeite.EINSTELLUNGEN -> Einstellungen(d, erscheinungsbild, oeffnen, erscheinungsbildWaehlen, push)
-                KontoSeite.ABRECHNUNG -> if (d == null) Ladekreis() else Abrechnung(d.forderungen, d.getraenke, nochmal, jetzt, KontoLogik.sepaText(d.abrechnungAndere, d.mandat, d.beitrag), KontoLogik.abrechnungFuss(d.abrechnungAndere, d.mandat), abrechnungTitel, KontoLogik.ohneMandat(d), wege.zuMandat)
+                KontoSeite.ABRECHNUNG -> if (d == null) Ladekreis() else Abrechnung(d.forderungen, d.getraenke, d.ichId, nochmal, jetzt, KontoLogik.sepaText(d.mandat), KontoLogik.abrechnungFuss(d.mandat), KontoLogik.ohneMandat(d), wege.zuMandat)
                 KontoSeite.FORMULAR -> {}
             }
         }
@@ -804,22 +687,6 @@ private fun Persoenlich(d: KontoInhalt, oeffnen: (KontoBlatt) -> Unit, zuEinstel
     }
 }
 
-// ---- Familie ------------------------------------------------------------------
-
-/** Konto „Familie“: je Person eine Zeile, sie fuehrt zu ihrem Konto. */
-@Composable
-private fun Familie(eintraege: List<FamilienEintrag>, zu: (FamilienEintrag) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        KleinKopf("Familie")
-        Karte {
-            eintraege.forEachIndexed { i, e ->
-                if (i > 0) Trennlinie(52.dp)
-                SymbolZeile(Symbol.person, e.name, neben = if (e.nurAbrechnung) "Nur Abrechnung" else null) { zu(e) }
-            }
-        }
-    }
-}
-
 // ---- Meldung -----------------------------------------------------------------
 
 /**
@@ -855,11 +722,11 @@ private fun AppGruppe(zuIdeen: () -> Unit, fehlerMelden: () -> Unit) {
     }
 }
 
-/** „‹ Mein Konto“ oben auf dem Konto einer anderen Person. */
+/** „‹ Konto“ oben auf einer Unterseite (Ideen). */
 @Composable
-internal fun ZurueckZeile(text: String, aktion: () -> Unit) {
+internal fun ZurueckZeile(aktion: () -> Unit) {
     Text(
-        "‹ $text",
+        "‹ Konto",
         style = Entwurf.headline,
         color = TcmTheme.farben.blueInk,
         modifier = Modifier
@@ -867,34 +734,6 @@ internal fun ZurueckZeile(text: String, aktion: () -> Unit) {
             .clickable(role = Role.Button, onClick = aktion)
             .padding(vertical = 8.dp),
     )
-}
-
-// ---- Zugang des Kindes ------------------------------------------------------
-
-/**
- * Ist ein vertretenes Kind gewaehlt, das einen eigenen Zugang hat: der
- * Schalter "Zugang pausieren" (Teil 21, W2), wie ZugangPausieren.tsx im Web.
- * Der Stand kommt aus mein_profil.zugang_pausiert_am.
- */
-@Composable
-private fun ZugangKind(d: KontoInhalt, ziel: Boolean?, umschalten: (Boolean) -> Unit) {
-    val kind = d.kind ?: return
-    val p = d.profil.wert ?: return
-    if (!p.hatZugang) return
-    val pausiert = ziel ?: (p.zugangPausiertAm != null)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        KleinKopf(KontoLogik.zugangTitel(kind.vorname))
-        Karte {
-            SchalterZeile(
-                KontoLogik.ZUGANG_PAUSIEREN,
-                pausiert,
-                umschalten,
-                erste = true,
-                beschreibung = KontoLogik.pausierenBeschreibung(kind.vorname, pausiert),
-                laeuft = ziel != null,
-            )
-        }
-    }
 }
 
 // ---- Einstellungen ----------------------------------------------------------
@@ -1001,13 +840,13 @@ private fun androidx.compose.foundation.layout.RowScope.VorschauSeite(dunkel: Bo
 private fun Abrechnung(
     forderungen: Abschnitt<List<ForderungZeile>>,
     getraenke: Abschnitt<List<EigenesGetraenk>>,
+    ichId: String,
     erneut: Erneut,
     jetzt: Instant,
     /** Die Zeile unter "SEPA-Lastschrift" (KontoLogik.sepaText); null ohne Karte. */
     sepa: String? = null,
     /** Der Satz unter den Posten (KontoLogik.abrechnungFuss). */
     fuss: String,
-    titel: String = "Abrechnung",
     ohneMandat: MandatHinweis? = null,
     zuMandat: () -> Unit = {},
 ) {
@@ -1015,15 +854,14 @@ private fun Abrechnung(
     val fehler = forderungen.fehler ?: getraenke.fehler
     val offen = KontoLogik.offen(forderungen.wert.orEmpty())
     val zurueck = KontoLogik.zurueck(offen) > 0
-    // Zahlt man fuer andere, steht bei jedem Posten, wen er betrifft.
-    val mitPerson = offen.map { it.personId }.distinct().size > 1
+    val mitPerson = KontoLogik.mitPerson(offen, ichId)
     // Die Getraenke des laufenden Monats sind noch keine Forderung - sie stehen trotzdem da.
     val laufend = Startseite.sumOpenDrinks(getraenke.wert.orEmpty())
     val summe = KontoLogik.summe(offen, laufend)
     val posten = KontoLogik.posten(offen, laufend)
 
     Text(
-        titel,
+        "Abrechnung",
         style = Entwurf.schrift(36.sp, FontWeight.ExtraBold, (-0.8).sp),
         color = f.ink,
         modifier = Modifier.padding(horizontal = 4.dp).semantics { heading() },
@@ -1099,7 +937,7 @@ private fun Abrechnung(
     }
 }
 
-/** "SEPA-Lastschrift" mit dem Stand des Mandats, wie .abr-mandat im Web; ohne Weg zu fremden Bankdaten. */
+/** "SEPA-Lastschrift" mit dem Stand des Mandats, wie .abr-mandat im Web. */
 @Composable
 private fun SepaKarte(text: String) {
     val f = TcmTheme.farben

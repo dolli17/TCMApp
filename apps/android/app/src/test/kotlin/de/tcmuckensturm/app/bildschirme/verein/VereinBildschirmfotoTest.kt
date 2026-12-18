@@ -11,8 +11,6 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.performClick
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.daten.ArbeitsdienstZeile
@@ -70,32 +68,6 @@ class VereinBildschirmfotoTest {
         kopf = { VereinKopf(VereinReiter.GETRAENKE, Beispiele.name, {}) { GlockeKnopf(2) {} } },
         aktionen = GetraenkeAktionen(),
     )
-
-    /** „Für“ (VereinFuer): ein Elternteil traegt Getraenke fuer Kai ein; Knopf und Kopf nennen ihn. */
-    @Test
-    fun getraenkeFuerKai() {
-        val kai = de.tcmuckensturm.kern.IchPerson("kai", "Kai", "Beispiel", minderjaehrig = true, mitglied = true, art = "vertretung")
-        val handeln = de.tcmuckensturm.app.daten.Handeln()
-        kotlinx.coroutines.runBlocking {
-            handeln.ichSetzen(de.tcmuckensturm.app.daten.testIch(weitere = listOf(kai)))
-            handeln.waehlen("kai")
-        }
-        foto("verein-getraenke-fuer-kai", dunkel = false) {
-            androidx.compose.runtime.CompositionLocalProvider(LocalFuerName provides "Kai") {
-                GetraenkeSeite(
-                    stand = GetraenkeStand(inhalt = GetraenkeInhalt(Beispiele.karte, Beispiele.buchungen), laedt = false),
-                    korb = mapOf("apfelschorle" to 1),
-                    jetzt = Beispiele.jetzt,
-                    kopf = {
-                        VereinKopf(VereinReiter.GETRAENKE, Beispiele.name, {}) { GlockeKnopf(2) {} }
-                        VereinFuer(handeln, androidx.compose.ui.Modifier.padding(top = 12.dp))
-                    },
-                    aktionen = GetraenkeAktionen(),
-                )
-            }
-        }
-        compose.onNodeWithText("Für Kai eintragen").assertExists()
-    }
 
     @Test
     fun getraenkeHell() = foto("verein-getraenke-hell", dunkel = false) { Getraenke(mapOf("bier" to 2, "apfelschorle" to 1)) }
