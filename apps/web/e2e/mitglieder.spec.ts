@@ -218,11 +218,15 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(page.locator(".akte-kopf .rueck-kreis")).toHaveAccessibleName("Zurück zu Mitglieder");
   });
 
-  test("die Akte eines Kindes nennt, wer es vertritt", async ({ page }) => {
+  // TCM-129: Jede Person zahlt selbst, auch ein Kind; die Akte nennt keinen Zahler.
+  test("die Akte eines Kindes zeigt sein eigenes Mandat und keinen Zahler", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await anmelden(page, NUTZER.admin);
     await page.goto(`/admin/mitglieder/${PERSON_ID.kind}`);
-    await expect(page.getByRole("region", { name: "Person", exact: true })).toContainText("Eva Elternteil");
+    await expect(page.getByRole("region", { name: "Person", exact: true })).toContainText("Geburtstag");
+    await expect(page.getByRole("region", { name: "Person", exact: true })).not.toContainText("zahlt");
+    await expect(page.getByText("SEPA-Mandat gültig")).toBeVisible();
+    await expect(page.getByText(/Es zahlt/)).toHaveCount(0);
   });
 
   test("eine Notiz steht danach im Verlauf und lässt sich löschen", async ({ page }) => {
