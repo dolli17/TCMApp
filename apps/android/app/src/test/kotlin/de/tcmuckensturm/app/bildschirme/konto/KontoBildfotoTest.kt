@@ -41,7 +41,6 @@ import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.MeinMandat
 import de.tcmuckensturm.kern.MeineMitgliedschaft
 import de.tcmuckensturm.kern.MeinProfil
-import de.tcmuckensturm.kern.ZahltFuer
 import java.time.Instant
 import org.junit.Rule
 import org.junit.Test
@@ -60,7 +59,7 @@ object KontoBeispiel {
     )
 
     private fun forderung(id: String, art: String, bezeichnung: String, zeitraum: String?, betrag: Int, stand: String, einzug: String? = null) =
-        ForderungZeile(id, "anna", "Anna", art, zeitraum, bezeichnung, betrag, "2026-11-02", stand, null, einzug, null)
+        ForderungZeile(id, "anna", "Anna", art, zeitraum, bezeichnung, betrag, "2026-11-02", stand, null, einzug)
 
     val inhalt = KontoInhalt(
         profil = Abschnitt.Wert(profil),
@@ -82,13 +81,11 @@ object KontoBeispiel {
         mandat = Abschnitt.Wert(
             MeinMandat(
                 mandat = Mandat("m1", "TCM-0042", "2024-03-01", "aktiv", null, "Anna Meier", "Volksbank Backnang", "4321"),
-                zahltFuer = listOf(ZahltFuer("lena", "Lena", "Meier")),
             ),
         ),
-        ichId = "anna",
         vorschau = Abschnitt.Wert(
             MandatVorschau(
-                true, "TC Muckensturm e. V.", "DE98ZZZ09999999999", "Anna Meier", true,
+                true, "TC Muckensturm e. V.", "DE98ZZZ09999999999", "Anna Meier",
                 "SEPA-Lastschriftmandat\n\nIch ermächtige den TC Muckensturm e. V., Zahlungen von meinem Konto mittels Lastschrift einzuziehen.",
             ),
         ),

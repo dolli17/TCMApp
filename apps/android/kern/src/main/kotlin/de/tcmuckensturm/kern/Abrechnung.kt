@@ -29,11 +29,9 @@ data class ForderungZeile(
     val stornoGrund: String?,
     /** Einzugstag der laufenden Lastschrift, sonst null */
     val einzugstag: String?,
-    /** Name des Zahlers, wenn nicht die Person selbst zahlt */
-    val zahlt: String?,
 )
 
-data class LastschriftPosten(val bezeichnung: String, val betragCent: Int, val vorname: String)
+data class LastschriftPosten(val bezeichnung: String, val betragCent: Int)
 
 data class MeineLastschrift(
     val id: String,
@@ -58,8 +56,6 @@ data class Mandat(
     val ibanEnde: String?,
 )
 
-data class ZahltFuer(val id: String, val vorname: String, val nachname: String)
-
 /** Was schon in einer Bankdatei steckt oder bei der Bank liegt: Ein Wechsel des Mandats aendert es nicht mehr (TCM-123). */
 data class LaufendeLastschrift(val einzugstag: String, val betragCent: Int, val mandatId: String, val ibanEnde: String?)
 
@@ -67,7 +63,6 @@ data class MeinMandat(
     /** Das laufende Mandat, sonst das juengste; null ohne Mandat. */
     val mandat: Mandat? = null,
     val brauchtMandat: Boolean = false,
-    val zahltFuer: List<ZahltFuer> = emptyList(),
     val laufendeLastschriften: List<LaufendeLastschrift> = emptyList(),
 )
 
@@ -83,28 +78,12 @@ data class Beitragsart(
 
 data class NaechsteBeitragsart(val id: String, val name: String, val ab: String, val betragCent: Int?)
 
-/**
- * Wer den Beitrag zahlt, mit dem Stand des Mandats (Teil 21, S7). Ohne
- * Bankdaten; BeitragsZahler in abrechnung.ts.
- */
-data class BeitragsZahler(
-    val personId: String,
-    val vorname: String,
-    val nachname: String,
-    /** Die Person zahlt selbst. */
-    val selbst: Boolean,
-    /** Der Zahler hat heute ein gueltiges Mandat. */
-    val hatMandat: Boolean,
-)
-
 data class MeinBeitrag(
     val personId: String = "",
     val mitgliedschaftId: String? = null,
     val beitragsart: Beitragsart? = null,
     val naechste: NaechsteBeitragsart? = null,
     val partner: String? = null,
-    /** null, wenn die Datenbank keinen Zahler kennt. */
-    val zahler: BeitragsZahler? = null,
 )
 
 /** Stand fuer die Zeile im Konto (AbrechnungKurz). */
@@ -127,7 +106,6 @@ object Abrechnung {
         stand = Leser.text(o["stand"]),
         stornoGrund = Leser.textOderNull(o["storno_grund"]),
         einzugstag = Leser.textOderNull(o["einzugstag"]),
-        zahlt = Leser.textOderNull(o["zahlt"]),
     )
 
     /** Antwort von meine_forderungen(). Wirft nie. */
@@ -143,7 +121,7 @@ object Abrechnung {
             mandatsreferenz = Leser.text(o["mandatsreferenz"]),
             rueckgabeDatum = Leser.textOderNull(o["rueckgabe_datum"]),
             posten = Leser.objektListe(o["posten"]) { p ->
-                LastschriftPosten(Leser.text(p["bezeichnung"]), Leser.ganz(p["betrag_cent"]), Leser.text(p["vorname"]))
+                LastschriftPosten(Leser.text(p["bezeichnung"]), Leser.ganz(p["betrag_cent"]))
             },
         )
     }
@@ -165,9 +143,6 @@ object Abrechnung {
                 )
             },
             brauchtMandat = Leser.wahr(o["braucht_mandat"]),
-            zahltFuer = Leser.objektListe(o["zahlt_fuer"]) {
-                ZahltFuer(Leser.text(it["id"]), Leser.text(it["vorname"]), Leser.text(it["nachname"]))
-            },
             laufendeLastschriften = Leser.objektListe(o["laufende_lastschriften"]) {
                 LaufendeLastschrift(
                     Leser.text(it["einzugstag"]), Leser.ganz(it["betrag_cent"]), Leser.text(it["mandat_id"]), Leser.textOderNull(it["iban_ende"]),
@@ -199,15 +174,6 @@ object Abrechnung {
                 )
             },
             partner = Leser.objektOderNull(o["partner"])?.let { Leser.text(it["name"]) },
-            zahler = Leser.objektOderNull(o["zahler"])?.let { z ->
-                BeitragsZahler(
-                    personId = Leser.text(z["person_id"]),
-                    vorname = Leser.text(z["vorname"]),
-                    nachname = Leser.text(z["nachname"]),
-                    selbst = Leser.wahr(z["selbst"]),
-                    hatMandat = Leser.wahr(z["hat_mandat"]),
-                )
-            },
         )
     }
 

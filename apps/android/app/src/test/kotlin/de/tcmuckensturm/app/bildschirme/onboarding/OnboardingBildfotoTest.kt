@@ -36,6 +36,7 @@ import de.tcmuckensturm.app.push.PushZentrale
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Abstand
 import de.tcmuckensturm.kern.MandatVorschau
+import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.MeinOnboarding
 import de.tcmuckensturm.kern.MeinProfil
 import de.tcmuckensturm.kern.Onboarding
@@ -71,8 +72,8 @@ object OnboardingBeispiel {
                 moeglich = true,
                 glaeubigerName = "TC Muckensturm e.V.",
                 glaeubigerId = "DE98ZZZ09999999999",
-                inhaber = "Eva Neumitglied",
-                volljaehrig = true,
+                // Fuer ein Kind schlaegt die Datenbank keinen Kontoinhaber vor (TCM-129).
+                inhaber = null,
                 mandatstext = "Ich ermächtige den TC Muckensturm e.V., Zahlungen von meinem Konto mittels Lastschrift einzuziehen.",
             ),
         ),
@@ -93,10 +94,10 @@ object OnboardingBeispiel {
     )
 
     /**
-     * Kian, wie die Datenbank ihn seit Teil 21 (S8) liefert: als minderjaehrige
-     * Person ohne den Schritt `mandat`, fuer ihn zahlt der Elternteil.
+     * Die Schritte kommen aus der Datenbank. Fehlt einer (hier `mandat`), muss
+     * die Liste trotzdem sauber durchlaufen.
      */
-    val kindOhneMandat = kind.copy(
+    val ohneMandatSchritt = kind.copy(
         onboarding = kind.onboarding.copy(
             schritte = schritte(
                 Triple("passwort", true, true),
@@ -320,6 +321,15 @@ class OnboardingBildfotoTest {
         compose.onNode(hasText("Deine Daten") and isHeading()).assertExists()
         compose.onNodeWithText("Vorname").assertExists()
         compose.onNodeWithText("Weiter").assertHasClickAction()
+    }
+
+    /** Jede Person zahlt selbst (TCM-129): das Kind erteilt sein Mandat, den Kontoinhaber schlaegt niemand vor. */
+    @Test
+    fun kindErteiltSeinMandatSelbst() {
+        compose.setContent { TcmTheme(dunkel = false) { Assistent(OnboardingBeispiel.kind, OnboardingSchrittKey.MANDAT) } }
+        compose.onNodeWithText("Kontoinhaber").assertExists()
+        compose.onNodeWithText(Mandatregeln.INHABER_KIND_HINWEIS).assertExists()
+        compose.onNodeWithText("Mandat erteilen").assertExists()
     }
 
     @Test

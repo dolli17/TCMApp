@@ -66,7 +66,7 @@ object Benachrichtigungen {
 
     /**
      * Der Titel mit dem Namen der betroffenen Person davor, wenn die Nachricht
-     * eine andere Person betrifft (etwa an die Verwaltung oder an den Zahler):
+     * eine andere Person betrifft (etwa an die Verwaltung):
      * der Vorname, sonst der volle Name („Kai: Gastgebühr prüfen“).
      */
     fun benachrichtigungTitel(titel: String, betrifftName: String?, betrifftVorname: String?): String {

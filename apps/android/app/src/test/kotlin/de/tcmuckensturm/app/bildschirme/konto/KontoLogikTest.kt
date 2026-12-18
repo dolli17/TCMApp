@@ -17,7 +17,6 @@ import de.tcmuckensturm.kern.MeinMandat
 import de.tcmuckensturm.kern.MeineMitgliedschaft
 import de.tcmuckensturm.kern.MeinProfil
 import de.tcmuckensturm.kern.Profil
-import de.tcmuckensturm.kern.ZahltFuer
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -35,7 +34,7 @@ class KontoLogikTest {
     private inline fun <reified T> lies(json: String): T = SupabaseVerbindung.json.decodeFromString(json)
 
     private fun forderung(id: String, stand: String = "offen", betrag: Int = 0, art: String = "beitrag", einzug: String? = null) =
-        ForderungZeile(id, "p1", "Max", art, null, "", betrag, "2026-11-01", stand, null, einzug, null)
+        ForderungZeile(id, "p1", "Max", art, null, "", betrag, "2026-11-01", stand, null, einzug)
 
     private fun einMandat(ibanEnde: String? = "4321") = MeinMandat(
         mandat = Mandat("m1", "TCM-0042", "2024-03-01", "aktiv", null, "Max Muster", null, ibanEnde),
@@ -172,53 +171,26 @@ class KontoLogikTest {
         assertEquals(getraenke, KontoLogik.abrechnungFuss(Abschnitt.Fehler("x")))
     }
 
-    /** Ob man minderjaehrig ist, sagt mein_profil. */
+    /** Jede Person zahlt selbst (TCM-129): auch ein Kind fuegt sein Mandat selbst hinzu. */
     @Test
     fun ohneMandat() {
         val d = KontoBeispiel.ohneMandat
         assertEquals(Mandatregeln.KEIN_MANDAT, KontoLogik.ohneMandat(d)?.text)
         val jung = d.copy(profil = Abschnitt.Wert(d.profil.wert!!.copy(minderjaehrig = true)))
-        assertEquals(false, KontoLogik.ohneMandat(jung)?.knopf)
-        assertTrue(KontoLogik.ohneMandat(jung)!!.text.endsWith("Das Mandat erteilt ein Elternteil."))
+        assertEquals(KontoLogik.ohneMandat(d), KontoLogik.ohneMandat(jung))
         // Den Knopf gibt nur eine nutzbare mandat_vorschau; sonst bleibt der Hinweis, der Knopf nicht.
-        val ohneProfil = d.copy(profil = Abschnitt.Fehler("x"))
-        fun vorschau(volljaehrig: Boolean, text: String? = "Mandatstext") =
-            Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, null, null, "Max Muster", volljaehrig, text))
+        fun vorschau(inhaber: String?, text: String? = "Mandatstext") =
+            Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, null, null, inhaber, text))
         val ohneKnopf = MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = false)
-        assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = true), KontoLogik.ohneMandat(ohneProfil.copy(vorschau = vorschau(true))))
-        assertEquals(ohneKnopf, KontoLogik.ohneMandat(ohneProfil.copy(vorschau = vorschau(true, text = null))))
-        // volljaehrig = false heisst dort auch "Geburtsdatum fehlt": kein Satz ueber ein Elternteil.
-        assertEquals(ohneKnopf, KontoLogik.ohneMandat(ohneProfil.copy(vorschau = vorschau(false))))
-        assertEquals(ohneKnopf, KontoLogik.ohneMandat(ohneProfil.copy(vorschau = Abschnitt.Wert(null))))
-        // Auch mit Profil: fehlt das Geburtsdatum, sagt mein_profil nicht minderjaehrig, die Vorschau sperrt aber.
-        assertEquals(ohneKnopf, KontoLogik.ohneMandat(d.copy(vorschau = vorschau(false))))
-        assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = true), KontoLogik.ohneMandat(d.copy(vorschau = vorschau(true))))
+        val mitKnopf = MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = true)
+        assertEquals(mitKnopf, KontoLogik.ohneMandat(d.copy(vorschau = vorschau("Max Muster"))))
+        // Ohne Vorschlag fuer den Kontoinhaber (ein Kind) bleibt der Knopf.
+        assertEquals(mitKnopf, KontoLogik.ohneMandat(d.copy(vorschau = vorschau(null))))
+        assertEquals(ohneKnopf, KontoLogik.ohneMandat(d.copy(vorschau = vorschau("Max Muster", text = null))))
+        assertEquals(ohneKnopf, KontoLogik.ohneMandat(d.copy(vorschau = Abschnitt.Wert(null))))
         // Mit aktivem Mandat und nach einem Ladefehler kein Hinweis.
         assertNull(KontoLogik.ohneMandat(KontoBeispiel.inhalt))
         assertNull(KontoLogik.ohneMandat(d.copy(forderungen = Abschnitt.Fehler("x"))))
-    }
-
-    /** Der Name am Posten, sobald einer nicht der eigenen Person gehoert - auch wenn alle derselben anderen gehoeren. */
-    @Test
-    fun mitPerson() {
-        assertFalse(KontoLogik.mitPerson(listOf(forderung("a"), forderung("b")), "p1"))
-        assertTrue(KontoLogik.mitPerson(listOf(forderung("a")), "eva"))
-        assertFalse(KontoLogik.mitPerson(emptyList(), "p1"))
-        // Ohne eigene Person (ich noch nicht geladen) erst bei mehreren Personen
-        assertFalse(KontoLogik.mitPerson(listOf(forderung("a")), ""))
-        assertTrue(KontoLogik.mitPerson(listOf(forderung("a"), forderung("b").copy(personId = "eva")), ""))
-    }
-
-    @Test
-    fun zahltFuer() {
-        assertNull(KontoLogik.zahltFuerText(MeinMandat()))
-        assertEquals("Gilt auch für Lena", KontoLogik.zahltFuerText(MeinMandat(zahltFuer = listOf(ZahltFuer("k1", "Lena", "M")))))
-        assertEquals(
-            "Gilt auch für Lena, Tom und Ida",
-            KontoLogik.zahltFuerText(
-                MeinMandat(zahltFuer = listOf(ZahltFuer("k1", "Lena", "M"), ZahltFuer("k2", "Tom", "M"), ZahltFuer("k3", "Ida", "M"))),
-            ),
-        )
     }
 
     @Test

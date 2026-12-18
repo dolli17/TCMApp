@@ -83,6 +83,7 @@ import de.tcmuckensturm.app.start.PasswortRegeln
 import de.tcmuckensturm.app.start.PasswortTexte
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.MandatVorschau
+import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.OnboardingSchrittKey
 import de.tcmuckensturm.kern.Lk
 import de.tcmuckensturm.kern.Profil
@@ -424,8 +425,7 @@ fun SchrittMandat(k: OnboardingKontext) {
             SchrittHinweis("Für dich liegt ein SEPA-Mandat vor. Wechseln kannst du es später im Konto.", ok = true)
             OnboardingKnoepfe(k, speichern = k.weiter)
         }
-        // Eine minderjaehrige Person bekommt den Schritt nicht (Teil 21, S8):
-        // fuer sie zahlt der Elternteil ueber sein eigenes Mandat.
+        // Jede Person zahlt selbst, auch ein Kind (TCM-129); ohne Lastschrift des Vereins geht es nicht.
         !OnboardingLogik.mandatEinrichtbar(m) -> {
             SchrittHinweis(OnboardingLogik.LASTSCHRIFT_FEHLT, warnung = true)
             OnboardingKnoepfe(k, gesperrt = true, speichern = k.weiter)
@@ -442,7 +442,8 @@ private fun SepaFormular(k: OnboardingKontext) {
     var bestaetigt by remember { mutableStateOf(false) }
 
     MandatFelder(m, kontoinhaber, { kontoinhaber = it }, iban, { iban = it }, bestaetigt, { bestaetigt = it })
-    OnboardingKnoepfe(k, weiterText = "Mandat erteilen") {
+    // Der Kontoinhaber ist Pflicht; fuer Kinder schlaegt die Datenbank keinen vor.
+    OnboardingKnoepfe(k, weiterText = "Mandat erteilen", gesperrt = kontoinhaber.isBlank()) {
         val r = k.aktionen.erteileMandat(iban, kontoinhaber, bestaetigt)
         if (r.ok) k.weiter() else r
     }
@@ -484,7 +485,8 @@ fun MandatFelder(
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next))
         RahmenFeld("IBAN", iban, ibanAendern, platzhalter = "DE…",
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii))
-        if (m?.volljaehrig == false) Fuss("Bei Kindern ist der Kontoinhaber ein Elternteil.")
+        // Ohne Vorschlag (Minderjaehrige, TCM-129) der Hinweis der Datenbank.
+        if (m != null && m.inhaber.isNullOrEmpty()) Fuss(Mandatregeln.INHABER_KIND_HINWEIS)
 
         KleinKopf("Mandat", Modifier.padding(top = 10.dp))
         SelectionContainer {

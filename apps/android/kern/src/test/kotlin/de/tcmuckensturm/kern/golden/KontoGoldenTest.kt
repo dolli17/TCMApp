@@ -55,31 +55,20 @@ class KontoGoldenTest {
     /** Das Mandat im Konto (TCM-123): rote Karte, Knopf und Hinweise, gelesen wie die Antworten der RPCs. */
     @TestFactory
     fun mandatHinweis() = Golden.pruefen("mandatHinweis") { input ->
-        val ich = input.getValue("ich") as JsonObject
         val m = input["mandat"] as? JsonObject
         val mandat = m?.let {
             val stand = it.text("stand")
             Abrechnung.meinMandatLesen(
-                buildJsonObject {
-                    put("braucht_mandat", it.getValue("braucht_mandat"))
-                    put("mandat", if (stand == null) JsonNull else buildJsonObject { put("stand", stand) })
-                },
+                buildJsonObject { put("mandat", if (stand == null) JsonNull else buildJsonObject { put("stand", stand) }) },
             )
         }
         val hinweis = Mandatregeln.mandatHinweis(
-            ichId = ich.text("id")!!,
-            minderjaehrig = Leser.wahr(ich["minderjaehrig"]),
-            andere = Leser.wahr(input["andere"]),
             mandat = mandat,
-            zahler = zahler(input),
             staende = Leser.objektListe(input["forderungen"]) { Leser.text(it["stand"]) },
             getraenkeLaufendCents = Leser.ganz(input["getraenkeLaufendCents"]),
         )
         hinweis?.let { buildJsonObject { put("text", it.text); put("knopf", it.knopf) } }
     }
-
-    private fun zahler(input: JsonObject) =
-        Abrechnung.meinBeitragLesen(buildJsonObject { put("zahler", input["zahler"] ?: JsonNull) }).zahler
 
     @TestFactory
     fun mandatAktion() = Golden.pruefen("mandatAktion") { input ->
@@ -92,11 +81,6 @@ class KontoGoldenTest {
     fun laufendeEinzuegeText() = Golden.pruefen("laufendeEinzuegeText") { input ->
         Mandatregeln.laufendeEinzuegeText(Abrechnung.meinMandatLesen(input["mein_mandat"]), Leser.wahr(input["vorWechsel"]))
             ?.let(::JsonPrimitive)
-    }
-
-    @TestFactory
-    fun zahlerWechselText() = Golden.pruefen("zahlerWechselText") { input ->
-        Mandatregeln.zahlerWechselText(zahler(input))?.let(::JsonPrimitive)
     }
 
     @TestFactory

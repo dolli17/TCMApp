@@ -28,7 +28,7 @@ class OnboardingdatenServerTest : ServerTest() {
                          {"schluessel":"rechtliches","pflicht":true,"erledigt":false},
                          {"schluessel":"spaeter_neu","pflicht":true,"erledigt":false},
                          {"schluessel":"einwilligungen","pflicht":false,"erledigt":false}],
-             "mandat_vorschau":{"moeglich":true,"glaeubiger_name":"TC Muckensturm","inhaber":"Erika Muster","volljaehrig":true},
+             "mandat_vorschau":{"moeglich":true,"glaeubiger_name":"TC Muckensturm","inhaber":"Erika Muster"},
              "mailbenachrichtigung":"alle"}
             """,
         )
