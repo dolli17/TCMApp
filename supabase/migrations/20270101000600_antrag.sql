@@ -5,9 +5,10 @@
 -- 2.5, 2.6 und 4.
 --
 --   mitgliedsantraege   bisher membership_applications, nur noch der Kopf:
---                       Antragsteller, Bestätigung, Schutz gegen Missbrauch
---   antragspersonen     neu: jede Person des Antrags eine Zeile, auch der
---                       Elternteil, der selbst nicht Mitglied wird
+--                       Kontaktadresse, Bestätigung, Schutz gegen Missbrauch
+--   antragspersonen     neu: die Person des Antrags, je Antrag genau eine
+--                       Zeile; bei Minderjährigen mit Namen und Zustimmung
+--                       einer erziehungsberechtigten Person
 --
 --   aus dem Formular    antrag_beginnen, antrag_mail_freigeben (service_role),
 --                       antrag_bestaetigung_stand, antrag_bestaetigen (anon)
@@ -21,10 +22,6 @@
 -- antragsperson_annehmen ruft private.onboarding_schritte auf, die erst in
 -- 20270101000700_onboarding.sql entsteht. PL/pgSQL löst Namen beim Aufruf
 -- auf, nicht beim Anlegen.
---
--- Die Einstellung antrag.personen_hoechstens entsteht hier und nicht mit den
--- übrigen Einstellungen in 20270101000800_lebenslauf.sql, weil
--- antrag_beginnen sie braucht.
 --
 -- Nicht abwärtskompatibel, gewollt (Zielbild, "Abweichung von den
 -- Projektregeln").
@@ -53,15 +50,12 @@ begin
 end $$;
 
 insert into public.einstellungen (schluessel, wert, art, bezeichnung, beschreibung) values
-  ('antrag.personen_hoechstens', '8'::jsonb, 'ganzzahl',
-   'Personen je Mitgliedsantrag',
-   'So viele Personen darf ein Antrag höchstens nennen, den Antragsteller eingeschlossen.'),
   ('antrag.spam_tage', '30'::jsonb, 'ganzzahl',
    'Spam löschen nach Tagen',
    'So viele Tage nach der Markierung als Spam löscht der monatliche Lauf den Antrag samt Protokoll.'),
   ('antrag.abgelehnt_monate', '12'::jsonb, 'ganzzahl',
    'Abgelehnte Anträge löschen nach Monaten',
-   'So viele Monate nach der letzten Entscheidung löscht der monatliche Lauf Anträge, deren Personen alle abgelehnt sind, samt Protokoll.');
+   'So viele Monate nach der Entscheidung löscht der monatliche Lauf abgelehnte Anträge samt Protokoll.');
 
 -- ---------------------------------------------------------------------------
 -- 2.5 mitgliedsantraege (bisher membership_applications)
@@ -89,20 +83,25 @@ create table public.mitgliedsantraege (
 );
 
 comment on table public.mitgliedsantraege is
-  'Kopf eines Mitgliedsantrags. Die Personen stehen in antragspersonen. Die Verwaltung sieht nur bestätigte Anträge.';
+  'Kopf eines Mitgliedsantrags. Die Person steht in antragspersonen. Die Verwaltung sieht nur bestätigte Anträge.';
+comment on column public.mitgliedsantraege.email is
+  'Kontaktadresse des Antrags. Bei Minderjährigen darf es die Adresse der Eltern sein; die Adresse der Person steht in antragspersonen.';
+comment on column public.mitgliedsantraege.antragsteller_id is
+  'Die Person des Antrags: gesetzt beim Antrag aus dem Konto, sonst mit der Annahme.';
 comment on column public.mitgliedsantraege.token_hash is
   'SHA-256 des Bestätigungstokens als Hex. Das Token selbst wird nirgends abgelegt.';
 comment on column public.mitgliedsantraege.offen is
-  'Kein Spam und mindestens eine Person, die Mitglied werden soll, mit Stand neu. Geführt von Triggern, Grundlage des eindeutigen Index auf email.';
+  'Kein Spam und die Person hat den Stand neu. Geführt von Triggern.';
 
--- Je Adresse höchstens ein offener Antrag.
-create unique index mitgliedsantraege_offen_je_email on public.mitgliedsantraege (email) where offen;
+-- Offen ist je Adresse, Name und Geburtsdatum höchstens ein Antrag
+-- (private.antrag_offen_zu). Von einer Adresse dürfen mehrere offen sein.
+create index mitgliedsantraege_offen_email_idx on public.mitgliedsantraege (email) where offen;
 create index mitgliedsantraege_antragsteller_idx on public.mitgliedsantraege (antragsteller_id);
 create index mitgliedsantraege_spam_von_idx on public.mitgliedsantraege (spam_von);
 create index mitgliedsantraege_ip_idx on public.mitgliedsantraege (ip_hash, eingegangen_am);
 create index mitgliedsantraege_bestaetigt_idx on public.mitgliedsantraege (bestaetigt_am);
 
--- Im Protokoll nur, was die Verwaltung entscheidet: Spam und Antragsteller.
+-- Im Protokoll nur, was die Verwaltung entscheidet: Spam und die Person.
 -- Was Besucher im Formular tun, gehört nicht hinein (Modus fremd).
 create trigger mitgliedsantraege_protokollieren
   after insert or update or delete on public.mitgliedsantraege
@@ -116,9 +115,7 @@ alter table public.mitgliedsantraege enable row level security;
 -- ---------------------------------------------------------------------------
 create table public.antragspersonen (
   id                         uuid primary key default gen_random_uuid(),
-  antrag_id                  uuid not null references public.mitgliedsantraege (id) on delete cascade,
-  ist_antragsteller          boolean not null default false,
-  wird_mitglied              boolean not null default true,
+  antrag_id                  uuid not null unique references public.mitgliedsantraege (id) on delete cascade,
   person_id                  uuid references public.personen (id) on delete set null,
   vorname                    text not null,
   nachname                   text not null,
@@ -136,6 +133,10 @@ create table public.antragspersonen (
   ort                        text,
   land                       text,
   gewuenschte_beitragsart_id uuid,
+  -- Pflicht, wenn die Person am Tag des Antrags minderjährig ist (geprüft in
+  -- den RPCs), sonst leer. "Konto löschen" leert den Namen.
+  erziehungsberechtigt_name          text,
+  erziehungsberechtigt_zugestimmt_am timestamptz,
   moegliches_duplikat        boolean not null default false,
   stand                      public.antragsstand not null default 'neu',
   entschieden_am             timestamptz,
@@ -143,7 +144,6 @@ create table public.antragspersonen (
   hinweis                    text,
   mitgliedschaft_id          uuid references public.mitgliedschaften (id) on delete set null,
   angelegt_am                timestamptz not null default now(),
-  constraint antragspersonen_nur_antragsteller_ohne_mitgliedschaft check (wird_mitglied or ist_antragsteller),
   constraint antragspersonen_vorname_laenge check (btrim(vorname) <> '' and char_length(vorname) <= 100),
   constraint antragspersonen_nachname_laenge check (btrim(nachname) <> '' and char_length(nachname) <= 100),
   constraint antragspersonen_titel_laenge check (char_length(titel) <= 100),
@@ -155,16 +155,25 @@ create table public.antragspersonen (
   constraint antragspersonen_telefon_laenge check (char_length(telefon) <= 50 and char_length(mobil) <= 50),
   constraint antragspersonen_adresse_laenge check (
     char_length(strasse) <= 200 and char_length(plz) <= 20 and char_length(ort) <= 200 and char_length(land) <= 100),
+  constraint antragspersonen_erziehungsberechtigt_name_laenge check (
+    erziehungsberechtigt_name is null
+    or (btrim(erziehungsberechtigt_name) <> '' and char_length(erziehungsberechtigt_name) <= 200)),
+  constraint antragspersonen_erziehungsberechtigt_mit_zustimmung check (
+    erziehungsberechtigt_name is null or erziehungsberechtigt_zugestimmt_am is not null),
   constraint antragspersonen_hinweis_laenge check (char_length(hinweis) <= 500)
 );
 
 comment on table public.antragspersonen is
-  'Je Person eines Antrags eine Zeile. Entschieden wird je Person. Die Zeile des Antragstellers ohne Mitgliedschaft wird nicht entschieden, sondern mit der ersten Annahme angenommen.';
+  'Die Person eines Antrags, je Antrag genau eine Zeile. An ihr wird der Antrag entschieden.';
+comment on column public.antragspersonen.email is
+  'Adresse der Person selbst. Bei Minderjährigen freiwillig; ohne sie entsteht eine Person ohne Zugang.';
+comment on column public.antragspersonen.erziehungsberechtigt_name is
+  'Name der oder des Erziehungsberechtigten, wenn die Person am Tag des Antrags minderjährig war.';
+comment on column public.antragspersonen.erziehungsberechtigt_zugestimmt_am is
+  'Wann die oder der Erziehungsberechtigte dem Antrag zugestimmt hat.';
 comment on column public.antragspersonen.gewuenschte_beitragsart_id is
   'Der Fremdschlüssel auf die Beitragsarten kommt in Paket 3.';
 
-create unique index antragspersonen_ein_antragsteller on public.antragspersonen (antrag_id) where ist_antragsteller;
-create index antragspersonen_antrag_idx on public.antragspersonen (antrag_id);
 create index antragspersonen_person_idx on public.antragspersonen (person_id);
 create index antragspersonen_mitgliedschaft_idx on public.antragspersonen (mitgliedschaft_id);
 create index antragspersonen_entschieden_von_idx on public.antragspersonen (entschieden_von);
@@ -192,12 +201,12 @@ as $$
   update public.mitgliedsantraege a
      set offen = a.spam_am is null
                  and exists (select 1 from public.antragspersonen p
-                              where p.antrag_id = a.id and p.wird_mitglied and p.stand = 'neu')
+                              where p.antrag_id = a.id and p.stand = 'neu')
    where a.id = p_antrag
      and a.offen is distinct from (
            a.spam_am is null
            and exists (select 1 from public.antragspersonen p
-                        where p.antrag_id = a.id and p.wird_mitglied and p.stand = 'neu'));
+                        where p.antrag_id = a.id and p.stand = 'neu'));
 $$;
 
 create function private.antragspersonen_offen()
@@ -218,7 +227,7 @@ end;
 $$;
 
 create trigger antragspersonen_offen
-  after insert or update of stand, wird_mitglied, antrag_id or delete on public.antragspersonen
+  after insert or update of stand, antrag_id or delete on public.antragspersonen
   for each row execute function private.antragspersonen_offen();
 
 create function private.antrag_spam_offen()
@@ -345,54 +354,35 @@ as $$
     limit 1), 'ohne_mitgliedschaft');
 $$;
 
-/** Meldet einen Fehler zu einer Person des Antrags, mit ihrem Namen davor, wenn es mehrere gibt. */
-create function private.antrag_fehler(p_praefix text, p_meldung text, p_errcode text default 'invalid_parameter_value')
-returns void
-language plpgsql
-immutable
-set search_path = ''
-as $$
-begin
-  raise exception '%', coalesce(p_praefix || ': ', '') || p_meldung using errcode = p_errcode;
-end;
-$$;
-
 /**
- * Prüft eine Person aus p_daten: nur erlaubte Schlüssel, Werte als Text
- * (ist_antragsteller und wird_mitglied als Wahrheitswert), getrimmt, leer
- * wird null, E-Mail-Adresse klein. Liefert die bereinigte Person.
+ * Bereinigt die Person aus p_daten: nur erlaubte Schlüssel, Werte als Text,
+ * getrimmt, leer wird null, E-Mail-Adresse klein.
  */
-create function private.antragsperson_eingabe(p_eintrag jsonb, p_erlaubt text[], p_praefix text)
+create function private.antragsperson_eingabe(p_eintrag jsonb)
 returns jsonb
 language plpgsql
 immutable
 set search_path = ''
 as $$
 declare
+  v_erlaubt constant text[] := array[
+    'vorname', 'nachname', 'titel', 'geschlecht', 'anrede', 'geburtsdatum', 'email',
+    'telefon', 'mobil', 'strasse', 'plz', 'ort', 'land', 'gewuenschte_beitragsart_id'];
   v_feld text;
   v_wert jsonb;
   v_text text;
   v_neu  jsonb := '{}'::jsonb;
 begin
   if p_eintrag is null or jsonb_typeof(p_eintrag) <> 'object' then
-    perform private.antrag_fehler(p_praefix, 'Die Angaben zur Person sind ungültig.');
+    raise exception 'Die Angaben zur Person sind ungültig.' using errcode = 'invalid_parameter_value';
   end if;
 
   for v_feld, v_wert in select e.key, e.value from jsonb_each(p_eintrag) e loop
-    if not (v_feld = any (p_erlaubt)) then
-      perform private.antrag_fehler(p_praefix, format('Unbekanntes Feld: %s.', v_feld));
+    if not (v_feld = any (v_erlaubt)) then
+      raise exception 'Unbekanntes Feld: %.', v_feld using errcode = 'invalid_parameter_value';
     end if;
-
-    if v_feld in ('ist_antragsteller', 'wird_mitglied') then
-      if jsonb_typeof(v_wert) <> 'boolean' then
-        perform private.antrag_fehler(p_praefix, format('Das Feld %s braucht ja oder nein.', v_feld));
-      end if;
-      v_neu := v_neu || jsonb_build_object(v_feld, v_wert);
-      continue;
-    end if;
-
     if jsonb_typeof(v_wert) not in ('string', 'null') then
-      perform private.antrag_fehler(p_praefix, format('Das Feld %s braucht einen Text.', v_feld));
+      raise exception 'Das Feld % braucht einen Text.', v_feld using errcode = 'invalid_parameter_value';
     end if;
 
     v_text := nullif(btrim(v_wert #>> '{}'), '');
@@ -407,11 +397,10 @@ end;
 $$;
 
 /**
- * Regeln 4, 6 (Format) und 7 für eine neue Person des Antrags: Namen,
- * Geburtsdatum, Geschlecht, E-Mail-Format, Anrede. Liefert die Person mit
- * gesetzter Anrede.
+ * Prüft die bereinigte Person des Antrags: Namen, Geburtsdatum, Geschlecht,
+ * E-Mail-Format, Anrede. Liefert die Person mit gesetzter Anrede.
  */
-create function private.antragsperson_pruefen(p_p jsonb, p_praefix text)
+create function private.antragsperson_pruefen(p_p jsonb)
 returns jsonb
 language plpgsql
 stable
@@ -423,59 +412,59 @@ declare
   v_anrede public.anrede;
 begin
   if p_p ->> 'vorname' is null or p_p ->> 'nachname' is null then
-    perform private.antrag_fehler(p_praefix, 'Bitte Vor- und Nachnamen angeben.');
+    raise exception 'Bitte Vor- und Nachnamen angeben.' using errcode = 'invalid_parameter_value';
   end if;
   if char_length(p_p ->> 'vorname') > 100 or char_length(p_p ->> 'nachname') > 100 then
-    perform private.antrag_fehler(p_praefix, 'Vor- und Nachname dürfen höchstens 100 Zeichen lang sein.');
+    raise exception 'Vor- und Nachname dürfen höchstens 100 Zeichen lang sein.' using errcode = 'invalid_parameter_value';
   end if;
 
   if p_p ->> 'geburtsdatum' is null then
-    perform private.antrag_fehler(p_praefix, 'Bitte das Geburtsdatum angeben.');
+    raise exception 'Bitte das Geburtsdatum angeben.' using errcode = 'invalid_parameter_value';
   end if;
   begin
     v_geburt := (p_p ->> 'geburtsdatum')::date;
   exception when invalid_datetime_format or datetime_field_overflow then
-    perform private.antrag_fehler(p_praefix, 'Bitte ein gültiges Geburtsdatum angeben.');
+    raise exception 'Bitte ein gültiges Geburtsdatum angeben.' using errcode = 'invalid_parameter_value';
   end;
   if v_geburt > private.heute() then
-    perform private.antrag_fehler(p_praefix, 'Das Geburtsdatum liegt in der Zukunft.');
+    raise exception 'Das Geburtsdatum liegt in der Zukunft.' using errcode = 'invalid_parameter_value';
   end if;
   if v_geburt < (private.heute() - interval '120 years')::date then
-    perform private.antrag_fehler(p_praefix, 'Bitte ein gültiges Geburtsdatum angeben.');
+    raise exception 'Bitte ein gültiges Geburtsdatum angeben.' using errcode = 'invalid_parameter_value';
   end if;
 
   begin
     v_geschlecht := (p_p ->> 'geschlecht')::public.geschlecht;
     v_anrede := (p_p ->> 'anrede')::public.anrede;
   exception when invalid_text_representation then
-    perform private.antrag_fehler(p_praefix, 'Geschlecht oder Anrede haben einen unbekannten Wert.');
+    raise exception 'Geschlecht oder Anrede haben einen unbekannten Wert.' using errcode = 'invalid_parameter_value';
   end;
   if v_geschlecht is null then
-    perform private.antrag_fehler(p_praefix, 'Bitte noch angeben: Geschlecht.');
+    raise exception 'Bitte noch angeben: Geschlecht.' using errcode = 'invalid_parameter_value';
   end if;
 
   if char_length(p_p ->> 'titel') > 100 then
-    perform private.antrag_fehler(p_praefix, 'Der Titel darf höchstens 100 Zeichen lang sein.');
+    raise exception 'Der Titel darf höchstens 100 Zeichen lang sein.' using errcode = 'invalid_parameter_value';
   end if;
   if char_length(p_p ->> 'telefon') > 50 or char_length(p_p ->> 'mobil') > 50 then
-    perform private.antrag_fehler(p_praefix, 'Telefon und Mobil dürfen höchstens 50 Zeichen lang sein.');
+    raise exception 'Telefon und Mobil dürfen höchstens 50 Zeichen lang sein.' using errcode = 'invalid_parameter_value';
   end if;
   if char_length(p_p ->> 'strasse') > 200 or char_length(p_p ->> 'plz') > 20
      or char_length(p_p ->> 'ort') > 200 or char_length(p_p ->> 'land') > 100 then
-    perform private.antrag_fehler(p_praefix, 'Die Adresse ist zu lang.');
+    raise exception 'Die Adresse ist zu lang.' using errcode = 'invalid_parameter_value';
   end if;
 
   if p_p ->> 'email' is not null
      and (p_p ->> 'email' !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
           or char_length(p_p ->> 'email') > 254) then
-    perform private.antrag_fehler(p_praefix, 'Bitte eine gültige E-Mail-Adresse angeben.');
+    raise exception 'Bitte eine gültige E-Mail-Adresse angeben.' using errcode = 'invalid_parameter_value';
   end if;
 
   if (p_p ->> 'gewuenschte_beitragsart_id') is not null then
     begin
       perform (p_p ->> 'gewuenschte_beitragsart_id')::uuid;
     exception when invalid_text_representation then
-      perform private.antrag_fehler(p_praefix, 'Die gewünschte Beitragsart ist ungültig.');
+      raise exception 'Die gewünschte Beitragsart ist ungültig.' using errcode = 'invalid_parameter_value';
     end;
   end if;
 
@@ -483,16 +472,62 @@ begin
 end;
 $$;
 
-/** Name für Meldungen zu einer Person aus p_daten. */
-create function private.antragsperson_praefix(p_p jsonb, p_nr integer, p_mehrere boolean)
+/**
+ * Prüft die Angaben zur erziehungsberechtigten Person, {"name": …,
+ * "zustimmung": true}: Pflicht, wenn die Person des Antrags heute
+ * minderjährig ist, sonst leer. Liefert den Namen oder null.
+ */
+create function private.antrag_erziehungsberechtigt(p_angabe jsonb, p_geburtsdatum date)
 returns text
-language sql
-immutable
+language plpgsql
+stable
 set search_path = ''
 as $$
-  select case when p_mehrere then
-    coalesce(nullif(btrim(coalesce(p_p ->> 'vorname', '') || ' ' || coalesce(p_p ->> 'nachname', '')), ''),
-             'Person ' || p_nr) end;
+declare
+  v_feld text;
+  v_name text;
+begin
+  if p_angabe is null or jsonb_typeof(p_angabe) = 'null' then
+    if not private.volljaehrig_am(p_geburtsdatum) then
+      raise exception 'Bei Minderjährigen braucht der Antrag den Namen und die Zustimmung einer erziehungsberechtigten Person.'
+        using errcode = 'invalid_parameter_value';
+    end if;
+    return null;
+  end if;
+
+  if jsonb_typeof(p_angabe) <> 'object' then
+    raise exception 'Die Angaben zur erziehungsberechtigten Person sind ungültig.'
+      using errcode = 'invalid_parameter_value';
+  end if;
+  for v_feld in select jsonb_object_keys(p_angabe) loop
+    if v_feld not in ('name', 'zustimmung') then
+      raise exception 'Unbekanntes Feld: %.', v_feld using errcode = 'invalid_parameter_value';
+    end if;
+  end loop;
+
+  if private.volljaehrig_am(p_geburtsdatum) then
+    raise exception 'Eine erziehungsberechtigte Person gehört nur zum Antrag von Minderjährigen.'
+      using errcode = 'invalid_parameter_value';
+  end if;
+
+  if jsonb_typeof(p_angabe -> 'name') is distinct from 'string'
+     or btrim(p_angabe ->> 'name') = '' then
+    raise exception 'Bitte den Namen einer erziehungsberechtigten Person angeben.'
+      using errcode = 'invalid_parameter_value';
+  end if;
+  v_name := btrim(p_angabe ->> 'name');
+  if char_length(v_name) > 200 then
+    raise exception 'Der Name der erziehungsberechtigten Person darf höchstens 200 Zeichen lang sein.'
+      using errcode = 'invalid_parameter_value';
+  end if;
+
+  if p_angabe -> 'zustimmung' is distinct from 'true'::jsonb then
+    raise exception 'Bitte die Zustimmung der erziehungsberechtigten Person bestätigen.'
+      using errcode = 'invalid_parameter_value';
+  end if;
+
+  return v_name;
+end;
 $$;
 
 /** Gibt es schon eine Person mit dieser E-Mail-Adresse oder mit Name und Geburtsdatum? */
@@ -512,8 +547,42 @@ as $$
                and x.geburtsdatum = (p_p ->> 'geburtsdatum')::date)));
 $$;
 
-/** Legt eine geprüfte Person des Antrags als Zeile an. */
-create function private.antragsperson_anlegen(p_antrag uuid, p_p jsonb, p_person uuid default null)
+/**
+ * Der offene Antrag zu Kontaktadresse, Name und Geburtsdatum, sonst null.
+ * Davon gibt es höchstens einen: antrag_beginnen und antrag_aus_konto prüfen
+ * hier, nachdem sie die Adresse gesperrt haben (private.antrag_sperren).
+ */
+create function private.antrag_offen_zu(
+  p_email extensions.citext, p_vorname text, p_nachname text, p_geburtsdatum date
+)
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select a.id
+  from public.mitgliedsantraege a
+  join public.antragspersonen p on p.antrag_id = a.id
+  where a.offen
+    and a.email = p_email
+    and lower(p.vorname) = lower(p_vorname)
+    and lower(p.nachname) = lower(p_nachname)
+    and p.geburtsdatum = p_geburtsdatum
+  limit 1;
+$$;
+
+/** Reiht gleichzeitige Anträge zu einer Kontaktadresse bis zum Ende der Transaktion ein. */
+create function private.antrag_sperren(p_email extensions.citext)
+returns void
+language sql
+set search_path = ''
+as $$
+  select pg_advisory_xact_lock(hashtext('antrag:' || lower(p_email::text)));
+$$;
+
+/** Legt die geprüfte Person des Antrags als Zeile an. */
+create function private.antragsperson_anlegen(p_antrag uuid, p_p jsonb, p_erziehungsberechtigt text)
 returns uuid
 language plpgsql
 security definer
@@ -523,20 +592,19 @@ declare
   v_id uuid;
 begin
   insert into public.antragspersonen (
-    antrag_id, ist_antragsteller, wird_mitglied, person_id,
+    antrag_id,
     vorname, nachname, titel, geschlecht, anrede, geburtsdatum, email,
-    telefon, mobil, strasse, plz, ort, land, gewuenschte_beitragsart_id, moegliches_duplikat
+    telefon, mobil, strasse, plz, ort, land, gewuenschte_beitragsart_id,
+    erziehungsberechtigt_name, erziehungsberechtigt_zugestimmt_am, moegliches_duplikat
   ) values (
     p_antrag,
-    coalesce((p_p ->> 'ist_antragsteller')::boolean, false),
-    coalesce((p_p ->> 'wird_mitglied')::boolean, true),
-    p_person,
     p_p ->> 'vorname', p_p ->> 'nachname', p_p ->> 'titel',
     (p_p ->> 'geschlecht')::public.geschlecht, (p_p ->> 'anrede')::public.anrede,
     (p_p ->> 'geburtsdatum')::date, (p_p ->> 'email')::extensions.citext,
     p_p ->> 'telefon', p_p ->> 'mobil', p_p ->> 'strasse', p_p ->> 'plz', p_p ->> 'ort', p_p ->> 'land',
     (p_p ->> 'gewuenschte_beitragsart_id')::uuid,
-    p_person is null and private.moegliches_duplikat(p_p)
+    p_erziehungsberechtigt, case when p_erziehungsberechtigt is not null then now() end,
+    private.moegliches_duplikat(p_p)
   )
   returning id into v_id;
   return v_id;
@@ -570,6 +638,11 @@ $$;
  * Nimmt das Formular an (nur service_role, über die Edge Function). Legt den
  * Antrag unbestätigt an und liefert das Token für den Link in der Mail.
  *
+ * p_daten: {"nachricht": …, "kontakt_email": …, "person": { … },
+ * "erziehungsberechtigt": {"name": …, "zustimmung": true}}. Ein Antrag nennt
+ * genau eine Person. kontakt_email ist die Adresse für die Bestätigung; fehlt
+ * sie, gilt die Adresse der Person.
+ *
  * Kein Ergebnis (keine Zeile) heißt: still ausgestiegen, es geht keine Mail
  * hinaus. Das verrät nicht, ob es zur Adresse schon einen Antrag gibt.
  */
@@ -580,23 +653,12 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_erlaubt constant text[] := array[
-    'ist_antragsteller', 'wird_mitglied', 'vorname', 'nachname', 'titel', 'geschlecht', 'anrede',
-    'geburtsdatum', 'email', 'telefon', 'mobil', 'strasse', 'plz', 'ort', 'land',
-    'gewuenschte_beitragsart_id'];
   v_feld      text;
-  v_personen  jsonb;
-  v_liste     jsonb[] := '{}';
   v_p         jsonb;
-  v_a         jsonb;
-  v_nr        integer;
-  v_anzahl    integer;
-  v_mehrere   boolean;
-  v_praefix   text;
-  v_hoechstens integer := private.einstellung_zahl('antrag.personen_hoechstens', 8);
+  v_geburt    date;
   v_fehlt     text[];
-  v_emails    text[] := '{}';
-  v_minder    boolean := false;
+  v_erz       text;
+  v_kontakt   text;
   v_nachricht text;
   v_ip        text := private.ip_hash(p_ip);
   v_email     extensions.citext;
@@ -615,7 +677,7 @@ begin
     raise exception 'Die Angaben fehlen.' using errcode = 'invalid_parameter_value';
   end if;
   for v_feld in select jsonb_object_keys(p_daten) loop
-    if v_feld not in ('nachricht', 'personen') then
+    if v_feld not in ('nachricht', 'kontakt_email', 'person', 'erziehungsberechtigt') then
       raise exception 'Unbekanntes Feld: %.', v_feld using errcode = 'invalid_parameter_value';
     end if;
   end loop;
@@ -628,112 +690,47 @@ begin
     raise exception 'Die Nachricht darf höchstens 2000 Zeichen lang sein.' using errcode = 'invalid_parameter_value';
   end if;
 
-  -- Regel 1: Zahl der Personen, genau ein Antragsteller.
-  v_personen := p_daten -> 'personen';
-  if v_personen is null or jsonb_typeof(v_personen) <> 'array' or jsonb_array_length(v_personen) = 0 then
-    raise exception 'Bitte mindestens eine Person angeben.' using errcode = 'invalid_parameter_value';
-  end if;
-  v_anzahl := jsonb_array_length(v_personen);
-  if v_anzahl > v_hoechstens then
-    raise exception 'Ein Antrag nennt höchstens % Personen.', v_hoechstens using errcode = 'invalid_parameter_value';
-  end if;
-  v_mehrere := v_anzahl > 1;
-
-  v_nr := 0;
-  for v_p in select x from jsonb_array_elements(v_personen) x loop
-    v_nr := v_nr + 1;
-    v_liste := v_liste || private.antragsperson_eingabe(v_p, v_erlaubt,
-                            private.antragsperson_praefix(v_p, v_nr, v_mehrere));
-  end loop;
-
-  if (select count(*) from unnest(v_liste) x where coalesce((x ->> 'ist_antragsteller')::boolean, false)) <> 1 then
-    raise exception 'Genau eine Person stellt den Antrag.' using errcode = 'invalid_parameter_value';
-  end if;
-
-  select x into v_a from unnest(v_liste) x where (x ->> 'ist_antragsteller')::boolean;
-  v_praefix := private.antragsperson_praefix(v_a, 1, v_mehrere);
-
-  -- Regel 2: Der Antragsteller ist volljährig und hat eine gültige Adresse.
-  -- Ein fehlendes oder ungültiges Geburtsdatum meldet Regel 4.
-  begin
-    if (v_a ->> 'geburtsdatum') is not null
-       and (v_a ->> 'geburtsdatum')::date <= private.heute()
-       and not private.volljaehrig_am((v_a ->> 'geburtsdatum')::date) then
-      perform private.antrag_fehler(v_praefix,
-        'Den Antrag stellt eine volljährige Person. Für Minderjährige stellt ein Elternteil den Antrag.');
-    end if;
-  exception when invalid_datetime_format or datetime_field_overflow then
-    null;
-  end;
-  if v_a ->> 'email' is null
-     or v_a ->> 'email' !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$' then
-    perform private.antrag_fehler(v_praefix, 'Bitte eine gültige E-Mail-Adresse angeben.');
-  end if;
-
-  -- Regel 3: Wer Mitglied wird.
-  if not exists (select 1 from unnest(v_liste) x where coalesce((x ->> 'wird_mitglied')::boolean, true)) then
-    raise exception 'Mindestens eine Person muss Mitglied werden.' using errcode = 'invalid_parameter_value';
-  end if;
-  if exists (select 1 from unnest(v_liste) x
-              where not coalesce((x ->> 'ist_antragsteller')::boolean, false)
-                and not coalesce((x ->> 'wird_mitglied')::boolean, true)) then
-    raise exception 'Nur wer den Antrag stellt, kann ohne eigene Mitgliedschaft dabei sein.'
+  -- Regel 1: die Person mit Namen, Geburtsdatum, Geschlecht, Adresse und
+  -- Telefon.
+  v_p := private.antragsperson_pruefen(private.antragsperson_eingabe(p_daten -> 'person'));
+  v_geburt := (v_p ->> 'geburtsdatum')::date;
+  v_fehlt := private.fehlende_stammdaten(
+    v_geburt, (v_p ->> 'geschlecht')::public.geschlecht,
+    v_p ->> 'strasse', v_p ->> 'plz', v_p ->> 'ort', v_p ->> 'telefon', v_p ->> 'mobil');
+  if cardinality(v_fehlt) > 0 then
+    raise exception 'Bitte noch angeben: %.', array_to_string(v_fehlt, ', ')
       using errcode = 'invalid_parameter_value';
   end if;
 
-  -- Regel 4 und 7 je Person.
-  for v_nr in 1 .. v_anzahl loop
-    v_liste[v_nr] := private.antragsperson_pruefen(v_liste[v_nr],
-                       private.antragsperson_praefix(v_liste[v_nr], v_nr, v_mehrere));
-    if not private.volljaehrig_am((v_liste[v_nr] ->> 'geburtsdatum')::date) then
-      v_minder := true;
-    end if;
-  end loop;
-  select x into v_a from unnest(v_liste) x where (x ->> 'ist_antragsteller')::boolean;
+  -- Regel 2: Minderjährige mit Namen und Zustimmung einer
+  -- erziehungsberechtigten Person.
+  v_erz := private.antrag_erziehungsberechtigt(p_daten -> 'erziehungsberechtigt', v_geburt);
 
-  if not coalesce((v_a ->> 'wird_mitglied')::boolean, true) and not v_minder then
-    perform private.antrag_fehler(v_praefix,
-      'Ohne eigene Mitgliedschaft stellt ein Elternteil den Antrag nur für Minderjährige.');
+  -- Regel 3: die Kontaktadresse. Erwachsene geben ihre eigene Adresse an.
+  -- Bei Minderjährigen darf es die der Eltern sein; die Adresse der Person
+  -- selbst ist dann freiwillig.
+  if jsonb_typeof(p_daten -> 'kontakt_email') not in ('string', 'null') then
+    raise exception 'Die Kontaktadresse braucht einen Text.' using errcode = 'invalid_parameter_value';
   end if;
-
-  -- Regel 5: Adresse und Telefon beim Antragsteller Pflicht, sonst von ihm.
-  -- Geburtsdatum und Geschlecht hat Regel 4 schon geprüft.
-  v_fehlt := private.fehlende_stammdaten(
-    (v_a ->> 'geburtsdatum')::date, (v_a ->> 'geschlecht')::public.geschlecht,
-    v_a ->> 'strasse', v_a ->> 'plz', v_a ->> 'ort', v_a ->> 'telefon', v_a ->> 'mobil');
-  if cardinality(v_fehlt) > 0 then
-    perform private.antrag_fehler(v_praefix, format('Bitte noch angeben: %s.', array_to_string(v_fehlt, ', ')));
+  v_kontakt := lower(nullif(btrim(coalesce(p_daten ->> 'kontakt_email', '')), ''));
+  if v_kontakt is not null
+     and (v_kontakt !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$' or char_length(v_kontakt) > 254) then
+    raise exception 'Bitte eine gültige E-Mail-Adresse angeben.' using errcode = 'invalid_parameter_value';
   end if;
-
-  for v_nr in 1 .. v_anzahl loop
-    v_p := v_liste[v_nr];
-    if not (v_p ->> 'ist_antragsteller')::boolean is true then
-      v_p := v_p || jsonb_build_object(
-        'strasse', coalesce(v_p ->> 'strasse', v_a ->> 'strasse'),
-        'plz',     coalesce(v_p ->> 'plz', v_a ->> 'plz'),
-        'ort',     coalesce(v_p ->> 'ort', v_a ->> 'ort'),
-        'land',    coalesce(v_p ->> 'land', v_a ->> 'land'));
-      if v_p ->> 'telefon' is null and v_p ->> 'mobil' is null then
-        v_p := v_p || jsonb_build_object('telefon', v_a ->> 'telefon', 'mobil', v_a ->> 'mobil');
-      end if;
+  if private.volljaehrig_am(v_geburt) then
+    if v_p ->> 'email' is null then
+      raise exception 'Jede erwachsene Person braucht eine eigene E-Mail-Adresse.'
+        using errcode = 'invalid_parameter_value';
     end if;
-
-    -- Regel 6: Erwachsene mit eigener Adresse, keine Adresse zweimal.
-    if private.volljaehrig_am((v_p ->> 'geburtsdatum')::date) and v_p ->> 'email' is null then
-      perform private.antrag_fehler(private.antragsperson_praefix(v_p, v_nr, v_mehrere),
-        'Jede erwachsene Person braucht eine eigene E-Mail-Adresse.');
+    if v_kontakt <> v_p ->> 'email' then
+      raise exception 'Erwachsene stellen den Antrag mit ihrer eigenen E-Mail-Adresse.'
+        using errcode = 'invalid_parameter_value';
     end if;
-    if v_p ->> 'email' is not null then
-      if (v_p ->> 'email') = any (v_emails) then
-        perform private.antrag_fehler(private.antragsperson_praefix(v_p, v_nr, v_mehrere),
-          'Jede erwachsene Person braucht eine eigene E-Mail-Adresse.');
-      end if;
-      v_emails := v_emails || (v_p ->> 'email');
-    end if;
-    v_liste[v_nr] := v_p;
-  end loop;
-
-  v_email := (v_a ->> 'email')::extensions.citext;
+  end if;
+  v_email := coalesce(v_kontakt, v_p ->> 'email')::extensions.citext;
+  if v_email is null then
+    raise exception 'Bitte eine gültige E-Mail-Adresse angeben.' using errcode = 'invalid_parameter_value';
+  end if;
 
   -- Sperre 1: dieselbe Herkunft, zehnmal in einer Stunde, bestätigt oder
   -- nicht. Hinter einem Anschluss sitzt oft mehr als eine Person.
@@ -752,23 +749,28 @@ begin
       using errcode = 'check_violation';
   end if;
 
-  -- Sperre 3: schon ein offener Antrag zu dieser Adresse.
+  -- Sperre 3: schon ein offener Antrag zu Adresse, Name und Geburtsdatum.
+  -- Von einer Adresse dürfen mehrere Anträge offen sein (Eltern mit zwei
+  -- Kindern).
+  perform private.antrag_sperren(v_email);
+
   select * into v_offen from public.mitgliedsantraege a
-   where a.email = v_email and a.offen
+   where a.id = private.antrag_offen_zu(v_email, v_p ->> 'vorname', v_p ->> 'nachname', v_geburt)
    for update;
 
-  if found then
-    if v_offen.bestaetigt_am is not null then
-      return;
-    end if;
+  if v_offen.bestaetigt_am is not null then
+    return;
+  end if;
 
-    -- Unbestätigt: neuer Link, aber mit zehn Minuten Abstand und höchstens
-    -- fünf Mails, damit sich kein fremdes Postfach füllen lässt.
-    if (v_offen.mail_gesendet_am is not null and v_offen.mail_gesendet_am > now() - interval '10 minutes')
-       or v_offen.mails >= 5 then
-      return;
-    end if;
+  -- Unbestätigt: je Adresse höchstens fünf Mails und je Antrag zehn Minuten
+  -- Abstand, damit sich kein fremdes Postfach füllen lässt.
+  if (select coalesce(sum(a.mails), 0) from public.mitgliedsantraege a
+       where a.email = v_email and a.bestaetigt_am is null) >= 5
+     or v_offen.mail_gesendet_am > now() - interval '10 minutes' then
+    return;
+  end if;
 
+  if v_offen.id is not null then
     -- Die neuen Angaben ersetzen die alten. Wer den Link bestätigt, bestätigt
     -- so, was er zuletzt abgeschickt hat, und nicht den Inhalt eines Dritten.
     update public.mitgliedsantraege a set
@@ -781,32 +783,19 @@ begin
     where a.id = v_offen.id;
 
     delete from public.antragspersonen p where p.antrag_id = v_offen.id;
-    foreach v_p in array v_liste loop
-      perform private.antragsperson_anlegen(v_offen.id, v_p);
-    end loop;
-
-    return query select v_offen.id, v_offen.email::text, v_a ->> 'vorname', v_token;
-    return;
-  end if;
-
-  begin
+    v_id := v_offen.id;
+  else
     insert into public.mitgliedsantraege (
       email, nachricht, ip_hash, user_agent, token_hash, mail_gesendet_am, mails
     ) values (
       v_email, v_nachricht, v_ip, nullif(left(coalesce(p_user_agent, ''), 300), ''), v_hash, now(), 1
     )
     returning id into v_id;
-  exception when unique_violation then
-    -- Zwei Absendungen derselben Adresse im selben Augenblick: Die andere
-    -- hat gewonnen und verschickt die Mail.
-    return;
-  end;
+  end if;
 
-  foreach v_p in array v_liste loop
-    perform private.antragsperson_anlegen(v_id, v_p);
-  end loop;
+  perform private.antragsperson_anlegen(v_id, v_p, v_erz);
 
-  return query select v_id, v_email::text, v_a ->> 'vorname', v_token;
+  return query select v_id, v_email::text, v_p ->> 'vorname', v_token;
 end;
 $$;
 
@@ -909,9 +898,8 @@ select cron.schedule('unbestaetigte-antraege', '23 * * * *',
 
 /**
  * Monatlich (Entscheidung Lucas zu PR #216, Frage 2): löscht Spam nach
- * antrag.spam_tage und Anträge, deren Personen alle abgelehnt sind, nach
- * antrag.abgelehnt_monate seit der letzten Entscheidung, samt ihren
- * Protokollzeilen. Anträge mit einer angenommenen Person bleiben.
+ * antrag.spam_tage und abgelehnte Anträge nach antrag.abgelehnt_monate seit
+ * der Entscheidung, samt ihren Protokollzeilen. Angenommene Anträge bleiben.
  */
 create function private.antraege_aufraeumen_lauf()
 returns integer
@@ -929,11 +917,9 @@ begin
   from public.mitgliedsantraege a
   where (a.spam_am is not null and a.spam_am <= now() - v_spam)
      or (a.spam_am is null
-         and exists (select 1 from public.antragspersonen p where p.antrag_id = a.id and p.wird_mitglied)
-         and not exists (select 1 from public.antragspersonen p
-                          where p.antrag_id = a.id and p.wird_mitglied and p.stand <> 'abgelehnt')
-         and (select max(p.entschieden_am) from public.antragspersonen p
-               where p.antrag_id = a.id and p.wird_mitglied) <= now() - v_abgel);
+         and exists (select 1 from public.antragspersonen p
+                      where p.antrag_id = a.id and p.stand = 'abgelehnt'
+                        and p.entschieden_am <= now() - v_abgel));
 
   if cardinality(v_ids) = 0 then
     return 0;
@@ -961,14 +947,10 @@ select cron.schedule('antraege-aufraeumen', '0 5 2 * *', 'select private.antraeg
 -- ---------------------------------------------------------------------------
 
 /**
- * Antrag einer angemeldeten, volljährigen Person, ohne Bestätigung per Mail.
- * p_daten: {"nachricht": …, "ich": true|false, "personen": [ … ]}.
- *
- *   ich: true      die handelnde Person wird selbst Mitglied (Erst- oder
- *                  Wiedereintritt)
- *   personen       neue Minderjährige wie im Formular, oder bestehende als
- *                  {"person_id": …}: minderjährig, von der handelnden Person
- *                  vertreten, ohne laufende oder künftige Mitgliedschaft
+ * Antrag der handelnden Person für sich selbst (Erst- oder Wiedereintritt),
+ * ohne Bestätigung per Mail. p_daten: {"nachricht": …, "erziehungsberechtigt":
+ * {"name": …, "zustimmung": true}}; die erziehungsberechtigte Person nur bei
+ * Minderjährigen.
  */
 create function public.antrag_aus_konto(p_daten jsonb)
 returns uuid
@@ -977,23 +959,10 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_erlaubt constant text[] := array[
-    'vorname', 'nachname', 'titel', 'geschlecht', 'anrede', 'geburtsdatum', 'email',
-    'telefon', 'mobil', 'strasse', 'plz', 'ort', 'land', 'gewuenschte_beitragsart_id'];
   v_ich       uuid := private.handelnde_person();
   v_i         public.personen;
   v_feld      text;
-  v_selbst    boolean;
-  v_personen  jsonb;
-  v_p         jsonb;
-  v_nr        integer := 0;
-  v_anzahl    integer;
-  v_kind      public.personen;
-  v_kind_id   uuid;
-  v_kinder    uuid[] := '{}';
-  v_neue      jsonb[] := '{}';
-  v_emails    text[];
-  v_praefix   text;
+  v_erz       text;
   v_nachricht text;
   v_id        uuid;
 begin
@@ -1006,24 +975,15 @@ begin
   if v_i.geburtsdatum is null then
     raise exception 'Bitte trage zuerst dein Geburtsdatum ein.' using errcode = 'check_violation';
   end if;
-  if not private.volljaehrig_am(v_i.geburtsdatum) then
-    raise exception 'Den Antrag stellt eine volljährige Person. Für Minderjährige stellt ein Elternteil den Antrag.'
-      using errcode = 'insufficient_privilege';
-  end if;
 
   if p_daten is null or jsonb_typeof(p_daten) <> 'object' then
     raise exception 'Die Angaben fehlen.' using errcode = 'invalid_parameter_value';
   end if;
   for v_feld in select jsonb_object_keys(p_daten) loop
-    if v_feld not in ('nachricht', 'ich', 'personen') then
+    if v_feld not in ('nachricht', 'erziehungsberechtigt') then
       raise exception 'Unbekanntes Feld: %.', v_feld using errcode = 'invalid_parameter_value';
     end if;
   end loop;
-
-  if jsonb_typeof(coalesce(p_daten -> 'ich', 'false'::jsonb)) <> 'boolean' then
-    raise exception 'Das Feld ich braucht ja oder nein.' using errcode = 'invalid_parameter_value';
-  end if;
-  v_selbst := coalesce((p_daten ->> 'ich')::boolean, false);
 
   if jsonb_typeof(p_daten -> 'nachricht') not in ('string', 'null') then
     raise exception 'Die Nachricht braucht einen Text.' using errcode = 'invalid_parameter_value';
@@ -1033,129 +993,42 @@ begin
     raise exception 'Die Nachricht darf höchstens 2000 Zeichen lang sein.' using errcode = 'invalid_parameter_value';
   end if;
 
-  v_personen := coalesce(p_daten -> 'personen', '[]'::jsonb);
-  if jsonb_typeof(v_personen) <> 'array' then
-    raise exception 'Die Personen müssen eine Liste sein.' using errcode = 'invalid_parameter_value';
-  end if;
-  v_anzahl := jsonb_array_length(v_personen);
+  v_erz := private.antrag_erziehungsberechtigt(p_daten -> 'erziehungsberechtigt', v_i.geburtsdatum);
 
-  if not v_selbst and v_anzahl = 0 then
-    raise exception 'Mindestens eine Person muss Mitglied werden.' using errcode = 'invalid_parameter_value';
-  end if;
-  if v_anzahl + 1 > private.einstellung_zahl('antrag.personen_hoechstens', 8) then
-    raise exception 'Ein Antrag nennt höchstens % Personen.',
-      private.einstellung_zahl('antrag.personen_hoechstens', 8) using errcode = 'invalid_parameter_value';
-  end if;
-
-  if v_selbst and private.hat_mitgliedschaft_ab_heute(v_ich) then
+  if private.hat_mitgliedschaft_ab_heute(v_ich) then
     raise exception 'Du hast bereits eine laufende Mitgliedschaft.' using errcode = 'check_violation';
   end if;
 
+  perform private.antrag_sperren(v_i.email);
+
   -- Der Antrag aus dem Konto geht vor (Entscheidung Lucas zu PR #216,
-  -- Frage 5): Ein unbestätigter Formularantrag mit derselben Adresse wird
+  -- Frage 5): Ein unbestätigter Formularantrag für dieselbe Person wird
   -- gelöscht. Ihn kann ein Dritter angelegt haben.
   delete from public.mitgliedsantraege a
-   where a.email = v_i.email and a.bestaetigt_am is null and a.antragsteller_id is null;
+   where a.id = private.antrag_offen_zu(v_i.email, v_i.vorname, v_i.nachname, v_i.geburtsdatum)
+     and a.bestaetigt_am is null and a.antragsteller_id is null;
 
-  -- Höchstens ein offener Antrag je Antragsteller.
-  if exists (select 1 from public.mitgliedsantraege a
-              where a.offen and (a.antragsteller_id = v_ich or a.email = v_i.email)) then
+  -- Höchstens ein offener Antrag je Person.
+  if exists (select 1 from public.mitgliedsantraege a where a.offen and a.antragsteller_id = v_ich)
+     or private.antrag_offen_zu(v_i.email, v_i.vorname, v_i.nachname, v_i.geburtsdatum) is not null then
     raise exception 'Es ist noch ein Antrag offen.' using errcode = 'check_violation';
   end if;
 
-  v_emails := array[lower(v_i.email::text)];
+  insert into public.mitgliedsantraege (email, antragsteller_id, nachricht, bestaetigt_am)
+  values (v_i.email, v_ich, v_nachricht, now())
+  returning id into v_id;
 
-  for v_p in select x from jsonb_array_elements(v_personen) x loop
-    v_nr := v_nr + 1;
-    v_praefix := private.antragsperson_praefix(v_p, v_nr, true);
-
-    if jsonb_typeof(v_p) = 'object' and v_p ? 'person_id' then
-      -- Eine bestehende Person.
-      if (select count(*) from jsonb_object_keys(v_p)) <> 1 then
-        perform private.antrag_fehler(v_praefix, 'Zu einer bestehenden Person gehört nur ihre person_id.');
-      end if;
-      begin
-        v_kind_id := (v_p ->> 'person_id')::uuid;
-      exception when invalid_text_representation then
-        perform private.antrag_fehler(v_praefix, 'Für diese Person darfst du nicht handeln.', 'insufficient_privilege');
-      end;
-      if v_kind_id = v_ich
-         or not private.darf_handeln_fuer(v_kind_id) then
-        raise exception 'Für diese Person darfst du nicht handeln.' using errcode = 'insufficient_privilege';
-      end if;
-      select * into v_kind from public.personen where id = v_kind_id;
-      if not private.ist_minderjaehrig(v_kind_id) then
-        raise exception '%: Erwachsene stellen ihren eigenen Antrag.', private.person_name(v_kind_id)
-          using errcode = 'check_violation';
-      end if;
-      if private.hat_mitgliedschaft_ab_heute(v_kind_id) then
-        raise exception '%: Diese Person hat bereits eine laufende Mitgliedschaft.', private.person_name(v_kind_id)
-          using errcode = 'check_violation';
-      end if;
-      if v_kind_id = any (v_kinder) then
-        raise exception '%: Diese Person steht schon im Antrag.', private.person_name(v_kind_id)
-          using errcode = 'invalid_parameter_value';
-      end if;
-      v_kinder := v_kinder || v_kind_id;
-    else
-      -- Eine neue Person: nur Minderjährige.
-      v_p := private.antragsperson_eingabe(v_p, v_erlaubt, v_praefix);
-      v_p := private.antragsperson_pruefen(v_p, v_praefix);
-      if private.volljaehrig_am((v_p ->> 'geburtsdatum')::date) then
-        perform private.antrag_fehler(v_praefix, 'Erwachsene stellen ihren eigenen Antrag.', 'check_violation');
-      end if;
-      v_p := v_p || jsonb_build_object(
-        'strasse', coalesce(v_p ->> 'strasse', v_i.strasse),
-        'plz',     coalesce(v_p ->> 'plz', v_i.plz),
-        'ort',     coalesce(v_p ->> 'ort', v_i.ort),
-        'land',    coalesce(v_p ->> 'land', v_i.land));
-      if v_p ->> 'telefon' is null and v_p ->> 'mobil' is null then
-        v_p := v_p || jsonb_build_object('telefon', v_i.telefon, 'mobil', v_i.mobil);
-      end if;
-      if v_p ->> 'email' is not null then
-        if (v_p ->> 'email') = any (v_emails) then
-          perform private.antrag_fehler(v_praefix, 'Jede erwachsene Person braucht eine eigene E-Mail-Adresse.');
-        end if;
-        v_emails := v_emails || (v_p ->> 'email');
-      end if;
-      v_neue := v_neue || v_p;
-    end if;
-  end loop;
-
-  begin
-    insert into public.mitgliedsantraege (email, antragsteller_id, nachricht, bestaetigt_am)
-    values (v_i.email, v_ich, v_nachricht, now())
-    returning id into v_id;
-  exception when unique_violation then
-    raise exception 'Es ist noch ein Antrag offen.' using errcode = 'check_violation';
-  end;
-
-  -- Die Zeile des Antragstellers aus seinen Daten.
   insert into public.antragspersonen (
-    antrag_id, ist_antragsteller, wird_mitglied, person_id,
+    antrag_id, person_id,
     vorname, nachname, titel, geschlecht, anrede, geburtsdatum, email,
-    telefon, mobil, strasse, plz, ort, land
+    telefon, mobil, strasse, plz, ort, land,
+    erziehungsberechtigt_name, erziehungsberechtigt_zugestimmt_am
   ) values (
-    v_id, true, v_selbst, v_ich,
+    v_id, v_ich,
     v_i.vorname, v_i.nachname, v_i.titel, v_i.geschlecht, v_i.anrede, v_i.geburtsdatum, v_i.email,
-    v_i.telefon, v_i.mobil, v_i.strasse, v_i.plz, v_i.ort, v_i.land
+    v_i.telefon, v_i.mobil, v_i.strasse, v_i.plz, v_i.ort, v_i.land,
+    v_erz, case when v_erz is not null then now() end
   );
-
-  foreach v_kind_id in array v_kinder loop
-    insert into public.antragspersonen (
-      antrag_id, ist_antragsteller, wird_mitglied, person_id,
-      vorname, nachname, titel, geschlecht, anrede, geburtsdatum, email,
-      telefon, mobil, strasse, plz, ort, land
-    )
-    select v_id, false, true, p.id,
-           p.vorname, p.nachname, p.titel, p.geschlecht, p.anrede, p.geburtsdatum, p.email,
-           p.telefon, p.mobil, p.strasse, p.plz, p.ort, p.land
-    from public.personen p where p.id = v_kind_id;
-  end loop;
-
-  foreach v_p in array v_neue loop
-    perform private.antragsperson_anlegen(v_id, v_p);
-  end loop;
 
   perform private.antrag_neu_melden(v_id);
 
@@ -1163,13 +1036,12 @@ begin
 end;
 $$;
 
-/** Die eigenen Anträge der handelnden Person, je Person eine Zeile. */
+/** Die eigenen Anträge der handelnden Person. */
 create function public.meine_antraege()
 returns table (
   antrag_id uuid, eingegangen_am timestamptz, nachricht text,
   antragsperson_id uuid, person_id uuid, vorname text, nachname text,
-  ist_antragsteller boolean, wird_mitglied boolean, stand public.antragsstand,
-  entschieden_am timestamptz
+  stand public.antragsstand, entschieden_am timestamptz
 )
 language plpgsql
 stable
@@ -1185,17 +1057,16 @@ begin
 
   return query
     select a.id, a.eingegangen_am, a.nachricht,
-           p.id, p.person_id, p.vorname, p.nachname,
-           p.ist_antragsteller, p.wird_mitglied, p.stand, p.entschieden_am
+           p.id, p.person_id, p.vorname, p.nachname, p.stand, p.entschieden_am
     from public.mitgliedsantraege a
     join public.antragspersonen p on p.antrag_id = a.id
     where a.antragsteller_id = v_ich
       and a.spam_am is null
-    order by a.eingegangen_am desc, p.ist_antragsteller desc, p.geburtsdatum, p.vorname;
+    order by a.eingegangen_am desc;
 end;
 $$;
 
-/** Zieht den eigenen Antrag zurück, solange keine Person entschieden ist. */
+/** Zieht den eigenen Antrag zurück, solange er nicht entschieden ist. */
 create function public.antrag_zurueckziehen(p_antrag_id uuid)
 returns void
 language plpgsql
@@ -1219,7 +1090,7 @@ begin
 
   if v_a.spam_am is not null
      or exists (select 1 from public.antragspersonen p
-                 where p.antrag_id = p_antrag_id and p.wird_mitglied and p.stand <> 'neu') then
+                 where p.antrag_id = p_antrag_id and p.stand <> 'neu') then
     raise exception 'Dieser Antrag wurde bereits bearbeitet.' using errcode = 'check_violation';
   end if;
 
@@ -1231,12 +1102,12 @@ $$;
 -- 4.3 Verwaltung: lesen
 -- ---------------------------------------------------------------------------
 
-/** Bestätigte Anträge. Filter: offen, erledigt, spam. */
+/** Bestätigte Anträge mit ihrer Person. Filter: offen, erledigt, spam. */
 create function public.antraege_uebersicht(p_filter text default 'offen')
 returns table (
   antrag_id uuid, antragsteller text, email text, antragsteller_id uuid,
   eingegangen_am timestamptz, bestaetigt_am timestamptz,
-  personen integer, offene integer, spam boolean
+  stand public.antragsstand, spam boolean
 )
 language plpgsql
 stable
@@ -1251,15 +1122,11 @@ begin
   end if;
 
   return query
-    select a.id,
-           (select btrim(p.vorname || ' ' || p.nachname) from public.antragspersonen p
-             where p.antrag_id = a.id and p.ist_antragsteller),
+    select a.id, btrim(p.vorname || ' ' || p.nachname),
            a.email::text, a.antragsteller_id, a.eingegangen_am, a.bestaetigt_am,
-           (select count(*)::integer from public.antragspersonen p where p.antrag_id = a.id),
-           (select count(*)::integer from public.antragspersonen p
-             where p.antrag_id = a.id and p.wird_mitglied and p.stand = 'neu'),
-           a.spam_am is not null
+           p.stand, a.spam_am is not null
     from public.mitgliedsantraege a
+    join public.antragspersonen p on p.antrag_id = a.id
     where a.bestaetigt_am is not null
       and case p_filter
             when 'offen' then a.offen
@@ -1270,7 +1137,7 @@ begin
 end;
 $$;
 
-/** Kopf und Personen eines bestätigten Antrags, je Person die möglichen Dubletten. */
+/** Kopf und Person eines bestätigten Antrags, dazu die möglichen Dubletten. */
 create function public.antrag_akte(p_antrag_id uuid)
 returns jsonb
 language plpgsql
@@ -1294,27 +1161,25 @@ begin
       'id', v_a.id, 'email', v_a.email, 'antragsteller_id', v_a.antragsteller_id,
       'nachricht', v_a.nachricht, 'eingegangen_am', v_a.eingegangen_am,
       'bestaetigt_am', v_a.bestaetigt_am, 'spam_am', v_a.spam_am, 'offen', v_a.offen),
-    'personen', coalesce((
-      select jsonb_agg(
-               (to_jsonb(p) - 'antrag_id')
-               || jsonb_build_object(
-                    'minderjaehrig', not private.volljaehrig_am(p.geburtsdatum),
-                    'dubletten', coalesce((
-                      select jsonb_agg(jsonb_build_object(
-                               'person_id', x.id, 'vorname', x.vorname, 'nachname', x.nachname,
-                               'geburtsdatum', x.geburtsdatum, 'email', x.email,
-                               'stand', private.mitgliedsstand(x.id))
-                             order by x.nachname, x.vorname)
-                      from public.personen x
-                      where x.geloescht_am is null
-                        and x.id is distinct from p.person_id
-                        and ((p.email is not null and x.email = p.email)
-                             or (lower(x.vorname) = lower(p.vorname)
-                                 and lower(x.nachname) = lower(p.nachname)
-                                 and x.geburtsdatum = p.geburtsdatum))), '[]'::jsonb))
-             order by p.ist_antragsteller desc, p.geburtsdatum, p.vorname)
+    'person', (
+      select (to_jsonb(p) - 'antrag_id')
+             || jsonb_build_object(
+                  'minderjaehrig', not private.volljaehrig_am(p.geburtsdatum),
+                  'dubletten', coalesce((
+                    select jsonb_agg(jsonb_build_object(
+                             'person_id', x.id, 'vorname', x.vorname, 'nachname', x.nachname,
+                             'geburtsdatum', x.geburtsdatum, 'email', x.email,
+                             'stand', private.mitgliedsstand(x.id))
+                           order by x.nachname, x.vorname)
+                    from public.personen x
+                    where x.geloescht_am is null
+                      and x.id is distinct from p.person_id
+                      and ((p.email is not null and x.email = p.email)
+                           or (lower(x.vorname) = lower(p.vorname)
+                               and lower(x.nachname) = lower(p.nachname)
+                               and x.geburtsdatum = p.geburtsdatum))), '[]'::jsonb))
       from public.antragspersonen p
-      where p.antrag_id = v_a.id), '[]'::jsonb));
+      where p.antrag_id = v_a.id));
 end;
 $$;
 
@@ -1379,19 +1244,19 @@ end;
 $$;
 
 /**
- * Nimmt eine Person des Antrags an, in einer Transaktion (Spezifikation 4.4):
- * Antragsteller als Person sicherstellen, Person der Zeile, Mitgliedschaft,
- * bei Minderjährigen Vertretung und Zahler, Onboarding bei Bestehenden neu
+ * Nimmt den Antrag an seiner Person an, in einer Transaktion (Spezifikation
+ * 4.4): Person der Zeile, Mitgliedschaft, Onboarding bei Bestehenden neu
  * öffnen, wenn etwas fehlt.
  *
  * p_angaben: nummer (sonst die nächste freie), beginn (sonst heute),
  * person_id (eine bestehende Person verwenden, etwa bei einer Dublette).
  *
- * einladen: wer jetzt einen Zugang braucht und keinen hat. Den Zugang legt
- * die Edge Function an; die Datenbank lädt niemanden ein.
+ * einladen: Die Person hat eine E-Mail-Adresse und noch keinen Zugang, auch
+ * als Minderjährige. Den Zugang legt die Edge Function an; die Datenbank
+ * lädt niemanden ein.
  */
 create function public.antragsperson_annehmen(p_id uuid, p_angaben jsonb default '{}'::jsonb)
-returns table (person_id uuid, mitgliedschaft_id uuid, nummer text, einladen uuid[])
+returns table (person_id uuid, mitgliedschaft_id uuid, nummer text, einladen boolean)
 language plpgsql
 security definer
 set search_path = ''
@@ -1400,20 +1265,15 @@ as $$
 declare
   v_ich      uuid;
   v_zeile    public.antragspersonen;
-  v_steller  public.antragspersonen;
   v_a        public.mitgliedsantraege;
   v_feld     text;
   v_angabe_person uuid;
   v_nummer   text;
   v_beginn   date;
-  v_steller_id uuid;
   v_person   uuid;
   v_p        public.personen;
   v_bestand  boolean := false;
   v_mitgl    uuid;
-  v_minder   boolean;
-  v_vertretung public.vertretungen;
-  v_einladen uuid[] := '{}';
 begin
   perform private.pruefe_volle_rechte();
   v_ich := private.handelnde_person();
@@ -1450,9 +1310,6 @@ begin
   v_a := private.antrag_fuer_entscheidung(v_zeile.antrag_id);
 
   select * into v_zeile from public.antragspersonen where id = p_id for update;
-  if not v_zeile.wird_mitglied then
-    raise exception 'Diese Person wird nicht Mitglied und wird nicht entschieden.' using errcode = 'check_violation';
-  end if;
   if v_zeile.stand <> 'neu' then
     raise exception 'Dieser Antrag wurde bereits bearbeitet.' using errcode = 'check_violation';
   end if;
@@ -1461,59 +1318,9 @@ begin
     raise exception 'Diese Zeile gehört schon zu einer anderen Person.' using errcode = 'check_violation';
   end if;
 
-  -- 1. Antragsteller als Person sicherstellen.
-  select * into v_steller from public.antragspersonen
-   where antrag_id = v_a.id and ist_antragsteller for update;
-
-  v_steller_id := v_a.antragsteller_id;
-  if v_steller_id is null then
-    if v_steller.id = v_zeile.id and v_angabe_person is not null then
-      v_steller_id := v_angabe_person;
-    else
-      select x.id into v_steller_id from public.personen x
-       where x.email = v_a.email and x.geloescht_am is null;
-    end if;
-
-    if v_steller_id is not null then
-      if exists (select 1 from public.personen x where x.id = v_steller_id and x.geloescht_am is not null) then
-        raise exception 'Ein gelöschtes Konto lässt sich nicht aufnehmen.' using errcode = 'check_violation';
-      end if;
-      -- Ein gesperrter Antragsteller würde sonst Vertreter und Zahler.
-      if exists (select 1 from public.personen x where x.id = v_steller_id and x.gesperrt_am is not null) then
-        raise exception 'Wer den Antrag stellt, ist gesperrt. Bitte zuerst die Sperre aufheben.'
-          using errcode = 'check_violation';
-      end if;
-      if v_steller.id = v_zeile.id then
-        v_bestand := true;
-      end if;
-    else
-      v_steller_id := private.person_aus_antrag(v_steller);
-    end if;
-
-    update public.mitgliedsantraege set antragsteller_id = v_steller_id where id = v_a.id;
-  end if;
-
-  -- Wer den Antrag stellt, wird bei Kindern Vertreter und Zahler.
-  if private.ist_minderjaehrig(v_steller_id) then
-    raise exception 'Wer den Antrag stellt, ist minderjährig und kann niemanden vertreten.'
-      using errcode = 'check_violation';
-  end if;
-
-  -- Die Zeile des Antragstellers: verknüpfen, und ohne eigene
-  -- Mitgliedschaft mit der ersten Annahme angenommen (2.6).
-  update public.antragspersonen ap
-     set person_id       = v_steller_id,
-         stand           = case when ap.wird_mitglied then ap.stand else 'angenommen' end,
-         entschieden_am  = case when ap.wird_mitglied then ap.entschieden_am else now() end,
-         entschieden_von = case when ap.wird_mitglied then ap.entschieden_von else v_ich end
-   where ap.id = v_steller.id
-     and (ap.person_id is null or (not ap.wird_mitglied and ap.stand = 'neu'));
-
-  if v_steller.id = v_zeile.id then
-    v_zeile.person_id := v_steller_id;
-  end if;
-
-  -- 2. Person der Zeile.
+  -- 1. Die Person: die der Zeile, die angegebene, sonst eine neue. Nie über
+  -- die Kontaktadresse des Antrags gesucht: Bei Minderjährigen ist das die
+  -- Adresse der Eltern und träfe deren Person.
   if v_zeile.person_id is not null then
     v_person := v_zeile.person_id;
     v_bestand := true;
@@ -1532,7 +1339,7 @@ begin
     raise exception 'Diese Person ist gesperrt. Bitte zuerst die Sperre aufheben.' using errcode = 'check_violation';
   end if;
 
-  -- 3. Mitgliedschaft.
+  -- 2. Mitgliedschaft.
   if private.hat_mitgliedschaft_ab_heute(v_person) then
     raise exception 'Diese Person hat bereits eine laufende Mitgliedschaft.' using errcode = 'check_violation';
   end if;
@@ -1553,36 +1360,13 @@ begin
       raise exception 'Die Mitgliedsnummer ist zu lang.' using errcode = 'invalid_parameter_value';
   end;
 
-  -- 4. Minderjährig am Tag der Annahme: Vertretung und Zahler, auch wenn
-  -- die Person am Beginn schon 18 ist (Entscheidung Lucas zu PR #216,
-  -- Frage 6). Die Vertretung endet regulär mit dem 18. Geburtstag.
-  v_minder := v_p.geburtsdatum is not null and not private.volljaehrig_am(v_p.geburtsdatum);
-  if v_minder and v_person <> v_steller_id then
-    select * into v_vertretung from public.vertretungen v
-     where v.vertretene_id = v_person and v.beendet_am is null and private.heute() < v.gueltig_bis;
-
-    if found and v_vertretung.vertreter_id <> v_steller_id then
-      raise exception 'Diese Person wird bereits von jemand anderem vertreten.' using errcode = 'check_violation';
-    end if;
-
-    if not found and private.heute() < (v_p.geburtsdatum + interval '18 years')::date then
-      -- Eine abgelaufene, nicht beendete Vertretung schließt der Index aus.
-      update public.vertretungen v set beendet_am = now(), beendet_von = v_ich
-       where v.vertretene_id = v_person and v.beendet_am is null;
-      insert into public.vertretungen (vertreter_id, vertretene_id, gueltig_bis, angelegt_von)
-      values (v_steller_id, v_person, (v_p.geburtsdatum + interval '18 years')::date, v_ich);
-    end if;
-
-    update public.mitgliedschaften m set zahler_id = v_steller_id where m.id = v_mitgl;
-  end if;
-
-  -- 5. Bestehende Person: Onboarding neu öffnen, wenn etwas fehlt.
+  -- 3. Bestehende Person: Onboarding neu öffnen, wenn etwas fehlt.
   if v_bestand and v_p.onboarding_abgeschlossen_am is not null
      and exists (select 1 from private.onboarding_schritte(v_person) s where s.pflicht and not s.erledigt) then
     update public.personen x set onboarding_abgeschlossen_am = null where x.id = v_person;
   end if;
 
-  -- 6. Zeile entscheiden.
+  -- 4. Antrag entscheiden. Er gehört jetzt zu dieser Person.
   update public.antragspersonen ap set
     stand             = 'angenommen',
     entschieden_am    = now(),
@@ -1591,29 +1375,22 @@ begin
     mitgliedschaft_id = v_mitgl
   where ap.id = v_zeile.id;
 
-  -- 7. Wer einen Zugang braucht: der Antragsteller und jede erwachsene
-  -- Person, nie Kinder.
-  if exists (select 1 from public.personen x
-              where x.id = v_steller_id and x.auth_user_id is null and x.geloescht_am is null) then
-    v_einladen := v_einladen || v_steller_id;
-  end if;
-  if v_person <> v_steller_id and private.volljaehrig_am(v_p.geburtsdatum)
-     and v_p.auth_user_id is null then
-    v_einladen := v_einladen || v_person;
-  end if;
+  update public.mitgliedsantraege a set antragsteller_id = v_person
+   where a.id = v_a.id and a.antragsteller_id is null;
 
-  -- 8. Nachricht an den Antragsteller, wenn er schon einen Zugang hat.
-  if exists (select 1 from public.personen x where x.id = v_steller_id and x.auth_user_id is not null) then
+  -- 5. Nachricht an die Person, wenn sie schon einen Zugang hat.
+  if v_p.auth_user_id is not null then
     perform private.benachrichtigen(
-      v_steller_id, v_person, 'antrag_angenommen', 'Antrag angenommen',
-      format('Der Mitgliedsantrag für %s ist angenommen. Willkommen im Verein!', private.person_name(v_person)));
+      v_person, v_person, 'antrag_angenommen', 'Antrag angenommen',
+      'Dein Mitgliedsantrag ist angenommen. Willkommen im Verein!');
   end if;
 
-  return query select v_person, v_mitgl, v_nummer, v_einladen;
+  return query select v_person, v_mitgl, v_nummer,
+                      v_p.auth_user_id is null and v_p.email is not null;
 end;
 $$;
 
-/** Lehnt eine Person des Antrags ab. */
+/** Lehnt den Antrag an seiner Person ab. */
 create function public.antragsperson_ablehnen(p_id uuid, p_hinweis text default null)
 returns void
 language plpgsql
@@ -1638,9 +1415,6 @@ begin
   perform private.antrag_fuer_entscheidung(v_zeile.antrag_id);
 
   select * into v_zeile from public.antragspersonen where id = p_id for update;
-  if not v_zeile.wird_mitglied then
-    raise exception 'Diese Person wird nicht Mitglied und wird nicht entschieden.' using errcode = 'check_violation';
-  end if;
   if v_zeile.stand <> 'neu' then
     raise exception 'Dieser Antrag wurde bereits bearbeitet.' using errcode = 'check_violation';
   end if;
@@ -1654,7 +1428,7 @@ begin
 end;
 $$;
 
-/** Markiert einen bestätigten Antrag als Spam, solange niemand angenommen ist. */
+/** Markiert einen bestätigten Antrag als Spam, solange er nicht angenommen ist. */
 create function public.antrag_als_spam(p_antrag_id uuid)
 returns void
 language plpgsql
@@ -1666,7 +1440,7 @@ begin
   perform private.antrag_fuer_entscheidung(p_antrag_id);
 
   if exists (select 1 from public.antragspersonen p
-              where p.antrag_id = p_antrag_id and p.wird_mitglied and p.stand = 'angenommen') then
+              where p.antrag_id = p_antrag_id and p.stand = 'angenommen') then
     raise exception 'Dieser Antrag wurde bereits bearbeitet.' using errcode = 'check_violation';
   end if;
 
