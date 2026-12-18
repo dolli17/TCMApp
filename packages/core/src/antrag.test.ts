@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   ANTRAG_BESTAETIGUNG, ANTRAG_PERSON_FELDER, ANTRAG_TEXT, antragAkteLesen,
   antragAusKontoEingabe, antragBestaetigungStand, antragEingabe, ANTRAGSPERSONENSTAND, antragsstand,
-  ANTRAGSSTAND, einladenNachAnnahme, minderjaehrigAm, personAkteLesen,
+  ANTRAGSSTAND, einladenNachAnnahme, personAkteLesen,
 } from "./antrag";
 import type { Database } from "./database.types";
 
@@ -123,31 +123,6 @@ describe("antragAusKontoEingabe", () => {
       .toEqual({ ok: true, daten: { erziehungsberechtigt: { name: "Frida", zustimmung: true } } });
     expect(antragAusKontoEingabe({ erziehungsberechtigt: { name: "Frida" } }))
       .toEqual({ ok: false, meldung: "Bitte die Zustimmung der erziehungsberechtigten Person bestätigen." });
-  });
-});
-
-describe("minderjaehrigAm", () => {
-  it("bis zum Tag vor dem 18. Geburtstag", () => {
-    expect(minderjaehrigAm("2008-12-19", "2026-12-18")).toBe(true);
-    expect(minderjaehrigAm("2008-12-18", "2026-12-18")).toBe(false);
-    expect(minderjaehrigAm("1990-01-01", "2026-12-18")).toBe(false);
-  });
-
-  it("29. Februar wie in Postgres: im Gemeinjahr am 28. volljährig", () => {
-    expect(minderjaehrigAm("2008-02-29", "2026-02-27")).toBe(true);
-    expect(minderjaehrigAm("2008-02-29", "2026-02-28")).toBe(false);
-    expect(minderjaehrigAm("2010-02-29", "2028-02-28")).toBe(true);
-  });
-
-  it("ohne gültiges Datum nicht minderjährig", () => {
-    expect(minderjaehrigAm("", "2026-12-18")).toBe(false);
-    expect(minderjaehrigAm(null, "2026-12-18")).toBe(false);
-    expect(minderjaehrigAm("18.12.2010", "2026-12-18")).toBe(false);
-  });
-
-  it("die Datenbank rechnet ebenso", () => {
-    expect(letzteFassung("private.volljaehrig_am"))
-      .toContain("(p_geburtsdatum + interval '18 years')::date <= p_tag");
   });
 });
 

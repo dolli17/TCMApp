@@ -22,8 +22,7 @@ import { FORDERUNGSSTAND } from "./forderungen";
  *   mandat_vorschau.json              clara@tcm.local
  *   mein_beitrag.json                 anna@tcm.local    (Paar mit Clara)
  *   mein_beitrag-ohne.json            eltern@tcm.local  (ohne Mitgliedschaft)
- *   mein_beitrag-kind.json            kai@tcm.local     (Kai, Eva zahlt; bis TCM-128 über
- *                                                       den Kopf x-tcm-person geholt, Inhalt gleich)
+ *   mein_beitrag-kind.json            kai@tcm.local     (Kai mit eigenem Konto, Eva zahlt)
  */
 const ordner = join(dirname(fileURLToPath(import.meta.url)), "beispiele");
 const beispiel = (name: string): unknown => JSON.parse(readFileSync(join(ordner, `${name}.json`), "utf-8"));

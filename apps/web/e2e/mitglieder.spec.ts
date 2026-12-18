@@ -147,7 +147,7 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(liste).toContainText("Ausgetreten");
     await expect(liste).not.toContainText("Aufschlag");
 
-    // Eva Elternteil ist kein Mitglied, sie vertritt nur.
+    // Eva Elternteil ist kein Mitglied, sie zahlt nur für ihre Kinder.
     await page.goto("/admin/mitglieder?art=ohne-mitgliedschaft");
     await expect(liste).toContainText("Elternteil");
     await expect(liste).toContainText("ohne Mitgliedschaft");
@@ -218,7 +218,7 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(page.locator(".akte-kopf .rueck-kreis")).toHaveAccessibleName("Zurück zu Mitglieder");
   });
 
-  test("die Akte eines Kindes nennt, wer es vertritt", async ({ page }) => {
+  test("die Akte eines Kindes nennt, wer für es zahlt", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await anmelden(page, NUTZER.admin);
     await page.goto(`/admin/mitglieder/${PERSON_ID.kind}`);

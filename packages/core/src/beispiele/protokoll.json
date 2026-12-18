@@ -200,8 +200,8 @@
     },
     "ereignis": null,
     "kennung": {
-      "schluessel": "antrag.personen_hoechstens",
-      "bezeichnung": "Personen je Mitgliedsantrag"
+      "schluessel": "antrag.spam_tage",
+      "bezeichnung": "Spam löschen nach Tagen"
     },
     "gehandelt_von": null,
     "gehandelt_als": null,

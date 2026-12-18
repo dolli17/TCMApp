@@ -312,7 +312,10 @@ function Entscheidung({ person: p, beitragsarten, laeuftAussen }: {
         <form action={annehmen}>
           <input type="hidden" name="antragsperson" value={p.id} />
           <h2>{name} aufnehmen</h2>
-          <p className="beschreibung">Legt die Mitgliedschaft an und schickt die Einladung zur App.</p>
+          <p className="beschreibung">
+            Legt die Mitgliedschaft an. Wer eine eigene E-Mail-Adresse und noch keinen Zugang hat, bekommt die
+            Einladung zur App.
+          </p>
           {p.dubletten.length > 0 && (
             <label className="antrag-feld">
               <span>Person</span>

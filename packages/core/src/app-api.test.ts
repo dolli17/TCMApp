@@ -37,7 +37,7 @@ describe("docs/native/app-api.json", () => {
     expect(Object.keys(NATIVE_RPCS).length).toBeGreaterThanOrEqual(6);
   });
 
-  it("jede RPC der Apps handelt fuer die angemeldete Person, ohne Kopf (TCM-128)", () => {
+  it("keine RPC der Apps kennt noch Vertretung oder den Kopf x-tcm-person (TCM-128)", () => {
     for (const name of [...Object.keys(RPCS), ...Object.keys(NATIVE_RPCS)]) {
       const rumpf = funktion(`public.${name}`);
       expect(rumpf, name).not.toBeNull();

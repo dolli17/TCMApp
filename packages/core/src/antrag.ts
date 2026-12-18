@@ -163,23 +163,6 @@ export function antragAusKontoEingabe(formular: {
   return { ok: true, daten: { ...nachricht(formular.nachricht), ...erz.daten } };
 }
 
-/**
- * Ob am Tag `heute` (YYYY-MM-DD, in Europe/Berlin) noch keine 18 Jahre seit
- * `geburtsdatum` (YYYY-MM-DD) vergangen sind, wie private.volljaehrig_am. Das
- * Formular zeigt danach die Felder zur erziehungsberechtigten Person; die
- * Regel selbst prüft die Datenbank. Ohne gültiges Datum: false.
- */
-export function minderjaehrigAm(geburtsdatum: string | null | undefined, heute: string): boolean {
-  const g = /^(\d{4})-(\d{2})-(\d{2})$/.exec(geburtsdatum ?? "");
-  const h = /^(\d{4})-(\d{2})-(\d{2})$/.exec(heute);
-  if (!g || !h) return false;
-  const jahr = Number(g[1]) + 18;
-  // Wie Postgres: der 29. Februar plus 18 Jahre ist in einem Gemeinjahr der 28.
-  const schalt = (jahr % 4 === 0 && jahr % 100 !== 0) || jahr % 400 === 0;
-  const tag = g[2] === "02" && g[3] === "29" && !schalt ? "28" : g[3];
-  return heute < `${String(jahr).padStart(4, "0")}-${g[2]}-${tag}`;
-}
-
 // ---------------------------------------------------------------------------
 // Stände
 // ---------------------------------------------------------------------------

@@ -138,11 +138,10 @@ function alsDatum(wert: string | Date): { j: number; m: number; t: number } | nu
  * minderjaehrig ist (Antrag, Person anlegen). Sonst liefert die Datenbank den
  * Wert (mein_profil, mein_onboarding, ich).
  *
- * Minderjährig bis zum Tag vor dem 18. Geburtstag. Genauso rechnet
- * private.ist_minderjaehrig ((geburtsdatum + interval '18 years')::date >
- * heute): Wer am 29. Februar geboren ist, wird in Nicht-Schaltjahren am
- * 28. Februar volljährig, weil Postgres auf das Monatsende kürzt. Ohne
- * Geburtsdatum: nicht minderjährig.
+ * Minderjährig bis zum Tag vor dem 18. Geburtstag, wie private.volljaehrig_am.
+ * Wer am 29. Februar geboren ist, wird in einem Gemeinjahr am 1. März
+ * volljährig (§ 188 Abs. 3 BGB). Ohne gültiges Geburtsdatum: nicht
+ * minderjährig. Die Regel selbst prüft die Datenbank.
  */
 export function istMinderjaehrig(
   birthday: string | Date | null | undefined,
@@ -154,10 +153,10 @@ export function istMinderjaehrig(
   if (!g || !h) return false;
   const jahr = g.j + 18;
   if (h.j !== jahr) return h.j < jahr;
-  // Der 18. Geburtstag, gekuerzt auf das Monatsende wie in Postgres.
+  // Den 29. Februar gibt es im Gemeinjahr nicht: dann ab dem 1. März.
   const letzterTag = new Date(Date.UTC(jahr, g.m, 0)).getUTCDate();
-  const tag = Math.min(g.t, letzterTag);
-  return h.m < g.m || (h.m === g.m && h.t < tag);
+  const [monat, tag] = g.t > letzterTag ? [g.m + 1, 1] : [g.m, g.t];
+  return h.m < monat || (h.m === monat && h.t < tag);
 }
 
 /**

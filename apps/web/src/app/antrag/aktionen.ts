@@ -8,7 +8,7 @@ import {
   antragAusKontoEingabe,
   antragEingabe,
   berlinDay,
-  minderjaehrigAm,
+  istMinderjaehrig,
   translateDbError,
   type AntragFormularErziehungsberechtigt,
   type AntragFormularPerson,
@@ -70,7 +70,7 @@ export async function antragEinreichen(formData: FormData): Promise<AntragsErgeb
   if (!kontakt) {
     return { ok: false, meldung: "Ohne E-Mail-Adresse können wir nicht antworten." };
   }
-  const minderjaehrig = minderjaehrigAm(text("geburtsdatum"), berlinDay(new Date()));
+  const minderjaehrig = istMinderjaehrig(text("geburtsdatum"), berlinDay(new Date()));
   const person: AntragFormularPerson = {
     vorname: text("vorname"),
     nachname: text("nachname"),

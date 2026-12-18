@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
-import { berlinDay, formatCents, minderjaehrigAm, type Database } from "@tcm/core";
+import { berlinDay, formatCents, istMinderjaehrig, type Database } from "@tcm/core";
 import { antragAusKontoStellen, antragEinreichen } from "@/app/antrag/aktionen";
 import { KapselFeld } from "@/components/KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
@@ -43,9 +43,10 @@ const PFLICHT: { name: string; leer: string }[] = [
   { name: "ort", leer: "Bitte gib deinen Wohnort an." },
 ];
 
-function pruefe(form: HTMLFormElement): Record<string, string> {
+function pruefe(form: HTMLFormElement, minderjaehrig: boolean): Record<string, string> {
   const fehler: Record<string, string> = {};
   for (const f of PFLICHT) {
+    if (!minderjaehrig && f.name.startsWith("erziehungsberechtigt_")) continue;
     // Bei der Geschlechtswahl ist es eine Gruppe von Radioknöpfen; auch sie hat `value`.
     const feld = form.elements.namedItem(f.name) as HTMLInputElement | HTMLSelectElement | null;
     if (!feld) continue;
@@ -63,8 +64,22 @@ function pruefe(form: HTMLFormElement): Record<string, string> {
     } else if (f.name === "geburtsdatum" && feld.validity.rangeOverflow) {
       fehler[f.name] = "Der Geburtstag liegt in der Zukunft – bitte prüfen.";
     }
+    // Die eigene Adresse ist freiwillig, aber wenn, dann gültig. Sie steht
+    // im Formular direkt unter der für Rückfragen.
+    if (f.name === "email") {
+      const eigene = form.elements.namedItem("eigene_email");
+      if (eigene instanceof HTMLInputElement && eigene.value.trim() && eigene.validity.typeMismatch) {
+        fehler.eigene_email = "Diese E-Mail-Adresse stimmt nicht – bitte prüfen, etwa name@beispiel.de.";
+      }
+    }
   }
   return fehler;
+}
+
+/** Minderjährig laut Feld Geburtstag, heute in Europe/Berlin. */
+function minderjaehrigLaut(form: HTMLFormElement): boolean {
+  const feld = form.elements.namedItem("geburtsdatum");
+  return feld instanceof HTMLInputElement && istMinderjaehrig(feld.value, berlinDay(new Date()));
 }
 
 export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
@@ -84,11 +99,23 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
   function absenden(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
-    const neu = pruefe(form);
+    // Ohne Eingabe gesetzte Werte (Autofill, Zurück im Browser) lösen kein
+    // change aus: Fehlen die Felder zur erziehungsberechtigten Person noch,
+    // erscheinen sie jetzt, und es geht nichts ab.
+    const jetztMinderjaehrig = minderjaehrigLaut(form);
+    if (jetztMinderjaehrig !== minderjaehrig) {
+      setMinderjaehrig(jetztMinderjaehrig);
+      if (jetztMinderjaehrig) {
+        setMeldung({ ok: false, text: "Bitte noch die erziehungsberechtigte Person angeben." });
+        return;
+      }
+    }
+    const neu = pruefe(form, jetztMinderjaehrig);
     setFehler(neu);
-    const erstes = PFLICHT.find((f) => neu[f.name]);
+    // Die Schlüssel stehen in der Reihenfolge des Formulars.
+    const erstes = Object.keys(neu)[0];
     if (erstes) {
-      const ziel = form.elements.namedItem(erstes.name);
+      const ziel = form.elements.namedItem(erstes);
       ((ziel instanceof RadioNodeList ? ziel[0] : ziel) as HTMLElement | null)?.focus();
       return;
     }
@@ -109,9 +136,9 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
   function nachpruefen(e: FormEvent<HTMLFormElement>) {
     const feld = e.target as HTMLInputElement;
     const name = feld.name;
-    if (name === "geburtsdatum") setMinderjaehrig(minderjaehrigAm(feld.value, berlinDay(new Date())));
+    if (name === "geburtsdatum") setMinderjaehrig(minderjaehrigLaut(e.currentTarget));
     if (!fehler[name]) return;
-    const neu = pruefe(e.currentTarget);
+    const neu = pruefe(e.currentTarget, minderjaehrig);
     setFehler((alt) => {
       const rest = { ...alt };
       if (neu[name]) rest[name] = neu[name];
@@ -237,9 +264,16 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
           <div className="feld">
             <label>
               <span>Eigene E-Mail (freiwillig)</span>
-              <input type="email" name="eigene_email" autoComplete="off" />
+              <input
+                type="email"
+                name="eigene_email"
+                autoComplete="off"
+                aria-invalid={fehler.eigene_email ? true : undefined}
+                aria-describedby={fehler.eigene_email ? "antrag-eigene_email-fehler" : undefined}
+              />
             </label>
             <span className="feldhinweis">Mit eigener Adresse bekommt die Person nach der Aufnahme einen eigenen Zugang zur App.</span>
+            {fehlerText("eigene_email")}
           </div>
         )}
         <div className="feld">
