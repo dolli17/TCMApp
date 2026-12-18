@@ -632,15 +632,13 @@ end; $f$;
 /** Rundnachricht: je Empfänger eine, betrifft nach 6, wer handelt, nichts (aus alt/27). */
 create or replace function tests.test_rundnachricht_empfaenger()
 returns setof text language plpgsql as $f$
-declare vs record; e record; j record; oz record; p record; pk record; n record;
+declare vs record; e record; j record; oz record; n record;
         v uuid := tests.veranstaltung(p_schluss => now() + interval '5 days'); v_anzahl integer;
 begin
   select * into vs from tests.person('Vera', 'vorstand') limit 1;
   select * into e from tests.person('Eva') limit 1;
   select * into j from tests.person('Jung', null, true, true, (private.heute() - interval '12 years')::date) limit 1;
   select * into oz from tests.person('Zugangslos', null, false) limit 1;
-  select * into p from tests.person('Petra', null, true, false) limit 1;   -- kein Mitglied, zahlt für ein Mitglied
-  select * into pk from tests.kind(p.person_id) limit 1;
   select * into n from tests.person('Nicht', null, true, false) limit 1;
 
   perform tests.act_as(vs.auth_id);
@@ -652,8 +650,6 @@ begin
   return next is((select betrifft_id from public.benachrichtigungen where veranstaltung_id = v and empfaenger_id = e.person_id), e.person_id, 'betrifft ist das Mitglied selbst');
   return next is(tests.nachrichten(v, j.person_id, 'veranstaltung_neu'), 1, 'auch ein minderjähriges');
   return next is(tests.nachrichten(v, oz.person_id, 'veranstaltung_neu'), 1, 'und eines ohne Zugang: Die Nachricht bleibt bei der Person');
-  return next is(tests.nachrichten(v, pk.person_id, 'veranstaltung_neu'), 1, 'Für wen jemand zahlt, bekommt die eigene');
-  return next is(tests.nachrichten(v, p.person_id, 'veranstaltung_neu'), 0, 'wer zahlt und kein Mitglied ist, keine');
   return next is(tests.nachrichten(v, n.person_id, 'veranstaltung_neu'), 0, 'Wer kein Mitglied ist, bekommt nichts');
   return next is(tests.nachrichten(v, vs.person_id, 'veranstaltung_neu'), 0, 'Wer ankündigt, bekommt nichts');
   return next ok((select text from public.benachrichtigungen where veranstaltung_id = v and empfaenger_id = e.person_id)
@@ -848,18 +844,16 @@ begin
   return next ok(not exists (select 1 from pg_trigger where tgname = 'anmeldungen_nachgerueckt'), 'Es gibt keinen Trigger dafür');
 end; $f$;
 
-/** Die Erinnerung für ein Mitglied ohne Zugang bleibt bei der Person; wer für sie zahlt, bekommt keine. */
+/** Die Erinnerung für ein Mitglied ohne Zugang bleibt bei der Person. */
 create or replace function tests.test_erinnerung_ohne_zugang()
 returns setof text language plpgsql as $f$
-declare z record; k record; v uuid := tests.veranstaltung(p_beginn => now() + interval '5 days', p_schluss => now() + interval '1 day');
+declare k record; v uuid := tests.veranstaltung(p_beginn => now() + interval '5 days', p_schluss => now() + interval '1 day');
 begin
-  select * into z from tests.person('Zahler', null, true, false) limit 1;
-  select * into k from tests.kind(z.person_id) limit 1;       -- ohne Zugang
+  select * into k from tests.kind() limit 1;       -- ohne Zugang
   perform private.veranstaltungen_erinnern();
   return next is((select array_agg(betrifft_id) from public.benachrichtigungen
                    where veranstaltung_id = v and empfaenger_id = k.person_id and art = 'veranstaltung_erinnerung'),
     array[k.person_id], 'Die Person ohne Zugang bekommt ihre Erinnerung');
-  return next is(tests.nachrichten(v, z.person_id, 'veranstaltung_erinnerung'), 0, 'Wer für sie zahlt, bekommt keine');
 end; $f$;
 
 select extensions.plan(1);

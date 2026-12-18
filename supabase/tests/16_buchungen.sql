@@ -477,12 +477,11 @@ end; $f$;
 /** alt/05 und Pflichtpunkt 5. */
 create or replace function tests.test_benachrichtigung_beim_eintragen()
 returns setof text language plpgsql as $f$
-declare a record; b record; z record; k record; v_platz uuid := tests.platz(); v_id uuid; s1 timestamptz := tests.slot(2, 10);
+declare a record; b record; k record; v_platz uuid := tests.platz(); v_id uuid; s1 timestamptz := tests.slot(2, 10);
 begin
   select * into a from tests.person() limit 1;
   select * into b from tests.person() limit 1;
-  select * into z from tests.person('Zahler', null, true, false) limit 1;
-  select * into k from tests.kind(z.person_id) limit 1;
+  select * into k from tests.kind() limit 1;
 
   perform tests.act_as(a.auth_id);
   v_id := public.buchung_anlegen(v_platz, s1, 'doppel', array[b.person_id, k.person_id]);
@@ -498,7 +497,7 @@ begin
     (select array_agg(empfaenger_id) from public.benachrichtigungen
       where belegung_id = v_id and art = 'buchung_eingetragen' and betrifft_id = k.person_id),
     array[k.person_id],
-    'Wird eine Person ohne Zugang eingetragen, bleibt die Nachricht bei ihr; wer für sie zahlt, bekommt keine');
+    'Wird eine Person ohne Zugang eingetragen, bleibt die Nachricht bei ihr');
 end; $f$;
 
 -- ---------------------------------------------------------------------------

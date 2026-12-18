@@ -176,7 +176,7 @@ end; $f$;
 -- ---------------------------------------------------------------------------
 create or replace function tests.test_konto_loeschen_hindernisse()
 returns setof text language plpgsql as $f$
-declare a record; z record; t record; v_m uuid;
+declare a record; o record;
 begin
   -- 1. laufende Mitgliedschaft
   select * into a from tests.person('Anna') limit 1;
@@ -188,21 +188,11 @@ begin
       (select nachname from public.personen where id = a.person_id)), '23514', null, 'Löschen scheitert');
   perform set_config('role', 'postgres', true);
 
-  -- 2. zahlt für jemanden
-  select * into z from tests.person('Zahler', null, true, false) limit 1;
-  select * into t from tests.person('Teenager') limit 1;
-  v_m := (select id from public.mitgliedschaften where person_id = t.person_id);
-  update public.mitgliedschaften set zahler_id = z.person_id where id = v_m;
+  -- 2. offener Antrag
+  select * into o from tests.person('Ohne Mitgliedschaft', null, true, false) limit 1;
+  update public.personen set strasse = 'W', plz = '1', ort = 'O', mobil = '1' where id = o.person_id;
   perform set_config('role', 'postgres', true);
-  perform tests.act_as(z.auth_id);
-  return next is(public.konto_loeschen_pruefen(), array['Du zahlst noch für jemanden.'], 'Hindernis: Zahler');
-  perform set_config('role', 'postgres', true);
-
-  -- 3. offener Antrag
-  update public.mitgliedschaften set zahler_id = null where id = v_m;
-  update public.personen set strasse = 'W', plz = '1', ort = 'O', mobil = '1' where id = z.person_id;
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(z.auth_id);
+  perform tests.act_as(o.auth_id);
   perform public.antrag_aus_konto('{}');
   return next is(public.konto_loeschen_pruefen(), array['Es ist noch ein Antrag offen.'], 'Hindernis: offener Antrag');
   perform set_config('role', 'postgres', true);

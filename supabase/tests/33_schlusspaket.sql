@@ -56,14 +56,14 @@ end; $f$;
 
 create or replace function tests.test_schluss_personen_anzahl()
 returns setof text language plpgsql as $f$
-declare a record; m record; o record; e record; k record; v_filter text;
+declare a record; m record; o record; f record; v_filter text;
 begin
   select * into a from tests.person('Admin', 'vorstand') limit 1;
   select * into m from tests.person('Mitmandat') limit 1;
   perform tests.mandat(m.person_id);
   select * into o from tests.person('Ohnemandat') limit 1;
-  select * into e from tests.person('Zahlend') limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
+  select * into f from tests.person('Forderung', null, true, false) limit 1;
+  perform tests.forderung(f.person_id);
 
   perform tests.act_as(a.auth_id);
   -- Je Filter dieselbe Zahl wie die Liste (unter der Grenze von 1000 Zeilen).
@@ -75,7 +75,7 @@ begin
   -- Mit Suche wie die Liste mit Suche.
   return next is(public.personen_anzahl('ohne_mandat', 'Ohnemandat'), 1, 'mit Suche: nur die gesuchte Person');
   return next is(public.personen_anzahl('ohne_mandat', 'Mitmandat'), 0, 'wer ein Mandat hat, zählt nicht');
-  return next is(public.personen_anzahl('ohne_mandat', 'Zahlend'), 1, 'wer für eine andere Person zahlt, zählt einmal');
+  return next is(public.personen_anzahl('ohne_mandat', 'Forderung'), 1, 'ohne Mitgliedschaft mit einziehbarer Forderung: zählt');
   return next is(public.personen_anzahl('ohne_mandat', 'gibt es nicht'), 0, 'unbekannte Suche: keine');
   perform set_config('role', 'postgres', true);
 end; $f$;

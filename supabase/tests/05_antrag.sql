@@ -109,9 +109,8 @@ begin
     'Mit der Annahme entsteht eine Person');
   return next is((select email::text from public.personen where id = v_erg.person_id), 'erna-eine@example.com',
     'mit ihrer Adresse');
-  return next is((select row(count(*), max(zahler_id::text))::text from public.mitgliedschaften
-                   where person_id = v_erg.person_id),
-    row(1::bigint, null::text)::text, 'und eine Mitgliedschaft ohne Zahler');
+  return next is((select count(*)::integer from public.mitgliedschaften where person_id = v_erg.person_id), 1,
+    'und eine Mitgliedschaft');
   return next is((select person_id from public.mitgliedschaften where id = v_erg.mitgliedschaft_id), v_erg.person_id,
     'Die Antwort nennt die Mitgliedschaft');
   return next is(v_erg.einladen, true, 'einladen: Die Person hat eine Adresse und noch keinen Zugang');
@@ -197,8 +196,6 @@ begin
   return next is((select row(vorname, email, auth_user_id)::text from public.personen where id = v_erg.person_id),
     row('Karl', null::text, null::uuid)::text, 'Angenommen: eine Person ohne Adresse und ohne Zugang');
   return next is(v_erg.einladen, false, 'Ohne eigene Adresse wird niemand eingeladen');
-  return next is((select zahler_id from public.mitgliedschaften where id = v_erg.mitgliedschaft_id), null,
-    'Die Annahme setzt keinen Zahler');
   return next is((select count(*)::integer from public.personen where email = 'eltern-m@example.com'), 0,
     'Zur Kontaktadresse entsteht keine Person');
 
@@ -259,8 +256,8 @@ begin
 
   return next ok(v_e1.person_id <> v_e2.person_id, 'Jede Annahme legt ihre eigene Person an');
   return next is((select count(*)::integer from public.mitgliedschaften
-                   where person_id in (v_e1.person_id, v_e2.person_id) and zahler_id is null), 2,
-    'je mit einer Mitgliedschaft ohne Zahler');
+                   where person_id in (v_e1.person_id, v_e2.person_id)), 2,
+    'je mit einer eigenen Mitgliedschaft');
   return next is((select count(*)::integer from public.personen where email = 'eltern-zwei@example.com'), 0,
     'Zur Kontaktadresse entsteht keine Person');
 end; $f$;

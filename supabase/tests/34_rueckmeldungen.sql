@@ -102,8 +102,8 @@ create or replace function tests.test_rueckmeldung_wer_darf()
 returns setof text language plpgsql as $f$
 declare e record; k record; o record; g record; v_id uuid; v_theke uuid;
 begin
-  select * into e from tests.person('Zahler', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
+  select * into e from tests.person('Ohne Mitgliedschaft', null, true, false) limit 1;
+  select * into k from tests.kind(true) limit 1;
   select * into g from tests.person('Gesperrt') limit 1;
   update public.personen set gesperrt_am = now() where id = g.person_id;
 

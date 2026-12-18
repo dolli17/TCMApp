@@ -114,7 +114,7 @@ begin
   return next is((select string_agg(a.art, ', ') from public.benachrichtigungsarten a
                    where a.art not in (select x.art from tests.art_argumente() x)), null,
     'und jede Art im Katalog wird irgendwo gemeldet');
-  return next is((select count(*)::integer from public.benachrichtigungsarten), 38, 'Zum Start 38 Arten');
+  return next is((select count(*)::integer from public.benachrichtigungsarten), 36, 'Zum Start 36 Arten');
 end; $f$;
 
 create or replace function tests.test_katalog_kanaele()
@@ -158,7 +158,7 @@ begin
   select * into v from tests.person('Vera', 'vorstand') limit 1;
 
   perform tests.act_as(m.auth_id);
-  return next is((select count(*)::integer from public.benachrichtigungsarten), 38, 'Mitglieder lesen den Katalog');
+  return next is((select count(*)::integer from public.benachrichtigungsarten), 36, 'Mitglieder lesen den Katalog');
   perform set_config('role', 'postgres', true);
 
   return next tests.als_wirft(m.auth_id, $$select public.benachrichtigungsart_setzen('buchung_verlegt', false, null)$$,
@@ -293,26 +293,24 @@ end; $f$;
 /** Nachrichten an eine Person ohne Zugang bleiben bei ihr; niemand bekommt sie stellvertretend. */
 create or replace function tests.test_nachricht_ohne_zugang()
 returns setof text language plpgsql as $f$
-declare z record; k record; v record; v_id uuid;
+declare m record; k record; v record; v_id uuid;
 begin
-  select * into z from tests.person('Zahler', null, true, false) limit 1;
-  select * into k from tests.kind(z.person_id) limit 1;          -- ohne Zugang
+  select * into m from tests.person('Max') limit 1;
+  select * into k from tests.kind() limit 1;          -- ohne Zugang
   select * into v from tests.person('Vera', 'vorstand') limit 1;
 
   v_id := private.benachrichtigen(k.person_id, k.person_id, 'austritt', 'Austritt', 'Die Mitgliedschaft endet.');
   return next is((select array[empfaenger_id, betrifft_id] from public.benachrichtigungen where id = v_id),
     array[k.person_id, k.person_id], 'Ohne Zugang bleibt die Nachricht bei der Person');
-  return next is((select count(*)::integer from public.benachrichtigungen where empfaenger_id = z.person_id), 0,
-    'wer für sie zahlt, bekommt nichts');
 
   -- Gleich, wer handelt.
-  perform tests.als(z.auth_id);
+  perform tests.als(m.auth_id);
   v_id := private.benachrichtigen(k.person_id, k.person_id, 'lastschrift_angekuendigt', 'L', 'Ankündigung.');
   perform tests.als(null);
   return next is((select empfaenger_id from public.benachrichtigungen where id = v_id), k.person_id,
-    'Auch wenn der Zahler handelt, bleibt sie bei der Person');
+    'Auch wenn ein anderes Mitglied handelt, bleibt sie bei der Person');
   perform tests.als(v.auth_id);
-  v_id := private.benachrichtigen(k.person_id, k.person_id, 'zahlen_beendet', 'Z', 'Vom Vorstand.');
+  v_id := private.benachrichtigen(k.person_id, k.person_id, 'lastschrift_zurueck', 'Z', 'Vom Vorstand.');
   perform tests.als(null);
   return next is((select empfaenger_id from public.benachrichtigungen where id = v_id), k.person_id,
     'und wenn der Vorstand handelt');
@@ -323,7 +321,7 @@ returns setof text language plpgsql as $f$
 declare e record; k record; m record; v_id1 uuid; v_id2 uuid; v_rund integer; v_bel uuid;
 begin
   select * into e from tests.person('Eva') limit 1;                 -- Mitglied
-  select * into k from tests.kind(e.person_id) limit 1;            -- Mitglied ohne Zugang, Eva zahlt
+  select * into k from tests.kind() limit 1;            -- Mitglied ohne Zugang
   select * into m from tests.person('Max') limit 1;
 
   -- Dieselbe Nachricht zweimal: eine Zeile.

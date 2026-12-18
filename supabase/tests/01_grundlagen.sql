@@ -76,25 +76,18 @@ begin
 end; $f$;
 
 /**
- * Ein Kind mit laufender Mitgliedschaft, für die p_zahler zahlt. Vorgabe:
- * zehn Jahre alt, ohne Zugang und ohne E-Mail-Adresse.
+ * Ein Kind mit laufender Mitgliedschaft. Vorgabe: zehn Jahre alt, ohne
+ * Zugang und ohne E-Mail-Adresse.
  */
 create or replace function tests.kind(
-  p_zahler       uuid,
   p_zugang       boolean default false,
   p_geburtsdatum date default null
 )
 returns table (person_id uuid, auth_id uuid)
-language plpgsql as $f$
-#variable_conflict use_column
-declare
-  v_geb  date := coalesce(p_geburtsdatum, (private.heute() - interval '10 years')::date);
-  v_k    record;
-begin
-  select * into v_k from tests.person('Kind', null, p_zugang, true, v_geb) limit 1;
-  update public.mitgliedschaften set zahler_id = p_zahler where person_id = v_k.person_id;
-  return query select v_k.person_id, v_k.auth_id;
-end; $f$;
+language sql as $f$
+  select * from tests.person('Kind', null, p_zugang, true,
+                             coalesce(p_geburtsdatum, (private.heute() - interval '10 years')::date));
+$f$;
 
 /** Als angemeldetes Konto handeln. */
 create or replace function tests.act_as(p_auth_id uuid)
@@ -249,11 +242,8 @@ begin
   -- Paket 5: belegung_sichtbar und darf_plaetze (Policies auf belegungen,
   -- mitspieler, plaetze, belegungsarten, serien); TCM-120:
   -- belegung_namen_sichtbar (Policy auf mitspieler).
-  -- Paket 3: sieht_abrechnung_von (Policy auf forderungen) und
-  -- sieht_abrechnung_der_mitgliedschaft (Policy auf beitragszuordnungen).
   return next is(v_liste,
-    'belegung_namen_sichtbar, belegung_sichtbar, darf_plaetze, handelnde_person, hat_volle_rechte, heute, ist_mitglied, ist_theke, '
-    || 'sieht_abrechnung_der_mitgliedschaft, sieht_abrechnung_von',
+    'belegung_namen_sichtbar, belegung_sichtbar, darf_plaetze, handelnde_person, hat_volle_rechte, heute, ist_mitglied, ist_theke',
     'authenticated ruft aus private nur, was Policies brauchen');
 end; $f$;
 

@@ -125,16 +125,14 @@ end; $f$;
 
 create or replace function tests.test_namen_aus_beteiligte_sehen_alles()
 returns setof text language plpgsql as $f$
-declare a record; b record; el record; k record; k2 record; fremd record;
+declare a record; b record; k record; k2 record; fremd record;
         v_platz uuid := tests.platz(); v_id uuid; v_jung uuid; v record;
 begin
   select * into a from tests.person() limit 1;
   select * into b from tests.person() limit 1;
   select * into fremd from tests.person() limit 1;
-  -- Wer für die Minderjährigen zahlt, ist selbst Mitglied: tagesplan verlangt das.
-  select * into el from tests.person('Zahler') limit 1;
-  select * into k from tests.kind(el.person_id, true) limit 1;
-  select * into k2 from tests.kind(el.person_id, true) limit 1;
+  select * into k from tests.kind(true) limit 1;
+  select * into k2 from tests.kind(true) limit 1;
   v_id := tests.buchung(v_platz, tests.slot(2, 10), a.person_id, 'doppel', array[b.person_id, k2.person_id], array['Gast Eins']);
   v_jung := tests.buchung(v_platz, tests.slot(2, 12), k.person_id, 'einzel', array[fremd.person_id]);
   perform tests.namen_aus();
@@ -155,8 +153,6 @@ begin
   return next ok(tests.sieht_namen(k.auth_id, v_jung), 'Eine minderjährige Buchende sieht die Namen ihrer Buchung');
   select * into v from tests.plan_namen(k.auth_id, v_jung);
   return next is(v.spieler_ids, array[fremd.person_id], 'samt Mitspieler');
-  return next ok(not tests.sieht_namen(el.auth_id, v_jung), 'Wer für sie zahlt, sieht die Namen nicht');
-  return next ok(not tests.sieht_namen(el.auth_id, v_id), 'auch nicht die einer Buchung, in der sie mitspielt');
   return next ok(not tests.sieht_namen(fremd.auth_id, v_id), 'Ein fremdes Mitglied sieht keine');
 end; $f$;
 
@@ -280,21 +276,21 @@ end; $f$;
  */
 create or replace function tests.test_namen_aus_offene_spiele_nur_mit_recht()
 returns setof text language plpgsql as $f$
-declare a record; b record; pw record; el record; k record; m record; v_platz uuid := tests.platz();
+declare a record; b record; pw record; mg record; k record; m record; v_platz uuid := tests.platz();
         v_falsch integer; v_auth uuid;
 begin
   select * into a from tests.spieler('LK 10') limit 1;
   select * into b from tests.spieler('LK 10') limit 1;
   select * into pw from tests.person('Platzwart', 'platzwart') limit 1;
-  select * into el from tests.person('Elternteil') limit 1;
-  select * into k from tests.kind(el.person_id, true) limit 1;
+  select * into mg from tests.person('Mitglied') limit 1;
+  select * into k from tests.kind(true) limit 1;
   select * into m from tests.spieler('LK 12', 'weiblich') limit 1;
   perform tests.suche(a.auth_id, v_platz, tests.slot(2, 8), null, null, null, array[b.person_id]);
   perform tests.suche(a.auth_id, v_platz, tests.slot(2, 10), 1, 5, null, array[b.person_id]);
   perform tests.suche(a.auth_id, v_platz, tests.slot(2, 12), null, null, 'maennlich', array[k.person_id]);
   perform tests.namen_aus();
 
-  foreach v_auth in array array[a.auth_id, b.auth_id, pw.auth_id, el.auth_id, k.auth_id, m.auth_id]
+  foreach v_auth in array array[a.auth_id, b.auth_id, pw.auth_id, mg.auth_id, k.auth_id, m.auth_id]
   loop
     perform tests.act_as(v_auth);
     select count(*)::integer into v_falsch from public.offene_spiele() o

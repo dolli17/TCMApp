@@ -791,15 +791,14 @@ end; $f$;
 -- Pflichtpunkt 16: Rechte
 -- ---------------------------------------------------------------------------
 
-/** Lesen: eigene Forderungen und Zuordnungen, der Zahler die der Person, für die er zahlt, ein Fremder nichts. */
+/** Lesen: eigene Forderungen und Zuordnungen, ein Fremder nichts. */
 create or replace function tests.test_beitraege_lesen()
 returns setof text language plpgsql as $f$
-declare a record; z record; k record; f record; v record;
+declare a record; k record; f record; v record;
         v_art uuid := tests.beitragsart(); v_still uuid := tests.beitragsart(1, '{"aktiv": false}');
 begin
   select * into a from tests.person('Anna') limit 1;
-  select * into z from tests.person('Zahler', null, true, false) limit 1;
-  select * into k from tests.kind(z.person_id) limit 1;
+  select * into k from tests.kind() limit 1;
   select * into f from tests.person('Fremd') limit 1;
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
   perform tests.zuordnen(a.person_id, v_art);
@@ -814,12 +813,6 @@ begin
   return next ok(not exists (select 1 from public.beitragsarten where id = v_still), 'nicht die stillgelegten');
   return next ok(exists (select 1 from public.beitragspreise where beitragsart_id = v_art), 'und ihre Preise');
   return next is((select count(*)::integer from public.beitragsgemeinschaften), 0, 'keine Gemeinschaften');
-  perform set_config('role', 'postgres', true);
-
-  perform tests.act_as(z.auth_id);
-  return next is((select array_agg(distinct person_id) from public.forderungen), array[k.person_id],
-    'Der Zahler liest die Forderungen der Person, für die er zahlt');
-  return next is((select count(*)::integer from public.beitragszuordnungen), 1, 'und ihre Zuordnung');
   perform set_config('role', 'postgres', true);
 
   perform tests.act_as(f.auth_id);
@@ -837,11 +830,11 @@ end; $f$;
 /** mein_beitrag: jede Person für sich, auch Minderjährige; Unangemeldete nicht. */
 create or replace function tests.test_mein_beitrag_rechte()
 returns setof text language plpgsql as $f$
-declare a record; z record; k record; v_art uuid := tests.beitragsart(4711);
+declare a record; o record; k record; v_art uuid := tests.beitragsart(4711);
 begin
   select * into a from tests.person('Anna') limit 1;
-  select * into z from tests.person('Zahler', null, true, false) limit 1;
-  select * into k from tests.kind(z.person_id, true) limit 1;
+  select * into o from tests.person('Ohne Mitgliedschaft', null, true, false) limit 1;
+  select * into k from tests.kind(true) limit 1;
   perform tests.zuordnen(k.person_id, v_art);
 
   perform tests.act_as(k.auth_id);
@@ -849,13 +842,20 @@ begin
   return next is((public.mein_beitrag() #>> '{beitragsart,betrag_cent}')::integer, 4711, 'mit Betrag');
   perform set_config('role', 'postgres', true);
 
-  perform tests.act_as(z.auth_id);
-  return next is((public.mein_beitrag() ->> 'person_id')::uuid, z.person_id, 'Wer für sie zahlt, liest hier den eigenen Beitrag');
+  perform tests.act_as(o.auth_id);
+  return next is((public.mein_beitrag() ->> 'person_id')::uuid, o.person_id, 'Wer keine Mitgliedschaft hat, liest den eigenen Beitrag');
   return next is(public.mein_beitrag() -> 'beitragsart', 'null'::jsonb, 'ohne Mitgliedschaft keine Art');
   perform set_config('role', 'postgres', true);
 
   perform tests.act_as(a.auth_id);
   return next is(public.mein_beitrag() -> 'beitragsart', 'null'::jsonb, 'Ohne Zuordnung keine Art');
+  perform set_config('role', 'postgres', true);
+
+  -- Ein mitgeschickter Kopf x-tcm-person ändert nichts.
+  perform tests.act_as(a.auth_id);
+  perform set_config('request.headers', json_build_object('x-tcm-person', k.person_id)::text, true);
+  return next is((public.mein_beitrag() ->> 'person_id')::uuid, a.person_id, 'Mit dem Kopf einer anderen Person: der eigene Beitrag');
+  perform set_config('request.headers', null, true);
   perform set_config('role', 'postgres', true);
 
   perform tests.act_as_anon();

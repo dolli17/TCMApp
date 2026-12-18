@@ -23,7 +23,7 @@ returns setof text language plpgsql as $f$
 declare e record; k record;
 begin
   select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
+  select * into k from tests.kind(true) limit 1;
 
   perform tests.als(e.auth_id);
   return next is(private.handelnde_person(), e.person_id, 'Angemeldet: die eigene Person');
@@ -221,47 +221,6 @@ begin
     format($q$insert into public.mitgliedschaften (person_id, nummer, beginn, ende)
               values (%L, 'UE-6', %L, %L)$q$, a.person_id, v_heute, v_heute - 1),
     '23514', null, 'Ende vor Beginn: abgewiesen');
-  return next throws_ok(
-    format($q$insert into public.mitgliedschaften (person_id, nummer, beginn, zahler_id)
-              values (%L, 'UE-7', '1990-01-01', %1$L)$q$, a.person_id),
-    '23514', null, 'Niemand ist sein eigener Zahler');
-end; $f$;
-
--- ---------------------------------------------------------------------------
--- Zahler (3.3)
--- ---------------------------------------------------------------------------
-create or replace function tests.test_zahler()
-returns setof text language plpgsql as $f$
-declare e record; k record; gross record; f record; aus record; v_heute date := private.heute();
-begin
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
-  -- Seit gestern volljährig, der Elternteil zahlt weiter.
-  select * into gross from tests.kind(e.person_id, true, ((v_heute - 1) - interval '18 years')::date) limit 1;
-  select * into f from tests.person('Fremd') limit 1;
-  select * into aus from tests.person('Ausgetreten', null, true, false) limit 1;
-  insert into public.mitgliedschaften (person_id, nummer, beginn, ende, zahler_id)
-  values (aus.person_id, 'ZA-1', v_heute - 400, v_heute - 10, e.person_id);
-
-  return next is(private.zahler_von(k.person_id), e.person_id, 'Für das Kind zahlt der Elternteil');
-  return next is(private.zahler_von(f.person_id), f.person_id, 'Wer keinen Zahler hat, zahlt selbst');
-  return next is(private.zahler_von(aus.person_id), e.person_id,
-    'Ohne laufende Mitgliedschaft gilt der Zahler der letzten');
-
-  perform set_config('role', 'postgres', true);
-
-  perform tests.als(e.auth_id);
-  return next ok(private.sieht_abrechnung_von(k.person_id), 'Der Elternteil sieht die Abrechnung des Kindes');
-  return next ok(private.sieht_abrechnung_von(gross.person_id), 'auch nach dem 18. Geburtstag als Zahler');
-  return next ok(not private.sieht_abrechnung_von(f.person_id), 'Eine fremde Abrechnung sieht er nicht');
-
-  perform set_config('role', 'postgres', true);
-
-  perform tests.als(f.auth_id);
-  return next ok(not private.sieht_abrechnung_von(k.person_id), 'Ein Fremder sieht die des Kindes nicht');
-  return next ok(private.sieht_abrechnung_von(f.person_id), 'seine eigene schon');
-  perform set_config('role', 'postgres', true);
-  perform tests.als(null);
 end; $f$;
 
 -- ---------------------------------------------------------------------------
@@ -269,10 +228,9 @@ end; $f$;
 -- ---------------------------------------------------------------------------
 create or replace function tests.test_minderjaehrige_handeln_selbst()
 returns setof text language plpgsql as $f$
-declare e record; k record;
+declare k record;
 begin
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
+  select * into k from tests.kind(true) limit 1;
   perform tests.texte();
   perform tests.merkmalsarten();
 
@@ -360,8 +318,8 @@ create or replace function tests.test_sichtbarkeit_personen()
 returns setof text language plpgsql as $f$
 declare e record; k record; m record; p record; a record;
 begin
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
+  select * into e from tests.person('Ohne Mitgliedschaft', null, true, false) limit 1;
+  select * into k from tests.kind(true) limit 1;
   select * into m from tests.person('Mitglied') limit 1;
   select * into p from tests.person('Platzwart', 'platzwart') limit 1;
   select * into a from tests.person('Admin', 'app_admin') limit 1;
@@ -381,14 +339,14 @@ begin
 
   perform tests.act_as(e.auth_id);
   return next is((select array_agg(id) from public.personen), array[e.person_id],
-    'Der Elternteil sieht sich, nicht das Kind, für das er zahlt');
+    'Wer ohne Mitgliedschaft angemeldet ist, sieht nur sich');
   perform set_config('role', 'postgres', true);
 
   perform set_config('role', 'postgres', true);
 
   perform tests.act_as(k.auth_id);
   return next is((select array_agg(id) from public.personen), array[k.person_id],
-    'Das Kind sieht sich, nicht den Elternteil');
+    'Ein Kind sieht nur sich');
   perform set_config('role', 'postgres', true);
 
   perform set_config('role', 'postgres', true);
@@ -411,8 +369,8 @@ create or replace function tests.test_sichtbarkeit_mitgliedschaften()
 returns setof text language plpgsql as $f$
 declare e record; k record; m record; a record;
 begin
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
+  select * into e from tests.person('Ohne Mitgliedschaft', null, true, false) limit 1;
+  select * into k from tests.kind() limit 1;
   select * into m from tests.person('Mitglied') limit 1;
   select * into a from tests.person('Admin', 'vorstand') limit 1;
 
@@ -429,7 +387,7 @@ begin
 
   perform tests.act_as(e.auth_id);
   return next is((select count(*)::integer from public.mitgliedschaften), 0,
-    'Der Elternteil sieht die Mitgliedschaft des Kindes nicht, für das er zahlt');
+    'Wer keine Mitgliedschaft hat, sieht keine');
   perform set_config('role', 'postgres', true);
 
   perform set_config('role', 'postgres', true);

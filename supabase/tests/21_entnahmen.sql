@@ -150,13 +150,13 @@ begin
   return next is((select count(*)::integer from public.entnahmen where getraenk_id = v_id), 0, 'Es entsteht keine Entnahme');
 end; $f$;
 
-/** Minderjährige buchen und stornieren selbst, ohne dass eine Einstellung es erlaubt. Wer für sie zahlt, liest nichts mit. */
+/** Minderjährige buchen und stornieren selbst, ohne dass eine Einstellung es erlaubt. Andere lesen nichts mit. */
 create or replace function tests.test_minderjaehrige_buchen_selbst()
 returns setof text language plpgsql as $f$
-declare z record; k record; x record; v_id uuid := tests.getraenk(null, 150); v_kauf uuid; v_e public.entnahmen;
+declare o record; k record; x record; v_id uuid := tests.getraenk(null, 150); v_kauf uuid; v_e public.entnahmen;
 begin
-  select * into z from tests.person('Zahler', null, true, false) limit 1;
-  select * into k from tests.kind(z.person_id, true) limit 1;
+  select * into o from tests.person('Ohne Mitgliedschaft', null, true, false) limit 1;
+  select * into k from tests.kind(true) limit 1;
   select * into x from tests.person('Fremd') limit 1;
 
   perform tests.act_as(k.auth_id);
@@ -168,12 +168,12 @@ begin
   return next is(array[v_e.person_id, v_e.eingetragen_von], array[k.person_id, k.person_id],
     'Eine minderjährige Person bucht selbst: belastet und eingetragen ist sie');
 
-  perform tests.act_as(z.auth_id);
-  return next is((select count(*)::integer from public.entnahmen), 0, 'Wer für sie zahlt, liest ihre Entnahmen nicht');
+  perform tests.act_as(o.auth_id);
+  return next is((select count(*)::integer from public.entnahmen), 0, 'Eine Person ohne Mitgliedschaft liest ihre Entnahmen nicht');
   return next throws_ok(format('select public.entnahme_stornieren(%L)', v_kauf), '42501',
     'Du kannst nur eigene Buchungen zurückgeben.', 'und storniert sie nicht');
   return next throws_ok(format('select public.entnahme_buchen(%L)', v_id), '42501', 'Das geht nur für Mitglieder.',
-    'Ohne Mitgliedschaft bucht er auch nicht für sich');
+    'und bucht auch nicht für sich');
   perform set_config('role', 'postgres', true);
   perform tests.act_as(x.auth_id);
   return next throws_ok(format('select public.entnahme_stornieren(%L)', v_kauf), '42501',
