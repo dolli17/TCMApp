@@ -9,16 +9,10 @@ import XCTest
  * apps/android und mandat-konto.spec.ts im Web.
  */
 final class MandatBildschirmTests: BildschirmTestfall {
-    /// Noah aus Antworten/ich.json.
-    private let noah = "e2e00000-0000-4000-8000-000000000002"
-
-    /// Noah ist angemeldet und zahlt selbst.
+    /// Noah ist angemeldet; jede Person zahlt selbst (TCM-129).
     @MainActor
     private func sitzung(_ a: Attrappe, mandat: String) async -> Sitzung {
         a.setze("mein_mandat", json: mandat)
-        a.setze("mein_beitrag", json: Beispiel.objekt("mein_beitrag") { o in
-            o["zahler"] = ["person_id": self.noah, "vorname": "Noah", "nachname": "Brandt", "selbst": true, "hat_mandat": false]
-        })
         a.setze("mandat_vorschau", json: Beispiel.objekt("mandat_vorschau") { $0["inhaber"] = "Noah Brandt" })
         let s = a.sitzung()
         await s.ladeIch()
@@ -107,33 +101,33 @@ final class MandatBildschirmTests: BildschirmTestfall {
         ]) { konto(s, pfad: [.blatt(.bank), .blatt(.mandat)]) }
     }
 
-    /// Wer bisher zahlt, steht vor dem Speichern da.
-    func testHinweisAufBisherigenZahler() async throws {
+    /// Ein Kind erteilt sein Mandat selbst (TCM-129): kein Vorschlag fuer den Kontoinhaber,
+    /// darunter der Hinweis, und ohne Namen bleibt der Knopf gesperrt.
+    func testKindOhneVorschlagFuerDenInhaber() async throws {
         let a = Attrappe()
-        let s = await sitzung(a, mandat: Beispiel.objekt("mein_mandat-ohne") { $0["braucht_mandat"] = false })
-        a.setze("mein_beitrag", json: Beispiel.objekt("mein_beitrag") { o in
-            o["zahler"] = ["person_id": "z", "vorname": "Paul", "nachname": "Zahler", "selbst": false, "hat_mandat": true]
-        })
-        await pruefe("mandat-zahler-wechsel", schemata: [.hell], erwartet: ["Paul Zahler zahlt bisher für dich."], nicht: [KontoLogik.mandatErsetzt]) {
-            konto(s, pfad: [.blatt(.mandat)])
-        }
+        let s = await sitzung(a, mandat: try Beispiel.beispiel("mein_mandat-ohne"))
+        a.setze("mandat_vorschau", json: try Beispiel.beispiel("mandat_vorschau-kind"))
+        await pruefe(
+            "mandat-kind", schemata: [.hell], erwartet: ["Kontoinhaber", Mandatregeln.inhaberKindHinweis, "IBAN"],
+            nicht: ["Noah Brandt"], danach: { b in
+                let knopf = b.knoten().last { $0.label == Mandatregeln.hinzufuegen && $0.merkmale.contains(.button) }
+                XCTAssertNotNil(knopf)
+                XCTAssertTrue(knopf?.merkmale.contains(.notEnabled) ?? false, "Ohne Kontoinhaber nicht abschickbar")
+            }
+        ) { konto(s, pfad: [.blatt(.mandat)]) }
+        XCTAssertTrue(a.aufrufe("mandat_erteilen").isEmpty)
     }
 
-    /// Unter 18 und gesperrt: ein Satz statt des Knopfs.
+    /// Gesperrt: ein Satz statt des Knopfs.
     func testOhneKnopf() async throws {
         let a = Attrappe()
-        var s = await sitzung(a, mandat: Beispiel.objekt("mein_mandat") { o in
+        let s = await sitzung(a, mandat: Beispiel.objekt("mein_mandat") { o in
             var m = o["mandat"] as! [String: Any]
             m["stand"] = "gesperrt"
             o["mandat"] = m
         })
         await pruefe("mandat-bank-gesperrt", schemata: [.hell], erwartet: [Mandatregeln.gesperrt], nicht: [Mandatregeln.wechseln, Mandatregeln.hinzufuegen]) {
             konto(s, pfad: [.blatt(.bank)])
-        }
-        s = await sitzung(a, mandat: try Beispiel.beispiel("mein_mandat-ohne"))
-        a.setze("mandat_vorschau", json: Beispiel.objekt("mandat_vorschau") { $0["volljaehrig"] = false })
-        await pruefe("mandat-unter-18", schemata: [.hell], erwartet: [Mandatregeln.ab18], nicht: ["IBAN"]) {
-            konto(s, pfad: [.blatt(.mandat)])
         }
     }
 }

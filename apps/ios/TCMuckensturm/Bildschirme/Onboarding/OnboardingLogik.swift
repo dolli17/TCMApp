@@ -207,11 +207,17 @@ enum OnboardingLogik {
         case formular(mandatstext: String)
     }
 
-    /// Seit Teil 21 (S8) liefert mein_onboarding fuer eine minderjaehrige Person keinen Schritt mandat.
+    /// Den Schritt mandat haben alle, auch Minderjaehrige: Jede Person zahlt selbst (TCM-129).
     static func mandatSchritt(erledigt: Bool, vorschau m: MandatVorschau?) -> MandatSchritt {
         if erledigt { return .liegtVor }
         guard m?.moeglich == true, let text = mandatstext(m) else { return .gesperrt }
         return .formular(mandatstext: text)
+    }
+
+    /// Kein Vorschlag fuer den Kontoinhaber (mandat_vorschau.inhaber leer, bei Minderjaehrigen): der Hinweis darunter.
+    static func ohneInhaberVorschlag(_ m: MandatVorschau?) -> Bool {
+        guard let m else { return false }
+        return (m.inhaber ?? "").isEmpty
     }
 
     /// Der Text aus mandat_vorschau; nil, wenn er fehlt (dann der Hinweis und ein gesperrter Knopf).

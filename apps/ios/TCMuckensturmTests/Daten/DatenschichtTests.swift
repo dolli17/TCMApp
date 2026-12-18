@@ -219,7 +219,7 @@ final class DatenschichtTests: XCTestCase {
         XCTAssertEqual(forderungen.first?.person, "Kai")
         let mandat = try await d.mandat()
         XCTAssertEqual(mandat.mandat?.ibanEnde, "0007")
-        XCTAssertEqual(mandat.zahltFuer.map(\.vorname), ["Kai", "Lina"])
+        XCTAssertEqual(mandat.mandat?.inhaber, "Eva Elternteil")
         let merkmale = try await d.merkmale()
         XCTAssertEqual(merkmale.count, 6)
         XCTAssertEqual(merkmale.first { $0.code == "mailbenachrichtigung" }?.optionWert, "wichtige")

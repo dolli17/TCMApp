@@ -21,7 +21,7 @@ final class KontoBildschirmTests: BildschirmTestfall {
         // Die Glocke steht wie auf allen Tabs auch im Konto: meine_ungelesenen.
         XCTAssertEqual(
             Set(a.rpcs),
-            ["mein_profil", "mein_beitrag", "meine_forderungen", "meine_entnahmen", "mein_arbeitsdienst", "mein_mandat",
+            ["mein_profil", "meine_forderungen", "meine_entnahmen", "mein_arbeitsdienst", "mein_mandat",
              "mandat_vorschau", "meine_merkmale", "meine_ungelesenen"]
         )
         // Die Merkmale gelten der angemeldeten Person, nicht mehr ueber einen Parameter.
@@ -125,7 +125,7 @@ final class KontoBildschirmTests: BildschirmTestfall {
 
     func testBlattBankOhneMandat() async {
         let a = Attrappe()
-        a.setze("mein_mandat", json: #"{"mandat":null,"zahlt_fuer":[],"braucht_mandat":true}"#)
+        a.setze("mein_mandat", json: #"{"mandat":null,"braucht_mandat":true}"#)
         await blatt(.bank, a, erwartet: ["Bankverbindung & Mandat"], schemata: [.hell])
     }
 

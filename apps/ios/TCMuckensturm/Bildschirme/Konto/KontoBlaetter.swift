@@ -240,9 +240,6 @@ struct KontoBlattInhalt: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            if let auch = KontoLogik.zahltFuerText(alles) {
-                Text(auch).font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
-            }
             if let text = Mandatregeln.laufendeEinzuegeText(alles, vorWechsel: false) { HinweisKasten(text: text) }
             bankSatz
         }
@@ -293,7 +290,8 @@ private struct MandatFormular: View {
         self.daten = daten
         self.zu = zu
         self.gespeichert = gespeichert
-        _kontoinhaber = State(initialValue: vorschau.inhaber)
+        // Fuer Kinder schlaegt die Datenbank keinen Kontoinhaber vor (TCM-129); ohne Namen bleibt der Knopf gesperrt.
+        _kontoinhaber = State(initialValue: vorschau.inhaber ?? "")
     }
 
     private func leer(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -307,7 +305,7 @@ private struct MandatFormular: View {
             if let fehler { FormMeldung(text: fehler) }
             ForEach(hinweise, id: \.self) { HinweisKasten(text: $0) }
             MandatFelder(
-                mandatstext: OnboardingLogik.mandatstext(vorschau) ?? "", volljaehrig: vorschau.volljaehrig,
+                mandatstext: OnboardingLogik.mandatstext(vorschau) ?? "", ohneVorschlag: OnboardingLogik.ohneInhaberVorschlag(vorschau),
                 kontoinhaber: $kontoinhaber, iban: $iban, bestaetigt: $bestaetigt
             )
         }

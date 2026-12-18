@@ -211,7 +211,7 @@ struct Benachrichtigung: Decodable, Equatable, Identifiable, Sendable, Benachric
     var gelesenAm: String?
     var veranstaltungId: String?
     var belegungId: String?
-    /// Wen die Nachricht betrifft, wenn nicht die angemeldete Person (Verwaltung, Zahler).
+    /// Wen die Nachricht betrifft, wenn nicht die angemeldete Person (an die Verwaltung).
     var betrifftName: String?
     var betrifftVorname: String?
 

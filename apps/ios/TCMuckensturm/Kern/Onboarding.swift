@@ -33,8 +33,8 @@ struct MandatVorschau: Equatable, Sendable {
     var moeglich = false
     var glaeubigerName: String?
     var glaeubigerId: String?
-    var inhaber = ""
-    var volljaehrig = false
+    /// Vorschlag fuer den Kontoinhaber; nil bei Minderjaehrigen (TCM-129).
+    var inhaber: String?
     var mandatstext: String?
 }
 
@@ -120,8 +120,7 @@ enum Onboarding {
             moeglich: Leser.wahr(o["moeglich"]),
             glaeubigerName: Leser.textOderNil(o["glaeubiger_name"]),
             glaeubigerId: Leser.textOderNil(o["glaeubiger_id"]),
-            inhaber: Leser.text(o["inhaber"]),
-            volljaehrig: Leser.wahr(o["volljaehrig"]),
+            inhaber: Leser.textOderNil(o["inhaber"]),
             mandatstext: Leser.textOderNil(o["mandatstext"])
         )
     }
