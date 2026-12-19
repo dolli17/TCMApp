@@ -73,8 +73,6 @@ object OnboardingBeispiel {
                 moeglich = true,
                 glaeubigerName = "TC Muckensturm e.V.",
                 glaeubigerId = "DE98ZZZ09999999999",
-                // Fuer ein Kind schlaegt die Datenbank keinen Kontoinhaber vor (TCM-129).
-                inhaber = null,
                 mandatstext = "Ich ermächtige den TC Muckensturm e.V., Zahlungen von meinem Konto mittels Lastschrift einzuziehen.",
             ),
         ),
@@ -129,7 +127,6 @@ object OnboardingBeispiel {
                 Triple("einstellungen", false, false),
             ),
             mailbenachrichtigung = "alle",
-            mandatVorschau = kind.onboarding.mandatVorschau?.copy(inhaber = "Nora Neumitglied"),
         ),
         profil = kind.profil.copy(
             id = "nora", vorname = "Nora", geburtsdatum = "1992-09-19", geschlecht = "weiblich", telefon = "0711 123456",
@@ -324,12 +321,16 @@ class OnboardingBildfotoTest {
         compose.onNodeWithText("Weiter").assertHasClickAction()
     }
 
-    /** Jede Person zahlt selbst (TCM-129): das Kind erteilt sein Mandat, den Kontoinhaber schlaegt niemand vor. */
+    /**
+     * Der Kontoinhaber ist fuer jede Person Pflicht und leer, ohne Vorschlag
+     * des eigenen Namens, mit Hinweis (Entscheidung Lucas, 19.12.2026).
+     */
     @Test
-    fun kindErteiltSeinMandatSelbst() {
-        compose.setContent { TcmTheme(dunkel = false) { Assistent(OnboardingBeispiel.kind, OnboardingSchrittKey.MANDAT) } }
+    fun kontoinhaberOhneVorschlag() {
+        compose.setContent { TcmTheme(dunkel = false) { Assistent(OnboardingBeispiel.erwachsen, OnboardingSchrittKey.MANDAT) } }
         compose.onNodeWithText("Kontoinhaber").assertExists()
-        compose.onNodeWithText(Mandatregeln.INHABER_KIND_HINWEIS).assertExists()
+        compose.onNodeWithText("Nora Neumitglied").assertDoesNotExist()
+        compose.onNodeWithText(Mandatregeln.INHABER_HINWEIS).assertExists()
         // Ohne Kontoinhaber bleibt der Knopf gesperrt.
         compose.onNodeWithText("Mandat erteilen").assertIsNotEnabled()
     }

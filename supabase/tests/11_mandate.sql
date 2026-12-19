@@ -6,8 +6,9 @@
 --    5  Mandat erteilen: test_mandat_erteilen_abgewiesen, test_iban_gueltig
 --    6  Ersetzen: test_mandat_ersetzen (das alte Mandat ist widerrufen); die
 --       Lastschriften dazu in 13_einzug.sql (test_mandat_ersetzen_lastschriften)
---    7  Mandat eines Minderjährigen, mit dem Kontoinhaber als Pflicht:
---       test_mandat_minderjaehrig, test_mandat_vorschau
+--    7  Kontoinhaber als Pflicht für jede Person, ohne Vorschlag (Entscheidung
+--       Lucas, 19.12.2026): test_mandat_erteilen_abgewiesen,
+--       test_mandat_fremdes_konto, test_mandat_erfassen, test_mandat_vorschau
 --   21  Kein Mitglied liest die neuen Tabellen direkt (hier bankverbindungen
 --       und mandate): test_mandate_tabellen_lesen
 --   22  Rechte der RPCs dieser Datei: test_mandat_rpcs_nur_volle_rechte,
@@ -17,7 +18,7 @@
 -- IBAN, dieselbe IBAN wird erkannt, Mandat erteilen und widerrufen, zweites
 -- aktives Mandat per RPC und per insert, Rechte der Bank-RPCs, Protokoll ohne
 -- IBAN) und alt/23_onboarding.sql (Mandatstext, Mandat erteilen, ohne
--- Gläubiger, bei Kindern). Gestrichen ist "Mandat für ein fremdes Konto":
+-- Gläubiger). Gestrichen ist "Mandat für ein fremdes Konto":
 -- Eine Person erteilt ihr Mandat nur noch für sich selbst, die Verwaltung
 -- über mandat_erfassen.
 -- ===========================================================================
@@ -52,7 +53,7 @@ $f$;
 
 /**
  * Ein Mandat auf Papier für p_person, direkt über private.mandat_anlegen.
- * Für Minderjährige braucht es p_inhaber.
+ * Ohne p_inhaber ist die Person selbst ausdrücklich Kontoinhaber.
  */
 create or replace function tests.mandat(p_person uuid, p_nr bigint default null, p_erteilt_am date default null,
                                         p_inhaber text default null)
@@ -60,7 +61,8 @@ returns uuid
 language plpgsql as $f$
 begin
   perform tests.glaeubiger();
-  return private.mandat_anlegen(p_person, tests.iban(coalesce(p_nr, (random() * 1000000000)::bigint)), p_inhaber,
+  return private.mandat_anlegen(p_person, tests.iban(coalesce(p_nr, (random() * 1000000000)::bigint)),
+                                coalesce(p_inhaber, private.person_name(p_person)),
                                 coalesce(p_erteilt_am, private.heute()), false);
 end; $f$;
 
@@ -91,7 +93,7 @@ end; $f$;
 
 create or replace function tests.test_mandat_vorschau()
 returns setof text language plpgsql as $f$
-declare a record; k record; v jsonb;
+declare a record; v jsonb;
 begin
   select * into a from tests.person('Anna') limit 1;
   perform tests.ohne_glaeubiger();
@@ -111,15 +113,7 @@ begin
     'Der Text nennt die Gläubiger-ID');
   return next ok(v ->> 'mandatstext' like '%Mandatsreferenz: wird mit dem Erteilen vergeben%',
     'die Referenz steht erst im erteilten Mandat');
-  return next is(v ->> 'inhaber', private.person_name(a.person_id), 'Vorschlag für den Inhaber ist der eigene Name');
-  return next ok(not v ? 'volljaehrig', 'Kein Feld volljaehrig mehr');
-
-  select * into k from tests.kind(true) limit 1;
-  perform tests.act_as(k.auth_id);
-  v := public.mandat_vorschau();
-  perform set_config('role', 'postgres', true);
-  return next is(v ->> 'moeglich', 'true', 'Auch für ein Kind möglich');
-  return next is(v ->> 'inhaber', null, 'Einem Kind wird kein Inhaber vorgeschlagen');
+  return next ok(not v ? 'inhaber', 'Kein Vorschlag für den Kontoinhaber, auch nicht der eigene Name');
 end; $f$;
 
 create or replace function tests.test_mandat_erteilen()
@@ -130,7 +124,7 @@ begin
   select * into a from tests.person('Anna') limit 1;
 
   perform tests.act_as(a.auth_id);
-  v_id := public.mandat_erteilen(' de17 1234 5678 0000 0000 01', null, true);
+  v_id := public.mandat_erteilen(' de17 1234 5678 0000 0000 01', 'Anna Aufschlag', true);
   perform set_config('role', 'postgres', true);
 
   select * into m from public.mandate where id = v_id;
@@ -140,7 +134,7 @@ begin
   return next is(m.erteilt_am, private.heute(), 'erteilt heute');
   return next ok(m.erteilt_online_am is not null, 'online erteilt');
   return next ok(m.mandatstext like '%Mandatsreferenz: ' || m.referenz || '%', 'Der Text nennt die Referenz');
-  return next is(m.inhaber_bestaetigt, private.person_name(a.person_id), 'Inhaber ohne Angabe: der eigene Name');
+  return next is(m.inhaber_bestaetigt, 'Anna Aufschlag', 'mit dem angegebenen Inhaber');
   return next is(b.person_id, a.person_id, 'Die Bankverbindung gehört der Person');
   return next is(b.iban_ende, '0001', 'mit den letzten vier Zeichen');
   return next is(private.iban_entschluesseln(b.iban_verschluesselt), 'DE17123456780000000001',
@@ -151,10 +145,9 @@ end; $f$;
 /** Pflichtpunkt 5. */
 create or replace function tests.test_mandat_erteilen_abgewiesen()
 returns setof text language plpgsql as $f$
-declare a record; k record; v_kurz text; v_ohne uuid; v_iban text := tests.iban(1);
+declare a record; v_kurz text; v_ohne uuid; v_iban text := tests.iban(1);
 begin
   select * into a from tests.person('Anna') limit 1;
-  select * into k from tests.kind(true, (private.heute() - interval '15 years')::date) limit 1;
   v_kurz := 'DE' || lpad((98 - ('1234567800000001131400'::numeric % 97))::text, 2, '0') || '1234567800000001';
   v_ohne := tests.anmeldung();
   perform tests.ohne_glaeubiger();
@@ -165,18 +158,18 @@ begin
   perform set_config('role', 'postgres', true);
   perform tests.glaeubiger();
 
-  perform tests.act_as(k.auth_id);
+  perform tests.act_as(a.auth_id);
   return next throws_ok(format($$ select public.mandat_erteilen(%L, null, true) $$, v_iban),
-    '22023', 'Bitte den Kontoinhaber angeben. Bei Minderjährigen ist das meist ein Elternteil.',
-    'Ein Minderjähriger ohne Kontoinhaber');
+    '22023', 'Bitte den Kontoinhaber angeben.',
+    'Auch eine erwachsene Person nicht ohne Kontoinhaber: Ihr Name wird nicht ergänzt');
   return next throws_ok(format($$ select public.mandat_erteilen(%L, '  ', true) $$, v_iban),
-    '22023', 'Bitte den Kontoinhaber angeben. Bei Minderjährigen ist das meist ein Elternteil.',
+    '22023', 'Bitte den Kontoinhaber angeben.',
     'auch nicht mit einem leeren');
   return next throws_ok(format($$ select public.mandat_erteilen(%L, E'\t\n ', true) $$, v_iban),
-    '22023', 'Bitte den Kontoinhaber angeben. Bei Minderjährigen ist das meist ein Elternteil.',
+    '22023', 'Bitte den Kontoinhaber angeben.',
     'und nicht mit Tabulator und Zeilenumbruch');
   return next throws_ok(format($$ select public.mandat_erteilen(%L, U&'\00A0\200B', true) $$, v_iban),
-    '22023', 'Bitte den Kontoinhaber angeben. Bei Minderjährigen ist das meist ein Elternteil.',
+    '22023', 'Bitte den Kontoinhaber angeben.',
     'und nicht mit geschütztem oder unsichtbarem Leerzeichen');
   return next throws_ok(format($$ select public.mandat_erteilen(%L, U&'\2060\200D', true) $$, v_iban),
     '22023', 'Bitte den Kontoinhaber in lateinischer Umschrift angeben, so wie er bei der Bank steht.',
@@ -204,7 +197,7 @@ begin
     '42501', 'Bitte melde dich an.', 'Ein Konto ohne Person');
   perform set_config('role', 'postgres', true);
 
-  return next is((select count(*)::integer from public.mandate where person_id in (a.person_id, k.person_id)), 0,
+  return next is((select count(*)::integer from public.mandate where person_id = a.person_id), 0,
     'Kein Mandat entstanden');
 end; $f$;
 
@@ -218,8 +211,8 @@ begin
   select * into a from tests.person('Anna') limit 1;
 
   perform tests.act_as(a.auth_id);
-  v_1 := public.mandat_erteilen(v_i1, null, true);
-  v_2 := public.mandat_erteilen(v_i1, null, true);
+  v_1 := public.mandat_erteilen(v_i1, 'Anna Aufschlag', true);
+  v_2 := public.mandat_erteilen(v_i1, 'Anna Aufschlag', true);
   perform set_config('role', 'postgres', true);
   v_b1 := (select bankverbindung_id from public.mandate where id = v_1);
   v_b2 := (select bankverbindung_id from public.mandate where id = v_2);
@@ -244,25 +237,24 @@ begin
 end; $f$;
 
 /**
- * Pflichtpunkt 7: Wer den Zugang hat, erteilt auch als Minderjähriger ein
- * Mandat. Kontoinhaber ist meist ein Elternteil; er steht so im Mandat und in
- * der Bankdatei.
+ * Pflichtpunkt 7: Das Konto kann jemand anderem gehören, etwa einem
+ * Elternteil. Der angegebene Inhaber steht so im Mandat und in der Bankdatei.
  */
-create or replace function tests.test_mandat_minderjaehrig()
+create or replace function tests.test_mandat_fremdes_konto()
 returns setof text language plpgsql as $f$
 declare v record; k record; v_id uuid; m public.mandate; v_e uuid; d jsonb; v_iban text := tests.iban(7);
 begin
   perform tests.glaeubiger();
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into k from tests.kind(true) limit 1;
+  select * into k from tests.person('Kai') limit 1;
 
   perform tests.act_as(k.auth_id);
   v_id := public.mandat_erteilen(v_iban, 'Erika Kontoinhaberin', true);
   perform set_config('role', 'postgres', true);
 
   select * into m from public.mandate where id = v_id;
-  return next is(array[m.stand::text, m.person_id::text], array['aktiv', k.person_id::text], 'Das Kind hat ein eigenes Mandat');
-  return next is(m.inhaber_bestaetigt, 'Erika Kontoinhaberin', 'mit dem Elternteil als bestätigtem Inhaber');
+  return next is(array[m.stand::text, m.person_id::text], array['aktiv', k.person_id::text], 'Die Person hat ein eigenes Mandat');
+  return next is(m.inhaber_bestaetigt, 'Erika Kontoinhaberin', 'mit der Kontoinhaberin als bestätigtem Inhaber');
   return next is((select inhaber from public.bankverbindungen where id = m.bankverbindung_id), 'Erika Kontoinhaberin',
     'auch an der Bankverbindung');
 
@@ -273,7 +265,7 @@ begin
   perform set_config('role', 'postgres', true);
   return next is((select x ->> 'inhaber' from jsonb_array_elements(d -> 'lastschriften') x
                    where x ->> 'mandatsreferenz' = m.referenz),
-    'Erika Kontoinhaberin', 'In der Bankdatei steht der Inhaber, nicht das Kind');
+    'Erika Kontoinhaberin', 'In der Bankdatei steht der Inhaber, nicht die Person');
 end; $f$;
 
 -- ---------------------------------------------------------------------------
@@ -286,13 +278,13 @@ declare v record; k record; v_id uuid; m public.mandate; v_iban text := tests.ib
 begin
   perform tests.glaeubiger();
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into k from tests.kind() limit 1;
+  select * into k from tests.person('Karl', null, false) limit 1;
 
   perform tests.act_as(v.auth_id);
   return next throws_ok(format($$ select public.mandat_erfassen(%L, %L, null, %L) $$,
                                k.person_id, v_iban, private.heute() - 30),
-    '22023', 'Bitte den Kontoinhaber angeben. Bei Minderjährigen ist das meist ein Elternteil.',
-    'Für ein Kind nicht ohne Kontoinhaber');
+    '22023', 'Bitte den Kontoinhaber angeben.',
+    'Auch die Verwaltung nicht ohne Kontoinhaber, für eine erwachsene Person');
   v_id := public.mandat_erfassen(k.person_id, v_iban, 'Karl Konto', private.heute() - 30);
   return next throws_ok(format($$ select public.mandat_erfassen(%L, %L, 'Karl Konto', %L) $$,
                                k.person_id, v_iban, private.heute() + 1),
@@ -352,7 +344,7 @@ begin
 
   -- Danach lässt sich ein neues Mandat erteilen.
   perform tests.act_as(a.auth_id);
-  return next lives_ok(format($$ select public.mandat_erteilen(%L, null, true) $$, v_iban),
+  return next lives_ok(format($$ select public.mandat_erteilen(%L, 'Anna Aufschlag', true) $$, v_iban),
     'Nach dem Widerruf geht ein neues Mandat');
   perform set_config('role', 'postgres', true);
 end; $f$;
@@ -393,16 +385,14 @@ end; $f$;
 
 create or replace function tests.test_braucht_mandat()
 returns setof text language plpgsql as $f$
-declare a record; k record; f record; o record;
+declare a record; f record; o record;
 begin
   select * into a from tests.person('Anna') limit 1;
-  select * into k from tests.kind() limit 1;
   select * into f from tests.person('Kuenftig', null, true, false) limit 1;
   insert into public.mitgliedschaften (person_id, nummer, beginn) values (f.person_id, 'T-K-' || left(f.person_id::text, 8), private.heute() + 30);
   select * into o from tests.person('Ohne', null, true, false) limit 1;
 
   return next ok(private.braucht_mandat(a.person_id), 'Ein Mitglied braucht ein Mandat');
-  return next ok(private.braucht_mandat(k.person_id), 'ein minderjähriges Mitglied auch');
   return next ok(private.braucht_mandat(f.person_id), 'eine künftige Mitgliedschaft auch');
   return next ok(not private.braucht_mandat(o.person_id), 'Ohne Mitgliedschaft und ohne Forderung nicht');
 
@@ -417,7 +407,7 @@ returns setof text language plpgsql as $f$
 declare a record; k record; v_id uuid; v jsonb;
 begin
   select * into a from tests.person('Anna') limit 1;
-  select * into k from tests.kind(true) limit 1;
+  select * into k from tests.person('Bert') limit 1;
   v_id := tests.mandat(a.person_id, 4);
   update public.mandate set stand = 'gesperrt', gesperrt_am = now(), sperrgrund = 'Geheim' where id = v_id;
 
@@ -434,7 +424,7 @@ begin
   perform tests.act_as(k.auth_id);
   v := public.mein_mandat();
   perform set_config('role', 'postgres', true);
-  return next is(v -> 'mandat', 'null'::jsonb, 'Das Kind hat noch kein Mandat');
+  return next is(v -> 'mandat', 'null'::jsonb, 'Bert hat noch kein Mandat');
   return next is(v ->> 'braucht_mandat', 'true', 'und braucht eins');
 end; $f$;
 
@@ -477,7 +467,7 @@ begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
   select * into a from tests.person('Anna') limit 1;
   perform tests.act_as(v.auth_id);
-  perform public.mandat_erfassen(a.person_id, v_iban, null, private.heute());
+  perform public.mandat_erfassen(a.person_id, v_iban, 'Anna Aufschlag', private.heute());
   perform set_config('role', 'postgres', true);
 
   return next ok(exists (select 1 from public.protokoll where tabelle = 'bankverbindungen' and betrifft_id = a.person_id),

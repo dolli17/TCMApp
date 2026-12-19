@@ -477,7 +477,7 @@ function Mandat({
   abschliessen: () => void;
 }) {
   const v = daten.onboarding.mandat_vorschau;
-  const form = useMandatEingabe(v);
+  const form = useMandatEingabe();
 
   // Kein Mandat nötig (es liegt schon eins vor, oder der Schritt ist keine
   // Pflicht): dann schließt dieser Schritt nur ab.

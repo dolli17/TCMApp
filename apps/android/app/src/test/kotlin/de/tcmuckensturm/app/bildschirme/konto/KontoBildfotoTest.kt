@@ -85,7 +85,7 @@ object KontoBeispiel {
         ),
         vorschau = Abschnitt.Wert(
             MandatVorschau(
-                true, "TC Muckensturm e. V.", "DE98ZZZ09999999999", "Anna Meier",
+                true, "TC Muckensturm e. V.", "DE98ZZZ09999999999",
                 "SEPA-Lastschriftmandat\n\nIch ermächtige den TC Muckensturm e. V., Zahlungen von meinem Konto mittels Lastschrift einzuziehen.",
             ),
         ),

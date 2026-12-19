@@ -98,7 +98,7 @@ begin
   perform public.onboarding_stammdaten_speichern(v_stamm);
   perform public.rechtstexte_zustimmen(array['t_satzung', 't_datenschutz']);
   -- Paket 4: Ein Mitglied braucht ein Mandat.
-  perform public.mandat_erteilen(v_iban, null, true);
+  perform public.mandat_erteilen(v_iban, 'Anna Tester', true);
   return next is((public.mein_onboarding() ->> 'person_id')::uuid, a.person_id, 'mein_onboarding zeigt die eigene Person');
   return next ok(not public.mein_onboarding() ? 'personen', 'und keine Liste weiterer Personen');
   return next ok(public.onboarding_abschliessen() is not null, 'Mit allen Pflichtschritten ist es abgeschlossen');

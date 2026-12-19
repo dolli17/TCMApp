@@ -530,7 +530,7 @@ begin
   v_e2 := tests.einzug(private.naechster_bankarbeitstag(private.fruehester_einzugstag() + 7));
 
   perform tests.act_as(a.auth_id);
-  v_neu := public.mandat_erteilen(v_ia, null, true);
+  v_neu := public.mandat_erteilen(v_ia, 'Anna Tester', true);
   perform set_config('role', 'postgres', true);
 
   return next is((select stand::text from public.mandate where id = a.mandat_id), 'widerrufen', 'Das alte Mandat ist widerrufen');
@@ -544,7 +544,7 @@ begin
   -- Nach der Datei: Die Verwaltung erfährt es.
   update public.einzuege set stand = 'datei_erzeugt', datei_pfad = 'x' where id = v_e2;
   perform tests.act_as(b.auth_id);
-  perform public.mandat_erteilen(v_ib, null, true);
+  perform public.mandat_erteilen(v_ib, 'Bert Tester', true);
   perform set_config('role', 'postgres', true);
   return next is((select mandat_id from public.lastschriften where id = tests.lastschrift(v_e2, b.person_id)), b.mandat_id,
     'Nach der Datei bleibt die Lastschrift beim alten Mandat');
@@ -570,7 +570,7 @@ begin
 
   perform tests.act_as(a.auth_id);
   return next is(jsonb_array_length(public.mein_mandat() -> 'laufende_lastschriften'), 1, 'Nach der Datei steht die eigene Lastschrift da, die von Bert nicht');
-  v_neu := public.mandat_erteilen(v_ia, null, true);
+  v_neu := public.mandat_erteilen(v_ia, 'Anna Tester', true);
   return next is((select array[x ->> 'mandat_id', x ->> 'iban_ende'] from jsonb_array_elements(public.mein_mandat() -> 'laufende_lastschriften') x),
     array[a.mandat_id::text, v_alt_ende], 'Nach dem Wechsel läuft sie noch über das alte Mandat und die alte IBAN');
   return next is(public.mein_mandat() -> 'mandat' ->> 'id', v_neu::text, 'das neue Mandat gilt schon');
@@ -598,7 +598,7 @@ begin
   v_e := tests.einzug();
   update public.einzuege set stand = 'datei_erzeugt', datei_pfad = 'x' where id = v_e;
   perform tests.act_as(a.auth_id);
-  v_neu := public.mandat_erteilen(v_ia, null, true);
+  v_neu := public.mandat_erteilen(v_ia, 'Anna Tester', true);
   perform set_config('role', 'postgres', true);
 
   -- Ohne geltendes neues Mandat ist es ein Widerruf, kein Wechsel.

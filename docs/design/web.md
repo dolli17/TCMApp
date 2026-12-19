@@ -311,7 +311,10 @@ global auf Elemente.
   `Personensuche` ist weg. Kontoübersicht, Abrechnung und Mandat zeigen nur
   die eigene Person, ohne Namen an den Posten. Im Einzug heißt die Karte
   „Lastschriften“ (`.ez-lastschriften`), Vorschau und Liste zählen je
-  Person. Auch eine minderjährige Person erteilt ihr Mandat selbst: Das
-  Feld Kontoinhaber ist dann leer, darunter steht „Bei Minderjährigen ist
-  das meist ein Elternteil.“, und der Knopf bleibt gesperrt, bis ein Name
-  dasteht.
+  Person. Auch eine minderjährige Person erteilt ihr Mandat selbst.
+- **19.12.2026 (ein Kontotyp):** Das Konto prüft nicht, ob jemand
+  minderjährig ist. Das Feld Kontoinhaber ist für jede Person leer, ohne
+  Vorschlag und ohne Autofill; darunter steht „So, wie er bei der Bank
+  steht. Das Konto kann auch jemand anderem gehören, zum Beispiel einem
+  Elternteil.“ (`MANDAT_INHABER_HINWEIS`). Der Knopf bleibt gesperrt, bis
+  ein Name dasteht.

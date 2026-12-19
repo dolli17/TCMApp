@@ -19,7 +19,6 @@ import { FORDERUNGSSTAND } from "./forderungen";
  *   mein_mandat.json                  kai@tcm.local     (eigenes Mandat, Inhaberin Eva Elternteil)
  *   mein_mandat-ohne.json             clara@tcm.local   (kein Mandat)
  *   mandat_vorschau.json              clara@tcm.local
- *   mandat_vorschau-kind.json         kai@tcm.local     (minderjährig: kein Vorschlag für den Inhaber)
  *   mein_beitrag.json                 anna@tcm.local    (Paar mit Clara)
  *   mein_beitrag-ohne.json            eltern@tcm.local  (ohne Mitgliedschaft)
  *   mein_beitrag-kind.json            kai@tcm.local     (Kai, minderjährig)
@@ -171,21 +170,15 @@ describe("mandatVorschauLesen", () => {
     const v = mandatVorschauLesen(beispiel("mandat_vorschau"));
     expect(v).toMatchObject({
       moeglich: true, glaeubiger_name: "TC Muckensturm e.V.", glaeubiger_id: "DE13ZZZ00000012345",
-      inhaber: "Clara Cross",
     });
     expect(v.mandatstext).toMatch(/^SEPA-Lastschriftmandat/);
-  });
-
-  it("minderjährig: kein Vorschlag für den Inhaber (TCM-129)", () => {
-    const v = mandatVorschauLesen(beispiel("mandat_vorschau-kind"));
-    expect(v).toMatchObject({ moeglich: true, inhaber: null });
-    expect(v.mandatstext).toMatch(/^SEPA-Lastschriftmandat/);
+    expect(beispiel("mandat_vorschau")).not.toHaveProperty("inhaber");
   });
 
   it("wirft nie", () => {
     for (const k of kaputt) {
       expect(mandatVorschauLesen(k)).toEqual({
-        moeglich: false, glaeubiger_name: null, glaeubiger_id: null, inhaber: null, mandatstext: null,
+        moeglich: false, glaeubiger_name: null, glaeubiger_id: null, mandatstext: null,
       });
     }
   });

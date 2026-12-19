@@ -47,8 +47,6 @@ data class MandatVorschau(
     val moeglich: Boolean,
     val glaeubigerName: String?,
     val glaeubigerId: String?,
-    /** Vorschlag fuer den Kontoinhaber; null bei Minderjaehrigen (TCM-129). */
-    val inhaber: String?,
     val mandatstext: String?,
 )
 
@@ -121,7 +119,6 @@ object Onboarding {
             moeglich = Leser.wahr(o["moeglich"]),
             glaeubigerName = Leser.textOderNull(o["glaeubiger_name"]),
             glaeubigerId = Leser.textOderNull(o["glaeubiger_id"]),
-            inhaber = Leser.textOderNull(o["inhaber"]),
             mandatstext = Leser.textOderNull(o["mandatstext"]),
         )
     }

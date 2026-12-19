@@ -585,9 +585,8 @@ $$;
 
 /**
  * Braucht die Person ein Mandat? Sie hat eine laufende oder künftige
- * Mitgliedschaft oder eigene einziehbare Forderungen. Das Alter spielt keine
- * Rolle: Auch für eine minderjährige Person zieht der Verein über ihr eigenes
- * Mandat ein, Kontoinhaber ist dann meist ein Elternteil.
+ * Mitgliedschaft oder eigene einziehbare Forderungen. Jede Person zahlt über
+ * ihr eigenes Mandat, das Konto darf auch jemand anderem gehören.
  */
 create function private.braucht_mandat(p_person uuid)
 returns boolean
@@ -679,8 +678,9 @@ $$;
  * an (Schritte 6 bis 9). Mit p_online ein online erteiltes Mandat mit Text
  * und bestätigtem Inhaber, sonst eines auf Papier.
  *
- * Ohne Inhaber gilt der Name der Person. Bei einer minderjährigen Person ist
- * der Inhaber Pflicht: Das Konto gehört meist einem Elternteil.
+ * Der Kontoinhaber ist für jede Person Pflicht und wird nie aus ihrem Namen
+ * ergänzt: Das Konto kann auch jemand anderem gehören (Entscheidung Lucas,
+ * 19.12.2026).
  */
 create function private.mandat_anlegen(
   p_person     uuid,
@@ -718,11 +718,9 @@ begin
   end if;
 
   -- 5.
-  if v_inhaber is null and private.ist_minderjaehrig(p_person) then
-    raise exception 'Bitte den Kontoinhaber angeben. Bei Minderjährigen ist das meist ein Elternteil.'
-      using errcode = 'invalid_parameter_value';
+  if v_inhaber is null then
+    raise exception 'Bitte den Kontoinhaber angeben.' using errcode = 'invalid_parameter_value';
   end if;
-  v_inhaber := coalesce(v_inhaber, private.person_name(p_person));
   -- Die Bankdatei kennt nur lateinische Buchstaben, Ziffern und wenige Zeichen
   -- (sepaText in packages/core): Ohne einen davon stünde dort kein Name, auch
   -- nicht bei unsichtbaren Zeichen. Wie im Constraint der Bankverbindung.
@@ -785,11 +783,10 @@ $$;
 -- ---------------------------------------------------------------------------
 
 /**
- * Was die handelnde Person vor dem Erteilen sieht: Mandatstext, Gläubiger,
- * Vorschlag für den Kontoinhaber und ob es möglich ist (Gläubigerdaten
- * vorhanden). Die Referenz steht erst im erteilten Mandat. Einer
- * minderjährigen Person wird kein Inhaber vorgeschlagen: Sie trägt ihn
- * selbst ein.
+ * Was die handelnde Person vor dem Erteilen sieht: Mandatstext, Gläubiger
+ * und ob es möglich ist (Gläubigerdaten vorhanden). Die Referenz steht erst
+ * im erteilten Mandat. Einen Kontoinhaber schlägt sie nicht vor: Ihn trägt
+ * jede Person selbst ein.
  */
 create function public.mandat_vorschau()
 returns jsonb
@@ -811,15 +808,13 @@ begin
     'moeglich', private.glaeubiger_vollstaendig(),
     'glaeubiger_name', v_name,
     'glaeubiger_id', v_gid,
-    'inhaber', case when not private.ist_minderjaehrig(v_ich) then private.person_name(v_ich) end,
     'mandatstext', case when private.glaeubiger_vollstaendig() then private.mandatstext(v_name, v_gid, null) end);
 end;
 $$;
 
 /**
  * Die handelnde Person erteilt ein Mandat für sich (4.3). Ersetzt ein
- * bestehendes und damit die Bankverbindung. Auch eine minderjährige Person
- * erteilt es selbst, mit dem Kontoinhaber als Pflichtangabe.
+ * bestehendes und damit die Bankverbindung. Der Kontoinhaber ist Pflicht.
  */
 create function public.mandat_erteilen(p_iban text, p_inhaber text, p_zustimmung boolean)
 returns uuid

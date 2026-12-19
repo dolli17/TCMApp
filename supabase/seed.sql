@@ -486,14 +486,16 @@ update public.einstellungen set wert = '"DE82876543210000004711"' where schluess
 -- Die Geschwister Kai (8) und Lina (9) über das Konto ihrer Mutter Eva (7):
 -- dieselbe IBAN, je ein eigenes Mandat mit eigener Referenz, Kontoinhaberin
 -- Eva. Eva selbst braucht keins. Clara (6) hat keins: Sie steht in "Ohne
--- Mandat".
+-- Mandat". Der Kontoinhaber steht immer ausdrücklich da, auch beim eigenen
+-- Konto: Ergänzt wird er nicht.
 -- ---------------------------------------------------------------------------
 select private.mandat_anlegen(
          ('00000000-0000-4000-a000-' || lpad(m.nr::text, 12, '0'))::uuid,
          'DE' || lpad((98 - (('12345678' || lpad(m.konto::text, 10, '0') || '131400')::numeric % 97))::text, 2, '0')
               || '12345678' || lpad(m.konto::text, 10, '0'),
          m.inhaber, current_date - 60, false)
-from (values (1, 1, null), (2, 2, null), (3, 3, null), (4, 4, null), (5, 5, null), (13, 13, null), (15, 15, null),
+from (values (1, 1, 'Vera Vorstand'), (2, 2, 'Adam Admin'), (3, 3, 'Paul Platzwart'), (4, 4, 'Anna Aufschlag'),
+             (5, 5, 'Bernd Block'), (13, 13, 'Pia Platzwart'), (15, 15, 'Wanda Widerruf'),
              (8, 7, 'Eva Elternteil'), (9, 7, 'Eva Elternteil')) as m (nr, konto, inhaber)
 order by m.nr;
 

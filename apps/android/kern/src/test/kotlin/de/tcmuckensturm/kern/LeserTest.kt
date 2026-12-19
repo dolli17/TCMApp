@@ -66,12 +66,9 @@ class LeserTest {
             listOf("passwort", "stammdaten", "rechtliches", "notfallkontakt", "mandat", "einwilligungen", "tennis", "einstellungen"),
             kind.schritte.map { it.schluessel },
         )
-        // Fuer ein Kind schlaegt die Datenbank keinen Kontoinhaber vor.
-        assertNull(kind.mandatVorschau?.inhaber)
-        assertNull(Onboarding.mandatVorschauLesen(beispiel("mandat_vorschau-kind")).inhaber)
         val v = Onboarding.mandatVorschauLesen(beispiel("mandat_vorschau"))
         assertTrue(v.moeglich)
-        assertEquals("Clara Cross", v.inhaber)
+        assertEquals("DE13ZZZ00000012345", v.glaeubigerId)
         assertTrue(v.mandatstext!!.startsWith("SEPA-Lastschriftmandat"))
     }
 

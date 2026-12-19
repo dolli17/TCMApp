@@ -220,11 +220,6 @@ export interface MandatVorschau {
   moeglich: boolean;
   glaeubiger_name: string | null;
   glaeubiger_id: string | null;
-  /**
-   * Vorschlag fuer den Kontoinhaber: der eigene Name. null bei
-   * Minderjaehrigen: Den Inhaber tragen sie selbst ein (TCM-129).
-   */
-  inhaber: string | null;
   /** Text des Mandats; null, wenn die Gläubigerdaten fehlen. */
   mandatstext: string | null;
 }
@@ -236,7 +231,6 @@ export function mandatVorschauLesen(json: unknown): MandatVorschau {
     moeglich: wahr(o.moeglich),
     glaeubiger_name: textOderNull(o.glaeubiger_name),
     glaeubiger_id: textOderNull(o.glaeubiger_id),
-    inhaber: textOderNull(o.inhaber),
     mandatstext: textOderNull(o.mandatstext),
   };
 }

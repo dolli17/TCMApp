@@ -179,14 +179,11 @@ class KontoLogikTest {
         val jung = d.copy(profil = Abschnitt.Wert(d.profil.wert!!.copy(minderjaehrig = true)))
         assertEquals(KontoLogik.ohneMandat(d), KontoLogik.ohneMandat(jung))
         // Den Knopf gibt nur eine nutzbare mandat_vorschau; sonst bleibt der Hinweis, der Knopf nicht.
-        fun vorschau(inhaber: String?, text: String? = "Mandatstext") =
-            Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, null, null, inhaber, text))
+        fun vorschau(text: String?) = Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, null, null, text))
         val ohneKnopf = MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = false)
         val mitKnopf = MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = true)
-        assertEquals(mitKnopf, KontoLogik.ohneMandat(d.copy(vorschau = vorschau("Max Muster"))))
-        // Ohne Vorschlag fuer den Kontoinhaber (ein Kind) bleibt der Knopf.
-        assertEquals(mitKnopf, KontoLogik.ohneMandat(d.copy(vorschau = vorschau(null))))
-        assertEquals(ohneKnopf, KontoLogik.ohneMandat(d.copy(vorschau = vorschau("Max Muster", text = null))))
+        assertEquals(mitKnopf, KontoLogik.ohneMandat(d.copy(vorschau = vorschau("Mandatstext"))))
+        assertEquals(ohneKnopf, KontoLogik.ohneMandat(d.copy(vorschau = vorschau(null))))
         assertEquals(ohneKnopf, KontoLogik.ohneMandat(d.copy(vorschau = Abschnitt.Wert(null))))
         // Mit aktivem Mandat und nach einem Ladefehler kein Hinweis.
         assertNull(KontoLogik.ohneMandat(KontoBeispiel.inhalt))

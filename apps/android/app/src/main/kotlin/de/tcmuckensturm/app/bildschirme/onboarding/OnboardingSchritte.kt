@@ -437,12 +437,12 @@ fun SchrittMandat(k: OnboardingKontext) {
 @Composable
 private fun SepaFormular(k: OnboardingKontext) {
     val m = k.zustand.mandat
-    var kontoinhaber by remember { mutableStateOf(m?.inhaber ?: "") }
+    var kontoinhaber by remember { mutableStateOf("") }
     var iban by remember { mutableStateOf("") }
     var bestaetigt by remember { mutableStateOf(false) }
 
     MandatFelder(m, kontoinhaber, { kontoinhaber = it }, iban, { iban = it }, bestaetigt, { bestaetigt = it })
-    // Der Kontoinhaber ist Pflicht; fuer Kinder schlaegt die Datenbank keinen vor.
+    // Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer.
     OnboardingKnoepfe(k, weiterText = "Mandat erteilen", gesperrt = kontoinhaber.isBlank()) {
         val r = k.aktionen.erteileMandat(iban, kontoinhaber, bestaetigt)
         if (r.ok) k.weiter() else r
@@ -481,15 +481,13 @@ fun MandatFelder(
                 color = f.blueInk,
             )
         }
-        // Ohne Vorschlag (Minderjaehrige, TCM-129) der Hinweis der Datenbank und
-        // kein Autofill, das schluege den eigenen Namen vor.
-        val ohneVorschlag = m != null && m.inhaber.isNullOrEmpty()
+        // Pflicht und leer fuer jede Person; kein Autofill, das schluege den
+        // eigenen Namen vor, das Konto kann aber jemand anderem gehoeren.
         RahmenFeld("Kontoinhaber", kontoinhaber, kontoinhaberAendern,
-            inhaltsTyp = if (ohneVorschlag) null else ContentType.PersonFullName,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next))
         RahmenFeld("IBAN", iban, ibanAendern, platzhalter = "DE…",
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii))
-        if (ohneVorschlag) Fuss(Mandatregeln.INHABER_KIND_HINWEIS)
+        Fuss(Mandatregeln.INHABER_HINWEIS)
 
         KleinKopf("Mandat", Modifier.padding(top = 10.dp))
         SelectionContainer {

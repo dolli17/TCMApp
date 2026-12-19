@@ -400,7 +400,7 @@ begin
 
   perform tests.glaeubiger();
   perform tests.act_as(a.auth_id);
-  return next lives_ok(format($$ select public.mandat_erteilen(%L, null, true) $$, v_iban), 'Danach lässt sich ein neues erteilen');
+  return next lives_ok(format($$ select public.mandat_erteilen(%L, 'Anna Tester', true) $$, v_iban), 'Danach lässt sich ein neues erteilen');
   perform set_config('role', 'postgres', true);
 end; $f$;
 
@@ -1113,7 +1113,7 @@ begin
     'Dein Mandat ist gesperrt. Bitte wende dich an den Vorstand.', 'Die Person erteilt kein neues');
   perform set_config('role', 'postgres', true);
   perform tests.act_as(v.auth_id);
-  v_neu := public.mandat_erfassen(a.person_id, v_iban, null, private.heute());
+  v_neu := public.mandat_erfassen(a.person_id, v_iban, 'Anna Tester', private.heute());
   perform set_config('role', 'postgres', true);
   return next is((select array_agg(stand::text order by (id = v_neu)) from public.mandate where person_id = a.person_id),
     array['widerrufen', 'aktiv'], 'Die Verwaltung ersetzt auch ein gesperrtes');

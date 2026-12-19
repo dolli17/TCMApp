@@ -52,7 +52,7 @@ export function MandatBlatt({ offen: anfangsOffen, ...props }: BlattProps & { of
 }
 
 function Formular({ titel, vorschau, hinweise, fertig }: BlattProps & { fertig: (text: string) => void }) {
-  const form = useMandatEingabe(vorschau);
+  const form = useMandatEingabe();
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, starte] = useTransition();
 

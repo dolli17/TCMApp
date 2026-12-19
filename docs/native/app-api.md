@@ -59,8 +59,8 @@ Die Spalte „Auch in“ nennt weitere Bereiche der App. Die genauen Typen stehe
 
 | RPC | Parameter | Rückgabe | Auch in | Hinweise |
 |---|---|---|---|---|
-| `mandat_erteilen` | `p_iban`, `p_inhaber`, `p_zustimmung` | `string` | Konto | Jede Person erteilt ihr eigenes Mandat, auch eine minderjährige; Kontoinhaber ist dann meist ein Elternteil. IBAN vorher mit `isValidIban`. |
-| `mandat_vorschau` | – | Json, Leser `mandatVorschauLesen (abrechnung.ts)` | Konto |  |
+| `mandat_erteilen` | `p_iban`, `p_inhaber`, `p_zustimmung` | `string` | Konto | Jede Person erteilt ihr eigenes Mandat. `p_inhaber` ist Pflicht und wird nie aus dem eigenen Namen ergänzt (sonst „Bitte den Kontoinhaber angeben.“, `22023`); das Konto kann jemand anderem gehören. IBAN vorher mit `isValidIban`. |
+| `mandat_vorschau` | – | Json, Leser `mandatVorschauLesen (abrechnung.ts)` | Konto | Seit 19.12.2026 ohne `inhaber`: Das Feld Kontoinhaber ist für jede Person leer, ohne Autofill, darunter `MANDAT_INHABER_HINWEIS` (`mandat.ts`). |
 | `mein_onboarding` | – | Json, Leser `meinOnboardingLesen (onboarding.ts)` | – | Seit TCM-129 mit dem Schritt `mandat` für jede Person, die ein Mandat braucht, auch für eine minderjährige. |
 | `onboarding_abschliessen` | – | `string` | – | Fehlt noch etwas, kommt `check_violation` mit den fehlenden Schritten. |
 | `onboarding_stammdaten_speichern` | `p_daten` | – | – |  |

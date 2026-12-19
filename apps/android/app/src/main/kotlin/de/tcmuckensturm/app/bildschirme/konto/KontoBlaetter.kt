@@ -935,7 +935,7 @@ private fun MandatFormular(
 ) {
     val scope = rememberCoroutineScope()
     // Die IBAN nicht im Saveable: Sie laege sonst im gespeicherten Zustand der App.
-    var kontoinhaber by remember { mutableStateOf(vorschau.inhaber.orEmpty()) }
+    var kontoinhaber by remember { mutableStateOf("") }
     var iban by remember { mutableStateOf("") }
     var bestaetigt by remember { mutableStateOf(false) }
     var fehler by remember { mutableStateOf<String?>(null) }

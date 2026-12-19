@@ -22,11 +22,11 @@ export const MANDAT_WECHSELN = "Mandat wechseln";
 export const KEIN_MANDAT_TEXT = `Kein Mandat, ${KEIN_EINZUG} Bitte Mandat hinzufügen.`;
 
 /**
- * Der Hinweis am Kontoinhaber, wenn mandat_vorschau keinen vorschlägt
- * (Minderjährige, TCM-129). Derselbe Satz wie der Fehler von mandat_erteilen
- * und mandat_erfassen ohne Inhaber.
+ * Der Hinweis unter dem Feld Kontoinhaber. Das Feld ist für jede Person
+ * Pflicht und leer, ohne Vorschlag (Entscheidung Lucas, 19.12.2026).
  */
-export const MANDAT_INHABER_KIND_HINWEIS = "Bei Minderjährigen ist das meist ein Elternteil.";
+export const MANDAT_INHABER_HINWEIS =
+  "So, wie er bei der Bank steht. Das Konto kann auch jemand anderem gehören, zum Beispiel einem Elternteil.";
 
 /** Wie mandat_erteilen: ein gesperrtes Mandat ersetzt nur die Verwaltung. */
 export const MANDAT_GESPERRT_TEXT = "Dein Mandat ist gesperrt. Bitte wende dich an den Vorstand.";

@@ -31,11 +31,12 @@ object Mandatregeln {
     const val GESPERRT = "Dein Mandat ist gesperrt. Bitte wende dich an den Vorstand."
 
     /**
-     * MANDAT_INHABER_KIND_HINWEIS (mandat.ts): am Kontoinhaber, wenn
-     * mandat_vorschau keinen vorschlaegt (Minderjaehrige). Derselbe Satz wie
-     * der Fehler von mandat_erteilen ohne Inhaber.
+     * MANDAT_INHABER_HINWEIS (mandat.ts): unter dem Feld Kontoinhaber. Das
+     * Feld ist fuer jede Person Pflicht und leer, ohne Vorschlag
+     * (Entscheidung Lucas, 19.12.2026).
      */
-    const val INHABER_KIND_HINWEIS = "Bei Minderjährigen ist das meist ein Elternteil."
+    const val INHABER_HINWEIS =
+        "So, wie er bei der Bank steht. Das Konto kann auch jemand anderem gehören, zum Beispiel einem Elternteil."
 
     /** LASTSCHRIFT_NICHT_EINGERICHTET_TEXT (onboarding.ts). */
     const val NICHT_EINGERICHTET = "Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand."

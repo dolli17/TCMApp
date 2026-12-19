@@ -38,7 +38,6 @@ describe("meinOnboardingLesen", () => {
     expect(o.fehlende_stammdaten).toEqual(["Telefon"]);
     expect(o.offene_rechtstexte).toEqual(["beitragsordnung", "datenschutz", "satzung"]);
     expect(o.mandat_vorschau?.moeglich).toBe(true);
-    expect(o.mandat_vorschau?.inhaber).toBe("Nora Neu");
     expect(o.mailbenachrichtigung).toBeNull();
     expect(o.push_geraet).toBe(false);
   });
@@ -58,7 +57,7 @@ describe("meinOnboardingLesen", () => {
     expect(meinOnboardingLesen(roh)).not.toHaveProperty("personen");
   });
 
-  it("Kind mit eigenem Zugang: Schritt mandat wie bei allen, Kontoinhaber ohne Vorschlag, Notfallkontakt Pflicht (TCM-128, TCM-129)", () => {
+  it("Kind mit eigenem Zugang: Schritt mandat wie bei allen, Notfallkontakt Pflicht (TCM-128, TCM-129)", () => {
     const o = meinOnboardingLesen(beispiel("mein_onboarding-kind"));
     expect(o.person_id).toBe("00000000-0000-4000-a000-000000000008");
     expect(o.minderjaehrig).toBe(true);
@@ -67,7 +66,7 @@ describe("meinOnboardingLesen", () => {
     ]);
     expect(o.schritte.find((s) => s.schluessel === "mandat")).toEqual({ schluessel: "mandat", pflicht: true, erledigt: true });
     expect(onboardingSchritte(o).map((s) => s.schluessel)).toContain("mandat");
-    expect(o.mandat_vorschau).toMatchObject({ inhaber: null, moeglich: true });
+    expect(o.mandat_vorschau).toMatchObject({ moeglich: true });
     expect(o.schritte.find((s) => s.schluessel === "notfallkontakt")?.pflicht).toBe(true);
   });
 

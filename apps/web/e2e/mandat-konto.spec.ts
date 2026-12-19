@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { MANDAT_FEHLT, MANDAT_INHABER_KIND_HINWEIS } from "@tcm/core";
+import { MANDAT_FEHLT, MANDAT_INHABER_HINWEIS } from "@tcm/core";
 import { anmelden, NUTZER, PERSON_ID } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 
@@ -11,9 +11,9 @@ import { sqlLokal, sqlWert } from "./lokale-db";
  * Bankdatei steckt, läuft über das alte.
  *
  * Alles mit Clara aus dem Seed (kein Mandat, offene Forderung). Danach ist
- * sie wieder ohne Mandat, andere Tests rechnen damit. Jede Person zahlt
- * selbst (TCM-129), auch ein Kind: Kai erteilt sein Mandat selbst, den
- * Kontoinhaber schlägt die App ihm nicht vor.
+ * sie wieder ohne Mandat, andere Tests rechnen damit. Den Kontoinhaber
+ * schlägt die App niemandem vor: Das Feld ist Pflicht und beginnt leer
+ * (Entscheidung Lucas, 19.12.2026).
  */
 
 const SATZ = "Kein Mandat, Lastschrifteinzug nicht möglich. Bitte Mandat hinzufügen.";
@@ -38,12 +38,19 @@ const zuruecksetzen = () => sqlLokal(ZURUECK, "Clara zurücksetzen");
 const karte = (page: Page) => page.locator(".konto-geld");
 const blatt = (page: Page, titel: string) => page.getByRole("dialog", { name: titel });
 
-async function erteilen(page: Page, titel: string, iban: string) {
+async function erteilen(page: Page, titel: string, iban: string, kontoinhaber = "Clara Cross") {
   const d = blatt(page, titel);
   const knopf = d.getByRole("button", { name: titel });
+  const inhaber = d.getByLabel("Kontoinhaber");
+  // Pflicht für jede Person, ohne Vorschlag und ohne Autofill, mit Hinweis.
+  await expect(inhaber).toHaveValue("");
+  await expect(inhaber).toHaveAttribute("autocomplete", "off");
+  await expect(d).toContainText(MANDAT_INHABER_HINWEIS);
   await d.getByLabel("IBAN").fill(iban);
-  await expect(knopf).toBeDisabled();
   await d.getByRole("checkbox", { name: "Ich erteile dieses SEPA-Lastschriftmandat." }).check();
+  await expect(knopf).toBeDisabled();
+  await inhaber.fill(kontoinhaber);
+  await expect(knopf).toBeEnabled();
   await knopf.click();
   await expect(page.getByText("Das Mandat ist erteilt.")).toBeVisible();
   await expect(d).toHaveCount(0);
@@ -109,7 +116,7 @@ test.describe("Mandat im Konto", () => {
     await page.getByRole("button", { name: "Mandat wechseln" }).click();
     await expect(blatt(page, "Mandat wechseln")).toContainText(hinweis);
     await expect(blatt(page, "Mandat wechseln")).toContainText("automatisch widerrufen");
-    await erteilen(page, "Mandat wechseln", IBAN_2);
+    await erteilen(page, "Mandat wechseln", IBAN_2, "Eva Elternteil");
 
     await expect(page.locator("dl.mandat")).toContainText("•••• 2051");
     await expect(page.locator(".bank-aktion > .hinweis")).toHaveText(hinweis);
@@ -118,24 +125,6 @@ test.describe("Mandat im Konto", () => {
          join public.bankverbindungen b on b.id = m.bankverbindung_id where m.person_id = '${PERSON_ID.clara}'`,
       "Mandate von Clara",
     )).toBe("widerrufen:3000,aktiv:2051");
-  });
-
-  test("das Kind wechselt sein Mandat selbst: Kontoinhaber ohne Vorschlag, mit Hinweis", async ({ page }) => {
-    // Nur das Blatt ansehen, nichts erteilen: Kais Mandat aus dem Seed bleibt.
-    await anmelden(page, NUTZER.kind);
-    await page.goto("/konto/bank");
-    await expect(page.locator(".mandat .kopf .marke-klein")).toHaveText("Mandat aktiv");
-    await page.getByRole("button", { name: "Mandat wechseln" }).click();
-    const d = blatt(page, "Mandat wechseln");
-    const inhaber = d.getByLabel("Kontoinhaber");
-    await expect(inhaber).toHaveValue("");
-    await expect(d).toContainText(MANDAT_INHABER_KIND_HINWEIS);
-    await d.getByLabel("IBAN").fill(IBAN_1);
-    await d.getByRole("checkbox", { name: "Ich erteile dieses SEPA-Lastschriftmandat." }).check();
-    // Ohne Kontoinhaber lässt sich das Mandat nicht abschicken.
-    await expect(d.getByRole("button", { name: "Mandat wechseln" })).toBeDisabled();
-    await inhaber.fill("Eva Elternteil");
-    await expect(d.getByRole("button", { name: "Mandat wechseln" })).toBeEnabled();
   });
 
   for (const schema of ["light", "dark"] as const) {

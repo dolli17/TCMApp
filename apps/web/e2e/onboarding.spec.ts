@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   LK_FELD_FEHLER,
   LK_FELD_LABEL,
+  MANDAT_INHABER_HINWEIS,
   ONBOARDING_SCHRITT_TITEL as TITEL,
 } from "@tcm/core";
 import { anmelden, NUTZER } from "./hilfen";
@@ -84,7 +85,10 @@ test.describe("Onboarding", () => {
     await schritt(page, TITEL.mandat);
     await expect(page.locator(".mandatstext")).toContainText("Ich ermächtige");
     await expect(page.locator("dt", { hasText: "Beitragsart" })).toBeVisible();
-    await expect(page.getByRole("textbox", { name: /^Kontoinhaber/ })).toHaveValue("Nora Neu");
+    // Kontoinhaber: Pflicht und leer, ohne Vorschlag des eigenen Namens.
+    const inhaber = page.getByRole("textbox", { name: /^Kontoinhaber/ });
+    await expect(inhaber).toHaveValue("");
+    await expect(page.getByText(MANDAT_INHABER_HINWEIS)).toBeVisible();
 
     const knopf = page.getByRole("button", { name: "Mandat erteilen und Konto freischalten" });
     await page.getByLabel("IBAN").fill("DE89370400440532013001");
@@ -95,6 +99,8 @@ test.describe("Onboarding", () => {
 
     await page.getByLabel("IBAN").fill(IBAN);
     await expect(page.getByText("Diese IBAN ist nicht gültig")).toHaveCount(0);
+    await expect(knopf).toBeDisabled();
+    await inhaber.fill("Nora Neu");
     await knopf.click();
 
     // Freigeschaltet: jetzt die freiwilligen Schritte, alle überspringbar.
