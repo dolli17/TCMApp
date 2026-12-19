@@ -450,7 +450,7 @@ function Notfallkontakt({
   return (
     <Formular onSubmit={() => speichere(d)}>
       <p className="unterzeile">
-        Wen rufen wir an, wenn auf der Anlage etwas passiert? Freiwillig, aber hilfreich.
+        Wen rufen wir an, wenn auf der Anlage etwas passiert?{ueberspringen && " Freiwillig, aber hilfreich."}
       </p>
       <div className="formraster">
       <Feld label="Name" value={d.notfall_name} onChange={(x) => setD({ ...d, notfall_name: x.target.value })} />

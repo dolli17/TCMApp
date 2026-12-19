@@ -23,6 +23,7 @@ test("ohne Mandat: geht das Formular (mandat_vorschau), gibt es den Knopf", () =
 });
 
 test("geht das Formular nicht (nicht volljährig, nicht möglich, Vorschau nicht geladen): der Satz ohne Aufforderung und ohne Knopf", () => {
+  expect(KEIN_MANDAT_OHNE_FORMULAR_TEXT).toBe("Kein Mandat, Lastschrifteinzug nicht möglich.");
   const ohne = { text: KEIN_MANDAT_OHNE_FORMULAR_TEXT, knopf: false };
   expect(ohneMandatHinweis(eingabe(false, selbst))).toEqual(ohne);
   expect(ohneMandatHinweis(eingabe(true, selbst, true, false))).toEqual(ohne);

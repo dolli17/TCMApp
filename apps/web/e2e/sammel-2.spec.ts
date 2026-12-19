@@ -218,7 +218,9 @@ test.describe("Antrag aus dem Konto, minderjährig", () => {
   // Das Konto kennt kein Alter (19.12.2026); nur der Antrag rechnet es aus
   // dem Geburtsdatum aus. Für diesen Test ist Eva 15, danach wieder wie im Seed.
   let geburtsdatum = "";
+  let beginn = "";
   test.beforeEach(() => {
+    beginn = sqlWert(`select now()::text`, "Beginn merken");
     geburtsdatum = sqlWert(`select geburtsdatum from public.personen where id = '${PERSON_ID.eltern}'`, "Evas Geburtsdatum lesen");
     expect(geburtsdatum).not.toBe("");
     sqlLokal(
@@ -228,7 +230,13 @@ test.describe("Antrag aus dem Konto, minderjährig", () => {
   });
   test.afterEach(() => {
     sqlLokal(`delete from public.mitgliedsantraege where antragsteller_id = '${PERSON_ID.eltern}';`, "Anträge von Eva löschen");
-    sqlLokal(`update public.personen set geburtsdatum = '${geburtsdatum}' where id = '${PERSON_ID.eltern}';`, "Evas Geburtsdatum zurück");
+    // Die Meldung „Neuer Mitgliedsantrag“ an den Vorstand hängt an keinem Antrag; die aus diesem Test geht mit.
+    if (beginn) {
+      sqlLokal(`delete from public.benachrichtigungen where art = 'antrag_neu' and angelegt_am >= '${beginn}';`, "Meldungen zum Testantrag löschen");
+    }
+    if (geburtsdatum) {
+      sqlLokal(`update public.personen set geburtsdatum = '${geburtsdatum}' where id = '${PERSON_ID.eltern}';`, "Evas Geburtsdatum zurück");
+    }
   });
 
   test("braucht Name und Zustimmung der erziehungsberechtigten Person", async ({ page }) => {
