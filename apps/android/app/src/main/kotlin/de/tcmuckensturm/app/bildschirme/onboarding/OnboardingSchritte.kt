@@ -485,9 +485,9 @@ fun MandatFelder(
         // eigenen Namen vor, das Konto kann aber jemand anderem gehoeren.
         RahmenFeld("Kontoinhaber", kontoinhaber, kontoinhaberAendern,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next))
+        Fuss(Mandatregeln.INHABER_HINWEIS)
         RahmenFeld("IBAN", iban, ibanAendern, platzhalter = "DE…",
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii))
-        Fuss(Mandatregeln.INHABER_HINWEIS)
 
         KleinKopf("Mandat", Modifier.padding(top = 10.dp))
         SelectionContainer {

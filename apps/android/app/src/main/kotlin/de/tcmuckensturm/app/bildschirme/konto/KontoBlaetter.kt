@@ -942,7 +942,7 @@ private fun MandatFormular(
     var laeuft by remember { mutableStateOf(false) }
     FormSeite(
         titel,
-        geaendert = iban.isNotBlank() || bestaetigt,
+        geaendert = iban.isNotBlank() || kontoinhaber.isNotBlank() || bestaetigt,
         laeuft = laeuft,
         speichernText = titel,
         speichernGesperrt = iban.isBlank() || kontoinhaber.isBlank() || !bestaetigt,

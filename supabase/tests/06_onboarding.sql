@@ -54,9 +54,9 @@ begin
     'Für Erwachsene sind Passwort, Stammdaten und Rechtliches Pflicht, mit Paket 4 auch das Mandat');
   return next is(private.onboarding_fehlt(k.person_id), array['stammdaten', 'rechtliches', 'mandat'],
     'Ohne Zugang kein Passwort und kein Notfallkontakt; das Mandat wie für alle Mitglieder');
-  return next is((select array_agg(distinct pflicht) from unnest(array[a.person_id, k.person_id]) p(id), private.onboarding_schritte(p.id) s
-                   where s.schluessel = 'notfallkontakt'),
-    array[false], 'Der Notfallkontakt ist für alle freiwillig (Entscheidung vom 19.12.2026)');
+  return next is((select count(*) from unnest(array[a.person_id, k.person_id]) p(id), private.onboarding_schritte(p.id) s
+                   where s.schluessel = 'notfallkontakt' and not s.pflicht),
+    2::bigint, 'Der Notfallkontakt ist für Erwachsene und Kinder ein freiwilliger Schritt (Entscheidung vom 19.12.2026)');
 
   perform tests.passwort(a.auth_id);
   update public.personen set lk = 'LK 20' where id = a.person_id;

@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import {
-  beschriftung, berlinDay, formatCents, formatIban, isValidIban, isoDateLabel, LASTSCHRIFTSTAND, MANDATSSTAND,
+  beschriftung, berlinDay, formatCents, formatIban, isValidIban, isoDateLabel, LASTSCHRIFTSTAND, MANDAT_INHABER_HINWEIS, MANDATSSTAND,
   normalizeIban, type GeldTon, type PersonFinanzen,
 } from "@tcm/core";
 import { mandatErfassen, mandatWiderrufen } from "@/app/admin/mitglieder/[id]/finanz-aktionen";
@@ -189,6 +189,7 @@ export function BankUndMandatKarte({
             <label>
               <span>Kontoinhaber</span>
               <input name="inhaber" required autoComplete="off" />
+              <span className="beschreibung">{MANDAT_INHABER_HINWEIS}</span>
             </label>
             <label>
               <span>Unterschrieben am</span>
