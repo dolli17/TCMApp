@@ -338,11 +338,11 @@ struct MandatFelder: View {
                     // Pflicht und leer fuer jede Person; kein Autofill, das schluege den
                     // eigenen Namen vor, das Konto kann aber jemand anderem gehoeren.
                     inhaltsTyp: nil,
-                    gross: .words
+                    gross: .words,
+                    // Direkt unter dem Feld, wie im Web (MandatFelder.tsx) und in Android.
+                    hinweis: Mandatregeln.inhaberHinweis
                 )
                 FormFeld(label: "IBAN", text: $iban, platzhalter: "DE…", tastatur: .asciiCapable, gross: .characters)
-            } footer: {
-                Text(Mandatregeln.inhaberHinweis).font(.footnote).foregroundStyle(Farbe.ink2)
             }
             Section {
                 Text(mandatstext)

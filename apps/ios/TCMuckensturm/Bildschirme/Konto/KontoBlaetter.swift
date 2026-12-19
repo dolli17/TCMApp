@@ -433,11 +433,13 @@ struct FormFeld: View {
     var geheim = false
     /// Was VoiceOver und UI-Tests als Namen des Felds hoeren, wenn es vom Etikett abweicht.
     var bedienName: String?
+    /// Ein Satz direkt unter dem Feld.
+    var hinweis: String?
 
     var body: some View {
         RahmenFeld(
             label: label, text: $text, platzhalter: platzhalter, geheim: geheim, fehler: fehler,
-            inhaltsTyp: inhaltsTyp, tastatur: tastatur, gross: gross, bedienName: bedienName
+            inhaltsTyp: inhaltsTyp, tastatur: tastatur, gross: gross, bedienName: bedienName, hinweis: hinweis
         )
     }
 }
