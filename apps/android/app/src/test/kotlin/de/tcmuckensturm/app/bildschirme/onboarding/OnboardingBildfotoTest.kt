@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.test.assertAll
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isHeading
@@ -36,6 +37,7 @@ import de.tcmuckensturm.app.push.PushZentrale
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Abstand
 import de.tcmuckensturm.kern.MandatVorschau
+import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.MeinOnboarding
 import de.tcmuckensturm.kern.MeinProfil
 import de.tcmuckensturm.kern.Onboarding
@@ -71,8 +73,6 @@ object OnboardingBeispiel {
                 moeglich = true,
                 glaeubigerName = "TC Muckensturm e.V.",
                 glaeubigerId = "DE98ZZZ09999999999",
-                inhaber = "Eva Neumitglied",
-                volljaehrig = true,
                 mandatstext = "Ich ermächtige den TC Muckensturm e.V., Zahlungen von meinem Konto mittels Lastschrift einzuziehen.",
             ),
         ),
@@ -93,10 +93,10 @@ object OnboardingBeispiel {
     )
 
     /**
-     * Kian, wie die Datenbank ihn seit Teil 21 (S8) liefert: als minderjaehrige
-     * Person ohne den Schritt `mandat`, fuer ihn zahlt der Elternteil.
+     * Die Schritte kommen aus der Datenbank. Fehlt einer (hier `mandat`), muss
+     * die Liste trotzdem sauber durchlaufen.
      */
-    val kindOhneMandat = kind.copy(
+    val ohneMandatSchritt = kind.copy(
         onboarding = kind.onboarding.copy(
             schritte = schritte(
                 Triple("passwort", true, true),
@@ -127,7 +127,6 @@ object OnboardingBeispiel {
                 Triple("einstellungen", false, false),
             ),
             mailbenachrichtigung = "alle",
-            mandatVorschau = kind.onboarding.mandatVorschau?.copy(inhaber = "Nora Neumitglied"),
         ),
         profil = kind.profil.copy(
             id = "nora", vorname = "Nora", geburtsdatum = "1992-09-19", geschlecht = "weiblich", telefon = "0711 123456",
@@ -313,41 +312,27 @@ class OnboardingBildfotoTest {
         compose.onNodeWithContentDescription("Satzung lesen").assertExists()
     }
 
-    /** TCM-111: Ein Kind, das auf sein Elternteil wartet, sieht den Hinweis statt des Formulars. */
+    /** Ein Kind richtet sein Konto selbst ein: der Assistent zeigt die Schritte wie bei Erwachsenen (TCM-128). */
     @Test
-    fun kindWartetAufElternteil() {
-        foto("onboarding-elternteil-richtet-ein-hell", dunkel = false) {
-            Assistent(OnboardingBeispiel.kind.copy(wartetAufElternteil = true), null)
-        }
-        compose.onNodeWithText("${Onboarding.ELTERNTEIL_TITEL}.").assertExists()
-        compose.onNodeWithText(Onboarding.ELTERNTEIL_PRUEFEN).assertHasClickAction()
-        compose.onNodeWithText("Abmelden").assertHasClickAction()
-        compose.onNodeWithText("Vorname").assertDoesNotExist()
-        compose.onNodeWithText("Weiter").assertDoesNotExist()
+    fun kindRichtetSeinKontoSelbstEin() {
+        compose.setContent { TcmTheme(dunkel = false) { Assistent(OnboardingBeispiel.kind, null) } }
+        compose.onNode(hasText("Deine Daten") and isHeading()).assertExists()
+        compose.onNodeWithText("Vorname").assertExists()
+        compose.onNodeWithText("Weiter").assertHasClickAction()
     }
 
+    /**
+     * Der Kontoinhaber ist fuer jede Person Pflicht und leer, ohne Vorschlag
+     * des eigenen Namens, mit Hinweis (Entscheidung Lucas, 19.12.2026).
+     */
     @Test
-    fun kindWartetAufElternteilNochOffenDunkel() = foto("onboarding-elternteil-richtet-ein-dunkel", dunkel = true) {
-        OnboardingAnsicht(
-            stand = OnboardingStand(OnboardingLaden.Da(OnboardingBeispiel.kind.copy(wartetAufElternteil = true)), nochOffen = true),
-            aktionen = OnboardingBeispiel.aktionen,
-            weiter = { Ergebnis.erfolg("") },
-            zurueck = {},
-            erneut = {},
-            webLink = { "https://dev.tennisclub-muckensturm.de$it" },
-            abmelden = {},
-            pushSchalter = {},
-        )
-    }
-
-    /** Das Passwort setzt das Kind selbst; erst danach der Hinweis (wie im Web). */
-    @Test
-    fun kindWartetSetztZuerstSeinPasswort() {
-        val z = OnboardingBeispiel.kind.copy(wartetAufElternteil = true)
-        val offen = z.copy(onboarding = z.onboarding.copy(schritte = z.onboarding.schritte.map { it.copy(erledigt = false) }))
-        compose.setContent { TcmTheme(dunkel = false) { Assistent(offen, null) } }
-        compose.onNodeWithText("${Onboarding.ELTERNTEIL_TITEL}.").assertDoesNotExist()
-        compose.onNode(hasText("Passwort") and isHeading()).assertExists()
+    fun kontoinhaberOhneVorschlag() {
+        compose.setContent { TcmTheme(dunkel = false) { Assistent(OnboardingBeispiel.erwachsen, OnboardingSchrittKey.MANDAT) } }
+        compose.onNodeWithText("Kontoinhaber").assertExists()
+        compose.onNodeWithText("Nora Neumitglied").assertDoesNotExist()
+        compose.onNodeWithText(Mandatregeln.INHABER_HINWEIS).assertExists()
+        // Ohne Kontoinhaber bleibt der Knopf gesperrt.
+        compose.onNodeWithText("Mandat erteilen").assertIsNotEnabled()
     }
 
     @Test

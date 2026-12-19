@@ -1307,10 +1307,6 @@ dialog.fenster.blatt-neu .trefferliste button {
 dialog.fenster.blatt-neu .trefferliste button:hover, dialog.fenster.blatt-neu .trefferliste button:focus-visible { background: var(--surf-2); }
 dialog.fenster.blatt-neu .trefferliste .avatar { width: 30px; height: 30px; font-size: 11px; }
 dialog.fenster.blatt-neu .trefferliste .leer { padding: 8px 10px; color: var(--muted); }
-/* Personensuche (eine Person wählen): die Liste steht im Fluss unter dem Feld.
-   Absolut lag sie am nächsten positionierten Vorfahren, also unten im Blatt,
-   und verdeckte das Suchfeld (TCM-90). Mitspielersuche hat .suche als Anker. */
-dialog.fenster.blatt-neu .mitspieler > .trefferliste { position: static; box-shadow: none; }
 dialog.fenster.blatt-neu .gast-link {
   appearance: none; justify-self: start; border: 0; background: none; padding: 0; cursor: pointer;
   font: inherit; font-size: 15px; font-weight: 600; color: var(--blue-ink);
@@ -2018,14 +2014,8 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
   position: static; opacity: 1; width: 9em; min-height: var(--size-zeile); color: inherit;
 }
 .regeln-karte .satz p > :is(.stepper, .kapsel-feld, .satz-feld, .satz-wahl, .satz-euro) { vertical-align: middle; margin: 0 4px; }
-.einstellungen-inhalt .einstellung.liste .rechte-liste {
-  grid-column: 1; grid-row: 3; margin-top: var(--space-s);
-}
-.einstellungen-inhalt :is(.rechte-liste, .benachrichtigungs-matrix) label.schalter {
+.einstellungen-inhalt .benachrichtigungs-matrix label.schalter {
   display: flex; align-items: center; justify-content: center; margin: 0; min-height: var(--size-zeile); cursor: pointer;
-}
-.einstellungen-inhalt .rechte-liste label.schalter {
-  flex-direction: row-reverse; justify-content: space-between; gap: var(--space-m);
 }
 .einstellungen-inhalt .benachrichtigungs-matrix td { padding-block: 0; }
 .einstellungen-karte .knopf.leise.klein {
@@ -2500,7 +2490,11 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .ez-pruefung small { font-size: 13px; color: var(--ink-2); }
 .ez-knoepfe { display: flex; flex-direction: column; gap: 8px; }
 .ez-fuss { margin: 14px 0 0; font-size: 13px; color: var(--ink-2); }
-.ez-karte.je-zahler .liste-gruppe { margin-top: 8px; }
+.ez-karte.ez-lastschriften { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.ez-lastschriften .unterzeile { margin: 0; }
+.ez-lastschriften .liste-gruppe { margin-top: 8px; }
+.ez-lastschriften .kennung { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.ez-lastschriften .leer-klein { padding: 0 20px 20px; }
 @media (max-width: 1100px) { .ez-raster { grid-template-columns: 1fr; } }
 
 /* --- Einstellungen als Karten mit Feld rechts (Board VwLastschrift) ----------- */
@@ -2527,11 +2521,9 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .einstellungen-inhalt .feld-einheit { display: flex; align-items: center; gap: 8px; }
 .einstellungen-inhalt .feld-einheit input { flex: 1; min-width: 0; height: 40px; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; font-size: 15px; text-align: left !important; }
 .einstellungen-inhalt .feld-einheit span { font-size: 14px; color: var(--muted); white-space: nowrap; }
-.einstellungen-inhalt .einstellung.liste { grid-template-columns: 1fr !important; }
 /* Schalter wie im Board (VwLastschrift): 44 × 26, an blau, aus grau */
 .einstellungen-inhalt .schalter-zeile .titel { cursor: pointer; }
 .einstellungen-inhalt .schalter-platz { grid-column: 2; grid-row: 1 / span 2; justify-self: end; display: flex; align-items: center; }
-.einstellungen-inhalt .einstellung.liste .haken-raster { grid-column: 1; grid-row: 3; margin-top: 10px; }
 .ungespeichert-leiste[hidden] { display: none !important; }
 .ungespeichert-leiste {
   position: sticky; bottom: 20px; z-index: 30; display: flex; align-items: center; gap: 10px; margin: 0 12px 12px; padding: 10px 10px 10px 22px;

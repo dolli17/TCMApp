@@ -4,7 +4,6 @@
 --
 --   S1   test_sammel_einzugsstand_wort
 --   S2   test_sammel_euro_anzeige, test_sammel_betraege_in_euro
---   S3   test_sammel_minderjaehrige_beschreibung
 --   S4   test_sammel_lk_selbst, test_sammel_lk_verwaltung
 --   S5   test_sammel_mails_pflichtmail
 --   S6   test_sammel_profil_kuendigung_bestaetigt
@@ -12,12 +11,11 @@
 --   S8   test_sammel_stunden_mindestens_viertel
 --   S9   test_sammel_betrifft_vorname, test_sammel_mails_pflichtmail,
 --        test_sammel_pushes_betrifft_vorname
---   S10  test_sammel_vertreter_laedt_kind_ein
 --   S11  test_sammel_anfuehrungszeichen
 --   S12a test_sammel_anmeldung_stand_gesperrt
 --   S12b test_sammel_akte_ohne_import_hinweise
 --
--- Die Hilfen tests.person, tests.kind, tests.act_as (01), tests.als_wirft,
+-- Die Hilfen tests.person, tests.act_as (01), tests.als_wirft,
 -- tests.speichern_sql (23), tests.setzen_wirft (27), tests.mails_abholen,
 -- tests.pushes_abholen, tests.zeile, tests.nachricht (29), tests.mailadresse,
 -- tests.geraet (28), tests.platz, tests.slot (15) stehen in den Dateien davor.
@@ -60,13 +58,13 @@ begin
   return next is((select array_agg(bezeichnung order by schluessel) from public.einstellungen
                    where schluessel in ('arbeitsdienst.stundensatz_cent', 'buchung.gastgebuehr_cent',
                                         'einzug.mindestbetrag_cent', 'schluessel.pfand_cent')),
-    array['Stundensatz Arbeitsdienst', 'Gastgebühr', 'Mindestbetrag je Zahler', 'Schlüsselpfand'],
+    array['Stundensatz Arbeitsdienst', 'Gastgebühr', 'Mindestbetrag je Person', 'Schlüsselpfand'],
     'Die Bezeichnungen der Beträge nennen kein „in Cent“');
   return next is((select count(*)::integer from public.einstellungen where bezeichnung ilike '%cent%'), 0,
     'keine Bezeichnung nennt Cent');
 
   return next tests.setzen_wirft(a.auth_id, '{"einzug.mindestbetrag_cent": -1}',
-    E'Mindestbetrag je Zahler muss zwischen 0,00\u00a0€ und 10.000,00\u00a0€ liegen.', 'Grenzen eines Betrags in Euro');
+    E'Mindestbetrag je Person muss zwischen 0,00\u00a0€ und 10.000,00\u00a0€ liegen.', 'Grenzen eines Betrags in Euro');
   update public.einstellungen set maximum = null where schluessel = 'schluessel.pfand_cent';
   return next tests.setzen_wirft(a.auth_id, '{"schluessel.pfand_cent": -100}',
     E'Schlüsselpfand muss mindestens 0,00\u00a0€ sein.', 'auch nur mit Minimum');
@@ -75,15 +73,6 @@ begin
     E'Schlüsselpfand darf höchstens 25,00\u00a0€ sein.', 'und nur mit Maximum');
   return next tests.setzen_wirft(a.auth_id, '{"einzug.tag": 0}',
     'Einzugstag im Monat muss zwischen 1 und 28 liegen.', 'Andere Zahlen bleiben ohne Euro');
-end; $f$;
-
-create or replace function tests.test_sammel_minderjaehrige_beschreibung()
-returns setof text language plpgsql as $f$
-declare v_text text := (select beschreibung from public.einstellungen where schluessel = 'minderjaehrige.erlaubt');
-begin
-  return next ok(v_text like '%plaetze_buchen, getraenke, veranstaltungen.', 'Die Beschreibung nennt die drei Schlüssel');
-  return next ok(v_text !~ '(daten_aendern|bank|einwilligungen|kuendigen)',
-    'und keinen, den private.einstellung_pruefen abweist');
 end; $f$;
 
 -- ---------------------------------------------------------------------------
@@ -143,10 +132,10 @@ end; $f$;
 
 create or replace function tests.test_sammel_mails_pflichtmail()
 returns setof text language plpgsql as $f$
-declare a record; k record; v_id uuid; v_z jsonb; v_pflicht jsonb; v_kind jsonb;
+declare a record; k record; v_id uuid; v_z jsonb; v_pflicht jsonb; v_ander jsonb;
 begin
   select * into a from tests.person('Anna') limit 1;
-  select * into k from tests.kind(a.person_id, true) limit 1;
+  select * into k from tests.person('Kurt') limit 1;
   perform tests.mailadresse(a.person_id);
   perform tests.nachricht(a.person_id, 'lastschrift_angekuendigt', '2 hours');
   v_id := tests.nachricht(a.person_id, 'austritt', '1 hour');
@@ -154,12 +143,12 @@ begin
 
   v_z := tests.zeile(tests.mails_abholen(), a.person_id);
   select e into v_pflicht from jsonb_array_elements(v_z -> 'eintraege') e where e ->> 'art' = 'lastschrift_angekuendigt';
-  select e into v_kind from jsonb_array_elements(v_z -> 'eintraege') e where e ->> 'art' = 'austritt';
+  select e into v_ander from jsonb_array_elements(v_z -> 'eintraege') e where e ->> 'art' = 'austritt';
 
   return next is(v_pflicht -> 'pflichtmail', 'true'::jsonb, 'Die Vorabankündigung ist eine Pflichtmail');
-  return next is(v_kind -> 'pflichtmail', 'false'::jsonb, 'Der Austritt nicht');
-  return next is(v_kind ->> 'betrifft_vorname', 'Kind', 'Der Eintrag nennt den Vornamen des Kindes');
-  return next is(v_kind ->> 'betrifft_name', private.person_name(k.person_id), 'neben dem vollen Namen');
+  return next is(v_ander -> 'pflichtmail', 'false'::jsonb, 'Der Austritt nicht');
+  return next is(v_ander ->> 'betrifft_vorname', 'Kurt', 'Der Eintrag nennt den Vornamen der betroffenen Person');
+  return next is(v_ander ->> 'betrifft_name', private.person_name(k.person_id), 'neben dem vollen Namen');
   return next ok(v_pflicht ? 'betrifft_vorname' and v_pflicht ->> 'betrifft_vorname' is null,
     'Betrifft der Eintrag niemand anderen, ist der Vorname leer');
 end; $f$;
@@ -169,25 +158,25 @@ returns setof text language plpgsql as $f$
 declare a record; k record; v_id uuid; v_e jsonb;
 begin
   select * into a from tests.person('Anna') limit 1;
-  select * into k from tests.kind(a.person_id, true) limit 1;
+  select * into k from tests.person('Kurt') limit 1;
   perform tests.geraet(a.person_id, 'tok-sammel');
   v_id := tests.nachricht(a.person_id, 'buchung_storniert');
   update public.benachrichtigungen set betrifft_id = k.person_id where id = v_id;
 
   v_e := tests.zeile(tests.pushes_abholen(), a.person_id) -> 'eintraege' -> 0;
-  return next is(v_e ->> 'betrifft_vorname', 'Kind', 'Der Push nennt den Vornamen des Kindes');
+  return next is(v_e ->> 'betrifft_vorname', 'Kurt', 'Der Push nennt den Vornamen der betroffenen Person');
   return next is(v_e ->> 'betrifft_name', private.person_name(k.person_id), 'neben dem vollen Namen');
   return next ok(not (v_e ? 'pflichtmail'), 'pflichtmail gehört nur zur Mail');
 end; $f$;
 
 create or replace function tests.test_sammel_betrifft_vorname()
 returns setof text language plpgsql as $f$
-declare a record; k record; v_kind uuid; v_eigen uuid; v_zeilen jsonb;
+declare a record; k record; v_ander uuid; v_eigen uuid; v_zeilen jsonb;
 begin
   select * into a from tests.person('Anna') limit 1;
-  select * into k from tests.kind(a.person_id, true) limit 1;
-  v_kind := tests.nachricht(a.person_id, 'austritt');
-  update public.benachrichtigungen set betrifft_id = k.person_id where id = v_kind;
+  select * into k from tests.person('Kurt') limit 1;
+  v_ander := tests.nachricht(a.person_id, 'austritt');
+  update public.benachrichtigungen set betrifft_id = k.person_id where id = v_ander;
   v_eigen := tests.nachricht(a.person_id, 'austritt');
   update public.benachrichtigungen set betrifft_id = a.person_id where id = v_eigen;
 
@@ -195,8 +184,8 @@ begin
   select jsonb_object_agg(x.id, to_jsonb(x)) into v_zeilen from public.meine_benachrichtigungen() x;
   perform set_config('role', 'postgres', true);
 
-  return next is(v_zeilen -> v_kind::text ->> 'betrifft_vorname', 'Kind', 'Die Nachricht zum Kind nennt seinen Vornamen');
-  return next is(v_zeilen -> v_kind::text ->> 'betrifft_name', private.person_name(k.person_id), 'und den vollen Namen');
+  return next is(v_zeilen -> v_ander::text ->> 'betrifft_vorname', 'Kurt', 'Die Nachricht über eine andere Person nennt ihren Vornamen');
+  return next is(v_zeilen -> v_ander::text ->> 'betrifft_name', private.person_name(k.person_id), 'und den vollen Namen');
   return next ok(v_zeilen -> v_eigen::text ? 'betrifft_vorname' and v_zeilen -> v_eigen::text ->> 'betrifft_vorname' is null,
     'Die eigene Nachricht nennt keinen');
   return next ok(has_function_privilege('authenticated', 'public.meine_benachrichtigungen(integer)', 'execute')
@@ -263,48 +252,6 @@ begin
   perform set_config('role', 'postgres', true);
   return next is((select eingeladen_am from public.personen where id = m.person_id), now() - interval '3 days',
     'Das Zurücksetzen des Passworts lässt eingeladen_am stehen');
-end; $f$;
-
-create or replace function tests.test_sammel_vertreter_laedt_kind_ein()
-returns setof text language plpgsql as $f$
-declare e record; k record; f record; fk record; gross record;
-begin
-  select * into e from tests.person('Eva') limit 1;
-  select * into k from tests.kind(e.person_id, false) limit 1;
-  select * into f from tests.person('Fritz') limit 1;
-  select * into fk from tests.kind(f.person_id, false) limit 1;
-  -- Eine erwachsene Person, die Eva trotzdem vertritt.
-  select * into gross from tests.person('Gross', null, false) limit 1;
-  insert into public.vertretungen (vertreter_id, vertretene_id, gueltig_bis)
-  values (e.person_id, gross.person_id, private.heute() + 30);
-
-  perform tests.act_as(e.auth_id);
-  return next lives_ok(format($$ select public.zugang_protokollieren(%L, 'einladung') $$, k.person_id),
-    'Der Elternteil hält die Einladung seines Kindes fest');
-  perform set_config('role', 'postgres', true);
-  return next is((select gehandelt_von from public.protokoll
-                   where betrifft_id = k.person_id and ereignis = 'einladung'), e.person_id,
-    'mit sich als Urheber');
-  return next is((select eingeladen_am from public.personen where id = k.person_id), now(),
-    'und eingeladen_am steht beim Kind');
-
-  return next tests.als_wirft(e.auth_id, format($$ select public.zugang_protokollieren(%L, 'einladung_erneut') $$, k.person_id),
-    '42501', 'Das dürfen nur Vorstand und App Admin.', 'Nur die Einladung, nicht den erneuten Versand');
-  return next tests.als_wirft(e.auth_id, format($$ select public.zugang_protokollieren(%L, 'passwort_zuruecksetzen') $$, k.person_id),
-    '42501', 'Das dürfen nur Vorstand und App Admin.', 'und kein Zurücksetzen');
-  return next tests.als_wirft(e.auth_id, format($$ select public.zugang_protokollieren(%L, 'einladung') $$, fk.person_id),
-    '42501', 'Das dürfen nur Vorstand und App Admin.', 'Ein fremdes Kind nicht');
-  return next tests.als_wirft(e.auth_id, format($$ select public.zugang_protokollieren(%L, 'einladung') $$, gross.person_id),
-    '42501', 'Das dürfen nur Vorstand und App Admin.', 'Eine vertretene erwachsene Person nicht');
-  return next tests.als_wirft(e.auth_id, format($$ select public.zugang_protokollieren(%L, 'einladung') $$, e.person_id),
-    '42501', 'Das dürfen nur Vorstand und App Admin.', 'Sich selbst nicht');
-
-  -- Hat das Kind schon ein Konto, gibt es nichts einzuladen.
-  -- Das Konto von Fritz wandert zum Kind; ein eigenes legt tests.kind nicht an.
-  update public.personen set auth_user_id = null where id = f.person_id;
-  update public.personen set auth_user_id = f.auth_id, email = 'kind-konto@tcm.local' where id = k.person_id;
-  return next tests.als_wirft(e.auth_id, format($$ select public.zugang_protokollieren(%L, 'einladung') $$, k.person_id),
-    '42501', 'Das dürfen nur Vorstand und App Admin.', 'Ein Kind mit Konto nicht');
 end; $f$;
 
 -- ---------------------------------------------------------------------------

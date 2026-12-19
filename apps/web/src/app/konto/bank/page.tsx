@@ -6,10 +6,8 @@ import {
   laufendeEinzuegeText,
   mandatAktion,
   mandatVorschauLesen,
-  meinBeitragLesen,
   meinMandatLesen,
   translateDbError,
-  zahlerWechselText,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { datumDe } from "@/lib/konto";
@@ -26,10 +24,9 @@ export const dynamic = "force-dynamic";
  */
 export default async function BankSeite({ searchParams }: { searchParams: Promise<{ mandat?: string }> }) {
   const supabase = await createServerSupabase();
-  const [mandatRes, vorschauRes, beitragRes, suche] = await Promise.all([
+  const [mandatRes, vorschauRes, suche] = await Promise.all([
     supabase.rpc("mein_mandat"),
     supabase.rpc("mandat_vorschau"),
-    supabase.rpc("mein_beitrag"),
     searchParams,
   ]);
   const { error } = mandatRes;
@@ -39,7 +36,6 @@ export default async function BankSeite({ searchParams }: { searchParams: Promis
 
   const vorschau = vorschauRes.error ? null : mandatVorschauLesen(vorschauRes.data);
   const aktion = mandatAktion({ stand: mandat?.stand ?? null, vorschau });
-  const zahlerText = beitragRes.error ? null : zahlerWechselText(meinBeitragLesen(beitragRes.data).zahler);
   const laeuftVorher = stand && laufendeEinzuegeText(stand, true);
   const laeuftNoch = stand && laufendeEinzuegeText(stand, false);
 
@@ -73,7 +69,6 @@ export default async function BankSeite({ searchParams }: { searchParams: Promis
               hinweise={[
                 mandat?.stand === "aktiv" ? "Mit dem neuen Mandat wird dein bisheriges automatisch widerrufen." : null,
                 laeuftVorher,
-                zahlerText,
               ].filter((h): h is string => Boolean(h))}
               offen={suche.mandat === "neu"}
             />

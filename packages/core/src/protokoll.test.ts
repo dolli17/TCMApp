@@ -21,7 +21,6 @@ const echte = JSON.parse(readFileSync(join(ordner, "protokoll.json"), "utf-8")) 
 const echt = (id: number) => echte.find((e) => e.id === id)!;
 
 const VERA = "00000000-0000-4000-a000-000000000001";
-const EVA = "00000000-0000-4000-a000-000000000007";
 const KAI = "00000000-0000-4000-a000-000000000008";
 const NAMEN: Record<string, string> = {
   [VERA]: "Vera Vorstand",
@@ -31,10 +30,7 @@ const NAMEN: Record<string, string> = {
   "00000000-0000-4000-a000-000000000004": "Anna Aufschlag",
   "00000000-0000-4000-a000-000000000005": "Bernd Block",
   "00000000-0000-4000-a000-000000000006": "Clara Cross",
-  [EVA]: "Eva Elternteil",
-  "00000000-0000-4000-b000-000000000007": "Eva Elternteil",
   [KAI]: "Kai Elternteil",
-  "00000000-0000-4000-b000-000000000008": "Kai Elternteil",
   "00000000-0000-4000-a000-000000000011": "Gerd Gesperrt",
   "63054c60-d3d1-49db-8561-0488d96ca5aa": "Erwachsener",
   "00000000-0000-4000-e000-000000000001": "Wasser still",
@@ -139,7 +135,6 @@ describe("protokollSatz mit echten Einträgen", () => {
     expect(satz(114)).toBe("Die App hat Mitgliedschaft 1 für Vera Vorstand angelegt");
     expect(satz(169)).toBe("Die App hat Mitgliedschaft 5 für Bernd Block gekündigt");
     expect(satz(125)).toBe("Die App hat Rolle „Vorstand“ für Vera Vorstand angelegt");
-    expect(satz(128)).toBe("Die App hat Vertretung durch Eva Elternteil für Kai Elternteil angelegt");
     expect(satz(133)).toBe("Die App hat Zustimmung zu „satzung“ (Fassung 1) für Vera Vorstand angelegt");
     expect(satz(165)).toBe("Die App hat Merkmal „Newsletter“ für Anna Aufschlag angelegt");
     expect(satz(172)).toBe("Die App hat Beitragsgemeinschaft angelegt");
@@ -155,8 +150,8 @@ describe("protokollSatz mit echten Einträgen", () => {
     expect(satz(261)).toBe("Vera Vorstand hat Veranstaltung „Sommerfest“ angelegt");
     expect(satz(276)).toBe("Die App hat Kiosk-Gerät „Theke Clubheim“ angelegt");
     expect(satz(100)).toBe("Die App hat Merkmal „E-Mail-Benachrichtigungen“ angelegt");
-    expect(satz(1)).toBe("Die App hat Einstellung „Was Minderjährige selbst dürfen“ angelegt");
-    expect(satz(58)).toBe("Die App hat Einstellung „Personen je Mitgliedsantrag“ geändert");
+    expect(satz(1)).toBe("Die App hat Einstellung „Spam löschen nach Tagen“ angelegt");
+    expect(satz(58)).toBe("Die App hat Einstellung „Spam löschen nach Tagen“ geändert");
     expect(satz(130)).toBe("Die App hat Rechtstext „Satzung“ (Fassung 1) angelegt");
   });
 
@@ -260,8 +255,6 @@ describe("Aktionen und Verben", () => {
       .toBe("Mitgliedsantrag von Nora Neu angenommen");
     expect(vorgang({ tabelle: "antragspersonen", aktion: "geaendert", kennung: { vorname: "Nora", nachname: "Neu" }, aenderung: neu("stand", "abgelehnt") }))
       .toBe("Mitgliedsantrag von Nora Neu abgelehnt");
-    expect(vorgang({ tabelle: "vertretungen", aktion: "geaendert", betrifft_id: KAI, kennung: { vertreter_id: EVA }, aenderung: neu("beendet_am", "x") }))
-      .toBe("Vertretung durch Eva Elternteil für Kai Elternteil beendet");
     expect(vorgang({ tabelle: "rueckgaben", aktion: "geaendert", kennung: { folge: "melden" }, aenderung: neu("aufloesung", "bezahlt") }))
       .toBe("Rückgabe (Zur Klärung) aufgelöst: Anders bezahlt");
     expect(vorgang({ tabelle: "mandate", aktion: "geaendert", kennung: { referenz: "TCM-1" }, aenderung: neu("stand", "widerrufen") }))
@@ -280,15 +273,11 @@ describe("Aktionen und Verben", () => {
 
 describe("protokollHandelnde", () => {
   it("die handelnde Person ist das Subjekt; für wen, sagt betrifft_id im Vorgang", () => {
-    // Eva bucht für Kai: gehandelt_von ist Eva, gehandelt_als ihr Konto, betrifft_id Kai.
-    const e = { gehandelt_von: EVA, gehandelt_als: "00000000-0000-4000-b000-000000000007" };
-    expect(protokollHandelnde(e, namen)).toBe("Eva Elternteil");
+    // Vera bucht für Kai: gehandelt_von ist Vera, gehandelt_als ihr Konto, betrifft_id Kai.
+    const e = { gehandelt_von: VERA, gehandelt_als: "00000000-0000-4000-b000-000000000001" };
+    expect(protokollHandelnde(e, namen)).toBe("Vera Vorstand");
     expect(protokollSatz(eintrag({ ...e, tabelle: "belegungen", aktion: "angelegt", betrifft_id: KAI, kennung: { titel: "Training" } }), namen))
-      .toBe("Eva Elternteil hat Buchung „Training“ für Kai Elternteil angelegt");
-  });
-
-  it("nennt nie zwei Namen, auch wenn das Konto einen anderen Namen hat", () => {
-    expect(protokollHandelnde({ gehandelt_von: EVA, gehandelt_als: "00000000-0000-4000-b000-000000000008" }, namen)).toBe("Eva Elternteil");
+      .toBe("Vera Vorstand hat Buchung „Training“ für Kai Elternteil angelegt");
   });
 
   it("ohne Person das Konto (Theke), ohne beides die App, unbekannte Namen allgemein", () => {

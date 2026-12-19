@@ -19,9 +19,10 @@ const SQL = DATEIEN.map((d) => readFileSync(join(MIGRATIONEN, d), "utf-8")).join
  * geholt mit vorstand@tcm.local (Vera Vorstand, volle Rechte):
  *
  *   antrag_akte.json  antrag_akte('00000000-0000-4000-c000-000000000001'),
- *                     Frida Familie (wird nicht Mitglied) mit Sohn Finn
+ *                     Finn Familie, minderjährig; Frida Familie stimmt als
+ *                     erziehungsberechtigte Person zu
  *   person_akte.json  person_akte('00000000-0000-4000-a000-000000000008'),
- *                     Kai Elternteil, minderjährig, vertreten von Eva
+ *                     Kai Elternteil, minderjährig, mit eigenem Zugang
  */
 const beispiel = (name: string): unknown => JSON.parse(readFileSync(join(hier, "beispiele", `${name}.json`), "utf-8"));
 
@@ -36,10 +37,19 @@ function letzteFassung(name: string): string {
 }
 
 describe("erlaubte Schlüssel wie in der Migration", () => {
-  it("antrag_beginnen", () => {
-    const t = /v_erlaubt constant text\[\] := array\[([^\]]*)\]/.exec(letzteFassung("public.antrag_beginnen"));
-    expect(t, "v_erlaubt fehlt in antrag_beginnen").not.toBeNull();
+  it("die Person (private.antragsperson_eingabe)", () => {
+    const t = /v_erlaubt constant text\[\] := array\[([^\]]*)\]/.exec(letzteFassung("private.antragsperson_eingabe"));
+    expect(t, "v_erlaubt fehlt in antragsperson_eingabe").not.toBeNull();
     expect([...ANTRAG_PERSON_FELDER]).toEqual([...t![1]!.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]!));
+  });
+
+  it("p_daten von antrag_beginnen und antrag_aus_konto", () => {
+    expect(letzteFassung("public.antrag_beginnen"))
+      .toContain("if v_feld not in ('nachricht', 'kontakt_email', 'person', 'erziehungsberechtigt') then");
+    expect(letzteFassung("public.antrag_aus_konto"))
+      .toContain("if v_feld not in ('nachricht', 'erziehungsberechtigt') then");
+    expect(letzteFassung("private.antrag_erziehungsberechtigt"))
+      .toContain("if v_feld not in ('name', 'zustimmung') then");
   });
 });
 
@@ -50,72 +60,69 @@ describe("Sätze wortgleich mit der Datenbank", () => {
 });
 
 const ANNA = {
-  ist_antragsteller: true, vorname: " Anna ", nachname: "Neu", geburtsdatum: "1990-01-01",
+  vorname: " Anna ", nachname: "Neu", geburtsdatum: "1990-01-01",
   email: " Anna@Example.COM ", geschlecht: "weiblich", telefon: "", titel: null,
 };
 
 describe("antragEingabe", () => {
-  it("baut p_daten: leere Texte fallen weg, E-Mail klein, Wahrheitswerte gesetzt", () => {
-    expect(antragEingabe({ nachricht: "  ", personen: [ANNA] })).toEqual({
+  it("baut p_daten: leere Texte fallen weg, E-Mail klein", () => {
+    expect(antragEingabe({ nachricht: "  ", kontakt_email: " Anna@Example.COM ", person: ANNA })).toEqual({
       ok: true,
       daten: {
-        personen: [{
-          ist_antragsteller: true, wird_mitglied: true, vorname: "Anna", nachname: "Neu",
-          geburtsdatum: "1990-01-01", email: "anna@example.com", geschlecht: "weiblich",
-        }],
+        kontakt_email: "anna@example.com",
+        person: {
+          vorname: "Anna", nachname: "Neu", geburtsdatum: "1990-01-01",
+          email: "anna@example.com", geschlecht: "weiblich",
+        },
       },
     });
   });
 
-  it("nimmt die Nachricht und weitere Personen mit, unbekannte Felder fallen weg", () => {
+  it("nimmt Nachricht und erziehungsberechtigte Person mit, unbekannte Felder fallen weg", () => {
     const r = antragEingabe({
       nachricht: " Hallo ",
-      personen: [
-        { ...ANNA, wird_mitglied: false },
-        { vorname: "Finn", nachname: "Neu", geburtsdatum: "2016-07-08", ...{ hobby: "Tennis" } },
-      ],
+      kontakt_email: "",
+      person: { vorname: "Finn", nachname: "Neu", geburtsdatum: "2016-07-08", ...{ hobby: "Tennis" } },
+      erziehungsberechtigt: { name: " Frida Neu ", zustimmung: true },
     });
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.daten.nachricht).toBe("Hallo");
-    expect(r.daten.personen[0]!.wird_mitglied).toBe(false);
-    expect(r.daten.personen[1]).toEqual({
-      ist_antragsteller: false, wird_mitglied: true, vorname: "Finn", nachname: "Neu", geburtsdatum: "2016-07-08",
+    expect(r).toEqual({
+      ok: true,
+      daten: {
+        nachricht: "Hallo",
+        person: { vorname: "Finn", nachname: "Neu", geburtsdatum: "2016-07-08" },
+        erziehungsberechtigt: { name: "Frida Neu", zustimmung: true },
+      },
     });
-    for (const p of r.daten.personen) {
-      for (const k of Object.keys(p)) expect(ANTRAG_PERSON_FELDER).toContain(k);
-    }
   });
 
-  it("ohne Person", () => {
-    expect(antragEingabe({ personen: [] })).toEqual({ ok: false, meldung: "Bitte mindestens eine Person angeben." });
+  it("ohne Namen und ohne Zustimmung fehlt die erziehungsberechtigte Person", () => {
+    const r = antragEingabe({ person: ANNA, erziehungsberechtigt: { name: " ", zustimmung: false } });
+    expect(r.ok && "erziehungsberechtigt" in r.daten).toBe(false);
   });
 
-  it("genau ein Antragsteller", () => {
-    const ohne = { ...ANNA, ist_antragsteller: false };
-    expect(antragEingabe({ personen: [ohne] })).toEqual({ ok: false, meldung: "Genau eine Person stellt den Antrag." });
-    expect(antragEingabe({ personen: [ANNA, ANNA] })).toEqual({ ok: false, meldung: "Genau eine Person stellt den Antrag." });
+  it("angefangen braucht sie Namen und Zustimmung", () => {
+    expect(antragEingabe({ person: ANNA, erziehungsberechtigt: { name: "", zustimmung: true } }))
+      .toEqual({ ok: false, meldung: "Bitte den Namen einer erziehungsberechtigten Person angeben." });
+    expect(antragEingabe({ person: ANNA, erziehungsberechtigt: { name: "Frida" } }))
+      .toEqual({ ok: false, meldung: "Bitte die Zustimmung der erziehungsberechtigten Person bestätigen." });
   });
 
-  it("Vor- und Nachname, Geburtsdatum; bei einer Person ohne Namen davor", () => {
-    expect(antragEingabe({ personen: [{ ...ANNA, nachname: " " }] }))
+  it("Vor- und Nachname, Geburtsdatum", () => {
+    expect(antragEingabe({ person: { ...ANNA, nachname: " " } }))
       .toEqual({ ok: false, meldung: "Bitte Vor- und Nachnamen angeben." });
-    expect(antragEingabe({ personen: [{ ...ANNA, geburtsdatum: "" }] }))
+    expect(antragEingabe({ person: { ...ANNA, geburtsdatum: "" } }))
       .toEqual({ ok: false, meldung: "Bitte das Geburtsdatum angeben." });
-  });
-
-  it("bei mehreren Personen mit Namen davor, wie private.antragsperson_praefix", () => {
-    expect(antragEingabe({ personen: [ANNA, { vorname: "Finn", nachname: "Neu" }] }))
-      .toEqual({ ok: false, meldung: "Finn Neu: Bitte das Geburtsdatum angeben." });
-    expect(antragEingabe({ personen: [ANNA, { geburtsdatum: "2016-07-08" }] }))
-      .toEqual({ ok: false, meldung: "Person 2: Bitte Vor- und Nachnamen angeben." });
   });
 });
 
 describe("antragAusKontoEingabe", () => {
-  it("die angemeldete Person wird selbst Mitglied", () => {
-    expect(antragAusKontoEingabe("Gern")).toEqual({ nachricht: "Gern", ich: true });
-    expect(antragAusKontoEingabe(" ")).toEqual({ ich: true });
+  it("Nachricht und erziehungsberechtigte Person, leere fallen weg", () => {
+    expect(antragAusKontoEingabe({ nachricht: "Gern" })).toEqual({ ok: true, daten: { nachricht: "Gern" } });
+    expect(antragAusKontoEingabe({ nachricht: " ", erziehungsberechtigt: null })).toEqual({ ok: true, daten: {} });
+    expect(antragAusKontoEingabe({ erziehungsberechtigt: { name: "Frida", zustimmung: true } }))
+      .toEqual({ ok: true, daten: { erziehungsberechtigt: { name: "Frida", zustimmung: true } } });
+    expect(antragAusKontoEingabe({ erziehungsberechtigt: { name: "Frida" } }))
+      .toEqual({ ok: false, meldung: "Bitte die Zustimmung der erziehungsberechtigten Person bestätigen." });
   });
 });
 
@@ -157,7 +164,7 @@ describe("Bestätigung", () => {
 });
 
 describe("antragAkteLesen", () => {
-  it("echte Antwort: Frida Familie mit Finn", () => {
+  it("echte Antwort: Finn Familie mit Zustimmung von Frida", () => {
     const akte = antragAkteLesen(beispiel("antrag_akte"));
     expect(akte.antrag).toMatchObject({
       id: "00000000-0000-4000-c000-000000000001",
@@ -168,42 +175,41 @@ describe("antragAkteLesen", () => {
       offen: true,
     });
     expect(akte.antrag.bestaetigt_am).not.toBeNull();
-    expect(akte.personen.map((p) => [p.vorname, p.ist_antragsteller, p.wird_mitglied, p.minderjaehrig, p.stand])).toEqual([
-      ["Frida", true, false, false, "neu"],
-      ["Finn", false, true, true, "neu"],
-    ]);
-    expect(akte.personen[1]!.email).toBeNull();
-    expect(akte.personen[1]!.gewuenschte_beitragsart_id).not.toBeNull();
-    expect(akte.personen[0]!.dubletten).toEqual([]);
+    expect(akte.person).toMatchObject({
+      vorname: "Finn", minderjaehrig: true, stand: "neu", email: null,
+      erziehungsberechtigt_name: "Frida Familie", dubletten: [],
+    });
+    expect(akte.person!.erziehungsberechtigt_zugestimmt_am).not.toBeNull();
+    expect(akte.person!.gewuenschte_beitragsart_id).not.toBeNull();
   });
 
   it("liest Dubletten", () => {
     const akte = antragAkteLesen({
       antrag: {},
-      personen: [{ dubletten: [{ person_id: "p", vorname: "A", nachname: "B", geburtsdatum: null, email: 3, stand: "mitglied" }, "x"] }],
+      person: { dubletten: [{ person_id: "p", vorname: "A", nachname: "B", geburtsdatum: null, email: 3, stand: "mitglied" }, "x"] },
     });
-    expect(akte.personen[0]!.dubletten).toEqual([
+    expect(akte.person!.dubletten).toEqual([
       { person_id: "p", vorname: "A", nachname: "B", geburtsdatum: null, email: null, stand: "mitglied" },
     ]);
   });
 
-  it.each([null, {}, "x", { antrag: 3, personen: {} }])("%j ergibt die Vorgaben", (json) => {
+  it.each([null, {}, "x", { antrag: 3, person: [] }])("%j ergibt die Vorgaben", (json) => {
     const akte = antragAkteLesen(json);
-    expect(akte.personen).toEqual([]);
+    expect(akte.person).toBeNull();
     expect(akte.antrag).toEqual({
       id: "", email: "", antragsteller_id: null, nachricht: null, eingegangen_am: "",
       bestaetigt_am: null, spam_am: null, offen: false,
     });
   });
 
-  it("falsche Typen in einer Person", () => {
-    const [p] = antragAkteLesen({ personen: [{ vorname: 3, ist_antragsteller: "ja", wird_mitglied: null, dubletten: "x" }] }).personen;
-    expect(p).toMatchObject({ vorname: "", ist_antragsteller: false, wird_mitglied: true, dubletten: [] });
+  it("falsche Typen in der Person", () => {
+    const p = antragAkteLesen({ person: { vorname: 3, erziehungsberechtigt_name: 5, dubletten: "x" } }).person;
+    expect(p).toMatchObject({ vorname: "", erziehungsberechtigt_name: null, dubletten: [] });
   });
 });
 
 describe("personAkteLesen", () => {
-  it("echte Antwort: Kai, vertreten von Eva", () => {
+  it("echte Antwort: Kai, minderjährig, mit eigenem Zugang", () => {
     const akte = personAkteLesen(beispiel("person_akte"));
     expect(akte.person).toMatchObject({
       id: "00000000-0000-4000-a000-000000000008",
@@ -219,18 +225,18 @@ describe("personAkteLesen", () => {
     expect(akte.rollen).toEqual([]);
     expect(akte.mitgliedschaften).toHaveLength(1);
     expect(akte.mitgliedschaften[0]).toMatchObject({
-      nummer: "7", ende: null, spielrecht: "eigener_verein", zahler_id: "00000000-0000-4000-a000-000000000007", schluessel: false,
+      nummer: "7", ende: null, spielrecht: "eigener_verein", schluessel: false,
     });
-    expect(akte.vertretungen).toEqual([expect.objectContaining({
-      vertreter_name: "Eva Elternteil", vertretene_name: "Kai Elternteil", art: "erziehungsberechtigt", gueltig: true,
-    })]);
+    expect(akte.mitgliedschaften[0]).not.toHaveProperty("zahler_id");
+    expect(Object.keys(beispiel("person_akte") as object).sort())
+      .toEqual(["minderjaehrig", "mitglied", "mitgliedschaften", "person", "rollen"]);
   });
 
-  it.each([null, {}, 5, { person: "x", rollen: {}, vertretungen: null }])("%j ergibt die Vorgaben", (json) => {
+  it.each([null, {}, 5, { person: "x", rollen: {} }])("%j ergibt die Vorgaben", (json) => {
     const akte = personAkteLesen(json);
     expect(akte.person.id).toBe("");
     expect(akte.person.email).toBeNull();
-    expect(akte).toMatchObject({ minderjaehrig: false, mitglied: false, mitgliedschaften: [], rollen: [], vertretungen: [] });
+    expect(akte).toMatchObject({ minderjaehrig: false, mitglied: false, mitgliedschaften: [], rollen: [] });
   });
 
   it("unbekannte Rolle bleibt als Text", () => {
@@ -241,22 +247,21 @@ describe("personAkteLesen", () => {
 });
 
 describe("einladenNachAnnahme", () => {
-  it("die Kennungen aus einladen, ohne Doppelte", () => {
-    expect(einladenNachAnnahme([
-      { person_id: "k", mitgliedschaft_id: "m", nummer: "1", einladen: ["a", "b"] },
-      { person_id: "l", mitgliedschaft_id: "n", nummer: "2", einladen: ["a"] },
-      { einladen: [] },
-    ])).toEqual(["a", "b"]);
+  it("die Person, wenn einladen wahr ist", () => {
+    expect(einladenNachAnnahme([{ person_id: "k", mitgliedschaft_id: "m", nummer: "1", einladen: true }])).toBe("k");
+    expect(einladenNachAnnahme([{ person_id: "k", mitgliedschaft_id: "m", nummer: "1", einladen: false }])).toBeNull();
+    expect(einladenNachAnnahme({ person_id: "k", einladen: true })).toBe("k");
   });
 
   it("wirft nie", () => {
-    expect(einladenNachAnnahme(null)).toEqual([]);
-    expect(einladenNachAnnahme({})).toEqual([]);
-    expect(einladenNachAnnahme([null, { einladen: null }, { einladen: [3, "", "c"] }])).toEqual(["c"]);
+    expect(einladenNachAnnahme(null)).toBeNull();
+    expect(einladenNachAnnahme([])).toBeNull();
+    expect(einladenNachAnnahme([{ einladen: "ja", person_id: "k" }])).toBeNull();
+    expect(einladenNachAnnahme([{ einladen: true, person_id: "" }])).toBeNull();
   });
 
   it("die Spalte heißt in der Datenbank einladen", () => {
     expect(letzteFassung("public.antragsperson_annehmen"))
-      .toContain("returns table (person_id uuid, mitgliedschaft_id uuid, nummer text, einladen uuid[])");
+      .toContain("returns table (person_id uuid, mitgliedschaft_id uuid, nummer text, einladen boolean)");
   });
 });

@@ -148,7 +148,7 @@ data class Benachrichtigung(
     @SerialName("veranstaltung_id") val veranstaltungId: String? = null,
     @SerialName("belegung_id") val belegungId: String? = null,
 ) : Benachrichtigungsdaten {
-    /** Mit dem Vornamen der vertretenen Person davor (benachrichtigungTitel). */
+    /** Mit dem Vornamen der betroffenen Person davor, wenn es nicht die eigene ist (benachrichtigungTitel). */
     val anzeigeTitel: String get() = Benachrichtigungen.benachrichtigungTitel(titel ?: "", betrifftName, betrifftVorname)
 }
 

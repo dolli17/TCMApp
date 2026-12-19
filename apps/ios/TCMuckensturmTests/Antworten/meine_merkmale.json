@@ -2,7 +2,7 @@
  {
   "code": "foto",
   "name": "Fotos und Veröffentlichung",
-  "beschreibung": "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen? Bei Minderjährigen erteilen die Erziehungsberechtigten die Einwilligung.",
+  "beschreibung": "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen?",
   "wertart": "ja_nein",
   "mehrfach": false,
   "selbst_aenderbar": true,

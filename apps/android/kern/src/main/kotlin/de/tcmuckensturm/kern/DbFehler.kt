@@ -26,7 +26,6 @@ object DbFehler {
         "personen_email_key" to "Diese E-Mail-Adresse ist schon vergeben.",
         "personen_nuliga_id_key" to "Diese nuLiga-ID ist schon vergeben.",
         "mitgliedschaften_ohne_ueberschneidung" to "Die Mitgliedschaft überschneidet sich mit einer anderen derselben Person.",
-        "vertretungen_eine_je_person" to "Diese Person wird bereits von jemand anderem vertreten.",
         // Beitraege und Geld
         "beitragszuordnungen_ohne_ueberschneidung" to
             "Für diesen Zeitraum hat die Mitgliedschaft schon eine Beitragsart. Bitte lade die Seite neu.",

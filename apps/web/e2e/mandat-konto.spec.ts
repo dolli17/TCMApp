@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { MANDAT_FEHLT } from "@tcm/core";
+import { MANDAT_FEHLT, MANDAT_INHABER_HINWEIS } from "@tcm/core";
 import { anmelden, NUTZER, PERSON_ID } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 
@@ -10,8 +10,10 @@ import { sqlLokal, sqlWert } from "./lokale-db";
  * fügt die Person es selbst hinzu und wechselt es; was schon in einer
  * Bankdatei steckt, läuft über das alte.
  *
- * Alles mit Clara aus dem Seed (kein Mandat, zahlt selbst, offene Forderung).
- * Danach ist sie wieder ohne Mandat, andere Tests rechnen damit.
+ * Alles mit Clara aus dem Seed (kein Mandat, offene Forderung). Danach ist
+ * sie wieder ohne Mandat, andere Tests rechnen damit. Den Kontoinhaber
+ * schlägt die App niemandem vor: Das Feld ist Pflicht und beginnt leer
+ * (Entscheidung Lucas, 19.12.2026).
  */
 
 const SATZ = "Kein Mandat, Lastschrifteinzug nicht möglich. Bitte Mandat hinzufügen.";
@@ -29,20 +31,26 @@ delete from public.lastschriften where id = '${LASTSCHRIFT}';
 delete from public.einzuege where id = '${EINZUG}';
 delete from public.mandate where person_id = '${PERSON_ID.clara}';
 delete from public.bankverbindungen where person_id = '${PERSON_ID.clara}';
-delete from public.benachrichtigungen where betrifft_id = '${PERSON_ID.clara}' and art in ('zahlt_selbst', 'bankdatei_pruefen');
-update public.mitgliedschaften set zahler_id = null where person_id = '${PERSON_ID.clara}';
+delete from public.benachrichtigungen where betrifft_id = '${PERSON_ID.clara}' and art = 'bankdatei_pruefen';
 commit;`;
 const zuruecksetzen = () => sqlLokal(ZURUECK, "Clara zurücksetzen");
 
 const karte = (page: Page) => page.locator(".konto-geld");
 const blatt = (page: Page, titel: string) => page.getByRole("dialog", { name: titel });
 
-async function erteilen(page: Page, titel: string, iban: string) {
+async function erteilen(page: Page, titel: string, iban: string, kontoinhaber = "Clara Cross") {
   const d = blatt(page, titel);
   const knopf = d.getByRole("button", { name: titel });
+  const inhaber = d.getByLabel("Kontoinhaber");
+  // Pflicht für jede Person, ohne Vorschlag und ohne Autofill, mit Hinweis.
+  await expect(inhaber).toHaveValue("");
+  await expect(inhaber).toHaveAttribute("autocomplete", "off");
+  await expect(d).toContainText(MANDAT_INHABER_HINWEIS);
   await d.getByLabel("IBAN").fill(iban);
-  await expect(knopf).toBeDisabled();
   await d.getByRole("checkbox", { name: "Ich erteile dieses SEPA-Lastschriftmandat." }).check();
+  await expect(knopf).toBeDisabled();
+  await inhaber.fill(kontoinhaber);
+  await expect(knopf).toBeEnabled();
   await knopf.click();
   await expect(page.getByText("Das Mandat ist erteilt.")).toBeVisible();
   await expect(d).toHaveCount(0);
@@ -97,7 +105,7 @@ test.describe("Mandat im Konto", () => {
       set local session_replication_role = replica;
       insert into public.einzuege (id, einzugstag, bezeichnung, stand, datei_pfad, summe_cent, anzahl)
       values ('${EINZUG}', '2027-01-15', 'E2E Mandatswechsel', 'datei_erzeugt', 'e2e/mandat.xml', 12000, 1);
-      insert into public.lastschriften (id, einzug_id, zahler_id, betrag_cent, kennung, mandat_id, mandatsreferenz, mandat_erteilt_am, bankverbindung_id)
+      insert into public.lastschriften (id, einzug_id, person_id, betrag_cent, kennung, mandat_id, mandatsreferenz, mandat_erteilt_am, bankverbindung_id)
       select '${LASTSCHRIFT}', '${EINZUG}', person_id, 12000, 'E2E-MANDAT-123', id, referenz, erteilt_am, bankverbindung_id
         from public.mandate where person_id = '${PERSON_ID.clara}';
       commit;`, "Bankdatei mit altem Mandat");
@@ -108,7 +116,7 @@ test.describe("Mandat im Konto", () => {
     await page.getByRole("button", { name: "Mandat wechseln" }).click();
     await expect(blatt(page, "Mandat wechseln")).toContainText(hinweis);
     await expect(blatt(page, "Mandat wechseln")).toContainText("automatisch widerrufen");
-    await erteilen(page, "Mandat wechseln", IBAN_2);
+    await erteilen(page, "Mandat wechseln", IBAN_2, "Eva Elternteil");
 
     await expect(page.locator("dl.mandat")).toContainText("•••• 2051");
     await expect(page.locator(".bank-aktion > .hinweis")).toHaveText(hinweis);
@@ -117,31 +125,6 @@ test.describe("Mandat im Konto", () => {
          join public.bankverbindungen b on b.id = m.bankverbindung_id where m.person_id = '${PERSON_ID.clara}'`,
       "Mandate von Clara",
     )).toBe("widerrufen:3000,aktiv:2051");
-  });
-
-  test("zahlt bisher jemand anderes: vorher der Hinweis, danach zahlt die Person selbst", async ({ page }) => {
-    sqlLokal(
-      `update public.mitgliedschaften set zahler_id = '${PERSON_ID.eltern}' where person_id = '${PERSON_ID.clara}';`,
-      "Eva zahlt für Clara",
-    );
-    await anmelden(page, NUTZER.clara);
-    await page.goto("/konto/bank");
-    await page.getByRole("button", { name: "Mandat hinzufügen" }).click();
-    await expect(blatt(page, "Mandat hinzufügen")).toContainText("Eva Elternteil zahlt bisher für dich. Mit einem eigenen Mandat zahlst du ab sofort selbst");
-    await erteilen(page, "Mandat hinzufügen", IBAN_1);
-    expect(sqlWert(
-      `select count(*) from public.mitgliedschaften where person_id = '${PERSON_ID.clara}' and zahler_id is not null`, "Zahler von Clara",
-    )).toBe("0");
-    expect(sqlWert(
-      `select count(*) from public.benachrichtigungen where art = 'zahlt_selbst' and betrifft_id = '${PERSON_ID.clara}'`, "Nachricht an Eva",
-    )).toBe("1");
-  });
-
-  test("wer es nicht selbst kann, sieht warum: das Kind", async ({ page }) => {
-    await anmelden(page, NUTZER.kind);
-    await page.goto("/konto/bank");
-    await expect(page.locator(".bank-aktion")).toContainText("Ein Mandat erteilen Erwachsene.");
-    await expect(page.getByRole("button", { name: /^Mandat / })).toHaveCount(0);
   });
 
   for (const schema of ["light", "dark"] as const) {

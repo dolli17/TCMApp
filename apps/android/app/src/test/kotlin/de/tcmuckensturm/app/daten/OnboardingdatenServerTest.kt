@@ -28,7 +28,7 @@ class OnboardingdatenServerTest : ServerTest() {
                          {"schluessel":"rechtliches","pflicht":true,"erledigt":false},
                          {"schluessel":"spaeter_neu","pflicht":true,"erledigt":false},
                          {"schluessel":"einwilligungen","pflicht":false,"erledigt":false}],
-             "mandat_vorschau":{"moeglich":true,"glaeubiger_name":"TC Muckensturm","inhaber":"Erika Muster","volljaehrig":true},
+             "mandat_vorschau":{"moeglich":true,"glaeubiger_name":"TC Muckensturm"},
              "mailbenachrichtigung":"alle"}
             """,
         )
@@ -66,18 +66,11 @@ class OnboardingdatenServerTest : ServerTest() {
         assertTrue(z.erledigt(OnboardingSchrittKey.PASSWORT))
     }
 
-    /**
-     * TCM-111: Ein minderjaehriges Kind sieht sein eigenes Onboarding und darf
-     * es nicht selbst erledigen: der Assistent zeigt den Hinweis.
-     * Die Einstellung minderjaehrige.erlaubt lesen die Apps nicht (keine
-     * Tabelle direkt); sie gilt als leer, wie in private.darf_selbst ohne Eintrag.
-     */
+    /** Der Assistent liest nur RPCs, keine Tabelle direkt (app-api.json, tabellen leer). */
     @Test
-    fun kindWartetAufElternteil() = runBlocking {
+    fun ladenNurUeberRpcs() = runBlocking {
         onboarding()
-        val z = daten.laden()!!
-        assertTrue(z.wartetAufElternteil)
-        // Keine Tabelle direkt (app-api.json, tabellen leer).
+        daten.laden()!!
         assertTrue(server.anfragen.none { it.pfad.startsWith("/rest/v1/") && it.rpc == null })
     }
 

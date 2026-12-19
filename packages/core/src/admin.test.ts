@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   summeFuerStand,
-  adminTodos, beitraegeVorschauLesen, forderungAkteLesen, forderungenUebersichtLesen, isoDateLabel,
+  adminTodos, beitraegeVorschauLesen, forderungAkteLesen, forderungenUebersichtLesen, isoDateLabel, istOffenerAntrag,
   klaerungenLesen, memberCategory, ohneMandatLesen, personFinanzenLesen, type AdminTodoInput, type GeldAufgabenInput,
 } from "./admin";
 import { kasseTodos } from "./einzug";
@@ -15,6 +15,8 @@ import { kasseTodos } from "./einzug";
  *
  *   forderungen_uebersicht.json  ohne Filter
  *   person_finanzen.json         Bernd Block (Mandat, geplante Lastschrift)
+ *
+ * Jede Person zahlt selbst (TCM-129): Keine Antwort nennt einen Zahler.
  *   forderung_akte.json          Bernds „Umlage Platzpflege“: eingezogen,
  *                                zurückgegeben, erneut im Entwurf
  *   ohne_mandat.json             Clara und Gerd
@@ -32,14 +34,14 @@ const BERND = "00000000-0000-4000-a000-000000000005";
 
 describe("summeFuerStand (Teil 21, S4)", () => {
   const zeilen = [
-    { stand: "offen", anzahl: 3, summe_cent: 4200, ohne_mandat: 3, zahler: 1 },
-    { stand: "bezahlt", anzahl: 1, summe_cent: 400, ohne_mandat: 0, zahler: 1 },
+    { stand: "offen", anzahl: 3, summe_cent: 4200, ohne_mandat: 3 },
+    { stand: "bezahlt", anzahl: 1, summe_cent: 400, ohne_mandat: 0 },
   ];
   it("liefert die Zeile des Stands", () => {
     expect(summeFuerStand(zeilen, "offen").summe_cent).toBe(4200);
   });
   it("ohne Zeile: Nullen", () => {
-    expect(summeFuerStand(zeilen, "erlassen")).toEqual({ stand: "erlassen", anzahl: 0, summe_cent: 0, ohne_mandat: 0, zahler: 0 });
+    expect(summeFuerStand(zeilen, "erlassen")).toEqual({ stand: "erlassen", anzahl: 0, summe_cent: 0, ohne_mandat: 0 });
     expect(summeFuerStand([], "offen").anzahl).toBe(0);
   });
 });
@@ -52,36 +54,37 @@ describe("isoDateLabel", () => {
 });
 
 describe("Leser der Finanzen", () => {
-  it("forderungen_uebersicht: Zeile wie im Konto, dazu Zahler und Mandat", () => {
+  it("forderungen_uebersicht: Zeile wie im Konto, dazu Person und Mandat", () => {
     const liste = forderungenUebersichtLesen(beispiel("forderungen_uebersicht"));
     expect(liste.length).toBeGreaterThan(3);
-    const umlage = liste.find((f) => f.id === "52f57706-6c03-4803-a9bb-bde291b32ae4")!;
+    const umlage = liste.find((f) => f.id === "58cb4aa2-aa83-42f9-b6a4-41b7d7cac5d1")!;
     expect(umlage).toMatchObject({
-      person: "Bernd Block", zahler: "Bernd Block", zahler_id: BERND, hat_mandat: true, stand: "angekuendigt", betrag_cent: 2500,
+      person: "Bernd Block", person_id: BERND, hat_mandat: true, stand: "angekuendigt", betrag_cent: 2500,
     });
-    expect(liste.some((f) => f.zahlt === "Eva Elternteil" && f.zahler === "Eva Elternteil")).toBe(true);
+    expect(umlage).not.toHaveProperty("zahler");
+    const kind = liste.find((f) => f.person === "Kai Elternteil")!;
+    expect(kind).toMatchObject({ hat_mandat: true, betrag_cent: 6000 });
     for (const k of kaputt) expect(forderungenUebersichtLesen(k)).toEqual([]);
-    expect(forderungenUebersichtLesen([{ hat_mandat: "ja" }])[0]).toMatchObject({ hat_mandat: false, zahler: "", stand: "" });
+    expect(forderungenUebersichtLesen([{ hat_mandat: "ja" }])[0]).toMatchObject({ hat_mandat: false, person: "", stand: "" });
   });
 
   it("person_finanzen", () => {
     const p = personFinanzenLesen(beispiel("person_finanzen"));
     expect(p.bankverbindungen).toEqual([{
-      id: "44620635-e438-48eb-9e9b-eb4650ba0ad0", iban_ende: "0005", inhaber: "Bernd Block", bank_name: null, aktiv: true,
-      angelegt_am: "2026-12-09T18:45:25.94564+00:00",
+      id: "af375a5d-76cf-4c67-afdb-57fa9db06ff1", iban_ende: "0005", inhaber: "Bernd Block", bank_name: null, aktiv: true,
+      angelegt_am: "2026-12-18T17:48:21.725387+00:00",
     }]);
-    expect(p.mandate[0]).toMatchObject({ referenz: "TCM-2026-00005", stand: "aktiv", online: false, zuletzt_genutzt_am: "2026-11-18" });
-    expect(p.zahler).toBeNull();
+    expect(p.mandate[0]).toMatchObject({ referenz: "TCM-2026-00005", stand: "aktiv", online: false, zuletzt_genutzt_am: "2026-11-27" });
+    expect(p).not.toHaveProperty("zahler");
     expect(p.lastschriften).toEqual([{
-      id: "494b4e5b-28f2-40f0-9af3-3f2a98a7fa68", einzug_id: "462e6ffd-bb24-4521-b9ed-13c71ceff1cc", einzugstag: "2026-12-23",
+      id: "639bc1ba-243e-430a-b049-dd05424d772a", einzug_id: "d350519e-d49b-4d21-837c-a98ac6e30169", einzugstag: "2027-01-04",
       betrag_cent: 2850, stand: "geplant", mandatsreferenz: "TCM-2026-00005",
     }]);
     for (const k of kaputt) {
       expect(personFinanzenLesen(k)).toEqual({
-        bankverbindungen: [], mandate: [], zahler: null, zahlt_fuer: [], braucht_mandat: false, lastschriften: [],
+        bankverbindungen: [], mandate: [], braucht_mandat: false, lastschriften: [],
       });
     }
-    expect(personFinanzenLesen({ zahler: { id: "z", name: "Eva" } }).zahler).toEqual({ id: "z", name: "Eva" });
   });
 
   it("forderung_akte: Verlauf in zeitlicher Folge", () => {
@@ -103,9 +106,9 @@ describe("Leser der Finanzen", () => {
   });
 
   it("ohne_mandat", () => {
-    expect(ohneMandatLesen(beispiel("ohne_mandat")).map((z) => [z.name, z.summe_cent, z.mandat, z.kind_ohne_zahler])).toEqual([
-      ["Clara Cross", 8400, "keins", false],
-      ["Gerd Gesperrt", 12500, "keins", false],
+    expect(ohneMandatLesen(beispiel("ohne_mandat")).map((z) => [z.person_id, z.name, z.summe_cent, z.mandat])).toEqual([
+      ["00000000-0000-4000-a000-000000000006", "Clara Cross", 8400, "keins"],
+      ["00000000-0000-4000-a000-000000000011", "Gerd Gesperrt", 12500, "keins"],
     ]);
     for (const k of kaputt) expect(ohneMandatLesen(k)).toEqual([]);
     expect(ohneMandatLesen([{ mandat: null }])[0]!.mandat).toBe("keins");
@@ -115,17 +118,17 @@ describe("Leser der Finanzen", () => {
   it("klaerungen: echte leere Antwort und ein Fall von Hand", () => {
     expect(klaerungenLesen(beispiel("klaerungen"))).toEqual([]);
     expect(klaerungenLesen([{
-      id: "r1", lastschrift_id: "l1", zahler_id: BERND, zahler: "Bernd Block", betrag_cent: 2850, datum: "2026-12-28", grund: null,
+      id: "r1", lastschrift_id: "l1", person_id: BERND, name: "Bernd Block", betrag_cent: 2850, datum: "2026-12-28", grund: null,
     }])).toEqual([{
-      id: "r1", lastschrift_id: "l1", zahler_id: BERND, zahler: "Bernd Block", betrag_cent: 2850, datum: "2026-12-28", grund: null,
+      id: "r1", lastschrift_id: "l1", person_id: BERND, name: "Bernd Block", betrag_cent: 2850, datum: "2026-12-28", grund: null,
     }]);
     for (const k of kaputt) expect(klaerungenLesen(k)).toEqual([]);
   });
 
   it("beitraege_vorschau", () => {
     const v = beitraegeVorschauLesen(beispiel("beitraege_vorschau"));
-    expect(v).toMatchObject({ jahr: 2027, stichtag: "2027-01-01", forderungen: { anzahl: 10, summe_cent: 162000 }, uebersprungen: 0 });
-    expect(v.ohne_mandat.map((z) => z.name)).toEqual(["Clara Cross", "Gerd Gesperrt", "Nora Neu"]);
+    expect(v).toMatchObject({ jahr: 2027, stichtag: "2027-01-01", forderungen: { anzahl: 12, summe_cent: 190000 }, uebersprungen: 0 });
+    expect(v.ohne_mandat.map((z) => z.name)).toEqual(["Clara Cross", "Gerd Gesperrt", "Ida Elternteil", "Nora Neu", "Wanda Widerruf"]);
     expect(beitraegeVorschauLesen({ wechsel: [{ name: "Kai", alte_art: "Jugend", neue_art: "Erwachsener", grund: "alter" }] }).wechsel[0])
       .toMatchObject({ name: "Kai", grund: "alter" });
     for (const k of kaputt) expect(beitraegeVorschauLesen(k).forderungen).toEqual({ anzahl: 0, summe_cent: 0 });
@@ -171,11 +174,11 @@ describe("Aufgaben des Geldwegs (kasseTodos)", () => {
 
   it("die echte Übersicht: nur der Entwurf", () => {
     const einzuege = beispiel("einzuege_uebersicht") as GeldAufgabenInput["einzuege"];
-    expect(kasseTodos({ ...leer, einzuege }).map((t) => t.key)).toEqual(["einzug-462e6ffd-bb24-4521-b9ed-13c71ceff1cc"]);
+    expect(kasseTodos({ ...leer, einzuege }).map((t) => t.key)).toEqual(["einzug-d350519e-d49b-4d21-837c-a98ac6e30169"]);
   });
 
   it("Rückgabe klären", () => {
-    const eins = kasseTodos({ ...leer, klaerungen: [{ id: "r1", zahler: "Bernd Block", betrag_cent: 2850 }] });
+    const eins = kasseTodos({ ...leer, klaerungen: [{ id: "r1", name: "Bernd Block", betrag_cent: 2850 }] });
     expect(eins).toEqual([{
       key: "klaerungen", marke: { text: "Rückläufer", ton: "rot" },
       title: "1 Rückgabe klären",
@@ -185,31 +188,30 @@ describe("Aufgaben des Geldwegs (kasseTodos)", () => {
     const drei = kasseTodos({
       ...leer,
       klaerungen: [
-        { id: "a", zahler: "A B", betrag_cent: 100 }, { id: "b", zahler: "C D", betrag_cent: 100 }, { id: "c", zahler: "E F", betrag_cent: 100 },
+        { id: "a", name: "A B", betrag_cent: 100 }, { id: "b", name: "C D", betrag_cent: 100 }, { id: "c", name: "E F", betrag_cent: 100 },
       ],
     });
     expect(drei[0]!.title).toBe("3 Rückgaben klären");
     expect(drei[0]!.text).toBe("Lastschriften von A B, C D und 1 weiteren kamen zurück · 3,00 €. Danach erneut einziehen, als bezahlt vermerken oder stornieren.");
   });
 
-  it("Ohne Mandat, mit echter Antwort und mit Kind ohne Zahler", () => {
+  it("Ohne Mandat, mit echter Antwort", () => {
     const ohne_mandat = ohneMandatLesen(beispiel("ohne_mandat"));
     expect(kasseTodos({ ...leer, ohne_mandat })).toEqual([{
       key: "ohne-mandat", marke: { text: "Mandat", ton: "grau" },
-      title: "2 Zahler ohne Mandat",
+      title: "2 Personen ohne Mandat",
       text: "Clara Cross und Gerd Gesperrt · 209,00 €. Die Forderungen warten, bis ein Mandat da ist.",
       action: "Forderungen ansehen", href: "/admin/finanzen?abschnitt=forderungen", urgent: false,
     }]);
-    const kind = kasseTodos({ ...leer, ohne_mandat: [{ zahler_id: "k", name: "Kai Elternteil", summe_cent: 9000, kind_ohne_zahler: true }] });
-    expect(kind[0]!.title).toBe("1 Zahler ohne Mandat");
-    expect(kind[0]!.text).toMatch(/ Darunter ein Kind ohne Zahler\.$/);
+    const eine = kasseTodos({ ...leer, ohne_mandat: [{ person_id: "k", name: "Kai Elternteil", summe_cent: 9000 }] });
+    expect(eine[0]!.title).toBe("1 Person ohne Mandat");
   });
 
   it("Einzug vorbereiten: nur, wenn der automatische Einzug aus ist und es etwas einzuziehen gibt", () => {
     const einzug_vorschau = [
-      { zahler_id: "a", summe_cent: 2850, grund: null },
-      { zahler_id: "b", summe_cent: 6000, grund: "" },
-      { zahler_id: "c", summe_cent: 8400, grund: "Kein gültiges Mandat hinterlegt." },
+      { person_id: "a", summe_cent: 2850, grund: null },
+      { person_id: "b", summe_cent: 6000, grund: "" },
+      { person_id: "c", summe_cent: 8400, grund: "Kein gültiges Mandat hinterlegt." },
     ];
     expect(kasseTodos({ ...leer, einzug_vorschau })).toEqual([]);
     expect(kasseTodos({ ...leer, einzug_automatisch: false, einzug_vorschau: [einzug_vorschau[2]!] })).toEqual([]);
@@ -217,7 +219,7 @@ describe("Aufgaben des Geldwegs (kasseTodos)", () => {
     expect(kasseTodos({ ...leer, einzug_automatisch: false, einzug_vorschau })).toEqual([{
       key: "einzug-vorbereiten", marke: { text: "Einzug", ton: "blau" },
       title: "Einzug vorbereiten",
-      text: "2 Zahler mit zusammen 88,50 € können zum 28.12.2026 eingezogen werden. Der automatische Einzug ist aus.",
+      text: "2 Personen mit zusammen 88,50 € können zum 28.12.2026 eingezogen werden. Der automatische Einzug ist aus.",
       action: "Einzug vorbereiten", href: "/admin/finanzen/einzuege/neu", urgent: false,
     }]);
   });
@@ -245,9 +247,9 @@ describe("Aufgaben des Geldwegs (kasseTodos)", () => {
       ...leer,
       einzug_automatisch: false,
       pfand_hinweise: [{ mitgliedschaft_id: "m1", name: "V", art: "zurueckzahlen", betrag_cent: 5000 }],
-      einzug_vorschau: [{ zahler_id: "a", summe_cent: 100, grund: null }],
-      ohne_mandat: [{ zahler_id: "c", name: "C", summe_cent: 100, kind_ohne_zahler: false }],
-      klaerungen: [{ id: "r", zahler: "B", betrag_cent: 100 }],
+      einzug_vorschau: [{ person_id: "a", summe_cent: 100, grund: null }],
+      ohne_mandat: [{ person_id: "c", name: "C", summe_cent: 100 }],
+      klaerungen: [{ id: "r", name: "B", betrag_cent: 100 }],
       einzuege: [
         { id: "e1", bezeichnung: "A", stand: "datei_erzeugt", einzugstag: "2026-12-23" },
         { id: "e2", bezeichnung: "B", stand: "entwurf", einzugstag: "2027-01-15" },
@@ -266,18 +268,27 @@ describe("Aufgaben des Geldwegs (kasseTodos)", () => {
   });
 });
 
+describe("istOffenerAntrag", () => {
+  it("nur unentschieden und kein Spam", () => {
+    expect(istOffenerAntrag({ stand: "neu", spam: false })).toBe(true);
+    expect(istOffenerAntrag({ stand: "neu", spam: true })).toBe(false);
+    expect(istOffenerAntrag({ stand: "angenommen", spam: false })).toBe(false);
+    expect(istOffenerAntrag({ stand: "abgelehnt", spam: false })).toBe(false);
+  });
+});
+
 describe("adminTodos", () => {
   const admin = (e: Partial<AdminTodoInput>) => adminTodos({ ...leer, antraege: [], ...e });
 
   it("Mitgliedsanträge zuerst, mit dem Alter des ältesten", () => {
     const t = admin({
       antraege: [
-        { eingegangen_am: "2026-12-03T10:00:00+00:00", offene: 2, spam: false },
-        { eingegangen_am: "2026-12-08T22:30:00+00:00", offene: 1, spam: false },
-        { eingegangen_am: "2026-11-01T10:00:00+00:00", offene: 0, spam: false },
-        { eingegangen_am: "2026-10-01T10:00:00+00:00", offene: 1, spam: true },
+        { eingegangen_am: "2026-12-03T10:00:00+00:00", stand: "neu", spam: false },
+        { eingegangen_am: "2026-12-08T22:30:00+00:00", stand: "neu", spam: false },
+        { eingegangen_am: "2026-11-01T10:00:00+00:00", stand: "angenommen", spam: false },
+        { eingegangen_am: "2026-10-01T10:00:00+00:00", stand: "neu", spam: true },
       ],
-      klaerungen: [{ id: "r", zahler: "Bernd Block", betrag_cent: 2850 }],
+      klaerungen: [{ id: "r", name: "Bernd Block", betrag_cent: 2850 }],
     });
     expect(t.map((x) => x.key)).toEqual(["antraege", "klaerungen"]);
     expect(t[0]).toEqual({
@@ -288,16 +299,16 @@ describe("adminTodos", () => {
   });
 
   it("ein Antrag von heute (Berliner Tag)", () => {
-    const [t] = admin({ antraege: [{ eingegangen_am: "2026-12-08T23:30:00+00:00", offene: 1, spam: false }] });
+    const [t] = admin({ antraege: [{ eingegangen_am: "2026-12-08T23:30:00+00:00", stand: "neu", spam: false }] });
     expect([t!.title, t!.text]).toEqual(["1 Mitgliedsantrag", "Der älteste ist von heute."]);
-    expect(admin({ antraege: [{ eingegangen_am: "2026-12-08", offene: 1, spam: false }] })[0]!.text).toBe("Ältester seit 1 Tag offen");
+    expect(admin({ antraege: [{ eingegangen_am: "2026-12-08", stand: "neu", spam: false }] })[0]!.text).toBe("Ältester seit 1 Tag offen");
   });
 
   it("dieselben Aufgaben des Geldwegs wie in der Kasse, ohne Marke", () => {
     const input: GeldAufgabenInput = {
       ...leer,
       einzuege: [{ id: "e1", bezeichnung: "Einzug", stand: "entwurf", einzugstag: "2026-12-23" }],
-      ohne_mandat: [{ zahler_id: "c", name: "Clara Cross", summe_cent: 8400, kind_ohne_zahler: false }],
+      ohne_mandat: [{ person_id: "c", name: "Clara Cross", summe_cent: 8400 }],
     };
     const kasse = kasseTodos(input).map(({ marke: _marke, ...rest }) => rest);
     expect(adminTodos({ ...input, antraege: [] })).toEqual(kasse);

@@ -14,7 +14,7 @@ pnpm db:test     # supabase test db supabase/tests/*.sql
 
 - Die Dateien `01_…sql` bis `35_…sql` definieren ausschließlich Testfunktionen `tests.test_…` sowie Bereichs-Helfer im Schema `tests`.
 - `99_runtests.sql` führt alle `tests.test_…` aus – jede Funktion läuft in einer eigenen Transaktion und wird danach zurückgerollt.
-- **Neue Regel = neue Tests:** Normalfall, mindestens ein abgelehnter Fall als betroffene Rolle (`tests.act_as` / `tests.act_as_fuer`), `anon`-Abweisung (`tests.act_as_anon`) und Schutz vor fremdem Zugriff (`x-tcm-person`).
+- **Neue Regel = neue Tests:** Normalfall, mindestens ein abgelehnter Fall als betroffene Rolle (`tests.act_as`), `anon`-Abweisung (`tests.act_as_anon`) und Schutz vor fremdem Zugriff (eine andere Person liest und ändert nichts).
 
 ## Stolpersteine
 

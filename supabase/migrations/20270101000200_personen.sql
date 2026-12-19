@@ -1,14 +1,13 @@
 -- ===========================================================================
--- Umbau Paket 1: Personen, Mitgliedschaften, Rollen, Vertretungen
+-- Umbau Paket 1: Personen, Mitgliedschaften, Rollen
 --
 -- Spezifikation: docs/umbau/01-grundlagen-personen-rechte.md, Abschnitt 2.
 --
 -- personen ersetzt members, ohne Stand: Ob jemand Mitglied ist, sagt die
 -- laufende Mitgliedschaft. Eine Person darf ohne Anmeldung und ohne E-Mail-
--- Adresse sein (Kind ohne Zugang); mit Anmeldung ist die Adresse Pflicht.
+-- Adresse sein (Person ohne Zugang); mit Anmeldung ist die Adresse Pflicht.
 -- mitgliedschaften ersetzt memberships, ebenfalls ohne Stand. rollen ersetzt
--- member_roles ohne die Rolle "Mitglied". vertretungen ist neu und ersetzt die
--- guardian_*-Spalten.
+-- member_roles ohne die Rolle "Mitglied".
 --
 -- Nicht abwärtskompatibel, gewollt (Zielbild, "Abweichung von den
 -- Projektregeln").
@@ -44,7 +43,6 @@ create table public.personen (
   onboarding_abgeschlossen_am timestamptz,
   gesperrt_am                 timestamptz,
   gesperrt_von                uuid,
-  zugang_pausiert_am          timestamptz,
   geloescht_am                timestamptz,
   ebusy_person_id             bigint unique,
   herkunft                    public.herkunft not null default 'app',
@@ -75,15 +73,13 @@ create table public.personen (
 );
 
 comment on table public.personen is
-  'Eine Person: Mitglied, Elternteil oder ehemaliges Mitglied. Kein Stand; Mitglied ist, wer eine laufende Mitgliedschaft hat. Clients schreiben nicht direkt, sondern über RPCs.';
+  'Eine Person: Mitglied, ehemaliges Mitglied oder Person ohne Mitgliedschaft. Kein Stand; Mitglied ist, wer eine laufende Mitgliedschaft hat. Clients schreiben nicht direkt, sondern über RPCs.';
 comment on column public.personen.auth_user_id is
-  'Anmeldung der Person. Leer bei einem Kind ohne eigenen Zugang.';
+  'Anmeldung der Person. Leer bei einer Person ohne Zugang.';
 comment on column public.personen.email is
   'Leer erlaubt; Pflicht, sobald eine Anmeldung verknüpft ist. Eine bestätigte neue Adresse in auth.users übernimmt der Trigger private.email_uebernehmen().';
 comment on column public.personen.gesperrt_am is
   'Sperre durch den Vorstand. Ersetzt den früheren Stand "archiviert" und login_disabled_at.';
-comment on column public.personen.zugang_pausiert_am is
-  'Der Elternteil hat den Zugang des Kindes gesperrt (Paket 2).';
 comment on column public.personen.geloescht_am is
   'Gesetzt durch "Konto löschen" (Paket 2).';
 
@@ -140,7 +136,6 @@ create table public.mitgliedschaften (
   spielrecht_seit           date,
   schluessel                boolean not null default false,
   pfand_erledigt_am         timestamptz,
-  zahler_id                 uuid references public.personen (id) on delete restrict,
   beitragsgemeinschaft_id   uuid,
   ebusy_id                  bigint unique,
   herkunft                  public.herkunft not null default 'app',
@@ -154,7 +149,6 @@ create table public.mitgliedschaften (
   constraint mitgliedschaften_nummer_laenge check (btrim(nummer) <> '' and char_length(nummer) <= 20),
   constraint mitgliedschaften_zeitraum check (ende is null or ende >= beginn),
   constraint mitgliedschaften_kuendigung_grund_laenge check (char_length(kuendigung_grund) <= 500),
-  constraint mitgliedschaften_zahler_nicht_selbst check (zahler_id <> person_id),
   constraint mitgliedschaften_import_hinweise_laenge check (char_length(import_hinweise) <= 2000),
   constraint mitgliedschaften_notizen_laenge check (char_length(notizen) <= 2000),
   -- Je Person überschneiden sich keine zwei Mitgliedschaften. Ein
@@ -167,14 +161,11 @@ create table public.mitgliedschaften (
 comment on table public.mitgliedschaften is
   'Mitgliedschaft mit Nummer und Zeitraum. Kein Stand: Sie läuft an einem Tag, wenn beginn <= tag und (ende leer oder ende >= tag). Eine Person kann nacheinander mehrere haben.';
 comment on column public.mitgliedschaften.ende is 'Letzter Tag der Mitgliedschaft.';
-comment on column public.mitgliedschaften.zahler_id is
-  'Wer die Forderungen dieser Mitgliedschaft zahlt. Leer: die Person selbst.';
 comment on column public.mitgliedschaften.beitragsgemeinschaft_id is
   'Paar, später Familie. Der Fremdschlüssel kommt in Paket 3.';
 comment on column public.mitgliedschaften.schluessel is
   'Schlüsselpfand ja/nein. Die Logik kommt in Paket 3.';
 
-create index mitgliedschaften_zahler_idx on public.mitgliedschaften (zahler_id) where zahler_id is not null;
 create index mitgliedschaften_kuendigung_bestaetigt_von_idx on public.mitgliedschaften (kuendigung_bestaetigt_von);
 
 create trigger mitgliedschaften_geaendert_am
@@ -210,72 +201,6 @@ create trigger rollen_protokollieren
   for each row execute function private.protokollieren('person_id', '', 'rolle');
 
 alter table public.rollen enable row level security;
-
--- ---------------------------------------------------------------------------
--- vertretungen (neu, ersetzt guardian_*)
--- ---------------------------------------------------------------------------
-create table public.vertretungen (
-  id            uuid primary key default gen_random_uuid(),
-  vertreter_id  uuid not null references public.personen (id) on delete restrict,
-  vertretene_id uuid not null references public.personen (id) on delete restrict,
-  art           public.vertretungsart not null default 'erziehungsberechtigt',
-  gueltig_bis   date not null,
-  beendet_am    timestamptz,
-  beendet_von   uuid references public.personen (id) on delete set null,
-  angelegt_am   timestamptz not null default now(),
-  angelegt_von  uuid references public.personen (id) on delete set null,
-  constraint vertretungen_nicht_selbst check (vertretene_id <> vertreter_id)
-);
-
-comment on table public.vertretungen is
-  'Elternteil handelt für ein Kind. Gültig, solange beendet_am leer ist und heute vor gueltig_bis liegt. Anlegen und Wechseln kommen in Paket 2.';
-comment on column public.vertretungen.gueltig_bis is
-  '18. Geburtstag der vertretenen Person, erster Tag ohne Vertretung. Der Trigger personen_vertretung_nachfuehren folgt dem Geburtsdatum.';
-
--- Je vertretener Person höchstens eine nicht beendete Vertretung.
-create unique index vertretungen_eine_je_person on public.vertretungen (vertretene_id) where beendet_am is null;
-create index vertretungen_vertreter_idx on public.vertretungen (vertreter_id);
-create index vertretungen_beendet_von_idx on public.vertretungen (beendet_von);
-create index vertretungen_angelegt_von_idx on public.vertretungen (angelegt_von);
-
-create trigger vertretungen_protokollieren
-  after insert or update or delete on public.vertretungen
-  for each row execute function private.protokollieren('vertretene_id', '', 'vertreter_id,gueltig_bis');
-
-alter table public.vertretungen enable row level security;
-
-/**
- * Führt gueltig_bis offener Vertretungen nach, wenn sich das Geburtsdatum der
- * vertretenen Person ändert. Ohne Geburtsdatum bleibt der bisherige Wert.
- * Ein späteres Geburtsdatum verlängert die Vertretung auch. Das ist gewollt
- * (Entscheidung Lucas, 08.12.2026): Die Kontrolle ist die Meldung an alle
- * mit vollen Rechten aus person_aendern.
- */
-create function private.vertretung_nachfuehren()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  if new.geburtsdatum is not null then
-    update public.vertretungen v
-       set gueltig_bis = (new.geburtsdatum + interval '18 years')::date
-     where v.vertretene_id = new.id
-       and v.beendet_am is null
-       and v.gueltig_bis is distinct from (new.geburtsdatum + interval '18 years')::date;
-  end if;
-  return null;
-end;
-$$;
-
-revoke execute on function private.vertretung_nachfuehren() from public, anon, authenticated;
-
-create trigger personen_vertretung_nachfuehren
-  after update of geburtsdatum on public.personen
-  for each row
-  when (old.geburtsdatum is distinct from new.geburtsdatum)
-  execute function private.vertretung_nachfuehren();
 
 -- ---------------------------------------------------------------------------
 -- Hilfsfunktionen zu Personen

@@ -77,7 +77,7 @@ export function ForderungsTabelle({
     const s = suche.trim().toLowerCase();
     return forderungen
       .filter((f) => (!art || f.art === art) && (!standFilter || f.stand === standFilter) && (!zeitraum || jahrVon(f) === zeitraum))
-      .filter((f) => !s || `${f.person} ${f.zahler} ${f.bezeichnung}`.toLowerCase().includes(s))
+      .filter((f) => !s || `${f.person} ${f.bezeichnung}`.toLowerCase().includes(s))
       .sort((a, b) => (RANG[a.stand] ?? 9) - (RANG[b.stand] ?? 9) || b.faellig_ab.localeCompare(a.faellig_ab));
   }, [forderungen, suche, art, standFilter, zeitraum]);
   const auswahl = forderungen.find((f) => f.id === gewaehlt) ?? null;
@@ -95,9 +95,9 @@ export function ForderungsTabelle({
   }
 
   function csv(zeilenAuswahl: ForderungUebersichtZeile[] = sichtbar) {
-    const zeilen = [["Person", "Zahler", "Wofür", "Art", "Fällig ab", "Betrag", "Stand", "Mandat"]].concat(
+    const zeilen = [["Person", "Wofür", "Art", "Fällig ab", "Betrag", "Stand", "Mandat"]].concat(
       zeilenAuswahl.map((f) => [
-        f.person, f.zahler, f.bezeichnung, artText(f.art), f.faellig_ab,
+        f.person, f.bezeichnung, artText(f.art), f.faellig_ab,
         formatCentsZahl(f.betrag_cent), stand(f.stand).bezeichnung, f.hat_mandat ? "ja" : "nein",
       ]),
     );
@@ -184,7 +184,7 @@ export function ForderungsTabelle({
                         <b>{f.person}</b>
                       </button>
                       <small className={f.hat_mandat ? undefined : "ohne"}>
-                        {f.zahlt ? `zahlt ${f.zahlt} · ` : ""}{f.hat_mandat ? "Mandat gültig" : "kein Mandat"}
+                        {f.hat_mandat ? "Mandat gültig" : "kein Mandat"}
                       </small>
                     </td>
                     <td>
@@ -230,7 +230,7 @@ function verlaufZeile(v: ForderungVerlaufEintrag): { titel: string; text: string
       const l = beschriftung(LASTSCHRIFTSTAND, v.stand ?? "");
       return {
         titel: `Lastschrift · ${l.bezeichnung}`,
-        text: [v.einzugstag ? `Abbuchung ${isoDateLabel(v.einzugstag)}` : null, v.zahler ? `von ${v.zahler}` : null, v.gilt === false ? "nicht mehr dabei" : null]
+        text: [v.einzugstag ? `Abbuchung ${isoDateLabel(v.einzugstag)}` : null, v.gilt === false ? "nicht mehr dabei" : null]
           .filter(Boolean).join(" · "),
         ton: l.ton === "gruen" ? "gruen" : l.ton === "rot" ? "rot" : "grau",
       };
@@ -321,7 +321,6 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
       <p className="fz-betrag tnum">{formatCents(f.betrag_cent)}</p>
       <p className="fz-wofuer">
         {f.bezeichnung} · <Link href={`/admin/mitglieder/${f.person_id}`}>{f.person}</Link>
-        {f.zahler_id !== f.person_id && <> · zahlt <Link href={`/admin/mitglieder/${f.zahler_id}`}>{f.zahler}</Link></>}
       </p>
 
       {akteFehler ? (

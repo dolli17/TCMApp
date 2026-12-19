@@ -33,7 +33,6 @@ import {
   antragsLink,
   antragsmailHtml,
   antragsmailText,
-  weitereVornamen,
 } from "./antragsmail.ts";
 // Symlink auf packages/core/src/brevo.ts, dort unter Test.
 import { beiBrevoSenden, type Mail } from "./brevo.ts";
@@ -132,14 +131,12 @@ Deno.serve(async (req) => {
 
   // 2.: Senden.
   const link = antragsLink(SITE_URL, eingang.token);
-  // Die Datenbank hat dieselben Daten eben angenommen; die Namen sind geprüft.
-  const weitere = weitereVornamen(koerper.daten);
   try {
     await senden({
       to: eingang.email,
       subject: ANTRAG_BETREFF,
-      html: antragsmailHtml(eingang.vorname, link, weitere),
-      text: antragsmailText(eingang.vorname, link, weitere),
+      html: antragsmailHtml(eingang.vorname, link),
+      text: antragsmailText(eingang.vorname, link),
     });
   } catch (fehler) {
     // 3.: Zurücknehmen, damit der nächste Versuch sofort wieder mailt.

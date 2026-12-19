@@ -1,14 +1,14 @@
 {
-  "id": "4f9963c7-e041-48a4-bcc4-1285451b288f",
+  "id": "d5e465c4-d747-4304-a3ad-b159ebdcde89",
   "arten": [
     "sonstiges"
   ],
   "stand": "abgeschlossen",
   "anzahl": 2,
-  "datei_pfad": "seed/4f9963c7-e041-48a4-bcc4-1285451b288f.xml",
-  "einzugstag": "2026-11-18",
+  "datei_pfad": "seed/d5e465c4-d747-4304-a3ad-b159ebdcde89.xml",
+  "einzugstag": "2026-11-27",
   "summe_cent": 5000,
-  "angelegt_am": "2026-12-09T18:45:25.94564+00:00",
+  "angelegt_am": "2026-12-18T17:48:21.725387+00:00",
   "automatisch": false,
   "bezeichnung": "Umlage Platzpflege",
   "angelegt_von": null,
@@ -17,46 +17,40 @@
   "glaeubiger_id": null,
   "lastschriften": [
     {
-      "id": "6524d61a-97b0-42d0-8f1a-b6a9f2455720",
+      "id": "25850082-3dd3-40d0-b99c-72989d87a8a0",
+      "name": "Anna Aufschlag",
       "arten": [
         "sonstiges"
       ],
       "stand": "eingezogen",
-      "zahler": "Anna Aufschlag",
-      "kennung": "TCM-4F9963C7E041-6524D61A97B0",
-      "personen": [
-        "Anna Aufschlag"
-      ],
+      "kennung": "TCM-D5E465C4D747-258500823DD3",
+      "person_id": "00000000-0000-4000-a000-000000000004",
       "rueckgabe": null,
-      "zahler_id": "00000000-0000-4000-a000-000000000004",
       "betrag_cent": 2500,
       "mandatsreferenz": "TCM-2026-00004"
     },
     {
-      "id": "55a0abe1-202f-429f-8633-3fdd46f0f16a",
+      "id": "a84e8bc3-07a4-417c-8e09-e3b73d225524",
+      "name": "Bernd Block",
       "arten": [
         "sonstiges"
       ],
       "stand": "zurueckgegeben",
-      "zahler": "Bernd Block",
-      "kennung": "TCM-4F9963C7E041-55A0ABE1202F",
-      "personen": [
-        "Bernd Block"
-      ],
+      "kennung": "TCM-D5E465C4D747-A84E8BC307A4",
+      "person_id": "00000000-0000-4000-a000-000000000005",
       "rueckgabe": {
-        "id": "aac9c905-6b33-4738-9291-953a78909623",
-        "datum": "2026-11-21",
+        "id": "05d1e30c-4959-42c4-9c45-8dd986709b66",
+        "datum": "2026-11-30",
         "folge": "erneut",
         "grund": "MD06 Rückgabe auf Verlangen des Zahlers",
         "aufloesung": null,
         "bankgebuehr_cent": 350
       },
-      "zahler_id": "00000000-0000-4000-a000-000000000005",
       "betrag_cent": 2500,
       "mandatsreferenz": "TCM-2026-00005"
     }
   ],
   "abgebrochen_am": null,
-  "eingereicht_am": "2026-11-15",
-  "abgeschlossen_am": "2026-12-09T18:45:25.94564+00:00"
+  "eingereicht_am": "2026-11-24",
+  "abgeschlossen_am": "2026-12-18T17:48:21.725387+00:00"
 }

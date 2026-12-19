@@ -28,8 +28,6 @@ Was die Funktionen bedeuten, steht im Kommentar über der jeweiligen Funktion in
 
 - **`courtStatusAt.json`** deckt den Typ `CourtStatusKind` ab: jede Art (`frei`, `eigen`, `sucht`, `belegt`, `serie`, `gesperrt`, `knapp`, `vorbei`, `schluss`, `vorlauf`) kommt mit ihrem Text vor. `freeSlotsOfDay` benutzt dieselbe Funktion je Platz.
 - **`CHARGE_KIND_LABEL.json`** deckt den Typ `ChargeKind` ab: jede Forderungsart mit ihrer Bezeichnung, in der Reihenfolge von `CHARGE_KINDS`.
-- **`buchenFuer.json`** deckt die Funktionen für „Buchen für“ aus `ich.ts` ab (Handeln ohne Umschalter). `input` ist `{ ich, personId, bucherId, spielerIds }`, `output` ist `{ buchbarePersonen, vorbelegtePerson, kopfFuer, fuerText, kreisBezug, kreisSicht }`: die Ids der Personen, für die man buchen kann (handelbar und Mitglied, die eigene zuerst), die Id der vorgewählten Person (oder `null`), die Kopfzeilen für `personId` (`null`, wenn man für diese Person nicht handeln darf; kein Rückfall auf die eigene Person), die Beschriftung jeder buchbaren Person („Ich“ oder der Vorname) und welche vertretene Person an einer Belegung mit `bucherId` und `spielerIds` beteiligt ist (`{ personId, vorname, rolle }` mit `rolle` `bucht` oder `spielt`, sonst `null`). `kreisSicht` ist `{ istEigene, binDabei, fuer }`: wie die Belegung im Plan erscheint, wenn Spiele vertretener Personen wie eigene gelten, und für wen man an ihr handelt (`fuer` `{ personId, vorname }`, `null` für die eigene Person; die eigene Rolle geht vor).
-- **`umschalter.json`** deckt die Funktionen des Umschalters aus `ich.ts` für dieselbe Eingabe ab. `input` ist `{ ich, personId }` (`ich` wie die Antwort von `public.ich()`), `output` ist `{ handelbarePersonen, gewaehltePerson, handelnKopf, umschalterText, abrechnungsPersonen, abrechnungKopf }`: die Ids der handelbaren Personen, die Id der gewählten Person (oder `null`), die Kopfzeilen und die Beschriftung jeder handelbaren Person in derselben Reihenfolge, dazu die Ids der Personen, deren Abrechnung man sieht (mit den Zahler-Personen), und die Kopfzeilen für Aufrufe, die die Abrechnung lesen (`mein_beitrag`, `meine_forderungen`).
 
 ## Bereiche und Dateien
 
@@ -37,9 +35,9 @@ Was die Funktionen bedeuten, steht im Kommentar über der jeweiligen Funktion in
 |---|---|
 | `geld` | `CHARGE_KIND_LABEL`, `formatCents` |
 | `getraenke` | `basketAfterBatch`, `basketReminder`, `basketSummary`, `canVoidSelf`, `changeBasket`, `drinkBatchReport`, `entnahmeStornoHinweis` |
-| `grundlage` | `buchenFuer`, `sichererWeiterPfad`, `translateDbError`, `umschalter`, `zugangsGrund` |
-| `konto` | `arbeitsdienstText`, `laufendeEinzuegeText`, `mandatAktion`, `mandatHinweis`, `mandatZeile`, `merkmalBeschreibung`, `onboardingSchritte`, `wartetAufElternteil`, `zahlerWechselText` |
-| `plaetze` | `blockingLabel`, `bookingActions`, `canStartAt`, `checkPlayers`, `courtStatusAt`, `eventFuerText`, `freeCourtsNow`, `freeGaps`, `freeSlotsOfDay`, `missingPlayers`, `namenVerborgen`, `occupancyKind`, `occupancyLabel`, `offenesSpielText`, `otherPlayersLabel`, `startInGap`, `sumOpenDrinks`, `termineImKreis`, `terminNamen`, `umsetzZiele`, `upcomingBookings` |
+| `grundlage` | `sichererWeiterPfad`, `translateDbError`, `zugangsGrund` |
+| `konto` | `arbeitsdienstText`, `laufendeEinzuegeText`, `mandatAktion`, `mandatHinweis`, `mandatZeile`, `merkmalBeschreibung`, `onboardingSchritte` |
+| `plaetze` | `blockingLabel`, `bookingActions`, `canStartAt`, `checkPlayers`, `courtStatusAt`, `freeCourtsNow`, `freeGaps`, `freeSlotsOfDay`, `missingPlayers`, `namenVerborgen`, `occupancyKind`, `occupancyLabel`, `offenesSpielText`, `otherPlayersLabel`, `startInGap`, `sumOpenDrinks`, `umsetzZiele`, `upcomingBookings` |
 | `veranstaltungen` | `eventAbmeldbar`, `eventAbmeldenKnopf`, `eventAenderbar`, `eventAnmeldenKnopf`, `eventBelegungText`, `eventGebuehrHinweis`, `eventLangeZeit`, `eventMonatsGruppen`, `eventNurWarteliste`, `eventPersonenText`, `eventStatusMarke`, `eventWartelisteText`, `eventZeitText` |
 | `versand` | `benachrichtigungTitel`, `notificationSymbol`, `notificationZiel`, `pushMeldung` |
 | `zeit` | `berlinTime`, `dayLabel`, `dayTag`, `minutesOf`, `minutesToTime`, `timeToMinutes` |

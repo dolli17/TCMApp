@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { anmelden, NUTZER, PASSWORT, ZAHLERIN } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, EINZUG_PERSON } from "./hilfen";
 import { forderungAnlegen } from "./verwaltung-hilfen";
 
 /**
@@ -13,12 +13,12 @@ import { forderungAnlegen } from "./verwaltung-hilfen";
  * ganzen Weg: Forderung anlegen, Einzug ankündigen, Datei erzeugen, über den
  * Knopf herunterladen und die XML gegen drei unabhängige Quellen halten - die
  * Rückfrage in der Oberfläche, die Lastschriften des Einzugs in der Datenbank
- * (einzug()) und die festen Testdaten der Zahlerin aus supabase/seed.sql.
+ * (einzug()) und die festen Testdaten von Vera aus supabase/seed.sql.
  *
- * Im Einzug können neben der Zahlerin weitere offene Forderungen der Art
+ * Im Einzug können neben Vera weitere offene Forderungen der Art
  * „Sonstiges“ landen (andere Tests lassen welche liegen). Deshalb vergleicht
  * der Test Anzahl und Summe mit Oberfläche und Datenbank, nicht mit festen
- * Zahlen; die Zeile der Zahlerin prüft er wörtlich.
+ * Zahlen; Veras Zeile prüft er wörtlich.
  */
 
 /**
@@ -31,7 +31,7 @@ function seedIban(nr: number): string {
   const pruef = 98 - Number(BigInt(`${bban}131400`) % 97n);
   return `DE${String(pruef).padStart(2, "0")}${bban}`;
 }
-const ZAHLERIN_BANK = { iban: seedIban(1), sequenz: "RCUR" };
+const EINZUG_BANK = { iban: seedIban(1), sequenz: "RCUR" };
 
 /** Die Kasse als Admin, für Einstellungen und den Blick auf die Posten. */
 async function alsAdmin() {
@@ -146,7 +146,7 @@ test.describe("SEPA-Datei", () => {
     // Eine eigene Forderung mit einem Betrag, den sonst niemand hat.
     const beschreibung = `ZZTest SEPA-Datei ${Date.now().toString().slice(-6)}`;
     await anmelden(page, NUTZER.admin);
-    await forderungAnlegen(page, { mitglied: ZAHLERIN, art: "sonstiges", betrag: "23,45", beschreibung });
+    await forderungAnlegen(page, { mitglied: EINZUG_PERSON, art: "sonstiges", betrag: "23,45", beschreibung });
 
     // Einzug: nur „Sonstiges“ wählen, Tag merken, Rückfrage mit Anzahl und Summe lesen
     await page.goto("/admin/finanzen/einzuege/neu");
@@ -211,7 +211,7 @@ test.describe("SEPA-Datei", () => {
     const { data: einzug, error: einzugFehler } = await supabase.rpc("einzug", { p_id: laufId });
     expect(einzugFehler).toBeNull();
     const lastschriften = ((einzug as { lastschriften?: unknown[] } | null)?.lastschriften ?? []) as {
-      kennung: string; betrag_cent: number; mandatsreferenz: string; stand: string; zahler: string;
+      kennung: string; betrag_cent: number; mandatsreferenz: string; stand: string; name: string;
     }[];
     const geplant = lastschriften.filter((l) => l.stand !== "verworfen");
     expect(geplant).toHaveLength(zeilen.length);
@@ -239,11 +239,11 @@ test.describe("SEPA-Datei", () => {
       expect(b.glaeubigerId).toBe(glaeubigerId);
     }
 
-    // Die Zeile der Zahlerin: Bankverbindung aus dem Seed. Im Betrag stecken
+    // Veras Zeile: Bankverbindung aus dem Seed. Im Betrag stecken
     // auch ihre übrigen offenen Forderungen dieser Art, deshalb mindestens 23,45.
-    const eigene = zeilen.filter((t) => t.name === ZAHLERIN);
+    const eigene = zeilen.filter((t) => t.name === EINZUG_PERSON);
     expect(eigene).toHaveLength(1);
-    expect(eigene[0]).toMatchObject({ waehrung: "EUR", iban: ZAHLERIN_BANK.iban, sequenz: ZAHLERIN_BANK.sequenz });
+    expect(eigene[0]).toMatchObject({ waehrung: "EUR", iban: EINZUG_BANK.iban, sequenz: EINZUG_BANK.sequenz });
     expect(betragZuCent(eigene[0]!.betrag)).toBeGreaterThanOrEqual(2345);
     const ihre = geplant.find((l) => l.kennung === eigene[0]!.endToEnd);
     expect(eigene[0]!.mandat).toBe(ihre?.mandatsreferenz);
@@ -252,7 +252,7 @@ test.describe("SEPA-Datei", () => {
     const fremd = await playwright.request.newContext({ baseURL: test.info().project.use.baseURL });
     const ohneAnmeldung = await fremd.get(`/admin/finanzen/einzuege/${laufId}/datei`, { maxRedirects: 0 });
     expect(ohneAnmeldung.status()).not.toBe(200);
-    expect(await ohneAnmeldung.text()).not.toContain(ZAHLERIN_BANK.iban);
+    expect(await ohneAnmeldung.text()).not.toContain(EINZUG_BANK.iban);
     await fremd.dispose();
   });
 });

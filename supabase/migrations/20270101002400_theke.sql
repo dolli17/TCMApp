@@ -366,15 +366,11 @@ begin
         v_fenster using errcode = 'check_violation';
     end if;
   elsif private.hat_volle_rechte() then
-    v_fremd := v_e.person_id is distinct from v_ich and not private.darf_handeln_fuer(v_e.person_id);
+    v_fremd := v_e.person_id is distinct from v_ich;
     if v_fremd and v_grund is null then
       raise exception 'Bitte einen Grund angeben.' using errcode = 'invalid_parameter_value';
     end if;
-  elsif v_ich is not null and v_e.person_id = private.betroffene_person() then
-    if not private.darf_selbst('getraenke') then
-      raise exception 'Getränke bucht für dich dein Elternteil.'
-        using errcode = 'insufficient_privilege';
-    end if;
+  elsif v_e.person_id = v_ich then
     if v_fenster = 0 or v_e.angelegt_am < now() - make_interval(mins => v_fenster) then
       raise exception
         'Eigene Buchungen können nur innerhalb von % Minuten zurückgenommen werden. Bitte beim Vorstand melden.',
@@ -433,7 +429,7 @@ begin
   end if;
   if not exists (select 1 from public.forderungen f
                   where f.id = p_forderung
-                    and (private.hat_volle_rechte() or private.sieht_abrechnung_von(f.person_id))) then
+                    and (private.hat_volle_rechte() or f.person_id = private.handelnde_person())) then
     raise exception 'Diese Forderung gibt es nicht.' using errcode = 'no_data_found';
   end if;
   return query

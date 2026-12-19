@@ -15,9 +15,8 @@
 --                 mein_beitrag
 --   Antrag        antrag_optionen (auch unangemeldet); ersetzt per
 --                 create or replace: private.antragsperson_pruefen (prüft die
---                 gewünschte Beitragsart für antrag_beginnen und
---                 antrag_aus_konto) und public.antragsperson_annehmen (legt
---                 die erste Zuordnung an)
+--                 gewünschte Beitragsart für antrag_beginnen) und
+--                 public.antragsperson_annehmen (legt die erste Zuordnung an)
 --
 -- Erweiterungsstellen für Paket 4:
 --   private.forderung_bezahlt     liefert in Paket 3 immer false. Paket 4
@@ -269,11 +268,11 @@ create table public.forderungen (
 );
 
 comment on table public.forderungen is
-  'Was eine Person schuldet. Kein Stand und kein Zahler: Der Stand wird in Paket 4 aus Zahlungen und Lastschriften berechnet, der Zahler ist private.zahler_von(person_id) zum Zeitpunkt des Einzugs.';
+  'Was eine Person schuldet. Kein Stand: Er wird in Paket 4 aus Zahlungen und Lastschriften berechnet. Die Person zahlt selbst.';
 comment on column public.forderungen.zeitraum is 'Beim Beitrag das Jahr, etwa 2027.';
 comment on column public.forderungen.beitragszuordnung_id is 'Herkunft einer Beitragsforderung.';
 comment on column public.forderungen.storno_grund is
-  'Auskunft an das Mitglied: Person und Zahler lesen den Grund mit. Kein interner Vermerk.';
+  'Auskunft an das Mitglied: Die Person liest den Grund mit. Kein interner Vermerk.';
 
 -- Je Zuordnung und Jahr eine Beitragsforderung, solange sie nicht storniert
 -- ist. Das trägt die Wiederholbarkeit des Laufs.
@@ -405,57 +404,6 @@ as $$
   where z.mitgliedschaft_id = p_mitgliedschaft
     and z.gueltig_ab <= p_tag
     and (z.gueltig_bis is null or z.gueltig_bis >= p_tag);
-$$;
-
-/**
- * Sieht die handelnde Person die Abrechnung der Person dieser
- * Mitgliedschaft? Für die Policy auf beitragszuordnungen: Der Zahler eines
- * volljährigen Kindes sieht dessen Mitgliedschaft nicht, über RLS käme die
- * Policy also nicht an die Person.
- */
-create function private.sieht_abrechnung_der_mitgliedschaft(p_mitgliedschaft uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select coalesce((select private.sieht_abrechnung_von(m.person_id)
-                     from public.mitgliedschaften m where m.id = p_mitgliedschaft), false);
-$$;
-
-/**
- * Für wen eine Abrechnung gelesen wird (mein_beitrag, später
- * meine_forderungen). Wie betroffene_person(), nur darf der Kopf
- * x-tcm-person auch eine Person nennen, für die die handelnde Person zahlt
- * (sieht_abrechnung_von). Kein stiller Rückfall auf die eigene Person.
- */
-create function private.abrechnung_fuer()
-returns uuid
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-declare
-  v_kopf text := nullif(current_setting('request.headers', true), '')::jsonb ->> 'x-tcm-person';
-  v_person uuid;
-begin
-  if v_kopf is null then
-    return private.handelnde_person();
-  end if;
-
-  begin
-    v_person := v_kopf::uuid;
-  exception when invalid_text_representation then
-    raise exception 'Für diese Person darfst du nicht handeln.' using errcode = 'insufficient_privilege';
-  end;
-
-  if not private.sieht_abrechnung_von(v_person) then
-    raise exception 'Für diese Person darfst du nicht handeln.' using errcode = 'insufficient_privilege';
-  end if;
-  return v_person;
-end;
 $$;
 
 /** Prüft, dass ein Wert einer jsonb-Eingabe eine ganze Zahl oder null ist, und liefert sie. */
@@ -1253,10 +1201,9 @@ end;
 $$;
 
 /**
- * Der Beitrag der betroffenen Person: laufende Beitragsart, Betrag des
+ * Der Beitrag der handelnden Person: laufende Beitragsart, Betrag des
  * Jahres, die nächste Zuordnung, falls eine geplant ist, und der Partner der
- * Beitragsgemeinschaft (nur der Name). Auch für den Zahler (Kopf
- * x-tcm-person, private.abrechnung_fuer).
+ * Beitragsgemeinschaft (nur der Name).
  */
 create function public.mein_beitrag()
 returns jsonb
@@ -1266,7 +1213,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.abrechnung_fuer();
+  v_person uuid := private.handelnde_person();
   v_heute  date := private.heute();
   v_m      public.mitgliedschaften;
   v_tag    date;
@@ -1354,13 +1301,13 @@ as $$
 $$;
 
 /**
- * Regeln 4, 6 (Format) und 7 für eine neue Person des Antrags (Paket 2), dazu
- * in Paket 3: Die gewünschte Beitragsart ist aktiv und im Antrag wählbar
- * (Spezifikation Paket 3, 4.3). antrag_beginnen und antrag_aus_konto prüfen
- * jede neue Person hier; deshalb wird diese Funktion ersetzt und nicht die
- * beiden RPCs. Sonst unverändert aus 20270101000600_antrag.sql.
+ * Prüft die bereinigte Person des Antrags (Paket 2), dazu in Paket 3: Die
+ * gewünschte Beitragsart ist aktiv und im Antrag wählbar (Spezifikation
+ * Paket 3, 4.3). antrag_beginnen prüft die Person hier; deshalb wird diese
+ * Funktion ersetzt und nicht die RPC. Sonst unverändert aus
+ * 20270101000600_antrag.sql.
  */
-create or replace function private.antragsperson_pruefen(p_p jsonb, p_praefix text)
+create or replace function private.antragsperson_pruefen(p_p jsonb)
 returns jsonb
 language plpgsql
 stable
@@ -1372,69 +1319,69 @@ declare
   v_anrede public.anrede;
 begin
   if p_p ->> 'vorname' is null or p_p ->> 'nachname' is null then
-    perform private.antrag_fehler(p_praefix, 'Bitte Vor- und Nachnamen angeben.');
+    raise exception 'Bitte Vor- und Nachnamen angeben.' using errcode = 'invalid_parameter_value';
   end if;
   if char_length(p_p ->> 'vorname') > 100 or char_length(p_p ->> 'nachname') > 100 then
-    perform private.antrag_fehler(p_praefix, 'Vor- und Nachname dürfen höchstens 100 Zeichen lang sein.');
+    raise exception 'Vor- und Nachname dürfen höchstens 100 Zeichen lang sein.' using errcode = 'invalid_parameter_value';
   end if;
 
   if p_p ->> 'geburtsdatum' is null then
-    perform private.antrag_fehler(p_praefix, 'Bitte das Geburtsdatum angeben.');
+    raise exception 'Bitte das Geburtsdatum angeben.' using errcode = 'invalid_parameter_value';
   end if;
   begin
     v_geburt := (p_p ->> 'geburtsdatum')::date;
   exception when invalid_datetime_format or datetime_field_overflow then
-    perform private.antrag_fehler(p_praefix, 'Bitte ein gültiges Geburtsdatum angeben.');
+    raise exception 'Bitte ein gültiges Geburtsdatum angeben.' using errcode = 'invalid_parameter_value';
   end;
   if v_geburt > private.heute() then
-    perform private.antrag_fehler(p_praefix, 'Das Geburtsdatum liegt in der Zukunft.');
+    raise exception 'Das Geburtsdatum liegt in der Zukunft.' using errcode = 'invalid_parameter_value';
   end if;
   if v_geburt < (private.heute() - interval '120 years')::date then
-    perform private.antrag_fehler(p_praefix, 'Bitte ein gültiges Geburtsdatum angeben.');
+    raise exception 'Bitte ein gültiges Geburtsdatum angeben.' using errcode = 'invalid_parameter_value';
   end if;
 
   begin
     v_geschlecht := (p_p ->> 'geschlecht')::public.geschlecht;
     v_anrede := (p_p ->> 'anrede')::public.anrede;
   exception when invalid_text_representation then
-    perform private.antrag_fehler(p_praefix, 'Geschlecht oder Anrede haben einen unbekannten Wert.');
+    raise exception 'Geschlecht oder Anrede haben einen unbekannten Wert.' using errcode = 'invalid_parameter_value';
   end;
   if v_geschlecht is null then
-    perform private.antrag_fehler(p_praefix, 'Bitte noch angeben: Geschlecht.');
+    raise exception 'Bitte noch angeben: Geschlecht.' using errcode = 'invalid_parameter_value';
   end if;
 
   if char_length(p_p ->> 'titel') > 100 then
-    perform private.antrag_fehler(p_praefix, 'Der Titel darf höchstens 100 Zeichen lang sein.');
+    raise exception 'Der Titel darf höchstens 100 Zeichen lang sein.' using errcode = 'invalid_parameter_value';
   end if;
   if char_length(p_p ->> 'telefon') > 50 or char_length(p_p ->> 'mobil') > 50 then
-    perform private.antrag_fehler(p_praefix, 'Telefon und Mobil dürfen höchstens 50 Zeichen lang sein.');
+    raise exception 'Telefon und Mobil dürfen höchstens 50 Zeichen lang sein.' using errcode = 'invalid_parameter_value';
   end if;
   if char_length(p_p ->> 'strasse') > 200 or char_length(p_p ->> 'plz') > 20
      or char_length(p_p ->> 'ort') > 200 or char_length(p_p ->> 'land') > 100 then
-    perform private.antrag_fehler(p_praefix, 'Die Adresse ist zu lang.');
+    raise exception 'Die Adresse ist zu lang.' using errcode = 'invalid_parameter_value';
   end if;
 
   if p_p ->> 'email' is not null
      and (p_p ->> 'email' !~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
           or char_length(p_p ->> 'email') > 254) then
-    perform private.antrag_fehler(p_praefix, 'Bitte eine gültige E-Mail-Adresse angeben.');
+    raise exception 'Bitte eine gültige E-Mail-Adresse angeben.' using errcode = 'invalid_parameter_value';
   end if;
 
   if (p_p ->> 'gewuenschte_beitragsart_id') is not null then
     begin
       perform (p_p ->> 'gewuenschte_beitragsart_id')::uuid;
     exception when invalid_text_representation then
-      perform private.antrag_fehler(p_praefix, 'Die gewünschte Beitragsart ist ungültig.');
+      raise exception 'Die gewünschte Beitragsart ist ungültig.' using errcode = 'invalid_parameter_value';
     end;
     -- Paket 3: nur eine aktive Art, die im Antrag wählbar ist.
     if not exists (select 1 from public.beitragsarten a
                     where a.id = (p_p ->> 'gewuenschte_beitragsart_id')::uuid
                       and a.aktiv and a.im_antrag) then
-      perform private.antrag_fehler(p_praefix, 'Diese Beitragsart lässt sich im Antrag nicht wählen.');
+      raise exception 'Diese Beitragsart lässt sich im Antrag nicht wählen.' using errcode = 'invalid_parameter_value';
     end if;
     -- Altersgrenze, gemessen an einem Beginn im laufenden Jahr.
     if private.zu_alt_fuer((p_p ->> 'gewuenschte_beitragsart_id')::uuid, v_geburt, private.heute()) then
-      perform private.antrag_fehler(p_praefix, 'Für diese Beitragsart ist die Person zu alt.');
+      raise exception 'Für diese Beitragsart ist die Person zu alt.' using errcode = 'invalid_parameter_value';
     end if;
   end if;
 
@@ -1443,7 +1390,7 @@ end;
 $$;
 
 /**
- * Nimmt eine Person des Antrags an (Paket 2, Spezifikation 4.4). Paket 3
+ * Nimmt den Antrag an seiner Person an (Paket 2, Spezifikation 4.4). Paket 3
  * ergänzt p_angaben.beitragsart_id (Vorgabe: die gewünschte Art; null: keine)
  * und legt mit der Mitgliedschaft die erste Zuordnung an, außer bei einer
  * Paar-Art (Spezifikation Paket 3, 4.3). Sonst unverändert aus
@@ -1453,11 +1400,12 @@ $$;
  * person_id (eine bestehende Person verwenden, etwa bei einer Dublette),
  * beitragsart_id.
  *
- * einladen: wer jetzt einen Zugang braucht und keinen hat. Den Zugang legt
- * die Edge Function an; die Datenbank lädt niemanden ein.
+ * einladen: Die Person hat eine E-Mail-Adresse und noch keinen Zugang, auch
+ * als Minderjährige. Den Zugang legt die Edge Function an; die Datenbank
+ * lädt niemanden ein.
  */
 create or replace function public.antragsperson_annehmen(p_id uuid, p_angaben jsonb default '{}'::jsonb)
-returns table (person_id uuid, mitgliedschaft_id uuid, nummer text, einladen uuid[])
+returns table (person_id uuid, mitgliedschaft_id uuid, nummer text, einladen boolean)
 language plpgsql
 security definer
 set search_path = ''
@@ -1466,20 +1414,15 @@ as $$
 declare
   v_ich      uuid;
   v_zeile    public.antragspersonen;
-  v_steller  public.antragspersonen;
   v_a        public.mitgliedsantraege;
   v_feld     text;
   v_angabe_person uuid;
   v_nummer   text;
   v_beginn   date;
-  v_steller_id uuid;
   v_person   uuid;
   v_p        public.personen;
   v_bestand  boolean := false;
   v_mitgl    uuid;
-  v_minder   boolean;
-  v_vertretung public.vertretungen;
-  v_einladen uuid[] := '{}';
   v_art      uuid;
   v_art_zeile public.beitragsarten;
 begin
@@ -1539,9 +1482,6 @@ begin
   v_a := private.antrag_fuer_entscheidung(v_zeile.antrag_id);
 
   select * into v_zeile from public.antragspersonen where id = p_id for update;
-  if not v_zeile.wird_mitglied then
-    raise exception 'Diese Person wird nicht Mitglied und wird nicht entschieden.' using errcode = 'check_violation';
-  end if;
   if v_zeile.stand <> 'neu' then
     raise exception 'Dieser Antrag wurde bereits bearbeitet.' using errcode = 'check_violation';
   end if;
@@ -1550,59 +1490,9 @@ begin
     raise exception 'Diese Zeile gehört schon zu einer anderen Person.' using errcode = 'check_violation';
   end if;
 
-  -- 1. Antragsteller als Person sicherstellen.
-  select * into v_steller from public.antragspersonen
-   where antrag_id = v_a.id and ist_antragsteller for update;
-
-  v_steller_id := v_a.antragsteller_id;
-  if v_steller_id is null then
-    if v_steller.id = v_zeile.id and v_angabe_person is not null then
-      v_steller_id := v_angabe_person;
-    else
-      select x.id into v_steller_id from public.personen x
-       where x.email = v_a.email and x.geloescht_am is null;
-    end if;
-
-    if v_steller_id is not null then
-      if exists (select 1 from public.personen x where x.id = v_steller_id and x.geloescht_am is not null) then
-        raise exception 'Ein gelöschtes Konto lässt sich nicht aufnehmen.' using errcode = 'check_violation';
-      end if;
-      -- Ein gesperrter Antragsteller würde sonst Vertreter und Zahler.
-      if exists (select 1 from public.personen x where x.id = v_steller_id and x.gesperrt_am is not null) then
-        raise exception 'Wer den Antrag stellt, ist gesperrt. Bitte zuerst die Sperre aufheben.'
-          using errcode = 'check_violation';
-      end if;
-      if v_steller.id = v_zeile.id then
-        v_bestand := true;
-      end if;
-    else
-      v_steller_id := private.person_aus_antrag(v_steller);
-    end if;
-
-    update public.mitgliedsantraege set antragsteller_id = v_steller_id where id = v_a.id;
-  end if;
-
-  -- Wer den Antrag stellt, wird bei Kindern Vertreter und Zahler.
-  if private.ist_minderjaehrig(v_steller_id) then
-    raise exception 'Wer den Antrag stellt, ist minderjährig und kann niemanden vertreten.'
-      using errcode = 'check_violation';
-  end if;
-
-  -- Die Zeile des Antragstellers: verknüpfen, und ohne eigene
-  -- Mitgliedschaft mit der ersten Annahme angenommen (2.6).
-  update public.antragspersonen ap
-     set person_id       = v_steller_id,
-         stand           = case when ap.wird_mitglied then ap.stand else 'angenommen' end,
-         entschieden_am  = case when ap.wird_mitglied then ap.entschieden_am else now() end,
-         entschieden_von = case when ap.wird_mitglied then ap.entschieden_von else v_ich end
-   where ap.id = v_steller.id
-     and (ap.person_id is null or (not ap.wird_mitglied and ap.stand = 'neu'));
-
-  if v_steller.id = v_zeile.id then
-    v_zeile.person_id := v_steller_id;
-  end if;
-
-  -- 2. Person der Zeile.
+  -- 1. Die Person: die der Zeile, die angegebene, sonst eine neue. Nie über
+  -- die Kontaktadresse des Antrags gesucht: Bei Minderjährigen ist das die
+  -- Adresse der Eltern und träfe deren Person.
   if v_zeile.person_id is not null then
     v_person := v_zeile.person_id;
     v_bestand := true;
@@ -1620,8 +1510,16 @@ begin
   if v_p.gesperrt_am is not null then
     raise exception 'Diese Person ist gesperrt. Bitte zuerst die Sperre aufheben.' using errcode = 'check_violation';
   end if;
+  -- Eine bestehende Person (etwa eine Dublette) kann laut ihrem Geburtsdatum
+  -- minderjährig sein, auch wenn der Antrag eine erwachsene nannte. Dann
+  -- gilt die Pflicht wie beim Antrag selbst.
+  if v_p.geburtsdatum is not null and not private.volljaehrig_am(v_p.geburtsdatum)
+     and v_zeile.erziehungsberechtigt_zugestimmt_am is null then
+    raise exception 'Diese Person ist minderjährig. Dem Antrag fehlt die Zustimmung einer erziehungsberechtigten Person.'
+      using errcode = 'check_violation';
+  end if;
 
-  -- 3. Mitgliedschaft.
+  -- 2. Mitgliedschaft.
   if private.hat_mitgliedschaft_ab_heute(v_person) then
     raise exception 'Diese Person hat bereits eine laufende Mitgliedschaft.' using errcode = 'check_violation';
   end if;
@@ -1642,29 +1540,6 @@ begin
       raise exception 'Die Mitgliedsnummer ist zu lang.' using errcode = 'invalid_parameter_value';
   end;
 
-  -- 4. Minderjährig am Tag der Annahme: Vertretung und Zahler, auch wenn
-  -- die Person am Beginn schon 18 ist (Entscheidung Lucas zu PR #216,
-  -- Frage 6). Die Vertretung endet regulär mit dem 18. Geburtstag.
-  v_minder := v_p.geburtsdatum is not null and not private.volljaehrig_am(v_p.geburtsdatum);
-  if v_minder and v_person <> v_steller_id then
-    select * into v_vertretung from public.vertretungen v
-     where v.vertretene_id = v_person and v.beendet_am is null and private.heute() < v.gueltig_bis;
-
-    if found and v_vertretung.vertreter_id <> v_steller_id then
-      raise exception 'Diese Person wird bereits von jemand anderem vertreten.' using errcode = 'check_violation';
-    end if;
-
-    if not found and private.heute() < (v_p.geburtsdatum + interval '18 years')::date then
-      -- Eine abgelaufene, nicht beendete Vertretung schließt der Index aus.
-      update public.vertretungen v set beendet_am = now(), beendet_von = v_ich
-       where v.vertretene_id = v_person and v.beendet_am is null;
-      insert into public.vertretungen (vertreter_id, vertretene_id, gueltig_bis, angelegt_von)
-      values (v_steller_id, v_person, (v_p.geburtsdatum + interval '18 years')::date, v_ich);
-    end if;
-
-    update public.mitgliedschaften m set zahler_id = v_steller_id where m.id = v_mitgl;
-  end if;
-
   -- Paket 3: erste Zuordnung ab dem Beginn. Bei einer Paar-Art keine; die
   -- Verwaltung bildet danach die Gemeinschaft. Ohne Art erscheint die
   -- Mitgliedschaft in der Vorschau unter "ohne Beitragsart".
@@ -1676,13 +1551,13 @@ begin
     values (v_mitgl, v_art, v_beginn, v_ich);
   end if;
 
-  -- 5. Bestehende Person: Onboarding neu öffnen, wenn etwas fehlt.
+  -- 3. Bestehende Person: Onboarding neu öffnen, wenn etwas fehlt.
   if v_bestand and v_p.onboarding_abgeschlossen_am is not null
      and exists (select 1 from private.onboarding_schritte(v_person) s where s.pflicht and not s.erledigt) then
     update public.personen x set onboarding_abgeschlossen_am = null where x.id = v_person;
   end if;
 
-  -- 6. Zeile entscheiden.
+  -- 4. Antrag entscheiden. Er gehört jetzt zu dieser Person.
   update public.antragspersonen ap set
     stand             = 'angenommen',
     entschieden_am    = now(),
@@ -1691,25 +1566,18 @@ begin
     mitgliedschaft_id = v_mitgl
   where ap.id = v_zeile.id;
 
-  -- 7. Wer einen Zugang braucht: der Antragsteller und jede erwachsene
-  -- Person, nie Kinder.
-  if exists (select 1 from public.personen x
-              where x.id = v_steller_id and x.auth_user_id is null and x.geloescht_am is null) then
-    v_einladen := v_einladen || v_steller_id;
-  end if;
-  if v_person <> v_steller_id and private.volljaehrig_am(v_p.geburtsdatum)
-     and v_p.auth_user_id is null then
-    v_einladen := v_einladen || v_person;
-  end if;
+  update public.mitgliedsantraege a set antragsteller_id = v_person
+   where a.id = v_a.id and a.antragsteller_id is null;
 
-  -- 8. Nachricht an den Antragsteller, wenn er schon einen Zugang hat.
-  if exists (select 1 from public.personen x where x.id = v_steller_id and x.auth_user_id is not null) then
+  -- 5. Nachricht an die Person, wenn sie schon einen Zugang hat.
+  if v_p.auth_user_id is not null then
     perform private.benachrichtigen(
-      v_steller_id, v_person, 'antrag_angenommen', 'Antrag angenommen',
-      format('Der Mitgliedsantrag für %s ist angenommen. Willkommen im Verein!', private.person_name(v_person)));
+      v_person, v_person, 'antrag_angenommen', 'Antrag angenommen',
+      'Dein Mitgliedsantrag ist angenommen. Willkommen im Verein!');
   end if;
 
-  return query select v_person, v_mitgl, v_nummer, v_einladen;
+  return query select v_person, v_mitgl, v_nummer,
+                      v_p.auth_user_id is null and v_p.email is not null;
 end;
 $$;
 
@@ -1736,7 +1604,7 @@ create policy beitragsstaffeln_lesen on public.beitragsstaffeln
   using ((select private.hat_volle_rechte())
          or exists (select 1 from public.beitragsarten a where a.id = beitragsart_id and a.aktiv));
 
--- beitragszuordnungen: wer für die Person handeln darf, ihr Zahler, volle Rechte.
+-- beitragszuordnungen: die Person selbst, volle Rechte.
 -- Ohne hinweis: Er ist ein interner Vermerk (Entscheidung von Lucas zu
 -- Frage 8). Die Verwaltung liest ihn über beitragszuordnungen().
 grant select (id, mitgliedschaft_id, beitragsart_id, gueltig_ab, gueltig_bis, berechnet_bis,
@@ -1744,7 +1612,9 @@ grant select (id, mitgliedschaft_id, beitragsart_id, gueltig_ab, gueltig_bis, be
   on public.beitragszuordnungen to authenticated;
 create policy beitragszuordnungen_lesen on public.beitragszuordnungen
   for select to authenticated
-  using ((select private.hat_volle_rechte()) or private.sieht_abrechnung_der_mitgliedschaft(mitgliedschaft_id));
+  using ((select private.hat_volle_rechte())
+         or mitgliedschaft_id in (select m.id from public.mitgliedschaften m
+                                  where m.person_id = (select private.handelnde_person())));
 
 -- beitragsgemeinschaften: volle Rechte. Die Mitglieder lesen ihren Partner
 -- über mein_beitrag.
@@ -1753,11 +1623,11 @@ create policy beitragsgemeinschaften_lesen on public.beitragsgemeinschaften
   for select to authenticated
   using ((select private.hat_volle_rechte()));
 
--- forderungen: wer die Abrechnung der Person sieht, und volle Rechte.
+-- forderungen: die Person selbst, volle Rechte.
 grant select on public.forderungen to authenticated;
 create policy forderungen_lesen on public.forderungen
   for select to authenticated
-  using ((select private.hat_volle_rechte()) or private.sieht_abrechnung_von(person_id));
+  using ((select private.hat_volle_rechte()) or person_id = (select private.handelnde_person()));
 
 -- ---------------------------------------------------------------------------
 -- Rechte an den Funktionen
@@ -1775,17 +1645,12 @@ revoke execute on function public.beitragszuordnungen(uuid) from public, anon, a
 revoke execute on function public.mein_beitrag() from public, anon, authenticated;
 revoke execute on function public.antrag_optionen() from public, anon, authenticated;
 
--- Was Policies aufrufen: aus Paket 1, dazu sieht_abrechnung_von (forderungen)
--- und sieht_abrechnung_der_mitgliedschaft (beitragszuordnungen).
+-- Was Policies aufrufen (aus Paket 1).
 grant execute on function private.heute() to authenticated;
 grant execute on function private.handelnde_person() to authenticated;
-grant execute on function private.betroffene_person() to authenticated;
-grant execute on function private.darf_handeln_fuer(uuid) to authenticated;
 grant execute on function private.ist_mitglied(uuid) to authenticated;
 grant execute on function private.hat_volle_rechte() to authenticated;
 grant execute on function private.ist_theke() to authenticated;
-grant execute on function private.sieht_abrechnung_von(uuid) to authenticated;
-grant execute on function private.sieht_abrechnung_der_mitgliedschaft(uuid) to authenticated;
 
 grant execute on function public.beitragsart_speichern(uuid, jsonb) to authenticated;
 grant execute on function public.beitragsart_aktiv_setzen(uuid, boolean) to authenticated;

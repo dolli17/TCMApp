@@ -826,7 +826,7 @@ $$;
 -- ---------------------------------------------------------------------------
 
 /**
- * Der Arbeitsdienst der betroffenen Person im Jahr (Vorgabe: das laufende).
+ * Der Arbeitsdienst der handelnden Person im Jahr (Vorgabe: das laufende).
  * Ist das Jahr abgerechnet, die eingefrorenen Werte; sonst Soll und Ist von
  * jetzt und der Betrag, der mit dem Stundensatz von jetzt entstünde.
  * Verlangt eine Anmeldung, keine Mitgliedschaft: Auch wer ausgetreten ist,
@@ -848,7 +848,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_ich  uuid := private.betroffene_person();
+  v_ich  uuid := private.handelnde_person();
   v_jahr integer := coalesce(p_jahr, private.dieses_jahr());
   v_a    public.arbeitsdienst_abrechnungen;
   v_soll numeric;
@@ -870,7 +870,7 @@ begin
 end;
 $$;
 
-/** Die Stunden der betroffenen Person, im Jahr oder (ohne Jahr) alle, neueste zuerst. */
+/** Die Stunden der handelnden Person, im Jahr oder (ohne Jahr) alle, neueste zuerst. */
 create function public.meine_arbeitsstunden(p_jahr integer default null)
 returns table (
   id               uuid,
@@ -885,7 +885,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_ich uuid := private.betroffene_person();
+  v_ich uuid := private.handelnde_person();
 begin
   if v_ich is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
@@ -1003,8 +1003,8 @@ grant execute on function public.beitragsarten_uebersicht(integer) to authentica
  * aus, holt private.veranstaltung_gebuehren_nachholen sie nach). Bestätigte Stunden
  * und vergangene Anmeldungen bleiben.
  *
- * Der Austritt sperrt nicht, löscht keine Anmeldung, widerruft kein Mandat
- * und beendet weder Vertretungen noch die Rolle als Zahler.
+ * Der Austritt sperrt nicht, löscht keine Anmeldung und widerruft kein
+ * Mandat.
  */
 create or replace function private.austritt_vollziehen(p_mitgliedschaft_id uuid)
 returns void
@@ -1146,26 +1146,16 @@ as $$
   select array_remove(array[
     case when private.hat_mitgliedschaft_ab_heute(p_person)
          then 'Die Mitgliedschaft läuft noch. Bitte zuerst kündigen.' end,
-    case when exists (select 1 from public.vertretungen v
-                       where v.vertreter_id = p_person and v.beendet_am is null
-                         and private.heute() < v.gueltig_bis)
-         then 'Du vertrittst noch jemanden.' end,
-    case when exists (select 1 from public.mitgliedschaften m
-                       where m.zahler_id = p_person and m.austritt_vollzogen_am is null)
-         then 'Du zahlst noch für jemanden.' end,
     case when exists (select 1 from public.mitgliedsantraege a
                        where a.antragsteller_id = p_person and a.offen)
          then 'Es ist noch ein Antrag offen.' end,
-    -- Paket 4: offene Forderungen der Person oder solche, die sie zahlt, auch
-    -- in einer laufenden Lastschrift. Dass sie Zahler einer laufenden oder
-    -- künftigen Mitgliedschaft ist, verhindert schon "Du zahlst noch für
-    -- jemanden." (nicht vollzogener Austritt schließt beides ein).
+    -- Paket 4: offene Forderungen der Person, auch in einer laufenden
+    -- Lastschrift.
     case when exists (select 1 from public.forderungen f
-                       where f.storniert_am is null
-                         and (f.person_id = p_person or private.forderung_zahler(f.id) = p_person)
+                       where f.storniert_am is null and f.person_id = p_person
                          and private.forderung_stand(f.id) in ('offen', 'ruecklaeufer', 'zur_klaerung', 'angekuendigt', 'im_einzug'))
            or exists (select 1 from public.lastschriften l
-                       where l.zahler_id = p_person and l.stand in ('geplant', 'eingereicht'))
+                       where l.person_id = p_person and l.stand in ('geplant', 'eingereicht'))
          then 'Es sind noch Forderungen offen.' end,
     -- Paket 6: Sonst entstünde später eine Forderung an eine anonymisierte
     -- Person.
@@ -1191,14 +1181,14 @@ create policy arbeitsdienst_regeln_lesen on public.arbeitsdienst_regeln
 grant select on public.arbeitsstunden to authenticated;
 create policy arbeitsstunden_lesen on public.arbeitsstunden
   for select to authenticated
-  using (person_id = (select private.betroffene_person())
+  using (person_id = (select private.handelnde_person())
          or (select private.hat_volle_rechte())
          or (select private.darf_plaetze()));
 
 grant select on public.arbeitsdienst_abrechnungen to authenticated;
 create policy arbeitsdienst_abrechnungen_lesen on public.arbeitsdienst_abrechnungen
   for select to authenticated
-  using (person_id = (select private.betroffene_person()) or (select private.hat_volle_rechte()));
+  using (person_id = (select private.handelnde_person()) or (select private.hat_volle_rechte()));
 
 -- ---------------------------------------------------------------------------
 -- Rechte an den Funktionen

@@ -10,10 +10,6 @@
 --        für Mitglieder, die bis zum Ende einer früheren Mitgliedschaft
 --        erteilt wurden, zählen nicht mehr (private.offene_rechtstexte,
 --        neu private.zustimmung_gilt_ab); rechtstexte_zustimmen erneuert sie.
---   S2   Kinderzugang pausieren: neu kinderzugang_pausieren(p_person_id, …)
---        für den Vertreter (und volle Rechte), mit derselben Logik wie
---        kind_zugang_pausieren (neu private.zugang_pausieren);
---        mein_profil liefert zugang_pausiert_am
 --   S3   personen_uebersicht: Filter ohne_mandat
 --   S4   neu forderungen_summen: Anzahl und Summe je Stand für Finanzen und
 --        Akte
@@ -23,9 +19,6 @@
 --        veranstaltung_speichern
 --   S6   neu zugang_versand_gescheitert: member-login setzt eingeladen_am
 --        zurück und hält den gescheiterten Versand im Protokoll fest
---   S7   mein_beitrag: zahler mit Stand des Mandats (neu private.zahler_angabe)
---   S8   mein_onboarding: kein Schritt mandat für vertretene oder
---        minderjährige Personen
 --   S9   getraenkekarte: storno_minuten
 --   S10  neu sperrungen_uebersicht, belegungsarten_uebersicht,
 --        arbeitsstunden_verwaltung; arbeitsdienst_uebersicht liefert
@@ -42,8 +35,6 @@
 -- Strenger als bisher, ohne alte Clients zu brechen:
 --   - S5 lehnt Stunden ab, die keine ganze Zahl ab 1 sind. Der Seed hat nur
 --     ganze Stunden; das Web nimmt im selben PR nur noch ganze Zahlen an.
---   - S8 nennt den Schritt mandat für Kinder nicht mehr; er war für sie nie
---     Pflicht (private.braucht_mandat).
 --   - S1: Wer nach einer Wiederaufnahme den Texten für Mitglieder erneut
 --     zustimmen muss, sieht sie im Onboarding.
 -- ===========================================================================
@@ -80,8 +71,7 @@ revoke execute on function private.zustimmung_gilt_ab(uuid) from public, anon, a
  *
  * Es gelten alle aktiven Texte mit gilt_fuer = 'alle', dazu die mit
  * 'mitglieder', wenn die Person eine laufende oder künftige Mitgliedschaft
- * hat. Offen ist ein Text ohne Zustimmung zur aktiven Fassung. Ab dem 18.
- * Geburtstag zählen nur Zustimmungen, die die Person selbst erteilt hat.
+ * hat. Offen ist ein Text ohne Zustimmung zur aktiven Fassung.
  * Sammel 2, S1: Bei Texten für Mitglieder zählen nur Zustimmungen nach dem
  * Ende einer früheren Mitgliedschaft (private.zustimmung_gilt_ab).
  */
@@ -102,7 +92,6 @@ as $$
       where z.person_id = p_person
         and z.code = r.code
         and z.fassung = r.fassung
-        and (private.ist_minderjaehrig(p_person) or z.erteilt_von = p_person)
         and (r.gilt_fuer = 'alle' or g.ab is null
              or (z.erteilt_am at time zone 'Europe/Berlin')::date > g.ab));
 $$;
@@ -110,7 +99,7 @@ $$;
 /**
  * Nimmt eine Person ohne laufende oder künftige Mitgliedschaft wieder auf:
  * eine neue Mitgliedschaft mit neuer Mitgliedsnummer, ab p_beginn, mit
- * Beitragsart und, wenn genannt, Zahler. Frühere Mitgliedschaften bleiben,
+ * Beitragsart. Frühere Mitgliedschaften bleiben,
  * wie sie sind. Das Onboarding ist danach wieder offen; Zustimmungen aus
  * der alten Mitgliedschaft zählen nicht (private.offene_rechtstexte). Das
  * Protokoll hält die neue Mitgliedschaft über den Trigger fest. Nur volle
@@ -122,8 +111,7 @@ $$;
 create function public.mitgliedschaft_anlegen(
   p_person_id      uuid,
   p_beginn         date,
-  p_beitragsart_id uuid,
-  p_zahler_id      uuid default null
+  p_beitragsart_id uuid
 )
 returns uuid
 language plpgsql
@@ -187,165 +175,14 @@ begin
     values (v_id, v_art.id, p_beginn, v_ich);
   end if;
 
-  -- Dieselben Regeln wie beim Ändern des Zahlers.
-  if p_zahler_id is not null then
-    perform public.zahler_setzen(v_id, p_zahler_id);
-  end if;
-
   update public.personen set onboarding_abgeschlossen_am = null where id = p_person_id;
 
   return v_id;
 end;
 $$;
 
-revoke execute on function public.mitgliedschaft_anlegen(uuid, date, uuid, uuid) from public, anon, authenticated;
-grant execute on function public.mitgliedschaft_anlegen(uuid, date, uuid, uuid) to authenticated;
-
--- ---------------------------------------------------------------------------
--- S2 Kinderzugang pausieren
--- ---------------------------------------------------------------------------
-
-/**
- * Pausiert den Zugang einer minderjährigen Person oder hebt die Pause auf.
- * Gemeinsam für kind_zugang_pausieren (Kopf) und kinderzugang_pausieren
- * (Kennung); die Rechte prüfen die beiden selbst.
- */
-create function private.zugang_pausieren(p_person uuid, p_pausiert boolean)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
-begin
-  if p_pausiert is null then
-    raise exception 'Es fehlt, ob pausiert werden soll.' using errcode = 'invalid_parameter_value';
-  end if;
-  if not exists (select 1 from public.personen p where p.id = p_person and p.geloescht_am is null) then
-    raise exception 'Diese Person gibt es nicht.' using errcode = 'no_data_found';
-  end if;
-  if not private.ist_minderjaehrig(p_person) then
-    raise exception 'Pausieren lässt sich nur der Zugang einer minderjährigen Person.'
-      using errcode = 'check_violation';
-  end if;
-
-  update public.personen p
-     set zugang_pausiert_am = case when p_pausiert then coalesce(p.zugang_pausiert_am, now()) end
-   where p.id = p_person;
-end;
-$$;
-
-revoke execute on function private.zugang_pausieren(uuid, boolean) from public, anon, authenticated;
-
-/** Pausiert den Zugang des Kindes (Kopf x-tcm-person) oder hebt die Pause auf. */
-create or replace function public.kind_zugang_pausieren(p_pausiert boolean)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_kind uuid := private.pruefe_vertreter();
-begin
-  perform private.zugang_pausieren(v_kind, p_pausiert);
-end;
-$$;
-
-/**
- * Pausiert den Zugang einer minderjährigen Person oder hebt die Pause auf.
- * Für ihren Vertreter und für volle Rechte, nie für die Person selbst. Ohne
- * Kopf: Die Person steht im Parameter (Sammel 2, S2).
- */
-create function public.kinderzugang_pausieren(p_person_id uuid, p_pausiert boolean)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_ich uuid := private.handelnde_person();
-begin
-  if v_ich is null then
-    raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
-  end if;
-  if p_person_id = v_ich then
-    raise exception 'Den eigenen Zugang pausiert der Elternteil.' using errcode = 'insufficient_privilege';
-  end if;
-  if not (private.hat_volle_rechte() or private.darf_handeln_fuer(p_person_id)) then
-    raise exception 'Für diese Person darfst du nicht handeln.' using errcode = 'insufficient_privilege';
-  end if;
-
-  perform private.zugang_pausieren(p_person_id, p_pausiert);
-end;
-$$;
-
-revoke execute on function public.kinderzugang_pausieren(uuid, boolean) from public, anon, authenticated;
-grant execute on function public.kinderzugang_pausieren(uuid, boolean) to authenticated;
-
-/**
- * Stammdaten und laufende oder letzte Mitgliedschaft der betroffenen Person.
- * Sammel 2, S2: dazu zugang_pausiert_am.
- */
-create or replace function public.mein_profil()
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-declare
-  v_person uuid := private.betroffene_person();
-  v_p      public.personen;
-  v_m      public.mitgliedschaften;
-begin
-  if v_person is null then
-    raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
-  end if;
-
-  select * into v_p from public.personen where id = v_person;
-
-  select * into v_m
-  from public.mitgliedschaften m
-  where m.person_id = v_person
-  order by (m.beginn <= private.heute() and (m.ende is null or m.ende >= private.heute())) desc,
-           m.beginn desc
-  limit 1;
-
-  return jsonb_build_object(
-    'id', v_p.id,
-    'vorname', v_p.vorname,
-    'nachname', v_p.nachname,
-    'titel', v_p.titel,
-    'geschlecht', v_p.geschlecht,
-    'anrede', v_p.anrede,
-    'geburtsdatum', v_p.geburtsdatum,
-    'email', v_p.email,
-    'telefon', v_p.telefon,
-    'mobil', v_p.mobil,
-    'strasse', v_p.strasse,
-    'plz', v_p.plz,
-    'ort', v_p.ort,
-    'land', v_p.land,
-    'staatsangehoerigkeit', v_p.staatsangehoerigkeit,
-    'notfall_name', v_p.notfall_name,
-    'notfall_telefon', v_p.notfall_telefon,
-    'notfall_beziehung', v_p.notfall_beziehung,
-    'lk', v_p.lk,
-    'nuliga_id', v_p.nuliga_id,
-    'hat_zugang', v_p.auth_user_id is not null,
-    -- Sammel 2, S2: Stand der Pause, für den Schalter des Elternteils.
-    'zugang_pausiert_am', v_p.zugang_pausiert_am,
-    'minderjaehrig', private.ist_minderjaehrig(v_person),
-    'mitglied', private.ist_mitglied(v_person),
-    'mitgliedschaft', case when v_m.id is null then null else jsonb_build_object(
-      'nummer', v_m.nummer,
-      'beginn', v_m.beginn,
-      'ende', v_m.ende,
-      'gekuendigt_am', v_m.gekuendigt_am,
-      'kuendigung_bestaetigt_am', v_m.kuendigung_bestaetigt_am,
-      'spielrecht', v_m.spielrecht,
-      'spielrecht_seit', v_m.spielrecht_seit) end);
-end;
-$$;
+revoke execute on function public.mitgliedschaft_anlegen(uuid, date, uuid) from public, anon, authenticated;
+grant execute on function public.mitgliedschaft_anlegen(uuid, date, uuid) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- S3 Ohne Mandat
@@ -424,15 +261,10 @@ begin
             when 'ausgetreten' then z.stand = 'ausgetreten'
             when 'ohne_mitgliedschaft' then z.stand = 'ohne_mitgliedschaft'
             when 'gesperrt' then z.gesperrt
-            -- Sammel 2, S3: wer für eine laufende Mitgliedschaft zahlt (die eigene
-            -- ohne Zahler oder eine, für die die Person Zahler ist) und kein
-            -- gültiges Mandat hat.
+            -- Sammel 2, S3: wer ein Mandat braucht und kein gültiges hat.
             when 'ohne_mandat' then
-              private.gueltiges_mandat(z.id, private.heute()) is null
-              and exists (select 1 from public.mitgliedschaften m
-                           where (m.person_id = z.id and m.zahler_id is null or m.zahler_id = z.id)
-                             and m.beginn <= private.heute()
-                             and (m.ende is null or m.ende >= private.heute()))
+              private.braucht_mandat(z.id)
+              and private.gueltiges_mandat(z.id, private.heute()) is null
             else true
           end
     order by lower(z.nachname), lower(z.vorname)
@@ -448,8 +280,8 @@ $$;
  * Summen der Forderungen je Stand, für die Kennzahlen der Verwaltung
  * (Finanzen, Start, Akte). Bisher addierte das Web bis zu 5000 Zeilen von
  * forderungen_uebersicht selbst. Filter wie dort: art, person_id, zeitraum;
- * dazu jahr (Jahr der Fälligkeit). Je Stand: Anzahl, Summe, wie viele davon
- * einen Zahler ohne gültiges Mandat haben, und wie viele Zahler es sind.
+ * dazu jahr (Jahr der Fälligkeit). Je Stand: Anzahl, Summe und wie viele
+ * davon einer Person ohne gültiges Mandat gehören.
  * Ein Stand ohne Forderung fehlt in der Liste. Nur volle Rechte.
  */
 create function public.forderungen_summen(p_filter jsonb default '{}'::jsonb)
@@ -457,8 +289,7 @@ returns table (
   stand       text,
   anzahl      integer,
   summe_cent  bigint,
-  ohne_mandat integer,
-  zahler      integer
+  ohne_mandat integer
 )
 language plpgsql
 stable
@@ -493,13 +324,11 @@ begin
 
   return query
     select x.stand, count(*)::integer, sum(x.betrag_cent)::bigint,
-           (count(*) filter (where not x.hat_mandat))::integer,
-           count(distinct x.zahler)::integer
+           (count(*) filter (where not x.hat_mandat))::integer
     from (
-      select private.forderung_stand(f.id) as stand, f.betrag_cent, z.zahler,
-             private.gueltiges_mandat(z.zahler, private.heute()) is not null as hat_mandat
+      select private.forderung_stand(f.id) as stand, f.betrag_cent,
+             private.gueltiges_mandat(f.person_id, private.heute()) is not null as hat_mandat
       from public.forderungen f
-      cross join lateral (select private.forderung_zahler(f.id) as zahler) z
       where (v_art is null or f.art = v_art)
         and (v_person is null or f.person_id = v_person)
         and (v_zeit is null or f.zeitraum = v_zeit)
@@ -564,16 +393,7 @@ as $$
 declare
   v_ich uuid := private.handelnde_person();
 begin
-  if not private.hat_volle_rechte() then
-    if not (p_ereignis = 'einladung'
-            and p_person_id is distinct from v_ich
-            and private.darf_handeln_fuer(p_person_id)
-            and private.ist_minderjaehrig(p_person_id)
-            and exists (select 1 from public.personen p
-                         where p.id = p_person_id and p.auth_user_id is null)) then
-      perform private.pruefe_volle_rechte();
-    end if;
-  end if;
+  perform private.pruefe_volle_rechte();
 
   if p_ereignis is null or p_ereignis not in ('einladung', 'einladung_erneut', 'passwort_zuruecksetzen') then
     raise exception 'Unbekanntes Ereignis: %.', p_ereignis using errcode = 'invalid_parameter_value';
@@ -604,33 +424,6 @@ $$;
 
 revoke execute on function public.zugang_versand_gescheitert(uuid, text, timestamptz, text) from public, anon, authenticated;
 grant execute on function public.zugang_versand_gescheitert(uuid, text, timestamptz, text) to authenticated;
-
--- ---------------------------------------------------------------------------
--- S7 Zahler und Mandat in mein_beitrag
--- ---------------------------------------------------------------------------
-
-/**
- * Wer für p_person zahlt und ob er ein gültiges Mandat hat, ohne Bankdaten:
- * {person_id, vorname, nachname, selbst, hat_mandat}.
- */
-create function private.zahler_angabe(p_person uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select jsonb_build_object(
-    'person_id', z.id,
-    'vorname', p.vorname,
-    'nachname', p.nachname,
-    'selbst', z.id = p_person,
-    'hat_mandat', private.gueltiges_mandat(z.id, private.heute()) is not null)
-  from (select private.zahler_von(p_person) as id) z
-  join public.personen p on p.id = z.id;
-$$;
-
-revoke execute on function private.zahler_angabe(uuid) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- S10 Lesen für die Verwaltung
@@ -1062,150 +855,6 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- S7 mein_beitrag
--- ---------------------------------------------------------------------------
-
-/**
- * Der Beitrag der betroffenen Person: laufende Beitragsart, Betrag des
- * Jahres, die nächste Zuordnung, falls eine geplant ist, und der Partner der
- * Beitragsgemeinschaft (nur der Name). Auch für den Zahler (Kopf
- * x-tcm-person, private.abrechnung_fuer). Sammel 2, S7: dazu der Zahler
- * mit dem Stand seines Mandats (private.zahler_angabe).
- */
-create or replace function public.mein_beitrag()
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-declare
-  v_person uuid := private.abrechnung_fuer();
-  v_heute  date := private.heute();
-  v_m      public.mitgliedschaften;
-  v_tag    date;
-  v_z      public.beitragszuordnungen;
-  v_betrag integer;
-  v_anteil integer;
-  v_naechste public.beitragszuordnungen;
-  v_partner uuid;
-begin
-  if v_person is null then
-    raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
-  end if;
-
-  -- Die laufende Mitgliedschaft, sonst die nächste künftige.
-  select * into v_m from public.mitgliedschaften m
-   where m.person_id = v_person and (m.ende is null or m.ende >= v_heute)
-   order by m.beginn
-   limit 1;
-
-  if not found then
-    return jsonb_build_object('person_id', v_person, 'mitgliedschaft_id', null, 'beitragsart', null,
-                              'naechste', null, 'partner', null, 'zahler', private.zahler_angabe(v_person));
-  end if;
-
-  v_tag := greatest(v_heute, v_m.beginn);
-  select * into v_z from public.beitragszuordnungen where id = private.zuordnung_am(v_m.id, v_tag);
-  if v_z.id is not null then
-    select b.betrag_cent, b.anteil_prozent into v_betrag, v_anteil from private.beitrag_berechnen(v_z.id, v_tag) b;
-  end if;
-
-  select * into v_naechste from public.beitragszuordnungen z
-   where z.mitgliedschaft_id = v_m.id and z.gueltig_ab > v_tag
-   order by z.gueltig_ab limit 1;
-
-  if v_m.beitragsgemeinschaft_id is not null then
-    select m.person_id into v_partner from public.mitgliedschaften m
-     where m.beitragsgemeinschaft_id = v_m.beitragsgemeinschaft_id and m.id <> v_m.id
-     limit 1;
-  end if;
-
-  return jsonb_build_object(
-    'person_id', v_person,
-    'mitgliedschaft_id', v_m.id,
-    'beitragsart', case when v_z.id is not null then jsonb_build_object(
-        'id', v_z.beitragsart_id,
-        'name', (select a.name from public.beitragsarten a where a.id = v_z.beitragsart_id),
-        'gueltig_ab', v_z.gueltig_ab,
-        'gueltig_bis', v_z.gueltig_bis,
-        'jahr', extract(year from v_tag)::integer,
-        'betrag_cent', v_betrag,
-        'anteil_prozent', v_anteil) end,
-    'naechste', case when v_naechste.id is not null then jsonb_build_object(
-        'id', v_naechste.beitragsart_id,
-        'name', (select a.name from public.beitragsarten a where a.id = v_naechste.beitragsart_id),
-        'ab', v_naechste.gueltig_ab,
-        'betrag_cent', (select b.betrag_cent from private.beitrag_berechnen(v_naechste.id, v_naechste.gueltig_ab) b)) end,
-    'partner', case when v_partner is not null then jsonb_build_object('name', private.person_name(v_partner)) end,
-    -- Sammel 2, S7: wer zahlt und ob er ein gültiges Mandat hat, ohne Bankdaten.
-    'zahler', private.zahler_angabe(v_person));
-end;
-$$;
-
--- ---------------------------------------------------------------------------
--- S8 mein_onboarding
--- ---------------------------------------------------------------------------
-
-
-create or replace function public.mein_onboarding()
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-declare
-  v_person uuid := private.betroffene_person();
-  v_ich    uuid := private.handelnde_person();
-  v_p      public.personen;
-begin
-  if v_person is null then
-    raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
-  end if;
-
-  select * into v_p from public.personen where id = v_person;
-
-  return jsonb_build_object(
-    'person_id', v_p.id,
-    'abgeschlossen_am', v_p.onboarding_abgeschlossen_am,
-    'minderjaehrig', private.ist_minderjaehrig(v_p.id),
-    'schritte', coalesce((
-      select jsonb_agg(jsonb_build_object('schluessel', s.schluessel, 'pflicht', s.pflicht, 'erledigt', s.erledigt))
-      from private.onboarding_schritte(v_p.id) s
-      -- Sammel 2, S8: Für eine vertretene oder minderjährige Person gibt es
-      -- keinen Mandatsschritt. Für Kinder zahlt der Elternteil über sein
-      -- eigenes Mandat, und mandat_erteilen lehnt den Kopf ab.
-      where not (s.schluessel = 'mandat' and (v_p.id is distinct from v_ich or private.ist_minderjaehrig(v_p.id)))), '[]'::jsonb),
-    'fehlende_stammdaten', to_jsonb(private.fehlende_stammdaten(
-      v_p.geburtsdatum, v_p.geschlecht, v_p.strasse, v_p.plz, v_p.ort, v_p.telefon, v_p.mobil)),
-    'offene_rechtstexte', to_jsonb(private.offene_rechtstexte(v_p.id)),
-    -- Paket 4: was der Schritt mandat zeigt.
-    'mandat_vorschau', public.mandat_vorschau(),
-    -- Paket 8: was der Schritt einstellungen zeigt. Leer heißt: noch nicht
-    -- gewählt, es gilt "wichtige".
-    'mailbenachrichtigung', (
-      select o.wert from public.merkmale m
-        join public.merkmalsarten a on a.id = m.merkmalsart_id and a.code = 'mailbenachrichtigung'
-        join public.merkmalsoptionen o on o.id = m.option_id
-       where m.person_id = v_p.id limit 1),
-    'push_geraet', exists (select 1 from public.push_geraete g
-                            where g.person_id = v_p.id and g.stillgelegt_am is null),
-    'personen', coalesce((
-      select jsonb_agg(jsonb_build_object(
-               'id', x.id, 'vorname', x.vorname, 'nachname', x.nachname,
-               'onboarding_offen', x.onboarding_abgeschlossen_am is null)
-             order by x.id <> v_ich, lower(x.nachname), lower(x.vorname))
-      from public.personen x
-      where (x.id = v_ich
-             or x.id in (select v.vertretene_id from public.vertretungen v
-                          where v.vertreter_id = v_ich and v.beendet_am is null
-                            and private.heute() < v.gueltig_bis))
-        and x.geloescht_am is null), '[]'::jsonb));
-end;
-$$;
-
--- ---------------------------------------------------------------------------
 -- S9 getraenkekarte
 -- ---------------------------------------------------------------------------
 
@@ -1357,7 +1006,7 @@ declare
   v_plaetze boolean := private.darf_plaetze();
 begin
   perform private.pruefe_mitglied();
-  v_ich := private.betroffene_person();
+  v_ich := private.handelnde_person();
 
   return query
     select b.id, b.platz_id, lower(b.zeit), upper(b.zeit), b.sorte, a.schluessel, a.name, b.titel,
@@ -1440,9 +1089,6 @@ begin
     when 'text' then v_typ = 'string'
     when 'uhrzeit' then v_typ = 'string' and v_text ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
     when 'datum' then v_typ = 'string' and v_text ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-    when 'liste' then case when v_typ = 'array'
-                           then not exists (select 1 from jsonb_array_elements(p_wert) x where jsonb_typeof(x) <> 'string')
-                           else false end
     else false
   end;
   if v_ok and p_e.art = 'datum' then
@@ -1494,19 +1140,6 @@ begin
   if p_e.schluessel = 'sepa.pain_version' and v_text not in ('pain.008.001.08', 'pain.008.001.02') then
     raise exception '„%“ ist kein gültiger Wert für %.', v_text, p_e.bezeichnung
       using errcode = 'invalid_parameter_value';
-  end if;
-
-  if p_e.schluessel = 'minderjaehrige.erlaubt' then
-    select x into v_text
-    from jsonb_array_elements_text(p_wert) x
-    where x not in ('plaetze_buchen', 'getraenke', 'veranstaltungen')
-    limit 1;
-    if found then
-      raise exception '„%“ ist kein gültiger Wert für %.', v_text, p_e.bezeichnung
-        using errcode = 'invalid_parameter_value';
-    end if;
-    -- Jeder Eintrag einmal, in fester Reihenfolge.
-    return coalesce((select jsonb_agg(distinct x order by x) from jsonb_array_elements_text(p_wert) x), '[]'::jsonb);
   end if;
 
   return p_wert;
@@ -1631,13 +1264,8 @@ begin
     raise exception 'Das Merkmal „%“ ist stillgelegt.', v_art.name using errcode = 'check_violation';
   end if;
 
-  if not p_verwaltung then
-    if not v_art.selbst_aenderbar then
-      raise exception 'Dieses Merkmal kann nur der Vorstand ändern.' using errcode = 'insufficient_privilege';
-    end if;
-    if v_art.einwilligung and not private.darf_selbst('einwilligungen') then
-      raise exception 'Einwilligungen widerruft dein Elternteil für dich.' using errcode = 'insufficient_privilege';
-    end if;
+  if not p_verwaltung and not v_art.selbst_aenderbar then
+    raise exception 'Dieses Merkmal kann nur der Vorstand ändern.' using errcode = 'insufficient_privilege';
   end if;
 
   if p_option is null then
@@ -1657,7 +1285,7 @@ $$;
 
 /**
  * Setzt einen Wert. p_verwaltung: volle Rechte, jedes Merkmal. Sonst nur
- * selbst änderbare und Einwilligungen nicht als Minderjähriger.
+ * selbst änderbare.
  */
 create or replace function private.merkmal_schreiben(
   p_person uuid, p_code text, p_option text, p_textwert text, p_verwaltung boolean
@@ -1681,13 +1309,8 @@ begin
     raise exception 'Das Merkmal „%“ ist stillgelegt.', v_art.name using errcode = 'check_violation';
   end if;
 
-  if not p_verwaltung then
-    if not v_art.selbst_aenderbar then
-      raise exception 'Dieses Merkmal kann nur der Vorstand setzen.' using errcode = 'insufficient_privilege';
-    end if;
-    if v_art.einwilligung and not private.darf_selbst('einwilligungen') then
-      raise exception 'Einwilligungen erteilt dein Elternteil für dich.' using errcode = 'insufficient_privilege';
-    end if;
+  if not p_verwaltung and not v_art.selbst_aenderbar then
+    raise exception 'Dieses Merkmal kann nur der Vorstand setzen.' using errcode = 'insufficient_privilege';
   end if;
 
   if not exists (select 1 from public.personen where id = p_person) then
@@ -1816,7 +1439,7 @@ begin
   if found and v_alt.person_id <> v_ich and v_alt.stillgelegt_am is null
      and exists (select 1 from public.personen p
                   where p.id = v_alt.person_id and p.auth_user_id is not null
-                    and p.gesperrt_am is null and p.zugang_pausiert_am is null and p.geloescht_am is null) then
+                    and p.gesperrt_am is null and p.geloescht_am is null) then
     raise exception 'Dieses Gerät ist noch für ein anderes Mitglied angemeldet. Bitte dort zuerst abmelden.'
       using errcode = 'check_violation';
   end if;
@@ -1837,15 +1460,11 @@ $$;
 
 
 /**
- * Stimmt für die betroffene Person den aktiven Fassungen der genannten Texte
- * zu (bisher onboarding_accept_documents). erteilt_von ist die handelnde
- * Person. Minderjährige stimmen nicht selbst zu, das tut der Elternteil.
- *
- * Gibt es zur Fassung schon eine Zustimmung, die jemand anderes erteilt hat
- * (der Elternteil, bevor die Person 18 wurde), tritt die eigene an ihre
- * Stelle. Die frühere steht im Protokoll. Ebenso, wenn die frühere aus einer
- * beendeten Mitgliedschaft stammt (Sammel 2, S1). Meldung mit deutschen
- * Anführungszeichen (S12).
+ * Stimmt für die handelnde Person den aktiven Fassungen der genannten Texte
+ * zu (bisher onboarding_accept_documents). Eine vorhandene Zustimmung bleibt
+ * stehen; stammt sie aus einer beendeten Mitgliedschaft, tritt die neue an
+ * ihre Stelle, die frühere steht im Protokoll (Sammel 2, S1). Meldung mit
+ * deutschen Anführungszeichen (S12).
  */
 create or replace function public.rechtstexte_zustimmen(p_codes text[])
 returns void
@@ -1854,18 +1473,12 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person  uuid := private.betroffene_person();
-  v_ich     uuid := private.handelnde_person();
+  v_person  uuid := private.handelnde_person();
   v_code    text;
   v_fassung integer;
 begin
   if v_person is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
-  end if;
-
-  if not private.darf_selbst('einwilligungen') then
-    raise exception 'Den Rechtstexten stimmt dein Elternteil für dich zu.'
-      using errcode = 'insufficient_privilege';
   end if;
 
   if coalesce(cardinality(p_codes), 0) = 0 then
@@ -1882,13 +1495,12 @@ begin
     end if;
 
     insert into public.zustimmungen (person_id, code, fassung, erteilt_von)
-    values (v_person, v_code, v_fassung, v_ich)
+    values (v_person, v_code, v_fassung, v_person)
     on conflict (person_id, code, fassung) do update
       set erteilt_am = now(), erteilt_von = excluded.erteilt_von
-      where public.zustimmungen.erteilt_von is distinct from excluded.erteilt_von
-         -- Sammel 2, S1: eine Zustimmung aus einer früheren Mitgliedschaft
-         -- wird erneuert.
-         or (public.zustimmungen.erteilt_am at time zone 'Europe/Berlin')::date
+      -- Sammel 2, S1: eine Zustimmung aus einer früheren Mitgliedschaft
+      -- wird erneuert.
+      where (public.zustimmungen.erteilt_am at time zone 'Europe/Berlin')::date
             <= private.zustimmung_gilt_ab(v_person);
   end loop;
 end;

@@ -24,9 +24,8 @@ export interface AktionsErgebnis {
 }
 
 /**
- * Die Aktionen des Kontos. Was ein Kind selbst darf, entscheidet die
- * Datenbank (Einstellung minderjaehrige.erlaubt); ihren Satz zeigt das
- * Formular.
+ * Die Aktionen des Kontos, immer für die angemeldete Person. Was sie darf,
+ * entscheidet die Datenbank; ihren Satz zeigt das Formular.
  */
 
 function neuLaden(...pfade: string[]) {
@@ -35,8 +34,7 @@ function neuLaden(...pfade: string[]) {
 }
 
 /**
- * Das eigene SEPA-Mandat hinzufügen oder wechseln (TCM-123). Hat bisher
- * jemand anderes gezahlt, endet das damit.
+ * Das eigene SEPA-Mandat hinzufügen oder wechseln (TCM-123).
  */
 export async function mandatSpeichern(d: MandatEingabe): Promise<AktionsErgebnis> {
   const fehler = await mandatErteilenRpc(d);

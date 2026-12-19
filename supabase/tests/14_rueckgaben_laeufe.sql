@@ -17,7 +17,7 @@
 --   18  Rückläufer im nächsten Einzug: test_ruecklaeufer_naechster_einzug
 --   19  Monatslauf: test_monatslauf, test_monatslauf_ohne_glaeubiger,
 --       test_monatslauf_erinnerung, test_monatslauf_schritt_scheitert
---   21  Lesen: test_lesen_zahler_und_fremder, test_rueckgaben_lesen
+--   21  Lesen: test_lesen_eigene_und_fremde, test_rueckgaben_lesen
 --   22  Rechte: test_geld_rpcs_nur_volle_rechte, test_laeufe_nicht_fuer_clients,
 --       test_anon_ruft_keine_geld_rpcs
 --   23  Ergänzungen: test_onboarding_schritt_mandat,
@@ -28,7 +28,8 @@
 -- test_forderung_betrag_fest (2), test_korrektur_bezahlt,
 -- test_korrektur_im_einzug, test_korrektur_gemischt (4),
 -- test_mandat_gesperrt_nicht_selbst_ersetzen (5),
--- test_minderjaehrig_ohne_zahler, test_ich_kind_ohne_zahler (6),
+-- test_minderjaehrig_ohne_mandat, test_ich_kind_braucht_mandat (6, seit
+-- 18.12.2026: das Kind zahlt selbst),
 -- test_zuletzt_genutzt_erst_eingezogen (7); dazu aus der zweiten Prüfung
 -- test_korrektur_zweimal und test_erloeschen_nicht_waehrend_einzug.
 -- Befunde der Prüfer vor dem PR: test_posten_nur_einziehbar,
@@ -40,7 +41,7 @@
 -- erneut einziehen, Sperre), alt/48_einzug_automatisch.sql (Monatslauf
 -- legt einen Einzug an, kein zweiter, eingezogen nach Tagen, Erinnerung
 -- ohne Mandat), alt/23_onboarding.sql (Schritt Mandat) und
--- alt/31 Teil B1 (Zahler sieht Lastschriften). Gestrichen: "Per
+-- alt/31 Teil B1 (Person sieht Lastschriften). Gestrichen: "Per
 -- Überweisung anfordern" (entfällt seit 06.12.2026) und Mahnstufen (keine,
 -- Abschnitt 13).
 -- ===========================================================================
@@ -83,10 +84,10 @@ create or replace function tests.test_rueckgabe_folgen_eingezogen()
 returns setof text language plpgsql as $f$
 declare a record; b record; c record; d record; v_e uuid; v_tag date; v_r uuid;
 begin
-  select * into a from tests.zahler('Anna', 1);
-  select * into b from tests.zahler('Bert', 2);
-  select * into c from tests.zahler('Cora', 3);
-  select * into d from tests.zahler('Dora', 4);
+  select * into a from tests.mit_mandat('Anna', 1);
+  select * into b from tests.mit_mandat('Bert', 2);
+  select * into c from tests.mit_mandat('Cora', 3);
+  select * into d from tests.mit_mandat('Dora', 4);
   v_e := tests.einzug();
   perform tests.eingezogen(v_e);
   v_tag := (select einzugstag from public.einzuege where id = v_e);
@@ -98,7 +99,7 @@ begin
     array['-1000', 'rueckgabe', v_r::text], 'nach "eingezogen" mit Gegenzahlung');
   return next is((select text from public.benachrichtigungen where empfaenger_id = a.person_id and art = 'lastschrift_zurueck'),
     format('Die Lastschrift über 10,00 Euro vom %s kam zurück. Wir ziehen den Betrag mit dem nächsten Einzug erneut ein. Bitte sorge für Deckung.',
-           to_char(v_tag, 'DD.MM.YYYY')), 'Nachricht an den Zahler (erneut)');
+           to_char(v_tag, 'DD.MM.YYYY')), 'Nachricht an die Person (erneut)');
   return next ok((select text not like '%gedeckt%' from public.benachrichtigungen where empfaenger_id = a.person_id
                    and art = 'lastschrift_zurueck'), 'ohne den Grund');
 
@@ -117,7 +118,7 @@ begin
   return next is(private.forderung_stand(d.forderung_id), 'zur_klaerung', 'melden: zur Klärung');
   return next is((select text from public.benachrichtigungen where empfaenger_id = d.person_id and art = 'lastschrift_zurueck'),
     format('Die Lastschrift über 10,00 Euro vom %s kam zurück. Der Vorstand meldet sich bei dir.', to_char(v_tag, 'DD.MM.YYYY')),
-    'Nachricht an den Zahler (melden)');
+    'Nachricht an die Person (melden)');
   return next is((select count(*)::integer from public.lastschriften where einzug_id = v_e and stand = 'zurueckgegeben'), 4,
     'alle vier zurückgegeben');
 end; $f$;
@@ -126,8 +127,8 @@ create or replace function tests.test_rueckgabe_folgen_eingereicht()
 returns setof text language plpgsql as $f$
 declare a record; b record; v_e uuid;
 begin
-  select * into a from tests.zahler('Anna', 1);
-  select * into b from tests.zahler('Bert', 2);
+  select * into a from tests.mit_mandat('Anna', 1);
+  select * into b from tests.mit_mandat('Bert', 2);
   v_e := tests.einzug();
   perform tests.einreichen(v_e);
 
@@ -144,8 +145,8 @@ create or replace function tests.test_rueckgabe_gebuehr_und_sperre()
 returns setof text language plpgsql as $f$
 declare a record; b record; v_e uuid; v_r uuid; r public.rueckgaben; v_heute text := to_char(private.heute(), 'DD.MM.YYYY');
 begin
-  select * into a from tests.zahler('Anna', 1);
-  select * into b from tests.zahler('Bert', 2);
+  select * into a from tests.mit_mandat('Anna', 1);
+  select * into b from tests.mit_mandat('Bert', 2);
   v_e := tests.einzug();
   perform tests.eingezogen(v_e);
 
@@ -155,7 +156,7 @@ begin
   return next is((select array[person_id::text, art::text, betrag_cent::text, bezeichnung, faellig_ab::text]
                    from public.forderungen where id = r.gebuehr_forderung_id),
     array[a.person_id::text, 'bankgebuehr', '350', 'Bankgebühr zur Rücklastschrift vom ' || v_heute, private.heute()::text],
-    'Gebühr weitergeben: eine Forderung an den Zahler, sofort fällig');
+    'Gebühr weitergeben: eine Forderung an die Person, sofort fällig');
   return next is((select array[stand::text, sperrgrund] from public.mandate where id = a.mandat_id),
     array['gesperrt', 'Rücklastschrift vom ' || v_heute], 'Mandat gesperrt mit Grund');
   return next ok(r.mandat_gesperrt, 'an der Rückgabe vermerkt');
@@ -172,7 +173,7 @@ returns setof text language plpgsql as $f$
 declare v record; a record; v_e uuid; v_l uuid;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.zahler('Anna', 1);
+  select * into a from tests.mit_mandat('Anna', 1);
   v_e := tests.einzug();
   v_l := tests.lastschrift(v_e, a.person_id);
 
@@ -209,9 +210,9 @@ returns setof text language plpgsql as $f$
 declare v record; a record; b record; c record; v_e uuid; v_ra uuid; v_rb uuid; v_rc uuid; r public.rueckgaben;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.zahler('Anna', 1);
-  select * into b from tests.zahler('Bert', 2);
-  select * into c from tests.zahler('Cora', 3);
+  select * into a from tests.mit_mandat('Anna', 1);
+  select * into b from tests.mit_mandat('Bert', 2);
+  select * into c from tests.mit_mandat('Cora', 3);
   v_e := tests.einzug();
   perform tests.eingezogen(v_e);
   v_ra := tests.rueckgabe(tests.lastschrift(v_e, a.person_id), '{"folge": "melden"}');
@@ -243,7 +244,7 @@ create or replace function tests.test_rueckgabe_unveraenderlich()
 returns setof text language plpgsql as $f$
 declare a record; v_e uuid; v_r uuid;
 begin
-  select * into a from tests.zahler('Anna', 1);
+  select * into a from tests.mit_mandat('Anna', 1);
   v_e := tests.einzug();
   perform tests.einreichen(v_e);
   v_r := tests.rueckgabe(tests.lastschrift(v_e, a.person_id), '{"folge": "melden"}');
@@ -268,7 +269,7 @@ create or replace function tests.test_stand_rueckgabe()
 returns setof text language plpgsql as $f$
 declare a record; v_e1 uuid; v_e2 uuid; v_r uuid;
 begin
-  select * into a from tests.zahler('Anna', 1);
+  select * into a from tests.mit_mandat('Anna', 1);
   v_e1 := tests.einzug();
   perform tests.einreichen(v_e1);
   v_r := tests.rueckgabe(tests.lastschrift(v_e1, a.person_id), '{"folge": "erneut"}');
@@ -293,8 +294,8 @@ returns setof text language plpgsql as $f$
 declare v record; a record; b record; v_e uuid; v_r uuid; v_f2 uuid;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.zahler('Anna', 1);
-  select * into b from tests.zahler('Bert', 2);
+  select * into a from tests.mit_mandat('Anna', 1);
+  select * into b from tests.mit_mandat('Bert', 2);
   v_f2 := tests.forderung(b.person_id, 2000);
   v_e := tests.einzug();
   perform tests.einreichen(v_e);
@@ -322,7 +323,7 @@ returns setof text language plpgsql as $f$
 declare v record; a record; v_e uuid;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.zahler('Anna', 1);
+  select * into a from tests.mit_mandat('Anna', 1);
   v_e := tests.einzug();
   perform tests.eingezogen(v_e);
 
@@ -341,8 +342,8 @@ create or replace function tests.test_eingezogen_nach_fuenf_tagen()
 returns setof text language plpgsql as $f$
 declare a record; b record; v_e uuid; v_tag date;
 begin
-  select * into a from tests.zahler('Anna', 1);
-  select * into b from tests.zahler('Bert', 2, 2500);
+  select * into a from tests.mit_mandat('Anna', 1);
+  select * into b from tests.mit_mandat('Bert', 2, 2500);
   v_e := tests.einzug();
   perform tests.einreichen(v_e);
 
@@ -399,7 +400,7 @@ begin
 
   perform tests.glaeubiger();
   perform tests.act_as(a.auth_id);
-  return next lives_ok(format($$ select public.mandat_erteilen(%L, null, true) $$, v_iban), 'Danach lässt sich ein neues erteilen');
+  return next lives_ok(format($$ select public.mandat_erteilen(%L, 'Anna Tester', true) $$, v_iban), 'Danach lässt sich ein neues erteilen');
   perform set_config('role', 'postgres', true);
 end; $f$;
 
@@ -411,12 +412,12 @@ create or replace function tests.test_ruecklaeufer_naechster_einzug()
 returns setof text language plpgsql as $f$
 declare a record; v_e uuid; v_e2 uuid;
 begin
-  select * into a from tests.zahler('Anna', 1);
+  select * into a from tests.mit_mandat('Anna', 1);
   v_e := tests.einzug();
   perform tests.eingezogen(v_e);
   perform tests.rueckgabe(tests.lastschrift(v_e, a.person_id), '{"folge": "erneut"}');
   return next ok(exists (select 1 from public.benachrichtigungen where empfaenger_id = a.person_id and art = 'lastschrift_zurueck'
-                           and text like '%mit dem nächsten Einzug erneut ein%'), 'Der Zahler bekommt die Nachricht aus 7.3');
+                           and text like '%mit dem nächsten Einzug erneut ein%'), 'Die Person bekommt die Nachricht aus 7.3');
 
   v_e2 := tests.einzug();
   return next is((select array_agg(x.forderung_id) from public.lastschrift_posten x
@@ -434,14 +435,14 @@ declare v record; a record; v_e uuid; v_tag date;
 begin
   perform tests.glaeubiger();
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.zahler('Anna', 1);
+  select * into a from tests.mit_mandat('Anna', 1);
   v_tag := greatest(private.einzugstag_im_monat(private.heute()), private.fruehester_einzugstag());
 
   perform private.monatslauf(private.heute());
   select id into v_e from public.einzuege where automatisch and stand <> 'abgebrochen';
   return next is((select array[einzugstag::text, stand::text] from public.einzuege where id = v_e),
     array[v_tag::text, 'entwurf'], 'Der Monatslauf legt einen automatischen Einzug an');
-  return next ok(exists (select 1 from public.lastschriften where einzug_id = v_e and zahler_id = a.person_id), 'mit Annas Lastschrift');
+  return next ok(exists (select 1 from public.lastschriften where einzug_id = v_e and person_id = a.person_id), 'mit Annas Lastschrift');
   return next is((select angelegt_von from public.einzuege where id = v_e), null, 'angelegt_von leer beim Lauf');
 
   perform tests.forderung(a.person_id, 2000);
@@ -463,7 +464,7 @@ returns setof text language plpgsql as $f$
 declare v record; a record;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.zahler('Anna', 1);
+  select * into a from tests.mit_mandat('Anna', 1);
   update public.einstellungen set wert = '""' where schluessel = 'sepa.glaeubiger_id';
 
   perform private.monatslauf(private.heute());
@@ -474,26 +475,23 @@ end; $f$;
 
 create or replace function tests.test_monatslauf_erinnerung()
 returns setof text language plpgsql as $f$
-declare e record; k record; g record; v_text text;
+declare k record; g record; v_text text;
 begin
   perform tests.glaeubiger();
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
+  select * into k from tests.kind(true) limit 1;
   perform private.forderung_anlegen(k.person_id, tests.mitgliedschaft(k.person_id), 'beitrag', 4050, 'Beitrag', '2027', private.heute());
-  select * into g from tests.zahler('Gesperrt', 3);
+  select * into g from tests.mit_mandat('Gesperrt', 3);
   update public.mandate set stand = 'gesperrt', gesperrt_am = now(), sperrgrund = 'x' where id = g.mandat_id;
 
   perform private.monatslauf(private.heute());
-  select text into v_text from public.benachrichtigungen where empfaenger_id = e.person_id and art = 'mandat_fehlt';
+  select text into v_text from public.benachrichtigungen where empfaenger_id = k.person_id and art = 'mandat_fehlt';
   return next is(v_text, 'Für 40,50 Euro fehlt uns dein SEPA-Mandat. Bitte hinterlege es in deinem Konto.',
-    'Die Erinnerung geht an den Zahler');
-  return next ok(not exists (select 1 from public.benachrichtigungen where empfaenger_id = k.person_id and art = 'mandat_fehlt'),
-    'nicht an das Kind');
+    'Die Erinnerung geht an die Person selbst, auch an ein Kind');
   return next ok(not exists (select 1 from public.benachrichtigungen where empfaenger_id = g.person_id and art = 'mandat_fehlt'),
     'Bei gesperrtem Mandat geht nichts raus');
 
   perform private.monatslauf(private.heute());
-  return next is((select count(*)::integer from public.benachrichtigungen where empfaenger_id = e.person_id and art = 'mandat_fehlt'), 1,
+  return next is((select count(*)::integer from public.benachrichtigungen where empfaenger_id = k.person_id and art = 'mandat_fehlt'), 1,
     'Ein zweiter Lauf im Monat erinnert nicht noch einmal');
 end; $f$;
 
@@ -503,7 +501,7 @@ declare v record; a record;
 begin
   perform tests.glaeubiger();
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.zahler('Anna', 1);
+  select * into a from tests.mit_mandat('Anna', 1);
   -- Nur in dieser Transaktion: Der erste Schritt scheitert.
   create or replace function private.monatslauf_vorab(p_stichtag date)
   returns void language plpgsql security definer set search_path = '' as $b$
@@ -521,47 +519,45 @@ end; $f$;
 -- 8. Lesen (Pflichtpunkt 21)
 -- ---------------------------------------------------------------------------
 
-create or replace function tests.test_lesen_zahler_und_fremder()
+/** Jede Person liest ihre eigenen Forderungen und Lastschriften, niemand die einer anderen. */
+create or replace function tests.test_lesen_eigene_und_fremde()
 returns setof text language plpgsql as $f$
-declare z record; x record; f record; v_fx uuid; v_e uuid; v_r jsonb; v_l jsonb;
+declare x record; f record; v_fx uuid; v_e uuid; v_r jsonb; v_l jsonb;
 begin
-  -- Zahler ohne Vertretung für eine erwachsene Person.
-  select * into z from tests.person('Zahler', null, true, false) limit 1;
   select * into x from tests.person('Xaver') limit 1;
   select * into f from tests.person('Fremd') limit 1;
-  update public.mitgliedschaften set zahler_id = z.person_id where person_id = x.person_id;
-  perform tests.mandat(z.person_id, 1, private.heute() - 30);
+  perform tests.mandat(x.person_id, 1, private.heute() - 30);
   v_fx := private.forderung_anlegen(x.person_id, tests.mitgliedschaft(x.person_id), 'beitrag', 19000, 'Beitrag 2027', '2027', private.heute());
+  perform tests.zuordnen(x.person_id, tests.beitragsart(19000));
   v_e := tests.einzug();
   perform tests.eingezogen(v_e);
-  perform tests.rueckgabe(tests.lastschrift(v_e, z.person_id), '{"folge": "erneut", "grund": "Geheimer Grund", "bankgebuehr_cent": 300}');
-
-  perform tests.act_as(z.auth_id);
-  v_r := public.meine_forderungen();
-  v_l := public.meine_lastschriften();
-  perform set_config('role', 'postgres', true);
-  return next is((select array_agg(e ->> 'id') from jsonb_array_elements(v_r) e), array[v_fx::text],
-    'Der Zahler sieht die Forderung, die er zahlt');
-  return next is(v_r -> 0 ->> 'stand', 'ruecklaeufer', 'mit Stand');
-  return next is(v_r -> 0 ->> 'person', (select vorname from public.personen where id = x.person_id), 'und Person');
-  return next is(jsonb_array_length(v_l), 1, 'und seine Lastschrift');
-  return next is(v_l -> 0 -> 'posten' -> 0 ->> 'bezeichnung', 'Beitrag 2027', 'mit Posten');
-  return next ok(v_l -> 0 ->> 'rueckgabe_datum' is not null, 'und dem Datum der Rückgabe');
-  return next ok(v_l::text not like '%Geheimer%' and v_l::text not like '%bankgebuehr%', 'ohne Grund und Gebühr der Rückgabe');
+  perform tests.rueckgabe(tests.lastschrift(v_e, x.person_id), '{"folge": "erneut", "grund": "Geheimer Grund", "bankgebuehr_cent": 300}');
 
   perform tests.act_as(x.auth_id);
   v_r := public.meine_forderungen();
   v_l := public.meine_lastschriften();
   perform set_config('role', 'postgres', true);
-  return next is(v_r -> 0 ->> 'zahlt', private.person_name(z.person_id), 'Die Person sieht, wer zahlt');
-  return next is(jsonb_array_length(v_l), 0, 'aber keine Lastschrift, die sie nicht zahlt');
+  return next is((select array_agg(e ->> 'id') from jsonb_array_elements(v_r) e), array[v_fx::text],
+    'Die Person sieht ihre Forderung');
+  return next is(v_r -> 0 ->> 'stand', 'ruecklaeufer', 'mit Stand');
+  return next is(v_r -> 0 ->> 'person', (select vorname from public.personen where id = x.person_id), 'und Person');
+  return next ok(not (v_r -> 0 ? 'zahlt'), 'ohne Angabe, wer zahlt');
+  return next is(jsonb_array_length(v_l), 1, 'und ihre Lastschrift');
+  return next is(v_l -> 0 -> 'posten' -> 0 ->> 'bezeichnung', 'Beitrag 2027', 'mit Posten');
+  return next ok(not (v_l -> 0 -> 'posten' -> 0 ? 'vorname'), 'Posten ohne Vorname');
+  return next ok(v_l -> 0 ->> 'rueckgabe_datum' is not null, 'und dem Datum der Rückgabe');
+  return next ok(v_l::text not like '%Geheimer%' and v_l::text not like '%bankgebuehr%', 'ohne Grund und Gebühr der Rückgabe');
 
   perform tests.act_as(f.auth_id);
   return next is(public.meine_forderungen(), '[]'::jsonb, 'Ein Fremder sieht keine Forderungen');
   return next is(public.meine_lastschriften(), '[]'::jsonb, 'und keine Lastschriften');
+  return next is((select count(*)::integer from public.forderungen), 0, 'und liest keine Forderung direkt');
+  return next is((select count(*)::integer from public.beitragszuordnungen), 0, 'und keine Beitragszuordnung');
   perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(f.auth_id, x.person_id::text);
-  return next throws_ok($$ select public.meine_forderungen() $$, '42501', null, 'auch nicht mit dem Kopf');
+
+  perform tests.act_as(x.auth_id);
+  return next is((select array_agg(id) from public.forderungen), array[v_fx], 'Direkt liest die Person nur ihre Forderung');
+  return next is((select count(*)::integer from public.beitragszuordnungen), 1, 'und ihre Beitragszuordnung');
   perform set_config('role', 'postgres', true);
 end; $f$;
 
@@ -569,7 +565,7 @@ create or replace function tests.test_rueckgaben_lesen()
 returns setof text language plpgsql as $f$
 declare a record; v_e uuid;
 begin
-  select * into a from tests.zahler('Anna', 1);
+  select * into a from tests.mit_mandat('Anna', 1);
   v_e := tests.einzug();
   perform tests.einreichen(v_e);
   perform tests.rueckgabe(tests.lastschrift(v_e, a.person_id), '{"folge": "erneut"}');
@@ -585,7 +581,7 @@ returns setof text language plpgsql as $f$
 declare v record; a record; o record; v_e uuid; v_r uuid; d jsonb; v_name text;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.zahler('Anna', 1);
+  select * into a from tests.mit_mandat('Anna', 1);
   select * into o from tests.person('Ohne') limit 1;
   perform tests.forderung(o.person_id, 1500, private.heute() - 3);
   v_e := tests.einzug();
@@ -595,8 +591,9 @@ begin
 
   perform tests.act_as(v.auth_id);
   d := public.forderungen_uebersicht(jsonb_build_object('person_id', a.person_id));
-  return next is(array[d -> 0 ->> 'stand', d -> 0 ->> 'hat_mandat', d -> 0 ->> 'zahler'],
-    array['zur_klaerung', 'true', v_name], 'Übersicht mit Stand, Zahler und hat_mandat');
+  return next is(array[d -> 0 ->> 'stand', d -> 0 ->> 'hat_mandat', d -> 0 ->> 'person'],
+    array['zur_klaerung', 'true', v_name], 'Übersicht mit Stand, Person und hat_mandat');
+  return next ok(not (d -> 0 ? 'zahler') and not (d -> 0 ? 'zahler_id'), 'ohne Zahler');
   return next is(jsonb_array_length(public.forderungen_uebersicht('{"stand": "zur_klaerung", "grenze": 1}')), 1,
     'Filter nach Stand und Grenze');
   return next throws_ok($$ select public.forderungen_uebersicht('{"x": 1}') $$, '22023', 'Unbekannter Filter: x.', 'Unbekannter Filter');
@@ -620,9 +617,9 @@ begin
   return next is(d -> 'lastschriften' -> 0 -> 'rueckgabe' ->> 'folge', 'melden', 'Einzug mit Lastschriften und Rückgabe');
 
   d := public.ohne_mandat();
-  return next is((select e ->> 'mandat' from jsonb_array_elements(d) e where e ->> 'zahler_id' = o.person_id::text), 'keins',
-    'ohne_mandat: der Zahler ohne Mandat');
-  return next is((select (e ->> 'summe_cent')::integer from jsonb_array_elements(d) e where e ->> 'zahler_id' = o.person_id::text), 1500,
+  return next is((select e ->> 'mandat' from jsonb_array_elements(d) e where e ->> 'person_id' = o.person_id::text), 'keins',
+    'ohne_mandat: die Person ohne Mandat');
+  return next is((select (e ->> 'summe_cent')::integer from jsonb_array_elements(d) e where e ->> 'person_id' = o.person_id::text), 1500,
     'mit Summe');
   d := public.klaerungen();
   return next is(d -> 0 ->> 'grund', 'MS03', 'klaerungen mit Grund');
@@ -686,8 +683,8 @@ begin
   where p.pronamespace = 'public'::regnamespace
     and has_function_privilege('anon', p.oid, 'execute')
     and p.proname = any (array[
-      'mandat_vorschau', 'mandat_erteilen', 'mein_mandat', 'zahlen_beenden', 'mandat_erfassen', 'mandat_widerrufen',
-      'mandat_sperren', 'mandat_entsperren', 'zahler_setzen', 'forderung_anlegen', 'zahlung_erfassen', 'forderung_erlassen',
+      'mandat_vorschau', 'mandat_erteilen', 'mein_mandat', 'mandat_erfassen', 'mandat_widerrufen',
+      'mandat_sperren', 'mandat_entsperren', 'forderung_anlegen', 'zahlung_erfassen', 'forderung_erlassen',
       'forderung_stornieren', 'zahlungen_erfassen', 'forderungen_erlassen', 'zahlung_zuruecknehmen', 'naechster_einzugstag',
       'einzug_vorschau', 'einzug_vorbereiten', 'lastschrift_verwerfen', 'einzug_datei_daten', 'einzug_datei_vermerken',
       'einzug_datei_verwerfen', 'einzug_eingereicht', 'einzug_abbrechen', 'einzug_abgelehnt', 'rueckgabe_erfassen',
@@ -707,21 +704,27 @@ end; $f$;
 
 create or replace function tests.test_onboarding_schritt_mandat()
 returns setof text language plpgsql as $f$
-declare e record; k record; v jsonb;
+declare a record; k record; o record; v jsonb;
 begin
   perform tests.glaeubiger();
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
+  select * into a from tests.person('Anna') limit 1;
+  select * into k from tests.kind() limit 1;
+  select * into o from tests.person('Ohne Mitgliedschaft', null, true, false) limit 1;
 
-  return next is((select pflicht from private.onboarding_schritte(e.person_id) where schluessel = 'mandat'), true,
-    'Für den Zahler ist das Mandat Pflicht');
-  return next is((select pflicht from private.onboarding_schritte(k.person_id) where schluessel = 'mandat'), false,
-    'für das Kind nicht');
-  perform tests.mandat(e.person_id, 1);
-  return next is((select erledigt from private.onboarding_schritte(e.person_id) where schluessel = 'mandat'), true,
+  return next is((select pflicht from private.onboarding_schritte(a.person_id) where schluessel = 'mandat'), true,
+    'Für ein Mitglied ist das Mandat Pflicht');
+  return next is((select pflicht from private.onboarding_schritte(k.person_id) where schluessel = 'mandat'), true,
+    'für ein Kind auch');
+  return next is((select pflicht from private.onboarding_schritte(o.person_id) where schluessel = 'mandat'), false,
+    'ohne Mitgliedschaft und Forderung nicht');
+  perform tests.mandat(a.person_id, 1);
+  return next is((select erledigt from private.onboarding_schritte(a.person_id) where schluessel = 'mandat'), true,
     'Mit aktivem Mandat erledigt');
+  perform tests.mandat(k.person_id, 2, null, 'Erika Kontoinhaberin');
+  return next is((select erledigt from private.onboarding_schritte(k.person_id) where schluessel = 'mandat'), true,
+    'beim Kind mit dem Mandat eines anderen Kontoinhabers auch');
 
-  perform tests.act_as(e.auth_id);
+  perform tests.act_as(a.auth_id);
   v := public.mein_onboarding();
   perform set_config('role', 'postgres', true);
   return next is(v -> 'mandat_vorschau' ->> 'glaeubiger_id', 'DE13ZZZ00000012345', 'mein_onboarding liefert mandat_vorschau');
@@ -729,7 +732,7 @@ end; $f$;
 
 create or replace function tests.test_konto_loeschen_hindernisse_geld()
 returns setof text language plpgsql as $f$
-declare a record; e record; k record; v_f uuid;
+declare a record; v_f uuid;
 begin
   select * into a from tests.person('Ohne Mitgliedschaft', null, true, false) limit 1;
   v_f := tests.forderung(a.person_id);
@@ -737,13 +740,6 @@ begin
     'Eine offene Forderung hindert');
   perform tests.bezahlen(v_f);
   return next is(private.konto_loeschen_hindernisse(a.person_id), '{}'::text[], 'bezahlt nicht mehr');
-
-  select * into e from tests.person('Zahler', null, true, false) limit 1;
-  select * into k from tests.person('Erwachsen') limit 1;
-  update public.mitgliedschaften set zahler_id = e.person_id where person_id = k.person_id;
-  perform private.forderung_anlegen(k.person_id, tests.mitgliedschaft(k.person_id), 'beitrag', 1000, 'Beitrag', '2027', private.heute());
-  return next is(private.konto_loeschen_hindernisse(e.person_id),
-    array['Du zahlst noch für jemanden.', 'Es sind noch Forderungen offen.'], 'Zahlerschaft und Forderungen, die er zahlt, hindern');
 end; $f$;
 
 create or replace function tests.test_konto_loeschen_geld()
@@ -770,7 +766,7 @@ begin
   return next is((select count(*)::integer from public.forderungen where person_id = a.person_id), 1, 'Die Forderung steht noch');
   return next is((select count(*)::integer from public.zahlungen z join public.forderungen f on f.id = z.forderung_id
                    where f.person_id = a.person_id), 1, 'die Zahlung auch');
-  return next is((select count(*)::integer from public.lastschriften where zahler_id = a.person_id), 1, 'und die Lastschrift');
+  return next is((select count(*)::integer from public.lastschriften where person_id = a.person_id), 1, 'und die Lastschrift');
   return next is((select referenz from public.mandate where person_id = a.person_id), m.referenz, 'Die Referenz bleibt als Beleg');
 end; $f$;
 
@@ -806,9 +802,9 @@ begin
   v_vor := public.beitraege_vorschau(v_jahr);
   perform set_config('role', 'postgres', true);
   return next ok(exists (select 1 from jsonb_array_elements(v_vor -> 'ohne_mandat') e
-                          where e ->> 'zahler_id' = o.person_id::text and (e ->> 'summe_cent')::integer > 0),
-    'ohne_mandat nennt den Zahler ohne Mandat mit Summe');
-  return next ok(not exists (select 1 from jsonb_array_elements(v_vor -> 'ohne_mandat') e where e ->> 'zahler_id' = m.person_id::text),
+                          where e ->> 'person_id' = o.person_id::text and (e ->> 'summe_cent')::integer > 0),
+    'ohne_mandat nennt die Person ohne Mandat mit Summe');
+  return next ok(not exists (select 1 from jsonb_array_elements(v_vor -> 'ohne_mandat') e where e ->> 'person_id' = m.person_id::text),
     'nicht den mit Mandat');
   return next is((select count(*)::integer from public.forderungen where person_id in (o.person_id, m.person_id)), 0,
     'Die Vorschau legt nichts an');
@@ -829,9 +825,9 @@ create or replace function tests.test_posten_nur_einziehbar()
 returns setof text language plpgsql as $f$
 declare a record; b record; c record; v_e uuid; v_l uuid;
 begin
-  select * into a from tests.zahler('Anna', 1);
-  select * into b from tests.zahler('Bert', 2);
-  select * into c from tests.zahler('Cora', 3);
+  select * into a from tests.mit_mandat('Anna', 1);
+  select * into b from tests.mit_mandat('Bert', 2);
+  select * into c from tests.mit_mandat('Cora', 3);
   v_e := tests.einzug();
   v_l := tests.lastschrift(v_e, a.person_id);
   -- Bert bezahlt, Cora storniert, nachdem der Lauf sie ausgewählt hätte.
@@ -852,7 +848,7 @@ returns setof text language plpgsql as $f$
 declare v record; a record; v_e uuid; v_name text;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.zahler('Anna', 1);
+  select * into a from tests.mit_mandat('Anna', 1);
   v_e := tests.einzug();
   update public.einzuege set stand = 'datei_erzeugt', datei_pfad = 'test/x.xml' where id = v_e;
   perform private.mandat_sperren(a.mandat_id, 'Rücklastschrift', false);
@@ -882,7 +878,7 @@ returns setof text language plpgsql as $f$
 declare v record; a record; v_e uuid; v_r uuid;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.zahler('Anna', 1);
+  select * into a from tests.mit_mandat('Anna', 1);
   v_e := tests.einzug();
   perform tests.einreichen(v_e);
   v_r := tests.rueckgabe(tests.lastschrift(v_e, a.person_id), '{"folge": "erneut"}');
@@ -896,8 +892,8 @@ returns setof text language plpgsql as $f$
 declare v record; a record; b record; v_e uuid; v_tag date;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.zahler('Anna', 1);
-  select * into b from tests.zahler('Bert', 2);
+  select * into a from tests.mit_mandat('Anna', 1);
+  select * into b from tests.mit_mandat('Bert', 2);
   v_e := tests.einzug();
   perform tests.einreichen(v_e);
   v_tag := private.heute() - 30;
@@ -923,7 +919,7 @@ returns setof text language plpgsql as $f$
 declare v record; a record; v_f2 uuid; v_e uuid; v_l uuid; v_r uuid; d jsonb;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.zahler('Anna', 1);
+  select * into a from tests.mit_mandat('Anna', 1);
   v_f2 := tests.forderung(a.person_id, 2000);
   v_e := tests.einzug();
   v_l := tests.lastschrift(v_e, a.person_id);
@@ -959,8 +955,8 @@ create or replace function tests.test_ruecklastschrift_grund_nicht_beim_mitglied
 returns setof text language plpgsql as $f$
 declare a record; b record; v_e uuid; v_ra jsonb; v_rb jsonb;
 begin
-  select * into a from tests.zahler('Anna', 1);
-  select * into b from tests.zahler('Bert', 2);
+  select * into a from tests.mit_mandat('Anna', 1);
+  select * into b from tests.mit_mandat('Bert', 2);
   v_e := tests.einzug();
   perform tests.eingezogen(v_e);
   perform tests.rueckgabe(tests.lastschrift(v_e, a.person_id), '{"folge": "storniert", "grund": "Insolvenz laut Bank"}');
@@ -982,8 +978,8 @@ create or replace function tests.test_forderung_betrag_fest()
 returns setof text language plpgsql as $f$
 declare a record; b record; c record; v_e uuid;
 begin
-  select * into a from tests.zahler('Anna', 1);
-  select * into b from tests.zahler('Bert', 2);
+  select * into a from tests.mit_mandat('Anna', 1);
+  select * into b from tests.mit_mandat('Bert', 2);
   select * into c from tests.person('Cora') limit 1;
   perform tests.forderung(c.person_id);
 
@@ -1109,7 +1105,7 @@ returns setof text language plpgsql as $f$
 declare v record; a record; v_iban text := tests.iban(99); v_neu uuid;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.zahler('Anna', 1);
+  select * into a from tests.mit_mandat('Anna', 1);
   perform private.mandat_sperren(a.mandat_id, 'Rücklastschrift', true);
 
   perform tests.act_as(a.auth_id);
@@ -1117,44 +1113,35 @@ begin
     'Dein Mandat ist gesperrt. Bitte wende dich an den Vorstand.', 'Die Person erteilt kein neues');
   perform set_config('role', 'postgres', true);
   perform tests.act_as(v.auth_id);
-  v_neu := public.mandat_erfassen(a.person_id, v_iban, null, private.heute());
+  v_neu := public.mandat_erfassen(a.person_id, v_iban, 'Anna Tester', private.heute());
   perform set_config('role', 'postgres', true);
   return next is((select array_agg(stand::text order by (id = v_neu)) from public.mandate where person_id = a.person_id),
     array['widerrufen', 'aktiv'], 'Die Verwaltung ersetzt auch ein gesperrtes');
 end; $f$;
 
-/** 6: Minderjährige ohne Zahler. */
-create or replace function tests.test_minderjaehrig_ohne_zahler()
+/** 6: Ein Kind ohne Mandat zahlt selbst (seit 18.12.2026, vorher zahlte ein Elternteil). */
+create or replace function tests.test_minderjaehrig_ohne_mandat()
 returns setof text language plpgsql as $f$
-declare v record; e record; e2 record; k record; v_m uuid; d jsonb;
+declare v record; k record; v_m uuid; d jsonb;
 begin
   perform tests.glaeubiger();
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into e2 from tests.person('Oma', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
+  select * into k from tests.kind() limit 1;
   v_m := tests.mitgliedschaft(k.person_id);
-
-  perform tests.act_as(v.auth_id);
-  return next throws_ok(format($$ select public.zahler_setzen(%L, null) $$, v_m), '23514',
-    'Für eine minderjährige Person muss jemand zahlen. Der Zahler lässt sich nur ersetzen.', 'Den Zahler eines Kindes leeren geht nicht');
-  return next lives_ok(format($$ select public.zahler_setzen(%L, %L) $$, v_m, e2.person_id), 'Ersetzen geht');
-  perform set_config('role', 'postgres', true);
-
-  -- Ohne Zahler, etwa aus dem Import.
-  update public.mitgliedschaften set zahler_id = null where id = v_m;
   perform private.forderung_anlegen(k.person_id, v_m, 'beitrag', 4050, 'Beitrag', '2027', private.heute());
-  return next ok(not private.braucht_mandat(k.person_id), 'Das Kind braucht kein Mandat');
-  return next is((select pflicht from private.onboarding_schritte(k.person_id) where schluessel = 'mandat'), false,
-    'Der Schritt mandat entfällt');
+
+  return next ok(private.braucht_mandat(k.person_id), 'Das Kind braucht ein eigenes Mandat');
+  return next is((select pflicht from private.onboarding_schritte(k.person_id) where schluessel = 'mandat'), true,
+    'Der Schritt mandat ist Pflicht');
   perform tests.act_as(v.auth_id);
   d := public.ohne_mandat();
   perform set_config('role', 'postgres', true);
-  return next is((select x ->> 'kind_ohne_zahler' from jsonb_array_elements(d) x where x ->> 'zahler_id' = k.person_id::text), 'true',
-    'In „Ohne Mandat“ als Kind ohne Zahler erkennbar');
+  return next is((select (x ->> 'summe_cent')::integer from jsonb_array_elements(d) x where x ->> 'person_id' = k.person_id::text), 4050,
+    'In „Ohne Mandat“ mit seiner Summe');
+  return next ok(not (d -> 0 ? 'kind_ohne_zahler') and not (d -> 0 ? 'zahler_id'), 'ohne Angaben zum Zahler');
   perform private.monatslauf_erinnerung(private.heute());
-  return next ok(not exists (select 1 from public.benachrichtigungen where empfaenger_id = k.person_id and art = 'mandat_fehlt'),
-    'Das Kind bekommt keine Erinnerung');
+  return next ok(exists (select 1 from public.benachrichtigungen where empfaenger_id = k.person_id and art = 'mandat_fehlt'),
+    'Das Kind bekommt die Erinnerung');
   return next ok(private.forderung_stand((select id from public.forderungen where person_id = k.person_id)) = 'offen',
     'Die Forderung wartet');
 end; $f$;
@@ -1165,7 +1152,7 @@ returns setof text language plpgsql as $f$
 declare v record; a record; b record; v_e uuid; v_e2 uuid;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.zahler('Anna', 1);
+  select * into a from tests.mit_mandat('Anna', 1);
   v_e := tests.einzug();
   perform tests.einreichen(v_e);
   return next is((select zuletzt_genutzt_am from public.mandate where id = a.mandat_id), null, 'Beim Einreichen noch nicht');
@@ -1174,7 +1161,7 @@ begin
   return next is((select zuletzt_genutzt_am from public.mandate where id = a.mandat_id),
     (select einzugstag from public.einzuege where id = v_e), 'Mit „eingezogen“ der Einzugstag');
 
-  select * into b from tests.zahler('Bert', 2);
+  select * into b from tests.mit_mandat('Bert', 2);
   v_e2 := tests.einzug();
   perform tests.einreichen(v_e2);
   perform tests.act_as(v.auth_id);
@@ -1244,18 +1231,16 @@ begin
                               and art = 'mandat_erloschen'), 'Wer gerade eingezogen wird, bekommt keine Nachricht');
 end; $f$;
 
-/** H6: ich() eines Kindes ohne Zahler meldet kein nötiges Mandat. */
-create or replace function tests.test_ich_kind_ohne_zahler()
+/** H6: ich() eines Kindes mit Mitgliedschaft meldet ein nötiges Mandat (seit 18.12.2026). */
+create or replace function tests.test_ich_kind_braucht_mandat()
 returns setof text language plpgsql as $f$
-declare e record; k record; v jsonb;
+declare k record; v jsonb;
 begin
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id, true, (private.heute() - interval '15 years')::date) limit 1;
-  update public.mitgliedschaften set zahler_id = null where person_id = k.person_id;
+  select * into k from tests.kind(true, (private.heute() - interval '15 years')::date) limit 1;
   perform tests.act_as(k.auth_id);
   v := public.ich();
   perform set_config('role', 'postgres', true);
-  return next is(v ->> 'braucht_mandat', 'false', 'ich(): ein Kind ohne Zahler braucht kein Mandat');
+  return next is(array[v ->> 'braucht_mandat', v ->> 'hat_mandat'], array['true', 'false'], 'ich(): ein Kind braucht ein eigenes Mandat');
 end; $f$;
 
 -- ---------------------------------------------------------------------------
@@ -1269,7 +1254,7 @@ declare v record; a record; b record; v_m uuid; v_vorschau jsonb; v_ohne jsonb; 
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
   select * into a from tests.person('Anna') limit 1;
-  select * into b from tests.zahler('Bert', 2);
+  select * into b from tests.mit_mandat('Bert', 2);
   v_m := tests.mandat(a.person_id, 1, (private.heute() - interval '37 months')::date);
   perform private.geld_taeglich(private.heute());
   return next is((select stand::text from public.mandate where id = v_m), 'erloschen', 'Das Mandat ist erloschen');
@@ -1285,7 +1270,7 @@ begin
   return next ok(exists (select 1 from jsonb_array_elements(v_ohne) x where x::text like '%' || a.person_id || '%' and x::text like '%erloschen%'),
     'ohne_mandat nennt Anna mit erloschenem Mandat');
   perform tests.einzug();
-  return next ok(not exists (select 1 from public.lastschriften where zahler_id = a.person_id), 'Für Anna entsteht keine Lastschrift');
+  return next ok(not exists (select 1 from public.lastschriften where person_id = a.person_id), 'Für Anna entsteht keine Lastschrift');
 end; $f$;
 
 /** alt/14 test_ruecklaeufer_trifft_alle_forderungen, test_ruecklaeufer_benachrichtigt_das_mitglied. */
@@ -1293,7 +1278,7 @@ create or replace function tests.test_rueckgabe_ganze_lastschrift()
 returns setof text language plpgsql as $f$
 declare a record; v_f2 uuid; v_f3 uuid; v_e uuid; v_l uuid;
 begin
-  select * into a from tests.zahler('Anna', 1, 1000);
+  select * into a from tests.mit_mandat('Anna', 1, 1000);
   v_f2 := tests.forderung(a.person_id, 1000);
   v_f3 := tests.forderung(a.person_id, 1000);
   v_e := tests.einzug();
@@ -1319,8 +1304,8 @@ create or replace function tests.test_einziehen_laesst_rueckgabe_stehen()
 returns setof text language plpgsql as $f$
 declare a record; b record; v_e uuid; v_tag date := private.heute() - 30;
 begin
-  select * into a from tests.zahler('Anna', 1);
-  select * into b from tests.zahler('Bert', 2, 2500);
+  select * into a from tests.mit_mandat('Anna', 1);
+  select * into b from tests.mit_mandat('Bert', 2, 2500);
   v_e := tests.einzug();
   perform tests.einreichen(v_e);
   perform tests.rueckgabe(tests.lastschrift(v_e, b.person_id), '{"folge": "erneut"}');
@@ -1330,7 +1315,7 @@ begin
   perform private.geld_taeglich(private.heute());
   return next is((select stand::text from public.lastschriften where id = tests.lastschrift(v_e, a.person_id)), 'eingezogen',
     'Annas Lastschrift ist eingezogen, auch ohne automatischen Einzug');
-  return next is((select stand::text from public.lastschriften l where l.einzug_id = v_e and l.zahler_id = b.person_id), 'zurueckgegeben',
+  return next is((select stand::text from public.lastschriften l where l.einzug_id = v_e and l.person_id = b.person_id), 'zurueckgegeben',
     'Berts bleibt zurückgegeben');
   return next is(private.forderung_stand(b.forderung_id), 'ruecklaeufer', 'seine Forderung ist Rückläufer');
   return next is((select count(*)::integer from public.zahlungen where forderung_id = b.forderung_id and betrag_cent > 0), 0,
@@ -1354,9 +1339,9 @@ returns setof text language plpgsql as $f$
 declare v record; a record; b record; v_e uuid; d jsonb; x jsonb;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.zahler('Anna', 1, 1000);
+  select * into a from tests.mit_mandat('Anna', 1, 1000);
   perform private.forderung_anlegen(a.person_id, null, 'getraenke', 500, 'Getränke', null, private.heute());
-  select * into b from tests.zahler('Bert', 2, 2000);
+  select * into b from tests.mit_mandat('Bert', 2, 2000);
   v_e := tests.einzug();
 
   perform tests.act_as(v.auth_id);

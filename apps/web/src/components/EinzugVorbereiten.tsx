@@ -30,7 +30,7 @@ export interface ArtZeile {
  * Prüfung, die der Einzug nimmt (einzug_vorschau): wer hier mit Grund steht,
  * bekommt keine Lastschrift und keine Ankündigung.
  *
- * Ankündigen schickt jedem Zahler eine Nachricht, auch per E-Mail. Deshalb
+ * Ankündigen schickt jeder Person eine Nachricht, mit E-Mail-Adresse auch per E-Mail. Deshalb
  * erst nach einer Rückfrage mit Anzahl, Summe und Abbuchungstag (U10).
  */
 export function EinzugVorbereiten({
@@ -209,10 +209,10 @@ export function EinzugVorbereiten({
             {ausnahmen.length > 0 && (
               <ul className="liste-gruppe" aria-label="Ausnahmen">
                 {ausnahmen.map((z) => (
-                  <li key={z.zahler_id}>
-                    {/* Zum Mandat des Zahlers: dort wird die Ausnahme behoben. */}
+                  <li key={z.person_id}>
+                    {/* Zum Mandat der Person: dort wird die Ausnahme behoben. */}
                     <Listenzeile
-                      href={`/admin/mitglieder/${z.zahler_id}?teil=bank`}
+                      href={`/admin/mitglieder/${z.person_id}?teil=bank`}
                       titel={z.name}
                       kontext={z.grund}
                       neben={<span className="neben"><span className="betrag tnum">{formatCents(z.summe_cent)}</span></span>}
@@ -228,8 +228,7 @@ export function EinzugVorbereiten({
                   <b>Lastschrift am {isoDateLabel(abbuchung)}</b>
                   <p>
                     Am {isoDateLabel(abbuchung)} ziehen wir {formatCents(beispiel.summe_cent)} von deinem Konto
-                    ein: <i>die Forderungen ({chargeKindsText(artenFuerRpc)})</i>
-                    {beispiel.personen.length > 1 ? ` für ${beispiel.personen.join(", ")}` : ""}, dazu Mandat und
+                    ein: <i>die Forderungen ({chargeKindsText(artenFuerRpc)})</i>, dazu Mandat und
                     Gläubiger-ID. Bitte sorge für Deckung.
                   </p>
                 </div>
@@ -270,8 +269,8 @@ export function EinzugVorbereiten({
           <Rueckfrage name="Rückfrage" onAbbrechen={() => setFrage(false)}>
             <span>
               {dabei.length} {dabei.length === 1 ? "Lastschrift" : "Lastschriften"}, {formatCents(summe)}, Abbuchung
-              am {isoDateLabel(abbuchung)} – wirklich ankündigen? Jeder Zahler bekommt eine Nachricht, auch per
-              E-Mail.
+              am {isoDateLabel(abbuchung)} – wirklich ankündigen? Jede Person bekommt eine Nachricht, mit E-Mail-Adresse
+              auch per E-Mail.
             </span>
             <span className="knopfreihe">
               <button

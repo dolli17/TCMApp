@@ -171,7 +171,7 @@ class SitzungTest {
     }
 
     /**
-     * Ida wartet, ihr Elternteil schliesst das Onboarding ab, sie tippt "Noch einmal pruefen":
+     * Ida schliesst ihr Onboarding ab und wird damit Mitglied.
      * Beim Verlassen laedt die Sitzung ich() neu, damit Plaetze und Getraenke die
      * Mitgliedschaft sehen, die es jetzt gibt (in iOS TCM-114).
      */

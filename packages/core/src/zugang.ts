@@ -11,9 +11,9 @@
  * "ausgetreten" gibt es deshalb nicht mehr.
  */
 
-export type ZugangsGrund = "keine_person" | "geloescht" | "gesperrt" | "pausiert" | "unbekannt";
+export type ZugangsGrund = "keine_person" | "geloescht" | "gesperrt" | "unbekannt";
 
-const GRUENDE: readonly ZugangsGrund[] = ["keine_person", "geloescht", "gesperrt", "pausiert", "unbekannt"];
+const GRUENDE: readonly ZugangsGrund[] = ["keine_person", "geloescht", "gesperrt", "unbekannt"];
 
 /**
  * Der Grund aus der Datenbank oder aus der Adresse (?grund=). Was dort sonst
@@ -34,21 +34,11 @@ export function keinZugangText(grund: ZugangsGrund): string {
       return "Dieses Konto wurde gelöscht.";
     case "gesperrt":
       return "Der Verein hat deinen Zugang gesperrt.";
-    case "pausiert":
-      return "Dein Zugang ist im Moment pausiert. Bitte sprich mit deinen Eltern.";
     case "unbekannt":
       return "Mit diesem Konto ist im Moment keine Anmeldung möglich.";
   }
 }
 
-/** Was man tun kann - fuer alle Gruende derselbe Weg, ausser bei "pausiert". */
+/** Was man tun kann - fuer alle Gruende derselbe Weg. */
 export const KEIN_ZUGANG_KONTAKT =
   "Wenn das nicht stimmt oder du wieder einsteigen möchtest, melde dich beim Vorstand.";
-
-/**
- * Der Kontakt-Satz unter dem Grund. Bei "pausiert" entscheiden die Eltern,
- * nicht der Vorstand: dann keiner.
- */
-export function keinZugangKontakt(grund: ZugangsGrund): string | null {
-  return grund === "pausiert" ? null : KEIN_ZUGANG_KONTAKT;
-}

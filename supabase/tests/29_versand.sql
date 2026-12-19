@@ -112,7 +112,7 @@ returns setof text language plpgsql as $f$
 declare a record; k record; t record; v1 uuid; v2 uuid; v3 uuid; vp uuid; vt uuid; v_e jsonb; v_z jsonb;
 begin
   select * into a from tests.person('Anna') limit 1;
-  select * into k from tests.kind(a.person_id, true) limit 1;
+  select * into k from tests.person('Kurt') limit 1;
   select * into t from tests.person('Test') limit 1;  -- behält die Testadresse
   perform tests.mailadresse(a.person_id);
 
@@ -128,7 +128,7 @@ begin
   return next is(v_z -> 'ids', to_jsonb(array[v3, v1, v2]), 'Gebündelt: eine Zeile je Empfänger, die Ids nach Zeit');
   return next is(array[v_z ->> 'email', v_z ->> 'vorname'],
     array[(select email::text from public.personen where id = a.person_id), 'Anna'], 'mit Adresse und Vorname');
-  return next is(v_z -> 'eintraege' -> 2 ->> 'betrifft_name', private.person_name(k.person_id), 'Der Eintrag nennt das Kind');
+  return next is(v_z -> 'eintraege' -> 2 ->> 'betrifft_name', private.person_name(k.person_id), 'Der Eintrag nennt die betroffene Person');
   return next is(v_z -> 'eintraege' -> 0 ->> 'gruppe', 'geld', 'und die Gruppe');
   return next ok((v_z -> 'eintraege' -> 0) ?& array['art', 'titel', 'text', 'angelegt_am', 'veranstaltung_id', 'belegung_id'],
     'Jeder Eintrag hat Art, Titel, Text, Zeit, Veranstaltung und Belegung');

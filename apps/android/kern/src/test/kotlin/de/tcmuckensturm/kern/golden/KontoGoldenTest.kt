@@ -4,7 +4,6 @@ import de.tcmuckensturm.kern.Abrechnung
 import de.tcmuckensturm.kern.Arbeitsdienst
 import de.tcmuckensturm.kern.ArbeitsdienstStand
 import de.tcmuckensturm.kern.Forderungen
-import de.tcmuckensturm.kern.IchLogik
 import de.tcmuckensturm.kern.Leser
 import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.Merkmaltexte
@@ -20,7 +19,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 
 /**
- * Forderungsarten, Merkmaltexte, Umschalter, Onboarding-Schritte und
+ * Forderungsarten, Merkmaltexte, Onboarding-Schritte und
  * Arbeitsdienst des Kontos gegen jeden Fall der Golden Files.
  * formatCents und sumOpenDrinks, die das Konto auch nimmt, prueft StartseiteGoldenTest.
  */
@@ -56,31 +55,20 @@ class KontoGoldenTest {
     /** Das Mandat im Konto (TCM-123): rote Karte, Knopf und Hinweise, gelesen wie die Antworten der RPCs. */
     @TestFactory
     fun mandatHinweis() = Golden.pruefen("mandatHinweis") { input ->
-        val ich = input.getValue("ich") as JsonObject
         val m = input["mandat"] as? JsonObject
         val mandat = m?.let {
             val stand = it.text("stand")
             Abrechnung.meinMandatLesen(
-                buildJsonObject {
-                    put("braucht_mandat", it.getValue("braucht_mandat"))
-                    put("mandat", if (stand == null) JsonNull else buildJsonObject { put("stand", stand) })
-                },
+                buildJsonObject { put("mandat", if (stand == null) JsonNull else buildJsonObject { put("stand", stand) }) },
             )
         }
         val hinweis = Mandatregeln.mandatHinweis(
-            ichId = ich.text("id")!!,
-            minderjaehrig = Leser.wahr(ich["minderjaehrig"]),
-            andere = Leser.wahr(input["andere"]),
             mandat = mandat,
-            zahler = zahler(input),
             staende = Leser.objektListe(input["forderungen"]) { Leser.text(it["stand"]) },
             getraenkeLaufendCents = Leser.ganz(input["getraenkeLaufendCents"]),
         )
         hinweis?.let { buildJsonObject { put("text", it.text); put("knopf", it.knopf) } }
     }
-
-    private fun zahler(input: JsonObject) =
-        Abrechnung.meinBeitragLesen(buildJsonObject { put("zahler", input["zahler"] ?: JsonNull) }).zahler
 
     @TestFactory
     fun mandatAktion() = Golden.pruefen("mandatAktion") { input ->
@@ -96,75 +84,9 @@ class KontoGoldenTest {
     }
 
     @TestFactory
-    fun zahlerWechselText() = Golden.pruefen("zahlerWechselText") { input ->
-        Mandatregeln.zahlerWechselText(zahler(input))?.let(::JsonPrimitive)
-    }
-
-    @TestFactory
     fun merkmalBeschreibung() = Golden.pruefen("merkmalBeschreibung") { input ->
         val sicht = requireNotNull(Merkmaltexte.Sicht.aus(input.text("sicht")!!))
         JsonPrimitive(Merkmaltexte.merkmalBeschreibung(input.text("code")!!, input.text("beschreibung"), sicht))
-    }
-
-    private fun kopf(k: Map<String, String>) = JsonObject(k.mapValues { JsonPrimitive(it.value) })
-
-    @TestFactory
-    fun umschalter() = Golden.pruefen("umschalter") { input ->
-        val ich = IchLogik.ichLesen(input["ich"])
-        val id = input.text("personId")
-        val handelbar = IchLogik.handelbarePersonen(ich)
-        buildJsonObject {
-            put("handelbarePersonen", JsonArray(handelbar.map { JsonPrimitive(it.id) }))
-            put("gewaehltePerson", IchLogik.gewaehltePerson(ich, id)?.id?.let(::JsonPrimitive) ?: JsonNull)
-            put("handelnKopf", kopf(IchLogik.handelnKopf(ich, id)))
-            put("umschalterText", JsonArray(handelbar.map { JsonPrimitive(IchLogik.umschalterText(ich, it)) }))
-            put("abrechnungsPersonen", JsonArray(IchLogik.abrechnungsPersonen(ich).map { JsonPrimitive(it.id) }))
-            put("abrechnungKopf", kopf(IchLogik.abrechnungKopf(ich, id)))
-        }
-    }
-
-    /** Buchen fuer, ohne Umschalter: packages/core/golden/buchenFuer.json. */
-    @TestFactory
-    fun buchenFuer() = Golden.pruefen("buchenFuer") { input ->
-        val ich = IchLogik.ichLesen(input["ich"])
-        val id = input.text("personId")
-        val bucher = input.text("bucherId")
-        val spieler = (input["spielerIds"] as? JsonArray)?.map { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }
-        val buchbar = IchLogik.buchbarePersonen(ich)
-        val bezug = IchLogik.kreisBezug(ich, bucher, spieler)
-        val sicht = IchLogik.kreisSicht(ich, bucher, spieler)
-        buildJsonObject {
-            put("buchbarePersonen", JsonArray(buchbar.map { JsonPrimitive(it.id) }))
-            put("vorbelegtePerson", IchLogik.vorbelegtePerson(ich)?.id?.let(::JsonPrimitive) ?: JsonNull)
-            put("kopfFuer", IchLogik.kopfFuer(ich, id)?.let(::kopf) ?: JsonNull)
-            put("fuerText", JsonArray(buchbar.map { JsonPrimitive(IchLogik.fuerText(ich, it)) }))
-            put(
-                "kreisBezug",
-                bezug?.let {
-                    buildJsonObject {
-                        put("personId", it.personId)
-                        put("vorname", it.vorname)
-                        put("rolle", it.rolle)
-                    }
-                } ?: JsonNull,
-            )
-            put(
-                "kreisSicht",
-                buildJsonObject {
-                    put("istEigene", sicht.istEigene)
-                    put("binDabei", sicht.binDabei)
-                    put(
-                        "fuer",
-                        sicht.fuer?.let {
-                            buildJsonObject {
-                                put("personId", it.personId)
-                                put("vorname", it.vorname)
-                            }
-                        } ?: JsonNull,
-                    )
-                },
-            )
-        }
     }
 
     @TestFactory

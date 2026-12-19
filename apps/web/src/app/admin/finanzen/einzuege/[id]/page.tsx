@@ -46,7 +46,7 @@ export default async function EinzugSeite({ params }: { params: Promise<{ id: st
     z.reduce((s, x) => s + (x.summe_cent ?? x.betrag_cent ?? 0), 0);
   const nichtDabei: NichtDabei[] = [
     {
-      text: "Zahler ohne gültiges Mandat – die Forderungen warten",
+      text: "Personen ohne gültiges Mandat – die Forderungen warten",
       anzahl: ohne.length, summe_cent: summe(ohne), ton: "gelb" as const,
       href: "/admin/finanzen?abschnitt=forderungen&stand=offen",
     },

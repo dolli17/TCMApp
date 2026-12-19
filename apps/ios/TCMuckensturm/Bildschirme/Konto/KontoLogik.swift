@@ -11,15 +11,12 @@ import Foundation
 /// Alles, was der Konto-Tab laedt; jede Quelle fuer sich.
 struct KontoInhalt: Sendable {
     let profil: Abschnitt<MeinProfil?>
-    /// meine_forderungen: die eigenen und, solange die Datenbank sie liefert, die der Personen, fuer die man zahlt.
+    /// meine_forderungen: nur die eigenen; jede Person zahlt selbst (TCM-129).
     let forderungen: Abschnitt<[ForderungZeile]>
     let getraenke: Abschnitt<[EigenesGetraenk]>
     let dienst: Abschnitt<Arbeitsdienst?>
     let mandat: Abschnitt<MeinMandat?>
     let merkmale: Abschnitt<[MerkmalZeile]>
-    var beitrag: Abschnitt<MeinBeitrag?> = .wert(nil)
-    /// Die angemeldete Person (ich().person.id).
-    var ichId = ""
     /// mandat_vorschau: ob und mit welchem Text sich ein Mandat erteilen laesst (TCM-123).
     var vorschau: Abschnitt<MandatVorschau?> = .wert(nil)
 }
@@ -179,26 +176,19 @@ enum KontoLogik {
 
     /**
      * Der Hinweis auf der Karte "Offen", wenn das Mandat fehlt (TCM-123); mit
-     * ihm ist die ganze Karte rot. nil auch nach einem Ladefehler. Ohne Profil
-     * ist das Alter offen, ausser mandat_vorschau bestaetigt die Volljaehrigkeit:
-     * dann nur ein Hinweis, der nicht davon abhaengt.
+     * ihm ist die ganze Karte rot. nil auch nach einem Ladefehler. Jede Person
+     * zahlt selbst, auch ein Kind (TCM-129).
      */
     static func ohneMandat(_ d: KontoInhalt) -> MandatHinweis? {
         guard d.forderungen.fehler == nil, d.getraenke.fehler == nil else { return nil }
-        let hinweis = { (minderjaehrig: Bool) in
-            Mandatregeln.mandatHinweis(
-                ichId: d.ichId, minderjaehrig: minderjaehrig, andere: false,
-                mandat: d.mandat.wert ?? nil, zahler: (d.beitrag.wert ?? nil)?.zahler,
-                staende: (d.forderungen.wert ?? []).map(\.stand),
-                getraenkeLaufendCents: Startseite.sumOpenDrinks(d.getraenke.wert ?? [])
-            )
-        }
-        guard d.profil.fehler == nil else {
-            let erwachsen = hinweis(false)
-            if (d.vorschau.wert ?? nil)?.volljaehrig == true { return erwachsen }
-            return erwachsen == hinweis(true) ? erwachsen : nil
-        }
-        return hinweis((d.profil.wert ?? nil)?.minderjaehrig ?? false)
+        let hinweis = Mandatregeln.mandatHinweis(
+            mandat: d.mandat.wert ?? nil,
+            staende: (d.forderungen.wert ?? []).map(\.stand),
+            getraenkeLaufendCents: Startseite.sumOpenDrinks(d.getraenke.wert ?? [])
+        )
+        // Den Knopf nur, wenn das Formular auch geht (mandat_vorschau: moeglich, mit Mandatstext).
+        guard let hinweis, hinweis.knopf, mandatAktion(d).knopf == nil else { return hinweis }
+        return MandatHinweis(text: hinweis.text, knopf: false)
     }
 
     /// Der Knopf unter "Bankverbindung & Mandat" oder der Satz, warum nicht.
@@ -214,7 +204,6 @@ enum KontoLogik {
         return [
             mandatAktiv(m) ? mandatErsetzt : nil,
             m.flatMap { Mandatregeln.laufendeEinzuegeText($0, vorWechsel: true) },
-            Mandatregeln.zahlerWechselText((d.beitrag.wert ?? nil)?.zahler),
         ].compactMap { $0 }
     }
 
@@ -288,13 +277,6 @@ enum KontoLogik {
             ("Mandatsreferenz", x.referenz),
             ("Erteilt am", tagDatum(x.erteiltAm)),
         ] + (x.beendetAm.map { [("Beendet am", tagDatum($0))] } ?? [])
-    }
-
-    /// "Gilt auch für Lena und Tom", wenn das Mandat fuer weitere Personen gilt.
-    static func zahltFuerText(_ m: MeinMandat) -> String? {
-        let namen = m.zahltFuer.map(\.vorname).filter { !$0.isEmpty }
-        guard let letzter = namen.last else { return nil }
-        return "Gilt auch für " + (namen.count == 1 ? letzter : namen.dropLast().joined(separator: ", ") + " und " + letzter)
     }
 
     private static func leerStrich(_ s: String?) -> String {

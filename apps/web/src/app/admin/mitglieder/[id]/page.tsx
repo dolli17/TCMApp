@@ -20,13 +20,13 @@ import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { BankUndMandatKarte } from "@/components/BankUndMandatKarte";
 import { BeitragsartenKarte } from "@/components/BeitragsartenKarte";
 import { GefahrenzoneKarte } from "@/components/GefahrenzoneKarte";
+import { RollenKarte } from "@/components/RollenKarte";
 import { LoginKarte } from "@/components/LoginKarte";
 import { ladeAnmeldungStand, ladeEinladungsstatus } from "@/lib/einladungen";
 import { MitgliedschaftsKarte } from "@/components/MitgliedschaftsKarte";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Stammdatenkarte, type Feld } from "@/components/Stammdatenkarte";
-import { ZugehoerigkeitKarte } from "@/components/ZugehoerigkeitKarte";
 import { MITGLIED_HERKUNFT, MitgliedAkte, VERLAUF_REITER, type MitgliedTeil, type VerlaufReiter } from "@/components/MitgliedAkte";
 import { ladeBeitragsarten } from "@/lib/beitragsarten";
 import { stammdatenSpeichern } from "./aktionen";
@@ -112,10 +112,9 @@ export default async function MitgliedSeite({
   // die Rechte entziehen, und dafür muss die Seite ihn erkennen.
   const [angemeldet, supabase] = await Promise.all([ichHolen(), createServerSupabase()]);
 
-  const [akteRes, volleRes, verzeichnisRes] = await Promise.all([
+  const [akteRes, volleRes] = await Promise.all([
     supabase.rpc("person_akte", { p_person_id: id }),
     supabase.from("rollen").select("person_id").in("rolle", ["vorstand", "app_admin"]),
-    supabase.rpc("verzeichnis", {}),
   ]);
   if (akteRes.error || !akteRes.data) notFound();
 
@@ -128,7 +127,6 @@ export default async function MitgliedSeite({
     (volleRes.data ?? []).map((r) => r.person_id).filter((pid) => pid !== id),
   );
   const istSelbst = angemeldet?.ich.person?.id === id;
-  const verzeichnis = verzeichnisRes.data ?? [];
   const geloescht = Boolean(m.geloescht_am);
   const ende = ms ? kuendigungStand(ms) : null;
   const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
@@ -221,7 +219,7 @@ export default async function MitgliedSeite({
           />
           <Stammdatenkarte
             titel="Notfallkontakt"
-            text="Wen rufen wir an, wenn auf der Anlage etwas passiert? Wer ein Kind vertritt, steht unter Mitgliedschaft."
+            text="Wen rufen wir an, wenn auf der Anlage etwas passiert?"
             felder={notfallfelder}
             versteckt={versteckt}
             aktion={stammdatenSpeichern}
@@ -241,20 +239,15 @@ export default async function MitgliedSeite({
           <MitgliedschaftsKarte
             personId={id}
             mitgliedschaften={akte.mitgliedschaften}
-            minderjaehrig={akte.minderjaehrig}
-            verzeichnis={verzeichnis}
           />
 
-          <ZugehoerigkeitKarte
+          <RollenKarte
             mitgliedId={id}
             vorname={m.vorname}
             hatLogin={Boolean(m.auth_user_id)}
             rollen={rollen}
             einzigeVolleRechte={andereMitVollenRechten.size === 0}
             selbst={istSelbst}
-            minderjaehrig={akte.minderjaehrig}
-            vertretungen={akte.vertretungen.filter((v) => v.gueltig)}
-            verzeichnis={verzeichnis}
           />
 
           {akte.mitgliedschaften.length > 1 && (
@@ -283,7 +276,7 @@ export default async function MitgliedSeite({
         <GefahrenzoneKarte mitgliedId={id} nachname={m.nachname} selbst={istSelbst} geloescht={geloescht} />
       )}
 
-      {teil === "bank" && <BankUndMandat id={id} vorname={m.vorname} />}
+      {teil === "bank" && <BankUndMandat id={id} />}
 
       {teil === "beitraege" && (
         <Beitraege id={id} mitgliedschaftId={ms?.id ?? null} />
@@ -326,14 +319,14 @@ async function Zugang({ id, vorname, email, selbst, onboardingOffen }: {
   );
 }
 
-/** Bankverbindungen, Mandate und wer zahlt (person_finanzen). */
-async function BankUndMandat({ id, vorname }: { id: string; vorname: string }) {
+/** Bankverbindungen und Mandate (person_finanzen). */
+async function BankUndMandat({ id }: { id: string }) {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("person_finanzen", { p_person: id });
 
   if (error) return <Fehlerzustand text={translateDbError(error)} />;
 
-  return <BankUndMandatKarte personId={id} vorname={vorname} finanzen={personFinanzenLesen(data)} />;
+  return <BankUndMandatKarte personId={id} finanzen={personFinanzenLesen(data)} />;
 }
 
 /** Die Beitragsarten der Mitgliedschaft mit Zeitraum (beitragszuordnungen). */
@@ -379,7 +372,6 @@ async function Forderungen({ id }: { id: string }) {
                   titel={f.bezeichnung}
                   kontext={[
                     `fällig ab ${isoDateLabel(f.faellig_ab.slice(0, 10))}`,
-                    f.zahler_id !== id ? `zahlt ${f.zahler}` : null,
                     f.einzugstag ? `Einzug ${isoDateLabel(f.einzugstag)}` : null,
                   ].filter(Boolean).join(" · ")}
                   neben={

@@ -9,8 +9,6 @@
 --        private.einstellung_pruefen nennt bei Beträgen (Schlüssel auf
 --        _cent) die Grenzen in Euro wie formatCents im Kern
 --        (neu private.euro_anzeige)
---   S3   Beschreibung von minderjaehrige.erlaubt nennt nur die Schlüssel,
---        die private.einstellung_pruefen annimmt
 --   S4   private.person_eingabe (person_aendern, person_aendern_verwaltung,
 --        person_anlegen): die LK liegt zwischen 1 und 25, höchstens eine
 --        Nachkommastelle; gespeichert wird sie weiter so, wie sie kommt
@@ -23,8 +21,6 @@
 --   S8   veranstaltung_speichern: p_stunden unter 0,25 wird abgewiesen
 --   S9   betrifft_vorname neben betrifft_name in meine_benachrichtigungen,
 --        mails_abholen, pushes_abholen (neu private.person_vorname)
---   S10  zugang_protokollieren: auch der Vertreter, für ein vertretenes
---        minderjähriges Kind ohne Konto, nur mit dem Ereignis einladung
 --   S11  Meldungen der Belegungen nennen die Art in deutschen
 --        Anführungszeichen („Doppel“ statt "Doppel")
 --   S12a anmeldung_stand: grund „Diese Person ist gesperrt.“ für gesperrte
@@ -44,7 +40,6 @@
 --     Nachkommastelle ab, über person_eingabe auch in person_anlegen. Der
 --     Kern prüft dieselben Grenzen schon vorher (lkNormalisieren).
 --   - S8 lehnt Stunden unter 0,25 ab; der Satz nannte 0,25 schon bisher.
--- Neu erlaubt: S10, der Vertreter protokolliert die Einladung seines Kindes.
 -- Neue Bedeutung: S7, eingeladen_am ist der letzte Versand, nicht der erste.
 -- ===========================================================================
 
@@ -130,9 +125,6 @@ begin
     when 'text' then v_typ = 'string'
     when 'uhrzeit' then v_typ = 'string' and v_text ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
     when 'datum' then v_typ = 'string' and v_text ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-    when 'liste' then case when v_typ = 'array'
-                           then not exists (select 1 from jsonb_array_elements(p_wert) x where jsonb_typeof(x) <> 'string')
-                           else false end
     else false
   end;
   if v_ok and p_e.art = 'datum' then
@@ -186,32 +178,9 @@ begin
       using errcode = 'invalid_parameter_value';
   end if;
 
-  if p_e.schluessel = 'minderjaehrige.erlaubt' then
-    select x into v_text
-    from jsonb_array_elements_text(p_wert) x
-    where x not in ('plaetze_buchen', 'getraenke', 'veranstaltungen')
-    limit 1;
-    if found then
-      raise exception '"%" ist kein gültiger Wert für %.', v_text, p_e.bezeichnung
-        using errcode = 'invalid_parameter_value';
-    end if;
-    -- Jeder Eintrag einmal, in fester Reihenfolge.
-    return coalesce((select jsonb_agg(distinct x order by x) from jsonb_array_elements_text(p_wert) x), '[]'::jsonb);
-  end if;
-
   return p_wert;
 end;
 $$;
-
--- ---------------------------------------------------------------------------
--- S3 Beschreibung von minderjaehrige.erlaubt
--- ---------------------------------------------------------------------------
-
-update public.einstellungen
-   set beschreibung = 'Schlüssel der Funktionen, die Minderjährige mit eigenem Zugang selbst auslösen. '
-                      'Alles andere tut der Elternteil für sie. Möglich sind: plaetze_buchen, '
-                      'getraenke, veranstaltungen.'
- where schluessel = 'minderjaehrige.erlaubt';
 
 -- ---------------------------------------------------------------------------
 -- S4 LK in den Stammdaten
@@ -485,7 +454,7 @@ grant execute on function public.meine_benachrichtigungen(integer) to authentica
 -- S6 Bestätigte Kündigung im Profil
 -- ---------------------------------------------------------------------------
 
-/** Stammdaten und laufende oder letzte Mitgliedschaft der betroffenen Person. */
+/** Stammdaten und laufende oder letzte Mitgliedschaft der handelnden Person. */
 create or replace function public.mein_profil()
 returns jsonb
 language plpgsql
@@ -494,7 +463,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.betroffene_person();
+  v_person uuid := private.handelnde_person();
   v_p      public.personen;
   v_m      public.mitgliedschaften;
 begin
@@ -547,7 +516,7 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- S7, S10 Zugang protokollieren
+-- S7 Zugang protokollieren
 -- ---------------------------------------------------------------------------
 
 -- Das Ereignis einladung bzw. einladung_erneut steht schon im Protokoll; die
@@ -560,8 +529,7 @@ create trigger personen_protokollieren
 
 /**
  * Hält fest, dass ein Zugang angestoßen wurde: einladung, einladung_erneut,
- * passwort_zuruecksetzen. Volle Rechte dürfen alles; ein Vertreter darf die
- * Einladung seines minderjährigen Kindes festhalten. Bei einladung und
+ * passwort_zuruecksetzen. Nur für volle Rechte. Bei einladung und
  * einladung_erneut steht danach der Zeitpunkt in personen.eingeladen_am.
  */
 create or replace function public.zugang_protokollieren(p_person_id uuid, p_ereignis text)
@@ -573,21 +541,7 @@ as $$
 declare
   v_ich uuid := private.handelnde_person();
 begin
-  -- Volle Rechte für alle Ereignisse. Der Vertreter nur für die Einladung
-  -- eines vertretenen minderjährigen Kindes, das noch kein Konto hat
-  -- (kind_einladen in member-login, Paket 5, S10), nicht für sich selbst.
-  -- Ohne die Bedingung ohne Konto könnte ein Elternteil das Protokoll und
-  -- eingeladen_am eines Kindes mit Zugang beliebig oft beschreiben.
-  if not private.hat_volle_rechte() then
-    if not (p_ereignis = 'einladung'
-            and p_person_id is distinct from v_ich
-            and private.darf_handeln_fuer(p_person_id)
-            and private.ist_minderjaehrig(p_person_id)
-            and exists (select 1 from public.personen p
-                         where p.id = p_person_id and p.auth_user_id is null)) then
-      perform private.pruefe_volle_rechte();
-    end if;
-  end if;
+  perform private.pruefe_volle_rechte();
 
   if p_ereignis is null or p_ereignis not in ('einladung', 'einladung_erneut', 'passwort_zuruecksetzen') then
     raise exception 'Unbekanntes Ereignis: %.', p_ereignis using errcode = 'invalid_parameter_value';
@@ -842,8 +796,8 @@ declare
   v_p          uuid;
   v_g          text;
 begin
-  perform private.pruefe_darf_buchen();
-  v_ich := private.betroffene_person();
+  perform private.pruefe_mitglied();
+  v_ich := private.handelnde_person();
 
   select * into v_art from public.belegungsarten where schluessel = p_art and aktiv;
   if not found then
@@ -958,7 +912,7 @@ declare
   v_besetzt integer;
   v_filter  record;
 begin
-  perform private.pruefe_darf_buchen();
+  perform private.pruefe_mitglied();
 
   select * into v_b from public.belegungen where id = p_id for update;
   if not found then
@@ -967,7 +921,7 @@ begin
   if v_b.sorte <> 'buchung' then
     raise exception 'Eine Sperrung sucht keine Mitspieler.' using errcode = 'invalid_parameter_value';
   end if;
-  if v_b.person_id is distinct from private.betroffene_person() and not private.darf_plaetze() then
+  if v_b.person_id is distinct from private.handelnde_person() and not private.darf_plaetze() then
     raise exception 'Nur der Bucher kann Mitspieler suchen.' using errcode = 'insufficient_privilege';
   end if;
   if v_b.storniert_am is not null then
@@ -1025,8 +979,8 @@ declare
   v_p        uuid;
   v_g        text;
 begin
-  perform private.pruefe_darf_buchen();
-  v_ich := private.betroffene_person();
+  perform private.pruefe_mitglied();
+  v_ich := private.handelnde_person();
 
   -- Gesperrt wie in buchung_mitspielen: Die Besetzung wird gelesen, gelöscht
   -- und neu geschrieben, dazwischen darf niemand beitreten (B6).
@@ -1205,7 +1159,7 @@ $$;
 -- ---------------------------------------------------------------------------
 
 /**
- * Die Akte einer Person: Stammdaten, Mitgliedschaften, Rollen, Vertretungen.
+ * Die Akte einer Person: Stammdaten, Mitgliedschaften, Rollen.
  * Ohne altdaten und import_hinweise, wie der Spalten-Grant der Tabellen;
  * die notizen der Mitgliedschaften bleiben.
  */
@@ -1237,20 +1191,6 @@ begin
         select jsonb_agg(jsonb_build_object(
                  'rolle', r.rolle, 'erteilt_am', r.erteilt_am, 'erteilt_von', r.erteilt_von)
                order by r.rolle)
-        from public.rollen r where r.person_id = v_p.id), '[]'::jsonb),
-    'vertretungen', coalesce((
-        select jsonb_agg(jsonb_build_object(
-                 'id', v.id,
-                 'vertreter_id', v.vertreter_id,
-                 'vertreter_name', private.person_name(v.vertreter_id),
-                 'vertretene_id', v.vertretene_id,
-                 'vertretene_name', private.person_name(v.vertretene_id),
-                 'art', v.art,
-                 'gueltig_bis', v.gueltig_bis,
-                 'beendet_am', v.beendet_am,
-                 'gueltig', v.beendet_am is null and private.heute() < v.gueltig_bis)
-               order by v.angelegt_am desc)
-        from public.vertretungen v
-        where v.vertreter_id = v_p.id or v.vertretene_id = v_p.id), '[]'::jsonb));
+        from public.rollen r where r.person_id = v_p.id), '[]'::jsonb));
 end;
 $$;

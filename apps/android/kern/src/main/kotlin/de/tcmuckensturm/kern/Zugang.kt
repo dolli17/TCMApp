@@ -14,7 +14,6 @@ enum class ZugangsGrund(val wert: String) {
     KEINE_PERSON("keine_person"),
     GELOESCHT("geloescht"),
     GESPERRT("gesperrt"),
-    PAUSIERT("pausiert"),
     UNBEKANNT("unbekannt"),
     ;
 
@@ -27,6 +26,7 @@ enum class ZugangsGrund(val wert: String) {
 object KeinZugang {
     const val TITEL = "Kein Zugang mehr"
 
+    /** Was man tun kann - fuer alle Gruende derselbe Weg (KEIN_ZUGANG_KONTAKT). */
     const val KONTAKT = "Wenn das nicht stimmt oder du wieder einsteigen möchtest, melde dich beim Vorstand."
 
     /** Ein Satz, warum (keinZugangText). */
@@ -34,10 +34,6 @@ object KeinZugang {
         ZugangsGrund.KEINE_PERSON -> "Zu diesem Konto gehört keine Person im Verein."
         ZugangsGrund.GELOESCHT -> "Dieses Konto wurde gelöscht."
         ZugangsGrund.GESPERRT -> "Der Verein hat deinen Zugang gesperrt."
-        ZugangsGrund.PAUSIERT -> "Dein Zugang ist im Moment pausiert. Bitte sprich mit deinen Eltern."
         ZugangsGrund.UNBEKANNT -> "Mit diesem Konto ist im Moment keine Anmeldung möglich."
     }
-
-    /** Der Kontakt-Satz unter dem Grund; bei "pausiert" entscheiden die Eltern, dann keiner. */
-    fun kontakt(grund: ZugangsGrund): String? = if (grund == ZugangsGrund.PAUSIERT) null else KONTAKT
 }

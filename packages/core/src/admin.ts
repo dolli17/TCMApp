@@ -13,19 +13,19 @@ import { forderungZeileLesen, type ForderungZeile } from "./abrechnung";
 import { formatCents } from "./money";
 import type { RpcZeile } from "./rpc-zeilen";
 import {
-  objekt, objektListe, objektOderNull, text, textOderNull, wahr, zahl, zahlOderNull, type Objekt,
+  objekt, objektListe, text, textOderNull, wahr, zahl, zahlOderNull, type Objekt,
 } from "./geld-leser";
 
 /**
  * Zeile von forderungen_summen(p_filter) (Teil 21, S4): je Stand Anzahl und
- * Summe, wie viele davon ohne gültiges Mandat sind und wie viele Zahler es
- * betrifft. Dieselben Filter wie forderungen_uebersicht, dazu jahr.
+ * Summe und wie viele davon ohne gültiges Mandat sind. Dieselben Filter wie
+ * forderungen_uebersicht, dazu jahr.
  */
 export type ForderungenSumme = RpcZeile<"forderungen_summen">;
 
 /** Die Zeile eines Stands; fehlt er, eine Zeile mit Nullen. */
 export function summeFuerStand(zeilen: readonly ForderungenSumme[], stand: string): ForderungenSumme {
-  return zeilen.find((z) => z.stand === stand) ?? { stand, anzahl: 0, summe_cent: 0, ohne_mandat: 0, zahler: 0 };
+  return zeilen.find((z) => z.stand === stand) ?? { stand, anzahl: 0, summe_cent: 0, ohne_mandat: 0 };
 }
 
 /** "2026-10-12" -> "12.10.2026" - ohne Date, also ohne Zeitzonenfalle. */
@@ -38,12 +38,9 @@ export function isoDateLabel(iso: string): string {
 // Leser der Finanzen
 // ---------------------------------------------------------------------------
 
-/** Eine Zeile von forderungen_uebersicht: wie im Konto, dazu der Zahler. */
+/** Eine Zeile von forderungen_uebersicht: wie im Konto, dazu das Mandat. */
 export interface ForderungUebersichtZeile extends ForderungZeile {
-  zahler_id: string;
-  /** Name des Zahlers, auch wenn die Person selbst zahlt. */
-  zahler: string;
-  /** Der Zahler hat heute ein gueltiges Mandat. */
+  /** Die Person hat heute ein gueltiges Mandat. */
   hat_mandat: boolean;
 }
 
@@ -51,8 +48,6 @@ export interface ForderungUebersichtZeile extends ForderungZeile {
 export function forderungenUebersichtLesen(json: unknown): ForderungUebersichtZeile[] {
   return objektListe(json, (o) => ({
     ...forderungZeileLesen(o),
-    zahler_id: text(o.zahler_id),
-    zahler: text(o.zahler),
     hat_mandat: wahr(o.hat_mandat),
   }));
 }
@@ -79,9 +74,6 @@ export interface PersonFinanzen {
     zuletzt_genutzt_am: string | null;
     bankverbindung_id: string;
   }[];
-  /** Wer fuer die Person zahlt, wenn nicht sie selbst. */
-  zahler: { id: string; name: string } | null;
-  zahlt_fuer: { id: string; name: string }[];
   braucht_mandat: boolean;
   /** Lastschriften, die geplant oder eingereicht sind. */
   lastschriften: {
@@ -97,7 +89,6 @@ export interface PersonFinanzen {
 /** Antwort von person_finanzen(p_person). */
 export function personFinanzenLesen(json: unknown): PersonFinanzen {
   const o = objekt(json);
-  const idName = (x: Objekt) => ({ id: text(x.id), name: text(x.name) });
   return {
     bankverbindungen: objektListe(o.bankverbindungen, (b) => ({
       id: text(b.id),
@@ -118,8 +109,6 @@ export function personFinanzenLesen(json: unknown): PersonFinanzen {
       zuletzt_genutzt_am: textOderNull(m.zuletzt_genutzt_am),
       bankverbindung_id: text(m.bankverbindung_id),
     })),
-    zahler: objektOderNull(o.zahler, idName),
-    zahlt_fuer: objektListe(o.zahlt_fuer, idName),
     braucht_mandat: wahr(o.braucht_mandat),
     lastschriften: objektListe(o.lastschriften, (l) => ({
       id: text(l.id),
@@ -156,7 +145,6 @@ export interface ForderungVerlaufEintrag {
   einzugstag: string | null;
   stand: Enums<"lastschriftstand"> | string | null;
   gilt: boolean | null;
-  zahler: string | null;
   kennung: string | null;
   /** rueckgabe */
   folge: Enums<"rueckgabefolge"> | string | null;
@@ -191,7 +179,6 @@ function verlaufLesen(v: Objekt): ForderungVerlaufEintrag {
     einzugstag: textOderNull(v.einzugstag),
     stand: textOderNull(v.stand),
     gilt: typeof v.gilt === "boolean" ? v.gilt : null,
-    zahler: textOderNull(v.zahler),
     kennung: textOderNull(v.kennung),
     folge: textOderNull(v.folge),
     aufloesung: textOderNull(v.aufloesung),
@@ -215,13 +202,11 @@ export function forderungAkteLesen(json: unknown): ForderungAkte {
 
 /** Eine Zeile von ohne_mandat(). */
 export interface OhneMandatZeile {
-  zahler_id: string;
+  person_id: string;
   name: string;
   summe_cent: number;
   anzahl: number;
   aelteste_faelligkeit: string;
-  /** Eine minderjaehrige Person ohne Zahler. */
-  kind_ohne_zahler: boolean;
   /** Stand des juengsten Mandats oder "keins". */
   mandat: Enums<"mandatsstand"> | "keins" | string;
 }
@@ -229,12 +214,11 @@ export interface OhneMandatZeile {
 /** Antwort von ohne_mandat(). */
 export function ohneMandatLesen(json: unknown): OhneMandatZeile[] {
   return objektListe(json, (o) => ({
-    zahler_id: text(o.zahler_id),
+    person_id: text(o.person_id),
     name: text(o.name),
     summe_cent: zahl(o.summe_cent),
     anzahl: zahl(o.anzahl),
     aelteste_faelligkeit: text(o.aelteste_faelligkeit),
-    kind_ohne_zahler: wahr(o.kind_ohne_zahler),
     mandat: text(o.mandat) || "keins",
   }));
 }
@@ -243,8 +227,8 @@ export function ohneMandatLesen(json: unknown): OhneMandatZeile[] {
 export interface Klaerung {
   id: string;
   lastschrift_id: string;
-  zahler_id: string;
-  zahler: string;
+  person_id: string;
+  name: string;
   betrag_cent: number;
   datum: string;
   grund: string | null;
@@ -255,8 +239,8 @@ export function klaerungenLesen(json: unknown): Klaerung[] {
   return objektListe(json, (o) => ({
     id: text(o.id),
     lastschrift_id: text(o.lastschrift_id),
-    zahler_id: text(o.zahler_id),
-    zahler: text(o.zahler),
+    person_id: text(o.person_id),
+    name: text(o.name),
     betrag_cent: zahl(o.betrag_cent),
     datum: text(o.datum),
     grund: textOderNull(o.grund),
@@ -290,7 +274,7 @@ export interface BeitraegeVorschau {
   }[];
   ohne_geburtsdatum: BeitragsvorschauPerson[];
   paar_unvollstaendig: BeitragsvorschauPerson[];
-  ohne_mandat: { zahler_id: string; name: string; anzahl: number; summe_cent: number }[];
+  ohne_mandat: { person_id: string; name: string; anzahl: number; summe_cent: number }[];
 }
 
 function vorschauPerson(o: Objekt): BeitragsvorschauPerson {
@@ -326,7 +310,7 @@ export function beitraegeVorschauLesen(json: unknown): BeitraegeVorschau {
     ohne_geburtsdatum: objektListe(o.ohne_geburtsdatum, vorschauPerson),
     paar_unvollstaendig: objektListe(o.paar_unvollstaendig, vorschauPerson),
     ohne_mandat: objektListe(o.ohne_mandat, (z) => ({
-      zahler_id: text(z.zahler_id), name: text(z.name), anzahl: zahl(z.anzahl), summe_cent: zahl(z.summe_cent),
+      person_id: text(z.person_id), name: text(z.name), anzahl: zahl(z.anzahl), summe_cent: zahl(z.summe_cent),
     })),
   };
 }
@@ -360,15 +344,15 @@ export interface GeldAufgabenInput {
   /** einzuege_uebersicht(): die laufenden zaehlen, die uebrigen fallen heraus. */
   einzuege: readonly { id: string; bezeichnung: string; stand: string; einzugstag: string }[];
   /** klaerungen() */
-  klaerungen: readonly Pick<Klaerung, "id" | "zahler" | "betrag_cent">[];
+  klaerungen: readonly Pick<Klaerung, "id" | "name" | "betrag_cent">[];
   /** ohne_mandat() */
-  ohne_mandat: readonly Pick<OhneMandatZeile, "zahler_id" | "name" | "summe_cent" | "kind_ohne_zahler">[];
+  ohne_mandat: readonly Pick<OhneMandatZeile, "person_id" | "name" | "summe_cent">[];
   /** Einstellung einzug.automatisch. */
   einzug_automatisch: boolean;
   /** naechster_einzugstag(); null, wenn unbekannt. */
   naechster_einzugstag: string | null;
-  /** einzug_vorschau(naechster_einzugstag()): je Zahler, grund leer = wird eingezogen. */
-  einzug_vorschau: readonly { zahler_id: string; summe_cent: number; grund: string | null }[];
+  /** einzug_vorschau(naechster_einzugstag()): je Person, grund leer = wird eingezogen. */
+  einzug_vorschau: readonly { person_id: string; summe_cent: number; grund: string | null }[];
   /** pfand_hinweise() */
   pfand_hinweise: readonly { mitgliedschaft_id: string; name: string; art: string; betrag_cent: number }[];
 }
@@ -413,7 +397,7 @@ export function geldAufgaben(input: GeldAufgabenInput): GeldAufgabe[] {
 
   if (input.klaerungen.length > 0) {
     const n = input.klaerungen.length;
-    const namen = [...new Set(input.klaerungen.map((k) => k.zahler))];
+    const namen = [...new Set(input.klaerungen.map((k) => k.name))];
     liste.push({
       key: "klaerungen", marke: { text: "Rückläufer", ton: "rot" },
       title: n === 1 ? "1 Rückgabe klären" : `${n} Rückgaben klären`,
@@ -426,12 +410,10 @@ export function geldAufgaben(input: GeldAufgabenInput): GeldAufgabe[] {
 
   if (input.ohne_mandat.length > 0) {
     const n = input.ohne_mandat.length;
-    const kinder = input.ohne_mandat.filter((z) => z.kind_ohne_zahler).length;
     liste.push({
       key: "ohne-mandat", marke: { text: "Mandat", ton: "grau" },
-      title: n === 1 ? "1 Zahler ohne Mandat" : `${n} Zahler ohne Mandat`,
-      text: `${namenListe(input.ohne_mandat.map((z) => z.name))} · ${formatCents(summe(input.ohne_mandat))}. Die Forderungen warten, bis ein Mandat da ist.`
-        + (kinder === 0 ? "" : kinder === 1 ? " Darunter ein Kind ohne Zahler." : ` Darunter ${kinder} Kinder ohne Zahler.`),
+      title: n === 1 ? "1 Person ohne Mandat" : `${n} Personen ohne Mandat`,
+      text: `${namenListe(input.ohne_mandat.map((z) => z.name))} · ${formatCents(summe(input.ohne_mandat))}. Die Forderungen warten, bis ein Mandat da ist.`,
       action: "Forderungen ansehen",
       href: "/admin/finanzen?abschnitt=forderungen",
       urgent: false,
@@ -445,7 +427,7 @@ export function geldAufgaben(input: GeldAufgabenInput): GeldAufgabe[] {
       liste.push({
         key: "einzug-vorbereiten", marke: { text: "Einzug", ton: "blau" },
         title: "Einzug vorbereiten",
-        text: `${n === 1 ? "1 Zahler" : `${n} Zahler`} mit zusammen ${formatCents(summe(bereit))} ${n === 1 ? "kann" : "können"} zum ${isoDateLabel(input.naechster_einzugstag)} eingezogen werden. Der automatische Einzug ist aus.`,
+        text: `${n === 1 ? "1 Person" : `${n} Personen`} mit zusammen ${formatCents(summe(bereit))} ${n === 1 ? "kann" : "können"} zum ${isoDateLabel(input.naechster_einzugstag)} eingezogen werden. Der automatische Einzug ist aus.`,
         action: "Einzug vorbereiten",
         href: "/admin/finanzen/einzuege/neu",
         urgent: false,
@@ -478,9 +460,25 @@ export function geldAufgaben(input: GeldAufgabenInput): GeldAufgabe[] {
 // Heute zu tun (Start der Verwaltung)
 // ---------------------------------------------------------------------------
 
+/** Eine Zeile von antraege_uebersicht(), soweit sie zaehlt. */
+export interface AntragUebersichtStand {
+  /** Stand der einen Person des Antrags (Enum antragsstand). */
+  stand: string;
+  spam: boolean;
+}
+
+/**
+ * Wartet der Antrag auf den Vorstand? Die Person ist noch nicht entschieden,
+ * und der Antrag ist kein Spam. Ein Antrag gilt fuer genau eine Person
+ * (TCM-128).
+ */
+export function istOffenerAntrag(a: AntragUebersichtStand): boolean {
+  return a.stand === "neu" && !a.spam;
+}
+
 export interface AdminTodoInput extends GeldAufgabenInput {
-  /** antraege_uebersicht(): offen sind Antraege mit offenen Personen, die kein Spam sind. */
-  antraege: readonly { eingegangen_am: string; offene: number; spam: boolean }[];
+  /** antraege_uebersicht(): offen sind die Antraege nach istOffenerAntrag. */
+  antraege: readonly (AntragUebersichtStand & { eingegangen_am: string })[];
 }
 
 export interface AdminTodo {
@@ -510,7 +508,7 @@ function tageZwischen(von: string, bis: string): number {
 export function adminTodos(input: AdminTodoInput): AdminTodo[] {
   const liste: AdminTodo[] = [];
 
-  const offen = input.antraege.filter((a) => a.offene > 0 && !a.spam);
+  const offen = input.antraege.filter(istOffenerAntrag);
   if (offen.length > 0) {
     const n = offen.length;
     // Eingangsdatum als Berliner Tag: Antraege kommen als Zeitstempel.

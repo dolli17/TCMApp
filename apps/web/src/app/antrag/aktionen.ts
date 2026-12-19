@@ -7,7 +7,10 @@ import {
   VERBINDUNGSFEHLER_TEXT,
   antragAusKontoEingabe,
   antragEingabe,
+  berlinDay,
+  istMinderjaehrig,
   translateDbError,
+  type AntragFormularErziehungsberechtigt,
   type AntragFormularPerson,
 } from "@tcm/core";
 import { funktionsAdresse } from "@/lib/supabase/member-login";
@@ -58,27 +61,32 @@ export async function antragEinreichen(formData: FormData): Promise<AntragsErgeb
   // Was bleibt, wirkt tatsächlich: der Honigtopf darüber, die Bestätigungsmail
   // und die Sperren in der Datenbank, und der Spam-Knopf für den Rest.
 
-  // Eine Person, die den Antrag stellt und Mitglied wird. Was fehlt, sagt
-  // antragEingabe mit den Sätzen der Datenbank; die übrigen Pflichtfelder
-  // (E-Mail, Geschlecht) prüft antrag_beginnen.
+  // Ein Antrag, eine Person (TCM-128). Bei Minderjährigen ist die Adresse im
+  // Feld „email“ die für Rückfragen (gern die der Eltern), die eigene
+  // Adresse der Person freiwillig; dazu Name und Zustimmung einer
+  // erziehungsberechtigten Person. Was fehlt, sagt antragEingabe mit den
+  // Sätzen der Datenbank; die übrigen Regeln prüft antrag_beginnen.
+  const kontakt = text("email");
+  if (!kontakt) {
+    return { ok: false, meldung: "Ohne E-Mail-Adresse können wir nicht antworten." };
+  }
+  const minderjaehrig = istMinderjaehrig(text("geburtsdatum"), berlinDay(new Date()));
   const person: AntragFormularPerson = {
-    ist_antragsteller: true,
-    wird_mitglied: true,
     vorname: text("vorname"),
     nachname: text("nachname"),
     geburtsdatum: text("geburtsdatum"),
     geschlecht: text("geschlecht"),
-    email: text("email"),
+    email: minderjaehrig ? text("eigene_email") : kontakt,
     mobil: text("mobil"),
     strasse: text("strasse"),
     plz: text("plz"),
     ort: text("ort"),
     gewuenschte_beitragsart_id: text("gewuenschte_beitragsart_id"),
   };
-  if (!person.email) {
-    return { ok: false, meldung: "Ohne E-Mail-Adresse können wir nicht antworten." };
-  }
-  const eingabe = antragEingabe({ nachricht: text("nachricht"), personen: [person] });
+  const erziehungsberechtigt: AntragFormularErziehungsberechtigt | null = minderjaehrig
+    ? { name: text("erziehungsberechtigt_name"), zustimmung: formData.get("erziehungsberechtigt_zustimmung") === "ja" }
+    : null;
+  const eingabe = antragEingabe({ nachricht: text("nachricht"), kontakt_email: kontakt, person, erziehungsberechtigt });
   if (!eingabe.ok) return { ok: false, meldung: eingabe.meldung };
 
   const adresse = funktionsAdresse();
@@ -153,11 +161,17 @@ export async function antragBestaetigen(formData: FormData): Promise<void> {
 /**
  * Antrag aus dem Konto (antrag_aus_konto): ohne Bestätigungsmail, denn die
  * Adresse ist mit der Anmeldung belegt. Die angemeldete Person stellt ihn
- * für sich selbst.
+ * für sich selbst; Minderjährige mit Name und Zustimmung einer
+ * erziehungsberechtigten Person.
  */
-export async function antragAusKontoStellen(nachricht: string): Promise<AntragsErgebnis> {
+export async function antragAusKontoStellen(formular: {
+  nachricht: string;
+  erziehungsberechtigt: AntragFormularErziehungsberechtigt | null;
+}): Promise<AntragsErgebnis> {
+  const eingabe = antragAusKontoEingabe(formular);
+  if (!eingabe.ok) return { ok: false, meldung: eingabe.meldung };
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("antrag_aus_konto", { p_daten: { ...antragAusKontoEingabe(nachricht) } });
+  const { error } = await supabase.rpc("antrag_aus_konto", { p_daten: { ...eingabe.daten } });
   if (error) return { ok: false, meldung: translateDbError(error) };
   revalidatePath("/antrag");
   return { ok: true, meldung: "Dein Antrag ist beim Vorstand angekommen." };

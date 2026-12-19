@@ -4,7 +4,7 @@
  * Wie Daten/Kontodaten.swift der iOS-App, nur ueber RPCs
  * (docs/native/app-api.md, Abschnitt Konto): mein_profil und person_aendern
  * fuer Stammdaten, Notfallkontakt und Tennis; meine_merkmale,
- * merkmal_setzen/entfernen; mein_mandat, mandat_vorschau, mandat_erteilen, meine_forderungen, mein_beitrag,
+ * merkmal_setzen/entfernen; mein_mandat, mandat_vorschau, mandat_erteilen, meine_forderungen,
  * meine_lastschriften; kuendigen, kuendigung_zuruecknehmen,
  * konto_loeschen_pruefen und konto_loeschen. Die jsonb-Antworten liest der
  * Kern (Profil, Abrechnung), ohne zu werfen.
@@ -21,7 +21,6 @@ import de.tcmuckensturm.kern.Iban
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.MandatVorschau
-import de.tcmuckensturm.kern.MeinBeitrag
 import de.tcmuckensturm.kern.MeinMandat
 import de.tcmuckensturm.kern.MeinProfil
 import de.tcmuckensturm.kern.MeineLastschrift
@@ -96,8 +95,6 @@ class Kontodaten(client: SupabaseClient) {
     suspend fun profil(): MeinProfil = Profil.meinProfilLesen(rpc.json("mein_profil"))
 
     suspend fun forderungen(): List<ForderungZeile> = Abrechnung.meineForderungenLesen(rpc.json("meine_forderungen"))
-
-    suspend fun beitrag(): MeinBeitrag = Abrechnung.meinBeitragLesen(rpc.json("mein_beitrag"))
 
     suspend fun mandat(): MeinMandat = Abrechnung.meinMandatLesen(rpc.json("mein_mandat"))
 

@@ -138,7 +138,6 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
   const aeltesteOffen = [...offen].sort((a, b) => a.faellig_ab.localeCompare(b.faellig_ab))[0];
   const finanzen = finanzenRes.error ? null : personFinanzenLesen(finanzenRes.data);
   const mandatAktiv = Boolean(finanzen?.mandate.some((f) => f.stand === "aktiv"));
-  const zahler = finanzen?.zahler ?? null;
   const dienst = (dienstRes.data ?? []).find((d) => d.person_id === id) ?? null;
   const zugang = stand.get(id) ?? null;
   const hatLogin = Boolean(zugang?.hat_zugang ?? m.auth_user_id);
@@ -150,8 +149,6 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
   const telefon = m.mobil?.trim() || m.telefon?.trim() || null;
   const alter = m.geburtsdatum ? Math.floor((jetzt.getTime() - new Date(`${m.geburtsdatum}T12:00:00Z`).getTime()) / (365.2425 * 864e5)) : null;
   const rollen = rollenMarken(akte.rollen.map((r) => r.rolle));
-  const vertreten = akte.vertretungen.filter((v) => v.gueltig && v.vertretene_id === id);
-  const vertritt = akte.vertretungen.filter((v) => v.gueltig && v.vertreter_id === id);
 
   // Buchungen: selbst gebucht oder als Mitspieler eingetragen (person_belegungen, ohne stornierte)
   const buchungen = new Map<string, Eintrag>();
@@ -241,11 +238,9 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
     else tage.push({ titel: t, eintraege: [e] });
   }
 
-  // Ausgetreten: das Blatt „Wieder aufnehmen“ braucht Beitragsarten und Verzeichnis.
+  // Ausgetreten: das Blatt „Wieder aufnehmen“ braucht die Beitragsarten.
   const ausgetreten = Boolean(s?.ende && s.ende < heuteTag && !m.geloescht_am);
-  const [aufnahmeArten, aufnahmeVerzeichnis] = ausgetreten
-    ? await Promise.all([ladeBeitragsarten(supabase), supabase.rpc("verzeichnis", {}).then((r) => r.data ?? [])])
-    : [[], []];
+  const aufnahmeArten = ausgetreten ? await ladeBeitragsarten(supabase) : [];
 
   const reiterLink = (w: string) => {
     const p = new URLSearchParams();
@@ -295,7 +290,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
                 </summary>
                 <div className="mehr-liste">
                   <Link href={teil("stammdaten")}>Stammdaten</Link>
-                  <Link href={teil("mitgliedschaft")}>Mitgliedschaft, Rollen, Vertretung</Link>
+                  <Link href={teil("mitgliedschaft")}>Mitgliedschaft und Rollen</Link>
                   <Link href={teil("beitraege")}>Beitragsarten</Link>
                   <Link href={teil("forderungen")}>Forderungen</Link>
                   <Link href={teil("bank")}>Bank und Mandat</Link>
@@ -310,11 +305,6 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
 
           <InfoKarte titel="Person" bearbeiten={teil("stammdaten")}>
             <Angabe label="Geburtstag" wert={m.geburtsdatum ? `${datum(m.geburtsdatum)}${alter !== null ? ` (${alter})` : ""}` : "—"} />
-            {akte.minderjaehrig && (
-              <Angabe label="Vertreten von" wert={vertreten.map((v) => v.vertreter_name).join(", ") || "fehlt"} />
-            )}
-            {vertritt.length > 0 && <Angabe label="Vertritt" wert={vertritt.map((v) => v.vertretene_name).join(", ")} />}
-            {zahler && <Angabe label="Es zahlt" wert={zahler.name} />}
             <Angabe label="Notfallkontakt" wert={m.notfall_name ? `${m.notfall_name}${m.notfall_beziehung ? ` (${m.notfall_beziehung})` : ""}` : "fehlt"} />
             {rollen.length > 0 && <Angabe label="Rollen" wert={rollen.join(", ")} />}
           </InfoKarte>
@@ -392,9 +382,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
                 </p>
               </>
             )}
-            {zahler ? (
-              <p className="geld-mandat ok">Es zahlt {zahler.name}</p>
-            ) : mandatAktiv ? (
+            {mandatAktiv ? (
               <p className="geld-mandat ok">SEPA-Mandat gültig</p>
             ) : (
               <>
@@ -452,8 +440,6 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
                 heute={heuteTag}
                 fruehestens={naechsterTag(s.ende)}
                 beitragsarten={aufnahmeArten}
-                verzeichnis={aufnahmeVerzeichnis}
-                bisherigerZahler={s.zahler_id}
               />
             </section>
           )}

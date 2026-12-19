@@ -22,9 +22,7 @@
 --   Trigger Konto löschen löst die Meldungen von der Person, ihre Stimmen
 --           fallen weg; Entfernen steht im Protokoll.
 --
--- Es handelt immer die angemeldete Person (handelnde_person), der Kopf
--- x-tcm-person wirkt nicht: Für Kinder wird nicht abgestimmt. Minderjährige
--- mit eigenem Zugang dürfen ohne Freigabe in minderjaehrige.erlaubt, die
+-- Es handelt immer die angemeldete Person (handelnde_person); die
 -- Mitgliedschaft spielt keine Rolle. Das Thekengerät hat keine Person und
 -- darf nicht.
 --
@@ -106,9 +104,8 @@ create trigger rueckmeldungen_protokollieren
 -- ---------------------------------------------------------------------------
 
 /**
- * Die Person, die eine Idee oder einen Fehler einreicht oder abstimmt:
- * immer die angemeldete, nie die aus dem Kopf x-tcm-person. Wirft ohne
- * Anmeldung und am Thekengerät.
+ * Die Person, die eine Idee oder einen Fehler einreicht oder abstimmt: die
+ * angemeldete. Wirft ohne Anmeldung und am Thekengerät.
  */
 create function private.rueckmeldung_person()
 returns uuid

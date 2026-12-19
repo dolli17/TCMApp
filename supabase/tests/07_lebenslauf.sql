@@ -72,28 +72,6 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
-create or replace function tests.test_kuendigen_kind()
-returns setof text language plpgsql as $f$
-declare e record; k record; f record; v_kopf text;
-begin
-  select * into e from tests.person('Elternteil') limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
-  select * into f from tests.person('Fremd') limit 1;
-  v_kopf := k.person_id::text;
-
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(k.auth_id);
-  return next throws_ok($$ select public.kuendigen() $$, '42501', 'Die Kündigung reicht dein Elternteil ein.',
-    'Ein Kind kündigt nicht selbst');
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(f.auth_id, v_kopf);
-  return next throws_ok($$ select public.kuendigen() $$, '42501', null, 'Ein Fremder kündigt nicht für das Kind');
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(e.auth_id, v_kopf);
-  return next lives_ok($$ select public.kuendigen() $$, 'Der Elternteil kündigt für das Kind');
-  perform set_config('role', 'postgres', true);
-end; $f$;
-
 create or replace function tests.test_kuendigen_letzte_volle_rechte()
 returns setof text language plpgsql as $f$
 declare vs record;
@@ -161,10 +139,9 @@ end; $f$;
 -- ---------------------------------------------------------------------------
 create or replace function tests.test_austritt()
 returns setof text language plpgsql as $f$
-declare a record; k record; v_m uuid;
+declare a record; v_m uuid;
 begin
   select * into a from tests.person('Anna', 'platzwart') limit 1;
-  select * into k from tests.kind(a.person_id) limit 1;
   v_m := (select id from public.mitgliedschaften where person_id = a.person_id);
 
   -- Letzter Tag
@@ -186,9 +163,6 @@ begin
   return next is((select count(*)::integer from public.benachrichtigungen where empfaenger_id = a.person_id and art = 'austritt'), 1,
     'Ein zweiter Lauf tut nichts mehr');
 
-  return next is((select count(*)::integer from public.vertretungen
-                   where vertreter_id = a.person_id and beendet_am is null), 1, 'Die Vertretung des Kindes besteht weiter');
-
   perform set_config('role', 'postgres', true);
   perform tests.act_as(a.auth_id);
   return next is(private.handelnde_person(), a.person_id, 'Der Zugang bleibt');
@@ -202,7 +176,7 @@ end; $f$;
 -- ---------------------------------------------------------------------------
 create or replace function tests.test_konto_loeschen_hindernisse()
 returns setof text language plpgsql as $f$
-declare a record; e record; k record; z record; t record; v_kind_m uuid;
+declare a record; o record;
 begin
   -- 1. laufende Mitgliedschaft
   select * into a from tests.person('Anna') limit 1;
@@ -214,31 +188,12 @@ begin
       (select nachname from public.personen where id = a.person_id)), '23514', null, 'Löschen scheitert');
   perform set_config('role', 'postgres', true);
 
-  -- 2. vertritt jemanden
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
-  update public.mitgliedschaften set zahler_id = null where person_id = k.person_id;
+  -- 2. offener Antrag
+  select * into o from tests.person('Ohne Mitgliedschaft', null, true, false) limit 1;
+  update public.personen set strasse = 'W', plz = '1', ort = 'O', mobil = '1' where id = o.person_id;
   perform set_config('role', 'postgres', true);
-  perform tests.act_as(e.auth_id);
-  return next is(public.konto_loeschen_pruefen(), array['Du vertrittst noch jemanden.'], 'Hindernis: Vertretung');
-  perform set_config('role', 'postgres', true);
-
-  -- 3. zahlt für jemanden
-  select * into z from tests.person('Zahler', null, true, false) limit 1;
-  select * into t from tests.person('Teenager') limit 1;
-  v_kind_m := (select id from public.mitgliedschaften where person_id = t.person_id);
-  update public.mitgliedschaften set zahler_id = z.person_id where id = v_kind_m;
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(z.auth_id);
-  return next is(public.konto_loeschen_pruefen(), array['Du zahlst noch für jemanden.'], 'Hindernis: Zahler');
-  perform set_config('role', 'postgres', true);
-
-  -- 4. offener Antrag
-  update public.mitgliedschaften set zahler_id = null where id = v_kind_m;
-  update public.personen set strasse = 'W', plz = '1', ort = 'O', mobil = '1' where id = z.person_id;
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(z.auth_id);
-  perform public.antrag_aus_konto('{"ich":true}');
+  perform tests.act_as(o.auth_id);
+  perform public.antrag_aus_konto('{}');
   return next is(public.konto_loeschen_pruefen(), array['Es ist noch ein Antrag offen.'], 'Hindernis: offener Antrag');
   perform set_config('role', 'postgres', true);
 
@@ -271,11 +226,13 @@ begin
   insert into public.merkmale (person_id, merkmalsart_id, textwert, gesetzt_von)
   select a.person_id, id, 'ja', a.person_id from public.merkmalsarten where code = 't_foto';
 
-  -- Ein erledigter Antrag des Antragstellers
-  v_antrag := tests.antrag_bestaetigt(jsonb_build_array(
-    tests.antrag_erwachsen('Loeschbar', 'loeschbar-antrag@example.com', true)));
+  -- Ein erledigter Antrag der Person, gestellt als Minderjährige
+  v_antrag := tests.antrag_bestaetigt(tests.antrag_erwachsen('Loeschbar', 'loeschbar-antrag@example.com'));
   update public.mitgliedsantraege set antragsteller_id = a.person_id where id = v_antrag;
-  update public.antragspersonen set person_id = a.person_id, stand = 'abgelehnt' where antrag_id = v_antrag;
+  update public.antragspersonen
+     set person_id = a.person_id, stand = 'abgelehnt',
+         erziehungsberechtigt_name = 'Erna Loeschbar', erziehungsberechtigt_zugestimmt_am = now()
+   where antrag_id = v_antrag;
 
   perform set_config('role', 'postgres', true);
   perform tests.act_as(vs.auth_id);
@@ -309,8 +266,9 @@ begin
                + (select count(*)::integer from public.benachrichtigungen where empfaenger_id = a.person_id), 0,
     'Merkmale, Notizen, Zustimmungen und Benachrichtigungen sind weg');
   return next is((select count(*)::integer from public.antragspersonen
-                   where person_id = a.person_id and (email is not null or vorname <> 'Gelöscht')), 0,
-    'Die Zeilen im Antrag sind geleert');
+                   where person_id = a.person_id
+                     and (email is not null or vorname <> 'Gelöscht' or erziehungsberechtigt_name is not null)), 0,
+    'Die Zeile im Antrag ist geleert, auch der Name der erziehungsberechtigten Person');
   return next ok((select email::text from public.mitgliedsantraege where id = v_antrag) like 'geloescht-%',
     'Die Adresse im Kopf des Antrags ist ersetzt');
   return next is((select count(*)::integer from public.protokoll
@@ -387,42 +345,34 @@ begin
   return next is((select text from public.notizen where id = v_notiz), 'Hinweis', 'Die Notiz bleibt');
 end; $f$;
 
-/** Der Elternteil löscht das Konto seines Kindes; das Kind selbst nicht. */
-create or replace function tests.test_konto_loeschen_kind()
+/** Minderjährige löschen ihr Konto selbst. */
+create or replace function tests.test_konto_loeschen_minderjaehrig()
 returns setof text language plpgsql as $f$
-declare e record; k record; v_kopf text; v_nachname text;
+declare j record; v_nachname text;
 begin
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
-  update public.mitgliedschaften set ende = private.heute() - 1, zahler_id = null where person_id = k.person_id;
+  select * into j from tests.person('Jung', null, true, true, (private.heute() - interval '12 years')::date) limit 1;
+  update public.mitgliedschaften set ende = private.heute() - 1 where person_id = j.person_id;
   perform private.austritte_lauf();
-  v_kopf := k.person_id::text;
-  v_nachname := (select nachname from public.personen where id = k.person_id);
+  v_nachname := (select nachname from public.personen where id = j.person_id);
 
   perform set_config('role', 'postgres', true);
-  perform tests.act_as(k.auth_id);
-  return next throws_ok(format($$ select public.konto_loeschen(%L) $$, v_nachname), '42501', null,
-    'Ein Kind löscht sein Konto nicht selbst');
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(e.auth_id, v_kopf);
+  perform tests.act_as(j.auth_id);
   perform public.konto_loeschen(v_nachname);
   perform set_config('role', 'postgres', true);
-  return next ok((select geloescht_am is not null from public.personen where id = k.person_id),
-    'Der Elternteil löscht es');
-  return next is((select count(*)::integer from public.vertretungen where vertretene_id = k.person_id), 1,
-    'Die gültige Vertretung bleibt; gelöscht werden nur beendete (7.5)');
+  return next ok((select geloescht_am is not null from public.personen where id = j.person_id),
+    'Die Person löscht ihr Konto selbst');
   return next is((select kennung ->> 'grund' from public.protokoll
-                   where betrifft_id = k.person_id and ereignis = 'konto_geloescht'), 'vertreter',
-    'Grund: durch den Vertreter');
+                   where betrifft_id = j.person_id and ereignis = 'konto_geloescht'), 'selbst',
+    'Grund: selbst');
 end; $f$;
 
 create or replace function tests.test_konto_erinnerung()
 returns setof text language plpgsql as $f$
-declare vs record; alt record; e record; v_vorher integer;
+declare vs record; alt record; n record; v_vorher integer;
 begin
   select * into vs from tests.person('Vorstand', 'vorstand') limit 1;
   select * into alt from tests.person('Alt') limit 1;
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
+  select * into n from tests.person('Niemals', null, true, false) limit 1;
   update public.mitgliedschaften set beginn = private.heute() - 2000, ende = private.heute() - 400
    where person_id = alt.person_id;
   v_vorher := (select count(*) from public.benachrichtigungen where empfaenger_id = vs.person_id and art = 'konto_ungenutzt');
@@ -433,7 +383,7 @@ begin
                    where empfaenger_id = vs.person_id and art = 'konto_ungenutzt' and betrifft_id = alt.person_id), 1,
     'Erinnerung an das ungenutzte Konto, genau einmal');
   return next is((select count(*)::integer from public.benachrichtigungen
-                   where art = 'konto_ungenutzt' and betrifft_id = e.person_id), 0,
+                   where art = 'konto_ungenutzt' and betrifft_id = n.person_id), 0,
     'Wer nie Mitglied war, wird nicht gemeldet');
   return next is((select geloescht_am from public.personen where id = alt.person_id), null, 'Gelöscht wird nichts');
   return next is((select count(*)::integer from cron.job where jobname = 'konto-erinnerung'), 1, 'Der Lauf ist eingeplant');
@@ -457,24 +407,22 @@ begin
     'Benachrichtigungen über die Person sind weg');
 end; $f$;
 
-/** Protokolleinträge zu Antragszeilen der Person, entstanden vor ihrer Verknüpfung, enthalten keinen Namen mehr. */
+/** Protokolleinträge zur Antragszeile der Person, entstanden vor ihrer Verknüpfung, enthalten keinen Namen mehr. */
 create or replace function tests.test_konto_loeschen_protokoll_antrag()
 returns setof text language plpgsql as $f$
-declare vs record; v_antrag uuid; z_anna uuid; z_kind uuid; v_person uuid;
+declare vs record; v_antrag uuid; v_zeile uuid; v_person uuid;
 begin
   select * into vs from tests.person('Vorstand', 'vorstand') limit 1;
-  v_antrag := tests.antrag_bestaetigt(jsonb_build_array(
-    tests.antrag_erwachsen('Annalena', 'annalena@example.com', true, true), tests.antrag_kind('Kind')));
-  z_anna := tests.antragszeile(v_antrag, 'Annalena');
-  z_kind := tests.antragszeile(v_antrag, 'Kind');
+  v_antrag := tests.antrag_bestaetigt(tests.antrag_erwachsen('Annalena', 'annalena@example.com'));
+  v_zeile := tests.antragszeile(v_antrag);
   perform tests.act_as(vs.auth_id);
-  perform public.antragsperson_ablehnen(z_anna);
-  perform public.antragsperson_annehmen(z_kind);
+  perform public.antragsperson_annehmen(v_zeile);
   perform set_config('role', 'postgres', true);
   v_person := (select antragsteller_id from public.mitgliedsantraege where id = v_antrag);
-  -- Das Kind wird vertreten; für das Löschen des Elternteils endet das.
-  update public.vertretungen set beendet_am = now() where vertreter_id = v_person;
-  update public.mitgliedschaften set zahler_id = null where zahler_id = v_person;
+  return next ok((select count(*) from public.protokoll
+                   where (aenderung::text || coalesce(kennung::text, '')) like '%Annalena%') > 0,
+    'Vor dem Löschen nennt das Protokoll den Namen');
+  update public.mitgliedschaften set beginn = private.heute() - 10, ende = private.heute() - 1 where person_id = v_person;
   perform tests.act_as(vs.auth_id);
   perform public.konto_loeschen_verwaltung(v_person);
   perform set_config('role', 'postgres', true);
@@ -559,9 +507,9 @@ begin
   perform private.austritte_lauf();
 
   perform tests.act_as(a.auth_id);
-  v_antrag := public.antrag_aus_konto('{"ich":true}');
+  v_antrag := public.antrag_aus_konto('{}');
   perform set_config('role', 'postgres', true);
-  z := (select id from public.antragspersonen where antrag_id = v_antrag and ist_antragsteller);
+  z := tests.antragszeile(v_antrag);
   perform tests.act_as(vs.auth_id);
   perform public.antragsperson_annehmen(z);
   perform set_config('role', 'postgres', true);

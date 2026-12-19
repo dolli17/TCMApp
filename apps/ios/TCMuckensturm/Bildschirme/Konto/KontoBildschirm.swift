@@ -313,23 +313,20 @@ struct KontoBildschirm: View {
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
         if art != .still { meldung = nil }
-        var neu = await Self.lade(Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc))
-        neu.ichId = sitzung.ich?.person?.id ?? ""
-        inhalt = neu
+        inhalt = await Self.lade(Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc))
         laedt = false
         aktualisiert = false
     }
 
     nonisolated static func lade(_ k: Kontodaten, _ s: Startdaten) async -> KontoInhalt {
         // Ohne `async let`: mehrere davon brechen im optimierten Build ab (Daten/Gleichzeitig.swift, TCM-107).
-        let (profil, forderungen, getraenke, dienst, mandat, merkmale, beitrag, vorschau) = await gleichzeitig(
+        let (profil, forderungen, getraenke, dienst, mandat, merkmale, vorschau) = await gleichzeitig(
             { await Abschnitt.von { try await k.profil() } },
             { await Abschnitt.von { try await k.forderungen() } },
             { await Abschnitt.von { try await s.eigeneGetraenke() } },
             { await Abschnitt.von { try await s.arbeitsdienst() } },
             { await Abschnitt.von { try await k.mandat() } },
             { await Abschnitt.von { try await k.merkmale() } },
-            { await Abschnitt.von { try await k.beitrag() } },
             { await Abschnitt.von { try await k.mandatVorschau() } }
         )
         return KontoInhalt(
@@ -339,7 +336,6 @@ struct KontoBildschirm: View {
             dienst: dienst,
             mandat: mandat.map { Optional($0) },
             merkmale: merkmale,
-            beitrag: beitrag.map { Optional($0) },
             vorschau: vorschau.map { Optional($0) }
         )
     }
@@ -662,7 +658,7 @@ private struct AbrechnungSeite: View {
                         if i > 0 { Trenner(einzug: 4) }
                         postenZeile(
                             datum: f.faelligAb,
-                            titel: KontoLogik.forderungTitel(f) + (f.zahlt == nil && f.person.isEmpty ? "" : " · \(f.person)"),
+                            titel: KontoLogik.forderungTitel(f),
                             marke: KontoLogik.statusmarke(stand: f.stand, einzugstag: f.einzugstag),
                             betrag: f.betragCent
                         )

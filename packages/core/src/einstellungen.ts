@@ -67,10 +67,9 @@ export const EINSTELLUNGS_GRUPPEN: readonly EinstellungsGruppe[] = [
   {
     id: "antrag",
     titel: "Mitgliedsanträge",
-    schluessel: ["antrag.personen_hoechstens", "antrag.spam_tage", "antrag.abgelehnt_monate"],
+    schluessel: ["antrag.spam_tage", "antrag.abgelehnt_monate"],
   },
   { id: "konto", titel: "Konten", schluessel: ["konto.erinnerung_monate"] },
-  { id: "minderjaehrige", titel: "Minderjährige", schluessel: ["minderjaehrige.erlaubt"] },
   { id: "protokoll", titel: "Protokoll", schluessel: ["protokoll.aufbewahrung_tage"] },
 ];
 
@@ -112,13 +111,6 @@ export function einstellungenGruppieren<Z extends { schluessel: string }>(
 /** Formate der Bankdatei, die einstellung_pruefen annimmt. */
 const PAIN_VERSIONEN = ["pain.008.001.08", "pain.008.001.02"] as const;
 
-/** Was Minderjaehrige selbst duerfen: die Werte, die einstellung_pruefen annimmt. */
-const MINDERJAEHRIGE_ERLAUBT: readonly { wert: string; bezeichnung: string }[] = [
-  { wert: "plaetze_buchen", bezeichnung: "Plätze buchen" },
-  { wert: "getraenke", bezeichnung: "Getränke buchen" },
-  { wert: "veranstaltungen", bezeichnung: "Zu Veranstaltungen anmelden" },
-];
-
 export type EinstellungsEingabe =
   /** Ganzzahl; Grenzen aus der Tabelle. */
   | { feld: "zahl"; minimum: number | null; maximum: number | null }
@@ -133,9 +125,7 @@ export type EinstellungsEingabe =
   /** YYYY-MM-DD */
   | { feld: "datum" }
   /** Ein Wert aus einer festen Auswahl. */
-  | { feld: "auswahl"; optionen: readonly { wert: string; bezeichnung: string }[] }
-  /** Mehrere Werte; mit Optionen als Haekchen, ohne als freie Liste. */
-  | { feld: "liste"; optionen: readonly { wert: string; bezeichnung: string }[] | null };
+  | { feld: "auswahl"; optionen: readonly { wert: string; bezeichnung: string }[] };
 
 /** Welches Feld die Oberflaeche zeigt, aus art und Schluessel. */
 export function einstellungsEingabe(zeile: Pick<EinstellungZeile, "schluessel" | "art" | "minimum" | "maximum">): EinstellungsEingabe {
@@ -155,15 +145,13 @@ export function einstellungsEingabe(zeile: Pick<EinstellungZeile, "schluessel" |
       return { feld: "uhrzeit" };
     case "datum":
       return { feld: "datum" };
-    case "liste":
-      return { feld: "liste", optionen: zeile.schluessel === "minderjaehrige.erlaubt" ? MINDERJAEHRIGE_ERLAUBT : null };
     default:
       return { feld: "text" };
   }
 }
 
-/** Was ein Eingabefeld haelt: Text, Schalter oder Liste. */
-export type EinstellungsEingabeWert = string | boolean | readonly string[];
+/** Was ein Eingabefeld haelt: Text oder Schalter. */
+export type EinstellungsEingabeWert = string | boolean;
 
 /** Der gespeicherte Wert als Wert fuer das Eingabefeld. */
 export function einstellungsEingabeWert(zeile: Pick<EinstellungZeile, "schluessel" | "art" | "wert" | "minimum" | "maximum">): EinstellungsEingabeWert {
@@ -172,8 +160,6 @@ export function einstellungsEingabeWert(zeile: Pick<EinstellungZeile, "schluesse
   switch (e.feld) {
     case "schalter":
       return w === true;
-    case "liste":
-      return Array.isArray(w) ? w.filter((x): x is string => typeof x === "string") : [];
     case "euro":
       return centsAlsEingabe(w);
     default:
@@ -212,9 +198,7 @@ function kein(text: string, zeile: Pick<EinstellungZeile, "bezeichnung">): Umwan
 }
 
 function alsText(eingabe: EinstellungsEingabeWert): string {
-  if (typeof eingabe === "string") return eingabe;
-  if (typeof eingabe === "boolean") return String(eingabe);
-  return JSON.stringify(eingabe);
+  return typeof eingabe === "string" ? eingabe : String(eingabe);
 }
 
 /**
@@ -263,18 +247,6 @@ function umwandeln(zeile: EinstellungZeile, eingabe: EinstellungsEingabeWert): U
       const echt = tag.getUTCFullYear() === j && tag.getUTCMonth() === m - 1 && tag.getUTCDate() === d;
       return echt ? { ok: true, wert: t } : kein(t, zeile);
     }
-    case "liste": {
-      if (!Array.isArray(eingabe)) return kein(t, zeile);
-      const liste = eingabe as readonly string[];
-      if (e.optionen) {
-        const erlaubt = new Set(e.optionen.map((o) => o.wert));
-        const fremd = liste.find((x) => !erlaubt.has(x));
-        if (fremd !== undefined) return kein(fremd, zeile);
-        // Jeder Eintrag einmal, in fester Reihenfolge, wie die Datenbank speichert.
-        return { ok: true, wert: [...new Set(liste)].sort() };
-      }
-      return { ok: true, wert: [...liste] };
-    }
     case "auswahl":
       if (!e.optionen.some((o) => o.wert === t)) return kein(t, zeile);
       wert = t;
@@ -319,7 +291,7 @@ export interface EinstellungenAenderung {
 /**
  * Baut aus den Eingaben der Seite das Objekt fuer einstellungen_setzen: nur
  * Schluessel, deren Wert sich geaendert hat, in der Form, die die Datenbank
- * erwartet (Zahl, Wahrheitswert, Text, Liste; Euro als Cent). Eingaben zu
+ * erwartet (Zahl, Wahrheitswert, Text; Euro als Cent). Eingaben zu
  * unbekannten Schluesseln fallen weg. Prueft zuletzt, wie die Datenbank,
  * dass die Oeffnung vor dem Schluss liegt.
  */

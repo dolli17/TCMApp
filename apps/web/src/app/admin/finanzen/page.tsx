@@ -230,7 +230,7 @@ export default async function FinanzenSeite({
       {!ladefehler && gewaehlt === "einzuege" && (
         <>
           <p className="unterzeile">
-            Ein Einzug zieht je Zahler eine Lastschrift ein. Jeder Einzug hat einen Abbuchungstag und läuft
+            Ein Einzug zieht je Person eine Lastschrift ein. Jeder Einzug hat einen Abbuchungstag und läuft
             durch vier Stände: angekündigt → Bankdatei erzeugt → eingereicht → abgeschlossen.
           </p>
           <section className="liste-abschnitt" aria-labelledby="h-laufend">
@@ -277,7 +277,7 @@ function GeldErklaerung({ eingezogenNachTagen }: { eingezogenNachTagen: number }
       <h2 className="dpl" id="h-geld">So läuft das Geld</h2>
       <ol>
         <li><b>1 · Forderung</b><span>Entsteht von selbst: Beitrag, Getränke, Arbeitsdienst, Veranstaltung, Gast; oder von Hand.</span></li>
-        <li><b>2 · Einzug vorbereiten</b><span>Von selbst im Monat oder von Hand: Abbuchungstag festlegen, jeder Zahler bekommt die Ankündigung.</span></li>
+        <li><b>2 · Einzug vorbereiten</b><span>Von selbst im Monat oder von Hand: Abbuchungstag festlegen, jede Person bekommt die Ankündigung.</span></li>
         <li><b>3 · Datei einreichen</b><span>Sofort möglich. Die Bank bucht erst am festgelegten Tag ab.</span></li>
         <li><b>4 · Eingezogen</b><span>{eingezogenNachTagen} Bankarbeitstage nach der Abbuchung; dann schließt sich der Einzug selbst. Rückgaben lassen sich auch danach erfassen.</span></li>
       </ol>
@@ -353,7 +353,7 @@ function Jahresbeitraege({
         <div className="kennzahl">
           <span className="label">Ohne Mandat</span>
           <span className="wert dpl tnum">{ohneMandat.length}</span>
-          <span className="info">Zahler, deren Beiträge warten</span>
+          <span className="info">Personen, deren Beiträge warten</span>
         </div>
         <div className="kennzahl">
           <span className="label">Ohne Beitragsart</span>
@@ -365,7 +365,7 @@ function Jahresbeitraege({
       {ohneMandat.length > 0 && (
         <div className="hinweis fehler">
           <strong>
-            {ohneMandat.length} {ohneMandat.length === 1 ? "Zahler hat" : "Zahler haben"} kein gültiges SEPA-Mandat.
+            {ohneMandat.length} {ohneMandat.length === 1 ? "Person hat" : "Personen haben"} kein gültiges SEPA-Mandat.
           </strong>{" "}
           Ihre Beiträge entstehen trotzdem und warten, bis ein Mandat da ist:{" "}
           {ohneMandat.slice(0, 8).map((z) => z.name).join(", ")}
@@ -389,7 +389,7 @@ function Jahresbeitraege({
             <b className="titel">
               {offen.anzahl} {offen.anzahl === 1 ? "Beitrag" : "Beiträge"} über {formatCents(offenSumme)} noch nicht eingezogen
             </b>
-            <p>Als Nächstes: Einzug vorbereiten. Dort legst du den Abbuchungstag fest, und jeder Zahler bekommt seine Ankündigung.</p>
+            <p>Als Nächstes: Einzug vorbereiten. Dort legst du den Abbuchungstag fest, und jede Person bekommt ihre Ankündigung.</p>
           </div>
           <Link className="knopf haupt" href="/admin/finanzen/einzuege/neu?art=beitrag">Einzug vorbereiten</Link>
         </section>
@@ -417,8 +417,8 @@ function Jahresbeitraege({
       <VorschauListe titel="Paar unvollständig" zeilen={vorschau.paar_unvollstaendig} text={(z) => `${z.beitragsart ?? "Paar-Beitrag"} ohne zweite laufende Mitgliedschaft`} />
 
       <p className="mit">
-        Die Beiträge entstehen von selbst. Eingezogen werden sie mit dem nächsten Einzug: Er schickt jedem
-        Zahler die Vorabankündigung mit Betrag und Abbuchungstag.
+        Die Beiträge entstehen von selbst. Eingezogen werden sie mit dem nächsten Einzug: Er schickt jeder
+        Person die Vorabankündigung mit Betrag und Abbuchungstag.
       </p>
     </>
   );

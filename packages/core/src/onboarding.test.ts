@@ -2,25 +2,22 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { alleMigrationen, funktion } from "./geld-testhilfe";
+import { funktion } from "./geld-testhilfe";
 import {
   FEHLENDE_STAMMDATEN, fehlendeStammdaten, istMinderjaehrig, LASTSCHRIFT_NICHT_EINGERICHTET_TEXT, mandatErteilenFehlerText,
   meinOnboardingLesen, naechsterPflichtschritt,
-  ONBOARDING_SCHRITT_TITEL, ONBOARDING_SCHRITTE, onboardingSchritte, wartetAufElternteil,
+  ONBOARDING_SCHRITT_TITEL, ONBOARDING_SCHRITTE, onboardingSchritte,
 } from "./onboarding";
 
 /**
  * Die Beispiele unter beispiele/ sind echte Antworten von mein_onboarding()
- * vom lokalen Stack mit den Konten aus supabase/seed.sql, ohne Kopf
- * x-tcm-person:
+ * vom lokalen Stack mit den Konten aus supabase/seed.sql:
  *
  *   mein_onboarding-offen.json    nora@tcm.local    (Onboarding offen)
  *   mein_onboarding.json          anna@tcm.local    (fertig)
- *   mein_onboarding-eltern.json   eltern@tcm.local  (Elternteil mit Kai und Lina)
- *
- * und mit Kopf x-tcm-person:
- *
- *   mein_onboarding-kind.json     eltern@tcm.local für Kai (Kind, Teil 23, Z-g)
+ *   mein_onboarding-eltern.json   eltern@tcm.local  (ohne Mitgliedschaft)
+ *   mein_onboarding-kind.json     kai@tcm.local     (minderjährig, eigener Zugang,
+ *                                                  eigenes Mandat)
  */
 const ordner = join(dirname(fileURLToPath(import.meta.url)), "beispiele");
 const beispiel = (name: string): unknown => JSON.parse(readFileSync(join(ordner, `${name}.json`), "utf-8"));
@@ -41,12 +38,8 @@ describe("meinOnboardingLesen", () => {
     expect(o.fehlende_stammdaten).toEqual(["Telefon"]);
     expect(o.offene_rechtstexte).toEqual(["beitragsordnung", "datenschutz", "satzung"]);
     expect(o.mandat_vorschau?.moeglich).toBe(true);
-    expect(o.mandat_vorschau?.inhaber).toBe("Nora Neu");
     expect(o.mailbenachrichtigung).toBeNull();
     expect(o.push_geraet).toBe(false);
-    expect(o.personen).toEqual([
-      { id: "00000000-0000-4000-a000-000000000012", vorname: "Nora", nachname: "Neu", onboarding_offen: true },
-    ]);
   });
 
   it("fertiges Onboarding", () => {
@@ -57,39 +50,38 @@ describe("meinOnboardingLesen", () => {
     expect(o.mailbenachrichtigung).toBe("alle");
   });
 
-  it("Elternteil: sich selbst zuerst, dann die Kinder", () => {
-    const o = meinOnboardingLesen(beispiel("mein_onboarding-eltern"));
-    expect(o.personen.map((p) => [p.vorname, p.onboarding_offen])).toEqual([
-      ["Eva", false], ["Kai", false], ["Lina", false],
-    ]);
+  it("ohne Mitgliedschaft: nur die eigene Person, ohne Liste weiterer Personen (TCM-128)", () => {
+    const roh = beispiel("mein_onboarding-eltern") as Record<string, unknown>;
+    expect(roh.person_id).toBe("00000000-0000-4000-a000-000000000007");
+    expect(roh).not.toHaveProperty("personen");
+    expect(meinOnboardingLesen(roh)).not.toHaveProperty("personen");
   });
 
-  it("Kind: ohne Schritt mandat (Teil 21, S8; Teil 23, Z-g)", () => {
+  it("Kind mit eigenem Zugang: Schritt mandat wie bei allen, Notfallkontakt Pflicht (TCM-128, TCM-129)", () => {
     const o = meinOnboardingLesen(beispiel("mein_onboarding-kind"));
     expect(o.person_id).toBe("00000000-0000-4000-a000-000000000008");
     expect(o.minderjaehrig).toBe(true);
     expect(o.schritte.map((s) => s.schluessel)).toEqual([
-      "passwort", "stammdaten", "rechtliches", "notfallkontakt", "einwilligungen", "tennis", "einstellungen",
+      "passwort", "stammdaten", "rechtliches", "notfallkontakt", "mandat", "einwilligungen", "tennis", "einstellungen",
     ]);
-    expect(o.schritte.some((s) => s.schluessel === "mandat")).toBe(false);
-    expect(onboardingSchritte(o).map((s) => s.schluessel)).not.toContain("mandat");
-    expect(o.personen[0]?.vorname).toBe("Eva");
-    expect(o.personen.map((p) => p.vorname)).toContain("Kai");
+    expect(o.schritte.find((s) => s.schluessel === "mandat")).toEqual({ schluessel: "mandat", pflicht: true, erledigt: true });
+    expect(onboardingSchritte(o).map((s) => s.schluessel)).toContain("mandat");
+    expect(o.mandat_vorschau).toMatchObject({ moeglich: true });
+    expect(o.schritte.find((s) => s.schluessel === "notfallkontakt")?.pflicht).toBe(true);
   });
 
   it("wirft nie und setzt Vorgaben", () => {
     for (const k of kaputt) {
       expect(meinOnboardingLesen(k)).toEqual({
         person_id: "", abgeschlossen_am: null, minderjaehrig: false, schritte: [], fehlende_stammdaten: [],
-        offene_rechtstexte: [], mandat_vorschau: null, mailbenachrichtigung: null, push_geraet: false, personen: [],
+        offene_rechtstexte: [], mandat_vorschau: null, mailbenachrichtigung: null, push_geraet: false,
       });
     }
     const o = meinOnboardingLesen({
-      schritte: [null, { schluessel: 1, pflicht: "ja" }], fehlende_stammdaten: ["Ort", 3], personen: {},
+      schritte: [null, { schluessel: 1, pflicht: "ja" }], fehlende_stammdaten: ["Ort", 3],
     });
     expect(o.schritte).toEqual([{ schluessel: "", pflicht: false, erledigt: false }]);
     expect(o.fehlende_stammdaten).toEqual(["Ort"]);
-    expect(o.personen).toEqual([]);
   });
 });
 
@@ -172,13 +164,17 @@ describe("istMinderjaehrig", () => {
     expect(istMinderjaehrig("1990-06-15", "2026-10-14")).toBe(false);
   });
 
-  it("29. Februar: volljährig am 28. Februar eines Nicht-Schaltjahres, wie Postgres", () => {
+  it("29. Februar: im Gemeinjahr am 1. März volljährig (§ 188 Abs. 3 BGB), wie private.volljaehrig_am", () => {
     expect(istMinderjaehrig("2008-02-29", "2026-02-27")).toBe(true);
-    expect(istMinderjaehrig("2008-02-29", "2026-02-28")).toBe(false);
+    expect(istMinderjaehrig("2008-02-29", "2026-02-28")).toBe(true);
     expect(istMinderjaehrig("2008-02-29", "2026-03-01")).toBe(false);
+    expect(istMinderjaehrig("2010-03-01", "2028-02-29")).toBe(true);
+    expect(istMinderjaehrig("2010-03-01", "2028-03-01")).toBe(false);
+    expect(istMinderjaehrig("18.12.2010", "2026-12-18")).toBe(false);
     expect(istMinderjaehrig("2012-02-29", "2030-02-27")).toBe(true);
     expect(istMinderjaehrig("2010-02-28", "2028-02-28")).toBe(false);
-    expect(funktion("private.ist_minderjaehrig")).toContain("(p.geburtsdatum + interval '18 years')::date > private.heute()");
+    expect(funktion("private.ist_minderjaehrig")).toContain("not private.volljaehrig_am(p.geburtsdatum)");
+    expect(funktion("private.volljaehrig_am")).toContain("then make_date(extract(year from p_geburtsdatum)::integer + 18, 3, 1)");
   });
 
   it("ohne Geburtsdatum nicht minderjährig", () => {
@@ -209,98 +205,18 @@ describe("mandatErteilenFehlerText (Teil 23, Z-h)", () => {
 
 
 /**
- * TCM-111: Ein minderjähriges Kind mit eigenem Zugang kam im Onboarding nicht
- * weiter. Das Formular „Deine Daten“ endete mit „Deine Daten ändert dein
- * Elternteil.“, weil die Datenbank (private.darf_selbst) es nicht selbst
- * speichern lässt. Die Seite zeigt dann einen Hinweis statt der Schritte.
+ * TCM-111, seit TCM-128 ohne Elternteil: Ein minderjähriges Kind mit eigenem
+ * Zugang richtet sein Konto selbst ein. Die RPCs des Onboardings prüfen keine
+ * Erlaubnis für Minderjährige mehr.
  */
-describe("wartetAufElternteil (TCM-111)", () => {
-  // Ida (ida@tcm.local): minderjährig, eigener Zugang, Onboarding offen.
-  const IDA = "00000000-0000-4000-a000-000000000014";
-  const ida = {
-    person_id: IDA,
-    minderjaehrig: true,
-    abgeschlossen_am: null,
-    offene_rechtstexte: ["beitragsordnung", "datenschutz", "satzung"],
-  };
-  const VORGABE = ["plaetze_buchen", "getraenke", "veranstaltungen"];
-
-  it("Kind mit offenem Onboarding, Einstellung wie ausgeliefert: wartet", () => {
-    expect(wartetAufElternteil(ida, IDA, VORGABE)).toBe(true);
-  });
-
-  it("leere Liste (so rufen Web und Apps heute auf, TCM-116): wartet", () => {
-    expect(wartetAufElternteil(ida, IDA, [])).toBe(true);
-  });
-
-  it("darf Daten ändern und Einwilligungen geben: richtet selbst ein", () => {
-    expect(wartetAufElternteil(ida, IDA, [...VORGABE, "daten_aendern", "einwilligungen"])).toBe(false);
-  });
-
-  it("darf Daten ändern, aber Rechtstexte sind offen und Einwilligungen nicht erlaubt: wartet", () => {
-    expect(wartetAufElternteil(ida, IDA, ["daten_aendern"])).toBe(true);
-  });
-
-  it("darf Daten ändern, keine Rechtstexte offen: richtet selbst ein", () => {
-    expect(wartetAufElternteil({ ...ida, offene_rechtstexte: [] }, IDA, ["daten_aendern"])).toBe(false);
-  });
-
-  it("Einwilligungen allein reichen nicht: Abschließen braucht daten_aendern", () => {
-    expect(wartetAufElternteil({ ...ida, offene_rechtstexte: [] }, IDA, ["einwilligungen"])).toBe(true);
-  });
-
-  it("Onboarding abgeschlossen: wartet nicht", () => {
-    expect(wartetAufElternteil({ ...ida, abgeschlossen_am: "2026-12-15T10:00:00Z" }, IDA, [])).toBe(false);
-  });
-
-  it("volljährig: wartet nicht", () => {
-    expect(wartetAufElternteil({ ...ida, minderjaehrig: false }, IDA, [])).toBe(false);
-  });
-
-  it("Elternteil richtet das Konto des Kindes ein: wartet nicht", () => {
-    expect(wartetAufElternteil(ida, "00000000-0000-4000-a000-000000000007", [])).toBe(false);
-  });
-
-  // Kais Onboarding ist im Beispiel abgeschlossen; dann wartet niemand, egal
-  // wer angemeldet ist. Damit der Fall die Unterscheidung nach der
-  // angemeldeten Person prüft, ist es hier wieder offen.
-  it("mit dem Beispiel von mein_onboarding für Kai, Onboarding offen: wartet nur Kai selbst", () => {
-    const kai = meinOnboardingLesen({ ...(beispiel("mein_onboarding-kind") as object), abgeschlossen_am: null });
-    expect(kai.minderjaehrig).toBe(true);
-    expect(kai.abgeschlossen_am).toBeNull();
-    expect(wartetAufElternteil(kai, kai.person_id, [])).toBe(true);
-    // Eva richtet Kais Konto über Konto › Familie ein.
-    expect(wartetAufElternteil(kai, "00000000-0000-4000-a000-000000000007", [])).toBe(false);
-  });
-
-  it("mit dem Beispiel von mein_onboarding für Kai, abgeschlossen: wartet nicht", () => {
-    const kai = meinOnboardingLesen(beispiel("mein_onboarding-kind"));
-    expect(kai.abgeschlossen_am).not.toBeNull();
-    expect(wartetAufElternteil(kai, kai.person_id, [])).toBe(false);
-  });
-
-  it("die Schlüssel sind die, die die RPCs des Onboardings prüfen", () => {
-    for (const name of ["public.onboarding_stammdaten_speichern", "public.onboarding_abschliessen", "public.person_aendern"]) {
-      expect(funktion(name), name).toContain("private.darf_selbst('daten_aendern')");
+describe("Onboarding für Minderjährige (TCM-128)", () => {
+  it("die RPCs des Onboardings verlangen keine Erlaubnis für Minderjährige", () => {
+    for (const name of [
+      "public.onboarding_stammdaten_speichern", "public.onboarding_abschliessen", "public.person_aendern",
+      "public.rechtstexte_zustimmen",
+    ]) {
+      expect(funktion(name), name).not.toBeNull();
+      expect(funktion(name), name).not.toContain("darf_selbst");
     }
-    expect(funktion("public.rechtstexte_zustimmen")).toContain("private.darf_selbst('einwilligungen')");
-  });
-
-  // Warum Web und Apps die leere Liste übergeben: Ein Kind mit offenem
-  // Onboarding ist kein Mitglied und sieht die Zeile in einstellungen nicht.
-  // Geprüft wird der Text der Migrationen (letzter Stand der Policy
-  // einstellungen_lesen und von private.ist_mitglied), nicht die laufende
-  // Datenbank. Ändert sich eines davon, schlägt der Fall fehl, und es ist zu
-  // klären, ob die Einstellung jetzt lesbar ist (TCM-116).
-  it("Policy einstellungen_lesen und ist_mitglied: ein Kind mit offenem Onboarding liest die Einstellung nicht", () => {
-    const policies = [...alleMigrationen().matchAll(/create policy einstellungen_lesen on public\.einstellungen([\s\S]*?);/g)];
-    const letzte = policies.at(-1)?.[1];
-    expect(letzte, "Policy einstellungen_lesen").toBeDefined();
-    const using = /using\s*\(([\s\S]*)\)\s*$/.exec(letzte!.trim())?.[1]?.replace(/\s+/g, " ").trim();
-    // Ohne volle Rechte nur Mitglieder und Theke, kein anderer Weg.
-    expect(using).toBe(
-      "(select private.hat_volle_rechte()) or (not nur_verwaltung and ((select private.ist_mitglied()) or (select private.ist_theke())))",
-    );
-    expect(funktion("private.ist_mitglied")).toContain("p.onboarding_abgeschlossen_am is not null");
   });
 });

@@ -4,26 +4,38 @@
   "stichtag": "2027-01-01",
   "ohne_preis": [],
   "forderungen": {
-    "anzahl": 10,
-    "summe_cent": 162000
+    "anzahl": 12,
+    "summe_cent": 190000
   },
   "ohne_mandat": [
     {
       "name": "Clara Cross",
       "anzahl": 1,
-      "zahler_id": "00000000-0000-4000-a000-000000000006",
+      "person_id": "00000000-0000-4000-a000-000000000006",
       "summe_cent": 15000
     },
     {
       "name": "Gerd Gesperrt",
       "anzahl": 1,
-      "zahler_id": "00000000-0000-4000-a000-000000000011",
+      "person_id": "00000000-0000-4000-a000-000000000011",
       "summe_cent": 19000
+    },
+    {
+      "name": "Ida Elternteil",
+      "anzahl": 1,
+      "person_id": "00000000-0000-4000-a000-000000000014",
+      "summe_cent": 9000
     },
     {
       "name": "Nora Neu",
       "anzahl": 1,
-      "zahler_id": "00000000-0000-4000-a000-000000000012",
+      "person_id": "00000000-0000-4000-a000-000000000012",
+      "summe_cent": 19000
+    },
+    {
+      "name": "Wanda Widerruf",
+      "anzahl": 1,
+      "person_id": "00000000-0000-4000-a000-000000000015",
       "summe_cent": 19000
     }
   ],

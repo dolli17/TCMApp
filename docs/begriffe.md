@@ -1,6 +1,6 @@
 # Begriffe in der Oberfläche
 
-Stand: 18.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Ideen & Fehler, TCM-111, TCM-120, TCM-125). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
+Stand: 18.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Ideen & Fehler, TCM-111, TCM-120, TCM-125, TCM-128). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
 
 ## Bereiche
 
@@ -21,10 +21,12 @@ Stand: 18.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Ideen & Fehler, TCM
 | Begriff | Wofür | Nicht |
 |---|---|---|
 | **Mitglied werden** | Der Antrag auf Mitgliedschaft (`/antrag`): ohne Anmeldung mit Bestätigungsmail, angemeldet aus dem Konto für sich selbst. Menüeintrag, solange man kein Mitglied ist. | Aufnahmeantrag (als Titel), Registrieren |
+| **Erziehungsberechtigte Person** | Im Antrag einer minderjährigen Person: Name und Zustimmung („Die erziehungsberechtigte Person ist mit dem Antrag einverstanden.“). In der Akte des Antrags „Erziehungsberechtigt“. Ein Antrag gilt immer für eine Person (TCM-128). | Elternteil (als Feld), Vertreter, Familie |
+| **E-Mail für Rückfragen** | Die Adresse im Antrag einer minderjährigen Person; sie darf die der Eltern sein. Die eigene Adresse ist dann freiwillig. | Kontaktadresse (als Feld) |
 | **Mitgliedschaft kündigen** | Eintrag und Seite im Konto, solange eine Mitgliedschaft läuft. Die Kündigung gilt zum Jahresende, der Vorstand bestätigt sie; bis dahin „Kündigung zurücknehmen“. | Austritt beantragen, Kündigung beantragen |
 | **Konto löschen** | Derselbe Eintrag ohne laufende Mitgliedschaft: löscht den Zugang, nicht die Daten, die der Verein aufbewahren muss. | Account löschen |
 | **Antrag zurückziehen** | Knopf unter dem eigenen offenen Antrag (`/antrag`), mit Rückfrage. Nur wer den Antrag gestellt hat, und nur solange der Vorstand nicht entschieden hat. | Antrag löschen, stornieren |
-| **Wieder aufnehmen** | Knopf und Blatt in der Akte eines Ausgetretenen: neue Mitgliedschaft mit Beginn, Beitragsart und Zahler. | Reaktivieren, Wiedereintritt (als Knopf) |
+| **Wieder aufnehmen** | Knopf und Blatt in der Akte eines Ausgetretenen: neue Mitgliedschaft mit Beginn und Beitragsart. | Reaktivieren, Wiedereintritt (als Knopf) |
 
 ## Rollen
 
@@ -53,7 +55,6 @@ Stand: 18.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Ideen & Fehler, TCM
 | **Mandat hinzufügen**, **Mandat wechseln** | Knöpfe und Titel des Blatts unter „Bankverbindung & Mandat“: hinzufügen ohne aktives Mandat, wechseln mit einem. Das bisherige wird dabei widerrufen. | Mandat ändern, Bankverbindung ändern |
 | **Laufende Einzüge** | Was beim Wechsel des Mandats schon in einer Bankdatei steckt oder bei der Bank liegt: „Laufende Einzüge werden noch über dein bisheriges Mandat abgerechnet: …“ | Alte Lastschriften |
 | **Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand.** | Satz im Onboarding, wenn der Mandatstext fehlt (Gläubigerdaten unvollständig). | Die Gläubigerdaten des Vereins fehlen noch |
-| **Dein Elternteil richtet dein Konto ein** | Hinweis im Onboarding statt der Schritte, wenn ein minderjähriges Kind mit eigenem Zugang sein Onboarding noch offen hat (`wartetAufElternteil`, TCM-111). Dazu „Noch einmal prüfen“ und „Abmelden“. | Deine Daten ändert dein Elternteil (als Fehler nach dem Absenden) |
 | **Beträge in Euro** | Eingaben und Anzeigen immer in Euro („15,00“). Cent gibt es nur in der Datenbank. | Angaben in Cent |
 
 ## Ideen & Fehler

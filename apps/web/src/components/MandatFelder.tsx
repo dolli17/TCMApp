@@ -1,13 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { isValidIban, normalizeIban, type MandatVorschau } from "@tcm/core";
+import { MANDAT_INHABER_HINWEIS, isValidIban, normalizeIban } from "@tcm/core";
 import type { MandatEingabe } from "@/lib/mandat-erteilen";
 
-/** Das Mandat, wie es gerade im Formular steht; `bereit`, wenn es sich abschicken lässt. */
-export function useMandatEingabe(vorschau: Pick<MandatVorschau, "inhaber"> | null) {
+/**
+ * Das Mandat, wie es gerade im Formular steht; `bereit`, wenn es sich
+ * abschicken lässt. Der Kontoinhaber ist Pflicht und beginnt leer, für jede
+ * Person (Entscheidung Lucas, 19.12.2026).
+ */
+export function useMandatEingabe() {
   const [iban, setIban] = useState("");
-  const [inhaber, setInhaber] = useState(vorschau?.inhaber ?? "");
+  const [inhaber, setInhaber] = useState("");
   const [zustimmung, setZustimmung] = useState(false);
   const eingabe: MandatEingabe = { iban: normalizeIban(iban), inhaber, zustimmung };
   return {
@@ -31,11 +35,12 @@ export function MandatFelder({ mandatstext, form }: { mandatstext: string; form:
           <input
             required
             maxLength={70}
-            autoComplete="name"
+            // Kein Autofill: Es schlüge den eigenen Namen vor, das Konto kann aber jemand anderem gehören.
+            autoComplete="off"
             value={form.inhaber}
             onChange={(e) => form.setInhaber(e.target.value)}
           />
-          <span className="beschreibung">So, wie er bei der Bank steht.</span>
+          <span className="beschreibung">{MANDAT_INHABER_HINWEIS}</span>
         </label>
         <label>
           <span>IBAN</span>

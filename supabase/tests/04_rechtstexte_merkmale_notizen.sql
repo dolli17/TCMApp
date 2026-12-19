@@ -30,13 +30,13 @@ begin
     ('t_datenschutz', 1, 'Testdatenschutz', 'Text zum Datenschutz', 'alle');
 end; $f$;
 
-/** Zustimmung zu allen aktiven Texten, erteilt von p_von (Vorgabe: die Person). */
-create or replace function tests.zustimmen(p_person uuid, p_von uuid default null)
+/** Zustimmung zu allen aktiven Texten, erteilt von der Person selbst. */
+create or replace function tests.zustimmen(p_person uuid)
 returns void
 language plpgsql as $f$
 begin
   insert into public.zustimmungen (person_id, code, fassung, erteilt_von)
-  select p_person, r.code, r.fassung, coalesce(p_von, p_person)
+  select p_person, r.code, r.fassung, p_person
   from public.rechtstexte r where r.aktiv
   on conflict do nothing;
 end; $f$;
@@ -170,13 +170,13 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
-/** Pflichtpunkt 8: Ein Elternteil ohne Mitgliedschaft braucht nur den Datenschutz. */
+/** Pflichtpunkt 8: Wer keine Mitgliedschaft hat, braucht nur den Datenschutz. */
 create or replace function tests.test_gilt_fuer()
 returns setof text language plpgsql as $f$
 declare e record; m record;
 begin
   perform tests.texte();
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
+  select * into e from tests.person('Ohne', null, true, false) limit 1;
   select * into m from tests.person('Mitglied') limit 1;
 
   return next is(private.offene_rechtstexte(e.person_id), array['t_datenschutz'],
@@ -189,41 +189,29 @@ begin
   perform tests.act_as(e.auth_id);
   perform public.rechtstexte_zustimmen(array['t_datenschutz']);
   return next is((select count(*)::integer from public.meine_zustimmungen() z where z.offen), 0,
-    'Danach ist für den Elternteil nichts mehr offen');
+    'Danach ist für die Person nichts mehr offen');
   return next is((select count(*)::integer from public.meine_zustimmungen()), 1,
-    'Der Elternteil sieht nur den Datenschutz');
+    'Sie sieht nur den Datenschutz');
   perform set_config('role', 'postgres', true);
 end; $f$;
 
 create or replace function tests.test_rechtstexte_zustimmen()
 returns setof text language plpgsql as $f$
-declare e record; k record; f record;
+declare k record; f record;
 begin
   perform tests.texte();
-  select * into e from tests.person('Elternteil') limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
+  select * into k from tests.kind(true) limit 1;
   select * into f from tests.person('Fremd') limit 1;
 
-  -- Der Elternteil stimmt für das Kind zu.
+  -- Jede Person stimmt für sich zu, auch ein Kind mit Zugang.
   perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
+  perform tests.act_as(k.auth_id);
   perform public.rechtstexte_zustimmen(array['t_satzung', 't_datenschutz']);
   perform set_config('role', 'postgres', true);
   return next is(
     (select array_agg(distinct erteilt_von) from public.zustimmungen where person_id = k.person_id),
-    array[e.person_id], 'erteilt_von ist der Elternteil');
+    array[k.person_id], 'Ein Kind stimmt selbst zu, erteilt_von ist die Person');
 
-  -- Das Kind selbst nicht.
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(k.auth_id);
-  return next throws_ok($$ select public.rechtstexte_zustimmen(array['t_satzung']) $$, '42501',
-    'Den Rechtstexten stimmt dein Elternteil für dich zu.', 'Ein Kind stimmt nicht selbst zu');
-  -- Der Fremde nicht für das Kind.
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(f.auth_id, k.person_id::text);
-  return next throws_ok($$ select public.rechtstexte_zustimmen(array['t_satzung']) $$, '42501', null,
-    'Ein Fremder stimmt nicht für das Kind zu');
-  perform set_config('role', 'postgres', true);
   perform tests.act_as(f.auth_id);
   return next throws_ok($$ select public.rechtstexte_zustimmen(array['gibt_es_nicht']) $$, '22023', null,
     'Ein unbekannter Code wird abgewiesen');
@@ -236,7 +224,7 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
-/** Zustimmungen sieht, wer für die Person handeln darf, und der Vorstand. */
+/** Zustimmungen sieht die Person selbst, nicht ein anderes Mitglied. */
 create or replace function tests.test_zustimmungen_sichtbarkeit()
 returns setof text language plpgsql as $f$
 declare a record; b record;
@@ -262,29 +250,23 @@ end; $f$;
 -- Merkmale
 -- ---------------------------------------------------------------------------
 
-/** Pflichtpunkt 14: Ein Kind setzt keine Einwilligung, der Elternteil schon. */
+/** Pflichtpunkt 14, seit TCM-128: Ein Kind mit Zugang setzt seine Einwilligung selbst. */
 create or replace function tests.test_merkmal_einwilligung_kind()
 returns setof text language plpgsql as $f$
-declare e record; k record;
+declare k record;
 begin
   perform tests.merkmalsarten();
-  select * into e from tests.person('Elternteil') limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
+  select * into k from tests.kind(true) limit 1;
 
   perform set_config('role', 'postgres', true);
 
   perform tests.act_as(k.auth_id);
-  return next throws_ok($$ select public.merkmal_setzen('t_foto', null, 'ja') $$, '42501',
-    'Einwilligungen erteilt dein Elternteil für dich.', 'Ein Kind setzt keine Einwilligung');
+  return next lives_ok($$ select public.merkmal_setzen('t_foto', null, 'ja') $$,
+    'Ein Kind setzt seine Einwilligung selbst');
   return next lives_ok($$ select public.merkmal_setzen('t_mail', 'keine') $$,
-    'Ein selbst änderbares Merkmal ohne Einwilligung setzt das Kind selbst');
-
-  perform set_config('role', 'postgres', true);
-
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  perform public.merkmal_setzen('t_foto', null, 'ja');
-  return next is((select m.gesetzt_von from public.meine_merkmale() m where m.code = 't_foto'), e.person_id,
-    'gesetzt_von ist der Elternteil');
+    'und ein selbst änderbares Merkmal ohne Einwilligung');
+  return next is((select m.gesetzt_von from public.meine_merkmale() m where m.code = 't_foto'), k.person_id,
+    'gesetzt_von ist die Person');
   perform set_config('role', 'postgres', true);
 end; $f$;
 
@@ -323,12 +305,6 @@ begin
   return next is((select count(*)::integer from public.merkmale where person_id = a.person_id), 0,
     'Keine fremden Merkmale');
   perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(b.auth_id, a.person_id::text);
-  return next throws_ok($$ select public.merkmal_setzen('t_mail', 'alle') $$, '42501', null,
-    'Ein Fremder setzt kein Merkmal für andere');
-
-  perform set_config('role', 'postgres', true);
-
   perform tests.act_as_anon();
   return next throws_ok($$ select public.merkmal_setzen('t_mail', 'alle') $$, '42501', null, 'Unangemeldet abgewiesen');
   return next throws_ok($$ select * from public.meine_merkmale() $$, '42501', null, 'meine_merkmale unangemeldet');
@@ -518,12 +494,11 @@ end; $f$;
 /** alt/04 test_mitglied_darf_einwilligung_selbst_setzen (Widerruf). */
 create or replace function tests.test_einwilligung_widerrufen()
 returns setof text language plpgsql as $f$
-declare a record; e record; k record;
+declare a record; k record;
 begin
   perform tests.merkmalsarten();
   select * into a from tests.person('Anna') limit 1;
-  select * into e from tests.person('Elternteil') limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
+  select * into k from tests.kind(true) limit 1;
 
   perform tests.act_as(a.auth_id);
   perform public.merkmal_setzen('t_foto');
@@ -532,12 +507,11 @@ begin
     'Ein Mitglied widerruft die eigene Einwilligung');
   perform set_config('role', 'postgres', true);
 
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  perform public.merkmal_setzen('t_foto');
-  perform set_config('role', 'postgres', true);
   perform tests.act_as(k.auth_id);
-  return next throws_ok($$ select public.merkmal_entfernen('t_foto') $$, '42501',
-    'Einwilligungen widerruft dein Elternteil für dich.', 'Ein Kind widerruft nicht selbst');
+  perform public.merkmal_setzen('t_foto');
+  perform public.merkmal_entfernen('t_foto');
+  return next is((select count(*)::integer from public.meine_merkmale() m where m.code = 't_foto' and m.textwert is not null), 0,
+    'Ein Kind mit Zugang widerruft seine Einwilligung selbst');
   perform set_config('role', 'postgres', true);
 end; $f$;
 

@@ -81,13 +81,12 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Öffentliche Seite | `AnmeldeBuehne` mit `karte` (`breit` für Formulare) | Anmelden, Passwort, Antrag, Kein Zugang |
 | Rechtstext | `Rechtsseite` | Satzung, Beitragsordnung, Datenschutz, Impressum |
 | Kündigen und Löschen | `KuendigungKarte`, `KontoLoeschenKarte` (`KontoloeschungFormular.tsx`) | `/konto/loeschen`: oben die Kündigung mit ihrem Stand, darunter das Löschen mit dem, was dagegen steht (Sätze der Datenbank). Rückfrage auf der Seite, Knopf `gefahr-leise` |
-| Antrag aus dem Konto | `AntragAusKonto` (`Antragsformular.tsx`) | `/antrag` angemeldet und noch kein Mitglied: Nachricht an den Vorstand und „Antrag stellen“, immer für sich selbst. Wer schon Mitglied ist, sieht den `Leerzustand` „Du bist bereits Mitglied.“ Ein offener Antrag steht statt des Formulars da, auch ein früher gestellter mit mehreren Personen. Ohne Anmeldung steht der Weg ins Konto vor dem Gastformular |
-| Wieder aufnehmen | `WiederAufnehmen` | Akte eines Ausgetretenen, rechts eine Karte „Ausgetreten“ mit dem Knopf. Blatt mit Beginn (Kapsel), Beitragsart (Kasten) und Zahler (`Personensuche`, vorbelegt mit dem bisherigen Zahler) |
+| Antrag aus dem Konto | `AntragAusKonto` (`Antragsformular.tsx`) | `/antrag` angemeldet und noch kein Mitglied: Nachricht an den Vorstand und „Antrag stellen“, immer für sich selbst. Wer schon Mitglied ist, sieht den `Leerzustand` „Du bist bereits Mitglied.“ Minderjährige nennen dazu die erziehungsberechtigte Person und deren Zustimmung (Schalter). Ein offener Antrag steht statt des Formulars da. Ohne Anmeldung steht der Weg ins Konto vor dem Gastformular |
+| Wieder aufnehmen | `WiederAufnehmen` | Akte eines Ausgetretenen, rechts eine Karte „Ausgetreten“ mit dem Knopf. Blatt mit Beginn (Kapsel) und Beitragsart (Kasten) |
 | Antrag zurückziehen | `AntragZurueckziehen` | `/antrag` unter dem eigenen offenen Antrag: `gefahr-link`, danach `Rueckfrage` |
 | Monatslauf jetzt starten | `MonatslaufStarten` | Getränkemonate, im Kopf als leiser Knopf, mit `Rueckfrage`; Notweg, kein Hauptknopf |
 | Herz-Kapsel | `HerzKapsel` (`.herz-kapsel`) | Stimme für eine Idee (`/konto/ideen`): Kapsel mit Herz und Zahl, Tippziel mindestens 44. Nicht abgestimmt Fläche `chip`, Herz als Umriss, Zahl `ink`; abgestimmt `blueSoft`, Herz gefüllt `blue`, Zahl `blueInk`. Nie Rot. Ein `button` mit `aria-pressed`, der Name nennt Idee und Zahl. Beim Geben springt das Herz (1 → 1,3 → 1, rund 300 ms), beim Zurücknehmen schrumpft es kurz (`bewegung.css`). Die Stimme wechselt sofort; solange die Antwort aussteht, fällt ein weiterer Tipp still weg (wie in den Apps). Lehnt die Datenbank ab oder fehlt die Verbindung, springt die Kapsel zurück und der Toast sagt es. In der Tabelle der Verwaltung nur Herz und Zahl ohne Kapsel |
 | Ideen | `IdeenListe` (`.idee-karte`), `RueckmeldungBlatt` | Karte je Idee wie „Offene Spiele“: Titel, ganze Beschreibung, unten links Datum oder „Deine Idee“ mit gelbem Strich, rechts die Herz-Kapsel. Segment „Beliebt \| Neu“ als Links (`?sortierung=neu`). Das Blatt „Idee vorschlagen“/„Fehler melden“ hat oben das Segment „Idee \| Fehler“ (`.segtoggle` mit `aria-pressed`), Titel und Hauptknopf folgen ihm. Im Konto die Gruppe „App“ |
-| Kind wartet aufs Elternteil | `OnboardingWartet` (`.onboarding-wartet`) | `/onboarding` statt der Schritte, wenn ein minderjähriges Kind sein eigenes Onboarding offen hat (`wartetAufElternteil` in `@tcm/core`, TCM-111): Leiste des Assistenten ohne Fortschritt, rechts „Abmelden“; Kicker „Konto einrichten“, Titel „Dein Elternteil richtet dein Konto ein.“, ein Satz, Hauptknopf „Noch einmal prüfen“. Ist das Elternteil fertig, leitet die Seite in die App, sonst steht darunter leise „Dein Konto ist noch nicht eingerichtet.“ |
 | Regel als Satz | `BuchungsRegeln` (`.regeln-karte .satz`, Ja/Nein als `.satz-schalter`) | Regeln fürs Buchen: je Regel ein Satz mit dem Feld darin, darunter klein Bezeichnung und Erklärung. Ein Ja/Nein ist ein ganzer Satz mit dem Schalter rechts („Mitglieder sehen in der Belegung, wer einen Platz gebucht hat.“). Rechts zeigt „So sieht es ein Mitglied“ die Wirkung, bei den Namen eine fremde Buchung als Kachel (`.vorschau-beleg`) |
 | Buchung ohne Namen | `namenVerborgen`, `NAMEN_VERBORGEN_TEXT` aus `@tcm/core` | Belegung, wenn die Namen ausgeschaltet sind (TCM-120): Kachel grau wie „belegt“, Text „Gebucht“, vorgelesen mit Zeit und Art. Nur Anzeige, kein Knopf; im Buchungsblatt „Gebucht“ statt des Namens |
 | Karte „Offen“ ohne Mandat | `MandatFehlt` in `.konto-geld.ohne-mandat` | `/konto` und `/konto/abrechnung`, wenn etwas offen ist und das Mandat fehlt (`ohneMandatHinweis`, TCM-123): ganze Karte `--red`, der Satz aus `mandatHinweis` und, wenn die Person es selbst kann, der weiße Knopf „Mandat hinzufügen“ zum Blatt |
@@ -260,7 +259,7 @@ global auf Elemente.
   Lastschrifteinzug nicht möglich. Bitte Mandat hinzufügen.“ und dem weißen
   Knopf „Mandat hinzufügen“. Unter „Bankverbindung & Mandat“ fügt die Person ihr
   Mandat im Blatt hinzu oder wechselt es; was sich dabei ändert (altes Mandat
-  widerrufen, laufende Einzüge, bisheriger Zahler), steht vor dem Formular.
+  widerrufen, laufende Einzüge), steht vor dem Formular.
 - **17.12.2026 (Finanzen):** Unter 1040 px Inhaltsbreite öffnet sich die
   Forderung über der Tabelle und erhält den Fokus. Unter 940 px füllen drei
   und zwei Kennzahlen jeweils eine Zeile. Die Vorschau zeigt die Summe der
@@ -295,3 +294,27 @@ global auf Elemente.
   Konto ein“, auf der Kontoübersicht („zahlt …“) und in den Hinweisen von
   Abrechnung und Mandat, wer für einen zahlt, und in der Abrechnung die
   Forderungen der Personen, für die man selbst zahlt.
+- **18.12.2026 (ohne Vertretung, TCM-128):** Ein Antrag gilt für eine
+  Person. Zeigt der Geburtstag im öffentlichen Formular eine minderjährige
+  Person, erscheint die Gruppe „Erziehungsberechtigte Person“ mit Name und
+  Zustimmung (Schalter); die Adresse heißt dann „E-Mail für Rückfragen“
+  (gern die der Eltern), eine eigene ist freiwillig. In den Anträgen steht
+  rechts ein Block „Aufnehmen“ mit Ablehnen und „Antrag ist Spam“; die Akte
+  zeigt „Erziehungsberechtigt“ und die Kontaktadresse, wenn sie nicht die
+  eigene der Person ist. Die Akte eines Mitglieds hat die Karte „Rollen“
+  ohne Vertretung. Kinder richten ihr Konto im normalen Onboarding selbst
+  ein; „Dein Elternteil richtet dein Konto ein“ und der Zugangsgrund
+  „pausiert“ entfallen.
+- **18.12.2026 (ohne Zahler, TCM-129):** Jede Person zahlt selbst. Damit
+  entfällt der Zwischenstand aus TCM-125: Die Akte hat keinen Block „Wer
+  zahlt“ mehr, „Wieder aufnehmen“ fragt nur Beginn und Beitragsart, die
+  `Personensuche` ist weg. Kontoübersicht, Abrechnung und Mandat zeigen nur
+  die eigene Person, ohne Namen an den Posten. Im Einzug heißt die Karte
+  „Lastschriften“ (`.ez-lastschriften`), Vorschau und Liste zählen je
+  Person. Auch eine minderjährige Person erteilt ihr Mandat selbst.
+- **19.12.2026 (ein Kontotyp):** Das Konto prüft nicht, ob jemand
+  minderjährig ist. Das Feld Kontoinhaber ist für jede Person leer, ohne
+  Vorschlag und ohne Autofill; darunter steht „So, wie er bei der Bank
+  steht. Das Konto kann auch jemand anderem gehören, zum Beispiel einem
+  Elternteil.“ (`MANDAT_INHABER_HINWEIS`). Der Knopf bleibt gesperrt, bis
+  ein Name dasteht.

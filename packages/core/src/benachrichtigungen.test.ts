@@ -14,8 +14,8 @@ import { katalog, katalogGruppen } from "./versand-testhilfe";
  * mit den Konten aus supabase/seed.sql (Passwort nur lokal):
  *
  *   meine_benachrichtigungen.json         anna@tcm.local   (Anna, eigene Nachrichten)
- *   meine_benachrichtigungen-eltern.json  eltern@tcm.local (Eva Elternteil, eine
- *                                         Nachricht betrifft Lina)
+ *   meine_benachrichtigungen-kind.json    kai@tcm.local    (Kai Elternteil, die
+ *                                         Lastschrift für sein Training)
  */
 const ordner = join(dirname(fileURLToPath(import.meta.url)), "beispiele");
 const beispiel = (name: string): Benachrichtigung[] =>
@@ -152,12 +152,13 @@ describe("echte Antworten von meine_benachrichtigungen", () => {
     expect(liste.map(benachrichtigungTitel)).toEqual(liste.map((n) => n.titel));
   });
 
-  it("Elternteil: die Nachricht über Lina trägt ihren Vornamen", () => {
-    const [lina, eigene] = beispiel("meine_benachrichtigungen-eltern");
-    expect([lina!.betrifft_name, lina!.betrifft_vorname]).toEqual(["Lina Elternteil", "Lina"]);
-    expect(benachrichtigungTitel(lina!)).toBe("Lina: Du bist als Mitspieler eingetragen");
-    expect(benachrichtigungTitel({ ...lina!, betrifft_vorname: null })).toBe("Lina Elternteil: Du bist als Mitspieler eingetragen");
-    expect(benachrichtigungTitel(eigene!)).toBe(eigene!.titel);
+  it("Kind: die eigene Lastschrift ohne Namen davor (TCM-129)", () => {
+    const [lastschrift] = beispiel("meine_benachrichtigungen-kind");
+    expect(lastschrift!.art).toBe("lastschrift_angekuendigt");
+    expect(lastschrift!.betrifft_id).toBe("00000000-0000-4000-a000-000000000008");
+    expect(lastschrift!.text).not.toMatch(/ für Kai/);
+    expect([lastschrift!.betrifft_name, lastschrift!.betrifft_vorname]).toEqual([null, null]);
+    expect(benachrichtigungTitel(lastschrift!)).toBe(lastschrift!.titel);
   });
 
   it("groupNotifications liest angelegt_am", () => {

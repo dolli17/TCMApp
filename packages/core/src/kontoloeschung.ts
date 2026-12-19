@@ -1,8 +1,7 @@
 /**
  * Kündigung und Konto löschen (Teil 8; Apple-Regel 5.1.1(v))
  *
- * Zwei Wege, beide im Konto; ein Elternteil geht sie fuer sein Kind (Kopf
- * x-tcm-person):
+ * Zwei Wege, beide im Konto; jede Person geht sie fuer sich:
  *
  *   Kuendigung      kuendigen(p_grund) reicht sie ein, immer zum 31.12. des
  *                   laufenden Jahres. Der Vorstand bestaetigt in der

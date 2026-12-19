@@ -7,9 +7,7 @@
 --   Z-a  rechtstexte_zustimmen erneuert eine Zustimmung aus einer früheren
 --        Mitgliedschaft nur noch bei Texten mit gilt_fuer = 'mitglieder'
 --        (wie private.offene_rechtstexte). Bei Texten für alle bleibt der
---        Zeitpunkt der früheren Zustimmung stehen. Der Zweig für eine
---        Zustimmung, die jemand anderes erteilt hat (erteilt_von), gilt
---        weiter für alle Texte.
+--        Zeitpunkt der früheren Zustimmung stehen.
 --   Z-b  neu personen_anzahl(p_filter, p_suche): wie viele Personen
 --        personen_uebersicht mit demselben Filter und derselben Suche
 --        liefert, ohne deren Grenze von 1000 Zeilen. Für die Kachel
@@ -30,16 +28,13 @@
 -- ---------------------------------------------------------------------------
 
 /**
- * Stimmt für die betroffene Person den aktiven Fassungen der genannten Texte
- * zu (bisher onboarding_accept_documents). erteilt_von ist die handelnde
- * Person. Minderjährige stimmen nicht selbst zu, das tut der Elternteil.
- *
- * Gibt es zur Fassung schon eine Zustimmung, die jemand anderes erteilt hat
- * (der Elternteil, bevor die Person 18 wurde), tritt die eigene an ihre
- * Stelle. Die frühere steht im Protokoll. Bei Texten für Mitglieder ebenso,
- * wenn die frühere aus einer beendeten Mitgliedschaft stammt (Sammel 2, S1;
- * Schluss, Z-a: Texte für alle zählen auch nach einer Wiederaufnahme weiter,
- * ihr Zeitpunkt bleibt). Meldung mit deutschen Anführungszeichen (S12).
+ * Stimmt für die handelnde Person den aktiven Fassungen der genannten Texte
+ * zu (bisher onboarding_accept_documents). Eine vorhandene Zustimmung bleibt
+ * stehen. Nur bei Texten für Mitglieder tritt die neue an ihre Stelle, wenn
+ * die frühere aus einer beendeten Mitgliedschaft stammt; die frühere steht
+ * im Protokoll (Sammel 2, S1; Schluss, Z-a: Texte für alle zählen auch nach
+ * einer Wiederaufnahme weiter, ihr Zeitpunkt bleibt). Meldung mit deutschen
+ * Anführungszeichen (S12).
  */
 create or replace function public.rechtstexte_zustimmen(p_codes text[])
 returns void
@@ -48,19 +43,13 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person    uuid := private.betroffene_person();
-  v_ich       uuid := private.handelnde_person();
+  v_person    uuid := private.handelnde_person();
   v_code      text;
   v_fassung   integer;
   v_gilt_fuer text;
 begin
   if v_person is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
-  end if;
-
-  if not private.darf_selbst('einwilligungen') then
-    raise exception 'Den Rechtstexten stimmt dein Elternteil für dich zu.'
-      using errcode = 'insufficient_privilege';
   end if;
 
   if coalesce(cardinality(p_codes), 0) = 0 then
@@ -78,15 +67,14 @@ begin
     end if;
 
     insert into public.zustimmungen (person_id, code, fassung, erteilt_von)
-    values (v_person, v_code, v_fassung, v_ich)
+    values (v_person, v_code, v_fassung, v_person)
     on conflict (person_id, code, fassung) do update
       set erteilt_am = now(), erteilt_von = excluded.erteilt_von
-      where public.zustimmungen.erteilt_von is distinct from excluded.erteilt_von
-         -- Sammel 2, S1, mit Z-a: nur eine Zustimmung zu einem Text für
-         -- Mitglieder aus einer früheren Mitgliedschaft wird erneuert.
-         or (v_gilt_fuer = 'mitglieder'
-             and (public.zustimmungen.erteilt_am at time zone 'Europe/Berlin')::date
-                 <= private.zustimmung_gilt_ab(v_person));
+      -- Sammel 2, S1, mit Z-a: nur eine Zustimmung zu einem Text für
+      -- Mitglieder aus einer früheren Mitgliedschaft wird erneuert.
+      where v_gilt_fuer = 'mitglieder'
+        and (public.zustimmungen.erteilt_am at time zone 'Europe/Berlin')::date
+            <= private.zustimmung_gilt_ab(v_person);
   end loop;
 end;
 $$;
@@ -160,15 +148,10 @@ begin
             when 'ausgetreten' then z.stand = 'ausgetreten'
             when 'ohne_mitgliedschaft' then z.stand = 'ohne_mitgliedschaft'
             when 'gesperrt' then z.gesperrt
-            -- Sammel 2, S3: wer für eine laufende Mitgliedschaft zahlt (die eigene
-            -- ohne Zahler oder eine, für die die Person Zahler ist) und kein
-            -- gültiges Mandat hat.
+            -- Sammel 2, S3: wer ein Mandat braucht und kein gültiges hat.
             when 'ohne_mandat' then
-              private.gueltiges_mandat(z.id, private.heute()) is null
-              and exists (select 1 from public.mitgliedschaften m
-                           where (m.person_id = z.id and m.zahler_id is null or m.zahler_id = z.id)
-                             and m.beginn <= private.heute()
-                             and (m.ende is null or m.ende >= private.heute()))
+              private.braucht_mandat(z.id)
+              and private.gueltiges_mandat(z.id, private.heute()) is null
             else true
           end;
 end;

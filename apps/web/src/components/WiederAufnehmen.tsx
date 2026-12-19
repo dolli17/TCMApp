@@ -7,17 +7,15 @@ import { wiederAufnehmen } from "@/app/admin/mitglieder/[id]/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { KapselFeld } from "@/components/KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Personensuche, type Person } from "@/components/Personensuche";
 import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
 import type { Beitragsart } from "@/lib/beitragsarten";
 
 /**
  * „Wieder aufnehmen“ in der Akte einer ausgetretenen Person (Teil 21, W1).
  *
- * Ein Blatt mit Beginn, Beitragsart und Zahler; die Regeln (Beginn nach dem
- * alten Ende, Beitragsart passend, Zahler volljährig) prüft
- * mitgliedschaft_anlegen. Der Zahler der letzten Mitgliedschaft ist
- * vorgewählt; leer heißt: die Person zahlt selbst.
+ * Ein Blatt mit Beginn und Beitragsart; die Regeln (Beginn nach dem alten
+ * Ende, Beitragsart passend) prüft mitgliedschaft_anlegen. Jede Person zahlt
+ * selbst (TCM-129).
  */
 export function WiederAufnehmen({
   personId,
@@ -25,8 +23,6 @@ export function WiederAufnehmen({
   heute,
   fruehestens,
   beitragsarten,
-  verzeichnis,
-  bisherigerZahler,
 }: {
   personId: string;
   name: string;
@@ -34,18 +30,15 @@ export function WiederAufnehmen({
   /** Der Tag nach dem Ende der letzten Mitgliedschaft. */
   fruehestens: string;
   beitragsarten: Beitragsart[];
-  verzeichnis: Person[];
-  bisherigerZahler: string | null;
 }) {
   const router = useRouter();
   const [offen, setOffen] = useState(false);
-  const [zahler, setZahler] = useState<string | null>(bisherigerZahler);
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
 
   function abschicken(fd: FormData) {
     starte(async () => {
-      const e = await wiederAufnehmen(personId, String(fd.get("beginn") ?? ""), String(fd.get("beitragsart") ?? ""), zahler);
+      const e = await wiederAufnehmen(personId, String(fd.get("beginn") ?? ""), String(fd.get("beitragsart") ?? ""));
       if (!e.ok) return setMeldung({ ok: false, text: e.meldung });
       setMeldung(null);
       setOffen(false);
@@ -86,15 +79,6 @@ export function WiederAufnehmen({
                   ))}
                 </select>
               </label>
-              <Personensuche
-                label="Zahler"
-                verzeichnis={verzeichnis}
-                gewaehlt={zahler}
-                onWahl={setZahler}
-                ausschluss={[personId]}
-                platzhalter="Leer: zahlt selbst"
-                disabled={laeuft}
-              />
             </div>
             <div className="fenster-fuss haftend">
               <button className="knopf haupt block" disabled={laeuft}>

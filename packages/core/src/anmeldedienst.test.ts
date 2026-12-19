@@ -27,13 +27,13 @@ describe("anfrageLesen: Form und Aktion", () => {
   });
 
   it("unbekannte und entfallene Aktionen", () => {
-    for (const aktion of ["allmacht", "anlegen", "antrag_annehmen", "login_deaktivieren", "loeschen", "einladung_status"]) {
+    for (const aktion of ["allmacht", "anlegen", "antrag_annehmen", "login_deaktivieren", "loeschen", "einladung_status", "kind_einladen"]) {
       expect(anfrageLesen({ aktion, personId: A })).toEqual({ ok: false, meldung: "Unbekannte Aktion." });
     }
   });
 
-  it("kennt genau acht Aktionen", () => {
-    expect(ANMELDEDIENST_AKTIONEN).toHaveLength(8);
+  it("kennt genau sieben Aktionen", () => {
+    expect(ANMELDEDIENST_AKTIONEN).toHaveLength(7);
   });
 });
 
@@ -76,7 +76,7 @@ describe("anfrageLesen: einladen und stand", () => {
 });
 
 describe("anfrageLesen: eine Person", () => {
-  it.each(["kind_einladen", "einladung_erneut", "passwort_zuruecksetzen"] as const)("%s", (aktion) => {
+  it.each(["einladung_erneut", "passwort_zuruecksetzen"] as const)("%s", (aktion) => {
     expect(anfrageLesen({ aktion, personId: A })).toEqual({ ok: true, anfrage: { aktion, personId: A } });
     expect(anfrageLesen({ aktion })).toEqual(unvollstaendig);
     expect(anfrageLesen({ aktion, personId: "m-1" })).toEqual(unvollstaendig);

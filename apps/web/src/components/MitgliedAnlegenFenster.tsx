@@ -20,7 +20,7 @@ import { Rueckmeldung } from "@/components/Rueckmeldung";
  *
  * Erst die Person, dann die Einladung (person_anlegen, danach der
  * Anmeldedienst). Alles Weitere (Rechtliches, Mandat) ergänzt die Person
- * selbst im Onboarding; Vertretungen und Zahler stehen in der Akte.
+ * selbst im Onboarding.
  */
 export function MitgliedAnlegenFenster({
   beitragsarten,

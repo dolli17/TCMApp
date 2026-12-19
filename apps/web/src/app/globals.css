@@ -591,7 +591,7 @@ dialog.fenster::backdrop { background: rgba(3,8,14,.62); backdrop-filter: blur(2
 }
 
 /* --- Mitspielersuche ------------------------------------------------------ */
-/* Marken als entfernbare Pillen - Merkmale, Personensuche. Die Chips im
+/* Marken als entfernbare Pillen - Merkmale. Die Chips im
    Buchungsblatt (li.chip) haben ihren eigenen Stil weiter unten. */
 .marken li:not(.chip) {
   display: inline-flex; align-items: center; gap: 5px;
@@ -654,10 +654,6 @@ ul.marken:not(:has(.chip)) { margin-bottom: 9px; gap: 6px; }
   display: inline-block; margin: 8px 0 0; padding: 6px 10px;
   font-size: 13.5px; font-weight: 600;
 }
-/* Listen von Benachrichtigungsarten: Häkchen im Raster */
-.haken-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 16px; margin-top: 4px; }
-.haken-raster label.wahl { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; line-height: 1.35; }
-.haken-raster label.wahl > input { width: auto; flex: none; margin: 2px 0 0; padding: 0; accent-color: var(--blue); }
 /* Der eine Knopf der Systemseite haftet unten, solange das Formular zu sehen
    ist (U64): nah an jedem Feld, immer an derselben Stelle. */
 .einstellungs-fuss {
@@ -1832,7 +1828,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 }
 .verwaltung-kopf .unterzeile { margin: 8px 0 0; max-width: 720px; }
 .verwaltung .karte.einstellungen, .verwaltung section.karte { margin-bottom: 0; }
-.je-zahler td.kennung { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; color: var(--muted); }
 .kennzahl:is(div) { cursor: default; }
 .kennzahl:is(div):hover { border-color: var(--line); }
 @media (min-width: 1100px) {
@@ -1859,7 +1854,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
   .einstellung > :not(input, select) { grid-column: 1; }
   .einstellung > .knopf { justify-self: start; }
   .einstellung > :is(input:not([type="hidden"]), select) { grid-column: 2; grid-row: 1 / span 3; max-width: none; }
-  .einstellung.liste { display: block; }
   /* In der halben Breite der Systemseite bleibt das Feld schmaler */
   .einstellungs-raster .einstellung { grid-template-columns: minmax(0, 1fr) minmax(140px, 220px); }
 }
@@ -1907,21 +1901,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .lauf-titel .pagetitle { margin: 0; }
 .statusmarke.gross { height: 30px; padding: 0 12px; border-radius: 15px; font-size: 13.5px; }
 .lastschriftlauf > .hinweis { margin: 0; }
-.karte.gross.je-zahler { padding: 0; overflow: hidden; min-width: 0; }
-.je-zahler .tabellenhuelle { border: 0; border-radius: 0; box-shadow: none; }
-.je-zahler table.liste { font-size: 14.5px; }
-.je-zahler table.liste th { background: var(--surf-2); padding: 11px 14px; font-size: 11.5px; letter-spacing: .08em; border-top: 1px solid var(--line); }
-.je-zahler table.liste td { padding: 12px 14px; }
-.je-zahler table.liste th:first-child, .je-zahler table.liste td:first-child { padding-left: 20px; }
-.je-zahler td.name { font-weight: 700; }
-.je-zahler td.name { white-space: nowrap; }
-.je-zahler td.zahl { font-size: 16px; white-space: nowrap; }
-.je-zahler td.kennung { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; color: var(--muted); }
-.je-zahler .kennung { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
-.je-zahler .unterzeile { margin: 0; }
-.je-zahler { display: grid; gap: 12px; align-content: start; min-width: 0; }
-.je-zahler .grund { display: inline; min-width: 0; max-width: none; margin-top: 4px; font-size: 12px; line-height: 1.35; color: var(--muted); }
-.je-zahler .leer-klein { padding: 0 20px 20px; }
 .naechster-schritt {
   display: flex; flex-direction: column; gap: 12px; padding: 22px;
   border-radius: var(--radius-karte); background: var(--blue-soft); color: var(--ink);

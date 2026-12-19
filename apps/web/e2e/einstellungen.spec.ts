@@ -73,7 +73,9 @@ test.describe("Einstellungen der Verwaltung", () => {
     await page.setViewportSize({ width: 1024, height: 720 });
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/einstellungen/allgemein");
-    await expect(karte(page, "Minderjährige").getByRole("switch")).toHaveCount(3);
+    // TCM-128: Was Kinder selbst tun dürfen, stellt niemand mehr ein; die Karte ist weg.
+    await expect(karte(page, "Mitgliedsanträge")).toBeVisible();
+    await expect(karte(page, "Minderjährige")).toHaveCount(0);
     await page.goto("/admin/einstellungen/buchen");
     const nav = page.locator(".einstellungen-nav");
     await expect(page.locator(".verwaltung-titel .marke-bereich")).toBeInViewport({ ratio: 1 });
@@ -129,7 +131,7 @@ test.describe("Einstellungen der Verwaltung", () => {
     const einzug = karte(page, "Einzug");
     await expect(einzug.getByRole("switch", { name: "Einzug automatisch anlegen" })).toBeVisible();
     await expect(einzug.getByLabel("Einzugstag im Monat")).toHaveValue(/^([1-9]|1\d|2[0-8])$/);
-    for (const name of ["Tage zwischen Ankündigung und Abbuchung", "Mindestbetrag je Zahler", "Eingezogen nach Bankarbeitstagen"]) {
+    for (const name of ["Tage zwischen Ankündigung und Abbuchung", "Mindestbetrag je Person", "Eingezogen nach Bankarbeitstagen"]) {
       await expect(einzug.getByLabel(name, { exact: true })).toBeVisible();
     }
     await expect(einzug.getByText("Tage", { exact: true })).toBeVisible();
@@ -137,7 +139,7 @@ test.describe("Einstellungen der Verwaltung", () => {
     expect(text).not.toMatch(/\b(sepa|einzug)\.|_cent\b|_tage\b/);
     // Der Mindestbetrag steht nicht bei den Getränken.
     await page.goto("/admin/einstellungen/getraenke");
-    await expect(page.getByLabel("Mindestbetrag je Zahler")).toHaveCount(0);
+    await expect(page.getByLabel("Mindestbetrag je Person")).toHaveCount(0);
   });
 
   test("Euro-Eingabe speichert Cent", async ({ page }) => {
@@ -166,18 +168,18 @@ test.describe("Einstellungen der Verwaltung", () => {
     const frist = einzug.getByLabel("Eingezogen nach Bankarbeitstagen", { exact: true });
     const neueFrist = String(Number(vorher[FRIST]) === 7 ? 6 : 7);
     await frist.fill(neueFrist);
-    await einzug.getByLabel("Mindestbetrag je Zahler").fill("5,001");
+    await einzug.getByLabel("Mindestbetrag je Person").fill("5,001");
     await einzug.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Speichern" }).click();
-    await expect(einzug.locator(".hinweis.fehler")).toContainText("kein gültiger Wert für Mindestbetrag je Zahler", { timeout: 15_000 });
+    await expect(einzug.locator(".hinweis.fehler")).toContainText("kein gültiger Wert für Mindestbetrag je Person", { timeout: 15_000 });
     await expect(einzug.locator(".hinweis.fehler")).toContainText("Nichts wurde gespeichert");
     expect(await wert(admin, MINDESTBETRAG)).toBe(vorher[MINDESTBETRAG]);
     expect(await wert(admin, FRIST)).toBe(vorher[FRIST]);
     // Die Eingaben stehen noch da (React 19 setzt <form action> zurück).
     await expect(frist).toHaveValue(neueFrist);
-    await expect(einzug.getByLabel("Mindestbetrag je Zahler")).toHaveValue("5,001");
+    await expect(einzug.getByLabel("Mindestbetrag je Person")).toHaveValue("5,001");
 
     // Mit gültigem Betrag geht beides in einem Zug durch, der Mindestbetrag in Cent.
-    await einzug.getByLabel("Mindestbetrag je Zahler").fill("7,50");
+    await einzug.getByLabel("Mindestbetrag je Person").fill("7,50");
     await speichern(einzug);
     expect(await wert(admin, MINDESTBETRAG)).toBe(750);
     expect(await wert(admin, FRIST)).toBe(Number(neueFrist));

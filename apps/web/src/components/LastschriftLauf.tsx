@@ -35,10 +35,10 @@ export interface NichtDabei {
 type Folge = Enums<"rueckgabefolge">;
 const FOLGEN: readonly Folge[] = ["erneut", "bezahlt", "storniert", "melden"];
 const FOLGE_TEXT: Record<Folge, string> = {
-  erneut: "Geht mit dem nächsten Einzug mit; der Zahler bekommt eine Nachricht.",
+  erneut: "Geht mit dem nächsten Einzug mit; die Person bekommt eine Nachricht.",
   bezahlt: "Das Geld kam auf anderem Weg.",
   storniert: "Die Forderungen gelten nicht mehr.",
-  melden: "Der Vorstand klärt es mit dem Zahler; bis dahin geht nichts in einen Einzug.",
+  melden: "Der Vorstand klärt es mit der Person; bis dahin geht nichts in einen Einzug.",
 };
 
 /** Blätter und Rückfragen der Seite. */
@@ -53,7 +53,7 @@ type Offen =
  * Ein Einzug (Entwurf Kasse neu, Ansicht 3; einzug()).
  *
  * Oben die vier Schritte (Geldweg, einzugStand aus dem Kern), daneben der
- * nächste Schritt; darunter je Zahler eine Lastschrift, wie sie auf dem
+ * nächste Schritt; darunter je Person eine Lastschrift, wie sie auf dem
  * Kontoauszug steht.
  *
  * Ein Einzug entsteht angekündigt. Die Bankdatei darf sofort erzeugt werden:
@@ -121,9 +121,9 @@ export function LastschriftLauf({
     new Intl.DateTimeFormat("de-DE", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${iso.slice(0, 10)}T12:00:00Z`));
 
   function csv() {
-    const zeilen = [["Zahler", "Für", "Mandat", "Kennung", "Betrag", "Stand"]].concat(
+    const zeilen = [["Person", "Mandat", "Kennung", "Betrag", "Stand"]].concat(
       lastschriften.map((l) => [
-        l.zahler, l.personen.join(", "), l.mandatsreferenz, l.kennung,
+        l.name, l.mandatsreferenz, l.kennung,
         formatCentsZahl(l.betrag_cent), beschriftung(LASTSCHRIFTSTAND, l.stand).bezeichnung,
       ]),
     );
@@ -190,7 +190,7 @@ export function LastschriftLauf({
             </p>
             <p className="ez-summe tnum">{formatCents(einzug.summe_cent)}</p>
             <p className="ez-unter">
-              in {einzug.anzahl} {einzug.anzahl === 1 ? "Lastschrift" : "Lastschriften"}, je Zahler eine{" "}
+              in {einzug.anzahl} {einzug.anzahl === 1 ? "Lastschrift" : "Lastschriften"}, je Person eine{" "}
               <ArtMarken arten={einzug.arten.length > 0 ? einzug.arten : [...new Set(lastschriften.flatMap((l) => l.arten))]} />
             </p>
           </section>
@@ -213,32 +213,31 @@ export function LastschriftLauf({
             </section>
           )}
 
-          <section className="ez-karte je-zahler" aria-labelledby="h-zahler">
+          <section className="ez-karte ez-lastschriften" aria-labelledby="h-lastschriften">
             <Gruppenkopf
-              titel="Je Zahler"
-              id="h-zahler"
+              titel="Lastschriften"
+              id="h-lastschriften"
               neben={`${gueltig.length} · ${formatCents(einzug.summe_cent)}`}
             />
             <p className="unterzeile">
-              Eine Lastschrift je Zahler, jede mit eigenem Mandat.
+              Eine Lastschrift je Person, jede mit eigenem Mandat.
               {entwurf ? " Bis zur Bankdatei lässt sich eine Lastschrift noch verwerfen." : ""}
             </p>
             {lastschriften.length === 0 ? (
               <p className="leer-klein">In diesem Einzug steht keine Lastschrift.</p>
             ) : (
-              <ul className="liste-gruppe" aria-label="Je Zahler">
+              <ul className="liste-gruppe" aria-label="Lastschriften">
                 {zeige.map((l) => {
                   const ziel = zeilenZiel(l);
                   const marke = beschriftung(LASTSCHRIFTSTAND, l.stand);
-                  const fuer = l.personen.filter((p) => p !== l.zahler);
                   return (
                     <li key={l.id}>
                       <Listenzeile
-                        titel={l.zahler}
+                        titel={l.name}
                         kontext={
                           <>
                             <ArtMarken arten={l.arten} />{" "}
-                            {fuer.length > 0 ? `für ${fuer.join(", ")} · ` : ""}Mandat {l.mandatsreferenz}
+                            Mandat {l.mandatsreferenz}
                             {l.rueckgabe && (
                               <>
                                 <br />
@@ -258,9 +257,9 @@ export function LastschriftLauf({
                           </span>
                         }
                         label={
-                          ziel?.art === "verwerfen" ? `${l.zahler}: Lastschrift verwerfen`
-                          : ziel?.art === "rueckgabe" ? `${l.zahler}: Rückgabe erfassen`
-                          : ziel?.art === "klaeren" ? `${l.zahler}: Rückgabe klären`
+                          ziel?.art === "verwerfen" ? `${l.name}: Lastschrift verwerfen`
+                          : ziel?.art === "rueckgabe" ? `${l.name}: Rückgabe erfassen`
+                          : ziel?.art === "klaeren" ? `${l.name}: Rückgabe klären`
                           : undefined
                         }
                         onClick={ziel && !laeuft ? () => { setMeldung(null); setOffen(ziel); } : undefined}
@@ -296,7 +295,7 @@ export function LastschriftLauf({
           <ul className="ez-pruefung">
             <li className="ok">
               <b>Angekündigt am {tagLang(einzug.angelegt_am)}</b>
-              <small>Jeder Zahler hat Betrag und Abbuchungstag bekommen</small>
+              <small>Nachricht mit Betrag und Abbuchungstag an jede Person</small>
             </li>
             {einzug.eingereicht_am && (
               <li className="ok"><b>Eingereicht am {tagLang(einzug.eingereicht_am)}</b><small>bei der Bank</small></li>
@@ -337,7 +336,7 @@ export function LastschriftLauf({
             </Rueckfrage>
           )}
           {entwurf && (
-            <p className="ez-fuss">Wer nicht mitgezogen werden soll, verwirfst du unten bei „Je Zahler“, bevor du die Datei erzeugst.</p>
+            <p className="ez-fuss">Wer nicht mitgezogen werden soll, verwirfst du unten bei „Lastschriften“, bevor du die Datei erzeugst.</p>
           )}
         </aside>
       </div>
@@ -356,13 +355,13 @@ export function LastschriftLauf({
       {offen?.art === "verwerfen" && (
         <FensterKnopf
           titel="Lastschrift verwerfen"
-          unterzeile={`${offen.l.zahler} · ${formatCents(offen.l.betrag_cent)}`}
+          unterzeile={`${offen.l.name} · ${formatCents(offen.l.betrag_cent)}`}
           offen
           onSchliessen={() => setOffen(null)}
         >
           {meldung && !meldung.ok && <Rueckmeldung meldung={meldung} />}
           <p className="unterzeile">
-            Die Forderungen werden wieder offen, und {offen.l.zahler} bekommt eine Nachricht, dass die
+            Die Forderungen werden wieder offen, und {offen.l.name} bekommt eine Nachricht, dass die
             Lastschrift am {isoDateLabel(einzug.einzugstag)} entfällt.
           </p>
           <button data-laden
@@ -448,8 +447,8 @@ function GrundBlatt({
       {meldung && !meldung.ok && <Rueckmeldung meldung={meldung} />}
       <p className="unterzeile">
         {abgelehnt
-          ? "Alle Lastschriften entfallen, die Forderungen sind wieder offen. Die Zahler bekommen keine Nachricht; ein neuer Einzug kündigt neu an."
-          : "Alle Lastschriften entfallen, die Forderungen sind wieder offen. Jeder Zahler bekommt eine Nachricht, dass die Abbuchung entfällt."}
+          ? "Alle Lastschriften entfallen, die Forderungen sind wieder offen. Niemand bekommt eine Nachricht; ein neuer Einzug kündigt neu an."
+          : "Alle Lastschriften entfallen, die Forderungen sind wieder offen. Jede Person bekommt eine Nachricht, dass die Abbuchung entfällt."}
       </p>
       <div className="kasten-felder">
         <div className="formraster">
@@ -508,12 +507,11 @@ function RueckgabeBlatt({
   }
 
   return (
-    <FensterKnopf titel="Rückgabe erfassen" unterzeile={`${l.zahler} · ${formatCents(l.betrag_cent)}`} offen onSchliessen={onSchliessen}>
+    <FensterKnopf titel="Rückgabe erfassen" unterzeile={`${l.name} · ${formatCents(l.betrag_cent)}`} offen onSchliessen={onSchliessen}>
       {fehler && <Rueckmeldung meldung={{ ok: false, text: fehler }} />}
       {meldung && !meldung.ok && <Rueckmeldung meldung={meldung} />}
       <p className="unterzeile">
-        Die Folge gilt für alle Forderungen der Lastschrift
-        {l.personen.length > 1 ? ` (${l.personen.join(", ")})` : ""}. Den Grund sieht nur die Verwaltung.
+        Die Folge gilt für alle Forderungen der Lastschrift. Den Grund sieht nur die Verwaltung.
       </p>
       <fieldset className="fz-weiter rot">
         <legend>Wie geht es weiter?</legend>
@@ -550,7 +548,7 @@ function RueckgabeBlatt({
         </div>
         <label className="schalter">
           <input type="checkbox" checked={weitergeben} onChange={(e) => setWeitergeben(e.target.checked)} />
-          <span>Bankgebühr an {l.zahler} weitergeben</span>
+          <span>Bankgebühr an {l.name} weitergeben</span>
         </label>
         <label className="schalter">
           <input type="checkbox" checked={sperren} onChange={(e) => setSperren(e.target.checked)} />
@@ -577,7 +575,7 @@ function KlaerenBlatt({
   const [folge, setFolge] = useState<Exclude<Folge, "melden">>("erneut");
   const [weg, setWeg] = useState<HandWeg>("ueberweisung");
   return (
-    <FensterKnopf titel="Rückgabe klären" unterzeile={`${l.zahler} · ${formatCents(l.betrag_cent)}`} offen onSchliessen={onSchliessen}>
+    <FensterKnopf titel="Rückgabe klären" unterzeile={`${l.name} · ${formatCents(l.betrag_cent)}`} offen onSchliessen={onSchliessen}>
       {meldung && !meldung.ok && <Rueckmeldung meldung={meldung} />}
       <fieldset className="fz-weiter rot">
         <legend>Was ist herausgekommen?</legend>

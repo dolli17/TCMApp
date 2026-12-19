@@ -29,9 +29,6 @@
 --                 getraenke_uebersicht (drink_item_overview),
 --                 getraenkepreis_verlauf (drink_price_history)
 --
--- Gehandelt wird für die betroffene Person (private.betroffene_person): Ein
--- Elternteil bucht und storniert über den Umschalter für sein Kind.
---
 -- Schreiben und Abrechnen schließen sich aus: Jedes Schreiben an entnahmen
 -- hält eine geteilte Sperre auf seinen Monat (pg_advisory_xact_lock_shared),
 -- die Abrechnung eine ausschließliche (20270101002000_getraenkemonat.sql).
@@ -176,9 +173,9 @@ create table public.entnahmen (
 );
 
 comment on table public.entnahmen is
-  'Getränke-Entnahmen. Lesen: die betroffene Person ihre eigenen, volle Rechte alle, die Theke keine. Geschrieben nur über private.entnahme_anlegen und entnahme_stornieren; ein abgerechneter Monat ist gesperrt (private.entnahme_pruefen).';
+  'Getränke-Entnahmen. Lesen: jede Person ihre eigenen, volle Rechte alle, die Theke keine. Geschrieben nur über private.entnahme_anlegen und entnahme_stornieren; ein abgerechneter Monat ist gesperrt (private.entnahme_pruefen).';
 comment on column public.entnahmen.eingetragen_von is
-  'Die handelnde Person; bei einem Elternteil für sein Kind der Elternteil. Leer bei der Theke.';
+  'Die handelnde Person. Leer bei der Theke.';
 comment on column public.entnahmen.monat is
   'Monatserster des Berliner Tags von angelegt_am. Setzt der Trigger private.entnahme_pruefen, kein Client.';
 comment on column public.entnahmen.forderung_id is
@@ -394,8 +391,8 @@ $$;
 /**
  * Ein Eintrag im Verwaltungsprotokoll zu einer Entnahme: Nachtrag der
  * Verwaltung oder Storno einer fremden Entnahme (3.4). Was jemand für sich
- * oder ein Elternteil für sein Kind tut und was die Theke tut, ruft das
- * nicht; entnahmen hat deshalb keinen Protokoll-Trigger.
+ * tut und was die Theke tut, ruft das nicht; entnahmen hat deshalb keinen
+ * Protokoll-Trigger.
  */
 create function private.entnahme_protokollieren(p_entnahme uuid, p_ereignis text)
 returns void
@@ -420,7 +417,7 @@ $$;
 -- 3.2 RPCs
 -- ---------------------------------------------------------------------------
 
-/** Selbst buchen, für die betroffene Person (Elternteil über den Umschalter für sein Kind). */
+/** Selbst buchen, für die handelnde Person. */
 create function public.entnahme_buchen(p_getraenk uuid, p_menge integer default 1)
 returns uuid
 language plpgsql
@@ -429,11 +426,7 @@ set search_path = ''
 as $$
 begin
   perform private.pruefe_mitglied();
-  if not private.darf_selbst('getraenke') then
-    raise exception 'Getränke bucht für dich dein Elternteil.'
-      using errcode = 'insufficient_privilege';
-  end if;
-  return private.entnahme_anlegen(private.betroffene_person(), p_getraenk, p_menge, 'app');
+  return private.entnahme_anlegen(private.handelnde_person(), p_getraenk, p_menge, 'app');
 end;
 $$;
 
@@ -463,9 +456,7 @@ begin
 
   v_id := private.entnahme_anlegen(p_person, p_getraenk, p_menge, v_quelle);
 
-  if v_quelle = 'verwaltung'
-     and p_person is distinct from private.handelnde_person()
-     and not private.darf_handeln_fuer(p_person) then
+  if v_quelle = 'verwaltung' and p_person is distinct from private.handelnde_person() then
     perform private.entnahme_protokollieren(v_id, 'entnahme_nachgetragen');
   end if;
   return v_id;
@@ -481,7 +472,7 @@ $$;
  *   Theke          nur Entnahmen der Theke, im Fenster
  *   volle Rechte   jede, solange der Monat offen ist; Grund Pflicht bei
  *                  einer fremden Entnahme, dann auch im Protokoll
- *   die Person     ihre eigenen (Elternteil über den Umschalter), im Fenster
+ *   die Person     ihre eigenen, im Fenster
  */
 create function public.entnahme_stornieren(p_id uuid, p_grund text default null)
 returns void
@@ -520,15 +511,11 @@ begin
         v_fenster using errcode = 'check_violation';
     end if;
   elsif private.hat_volle_rechte() then
-    v_fremd := v_e.person_id is distinct from v_ich and not private.darf_handeln_fuer(v_e.person_id);
+    v_fremd := v_e.person_id is distinct from v_ich;
     if v_fremd and v_grund is null then
       raise exception 'Bitte einen Grund angeben.' using errcode = 'invalid_parameter_value';
     end if;
-  elsif v_ich is not null and v_e.person_id = private.betroffene_person() then
-    if not private.darf_selbst('getraenke') then
-      raise exception 'Getränke bucht für dich dein Elternteil.'
-        using errcode = 'insufficient_privilege';
-    end if;
+  elsif v_e.person_id = v_ich then
     if v_fenster = 0 or v_e.angelegt_am < now() - make_interval(mins => v_fenster) then
       raise exception
         'Eigene Buchungen können nur innerhalb von % Minuten zurückgenommen werden. Bitte beim Vorstand melden.',
@@ -584,7 +571,7 @@ end;
 $$;
 
 /**
- * Die betroffene Person, für die gelesen wird. Verlangt eine Anmeldung und
+ * Die handelnde Person, für die gelesen wird. Verlangt eine Anmeldung und
  * eine Person, aber kein Mitglied: Auch wer ausgetreten ist, sieht, was
  * abgerechnet wird.
  */
@@ -601,7 +588,7 @@ begin
   if private.anmeldung() is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
   end if;
-  v_person := private.betroffene_person();
+  v_person := private.handelnde_person();
   if v_person is null then
     raise exception 'Das geht nur mit einem eigenen Konto.' using errcode = 'insufficient_privilege';
   end if;
@@ -636,14 +623,13 @@ declare
   v_person  uuid := private.entnahmen_leser();
   v_monat   date := date_trunc('month', coalesce(p_monat, private.heute()))::date;
   v_fenster integer := private.getraenke_storno_minuten();
-  v_selbst  boolean := private.handelnde_person() is not null and private.darf_selbst('getraenke');
   v_offen   boolean;
 begin
   v_offen := not exists (select 1 from public.abrechnungsmonate a where a.monat = v_monat);
   return query
     select e.id, g.name, e.menge, e.einzelpreis_cent, e.summe_cent, e.quelle,
            e.angelegt_am, e.storniert_am,
-           case when v_selbst and v_offen and v_fenster > 0 and e.storniert_am is null
+           case when v_offen and v_fenster > 0 and e.storniert_am is null
                      and e.angelegt_am + make_interval(mins => v_fenster) > now()
                 then e.angelegt_am + make_interval(mins => v_fenster) end,
            e.forderung_id
@@ -682,8 +668,8 @@ $$;
 
 /**
  * Die Entnahmen hinter einer Getränkeforderung. Lesen darf, wer die
- * Forderung sehen darf (wie die Policy auf forderungen: Person, Zahler,
- * volle Rechte). Für alle anderen gibt es die Forderung nicht.
+ * Forderung sehen darf (wie die Policy auf forderungen: Person, volle
+ * Rechte). Für alle anderen gibt es die Forderung nicht.
  */
 create function public.entnahmen_zur_forderung(p_forderung uuid)
 returns table (
@@ -708,7 +694,7 @@ begin
   end if;
   if not exists (select 1 from public.forderungen f
                   where f.id = p_forderung
-                    and (private.hat_volle_rechte() or private.sieht_abrechnung_von(f.person_id))) then
+                    and (private.hat_volle_rechte() or f.person_id = private.handelnde_person())) then
     raise exception 'Diese Forderung gibt es nicht.' using errcode = 'no_data_found';
   end if;
   return query
@@ -1009,7 +995,7 @@ create policy getraenkepreise_lesen on public.getraenkepreise
 grant select on public.entnahmen to authenticated;
 create policy entnahmen_lesen on public.entnahmen
   for select to authenticated
-  using (person_id = (select private.betroffene_person()) or (select private.hat_volle_rechte()));
+  using (person_id = (select private.handelnde_person()) or (select private.hat_volle_rechte()));
 
 grant select on public.abrechnungsmonate to authenticated;
 create policy abrechnungsmonate_lesen on public.abrechnungsmonate

@@ -17,9 +17,6 @@
 --   private.konto_loeschen_hindernisse  einzige Stelle für die Bedingungen
 --                                       von "Konto löschen" (Paket 4 ergänzt)
 --
--- Die Einstellung antrag.personen_hoechstens aus 2.7 entsteht schon in
--- 20270101000600_antrag.sql, weil der Antrag sie braucht.
---
 -- Nicht abwärtskompatibel, gewollt (Zielbild, "Abweichung von den
 -- Projektregeln").
 -- ===========================================================================
@@ -28,19 +25,16 @@
 -- 2.7 Änderungen an Tabellen aus Paket 1
 -- ---------------------------------------------------------------------------
 alter table public.mitgliedschaften add column austritt_vollzogen_am timestamptz;
-alter table public.personen add column volljaehrig_gemeldet_am timestamptz;
 alter table public.personen add column loesch_erinnerung_am timestamptz;
 
 comment on column public.mitgliedschaften.austritt_vollzogen_am is
   'Der Austritt ist abgearbeitet (private.austritt_vollziehen).';
-comment on column public.personen.volljaehrig_gemeldet_am is
-  'Die Nachricht vier Wochen vor dem 18. Geburtstag ist hinausgegangen.';
 comment on column public.personen.loesch_erinnerung_am is
   'Der Vorstand wurde an das ungenutzte Konto erinnert.';
 
 -- Wie die übrigen Spalten (Paket 1, Abschnitt 5) lesbar für authenticated.
 grant select (austritt_vollzogen_am) on public.mitgliedschaften to authenticated;
-grant select (volljaehrig_gemeldet_am, loesch_erinnerung_am) on public.personen to authenticated;
+grant select (loesch_erinnerung_am) on public.personen to authenticated;
 
 insert into public.einstellungen (schluessel, wert, art, bezeichnung, beschreibung) values
   ('konto.erinnerung_monate', '12'::jsonb, 'ganzzahl',
@@ -65,19 +59,6 @@ begin
     perform private.benachrichtigen(v_empfaenger, p_betrifft, p_art, p_titel, p_text);
   end loop;
 end;
-$$;
-
-/** Der gültige Vertreter einer Person oder null. */
-create function private.vertreter_von(p_person uuid)
-returns uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select v.vertreter_id from public.vertretungen v
-  where v.vertretene_id = p_person and v.beendet_am is null and private.heute() < v.gueltig_bis
-  limit 1;
 $$;
 
 /**
@@ -116,8 +97,8 @@ $$;
  * (Paket 5), Anmeldungen und Wartelistenplätze (Paket 7), Beitrags-
  * gemeinschaft auflösen (Paket 3).
  *
- * Der Austritt sperrt nicht, löscht keine Anmeldung, widerruft kein Mandat
- * und beendet weder Vertretungen noch die Rolle als Zahler.
+ * Der Austritt sperrt nicht, löscht keine Anmeldung und widerruft kein
+ * Mandat.
  */
 create function private.austritt_vollziehen(p_mitgliedschaft_id uuid)
 returns void
@@ -178,9 +159,9 @@ select cron.schedule('austritte', '10 23 * * *', 'select private.austritte_lauf(
 -- ---------------------------------------------------------------------------
 
 /**
- * Kündigt die laufende Mitgliedschaft der betroffenen Person zum 31.12. des
- * laufenden Jahres. Minderjährige kündigen nicht selbst. Eine Frist gibt es
- * nicht (Entscheidung Lucas, 08.12.2026).
+ * Kündigt die laufende Mitgliedschaft der handelnden Person zum 31.12. des
+ * laufenden Jahres. Eine Frist gibt es nicht (Entscheidung Lucas,
+ * 08.12.2026).
  */
 create function public.kuendigen(p_grund text default null)
 returns void
@@ -189,17 +170,13 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.betroffene_person();
+  v_person uuid := private.handelnde_person();
   v_grund  text := nullif(btrim(coalesce(p_grund, '')), '');
   v_m      public.mitgliedschaften;
   v_ende   date := make_date(extract(year from private.heute())::integer, 12, 31);
 begin
   if v_person is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
-  end if;
-
-  if not private.darf_selbst('kuendigen') then
-    raise exception 'Die Kündigung reicht dein Elternteil ein.' using errcode = 'insufficient_privilege';
   end if;
 
   if char_length(v_grund) > 500 then
@@ -245,15 +222,11 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.betroffene_person();
+  v_person uuid := private.handelnde_person();
   v_m      public.mitgliedschaften;
 begin
   if v_person is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
-  end if;
-
-  if not private.darf_selbst('kuendigen') then
-    raise exception 'Die Kündigung nimmt dein Elternteil zurück.' using errcode = 'insufficient_privilege';
   end if;
 
   select * into v_m from public.mitgliedschaften
@@ -287,7 +260,6 @@ set search_path = ''
 as $$
 declare
   v_m public.mitgliedschaften;
-  v_vertreter uuid;
 begin
   perform private.pruefe_volle_rechte();
 
@@ -309,15 +281,6 @@ begin
 
   perform private.benachrichtigen(v_m.person_id, v_m.person_id, 'kuendigung_bestaetigt', 'Kündigung bestätigt',
     format('Der Vorstand hat die Kündigung zum %s bestätigt.', to_char(v_m.ende, 'DD.MM.YYYY')));
-
-  if private.ist_minderjaehrig(v_m.person_id) then
-    v_vertreter := private.vertreter_von(v_m.person_id);
-    if v_vertreter is not null then
-      perform private.benachrichtigen(v_vertreter, v_m.person_id, 'kuendigung_bestaetigt', 'Kündigung bestätigt',
-        format('Der Vorstand hat die Kündigung von %s zum %s bestätigt.',
-               private.person_name(v_m.person_id), to_char(v_m.ende, 'DD.MM.YYYY')));
-    end if;
-  end if;
 end;
 $$;
 
@@ -439,13 +402,6 @@ as $$
   select array_remove(array[
     case when private.hat_mitgliedschaft_ab_heute(p_person)
          then 'Die Mitgliedschaft läuft noch. Bitte zuerst kündigen.' end,
-    case when exists (select 1 from public.vertretungen v
-                       where v.vertreter_id = p_person and v.beendet_am is null
-                         and private.heute() < v.gueltig_bis)
-         then 'Du vertrittst noch jemanden.' end,
-    case when exists (select 1 from public.mitgliedschaften m
-                       where m.zahler_id = p_person and m.austritt_vollzogen_am is null)
-         then 'Du zahlst noch für jemanden.' end,
     case when exists (select 1 from public.mitgliedsantraege a
                        where a.antragsteller_id = p_person and a.offen)
          then 'Es ist noch ein Antrag offen.' end
@@ -486,22 +442,17 @@ begin
     strasse = null, plz = null, ort = null, land = null, staatsangehoerigkeit = null,
     notfall_name = null, notfall_telefon = null, notfall_beziehung = null,
     lk = null, nuliga_id = null, ebusy_person_id = null, altdaten = null, import_hinweise = null,
-    eingeladen_am = null, auth_user_id = null, zugang_pausiert_am = null,
+    eingeladen_am = null, auth_user_id = null,
     geloescht_am = now()
   where id = p_person;
 
   -- 2. Was an der Person hängt. Rollen gehen mit, auch wenn der Austritt
-  -- noch nicht vollzogen war. Vertretungen: nur beendete oder abgelaufene
-  -- (7.5). Eine gültige als Vertreter verhindert das Löschen; eine gültige
-  -- des gelöschten Kindes bleibt, wirkt aber nicht (darf_handeln_fuer).
+  -- noch nicht vollzogen war.
   delete from public.merkmale where person_id = p_person;
   delete from public.notizen where person_id = p_person;
   -- Auch Benachrichtigungen an andere, die die Person betreffen: Ihr Text
   -- nennt den Namen.
   delete from public.benachrichtigungen where empfaenger_id = p_person or betrifft_id = p_person;
-  delete from public.vertretungen
-   where (vertretene_id = p_person or vertreter_id = p_person)
-     and (beendet_am is not null or gueltig_bis <= private.heute());
   delete from public.zustimmungen where person_id = p_person;
   delete from public.rollen where person_id = p_person;
 
@@ -513,7 +464,7 @@ begin
     vorname = 'Gelöscht', nachname = v_name,
     titel = null, geschlecht = null, anrede = null, geburtsdatum = null, email = null,
     telefon = null, mobil = null, strasse = null, plz = null, ort = null, land = null,
-    hinweis = null
+    erziehungsberechtigt_name = null, hinweis = null
   where person_id = p_person;
   -- Der Kopf eines eigenen Antrags trägt die Adresse. Sie ist Pflicht und
   -- wird durch einen Platzhalter ersetzt.
@@ -550,7 +501,7 @@ begin
 end;
 $$;
 
-/** Was einem Löschen des Kontos der betroffenen Person entgegensteht. */
+/** Was einem Löschen des Kontos der handelnden Person entgegensteht. */
 create function public.konto_loeschen_pruefen()
 returns text[]
 language plpgsql
@@ -559,7 +510,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.betroffene_person();
+  v_person uuid := private.handelnde_person();
 begin
   if v_person is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
@@ -568,10 +519,7 @@ begin
 end;
 $$;
 
-/**
- * Löscht das Konto der betroffenen Person: Erwachsene für sich, der Vertreter
- * für sein Kind. p_bestaetigung ist der Nachname.
- */
+/** Löscht das Konto der handelnden Person. p_bestaetigung ist der Nachname. */
 create function public.konto_loeschen(p_bestaetigung text)
 returns void
 language plpgsql
@@ -579,16 +527,12 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_person uuid := private.betroffene_person();
+  v_person uuid := private.handelnde_person();
   v_p      public.personen;
   v_hindernisse text[];
 begin
   if v_person is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
-  end if;
-
-  if not private.darf_selbst('kuendigen') then
-    raise exception 'Dein Konto löscht dein Elternteil.' using errcode = 'insufficient_privilege';
   end if;
 
   select * into v_p from public.personen where id = v_person for update;
@@ -602,8 +546,7 @@ begin
     raise exception '%', array_to_string(v_hindernisse, ' ') using errcode = 'check_violation';
   end if;
 
-  perform private.konto_loeschen_ausfuehren(v_person,
-    case when v_person = private.handelnde_person() then 'selbst' else 'vertreter' end);
+  perform private.konto_loeschen_ausfuehren(v_person, 'selbst');
 end;
 $$;
 
@@ -669,15 +612,10 @@ begin
     where p.geloescht_am is null
       and p.loesch_erinnerung_am is null
       and not private.hat_mitgliedschaft_ab_heute(p.id)
-      -- Der letzte Austritt liegt lange zurück. Wer nie Mitglied war (ein
-      -- Elternteil), hat keinen Austritt und wird nicht gemeldet.
+      -- Der letzte Austritt liegt lange zurück. Wer nie Mitglied war, hat
+      -- keinen Austritt und wird nicht gemeldet.
       and (select max(m.ende) from public.mitgliedschaften m where m.person_id = p.id) < v_grenze::date
       and (u.last_sign_in_at is null or u.last_sign_in_at < v_grenze)
-      and not exists (select 1 from public.vertretungen v
-                       where v.vertreter_id = p.id and v.beendet_am is null
-                         and private.heute() < v.gueltig_bis)
-      and not exists (select 1 from public.mitgliedschaften m
-                       where m.zahler_id = p.id and m.austritt_vollzogen_am is null)
   loop
     perform private.verwaltung_benachrichtigen(v_p.id, 'konto_ungenutzt', 'Ungenutztes Konto',
       format('%s ist seit über %s Monaten ausgetreten und hat sich so lange nicht angemeldet. Das Konto kann gelöscht werden.',
@@ -708,8 +646,6 @@ revoke execute on function public.konto_loeschen_verwaltung(uuid, text) from pub
 -- Was Policies aufrufen (aus Paket 1, unverändert).
 grant execute on function private.heute() to authenticated;
 grant execute on function private.handelnde_person() to authenticated;
-grant execute on function private.betroffene_person() to authenticated;
-grant execute on function private.darf_handeln_fuer(uuid) to authenticated;
 grant execute on function private.ist_mitglied(uuid) to authenticated;
 grant execute on function private.hat_volle_rechte() to authenticated;
 grant execute on function private.ist_theke() to authenticated;

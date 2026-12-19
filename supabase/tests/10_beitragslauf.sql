@@ -63,9 +63,9 @@ returns setof text language plpgsql as $f$
 declare v record; v_art uuid := tests.beitragsart(7700); v_antrag uuid; v_zeile uuid; r record; v_person uuid;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  v_antrag := tests.antrag_bestaetigt(jsonb_build_array(
-    tests.antrag_erwachsen('Neu', 'neu-lauf@example.com', true) || jsonb_build_object('gewuenschte_beitragsart_id', v_art::text)));
-  v_zeile := tests.antragszeile(v_antrag, 'Neu');
+  v_antrag := tests.antrag_bestaetigt(
+    tests.antrag_erwachsen('Neu', 'neu-lauf@example.com') || jsonb_build_object('gewuenschte_beitragsart_id', v_art::text));
+  v_zeile := tests.antragszeile(v_antrag);
   perform tests.act_as(v.auth_id);
   select * into r from public.antragsperson_annehmen(v_zeile);
   perform set_config('role', 'postgres', true);
@@ -234,7 +234,7 @@ end; $f$;
 -- ---------------------------------------------------------------------------
 create or replace function tests.test_lauf_wechsel_mit_dem_alter()
 returns setof text language plpgsql as $f$
-declare v record; e record; v_erw uuid := tests.beitragsart(19000, '{"name": "Erwachsen"}'); v_jug uuid; v_dritte uuid;
+declare v record; v_erw uuid := tests.beitragsart(19000, '{"name": "Erwachsen"}'); v_jug uuid; v_dritte uuid;
         v_vorjahr uuid; v_dieses uuid; v_geplant uuid; v_ohne uuid; v_j integer := tests.jahr();
         v_m uuid; v_n integer;
 begin
@@ -250,9 +250,6 @@ begin
   -- Ohne Geburtsdatum kein Wechsel.
   v_ohne := tests.mitglied_ab('Ohne', make_date(v_j - 3, 1, 1), null);
   perform tests.zuordnen(p, v_jug) from unnest(array[v_vorjahr, v_dieses, v_geplant, v_ohne]) p;
-  -- Ein Elternteil zahlt für „Vorjahr“.
-  select * into e from tests.person('Zahler', null, true, false) limit 1;
-  update public.mitgliedschaften set zahler_id = e.person_id where person_id = v_vorjahr;
 
   v_m := tests.mitgliedschaft(v_geplant);
   perform tests.act_as(v.auth_id);
@@ -268,9 +265,6 @@ begin
   return next is((select count(*)::integer from public.benachrichtigungen
                    where art = 'beitragsart_wechsel' and betrifft_id = v_vorjahr and empfaenger_id = v_vorjahr),
     1, 'Ab dem 01.12. kommt die Nachricht genau einmal');
-  return next is((select count(*)::integer from public.benachrichtigungen
-                   where art = 'beitragsart_wechsel' and betrifft_id = v_vorjahr and empfaenger_id = e.person_id),
-    1, 'auch an den Zahler');
   return next is((select count(*)::integer from public.benachrichtigungen
                    where art = 'beitragsart_wechsel' and betrifft_id = v_vorjahr and empfaenger_id = v.person_id),
     1, 'und an die Verwaltung');

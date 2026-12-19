@@ -157,8 +157,8 @@ export async function kuendigungBestaetigen(id: string, mitgliedschaft: string):
 
 /**
  * Das Konto einer Person löschen (konto_loeschen_verwaltung). Die Datenbank
- * prüft, was dagegen spricht (laufende Mitgliedschaft, offene Forderungen,
- * Vertretungen …), und meldet es; sonst anonymisiert sie die Person samt
+ * prüft, was dagegen spricht (laufende Mitgliedschaft, offene Forderungen
+ * …), und meldet es; sonst anonymisiert sie die Person samt
  * Anmeldung. Der getippte Nachname ist nur die Rückfrage der Oberfläche.
  */
 export async function kontoLoeschen(id: string, grund: string): Promise<AktionsErgebnis> {
@@ -223,65 +223,18 @@ export async function merkmalEntfernenVerwaltung(id: string, code: string, optio
 }
 
 /**
- * Wer ein Kind vertritt (vertretung_setzen). Eine bestehende Vertretung des
- * Kindes endet dabei; die neue gilt bis zum 18. Geburtstag.
- */
-export async function vertretungSetzen(id: string, vertreteneId: string, vertreterId: string): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("vertretung_setzen", { p_vertretene_id: vertreteneId, p_vertreter_id: vertreterId });
-  if (error) return { ok: false, meldung: translateDbError(error) };
-  neuLaden(id);
-  if (vertreteneId !== id) neuLaden(vertreteneId);
-  if (vertreterId !== id) neuLaden(vertreterId);
-  return { ok: true, meldung: "Vertretung gespeichert." };
-}
-
-/** Eine Vertretung beenden (vertretung_beenden). */
-export async function vertretungBeenden(id: string, vertretungId: string): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("vertretung_beenden", { p_id: vertretungId });
-  if (error) return { ok: false, meldung: translateDbError(error) };
-  neuLaden(id);
-  return { ok: true, meldung: "Vertretung beendet." };
-}
-
-/**
- * Wer für eine Mitgliedschaft zahlt (zahler_setzen). Ohne Zahler zahlt die
- * Person selbst; für ein Kind lässt sich der Zahler nur ersetzen.
- */
-export async function zahlerSetzen(id: string, mitgliedschaft: string, zahlerId: string | null): Promise<AktionsErgebnis> {
-  const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("zahler_setzen", {
-    p_mitgliedschaft: mitgliedschaft,
-    // Leer heißt: die Person zahlt selbst. Der erzeugte Typ kennt kein null.
-    p_zahler: zahlerId as string,
-  });
-  if (error) return { ok: false, meldung: translateDbError(error) };
-  neuLaden(id);
-  if (zahlerId) neuLaden(zahlerId);
-  return { ok: true, meldung: zahlerId ? "Zahler gespeichert." : "Die Person zahlt jetzt selbst." };
-}
-
-/**
  * Eine ausgetretene Person wieder aufnehmen (mitgliedschaft_anlegen, Teil 21,
- * S1): neue Mitgliedschaft mit neuer Nummer ab dem Beginn, mit Beitragsart
- * und, falls gewählt, Zahler. Die alte Mitgliedschaft bleibt, wie sie ist.
+ * S1): neue Mitgliedschaft mit neuer Nummer ab dem Beginn und mit
+ * Beitragsart. Die alte Mitgliedschaft bleibt, wie sie ist.
  */
-export async function wiederAufnehmen(
-  id: string,
-  beginn: string,
-  beitragsartId: string,
-  zahlerId: string | null,
-): Promise<AktionsErgebnis> {
+export async function wiederAufnehmen(id: string, beginn: string, beitragsartId: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("mitgliedschaft_anlegen", {
     p_person_id: id,
     p_beginn: beginn,
     p_beitragsart_id: beitragsartId,
-    ...(zahlerId ? { p_zahler_id: zahlerId } : {}),
   });
   if (error) return { ok: false, meldung: translateDbError(error) };
   neuLaden(id);
-  if (zahlerId) neuLaden(zahlerId);
   return { ok: true, meldung: "Wieder aufgenommen." };
 }

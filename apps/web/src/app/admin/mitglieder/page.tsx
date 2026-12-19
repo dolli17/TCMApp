@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {
-  EINLADUNGS_STATUS_TEXT, formatCents, forderungenUebersichtLesen, istOffeneForderung, memberCategory, rollenMarken,
+  EINLADUNGS_STATUS_TEXT, formatCents, forderungenUebersichtLesen, istOffeneForderung, istOffenerAntrag, memberCategory, rollenMarken,
   translateDbError, type MemberCategory,
 } from "@tcm/core";
 import { ladeEinladungsstatus } from "@/lib/einladungen";
@@ -107,7 +107,7 @@ export default async function MitgliederSeite({
     ? (p.art as Ansicht)
     : ROLLEN.find((r) => r === filter) ?? "";
   // „Ohne Mandat“ zählt und filtert die Datenbank (personen_uebersicht mit
-  // ohne_mandat, Teil 21, S3): auch Zahler ohne eigene Mitgliedschaft.
+  // ohne_mandat, Teil 21, S3): auch Personen ohne eigene Mitgliedschaft.
   const gewaehlt: Bestand = ansichtWahl === "ohne-mandat"
     ? "ohne_mandat"
     : EIGENER_BESTAND[ansichtWahl] ?? BESTAND[filter ?? ""] ?? "mitglieder";
@@ -128,7 +128,7 @@ export default async function MitgliederSeite({
   // Für Beitragsart, Mandat und Onboarding gibt es keine RPC über alle
   // Personen; die Verwaltung liest dafür die Tabellen (volle Rechte, RLS).
   const [
-    { data, error }, zuordnungRes, mandateRes, zahlerRes, forderungenRes, personenRes, beitragsarten, antraegeRes, ohneMandatRes,
+    { data, error }, zuordnungRes, mandateRes, forderungenRes, personenRes, beitragsarten, antraegeRes, ohneMandatRes,
     ohneMandatAnzahlRes,
   ] =
     await Promise.all([
@@ -139,7 +139,6 @@ export default async function MitgliederSeite({
         .lte("gueltig_ab", heute)
         .or(`gueltig_bis.is.null,gueltig_bis.gte.${heute}`),
       supabase.from("mandate").select("person_id").eq("stand", "aktiv"),
-      supabase.from("mitgliedschaften").select("person_id, zahler_id, beginn").order("beginn", { ascending: false }),
       supabase.rpc("forderungen_uebersicht", { p_filter: { grenze: 5000 } }),
       supabase.from("personen").select("id, onboarding_abgeschlossen_am, auth_user_id"),
       ladeBeitragsarten(supabase, berlinJahr(), false),
@@ -165,12 +164,8 @@ export default async function MitgliederSeite({
     const person = z.mitgliedschaften?.person_id;
     if (art && person) beitrag.set(person, [...(beitrag.get(person) ?? []), art]);
   }
-  // Eingezogen wird beim Zahler: wer für eine Person zahlt, dessen Mandat gilt
-  // (die neueste Mitgliedschaft entscheidet, mitgliedschaften.zahler_id).
-  const mitMandatSelbst = new Set((mandateRes.data ?? []).map((m) => m.person_id));
-  const zahlerVon = new Map<string, string>();
-  for (const z of zahlerRes.data ?? []) if (!zahlerVon.has(z.person_id) && z.zahler_id) zahlerVon.set(z.person_id, z.zahler_id);
-  const mitMandat = { has: (id: string) => mitMandatSelbst.has(zahlerVon.get(id) ?? id) };
+  // Jede Person zahlt selbst (TCM-129): es zählt ihr eigenes Mandat.
+  const mitMandat = new Set((mandateRes.data ?? []).map((m) => m.person_id));
   const offen = new Map<string, number>();
   for (const f of forderungenRes.error ? [] : forderungenUebersichtLesen(forderungenRes.data)) {
     if (istOffeneForderung(f)) offen.set(f.person_id, (offen.get(f.person_id) ?? 0) + f.betrag_cent);
@@ -178,7 +173,7 @@ export default async function MitgliederSeite({
   const onboarding = new Map((personenRes.data ?? []).map((x) => [x.id, x]));
   const ohneMandat = new Set((ohneMandatRes.data ?? []).map((x) => x.id));
   const ohneMandatAnzahl = ohneMandatAnzahlRes.error ? ohneMandat.size : (ohneMandatAnzahlRes.data ?? 0);
-  const nebenFehler = ohneMandatRes.error ?? ohneMandatAnzahlRes.error ?? zuordnungRes.error ?? mandateRes.error ?? zahlerRes.error ?? forderungenRes.error ?? personenRes.error;
+  const nebenFehler = ohneMandatRes.error ?? ohneMandatAnzahlRes.error ?? zuordnungRes.error ?? mandateRes.error ?? forderungenRes.error ?? personenRes.error;
 
   // Personen mit Zugang, deren Onboarding offen ist: Stand der Einladung (O24).
   const offeneIds = (data ?? [])
@@ -245,7 +240,7 @@ export default async function MitgliederSeite({
   // Die Beitragsarten, die in der Liste vorkommen, in ihrer Reihenfolge
   const arten = beitragsarten.filter((a) => zeilen.some((z) => z.beitragCodes.includes(a.code)));
   const mitgliederAnzahl = zeilen.filter((z) => z.stand === "mitglied").length;
-  const antraege = (antraegeRes.data ?? []).filter((a) => a.offene > 0 && !a.spam).length;
+  const antraege = (antraegeRes.data ?? []).filter(istOffenerAntrag).length;
 
   /** Alle Parameter behalten, einzelne ändern. */
   function link(aenderung: Partial<Record<"art" | "seite" | "sort", string>>): string {

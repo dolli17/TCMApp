@@ -55,37 +55,6 @@ function EinstellungsFeld({ e }: { e: Einstellung }) {
     if (anker && window.location.hash === `#${anker}`) feld.current?.focus();
   }, [anker]);
 
-  if (eingabe.feld === "liste") {
-    const an = new Set(Array.isArray(wert) ? wert : []);
-    if (!eingabe.optionen) {
-      // Eine freie Liste ohne feste Werte: durch Kommas getrennt.
-      return (
-        <label className="einstellung">
-          <span className="titel">{e.bezeichnung}</span>
-          {e.beschreibung && <span className="beschreibung">{e.beschreibung}</span>}
-          <input type="text" name={`kommas:${e.schluessel}`} defaultValue={[...an].join(", ")} aria-label={e.bezeichnung} />
-        </label>
-      );
-    }
-    const rechte = e.schluessel === "minderjaehrige.erlaubt";
-    // Eine Gruppe statt fieldset: dessen Legende sitzt in der Trennlinie.
-    return (
-      <div className="einstellung liste" role="group" aria-labelledby={id}>
-        <span className="titel" id={id}>{e.bezeichnung}</span>
-        {e.beschreibung && <span className="beschreibung">{e.beschreibung}</span>}
-        <input type="hidden" name={`liste:${e.schluessel}`} value="" />
-        <div className={rechte ? "rechte-liste" : "haken-raster"}>
-          {eingabe.optionen.map((o) => (
-            <label key={o.wert} className={rechte ? "schalter" : "wahl"}>
-              <input type="checkbox" role={rechte ? "switch" : undefined} name={`art:${e.schluessel}`} value={o.wert} defaultChecked={an.has(o.wert)} />
-              {o.bezeichnung}
-            </label>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
   if (eingabe.feld === "schalter") {
     // Schalter wie im Board (VwLastschrift): eine Checkbox mit role="switch".
     // Nicht angehakt fehlt sie in den Formulardaten; die Marke `schalter:`

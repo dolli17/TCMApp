@@ -135,9 +135,8 @@ $$;
 /**
  * Führt die Wechsel aus, die am Stichtag fällig sind: Die Zuordnung endet am
  * 31.12. des Vorjahres, ab dem 01.01. gilt die Nachfolge. Ab dem 01.12.
- * meldet sie zudem jeden Wechsel zum kommenden 01.01. einmal an die Person,
- * ihren Vertreter und Zahler und an alle mit vollen Rechten. Liefert die
- * Zahl der Wechsel.
+ * meldet sie zudem jeden Wechsel zum kommenden 01.01. einmal an die Person
+ * und an alle mit vollen Rechten. Liefert die Zahl der Wechsel.
  */
 create function private.beitragsarten_wechsel(p_stichtag date)
 returns integer
@@ -184,8 +183,6 @@ begin
       for v_empfaenger in
         select distinct e.id from (
           select v_w.person_id as id
-          union select private.vertreter_von(v_w.person_id)
-          union select m.zahler_id from public.mitgliedschaften m where m.id = v_w.mitgliedschaft_id
           union select v.person_id from private.personen_mit_vollen_rechten() v
         ) e where e.id is not null
       loop
@@ -529,13 +526,9 @@ revoke execute on function public.beitraege_vorschau(integer) from public, anon,
 -- Was Policies aufrufen (Pakete 1 und 3, unverändert).
 grant execute on function private.heute() to authenticated;
 grant execute on function private.handelnde_person() to authenticated;
-grant execute on function private.betroffene_person() to authenticated;
-grant execute on function private.darf_handeln_fuer(uuid) to authenticated;
 grant execute on function private.ist_mitglied(uuid) to authenticated;
 grant execute on function private.hat_volle_rechte() to authenticated;
 grant execute on function private.ist_theke() to authenticated;
-grant execute on function private.sieht_abrechnung_von(uuid) to authenticated;
-grant execute on function private.sieht_abrechnung_der_mitgliedschaft(uuid) to authenticated;
 
 grant execute on function public.beitraege_nachziehen_jetzt() to authenticated;
 grant execute on function public.beitraege_vorschau(integer) to authenticated;

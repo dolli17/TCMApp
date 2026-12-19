@@ -2,10 +2,10 @@
 -- Buchen (Spezifikation Paket 5, Abschnitte 4.1 bis 4.3 und die Lese-RPCs)
 --
 -- Pflichtpunkte aus Abschnitt 8:
---    3  Elternteil bucht für sein Kind: test_buchung_fuer_kind
---    4  Elternteil storniert die Buchung seines Kindes, eine fremde Person
---       nicht: test_buchung_stornieren
---    5  Kind als Mitspieler, Nachricht an Kind und Elternteil:
+--    3  Minderjährige buchen selbst: test_buchung_minderjaehrig
+--    4  Der Bucher storniert seine Buchung, eine fremde Person nicht:
+--       test_buchung_stornieren
+--    5  Mitspieler ohne Zugang, die Nachricht bleibt bei der Person:
 --       test_benachrichtigung_beim_eintragen
 --    6  p_sucht leer: test_buchung_sucht_leer
 --    7  (Teil) stillgelegter Platz: test_buchung_platz_stillgelegt
@@ -270,59 +270,24 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
-/** Pflichtpunkt 3. */
-create or replace function tests.test_buchung_fuer_kind()
+/** Pflichtpunkt 3: Minderjährige buchen und stornieren selbst, ohne dass eine Einstellung es erlaubt. */
+create or replace function tests.test_buchung_minderjaehrig()
 returns setof text language plpgsql as $f$
-declare el record; k record; b record; fremd record; v_p1 uuid := tests.platz(); v_p2 uuid := tests.platz(); v_id uuid;
-        s1 timestamptz := tests.slot(2, 10); s2 timestamptz := tests.slot(3, 10);
+declare j record; b record; v_id uuid; v_platz uuid := tests.platz(); s1 timestamptz := tests.slot(2, 10);
 begin
-  select * into el from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(el.person_id) limit 1;
+  select * into j from tests.person('Jung', null, true, true, (private.heute() - interval '12 years')::date) limit 1;
   select * into b from tests.person() limit 1;
-  select * into fremd from tests.person() limit 1;
 
-  perform tests.act_as_fuer(el.auth_id, k.person_id::text);
-  v_id := public.buchung_anlegen(v_p1, s1, 'einzel', array[b.person_id]);
-  perform set_config('role', 'postgres', true);
-
-  return next is((select row(person_id, angelegt_von)::text from public.belegungen where id = v_id),
-    row(k.person_id, el.person_id)::text, 'Bucher ist das Kind, angelegt hat der Elternteil');
-
-  -- „spielt schon“ zählt für das Kind.
-  perform tests.act_as_fuer(el.auth_id, k.person_id::text);
-  return next throws_ok(format('select public.buchung_anlegen(%L, %L, ''einzel'', array[%L]::uuid[])', v_p2, s1, fremd.person_id),
-    '23514', format('Du spielst zu dieser Zeit schon auf %s.', (select name from public.plaetze where id = v_p1)),
-    '„spielt schon“ gilt für das Kind');
-  perform set_config('role', 'postgres', true);
-
-  -- Das Kontingent auch.
-  perform tests.setze('buchung.max_offen', '1');
-  perform tests.act_as_fuer(el.auth_id, k.person_id::text);
-  return next throws_ok(format('select public.buchung_anlegen(%L, %L, ''einzel'', array[%L]::uuid[])', v_p2, s2, fremd.person_id),
-    '23514', 'Du hast bereits 1 offene Buchungen. Mehr sind nicht möglich.', 'Das Kontingent zählt für das Kind');
-  return next is((select x.belegt from public.mein_kontingent() x), 1, 'mein_kontingent nennt das des Kindes');
+  perform tests.act_as(j.auth_id);
+  v_id := public.buchung_anlegen(v_platz, s1, 'einzel', array[b.person_id]);
   return next is((select count(*)::integer from public.meine_buchungen() x where x.belegung_id = v_id and x.bin_bucher), 1,
-    'meine_buchungen zeigt die Buchung des Kindes');
+    'meine_buchungen zeigt die eigene Buchung');
+  return next is((select x.belegt from public.mein_kontingent() x), 1, 'mein_kontingent zählt sie');
+  return next lives_ok(format('select public.buchung_stornieren(%L)', v_id), 'Die Person storniert sie selbst');
   perform set_config('role', 'postgres', true);
 
-  perform tests.act_as(el.auth_id);
-  return next throws_ok(format('select public.buchung_anlegen(%L, %L, ''einzel'', array[%L]::uuid[])', v_p2, s2, fremd.person_id),
-    '42501', 'Das geht nur für Mitglieder.', 'Ohne Kopf bucht der Elternteil ohne Mitgliedschaft nicht');
-  perform set_config('role', 'postgres', true);
-
-  perform tests.act_as_fuer(fremd.auth_id, k.person_id::text);
-  return next throws_ok(format('select public.buchung_anlegen(%L, %L, ''einzel'', array[%L]::uuid[])', v_p2, s2, b.person_id),
-    '42501', null, 'Eine fremde Person bucht nicht für das Kind');
-  perform set_config('role', 'postgres', true);
-  perform tests.setze('buchung.max_offen', '0');
-
-  -- Das Kind mit eigenem Zugang bucht weiterhin selbst (Entscheidung 1).
-  update public.personen set auth_user_id = tests.anmeldung(), email = 'kind-' || substr(k.person_id::text, 1, 8) || '@example.com'
-   where id = k.person_id;
-  perform tests.act_as((select auth_user_id from public.personen where id = k.person_id));
-  return next lives_ok(format('select public.buchung_anlegen(%L, %L, ''einzel'', array[%L]::uuid[])', v_p2, s2 + interval '1 day', b.person_id),
-    'Das Kind mit eigenem Zugang bucht selbst');
-  perform set_config('role', 'postgres', true);
+  return next is((select row(person_id, angelegt_von, storniert_von)::text from public.belegungen where id = v_id),
+    row(j.person_id, j.person_id, j.person_id)::text, 'Bucher, angelegt und storniert: die Person selbst');
 end; $f$;
 
 /** Mengengrenze beim Anlegen (alt/43_security_audit.sql): die handelnde Person, außer der Platzverwaltung. */
@@ -362,18 +327,15 @@ end; $f$;
 /** Pflichtpunkt 4, dazu alt/03 (fremdes Storno, Admin) und alt/05 (Nachricht mit Grund). */
 create or replace function tests.test_buchung_stornieren()
 returns setof text language plpgsql as $f$
-declare a record; b record; fremd record; pw record; el record; k record; v_platz uuid := tests.platz();
-        v_id uuid; v_kind uuid; v_lauf uuid; v_text text;
+declare a record; b record; fremd record; pw record; v_platz uuid := tests.platz();
+        v_id uuid; v_lauf uuid; v_text text;
 begin
   select * into a from tests.person() limit 1;
   select * into b from tests.person() limit 1;
   select * into fremd from tests.person() limit 1;
   select * into pw from tests.person('Platzwart', 'platzwart') limit 1;
-  select * into el from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(el.person_id) limit 1;
 
   v_id := tests.buchung(v_platz, tests.slot(2, 10), a.person_id, 'einzel', array[b.person_id]);
-  v_kind := tests.buchung(v_platz, tests.slot(2, 12), k.person_id, 'einzel', array[b.person_id]);
   v_lauf := tests.buchung(v_platz, date_trunc('minute', now()) - interval '10 minutes', a.person_id, 'einzel', array[b.person_id]);
 
   perform tests.act_as(fremd.auth_id);
@@ -382,21 +344,6 @@ begin
   return next throws_ok(format('select public.buchung_stornieren(%L)', gen_random_uuid()),
     'P0002', 'Diese Buchung gibt es nicht.', 'eine unbekannte auch nicht');
   perform set_config('role', 'postgres', true);
-
-  perform tests.act_as_fuer(fremd.auth_id, k.person_id::text);
-  return next throws_ok(format('select public.buchung_stornieren(%L)', v_kind),
-    '42501', null, 'Eine fremde Person storniert die Buchung des Kindes nicht');
-  perform set_config('role', 'postgres', true);
-
-  perform tests.act_as_fuer(el.auth_id, k.person_id::text);
-  return next lives_ok(format('select public.buchung_stornieren(%L, ''Krank'')', v_kind),
-    'Der Elternteil storniert die Buchung seines Kindes');
-  perform set_config('role', 'postgres', true);
-  return next is((select storniert_von from public.belegungen where id = v_kind), el.person_id,
-    'storniert von der handelnden Person');
-  return next is((select count(*)::integer from public.benachrichtigungen where belegung_id = v_kind and art = 'buchung_storniert'
-                   and empfaenger_id in (k.person_id, el.person_id)), 0,
-    'Kind und Elternteil bekommen keine Nachricht über die eigene Tat');
 
   perform tests.act_as(a.auth_id);
   return next throws_ok(format('select public.buchung_stornieren(%L)', v_lauf),
@@ -530,12 +477,11 @@ end; $f$;
 /** alt/05 und Pflichtpunkt 5. */
 create or replace function tests.test_benachrichtigung_beim_eintragen()
 returns setof text language plpgsql as $f$
-declare a record; b record; el record; k record; v_platz uuid := tests.platz(); v_id uuid; s1 timestamptz := tests.slot(2, 10);
+declare a record; b record; k record; v_platz uuid := tests.platz(); v_id uuid; s1 timestamptz := tests.slot(2, 10);
 begin
   select * into a from tests.person() limit 1;
   select * into b from tests.person() limit 1;
-  select * into el from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(el.person_id, true) limit 1;
+  select * into k from tests.kind() limit 1;
 
   perform tests.act_as(a.auth_id);
   v_id := public.buchung_anlegen(v_platz, s1, 'doppel', array[b.person_id, k.person_id]);
@@ -548,10 +494,10 @@ begin
   return next is((select count(*)::integer from public.benachrichtigungen where empfaenger_id = a.person_id), 0,
     'Der Bucher bekommt keine Nachricht über die eigene Tat');
   return next is(
-    (select array_agg(empfaenger_id::text order by empfaenger_id::text) from public.benachrichtigungen
+    (select array_agg(empfaenger_id) from public.benachrichtigungen
       where belegung_id = v_id and art = 'buchung_eingetragen' and betrifft_id = k.person_id),
-    (select array_agg(x::text order by x::text) from unnest(array[k.person_id, el.person_id]) x),
-    'Wird ein Kind eingetragen, bekommen Kind und Elternteil die Nachricht, betrifft ist das Kind');
+    array[k.person_id],
+    'Wird eine Person ohne Zugang eingetragen, bleibt die Nachricht bei ihr');
 end; $f$;
 
 -- ---------------------------------------------------------------------------
@@ -634,14 +580,12 @@ end; $f$;
 /** Protokoll der Buchungen (alt/38_verwaltungsprotokoll.sql, Spezifikation 5.3). */
 create or replace function tests.test_protokoll_buchungen()
 returns setof text language plpgsql as $f$
-declare a record; b record; v record; vk record; k record; v_platz uuid := tests.platz(); v_id uuid; v_kind uuid; v_fremd uuid;
-        s1 timestamptz := tests.slot(2, 10); s2 timestamptz := tests.slot(2, 12); s3 timestamptz := tests.slot(2, 14);
+declare a record; b record; v record; v_platz uuid := tests.platz(); v_id uuid; v_fremd uuid;
+        s1 timestamptz := tests.slot(2, 10); s3 timestamptz := tests.slot(2, 14);
 begin
   select * into a from tests.person() limit 1;
   select * into b from tests.person() limit 1;
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into vk from tests.person('Vorstand mit Kind', 'vorstand') limit 1;
-  select * into k from tests.kind(vk.person_id) limit 1;
 
   perform tests.act_as(a.auth_id);
   v_id := public.buchung_anlegen(v_platz, s1, 'einzel', array[b.person_id]);
@@ -649,13 +593,6 @@ begin
   perform set_config('role', 'postgres', true);
   return next is((select count(*)::integer from public.protokoll where tabelle = 'belegungen' and zeile_id = v_id), 0,
     'Was ein Mitglied für sich tut, steht nicht im Protokoll');
-
-  perform tests.act_as_fuer(vk.auth_id, k.person_id::text);
-  v_kind := public.buchung_anlegen(v_platz, s2, 'einzel', array[b.person_id]);
-  perform public.buchung_stornieren(v_kind);
-  perform set_config('role', 'postgres', true);
-  return next is((select count(*)::integer from public.protokoll where tabelle = 'belegungen' and zeile_id = v_kind), 0,
-    'was ein Vorstand für sein Kind tut, auch nicht');
 
   perform tests.act_as(a.auth_id);
   v_fremd := public.buchung_anlegen(v_platz, s3, 'einzel', array[b.person_id]);
@@ -813,25 +750,6 @@ begin
   perform tests.act_as(a.auth_id);
   return next throws_ok(format('select public.buchung_mitspieler_setzen(%L, ''{}''::uuid[], array[''Gast''])', v_id),
     '23514', 'Dieser Platz ist stillgelegt.', 'Auf einem stillgelegten Platz ändert sich die Besetzung nicht');
-  perform set_config('role', 'postgres', true);
-end; $f$;
-
-/** Befund pruefer: pruefe_darf_buchen hält ein Kind ab, solange plaetze_buchen nicht erlaubt ist. */
-create or replace function tests.test_kind_ohne_buchrecht()
-returns setof text language plpgsql as $f$
-declare eltern record; k record; v_platz uuid := tests.platz(); s1 timestamptz := tests.slot(2, 10);
-begin
-  select * into eltern from tests.person() limit 1;
-  select * into k from tests.kind(eltern.person_id, true) limit 1;
-  update public.einstellungen set wert = wert - 'plaetze_buchen' where schluessel = 'minderjaehrige.erlaubt';
-  perform tests.act_as(k.auth_id);
-  return next throws_ok(format('select public.buchung_anlegen(%L, %L, ''einzel'', ''{}''::uuid[], array[''Gast''])', v_platz, s1),
-    '42501', 'Plätze bucht für dich dein Elternteil.', 'Ohne plaetze_buchen bucht ein Kind nicht selbst');
-  perform set_config('role', 'postgres', true);
-  update public.einstellungen set wert = wert || '["plaetze_buchen"]'::jsonb where schluessel = 'minderjaehrige.erlaubt';
-  perform tests.act_as(k.auth_id);
-  return next lives_ok(format('select public.buchung_anlegen(%L, %L, ''einzel'', ''{}''::uuid[], array[''Gast''])', v_platz, s1),
-    'mit dem Recht schon');
   perform set_config('role', 'postgres', true);
 end; $f$;
 
