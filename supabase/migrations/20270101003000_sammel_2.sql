@@ -1005,7 +1005,6 @@ begin
   return jsonb_build_object(
     'person_id', v_p.id,
     'abgeschlossen_am', v_p.onboarding_abgeschlossen_am,
-    'minderjaehrig', private.ist_minderjaehrig(v_p.id),
     'schritte', coalesce((
       select jsonb_agg(jsonb_build_object('schluessel', s.schluessel, 'pflicht', s.pflicht, 'erledigt', s.erledigt))
       from private.onboarding_schritte(v_p.id) s

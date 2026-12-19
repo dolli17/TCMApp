@@ -48,7 +48,6 @@ export interface MeinProfil {
   nuliga_id: string | null;
   /** Die Person hat eine eigene Anmeldung (personen.auth_user_id). */
   hat_zugang: boolean;
-  minderjaehrig: boolean;
   /** Laufende Mitgliedschaft heute (private.ist_mitglied). */
   mitglied: boolean;
   mitgliedschaft: MeineMitgliedschaft | null;
@@ -91,7 +90,6 @@ export function meinProfilLesen(json: unknown): MeinProfil {
     lk: textOderNull(o.lk),
     nuliga_id: textOderNull(o.nuliga_id),
     hat_zugang: wahr(o.hat_zugang),
-    minderjaehrig: wahr(o.minderjaehrig),
     mitglied: wahr(o.mitglied),
     mitgliedschaft: objektOderNull(o.mitgliedschaft, mitgliedschaftLesen),
   };

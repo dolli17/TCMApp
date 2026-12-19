@@ -73,7 +73,7 @@ test.describe("Onboarding", () => {
     await page.getByLabel(/Datenschutzerklärung zur Kenntnis genommen/).check();
     await weiter.click();
 
-    // Schritt: Notfallkontakt - bei Erwachsenen freiwillig.
+    // Schritt: Notfallkontakt - für alle freiwillig.
     await schritt(page, TITEL.notfallkontakt);
     // "Zurück" rund oben links, "Überspringen" als Textknopf ohne Fläche.
     await expect(page.getByRole("link", { name: "Zurück", exact: true })).toHaveAttribute("href", "/onboarding?schritt=rechtliches");

@@ -11,7 +11,6 @@ import {
   meinBeitragLesen,
   meineForderungenLesen,
   meineLastschriftenLesen,
-  meinProfilLesen,
   ruecklastschriftText,
   sumOpenDrinks,
   translateDbError,
@@ -45,15 +44,15 @@ export default async function AbrechnungSeite() {
   const { ich } = angemeldet;
 
   const supabase = await createServerSupabase();
-  const [forderungenRes, getraenkeRes, lastschriftenRes, mandatRes, beitragRes, profilRes] = await Promise.all([
+  const [forderungenRes, getraenkeRes, lastschriftenRes, mandatRes, beitragRes, vorschauRes] = await Promise.all([
     supabase.rpc("meine_forderungen"),
     supabase.rpc("meine_entnahmen", {}),
     supabase.rpc("meine_lastschriften"),
     supabase.rpc("mein_mandat"),
     // Wer zahlt und ob dafür ein Mandat da ist (mein_beitrag, Teil 21, S7/W10).
     supabase.rpc("mein_beitrag"),
-    // Ob die Person minderjährig ist, für den Satz ohne Mandat.
-    supabase.rpc("mein_profil"),
+    // Ob die Person selbst ein Mandat erteilen kann (volljaehrig), für den Satz ohne Mandat.
+    supabase.rpc("mandat_vorschau"),
   ]);
 
   // Das letzte eigene Mandat mit seiner Marke, auch widerrufen oder erloschen;
@@ -91,8 +90,8 @@ export default async function AbrechnungSeite() {
   // Ohne Mandat ist die ganze Karte rot (TCM-123); überwiesen wird nicht.
   const ohneMandat = ohneMandatHinweis({
     ich,
-    minderjaehrig: profilRes.error ? null : meinProfilLesen(profilRes.data).minderjaehrig,
     mandat: mandatRes,
+    vorschau: vorschauRes,
     beitrag: beitragRes,
     forderungen,
     getraenkeLaufendCents: getraenkeLaufend,

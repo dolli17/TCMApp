@@ -235,13 +235,15 @@ object KontoLogik {
 
     /**
      * Der Hinweis auf der Karte "Offen", wenn das Mandat fehlt (TCM-123); mit
-     * ihm ist die ganze Karte rot. null auch nach einem Ladefehler.
+     * ihm ist die ganze Karte rot. null auch nach einem Ladefehler. Das Konto
+     * kennt kein Alter (Entscheidung vom 19.12.2026); ob das Formular geht,
+     * sagt mandat_vorschau.
      */
     fun ohneMandat(d: KontoInhalt): MandatHinweis? {
         if (d.forderungen.fehler != null || d.getraenke.fehler != null) return null
         val hinweis = Mandatregeln.mandatHinweis(
             ichId = d.ichId,
-            minderjaehrig = d.profil.wert?.minderjaehrig == true,
+            minderjaehrig = false,
             andere = false,
             mandat = d.mandat.wert,
             zahler = d.beitrag.wert?.zahler,

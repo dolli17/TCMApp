@@ -60,18 +60,14 @@ object OnboardingLogik {
     }
 
     /** Was unter dem Titel steht - je Schritt ein Satz, warum es ihn gibt. */
-    fun einleitung(key: OnboardingSchrittKey, minderjaehrig: Boolean): String = when (key) {
+    fun einleitung(key: OnboardingSchrittKey): String = when (key) {
         OnboardingSchrittKey.PASSWORT -> "Lege ein Passwort für dein Konto fest."
         OnboardingSchrittKey.STAMMDATEN ->
             "Bitte prüfe deine Angaben und korrigiere, was nicht stimmt. Geburtsdatum und Geschlecht kannst du nur jetzt selbst ändern, später über den Vorstand."
         OnboardingSchrittKey.RECHTLICHES ->
             "Satzung und Beitragsordnung gelten für alle Mitglieder. Wir speichern, welcher Fassung du wann zugestimmt hast."
         OnboardingSchrittKey.NOTFALLKONTAKT ->
-            if (minderjaehrig) {
-                "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert? Bei Minderjährigen ist das Pflicht."
-            } else {
-                "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert? Freiwillig – du kannst den Schritt überspringen."
-            }
+            "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert? Freiwillig – du kannst den Schritt überspringen."
         OnboardingSchrittKey.MANDAT -> "Der Verein zieht Beiträge per Lastschrift ein. Dafür brauchen wir ein SEPA-Mandat."
         OnboardingSchrittKey.EINWILLIGUNGEN -> "Freiwillig. Nichts ist vorausgewählt, und du kannst alles später im Konto ändern."
         OnboardingSchrittKey.TENNIS -> "Freiwillig. LK und nuLiga-ID helfen bei der Suche nach Mitspielern."

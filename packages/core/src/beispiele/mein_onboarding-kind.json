@@ -16,7 +16,7 @@
       "schluessel": "rechtliches"
     },
     {
-      "pflicht": true,
+      "pflicht": false,
       "erledigt": false,
       "schluessel": "notfallkontakt"
     },
@@ -38,7 +38,6 @@
   ],
   "person_id": "00000000-0000-4000-a000-000000000008",
   "push_geraet": false,
-  "minderjaehrig": true,
   "mandat_vorschau": {
     "inhaber": "Kai Elternteil",
     "moeglich": true,

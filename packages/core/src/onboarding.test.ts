@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { funktion } from "./geld-testhilfe";
 import {
-  FEHLENDE_STAMMDATEN, fehlendeStammdaten, istMinderjaehrig, LASTSCHRIFT_NICHT_EINGERICHTET_TEXT, mandatErteilenFehlerText,
+  FEHLENDE_STAMMDATEN, fehlendeStammdaten, LASTSCHRIFT_NICHT_EINGERICHTET_TEXT, mandatErteilenFehlerText,
   meinOnboardingLesen, naechsterPflichtschritt,
   ONBOARDING_SCHRITT_TITEL, ONBOARDING_SCHRITTE, onboardingSchritte,
 } from "./onboarding";
@@ -16,7 +16,7 @@ import {
  *   mein_onboarding-offen.json    nora@tcm.local    (Onboarding offen)
  *   mein_onboarding.json          anna@tcm.local    (fertig)
  *   mein_onboarding-eltern.json   eltern@tcm.local  (ohne Mitgliedschaft, zahlt für Kinder)
- *   mein_onboarding-kind.json     kai@tcm.local     (minderjährig, eigener Zugang)
+ *   mein_onboarding-kind.json     kai@tcm.local     (Kind mit eigenem Zugang, Eva zahlt)
  */
 const ordner = join(dirname(fileURLToPath(import.meta.url)), "beispiele");
 const beispiel = (name: string): unknown => JSON.parse(readFileSync(join(ordner, `${name}.json`), "utf-8"));
@@ -28,7 +28,7 @@ describe("meinOnboardingLesen", () => {
     const o = meinOnboardingLesen(beispiel("mein_onboarding-offen"));
     expect(o.person_id).toBe("00000000-0000-4000-a000-000000000012");
     expect(o.abgeschlossen_am).toBeNull();
-    expect(o.minderjaehrig).toBe(false);
+    expect(o).not.toHaveProperty("minderjaehrig");
     expect(o.schritte.map((s) => [s.schluessel, s.pflicht, s.erledigt])).toEqual([
       ["passwort", true, true], ["stammdaten", true, false], ["rechtliches", true, false],
       ["notfallkontakt", false, false], ["mandat", true, false], ["einwilligungen", false, false],
@@ -57,22 +57,23 @@ describe("meinOnboardingLesen", () => {
     expect(meinOnboardingLesen(roh)).not.toHaveProperty("personen");
   });
 
-  it("Kind mit eigenem Zugang: ohne Schritt mandat, Notfallkontakt Pflicht (Teil 21, S8; TCM-128)", () => {
-    const o = meinOnboardingLesen(beispiel("mein_onboarding-kind"));
+  it("Kind mit eigenem Zugang: ohne Schritt mandat, Notfallkontakt freiwillig wie für alle (Teil 21, S8; 19.12.2026)", () => {
+    const roh = beispiel("mein_onboarding-kind") as Record<string, unknown>;
+    expect(roh).not.toHaveProperty("minderjaehrig");
+    const o = meinOnboardingLesen(roh);
     expect(o.person_id).toBe("00000000-0000-4000-a000-000000000008");
-    expect(o.minderjaehrig).toBe(true);
     expect(o.schritte.map((s) => s.schluessel)).toEqual([
       "passwort", "stammdaten", "rechtliches", "notfallkontakt", "einwilligungen", "tennis", "einstellungen",
     ]);
     expect(o.schritte.some((s) => s.schluessel === "mandat")).toBe(false);
     expect(onboardingSchritte(o).map((s) => s.schluessel)).not.toContain("mandat");
-    expect(o.schritte.find((s) => s.schluessel === "notfallkontakt")?.pflicht).toBe(true);
+    expect(o.schritte.find((s) => s.schluessel === "notfallkontakt")?.pflicht).toBe(false);
   });
 
   it("wirft nie und setzt Vorgaben", () => {
     for (const k of kaputt) {
       expect(meinOnboardingLesen(k)).toEqual({
-        person_id: "", abgeschlossen_am: null, minderjaehrig: false, schritte: [], fehlende_stammdaten: [],
+        person_id: "", abgeschlossen_am: null, schritte: [], fehlende_stammdaten: [],
         offene_rechtstexte: [], mandat_vorschau: null, mailbenachrichtigung: null, push_geraet: false,
       });
     }
@@ -151,38 +152,6 @@ describe("fehlendeStammdaten", () => {
     const sql = funktion("private.fehlende_stammdaten")!;
     const db = [...sql.matchAll(/then '([^']+)' end/g)].map((m) => m[1]);
     expect(Object.keys(FEHLENDE_STAMMDATEN)).toEqual(db);
-  });
-});
-
-describe("istMinderjaehrig", () => {
-  it("bis zum Tag vor dem 18. Geburtstag", () => {
-    expect(istMinderjaehrig("2008-10-15", "2026-10-14")).toBe(true);
-    expect(istMinderjaehrig("2008-10-14", "2026-10-14")).toBe(false);
-    expect(istMinderjaehrig("2008-10-13", "2026-10-14")).toBe(false);
-    expect(istMinderjaehrig("2014-01-01", "2026-10-14")).toBe(true);
-    expect(istMinderjaehrig("1990-06-15", "2026-10-14")).toBe(false);
-  });
-
-  it("29. Februar: im Gemeinjahr am 1. März volljährig (§ 188 Abs. 3 BGB), wie private.volljaehrig_am", () => {
-    expect(istMinderjaehrig("2008-02-29", "2026-02-27")).toBe(true);
-    expect(istMinderjaehrig("2008-02-29", "2026-02-28")).toBe(true);
-    expect(istMinderjaehrig("2008-02-29", "2026-03-01")).toBe(false);
-    expect(istMinderjaehrig("2010-03-01", "2028-02-29")).toBe(true);
-    expect(istMinderjaehrig("2010-03-01", "2028-03-01")).toBe(false);
-    expect(istMinderjaehrig("18.12.2010", "2026-12-18")).toBe(false);
-    expect(istMinderjaehrig("2012-02-29", "2030-02-27")).toBe(true);
-    expect(istMinderjaehrig("2010-02-28", "2028-02-28")).toBe(false);
-    expect(funktion("private.ist_minderjaehrig")).toContain("not private.volljaehrig_am(p.geburtsdatum)");
-    expect(funktion("private.volljaehrig_am")).toContain("then make_date(extract(year from p_geburtsdatum)::integer + 18, 3, 1)");
-  });
-
-  it("ohne Geburtsdatum nicht minderjährig", () => {
-    expect(istMinderjaehrig(null, "2026-10-14")).toBe(false);
-    expect(istMinderjaehrig("", "2026-10-14")).toBe(false);
-  });
-
-  it("nimmt auch Date-Objekte", () => {
-    expect(istMinderjaehrig(new Date(2015, 4, 1), new Date(2026, 9, 14))).toBe(true);
   });
 });
 

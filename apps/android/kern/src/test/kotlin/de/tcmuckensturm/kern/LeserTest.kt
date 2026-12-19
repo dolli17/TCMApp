@@ -61,7 +61,7 @@ class LeserTest {
         // Teil 24, Y-d: das Onboarding eines Kindes (Kai, angemeldet als er selbst) kennt keinen Schritt mandat.
         val kind = Onboarding.meinOnboardingLesen(beispiel("mein_onboarding-kind"))
         assertEquals("00000000-0000-4000-a000-000000000008", kind.personId)
-        assertTrue(kind.minderjaehrig)
+        assertTrue(kind.schritte.none { it.schluessel == "notfallkontakt" && it.pflicht })
         assertEquals(
             listOf("passwort", "stammdaten", "rechtliches", "notfallkontakt", "einwilligungen", "tennis", "einstellungen"),
             kind.schritte.map { it.schluessel },

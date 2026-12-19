@@ -373,7 +373,7 @@ fun OnboardingAnsicht(
                 zurueck = zurueckZu,
             ) {
                 Text(
-                    OnboardingLogik.einleitung(aktuell, zustand.minderjaehrig),
+                    OnboardingLogik.einleitung(aktuell),
                     style = Entwurf.schrift(16.sp).copy(lineHeight = 22.sp),
                     color = TcmTheme.farben.ink2,
                 )

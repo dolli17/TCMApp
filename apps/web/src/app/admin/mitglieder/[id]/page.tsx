@@ -241,7 +241,6 @@ export default async function MitgliedSeite({
           <MitgliedschaftsKarte
             personId={id}
             mitgliedschaften={akte.mitgliedschaften}
-            minderjaehrig={akte.minderjaehrig}
             verzeichnis={verzeichnis}
           />
 

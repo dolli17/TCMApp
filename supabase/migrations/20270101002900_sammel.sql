@@ -502,7 +502,6 @@ begin
     'lk', v_p.lk,
     'nuliga_id', v_p.nuliga_id,
     'hat_zugang', v_p.auth_user_id is not null,
-    'minderjaehrig', private.ist_minderjaehrig(v_person),
     'mitglied', private.ist_mitglied(v_person),
     'mitgliedschaft', case when v_m.id is null then null else jsonb_build_object(
       'nummer', v_m.nummer,
@@ -1182,7 +1181,6 @@ begin
 
   return jsonb_build_object(
     'person', to_jsonb(v_p) - 'altdaten' - 'import_hinweise',
-    'minderjaehrig', private.ist_minderjaehrig(v_p.id),
     'mitglied', private.ist_mitglied(v_p.id),
     'mitgliedschaften', coalesce((
         select jsonb_agg(to_jsonb(m) - 'altdaten' - 'import_hinweise' order by m.beginn desc)

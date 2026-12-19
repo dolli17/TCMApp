@@ -56,7 +56,6 @@ data class MandatVorschau(
 data class MeinOnboarding(
     val personId: String = "",
     val abgeschlossenAm: String? = null,
-    val minderjaehrig: Boolean = false,
     val schritte: List<OnboardingSchritt> = emptyList(),
     /** Woerter aus private.fehlende_stammdaten: "Geburtsdatum", "Telefon" ... */
     val fehlendeStammdaten: List<String> = emptyList(),
@@ -133,7 +132,6 @@ object Onboarding {
         return MeinOnboarding(
             personId = Leser.text(o["person_id"]),
             abgeschlossenAm = Leser.textOderNull(o["abgeschlossen_am"]),
-            minderjaehrig = Leser.wahr(o["minderjaehrig"]),
             schritte = Leser.objektListe(o["schritte"], ::schrittLesen),
             fehlendeStammdaten = Leser.textListe(o["fehlende_stammdaten"]),
             offeneRechtstexte = Leser.textListe(o["offene_rechtstexte"]),

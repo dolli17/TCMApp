@@ -25,7 +25,7 @@ describe("meinProfilLesen", () => {
       geschlecht: "weiblich", anrede: "frau", geburtsdatum: "1990-01-30", email: "anna@tcm.local",
       telefon: null, mobil: "0170 00000004", strasse: "Teststraße 4", plz: "77777", ort: "Musterstadt",
       land: "DE", staatsangehoerigkeit: null, notfall_name: null, notfall_telefon: null, notfall_beziehung: null,
-      lk: null, nuliga_id: null, hat_zugang: true, minderjaehrig: false, mitglied: true,
+      lk: null, nuliga_id: null, hat_zugang: true, mitglied: true,
       mitgliedschaft: {
         nummer: "4", beginn: "2015-04-01", ende: null, gekuendigt_am: null, kuendigung_bestaetigt_am: null,
         spielrecht: "eigener_verein", spielrecht_seit: null,

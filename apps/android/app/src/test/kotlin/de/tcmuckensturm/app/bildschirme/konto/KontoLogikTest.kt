@@ -172,14 +172,11 @@ class KontoLogikTest {
         assertEquals(getraenke, KontoLogik.abrechnungFuss(Abschnitt.Fehler("x")))
     }
 
-    /** Ob man minderjaehrig ist, sagt mein_profil. */
+    /** Das Konto kennt kein Alter: den Knopf gibt nur eine nutzbare mandat_vorschau. */
     @Test
     fun ohneMandat() {
         val d = KontoBeispiel.ohneMandat
         assertEquals(Mandatregeln.KEIN_MANDAT, KontoLogik.ohneMandat(d)?.text)
-        val jung = d.copy(profil = Abschnitt.Wert(d.profil.wert!!.copy(minderjaehrig = true)))
-        assertEquals(false, KontoLogik.ohneMandat(jung)?.knopf)
-        assertTrue(KontoLogik.ohneMandat(jung)!!.text.endsWith("Das Mandat erteilt ein Elternteil."))
         // Den Knopf gibt nur eine nutzbare mandat_vorschau; sonst bleibt der Hinweis, der Knopf nicht.
         val ohneProfil = d.copy(profil = Abschnitt.Fehler("x"))
         fun vorschau(volljaehrig: Boolean, text: String? = "Mandatstext") =
@@ -187,10 +184,10 @@ class KontoLogikTest {
         val ohneKnopf = MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = false)
         assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = true), KontoLogik.ohneMandat(ohneProfil.copy(vorschau = vorschau(true))))
         assertEquals(ohneKnopf, KontoLogik.ohneMandat(ohneProfil.copy(vorschau = vorschau(true, text = null))))
-        // volljaehrig = false heisst dort auch "Geburtsdatum fehlt": kein Satz ueber ein Elternteil.
+        // Nicht volljaehrig oder ohne Geburtsdatum: derselbe Satz ohne Knopf, nichts ueber ein Elternteil.
         assertEquals(ohneKnopf, KontoLogik.ohneMandat(ohneProfil.copy(vorschau = vorschau(false))))
         assertEquals(ohneKnopf, KontoLogik.ohneMandat(ohneProfil.copy(vorschau = Abschnitt.Wert(null))))
-        // Auch mit Profil: fehlt das Geburtsdatum, sagt mein_profil nicht minderjaehrig, die Vorschau sperrt aber.
+        // Mit Profil genauso: es zaehlt nur die Vorschau.
         assertEquals(ohneKnopf, KontoLogik.ohneMandat(d.copy(vorschau = vorschau(false))))
         assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = true), KontoLogik.ohneMandat(d.copy(vorschau = vorschau(true))))
         // Mit aktivem Mandat und nach einem Ladefehler kein Hinweis.

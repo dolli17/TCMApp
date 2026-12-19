@@ -1,5 +1,5 @@
 import {
-  mandatHinweis, meinBeitragLesen, meinMandatLesen, stundenText, type ArbeitsdienstZeile, type Ich, type MandatHinweis,
+  mandatAktion, mandatHinweis, mandatVorschauLesen, meinBeitragLesen, meinMandatLesen, stundenText, type ArbeitsdienstZeile, type Ich, type MandatHinweis,
 } from "@tcm/core";
 
 /**
@@ -45,32 +45,29 @@ export function datumDe(iso: string | null | undefined): string {
 
 /**
  * Der Hinweis auf der Karte „Offen“, wenn das Mandat fehlt (mandatHinweis im
- * Kern), aus den Antworten von mein_mandat und mein_beitrag (wer zahlt);
- * minderjährig sagt mein_profil, wie in den Apps. Nach einem Ladefehler null.
+ * Kern), aus den Antworten von mein_mandat und mein_beitrag (wer zahlt). Den
+ * Knopf gibt es nur, wenn das Formular auch geht (mandat_vorschau), wie in den
+ * Apps; das Konto selbst kennt kein Alter (19.12.2026). Nach einem Ladefehler null.
  */
 export function ohneMandatHinweis(e: {
   ich: Ich;
-  /** null: unbekannt, weil das Profil nicht geladen ist. */
-  minderjaehrig: boolean | null;
   mandat: { data: unknown; error: unknown };
+  /** mandat_vorschau; ohne sie gibt es keinen Knopf. */
+  vorschau: { data: unknown; error: unknown };
   beitrag: { data: unknown; error: unknown };
   forderungen: readonly { stand: string }[];
   getraenkeLaufendCents: number;
 }): MandatHinweis | null {
   const eigenes = e.mandat.error ? null : meinMandatLesen(e.mandat.data);
-  const hinweis = (minderjaehrig: boolean) => mandatHinweis({
-    ich: { id: e.ich.person?.id ?? "", minderjaehrig },
+  const hinweis = mandatHinweis({
+    ich: { id: e.ich.person?.id ?? "", minderjaehrig: false },
     andere: false,
     mandat: eigenes && { stand: eigenes.mandat?.stand ?? null, braucht_mandat: eigenes.braucht_mandat },
     zahler: e.beitrag.error ? null : meinBeitragLesen(e.beitrag.data).zahler,
     forderungen: e.forderungen,
     getraenkeLaufendCents: e.getraenkeLaufendCents,
   });
-  if (e.minderjaehrig !== null) return hinweis(e.minderjaehrig);
-  // Alter unbekannt (Profil nicht geladen): nur ein Hinweis, der für Kinder
-  // und Erwachsene gleich lautet, etwa zum Zahler; sonst bleibt die Karte
-  // blau wie nach jedem Ladefehler (wie die Apps).
-  const erwachsen = hinweis(false);
-  const kind = hinweis(true);
-  return erwachsen?.text === kind?.text && erwachsen?.knopf === kind?.knopf ? erwachsen : null;
+  const vorschau = e.vorschau.error ? null : mandatVorschauLesen(e.vorschau.data);
+  const formularGeht = mandatAktion({ stand: eigenes?.mandat?.stand ?? null, vorschau }).knopf !== null;
+  return hinweis && !formularGeht ? { ...hinweis, knopf: false } : hinweis;
 }
