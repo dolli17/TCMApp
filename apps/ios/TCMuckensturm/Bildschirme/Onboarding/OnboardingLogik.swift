@@ -214,12 +214,6 @@ enum OnboardingLogik {
         return .formular(mandatstext: text)
     }
 
-    /// Kein Vorschlag fuer den Kontoinhaber (mandat_vorschau.inhaber leer, bei Minderjaehrigen): der Hinweis darunter.
-    static func ohneInhaberVorschlag(_ m: MandatVorschau?) -> Bool {
-        guard let m else { return false }
-        return (m.inhaber ?? "").isEmpty
-    }
-
     /// Der Text aus mandat_vorschau; nil, wenn er fehlt (dann der Hinweis und ein gesperrter Knopf).
     static func mandatstext(_ m: MandatVorschau?) -> String? {
         guard let t = m?.mandatstext?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }

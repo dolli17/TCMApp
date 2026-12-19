@@ -13,7 +13,7 @@ final class MandatBildschirmTests: BildschirmTestfall {
     @MainActor
     private func sitzung(_ a: Attrappe, mandat: String) async -> Sitzung {
         a.setze("mein_mandat", json: mandat)
-        a.setze("mandat_vorschau", json: Beispiel.objekt("mandat_vorschau") { $0["inhaber"] = "Noah Brandt" })
+        a.setze("mandat_vorschau", json: Beispiel.objekt("mandat_vorschau") { _ in })
         let s = a.sitzung()
         await s.ladeIch()
         return s
@@ -101,14 +101,13 @@ final class MandatBildschirmTests: BildschirmTestfall {
         ]) { konto(s, pfad: [.blatt(.bank), .blatt(.mandat)]) }
     }
 
-    /// Ein Kind erteilt sein Mandat selbst (TCM-129): kein Vorschlag fuer den Kontoinhaber,
-    /// darunter der Hinweis, und ohne Namen bleibt der Knopf gesperrt.
-    func testKindOhneVorschlagFuerDenInhaber() async throws {
+    /// Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer, ohne Vorschlag (Entscheidung
+    /// Lucas, 19.12.2026): darunter der Hinweis, und ohne Namen bleibt der Knopf gesperrt.
+    func testKontoinhaberOhneVorschlag() async throws {
         let a = Attrappe()
         let s = await sitzung(a, mandat: try Beispiel.beispiel("mein_mandat-ohne"))
-        a.setze("mandat_vorschau", json: try Beispiel.beispiel("mandat_vorschau-kind"))
         await pruefe(
-            "mandat-kind", schemata: [.hell], erwartet: ["Kontoinhaber", Mandatregeln.inhaberKindHinweis, "IBAN"],
+            "mandat-kontoinhaber", schemata: [.hell], erwartet: ["Kontoinhaber", Mandatregeln.inhaberHinweis, "IBAN"],
             nicht: ["Noah Brandt"], danach: { b in
                 let knopf = b.knoten().last { $0.label == Mandatregeln.hinzufuegen && $0.merkmale.contains(.button) }
                 XCTAssertNotNil(knopf)

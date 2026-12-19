@@ -57,13 +57,9 @@ final class LeserTests: XCTestCase {
             kind.schritte.map(\.schluessel),
             ["passwort", "stammdaten", "rechtliches", "notfallkontakt", "mandat", "einwilligungen", "tennis", "einstellungen"]
         )
-        // Fuer ein Kind schlaegt die Datenbank keinen Kontoinhaber vor.
         XCTAssertNotNil(kind.mandatVorschau)
-        XCTAssertNil(kind.mandatVorschau?.inhaber)
-        XCTAssertNil(Onboarding.mandatVorschauLesen(try beispiel("mandat_vorschau-kind")).inhaber)
         let v = Onboarding.mandatVorschauLesen(try beispiel("mandat_vorschau"))
         XCTAssertTrue(v.moeglich)
-        XCTAssertEqual(v.inhaber, "Clara Cross")
         XCTAssertTrue(v.mandatstext?.hasPrefix("SEPA-Lastschriftmandat") == true)
     }
 

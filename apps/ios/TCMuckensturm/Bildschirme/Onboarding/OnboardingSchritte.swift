@@ -281,7 +281,7 @@ struct SchrittNotfallkontakt: View {
 struct SchrittMandat: View {
     let k: OnboardingKontext
 
-    @State private var kontoinhaber: String?
+    @State private var kontoinhaber = ""
     @State private var iban = ""
     @State private var bestaetigt = false
 
@@ -296,19 +296,13 @@ struct SchrittMandat: View {
             SchrittHinweis(text: OnboardingLogik.mandatFehlt, warnung: true)
                 .fuss(OnboardingAktionen(k: k, gesperrt: true, speichern: k.weiter))
         case let .formular(mandatstext):
-            // Jede Person zahlt selbst, auch ein Kind (TCM-129). Der Kontoinhaber ist Pflicht;
-            // fuer Kinder schlaegt die Datenbank keinen vor.
-            let inhaber = kontoinhaber ?? m?.inhaber ?? ""
-            MandatFelder(
-                mandatstext: mandatstext, ohneVorschlag: OnboardingLogik.ohneInhaberVorschlag(m),
-                kontoinhaber: Binding(get: { inhaber }, set: { kontoinhaber = $0 }),
-                iban: $iban, bestaetigt: $bestaetigt
-            )
+            // Jede Person zahlt selbst (TCM-129). Der Kontoinhaber ist fuer alle Pflicht und beginnt leer.
+            MandatFelder(mandatstext: mandatstext, kontoinhaber: $kontoinhaber, iban: $iban, bestaetigt: $bestaetigt)
             .fuss(OnboardingAktionen(
                 k: k, weiterText: "Mandat erteilen",
-                gesperrt: inhaber.trimmingCharacters(in: .whitespaces).isEmpty
+                gesperrt: kontoinhaber.trimmingCharacters(in: .whitespaces).isEmpty
             ) {
-                let r = await k.daten.erteileMandat(iban: iban, kontoinhaber: inhaber, bestaetigt: bestaetigt)
+                let r = await k.daten.erteileMandat(iban: iban, kontoinhaber: kontoinhaber, bestaetigt: bestaetigt)
                 return r.ok ? await k.weiter() : r
             })
         }
@@ -319,8 +313,6 @@ struct SchrittMandat: View {
 /// Erst die Angaben, dann der Mandatstext, darunter die Zustimmung.
 struct MandatFelder: View {
     let mandatstext: String
-    /// mandat_vorschau schlaegt keinen Kontoinhaber vor (Minderjaehrige): dann der Hinweis darunter.
-    let ohneVorschlag: Bool
     @Binding var kontoinhaber: String
     @Binding var iban: String
     @Binding var bestaetigt: Bool
@@ -343,15 +335,14 @@ struct MandatFelder: View {
                 FormFeld(
                     label: "Kontoinhaber",
                     text: $kontoinhaber,
-                    // Ohne Vorschlag auch kein Autofill: Es schluege den eigenen Namen vor.
-                    inhaltsTyp: ohneVorschlag ? nil : .name,
+                    // Pflicht und leer fuer jede Person; kein Autofill, das schluege den
+                    // eigenen Namen vor, das Konto kann aber jemand anderem gehoeren.
+                    inhaltsTyp: nil,
                     gross: .words
                 )
                 FormFeld(label: "IBAN", text: $iban, platzhalter: "DE…", tastatur: .asciiCapable, gross: .characters)
             } footer: {
-                if ohneVorschlag {
-                    Text(Mandatregeln.inhaberKindHinweis).font(.footnote).foregroundStyle(Farbe.ink2)
-                }
+                Text(Mandatregeln.inhaberHinweis).font(.footnote).foregroundStyle(Farbe.ink2)
             }
             Section {
                 Text(mandatstext)

@@ -170,7 +170,7 @@ final class OnboardingTests: XCTestCase {
 
     /// Den Mandatstext liefert mandat_vorschau; ohne ihn der Satz aus der Entscheidung vom 10.12.2026.
     func testMandatstext() {
-        var m = MandatVorschau(moeglich: true, glaeubigerName: "TC", glaeubigerId: "DE98", inhaber: "Eva", mandatstext: "aus der Datenbank")
+        var m = MandatVorschau(moeglich: true, glaeubigerName: "TC", glaeubigerId: "DE98", mandatstext: "aus der Datenbank")
         XCTAssertEqual(OnboardingLogik.mandatstext(m), "aus der Datenbank")
         m.mandatstext = " "
         XCTAssertNil(OnboardingLogik.mandatstext(m))
@@ -182,7 +182,7 @@ final class OnboardingTests: XCTestCase {
 
     /// N-d: ohne Mandatstext, mit moeglich = false oder ganz ohne Vorschau derselbe Satz und ein gesperrter Knopf.
     func testMandatSchritt() {
-        let gut = MandatVorschau(moeglich: true, glaeubigerName: "TC", glaeubigerId: "DE98", inhaber: "Eva", mandatstext: "aus der Datenbank")
+        let gut = MandatVorschau(moeglich: true, glaeubigerName: "TC", glaeubigerId: "DE98", mandatstext: "aus der Datenbank")
         XCTAssertEqual(OnboardingLogik.mandatSchritt(erledigt: false, vorschau: gut), .formular(mandatstext: "aus der Datenbank"))
         var ohneText = gut
         ohneText.mandatstext = nil
@@ -193,13 +193,6 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(OnboardingLogik.mandatSchritt(erledigt: false, vorschau: nil), .gesperrt, "Ohne Vorschau")
         // Liegt eines vor, zaehlt die Vorschau nicht.
         XCTAssertEqual(OnboardingLogik.mandatSchritt(erledigt: true, vorschau: nil), .liegtVor)
-        // Ein Kind bekommt das Formular auch, aber ohne Vorschlag fuer den Kontoinhaber (TCM-129).
-        var kind = gut
-        kind.inhaber = nil
-        XCTAssertEqual(OnboardingLogik.mandatSchritt(erledigt: false, vorschau: kind), .formular(mandatstext: "aus der Datenbank"))
-        XCTAssertTrue(OnboardingLogik.ohneInhaberVorschlag(kind))
-        XCTAssertFalse(OnboardingLogik.ohneInhaberVorschlag(gut))
-        XCTAssertFalse(OnboardingLogik.ohneInhaberVorschlag(nil))
         XCTAssertEqual(OnboardingLogik.mandatSchritt(erledigt: true, vorschau: gut), .liegtVor)
     }
 

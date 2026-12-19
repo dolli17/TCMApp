@@ -32,11 +32,12 @@ enum Mandatregeln {
     /// Wie mandat_erteilen: ein gesperrtes Mandat ersetzt nur die Verwaltung.
     static let gesperrt = "Dein Mandat ist gesperrt. Bitte wende dich an den Vorstand."
     /**
-     * MANDAT_INHABER_KIND_HINWEIS (mandat.ts): am Kontoinhaber, wenn
-     * mandat_vorschau keinen vorschlaegt (Minderjaehrige). Derselbe Satz wie
-     * der Fehler von mandat_erteilen ohne Inhaber.
+     * MANDAT_INHABER_HINWEIS (mandat.ts): unter dem Feld Kontoinhaber. Das
+     * Feld ist fuer jede Person Pflicht und leer, ohne Vorschlag
+     * (Entscheidung Lucas, 19.12.2026).
      */
-    static let inhaberKindHinweis = "Bei Minderjährigen ist das meist ein Elternteil."
+    static let inhaberHinweis =
+        "So, wie er bei der Bank steht. Das Konto kann auch jemand anderem gehören, zum Beispiel einem Elternteil."
     /// LASTSCHRIFT_NICHT_EINGERICHTET_TEXT (onboarding.ts).
     static let nichtEingerichtet = "Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand."
 

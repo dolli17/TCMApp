@@ -277,7 +277,8 @@ private struct MandatFormular: View {
     let zu: () -> Void
     let gespeichert: (String) -> Void
 
-    @State private var kontoinhaber: String
+    /// Pflicht fuer jede Person und leer, ohne Vorschlag; ohne Namen bleibt der Knopf gesperrt.
+    @State private var kontoinhaber = ""
     @State private var iban = ""
     @State private var bestaetigt = false
     @State private var fehler: String?
@@ -290,22 +291,20 @@ private struct MandatFormular: View {
         self.daten = daten
         self.zu = zu
         self.gespeichert = gespeichert
-        // Fuer Kinder schlaegt die Datenbank keinen Kontoinhaber vor (TCM-129); ohne Namen bleibt der Knopf gesperrt.
-        _kontoinhaber = State(initialValue: vorschau.inhaber ?? "")
     }
 
     private func leer(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         FormBlatt(
-            titel: titel, geaendert: !leer(iban) || bestaetigt, laeuft: laeuft,
+            titel: titel, geaendert: !leer(iban) || !leer(kontoinhaber) || bestaetigt, laeuft: laeuft,
             speichern: absenden, speichernLabel: titel,
             speichernGesperrt: leer(iban) || leer(kontoinhaber) || !bestaetigt, zu: zu
         ) {
             if let fehler { FormMeldung(text: fehler) }
             ForEach(hinweise, id: \.self) { HinweisKasten(text: $0) }
             MandatFelder(
-                mandatstext: OnboardingLogik.mandatstext(vorschau) ?? "", ohneVorschlag: OnboardingLogik.ohneInhaberVorschlag(vorschau),
+                mandatstext: OnboardingLogik.mandatstext(vorschau) ?? "",
                 kontoinhaber: $kontoinhaber, iban: $iban, bestaetigt: $bestaetigt
             )
         }

@@ -172,7 +172,7 @@ final class KontoTests: XCTestCase {
           "person":"Ida"}]
         """)
         let ohne = Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":null,"braucht_mandat":true}"#))
-        let vorschau = Onboarding.mandatVorschauLesen(Leser.parse(#"{"moeglich":true,"inhaber":null,"mandatstext":"SEPA-Lastschriftmandat"}"#))
+        let vorschau = Onboarding.mandatVorschauLesen(Leser.parse(#"{"moeglich":true,"mandatstext":"SEPA-Lastschriftmandat"}"#))
         func inhalt(_ profil: Abschnitt<MeinProfil?>, vorschau: MandatVorschau?) -> KontoInhalt {
             KontoInhalt(
                 profil: profil, forderungen: .wert(offen), getraenke: .wert([]), dienst: .wert(nil),
