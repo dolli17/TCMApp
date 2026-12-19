@@ -45,7 +45,6 @@ struct MeinProfil: Equatable, Sendable {
     var notfallBeziehung: String?
     var lk: String?
     var nuligaId: String?
-    var minderjaehrig = false
     var mitglied = false
     var mitgliedschaft: MeineMitgliedschaft?
 
@@ -118,7 +117,6 @@ enum Profil {
             ort: t("ort"), land: t("land"), staatsangehoerigkeit: t("staatsangehoerigkeit"),
             notfallName: t("notfall_name"), notfallTelefon: t("notfall_telefon"),
             notfallBeziehung: t("notfall_beziehung"), lk: t("lk"), nuligaId: t("nuliga_id"),
-            minderjaehrig: Leser.wahr(o["minderjaehrig"]),
             mitglied: Leser.wahr(o["mitglied"]),
             mitgliedschaft: Leser.objektOderNil(o["mitgliedschaft"]).map(mitgliedschaftLesen)
         )

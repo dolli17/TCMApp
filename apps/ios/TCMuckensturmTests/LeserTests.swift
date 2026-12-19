@@ -43,21 +43,16 @@ final class LeserTests: XCTestCase {
     }
 
     func testOnboardingUndMandatVorschau() throws {
-        for name in ["mein_onboarding", "mein_onboarding-offen", "mein_onboarding-kind"] {
+        for name in ["mein_onboarding", "mein_onboarding-offen", "mein_onboarding-eltern"] {
             let o = Onboarding.meinOnboardingLesen(try beispiel(name))
             XCTAssertFalse(o.personId.isEmpty, name)
             XCTAssertEqual(o.schritte.first?.schluessel, "passwort", name)
             XCTAssertTrue(o.schritte.allSatisfy { $0.titel != $0.schluessel }, name)
         }
-        // TCM-129: Jede Person zahlt selbst; auch das Onboarding eines Kindes (Kai) hat den Schritt mandat.
-        let kind = Onboarding.meinOnboardingLesen(try beispiel("mein_onboarding-kind"))
-        XCTAssertEqual(kind.personId, "00000000-0000-4000-a000-000000000008")
-        XCTAssertTrue(kind.minderjaehrig)
-        XCTAssertEqual(
-            kind.schritte.map(\.schluessel),
-            ["passwort", "stammdaten", "rechtliches", "notfallkontakt", "mandat", "einwilligungen", "tennis", "einstellungen"]
-        )
-        XCTAssertNotNil(kind.mandatVorschau)
+        // Notfallkontakt fuer alle freiwillig (TCM-128), das Mandat Pflicht (TCM-129); Nora, Onboarding offen.
+        let offen = Onboarding.meinOnboardingLesen(try beispiel("mein_onboarding-offen"))
+        XCTAssertFalse(offen.schritte.contains { $0.schluessel == "notfallkontakt" && $0.pflicht })
+        XCTAssertTrue(offen.schritte.contains { $0.schluessel == "mandat" && $0.pflicht })
         let v = Onboarding.mandatVorschauLesen(try beispiel("mandat_vorschau"))
         XCTAssertTrue(v.moeglich)
         XCTAssertTrue(v.mandatstext?.hasPrefix("SEPA-Lastschriftmandat") == true)

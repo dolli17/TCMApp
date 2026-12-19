@@ -164,9 +164,9 @@ final class KontoTests: XCTestCase {
 
     private func forderungen(_ json: String) -> [ForderungZeile] { Abrechnung.meineForderungenLesen(Leser.parse(json)) }
 
-    /// Jede Person zahlt selbst, auch ein Kind (TCM-129): ohne Mandat mit offenem Posten
-    /// die rote Karte mit "Mandat hinzufügen" - unabhaengig vom Alter und auch ohne Profil.
-    func testOhneMandatKind() {
+    /// Jede Person zahlt selbst, auch ein Kind (TCM-129), und das Konto kennt kein Alter (TCM-128):
+    /// ohne Mandat mit offenem Posten die rote Karte mit "Mandat hinzufügen", auch ohne Profil.
+    func testOhneMandatOhneAlter() {
         let offen = forderungen("""
         [{"id":"1","art":"beitrag","bezeichnung":"Beitrag","betrag_cent":6000,"faellig_ab":"2026-11-02","stand":"offen",
           "person":"Ida"}]
@@ -179,12 +179,13 @@ final class KontoTests: XCTestCase {
                 mandat: .wert(ohne), merkmale: .wert([]), vorschau: .wert(vorschau)
             )
         }
-        let kind = profil(#"{"id":"p1","vorname":"Ida","nachname":"I","minderjaehrig":true}"#)
-        let hinweis = KontoLogik.ohneMandat(inhalt(.wert(kind), vorschau: vorschau))
+        let ida = profil(#"{"id":"p1","vorname":"Ida","nachname":"I"}"#)
+        let hinweis = KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: vorschau))
         XCTAssertEqual(hinweis, MandatHinweis(text: Mandatregeln.keinMandat, knopf: true))
+        XCTAssertFalse(hinweis?.text.contains("Elternteil") ?? true)
         XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.fehler("Netz"), vorschau: vorschau)), hinweis)
         // Geht das Formular nicht (Lastschrift nicht eingerichtet), bleibt der Hinweis ohne Knopf.
-        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(kind), vorschau: nil)), MandatHinweis(text: Mandatregeln.keinMandat, knopf: false))
+        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: nil)), MandatHinweis(text: Mandatregeln.keinMandat, knopf: false))
     }
 
     func testForderungenUndSumme() {

@@ -66,7 +66,6 @@ struct OnboardingZustand: Equatable, Sendable {
     var mailOptionen: [MerkmalZeile.Option] = []
 
     var abgeschlossenAm: String? { onboarding.abgeschlossenAm }
-    var minderjaehrig: Bool { onboarding.minderjaehrig }
 
     /// Die Schritte der Datenbank, die die App kennt, in ihrer Reihenfolge.
     var schritte: [OnboardingSchritt] { onboarding.schritte.filter { $0.key != nil } }

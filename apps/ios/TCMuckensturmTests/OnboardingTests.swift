@@ -158,11 +158,11 @@ final class OnboardingTests: XCTestCase {
             OnboardingLogik.zustimmungstext(code: "datenschutz", titel: "Datenschutzerklärung"),
             "Ich habe die Datenschutzerklärung zur Kenntnis genommen."
         )
+        // Der Notfallkontakt ist fuer alle freiwillig (TCM-128).
         XCTAssertEqual(
-            OnboardingLogik.einleitung(.notfallkontakt, minderjaehrig: false),
+            OnboardingLogik.einleitung(.notfallkontakt),
             "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert? Freiwillig – du kannst den Schritt überspringen."
         )
-        XCTAssertTrue(OnboardingLogik.einleitung(.notfallkontakt, minderjaehrig: true).hasSuffix("Pflicht."))
         let d = Zustimmung(code: "satzung", titel: "Satzung", fassung: 1)
         XCTAssertEqual(OnboardingLogik.fassung(d), "Fassung 1")
         XCTAssertEqual(OnboardingLogik.fassung(Zustimmung(code: "satzung", titel: "Satzung", fassung: nil, offen: false)), "Fassung – · bereits zugestimmt")
@@ -198,14 +198,13 @@ final class OnboardingTests: XCTestCase {
 
     /**
      * Die Schritte kommen aus der Datenbank. Fehlt einer (hier mandat), laeuft
-     * die Schrittliste ohne Luecke: der Notfallkontakt ist der letzte
-     * Pflichtschritt, danach schaltet onboarding_abschliessen frei, ein
+     * die Schrittliste ohne Luecke: der Notfallkontakt ist der letzte Schritt
+     * vor der Freischaltung, danach schaltet onboarding_abschliessen frei, ein
      * gewaehltes "mandat" faellt auf den ersten Schritt zurueck.
      */
     func testSchrittlisteOhneMandat() throws {
         let json = Beispiel.objekt("mein_onboarding-offen") { o in
             o["schritte"] = (o["schritte"] as? [[String: Any]] ?? []).filter { ($0["schluessel"] as? String) != "mandat" }
-            o["minderjaehrig"] = true
         }
         var z = kind
         z.onboarding = Onboarding.meinOnboardingLesen(Leser.parse(json))
@@ -214,7 +213,7 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(keys, [.passwort, .stammdaten, .rechtliches, .notfallkontakt, .einwilligungen, .tennis, .einstellungen])
         XCTAssertNil(z.schritt(.mandat))
         XCTAssertFalse(z.erledigt(.mandat))
-        // Der letzte Pflichtschritt ist der Notfallkontakt.
+        // Der letzte Schritt vor der Freischaltung ist der Notfallkontakt.
         XCTAssertEqual(OnboardingLogik.letzterVorAbschluss(z.schritte), 3)
         XCTAssertEqual(z.schritte[3].key, .notfallkontakt)
         XCTAssertEqual(OnboardingLogik.freiwillige(z).map(\.key), [.einwilligungen, .tennis, .einstellungen])

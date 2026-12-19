@@ -177,7 +177,8 @@ enum KontoLogik {
     /**
      * Der Hinweis auf der Karte "Offen", wenn das Mandat fehlt (TCM-123); mit
      * ihm ist die ganze Karte rot. nil auch nach einem Ladefehler. Jede Person
-     * zahlt selbst, auch ein Kind (TCM-129).
+     * zahlt selbst, auch ein Kind (TCM-129), und das Konto kennt kein Alter
+     * (TCM-128); ob das Formular geht, sagt mandat_vorschau.
      */
     static func ohneMandat(_ d: KontoInhalt) -> MandatHinweis? {
         guard d.forderungen.fehler == nil, d.getraenke.fehler == nil else { return nil }
