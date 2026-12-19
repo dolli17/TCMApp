@@ -164,8 +164,12 @@ final class KontoTests: XCTestCase {
 
     private func forderungen(_ json: String) -> [ForderungZeile] { Abrechnung.meineForderungenLesen(Leser.parse(json)) }
 
-    /// Minderjaehrig ohne Mandat mit offenem Posten: das Mandat erteilt ein Elternteil, kein Knopf.
-    func testOhneMandatMinderjaehrig() {
+    /**
+     * Ohne Mandat mit offenem Posten (TCM-128): das Konto kennt kein Alter,
+     * also nie der Satz zum Elternteil. Den Knopf gibt es nur, wenn
+     * mandat_vorschau das Formular erlaubt, auch ohne Profil.
+     */
+    func testOhneMandatOhneAlter() {
         let offen = forderungen("""
         [{"id":"1","art":"beitrag","bezeichnung":"Beitrag","betrag_cent":6000,"faellig_ab":"2026-11-02","stand":"offen",
           "person":"Ida"}]
@@ -179,15 +183,24 @@ final class KontoTests: XCTestCase {
                 mandat: .wert(mandat ?? ohne), merkmale: .wert([]), beitrag: .wert(beitrag), ichId: "p1", vorschau: .wert(vorschau)
             )
         }
-        let hinweis = KontoLogik.ohneMandat(inhalt(.wert(profil(#"{"id":"p1","vorname":"Ida","nachname":"I","minderjaehrig":true}"#))))
-        XCTAssertEqual(hinweis?.text, "Kein Mandat, Lastschrifteinzug nicht möglich. Das Mandat erteilt ein Elternteil.")
-        XCTAssertEqual(hinweis?.knopf, false)
-        // Ohne Profil ist offen, wer das Mandat erteilt: lieber kein Hinweis als ein falscher.
-        XCTAssertNil(KontoLogik.ohneMandat(inhalt(.fehler("Netz"))))
-        // Bestaetigt mandat_vorschau die Volljaehrigkeit, bleibt der Knopf zum Mandat.
-        var volljaehrig = MandatVorschau()
-        volljaehrig.volljaehrig = true
-        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.fehler("Netz"), vorschau: volljaehrig))?.knopf, true)
+        let ida = profil(#"{"id":"p1","vorname":"Ida","nachname":"I"}"#)
+        var formular = MandatVorschau()
+        formular.moeglich = true
+        formular.volljaehrig = true
+        formular.mandatstext = "Mandatstext"
+        let hinweis = KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: formular))
+        XCTAssertEqual(hinweis, MandatHinweis(text: Mandatregeln.keinMandat, knopf: true))
+        XCTAssertFalse(hinweis?.text.contains("Elternteil") ?? true)
+        // Auch ohne Profil derselbe Hinweis: das Alter spielt keine Rolle.
+        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.fehler("Netz"), vorschau: formular)), hinweis)
+        // Geht das Formular nicht (unter 18, ohne Mandatstext, ohne Vorschau), bleibt der Hinweis ohne Knopf.
+        var unter18 = formular
+        unter18.volljaehrig = false
+        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: unter18)), MandatHinweis(text: Mandatregeln.keinMandat, knopf: false))
+        var ohneText = formular
+        ohneText.mandatstext = nil
+        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: ohneText))?.knopf, false)
+        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida)))?.knopf, false)
         // Haengt der Hinweis nicht vom Alter ab, kommt er auch ohne Profil.
         var beitrag = MeinBeitrag()
         beitrag.zahler = BeitragsZahler(personId: "p2", vorname: "Eva", nachname: "E", selbst: false, hatMandat: false)

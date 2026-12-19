@@ -42,7 +42,6 @@ struct MandatVorschau: Equatable, Sendable {
 struct MeinOnboarding: Equatable, Sendable {
     var personId = ""
     var abgeschlossenAm: String?
-    var minderjaehrig = false
     var schritte: [OnboardingSchritt] = []
     /// Woerter aus private.fehlende_stammdaten: "Geburtsdatum", "Telefon" ...
     var fehlendeStammdaten: [String] = []
@@ -132,7 +131,6 @@ enum Onboarding {
         return MeinOnboarding(
             personId: Leser.text(o["person_id"]),
             abgeschlossenAm: Leser.textOderNil(o["abgeschlossen_am"]),
-            minderjaehrig: Leser.wahr(o["minderjaehrig"]),
             schritte: Leser.objektListe(o["schritte"], schrittLesen),
             fehlendeStammdaten: Leser.textListe(o["fehlende_stammdaten"]),
             offeneRechtstexte: Leser.textListe(o["offene_rechtstexte"]),

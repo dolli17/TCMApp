@@ -52,7 +52,8 @@ final class LeserTests: XCTestCase {
         // Teil 24, Y-d: das Onboarding eines Kindes (Kai) kennt keinen Schritt mandat.
         let kind = Onboarding.meinOnboardingLesen(try beispiel("mein_onboarding-kind"))
         XCTAssertEqual(kind.personId, "00000000-0000-4000-a000-000000000008")
-        XCTAssertTrue(kind.minderjaehrig)
+        // Der Notfallkontakt ist auch fuer ein Kind nicht Pflicht (TCM-128).
+        XCTAssertFalse(kind.schritte.contains { $0.schluessel == "notfallkontakt" && $0.pflicht })
         XCTAssertEqual(
             kind.schritte.map(\.schluessel),
             ["passwort", "stammdaten", "rechtliches", "notfallkontakt", "einwilligungen", "tennis", "einstellungen"]

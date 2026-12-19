@@ -96,7 +96,7 @@ struct OnboardingBildschirm: View {
             fortschritt: OnboardingLogik.fortschritt(schritte, index: index)
         ) {
             Section {
-                Text(OnboardingLogik.einleitung(aktuell, minderjaehrig: zustand.minderjaehrig))
+                Text(OnboardingLogik.einleitung(aktuell))
                     .foregroundStyle(Farbe.ink2)
                     .fixedSize(horizontal: false, vertical: true)
                     .listRowBackground(Color.clear)

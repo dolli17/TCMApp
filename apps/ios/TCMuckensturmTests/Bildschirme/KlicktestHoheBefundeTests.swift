@@ -135,7 +135,6 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
         a.setze("ich", json: #"{"zugang":true,"grund":null,"onboarding_offen":true,"mitglied":false,"person":{"id":"\#(Self.ida)","vorname":"Ida","nachname":"Beispiel"}}"#)
         a.setze("mein_onboarding", json: onboarding([("passwort", true), ("stammdaten", false)]) { o in
             o["person_id"] = Self.ida
-            o["minderjaehrig"] = true
         })
         await pruefe("onboarding-kind", schemata: [.hell], erwartet: [Onboarding.titel[.stammdaten]!, "Weiter"]) {
             OnboardingBildschirm().environment(a.sitzung())

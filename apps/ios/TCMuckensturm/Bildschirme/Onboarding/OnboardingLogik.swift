@@ -58,7 +58,7 @@ enum OnboardingLogik {
     }
 
     /// Was unter dem Titel steht - je Schritt ein Satz, warum es ihn gibt.
-    static func einleitung(_ key: OnboardingSchrittKey, minderjaehrig: Bool) -> String {
+    static func einleitung(_ key: OnboardingSchrittKey) -> String {
         switch key {
         case .passwort:
             "Lege ein Passwort für dein Konto fest."
@@ -67,9 +67,7 @@ enum OnboardingLogik {
         case .rechtliches:
             "Satzung und Beitragsordnung gelten für alle Mitglieder. Wir speichern, welcher Fassung du wann zugestimmt hast."
         case .notfallkontakt:
-            minderjaehrig
-                ? "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert? Bei Minderjährigen ist das Pflicht."
-                : "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert? Freiwillig – du kannst den Schritt überspringen."
+            "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert? Freiwillig – du kannst den Schritt überspringen."
         case .mandat:
             "Der Verein zieht Beiträge per Lastschrift ein. Dafür brauchen wir ein SEPA-Mandat."
         case .einwilligungen:

@@ -179,26 +179,20 @@ enum KontoLogik {
 
     /**
      * Der Hinweis auf der Karte "Offen", wenn das Mandat fehlt (TCM-123); mit
-     * ihm ist die ganze Karte rot. nil auch nach einem Ladefehler. Ohne Profil
-     * ist das Alter offen, ausser mandat_vorschau bestaetigt die Volljaehrigkeit:
-     * dann nur ein Hinweis, der nicht davon abhaengt.
+     * ihm ist die ganze Karte rot. nil auch nach einem Ladefehler. Das Konto
+     * kennt kein Alter (Entscheidung vom 19.12.2026); ob das Formular geht,
+     * sagt mandat_vorschau.
      */
     static func ohneMandat(_ d: KontoInhalt) -> MandatHinweis? {
         guard d.forderungen.fehler == nil, d.getraenke.fehler == nil else { return nil }
-        let hinweis = { (minderjaehrig: Bool) in
-            Mandatregeln.mandatHinweis(
-                ichId: d.ichId, minderjaehrig: minderjaehrig, andere: false,
-                mandat: d.mandat.wert ?? nil, zahler: (d.beitrag.wert ?? nil)?.zahler,
-                staende: (d.forderungen.wert ?? []).map(\.stand),
-                getraenkeLaufendCents: Startseite.sumOpenDrinks(d.getraenke.wert ?? [])
-            )
-        }
-        guard d.profil.fehler == nil else {
-            let erwachsen = hinweis(false)
-            if (d.vorschau.wert ?? nil)?.volljaehrig == true { return erwachsen }
-            return erwachsen == hinweis(true) ? erwachsen : nil
-        }
-        return hinweis((d.profil.wert ?? nil)?.minderjaehrig ?? false)
+        guard let hinweis = Mandatregeln.mandatHinweis(
+            ichId: d.ichId, minderjaehrig: false, andere: false,
+            mandat: d.mandat.wert ?? nil, zahler: (d.beitrag.wert ?? nil)?.zahler,
+            staende: (d.forderungen.wert ?? []).map(\.stand),
+            getraenkeLaufendCents: Startseite.sumOpenDrinks(d.getraenke.wert ?? [])
+        ) else { return nil }
+        // Den Knopf nur, wenn das Formular auch geht (mandat_vorschau: volljaehrig, moeglich, mit Mandatstext).
+        return mandatAktion(d).knopf == nil ? MandatHinweis(text: hinweis.text, knopf: false) : hinweis
     }
 
     /// Der Knopf unter "Bankverbindung & Mandat" oder der Satz, warum nicht.
