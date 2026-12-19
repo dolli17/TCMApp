@@ -284,15 +284,6 @@ private struct MandatFormular: View {
     @State private var fehler: String?
     @State private var laeuft = false
 
-    init(titel: String, vorschau: MandatVorschau, hinweise: [String], daten: Kontodaten, zu: @escaping () -> Void, gespeichert: @escaping (String) -> Void) {
-        self.titel = titel
-        self.vorschau = vorschau
-        self.hinweise = hinweise
-        self.daten = daten
-        self.zu = zu
-        self.gespeichert = gespeichert
-    }
-
     private func leer(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
@@ -435,11 +426,14 @@ struct FormFeld: View {
     var bedienName: String?
     /// Ein Satz direkt unter dem Feld.
     var hinweis: String?
+    /// Autokorrektur aus, auch ohne inhaltsTyp.
+    var ohneAutokorrektur = false
 
     var body: some View {
         RahmenFeld(
             label: label, text: $text, platzhalter: platzhalter, geheim: geheim, fehler: fehler,
-            inhaltsTyp: inhaltsTyp, tastatur: tastatur, gross: gross, bedienName: bedienName, hinweis: hinweis
+            inhaltsTyp: inhaltsTyp, tastatur: tastatur, gross: gross, bedienName: bedienName, hinweis: hinweis,
+            ohneAutokorrektur: ohneAutokorrektur
         )
     }
 }

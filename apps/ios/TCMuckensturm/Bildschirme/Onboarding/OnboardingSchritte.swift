@@ -340,7 +340,9 @@ struct MandatFelder: View {
                     inhaltsTyp: nil,
                     gross: .words,
                     // Direkt unter dem Feld, wie im Web (MandatFelder.tsx) und in Android.
-                    hinweis: Mandatregeln.inhaberHinweis
+                    hinweis: Mandatregeln.inhaberHinweis,
+                    // Keine Autokorrektur: ein ungewoehnlicher Nachname bliebe sonst nicht, wie getippt.
+                    ohneAutokorrektur: true
                 )
                 FormFeld(label: "IBAN", text: $iban, platzhalter: "DE…", tastatur: .asciiCapable, gross: .characters)
             }
@@ -374,6 +376,8 @@ struct MandatFelder: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Ich erteile dieses Mandat. Als Kontoinhaber oder mit dessen Einverständnis.")
                 .accessibilityAddTraits(bestaetigt ? [.isButton, .isSelected] : .isButton)
+                // Mit children: .ignore ausdruecklich: Doppeltipp mit VoiceOver setzt den Haken.
+                .accessibilityAction { bestaetigt.toggle() }
             } header: {
                 KleinKopf(titel: "Mandat").padding(.top, 10)
             }

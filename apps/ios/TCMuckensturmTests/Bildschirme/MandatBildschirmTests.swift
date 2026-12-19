@@ -102,16 +102,30 @@ final class MandatBildschirmTests: BildschirmTestfall {
     }
 
     /// Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer, ohne Vorschlag (Entscheidung
-    /// Lucas, 19.12.2026): darunter der Hinweis, und ohne Namen bleibt der Knopf gesperrt.
+    /// Lucas, 19.12.2026): darunter der Hinweis. Mit IBAN und Zustimmung, aber ohne Namen bleibt
+    /// der Knopf gesperrt und nichts geht an mandat_erteilen; mit Namen geht er.
     func testKontoinhaberOhneVorschlag() async throws {
         let a = Attrappe()
         let s = await sitzung(a, mandat: try Beispiel.beispiel("mein_mandat-ohne"))
+        let zustimmung = "Ich erteile dieses Mandat. Als Kontoinhaber oder mit dessen Einverständnis."
         await pruefe(
             "mandat-kontoinhaber", schemata: [.hell], erwartet: ["Kontoinhaber", Mandatregeln.inhaberHinweis, "IBAN"],
             nicht: ["Noah Brandt"], danach: { b in
-                let knopf = b.knoten().last { $0.label == Mandatregeln.hinzufuegen && $0.merkmale.contains(.button) }
-                XCTAssertNotNil(knopf)
-                XCTAssertTrue(knopf?.merkmale.contains(.notEnabled) ?? false, "Ohne Kontoinhaber nicht abschickbar")
+                @MainActor func knopf() -> Buehne.Knoten? { b.knoten().last { $0.label == Mandatregeln.hinzufuegen && $0.merkmale.contains(.button) } }
+                XCTAssertTrue(b.tippeText("DE89370400440532013000", platzhalter: "DE…"), "IBAN-Feld")
+                await b.rolle()
+                XCTAssertTrue(b.tippe(zustimmung), "Zustimmung")
+                let zugestimmt = await b.warte { b.knoten().contains { $0.label == zustimmung && $0.merkmale.contains(.selected) } }
+                XCTAssertTrue(zugestimmt, "Zustimmung gesetzt")
+                XCTAssertNotNil(knopf())
+                XCTAssertTrue(knopf()?.merkmale.contains(.notEnabled) ?? false, "Ohne Kontoinhaber nicht abschickbar")
+                b.tippe(Mandatregeln.hinzufuegen)
+                await b.atme(0.3)
+                XCTAssertTrue(a.aufrufe("mandat_erteilen").isEmpty, "Ohne Kontoinhaber kein RPC")
+                // Gegenprobe: mit Namen ist der Knopf frei - es lag nur am Kontoinhaber.
+                XCTAssertTrue(b.tippeText("Eva Beispiel", platzhalter: "Kontoinhaber"), "Feld Kontoinhaber")
+                let frei = await b.warte { knopf().map { !$0.merkmale.contains(.notEnabled) } ?? false }
+                XCTAssertTrue(frei, "Mit Kontoinhaber, IBAN und Zustimmung abschickbar")
             }
         ) { konto(s, pfad: [.blatt(.mandat)]) }
         XCTAssertTrue(a.aufrufe("mandat_erteilen").isEmpty)

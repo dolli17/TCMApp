@@ -321,6 +321,8 @@ struct RahmenFeld: View {
     var bedienName: String?
     /// Ein Satz direkt unter dem Feld, wie die Beschreibung am Feld im Web.
     var hinweis: String?
+    /// Autokorrektur aus, auch ohne inhaltsTyp - etwa fuer Namen, die nicht im Woerterbuch stehen.
+    var ohneAutokorrektur = false
 
     @State private var zeigen = false
 
@@ -338,7 +340,7 @@ struct RahmenFeld: View {
                         .textContentType(inhaltsTyp)
                         .keyboardType(tastatur)
                         .textInputAutocapitalization(gross)
-                        .autocorrectionDisabled(inhaltsTyp != nil || geheim)
+                        .autocorrectionDisabled(ohneAutokorrektur || inhaltsTyp != nil || geheim)
                         .accessibilityLabel(bedienName ?? label)
                 }
                 if gesperrt {

@@ -53,8 +53,7 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
         await pruefe("onboarding-notfall", schemata: [.dunkel], erwartet: [titel(.notfallkontakt)]) { assistent(a) }
     }
 
-    /// Der Mandatstext kommt aus mandat_vorschau.
-    /// Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer, ohne Vorschlag (Entscheidung
+    /// Der Mandatstext kommt aus mandat_vorschau. Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer, ohne Vorschlag (Entscheidung
     /// Lucas, 19.12.2026): kein vorbelegter Name, der Hinweis darunter, und ohne Namen bleibt
     /// "Mandat erteilen" gesperrt.
     func testMandat() async {
