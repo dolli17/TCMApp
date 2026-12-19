@@ -49,7 +49,6 @@ update public.einstellungen set minimum = 1,   maximum = 28   where schluessel =
 update public.einstellungen set minimum = 1,   maximum = 30   where schluessel = 'einzug.vorlauf_tage';
 update public.einstellungen set minimum = 15,  maximum = 120  where schluessel in ('buchung.raster_minuten', 'buchung.anzeige_minuten');
 update public.einstellungen set minimum = 1,   maximum = 365  where schluessel = 'buchung.vorlauf_tage';
-update public.einstellungen set minimum = 1,   maximum = 20   where schluessel = 'antrag.personen_hoechstens';
 update public.einstellungen set minimum = 0,   maximum = 1440 where schluessel = 'getraenke.storno_minuten';
 
 -- 8: Aufbewahrung des Protokolls.
@@ -101,9 +100,6 @@ begin
     when 'text' then v_typ = 'string'
     when 'uhrzeit' then v_typ = 'string' and v_text ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
     when 'datum' then v_typ = 'string' and v_text ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
-    when 'liste' then case when v_typ = 'array'
-                           then not exists (select 1 from jsonb_array_elements(p_wert) x where jsonb_typeof(x) <> 'string')
-                           else false end
     else false
   end;
   if v_ok and p_e.art = 'datum' then
@@ -155,19 +151,6 @@ begin
   if p_e.schluessel = 'sepa.pain_version' and v_text not in ('pain.008.001.08', 'pain.008.001.02') then
     raise exception '"%" ist kein gültiger Wert für %.', v_text, p_e.bezeichnung
       using errcode = 'invalid_parameter_value';
-  end if;
-
-  if p_e.schluessel = 'minderjaehrige.erlaubt' then
-    select x into v_text
-    from jsonb_array_elements_text(p_wert) x
-    where x not in ('plaetze_buchen', 'getraenke', 'veranstaltungen')
-    limit 1;
-    if found then
-      raise exception '"%" ist kein gültiger Wert für %.', v_text, p_e.bezeichnung
-        using errcode = 'invalid_parameter_value';
-    end if;
-    -- Jeder Eintrag einmal, in fester Reihenfolge.
-    return coalesce((select jsonb_agg(distinct x order by x) from jsonb_array_elements_text(p_wert) x), '[]'::jsonb);
   end if;
 
   return p_wert;

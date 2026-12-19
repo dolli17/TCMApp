@@ -90,7 +90,7 @@ final class StartdatenTests: XCTestCase {
     func testIch() {
         let ich = IchLogik.ichLesen(Leser.parse("""
         {"person":{"id":"m1","vorname":"Max","nachname":null},"rollen":["vorstand"],"volle_rechte":true,
-         "theke":false,"zugang":true,"grund":null,"onboarding_offen":false,"mitglied":true,"personen":[]}
+         "theke":false,"zugang":true,"grund":null,"onboarding_offen":false,"mitglied":true}
         """))
         XCTAssertEqual(ich.person?.vorname, "Max")
         XCTAssertEqual(ich.person?.nachname, "")

@@ -11,19 +11,17 @@ import { istLokalerStack, sqlLokal } from "./lokale-db";
  * wie bei einer Sitzung, die schon bestand.
  *
  * Seit dem Umbau behält, wer ausgetreten ist, den Zugang und ist nur kein
- * Mitglied mehr. Die Gründe sind: keine Person, gelöscht, gesperrt, pausiert.
+ * Mitglied mehr. Die Gründe sind: keine Person, gelöscht, gesperrt.
  *
  * Die Konten stammen aus dem Seed. Zustände, die der Seed nicht hat, setzt der
  * Test per psql und nimmt sie danach zurück; nur lokal.
  */
 
 const OTTO = PERSON_ID.ausgetreten;
-const KAI = PERSON_ID.kind;
 
 function zuruecknehmen() {
   sqlLokal(
-    `update public.personen set gesperrt_am = null, gesperrt_von = null where id = '${OTTO}';
-     update public.personen set zugang_pausiert_am = null where id = '${KAI}';`,
+    `update public.personen set gesperrt_am = null, gesperrt_von = null where id = '${OTTO}';`,
     "Zustand für B22 ließ sich nicht zurücknehmen",
   );
 }
@@ -73,17 +71,14 @@ test.describe("Kein Zugang mehr", () => {
     await expect(page).toHaveURL(/\/login/);
   });
 
-  test("ist der Zugang eines Kindes pausiert, verweist der Hinweis nicht auf den Vorstand", async ({ page }) => {
-    sqlLokal(
-      `update public.personen set zugang_pausiert_am = now() where id = '${KAI}';`,
-      "Pause für B22 ließ sich nicht setzen",
-    );
-    await anmelden(page, NUTZER.kind);
-
-    await expect(page).toHaveURL(/\/kein-zugang\?grund=pausiert$/);
-    await expect(page.getByText("Dein Zugang ist im Moment pausiert. Bitte sprich mit deinen Eltern.")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Vorstand kontaktieren" })).toHaveCount(0);
-    await expect(page.getByText("melde dich beim Vorstand", { exact: false })).toHaveCount(0);
+  // TCM-128: Den Zugang eines Kindes pausiert niemand mehr. Eine alte
+  // Adresse mit grund=pausiert zeigt den allgemeinen Satz und den Weg zum
+  // Vorstand.
+  test("der frühere Grund pausiert gilt als unbekannt", async ({ page }) => {
+    await page.goto("/kein-zugang?grund=pausiert");
+    await expect(page.getByText("Mit diesem Konto ist im Moment keine Anmeldung möglich.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Vorstand kontaktieren" })).toBeVisible();
+    await expect(page.getByText(/Eltern/)).toHaveCount(0);
   });
 
   test("ein unbekannter Grund in der Adresse bleibt beim allgemeinen Satz", async ({ page }) => {

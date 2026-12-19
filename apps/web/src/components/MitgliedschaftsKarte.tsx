@@ -18,7 +18,6 @@ interface Props {
   personId: string;
   /** Neueste zuerst, wie person_akte sie liefert. */
   mitgliedschaften: AkteMitgliedschaft[];
-  minderjaehrig: boolean;
   /** Für den Zahler: wer im Verein gewählt werden kann (verzeichnis). */
   verzeichnis: Person[];
 }
@@ -174,8 +173,6 @@ export function MitgliedschaftsKarte(props: Props) {
                 </Link>
                 , über deren Mandat.
               </>
-            ) : props.minderjaehrig ? (
-              "Für eine minderjährige Person zahlt eine volljährige Person. Noch ist niemand eingetragen."
             ) : (
               "Die Person zahlt selbst."
             )}
@@ -201,8 +198,8 @@ export function MitgliedschaftsKarte(props: Props) {
             <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setZahlerOffen(false)}>
               Abbrechen
             </button>
-            {/* Ein Kind hat immer einen Zahler: leeren lässt die Datenbank nicht zu. */}
-            {ms.zahler_id && !props.minderjaehrig && (
+            {/* Bei einem Kind lässt die Datenbank den Zahler nicht leeren; ihr Satz kommt als Meldung (bis TCM-129). */}
+            {ms.zahler_id && (
               <button
                 type="button"
                 className="knopf leise klein"

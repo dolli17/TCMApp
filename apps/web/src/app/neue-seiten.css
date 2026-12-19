@@ -243,12 +243,6 @@ body .kasten-felder .mandat-formular .formraster.formraster > .schalter > span {
 .onboarding-inhalt .onboarding-knoepfe .leiser-verweis { align-self: center; min-height: 44px; font-size: 15px; font-weight: 600; color: var(--blue-ink); background: transparent; }
 .onboarding-rechtliches { display: flex; justify-content: center; gap: 20px; margin: 18px 0 0; font-size: 13px; }
 .onboarding-rechtliches a { color: var(--muted); }
-/* Onboarding eines Kindes, das auf sein Elternteil wartet (OnboardingWartet, TCM-111):
-   dieselbe Leiste ohne Fortschritt, darunter nur Titel, Satz und „Noch einmal prüfen“. */
-.onboarding-wartet .onboarding-leiste-platz { flex: 1 1 auto; }
-.onboarding-wartet .onboarding-unterzeile { line-height: 1.5; }
-.onboarding-wartet .onboarding-wartet-stand { margin: 6px 0 0; min-height: 20px; text-align: center; font-size: 14px; color: var(--ink-2); }
-.onboarding-wartet .onboarding-wartet-stand:empty { margin: 0; min-height: 0; }
 @media (min-width: 720px) {
   .onboarding-inhalt { padding-top: 28px; }
   .onboarding-inhalt .onboarding-knoepfe { position: static; margin: 8px 0 0; padding: 0; background: none; border: 0; backdrop-filter: none; }

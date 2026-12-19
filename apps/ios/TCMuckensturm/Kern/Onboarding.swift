@@ -90,22 +90,6 @@ enum Onboarding {
         o.schritte.first { $0.pflicht && !$0.erledigt }
     }
 
-    /**
-     * Wartet ein Kind darauf, dass das Elternteil sein Konto einrichtet?
-     * (wartetAufElternteil, TCM-111). Minderjaehrig, das eigene Onboarding
-     * offen, und private.darf_selbst liesse es nicht selbst zu Ende bringen:
-     * Daten speichern und abschliessen brauchen "daten_aendern", offene
-     * Rechtstexte "einwilligungen".
-     * - Parameter erlaubt: Werte der Einstellung minderjaehrige.erlaubt. Die
-     *   kann ein Kind mit offenem Onboarding nicht lesen; wie im Web und in
-     *   Android uebergibt die App bis TCM-116 die leere Liste.
-     */
-    static func wartetAufElternteil(_ o: MeinOnboarding, eigeneId: String?, erlaubt: [String]) -> Bool {
-        guard o.minderjaehrig, o.abgeschlossenAm == nil, !o.personId.isEmpty, o.personId == eigeneId else { return false }
-        if !erlaubt.contains("daten_aendern") { return true }
-        return !o.offeneRechtstexte.isEmpty && !erlaubt.contains("einwilligungen")
-    }
-
     /// Je Wort aus private.fehlende_stammdaten (FEHLENDE_STAMMDATEN).
     static let fehlendeStammdatenTexte: [String: (bezeichnung: String, felder: [String])] = [
         "Geburtsdatum": ("Geburtsdatum", ["geburtsdatum"]),

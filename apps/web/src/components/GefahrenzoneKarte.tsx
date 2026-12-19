@@ -21,7 +21,7 @@ interface Props {
  * Archivieren gibt es im neuen Modell nicht mehr: Wer austritt, hat eine
  * beendete Mitgliedschaft und bleibt als Person bestehen. Gelöscht wird nur
  * auf Wunsch der Person (DSGVO). Was dagegen spricht – laufende
- * Mitgliedschaft, offene Forderungen, Vertretungen – prüft
+ * Mitgliedschaft, offene Forderungen – prüft
  * konto_loeschen_verwaltung und meldet es; dann passiert nichts. Sonst
  * werden die Personendaten unkenntlich gemacht, Buchungen und Forderungen
  * bleiben ohne Namen für die Buchhaltung erhalten.

@@ -7,10 +7,9 @@
 --    3  Buchen: jede Prüfung mit Wortlaut, der Preis friert ein:
 --       test_entnahme_pruefungen (Preis: 20_getraenkekarte.sql,
 --       test_preisaenderung_laesst_altbuchung_unberuehrt)
---    4  Selbst buchen verlangt Mitglied; Elternteil für Kind; fremde Person;
---       Kind ohne Erlaubnis: test_selbst_buchen_verlangt_mitglied,
---       test_elternteil_bucht_und_storniert_fuer_kind,
---       test_kind_ohne_erlaubnis
+--    4  Selbst buchen verlangt Mitglied; Minderjährige buchen selbst; fremde
+--       Person: test_selbst_buchen_verlangt_mitglied,
+--       test_minderjaehrige_buchen_selbst
 --    5  Theke und Verwaltung buchen auf offenes Onboarding, nicht auf
 --       Ausgetretene und Gesperrte: test_buchen_fuer
 --    6  Storno je Zeile der Tabelle 3.3, Fenster, Fenster 0, fehlende
@@ -151,79 +150,50 @@ begin
   return next is((select count(*)::integer from public.entnahmen where getraenk_id = v_id), 0, 'Es entsteht keine Entnahme');
 end; $f$;
 
-create or replace function tests.test_elternteil_bucht_und_storniert_fuer_kind()
+/** Minderjährige buchen und stornieren selbst, ohne dass eine Einstellung es erlaubt. Wer für sie zahlt, liest nichts mit. */
+create or replace function tests.test_minderjaehrige_buchen_selbst()
 returns setof text language plpgsql as $f$
-declare e record; k record; x record; v_id uuid := tests.getraenk(null, 150); v_kauf uuid; v_e public.entnahmen;
+declare z record; k record; x record; v_id uuid := tests.getraenk(null, 150); v_kauf uuid; v_e public.entnahmen;
 begin
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
+  select * into z from tests.person('Zahler', null, true, false) limit 1;
+  select * into k from tests.kind(z.person_id, true) limit 1;
   select * into x from tests.person('Fremd') limit 1;
 
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
+  perform tests.act_as(k.auth_id);
   v_kauf := public.entnahme_buchen(v_id, 2);
+  return next isnt((select stornierbar_bis from public.meine_entnahmen() m where m.id = v_kauf), null,
+    'meine_entnahmen zeigt der Person, bis wann sie stornieren kann');
   perform set_config('role', 'postgres', true);
   select * into v_e from public.entnahmen where id = v_kauf;
-  return next is(array[v_e.person_id, v_e.eingetragen_von], array[k.person_id, e.person_id],
-    'Ein Elternteil ohne Mitgliedschaft bucht über den Umschalter für sein Kind ohne Zugang: belastet ist das Kind, eingetragen hat der Elternteil');
+  return next is(array[v_e.person_id, v_e.eingetragen_von], array[k.person_id, k.person_id],
+    'Eine minderjährige Person bucht selbst: belastet und eingetragen ist sie');
 
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  perform public.entnahme_stornieren(v_kauf);
-  perform set_config('role', 'postgres', true);
-  select * into v_e from public.entnahmen where id = v_kauf;
-  return next is(array[v_e.storniert_von::text, (v_e.storniert_am is not null)::text], array[e.person_id::text, 'true'],
-    'und storniert sie im Fenster');
-  return next ok(not exists (select 1 from public.protokoll where tabelle = 'entnahmen' and zeile_id = v_kauf),
-    'Was ein Elternteil für sein Kind tut, steht nicht im Protokoll');
-
-  perform tests.act_as(e.auth_id);
+  perform tests.act_as(z.auth_id);
+  return next is((select count(*)::integer from public.entnahmen), 0, 'Wer für sie zahlt, liest ihre Entnahmen nicht');
+  return next throws_ok(format('select public.entnahme_stornieren(%L)', v_kauf), '42501',
+    'Du kannst nur eigene Buchungen zurückgeben.', 'und storniert sie nicht');
   return next throws_ok(format('select public.entnahme_buchen(%L)', v_id), '42501', 'Das geht nur für Mitglieder.',
-    'Ohne Umschalter bucht der Elternteil ohne Mitgliedschaft nicht für sich');
+    'Ohne Mitgliedschaft bucht er auch nicht für sich');
   perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(e.auth_id, x.person_id::text);
-  return next throws_ok(format('select public.entnahme_buchen(%L)', v_id), '42501', null, 'Für eine fremde Person abgewiesen');
-  perform set_config('role', 'postgres', true);
-
-  v_kauf := tests.entnahme(k.person_id, v_id);
   perform tests.act_as(x.auth_id);
   return next throws_ok(format('select public.entnahme_stornieren(%L)', v_kauf), '42501',
     'Du kannst nur eigene Buchungen zurückgeben.', 'Eine fremde Person storniert sie nicht');
   perform set_config('role', 'postgres', true);
-end; $f$;
-
-create or replace function tests.test_kind_ohne_erlaubnis()
-returns setof text language plpgsql as $f$
-declare e record; k record; v_id uuid := tests.getraenk(); v_kauf uuid;
-begin
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
-  perform tests.setze('minderjaehrige.erlaubt', '["plaetze_buchen"]'::jsonb);
-  v_kauf := tests.entnahme(k.person_id, v_id);
 
   perform tests.act_as(k.auth_id);
-  return next throws_ok(format('select public.entnahme_buchen(%L)', v_id), '42501', 'Getränke bucht für dich dein Elternteil.',
-    'Ein Kind ohne die Erlaubnis getraenke bucht nicht selbst');
-  return next throws_ok(format('select public.entnahme_stornieren(%L)', v_kauf), '42501', 'Getränke bucht für dich dein Elternteil.',
-    'und storniert nicht selbst');
-  return next is((select stornierbar_bis from public.meine_entnahmen() m where m.id = v_kauf), null,
-    'meine_entnahmen zeigt dem Kind kein stornierbar_bis');
+  perform public.entnahme_stornieren(v_kauf);
   perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  return next lives_ok(format('select public.entnahme_buchen(%L)', v_id), 'Sein Elternteil bucht trotzdem für es');
-  return next lives_ok(format('select public.entnahme_stornieren(%L)', v_kauf), 'und storniert');
-  return next isnt((select stornierbar_bis from public.meine_entnahmen() m where m.storniert_am is null limit 1), null,
-    'dem Elternteil zeigt meine_entnahmen stornierbar_bis');
-  perform set_config('role', 'postgres', true);
-
-  perform tests.setze('minderjaehrige.erlaubt', '["plaetze_buchen", "getraenke"]'::jsonb);
-  perform tests.act_as(k.auth_id);
-  return next lives_ok(format('select public.entnahme_buchen(%L)', v_id), 'Mit der Erlaubnis bucht das Kind selbst');
-  perform set_config('role', 'postgres', true);
+  select * into v_e from public.entnahmen where id = v_kauf;
+  return next is(array[v_e.storniert_von::text, (v_e.storniert_am is not null)::text], array[k.person_id::text, 'true'],
+    'Die Person storniert im Fenster selbst');
+  return next ok(not exists (select 1 from public.protokoll where tabelle = 'entnahmen' and zeile_id = v_kauf),
+    'Was eine Person für sich tut, steht nicht im Protokoll');
 end; $f$;
 
 /** Theke und Verwaltung buchen auf eine andere Person (Pflichtpunkt 5; alt/02, alt/32). */
 create or replace function tests.test_buchen_fuer()
 returns setof text language plpgsql as $f$
-declare n record; adm record; a record; k record; aus record; ges record; ohne record; eltern record; kind record;
+declare n record; adm record; a record; k record; aus record; ges record; ohne record; oz record;
         v_theke uuid := tests.theke(); v_id uuid := tests.getraenk(null, 250); v_kauf uuid; v_e public.entnahmen;
 begin
   select * into n from tests.person('Neu') limit 1;
@@ -237,8 +207,7 @@ begin
   select * into ges from tests.person('Gesperrt') limit 1;
   update public.personen set gesperrt_am = now() where id = ges.person_id;
   select * into ohne from tests.person('Ohne', null, false, false) limit 1;
-  select * into eltern from tests.person('Elternteil', null, true, false) limit 1;
-  select * into kind from tests.kind(eltern.person_id) limit 1;
+  select * into oz from tests.person('Zugangslos', null, false) limit 1;
 
   perform tests.act_as(v_theke);
   v_kauf := public.entnahme_buchen_fuer(n.person_id, v_id, 2);
@@ -260,8 +229,8 @@ begin
     'Quelle theke: eingetragen_von bleibt leer, auch wenn die Anmeldung eine Person hat');
 
   perform tests.act_as(v_theke);
-  return next lives_ok(format('select public.entnahme_buchen_fuer(%L, %L)', kind.person_id, v_id),
-    'Die Theke bucht auf ein Kind ohne eigenen Zugang');
+  return next lives_ok(format('select public.entnahme_buchen_fuer(%L, %L)', oz.person_id, v_id),
+    'Die Theke bucht auf ein Mitglied ohne eigenen Zugang');
   return next lives_ok(format('select public.entnahme_buchen_fuer(%L, %L)', k.person_id, v_id),
     'Bis zum Austritt zu einem künftigen Tag bucht die Theke für die Person');
   return next throws_ok(format('select public.entnahme_buchen_fuer(%L, %L)', aus.person_id, v_id),
@@ -495,21 +464,18 @@ end; $f$;
 
 create or replace function tests.test_entnahmen_protokoll()
 returns setof text language plpgsql as $f$
-declare a record; adm record; ak record; v_id uuid := tests.getraenk('T-Spezi', 220); v_nach uuid; v_eigen uuid; v_kind uuid;
+declare a record; adm record; v_id uuid := tests.getraenk('T-Spezi', 220); v_nach uuid; v_eigen uuid;
         v_fremd uuid; v_p public.protokoll;
 begin
   select * into a from tests.person() limit 1;
   select * into adm from tests.person('Admin', 'vorstand') limit 1;
-  select * into ak from tests.kind(adm.person_id) limit 1;
   v_fremd := tests.entnahme(a.person_id, v_id, now() - interval '1 day', 2);
 
   perform tests.act_as(adm.auth_id);
   v_nach := public.entnahme_buchen_fuer(a.person_id, v_id, 3);
   v_eigen := public.entnahme_buchen_fuer(adm.person_id, v_id, 1);
-  v_kind := public.entnahme_buchen_fuer(ak.person_id, v_id, 1);
   perform public.entnahme_stornieren(v_fremd, 'Falsches Mitglied');
   perform public.entnahme_stornieren(v_eigen);
-  perform public.entnahme_stornieren(v_kind);
   perform set_config('role', 'postgres', true);
 
   select * into v_p from public.protokoll where tabelle = 'entnahmen' and zeile_id = v_nach;
@@ -520,10 +486,10 @@ begin
   return next is(array[v_p.ereignis, v_p.betrifft_id::text, v_p.kennung ->> 'menge', v_p.kennung ->> 'grund'],
     array['entnahme_storniert', a.person_id::text, '2', 'Falsches Mitglied'],
     'Das Storno einer fremden Entnahme auch, mit Grund');
-  return next is((select count(*)::integer from public.protokoll where tabelle = 'entnahmen' and zeile_id in (v_eigen, v_kind)), 0,
-    'Was die Verwaltung für sich oder ihr Kind bucht oder storniert, nicht');
+  return next is((select count(*)::integer from public.protokoll where tabelle = 'entnahmen' and zeile_id = v_eigen), 0,
+    'Was die Verwaltung für sich bucht oder storniert, nicht');
   return next is((select count(*)::integer from public.protokoll where tabelle = 'entnahmen'
-                    and betrifft_id in (a.person_id, adm.person_id, ak.person_id)), 2, 'Sonst nichts');
+                    and betrifft_id in (a.person_id, adm.person_id)), 2, 'Sonst nichts');
 end; $f$;
 
 -- ---------------------------------------------------------------------------
@@ -532,15 +498,12 @@ end; $f$;
 
 create or replace function tests.test_meine_entnahmen()
 returns setof text language plpgsql as $f$
-declare a record; b record; e record; k record; v_bier uuid := tests.getraenk('T-Bier', 200); v_wasser uuid := tests.getraenk('T-Wasser', 150);
+declare a record; b record; v_bier uuid := tests.getraenk('T-Bier', 200); v_wasser uuid := tests.getraenk('T-Wasser', 150);
         v_storno uuid; v_alt uuid; v_zeilen text[]; v_r record; v_vor date := tests.monat_vor(3);
 begin
   select * into a from tests.person() limit 1;
   select * into b from tests.person() limit 1;
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
   v_alt := tests.entnahme(a.person_id, v_bier, tests.mitte(v_vor), 4);
-  perform tests.entnahme(k.person_id, v_wasser, now(), 2);
 
   perform tests.act_as(a.auth_id);
   perform public.entnahme_buchen(v_bier, 2);
@@ -581,19 +544,6 @@ begin
   return next is((select count(*)::integer from public.entnahmen where person_id = b.person_id), 0,
     'Ein Mitglied liest die Entnahmen eines anderen nicht');
   return next is((select count(*)::integer from public.entnahmen), 5, 'nur seine eigenen');
-  perform set_config('role', 'postgres', true);
-
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  select array_agg(m.getraenk_name || ' ' || m.menge) into v_zeilen from public.meine_entnahmen() m;
-  return next is(v_zeilen, array['T-Wasser 2'], 'Der Elternteil sieht über den Umschalter die seines Kindes');
-  return next is((select count(*)::integer from public.entnahmen), 1, 'und liest dessen Zeilen');
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(e.auth_id);
-  return next is((select count(*)::integer from public.entnahmen), 0, 'ohne Umschalter nicht');
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(e.auth_id, a.person_id::text);
-  return next throws_ok('select * from public.meine_entnahmen()', '42501', null, 'Für eine fremde Person abgewiesen');
-  return next throws_ok('select * from public.meine_getraenke_summe()', '42501', null, 'die Summe auch');
   perform set_config('role', 'postgres', true);
 
   perform tests.act_as_anon();

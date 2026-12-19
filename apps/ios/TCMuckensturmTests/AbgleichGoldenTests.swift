@@ -30,16 +30,6 @@ final class AbgleichGoldenTests: XCTestCase {
         }
     }
 
-    /// Y-c: die Marke einer Veranstaltung der Vertretenen (eventFuerText).
-    func testEventFuerText() throws {
-        for f in try faelle("eventFuerText") {
-            let fuer = try XCTUnwrap(f.input["fuer"] as? [[String: Any]], f.name).map {
-                (vorname: $0["vorname"] as? String ?? "", stand: $0["stand"] as? String)
-            }
-            XCTAssertEqual(Startseite.eventNamen(fuer), f.output as? String, f.name)
-        }
-    }
-
     /// Y-b: die Zeile "SEPA-Lastschrift" der eigenen Abrechnung (mandatZeile); haelt zugleich
     /// die Tabelle der Mandatsstaende (KontoLogik.mandatsstand) fest.
     func testMandatZeile() throws {

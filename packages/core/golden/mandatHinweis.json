@@ -474,7 +474,7 @@
     }
   },
   {
-    "name": "Elternteil im Konto des Kindes, ohne Mandat",
+    "name": "Abrechnung einer anderen Person, ohne Mandat",
     "input": {
       "ich": {
         "id": "00000000-0000-4000-a000-000000000007",
@@ -505,7 +505,7 @@
     }
   },
   {
-    "name": "Elternteil im Konto des Kindes, mit Mandat",
+    "name": "Abrechnung einer anderen Person, mit Mandat",
     "input": {
       "ich": {
         "id": "00000000-0000-4000-a000-000000000007",
@@ -533,7 +533,7 @@
     "output": null
   },
   {
-    "name": "Elternteil im Konto des Kindes, ein anderer zahlt ohne Mandat",
+    "name": "Abrechnung einer anderen Person, ein anderer zahlt ohne Mandat",
     "input": {
       "ich": {
         "id": "00000000-0000-4000-a000-000000000007",
@@ -564,7 +564,7 @@
     }
   },
   {
-    "name": "Elternteil im Konto des Kindes, ein anderer zahlt mit Mandat",
+    "name": "Abrechnung einer anderen Person, ein anderer zahlt mit Mandat",
     "input": {
       "ich": {
         "id": "00000000-0000-4000-a000-000000000007",
@@ -592,7 +592,7 @@
     "output": null
   },
   {
-    "name": "Kind ohne Zahler, Konto Familie",
+    "name": "Abrechnung einer anderen Person, die selbst zahlt",
     "input": {
       "ich": {
         "id": "00000000-0000-4000-a000-000000000007",

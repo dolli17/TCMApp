@@ -3,7 +3,7 @@
  *
  * Wie App/StartLogik.swift der iOS-App: ohne Sitzung zur Anmeldung; mit
  * Sitzung entscheidet ich(). Hat das Konto keinen Zugang (keine Person,
- * geloescht, gesperrt, pausiert), geht es auf "Kein Zugang" statt auf leere
+ * geloescht, gesperrt), geht es auf "Kein Zugang" statt auf leere
  * Seiten (B22); ist das Onboarding offen, aufs Onboarding; sonst in die Tabs.
  * Wer angemeldet, aber kein Mitglied ist, kommt in die Tabs und sieht in
  * Buchen und Getraenke einen Leerzustand mit dem Weg zum Antrag. Als reine

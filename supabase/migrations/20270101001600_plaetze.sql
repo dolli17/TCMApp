@@ -21,8 +21,7 @@
 --   Lesen         plaetze_aktiv, belegungsarten_aktiv (Mitglieder)
 --   Ersetzt       private.protokollieren per create or replace: Der Modus
 --                 fremd_oder_sperre liest die Sorte aus der Spalte sorte
---                 und zählt, was ein Elternteil für sein Kind tut, als
---                 "für sich" (Spezifikation 5.3).
+--                 (Spezifikation 5.3).
 --
 -- Erweiterungsstelle für 20270101001700_buchungen.sql:
 --   private.gastgebuehr_abgleichen  hier ohne Wirkung. belegung_stornieren
@@ -219,7 +218,7 @@ create table public.belegungen (
 comment on table public.belegungen is
   'Buchungen und Sperrungen in einer Tabelle; ein Serientermin ist eine Sperrung mit serie_id. Storniert heißt storniert_am gesetzt, es gibt keinen Stand. Schreiben nur über RPCs.';
 comment on column public.belegungen.person_id is 'Der Bucher; leer bei einer Sperrung.';
-comment on column public.belegungen.angelegt_von is 'Die handelnde Person; bei einem Elternteil für sein Kind der Elternteil.';
+comment on column public.belegungen.angelegt_von is 'Die handelnde Person.';
 comment on column public.belegungen.storno_grund is 'Nur über RPCs lesbar, nicht als Spalte für authenticated.';
 comment on column public.belegungen.gastgebuehr_am is
   'Wann der Lauf private.gastgebuehren_erzeugen die Gastgebühren dieser Buchung erzeugt hat, auch ohne Gäste. Leer: noch nicht. Nicht für authenticated lesbar.';
@@ -344,10 +343,9 @@ revoke execute on function private.einstellung_uhrzeit(text, time) from public, 
 -- ---------------------------------------------------------------------------
 -- 5.3 Protokoll: Modus fremd_oder_sperre für belegungen
 --
--- Wie in 20270101000100_grundlagen.sql, zwei Änderungen im Modus
+-- Wie in 20270101000100_grundlagen.sql, mit einer Änderung im Modus
 -- fremd_oder_sperre, den nur belegungen nutzt: Die Sorte steht in der Spalte
--- sorte, und was ein Elternteil für sein Kind tut, steht nicht im Protokoll
--- (Spezifikation 5.3).
+-- sorte (Spezifikation 5.3).
 -- ---------------------------------------------------------------------------
 create or replace function private.protokollieren()
 returns trigger
@@ -392,9 +390,6 @@ begin
         return null;
       end if;
     elsif v_person = v_ich
-       -- Paket 5: Was ein Elternteil für sein Kind tut, gehört zu "für sich".
-       or (v_modus = 'fremd_oder_sperre' and v_person is not null
-           and private.darf_handeln_fuer(v_person))
        or not exists (select 1 from public.rollen r where r.person_id = v_ich) then
       return null;
     end if;
@@ -513,7 +508,7 @@ end;
 $$;
 
 /**
- * Sieht die betroffene Person die Belegung? Grundlage der Policies auf
+ * Sieht die handelnde Person die Belegung? Grundlage der Policies auf
  * belegungen und mitspieler (Spezifikation 2.8): Die Platzverwaltung sieht
  * alle, Mitglieder was vor weniger als 7 Tagen endete oder wo sie Bucher oder
  * Mitspieler sind. Bisher private.buchung_sichtbar.
@@ -530,10 +525,10 @@ as $$
             select 1 from public.belegungen b
             where b.id = p_belegung
               and (upper(b.zeit) > now() - interval '7 days'
-                   or b.person_id = private.betroffene_person()
+                   or b.person_id = private.handelnde_person()
                    or exists (select 1 from public.mitspieler m
                                where m.belegung_id = b.id
-                                 and m.person_id = private.betroffene_person()))));
+                                 and m.person_id = private.handelnde_person()))));
 $$;
 
 /** „DD.MM.YYYY um HH:MI Uhr auf <Platz>“ in Europe/Berlin. Bisher booking_label. */
@@ -590,7 +585,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_ich   uuid := private.betroffene_person();
+  v_ich   uuid := private.handelnde_person();
   v_id    uuid;
   v_platz text;
 begin
@@ -763,9 +758,8 @@ create trigger belegungen_suchfilter_leeren
   for each row execute function private.suchfilter_leeren();
 
 /**
- * DIE EINE STELLE für Benachrichtigungen zu Belegungen. Empfänger sind die
- * Person und ihr Vertreter, betrifft ist die Person; wer selbst handelt,
- * bekommt nichts.
+ * DIE EINE STELLE für Benachrichtigungen zu Belegungen. Empfänger ist die
+ * Person; wer selbst handelt, bekommt nichts.
  *
  * Wie bisher heben sich noch nicht verschickte Gegenstücke auf: Wer
  * eingetragen und gleich wieder ausgetragen wird (oder umgekehrt), bekommt
@@ -781,36 +775,31 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_ich        uuid := private.handelnde_person();
-  v_gegen      text := case p_art when 'buchung_eingetragen' then 'buchung_ausgetragen'
-                              when 'buchung_ausgetragen' then 'buchung_eingetragen' end;
-  v_empfaenger uuid;
-  v_id         uuid;
+  v_gegen text := case p_art when 'buchung_eingetragen' then 'buchung_ausgetragen'
+                         when 'buchung_ausgetragen' then 'buchung_eingetragen' end;
+  v_id    uuid;
 begin
-  if p_person is null then
+  if p_person is null or p_person is not distinct from private.handelnde_person() then
     return;
   end if;
 
-  for v_empfaenger in
-    select distinct e from unnest(array[p_person, private.vertreter_von(p_person)]) e
-    where e is not null and e is distinct from v_ich
-  loop
-    if v_gegen is not null then
-      delete from public.benachrichtigungen n
-       where n.belegung_id = p_belegung and n.empfaenger_id = v_empfaenger and n.art = v_gegen
-         and n.gemailt_am is null and n.gepusht_am is null and n.gelesen_am is null;
-      if found then
-        continue;
-      end if;
-      continue when exists (
-        select 1 from public.benachrichtigungen n
-         where n.belegung_id = p_belegung and n.empfaenger_id = v_empfaenger and n.art = p_art
-           and n.gemailt_am is null and n.gepusht_am is null and n.gelesen_am is null);
+  if v_gegen is not null then
+    delete from public.benachrichtigungen n
+     where n.belegung_id = p_belegung and n.empfaenger_id = p_person and n.art = v_gegen
+       and n.gemailt_am is null and n.gepusht_am is null and n.gelesen_am is null;
+    if found then
+      return;
     end if;
+    if exists (
+      select 1 from public.benachrichtigungen n
+       where n.belegung_id = p_belegung and n.empfaenger_id = p_person and n.art = p_art
+         and n.gemailt_am is null and n.gepusht_am is null and n.gelesen_am is null) then
+      return;
+    end if;
+  end if;
 
-    v_id := private.benachrichtigen(v_empfaenger, p_person, p_art, p_titel, p_text);
-    update public.benachrichtigungen set belegung_id = p_belegung where id = v_id;
-  end loop;
+  v_id := private.benachrichtigen(p_person, p_person, p_art, p_titel, p_text);
+  update public.benachrichtigungen set belegung_id = p_belegung where id = v_id;
 end;
 $$;
 
@@ -833,8 +822,8 @@ $$;
 /**
  * DIE EINE STELLE für ein Storno. Setzt storniert_*, beendet die Suche,
  * gleicht die Gastgebühr ab und meldet einer Buchung buchung_storniert an
- * Bucher und Mitspieler, außer an die betroffene Person des Aufrufs und an
- * p_ohne. Ohne p_text meldet sie nichts; das Verdrängen meldet selbst. Bei
+ * Bucher und Mitspieler, außer an die handelnde Person (belegung_melden) und
+ * an p_ohne. Ohne p_text meldet sie nichts; das Verdrängen meldet selbst. Bei
  * einer Sperrung meldet sie nie. Eine schon stornierte Belegung bleibt, wie
  * sie ist.
  */
@@ -848,7 +837,6 @@ set search_path = ''
 as $$
 declare
   v_b      public.belegungen;
-  v_betr   uuid := private.betroffene_person();
   v_person uuid;
 begin
   select * into v_b from public.belegungen where id = p_id for update;
@@ -871,7 +859,7 @@ begin
       union
       select m.person_id from public.mitspieler m where m.belegung_id = p_id and m.person_id is not null
     loop
-      continue when v_person is not distinct from v_betr or v_person is not distinct from p_ohne;
+      continue when v_person is not distinct from p_ohne;
       perform private.belegung_melden(p_id, v_person, 'buchung_storniert', 'Eine Buchung wurde storniert', p_text);
     end loop;
   end if;

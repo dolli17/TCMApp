@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { antragAkteLesen, translateDbError } from "@tcm/core";
+import { antragAkteLesen, istOffenerAntrag, translateDbError } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { AntragsAkte } from "@/components/AntragsAkte";
 import { ladeBeitragsarten } from "@/lib/beitragsarten";
@@ -19,8 +19,8 @@ const ALT: Record<string, Filter> = { neu: "offen", aufgenommen: "erledigt", abg
 
 /**
  * Die Aufnahmeanträge (Board VwAntraege): Liste, Antrag und Entscheidung
- * nebeneinander. Ein Antrag kann mehrere Personen enthalten (Familie);
- * entschieden wird je Person. Das öffentliche Formular steht unter /antrag.
+ * nebeneinander. Ein Antrag gilt für genau eine Person (TCM-128). Das
+ * öffentliche Formular steht unter /antrag.
  */
 export default async function AntraegeSeite({ searchParams }: { searchParams: Promise<{ filter?: string; antrag?: string }> }) {
   const { filter, antrag: gewaehlt } = await searchParams;
@@ -48,7 +48,7 @@ export default async function AntraegeSeite({ searchParams }: { searchParams: Pr
     erledigt: erledigtRes.data?.length ?? 0,
     spam: spamRes.data?.length ?? 0,
   };
-  const offenePersonen = (offenRes.data ?? []).reduce((s, a) => s + a.offene, 0);
+  const offeneAntraege = (offenRes.data ?? []).filter(istOffenerAntrag).length;
 
   const auswahl = antraege.find((a) => a.antrag_id === gewaehlt) ?? antraege[0] ?? null;
   const akteRes = auswahl ? await supabase.rpc("antrag_akte", { p_antrag_id: auswahl.antrag_id }) : null;
@@ -61,11 +61,11 @@ export default async function AntraegeSeite({ searchParams }: { searchParams: Pr
         <div>
           <div className="titelzeile"><h1 className="pagetitle">Anträge</h1></div>
           <p className="unterzeile">
-            {offenePersonen === 0
+            {offeneAntraege === 0
               ? "Gerade wartet kein Antrag"
-              : offenePersonen === 1
+              : offeneAntraege === 1
                 ? "1 Mensch möchte Mitglied werden"
-                : `${offenePersonen} Menschen möchten Mitglied werden`}
+                : `${offeneAntraege} Menschen möchten Mitglied werden`}
           </p>
         </div>
         <div className="kopf-aktionen">

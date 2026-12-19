@@ -1,12 +1,4 @@
 {
-  "personen": [
-    {
-      "id": "00000000-0000-4000-a000-000000000012",
-      "vorname": "Nora",
-      "nachname": "Neu",
-      "onboarding_offen": true
-    }
-  ],
   "schritte": [
     {
       "pflicht": true,
@@ -51,7 +43,6 @@
   ],
   "person_id": "00000000-0000-4000-a000-000000000012",
   "push_geraet": false,
-  "minderjaehrig": false,
   "mandat_vorschau": {
     "inhaber": "Nora Neu",
     "moeglich": true,

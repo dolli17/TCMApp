@@ -18,10 +18,8 @@
   "hat_zugang": true,
   "geburtsdatum": "1982-04-05",
   "notfall_name": null,
-  "minderjaehrig": false,
   "mitgliedschaft": null,
   "notfall_telefon": null,
   "notfall_beziehung": null,
-  "staatsangehoerigkeit": null,
-  "zugang_pausiert_am": null
+  "staatsangehoerigkeit": null
 }

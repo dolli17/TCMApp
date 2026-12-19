@@ -24,7 +24,7 @@ import "./bewegung.css";
 import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { headers } from "next/headers";
-import { ROLLEN, hatPlatzRechte } from "@tcm/core";
+import { ROLLEN, hatPlatzRechte, istOffenerAntrag } from "@tcm/core";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { ANMELDESEITEN, OHNE_RAHMEN, PFAD_KOPF } from "@/lib/pfad";
 import { NONCE_KOPF } from "@/lib/sicherheit";
@@ -96,7 +96,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   if (admin && mitRahmen) {
     const supabase = await createServerSupabase();
     const { data } = await supabase.rpc("antraege_uebersicht", { p_filter: "offen" });
-    offeneAntraege = (data ?? []).filter((a) => a.offene > 0 && !a.spam).length;
+    offeneAntraege = (data ?? []).filter(istOffenerAntrag).length;
   }
   const plaetzeUnter = [
     { href: "/admin/plaetze", label: "Belegung" },

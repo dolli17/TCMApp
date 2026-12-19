@@ -32,12 +32,14 @@ begin
   select * into a from tests.person('Admin', 'vorstand') limit 1;
   select count(*)::integer into v_verborgen from public.einstellungen where nur_verwaltung;
 
-  return next ok(v_verborgen >= 15, 'Die Schlüssel zu SEPA, Einzug, Antrag, Konto und Protokoll sind der Verwaltung vorbehalten');
+  return next ok(v_verborgen >= 14, 'Die Schlüssel zu SEPA, Einzug, Antrag, Konto und Protokoll sind der Verwaltung vorbehalten');
   return next is((select count(*)::integer from public.einstellungen
                    where nur_verwaltung <> (schluessel ~ '^(sepa|einzug|antrag|konto|protokoll)\.')), 0,
     'genau diese');
   return next throws_ok($$insert into public.einstellungen (schluessel, wert, art, bezeichnung) values ('sepa.neu', '""', 'text', 'Neu')$$,
     '23514', null, 'Ein neuer Schlüssel dieser Bereiche ohne nur_verwaltung geht nicht');
+  return next throws_ok($$insert into public.einstellungen (schluessel, wert, art, bezeichnung) values ('test.liste', '[]', 'liste', 'Liste')$$,
+    '23514', null, 'Die Art liste gibt es nicht mehr');
 
   perform tests.act_as(m.auth_id);
   return next is((select count(*)::integer from public.einstellungen where schluessel = 'sepa.glaeubiger_iban'), 0,
@@ -92,21 +94,18 @@ returns setof text language plpgsql as $f$
 declare a record; v_anzahl integer; v_e public.einstellungen; v_protokoll bigint;
 begin
   select * into a from tests.person('Admin', 'app_admin') limit 1;
-
   perform tests.act_as(a.auth_id);
   v_anzahl := public.einstellungen_setzen(jsonb_build_object(
     'buchung.raster_minuten', 60, 'buchung.oeffnung', '07:30', 'einzug.automatisch', false,
-    'sepa.glaeubiger_name', 'TC Muckensturm', 'minderjaehrige.erlaubt', jsonb_build_array('getraenke', 'plaetze_buchen', 'getraenke')));
+    'sepa.glaeubiger_name', 'TC Muckensturm'));
   perform set_config('role', 'postgres', true);
-  return next is(v_anzahl, 5, 'Fünf Werte, fünf geänderte Zeilen');
+  return next is(v_anzahl, 4, 'Vier Werte, vier geänderte Zeilen');
   select * into v_e from public.einstellungen where schluessel = 'buchung.raster_minuten';
   return next is(array[v_e.wert::text, v_e.geaendert_von::text], array['60', a.person_id::text],
     'Ganzzahl gespeichert, mit dem Urheber');
   return next is((select wert from public.einstellungen where schluessel = 'buchung.oeffnung'), '"07:30"'::jsonb, 'Uhrzeit');
   return next is((select wert from public.einstellungen where schluessel = 'einzug.automatisch'), 'false'::jsonb, 'Wahrheitswert');
   return next is((select wert from public.einstellungen where schluessel = 'sepa.glaeubiger_name'), '"TC Muckensturm"'::jsonb, 'Text');
-  return next is((select wert from public.einstellungen where schluessel = 'minderjaehrige.erlaubt'),
-    '["getraenke", "plaetze_buchen"]'::jsonb, 'Liste, jeder Eintrag einmal');
 
   select count(*) into v_protokoll from public.protokoll
    where tabelle = 'einstellungen' and kennung ->> 'schluessel' = 'buchung.raster_minuten';
@@ -166,10 +165,6 @@ begin
     '„1.2.2027“ ist kein gültiger Wert für Testdatum.', '2. Datum nur als JJJJ-MM-TT');
   return next tests.setzen_wirft(a.auth_id, '{"test.dezimal": "1,5"}',
     '„1,5“ ist kein gültiger Wert für Testzahl.', '2. Dezimalzahl als Text');
-  return next tests.setzen_wirft(a.auth_id, '{"minderjaehrige.erlaubt": "getraenke"}',
-    '„getraenke“ ist kein gültiger Wert für Was Minderjährige selbst dürfen.', '2. Liste als Text');
-  return next tests.setzen_wirft(a.auth_id, '{"minderjaehrige.erlaubt": [1]}',
-    '„[1]“ ist kein gültiger Wert für Was Minderjährige selbst dürfen.', '2. Liste mit Zahl');
   return next tests.setzen_wirft(a.auth_id, jsonb_build_object('sepa.glaeubiger_name', repeat('x', 201)),
     'Name des Gläubigers darf höchstens 200 Zeichen lang sein.', '2. Text höchstens 200 Zeichen');
   -- 3. Grenzen
@@ -190,8 +185,6 @@ begin
     'Die IBAN des Vereins ist ungültig.', '4. IBAN');
   return next tests.setzen_wirft(a.auth_id, '{"sepa.pain_version": "pain.001.001.03"}',
     '„pain.001.001.03“ ist kein gültiger Wert für Format der Bankdatei.', '4. Fassung der Bankdatei');
-  return next tests.setzen_wirft(a.auth_id, '{"minderjaehrige.erlaubt": ["getraenke", "bank"]}',
-    '„bank“ ist kein gültiger Wert für Was Minderjährige selbst dürfen.', '4. nur Plätze, Getränke, Veranstaltungen');
   -- 5. gemeinsam
   return next tests.setzen_wirft(a.auth_id, '{"buchung.oeffnung": "21:00"}',
     'Die Öffnung muss vor dem Schluss liegen.', '5. Öffnung gleich Schluss');

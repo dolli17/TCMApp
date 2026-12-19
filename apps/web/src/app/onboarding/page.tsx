@@ -6,11 +6,9 @@ import {
   onboardingSchritte,
   translateDbError,
   type OnboardingSchrittKey,
-  wartetAufElternteil,
 } from "@tcm/core";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { OnboardingAssistent, type OnboardingDaten } from "@/components/OnboardingAssistent";
-import { OnboardingWartet } from "@/components/OnboardingWartet";
 import { NACH_ABSCHLUSS } from "@/lib/onboarding";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
@@ -65,19 +63,6 @@ export default async function OnboardingSeite({
   const alle = onboardingSchritte(onboarding);
   const passwort = alle.find((s) => s.schluessel === "passwort");
 
-  // Ein Kind mit offenem Onboarding (TCM-111): kein Formular, das die
-  // Datenbank abweist, sondern ein Hinweis, dass sein Elternteil das Konto
-  // einrichtet. minderjaehrige.erlaubt kann es noch nicht lesen, daher die
-  // leere Liste wie in den Apps (wartetAufElternteil, TCM-116).
-  if (wartetAufElternteil(onboarding, angemeldet.ich.person.id, [])) {
-    // Das Passwort setzt das Kind selbst, das verlangt kein Recht.
-    if (passwort?.pflicht && !passwort.erledigt) redirect("/passwort-setzen");
-    // Der Hinweis steht nur unter /onboarding ohne Schritt. „Noch einmal
-    // prüfen“ lädt dieselbe Adresse neu; stünde dort ?schritt=tennis, führte
-    // das nach dem Abschluss in diesen Schritt statt in die App.
-    if (gewuenscht !== undefined) redirect("/onboarding");
-    return <OnboardingWartet />;
-  }
   // Das Passwort ist mit dem Einladungslink erledigt und kein eigener Schritt hier.
   const schritte = alle.filter((s) => s.schluessel !== "passwort");
   const nachher = (key: string) => (NACH_ABSCHLUSS as readonly string[]).includes(key);

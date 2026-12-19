@@ -31,7 +31,7 @@ export interface Posten {
   angelegt_am: string;
   /** Immer als Mail, auch ohne Einwilligung (benachrichtigungsarten.pflichtmail) */
   pflichtmail: boolean;
-  /** Gesetzt, wenn die Mail an den Vertreter geht und eine andere Person betrifft */
+  /** Gesetzt, wenn die Nachricht eine andere Person betrifft (etwa an die Verwaltung) */
   betrifft_name: string | null;
   /** Der Vorname dazu; davor im Titel, wenn gesetzt */
   betrifft_vorname: string | null;

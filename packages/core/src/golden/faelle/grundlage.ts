@@ -1,5 +1,5 @@
 /**
- * Golden Files, Bereich grundlage: Grundlage (errors.test.ts, zugang.test.ts, weiterleitung.test.ts, ich.test.ts). Paket 0.
+ * Golden Files, Bereich grundlage: Grundlage (errors.test.ts, zugang.test.ts, weiterleitung.test.ts). Paket 0.
  */
 
 import { type GoldenEingabe } from "../hilfen";
@@ -16,7 +16,6 @@ const translateDbErrorFaelle: GoldenEingabe[] = [
     details: "Key (person_id)=(…) conflicts with mitgliedschaften_ohne_ueberschneidung",
   }),
   fehler("nuLiga-ID", { message: "personen_nuliga_id_key" }),
-  fehler("Vertretung schon vergeben", { message: "vertretungen_eine_je_person" }),
   fehler("Doppelbelegung des Platzes am Ausschluss", {
     message: 'conflicting key value violates exclusion constraint "belegungen_keine_ueberschneidung"',
     code: "23P01",
@@ -32,8 +31,8 @@ const translateDbErrorFaelle: GoldenEingabe[] = [
     message: "Die letzte Person mit vollen Rechten kann die Rolle nicht abgeben.",
     code: "23514",
   }),
-  fehler("Handeln abgelehnt wird durchgereicht", {
-    message: "Für diese Person darfst du nicht handeln.",
+  fehler("Rechte fehlen: die Meldung wird durchgereicht", {
+    message: "Das dürfen nur Vorstand und App Admin.",
     code: "42501",
   }),
   fehler("Doppelbelegung einer Person wird durchgereicht", {
@@ -72,13 +71,15 @@ const translateDbErrorFaelle: GoldenEingabe[] = [
 ];
 
 const zugangsGrundFaelle: GoldenEingabe[] = [
-  ...["keine_person", "geloescht", "gesperrt", "pausiert", "unbekannt"].map((wert) => ({
+  ...["keine_person", "geloescht", "gesperrt", "unbekannt"].map((wert) => ({
     name: `übernimmt ${wert}`,
     input: { wert },
   })),
   // Gruende von vor dem Umbau: ohne Mitgliedschaft bleibt der Zugang.
   { name: "alter Grund archiviert", input: { wert: "archiviert" } },
   { name: "alter Grund ausgetreten", input: { wert: "ausgetreten" } },
+  // Seit TCM-128 gibt es keinen pausierten Zugang mehr.
+  { name: "alter Grund pausiert", input: { wert: "pausiert" } },
   { name: "null", input: { wert: null } },
   { name: "fehlt", input: {} },
   { name: "leer", input: { wert: "" } },
@@ -115,91 +116,8 @@ const sichererWeiterPfadFaelle: GoldenEingabe[] = [
   { name: "eigener Fallback", input: { wert: "//boese.example", fallback: "/home" } },
 ];
 
-// ich.test.ts: Eva vertritt Kai und zahlt fuer Lina, ohne sie zu vertreten.
-const umschalterPerson = (id: string, vorname: string, art: string) => ({
-  id,
-  vorname,
-  nachname: "Elternteil",
-  minderjaehrig: art !== "selbst",
-  mitglied: art !== "selbst",
-  art,
-  onboarding_offen: false,
-});
-const FAMILIE = {
-  zugang: true,
-  grund: null,
-  theke: false,
-  person: { id: "eva", vorname: "Eva", nachname: "Elternteil" },
-  rollen: [],
-  volle_rechte: false,
-  mitglied: false,
-  onboarding_offen: false,
-  braucht_mandat: true,
-  hat_mandat: true,
-  personen: [
-    umschalterPerson("eva", "Eva", "selbst"),
-    umschalterPerson("kai", "Kai", "vertretung"),
-    umschalterPerson("lina", "Lina", "zahler"),
-  ],
-};
-const THEKE = { ...FAMILIE, theke: true, person: null, braucht_mandat: false, hat_mandat: false, personen: [] };
-// beispiele/ich-zahler.json: Paul zahlt fuer Pia, vertritt sie aber nicht.
-const NUR_ZAHLER = {
-  ...FAMILIE,
-  person: { id: "paul", vorname: "Paul", nachname: "Platzwart" },
-  rollen: ["platzwart"],
-  mitglied: true,
-  personen: [
-    { ...umschalterPerson("paul", "Paul", "selbst"), nachname: "Platzwart", mitglied: true },
-    { ...umschalterPerson("pia", "Pia", "zahler"), nachname: "Platzwart", minderjaehrig: false },
-  ],
-};
-
-const umschalterFaelle: GoldenEingabe[] = [
-  { name: "eigene Person gewaehlt", input: { ich: FAMILIE, personId: "eva" } },
-  { name: "vertretene Person gewaehlt", input: { ich: FAMILIE, personId: "kai" } },
-  { name: "Zahler gewaehlt: zurueck auf die eigene Person", input: { ich: FAMILIE, personId: "lina" } },
-  { name: "unbekannte Person: zurueck auf die eigene", input: { ich: FAMILIE, personId: "fremd" } },
-  { name: "nichts gewaehlt", input: { ich: FAMILIE, personId: null } },
-  { name: "ohne Angabe", input: { ich: FAMILIE } },
-  { name: "Theke ohne Person", input: { ich: THEKE, personId: "kai" } },
-  { name: "nur Zahler: Abrechnung fuer Pia", input: { ich: NUR_ZAHLER, personId: "pia" } },
-  { name: "nur Zahler: eigene Person", input: { ich: NUR_ZAHLER, personId: "paul" } },
-];
-
-// Eva ist selbst Mitglied: dann ist sie unter "Buchen fuer" vorgewaehlt.
-const FAMILIE_MITGLIED = {
-  ...FAMILIE,
-  mitglied: true,
-  personen: [
-    { ...umschalterPerson("eva", "Eva", "selbst"), mitglied: true },
-    umschalterPerson("kai", "Kai", "vertretung"),
-    { ...umschalterPerson("mia", "Mia", "vertretung"), mitglied: false },
-    umschalterPerson("lina", "Lina", "zahler"),
-  ],
-};
-
-const buchenFuerFaelle: GoldenEingabe[] = [
-  { name: "Mitglied: Ich vorgewaehlt, Kind ohne Mitgliedschaft nicht buchbar", input: { ich: FAMILIE_MITGLIED, personId: "kai" } },
-  { name: "Elternteil ohne Mitgliedschaft: Kind vorgewaehlt", input: { ich: FAMILIE, personId: "eva" } },
-  { name: "Zahler bekommt keinen Kopf", input: { ich: FAMILIE_MITGLIED, personId: "lina" } },
-  { name: "unbekannte Person bekommt keinen Kopf", input: { ich: FAMILIE_MITGLIED, personId: "fremd" } },
-  { name: "ohne Angabe", input: { ich: FAMILIE_MITGLIED } },
-  { name: "Kind bucht", input: { ich: FAMILIE_MITGLIED, personId: "eva", bucherId: "kai", spielerIds: ["eva"] } },
-  { name: "Kind spielt mit", input: { ich: FAMILIE_MITGLIED, personId: "eva", bucherId: "fremd", spielerIds: ["fremd2", "mia"] } },
-  { name: "Kind bucht, anderes spielt: der Bucher zaehlt", input: { ich: FAMILIE_MITGLIED, personId: "eva", bucherId: "mia", spielerIds: ["kai"] } },
-  { name: "nur die eigene Person beteiligt", input: { ich: FAMILIE_MITGLIED, personId: "eva", bucherId: "eva", spielerIds: [] } },
-  { name: "Zahler-Person beteiligt zaehlt nicht", input: { ich: FAMILIE_MITGLIED, personId: "eva", bucherId: "lina", spielerIds: null } },
-  { name: "eigene Person bucht, Kind spielt mit: man handelt als man selbst", input: { ich: FAMILIE_MITGLIED, personId: "eva", bucherId: "eva", spielerIds: ["kai"] } },
-  { name: "Fremder bucht, man selbst und Kind spielen mit", input: { ich: FAMILIE_MITGLIED, personId: "eva", bucherId: "fremd", spielerIds: ["kai", "eva"] } },
-  { name: "fremde Belegung ohne Bezug", input: { ich: FAMILIE_MITGLIED, personId: "eva", bucherId: "fremd", spielerIds: ["fremd2"] } },
-  { name: "Theke ohne Person", input: { ich: THEKE, personId: "kai", bucherId: "kai" } },
-];
-
 export const faelle: Record<string, GoldenEingabe[]> = {
   translateDbError: translateDbErrorFaelle,
   zugangsGrund: zugangsGrundFaelle,
   sichererWeiterPfad: sichererWeiterPfadFaelle,
-  umschalter: umschalterFaelle,
-  buchenFuer: buchenFuerFaelle,
 };

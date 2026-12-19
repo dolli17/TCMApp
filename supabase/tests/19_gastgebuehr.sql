@@ -19,7 +19,7 @@
 --       Bankdatei): test_gastgebuehr_berichtigung, test_gastgebuehr_im_einzug,
 --       test_gastgebuehr_im_entwurf_und_in_der_datei, test_gastgebuehr_bezahlt
 --   Platzwart ändert nach Beginn nichts: test_gastgebuehr_platzwart_nach_beginn
---   Zahler: test_gastgebuehr_kind_zahlt_elternteil
+--   Zahler: test_gastgebuehr_zahlt_der_zahler
 --
 -- Übernommen aus alt/06_mitspieler_gesucht.sql (Gastgebühr),
 -- alt/05_meine_buchungen.sql (Austragen), alt/31_forderungen_doppelt.sql und
@@ -184,23 +184,23 @@ begin
     'authenticated liest gastgebuehr_am nicht');
 end; $f$;
 
-/** Pflichtpunkt 16: Bucht ein Kind mit Gast, zahlt der Elternteil. */
-create or replace function tests.test_gastgebuehr_kind_zahlt_elternteil()
+/** Pflichtpunkt 16: Bucht eine Person mit Gast, für die jemand zahlt, zahlt der Zahler. */
+create or replace function tests.test_gastgebuehr_zahlt_der_zahler()
 returns setof text language plpgsql as $f$
-declare el record; k record; v_id uuid; v_f uuid;
+declare z record; k record; v_id uuid; v_f uuid;
         x_0 uuid := tests.platz(); x_1 timestamptz := tests.slot(2, 10);
 begin
-  select * into el from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(el.person_id) limit 1;
-  perform tests.act_as_fuer(el.auth_id, k.person_id::text);
+  select * into z from tests.person('Zahler', null, true, false) limit 1;
+  select * into k from tests.kind(z.person_id, true) limit 1;
+  perform tests.act_as(k.auth_id);
   v_id := public.buchung_anlegen(x_0, x_1, 'einzel', '{}'::uuid[], array['Gast']);
   perform set_config('role', 'postgres', true);
   perform tests.spielbeginn(v_id);
   perform tests.lauf();
 
   select id into v_f from public.forderungen where belegung_id = v_id;
-  return next is((select person_id from public.forderungen where id = v_f), k.person_id, 'Die Forderung steht beim Kind');
-  return next is(private.forderung_zahler(v_f), el.person_id, 'zahlbar vom Zahler der Mitgliedschaft, dem Elternteil');
+  return next is((select person_id from public.forderungen where id = v_f), k.person_id, 'Die Forderung steht bei der Person, die gebucht hat');
+  return next is(private.forderung_zahler(v_f), z.person_id, 'zahlbar vom Zahler der Mitgliedschaft');
 end; $f$;
 
 /** Pflichtpunkt: Eine vom Vorstand stornierte Gebühr entsteht nicht neu. */

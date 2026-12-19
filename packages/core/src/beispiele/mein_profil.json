@@ -18,7 +18,6 @@
   "hat_zugang": true,
   "geburtsdatum": "1990-01-30",
   "notfall_name": null,
-  "minderjaehrig": false,
   "mitgliedschaft": {
     "ende": null,
     "beginn": "2015-04-01",
@@ -30,6 +29,5 @@
   },
   "notfall_telefon": null,
   "notfall_beziehung": null,
-  "staatsangehoerigkeit": null,
-  "zugang_pausiert_am": null
+  "staatsangehoerigkeit": null
 }

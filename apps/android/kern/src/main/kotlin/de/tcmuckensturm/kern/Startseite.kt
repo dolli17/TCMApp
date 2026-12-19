@@ -53,21 +53,6 @@ enum class TimelineKind(val wert: String) {
     GESPERRT("gesperrt"),
 }
 
-/** Wessen Termin: die Person aus dem Kreis, sie selbst oder ein Vertretener (TerminPerson in home.ts). */
-data class TerminPerson(
-    val id: String,
-    val vorname: String,
-    /** Die angemeldete Person selbst: dann steht kein Name am Termin. */
-    val selbst: Boolean,
-)
-
-/** Ein Termin aus termineImKreis: bei der ersten Person, die ihn hat; die anderen aus dem Kreis in `auch`. */
-data class KreisTermin<T>(
-    val termin: T,
-    val person: TerminPerson,
-    val auch: List<TerminPerson> = emptyList(),
-)
-
 data class TimelineSegment(
     /** Anteil vom linken Rand, 0 bis 100 */
     val left: Double,
@@ -85,51 +70,6 @@ object Startseite {
         termine
             .filter { t -> Zeit.datum(t.ende)?.isAfter(now) == true }
             .sortedBy { it.beginn }
-
-    /**
-     * Die kommenden Termine des ganzen Kreises (Teil 21, W13): der angemeldeten
-     * Person und aller, die sie vertritt. Jede Liste kommt aus einem eigenen
-     * Aufruf mit dem Kopf der Person. Ein Termin, den mehrere aus dem Kreis
-     * teilen, steht einmal da, bei der ersten Person in der Reihenfolge der
-     * Listen (die eigene zuerst); die anderen stehen in `auch`.
-     */
-    fun <T : Zeitraum> termineImKreis(
-        listen: List<Pair<TerminPerson, List<T>>>,
-        schluessel: (T) -> String,
-        now: Instant = Instant.now(),
-    ): List<KreisTermin<T>> {
-        val nachSchluessel = LinkedHashMap<String, Pair<T, TerminPerson>>()
-        val auch = HashMap<String, MutableList<TerminPerson>>()
-        for ((person, termine) in listen) {
-            for (t in upcomingBookings(termine, now)) {
-                val k = schluessel(t)
-                val schon = nachSchluessel[k]
-                if (schon == null) {
-                    nachSchluessel[k] = t to person
-                    auch[k] = mutableListOf()
-                } else {
-                    val weitere = auch.getValue(k)
-                    if (schon.second.id != person.id && weitere.none { it.id == person.id }) weitere += person
-                }
-            }
-        }
-        return nachSchluessel.map { (k, v) -> KreisTermin(v.first, v.second, auch.getValue(k).toList()) }
-            .sortedBy { it.termin.beginn }
-    }
-
-    /** Die Namen am Termin: null, wenn er nur die eigene Person betrifft. */
-    fun terminNamen(person: TerminPerson, auch: List<TerminPerson>): String? {
-        val andere = (listOf(person) + auch).filter { !it.selbst }.map { it.vorname }
-        return if (andere.isNotEmpty()) andere.joinToString(", ") else null
-    }
-
-    /**
-     * Die Marke einer Veranstaltung der Vertretenen (eventFuerText): je Person
-     * der Vorname, wer wartet mit Zusatz, in der Reihenfolge der Personen:
-     * "Kai (Warteliste), Lina" (Teil 23, Z-d; Teil 24, Y-c).
-     */
-    fun eventFuerText(fuer: List<Pair<String, String?>>): String =
-        fuer.joinToString(", ") { (vorname, stand) -> if (stand == "wartend") "$vorname (Warteliste)" else vorname }
 
     /**
      * Die Zeile ueber der Uhrzeit einer Terminkarte: "Heute · in 3 Stunden",

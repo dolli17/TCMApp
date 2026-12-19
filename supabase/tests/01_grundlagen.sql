@@ -76,12 +76,11 @@ begin
 end; $f$;
 
 /**
- * Ein Kind mit gültiger Vertretung durch p_vertreter und laufender
- * Mitgliedschaft, für die p_vertreter zahlt. Vorgabe: zehn Jahre alt, ohne
- * Zugang und ohne E-Mail-Adresse.
+ * Ein Kind mit laufender Mitgliedschaft, für die p_zahler zahlt. Vorgabe:
+ * zehn Jahre alt, ohne Zugang und ohne E-Mail-Adresse.
  */
 create or replace function tests.kind(
-  p_vertreter    uuid,
+  p_zahler       uuid,
   p_zugang       boolean default false,
   p_geburtsdatum date default null
 )
@@ -93,13 +92,11 @@ declare
   v_k    record;
 begin
   select * into v_k from tests.person('Kind', null, p_zugang, true, v_geb) limit 1;
-  update public.mitgliedschaften set zahler_id = p_vertreter where person_id = v_k.person_id;
-  insert into public.vertretungen (vertreter_id, vertretene_id, gueltig_bis)
-  values (p_vertreter, v_k.person_id, (v_geb + interval '18 years')::date);
+  update public.mitgliedschaften set zahler_id = p_zahler where person_id = v_k.person_id;
   return query select v_k.person_id, v_k.auth_id;
 end; $f$;
 
-/** Als angemeldetes Konto handeln, ohne Kopf x-tcm-person. */
+/** Als angemeldetes Konto handeln. */
 create or replace function tests.act_as(p_auth_id uuid)
 returns void
 language plpgsql as $f$
@@ -108,16 +105,6 @@ begin
   perform set_config('request.jwt.claims',
     json_build_object('sub', p_auth_id::text, 'role', 'authenticated')::text, true);
   perform set_config('role', 'authenticated', true);
-end; $f$;
-
-/** Als angemeldetes Konto für eine andere Person handeln (Kopf x-tcm-person). */
-create or replace function tests.act_as_fuer(p_auth_id uuid, p_kopf text)
-returns void
-language plpgsql as $f$
-begin
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as(p_auth_id);
-  perform set_config('request.headers', json_build_object('x-tcm-person', p_kopf)::text, true);
 end; $f$;
 
 /** Als nicht angemeldeter Besucher. */
@@ -135,15 +122,13 @@ end; $f$;
  * Hilfsfunktionen in private aus Sicht eines Kontos aufrufen, ohne ihnen
  * execute für authenticated zu geben.
  */
-create or replace function tests.als(p_auth_id uuid, p_kopf text default null)
+create or replace function tests.als(p_auth_id uuid)
 returns void
 language plpgsql as $f$
 begin
   perform set_config('request.jwt.claims',
     case when p_auth_id is not null
          then json_build_object('sub', p_auth_id::text, 'role', 'authenticated')::text end, true);
-  perform set_config('request.headers',
-    case when p_kopf is not null then json_build_object('x-tcm-person', p_kopf)::text end, true);
 end; $f$;
 
 -- ---------------------------------------------------------------------------
@@ -219,7 +204,7 @@ begin
     perform set_config('role', 'postgres', true);
     perform tests.act_as(v_konto);
 
-    foreach v_tabelle in array array['personen', 'mitgliedschaften', 'rollen', 'vertretungen',
+    foreach v_tabelle in array array['personen', 'mitgliedschaften', 'rollen',
                                      'einstellungen', 'protokoll', 'benachrichtigungen'] loop
       return next throws_ok(
         format('insert into public.%I default values', v_tabelle),
@@ -230,7 +215,6 @@ begin
                  when 'personen' then 'vorname'
                  when 'mitgliedschaften' then 'nummer'
                  when 'rollen' then 'rolle'
-                 when 'vertretungen' then 'art'
                  when 'einstellungen' then 'wert'
                  when 'protokoll' then 'tabelle'
                  else 'titel'
@@ -268,7 +252,7 @@ begin
   -- Paket 3: sieht_abrechnung_von (Policy auf forderungen) und
   -- sieht_abrechnung_der_mitgliedschaft (Policy auf beitragszuordnungen).
   return next is(v_liste,
-    'belegung_namen_sichtbar, belegung_sichtbar, betroffene_person, darf_handeln_fuer, darf_plaetze, handelnde_person, hat_volle_rechte, heute, ist_mitglied, ist_theke, '
+    'belegung_namen_sichtbar, belegung_sichtbar, darf_plaetze, handelnde_person, hat_volle_rechte, heute, ist_mitglied, ist_theke, '
     || 'sieht_abrechnung_der_mitgliedschaft, sieht_abrechnung_von',
     'authenticated ruft aus private nur, was Policies brauchen');
 end; $f$;
@@ -297,7 +281,7 @@ declare v_tabelle text;
 begin
   perform set_config('role', 'postgres', true);
   perform tests.act_as_anon();
-  foreach v_tabelle in array array['personen', 'mitgliedschaften', 'rollen', 'vertretungen',
+  foreach v_tabelle in array array['personen', 'mitgliedschaften', 'rollen',
                                    'einstellungen', 'protokoll', 'benachrichtigungen'] loop
     return next throws_ok(format('select count(*) from public.%I', v_tabelle),
       '42501', null, format('anon liest %s nicht', v_tabelle));
@@ -314,20 +298,15 @@ returns setof text language plpgsql as $f$
 declare m record; e record; n record;
 begin
   select * into m from tests.person('Mitglied') limit 1;
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
+  select * into e from tests.person('Ohne', null, true, false) limit 1;
   select * into n from tests.person('Neu') limit 1;
   update public.personen set onboarding_abgeschlossen_am = null where id = n.person_id;
 
   perform set_config('role', 'postgres', true);
 
   perform tests.act_as(m.auth_id);
-  -- Ohne Rücksicht auf die Reihenfolge: der Seed legt die Liste sortiert ab
-  -- (docs/umbau/19-web-schluss.md, Schritt 1), die Migration nicht.
-  return next is((select array_agg(x order by x) from public.einstellungen,
-                         jsonb_array_elements_text(wert) x
-                   where schluessel = 'minderjaehrige.erlaubt'),
-    array['getraenke', 'plaetze_buchen', 'veranstaltungen'],
-    'Ein Mitglied liest die Einstellungen, Startwert von minderjaehrige.erlaubt');
+  return next is((select wert from public.einstellungen where schluessel = 'buchung.raster_minuten'),
+    '30'::jsonb, 'Ein Mitglied liest die Einstellungen, Startwert von buchung.raster_minuten');
   perform set_config('role', 'postgres', true);
 
   perform set_config('role', 'postgres', true);
@@ -455,11 +434,11 @@ create or replace function tests.test_benachrichtigungen_nur_empfaenger()
 returns setof text language plpgsql as $f$
 declare e record; k record; f record; a record;
 begin
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
+  select * into e from tests.person('Empfaenger') limit 1;
+  select * into k from tests.person('Betroffen') limit 1;
   select * into f from tests.person('Fremd') limit 1;
   select * into a from tests.person('Admin', 'vorstand') limit 1;
-  perform private.benachrichtigen(e.person_id, k.person_id, 'volljaehrig_bald', 'Titel', 'Über das Kind');
+  perform private.benachrichtigen(e.person_id, k.person_id, 'kuendigung_eingegangen', 'Titel', 'Über die Person');
 
   perform set_config('role', 'postgres', true);
 
@@ -472,7 +451,7 @@ begin
 
   perform tests.act_as(k.auth_id);
   return next is((select count(*)::integer from public.benachrichtigungen), 0,
-    'Die betroffene Person sieht die Nachricht an den Elternteil nicht');
+    'Die betroffene Person sieht die Nachricht an den Empfänger nicht');
   perform set_config('role', 'postgres', true);
 
   perform set_config('role', 'postgres', true);

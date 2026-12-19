@@ -210,7 +210,7 @@ Deno.test("die Mail nimmt Gruppe, betrifft_vorname und pflichtmail aus eintraege
       eintraege: [eintrag({
         art: "buchung_storniert",
         titel: "Deine Buchung wurde storniert",
-        betrifft_name: "Kai Elternteil",
+        betrifft_name: "Kai Kramer",
         betrifft_vorname: "Kai",
       })],
     }),
@@ -224,11 +224,11 @@ Deno.test("die Mail nimmt Gruppe, betrifft_vorname und pflichtmail aus eintraege
     }),
   ]);
   const r = await rufe(router);
-  const [kind, lastschrift] = r.koerper.mails as { subject: string; html: string; text: string }[];
-  assertEquals(kind.subject, "Kai: Deine Buchung wurde storniert");
-  assertMatch(kind.text, /Hallo Eva,/);
-  assertMatch(kind.text, /Meine Buchungen: https:\/\/tcm\.test\/plan\/meine/);
-  assertMatch(kind.text, /E-Mail-Benachrichtigungen/);
+  const [fremd, lastschrift] = r.koerper.mails as { subject: string; html: string; text: string }[];
+  assertEquals(fremd.subject, "Kai: Deine Buchung wurde storniert");
+  assertMatch(fremd.text, /Hallo Eva,/);
+  assertMatch(fremd.text, /Meine Buchungen: https:\/\/tcm\.test\/plan\/meine/);
+  assertMatch(fremd.text, /E-Mail-Benachrichtigungen/);
   assertEquals(lastschrift.subject, "Lastschrift am 15.01.2027");
   assertMatch(lastschrift.text, /Konto: https:\/\/tcm\.test\/konto/);
   assertMatch(lastschrift.text, /Diese E-Mail bekommst du immer/);

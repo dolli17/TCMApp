@@ -51,7 +51,6 @@ data class MeinProfil(
     val notfallBeziehung: String? = null,
     val lk: String? = null,
     val nuligaId: String? = null,
-    val minderjaehrig: Boolean = false,
     val mitglied: Boolean = false,
     val mitgliedschaft: MeineMitgliedschaft? = null,
 ) {
@@ -116,7 +115,7 @@ object Profil {
             ort = t("ort"), land = t("land"), staatsangehoerigkeit = t("staatsangehoerigkeit"),
             notfallName = t("notfall_name"), notfallTelefon = t("notfall_telefon"),
             notfallBeziehung = t("notfall_beziehung"), lk = t("lk"), nuligaId = t("nuliga_id"),
-            minderjaehrig = Leser.wahr(o["minderjaehrig"]), mitglied = Leser.wahr(o["mitglied"]),
+            mitglied = Leser.wahr(o["mitglied"]),
             mitgliedschaft = Leser.objektOderNull(o["mitgliedschaft"])?.let(::mitgliedschaftLesen),
         )
     }

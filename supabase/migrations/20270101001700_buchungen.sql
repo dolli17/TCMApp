@@ -22,10 +22,9 @@
 --                 ersetzen sie sync_guest_charges, waive_guest_charges und
 --                 gastgebuehr_entfallen.
 --
--- Alle RPCs handeln für die betroffene Person (private.betroffene_person):
--- Ein Elternteil bucht über den Umschalter für sein Kind, Bucher ist dann das
--- Kind. Jede RPC prüft zuerst private.pruefe_mitglied(), jede ändernde sperrt
--- die Zeile der Belegung, bevor sie prüft.
+-- Alle RPCs handeln für die handelnde Person (private.handelnde_person).
+-- Jede RPC prüft zuerst private.pruefe_mitglied(), jede ändernde sperrt die
+-- Zeile der Belegung, bevor sie prüft.
 --
 -- Nicht abwärtskompatibel, gewollt (Zielbild, "Abweichung von den
 -- Projektregeln").
@@ -279,22 +278,6 @@ begin
 end;
 $$;
 
-/** Wirft, wenn eine minderjährige Person selbst bucht und das nicht darf (Teil 1, 3.4). */
-create function private.pruefe_darf_buchen()
-returns void
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-begin
-  perform private.pruefe_mitglied();
-  if not private.darf_selbst('plaetze_buchen') then
-    raise exception 'Plätze bucht für dich dein Elternteil.' using errcode = 'insufficient_privilege';
-  end if;
-end;
-$$;
-
 /**
  * Prüft neu hinzukommende Mitspieler (Spezifikation 4.1, Punkt 3): jeder
  * Mitglied, keiner doppelt. Liefert die Liste ohne leere Einträge.
@@ -366,7 +349,7 @@ begin
   end if;
   foreach v_id in array coalesce(p_personen, '{}'::uuid[]) loop
     if private.offene_buchungen(v_id) >= v_max then
-      if v_id = private.betroffene_person() then
+      if v_id = private.handelnde_person() then
         raise exception 'Du hast bereits % offene Buchungen. Mehr sind nicht möglich.', v_max
           using errcode = 'check_violation';
       end if;
@@ -448,7 +431,7 @@ $$;
 -- ---------------------------------------------------------------------------
 
 /**
- * Legt eine Buchung für die betroffene Person an. Prüfungen und Reihenfolge
+ * Legt eine Buchung für die handelnde Person an. Prüfungen und Reihenfolge
  * wie in create_booking; anders (Spezifikation 4.1): p_sucht leer gilt als
  * false, der Platz muss aktiv sein, jeder Mitspieler Mitglied und nur einmal
  * genannt, die Mengengrenze zählt die handelnde Person und gilt nicht für die
@@ -480,8 +463,8 @@ declare
   v_p          uuid;
   v_g          text;
 begin
-  perform private.pruefe_darf_buchen();
-  v_ich := private.betroffene_person();
+  perform private.pruefe_mitglied();
+  v_ich := private.handelnde_person();
 
   select * into v_art from public.belegungsarten where schluessel = p_art and aktiv;
   if not found then
@@ -596,7 +579,7 @@ declare
   v_b    public.belegungen;
   v_text text;
 begin
-  perform private.pruefe_darf_buchen();
+  perform private.pruefe_mitglied();
 
   select * into v_b from public.belegungen where id = p_id for update;
   if not found then
@@ -608,7 +591,7 @@ begin
   if v_b.storniert_am is not null then
     return;
   end if;
-  if v_b.person_id is distinct from private.betroffene_person() and not private.darf_plaetze() then
+  if v_b.person_id is distinct from private.handelnde_person() and not private.darf_plaetze() then
     raise exception 'Du kannst nur deine eigenen Buchungen stornieren.' using errcode = 'insufficient_privilege';
   end if;
   -- Die Platzverwaltung räumt auch während der Spielzeit auf.
@@ -641,8 +624,8 @@ declare
   v_b    public.belegungen;
   v_text text;
 begin
-  perform private.pruefe_darf_buchen();
-  v_ich := private.betroffene_person();
+  perform private.pruefe_mitglied();
+  v_ich := private.handelnde_person();
 
   select * into v_b from public.belegungen where id = p_id for update;
   if not found then
@@ -695,8 +678,8 @@ declare
   v_art     public.belegungsarten;
   v_besetzt integer;
 begin
-  perform private.pruefe_darf_buchen();
-  v_ich := private.betroffene_person();
+  perform private.pruefe_mitglied();
+  v_ich := private.handelnde_person();
 
   -- Die Sperre reiht gleichzeitige Beitritte hintereinander. Ohne sie zählen
   -- zwei dieselbe Besetzung, und beide kommen hinein (B6).
@@ -771,7 +754,7 @@ declare
   v_besetzt integer;
   v_filter  record;
 begin
-  perform private.pruefe_darf_buchen();
+  perform private.pruefe_mitglied();
 
   select * into v_b from public.belegungen where id = p_id for update;
   if not found then
@@ -780,7 +763,7 @@ begin
   if v_b.sorte <> 'buchung' then
     raise exception 'Eine Sperrung sucht keine Mitspieler.' using errcode = 'invalid_parameter_value';
   end if;
-  if v_b.person_id is distinct from private.betroffene_person() and not private.darf_plaetze() then
+  if v_b.person_id is distinct from private.handelnde_person() and not private.darf_plaetze() then
     raise exception 'Nur der Bucher kann Mitspieler suchen.' using errcode = 'insufficient_privilege';
   end if;
   if v_b.storniert_am is not null then
@@ -847,8 +830,8 @@ declare
   v_p        uuid;
   v_g        text;
 begin
-  perform private.pruefe_darf_buchen();
-  v_ich := private.betroffene_person();
+  perform private.pruefe_mitglied();
+  v_ich := private.handelnde_person();
 
   -- Gesperrt wie in buchung_mitspielen: Die Besetzung wird gelesen, gelöscht
   -- und neu geschrieben, dazwischen darf niemand beitreten (B6).
@@ -964,7 +947,7 @@ $$;
 -- Lesen
 -- ---------------------------------------------------------------------------
 
-/** Wie viele offene Buchungen die betroffene Person hat und wie viele erlaubt sind (0 = unbegrenzt). */
+/** Wie viele offene Buchungen die handelnde Person hat und wie viele erlaubt sind (0 = unbegrenzt). */
 create function public.mein_kontingent()
 returns table (belegt integer, erlaubt integer)
 language plpgsql
@@ -975,12 +958,12 @@ as $$
 begin
   perform private.pruefe_mitglied();
   return query
-    select private.offene_buchungen(private.betroffene_person()),
+    select private.offene_buchungen(private.handelnde_person()),
            private.einstellung_zahl('buchung.max_offen', 0);
 end;
 $$;
 
-/** Geltende Buchungen der betroffenen Person als Bucher oder Mitspieler, ab p_ab (Vorgabe heute). Bisher my_bookings. */
+/** Geltende Buchungen der handelnden Person als Bucher oder Mitspieler, ab p_ab (Vorgabe heute). Bisher my_bookings. */
 create function public.meine_buchungen(p_ab date default null)
 returns table (
   belegung_id uuid, platz_name text, beginn timestamptz, ende timestamptz,
@@ -996,7 +979,7 @@ declare
   v_ich uuid;
 begin
   perform private.pruefe_mitglied();
-  v_ich := private.betroffene_person();
+  v_ich := private.handelnde_person();
 
   return query
     select b.id, p.name, lower(b.zeit), upper(b.zeit), a.schluessel, a.name, b.titel, b.sorte,
@@ -1044,7 +1027,7 @@ declare
   v_bis    timestamptz;
 begin
   perform private.pruefe_mitglied();
-  v_ich := private.betroffene_person();
+  v_ich := private.handelnde_person();
   v_von := coalesce((p_von::timestamp) at time zone 'Europe/Berlin', now());
   v_bis := coalesce(((p_bis + 1)::timestamp) at time zone 'Europe/Berlin',
                     now() + make_interval(days => private.einstellung_zahl('buchung.vorlauf_tage', 7)));
@@ -1100,7 +1083,7 @@ declare
   v_plaetze boolean := private.darf_plaetze();
 begin
   perform private.pruefe_mitglied();
-  v_ich := private.betroffene_person();
+  v_ich := private.handelnde_person();
 
   return query
     select b.id, b.platz_id, lower(b.zeit), upper(b.zeit), b.sorte, a.schluessel, a.name, b.titel,
@@ -1175,7 +1158,6 @@ revoke execute on function
   private.gastgebuehren_anlegen(uuid, integer),
   private.gastgebuehren_erzeugen(),
   private.pruefe_platz_aktiv(uuid),
-  private.pruefe_darf_buchen(),
   private.mitspieler_pruefen(uuid[]),
   private.gaeste_pruefen(text[]),
   private.pruefe_kontingent(uuid[], public.belegungsarten),

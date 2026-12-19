@@ -5,7 +5,7 @@
 -- Pflichtpunkte aus Abschnitt 10:
 --    6  Katalog: test_katalog_*, test_jede_art_im_katalog
 --    7  mail_zustellbar, push_zustellbar: test_mail_zustellbar, test_push_zustellbar
---    9  Vertreter: test_vertreter_*
+--    9  Personen ohne Zugang: test_nachricht_ohne_zugang, test_nachricht_keine_doppel
 --   10  Lesen, Zählen, Abhaken: test_meine_benachrichtigungen, test_gelesen
 --   11  Push-Geräte: test_push_geraet_*
 --   15  Onboarding: test_onboarding_einstellungen
@@ -114,7 +114,7 @@ begin
   return next is((select string_agg(a.art, ', ') from public.benachrichtigungsarten a
                    where a.art not in (select x.art from tests.art_argumente() x)), null,
     'und jede Art im Katalog wird irgendwo gemeldet');
-  return next is((select count(*)::integer from public.benachrichtigungsarten), 40, 'Zum Start 40 Arten');
+  return next is((select count(*)::integer from public.benachrichtigungsarten), 38, 'Zum Start 38 Arten');
 end; $f$;
 
 create or replace function tests.test_katalog_kanaele()
@@ -158,7 +158,7 @@ begin
   select * into v from tests.person('Vera', 'vorstand') limit 1;
 
   perform tests.act_as(m.auth_id);
-  return next is((select count(*)::integer from public.benachrichtigungsarten), 40, 'Mitglieder lesen den Katalog');
+  return next is((select count(*)::integer from public.benachrichtigungsarten), 38, 'Mitglieder lesen den Katalog');
   perform set_config('role', 'postgres', true);
 
   return next tests.als_wirft(m.auth_id, $$select public.benachrichtigungsart_setzen('buchung_verlegt', false, null)$$,
@@ -215,7 +215,7 @@ returns setof text language plpgsql as $f$
 declare a record; e record; v_alt timestamptz := now() - interval '25 hours';
 begin
   select * into a from tests.person('Anna') limit 1;
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
+  select * into e from tests.person('Ehemalig', null, true, false) limit 1;
 
   return next ok(not private.mail_zustellbar(a.person_id, 'buchung_storniert', now()), '1. Testadresse: nie');
   return next ok(not private.mail_zustellbar(a.person_id, 'lastschrift_angekuendigt', now()), '1. auch keine Pflichtmail');
@@ -247,7 +247,7 @@ begin
 
   perform tests.mailadresse(e.person_id);
   return next ok(private.mail_zustellbar(e.person_id, 'buchung_storniert', now()),
-    'Ein Elternteil ohne Mitgliedschaft bekommt Mail');
+    'Wer keine Mitgliedschaft hat, bekommt Mail');
 
   select * into e from tests.person('Ohne', null, false, true) limit 1;
   update public.personen set email = null where id = e.person_id;
@@ -290,113 +290,89 @@ end; $f$;
 -- 4.4 Personen ohne eigenen Zugang
 -- ---------------------------------------------------------------------------
 
-create or replace function tests.test_vertreter_umleitung()
+/** Nachrichten an eine Person ohne Zugang bleiben bei ihr; niemand bekommt sie stellvertretend. */
+create or replace function tests.test_nachricht_ohne_zugang()
 returns setof text language plpgsql as $f$
-declare e record; k record; kz record; w record; v record; v_id uuid;
+declare z record; k record; v record; v_id uuid;
 begin
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;          -- ohne Zugang
-  select * into kz from tests.kind(e.person_id, true) limit 1;   -- mit Zugang
-  select * into w from tests.person('Waise', null, false, true) limit 1; -- ohne Zugang, ohne Vertreter
+  select * into z from tests.person('Zahler', null, true, false) limit 1;
+  select * into k from tests.kind(z.person_id) limit 1;          -- ohne Zugang
   select * into v from tests.person('Vera', 'vorstand') limit 1;
 
   v_id := private.benachrichtigen(k.person_id, k.person_id, 'austritt', 'Austritt', 'Die Mitgliedschaft endet.');
   return next is((select array[empfaenger_id, betrifft_id] from public.benachrichtigungen where id = v_id),
-    array[e.person_id, k.person_id], 'Ohne Zugang geht die Nachricht an den Vertreter; betrifft ist das Kind');
+    array[k.person_id, k.person_id], 'Ohne Zugang bleibt die Nachricht bei der Person');
+  return next is((select count(*)::integer from public.benachrichtigungen where empfaenger_id = z.person_id), 0,
+    'wer für sie zahlt, bekommt nichts');
 
-  v_id := private.benachrichtigen(kz.person_id, kz.person_id, 'austritt', 'Austritt', 'Die Mitgliedschaft endet.');
-  return next is((select empfaenger_id from public.benachrichtigungen where id = v_id), kz.person_id,
-    'Mit eigenem Zugang bleibt sie beim Kind');
-
-  update public.personen set zugang_pausiert_am = now() where id = kz.person_id;
-  v_id := private.benachrichtigen(kz.person_id, kz.person_id, 'volljaehrig_bald', 'Bald', 'Bald volljährig.');
-  return next is((select empfaenger_id from public.benachrichtigungen where id = v_id), e.person_id,
-    'Mit pausiertem Zugang an den Vertreter');
-
-  v_id := private.benachrichtigen(w.person_id, w.person_id, 'austritt', 'Austritt', 'Die Mitgliedschaft endet.');
-  return next is((select empfaenger_id from public.benachrichtigungen where id = v_id), w.person_id,
-    'Ohne Zugang und ohne Vertreter bleibt sie bei der Person');
-
-  -- Eine Stufe: Ist der Vertreter selbst ohne Zugang, geht es nicht weiter.
-  update public.personen set zugang_pausiert_am = now() where id = e.person_id;
-  return next is(private.nachricht_empfaenger(k.person_id), e.person_id, 'Eine Stufe, keine Kette');
-  update public.personen set zugang_pausiert_am = null where id = e.person_id;
-
-  -- Handelt der Vertreter selbst, entsteht über die Umleitung nichts.
-  perform tests.als(e.auth_id);
-  v_id := private.benachrichtigen(k.person_id, k.person_id, 'zahlen_beendet', 'Z', 'Eigene Handlung.');
-  perform tests.als(null);
-  return next is(v_id, null, 'Der handelnde Vertreter bekommt keine Nachricht über die eigene Handlung');
-  return next is((select count(*)::integer from public.benachrichtigungen where text = 'Eigene Handlung.'), 0, 'auch keine Zeile');
-
-  -- Die Pflichtmail entsteht trotzdem (Vorabankündigung).
-  perform tests.als(e.auth_id);
+  -- Gleich, wer handelt.
+  perform tests.als(z.auth_id);
   v_id := private.benachrichtigen(k.person_id, k.person_id, 'lastschrift_angekuendigt', 'L', 'Ankündigung.');
   perform tests.als(null);
-  return next is((select empfaenger_id from public.benachrichtigungen where id = v_id), e.person_id,
-    'Die Pflichtmail kommt auch beim handelnden Vertreter an');
-
-  -- Handelt der Vorstand, kommt sie an.
+  return next is((select empfaenger_id from public.benachrichtigungen where id = v_id), k.person_id,
+    'Auch wenn der Zahler handelt, bleibt sie bei der Person');
   perform tests.als(v.auth_id);
   v_id := private.benachrichtigen(k.person_id, k.person_id, 'zahlen_beendet', 'Z', 'Vom Vorstand.');
   perform tests.als(null);
-  return next is((select empfaenger_id from public.benachrichtigungen where id = v_id), e.person_id,
-    'Handelt ein anderer, kommt sie beim Vertreter an');
+  return next is((select empfaenger_id from public.benachrichtigungen where id = v_id), k.person_id,
+    'und wenn der Vorstand handelt');
 end; $f$;
 
-create or replace function tests.test_vertreter_keine_doppel()
+create or replace function tests.test_nachricht_keine_doppel()
 returns setof text language plpgsql as $f$
 declare e record; k record; m record; v_id1 uuid; v_id2 uuid; v_rund integer; v_bel uuid;
 begin
   select * into e from tests.person('Eva') limit 1;                 -- Mitglied
-  select * into k from tests.kind(e.person_id) limit 1;            -- ohne Zugang
+  select * into k from tests.kind(e.person_id) limit 1;            -- Mitglied ohne Zugang, Eva zahlt
   select * into m from tests.person('Max') limit 1;
 
-  -- Kind und Vertreter einzeln benachrichtigt: dieselbe Nachricht, eine Zeile.
+  -- Dieselbe Nachricht zweimal: eine Zeile.
   v_id1 := private.benachrichtigen(k.person_id, k.person_id, 'austritt', 'Austritt', 'Text');
-  v_id2 := private.benachrichtigen(e.person_id, k.person_id, 'austritt', 'Austritt', 'Text');
+  v_id2 := private.benachrichtigen(k.person_id, k.person_id, 'austritt', 'Austritt', 'Text');
   return next is(v_id2, v_id1, 'Dieselbe Nachricht in einer Transaktion: die vorhandene Id');
   return next is((select count(*)::integer from public.benachrichtigungen where text = 'Text'), 1, 'eine Zeile');
 
-  -- belegung_melden (Paket 5) mit Kind ohne Zugang: eine Nachricht an den Vertreter.
+  -- belegung_melden (Paket 5) an eine Person ohne Zugang: die Nachricht bleibt bei ihr.
   v_bel := tests.buchung(tests.platz(), tests.slot(2, 10), m.person_id);
   perform tests.als(m.auth_id);
   perform private.belegung_melden(v_bel, k.person_id, 'buchung_eingetragen', 'Eingetragen', 'Belegung');
   perform tests.als(null);
   return next is((select array_agg(array[empfaenger_id, betrifft_id]) from public.benachrichtigungen where text = 'Belegung'),
-    array[array[e.person_id, k.person_id]], 'belegung_melden: eine Nachricht beim Vertreter, betrifft das Kind');
+    array[array[k.person_id, k.person_id]], 'belegung_melden: eine Nachricht bei der Person');
 
   -- ... und das Gegenstück hebt sie auf.
   perform tests.als(m.auth_id);
   perform private.belegung_melden(v_bel, k.person_id, 'buchung_ausgetragen', 'Ausgetragen', 'Belegung zurück');
   perform tests.als(null);
   return next is((select count(*)::integer from public.benachrichtigungen where text in ('Belegung', 'Belegung zurück')), 0,
-    'Das Gegenstück hebt die Nachricht beim Vertreter auf');
+    'Das Gegenstück hebt die Nachricht auf');
 
-  -- Handelt der Vertreter selbst, bekommt er nichts.
-  perform tests.als(e.auth_id);
-  perform private.belegung_melden(null, k.person_id, 'buchung_storniert', 'Storniert', 'Selbst');
-  perform private.veranstaltung_melden(null, k.person_id, 'veranstaltung_nachgerueckt', 'Nachgerückt', 'Selbst');
+  -- Wer selbst handelt, bekommt nichts.
+  perform tests.als(m.auth_id);
+  perform private.belegung_melden(null, m.person_id, 'buchung_storniert', 'Storniert', 'Selbst');
+  perform private.veranstaltung_melden(null, m.person_id, 'veranstaltung_nachgerueckt', 'Nachgerückt', 'Selbst');
   perform tests.als(null);
   return next is((select count(*)::integer from public.benachrichtigungen where text = 'Selbst'), 0,
-    'Wer selbst für das Kind handelt, bekommt keine Nachricht');
+    'Wer selbst handelt, bekommt keine Nachricht');
 
   perform tests.als(m.auth_id);
   perform private.veranstaltung_melden(null, k.person_id, 'veranstaltung_nachgerueckt', 'Nachgerückt', 'Veranstaltung');
   perform tests.als(null);
   return next is((select array_agg(empfaenger_id) from public.benachrichtigungen where text = 'Veranstaltung'),
-    array[e.person_id], 'veranstaltung_melden: eine Nachricht beim Vertreter');
+    array[k.person_id], 'veranstaltung_melden: eine Nachricht bei der Person');
 
-  -- Rundnachricht (Paket 7): Eva bekommt eine, nicht eine für sich und eine für das Kind.
+  -- Rundnachricht (Paket 7): je Mitglied eine, über sich selbst.
   perform tests.als(m.auth_id);
   v_rund := private.veranstaltung_rundnachricht(null, 'veranstaltung_neu', 'Neu', 'Rund', false);
   perform tests.als(null);
   return next is((select count(*)::integer from public.benachrichtigungen where text = 'Rund' and empfaenger_id = e.person_id), 1,
-    'Rundnachricht: eine an den Elternteil');
+    'Rundnachricht: eine an Eva');
   return next is((select betrifft_id from public.benachrichtigungen where text = 'Rund' and empfaenger_id = e.person_id),
     e.person_id, 'über sich selbst');
-  return next is((select count(*)::integer from public.benachrichtigungen where text = 'Rund' and empfaenger_id = k.person_id), 0,
-    'keine beim Kind ohne Zugang');
+  return next is((select betrifft_id from public.benachrichtigungen where text = 'Rund' and empfaenger_id = k.person_id),
+    k.person_id, 'eine bei der Person ohne Zugang, über sich selbst');
+  return next is((select count(*)::integer from public.benachrichtigungen where text = 'Rund' and empfaenger_id = m.person_id), 0,
+    'keine an die Person, die handelt');
 end; $f$;
 
 -- ---------------------------------------------------------------------------
@@ -405,10 +381,10 @@ end; $f$;
 
 create or replace function tests.test_meine_benachrichtigungen()
 returns setof text language plpgsql as $f$
-declare e record; k record; f record; n record; v_alt uuid; v_neu uuid; v_kind uuid; v_r record; v_name text;
+declare e record; k record; f record; n record; v_alt uuid; v_neu uuid; v_ander uuid; v_r record; v_name text;
 begin
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
+  select * into e from tests.person('Vera', 'vorstand') limit 1;
+  select * into k from tests.person('Kurt') limit 1;
   select * into f from tests.person('Fremd') limit 1;
   select * into n from tests.person('Neu') limit 1;
 
@@ -416,16 +392,16 @@ begin
   update public.benachrichtigungen set angelegt_am = now() - interval '2 days', gelesen_am = now() - interval '1 day' where id = v_alt;
   v_neu := private.benachrichtigen(e.person_id, null, 'buchung_storniert', 'Neu', 'neu');
   update public.benachrichtigungen set angelegt_am = now() - interval '1 day' where id = v_neu;
-  v_kind := private.benachrichtigen(e.person_id, k.person_id, 'veranstaltung_nachgerueckt', 'Kind', 'kind');
+  v_ander := private.benachrichtigen(e.person_id, k.person_id, 'veranstaltung_nachgerueckt', 'Kurt', 'kurt');
   v_name := private.person_name(k.person_id);
   perform private.benachrichtigen(f.person_id, f.person_id, 'austritt', 'Fremd', 'fremd');
 
   perform tests.act_as(e.auth_id);
-  return next is((select array_agg(id) from public.meine_benachrichtigungen()), array[v_kind, v_neu, v_alt],
+  return next is((select array_agg(id) from public.meine_benachrichtigungen()), array[v_ander, v_neu, v_alt],
     'Nur eigene; ungelesene zuerst, dann neueste');
-  select * into v_r from public.meine_benachrichtigungen() where id = v_kind;
+  select * into v_r from public.meine_benachrichtigungen() where id = v_ander;
   return next is(array[v_r.art, v_r.gruppe, v_r.betrifft_name], array['veranstaltung_nachgerueckt', 'veranstaltung', v_name],
-    'Art, Gruppe und der Name des Kindes');
+    'Art, Gruppe und der Name der betroffenen Person');
   return next is((select betrifft_name from public.meine_benachrichtigungen() where id = v_alt), null,
     'Über sich selbst: kein Name');
   return next is((select count(*)::integer from public.meine_benachrichtigungen(1)), 1, 'p_limit 1');
@@ -492,7 +468,7 @@ begin
   select * into a from tests.person('Anna') limit 1;
   select * into b from tests.person('Bert') limit 1;
   select * into g from tests.person('Gesperrt') limit 1;
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
+  select * into e from tests.person('Ehemalig', null, true, false) limit 1;
 
   return next tests.als_lebt(a.auth_id, $$select public.push_geraet_anmelden('  tok-a  ', 'ios', 'apns', 'Annas Telefon')$$,
     'Anmelden');
@@ -650,33 +626,6 @@ begin
   update public.push_geraete set stillgelegt_am = now() where person_id = b.person_id;
   return next is((select erledigt from private.onboarding_schritte(b.person_id) where schluessel = 'einstellungen'), false,
     'Ein stillgelegtes Gerät zählt nicht, wie in mein_onboarding');
-end; $f$;
-
-/**
- * Durchsicht Lucas (09.12.2026): Wer bekommt die umgeleitete Nachricht bei zwei
- * Vertretern? Zwei laufende Vertretungen eines Kindes verhindert der Index
- * vertretungen_eine_je_person; vertreter_von sortiert trotzdem fest.
- */
-create or replace function tests.test_vertreter_reihenfolge()
-returns setof text language plpgsql as $f$
-declare e1 record; e2 record; k record; v_id uuid;
-begin
-  select * into e1 from tests.person('Erster', null, true, false) limit 1;
-  select * into e2 from tests.person('Zweiter', null, true, false) limit 1;
-  select * into k from tests.kind(e1.person_id) limit 1;      -- ohne Zugang
-  return next throws_ok(format($$insert into public.vertretungen (vertreter_id, vertretene_id, gueltig_bis)
-                                 values (%L, %L, private.heute() + 100)$$, e2.person_id, k.person_id),
-    '23505', null, 'Ein Kind hat höchstens eine laufende Vertretung');
-  return next ok(pg_get_functiondef('private.vertreter_von(uuid)'::regprocedure) ~ 'order by v\.angelegt_am, v\.id',
-    'vertreter_von sortiert nach dem Eintrag, dann der Id');
-
-  update public.vertretungen set beendet_am = now() where vertretene_id = k.person_id;
-  insert into public.vertretungen (vertreter_id, vertretene_id, gueltig_bis)
-  values (e2.person_id, k.person_id, private.heute() + 100);
-  return next is(private.vertreter_von(k.person_id), e2.person_id, 'Nach dem Wechsel der neue Vertreter');
-  v_id := private.benachrichtigen(k.person_id, k.person_id, 'austritt', 'Austritt', 'Reihenfolge');
-  return next is((select empfaenger_id from public.benachrichtigungen where id = v_id), e2.person_id,
-    'und er bekommt die umgeleitete Nachricht');
 end; $f$;
 
 select extensions.plan(1);

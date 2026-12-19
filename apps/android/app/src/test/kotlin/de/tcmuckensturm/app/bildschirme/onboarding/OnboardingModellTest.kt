@@ -186,38 +186,4 @@ class OnboardingModellTest {
         assertEquals(1, e.abgeschlossen)
         assertEquals(1, verlassen)
     }
-
-    // ---- TCM-111: Kind wartet auf sein Elternteil ------------------------------
-
-    private val wartet = start.copy(wartetAufElternteil = true)
-
-    @Test
-    fun nochEinmalPruefenBleibtSolangeDasElternteilNichtFertigIst() {
-        val e = Ersatz(listOf(wartet))
-        val m = modell(e)
-        m.pruefen()
-        assertEquals(2, e.geladen)
-        assertEquals(0, verlassen)
-        assertTrue(m.stand.value.nochOffen)
-        assertFalse(m.stand.value.prueft)
-    }
-
-    @Test
-    fun nochEinmalPruefenFuehrtInDieAppSobaldDasElternteilFertigIst() {
-        val fertig = wartet.copy(onboarding = wartet.onboarding.copy(abgeschlossenAm = "2026-12-16T10:00:00Z"))
-        val m = modell(Ersatz(listOf(wartet, fertig)))
-        m.pruefen()
-        assertEquals(1, verlassen)
-    }
-
-    @Test
-    fun nochEinmalPruefenOhneNetzZeigtDenFehler() {
-        val e = Ersatz(listOf(wartet))
-        val m = modell(e)
-        e.ladefehler = "Keine Verbindung zum Server."
-        m.pruefen()
-        assertEquals(0, verlassen)
-        assertEquals("Keine Verbindung zum Server.", m.stand.value.hinweis?.meldung)
-        assertFalse(m.stand.value.nochOffen)
-    }
 }

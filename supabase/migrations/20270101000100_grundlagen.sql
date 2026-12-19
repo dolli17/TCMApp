@@ -71,7 +71,6 @@ create type public.spielrecht as enum ('keins', 'eigener_verein', 'zweitverein')
 -- Die Rolle "Mitglied" gibt es nicht mehr: Mitglied ist, wer eine laufende
 -- Mitgliedschaft hat.
 create type public.rolle as enum ('vorstand', 'app_admin', 'platzwart');
-create type public.vertretungsart as enum ('erziehungsberechtigt');
 
 -- ---------------------------------------------------------------------------
 -- Vereinszeit
@@ -101,7 +100,7 @@ create table public.einstellungen (
   geaendert_am  timestamptz not null default now(),
   geaendert_von uuid,
   constraint einstellungen_schluessel_laenge check (btrim(schluessel) <> '' and char_length(schluessel) <= 100),
-  constraint einstellungen_art_bekannt check (art in ('ganzzahl', 'text', 'wahrheitswert', 'uhrzeit', 'datum', 'dezimal', 'liste')),
+  constraint einstellungen_art_bekannt check (art in ('ganzzahl', 'text', 'wahrheitswert', 'uhrzeit', 'datum', 'dezimal')),
   constraint einstellungen_bezeichnung_laenge check (btrim(bezeichnung) <> '' and char_length(bezeichnung) <= 200),
   constraint einstellungen_beschreibung_laenge check (char_length(beschreibung) <= 2000)
 );
@@ -332,7 +331,7 @@ create table public.benachrichtigungen (
 comment on table public.benachrichtigungen is
   'Nachrichten an eine Person (Glocke, Mail, Push). Angelegt nur über private.benachrichtigen(). Lesen: der Empfänger.';
 comment on column public.benachrichtigungen.betrifft_id is
-  'Die Person, um die es geht. Ein Elternteil sieht so, welches Kind gemeint ist.';
+  'Die Person, um die es geht, etwa bei Nachrichten an die Verwaltung.';
 comment on column public.benachrichtigungen.gemailt_am is
   'Abgehakt, nicht zwingend verschickt (siehe mail_verworfen_am).';
 comment on column public.benachrichtigungen.gepusht_am is

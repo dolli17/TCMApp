@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AntragZurueckziehen } from "@/components/AntragZurueckziehen";
-import { ANTRAGSPERSONENSTAND, beschriftung, translateDbError } from "@tcm/core";
+import { ANTRAGSPERSONENSTAND, berlinDay, beschriftung, istMinderjaehrig, meinProfilLesen, translateDbError } from "@tcm/core";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { AntragAusKonto, Antragsformular } from "@/components/Antragsformular";
@@ -22,7 +22,9 @@ export const metadata = {
  * antrag_optionen, das auch `anon` aufrufen darf.
  *
  * Angemeldet und noch kein Mitglied: der Antrag aus dem Konto
- * (antrag_aus_konto) für sich selbst. Liegt schon ein offener Antrag vor
+ * (antrag_aus_konto) für sich selbst, bei Minderjährigen (Geburtsdatum aus
+ * mein_profil, wie im öffentlichen Formular) mit der erziehungsberechtigten
+ * Person; das Konto selbst kennt kein Alter. Liegt schon ein offener Antrag vor
  * (meine_antraege), steht er da statt des Formulars; es gibt höchstens einen.
  */
 export default async function AntragSeite() {
@@ -46,7 +48,14 @@ export default async function AntragSeite() {
   }
 
   const { ich } = angemeldet;
-  const { data: antraege, error } = await supabase.rpc("meine_antraege");
+  const [{ data: antraege, error }, profilRes] = await Promise.all([
+    supabase.rpc("meine_antraege"),
+    supabase.rpc("mein_profil"),
+  ]);
+  // Ohne Profil wüsste die Seite nicht, ob die Felder zur
+  // erziehungsberechtigten Person dazugehören: dann lieber der Fehler.
+  const fehler = error ?? profilRes.error;
+  const minderjaehrig = !fehler && istMinderjaehrig(meinProfilLesen(profilRes.data).geburtsdatum, berlinDay(new Date()));
   const offen = (antraege ?? []).filter((a) => a.stand === "neu");
 
   return (
@@ -55,8 +64,8 @@ export default async function AntragSeite() {
         <h1 className="pagetitle">Mitglied werden</h1>
         <p className="unterzeile">Der Vorstand entscheidet über den Antrag und meldet sich bei dir.</p>
       </header>
-      {error ? (
-        <Fehlerzustand kompakt titel="Deine Anträge ließen sich nicht laden." text={translateDbError(error)} />
+      {fehler ? (
+        <Fehlerzustand kompakt titel="Die Seite ließ sich nicht laden." text={translateDbError(fehler)} />
       ) : offen.length > 0 ? (
         <section className="gruppen-abschnitt" aria-labelledby="h-antrag">
           <h2 className="gruppen-kopf" id="h-antrag">Dein Antrag</h2>
@@ -75,13 +84,13 @@ export default async function AntragSeite() {
             Eingegangen am {new Date(offen[0]!.eingegangen_am).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" })}.
             Solange er offen ist, lässt sich kein weiterer stellen.
           </p>
-          {/* Nur wer den Antrag gestellt hat, kann ihn zurückziehen (Teil 21, W7). */}
-          {offen.some((a) => a.ist_antragsteller) && <AntragZurueckziehen antragId={offen[0]!.antrag_id} />}
+          {/* meine_antraege nennt nur eigene Anträge; zurückziehen geht, solange nichts entschieden ist (Teil 21, W7). */}
+          <AntragZurueckziehen antragId={offen[0]!.antrag_id} />
         </section>
       ) : ich.mitglied ? (
         <Leerzustand text="Du bist bereits Mitglied." />
       ) : (
-        <AntragAusKonto />
+        <AntragAusKonto minderjaehrig={minderjaehrig} />
       )}
     </div>
   );

@@ -28,18 +28,9 @@ export interface OnboardingSchrittStand {
   erledigt: boolean;
 }
 
-/** Eine Person, fuer die die angemeldete Person handeln darf: sie selbst, dann die Vertretenen. */
-export interface OnboardingPerson {
-  id: string;
-  vorname: string;
-  nachname: string;
-  onboarding_offen: boolean;
-}
-
 export interface MeinOnboarding {
   person_id: string;
   abgeschlossen_am: string | null;
-  minderjaehrig: boolean;
   schritte: OnboardingSchrittStand[];
   /** Woerter aus private.fehlende_stammdaten: "Geburtsdatum", "Telefon" … */
   fehlende_stammdaten: string[];
@@ -50,20 +41,10 @@ export interface MeinOnboarding {
   /** Gewaehlte Mail-Vorliebe; null heisst: noch nicht gewaehlt, es gilt "wichtige". */
   mailbenachrichtigung: string | null;
   push_geraet: boolean;
-  personen: OnboardingPerson[];
 }
 
 function schrittLesen(o: Objekt): OnboardingSchrittStand {
   return { schluessel: text(o.schluessel), pflicht: wahr(o.pflicht), erledigt: wahr(o.erledigt) };
-}
-
-function personLesen(o: Objekt): OnboardingPerson {
-  return {
-    id: text(o.id),
-    vorname: text(o.vorname),
-    nachname: text(o.nachname),
-    onboarding_offen: wahr(o.onboarding_offen),
-  };
 }
 
 /** Antwort von mein_onboarding(). Wirft nie. */
@@ -72,14 +53,12 @@ export function meinOnboardingLesen(json: unknown): MeinOnboarding {
   return {
     person_id: text(o.person_id),
     abgeschlossen_am: textOderNull(o.abgeschlossen_am),
-    minderjaehrig: wahr(o.minderjaehrig),
     schritte: objektListe(o.schritte, schrittLesen),
     fehlende_stammdaten: textListe(o.fehlende_stammdaten),
     offene_rechtstexte: textListe(o.offene_rechtstexte),
     mandat_vorschau: objektOderNull(o.mandat_vorschau, mandatVorschauLesen),
     mailbenachrichtigung: textOderNull(o.mailbenachrichtigung),
     push_geraet: wahr(o.push_geraet),
-    personen: objektListe(o.personen, personLesen),
   };
 }
 
@@ -116,58 +95,6 @@ export function naechsterPflichtschritt(onboarding: Pick<MeinOnboarding, "schrit
   return onboardingSchritte(onboarding).find((s) => s.pflicht && !s.erledigt) ?? null;
 }
 
-/**
- * Die Funktionen aus der Einstellung minderjaehrige.erlaubt, die ein Kind
- * braucht, um sein Onboarding selbst zu erledigen (private.darf_selbst):
- * daten_aendern fuer Stammdaten, Notfallkontakt und Abschliessen
- * (onboarding_stammdaten_speichern, person_aendern, onboarding_abschliessen),
- * einwilligungen fuer die Rechtstexte (rechtstexte_zustimmen).
- */
-export const MINDERJAEHRIGE_ONBOARDING_FUNKTIONEN = { daten: "daten_aendern", rechtstexte: "einwilligungen" } as const;
-
-/**
- * Wartet die angemeldete Person im Onboarding auf ihr Elternteil (TCM-111)?
- *
- * Ja, wenn sie ihr eigenes Onboarding sieht (person_id ist die eigene
- * Person, nicht ein vertretenes Kind), minderjaehrig ist, das Onboarding
- * nicht abgeschlossen ist und die Datenbank sie es nicht selbst erledigen
- * laesst: minderjaehrige.erlaubt enthaelt daten_aendern nicht, oder es sind
- * Rechtstexte offen und einwilligungen fehlt. Dann zeigt die Oberflaeche
- * statt der Schritte den Hinweis ONBOARDING_ELTERNTEIL_TITEL mit
- * „Noch einmal pruefen“ und „Abmelden“.
- *
- * `erlaubt` ist die Liste aus minderjaehrige.erlaubt. Lesen kann ein Kind mit
- * offenem Onboarding sie heute nirgends: einstellungen zeigt sie nur
- * Mitgliedern, private.ist_mitglied verlangt ein abgeschlossenes Onboarding,
- * und die Apps lesen keine Tabellen. Web und Apps uebergeben deshalb die
- * leere Liste; das Kind wartet, wie die Datenbank mit der ausgelieferten
- * Einstellung entscheidet. Erlaubt ein Verein beides, zeigt der Hinweis
- * sich zu Unrecht, bis mein_onboarding das Ergebnis liefert (TCM-116).
- */
-export function wartetAufElternteil(
-  onboarding: Pick<MeinOnboarding, "person_id" | "minderjaehrig" | "abgeschlossen_am" | "offene_rechtstexte">,
-  angemeldetePersonId: string,
-  erlaubt: readonly string[],
-): boolean {
-  if (onboarding.person_id !== angemeldetePersonId) return false;
-  if (!onboarding.minderjaehrig || onboarding.abgeschlossen_am) return false;
-  if (!erlaubt.includes(MINDERJAEHRIGE_ONBOARDING_FUNKTIONEN.daten)) return true;
-  return onboarding.offene_rechtstexte.length > 0 && !erlaubt.includes(MINDERJAEHRIGE_ONBOARDING_FUNKTIONEN.rechtstexte);
-}
-
-/** Titel des Hinweises, wenn ein Kind auf sein Elternteil wartet (docs/begriffe.md). */
-export const ONBOARDING_ELTERNTEIL_TITEL = "Dein Elternteil richtet dein Konto ein";
-
-/** Satz unter dem Titel. */
-export const ONBOARDING_ELTERNTEIL_TEXT =
-  "Deine Daten und die Zustimmung zu den Vereinsregeln gibt dein Elternteil in seinem Konto unter Familie an. Sobald das erledigt ist, kannst du loslegen.";
-
-/** Knopf, der den Stand neu laedt. */
-export const ONBOARDING_ELTERNTEIL_PRUEFEN = "Noch einmal prüfen";
-
-/** Rueckmeldung, wenn das Elternteil noch nicht fertig ist. */
-export const ONBOARDING_ELTERNTEIL_NOCH_OFFEN = "Dein Konto ist noch nicht eingerichtet.";
-
 /** Ein fehlendes Stammdatum fuers Formular: Bezeichnung und die Felder, die es fuellen. */
 export interface FehlendesStammdatum {
   /** Das Wort der Datenbank. */
@@ -193,42 +120,6 @@ export function fehlendeStammdaten(onboarding: Pick<MeinOnboarding, "fehlende_st
     const bekannt = FEHLENDE_STAMMDATEN[wort];
     return bekannt ? { wort, ...bekannt } : { wort, bezeichnung: wort, felder: [] };
   });
-}
-
-function alsDatum(wert: string | Date): { j: number; m: number; t: number } | null {
-  if (wert instanceof Date) {
-    return { j: wert.getFullYear(), m: wert.getMonth() + 1, t: wert.getDate() };
-  }
-  const treffer = /^(\d{4})-(\d{2})-(\d{2})/.exec(wert);
-  if (!treffer) return null;
-  return { j: Number(treffer[1]), m: Number(treffer[2]), t: Number(treffer[3]) };
-}
-
-/**
- * Fuer Formulare, die vor dem Speichern wissen muessen, ob jemand
- * minderjaehrig ist (Antrag, Person anlegen). Sonst liefert die Datenbank den
- * Wert (mein_profil, mein_onboarding, ich).
- *
- * Minderjährig bis zum Tag vor dem 18. Geburtstag. Genauso rechnet
- * private.ist_minderjaehrig ((geburtsdatum + interval '18 years')::date >
- * heute): Wer am 29. Februar geboren ist, wird in Nicht-Schaltjahren am
- * 28. Februar volljährig, weil Postgres auf das Monatsende kürzt. Ohne
- * Geburtsdatum: nicht minderjährig.
- */
-export function istMinderjaehrig(
-  birthday: string | Date | null | undefined,
-  heute: string | Date = new Date(),
-): boolean {
-  if (!birthday) return false;
-  const g = alsDatum(birthday);
-  const h = alsDatum(heute);
-  if (!g || !h) return false;
-  const jahr = g.j + 18;
-  if (h.j !== jahr) return h.j < jahr;
-  // Der 18. Geburtstag, gekuerzt auf das Monatsende wie in Postgres.
-  const letzterTag = new Date(Date.UTC(jahr, g.m, 0)).getUTCDate();
-  const tag = Math.min(g.t, letzterTag);
-  return h.m < g.m || (h.m === g.m && h.t < tag);
 }
 
 /**

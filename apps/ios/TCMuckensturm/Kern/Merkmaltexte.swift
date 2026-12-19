@@ -41,16 +41,12 @@ enum Merkmaltexte {
 
     /// Die Ausgangstexte aus Seed und Migrationen, an denen ein Ersatz haengt.
     static let ausgang: [String: String] = [
-        "foto":
-            "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen? "
-            + "Bei Minderjährigen erteilt der Elternteil die Einwilligung.",
+        "foto": "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen?",
     ]
 
     static let ersatz: [String: [Sicht: String]] = [
         "foto": [
-            .mitglied:
-                "Dürfen wir dich auf Fotos der Website, in Aushängen und in der Presse zeigen? "
-                + "Bei Minderjährigen willigt der Elternteil ein.",
+            .mitglied: "Dürfen wir dich auf Fotos der Website, in Aushängen und in der Presse zeigen?",
         ],
     ]
 

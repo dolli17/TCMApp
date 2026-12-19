@@ -47,15 +47,13 @@ object Merkmaltexte {
     /** Die Ausgangstexte aus Seed und Migrationen, an denen ein Ersatz haengt. */
     val ausgang = mapOf(
         "foto" to
-            "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen? " +
-            "Bei Minderjährigen erteilt der Elternteil die Einwilligung.",
+            "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen?",
     )
 
     val ersatz: Map<String, Map<Sicht, String>> = mapOf(
         "foto" to mapOf(
             Sicht.MITGLIED to
-                "Dürfen wir dich auf Fotos der Website, in Aushängen und in der Presse zeigen? " +
-                "Bei Minderjährigen willigt der Elternteil ein.",
+                "Dürfen wir dich auf Fotos der Website, in Aushängen und in der Presse zeigen?",
         ),
     )
 

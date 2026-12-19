@@ -44,13 +44,15 @@ export default async function AbrechnungSeite() {
   const { ich } = angemeldet;
 
   const supabase = await createServerSupabase();
-  const [forderungenRes, getraenkeRes, lastschriftenRes, mandatRes, beitragRes] = await Promise.all([
+  const [forderungenRes, getraenkeRes, lastschriftenRes, mandatRes, beitragRes, vorschauRes] = await Promise.all([
     supabase.rpc("meine_forderungen"),
     supabase.rpc("meine_entnahmen", {}),
     supabase.rpc("meine_lastschriften"),
     supabase.rpc("mein_mandat"),
     // Wer zahlt und ob dafür ein Mandat da ist (mein_beitrag, Teil 21, S7/W10).
     supabase.rpc("mein_beitrag"),
+    // Ob die Person selbst ein Mandat erteilen kann (volljaehrig), für den Satz ohne Mandat.
+    supabase.rpc("mandat_vorschau"),
   ]);
 
   // Das letzte eigene Mandat mit seiner Marke, auch widerrufen oder erloschen;
@@ -86,7 +88,14 @@ export default async function AbrechnungSeite() {
     ? gruppen
     : [{ person_id: eigeneId, person: ich.person?.vorname ?? "", forderungen: [] }, ...gruppen];
   // Ohne Mandat ist die ganze Karte rot (TCM-123); überwiesen wird nicht.
-  const ohneMandat = ohneMandatHinweis({ ich, mandat: mandatRes, beitrag: beitragRes, forderungen, getraenkeLaufendCents: getraenkeLaufend });
+  const ohneMandat = ohneMandatHinweis({
+    ich,
+    mandat: mandatRes,
+    vorschau: vorschauRes,
+    beitrag: beitragRes,
+    forderungen,
+    getraenkeLaufendCents: getraenkeLaufend,
+  });
   const einzugText = einzug ? `Einzug am ${datumDe(einzug).slice(0, 6)} per Lastschrift` : mandatDa ? "Per Lastschrift beim nächsten Einzug" : null;
 
   return (

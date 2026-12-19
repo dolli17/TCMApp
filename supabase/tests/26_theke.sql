@@ -236,26 +236,26 @@ end; $f$;
 
 create or replace function tests.test_theke_bucht_und_storniert()
 returns setof text language plpgsql as $f$
-declare a record; m record; k record; v_theke uuid := tests.theke('Theke Clubheim'); v_andere uuid := tests.theke('Andere');
-        v_id uuid := tests.getraenk(null, 150); v_g uuid; v_kauf uuid; v_kind uuid; v_e public.entnahmen; v_protokoll bigint;
+declare a record; m record; oz record; v_theke uuid := tests.theke('Theke Clubheim'); v_andere uuid := tests.theke('Andere');
+        v_id uuid := tests.getraenk(null, 150); v_g uuid; v_kauf uuid; v_ohne uuid; v_e public.entnahmen; v_protokoll bigint;
         v_f uuid; v_name text;
 begin
   select * into a from tests.person('Admin', 'vorstand') limit 1;
   select * into m from tests.person() limit 1;
-  select * into k from tests.kind(a.person_id) limit 1;
+  select * into oz from tests.person('Zugangslos', null, false) limit 1;
   select id into v_g from public.kiosk_geraete where anmeldung_id = v_theke;
   select count(*) into v_protokoll from public.protokoll where tabelle in ('entnahmen', 'kiosk_geraete');
 
   perform tests.act_as(v_theke);
   v_kauf := public.entnahme_buchen_fuer(m.person_id, v_id, 2);
-  v_kind := public.entnahme_buchen_fuer(k.person_id, v_id, 1);
+  v_ohne := public.entnahme_buchen_fuer(oz.person_id, v_id, 1);
   perform set_config('role', 'postgres', true);
 
   select * into v_e from public.entnahmen where id = v_kauf;
   return next is(array[v_e.kiosk_geraet_id::text, v_e.quelle::text, v_e.eingetragen_von::text],
     array[v_g::text, 'theke', null], 'An der Entnahme steht das Gerät, Quelle theke, ohne Person');
-  return next is((select kiosk_geraet_id from public.entnahmen where id = v_kind), v_g,
-    'auch beim Kind ohne Zugang');
+  return next is((select kiosk_geraet_id from public.entnahmen where id = v_ohne), v_g,
+    'auch bei einem Mitglied ohne Zugang');
   return next is((select zuletzt_gesehen_am from public.kiosk_geraete where id = v_g), now(),
     'Beim Buchen gilt das Gerät als gesehen');
 
@@ -280,8 +280,8 @@ begin
   return next is((select kiosk_geraet_id from public.entnahmen where id = v_kauf), null, 'Selbst gebucht steht kein Gerät daran');
 
   -- entnahmen_zur_forderung nennt das Gerät.
-  v_f := private.forderung_anlegen(k.person_id, null, 'getraenke', 150, 'Getränke', null, null);
-  update public.entnahmen set forderung_id = v_f where id = v_kind;
+  v_f := private.forderung_anlegen(oz.person_id, null, 'getraenke', 150, 'Getränke', null, null);
+  update public.entnahmen set forderung_id = v_f where id = v_ohne;
   perform tests.act_as(a.auth_id);
   select z.kiosk_geraet into v_name from public.entnahmen_zur_forderung(v_f) z;
   perform set_config('role', 'postgres', true);
@@ -289,7 +289,7 @@ begin
 
   -- Wird das Gerät gelöscht, bleibt die Entnahme ohne Gerät.
   delete from public.kiosk_geraete where id = v_g;
-  return next is((select kiosk_geraet_id from public.entnahmen where id = v_kind), null,
+  return next is((select kiosk_geraet_id from public.entnahmen where id = v_ohne), null,
     'Ein gelöschtes Gerät verschwindet von der Entnahme, die Entnahme bleibt');
 end; $f$;
 

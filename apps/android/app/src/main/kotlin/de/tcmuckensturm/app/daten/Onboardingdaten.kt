@@ -58,15 +58,8 @@ data class OnboardingZustand(
     val merkmale: List<Einwilligung> = emptyList(),
     /** Die Werte des Merkmals mailbenachrichtigung; leer, wenn es das Merkmal nicht gibt. */
     val mailOptionen: List<MerkmalZeile.Option> = emptyList(),
-    /**
-     * Ein minderjaehriges Kind sieht sein eigenes Onboarding und darf es nicht
-     * selbst erledigen (Onboarding.wartetAufElternteil, TCM-111): statt der
-     * Schritte steht der Hinweis, dass das Elternteil das Konto einrichtet.
-     */
-    val wartetAufElternteil: Boolean = false,
 ) {
     val abgeschlossenAm: String? get() = onboarding.abgeschlossenAm
-    val minderjaehrig: Boolean get() = onboarding.minderjaehrig
 
     /** Die Schritte der Datenbank, die die App kennt, in ihrer Reihenfolge. */
     val schritte: List<OnboardingSchritt> get() = onboarding.schritte.filter { it.key != null }
@@ -129,20 +122,8 @@ class Onboardingdaten(client: SupabaseClient) {
             dokumente = zustimmungen.await(),
             merkmale = einwilligungen,
             mailOptionen = zeilen.firstOrNull { it.code == OnboardingZustand.MAIL_MERKMAL }?.optionen.orEmpty(),
-            wartetAufElternteil = wartetAufElternteil(onboarding),
         )
     }
-
-    /**
-     * TCM-111: Wartet das angemeldete Kind auf sein Elternteil?
-     * mein_onboarding liefert immer die angemeldete Person. Die Einstellung
-     * minderjaehrige.erlaubt lesen die Apps nicht: Sie greifen auf keine
-     * Tabelle direkt zu (app-api.json), und eine RPC dafuer gibt es nicht.
-     * Sie gilt deshalb als leer, wie in private.darf_selbst ohne Eintrag und
-     * wie im Web, wenn die Zeile nicht lesbar ist.
-     */
-    private fun wartetAufElternteil(o: MeinOnboarding): Boolean =
-        Onboarding.wartetAufElternteil(o, o.personId, erlaubt = emptyList())
 
     /**
      * Stammdaten speichern und bestaetigen (onboarding_stammdaten_speichern).

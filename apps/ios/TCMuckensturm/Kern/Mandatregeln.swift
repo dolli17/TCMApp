@@ -42,7 +42,7 @@ enum Mandatregeln {
      * wartet oder es nicht bekannt ist (Ladefehler).
      *
      * - Parameter ichId: die angemeldete Person
-     * - Parameter andere: die Abrechnung einer anderen Person (Konto „Familie“)
+     * - Parameter andere: die Abrechnung einer anderen Person, für die man zahlt (Zahler, TCM-129)
      * - Parameter mandat: mein_mandat der angemeldeten Person; nil, wenn nicht geladen
      * - Parameter zahler: mein_beitrag.zahler der gezeigten Person; nil, wenn unbekannt
      * - Parameter staende: die Staende der Forderungen

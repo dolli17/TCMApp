@@ -22,9 +22,8 @@ export interface AktionsErgebnis {
 /**
  * Die Schritte des Onboardings, je eine Aktion.
  *
- * Geprüft wird in den RPCs (Pflichtfelder, Minderjährigkeit, IBAN,
- * Gläubigerdaten); was ein Kind selbst darf, entscheidet die Datenbank, und
- * ihr Satz geht durch translateDbError. Hier wird nur weitergereicht.
+ * Geprüft wird in den RPCs (Pflichtfelder, IBAN, Gläubigerdaten); ihr Satz
+ * geht durch translateDbError. Hier wird nur weitergereicht.
  */
 
 function fertig(meldung = "Gespeichert."): AktionsErgebnis {
