@@ -29,6 +29,8 @@ enum Mandatregeln {
     static let hinzufuegen = "Mandat hinzufügen"
     static let wechseln = "Mandat wechseln"
     static let keinMandat = "Kein Mandat, \(keinEinzug) Bitte Mandat hinzufügen."
+    /// Derselbe Fall, wenn das Formular nicht geht (mandat_vorschau): ohne Aufforderung, weil es keinen Knopf gibt.
+    static let keinMandatOhneFormular = "Kein Mandat, \(keinEinzug)"
     /// Wie mandat_erteilen: ein gesperrtes Mandat ersetzt nur die Verwaltung.
     static let gesperrt = "Dein Mandat ist gesperrt. Bitte wende dich an den Vorstand."
     /**

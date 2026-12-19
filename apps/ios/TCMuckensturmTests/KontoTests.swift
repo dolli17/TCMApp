@@ -166,6 +166,7 @@ final class KontoTests: XCTestCase {
 
     /// Jede Person zahlt selbst, auch ein Kind (TCM-129), und das Konto kennt kein Alter (TCM-128):
     /// ohne Mandat mit offenem Posten die rote Karte mit "Mandat hinzufügen", auch ohne Profil.
+    /// Geht das Mandatsformular nicht, der Satz ohne Aufforderung und ohne Knopf.
     func testOhneMandatOhneAlter() {
         let offen = forderungen("""
         [{"id":"1","art":"beitrag","bezeichnung":"Beitrag","betrag_cent":6000,"faellig_ab":"2026-11-02","stand":"offen",
@@ -173,19 +174,33 @@ final class KontoTests: XCTestCase {
         """)
         let ohne = Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":null,"braucht_mandat":true}"#))
         let vorschau = Onboarding.mandatVorschauLesen(Leser.parse(#"{"moeglich":true,"mandatstext":"SEPA-Lastschriftmandat"}"#))
-        func inhalt(_ profil: Abschnitt<MeinProfil?>, vorschau: MandatVorschau?) -> KontoInhalt {
+        func inhalt(_ profil: Abschnitt<MeinProfil?>, vorschau: MandatVorschau?, mandat: MeinMandat? = nil) -> KontoInhalt {
             KontoInhalt(
                 profil: profil, forderungen: .wert(offen), getraenke: .wert([]), dienst: .wert(nil),
-                mandat: .wert(ohne), merkmale: .wert([]), vorschau: .wert(vorschau)
+                mandat: .wert(mandat ?? ohne), merkmale: .wert([]), vorschau: .wert(vorschau)
             )
         }
         let ida = profil(#"{"id":"p1","vorname":"Ida","nachname":"I"}"#)
         let hinweis = KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: vorschau))
         XCTAssertEqual(hinweis, MandatHinweis(text: Mandatregeln.keinMandat, knopf: true))
-        XCTAssertFalse(hinweis?.text.contains("Elternteil") ?? true)
+        // Auch ohne Profil derselbe Hinweis: das Alter spielt keine Rolle.
         XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.fehler("Netz"), vorschau: vorschau)), hinweis)
-        // Geht das Formular nicht (Lastschrift nicht eingerichtet), bleibt der Hinweis ohne Knopf.
-        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: nil)), MandatHinweis(text: Mandatregeln.keinMandat, knopf: false))
+        // Geht das Formular nicht (ohne Mandatstext, nicht moeglich, ohne Vorschau): der Satz ohne Aufforderung und ohne Knopf.
+        XCTAssertEqual(Mandatregeln.keinMandatOhneFormular, "Kein Mandat, Lastschrifteinzug nicht möglich.")
+        let ohneKnopf = MandatHinweis(text: Mandatregeln.keinMandatOhneFormular, knopf: false)
+        var ohneText = vorschau
+        ohneText.mandatstext = nil
+        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: ohneText)), ohneKnopf)
+        var unmoeglich = vorschau
+        unmoeglich.moeglich = false
+        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: unmoeglich)), ohneKnopf)
+        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: nil)), ohneKnopf)
+        // Andere Saetze bleiben, wie sie sind, nur ohne Knopf: ein gesperrtes Mandat.
+        let gesperrt = KontoLogik.ohneMandat(inhalt(
+            .wert(ida), vorschau: vorschau,
+            mandat: Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":{"id":"m1","stand":"gesperrt"},"braucht_mandat":true}"#))
+        ))
+        XCTAssertEqual(gesperrt, MandatHinweis(text: "Dein Mandat ist gesperrt, Lastschrifteinzug nicht möglich. Bitte wende dich an den Vorstand.", knopf: false))
     }
 
     func testForderungenUndSumme() {

@@ -13,7 +13,7 @@ final class MandatBildschirmTests: BildschirmTestfall {
     @MainActor
     private func sitzung(_ a: Attrappe, mandat: String) async -> Sitzung {
         a.setze("mein_mandat", json: mandat)
-        a.setze("mandat_vorschau", json: Beispiel.objekt("mandat_vorschau") { _ in })
+        a.setze("mandat_vorschau", json: Beispiel.roh("mandat_vorschau")!)
         let s = a.sitzung()
         await s.ladeIch()
         return s
