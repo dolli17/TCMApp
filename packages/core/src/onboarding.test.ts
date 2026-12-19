@@ -28,7 +28,6 @@ describe("meinOnboardingLesen", () => {
     const o = meinOnboardingLesen(beispiel("mein_onboarding-offen"));
     expect(o.person_id).toBe("00000000-0000-4000-a000-000000000012");
     expect(o.abgeschlossen_am).toBeNull();
-    expect(o).not.toHaveProperty("minderjaehrig");
     expect(o.schritte.map((s) => [s.schluessel, s.pflicht, s.erledigt])).toEqual([
       ["passwort", true, true], ["stammdaten", true, false], ["rechtliches", true, false],
       ["notfallkontakt", false, false], ["mandat", true, false], ["einwilligungen", false, false],

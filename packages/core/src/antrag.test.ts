@@ -251,7 +251,6 @@ describe("personAkteLesen", () => {
       gesperrt_am: null,
       herkunft: "app",
     });
-    expect(akte).not.toHaveProperty("minderjaehrig");
     expect(akte.mitglied).toBe(true);
     expect(akte.rollen).toEqual([]);
     expect(akte.mitgliedschaften).toHaveLength(1);

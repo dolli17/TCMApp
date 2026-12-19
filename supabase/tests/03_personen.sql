@@ -665,6 +665,7 @@ begin
   return next is(v_akte -> 'person' ->> 'id', k.person_id::text, 'Die Akte nennt die Person');
   return next is(v_akte -> 'mitgliedschaften' -> 0 ->> 'notizen', 'Notiz', 'mit Mitgliedschaften samt Notizen');
   return next ok(not v_akte ? 'vertretungen', 'ohne Vertretungen');
+  return next ok(not v_akte ? 'minderjaehrig', 'ohne Kennzeichen für das Alter (19.12.2026)');
   return next is(public.person_akte(e.person_id) -> 'rollen' -> 0 ->> 'rolle', 'platzwart', 'und Rollen');
   return next throws_ok(format('select public.person_akte(%L)', gen_random_uuid()), 'P0002', null,
     'Eine unbekannte Person');

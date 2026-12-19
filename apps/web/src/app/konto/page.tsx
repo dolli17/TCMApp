@@ -54,7 +54,7 @@ export default async function KontoSeite() {
     // Wer zahlt, sagt mein_beitrag (Teil 21, S7/W10).
     supabase.rpc("mein_beitrag"),
     supabase.rpc("mein_mandat"),
-    // Ob die Person selbst ein Mandat erteilen kann (volljaehrig), für den Satz ohne Mandat.
+    // Ob das Mandatsformular geht: nur dann gibt es im Hinweis ohne Mandat den Knopf.
     supabase.rpc("mandat_vorschau"),
   ]);
 

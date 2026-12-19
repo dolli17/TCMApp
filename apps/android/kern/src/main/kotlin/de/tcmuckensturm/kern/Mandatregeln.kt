@@ -27,6 +27,9 @@ object Mandatregeln {
     const val WECHSELN = "Mandat wechseln"
     const val KEIN_MANDAT = "Kein Mandat, $KEIN_EINZUG Bitte Mandat hinzufügen."
 
+    /** Derselbe Fall, wenn das Formular nicht geht (mandat_vorschau): ohne Aufforderung, weil es keinen Knopf gibt. */
+    const val KEIN_MANDAT_OHNE_FORMULAR = "Kein Mandat, $KEIN_EINZUG"
+
     /** Wie mandat_erteilen: ein gesperrtes Mandat ersetzt nur die Verwaltung. */
     const val GESPERRT = "Dein Mandat ist gesperrt. Bitte wende dich an den Vorstand."
 

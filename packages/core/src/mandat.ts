@@ -23,6 +23,9 @@ export const MANDAT_WECHSELN = "Mandat wechseln";
 /** Der Satz der roten Karte, wenn die Person selbst ein Mandat hinzufügen kann. */
 export const KEIN_MANDAT_TEXT = `Kein Mandat, ${KEIN_EINZUG} Bitte Mandat hinzufügen.`;
 
+/** Derselbe Fall, wenn das Formular nicht geht (mandat_vorschau): ohne Aufforderung, weil es keinen Knopf gibt. */
+export const KEIN_MANDAT_OHNE_FORMULAR_TEXT = `Kein Mandat, ${KEIN_EINZUG}`;
+
 /** Wie mandat_erteilen: ein gesperrtes Mandat ersetzt nur die Verwaltung. */
 export const MANDAT_GESPERRT_TEXT = "Dein Mandat ist gesperrt. Bitte wende dich an den Vorstand.";
 

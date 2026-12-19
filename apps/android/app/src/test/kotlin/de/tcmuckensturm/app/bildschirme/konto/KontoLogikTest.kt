@@ -181,10 +181,10 @@ class KontoLogikTest {
         val ohneProfil = d.copy(profil = Abschnitt.Fehler("x"))
         fun vorschau(volljaehrig: Boolean, text: String? = "Mandatstext") =
             Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, null, null, "Max Muster", volljaehrig, text))
-        val ohneKnopf = MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = false)
+        val ohneKnopf = MandatHinweis(Mandatregeln.KEIN_MANDAT_OHNE_FORMULAR, knopf = false)
         assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = true), KontoLogik.ohneMandat(ohneProfil.copy(vorschau = vorschau(true))))
         assertEquals(ohneKnopf, KontoLogik.ohneMandat(ohneProfil.copy(vorschau = vorschau(true, text = null))))
-        // Nicht volljaehrig oder ohne Geburtsdatum: derselbe Satz ohne Knopf, nichts ueber ein Elternteil.
+        // Nicht volljaehrig oder ohne Geburtsdatum: der Satz ohne Aufforderung und ohne Knopf, nichts ueber ein Elternteil.
         assertEquals(ohneKnopf, KontoLogik.ohneMandat(ohneProfil.copy(vorschau = vorschau(false))))
         assertEquals(ohneKnopf, KontoLogik.ohneMandat(ohneProfil.copy(vorschau = Abschnitt.Wert(null))))
         // Mit Profil genauso: es zaehlt nur die Vorschau.

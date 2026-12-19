@@ -137,8 +137,8 @@ class OnboardingdatenServerTest : ServerTest() {
     fun notfallkontakt() = runBlocking {
         server.rpc("person_aendern", Antwort.LEER)
         assertEquals(Ergebnis.erfolg("Notfallkontakt gespeichert."), daten.speichereNotfallkontakt("Erika", "0170 1", " Mutter "))
-        // Ohne Angaben geht der Aufruf trotzdem hinaus: nur die Datenbank weiss, ob er Pflicht ist.
-        daten.speichereNotfallkontakt("", "", "")
+        // Ohne Angaben geht der Aufruf hinaus und leert den Kontakt; er ist fuer alle freiwillig.
+        assertEquals(Ergebnis.erfolg("Notfallkontakt gespeichert."), daten.speichereNotfallkontakt("", "", ""))
         assertEquals(
             listOf(
                 """{"p_aenderung":{"notfall_name":"Erika","notfall_telefon":"0170 1","notfall_beziehung":"Mutter"}}""",
@@ -152,11 +152,9 @@ class OnboardingdatenServerTest : ServerTest() {
         )
         assertEquals(2, server.anfragen.size)
 
-        server.rpc("person_aendern", Antwort.dbFehler("Zum Notfallkontakt gehören Name und Telefonnummer, beides oder keins."))
-        assertEquals(
-            Ergebnis.fehler("Zum Notfallkontakt gehören Name und Telefonnummer, beides oder keins."),
-            daten.speichereNotfallkontakt("", "", ""),
-        )
+        // Einen Fehler der Datenbank gibt die App mit deren Satz weiter.
+        server.rpc("person_aendern", Antwort.dbFehler("Diese Person gibt es nicht."))
+        assertEquals(Ergebnis.fehler("Diese Person gibt es nicht."), daten.speichereNotfallkontakt("Erika", "0170 1", ""))
     }
 
     @Test

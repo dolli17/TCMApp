@@ -123,8 +123,9 @@ begin
   select * into k from tests.kind(z.person_id, true) limit 1;
   perform tests.onboarding_offen(k.person_id);
   perform tests.passwort(k.auth_id);
-  v_stamm := jsonb_build_object('geschlecht', 'maennlich', 'strasse', 'Weg 3', 'plz', '77777', 'ort', 'Musterstadt',
-                                'mobil', '0170 3');
+  -- Das Geburtsdatum ändert sie frei, auch auf ein volljähriges (19.12.2026).
+  v_stamm := jsonb_build_object('geburtsdatum', '1990-01-01', 'geschlecht', 'maennlich', 'strasse', 'Weg 3', 'plz', '77777',
+                                'ort', 'Musterstadt', 'mobil', '0170 3');
 
   perform set_config('role', 'postgres', true);
   perform tests.act_as(k.auth_id);
@@ -141,6 +142,8 @@ begin
     array[k.person_id], 'Die Zustimmungen hat die Person selbst erteilt');
   return next is((select anrede from public.personen where id = k.person_id), 'herr'::public.anrede,
     'Die Anrede folgt aus dem Geschlecht');
+  return next is((select geburtsdatum from public.personen where id = k.person_id), '1990-01-01'::date,
+    'Das Geburtsdatum aus dem Onboarding steht an der Person, ohne Prüfung des Alters');
 end; $f$;
 
 create or replace function tests.test_onboarding_unangemeldet()
