@@ -8,7 +8,7 @@
 --       Lastschriften dazu in 13_einzug.sql (test_mandat_ersetzen_lastschriften)
 --    7  Kontoinhaber als Pflicht für jede Person, ohne Vorschlag (Entscheidung
 --       Lucas, 19.12.2026): test_mandat_erteilen_abgewiesen,
---       test_mandat_fremdes_konto, test_mandat_erfassen, test_mandat_vorschau
+--       test_mandat_konto_eines_anderen, test_mandat_erfassen, test_mandat_vorschau
 --   21  Kein Mitglied liest die neuen Tabellen direkt (hier bankverbindungen
 --       und mandate): test_mandate_tabellen_lesen
 --   22  Rechte der RPCs dieser Datei: test_mandat_rpcs_nur_volle_rechte,
@@ -18,9 +18,10 @@
 -- IBAN, dieselbe IBAN wird erkannt, Mandat erteilen und widerrufen, zweites
 -- aktives Mandat per RPC und per insert, Rechte der Bank-RPCs, Protokoll ohne
 -- IBAN) und alt/23_onboarding.sql (Mandatstext, Mandat erteilen, ohne
--- Gläubiger). Gestrichen ist "Mandat für ein fremdes Konto":
+-- Gläubiger). Gestrichen ist "Mandat für eine fremde Person":
 -- Eine Person erteilt ihr Mandat nur noch für sich selbst, die Verwaltung
--- über mandat_erfassen.
+-- über mandat_erfassen. Das Konto darf aber jemand anderem gehören
+-- (test_mandat_konto_eines_anderen).
 -- ===========================================================================
 
 -- ---------------------------------------------------------------------------
@@ -240,7 +241,7 @@ end; $f$;
  * Pflichtpunkt 7: Das Konto kann jemand anderem gehören, etwa einem
  * Elternteil. Der angegebene Inhaber steht so im Mandat und in der Bankdatei.
  */
-create or replace function tests.test_mandat_fremdes_konto()
+create or replace function tests.test_mandat_konto_eines_anderen()
 returns setof text language plpgsql as $f$
 declare v record; k record; v_id uuid; m public.mandate; v_e uuid; d jsonb; v_iban text := tests.iban(7);
 begin

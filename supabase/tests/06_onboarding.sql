@@ -53,7 +53,7 @@ begin
   return next is(private.onboarding_fehlt(a.person_id), array['passwort', 'stammdaten', 'rechtliches', 'mandat'],
     'Für Erwachsene sind Passwort, Stammdaten und Rechtliches Pflicht, mit Paket 4 auch das Mandat');
   return next is(private.onboarding_fehlt(k.person_id), array['stammdaten', 'rechtliches', 'mandat'],
-    'Ohne Zugang kein Passwort und kein Notfallkontakt; das Mandat wie für alle Mitglieder');
+    'Ohne Zugang kein Passwort; der Notfallkontakt ist freiwillig, das Mandat Pflicht wie für alle Mitglieder');
   return next is((select count(*) from unnest(array[a.person_id, k.person_id]) p(id), private.onboarding_schritte(p.id) s
                    where s.schluessel = 'notfallkontakt' and not s.pflicht),
     2::bigint, 'Der Notfallkontakt ist für Erwachsene und Kinder ein freiwilliger Schritt (Entscheidung vom 19.12.2026)');
@@ -134,6 +134,8 @@ begin
   perform public.rechtstexte_zustimmen(array['t_satzung', 't_datenschutz']);
   return next throws_ok($$ select public.onboarding_abschliessen() $$, '23514',
     'Es fehlt noch: SEPA-Mandat.', 'Ohne Notfallkontakt, aber nicht ohne eigenes Mandat');
+  return next throws_ok(format('select public.mandat_erteilen(%L, null, true)', v_iban), '22023',
+    'Bitte den Kontoinhaber angeben.', 'Auch ein Kind gibt den Kontoinhaber selbst an, ohne Vorschlag');
   perform public.mandat_erteilen(v_iban, 'Erika Kontoinhaberin', true);
   return next ok(public.onboarding_abschliessen() is not null, 'Mit Mandat schließt sie selbst ab, wie alle anderen');
   return next is((public.ich() ->> 'onboarding_offen')::boolean, false, 'ich() meldet kein offenes Onboarding');
