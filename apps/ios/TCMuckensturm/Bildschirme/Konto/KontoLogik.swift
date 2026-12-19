@@ -187,9 +187,11 @@ enum KontoLogik {
             staende: (d.forderungen.wert ?? []).map(\.stand),
             getraenkeLaufendCents: Startseite.sumOpenDrinks(d.getraenke.wert ?? [])
         )
-        // Den Knopf nur, wenn das Formular auch geht (mandat_vorschau: moeglich, mit Mandatstext).
-        guard let hinweis, hinweis.knopf, mandatAktion(d).knopf == nil else { return hinweis }
-        return MandatHinweis(text: hinweis.text, knopf: false)
+        // Den Knopf nur, wenn das Formular auch geht (mandat_vorschau: moeglich, mit Mandatstext);
+        // sonst auch keine Aufforderung im Satz.
+        guard let hinweis, mandatAktion(d).knopf == nil else { return hinweis }
+        let text = hinweis.text == Mandatregeln.keinMandat ? Mandatregeln.keinMandatOhneFormular : hinweis.text
+        return MandatHinweis(text: text, knopf: false)
     }
 
     /// Der Knopf unter "Bankverbindung & Mandat" oder der Satz, warum nicht.
