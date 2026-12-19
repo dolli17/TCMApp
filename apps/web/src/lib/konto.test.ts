@@ -1,4 +1,4 @@
-import { KEIN_MANDAT_TEXT } from "@tcm/core";
+import { KEIN_MANDAT_OHNE_FORMULAR_TEXT, KEIN_MANDAT_TEXT } from "@tcm/core";
 import { expect, test } from "vitest";
 import { ohneMandatHinweis } from "./konto";
 
@@ -20,11 +20,19 @@ test("ohne Mandat mit offenem Posten: der Knopf, wenn das Formular geht", () => 
   expect(ohneMandatHinweis(eingabe(ohne))).toEqual({ text: KEIN_MANDAT_TEXT, knopf: true });
 });
 
-test("geht das Formular nicht (keine Gläubigerdaten, Vorschau nicht geladen): derselbe Satz ohne Knopf", () => {
+test("geht das Formular nicht (keine Gläubigerdaten, Vorschau nicht geladen): der Satz ohne Aufforderung und ohne Knopf", () => {
+  expect(KEIN_MANDAT_OHNE_FORMULAR_TEXT).toBe("Kein Mandat, Lastschrifteinzug nicht möglich.");
+  const ohneFormular = { text: KEIN_MANDAT_OHNE_FORMULAR_TEXT, knopf: false };
   const ohneGlaeubiger = { data: { moeglich: false, mandatstext: null }, error: null };
-  expect(ohneMandatHinweis(eingabe(ohne, "offen", ohneGlaeubiger))).toEqual({ text: KEIN_MANDAT_TEXT, knopf: false });
-  expect(ohneMandatHinweis(eingabe(ohne, "offen", { data: null, error: { message: "Netz" } })))
-    .toEqual({ text: KEIN_MANDAT_TEXT, knopf: false });
+  expect(ohneMandatHinweis(eingabe(ohne, "offen", ohneGlaeubiger))).toEqual(ohneFormular);
+  expect(ohneMandatHinweis(eingabe(ohne, "offen", { data: null, error: { message: "Netz" } }))).toEqual(ohneFormular);
+});
+
+test("gesperrtes Mandat: sein Satz bleibt, ohne Knopf", () => {
+  const gesperrt = { data: { mandat: { id: "m1", stand: "gesperrt" }, braucht_mandat: true }, error: null };
+  expect(ohneMandatHinweis(eingabe(gesperrt))).toEqual({
+    text: "Dein Mandat ist gesperrt, Lastschrifteinzug nicht möglich. Bitte wende dich an den Vorstand.", knopf: false,
+  });
 });
 
 test("mit aktivem Mandat: kein Hinweis", () => {

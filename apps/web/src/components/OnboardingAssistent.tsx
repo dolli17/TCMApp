@@ -194,12 +194,13 @@ export function OnboardingAssistent({
       {aktuell === "rechtliches" && (
         <Rechtliches daten={daten} laeuft={laeuft} speichere={(c) => speichereOderAbschliessen(() => rechtstexteZustimmen(c))} />
       )}
+      {/* Ob man den Notfallkontakt überspringen darf, sagt die Datenbank (seit 19.12.2026 für alle freiwillig), wie in den Apps. */}
       {aktuell === "notfallkontakt" && (
         <Notfallkontakt
           daten={daten}
           laeuft={laeuft}
           speichere={(d) => speichereOderAbschliessen(() => notfallkontaktSpeichern(d))}
-          ueberspringen={naechster ? () => weiter() : () => speichere(onboardingAbschliessen, ersterNachher)}
+          ueberspringen={schritt.pflicht ? undefined : naechster ? () => weiter() : () => speichere(onboardingAbschliessen, ersterNachher)}
         />
       )}
       {aktuell === "mandat" && (
@@ -437,7 +438,7 @@ function Notfallkontakt({
   ueberspringen,
 }: SchrittProps & {
   speichere: (d: Parameters<typeof notfallkontaktSpeichern>[0]) => void;
-  ueberspringen: () => void;
+  ueberspringen?: () => void;
 }) {
   const p = daten.profil;
   const [d, setD] = useState({
@@ -449,7 +450,7 @@ function Notfallkontakt({
   return (
     <Formular onSubmit={() => speichere(d)}>
       <p className="unterzeile">
-        Wen rufen wir an, wenn auf der Anlage etwas passiert? Freiwillig, aber hilfreich.
+        Wen rufen wir an, wenn auf der Anlage etwas passiert?{ueberspringen && " Freiwillig, aber hilfreich."}
       </p>
       <div className="formraster">
       <Feld label="Name" value={d.notfall_name} onChange={(x) => setD({ ...d, notfall_name: x.target.value })} />

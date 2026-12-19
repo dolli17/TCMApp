@@ -115,11 +115,12 @@ end; $f$;
 /** Wer Zugang hat, schließt sein Onboarding selbst ab, auch ein Kind: der Notfallkontakt freiwillig, das eigene Mandat Pflicht. */
 create or replace function tests.test_onboarding_kind_selbst()
 returns setof text language plpgsql as $f$
-declare k record; v_stamm jsonb; v_iban text := tests.iban(43);
+declare k record; k2 record; v_stamm jsonb; v_iban text := tests.iban(43);
 begin
   perform tests.texte();
   perform tests.glaeubiger();
   select * into k from tests.kind(true) limit 1;
+  select * into k2 from tests.kind(true) limit 1;
   perform tests.onboarding_offen(k.person_id);
   perform tests.passwort(k.auth_id);
   v_stamm := jsonb_build_object('geschlecht', 'maennlich', 'strasse', 'Weg 3', 'plz', '77777', 'ort', 'Musterstadt',
@@ -142,6 +143,16 @@ begin
     array[k.person_id], 'Die Zustimmungen hat die Person selbst erteilt');
   return next is((select anrede from public.personen where id = k.person_id), 'herr'::public.anrede,
     'Die Anrede folgt aus dem Geschlecht');
+  return next ok(not private.volljaehrig_am((select geburtsdatum from public.personen where id = k.person_id), private.heute()),
+    'Sie war beim Abschluss minderjährig');
+
+  -- Im Onboarding ändert eine Minderjährige ihr Geburtsdatum frei, auch auf ein volljähriges (19.12.2026).
+  perform tests.onboarding_offen(k2.person_id);
+  perform tests.act_as(k2.auth_id);
+  perform public.onboarding_stammdaten_speichern(v_stamm || jsonb_build_object('geburtsdatum', '1990-01-01'));
+  perform set_config('role', 'postgres', true);
+  return next is((select geburtsdatum from public.personen where id = k2.person_id), '1990-01-01'::date,
+    'Das Geburtsdatum aus dem Onboarding steht an der Person, ohne Prüfung des Alters');
 end; $f$;
 
 create or replace function tests.test_onboarding_unangemeldet()

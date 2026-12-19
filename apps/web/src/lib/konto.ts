@@ -1,5 +1,6 @@
 import {
-  mandatAktion, mandatHinweis, mandatVorschauLesen, meinMandatLesen, stundenText, type ArbeitsdienstZeile, type MandatHinweis,
+  KEIN_MANDAT_OHNE_FORMULAR_TEXT, KEIN_MANDAT_TEXT, mandatAktion, mandatHinweis, mandatVorschauLesen, meinMandatLesen, stundenText,
+  type ArbeitsdienstZeile, type MandatHinweis,
 } from "@tcm/core";
 
 /**
@@ -47,7 +48,9 @@ export function datumDe(iso: string | null | undefined): string {
  * Der Hinweis auf der Karte „Offen“, wenn das Mandat fehlt (mandatHinweis im
  * Kern), aus der Antwort von mein_mandat. Jede Person zahlt selbst (TCM-129).
  * Den Knopf gibt es nur, wenn das Formular auch geht (mandat_vorschau), wie in
- * den Apps; das Konto kennt kein Alter (19.12.2026). Nach einem Ladefehler null.
+ * den Apps; sonst fehlt auch die Aufforderung im Satz. Das Konto kennt kein
+ * Alter (19.12.2026). Null, wenn sich mein_mandat nicht laden ließ; fehlt nur
+ * mandat_vorschau, kommt der Satz ohne Knopf.
  */
 export function ohneMandatHinweis(e: {
   mandat: { data: unknown; error: unknown };
@@ -64,5 +67,6 @@ export function ohneMandatHinweis(e: {
   });
   const vorschau = e.vorschau.error ? null : mandatVorschauLesen(e.vorschau.data);
   const formularGeht = mandatAktion({ stand: eigenes?.mandat?.stand ?? null, vorschau }).knopf !== null;
-  return hinweis && !formularGeht ? { ...hinweis, knopf: false } : hinweis;
+  if (!hinweis || formularGeht) return hinweis;
+  return { text: hinweis.text === KEIN_MANDAT_TEXT ? KEIN_MANDAT_OHNE_FORMULAR_TEXT : hinweis.text, knopf: false };
 }

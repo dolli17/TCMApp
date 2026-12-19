@@ -51,7 +51,7 @@ export default async function KontoSeite() {
     supabase.rpc("mein_arbeitsdienst", {}),
     supabase.rpc("mein_profil"),
     supabase.rpc("mein_mandat"),
-    // Ob das Formular geht (Gläubigerdaten), für den Knopf ohne Mandat.
+    // Ob das Mandatsformular geht: nur dann gibt es im Hinweis ohne Mandat den Knopf.
     supabase.rpc("mandat_vorschau"),
   ]);
 

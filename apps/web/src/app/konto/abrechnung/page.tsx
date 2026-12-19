@@ -47,7 +47,7 @@ export default async function AbrechnungSeite() {
     supabase.rpc("meine_entnahmen", {}),
     supabase.rpc("meine_lastschriften"),
     supabase.rpc("mein_mandat"),
-    // Ob das Formular geht (Gläubigerdaten), für den Knopf ohne Mandat.
+    // Ob das Mandatsformular geht: nur dann gibt es im Hinweis ohne Mandat den Knopf.
     supabase.rpc("mandat_vorschau"),
   ]);
 

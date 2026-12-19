@@ -175,14 +175,17 @@ class KontoLogikTest {
     @Test
     fun ohneMandat() {
         val d = KontoBeispiel.ohneMandat
-        assertEquals(Mandatregeln.KEIN_MANDAT, KontoLogik.ohneMandat(d)?.text)
-        // Den Knopf gibt nur eine nutzbare mandat_vorschau; sonst bleibt der Hinweis, der Knopf nicht.
         fun vorschau(text: String?) = Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, null, null, text))
-        val ohneKnopf = MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = false)
-        val mitKnopf = MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = true)
-        assertEquals(mitKnopf, KontoLogik.ohneMandat(d.copy(vorschau = vorschau("Mandatstext"))))
+        assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = true), KontoLogik.ohneMandat(d.copy(vorschau = vorschau("Mandatstext"))))
+        // Geht das Formular nicht (ohne Mandatstext, Vorschau fehlt): der Satz ohne Aufforderung und ohne Knopf.
+        assertEquals("Kein Mandat, Lastschrifteinzug nicht möglich.", Mandatregeln.KEIN_MANDAT_OHNE_FORMULAR)
+        val ohneKnopf = MandatHinweis(Mandatregeln.KEIN_MANDAT_OHNE_FORMULAR, knopf = false)
         assertEquals(ohneKnopf, KontoLogik.ohneMandat(d.copy(vorschau = vorschau(null))))
         assertEquals(ohneKnopf, KontoLogik.ohneMandat(d.copy(vorschau = Abschnitt.Wert(null))))
+        // Andere Saetze bleiben, wie sie sind, nur ohne Knopf.
+        val gesperrt = d.copy(mandat = Abschnitt.Wert(MeinMandat(mandat = einMandat().mandat!!.copy(stand = "gesperrt"))))
+        assertEquals(false, KontoLogik.ohneMandat(gesperrt)?.knopf)
+        assertTrue(KontoLogik.ohneMandat(gesperrt)!!.text.startsWith("Dein Mandat ist gesperrt"))
         // Mit aktivem Mandat und nach einem Ladefehler kein Hinweis.
         assertNull(KontoLogik.ohneMandat(KontoBeispiel.inhalt))
         assertNull(KontoLogik.ohneMandat(d.copy(forderungen = Abschnitt.Fehler("x"))))
