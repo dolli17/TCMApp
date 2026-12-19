@@ -167,7 +167,8 @@ final class KontoTests: XCTestCase {
     /**
      * Ohne Mandat mit offenem Posten (TCM-128): das Konto kennt kein Alter,
      * also nie der Satz zum Elternteil. Den Knopf gibt es nur, wenn
-     * mandat_vorschau das Formular erlaubt, auch ohne Profil.
+     * mandat_vorschau das Formular erlaubt, auch ohne Profil; sonst der Satz
+     * ohne Aufforderung.
      */
     func testOhneMandatOhneAlter() {
         let offen = forderungen("""
@@ -190,18 +191,26 @@ final class KontoTests: XCTestCase {
         formular.mandatstext = "Mandatstext"
         let hinweis = KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: formular))
         XCTAssertEqual(hinweis, MandatHinweis(text: Mandatregeln.keinMandat, knopf: true))
-        XCTAssertFalse(hinweis?.text.contains("Elternteil") ?? true)
         // Auch ohne Profil derselbe Hinweis: das Alter spielt keine Rolle.
         XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.fehler("Netz"), vorschau: formular)), hinweis)
-        // Geht das Formular nicht (unter 18, ohne Mandatstext, ohne Vorschau), bleibt der Hinweis ohne Knopf.
+        // Geht das Formular nicht (unter 18, ohne Mandatstext, ohne Vorschau): der Satz ohne Aufforderung und ohne Knopf.
+        XCTAssertEqual(Mandatregeln.keinMandatOhneFormular, "Kein Mandat, Lastschrifteinzug nicht möglich.")
+        let ohneKnopf = MandatHinweis(text: Mandatregeln.keinMandatOhneFormular, knopf: false)
         var unter18 = formular
         unter18.volljaehrig = false
-        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: unter18)), MandatHinweis(text: Mandatregeln.keinMandat, knopf: false))
+        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: unter18)), ohneKnopf)
         var ohneText = formular
         ohneText.mandatstext = nil
-        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: ohneText))?.knopf, false)
-        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida)))?.knopf, false)
-        // Haengt der Hinweis nicht vom Alter ab, kommt er auch ohne Profil.
+        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: ohneText)), ohneKnopf)
+        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida))), ohneKnopf)
+        // Andere Saetze bleiben, wie sie sind, nur ohne Knopf: ein gesperrtes Mandat.
+        let gesperrt = KontoLogik.ohneMandat(inhalt(
+            .wert(ida),
+            mandat: Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":{"id":"m1","stand":"gesperrt"},"braucht_mandat":true}"#)),
+            vorschau: formular
+        ))
+        XCTAssertEqual(gesperrt, MandatHinweis(text: "Dein Mandat ist gesperrt, Lastschrifteinzug nicht möglich. Bitte wende dich an den Vorstand.", knopf: false))
+        // Zahlt eine andere Person ohne Mandat, kommt ihr Satz auch ohne Profil.
         var beitrag = MeinBeitrag()
         beitrag.zahler = BeitragsZahler(personId: "p2", vorname: "Eva", nachname: "E", selbst: false, hatMandat: false)
         let fremd = KontoLogik.ohneMandat(inhalt(
