@@ -11,7 +11,7 @@ import { anmelden, NUTZER } from "./hilfen";
  * Pflicht-Onboarding nach dem ersten Login.
  *
  * Nora Neu (NUTZER.neu) setzt das globalSetup vor jedem Lauf zurück
- * (onboarding-zuruecksetzen.ts). Ida (NUTZER.kind_neu) ist minderjährig und
+ * (onboarding-zuruecksetzen.ts). Ida (NUTZER.kind_neu) ist ein Kind und
  * hat ihr Onboarding offen; die Tests mit ihr ändern nichts.
  */
 
@@ -74,7 +74,7 @@ test.describe("Onboarding", () => {
     await page.getByLabel(/Datenschutzerklärung zur Kenntnis genommen/).check();
     await weiter.click();
 
-    // Schritt: Notfallkontakt - bei Erwachsenen freiwillig.
+    // Schritt: Notfallkontakt - für alle freiwillig.
     await schritt(page, TITEL.notfallkontakt);
     // "Zurück" rund oben links, "Überspringen" als Textknopf ohne Fläche.
     await expect(page.getByRole("link", { name: "Zurück", exact: true })).toHaveAttribute("href", "/onboarding?schritt=rechtliches");

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   ANTRAG_BESTAETIGUNG, ANTRAG_PERSON_FELDER, ANTRAG_TEXT, antragAkteLesen,
   antragAusKontoEingabe, antragBestaetigungStand, antragEingabe, ANTRAGSPERSONENSTAND, antragsstand,
-  ANTRAGSSTAND, einladenNachAnnahme, personAkteLesen,
+  ANTRAGSSTAND, einladenNachAnnahme, istMinderjaehrig, personAkteLesen,
 } from "./antrag";
 import type { Database } from "./database.types";
 
@@ -126,6 +126,37 @@ describe("antragAusKontoEingabe", () => {
   });
 });
 
+describe("istMinderjaehrig (nur für den Antrag)", () => {
+  it("bis zum Tag vor dem 18. Geburtstag", () => {
+    expect(istMinderjaehrig("2008-10-15", "2026-10-14")).toBe(true);
+    expect(istMinderjaehrig("2008-10-14", "2026-10-14")).toBe(false);
+    expect(istMinderjaehrig("2008-10-13", "2026-10-14")).toBe(false);
+    expect(istMinderjaehrig("2014-01-01", "2026-10-14")).toBe(true);
+    expect(istMinderjaehrig("1990-06-15", "2026-10-14")).toBe(false);
+  });
+
+  it("29. Februar: im Gemeinjahr am 1. März volljährig (§ 188 Abs. 3 BGB), wie private.volljaehrig_am", () => {
+    expect(istMinderjaehrig("2008-02-29", "2026-02-27")).toBe(true);
+    expect(istMinderjaehrig("2008-02-29", "2026-02-28")).toBe(true);
+    expect(istMinderjaehrig("2008-02-29", "2026-03-01")).toBe(false);
+    expect(istMinderjaehrig("2010-03-01", "2028-02-29")).toBe(true);
+    expect(istMinderjaehrig("2010-03-01", "2028-03-01")).toBe(false);
+    expect(istMinderjaehrig("18.12.2010", "2026-12-18")).toBe(false);
+    expect(istMinderjaehrig("2012-02-29", "2030-02-27")).toBe(true);
+    expect(istMinderjaehrig("2010-02-28", "2028-02-28")).toBe(false);
+    expect(letzteFassung("private.volljaehrig_am")).toContain("then make_date(extract(year from p_geburtsdatum)::integer + 18, 3, 1)");
+  });
+
+  it("ohne Geburtsdatum nicht minderjährig", () => {
+    expect(istMinderjaehrig(null, "2026-10-14")).toBe(false);
+    expect(istMinderjaehrig("", "2026-10-14")).toBe(false);
+  });
+
+  it("nimmt auch Date-Objekte", () => {
+    expect(istMinderjaehrig(new Date(2015, 4, 1), new Date(2026, 9, 14))).toBe(true);
+  });
+});
+
 describe("Stände", () => {
   it("jeder Wert des Enums antragsstand hat eine Beschriftung", () => {
     const werte: Database["public"]["Enums"]["antragsstand"][] = ["neu", "angenommen", "abgelehnt"];
@@ -220,7 +251,7 @@ describe("personAkteLesen", () => {
       gesperrt_am: null,
       herkunft: "app",
     });
-    expect(akte.minderjaehrig).toBe(true);
+    expect(akte).not.toHaveProperty("minderjaehrig");
     expect(akte.mitglied).toBe(true);
     expect(akte.rollen).toEqual([]);
     expect(akte.mitgliedschaften).toHaveLength(1);
@@ -229,14 +260,14 @@ describe("personAkteLesen", () => {
     });
     expect(akte.mitgliedschaften[0]).not.toHaveProperty("zahler_id");
     expect(Object.keys(beispiel("person_akte") as object).sort())
-      .toEqual(["minderjaehrig", "mitglied", "mitgliedschaften", "person", "rollen"]);
+      .toEqual(["mitglied", "mitgliedschaften", "person", "rollen"]);
   });
 
   it.each([null, {}, 5, { person: "x", rollen: {} }])("%j ergibt die Vorgaben", (json) => {
     const akte = personAkteLesen(json);
     expect(akte.person.id).toBe("");
     expect(akte.person.email).toBeNull();
-    expect(akte).toMatchObject({ minderjaehrig: false, mitglied: false, mitgliedschaften: [], rollen: [] });
+    expect(akte).toMatchObject({ mitglied: false, mitgliedschaften: [], rollen: [] });
   });
 
   it("unbekannte Rolle bleibt als Text", () => {

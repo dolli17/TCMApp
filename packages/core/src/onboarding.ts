@@ -31,7 +31,6 @@ export interface OnboardingSchrittStand {
 export interface MeinOnboarding {
   person_id: string;
   abgeschlossen_am: string | null;
-  minderjaehrig: boolean;
   schritte: OnboardingSchrittStand[];
   /** Woerter aus private.fehlende_stammdaten: "Geburtsdatum", "Telefon" … */
   fehlende_stammdaten: string[];
@@ -54,7 +53,6 @@ export function meinOnboardingLesen(json: unknown): MeinOnboarding {
   return {
     person_id: text(o.person_id),
     abgeschlossen_am: textOderNull(o.abgeschlossen_am),
-    minderjaehrig: wahr(o.minderjaehrig),
     schritte: objektListe(o.schritte, schrittLesen),
     fehlende_stammdaten: textListe(o.fehlende_stammdaten),
     offene_rechtstexte: textListe(o.offene_rechtstexte),
@@ -122,41 +120,6 @@ export function fehlendeStammdaten(onboarding: Pick<MeinOnboarding, "fehlende_st
     const bekannt = FEHLENDE_STAMMDATEN[wort];
     return bekannt ? { wort, ...bekannt } : { wort, bezeichnung: wort, felder: [] };
   });
-}
-
-function alsDatum(wert: string | Date): { j: number; m: number; t: number } | null {
-  if (wert instanceof Date) {
-    return { j: wert.getFullYear(), m: wert.getMonth() + 1, t: wert.getDate() };
-  }
-  const treffer = /^(\d{4})-(\d{2})-(\d{2})/.exec(wert);
-  if (!treffer) return null;
-  return { j: Number(treffer[1]), m: Number(treffer[2]), t: Number(treffer[3]) };
-}
-
-/**
- * Fuer Formulare, die vor dem Speichern wissen muessen, ob jemand
- * minderjaehrig ist (Antrag, Person anlegen). Sonst liefert die Datenbank den
- * Wert (mein_profil, mein_onboarding, ich).
- *
- * Minderjährig bis zum Tag vor dem 18. Geburtstag, wie private.volljaehrig_am.
- * Wer am 29. Februar geboren ist, wird in einem Gemeinjahr am 1. März
- * volljährig (§ 188 Abs. 3 BGB). Ohne gültiges Geburtsdatum: nicht
- * minderjährig. Die Regel selbst prüft die Datenbank.
- */
-export function istMinderjaehrig(
-  birthday: string | Date | null | undefined,
-  heute: string | Date = new Date(),
-): boolean {
-  if (!birthday) return false;
-  const g = alsDatum(birthday);
-  const h = alsDatum(heute);
-  if (!g || !h) return false;
-  const jahr = g.j + 18;
-  if (h.j !== jahr) return h.j < jahr;
-  // Den 29. Februar gibt es im Gemeinjahr nicht: dann ab dem 1. März.
-  const letzterTag = new Date(Date.UTC(jahr, g.m, 0)).getUTCDate();
-  const [monat, tag] = g.t > letzterTag ? [g.m + 1, 1] : [g.m, g.t];
-  return h.m < monat || (h.m === monat && h.t < tag);
 }
 
 /**

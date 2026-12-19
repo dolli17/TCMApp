@@ -256,8 +256,8 @@ begin
   v_profil := public.mein_profil();
   perform set_config('role', 'postgres', true);
   return next is(v_profil ->> 'id', k.person_id::text, 'Ein Kind mit Zugang bekommt sein eigenes Profil');
-  return next ok((v_profil ->> 'minderjaehrig')::boolean and (v_profil ->> 'hat_zugang')::boolean,
-    'minderjährig, mit eigenem Zugang');
+  return next ok((v_profil ->> 'hat_zugang')::boolean and not v_profil ? 'minderjaehrig',
+    'mit eigenem Zugang und ohne Kennzeichen für das Alter');
 
   perform set_config('role', 'postgres', true);
 
@@ -383,32 +383,26 @@ begin
     'Andere Änderungen melden nichts');
 end; $f$;
 
-/** Wer minderjährig ist, macht sich nicht selbst volljährig (Council zu TCM-128). */
-create or replace function tests.test_person_aendern_nicht_selbst_volljaehrig()
+/**
+ * Das Konto prüft das Alter nicht (Entscheidung vom 19.12.2026): Auch ein
+ * Kind ändert sein Geburtsdatum selbst, die Verwaltung bekommt
+ * es über geburtsdatum_melden mit.
+ */
+create or replace function tests.test_person_aendern_geburtsdatum_frei()
 returns setof text language plpgsql as $f$
-declare k record; g record;
+declare k record;
 begin
   select * into k from tests.person('Jung', null, true, false, (private.heute() - interval '16 years')::date) limit 1;
-  select * into g from tests.person('Gross') limit 1;
 
   perform tests.act_as(k.auth_id);
-  return next throws_ok($q$select public.person_aendern('{"geburtsdatum": "1990-01-01"}'::jsonb)$q$,
-    '42501', 'Wer minderjährig ist, macht sich nicht selbst volljährig. Das Geburtsdatum ändert dann der Vorstand.',
-    'Ein minderjähriges Konto macht sich nicht volljährig');
-  return next throws_ok($q$select public.onboarding_stammdaten_speichern('{"geburtsdatum": "1990-01-01"}'::jsonb)$q$,
-    '42501', 'Wer minderjährig ist, macht sich nicht selbst volljährig. Das Geburtsdatum ändert dann der Vorstand.',
-    'auch nicht im Onboarding');
-  return next throws_ok($q$select public.person_aendern('{"geburtsdatum": null}'::jsonb)$q$,
-    '42501', null, 'und löscht das Geburtsdatum nicht');
-  return next lives_ok(format($q$select public.person_aendern('{"geburtsdatum": "%s"}'::jsonb)$q$,
-      (private.heute() - interval '15 years')::date),
-    'Ein anderes Geburtsdatum, unter dem es minderjährig bleibt, geht');
+  return next lives_ok($q$select public.person_aendern('{"geburtsdatum": "1990-01-01"}'::jsonb)$q$,
+    'Ein Kind ändert sein Geburtsdatum selbst, auch auf das eines Erwachsenen');
   perform set_config('role', 'postgres', true);
-
-  perform tests.act_as(g.auth_id);
-  return next lives_ok($q$select public.person_aendern('{"geburtsdatum": "1981-02-02"}'::jsonb)$q$,
-    'Erwachsene ändern ihr Geburtsdatum selbst');
-  perform set_config('role', 'postgres', true);
+  return next is((select geburtsdatum from public.personen where id = k.person_id), '1990-01-01'::date,
+    'Das neue Geburtsdatum steht an der Person');
+  return next is((select count(*)::integer from public.protokoll
+                   where betrifft_id = k.person_id and ereignis = 'geburtsdatum_geaendert'), 1,
+    'und im Protokoll für die Verwaltung');
 end; $f$;
 
 create or replace function tests.test_geburtsdatum_meldung_empfaenger()

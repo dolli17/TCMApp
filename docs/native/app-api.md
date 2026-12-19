@@ -61,7 +61,7 @@ Die Spalte „Auch in“ nennt weitere Bereiche der App. Die genauen Typen stehe
 |---|---|---|---|---|
 | `mandat_erteilen` | `p_iban`, `p_inhaber`, `p_zustimmung` | `string` | Konto | Jede Person erteilt ihr eigenes Mandat. `p_inhaber` ist Pflicht und wird nie aus dem eigenen Namen ergänzt (sonst „Bitte den Kontoinhaber angeben.“, `22023`); das Konto kann jemand anderem gehören. IBAN vorher mit `isValidIban`. |
 | `mandat_vorschau` | – | Json, Leser `mandatVorschauLesen (abrechnung.ts)` | Konto | Seit 19.12.2026 ohne `inhaber`: Das Feld Kontoinhaber ist für jede Person leer, ohne Autofill, darunter `MANDAT_INHABER_HINWEIS` (`mandat.ts`). |
-| `mein_onboarding` | – | Json, Leser `meinOnboardingLesen (onboarding.ts)` | – | Seit TCM-129 mit dem Schritt `mandat` für jede Person, die ein Mandat braucht, auch für eine minderjährige. |
+| `mein_onboarding` | – | Json, Leser `meinOnboardingLesen (onboarding.ts)` | – | Seit TCM-129 mit dem Schritt `mandat` für jede Person, die ein Mandat braucht. Seit 19.12.2026 ohne `minderjaehrig`: Das Konto kennt kein Alter. |
 | `onboarding_abschliessen` | – | `string` | – | Fehlt noch etwas, kommt `check_violation` mit den fehlenden Schritten. |
 | `onboarding_stammdaten_speichern` | `p_daten` | – | – |  |
 | `person_aendern` | `p_aenderung` | – | Konto | Das Objekt baut `profilAenderung` (profil.ts) und prüft `memberProfileSchema`; nur geänderte Felder. LK: „Die LK muss zwischen 1 und 25 liegen.“ |
@@ -148,7 +148,7 @@ Die Spalte „Auch in“ nennt weitere Bereiche der App. Die genauen Typen stehe
 
 ### Ideen & Fehler
 
-Seit TCM-100. Jede Person mit Zugang darf, auch ohne Mitgliedschaft und auch Minderjährige; das Thekengerät nicht („An der Theke geht das nicht.“, `42501`). Ohne Anmeldung und ohne Zugang (gesperrt): „Bitte melde dich an.“ (`42501`). Die Liste und das Entfernen für die Verwaltung (`rueckmeldungen_uebersicht`, `rueckmeldung_entfernen`) gehören nicht zum Vertrag der Apps.
+Seit TCM-100. Jede Person mit Zugang darf, auch ohne Mitgliedschaft; das Thekengerät nicht („An der Theke geht das nicht.“, `42501`). Ohne Anmeldung und ohne Zugang (gesperrt): „Bitte melde dich an.“ (`42501`). Die Liste und das Entfernen für die Verwaltung (`rueckmeldungen_uebersicht`, `rueckmeldung_entfernen`) gehören nicht zum Vertrag der Apps.
 
 | RPC | Parameter | Rückgabe | Auch in | Hinweise |
 |---|---|---|---|---|

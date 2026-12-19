@@ -57,24 +57,6 @@ begin
 end; $f$;
 
 -- ---------------------------------------------------------------------------
--- Minderjährig bis zum 18. Geburtstag
--- ---------------------------------------------------------------------------
-create or replace function tests.test_minderjaehrig_bis_zum_geburtstag()
-returns setof text language plpgsql as $f$
-declare
-  morgen18 record; heute18 record;
-  v_heute date := private.heute();
-begin
-  select * into morgen18 from tests.person('Morgen', null, false, true,
-    ((v_heute + 1) - interval '18 years')::date) limit 1;
-  select * into heute18 from tests.person('Heute', null, false, true,
-    (v_heute - interval '18 years')::date) limit 1;
-
-  return next ok(private.ist_minderjaehrig(morgen18.person_id), 'Am Tag vor dem 18. Geburtstag minderjährig');
-  return next ok(not private.ist_minderjaehrig(heute18.person_id), 'Ab dem 18. Geburtstag nicht mehr');
-end; $f$;
-
--- ---------------------------------------------------------------------------
 -- Pflichtpunkt 3: ist_mitglied
 -- ---------------------------------------------------------------------------
 create or replace function tests.test_ist_mitglied()
@@ -224,9 +206,10 @@ begin
 end; $f$;
 
 -- ---------------------------------------------------------------------------
--- Minderjährige handeln selbst, ohne Freigabe in den Einstellungen
+-- Ein Kind handelt selbst wie alle, ohne Freigabe in den Einstellungen. Das
+-- Konto kennt kein Alter (19.12.2026).
 -- ---------------------------------------------------------------------------
-create or replace function tests.test_minderjaehrige_handeln_selbst()
+create or replace function tests.test_kind_handelt_selbst()
 returns setof text language plpgsql as $f$
 declare k record;
 begin
@@ -234,7 +217,6 @@ begin
   perform tests.texte();
   perform tests.merkmalsarten();
 
-  return next ok(private.ist_minderjaehrig(k.person_id), 'Die Person ist minderjährig');
   return next ok(not exists (select 1 from public.einstellungen where schluessel like 'minderjaehrige.%'),
     'Eine Einstellung dazu gibt es nicht');
 

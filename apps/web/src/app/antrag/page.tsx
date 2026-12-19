@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AntragZurueckziehen } from "@/components/AntragZurueckziehen";
-import { ANTRAGSPERSONENSTAND, beschriftung, meinProfilLesen, translateDbError } from "@tcm/core";
+import { ANTRAGSPERSONENSTAND, berlinDay, beschriftung, istMinderjaehrig, meinProfilLesen, translateDbError } from "@tcm/core";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { AntragAusKonto, Antragsformular } from "@/components/Antragsformular";
@@ -22,8 +22,9 @@ export const metadata = {
  * antrag_optionen, das auch `anon` aufrufen darf.
  *
  * Angemeldet und noch kein Mitglied: der Antrag aus dem Konto
- * (antrag_aus_konto) für sich selbst, bei Minderjährigen (mein_profil) mit
- * der erziehungsberechtigten Person. Liegt schon ein offener Antrag vor
+ * (antrag_aus_konto) für sich selbst, bei Minderjährigen (Geburtsdatum aus
+ * mein_profil, wie im öffentlichen Formular) mit der erziehungsberechtigten
+ * Person; das Konto selbst kennt kein Alter. Liegt schon ein offener Antrag vor
  * (meine_antraege), steht er da statt des Formulars; es gibt höchstens einen.
  */
 export default async function AntragSeite() {
@@ -54,7 +55,7 @@ export default async function AntragSeite() {
   // Ohne Profil wüsste die Seite nicht, ob die Felder zur
   // erziehungsberechtigten Person dazugehören: dann lieber der Fehler.
   const fehler = error ?? profilRes.error;
-  const minderjaehrig = !fehler && meinProfilLesen(profilRes.data).minderjaehrig;
+  const minderjaehrig = !fehler && istMinderjaehrig(meinProfilLesen(profilRes.data).geburtsdatum, berlinDay(new Date()));
   const offen = (antraege ?? []).filter((a) => a.stand === "neu");
 
   return (

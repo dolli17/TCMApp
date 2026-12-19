@@ -127,7 +127,7 @@
 -- Paket W7 (Schlusspaket Web) ergänzt:
 --
 --   ein Kind mit offenem Onboarding       Ida Elternteil (ida@tcm.local),
---                                         minderjährig, eigener Zugang;
+--                                         ein Kind, eigener Zugang;
 --                                         Mitglied seit heute, nichts
 --                                         bestätigt, noch ohne Mandat
 --
@@ -356,9 +356,8 @@ insert into public.mitgliedschaften (person_id, nummer, beginn)
 values ('00000000-0000-4000-a000-000000000012', '11', current_date);
 
 -- ---------------------------------------------------------------------------
--- Kind mit offenem Onboarding (Paket W7): Ida, minderjährig, mit eigenem
--- Zugang. Noch nichts bestätigt; Ida richtet das Konto ein, auch das Mandat
--- (mit einem Elternteil als Kontoinhaber).
+-- Kind mit offenem Onboarding (Paket W7): Ida, zwölf, mit eigenem Zugang.
+-- Noch nichts bestätigt; Ida richtet das Konto ein, auch das Mandat.
 -- ---------------------------------------------------------------------------
 insert into public.personen (
   id, auth_user_id, vorname, nachname, geschlecht, anrede, geburtsdatum, email,

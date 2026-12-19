@@ -5,7 +5,7 @@
 --   1  Rechte: test_veranstaltungen_rechte_rpcs, test_veranstaltungen_lesen
 --   2  Anmelden: test_anmelden_pruefungen, test_anmelden_gruppe_oder_warteliste,
 --      test_anmelden_sperrt_die_veranstaltung
---   3  Minderjährige melden sich selbst an: test_anmelden_minderjaehrig
+--   3  Kinder melden sich selbst an: test_anmelden_kind
 --   4  Warteliste: test_warteliste_nachruecken, test_warteliste_nur_mitglieder,
 --      test_warteliste_nach_dem_schluss
 --   9  veranstaltung_speichern: test_speichern_pruefungen, test_speichern_plaetze,
@@ -322,16 +322,16 @@ begin
 end; $f$;
 
 -- ---------------------------------------------------------------------------
--- 3. Minderjährige
+-- 3. Kinder
 -- ---------------------------------------------------------------------------
 
-/** Minderjährige melden sich selbst an und ab, ohne dass eine Einstellung es erlaubt. */
-create or replace function tests.test_anmelden_minderjaehrig()
+/** Kinder melden sich selbst an und ab wie alle, ohne dass eine Einstellung es erlaubt. */
+create or replace function tests.test_anmelden_kind()
 returns setof text language plpgsql as $f$
 declare j record; v uuid := tests.veranstaltung();
 begin
   select * into j from tests.person('Jung', null, true, true, (private.heute() - interval '12 years')::date) limit 1;
-  return next is(tests.anmelden(j.auth_id, v), 'angemeldet'::public.anmeldestand, 'Eine minderjährige Person meldet sich selbst an');
+  return next is(tests.anmelden(j.auth_id, v), 'angemeldet'::public.anmeldestand, 'Ein Kind meldet sich selbst an');
   return next is((select angelegt_von from public.anmeldungen where veranstaltung_id = v and person_id = j.person_id), j.person_id,
     'angelegt_von ist sie selbst');
   perform tests.act_as(j.auth_id);
@@ -648,7 +648,7 @@ begin
   return next ok(v_anzahl > 0, 'Die Ankündigung zählt die Nachrichten');
   return next is(tests.nachrichten(v, e.person_id, 'veranstaltung_neu'), 1, 'Jedes Mitglied bekommt eine Nachricht');
   return next is((select betrifft_id from public.benachrichtigungen where veranstaltung_id = v and empfaenger_id = e.person_id), e.person_id, 'betrifft ist das Mitglied selbst');
-  return next is(tests.nachrichten(v, j.person_id, 'veranstaltung_neu'), 1, 'auch ein minderjähriges');
+  return next is(tests.nachrichten(v, j.person_id, 'veranstaltung_neu'), 1, 'auch ein Kind');
   return next is(tests.nachrichten(v, oz.person_id, 'veranstaltung_neu'), 1, 'und eines ohne Zugang: Die Nachricht bleibt bei der Person');
   return next is(tests.nachrichten(v, n.person_id, 'veranstaltung_neu'), 0, 'Wer kein Mitglied ist, bekommt nichts');
   return next is(tests.nachrichten(v, vs.person_id, 'veranstaltung_neu'), 0, 'Wer ankündigt, bekommt nichts');

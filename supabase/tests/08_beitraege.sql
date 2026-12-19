@@ -827,7 +827,7 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
-/** mein_beitrag: jede Person für sich, auch Minderjährige; Unangemeldete nicht. */
+/** mein_beitrag: jede Person für sich, auch ein Kind; Unangemeldete nicht. */
 create or replace function tests.test_mein_beitrag_rechte()
 returns setof text language plpgsql as $f$
 declare a record; o record; k record; v_art uuid := tests.beitragsart(4711);
@@ -838,7 +838,7 @@ begin
   perform tests.zuordnen(k.person_id, v_art);
 
   perform tests.act_as(k.auth_id);
-  return next is((public.mein_beitrag() ->> 'person_id')::uuid, k.person_id, 'Eine minderjährige Person liest ihren Beitrag selbst');
+  return next is((public.mein_beitrag() ->> 'person_id')::uuid, k.person_id, 'Ein Kind liest seinen Beitrag selbst');
   return next is((public.mein_beitrag() #>> '{beitragsart,betrag_cent}')::integer, 4711, 'mit Betrag');
   perform set_config('role', 'postgres', true);
 

@@ -21,9 +21,9 @@ export const PASSWORT = process.env.DEV_PASSWORD || "tcm-lokal-2026";
  *   bernd       Bernd Block, gekündigt zum Jahresende, Rückläufer
  *   clara       Clara Cross, ohne Mandat
  *   eltern      Eva Elternteil, kein Mitglied, Kontoinhaberin der Mandate von Kai und Lina
- *   kind        Kai Elternteil, minderjährig, mit eigenem Zugang und eigenem Mandat
+ *   kind        Kai Elternteil, ein Kind, mit eigenem Zugang und eigenem Mandat
  *   neu         Nora Neu, Onboarding offen
- *   kind_neu    Ida Elternteil, minderjährig, mit eigenem Zugang, Onboarding offen
+ *   kind_neu    Ida Elternteil, ein Kind, mit eigenem Zugang, Onboarding offen
  *   ausgetreten Otto Ausgetreten, Mitgliedschaft beendet, Zugang bleibt
  *   gesperrt    Gerd Gesperrt, vom Vorstand gesperrt
  *   widerruf    Wanda Widerruf, Mitglied, ihr Mandat ist widerrufen (IBAN-Ende 0015)

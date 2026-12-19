@@ -345,8 +345,8 @@ begin
   return next is((select text from public.notizen where id = v_notiz), 'Hinweis', 'Die Notiz bleibt');
 end; $f$;
 
-/** Minderjährige löschen ihr Konto selbst. */
-create or replace function tests.test_konto_loeschen_minderjaehrig()
+/** Kinder löschen ihr Konto selbst wie alle. */
+create or replace function tests.test_konto_loeschen_kind()
 returns setof text language plpgsql as $f$
 declare j record; v_nachname text;
 begin

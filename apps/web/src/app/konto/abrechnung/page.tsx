@@ -42,11 +42,13 @@ export default async function AbrechnungSeite() {
   const { ich } = angemeldet;
 
   const supabase = await createServerSupabase();
-  const [forderungenRes, getraenkeRes, lastschriftenRes, mandatRes] = await Promise.all([
+  const [forderungenRes, getraenkeRes, lastschriftenRes, mandatRes, vorschauRes] = await Promise.all([
     supabase.rpc("meine_forderungen"),
     supabase.rpc("meine_entnahmen", {}),
     supabase.rpc("meine_lastschriften"),
     supabase.rpc("mein_mandat"),
+    // Ob das Formular geht (Gläubigerdaten), für den Knopf ohne Mandat.
+    supabase.rpc("mandat_vorschau"),
   ]);
 
   // Das letzte eigene Mandat mit seiner Marke, auch widerrufen oder erloschen;
@@ -69,7 +71,12 @@ export default async function AbrechnungSeite() {
   const einzug = offen.map((f) => f.einzugstag).filter((t): t is string => Boolean(t)).sort()[0];
   const lastschriften = !lastschriftenRes.error && lastschriftenRes.data ? meineLastschriftenLesen(lastschriftenRes.data) : [];
   // Ohne Mandat ist die ganze Karte rot (TCM-123); überwiesen wird nicht.
-  const ohneMandat = ohneMandatHinweis({ mandat: mandatRes, forderungen, getraenkeLaufendCents: getraenkeLaufend });
+  const ohneMandat = ohneMandatHinweis({
+    mandat: mandatRes,
+    vorschau: vorschauRes,
+    forderungen,
+    getraenkeLaufendCents: getraenkeLaufend,
+  });
   const einzugText = einzug ? `Einzug am ${datumDe(einzug).slice(0, 6)} per Lastschrift` : mandatDa ? "Per Lastschrift beim nächsten Einzug" : null;
 
   return (

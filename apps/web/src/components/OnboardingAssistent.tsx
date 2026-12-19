@@ -198,7 +198,6 @@ export function OnboardingAssistent({
         <Notfallkontakt
           daten={daten}
           laeuft={laeuft}
-          pflicht={schritt.pflicht}
           speichere={(d) => speichereOderAbschliessen(() => notfallkontaktSpeichern(d))}
           ueberspringen={naechster ? () => weiter() : () => speichere(onboardingAbschliessen, ersterNachher)}
         />
@@ -434,11 +433,9 @@ function Rechtliches({ daten, laeuft, speichere }: SchrittProps & { speichere: (
 function Notfallkontakt({
   daten,
   laeuft,
-  pflicht,
   speichere,
   ueberspringen,
 }: SchrittProps & {
-  pflicht: boolean;
   speichere: (d: Parameters<typeof notfallkontaktSpeichern>[0]) => void;
   ueberspringen: () => void;
 }) {
@@ -452,15 +449,14 @@ function Notfallkontakt({
   return (
     <Formular onSubmit={() => speichere(d)}>
       <p className="unterzeile">
-        Wen rufen wir an, wenn auf der Anlage etwas passiert?
-        {pflicht ? " Bei Minderjährigen ist das Pflicht." : " Freiwillig, aber hilfreich."}
+        Wen rufen wir an, wenn auf der Anlage etwas passiert? Freiwillig, aber hilfreich.
       </p>
       <div className="formraster">
-      <Feld label="Name" required={pflicht} value={d.notfall_name} onChange={(x) => setD({ ...d, notfall_name: x.target.value })} />
-      <Feld label="Telefon" type="tel" required={pflicht} value={d.notfall_telefon} onChange={(x) => setD({ ...d, notfall_telefon: x.target.value })} />
+      <Feld label="Name" value={d.notfall_name} onChange={(x) => setD({ ...d, notfall_name: x.target.value })} />
+      <Feld label="Telefon" type="tel" value={d.notfall_telefon} onChange={(x) => setD({ ...d, notfall_telefon: x.target.value })} />
       <Feld label="Beziehung" value={d.notfall_beziehung} onChange={(x) => setD({ ...d, notfall_beziehung: x.target.value })} placeholder="z. B. Mutter, Partner" />
       </div>
-      <Knoepfe laeuft={laeuft} text="Speichern und weiter" ueberspringen={pflicht ? undefined : ueberspringen} />
+      <Knoepfe laeuft={laeuft} text="Speichern und weiter" ueberspringen={ueberspringen} />
     </Formular>
   );
 }

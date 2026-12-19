@@ -12,7 +12,7 @@ import { FORDERUNGSSTAND } from "./forderungen";
  * Die Beispiele unter beispiele/ sind echte Antworten vom lokalen Stack mit
  * den Konten aus supabase/seed.sql (Passwort nur lokal):
  *
- *   meine_forderungen.json            kai@tcm.local     (Kai, minderjährig, zahlt selbst)
+ *   meine_forderungen.json            kai@tcm.local     (Kai, ein Kind, zahlt selbst)
  *   meine_forderungen-bernd.json      bernd@tcm.local   (eigene Forderungen)
  *   meine_lastschriften.json          bernd@tcm.local   (geplant und zurueckgegeben)
  *   meine_lastschriften-kind.json     kai@tcm.local     (Kais eigene Lastschrift)
@@ -21,7 +21,7 @@ import { FORDERUNGSSTAND } from "./forderungen";
  *   mandat_vorschau.json              clara@tcm.local
  *   mein_beitrag.json                 anna@tcm.local    (Paar mit Clara)
  *   mein_beitrag-ohne.json            eltern@tcm.local  (ohne Mitgliedschaft)
- *   mein_beitrag-kind.json            kai@tcm.local     (Kai, minderjährig)
+ *   mein_beitrag-kind.json            kai@tcm.local     (Kai, ein Kind)
  *
  * Jede Person zahlt selbst (TCM-129): Keine Antwort nennt einen Zahler.
  */

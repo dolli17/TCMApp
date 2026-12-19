@@ -28,7 +28,7 @@
 -- test_forderung_betrag_fest (2), test_korrektur_bezahlt,
 -- test_korrektur_im_einzug, test_korrektur_gemischt (4),
 -- test_mandat_gesperrt_nicht_selbst_ersetzen (5),
--- test_minderjaehrig_ohne_mandat, test_ich_kind_braucht_mandat (6, seit
+-- test_kind_ohne_mandat, test_ich_kind_braucht_mandat (6, seit
 -- 18.12.2026: das Kind zahlt selbst),
 -- test_zuletzt_genutzt_erst_eingezogen (7); dazu aus der zweiten Prüfung
 -- test_korrektur_zweimal und test_erloeschen_nicht_waehrend_einzug.
@@ -1119,8 +1119,8 @@ begin
     array['widerrufen', 'aktiv'], 'Die Verwaltung ersetzt auch ein gesperrtes');
 end; $f$;
 
-/** 6: Ein Kind ohne Mandat zahlt selbst (seit 18.12.2026, vorher zahlte ein Elternteil). */
-create or replace function tests.test_minderjaehrig_ohne_mandat()
+/** 6: Ein Kind ohne Mandat zahlt selbst (seit 18.12.2026, vorher zahlte jemand anderes). */
+create or replace function tests.test_kind_ohne_mandat()
 returns setof text language plpgsql as $f$
 declare v record; k record; v_m uuid; d jsonb;
 begin

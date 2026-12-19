@@ -163,6 +163,42 @@ export function antragAusKontoEingabe(formular: {
   return { ok: true, daten: { ...nachricht(formular.nachricht), ...erz.daten } };
 }
 
+function alsDatum(wert: string | Date): { j: number; m: number; t: number } | null {
+  if (wert instanceof Date) {
+    return { j: wert.getFullYear(), m: wert.getMonth() + 1, t: wert.getDate() };
+  }
+  const treffer = /^(\d{4})-(\d{2})-(\d{2})/.exec(wert);
+  if (!treffer) return null;
+  return { j: Number(treffer[1]), m: Number(treffer[2]), t: Number(treffer[3]) };
+}
+
+/**
+ * Ob jemand für den Mitgliedsantrag minderjährig ist: Dann gehören Name und
+ * Zustimmung einer erziehungsberechtigten Person dazu (öffentliches Formular
+ * und Antrag aus dem Konto). Sonst schaut nichts aufs Alter; das Konto kennt
+ * keins (Entscheidung vom 19.12.2026).
+ *
+ * Minderjährig bis zum Tag vor dem 18. Geburtstag, wie private.volljaehrig_am.
+ * Wer am 29. Februar geboren ist, wird in einem Gemeinjahr am 1. März
+ * volljährig (§ 188 Abs. 3 BGB). Ohne gültiges Geburtsdatum: nicht
+ * minderjährig. Die Regel selbst prüft die Datenbank.
+ */
+export function istMinderjaehrig(
+  birthday: string | Date | null | undefined,
+  heute: string | Date = new Date(),
+): boolean {
+  if (!birthday) return false;
+  const g = alsDatum(birthday);
+  const h = alsDatum(heute);
+  if (!g || !h) return false;
+  const jahr = g.j + 18;
+  if (h.j !== jahr) return h.j < jahr;
+  // Den 29. Februar gibt es im Gemeinjahr nicht: dann ab dem 1. März.
+  const letzterTag = new Date(Date.UTC(jahr, g.m, 0)).getUTCDate();
+  const [monat, tag] = g.t > letzterTag ? [g.m + 1, 1] : [g.m, g.t];
+  return h.m < monat || (h.m === monat && h.t < tag);
+}
+
 // ---------------------------------------------------------------------------
 // Stände
 // ---------------------------------------------------------------------------
@@ -439,7 +475,6 @@ export interface AkteRolle {
 
 export interface PersonAkte {
   person: AktePerson;
-  minderjaehrig: boolean;
   mitglied: boolean;
   mitgliedschaften: AkteMitgliedschaft[];
   rollen: AkteRolle[];
@@ -510,7 +545,6 @@ export function personAkteLesen(json: unknown): PersonAkte {
   const o = objekt(json);
   return {
     person: objektOderNull(o.person, aktePersonLesen) ?? LEERE_PERSON,
-    minderjaehrig: wahr(o.minderjaehrig),
     mitglied: wahr(o.mitglied),
     mitgliedschaften: objektListe(o.mitgliedschaften, akteMitgliedschaftLesen),
     rollen: objektListe(o.rollen, akteRolleLesen),

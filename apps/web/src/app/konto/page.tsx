@@ -45,12 +45,14 @@ export default async function KontoSeite() {
   const { ich } = angemeldet;
 
   const supabase = await createServerSupabase();
-  const [forderungenRes, getraenkeRes, arbeitsdienstRes, profilRes, mandatRes] = await Promise.all([
+  const [forderungenRes, getraenkeRes, arbeitsdienstRes, profilRes, mandatRes, vorschauRes] = await Promise.all([
     supabase.rpc("meine_forderungen"),
     supabase.rpc("meine_entnahmen", {}),
     supabase.rpc("mein_arbeitsdienst", {}),
     supabase.rpc("mein_profil"),
     supabase.rpc("mein_mandat"),
+    // Ob das Formular geht (Gläubigerdaten), für den Knopf ohne Mandat.
+    supabase.rpc("mandat_vorschau"),
   ]);
 
   const forderungen = forderungenRes.error ? [] : meineForderungenLesen(forderungenRes.data);
@@ -87,7 +89,7 @@ export default async function KontoSeite() {
   const mandatWert = mandatDa ? "Mandat aktiv" : "kein Mandat";
 
   // Ohne Mandat ist die ganze Karte rot (TCM-123); überwiesen wird nicht.
-  const ohneMandat = forderungenFehler ? null : ohneMandatHinweis({ mandat: mandatRes, forderungen, getraenkeLaufendCents });
+  const ohneMandat = forderungenFehler ? null : ohneMandatHinweis({ mandat: mandatRes, vorschau: vorschauRes, forderungen, getraenkeLaufendCents });
   const einzugText = naechsterEinzug
     ? `Einzug am ${naechsterEinzug.slice(8, 10)}.${naechsterEinzug.slice(5, 7)}. per Lastschrift`
     : mandatDa ? "Per Lastschrift beim nächsten Einzug" : null;

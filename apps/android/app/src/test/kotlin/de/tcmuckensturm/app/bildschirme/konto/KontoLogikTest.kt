@@ -171,13 +171,11 @@ class KontoLogikTest {
         assertEquals(getraenke, KontoLogik.abrechnungFuss(Abschnitt.Fehler("x")))
     }
 
-    /** Jede Person zahlt selbst (TCM-129): auch ein Kind fuegt sein Mandat selbst hinzu. */
+    /** Jede Person zahlt selbst (TCM-129), das Konto kennt kein Alter: den Knopf gibt nur eine nutzbare mandat_vorschau. */
     @Test
     fun ohneMandat() {
         val d = KontoBeispiel.ohneMandat
         assertEquals(Mandatregeln.KEIN_MANDAT, KontoLogik.ohneMandat(d)?.text)
-        val jung = d.copy(profil = Abschnitt.Wert(d.profil.wert!!.copy(minderjaehrig = true)))
-        assertEquals(KontoLogik.ohneMandat(d), KontoLogik.ohneMandat(jung))
         // Den Knopf gibt nur eine nutzbare mandat_vorschau; sonst bleibt der Hinweis, der Knopf nicht.
         fun vorschau(text: String?) = Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, null, null, text))
         val ohneKnopf = MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = false)

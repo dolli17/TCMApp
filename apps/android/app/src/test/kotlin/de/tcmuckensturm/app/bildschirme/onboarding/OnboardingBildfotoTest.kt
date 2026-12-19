@@ -54,16 +54,15 @@ object OnboardingBeispiel {
     /** Die Schritte, wie mein_onboarding sie liefert: Schluessel, Pflicht, erledigt. */
     fun schritte(vararg s: Triple<String, Boolean, Boolean>): List<OnboardingSchritt> = Onboarding.onboardingSchritte(s.toList())
 
-    /** Kian, 12; Passwort gesetzt, sonst alles offen. Notfallkontakt und Mandat sind Pflicht. */
+    /** Kian, 12; Passwort gesetzt, sonst alles offen. Der Notfallkontakt ist freiwillig wie fuer alle. */
     val kind = OnboardingZustand(
         onboarding = MeinOnboarding(
             personId = "kian",
-            minderjaehrig = true,
             schritte = schritte(
                 Triple("passwort", true, true),
                 Triple("stammdaten", true, false),
                 Triple("rechtliches", true, false),
-                Triple("notfallkontakt", true, false),
+                Triple("notfallkontakt", false, false),
                 Triple("mandat", true, false),
                 Triple("einwilligungen", false, false),
                 Triple("tennis", false, false),
@@ -79,7 +78,6 @@ object OnboardingBeispiel {
         profil = MeinProfil(
             id = "kian", vorname = "Kian", nachname = "Neumitglied", geburtsdatum = "2014-09-19", geschlecht = "maennlich",
             mobil = "0170 1234567", strasse = "Hauptstr. 1", plz = "70372", ort = "Stuttgart", email = "kind@tcm.local",
-            minderjaehrig = true,
         ),
         dokumente = listOf(
             Zustimmung("satzung", "Satzung", 1),
@@ -102,7 +100,7 @@ object OnboardingBeispiel {
                 Triple("passwort", true, true),
                 Triple("stammdaten", true, false),
                 Triple("rechtliches", true, false),
-                Triple("notfallkontakt", true, false),
+                Triple("notfallkontakt", false, false),
                 Triple("einwilligungen", false, false),
                 Triple("tennis", false, false),
                 Triple("einstellungen", false, false),
@@ -115,7 +113,6 @@ object OnboardingBeispiel {
     val erwachsen = kind.copy(
         onboarding = kind.onboarding.copy(
             personId = "nora",
-            minderjaehrig = false,
             schritte = schritte(
                 Triple("passwort", true, true),
                 Triple("stammdaten", true, true),
@@ -130,7 +127,6 @@ object OnboardingBeispiel {
         ),
         profil = kind.profil.copy(
             id = "nora", vorname = "Nora", geburtsdatum = "1992-09-19", geschlecht = "weiblich", telefon = "0711 123456",
-            minderjaehrig = false,
         ),
         dokumente = kind.dokumente.mapIndexed { i, d -> if (i == 0) d.copy(offen = false, zugestimmtAm = "2026-10-29T10:00:00Z") else d },
     )

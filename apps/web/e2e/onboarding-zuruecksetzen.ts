@@ -11,7 +11,7 @@ import { istLokalerStack, sqlLokal } from "./lokale-db";
  * Bankverbindung, keine Zustimmungen, keine Merkmale, Stammdaten wie im
  * Seed, Onboarding offen.
  *
- * Ein minderjähriges Konto mit offenem Onboarding (früher kind@) hat der
+ * Ein Kinderkonto mit offenem Onboarding (früher kind@) hat der
  * neue Seed nicht; Kai hat sein Onboarding abgeschlossen.
  *
  * Über psql im Datenbank-Container, als postgres: Testvorbereitung, keine

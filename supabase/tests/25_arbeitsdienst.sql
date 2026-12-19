@@ -493,7 +493,7 @@ begin
   perform tests.act_as(k.auth_id);
   select * into v_x from public.mein_arbeitsdienst();
   return next ok(v_x.jahr = j and v_x.soll = 8 and v_x.ist = 1 and not v_x.abgerechnet and v_x.betrag_cent = round(7 * 2000),
-    'Eine minderjährige Person liest ihren Arbeitsdienst selbst: laufendes Jahr mit dem Satz von jetzt');
+    'Ein Kind liest seinen Arbeitsdienst selbst: laufendes Jahr mit dem Satz von jetzt');
   return next is((select count(*)::integer from public.meine_arbeitsstunden()), 1, 'und ihre Stunden');
   perform set_config('role', 'postgres', true);
 
@@ -634,7 +634,7 @@ begin
   return next is((select titel from public.veranstaltungen where id = v), 'Hecke neu', 'gespeichert');
 end; $f$;
 
-/** Lesen der Tabellen: nur die eigenen Zeilen, auch Minderjährige; ein mitgeschickter Kopf x-tcm-person ändert nichts. */
+/** Lesen der Tabellen: nur die eigenen Zeilen, auch Kinder; ein mitgeschickter Kopf x-tcm-person ändert nichts. */
 create or replace function tests.test_arbeitsdienst_lesen_eigene()
 returns setof text language plpgsql as $f$
 declare j integer := tests.jahr(); v_art uuid := tests.dienstart(8, 4); o record; k record; f record; v uuid := tests.einsatz();

@@ -149,8 +149,8 @@ begin
   return next is(cardinality(v.spieler_ids), 2, 'und die anderen Mitspieler');
   return next is(v.gaeste, array['Gast Eins'], 'und den Gast');
 
-  return next ok(tests.sieht_namen(k2.auth_id, v_id), 'Eine minderjährige Mitspielerin sieht die Namen selbst');
-  return next ok(tests.sieht_namen(k.auth_id, v_jung), 'Eine minderjährige Buchende sieht die Namen ihrer Buchung');
+  return next ok(tests.sieht_namen(k2.auth_id, v_id), 'Ein Kind als Mitspielerin sieht die Namen selbst');
+  return next ok(tests.sieht_namen(k.auth_id, v_jung), 'Ein Kind als Buchende sieht die Namen seiner Buchung');
   select * into v from tests.plan_namen(k.auth_id, v_jung);
   return next is(v.spieler_ids, array[fremd.person_id], 'samt Mitspieler');
   return next ok(not tests.sieht_namen(fremd.auth_id, v_id), 'Ein fremdes Mitglied sieht keine');

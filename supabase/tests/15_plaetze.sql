@@ -357,7 +357,7 @@ begin
 
   perform tests.act_as(j.auth_id);
   return next is((select count(*)::integer from public.belegungen where id = v_jung), 1,
-    'Eine minderjährige Person sieht ihre eigene alte Buchung');
+    'Ein Kind sieht seine eigene alte Buchung');
   return next is((select count(*)::integer from public.belegungen where id = v_eigen), 0,
     'aber keine fremde alte');
   perform set_config('role', 'postgres', true);

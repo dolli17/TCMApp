@@ -212,7 +212,8 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- 3.4 Minderjährige
+-- 3.4 Volljährigkeit, nur für den Antrag. Das Konto selbst prüft kein Alter
+-- (Entscheidung Lucas, 19.12.2026).
 -- ---------------------------------------------------------------------------
 
 /**
@@ -233,20 +234,6 @@ as $$
               then make_date(extract(year from p_geburtsdatum)::integer + 18, 3, 1)
               else (p_geburtsdatum + interval '18 years')::date
          end <= p_tag;
-$$;
-
-/** Geburtsdatum bekannt und der 18. Geburtstag liegt nach heute. */
-create function private.ist_minderjaehrig(p_person uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select coalesce((
-    select p.geburtsdatum is not null and not private.volljaehrig_am(p.geburtsdatum)
-    from public.personen p
-    where p.id = p_person), false);
 $$;
 
 -- ---------------------------------------------------------------------------

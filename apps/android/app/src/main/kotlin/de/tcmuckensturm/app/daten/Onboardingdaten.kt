@@ -60,7 +60,6 @@ data class OnboardingZustand(
     val mailOptionen: List<MerkmalZeile.Option> = emptyList(),
 ) {
     val abgeschlossenAm: String? get() = onboarding.abgeschlossenAm
-    val minderjaehrig: Boolean get() = onboarding.minderjaehrig
 
     /** Die Schritte der Datenbank, die die App kennt, in ihrer Reihenfolge. */
     val schritte: List<OnboardingSchritt> get() = onboarding.schritte.filter { it.key != null }

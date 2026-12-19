@@ -22,7 +22,7 @@
  *   passwort        Pflicht mit eigenem Zugang; erledigt mit Passwort
  *   stammdaten      Pflicht; bestätigt und nichts fehlt
  *   rechtliches     Pflicht; keine offenen Rechtstexte
- *   notfallkontakt  Pflicht für Minderjährige; Name und Telefon
+ *   notfallkontakt  freiwillig; Name und Telefon
  *   einwilligungen  freiwillig; ein Wert zu einer Einwilligung
  *   tennis          freiwillig; LK oder nuLiga-ID
  *
@@ -51,7 +51,7 @@ as $$
         true,
         cardinality(private.offene_rechtstexte(p.id)) = 0),
     (4, 'notfallkontakt',
-        private.ist_minderjaehrig(p.id),
+        false,
         p.notfall_name is not null and p.notfall_telefon is not null),
     (5, 'einwilligungen',
         false,
@@ -107,7 +107,6 @@ begin
   return jsonb_build_object(
     'person_id', v_p.id,
     'abgeschlossen_am', v_p.onboarding_abgeschlossen_am,
-    'minderjaehrig', private.ist_minderjaehrig(v_p.id),
     'schritte', coalesce((
       select jsonb_agg(jsonb_build_object('schluessel', s.schluessel, 'pflicht', s.pflicht, 'erledigt', s.erledigt))
       from private.onboarding_schritte(v_p.id) s), '[]'::jsonb),
@@ -118,7 +117,7 @@ end;
 $$;
 
 /**
- * Speichert die Stammdaten im Onboarding über private.person_selbst_schreiben und
+ * Speichert die Stammdaten im Onboarding über private.person_schreiben und
  * bestätigt sie. Danach darf nichts fehlen.
  */
 create function public.onboarding_stammdaten_speichern(p_daten jsonb)
@@ -136,7 +135,7 @@ begin
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
   end if;
 
-  perform private.person_selbst_schreiben(v_person, p_daten);
+  perform private.person_schreiben(v_person, p_daten, false);
 
   select * into v_p from public.personen where id = v_person;
   v_fehlt := private.fehlende_stammdaten(v_p.geburtsdatum, v_p.geschlecht, v_p.strasse, v_p.plz,

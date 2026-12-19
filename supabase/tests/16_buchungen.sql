@@ -2,7 +2,7 @@
 -- Buchen (Spezifikation Paket 5, Abschnitte 4.1 bis 4.3 und die Lese-RPCs)
 --
 -- Pflichtpunkte aus Abschnitt 8:
---    3  Minderjährige buchen selbst: test_buchung_minderjaehrig
+--    3  Kinder buchen selbst: test_buchung_kind
 --    4  Der Bucher storniert seine Buchung, eine fremde Person nicht:
 --       test_buchung_stornieren
 --    5  Mitspieler ohne Zugang, die Nachricht bleibt bei der Person:
@@ -270,8 +270,8 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
-/** Pflichtpunkt 3: Minderjährige buchen und stornieren selbst, ohne dass eine Einstellung es erlaubt. */
-create or replace function tests.test_buchung_minderjaehrig()
+/** Pflichtpunkt 3: Kinder buchen und stornieren selbst wie alle, ohne dass eine Einstellung es erlaubt. */
+create or replace function tests.test_buchung_kind()
 returns setof text language plpgsql as $f$
 declare j record; b record; v_id uuid; v_platz uuid := tests.platz(); s1 timestamptz := tests.slot(2, 10);
 begin

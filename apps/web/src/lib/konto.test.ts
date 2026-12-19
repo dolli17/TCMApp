@@ -4,18 +4,27 @@ import { ohneMandatHinweis } from "./konto";
 
 /**
  * Jede Person zahlt selbst (TCM-129): Der Hinweis hängt nur am eigenen
- * Mandat und an den eigenen Posten, nicht am Alter. Darum braucht er auch
- * kein geladenes Profil (TCM-128, Mandatshinweis ohne Profil).
+ * Mandat und an den eigenen Posten, nicht am Alter; das Konto kennt keins
+ * (19.12.2026). Den Knopf gibt es nur, wenn das Formular geht (mandat_vorschau).
  */
-const eingabe = (mandat: { data: unknown; error: unknown }, stand = "offen") => ({
+const VORSCHAU = { data: { moeglich: true, mandatstext: "SEPA-Lastschriftmandat …" }, error: null };
+const eingabe = (mandat: { data: unknown; error: unknown }, stand = "offen", vorschau: { data: unknown; error: unknown } = VORSCHAU) => ({
   mandat,
+  vorschau,
   forderungen: [{ stand }],
   getraenkeLaufendCents: 0,
 });
 const ohne = { data: { mandat: null, braucht_mandat: true }, error: null };
 
-test("ohne Mandat mit offenem Posten: der Knopf, für Kinder und Erwachsene gleich", () => {
+test("ohne Mandat mit offenem Posten: der Knopf, wenn das Formular geht", () => {
   expect(ohneMandatHinweis(eingabe(ohne))).toEqual({ text: KEIN_MANDAT_TEXT, knopf: true });
+});
+
+test("geht das Formular nicht (keine Gläubigerdaten, Vorschau nicht geladen): derselbe Satz ohne Knopf", () => {
+  const ohneGlaeubiger = { data: { moeglich: false, mandatstext: null }, error: null };
+  expect(ohneMandatHinweis(eingabe(ohne, "offen", ohneGlaeubiger))).toEqual({ text: KEIN_MANDAT_TEXT, knopf: false });
+  expect(ohneMandatHinweis(eingabe(ohne, "offen", { data: null, error: { message: "Netz" } })))
+    .toEqual({ text: KEIN_MANDAT_TEXT, knopf: false });
 });
 
 test("mit aktivem Mandat: kein Hinweis", () => {

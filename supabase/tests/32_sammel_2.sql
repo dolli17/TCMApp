@@ -6,8 +6,8 @@
 --   S4   test_sammel2_forderungen_summen
 --   S5   test_sammel2_ganze_stunden
 --   S6   test_sammel2_versand_gescheitert
---   S8   entfällt seit 18.12.2026: Auch Minderjährige haben den Schritt
---        mandat, das prüft 14_rueckgaben_laeufe.sql (test_minderjaehrig_ohne_mandat)
+--   S8   entfällt seit 18.12.2026: Auch ein Kind hat den Schritt
+--        mandat, das prüft 14_rueckgaben_laeufe.sql (test_kind_ohne_mandat)
 --   S9   test_sammel2_getraenkekarte_storno_minuten
 --   S10  test_sammel2_sperrungen_uebersicht, test_sammel2_belegungsarten_uebersicht,
 --        test_sammel2_arbeitsdienst_verwaltung

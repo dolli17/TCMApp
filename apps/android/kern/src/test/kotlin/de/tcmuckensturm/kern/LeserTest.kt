@@ -52,20 +52,16 @@ class LeserTest {
 
     @Test
     fun `mein_onboarding und mandat_vorschau`() {
-        for (name in listOf("mein_onboarding", "mein_onboarding-offen", "mein_onboarding-eltern", "mein_onboarding-kind")) {
+        for (name in listOf("mein_onboarding", "mein_onboarding-offen", "mein_onboarding-eltern")) {
             val o = Onboarding.meinOnboardingLesen(beispiel(name))
             assertTrue(o.personId.isNotEmpty(), name)
             assertEquals("passwort", o.schritte.first().schluessel, name)
             assertTrue(o.schritte.all { it.titel != it.schluessel }, name)
         }
-        // TCM-129: Jede Person zahlt selbst; auch das Onboarding eines Kindes (Kai) hat den Schritt mandat.
-        val kind = Onboarding.meinOnboardingLesen(beispiel("mein_onboarding-kind"))
-        assertEquals("00000000-0000-4000-a000-000000000008", kind.personId)
-        assertTrue(kind.minderjaehrig)
-        assertEquals(
-            listOf("passwort", "stammdaten", "rechtliches", "notfallkontakt", "mandat", "einwilligungen", "tennis", "einstellungen"),
-            kind.schritte.map { it.schluessel },
-        )
+        // Notfallkontakt fuer alle freiwillig, das Mandat Pflicht (Nora, Onboarding offen).
+        val offen = Onboarding.meinOnboardingLesen(beispiel("mein_onboarding-offen"))
+        assertTrue(offen.schritte.none { it.schluessel == "notfallkontakt" && it.pflicht })
+        assertTrue(offen.schritte.any { it.schluessel == "mandat" && it.pflicht })
         val v = Onboarding.mandatVorschauLesen(beispiel("mandat_vorschau"))
         assertTrue(v.moeglich)
         assertEquals("DE13ZZZ00000012345", v.glaeubigerId)

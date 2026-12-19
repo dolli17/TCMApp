@@ -88,7 +88,7 @@ $$;
 
 /**
  * Schritt 4 des Monatslaufs: Erinnerung "ohne Mandat" an jede Person mit
- * einziehbaren Forderungen und ohne gültiges Mandat, auch an Minderjährige;
+ * einziehbaren Forderungen und ohne gültiges Mandat, auch an ein Kind;
  * nicht bei gesperrtem Mandat, und höchstens einmal im Monat.
  */
 create function private.monatslauf_erinnerung(p_stichtag date)
@@ -688,7 +688,7 @@ as $$
         true,
         cardinality(private.offene_rechtstexte(p.id)) = 0),
     (4, 'notfallkontakt',
-        private.ist_minderjaehrig(p.id),
+        false,
         p.notfall_name is not null and p.notfall_telefon is not null),
     -- Paket 4: das SEPA-Mandat, Pflicht für jeden, der eins braucht.
     (4.5, 'mandat',
@@ -775,7 +775,6 @@ begin
   return jsonb_build_object(
     'person_id', v_p.id,
     'abgeschlossen_am', v_p.onboarding_abgeschlossen_am,
-    'minderjaehrig', private.ist_minderjaehrig(v_p.id),
     'schritte', coalesce((
       select jsonb_agg(jsonb_build_object('schluessel', s.schluessel, 'pflicht', s.pflicht, 'erledigt', s.erledigt))
       from private.onboarding_schritte(v_p.id) s), '[]'::jsonb),

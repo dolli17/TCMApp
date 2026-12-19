@@ -7,9 +7,9 @@
 --    3  Buchen: jede Prüfung mit Wortlaut, der Preis friert ein:
 --       test_entnahme_pruefungen (Preis: 20_getraenkekarte.sql,
 --       test_preisaenderung_laesst_altbuchung_unberuehrt)
---    4  Selbst buchen verlangt Mitglied; Minderjährige buchen selbst; fremde
+--    4  Selbst buchen verlangt Mitglied; Kinder buchen selbst; fremde
 --       Person: test_selbst_buchen_verlangt_mitglied,
---       test_minderjaehrige_buchen_selbst
+--       test_kind_bucht_selbst
 --    5  Theke und Verwaltung buchen auf offenes Onboarding, nicht auf
 --       Ausgetretene und Gesperrte: test_buchen_fuer
 --    6  Storno je Zeile der Tabelle 3.3, Fenster, Fenster 0, fehlende
@@ -150,8 +150,8 @@ begin
   return next is((select count(*)::integer from public.entnahmen where getraenk_id = v_id), 0, 'Es entsteht keine Entnahme');
 end; $f$;
 
-/** Minderjährige buchen und stornieren selbst, ohne dass eine Einstellung es erlaubt. Andere lesen nichts mit. */
-create or replace function tests.test_minderjaehrige_buchen_selbst()
+/** Kinder buchen und stornieren selbst wie alle, ohne dass eine Einstellung es erlaubt. Andere lesen nichts mit. */
+create or replace function tests.test_kind_bucht_selbst()
 returns setof text language plpgsql as $f$
 declare o record; k record; x record; v_id uuid := tests.getraenk(null, 150); v_kauf uuid; v_e public.entnahmen;
 begin
@@ -166,7 +166,7 @@ begin
   perform set_config('role', 'postgres', true);
   select * into v_e from public.entnahmen where id = v_kauf;
   return next is(array[v_e.person_id, v_e.eingetragen_von], array[k.person_id, k.person_id],
-    'Eine minderjährige Person bucht selbst: belastet und eingetragen ist sie');
+    'Ein Kind bucht selbst: belastet und eingetragen ist es');
 
   perform tests.act_as(o.auth_id);
   return next is((select count(*)::integer from public.entnahmen), 0, 'Eine Person ohne Mitgliedschaft liest ihre Entnahmen nicht');
