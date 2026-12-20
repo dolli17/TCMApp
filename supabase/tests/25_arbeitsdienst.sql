@@ -462,13 +462,13 @@ end; $f$;
 
 create or replace function tests.test_mein_arbeitsdienst()
 returns setof text language plpgsql as $f$
-declare j integer := tests.jahr(); v_art uuid := tests.dienstart(8, 4); vs record; p1 record; e record; k record; v_x record; v_e uuid;
+declare j integer := tests.jahr(); v_art uuid := tests.dienstart(8, 4); vs record; p1 record; z record; k record; v_x record; v_e uuid;
 begin
   delete from public.arbeitsdienst_regeln where beitragsart_id <> v_art;
   select * into vs from tests.person('Vera', 'vorstand') limit 1;
   select * into p1 from tests.pflichtig(v_art, make_date(j - 3, 1, 1)) limit 1;
-  select * into e from tests.person('Eva') limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
+  select * into z from tests.person('Zahler', null, true, false) limit 1;
+  select * into k from tests.kind(z.person_id, true) limit 1;
   perform tests.zuordnen(k.person_id, v_art);
   v_e := tests.einsatz(make_timestamptz(j - 1, 7, 1, 10, 0, 0, 'Europe/Berlin'));
   perform tests.act_as(vs.auth_id);
@@ -490,15 +490,16 @@ begin
   return next is((select x.veranstaltung_id from public.meine_arbeitsstunden(j - 1) x where x.veranstaltung_id is not null), v_e, 'mit der Veranstaltung');
   perform set_config('role', 'postgres', true);
 
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
+  perform tests.act_as(k.auth_id);
   select * into v_x from public.mein_arbeitsdienst();
   return next ok(v_x.jahr = j and v_x.soll = 8 and v_x.ist = 1 and not v_x.abgerechnet and v_x.betrag_cent = round(7 * 2000),
-    'Das Kind über den Umschalter: laufendes Jahr mit dem Satz von jetzt');
-  return next is((select count(*)::integer from public.meine_arbeitsstunden()), 1, 'und seine Stunden');
+    'Eine minderjährige Person liest ihren Arbeitsdienst selbst: laufendes Jahr mit dem Satz von jetzt');
+  return next is((select count(*)::integer from public.meine_arbeitsstunden()), 1, 'und ihre Stunden');
   perform set_config('role', 'postgres', true);
 
-  perform tests.act_as(e.auth_id);
-  return next is((select x.soll from public.mein_arbeitsdienst() x), 0.00, 'Ohne Umschalter der Elternteil selbst');
+  perform tests.act_as(z.auth_id);
+  return next is((select x.soll from public.mein_arbeitsdienst() x), 0.00, 'Wer für sie zahlt, liest nur den eigenen');
+  return next is((select count(*)::integer from public.meine_arbeitsstunden()), 0, 'und keine fremden Stunden');
   perform set_config('role', 'postgres', true);
   perform tests.act_as_anon();
   return next throws_ok('select * from public.mein_arbeitsdienst()', '42501', null, 'anon nicht');
@@ -633,14 +634,14 @@ begin
   return next is((select titel from public.veranstaltungen where id = v), 'Hecke neu', 'gespeichert');
 end; $f$;
 
-/** Lesen der Tabellen mit dem Kopf x-tcm-person. */
-create or replace function tests.test_arbeitsdienst_lesen_mit_kopf()
+/** Lesen der Tabellen: nur die eigenen Zeilen, auch Minderjährige; ein mitgeschickter Kopf x-tcm-person ändert nichts. */
+create or replace function tests.test_arbeitsdienst_lesen_eigene()
 returns setof text language plpgsql as $f$
-declare j integer := tests.jahr(); v_art uuid := tests.dienstart(8, 4); e record; k record; f record; v uuid := tests.einsatz();
+declare j integer := tests.jahr(); v_art uuid := tests.dienstart(8, 4); z record; k record; f record; v uuid := tests.einsatz();
 begin
   delete from public.arbeitsdienst_regeln where beitragsart_id <> v_art;
-  select * into e from tests.person('Eva') limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
+  select * into z from tests.person('Zahler', null, true, false) limit 1;
+  select * into k from tests.kind(z.person_id, true) limit 1;
   select * into f from tests.person() limit 1;
   update public.mitgliedschaften set beginn = make_date(j - 2, 1, 1) where person_id = k.person_id;
   perform tests.zuordnen(k.person_id, v_art);
@@ -651,20 +652,17 @@ begin
   insert into public.arbeitsdienst_abrechnungen (person_id, jahr, soll, ist, stundensatz_cent, betrag_cent)
   values (k.person_id, j - 1, 8, 8, 1500, 0), (f.person_id, j - 1, 8, 8, 1500, 0);
 
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  return next is((select count(*)::integer from public.anmeldungen where veranstaltung_id = v), 1, 'Mit dem Kopf des Kindes: nur seine Anmeldung');
-  return next is((select array_agg(distinct person_id) from public.arbeitsstunden), array[k.person_id], 'nur seine Stunden');
-  return next is((select array_agg(person_id) from public.arbeitsdienst_abrechnungen), array[k.person_id], 'nur seine Abrechnung');
+  perform tests.act_as(k.auth_id);
+  return next is((select count(*)::integer from public.anmeldungen where veranstaltung_id = v), 1, 'Die Person liest nur ihre Anmeldung');
+  return next is((select array_agg(distinct person_id) from public.arbeitsstunden), array[k.person_id], 'nur ihre Stunden');
+  return next is((select array_agg(person_id) from public.arbeitsdienst_abrechnungen), array[k.person_id], 'nur ihre Abrechnung');
   perform set_config('role', 'postgres', true);
 
-  perform tests.act_as(e.auth_id);
-  return next is((select count(*)::integer from public.arbeitsstunden), 0, 'Ohne Kopf sieht der Elternteil die Stunden des Kindes nicht');
-  perform set_config('role', 'postgres', true);
-
-  perform tests.act_as_fuer(e.auth_id, f.person_id::text);
-  return next throws_ok('select count(*) from public.arbeitsstunden', '42501', null, 'Kopf mit einer fremden Person: Ausnahme (Stunden)');
-  return next throws_ok('select count(*) from public.anmeldungen', '42501', null, 'und Anmeldungen');
-  return next throws_ok('select count(*) from public.arbeitsdienst_abrechnungen', '42501', null, 'und Abrechnungen');
+  perform tests.act_as(z.auth_id);
+  perform set_config('request.headers', json_build_object('x-tcm-person', k.person_id::text)::text, true);
+  return next is((select count(*)::integer from public.arbeitsstunden), 0, 'Wer für sie zahlt, liest ihre Stunden nicht, auch nicht mit dem Kopf');
+  return next is((select count(*)::integer from public.anmeldungen where veranstaltung_id = v), 0, 'und keine Anmeldungen');
+  return next is((select count(*)::integer from public.arbeitsdienst_abrechnungen), 0, 'und keine Abrechnungen');
   perform set_config('role', 'postgres', true);
 end; $f$;
 
@@ -683,14 +681,13 @@ begin
                    where x.veranstaltung_id = v and f.storniert_am is null), 1, 'Die Gebühr ist da, obwohl der Lauf noch nicht lief');
 end; $f$;
 
-/** Entscheidung von Lucas zu PR 226, Punkt 3: eigene Stunden im Protokoll, das eigene Kind nicht. */
+/** Entscheidung von Lucas zu PR 226, Punkt 3: eigene Stunden im Protokoll. */
 create or replace function tests.test_eigene_stunden_im_protokoll()
 returns setof text language plpgsql as $f$
-declare pw record; vs record; k record; v uuid := tests.einsatz(); w uuid := tests.einsatz(); v_a uuid; v_k uuid; v_s uuid;
+declare pw record; vs record; v uuid := tests.einsatz(); w uuid := tests.einsatz(); v_a uuid; v_s uuid;
 begin
   select * into pw from tests.person('Paul', 'platzwart') limit 1;
   select * into vs from tests.person('Vera', 'vorstand') limit 1;
-  select * into k from tests.kind(vs.person_id) limit 1;
   v_a := tests.anmeldung_direkt(v, pw.person_id);
   perform tests.act_as(pw.auth_id);
   perform public.arbeitseinsatz_bestaetigen(v_a);
@@ -703,12 +700,9 @@ begin
 
   perform tests.act_as(vs.auth_id);
   v_s := public.arbeitseinsatz_nachtragen(w, vs.person_id);
-  v_k := public.arbeitseinsatz_nachtragen(w, k.person_id);
   perform set_config('role', 'postgres', true);
   return next is((select count(*)::integer from public.protokoll where tabelle = 'anmeldungen' and zeile_id = v_s
                    and ereignis in ('anmeldung_angelegt', 'stunden_bestaetigt')), 2, 'Der Vorstand trägt sich selbst nach: im Protokoll');
-  return next is((select count(*)::integer from public.protokoll where tabelle = 'anmeldungen' and zeile_id = v_k), 0,
-    'Für das eigene Kind: kein Eintrag');
 end; $f$;
 
 /** Punkt 4: Nachtragen einer Wartenden schickt kein „nachgerückt“. */

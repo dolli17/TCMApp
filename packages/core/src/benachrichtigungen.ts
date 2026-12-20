@@ -97,9 +97,9 @@ export function notificationWebZiel(
 
 /**
  * Der Titel, wie Liste, Mail und Push ihn zeigen. Betrifft die Nachricht eine
- * andere Person (sie geht an den Vertreter), steht deren Vorname davor:
- * „Lina: Du bist als Mitspieler eingetragen“. Fehlt der Vorname, der volle
- * Name (betrifft_name).
+ * andere Person (etwa an die Verwaltung oder an den Zahler), steht deren
+ * Vorname davor: „Kai: Gastgebühr prüfen“. Fehlt der Vorname, der volle Name
+ * (betrifft_name).
  */
 export function benachrichtigungTitel(n: {
   titel: string;

@@ -1,12 +1,4 @@
 {
-  "personen": [
-    {
-      "id": "00000000-0000-4000-a000-000000000004",
-      "vorname": "Anna",
-      "nachname": "Aufschlag",
-      "onboarding_offen": false
-    }
-  ],
   "schritte": [
     {
       "pflicht": true,
@@ -51,7 +43,6 @@
   ],
   "person_id": "00000000-0000-4000-a000-000000000004",
   "push_geraet": true,
-  "minderjaehrig": false,
   "mandat_vorschau": {
     "inhaber": "Anna Aufschlag",
     "moeglich": true,
@@ -60,7 +51,7 @@
     "glaeubiger_id": "DE13ZZZ00000012345",
     "glaeubiger_name": "TC Muckensturm e.V."
   },
-  "abgeschlossen_am": "2026-12-09T18:45:25.94564+00:00",
+  "abgeschlossen_am": "2026-12-18T15:34:53.653033+00:00",
   "offene_rechtstexte": [],
   "fehlende_stammdaten": [],
   "mailbenachrichtigung": "alle"

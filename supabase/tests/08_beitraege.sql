@@ -649,11 +649,11 @@ declare v record; v_erw uuid := tests.beitragsart(19000); v_jug uuid; v_antrag u
 begin
   v_jug := tests.beitragsart(9000, jsonb_build_object('alter_hoechstens', 17, 'nachfolge_id', v_erw));
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  return next throws_ok(format($$ select * from tests.antrag_einreichen(jsonb_build_array(
-      tests.antrag_erwachsen('Alt', 'alt-jugend@example.com', true) || jsonb_build_object('gewuenschte_beitragsart_id', %L::text))) $$, v_jug),
+  return next throws_ok(format($$ select * from tests.antrag_einreichen(
+      tests.antrag_erwachsen('Alt', 'alt-jugend@example.com') || jsonb_build_object('gewuenschte_beitragsart_id', %L::text)) $$, v_jug),
     '22023', null, 'Ein Erwachsener kann im Antrag keine Jugend wählen');
-  v_antrag := tests.antrag_bestaetigt(jsonb_build_array(tests.antrag_erwachsen('Alt', 'alt-annahme@example.com', true)));
-  v_zeile := tests.antragszeile(v_antrag, 'Alt');
+  v_antrag := tests.antrag_bestaetigt(tests.antrag_erwachsen('Alt', 'alt-annahme@example.com'));
+  v_zeile := tests.antragszeile(v_antrag);
   perform tests.act_as(v.auth_id);
   return next throws_ok(format($$ select * from public.antragsperson_annehmen(%L, jsonb_build_object('beitragsart_id', %L::text)) $$, v_zeile, v_jug),
     '23514', 'Die Person ist für diese Beitragsart zu alt.', 'und die Verwaltung bei der Annahme auch nicht');
@@ -721,54 +721,40 @@ end; $f$;
 /** Aus alt/23_onboarding.sql: Die Wahl im Antrag wird geprüft. */
 create or replace function tests.test_antrag_beitragswahl_pruefen()
 returns setof text language plpgsql as $f$
-declare e record; v_aus uuid := tests.beitragsart(1000, '{"im_antrag": false}');
+declare v_aus uuid := tests.beitragsart(1000, '{"im_antrag": false}');
         v_still uuid := tests.beitragsart(1000, '{"aktiv": false}'); v_ja uuid := tests.beitragsart();
 begin
-  select * into e from tests.person('Elternteil') limit 1;
-
-  return next throws_ok(format($$ select * from tests.antrag_einreichen(jsonb_build_array(
-      tests.antrag_erwachsen('Wahl', 'wahl-aus@example.com', true) || jsonb_build_object('gewuenschte_beitragsart_id', %L::text))) $$, v_aus),
+  return next throws_ok(format($$ select * from tests.antrag_einreichen(
+      tests.antrag_erwachsen('Wahl', 'wahl-aus@example.com') || jsonb_build_object('gewuenschte_beitragsart_id', %L::text)) $$, v_aus),
     '22023', 'Diese Beitragsart lässt sich im Antrag nicht wählen.', 'Eine Art ohne im_antrag wird abgewiesen');
-  return next throws_ok(format($$ select * from tests.antrag_einreichen(jsonb_build_array(
-      tests.antrag_erwachsen('Wahl', 'wahl-still@example.com', true) || jsonb_build_object('gewuenschte_beitragsart_id', %L::text))) $$, v_still),
+  return next throws_ok(format($$ select * from tests.antrag_einreichen(
+      tests.antrag_erwachsen('Wahl', 'wahl-still@example.com') || jsonb_build_object('gewuenschte_beitragsart_id', %L::text)) $$, v_still),
     '22023', null, 'eine stillgelegte auch');
-  return next throws_ok($$ select * from tests.antrag_einreichen(jsonb_build_array(
-      tests.antrag_erwachsen('Wahl', 'wahl-fremd@example.com', true) || jsonb_build_object('gewuenschte_beitragsart_id', gen_random_uuid()::text))) $$,
+  return next throws_ok($$ select * from tests.antrag_einreichen(
+      tests.antrag_erwachsen('Wahl', 'wahl-fremd@example.com') || jsonb_build_object('gewuenschte_beitragsart_id', gen_random_uuid()::text)) $$,
     '22023', null, 'eine unbekannte auch');
-  return next ok((select count(*) from tests.antrag_einreichen(jsonb_build_array(
-      tests.antrag_erwachsen('Wahl', 'wahl-ja@example.com', true) || jsonb_build_object('gewuenschte_beitragsart_id', v_ja::text)))) = 1,
+  return next ok((select count(*) from tests.antrag_einreichen(
+      tests.antrag_erwachsen('Wahl', 'wahl-ja@example.com') || jsonb_build_object('gewuenschte_beitragsart_id', v_ja::text))) = 1,
     'Eine wählbare Art geht');
-
-  perform tests.act_as(e.auth_id);
-  return next throws_ok(format($$ select public.antrag_aus_konto(jsonb_build_object('personen', jsonb_build_array(
-      jsonb_build_object('vorname', 'Kai', 'nachname', 'Konto', 'geschlecht', 'maennlich',
-                         'geburtsdatum', (private.heute() - interval '10 years')::date,
-                         'gewuenschte_beitragsart_id', %L)))) $$, v_aus),
-    '22023', null, 'Auch aus dem Konto nur eine wählbare Art');
-  perform set_config('role', 'postgres', true);
 end; $f$;
 
 /** Pflichtpunkt 14: Die Annahme legt die erste Zuordnung an; bei einer Paar-Art keine. */
 create or replace function tests.test_antrag_annahme_zuordnung()
 returns setof text language plpgsql as $f$
 declare v record; v_wunsch uuid := tests.beitragsart(); v_andere uuid := tests.beitragsart();
-        v_paar uuid; v_antrag uuid; v_zeile uuid; z_wunsch uuid; z_paar uuid; z_ohne uuid; z_spaet uuid; r1 record; r2 record; r3 record; r4 record;
+        v_paar uuid; v_zeile uuid; z_wunsch uuid; z_paar uuid; z_ohne uuid; z_spaet uuid; r1 record; r2 record; r3 record; r4 record;
 begin
   v_paar := tests.beitragsart(15000, jsonb_build_object('gemeinschaft', 'paar', 'nachfolge_id', v_andere));
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  v_antrag := tests.antrag_bestaetigt(jsonb_build_array(
-    tests.antrag_erwachsen('Wunsch', 'wunsch-a@example.com', true) || jsonb_build_object('gewuenschte_beitragsart_id', v_wunsch::text),
-    tests.antrag_erwachsen('Anders', 'anders-a@example.com') || jsonb_build_object('gewuenschte_beitragsart_id', v_wunsch::text),
-    tests.antrag_erwachsen('Paar', 'paar-a@example.com') || jsonb_build_object('gewuenschte_beitragsart_id', v_paar::text),
-    tests.antrag_erwachsen('Ohne', 'ohne-a@example.com')));
-
-  v_zeile := tests.antragszeile(v_antrag, 'Anders');
-  z_wunsch := tests.antragszeile(v_antrag, 'Wunsch');
-  z_paar := tests.antragszeile(v_antrag, 'Paar');
-  z_ohne := tests.antragszeile(v_antrag, 'Ohne');
-  z_spaet := tests.antragszeile(tests.antrag_bestaetigt(jsonb_build_array(
-    tests.antrag_erwachsen('Spaet', 'spaet-a@example.com', true)
-      || jsonb_build_object('gewuenschte_beitragsart_id', v_wunsch::text))), 'Spaet');
+  z_wunsch := tests.antragszeile(tests.antrag_bestaetigt(
+    tests.antrag_erwachsen('Wunsch', 'wunsch-a@example.com') || jsonb_build_object('gewuenschte_beitragsart_id', v_wunsch::text)));
+  v_zeile := tests.antragszeile(tests.antrag_bestaetigt(
+    tests.antrag_erwachsen('Anders', 'anders-a@example.com') || jsonb_build_object('gewuenschte_beitragsart_id', v_wunsch::text)));
+  z_paar := tests.antragszeile(tests.antrag_bestaetigt(
+    tests.antrag_erwachsen('Paar', 'paar-a@example.com') || jsonb_build_object('gewuenschte_beitragsart_id', v_paar::text)));
+  z_ohne := tests.antragszeile(tests.antrag_bestaetigt(tests.antrag_erwachsen('Ohne', 'ohne-a@example.com')));
+  z_spaet := tests.antragszeile(tests.antrag_bestaetigt(
+    tests.antrag_erwachsen('Spaet', 'spaet-a@example.com') || jsonb_build_object('gewuenschte_beitragsart_id', v_wunsch::text)));
   perform tests.act_as(v.auth_id);
   return next throws_ok(format($$ select * from public.antragsperson_annehmen(%L, '{"beitragsart_id": "kaputt"}') $$,
       v_zeile),
@@ -805,23 +791,19 @@ end; $f$;
 -- Pflichtpunkt 16: Rechte
 -- ---------------------------------------------------------------------------
 
-/** Lesen: eigene Forderungen und Zuordnungen, der Zahler die seines Kindes, ein Fremder nichts. */
+/** Lesen: eigene Forderungen und Zuordnungen, der Zahler die der Person, für die er zahlt, ein Fremder nichts. */
 create or replace function tests.test_beitraege_lesen()
 returns setof text language plpgsql as $f$
-declare a record; e record; k record; z record; gross record; f record; v record;
+declare a record; z record; k record; f record; v record;
         v_art uuid := tests.beitragsart(); v_still uuid := tests.beitragsart(1, '{"aktiv": false}');
 begin
   select * into a from tests.person('Anna') limit 1;
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
-  -- Volljähriges Kind: Die Vertretung ist abgelaufen, der Elternteil zahlt weiter.
   select * into z from tests.person('Zahler', null, true, false) limit 1;
-  select * into gross from tests.kind(z.person_id, true, (private.heute() - interval '19 years')::date) limit 1;
+  select * into k from tests.kind(z.person_id) limit 1;
   select * into f from tests.person('Fremd') limit 1;
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
   perform tests.zuordnen(a.person_id, v_art);
   perform tests.zuordnen(k.person_id, v_art);
-  perform tests.zuordnen(gross.person_id, v_art);
   perform tests.lauf(private.heute());
 
   perform tests.act_as(a.auth_id);
@@ -834,16 +816,10 @@ begin
   return next is((select count(*)::integer from public.beitragsgemeinschaften), 0, 'keine Gemeinschaften');
   perform set_config('role', 'postgres', true);
 
-  perform tests.act_as(e.auth_id);
-  return next is((select array_agg(distinct person_id) from public.forderungen), array[k.person_id],
-    'Der Elternteil liest die Forderungen seines Kindes');
-  return next is((select count(*)::integer from public.beitragszuordnungen), 1, 'und seine Zuordnung');
-  perform set_config('role', 'postgres', true);
-
   perform tests.act_as(z.auth_id);
-  return next is((select array_agg(distinct person_id) from public.forderungen), array[gross.person_id],
-    'Der Zahler eines volljährigen Kindes liest dessen Forderungen');
-  return next is((select count(*)::integer from public.beitragszuordnungen), 1, 'und Zuordnung');
+  return next is((select array_agg(distinct person_id) from public.forderungen), array[k.person_id],
+    'Der Zahler liest die Forderungen der Person, für die er zahlt');
+  return next is((select count(*)::integer from public.beitragszuordnungen), 1, 'und ihre Zuordnung');
   perform set_config('role', 'postgres', true);
 
   perform tests.act_as(f.auth_id);
@@ -858,33 +834,24 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
-/** mein_beitrag: für sich, für das Kind, als Zahler; Fremde und Unangemeldete nicht. */
+/** mein_beitrag: jede Person für sich, auch Minderjährige; Unangemeldete nicht. */
 create or replace function tests.test_mein_beitrag_rechte()
 returns setof text language plpgsql as $f$
-declare a record; e record; k record; z record; gross record; v_art uuid := tests.beitragsart(4711);
+declare a record; z record; k record; v_art uuid := tests.beitragsart(4711);
 begin
   select * into a from tests.person('Anna') limit 1;
-  select * into e from tests.person('Elternteil', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
   select * into z from tests.person('Zahler', null, true, false) limit 1;
-  select * into gross from tests.kind(z.person_id, true, (private.heute() - interval '19 years')::date) limit 1;
+  select * into k from tests.kind(z.person_id, true) limit 1;
   perform tests.zuordnen(k.person_id, v_art);
-  perform tests.zuordnen(gross.person_id, v_art);
 
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  return next is((public.mein_beitrag() ->> 'person_id')::uuid, k.person_id, 'Der Elternteil liest den Beitrag des Kindes');
+  perform tests.act_as(k.auth_id);
+  return next is((public.mein_beitrag() ->> 'person_id')::uuid, k.person_id, 'Eine minderjährige Person liest ihren Beitrag selbst');
   return next is((public.mein_beitrag() #>> '{beitragsart,betrag_cent}')::integer, 4711, 'mit Betrag');
   perform set_config('role', 'postgres', true);
 
-  perform tests.act_as_fuer(z.auth_id, gross.person_id::text);
-  return next is((public.mein_beitrag() ->> 'person_id')::uuid, gross.person_id, 'Der Zahler auch ohne Vertretung');
-  perform set_config('role', 'postgres', true);
-
-  perform tests.act_as_fuer(a.auth_id, k.person_id::text);
-  return next throws_ok('select public.mein_beitrag()', '42501', null, 'Ein Fremder nicht');
-  perform set_config('role', 'postgres', true);
-  perform tests.act_as_fuer(a.auth_id, 'unsinn');
-  return next throws_ok('select public.mein_beitrag()', '42501', null, 'Unsinn im Kopf auch nicht');
+  perform tests.act_as(z.auth_id);
+  return next is((public.mein_beitrag() ->> 'person_id')::uuid, z.person_id, 'Wer für sie zahlt, liest hier den eigenen Beitrag');
+  return next is(public.mein_beitrag() -> 'beitragsart', 'null'::jsonb, 'ohne Mitgliedschaft keine Art');
   perform set_config('role', 'postgres', true);
 
   perform tests.act_as(a.auth_id);

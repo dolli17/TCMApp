@@ -23,15 +23,13 @@ export type MerkmalSicht = "mitglied" | "verwaltung";
 /** Die Ausgangstexte aus Seed und Migrationen, an denen ein Ersatz haengt. Der Test prueft sie. */
 export const MERKMAL_AUSGANG: Readonly<Record<string, string>> = {
   foto:
-    "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen? " +
-    "Bei Minderjährigen erteilt der Elternteil die Einwilligung.",
+    "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen?",
 };
 
 const ERSATZ: Record<string, Partial<Record<MerkmalSicht, string>>> = {
   foto: {
     mitglied:
-      "Dürfen wir dich auf Fotos der Website, in Aushängen und in der Presse zeigen? " +
-      "Bei Minderjährigen willigt der Elternteil ein.",
+      "Dürfen wir dich auf Fotos der Website, in Aushängen und in der Presse zeigen?",
   },
 };
 

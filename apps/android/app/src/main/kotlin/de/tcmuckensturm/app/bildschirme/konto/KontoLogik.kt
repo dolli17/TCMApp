@@ -235,21 +235,26 @@ object KontoLogik {
 
     /**
      * Der Hinweis auf der Karte "Offen", wenn das Mandat fehlt (TCM-123); mit
-     * ihm ist die ganze Karte rot. null auch nach einem Ladefehler.
+     * ihm ist die ganze Karte rot. null auch nach einem Ladefehler. Das Konto
+     * kennt kein Alter (Entscheidung vom 19.12.2026); ob das Formular geht,
+     * sagt mandat_vorschau.
      */
     fun ohneMandat(d: KontoInhalt): MandatHinweis? {
         if (d.forderungen.fehler != null || d.getraenke.fehler != null) return null
         val hinweis = Mandatregeln.mandatHinweis(
             ichId = d.ichId,
-            minderjaehrig = d.profil.wert?.minderjaehrig == true,
+            minderjaehrig = false,
             andere = false,
             mandat = d.mandat.wert,
             zahler = d.beitrag.wert?.zahler,
             staende = d.forderungen.wert.orEmpty().map { it.stand },
             getraenkeLaufendCents = Startseite.sumOpenDrinks(d.getraenke.wert.orEmpty()),
         )
-        // Den Knopf nur, wenn das Formular auch geht (mandat_vorschau: volljaehrig, moeglich, mit Mandatstext).
-        return if (mandatAktion(d).knopf == null) hinweis?.copy(knopf = false) else hinweis
+        // Den Knopf nur, wenn das Formular auch geht (mandat_vorschau: volljaehrig, moeglich, mit Mandatstext);
+        // sonst auch keine Aufforderung im Satz.
+        if (hinweis == null || mandatAktion(d).knopf != null) return hinweis
+        val text = if (hinweis.text == Mandatregeln.KEIN_MANDAT) Mandatregeln.KEIN_MANDAT_OHNE_FORMULAR else hinweis.text
+        return MandatHinweis(text, knopf = false)
     }
 
     /** Der Knopf unter "Bankverbindung & Mandat" oder der Satz, warum nicht. */

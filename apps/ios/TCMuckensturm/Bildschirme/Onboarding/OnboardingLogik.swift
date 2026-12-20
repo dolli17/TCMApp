@@ -10,23 +10,6 @@
 import Foundation
 
 enum OnboardingLogik {
-    // MARK: - Kind mit eigenem Zugang (TCM-111)
-
-    // Texte wie ONBOARDING_ELTERNTEIL_* in packages/core/src/onboarding.ts.
-    static let wartetTitel = "Dein Elternteil richtet dein Konto ein."
-    static let wartetText = "Deine Daten und die Zustimmung zu den Vereinsregeln gibt dein Elternteil in seinem Konto unter Familie an. Sobald das erledigt ist, kannst du loslegen."
-    static let wartetPruefen = "Noch einmal prüfen"
-    static let wartetNoch = "Dein Konto ist noch nicht eingerichtet."
-
-    /**
-     * Statt der Schritte der Hinweis aufs Elternteil. Ein offenes Passwort geht
-     * vor: das setzt das Kind selbst, dafuer braucht es kein Recht.
-     */
-    static func zeigtWarten(_ o: MeinOnboarding, eigeneId: String?) -> Bool {
-        o.naechsterPflichtschritt?.schluessel != OnboardingSchrittKey.passwort.rawValue
-            && Onboarding.wartetAufElternteil(o, eigeneId: eigeneId, erlaubt: [])
-    }
-
     static let kicker = "Konto einrichten"
     static let freigeschaltetTitel = "Dein Konto ist freigeschaltet."
     static let freigeschaltetText = "Die nächsten Schritte sind freiwillig."
@@ -75,7 +58,7 @@ enum OnboardingLogik {
     }
 
     /// Was unter dem Titel steht - je Schritt ein Satz, warum es ihn gibt.
-    static func einleitung(_ key: OnboardingSchrittKey, minderjaehrig: Bool) -> String {
+    static func einleitung(_ key: OnboardingSchrittKey) -> String {
         switch key {
         case .passwort:
             "Lege ein Passwort für dein Konto fest."
@@ -84,9 +67,7 @@ enum OnboardingLogik {
         case .rechtliches:
             "Satzung und Beitragsordnung gelten für alle Mitglieder. Wir speichern, welcher Fassung du wann zugestimmt hast."
         case .notfallkontakt:
-            minderjaehrig
-                ? "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert? Bei Minderjährigen ist das Pflicht."
-                : "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert? Freiwillig – du kannst den Schritt überspringen."
+            "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert? Freiwillig – du kannst den Schritt überspringen."
         case .mandat:
             "Der Verein zieht Beiträge per Lastschrift ein. Dafür brauchen wir ein SEPA-Mandat."
         case .einwilligungen:

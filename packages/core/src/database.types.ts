@@ -146,12 +146,13 @@ export type Database = {
           email: string | null
           entschieden_am: string | null
           entschieden_von: string | null
+          erziehungsberechtigt_name: string | null
+          erziehungsberechtigt_zugestimmt_am: string | null
           geburtsdatum: string | null
           geschlecht: Database["public"]["Enums"]["geschlecht"] | null
           gewuenschte_beitragsart_id: string | null
           hinweis: string | null
           id: string
-          ist_antragsteller: boolean
           land: string | null
           mitgliedschaft_id: string | null
           mobil: string | null
@@ -165,7 +166,6 @@ export type Database = {
           telefon: string | null
           titel: string | null
           vorname: string
-          wird_mitglied: boolean
         }
         Insert: {
           angelegt_am?: string
@@ -174,12 +174,13 @@ export type Database = {
           email?: string | null
           entschieden_am?: string | null
           entschieden_von?: string | null
+          erziehungsberechtigt_name?: string | null
+          erziehungsberechtigt_zugestimmt_am?: string | null
           geburtsdatum?: string | null
           geschlecht?: Database["public"]["Enums"]["geschlecht"] | null
           gewuenschte_beitragsart_id?: string | null
           hinweis?: string | null
           id?: string
-          ist_antragsteller?: boolean
           land?: string | null
           mitgliedschaft_id?: string | null
           mobil?: string | null
@@ -193,7 +194,6 @@ export type Database = {
           telefon?: string | null
           titel?: string | null
           vorname: string
-          wird_mitglied?: boolean
         }
         Update: {
           angelegt_am?: string
@@ -202,12 +202,13 @@ export type Database = {
           email?: string | null
           entschieden_am?: string | null
           entschieden_von?: string | null
+          erziehungsberechtigt_name?: string | null
+          erziehungsberechtigt_zugestimmt_am?: string | null
           geburtsdatum?: string | null
           geschlecht?: Database["public"]["Enums"]["geschlecht"] | null
           gewuenschte_beitragsart_id?: string | null
           hinweis?: string | null
           id?: string
-          ist_antragsteller?: boolean
           land?: string | null
           mitgliedschaft_id?: string | null
           mobil?: string | null
@@ -221,13 +222,12 @@ export type Database = {
           telefon?: string | null
           titel?: string | null
           vorname?: string
-          wird_mitglied?: boolean
         }
         Relationships: [
           {
             foreignKeyName: "antragspersonen_antrag_id_fkey"
             columns: ["antrag_id"]
-            isOneToOne: false
+            isOneToOne: true
             referencedRelation: "mitgliedsantraege"
             referencedColumns: ["id"]
           },
@@ -2011,9 +2011,7 @@ export type Database = {
           strasse: string | null
           telefon: string | null
           titel: string | null
-          volljaehrig_gemeldet_am: string | null
           vorname: string
-          zugang_pausiert_am: string | null
         }
         Insert: {
           altdaten?: Json | null
@@ -2050,9 +2048,7 @@ export type Database = {
           strasse?: string | null
           telefon?: string | null
           titel?: string | null
-          volljaehrig_gemeldet_am?: string | null
           vorname: string
-          zugang_pausiert_am?: string | null
         }
         Update: {
           altdaten?: Json | null
@@ -2089,9 +2085,7 @@ export type Database = {
           strasse?: string | null
           telefon?: string | null
           titel?: string | null
-          volljaehrig_gemeldet_am?: string | null
           vorname?: string
-          zugang_pausiert_am?: string | null
         }
         Relationships: [
           {
@@ -2616,71 +2610,6 @@ export type Database = {
           },
         ]
       }
-      vertretungen: {
-        Row: {
-          angelegt_am: string
-          angelegt_von: string | null
-          art: Database["public"]["Enums"]["vertretungsart"]
-          beendet_am: string | null
-          beendet_von: string | null
-          gueltig_bis: string
-          id: string
-          vertretene_id: string
-          vertreter_id: string
-        }
-        Insert: {
-          angelegt_am?: string
-          angelegt_von?: string | null
-          art?: Database["public"]["Enums"]["vertretungsart"]
-          beendet_am?: string | null
-          beendet_von?: string | null
-          gueltig_bis: string
-          id?: string
-          vertretene_id: string
-          vertreter_id: string
-        }
-        Update: {
-          angelegt_am?: string
-          angelegt_von?: string | null
-          art?: Database["public"]["Enums"]["vertretungsart"]
-          beendet_am?: string | null
-          beendet_von?: string | null
-          gueltig_bis?: string
-          id?: string
-          vertretene_id?: string
-          vertreter_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "vertretungen_angelegt_von_fkey"
-            columns: ["angelegt_von"]
-            isOneToOne: false
-            referencedRelation: "personen"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "vertretungen_beendet_von_fkey"
-            columns: ["beendet_von"]
-            isOneToOne: false
-            referencedRelation: "personen"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "vertretungen_vertretene_id_fkey"
-            columns: ["vertretene_id"]
-            isOneToOne: false
-            referencedRelation: "personen"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "vertretungen_vertreter_id_fkey"
-            columns: ["vertreter_id"]
-            isOneToOne: false
-            referencedRelation: "personen"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       zahlungen: {
         Row: {
           angelegt_am: string
@@ -2857,9 +2786,8 @@ export type Database = {
           bestaetigt_am: string
           eingegangen_am: string
           email: string
-          offene: number
-          personen: number
           spam: boolean
+          stand: Database["public"]["Enums"]["antragsstand"]
         }[]
       }
       antrag_akte: { Args: { p_antrag_id: string }; Returns: Json }
@@ -2903,7 +2831,7 @@ export type Database = {
       antragsperson_annehmen: {
         Args: { p_angaben?: Json; p_id: string }
         Returns: {
-          einladen: string[]
+          einladen: boolean
           mitgliedschaft_id: string
           nummer: string
           person_id: string
@@ -3406,15 +3334,6 @@ export type Database = {
         }[]
       }
       ist_testadresse: { Args: { p_email: string }; Returns: boolean }
-      kind_zugang_pausieren: {
-        Args: { p_pausiert: boolean }
-        Returns: undefined
-      }
-      kind_zugang_vorbereiten: { Args: { p_email: string }; Returns: undefined }
-      kinderzugang_pausieren: {
-        Args: { p_pausiert: boolean; p_person_id: string }
-        Returns: undefined
-      }
       kiosk_geraet_aktiv_setzen: {
         Args: { p_aktiv: boolean; p_id: string }
         Returns: undefined
@@ -3521,13 +3440,11 @@ export type Database = {
           antragsperson_id: string
           eingegangen_am: string
           entschieden_am: string
-          ist_antragsteller: boolean
           nachname: string
           nachricht: string
           person_id: string
           stand: Database["public"]["Enums"]["antragsstand"]
           vorname: string
-          wird_mitglied: boolean
         }[]
       }
       meine_arbeitsstunden: {
@@ -4234,11 +4151,6 @@ export type Database = {
           warteliste: number
         }[]
       }
-      vertretung_beenden: { Args: { p_id: string }; Returns: undefined }
-      vertretung_setzen: {
-        Args: { p_vertretene_id: string; p_vertreter_id: string }
-        Returns: string
-      }
       verzeichnis: {
         Args: { p_suche?: string }
         Returns: {
@@ -4327,7 +4239,6 @@ export type Database = {
       spielrecht: "keins" | "eigener_verein" | "zweitverein"
       veranstaltungsart: "fest" | "termin" | "arbeitseinsatz"
       veranstaltungsstand: "entwurf" | "veroeffentlicht" | "abgesagt"
-      vertretungsart: "erziehungsberechtigt"
       wertart: "liste" | "text" | "datum" | "ja_nein" | "zahl"
       zahlungsquelle: "lastschrift" | "rueckgabe" | "hand"
       zahlungsweg: "lastschrift" | "ueberweisung" | "bar" | "erlass"
@@ -4502,7 +4413,6 @@ export const Constants = {
       spielrecht: ["keins", "eigener_verein", "zweitverein"],
       veranstaltungsart: ["fest", "termin", "arbeitseinsatz"],
       veranstaltungsstand: ["entwurf", "veroeffentlicht", "abgesagt"],
-      vertretungsart: ["erziehungsberechtigt"],
       wertart: ["liste", "text", "datum", "ja_nein", "zahl"],
       zahlungsquelle: ["lastschrift", "rueckgabe", "hand"],
       zahlungsweg: ["lastschrift", "ueberweisung", "bar", "erlass"],

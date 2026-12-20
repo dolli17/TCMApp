@@ -28,6 +28,8 @@ enum Mandatregeln {
     static let hinzufuegen = "Mandat hinzufügen"
     static let wechseln = "Mandat wechseln"
     static let keinMandat = "Kein Mandat, \(keinEinzug) Bitte Mandat hinzufügen."
+    /// Derselbe Fall, wenn das Formular nicht geht (mandat_vorschau): ohne Aufforderung, weil es keinen Knopf gibt.
+    static let keinMandatOhneFormular = "Kein Mandat, \(keinEinzug)"
     /// Wie mandat_erteilen: ein gesperrtes Mandat ersetzt nur die Verwaltung.
     static let gesperrt = "Dein Mandat ist gesperrt. Bitte wende dich an den Vorstand."
     /// Wie mandat_erteilen: erst ab 18.
@@ -42,7 +44,7 @@ enum Mandatregeln {
      * wartet oder es nicht bekannt ist (Ladefehler).
      *
      * - Parameter ichId: die angemeldete Person
-     * - Parameter andere: die Abrechnung einer anderen Person (Konto „Familie“)
+     * - Parameter andere: die Abrechnung einer anderen Person, für die man zahlt (Zahler, TCM-129)
      * - Parameter mandat: mein_mandat der angemeldeten Person; nil, wenn nicht geladen
      * - Parameter zahler: mein_beitrag.zahler der gezeigten Person; nil, wenn unbekannt
      * - Parameter staende: die Staende der Forderungen

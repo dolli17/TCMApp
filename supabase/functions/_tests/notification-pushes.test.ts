@@ -278,7 +278,7 @@ Deno.test("mehrere Einträge gemischt: Sammeltitel, nur das Ziel in den Daten", 
     ids: ["n-1", "n-2"],
     eintraege: [
       eintrag({ art: "buchung_storniert", gruppe: "buchung", titel: "A", veranstaltung_id: null, belegung_id: "b-1" }),
-      eintrag({ titel: "B", betrifft_name: "Kai Elternteil", betrifft_vorname: "Kai" }),
+      eintrag({ titel: "B", betrifft_name: "Kai Kramer", betrifft_vorname: "Kai" }),
     ],
   });
   const router = vorgaben([e]);

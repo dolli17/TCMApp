@@ -53,7 +53,7 @@ describe("mandatHinweis", () => {
     expect(hinweis({ zahler: EVA })).toEqual({ text: KEIN_MANDAT_TEXT, knopf: true });
   });
 
-  it("Konto „Familie“: der Knopf nur, wenn ich für die Person zahle", () => {
+  it("Abrechnung einer anderen Person: der Knopf nur, wenn ich für die Person zahle", () => {
     const ich = { person_id: ICH, vorname: "Clara", nachname: "Beispiel", selbst: false };
     expect(hinweis({ andere: true, zahler: zahler({ ...ich }) })).toEqual({ text: KEIN_MANDAT_TEXT, knopf: true });
     expect(hinweis({ andere: true, zahler: { ...EVA, hat_mandat: false } })).toMatchObject({ knopf: false });

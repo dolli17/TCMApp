@@ -1,6 +1,6 @@
 {
   "$kommentar": "ERZEUGT von packages/core/scripts/app-api.ts aus packages/core/src/database.types.ts - NICHT VON HAND AENDERN. Neu erzeugen mit: pnpm --filter @tcm/core build:app-api. Lesefassung mit Fehlertexten: docs/native/app-api.md. Die Apps greifen auf keine Tabelle direkt zu; tabellen und eingebettet sind deshalb leer.",
-  "typen": "Einfache Typen als Text (string, number, boolean, Json, null, undefined, enum:<name>, auch mit ' | '), sonst {liste}, {objekt} oder {oder}. Ein '?' am Feldnamen heisst optional. Rueckgabe {liste: {objekt}} ist eine Tabelle (setof), undefined heisst void. rpcs nennt je RPC die Bereiche der App (genutztIn), nativ die RPCs, die fruehere direkte Tabellenzugriffe ersetzen. kopf beschreibt x-tcm-person, functions die Edge Functions der Apps.",
+  "typen": "Einfache Typen als Text (string, number, boolean, Json, null, undefined, enum:<name>, auch mit ' | '), sonst {liste}, {objekt} oder {oder}. Ein '?' am Feldnamen heisst optional. Rueckgabe {liste: {objekt}} ist eine Tabelle (setof), undefined heisst void. rpcs nennt je RPC die Bereiche der App (genutztIn), nativ die RPCs, die fruehere direkte Tabellenzugriffe ersetzen. Jeder Aufruf handelt fuer die angemeldete Person; es gibt keinen Kopf fuer eine andere Person.",
   "rpcs": {
     "anmeldung_aendern": {
       "args": {
@@ -230,18 +230,6 @@
       },
       "genutztIn": [
         "Ideen & Fehler"
-      ]
-    },
-    "kinderzugang_pausieren": {
-      "args": {
-        "objekt": {
-          "p_pausiert": "boolean",
-          "p_person_id": "string"
-        }
-      },
-      "returns": "undefined",
-      "genutztIn": [
-        "Konto"
       ]
     },
     "konto_loeschen": {
@@ -1086,7 +1074,7 @@
         "objekt": {}
       },
       "returns": "Json",
-      "zweck": "Wer angemeldet ist: Person, Name, Rollen, volle Rechte, Platzrechte, Theke, Zugang und Grund, die Personen fuer den Umschalter (ersetzt members, member_roles und mein_zugang)."
+      "zweck": "Wer angemeldet ist: Person, Name, Rollen, volle Rechte, Platzrechte, Theke, Zugang und Grund (ersetzt members, member_roles und mein_zugang)."
     },
     "mein_mandat": {
       "args": {
@@ -1100,7 +1088,7 @@
         "objekt": {}
       },
       "returns": "Json",
-      "zweck": "Stammdaten, Notfallkontakt, Tennisangaben und die Mitgliedschaft der betroffenen Person (ersetzt members und memberships; geaendert wird ueber person_aendern)."
+      "zweck": "Stammdaten, Notfallkontakt, Tennisangaben und die Mitgliedschaft der angemeldeten Person (ersetzt members und memberships; geaendert wird ueber person_aendern)."
     },
     "plaetze_aktiv": {
       "args": {
@@ -1131,69 +1119,6 @@
   },
   "tabellen": {},
   "eingebettet": {},
-  "kopf": {
-    "name": "x-tcm-person",
-    "wert": "uuid einer Person aus ich().personen mit art vertretung",
-    "wer": "Die App, solange im Umschalter ein Kind gewaehlt ist",
-    "wirkt": [
-      "anmeldung_aendern",
-      "belegungsarten_aktiv",
-      "buchung_anlegen",
-      "buchung_austragen",
-      "buchung_mitspielen",
-      "buchung_mitspieler_setzen",
-      "buchung_stornieren",
-      "buchung_suche_setzen",
-      "buchungsregeln",
-      "entnahme_buchen",
-      "entnahme_stornieren",
-      "getraenkekarte",
-      "konto_loeschen",
-      "konto_loeschen_pruefen",
-      "kuendigen",
-      "kuendigung_zuruecknehmen",
-      "mein_arbeitsdienst",
-      "mein_beitrag",
-      "mein_kontingent",
-      "mein_onboarding",
-      "mein_profil",
-      "mein_wartelistenplatz",
-      "meine_arbeitsstunden",
-      "meine_buchungen",
-      "meine_entnahmen",
-      "meine_forderungen",
-      "meine_getraenke_summe",
-      "meine_zustimmungen",
-      "meine_merkmale",
-      "merkmal_entfernen",
-      "merkmal_setzen",
-      "offene_spiele",
-      "onboarding_abschliessen",
-      "onboarding_stammdaten_speichern",
-      "person_aendern",
-      "plaetze_aktiv",
-      "rechtstexte_zustimmen",
-      "tagesplan",
-      "veranstaltung_abmelden",
-      "veranstaltung_anmelden",
-      "veranstaltungen_fuer_mich",
-      "verzeichnis"
-    ],
-    "abrechnung": "mein_beitrag und meine_forderungen lesen den Kopf ueber private.abrechnung_fuer: ausser den vertretenen Personen auch die, fuer die man zahlt (ich().personen mit art zahler; im Kern abrechnungKopf).",
-    "ohne": "Alle anderen RPCs lesen nur die handelnde Person. mandat_erteilen lehnt den Kopf ab (Fuer Kinder zahlt der Elternteil ueber sein eigenes Mandat). kinderzugang_pausieren nimmt das Kind als Parameter p_person_id und laeuft ohne Kopf."
-  },
-  "functions": [
-    {
-      "name": "member-login",
-      "aktion": "kind_einladen",
-      "koerper": {
-        "aktion": "kind_einladen",
-        "personId": "uuid"
-      },
-      "wo": "Konto",
-      "zweck": "Ein Elternteil laedt sein minderjaehriges Kind ein: Konto anlegen, Einladung schicken, Versand im Protokoll. Antwort { ok, meldung }; 403 ohne Vertretung, 400 mit dem Grund (etwa schon Zugang)."
-    }
-  ],
   "realtime": [
     {
       "wo": "Plätze",

@@ -8,7 +8,7 @@
 -- ===========================================================================
 
 /** Die Zeile des Tagesplans mit den Namensfeldern, wie das Konto sie sieht. */
-create or replace function tests.plan_namen(p_auth uuid, p_belegung uuid, p_kopf text default null)
+create or replace function tests.plan_namen(p_auth uuid, p_belegung uuid)
 returns table (
   da boolean, bucher_name text, bucher_id uuid, spieler text[], spieler_ids uuid[], gaeste text[],
   art text, frei integer, sucht boolean, sorte public.belegungssorte, titel text, beginn timestamptz
@@ -17,11 +17,7 @@ language plpgsql as $f$
 declare v_tag date;
 begin
   select (lower(zeit) at time zone 'Europe/Berlin')::date into v_tag from public.belegungen where id = p_belegung;
-  if p_kopf is null then
-    perform tests.act_as(p_auth);
-  else
-    perform tests.act_as_fuer(p_auth, p_kopf);
-  end if;
+  perform tests.act_as(p_auth);
   return query
     select true, t.bucher_name, t.bucher_id, t.spieler, t.spieler_ids, t.gaeste,
            t.art_schluessel, t.frei, t.sucht_mitspieler, t.sorte, t.titel, t.beginn
@@ -30,11 +26,11 @@ begin
 end; $f$;
 
 /** Sieht das Konto im Plan die Namen der Belegung? */
-create or replace function tests.sieht_namen(p_auth uuid, p_belegung uuid, p_kopf text default null)
+create or replace function tests.sieht_namen(p_auth uuid, p_belegung uuid)
 returns boolean language plpgsql as $f$
 declare v record;
 begin
-  select * into v from tests.plan_namen(p_auth, p_belegung, p_kopf);
+  select * into v from tests.plan_namen(p_auth, p_belegung);
   -- Fehlt die Zeile im Plan ganz, ist das kein „Namen verborgen“: null,
   -- damit ok(not …) dann scheitert.
   if v.da is not true then
@@ -129,19 +125,18 @@ end; $f$;
 
 create or replace function tests.test_namen_aus_beteiligte_sehen_alles()
 returns setof text language plpgsql as $f$
-declare a record; b record; el record; k record; el2 record; k2 record; fremd record;
-        v_platz uuid := tests.platz(); v_id uuid; v_kind uuid; v record;
+declare a record; b record; el record; k record; k2 record; fremd record;
+        v_platz uuid := tests.platz(); v_id uuid; v_jung uuid; v record;
 begin
   select * into a from tests.person() limit 1;
   select * into b from tests.person() limit 1;
   select * into fremd from tests.person() limit 1;
-  -- Die Eltern sind selbst Mitglied: tagesplan verlangt das ohne Kopf.
-  select * into el from tests.person('Elternteil') limit 1;
-  select * into k from tests.kind(el.person_id) limit 1;
-  select * into el2 from tests.person('Elternteil') limit 1;
-  select * into k2 from tests.kind(el2.person_id) limit 1;
+  -- Wer für die Minderjährigen zahlt, ist selbst Mitglied: tagesplan verlangt das.
+  select * into el from tests.person('Zahler') limit 1;
+  select * into k from tests.kind(el.person_id, true) limit 1;
+  select * into k2 from tests.kind(el.person_id, true) limit 1;
   v_id := tests.buchung(v_platz, tests.slot(2, 10), a.person_id, 'doppel', array[b.person_id, k2.person_id], array['Gast Eins']);
-  v_kind := tests.buchung(v_platz, tests.slot(2, 12), k.person_id, 'einzel', array[fremd.person_id]);
+  v_jung := tests.buchung(v_platz, tests.slot(2, 12), k.person_id, 'einzel', array[fremd.person_id]);
   perform tests.namen_aus();
 
   select * into v from tests.plan_namen(a.auth_id, v_id);
@@ -156,12 +151,12 @@ begin
   return next is(cardinality(v.spieler_ids), 2, 'und die anderen Mitspieler');
   return next is(v.gaeste, array['Gast Eins'], 'und den Gast');
 
-  return next ok(tests.sieht_namen(el2.auth_id, v_id), 'Der Elternteil eines mitspielenden Kindes sieht die Namen');
-  return next ok(tests.sieht_namen(el2.auth_id, v_id, k2.person_id::text), 'auch mit dem Kopf des Kindes');
-  return next ok(tests.sieht_namen(el.auth_id, v_kind), 'Der Elternteil des buchenden Kindes sieht die Namen');
-  select * into v from tests.plan_namen(el.auth_id, v_kind);
-  return next is(v.spieler_ids, array[fremd.person_id], 'samt Mitspieler des Kindes');
-  return next ok(not tests.sieht_namen(el.auth_id, v_id), 'Die Buchung ohne sein Kind sieht er ohne Namen');
+  return next ok(tests.sieht_namen(k2.auth_id, v_id), 'Eine minderjährige Mitspielerin sieht die Namen selbst');
+  return next ok(tests.sieht_namen(k.auth_id, v_jung), 'Eine minderjährige Buchende sieht die Namen ihrer Buchung');
+  select * into v from tests.plan_namen(k.auth_id, v_jung);
+  return next is(v.spieler_ids, array[fremd.person_id], 'samt Mitspieler');
+  return next ok(not tests.sieht_namen(el.auth_id, v_jung), 'Wer für sie zahlt, sieht die Namen nicht');
+  return next ok(not tests.sieht_namen(el.auth_id, v_id), 'auch nicht die einer Buchung, in der sie mitspielt');
   return next ok(not tests.sieht_namen(fremd.auth_id, v_id), 'Ein fremdes Mitglied sieht keine');
 end; $f$;
 
@@ -286,28 +281,26 @@ end; $f$;
 create or replace function tests.test_namen_aus_offene_spiele_nur_mit_recht()
 returns setof text language plpgsql as $f$
 declare a record; b record; pw record; el record; k record; m record; v_platz uuid := tests.platz();
-        v_falsch integer; v_auth uuid; v_kopf text;
+        v_falsch integer; v_auth uuid;
 begin
   select * into a from tests.spieler('LK 10') limit 1;
   select * into b from tests.spieler('LK 10') limit 1;
   select * into pw from tests.person('Platzwart', 'platzwart') limit 1;
   select * into el from tests.person('Elternteil') limit 1;
-  select * into k from tests.kind(el.person_id) limit 1;
+  select * into k from tests.kind(el.person_id, true) limit 1;
   select * into m from tests.spieler('LK 12', 'weiblich') limit 1;
   perform tests.suche(a.auth_id, v_platz, tests.slot(2, 8), null, null, null, array[b.person_id]);
   perform tests.suche(a.auth_id, v_platz, tests.slot(2, 10), 1, 5, null, array[b.person_id]);
   perform tests.suche(a.auth_id, v_platz, tests.slot(2, 12), null, null, 'maennlich', array[k.person_id]);
   perform tests.namen_aus();
 
-  for v_auth, v_kopf in
-    select x.auth, x.kopf from (values (a.auth_id, null::text), (b.auth_id, null), (pw.auth_id, null),
-                                       (el.auth_id, null), (el.auth_id, k.person_id::text), (m.auth_id, null)) x(auth, kopf)
+  foreach v_auth in array array[a.auth_id, b.auth_id, pw.auth_id, el.auth_id, k.auth_id, m.auth_id]
   loop
-    if v_kopf is null then perform tests.act_as(v_auth); else perform tests.act_as_fuer(v_auth, v_kopf); end if;
+    perform tests.act_as(v_auth);
     select count(*)::integer into v_falsch from public.offene_spiele() o
      where not private.belegung_namen_sichtbar(o.belegung_id) or o.bucher_id is null;
     perform set_config('role', 'postgres', true);
-    return next is(v_falsch, 0, format('offene_spiele zeigt nur Spiele mit sichtbaren Namen (%s)', coalesce(v_kopf, 'ohne Kopf')));
+    return next is(v_falsch, 0, format('offene_spiele zeigt nur Spiele mit sichtbaren Namen (%s)', v_auth));
   end loop;
 end; $f$;
 

@@ -22,7 +22,7 @@ class OnboardingdatenServerTest : ServerTest() {
         server.rpc(
             "mein_onboarding",
             """
-            {"person_id":"p1","abgeschlossen_am":null,"minderjaehrig":true,
+            {"person_id":"p1","abgeschlossen_am":null,
              "schritte":[{"schluessel":"passwort","pflicht":true,"erledigt":true},
                          {"schluessel":"stammdaten","pflicht":true,"erledigt":true},
                          {"schluessel":"rechtliches","pflicht":true,"erledigt":false},
@@ -51,7 +51,6 @@ class OnboardingdatenServerTest : ServerTest() {
     fun laden() = runBlocking {
         onboarding()
         val z = daten.laden()!!
-        assertTrue(z.minderjaehrig)
         assertEquals("2012-05-03", z.profil.geburtsdatum)
         assertEquals(listOf("satzung", "datenschutz"), z.dokumente.map { it.code })
         assertFalse(z.dokumente[1].offen)
@@ -66,18 +65,11 @@ class OnboardingdatenServerTest : ServerTest() {
         assertTrue(z.erledigt(OnboardingSchrittKey.PASSWORT))
     }
 
-    /**
-     * TCM-111: Ein minderjaehriges Kind sieht sein eigenes Onboarding und darf
-     * es nicht selbst erledigen: der Assistent zeigt den Hinweis.
-     * Die Einstellung minderjaehrige.erlaubt lesen die Apps nicht (keine
-     * Tabelle direkt); sie gilt als leer, wie in private.darf_selbst ohne Eintrag.
-     */
+    /** Der Assistent liest nur RPCs, keine Tabelle direkt (app-api.json, tabellen leer). */
     @Test
-    fun kindWartetAufElternteil() = runBlocking {
+    fun ladenNurUeberRpcs() = runBlocking {
         onboarding()
-        val z = daten.laden()!!
-        assertTrue(z.wartetAufElternteil)
-        // Keine Tabelle direkt (app-api.json, tabellen leer).
+        daten.laden()!!
         assertTrue(server.anfragen.none { it.pfad.startsWith("/rest/v1/") && it.rpc == null })
     }
 
@@ -145,8 +137,8 @@ class OnboardingdatenServerTest : ServerTest() {
     fun notfallkontakt() = runBlocking {
         server.rpc("person_aendern", Antwort.LEER)
         assertEquals(Ergebnis.erfolg("Notfallkontakt gespeichert."), daten.speichereNotfallkontakt("Erika", "0170 1", " Mutter "))
-        // Ohne Angaben geht der Aufruf trotzdem hinaus: nur die Datenbank weiss, ob er Pflicht ist.
-        daten.speichereNotfallkontakt("", "", "")
+        // Ohne Angaben geht der Aufruf hinaus und leert den Kontakt; er ist fuer alle freiwillig.
+        assertEquals(Ergebnis.erfolg("Notfallkontakt gespeichert."), daten.speichereNotfallkontakt("", "", ""))
         assertEquals(
             listOf(
                 """{"p_aenderung":{"notfall_name":"Erika","notfall_telefon":"0170 1","notfall_beziehung":"Mutter"}}""",
@@ -160,11 +152,9 @@ class OnboardingdatenServerTest : ServerTest() {
         )
         assertEquals(2, server.anfragen.size)
 
-        server.rpc("person_aendern", Antwort.dbFehler("Bei Minderjährigen ist der Notfallkontakt Pflicht."))
-        assertEquals(
-            Ergebnis.fehler("Bei Minderjährigen ist der Notfallkontakt Pflicht."),
-            daten.speichereNotfallkontakt("", "", ""),
-        )
+        // Einen Fehler der Datenbank gibt die App mit deren Satz weiter.
+        server.rpc("person_aendern", Antwort.dbFehler("Diese Person gibt es nicht."))
+        assertEquals(Ergebnis.fehler("Diese Person gibt es nicht."), daten.speichereNotfallkontakt("Erika", "0170 1", ""))
     }
 
     @Test

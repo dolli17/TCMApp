@@ -3,20 +3,19 @@
 --
 --   S1   test_sammel2_wiederaufnahme, test_sammel2_wiederaufnahme_abgewiesen,
 --        test_sammel2_wiederaufnahme_zahler
---   S2   test_sammel2_kinderzugang_pausieren
 --   S3   test_sammel2_ohne_mandat
 --   S4   test_sammel2_forderungen_summen
 --   S5   test_sammel2_ganze_stunden
 --   S6   test_sammel2_versand_gescheitert
 --   S7   test_sammel2_beitrag_zahler
---   S8   test_sammel2_onboarding_ohne_mandat_fuer_kinder
+--   S8   test_sammel2_onboarding_ohne_mandat_fuer_minderjaehrige
 --   S9   test_sammel2_getraenkekarte_storno_minuten
 --   S10  test_sammel2_sperrungen_uebersicht, test_sammel2_belegungsarten_uebersicht,
 --        test_sammel2_arbeitsdienst_verwaltung
 --   S11  test_sammel2_tagesplan_reihenfolge
 --   S12  test_sammel2_anfuehrungszeichen
 --
--- Die Hilfen tests.person, tests.kind, tests.act_as, tests.act_as_fuer (01),
+-- Die Hilfen tests.person, tests.kind, tests.act_as (01),
 -- tests.texte, tests.zustimmen (04), tests.beitragsart (08), tests.mandat
 -- (11), tests.forderung (12), tests.platz, tests.art, tests.slot,
 -- tests.buchung, tests.sperrung (15), tests.setze (16), tests.getraenk (20),
@@ -144,66 +143,6 @@ begin
 end; $f$;
 
 -- ---------------------------------------------------------------------------
--- S2 Kinderzugang pausieren
--- ---------------------------------------------------------------------------
-
-create or replace function tests.test_sammel2_kinderzugang_pausieren()
-returns setof text language plpgsql as $f$
-declare a record; e record; k record; f record; v_profil jsonb;
-begin
-  select * into a from tests.person('Admin', 'vorstand') limit 1;
-  select * into e from tests.person('Eva') limit 1;
-  select * into f from tests.person('Fremd') limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
-
-  -- mein_profil nennt den Stand, auch über den Umschalter.
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  v_profil := public.mein_profil();
-  perform set_config('role', 'postgres', true);
-  return next ok(v_profil ? 'zugang_pausiert_am' and v_profil ->> 'zugang_pausiert_am' is null, 'mein_profil: zugang_pausiert_am, leer');
-
-  return next tests.als_wirft(k.auth_id, format('select public.kinderzugang_pausieren(%L, true)', k.person_id),
-    '42501', 'Den eigenen Zugang pausiert der Elternteil.', 'nicht die Person selbst');
-  return next tests.als_wirft(f.auth_id, format('select public.kinderzugang_pausieren(%L, true)', k.person_id),
-    '42501', 'Für diese Person darfst du nicht handeln.', 'nicht ein Fremder');
-  return next tests.als_wirft(e.auth_id, format('select public.kinderzugang_pausieren(%L, null)', k.person_id),
-    '22023', 'Es fehlt, ob pausiert werden soll.', 'ohne Angabe');
-
-  return next tests.als_lebt(e.auth_id, format('select public.kinderzugang_pausieren(%L, true)', k.person_id), 'Der Elternteil pausiert');
-  return next isnt((select zugang_pausiert_am from public.personen where id = k.person_id), null, 'pausiert');
-  return next is(tests.zugangsgrund(k.auth_id), 'pausiert', 'ich() nennt den Grund pausiert');
-
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  v_profil := public.mein_profil();
-  perform set_config('role', 'postgres', true);
-  return next isnt(v_profil ->> 'zugang_pausiert_am', null, 'mein_profil zeigt die Pause');
-
-  return next tests.als_lebt(a.auth_id, format('select public.kinderzugang_pausieren(%L, false)', k.person_id), 'Der Vorstand hebt die Pause auf');
-  return next is((select zugang_pausiert_am from public.personen where id = k.person_id), null, 'nicht mehr pausiert');
-
-  return next tests.als_wirft(a.auth_id, format('select public.kinderzugang_pausieren(%L, true)', f.person_id),
-    '23514', 'Pausieren lässt sich nur der Zugang einer minderjährigen Person.', 'keine Erwachsenen');
-
-  -- kind_zugang_pausieren (Kopf) teilt dieselbe Logik.
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  perform public.kind_zugang_pausieren(true);
-  perform set_config('role', 'postgres', true);
-  return next isnt((select zugang_pausiert_am from public.personen where id = k.person_id), null, 'kind_zugang_pausieren wirkt weiter');
-end; $f$;
-
-/** Der Grund aus ich() für ein Konto. */
-create or replace function tests.zugangsgrund(p_auth uuid)
-returns text
-language plpgsql as $f$
-declare v text;
-begin
-  perform tests.act_as(p_auth);
-  v := public.ich() ->> 'grund';
-  perform set_config('role', 'postgres', true);
-  return v;
-end; $f$;
-
--- ---------------------------------------------------------------------------
 -- S3 Ohne Mandat
 -- ---------------------------------------------------------------------------
 
@@ -226,10 +165,10 @@ begin
 
   return next ok(ohne.person_id = any (v_ids), 'Eigene laufende Mitgliedschaft ohne Mandat: drin');
   return next ok(not mit.person_id = any (v_ids), 'mit Mandat: nicht');
-  return next ok(e.person_id = any (v_ids), 'Zahler für ein Kind ohne Mandat: drin, auch ohne eigene Mitgliedschaft');
-  return next ok(not k.person_id = any (v_ids), 'das Kind selbst zahlt nicht: nicht');
+  return next ok(e.person_id = any (v_ids), 'Zahler für eine Person ohne Mandat: drin, auch ohne eigene Mitgliedschaft');
+  return next ok(not k.person_id = any (v_ids), 'die Person, für die er zahlt: nicht');
   return next ok(not aus.person_id = any (v_ids), 'ausgetreten: nicht');
-  return next ok(not leer.person_id = any (v_ids), 'ohne Mitgliedschaft und ohne Kind: nicht');
+  return next ok(not leer.person_id = any (v_ids), 'ohne Mitgliedschaft und ohne jemanden, für den sie zahlt: nicht');
 
   return next tests.als_wirft(ohne.auth_id, $$ select * from public.personen_uebersicht('ohne_mandat') $$, '42501',
     'Das dürfen nur Vorstand und App Admin.', 'nur volle Rechte');
@@ -333,14 +272,12 @@ end; $f$;
 
 create or replace function tests.test_sammel2_versand_gescheitert()
 returns setof text language plpgsql as $f$
-declare a record; p record; e record; k record; f record; v_vorher timestamptz := now() - interval '20 days'; v_p record;
+declare a record; p record; f record; v_vorher timestamptz := now() - interval '20 days'; v_p record;
 begin
   select * into a from tests.person('Admin', 'vorstand') limit 1;
   select * into p from tests.person('Neu', null, false) limit 1;
   update public.personen set email = 'neu-' || substr(gen_random_uuid()::text, 1, 6) || '@example.com', eingeladen_am = v_vorher
    where id = p.person_id;
-  select * into e from tests.person('Eva') limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
   select * into f from tests.person('Fremd') limit 1;
 
   perform tests.act_as(a.auth_id);
@@ -377,11 +314,6 @@ begin
   perform set_config('role', 'postgres', true);
   return next is((select eingeladen_am from public.personen where id = p.person_id), v_vorher, 'Zurücksetzen ändert eingeladen_am nicht');
 
-  -- Der Vertreter für die Einladung seines Kindes ohne Konto, sonst niemand.
-  return next tests.als_lebt(e.auth_id, format('select public.zugang_versand_gescheitert(%L, %L, null)', k.person_id, 'einladung'),
-    'Der Vertreter darf es für sein Kind');
-  return next tests.als_wirft(e.auth_id, format('select public.zugang_versand_gescheitert(%L, %L, null)', k.person_id, 'einladung_erneut'),
-    '42501', 'Das dürfen nur Vorstand und App Admin.', 'aber nicht für einladung_erneut');
   return next tests.als_wirft(f.auth_id, format('select public.zugang_versand_gescheitert(%L, %L, null)', p.person_id, 'einladung'),
     '42501', 'Das dürfen nur Vorstand und App Admin.', 'Ein Mitglied nicht');
   return next tests.als_wirft(a.auth_id, format('select public.zugang_versand_gescheitert(%L, %L, null)', p.person_id, 'mail'),
@@ -399,18 +331,18 @@ returns setof text language plpgsql as $f$
 declare e record; k record; m record; v jsonb;
 begin
   select * into e from tests.person('Eva') limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
+  select * into k from tests.kind(e.person_id, true) limit 1;
   select * into m from tests.person('Mia') limit 1;
 
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
+  perform tests.act_as(k.auth_id);
   v := public.mein_beitrag() -> 'zahler';
   perform set_config('role', 'postgres', true);
   return next ok((v ->> 'person_id')::uuid = e.person_id and not (v ->> 'selbst')::boolean and not (v ->> 'hat_mandat')::boolean
-                 and v ->> 'vorname' = 'Eva', 'Für das Kind: Eva zahlt, ohne Mandat');
+                 and v ->> 'vorname' = 'Eva', 'Die Person sieht: Eva zahlt, ohne Mandat');
   return next ok(not v ? 'iban' and not v ? 'iban_ende' and not v ? 'referenz', 'ohne Bankdaten');
 
   perform tests.mandat(e.person_id);
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
+  perform tests.act_as(k.auth_id);
   v := public.mein_beitrag() -> 'zahler';
   perform set_config('role', 'postgres', true);
   return next ok((v ->> 'hat_mandat')::boolean, 'mit Mandat des Zahlers');
@@ -420,10 +352,11 @@ begin
   perform set_config('role', 'postgres', true);
   return next ok((v ->> 'person_id')::uuid = m.person_id and (v ->> 'selbst')::boolean, 'Wer selbst zahlt: selbst');
 
-  -- Abgelehnt: ein Fremder mit dem Kopf des Kindes sieht weder Zahler noch Mandat.
-  perform tests.act_as_fuer(m.auth_id, k.person_id::text);
-  return next throws_ok('select public.mein_beitrag()', null, 'Für diese Person darfst du nicht handeln.',
-    'Ein Fremder mit dem Kopf des Kindes: abgelehnt');
+  -- Ein mitgeschickter Kopf x-tcm-person ändert nichts: Mia sieht ihren eigenen Beitrag.
+  perform tests.act_as(m.auth_id);
+  perform set_config('request.headers', json_build_object('x-tcm-person', k.person_id)::text, true);
+  return next is((public.mein_beitrag() ->> 'person_id')::uuid, m.person_id, 'Mit dem Kopf einer anderen Person: der eigene Beitrag');
+  perform set_config('request.headers', null, true);
   perform set_config('role', 'postgres', true);
 end; $f$;
 
@@ -431,35 +364,23 @@ end; $f$;
 -- S8 Mandatsschritt nur für die eigene, volljährige Person
 -- ---------------------------------------------------------------------------
 
-create or replace function tests.test_sammel2_onboarding_ohne_mandat_fuer_kinder()
+create or replace function tests.test_sammel2_onboarding_ohne_mandat_fuer_minderjaehrige()
 returns setof text language plpgsql as $f$
-declare e record; k record; j record; m record; v jsonb;
+declare e record; j record; v jsonb;
   schritte text := $$ select coalesce(jsonb_agg(s ->> 'schluessel'), '[]') from jsonb_array_elements(public.mein_onboarding() -> 'schritte') s $$;
 begin
   select * into e from tests.person('Eva') limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
   select * into j from tests.kind(e.person_id, true) limit 1;
 
   perform tests.act_as(e.auth_id);
   execute schritte into v;
   perform set_config('role', 'postgres', true);
-  return next ok(v ? 'mandat', 'Für sich selbst: der Schritt mandat');
-
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  execute schritte into v;
-  perform set_config('role', 'postgres', true);
-  return next ok(not v ? 'mandat' and v ? 'rechtliches', 'Für das Kind: kein Schritt mandat, die anderen bleiben');
+  return next ok(v ? 'mandat', 'Für Volljährige: der Schritt mandat');
 
   perform tests.act_as(j.auth_id);
   execute schritte into v;
   perform set_config('role', 'postgres', true);
-  return next ok(not v ? 'mandat', 'Das Kind mit eigenem Zugang: kein Schritt mandat');
-
-  -- Abgelehnt: wer das Kind nicht vertritt, liest sein Onboarding nicht.
-  select * into m from tests.person('Mia') limit 1;
-  perform tests.act_as_fuer(m.auth_id, k.person_id::text);
-  return next throws_ok(schritte, null, 'Für diese Person darfst du nicht handeln.', 'Ein Fremder mit dem Kopf des Kindes: abgelehnt');
-  perform set_config('role', 'postgres', true);
+  return next ok(not v ? 'mandat' and v ? 'rechtliches', 'Für Minderjährige: kein Schritt mandat, die anderen bleiben');
 end; $f$;
 
 -- ---------------------------------------------------------------------------

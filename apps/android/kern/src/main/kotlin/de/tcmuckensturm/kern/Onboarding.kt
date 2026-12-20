@@ -42,9 +42,6 @@ data class OnboardingSchritt(
     val key: OnboardingSchrittKey? get() = OnboardingSchrittKey.aus(schluessel)
 }
 
-/** Eine Person, fuer die die angemeldete Person handeln darf. */
-data class OnboardingPerson(val id: String, val vorname: String, val nachname: String, val onboardingOffen: Boolean)
-
 /** Was der Schritt Mandat zeigt (mandat_vorschau, abrechnung.ts). */
 data class MandatVorschau(
     val moeglich: Boolean,
@@ -59,7 +56,6 @@ data class MandatVorschau(
 data class MeinOnboarding(
     val personId: String = "",
     val abgeschlossenAm: String? = null,
-    val minderjaehrig: Boolean = false,
     val schritte: List<OnboardingSchritt> = emptyList(),
     /** Woerter aus private.fehlende_stammdaten: "Geburtsdatum", "Telefon" ... */
     val fehlendeStammdaten: List<String> = emptyList(),
@@ -69,7 +65,6 @@ data class MeinOnboarding(
     /** Gewaehlte Mail-Vorliebe; null heisst noch nicht gewaehlt, es gilt "wichtige". */
     val mailbenachrichtigung: String? = null,
     val pushGeraet: Boolean = false,
-    val personen: List<OnboardingPerson> = emptyList(),
 )
 
 /** Ein fehlendes Stammdatum fuers Formular: Bezeichnung und die Felder, die es fuellen. */
@@ -93,44 +88,6 @@ object Onboarding {
     /** Die Schritte der Datenbank in ihrer Reihenfolge, mit Titel (onboardingSchritte). */
     fun onboardingSchritte(stand: List<Triple<String, Boolean, Boolean>>): List<OnboardingSchritt> =
         stand.map { (schluessel, pflicht, erledigt) -> OnboardingSchritt(schluessel, pflicht, erledigt, titel(schluessel)) }
-
-    // ---- Kind wartet auf sein Elternteil (TCM-111) --------------------------
-
-    /**
-     * Die Funktionen aus der Einstellung minderjaehrige.erlaubt, die ein Kind
-     * braucht, um sein Onboarding selbst zu erledigen (private.darf_selbst):
-     * daten_aendern fuer Stammdaten, Notfallkontakt und Abschliessen,
-     * einwilligungen fuer die Rechtstexte.
-     */
-    const val FUNKTION_DATEN = "daten_aendern"
-    const val FUNKTION_RECHTSTEXTE = "einwilligungen"
-
-    /**
-     * Wartet die angemeldete Person im Onboarding auf ihr Elternteil?
-     * Portierung von wartetAufElternteil (packages/core/src/onboarding.ts,
-     * TCM-111): ja, wenn sie ihr eigenes Onboarding sieht (personId ist die
-     * angemeldete Person, kein vertretenes Kind), minderjaehrig ist, das
-     * Onboarding offen ist und minderjaehrige.erlaubt daten_aendern nicht
-     * enthaelt, oder Rechtstexte offen sind und einwilligungen fehlt. Dann
-     * zeigt der Assistent statt der Schritte ELTERNTEIL_TITEL mit
-     * ELTERNTEIL_PRUEFEN und "Abmelden".
-     *
-     * `erlaubt` ist der Wert der Einstellung; nicht lesbar heisst leer, so
-     * wie die Datenbank ohne Eintrag entscheidet.
-     */
-    fun wartetAufElternteil(o: MeinOnboarding, angemeldetePersonId: String?, erlaubt: List<String>): Boolean {
-        if (angemeldetePersonId == null || o.personId != angemeldetePersonId) return false
-        if (!o.minderjaehrig || o.abgeschlossenAm != null) return false
-        if (FUNKTION_DATEN !in erlaubt) return true
-        return o.offeneRechtstexte.isNotEmpty() && FUNKTION_RECHTSTEXTE !in erlaubt
-    }
-
-    const val ELTERNTEIL_TITEL = "Dein Elternteil richtet dein Konto ein"
-    const val ELTERNTEIL_TEXT =
-        "Deine Daten und die Zustimmung zu den Vereinsregeln gibt dein Elternteil in seinem Konto unter Familie an. " +
-            "Sobald das erledigt ist, kannst du loslegen."
-    const val ELTERNTEIL_PRUEFEN = "Noch einmal prüfen"
-    const val ELTERNTEIL_NOCH_OFFEN = "Dein Konto ist noch nicht eingerichtet."
 
     /** Der erste Schritt mit Pflicht, der nicht erledigt ist, oder null. */
     fun naechsterPflichtschritt(o: MeinOnboarding): OnboardingSchritt? = o.schritte.firstOrNull { it.pflicht && !it.erledigt }
@@ -175,19 +132,12 @@ object Onboarding {
         return MeinOnboarding(
             personId = Leser.text(o["person_id"]),
             abgeschlossenAm = Leser.textOderNull(o["abgeschlossen_am"]),
-            minderjaehrig = Leser.wahr(o["minderjaehrig"]),
             schritte = Leser.objektListe(o["schritte"], ::schrittLesen),
             fehlendeStammdaten = Leser.textListe(o["fehlende_stammdaten"]),
             offeneRechtstexte = Leser.textListe(o["offene_rechtstexte"]),
             mandatVorschau = Leser.objektOderNull(o["mandat_vorschau"])?.let(::mandatVorschauLesen),
             mailbenachrichtigung = Leser.textOderNull(o["mailbenachrichtigung"]),
             pushGeraet = Leser.wahr(o["push_geraet"]),
-            personen = Leser.objektListe(o["personen"]) {
-                OnboardingPerson(
-                    Leser.text(it["id"]), Leser.text(it["vorname"]), Leser.text(it["nachname"]),
-                    Leser.wahr(it["onboarding_offen"]),
-                )
-            },
         )
     }
 }

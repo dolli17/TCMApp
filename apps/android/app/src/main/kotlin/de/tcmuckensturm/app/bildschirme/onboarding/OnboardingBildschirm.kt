@@ -111,7 +111,6 @@ import de.tcmuckensturm.app.push.PushSchalter
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.start.Sitzung
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.kern.Onboarding
 import de.tcmuckensturm.kern.OnboardingSchrittKey
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
@@ -176,10 +175,6 @@ data class OnboardingStand(
     val hinweis: Ergebnis? = null,
     /** Gerade freigeschaltet: die Seite "freigeschaltet" mit den freiwilligen Schritten. */
     val feiern: Boolean = false,
-    /** "Noch einmal prüfen" laeuft (TCM-111). */
-    val prueft: Boolean = false,
-    /** Geprueft, und das Elternteil ist noch nicht fertig: Onboarding.ELTERNTEIL_NOCH_OFFEN. */
-    val nochOffen: Boolean = false,
 )
 
 class OnboardingModell(
@@ -270,33 +265,6 @@ class OnboardingModell(
         _stand.update { it.copy(schritt = liste[hier + 1].key) }
         return Ergebnis.erfolg("")
     }
-
-    /**
-     * "Noch einmal prüfen" (TCM-111): Hat das Elternteil das Konto des Kindes
-     * eingerichtet, geht es in die App; sonst bleibt der Hinweis mit dem Satz,
-     * dass es noch nicht eingerichtet ist.
-     */
-    fun pruefen() {
-        if (_stand.value.prueft) return
-        _stand.update { it.copy(prueft = true, nochOffen = false, hinweis = null) }
-        viewModelScope.launch {
-            try {
-                val zustand = aktionen.laden()
-                if (zustand == null || zustand.abgeschlossenAm != null) {
-                    _stand.update { it.copy(prueft = false) }
-                    verlassen()
-                } else {
-                    _stand.update {
-                        it.copy(laden = OnboardingLaden.Da(zustand), prueft = false, nochOffen = zustand.wartetAufElternteil)
-                    }
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _stand.update { it.copy(prueft = false, hinweis = Ergebnis.fehler(Meldung.aus(e).text)) }
-            }
-        }
-    }
 }
 
 /** Was jeder Schritt braucht (SchrittEigenschaften in onboarding.tsx). */
@@ -337,7 +305,6 @@ fun OnboardingBildschirm() {
         pushSchalter = { PushSchalter(symbol = true, beschreibung = it) },
         gefeiert = modell::gefeiert,
         verlassen = sitzung::onboardingVerlassen,
-        pruefen = modell::pruefen,
     )
 }
 
@@ -355,8 +322,6 @@ fun OnboardingAnsicht(
     /** Weg von der Seite "freigeschaltet"; null heisst: der naechste Schritt. */
     gefeiert: (OnboardingSchrittKey?) -> Unit = {},
     verlassen: () -> Unit = {},
-    /** "Noch einmal prüfen", wenn ein Kind auf sein Elternteil wartet (TCM-111). */
-    pruefen: () -> Unit = {},
 ) {
     val fuss: @Composable () -> Unit = { OnboardingFusszeile(webLink) }
     when (val laden = stand.laden) {
@@ -379,8 +344,6 @@ fun OnboardingAnsicht(
                 oeffnen = { gefeiert(it) },
                 ueberspringen = verlassen,
             )
-        } else if (OnboardingLogik.zeigtWarten(laden.zustand, stand.schritt)) {
-            ElternteilRichtetEin(stand, pruefen, fusszeile = fuss, abmelden = abmelden)
         } else {
             val zustand = laden.zustand
             val schritte = zustand.schritte
@@ -410,7 +373,7 @@ fun OnboardingAnsicht(
                 zurueck = zurueckZu,
             ) {
                 Text(
-                    OnboardingLogik.einleitung(aktuell, zustand.minderjaehrig),
+                    OnboardingLogik.einleitung(aktuell),
                     style = Entwurf.schrift(16.sp).copy(lineHeight = 22.sp),
                     color = TcmTheme.farben.ink2,
                 )
@@ -429,45 +392,6 @@ fun OnboardingAnsicht(
                     }
                 }
             }
-        }
-    }
-}
-
-// ---- Kind wartet auf sein Elternteil (TCM-111) -------------------------------
-
-/**
- * Statt der Schritte, deren Formulare die Datenbank fuer ein Kind ohnehin
- * abweist („Deine Daten ändert dein Elternteil.“): ein ruhiger Hinweis im
- * Rahmen des Assistenten, oben "Abmelden", unten "Noch einmal prüfen". Wie
- * OnboardingWartet im Web.
- */
-@Composable
-private fun ElternteilRichtetEin(
-    stand: OnboardingStand,
-    pruefen: () -> Unit,
-    fusszeile: @Composable () -> Unit,
-    abmelden: () -> Unit,
-) {
-    val f = TcmTheme.farben
-    OnboardingRahmen(OnboardingLogik.KICKER, "${Onboarding.ELTERNTEIL_TITEL}.", fusszeile = fusszeile, abmelden = abmelden) {
-        Text(Onboarding.ELTERNTEIL_TEXT, style = Entwurf.schrift(16.sp).copy(lineHeight = 22.sp), color = f.ink2)
-        stand.hinweis?.let { Hinweis(it.meldung, ok = it.ok) }
-        val platz = LocalFussplatz.current
-        val knoepfe: @Composable () -> Unit = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                GrossKnopf(Onboarding.ELTERNTEIL_PRUEFEN, laeuft = stand.prueft) { pruefen() }
-                Text(
-                    if (stand.nochOffen && !stand.prueft) Onboarding.ELTERNTEIL_NOCH_OFFEN else "",
-                    style = Entwurf.subheadline,
-                    color = f.ink2,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-        }
-        val aktuell by rememberUpdatedState(knoepfe)
-        DisposableEffect(platz) {
-            platz?.inhalt = { aktuell() }
-            onDispose { platz?.inhalt = null }
         }
     }
 }

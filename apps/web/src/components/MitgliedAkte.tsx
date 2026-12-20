@@ -150,8 +150,6 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
   const telefon = m.mobil?.trim() || m.telefon?.trim() || null;
   const alter = m.geburtsdatum ? Math.floor((jetzt.getTime() - new Date(`${m.geburtsdatum}T12:00:00Z`).getTime()) / (365.2425 * 864e5)) : null;
   const rollen = rollenMarken(akte.rollen.map((r) => r.rolle));
-  const vertreten = akte.vertretungen.filter((v) => v.gueltig && v.vertretene_id === id);
-  const vertritt = akte.vertretungen.filter((v) => v.gueltig && v.vertreter_id === id);
 
   // Buchungen: selbst gebucht oder als Mitspieler eingetragen (person_belegungen, ohne stornierte)
   const buchungen = new Map<string, Eintrag>();
@@ -295,7 +293,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
                 </summary>
                 <div className="mehr-liste">
                   <Link href={teil("stammdaten")}>Stammdaten</Link>
-                  <Link href={teil("mitgliedschaft")}>Mitgliedschaft, Rollen, Vertretung</Link>
+                  <Link href={teil("mitgliedschaft")}>Mitgliedschaft und Rollen</Link>
                   <Link href={teil("beitraege")}>Beitragsarten</Link>
                   <Link href={teil("forderungen")}>Forderungen</Link>
                   <Link href={teil("bank")}>Bank und Mandat</Link>
@@ -310,10 +308,6 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
 
           <InfoKarte titel="Person" bearbeiten={teil("stammdaten")}>
             <Angabe label="Geburtstag" wert={m.geburtsdatum ? `${datum(m.geburtsdatum)}${alter !== null ? ` (${alter})` : ""}` : "—"} />
-            {akte.minderjaehrig && (
-              <Angabe label="Vertreten von" wert={vertreten.map((v) => v.vertreter_name).join(", ") || "fehlt"} />
-            )}
-            {vertritt.length > 0 && <Angabe label="Vertritt" wert={vertritt.map((v) => v.vertretene_name).join(", ")} />}
             {zahler && <Angabe label="Es zahlt" wert={zahler.name} />}
             <Angabe label="Notfallkontakt" wert={m.notfall_name ? `${m.notfall_name}${m.notfall_beziehung ? ` (${m.notfall_beziehung})` : ""}` : "fehlt"} />
             {rollen.length > 0 && <Angabe label="Rollen" wert={rollen.join(", ")} />}

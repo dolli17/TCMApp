@@ -187,6 +187,9 @@ test.describe("W7 Antrag zurückziehen", () => {
   test("wer einen Antrag aus dem Konto gestellt hat, kann ihn zurückziehen", async ({ page }) => {
     await anmelden(page, NUTZER.eltern);
     await page.goto("/antrag");
+    // Eva ist erwachsen: keine Felder zur erziehungsberechtigten Person.
+    await expect(page.getByRole("button", { name: "Antrag stellen" })).toBeVisible();
+    await expect(page.getByLabel("Name der erziehungsberechtigten Person")).toHaveCount(0);
     await page.getByRole("button", { name: "Antrag stellen" }).click();
     await expect(page.getByRole("heading", { name: "Dein Antrag" })).toBeVisible({ timeout: 20_000 });
 
@@ -204,6 +207,61 @@ test.describe("W7 Antrag zurückziehen", () => {
     expect(sqlWert(
       `select count(*) from public.mitgliedsantraege where antragsteller_id = '${PERSON_ID.eltern}'`, "Anträge zählen",
     )).toBe("0");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// TCM-128: Antrag aus dem Konto für Minderjährige
+// ---------------------------------------------------------------------------
+
+test.describe("Antrag aus dem Konto, minderjährig", () => {
+  // Das Konto kennt kein Alter (19.12.2026); nur der Antrag rechnet es aus
+  // dem Geburtsdatum aus. Für diesen Test ist Eva 15, danach wieder wie im Seed.
+  let geburtsdatum = "";
+  let beginn = "";
+  test.beforeEach(() => {
+    beginn = sqlWert(`select now()::text`, "Beginn merken");
+    geburtsdatum = sqlWert(`select geburtsdatum from public.personen where id = '${PERSON_ID.eltern}'`, "Evas Geburtsdatum lesen");
+    expect(geburtsdatum).not.toBe("");
+    sqlLokal(
+      `update public.personen set geburtsdatum = (now() at time zone 'Europe/Berlin')::date - interval '15 years' where id = '${PERSON_ID.eltern}';`,
+      "Eva minderjährig machen",
+    );
+  });
+  test.afterEach(() => {
+    sqlLokal(`delete from public.mitgliedsantraege where antragsteller_id = '${PERSON_ID.eltern}';`, "Anträge von Eva löschen");
+    // Die Meldung „Neuer Mitgliedsantrag“ an den Vorstand hängt an keinem Antrag; die aus diesem Test geht mit.
+    if (beginn) {
+      sqlLokal(`delete from public.benachrichtigungen where art = 'antrag_neu' and angelegt_am >= '${beginn}';`, "Meldungen zum Testantrag löschen");
+    }
+    if (geburtsdatum) {
+      sqlLokal(`update public.personen set geburtsdatum = '${geburtsdatum}' where id = '${PERSON_ID.eltern}';`, "Evas Geburtsdatum zurück");
+    }
+  });
+
+  test("braucht Name und Zustimmung der erziehungsberechtigten Person", async ({ page }) => {
+    await anmelden(page, NUTZER.eltern);
+    await page.goto("/antrag");
+    const name = page.getByLabel("Name der erziehungsberechtigten Person");
+    await expect(name).toBeVisible();
+
+    // Ohne Zustimmung geht kein Antrag hinaus.
+    await name.fill("Erika Beispiel");
+    await page.getByRole("button", { name: "Antrag stellen" }).click();
+    await expect(page.getByText("Bitte die Zustimmung der erziehungsberechtigten Person bestätigen.")).toBeVisible();
+    expect(sqlWert(
+      `select count(*) from public.mitgliedsantraege where antragsteller_id = '${PERSON_ID.eltern}'`, "Anträge zählen",
+    )).toBe("0");
+
+    await page.getByLabel("Die erziehungsberechtigte Person ist mit dem Antrag einverstanden.").check();
+    await page.getByRole("button", { name: "Antrag stellen" }).click();
+    await expect(page.getByRole("heading", { name: "Dein Antrag" })).toBeVisible({ timeout: 20_000 });
+    expect(sqlWert(
+      `select ap.erziehungsberechtigt_name || '|' || (ap.erziehungsberechtigt_zugestimmt_am is not null)
+         from public.antragspersonen ap join public.mitgliedsantraege a on a.id = ap.antrag_id
+        where a.antragsteller_id = '${PERSON_ID.eltern}'`,
+      "Angaben zur erziehungsberechtigten Person lesen",
+    )).toBe("Erika Beispiel|true");
   });
 });
 

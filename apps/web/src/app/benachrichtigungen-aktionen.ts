@@ -11,8 +11,8 @@ import { createServerSupabase } from "@/lib/supabase/server";
  * kostet mehr, als er einbringt. Der Zaehler kommt beim Anmelden einmal mit,
  * die Liste erst beim Oeffnen.
  *
- * Nachrichten gehoeren dem angemeldeten Konto, auch die zu einem vertretenen
- * Kind (betrifft_vorname steht dann im Titel), wie meine_ungelesenen im
+ * Nachrichten gehoeren dem angemeldeten Konto, auch die zu einer anderen
+ * Person (betrifft_vorname steht dann im Titel), wie meine_ungelesenen im
  * Layout.
  */
 export async function ladeBenachrichtigungen(): Promise<

@@ -49,7 +49,7 @@ describe("EINSTELLUNGS_GRUPPEN", () => {
       }
     }
     expect(EINSTELLUNGS_GRUPPEN.map((g) => g.id)).toEqual([
-      "buchung", "einzug", "sepa", "getraenke", "arbeitsdienst", "schluessel", "antrag", "konto", "minderjaehrige", "protokoll",
+      "buchung", "einzug", "sepa", "getraenke", "arbeitsdienst", "schluessel", "antrag", "konto", "protokoll",
     ]);
   });
 
@@ -82,7 +82,8 @@ describe("einstellungsEingabe", () => {
     expect(feld("x.tag", "datum")).toBe("datum");
     expect(feld("x.faktor", "dezimal")).toBe("kommazahl");
     expect(feld("sepa.pain_version", "text")).toBe("auswahl");
-    expect(feld("minderjaehrige.erlaubt", "liste")).toBe("liste");
+    // Die Art liste gibt es seit TCM-128 nicht mehr.
+    expect(feld("x.liste", "liste")).toBe("text");
     expect(feld("x.y", "unbekannt")).toBe("text");
   });
 
@@ -94,15 +95,12 @@ describe("einstellungsEingabe", () => {
     }
   });
 
-  it("Auswahl und Liste nennen genau die Werte, die die Datenbank annimmt", () => {
+  it("die Auswahl nennt genau die Werte, die die Datenbank annimmt", () => {
     const pruefen = funktion("private.einstellung_pruefen")!;
     const pain = einstellungsEingabe(zeile({ schluessel: "sepa.pain_version", art: "text" }));
     expect(pain.feld === "auswahl" && pain.optionen.map((o) => o.wert)).toEqual(["pain.008.001.08", "pain.008.001.02"]);
     expect(pruefen).toContain("not in ('pain.008.001.08', 'pain.008.001.02')");
-    const mj = einstellungsEingabe(zeile({ schluessel: "minderjaehrige.erlaubt", art: "liste" }));
-    expect(mj.feld === "liste" && mj.optionen?.map((o) => o.wert)).toEqual(["plaetze_buchen", "getraenke", "veranstaltungen"]);
-    expect(pruefen).toContain("not in ('plaetze_buchen', 'getraenke', 'veranstaltungen')");
-    expect(einstellungsEingabe(zeile({ schluessel: "x.liste", art: "liste" }))).toEqual({ feld: "liste", optionen: null });
+    expect(pruefen).not.toContain("'liste'");
   });
 
   it("gibt die Grenzen mit", () => {
@@ -117,7 +115,6 @@ describe("einstellungsEingabeWert", () => {
     expect(einstellungsEingabeWert(zeile({ schluessel: "einzug.tag", art: "ganzzahl", wert: 15 }))).toBe("15");
     expect(einstellungsEingabeWert(zeile({ schluessel: "einzug.automatisch", art: "wahrheitswert", wert: true }))).toBe(true);
     expect(einstellungsEingabeWert(zeile({ schluessel: "einzug.automatisch", art: "wahrheitswert", wert: "ja" }))).toBe(false);
-    expect(einstellungsEingabeWert(zeile({ schluessel: "minderjaehrige.erlaubt", art: "liste", wert: ["getraenke", 3] }))).toEqual(["getraenke"]);
     expect(einstellungsEingabeWert(zeile({ schluessel: "sepa.glaeubiger_bic", art: "text", wert: "" }))).toBe("");
     expect(einstellungsEingabeWert(zeile({ schluessel: "sepa.glaeubiger_bic", art: "text", wert: null }))).toBe("");
   });
@@ -226,15 +223,6 @@ describe("einstellungsEingabeFehler: Sätze wie private.einstellung_pruefen", ()
     expect(einstellungsEingabeFehler(iban, "")).toBeNull();
     expect(einstellungsEingabeFehler(iban, "DE00 1234")).toBe("Die IBAN des Vereins ist ungültig.");
   });
-
-  it("liste: nur bekannte Werte bei minderjaehrige.erlaubt, sonst Text", () => {
-    const mj = zeile({ schluessel: "minderjaehrige.erlaubt", art: "liste", bezeichnung: "Was Minderjährige selbst dürfen" });
-    expect(einstellungsEingabeFehler(mj, ["getraenke"])).toBeNull();
-    expect(einstellungsEingabeFehler(mj, [])).toBeNull();
-    expect(einstellungsEingabeFehler(mj, ["getraenke", "kuendigen"])).toBe("„kuendigen“ ist kein gültiger Wert für Was Minderjährige selbst dürfen.");
-    expect(einstellungsEingabeFehler(mj, "getraenke")).toMatch(/kein gültiger Wert/);
-    expect(einstellungsEingabeFehler(zeile({ schluessel: "x.liste", art: "liste" }), ["beliebig"])).toBeNull();
-  });
 });
 
 describe("einstellungenAenderung", () => {
@@ -244,7 +232,6 @@ describe("einstellungenAenderung", () => {
     zeile({ schluessel: "buchung.gastgebuehr_cent", art: "ganzzahl", wert: 1000, bezeichnung: "Gastgebühr in Cent", minimum: 0, maximum: 1000000 }),
     zeile({ schluessel: "einzug.automatisch", art: "wahrheitswert", wert: true }),
     zeile({ schluessel: "einzug.tag", art: "ganzzahl", wert: 15, minimum: 1, maximum: 28, bezeichnung: "Einzugstag im Monat" }),
-    zeile({ schluessel: "minderjaehrige.erlaubt", art: "liste", wert: ["getraenke", "plaetze_buchen", "veranstaltungen"] }),
     zeile({ schluessel: "sepa.glaeubiger_iban", art: "text", wert: "DE82876543210000004711" }),
   ];
 
@@ -254,7 +241,6 @@ describe("einstellungenAenderung", () => {
       "buchung.gastgebuehr_cent": "12,50",
       "einzug.automatisch": false,
       "einzug.tag": "15",
-      "minderjaehrige.erlaubt": ["veranstaltungen", "plaetze_buchen", "getraenke"],
       "sepa.glaeubiger_iban": "de82 8765 4321 0000 0047 11",
       "gibt.es_nicht": "1",
     })).toEqual({
@@ -269,8 +255,8 @@ describe("einstellungenAenderung", () => {
   });
 
   it("sammelt die Fehler je Schlüssel", () => {
-    expect(einstellungenAenderung(zeilen, { "einzug.tag": "30", "einzug.automatisch": true, "minderjaehrige.erlaubt": ["getraenke"] })).toEqual({
-      werte: { "minderjaehrige.erlaubt": ["getraenke"] },
+    expect(einstellungenAenderung(zeilen, { "einzug.tag": "30", "einzug.automatisch": false })).toEqual({
+      werte: { "einzug.automatisch": false },
       fehler: [{ schluessel: "einzug.tag", meldung: "Einzugstag im Monat muss zwischen 1 und 28 liegen." }],
     });
   });

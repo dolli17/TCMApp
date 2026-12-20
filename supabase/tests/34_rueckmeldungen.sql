@@ -102,12 +102,10 @@ create or replace function tests.test_rueckmeldung_wer_darf()
 returns setof text language plpgsql as $f$
 declare e record; k record; o record; g record; v_id uuid; v_theke uuid;
 begin
-  select * into e from tests.person('Eltern', null, true, false) limit 1;
+  select * into e from tests.person('Zahler', null, true, false) limit 1;
   select * into k from tests.kind(e.person_id, true) limit 1;
   select * into g from tests.person('Gesperrt') limit 1;
   update public.personen set gesperrt_am = now() where id = g.person_id;
-  -- Was Minderjährige selbst dürfen, ist leer: Ideen und Fehler gehen trotzdem.
-  update public.einstellungen set wert = '[]'::jsonb where schluessel = 'minderjaehrige.erlaubt';
 
   perform tests.act_as(e.auth_id);
   v_id := public.rueckmeldung_anlegen('idee', 'Ohne Mitgliedschaft');
@@ -116,25 +114,27 @@ begin
     'Eine Person mit Zugang ohne Mitgliedschaft darf');
 
   perform tests.act_as(k.auth_id);
-  v_id := public.rueckmeldung_anlegen('idee', 'Vom Kind selbst');
+  v_id := public.rueckmeldung_anlegen('idee', 'Von der Person selbst');
   perform set_config('role', 'postgres', true);
   return next is((select person_id from public.rueckmeldungen where id = v_id), k.person_id,
-    'Ein minderjähriges Kind mit eigenem Zugang darf');
+    'Eine minderjährige Person mit eigenem Zugang darf');
 
-  -- Der Kopf x-tcm-person wirkt nicht: Es handelt die angemeldete Person.
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
+  -- Ein mitgeschickter Kopf x-tcm-person wirkt nicht: Es handelt die angemeldete Person.
+  perform tests.act_as(e.auth_id);
+  perform set_config('request.headers', json_build_object('x-tcm-person', k.person_id)::text, true);
   v_id := public.rueckmeldung_anlegen('idee', 'Mit Kopf');
   perform public.idee_stimme_setzen(v_id, false);
   perform set_config('role', 'postgres', true);
   return next is((select person_id from public.rueckmeldungen where id = v_id), e.person_id,
-    'Mit dem Kopf eines Kindes zählt die Meldung für den Elternteil');
+    'Mit dem Kopf einer anderen Person zählt die Meldung für die angemeldete');
   return next is((select count(*)::integer from public.rueckmeldung_stimmen where person_id = k.person_id), 1,
-    'Das Kind hat nur die Stimme für seine eigene Idee');
+    'Die andere Person hat nur die Stimme für ihre eigene Idee');
   return next is((select count(*)::integer from public.rueckmeldung_stimmen where rueckmeldung_id = v_id), 0,
-    'Mit dem Kopf nimmt der Elternteil seine eigene Stimme zurück');
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
+    'Mit dem Kopf nimmt die angemeldete Person ihre eigene Stimme zurück');
+  perform tests.act_as(e.auth_id);
   return next ok((select ist_eigene and not meine_stimme from public.ideen() where id = v_id),
-    'ideen() mit Kopf zeigt die Sicht des Elternteils');
+    'ideen() mit Kopf zeigt die Sicht der angemeldeten Person');
+  perform set_config('request.headers', null, true);
   perform set_config('role', 'postgres', true);
 
   v_theke := tests.theke();
@@ -146,9 +146,6 @@ begin
     '42501', 'Bitte melde dich an.', 'Eine gesperrte Person darf nicht');
   return next tests.als_wirft(v_theke, format($$select public.idee_stimme_setzen(%L, true)$$, v_id),
     '42501', 'An der Theke geht das nicht.', 'Die Theke stimmt nicht ab');
-  update public.personen set zugang_pausiert_am = now() where id = k.person_id;
-  return next tests.als_wirft(k.auth_id, $$select * from public.ideen()$$,
-    '42501', 'Bitte melde dich an.', 'Ein pausierter Zugang liest keine Ideen');
 
   perform tests.act_as_anon();
   return next throws_ok($$select public.rueckmeldung_anlegen('idee', 'Besuch')$$, '42501', null,

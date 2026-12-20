@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {
   adminTodos, blockingLabel, einzuegeUebersichtLesen, eventTodos, formatCents,
-  istOffeneForderung, klaerungenLesen, ohneMandatLesen,
+  istOffeneForderung, istOffenerAntrag, klaerungenLesen, ohneMandatLesen,
 } from "@tcm/core";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
@@ -107,7 +107,7 @@ export default async function VerwaltungSeite() {
 
   // --- Kennzahlen ----------------------------------------------------------
   const antraege = antraegeRes.data ?? [];
-  const offeneAntraege = antraege.filter((a) => a.offene > 0 && !a.spam).length;
+  const offeneAntraege = antraege.filter(istOffenerAntrag).length;
   const plaetze = plaetzeRes.data ?? [];
   const belegung = planRes.data ?? [];
   const offeneSummen = (forderungenRes.data ?? []).filter(istOffeneForderung);

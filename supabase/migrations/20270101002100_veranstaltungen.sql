@@ -8,8 +8,7 @@
 --                 (event_registrations)
 --   Ergänzt       forderungen.anmeldung_id, benachrichtigungen.veranstaltung_id
 --   Hilfen        veranstaltung_schluss, veranstaltung_belegt,
---                 veranstaltung_wann, pruefe_darf_veranstaltungen,
---                 anmeldung_person_pruefen, veranstaltung_nachruecken (die
+--                 veranstaltung_wann, anmeldung_person_pruefen, veranstaltung_nachruecken (die
 --                 eine Stelle für die Warteliste), veranstaltung_melden (die
 --                 eine Stelle für Nachrichten an eine Person),
 --                 veranstaltung_rundnachricht (Rundnachrichten),
@@ -31,10 +30,8 @@
 --   private.veranstaltung_gebuehren_nachholen hier ohne Wirkung; das Abmelden
 --                                            des Mitglieds ruft sie schon
 --
--- Alle RPCs der Mitglieder handeln für die betroffene Person
--- (private.betroffene_person): Ein Elternteil meldet über den Umschalter sein
--- Kind an, angemeldet ist dann das Kind. Jede ändernde RPC sperrt die Zeile
--- der Veranstaltung, bevor sie prüft.
+-- Alle RPCs der Mitglieder handeln für die handelnde Person. Jede ändernde
+-- RPC sperrt die Zeile der Veranstaltung, bevor sie prüft.
 --
 -- Nicht abwärtskompatibel, gewollt (Zielbild, "Abweichung von den
 -- Projektregeln").
@@ -143,10 +140,10 @@ create table public.anmeldungen (
 );
 
 comment on table public.anmeldungen is
-  'Anmeldungen zu Veranstaltungen. Die betroffene Person liest ihre eigenen, volle Rechte alle, die Platzverwaltung die der Arbeitseinsätze. Schreiben nur über RPCs.';
+  'Anmeldungen zu Veranstaltungen. Jede Person liest ihre eigenen, volle Rechte alle, die Platzverwaltung die der Arbeitseinsätze. Schreiben nur über RPCs.';
 comment on column public.anmeldungen.stunden is 'Nur beim Arbeitseinsatz, nur mit bestaetigt_am: die bestätigten Stunden.';
 comment on column public.anmeldungen.wartend_seit is 'Reihenfolge der Warteliste.';
-comment on column public.anmeldungen.angelegt_von is 'Die handelnde Person; bei einem Elternteil für sein Kind der Elternteil.';
+comment on column public.anmeldungen.angelegt_von is 'Die handelnde Person: das Mitglied selbst oder die Verwaltung.';
 
 create index anmeldungen_person_idx on public.anmeldungen (person_id);
 create index anmeldungen_veranstaltung_stand_idx on public.anmeldungen (veranstaltung_id, stand);
@@ -239,22 +236,6 @@ as $$
       || coalesce(', ' || p_ort, '');
 $$;
 
-/** Vor jeder Aktion eines Mitglieds (Spezifikation 3). */
-create function private.pruefe_darf_veranstaltungen()
-returns void
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-begin
-  perform private.pruefe_mitglied();
-  if not private.darf_selbst('veranstaltungen') then
-    raise exception 'Zu Veranstaltungen meldet dich dein Elternteil an.' using errcode = 'insufficient_privilege';
-  end if;
-end;
-$$;
-
 /**
  * Wen die Verwaltung anmelden darf (4.2): eine Person mit laufender
  * Mitgliedschaft, nicht gesperrt. Ein offenes Onboarding hindert nicht
@@ -280,8 +261,8 @@ $$;
 
 /**
  * DIE EINE STELLE für Benachrichtigungen an eine Person zu einer
- * Veranstaltung (Spezifikation 6). Empfänger sind die Person und ihr
- * Vertreter, betrifft ist die Person; wer selbst handelt, bekommt nichts.
+ * Veranstaltung (Spezifikation 6). Empfänger ist die Person; wer selbst
+ * handelt, bekommt nichts.
  */
 create function private.veranstaltung_melden(
   p_veranstaltung uuid, p_person uuid, p_art text, p_titel text, p_text text
@@ -292,29 +273,19 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_ich        uuid := private.handelnde_person();
-  v_empfaenger uuid;
-  v_id         uuid;
+  v_id uuid;
 begin
-  if p_person is null then
+  if p_person is null or p_person is not distinct from private.handelnde_person() then
     return;
   end if;
-  for v_empfaenger in
-    select distinct e from unnest(array[p_person, private.vertreter_von(p_person)]) e
-    where e is not null and e is distinct from v_ich
-  loop
-    v_id := private.benachrichtigen(v_empfaenger, p_person, p_art, p_titel, p_text);
-    update public.benachrichtigungen set veranstaltung_id = p_veranstaltung where id = v_id;
-  end loop;
+  v_id := private.benachrichtigen(p_person, p_person, p_art, p_titel, p_text);
+  update public.benachrichtigungen set veranstaltung_id = p_veranstaltung where id = v_id;
 end;
 $$;
 
 /**
  * Rundnachricht zu einer Veranstaltung (Spezifikation 6): jede Person mit
- * ist_mitglied, dazu ihr Vertreter, je Empfänger genau eine Nachricht. Ein
- * Elternteil mit drei Kindern bekommt eine, nicht vier. Betrifft ist der
- * Empfänger selbst, wenn er Mitglied ist, sonst sein einziges Kind unter den
- * Empfängern; bei mehreren Kindern bleibt es leer.
+ * ist_mitglied, je Empfänger genau eine Nachricht.
  *
  * p_ohne_anmeldung: nur Personen ohne Anmeldung (Erinnerung). p_nicht_seit:
  * wer seitdem veranstaltung_neu zu dieser Veranstaltung bekommen hat, bekommt
@@ -340,32 +311,21 @@ declare
   v_anzahl integer := 0;
 begin
   for v_e in
-    with mitglieder as (
-      select p.id
-      from public.personen p
-      where p.geloescht_am is null
-        and private.ist_mitglied(p.id)
-        and (not p_ohne_anmeldung or not exists (
-              select 1 from public.anmeldungen a
-               where a.veranstaltung_id = p_veranstaltung and a.person_id = p.id))
-    ), paare as (
-      select m.id as empfaenger, m.id as betrifft from mitglieder m
-      union
-      select private.vertreter_von(m.id), m.id from mitglieder m
-    )
-    select x.empfaenger,
-           case when bool_or(x.empfaenger = x.betrifft) then x.empfaenger
-                when count(distinct x.betrifft) = 1 then (array_agg(x.betrifft))[1] end as betrifft
-    from paare x
-    where x.empfaenger is not null and x.empfaenger is distinct from v_ich
+    select p.id as empfaenger
+    from public.personen p
+    where p.geloescht_am is null
+      and private.ist_mitglied(p.id)
+      and p.id is distinct from v_ich
+      and (not p_ohne_anmeldung or not exists (
+            select 1 from public.anmeldungen a
+             where a.veranstaltung_id = p_veranstaltung and a.person_id = p.id))
       and (p_nicht_seit is null or not exists (
             select 1 from public.benachrichtigungen n
-             where n.veranstaltung_id = p_veranstaltung and n.empfaenger_id = x.empfaenger
+             where n.veranstaltung_id = p_veranstaltung and n.empfaenger_id = p.id
                and n.art = 'veranstaltung_neu' and n.angelegt_am > p_nicht_seit))
-    group by x.empfaenger
-    order by x.empfaenger
+    order by p.id
   loop
-    v_id := private.benachrichtigen(v_e.empfaenger, v_e.betrifft, p_art, p_titel, p_text);
+    v_id := private.benachrichtigen(v_e.empfaenger, v_e.empfaenger, p_art, p_titel, p_text);
     update public.benachrichtigungen set veranstaltung_id = p_veranstaltung where id = v_id;
     v_anzahl := v_anzahl + 1;
   end loop;
@@ -376,14 +336,12 @@ $$;
 /**
  * Ein Eintrag im Verwaltungsprotokoll zu einer Anmeldung (Spezifikation
  * 4.4): wenn die Verwaltung für eine andere Person anmeldet, ändert,
- * abmeldet oder Stunden bestätigt. Was jemand für sich selbst oder ein
- * Elternteil für sein Kind tut, und das Nachrücken nicht; anmeldungen hat
- * deshalb keinen Protokoll-Trigger.
+ * abmeldet oder Stunden bestätigt. Was jemand für sich selbst tut, und das
+ * Nachrücken nicht; anmeldungen hat deshalb keinen Protokoll-Trigger.
  *
  * p_auch_selbst (Entscheidung von Lucas zu PR 226): Eigene Stunden, also
  * bestätigen, berichtigen, zurücknehmen oder sich selbst nachtragen, stehen
- * auch dann im Protokoll, wenn die handelnde Person die betroffene ist. Für
- * das eigene Kind bleibt es ohne Eintrag.
+ * auch dann im Protokoll, wenn die handelnde Person die betroffene ist.
  */
 create function private.anmeldung_protokollieren(p_anmeldung uuid, p_ereignis text, p_auch_selbst boolean default false)
 returns void
@@ -399,11 +357,7 @@ begin
   if not found or v_ich is null then
     return;
   end if;
-  if v_a.person_id = v_ich then
-    if not p_auch_selbst then
-      return;
-    end if;
-  elsif private.darf_handeln_fuer(v_a.person_id) then
+  if v_a.person_id = v_ich and not p_auch_selbst then
     return;
   end if;
   insert into public.protokoll
@@ -523,7 +477,7 @@ $$;
 -- ---------------------------------------------------------------------------
 
 /**
- * Nachgerückt: an die Person und ihren Vertreter. Nur aus
+ * Nachgerückt: an die Person. Nur aus
  * private.veranstaltung_nachruecken, also beim echten Nachrücken; meldet die
  * Verwaltung eine wartende Person an oder trägt sie nach, gibt es keine
  * Nachricht (Entscheidung von Lucas zu PR 226). Nachrücken gibt es nur vor
@@ -640,8 +594,7 @@ create trigger veranstaltungen_erinnerung_zuruecksetzen
 
 /**
  * Der stündliche Lauf (pg_cron zur Minute 7): zwei Tage vor dem Schluss an
- * Mitglieder ohne Anmeldung, dazu ihre Vertreter, je Empfänger eine
- * Nachricht. Wer in den letzten 24 Stunden veranstaltung_neu bekommen hat,
+ * Mitglieder ohne Anmeldung, je Empfänger eine Nachricht. Wer in den letzten 24 Stunden veranstaltung_neu bekommen hat,
  * bekommt keine. Einmal je Veranstaltung (erinnert_am). p_jetzt für die
  * Tests. Bisher event_erinnerungen.
  */
@@ -691,7 +644,7 @@ select cron.schedule('veranstaltungen-erinnern', '7 * * * *', 'select private.ve
 
 /**
  * Alle Veranstaltungen außer Entwürfen, nach Beginn, mit Zahlen und dem
- * eigenen Stand der betroffenen Person. meine_gebuehr_cent: was die Anmeldung
+ * eigenen Stand der handelnden Person. meine_gebuehr_cent: was die Anmeldung
  * kostet (die Forderung) oder vor dem Schluss kosten wird.
  * Bisher events_fuer_mitglied.
  */
@@ -730,7 +683,7 @@ declare
   v_ich uuid;
 begin
   perform private.pruefe_mitglied();
-  v_ich := private.betroffene_person();
+  v_ich := private.handelnde_person();
   return query
     select v.id, v.art, v.titel, v.beschreibung, v.ort, v.beginn, v.ende, v.stand,
            v.mit_anmeldung, v.anmeldeschluss, v.plaetze, v.begleitpersonen_erlaubt,
@@ -772,7 +725,7 @@ declare
   v_mein  public.anmeldungen;
 begin
   perform private.pruefe_mitglied();
-  v_ich := private.betroffene_person();
+  v_ich := private.handelnde_person();
   select * into v_mein from public.anmeldungen a
    where a.veranstaltung_id = p_veranstaltung and a.person_id = v_ich and a.stand = 'wartend';
   if not found then
@@ -787,7 +740,7 @@ end;
 $$;
 
 /**
- * Anmelden für die betroffene Person. Passt die ganze Gruppe, ist sie
+ * Anmelden für die handelnde Person. Passt die ganze Gruppe, ist sie
  * angemeldet, sonst wartet sie. Prüfungen, Reihenfolge und Wortlaut wie
  * event_anmelden. Vor dem Schluss entsteht keine Forderung (5.2).
  */
@@ -810,8 +763,8 @@ declare
   v_bemerkung text := nullif(btrim(coalesce(p_bemerkung, '')), '');
   v_stand    public.anmeldestand;
 begin
-  perform private.pruefe_darf_veranstaltungen();
-  v_person := private.betroffene_person();
+  perform private.pruefe_mitglied();
+  v_person := private.handelnde_person();
 
   select * into v_v from public.veranstaltungen where id = p_veranstaltung for update;
   if not found or v_v.stand = 'entwurf' then
@@ -885,11 +838,11 @@ declare
   v_neu       integer := coalesce(p_begleitpersonen, 0);
   v_bemerkung text := nullif(btrim(coalesce(p_bemerkung, '')), '');
 begin
-  perform private.pruefe_darf_veranstaltungen();
+  perform private.pruefe_mitglied();
 
   select * into v_v from public.veranstaltungen where id = p_veranstaltung for update;
   select * into v_a from public.anmeldungen a
-   where a.veranstaltung_id = p_veranstaltung and a.person_id = private.betroffene_person();
+   where a.veranstaltung_id = p_veranstaltung and a.person_id = private.handelnde_person();
   if v_a.id is null or v_a.stand = 'abgemeldet' or v_v.stand = 'entwurf' then
     raise exception 'Du bist nicht angemeldet.' using errcode = 'no_data_found';
   end if;
@@ -938,11 +891,11 @@ declare
   v_v public.veranstaltungen;
   v_a public.anmeldungen;
 begin
-  perform private.pruefe_darf_veranstaltungen();
+  perform private.pruefe_mitglied();
 
   select * into v_v from public.veranstaltungen where id = p_veranstaltung for update;
   select * into v_a from public.anmeldungen a
-   where a.veranstaltung_id = p_veranstaltung and a.person_id = private.betroffene_person();
+   where a.veranstaltung_id = p_veranstaltung and a.person_id = private.handelnde_person();
   if v_a.id is null or v_a.stand = 'abgemeldet' or v_v.stand = 'entwurf' then
     raise exception 'Du bist nicht angemeldet.' using errcode = 'no_data_found';
   end if;
@@ -1221,7 +1174,7 @@ end;
 $$;
 
 /**
- * „Neu im Verein“ an alle Mitglieder und ihre Vertreter, je Empfänger eine
+ * „Neu im Verein“ an alle Mitglieder, je Empfänger eine
  * Nachricht, einmal je Veranstaltung. Nichts bei Entwurf, Absage, Vergangenem
  * oder schon Angekündigtem. Bisher event_mitglieder_benachrichtigen.
  */
@@ -1580,7 +1533,7 @@ create policy veranstaltungen_lesen on public.veranstaltungen
 grant select on public.anmeldungen to authenticated;
 create policy anmeldungen_lesen on public.anmeldungen
   for select to authenticated
-  using (person_id = (select private.betroffene_person())
+  using (person_id = (select private.handelnde_person())
          or (select private.hat_volle_rechte())
          or ((select private.darf_plaetze())
              and exists (select 1 from public.veranstaltungen v
@@ -1595,7 +1548,6 @@ revoke execute on function
   private.veranstaltung_schluss(public.veranstaltungen),
   private.veranstaltung_belegt(uuid),
   private.veranstaltung_wann(timestamptz, timestamptz, text),
-  private.pruefe_darf_veranstaltungen(),
   private.anmeldung_person_pruefen(uuid),
   private.veranstaltung_melden(uuid, uuid, text, text, text),
   private.veranstaltung_rundnachricht(uuid, text, text, text, boolean, timestamptz),

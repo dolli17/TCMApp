@@ -6,7 +6,7 @@
  * Cookies werden weitergereicht.
  *
  * Ausserdem vier Weichen: ohne Anmeldung zur Loginseite, ohne Zugang
- * (keine Person, geloescht, gesperrt, pausiert; zugang.ts) abmelden und auf
+ * (keine Person, geloescht, gesperrt; zugang.ts) abmelden und auf
  * /kein-zugang, das Thekenkonto nur auf /kiosk, und solange das Onboarding
  * offen ist, auf /onboarding. Alles aus einem Aufruf von ich().
  *

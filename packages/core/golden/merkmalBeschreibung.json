@@ -3,19 +3,19 @@
     "name": "duzt das Mitglied im Konto",
     "input": {
       "code": "foto",
-      "beschreibung": "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen? Bei Minderjährigen erteilt der Elternteil die Einwilligung.",
+      "beschreibung": "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen?",
       "sicht": "mitglied"
     },
-    "output": "Dürfen wir dich auf Fotos der Website, in Aushängen und in der Presse zeigen? Bei Minderjährigen willigt der Elternteil ein."
+    "output": "Dürfen wir dich auf Fotos der Website, in Aushängen und in der Presse zeigen?"
   },
   {
     "name": "neutraler Text in der Verwaltung",
     "input": {
       "code": "foto",
-      "beschreibung": "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen? Bei Minderjährigen erteilt der Elternteil die Einwilligung.",
+      "beschreibung": "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen?",
       "sicht": "verwaltung"
     },
-    "output": "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen? Bei Minderjährigen erteilt der Elternteil die Einwilligung."
+    "output": "Darf die Person auf Fotos der Website, in Aushängen und in der Presse erscheinen?"
   },
   {
     "name": "vom Vorstand geaendert",

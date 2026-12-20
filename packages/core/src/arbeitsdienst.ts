@@ -4,8 +4,7 @@
  * Die Datenbank rechnet Soll, Ist und Betrag: mein_arbeitsdienst(p_jahr)
  * liefert eine Zeile je Jahr (vor der Abrechnung gerechnet, danach aus
  * arbeitsdienst_abrechnungen), meine_arbeitsstunden(p_jahr) die einzelnen
- * Eintraege. Beide lesen die betroffene Person (Kopf x-tcm-person). Der Kern
- * beschriftet nur.
+ * Eintraege. Beide lesen die angemeldete Person. Der Kern beschriftet nur.
  */
 
 import { formatCents } from "./money";

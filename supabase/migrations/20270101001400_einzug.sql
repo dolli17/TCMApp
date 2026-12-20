@@ -1668,8 +1668,6 @@ revoke execute on function public.rueckgabe_aufloesen(uuid, public.rueckgabefolg
 -- Was Policies aufrufen (Pakete 1 und 3, unverändert).
 grant execute on function private.heute() to authenticated;
 grant execute on function private.handelnde_person() to authenticated;
-grant execute on function private.betroffene_person() to authenticated;
-grant execute on function private.darf_handeln_fuer(uuid) to authenticated;
 grant execute on function private.ist_mitglied(uuid) to authenticated;
 grant execute on function private.hat_volle_rechte() to authenticated;
 grant execute on function private.ist_theke() to authenticated;

@@ -2,8 +2,7 @@
 -- Schlusspaket vor der Gesamtprüfung (docs/umbau/23-schluss.md, Z1;
 -- 20270101003100_schluss.sql)
 --
---   Z-a  test_schluss_zustimmung_fuer_alle_bleibt,
---        test_schluss_zustimmung_von_anderen_wird_ersetzt
+--   Z-a  test_schluss_zustimmung_fuer_alle_bleibt
 --   Z-b  test_schluss_personen_anzahl, test_schluss_personen_anzahl_ohne_grenze,
 --        test_schluss_personen_anzahl_abgewiesen
 --
@@ -26,6 +25,8 @@ begin
   v_art := tests.beitragsart();
   select erteilt_am into v_alt_alle from public.zustimmungen where person_id = p.person_id and code = 't_datenschutz';
   select erteilt_am into v_alt_mitglieder from public.zustimmungen where person_id = p.person_id and code = 't_satzung';
+  -- Frühere Zustimmungen ohne Urheber (etwa aus dem Import).
+  update public.zustimmungen set erteilt_von = null where person_id = p.person_id;
 
   perform tests.act_as(a.auth_id);
   perform public.mitgliedschaft_anlegen(p.person_id, private.heute(), v_art);
@@ -40,30 +41,13 @@ begin
     v_alt_alle, 'Ein Text für alle: der Zeitpunkt der früheren Zustimmung bleibt stehen');
   return next ok((select erteilt_am > v_alt_mitglieder from public.zustimmungen where person_id = p.person_id and code = 't_satzung'),
     'Ein Text für Mitglieder: die Zustimmung wird erneuert');
+  return next is((select erteilt_von from public.zustimmungen where person_id = p.person_id and code = 't_satzung'),
+    p.person_id, 'mit der Person als Urheber');
+  return next is((select erteilt_von from public.zustimmungen where person_id = p.person_id and code = 't_datenschutz'),
+    null, 'Beim Text für alle bleibt auch der Urheber stehen');
   return next is(private.offene_rechtstexte(p.person_id), '{}'::text[], 'Danach ist nichts offen');
   return next is((select count(*)::integer from public.zustimmungen where person_id = p.person_id), 2,
     'eine Zeile je Text und Fassung');
-end; $f$;
-
-create or replace function tests.test_schluss_zustimmung_von_anderen_wird_ersetzt()
-returns setof text language plpgsql as $f$
-declare e record; p record;
-begin
-  perform tests.texte();
-  select * into e from tests.person('Eva') limit 1;
-  select * into p from tests.person('Paula') limit 1;
-  -- Früher hat der Elternteil zugestimmt (vor dem 18. Geburtstag).
-  perform tests.zustimmen(p.person_id, e.person_id);
-  update public.zustimmungen set erteilt_am = now() - interval '400 days' where person_id = p.person_id;
-
-  perform tests.act_as(p.auth_id);
-  perform public.rechtstexte_zustimmen(array['t_satzung', 't_datenschutz']);
-  perform set_config('role', 'postgres', true);
-
-  -- Der Zweig erteilt_von gilt weiter für alle Texte, auch ohne Wiederaufnahme.
-  return next is((select count(*)::integer from public.zustimmungen
-                   where person_id = p.person_id and erteilt_von = p.person_id and erteilt_am > now() - interval '1 day'), 2,
-    'Beide Zustimmungen gehen auf die Person selbst über, auch die zum Text für alle');
 end; $f$;
 
 -- ---------------------------------------------------------------------------
@@ -78,7 +62,7 @@ begin
   select * into m from tests.person('Mitmandat') limit 1;
   perform tests.mandat(m.person_id);
   select * into o from tests.person('Ohnemandat') limit 1;
-  select * into e from tests.person('Eltern') limit 1;
+  select * into e from tests.person('Zahlend') limit 1;
   select * into k from tests.kind(e.person_id) limit 1;
 
   perform tests.act_as(a.auth_id);
@@ -91,7 +75,7 @@ begin
   -- Mit Suche wie die Liste mit Suche.
   return next is(public.personen_anzahl('ohne_mandat', 'Ohnemandat'), 1, 'mit Suche: nur die gesuchte Person');
   return next is(public.personen_anzahl('ohne_mandat', 'Mitmandat'), 0, 'wer ein Mandat hat, zählt nicht');
-  return next is(public.personen_anzahl('ohne_mandat', 'Eltern'), 1, 'der Zahler des Kindes zählt einmal');
+  return next is(public.personen_anzahl('ohne_mandat', 'Zahlend'), 1, 'wer für eine andere Person zahlt, zählt einmal');
   return next is(public.personen_anzahl('ohne_mandat', 'gibt es nicht'), 0, 'unbekannte Suche: keine');
   perform set_config('role', 'postgres', true);
 end; $f$;

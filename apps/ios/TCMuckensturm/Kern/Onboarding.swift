@@ -42,7 +42,6 @@ struct MandatVorschau: Equatable, Sendable {
 struct MeinOnboarding: Equatable, Sendable {
     var personId = ""
     var abgeschlossenAm: String?
-    var minderjaehrig = false
     var schritte: [OnboardingSchritt] = []
     /// Woerter aus private.fehlende_stammdaten: "Geburtsdatum", "Telefon" ...
     var fehlendeStammdaten: [String] = []
@@ -90,22 +89,6 @@ enum Onboarding {
         o.schritte.first { $0.pflicht && !$0.erledigt }
     }
 
-    /**
-     * Wartet ein Kind darauf, dass das Elternteil sein Konto einrichtet?
-     * (wartetAufElternteil, TCM-111). Minderjaehrig, das eigene Onboarding
-     * offen, und private.darf_selbst liesse es nicht selbst zu Ende bringen:
-     * Daten speichern und abschliessen brauchen "daten_aendern", offene
-     * Rechtstexte "einwilligungen".
-     * - Parameter erlaubt: Werte der Einstellung minderjaehrige.erlaubt. Die
-     *   kann ein Kind mit offenem Onboarding nicht lesen; wie im Web und in
-     *   Android uebergibt die App bis TCM-116 die leere Liste.
-     */
-    static func wartetAufElternteil(_ o: MeinOnboarding, eigeneId: String?, erlaubt: [String]) -> Bool {
-        guard o.minderjaehrig, o.abgeschlossenAm == nil, !o.personId.isEmpty, o.personId == eigeneId else { return false }
-        if !erlaubt.contains("daten_aendern") { return true }
-        return !o.offeneRechtstexte.isEmpty && !erlaubt.contains("einwilligungen")
-    }
-
     /// Je Wort aus private.fehlende_stammdaten (FEHLENDE_STAMMDATEN).
     static let fehlendeStammdatenTexte: [String: (bezeichnung: String, felder: [String])] = [
         "Geburtsdatum": ("Geburtsdatum", ["geburtsdatum"]),
@@ -148,7 +131,6 @@ enum Onboarding {
         return MeinOnboarding(
             personId: Leser.text(o["person_id"]),
             abgeschlossenAm: Leser.textOderNil(o["abgeschlossen_am"]),
-            minderjaehrig: Leser.wahr(o["minderjaehrig"]),
             schritte: Leser.objektListe(o["schritte"], schrittLesen),
             fehlendeStammdaten: Leser.textListe(o["fehlende_stammdaten"]),
             offeneRechtstexte: Leser.textListe(o["offene_rechtstexte"]),

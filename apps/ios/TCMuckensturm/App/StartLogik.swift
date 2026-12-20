@@ -2,7 +2,7 @@
  * Die Weiche
  *
  * Ohne Sitzung zur Anmeldung; mit Sitzung entscheidet public.ich(). Hat das
- * Konto keinen Zugang (keine Person, geloescht, gesperrt, pausiert), geht es
+ * Konto keinen Zugang (keine Person, geloescht, gesperrt), geht es
  * auf "Kein Zugang" statt auf leere Seiten (B22); ist das Onboarding offen,
  * aufs Onboarding; sonst in die Tabs. Wer kein Mitglied ist, kommt auch in
  * die Tabs (Buchen und Getraenke zeigen dann den Weg zum Antrag). Als reine

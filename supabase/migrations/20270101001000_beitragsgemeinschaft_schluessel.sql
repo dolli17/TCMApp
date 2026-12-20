@@ -460,7 +460,7 @@ $$;
  * (Paket 5), Anmeldungen und Wartelistenplätze (Paket 7).
  *
  * Der Austritt sperrt nicht, löscht keine Anmeldung, widerruft kein Mandat
- * und beendet weder Vertretungen noch die Rolle als Zahler.
+ * und beendet nicht die Rolle als Zahler.
  */
 create or replace function private.austritt_vollziehen(p_mitgliedschaft_id uuid)
 returns void
@@ -528,8 +528,6 @@ revoke execute on function public.pfand_hinweise() from public, anon, authentica
 -- Was Policies aufrufen (Pakete 1 und 3, unverändert).
 grant execute on function private.heute() to authenticated;
 grant execute on function private.handelnde_person() to authenticated;
-grant execute on function private.betroffene_person() to authenticated;
-grant execute on function private.darf_handeln_fuer(uuid) to authenticated;
 grant execute on function private.ist_mitglied(uuid) to authenticated;
 grant execute on function private.hat_volle_rechte() to authenticated;
 grant execute on function private.ist_theke() to authenticated;

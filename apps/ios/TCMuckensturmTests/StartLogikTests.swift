@@ -26,7 +26,7 @@ final class StartLogikTests: XCTestCase {
     }
 
     func testKeinZugangMitGrund() {
-        for grund in ["geloescht", "gesperrt", "pausiert", "keine_person"] {
+        for grund in ["geloescht", "gesperrt", "keine_person"] {
             XCTAssertEqual(
                 StartLogik.ziel(angemeldet: true, ich: Ich(zugang: false, grund: grund, onboardingOffen: false)),
                 .keinZugang(ZugangsGrund(rawValue: grund)!)
@@ -80,8 +80,6 @@ final class StartLogikTests: XCTestCase {
         XCTAssertEqual(KeinZugang.titel, "Kein Zugang mehr")
         XCTAssertEqual(KeinZugang.text(.gesperrt), "Der Verein hat deinen Zugang gesperrt.")
         XCTAssertEqual(KeinZugang.text(.geloescht), "Dieses Konto wurde gelöscht.")
-        XCTAssertNil(KeinZugang.kontakt(.pausiert))
-        XCTAssertNotNil(KeinZugang.kontakt(.gesperrt))
         XCTAssertEqual(KeinZugang.text(.unbekannt), "Mit diesem Konto ist im Moment keine Anmeldung möglich.")
     }
 }

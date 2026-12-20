@@ -1,7 +1,7 @@
 /**
  * Der API-Vertrag der App, maschinenlesbar (docs/native/app-api.json).
  *
- * Welche RPCs, Realtime-Kanaele, Auth-Aufrufe und Edge Functions die Apps
+ * Welche RPCs, Realtime-Kanaele und Auth-Aufrufe die Apps
  * benutzen, steht unten von Hand - das ist die Liste, die die nativen Apps
  * abdecken muessen. Erhoben wurde sie an der frueheren Expo-App (apps/mobile,
  * bis Commit 9097399 in der Git-Historie) und mit dem Umbau des Datenmodells
@@ -54,7 +54,6 @@ export const RPCS: Record<string, Bereich[]> = {
   getraenkekarte: ["Getränke"],
   idee_stimme_setzen: ["Ideen & Fehler"],
   ideen: ["Ideen & Fehler"],
-  kinderzugang_pausieren: ["Konto"],
   konto_loeschen: ["Konto"],
   konto_loeschen_pruefen: ["Konto"],
   kuendigen: ["Konto"],
@@ -116,11 +115,11 @@ export const NATIVE_RPCS: Record<string, string> = {
   belegungsarten_aktiv:
     "Aktive Buchungsarten bzw. Sperrarten mit Dauer und Spielerzahlen, nach Reihenfolge (ersetzt booking_types).",
   ich:
-    "Wer angemeldet ist: Person, Name, Rollen, volle Rechte, Platzrechte, Theke, Zugang und Grund, " +
-    "die Personen fuer den Umschalter (ersetzt members, member_roles und mein_zugang).",
+    "Wer angemeldet ist: Person, Name, Rollen, volle Rechte, Platzrechte, Theke, Zugang und Grund " +
+    "(ersetzt members, member_roles und mein_zugang).",
   mein_mandat: "Das gueltige eigene SEPA-Mandat mit Kontoinhaber, Bank und den letzten Stellen der IBAN, dazu die laufenden Lastschriften (ersetzt sepa_mandates).",
   mein_profil:
-    "Stammdaten, Notfallkontakt, Tennisangaben und die Mitgliedschaft der betroffenen Person " +
+    "Stammdaten, Notfallkontakt, Tennisangaben und die Mitgliedschaft der angemeldeten Person " +
     "(ersetzt members und memberships; geaendert wird ueber person_aendern).",
   plaetze_aktiv: "Aktive Plaetze mit Namen und Reihenfolge (ersetzt courts).",
   push_geraet_aktiv: "Ist dieses Geraet fuer mich angemeldet und nicht stillgelegt? (ersetzt push_tokens)",
@@ -151,50 +150,6 @@ export const TABELLEN: Record<string, Tabelle> = {};
 
 /** Ueber Fremdschluessel mitgelesene Tabellen (select mit "tabelle(spalten)") */
 export const EINGEBETTET: readonly string[] = [];
-
-/**
- * Der Kopf x-tcm-person: Mit ihm handelt ein Elternteil fuer ein vertretenes
- * Kind (private.betroffene_person). Gesetzt wird er, solange im Umschalter
- * ein Kind gewaehlt ist; ich() laeuft immer ohne ihn. Ein Kopf mit einer
- * Person, fuer die man nicht handeln darf, endet mit einem Fehler, nie mit
- * einem stillen Rueckfall auf die eigene Person.
- */
-export const KOPF = {
-  name: "x-tcm-person",
-  wert: "uuid einer Person aus ich().personen mit art vertretung",
-  wer: "Die App, solange im Umschalter ein Kind gewaehlt ist",
-  wirkt: [
-    "anmeldung_aendern", "belegungsarten_aktiv", "buchung_anlegen", "buchung_austragen", "buchung_mitspielen",
-    "buchung_mitspieler_setzen", "buchung_stornieren", "buchung_suche_setzen", "buchungsregeln", "entnahme_buchen",
-    "entnahme_stornieren", "getraenkekarte", "konto_loeschen",
-    "konto_loeschen_pruefen", "kuendigen", "kuendigung_zuruecknehmen", "mein_arbeitsdienst", "mein_beitrag", "mein_kontingent", "mein_onboarding", "mein_profil",
-    "mein_wartelistenplatz", "meine_arbeitsstunden", "meine_buchungen", "meine_entnahmen", "meine_forderungen",
-    "meine_getraenke_summe", "meine_zustimmungen",
-    "meine_merkmale", "merkmal_entfernen", "merkmal_setzen", "offene_spiele", "onboarding_abschliessen",
-    "onboarding_stammdaten_speichern", "person_aendern", "plaetze_aktiv", "rechtstexte_zustimmen", "tagesplan",
-    "veranstaltung_abmelden", "veranstaltung_anmelden", "veranstaltungen_fuer_mich", "verzeichnis",
-  ],
-  abrechnung:
-    "mein_beitrag und meine_forderungen lesen den Kopf ueber private.abrechnung_fuer: ausser den vertretenen " +
-    "Personen auch die, fuer die man zahlt (ich().personen mit art zahler; im Kern abrechnungKopf).",
-  ohne:
-    "Alle anderen RPCs lesen nur die handelnde Person. mandat_erteilen lehnt den Kopf ab " +
-    "(Fuer Kinder zahlt der Elternteil ueber sein eigenes Mandat). kinderzugang_pausieren nimmt das Kind " +
-    "als Parameter p_person_id und laeuft ohne Kopf.",
-};
-
-/** Edge Functions, die die Apps aufrufen (POST mit dem Token des Nutzers). */
-export const FUNCTIONS = [
-  {
-    name: "member-login",
-    aktion: "kind_einladen",
-    koerper: { aktion: "kind_einladen", personId: "uuid" },
-    wo: "Konto",
-    zweck:
-      "Ein Elternteil laedt sein minderjaehriges Kind ein: Konto anlegen, Einladung schicken, Versand im " +
-      "Protokoll. Antwort { ok, meldung }; 403 ohne Vertretung, 400 mit dem Grund (etwa schon Zugang).",
-  },
-];
 
 export interface RealtimeKanal {
   wo: string;
@@ -429,13 +384,11 @@ export function appApi(databaseTypes: string): unknown {
       "sonst {liste}, {objekt} oder {oder}. Ein '?' am Feldnamen heisst optional. " +
       "Rueckgabe {liste: {objekt}} ist eine Tabelle (setof), undefined heisst void. " +
       "rpcs nennt je RPC die Bereiche der App (genutztIn), nativ die RPCs, die fruehere direkte Tabellenzugriffe ersetzen. " +
-      "kopf beschreibt x-tcm-person, functions die Edge Functions der Apps.",
+      "Jeder Aufruf handelt fuer die angemeldete Person; es gibt keinen Kopf fuer eine andere Person.",
     rpcs,
     nativ,
     tabellen,
     eingebettet,
-    kopf: KOPF,
-    functions: FUNCTIONS,
     realtime: REALTIME,
     auth: AUTH,
     enums: enumWerte,

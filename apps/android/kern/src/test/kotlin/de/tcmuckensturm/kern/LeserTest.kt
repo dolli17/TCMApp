@@ -26,7 +26,7 @@ class LeserTest {
     /** Was ein Leser alles bekommen kann, wenn die Antwort nicht stimmt. */
     private val kaputt: List<JsonElement?> = listOf(
         null, JsonNull, JsonPrimitive(3), JsonPrimitive("text"), JsonArray(listOf(JsonPrimitive(1))),
-        buildJsonObject { put("schritte", "kein Array"); put("personen", 5); put("mandat", "x"); put("posten", true) },
+        buildJsonObject { put("schritte", "kein Array"); put("mandat", "x"); put("posten", true) },
         JsonArray(listOf(buildJsonObject { put("id", 1); put("betrag_cent", "viel"); put("posten", "nichts") })),
     )
 
@@ -35,7 +35,6 @@ class LeserTest {
         val eltern = IchLogik.ichLesen(beispiel("ich-eltern"))
         assertTrue(eltern.zugang)
         assertEquals("Eva", eltern.person?.vorname)
-        assertEquals(listOf("selbst", "vertretung", "vertretung"), eltern.personen.map { it.art })
 
         val theke = IchLogik.ichLesen(beispiel("ich-theke"))
         assertTrue(theke.theke)
@@ -59,16 +58,14 @@ class LeserTest {
             assertEquals("passwort", o.schritte.first().schluessel, name)
             assertTrue(o.schritte.all { it.titel != it.schluessel }, name)
         }
-        // Teil 24, Y-d: das Onboarding eines Kindes (Kai, ueber Eva) kennt keinen Schritt mandat.
+        // Teil 24, Y-d: das Onboarding eines Kindes (Kai, angemeldet als er selbst) kennt keinen Schritt mandat.
         val kind = Onboarding.meinOnboardingLesen(beispiel("mein_onboarding-kind"))
         assertEquals("00000000-0000-4000-a000-000000000008", kind.personId)
-        assertTrue(kind.minderjaehrig)
+        assertTrue(kind.schritte.none { it.schluessel == "notfallkontakt" && it.pflicht })
         assertEquals(
             listOf("passwort", "stammdaten", "rechtliches", "notfallkontakt", "einwilligungen", "tennis", "einstellungen"),
             kind.schritte.map { it.schluessel },
         )
-        assertEquals(listOf("Eva", "Ida", "Kai", "Lina"), kind.personen.map { it.vorname })
-        assertEquals(3, Onboarding.meinOnboardingLesen(beispiel("mein_onboarding-eltern")).personen.size)
         val v = Onboarding.mandatVorschauLesen(beispiel("mandat_vorschau"))
         assertTrue(v.moeglich)
         assertEquals("Clara Cross", v.inhaber)

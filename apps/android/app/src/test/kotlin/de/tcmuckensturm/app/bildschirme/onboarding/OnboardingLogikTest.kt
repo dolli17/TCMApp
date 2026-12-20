@@ -158,9 +158,8 @@ class OnboardingLogikTest {
         )
         assertEquals(
             "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert? Freiwillig – du kannst den Schritt überspringen.",
-            OnboardingLogik.einleitung(OnboardingSchrittKey.NOTFALLKONTAKT, minderjaehrig = false),
+            OnboardingLogik.einleitung(OnboardingSchrittKey.NOTFALLKONTAKT),
         )
-        assertTrue(OnboardingLogik.einleitung(OnboardingSchrittKey.NOTFALLKONTAKT, minderjaehrig = true).endsWith("Pflicht."))
         // Nur die Texte, die das Web unter eigener Adresse zeigt (RECHTSTEXT_PFAD).
         assertEquals("/satzung", OnboardingLogik.rechtstextPfad("satzung"))
         assertEquals("/beitragsordnung", OnboardingLogik.rechtstextPfad("beitragsordnung"))

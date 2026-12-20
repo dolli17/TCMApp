@@ -28,7 +28,7 @@ const TREFFER_MAX = 8;
  * Die Einzelauswahl-Schwester von Mitspielersuche: dieselbe Bedienung, aber
  * genau ein Treffer statt einer Liste, und ohne Gäste. Gebraucht wird sie
  * überall dort, wo eine Person auf eine andere zeigt, etwa beim Login
- * verknüpfen, Vertreter oder Zahler wählen.
+ * verknüpfen oder Zahler wählen.
  *
  * Wie beim Vorbild wird das Verzeichnis vorgeladen und im Browser gefiltert:
  * bei rund 300 Mitgliedern ist jede Netzwerkrunde pro Tastendruck verschwendet.

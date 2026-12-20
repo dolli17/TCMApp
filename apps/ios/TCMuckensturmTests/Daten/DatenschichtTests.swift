@@ -501,7 +501,6 @@ final class DatenschichtTests: XCTestCase {
         let d = Onboardingdaten(Rpc(client: client))
         let geladen = try await d.laden()
         let z = try XCTUnwrap(geladen)
-        XCTAssertFalse(z.minderjaehrig)
         XCTAssertEqual(z.naechsterPflichtschritt, .stammdaten)
         XCTAssertEqual(z.schritte.count, 8)
         XCTAssertEqual(z.dokumente.map(\.code), ["satzung", "datenschutz"])

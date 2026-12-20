@@ -1,9 +1,8 @@
 /**
  * Das eigene Profil: Antwort von mein_profil() (jsonb, Teil 9, Regel 5)
  *
- * mein_profil() liest die betroffene Person (private.betroffene_person, also
- * mit dem Kopf x-tcm-person auch ein vertretenes Kind). Die Felder heissen wie
- * in der Datenbank. Geaendert wird ueber person_aendern(p_aenderung); die
+ * mein_profil() liest die angemeldete Person. Die Felder heissen wie in der
+ * Datenbank. Geaendert wird ueber person_aendern(p_aenderung); die
  * Eingabe prueft memberProfileSchema (schemas.ts), das Objekt baut
  * profilAenderung.
  *
@@ -49,9 +48,6 @@ export interface MeinProfil {
   nuliga_id: string | null;
   /** Die Person hat eine eigene Anmeldung (personen.auth_user_id). */
   hat_zugang: boolean;
-  /** Seit wann der Elternteil den Zugang pausiert hat; null, wenn nicht pausiert (Teil 21, S2). */
-  zugang_pausiert_am: string | null;
-  minderjaehrig: boolean;
   /** Laufende Mitgliedschaft heute (private.ist_mitglied). */
   mitglied: boolean;
   mitgliedschaft: MeineMitgliedschaft | null;
@@ -94,8 +90,6 @@ export function meinProfilLesen(json: unknown): MeinProfil {
     lk: textOderNull(o.lk),
     nuliga_id: textOderNull(o.nuliga_id),
     hat_zugang: wahr(o.hat_zugang),
-    zugang_pausiert_am: textOderNull(o.zugang_pausiert_am),
-    minderjaehrig: wahr(o.minderjaehrig),
     mitglied: wahr(o.mitglied),
     mitgliedschaft: objektOderNull(o.mitgliedschaft, mitgliedschaftLesen),
   };

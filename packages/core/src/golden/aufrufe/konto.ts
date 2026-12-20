@@ -4,7 +4,7 @@ import { mandatZeile } from "../../abrechnung";
 import { laufendeEinzuegeText, mandatAktion, mandatHinweis, zahlerWechselText } from "../../mandat";
 import { arbeitsdienstText, type ArbeitsdienstZeile } from "../../arbeitsdienst";
 import { merkmalBeschreibung, type MerkmalSicht } from "../../merkmaltexte";
-import { onboardingSchritte, wartetAufElternteil, type MeinOnboarding } from "../../onboarding";
+import { onboardingSchritte, type MeinOnboarding } from "../../onboarding";
 import type { Aufruf } from "../hilfen";
 
 export const aufrufe: Record<string, Aufruf> = {
@@ -16,11 +16,5 @@ export const aufrufe: Record<string, Aufruf> = {
   merkmalBeschreibung: (i) =>
     merkmalBeschreibung(i.code as string, i.beschreibung as string, i.sicht as MerkmalSicht),
   onboardingSchritte: (i) => onboardingSchritte(i.onboarding as Pick<MeinOnboarding, "schritte">),
-  wartetAufElternteil: (i) =>
-    wartetAufElternteil(
-      i.onboarding as Parameters<typeof wartetAufElternteil>[0],
-      i.angemeldetePersonId as string,
-      i.erlaubt as string[],
-    ),
   arbeitsdienstText: (i) => arbeitsdienstText(i.zeile as ArbeitsdienstZeile),
 };

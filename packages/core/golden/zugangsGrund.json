@@ -21,13 +21,6 @@
     "output": "gesperrt"
   },
   {
-    "name": "übernimmt pausiert",
-    "input": {
-      "wert": "pausiert"
-    },
-    "output": "pausiert"
-  },
-  {
     "name": "übernimmt unbekannt",
     "input": {
       "wert": "unbekannt"
@@ -45,6 +38,13 @@
     "name": "alter Grund ausgetreten",
     "input": {
       "wert": "ausgetreten"
+    },
+    "output": "unbekannt"
+  },
+  {
+    "name": "alter Grund pausiert",
+    "input": {
+      "wert": "pausiert"
     },
     "output": "unbekannt"
   },

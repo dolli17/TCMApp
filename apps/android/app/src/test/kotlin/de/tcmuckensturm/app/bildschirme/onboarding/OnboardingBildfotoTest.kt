@@ -52,16 +52,15 @@ object OnboardingBeispiel {
     /** Die Schritte, wie mein_onboarding sie liefert: Schluessel, Pflicht, erledigt. */
     fun schritte(vararg s: Triple<String, Boolean, Boolean>): List<OnboardingSchritt> = Onboarding.onboardingSchritte(s.toList())
 
-    /** Kian, 12; Passwort gesetzt, sonst alles offen. Notfallkontakt und Mandat sind Pflicht. */
+    /** Kian, 12; Passwort gesetzt, sonst alles offen. Der Notfallkontakt ist freiwillig wie fuer alle. */
     val kind = OnboardingZustand(
         onboarding = MeinOnboarding(
             personId = "kian",
-            minderjaehrig = true,
             schritte = schritte(
                 Triple("passwort", true, true),
                 Triple("stammdaten", true, false),
                 Triple("rechtliches", true, false),
-                Triple("notfallkontakt", true, false),
+                Triple("notfallkontakt", false, false),
                 Triple("mandat", true, false),
                 Triple("einwilligungen", false, false),
                 Triple("tennis", false, false),
@@ -79,7 +78,6 @@ object OnboardingBeispiel {
         profil = MeinProfil(
             id = "kian", vorname = "Kian", nachname = "Neumitglied", geburtsdatum = "2014-09-19", geschlecht = "maennlich",
             mobil = "0170 1234567", strasse = "Hauptstr. 1", plz = "70372", ort = "Stuttgart", email = "kind@tcm.local",
-            minderjaehrig = true,
         ),
         dokumente = listOf(
             Zustimmung("satzung", "Satzung", 1),
@@ -102,7 +100,7 @@ object OnboardingBeispiel {
                 Triple("passwort", true, true),
                 Triple("stammdaten", true, false),
                 Triple("rechtliches", true, false),
-                Triple("notfallkontakt", true, false),
+                Triple("notfallkontakt", false, false),
                 Triple("einwilligungen", false, false),
                 Triple("tennis", false, false),
                 Triple("einstellungen", false, false),
@@ -115,7 +113,6 @@ object OnboardingBeispiel {
     val erwachsen = kind.copy(
         onboarding = kind.onboarding.copy(
             personId = "nora",
-            minderjaehrig = false,
             schritte = schritte(
                 Triple("passwort", true, true),
                 Triple("stammdaten", true, true),
@@ -131,7 +128,6 @@ object OnboardingBeispiel {
         ),
         profil = kind.profil.copy(
             id = "nora", vorname = "Nora", geburtsdatum = "1992-09-19", geschlecht = "weiblich", telefon = "0711 123456",
-            minderjaehrig = false,
         ),
         dokumente = kind.dokumente.mapIndexed { i, d -> if (i == 0) d.copy(offen = false, zugestimmtAm = "2026-10-29T10:00:00Z") else d },
     )
@@ -313,41 +309,13 @@ class OnboardingBildfotoTest {
         compose.onNodeWithContentDescription("Satzung lesen").assertExists()
     }
 
-    /** TCM-111: Ein Kind, das auf sein Elternteil wartet, sieht den Hinweis statt des Formulars. */
+    /** Ein Kind richtet sein Konto selbst ein: der Assistent zeigt die Schritte wie bei Erwachsenen (TCM-128). */
     @Test
-    fun kindWartetAufElternteil() {
-        foto("onboarding-elternteil-richtet-ein-hell", dunkel = false) {
-            Assistent(OnboardingBeispiel.kind.copy(wartetAufElternteil = true), null)
-        }
-        compose.onNodeWithText("${Onboarding.ELTERNTEIL_TITEL}.").assertExists()
-        compose.onNodeWithText(Onboarding.ELTERNTEIL_PRUEFEN).assertHasClickAction()
-        compose.onNodeWithText("Abmelden").assertHasClickAction()
-        compose.onNodeWithText("Vorname").assertDoesNotExist()
-        compose.onNodeWithText("Weiter").assertDoesNotExist()
-    }
-
-    @Test
-    fun kindWartetAufElternteilNochOffenDunkel() = foto("onboarding-elternteil-richtet-ein-dunkel", dunkel = true) {
-        OnboardingAnsicht(
-            stand = OnboardingStand(OnboardingLaden.Da(OnboardingBeispiel.kind.copy(wartetAufElternteil = true)), nochOffen = true),
-            aktionen = OnboardingBeispiel.aktionen,
-            weiter = { Ergebnis.erfolg("") },
-            zurueck = {},
-            erneut = {},
-            webLink = { "https://dev.tennisclub-muckensturm.de$it" },
-            abmelden = {},
-            pushSchalter = {},
-        )
-    }
-
-    /** Das Passwort setzt das Kind selbst; erst danach der Hinweis (wie im Web). */
-    @Test
-    fun kindWartetSetztZuerstSeinPasswort() {
-        val z = OnboardingBeispiel.kind.copy(wartetAufElternteil = true)
-        val offen = z.copy(onboarding = z.onboarding.copy(schritte = z.onboarding.schritte.map { it.copy(erledigt = false) }))
-        compose.setContent { TcmTheme(dunkel = false) { Assistent(offen, null) } }
-        compose.onNodeWithText("${Onboarding.ELTERNTEIL_TITEL}.").assertDoesNotExist()
-        compose.onNode(hasText("Passwort") and isHeading()).assertExists()
+    fun kindRichtetSeinKontoSelbstEin() {
+        compose.setContent { TcmTheme(dunkel = false) { Assistent(OnboardingBeispiel.kind, null) } }
+        compose.onNode(hasText("Deine Daten") and isHeading()).assertExists()
+        compose.onNodeWithText("Vorname").assertExists()
+        compose.onNodeWithText("Weiter").assertHasClickAction()
     }
 
     @Test

@@ -478,9 +478,25 @@ export function geldAufgaben(input: GeldAufgabenInput): GeldAufgabe[] {
 // Heute zu tun (Start der Verwaltung)
 // ---------------------------------------------------------------------------
 
+/** Eine Zeile von antraege_uebersicht(), soweit sie zaehlt. */
+export interface AntragUebersichtStand {
+  /** Stand der einen Person des Antrags (Enum antragsstand). */
+  stand: string;
+  spam: boolean;
+}
+
+/**
+ * Wartet der Antrag auf den Vorstand? Die Person ist noch nicht entschieden,
+ * und der Antrag ist kein Spam. Ein Antrag gilt fuer genau eine Person
+ * (TCM-128).
+ */
+export function istOffenerAntrag(a: AntragUebersichtStand): boolean {
+  return a.stand === "neu" && !a.spam;
+}
+
 export interface AdminTodoInput extends GeldAufgabenInput {
-  /** antraege_uebersicht(): offen sind Antraege mit offenen Personen, die kein Spam sind. */
-  antraege: readonly { eingegangen_am: string; offene: number; spam: boolean }[];
+  /** antraege_uebersicht(): offen sind die Antraege nach istOffenerAntrag. */
+  antraege: readonly (AntragUebersichtStand & { eingegangen_am: string })[];
 }
 
 export interface AdminTodo {
@@ -510,7 +526,7 @@ function tageZwischen(von: string, bis: string): number {
 export function adminTodos(input: AdminTodoInput): AdminTodo[] {
   const liste: AdminTodo[] = [];
 
-  const offen = input.antraege.filter((a) => a.offene > 0 && !a.spam);
+  const offen = input.antraege.filter(istOffenerAntrag);
   if (offen.length > 0) {
     const n = offen.length;
     // Eingangsdatum als Berliner Tag: Antraege kommen als Zeitstempel.

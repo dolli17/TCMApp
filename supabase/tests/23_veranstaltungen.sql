@@ -5,7 +5,7 @@
 --   1  Rechte: test_veranstaltungen_rechte_rpcs, test_veranstaltungen_lesen
 --   2  Anmelden: test_anmelden_pruefungen, test_anmelden_gruppe_oder_warteliste,
 --      test_anmelden_sperrt_die_veranstaltung
---   3  Elternteil und Kind: test_anmelden_fuer_kind
+--   3  Minderjährige melden sich selbst an: test_anmelden_minderjaehrig
 --   4  Warteliste: test_warteliste_nachruecken, test_warteliste_nur_mitglieder,
 --      test_warteliste_nach_dem_schluss
 --   9  veranstaltung_speichern: test_speichern_pruefungen, test_speichern_plaetze,
@@ -57,12 +57,12 @@ language sql as $f$
 $f$;
 
 /** Meldet als Konto an und kehrt zu postgres zurück. */
-create or replace function tests.anmelden(p_auth uuid, p_veranstaltung uuid, p_begl integer default 0, p_kopf text default null)
+create or replace function tests.anmelden(p_auth uuid, p_veranstaltung uuid, p_begl integer default 0)
 returns public.anmeldestand
 language plpgsql as $f$
 declare v public.anmeldestand;
 begin
-  if p_kopf is null then perform tests.act_as(p_auth); else perform tests.act_as_fuer(p_auth, p_kopf); end if;
+  perform tests.act_as(p_auth);
   v := public.veranstaltung_anmelden(p_veranstaltung, p_begl);
   perform set_config('role', 'postgres', true);
   return v;
@@ -322,40 +322,24 @@ begin
 end; $f$;
 
 -- ---------------------------------------------------------------------------
--- 3. Elternteil und Kind
+-- 3. Minderjährige
 -- ---------------------------------------------------------------------------
 
-create or replace function tests.test_anmelden_fuer_kind()
+/** Minderjährige melden sich selbst an und ab, ohne dass eine Einstellung es erlaubt. */
+create or replace function tests.test_anmelden_minderjaehrig()
 returns setof text language plpgsql as $f$
-declare e record; k record; kz record; f record; v uuid := tests.veranstaltung();
+declare j record; v uuid := tests.veranstaltung();
 begin
-  select * into e from tests.person('Eva') limit 1;
-  select * into k from tests.kind(e.person_id) limit 1;
-  select * into f from tests.person() limit 1;
-  return next is(tests.anmelden(e.auth_id, v, 0, k.person_id::text), 'angemeldet'::public.anmeldestand, 'Elternteil meldet sein Kind an');
-  return next is((select angelegt_von from public.anmeldungen where veranstaltung_id = v and person_id = k.person_id), e.person_id, 'angelegt_von ist der Elternteil');
-  return next is(tests.anmeldestand(v, e.person_id), null::public.anmeldestand, 'der Elternteil selbst ist nicht angemeldet');
-  perform tests.act_as_fuer(e.auth_id, k.person_id::text);
-  return next is((select x.mein_stand from public.veranstaltungen_fuer_mich() x where x.id = v), 'angemeldet'::public.anmeldestand, 'Über den Umschalter sieht er den Stand des Kindes');
+  select * into j from tests.person('Jung', null, true, true, (private.heute() - interval '12 years')::date) limit 1;
+  return next is(tests.anmelden(j.auth_id, v), 'angemeldet'::public.anmeldestand, 'Eine minderjährige Person meldet sich selbst an');
+  return next is((select angelegt_von from public.anmeldungen where veranstaltung_id = v and person_id = j.person_id), j.person_id,
+    'angelegt_von ist sie selbst');
+  perform tests.act_as(j.auth_id);
+  return next is((select x.mein_stand from public.veranstaltungen_fuer_mich() x where x.id = v), 'angemeldet'::public.anmeldestand,
+    'veranstaltungen_fuer_mich zeigt ihren Stand');
   perform public.veranstaltung_abmelden(v);
   perform set_config('role', 'postgres', true);
-  return next is(tests.anmeldestand(v, k.person_id), 'abgemeldet'::public.anmeldestand, 'und meldet es ab');
-
-  -- Fremde Person
-  perform tests.act_as_fuer(e.auth_id, f.person_id::text);
-  return next throws_ok(format('select public.veranstaltung_anmelden(%L)', v), null, 'Für diese Person darfst du nicht handeln.', 'Für eine fremde Person nicht');
-  perform set_config('role', 'postgres', true);
-
-  -- Kind mit eigenem Zugang ohne Erlaubnis veranstaltungen
-  select * into kz from tests.kind(e.person_id, true) limit 1;
-  perform tests.setze('minderjaehrige.erlaubt', '["plaetze_buchen"]'::jsonb);
-  perform tests.act_as(kz.auth_id);
-  return next throws_ok(format('select public.veranstaltung_anmelden(%L)', v), '42501', 'Zu Veranstaltungen meldet dich dein Elternteil an.', 'Kind ohne Erlaubnis');
-  return next throws_ok(format('select public.veranstaltung_abmelden(%L)', v), '42501', 'Zu Veranstaltungen meldet dich dein Elternteil an.', 'auch nicht abmelden');
-  return next lives_ok('select * from public.veranstaltungen_fuer_mich()', 'lesen darf es');
-  perform set_config('role', 'postgres', true);
-  perform tests.setze('minderjaehrige.erlaubt', '["plaetze_buchen", "veranstaltungen"]'::jsonb);
-  return next is(tests.anmelden(kz.auth_id, v), 'angemeldet'::public.anmeldestand, 'mit Erlaubnis meldet sich das Kind selbst an');
+  return next is(tests.anmeldestand(v, j.person_id), 'abgemeldet'::public.anmeldestand, 'und sie meldet sich selbst ab');
 end; $f$;
 
 -- ---------------------------------------------------------------------------
@@ -585,22 +569,20 @@ end; $f$;
 
 create or replace function tests.test_nachricht_nachgerueckt()
 returns setof text language plpgsql as $f$
-declare a record; e record; k record; v uuid := tests.veranstaltung(p_plaetze => 1, p_gebuehr => 1200);
+declare a record; b record; v uuid := tests.veranstaltung(p_plaetze => 1, p_gebuehr => 1200);
 begin
   select * into a from tests.person() limit 1;
-  select * into e from tests.person('Eva') limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
+  select * into b from tests.person() limit 1;
   perform tests.anmelden(a.auth_id, v);
-  perform tests.anmelden(e.auth_id, v, 0, k.person_id::text);
+  perform tests.anmelden(b.auth_id, v);
   perform tests.act_as(a.auth_id);
   perform public.veranstaltung_abmelden(v);
   perform set_config('role', 'postgres', true);
-  return next is(tests.anmeldestand(v, k.person_id), 'angemeldet'::public.anmeldestand, 'Das Kind rückt nach');
-  return next is(tests.nachrichten(v, k.person_id, 'veranstaltung_nachgerueckt'), 1, 'Das Kind bekommt die Nachricht');
-  return next is(tests.nachrichten(v, e.person_id, 'veranstaltung_nachgerueckt'), 1, 'und der Elternteil');
-  return next is((select betrifft_id from public.benachrichtigungen where veranstaltung_id = v and empfaenger_id = e.person_id), k.person_id, 'betrifft ist das Kind');
+  return next is(tests.anmeldestand(v, b.person_id), 'angemeldet'::public.anmeldestand, 'Die wartende Person rückt nach');
+  return next is(tests.nachrichten(v, b.person_id, 'veranstaltung_nachgerueckt'), 1, 'und bekommt die Nachricht');
+  return next is((select betrifft_id from public.benachrichtigungen where veranstaltung_id = v and empfaenger_id = b.person_id), b.person_id, 'betrifft ist sie selbst');
   return next is(tests.nachrichten(v, a.person_id, 'veranstaltung_nachgerueckt'), 0, 'wer sich abmeldet, bekommt nichts');
-  return next ok((select text from public.benachrichtigungen where veranstaltung_id = v and empfaenger_id = k.person_id)
+  return next ok((select text from public.benachrichtigungen where veranstaltung_id = v and empfaenger_id = b.person_id)
                    ~ 'Die Gebühr von 12,00 € kommt mit dem Anmeldeschluss in dein Konto\.$', 'Der Text nennt die Gebühr');
 end; $f$;
 
@@ -650,18 +632,15 @@ end; $f$;
 /** Rundnachricht: je Empfänger eine, betrifft nach 6, wer handelt, nichts (aus alt/27). */
 create or replace function tests.test_rundnachricht_empfaenger()
 returns setof text language plpgsql as $f$
-declare vs record; e record; k1 record; k2 record; p record; pk1 record; pk2 record; q record; qk record; n record;
+declare vs record; e record; j record; oz record; p record; pk record; n record;
         v uuid := tests.veranstaltung(p_schluss => now() + interval '5 days'); v_anzahl integer;
 begin
   select * into vs from tests.person('Vera', 'vorstand') limit 1;
-  select * into e from tests.person('Eva') limit 1;                       -- Mitglied mit zwei Kindern
-  select * into k1 from tests.kind(e.person_id, true) limit 1;
-  select * into k2 from tests.kind(e.person_id, true) limit 1;
-  select * into p from tests.person('Petra', null, true, false) limit 1;   -- kein Mitglied, zwei Kinder
-  select * into pk1 from tests.kind(p.person_id, true) limit 1;
-  select * into pk2 from tests.kind(p.person_id, true) limit 1;
-  select * into q from tests.person('Quirin', null, true, false) limit 1; -- kein Mitglied, ein Kind
-  select * into qk from tests.kind(q.person_id, true) limit 1;
+  select * into e from tests.person('Eva') limit 1;
+  select * into j from tests.person('Jung', null, true, true, (private.heute() - interval '12 years')::date) limit 1;
+  select * into oz from tests.person('Zugangslos', null, false) limit 1;
+  select * into p from tests.person('Petra', null, true, false) limit 1;   -- kein Mitglied, zahlt für ein Mitglied
+  select * into pk from tests.kind(p.person_id) limit 1;
   select * into n from tests.person('Nicht', null, true, false) limit 1;
 
   perform tests.act_as(vs.auth_id);
@@ -669,12 +648,12 @@ begin
   return next is(public.veranstaltung_ankuendigen(v), 0, 'Ein zweites Mal kündigt nichts an');
   perform set_config('role', 'postgres', true);
   return next ok(v_anzahl > 0, 'Die Ankündigung zählt die Nachrichten');
-  return next is(tests.nachrichten(v, e.person_id, 'veranstaltung_neu'), 1, 'Ein Elternteil mit zwei Kindern bekommt eine Nachricht');
-  return next is((select betrifft_id from public.benachrichtigungen where veranstaltung_id = v and empfaenger_id = e.person_id), e.person_id, 'betrifft ihn selbst');
-  return next is(tests.nachrichten(v, p.person_id, 'veranstaltung_neu'), 1, 'Ein Elternteil ohne Mitgliedschaft mit zwei Kindern: eine');
-  return next is((select betrifft_id from public.benachrichtigungen where veranstaltung_id = v and empfaenger_id = p.person_id), null::uuid, 'betrifft bleibt leer');
-  return next is((select betrifft_id from public.benachrichtigungen where veranstaltung_id = v and empfaenger_id = q.person_id), qk.person_id, 'Mit einem Kind betrifft es das Kind');
-  return next is(tests.nachrichten(v, k1.person_id, 'veranstaltung_neu'), 1, 'Das Kind bekommt seine eigene');
+  return next is(tests.nachrichten(v, e.person_id, 'veranstaltung_neu'), 1, 'Jedes Mitglied bekommt eine Nachricht');
+  return next is((select betrifft_id from public.benachrichtigungen where veranstaltung_id = v and empfaenger_id = e.person_id), e.person_id, 'betrifft ist das Mitglied selbst');
+  return next is(tests.nachrichten(v, j.person_id, 'veranstaltung_neu'), 1, 'auch ein minderjähriges');
+  return next is(tests.nachrichten(v, oz.person_id, 'veranstaltung_neu'), 1, 'und eines ohne Zugang: Die Nachricht bleibt bei der Person');
+  return next is(tests.nachrichten(v, pk.person_id, 'veranstaltung_neu'), 1, 'Für wen jemand zahlt, bekommt die eigene');
+  return next is(tests.nachrichten(v, p.person_id, 'veranstaltung_neu'), 0, 'wer zahlt und kein Mitglied ist, keine');
   return next is(tests.nachrichten(v, n.person_id, 'veranstaltung_neu'), 0, 'Wer kein Mitglied ist, bekommt nichts');
   return next is(tests.nachrichten(v, vs.person_id, 'veranstaltung_neu'), 0, 'Wer ankündigt, bekommt nichts');
   return next ok((select text from public.benachrichtigungen where veranstaltung_id = v and empfaenger_id = e.person_id)
@@ -724,22 +703,20 @@ end; $f$;
 
 create or replace function tests.test_protokoll_anmeldungen()
 returns setof text language plpgsql as $f$
-declare vs record; a record; b record; k record; v uuid := tests.veranstaltung(p_plaetze => 3); v_a uuid;
+declare vs record; a record; b record; v uuid := tests.veranstaltung(p_plaetze => 3); v_a uuid;
 begin
   select * into vs from tests.person('Vera', 'vorstand') limit 1;
   select * into a from tests.person() limit 1;
   select * into b from tests.person() limit 1;
-  select * into k from tests.kind(vs.person_id) limit 1;
 
   perform tests.act_as(vs.auth_id);
   v_a := public.anmeldung_anlegen(v, a.person_id);
   perform public.anmeldung_anlegen(v, vs.person_id);
-  perform public.anmeldung_anlegen(v, k.person_id);
   perform set_config('role', 'postgres', true);
   return next is((select count(*)::integer from public.protokoll where tabelle = 'anmeldungen' and ereignis = 'anmeldung_angelegt' and betrifft_id = a.person_id), 1,
     'Die Verwaltung meldet eine andere Person an: Eintrag');
-  return next is((select count(*)::integer from public.protokoll where tabelle = 'anmeldungen' and betrifft_id in (vs.person_id, k.person_id)), 0,
-    'für sich selbst und das eigene Kind: kein Eintrag');
+  return next is((select count(*)::integer from public.protokoll where tabelle = 'anmeldungen' and betrifft_id = vs.person_id), 0,
+    'für sich selbst: kein Eintrag');
 
   perform tests.anmelden(b.auth_id, v);
   perform tests.act_as(vs.auth_id);
@@ -757,46 +734,6 @@ end; $f$;
 -- ---------------------------------------------------------------------------
 -- Ergänzt nach der Prüfung (Pflichtpunkte 10 und 11, alte Tests)
 -- ---------------------------------------------------------------------------
-
-/** Geändert und abgesagt: Kind und Vertreter, betrifft das Kind. */
-create or replace function tests.test_nachricht_kind_vertreter()
-returns setof text language plpgsql as $f$
-declare e record; k record; vs record; v uuid := tests.veranstaltung(); v_beginn timestamptz;
-begin
-  select beginn into v_beginn from public.veranstaltungen where id = v;
-  select * into e from tests.person('Eva') limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
-  select * into vs from tests.person('Vera', 'vorstand') limit 1;
-  perform tests.anmelden(e.auth_id, v, 0, k.person_id::text);
-  perform tests.act_as(vs.auth_id);
-  perform public.veranstaltung_speichern(v, 'fest', 'Sommerfest Test', null, 'Halle', v_beginn, v_beginn + interval '4 hours', true, null, null, false, null, null);
-  perform set_config('role', 'postgres', true);
-  return next is(tests.nachrichten(v, k.person_id, 'veranstaltung_geaendert'), 1, 'Geändert: das Kind');
-  return next is(tests.nachrichten(v, e.person_id, 'veranstaltung_geaendert'), 1, 'und der Elternteil');
-  return next is((select array_agg(distinct betrifft_id) from public.benachrichtigungen where veranstaltung_id = v and art = 'veranstaltung_geaendert'),
-    array[k.person_id], 'betrifft das Kind');
-  perform tests.act_as(vs.auth_id);
-  perform public.veranstaltung_absagen(v);
-  perform set_config('role', 'postgres', true);
-  return next is(tests.nachrichten(v, k.person_id, 'veranstaltung_abgesagt'), 1, 'Abgesagt: das Kind');
-  return next is(tests.nachrichten(v, e.person_id, 'veranstaltung_abgesagt'), 1, 'und der Elternteil');
-  return next is((select array_agg(distinct betrifft_id) from public.benachrichtigungen where veranstaltung_id = v and art = 'veranstaltung_abgesagt'),
-    array[k.person_id], 'betrifft das Kind');
-end; $f$;
-
-/** Erinnerung an Kind und Vertreter ohne Mitgliedschaft. */
-create or replace function tests.test_erinnerung_vertreter()
-returns setof text language plpgsql as $f$
-declare q record; qk record; v uuid := tests.veranstaltung(p_beginn => now() + interval '5 days', p_schluss => now() + interval '1 day');
-begin
-  select * into q from tests.person('Quirin', null, true, false) limit 1;
-  select * into qk from tests.kind(q.person_id, true) limit 1;
-  perform private.veranstaltungen_erinnern();
-  return next is(tests.nachrichten(v, qk.person_id, 'veranstaltung_erinnerung'), 1, 'Das Kind wird erinnert');
-  return next is(tests.nachrichten(v, q.person_id, 'veranstaltung_erinnerung'), 1, 'der Elternteil ohne Mitgliedschaft auch');
-  return next is((select betrifft_id from public.benachrichtigungen where veranstaltung_id = v and empfaenger_id = q.person_id), qk.person_id,
-    'betrifft das Kind');
-end; $f$;
 
 /** Keine Erinnerung bei Entwurf, Absage, ohne Anmeldung und nach dem Schluss (aus alt/28). */
 create or replace function tests.test_erinnerung_nicht()
@@ -911,18 +848,18 @@ begin
   return next ok(not exists (select 1 from pg_trigger where tgname = 'anmeldungen_nachgerueckt'), 'Es gibt keinen Trigger dafür');
 end; $f$;
 
-/** Durchsicht Lucas (09.12.2026): Erinnerung für ein Kind ohne Zugang geht an den Vertreter. */
-create or replace function tests.test_erinnerung_kind_ohne_zugang()
+/** Die Erinnerung für ein Mitglied ohne Zugang bleibt bei der Person; wer für sie zahlt, bekommt keine. */
+create or replace function tests.test_erinnerung_ohne_zugang()
 returns setof text language plpgsql as $f$
-declare q record; qk record; v uuid := tests.veranstaltung(p_beginn => now() + interval '5 days', p_schluss => now() + interval '1 day');
+declare z record; k record; v uuid := tests.veranstaltung(p_beginn => now() + interval '5 days', p_schluss => now() + interval '1 day');
 begin
-  select * into q from tests.person('Quirin', null, true, false) limit 1;
-  select * into qk from tests.kind(q.person_id) limit 1;       -- ohne Zugang
+  select * into z from tests.person('Zahler', null, true, false) limit 1;
+  select * into k from tests.kind(z.person_id) limit 1;       -- ohne Zugang
   perform private.veranstaltungen_erinnern();
-  return next is(tests.nachrichten(v, qk.person_id, 'veranstaltung_erinnerung'), 0, 'Das Kind ohne Zugang bekommt nichts');
   return next is((select array_agg(betrifft_id) from public.benachrichtigungen
-                   where veranstaltung_id = v and empfaenger_id = q.person_id and art = 'veranstaltung_erinnerung'),
-    array[qk.person_id], 'Der Vertreter bekommt eine Erinnerung, die das Kind betrifft');
+                   where veranstaltung_id = v and empfaenger_id = k.person_id and art = 'veranstaltung_erinnerung'),
+    array[k.person_id], 'Die Person ohne Zugang bekommt ihre Erinnerung');
+  return next is(tests.nachrichten(v, z.person_id, 'veranstaltung_erinnerung'), 0, 'Wer für sie zahlt, bekommt keine');
 end; $f$;
 
 select extensions.plan(1);

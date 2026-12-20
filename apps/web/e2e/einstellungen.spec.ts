@@ -73,7 +73,9 @@ test.describe("Einstellungen der Verwaltung", () => {
     await page.setViewportSize({ width: 1024, height: 720 });
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/einstellungen/allgemein");
-    await expect(karte(page, "Minderjährige").getByRole("switch")).toHaveCount(3);
+    // TCM-128: Was Kinder selbst tun dürfen, stellt niemand mehr ein; die Karte ist weg.
+    await expect(karte(page, "Mitgliedsanträge")).toBeVisible();
+    await expect(karte(page, "Minderjährige")).toHaveCount(0);
     await page.goto("/admin/einstellungen/buchen");
     const nav = page.locator(".einstellungen-nav");
     await expect(page.locator(".verwaltung-titel .marke-bereich")).toBeInViewport({ ratio: 1 });

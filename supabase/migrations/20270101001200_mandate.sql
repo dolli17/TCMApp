@@ -791,21 +791,6 @@ begin
 end;
 $$;
 
-/** Wirft, wenn ein Kopf x-tcm-person eine andere Person nennt: Für Kinder zahlt der Elternteil über sein eigenes Mandat. */
-create function private.pruefe_ohne_kopf(p_ich uuid)
-returns void
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
-begin
-  if private.betroffene_person() is distinct from p_ich then
-    raise exception 'Für Kinder zahlst du über dein eigenes Mandat.' using errcode = 'insufficient_privilege';
-  end if;
-end;
-$$;
-
 -- ---------------------------------------------------------------------------
 -- 4.2 RPCs im Konto
 -- ---------------------------------------------------------------------------
@@ -860,7 +845,6 @@ begin
   if v_ich is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
   end if;
-  perform private.pruefe_ohne_kopf(v_ich);
 
   -- 1.
   if not coalesce((select private.volljaehrig_am(p.geburtsdatum) from public.personen p where p.id = v_ich), false) then
@@ -958,7 +942,6 @@ begin
   if v_ich is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
   end if;
-  perform private.pruefe_ohne_kopf(v_ich);
 
   if not exists (select 1 from public.mitgliedschaften m where m.person_id = p_person and m.zahler_id = v_ich) then
     raise exception 'Für diese Person zahlst du nicht.' using errcode = 'insufficient_privilege';
@@ -1182,8 +1165,6 @@ revoke execute on function public.zahler_setzen(uuid, uuid) from public, anon, a
 -- Was Policies aufrufen (Pakete 1 und 3, unverändert).
 grant execute on function private.heute() to authenticated;
 grant execute on function private.handelnde_person() to authenticated;
-grant execute on function private.betroffene_person() to authenticated;
-grant execute on function private.darf_handeln_fuer(uuid) to authenticated;
 grant execute on function private.ist_mitglied(uuid) to authenticated;
 grant execute on function private.hat_volle_rechte() to authenticated;
 grant execute on function private.ist_theke() to authenticated;

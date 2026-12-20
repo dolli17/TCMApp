@@ -6,7 +6,7 @@ import { gefahrenzone, mitgliedAnlegen, mitgliedLoeschen } from "./verwaltung-hi
 /**
  * Abläufe der Mitgliederverwaltung, die mitglieder.spec nicht abdeckt: ein
  * Papiermandat erfassen und widerrufen, den Zugang sperren, das Konto löschen,
- * Kündigung bestätigen, Vertretung und Zahler, Spam bei den Anträgen.
+ * Kündigung bestätigen, Rollen und Zahler, Spam bei den Anträgen.
  *
  * Archivieren, Mannschaften und Trainer gibt es im neuen Modell nicht mehr:
  * Wer austritt, hat eine beendete Mitgliedschaft; Trainer ist eine
@@ -96,7 +96,7 @@ test.describe("Person: Bank, Zugang und Konto löschen", () => {
   });
 });
 
-test.describe("Mitgliedschaft, Vertretung und Zahler", () => {
+test.describe("Mitgliedschaft, Rollen und Zahler", () => {
   test.skip(!NUTZER.admin || !PASSWORT, "Testkonten fehlen in .env.local");
 
   test("die eingereichte Kündigung steht in der Akte zur Bestätigung", async ({ page }) => {
@@ -108,15 +108,20 @@ test.describe("Mitgliedschaft, Vertretung und Zahler", () => {
     await expect(page.locator(".marken-reihe")).toContainText("gekündigt");
   });
 
-  test("ein Kind zeigt, wer es vertritt; die Elternperson, wen sie vertritt", async ({ page }) => {
+  // TCM-128: Ein Konto ist eine Person, Vertretung gibt es nicht mehr.
+  test("die Akte eines Kindes kennt nur Rollen, keine Vertretung", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto(`/admin/mitglieder/${PERSON_ID.kind}?teil=mitgliedschaft`);
-    const rollen = page.locator('section[aria-label="Rollen und Vertretung"]');
-    await expect(rollen).toContainText("Vertreten von Eva Elternteil");
-    await expect(rollen.getByRole("button", { name: "Vertreter wechseln" })).toBeVisible();
+    const rollen = page.locator('section[aria-label="Rollen"]');
+    await expect(rollen).toContainText("Platzwart");
+    await expect(page.getByText(/Vertret/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Vertreter/ })).toHaveCount(0);
+
+    await page.goto(`/admin/mitglieder/${PERSON_ID.kind}`);
+    await expect(page.getByText(/Vertret/)).toHaveCount(0);
 
     await page.goto(`/admin/mitglieder/${PERSON_ID.eltern}?teil=mitgliedschaft`);
-    await expect(page.locator('section[aria-label="Rollen und Vertretung"]')).toContainText("Vertritt Kai Elternteil");
+    await expect(page.getByText(/Vertritt/)).toHaveCount(0);
     // Eva ist kein Mitglied: keine Mitgliedschaft, kein Beitrag.
     await expect(page.locator('section[aria-label="Mitgliedschaft"]')).toContainText("Keine Mitgliedschaft erfasst");
   });
@@ -188,7 +193,7 @@ test.describe("Anträge: Spam", () => {
 
     await page
       .getByRole("complementary", { name: "Entscheidung" })
-      .getByRole("button", { name: "Ganzer Antrag ist Spam" })
+      .getByRole("button", { name: "Antrag ist Spam" })
       .click();
 
     // Aus den offenen verschwunden, unter „Spam“ geführt, und es ist kein Mitglied entstanden.

@@ -70,19 +70,19 @@ describe("postenLesen", () => {
   it("liest eine echte Zeile (meine_benachrichtigungen hat dieselben Felder wie eintraege)", () => {
     // beispiele/meine_benachrichtigungen-eltern.json: eltern@tcm.local, siehe benachrichtigungen.test.ts
     const datei = join(dirname(fileURLToPath(import.meta.url)), "beispiele", "meine_benachrichtigungen-eltern.json");
-    const [lina] = postenLesen(JSON.parse(readFileSync(datei, "utf-8")));
-    expect(lina).toEqual({
-      art: "buchung_eingetragen",
-      gruppe: "buchung",
-      titel: "Du bist als Mitspieler eingetragen",
-      text: "Kai Elternteil hat dich für 13.12.2026 um 16:00 Uhr auf Platz 3 eingetragen.",
-      angelegt_am: "2026-12-10T07:45:17.63179+00:00",
+    const [lastschrift] = postenLesen(JSON.parse(readFileSync(datei, "utf-8")));
+    expect(lastschrift).toEqual({
+      art: "lastschrift_angekuendigt",
+      gruppe: "geld",
+      titel: "Lastschrift am 04.01.2027",
+      text: "Am 04.01.2027 ziehen wir 60,00 Euro von deinem Konto ein: Trainingsgruppe Herbst für Kai. Mandat TCM-2026-00006, Gläubiger-ID DE13ZZZ00000012345. Bitte sorge für Deckung.",
+      angelegt_am: "2026-12-18T15:34:53.653033+00:00",
       // meine_benachrichtigungen trägt kein pflichtmail; der Leser setzt false.
       pflichtmail: false,
-      betrifft_name: "Lina Elternteil",
-      betrifft_vorname: "Lina",
+      betrifft_name: null,
+      betrifft_vorname: null,
       veranstaltung_id: null,
-      belegung_id: "d4683df0-c076-4a55-9bdc-105e0ea49909",
+      belegung_id: null,
     });
   });
 

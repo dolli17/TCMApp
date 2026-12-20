@@ -14,11 +14,7 @@ import { anfrage, DIENST, ladeFunction, lies, pgFehler, Router } from "./attrapp
 const MODUL = new URL("../mitgliedsantrag/index.ts", import.meta.url);
 const TOKEN = "a".repeat(64);
 const DATEN = {
-  personen: [
-    { ist_antragsteller: true, wird_mitglied: false, vorname: "Anna", nachname: "Neu", email: "anna@example.org" },
-    { ist_antragsteller: false, wird_mitglied: true, vorname: "Finn", nachname: "Neu" },
-    { ist_antragsteller: false, wird_mitglied: true, vorname: "Mia", nachname: "Neu" },
-  ],
+  person: { vorname: "Anna", nachname: "Neu", email: "anna@example.org" },
 };
 
 function eingang() {
@@ -83,16 +79,9 @@ Deno.test("das Token steht in der Mail, nie in der Antwort", async () => {
   assertStringIncludes(m.HTML, `https://tcm.test/antrag/bestaetigen?token=${TOKEN}`);
   assertStringIncludes(m.Text, `https://tcm.test/antrag/bestaetigen?token=${TOKEN}`);
   assertEquals(m.Subject, "Bitte bestätige deinen Mitgliedsantrag");
-  // Vorname aus der Rückgabe, die weiteren Vornamen aus p_daten.
+  // Der Vorname aus der Rückgabe; ein Antrag nimmt genau eine Person auf.
   assertStringIncludes(m.Text, "Hallo Anna,");
-  assertStringIncludes(m.Text, "danke für deinen Antrag beim TC Muckensturm, auch für Finn und Mia.");
-});
-
-Deno.test("eine Person: kein Zusatz mit weiteren Vornamen", async () => {
-  const router = vorgaben();
-  await rufe(router, { koerper: { daten: { personen: [DATEN.personen[0]] }, userAgent: "Test" } });
-  const [mail] = router.an("/api/v1/send");
-  assertStringIncludes((mail.koerper as { Text: string }).Text, "danke für deinen Antrag beim TC Muckensturm. Bitte");
+  assertStringIncludes(m.Text, "danke für deinen Antrag beim TC Muckensturm. Bitte");
 });
 
 Deno.test("keine Zeile: keine Mail, dieselbe Antwort", async () => {
