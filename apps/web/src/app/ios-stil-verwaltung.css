@@ -298,7 +298,7 @@
 .verwaltung .naechster-schritt .knopf.auf-blau { background: var(--surf-2); }
 .verwaltung .naechster-schritt .knopf.auf-blau:hover:not(:disabled) { background: var(--surf-3); }
 
-/* Lastschriftlauf: großer Titel ohne Kennzeile; die Einzahler sind schon
+/* Lastschriftlauf: großer Titel ohne Kennzeile; die Lastschriften sind schon
    eine Gruppe mit Zeilen (Listenzeile), Angaben und Verlauf werden Gruppen. */
 .verwaltung.lastschriftlauf .lauf-titel { margin-top: 0; }
 .verwaltung.lastschriftlauf .zusammenfassung dd {

@@ -15,8 +15,7 @@ import {
  *
  *   mein_onboarding-offen.json    nora@tcm.local    (Onboarding offen)
  *   mein_onboarding.json          anna@tcm.local    (fertig)
- *   mein_onboarding-eltern.json   eltern@tcm.local  (ohne Mitgliedschaft, zahlt für Kinder)
- *   mein_onboarding-kind.json     kai@tcm.local     (Kind mit eigenem Zugang, Eva zahlt)
+ *   mein_onboarding-eltern.json   eltern@tcm.local  (ohne Mitgliedschaft)
  */
 const ordner = join(dirname(fileURLToPath(import.meta.url)), "beispiele");
 const beispiel = (name: string): unknown => JSON.parse(readFileSync(join(ordner, `${name}.json`), "utf-8"));
@@ -36,13 +35,14 @@ describe("meinOnboardingLesen", () => {
     expect(o.fehlende_stammdaten).toEqual(["Telefon"]);
     expect(o.offene_rechtstexte).toEqual(["beitragsordnung", "datenschutz", "satzung"]);
     expect(o.mandat_vorschau?.moeglich).toBe(true);
-    expect(o.mandat_vorschau?.inhaber).toBe("Nora Neu");
     expect(o.mailbenachrichtigung).toBeNull();
     expect(o.push_geraet).toBe(false);
   });
 
   it("fertiges Onboarding", () => {
     const o = meinOnboardingLesen(beispiel("mein_onboarding"));
+    // Das Konto kennt kein Alter (19.12.2026).
+    expect(beispiel("mein_onboarding")).not.toHaveProperty("minderjaehrig");
     expect(o.abgeschlossen_am).not.toBeNull();
     expect(o.fehlende_stammdaten).toEqual([]);
     expect(o.offene_rechtstexte).toEqual([]);
@@ -54,19 +54,6 @@ describe("meinOnboardingLesen", () => {
     expect(roh.person_id).toBe("00000000-0000-4000-a000-000000000007");
     expect(roh).not.toHaveProperty("personen");
     expect(meinOnboardingLesen(roh)).not.toHaveProperty("personen");
-  });
-
-  it("Kind mit eigenem Zugang: ohne Schritt mandat, Notfallkontakt freiwillig wie für alle (Teil 21, S8; 19.12.2026)", () => {
-    const roh = beispiel("mein_onboarding-kind") as Record<string, unknown>;
-    expect(roh).not.toHaveProperty("minderjaehrig");
-    const o = meinOnboardingLesen(roh);
-    expect(o.person_id).toBe("00000000-0000-4000-a000-000000000008");
-    expect(o.schritte.map((s) => s.schluessel)).toEqual([
-      "passwort", "stammdaten", "rechtliches", "notfallkontakt", "einwilligungen", "tennis", "einstellungen",
-    ]);
-    expect(o.schritte.some((s) => s.schluessel === "mandat")).toBe(false);
-    expect(onboardingSchritte(o).map((s) => s.schluessel)).not.toContain("mandat");
-    expect(o.schritte.find((s) => s.schluessel === "notfallkontakt")?.pflicht).toBe(false);
   });
 
   it("wirft nie und setzt Vorgaben", () => {
@@ -172,12 +159,12 @@ describe("mandatErteilenFehlerText (Teil 23, Z-h)", () => {
 
 
 /**
- * TCM-111, seit TCM-128 ohne Elternteil: Ein minderjähriges Kind mit eigenem
- * Zugang richtet sein Konto selbst ein. Die RPCs des Onboardings prüfen keine
- * Erlaubnis für Minderjährige mehr.
+ * TCM-111, seit TCM-128: Ein Kind mit eigenem Zugang richtet sein Konto
+ * selbst ein, wie alle. Die RPCs des Onboardings prüfen keine eigene
+ * Erlaubnis für Kinder mehr; das Konto kennt kein Alter (19.12.2026).
  */
-describe("Onboarding für Minderjährige (TCM-128)", () => {
-  it("die RPCs des Onboardings verlangen keine Erlaubnis für Minderjährige", () => {
+describe("Onboarding ohne Altersprüfung (TCM-128)", () => {
+  it("die RPCs des Onboardings verlangen keine eigene Erlaubnis", () => {
     for (const name of [
       "public.onboarding_stammdaten_speichern", "public.onboarding_abschliessen", "public.person_aendern",
       "public.rechtstexte_zustimmen",

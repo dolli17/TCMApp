@@ -390,10 +390,28 @@ test.describe("W10 Mandat", () => {
     await expect(page.locator("a.abr-mandat")).toContainText(OHNE);
   });
 
-  test("wer nicht selbst zahlt, sieht im Konto, wer zahlt", async ({ page }) => {
+  // TCM-129: Jede Person zahlt selbst, auch ein Kind; im Konto steht das eigene Mandat.
+  test("das Kind zahlt selbst: im Konto steht sein eigenes Mandat", async ({ page }) => {
     await anmelden(page, NUTZER.kind);
     await page.goto("/konto");
-    await expect(page.getByRole("link", { name: /Bankverbindung & Mandat/ })).toContainText("zahlt Eva");
+    const zeile = page.getByRole("link", { name: /Bankverbindung & Mandat/ });
+    await expect(zeile).toContainText("Mandat aktiv");
+    await expect(zeile).not.toContainText("zahlt");
+  });
+
+  test("die Abrechnung zeigt nur die eigenen Posten, ohne Namen", async ({ page }) => {
+    // Kai hat im Seed die Trainingsgruppe offen; Eva ist Kontoinhaberin, zahlt aber nicht für ihn.
+    await anmelden(page, NUTZER.kind);
+    await page.goto("/konto/abrechnung");
+    const offen = page.locator("ul.forderungen").first();
+    await expect(offen).toContainText("Trainingsgruppe Herbst");
+    await expect(offen).not.toContainText("Kai");
+  });
+
+  test("Eva sieht Kais Posten nicht, obwohl das Konto ihr gehört", async ({ page }) => {
+    await anmelden(page, NUTZER.eltern);
+    await page.goto("/konto/abrechnung");
+    await expect(page.locator("main")).not.toContainText("Trainingsgruppe Herbst");
   });
 
   test.describe("ohne Gläubigerdaten", () => {

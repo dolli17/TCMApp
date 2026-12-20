@@ -26,7 +26,7 @@ export interface PersonWahl {
  * hat: ein verlorener Schlüssel, eine Nachberechnung, eine Bankgebühr.
  *
  * Die Forderung entsteht offen; eingezogen wird sie wie jede andere mit dem
- * nächsten Einzug, wenn der Zahler ein Mandat hat. Forderungen gehören einer
+ * nächsten Einzug, wenn die Person ein Mandat hat. Forderungen gehören einer
  * Person, nicht der Mitgliedschaft: auch wer ausgetreten ist, kann noch etwas
  * schulden.
  */

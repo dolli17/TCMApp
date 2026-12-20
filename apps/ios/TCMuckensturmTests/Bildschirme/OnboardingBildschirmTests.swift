@@ -53,11 +53,20 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
         await pruefe("onboarding-notfall", schemata: [.dunkel], erwartet: [titel(.notfallkontakt)]) { assistent(a) }
     }
 
-    /// Der Mandatstext kommt aus mandat_vorschau.
+    /// Der Mandatstext kommt aus mandat_vorschau. Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer, ohne Vorschlag (Entscheidung
+    /// Lucas, 19.12.2026): kein vorbelegter Name, der Hinweis darunter, und ohne Namen bleibt
+    /// "Mandat erteilen" gesperrt.
     func testMandat() async {
         let a = Attrappe()
         a.setze("mein_onboarding", json: zustand(bis: .mandat))
-        await pruefe("onboarding-mandat", erwartet: [titel(.mandat), "DE13ZZZ00000012345", "IBAN"]) { assistent(a) }
+        await pruefe(
+            "onboarding-mandat", erwartet: [titel(.mandat), "DE13ZZZ00000012345", Mandatregeln.inhaberHinweis, "IBAN"],
+            nicht: ["Noah Brandt"], danach: { b in
+                let knopf = b.knoten().last { $0.label == "Mandat erteilen" }
+                XCTAssertNotNil(knopf)
+                XCTAssertTrue(knopf?.merkmale.contains(.notEnabled) ?? false, "Ohne Kontoinhaber nicht abschickbar")
+            }
+        ) { assistent(a) }
     }
 
     /// Ohne Mandatstext: der Satz aus der Entscheidung vom 10.12.2026, kein Formular.

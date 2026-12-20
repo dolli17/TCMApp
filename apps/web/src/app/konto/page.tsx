@@ -7,7 +7,6 @@ import {
   formatCents,
   istOffeneForderung,
   kuendigungStand,
-  meinBeitragLesen,
   meinProfilLesen,
   meineForderungenLesen,
   ruecklastschriftText,
@@ -46,13 +45,11 @@ export default async function KontoSeite() {
   const { ich } = angemeldet;
 
   const supabase = await createServerSupabase();
-  const [forderungenRes, getraenkeRes, arbeitsdienstRes, profilRes, beitragRes, mandatRes, vorschauRes] = await Promise.all([
+  const [forderungenRes, getraenkeRes, arbeitsdienstRes, profilRes, mandatRes, vorschauRes] = await Promise.all([
     supabase.rpc("meine_forderungen"),
     supabase.rpc("meine_entnahmen", {}),
     supabase.rpc("mein_arbeitsdienst", {}),
     supabase.rpc("mein_profil"),
-    // Wer zahlt, sagt mein_beitrag (Teil 21, S7/W10).
-    supabase.rpc("mein_beitrag"),
     supabase.rpc("mein_mandat"),
     // Ob das Mandatsformular geht: nur dann gibt es im Hinweis ohne Mandat den Knopf.
     supabase.rpc("mandat_vorschau"),
@@ -87,14 +84,12 @@ export default async function KontoSeite() {
   // Kündigen, solange die Mitgliedschaft läuft; sonst das Konto löschen.
   const endeText = ich.mitglied ? KUENDIGUNG_TEXT.titel : KONTO_LOESCHEN_TEXT.titel;
 
-  const zahler = beitragRes.error ? null : meinBeitragLesen(beitragRes.data).zahler;
-  const mandatDa = zahler ? zahler.hat_mandat : ich.hat_mandat;
-  const mandatWert = !mandatDa
-    ? "kein Mandat"
-    : zahler && !zahler.selbst ? `zahlt ${zahler.vorname}` : "Mandat aktiv";
+  // Jede Person zahlt selbst (TCM-129): es zählt nur das eigene Mandat.
+  const mandatDa = ich.hat_mandat;
+  const mandatWert = mandatDa ? "Mandat aktiv" : "kein Mandat";
 
   // Ohne Mandat ist die ganze Karte rot (TCM-123); überwiesen wird nicht.
-  const ohneMandat = forderungenFehler ? null : ohneMandatHinweis({ ich, mandat: mandatRes, vorschau: vorschauRes, beitrag: beitragRes, forderungen, getraenkeLaufendCents });
+  const ohneMandat = forderungenFehler ? null : ohneMandatHinweis({ mandat: mandatRes, vorschau: vorschauRes, forderungen, getraenkeLaufendCents });
   const einzugText = naechsterEinzug
     ? `Einzug am ${naechsterEinzug.slice(8, 10)}.${naechsterEinzug.slice(5, 7)}. per Lastschrift`
     : mandatDa ? "Per Lastschrift beim nächsten Einzug" : null;

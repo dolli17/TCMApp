@@ -3,32 +3,32 @@
     "bic": "NOTPROVIDED",
     "iban": "DE82876543210000004711",
     "anzahl": 2,
-    "einzugstag": "2026-12-23",
+    "einzugstag": "2027-01-04",
     "summe_cent": 8850,
-    "bezeichnung": "Einzug 23.12.2026",
+    "bezeichnung": "Einzug 04.01.2027",
     "pain_version": "pain.008.001.08",
     "glaeubiger_id": "DE13ZZZ00000012345",
     "glaeubiger_name": "TC Muckensturm e.V.",
-    "nachrichtenkennung": "TCM-462E6FFDBB244521B9ED13C7"
+    "nachrichtenkennung": "TCM-D350519ED49B4D21837CA98A"
   },
   "lastschriften": [
     {
       "iban": "DE06123456780000000005",
       "inhaber": "Bernd Block",
-      "kennung": "TCM-462E6FFDBB24-494B4E5B28F2",
+      "kennung": "TCM-D350519ED49B-639BC1BA243E",
       "betrag_cent": 2850,
       "mandatsreferenz": "TCM-2026-00005",
-      "verwendungszweck": "Umlage Platzpflege, Bankgebühr zur Rücklastschrift vom 21.11.2026",
-      "mandat_erteilt_am": "2026-10-10"
+      "verwendungszweck": "Umlage Platzpflege, Bankgebühr zur Rücklastschrift vom 30.11.2026",
+      "mandat_erteilt_am": "2026-10-19"
     },
     {
       "iban": "DE49123456780000000007",
       "inhaber": "Eva Elternteil",
-      "kennung": "TCM-462E6FFDBB24-74CB720EEB7C",
+      "kennung": "TCM-D350519ED49B-A01602715D76",
       "betrag_cent": 6000,
       "mandatsreferenz": "TCM-2026-00006",
-      "verwendungszweck": "Trainingsgruppe Herbst",
-      "mandat_erteilt_am": "2026-10-10"
+      "verwendungszweck": "Kai Elternteil: Trainingsgruppe Herbst",
+      "mandat_erteilt_am": "2026-10-19"
     }
   ]
 }

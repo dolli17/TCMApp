@@ -212,43 +212,8 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- 3.3 Zahler
--- ---------------------------------------------------------------------------
-
-/**
- * Wer zahlt für p_person: zahler_id der laufenden, sonst der letzten
- * Mitgliedschaft; ist er leer, die Person selbst.
- */
-create function private.zahler_von(p_person uuid)
-returns uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select coalesce((
-    select m.zahler_id
-    from public.mitgliedschaften m
-    where m.person_id = p_person
-    order by (m.beginn <= private.heute() and (m.ende is null or m.ende >= private.heute())) desc,
-             m.beginn desc
-    limit 1), p_person);
-$$;
-
-/** Sieht die handelnde Person die Abrechnung von p_person? Die eigene, oder sie ist Zahler. */
-create function private.sieht_abrechnung_von(p_person uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select coalesce(p_person = private.handelnde_person()
-                  or private.zahler_von(p_person) = private.handelnde_person(), false);
-$$;
-
--- ---------------------------------------------------------------------------
--- 3.4 Minderjährige
+-- 3.4 Volljährigkeit, nur für den Antrag. Das Konto selbst prüft kein Alter
+-- (Entscheidung Lucas, 19.12.2026).
 -- ---------------------------------------------------------------------------
 
 /**
@@ -269,20 +234,6 @@ as $$
               then make_date(extract(year from p_geburtsdatum)::integer + 18, 3, 1)
               else (p_geburtsdatum + interval '18 years')::date
          end <= p_tag;
-$$;
-
-/** Geburtsdatum bekannt und der 18. Geburtstag liegt nach heute. */
-create function private.ist_minderjaehrig(p_person uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select coalesce((
-    select p.geburtsdatum is not null and not private.volljaehrig_am(p.geburtsdatum)
-    from public.personen p
-    where p.id = p_person), false);
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -326,7 +277,7 @@ create policy personen_lesen on public.personen
 grant select (
   id, person_id, nummer, beginn, ende, gekuendigt_am, kuendigung_grund,
   kuendigung_bestaetigt_am, kuendigung_bestaetigt_von, spielrecht, spielrecht_seit,
-  schluessel, pfand_erledigt_am, zahler_id, beitragsgemeinschaft_id,
+  schluessel, pfand_erledigt_am, beitragsgemeinschaft_id,
   ebusy_id, herkunft, importiert_am, angelegt_am, geaendert_am
 ) on public.mitgliedschaften to authenticated;
 

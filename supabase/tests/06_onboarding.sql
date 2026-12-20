@@ -2,7 +2,7 @@
 -- Onboarding (Spezifikation Paket 2, Abschnitt 5)
 --
 -- Pflichtpunkt aus Abschnitt 8: 7 (Onboarding). Jede Person schließt ihr
--- Onboarding selbst ab, auch Minderjährige.
+-- Onboarding selbst ab, auch ein Kind.
 --
 -- Übernommen aus alt/23_onboarding.sql (Stammdaten, Pflicht des Passworts,
 -- Meldung "Es fehlt noch: …") und alt/37_stammdaten.sql
@@ -40,21 +40,20 @@ end; $f$;
 
 create or replace function tests.test_onboarding_schritte()
 returns setof text language plpgsql as $f$
-declare a record; z record; k record;
+declare a record; k record;
 begin
   perform tests.texte();
   perform tests.merkmalsarten();
   select * into a from tests.person('Anna') limit 1;
-  select * into z from tests.person('Zahler') limit 1;
-  select * into k from tests.kind(z.person_id) limit 1;
+  select * into k from tests.kind() limit 1;
 
   return next is((select array_agg(schluessel) from private.onboarding_schritte(a.person_id)),
     array['passwort', 'stammdaten', 'rechtliches', 'notfallkontakt', 'mandat', 'einwilligungen', 'tennis', 'einstellungen'],
     'Die Schritte in ihrer Reihenfolge (Paket 4: mandat nach notfallkontakt, Paket 8: einstellungen am Ende)');
   return next is(private.onboarding_fehlt(a.person_id), array['passwort', 'stammdaten', 'rechtliches', 'mandat'],
     'Für Erwachsene sind Passwort, Stammdaten und Rechtliches Pflicht, mit Paket 4 auch das Mandat');
-  return next is(private.onboarding_fehlt(k.person_id), array['stammdaten', 'rechtliches'],
-    'Für Minderjährige ohne Zugang kein Passwort und kein Notfallkontakt');
+  return next is(private.onboarding_fehlt(k.person_id), array['stammdaten', 'rechtliches', 'mandat'],
+    'Ohne Zugang kein Passwort; der Notfallkontakt ist freiwillig, das Mandat Pflicht wie für alle Mitglieder');
   return next is((select count(*) from unnest(array[a.person_id, k.person_id]) p(id), private.onboarding_schritte(p.id) s
                    where s.schluessel = 'notfallkontakt' and not s.pflicht),
     2::bigint, 'Der Notfallkontakt ist für Erwachsene und Kinder ein freiwilliger Schritt (Entscheidung vom 19.12.2026)');
@@ -72,20 +71,20 @@ end; $f$;
 -- ---------------------------------------------------------------------------
 create or replace function tests.test_onboarding_abschliessen()
 returns setof text language plpgsql as $f$
-declare z record; k record; v_stamm jsonb; v_iban text := tests.iban(42);
+declare a record; k record; v_stamm jsonb; v_iban text := tests.iban(42);
 begin
   perform tests.texte();
   perform tests.glaeubiger();
-  select * into z from tests.person('Zahler') limit 1;
-  select * into k from tests.kind(z.person_id) limit 1;
-  perform tests.onboarding_offen(z.person_id);
+  select * into a from tests.person('Anna') limit 1;
+  select * into k from tests.kind() limit 1;
+  perform tests.onboarding_offen(a.person_id);
   perform tests.onboarding_offen(k.person_id);
-  perform tests.passwort(z.auth_id);
+  perform tests.passwort(a.auth_id);
   v_stamm := jsonb_build_object('geschlecht', 'divers', 'strasse', 'Weg 3', 'plz', '77777', 'ort', 'Musterstadt',
                                 'mobil', '0170 3');
 
   perform set_config('role', 'postgres', true);
-  perform tests.act_as(z.auth_id);
+  perform tests.act_as(a.auth_id);
   return next throws_ok($$ select public.onboarding_abschliessen() $$, '23514',
     'Es fehlt noch: Stammdaten, Zustimmung zu den Rechtstexten, SEPA-Mandat.', 'Ohne Pflichtschritte kein Abschluss');
   begin
@@ -101,27 +100,27 @@ begin
     '22023', 'Bitte noch angeben: Straße.', 'Stammdaten mit Lücke werden abgewiesen');
   perform public.onboarding_stammdaten_speichern(v_stamm);
   perform public.rechtstexte_zustimmen(array['t_satzung', 't_datenschutz']);
-  -- Paket 4: Wer zahlt, braucht ein Mandat.
-  perform public.mandat_erteilen(v_iban, null, true);
-  return next is((public.mein_onboarding() ->> 'person_id')::uuid, z.person_id, 'mein_onboarding zeigt die eigene Person');
+  -- Paket 4: Ein Mitglied braucht ein Mandat.
+  perform public.mandat_erteilen(v_iban, 'Anna Tester', true);
+  return next is((public.mein_onboarding() ->> 'person_id')::uuid, a.person_id, 'mein_onboarding zeigt die eigene Person');
   return next ok(not public.mein_onboarding() ? 'personen', 'und keine Liste weiterer Personen');
   return next ok(public.onboarding_abschliessen() is not null, 'Mit allen Pflichtschritten ist es abgeschlossen');
   return next is((public.ich() ->> 'onboarding_offen')::boolean, false, 'ich() meldet kein offenes Onboarding');
   perform set_config('role', 'postgres', true);
 
   return next is((select onboarding_abgeschlossen_am from public.personen where id = k.person_id), null,
-    'Das Onboarding der Person, für die sie zahlt, bleibt offen');
+    'Das Onboarding anderer Personen bleibt offen');
 end; $f$;
 
-/** Minderjährige mit Zugang schließen ihr Onboarding selbst ab, wie alle; der Notfallkontakt ist freiwillig. */
-create or replace function tests.test_onboarding_minderjaehrig()
+/** Wer Zugang hat, schließt sein Onboarding selbst ab, auch ein Kind: der Notfallkontakt freiwillig, das eigene Mandat Pflicht. */
+create or replace function tests.test_onboarding_kind_selbst()
 returns setof text language plpgsql as $f$
-declare z record; k record; k2 record; v_stamm jsonb;
+declare k record; k2 record; v_stamm jsonb; v_iban text := tests.iban(43);
 begin
   perform tests.texte();
-  select * into z from tests.person('Zahler') limit 1;
-  select * into k from tests.kind(z.person_id, true) limit 1;
-  select * into k2 from tests.kind(z.person_id, true) limit 1;
+  perform tests.glaeubiger();
+  select * into k from tests.kind(true) limit 1;
+  select * into k2 from tests.kind(true) limit 1;
   perform tests.onboarding_offen(k.person_id);
   perform tests.passwort(k.auth_id);
   v_stamm := jsonb_build_object('geschlecht', 'maennlich', 'strasse', 'Weg 3', 'plz', '77777', 'ort', 'Musterstadt',
@@ -133,8 +132,12 @@ begin
   return next ok(not public.mein_onboarding() ? 'minderjaehrig', 'ohne Kennzeichen für das Alter');
   perform public.onboarding_stammdaten_speichern(v_stamm);
   perform public.rechtstexte_zustimmen(array['t_satzung', 't_datenschutz']);
-  return next ok(public.onboarding_abschliessen() is not null,
-    'Auch ohne Notfallkontakt schließt sie selbst ab, wie alle anderen');
+  return next throws_ok($$ select public.onboarding_abschliessen() $$, '23514',
+    'Es fehlt noch: SEPA-Mandat.', 'Ohne Notfallkontakt, aber nicht ohne eigenes Mandat');
+  return next throws_ok(format('select public.mandat_erteilen(%L, null, true)', v_iban), '22023',
+    'Bitte den Kontoinhaber angeben.', 'Auch ein Kind gibt den Kontoinhaber selbst an, ohne Vorschlag');
+  perform public.mandat_erteilen(v_iban, 'Erika Kontoinhaberin', true);
+  return next ok(public.onboarding_abschliessen() is not null, 'Mit Mandat schließt sie selbst ab, wie alle anderen');
   return next is((public.ich() ->> 'onboarding_offen')::boolean, false, 'ich() meldet kein offenes Onboarding');
   perform set_config('role', 'postgres', true);
 

@@ -240,9 +240,6 @@ struct KontoBlattInhalt: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            if let auch = KontoLogik.zahltFuerText(alles) {
-                Text(auch).font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
-            }
             if let text = Mandatregeln.laufendeEinzuegeText(alles, vorWechsel: false) { HinweisKasten(text: text) }
             bankSatz
         }
@@ -280,34 +277,25 @@ private struct MandatFormular: View {
     let zu: () -> Void
     let gespeichert: (String) -> Void
 
-    @State private var kontoinhaber: String
+    /// Pflicht fuer jede Person und leer, ohne Vorschlag; ohne Namen bleibt der Knopf gesperrt.
+    @State private var kontoinhaber = ""
     @State private var iban = ""
     @State private var bestaetigt = false
     @State private var fehler: String?
     @State private var laeuft = false
 
-    init(titel: String, vorschau: MandatVorschau, hinweise: [String], daten: Kontodaten, zu: @escaping () -> Void, gespeichert: @escaping (String) -> Void) {
-        self.titel = titel
-        self.vorschau = vorschau
-        self.hinweise = hinweise
-        self.daten = daten
-        self.zu = zu
-        self.gespeichert = gespeichert
-        _kontoinhaber = State(initialValue: vorschau.inhaber)
-    }
-
     private func leer(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         FormBlatt(
-            titel: titel, geaendert: !leer(iban) || bestaetigt, laeuft: laeuft,
+            titel: titel, geaendert: !leer(iban) || !leer(kontoinhaber) || bestaetigt, laeuft: laeuft,
             speichern: absenden, speichernLabel: titel,
             speichernGesperrt: leer(iban) || leer(kontoinhaber) || !bestaetigt, zu: zu
         ) {
             if let fehler { FormMeldung(text: fehler) }
             ForEach(hinweise, id: \.self) { HinweisKasten(text: $0) }
             MandatFelder(
-                mandatstext: OnboardingLogik.mandatstext(vorschau) ?? "", volljaehrig: vorschau.volljaehrig,
+                mandatstext: OnboardingLogik.mandatstext(vorschau) ?? "",
                 kontoinhaber: $kontoinhaber, iban: $iban, bestaetigt: $bestaetigt
             )
         }
@@ -436,11 +424,16 @@ struct FormFeld: View {
     var geheim = false
     /// Was VoiceOver und UI-Tests als Namen des Felds hoeren, wenn es vom Etikett abweicht.
     var bedienName: String?
+    /// Ein Satz direkt unter dem Feld.
+    var hinweis: String?
+    /// Autokorrektur aus, auch ohne inhaltsTyp.
+    var ohneAutokorrektur = false
 
     var body: some View {
         RahmenFeld(
             label: label, text: $text, platzhalter: platzhalter, geheim: geheim, fehler: fehler,
-            inhaltsTyp: inhaltsTyp, tastatur: tastatur, gross: gross, bedienName: bedienName
+            inhaltsTyp: inhaltsTyp, tastatur: tastatur, gross: gross, bedienName: bedienName, hinweis: hinweis,
+            ohneAutokorrektur: ohneAutokorrektur
         )
     }
 }

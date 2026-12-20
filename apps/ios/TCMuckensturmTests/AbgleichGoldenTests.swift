@@ -57,26 +57,14 @@ final class AbgleichGoldenTests: XCTestCase {
         return Leser.parse(String(decoding: try JSONSerialization.data(withJSONObject: objekt), as: UTF8.self))
     }
 
-    private func zahler(_ input: [String: Any]) throws -> BeitragsZahler? {
-        Abrechnung.meinBeitragLesen(try wert(["zahler": input["zahler"] ?? NSNull()])).zahler
-    }
-
     func testMandatHinweis() throws {
         for f in try faelle("mandatHinweis") {
-            let ich = try XCTUnwrap(f.input["ich"] as? [String: Any], f.name)
             let mandat = try (f.input["mandat"] as? [String: Any]).map { m in
                 let stand = m["stand"] as? String
-                return Abrechnung.meinMandatLesen(try wert([
-                    "braucht_mandat": m["braucht_mandat"] ?? false,
-                    "mandat": stand.map { ["stand": $0] as Any } ?? NSNull(),
-                ]))
+                return Abrechnung.meinMandatLesen(try wert(["mandat": stand.map { ["stand": $0] as Any } ?? NSNull()]))
             }
             let h = Mandatregeln.mandatHinweis(
-                ichId: try XCTUnwrap(ich["id"] as? String, f.name),
-                minderjaehrig: ich["minderjaehrig"] as? Bool ?? false,
-                andere: f.input["andere"] as? Bool ?? false,
                 mandat: mandat,
-                zahler: try zahler(f.input),
                 staende: (f.input["forderungen"] as? [[String: Any]] ?? []).compactMap { $0["stand"] as? String },
                 getraenkeLaufendCents: f.input["getraenkeLaufendCents"] as? Int ?? 0
             )
@@ -101,12 +89,6 @@ final class AbgleichGoldenTests: XCTestCase {
             let m = Abrechnung.meinMandatLesen(try wert(f.input["mein_mandat"]))
             let text = Mandatregeln.laufendeEinzuegeText(m, vorWechsel: f.input["vorWechsel"] as? Bool ?? false)
             XCTAssertEqual(text, f.output as? String, f.name)
-        }
-    }
-
-    func testZahlerWechselText() throws {
-        for f in try faelle("zahlerWechselText") {
-            XCTAssertEqual(Mandatregeln.zahlerWechselText(try zahler(f.input)), f.output as? String, f.name)
         }
     }
 }

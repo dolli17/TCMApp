@@ -197,11 +197,10 @@ end; $f$;
 
 create or replace function tests.test_rechtstexte_zustimmen()
 returns setof text language plpgsql as $f$
-declare e record; k record; f record;
+declare k record; f record;
 begin
   perform tests.texte();
-  select * into e from tests.person('Elternteil') limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
+  select * into k from tests.kind(true) limit 1;
   select * into f from tests.person('Fremd') limit 1;
 
   -- Jede Person stimmt für sich zu, auch ein Kind mit Zugang.
@@ -212,15 +211,6 @@ begin
   return next is(
     (select array_agg(distinct erteilt_von) from public.zustimmungen where person_id = k.person_id),
     array[k.person_id], 'Ein Kind stimmt selbst zu, erteilt_von ist die Person');
-
-  -- Wer für das Kind zahlt, stimmt nur für sich zu.
-  perform tests.act_as(e.auth_id);
-  perform public.rechtstexte_zustimmen(array['t_satzung']);
-  perform set_config('role', 'postgres', true);
-  return next is((select count(*)::integer from public.zustimmungen where person_id = e.person_id), 1,
-    'Die Zustimmung des Elternteils steht an ihm');
-  return next is((select count(*)::integer from public.zustimmungen where person_id = k.person_id), 2,
-    'beim Kind ändert sich nichts');
 
   perform tests.act_as(f.auth_id);
   return next throws_ok($$ select public.rechtstexte_zustimmen(array['gibt_es_nicht']) $$, '22023', null,
@@ -263,11 +253,10 @@ end; $f$;
 /** Pflichtpunkt 14, seit TCM-128: Ein Kind mit Zugang setzt seine Einwilligung selbst. */
 create or replace function tests.test_merkmal_einwilligung_kind()
 returns setof text language plpgsql as $f$
-declare e record; k record;
+declare k record;
 begin
   perform tests.merkmalsarten();
-  select * into e from tests.person('Elternteil') limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
+  select * into k from tests.kind(true) limit 1;
 
   perform set_config('role', 'postgres', true);
 
@@ -505,12 +494,11 @@ end; $f$;
 /** alt/04 test_mitglied_darf_einwilligung_selbst_setzen (Widerruf). */
 create or replace function tests.test_einwilligung_widerrufen()
 returns setof text language plpgsql as $f$
-declare a record; e record; k record;
+declare a record; k record;
 begin
   perform tests.merkmalsarten();
   select * into a from tests.person('Anna') limit 1;
-  select * into e from tests.person('Elternteil') limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
+  select * into k from tests.kind(true) limit 1;
 
   perform tests.act_as(a.auth_id);
   perform public.merkmal_setzen('t_foto');

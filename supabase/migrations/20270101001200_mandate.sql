@@ -11,12 +11,13 @@
 --                  sepa_mandates)
 --   Hilfen         iban_gueltig, iban_verschluesseln, iban_entschluesseln,
 --                  iban_fingerabdruck, mandatstext, gueltiges_mandat,
---                  braucht_mandat, forderung_anlegen, forderung_zahler,
---                  forderung_einziehbar
---   Konto          mandat_vorschau, mandat_erteilen, mein_mandat,
---                  zahlen_beenden
+--                  braucht_mandat, forderung_anlegen, forderung_einziehbar
+--   Konto          mandat_vorschau, mandat_erteilen, mein_mandat
 --   Verwaltung     mandat_erfassen, mandat_widerrufen, mandat_sperren,
---                  mandat_entsperren, zahler_setzen
+--                  mandat_entsperren
+--
+-- Jede Person zahlt selbst: Mandat, Forderung und Lastschrift hängen an der
+-- Person der Forderung.
 --
 -- Die IBAN liegt verschlüsselt in bankverbindungen (pgp_sym_encrypt mit dem
 -- Vault-Secret iban_schluessel), daneben ein HMAC als Fingerabdruck, um
@@ -100,7 +101,7 @@ insert into public.einstellungen (schluessel, wert, art, bezeichnung, beschreibu
    'Tage zwischen Ankündigung und Abbuchung',
    'So viele Tage liegen mindestens zwischen der Vorabankündigung und dem Einzugstag.'),
   ('einzug.mindestbetrag_cent', '500'::jsonb, 'ganzzahl',
-   'Mindestbetrag je Zahler in Cent',
+   'Mindestbetrag je Person in Cent',
    'Darunter wartet der Betrag auf den nächsten Einzug.'),
   ('einzug.eingezogen_nach_tagen', '5'::jsonb, 'ganzzahl',
    'Eingezogen nach Bankarbeitstagen',
@@ -149,7 +150,7 @@ create table public.bankverbindungen (
   angelegt_von        uuid references public.personen (id) on delete set null,
   constraint bankverbindungen_iban_paarweise check ((iban_verschluesselt is null) = (iban_fingerabdruck is null)),
   constraint bankverbindungen_iban_ende_format check (iban_ende is null or iban_ende ~ '^[A-Z0-9]{4}$'),
-  constraint bankverbindungen_inhaber_laenge check (inhaber is null or (btrim(inhaber) <> '' and char_length(inhaber) <= 70)),
+  constraint bankverbindungen_inhaber_laenge check (inhaber is null or (inhaber ~ '[A-Za-z0-9\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f]' and char_length(inhaber) <= 70)),
   constraint bankverbindungen_bank_name_laenge check (char_length(bank_name) <= 100),
   -- Für den zusammengesetzten Fremdschlüssel aus mandate: Mandat und
   -- Bankverbindung gehören derselben Person.
@@ -583,29 +584,9 @@ as $$
 $$;
 
 /**
- * Wer eine Forderung zahlt (Spezifikation 3): der Zahler ihrer
- * Mitgliedschaft; ohne Mitgliedschaft private.zahler_von(person_id); sonst
- * die Person selbst. Gebraucht beim Anlegen einer Lastschrift; danach gilt
- * der Zahler der Lastschrift.
- */
-create function private.forderung_zahler(p_id uuid)
-returns uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select case when f.mitgliedschaft_id is not null
-              then coalesce((select m.zahler_id from public.mitgliedschaften m where m.id = f.mitgliedschaft_id),
-                            f.person_id)
-              else private.zahler_von(f.person_id) end
-  from public.forderungen f where f.id = p_id;
-$$;
-
-/**
  * Braucht die Person ein Mandat? Sie hat eine laufende oder künftige
- * Mitgliedschaft ohne Zahler, oder sie zahlt für eine solche, oder sie hat
- * einziehbare Forderungen als Zahler.
+ * Mitgliedschaft oder eigene einziehbare Forderungen. Jede Person zahlt über
+ * ihr eigenes Mandat, das Konto darf auch jemand anderem gehören.
  */
 create function private.braucht_mandat(p_person uuid)
 returns boolean
@@ -614,21 +595,12 @@ stable
 security definer
 set search_path = ''
 as $$
-  -- Eine minderjährige Person braucht nie selbst ein Mandat; ohne Zahler
-  -- warten ihre Forderungen (Entscheidung Lucas zu PR #220, Frage 6).
-  select not private.ist_minderjaehrig(p_person) and (
-         exists (select 1 from public.mitgliedschaften m
-                  where m.person_id = p_person and m.zahler_id is null
-                    and (m.ende is null or m.ende >= private.heute()))
-      or exists (select 1 from public.mitgliedschaften m
-                  where m.zahler_id = p_person
+  select exists (select 1 from public.mitgliedschaften m
+                  where m.person_id = p_person
                     and (m.ende is null or m.ende >= private.heute()))
       or exists (select 1 from public.forderungen f
-                  where f.storniert_am is null
-                    and (f.person_id = p_person
-                         or f.person_id in (select m.person_id from public.mitgliedschaften m where m.zahler_id = p_person))
-                    and private.forderung_zahler(f.id) = p_person
-                    and private.forderung_einziehbar(f.id)));
+                  where f.person_id = p_person and f.storniert_am is null
+                    and private.forderung_einziehbar(f.id));
 $$;
 
 /**
@@ -705,6 +677,10 @@ $$;
  * Prüft die Eingaben von 4.3 ab Schritt 3 und legt Bankverbindung und Mandat
  * an (Schritte 6 bis 9). Mit p_online ein online erteiltes Mandat mit Text
  * und bestätigtem Inhaber, sonst eines auf Papier.
+ *
+ * Der Kontoinhaber ist für jede Person Pflicht und wird nie aus ihrem Namen
+ * ergänzt: Das Konto kann auch jemand anderem gehören (Entscheidung Lucas,
+ * 19.12.2026).
  */
 create function private.mandat_anlegen(
   p_person     uuid,
@@ -720,7 +696,9 @@ set search_path = ''
 as $$
 declare
   v_iban    text := private.iban_normalisieren(p_iban);
-  v_inhaber text := nullif(btrim(coalesce(p_inhaber, '')), '');
+  -- Jeder Leerraum zählt wie ein Leerzeichen: auch Tabulator, Zeilenumbruch,
+  -- geschütztes und unsichtbares Leerzeichen.
+  v_inhaber text := nullif(btrim(regexp_replace(coalesce(p_inhaber, ''), '[[:space:]\u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+', ' ', 'g')), '');
   v_fp      bytea;
   v_konto   uuid;
   v_alt     uuid;
@@ -740,7 +718,16 @@ begin
   end if;
 
   -- 5.
-  v_inhaber := coalesce(v_inhaber, private.person_name(p_person));
+  if v_inhaber is null then
+    raise exception 'Bitte den Kontoinhaber angeben.' using errcode = 'invalid_parameter_value';
+  end if;
+  -- Die Bankdatei kennt nur lateinische Buchstaben, Ziffern und wenige Zeichen
+  -- (sepaText in packages/core): Ohne einen davon stünde dort kein Name, auch
+  -- nicht bei unsichtbaren Zeichen. Wie im Constraint der Bankverbindung.
+  if v_inhaber !~ '[A-Za-z0-9\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f]' then
+    raise exception 'Bitte den Kontoinhaber in lateinischer Umschrift angeben, so wie er bei der Bank steht.'
+      using errcode = 'invalid_parameter_value';
+  end if;
   if char_length(v_inhaber) > 70 then
     raise exception 'Der Kontoinhaber darf höchstens 70 Zeichen lang sein.' using errcode = 'invalid_parameter_value';
   end if;
@@ -796,9 +783,10 @@ $$;
 -- ---------------------------------------------------------------------------
 
 /**
- * Was die handelnde Person vor dem Erteilen sieht: Mandatstext, Gläubiger,
- * Vorschlag für den Kontoinhaber und ob es möglich ist (Gläubigerdaten
- * vorhanden). Die Referenz steht erst im erteilten Mandat.
+ * Was die handelnde Person vor dem Erteilen sieht: Mandatstext, Gläubiger
+ * und ob es möglich ist (Gläubigerdaten vorhanden). Die Referenz steht erst
+ * im erteilten Mandat. Einen Kontoinhaber schlägt sie nicht vor: Ihn trägt
+ * jede Person selbst ein.
  */
 create function public.mandat_vorschau()
 returns jsonb
@@ -820,16 +808,13 @@ begin
     'moeglich', private.glaeubiger_vollstaendig(),
     'glaeubiger_name', v_name,
     'glaeubiger_id', v_gid,
-    'inhaber', private.person_name(v_ich),
-    'volljaehrig', (select private.volljaehrig_am(p.geburtsdatum) from public.personen p where p.id = v_ich),
     'mandatstext', case when private.glaeubiger_vollstaendig() then private.mandatstext(v_name, v_gid, null) end);
 end;
 $$;
 
 /**
  * Die handelnde Person erteilt ein Mandat für sich (4.3). Ersetzt ein
- * bestehendes und damit die Bankverbindung. Hat die Person einen Zahler,
- * zahlt sie danach selbst.
+ * bestehendes und damit die Bankverbindung. Der Kontoinhaber ist Pflicht.
  */
 create function public.mandat_erteilen(p_iban text, p_inhaber text, p_zustimmung boolean)
 returns uuid
@@ -838,17 +823,10 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_ich    uuid := private.handelnde_person();
-  v_id     uuid;
-  v_zahler uuid;
+  v_ich uuid := private.handelnde_person();
 begin
   if v_ich is null then
     raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
-  end if;
-
-  -- 1.
-  if not coalesce((select private.volljaehrig_am(p.geburtsdatum) from public.personen p where p.id = v_ich), false) then
-    raise exception 'Ein Mandat erteilen Erwachsene. Für Kinder zahlt der Elternteil.' using errcode = 'check_violation';
   end if;
 
   -- 2.
@@ -864,27 +842,13 @@ begin
   end if;
 
   -- 3. bis 9.
-  v_id := private.mandat_anlegen(v_ich, p_iban, p_inhaber, private.heute(), true);
-
-  -- 10. Ein eigenes Mandat beendet den Zahler.
-  for v_zahler in
-    select distinct m.zahler_id from public.mitgliedschaften m
-    where m.person_id = v_ich and m.zahler_id is not null
-  loop
-    perform private.benachrichtigen(v_zahler, v_ich, 'zahlt_selbst',
-      format('%s zahlt jetzt selbst', private.person_name(v_ich)),
-      format('%s hat ein eigenes SEPA-Mandat erteilt und zahlt ab jetzt selbst. Was dir schon angekündigt ist, ziehen wir noch von deinem Konto ein.',
-             private.person_name(v_ich)));
-  end loop;
-  update public.mitgliedschaften set zahler_id = null where person_id = v_ich and zahler_id is not null;
-
-  return v_id;
+  return private.mandat_anlegen(v_ich, p_iban, p_inhaber, private.heute(), true);
 end;
 $$;
 
 /**
  * Das Mandat der handelnden Person (das aktive oder gesperrte, sonst das
- * jüngste), ob sie eines braucht, und für wen sie zahlt. Ohne Sperrgrund.
+ * jüngste) und ob sie eines braucht. Ohne Sperrgrund.
  */
 create function public.mein_mandat()
 returns jsonb
@@ -910,53 +874,7 @@ begin
       where m.person_id = v_ich
       order by m.stand in ('aktiv', 'gesperrt') desc, m.angelegt_am desc
       limit 1),
-    'braucht_mandat', private.braucht_mandat(v_ich),
-    'zahlt_fuer', coalesce((
-      select jsonb_agg(jsonb_build_object('id', p.id, 'vorname', p.vorname, 'nachname', p.nachname)
-                       order by lower(p.nachname), lower(p.vorname))
-      from public.personen p
-      where p.geloescht_am is null
-        and exists (select 1 from public.mitgliedschaften m
-                     where m.person_id = p.id and m.zahler_id = v_ich
-                       and (m.ende is null or m.ende >= private.heute()))), '[]'::jsonb));
-end;
-$$;
-
-/**
- * Der Zahler beendet das Zahlen für eine volljährige Person (4.5). Der Zahler
- * an allen Mitgliedschaften der Person wird leer; sie wird gebeten, ein
- * eigenes Mandat zu hinterlegen. Was schon in einer Lastschrift steckt, wird
- * noch beim bisherigen Zahler eingezogen (der Zahler steht an der
- * Lastschrift).
- */
-create function public.zahlen_beenden(p_person uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_ich uuid := private.handelnde_person();
-  v_p   public.personen;
-begin
-  if v_ich is null then
-    raise exception 'Bitte melde dich an.' using errcode = 'insufficient_privilege';
-  end if;
-
-  if not exists (select 1 from public.mitgliedschaften m where m.person_id = p_person and m.zahler_id = v_ich) then
-    raise exception 'Für diese Person zahlst du nicht.' using errcode = 'insufficient_privilege';
-  end if;
-
-  select * into v_p from public.personen where id = p_person for update;
-  if not private.volljaehrig_am(v_p.geburtsdatum) then
-    raise exception 'Das Zahlen kannst du beenden, wenn % 18 ist.', v_p.vorname using errcode = 'check_violation';
-  end if;
-
-  update public.mitgliedschaften set zahler_id = null where person_id = p_person and zahler_id is not null;
-
-  perform private.benachrichtigen(p_person, p_person, 'zahlen_beendet', 'Bitte eigenes SEPA-Mandat hinterlegen',
-    format('%s zahlt deine Beiträge nicht mehr. Bitte hinterlege in deinem Konto ein eigenes SEPA-Mandat. Bis dahin warten deine offenen Forderungen.',
-           private.person_name(v_ich)));
+    'braucht_mandat', private.braucht_mandat(v_ich));
 end;
 $$;
 
@@ -964,7 +882,7 @@ $$;
 -- 4.4 RPCs der Verwaltung
 -- ---------------------------------------------------------------------------
 
-/** Ein Mandat auf Papier erfassen, auch für eine Person ohne Zugang (4.3 ab Schritt 3, ohne Schritt 10). */
+/** Ein Mandat auf Papier erfassen, auch für eine Person ohne Zugang (4.3 ab Schritt 3). */
 create function public.mandat_erfassen(p_person uuid, p_iban text, p_inhaber text, p_erteilt_am date)
 returns uuid
 language plpgsql
@@ -1093,48 +1011,9 @@ begin
 end;
 $$;
 
-/** Setzt oder leert den Zahler einer Mitgliedschaft. Der Zahler ist volljährig und nicht die Person selbst. */
-create function public.zahler_setzen(p_mitgliedschaft uuid, p_zahler uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
-declare
-  v_m public.mitgliedschaften;
-  v_z public.personen;
-begin
-  perform private.pruefe_volle_rechte();
-
-  select * into v_m from public.mitgliedschaften where id = p_mitgliedschaft for update;
-  if not found then
-    raise exception 'Diese Mitgliedschaft gibt es nicht.' using errcode = 'no_data_found';
-  end if;
-
-  if p_zahler is not null then
-    select * into v_z from public.personen where id = p_zahler;
-    if not found or v_z.geloescht_am is not null then
-      raise exception 'Diese Person gibt es nicht.' using errcode = 'no_data_found';
-    end if;
-    if p_zahler = v_m.person_id then
-      raise exception 'Wer selbst zahlt, braucht keinen Zahler.' using errcode = 'check_violation';
-    end if;
-    if not private.volljaehrig_am(v_z.geburtsdatum) then
-      raise exception 'Der Zahler muss volljährig sein.' using errcode = 'check_violation';
-    end if;
-  elsif v_m.zahler_id is not null and private.ist_minderjaehrig(v_m.person_id) then
-    -- Entscheidung Lucas zu PR #220, Frage 6: ersetzen ja, leeren nein.
-    raise exception 'Für eine minderjährige Person muss jemand zahlen. Der Zahler lässt sich nur ersetzen.'
-      using errcode = 'check_violation';
-  end if;
-
-  update public.mitgliedschaften set zahler_id = p_zahler where id = v_m.id;
-end;
-$$;
-
 -- ---------------------------------------------------------------------------
 -- Sichtbarkeit (Spezifikation 2): Lesen nur mit vollen Rechten, ohne IBAN
--- und Fingerabdruck. Personen und Zahler lesen über die RPCs.
+-- und Fingerabdruck. Die Person liest ihr Mandat über die RPCs.
 -- ---------------------------------------------------------------------------
 grant select (id, person_id, iban_ende, inhaber, bank_name, aktiv, angelegt_am, angelegt_von)
   on public.bankverbindungen to authenticated;
@@ -1155,12 +1034,10 @@ revoke all on sequence private.mandatsreferenz_folge from public, anon, authenti
 revoke execute on function public.mandat_vorschau() from public, anon, authenticated;
 revoke execute on function public.mandat_erteilen(text, text, boolean) from public, anon, authenticated;
 revoke execute on function public.mein_mandat() from public, anon, authenticated;
-revoke execute on function public.zahlen_beenden(uuid) from public, anon, authenticated;
 revoke execute on function public.mandat_erfassen(uuid, text, text, date) from public, anon, authenticated;
 revoke execute on function public.mandat_widerrufen(uuid, date) from public, anon, authenticated;
 revoke execute on function public.mandat_sperren(uuid, text) from public, anon, authenticated;
 revoke execute on function public.mandat_entsperren(uuid) from public, anon, authenticated;
-revoke execute on function public.zahler_setzen(uuid, uuid) from public, anon, authenticated;
 
 -- Was Policies aufrufen (Pakete 1 und 3, unverändert).
 grant execute on function private.heute() to authenticated;
@@ -1168,15 +1045,11 @@ grant execute on function private.handelnde_person() to authenticated;
 grant execute on function private.ist_mitglied(uuid) to authenticated;
 grant execute on function private.hat_volle_rechte() to authenticated;
 grant execute on function private.ist_theke() to authenticated;
-grant execute on function private.sieht_abrechnung_von(uuid) to authenticated;
-grant execute on function private.sieht_abrechnung_der_mitgliedschaft(uuid) to authenticated;
 
 grant execute on function public.mandat_vorschau() to authenticated;
 grant execute on function public.mandat_erteilen(text, text, boolean) to authenticated;
 grant execute on function public.mein_mandat() to authenticated;
-grant execute on function public.zahlen_beenden(uuid) to authenticated;
 grant execute on function public.mandat_erfassen(uuid, text, text, date) to authenticated;
 grant execute on function public.mandat_widerrufen(uuid, date) to authenticated;
 grant execute on function public.mandat_sperren(uuid, text) to authenticated;
 grant execute on function public.mandat_entsperren(uuid) to authenticated;
-grant execute on function public.zahler_setzen(uuid, uuid) to authenticated;

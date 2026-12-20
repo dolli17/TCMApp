@@ -176,7 +176,7 @@ class OnboardingLogikTest {
      */
     @Test
     fun mandatEinrichtbarUndSatz() {
-        val m = MandatVorschau(true, "TC", "DE98", "Eva", true, "aus der Datenbank")
+        val m = MandatVorschau(true, "TC", "DE98", "aus der Datenbank")
         assertEquals("aus der Datenbank", OnboardingLogik.mandatstext(m))
         assertTrue(OnboardingLogik.mandatEinrichtbar(m))
         assertFalse(OnboardingLogik.mandatEinrichtbar(m.copy(moeglich = false)))

@@ -9,17 +9,11 @@ import XCTest
  * apps/android und mandat-konto.spec.ts im Web.
  */
 final class MandatBildschirmTests: BildschirmTestfall {
-    /// Noah aus Antworten/ich.json.
-    private let noah = "e2e00000-0000-4000-8000-000000000002"
-
-    /// Noah ist angemeldet und zahlt selbst.
+    /// Noah ist angemeldet; jede Person zahlt selbst (TCM-129).
     @MainActor
     private func sitzung(_ a: Attrappe, mandat: String) async -> Sitzung {
         a.setze("mein_mandat", json: mandat)
-        a.setze("mein_beitrag", json: Beispiel.objekt("mein_beitrag") { o in
-            o["zahler"] = ["person_id": self.noah, "vorname": "Noah", "nachname": "Brandt", "selbst": true, "hat_mandat": false]
-        })
-        a.setze("mandat_vorschau", json: Beispiel.objekt("mandat_vorschau") { $0["inhaber"] = "Noah Brandt" })
+        a.setze("mandat_vorschau", json: Beispiel.roh("mandat_vorschau")!)
         let s = a.sitzung()
         await s.ladeIch()
         return s
@@ -107,33 +101,46 @@ final class MandatBildschirmTests: BildschirmTestfall {
         ]) { konto(s, pfad: [.blatt(.bank), .blatt(.mandat)]) }
     }
 
-    /// Wer bisher zahlt, steht vor dem Speichern da.
-    func testHinweisAufBisherigenZahler() async throws {
+    /// Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer, ohne Vorschlag (Entscheidung
+    /// Lucas, 19.12.2026): darunter der Hinweis. Mit IBAN und Zustimmung, aber ohne Namen bleibt
+    /// der Knopf gesperrt und nichts geht an mandat_erteilen; mit Namen geht er.
+    func testKontoinhaberOhneVorschlag() async throws {
         let a = Attrappe()
-        let s = await sitzung(a, mandat: Beispiel.objekt("mein_mandat-ohne") { $0["braucht_mandat"] = false })
-        a.setze("mein_beitrag", json: Beispiel.objekt("mein_beitrag") { o in
-            o["zahler"] = ["person_id": "z", "vorname": "Paul", "nachname": "Zahler", "selbst": false, "hat_mandat": true]
-        })
-        await pruefe("mandat-zahler-wechsel", schemata: [.hell], erwartet: ["Paul Zahler zahlt bisher für dich."], nicht: [KontoLogik.mandatErsetzt]) {
-            konto(s, pfad: [.blatt(.mandat)])
-        }
+        let s = await sitzung(a, mandat: try Beispiel.beispiel("mein_mandat-ohne"))
+        let zustimmung = "Ich erteile dieses Mandat. Als Kontoinhaber oder mit dessen Einverständnis."
+        await pruefe(
+            "mandat-kontoinhaber", schemata: [.hell], erwartet: ["Kontoinhaber", Mandatregeln.inhaberHinweis, "IBAN"],
+            nicht: ["Noah Brandt"], danach: { b in
+                @MainActor func knopf() -> Buehne.Knoten? { b.knoten().last { $0.label == Mandatregeln.hinzufuegen && $0.merkmale.contains(.button) } }
+                XCTAssertTrue(b.tippeText("DE89370400440532013000", platzhalter: "DE…"), "IBAN-Feld")
+                await b.rolle()
+                XCTAssertTrue(b.tippe(zustimmung), "Zustimmung")
+                let zugestimmt = await b.warte { b.knoten().contains { $0.label == zustimmung && $0.merkmale.contains(.selected) } }
+                XCTAssertTrue(zugestimmt, "Zustimmung gesetzt")
+                XCTAssertNotNil(knopf())
+                XCTAssertTrue(knopf()?.merkmale.contains(.notEnabled) ?? false, "Ohne Kontoinhaber nicht abschickbar")
+                b.tippe(Mandatregeln.hinzufuegen)
+                await b.atme(0.3)
+                XCTAssertTrue(a.aufrufe("mandat_erteilen").isEmpty, "Ohne Kontoinhaber kein RPC")
+                // Gegenprobe: mit Namen ist der Knopf frei - es lag nur am Kontoinhaber.
+                XCTAssertTrue(b.tippeText("Eva Beispiel", platzhalter: "Kontoinhaber"), "Feld Kontoinhaber")
+                let frei = await b.warte { knopf().map { !$0.merkmale.contains(.notEnabled) } ?? false }
+                XCTAssertTrue(frei, "Mit Kontoinhaber, IBAN und Zustimmung abschickbar")
+            }
+        ) { konto(s, pfad: [.blatt(.mandat)]) }
+        XCTAssertTrue(a.aufrufe("mandat_erteilen").isEmpty)
     }
 
-    /// Unter 18 und gesperrt: ein Satz statt des Knopfs.
+    /// Gesperrt: ein Satz statt des Knopfs.
     func testOhneKnopf() async throws {
         let a = Attrappe()
-        var s = await sitzung(a, mandat: Beispiel.objekt("mein_mandat") { o in
+        let s = await sitzung(a, mandat: Beispiel.objekt("mein_mandat") { o in
             var m = o["mandat"] as! [String: Any]
             m["stand"] = "gesperrt"
             o["mandat"] = m
         })
         await pruefe("mandat-bank-gesperrt", schemata: [.hell], erwartet: [Mandatregeln.gesperrt], nicht: [Mandatregeln.wechseln, Mandatregeln.hinzufuegen]) {
             konto(s, pfad: [.blatt(.bank)])
-        }
-        s = await sitzung(a, mandat: try Beispiel.beispiel("mein_mandat-ohne"))
-        a.setze("mandat_vorschau", json: Beispiel.objekt("mandat_vorschau") { $0["volljaehrig"] = false })
-        await pruefe("mandat-unter-18", schemata: [.hell], erwartet: [Mandatregeln.ab18], nicht: ["IBAN"]) {
-            konto(s, pfad: [.blatt(.mandat)])
         }
     }
 }

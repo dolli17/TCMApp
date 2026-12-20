@@ -5,7 +5,6 @@
       "stand": null,
       "vorschau": {
         "moeglich": true,
-        "volljaehrig": true,
         "mandatstext": "SEPA-Lastschriftmandat …"
       }
     },
@@ -20,7 +19,6 @@
       "stand": "aktiv",
       "vorschau": {
         "moeglich": true,
-        "volljaehrig": true,
         "mandatstext": "SEPA-Lastschriftmandat …"
       }
     },
@@ -35,7 +33,6 @@
       "stand": "widerrufen",
       "vorschau": {
         "moeglich": true,
-        "volljaehrig": true,
         "mandatstext": "SEPA-Lastschriftmandat …"
       }
     },
@@ -50,7 +47,6 @@
       "stand": "erloschen",
       "vorschau": {
         "moeglich": true,
-        "volljaehrig": true,
         "mandatstext": "SEPA-Lastschriftmandat …"
       }
     },
@@ -65,7 +61,6 @@
       "stand": "gesperrt",
       "vorschau": {
         "moeglich": true,
-        "volljaehrig": true,
         "mandatstext": "SEPA-Lastschriftmandat …"
       }
     },
@@ -75,27 +70,11 @@
     }
   },
   {
-    "name": "minderjaehrig",
-    "input": {
-      "stand": null,
-      "vorschau": {
-        "moeglich": true,
-        "volljaehrig": false,
-        "mandatstext": "SEPA-Lastschriftmandat …"
-      }
-    },
-    "output": {
-      "knopf": null,
-      "text": "Ein Mandat erteilen Erwachsene. Für dich zahlt ein Elternteil."
-    }
-  },
-  {
     "name": "Glaeubigerdaten fehlen",
     "input": {
       "stand": null,
       "vorschau": {
         "moeglich": false,
-        "volljaehrig": true,
         "mandatstext": null
       }
     },
@@ -110,7 +89,6 @@
       "stand": "aktiv",
       "vorschau": {
         "moeglich": true,
-        "volljaehrig": true,
         "mandatstext": " "
       }
     },

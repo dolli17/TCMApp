@@ -16,14 +16,14 @@ export const PASSWORT = process.env.DEV_PASSWORD || "tcm-lokal-2026";
  *
  *   admin       Adam Admin, App Admin (volle Rechte)
  *   vorstand    Vera Vorstand, Vorstand (volle Rechte)
- *   platzwart   Paul Platzwart, Platzrechte; zahlt für Pia
+ *   platzwart   Paul Platzwart, Platzrechte
  *   mitglied    Anna Aufschlag, Mitglied ohne Rolle
  *   bernd       Bernd Block, gekündigt zum Jahresende, Rückläufer
  *   clara       Clara Cross, ohne Mandat
- *   eltern      Eva Elternteil, kein Mitglied, zahlt für Kai und Lina
- *   kind        Kai Elternteil, minderjährig, mit eigenem Zugang
+ *   eltern      Eva Elternteil, kein Mitglied, Kontoinhaberin der Mandate von Kai und Lina
+ *   kind        Kai Elternteil, ein Kind, mit eigenem Zugang und eigenem Mandat
  *   neu         Nora Neu, Onboarding offen
- *   kind_neu    Ida Elternteil, minderjährig, mit eigenem Zugang, Onboarding offen
+ *   kind_neu    Ida Elternteil, ein Kind, mit eigenem Zugang, Onboarding offen
  *   ausgetreten Otto Ausgetreten, Mitgliedschaft beendet, Zugang bleibt
  *   gesperrt    Gerd Gesperrt, vom Vorstand gesperrt
  *   widerruf    Wanda Widerruf, Mitglied, ihr Mandat ist widerrufen (IBAN-Ende 0015)
@@ -70,7 +70,7 @@ export const PERSON_ID = {
 
 /**
  * Der alte Name, für die Specs, die noch nicht umgezogen sind. Die Schlüssel
- * mia, max und kira gibt es nicht mehr (MITSPIELER, ZAHLERIN).
+ * mia, max und kira gibt es nicht mehr (MITSPIELER, EINZUG_PERSON).
  */
 export const MITGLIED_ID = PERSON_ID;
 
@@ -87,7 +87,7 @@ export function platzId(nr: number): string {
 export const MITSPIELER = { bernd: "Bernd Block", clara: "Clara Cross" };
 
 /** Eine Person mit Mandat auf Papier für die Kasse (Vera Vorstand). */
-export const ZAHLERIN = "Vera Vorstand";
+export const EINZUG_PERSON = "Vera Vorstand";
 
 export async function anmelden(page: Page, email: string) {
   await page.goto("/login");

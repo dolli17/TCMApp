@@ -58,13 +58,13 @@ begin
   return next is((select array_agg(bezeichnung order by schluessel) from public.einstellungen
                    where schluessel in ('arbeitsdienst.stundensatz_cent', 'buchung.gastgebuehr_cent',
                                         'einzug.mindestbetrag_cent', 'schluessel.pfand_cent')),
-    array['Stundensatz Arbeitsdienst', 'Gastgebühr', 'Mindestbetrag je Zahler', 'Schlüsselpfand'],
+    array['Stundensatz Arbeitsdienst', 'Gastgebühr', 'Mindestbetrag je Person', 'Schlüsselpfand'],
     'Die Bezeichnungen der Beträge nennen kein „in Cent“');
   return next is((select count(*)::integer from public.einstellungen where bezeichnung ilike '%cent%'), 0,
     'keine Bezeichnung nennt Cent');
 
   return next tests.setzen_wirft(a.auth_id, '{"einzug.mindestbetrag_cent": -1}',
-    E'Mindestbetrag je Zahler muss zwischen 0,00\u00a0€ und 10.000,00\u00a0€ liegen.', 'Grenzen eines Betrags in Euro');
+    E'Mindestbetrag je Person muss zwischen 0,00\u00a0€ und 10.000,00\u00a0€ liegen.', 'Grenzen eines Betrags in Euro');
   update public.einstellungen set maximum = null where schluessel = 'schluessel.pfand_cent';
   return next tests.setzen_wirft(a.auth_id, '{"schluessel.pfand_cent": -100}',
     E'Schlüsselpfand muss mindestens 0,00\u00a0€ sein.', 'auch nur mit Minimum');

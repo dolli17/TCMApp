@@ -156,7 +156,7 @@ export function mapPerson(p: EbusyPerson): MappedMember {
     hinweise.push(`Platzhalter-Adresse "${p.contact.email}" verworfen`);
   }
   if (!p.birthday) hinweise.push("kein Geburtsdatum");
-  // Eine Zahler-Beziehung gibt es nicht mehr: jedes Mitglied zahlt selbst. Wer
+  // Die App kennt kein Zahlen für andere: jedes Mitglied zahlt selbst. Wer
   // in eBuSy von jemand anderem bezahlt wurde (meist ein Kind), braucht ein
   // eigenes Konto mit der IBAN und dem Namen des Elternteils als Inhaber.
   if (p.paidByInfo?.id) {

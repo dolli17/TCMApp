@@ -3,9 +3,9 @@
  *
  * Portierung von packages/core/src/mandat.ts (TCM-123), wie
  * Kern/Mandatregeln.swift der iOS-App. Geprueft gegen mandatHinweis,
- * mandatAktion, laufendeEinzuegeText und zahlerWechselText in
- * packages/core/golden. Der Verein zieht per Lastschrift ein, ueberwiesen
- * wird nicht.
+ * mandatAktion und laufendeEinzuegeText in packages/core/golden. Der Verein
+ * zieht per Lastschrift ein, ueberwiesen wird nicht. Jede Person zahlt
+ * selbst, auch ein Kind (TCM-129).
  */
 
 package de.tcmuckensturm.kern
@@ -33,8 +33,13 @@ object Mandatregeln {
     /** Wie mandat_erteilen: ein gesperrtes Mandat ersetzt nur die Verwaltung. */
     const val GESPERRT = "Dein Mandat ist gesperrt. Bitte wende dich an den Vorstand."
 
-    /** Wie mandat_erteilen: erst ab 18. */
-    const val AB_18 = "Ein Mandat erteilen Erwachsene. Für dich zahlt ein Elternteil."
+    /**
+     * MANDAT_INHABER_HINWEIS (mandat.ts): unter dem Feld Kontoinhaber. Das
+     * Feld ist fuer jede Person Pflicht und leer, ohne Vorschlag
+     * (Entscheidung Lucas, 19.12.2026).
+     */
+    const val INHABER_HINWEIS =
+        "So, wie er bei der Bank steht. Das Konto kann auch jemand anderem gehören, zum Beispiel einem Elternteil."
 
     /** LASTSCHRIFT_NICHT_EINGERICHTET_TEXT (onboarding.ts). */
     const val NICHT_EINGERICHTET = "Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand."
@@ -45,47 +50,21 @@ object Mandatregeln {
      * mandatHinweis: null, wenn alles in Ordnung ist, nichts auf einen Einzug
      * wartet oder es nicht bekannt ist (Ladefehler).
      *
-     * @param ichId die angemeldete Person
-     * @param andere die Abrechnung einer anderen Person, für die man zahlt (Zahler, TCM-129)
      * @param mandat mein_mandat der angemeldeten Person; null, wenn nicht geladen
-     * @param zahler mein_beitrag.zahler der gezeigten Person; null, wenn unbekannt
      * @param staende die Staende der Forderungen
      */
-    fun mandatHinweis(
-        ichId: String,
-        minderjaehrig: Boolean,
-        andere: Boolean,
-        mandat: MeinMandat?,
-        zahler: BeitragsZahler?,
-        staende: List<String>,
-        getraenkeLaufendCents: Int,
-    ): MandatHinweis? {
+    fun mandatHinweis(mandat: MeinMandat?, staende: List<String>, getraenkeLaufendCents: Int): MandatHinweis? {
         if (getraenkeLaufendCents <= 0 && staende.none { it in wartetAufEinzug }) return null
-        val ichZahle = zahler?.personId == ichId
-        if (andere && !ichZahle) {
-            if (zahler == null || zahler.hatMandat) return null
-            val text = if (zahler.selbst) "Kein Mandat, $KEIN_EINZUG Bitte wende dich an den Vorstand." else fremdesFehlt(zahler)
-            return MandatHinweis(text, knopf = false)
-        }
         val stand = mandat?.mandat?.stand
         if (mandat == null || stand == "aktiv") return null
-        if (!andere && zahler != null && !ichZahle && !mandat.brauchtMandat) {
-            return if (zahler.hatMandat) null else MandatHinweis(fremdesFehlt(zahler), knopf = false)
-        }
-        if (minderjaehrig) return MandatHinweis("Kein Mandat, $KEIN_EINZUG Das Mandat erteilt ein Elternteil.", knopf = false)
         if (stand == "gesperrt") {
             return MandatHinweis("Dein Mandat ist gesperrt, $KEIN_EINZUG Bitte wende dich an den Vorstand.", knopf = false)
         }
         return MandatHinweis(KEIN_MANDAT, knopf = true)
     }
 
-    private fun fremdesFehlt(z: BeitragsZahler) = "Kein Mandat von ${name(z)}, $KEIN_EINZUG"
-
-    private fun name(z: BeitragsZahler) = "${z.vorname} ${z.nachname}".trim()
-
     /** mandatAktion; dieselben Regeln prueft mandat_erteilen. */
     fun mandatAktion(stand: String?, vorschau: MandatVorschau?): MandatAktion = when {
-        vorschau != null && !vorschau.volljaehrig -> MandatAktion(null, AB_18)
         stand == "gesperrt" -> MandatAktion(null, GESPERRT)
         vorschau == null || !vorschau.moeglich || vorschau.mandatstext.isNullOrBlank() -> MandatAktion(null, NICHT_EINGERICHTET)
         else -> MandatAktion(if (stand == "aktiv") WECHSELN else HINZUFUEGEN, null)
@@ -106,12 +85,5 @@ object Mandatregeln {
         val tag = l.einzugstag.split("-").reversed().joinToString(".")
         val iban = l.ibanEnde?.takeIf { it.isNotEmpty() }?.let { " (IBAN •••• $it)" } ?: ""
         return "${Geld.formatCents(l.betragCent)} am $tag$iban"
-    }
-
-    /** zahlerWechselText: vor dem eigenen Mandat, wenn bisher jemand anderes zahlt. */
-    fun zahlerWechselText(zahler: BeitragsZahler?): String? {
-        if (zahler == null || zahler.selbst) return null
-        return "${name(zahler)} zahlt bisher für dich. Mit einem eigenen Mandat zahlst du ab sofort selbst, und ${zahler.vorname} bekommt eine Nachricht. " +
-            "Schon angekündigte Einzüge laufen noch über das Konto von ${zahler.vorname}."
     }
 }

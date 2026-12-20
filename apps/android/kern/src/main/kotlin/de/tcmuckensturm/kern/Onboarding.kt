@@ -47,8 +47,6 @@ data class MandatVorschau(
     val moeglich: Boolean,
     val glaeubigerName: String?,
     val glaeubigerId: String?,
-    val inhaber: String,
-    val volljaehrig: Boolean,
     val mandatstext: String?,
 )
 
@@ -120,8 +118,6 @@ object Onboarding {
             moeglich = Leser.wahr(o["moeglich"]),
             glaeubigerName = Leser.textOderNull(o["glaeubiger_name"]),
             glaeubigerId = Leser.textOderNull(o["glaeubiger_id"]),
-            inhaber = Leser.text(o["inhaber"]),
-            volljaehrig = Leser.wahr(o["volljaehrig"]),
             mandatstext = Leser.textOderNull(o["mandatstext"]),
         )
     }

@@ -1,19 +1,19 @@
 [
   {
-    "id": "462e6ffd-bb24-4521-b9ed-13c71ceff1cc",
+    "id": "d350519e-d49b-4d21-837c-a98ac6e30169",
     "stand": "entwurf",
     "anzahl": 2,
-    "einzugstag": "2026-12-23",
+    "einzugstag": "2027-01-04",
     "rueckgaben": 0,
     "summe_cent": 8850,
     "automatisch": false,
-    "bezeichnung": "Einzug 23.12.2026"
+    "bezeichnung": "Einzug 04.01.2027"
   },
   {
-    "id": "4f9963c7-e041-48a4-bcc4-1285451b288f",
+    "id": "d5e465c4-d747-4304-a3ad-b159ebdcde89",
     "stand": "abgeschlossen",
     "anzahl": 2,
-    "einzugstag": "2026-11-18",
+    "einzugstag": "2026-11-27",
     "rueckgaben": 1,
     "summe_cent": 5000,
     "automatisch": false,

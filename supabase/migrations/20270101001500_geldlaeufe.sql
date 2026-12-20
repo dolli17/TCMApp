@@ -87,9 +87,9 @@ end;
 $$;
 
 /**
- * Schritt 4 des Monatslaufs: Erinnerung "ohne Mandat" an jeden Zahler mit
- * einziehbaren Forderungen und ohne gültiges Mandat; nicht bei gesperrtem
- * Mandat, und höchstens einmal im Monat.
+ * Schritt 4 des Monatslaufs: Erinnerung "ohne Mandat" an jede Person mit
+ * einziehbaren Forderungen und ohne gültiges Mandat, auch an ein Kind;
+ * nicht bei gesperrtem Mandat, und höchstens einmal im Monat.
  */
 create function private.monatslauf_erinnerung(p_stichtag date)
 returns integer
@@ -102,21 +102,18 @@ declare
   v_anzahl integer := 0;
 begin
   for v_z in
-    select x.zahler, sum(x.betrag_cent) as summe
-    from (select private.forderung_zahler(f.id) as zahler, f.betrag_cent
-          from public.forderungen f
-          where f.storniert_am is null and private.forderung_einziehbar(f.id)) x
-    join public.personen p on p.id = x.zahler and p.geloescht_am is null
-    where private.gueltiges_mandat(x.zahler, private.heute()) is null
-      -- Ein Kind ohne Zahler bekommt keine Erinnerung; es steht in ohne_mandat.
-      and not private.ist_minderjaehrig(x.zahler)
-      and not exists (select 1 from public.mandate m where m.person_id = x.zahler and m.stand = 'gesperrt')
+    select f.person_id, sum(f.betrag_cent) as summe
+    from public.forderungen f
+    join public.personen p on p.id = f.person_id and p.geloescht_am is null
+    where f.storniert_am is null and private.forderung_einziehbar(f.id)
+      and private.gueltiges_mandat(f.person_id, private.heute()) is null
+      and not exists (select 1 from public.mandate m where m.person_id = f.person_id and m.stand = 'gesperrt')
       and not exists (select 1 from public.benachrichtigungen b
-                       where b.empfaenger_id = x.zahler and b.art = 'mandat_fehlt'
+                       where b.empfaenger_id = f.person_id and b.art = 'mandat_fehlt'
                          and b.angelegt_am >= date_trunc('month', p_stichtag::timestamp) at time zone 'Europe/Berlin')
-    group by x.zahler
+    group by f.person_id
   loop
-    perform private.benachrichtigen(v_z.zahler, v_z.zahler, 'mandat_fehlt', 'SEPA-Mandat fehlt',
+    perform private.benachrichtigen(v_z.person_id, v_z.person_id, 'mandat_fehlt', 'SEPA-Mandat fehlt',
       format('Für %s Euro fehlt uns dein SEPA-Mandat. Bitte hinterlege es in deinem Konto.', private.betrag_text(v_z.summe)));
     v_anzahl := v_anzahl + 1;
   end loop;
@@ -329,7 +326,7 @@ as $$
   where x.forderung_id = p_forderung and x.gilt and l.stand in ('geplant', 'eingereicht');
 $$;
 
-/** Eine Zeile wie in 8.1: Person, Art, Zeitraum, Bezeichnung, Betrag, fällig ab, Stand, Storno-Grund, Einzugstag, zahlt. */
+/** Eine Zeile wie in 8.1: Person, Art, Zeitraum, Bezeichnung, Betrag, fällig ab, Stand, Storno-Grund, Einzugstag. */
 create function private.forderung_zeile(p_forderung uuid)
 returns jsonb
 language sql
@@ -348,18 +345,13 @@ as $$
     'faellig_ab', f.faellig_ab,
     'stand', private.forderung_stand(f.id),
     'storno_grund', f.storno_grund,
-    'einzugstag', (select e.einzugstag from public.einzuege e where e.id = (private.laufende_lastschrift(f.id)).einzug_id),
-    'zahlt', case when z.zahler <> f.person_id then private.person_name(z.zahler) end)
+    'einzugstag', (select e.einzugstag from public.einzuege e where e.id = (private.laufende_lastschrift(f.id)).einzug_id))
   from public.forderungen f
   join public.personen p on p.id = f.person_id
-  cross join lateral (select coalesce((private.laufende_lastschrift(f.id)).zahler_id, private.forderung_zahler(f.id)) as zahler) z
   where f.id = p_forderung;
 $$;
 
-/**
- * Forderungen der handelnden Person und der Personen, für die sie zahlt
- * (8.1). Wer nur zahlt, sieht nur, was er zahlt.
- */
+/** Forderungen der handelnden Person (8.1). */
 create function public.meine_forderungen()
 returns jsonb
 language plpgsql
@@ -377,14 +369,11 @@ begin
   return coalesce((
     select jsonb_agg(private.forderung_zeile(f.id) order by f.faellig_ab desc, f.angelegt_am desc)
     from public.forderungen f
-    where f.person_id = v_ich
-       or private.forderung_zahler(f.id) = v_ich
-       or exists (select 1 from public.lastschrift_posten x join public.lastschriften l on l.id = x.lastschrift_id
-                   where x.forderung_id = f.id and l.zahler_id = v_ich)), '[]'::jsonb);
+    where f.person_id = v_ich), '[]'::jsonb);
 end;
 $$;
 
-/** Lastschriften, deren Zahler die handelnde Person ist (8.1). */
+/** Lastschriften der handelnden Person (8.1). */
 create function public.meine_lastschriften()
 returns jsonb
 language plpgsql
@@ -408,17 +397,16 @@ begin
              'mandatsreferenz', l.mandatsreferenz,
              'rueckgabe_datum', (select r.datum from public.rueckgaben r where r.lastschrift_id = l.id),
              'posten', (select coalesce(jsonb_agg(jsonb_build_object(
-                                 'bezeichnung', f.bezeichnung, 'betrag_cent', x.betrag_cent, 'vorname', p.vorname)
+                                 'bezeichnung', f.bezeichnung, 'betrag_cent', x.betrag_cent)
                                  order by f.faellig_ab, f.angelegt_am), '[]'::jsonb)
                         from public.lastschrift_posten x
                         join public.forderungen f on f.id = x.forderung_id
-                        join public.personen p on p.id = f.person_id
                         where x.lastschrift_id = l.id
                           and (x.gilt or (l.stand in ('verworfen', 'zurueckgegeben') and not x.herausgenommen))))
            order by e.einzugstag desc, l.angelegt_am desc)
     from public.lastschriften l
     join public.einzuege e on e.id = l.einzug_id
-    where l.zahler_id = v_ich
+    where l.person_id = v_ich
       and (l.stand <> 'verworfen' or l.angekuendigt_am is not null)), '[]'::jsonb);
 end;
 $$;
@@ -465,11 +453,8 @@ begin
       select f.faellig_ab, f.angelegt_am,
              private.forderung_zeile(f.id) || jsonb_build_object(
                'person', private.person_name(f.person_id),
-               'zahler_id', z.zahler,
-               'zahler', private.person_name(z.zahler),
-               'hat_mandat', private.gueltiges_mandat(z.zahler, private.heute()) is not null) as zeile
+               'hat_mandat', private.gueltiges_mandat(f.person_id, private.heute()) is not null) as zeile
       from public.forderungen f
-      cross join lateral (select private.forderung_zahler(f.id) as zahler) z
       where (v_art is null or f.art = v_art)
         and (v_person is null or f.person_id = v_person)
         and (v_zeit is null or f.zeitraum = v_zeit)
@@ -504,19 +489,13 @@ begin
                                           'sperrgrund', m.sperrgrund, 'zuletzt_genutzt_am', m.zuletzt_genutzt_am,
                                           'bankverbindung_id', m.bankverbindung_id) order by m.angelegt_am desc)
       from public.mandate m where m.person_id = p_person), '[]'::jsonb),
-    'zahler', case when private.zahler_von(p_person) <> p_person
-                   then jsonb_build_object('id', private.zahler_von(p_person), 'name', private.person_name(private.zahler_von(p_person))) end,
-    'zahlt_fuer', coalesce((
-      select jsonb_agg(distinct jsonb_build_object('id', m.person_id, 'name', private.person_name(m.person_id)))
-      from public.mitgliedschaften m
-      where m.zahler_id = p_person and (m.ende is null or m.ende >= private.heute())), '[]'::jsonb),
     'braucht_mandat', private.braucht_mandat(p_person),
     'lastschriften', coalesce((
       select jsonb_agg(jsonb_build_object('id', l.id, 'einzug_id', l.einzug_id, 'einzugstag', e.einzugstag,
                                           'betrag_cent', l.betrag_cent, 'stand', l.stand, 'mandatsreferenz', l.mandatsreferenz)
                        order by e.einzugstag)
       from public.lastschriften l join public.einzuege e on e.id = l.einzug_id
-      where l.zahler_id = p_person and l.stand in ('geplant', 'eingereicht')), '[]'::jsonb));
+      where l.person_id = p_person and l.stand in ('geplant', 'eingereicht')), '[]'::jsonb));
 end;
 $$;
 
@@ -556,7 +535,7 @@ begin
         union all
         select l.angelegt_am, 1, jsonb_build_object('art', 'lastschrift', 'zeit', l.angelegt_am, 'id', l.id,
                  'einzug_id', l.einzug_id, 'einzugstag', e.einzugstag, 'stand', l.stand, 'gilt', x.gilt,
-                 'zahler', private.person_name(l.zahler_id), 'kennung', l.kennung)
+                 'kennung', l.kennung)
         from public.lastschrift_posten x
         join public.lastschriften l on l.id = x.lastschrift_id
         join public.einzuege e on e.id = l.einzug_id
@@ -620,12 +599,9 @@ begin
     'angelegt_von', case when v_e.angelegt_von is not null then private.person_name(v_e.angelegt_von) end,
     'lastschriften', coalesce((
       select jsonb_agg(jsonb_build_object(
-               'id', l.id, 'zahler_id', l.zahler_id, 'zahler', private.person_name(l.zahler_id),
+               'id', l.id, 'person_id', l.person_id, 'name', private.person_name(l.person_id),
                'kennung', l.kennung, 'betrag_cent', l.betrag_cent, 'stand', l.stand,
                'mandatsreferenz', l.mandatsreferenz,
-               'personen', (select jsonb_agg(distinct private.person_name(f.person_id))
-                            from public.lastschrift_posten x join public.forderungen f on f.id = x.forderung_id
-                            where x.lastschrift_id = l.id and not x.herausgenommen),
                'arten', (select jsonb_agg(distinct f.art)
                          from public.lastschrift_posten x join public.forderungen f on f.id = x.forderung_id
                          where x.lastschrift_id = l.id and not x.herausgenommen),
@@ -633,12 +609,12 @@ begin
                                                        'aufloesung', r.aufloesung, 'grund', r.grund,
                                                        'bankgebuehr_cent', r.bankgebuehr_cent)
                              from public.rueckgaben r where r.lastschrift_id = l.id))
-             order by private.person_name(l.zahler_id))
+             order by private.person_name(l.person_id))
       from public.lastschriften l where l.einzug_id = p_id), '[]'::jsonb));
 end;
 $$;
 
-/** Je Zahler ohne gültiges Mandat mit einziehbaren Forderungen (8.2). */
+/** Je Person ohne gültiges Mandat mit einziehbaren Forderungen (8.2). */
 create function public.ohne_mandat()
 returns jsonb
 language plpgsql
@@ -650,19 +626,17 @@ begin
   perform private.pruefe_volle_rechte();
   return coalesce((
     select jsonb_agg(jsonb_build_object(
-             'zahler_id', x.zahler, 'name', private.person_name(x.zahler), 'summe_cent', x.summe, 'anzahl', x.anzahl,
+             'person_id', x.person_id, 'name', private.person_name(x.person_id), 'summe_cent', x.summe, 'anzahl', x.anzahl,
              'aelteste_faelligkeit', x.aelteste,
-             -- Eine minderjährige Person zahlt nur selbst, wenn kein Zahler eingetragen ist.
-             'kind_ohne_zahler', private.ist_minderjaehrig(x.zahler),
-             'mandat', coalesce((select m.stand::text from public.mandate m where m.person_id = x.zahler
+             'mandat', coalesce((select m.stand::text from public.mandate m where m.person_id = x.person_id
                                  order by (m.stand in ('aktiv', 'gesperrt')) desc, m.angelegt_am desc limit 1), 'keins'))
-           order by private.person_name(x.zahler))
-    from (select private.forderung_zahler(f.id) as zahler, sum(f.betrag_cent) as summe, count(*)::integer as anzahl,
+           order by private.person_name(x.person_id))
+    from (select f.person_id, sum(f.betrag_cent) as summe, count(*)::integer as anzahl,
                  min(f.faellig_ab) as aelteste
           from public.forderungen f
           where f.storniert_am is null and private.forderung_einziehbar(f.id)
-          group by 1) x
-    where private.gueltiges_mandat(x.zahler, private.heute()) is null), '[]'::jsonb);
+          group by f.person_id) x
+    where private.gueltiges_mandat(x.person_id, private.heute()) is null), '[]'::jsonb);
 end;
 $$;
 
@@ -678,8 +652,8 @@ begin
   perform private.pruefe_volle_rechte();
   return coalesce((
     select jsonb_agg(jsonb_build_object(
-             'id', r.id, 'lastschrift_id', r.lastschrift_id, 'zahler_id', l.zahler_id,
-             'zahler', private.person_name(l.zahler_id), 'betrag_cent', l.betrag_cent,
+             'id', r.id, 'lastschrift_id', r.lastschrift_id, 'person_id', l.person_id,
+             'name', private.person_name(l.person_id), 'betrag_cent', l.betrag_cent,
              'datum', r.datum, 'grund', r.grund) order by r.datum, r.angelegt_am)
     from public.rueckgaben r join public.lastschriften l on l.id = r.lastschrift_id
     where r.folge = 'melden' and r.aufloesung is null), '[]'::jsonb);
@@ -868,7 +842,7 @@ begin
 end;
 $$;
 
-/** Paket 2, dazu offene Forderungen der Person und solche, die sie zahlt. */
+/** Paket 2, dazu offene Forderungen der Person. */
 create or replace function private.konto_loeschen_hindernisse(p_person uuid)
 returns text[]
 language sql
@@ -879,22 +853,16 @@ as $$
   select array_remove(array[
     case when private.hat_mitgliedschaft_ab_heute(p_person)
          then 'Die Mitgliedschaft läuft noch. Bitte zuerst kündigen.' end,
-    case when exists (select 1 from public.mitgliedschaften m
-                       where m.zahler_id = p_person and m.austritt_vollzogen_am is null)
-         then 'Du zahlst noch für jemanden.' end,
     case when exists (select 1 from public.mitgliedsantraege a
                        where a.antragsteller_id = p_person and a.offen)
          then 'Es ist noch ein Antrag offen.' end,
-    -- Paket 4: offene Forderungen der Person oder solche, die sie zahlt, auch
-    -- in einer laufenden Lastschrift. Dass sie Zahler einer laufenden oder
-    -- künftigen Mitgliedschaft ist, verhindert schon "Du zahlst noch für
-    -- jemanden." (nicht vollzogener Austritt schließt beides ein).
+    -- Paket 4: offene Forderungen der Person, auch in einer laufenden
+    -- Lastschrift.
     case when exists (select 1 from public.forderungen f
-                       where f.storniert_am is null
-                         and (f.person_id = p_person or private.forderung_zahler(f.id) = p_person)
+                       where f.storniert_am is null and f.person_id = p_person
                          and private.forderung_stand(f.id) in ('offen', 'ruecklaeufer', 'zur_klaerung', 'angekuendigt', 'im_einzug'))
            or exists (select 1 from public.lastschriften l
-                       where l.zahler_id = p_person and l.stand in ('geplant', 'eingereicht'))
+                       where l.person_id = p_person and l.stand in ('geplant', 'eingereicht'))
          then 'Es sind noch Forderungen offen.' end
   ], null);
 $$;
@@ -1002,7 +970,7 @@ begin
 end;
 $$;
 
-/** Paket 3, dazu ohne_mandat: Zahler der Forderungen des Laufs ohne gültiges Mandat. */
+/** Paket 3, dazu ohne_mandat: Personen mit Forderungen des Laufs und ohne gültiges Mandat. */
 create or replace function public.beitraege_vorschau(p_jahr integer)
 returns jsonb
 language plpgsql
@@ -1110,17 +1078,17 @@ begin
             where x.beitragsgemeinschaft_id = m.beitragsgemeinschaft_id
               and x.beginn <= v_tag and (x.ende is null or x.ende >= v_tag)) <> 2;
 
-    -- Paket 4: Zahler der Forderungen des Laufs ohne gültiges Mandat.
+    -- Paket 4: Personen mit Forderungen des Laufs und ohne gültiges Mandat.
     select coalesce(jsonb_agg(jsonb_build_object(
-             'zahler_id', x.zahler, 'name', private.person_name(x.zahler), 'anzahl', x.anzahl, 'summe_cent', x.summe)
-             order by private.person_name(x.zahler)), '[]'::jsonb)
+             'person_id', x.person_id, 'name', private.person_name(x.person_id), 'anzahl', x.anzahl, 'summe_cent', x.summe)
+             order by private.person_name(x.person_id)), '[]'::jsonb)
       into v_ohne_mandat
-    from (select private.forderung_zahler(f.id) as zahler, count(*)::integer as anzahl, sum(f.betrag_cent) as summe
+    from (select f.person_id, count(*)::integer as anzahl, sum(f.betrag_cent) as summe
           from public.forderungen f
           where f.angelegt_am = now() and f.art = 'beitrag' and f.beitragszuordnung_id is not null
             and f.storniert_am is null
-          group by 1) x
-    where private.gueltiges_mandat(x.zahler, v_heute) is null;
+          group by f.person_id) x
+    where private.gueltiges_mandat(x.person_id, v_heute) is null;
 
     raise exception 'Vorschau zurückrollen' using errcode = 'TV001';
   exception when sqlstate 'TV001' then
@@ -1408,8 +1376,6 @@ grant execute on function private.handelnde_person() to authenticated;
 grant execute on function private.ist_mitglied(uuid) to authenticated;
 grant execute on function private.hat_volle_rechte() to authenticated;
 grant execute on function private.ist_theke() to authenticated;
-grant execute on function private.sieht_abrechnung_von(uuid) to authenticated;
-grant execute on function private.sieht_abrechnung_der_mitgliedschaft(uuid) to authenticated;
 
 grant execute on function public.monatslauf_jetzt() to authenticated;
 grant execute on function public.meine_forderungen() to authenticated;

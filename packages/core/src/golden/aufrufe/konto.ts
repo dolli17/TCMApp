@@ -1,7 +1,7 @@
 /** Golden Files, Adapter des Bereichs konto (Paket 3). */
 
 import { mandatZeile } from "../../abrechnung";
-import { laufendeEinzuegeText, mandatAktion, mandatHinweis, zahlerWechselText } from "../../mandat";
+import { laufendeEinzuegeText, mandatAktion, mandatHinweis } from "../../mandat";
 import { arbeitsdienstText, type ArbeitsdienstZeile } from "../../arbeitsdienst";
 import { merkmalBeschreibung, type MerkmalSicht } from "../../merkmaltexte";
 import { onboardingSchritte, type MeinOnboarding } from "../../onboarding";
@@ -12,7 +12,6 @@ export const aufrufe: Record<string, Aufruf> = {
   mandatHinweis: (i) => mandatHinweis(i as Parameters<typeof mandatHinweis>[0]),
   mandatAktion: (i) => mandatAktion(i as Parameters<typeof mandatAktion>[0]),
   laufendeEinzuegeText: (i) => laufendeEinzuegeText(i.mein_mandat as Parameters<typeof laufendeEinzuegeText>[0], i.vorWechsel as boolean),
-  zahlerWechselText: (i) => zahlerWechselText(i.zahler as Parameters<typeof zahlerWechselText>[0]),
   merkmalBeschreibung: (i) =>
     merkmalBeschreibung(i.code as string, i.beschreibung as string, i.sicht as MerkmalSicht),
   onboardingSchritte: (i) => onboardingSchritte(i.onboarding as Pick<MeinOnboarding, "schritte">),

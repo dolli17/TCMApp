@@ -164,65 +164,49 @@ final class KontoTests: XCTestCase {
 
     private func forderungen(_ json: String) -> [ForderungZeile] { Abrechnung.meineForderungenLesen(Leser.parse(json)) }
 
-    /**
-     * Ohne Mandat mit offenem Posten (TCM-128): das Konto kennt kein Alter,
-     * also nie der Satz zum Elternteil. Den Knopf gibt es nur, wenn
-     * mandat_vorschau das Formular erlaubt, auch ohne Profil; sonst der Satz
-     * ohne Aufforderung.
-     */
+    /// Jede Person zahlt selbst, auch ein Kind (TCM-129), und das Konto kennt kein Alter (TCM-128):
+    /// ohne Mandat mit offenem Posten die rote Karte mit "Mandat hinzufügen", auch ohne Profil.
+    /// Geht das Mandatsformular nicht, der Satz ohne Aufforderung und ohne Knopf.
     func testOhneMandatOhneAlter() {
         let offen = forderungen("""
         [{"id":"1","art":"beitrag","bezeichnung":"Beitrag","betrag_cent":6000,"faellig_ab":"2026-11-02","stand":"offen",
           "person":"Ida"}]
         """)
         let ohne = Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":null,"braucht_mandat":true}"#))
-        func inhalt(
-            _ profil: Abschnitt<MeinProfil?>, mandat: MeinMandat? = nil, beitrag: MeinBeitrag? = nil, vorschau: MandatVorschau? = nil
-        ) -> KontoInhalt {
+        let vorschau = Onboarding.mandatVorschauLesen(Leser.parse(#"{"moeglich":true,"mandatstext":"SEPA-Lastschriftmandat"}"#))
+        func inhalt(_ profil: Abschnitt<MeinProfil?>, vorschau: MandatVorschau?, mandat: MeinMandat? = nil) -> KontoInhalt {
             KontoInhalt(
                 profil: profil, forderungen: .wert(offen), getraenke: .wert([]), dienst: .wert(nil),
-                mandat: .wert(mandat ?? ohne), merkmale: .wert([]), beitrag: .wert(beitrag), ichId: "p1", vorschau: .wert(vorschau)
+                mandat: .wert(mandat ?? ohne), merkmale: .wert([]), vorschau: .wert(vorschau)
             )
         }
         let ida = profil(#"{"id":"p1","vorname":"Ida","nachname":"I"}"#)
-        var formular = MandatVorschau()
-        formular.moeglich = true
-        formular.volljaehrig = true
-        formular.mandatstext = "Mandatstext"
-        let hinweis = KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: formular))
+        let hinweis = KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: vorschau))
         XCTAssertEqual(hinweis, MandatHinweis(text: Mandatregeln.keinMandat, knopf: true))
         // Auch ohne Profil derselbe Hinweis: das Alter spielt keine Rolle.
-        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.fehler("Netz"), vorschau: formular)), hinweis)
-        // Geht das Formular nicht (unter 18, ohne Mandatstext, ohne Vorschau): der Satz ohne Aufforderung und ohne Knopf.
+        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.fehler("Netz"), vorschau: vorschau)), hinweis)
+        // Geht das Formular nicht (ohne Mandatstext, nicht moeglich, ohne Vorschau): der Satz ohne Aufforderung und ohne Knopf.
         XCTAssertEqual(Mandatregeln.keinMandatOhneFormular, "Kein Mandat, Lastschrifteinzug nicht möglich.")
         let ohneKnopf = MandatHinweis(text: Mandatregeln.keinMandatOhneFormular, knopf: false)
-        var unter18 = formular
-        unter18.volljaehrig = false
-        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: unter18)), ohneKnopf)
-        var ohneText = formular
+        var ohneText = vorschau
         ohneText.mandatstext = nil
         XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: ohneText)), ohneKnopf)
-        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida))), ohneKnopf)
+        var unmoeglich = vorschau
+        unmoeglich.moeglich = false
+        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: unmoeglich)), ohneKnopf)
+        XCTAssertEqual(KontoLogik.ohneMandat(inhalt(.wert(ida), vorschau: nil)), ohneKnopf)
         // Andere Saetze bleiben, wie sie sind, nur ohne Knopf: ein gesperrtes Mandat.
         let gesperrt = KontoLogik.ohneMandat(inhalt(
-            .wert(ida),
-            mandat: Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":{"id":"m1","stand":"gesperrt"},"braucht_mandat":true}"#)),
-            vorschau: formular
+            .wert(ida), vorschau: vorschau,
+            mandat: Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":{"id":"m1","stand":"gesperrt"},"braucht_mandat":true}"#))
         ))
         XCTAssertEqual(gesperrt, MandatHinweis(text: "Dein Mandat ist gesperrt, Lastschrifteinzug nicht möglich. Bitte wende dich an den Vorstand.", knopf: false))
-        // Zahlt eine andere Person ohne Mandat, kommt ihr Satz auch ohne Profil.
-        var beitrag = MeinBeitrag()
-        beitrag.zahler = BeitragsZahler(personId: "p2", vorname: "Eva", nachname: "E", selbst: false, hatMandat: false)
-        let fremd = KontoLogik.ohneMandat(inhalt(
-            .fehler("Netz"), mandat: Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":null,"braucht_mandat":false}"#)), beitrag: beitrag
-        ))
-        XCTAssertEqual(fremd?.text.hasPrefix("Kein Mandat von Eva"), true)
     }
 
     func testForderungenUndSumme() {
         let f = forderungen("""
         [{"id":"1","art":"beitrag","bezeichnung":"Beitrag","zeitraum":"2026","betrag_cent":12000,"faellig_ab":"2026-11-02",
-          "einzugstag":"2026-12-18","stand":"angekuendigt","person":"Max","person_id":"p1","zahlt":"Max"},
+          "einzugstag":"2026-12-18","stand":"angekuendigt","person":"Max","person_id":"p1"},
          {"id":"2","art":"getraenke","bezeichnung":"Getränke September 2026","betrag_cent":850,"faellig_ab":"2026-10-01",
           "stand":"ruecklaeufer","person":"Max","person_id":"p1"},
          {"id":"3","art":"gastgebuehr","bezeichnung":"Gastgebühr","betrag_cent":500,"faellig_ab":"2026-10-01","stand":"eingezogen",
@@ -264,17 +248,14 @@ final class KontoTests: XCTestCase {
         let m = Abrechnung.meinMandatLesen(Leser.parse("""
         {"mandat":{"id":"m1","referenz":"TCM-0042","erteilt_am":"2024-03-01","stand":"aktiv","inhaber":"Max Muster",
           "bank":null,"iban_ende":"4321","beendet_am":null},
-         "zahlt_fuer":[{"id":"k1","vorname":"Lena","nachname":"Muster"},{"id":"k2","vorname":"Tom","nachname":"Muster"}],
          "braucht_mandat":true}
         """))
         let zeilen = KontoLogik.mandatZeilen(m)
         XCTAssertEqual(zeilen.map(\.0), ["Kontoinhaber", "IBAN", "Bank", "Mandatsreferenz", "Erteilt am"])
         XCTAssertEqual(zeilen.map(\.1), ["Max Muster", "•••• 4321", "–", "TCM-0042", "01.03.2024"])
         XCTAssertEqual(KontoLogik.ibanMaskiert(m), "•••• •••• •••• 4321")
-        XCTAssertEqual(KontoLogik.zahltFuerText(m), "Gilt auch für Lena und Tom")
-        let ohne = Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":null,"zahlt_fuer":[],"braucht_mandat":true}"#))
+        let ohne = Abrechnung.meinMandatLesen(Leser.parse(#"{"mandat":null,"braucht_mandat":true}"#))
         XCTAssertEqual(KontoLogik.mandatZeilen(ohne).count, 0)
-        XCTAssertNil(KontoLogik.zahltFuerText(ohne))
     }
 
     // MARK: - Teil 22 (N-d)

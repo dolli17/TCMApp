@@ -696,8 +696,6 @@ grant execute on function private.handelnde_person() to authenticated;
 grant execute on function private.ist_mitglied(uuid) to authenticated;
 grant execute on function private.hat_volle_rechte() to authenticated;
 grant execute on function private.ist_theke() to authenticated;
-grant execute on function private.sieht_abrechnung_von(uuid) to authenticated;
-grant execute on function private.sieht_abrechnung_der_mitgliedschaft(uuid) to authenticated;
 
 grant execute on function public.forderung_anlegen(uuid, public.forderungsart, integer, text, jsonb) to authenticated;
 grant execute on function public.zahlung_erfassen(uuid, public.zahlungsweg, date, text) to authenticated;

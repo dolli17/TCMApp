@@ -1307,10 +1307,6 @@ dialog.fenster.blatt-neu .trefferliste button {
 dialog.fenster.blatt-neu .trefferliste button:hover, dialog.fenster.blatt-neu .trefferliste button:focus-visible { background: var(--surf-2); }
 dialog.fenster.blatt-neu .trefferliste .avatar { width: 30px; height: 30px; font-size: 11px; }
 dialog.fenster.blatt-neu .trefferliste .leer { padding: 8px 10px; color: var(--muted); }
-/* Personensuche (eine Person wählen): die Liste steht im Fluss unter dem Feld.
-   Absolut lag sie am nächsten positionierten Vorfahren, also unten im Blatt,
-   und verdeckte das Suchfeld (TCM-90). Mitspielersuche hat .suche als Anker. */
-dialog.fenster.blatt-neu .mitspieler > .trefferliste { position: static; box-shadow: none; }
 dialog.fenster.blatt-neu .gast-link {
   appearance: none; justify-self: start; border: 0; background: none; padding: 0; cursor: pointer;
   font: inherit; font-size: 15px; font-weight: 600; color: var(--blue-ink);
@@ -2494,7 +2490,11 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .ez-pruefung small { font-size: 13px; color: var(--ink-2); }
 .ez-knoepfe { display: flex; flex-direction: column; gap: 8px; }
 .ez-fuss { margin: 14px 0 0; font-size: 13px; color: var(--ink-2); }
-.ez-karte.je-zahler .liste-gruppe { margin-top: 8px; }
+.ez-karte.ez-lastschriften { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.ez-lastschriften .unterzeile { margin: 0; }
+.ez-lastschriften .liste-gruppe { margin-top: 8px; }
+.ez-lastschriften .kennung { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.ez-lastschriften .leer-klein { padding: 0 20px 20px; }
 @media (max-width: 1100px) { .ez-raster { grid-template-columns: 1fr; } }
 
 /* --- Einstellungen als Karten mit Feld rechts (Board VwLastschrift) ----------- */

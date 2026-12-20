@@ -21,7 +21,6 @@ import de.tcmuckensturm.kern.MandatAktion
 import de.tcmuckensturm.kern.MandatHinweis
 import de.tcmuckensturm.kern.MandatVorschau
 import de.tcmuckensturm.kern.Mandatregeln
-import de.tcmuckensturm.kern.MeinBeitrag
 import de.tcmuckensturm.kern.MeinMandat
 import de.tcmuckensturm.kern.MeinProfil
 import de.tcmuckensturm.kern.Merkmaltexte
@@ -36,15 +35,12 @@ import kotlin.math.min
 /** Alles, was der Konto-Tab laedt; jede Quelle fuer sich. */
 data class KontoInhalt(
     val profil: Abschnitt<MeinProfil?>,
-    /** meine_forderungen: die eigenen und die, fuer die man zahlt. */
+    /** meine_forderungen: nur die eigenen; jede Person zahlt selbst (TCM-129). */
     val forderungen: Abschnitt<List<ForderungZeile>>,
     val getraenke: Abschnitt<List<EigenesGetraenk>>,
     val dienst: Abschnitt<ArbeitsdienstZeile?>,
     val mandat: Abschnitt<MeinMandat?>,
     val merkmale: Abschnitt<List<MerkmalZeile>>,
-    val beitrag: Abschnitt<MeinBeitrag?> = Abschnitt.Wert(null),
-    /** Die angemeldete Person (ich().person.id). */
-    val ichId: String = "",
     /** mandat_vorschau: ob und mit welchem Text sich ein Mandat erteilen laesst (TCM-123). */
     val vorschau: Abschnitt<MandatVorschau?> = Abschnitt.Wert(null),
 )
@@ -224,14 +220,7 @@ object KontoLogik {
 
     fun mandatAktiv(stand: String?): Boolean = stand == "aktiv"
 
-    /**
-     * meine_forderungen liefert auch, was man fuer andere zahlt: gehoert ein Posten
-     * nicht einem selbst, steht bei jedem, wen er betrifft (wie konto/abrechnung im Web).
-     */
-    fun mitPerson(offen: List<ForderungZeile>, ichId: String): Boolean =
-        if (ichId.isEmpty()) offen.map { it.personId }.distinct().size > 1 else offen.any { it.personId != ichId }
-
-    // ---- Mandat und Zahler (Teil 21, S7/W10) ---------------------------------
+    // ---- Mandat (TCM-123; jede Person zahlt selbst, TCM-129) -----------------
 
     /**
      * Der Hinweis auf der Karte "Offen", wenn das Mandat fehlt (TCM-123); mit
@@ -242,15 +231,11 @@ object KontoLogik {
     fun ohneMandat(d: KontoInhalt): MandatHinweis? {
         if (d.forderungen.fehler != null || d.getraenke.fehler != null) return null
         val hinweis = Mandatregeln.mandatHinweis(
-            ichId = d.ichId,
-            minderjaehrig = false,
-            andere = false,
             mandat = d.mandat.wert,
-            zahler = d.beitrag.wert?.zahler,
             staende = d.forderungen.wert.orEmpty().map { it.stand },
             getraenkeLaufendCents = Startseite.sumOpenDrinks(d.getraenke.wert.orEmpty()),
         )
-        // Den Knopf nur, wenn das Formular auch geht (mandat_vorschau: volljaehrig, moeglich, mit Mandatstext);
+        // Den Knopf nur, wenn das Formular auch geht (mandat_vorschau: moeglich, mit Mandatstext);
         // sonst auch keine Aufforderung im Satz.
         if (hinweis == null || mandatAktion(d).knopf != null) return hinweis
         val text = if (hinweis.text == Mandatregeln.KEIN_MANDAT) Mandatregeln.KEIN_MANDAT_OHNE_FORMULAR else hinweis.text
@@ -268,7 +253,6 @@ object KontoLogik {
         return listOfNotNull(
             MANDAT_ERSETZT.takeIf { mandatAktiv(m?.mandat?.stand) },
             m?.let { Mandatregeln.laufendeEinzuegeText(it, vorWechsel = true) },
-            Mandatregeln.zahlerWechselText(d.beitrag.wert?.zahler),
         )
     }
 
@@ -296,11 +280,6 @@ object KontoLogik {
         if (!mandatAktiv(mandat.wert?.mandat?.stand)) return getraenke
         return "Der Einzug läuft über dein SEPA-Mandat. $getraenke"
     }
-
-    /** "Zahlt auch für Lena und Tom", wenn das Mandat fuer weitere Personen gilt. */
-    fun zahltFuerText(m: MeinMandat): String? =
-        m.zahltFuer.map { it.vorname }.filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }
-            ?.let { namen -> "Gilt auch für " + if (namen.size == 1) namen[0] else namen.dropLast(1).joinToString(", ") + " und " + namen.last() }
 
     private fun leerStrich(s: String?): String = if (s.isNullOrEmpty()) "–" else s
 

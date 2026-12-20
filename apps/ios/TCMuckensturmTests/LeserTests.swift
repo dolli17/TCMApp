@@ -36,31 +36,25 @@ final class LeserTests: XCTestCase {
         XCTAssertTrue(vorstand.volleRechte)
         XCTAssertTrue(vorstand.platzRechte)
 
-        let zahler = IchLogik.ichLesen(try beispiel("ich-zahler"))
-        XCTAssertEqual(zahler.rollen, ["platzwart"])
-        XCTAssertTrue(zahler.platzRechte)
-        XCTAssertFalse(zahler.volleRechte)
+        let platzwart = IchLogik.ichLesen(try beispiel("ich-platzwart"))
+        XCTAssertEqual(platzwart.rollen, ["platzwart"])
+        XCTAssertTrue(platzwart.platzRechte)
+        XCTAssertFalse(platzwart.volleRechte)
     }
 
     func testOnboardingUndMandatVorschau() throws {
-        for name in ["mein_onboarding", "mein_onboarding-offen", "mein_onboarding-kind"] {
+        for name in ["mein_onboarding", "mein_onboarding-offen", "mein_onboarding-eltern"] {
             let o = Onboarding.meinOnboardingLesen(try beispiel(name))
             XCTAssertFalse(o.personId.isEmpty, name)
             XCTAssertEqual(o.schritte.first?.schluessel, "passwort", name)
             XCTAssertTrue(o.schritte.allSatisfy { $0.titel != $0.schluessel }, name)
         }
-        // Teil 24, Y-d: das Onboarding eines Kindes (Kai) kennt keinen Schritt mandat.
-        let kind = Onboarding.meinOnboardingLesen(try beispiel("mein_onboarding-kind"))
-        XCTAssertEqual(kind.personId, "00000000-0000-4000-a000-000000000008")
-        // Der Notfallkontakt ist auch fuer ein Kind nicht Pflicht (TCM-128).
-        XCTAssertFalse(kind.schritte.contains { $0.schluessel == "notfallkontakt" && $0.pflicht })
-        XCTAssertEqual(
-            kind.schritte.map(\.schluessel),
-            ["passwort", "stammdaten", "rechtliches", "notfallkontakt", "einwilligungen", "tennis", "einstellungen"]
-        )
+        // Notfallkontakt fuer alle freiwillig (TCM-128), das Mandat Pflicht (TCM-129); Nora, Onboarding offen.
+        let offen = Onboarding.meinOnboardingLesen(try beispiel("mein_onboarding-offen"))
+        XCTAssertFalse(offen.schritte.contains { $0.schluessel == "notfallkontakt" && $0.pflicht })
+        XCTAssertTrue(offen.schritte.contains { $0.schluessel == "mandat" && $0.pflicht })
         let v = Onboarding.mandatVorschauLesen(try beispiel("mandat_vorschau"))
         XCTAssertTrue(v.moeglich)
-        XCTAssertEqual(v.inhaber, "Clara Cross")
         XCTAssertTrue(v.mandatstext?.hasPrefix("SEPA-Lastschriftmandat") == true)
     }
 
@@ -80,7 +74,7 @@ final class LeserTests: XCTestCase {
         let m = Abrechnung.meinMandatLesen(try beispiel("mein_mandat"))
         XCTAssertEqual(m.mandat?.stand, "aktiv")
         XCTAssertEqual(m.mandat?.ibanEnde, "0007")
-        XCTAssertEqual(m.zahltFuer.map(\.vorname), ["Kai", "Lina"])
+        XCTAssertEqual(m.mandat?.inhaber, "Eva Elternteil")
         XCTAssertTrue(m.brauchtMandat)
         XCTAssertNil(Abrechnung.meinMandatLesen(try beispiel("mein_mandat-ohne")).mandat)
 
@@ -94,42 +88,28 @@ final class LeserTests: XCTestCase {
         let f = Abrechnung.meineForderungenLesen(try beispiel("meine_forderungen-bernd"))
         XCTAssertFalse(f.isEmpty)
         XCTAssertEqual(f.first?.betragCent, 350)
-        XCTAssertEqual(f.first?.einzugstag, "2026-12-23")
+        XCTAssertEqual(f.first?.einzugstag, "2027-01-04")
         guard case let .stand(posten, _, _) = Abrechnung.abrechnungKurz(fehler: false, forderungen: f, getraenkeLaufendCents: 0) else {
             return XCTFail("Stand erwartet")
         }
         XCTAssertEqual(posten, f.filter { Abrechnung.istOffeneForderung($0.stand) }.count)
-        // Fuer den Postentitel: wen der Posten betrifft und wer ihn zahlt.
+        // Nur die eigenen Posten (TCM-129): Kais Forderung bei Kai.
         let alle = Abrechnung.meineForderungenLesen(try beispiel("meine_forderungen"))
         XCTAssertEqual(alle.first?.person, "Kai")
-        XCTAssertEqual(alle.first?.zahlt, "Eva Elternteil")
 
         let l = Abrechnung.meineLastschriftenLesen(try beispiel("meine_lastschriften"))
         XCTAssertEqual(l.first?.betragCent, 2850)
         XCTAssertEqual(l.first?.posten.count, 2)
-        XCTAssertFalse(Abrechnung.meineLastschriftenLesen(try beispiel("meine_lastschriften-eltern")).isEmpty)
+        let kind = Abrechnung.meineLastschriftenLesen(try beispiel("meine_lastschriften-kind"))
+        XCTAssertEqual(kind.first?.posten, [LastschriftPosten(bezeichnung: "Trainingsgruppe Herbst", betragCent: 6000)])
     }
 
-    /// N-c: mein_beitrag.zahler (Teil 21, S7), fuer sich, fuer ein Kind und ohne Zahler.
-    func testBeitragMitZahler() throws {
-        let selbst = Abrechnung.meinBeitragLesen(try beispiel("mein_beitrag")).zahler
-        XCTAssertEqual(selbst, BeitragsZahler(
-            personId: "00000000-0000-4000-a000-000000000004", vorname: "Anna", nachname: "Aufschlag", selbst: true, hatMandat: true
-        ))
+    /// Jede Person zahlt selbst (TCM-129): auch der Beitrag eines Kindes ist sein eigener.
+    func testBeitragEinesKindes() throws {
         let kind = Abrechnung.meinBeitragLesen(try beispiel("mein_beitrag-kind"))
         XCTAssertEqual(kind.personId, "00000000-0000-4000-a000-000000000008")
-        XCTAssertEqual(kind.zahler?.vorname, "Eva")
-        XCTAssertEqual(kind.zahler?.nachname, "Elternteil")
-        XCTAssertEqual(kind.zahler?.personId, "00000000-0000-4000-a000-000000000007")
-        XCTAssertEqual(kind.zahler?.selbst, false)
-        XCTAssertEqual(kind.zahler?.hatMandat, true)
         XCTAssertEqual(kind.beitragsart?.name, "Kinder und Jugendliche")
-        XCTAssertEqual(Abrechnung.meinBeitragLesen(try beispiel("mein_beitrag-ohne")).zahler?.selbst, true)
-        // Ohne Zahler (etwa ein Kind ohne Zahler) und mit kaputtem Zahler: nil bzw. Vorgaben, nie ein Absturz.
-        XCTAssertNil(Abrechnung.meinBeitragLesen(.objekt(["person_id": .text("x"), "zahler": .null])).zahler)
-        XCTAssertNil(Abrechnung.meinBeitragLesen(.objekt(["zahler": .text("Eva")])).zahler)
-        let halb = Abrechnung.meinBeitragLesen(.objekt(["zahler": .objekt(["vorname": .zahl(3), "hat_mandat": .text("ja")])])).zahler
-        XCTAssertEqual(halb, BeitragsZahler(personId: "", vorname: "", nachname: "", selbst: false, hatMandat: false))
+        XCTAssertEqual(kind.beitragsart?.betragCent, 9000)
     }
 
     func testKurzstand() {
@@ -141,7 +121,7 @@ final class LeserTests: XCTestCase {
 
     /// meine_benachrichtigungen und buchungsregeln sind Listen fester Zeilen (Decodable).
     func testBenachrichtigungenUndBuchungsregeln() throws {
-        for name in ["meine_benachrichtigungen", "meine_benachrichtigungen-eltern"] {
+        for name in ["meine_benachrichtigungen", "meine_benachrichtigungen-kind"] {
             let liste = try JSONDecoder().decode([Benachrichtigung].self, from: Data(try Beispiel.beispiel(name).utf8))
             XCTAssertFalse(liste.isEmpty, name)
             XCTAssertTrue(liste.allSatisfy { !($0.art ?? "").isEmpty }, name)

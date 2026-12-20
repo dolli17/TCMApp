@@ -1,0 +1,16 @@
+[
+  {
+    "id": "c05850c0-6e22-43ba-826e-9bfa1c850a7c",
+    "art": "lastschrift_angekuendigt",
+    "text": "Am 04.01.2027 ziehen wir 60,00 Euro von deinem Konto ein: Trainingsgruppe Herbst. Mandat TCM-2026-00006, Gläubiger-ID DE13ZZZ00000012345. Bitte sorge für Deckung.",
+    "titel": "Lastschrift am 04.01.2027",
+    "gruppe": "geld",
+    "gelesen_am": null,
+    "angelegt_am": "2026-12-18T17:48:21.725387+00:00",
+    "belegung_id": null,
+    "betrifft_id": "00000000-0000-4000-a000-000000000008",
+    "betrifft_name": null,
+    "betrifft_vorname": null,
+    "veranstaltung_id": null
+  }
+]

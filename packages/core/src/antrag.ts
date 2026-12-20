@@ -463,7 +463,6 @@ export interface AkteMitgliedschaft {
   spielrecht_seit: string | null;
   schluessel: boolean;
   pfand_erledigt_am: string | null;
-  zahler_id: string | null;
   beitragsgemeinschaft_id: string | null;
   notizen: string | null;
 }
@@ -530,7 +529,6 @@ function akteMitgliedschaftLesen(o: Objekt): AkteMitgliedschaft {
     spielrecht_seit: textOderNull(o.spielrecht_seit),
     schluessel: wahr(o.schluessel),
     pfand_erledigt_am: textOderNull(o.pfand_erledigt_am),
-    zahler_id: textOderNull(o.zahler_id),
     beitragsgemeinschaft_id: textOderNull(o.beitragsgemeinschaft_id),
     notizen: textOderNull(o.notizen),
   };

@@ -47,28 +47,24 @@ class LeserTest {
         val vorstand = IchLogik.ichLesen(beispiel("ich-vorstand"))
         assertTrue(vorstand.volleRechte)
         assertTrue(vorstand.platzRechte)
-        IchLogik.ichLesen(beispiel("ich-zahler"))
+        IchLogik.ichLesen(beispiel("ich-platzwart"))
     }
 
     @Test
     fun `mein_onboarding und mandat_vorschau`() {
-        for (name in listOf("mein_onboarding", "mein_onboarding-offen", "mein_onboarding-eltern", "mein_onboarding-kind")) {
+        for (name in listOf("mein_onboarding", "mein_onboarding-offen", "mein_onboarding-eltern")) {
             val o = Onboarding.meinOnboardingLesen(beispiel(name))
             assertTrue(o.personId.isNotEmpty(), name)
             assertEquals("passwort", o.schritte.first().schluessel, name)
             assertTrue(o.schritte.all { it.titel != it.schluessel }, name)
         }
-        // Teil 24, Y-d: das Onboarding eines Kindes (Kai, angemeldet als er selbst) kennt keinen Schritt mandat.
-        val kind = Onboarding.meinOnboardingLesen(beispiel("mein_onboarding-kind"))
-        assertEquals("00000000-0000-4000-a000-000000000008", kind.personId)
-        assertTrue(kind.schritte.none { it.schluessel == "notfallkontakt" && it.pflicht })
-        assertEquals(
-            listOf("passwort", "stammdaten", "rechtliches", "notfallkontakt", "einwilligungen", "tennis", "einstellungen"),
-            kind.schritte.map { it.schluessel },
-        )
+        // Notfallkontakt fuer alle freiwillig, das Mandat Pflicht (Nora, Onboarding offen).
+        val offen = Onboarding.meinOnboardingLesen(beispiel("mein_onboarding-offen"))
+        assertTrue(offen.schritte.none { it.schluessel == "notfallkontakt" && it.pflicht })
+        assertTrue(offen.schritte.any { it.schluessel == "mandat" && it.pflicht })
         val v = Onboarding.mandatVorschauLesen(beispiel("mandat_vorschau"))
         assertTrue(v.moeglich)
-        assertEquals("Clara Cross", v.inhaber)
+        assertEquals("DE13ZZZ00000012345", v.glaeubigerId)
         assertTrue(v.mandatstext!!.startsWith("SEPA-Lastschriftmandat"))
     }
 
@@ -85,27 +81,13 @@ class LeserTest {
         Profil.meinProfilLesen(beispiel("mein_profil-ohne"))
     }
 
-    /** N-c (Teil 22): mein_beitrag.zahler aus den drei Beispielen (Teil 21, S7). */
+    /** Jede Person zahlt selbst (TCM-129): auch der Beitrag eines Kindes ist sein eigener. */
     @Test
-    fun `mein_beitrag - zahler`() {
-        val anna = Abrechnung.meinBeitragLesen(beispiel("mein_beitrag")).zahler
-        assertEquals(BeitragsZahler("00000000-0000-4000-a000-000000000004", "Anna", "Aufschlag", selbst = true, hatMandat = true), anna)
+    fun `mein_beitrag - Kind`() {
         val kai = Abrechnung.meinBeitragLesen(beispiel("mein_beitrag-kind"))
+        assertEquals("00000000-0000-4000-a000-000000000008", kai.personId)
         assertEquals("Kinder und Jugendliche", kai.beitragsart?.name)
-        assertEquals(
-            BeitragsZahler("00000000-0000-4000-a000-000000000007", "Eva", "Elternteil", selbst = false, hatMandat = true),
-            kai.zahler,
-        )
-        assertEquals(true, Abrechnung.meinBeitragLesen(beispiel("mein_beitrag-ohne")).zahler?.selbst)
-        // Ohne Zahler und mit kaputtem Zahler: null bzw. Vorgaben, nie ein Wurf.
-        assertNull(Abrechnung.meinBeitragLesen(buildJsonObject { put("person_id", "p") }).zahler)
-        assertNull(Abrechnung.meinBeitragLesen(buildJsonObject { put("zahler", "Eva") }).zahler)
-        val schief = Abrechnung.meinBeitragLesen(
-            buildJsonObject {
-                put("zahler", buildJsonObject { put("vorname", 3); put("selbst", "ja"); put("hat_mandat", "true") })
-            },
-        ).zahler
-        assertEquals(BeitragsZahler("", "", "", selbst = false, hatMandat = false), schief)
+        assertEquals(9000, kai.beitragsart?.betragCent)
     }
 
     @Test
@@ -113,7 +95,7 @@ class LeserTest {
         val m = Abrechnung.meinMandatLesen(beispiel("mein_mandat"))
         assertEquals("aktiv", m.mandat?.stand)
         assertEquals("0007", m.mandat?.ibanEnde)
-        assertEquals(listOf("Kai", "Lina"), m.zahltFuer.map { it.vorname })
+        assertEquals("Eva Elternteil", m.mandat?.inhaber)
         assertTrue(m.brauchtMandat)
         assertNull(Abrechnung.meinMandatLesen(beispiel("mein_mandat-ohne")).mandat)
 
@@ -127,7 +109,7 @@ class LeserTest {
         val f = Abrechnung.meineForderungenLesen(beispiel("meine_forderungen-bernd"))
         assertTrue(f.isNotEmpty())
         assertEquals(350, f.first().betragCent)
-        assertEquals("2026-12-23", f.first().einzugstag)
+        assertEquals("2027-01-04", f.first().einzugstag)
         val kurz = Abrechnung.abrechnungKurz(false, f, 0) as AbrechnungKurz.Stand
         assertEquals(f.filter { Abrechnung.istOffeneForderung(it.stand) }.size, kurz.posten)
         Abrechnung.meineForderungenLesen(beispiel("meine_forderungen"))
@@ -135,7 +117,8 @@ class LeserTest {
         val l = Abrechnung.meineLastschriftenLesen(beispiel("meine_lastschriften"))
         assertEquals(2850, l.first().betragCent)
         assertEquals(2, l.first().posten.size)
-        Abrechnung.meineLastschriftenLesen(beispiel("meine_lastschriften-eltern"))
+        val kind = Abrechnung.meineLastschriftenLesen(beispiel("meine_lastschriften-kind"))
+        assertEquals(listOf(LastschriftPosten("Trainingsgruppe Herbst", 6000)), kind.first().posten)
     }
 
     @Test

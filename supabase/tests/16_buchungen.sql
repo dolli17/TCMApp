@@ -2,7 +2,7 @@
 -- Buchen (Spezifikation Paket 5, Abschnitte 4.1 bis 4.3 und die Lese-RPCs)
 --
 -- Pflichtpunkte aus Abschnitt 8:
---    3  Minderjährige buchen selbst: test_buchung_minderjaehrig
+--    3  Kinder buchen selbst: test_buchung_kind
 --    4  Der Bucher storniert seine Buchung, eine fremde Person nicht:
 --       test_buchung_stornieren
 --    5  Mitspieler ohne Zugang, die Nachricht bleibt bei der Person:
@@ -270,8 +270,8 @@ begin
   perform set_config('role', 'postgres', true);
 end; $f$;
 
-/** Pflichtpunkt 3: Minderjährige buchen und stornieren selbst, ohne dass eine Einstellung es erlaubt. */
-create or replace function tests.test_buchung_minderjaehrig()
+/** Pflichtpunkt 3: Kinder buchen und stornieren selbst wie alle, ohne dass eine Einstellung es erlaubt. */
+create or replace function tests.test_buchung_kind()
 returns setof text language plpgsql as $f$
 declare j record; b record; v_id uuid; v_platz uuid := tests.platz(); s1 timestamptz := tests.slot(2, 10);
 begin
@@ -477,12 +477,11 @@ end; $f$;
 /** alt/05 und Pflichtpunkt 5. */
 create or replace function tests.test_benachrichtigung_beim_eintragen()
 returns setof text language plpgsql as $f$
-declare a record; b record; z record; k record; v_platz uuid := tests.platz(); v_id uuid; s1 timestamptz := tests.slot(2, 10);
+declare a record; b record; k record; v_platz uuid := tests.platz(); v_id uuid; s1 timestamptz := tests.slot(2, 10);
 begin
   select * into a from tests.person() limit 1;
   select * into b from tests.person() limit 1;
-  select * into z from tests.person('Zahler', null, true, false) limit 1;
-  select * into k from tests.kind(z.person_id) limit 1;
+  select * into k from tests.kind() limit 1;
 
   perform tests.act_as(a.auth_id);
   v_id := public.buchung_anlegen(v_platz, s1, 'doppel', array[b.person_id, k.person_id]);
@@ -498,7 +497,7 @@ begin
     (select array_agg(empfaenger_id) from public.benachrichtigungen
       where belegung_id = v_id and art = 'buchung_eingetragen' and betrifft_id = k.person_id),
     array[k.person_id],
-    'Wird eine Person ohne Zugang eingetragen, bleibt die Nachricht bei ihr; wer für sie zahlt, bekommt keine');
+    'Wird eine Person ohne Zugang eingetragen, bleibt die Nachricht bei ihr');
 end; $f$;
 
 -- ---------------------------------------------------------------------------

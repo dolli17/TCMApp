@@ -400,8 +400,8 @@ end;
 $$;
 
 /**
- * Offene Hinweise zum Pfand: Person, Mitgliedsnummer, Art, Betrag, Zahler,
- * seit wann.
+ * Offene Hinweise zum Pfand: Person, Mitgliedsnummer, Art, Betrag, seit
+ * wann.
  *
  *   zurueckzahlen   es gibt eine bezahlte, nicht stornierte Pfandforderung
  *                   (Betrag ist ihr Betrag) oder das Pfand ist vor der App
@@ -412,7 +412,7 @@ $$;
 create function public.pfand_hinweise()
 returns table (
   mitgliedschaft_id uuid, person_id uuid, name text, nummer text, art text, betrag_cent integer,
-  zahler_id uuid, zahler_name text, seit date
+  seit date
 )
 language plpgsql
 stable
@@ -427,8 +427,6 @@ begin
            case when f.id is not null or m.pfand_vor_app then 'zurueckzahlen' else 'zurueckfordern' end,
            coalesce(f.betrag_cent,
                     case when m.pfand_vor_app then private.einstellung_zahl('schluessel.pfand_cent', 5000) else 0 end),
-           coalesce(m.zahler_id, m.person_id),
-           private.person_name(coalesce(m.zahler_id, m.person_id)),
            m.pfand_rueckgabe_am
     from public.mitgliedschaften m
     left join lateral (
@@ -459,8 +457,8 @@ $$;
  * Später ergänzen hier: künftige Belegungen und Mitspielerplätze absagen
  * (Paket 5), Anmeldungen und Wartelistenplätze (Paket 7).
  *
- * Der Austritt sperrt nicht, löscht keine Anmeldung, widerruft kein Mandat
- * und beendet nicht die Rolle als Zahler.
+ * Der Austritt sperrt nicht, löscht keine Anmeldung und widerruft kein
+ * Mandat.
  */
 create or replace function private.austritt_vollziehen(p_mitgliedschaft_id uuid)
 returns void
@@ -531,8 +529,6 @@ grant execute on function private.handelnde_person() to authenticated;
 grant execute on function private.ist_mitglied(uuid) to authenticated;
 grant execute on function private.hat_volle_rechte() to authenticated;
 grant execute on function private.ist_theke() to authenticated;
-grant execute on function private.sieht_abrechnung_von(uuid) to authenticated;
-grant execute on function private.sieht_abrechnung_der_mitgliedschaft(uuid) to authenticated;
 
 grant execute on function public.beitragsgemeinschaft_bilden(uuid, uuid, uuid, jsonb) to authenticated;
 grant execute on function public.beitragsgemeinschaft_aufloesen(uuid) to authenticated;

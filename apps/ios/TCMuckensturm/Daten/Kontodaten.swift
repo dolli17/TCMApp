@@ -5,8 +5,7 @@
  * (docs/native/app-api.md, Abschnitt Konto): mein_profil und person_aendern
  * fuer Stammdaten, Notfallkontakt und Tennis; meine_merkmale,
  * merkmal_setzen/entfernen; mein_mandat, mandat_vorschau, mandat_erteilen,
- * meine_forderungen, mein_beitrag,
- * meine_lastschriften; kuendigen, kuendigung_zuruecknehmen,
+ * meine_forderungen, meine_lastschriften; kuendigen, kuendigung_zuruecknehmen,
  * konto_loeschen_pruefen und konto_loeschen. Die jsonb-Antworten liest der
  * Kern (Profil, Abrechnung), ohne zu werfen.
  *
@@ -113,10 +112,6 @@ struct Kontodaten: Sendable {
 
     func forderungen() async throws -> [ForderungZeile] {
         Abrechnung.meineForderungenLesen(try await rpc.json("meine_forderungen"))
-    }
-
-    func beitrag() async throws -> MeinBeitrag {
-        Abrechnung.meinBeitragLesen(try await rpc.json("mein_beitrag"))
     }
 
     func mandat() async throws -> MeinMandat {

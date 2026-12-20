@@ -1,37 +1,49 @@
-import { KEIN_MANDAT_OHNE_FORMULAR_TEXT, KEIN_MANDAT_TEXT, type Ich } from "@tcm/core";
+import { KEIN_MANDAT_OHNE_FORMULAR_TEXT, KEIN_MANDAT_TEXT } from "@tcm/core";
 import { expect, test } from "vitest";
 import { ohneMandatHinweis } from "./konto";
 
-const ICH = "00000000-0000-4000-a000-000000000003";
-const ich = { person: { id: ICH, vorname: "Clara" } } as unknown as Ich;
-/** volljaehrig aus mandat_vorschau; null: die Vorschau ließ sich nicht laden. */
-const eingabe = (volljaehrig: boolean | null, zahler: Record<string, unknown>, braucht_mandat = true, moeglich = true) => ({
-  ich,
-  mandat: { data: { mandat: null, braucht_mandat }, error: null },
-  vorschau: volljaehrig === null
-    ? { data: null, error: { message: "Netz" } }
-    : { data: { moeglich, volljaehrig, mandatstext: "SEPA-Lastschriftmandat …" }, error: null },
-  beitrag: { data: { person_id: ICH, zahler }, error: null },
-  forderungen: [{ stand: "offen" }],
+/**
+ * Jede Person zahlt selbst (TCM-129): Der Hinweis hängt nur am eigenen
+ * Mandat und an den eigenen Posten, nicht am Alter; das Konto kennt keins
+ * (19.12.2026). Den Knopf gibt es nur, wenn das Formular geht (mandat_vorschau).
+ */
+const VORSCHAU = { data: { moeglich: true, mandatstext: "SEPA-Lastschriftmandat …" }, error: null };
+const eingabe = (mandat: { data: unknown; error: unknown }, stand = "offen", vorschau: { data: unknown; error: unknown } = VORSCHAU) => ({
+  mandat,
+  vorschau,
+  forderungen: [{ stand }],
   getraenkeLaufendCents: 0,
 });
-const selbst = { person_id: ICH, vorname: "Clara", nachname: "Beispiel", selbst: true, hat_mandat: false };
-const eva = { person_id: "00000000-0000-4000-a000-000000000007", vorname: "Eva", nachname: "Elternteil", selbst: false, hat_mandat: false };
+const ohne = { data: { mandat: null, braucht_mandat: true }, error: null };
 
-test("ohne Mandat: geht das Formular (mandat_vorschau), gibt es den Knopf", () => {
-  expect(ohneMandatHinweis(eingabe(true, selbst))).toEqual({ text: KEIN_MANDAT_TEXT, knopf: true });
+test("ohne Mandat mit offenem Posten: der Knopf, wenn das Formular geht", () => {
+  expect(ohneMandatHinweis(eingabe(ohne))).toEqual({ text: KEIN_MANDAT_TEXT, knopf: true });
 });
 
-test("geht das Formular nicht (nicht volljährig, nicht möglich, Vorschau nicht geladen): der Satz ohne Aufforderung und ohne Knopf", () => {
+test("geht das Formular nicht (keine Gläubigerdaten, Vorschau nicht geladen): der Satz ohne Aufforderung und ohne Knopf", () => {
   expect(KEIN_MANDAT_OHNE_FORMULAR_TEXT).toBe("Kein Mandat, Lastschrifteinzug nicht möglich.");
-  const ohne = { text: KEIN_MANDAT_OHNE_FORMULAR_TEXT, knopf: false };
-  expect(ohneMandatHinweis(eingabe(false, selbst))).toEqual(ohne);
-  expect(ohneMandatHinweis(eingabe(true, selbst, true, false))).toEqual(ohne);
-  expect(ohneMandatHinweis(eingabe(null, selbst))).toEqual(ohne);
+  const ohneFormular = { text: KEIN_MANDAT_OHNE_FORMULAR_TEXT, knopf: false };
+  const ohneGlaeubiger = { data: { moeglich: false, mandatstext: null }, error: null };
+  expect(ohneMandatHinweis(eingabe(ohne, "offen", ohneGlaeubiger))).toEqual(ohneFormular);
+  expect(ohneMandatHinweis(eingabe(ohne, "offen", { data: null, error: { message: "Netz" } }))).toEqual(ohneFormular);
 });
 
-test("der Hinweis zum Zahler ohne Mandat hängt nicht an der Vorschau", () => {
-  const mit = ohneMandatHinweis(eingabe(true, eva, false));
-  expect(mit?.knopf).toBe(false);
-  expect(ohneMandatHinweis(eingabe(null, eva, false))).toEqual(mit);
+test("gesperrtes Mandat: sein Satz bleibt, ohne Knopf", () => {
+  const gesperrt = { data: { mandat: { id: "m1", stand: "gesperrt" }, braucht_mandat: true }, error: null };
+  expect(ohneMandatHinweis(eingabe(gesperrt))).toEqual({
+    text: "Dein Mandat ist gesperrt, Lastschrifteinzug nicht möglich. Bitte wende dich an den Vorstand.", knopf: false,
+  });
+});
+
+test("mit aktivem Mandat: kein Hinweis", () => {
+  const aktiv = { data: { mandat: { id: "m1", stand: "aktiv" }, braucht_mandat: true }, error: null };
+  expect(ohneMandatHinweis(eingabe(aktiv))).toBeNull();
+});
+
+test("nichts offen: kein Hinweis", () => {
+  expect(ohneMandatHinweis(eingabe(ohne, "bezahlt"))).toBeNull();
+});
+
+test("mein_mandat nicht geladen: kein Hinweis, die Karte bleibt wie nach jedem Ladefehler", () => {
+  expect(ohneMandatHinweis(eingabe({ data: null, error: { message: "weg" } }))).toBeNull();
 });

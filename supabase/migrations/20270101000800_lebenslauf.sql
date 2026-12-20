@@ -97,8 +97,8 @@ $$;
  * (Paket 5), Anmeldungen und Wartelistenplätze (Paket 7), Beitrags-
  * gemeinschaft auflösen (Paket 3).
  *
- * Der Austritt sperrt nicht, löscht keine Anmeldung, widerruft kein Mandat
- * und beendet nicht die Rolle als Zahler.
+ * Der Austritt sperrt nicht, löscht keine Anmeldung und widerruft kein
+ * Mandat.
  */
 create function private.austritt_vollziehen(p_mitgliedschaft_id uuid)
 returns void
@@ -402,9 +402,6 @@ as $$
   select array_remove(array[
     case when private.hat_mitgliedschaft_ab_heute(p_person)
          then 'Die Mitgliedschaft läuft noch. Bitte zuerst kündigen.' end,
-    case when exists (select 1 from public.mitgliedschaften m
-                       where m.zahler_id = p_person and m.austritt_vollzogen_am is null)
-         then 'Du zahlst noch für jemanden.' end,
     case when exists (select 1 from public.mitgliedsantraege a
                        where a.antragsteller_id = p_person and a.offen)
          then 'Es ist noch ein Antrag offen.' end
@@ -619,8 +616,6 @@ begin
       -- keinen Austritt und wird nicht gemeldet.
       and (select max(m.ende) from public.mitgliedschaften m where m.person_id = p.id) < v_grenze::date
       and (u.last_sign_in_at is null or u.last_sign_in_at < v_grenze)
-      and not exists (select 1 from public.mitgliedschaften m
-                       where m.zahler_id = p.id and m.austritt_vollzogen_am is null)
   loop
     perform private.verwaltung_benachrichtigen(v_p.id, 'konto_ungenutzt', 'Ungenutztes Konto',
       format('%s ist seit über %s Monaten ausgetreten und hat sich so lange nicht angemeldet. Das Konto kann gelöscht werden.',

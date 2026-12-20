@@ -878,7 +878,6 @@ private fun Bank(m: MeinMandat?, satz: String?) {
                 maxLines = 1,
             )
             m.mandat?.inhaber?.takeIf { it.isNotEmpty() }?.let { Text(it, style = Entwurf.subheadline, color = f.ink2) }
-            KontoLogik.zahltFuerText(m)?.let { Text(it, style = Entwurf.subheadline, color = f.ink2) }
         }
     }
     KleinKopf("SEPA-Lastschriftmandat", Modifier.padding(top = 10.dp))
@@ -936,14 +935,14 @@ private fun MandatFormular(
 ) {
     val scope = rememberCoroutineScope()
     // Die IBAN nicht im Saveable: Sie laege sonst im gespeicherten Zustand der App.
-    var kontoinhaber by remember { mutableStateOf(vorschau.inhaber) }
+    var kontoinhaber by remember { mutableStateOf("") }
     var iban by remember { mutableStateOf("") }
     var bestaetigt by remember { mutableStateOf(false) }
     var fehler by remember { mutableStateOf<String?>(null) }
     var laeuft by remember { mutableStateOf(false) }
     FormSeite(
         titel,
-        geaendert = iban.isNotBlank() || bestaetigt,
+        geaendert = iban.isNotBlank() || kontoinhaber.isNotBlank() || bestaetigt,
         laeuft = laeuft,
         speichernText = titel,
         speichernGesperrt = iban.isBlank() || kontoinhaber.isBlank() || !bestaetigt,

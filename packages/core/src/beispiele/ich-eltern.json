@@ -9,8 +9,8 @@
   "rollen": [],
   "zugang": true,
   "mitglied": false,
-  "hat_mandat": true,
+  "hat_mandat": false,
   "volle_rechte": false,
-  "braucht_mandat": true,
+  "braucht_mandat": false,
   "onboarding_offen": false
 }

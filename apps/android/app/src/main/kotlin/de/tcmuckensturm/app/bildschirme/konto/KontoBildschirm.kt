@@ -158,8 +158,6 @@ data class KontoZustand(
 class KontoModell(
     private val konto: Kontodaten,
     private val start: Startdaten,
-    /** Kennung der angemeldeten Person (ich().person.id); ohne Antwort leer. */
-    private val ichId: () -> String,
 ) : ViewModel() {
     private val _zustand = MutableStateFlow(KontoZustand())
     val zustand: StateFlow<KontoZustand> = _zustand.asStateFlow()
@@ -185,32 +183,27 @@ class KontoModell(
     fun laden(art: Art) {
         if (art == Art.NACHLADEN) _zustand.update { it.copy(aktualisiert = true) }
         viewModelScope.launch {
-            val neu = lade(konto, start, ichId())
+            val neu = lade(konto, start)
             _zustand.update { KontoZustand(inhalt = neu, laedt = false, aktualisiert = false) }
         }
     }
 
     companion object {
-        suspend fun lade(k: Kontodaten, s: Startdaten, ichId: String): KontoInhalt = coroutineScope {
+        suspend fun lade(k: Kontodaten, s: Startdaten): KontoInhalt = coroutineScope {
             val profil = async { Abschnitt.von { k.profil() } }
             val forderungen = async { Abschnitt.von { k.forderungen() } }
             val getraenke = async { Abschnitt.von { s.eigeneGetraenke() } }
             val dienst = async { Abschnitt.von { s.arbeitsdienst() } }
             val mandat = async { Abschnitt.von { k.mandat() } }
             val merkmale = async { Abschnitt.von { k.merkmale() } }
-            val beitrag = async { Abschnitt.von<de.tcmuckensturm.kern.MeinBeitrag?> { k.beitrag() } }
             val vorschau = async { Abschnitt.von<de.tcmuckensturm.kern.MandatVorschau?> { k.mandatVorschau() } }
-            val p = profil.await()
             KontoInhalt(
-                profil = p,
+                profil = profil.await(),
                 forderungen = forderungen.await(),
                 getraenke = getraenke.await(),
                 dienst = dienst.await(),
                 mandat = mandat.await(),
                 merkmale = merkmale.await(),
-                beitrag = beitrag.await(),
-                // mein_profil ist immer die eigene Person: falls ich() noch fehlt
-                ichId = ichId.ifEmpty { p.wert?.id.orEmpty() },
                 vorschau = vorschau.await(),
             )
         }
@@ -252,7 +245,7 @@ fun KontoBildschirm(
     val scope = rememberCoroutineScope()
     val kontodaten = remember(sitzung) { Kontodaten(sitzung.client) }
     val init: () -> KontoModell = {
-        KontoModell(kontodaten, Startdaten(sitzung.client)) { sitzung.ich.value?.person?.id ?: "" }
+        KontoModell(kontodaten, Startdaten(sitzung.client))
     }
     val modell = if (modellOwner == null) viewModel { init() } else viewModel(modellOwner) { init() }
     val zustand by modell.zustand.collectAsStateWithLifecycle()
@@ -443,7 +436,7 @@ fun KontoAnsicht(
                     }
                 }
                 KontoSeite.EINSTELLUNGEN -> Einstellungen(d, erscheinungsbild, oeffnen, erscheinungsbildWaehlen, push)
-                KontoSeite.ABRECHNUNG -> if (d == null) Ladekreis() else Abrechnung(d.forderungen, d.getraenke, d.ichId, nochmal, jetzt, KontoLogik.sepaText(d.mandat), KontoLogik.abrechnungFuss(d.mandat), KontoLogik.ohneMandat(d), wege.zuMandat)
+                KontoSeite.ABRECHNUNG -> if (d == null) Ladekreis() else Abrechnung(d.forderungen, d.getraenke, nochmal, jetzt, KontoLogik.sepaText(d.mandat), KontoLogik.abrechnungFuss(d.mandat), KontoLogik.ohneMandat(d), wege.zuMandat)
                 KontoSeite.FORMULAR -> {}
             }
         }
@@ -840,7 +833,6 @@ private fun androidx.compose.foundation.layout.RowScope.VorschauSeite(dunkel: Bo
 private fun Abrechnung(
     forderungen: Abschnitt<List<ForderungZeile>>,
     getraenke: Abschnitt<List<EigenesGetraenk>>,
-    ichId: String,
     erneut: Erneut,
     jetzt: Instant,
     /** Die Zeile unter "SEPA-Lastschrift" (KontoLogik.sepaText); null ohne Karte. */
@@ -854,7 +846,6 @@ private fun Abrechnung(
     val fehler = forderungen.fehler ?: getraenke.fehler
     val offen = KontoLogik.offen(forderungen.wert.orEmpty())
     val zurueck = KontoLogik.zurueck(offen) > 0
-    val mitPerson = KontoLogik.mitPerson(offen, ichId)
     // Die Getraenke des laufenden Monats sind noch keine Forderung - sie stehen trotzdem da.
     val laufend = Startseite.sumOpenDrinks(getraenke.wert.orEmpty())
     val summe = KontoLogik.summe(offen, laufend)
@@ -903,7 +894,7 @@ private fun Abrechnung(
                 if (i > 0) Trennlinie(4.dp)
                 PostenZeile(
                     datum = forderung.faelligAb,
-                    titel = KontoLogik.forderungTitel(forderung) + if (mitPerson) " · ${forderung.person}" else "",
+                    titel = KontoLogik.forderungTitel(forderung),
                     marke = KontoLogik.statusmarke(forderung.stand, forderung.einzugstag),
                     betrag = forderung.betragCent,
                 )

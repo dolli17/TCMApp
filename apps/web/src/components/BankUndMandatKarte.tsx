@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useState, useTransition } from "react";
 import {
-  beschriftung, berlinDay, formatCents, formatIban, isValidIban, isoDateLabel, LASTSCHRIFTSTAND, MANDATSSTAND,
+  beschriftung, berlinDay, formatCents, formatIban, isValidIban, isoDateLabel, LASTSCHRIFTSTAND, MANDAT_INHABER_HINWEIS, MANDATSSTAND,
   normalizeIban, type GeldTon, type PersonFinanzen,
 } from "@tcm/core";
 import { mandatErfassen, mandatWiderrufen } from "@/app/admin/mitglieder/[id]/finanz-aktionen";
@@ -32,11 +31,9 @@ function ton(t: GeldTon): HinweisTon {
  */
 export function BankUndMandatKarte({
   personId,
-  vorname,
   finanzen,
 }: {
   personId: string;
-  vorname: string;
   finanzen: PersonFinanzen;
 }) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
@@ -68,30 +65,16 @@ export function BankUndMandatKarte({
     });
   }
 
-  const { zahler, zahlt_fuer: zahltFuer, bankverbindungen, mandate, lastschriften } = finanzen;
+  const { bankverbindungen, mandate, lastschriften } = finanzen;
 
   return (
     <section className="karte einstellungen" aria-label="Bankverbindung und Mandat">
       <h2 className="dpl">Bankverbindung und SEPA-Mandat</h2>
       <p className="unterzeile">
-        {zahler
-          ? `Für ${vorname} zahlt ${zahler.name}. Eingezogen wird über dessen Mandat.`
-          : finanzen.braucht_mandat
-            ? "Ohne gültiges Mandat kommen die Forderungen in keinen Einzug. Das Mandat kann auch die Person selbst in ihrem Konto hinzufügen."
-            : "Gerade ist nichts einzuziehen."}
+        {finanzen.braucht_mandat
+          ? "Ohne gültiges Mandat kommen die Forderungen in keinen Einzug. Das Mandat kann auch die Person selbst in ihrem Konto hinzufügen."
+          : "Gerade ist nichts einzuziehen."}
       </p>
-      {zahler && (
-        <p className="beschreibung">
-          <Link href={`/admin/mitglieder/${zahler.id}?teil=bank`}>Zum Mandat von {zahler.name} →</Link>
-        </p>
-      )}
-      {zahltFuer.length > 0 && (
-        <p className="beschreibung">
-          Zahlt auch für {zahltFuer.map((p, i) => (
-            <span key={p.id}>{i > 0 ? ", " : ""}<Link href={`/admin/mitglieder/${p.id}`}>{p.name}</Link></span>
-          ))}.
-        </p>
-      )}
 
       {meldung && <Rueckmeldung meldung={meldung} />}
 
@@ -206,6 +189,7 @@ export function BankUndMandatKarte({
             <label>
               <span>Kontoinhaber</span>
               <input name="inhaber" required autoComplete="off" />
+              <span className="beschreibung">{MANDAT_INHABER_HINWEIS}</span>
             </label>
             <label>
               <span>Unterschrieben am</span>

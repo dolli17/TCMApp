@@ -25,14 +25,11 @@ struct ForderungZeile: Equatable, Sendable, Identifiable {
     let stornoGrund: String?
     /// Einzugstag der laufenden Lastschrift, sonst nil
     let einzugstag: String?
-    /// Name des Zahlers, wenn nicht die Person selbst zahlt
-    let zahlt: String?
 }
 
 struct LastschriftPosten: Equatable, Sendable {
     let bezeichnung: String
     let betragCent: Int
-    let vorname: String
 }
 
 struct MeineLastschrift: Equatable, Sendable, Identifiable {
@@ -58,12 +55,6 @@ struct Mandat: Equatable, Sendable {
     let ibanEnde: String?
 }
 
-struct ZahltFuer: Equatable, Sendable {
-    let id: String
-    let vorname: String
-    let nachname: String
-}
-
 /// Was schon in einer Bankdatei steckt oder bei der Bank liegt: Ein Wechsel des Mandats aendert es nicht mehr (TCM-123).
 struct LaufendeLastschrift: Equatable, Sendable {
     let einzugstag: String
@@ -76,7 +67,6 @@ struct MeinMandat: Equatable, Sendable {
     /// Das laufende Mandat, sonst das juengste; nil ohne Mandat.
     var mandat: Mandat?
     var brauchtMandat = false
-    var zahltFuer: [ZahltFuer] = []
     var laufendeLastschriften: [LaufendeLastschrift] = []
 }
 
@@ -97,23 +87,12 @@ struct NaechsteBeitragsart: Equatable, Sendable {
     let betragCent: Int?
 }
 
-/// Wer fuer die Person zahlt und ob er heute ein gueltiges Mandat hat (mein_beitrag.zahler, Teil 21, S7). Ohne Bankdaten.
-struct BeitragsZahler: Equatable, Sendable {
-    let personId: String
-    let vorname: String
-    let nachname: String
-    /// Die Person zahlt selbst.
-    let selbst: Bool
-    let hatMandat: Bool
-}
-
 struct MeinBeitrag: Equatable, Sendable {
     var personId = ""
     var mitgliedschaftId: String?
     var beitragsart: Beitragsart?
     var naechste: NaechsteBeitragsart?
     var partner: String?
-    var zahler: BeitragsZahler?
 }
 
 /// Stand fuer die Zeile im Konto (AbrechnungKurz).
@@ -134,8 +113,7 @@ enum Abrechnung {
             faelligAb: Leser.text(o["faellig_ab"]),
             stand: Leser.text(o["stand"]),
             stornoGrund: Leser.textOderNil(o["storno_grund"]),
-            einzugstag: Leser.textOderNil(o["einzugstag"]),
-            zahlt: Leser.textOderNil(o["zahlt"])
+            einzugstag: Leser.textOderNil(o["einzugstag"])
         )
     }
 
@@ -155,7 +133,7 @@ enum Abrechnung {
                 mandatsreferenz: Leser.text(o["mandatsreferenz"]),
                 rueckgabeDatum: Leser.textOderNil(o["rueckgabe_datum"]),
                 posten: Leser.objektListe(o["posten"]) { p in
-                    LastschriftPosten(bezeichnung: Leser.text(p["bezeichnung"]), betragCent: Leser.ganz(p["betrag_cent"]), vorname: Leser.text(p["vorname"]))
+                    LastschriftPosten(bezeichnung: Leser.text(p["bezeichnung"]), betragCent: Leser.ganz(p["betrag_cent"]))
                 }
             )
         }
@@ -178,9 +156,6 @@ enum Abrechnung {
                 )
             },
             brauchtMandat: Leser.wahr(o["braucht_mandat"]),
-            zahltFuer: Leser.objektListe(o["zahlt_fuer"]) {
-                ZahltFuer(id: Leser.text($0["id"]), vorname: Leser.text($0["vorname"]), nachname: Leser.text($0["nachname"]))
-            },
             laufendeLastschriften: Leser.objektListe(o["laufende_lastschriften"]) {
                 LaufendeLastschrift(
                     einzugstag: Leser.text($0["einzugstag"]), betragCent: Leser.ganz($0["betrag_cent"]),
@@ -210,16 +185,7 @@ enum Abrechnung {
             naechste: Leser.objektOderNil(o["naechste"]).map { n in
                 NaechsteBeitragsart(id: Leser.text(n["id"]), name: Leser.text(n["name"]), ab: Leser.text(n["ab"]), betragCent: Leser.ganzOderNil(n["betrag_cent"]))
             },
-            partner: Leser.objektOderNil(o["partner"]).map { Leser.text($0["name"]) },
-            zahler: Leser.objektOderNil(o["zahler"]).map { z in
-                BeitragsZahler(
-                    personId: Leser.text(z["person_id"]),
-                    vorname: Leser.text(z["vorname"]),
-                    nachname: Leser.text(z["nachname"]),
-                    selbst: Leser.wahr(z["selbst"]),
-                    hatMandat: Leser.wahr(z["hat_mandat"])
-                )
-            }
+            partner: Leser.objektOderNil(o["partner"]).map { Leser.text($0["name"]) }
         )
     }
 

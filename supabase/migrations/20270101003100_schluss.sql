@@ -148,15 +148,10 @@ begin
             when 'ausgetreten' then z.stand = 'ausgetreten'
             when 'ohne_mitgliedschaft' then z.stand = 'ohne_mitgliedschaft'
             when 'gesperrt' then z.gesperrt
-            -- Sammel 2, S3: wer für eine laufende Mitgliedschaft zahlt (die eigene
-            -- ohne Zahler oder eine, für die die Person Zahler ist) und kein
-            -- gültiges Mandat hat.
+            -- Sammel 2, S3: wer ein Mandat braucht und kein gültiges hat.
             when 'ohne_mandat' then
-              private.gueltiges_mandat(z.id, private.heute()) is null
-              and exists (select 1 from public.mitgliedschaften m
-                           where (m.person_id = z.id and m.zahler_id is null or m.zahler_id = z.id)
-                             and m.beginn <= private.heute()
-                             and (m.ende is null or m.ende >= private.heute()))
+              private.braucht_mandat(z.id)
+              and private.gueltiges_mandat(z.id, private.heute()) is null
             else true
           end;
 end;

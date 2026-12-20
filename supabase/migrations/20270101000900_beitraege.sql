@@ -268,11 +268,11 @@ create table public.forderungen (
 );
 
 comment on table public.forderungen is
-  'Was eine Person schuldet. Kein Stand und kein Zahler: Der Stand wird in Paket 4 aus Zahlungen und Lastschriften berechnet, der Zahler ist private.zahler_von(person_id) zum Zeitpunkt des Einzugs.';
+  'Was eine Person schuldet. Kein Stand: Er wird in Paket 4 aus Zahlungen und Lastschriften berechnet. Die Person zahlt selbst.';
 comment on column public.forderungen.zeitraum is 'Beim Beitrag das Jahr, etwa 2027.';
 comment on column public.forderungen.beitragszuordnung_id is 'Herkunft einer Beitragsforderung.';
 comment on column public.forderungen.storno_grund is
-  'Auskunft an das Mitglied: Person und Zahler lesen den Grund mit. Kein interner Vermerk.';
+  'Auskunft an das Mitglied: Die Person liest den Grund mit. Kein interner Vermerk.';
 
 -- Je Zuordnung und Jahr eine Beitragsforderung, solange sie nicht storniert
 -- ist. Das trägt die Wiederholbarkeit des Laufs.
@@ -404,23 +404,6 @@ as $$
   where z.mitgliedschaft_id = p_mitgliedschaft
     and z.gueltig_ab <= p_tag
     and (z.gueltig_bis is null or z.gueltig_bis >= p_tag);
-$$;
-
-/**
- * Sieht die handelnde Person die Abrechnung der Person dieser
- * Mitgliedschaft? Für die Policy auf beitragszuordnungen: Der Zahler sieht
- * die Mitgliedschaft der anderen Person nicht, über RLS käme die Policy also
- * nicht an die Person.
- */
-create function private.sieht_abrechnung_der_mitgliedschaft(p_mitgliedschaft uuid)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select coalesce((select private.sieht_abrechnung_von(m.person_id)
-                     from public.mitgliedschaften m where m.id = p_mitgliedschaft), false);
 $$;
 
 /** Prüft, dass ein Wert einer jsonb-Eingabe eine ganze Zahl oder null ist, und liefert sie. */
@@ -1621,7 +1604,7 @@ create policy beitragsstaffeln_lesen on public.beitragsstaffeln
   using ((select private.hat_volle_rechte())
          or exists (select 1 from public.beitragsarten a where a.id = beitragsart_id and a.aktiv));
 
--- beitragszuordnungen: die Person selbst, ihr Zahler, volle Rechte.
+-- beitragszuordnungen: die Person selbst, volle Rechte.
 -- Ohne hinweis: Er ist ein interner Vermerk (Entscheidung von Lucas zu
 -- Frage 8). Die Verwaltung liest ihn über beitragszuordnungen().
 grant select (id, mitgliedschaft_id, beitragsart_id, gueltig_ab, gueltig_bis, berechnet_bis,
@@ -1629,7 +1612,9 @@ grant select (id, mitgliedschaft_id, beitragsart_id, gueltig_ab, gueltig_bis, be
   on public.beitragszuordnungen to authenticated;
 create policy beitragszuordnungen_lesen on public.beitragszuordnungen
   for select to authenticated
-  using ((select private.hat_volle_rechte()) or private.sieht_abrechnung_der_mitgliedschaft(mitgliedschaft_id));
+  using ((select private.hat_volle_rechte())
+         or mitgliedschaft_id in (select m.id from public.mitgliedschaften m
+                                  where m.person_id = (select private.handelnde_person())));
 
 -- beitragsgemeinschaften: volle Rechte. Die Mitglieder lesen ihren Partner
 -- über mein_beitrag.
@@ -1638,11 +1623,11 @@ create policy beitragsgemeinschaften_lesen on public.beitragsgemeinschaften
   for select to authenticated
   using ((select private.hat_volle_rechte()));
 
--- forderungen: wer die Abrechnung der Person sieht, und volle Rechte.
+-- forderungen: die Person selbst, volle Rechte.
 grant select on public.forderungen to authenticated;
 create policy forderungen_lesen on public.forderungen
   for select to authenticated
-  using ((select private.hat_volle_rechte()) or private.sieht_abrechnung_von(person_id));
+  using ((select private.hat_volle_rechte()) or person_id = (select private.handelnde_person()));
 
 -- ---------------------------------------------------------------------------
 -- Rechte an den Funktionen
@@ -1660,15 +1645,12 @@ revoke execute on function public.beitragszuordnungen(uuid) from public, anon, a
 revoke execute on function public.mein_beitrag() from public, anon, authenticated;
 revoke execute on function public.antrag_optionen() from public, anon, authenticated;
 
--- Was Policies aufrufen: aus Paket 1, dazu sieht_abrechnung_von (forderungen)
--- und sieht_abrechnung_der_mitgliedschaft (beitragszuordnungen).
+-- Was Policies aufrufen (aus Paket 1).
 grant execute on function private.heute() to authenticated;
 grant execute on function private.handelnde_person() to authenticated;
 grant execute on function private.ist_mitglied(uuid) to authenticated;
 grant execute on function private.hat_volle_rechte() to authenticated;
 grant execute on function private.ist_theke() to authenticated;
-grant execute on function private.sieht_abrechnung_von(uuid) to authenticated;
-grant execute on function private.sieht_abrechnung_der_mitgliedschaft(uuid) to authenticated;
 
 grant execute on function public.beitragsart_speichern(uuid, jsonb) to authenticated;
 grant execute on function public.beitragsart_aktiv_setzen(uuid, boolean) to authenticated;

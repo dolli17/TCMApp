@@ -33,7 +33,7 @@ const SYMBOL: Record<NotificationSymbol, string> = {
  *
  * Nach Tagen gruppiert, je Gruppe ein Symbol (notificationSymbol), relative
  * Zeit, ungelesene hervorgehoben. Betrifft eine Nachricht eine andere
- * Person (etwa in der Verwaltung oder beim Zahler), steht ihr Vorname vor
+ * Person (etwa in der Verwaltung), steht ihr Vorname vor
  * dem Titel (benachrichtigungTitel).
  */
 export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; label: string }) {

@@ -1,26 +1,14 @@
 {
   "mandat": {
-    "id": "9bfbae61-9ecd-4bd0-98a3-e496f0ba2895",
+    "id": "5529a1f6-6f98-41be-9b62-1dffbf9a28b9",
     "bank": null,
     "stand": "aktiv",
     "inhaber": "Eva Elternteil",
     "referenz": "TCM-2026-00006",
     "iban_ende": "0007",
     "beendet_am": null,
-    "erteilt_am": "2026-10-10"
+    "erteilt_am": "2026-10-19"
   },
-  "zahlt_fuer": [
-    {
-      "id": "00000000-0000-4000-a000-000000000008",
-      "vorname": "Kai",
-      "nachname": "Elternteil"
-    },
-    {
-      "id": "00000000-0000-4000-a000-000000000009",
-      "vorname": "Lina",
-      "nachname": "Elternteil"
-    }
-  ],
   "braucht_mandat": true,
   "laufende_lastschriften": []
 }

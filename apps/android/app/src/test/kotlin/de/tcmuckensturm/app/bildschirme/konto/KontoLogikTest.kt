@@ -17,7 +17,6 @@ import de.tcmuckensturm.kern.MeinMandat
 import de.tcmuckensturm.kern.MeineMitgliedschaft
 import de.tcmuckensturm.kern.MeinProfil
 import de.tcmuckensturm.kern.Profil
-import de.tcmuckensturm.kern.ZahltFuer
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
@@ -35,7 +34,7 @@ class KontoLogikTest {
     private inline fun <reified T> lies(json: String): T = SupabaseVerbindung.json.decodeFromString(json)
 
     private fun forderung(id: String, stand: String = "offen", betrag: Int = 0, art: String = "beitrag", einzug: String? = null) =
-        ForderungZeile(id, "p1", "Max", art, null, "", betrag, "2026-11-01", stand, null, einzug, null)
+        ForderungZeile(id, "p1", "Max", art, null, "", betrag, "2026-11-01", stand, null, einzug)
 
     private fun einMandat(ibanEnde: String? = "4321") = MeinMandat(
         mandat = Mandat("m1", "TCM-0042", "2024-03-01", "aktiv", null, "Max Muster", null, ibanEnde),
@@ -172,18 +171,16 @@ class KontoLogikTest {
         assertEquals(getraenke, KontoLogik.abrechnungFuss(Abschnitt.Fehler("x")))
     }
 
-    /** Das Konto kennt kein Alter: den Knopf gibt nur eine nutzbare mandat_vorschau. */
+    /** Jede Person zahlt selbst (TCM-129), das Konto kennt kein Alter: den Knopf gibt nur eine nutzbare mandat_vorschau. */
     @Test
     fun ohneMandat() {
         val d = KontoBeispiel.ohneMandat
-        fun vorschau(volljaehrig: Boolean, text: String? = "Mandatstext") =
-            Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, null, null, "Max Muster", volljaehrig, text))
-        assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = true), KontoLogik.ohneMandat(d.copy(vorschau = vorschau(true))))
-        // Geht das Formular nicht (ohne Mandatstext, nicht volljaehrig, Vorschau fehlt): der Satz ohne Aufforderung und ohne Knopf.
+        fun vorschau(text: String?) = Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, null, null, text))
+        assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = true), KontoLogik.ohneMandat(d.copy(vorschau = vorschau("Mandatstext"))))
+        // Geht das Formular nicht (ohne Mandatstext, Vorschau fehlt): der Satz ohne Aufforderung und ohne Knopf.
         assertEquals("Kein Mandat, Lastschrifteinzug nicht möglich.", Mandatregeln.KEIN_MANDAT_OHNE_FORMULAR)
         val ohneKnopf = MandatHinweis(Mandatregeln.KEIN_MANDAT_OHNE_FORMULAR, knopf = false)
-        assertEquals(ohneKnopf, KontoLogik.ohneMandat(d.copy(vorschau = vorschau(true, text = null))))
-        assertEquals(ohneKnopf, KontoLogik.ohneMandat(d.copy(vorschau = vorschau(false))))
+        assertEquals(ohneKnopf, KontoLogik.ohneMandat(d.copy(vorschau = vorschau(null))))
         assertEquals(ohneKnopf, KontoLogik.ohneMandat(d.copy(vorschau = Abschnitt.Wert(null))))
         // Andere Saetze bleiben, wie sie sind, nur ohne Knopf.
         val gesperrt = d.copy(mandat = Abschnitt.Wert(MeinMandat(mandat = einMandat().mandat!!.copy(stand = "gesperrt"))))
@@ -192,29 +189,6 @@ class KontoLogikTest {
         // Mit aktivem Mandat und nach einem Ladefehler kein Hinweis.
         assertNull(KontoLogik.ohneMandat(KontoBeispiel.inhalt))
         assertNull(KontoLogik.ohneMandat(d.copy(forderungen = Abschnitt.Fehler("x"))))
-    }
-
-    /** Der Name am Posten, sobald einer nicht der eigenen Person gehoert - auch wenn alle derselben anderen gehoeren. */
-    @Test
-    fun mitPerson() {
-        assertFalse(KontoLogik.mitPerson(listOf(forderung("a"), forderung("b")), "p1"))
-        assertTrue(KontoLogik.mitPerson(listOf(forderung("a")), "eva"))
-        assertFalse(KontoLogik.mitPerson(emptyList(), "p1"))
-        // Ohne eigene Person (ich noch nicht geladen) erst bei mehreren Personen
-        assertFalse(KontoLogik.mitPerson(listOf(forderung("a")), ""))
-        assertTrue(KontoLogik.mitPerson(listOf(forderung("a"), forderung("b").copy(personId = "eva")), ""))
-    }
-
-    @Test
-    fun zahltFuer() {
-        assertNull(KontoLogik.zahltFuerText(MeinMandat()))
-        assertEquals("Gilt auch für Lena", KontoLogik.zahltFuerText(MeinMandat(zahltFuer = listOf(ZahltFuer("k1", "Lena", "M")))))
-        assertEquals(
-            "Gilt auch für Lena, Tom und Ida",
-            KontoLogik.zahltFuerText(
-                MeinMandat(zahltFuer = listOf(ZahltFuer("k1", "Lena", "M"), ZahltFuer("k2", "Tom", "M"), ZahltFuer("k3", "Ida", "M"))),
-            ),
-        )
     }
 
     @Test

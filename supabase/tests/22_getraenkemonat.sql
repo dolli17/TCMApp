@@ -272,7 +272,7 @@ begin
   select id into v_e from public.einzuege where automatisch and stand <> 'abgebrochen';
   return next isnt(v_f, null, 'Der Monatslauf rechnet die Getränke ab');
   return next ok(exists (select 1 from public.lastschrift_posten p join public.lastschriften l on l.id = p.lastschrift_id
-                          where p.forderung_id = v_f and l.einzug_id = v_e and l.zahler_id = a.person_id and p.gilt),
+                          where p.forderung_id = v_f and l.einzug_id = v_e and l.person_id = a.person_id and p.gilt),
     'und die Forderung steht im selben Lauf in der Lastschrift des automatischen Einzugs');
 
   -- monatslauf_jetzt holt einen später gebuchten älteren Monat nach.
@@ -291,12 +291,10 @@ end; $f$;
 
 create or replace function tests.test_entnahmen_zur_forderung()
 returns setof text language plpgsql as $f$
-declare x record; z record; k record; fremd record; adm record; v_theke uuid := tests.theke(); v_id uuid := tests.getraenk('T-Cola', 180);
+declare x record; k record; fremd record; adm record; v_theke uuid := tests.theke(); v_id uuid := tests.getraenk('T-Cola', 180);
         v_monat date := tests.monat_vor(2); v_f uuid; v_fk uuid; v_storno uuid; v_zeilen text[];
 begin
   select * into x from tests.person('Xaver') limit 1;
-  select * into z from tests.person('Zahler', null, true, false) limit 1;
-  update public.mitgliedschaften set zahler_id = z.person_id where person_id = x.person_id;
   select * into k from tests.person('Kira') limit 1;
   select * into fremd from tests.person('Fremd') limit 1;
   select * into adm from tests.person('Admin', 'app_admin') limit 1;
@@ -318,9 +316,6 @@ begin
     'nicht die einer anderen Person');
   perform set_config('role', 'postgres', true);
 
-  perform tests.act_as(z.auth_id);
-  return next is((select count(*)::integer from public.entnahmen_zur_forderung(v_f)), 2, 'Der Zahler sieht sie');
-  perform set_config('role', 'postgres', true);
   perform tests.act_as(adm.auth_id);
   return next is((select count(*)::integer from public.entnahmen_zur_forderung(v_f)), 2, 'Volle Rechte auch');
   return next throws_ok(format('select * from public.entnahmen_zur_forderung(%L)', gen_random_uuid()), 'P0002',

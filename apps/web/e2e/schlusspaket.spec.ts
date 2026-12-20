@@ -19,7 +19,7 @@ test.describe("Z-b Ohne Mandat", () => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin");
     const kachel = page.locator("a.kennzahl", { hasText: "Ohne Mandat" });
-    await expect(kachel.locator(".info")).toHaveText("Zahler ohne SEPA-Mandat");
+    await expect(kachel.locator(".info")).toHaveText("Personen ohne SEPA-Mandat");
     const zahlKachel = Number(await kachel.locator(".wert").textContent());
     // Im Seed: Clara ohne Mandat, Gerd gesperrt, Nora im Onboarding (W3), Wanda mit widerrufenem Mandat.
     expect(zahlKachel).toBeGreaterThanOrEqual(3);

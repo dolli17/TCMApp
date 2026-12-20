@@ -97,7 +97,7 @@ export function notificationWebZiel(
 
 /**
  * Der Titel, wie Liste, Mail und Push ihn zeigen. Betrifft die Nachricht eine
- * andere Person (etwa an die Verwaltung oder an den Zahler), steht deren
+ * andere Person (etwa an die Verwaltung), steht deren
  * Vorname davor: „Kai: Gastgebühr prüfen“. Fehlt der Vorname, der volle Name
  * (betrifft_name).
  */

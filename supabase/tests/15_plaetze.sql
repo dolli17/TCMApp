@@ -357,7 +357,7 @@ begin
 
   perform tests.act_as(j.auth_id);
   return next is((select count(*)::integer from public.belegungen where id = v_jung), 1,
-    'Eine minderjährige Person sieht ihre eigene alte Buchung');
+    'Ein Kind sieht seine eigene alte Buchung');
   return next is((select count(*)::integer from public.belegungen where id = v_eigen), 0,
     'aber keine fremde alte');
   perform set_config('role', 'postgres', true);
@@ -541,11 +541,10 @@ end; $f$;
 /** belegung_melden: an die Person selbst, auch ohne Zugang; nicht an die, die handelt. */
 create or replace function tests.test_belegung_melden()
 returns setof text language plpgsql as $f$
-declare a record; z record; k record; v_id uuid;
+declare a record; k record; v_id uuid;
 begin
   select * into a from tests.person() limit 1;
-  select * into z from tests.person('Zahler', null, true, false) limit 1;
-  select * into k from tests.kind(z.person_id) limit 1;
+  select * into k from tests.kind() limit 1;
   v_id := tests.buchung(tests.platz(), tests.slot(2, 10), a.person_id);
 
   perform tests.als(a.auth_id);
@@ -556,7 +555,7 @@ begin
   return next is(
     (select array_agg(empfaenger_id) from public.benachrichtigungen where belegung_id = v_id and betrifft_id = k.person_id),
     array[k.person_id],
-    'Die Nachricht bleibt bei der Person, auch ohne Zugang; wer für sie zahlt, bekommt keine');
+    'Die Nachricht bleibt bei der Person, auch ohne Zugang');
   return next is((select count(*)::integer from public.benachrichtigungen where empfaenger_id = a.person_id), 0,
     'Wer selbst handelt, bekommt nichts');
 

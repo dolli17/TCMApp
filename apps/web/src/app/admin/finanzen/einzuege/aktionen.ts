@@ -40,11 +40,10 @@ function artenOderAlle(arten: readonly Forderungsart[] | null | undefined): Ford
 // Vorbereiten und ankündigen
 // ---------------------------------------------------------------------------
 
-/** Eine Zeile von einzug_vorschau: je Zahler, grund leer = wird eingezogen. */
+/** Eine Zeile von einzug_vorschau: je Person, grund leer = wird eingezogen. */
 export interface VorschauZeile {
-  zahler_id: string;
+  person_id: string;
   name: string;
-  personen: string[];
   anzahl: number;
   summe_cent: number;
   grund: string | null;
@@ -64,9 +63,8 @@ export async function einzugVorschau(
   return {
     ok: true,
     zeilen: (data ?? []).map((z) => ({
-      zahler_id: z.zahler_id,
+      person_id: z.person_id,
       name: z.name,
-      personen: z.personen ?? [],
       anzahl: z.anzahl,
       summe_cent: Number(z.summe_cent),
       grund: z.grund ? z.grund : null,
@@ -75,7 +73,7 @@ export async function einzugVorschau(
 }
 
 /**
- * Einzug anlegen: je Zahler eine Lastschrift, jeder Zahler bekommt die
+ * Einzug anlegen: je Person eine Lastschrift, jede Person bekommt die
  * Vorabankündigung. Ob der Tag ein Bankarbeitstag ist und der Vorlauf
  * reicht, prüft die Datenbank und sagt es in ihrem Satz.
  */
@@ -175,16 +173,16 @@ export async function einzugEingereicht(einzugId: string, am: string | null): Pr
   return { ok: true, meldung: "Der Einzug ist als eingereicht vermerkt." };
 }
 
-/** Abbrechen, solange nichts bei der Bank ist. Jeder Zahler bekommt eine Nachricht. */
+/** Abbrechen, solange nichts bei der Bank ist. Jede Person bekommt eine Nachricht. */
 export async function einzugAbbrechen(einzugId: string, grund: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("einzug_abbrechen", { p_einzug: einzugId, p_grund: grund.trim() });
   if (error) return { ok: false, meldung: translateDbError(error) };
   frisch(einzugId);
-  return { ok: true, meldung: "Der Einzug ist abgebrochen. Die Zahler sind benachrichtigt." };
+  return { ok: true, meldung: "Der Einzug ist abgebrochen. Alle Betroffenen sind benachrichtigt." };
 }
 
-/** Die Bank hat die eingereichte Datei abgelehnt: alles zurück, ohne Nachricht an die Zahler. */
+/** Die Bank hat die eingereichte Datei abgelehnt: alles zurück, ohne Nachricht an die Betroffenen. */
 export async function einzugAbgelehnt(einzugId: string, grund: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("einzug_abgelehnt", { p_einzug: einzugId, p_grund: grund.trim() });
@@ -197,7 +195,7 @@ export async function einzugAbgelehnt(einzugId: string, grund: string): Promise<
 // Je Lastschrift
 // ---------------------------------------------------------------------------
 
-/** Eine Lastschrift aus dem angekündigten Einzug nehmen; der Zahler bekommt eine Nachricht. */
+/** Eine Lastschrift aus dem angekündigten Einzug nehmen; die Person bekommt eine Nachricht. */
 export async function lastschriftVerwerfen(einzugId: string, lastschriftId: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("lastschrift_verwerfen", { p_id: lastschriftId });
@@ -209,7 +207,7 @@ export async function lastschriftVerwerfen(einzugId: string, lastschriftId: stri
 /**
  * Eine Lastschrift kam zurück. Die Folge gilt für alle Forderungen der
  * Lastschrift (Entscheidung vom 08.12.2026): erneut einziehen, anders
- * bezahlt, stornieren oder zur Klärung beim Zahler melden.
+ * bezahlt, stornieren oder zur Klärung bei der Person melden.
  */
 export async function rueckgabeErfassen(daten: {
   einzugId: string;
@@ -243,10 +241,10 @@ export async function rueckgabeErfassen(daten: {
 
   frisch(daten.einzugId);
   const folge: Record<Enums<"rueckgabefolge">, string> = {
-    erneut: "Die Forderungen gehen in den nächsten Einzug, der Zahler ist benachrichtigt.",
+    erneut: "Die Forderungen gehen in den nächsten Einzug, die Person ist benachrichtigt.",
     bezahlt: "Die Forderungen sind als bezahlt vermerkt.",
     storniert: "Die Forderungen sind storniert.",
-    melden: "Die Forderungen stehen zur Klärung, der Zahler ist benachrichtigt.",
+    melden: "Die Forderungen stehen zur Klärung, die Person ist benachrichtigt.",
   };
   return { ok: true, meldung: `Rückgabe erfasst. ${folge[daten.folge]}` };
 }

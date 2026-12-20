@@ -15,7 +15,7 @@ import { buildPain008, dateiSummen } from "./sepa/pain008";
  *   einzuege_uebersicht.json  ein Entwurf und ein abgeschlossener Einzug
  *   einzug.json               der abgeschlossene Einzug „Umlage Platzpflege“
  *                             mit Bernds Rückgabe (Folge erneut)
- *   einzug-entwurf.json       der Entwurf „Einzug 23.12.2026“
+ *   einzug-entwurf.json       der Entwurf „Einzug 04.01.2027“
  *   einzug_datei_daten.json   Daten der Bankdatei zum Entwurf. Der Aufruf
  *                             schreibt einen Protokolleintrag „Bankdatei
  *                             erzeugt“ (hingenommen, Teil 11, 5.2). Die IBANs
@@ -79,11 +79,11 @@ describe("einzuegeUebersichtLesen", () => {
   it("echte Antwort", () => {
     expect(einzuegeUebersichtLesen(beispiel("einzuege_uebersicht"))).toEqual([
       {
-        id: "462e6ffd-bb24-4521-b9ed-13c71ceff1cc", einzugstag: "2026-12-23", bezeichnung: "Einzug 23.12.2026",
+        id: "d350519e-d49b-4d21-837c-a98ac6e30169", einzugstag: "2027-01-04", bezeichnung: "Einzug 04.01.2027",
         automatisch: false, stand: "entwurf", summe_cent: 8850, anzahl: 2, rueckgaben: 0,
       },
       {
-        id: "4f9963c7-e041-48a4-bcc4-1285451b288f", einzugstag: "2026-11-18", bezeichnung: "Umlage Platzpflege",
+        id: "d5e465c4-d747-4304-a3ad-b159ebdcde89", einzugstag: "2026-11-27", bezeichnung: "Umlage Platzpflege",
         automatisch: false, stand: "abgeschlossen", summe_cent: 5000, anzahl: 2, rueckgaben: 1,
       },
     ]);
@@ -99,14 +99,17 @@ describe("einzugLesen", () => {
   it("abgeschlossen mit Rückgabe", () => {
     const e = einzugLesen(beispiel("einzug"));
     expect(e).toMatchObject({
-      stand: "abgeschlossen", arten: ["sonstiges"], bezeichnung: "Umlage Platzpflege", eingereicht_am: "2026-11-15",
+      stand: "abgeschlossen", arten: ["sonstiges"], bezeichnung: "Umlage Platzpflege", eingereicht_am: "2026-11-24",
       angelegt_von: null, abbruch_grund: null,
     });
-    expect(e.lastschriften.map((l) => [l.zahler, l.stand, l.rueckgabe?.folge ?? null])).toEqual([
+    expect(e.lastschriften.map((l) => [l.name, l.stand, l.rueckgabe?.folge ?? null])).toEqual([
       ["Anna Aufschlag", "eingezogen", null],
       ["Bernd Block", "zurueckgegeben", "erneut"],
     ]);
-    expect(e.lastschriften[1]!.rueckgabe).toMatchObject({ datum: "2026-11-21", bankgebuehr_cent: 350, aufloesung: null });
+    expect(e.lastschriften[1]!.person_id).toBe("00000000-0000-4000-a000-000000000005");
+    expect(e.lastschriften[1]).not.toHaveProperty("zahler");
+    expect(e.lastschriften[1]).not.toHaveProperty("personen");
+    expect(e.lastschriften[1]!.rueckgabe).toMatchObject({ datum: "2026-11-30", bankgebuehr_cent: 350, aufloesung: null });
   });
 
   it("Entwurf über alle Arten", () => {
@@ -120,8 +123,8 @@ describe("einzugLesen", () => {
       const e = einzugLesen(k);
       expect(e).toMatchObject({ id: "", stand: "", lastschriften: [], datei_pfad: null, summe_cent: 0 });
     }
-    expect(einzugLesen({ lastschriften: [{ rueckgabe: "x", personen: [1, "Anna"] }] }).lastschriften[0])
-      .toMatchObject({ rueckgabe: null, personen: ["Anna"] });
+    expect(einzugLesen({ lastschriften: [{ rueckgabe: "x", name: 1 }] }).lastschriften[0])
+      .toMatchObject({ rueckgabe: null, name: "", person_id: "" });
   });
 });
 
@@ -130,7 +133,7 @@ describe("einzugDateiDatenLesen", () => {
     const d = einzugDateiDatenLesen(beispiel("einzug_datei_daten"));
     expect(d.kopf).toMatchObject({
       bic: "NOTPROVIDED", glaeubiger_id: "DE13ZZZ00000012345", pain_version: "pain.008.001.08",
-      nachrichtenkennung: "TCM-462E6FFDBB244521B9ED13C7", summe_cent: 8850, anzahl: 2,
+      nachrichtenkennung: "TCM-D350519ED49B4D21837CA98A", summe_cent: 8850, anzahl: 2,
     });
     expect(d.lastschriften.map((l) => [l.inhaber, l.betrag_cent])).toEqual([["Bernd Block", 2850], ["Eva Elternteil", 6000]]);
   });
@@ -153,20 +156,20 @@ describe("einzugDateiLesen", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.batch).toMatchObject({
-      messageId: "TCM-462E6FFDBB244521B9ED13C7",
-      paymentInfoId: "TCM-PMT-462E6FFDBB244521B9ED",
-      collectionDate: "2026-12-23",
+      messageId: "TCM-D350519ED49B4D21837CA98A",
+      paymentInfoId: "TCM-PMT-D350519ED49B4D21837C",
+      collectionDate: "2027-01-04",
       creationDateTime: "2026-12-09T19:00:00.000Z",
       painVersion: "pain.008.001.08",
       creditor: { name: "TC Muckensturm e.V.", creditorId: "DE13ZZZ00000012345", iban: "DE82876543210000004711" },
     });
     expect(r.batch.items[0]).toEqual({
-      endToEndId: "TCM-462E6FFDBB24-494B4E5B28F2",
+      endToEndId: "TCM-D350519ED49B-639BC1BA243E",
       debtorName: "Bernd Block",
       debtorIban: "DE06123456780000000005",
       amountCents: 2850,
-      remittanceInfo: "Umlage Platzpflege, Bankgebühr zur Rücklastschrift vom 21.11.2026",
-      mandate: { reference: "TCM-2026-00005", signedOn: "2026-10-10" },
+      remittanceInfo: "Umlage Platzpflege, Bankgebühr zur Rücklastschrift vom 30.11.2026",
+      mandate: { reference: "TCM-2026-00005", signedOn: "2026-10-19" },
     });
     expect(dateiSummen(r.batch)).toEqual({ summe_cent: 8850, anzahl: 2 });
     const xml = buildPain008(r.batch, ZEIT);
@@ -211,7 +214,7 @@ describe("einzugDateiLesen", () => {
     expect(einzugDateiLesen(mit({}, { betrag_cent: 0 }), ZEIT))
       .toEqual({ ok: false, meldung: "Für die Bankdatei fehlt bei Bernd Block der Betrag." });
     expect(einzugDateiLesen(mit({}, { inhaber: "", mandatsreferenz: "x" }), ZEIT))
-      .toEqual({ ok: false, meldung: "Für die Bankdatei fehlt bei TCM-462E6FFDBB24-494B4E5B28F2 der Kontoinhaber." });
+      .toEqual({ ok: false, meldung: "Für die Bankdatei fehlt bei TCM-D350519ED49B-639BC1BA243E der Kontoinhaber." });
     expect(einzugDateiLesen(mit({}, { mandat_erteilt_am: null }), ZEIT))
       .toEqual({ ok: false, meldung: "Für die Bankdatei fehlt bei Bernd Block das Datum des Mandats." });
   });
@@ -290,7 +293,7 @@ describe("einzugStand", () => {
     const e = einzugLesen(beispiel("einzug"));
     const rueckgaben = e.lastschriften.filter((l) => l.rueckgabe).length;
     expect(einzugStand({ ...e, rueckgaben, heute: HEUTE, eingezogen_nach_tagen: 5 }).schritte[0]!.info)
-      .toBe("09.12.2026 · Abbuchung 18.11.2026");
+      .toBe("18.12.2026 · Abbuchung 27.11.2026");
   });
 
   it("ein unbekannter Stand bleibt als Text, ohne nächsten Schritt", () => {

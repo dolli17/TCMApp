@@ -4,7 +4,7 @@
 --   test_rueckmeldung_idee_anlegen             Idee mit eigener Stimme, Werte getrimmt
 --   test_rueckmeldung_anlegen_abgewiesen       Titel, Beschreibung, Plattform, Version, Art
 --   test_rueckmeldung_leerraum                 Tab, Zeilenumbruch und Wagenrücklauf zählen nicht
---   test_rueckmeldung_wer_darf                 ohne Mitgliedschaft, minderjährig, Kopf wirkt nicht,
+--   test_rueckmeldung_wer_darf                 ohne Mitgliedschaft, Kind, Kopf wirkt nicht,
 --                                              Theke, unangemeldet, gesperrt
 --   test_rueckmeldung_limit                    höchstens 5 in 24 Stunden
 --   test_ideen_liste                           ohne Namen, ohne Fehler, Sortierung, eigene, abgewiesen
@@ -102,8 +102,8 @@ create or replace function tests.test_rueckmeldung_wer_darf()
 returns setof text language plpgsql as $f$
 declare e record; k record; o record; g record; v_id uuid; v_theke uuid;
 begin
-  select * into e from tests.person('Zahler', null, true, false) limit 1;
-  select * into k from tests.kind(e.person_id, true) limit 1;
+  select * into e from tests.person('Ohne Mitgliedschaft', null, true, false) limit 1;
+  select * into k from tests.kind(true) limit 1;
   select * into g from tests.person('Gesperrt') limit 1;
   update public.personen set gesperrt_am = now() where id = g.person_id;
 
@@ -117,7 +117,7 @@ begin
   v_id := public.rueckmeldung_anlegen('idee', 'Von der Person selbst');
   perform set_config('role', 'postgres', true);
   return next is((select person_id from public.rueckmeldungen where id = v_id), k.person_id,
-    'Eine minderjährige Person mit eigenem Zugang darf');
+    'Ein Kind mit eigenem Zugang darf');
 
   -- Ein mitgeschickter Kopf x-tcm-person wirkt nicht: Es handelt die angemeldete Person.
   perform tests.act_as(e.auth_id);

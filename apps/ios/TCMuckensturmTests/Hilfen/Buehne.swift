@@ -189,6 +189,19 @@ final class Buehne {
         suche(fenster)
     }
 
+    /// Schreibt Text in das eine Eingabefeld mit diesem Platzhalter. false, wenn es keins gibt.
+    @discardableResult
+    func tippeText(_ text: String, platzhalter: String) -> Bool {
+        func suche(_ v: UIView) -> UITextField? {
+            if let feld = v as? UITextField, (feld.attributedPlaceholder?.string ?? feld.placeholder) == platzhalter { return feld }
+            return v.subviews.lazy.compactMap(suche).first
+        }
+        guard let feld = suche(fenster) else { return false }
+        feld.becomeFirstResponder()
+        feld.insertText(text)
+        return true
+    }
+
     /// Liegt irgendwo im Fenster oder in einem Blatt darueber ein offener Datums- oder Zeitwaehler (Kalender oder Raeder)?
     var hatWaehler: Bool {
         func suche(_ v: UIView) -> Bool {

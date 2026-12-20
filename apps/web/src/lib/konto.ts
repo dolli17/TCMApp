@@ -1,5 +1,6 @@
 import {
-  KEIN_MANDAT_OHNE_FORMULAR_TEXT, KEIN_MANDAT_TEXT, mandatAktion, mandatHinweis, mandatVorschauLesen, meinBeitragLesen, meinMandatLesen, stundenText, type ArbeitsdienstZeile, type Ich, type MandatHinweis,
+  KEIN_MANDAT_OHNE_FORMULAR_TEXT, KEIN_MANDAT_TEXT, mandatAktion, mandatHinweis, mandatVorschauLesen, meinMandatLesen, stundenText,
+  type ArbeitsdienstZeile, type MandatHinweis,
 } from "@tcm/core";
 
 /**
@@ -45,27 +46,22 @@ export function datumDe(iso: string | null | undefined): string {
 
 /**
  * Der Hinweis auf der Karte „Offen“, wenn das Mandat fehlt (mandatHinweis im
- * Kern), aus den Antworten von mein_mandat und mein_beitrag (wer zahlt). Den
- * Knopf gibt es nur, wenn das Formular auch geht (mandat_vorschau), wie in den
- * Apps; sonst fehlt auch die Aufforderung im Satz. Das Konto selbst kennt kein
+ * Kern), aus der Antwort von mein_mandat. Jede Person zahlt selbst (TCM-129).
+ * Den Knopf gibt es nur, wenn das Formular auch geht (mandat_vorschau), wie in
+ * den Apps; sonst fehlt auch die Aufforderung im Satz. Das Konto kennt kein
  * Alter (19.12.2026). Null, wenn sich mein_mandat nicht laden ließ; fehlt nur
  * mandat_vorschau, kommt der Satz ohne Knopf.
  */
 export function ohneMandatHinweis(e: {
-  ich: Ich;
   mandat: { data: unknown; error: unknown };
   /** mandat_vorschau; ohne sie gibt es keinen Knopf. */
   vorschau: { data: unknown; error: unknown };
-  beitrag: { data: unknown; error: unknown };
   forderungen: readonly { stand: string }[];
   getraenkeLaufendCents: number;
 }): MandatHinweis | null {
   const eigenes = e.mandat.error ? null : meinMandatLesen(e.mandat.data);
   const hinweis = mandatHinweis({
-    ich: { id: e.ich.person?.id ?? "", minderjaehrig: false },
-    andere: false,
-    mandat: eigenes && { stand: eigenes.mandat?.stand ?? null, braucht_mandat: eigenes.braucht_mandat },
-    zahler: e.beitrag.error ? null : meinBeitragLesen(e.beitrag.data).zahler,
+    mandat: eigenes && { stand: eigenes.mandat?.stand ?? null },
     forderungen: e.forderungen,
     getraenkeLaufendCents: e.getraenkeLaufendCents,
   });

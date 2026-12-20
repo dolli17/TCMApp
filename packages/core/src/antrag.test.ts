@@ -255,8 +255,9 @@ describe("personAkteLesen", () => {
     expect(akte.rollen).toEqual([]);
     expect(akte.mitgliedschaften).toHaveLength(1);
     expect(akte.mitgliedschaften[0]).toMatchObject({
-      nummer: "7", ende: null, spielrecht: "eigener_verein", zahler_id: "00000000-0000-4000-a000-000000000007", schluessel: false,
+      nummer: "7", ende: null, spielrecht: "eigener_verein", schluessel: false,
     });
+    expect(akte.mitgliedschaften[0]).not.toHaveProperty("zahler_id");
     expect(Object.keys(beispiel("person_akte") as object).sort())
       .toEqual(["mitglied", "mitgliedschaften", "person", "rollen"]);
   });

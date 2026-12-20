@@ -13,7 +13,7 @@ interface BlattProps {
   /** „Mandat hinzufügen“ oder „Mandat wechseln“ (mandatAktion im Kern). */
   titel: string;
   vorschau: MandatVorschau;
-  /** Was vorher zu sagen ist: laufende Einzüge, wer bisher zahlt, dass das alte Mandat endet. */
+  /** Was vorher zu sagen ist: laufende Einzüge, dass das alte Mandat endet. */
   hinweise: string[];
 }
 
@@ -52,7 +52,7 @@ export function MandatBlatt({ offen: anfangsOffen, ...props }: BlattProps & { of
 }
 
 function Formular({ titel, vorschau, hinweise, fertig }: BlattProps & { fertig: (text: string) => void }) {
-  const form = useMandatEingabe(vorschau);
+  const form = useMandatEingabe();
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, starte] = useTransition();
 

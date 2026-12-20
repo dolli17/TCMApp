@@ -1421,8 +1421,8 @@ export type Database = {
           mandat_erteilt_am: string
           mandat_id: string
           mandatsreferenz: string
+          person_id: string
           stand: Database["public"]["Enums"]["lastschriftstand"]
-          zahler_id: string
         }
         Insert: {
           angekuendigt_am?: string | null
@@ -1437,8 +1437,8 @@ export type Database = {
           mandat_erteilt_am: string
           mandat_id: string
           mandatsreferenz: string
+          person_id: string
           stand?: Database["public"]["Enums"]["lastschriftstand"]
-          zahler_id: string
         }
         Update: {
           angekuendigt_am?: string | null
@@ -1453,8 +1453,8 @@ export type Database = {
           mandat_erteilt_am?: string
           mandat_id?: string
           mandatsreferenz?: string
+          person_id?: string
           stand?: Database["public"]["Enums"]["lastschriftstand"]
-          zahler_id?: string
         }
         Relationships: [
           {
@@ -1479,8 +1479,8 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "lastschriften_zahler_id_fkey"
-            columns: ["zahler_id"]
+            foreignKeyName: "lastschriften_person_id_fkey"
+            columns: ["person_id"]
             isOneToOne: false
             referencedRelation: "personen"
             referencedColumns: ["id"]
@@ -1805,7 +1805,6 @@ export type Database = {
           schluessel: boolean
           spielrecht: Database["public"]["Enums"]["spielrecht"]
           spielrecht_seit: string | null
-          zahler_id: string | null
         }
         Insert: {
           altdaten?: Json | null
@@ -1833,7 +1832,6 @@ export type Database = {
           schluessel?: boolean
           spielrecht?: Database["public"]["Enums"]["spielrecht"]
           spielrecht_seit?: string | null
-          zahler_id?: string | null
         }
         Update: {
           altdaten?: Json | null
@@ -1861,7 +1859,6 @@ export type Database = {
           schluessel?: boolean
           spielrecht?: Database["public"]["Enums"]["spielrecht"]
           spielrecht_seit?: string | null
-          zahler_id?: string | null
         }
         Relationships: [
           {
@@ -1881,13 +1878,6 @@ export type Database = {
           {
             foreignKeyName: "mitgliedschaften_person_id_fkey"
             columns: ["person_id"]
-            isOneToOne: false
-            referencedRelation: "personen"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "mitgliedschaften_zahler_id_fkey"
-            columns: ["zahler_id"]
             isOneToOne: false
             referencedRelation: "personen"
             referencedColumns: ["id"]
@@ -3171,9 +3161,8 @@ export type Database = {
           anzahl: number
           grund: string
           name: string
-          personen: string[]
+          person_id: string
           summe_cent: number
-          zahler_id: string
         }[]
       }
       entnahme_buchen: {
@@ -3233,7 +3222,6 @@ export type Database = {
           ohne_mandat: number
           stand: string
           summe_cent: number
-          zahler: number
         }[]
       }
       forderungen_uebersicht: { Args: { p_filter?: Json }; Returns: Json }
@@ -3615,7 +3603,6 @@ export type Database = {
           p_beginn: string
           p_beitragsart_id: string
           p_person_id: string
-          p_zahler_id?: string
         }
         Returns: string
       }
@@ -3750,8 +3737,6 @@ export type Database = {
           nummer: string
           person_id: string
           seit: string
-          zahler_id: string
-          zahler_name: string
         }[]
       }
       plaetze_aktiv: {
@@ -4158,11 +4143,6 @@ export type Database = {
           nachname: string
           vorname: string
         }[]
-      }
-      zahlen_beenden: { Args: { p_person: string }; Returns: undefined }
-      zahler_setzen: {
-        Args: { p_mitgliedschaft: string; p_zahler: string }
-        Returns: undefined
       }
       zahlung_erfassen: {
         Args: {

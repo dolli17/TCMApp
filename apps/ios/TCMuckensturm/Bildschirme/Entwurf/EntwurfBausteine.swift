@@ -319,6 +319,10 @@ struct RahmenFeld: View {
     var tastatur: UIKeyboardType = .default
     var gross: TextInputAutocapitalization = .sentences
     var bedienName: String?
+    /// Ein Satz direkt unter dem Feld, wie die Beschreibung am Feld im Web.
+    var hinweis: String?
+    /// Autokorrektur aus, auch ohne inhaltsTyp - etwa fuer Namen, die nicht im Woerterbuch stehen.
+    var ohneAutokorrektur = false
 
     @State private var zeigen = false
 
@@ -336,7 +340,7 @@ struct RahmenFeld: View {
                         .textContentType(inhaltsTyp)
                         .keyboardType(tastatur)
                         .textInputAutocapitalization(gross)
-                        .autocorrectionDisabled(inhaltsTyp != nil || geheim)
+                        .autocorrectionDisabled(ohneAutokorrektur || inhaltsTyp != nil || geheim)
                         .accessibilityLabel(bedienName ?? label)
                 }
                 if gesperrt {
@@ -358,6 +362,13 @@ struct RahmenFeld: View {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(fehler == nil ? Farbe.line2 : Farbe.red, lineWidth: 1)
                 }
+            }
+            if let hinweis {
+                Text(hinweis)
+                    .font(.footnote)
+                    .foregroundStyle(Farbe.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
             }
             if let fehler {
                 Text(fehler).font(.footnote).foregroundStyle(Farbe.redInk).padding(.horizontal, 4)

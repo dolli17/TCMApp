@@ -108,8 +108,8 @@ $$;
 
 /**
  * Meldet eine Änderung des Geburtsdatums: Eintrag im Protokoll und eine
- * Benachrichtigung an alle mit vollen Rechten, weil daran Volljährigkeit und
- * Beitragsart hängen.
+ * Benachrichtigung an alle mit vollen Rechten, weil die Beitragsart daran
+ * hängen kann (Beitragsarten nach Alter).
  */
 create function private.geburtsdatum_melden(p_person uuid, p_alt date, p_neu date)
 returns void
@@ -137,7 +137,7 @@ begin
     perform private.benachrichtigen(
       v_empfaenger, p_person, 'geburtsdatum_geaendert',
       'Geburtsdatum geändert',
-      format('Bei %s steht jetzt der %s als Geburtsdatum (vorher: %s). Daran hängen Volljährigkeit und Beitragsart.',
+      format('Bei %s steht jetzt der %s als Geburtsdatum (vorher: %s). Daran kann die Beitragsart hängen.',
              private.person_name(p_person),
              coalesce(to_char(p_neu, 'DD.MM.YYYY'), 'keins'),
              coalesce(to_char(p_alt, 'DD.MM.YYYY'), 'keins')));
