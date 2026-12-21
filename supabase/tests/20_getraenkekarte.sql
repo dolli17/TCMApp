@@ -56,16 +56,6 @@ begin
   return v_theke;
 end; $f$;
 
-/** Ein neues Thekengerät und gleich als dieses handeln. Liefert das Konto. */
-create or replace function tests.als_theke(p_name text default null)
-returns uuid
-language plpgsql as $f$
-declare v_theke uuid := tests.theke(p_name);
-begin
-  perform tests.act_as(v_theke);
-  return v_theke;
-end; $f$;
-
 -- ---------------------------------------------------------------------------
 -- Preise
 -- ---------------------------------------------------------------------------
