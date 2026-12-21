@@ -225,7 +225,7 @@ input:focus, select:focus, textarea:focus {
 .segtoggle button[aria-pressed="true"] {
   background: var(--seg-aktiv); color: var(--ink); box-shadow: var(--shadow-sm);
 }
-/* Das aktive Segment trägt einen Rand in seg-aktiv-rand (U71): die Fläche
+/* Das aktive Segment trägt einen blauen Rand (U71): die Fläche
    allein lag im Dunkeln bei 1,2:1 zum Grund, hell bei Ja/Nein war das weisse
    „Nein“ nicht als gewählt zu erkennen. Ein Block für alle Segmentarten -
    body davor und die spezifischste Form in der Liste heben ihn über die
