@@ -1,5 +1,5 @@
 /**
- * Die Abrechnung im Konto: Forderungen, Lastschriften, Mandat und Beitrag
+ * Die Abrechnung im Konto: Forderungen und Mandat
  *
  * Portierung der Leser aus packages/core/src/abrechnung.ts, wie
  * kern/Abrechnung.kt der Android-App. Eine gescheiterte Abfrage ist nicht
@@ -12,8 +12,6 @@ import Foundation
 /// Eine Forderung, wie private.forderung_zeile sie liefert (meine_forderungen).
 struct ForderungZeile: Equatable, Sendable, Identifiable {
     let id: String
-    /// Vorname der Person
-    let person: String
     /// Enum forderungsart
     let art: String
     let zeitraum: String?
@@ -22,25 +20,8 @@ struct ForderungZeile: Equatable, Sendable, Identifiable {
     let faelligAb: String
     /// Enum forderungsstand
     let stand: String
-    let stornoGrund: String?
     /// Einzugstag der laufenden Lastschrift, sonst nil
     let einzugstag: String?
-}
-
-struct LastschriftPosten: Equatable, Sendable {
-    let bezeichnung: String
-    let betragCent: Int
-}
-
-struct MeineLastschrift: Equatable, Sendable, Identifiable {
-    let id: String
-    let einzugstag: String
-    let betragCent: Int
-    /// Enum lastschriftstand
-    let stand: String
-    let mandatsreferenz: String
-    let rueckgabeDatum: String?
-    let posten: [LastschriftPosten]
 }
 
 struct Mandat: Equatable, Sendable {
@@ -66,33 +47,7 @@ struct LaufendeLastschrift: Equatable, Sendable {
 struct MeinMandat: Equatable, Sendable {
     /// Das laufende Mandat, sonst das juengste; nil ohne Mandat.
     var mandat: Mandat?
-    var brauchtMandat = false
     var laufendeLastschriften: [LaufendeLastschrift] = []
-}
-
-struct Beitragsart: Equatable, Sendable {
-    let id: String
-    let name: String
-    let gueltigAb: String
-    let gueltigBis: String?
-    let jahr: Int
-    let betragCent: Int?
-    let anteilProzent: Double?
-}
-
-struct NaechsteBeitragsart: Equatable, Sendable {
-    let id: String
-    let name: String
-    let ab: String
-    let betragCent: Int?
-}
-
-struct MeinBeitrag: Equatable, Sendable {
-    var personId = ""
-    var mitgliedschaftId: String?
-    var beitragsart: Beitragsart?
-    var naechste: NaechsteBeitragsart?
-    var partner: String?
 }
 
 /// Stand fuer die Zeile im Konto (AbrechnungKurz).
@@ -105,14 +60,12 @@ enum Abrechnung {
     static func forderungZeileLesen(_ o: [String: JSONWert]) -> ForderungZeile {
         ForderungZeile(
             id: Leser.text(o["id"]),
-            person: Leser.text(o["person"]),
             art: Leser.text(o["art"]),
             zeitraum: Leser.textOderNil(o["zeitraum"]),
             bezeichnung: Leser.text(o["bezeichnung"]),
             betragCent: Leser.ganz(o["betrag_cent"]),
             faelligAb: Leser.text(o["faellig_ab"]),
             stand: Leser.text(o["stand"]),
-            stornoGrund: Leser.textOderNil(o["storno_grund"]),
             einzugstag: Leser.textOderNil(o["einzugstag"])
         )
     }
@@ -120,23 +73,6 @@ enum Abrechnung {
     /// Antwort von meine_forderungen(). Wirft nie.
     static func meineForderungenLesen(_ json: JSONWert?) -> [ForderungZeile] {
         Leser.objektListe(json, forderungZeileLesen)
-    }
-
-    /// Antwort von meine_lastschriften(). Wirft nie.
-    static func meineLastschriftenLesen(_ json: JSONWert?) -> [MeineLastschrift] {
-        Leser.objektListe(json) { o in
-            MeineLastschrift(
-                id: Leser.text(o["id"]),
-                einzugstag: Leser.text(o["einzugstag"]),
-                betragCent: Leser.ganz(o["betrag_cent"]),
-                stand: Leser.text(o["stand"]),
-                mandatsreferenz: Leser.text(o["mandatsreferenz"]),
-                rueckgabeDatum: Leser.textOderNil(o["rueckgabe_datum"]),
-                posten: Leser.objektListe(o["posten"]) { p in
-                    LastschriftPosten(bezeichnung: Leser.text(p["bezeichnung"]), betragCent: Leser.ganz(p["betrag_cent"]))
-                }
-            )
-        }
     }
 
     /// Antwort von mein_mandat(). Wirft nie.
@@ -155,37 +91,12 @@ enum Abrechnung {
                     ibanEnde: Leser.textOderNil(m["iban_ende"])
                 )
             },
-            brauchtMandat: Leser.wahr(o["braucht_mandat"]),
             laufendeLastschriften: Leser.objektListe(o["laufende_lastschriften"]) {
                 LaufendeLastschrift(
                     einzugstag: Leser.text($0["einzugstag"]), betragCent: Leser.ganz($0["betrag_cent"]),
                     mandatId: Leser.text($0["mandat_id"]), ibanEnde: Leser.textOderNil($0["iban_ende"])
                 )
             }
-        )
-    }
-
-    /// Antwort von mein_beitrag(). Wirft nie.
-    static func meinBeitragLesen(_ json: JSONWert?) -> MeinBeitrag {
-        let o = Leser.objekt(json)
-        return MeinBeitrag(
-            personId: Leser.text(o["person_id"]),
-            mitgliedschaftId: Leser.textOderNil(o["mitgliedschaft_id"]),
-            beitragsart: Leser.objektOderNil(o["beitragsart"]).map { b in
-                Beitragsart(
-                    id: Leser.text(b["id"]),
-                    name: Leser.text(b["name"]),
-                    gueltigAb: Leser.text(b["gueltig_ab"]),
-                    gueltigBis: Leser.textOderNil(b["gueltig_bis"]),
-                    jahr: Leser.ganz(b["jahr"]),
-                    betragCent: Leser.ganzOderNil(b["betrag_cent"]),
-                    anteilProzent: Leser.zahlOderNil(b["anteil_prozent"])
-                )
-            },
-            naechste: Leser.objektOderNil(o["naechste"]).map { n in
-                NaechsteBeitragsart(id: Leser.text(n["id"]), name: Leser.text(n["name"]), ab: Leser.text(n["ab"]), betragCent: Leser.ganzOderNil(n["betrag_cent"]))
-            },
-            partner: Leser.objektOderNil(o["partner"]).map { Leser.text($0["name"]) }
         )
     }
 

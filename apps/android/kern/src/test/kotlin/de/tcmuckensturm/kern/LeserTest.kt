@@ -81,30 +81,13 @@ class LeserTest {
         Profil.meinProfilLesen(beispiel("mein_profil-ohne"))
     }
 
-    /** Jede Person zahlt selbst (TCM-129): auch der Beitrag eines Kindes ist sein eigener. */
     @Test
-    fun `mein_beitrag - Kind`() {
-        val kai = Abrechnung.meinBeitragLesen(beispiel("mein_beitrag-kind"))
-        assertEquals("00000000-0000-4000-a000-000000000008", kai.personId)
-        assertEquals("Kinder und Jugendliche", kai.beitragsart?.name)
-        assertEquals(9000, kai.beitragsart?.betragCent)
-    }
-
-    @Test
-    fun `Abrechnung - Mandat, Beitrag, Forderungen, Lastschriften`() {
+    fun `Abrechnung - Mandat und Forderungen`() {
         val m = Abrechnung.meinMandatLesen(beispiel("mein_mandat"))
         assertEquals("aktiv", m.mandat?.stand)
         assertEquals("0007", m.mandat?.ibanEnde)
         assertEquals("Eva Elternteil", m.mandat?.inhaber)
-        assertTrue(m.brauchtMandat)
         assertNull(Abrechnung.meinMandatLesen(beispiel("mein_mandat-ohne")).mandat)
-
-        val b = Abrechnung.meinBeitragLesen(beispiel("mein_beitrag"))
-        assertEquals("Erwachsener Paare", b.beitragsart?.name)
-        assertEquals(15000, b.beitragsart?.betragCent)
-        assertEquals(100.0, b.beitragsart?.anteilProzent)
-        assertEquals("Clara Cross", b.partner)
-        Abrechnung.meinBeitragLesen(beispiel("mein_beitrag-ohne"))
 
         val f = Abrechnung.meineForderungenLesen(beispiel("meine_forderungen-bernd"))
         assertTrue(f.isNotEmpty())
@@ -113,12 +96,6 @@ class LeserTest {
         val kurz = Abrechnung.abrechnungKurz(false, f, 0) as AbrechnungKurz.Stand
         assertEquals(f.filter { Abrechnung.istOffeneForderung(it.stand) }.size, kurz.posten)
         Abrechnung.meineForderungenLesen(beispiel("meine_forderungen"))
-
-        val l = Abrechnung.meineLastschriftenLesen(beispiel("meine_lastschriften"))
-        assertEquals(2850, l.first().betragCent)
-        assertEquals(2, l.first().posten.size)
-        val kind = Abrechnung.meineLastschriftenLesen(beispiel("meine_lastschriften-kind"))
-        assertEquals(listOf(LastschriftPosten("Trainingsgruppe Herbst", 6000)), kind.first().posten)
     }
 
     @Test
@@ -137,9 +114,7 @@ class LeserTest {
             Onboarding.mandatVorschauLesen(k)
             Profil.meinProfilLesen(k)
             Abrechnung.meinMandatLesen(k)
-            Abrechnung.meinBeitragLesen(k)
             Abrechnung.meineForderungenLesen(k)
-            Abrechnung.meineLastschriftenLesen(k)
         }
         assertEquals(Ich(), IchLogik.ichLesen(JsonPrimitive("x")))
         assertEquals(MeinOnboarding(), Onboarding.meinOnboardingLesen(null))

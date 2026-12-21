@@ -1,6 +1,6 @@
 # API-Vertrag der App
 
-Hier steht, was die nativen Apps (iOS und Android) mit Supabase sprechen: 61 Bereichs-RPCs, 6 Basis-RPCs (`nativ`), ein Realtime-Kanal und die Auth-Aufrufe. Direkt auf Tabellen greifen die Apps nicht zu.
+Hier steht, was die nativen Apps (iOS und Android) mit Supabase sprechen: 58 Bereichs-RPCs, 6 Basis-RPCs (`nativ`), ein Realtime-Kanal und die Auth-Aufrufe. Direkt auf Tabellen greifen die Apps nicht zu.
 
 **Maschinenlesbar:** [`app-api.json`](app-api.json). Sie enthält Parameter und Rückgaben jeder RPC und die Werte der Enums. Erzeugt wird sie aus `packages/core/src/database.types.ts` mit `pnpm --filter @tcm/core build:app-api`. Der Test `packages/core/src/app-api.test.ts` prüft, dass sie aktuell ist. Braucht eine App eine neue RPC, kommt sie von Hand in `packages/core/scripts/app-api.ts`.
 
@@ -16,7 +16,7 @@ Hier steht, was die nativen Apps (iOS und Android) mit Supabase sprechen: 61 Ber
 
 ## Eine Person je Konto
 
-Jeder Aufruf handelt für die angemeldete Person. Einen Kopf, mit dem die App eine andere Person wählt, gibt es seit TCM-128 nicht mehr; die Apps schicken keinen. Seit TCM-129 zahlt jede Person selbst: `meine_forderungen` und `meine_lastschriften` zeigen nur eigene Posten, Mandat und Einzug gehören immer der Person selbst.
+Jeder Aufruf handelt für die angemeldete Person. Einen Kopf, mit dem die App eine andere Person wählt, gibt es seit TCM-128 nicht mehr; die Apps schicken keinen. Seit TCM-129 zahlt jede Person selbst: `meine_forderungen` zeigt nur eigene Posten, Mandat und Einzug gehören immer der Person selbst.
 
 ## Fehler
 
@@ -96,7 +96,6 @@ Die Spalte „Auch in“ nennt weitere Bereiche der App. Die genauen Typen stehe
 | `entnahme_stornieren` | `p_grund?`, `p_id` | – | – | Nur bis `stornierbar_bis` aus `meine_entnahmen`. |
 | `getraenkekarte` | – | Liste `{beschreibung, id, kategorie, name, position, preis_cent, storno_minuten}` | – | Aktive Getränke mit Preis. `storno_minuten` (seit Teil 21): so lange lässt sich eine Entnahme selbst zurücknehmen, für den Hinweis. |
 | `meine_entnahmen` | `p_monat?` | Liste `{angelegt_am, einzelpreis_cent, forderung_id, getraenk_name, id, menge, quelle, stornierbar_bis, storniert_am, summe_cent}` | – | Je Zeile `stornierbar_bis`; das frühere Stornofenster aus `settings` entfällt. |
-| `meine_getraenke_summe` | `p_monat?` | Liste `{getraenk_name, menge, summe_cent}` | – |  |
 
 ### Veranstaltungen
 
@@ -124,10 +123,8 @@ Die Spalte „Auch in“ nennt weitere Bereiche der App. Die genauen Typen stehe
 | `kuendigen` | `p_grund?` | – | – | Kündigung der angemeldeten Person zum Ende der Frist; der Vorstand bestätigt sie. Seit Teil 21 im Vertrag. |
 | `kuendigung_zuruecknehmen` | – | – | – | Solange der Vorstand die Kündigung nicht bestätigt hat. Seit Teil 21 im Vertrag. |
 | `mein_arbeitsdienst` | `p_jahr?` | Liste `{abgerechnet, betrag_cent, fehlend, forderung_id, ist, jahr, soll}` | – |  |
-| `mein_beitrag` | – | Json, Leser `meinBeitragLesen (abrechnung.ts)` | – | Beitragsart, Partner und nächste geplante Beitragsart (`naechste`) der angemeldeten Person, ohne Bankdaten. Seit TCM-129 ohne `zahler`. |
 | `meine_arbeitsstunden` | `p_jahr?` | Liste `{beschreibung, id, stunden, tag, veranstaltung_id}` | – |  |
 | `meine_forderungen` | – | Json, Leser `meineForderungenLesen (abrechnung.ts)` | – | Seit TCM-129 nur eigene Posten. `person` ist der eigene Vorname; die Apps zeigen ihn nicht an. |
-| `meine_lastschriften` | – | Json, Leser `meineLastschriftenLesen (abrechnung.ts)` | – |  |
 | `meine_zustimmungen` | – | Liste `{code, fassung, gilt_fuer, offen, titel, zugestimmt_am, zugestimmt_von}` | – | Die Rechtstexte der angemeldeten Person mit Stand der Zustimmung. Seit Teil 21 im Vertrag. |
 | `meine_merkmale` | – | Liste `{beschreibung, code, darf_ich, einwilligung, gesetzt_am, gesetzt_von, mehrfach, name, option_bezeichnung, option_wert, optionen, selbst_aenderbar, textwert, wertart}` | – |  |
 | `merkmal_entfernen` | `p_code`, `p_option?` | – | – |  |

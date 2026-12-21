@@ -47,7 +47,6 @@ class KontodatenServerTest : ServerTest() {
         // Eine kaputte Zeile wird gelesen, ohne zu werfen.
         assertEquals(0, forderungen[1].betragCent)
         assertEquals("TCM-0017", daten.mandat().mandat?.referenz)
-        assertEquals(true, daten.mandat().brauchtMandat)
 
         // Ohne Antwort stehen leere Werte da; nichts wirft.
         server.rpc("mein_profil", "null")
@@ -188,7 +187,6 @@ class KontodatenServerTest : ServerTest() {
             "mein_profil" to { daten.profil() },
             "meine_forderungen" to { daten.forderungen() },
             "mein_mandat" to { daten.mandat() },
-            "meine_lastschriften" to { daten.lastschriften() },
             "meine_merkmale" to { daten.merkmale() },
         )
         for ((rpc, aufruf) in aufrufe) {

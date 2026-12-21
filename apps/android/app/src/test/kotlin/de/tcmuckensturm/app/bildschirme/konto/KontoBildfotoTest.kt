@@ -59,7 +59,7 @@ object KontoBeispiel {
     )
 
     private fun forderung(id: String, art: String, bezeichnung: String, zeitraum: String?, betrag: Int, stand: String, einzug: String? = null) =
-        ForderungZeile(id, "anna", "Anna", art, zeitraum, bezeichnung, betrag, "2026-11-02", stand, null, einzug)
+        ForderungZeile(id, art, zeitraum, bezeichnung, betrag, "2026-11-02", stand, einzug)
 
     val inhalt = KontoInhalt(
         profil = Abschnitt.Wert(profil),
@@ -130,7 +130,7 @@ object KontoBeispiel {
     }
 
     /** Ohne Mandat: die Karte "Offen" ist rot und fuehrt zum Mandat (TCM-123). */
-    val ohneMandat = inhalt.copy(mandat = Abschnitt.Wert(MeinMandat(mandat = null, brauchtMandat = true)))
+    val ohneMandat = inhalt.copy(mandat = Abschnitt.Wert(MeinMandat(mandat = null)))
 
     /** Das Mandat ist gewechselt, ein Einzug laeuft noch ueber das alte. */
     val mandatGewechselt = inhalt.copy(
@@ -152,7 +152,7 @@ object KontoBeispiel {
     /** Z-m (Teil 23): das eigene Mandat ist widerrufen - es steht mit seiner Marke da. */
     val mandatWiderrufen = inhalt.copy(
         mandat = Abschnitt.Wert(
-            MeinMandat(mandat = Mandat("m1", "TCM-0042", "2024-03-01", "widerrufen", "2026-11-15", "Anna Meier", "Volksbank Backnang", "4321"), brauchtMandat = true),
+            MeinMandat(mandat = Mandat("m1", "TCM-0042", "2024-03-01", "widerrufen", "2026-11-15", "Anna Meier", "Volksbank Backnang", "4321")),
         ),
     )
 

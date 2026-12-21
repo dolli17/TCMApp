@@ -44,11 +44,7 @@ object Leser {
     /** Eine ganze Zahl (Cent, Anzahl); Kommazahlen werden abgeschnitten. */
     fun ganz(wert: JsonElement?): Int = zahl(wert).toInt()
 
-    fun ganzOderNull(wert: JsonElement?): Int? = zahlOderNull(wert)?.toInt()
-
     fun wahr(wert: JsonElement?): Boolean = primitiv(wert)?.takeIf { !it.isString }?.booleanOrNull == true
-
-    fun wahrOderNull(wert: JsonElement?): Boolean? = primitiv(wert)?.takeIf { !it.isString }?.booleanOrNull
 
     fun textListe(wert: JsonElement?): List<String> =
         (wert as? JsonArray).orEmpty().mapNotNull { textOderNull(it) }

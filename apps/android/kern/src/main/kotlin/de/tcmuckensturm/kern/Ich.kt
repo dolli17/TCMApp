@@ -23,8 +23,6 @@ data class Ich(
     val volleRechte: Boolean = false,
     val mitglied: Boolean = false,
     val onboardingOffen: Boolean = false,
-    val brauchtMandat: Boolean = false,
-    val hatMandat: Boolean = false,
 ) {
     /** Platzrechte: Platzwart oder volle Rechte (hatPlatzRechte in rollen.ts). */
     val platzRechte: Boolean get() = IchLogik.hatPlatzRechte(rollen) || volleRechte
@@ -44,17 +42,11 @@ object IchLogik {
             volleRechte = Leser.wahr(o["volle_rechte"]),
             mitglied = Leser.wahr(o["mitglied"]),
             onboardingOffen = Leser.wahr(o["onboarding_offen"]),
-            brauchtMandat = Leser.wahr(o["braucht_mandat"]),
-            hatMandat = Leser.wahr(o["hat_mandat"]),
         )
     }
 
     /** Vorstand, App Admin oder Platzwart (rollen.ts, hatPlatzRechte). */
     fun hatPlatzRechte(rollen: List<String>): Boolean = rollen.any { it in PLATZ_ROLLEN }
 
-    /** Vorstand oder App Admin (rollen.ts, hatVolleRechte); fuer die eigene Person gilt volleRechte. */
-    fun hatVolleRechte(rollen: List<String>): Boolean = rollen.any { it in VOLL_ROLLEN }
-
-    private val VOLL_ROLLEN = setOf("vorstand", "app_admin")
     private val PLATZ_ROLLEN = setOf("vorstand", "app_admin", "platzwart")
 }
