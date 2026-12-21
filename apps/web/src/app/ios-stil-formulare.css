@@ -115,7 +115,6 @@ body .suchfeld input {
   min-height: 0; border: 0; padding: 0; background: transparent; box-shadow: none;
   font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); color: var(--ink);
 }
-.mannschaft-suche .suchfeld { min-height: 40px; border-radius: 10px; background: var(--feld-grau); }
 /* Mitspielersuche im Buchungsblatt: ebenso, die Lupe sitzt in der Mitte. */
 body .mitspieler .suche input,
 body .mitspieler.zeilen .suche input {
@@ -176,16 +175,14 @@ body .formraster.formraster > .feld > label > span:first-child {
 
 /* Das Feld in der Zeile: ohne Fläche, ohne Rand, Text in ink. */
 body .formraster.formraster > label > :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea),
-body .formraster.formraster > .feld > label > :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea),
-body .formraster.formraster .feldpaar > input {
+body .formraster.formraster > .feld > label > :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea) {
   width: 100%; min-width: 0; min-height: 34px; margin: 0; padding: 4px 0;
   border: 0; border-radius: 6px; background-color: transparent; box-shadow: none;
   font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); color: var(--ink);
 }
 /* Fokus: Ring um das Feld, nicht um die Zeile (Barrierefreiheit). */
 body .formraster.formraster > label > :is(input, select, textarea):focus,
-body .formraster.formraster > .feld > label > :is(input, select, textarea):focus,
-body .formraster.formraster .feldpaar > input:focus {
+body .formraster.formraster > .feld > label > :is(input, select, textarea):focus {
   outline: 2px solid var(--blue); outline-offset: 2px; box-shadow: none;
 }
 body .formraster.formraster :is(input, select, textarea)[aria-invalid="true"] { border: 0; }
@@ -201,12 +198,8 @@ body .formraster.formraster > .feld > label > select:not([multiple]) {
 /* Datum und Uhrzeit: Kapsel rechts. */
 .formraster > label > .kapsel-feld,
 .formraster > .feld > label > .kapsel-feld { justify-self: end; margin: 4px 0; }
-/* Zwei Felder in einer Zeile, etwa PLZ und Ort. */
-.formraster > label > .feldpaar { display: flex; gap: 8px; min-width: 0; margin: 0; }
-.formraster .feldpaar > input:first-child { flex: 0 1 5.5em; }
-.formraster .feldpaar > input:last-child { flex: 1 1 0; }
-/* PLZ | Ort (.plz-ort) und Von | Bis (.feldreihe): zwei Zeilen nebeneinander. */
-.formraster > :is(.plz-ort, .feldreihe) { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0 12px; }
+/* PLZ | Ort (.plz-ort): zwei Zeilen nebeneinander. */
+.formraster > .plz-ort { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0 12px; }
 
 /* Ja/Nein in der Gruppe: Text links, Schalter rechts. */
 .formraster > :is(.schalter, .schalter-zeile) { padding-top: 6px; padding-bottom: 6px; }

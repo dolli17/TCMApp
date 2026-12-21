@@ -105,10 +105,10 @@ select:not([multiple]):not(:where(.kiosk) *):hover { border-color: var(--ink-2, 
 /* Links mit eigener Klasse (Knöpfe, Zeilen, Verweise) unterstreichen sich
    beim Darüberfahren nicht; sie werden dunkler. Links im Fließtext bleiben
    immer unterstrichen (globals.css, U58). */
-a[class]:hover, .textknopf:hover, .blatt-abbrechen:hover, .kopf-verweis:hover, .leerzustand .knopf:hover {
+a[class]:hover, .textknopf:hover, .kopf-verweis:hover, .leerzustand .knopf:hover {
   text-decoration: none;
 }
-:is(.textknopf, .blatt-abbrechen, .kopf-verweis, a.zurueck):hover {
+:is(.textknopf, .kopf-verweis, a.zurueck):hover {
   color: color-mix(in srgb, var(--blue-ink) 75%, var(--ink));
 }
 .leerzustand .knopf:hover { background: transparent; border-color: transparent; color: color-mix(in srgb, var(--blue-ink) 75%, var(--ink)); }
@@ -270,10 +270,10 @@ a[class]:hover, .textknopf:hover, .blatt-abbrechen:hover, .kopf-verweis:hover, .
 :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="hidden"], [type="submit"], [type="button"]), select, textarea):not([aria-invalid="true"]):focus {
   outline: none !important; border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft) !important;
 }
-body :is(.notiz-feld, .suchfeld, .tippfeld, .verwaltung-suche, .blatt-feld, .antrag-feld, .sf-feld, .dienst-feld, .kapsel-feld, .lk-kapsel, .stepper, .tn-suche, .fz-suche, .fz-wahl, .feld-einheit, .bestand-wahl, .anmelde-zeile, .kiosk-suche) :is(input, select, textarea):focus {
+body :is(.notiz-feld, .suchfeld, .verwaltung-suche, .blatt-feld, .antrag-feld, .dienst-feld, .kapsel-feld, .lk-kapsel, .stepper, .tn-suche, .fz-suche, .fz-wahl, .feld-einheit, .anmelde-zeile, .kiosk-suche) :is(input, select, textarea):focus {
   outline: none !important; box-shadow: none !important;
 }
-body :is(.notiz-feld, .suchfeld, .tippfeld, .verwaltung-suche, .blatt-feld, .antrag-feld, .sf-feld, .dienst-feld, .kapsel-feld, .lk-kapsel, .stepper, .tn-suche, .fz-suche, .fz-wahl, .feld-einheit, .bestand-wahl):focus-within {
+body :is(.notiz-feld, .suchfeld, .verwaltung-suche, .blatt-feld, .antrag-feld, .dienst-feld, .kapsel-feld, .lk-kapsel, .stepper, .tn-suche, .fz-suche, .fz-wahl, .feld-einheit):focus-within {
   outline: none !important; border-color: var(--blue) !important; box-shadow: 0 0 0 3px var(--blue-soft) !important;
 }
 /* Kästen mit Beschriftung im Feld (Konto ab 1024 px, Stammdaten ab 768 px):

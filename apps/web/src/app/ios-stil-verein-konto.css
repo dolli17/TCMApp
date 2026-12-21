@@ -140,53 +140,15 @@
 }
 
 /* --- Arbeitsdienst --------------------------------------------------------- */
-.dienst-stand { display: grid; gap: 10px; padding: 14px var(--space-gruppen-rand); }
-.dienst-stand-kopf { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.grosse-zahl {
-  font-size: var(--font-size-rolle-grosse-zahl); font-weight: var(--font-weight-rolle-grosse-zahl);
-  line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums;
-}
-.dienst-stand .erledigt {
-  display: inline-flex; align-items: center; gap: 6px;
-  font-size: var(--font-size-rolle-nebentext); font-weight: 600; color: var(--green-ink);
-}
-.dienst-stand .erledigt svg { width: 18px; height: 18px; }
 /* Der Balken wie ProgressView: 4 hoch, blue auf surf-3. */
 .dienst-fortschritt {
   display: block; height: 4px; border-radius: 2px; overflow: hidden; background: var(--surf-3);
 }
 .dienst-fortschritt i { display: block; height: 100%; border-radius: 2px; background: var(--blue); }
-.geleistet-zeile { cursor: default; gap: 12px; --trenn-einzug: 52px; }
-.gruppe > :has(> .geleistet-zeile) { --trenn-einzug: 52px; }
-.geleistet-zeile:hover { background: transparent; }
-.geleistet-symbol { flex: 0 0 auto; width: 24px; height: 24px; color: var(--green); }
-.geleistet-zeile.offen .geleistet-symbol { color: var(--muted); }
-.geleistet-symbol svg { width: 24px; height: 24px; display: block; }
-.geleistet-zeile .stunden {
-  flex: 0 0 auto; font-size: var(--font-size-rolle-wichtige-zeile); font-weight: 600; color: var(--ink);
-}
-.geleistet-zeile.offen .stunden { color: var(--muted); }
 
 /* --- Konto ----------------------------------------------------------------- */
-/* Profilzeile: Avatar 60 mit blauem Verlauf, Name (.title3), Marken darunter. */
-.profil-zeile { gap: 14px; padding-top: 10px; padding-bottom: 10px; --trenn-einzug: 90px; }
-.profil-avatar {
-  width: 60px; height: 60px; border-radius: 30px;
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--blue) 75%, transparent), var(--blue));
-  color: #fff; font-family: var(--font-system); font-size: 22px; font-weight: 600;
-}
-.profil-zeile .titel { min-width: 0; display: grid; gap: 3px; }
-.profil-zeile .titel b { font-size: 20px; font-weight: 600; color: var(--ink); }
-.profil-zeile .titel small { margin: 0; }
 
 .konto .gruppen-zeile .wert .betrag { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
-.zurueck-zeile { margin: 0; cursor: default; color: var(--red-ink); font-size: var(--font-size-rolle-nebentext); }
-.zurueck-zeile:hover { background: transparent; }
-
-/* Arbeitsdienst: Stunden mit Balken, führt in den Reiter im Verein. */
-.dienst-zeile { flex-direction: column; align-items: stretch; gap: 10px; padding-top: 12px; padding-bottom: 14px; }
-.dienst-zeile-kopf { display: flex; align-items: center; gap: 8px; }
-.dienst-zeile-kopf .titel { flex: 1; }
 
 /* Abmelden als rote Zeile in einer eigenen Gruppe, Kündigen abgesetzt darunter. */
 .abmelden-gruppe .gruppen-zeile.rot { font-weight: 400; color: var(--red-ink); border-radius: var(--radius-gruppe); }

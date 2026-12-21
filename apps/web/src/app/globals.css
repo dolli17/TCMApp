@@ -107,15 +107,6 @@ main#inhalt:focus { outline: none; }
 }
 .unterzeile { color: var(--ink-2); margin: 0 0 18px; font-size: 14px; }
 
-.sectionlabel {
-  display: flex; align-items: center; justify-content: space-between;
-  margin: var(--space-abschnitt) 0 var(--space-m);
-}
-.sectionlabel h2 {
-  font-family: var(--font-display); font-weight: 700; font-size: var(--font-size-titel);
-  letter-spacing: -.2px; color: var(--ink); margin: 0;
-}
-
 /* --- Schwebende Leiste: nur am Telefon ------------------------------------
    Pille ueber dem Inhalt - dieselbe Leiste wie in der App
    (docs/design/clubhaus, Abschnitt 4). Den runden Buchen-Knopf daneben gibt
@@ -170,13 +161,6 @@ a.avatar:hover { text-decoration: none; }
   padding: 16px;
 }
 
-.mcard {
-  display: flex; align-items: center; gap: 10px;
-  background: var(--surf); border: 1px solid var(--line);
-  border-radius: var(--radius-karte); padding: 11px 13px;
-  box-shadow: var(--shadow-sm);
-}
-
 /* ---------------------------------------------------------------------------
    Knöpfe
    --------------------------------------------------------------------------- */
@@ -220,9 +204,6 @@ select { appearance: none; -webkit-appearance: none; padding-right: 44px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23596A7D' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 16px center; background-size: 20px; }
 select[multiple] { background-image: none; padding-right: 18px; }
-/* Zwei oder drei Felder nebeneinander (Entwurf: Vorname | Nachname, Von | Bis) */
-.feldreihe { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; }
-.feldreihe > :is(label, .feld) { margin-bottom: 0; }
 /* Fokus: der Rand wird kräftig blau, der Hof darum hebt ihn ab. Nur der
    Hof in blue-soft war auf hellem Grund kaum zu sehen (U47). */
 textarea, select[multiple] { border-radius: 20px; }
@@ -273,17 +254,6 @@ body :is(
 /* Forderungsarten (ArtMarke): mehrere nebeneinander, etwa je Lastschrift */
 .art-marken { display: inline-flex; flex-wrap: wrap; gap: 4px; vertical-align: middle; }
 .kontext .marke-klein { margin-right: 2px; vertical-align: 1px; }
-/* Auswahl der Arten beim Anlegen eines Lastschriftlaufs */
-.art-wahl { border: 0; padding: 0; margin: 0 0 14px; display: flex; flex-direction: column; gap: 8px; }
-.art-wahl legend { padding: 0; font-size: 15px; font-weight: 600; color: var(--ink-2); margin-bottom: 8px; }
-.art-wahl label.wahl { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; color: var(--ink); }
-.art-wahl label.wahl > input { width: auto; flex: none; margin: 0; padding: 0; accent-color: var(--blue); }
-.art-haken { display: flex; flex-wrap: wrap; gap: 8px 18px; padding-left: 26px; }
-/* Im Blatt: wie eine Feldzeile, mit Linie zur nächsten */
-.blatt .formraster > .art-wahl {
-  margin: 0; padding: 14px 16px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
-}
-.blatt .formraster > .art-wahl + label { border-top: 0; }
 
 /* ---------------------------------------------------------------------------
    Hinweise
@@ -353,7 +323,6 @@ body:has(.eintragen-leiste) .toast-ort {
 .fehlerzustand.kompakt .titel { font-size: 16px; margin-bottom: 4px; }
 .globaler-fehler { min-height: 100vh; display: grid; place-items: center; padding: var(--space-rand); background: var(--bg); }
 
-
 /* ---------------------------------------------------------------------------
    Tabellen
    --------------------------------------------------------------------------- */
@@ -380,19 +349,6 @@ table.liste .zahl {
 .leer { color: var(--muted); padding: 32px 0; text-align: center; }
 
 /* Anmeldeseiten (.auth): ios-stil-anmeldung.css (TCM-56) */
-
-/* Plätze einer Sperrung auswählen: dieselben Marken wie die Startzeitwahl im
-   Buchungsfenster {
-  border: 0; padding: 0; margin: 0 0 12px;
-  display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
-}
-
-/* Sperren im Buchungsfenster steht unter dem Formular, abgesetzt durch eine
-   Linie: es ist die Ausnahme, nicht der Regelfall. */
-.sperrbereich {
-  border-top: 1px solid var(--line);
-  margin-top: 4px; padding-top: 12px;
-}
 
 /* ---------------------------------------------------------------------------
    Mitspieler gesucht
@@ -457,14 +413,12 @@ table.liste .zahl {
 }
 .nachrichtengruppe > .kicker { font-size: 11px; }
 .blatt.nachrichten .fenster-kopf > .textknopf { margin-left: auto; align-self: center; white-space: nowrap; }
-.blatt.nachrichten .fenster-kopf > .textknopf + .fenster-zu { margin-left: 0; }
 .blatt.nachrichten .fenster-kopf h2 { font-size: 26px; overflow-wrap: anywhere; }
 .blatt.nachrichten .fenster-inhalt { display: block; }
 @media (max-width: 767px) { dialog.fenster.blatt.nachrichten { min-height: 72dvh; } }
 .nachrichtenliste small { flex: 0 0 auto; font-size: 12px; color: var(--muted); }
 .nachrichtenliste .body { font-size: 13.5px; line-height: 1.4; color: var(--ink-2); }
 .fenster-kopf > .knopf { align-self: center; margin-left: auto; white-space: nowrap; }
-.fenster-kopf > .knopf + .fenster-zu { margin-left: 0; }
 
 /* ---------------------------------------------------------------------------
    Meine Buchungen
@@ -478,7 +432,6 @@ table.liste .zahl {
 .termin-zeit b { font-size: 19px; line-height: 1.1; }
 .termin-zeit span { font-size: 11.5px; color: var(--muted); }
 .termin-text { flex: 1 1 200px; min-width: 0; }
-.termin-tat { display: flex; gap: 6px; flex-wrap: wrap; }
 
 /* ---------------------------------------------------------------------------
    Ab Tablet: Seitenleiste statt Bottom-Navigation
@@ -494,11 +447,6 @@ table.liste .zahl {
     height: 100dvh; position: sticky; top: 0; overflow-y: auto;
   }
   .seitenleiste .marke { padding: 0 10px 24px; }
-  .seitenleiste .buchen-gross {
-    height: 46px; border-radius: 14px; font-family: var(--font-text);
-    font-size: 15px; font-weight: 800; margin-bottom: 18px; text-decoration: none;
-  }
-  .seitenleiste .buchen-gross svg { width: 18px; height: 18px; }
   .seitenleiste .menue { display: flex; flex-direction: column; gap: 2px; }
   .seitenleiste .menue a {
     display: flex; align-items: center; gap: 12px;
@@ -512,19 +460,7 @@ table.liste .zahl {
   }
   .seitenleiste .menue svg { width: 20px; height: 20px; flex: 0 0 auto; }
   .seitenleiste .menue.klein svg { width: 18px; height: 18px; }
-  .seitenleiste .menue-abschnitt { margin: 22px 12px 8px; }
 
-  .nutzerkarte {
-    margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
-    padding: 12px; border-radius: 16px; background: var(--surf-2);
-  }
-  .nutzerkarte .avatar { width: 38px; height: 38px; border-radius: 19px; font-size: 13px; }
-  .nutzerkarte .wer { flex: 1 1 auto; min-width: 0; display: grid; }
-  .nutzerkarte .name {
-    font-size: 14px; font-weight: 700;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .nutzerkarte .rolle { font-size: 12px; color: var(--muted); }
   /* Abmelden steht als eigene Zeile unter Avatar und Name. */
   .abmelden {
     appearance: none; border: 0; cursor: pointer; flex: 1 0 100%;
@@ -546,7 +482,6 @@ table.liste .zahl {
   .inhalt { padding: 24px 32px 48px; }
 
   .pagetitle { font-size: 42px; }
-
 }
 
 /* ---------------------------------------------------------------------------
@@ -573,12 +508,6 @@ dialog.fenster::backdrop { background: rgba(3,8,14,.62); backdrop-filter: blur(2
   margin: 0; line-height: 1.1; letter-spacing: -.3px;
 }
 .fenster-kopf p { margin: 4px 0 0; font-size: 14px; color: var(--ink-2); text-wrap: pretty; }
-.fenster-zu {
-  margin-left: auto; flex: 0 0 auto; width: 40px; height: 40px; line-height: 1;
-  font-size: 22px; border-radius: 20px; cursor: pointer;
-  border: 0; background: var(--surf-2); color: var(--ink-2);
-}
-.fenster-zu:hover { background: var(--chip); }
 
 .fenster-inhalt {
   padding: 14px 22px 22px; overflow-y: auto;
@@ -624,7 +553,6 @@ ul.marken:not(:has(.chip)) { margin-bottom: 9px; gap: 6px; }
 
 .gasthinweis { margin: 8px 0 0; color: var(--ink-2); }
 
-
 /* --- Admin-Dashboard: Einstellungen --------------------------------------- */
 .karte.einstellungen { margin-bottom: 20px; }
 .liste-abschnitt.einstellungen > .unterzeile { margin: 0 4px 10px; }
@@ -654,18 +582,6 @@ ul.marken:not(:has(.chip)) { margin-bottom: 9px; gap: 6px; }
   display: inline-block; margin: 8px 0 0; padding: 6px 10px;
   font-size: 13.5px; font-weight: 600;
 }
-/* Der eine Knopf der Systemseite haftet unten, solange das Formular zu sehen
-   ist (U64): nah an jedem Feld, immer an derselben Stelle. */
-.einstellungs-fuss {
-  position: sticky; z-index: 5; bottom: 16px; margin-top: 20px;
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px;
-  padding: 10px 10px 10px 18px; border-radius: 22px;
-  background: var(--glass); border: 1px solid var(--glass-line);
-  -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
-  box-shadow: var(--shadow-float);
-}
-.einstellungs-fuss .meldung { flex: 1 1 240px; min-width: 0; font-size: 14px; color: var(--ink-2); }
-.einstellungs-fuss .meldung .hinweis { margin: 0; padding: 8px 12px; }
 /* Hilfetexte sind Fließtext, nicht fett wie die Bezeichnung (U64) */
 .einstellung .beschreibung { font-weight: 400; }
 
@@ -700,12 +616,6 @@ ul.marken:not(:has(.chip)) { margin-bottom: 9px; gap: 6px; }
 .matrix-erklaerung dt { flex: none; min-width: 52px; font-weight: 700; color: var(--ink-2); }
 .matrix-erklaerung dd { margin: 0; max-width: 72ch; }
 @media (max-width: 767px) {
-  /* Über der schwebenden Leiste, nicht unter ihr */
-  body:has(.schwebeleiste) .einstellungs-fuss { bottom: calc(26px + 64px + 12px + env(safe-area-inset-bottom)); }
-  .einstellungs-fuss .meldung .still { display: none; }
-  .einstellungs-fuss .meldung:not(:has(.hinweis)) { display: none; }
-  .einstellungs-fuss { padding-left: 10px; }
-  .einstellungs-fuss .knopf { flex: 1 1 auto; }
   .benachrichtigungs-matrix th, .benachrichtigungs-matrix td { padding: 0 12px; }
   .benachrichtigungs-matrix :is(thead th, td):not(:first-child) { width: 64px; }
   .benachrichtigungs-matrix tbody th[scope="row"] { font-size: 14.5px; }
@@ -829,8 +739,6 @@ dialog.fenster.breit { width: min(760px, 100vw - 24px); }
 .home { max-width: 560px; }
 .home-kopf { margin-bottom: 16px; }
 .home-kopf .pagetitle { margin-top: 2px; }
-.home .sectionlabel { align-items: baseline; }
-.home .sectionlabel .kicker { font-size: 11px; }
 .leer-klein { color: var(--muted); font-size: var(--font-size-klein); margin: 0; }
 
 /* Gelb heisst "deins": eigener Termin, eigenes Spiel, "du" */
@@ -839,21 +747,6 @@ dialog.fenster.breit { width: min(760px, 100vw - 24px); }
   background: var(--gold); color: var(--on-gold);
   font-family: var(--font-display); font-size: 12.5px; font-weight: 600; white-space: nowrap;
 }
-
-.heute-karte {
-  display: grid; gap: 4px; padding: 20px 22px; border-radius: var(--radius-kartegross);
-  box-shadow: none; color: var(--ink); text-decoration: none;
-}
-a.heute-karte:hover { text-decoration: none; border-color: var(--line-2); }
-.heute-karte .kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.heute-karte .zeit {
-  font-family: var(--font-display); font-weight: 700; font-size: var(--font-size-hero);
-  line-height: 1.1; letter-spacing: -1.5px; margin-top: 6px;
-}
-.heute-karte .zeit small { font-size: 18px; font-weight: 500; letter-spacing: 0; color: var(--muted); }
-.heute-karte .ort { font-size: 15px; color: var(--ink-2); }
-.heute-karte .weitere { margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--blue-ink); }
-.heute-karte.ohne b { font-family: var(--font-display); font-size: 22px; margin-top: 6px; }
 
 .home-aktionen { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
 .home-aktionen .knopf { white-space: nowrap; }
@@ -882,32 +775,6 @@ a.heute-karte:hover { text-decoration: none; border-color: var(--line-2); }
 .offen-karte .wann b { font-family: var(--font-display); font-size: 16px; font-weight: 600; }
 .offen-karte small { font-size: 14px; color: var(--ink-2); }
 .offen-karte .knopf { flex: 0 0 auto; }
-
-.event-streifen {
-  display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 20px;
-  margin-top: var(--space-abschnitt); border-radius: 26px;
-  background: var(--blue-soft); border: 1px solid color-mix(in srgb, var(--blue) 22%, transparent);
-  color: var(--ink); font-size: 14.5px; text-decoration: none;
-}
-.event-streifen:hover { text-decoration: none; background: color-mix(in srgb, var(--blue) 16%, var(--surf)); }
-.event-streifen svg { width: 20px; height: 20px; flex: 0 0 auto; color: var(--blue-ink); }
-
-
-.mini-zeitleiste {
-  position: relative; height: 8px; border-radius: 4px;
-  background: var(--surf-2); overflow: hidden;
-}
-.mini-zeitleiste i { position: absolute; top: 0; bottom: 0; border-radius: 4px; }
-.mini-zeitleiste i.belegt { background: var(--blue); }
-.mini-zeitleiste i.eigen { background: var(--gold); }
-.mini-zeitleiste i.sucht { background: var(--blue-soft); border: 1.5px dashed var(--blue); }
-/* Serie (Training) schraffiert, Sperrung flach - im Handoff zwei Zustaende */
-.mini-zeitleiste i.serie {
-  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 16%, transparent) 0 3px, transparent 3px 6px), var(--surf-3);
-}
-.mini-zeitleiste i.gesperrt { background: var(--surf-3); }
-.mini-zeitleiste b { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); }
-
 
 /* ---------------------------------------------------------------------------
    Plätze: Belegungsplan und Spiele (docs/design/clubhaus, WebPlan)
@@ -964,9 +831,6 @@ a.heute-karte:hover { text-decoration: none; border-color: var(--line-2); }
 .status-eigen { color: var(--gold-ink); }
 .status-sucht { color: var(--blue-ink); }
 .status-belegt, .status-serie, .status-gesperrt, .status-knapp, .status-vorbei, .status-schluss { color: var(--muted); }
-.mini-zeitleiste.gross { height: 10px; border-radius: 5px; overflow: visible; }
-.mini-zeitleiste.gross i { border-radius: 5px; }
-.mini-zeitleiste.gross b { top: -4px; bottom: -4px; border-radius: 1px; }
 
 .legende {
   list-style: none; margin: 0; padding: 0;
@@ -993,8 +857,6 @@ a.heute-karte:hover { text-decoration: none; border-color: var(--line-2); }
 .raster-oben .legende { font-size: 13px; font-weight: 600; gap: 8px 18px; }
 .raster-oben .legende i { width: 20px; height: 12px; }
 .raster-oben .legende i.vorbei { background: var(--vorbei); border-color: var(--line-2); }
-/* Die Bedienanleitung steht unter dem Titel; das Telefon hat eigene Listen. */
-.plan-hinweis { display: none; margin: 6px 0 0; max-width: 62ch; font-size: 14px; color: var(--ink-2); }
 
 .raster {
   background: var(--surf); border: 1px solid var(--line); border-radius: 24px;
@@ -1104,9 +966,6 @@ button.beleg:hover, button.beleg:focus-visible {
 /* --- Spiele --------------------------------------------------------------- */
 /* Entwurf "Meine & offene Spiele": je Termin eine Karte - Zeit groß, Marke
    rechts, eine Zeile wo und mit wem, im Fuß hinter einer Linie die Handlung. */
-.sectionlabel { align-items: baseline; gap: 12px; }
-.sectionlabel .neben { font-size: 13.5px; color: var(--muted); }
-.sectionlabel .kicker { font-size: 11px; }
 .terminliste { gap: 12px; }
 .spiel-karte { display: grid; gap: 6px; padding: 20px 22px 8px; box-shadow: none; }
 .spiel-karte .kopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
@@ -1125,9 +984,6 @@ button.beleg:hover, button.beleg:focus-visible {
 .terminliste .offen-karte { align-items: flex-start; }
 .offen-karte .text strong { font-size: 15px; font-weight: 600; }
 
-.spiele-abschnitt .sectionlabel { margin-top: var(--space-l); }
-.spiele-abschnitt + .spiele-abschnitt .sectionlabel { margin-top: var(--space-abschnitt); }
-
 /* --- Das Buchungsblatt ---------------------------------------------------- */
 dialog.fenster.blatt {
   width: min(520px, calc(100vw - 24px)); max-height: min(90dvh, 820px);
@@ -1140,31 +996,9 @@ dialog.fenster.blatt.breit { width: min(680px, calc(100vw - 24px)); }
   font-family: var(--font-display); font-size: 32px; letter-spacing: -.6px;
   font-weight: 700; line-height: 1; margin: 4px 0 0;
 }
-.blatt .fenster-kopf .blatt-wo { margin: 10px 0 0; font-size: 16px; color: var(--ink-2); }
-.blatt .fenster-zu {
-  width: 44px; height: 44px; border-radius: 22px; border: 0;
-  background: var(--surf-2); color: var(--ink-2);
-  display: inline-flex; align-items: center; justify-content: center;
-}
-.blatt .fenster-zu svg { width: 18px; height: 18px; }
 .blatt .fenster-inhalt { padding: 0; max-height: none; overflow: visible; display: grid; gap: 18px; }
 .blatt .fenster-inhalt > label { margin-bottom: 0; }
-.blatt .sperrbereich { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 18px; gap: 10px; }
-.blatt .sperrbereich .fenster-fuss { border-top: 0; padding-top: 0; margin-top: 0; }
-.blatt-titel { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
-.sucht-pille {
-  display: inline-flex; align-items: center; min-height: 26px; padding: 0 12px; border-radius: 99px;
-  background: var(--blue-soft); color: var(--blue-ink); border: 1px solid color-mix(in srgb, var(--blue) 22%, transparent);
-  font-family: var(--font-display); font-size: 12.5px; font-weight: 600; white-space: nowrap;
-}
 /* Eine Zeile mit Symbol: Spielform und Bucher, das neue Ziel beim Umsetzen */
-.blatt-info {
-  display: flex; align-items: center; gap: 12px; margin: 0; padding: 12px 16px;
-  border-radius: var(--radius-karte); background: var(--surf-2); border: 1px solid var(--line);
-  font-family: var(--font-display); font-size: 15.5px; font-weight: 600; color: var(--ink);
-}
-.blatt-info p { margin: 0; font-family: var(--font-text); font-size: 14.5px; font-weight: 400; line-height: 1.45; color: var(--ink-2); }
-.blatt-info p b { color: var(--ink); font-weight: 600; }
 .symbolkreis {
   width: 40px; height: 40px; border-radius: 20px; flex: 0 0 auto;
   display: inline-flex; align-items: center; justify-content: center;
@@ -1183,8 +1017,6 @@ dialog.fenster.blatt.breit { width: min(680px, calc(100vw - 24px)); }
 .blatt-zeile b { font-family: var(--font-display); font-size: 16px; font-weight: 600; }
 .blatt-zeile small { font-size: 14px; color: var(--ink-2); }
 .blatt-zeile .pfeil { width: 20px; height: 20px; flex: 0 0 auto; color: var(--muted); }
-.gesucht-text { display: flex; align-items: flex-start; gap: 8px; margin: -6px 2px 0; font-size: 14px; line-height: 1.4; color: var(--ink-2); }
-.gesucht-text svg { width: 18px; height: 18px; flex: 0 0 auto; margin-top: 1px; }
 /* Zwei Knöpfe nebeneinander im Fuß: die Entscheidung und "Doch nicht" */
 .knopf-paar { display: flex; gap: 10px; }
 .knopf-paar .knopf { flex: 1 1 auto; min-width: 0; min-height: 48px; padding: 0 14px; text-align: center; }
@@ -1204,14 +1036,12 @@ dialog.fenster.blatt.breit { width: min(680px, calc(100vw - 24px)); }
   font-family: var(--font-display); font-size: 15px; font-weight: 600; color: var(--blue-ink);
 }
 .textknopf:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-.blatt .sperrbereich { justify-items: center; }
 .blatt .fenster-inhalt > .hinweis { margin: 0; }
 
 /* Abschnitte im Blatt (Entwurf "Platz buchen"): Kicker als Überschrift,
    darunter gleich breite Pillen - gewählt hellblau mit blauem Rand. */
-.segment-stapel { display: grid; gap: 22px; }
 fieldset.segmente { border: 0; padding: 0; margin: 0; min-width: 0; }
-fieldset.segmente legend, .mitspieler .feldname, fieldset.suchfilter legend {
+fieldset.segmente legend, fieldset.suchfilter legend {
   padding: 0; margin: 0 0 10px; font-family: var(--font-display); font-size: var(--font-size-kicker);
   font-weight: 700; letter-spacing: var(--tracking-kicker); text-transform: uppercase; color: var(--muted);
 }
@@ -1243,39 +1073,11 @@ fieldset.segmente legend, .mitspieler .feldname, fieldset.suchfilter legend {
 body .segment.tag:has(input:checked) { background: var(--blue); color: var(--on-brand); border-color: transparent; box-shadow: none; }
 .segment.tag:has(input:checked) small { color: inherit; }
 
-.mitspieler .feldname .umfang { font-weight: 500; }
 .chips, .marken { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .marken { list-style: none; margin: 0; padding: 0; }
-.chip {
-  display: inline-flex; align-items: center; gap: 8px; height: 40px;
-  padding: 0 14px 0 4px; border-radius: 20px; background: var(--surf-2); border: 1px solid var(--line);
-  font-family: var(--font-display); font-size: 15px; font-weight: 500; color: var(--ink);
-}
-.chip:not(:has(.avatar)) { padding-left: 16px; }
-.chip .avatar { width: 32px; height: 32px; border-radius: 16px; font-size: 12px; }
-.chip.ich .avatar { background: var(--gold); color: var(--on-gold); }
-.chip.gast .avatar { background: var(--surf-3); color: var(--ink-2); }
-.chip.leer { background: transparent; border: 1.5px dashed var(--line-2); color: var(--muted); }
-.chip.leer .avatar { background: transparent; }
-li.chip { padding-right: 4px; }
-.chip button {
-  width: 32px; height: 32px; border: 0; border-radius: 16px; background: transparent;
-  color: var(--ink-2); font-size: 18px; line-height: 1; cursor: pointer;
-}
-.chip button:hover { background: var(--surf-3); }
 .chips { margin-bottom: 10px; }
 /* Blatt "Eigenes Spiel": jede Person eine Zeile mit Avatar, freie Plätze gestrichelt */
 .mitspieler.zeilen .chips, .mitspieler.zeilen .marken { display: grid; gap: 10px; }
-.mitspieler.zeilen .chip {
-  height: auto; min-height: 64px; padding: 0 10px 0 16px; gap: 12px; border-radius: var(--radius-karte);
-  font-size: 16px; font-weight: 600;
-}
-.mitspieler.zeilen .chip .avatar { width: 40px; height: 40px; border-radius: 20px; font-size: 13px; }
-.mitspieler.zeilen .chip .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.mitspieler.zeilen .chip button { width: 44px; height: 44px; border-radius: 22px; flex: 0 0 auto; color: var(--muted); }
-.mitspieler.zeilen .chip.leer .avatar { border: 1.5px dashed var(--line-2); color: var(--muted); }
-.mitspieler.zeilen .chip.leer .avatar svg { width: 20px; height: 20px; }
-.mitspieler.zeilen .chip.leer .name { font-style: italic; font-weight: 500; text-align: left; }
 .mitspieler.zeilen .suche input { background: var(--surf); }
 .mitspieler.zeilen > .chips:last-child { margin-bottom: 0; }
 .mitspieler .suche { position: relative; }
@@ -1304,10 +1106,6 @@ li.chip { padding-right: 4px; }
 .gesucht-karte b { font-family: var(--font-display); font-size: 17px; font-weight: 600; }
 /* "Nur für …" unter dem Schalter: Damen/Herren und LK-Bereich */
 fieldset.suchfilter { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: 10px; }
-.lk-bereich { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 10px; }
-.lk-bereich label { display: grid; gap: 4px; margin: 0; }
-.lk-bereich input { width: 100%; font-variant-numeric: tabular-nums; }
-.lk-strich { padding-bottom: 12px; color: var(--muted); }
 .suchfilter-hinweis { font-size: 13px; line-height: 1.4; color: var(--muted); }
 .suchfilter-block { display: grid; gap: 10px; justify-items: start; }
 .suchfilter-block > fieldset { justify-self: stretch; }
@@ -1350,7 +1148,6 @@ fieldset.suchfilter { border: 0; padding: 0; margin: 0; min-width: 0; display: g
 @media (min-width: 768px) {
   /* Ab Tablet: flachere Stunden, dafür Zeit und Namen in den Blöcken */
   .plan-raster { --std: 44px; --zeitspalte: 64px; }
-  .plan-hinweis { display: block; }
   .spalten-kopf { padding: 12px 10px; text-align: left; }
   .spalten-kopf b { font-size: 17px; }
   .spalten-kopf b.lang { position: static; width: auto; height: auto; clip-path: none; }
@@ -1366,7 +1163,6 @@ fieldset.suchfilter { border: 0; padding: 0; margin: 0; min-width: 0; display: g
 
   .plan-segmente { max-width: 420px; }
 }
-
 
 /* ---------------------------------------------------------------------------
    Gruppierte Listen (iOS-Stil): eine Karte, Zeilen mit Trennlinie
@@ -1404,34 +1200,7 @@ fieldset.suchfilter { border: 0; padding: 0; margin: 0; min-width: 0; display: g
 /* ---------------------------------------------------------------------------
    Getränke (docs/design/stitch, Entwurf "Getränke")
    --------------------------------------------------------------------------- */
-/* Weiße Karte statt blauer Fläche: kräftiges Blau gehört der einen Hauptaktion. */
-.monatskarte {
-  margin: 8px 0 4px; padding: 20px 22px;
-  border-radius: var(--radius-kartegross); background: var(--surf); color: var(--ink);
-  border: 1px solid var(--line); box-shadow: var(--shadow);
-}
-.monatskarte .platzlinien { display: none; }
-.monatskarte .kicker { display: flex; align-items: center; gap: 8px; }
-.monatskarte .kicker::before { content: ""; width: 8px; height: 8px; border-radius: 4px; background: var(--blue); }
-.monatskarte .summe { font-family: var(--font-display); font-size: var(--font-size-hero); font-weight: 700; line-height: 1; margin-top: 10px; letter-spacing: -1px; }
-.monatskarte p { margin: 10px 0 0; font-size: 14px; color: var(--ink-2); }
 
-/* Eine Liste in einer Karte; die gewählte Zeile ist hellblau. */
-.getraenke-kacheln {
-  list-style: none; margin: 0; padding: 0; overflow: hidden;
-  background: var(--surf); border: 1px solid var(--line); border-radius: var(--radius-karte); box-shadow: var(--shadow);
-}
-.getraenke-kacheln li {
-  min-height: 72px; padding: 12px 14px 12px 18px;
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  /* scroll-margin hält die angetippte Zeile über Korb- und Tab-Leiste. */
-  scroll-margin-bottom: calc(26px + 64px + 14px + 68px + 16px + env(safe-area-inset-bottom));
-}
-.getraenke-kacheln li + li { border-top: 1px solid var(--line); }
-.getraenke-kacheln li.gewaehlt { background: var(--blue-soft); }
-.getraenke-kacheln li.gewaehlt :is(b, small) { color: var(--blue-ink); }
-.getraenke-kacheln b { display: block; font-family: var(--font-display); font-size: 17px; font-weight: 600; }
-.getraenke-kacheln small { display: block; font-size: 14px; color: var(--ink-2); margin-top: 2px; }
 .zaehler { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
 .zaehler button {
   width: 44px; height: 44px; border: 0; border-radius: 22px; cursor: pointer;
@@ -1439,9 +1208,6 @@ fieldset.suchfilter { border: 0; padding: 0; margin: 0; min-width: 0; display: g
   background: var(--blue-soft); color: var(--blue-ink);
 }
 .zaehler output { color: var(--blue-ink); }
-.getraenke-kacheln li.gewaehlt .zaehler { background: var(--surf); border-radius: 99px; padding: 3px; box-shadow: var(--shadow-sm); }
-.getraenke-kacheln li.gewaehlt .zaehler button { width: 38px; height: 38px; background: var(--surf-2); color: var(--ink-2); }
-.getraenke-kacheln li.gewaehlt .zaehler button:last-child { background: var(--blue); color: var(--on-brand); }
 .zaehler button:disabled { opacity: .4; cursor: not-allowed; }
 .zaehler button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .zaehler svg { width: 16px; height: 16px; }
@@ -1493,14 +1259,7 @@ fieldset.suchfilter { border: 0; padding: 0; margin: 0; min-width: 0; display: g
 /* ---------------------------------------------------------------------------
    Konto (docs/design/clubhaus, AppKonto)
    --------------------------------------------------------------------------- */
-.profilkopf { display: flex; flex-direction: column; align-items: center; text-align: center; margin: 4px 0 20px; }
 .avatar.gross { width: 88px; height: 88px; border-radius: 44px; font-size: 30px; font-weight: 800; }
-.profilkopf h1 { margin: 14px 0 0; font-size: 28px; font-weight: 800; letter-spacing: -.4px; line-height: 1.1; }
-.profil-marken { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 10px 0 0; }
-.profil-marken span {
-  height: 26px; padding: 0 10px; border-radius: 13px; display: inline-flex; align-items: center;
-  background: var(--surf-2); color: var(--ink-2); font-size: 12.5px; font-weight: 600;
-}
 
 .forderung { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; }
 .forderung .was { min-width: 0; display: grid; justify-items: start; gap: 4px; }
@@ -1520,49 +1279,27 @@ fieldset.suchfilter { border: 0; padding: 0; margin: 0; min-width: 0; display: g
 .statusmarke.gelb { background: var(--blue-soft); color: var(--blue-ink); }
 .statusmarke.rot { background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red-ink); }
 details.frueher { margin: 0 0 12px; }
-details.frueher summary, .arbeitsdienst-karte summary {
+details.frueher summary {
   cursor: pointer; font-size: 14px; font-weight: 600; color: var(--blue-ink); padding: 6px 0; min-height: 32px;
 }
 details.frueher .gruppe { margin-top: 8px; }
 
-.arbeitsdienst-karte { margin-bottom: 12px; }
-.arbeitsdienst-karte .kopfzeile { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
-.arbeitsdienst-karte .kopfzeile b { font-size: 15.5px; }
-.arbeitsdienst-karte .kopfzeile span { font-size: 19px; font-weight: 700; }
-.arbeitsdienst-karte .balken { height: 8px; border-radius: 4px; background: var(--surf-2); margin-top: 12px; overflow: hidden; }
-.arbeitsdienst-karte .balken i { display: block; height: 100%; border-radius: 4px; background: var(--blue); }
-.arbeitsdienst-karte p { margin: 10px 0 0; font-size: 13px; line-height: 1.4; color: var(--muted); }
-.arbeitsdienst-karte details { margin-top: 10px; }
 .einsaetze { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13.5px; }
 .einsaetze li { display: flex; justify-content: space-between; gap: 12px; }
 .einsaetze small { color: var(--muted); }
 
-.erscheinungsbild { padding: 14px 16px 16px; }
-.erscheinungsbild p { margin: 0 0 10px; font-size: 15.5px; font-weight: 600; }
-.erscheinungsbild .segtoggle { margin: 0; }
-
 /* Entwurf "Konto" */
 .konto-kopf { margin-bottom: 4px; }
 .konto-kopf .pagetitle { margin-top: 4px; }
-.profilkopf .avatar.gross { width: 76px; height: 76px; border-radius: 38px; font-size: 24px; font-weight: 700; border: 1px solid color-mix(in srgb, var(--blue) 22%, transparent); }
-.profilkopf h1 { font-family: var(--font-display); font-size: 22px; font-weight: 700; letter-spacing: -.3px; margin-top: 12px; }
-.profil-marken span { background: var(--chip); border: 1px solid var(--line); }
-.gruppe.forderungen, .gruppe.einstellungen-liste { box-shadow: none; }
+.gruppe.forderungen { box-shadow: none; }
 .forderung .was { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .forderung .was b { font-family: var(--font-display); }
 .forderung .was small { flex-basis: 100%; order: 3; }
 .forderung .betrag, .forderungen .summe .betrag { font-size: 17px; }
 .forderungen .summe { background: transparent; }
 .forderungen .summe span:first-child { font-family: var(--font-display); font-size: 15.5px; color: var(--ink); }
-.arbeitsdienst-karte { box-shadow: none; padding: 20px 22px; }
-.arbeitsdienst-karte .kopfzeile { flex-direction: column; align-items: flex-start; gap: 6px; }
-.arbeitsdienst-karte .kopfzeile b.kicker { font-size: 12px; }
-.arbeitsdienst-karte .kopfzeile span { font-size: 36px; line-height: 1; letter-spacing: -1px; }
-.einstellungen-liste .gruppen-zeile { font-family: var(--font-display); font-weight: 500; font-size: 16px; }
 .gruppen-zeile .wert { flex: 0 1 auto; min-width: 0; text-align: right; font-family: var(--font-text); font-size: 14px; font-weight: 400; color: var(--muted); }
 .gruppen-zeile svg.pfeil { width: 18px; height: 18px; flex: 0 0 auto; }
-.erscheinungsbild { padding: 8px 0 0; }
-.erscheinungsbild p.kicker { margin: 0 2px 8px; font-size: 11px; font-weight: 700; }
 .konto-fuss {
   display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 4px;
   margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line);
@@ -1595,14 +1332,8 @@ details.frueher .gruppe { margin-top: 8px; }
 .konto-unterseite form > .hinweis { margin: 16px 0 0; }
 .stand-karte { display: grid; gap: 6px; margin: 0 0 20px; padding: 20px 22px; box-shadow: none; }
 .stand-karte b { font-size: 30px; font-weight: 700; letter-spacing: -.6px; line-height: 1.15; overflow-wrap: anywhere; }
-.mannschaft-box { box-shadow: none; padding: 16px 20px; margin-bottom: 20px; }
-.mannschaft-box .kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
-.mannschaft-box .kopf b { font-size: 16px; font-weight: 600; }
-.mannschaft-box .karte.einstellungen { margin: 0; }
-.mannschaft-box .formraster { gap: 0; }
 /* Rückweg als runder Knopf mit Text wie im Entwurf */
 .unterseite-kopf .zurueck { gap: 6px; font-family: var(--font-display); }
-
 
 /* Bank und Mandat (Entwurf): Tabelle mit Kicker links, Wert rechts */
 dl.angaben.mandat { box-shadow: none; }
@@ -1628,46 +1359,12 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 
 .konto-unterseite { max-width: 720px; }
 
-/* Konto › Mannschaft: Einladungen, Kader, Vorschläge. Zeilen wie die
-   Forderungen: links wer, rechts der Knopf; die Rückfrage bricht darunter um. */
-.mannschaft-abschnitt { margin-bottom: 22px; }
-.mannschaft-zeile {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-  gap: 10px 12px; padding: 14px 16px;
-}
-.mannschaft-zeile .wer { flex: 1 1 0; min-width: 0; display: grid; gap: 3px; }
-.mannschaft-zeile .wer b { font-family: var(--font-display); font-size: 16.5px; font-weight: 500; overflow-wrap: anywhere; }
-.mannschaft-zeile .wer b .dein-marker { margin-left: 8px; vertical-align: 2px; }
-.mannschaft-zeile > .avatar { flex: 0 0 auto; }
-.mannschaft-zeile > .leise-rot { flex: 0 0 auto; }
-.mannschaft-abschnitt > .gruppe { box-shadow: none; }
-.mannschaft-zeile .wer small { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
-.mannschaft-zeile.ausgegraut .wer b { color: var(--ink-2); font-weight: 500; }
-.mannschaft-zeile.einladung { align-items: flex-start; }
-.mannschaft-telefon { font-weight: 600; color: var(--blue-ink); }
-.mannschaft-zeile .knopfreihe, .mannschaft-frage .knopfreihe, .mannschaft-antwort .knopfreihe {
-  display: flex; flex-wrap: wrap; gap: 8px;
-}
-.mannschaft-frage, .mannschaft-antwort { flex: 1 1 100%; display: grid; gap: 10px; }
-.mannschaft-frage p { margin: 0; font-size: 14.5px; color: var(--ink); }
-.mannschaft-antwort .hinweis, .mannschaft-antwort .sperrgrund { margin: 0; }
-.mannschaft-haken { display: flex; flex-direction: row-reverse; justify-content: space-between; gap: 14px; align-items: center; margin: 0; font-size: 15px; font-weight: 600; color: var(--ink); cursor: pointer; }
-.mannschaft-haken input { flex: none; margin: 0; }
-.mannschaft-haken small { display: block; margin-top: 2px; font-size: 13px; font-weight: 400; color: var(--ink-2); }
-.mannschaft-austreten { margin-top: 4px; }
-.mannschaft-suche { margin: 0 0 10px; }
-.mannschaft-abschnitt > .beschreibung { margin: 6px 4px 0; font-size: 13.5px; color: var(--ink-2); }
 .gruppe > .leer-zeile { padding: 14px 16px; color: var(--muted); }
 /* Abstand zwischen Kopf und Karte: Luft, damit die Karte nicht am Titel klebt (U56). */
 .konto-unterseite > .unterseite-kopf { margin-bottom: 22px; }
 .bank-ohne-mandat p { margin: 0; }
 .bank-ohne-mandat p + p { margin-top: 10px; }
-@media (min-width: 900px) {
-  .konto-raster { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 24px; align-items: start; }
-  .getraenke-kacheln { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
 @media (min-width: 768px) {
-  .getraenke-kacheln { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .eintragen-leiste {
     position: sticky; left: auto; right: auto; bottom: 24px; margin-top: 20px;
   }
@@ -1676,7 +1373,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 @media (min-width: 768px) {
   .toast-ort { left: calc(264px + 24px); right: 24px; bottom: 24px; }
   body:has(.eintragen-leiste) .toast-ort { bottom: calc(24px + 68px + 12px); }
-  body:has(.auswahl-leiste):not(:has(.eintragen-leiste)) .toast-ort { bottom: 24px; }
 }
 
 /* ---------------------------------------------------------------------------
@@ -1703,8 +1399,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .kennzahl .wert { font-size: 36px; font-weight: 700; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kennzahl .info { font-size: 13px; color: var(--muted); }
 
-.verwaltung-raster { display: grid; gap: 24px; align-items: start; }
-.verwaltung-raster > * { min-width: 0; }
 .statusmarke { white-space: nowrap; }
 .karte.gross { border-radius: 24px; padding: 22px 24px; }
 
@@ -1739,17 +1433,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
   .geldweg small { grid-column: 2; }
 }
 
-/* Heute auf der Anlage: je Platz eine Zeitleiste mit roter Jetzt-Linie */
-.anlage-heute {
-  list-style: none; margin: 0; padding: 0;
-  display: grid; grid-template-columns: 70px minmax(0, 1fr); row-gap: 10px; align-items: center;
-}
-.anlage-heute li { display: contents; }
-.anlage-heute li > span { font-size: 13.5px; font-weight: 700; }
-.anlage-heute .mini-zeitleiste.gross { height: 14px; border-radius: 7px; }
-.anlage-heute .mini-zeitleiste.gross i { border-radius: 7px; }
-.anlage-heute .mini-zeitleiste b { background: var(--red); }
-
 /* Kopf einer Verwaltungsseite: Titel links, Aktionen rechts */
 .verwaltung-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
 .verwaltung-kopf .pagetitle { margin-top: 4px; }
@@ -1763,13 +1446,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 }
 
 /* Suche und Filter-Chips */
-.suchleiste { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-/* Mitgliederliste: Suche und Bestand in einer Zeile, darunter die Chips (U32) */
-.mitglieder-suche { width: 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-.mitglieder-listenseite .mitglieder-suche .suchfeld { flex: 1 1 160px; max-width: none; }
-.bestand-wahl { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; margin: 0; }
-.bestand-wahl > span { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink-2); }
-.bestand-wahl select { width: auto; height: 46px; padding: 0 12px; border-radius: 14px; font-size: 15px; }
 .suchfeld {
   flex: 1 1 260px; max-width: 420px; height: 46px; margin: 0;
   display: flex; align-items: center; gap: 10px; padding: 0 14px;
@@ -1875,30 +1551,16 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .mini-geldweg li.erledigt { background: var(--green); }
 .mini-geldweg li.aktuell { background: var(--blue); }
 
-/* Segment-Schalter eines Verwaltungsbereichs (Verwaltung v2, Regel 1) */
-.segtoggle.bereich-segmente { margin: 0; }
-.segtoggle.bereich-segmente a {
-  flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 40px; padding: 0 10px; border-radius: calc(var(--radius-knopf) - 4px);
-  font-family: var(--font-text); font-weight: 600; font-size: 14.5px; color: var(--muted); text-decoration: none;
-}
-.segtoggle.bereich-segmente a[aria-current="page"] { background: var(--seg-aktiv); color: var(--ink); font-weight: 700; box-shadow: var(--shadow-sm); }
-.segment-zahl, .menue-zahl {
+.menue-zahl {
   min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 10px;
   display: inline-flex; align-items: center; justify-content: center;
   background: var(--blue-soft); color: var(--blue-ink); font-size: 12px; font-weight: 800;
 }
 .menue-zahl { margin-left: auto; }
-@media (min-width: 768px) {
-  .segtoggle.bereich-segmente { align-self: start; min-width: 380px; }
-}
 
 /* Der Lastschriftlauf */
 .lastschriftlauf .zurueck { margin: 0; }
-.lauf-titel { display: grid; gap: 4px; margin-top: -16px; }
-.lauf-titel .titelzeile { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .karte.gross > h2.dpl:first-child { margin: 0 0 16px; }
-.lauf-titel .pagetitle { margin: 0; }
 .statusmarke.gross { height: 30px; padding: 0 12px; border-radius: 15px; font-size: 13.5px; }
 .lastschriftlauf > .hinweis { margin: 0; }
 .naechster-schritt {
@@ -1907,10 +1569,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 }
 .naechster-schritt { position: relative; overflow: hidden; border-radius: 26px; }
 .naechster-schritt > :not(.linien) { position: relative; }
-.naechster-schritt .linien {
-  position: absolute; right: 0; top: 0; width: 350px; height: 196px;
-  fill: none; stroke: color-mix(in srgb, var(--blue) 14%, transparent); stroke-width: 2;
-}
 .naechster-schritt .kicker { color: var(--blue-ink); }
 .naechster-schritt .titel { font-size: 24px; font-weight: 800; letter-spacing: -.3px; line-height: 1.15; }
 .naechster-schritt p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
@@ -1920,23 +1578,12 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .naechster-schritt .sperrgrund { color: inherit; flex-basis: 100%; }
 .naechster-schritt.quer { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; }
 .naechster-schritt.quer > div { display: grid; gap: 8px; flex: 1 1 360px; }
-.knopf.auf-blau { background: var(--surf); color: var(--blue-ink); border-color: transparent; }
-.knopf.auf-blau:hover { background: var(--surf-2); }
 .knopf.gesperrt, .knopf.gesperrt:disabled {
   background: var(--surf-3); color: var(--muted); opacity: 1; box-shadow: none;
 }
 .sperrgrund { margin: -2px 0 0; padding: 0 0 0 18px; font-size: 13px; line-height: 1.45; }
 .sperrgrund li + li { margin-top: 4px; }
 
-.zusammenfassung { margin: 0; padding: 8px 20px; }
-.zusammenfassung > div {
-  display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
-  padding: 12px 0; border-bottom: 1px solid var(--line);
-}
-.zusammenfassung > div:last-child { border-bottom: 0; }
-.zusammenfassung dt { font-size: 14px; font-weight: 600; color: var(--ink-2); }
-.zusammenfassung dd { margin: 0; font-size: 22px; font-weight: 700; }
-.zusammenfassung dd.rot { color: var(--red-ink); }
 @media (max-width: 767px) {
   .kennzahl { padding: 16px; }
   .kennzahl .wert { font-size: 26px; }
@@ -1944,7 +1591,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 
 @media (min-width: 1100px) {
   .kennzahlen { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
-  .verwaltung-raster { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); }
 }
 
 /* ---------------------------------------------------------------------------
@@ -1985,19 +1631,12 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .listenzeile .neben .betrag { font-family: var(--font-display); font-weight: 700; font-size: 17px; }
 .liste-gruppe li > .listenzeile + * { border-top: 1px solid var(--line); }
 .zeilen-aktionen { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px 14px; }
-/* Wochentag einer Serie: dieselbe Schraffur wie im Belegungsplan */
-.listenzeile .symbolkachel:has(.serien-kachel) {
-  width: 48px; height: 52px; border-radius: 14px;
-  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--ink) 16%, transparent) 0 3px, transparent 3px 6px), var(--surf-3);
-}
-.serien-kachel { font-family: var(--font-display); font-weight: 800; font-size: 17px; color: var(--ink); }
 .listenzeile .kontext .zeit { color: var(--ink-2); font-size: 13.5px; }
 /* Rote Textzeile am Ende eines Details (Regel 4) */
 .listenzeile.gefahr .titel { color: var(--red-ink); }
 
-.liste-abschnitt, .mitgliederliste { display: grid; gap: 12px; min-width: 0; }
-:is(.liste-abschnitt, .mitgliederliste) > .gruppenkopf { margin-bottom: 0; }
-.mitgliederliste { gap: 8px; }
+.liste-abschnitt { display: grid; gap: 12px; min-width: 0; }
+.liste-abschnitt > .gruppenkopf { margin-bottom: 0; }
 .gruppenkopf { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 6px 2px -12px; }
 .gruppenkopf h2 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.2px; }
 .gruppenkopf .neben { font-size: 14px; font-weight: 600; color: var(--muted); }
@@ -2025,20 +1664,14 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 }
 /* Jedes Feld als Fläche mit Rand wie in den Stammdaten, sonst wirkt das leere
    Formular wie eine Liste von Bezeichnungen (U61) */
-.blatt .formraster > label > :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea),
-.blatt .formraster .feldpaar > input {
+.blatt .formraster > label > :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea) {
   flex: 1 1 140px; min-width: 0; margin: 6px 0; padding: 7px 12px; min-height: 40px;
   border: 1.5px solid var(--rahmen); border-radius: var(--radius-feld); background: var(--surf); box-shadow: none; font-size: 16px;
 }
-/* Zwei Felder in einer Zeile, etwa PLZ und Ort */
-.blatt .formraster > label > .feldpaar { flex: 1 1 140px; min-width: 0; display: flex; gap: 8px; margin: 0; }
-.blatt .formraster .feldpaar > input:first-child { flex: 0 1 5.5em; }
-.blatt .formraster .feldpaar > input:last-child { flex: 1 1 0; }
 .blatt .formraster > label > .feldfehler, .blatt .formraster > label > .beschreibung { flex-basis: 100%; margin: -6px 0 10px; }
 .blatt .formraster > label > .beschreibung { font-size: 14px; font-weight: 500; color: var(--muted); }
 /* Fokus am Feld wie überall (U47) */
-.blatt .formraster > label > :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus,
-.blatt .formraster .feldpaar > input:focus {
+.blatt .formraster > label > :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus {
   border-color: var(--blue); box-shadow: 0 0 0 1.5px var(--blue), 0 0 0 5px var(--blue-soft);
 }
 /* "(freiwillig)" unter der Bezeichnung, damit die Spalte schmal bleibt */
@@ -2062,30 +1695,14 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
   border-color: color-mix(in srgb, var(--red) 35%, transparent);
 }
 .folgen.warnung svg { width: 20px; height: 20px; flex: 0 0 auto; margin-top: 1px; }
-/* Grosse Tippfelder fuer Uhrzeit und Datum */
-.tippfelder { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.tippfeld {
-  display: grid; gap: 2px; margin: 0; padding: 8px 16px; border-radius: 16px; background: var(--surf-2);
-  border: 1.5px solid var(--rahmen);
-}
-.tippfeld:focus-within { border-color: var(--blue); box-shadow: 0 0 0 1.5px var(--blue), 0 0 0 5px var(--blue-soft); }
-.tippfeld > span { font-size: 12.5px; font-weight: 600; color: var(--muted); }
-.tippfeld input {
-  border: 0; padding: 0; background: transparent; box-shadow: none !important;
-  font-family: var(--font-display); font-size: 22px; font-weight: 700; color: var(--ink);
-}
-.tippfeld.klein input { font-family: var(--font-text); font-size: 16px; }
 .serienformular, .blatt .sperrformular { display: grid; gap: 16px; }
 .blatt .sperrformular > .fenster-fuss { margin-top: 0; padding-top: 0; border-top: 0; }
-.folgen-liste { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; }
 /* Chips statt Auswahlliste bei bis zu acht Optionen */
 .chipwahl { border: 0; margin: 0; padding: 0; }
-.chipwahl legend, .chipwahl .legende-text {
+.chipwahl legend {
   padding: 0; margin-bottom: 10px; font-family: var(--font-display); font-size: var(--font-size-kicker); font-weight: 700;
   letter-spacing: var(--tracking-kicker); text-transform: uppercase; color: var(--muted);
 }
-.chipwahl-kopf { display: flex; justify-content: space-between; align-items: center; margin: -10px 0 0; }
-.chipwahl-kopf .legende-text { margin: 0; }
 .chipwahl > div:not(.chipwahl-kopf) { display: grid; grid-template-columns: repeat(var(--spalten, 7), minmax(0, 1fr)); gap: 8px; }
 .chipwahl > div:not(.chipwahl-kopf) button {
   height: 48px; padding: 0; border: 1px solid var(--line-2); border-radius: 99px; cursor: pointer;
@@ -2094,32 +1711,8 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .chipwahl > div:not(.chipwahl-kopf) button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .chipwahl > div:not(.chipwahl-kopf) button[aria-pressed="true"] { background: var(--blue-soft); color: var(--blue-ink); box-shadow: inset 0 0 0 1.5px var(--blue); }
 
-/* Uebersicht als Home (Verwaltung v2, Regel 7) */
-.uebersicht-raster { display: grid; gap: 28px; align-items: start; }
-.uebersicht-raster > .uebersicht-spalte { display: grid; gap: 28px; min-width: 0; }
-.nur-breit { display: none !important; }
 @media (min-width: 1100px) {
-  .uebersicht-raster { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 24px; }
-  .nur-breit { display: revert !important; }
   .nur-schmal { display: none !important; }
-}
-.aufgabe-gross {
-  position: relative; overflow: hidden; min-height: 196px; box-sizing: border-box;
-  display: flex; flex-direction: column; gap: 6px; padding: 20px;
-  border-radius: 26px; background: var(--blue-soft); color: var(--ink);
-}
-.aufgabe-gross > :not(.linien) { position: relative; }
-.aufgabe-gross .linien {
-  position: absolute; right: 0; top: 0; width: 350px; height: 196px;
-  fill: none; stroke: color-mix(in srgb, var(--blue) 14%, transparent); stroke-width: 2;
-}
-.aufgabe-gross .kicker { color: var(--blue-ink); }
-.aufgabe-gross .titel { font-size: 28px; font-weight: 800; letter-spacing: -.4px; line-height: 1.08; margin-top: 2px; }
-.aufgabe-gross p { margin: 0; font-size: 14.5px; color: var(--ink-2); }
-.aufgabe-gross .knopf { margin-top: auto; align-self: flex-start; }
-@media (min-width: 1100px) {
-  .aufgabe-gross { min-height: 200px; padding: 26px 28px; border-radius: 28px; }
-  .aufgabe-gross .titel { font-size: 34px; }
 }
 .listenzeile .punkt { width: 10px; height: 10px; border-radius: 5px; flex: 0 0 auto; }
 .listenzeile .punkt.dringend { background: var(--blue); }
@@ -2127,20 +1720,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .hinweis-rechts.blau { color: var(--blue-ink); }
 @media (max-width: 767px) {
   .aufgaben .hinweis-rechts.blau { display: none; }
-}
-.geldweg-karte { display: grid; gap: 10px; padding: 16px; color: var(--ink); text-decoration: none; }
-.geldweg-karte:hover { text-decoration: none; border-color: var(--line-2); }
-.geldweg-balken { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; }
-.geldweg-balken li { flex: 1; height: 6px; border-radius: 3px; background: var(--surf-3); }
-.geldweg-balken li.erledigt { background: var(--green); }
-.geldweg-balken li.aktuell { background: var(--blue); }
-.geldweg-karte .zeile { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.geldweg-karte .zeile b { font-size: 15.5px; }
-.geldweg-karte small { font-size: 13px; color: var(--muted); }
-@media (min-width: 1100px) {
-  /* Am Desktop steht statt der Balken der ausgeschriebene Weg */
-  .geldweg-karte .geldweg-balken, .geldweg-karte .zeile, .geldweg-karte > small { display: none; }
-  .geldweg-karte { padding: 20px 22px; }
 }
 .kennzahlen.zwei { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .kennzahlen.zwei .wert { font-size: 30px; }
@@ -2150,7 +1729,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .text-kurz { display: none; }
 @media (max-width: 767px) {
   .nur-telefon { display: inline-block !important; }
-  .nur-ab-tablet { display: none; }
   .text-lang { display: none; }
   .text-kurz { display: inline; }
   .verwaltung-kopf { flex-wrap: nowrap; align-items: flex-end; }
@@ -2165,33 +1743,7 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
   .verwaltung-kopf .unterzeile { display: none; }
 }
 
-/* Mitglieder: Liste links (420), Mitglied rechts (Regel 6) */
-.mitglieder-desk { display: grid; gap: 24px; align-items: start; }
-.mitglieder-listenseite, .mitglieder-detailseite { display: grid; gap: 14px; min-width: 0; align-content: start; }
-.mitglieder-detailseite { display: none; }
-.mitglieder-desk.mit-auswahl .mitglieder-listenseite { display: none; }
-.mitglieder-desk.mit-auswahl .mitglieder-detailseite { display: grid; }
-@media (min-width: 1100px) {
-  .mitglieder-desk { grid-template-columns: 420px minmax(0, 1fr); }
-  .mitglieder-desk .mitglieder-listenseite, .mitglieder-desk .mitglieder-detailseite,
-  .mitglieder-desk.mit-auswahl .mitglieder-listenseite { display: grid; }
-  .mitglieder-desk .mitglieder-detailseite { position: sticky; top: 24px; }
-  .mitglieder-listenseite .suchleiste { flex-direction: column; align-items: stretch; }
-  .mitglieder-listenseite .suchfeld { max-width: none; flex: 0 0 auto; }
-}
-.leer-auswahl { padding: 28px; display: grid; gap: 6px; color: var(--muted); }
-.leer-auswahl b { color: var(--ink); font-size: 18px; }
-.leer-auswahl p { margin: 0; }
-
 /* Ein Mitglied wie das eigene Konto */
-.mitglied-detail > .kopfleiste { display: flex; justify-content: space-between; align-items: center; }
-.mitglied-detail > .kopfleiste .zurueck { margin: 0; min-height: 44px; display: inline-flex; align-items: center; color: var(--blue-ink); font-size: 15px; font-weight: 600; }
-/* Die Abschnitte richten sich nach der eigenen Breite, nicht nach dem Fenster:
-   rechts neben der Liste ist das Mitglied schmaler als direkt aufgerufen (U59). */
-.mitglied-uebersicht { display: grid; gap: 28px; container-type: inline-size; }
-/* Direkt aufgerufen: nicht über die ganze Seite, sonst stehen Bezeichnung und
-   Wert einen Bildschirm weit auseinander */
-.mitglied-detail:has(> .mitglied-uebersicht) { max-width: 760px; }
 .mitglied-profil { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; }
 .mitglied-profil .avatar.gross { width: 88px; height: 88px; border-radius: 44px; font-size: 30px; font-weight: 700; }
 .mitglied-profil h1, .mitglied-profil h2 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -.4px; line-height: 1.1; }
@@ -2199,23 +1751,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .mitglied-profil .marken-reihe { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 10px; }
 .mitglied-profil .statusmarke { height: 26px; border-radius: 13px; padding: 0 10px; font-size: 12.5px; }
 .mitglied-profil .schnell { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.schnellaktion {
-  min-height: 64px; border-radius: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
-  background: var(--surf); border: 1px solid var(--line); box-shadow: var(--shadow);
-  color: var(--blue-ink); font-size: 13px; font-weight: 700; text-decoration: none;
-}
-.schnellaktion:hover { text-decoration: none; border-color: var(--line-2); }
-.schnellaktion svg { width: 20px; height: 20px; }
-.schnellaktion.aus { color: var(--muted); background: var(--surf-2); box-shadow: none; cursor: default; }
-.mitglied-gruppen { display: grid; gap: 28px; }
-/* Die Bezeichnung wird nie gekürzt; ein langer Wert bricht rechts um. */
-.mitglied-gruppen .listenzeile .text { flex: 0 0 auto; }
-.mitglied-gruppen .listenzeile .titel { overflow: visible; }
-.mitglied-gruppen .hinweis-rechts { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.gold-ink { color: var(--blue-ink); font-weight: 700; }
-/* Unterteilung im Abschnitt Geld: Bank und Mandat, Offen, Bisher */
-.mitglied-gruppen .unterkopf { margin: 6px 4px -4px; font-size: 13px; font-weight: 700; color: var(--muted); }
-.mitglied-gruppen .listenzeile .neben .betrag { font-weight: 600; }
 /* Der Zurück-Link ist ein volles Tippziel (44 px), auch am Telefon (U56). */
 .unterseite-kopf .zurueck {
   display: inline-flex; align-items: center; min-height: 44px; margin: 0;
@@ -2226,29 +1761,16 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .unterseite-kopf .marken-reihe { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 
 /* Am Desktop rechts neben der Liste: kompakter Kopf, Abschnitte zweispaltig */
-.mitglied-uebersicht.kompakt {
-  padding: 28px; border-radius: 28px; background: var(--surf); border: 1px solid var(--line); box-shadow: var(--shadow);
-  gap: 22px;
-}
 .kompakt .mitglied-profil { flex-direction: row; flex-wrap: wrap; align-items: center; text-align: left; gap: 16px 20px; }
 .kompakt .mitglied-profil .avatar.gross { width: 76px; height: 76px; border-radius: 38px; font-size: 26px; }
 .kompakt .mitglied-profil .text { flex: 1 1 260px; min-width: 0; }
 .kompakt .mitglied-profil h2 { font-size: 30px; }
 .kompakt .mitglied-profil .marken-reihe { justify-content: flex-start; }
 .kompakt .mitglied-profil .schnell { width: auto; display: flex; gap: 8px; }
-.kompakt .schnellaktion { width: 48px; min-height: 48px; border-radius: 16px; background: var(--surf-2); border: 0; box-shadow: none; }
-.kompakt .schnellaktion span { display: none; }
-.kompakt .mitglied-gruppen { gap: 18px; align-items: start; }
-@container (min-width: 640px) {
-  .kompakt .mitglied-gruppen { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 .kompakt .gruppenkopf h2 { font-size: 18px; }
 .kompakt .liste-gruppe { background: var(--surf-2); box-shadow: none; border: 0; border-radius: 18px; }
 .kompakt .listenzeile { min-height: 50px; }
 .kompakt .listenzeile .titel { font-size: 15px; font-weight: 600; }
-@media (max-width: 1099px) {
-  .mitglied-uebersicht.kompakt { padding: 0; border: 0; background: transparent; box-shadow: none; }
-}
 
 /* Weniger Bewegung, wenn das System danach fragt */
 @media (prefers-reduced-motion: reduce) {
@@ -2258,12 +1780,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 /* ---------------------------------------------------------------------------
    Onboarding: eigener, schlanker Rahmen auf der Bühne der Anmeldeseiten
    --------------------------------------------------------------------------- */
-.onboarding-kopf {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  margin-bottom: 14px;
-}
-.onboarding-vorspann { margin-bottom: 22px; }
-.onboarding-kopf .knopf { border: 0; background: transparent; box-shadow: none; padding: 0 6px; font-weight: 500; color: var(--ink-2); }
 /* Fortschritt als schmale Leiste: ein Stück je Schritt, das Ziel bleibt 44 px hoch */
 .onboarding-schritte { list-style: none; margin: 0; padding: 0; display: flex; gap: 4px; }
 .onboarding-schritte li { flex: 1 1 0; min-width: 0; }
@@ -2284,30 +1800,10 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 /* ---------------------------------------------------------------------------
    Kasse: Einzug vorbereiten, Stand eines Einzugs, Start (Entwurf „Kasse neu“)
    --------------------------------------------------------------------------- */
-/* Drei Teile passen am Telefon in eine Zeile, ohne Umbruch und ohne
-   seitliches Scrollen, das das letzte Segment abschnitt (U25, U50). */
-@media (max-width: 767px) {
-  .segtoggle.bereich-segmente a { flex: 1 1 auto; min-width: 0; padding: 0 6px; white-space: nowrap; }
-}
 
 /* Kasse: der Hinweis auf fehlende Bankangaben ist kein Fehler (U50) */
 .hinweis.gold { background: var(--blue-soft); color: var(--ink); }
 .hinweis.gold a { color: var(--blue-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
-
-/* Forderungen: eine Chipreihe für die Art, der Stand als Auswahlfeld (U51) */
-.forderungs-filter { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
-.forderungs-filter .filterchips { flex: 1 1 320px; }
-.forderungs-filter form { flex: 0 0 auto; margin: 0; }
-
-/* Die Kennzahlen stehen über den Reitern der Kasse: am Telefon drei schmale
-   Spalten statt zwei Reihen, damit der Schalter nicht unter die Falz rutscht. */
-@media (max-width: 767px) {
-  .kasse-kennzahlen { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .kasse-kennzahlen .kennzahl { padding: 12px; gap: 2px; border-radius: 18px; }
-  .kasse-kennzahlen .label { font-size: 12px; line-height: 1.25; min-height: 2.5em; }
-  .kasse-kennzahlen .wert { font-size: 18px; }
-  .kasse-kennzahlen .info { font-size: 11.5px; }
-}
 
 .einzug-vorbereiten { display: grid; gap: 20px; }
 .einzug-schritt { display: grid; gap: 14px; }
@@ -2346,13 +1842,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .einzug-beispiel .nachricht p { margin: 4px 0 0; line-height: 1.5; }
 
 .naechster-schritt .knopfreihe { display: flex; flex-wrap: wrap; gap: 10px; }
-.einzug-termine {
-  margin: 18px 0 0; padding: 14px 0 0; border-top: 1px solid var(--line);
-  display: flex; flex-wrap: wrap; gap: 10px 28px;
-}
-.einzug-termine div { display: flex; gap: 8px; align-items: baseline; }
-.einzug-termine dt { color: var(--muted); font-size: 14px; }
-.einzug-termine dd { margin: 0; font-weight: 700; }
 .statusmarke.blau { background: var(--blue-soft); color: var(--blue-ink); }
 .statusmarke.grau { background: var(--surf-2); color: var(--ink-2); }
 .kennzahl .wert.rot { color: var(--red-ink); }
@@ -2364,13 +1853,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .geld-erklaerung li { display: grid; gap: 4px; padding: 14px; border-radius: var(--radius-knopf); background: var(--surf-2); }
 .geld-erklaerung li span { color: var(--ink-2); font-size: 14px; line-height: 1.45; }
 .marke-klein.gelb { background: var(--blue-soft); color: var(--blue-ink); }
-/* „Zu tun“: der Titel ist die Aufgabe und darf umbrechen; am Telefon fuehrt
-   die ganze Zeile weiter, der Text rechts entfaellt. */
-.liste-gruppe.zu-tun .listenzeile .titel { white-space: normal; }
-/* Verwaltungsprotokoll (O27): der ganze Satz ist der Titel, er bricht um. */
-@media (max-width: 599px) {
-  .liste-gruppe.zu-tun .hinweis-rechts { display: none; }
-}
 
 /* ---------------------------------------------------------------------------
    Veranstaltungen (Entwurf "Veranstaltungen": AdminListe, AdminDetail, AdminFormular)
@@ -2396,9 +1878,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .rueckfrage > .hinweis { margin: 0; }
 /* Im blauen "Nächster Schritt" (Kasse): Abstand kommt dort vom gap */
 .naechster-schritt .rueckfrage { margin: 0; }
-/* Im Fenster unter dem Kopf: "Eingaben verwerfen?" (U60) */
-.fenster-rueckfrage { max-width: none; margin: 0 0 16px; }
-dialog.fenster:not(.blatt) > .fenster-rueckfrage { margin: 8px 22px 0; }
 @media (min-width: 900px) {
   .kennzahlen.vier { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
@@ -2427,13 +1906,11 @@ dialog.fenster:not(.blatt) > .fenster-rueckfrage { margin: 8px 22px 0; }
 @media (max-width: 599px) {
   .teilnehmer-hinzu label.breit { grid-column: 1 / -1; }
 }
-.stunden-gutschreiben, .forderungen-hinweis {
+.stunden-gutschreiben {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px;
 }
 .stunden-gutschreiben { padding-top: 16px; border-top: 1px solid var(--line); }
-.stunden-gutschreiben > div, .forderungen-hinweis > div { display: grid; gap: 4px; max-width: 720px; }
-.forderungen-hinweis { background: var(--blue-soft); border-color: color-mix(in srgb, var(--blue) 25%, transparent); }
-.forderungen-hinweis .unterzeile { margin: 0; color: var(--ink-2); }
+.stunden-gutschreiben > div { display: grid; gap: 4px; max-width: 720px; }
 
 .veranstaltungs-formular { display: grid; gap: 18px; max-width: 860px; }
 .veranstaltungs-formular .abschnitt { display: grid; gap: 14px; }
@@ -2456,37 +1933,8 @@ dialog.fenster:not(.blatt) > .fenster-rueckfrage { margin: 8px 22px 0; }
 /* ---------------------------------------------------------------------------
    Veranstaltungen für Mitglieder (Entwurf Main, Detail, Home)
    --------------------------------------------------------------------------- */
-.event-monat { margin-bottom: 20px; }
-.event-monat-titel {
-  margin: 0 0 8px; font-family: var(--font-display); font-size: var(--font-size-kicker); font-weight: 700;
-  letter-spacing: var(--tracking-kicker); text-transform: uppercase; color: var(--muted);
-}
 .event-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.event-karte {
-  display: flex; gap: 16px; align-items: center; padding: 18px 20px;
-  border-radius: var(--radius-karte, 18px); background: var(--surf); border: 1px solid var(--line);
-  color: var(--ink); text-decoration: none; min-width: 0;
-}
-.event-karte:hover { text-decoration: none; border-color: color-mix(in srgb, var(--blue) 35%, var(--line)); }
-/* Datum als weiße Kachel mit Linie (Entwurf "Veranstaltungen"), nicht als Farbfläche */
-.event-karte > .datum-kachel {
-  flex: 0 0 auto; width: 56px; height: 64px; align-content: center; border-radius: 16px;
-  background: var(--surf-2); border: 1px solid var(--line); color: var(--ink);
-}
-.event-karte > .datum-kachel small { color: var(--muted); }
-.event-karte .event-marken { justify-content: space-between; }
-.event-karte .event-marken .marke-klein { font-size: 12px; padding: 3px 10px; }
-.event-karte .event-marken .marke-klein:first-child { background: var(--chip); color: var(--ink-2); }
-/* Die eigene Anmeldung ist gelb - "deins" */
-.event-karte .event-marken .marke-klein.gruen { background: var(--gold); color: var(--on-gold); }
-.event-karte > .datum-kachel.vorbei { background: var(--surf-2); color: var(--ink-2); }
-.event-karte-text { flex: 1; display: grid; gap: 3px; min-width: 0; }
-.event-karte-text .titel { font-family: var(--font-display); font-size: 18px; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; margin-top: 2px; }
-.event-karte-text small { color: var(--ink-2); font-size: 15px; }
-.event-karte-text .zeile { font-size: 13.5px; color: var(--muted); }
-.event-karte.vorbei .titel { color: var(--ink-2); }
 .event-marken { display: flex; flex-wrap: wrap; gap: 6px; }
-.event-vergangen-link { margin: 4px 0 0; text-align: center; font-weight: 600; }
 
 .event-kopf { margin: 0 0 18px; }
 .event-kopf .event-marken .marke-klein:first-child { background: var(--chip); color: var(--ink-2); font-size: 12px; padding: 3px 10px; }
@@ -2533,8 +1981,7 @@ dialog.fenster:not(.blatt) > .fenster-rueckfrage { margin: 8px 22px 0; }
 .event-knoepfe { align-items: center; }
 .event-mein p { margin: 0 0 8px; }
 .event-mein .betrag b { font-size: 20px; }
-.event-knoepfe, .event-abmelden-frage { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.event-abmelden-frage p { flex: 1 0 100%; margin: 0; font-weight: 600; }
+.event-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .event-formular { display: grid; gap: 14px; }
 .event-begleitung { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .event-begleitung > span { display: grid; gap: 2px; }
@@ -2543,17 +1990,12 @@ dialog.fenster:not(.blatt) > .fenster-rueckfrage { margin: 8px 22px 0; }
 .gebuehr-hinweis { margin: 0; font-size: 13px; line-height: 1.5; }
 .event-mein .hinweis, .event-anmelden .hinweis { margin: 0 0 12px; }
 
-.home-verein .event-liste { gap: 8px; }
-
 @media (min-width: 900px) {
   .event-raster { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
   .verein-veranstaltungen .event-liste { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 .veranstaltung-aktionen .knopfreihe .schalter { align-items: center; margin: 0 8px 0 0; }
 .nachricht-link { display: inline-block; margin-top: 4px; font-size: 13.5px; font-weight: 600; }
-
-/* Suchfeld auf der Mannschaftsseite als Pille wie die übrigen Felder */
-.mannschaft-suche .suchfeld { border-radius: var(--radius-feld); background: var(--surf-2); min-height: 52px; }
 
 fieldset.geschlecht .segment { height: 48px; font-size: 15px; border-radius: 24px; }
 fieldset.geschlecht .segment:has(input:checked) { background: var(--blue-soft); border-color: var(--blue); color: var(--blue-ink); }
@@ -2574,28 +2016,14 @@ fieldset.geschlecht[aria-invalid="true"] .segment { border-color: var(--red); }
    Eine Spalte in der Reihenfolge des Entwurfs: Heute zu tun, Einzug, vier
    Kennzahlen nebeneinander, darunter die Anlage über die volle Breite. */
 @media (min-width: 1024px) {
-  .uebersicht-raster { grid-template-columns: minmax(0, 1fr); gap: 28px; }
-  .uebersicht-raster > .uebersicht-spalte { display: contents; }
   .uebersicht .kennzahlen.zwei { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
   .uebersicht .kennzahlen.zwei .wert { font-size: 34px; }
-  .uebersicht .anlage-heute .mini-zeitleiste.gross { height: 22px; border-radius: 8px; }
-  .uebersicht .anlage-heute .mini-zeitleiste.gross i { border-radius: 8px; }
 }
-/* Die erste Aufgabe ist eine weiße Karte; kräftig blau ist allein ihr Knopf */
-.uebersicht .aufgabe-gross { background: var(--surf); border: 1px solid var(--line); min-height: 0; gap: 8px; }
-.uebersicht .aufgabe-gross .linien { display: none; }
-.uebersicht .aufgabe-gross .kicker { align-self: flex-start; padding: 3px 9px; border-radius: 8px; background: var(--chip); color: var(--ink-2); font-size: 11px; }
-.uebersicht .aufgabe-gross .titel { font-family: var(--font-display); font-size: 22px; font-weight: 700; letter-spacing: -.2px; line-height: 1.2; margin-top: 6px; }
-.uebersicht .aufgabe-gross .knopf { margin-top: 14px; }
 .uebersicht .kennzahl, .uebersicht .karte, .uebersicht .liste-gruppe { box-shadow: none; }
 .uebersicht .kennzahl .label { font-family: var(--font-display); font-size: 11.5px; font-weight: 700; letter-spacing: var(--tracking-kicker); text-transform: uppercase; color: var(--muted); }
-/* "Jetzt" ist eine Auskunft, kein Alarm: blau statt rot */
-.anlage-heute .mini-zeitleiste b { background: var(--blue); }
-.geldweg-balken li.erledigt { background: var(--blue); opacity: .45; }
 
 /* --- Verwaltung · Arbeitsdienst und Kasse (Entwürfe Desktop) --------------- */
 .verwaltung .kennzahl, .verwaltung .liste-gruppe, .verwaltung > .karte, .verwaltung section.karte { box-shadow: none; }
-.jahrwahl { margin: 0; flex-wrap: nowrap; }
 .dienst-balken { display: none; }
 @media (min-width: 1024px) {
   .dienst-balken { display: block; width: clamp(120px, 22vw, 260px); height: 6px; border-radius: 3px; background: var(--surf-3); overflow: hidden; margin-right: 18px; align-self: center; }

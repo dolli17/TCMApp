@@ -16,15 +16,10 @@
    kacheln (Monatsband) und Wochentage der Datumsleiste sind keine Köpfe
    und bleiben, wie sie sind. */
 .kicker,
-.sectionlabel h2,
 .gruppenkopf h2,
 .gruppen-kopf,
-.event-monat-titel,
 .nachrichtengruppe > .kicker,
-.seitenleiste .menue-abschnitt,
 :is(fieldset.segmente, fieldset.suchfilter, .chipwahl, .art-wahl-veranstaltung) legend,
-.chipwahl .legende-text,
-.mitspieler .feldname,
 .eckdaten dt,
 dl.angaben.mandat dt,
 .kennzahl .label,
@@ -37,16 +32,10 @@ table.liste th,
   letter-spacing: normal; text-transform: none; color: var(--muted);
 }
 /* Der Kopf über einer Gruppe steht eingerückt wie die Zeilen darunter. */
-.event-monat-titel,
 .nachrichtengruppe > .kicker { padding: 0 var(--space-gruppen-rand); margin-left: 0; margin-right: 0; }
-/* Hervorgehobene Köpfe (nächster Schritt, dringendste Aufgabe) bleiben
-   halbfett in ihrer Farbe, nur ohne Versalien. */
-.verwaltung :is(.aufgabe-gross, .naechster-schritt) .kicker { font-weight: 600; }
-.verwaltung .aufgabe-gross .kicker { color: var(--blue-ink); }
-.seitenleiste .menue-abschnitt { font-weight: 600; }
-@media (min-width: 768px) {
-  .seitenleiste .menue-abschnitt { margin: 22px var(--space-gruppen-rand) 6px; }
-}
+/* Der hervorgehobene Kopf (nächster Schritt) bleibt halbfett in seiner
+   Farbe, nur ohne Versalien. */
+.verwaltung .naechster-schritt .kicker { font-weight: 600; }
 
 /* TCM-53: Die Unterzeile unter dem Kopf steht auf derselben Flucht wie er. */
 :is(.liste-abschnitt, section, div) > .gruppenkopf + .unterzeile {
@@ -56,9 +45,7 @@ table.liste th,
 .verwaltung .gruppenkopf:has(+ .unterzeile) { margin-bottom: 0; }
 
 /* --- Blätter --------------------------------------------------------------- */
-/* Kopf: Abbrechen links, Titel klein in der Mitte (ios-stil.css). Ein
-   Knopf rechts (etwa „Alle als gelesen“) sitzt rechtsbündig. */
-.blatt .blatt-kopf .blatt-rechts { justify-self: end; font-weight: 600; text-align: right; }
+/* Kopf: Titel klein in der Mitte (ios-stil.css). */
 .blatt .blatt-kopf h2 { overflow-wrap: anywhere; }
 .blatt.nachrichten .fenster-kopf.blatt-kopf h2 { font-size: var(--font-size-rolle-wichtige-zeile); }
 .blatt .blatt-einleitung { margin: -8px 0 16px; padding: 0 var(--space-gruppen-rand); }
@@ -68,7 +55,6 @@ table.liste th,
    mit dem Radius der Gruppe.
    Segmente bleiben wie in iOS eine eigene Zeile ohne Gruppe. */
 .blatt .fenster-inhalt > .formraster,
-.blatt .fenster-inhalt > .blatt-info,
 .blatt .fenster-inhalt > .mitspieler,
 .blatt .fenster-inhalt > .gesucht-karte {
   background: var(--surf); border-radius: var(--radius-gruppe);
@@ -76,10 +62,6 @@ table.liste th,
 .blatt .fenster-inhalt > .mitspieler { padding: 12px var(--space-gruppen-rand); }
 .blatt .fenster-inhalt > .mitspieler .suche input { background: var(--surf-2); border-color: transparent; }
 .blatt .fenster-inhalt > .gesucht-karte { padding: 11px var(--space-gruppen-rand); border: 0; }
-.blatt .fenster-inhalt > .blatt-info {
-  display: flex; align-items: center; gap: 12px; margin: 0;
-  min-height: var(--size-zeile); padding: 10px var(--space-gruppen-rand);
-}
 .blatt .fenster-inhalt > .formraster { overflow: hidden; }
 
 /* --- Rückmeldung (Toast) --------------------------------------------------- */
@@ -149,30 +131,6 @@ details[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 @media (prefers-reduced-motion: reduce) { details > summary::after { transition: none; } }
 details > summary { min-height: var(--size-zeile); color: var(--blue-ink); font-family: var(--font-system); }
 
-/* --- Nutzerkarte in der Seitenleiste: eine Gruppe mit zwei Zeilen ---------- */
-@media (min-width: 768px) {
-  .nutzerkarte { gap: 0; padding: 0; }
-  .nutzerkarte > :is(.avatar, .wer) { margin-top: 10px; margin-bottom: 10px; }
-  .nutzerkarte > .avatar { margin-left: var(--space-gruppen-rand); }
-  .nutzerkarte .avatar { width: 38px; height: 38px; border-radius: 19px; margin-right: 12px; }
-  .nutzerkarte .wer { margin-right: var(--space-gruppen-rand); }
-  .nutzerkarte .name {
-    font-family: var(--font-system); font-size: var(--font-size-rolle-zeile);
-    font-weight: var(--font-weight-rolle-wichtige-zeile);
-  }
-  .nutzerkarte .rolle { font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
-  /* Abmelden: Zeile mit rotem Text (Gefahr als Zeile, Abschnitt 2). */
-  .nutzerkarte .abmelden {
-    min-height: var(--size-zeile); margin: 0; padding: 0 var(--space-gruppen-rand);
-    border-top: 1px solid var(--line-2);
-    border-radius: 0 0 var(--radius-gruppe) var(--radius-gruppe);
-    font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400;
-    color: var(--red-ink);
-  }
-  .nutzerkarte .abmelden:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
-  .nutzerkarte .abmelden svg { color: var(--red-ink); }
-}
-
 /* --- Rückweg-Link: blue-ink, volle Zeilenhöhe, Systemschrift --------------- */
 /* Wie in Verwaltung und Konto, jetzt überall (Mitglied, Veranstaltung,
    Lastschriftlauf). Nur Links: .zuletzt li.zurueck ist eine stornierte Zeile. */
@@ -182,7 +140,3 @@ a.zurueck {
   color: var(--blue-ink); text-decoration: none;
 }
 a.zurueck:hover { color: var(--blue-ink); text-decoration: underline; }
-/* Spezifischere alte Regeln (globals.css) ziehen hier nach. */
-.mitglied-detail > .kopfleiste a.zurueck {
-  font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400;
-}

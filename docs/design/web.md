@@ -64,7 +64,7 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Listenzeile | `Listenzeile` in `.liste-gruppe`, `Gruppenkopf` | Liste von Dingen, die ganze Zeile ist das Ziel |
 | Tabelle | `<table>` in `.verwaltung-rahmen.neu` | viele Zeilen mit Spalten; Kopf 12 `muted`, Zeilen 14 |
 | Detail rechts | `<aside>` neben der Tabelle, Vorbild `ForderungsTabelle` (`.fz-detail`) | Klick auf eine Zeile zeigt Stand und Aktionen, ohne die Seite zu verlassen |
-| Reiter | `BereichSegmente` (graue Schiene, weiße Kapsel) | Bereiche einer Seite, z. B. Finanzen |
+| Reiter | `.segtoggle.plan-segmente` aus Links mit `aria-current` (graue Schiene, weiße Kapsel), Vorbild `VereinSegmente`, `KontoReiter` | Bereiche einer Seite, z. B. Verein und Konto |
 | Ansichten / Filter | `.ansichten` (Kapseln mit Zahl, gewählt in `ink`), `.filter-menue`, `.suchfeld` | Vorbild Mitgliederliste |
 | Kennzahlen | `.kennzahlen` mit `.kennzahl` | Summen oben auf einer Übersicht, Zahl in Space Grotesk 32 |
 | Marke | `.statusmarke` mit `gelb`/`blau`/`rot`/`gruen`/`grau` | Stand einer Sache. Farben wie in `begriffe.md` |

@@ -21,19 +21,11 @@
 /* Zerstörendes als Text vor der Rückfrage: Systemschrift wie die Knöpfe */
 .gefahr-link { font-family: var(--font-system); font-size: var(--font-size-rolle-wichtige-zeile); }
 
-/* Personen-Chips und Textknöpfe: Systemschrift */
-.chip, .textknopf { font-family: var(--font-system); }
+/* Textknöpfe: Systemschrift */
+.textknopf { font-family: var(--font-system); }
 
 /* „Buchen“ ist der eine Knopf in Space Grotesk (Knoepfe.swift). */
 .buchen-leiste .knopf { font-family: var(--font-display); }
-
-/* „Platz buchen“ in der Seitenleiste: Kapsel in der Systemschrift */
-@media (min-width: 900px) {
-  .seitenleiste .buchen-gross {
-    height: 50px; border-radius: 999px;
-    font-family: var(--font-system); font-size: var(--font-size-rolle-wichtige-zeile); font-weight: 600;
-  }
-}
 
 /* ---------------------------------------------------------------------------
    Rückfrage als Aktionsblatt (Rueckfrage.tsx)
