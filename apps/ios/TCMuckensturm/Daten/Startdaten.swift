@@ -241,7 +241,6 @@ struct EigenesGetraenk: Decodable, Equatable, Identifiable, Sendable, Getraenkek
     var stornierbarBis: String?
     /// Enum entnahmequelle
     var quelle: String?
-    var forderungId: String?
 
     enum CodingKeys: String, CodingKey {
         case id, menge, quelle
@@ -250,7 +249,6 @@ struct EigenesGetraenk: Decodable, Equatable, Identifiable, Sendable, Getraenkek
         case angelegtAm = "angelegt_am"
         case storniertAm = "storniert_am"
         case stornierbarBis = "stornierbar_bis"
-        case forderungId = "forderung_id"
     }
 }
 
@@ -262,22 +260,19 @@ struct Arbeitsdienst: Decodable, Equatable, Sendable {
     var fehlend: Double?
     var betragCent: Int?
     var abgerechnet: Bool?
-    var forderungId: String?
 
     enum CodingKeys: String, CodingKey {
         case jahr, soll, ist, fehlend, abgerechnet
         case betragCent = "betrag_cent"
-        case forderungId = "forderung_id"
     }
 
-    init(jahr: Int?, soll: Double?, ist: Double?, fehlend: Double?, betragCent: Int? = nil, abgerechnet: Bool? = nil, forderungId: String? = nil) {
+    init(jahr: Int?, soll: Double?, ist: Double?, fehlend: Double?, betragCent: Int? = nil, abgerechnet: Bool? = nil) {
         self.jahr = jahr
         self.soll = soll
         self.ist = ist
         self.fehlend = fehlend
         self.betragCent = betragCent
         self.abgerechnet = abgerechnet
-        self.forderungId = forderungId
     }
 
     init(from decoder: Decoder) throws {
@@ -288,7 +283,6 @@ struct Arbeitsdienst: Decodable, Equatable, Sendable {
         fehlend = ((try? c.decodeIfPresent(Zahl.self, forKey: .fehlend)) ?? nil)?.wert
         betragCent = try? c.decodeIfPresent(Int.self, forKey: .betragCent)
         abgerechnet = try? c.decodeIfPresent(Bool.self, forKey: .abgerechnet)
-        forderungId = try? c.decodeIfPresent(String.self, forKey: .forderungId)
     }
 
     /// Was arbeitsdienstText braucht. Ganze Stunden zeigt stundenText ohne Komma; Bruchteile wie Kern und Android.

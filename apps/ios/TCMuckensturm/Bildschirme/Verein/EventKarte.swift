@@ -132,4 +132,3 @@ struct DatumsKachel: View {
         .accessibilityHidden(true)
     }
 }
-

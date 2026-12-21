@@ -22,19 +22,16 @@ struct Zustimmung: Decodable, Equatable, Sendable {
     var titel: String?
     var fassung: Int?
     var offen: Bool = true
-    var zugestimmtAm: String?
 
     enum CodingKeys: String, CodingKey {
         case code, titel, fassung, offen
-        case zugestimmtAm = "zugestimmt_am"
     }
 
-    init(code: String, titel: String?, fassung: Int? = nil, offen: Bool = true, zugestimmtAm: String? = nil) {
+    init(code: String, titel: String?, fassung: Int? = nil, offen: Bool = true) {
         self.code = code
         self.titel = titel
         self.fassung = fassung
         self.offen = offen
-        self.zugestimmtAm = zugestimmtAm
     }
 
     init(from decoder: Decoder) throws {
@@ -43,7 +40,6 @@ struct Zustimmung: Decodable, Equatable, Sendable {
         titel = try? c.decodeIfPresent(String.self, forKey: .titel)
         fassung = try? c.decodeIfPresent(Int.self, forKey: .fassung)
         offen = ((try? c.decodeIfPresent(Bool.self, forKey: .offen)) ?? nil) ?? true
-        zugestimmtAm = try? c.decodeIfPresent(String.self, forKey: .zugestimmtAm)
     }
 }
 

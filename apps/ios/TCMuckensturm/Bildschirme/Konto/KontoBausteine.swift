@@ -44,4 +44,3 @@ struct Betrag: View {
             .foregroundStyle(Farbe.ink)
     }
 }
-
