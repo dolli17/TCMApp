@@ -86,13 +86,6 @@ enum HomeLogik {
         return "Hallo"
     }
 
-    /// Unter dem Titel: "Mittwoch, 18. November · TC Muckensturm" (Berliner Zeit).
-    static func datumszeile(_ jetzt: Date) -> String {
-        var stil = Date.FormatStyle(date: .omitted, time: .omitted, locale: Locale(identifier: "de_DE"), timeZone: TimeZone(identifier: "Europe/Berlin")!)
-        stil = stil.weekday(.wide).day().month(.wide)
-        return "\(jetzt.formatted(stil)) · TC Muckensturm"
-    }
-
     /// Klein ueber dem Gruss: "Mittwoch, 18. November" (Berliner Zeit); der Kopf setzt es in Grossbuchstaben.
     static func kopfDatum(_ jetzt: Date) -> String {
         var stil = Date.FormatStyle(date: .omitted, time: .omitted, locale: Locale(identifier: "de_DE"), timeZone: TimeZone(identifier: "Europe/Berlin")!)

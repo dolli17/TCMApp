@@ -158,7 +158,6 @@ struct Buchungsregeln: Decodable, Equatable, Sendable {
     var schluss: String?
     var rasterMinuten: Int?
     var vorlaufTage: Int?
-    var maxOffen: Int?
     var anzeigeMinuten: Int?
     var gastgebuehrCent: Int?
 
@@ -166,7 +165,6 @@ struct Buchungsregeln: Decodable, Equatable, Sendable {
         case oeffnung, schluss
         case rasterMinuten = "raster_minuten"
         case vorlaufTage = "vorlauf_tage"
-        case maxOffen = "max_offen"
         case anzeigeMinuten = "anzeige_minuten"
         case gastgebuehrCent = "gastgebuehr_cent"
     }
@@ -236,7 +234,6 @@ struct EigenesGetraenk: Decodable, Equatable, Identifiable, Sendable, Getraenkek
     let id: String
     var getraenkName: String?
     var menge: Int?
-    var einzelpreisCent: Int?
     var summeCent: Int?
     var angelegtAm: String?
     var storniertAm: String?
@@ -249,7 +246,6 @@ struct EigenesGetraenk: Decodable, Equatable, Identifiable, Sendable, Getraenkek
     enum CodingKeys: String, CodingKey {
         case id, menge, quelle
         case getraenkName = "getraenk_name"
-        case einzelpreisCent = "einzelpreis_cent"
         case summeCent = "summe_cent"
         case angelegtAm = "angelegt_am"
         case storniertAm = "storniert_am"

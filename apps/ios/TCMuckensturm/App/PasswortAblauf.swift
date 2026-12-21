@@ -30,7 +30,6 @@ enum PasswortTexte {
         guard !a.isEmpty else { return Text("\(unterwegs) \(spam)") }
         return Text("Wenn es zu ") + Text(a).bold().foregroundStyle(Farbe.ink) + Text(" ein Konto gibt, ist die E-Mail unterwegs. \(spam)")
     }
-    static let ohneRueckleitung = "Für diese Konfiguration ist keine Rückleitung eingerichtet (SITE_URL oder URL-Schema)."
 
     static let setzenTitel = "Passwort festlegen"
     static let setzenUnterzeile = "Mindestens acht Zeichen."

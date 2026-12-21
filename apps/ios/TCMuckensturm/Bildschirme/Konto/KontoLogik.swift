@@ -347,14 +347,4 @@ enum KontoLogik {
         let wert = m.gesetzt ? (m.werte[0].label ?? m.werte[0].text ?? "gesetzt") : "nicht gesetzt"
         return "\(wert) · nur der Verein kann das ändern"
     }
-
-    // MARK: - Tennis
-
-    static let tennisErklaerung = Profil.lkWichtigText
-    static let tennisLeer = "Noch keine Angaben"
-
-    /// "LK14,5 · nuLiga 12345678", ohne Angaben "Noch keine Angaben".
-    static func tennisUebersicht(_ p: MeinProfil?) -> String {
-        Profil.tennisKurzfassung(lk: p?.lk, nuligaId: p?.nuligaId)
-    }
 }

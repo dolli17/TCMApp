@@ -31,8 +31,6 @@ struct OnboardingSchritt: Equatable, Sendable {
 /// Was der Schritt Mandat zeigt (mandat_vorschau, abrechnung.ts).
 struct MandatVorschau: Equatable, Sendable {
     var moeglich = false
-    var glaeubigerName: String?
-    var glaeubigerId: String?
     var mandatstext: String?
 }
 
@@ -43,12 +41,9 @@ struct MeinOnboarding: Equatable, Sendable {
     var schritte: [OnboardingSchritt] = []
     /// Woerter aus private.fehlende_stammdaten: "Geburtsdatum", "Telefon" ...
     var fehlendeStammdaten: [String] = []
-    /// Codes der Rechtstexte, denen noch zugestimmt werden muss.
-    var offeneRechtstexte: [String] = []
     var mandatVorschau: MandatVorschau?
     /// Gewaehlte Mail-Vorliebe; nil heisst noch nicht gewaehlt, es gilt "wichtige".
     var mailbenachrichtigung: String?
-    var pushGeraet = false
 
     var naechsterPflichtschritt: OnboardingSchritt? { Onboarding.naechsterPflichtschritt(self) }
 }
@@ -115,8 +110,6 @@ enum Onboarding {
         let o = Leser.objekt(json)
         return MandatVorschau(
             moeglich: Leser.wahr(o["moeglich"]),
-            glaeubigerName: Leser.textOderNil(o["glaeubiger_name"]),
-            glaeubigerId: Leser.textOderNil(o["glaeubiger_id"]),
             mandatstext: Leser.textOderNil(o["mandatstext"])
         )
     }
@@ -129,10 +122,8 @@ enum Onboarding {
             abgeschlossenAm: Leser.textOderNil(o["abgeschlossen_am"]),
             schritte: Leser.objektListe(o["schritte"], schrittLesen),
             fehlendeStammdaten: Leser.textListe(o["fehlende_stammdaten"]),
-            offeneRechtstexte: Leser.textListe(o["offene_rechtstexte"]),
             mandatVorschau: Leser.objektOderNil(o["mandat_vorschau"]).map { mandatVorschauLesen(.objekt($0)) },
-            mailbenachrichtigung: Leser.textOderNil(o["mailbenachrichtigung"]),
-            pushGeraet: Leser.wahr(o["push_geraet"])
+            mailbenachrichtigung: Leser.textOderNil(o["mailbenachrichtigung"])
         )
     }
 }

@@ -6,7 +6,7 @@
  * Platzrechten. Aufbau nach docs/design/stitch ("Platz buchen", "Eigenes
  * Spiel", "Umsetzen", "Plaetze sperren"): oben fest die Uhrzeit gross mit dem
  * Schliessen-Knopf, in der Mitte der rollende Inhalt mit Kicker-Abschnitten,
- * unten fest und abgesetzt die eine Hauptaktion (BlattGeruest). Nur
+ * unten fest und abgesetzt die eine Hauptaktion. Nur
  * Darstellung: ob gebucht werden darf, entscheidet buchung_anlegen; die
  * Startzeiten, die hier waehlbar sind, kommen aus canStartAt, die Knoepfe aus
  * bookingActions. Texte wortgleich mit der Expo-App.
@@ -57,42 +57,6 @@ private extension EnvironmentValues {
     var blattSchliessen: @MainActor () -> Void {
         get { self[BlattSchliessenSchluessel.self] }
         set { self[BlattSchliessenSchluessel.self] = newValue }
-    }
-}
-
-// MARK: - Geruest
-
-/**
- * Der Aufbau jedes Blatts: Kopf fest oben, Inhalt rollt, Fuss fest unten
- * hinter einer feinen Linie. So bleibt die Hauptaktion immer erreichbar.
- */
-struct BlattGeruest<Kopf: View, Inhalt: View, Fuss: View>: View {
-    @ViewBuilder let kopf: Kopf
-    @ViewBuilder let inhalt: Inhalt
-    @ViewBuilder let fuss: Fuss
-
-    var body: some View {
-        VStack(spacing: 0) {
-            kopf
-                .padding(.horizontal, Tokens.Abstand.rand)
-                .padding(.top, 26)
-                .padding(.bottom, 18)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) { inhalt }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, Tokens.Abstand.rand)
-                    .padding(.top, 4)
-                    .padding(.bottom, 24)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .scrollBounceBehavior(.basedOnSize)
-            Farbe.line.frame(height: 1)
-            VStack(spacing: 10) { fuss }
-                .padding(.horizontal, Tokens.Abstand.rand)
-                .padding(.top, 14)
-                .padding(.bottom, 10)
-        }
-        .background(Farbe.surf)
     }
 }
 

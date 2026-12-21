@@ -177,16 +177,6 @@ struct PlatzRaster: View {
         .background(Farbe.bg)
     }
 
-    private func stundenlinien(_ m: PlaetzeModell) -> some View {
-        let volle = Array(stride(from: Int((Double(m.oeffnung) / 60).rounded(.up)) * 60, to: m.schluss, by: 60))
-        return ZStack(alignment: .topLeading) {
-            ForEach(volle, id: \.self) { s in
-                Farbe.line.frame(height: 1).offset(y: Mass.px(s - m.oeffnung))
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
     private func platzSpalte(_ m: PlaetzeModell, platz: AktiverPlatz, breite: CGFloat, hoehe: CGFloat, jetzt: Date) -> some View {
         let oeffnung = m.oeffnung
         let innen = breite - 2 * Mass.rand

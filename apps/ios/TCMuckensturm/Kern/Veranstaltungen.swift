@@ -412,17 +412,4 @@ enum Veranstaltungen {
         let wo = platz.map { "Platz \($0) von \(Swift.max($0, laenge))" } ?? "Du stehst"
         return "\(wo) auf der Warteliste. Wird ein Platz frei, rückst du bis zum Anmeldeschluss automatisch nach."
     }
-
-    /**
-     * Die eigene Gebuehr nach der Anmeldung: vor dem Lauf Betrag und Faelligkeit,
-     * danach der Stand der Forderung. Ohne Gebuehr nil.
-     */
-    static func eventMeineGebuehrText(_ e: MitgliedEvent) -> String? {
-        guard let cent = e.meineGebuehrCent, cent != 0 else { return nil }
-        let betrag = Geld.formatCents(cent)
-        guard let stand = e.meineForderungStand, !stand.isEmpty else {
-            return "\(betrag) · wird nach dem Anmeldeschluss am \(eventTagKurz(eventSchluss(e))) fällig"
-        }
-        return "\(betrag) · \(forderungsstand[stand] ?? stand)"
-    }
 }

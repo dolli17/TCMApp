@@ -20,8 +20,6 @@ struct MeineMitgliedschaft: Equatable, Sendable {
     var gekuendigtAm: String?
     /// Wann der Vorstand die Kuendigung bestaetigt hat; sonst nil.
     var kuendigungBestaetigtAm: String?
-    var spielrecht = ""
-    var spielrechtSeit: String?
 }
 
 /// Antwort von mein_profil().
@@ -68,9 +66,6 @@ enum Profil {
         "notfall_name", "notfall_telefon", "notfall_beziehung",
     ]
 
-    /// Die Notfallkontakt-Felder.
-    static let notfallFelder = ["notfall_name", "notfall_telefon", "notfall_beziehung"]
-
     /// Hoechstlaengen aus den Constraints personen_*_laenge (PROFIL_GRENZEN).
     static let grenzen: [String: Int] = [
         "vorname": 100, "nachname": 100, "titel": 100, "telefon": 50, "mobil": 50,
@@ -100,9 +95,7 @@ enum Profil {
             beginn: Leser.text(o["beginn"]),
             ende: Leser.textOderNil(o["ende"]),
             gekuendigtAm: Leser.textOderNil(o["gekuendigt_am"]),
-            kuendigungBestaetigtAm: Leser.textOderNil(o["kuendigung_bestaetigt_am"]),
-            spielrecht: Leser.text(o["spielrecht"]),
-            spielrechtSeit: Leser.textOderNil(o["spielrecht_seit"])
+            kuendigungBestaetigtAm: Leser.textOderNil(o["kuendigung_bestaetigt_am"])
         )
     }
 

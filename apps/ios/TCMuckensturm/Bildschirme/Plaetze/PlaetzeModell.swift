@@ -353,16 +353,6 @@ final class PlaetzeModell {
         await ergebnis(await mitLauf { await daten.hebeSperreAuf(id) })
     }
 
-    /// Den Filter einer laufenden Suche aendern - dieselbe RPC, eigene Meldung.
-    func filterAendern(_ id: String, filter: Suchfilter) async {
-        await ergebnis(
-            await mitLauf {
-                await daten.sucheMitspieler(id, gesucht: true, filter: filter, erfolg: PlaetzeLogik.filterGespeichert(filter))
-            },
-            ziel: .buchung(id)
-        )
-    }
-
     /**
      * Bearbeiten im Blatt (✓): erst die Mitspieler, dann die Suche - wie bei
      * Kontakte ein Speichern fuer alles. Eine Meldung am Ende; schlaegt das

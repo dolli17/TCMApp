@@ -63,15 +63,6 @@ enum DbFehler {
         return text.range(of: verbindung, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
-    /// Satz der Datenbank, wenn der Platz zu der Zeit schon belegt ist.
-    static let platzBelegtText = "Dieser Platz ist zu der Zeit bereits belegt."
-
-    /// War es ein Konflikt mit einer bestehenden Buchung? Dann laedt der Plan neu.
-    static func isSlotConflict(_ fehler: PostgresFehler?) -> Bool {
-        guard let fehler else { return false }
-        return fehler.code == "23P01" || (fehler.message?.contains(platzBelegtText) ?? false)
-    }
-
     static func translateDbError(_ fehler: PostgresFehler?) -> String {
         guard let fehler else { return "Unbekannter Fehler." }
         if isNetworkError(fehler) { return verbindungsfehlerText }

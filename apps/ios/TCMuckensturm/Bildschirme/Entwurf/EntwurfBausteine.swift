@@ -390,27 +390,6 @@ struct RahmenFeld: View {
     }
 }
 
-/// Feste Anzeige im Stil eines Felds (Etikett oben, Wert darunter), etwa fuer Datum-Waehler.
-struct FeldRahmen<Inhalt: View>: View {
-    let label: String
-    var stil: RahmenFeld.Stil = .rahmen
-    @ViewBuilder var inhalt: Inhalt
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(label).font(.caption).foregroundStyle(Farbe.ink2)
-            inhalt.font(.body).foregroundStyle(Farbe.ink)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, minHeight: 58, alignment: .leading)
-        .background(stil == .grau ? Farbe.chip : Farbe.surf, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay {
-            if stil == .rahmen { RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Farbe.line2, lineWidth: 1) }
-        }
-    }
-}
-
 /// Auswahl als gleich breite Felder (weiblich / maennlich / divers): gewaehlt hellblau mit blauem Rand.
 struct WahlFelder: View {
     let optionen: [(wert: String, text: String)]
