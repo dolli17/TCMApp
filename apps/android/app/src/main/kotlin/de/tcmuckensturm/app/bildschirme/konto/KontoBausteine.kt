@@ -6,7 +6,7 @@
  * Formularteile (stil.feld, stil.hinweisFehler, Segmente). Masse wie dort,
  * Farben und Groessen aus den Tokens.
  *
- * Karte, leise Schrift und Fehlerzeile kommen aus bildschirme/Bausteine.kt.
+ * Karte und leise Schrift kommen aus bildschirme/Bausteine.kt.
  */
 
 package de.tcmuckensturm.app.bildschirme.konto

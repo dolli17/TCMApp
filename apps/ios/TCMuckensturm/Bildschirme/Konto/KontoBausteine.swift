@@ -1,9 +1,8 @@
 /**
  * Bausteine des Konto-Tabs
  *
- * Nachbauten der Bausteine unten in konto.tsx (Gruppe, Zeile, Eintrag,
- * Verweis, Marke, Statusmarke) und der Formularteile (stil.feld,
- * stil.hinweisFehler, Segmente). Masse wie dort.
+ * Symbolkachel, Pfeil und Betrag nach den Bausteinen in konto.tsx.
+ * Masse wie dort.
  */
 
 import SwiftUI

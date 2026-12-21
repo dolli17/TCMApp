@@ -305,7 +305,7 @@ private fun PlatzZeileAnsicht(z: PlatzZeile, marke: Double?, leiste: Int, gross:
     }
 }
 
-/** Wie MiniZeitleiste auf Home, dazu die freien Luecken gruen - als Reihe von Kaestchen (WidgetLeiste). */
+/** Zeitleiste des Tages, die freien Luecken gruen - als Reihe von Kaestchen (WidgetLeiste). */
 @Composable
 fun WidgetZeitleiste(
     belegt: List<de.tcmuckensturm.kern.TimelineSegment>,
