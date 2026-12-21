@@ -203,7 +203,7 @@ export function Getraenkekarte({
 
   return (
     <>
-      <Toast meldung={meldung} onSchliessen={() => setMeldung(null)} />
+      <Toast meldung={meldung} />
 
       {verlassenNach && stueck > 0 && (
         <Rueckfrage name="Seite verlassen?" onAbbrechen={() => setVerlassenNach(null)}>

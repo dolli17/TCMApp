@@ -573,7 +573,7 @@ export function Belegungsplan(props: Props) {
 
   return (
     <div className={`plan-buehne${fenster ? " mit-blatt" : ""}`}>
-      <Toast meldung={meldung} onSchliessen={() => setMeldung(null)} />
+      <Toast meldung={meldung} />
 
       {/* --- Das Raster: Bloecke ueber die ganze Dauer ----------------------- */}
       <div

@@ -22,7 +22,7 @@ import { usePathname, useSearchParams } from "next/navigation";
  */
 
 const EASE = "cubic-bezier(.2, .8, .2, 1)";
-const REITER = ".reiter, .segtoggle, .verlauf-reiter, .serien-reiter, .va-arten, .einstellungen-nav, .profil-nav";
+const REITER = ".segtoggle, .verlauf-reiter, .serien-reiter, .va-arten, .einstellungen-nav, .profil-nav";
 
 function wenigBewegung() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;

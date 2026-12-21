@@ -638,24 +638,6 @@ ul.marken:not(:has(.chip)) { margin-bottom: 9px; gap: 6px; }
 /* Ein Feld, das über die volle Breite laufen soll (Notiz, Anschrift). */
 .formraster > label.breit { grid-column: 1 / -1; }
 
-/* Reiter innerhalb einer Seite. Am Telefon waagerecht scrollbar statt
-   umbrechend – umbrechende Reiter verschieben den Inhalt darunter bei jedem
-   Wechsel. */
-.reiter {
-  display: flex; gap: 4px; margin-bottom: 18px;
-  overflow-x: auto; scrollbar-width: none;
-  border-bottom: 1px solid var(--line);
-}
-.reiter::-webkit-scrollbar { display: none; }
-.reiter a {
-  flex: 0 0 auto; text-decoration: none; white-space: nowrap;
-  font-family: var(--font-display); font-weight: 700; font-size: 15px;
-  color: var(--muted); padding: 10px 13px;
-  border-bottom: 2.5px solid transparent; margin-bottom: -1px;
-}
-.reiter a:hover { color: var(--ink); }
-.reiter a[aria-current="page"] { color: var(--blue-ink); border-bottom-color: var(--blue); }
-
 /* Fehler am einzelnen Feld. Bisher gab es nur .hinweis.fehler über dem
    gesamten Formular – bei zwanzig Feldern ist das keine Hilfe. */
 .feldfehler {
@@ -1437,13 +1419,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .verwaltung-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px; }
 .verwaltung-kopf .pagetitle { margin-top: 4px; }
 .verwaltung-kopf .aktionen { display: flex; flex-wrap: wrap; gap: 10px; }
-.verwaltung .reiter { margin-bottom: 0; }
-.verwaltung .reiter a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink); }
-.reiter .zaehler {
-  height: 20px; min-width: 20px; padding: 0 7px; border-radius: 10px;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--blue-soft); color: var(--blue-ink); font-size: 12px;
-}
 
 /* Suche und Filter-Chips */
 .suchfeld {
@@ -1491,7 +1466,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .mitglied-detail > .zurueck, .verwaltung > .zurueck { margin: 0 0 -12px; }
 .avatar.gross { width: 72px; height: 72px; border-radius: 36px; font-size: 24px; }
 .mitglied-detail .karte.einstellungen { margin-bottom: 0; }
-.mitglied-detail > .reiter + * { margin-top: 0; }
 .verwaltung .knopf { text-decoration: none; }
 
 /* Bausteine der uebrigen Verwaltungsseiten (Phase 6b) */
