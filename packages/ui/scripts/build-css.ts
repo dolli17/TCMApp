@@ -93,21 +93,6 @@ ${schattenBlock(schatten.dunkel)}
 ${block(farben.hell)}
 ${schattenBlock(schatten.hell)}
 }
-
-/* Immer dunkel, egal welches Theme gewaehlt ist - die Anmeldeseiten. Die
-   Variablen gelten nur innerhalb des Elements mit dieser Klasse. */
-.immer-dunkel {
-${block(farben.dunkel)}
-${schattenBlock(schatten.dunkel)}
-  color-scheme: dark;
-}
-
-/* Immer hell, auch in dunkler Umgebung - die Eintragen-Spalte des Kiosks. */
-.immer-hell {
-${block(farben.hell)}
-${schattenBlock(schatten.hell)}
-  color-scheme: light;
-}
 `;
 
 const ziel = join(hier, "..", "src", "tokens.css");

@@ -57,7 +57,6 @@ data class Palette(
     val navAktiv: Color,
     val navAktivInk: Color,
     val segAktiv: Color,
-    val segAktivRand: Color,
     val gruppenGrund: Color,
 ) {
     companion object {
@@ -99,7 +98,6 @@ val Hell = Palette(
     navAktiv = Color(0xFFE8F1F8),
     navAktivInk = Color(0xFF1466A8),
     segAktiv = Color(0xFFFFFFFF),
-    segAktivRand = Color(0xFF44566B),
     gruppenGrund = Color(0xFFF1F4F8),
 )
 
@@ -137,7 +135,6 @@ val Dunkel = Palette(
     navAktiv = Color(0x2E3A9BE0),
     navAktivInk = Color(0xFF8CC6F0),
     segAktiv = Color(0xFF1E3249),
-    segAktivRand = Color(0xFFB3C2D2),
     gruppenGrund = Color(0xFF07111D),
 )
 
