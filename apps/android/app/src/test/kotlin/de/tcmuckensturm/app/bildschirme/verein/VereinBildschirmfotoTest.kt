@@ -347,9 +347,9 @@ private object Beispiele {
     )
 
     val buchungen = listOf(
-        EigenesGetraenk("k3", "Bier", 2, 250, 500, "2026-10-20T09:52:00Z", null, stornierbarBis = "2026-10-20T10:07:00Z", quelle = "app"),
-        EigenesGetraenk("k2", "Wasser", 1, 150, 150, "2026-10-17T16:10:00Z", "2026-10-17T16:11:00Z", quelle = "app"),
-        EigenesGetraenk("k1", "Apfelschorle", 3, 200, 600, "2026-10-12T15:30:00Z", null, quelle = "theke"),
+        EigenesGetraenk("k3", "Bier", 2, 500, "2026-10-20T09:52:00Z", null, stornierbarBis = "2026-10-20T10:07:00Z", quelle = "app"),
+        EigenesGetraenk("k2", "Wasser", 1, 150, "2026-10-17T16:10:00Z", "2026-10-17T16:11:00Z", quelle = "app"),
+        EigenesGetraenk("k1", "Apfelschorle", 3, 600, "2026-10-12T15:30:00Z", null, quelle = "theke"),
     )
 
     val fest = MitgliedEvent(

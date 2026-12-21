@@ -25,8 +25,6 @@ data class MeineMitgliedschaft(
     val gekuendigtAm: String? = null,
     /** Wann der Vorstand die Kuendigung bestaetigt hat; sonst null. */
     val kuendigungBestaetigtAm: String? = null,
-    val spielrecht: String = "",
-    val spielrechtSeit: String? = null,
 )
 
 /** Antwort von mein_profil(). */
@@ -73,9 +71,6 @@ object Profil {
         "notfall_name", "notfall_telefon", "notfall_beziehung",
     )
 
-    /** Die Notfallkontakt-Felder. */
-    val notfallFelder = listOf("notfall_name", "notfall_telefon", "notfall_beziehung")
-
     /** Hoechstlaengen aus den Constraints personen_*_laenge (PROFIL_GRENZEN). */
     val grenzen = mapOf(
         "vorname" to 100, "nachname" to 100, "titel" to 100, "telefon" to 50, "mobil" to 50,
@@ -100,8 +95,6 @@ object Profil {
         ende = Leser.textOderNull(o["ende"]),
         gekuendigtAm = Leser.textOderNull(o["gekuendigt_am"]),
         kuendigungBestaetigtAm = Leser.textOderNull(o["kuendigung_bestaetigt_am"]),
-        spielrecht = Leser.text(o["spielrecht"]),
-        spielrechtSeit = Leser.textOderNull(o["spielrecht_seit"]),
     )
 
     /** Antwort von mein_profil() (meinProfilLesen). Wirft nie. */

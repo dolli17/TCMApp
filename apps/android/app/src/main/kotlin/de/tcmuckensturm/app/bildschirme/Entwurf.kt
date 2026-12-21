@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -504,36 +503,6 @@ fun RahmenFeld(
     }
 }
 
-/** Feste Anzeige im Stil eines Felds (Etikett oben, Wert darunter), etwa fuer Datum-Waehler. */
-@Composable
-fun FeldRahmen(
-    label: String,
-    modifier: Modifier = Modifier,
-    stil: FeldStil = FeldStil.RAHMEN,
-    aktion: (() -> Unit)? = null,
-    inhalt: @Composable () -> Unit,
-) {
-    val f = TcmTheme.farben
-    val form = RoundedCornerShape(14.dp)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 58.dp)
-            .clip(form)
-            .background(if (stil == FeldStil.GRAU) f.chip else f.surf)
-            .then(if (stil == FeldStil.RAHMEN) Modifier.border(1.dp, f.line2, form) else Modifier)
-            .then(if (aktion != null) Modifier.clickable(role = Role.Button, onClick = aktion) else Modifier)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-    ) {
-        Text(label, style = Entwurf.caption, color = f.ink2)
-        androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.material3.LocalContentColor provides f.ink,
-            androidx.compose.material3.LocalTextStyle provides Entwurf.body.copy(color = f.ink),
-        ) { inhalt() }
-    }
-}
-
 /** Auswahl als gleich breite Felder (weiblich / maennlich / divers): gewaehlt hellblau mit blauem Rand. */
 @Composable
 fun <W> WahlFelder(optionen: List<Pair<W, String>>, auswahl: W?, waehlen: (W) -> Unit, modifier: Modifier = Modifier) {
@@ -774,11 +743,6 @@ fun FehlerKarte(text: String, laeuft: Boolean = false, erneut: (() -> Unit)? = n
         }
     }
 }
-
-/** Rand um eine Karte, die "deins" ist (gelb). */
-fun Modifier.goldRand(an: Boolean, farbe: Color, radius: Dp = Entwurf.karte): Modifier =
-    if (an) border(BorderStroke(2.dp, farbe), RoundedCornerShape(radius)) else this
-
 
 /**
  * Reiter als Kapseln wie im Entwurf (ReiterWahl in iOS): graue Kapsel, die

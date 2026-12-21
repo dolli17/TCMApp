@@ -64,7 +64,6 @@ class LeserTest {
         assertTrue(offen.schritte.any { it.schluessel == "mandat" && it.pflicht })
         val v = Onboarding.mandatVorschauLesen(beispiel("mandat_vorschau"))
         assertTrue(v.moeglich)
-        assertEquals("DE13ZZZ00000012345", v.glaeubigerId)
         assertTrue(v.mandatstext!!.startsWith("SEPA-Lastschriftmandat"))
     }
 

@@ -216,7 +216,6 @@ fun AnmeldeFeld(
     absenden: ImeAction = ImeAction.Next,
     beimAbsenden: (() -> Unit)? = null,
     etikett: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") erste: Boolean = false,
     fehler: String? = null,
 ) {
     val f = TcmTheme.farben

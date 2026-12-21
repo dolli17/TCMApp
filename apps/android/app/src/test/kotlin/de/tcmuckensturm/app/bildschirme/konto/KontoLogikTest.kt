@@ -175,7 +175,7 @@ class KontoLogikTest {
     @Test
     fun ohneMandat() {
         val d = KontoBeispiel.ohneMandat
-        fun vorschau(text: String?) = Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, null, null, text))
+        fun vorschau(text: String?) = Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, text))
         assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = true), KontoLogik.ohneMandat(d.copy(vorschau = vorschau("Mandatstext"))))
         // Geht das Formular nicht (ohne Mandatstext, Vorschau fehlt): der Satz ohne Aufforderung und ohne Knopf.
         assertEquals("Kein Mandat, Lastschrifteinzug nicht möglich.", Mandatregeln.KEIN_MANDAT_OHNE_FORMULAR)

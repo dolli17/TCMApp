@@ -26,7 +26,6 @@ import de.tcmuckensturm.kern.Profil
 import io.github.jan.supabase.SupabaseClient
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -44,7 +43,6 @@ data class Zustimmung(
     val titel: String? = null,
     val fassung: Int? = null,
     val offen: Boolean = true,
-    @SerialName("zugestimmt_am") val zugestimmtAm: String? = null,
 )
 
 /** Eine Einwilligung (Merkmal ja/nein) fuer den Schritt Einwilligungen. */

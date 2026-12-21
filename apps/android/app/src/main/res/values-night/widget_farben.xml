@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Dunkel zu values/widget_farben.xml (Palette Dunkel aus tokens.ts) -->
 <resources>
-    <color name="widget_gold">#FFD21F</color>
     <color name="widget_surf">#0E1A29</color>
     <color name="widget_surf2">#152538</color>
     <color name="widget_ink">#F3F7FB</color>

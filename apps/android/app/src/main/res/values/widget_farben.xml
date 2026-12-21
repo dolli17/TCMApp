@@ -4,7 +4,6 @@
     hell; dunkel in values-night. Die Widgets selbst nehmen die Tokens direkt (WidgetFarbe).
 -->
 <resources>
-    <color name="widget_gold">#FFD21F</color>
     <color name="widget_surf">#FFFFFF</color>
     <color name="widget_surf2">#EEF2F6</color>
     <color name="widget_ink">#0A1624</color>

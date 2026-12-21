@@ -65,12 +65,4 @@ object Merkmaltexte {
         if (neu != null && alt != null && beschreibung.trim() == alt) return neu
         return beschreibung
     }
-
-    fun ohneUmlaute(s: String): String {
-        var t = s
-        for ((von, nach) in listOf("ä" to "ae", "ö" to "oe", "ü" to "ue", "Ä" to "Ae", "Ö" to "Oe", "Ü" to "Ue", "ß" to "ss")) {
-            t = t.replace(von, nach)
-        }
-        return t
-    }
 }

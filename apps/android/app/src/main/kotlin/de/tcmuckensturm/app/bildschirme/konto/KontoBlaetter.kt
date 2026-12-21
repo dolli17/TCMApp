@@ -105,14 +105,11 @@ import de.tcmuckensturm.app.bildschirme.PillenTon
 import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
-import de.tcmuckensturm.app.bildschirme.SchalterZeile
 import de.tcmuckensturm.app.bildschirme.schalterFarben
 import de.tcmuckensturm.app.bildschirme.Symbol
-import de.tcmuckensturm.app.bildschirme.SymbolZeile
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
 import de.tcmuckensturm.app.bildschirme.onboarding.MandatFelder
-import de.tcmuckensturm.app.bildschirme.onboarding.OnboardingLogik
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Kontodaten
 import de.tcmuckensturm.app.start.PasswortRegeln

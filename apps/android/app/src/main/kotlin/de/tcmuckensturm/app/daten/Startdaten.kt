@@ -105,7 +105,6 @@ data class Buchungsregeln(
     val schluss: String? = null,
     @SerialName("raster_minuten") val rasterMinuten: Int? = null,
     @SerialName("vorlauf_tage") val vorlaufTage: Int? = null,
-    @SerialName("max_offen") val maxOffen: Int? = null,
     @SerialName("anzeige_minuten") val anzeigeMinuten: Int? = null,
     @SerialName("gastgebuehr_cent") val gastgebuehrCent: Int? = null,
 )
@@ -142,7 +141,6 @@ data class Benachrichtigung(
     val text: String? = null,
     @SerialName("angelegt_am") override val angelegtAm: String,
     @SerialName("gelesen_am") override val gelesenAm: String? = null,
-    @SerialName("betrifft_id") val betrifftId: String? = null,
     @SerialName("betrifft_name") val betrifftName: String? = null,
     @SerialName("betrifft_vorname") val betrifftVorname: String? = null,
     @SerialName("veranstaltung_id") val veranstaltungId: String? = null,
@@ -158,12 +156,10 @@ data class EigenesGetraenk(
     val id: String,
     @SerialName("getraenk_name") val getraenkName: String? = null,
     val menge: Int? = null,
-    @SerialName("einzelpreis_cent") val einzelpreisCent: Int? = null,
     @SerialName("summe_cent") override val summeCent: Int? = null,
     @SerialName("angelegt_am") val angelegtAm: String? = null,
     @SerialName("storniert_am") override val storniertAm: String? = null,
     @SerialName("stornierbar_bis") val stornierbarBis: String? = null,
-    @SerialName("forderung_id") val forderungId: String? = null,
     val quelle: String? = null,
 ) : Getraenkekauf
 
@@ -176,7 +172,6 @@ data class ArbeitsdienstZeile(
     @Serializable(ZahlOderText::class) val fehlend: Double? = null,
     @SerialName("betrag_cent") val betragCent: Int? = null,
     val abgerechnet: Boolean? = null,
-    @SerialName("forderung_id") val forderungId: String? = null,
 ) {
     /** Fuer arbeitsdienstText (kern/Arbeitsdienst.kt). */
     val stand: ArbeitsdienstStand

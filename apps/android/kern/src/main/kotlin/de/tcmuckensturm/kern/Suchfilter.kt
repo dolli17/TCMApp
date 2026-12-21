@@ -102,7 +102,6 @@ data class Suchfilter(
 object Lk {
     const val FELD_LABEL = "LK oder geschätzte LK"
     const val FELD_HINWEIS = "Keine offizielle LK? Schätz dich ein – 1 ist die beste, 25 die schwächste."
-    const val FELD_FEHLER = "Bitte eine LK zwischen 1 und 25 angeben, höchstens eine Nachkommastelle (z. B. 14,5)."
 
     /** Wortgleich mit private.suchfilter_pruefen und private.person_eingabe. */
     const val TEXT_BEREICH = "Die LK muss zwischen 1 und 25 liegen."

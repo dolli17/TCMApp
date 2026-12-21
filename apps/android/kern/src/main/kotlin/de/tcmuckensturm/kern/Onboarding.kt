@@ -45,8 +45,6 @@ data class OnboardingSchritt(
 /** Was der Schritt Mandat zeigt (mandat_vorschau, abrechnung.ts). */
 data class MandatVorschau(
     val moeglich: Boolean,
-    val glaeubigerName: String?,
-    val glaeubigerId: String?,
     val mandatstext: String?,
 )
 
@@ -57,12 +55,9 @@ data class MeinOnboarding(
     val schritte: List<OnboardingSchritt> = emptyList(),
     /** Woerter aus private.fehlende_stammdaten: "Geburtsdatum", "Telefon" ... */
     val fehlendeStammdaten: List<String> = emptyList(),
-    /** Codes der Rechtstexte, denen noch zugestimmt werden muss. */
-    val offeneRechtstexte: List<String> = emptyList(),
     val mandatVorschau: MandatVorschau? = null,
     /** Gewaehlte Mail-Vorliebe; null heisst noch nicht gewaehlt, es gilt "wichtige". */
     val mailbenachrichtigung: String? = null,
-    val pushGeraet: Boolean = false,
 )
 
 /** Ein fehlendes Stammdatum fuers Formular: Bezeichnung und die Felder, die es fuellen. */
@@ -116,8 +111,6 @@ object Onboarding {
         val o = Leser.objekt(json)
         return MandatVorschau(
             moeglich = Leser.wahr(o["moeglich"]),
-            glaeubigerName = Leser.textOderNull(o["glaeubiger_name"]),
-            glaeubigerId = Leser.textOderNull(o["glaeubiger_id"]),
             mandatstext = Leser.textOderNull(o["mandatstext"]),
         )
     }
@@ -130,10 +123,8 @@ object Onboarding {
             abgeschlossenAm = Leser.textOderNull(o["abgeschlossen_am"]),
             schritte = Leser.objektListe(o["schritte"], ::schrittLesen),
             fehlendeStammdaten = Leser.textListe(o["fehlende_stammdaten"]),
-            offeneRechtstexte = Leser.textListe(o["offene_rechtstexte"]),
             mandatVorschau = Leser.objektOderNull(o["mandat_vorschau"])?.let(::mandatVorschauLesen),
             mailbenachrichtigung = Leser.textOderNull(o["mailbenachrichtigung"]),
-            pushGeraet = Leser.wahr(o["push_geraet"]),
         )
     }
 }

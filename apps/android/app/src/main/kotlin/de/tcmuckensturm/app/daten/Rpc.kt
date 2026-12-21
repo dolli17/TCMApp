@@ -22,7 +22,6 @@ sealed interface Schreibergebnis<out T> {
     data class Fehler(val meldung: String) : Schreibergebnis<Nothing>
 
     val ok: Boolean get() = this is Ok
-    val meldungOderNull: String? get() = (this as? Fehler)?.meldung
 }
 
 class Rpc(private val client: SupabaseClient) {

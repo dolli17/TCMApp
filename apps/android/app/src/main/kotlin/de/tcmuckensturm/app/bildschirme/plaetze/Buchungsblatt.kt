@@ -65,9 +65,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -95,7 +93,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -473,26 +470,6 @@ private fun Spielerzeile(
             }
         }
         Box(Modifier.fillMaxWidth().padding(start = 50.dp).height(1.dp).background(f.line))
-    }
-}
-
-/** Ein freier Platz im offenen Spiel: gestrichelt, "frei". */
-@Composable
-private fun FreiZeile() {
-    val f = TcmTheme.farben
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 60.dp)
-            .gestrichelt(f.line2, 20.dp)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.size(40.dp).gestrichelt(f.line2, 20.dp), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Person, contentDescription = null, tint = f.muted, modifier = Modifier.size(18.dp))
-        }
-        Text("frei", style = TcmSchrift.text(Schrift.gewichtNormal, 16.sp).copy(fontStyle = FontStyle.Italic), color = f.muted)
     }
 }
 

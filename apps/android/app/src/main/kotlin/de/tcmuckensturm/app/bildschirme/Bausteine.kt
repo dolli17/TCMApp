@@ -2,14 +2,13 @@
  * Bausteine der Bildschirme nach der Anmeldung
  *
  * Nachbauten der Expo-Komponenten (apps/mobile/src/components) wie
- * Bausteine.swift der iOS-App: grosser Kopf, Abschnittskopf, Leerzustand,
- * Fehlerzeile mit "Erneut versuchen", Karte, Kicker und Zeitleiste. Masse und
+ * Bausteine.swift der iOS-App: Abschnittskopf, Fehlerzustand mit "Erneut
+ * versuchen", Karte und Kicker. Masse und
  * Texte wie dort, Farben und Groessen aus den Tokens.
  */
 
 package de.tcmuckensturm.app.bildschirme
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,18 +37,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -57,7 +47,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -65,7 +54,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -73,31 +61,16 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import de.tcmuckensturm.app.daten.Initialen
-import de.tcmuckensturm.app.daten.MeinName
-import de.tcmuckensturm.app.navigation.HauptTab
-import de.tcmuckensturm.app.navigation.LocalZuTab
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Abstand
-import de.tcmuckensturm.app.ui.tokens.Radius
 import de.tcmuckensturm.app.ui.tokens.Schrift
-import de.tcmuckensturm.kern.TimelineKind
-import de.tcmuckensturm.kern.TimelineSegment
 
 // ---- Karte und Schrift --------------------------------------------------------
 
-/**
- * Karte im iOS-Stil: surf ohne Rand, Radius
- * einer Gruppe (docs/design/ios-stil.md). `radius` und `gross` bleiben aus
- * alten Aufrufen.
- */
+/** Karte im iOS-Stil: surf ohne Rand, Radius einer Gruppe (docs/design/ios-stil.md). */
 @Composable
-fun Modifier.karte(
-    @Suppress("UNUSED_PARAMETER") radius: Dp = Radius.gruppe,
-    padding: Dp = 12.dp,
-    @Suppress("UNUSED_PARAMETER") gross: Boolean = false,
-): Modifier {
+fun Modifier.karte(padding: Dp = 12.dp): Modifier {
     val f = TcmTheme.farben
     return this
         .clip(GruppenForm)
@@ -138,58 +111,6 @@ fun Modifier.tippbar(beschreibung: String? = null, rolle: Role = Role.Button, ak
 
 // ---- Kopf ---------------------------------------------------------------------
 
-/**
- * Der grosse Titel im iOS-Stil (docs/design/ios-stil.md): oben rechts die
- * Glocke ohne Kreis, darunter links der Titel gross und fett in der
- * Systemschrift, optional eine Unterzeile. Kein Kicker "TC Muckensturm" mehr.
- * Der Titel darf zweizeilig werden (U52). `glocke` ist in der App `Glocke()`
- * aus `nachrichten`, in den Bildschirmfotos nur ihr Knopf (ohne Netz).
- */
-@Composable
-fun GrosserKopf(
-    titel: String,
-    @Suppress("UNUSED_PARAMETER") kicker: String? = null,
-    @Suppress("UNUSED_PARAMETER") name: MeinName? = null,
-    unterzeile: String? = null,
-    glocke: @Composable () -> Unit,
-) {
-    Column(Modifier.fillMaxWidth().padding(bottom = Abstand.s)) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 44.dp), contentAlignment = Alignment.CenterEnd) { glocke() }
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                titel,
-                style = TcmSchrift.rolle(Schrift.Rolle.grosserTitel).copy(lineHeight = 40.sp),
-                color = TcmTheme.farben.ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.semantics { heading() },
-            )
-            if (unterzeile != null) {
-                Text(unterzeile, style = TcmSchrift.rolle(Schrift.Rolle.nebentext), color = TcmTheme.farben.muted)
-            }
-        }
-    }
-}
-
-/** Initialen auf hellblau (ohne Namen leer, solange er laedt); fuehrt ins Konto. */
-@Composable
-fun Avatar(name: MeinName?) {
-    val f = TcmTheme.farben
-    val zuTab = LocalZuTab.current
-    Box(
-        Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .background(f.blueSoft)
-            .tippbar("Konto") { zuTab(HauptTab.KONTO) },
-        contentAlignment = Alignment.Center,
-    ) {
-        GedeckelteSchrift {
-            Text(Initialen.von(name), style = TcmSchrift.display(Schrift.gewichtFett, 15.sp), color = f.blueInk)
-        }
-    }
-}
-
 /** Ein Link rechts in der Kopfzeile; `label` sagt dem Screenreader, was gemeint ist (U6). */
 data class KopfLink(val text: String, val label: String? = null, val aktion: () -> Unit)
 
@@ -199,39 +120,7 @@ fun Kopfzeile(titel: String, link: KopfLink? = null) {
     GruppenKopf(titel, link, Modifier.padding(top = 4.dp))
 }
 
-// ---- Leer und Fehler ----------------------------------------------------------
-
-/** Eine Handlung unter einem Text (Leerzustand). */
-data class Handlung(val text: String, val aktion: () -> Unit)
-
-/** Wenn eine Liste leer ist (U27): im iOS-Stil eine Gruppe mit einer grauen Zeile. */
-@Composable
-fun Leerzustand(text: String, titel: String? = null, handlung: Handlung? = null) {
-    val f = TcmTheme.farben
-    Gruppe {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 44.dp)
-                .padding(horizontal = Abstand.gruppenRand, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (titel != null) {
-                Text(titel, style = TcmSchrift.rolle(Schrift.Rolle.wichtigeZeile), color = f.ink)
-            }
-            Text(text, style = TcmSchrift.rolle(if (titel != null) Schrift.Rolle.nebentext else Schrift.Rolle.zeile), color = f.muted)
-        }
-        if (handlung != null) {
-            GruppenZeile(handlung.text, titelFarbe = f.blueInk, aktion = handlung.aktion)
-        }
-    }
-}
-
-/** Ein Ladefehler mit dem Weg zurueck (U3): im iOS-Stil Warnsymbol, Text in redInk und "Erneut versuchen". */
-@Composable
-fun Fehlerzeile(text: String, laeuft: Boolean = false, erneut: (() -> Unit)? = null) {
-    FehlerGruppe(text, laeuft, erneut)
-}
+// ---- Fehler ----------------------------------------------------------------------
 
 /**
  * Nichts geladen und nichts zu zeigen (Entwurf "verein-fehlerzustand"): mittig
@@ -408,14 +297,12 @@ fun Knopf(
  * Die Hauptaktion: gefuellt blue, genau einmal je Screen, im Blatt und im
  * Formular ueber die volle Breite. `rot` ist die gefuellte rote Bestaetigung
  * (Verdraengen, "Wirklich stornieren").
- * `kompakt` bleibt aus alten Aufrufen und aendert nichts mehr.
  */
 @Composable
 fun Hauptknopf(
     text: String,
     modifier: Modifier = Modifier,
     rot: Boolean = false,
-    @Suppress("UNUSED_PARAMETER") kompakt: Boolean = false,
     breit: Boolean = true,
     gesperrt: Boolean = false,
     grund: String? = null,
@@ -564,71 +451,5 @@ fun Modifier.randlos(rand: Dp = Abstand.rand): Modifier = layout { messbar, gren
     layout(grenzen.maxWidth, platziert.height) { platziert.place(-extra / 2, 0) }
 }
 
-// ---- Zeitleiste ---------------------------------------------------------------
-
-/**
- * Die Zeitleiste eines Platzes (MiniZeitleiste.tsx): belegt blau, eigene
- * Buchung gelb, Mitspieler gesucht hellblau mit gestrichelter Kante, Serie
- * schraffiert, Sperrung flach in surf3. Dazu die senkrechte Marke fuer jetzt.
- * Schmuck; was die Leiste zeigt, steht daneben als Text.
- */
-@Composable
-fun MiniZeitleiste(segmente: List<TimelineSegment>, markierung: Double? = null, hoehe: Dp = 8.dp) {
-    val f = TcmTheme.farben
-    Canvas(
-        Modifier
-            .fillMaxWidth()
-            .height(hoehe)
-            .clearAndSetSemantics {},
-    ) {
-        val h = size.height
-        val w = size.width
-        val rund = CornerRadius(h / 2, h / 2)
-        val leiste = Path().apply {
-            addRoundRect(RoundRect(0f, 0f, w, h, rund))
-        }
-        clipPath(leiste) {
-            drawRect(f.surf2)
-            for (s in segmente) {
-                val x = (w * s.left / 100).toFloat()
-                val breite = maxOf(0f, (w * s.width / 100).toFloat())
-                val ort = Offset(x, 0f)
-                val groesse = Size(breite, h)
-                when (s.art) {
-                    TimelineKind.BELEGT -> drawRoundRect(f.blue, ort, groesse, rund)
-                    TimelineKind.EIGEN -> drawRoundRect(f.gold, ort, groesse, rund)
-                    TimelineKind.SUCHT -> {
-                        drawRoundRect(f.blueSoft, ort, groesse, rund)
-                        drawRoundRect(
-                            f.blue, ort, groesse, rund,
-                            style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 2.dp.toPx()))),
-                        )
-                    }
-                    TimelineKind.GESPERRT -> drawRoundRect(f.surf3, ort, groesse, rund)
-                    TimelineKind.SERIE -> {
-                        drawRoundRect(f.surf3, ort, groesse, rund)
-                        // Schraege Linien fuer Serien (Training)
-                        val segment = Path().apply {
-                            addRoundRect(RoundRect(x, 0f, x + breite, h, rund))
-                        }
-                        clipPath(segment) {
-                            var sx = x - h
-                            while (sx < x + breite) {
-                                drawLine(f.rahmen.copy(alpha = 0.6f), Offset(sx, h), Offset(sx + h, 0f), 1.5.dp.toPx())
-                                sx += 5.dp.toPx()
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if (markierung != null) {
-            val mx = minOf(w - 2.dp.toPx(), (w * markierung / 100).toFloat())
-            drawRoundRect(f.ink, Offset(mx, 0f), Size(2.dp.toPx(), h), CornerRadius(1.dp.toPx()))
-        }
-    }
-}
-
 /** Eine Kapsel als Form (Knoepfe, Marken). */
 val Kapsel: Shape = RoundedCornerShape(50)
-

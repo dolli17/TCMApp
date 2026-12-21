@@ -70,8 +70,6 @@ object OnboardingBeispiel {
             ),
             mandatVorschau = MandatVorschau(
                 moeglich = true,
-                glaeubigerName = "TC Muckensturm e.V.",
-                glaeubigerId = "DE98ZZZ09999999999",
                 mandatstext = "Ich ermächtige den TC Muckensturm e.V., Zahlungen von meinem Konto mittels Lastschrift einzuziehen.",
             ),
         ),
@@ -128,7 +126,7 @@ object OnboardingBeispiel {
         profil = kind.profil.copy(
             id = "nora", vorname = "Nora", geburtsdatum = "1992-09-19", geschlecht = "weiblich", telefon = "0711 123456",
         ),
-        dokumente = kind.dokumente.mapIndexed { i, d -> if (i == 0) d.copy(offen = false, zugestimmtAm = "2026-10-29T10:00:00Z") else d },
+        dokumente = kind.dokumente.mapIndexed { i, d -> if (i == 0) d.copy(offen = false) else d },
     )
 
     /** Ein Schritt mehr erledigt, wie nach dem Speichern neu gelesen. */

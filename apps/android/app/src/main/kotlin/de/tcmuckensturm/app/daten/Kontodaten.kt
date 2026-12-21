@@ -185,4 +185,3 @@ class Kontodaten(client: SupabaseClient) {
         )
     }
 }
-
