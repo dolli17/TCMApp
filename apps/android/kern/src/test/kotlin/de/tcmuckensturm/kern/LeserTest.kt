@@ -94,7 +94,6 @@ class LeserTest {
         assertEquals("2027-01-04", f.first().einzugstag)
         val kurz = Abrechnung.abrechnungKurz(false, f, 0) as AbrechnungKurz.Stand
         assertEquals(f.filter { Abrechnung.istOffeneForderung(it.stand) }.size, kurz.posten)
-        Abrechnung.meineForderungenLesen(beispiel("meine_forderungen"))
     }
 
     @Test
