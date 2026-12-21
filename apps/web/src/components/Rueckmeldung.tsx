@@ -125,10 +125,9 @@ export function ToastOrt() {
  * dahinter nicht zu sehen. Mit `bleibt` steht auch der Erfolg am Formular,
  * für Meldungen, die man lesen muss (neue Mitgliedsnummer, Warnungen).
  */
-export function Rueckmeldung({ meldung, rolle = "status", aktion, bleibt = false }: {
+export function Rueckmeldung({ meldung, rolle = "status", bleibt = false }: {
   meldung: Meldung | null | undefined;
   rolle?: "status" | "alert";
-  aktion?: ToastAktion;
   bleibt?: boolean;
 }) {
   const ort = useRef<HTMLSpanElement>(null);
@@ -136,7 +135,7 @@ export function Rueckmeldung({ meldung, rolle = "status", aktion, bleibt = false
   useEffect(() => {
     const drin = bleibt || !!ort.current?.closest("dialog[open]");
     setImFenster(drin);
-    if (meldung?.ok && !drin) meldungZeigen(meldung, aktion);
+    if (meldung?.ok && !drin) meldungZeigen(meldung);
   }, [meldung]);
   if (!meldung) return null;
   if (meldung.ok && !imFenster) return <span ref={ort} hidden />;

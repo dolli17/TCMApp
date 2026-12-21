@@ -22,8 +22,6 @@ export function VeranstaltungsAktionen({
   status: EventStatus;
   /** Entwurf ohne Anmeldungen */
   loeschbar: boolean;
-  /** Früher für „Liste exportieren“ im Kopf; die steht jetzt bei den Aktionen. */
-  mitAnmeldung?: boolean;
 }) {
   const router = useRouter();
   const [frage, setFrage] = useState<"absagen" | "loeschen" | null>(null);

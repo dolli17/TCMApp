@@ -35,15 +35,10 @@ interface Props {
   /** Versteckte Felder, die jede Übermittlung mitschickt (z. B. die Id). */
   versteckt?: Record<string, string>;
   aktion: (fd: FormData) => Promise<AktionsErgebnis>;
-  /** Ist die Karte nur zum Ansehen? Etwa bei gelöschten Personen. */
-  gesperrt?: boolean;
-  gesperrtGrund?: string;
   /** Den Titel nur als Namen der Karte führen, wenn die Seite ihn schon als Überschrift trägt. */
   ohneTitel?: boolean;
   /** Die eine Hauptaktion der Seite: "Speichern" kräftig blau über die volle Breite (Konto). */
   hauptaktion?: boolean;
-  /** Nur Schalter: jede Änderung wird sofort gespeichert, ein Knopf entfällt. */
-  sofort?: boolean;
 }
 
 function eingabetyp(art: FeldArt): string {
@@ -95,10 +90,6 @@ export function Stammdatenkarte(props: Props) {
       {!props.ohneTitel && <h2 className="dpl">{props.titel}</h2>}
       {props.text && <p className="unterzeile">{props.text}</p>}
 
-      {props.gesperrt && props.gesperrtGrund && (
-        <div className="hinweis">{props.gesperrtGrund}</div>
-      )}
-
       <form onSubmit={abschicken}>
         {Object.entries(props.versteckt ?? {}).map(([name, wert]) => (
           <input key={name} type="hidden" name={name} value={wert} />
@@ -124,8 +115,6 @@ export function Stammdatenkarte(props: Props) {
                     className="schalter-feld"
                     name={`wert:${f.name}`}
                     defaultChecked={wert === "true"}
-                    disabled={props.gesperrt || (props.sofort && laeuft)}
-                    onChange={props.sofort ? (e) => e.currentTarget.form?.requestSubmit() : undefined}
                   />
                   <input type="hidden" name={`alt:${f.name}`} value={wert} />
                 </label>
@@ -134,7 +123,7 @@ export function Stammdatenkarte(props: Props) {
                 <span>{f.label}</span>
 
                 {f.art === "auswahl" ? (
-                  <select name={`wert:${f.name}`} defaultValue={wert} disabled={props.gesperrt}>
+                  <select name={`wert:${f.name}`} defaultValue={wert}>
                     {(f.optionen ?? []).map((o) => (
                       <option key={o.wert} value={o.wert}>
                         {o.label}
@@ -142,13 +131,12 @@ export function Stammdatenkarte(props: Props) {
                     ))}
                   </select>
                 ) : f.art === "datum" ? (
-                  <KapselFeld type="date" name={`wert:${f.name}`} defaultValue={wert} disabled={props.gesperrt} />
+                  <KapselFeld type="date" name={`wert:${f.name}`} defaultValue={wert} />
                 ) : (
                   <input
                     type={eingabetyp(f.art)}
                     name={`wert:${f.name}`}
                     defaultValue={wert}
-                    disabled={props.gesperrt}
                     autoComplete={f.autoComplete ?? "off"}
                   />
                 )}
@@ -167,11 +155,9 @@ export function Stammdatenkarte(props: Props) {
           <Rueckmeldung meldung={meldung} />
         )}
 
-        {!props.gesperrt && !props.sofort && (
-          <button className={props.hauptaktion ? "knopf haupt gross block" : "knopf haupt"} disabled={laeuft}>
-            <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt>
-          </button>
-        )}
+        <button className={props.hauptaktion ? "knopf haupt gross block" : "knopf haupt"} disabled={laeuft}>
+          <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt>
+        </button>
       </form>
     </section>
   );
