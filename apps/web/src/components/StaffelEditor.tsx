@@ -65,8 +65,7 @@ export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaend
     starte(async () => {
       const e = await beitragsstaffelSetzen(beitragsartId, neu);
       setSpeichert(false);
-      if (!e.ok) return setFehler(e.meldung);
-      onGeaendert(false);
+      if (e.ok) onGeaendert(false);
       onFertig(e);
     });
   }

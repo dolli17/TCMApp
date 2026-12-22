@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { formatCents, parseAmountToCents, staffelLesen, staffelText, type Database } from "@tcm/core";
 import {
   beitragsartSpeichern, beitragsartUmschalten, beitragspreisSetzen,
@@ -9,7 +9,7 @@ import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { StaffelEditor } from "@/components/StaffelEditor";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
 
 type Uebersicht = Database["public"]["Functions"]["beitragsarten_uebersicht"]["Returns"][number];
 
@@ -63,6 +63,8 @@ export function BeitragsartenPflege({
   const [preisJahr, setPreisJahr] = useState(jahr + 1);
   const [staffelGeaendert, setStaffelGeaendert] = useState(false);
   const [blattOffen, setBlattOffen] = useState(false);
+  // Der Stand, wenn die Antwort kommt: Das Blatt kann inzwischen zu sein.
+  const nochOffen = useRef(false);
   const [laeuft, starte] = useTransition();
 
   const blattMeldung = (abschnitt: Abschnitt) =>
@@ -70,6 +72,11 @@ export function BeitragsartenPflege({
 
   const neu = form.id === null;
   const bearbeitet = arten.find((a) => a.id === form.id) ?? null;
+
+  function blattSetzen(offen: boolean) {
+    nochOffen.current = offen;
+    setBlattOffen(offen);
+  }
 
   function oeffnen(a: BeitragsartZeile | null) {
     // Die Antwort des vorigen Blatts schlösse sonst dieses.
@@ -80,7 +87,7 @@ export function BeitragsartenPflege({
     setStaffelGeaendert(false);
     setMeldung(null);
     setImBlatt(null);
-    setBlattOffen(true);
+    blattSetzen(true);
   }
 
   /**
@@ -88,6 +95,7 @@ export function BeitragsartenPflege({
    * anderen nichts Ungespeichertes steht; sonst ginge es still verloren.
    */
   function gespeichert(e: { ok: boolean; meldung: string }, abschnitt: Abschnitt) {
+    if (!nochOffen.current) return meldungZeigen({ ok: e.ok, text: e.meldung });
     if (!e.ok) return setImBlatt({ ok: false, text: e.meldung, abschnitt });
     const stammGeaendert = bearbeitet !== null
       && (form.name.trim() !== bearbeitet.name || form.beschreibung.trim() !== (bearbeitet.beschreibung ?? ""));
@@ -96,7 +104,7 @@ export function BeitragsartenPflege({
       || (abschnitt !== "staffel" && staffelGeaendert);
     if (!offen) {
       setMeldung({ ok: true, text: e.meldung });
-      setBlattOffen(false);
+      blattSetzen(false);
       return;
     }
     if (abschnitt === "preis") setPreis("");
@@ -150,7 +158,7 @@ export function BeitragsartenPflege({
           titel={bearbeitet ? bearbeitet.name : "Neue Beitragsart"}
           unterzeile={bearbeitet ? `Code ${bearbeitet.code}` : undefined}
           offen
-          onSchliessen={() => setBlattOffen(false)}
+          onSchliessen={() => blattSetzen(false)}
         >
           <div className="formraster">
             <label>

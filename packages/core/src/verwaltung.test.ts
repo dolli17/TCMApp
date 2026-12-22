@@ -35,7 +35,7 @@ describe("schluesselStand", () => {
     });
   });
 
-  it("Zahlung nach der Rückgabe zurückgenommen: nichts auszuzahlen, die Forderung gilt weiter", () => {
+  it("Rückgabe, während das Pfand noch nicht bezahlt ist: nichts auszuzahlen, die Forderung gilt weiter", () => {
     expect(schluesselStand(m({ pfand_stand: "offen", pfand_rueckgabe_am: HEUTE }), HEUTE)).toMatchObject({
       text: "Kein Schlüssel ausgegeben, Pfandforderung noch offen",
       hinweis: null, hinweis_art: null, kein_neues_pfand: "Die Pfandforderung von zuvor gilt weiter. Es entsteht keine neue.", aktionen: ["ausgeben"],
