@@ -651,7 +651,7 @@ private struct BuchenInhalt: View {
                 } header: {
                     GruppenKopf(titel: "Beginn")
                 } footer: {
-                    if !verfuegbar { Text(PlaetzeModell.nichtFrei).foregroundStyle(Farbe.redInk) }
+                    if !verfuegbar && !m.laeuft { Text(PlaetzeModell.nichtFrei).foregroundStyle(Farbe.redInk) }
                 }
 
                 Section {

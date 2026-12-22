@@ -112,6 +112,24 @@ class PlaetzeBildschirmfotoTest {
     fun rasterTelefon() = modell().let { m -> foto("plaetze-raster-telefon", dunkel = false) { Plan(m) } }
 
     @Test
+    fun wunschVonStartUeberstehtLadefehler() {
+        val quelle = PlatzAttrappe(fehler = "Keine Verbindung zum Server.")
+        val m = PlaetzeModell(quelle = quelle, uhr = { PlatzAttrappe.JETZT }, live = false)
+        val zustand = PlaetzeZustand().apply { oeffne(PlaetzeZiel.Plan(Platzwunsch(m.datum, "p1", 1050))) }
+        compose.setContent { TcmTheme(dunkel = false) { PlaetzeInhalt(m, zustand = zustand) } }
+        compose.waitForIdle()
+        assertNull(m.fenster)
+
+        quelle.fehler = null
+        compose.onNodeWithText("Noch einmal").performClick()
+        compose.waitForIdle()
+        val blatt = m.fenster as Fenster.Buchen
+        assertEquals("p1", blatt.platzId)
+        assertEquals(1050, blatt.start)
+        assertNull(zustand.wunsch)
+    }
+
+    @Test
     fun freieZeitenBisInsBlatt() {
         val m = modell()
         compose.setContent { TcmTheme(dunkel = false) { Plan(m) } }

@@ -79,6 +79,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -104,6 +105,7 @@ import de.tcmuckensturm.app.ui.tokens.Abstand
 import de.tcmuckensturm.kern.Zeit
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun PlaetzeBildschirm() {
@@ -167,10 +169,16 @@ fun PlaetzeInhalt(
             m.waehleTag(wunsch.tag)
             return@LaunchedEffect
         }
+        if (wunsch != null) m.auswahl = null
         m.laden(still = m.geladenFuer == m.datum)
-        if (wunsch != null && zustand.wunsch == wunsch && wunsch.tag == m.datum) {
+        if (wunsch == null) return@LaunchedEffect
+        // Bei einem Ladefehler auf „Noch einmal“ oder eine neue Wahl warten.
+        if (m.ladeFehler != null) {
+            snapshotFlow { m.ladeFehler == null || zustand.wunsch != wunsch }.first { it }
+        }
+        if (zustand.wunsch == wunsch && wunsch.tag == m.datum && m.geladenFuer == m.datum) {
             zustand.wunsch = null
-            m.wunschOeffnen(wunsch)
+            if (m.auswahl == null && m.fenster == null) m.wunschOeffnen(wunsch)
         }
     }
     if (m.live) {

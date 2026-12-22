@@ -45,6 +45,13 @@ extension Abschnitt {
     }
 }
 
+/// Start kann auch nur den nächsten buchbaren Tag anfordern.
+struct Platzwunsch: Hashable, Sendable {
+    let tag: String
+    var platzId: String?
+    var minute: Int?
+}
+
 /// Was "Jetzt frei" braucht - vier Quellen; fehlt eine, fehlt der Abschnitt.
 struct FreiDaten: Sendable {
     let heute: String

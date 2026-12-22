@@ -43,6 +43,14 @@ final class PlaetzeZustand {
         }
     }
 
+    /// Der erste Ladeversuch kann fehlschlagen. Erst ein lesbarer Plan entscheidet über die gewählte Zeit.
+    func wunschEinloesen(_ m: PlaetzeModell) {
+        guard let wunsch, m.ladeFehler == nil, wunsch.tag == m.datum, m.geladenFuer == m.datum else { return }
+        self.wunsch = nil
+        guard m.auswahl == nil, m.fenster == nil else { return }
+        m.wunschOeffnen(wunsch)
+    }
+
     /// Per Umschalter: die Spiele wieder in der gewohnten Reihenfolge.
     func wechsle(zu neu: PlaetzeSicht) {
         wunsch = nil
@@ -208,12 +216,10 @@ private struct PlaetzeInhalt: View {
                 m.waehleTag(wunsch.tag)
                 return
             }
+            if zustand.wunsch != nil { m.auswahl = nil }
             await m.laden()
             guard !Task.isCancelled else { return }
-            if let wunsch = zustand.wunsch, wunsch.tag == m.datum {
-                zustand.wunsch = nil
-                m.wunschOeffnen(wunsch)
-            }
+            zustand.wunschEinloesen(m)
             zustand.kopfzeile = PlaetzeLogik.kopfzeile(plaetze: m.plaetze.count, oeffnung: m.oeffnung, schluss: m.schluss)
             #if DEBUG
             // Fuer Bildschirmfotos per simctl: `-TCMBuchen 17:00` oeffnet das Buchungsblatt auf dem zweiten Platz.
@@ -233,6 +239,9 @@ private struct PlaetzeInhalt: View {
                 m.oeffne(b)
             }
             #endif
+        }
+        .onChange(of: m.ladeFehler) { _, fehler in
+            if fehler == nil { zustand.wunschEinloesen(m) }
         }
         .task(id: m.datum) { await m.beobachte(tag: m.datum) }
         // Was waehrend des Schlafs passiert ist, hat der Kanal nicht gesehen.
