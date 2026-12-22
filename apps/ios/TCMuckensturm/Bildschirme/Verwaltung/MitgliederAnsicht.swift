@@ -123,9 +123,12 @@ struct MitgliederAnsicht: View {
         // Nur die juengste Antwort zaehlt, und ein Abbruch ist kein Fehler.
         guard nr == ladeNr, !Task.isCancelled else { return }
         laedt = false
-        if sperreBisGeladen { (sperreBisGeladen, laeuft) = (false, false) }
-        // Ein Fehler beim Nachladen verdraengt die Liste nicht, er meldet sich nur.
-        if neu.wert != nil || hinweise?.wert == nil {
+        let nachAktion = sperreBisGeladen
+        if nachAktion { (sperreBisGeladen, laeuft) = (false, false) }
+        // Ein Fehler beim Nachladen verdraengt die Liste nicht, er meldet sich nur. Ausser
+        // direkt nach dem Abhaken: Dann ist die Liste ueberholt (der Hinweis stuende noch
+        // zum Abhaken da); an ihrer Stelle der Fehler mit "Noch einmal".
+        if neu.wert != nil || hinweise?.wert == nil || nachAktion {
             hinweise = neu
         } else if let f = neu.fehler {
             melden(f, ok: false)

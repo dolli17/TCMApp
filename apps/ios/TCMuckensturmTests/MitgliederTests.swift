@@ -347,14 +347,24 @@ final class MitgliederLogikTests: XCTestCase {
         eigene.titelWert = "Satzung"
         eigene.textMd = "## § 1\n"
         eigene.giltFuerWert = "alle"
+        var alte = RechtstextZeile(id: "a", code: "satzung", fassung: 2)
+        alte.titelWert = "Satzung"
+        alte.textMd = "## § 1\n"
+        alte.giltFuerWert = "alle"
         // Den Titel trimmt die Datenbank, den Text nicht.
-        XCTAssertTrue(MitgliederLogik.entwurfGespeichert(eigene, vorher: 2, titel: " Satzung ", text: "## § 1\n", giltFuer: "alle"))
-        XCTAssertFalse(MitgliederLogik.entwurfGespeichert(eigene, vorher: 2, titel: "Satzung", text: "## § 1", giltFuer: "alle"))
+        XCTAssertTrue(MitgliederLogik.entwurfGespeichert([eigene, alte], vorher: 2, titel: " Satzung ", text: "## § 1\n", giltFuer: "alle"))
+        XCTAssertFalse(MitgliederLogik.entwurfGespeichert([eigene], vorher: 2, titel: "Satzung", text: "## § 1", giltFuer: "alle"))
         // Eine fremde Fassung (anderer Text oder anderer Kreis) zaehlt nicht: Das Blatt bleibt mit dem Entwurf offen.
-        XCTAssertFalse(MitgliederLogik.entwurfGespeichert(eigene, vorher: 2, titel: "Satzung", text: "## § 2\n", giltFuer: "alle"))
-        XCTAssertFalse(MitgliederLogik.entwurfGespeichert(eigene, vorher: 2, titel: "Satzung", text: "## § 1\n", giltFuer: "mitglieder"))
-        XCTAssertFalse(MitgliederLogik.entwurfGespeichert(eigene, vorher: 3, titel: "Satzung", text: "## § 1\n", giltFuer: "alle"))
-        XCTAssertFalse(MitgliederLogik.entwurfGespeichert(nil, vorher: 2, titel: "Satzung", text: "## § 1\n", giltFuer: "alle"))
+        XCTAssertFalse(MitgliederLogik.entwurfGespeichert([eigene], vorher: 2, titel: "Satzung", text: "## § 2\n", giltFuer: "alle"))
+        XCTAssertFalse(MitgliederLogik.entwurfGespeichert([eigene], vorher: 2, titel: "Satzung", text: "## § 1\n", giltFuer: "mitglieder"))
+        // Nur Fassungen nach `vorher`: die alte gleiche zaehlt nicht.
+        XCTAssertFalse(MitgliederLogik.entwurfGespeichert([eigene, alte], vorher: 3, titel: "Satzung", text: "## § 1\n", giltFuer: "alle"))
+        XCTAssertFalse(MitgliederLogik.entwurfGespeichert([], vorher: 2, titel: "Satzung", text: "## § 1\n", giltFuer: "alle"))
+        // Hat danach jemand eine weitere veroeffentlicht, steht die eigene schon unter "früher": trotzdem gespeichert.
+        var fremde = RechtstextZeile(id: "f", code: "satzung", fassung: 4)
+        fremde.titelWert = "Satzung neu"
+        fremde.textMd = "## § 9"
+        XCTAssertTrue(MitgliederLogik.entwurfGespeichert([fremde, eigene, alte], vorher: 2, titel: "Satzung", text: "## § 1\n", giltFuer: "alle"))
     }
 
     func testMarkdown() {

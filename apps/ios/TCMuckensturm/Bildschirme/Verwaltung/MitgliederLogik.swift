@@ -429,15 +429,16 @@ enum MitgliederLogik {
         aktiveFassung.map { "Sie ersetzt sofort Fassung \($0)." } ?? "Sie ist danach sofort öffentlich lesbar."
     }
 
-    /// Nach einem Fehler beim Speichern: Gilt jetzt eine neuere Fassung mit genau
-    /// diesem Titel, Text und Kreis, hat die Datenbank den Entwurf schon gespeichert
-    /// (die Antwort ging verloren). Eine fremde neuere Fassung zaehlt nicht. Den
-    /// Titel trimmt die Datenbank, den Text speichert sie wie gesendet.
-    static func entwurfGespeichert(_ aktiv: RechtstextZeile?, vorher: Int?, titel: String, text: String, giltFuer: String) -> Bool {
-        guard let aktiv, aktiv.fassung != vorher else { return false }
-        return aktiv.titel == titel.trimmingCharacters(in: .whitespacesAndNewlines)
-            && (aktiv.textMd ?? "") == text
-            && aktiv.giltFuer == giltFuer
+    /// Nach einem Fehler beim Speichern: Gibt es eine neuere Fassung als `vorher` mit
+    /// genau diesem Titel, Text und Kreis, hat die Datenbank den Entwurf schon
+    /// gespeichert (die Antwort ging verloren) - auch wenn danach jemand eine weitere
+    /// veroeffentlicht hat und sie schon "früher" ist. Eine fremde neuere Fassung
+    /// zaehlt nicht. Den Titel trimmt die Datenbank, den Text speichert sie wie gesendet.
+    static func entwurfGespeichert(_ fassungen: [RechtstextZeile], vorher: Int?, titel: String, text: String, giltFuer: String) -> Bool {
+        let t = titel.trimmingCharacters(in: .whitespacesAndNewlines)
+        return fassungen.contains { z in
+            z.fassung > (vorher ?? 0) && z.titel == t && (z.textMd ?? "") == text && z.giltFuer == giltFuer
+        }
     }
 
     /// rechtstext_aendern vergibt die naechste Fassungsnummer (Web: RechtstextePflege).

@@ -21,7 +21,12 @@ struct ForderungSeite: View {
     @State private var fehlerMeldung: String?
     /// Zaehlt die Ladevorgaenge: Nur die Antwort des juengsten zaehlt.
     @State private var ladeNr = 0
-    @State private var blattOffen = false
+    /// Das offene Blatt mit der Akte von beim Oeffnen: Ein Nachladen darunter
+    /// tauscht weder die Buchung (p_zahlung) noch leert es das Blatt.
+    @State private var blatt: RuecknahmeBlatt?
+    /// Nach einer Ruecknahme bis zum naechsten angekommenen Laden: Der Knopf
+    /// gehoert noch zum alten Stand.
+    @State private var wartet = false
     /// Das letzte Nachladen ist gescheitert: Die Akte bleibt zum Lesen stehen,
     /// aber ohne Knopf "zurücknehmen" aus dem alten Stand (wie im Web); an
     /// seiner Stelle der Fehler mit "Noch einmal".
@@ -53,24 +58,23 @@ struct ForderungSeite: View {
         .bestaetigung($meldung)
         .bestaetigung($fehlerMeldung, ok: false)
         .task { await laden() }
-        .sheet(isPresented: $blattOffen) {
-            if let a = akte?.wert, let knopf = MitgliederLogik.zuruecknehmenKnopf(a) {
-                ZuruecknehmenBlatt(akte: a, knopf: knopf) { fehler in
-                    guard let fehler else {
-                        blattOffen = false
-                        fehlerMeldung = nil
-                        meldung = MitgliederLogik.zuruecknehmenErfolg(a.zeile.stand)
-                        Task { await laden() }
-                        return true
-                    }
-                    // Still: Den Fehler zeigt das Blatt, oder er kommt gleich als Meldung.
-                    await laden(still: true)
-                    if MitgliederLogik.gleicheBuchung(a, akte?.wert) { return false }
-                    blattOffen = false
-                    meldung = nil
-                    fehlerMeldung = fehler
+        .sheet(item: $blatt) { b in
+            ZuruecknehmenBlatt(akte: b.akte, knopf: b.knopf) { fehler in
+                guard let fehler else {
+                    blatt = nil
+                    fehlerMeldung = nil
+                    meldung = MitgliederLogik.zuruecknehmenErfolg(b.akte.zeile.stand)
+                    wartet = true
+                    Task { await laden() }
                     return true
                 }
+                // Still: Den Fehler zeigt das Blatt, oder er kommt gleich als Meldung.
+                await laden(still: true)
+                if MitgliederLogik.gleicheBuchung(b.akte, akte?.wert) { return false }
+                blatt = nil
+                meldung = nil
+                fehlerMeldung = fehler
+                return true
             }
         }
     }
@@ -92,7 +96,8 @@ struct ForderungSeite: View {
         if let f = nachladeFehler {
             FehlerZeile(text: f, erneut: Erneut(laeuft: laedt) { Task { await laden() } })
         } else if let knopf = MitgliederLogik.zuruecknehmenKnopf(a) {
-            KartenKnopf(text: knopf) { blattOffen = true }
+            KartenKnopf(text: knopf) { blatt = RuecknahmeBlatt(akte: a, knopf: knopf) }
+                .disabled(wartet)
         }
 
         VStack(alignment: .leading, spacing: 10) {
@@ -119,6 +124,7 @@ struct ForderungSeite: View {
         // verdraengt nicht, was schon da ist, meldet sich aber.
         guard nr == ladeNr, !Task.isCancelled else { return }
         laedt = false
+        wartet = false
         nachladeFehler = akte?.wert != nil ? neu.fehler : nil
         if neu.wert != nil || akte?.wert == nil {
             akte = neu
@@ -127,6 +133,12 @@ struct ForderungSeite: View {
             fehlerMeldung = neu.fehler
         }
     }
+}
+
+private struct RuecknahmeBlatt: Identifiable {
+    let akte: ForderungAkte
+    let knopf: String
+    var id: String { akte.zeile.id }
 }
 
 /// Eine Zeile im Verlauf: farbiger Punkt, fett was geschah, grau wann und wie.

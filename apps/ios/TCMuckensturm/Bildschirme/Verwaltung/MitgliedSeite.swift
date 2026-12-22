@@ -69,6 +69,9 @@ struct MitgliedSeite: View {
     @State private var meldung: String?
     @State private var fehlerMeldung: String?
     @State private var laeuft = false
+    /// Nach einer Aktion: "laeuft" bleibt, bis ein Laden wirklich angekommen ist
+    /// (auch ein spaeter gestartetes, das das eigene ueberholt).
+    @State private var sperreBisGeladen = false
     /// Zaehlt die Ladevorgaenge: Nur die Antwort des juengsten zaehlt.
     @State private var ladeNr = 0
 
@@ -108,10 +111,14 @@ struct MitgliedSeite: View {
                         keinNeuesPfand: Verwaltung.schluesselStand(m, heute: heute).keinNeuesPfand,
                         fertig: { erledigt("Schlüssel ausgegeben.") }
                     ) { f in
-                        // Wie im Web auch nach einer Ablehnung neu laden: Hat die Mitgliedschaft
-                        // inzwischen einen Schluessel, passt das Blatt nicht mehr und geht zu.
+                        // Wie im Web auch nach einer Ablehnung neu laden: Laesst sich an derselben
+                        // Mitgliedschaft inzwischen kein Schluessel mehr ausgeben (schon einer
+                        // ausgegeben, beendet), passt das Blatt nicht mehr und geht zu.
                         await laden(still: true)
-                        guard stand?.wert?.mitgliedschaft?.schluessel == true else { return false }
+                        if let neu = stand?.wert?.mitgliedschaft, neu.id == m.id,
+                           Verwaltung.schluesselStand(neu, heute: heute).aktionen.contains(.ausgeben) {
+                            return false
+                        }
                         blatt = nil
                         meldung = nil
                         fehlerMeldung = f
@@ -346,7 +353,11 @@ struct MitgliedSeite: View {
         // nach dem Wegnavigieren "Keine Verbindung" oder ein alter Stand da).
         guard nr == ladeNr, !Task.isCancelled else { return }
         laedt = false
-        // Ein Fehler beim Nachladen verdraengt nicht, was schon da ist, auch nicht in einem Teil.
+        let nachAktion = sperreBisGeladen
+        if nachAktion { (sperreBisGeladen, laeuft) = (false, false) }
+        // Ein Fehler beim Nachladen verdraengt nicht, was schon da ist, auch nicht in einem
+        // Teil. Ausser direkt nach einer Aktion: Dann ist der alte Stand ueberholt, seine
+        // Knoepfe liessen denselben Schritt noch einmal los; der Fehler hat "Noch einmal".
         if let n = neu.wert {
             let (s, f) = MitgliederLogik.zusammenfuehren(alt: stand?.wert, neu: n)
             stand = .wert(s)
@@ -354,7 +365,7 @@ struct MitgliedSeite: View {
                 meldung = nil
                 fehlerMeldung = f
             }
-        } else if stand?.wert == nil {
+        } else if stand?.wert == nil || nachAktion {
             stand = neu
         } else if !still {
             meldung = nil
@@ -366,6 +377,9 @@ struct MitgliedSeite: View {
         blatt = nil
         fehlerMeldung = nil
         meldung = text
+        // Bis zum Neuladen gesperrt, wie nach einer Aktion.
+        laeuft = true
+        sperreBisGeladen = true
         Task { await laden() }
     }
 
@@ -399,8 +413,8 @@ struct MitgliedSeite: View {
             meldung = erfolg
         }
         // Erst nach dem Neuladen wieder frei: sonst ginge derselbe veraltete Schritt noch einmal los.
+        sperreBisGeladen = true
         await laden()
-        laeuft = false
     }
 }
 

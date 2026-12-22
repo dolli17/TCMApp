@@ -172,7 +172,7 @@ struct RechtstexteSeite: View {
 
     /// Nach einem Fehler beim Speichern: Ob die Datenbank schon gespeichert hat,
     /// ist offen (Antwort verloren). Also sperren und still neu laden. Gilt jetzt
-    /// eine neuere Fassung mit genau diesem Titel, Text und Kreis, ist es gespeichert: Das
+    /// eine neuere Fassung mit genau diesem Titel, Text und Kreis (auch schon "früher"), ist es gespeichert: Das
     /// Blatt geht mit der Erfolgsmeldung zu (sonst legte ein zweiter Versuch sie
     /// doppelt an). Sonst bleibt es mit Fehler und Entwurf offen - auch wenn
     /// inzwischen jemand anderes eine Fassung angelegt hat (p_fassung bzw. die
@@ -180,9 +180,9 @@ struct RechtstexteSeite: View {
     private func nachFehler(code: String, vorher: Int?, entwurf e: TextEntwurf, erfolg: String) async -> Bool {
         veraltet = true
         await laden(still: true)
-        guard !veraltet, let liste = gruppen?.wert,
+        guard !veraltet, let g = gruppen?.wert?.first(where: { $0.code == code }),
               MitgliederLogik.entwurfGespeichert(
-                  liste.first { $0.code == code }?.aktiv, vorher: vorher, titel: e.titel, text: e.text, giltFuer: e.giltFuer)
+                  (g.aktiv.map { [$0] } ?? []) + g.fruehere, vorher: vorher, titel: e.titel, text: e.text, giltFuer: e.giltFuer)
         else { return false }
         // Eben frisch geladen: kein zweites Laden.
         blatt = nil
