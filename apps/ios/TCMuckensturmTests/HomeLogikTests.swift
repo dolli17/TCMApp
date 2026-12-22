@@ -70,8 +70,22 @@ final class HomeLogikTests: XCTestCase {
         // 14:00 Berlin: Platz 2 frei bis Schluss, Platz 1 bis 16:00 (Belegung 16-17 Uhr)
         XCTAssertEqual(karten.map(\.name), ["Platz 2", "Platz 1"])
         XCTAssertEqual(karten.map(\.bis), ["21:00", "16:00"])
+        XCTAssertEqual(karten.first?.minute, 14 * 60)
+        let spaeter = HomeLogik.naechsteZeit(
+            FreiDaten(heute: d.heute, plaetze: [plaetze[0]], belegung: belegung, einstellungen: einstellungen, dauer: 60),
+            jetzt: Zeit.datum("2026-09-28T14:05:00Z")!
+        )
+        XCTAssertEqual(spaeter?.platzId, "c1")
+        XCTAssertEqual(spaeter?.minute, 17 * 60)
         XCTAssertEqual(HomeLogik.freiZaehler(karten.count), "2 Plätze")
         XCTAssertEqual(HomeLogik.freiZaehler(1), "1 Platz")
+    }
+
+    func testNachDemSpiel() throws {
+        let liste = [try buchung(players: nil)]
+        XCTAssertFalse(HomeLogik.nachSpiel(liste, jetzt: jetzt))
+        XCTAssertTrue(HomeLogik.nachSpiel(liste, jetzt: Zeit.datum("2026-09-28T16:05:00Z")!))
+        XCTAssertFalse(HomeLogik.nachSpiel(liste, jetzt: Zeit.datum("2026-09-28T17:30:00Z")!))
     }
 
     func testGlockeUndNachrichten() throws {

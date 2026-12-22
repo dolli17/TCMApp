@@ -65,6 +65,10 @@ class HomeLogikTest {
         // 14:00 Berlin: Platz 2 frei bis Schluss, Platz 1 bis 16:00 (Belegung 16-17 Uhr)
         assertEquals(listOf("Platz 2", "Platz 1"), karten.map { it.name })
         assertEquals(listOf("21:00", "16:00"), karten.map { it.bis })
+        assertEquals(14 * 60, karten.first().minute)
+        val spaeter = HomeLogik.naechsteZeit(d.copy(plaetze = plaetze.take(1)), Zeit.datum("2026-09-28T14:05:00Z")!!)
+        assertEquals("c1", spaeter?.platzId)
+        assertEquals(17 * 60, spaeter?.minute)
         assertEquals(1, karten[1].segmente.size)
         assertEquals((14 * 60 - 480).toDouble() / (1260 - 480) * 100, karten[0].jetzt, 0.0001)
     }
@@ -76,6 +80,14 @@ class HomeLogikTest {
         val karten = HomeLogik.jetztFreiKarten(d, jetzt)
         assertEquals(listOf("21:00"), karten.map { it.bis })
         assertEquals("", karten[0].name)
+    }
+
+    @Test
+    fun nachDemSpiel() {
+        val liste = listOf(buchung(null))
+        assertFalse(HomeLogik.nachSpiel(liste, jetzt))
+        assertTrue(HomeLogik.nachSpiel(liste, Zeit.datum("2026-09-28T16:05:00Z")!!))
+        assertFalse(HomeLogik.nachSpiel(liste, Zeit.datum("2026-09-28T17:30:00Z")!!))
     }
 
     @Test

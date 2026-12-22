@@ -49,6 +49,8 @@ targets:
         group: TCMuckensturm/Theme
       - path: ../../packages/ui/generated/res/drawable-nodpi
         buildPhase: resources
+      - path: ../../packages/ui/assets/panoramen/drawable-nodpi
+        buildPhase: resources
       # Schnappschuss, Zeitplan und Ansichten der Widgets - gehoeren auch zur Erweiterung
       - path: TCMWidgets/Gemeinsam
     dependencies:

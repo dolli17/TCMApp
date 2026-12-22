@@ -256,7 +256,7 @@ class PlaetzeBildschirmfotoTest {
 
     // ---- Blatt --------------------------------------------------------------------------------
 
-    private val buchen = Fenster.Buchen("p2", "Platz 2", PlatzAttrappe.TAG, stunde = 17 * 60, startzeiten = listOf(1020, 1050), start = 1020)
+    private val buchen = Fenster.Buchen("p2", "Platz 2", PlatzAttrappe.TAG, stunde = 17 * 60, start = 1020)
 
     @Test
     fun buchenHell() = modell(platzrechte = true).let { m ->

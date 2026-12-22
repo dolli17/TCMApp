@@ -107,7 +107,7 @@ fun belegungsText(art: TimelineKind, f: Palette): Color = when (art) {
     TimelineKind.EIGEN -> f.goldInk
     TimelineKind.BELEGT, TimelineKind.SUCHT -> f.blueInk
     TimelineKind.SERIE -> f.ink2
-    TimelineKind.GESPERRT -> f.muted
+    TimelineKind.GESPERRT -> f.redInk
 }
 
 /** Deckkraft wie `.opacity` in SwiftUI: multipliziert, statt sie zu setzen (line ist dunkel schon durchscheinend). */
@@ -141,14 +141,17 @@ fun Modifier.belegungsFlaeche(art: TimelineKind, f: Palette, radius: Dp): Modifi
                     style = Stroke(b, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
                 )
             }
-            TimelineKind.SERIE -> drawRect(f.surf3)
+            TimelineKind.SERIE -> {
+                drawRect(f.surf3)
+                drawRect(f.muted, size = size.copy(width = 3.dp.toPx()))
+            }
             TimelineKind.GESPERRT -> {
-                drawRect(f.chip)
+                drawRect(f.red.copy(alpha = 0.06f))
                 // Schraege Linien fuer Sperrungen
                 val schritt = 9.dp.toPx()
                 var x = -size.height
                 while (x < size.width) {
-                    drawLine(f.line2, Offset(x, size.height), Offset(x + size.height, 0f), 3.dp.toPx())
+                    drawLine(f.red.copy(alpha = 0.22f), Offset(x, size.height), Offset(x + size.height, 0f), 3.dp.toPx())
                     x += schritt
                 }
             }

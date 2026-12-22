@@ -228,3 +228,33 @@ details:is(.filter-menue, .akte-mehr, .mehr-menue)[open] > :not(summary) {
 @media (prefers-reduced-motion: reduce) {
   .herz-kapsel .herz { animation: none !important; }
 }
+
+/* Kleine Rückmeldungen am Ort der Änderung. */
+@media (prefers-reduced-motion: no-preference) {
+  .vereinsbild.mit-licht::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 38% 12%, color-mix(in srgb, var(--on-brand) 20%, transparent), transparent 60%);
+    animation: abendlicht 3.8s ease-in-out both;
+  }
+  .mitglieder-plaetze .spiel-ziel { animation: spiel-ziel .2s ease-out; }
+  .mitglieder-plaetze .frei-slot.gewaehlt .vorschau,
+  .mitglieder-plaetze .freie-zeit button[aria-pressed=true] { animation: zeit-waehlen .18s ease-out; transform-origin: center top; }
+  .mitspieler [data-neu=true] .avatar { position: relative; animation: zeit-waehlen .22s ease-out; }
+  .mitspieler [data-neu=true] .avatar::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: var(--green-satt) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 13l5 5L20 6' fill='none' stroke='white' stroke-width='2.5'/%3E%3C/svg%3E") center/65% no-repeat;
+    animation: dabei .5s ease-out forwards;
+  }
+}
+@keyframes abendlicht {
+  0% { opacity: 0; transform: translateX(-8%); }
+  42% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(9%); }
+}
+@keyframes zeit-waehlen { from { opacity: .6; transform: scale(.96); } }
+@keyframes spiel-ziel { from { outline-color: transparent; } }
+@keyframes dabei { 0%, 62% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .knopf-inhalt[data-zustand="fertig"] > .knopf-fertig path,
+  .hinweis.toast.erfolg .toast-haken { stroke-dashoffset: 0; }
+}

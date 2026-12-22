@@ -210,7 +210,16 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
 .termin-leer p { margin: 0; font-size: 15px; color: var(--muted); }
 .termin-leer .titel { font-family: var(--font-display); font-size: 19px; font-weight: 700; color: var(--ink); }
 .home.neu .home-abschnitt .leerzustand .knopf { min-height: var(--size-zeile); }
-.home.neu .termin-leer { padding: var(--space-gruppen-rand); }
+.vereinsbild { position: relative; overflow: hidden; border-radius: var(--radius-karte); }
+.vereinsbild img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.home.neu .termin-leer { padding: 0; overflow: hidden; gap: 0; align-items: stretch; }
+.home.neu .termin-leer .titel { text-align: start; padding: var(--space-m) var(--space-gruppen-rand); }
+.home.neu .termin-leer .vereinsbild { aspect-ratio: 3.65; border-radius: 0; }
+.home.neu .start-fehler .vereinsbild { max-height: calc(3 * var(--size-zeile)); aspect-ratio: 3; margin-bottom: var(--space-s); }
+.home.neu .aktion-kachel.vorrang { background: var(--blue-soft); border-color: transparent; }
+.home.neu .aktion-kachel.vorrang:hover { border-color: var(--blue-ink); }
+.home.neu .vorrang .aktion-symbol { background: var(--brand); color: var(--on-brand); }
+.home.neu .vorrang .aktion-text small { color: var(--ink-2); }
 .home.neu .abschnitt-kopf { flex-wrap: wrap; gap: var(--space-xs) var(--space-s); }
 .home.neu .home-spalte { container-type: inline-size; }
 @container (max-width: 360px) {
@@ -448,12 +457,14 @@ body .neu .plan-segmente a[aria-current="page"] {
   background: var(--surf); color: var(--blue-ink);
   outline: 1.5px dashed var(--blue); outline-offset: -1.5px;
 }
-.plaetze.neu .beleg.serie, .plaetze.neu .legende i.serie { background: var(--surf-3); color: var(--ink-2); }
+.plaetze.neu .beleg.serie, .plaetze.neu .legende :is(i.serie, i.serie-voll) {
+  background: var(--surf-3); color: var(--ink-2); box-shadow: inset var(--space-xs) 0 var(--muted);
+}
 .plaetze.neu .beleg.gesperrt, .plaetze.neu .legende i.gesperrt {
   background:
-    repeating-linear-gradient(135deg, var(--line-2) 0 2px, transparent 2px 7px),
-    var(--chip);
-  color: var(--muted);
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--red) 12%, transparent) 0 2px, transparent 2px 7px),
+    var(--surf-2);
+  color: var(--red-ink);
 }
 .plaetze.neu button.beleg:hover, .plaetze.neu button.beleg:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 
@@ -916,16 +927,8 @@ body .neu .plan-segmente a[aria-current="page"] {
   .plaetze.neu .plan-legende .legende li { display: inline-flex; align-items: center; gap: 6px; }
   .plaetze.neu .plan-raster .raster-oben { display: none; }
 
-  /* Legende in den Farben des Boards */
+  /* Belegung und Legende haben auf allen Breiten dieselben Farben. */
   .plaetze.neu .legende i { width: 14px; height: 14px; border-radius: 4px; box-shadow: none; display: inline-block; }
-  .plaetze.neu .legende i.frei { background: var(--surf); border: 1.5px solid #76869A; }
-  .plaetze.neu .legende i.belegt { background: #CBD5E1; border: 0; }
-  .plaetze.neu .legende i.eigen { background: #FFD21F; border: 0; }
-  .plaetze.neu .legende i.sucht { background: var(--surf); border: 1.5px dashed #1466A8; }
-  .plaetze.neu .legende i.serie { background: #1466A8; border: 0; }
-  .plaetze.neu .legende i.gesperrt { background: repeating-linear-gradient(135deg, var(--surf-3) 0 3px, var(--surf) 3px 6px); border: 1px solid var(--surf-3); }
-  .plaetze.neu .legende i.vorbei { background: #E2E8F0; border: 0; }
-
   /* Plan und Blatt nebeneinander */
   .plaetze.neu .plan-buehne { display: flex; align-items: flex-start; gap: 24px; }
   .plaetze.neu .plan-buehne > .plan-raster { flex: 1 1 0; min-width: 0; }
@@ -968,16 +971,6 @@ body .neu .plan-segmente a[aria-current="page"] {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
   .plaetze.neu .beleg .kurz { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  /* Fester heller Grund, also feste dunkle Schrift: var(--ink) wird im Dunkeln hell. */
-  .plaetze.neu .beleg.belegt { background: #CBD5E1; color: #1E293B; }
-  .plaetze.neu .beleg.eigen { background: #FFD21F; color: #5A4500; }
-  .plaetze.neu .beleg.sucht { background: var(--surf); color: var(--blue-ink); border: 1.5px dashed #1466A8; }
-  .plaetze.neu .beleg.serie { background: #1466A8; color: #fff; }
-  .plaetze.neu .beleg.gesperrt {
-    background: repeating-linear-gradient(135deg, var(--surf-3) 0 4px, var(--surf) 4px 9px);
-    color: var(--muted); border: 1px solid var(--surf-3);
-  }
-
   /* Vergangene Zeit grau überdeckt, Jetzt als rote Linie mit Kapsel */
   .plaetze.neu .vorbei-flaeche { background: rgba(226, 232, 240, .62); border-radius: 10px; z-index: 3; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="hell"]) .plaetze.neu .vorbei-flaeche { background: rgba(15, 23, 42, .55); } }
@@ -1111,6 +1104,36 @@ body .neu .plan-segmente a[aria-current="page"] {
     --std: max(var(--start-min), var(--size-zeile), 100cqh / var(--tag-stunden));
   }
   .mitglieder-plaetze.neu .beleg > .kurz { -webkit-line-clamp: 1; }
+}
+
+/* Freie Zeiten nutzen dieselbe Buchungsleiste wie das Raster. */
+.mitglieder-plaetze.neu .raster[hidden], .mitglieder-plaetze.neu:has(.zeit-liste) .plan-legende { display: none; }
+.mitglieder-plaetze.neu .zeiten-filter,
+.mitglieder-plaetze.neu .freie-zeit button {
+  display: inline-flex; align-items: center; gap: var(--space-s); align-self: flex-start;
+  min-height: var(--size-zeile); padding: var(--space-s) var(--space-l); border: 1px solid var(--line-2);
+  border-radius: var(--radius-chip); font: inherit; font-size: var(--font-size-rolle-nebentext);
+  color: var(--blue-ink); background: var(--surf); font-weight: 600; cursor: pointer;
+}
+.mitglieder-plaetze.neu .zeiten-filter { margin-bottom: var(--space-s); flex: none; }
+.mitglieder-plaetze.neu .zeiten-filter svg { width: var(--font-size-normal); }
+.mitglieder-plaetze.neu .freie-zeit button:hover, .mitglieder-plaetze.neu .zeiten-filter:hover { background: var(--blue-soft); }
+.mitglieder-plaetze.neu :is(.zeiten-filter, .freie-zeit button)[aria-pressed=true] {
+  background: var(--brand); border-color: transparent; color: var(--on-brand);
+}
+.mitglieder-plaetze.neu .zeit-liste {
+  overflow-y: auto; overscroll-behavior: contain; border-radius: var(--radius-karte);
+  border: 1px solid var(--line); background: var(--surf); padding-inline: var(--space-gruppen-rand);
+}
+.mitglieder-plaetze.neu .freie-zeit {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-s) var(--space-rand);
+  padding-block: var(--space-m);
+}
+.mitglieder-plaetze.neu .freie-zeit + .freie-zeit { border-top: 1px solid var(--line); }
+.mitglieder-plaetze.neu .freie-zeit > div { flex: 1 1 19rem; display: flex; flex-wrap: wrap; gap: var(--space-s); }
+.mitglieder-plaetze.neu .spiel-ziel { outline: 2px solid var(--blue); outline-offset: 2px; }
+.mitglieder-plaetze.neu .frei-slot.gewaehlt .vorschau {
+  background: var(--blue-soft); border-color: var(--blue); color: var(--blue-ink); text-align: center;
 }
 
 /* Buchungsblatt und Spielkarten */
@@ -2032,7 +2055,6 @@ dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked +
 .belegung-seite .legende li { display: inline-flex; align-items: center; gap: 6px; }
 .belegung-seite .legende i { width: 12px; height: 12px; border-radius: 3px; }
 .belegung-seite .legende i.belegt { background: var(--blue-soft); box-shadow: inset 3px 0 0 #1466A8; }
-.belegung-seite .legende i.serie-voll { background: #1466A8; }
 .belegung-seite .legende i.jetzt { width: 14px; height: 2px; border-radius: 0; background: #C4433A; }
 .belegung-seite .raster-oben { display: none; }
 .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf small.status-verwaltung { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
@@ -2040,8 +2062,6 @@ dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked +
 .belegung-seite .beleg.belegt, .belegung-seite .beleg.eigen, .belegung-seite .beleg.sucht {
   background: var(--blue-soft); color: var(--ink); border: 0; box-shadow: inset 3px 0 0 #1466A8;
 }
-.belegung-seite .beleg.serie { background: #1466A8; color: #fff; }
-.belegung-seite .beleg.serie .zeit, .belegung-seite .beleg.serie .mit { color: rgba(255, 255, 255, .85); }
 .belegung-seite .beleg.gesperrt { color: var(--red-ink); box-shadow: inset 2px 0 0 #C4433A; }
 
 /* --- Serien (Board VwSerien) ----------------------------------------------- */

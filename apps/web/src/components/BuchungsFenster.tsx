@@ -398,9 +398,8 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
   const haelften: number[] = [];
   for (let m = stunde; m < stunde + props.anzeigeMinuten; m += props.rasterMinuten) haelften.push(m);
 
-  const [start, setStart] = useState(
-    props.startzeiten.includes(props.fenster.start) ? props.fenster.start : (props.startzeiten[0] ?? stunde),
-  );
+  const [start, setStart] = useState(props.fenster.start);
+  const zeitFehlt = !props.startzeiten.includes(start);
   const [art, setArt] = useState(props.arten[0]?.schluessel ?? "einzel");
   const [mitglieder, setMitglieder] = useState<string[]>([]);
   const [gaeste, setGaeste] = useState<string[]>([]);
@@ -432,7 +431,9 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
   // Der Grund steht ueber dem Knopf (HANDOFF: Meldungen ueber dem Knopf) und
   // sagt, was als Naechstes zu tun ist - nicht, gegen welche Regel man verstoesst.
   const filterPruefung = sucheMitspieler && nochPlatz ? partnerFilterAusEingabe(filter.von, filter.bis, filter.fuer) : null;
-  const sperrHinweis = fehlen > 0
+  const sperrHinweis = zeitFehlt
+    ? "Diese Zeit ist nicht mehr frei. Bitte wähle eine andere."
+    : fehlen > 0
     ? `Noch ${fehlen} Mitspieler wählen${nochPlatz ? " – oder „Mitspieler gesucht“ einschalten" : ""}.`
     : filterPruefung && !filterPruefung.ok ? filterPruefung.meldung : besetzungFehlt;
   const hinweisId = useId();
@@ -466,7 +467,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
         onSchliessen={props.onSchliessen}
       />
 
-      <form action={props.onBuchen} className="fenster-inhalt">
+      <form action={props.onBuchen} className="fenster-inhalt" onSubmit={(e) => { if (zeitFehlt) e.preventDefault(); }}>
         <input type="hidden" name="courtId" value={props.fenster.courtId} />
         <input type="hidden" name="startsAt" value={startZeitpunkt.toISOString()} />
         {mitglieder.map((id) => <input key={id} type="hidden" name="mitspieler" value={id} />)}
@@ -554,7 +555,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
 
         <div className="blatt-fuss">
           <Fehler text={props.fehler} />
-          {blockiert && <p className="hinweis besetzung" id={hinweisId}>{sperrHinweis}</p>}
+          {blockiert && <p className="hinweis besetzung" id={hinweisId} role="status">{sperrHinweis}</p>}
           {/* aria-disabled statt disabled: ein gesperrter Knopf nimmt dann noch
               Klicks an und fuehrt zur Mitspielersuche, statt stumm zu bleiben. */}
           <button
@@ -565,7 +566,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
             onClick={(e) => {
               if (sperrHinweis === null) return;
               e.preventDefault();
-              suche.current?.suchen();
+              if (!zeitFehlt) suche.current?.suchen();
             }}
           >
             <KnopfInhalt laedt={props.laeuft} ladetext="Wird gebucht…">

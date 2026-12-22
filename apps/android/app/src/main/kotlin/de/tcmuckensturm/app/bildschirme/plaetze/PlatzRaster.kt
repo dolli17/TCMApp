@@ -40,7 +40,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import de.tcmuckensturm.app.bildschirme.ruhig
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -286,7 +291,16 @@ private fun Spalte(m: PlaetzeModell, platz: AktiverPlatz, jetzt: Instant, breite
                 m.auswahl = Auswahl(platz.id, Platzplan.startInGap(l, minute, m.raster, m.dauer), l.until)
             }
         }
-        for (b in hier) {
+        // Beim Nachladen nur die betroffene Buchung ein- oder ausblenden.
+        val still = ruhig()
+        val wechsel = updateTransition(hier, label = "Platzbelegung")
+        val sichtbar = if (still || hier == wechsel.currentState) hier else (hier + wechsel.currentState).distinctBy { it.belegungId }
+        for (b in sichtbar) key(b.belegungId) {
+            val da = hier.any { it.belegungId == b.belegungId }
+            val deckung = wechsel.animateFloat(
+                transitionSpec = { tween(if (still) 0 else if (da) 200 else 250) },
+                label = "Belegung",
+            ) { liste -> if (liste.any { it.belegungId == b.belegungId }) 1f else 0f }
             val von = maxOf(oeffnung, Zeit.minutesOf(b.beginn))
             val bis = minOf(m.schluss, Zeit.minutesOf(b.ende))
             if (bis > von) {
@@ -295,20 +309,27 @@ private fun Spalte(m: PlaetzeModell, platz: AktiverPlatz, jetzt: Instant, breite
                     platz = platz,
                     breite = innen,
                     hoehe = maxOf(RasterMass.px(bis - von) - RasterMass.rand * 2, 10.dp),
-                    kannAuf = m.oeffnebar(b),
+                    kannAuf = da && m.oeffnebar(b),
                     markiert = m.markiert?.trifft(b) == true,
-                    modifier = Modifier.offset(x = RasterMass.rand, y = RasterMass.px(von - oeffnung) + RasterMass.rand),
+                    modifier = Modifier.offset(x = RasterMass.rand, y = RasterMass.px(von - oeffnung) + RasterMass.rand)
+                        .graphicsLayer { alpha = deckung.value }
+                        .then(if (da) Modifier else Modifier.clearAndSetSemantics {}),
                 ) { m.oeffne(b) }
             }
         }
-        val a = m.auswahl
-        if (a != null && a.platzId == platz.id) {
+        val auswahl = updateTransition(m.auswahl?.takeIf { it.platzId == platz.id }, label = "Platzwahl")
+        val a = auswahl.targetState
+        if (a != null) {
+            val deckung = auswahl.animateFloat(transitionSpec = { tween(if (still) 0 else 180) }, label = "Auswahl") {
+                if (it == a) 1f else 0f
+            }
             // Ausgewaehlt ist hellblau mit blauer Linie - Gelb bleibt dem eigenen Spiel.
             val ecke = RoundedCornerShape(RasterMass.ecke)
             Box(
                 Modifier
                     .offset(x = RasterMass.rand, y = RasterMass.px(a.minute - oeffnung) + RasterMass.rand)
                     .size(innen, RasterMass.px(m.dauer) - RasterMass.rand * 2)
+                    .graphicsLayer { alpha = deckung.value }
                     .background(f.blueSoft, ecke)
                     .border(2.dp, f.blue, ecke)
                     .clearAndSetSemantics {},

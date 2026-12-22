@@ -27,6 +27,9 @@ import de.tcmuckensturm.app.daten.Mitglied
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.daten.PlatzQuelle
 import de.tcmuckensturm.app.daten.TagesBelegung
+import de.tcmuckensturm.kern.Belegung
+import de.tcmuckensturm.kern.FreeGap
+import de.tcmuckensturm.kern.Platzplan
 import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.Zeit
@@ -37,6 +40,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+const val NICHT_FREI = "Diese Zeit ist nicht mehr frei. Bitte wähle eine andere."
 
 /** Was im Blatt gerade bearbeitet wird. */
 sealed interface Fenster {
@@ -49,7 +54,6 @@ sealed interface Fenster {
         override val platzName: String,
         override val tag: String,
         val stunde: Int,
-        val startzeiten: List<Int>,
         val start: Int,
     ) : Fenster
 
@@ -93,6 +97,7 @@ class PlaetzeModell(
     var datum by mutableStateOf(Zeit.berlinDay(uhr()))
         private set
     var auswahl by mutableStateOf<Auswahl?>(null)
+    var nurFrei by mutableStateOf(false)
 
     var plaetze by mutableStateOf<List<AktiverPlatz>>(emptyList())
         private set
@@ -186,6 +191,11 @@ class PlaetzeModell(
                 meineId = ich.person?.id
                 geladenFuer = tag
                 ladeFehler = null
+                val aktiv = auswahl
+                if (aktiv != null && fenster == null && !laeuft && !verfuegbar(aktiv.platzId, aktiv.minute)) {
+                    auswahl = null
+                    meldung = Hinweis(false, NICHT_FREI)
+                }
             }
         } catch (e: CancellationException) {
             throw e
@@ -256,9 +266,48 @@ class PlaetzeModell(
 
     val kontingentAus: Boolean get() = PlaetzeLogik.kontingentAus(kontingent)
 
+    private fun verfuegbar(id: String, minute: Int): Boolean =
+        geladenFuer == datum && platz(id) != null && minute >= oeffnung && (minute - oeffnung) % maxOf(raster, 1) == 0 &&
+            Belegung.canStartAt(datum, id, minute, dauer, schluss, belegung, vorlauf, uhr())
+
+    fun wunschOeffnen(wunsch: Platzwunsch) {
+        auswahl = null
+        nurFrei = false
+        val id = wunsch.platzId ?: return
+        val minute = wunsch.minute ?: return
+        if (ladeFehler != null) return
+        val p = platz(id)
+        if (wunsch.tag != datum || p == null || !verfuegbar(id, minute)) {
+            nurFrei = true
+            meldung = Hinweis(false, NICHT_FREI)
+            return
+        }
+        meldung = null
+        buchenAuf(p, minute)
+    }
+
+    fun freieZeiten(jetzt: Instant): Map<Int, List<FreeGap>> {
+        if (kontingentAus) return emptyMap()
+        val luecken = plaetze.flatMap { p ->
+            Platzplan.freeGaps(datum, p.id, oeffnung, schluss, raster, dauer, belegung, vorlauf, jetzt)
+        }
+        return (oeffnung until schluss step maxOf(1, raster)).associateWith { minute ->
+            luecken.filter { it.from <= minute && minute + dauer <= it.until }
+        }.filterValues { it.isNotEmpty() }
+    }
+
+    fun startzeiten(blatt: Fenster.Buchen, dauer: Int, jetzt: Instant) = PlaetzeLogik.startzeiten(
+        blatt.tag, blatt.platzId, blatt.stunde, anzeige, raster, dauer, schluss, belegung, vorlauf, jetzt,
+    )
+
     fun buchenAuf(platz: AktiverPlatz, minute: Int) {
         if (kontingentAus) {
             meldung = Hinweis(ok = false, text = PlaetzeLogik.KONTINGENT_AUS_TEXT)
+            return
+        }
+        if (!verfuegbar(platz.id, minute)) {
+            auswahl = null
+            meldung = Hinweis(false, NICHT_FREI)
             return
         }
         val stunde = PlaetzeLogik.stunde(minute, oeffnung, anzeige)
@@ -268,9 +317,6 @@ class PlaetzeModell(
             platzName = platz.name ?: "",
             tag = datum,
             stunde = stunde,
-            startzeiten = PlaetzeLogik.startzeiten(
-                datum, platz.id, stunde, anzeige, raster, dauer, schluss, belegung, vorlauf, uhr(),
-            ),
             start = minute,
         )
     }
@@ -324,6 +370,7 @@ class PlaetzeModell(
 
     private suspend fun ergebnis(r: PlatzErgebnis, ziel: Markierung? = null, buchung: Buchungsinfo? = null) {
         if (r.ok) {
+            if (buchung != null) nurFrei = false
             meldung = Hinweis(ok = true, text = r.meldung, buchung = buchung)
             markiert = ziel
             fenster = null

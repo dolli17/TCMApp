@@ -15,25 +15,25 @@ import Supabase
 /// Was im Blatt gerade bearbeitet wird.
 enum Fenster: Identifiable, Equatable {
     /// stunde ist der Anzeigeblock (bei 60 Minuten 17:00-18:00), start die vorgewaehlte Zeit.
-    case buchen(courtId: String, platzName: String, tag: String, stunde: Int, startzeiten: [Int], start: Int)
+    case buchen(courtId: String, platzName: String, tag: String, stunde: Int, start: Int)
     case verwalten(belegung: TagesBelegung, platzName: String, tag: String)
 
     var id: String {
         switch self {
-        case let .buchen(courtId, _, tag, stunde, _, _): "buchen-\(courtId)-\(tag)-\(stunde)"
+        case let .buchen(courtId, _, tag, stunde, _): "buchen-\(courtId)-\(tag)-\(stunde)"
         case let .verwalten(b, _, _): "verwalten-\(b.belegungId)"
         }
     }
 
     var tag: String {
         switch self {
-        case let .buchen(_, _, tag, _, _, _), let .verwalten(_, _, tag): tag
+        case let .buchen(_, _, tag, _, _), let .verwalten(_, _, tag): tag
         }
     }
 
     var platzName: String {
         switch self {
-        case let .buchen(_, name, _, _, _, _), let .verwalten(_, name, _): name
+        case let .buchen(_, name, _, _, _), let .verwalten(_, name, _): name
         }
     }
 }
@@ -84,6 +84,7 @@ final class PlaetzeModell {
 
     var datum = Zeit.berlinDay(Date())
     var auswahl: Auswahl?
+    var nurFrei = false
 
     var plaetze: [AktiverPlatz] = []
     var belegung: [TagesBelegung] = []
@@ -167,6 +168,10 @@ final class PlaetzeModell {
         meineId = iw.person?.id
         geladenFuer = tag
         ladeFehler = nil
+        if let a = auswahl, fenster == nil, !laeuft, !verfuegbar(a.courtId, a.minute) {
+            auswahl = nil
+            meldung = ToastMeldung(ok: false, text: Self.nichtFrei)
+        }
     }
 
     /// Herunterziehen laedt nach, ohne den Plan gegen einen Ladekreis zu tauschen.
@@ -230,9 +235,52 @@ final class PlaetzeModell {
 
     func oeffnebar(_ b: TagesBelegung) -> Bool { PlaetzeLogik.oeffnebar(b, darfPlaetze: darfPlaetze) }
 
+    static let nichtFrei = "Diese Zeit ist nicht mehr frei. Bitte wähle eine andere."
+
+    func verfuegbar(_ id: String, _ minute: Int) -> Bool {
+        guard geladenFuer == datum, platz(id) != nil, minute >= oeffnung,
+              (minute - oeffnung).isMultiple(of: max(1, raster)) else { return false }
+        return Belegung.canStartAt(
+            day: datum, courtId: id, minute: minute, durationMinutes: dauer, closingMinutes: schluss,
+            occupied: belegung, leadDays: vorlauf, now: Date()
+        )
+    }
+
+    func wunschOeffnen(_ wunsch: Platzwunsch) {
+        auswahl = nil
+        nurFrei = false
+        guard let id = wunsch.platzId, let minute = wunsch.minute, ladeFehler == nil else { return }
+        guard wunsch.tag == datum, let p = platz(id), verfuegbar(id, minute) else {
+            nurFrei = true
+            meldung = ToastMeldung(ok: false, text: Self.nichtFrei)
+            return
+        }
+        meldung = nil
+        buchenAuf(p, minute: minute)
+    }
+
+    func freieZeiten(_ jetzt: Date) -> [(minute: Int, plaetze: [FreeGap])] {
+        guard !PlaetzeLogik.kontingentAus(kontingent) else { return [] }
+        let luecken = plaetze.flatMap { p in
+            Platzplan.freeGaps(
+                day: datum, courtId: p.id, openingMinutes: oeffnung, closingMinutes: schluss,
+                slotMinutes: raster, durationMinutes: dauer, occupied: belegung, leadDays: vorlauf, now: jetzt
+            )
+        }
+        return stride(from: oeffnung, to: schluss, by: max(1, raster)).compactMap { minute in
+            let frei = luecken.filter { $0.from <= minute && minute + dauer <= $0.until }
+            return frei.isEmpty ? nil : (minute, frei)
+        }
+    }
+
     func buchenAuf(_ platz: AktiverPlatz, minute: Int) {
         if PlaetzeLogik.kontingentAus(kontingent) {
             meldung = ToastMeldung(ok: false, text: PlaetzeLogik.kontingentAusText)
+            return
+        }
+        guard verfuegbar(platz.id, minute) else {
+            auswahl = nil
+            meldung = ToastMeldung(ok: false, text: Self.nichtFrei)
             return
         }
         let stunde = PlaetzeLogik.stunde(von: minute, oeffnung: oeffnung, anzeige: anzeige)
@@ -241,10 +289,6 @@ final class PlaetzeModell {
         erledigt = nil
         fenster = .buchen(
             courtId: platz.id, platzName: platz.name ?? "", tag: datum, stunde: stunde,
-            startzeiten: PlaetzeLogik.startzeiten(
-                tag: datum, courtId: platz.id, stunde: stunde, anzeige: anzeige, raster: raster, dauer: dauer,
-                schluss: schluss, belegung: belegung, vorlauf: vorlauf, jetzt: Date()
-            ),
             start: minute
         )
     }
@@ -325,6 +369,7 @@ final class PlaetzeModell {
         let ziel = Markierung.stelle(courtId: courtId, beginn: beginn)
         guard r.ok, let bestaetigung else { return await ergebnis(r, ziel: ziel) }
         markiert = ziel
+        nurFrei = false
         auswahl = nil
         if fenster == offen, offen != nil {
             gebucht = bestaetigung

@@ -41,6 +41,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -154,7 +156,18 @@ fun PlaetzeInhalt(
     val belegung = zustand.sicht == PlaetzeSicht.BELEGUNG || spiele == null
 
     // Erstes Laden und jeder Tageswechsel; der Kanal plan-<datum> wird je Tag neu aufgebaut.
-    LaunchedEffect(m.datum) { m.laden(still = m.geladenFuer == m.datum) }
+    LaunchedEffect(m.datum) {
+        val wunsch = zustand.wunsch
+        if (wunsch != null && wunsch.tag != m.datum) {
+            m.waehleTag(wunsch.tag)
+            return@LaunchedEffect
+        }
+        m.laden(still = m.geladenFuer == m.datum)
+        if (wunsch != null && zustand.wunsch == wunsch && wunsch.tag == m.datum) {
+            zustand.wunsch = null
+            m.wunschOeffnen(wunsch)
+        }
+    }
     if (m.live) {
         LaunchedEffect(m.datum) { m.beobachte(m.datum) }
         ImVordergrund {
@@ -208,9 +221,12 @@ fun PlaetzeInhalt(
     var rasterOben by remember { mutableIntStateOf(-1) }
     var gerolltFuer by rememberSaveable { mutableStateOf<String?>(null) }
     val dichte = LocalDensity.current
-    LaunchedEffect(m.geladenFuer, rasterOben, belegung) {
+    LaunchedEffect(belegung, zustand.spiel, m.nurFrei) {
+        if (!belegung || m.nurFrei) rollen.scrollTo(0)
+    }
+    LaunchedEffect(m.geladenFuer, rasterOben, belegung, m.nurFrei) {
         val tag = m.geladenFuer ?: return@LaunchedEffect
-        if (!belegung || rasterOben < 0 || gerolltFuer == tag) return@LaunchedEffect
+        if (!belegung || m.nurFrei || rasterOben < 0 || gerolltFuer == tag) return@LaunchedEffect
         gerolltFuer = tag
         val jetzt = m.uhr()
         if (tag != Zeit.berlinDay(jetzt)) return@LaunchedEffect
@@ -249,7 +265,7 @@ fun PlaetzeInhalt(
                             beschriftung = "Ansicht",
                         ) { zustand.wechsle(it) }
                     }
-                    if (belegung && !keinMitglied) Tagesleiste(m)
+                    if (belegung && !keinMitglied) Tagesleiste(m, zustand)
                 }
                 if (keinMitglied) {
                     nurMitglieder(NurMitglieder.BUCHEN)
@@ -260,6 +276,7 @@ fun PlaetzeInhalt(
                         SpieleAbschnitte(
                             spiele,
                             offeneZuerst = zustand.offeneZuerst,
+                            spiel = zustand.spiel,
                             zuBelegung = { zustand.wechsle(PlaetzeSicht.BELEGUNG) },
                         ) { b -> karte.oeffneBuchung(b.belegungId, b.beginn) }
                     }
@@ -305,8 +322,16 @@ private fun Belegung(m: PlaetzeModell, rollen: ScrollState, rasterOben: (Int) ->
         Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = f.muted)
         }
-    } else if (m.geladenFuer != null) {
+    } else if (m.geladenFuer == m.datum) {
         PlaetzeLogik.kontingentText(m.kontingent)?.let { Text(it, style = Entwurf.subheadline, color = f.ink2) }
+        ZeitenKnopf("Nur freie Zeiten", m.nurFrei) {
+            m.auswahl = null
+            m.nurFrei = !m.nurFrei
+        }
+        if (m.nurFrei) {
+            FreieZeiten(m)
+            return
+        }
         RasterLegende()
         Box(
             Modifier.onGloballyPositioned {
@@ -321,11 +346,52 @@ private fun Belegung(m: PlaetzeModell, rollen: ScrollState, rasterOben: (Int) ->
     }
 }
 
+@Composable
+private fun ZeitenKnopf(text: String, aktiv: Boolean, label: String = text, aktion: () -> Unit) {
+    val f = TcmTheme.farben
+    Text(
+        text,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (aktiv) f.blue else f.surf)
+            .border(1.dp, if (aktiv) f.blue else f.line2, CircleShape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = aktion)
+            .semantics { contentDescription = label; selected = aktiv }
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        style = Entwurf.subheadline,
+        color = if (aktiv) f.onBrand else f.blueInk,
+    )
+}
+
+@Composable
+private fun FreieZeiten(m: PlaetzeModell) {
+    val jetzt = rememberJetzt(m)
+    val zeiten = remember(m.datum, m.belegung, m.plaetze, m.einstellungen, m.dauer, m.kontingent, jetzt) { m.freieZeiten(jetzt) }
+    if (zeiten.isEmpty() && !m.kontingentAus) {
+        Text("An diesem Tag ist keine Zeit mehr frei.", style = Entwurf.subheadline, color = TcmTheme.farben.ink2)
+    }
+    for ((minute, plaetze) in zeiten) {
+        val von = Zeit.minutesToTime(minute)
+        Text("$von – ${Zeit.minutesToTime(minute + m.dauer)}", style = Entwurf.headline, color = TcmTheme.farben.ink)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (p in plaetze) {
+                val name = m.platz(p.courtId)?.name ?: "Platz"
+                val aktiv = m.auswahl?.let { it.platzId == p.courtId && it.minute == minute } == true
+                ZeitenKnopf(name, aktiv, "$name um $von wählen") {
+                    m.auswahl = if (aktiv) null else Auswahl(p.courtId, minute, p.until)
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().heightIn(min = 1.dp).background(TcmTheme.farben.line))
+    }
+}
+
 // ---- Datumsleiste -------------------------------------------------------------------------
 
 /** Die buchbaren Tage als Kreise - nur so viele, wie lead_days erlaubt. Der gewaehlte Tag ist blau. */
 @Composable
-private fun Tagesleiste(m: PlaetzeModell) {
+private fun Tagesleiste(m: PlaetzeModell, zustand: PlaetzeZustand) {
     val liste = rememberLazyListState()
     // Der gewaehlte Tag rutscht in die Mitte, wenn er sich aendert.
     LaunchedEffect(m.datum) {
@@ -340,7 +406,10 @@ private fun Tagesleiste(m: PlaetzeModell) {
             .semantics { contentDescription = "Tag wählen" },
     ) {
         items(m.tage) { t ->
-            TagKachel(t, heute = m.heute, aktiv = t == m.datum) { m.waehleTag(t) }
+            TagKachel(t, heute = m.heute, aktiv = t == m.datum) {
+                zustand.wunsch = null
+                m.waehleTag(t)
+            }
         }
     }
 }

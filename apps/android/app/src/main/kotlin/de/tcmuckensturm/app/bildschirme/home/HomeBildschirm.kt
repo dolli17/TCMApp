@@ -71,6 +71,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tcmuckensturm.app.R
+import de.tcmuckensturm.app.bildschirme.Vereinsbild
+import de.tcmuckensturm.app.bildschirme.tagesmotiv
+import de.tcmuckensturm.app.bildschirme.plaetze.Platzwunsch
+import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
 import de.tcmuckensturm.app.bildschirme.AbschnittKopf
 import de.tcmuckensturm.app.bildschirme.DatumKachel
 import de.tcmuckensturm.app.bildschirme.DeinMarker
@@ -216,8 +221,18 @@ fun HomeBildschirm(zuNachrichten: () -> Unit) {
     // Zurueck auf Home (Tab oder Neuigkeiten): still nachladen, ohne Ladekreis.
     LaunchedEffect(Unit) { if (zustand.inhalt != null) modell.laden(nachladen = false) }
 
+    var jetzt by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(modell) {
+        while (true) {
+            delay(60_000L - jetzt.toEpochMilli() % 60_000L)
+            val neu = Instant.now()
+            if (Zeit.berlinDay(neu) != Zeit.berlinDay(jetzt)) modell.laden(nachladen = false)
+            jetzt = neu
+        }
+    }
     HomeAnsicht(
         zustand = zustand,
+        jetzt = jetzt,
         ziele = HomeZiele(
             zuPlaetze = zuPlaetze,
             zuGetraenken = { zuVerein(VereinZiel.Getraenke) },
@@ -278,11 +293,22 @@ fun HomeAnsicht(
                 d == null && zustand.laedt -> HomeLaedt()
                 d != null && d.mitglied -> {
                     val erneut = Erneut(zustand.aktualisiert, nachladen)
-                    AlsNaechstes(d, erneut, ziele, jetzt)
-                    Schnellaktionen(ziele)
-                    JetztFrei(d.frei, erneut, ziele, jetzt)
-                    OffeneSpiele(d.offen, HomeLogik.eigeneBuchungen(d.termine.wert.orEmpty()), erneut, ziele, jetzt)
-                    DemnaechstImVerein(d.events, erneut, ziele, jetzt)
+                    val fehler = listOfNotNull(d.termine.fehler, d.frei.fehler, d.offen.fehler, d.events.fehler)
+                    val gemeinsam = fehler.size > 1
+                    if (gemeinsam) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Vereinsbild(R.drawable.tcm_regen, Modifier.clip(RoundedCornerShape(20.dp)), format = 3.65f)
+                            FehlerKarte(fehler.distinct().joinToString(" "), erneut.laeuft, erneut.aktion)
+                        }
+                    }
+                    val nachSpiel = HomeLogik.nachSpiel(d.termine.wert.orEmpty(), jetzt)
+                    if (!gemeinsam || d.termine.fehler == null) AlsNaechstes(d, erneut, ziele, jetzt, nachSpiel)
+                    Schnellaktionen(ziele, d.frei.wert, jetzt, nachSpiel)
+                    if (!gemeinsam || d.frei.fehler == null) JetztFrei(d.frei, erneut, ziele, jetzt)
+                    if (!gemeinsam || d.offen.fehler == null) {
+                        OffeneSpiele(d.offen, HomeLogik.eigeneBuchungen(d.termine.wert.orEmpty()), erneut, ziele, jetzt)
+                    }
+                    if (!gemeinsam || d.events.fehler == null) DemnaechstImVerein(d.events, erneut, ziele, jetzt)
                 }
                 // Ohne Mitgliedschaft (TCM-97, wie das Web): ein ruhiger Hinweis
                 // statt Buchen, Jetzt frei und Offene Spiele.
@@ -358,11 +384,11 @@ private fun KleinerAvatar(initialen: String, dein: Boolean = false) {
 
 /**
  * Der naechste eigene Termin als hellblaue Karte, darunter "und N weitere
- * Termine"; ohne Termin eine leere Karte mit "Platz buchen". Ein Tipp fuehrt
+ * Termine"; ohne Termin ein Bild der Anlage. Ein Tipp führt
  * zu den Spielen.
  */
 @Composable
-private fun AlsNaechstes(d: HomeInhalt, erneut: Erneut, ziele: HomeZiele, jetzt: Instant) {
+private fun AlsNaechstes(d: HomeInhalt, erneut: Erneut, ziele: HomeZiele, jetzt: Instant, nachSpiel: Boolean) {
     val f = TcmTheme.farben
     val termine = d.termine
     val kommende = Startseite.upcomingBookings(termine.wert.orEmpty(), jetzt)
@@ -392,7 +418,7 @@ private fun AlsNaechstes(d: HomeInhalt, erneut: Erneut, ziele: HomeZiele, jetzt:
                     )
                 }
             }
-            else -> KeinTermin { ziele.zuPlaetze(PlaetzeZiel.Belegung) }
+            else -> KeinTermin(jetzt, nachSpiel)
         }
     }
 }
@@ -492,38 +518,14 @@ private fun TerminKarte(t: MeineBuchung, initialen: String, jetzt: Instant, akti
 }
 
 @Composable
-private fun KeinTermin(buchen: () -> Unit) {
+private fun KeinTermin(jetzt: Instant, nachSpiel: Boolean) {
     val f = TcmTheme.farben
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(f.surf2, RoundedCornerShape(24.dp))
-            .padding(horizontal = 20.dp, vertical = 22.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(Modifier.size(48.dp).background(f.surf, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.DateRange, contentDescription = null, tint = f.blue, modifier = Modifier.size(22.dp))
-        }
-        Text("Noch nichts geplant", style = Entwurf.headline, color = f.ink, modifier = Modifier.padding(top = 4.dp))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(f.surf2)) {
+        Vereinsbild(tagesmotiv(jetzt), format = 3.65f)
         Text(
-            "Such dir einen Platz – heute ist noch einiges frei.",
-            style = Entwurf.subheadline,
-            color = f.ink2,
-            textAlign = TextAlign.Center,
+            if (nachSpiel) "Dein Spiel ist vorbei" else "Noch nichts geplant",
+            style = Entwurf.headline, color = f.ink, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         )
-        Box(
-            Modifier
-                .padding(top = 6.dp)
-                .heightIn(min = 50.dp)
-                .clip(Kapsel)
-                .background(f.blue)
-                .clickable(role = Role.Button, onClick = buchen)
-                .padding(horizontal = 20.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("Platz buchen", style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = f.onBrand)
-        }
     }
 }
 
@@ -531,22 +533,39 @@ private fun KeinTermin(buchen: () -> Unit) {
 
 /** Zwei Kacheln: "Platz buchen" und "Getränk eintragen"; bei grosser Schrift untereinander. */
 @Composable
-private fun Schnellaktionen(ziele: HomeZiele) {
+private fun Schnellaktionen(ziele: HomeZiele, frei: FreiDaten?, jetzt: Instant, nachSpiel: Boolean) {
+    val zeit = remember(frei, jetzt) { frei?.let { HomeLogik.naechsteZeit(it, jetzt) } }
+    val morgen = zeit == null && (frei?.einstellungen?.vorlaufTage ?: 0) > 0
+    val beschriftung = when {
+        zeit?.minute != null -> {
+            val name = frei?.plaetze?.firstOrNull { it.id == zeit.platzId }?.name ?: "Platz"
+            "$name ab ${Zeit.minutesToTime(zeit.minute)} Uhr"
+        }
+        morgen -> "Morgen ansehen"
+        else -> "Zur Belegung"
+    }
     NebeneinanderOderUntereinander(abstand = 12.dp) { m ->
-        AktionsKachel("Platz buchen", Icons.Outlined.Add, m) { ziele.zuPlaetze(PlaetzeZiel.Belegung) }
-        AktionsKachel("Getränk eintragen", Symbol.glas, m, ziele.zuGetraenken)
+        AktionsKachel("Platz buchen", Icons.Outlined.Add, m, !nachSpiel, beschriftung) {
+            val sprung = zeit ?: if (morgen) Platzwunsch(PlaetzeLogik.verschiebe(Zeit.berlinDay(jetzt), 1)) else null
+            ziele.zuPlaetze(if (sprung == null) PlaetzeZiel.Belegung else PlaetzeZiel.Plan(sprung))
+        }
+        AktionsKachel("Getränk eintragen", Symbol.glas, m, nachSpiel, if (nachSpiel) "Nach dem Spiel" else "Auf deinen Deckel", ziele.zuGetraenken)
     }
 }
 
 @Composable
-private fun AktionsKachel(text: String, symbol: ImageVector, modifier: Modifier, aktion: () -> Unit) {
+private fun AktionsKachel(text: String, symbol: ImageVector, modifier: Modifier, vorrang: Boolean, hinweis: String, aktion: () -> Unit) {
     val f = TcmTheme.farben
-    Karte(modifier, aktion = aktion) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(40.dp).background(f.blueSoft, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                Icon(symbol, contentDescription = null, tint = f.blue, modifier = Modifier.size(22.dp))
+    Karte(modifier, flaeche = if (vorrang) f.blueSoft else f.surf, aktion = aktion) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.size(40.dp).background(if (vorrang) f.blue else f.blueSoft, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(symbol, contentDescription = null, tint = if (vorrang) f.onBrand else f.blueInk, modifier = Modifier.size(22.dp))
             }
-            Text(text, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink, maxLines = 2)
+            Text(text, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink)
+            Text(hinweis, style = Entwurf.subheadline, color = f.ink2)
         }
     }
 }
@@ -583,7 +602,9 @@ private fun JetztFrei(frei: Abschnitt<FreiDaten>, erneut: Erneut, ziele: HomeZie
                             .clip(Kapsel)
                             .background(f.surf)
                             .border(1.dp, f.line, Kapsel)
-                            .clickable(role = Role.Button, onClick = zuBelegung)
+                            .clickable(role = Role.Button) {
+                                ziele.zuPlaetze(PlaetzeZiel.Plan(Platzwunsch(Zeit.berlinDay(jetzt), k.id, k.minute)))
+                            }
                             .clearAndSetSemantics { contentDescription = "${k.name}, frei bis ${k.bis}, buchen" }
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -616,7 +637,9 @@ private fun OffeneSpiele(offen: Abschnitt<List<OffenesSpiel>>, eigene: Set<Strin
         }
         liste.forEachIndexed { i, o ->
             if (i > 0) Trennlinie(70.dp)
-            SpielZeile(o, eigene.contains(o.belegungId), jetzt, zuOffenen)
+            SpielZeile(o, o.istEigene == true || eigene.contains(o.belegungId), jetzt) {
+                ziele.zuPlaetze(PlaetzeZiel.Spiele(offeneZuerst = true, spiel = o.belegungId))
+            }
         }
     }
 }
@@ -655,13 +678,13 @@ private fun SpielZeile(o: OffenesSpiel, eigenes: Boolean, jetzt: Instant, mitspi
                 )
             }
         }
-        if (o.binDabei == true) {
+        if (eigenes || o.binDabei == true) {
             // Gelb heisst "deins".
-            DeinMarker("Du bist dabei")
+            DeinMarker(if (eigenes) "Dein Spiel" else "Du bist dabei")
         } else {
             Box(
                 Modifier
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = 44.dp)
                     .clip(Kapsel)
                     .background(f.blueSoft)
                     .clickable(role = Role.Button, onClick = mitspielen)

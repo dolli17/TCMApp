@@ -104,6 +104,19 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         await pruefe(name, schemata: schemata, erwartet: erwartet, nicht: nicht) { Buchungsblatt(modell: m, fenster: fenster) }
     }
 
+    func testWunschVonStart() async throws {
+        let m = await modell(Attrappe())
+        let belegt = try belegung(m, "0001")
+        m.wunschOeffnen(Platzwunsch(tag: m.datum, platzId: belegt.platzId, minute: Zeit.minutesOf(belegt.beginn)))
+        XCTAssertNil(m.fenster)
+        XCTAssertTrue(m.nurFrei)
+        let id = m.plaetze[4].id
+        m.wunschOeffnen(Platzwunsch(tag: m.datum, platzId: id, minute: 10 * 60))
+        guard case let .buchen(platz, _, _, _, start) = m.fenster else { return XCTFail("Buchungsblatt fehlt") }
+        XCTAssertEqual(platz, id)
+        XCTAssertEqual(start, 10 * 60)
+    }
+
     func testBlattBuchen() async throws {
         let m = await modell(Attrappe())
         m.buchenAuf(m.plaetze[4], minute: 10 * 60)

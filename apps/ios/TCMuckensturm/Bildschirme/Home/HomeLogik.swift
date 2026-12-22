@@ -77,6 +77,7 @@ struct HomeInhalt: Sendable {
 struct FreiKarte: Equatable, Identifiable, Sendable {
     let id: String
     let name: String
+    let minute: Int
     let bis: String
 }
 
@@ -148,8 +149,34 @@ enum HomeLogik {
             FreiKarte(
                 id: f.courtId,
                 name: d.plaetze.first { $0.id == f.courtId }?.name ?? "",
+                minute: f.fromMinute,
                 bis: Zeit.minutesToTime(f.untilMinute)
             )
+        }
+    }
+
+    /// Frühestes Angebot, auch wenn erst später am Tag ein Platz frei wird.
+    static func naechsteZeit(_ d: FreiDaten, jetzt: Date) -> Platzwunsch? {
+        let auf = Zeit.timeToMinutes(d.einstellungen?.oeffnung ?? "08:00")
+        let zu = Zeit.timeToMinutes(d.einstellungen?.schluss ?? "21:00")
+        let luecken = d.plaetze.compactMap { p in
+            Platzplan.freeGaps(
+                day: d.heute, courtId: p.id, openingMinutes: auf, closingMinutes: zu,
+                slotMinutes: d.einstellungen?.rasterMinuten ?? 30, durationMinutes: d.dauer,
+                occupied: d.belegung, leadDays: d.einstellungen?.vorlaufTage, now: jetzt
+            ).first
+        }
+        let erste = luecken.min { $0.from == $1.from ? $0.until > $1.until : $0.from < $1.from }
+        return erste.map { Platzwunsch(tag: d.heute, platzId: $0.courtId, minute: $0.from) }
+    }
+
+    /// 90 Minuten nach dem Spiel hat die Getränkekarte Vorrang.
+    static func nachSpiel(_ termine: [MeineBuchung], jetzt: Date) -> Bool {
+        guard !termine.contains(where: { fortschritt($0, jetzt: jetzt) != nil }) else { return false }
+        return termine.contains { t in
+            guard let ende = Zeit.datum(t.ende) else { return false }
+            let seit = jetzt.timeIntervalSince(ende)
+            return seit >= 0 && seit < 90 * 60
         }
     }
 

@@ -22,14 +22,22 @@ final class PlaetzeZustand {
     var sicht: PlaetzeSicht = .belegung
     /// Die offenen Spiele oben (U75) - wer ueber "Mitspielen" kommt, sucht sie.
     var offeneZuerst = false
+    var spiel: String?
+    var wunsch: Platzwunsch?
     /// "8 Plätze · 08 bis 21 Uhr" aus der Belegung - steht auch ueber den Spielen.
     var kopfzeile: String?
 
     func oeffne(_ ziel: PlaetzeZiel) {
+        wunsch = nil
+        spiel = nil
         switch ziel {
         case .belegung:
             sicht = .belegung
-        case let .spiele(offen):
+        case let .plan(plan):
+            wunsch = plan
+            sicht = .belegung
+        case let .spiele(offen, id):
+            spiel = id
             offeneZuerst = offen
             sicht = .spiele
         }
@@ -37,6 +45,8 @@ final class PlaetzeZustand {
 
     /// Per Umschalter: die Spiele wieder in der gewohnten Reihenfolge.
     func wechsle(zu neu: PlaetzeSicht) {
+        wunsch = nil
+        spiel = nil
         if neu == .spiele { offeneZuerst = false }
         sicht = neu
     }
@@ -108,6 +118,7 @@ extension View {
 
 private struct PlaetzeInhalt: View {
     @Environment(\.scenePhase) private var phase
+    @Environment(\.accessibilityReduceMotion) private var ruhig
     @Environment(PlaetzeZustand.self) private var zustand
     @State var modell: PlaetzeModell
     /// Breite des Rasters, gemessen - Kopf und Raster rechnen damit dieselben Spalten.
@@ -129,17 +140,25 @@ private struct PlaetzeInhalt: View {
                     }
                     if m.laedt && m.geladenFuer != m.datum {
                         ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.top, 40)
-                    } else if m.geladenFuer != nil {
+                    } else if m.geladenFuer == m.datum {
                         if let text = PlaetzeLogik.kontingentText(m.kontingent) {
                             Text(text).leise().fixedSize(horizontal: false, vertical: true)
                         }
-                        RasterLegende()
-                        Section {
-                            PlatzRaster(modell: m, breite: breite)
-                                .padding(.top, PlatzRaster.kopfFest(breite: breite, anzahl: m.plaetze.count) ? -Tokens.Abstand.m : 0)
-                        } header: {
-                            if PlatzRaster.kopfFest(breite: breite, anzahl: m.plaetze.count) {
-                                PlatzRasterKopf(modell: m, breite: breite)
+                        ZeitenKnopf(text: "Nur freie Zeiten", aktiv: m.nurFrei) {
+                            m.auswahl = nil
+                            m.nurFrei.toggle()
+                        }
+                        if m.nurFrei {
+                            FreieZeiten(modell: m)
+                        } else {
+                            RasterLegende()
+                            Section {
+                                PlatzRaster(modell: m, breite: breite)
+                                    .padding(.top, PlatzRaster.kopfFest(breite: breite, anzahl: m.plaetze.count) ? -Tokens.Abstand.m : 0)
+                            } header: {
+                                if PlatzRaster.kopfFest(breite: breite, anzahl: m.plaetze.count) {
+                                    PlatzRasterKopf(modell: m, breite: breite)
+                                }
                             }
                         }
                     }
@@ -150,12 +169,12 @@ private struct PlaetzeInhalt: View {
             }
             // Heute beim ersten Laden zur Uhrzeit rollen statt vergangene Stunden zu zeigen.
             .task(id: m.geladenFuer) {
-                guard let tag = m.geladenFuer, tag != gerolltFuer, tag == Zeit.berlinDay(Date()) else { return }
+                guard !m.nurFrei, let tag = m.geladenFuer, tag != gerolltFuer, tag == Zeit.berlinDay(Date()) else { return }
                 // Erst wenn das Raster steht, gibt es die Sprungmarke.
                 try? await Task.sleep(for: .milliseconds(400))
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, !m.nurFrei, m.fenster == nil else { return }
                 gerolltFuer = tag
-                withAnimation(.snappy) { leser.scrollTo(PlatzRaster.jetztMarke, anchor: .top) }
+                withAnimation(ruhig ? nil : .snappy) { leser.scrollTo(PlatzRaster.jetztMarke, anchor: .top) }
             }
             }
             .tennisAktualisieren { await m.vonHand() }
@@ -169,7 +188,8 @@ private struct PlaetzeInhalt: View {
                 }
                 .padding(.horizontal, Tokens.Abstand.m)
                 .padding(.bottom, 8)
-                .animation(.snappy, value: m.meldung)
+                .animation(ruhig ? nil : .snappy, value: m.meldung)
+                .animation(ruhig ? nil : .easeOut(duration: 0.18), value: m.auswahl)
             }
             .zurueckWischen()
         }
@@ -178,7 +198,16 @@ private struct PlaetzeInhalt: View {
         }
         // Erstes Laden und jeder Tageswechsel; der Kanal plan-<datum> wird je Tag neu aufgebaut.
         .task(id: m.datum) {
+            if let wunsch = zustand.wunsch, wunsch.tag != m.datum {
+                m.waehleTag(wunsch.tag)
+                return
+            }
             await m.laden()
+            guard !Task.isCancelled else { return }
+            if let wunsch = zustand.wunsch, wunsch.tag == m.datum {
+                zustand.wunsch = nil
+                m.wunschOeffnen(wunsch)
+            }
             zustand.kopfzeile = PlaetzeLogik.kopfzeile(plaetze: m.plaetze.count, oeffnung: m.oeffnung, schluss: m.schluss)
             #if DEBUG
             // Fuer Bildschirmfotos per simctl: `-TCMBuchen 17:00` oeffnet das Buchungsblatt auf dem zweiten Platz.
@@ -218,10 +247,71 @@ private struct PlaetzeInhalt: View {
     }
 }
 
+private struct ZeitenKnopf: View {
+    @Environment(\.accessibilityReduceMotion) private var ruhig
+    let text: String
+    let aktiv: Bool
+    let aktion: () -> Void
+
+    var body: some View {
+        Button(action: aktion) {
+            HStack(spacing: 6) {
+                if aktiv { Image(systemName: "checkmark").accessibilityHidden(true) }
+                Text(text)
+            }
+            .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .foregroundStyle(aktiv ? Farbe.onBrand : Farbe.blueInk)
+            .background(aktiv ? Farbe.blue : Farbe.surf, in: Capsule())
+            .overlay(Capsule().strokeBorder(aktiv ? Farbe.blue : Farbe.line2))
+            .animation(ruhig ? nil : .easeOut(duration: 0.18), value: aktiv)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(aktiv ? .isSelected : [])
+    }
+}
+
+/// Alle buchbaren Anfänge einschließlich der halben Stunden, nach Beginn gruppiert.
+private struct FreieZeiten: View {
+    let modell: PlaetzeModell
+
+    var body: some View {
+        let m = modell
+        TimelineView(.periodic(from: .now, by: 60)) { kontext in
+            let zeiten = m.freieZeiten(kontext.date)
+            if zeiten.isEmpty && !PlaetzeLogik.kontingentAus(m.kontingent) {
+                Text("An diesem Tag ist keine Zeit mehr frei.").leise()
+            }
+            ForEach(zeiten, id: \.minute) { zeile in
+                let von = Zeit.minutesToTime(zeile.minute)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("\(von) – \(Zeit.minutesToTime(zeile.minute + m.dauer))")
+                        .font(.headline).monospacedDigit().accessibilityAddTraits(.isHeader)
+                    UmbruchStapel(abstand: 8, zeilenabstand: 8) {
+                        ForEach(zeile.plaetze, id: \.courtId) { p in
+                            let name = m.platz(p.courtId)?.name ?? "Platz"
+                            let aktiv = m.auswahl?.courtId == p.courtId && m.auswahl?.minute == zeile.minute
+                            ZeitenKnopf(text: name, aktiv: aktiv) {
+                                m.auswahl = aktiv ? nil : Auswahl(courtId: p.courtId, minute: zeile.minute, bis: p.until)
+                            }
+                            .accessibilityLabel("\(name) um \(von) wählen")
+                        }
+                    }
+                    Divider()
+                }
+                .padding(.bottom, 8)
+            }
+        }
+    }
+}
+
 // MARK: - Tagesleiste
 
 /// Die buchbaren Tage als Pillen - nur so viele, wie vorlauf_tage erlaubt. Der gewaehlte Tag ist blau.
 private struct Tagesleiste: View {
+    @Environment(PlaetzeZustand.self) private var zustand
+    @Environment(\.accessibilityReduceMotion) private var ruhig
     let modell: PlaetzeModell
 
     var body: some View {
@@ -230,15 +320,18 @@ private struct Tagesleiste: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 0) {
                     ForEach(m.tage, id: \.self) { t in
-                        TagKachel(tag: t, heute: m.heute, aktiv: t == m.datum) { m.waehleTag(t) }
-                            .id(t)
+                        TagKachel(tag: t, heute: m.heute, aktiv: t == m.datum) {
+                            zustand.wunsch = nil
+                            m.waehleTag(t)
+                        }
+                        .id(t)
                     }
                 }
                 .padding(.horizontal, Tokens.Abstand.rand)
                 .padding(.vertical, 2)
             }
             .padding(.horizontal, -Tokens.Abstand.rand)
-            .onChange(of: m.datum) { _, neu in withAnimation(.snappy) { leser.scrollTo(neu, anchor: .center) } }
+            .onChange(of: m.datum) { _, neu in withAnimation(ruhig ? nil : .snappy) { leser.scrollTo(neu, anchor: .center) } }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tag wählen")

@@ -29,10 +29,10 @@ struct Buchungsblatt: View {
     var body: some View {
         Group {
             switch fenster {
-            case let .buchen(courtId, platzName, tag, stunde, startzeiten, start):
+            case let .buchen(courtId, platzName, tag, stunde, start):
                 BuchenInhalt(
                     modell: modell, courtId: courtId, platzName: platzName, tag: tag, stunde: stunde,
-                    startzeiten: startzeiten, vorgabe: start, kicker: kicker
+                    vorgabe: start, kicker: kicker
                 )
                 .presentationDetents([.large])
             case let .verwalten(b, _, tag):
@@ -528,7 +528,6 @@ private struct BuchenInhalt: View {
     let platzName: String
     let tag: String
     let stunde: Int
-    let startzeiten: [Int]
     let kicker: String
 
     @State private var start: Int
@@ -543,15 +542,14 @@ private struct BuchenInhalt: View {
     @FocusState private var suchfokus: Bool
     @Environment(\.blattSchliessen) private var schliessen
 
-    init(modell: PlaetzeModell, courtId: String, platzName: String, tag: String, stunde: Int, startzeiten: [Int], vorgabe: Int, kicker: String) {
+    init(modell: PlaetzeModell, courtId: String, platzName: String, tag: String, stunde: Int, vorgabe: Int, kicker: String) {
         self.modell = modell
         self.courtId = courtId
         self.platzName = platzName
         self.tag = tag
         self.stunde = stunde
-        self.startzeiten = startzeiten
         self.kicker = kicker
-        _start = State(initialValue: startzeiten.contains(vorgabe) ? vorgabe : (startzeiten.first ?? stunde))
+        _start = State(initialValue: vorgabe)
         _art = State(initialValue: modell.arten.first?.schluessel ?? "einzel")
     }
 
@@ -560,7 +558,7 @@ private struct BuchenInhalt: View {
             GebuchtAnsicht(gebucht: g, fertig: { schliessen() }, mitspieler: { modell.gebuchtOeffnen() })
                 .transition(.opacity)
         } else {
-            buchen
+            TimelineView(.periodic(from: .now, by: 60)) { buchen(jetzt: $0.date) }
         }
     }
 
@@ -569,14 +567,19 @@ private struct BuchenInhalt: View {
      * "Abbrechen" in der Leiste, oben gross die Zeit, darunter gruppierte
      * Abschnitte. Unten fest die eine Hauptaktion.
      */
-    private var buchen: some View {
+    private func buchen(jetzt: Date) -> some View {
         let m = modell
         let gewaehlt = m.arten.first { $0.schluessel == art }
         let info = gewaehlt?.info
         let dauer = gewaehlt?.dauerMinuten ?? 60
         let maxWeitere = max((gewaehlt?.maxSpieler ?? 2) - 1, 0)
         let nochPlatz = mitglieder.count + gaeste.count < maxWeitere
-        let hinweis = PlaetzeLogik.buchenHinweis(art: info, mitglieder: mitglieder.count, gaeste: gaeste.count, sucht: sucht)
+        let startzeiten = PlaetzeLogik.startzeiten(
+            tag: tag, courtId: courtId, stunde: stunde, anzeige: m.anzeige, raster: m.raster, dauer: dauer,
+            schluss: m.schluss, belegung: m.belegung, vorlauf: m.vorlauf, jetzt: jetzt
+        )
+        let verfuegbar = startzeiten.contains(start)
+        let hinweis = !verfuegbar ? PlaetzeModell.nichtFrei : PlaetzeLogik.buchenHinweis(art: info, mitglieder: mitglieder.count, gaeste: gaeste.count, sucht: sucht)
         let haelften = Array(stride(from: stunde, to: stunde + m.anzeige, by: max(m.raster, 1)))
         let artWahl = Binding(get: { art }, set: { (neu: String) in
             art = neu
@@ -647,6 +650,8 @@ private struct BuchenInhalt: View {
                     .gruppenZeile()
                 } header: {
                     GruppenKopf(titel: "Beginn")
+                } footer: {
+                    if !verfuegbar { Text(PlaetzeModell.nichtFrei).foregroundStyle(Farbe.redInk) }
                 }
 
                 Section {
@@ -679,7 +684,7 @@ private struct BuchenInhalt: View {
 
                 mitspielerAbschnitt(
                     m, maxWeitere: maxWeitere, umfang: info.map(Platzplan.otherPlayersLabel) ?? "",
-                    hinweis: m.laeuft ? nil : hinweis
+                    hinweis: m.laeuft || !verfuegbar ? nil : hinweis
                 )
 
                 if nochPlatz {
@@ -857,6 +862,7 @@ private struct BuchenInhalt: View {
 private struct PersonZeile: View {
     let kuerzel: String
     let name: String
+    var neu = false
     var zusatz: String?
     var weg: (() -> Void)?
     var wegLabel: String?
@@ -876,6 +882,7 @@ private struct PersonZeile: View {
             NamensKreis(text: kuerzel, art: kuerzel == "Du" ? .du : .andere, groesse: 38)
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
             Text(name).font(.system(size: 17)).foregroundStyle(Farbe.ink).lineLimit(1)
+            if neu { ZeichnenderHaken(farbe: Farbe.greenInk, groesse: 18, dauer: 0.22, verzug: 0) }
             Spacer(minLength: 0)
             if let zusatz { Text(zusatz).font(.system(size: 15)).foregroundStyle(Farbe.ink2) }
         }
@@ -1380,10 +1387,10 @@ private struct VerwaltenInhalt: View {
             if bearbeiten {
                 ForEach(mitglieder, id: \.self) { id in
                     let name = verzeichnis.first(where: { $0.id == id })?.name ?? "Mitglied"
-                    personZeile(PlaetzeLogik.initialen(name: name), name) { mitglieder.removeAll { $0 == id } }
+                    PersonZeile(kuerzel: PlaetzeLogik.initialen(name: name), name: name, neu: !vorher().mitglieder.contains(id), weg: { mitglieder.removeAll { $0 == id } })
                 }
                 ForEach(Array(gaeste.enumerated()), id: \.offset) { i, g in
-                    personZeile("G", g) { gaeste.remove(at: i) }
+                    PersonZeile(kuerzel: "G", name: g, neu: i >= vorher().gaeste.count, weg: { gaeste.remove(at: i) })
                 }
                 if !voll {
                     HStack(spacing: 10) {
@@ -1864,7 +1871,14 @@ private struct SpielerKreis: View {
         let kreis = Group {
             switch art {
             case .du: NamensKreis(art: .du, groesse: 46)
-            case .andere: NamensKreis(text: text, groesse: 46)
+            case .andere:
+                NamensKreis(text: text, groesse: 46)
+                    .overlay(alignment: .bottomTrailing) {
+                        if wegLabel != nil {
+                            ZeichnenderHaken(farbe: Farbe.greenInk, groesse: 18, dauer: 0.22, verzug: 0)
+                                .background(Farbe.surf, in: Circle())
+                        }
+                    }
             case .frei:
                 Image(systemName: "plus")
                     .font(.system(size: 18, weight: .semibold))

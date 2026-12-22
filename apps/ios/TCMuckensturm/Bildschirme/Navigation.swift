@@ -46,12 +46,20 @@ extension EnvironmentValues {
     }
 }
 
+/// Start kann auch nur den nächsten buchbaren Tag anfordern.
+struct Platzwunsch: Hashable, Sendable {
+    let tag: String
+    var platzId: String?
+    var minute: Int?
+}
+
 /// Wohin im Tab Plaetze.
 enum PlaetzeZiel: Hashable, Sendable {
     /// Der Belegungsplan
     case belegung
     /// Meine & offene Spiele; offeneZuerst wie ?zeige=offen in der Expo-App
-    case spiele(offeneZuerst: Bool)
+    case spiele(offeneZuerst: Bool, spiel: String? = nil)
+    case plan(Platzwunsch)
 }
 
 private struct ZuPlaetzeSchluessel: EnvironmentKey {

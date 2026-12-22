@@ -52,6 +52,8 @@ struct ZeichnenderHaken: View {
     var farbe: Color
     var groesse: CGFloat = 20
     var strich: CGFloat = 2.6
+    var dauer: Double = 0.3
+    var verzug: Double = 0.08
     @State private var anteil: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var ruhig
 
@@ -60,7 +62,7 @@ struct ZeichnenderHaken: View {
             .trim(from: 0, to: ruhig ? 1 : anteil)
             .stroke(farbe, style: StrokeStyle(lineWidth: strich, lineCap: .round, lineJoin: .round))
             .frame(width: groesse, height: groesse)
-            .onAppear { withAnimation(.easeOut(duration: 0.3).delay(0.08)) { anteil = 1 } }
+            .onAppear { withAnimation(ruhig ? nil : .easeOut(duration: dauer).delay(verzug)) { anteil = 1 } }
             .accessibilityHidden(true)
     }
 }

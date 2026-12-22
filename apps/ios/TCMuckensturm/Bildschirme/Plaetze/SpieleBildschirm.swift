@@ -293,10 +293,18 @@ private struct OffeneSpieleListe: View {
                     knopf: "Platz buchen"
                 ) { zustand.wechsle(zu: .belegung) }
             }
-            ForEach(offen.wert ?? []) { o in
+            let spiel = zustand.spiel
+            let liste = offen.wert ?? []
+            if let spiel, offen.wert != nil, !liste.contains(where: { $0.belegungId == spiel }), !termine.contains(spiel) {
+                Text("Dieses Spiel ist nicht mehr offen.").leise()
+            }
+            ForEach(liste.sorted { $0.belegungId == spiel && $1.belegungId != spiel }) { o in
                 OffeneSpielZeile(
                     o: o, eigene: eigene, marker: SpieleLogik.offenMarker(o, eigene: eigene, termine: termine), jetzt: jetzt, laeuft: laeuft
                 ) { mitspielen(o) }
+                .overlay {
+                    if o.belegungId == spiel { RoundedRectangle(cornerRadius: 20).strokeBorder(Farbe.blue, lineWidth: 2) }
+                }
             }
         }
     }

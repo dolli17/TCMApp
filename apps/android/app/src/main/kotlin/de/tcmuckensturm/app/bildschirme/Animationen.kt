@@ -119,13 +119,13 @@ data class Erledigt(val text: String, val stil: ErledigtStil = ErledigtStil.GRUE
 
 /** Haken, der sich einzeichnet. */
 @Composable
-fun ZeichnenderHaken(farbe: Color, groesse: Dp = 20.dp, strich: Dp = 2.6.dp) {
+fun ZeichnenderHaken(farbe: Color, groesse: Dp = 20.dp, strich: Dp = 2.6.dp, dauer: Int = 300, verzug: Long = 80) {
     val still = ruhig()
     val anteil = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (!still) {
-            delay(80)
-            anteil.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
+            delay(verzug)
+            anteil.animateTo(1f, tween(dauer, easing = FastOutSlowInEasing))
         }
     }
     Canvas(Modifier.size(groesse)) {

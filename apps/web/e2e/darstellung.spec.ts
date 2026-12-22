@@ -349,6 +349,19 @@ test.describe("Layout", () => {
       await expect(frei).toHaveAttribute("aria-pressed", "false");
     });
 
+    test("Nur freie Zeiten öffnet genau die gewählte halbe Stunde", async ({ page }) => {
+      await anmelden(page);
+      await page.goto(`/plan?tag=${morgen()}`);
+      const filter = page.getByRole("button", { name: "Nur freie Zeiten" });
+      await filter.click();
+      const liste = page.getByRole("region", { name: "Freie Zeiten", exact: true });
+      await expect(liste.getByRole("button", { name: "Platz 8 um 12:00 wählen" })).toHaveCount(0);
+      const zeit = liste.getByRole("button", { name: "Platz 1 um 11:30 wählen" });
+      const blatt = await waehleUndBuche(page, zeit);
+      await expect(blatt.locator(".fenster-kopf")).toContainText("Platz 1");
+      await expect(blatt.locator(".fenster-kopf h2")).toContainText("11:30");
+    });
+
     test("„Jetzt frei“ öffnet das Blatt für genau diesen Platz (U68)", async ({ page }) => {
       await anmelden(page);
       await page.goto("/");
