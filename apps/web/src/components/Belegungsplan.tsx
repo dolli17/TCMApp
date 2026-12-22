@@ -406,13 +406,22 @@ export function Belegungsplan(props: Props) {
     setFenster({ modus: "buchen", courtId, stunde: blockVon(minute), start: minute });
   }
 
+  function auswahlAufheben() {
+    setAuswahl(null);
+    if (fenster?.modus === "buchen" && !gebucht) {
+      setFenster(null);
+      setFensterFehler(null);
+    }
+  }
+
   /**
    * Eine freie Zeit waehlen; der Fokus springt auf "Buchen" in der Leiste.
    * Ein zweiter Klick auf dieselbe Zeit hebt die Wahl wieder auf.
    */
   function waehle(courtId: string, minute: number) {
+    if (laeuft || gebucht) return;
     if (gewaehlt(courtId, minute)) {
-      setAuswahl(null);
+      auswahlAufheben();
       return;
     }
     setAuswahl({ tag: props.datum, courtId, minute });
@@ -626,8 +635,8 @@ export function Belegungsplan(props: Props) {
       >
         {/* Am Rechner steht die Legende rechts neben der Datumsleiste (Seite). */}
         {!props.verwaltung && (
-          <button type="button" className="zeiten-filter" aria-pressed={nurFrei}
-            onClick={() => { setNurFrei(!nurFrei); setAuswahl(null); }}>
+          <button type="button" className="zeiten-filter" aria-pressed={nurFrei} disabled={laeuft || !!gebucht}
+            onClick={() => { setNurFrei(!nurFrei); auswahlAufheben(); }}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               {nurFrei ? <path d="M4 13l5 5L20 6" /> : <path d="M3 5h18M6 12h12m-9 7h6" />}
             </svg>

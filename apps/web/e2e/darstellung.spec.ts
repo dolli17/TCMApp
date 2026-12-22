@@ -392,6 +392,14 @@ test.describe("Layout", () => {
       const blatt = await waehleUndBuche(page, zeit);
       await expect(blatt.locator(".fenster-kopf")).toContainText("Platz 1");
       await expect(blatt.locator(".fenster-kopf h2")).toContainText("11:30");
+
+      await zeit.click();
+      await expect(zeit).toHaveAttribute("aria-pressed", "false");
+      await expect(blatt).toHaveCount(0);
+      await zeit.click();
+      await expect(blatt).toBeVisible();
+      await filter.click();
+      await expect(blatt).toHaveCount(0);
     });
 
     test("„Jetzt frei“ öffnet das Blatt für genau diesen Platz (U68)", async ({ page }) => {
