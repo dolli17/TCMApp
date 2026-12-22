@@ -54,9 +54,9 @@ export async function mandatWiderrufen(id: string, mandatId: string): Promise<Ak
 export async function mandatEntsperren(id: string, mandatId: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("mandat_entsperren", { p_id: mandatId });
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
+  // Auch nach einer Ablehnung: Dann war der Bildschirm veraltet.
   neuLaden(id);
+  if (error) return { ok: false, meldung: translateDbError(error) };
   return { ok: true, meldung: "Sperre aufgehoben." };
 }
 
@@ -146,9 +146,8 @@ export async function beitragsgemeinschaftAufloesen(
 ): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("beitragsgemeinschaft_aufloesen", { p_id: gemeinschaftId });
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
   neuLaden(personId);
   neuLaden(partnerId);
+  if (error) return { ok: false, meldung: translateDbError(error) };
   return { ok: true, meldung: "Beitragsgemeinschaft aufgelöst." };
 }

@@ -895,6 +895,7 @@
     "rechtstext_aendern": {
       "args": {
         "objekt": {
+          "p_fassung?": "number",
           "p_id": "string",
           "p_text_md": "string",
           "p_titel": "string"

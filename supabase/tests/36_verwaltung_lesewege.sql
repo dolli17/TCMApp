@@ -52,7 +52,11 @@ begin
     array['Ohne Tippfehler', '3'], 'Der berichtigte Text bekommt eine neue Nummer');
   perform public.rechtstext_aendern(v_id, 'Testsatzung', 'Ohne Tippfehler');
   return next is((select fassung from public.rechtstexte_uebersicht() where id = v_id), 3, 'Ohne Änderung bleibt die Nummer');
+  return next throws_ok(format($$ select public.rechtstext_aendern(%L, 'Testsatzung', 'Auf altem Stand', 2) $$, v_id), '23514',
+    'Diesen Text hat inzwischen jemand anderes geändert. Bitte öffne ihn neu und trage deine Änderung dort ein.',
+    'Ein altes Blatt überschreibt keine neuere Berichtigung');
   perform public.rechtstext_anlegen('t_satzung', 'Testsatzung', 'Vierte Fassung');
+  return next is((select aenderbar from public.rechtstexte_uebersicht() where id = v_id), false, 'Abgelöst ist nicht mehr änderbar');
   return next throws_ok(format($$ select public.rechtstext_aendern(%L, 'Testsatzung', 'Zu spät') $$, v_id), '23514',
     'Diese Fassung gilt nicht mehr. Bearbeiten lässt sich nur die geltende.', 'Eine abgelöste Fassung bleibt, wie sie war');
   perform set_config('role', 'postgres', true);
@@ -335,6 +339,29 @@ begin
 
   perform tests.pfand_eingezogen(v_e);
   return next is(tests.pfand_hinweis(v.auth_id, v_ma), 'zurueckzahlen 5000 zurück', 'Eingezogen: Das Pfand ist noch auszuzahlen');
+end; $f$;
+
+/** Austritt, Zahlung war ein Irrtum: Mit dem Schlüssel fällt die offene Forderung weg, sie wird nicht mehr eingezogen. */
+create or replace function tests.test_pfand_erledigen_storniert_offenes()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_m uuid; v_f uuid;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Anna') limit 1;
+  v_m := tests.mitgliedschaft(a.person_id);
+  v_f := tests.schluessel(v.auth_id, v_m, true);
+  perform tests.act_as(v.auth_id);
+  perform public.zahlung_erfassen(v_f, 'bar');
+  perform set_config('role', 'postgres', true);
+  update public.mitgliedschaften set ende = private.heute() - 1 where id = v_m;
+  perform private.austritte_lauf();
+  perform tests.act_as(v.auth_id);
+  perform public.zahlung_zuruecknehmen(v_f, 'Falsche Person');
+  perform public.pfand_erledigen(v_m, 'zurueckfordern');
+  perform set_config('role', 'postgres', true);
+  return next is(private.forderung_stand(v_f), 'storniert', 'Die offene Forderung fällt weg');
+  return next is((select pfand_erledigt_am is not null and not schluessel from public.mitgliedschaften where id = v_m), true,
+    'Der Hinweis ist erledigt');
 end; $f$;
 
 /** Ein erlassenes Pfand hat niemand bezahlt. */
