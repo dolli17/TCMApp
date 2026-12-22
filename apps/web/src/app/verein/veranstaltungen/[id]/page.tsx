@@ -2,11 +2,12 @@ import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { notFound } from "next/navigation";
 import {
   EVENT_KIND_LABEL, EVENT_KIND_TON, eventBelegungAnteil, eventBelegungText, eventPreisNurBeiZusage, eventSchluss, eventSchlussVorbei,
-  eventStatusMarke, eventTagKurz, eventVorbei, eventZeitText, formatCents, stundenText, type MitgliedEvent,
+  eventStatusMarke, eventTagKurz, eventVorbei, eventZeitText, formatCents, stundenText, translateDbError, uuidSchema, type MitgliedEvent,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { Vereinsbild, veranstaltungsbild } from "@/components/Vereinsbild";
 import { EventAnmeldung } from "@/components/EventAnmeldung";
+import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { VereinSegmente } from "@/components/VereinSegmente";
 
 /** Ein Symbol links an der Zeile der Eckdaten (Board Veranstaltung). */
@@ -29,6 +30,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function VeranstaltungSeite({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!uuidSchema.safeParse(id).success) notFound();
   const supabase = await createServerSupabase();
 
   const [eventRes, platzRes] = await Promise.all([
@@ -36,6 +38,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
     supabase.rpc("mein_wartelistenplatz", { p_veranstaltung: id }),
   ]);
 
+  if (eventRes.error) return <Fehlerzustand titel="Die Veranstaltung ließ sich nicht laden." text={translateDbError(eventRes.error)} />;
   if (!eventRes.data) notFound();
   const e: MitgliedEvent = eventRes.data;
   const jetzt = new Date();
