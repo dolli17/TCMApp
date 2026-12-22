@@ -154,7 +154,7 @@ internal fun FormBlatt(
         BackHandler(enabled = geaendert || laeuft) { if (!laeuft) verwerfen = true }
     }
     Column(Modifier.fillMaxWidth().background(f.bg).imePadding().navigationBarsPadding()) {
-        ZurueckKopf(titel, symbol = Icons.Outlined.Close, label = "Schließen", aktion = { if (geaendert) verwerfen = true else zu() })
+        ZurueckKopf(titel, symbol = Icons.Outlined.Close, label = "Schließen", aktion = { if (geaendert) verwerfen = true else zu() }, zeilen = 2)
         Column(
             Modifier
                 .fillMaxWidth()

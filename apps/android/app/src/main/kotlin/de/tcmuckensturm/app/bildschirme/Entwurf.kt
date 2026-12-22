@@ -189,6 +189,8 @@ fun ZurueckKopf(
     symbol: ImageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
     label: String = "Zurück",
     aktion: () -> Unit,
+    /** Lange Titel (etwa in Blaettern) duerfen umbrechen. */
+    zeilen: Int = 1,
     rechts: @Composable RowScope.() -> Unit = {},
 ) {
     Box(
@@ -203,7 +205,7 @@ fun ZurueckKopf(
             titel,
             style = Entwurf.headline,
             color = TcmTheme.farben.ink,
-            maxLines = 1,
+            maxLines = zeilen,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 96.dp).semantics { heading() },

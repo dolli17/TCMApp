@@ -27,10 +27,16 @@ class VerwaltungGoldenTest {
         buildJsonObject {
             put("text", s.text)
             put("hinweis", s.hinweis)
-            put("pfand_liegt_vor", s.pfandLiegtVor)
+            put("kein_neues_pfand", s.keinNeuesPfand)
             put("folge", s.folge)
             put("aktionen", JsonArray(s.aktionen.map { JsonPrimitive(it.wert) }))
         }
+    }
+
+    @TestFactory
+    fun pfandHinweisText() = Golden.pruefen("pfandHinweisText") { input ->
+        val h = input.getValue("hinweis") as JsonObject
+        JsonPrimitive(Verwaltung.pfandHinweisText(h.text("art") ?: "", (h["schluessel"] as JsonPrimitive).content == "true"))
     }
 
     private fun fassung(f: RechtstextFassung?): JsonElement = if (f == null) {

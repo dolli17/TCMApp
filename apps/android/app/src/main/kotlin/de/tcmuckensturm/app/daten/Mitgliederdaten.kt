@@ -45,6 +45,8 @@ data class PfandHinweis(
     @SerialName("betrag_cent") val betragCent: Int? = null,
     /** "2026-12-20" */
     val seit: String? = null,
+    /** Der Schluessel ist noch draussen. */
+    val schluessel: Boolean = false,
 )
 
 /** Eine Zeile aus personen_uebersicht. */
@@ -129,7 +131,8 @@ interface MitgliederQuelle {
 
     suspend fun mandatEntsperren(id: String): Schreibergebnis<Unit>
 
-    suspend fun zahlungZuruecknehmen(forderungId: String, grund: String): Schreibergebnis<Unit>
+    /** `zahlungId` ist ruecknehmbare_zahlung_id aus forderung_akte; gibt es inzwischen eine andere Buchung, lehnt die Datenbank ab. */
+    suspend fun zahlungZuruecknehmen(forderungId: String, zahlungId: String?, grund: String): Schreibergebnis<Unit>
 
     suspend fun staffelSetzen(beitragsartId: String, staffel: List<StaffelZeile>): Schreibergebnis<Unit>
 
@@ -222,11 +225,12 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
 
     override suspend fun mandatEntsperren(id: String) = rpc.schreiben("mandat_entsperren", buildJsonObject { put("p_id", id) })
 
-    override suspend fun zahlungZuruecknehmen(forderungId: String, grund: String) = rpc.schreiben(
+    override suspend fun zahlungZuruecknehmen(forderungId: String, zahlungId: String?, grund: String) = rpc.schreiben(
         "zahlung_zuruecknehmen",
         buildJsonObject {
             put("p_forderung", forderungId)
             put("p_grund", grund.trim())
+            if (zahlungId != null) put("p_zahlung", zahlungId)
         },
     )
 

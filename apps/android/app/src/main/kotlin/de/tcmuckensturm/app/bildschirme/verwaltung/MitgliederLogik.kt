@@ -56,12 +56,11 @@ object MitgliederLogik {
     // ---- Zu erledigen und Schluessel ---------------------------------------------
 
     /** Was zu tun ist: "Pfand zurückzahlen" oder "Schlüssel zurückfordern". */
-    fun hinweisTitel(h: PfandHinweis): String =
-        if (h.art == "zurueckzahlen") "Pfand zurückzahlen" else "Schlüssel zurückfordern"
+    fun hinweisTitel(h: PfandHinweis): String = Verwaltung.pfandHinweisText(h.art ?: "", h.schluessel)
 
     /** Unterzeile einer Zeile von "Zu erledigen": "Pfand zurückzahlen · 50,00 €" */
     fun hinweisZeile(h: PfandHinweis): String =
-        if (h.art == "zurueckzahlen") "Pfand zurückzahlen · ${Geld.formatCents(h.betragCent ?: 0)}" else "Schlüssel zurückfordern"
+        if (h.art == "zurueckzahlen") "${hinweisTitel(h)} · ${Geld.formatCents(h.betragCent ?: 0)}" else hinweisTitel(h)
 
     fun seit(iso: String?): String = "seit ${datum(iso)}"
 
@@ -78,14 +77,14 @@ object MitgliederLogik {
 
     /** Der Satz im Blatt "Schlüssel ausgeben". */
     fun pfandSatz(stand: SchluesselStand, pfandCent: Int, ohneForderung: Boolean): String = when {
-        stand.pfandLiegtVor -> "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung."
+        stand.keinNeuesPfand != null -> stand.keinNeuesPfand!!
         pfandCent <= 0 -> "Zurzeit verlangt der Verein kein Pfand."
         ohneForderung -> "Es entsteht keine Forderung."
         else -> "Der Verein fordert ${Geld.formatCents(pfandCent)} Schlüsselpfand, fällig heute."
     }
 
     /** Nur wenn wirklich eine Forderung entstuende, gibt es den Schalter "Pfand schon vor der App bezahlt". */
-    fun pfandSchalter(stand: SchluesselStand, pfandCent: Int): Boolean = !stand.pfandLiegtVor && pfandCent > 0
+    fun pfandSchalter(stand: SchluesselStand, pfandCent: Int): Boolean = stand.keinNeuesPfand == null && pfandCent > 0
 
     // ---- Beitrag ------------------------------------------------------------------
 
@@ -105,8 +104,9 @@ object MitgliederLogik {
     fun paarArten(arten: List<Beitragsart>): List<Beitragsart> = arten.filter { it.aktiv == true && it.gemeinschaft == "paar" }
 
     fun gemeinschaftSatz(korrektur: Boolean, heute: String): String = if (korrektur) {
-        "Die Beitragsart gilt für beide schon in diesem Jahr, der Beitrag dieses Jahres wird neu berechnet. " +
-            "Beide brauchen dafür schon eine Beitragsart."
+        "Die Beitragsart gilt für beide schon in diesem Jahr. Beide brauchen dafür schon eine Beitragsart. " +
+            "Ein offener Beitrag wird neu berechnet. Ist er bezahlt, erlassen oder bei der Bank, bleibt er stehen, " +
+            "und du gleichst den Unterschied von Hand aus."
     } else {
         "Der Beitrag wechselt für beide zum ${naechsterErster(heute)}. " +
             "Wer noch keine Beitragsart hat, bekommt sie ab dem Beginn der Mitgliedschaft."
@@ -234,20 +234,29 @@ object MitgliederLogik {
     const val TITEL_HOECHSTENS = 200
 
     /**
-     * Ein schmaler Markdown-Leser wie MarkdownText im Web (Rechtstext.tsx):
-     * Ueberschriften (#, ##, ###), Aufzaehlungen (- oder *) und Absaetze, die
-     * Bloecke durch Leerzeilen getrennt.
+     * Ein schmaler Markdown-Leser wie MarkdownText im Web: Zeile fuer Zeile.
+     * Eine Ueberschrift (#, ##, ###) gilt nur fuer ihre Zeile, eine Aufzaehlung
+     * (- oder *) beginnt auch direkt unter einem Satz, Leerzeilen trennen Absaetze.
      */
-    fun markdown(md: String): List<MdBlock> = md.replace("\r\n", "\n").split(Regex("\n{2,}")).map { it.trim() }.filter { it.isNotEmpty() }
-        .map { block ->
-            val kopf = Regex("^(#{1,6})\\s").find(block)
-            val zeilen = block.split("\n")
+    fun markdown(md: String): List<MdBlock> {
+        val bloecke = mutableListOf<MdBlock>()
+        var leer = true
+        for (zeile in md.replace("\r\n", "\n").split("\n").map { it.trim() }) {
+            val kopf = Regex("^(#{1,6})\\s+(.*)$").find(zeile)
+            val punkt = Regex("^[-*]\\s+(.*)$").find(zeile)
+            val letzter = if (leer) null else bloecke.lastOrNull()
+            leer = zeile.isEmpty()
             when {
-                kopf != null -> MdBlock.Ueberschrift(kopf.groupValues[1].length, block.replace(Regex("^#+\\s*"), ""))
-                zeilen.all { Regex("^[-*]\\s").containsMatchIn(it) } -> MdBlock.Liste(zeilen.map { it.replace(Regex("^[-*]\\s+"), "") })
-                else -> MdBlock.Absatz(zeilen)
+                leer -> Unit
+                kopf != null -> bloecke += MdBlock.Ueberschrift(kopf.groupValues[1].length, kopf.groupValues[2])
+                punkt != null && letzter is MdBlock.Liste -> bloecke[bloecke.lastIndex] = MdBlock.Liste(letzter.punkte + punkt.groupValues[1])
+                punkt != null -> bloecke += MdBlock.Liste(listOf(punkt.groupValues[1]))
+                letzter is MdBlock.Absatz -> bloecke[bloecke.lastIndex] = MdBlock.Absatz(letzter.zeilen + zeile)
+                else -> bloecke += MdBlock.Absatz(listOf(zeile))
             }
         }
+        return bloecke
+    }
 
     /** **fett** im Fliesstext: die Teile mit der Angabe, ob fett. */
     fun fett(text: String): List<Pair<String, Boolean>> {

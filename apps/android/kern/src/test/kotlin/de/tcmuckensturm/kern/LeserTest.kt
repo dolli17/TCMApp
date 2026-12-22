@@ -128,6 +128,7 @@ class LeserTest {
         assertEquals(2500, f.zeile.betragCent)
         assertEquals("Bernd Block", f.person)
         assertFalse(f.zahlungZuruecknehmbar)
+        assertNull(f.ruecknehmbareZahlungId)
         assertEquals(6, f.verlauf.size)
         assertEquals("angelegt", f.verlauf.first().art)
         assertEquals(false, f.verlauf[1].gilt)

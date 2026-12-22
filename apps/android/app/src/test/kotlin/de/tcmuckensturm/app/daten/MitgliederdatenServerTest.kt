@@ -23,11 +23,12 @@ class MitgliederdatenServerTest : ServerTest() {
     fun hinweiseUndSuche() = runBlocking {
         server.rpc(
             "pfand_hinweise",
-            """[{"mitgliedschaft_id":"m1","person_id":"p1","name":"Clara Beispiel","nummer":"1042","art":"zurueckzahlen","betrag_cent":5000,"seit":"2026-12-20"}]""",
+            """[{"mitgliedschaft_id":"m1","person_id":"p1","name":"Clara Beispiel","nummer":"1042","art":"zurueckzahlen","betrag_cent":5000,"seit":"2026-12-20","schluessel":true}]""",
         )
         server.rpc("personen_uebersicht", """[{"id":"p1","vorname":"Clara","nachname":"Beispiel","nummer":"1042","stand":"mitglied","email":"x"}]""")
         val h = daten.hinweise().single()
         assertEquals(5000, h.betragCent)
+        assertTrue(h.schluessel)
         assertEquals("Clara Beispiel", daten.personen("", auchAusgetretene = true).single().name)
         daten.personen("  Cla ", auchAusgetretene = true)
         daten.personen("Cla", auchAusgetretene = false)
@@ -85,7 +86,7 @@ class MitgliederdatenServerTest : ServerTest() {
     fun forderungBeitragsartenRechtstexte() = runBlocking {
         server.rpc(
             "forderung_akte",
-            """{"id":"f1","art":"beitrag","stand":"erlassen","person":"Clara","bezeichnung":"Beitrag","betrag_cent":100,"faellig_ab":"2026-03-01","zahlung_zuruecknehmbar":true,"verlauf":[{"art":"angelegt","zeit":"2026-02-01T09:00:00Z"}]}""",
+            """{"id":"f1","art":"beitrag","stand":"erlassen","person":"Clara","bezeichnung":"Beitrag","betrag_cent":100,"faellig_ab":"2026-03-01","zahlung_zuruecknehmbar":true,"ruecknehmbare_zahlung_id":"z9","verlauf":[{"art":"angelegt","zeit":"2026-02-01T09:00:00Z"}]}""",
         )
         server.rpc(
             "beitragsarten_uebersicht",
@@ -97,6 +98,7 @@ class MitgliederdatenServerTest : ServerTest() {
         )
         val f = daten.forderung("f1")
         assertTrue(f.zahlungZuruecknehmbar)
+        assertEquals("z9", f.ruecknehmbareZahlungId)
         assertEquals(listOf(j("""{"p_forderung":"f1"}""")), parameter("forderung_akte"))
         assertEquals(listOf(StaffelZeile(7, 12, 50.0)), daten.beitragsarten(2026).single().staffelZeilen)
         assertEquals(listOf(j("""{"p_jahr":2026}""")), parameter("beitragsarten_uebersicht"))
@@ -144,9 +146,13 @@ class MitgliederdatenServerTest : ServerTest() {
         server.rpc("mandat_entsperren", ok)
         server.rpc("zahlung_zuruecknehmen", ok)
         daten.mandatEntsperren("md1")
-        daten.zahlungZuruecknehmen("f1", "  Doppelt gebucht ")
+        daten.zahlungZuruecknehmen("f1", "z1", "  Doppelt gebucht ")
+        daten.zahlungZuruecknehmen("f1", null, "Alt")
         assertEquals(listOf(j("""{"p_id":"md1"}""")), parameter("mandat_entsperren"))
-        assertEquals(listOf(j("""{"p_forderung":"f1","p_grund":"Doppelt gebucht"}""")), parameter("zahlung_zuruecknehmen"))
+        assertEquals(
+            listOf(j("""{"p_forderung":"f1","p_grund":"Doppelt gebucht","p_zahlung":"z1"}"""), j("""{"p_forderung":"f1","p_grund":"Alt"}""")),
+            parameter("zahlung_zuruecknehmen"),
+        )
     }
 
     @Test

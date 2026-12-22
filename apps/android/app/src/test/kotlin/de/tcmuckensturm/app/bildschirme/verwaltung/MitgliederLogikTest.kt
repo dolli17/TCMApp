@@ -35,10 +35,13 @@ class MitgliederLogikTest {
     @Test
     fun hinweiseZuErledigen() {
         val zahlen = PfandHinweis("m", "p", "Clara", null, "zurueckzahlen", 5000, "2026-12-20")
-        val fordern = PfandHinweis("m", "p", "Kai", null, "zurueckfordern", null, "2026-12-20")
+        val fordern = PfandHinweis("m", "p", "Kai", null, "zurueckfordern", null, "2026-12-20", schluessel = true)
+        val beides = zahlen.copy(schluessel = true)
         assertEquals("Pfand zurückzahlen · 50,00\u00a0€", L.hinweisZeile(zahlen))
         assertEquals("Schlüssel zurückfordern", L.hinweisZeile(fordern))
         assertEquals("Pfand zurückzahlen", L.hinweisTitel(zahlen))
+        // Ist der Schluessel noch draussen, steht das zuerst (pfandHinweisText, Golden File).
+        assertEquals("Schlüssel zurückfordern und Pfand zurückzahlen · 50,00\u00a0€", L.hinweisZeile(beides))
         assertEquals(
             "Pfand zurückzahlen: Bitte erst abhaken, wenn das erledigt ist.",
             L.abhakenText("Pfand zurückzahlen"),
@@ -47,14 +50,18 @@ class MitgliederLogikTest {
 
     @Test
     fun pfandSatzImBlattSchluesselAusgeben() {
-        val neu = SchluesselStand("Kein Schlüssel ausgegeben", null, false, null, emptyList())
-        val liegt = neu.copy(pfandLiegtVor = true)
+        val neu = SchluesselStand("Kein Schlüssel ausgegeben", null, null, null, emptyList())
+        val liegt = neu.copy(keinNeuesPfand = "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung.")
+        val zuvor = neu.copy(keinNeuesPfand = "Die Pfandforderung von zuvor gilt weiter. Es entsteht keine neue.")
         assertEquals("Der Verein fordert 50,00\u00a0€ Schlüsselpfand, fällig heute.", L.pfandSatz(neu, 5000, false))
         assertEquals("Es entsteht keine Forderung.", L.pfandSatz(neu, 5000, true))
         assertEquals("Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung.", L.pfandSatz(liegt, 5000, false))
         assertEquals("Zurzeit verlangt der Verein kein Pfand.", L.pfandSatz(neu, 0, false))
         assertTrue(L.pfandSchalter(neu, 5000))
         assertFalse(L.pfandSchalter(liegt, 5000))
+        // Der Satz aus dem Kern steht genau so im Blatt, ohne Schalter.
+        assertEquals("Die Pfandforderung von zuvor gilt weiter. Es entsteht keine neue.", L.pfandSatz(zuvor, 5000, false))
+        assertFalse(L.pfandSchalter(zuvor, 5000))
         assertFalse(L.pfandSchalter(neu, 0))
     }
 
@@ -86,7 +93,9 @@ class MitgliederLogikTest {
             L.gemeinschaftSatz(korrektur = false, heute = "2026-12-22"),
         )
         assertEquals(
-            "Die Beitragsart gilt für beide schon in diesem Jahr, der Beitrag dieses Jahres wird neu berechnet. Beide brauchen dafür schon eine Beitragsart.",
+            "Die Beitragsart gilt für beide schon in diesem Jahr. Beide brauchen dafür schon eine Beitragsart. " +
+                "Ein offener Beitrag wird neu berechnet. Ist er bezahlt, erlassen oder bei der Bank, bleibt er stehen, " +
+                "und du gleichst den Unterschied von Hand aus.",
             L.gemeinschaftSatz(korrektur = true, heute = "2026-12-22"),
         )
     }
@@ -159,6 +168,25 @@ class MitgliederLogikTest {
             ),
             bloecke,
         )
+    }
+
+    /** Zeilenweise wie MarkdownText im Web: Ueberschrift und Aufzaehlung auch ohne Leerzeile davor. */
+    @Test
+    fun markdownZeilenweise() {
+        assertEquals(
+            listOf(
+                MdBlock.Ueberschrift(1, "Satzung"),
+                MdBlock.Ueberschrift(2, "§ 1 Name"),
+                MdBlock.Absatz(listOf("Der Verein heißt:")),
+                MdBlock.Liste(listOf("TC Muckensturm", "kurz TCM")),
+                MdBlock.Absatz(listOf("Danach ein Satz.")),
+                MdBlock.Ueberschrift(3, "Absatz 2"),
+                MdBlock.Absatz(listOf("Text")),
+            ),
+            L.markdown("# Satzung\n## § 1 Name\nDer Verein heißt:\n- TC Muckensturm\n- kurz TCM\nDanach ein Satz.\n### Absatz 2\nText"),
+        )
+        // Eine Leerzeile trennt zwei Listen.
+        assertEquals(listOf(MdBlock.Liste(listOf("a")), MdBlock.Liste(listOf("b"))), L.markdown("- a\n\n- b"))
     }
 
     @Test

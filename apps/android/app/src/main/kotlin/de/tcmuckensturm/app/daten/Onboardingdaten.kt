@@ -136,13 +136,22 @@ class Onboardingdaten(client: SupabaseClient) {
         return schreiben("Deine Daten sind gespeichert.", "onboarding_stammdaten_speichern", buildJsonObject { put("p_daten", daten) })
     }
 
-    /** Stimmt der jeweils gueltigen Fassung der genannten Texte zu. */
-    suspend fun akzeptiereDokumente(codes: List<String>): Ergebnis {
-        if (codes.isEmpty()) return Ergebnis.erfolg("")
+    /**
+     * Stimmt den Texten in der Fassung zu, die auf dem Bildschirm stand
+     * (p_fassungen in derselben Reihenfolge wie p_codes). Gilt inzwischen eine
+     * neue, lehnt die Datenbank ab (23514 mit Meldung); dann neu laden.
+     */
+    suspend fun akzeptiereDokumente(texte: List<Zustimmung>): Ergebnis {
+        if (texte.isEmpty()) return Ergebnis.erfolg("")
+        val fassungen = texte.map { it.fassung }
         return schreiben(
             "Zustimmung gespeichert.",
             "rechtstexte_zustimmen",
-            buildJsonObject { put("p_codes", JsonArray(codes.map(::JsonPrimitive))) },
+            buildJsonObject {
+                put("p_codes", JsonArray(texte.map { JsonPrimitive(it.code) }))
+                // Ohne Fassung (aeltere Antwort) gilt die jeweils aktive, wie bisher.
+                if (fassungen.all { it != null }) put("p_fassungen", JsonArray(fassungen.map { JsonPrimitive(it) }))
+            },
         )
     }
 

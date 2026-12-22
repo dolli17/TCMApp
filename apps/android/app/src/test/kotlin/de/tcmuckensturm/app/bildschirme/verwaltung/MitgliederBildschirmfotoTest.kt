@@ -180,6 +180,20 @@ class MitgliederBildschirmfotoTest {
         foto("verwaltung-mitglied-schlicht-hell")
     }
 
+    /** Eine fruehere Mitgliedschaft mit offenem Hinweis hat eine eigene Karte mit "Abhaken". */
+    @Test
+    fun fruehereMitgliedschaftMitHinweis() {
+        val q = MitgliederAttrappe(schlicht = true, frueher = true)
+        setze(dunkel = false) { MitgliedAnsicht(mitglied(q), VerwaltungWege()) {} }
+        compose.onNodeWithText("Schlüssel, Mitgliedschaft bis 31.12.2018", substring = true, ignoreCase = true).assertExists()
+        compose.onNodeWithText("Abhaken").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Pfand zurückzahlen: Bitte erst abhaken, wenn das erledigt ist.").assertExists()
+        compose.onAllNodes(hasText("Abhaken"))[1].performClick()
+        compose.waitUntil { q.aufrufe.isNotEmpty() }
+        assertEquals(listOf("pfand_erledigen ms-clara-alt"), q.aufrufe)
+    }
+
     @Test
     fun sperreAufhebenNachRueckfrage() {
         val q = MitgliederAttrappe()

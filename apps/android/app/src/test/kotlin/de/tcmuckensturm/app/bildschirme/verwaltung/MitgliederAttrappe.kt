@@ -40,6 +40,8 @@ class MitgliederAttrappe(
     var ladefehler: String? = null,
     /** Clara ohne Gemeinschaft, ohne Schluessel und ohne Hinweis. */
     private val schlicht: Boolean = false,
+    /** Clara hat dazu eine fruehere Mitgliedschaft mit offenem Hinweis zum Pfand. */
+    private val frueher: Boolean = false,
 ) : MitgliederQuelle {
     val aufrufe = mutableListOf<String>()
     var ladeZaehler = 0
@@ -55,7 +57,7 @@ class MitgliederAttrappe(
 
         val HINWEISE = listOf(
             PfandHinweis("ms-clara", "clara", "Clara Beispiel", "1042", "zurueckzahlen", 5000, "2026-12-20"),
-            PfandHinweis("ms-kai", "kai", "Kai Beispiel", "1043", "zurueckfordern", null, "2026-12-18"),
+            PfandHinweis("ms-kai", "kai", "Kai Beispiel", "1043", "zurueckfordern", null, "2026-12-18", schluessel = true),
         )
 
         val PERSONEN = listOf(
@@ -92,7 +94,7 @@ class MitgliederAttrappe(
         AktePerson("clara", "Clara", "Beispiel", "clara@tcm.local", "1990-04-01", null, null),
         mitglied = true,
         pfandCent = 5000,
-        mitgliedschaften = listOf(
+        mitgliedschaften = listOfNotNull(
             if (schlicht) {
                 AkteMitgliedschaft(id = "ms-clara", nummer = "1042", beginn = "2020-01-01", spielrecht = "aktiv")
             } else {
@@ -101,6 +103,14 @@ class MitgliederAttrappe(
                     schluessel = true, pfandRueckgabeAm = "2026-12-20", pfandStand = "bezahlt",
                     beitragsgemeinschaftId = "bg-1", partner = AktePartner("kai", "ms-kai", "Kai Beispiel"),
                 )
+            },
+            if (frueher) {
+                AkteMitgliedschaft(
+                    id = "ms-clara-alt", nummer = "0815", beginn = "2010-01-01", ende = "2018-12-31", spielrecht = "aktiv",
+                    pfandVorApp = true, pfandRueckgabeAm = "2019-01-01",
+                )
+            } else {
+                null
             },
         ),
         rollen = listOf(AkteRolle("mitglied", "2020-01-01")),
@@ -173,6 +183,7 @@ class MitgliederAttrappe(
             stornoGrund = null,
             mitgliedschaftId = "ms-clara",
             zahlungZuruecknehmbar = zeile.stand == "bezahlt" || zeile.stand == "erlassen",
+            ruecknehmbareZahlungId = if (zeile.stand == "bezahlt" || zeile.stand == "erlassen") "z-${zeile.id}" else null,
             storniertAm = null,
             verlauf = listOf(
                 ForderungVerlaufEintrag("angelegt", "2026-02-01T09:00:00Z"),
@@ -215,7 +226,8 @@ class MitgliederAttrappe(
 
     override suspend fun mandatEntsperren(id: String) = schreib("entsperren $id")
 
-    override suspend fun zahlungZuruecknehmen(forderungId: String, grund: String) = schreib("zuruecknehmen $forderungId $grund")
+    override suspend fun zahlungZuruecknehmen(forderungId: String, zahlungId: String?, grund: String) =
+        schreib("zuruecknehmen $forderungId $zahlungId $grund")
 
     override suspend fun staffelSetzen(beitragsartId: String, staffel: List<StaffelZeile>) =
         schreib("staffel $beitragsartId " + staffel.joinToString(",") { "${it.monatVon}-${it.monatBis}:${it.anteilProzent}" })

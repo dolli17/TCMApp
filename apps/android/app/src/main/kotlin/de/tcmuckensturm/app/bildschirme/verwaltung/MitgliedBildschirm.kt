@@ -53,7 +53,7 @@ enum class MitgliedBlatt { SCHLUESSEL, GEMEINSCHAFT }
 private sealed interface MitgliedFrage {
     data object Zuruecknehmen : MitgliedFrage
 
-    data class Abhaken(val hinweis: String) : MitgliedFrage
+    data class Abhaken(val hinweis: String, val mitgliedschaftId: String? = null) : MitgliedFrage
 
     data object Aufloesen : MitgliedFrage
 
@@ -111,7 +111,10 @@ fun MitgliedAnsicht(m: MitgliedModell, wege: VerwaltungWege, glocke: @Composable
                 aktion = "Abhaken",
                 gefahr = false,
                 abbrechen = zu,
-                bestaetigen = { zu(); m.abhaken() },
+                bestaetigen = {
+                    zu()
+                    if (q.mitgliedschaftId != null) m.abhaken(q.mitgliedschaftId) else m.abhaken()
+                },
             )
             MitgliedFrage.Aufloesen -> Rueckfrage(
                 titel = "Beitragsgemeinschaft auflösen?",
@@ -171,6 +174,17 @@ private fun ColumnScope.Schluessel(m: MitgliedModell, oeffnen: (MitgliedBlatt) -
                         SchluesselAktion.ZURUECKNEHMEN -> KartenKnopf("Schlüssel zurücknehmen", gesperrt = m.arbeitet) { fragen(MitgliedFrage.Zuruecknehmen) }
                     }
                 }
+            }
+        }
+    }
+    // Eine fruehere Mitgliedschaft mit offenem Hinweis (etwa nach Austritt und Wiedereintritt).
+    for ((ms, s) in m.fruehereMitHinweis) {
+        Abschnitt("Schlüssel, Mitgliedschaft bis ${MitgliederLogik.datum(ms.ende)}")
+        Karte {
+            KartenText(s.text)
+            s.hinweis?.let { h ->
+                KartenText(h, farbe = f.ink2)
+                Knoepfe { KartenKnopf("Abhaken", gesperrt = m.arbeitet) { fragen(MitgliedFrage.Abhaken(h, ms.id)) } }
             }
         }
     }

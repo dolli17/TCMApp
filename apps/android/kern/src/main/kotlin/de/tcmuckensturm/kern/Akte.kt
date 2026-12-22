@@ -119,6 +119,8 @@ data class ForderungAkte(
     val mitgliedschaftId: String?,
     /** zahlung_zuruecknehmen geht: bezahlt oder erlassen, und das von Hand. */
     val zahlungZuruecknehmbar: Boolean,
+    /** Diese Zahlung nimmt zahlung_zuruecknehmen zurueck (p_zahlung), damit keine inzwischen neuere erwischt wird. */
+    val ruecknehmbareZahlungId: String? = null,
     val storniertAm: String?,
     val verlauf: List<ForderungVerlaufEintrag>,
 )
@@ -226,6 +228,7 @@ object Akte {
             stornoGrund = Leser.textOderNull(o["storno_grund"]),
             mitgliedschaftId = Leser.textOderNull(o["mitgliedschaft_id"]),
             zahlungZuruecknehmbar = Leser.wahr(o["zahlung_zuruecknehmbar"]),
+            ruecknehmbareZahlungId = Leser.textOderNull(o["ruecknehmbare_zahlung_id"]),
             storniertAm = Leser.textOderNull(o["storniert_am"]),
             verlauf = Leser.objektListe(o["verlauf"], ::verlaufLesen),
         )

@@ -211,6 +211,16 @@ class MitgliedModell(
 
     val schluessel: SchluesselStand? get() = mitgliedschaft?.let { Verwaltung.schluesselStand(it, heute) }
 
+    /**
+     * Fruehere Mitgliedschaften, an denen noch ein Hinweis zum Pfand haengt:
+     * Sie bekommen eine eigene Karte, sonst fuehrte der Eintrag aus der
+     * Pfandliste ins Leere.
+     */
+    val fruehereMitHinweis: List<Pair<AkteMitgliedschaft, SchluesselStand>>
+        get() = stand?.akte?.mitgliedschaften.orEmpty().drop(1)
+            .map { it to Verwaltung.schluesselStand(it, heute) }
+            .filter { it.second.hinweis != null }
+
     private fun mid() = mitgliedschaft?.id ?: ""
 
     suspend fun ausgeben(ohneForderung: Boolean): String? =
@@ -218,7 +228,8 @@ class MitgliedModell(
 
     fun zuruecknehmen() = aktion("Schlüssel zurückgenommen.") { quelle.schluesselSetzen(mid(), schluessel = false, ohneForderung = false) }
 
-    fun abhaken() = aktion("Hinweis abgehakt.") { quelle.pfandErledigen(mid()) }
+    /** Ohne Angabe die juengste Mitgliedschaft. */
+    fun abhaken(mitgliedschaftId: String = mid()) = aktion("Hinweis abgehakt.") { quelle.pfandErledigen(mitgliedschaftId) }
 
     /** Die Partnerwahl: nur Mitglieder, ohne die Person selbst. */
     suspend fun partnerSuchen(text: String): List<PersonZeile> =
@@ -259,9 +270,19 @@ class ForderungModell(
 ) : SeitenModell<ForderungAkte>(bereich) {
     override suspend fun holen() = quelle.forderung(forderungId)
 
+    /**
+     * Nimmt genau die Zahlung zurueck, die auf der Seite stand
+     * (ruecknehmbare_zahlung_id). Lehnt die Datenbank ab, etwa weil es
+     * inzwischen eine andere Buchung gibt, steht ihr Satz im Blatt und die
+     * Seite laedt den neuen Stand.
+     */
     suspend fun zuruecknehmen(grund: String): String? {
-        val stand = stand?.zeile?.stand ?: ""
-        return schreibe(MitgliederLogik.zurueckgenommenMeldung(stand)) { quelle.zahlungZuruecknehmen(forderungId, grund) }
+        val akte = stand
+        val f = schreibe(MitgliederLogik.zurueckgenommenMeldung(akte?.zeile?.stand ?: "")) {
+            quelle.zahlungZuruecknehmen(forderungId, akte?.ruecknehmbareZahlungId, grund)
+        }
+        if (f != null) scope.launch { laden() }
+        return f
     }
 }
 

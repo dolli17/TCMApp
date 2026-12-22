@@ -251,7 +251,8 @@ class MitgliederModellTest {
         runCurrent()
         assertNull(bezahlt.zuruecknehmen("Doppelt gebucht"))
         assertNull(erlassen.zuruecknehmen("Versehen"))
-        assertEquals(listOf("zuruecknehmen f-1 Doppelt gebucht", "zuruecknehmen f-2 Versehen"), q.aufrufe)
+        // Genau die Zahlung, die auf der Seite stand (ruecknehmbare_zahlung_id).
+        assertEquals(listOf("zuruecknehmen f-1 z-f-1 Doppelt gebucht", "zuruecknehmen f-2 z-f-2 Versehen"), q.aufrufe)
         assertEquals("Zahlung zurückgenommen.", bezahlt.meldung?.text)
         assertEquals("Erlass zurückgenommen.", erlassen.meldung?.text)
     }
@@ -263,6 +264,34 @@ class MitgliederModellTest {
         runCurrent()
         assertEquals("Bitte gib einen Grund an.", m.zuruecknehmen(""))
         assertNull(m.meldung)
+    }
+
+    /** Inzwischen eine andere Buchung (23514): Satz im Blatt, die Seite laedt den neuen Stand. */
+    @Test
+    fun zuruecknehmenAbgelehntLaedtNeu() = runTest {
+        val q = MitgliederAttrappe(schreibfehler = "Zu dieser Forderung gibt es inzwischen eine andere Buchung. Bitte lade die Seite neu.")
+        val m = ForderungModell(q, "f-1", backgroundScope).also { it.erscheinen() }
+        runCurrent()
+        assertEquals(1, q.ladeZaehler)
+        assertEquals("Zu dieser Forderung gibt es inzwischen eine andere Buchung. Bitte lade die Seite neu.", m.zuruecknehmen("Doppelt"))
+        runCurrent()
+        assertEquals(2, q.ladeZaehler)
+    }
+
+    // ---- Fruehere Mitgliedschaft ------------------------------------------------------
+
+    @Test
+    fun fruehereMitgliedschaftMitHinweisLaesstSichAbhaken() = runTest {
+        val q = MitgliederAttrappe(frueher = true)
+        val m = mitglied(q)
+        val (ms, stand) = m.fruehereMitHinweis.single()
+        assertEquals("ms-clara-alt", ms.id)
+        assertEquals("Pfand zurückzahlen", stand.hinweis)
+        m.abhaken(ms.id)
+        runCurrent()
+        assertEquals(listOf("pfand_erledigen ms-clara-alt"), q.aufrufe)
+        // Ohne fruehere Hinweise bleibt die Liste leer.
+        assertEquals(emptyList<Any>(), mitglied(MitgliederAttrappe()).fruehereMitHinweis)
     }
 
     // ---- Beitragsarten ------------------------------------------------------------------
