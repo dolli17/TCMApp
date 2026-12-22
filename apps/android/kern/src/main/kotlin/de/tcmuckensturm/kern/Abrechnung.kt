@@ -140,7 +140,7 @@ object Abrechnung {
 
     data class Anteil(val titel: String, val cent: Int)
 
-    /** Rückläufer tragen teils noch das alte Datum. Es gilt nur für angekündigte oder laufende Einzüge. */
+    /** Nur angekündigte oder laufende Einzüge nach Termin gruppieren. Ein Datum bei Rückläufern bleibt unberücksichtigt. */
     fun abrechnungsAnteile(forderungen: List<ForderungZeile>, laufend: Int): List<Anteil> {
         val termine = sortedMapOf<String, Int>()
         var zurueck = 0

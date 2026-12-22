@@ -74,7 +74,7 @@ export function istOffeneForderung(f: { stand: string }): boolean {
 /** Staende, in denen eine Lastschrift zurueckkam und noch nichts erledigt ist. */
 const ZURUECK_STAENDE: ReadonlySet<string> = new Set(["ruecklaeufer", "zur_klaerung"]);
 
-/** Nur bestätigte Einzugstermine beschriften. Ein Rückläufer kann noch das alte Datum tragen. */
+/** Nur angekündigte oder laufende Einzüge nach Termin gruppieren. Ein Datum bei Rückläufern bleibt unberücksichtigt. */
 export function abrechnungsAnteile(
   forderungen: readonly Pick<ForderungZeile, "stand" | "einzugstag" | "betrag_cent">[],
   laufend: number,

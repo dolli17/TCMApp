@@ -129,7 +129,7 @@ enum Abrechnung {
         let cent: Int
     }
 
-    /// Rückläufer tragen teils noch das alte Datum. Es gilt nur für angekündigte oder laufende Einzüge.
+    /// Nur angekündigte oder laufende Einzüge nach Termin gruppieren. Ein Datum bei Rückläufern bleibt unberücksichtigt.
     static func abrechnungsAnteile(_ forderungen: [ForderungZeile], laufend: Int) -> [Anteil] {
         var termine: [String: Int] = [:]
         var zurueck = 0
