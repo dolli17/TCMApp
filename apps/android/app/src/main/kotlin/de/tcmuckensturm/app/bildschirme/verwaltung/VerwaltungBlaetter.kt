@@ -66,7 +66,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -128,7 +130,7 @@ fun VerwaltungBlattInhalt(m: VerwaltungModell, blatt: VerwaltungBlatt, zu: () ->
  * der Inhalt rollt, unten fest der eine Knopf. Mit Aenderungen fragt ✕ erst nach.
  */
 @Composable
-private fun FormBlatt(
+internal fun FormBlatt(
     titel: String,
     geaendert: Boolean,
     laeuft: Boolean,
@@ -137,11 +139,20 @@ private fun FormBlatt(
     knopfStil: GrossStil = GrossStil.HAUPT,
     speichern: () -> Unit,
     fussHinweis: String? = null,
+    /**
+     * Mit Angabe schuetzt das Blatt Eingaben: Es meldet, ob Wischen es
+     * schliessen darf, und die Zurueck-Taste fragt wie das ✕ erst nach.
+     */
+    schutz: ((Boolean) -> Unit)? = null,
     zu: () -> Unit,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
     val f = TcmTheme.farben
     var verwerfen by remember { mutableStateOf(false) }
+    if (schutz != null) {
+        LaunchedEffect(geaendert, laeuft) { schutz(geaendert || laeuft) }
+        BackHandler(enabled = geaendert || laeuft) { if (!laeuft) verwerfen = true }
+    }
     Column(Modifier.fillMaxWidth().background(f.bg).imePadding().navigationBarsPadding()) {
         ZurueckKopf(titel, symbol = Icons.Outlined.Close, label = "Schließen", aktion = { if (geaendert) verwerfen = true else zu() })
         Column(
@@ -183,7 +194,7 @@ private fun FormBlatt(
 
 /** Fehler der Datenbank als rote Flaeche im Formular. */
 @Composable
-private fun BlattFehler(text: String) {
+internal fun BlattFehler(text: String) {
     val f = TcmTheme.farben
     Row(
         Modifier
@@ -200,7 +211,7 @@ private fun BlattFehler(text: String) {
 
 /** Ueberschrift eines Abschnitts im Blatt, rechts optional ein blauer Verweis. */
 @Composable
-private fun AbschnittTitel(titel: String, verweis: String? = null, verweisName: String? = null, aktion: (() -> Unit)? = null) {
+internal fun AbschnittTitel(titel: String, verweis: String? = null, verweisName: String? = null, aktion: (() -> Unit)? = null) {
     val f = TcmTheme.farben
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(titel, style = Entwurf.schrift(21.sp, FontWeight.Bold, (-0.3).sp), color = f.ink, modifier = Modifier.weight(1f).semantics { heading() })
@@ -221,7 +232,7 @@ private fun AbschnittTitel(titel: String, verweis: String? = null, verweisName: 
 
 /** Grauer Satz unter einem Abschnitt. */
 @Composable
-private fun BlattNotiz(text: String) {
+internal fun BlattNotiz(text: String) {
     Text(text, style = Entwurf.schrift(14.sp), color = TcmTheme.farben.ink2)
 }
 

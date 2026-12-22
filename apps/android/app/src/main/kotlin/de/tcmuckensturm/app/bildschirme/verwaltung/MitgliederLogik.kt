@@ -1,0 +1,264 @@
+/*
+ * Verwaltung Mitglieder & Verein (TCM-134): Texte und kleine Rechnungen der Anzeige
+ *
+ * Was moeglich ist, entscheidet die Datenbank (schluesselStand im Kern,
+ * zahlung_zuruecknehmbar in forderung_akte). Hier stehen nur Worte, Datumsform
+ * und welche Zeile gerade gilt - ohne Compose, damit die Tests sie pruefen.
+ */
+
+package de.tcmuckensturm.app.bildschirme.verwaltung
+
+import de.tcmuckensturm.app.daten.Beitragsart
+import de.tcmuckensturm.app.daten.Beitragszuordnung
+import de.tcmuckensturm.app.daten.PfandHinweis
+import de.tcmuckensturm.kern.AkteMitgliedschaft
+import de.tcmuckensturm.kern.ForderungVerlaufEintrag
+import de.tcmuckensturm.kern.Geld
+import de.tcmuckensturm.kern.RechtstextFassung
+import de.tcmuckensturm.kern.SchluesselStand
+import de.tcmuckensturm.kern.StaffelZeile
+import de.tcmuckensturm.kern.Veranstaltungen
+import de.tcmuckensturm.kern.Verwaltung
+
+/** Ton einer Marke oder Verlaufszeile. */
+enum class Ton { GRUEN, ROT, BLAU, GELB, GRAU }
+
+/** Ein Absatz eines Rechtstexts: Ueberschrift, Aufzaehlung oder Text. */
+sealed interface MdBlock {
+    data class Ueberschrift(val ebene: Int, val text: String) : MdBlock
+
+    data class Liste(val punkte: List<String>) : MdBlock
+
+    data class Absatz(val zeilen: List<String>) : MdBlock
+}
+
+/** Eine Zeile der Staffel, wie sie im Formular steht: Monate 1 bis 12, der Anteil als Text. */
+data class StaffelEingabe(val von: Int, val bis: Int, val anteil: String)
+
+object MitgliederLogik {
+    const val ZU_ERLEDIGEN = "Zu erledigen"
+
+    // ---- Datum --------------------------------------------------------------------
+
+    /** "2026-12-20" (auch mit Uhrzeit) -> "20.12.2026"; leer bleibt leer. */
+    fun datum(iso: String?): String {
+        if (iso == null || iso.length < 10) return iso ?: ""
+        val (j, m, t) = iso.take(10).split("-").takeIf { it.size == 3 } ?: return iso
+        return "$t.$m.$j"
+    }
+
+    /** Der naechste 01.01. nach dem Berliner Tag `heute`: "01.01.2027". */
+    fun naechsterErster(heute: String): String = "01.01.${(heute.take(4).toIntOrNull() ?: 0) + 1}"
+
+    /** Die Mitgliedschaft ist vorbei (wie in schluesselStand und beitragsgemeinschaft_bilden). */
+    fun beendet(m: AkteMitgliedschaft, heute: String): Boolean = m.ende.let { it != null && it < heute }
+
+    // ---- Zu erledigen und Schluessel ---------------------------------------------
+
+    /** Was zu tun ist: "Pfand zurückzahlen" oder "Schlüssel zurückfordern". */
+    fun hinweisTitel(h: PfandHinweis): String =
+        if (h.art == "zurueckzahlen") "Pfand zurückzahlen" else "Schlüssel zurückfordern"
+
+    /** Unterzeile einer Zeile von "Zu erledigen": "Pfand zurückzahlen · 50,00 €" */
+    fun hinweisZeile(h: PfandHinweis): String =
+        if (h.art == "zurueckzahlen") "Pfand zurückzahlen · ${Geld.formatCents(h.betragCent ?: 0)}" else "Schlüssel zurückfordern"
+
+    fun seit(iso: String?): String = "seit ${datum(iso)}"
+
+    /** Marke in "Alle Mitglieder" (wie AntragsAkte im Web); laufende Mitglieder ohne Marke. */
+    fun personStand(stand: String?): Pair<String, Ton>? = when (stand) {
+        "kuenftig" -> "Eintritt folgt" to Ton.BLAU
+        "ausgetreten" -> "ausgetreten" to Ton.GRAU
+        "ohne_mitgliedschaft" -> "ohne Mitgliedschaft" to Ton.GRAU
+        else -> null
+    }
+
+    /** Die Rueckfrage vor dem Abhaken, auf der Seite wie in der Liste "Zu erledigen". */
+    fun abhakenText(hinweis: String): String = "$hinweis: Bitte erst abhaken, wenn das erledigt ist."
+
+    /** Der Satz im Blatt "Schlüssel ausgeben". */
+    fun pfandSatz(stand: SchluesselStand, pfandCent: Int, ohneForderung: Boolean): String = when {
+        stand.pfandLiegtVor -> "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung."
+        pfandCent <= 0 -> "Zurzeit verlangt der Verein kein Pfand."
+        ohneForderung -> "Es entsteht keine Forderung."
+        else -> "Der Verein fordert ${Geld.formatCents(pfandCent)} Schlüsselpfand, fällig heute."
+    }
+
+    /** Nur wenn wirklich eine Forderung entstuende, gibt es den Schalter "Pfand schon vor der App bezahlt". */
+    fun pfandSchalter(stand: SchluesselStand, pfandCent: Int): Boolean = !stand.pfandLiegtVor && pfandCent > 0
+
+    // ---- Beitrag ------------------------------------------------------------------
+
+    /** Die Zuordnung, die heute gilt; sonst die letzte (etwa ab dem naechsten Jahr). */
+    fun aktuelleZuordnung(zuordnungen: List<Beitragszuordnung>, heute: String): Beitragszuordnung? =
+        zuordnungen.lastOrNull { z -> (z.gueltigAb ?: "") <= heute && z.gueltigBis.let { it == null || it >= heute } }
+            ?: zuordnungen.lastOrNull()
+
+    /** "Einzel · 120,00 € im Jahr 2026" bzw. mit Anteil "60,00 € im Jahr 2026 (50 %)". */
+    fun beitragText(z: Beitragszuordnung): String {
+        val betrag = Geld.formatCents(z.betragCent ?: z.preisCent ?: 0)
+        val anteil = z.anteilProzent?.takeIf { it in 0..99 }?.let { " ($it %)" } ?: ""
+        return "$betrag im Jahr ${z.jahr ?: ""}$anteil".trim()
+    }
+
+    /** Fuer die Beitragsgemeinschaft nur aktive Arten fuer Paare. */
+    fun paarArten(arten: List<Beitragsart>): List<Beitragsart> = arten.filter { it.aktiv == true && it.gemeinschaft == "paar" }
+
+    fun gemeinschaftSatz(korrektur: Boolean, heute: String): String = if (korrektur) {
+        "Die Beitragsart gilt für beide schon in diesem Jahr, der Beitrag dieses Jahres wird neu berechnet. " +
+            "Beide brauchen dafür schon eine Beitragsart."
+    } else {
+        "Der Beitrag wechselt für beide zum ${naechsterErster(heute)}. " +
+            "Wer noch keine Beitragsart hat, bekommt sie ab dem Beginn der Mitgliedschaft."
+    }
+
+    const val AUFLOESEN_TEXT = "Ab dem nächsten 01.01. zahlen beide wieder einzeln. Beide bekommen eine Nachricht."
+
+    // ---- Forderungen --------------------------------------------------------------
+
+    fun standText(stand: String): String = Veranstaltungen.forderungsstand[stand] ?: stand
+
+    /** FORDERUNGSSTAND: die Farbe der Marke. */
+    fun standTon(stand: String): Ton = when (stand) {
+        "offen" -> Ton.GELB
+        "angekuendigt", "im_einzug" -> Ton.BLAU
+        "bezahlt" -> Ton.GRUEN
+        "ruecklaeufer", "zur_klaerung" -> Ton.ROT
+        else -> Ton.GRAU
+    }
+
+    /** Der Knopf im Detail - nur bei zahlung_zuruecknehmbar. */
+    fun zuruecknehmenKnopf(stand: String): String = if (stand == "erlassen") "Erlass zurücknehmen" else "Zahlung zurücknehmen"
+
+    fun zurueckgenommenMeldung(stand: String): String = if (stand == "erlassen") "Erlass zurückgenommen." else "Zahlung zurückgenommen."
+
+    const val GRUND_HOECHSTENS = 500
+
+    private val lastschriftstand = mapOf(
+        "geplant" to ("Angekündigt" to Ton.GELB), "eingereicht" to ("Eingereicht" to Ton.BLAU),
+        "eingezogen" to ("Eingezogen" to Ton.GRUEN), "zurueckgegeben" to ("Zurückgegeben" to Ton.ROT),
+        "verworfen" to ("Entfallen" to Ton.GRAU),
+    )
+    private val zahlungsweg = mapOf("lastschrift" to "Lastschrift", "ueberweisung" to "Überweisung", "bar" to "Bar", "erlass" to "Erlass")
+    private val rueckgabefolge = mapOf(
+        "erneut" to "Erneut einziehen", "bezahlt" to "Anders bezahlt", "storniert" to "Storniert", "melden" to "Zur Klärung",
+    )
+
+    /** Ein Eintrag aus forderung_akte als Zeile im Verlauf (wie verlaufZeile im Web). */
+    fun verlaufZeile(v: ForderungVerlaufEintrag): Triple<String, String, Ton> {
+        val wann = datum(v.datum ?: v.zeit)
+        fun teile(vararg t: String?) = t.filterNot { it.isNullOrBlank() }.joinToString(" · ")
+        return when (v.art) {
+            "angelegt" -> Triple("Angelegt", datum(v.zeit), Ton.GRUEN)
+            "lastschrift" -> {
+                val (wort, ton) = lastschriftstand[v.stand] ?: ((v.stand ?: "") to Ton.GRAU)
+                Triple(
+                    "Lastschrift · $wort",
+                    teile(v.einzugstag?.let { "Abbuchung ${datum(it)}" }, if (v.gilt == false) "nicht mehr dabei" else null),
+                    if (ton == Ton.GRUEN || ton == Ton.ROT) ton else Ton.GRAU,
+                )
+            }
+            "zahlung" -> {
+                val zurueck = (v.betragCent ?: 0) < 0
+                if (v.weg == "erlass") {
+                    Triple(if (zurueck) "Erlass zurückgenommen" else "Erlassen", teile(wann, v.notiz), Ton.GRAU)
+                } else {
+                    Triple(
+                        if (zurueck) "Zahlung zurückgenommen" else "Bezahlt",
+                        teile("${zahlungsweg[v.weg] ?: v.weg ?: ""}, $wann", v.notiz, v.gebuchtVon?.let { "von $it" }),
+                        if (zurueck) Ton.ROT else Ton.GRUEN,
+                    )
+                }
+            }
+            "rueckgabe" -> Triple(
+                "Zurückgegeben",
+                teile(
+                    wann, v.grund,
+                    v.folge?.let { "Folge: ${rueckgabefolge[it] ?: it}" },
+                    v.aufloesung?.let { "geklärt: ${rueckgabefolge[it] ?: it}" },
+                    v.bankgebuehrCent?.takeIf { it != 0 }?.let { "Bankgebühr ${Geld.formatCents(it)}" },
+                ),
+                Ton.ROT,
+            )
+            "storniert" -> Triple("Storniert", teile(datum(v.zeit), v.grund), Ton.GRAU)
+            else -> Triple(v.art, datum(v.zeit), Ton.GRAU)
+        }
+    }
+
+    // ---- Mandat -------------------------------------------------------------------
+
+    fun mandatTon(stand: String): Ton = when (stand) {
+        "aktiv" -> Ton.GRUEN
+        "gesperrt" -> Ton.ROT
+        else -> Ton.GRAU
+    }
+
+    // ---- Beitragsarten und Staffel ------------------------------------------------
+
+    /** "120,00 € im Jahr" */
+    fun jahrespreis(a: Beitragsart): String = "${Geld.formatCents(a.preisCent ?: 0)} im Jahr"
+
+    const val STAFFEL_SATZ = "Wer im Laufe des Jahres eintritt, zahlt im ersten Jahr nur diesen Anteil, gerundet auf volle Euro. " +
+        "Monate ohne Zeile zahlen den vollen Beitrag."
+
+    fun staffelEingaben(zeilen: List<StaffelZeile>): List<StaffelEingabe> =
+        zeilen.map { StaffelEingabe(it.monatVon, it.monatBis, zahl(it.anteilProzent)) }
+
+    private fun zahl(x: Double): String = if (x == Math.floor(x)) x.toLong().toString() else x.toString().replace('.', ',')
+
+    /** Die Eingaben als Staffel; ein Anteil, der keine Zahl ist, wird zu -1 und faellt in staffelFehler auf. */
+    fun staffel(eingaben: List<StaffelEingabe>): List<StaffelZeile> = eingaben.map {
+        StaffelZeile(it.von, it.bis, it.anteil.trim().replace(',', '.').toDoubleOrNull() ?: -1.0)
+    }
+
+    /** staffelFehler aus dem Kern, vor dem Speichern. */
+    fun staffelPruefen(eingaben: List<StaffelEingabe>): String? = Verwaltung.staffelFehler(staffel(eingaben))
+
+    /** Eine neue Zeile beginnt nach der letzten, bis Dezember. */
+    fun neueZeile(eingaben: List<StaffelEingabe>): StaffelEingabe {
+        val ab = ((eingaben.maxOfOrNull { it.bis } ?: 6) + 1).coerceAtMost(12)
+        return StaffelEingabe(ab, 12, "")
+    }
+
+    // ---- Rechtstexte --------------------------------------------------------------
+
+    /** "Fassung 2 · gültig ab 01.10.2026" */
+    fun fassungText(f: RechtstextFassung): String =
+        listOfNotNull("Fassung ${f.fassung}", f.gueltigAb?.let { "gültig ab ${datum(it)}" }).joinToString(" · ")
+
+    const val FASSUNG_SATZ = "Der neue Text gilt sofort. Zustimmen muss ihm, wer das Onboarding noch vor sich hat. " +
+        "Wer es abgeschlossen hat, wird nicht neu gefragt."
+
+    const val MD_HILFE = "Überschriften mit ##, Aufzählungen mit -, fett mit **Sternchen**."
+
+    const val TITEL_HOECHSTENS = 200
+
+    /**
+     * Ein schmaler Markdown-Leser wie MarkdownText im Web (Rechtstext.tsx):
+     * Ueberschriften (#, ##, ###), Aufzaehlungen (- oder *) und Absaetze, die
+     * Bloecke durch Leerzeilen getrennt.
+     */
+    fun markdown(md: String): List<MdBlock> = md.replace("\r\n", "\n").split(Regex("\n{2,}")).map { it.trim() }.filter { it.isNotEmpty() }
+        .map { block ->
+            val kopf = Regex("^(#{1,6})\\s").find(block)
+            val zeilen = block.split("\n")
+            when {
+                kopf != null -> MdBlock.Ueberschrift(kopf.groupValues[1].length, block.replace(Regex("^#+\\s*"), ""))
+                zeilen.all { Regex("^[-*]\\s").containsMatchIn(it) } -> MdBlock.Liste(zeilen.map { it.replace(Regex("^[-*]\\s+"), "") })
+                else -> MdBlock.Absatz(zeilen)
+            }
+        }
+
+    /** **fett** im Fliesstext: die Teile mit der Angabe, ob fett. */
+    fun fett(text: String): List<Pair<String, Boolean>> {
+        val teile = mutableListOf<Pair<String, Boolean>>()
+        var rest = 0
+        for (m in Regex("\\*\\*[^*]+\\*\\*").findAll(text)) {
+            if (m.range.first > rest) teile += text.substring(rest, m.range.first) to false
+            teile += m.value.removeSurrounding("**") to true
+            rest = m.range.last + 1
+        }
+        if (rest < text.length) teile += text.substring(rest) to false
+        return teile
+    }
+}

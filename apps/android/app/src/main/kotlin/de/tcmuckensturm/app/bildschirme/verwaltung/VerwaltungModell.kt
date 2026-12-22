@@ -28,6 +28,15 @@ import kotlinx.coroutines.launch
 enum class VerwaltungAnsicht(val label: String) {
     PLAETZE("Plätze"),
     SERIEN("Serien"),
+
+    /** Nur mit vollen Rechten (TCM-134). */
+    MITGLIEDER("Mitglieder"),
+    ;
+
+    companion object {
+        /** Die Segmente, die jemand sieht: "Mitglieder" nur mit vollen Rechten. */
+        fun fuer(volleRechte: Boolean): List<VerwaltungAnsicht> = if (volleRechte) entries else listOf(PLAETZE, SERIEN)
+    }
 }
 
 sealed interface VerwaltungBlatt {

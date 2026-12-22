@@ -1,0 +1,302 @@
+/*
+ * Verwaltung Mitglieder & Verein (TCM-134): die Modelle der Seiten
+ *
+ * Jede Seite laedt einmal und beim Wiedererscheinen still nach (etwa nach
+ * dem Detail einer Forderung). Klappt ein Schreiben, steht die Meldung oben
+ * auf der Seite und sie laedt neu; scheitert es im Blatt, bleibt das Blatt
+ * offen und zeigt den Satz der Datenbank (translateDbError). Aktionen nach
+ * einer Rueckfrage zeigen auch den Fehler oben auf der Seite.
+ */
+
+package de.tcmuckensturm.app.bildschirme.verwaltung
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
+import de.tcmuckensturm.app.daten.Beitragsart
+import de.tcmuckensturm.app.daten.Meldung
+import de.tcmuckensturm.app.daten.MitgliedStand
+import de.tcmuckensturm.app.daten.MitgliederQuelle
+import de.tcmuckensturm.app.daten.PersonZeile
+import de.tcmuckensturm.app.daten.PfandHinweis
+import de.tcmuckensturm.app.daten.Schreibergebnis
+import de.tcmuckensturm.kern.AkteMitgliedschaft
+import de.tcmuckensturm.kern.ForderungAkte
+import de.tcmuckensturm.kern.RechtstextFassung
+import de.tcmuckensturm.kern.RechtstextGruppe
+import de.tcmuckensturm.kern.SchluesselStand
+import de.tcmuckensturm.kern.Verwaltung
+import de.tcmuckensturm.kern.Zeit
+import java.time.Instant
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Eine Seite, die etwas laedt und nach jedem Schreiben neu laedt.
+ * @param bereich wo Laden und Aktionen laufen; ohne Angabe der viewModelScope.
+ */
+abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel() {
+    protected val scope: CoroutineScope get() = bereich ?: viewModelScope
+
+    var stand by mutableStateOf<T?>(null)
+        private set
+    var laedt by mutableStateOf(true)
+        private set
+
+    /** Ziehen zum Aktualisieren oder "Noch einmal" laeuft. */
+    var aktualisiert by mutableStateOf(false)
+        private set
+    var fehler by mutableStateOf<String?>(null)
+        private set
+
+    /** Ergebnis der letzten Aktion, oben auf der Seite. */
+    var meldung by mutableStateOf<Hinweis?>(null)
+
+    /** Eine Aktion nach Rueckfrage laeuft. */
+    var arbeitet by mutableStateOf(false)
+        private set
+
+    protected abstract suspend fun holen(): T
+
+    suspend fun laden(nachladen: Boolean = false) {
+        if (nachladen) aktualisiert = true
+        try {
+            stand = holen()
+            fehler = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            fehler = Meldung.aus(e).text
+        }
+        laedt = false
+        aktualisiert = false
+    }
+
+    /** Beim Erscheinen der Seite: das erste Mal mit Ladekreis, danach still. */
+    fun erscheinen() {
+        scope.launch { laden() }
+    }
+
+    fun vonHand() {
+        scope.launch { laden(nachladen = true) }
+    }
+
+    /**
+     * Ein Schreiben aus einem Blatt: Klappt es, steht `erfolg` oben und die
+     * Seite laedt neu (im Modell, das Blatt geht ja zu); sonst kommt der Satz
+     * der Datenbank zurueck und das Blatt bleibt offen.
+     */
+    protected suspend fun schreibe(erfolg: String, aufruf: suspend () -> Schreibergebnis<Unit>): String? =
+        when (val e = aufruf()) {
+            is Schreibergebnis.Ok -> {
+                meldung = Hinweis(true, erfolg)
+                scope.launch { laden() }
+                null
+            }
+            is Schreibergebnis.Fehler -> e.meldung
+        }
+
+    /** Eine Aktion nach einer Rueckfrage: Erfolg und Fehler stehen oben auf der Seite. */
+    protected fun aktion(erfolg: String, aufruf: suspend () -> Schreibergebnis<Unit>) {
+        if (arbeitet) return
+        arbeitet = true
+        scope.launch {
+            try {
+                when (val e = aufruf()) {
+                    is Schreibergebnis.Ok -> {
+                        meldung = Hinweis(true, erfolg)
+                        laden()
+                    }
+                    is Schreibergebnis.Fehler -> meldung = Hinweis(false, e.meldung)
+                }
+            } finally {
+                arbeitet = false
+            }
+        }
+    }
+}
+
+// ---- Einstieg: Zu erledigen -------------------------------------------------------
+
+/** Das Segment "Mitglieder": die offenen Hinweise zum Schluesselpfand. */
+class MitgliederStartModell(
+    val quelle: MitgliederQuelle,
+    bereich: CoroutineScope? = null,
+) : SeitenModell<List<PfandHinweis>>(bereich) {
+    override suspend fun holen() = quelle.hinweise()
+
+    fun abhaken(h: PfandHinweis) = aktion("Hinweis abgehakt.") { quelle.pfandErledigen(h.mitgliedschaftId) }
+}
+
+// ---- Alle Mitglieder --------------------------------------------------------------
+
+/**
+ * Suche ueber personen_uebersicht: verzoegert, und nur die Antwort auf die
+ * neueste Eingabe zaehlt. Ohne Suchtext nur Mitglieder, mit Suchtext alle,
+ * denn Hinweise betreffen auch Ausgetretene.
+ */
+class MitgliederSucheModell(
+    val quelle: MitgliederQuelle,
+    private val bereich: CoroutineScope? = null,
+    private val warten: Long = 300,
+) : ViewModel() {
+    private val scope: CoroutineScope get() = bereich ?: viewModelScope
+
+    var suche by mutableStateOf("")
+        private set
+    var personen by mutableStateOf<List<PersonZeile>?>(null)
+        private set
+    var fehler by mutableStateOf<String?>(null)
+        private set
+    var sucht by mutableStateOf(false)
+        private set
+
+    private var lauf: Job? = null
+    private var nummer = 0
+
+    fun erscheinen() = starten(sofort = true)
+
+    fun suchen(text: String) {
+        if (text == suche) return
+        suche = text
+        starten(sofort = false)
+    }
+
+    fun vonHand() = starten(sofort = true)
+
+    private fun starten(sofort: Boolean) {
+        lauf?.cancel()
+        val nr = ++nummer
+        val text = suche
+        sucht = true
+        lauf = scope.launch {
+            if (!sofort) delay(warten)
+            try {
+                val r = quelle.personen(text, auchAusgetretene = true)
+                if (nr == nummer) {
+                    personen = r
+                    fehler = null
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (nr == nummer) fehler = Meldung.aus(e).text
+            }
+            if (nr == nummer) sucht = false
+        }
+    }
+}
+
+// ---- Ein Mitglied -----------------------------------------------------------------
+
+class MitgliedModell(
+    val quelle: MitgliederQuelle,
+    val personId: String,
+    private val uhr: () -> Instant = Instant::now,
+    bereich: CoroutineScope? = null,
+) : SeitenModell<MitgliedStand>(bereich) {
+    override suspend fun holen() = quelle.mitglied(personId)
+
+    /** Der Berliner Tag von heute, "2026-12-22". */
+    val heute: String get() = Zeit.berlinDay(uhr())
+
+    /** Die juengste Mitgliedschaft (mitgliedschaften[0]). */
+    val mitgliedschaft: AkteMitgliedschaft? get() = stand?.akte?.mitgliedschaften?.firstOrNull()
+
+    val schluessel: SchluesselStand? get() = mitgliedschaft?.let { Verwaltung.schluesselStand(it, heute) }
+
+    private fun mid() = mitgliedschaft?.id ?: ""
+
+    suspend fun ausgeben(ohneForderung: Boolean): String? =
+        schreibe("Schlüssel ausgegeben.") { quelle.schluesselSetzen(mid(), schluessel = true, ohneForderung = ohneForderung) }
+
+    fun zuruecknehmen() = aktion("Schlüssel zurückgenommen.") { quelle.schluesselSetzen(mid(), schluessel = false, ohneForderung = false) }
+
+    fun abhaken() = aktion("Hinweis abgehakt.") { quelle.pfandErledigen(mid()) }
+
+    /** Die Partnerwahl: nur Mitglieder, ohne die Person selbst. */
+    suspend fun partnerSuchen(text: String): List<PersonZeile> =
+        quelle.personen(text, auchAusgetretene = false).filter { it.id != personId }
+
+    /** Beitragsarten fuer die Gemeinschaft (aktiv, fuer Paare). */
+    suspend fun paarArten(): List<Beitragsart> = MitgliederLogik.paarArten(quelle.beitragsarten(heute.take(4).toInt()))
+
+    /**
+     * Gemeinschaft mit der juengsten Mitgliedschaft des Partners aus dessen
+     * person_akte. Ohne `korrektur` wechselt der Beitrag zum naechsten 01.01.
+     */
+    suspend fun bilden(partner: PersonZeile, beitragsartId: String, korrektur: Boolean): String? {
+        val b = try {
+            quelle.akte(partner.id).mitgliedschaften.firstOrNull()?.id
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return Meldung.aus(e).text
+        } ?: return "${partner.name} hat keine Mitgliedschaft."
+        return schreibe("Beitragsgemeinschaft gebildet.") { quelle.gemeinschaftBilden(mid(), b, beitragsartId, korrektur) }
+    }
+
+    fun aufloesen() {
+        val id = mitgliedschaft?.beitragsgemeinschaftId ?: return
+        aktion("Beitragsgemeinschaft aufgelöst.") { quelle.gemeinschaftAufloesen(id) }
+    }
+
+    fun entsperren(mandatId: String) = aktion("Sperre aufgehoben.") { quelle.mandatEntsperren(mandatId) }
+}
+
+// ---- Eine Forderung ---------------------------------------------------------------
+
+class ForderungModell(
+    val quelle: MitgliederQuelle,
+    val forderungId: String,
+    bereich: CoroutineScope? = null,
+) : SeitenModell<ForderungAkte>(bereich) {
+    override suspend fun holen() = quelle.forderung(forderungId)
+
+    suspend fun zuruecknehmen(grund: String): String? {
+        val stand = stand?.zeile?.stand ?: ""
+        return schreibe(MitgliederLogik.zurueckgenommenMeldung(stand)) { quelle.zahlungZuruecknehmen(forderungId, grund) }
+    }
+}
+
+// ---- Beitragsarten ----------------------------------------------------------------
+
+class BeitragsartenModell(
+    val quelle: MitgliederQuelle,
+    private val uhr: () -> Instant = Instant::now,
+    bereich: CoroutineScope? = null,
+) : SeitenModell<List<Beitragsart>>(bereich) {
+    /** Die aktiven Arten mit dem Preis dieses Jahres. */
+    override suspend fun holen() = quelle.beitragsarten(Zeit.jahr(uhr())).filter { it.aktiv == true }
+
+    /** Erst staffelFehler, dann die Datenbank. */
+    suspend fun staffelSpeichern(art: Beitragsart, eingaben: List<StaffelEingabe>): String? {
+        MitgliederLogik.staffelPruefen(eingaben)?.let { return it }
+        return schreibe("Anteil im Eintrittsjahr gespeichert.") { quelle.staffelSetzen(art.id, MitgliederLogik.staffel(eingaben)) }
+    }
+}
+
+// ---- Rechtstexte ------------------------------------------------------------------
+
+class RechtstexteModell(
+    val quelle: MitgliederQuelle,
+    bereich: CoroutineScope? = null,
+) : SeitenModell<List<RechtstextGruppe>>(bereich) {
+    override suspend fun holen() = Verwaltung.rechtstextGruppen(quelle.rechtstexte())
+
+    /** Eine Fassung, wo auch immer sie steht (zum Lesen). */
+    fun fassung(id: String): RechtstextFassung? =
+        stand.orEmpty().flatMap { listOfNotNull(it.aktiv) + it.fruehere }.firstOrNull { it.id == id }
+
+    suspend fun anlegen(code: String, titel: String, text: String, giltFuer: String): String? =
+        schreibe("Die neue Fassung gilt jetzt.") { quelle.rechtstextAnlegen(code, titel, text, giltFuer) }
+
+    suspend fun aendern(id: String, titel: String, text: String): String? =
+        schreibe("Text gespeichert.") { quelle.rechtstextAendern(id, titel, text) }
+}
