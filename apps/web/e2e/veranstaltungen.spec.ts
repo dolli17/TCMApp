@@ -262,11 +262,13 @@ test.describe("Veranstaltungen für Mitglieder", () => {
         p_veranstaltung: id!, p_person: PERSON_ID.clara,
       });
       expect(ersterFehler).toBeNull();
-      const mitglied = await alsKonto(NUTZER.mitglied);
-      const { data: zweiter } = await mitglied.rpc("veranstaltung_anmelden", { p_veranstaltung: id!, p_begleitpersonen: 0 });
-      expect(zweiter).toBe("wartend");
-
       await anmelden(page, NUTZER.mitglied);
+      await page.goto(`/verein/veranstaltungen/${id}`);
+      const eckdaten = page.getByRole("region", { name: "Eckdaten" });
+      await expect(eckdaten).not.toContainText("zahlt trotzdem");
+      await expect(page.locator(".gebuehr-hinweis")).toContainText("nur, wenn du nachrückst");
+      await page.getByRole("button", { name: "Auf die Warteliste" }).click();
+      await expect(page.locator(".event-mein.wartet")).toBeVisible();
       await page.goto("/");
       const kachel = page.locator(".event-kachel", { hasText: titel });
       await expect(kachel.locator(".dabei-marke")).toHaveText("Warteliste");
@@ -274,7 +276,7 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await page.goto(`/verein/veranstaltungen/${id}`);
       await expect(page.locator(".event-mein.wartet")).toContainText("Platz 1 von 1 auf der Warteliste");
       await expect(page.locator(".event-mein .betrag")).toHaveCount(0);
-      await expect(page.getByRole("region", { name: "Eckdaten" })).toContainText("nur, wenn du nachrückst");
+      await expect(eckdaten).toContainText("nur, wenn du nachrückst");
       await expect(page.locator(".veranstaltung-mitglied .vereinsbild img")).toBeVisible();
 
       // Inzwischen wird Claras Platz frei. Beim Zurückkehren zur Detailseite
@@ -285,7 +287,8 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       const zusage = page.locator(".event-mein.angemeldet");
       await expect(zusage).toContainText("Du bist angemeldet");
       await expect(zusage.locator(".betrag")).toContainText("12,50");
-      await expect(page.getByRole("region", { name: "Eckdaten" })).not.toContainText("nur, wenn du nachrückst");
+      await expect(eckdaten).not.toContainText("nur, wenn du nachrückst");
+      await expect(eckdaten).toContainText("zahlt trotzdem");
     } finally {
       await admin.rpc("veranstaltung_absagen", { p_id: id! });
     }

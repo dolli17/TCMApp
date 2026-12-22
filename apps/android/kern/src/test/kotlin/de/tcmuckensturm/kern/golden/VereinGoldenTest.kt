@@ -140,7 +140,7 @@ class VereinGoldenTest {
 
     @TestFactory
     fun eventGebuehrHinweis() = Golden.pruefen("eventGebuehrHinweis") { input ->
-        text(Veranstaltungen.eventGebuehrHinweis(event(input)))
+        text(Veranstaltungen.eventGebuehrHinweis(event(input), input.zahl("begleitpersonen")))
     }
 
     @TestFactory

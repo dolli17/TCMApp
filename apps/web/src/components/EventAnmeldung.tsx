@@ -74,7 +74,7 @@ export function EventAnmeldung({
     });
   }
 
-  const gebuehr = eventGebuehrHinweis(e);
+  const gebuehr = eventGebuehrHinweis(e, begleitung);
   const hinweis = meldung && (
     <Rueckmeldung meldung={meldung} />
   );

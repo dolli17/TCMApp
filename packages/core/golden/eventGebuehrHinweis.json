@@ -22,7 +22,8 @@
         "mein_stand": null,
         "meine_begleitpersonen": null,
         "meine_bemerkung": null
-      }
+      },
+      "begleitpersonen": 0
     },
     "output": "18,00 € pro Person – auch für jede Begleitperson. Die Gebühr wird nach dem Anmeldeschluss am 30.10. fällig und per Lastschrift eingezogen. Bis dahin kannst du dich kostenlos abmelden, danach bleibt die Gebühr."
   },
@@ -49,8 +50,65 @@
         "mein_stand": null,
         "meine_begleitpersonen": null,
         "meine_bemerkung": null
-      }
+      },
+      "begleitpersonen": 0
     },
     "output": null
+  },
+  {
+    "name": "zu zweit nur auf die Warteliste",
+    "input": {
+      "e": {
+        "id": "fest",
+        "art": "fest",
+        "titel": "Saisonabschlussfest",
+        "beschreibung": null,
+        "ort": "Clubhaus",
+        "stand": "veroeffentlicht",
+        "beginn": "2026-11-06T18:00:00.000Z",
+        "ende": "2026-11-06T22:30:00.000Z",
+        "mit_anmeldung": true,
+        "anmeldeschluss": "2026-10-30T22:59:00.000Z",
+        "plaetze": 80,
+        "begleitpersonen_erlaubt": true,
+        "gebuehr_cent": 1800,
+        "stunden": null,
+        "personen": 79,
+        "warteliste": 0,
+        "mein_stand": null,
+        "meine_begleitpersonen": null,
+        "meine_bemerkung": null
+      },
+      "begleitpersonen": 1
+    },
+    "output": "18,00 € pro Person – auch für jede Begleitperson. Du zahlst nur, wenn du nachrückst. Die Gebühr wird nach dem Anmeldeschluss am 30.10. fällig und per Lastschrift eingezogen. Bis dahin kannst du dich kostenlos abmelden, danach bleibt die Gebühr."
+  },
+  {
+    "name": "letzter Platz schon zugesagt",
+    "input": {
+      "e": {
+        "id": "fest",
+        "art": "fest",
+        "titel": "Saisonabschlussfest",
+        "beschreibung": null,
+        "ort": "Clubhaus",
+        "stand": "veroeffentlicht",
+        "beginn": "2026-11-06T18:00:00.000Z",
+        "ende": "2026-11-06T22:30:00.000Z",
+        "mit_anmeldung": true,
+        "anmeldeschluss": "2026-10-30T22:59:00.000Z",
+        "plaetze": 80,
+        "begleitpersonen_erlaubt": true,
+        "gebuehr_cent": 1800,
+        "stunden": null,
+        "personen": 80,
+        "warteliste": 0,
+        "mein_stand": "angemeldet",
+        "meine_begleitpersonen": null,
+        "meine_bemerkung": null
+      },
+      "begleitpersonen": 0
+    },
+    "output": "18,00 € pro Person – auch für jede Begleitperson. Die Gebühr wird nach dem Anmeldeschluss am 30.10. fällig und per Lastschrift eingezogen. Bis dahin kannst du dich kostenlos abmelden, danach bleibt die Gebühr."
   }
 ]

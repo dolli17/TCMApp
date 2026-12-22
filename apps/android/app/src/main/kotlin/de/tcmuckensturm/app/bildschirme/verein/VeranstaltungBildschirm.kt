@@ -655,7 +655,7 @@ private fun Eckdaten(e: MitgliedEvent, modifier: Modifier) {
             Eckzeile(
                 Symbol.sanduhr,
                 "Anmeldeschluss ${VereinLogik.tagLang(Veranstaltungen.eventSchluss(e))}",
-                if ((e.gebuehrCent ?: 0) != 0 && e.meinStand != "wartend") "Wer sich danach abmeldet, zahlt trotzdem." else null,
+                if ((e.gebuehrCent ?: 0) != 0 && e.meinStand == "angemeldet") "Wer sich danach abmeldet, zahlt trotzdem." else null,
             )
             if (!abgesagt) {
                 Trennlinie(38.dp)
@@ -898,7 +898,7 @@ fun AnmeldeBlattInhalt(
                             color = f.ink,
                         )
                     }
-                    Veranstaltungen.eventGebuehrHinweis(e)?.let { Text(it, style = Entwurf.footnote, color = f.ink2) }
+                    Veranstaltungen.eventGebuehrHinweis(e, begleitung)?.let { Text(it, style = Entwurf.footnote, color = f.ink2) }
                 }
             } else if (arbeitsdienst && h != null && h > 0) {
                 Row(

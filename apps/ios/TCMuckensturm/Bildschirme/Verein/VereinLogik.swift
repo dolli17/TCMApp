@@ -200,7 +200,7 @@ enum VereinLogik {
     }
 
     static func preisHinweis(_ e: MitgliedEvent) -> String {
-        if e.meinStand == "wartend" { return "Du zahlst nur, wenn du nachrückst. Die Gebühr wird nach dem Anmeldeschluss fällig." }
+        if Veranstaltungen.eventPreisNurBeiZusage(e) { return "Du zahlst nur, wenn du nachrückst. Die Gebühr wird nach dem Anmeldeschluss fällig." }
         return (e.begleitpersonenErlaubt == true ? "Auch für Begleitpersonen. " : "")
             + "Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen."
     }

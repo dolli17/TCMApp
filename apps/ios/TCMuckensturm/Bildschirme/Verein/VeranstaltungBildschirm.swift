@@ -479,7 +479,7 @@ private struct Eckdaten: View {
                 trenner
                 zeile(
                     "hourglass", "Anmeldeschluss \(VereinLogik.tagLang(Veranstaltungen.eventSchluss(e)))",
-                    zusatz: (e.gebuehrCent ?? 0) != 0 && e.meinStand != "wartend" ? "Wer sich danach abmeldet, zahlt trotzdem." : nil
+                    zusatz: (e.gebuehrCent ?? 0) != 0 && e.meinStand == "angemeldet" ? "Wer sich danach abmeldet, zahlt trotzdem." : nil
                 )
                 if !abgesagt {
                     trenner
@@ -667,7 +667,7 @@ struct AnmeldeKarte: View {
                                 Text(summe).font(.system(size: 17, weight: .bold)).monospacedDigit()
                             }
                             .foregroundStyle(Farbe.ink)
-                            if let hinweis = Veranstaltungen.eventGebuehrHinweis(e) {
+                            if let hinweis = Veranstaltungen.eventGebuehrHinweis(e, begleitpersonen: begleitung) {
                                 Text(hinweis).font(.footnote).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
                             }
                         }

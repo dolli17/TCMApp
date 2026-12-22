@@ -241,17 +241,24 @@ export function eventAbmeldenKnopf(e: MitgliedEvent, now: Date): string {
     : `Abmelden (bis ${eventTagKurz(eventSchluss(e))} kostenlos)`;
 }
 
+/** Vor dem Anmelden zählt die ganze Gruppe. Eine Zusage gilt auch bei vollem Haus. */
+export function eventPreisNurBeiZusage(e: MitgliedEvent, begleitpersonen = 0): boolean {
+  return e.mein_stand === "wartend"
+    || (e.mein_stand !== "angemeldet" && e.mit_anmeldung === true && eventNurWarteliste(e, begleitpersonen));
+}
+
 /**
  * Der Hinweis zur Gebuehr vor dem Anmelden. Die Gebuehr wird nach dem
  * Anmeldeschluss faellig (Lauf private.veranstaltungsgebuehren_erzeugen); bis
  * dahin ist Abmelden kostenlos, danach bleibt die Gebuehr.
  */
-export function eventGebuehrHinweis(e: MitgliedEvent): string | null {
+export function eventGebuehrHinweis(e: MitgliedEvent, begleitpersonen = 0): string | null {
   if (!e.gebuehr_cent) return null;
   const preis = formatCents(e.gebuehr_cent);
   const begleit = e.begleitpersonen_erlaubt ? " – auch für jede Begleitperson" : "";
   const schluss = eventTagKurz(eventSchluss(e));
-  return `${preis} pro Person${begleit}. Die Gebühr wird nach dem Anmeldeschluss am ${schluss} fällig `
+  const vorbehalt = eventPreisNurBeiZusage(e, begleitpersonen) ? "Du zahlst nur, wenn du nachrückst. " : "";
+  return `${preis} pro Person${begleit}. ${vorbehalt}Die Gebühr wird nach dem Anmeldeschluss am ${schluss} fällig `
     + "und per Lastschrift eingezogen. Bis dahin kannst du dich kostenlos abmelden, danach bleibt die Gebühr.";
 }
 

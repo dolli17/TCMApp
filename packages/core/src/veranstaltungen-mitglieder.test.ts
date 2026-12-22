@@ -163,6 +163,14 @@ describe("Detail", () => {
     expect(eventAbmeldenKnopf({ ...angemeldet, mein_stand: "wartend" }, nachSchluss)).toBe("Abmelden");
   });
 
+  it("erklärt den Preis bei einer Warteliste auch dann, wenn erst die Begleitung nicht mehr passt", () => {
+    const fastVoll = { ...fest, personen: 79 };
+    expect(eventGebuehrHinweis(fastVoll, 1)).toContain("nur, wenn du nachrückst");
+    expect(eventGebuehrHinweis(fastVoll, 0)).not.toContain("nachrückst");
+    expect(eventGebuehrHinweis({ ...fest, mein_stand: "wartend" })).toContain("nur, wenn du nachrückst");
+    expect(eventGebuehrHinweis({ ...fest, personen: 80, mein_stand: "angemeldet" })).not.toContain("nachrückst");
+  });
+
   it("Hinweis zur Gebuehr: faellig nach dem Anmeldeschluss, bis dahin kostenlos abmelden", () => {
     expect(eventGebuehrHinweis(fest)).toBe(
       `${euro(1800)} pro Person – auch für jede Begleitperson. Die Gebühr wird nach dem Anmeldeschluss am 30.10. `

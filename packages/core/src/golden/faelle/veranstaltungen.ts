@@ -138,8 +138,13 @@ const eventAbmeldenKnopfFaelle: GoldenEingabe[] = [
 ];
 
 const eventGebuehrHinweisFaelle: GoldenEingabe[] = [
-  { name: "mit Gebuehr und Begleitung", input: { e: festVoll } },
-  { name: "ohne Gebuehr", input: { e: dienstVoll } },
+  { name: "mit Gebuehr und Begleitung", input: { e: festVoll, begleitpersonen: 0 } },
+  { name: "ohne Gebuehr", input: { e: dienstVoll, begleitpersonen: 0 } },
+  { name: "zu zweit nur auf die Warteliste", input: { e: { ...festVoll, personen: 79 }, begleitpersonen: 1 } },
+  {
+    name: "letzter Platz schon zugesagt",
+    input: { e: { ...festVoll, personen: 80, mein_stand: "angemeldet" }, begleitpersonen: 0 },
+  },
 ];
 
 const eventWartelisteTextFaelle: GoldenEingabe[] = [

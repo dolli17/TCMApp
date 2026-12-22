@@ -390,14 +390,20 @@ enum Veranstaltungen {
             : "Abmelden (bis \(eventTagKurz(eventSchluss(e))) kostenlos)"
     }
 
+    static func eventPreisNurBeiZusage(_ e: MitgliedEvent, begleitpersonen: Int = 0) -> Bool {
+        e.meinStand == "wartend" || (e.meinStand != "angemeldet" && e.mitAnmeldung == true
+            && eventNurWarteliste(e, begleitpersonen: begleitpersonen))
+    }
+
     /**
      * Der Hinweis zur Gebuehr vor dem Anmelden. Die Gebuehr wird nach dem
      * Anmeldeschluss faellig; bis dahin ist Abmelden kostenlos, danach bleibt sie.
      */
-    static func eventGebuehrHinweis(_ e: MitgliedEvent) -> String? {
+    static func eventGebuehrHinweis(_ e: MitgliedEvent, begleitpersonen: Int = 0) -> String? {
         guard let fee = e.gebuehrCent, fee != 0 else { return nil }
         let begleit = e.begleitpersonenErlaubt == true ? " – auch für jede Begleitperson" : ""
-        return "\(Geld.formatCents(fee)) pro Person\(begleit). Die Gebühr wird nach dem Anmeldeschluss am "
+        let vorbehalt = eventPreisNurBeiZusage(e, begleitpersonen: begleitpersonen) ? "Du zahlst nur, wenn du nachrückst. " : ""
+        return "\(Geld.formatCents(fee)) pro Person\(begleit). \(vorbehalt)Die Gebühr wird nach dem Anmeldeschluss am "
             + "\(eventTagKurz(eventSchluss(e))) fällig und per Lastschrift eingezogen. "
             + "Bis dahin kannst du dich kostenlos abmelden, danach bleibt die Gebühr."
     }

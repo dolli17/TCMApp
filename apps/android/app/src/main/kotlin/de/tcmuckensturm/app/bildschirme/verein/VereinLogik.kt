@@ -185,7 +185,7 @@ object VereinLogik {
     }
 
     fun preisHinweis(e: MitgliedEvent): String {
-        if (e.meinStand == "wartend") return "Du zahlst nur, wenn du nachrückst. Die Gebühr wird nach dem Anmeldeschluss fällig."
+        if (Veranstaltungen.eventPreisNurBeiZusage(e)) return "Du zahlst nur, wenn du nachrückst. Die Gebühr wird nach dem Anmeldeschluss fällig."
         return (if (e.begleitpersonenErlaubt == true) "Auch für Begleitpersonen. " else "") +
             "Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen."
     }

@@ -24,6 +24,6 @@ export const aufrufe: Record<string, Aufruf> = {
   eventPersonenText: (i) => eventPersonenText(i.begleitpersonen as number),
   eventAnmeldenKnopf: (i) => eventAnmeldenKnopf(i.e as MitgliedEvent, i.begleitpersonen as number),
   eventAbmeldenKnopf: (i) => eventAbmeldenKnopf(i.e as MitgliedEvent, new Date(i.now as string)),
-  eventGebuehrHinweis: (i) => eventGebuehrHinweis(i.e as MitgliedEvent),
+  eventGebuehrHinweis: (i) => eventGebuehrHinweis(i.e as MitgliedEvent, i.begleitpersonen as number),
   eventWartelisteText: (i) => eventWartelisteText(i.platz as number | null, i.laenge as number),
 };
