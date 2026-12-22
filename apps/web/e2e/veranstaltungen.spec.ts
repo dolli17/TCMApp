@@ -279,6 +279,13 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await expect(eckdaten).toContainText("nur, wenn du nachrückst");
       await expect(page.locator(".veranstaltung-mitglied .vereinsbild img")).toBeVisible();
 
+      // Beim Aufwecken ist das Netz noch weg. Der bisherige Stand bleibt sichtbar.
+      const pfad = `**/verein/veranstaltungen/${id}**`;
+      await page.route(pfad, (route) => route.abort("internetdisconnected"));
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await expect(page.locator(".event-mein.wartet")).toContainText("Die Warteliste ließ sich nicht aktualisieren");
+      await page.unroute(pfad);
+
       // Inzwischen wird Claras Platz frei. Beim Zurückkehren zur Detailseite
       // sollen sowohl der neue Stand als auch der Preis ohne Neuladen stimmen.
       const { error: abmeldung } = await admin.rpc("anmeldung_abmelden", { p_anmeldung: ersteAnmeldung! });
@@ -286,6 +293,7 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
       const zusage = page.locator(".event-mein.angemeldet");
       await expect(zusage).toContainText("Du bist angemeldet");
+      await expect(zusage).not.toContainText("Die Warteliste ließ sich nicht aktualisieren");
       await expect(zusage.locator(".betrag")).toContainText("12,50");
       await expect(eckdaten).not.toContainText("nur, wenn du nachrückst");
       await expect(eckdaten).toContainText("zahlt trotzdem");

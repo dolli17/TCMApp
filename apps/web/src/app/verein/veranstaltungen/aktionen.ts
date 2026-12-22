@@ -1,12 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { translateDbError } from "@tcm/core";
+import { translateDbError, uuidSchema } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export interface AktionsErgebnis {
   ok: boolean;
   meldung: string;
+}
+
+/** Beim Zurückkehren nur die angezeigte Veranstaltung neu abfragen. */
+export async function wartelisteAktualisieren(id: string) {
+  revalidatePath(`/verein/veranstaltungen/${uuidSchema.parse(id)}`);
 }
 
 /** Eine Anmeldung ändert Belegung und später die Gebühr: Konto und Start mit. */

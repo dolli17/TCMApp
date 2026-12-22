@@ -1,13 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import {
   eventAbmeldbar, eventAbmeldenKnopf, eventAenderbar, eventAnmeldbar, eventAnmeldenKnopf, eventBegonnen,
   eventGebuehrCents, eventGebuehrHinweis, eventNurWarteliste, eventPersonenText, eventSchlussVorbei,
   eventIchDabei, eventMeineGebuehrText, eventVorbei, eventWartelisteText, formatCents, type MitgliedEvent,
 } from "@tcm/core";
-import { abmelden, anmelden, anmeldungAendern } from "@/app/verein/veranstaltungen/aktionen";
+import { abmelden, anmelden, anmeldungAendern, wartelisteAktualisieren } from "@/app/verein/veranstaltungen/aktionen";
 import { Rueckfrage } from "./Rueckfrage";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
@@ -28,7 +27,6 @@ export function EventAnmeldung({
   /** mein_wartelistenplatz() */
   wartePlatz: number | null;
 }) {
-  const router = useRouter();
   const jetzt = new Date(jetztIso);
   // Abgesagt ist abgesagt: dann zaehlt die Anmeldung nicht mehr, es gibt nur den Hinweis.
   const dabei = e.stand !== "abgesagt" && eventIchDabei(e);
@@ -37,6 +35,7 @@ export function EventAnmeldung({
   const [bearbeiten, setBearbeiten] = useState(false);
   const [abmeldenFrage, setAbmeldenFrage] = useState(false);
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  const [standVeraltet, setStandVeraltet] = useState(false);
   const [laeuft, starte] = useTransition();
   const status = useRef<HTMLDivElement>(null);
   const vorher = useRef(e.mein_stand);
@@ -44,14 +43,26 @@ export function EventAnmeldung({
   // Während der Tab im Hintergrund war, kann jemand abgesagt haben.
   useEffect(() => {
     if (e.mein_stand !== "wartend" || e.stand === "abgesagt" || laeuft) return;
-    function beimZurueckkehren() {
+    let aktiv = true;
+    async function beimZurueckkehren() {
       if (document.visibilityState !== "visible") return;
       setMeldung((m) => m?.ok ? null : m);
-      router.refresh();
+      // Bei einem Netzfehler darf der Browser die offene Seite nicht ersetzen.
+      try {
+        await wartelisteAktualisieren(e.id);
+        if (aktiv) setStandVeraltet(false);
+      } catch {
+        if (aktiv) setStandVeraltet(true);
+      }
     }
     document.addEventListener("visibilitychange", beimZurueckkehren);
-    return () => document.removeEventListener("visibilitychange", beimZurueckkehren);
-  }, [e.mein_stand, e.stand, laeuft, router]);
+    window.addEventListener("online", beimZurueckkehren);
+    return () => {
+      aktiv = false;
+      document.removeEventListener("visibilitychange", beimZurueckkehren);
+      window.removeEventListener("online", beimZurueckkehren);
+    };
+  }, [e.id, e.mein_stand, e.stand, laeuft]);
 
   useEffect(() => {
     if (vorher.current === e.mein_stand) return;
@@ -68,8 +79,8 @@ export function EventAnmeldung({
       const r = await aktion();
       setMeldung({ ok: r.ok, text: r.meldung });
       if (r.ok) {
+        setStandVeraltet(false);
         danach?.();
-        router.refresh();
       }
     });
   }
@@ -167,6 +178,9 @@ export function EventAnmeldung({
           <h2 id="h-mein" className="dpl">{wartet ? "Du stehst auf der Warteliste" : "Du bist angemeldet"}</h2>
         </div>
         {hinweis}
+        {wartet && standVeraltet && (
+          <p className="unterzeile" role="status">Die Warteliste ließ sich nicht aktualisieren. Du siehst den letzten Stand.</p>
+        )}
         {bearbeiten ? (
           formular(true)
         ) : (
