@@ -102,7 +102,7 @@ fun NachrichtenListe(
                 modifier = Modifier.padding(top = 4.dp),
             )
             Text(
-                "Hier erscheint, wenn jemand mitspielt, eine Buchung sich ändert oder im Verein etwas ansteht.",
+                "Hier erfährst du, wenn jemand mitspielt, sich eine Buchung ändert oder im Verein etwas ansteht.",
                 style = Entwurf.subheadline,
                 color = f.ink2,
                 textAlign = TextAlign.Center,

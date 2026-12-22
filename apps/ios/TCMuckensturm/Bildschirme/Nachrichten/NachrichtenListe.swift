@@ -43,7 +43,7 @@ struct NachrichtenListe: View {
                     .background(Farbe.blueSoft, in: Circle())
                     .accessibilityHidden(true)
                 Text("Keine Neuigkeiten.").font(.system(size: 19, weight: .bold)).foregroundStyle(Farbe.ink).padding(.top, 4)
-                Text("Hier erscheint, wenn jemand mitspielt, eine Buchung sich ändert oder im Verein etwas ansteht.")
+                Text("Hier erfährst du, wenn jemand mitspielt, sich eine Buchung ändert oder im Verein etwas ansteht.")
                     .font(.subheadline)
                     .foregroundStyle(Farbe.ink2)
                     .multilineTextAlignment(.center)

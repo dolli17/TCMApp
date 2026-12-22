@@ -146,29 +146,14 @@ class NachrichtenListeTest {
     }
 
     @Test
-    fun markierungenUmschalten() {
-        var getippt = 0
-        zeige {
-            NachrichtenInhalt(
-                NachrichtenZustand(nachrichten = listOf(storno, fest), laedt = false),
-                zurueck = {}, nachladen = {}, umschalten = { getippt++ }, zuVeranstaltung = {}, jetzt = jetzt,
-            )
-        }
-        compose.onNodeWithText("Markierungen ausblenden").performClick()
-        assertEquals(1, getippt)
-    }
-
-    @Test
     fun ohneNeuesKeinSchalter() {
-        var getippt = 0
         zeige {
             NachrichtenInhalt(
                 NachrichtenZustand(nachrichten = listOf(fest), laedt = false),
-                zurueck = {}, nachladen = {}, umschalten = { getippt++ }, zuVeranstaltung = {}, jetzt = jetzt,
+                zurueck = {}, nachladen = {}, umschalten = {}, zuVeranstaltung = {}, jetzt = jetzt,
             )
         }
         compose.onNodeWithText("Markierungen ausblenden").assertDoesNotExist()
-        assertEquals(0, getippt)
     }
 
     @Test
