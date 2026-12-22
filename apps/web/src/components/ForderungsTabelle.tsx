@@ -284,6 +284,8 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
   const [zahlweg, setZahlweg] = useState<HandWeg>("ueberweisung");
   const [grund, setGrund] = useState("");
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  // Zählt jede Buchung: Auch bei gleichem Stand kann eine andere Zahlung gelten.
+  const [ladung, setLadung] = useState(0);
   const [laeuft, starte] = useTransition();
   const s = stand(f.stand);
 
@@ -293,14 +295,18 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
       detail.current.focus({ preventScroll: true });
       detail.current.scrollIntoView({ block: "start" });
     }
+  }, [f.id, f.stand]);
+
+  useEffect(() => {
     let aktuell = true;
     forderungAkteLaden(f.id).then((e) => {
       if (!aktuell) return;
-      if (e.ok) setAkte(e.akte); else setAkteFehler(e.meldung);
+      if (e.ok) setAkte(e.akte);
+      setAkteFehler(e.ok ? null : e.meldung);
     });
     return () => { aktuell = false; };
     // Mit dem Stand ändern sich auch Verlauf und Handgriffe.
-  }, [f.id, f.stand]);
+  }, [f.id, f.stand, ladung]);
 
   const klaerung = offeneKlaerung(akte);
   const braucheGrund = weg === "erlassen" || weg === "storniert";
@@ -315,12 +321,15 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
         : klaerung ? await rueckgabeAufloesen(klaerung, "erneut")
         : { ok: false, meldung: "Die Rückgabe zu dieser Forderung ließ sich nicht finden." };
       setMeldung({ ok: e.ok, text: e.meldung });
+      // Der Grund gehört zu dieser Buchung, nicht zur nächsten.
+      if (e.ok) setGrund("");
     });
   }
 
   function zuruecknehmen() {
     starte(async () => {
-      const e = await zahlungZuruecknehmen(f.id, grund, f.stand === "erlassen");
+      const e = await zahlungZuruecknehmen(f.id, akte?.ruecknehmbare_zahlung_id ?? null, grund, f.stand === "erlassen");
+      setLadung((n) => n + 1);
       if (!e.ok) return setMeldung({ ok: false, text: e.meldung });
       setMeldung(null);
       setGrund("");

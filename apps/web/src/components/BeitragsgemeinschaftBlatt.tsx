@@ -91,7 +91,7 @@ export function BeitragsgemeinschaftBlatt({
       </div>
       <p className="blatt-erklaerung">
         {abDiesemJahr
-          ? "Die Beitragsart gilt für beide schon in diesem Jahr, der Beitrag dieses Jahres wird neu berechnet. Beide brauchen dafür schon eine Beitragsart."
+          ? "Die Beitragsart gilt für beide schon in diesem Jahr. Beide brauchen dafür schon eine Beitragsart. Ein offener Beitrag wird neu berechnet. Ist er bezahlt, erlassen oder bei der Bank, bleibt er stehen, und du gleichst den Unterschied von Hand aus."
           : `Der Beitrag wechselt für beide zum ${isoDateLabel(naechsterJanuar)}. Wer noch keine Beitragsart hat, bekommt sie ab dem Beginn der Mitgliedschaft.`}
       </p>
       <div className="fenster-fuss haftend">

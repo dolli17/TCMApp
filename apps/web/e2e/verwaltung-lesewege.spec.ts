@@ -9,7 +9,9 @@ import { alsKonto, blatt, diesesJahr, mitgliedLoeschen, zeileIn } from "./verwal
  * Zahlung zurücknehmen, Anteil im Eintrittsjahr und Rechtstexte.
  */
 
-const heute = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
+const tag = (versatz: number) =>
+  new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date(Date.now() + versatz * 86_400_000));
+const heute = () => tag(0);
 
 /** Ein Mitglied ohne Zugang, Eintritt 2020, über person_anlegen. */
 async function mitglied(nachname: string, vorname = "Test"): Promise<{ id: string; adresse: string }> {
@@ -126,12 +128,12 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await expect(karte.getByRole("button", { name: "Beitragsgemeinschaft bilden" })).toBeVisible();
 
     // Löschen geht erst, wenn der Arbeitsdienst abgerechnet ist; der Austritt
-    // nimmt beide aus der Liste der Mitglieder.
+    // zu gestern nimmt beide sofort aus der Liste der Mitglieder.
     const supabase = await alsKonto(NUTZER.admin);
     for (const { id } of [a, b]) {
       const { data } = await supabase.from("mitgliedschaften").select("id").eq("person_id", id).single();
       const { error } = await supabase.rpc("mitgliedschaft_beenden", {
-        p_id: data!.id, p_ende: heute(), p_grund: "Test",
+        p_id: data!.id, p_ende: tag(-1), p_grund: "Test",
       });
       expect(error).toBeNull();
     }
@@ -141,7 +143,7 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     const nachname = testName("Zahlung");
     const { id, adresse } = await mitglied(nachname);
     const supabase = await alsKonto(NUTZER.admin);
-    const { error } = await supabase.rpc("forderung_anlegen", {
+    const { data: forderung, error } = await supabase.rpc("forderung_anlegen", {
       p_person: id, p_art: "sonstiges", p_betrag_cent: 1250, p_bezeichnung: `${nachname} Rechnung`,
     });
     expect(error).toBeNull();
@@ -167,10 +169,21 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await detail.getByLabel("Grund").fill("Kulanz");
     await detail.getByRole("button", { name: "Übernehmen" }).click();
     const erlass = detail.getByRole("group", { name: "Erlass zurücknehmen" });
+    // Der Grund des Erlasses steht hier nicht schon drin.
+    await expect(erlass.getByLabel("Grund")).toHaveValue("");
     await erlass.getByLabel("Grund").fill("doch fällig");
-    await erlass.getByRole("button", { name: "Erlass zurücknehmen" }).click();
-    await expect(detail.locator(".fz-detail-kopf")).toContainText("Offen");
 
+    // Inzwischen hat jemand anders den Erlass zurückgenommen und eine Überweisung gebucht: Die bleibt.
+    for (const [rpc, p] of [
+      ["zahlung_zuruecknehmen", { p_forderung: forderung!, p_grund: "Kollege" }],
+      ["zahlung_erfassen", { p_forderung: forderung!, p_weg: "ueberweisung" }],
+    ] as const) expect((await supabase.rpc(rpc, p)).error).toBeNull();
+    await erlass.getByRole("button", { name: "Erlass zurücknehmen" }).click();
+    await expect(detail).toContainText("Zu dieser Forderung gibt es inzwischen eine andere Buchung.");
+    await expect(detail.locator(".fz-detail-kopf")).toContainText("Bezahlt");
+    await zurueck.getByLabel("Grund").fill("Test");
+    await zurueck.getByRole("button", { name: "Zahlung zurücknehmen" }).click();
+    await expect(detail.locator(".fz-detail-kopf")).toContainText("Offen");
     await detail.getByRole("radio", { name: /^Stornieren/ }).check();
     await detail.getByLabel("Grund").fill("Test");
     await detail.getByRole("button", { name: "Übernehmen" }).click();
@@ -200,8 +213,15 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
       await expect(erfolgIn(page)).toHaveText("Anteil im Eintrittsjahr gespeichert.");
       await expect(zeile).toContainText("Eintritt Juli bis Dezember: 50 %");
 
+      // Eine entfernte Zeile ist eine Eingabe: Escape fragt nach, und ein
+      // gespeicherter Preis nimmt sie nicht mit.
       await zeile.getByRole("button").click();
       await staffel.getByRole("button", { name: "Zeile 1 entfernen" }).click();
+      await page.keyboard.press("Escape");
+      await rueckfrage(page, "Eingaben verwerfen?").getByRole("button", { name: "Weiter bearbeiten" }).click();
+      await blatt(page).getByRole("button", { name: "Änderungen speichern" }).click();
+      await expect(erfolgIn(page).last()).toBeVisible();
+      await expect(staffel.getByRole("group", { name: "Zeile 1" })).toHaveCount(0);
       await staffel.getByRole("button", { name: "Anteil speichern" }).click();
       await expect(zeile).not.toContainText("Eintritt Juli");
     } finally {
@@ -223,7 +243,7 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
       const ordnung = page.getByRole("list", { name: "Beitragsordnung" });
       await ordnung.getByRole("button", { name: "Beitragsordnung: Neue Fassung" }).click();
       const marke = testName("Text");
-      await blatt(page).getByLabel("Text").fill(`## ${marke}\n\n- erster Punkt\n- **zweiter** Punkt`);
+      await blatt(page).getByLabel("Text").fill(`## ${marke}\nDas gilt:\n- erster Punkt\n- **zweiter** Punkt`);
 
       // Ohne Speichern schließt Escape das Blatt nicht still, auch nach einer abgebrochenen Rückfrage.
       await blatt(page).getByRole("button", { name: "Veröffentlichen" }).click();
@@ -246,6 +266,7 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
       await gilt.getByRole("button").click();
       await expect(blatt(page).getByRole("heading", { name: marke })).toBeVisible();
       await expect(blatt(page).locator("article li")).toHaveCount(2);
+      await expect(blatt(page).locator("article p")).toHaveText("Das gilt:");
 
       // Auch die öffentliche Seite zeigt sofort den neuen Text.
       await page.goto("/beitragsordnung");

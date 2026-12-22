@@ -9,7 +9,7 @@ import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { StaffelEditor } from "@/components/StaffelEditor";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
 
 type Uebersicht = Database["public"]["Functions"]["beitragsarten_uebersicht"]["Returns"][number];
 
@@ -57,6 +57,7 @@ export function BeitragsartenPflege({
   const [preisFuer, setPreisFuer] = useState<string | null>(null);
   const [preis, setPreis] = useState("");
   const [preisJahr, setPreisJahr] = useState(jahr + 1);
+  const [staffelGeaendert, setStaffelGeaendert] = useState(false);
   const [blattOffen, setBlattOffen] = useState(false);
   const [laeuft, starte] = useTransition();
 
@@ -71,7 +72,28 @@ export function BeitragsartenPflege({
     setForm(a ? { id: a.id, code: a.code, name: a.name, beschreibung: a.beschreibung ?? "" } : LEER);
     setPreisFuer(a?.id ?? null);
     setPreis("");
+    setStaffelGeaendert(false);
     setBlattOffen(true);
+  }
+
+  /**
+   * Ein Abschnitt ist gespeichert. Das Blatt schließt nur, wenn in den
+   * anderen nichts Ungespeichertes steht; sonst ginge es still verloren.
+   */
+  function gespeichert(e: { ok: boolean; meldung: string }, abschnitt: "stamm" | "preis" | "staffel") {
+    if (!e.ok) return melde(e);
+    const stammGeaendert = bearbeitet !== null
+      && (form.name !== bearbeitet.name || form.beschreibung !== (bearbeitet.beschreibung ?? ""));
+    const offen = (abschnitt !== "stamm" && stammGeaendert)
+      || (abschnitt !== "preis" && preis.trim() !== "")
+      || (abschnitt !== "staffel" && staffelGeaendert);
+    if (!offen) {
+      melde(e);
+      setBlattOffen(false);
+      return;
+    }
+    if (abschnitt === "preis") setPreis("");
+    meldungZeigen({ ok: true, text: e.meldung });
   }
 
   return (
@@ -158,9 +180,7 @@ export function BeitragsartenPflege({
             disabled={laeuft || form.name.trim() === "" || (neu && form.code.trim() === "")}
             onClick={() =>
               starte(async () => {
-                const e = await beitragsartSpeichern(form);
-                melde(e);
-                if (e.ok) setBlattOffen(false);
+                gespeichert(await beitragsartSpeichern(form), "stamm");
               })
             }
           >
@@ -208,13 +228,11 @@ export function BeitragsartenPflege({
                     return;
                   }
                   starte(async () => {
-                    const e = await beitragspreisSetzen({
+                    gespeichert(await beitragspreisSetzen({
                       artId: preisFuer,
                       jahr: preisJahr,
                       betragCents: cents,
-                    });
-                    melde(e);
-                    if (e.ok) setBlattOffen(false);
+                    }), "preis");
                   });
                 }}
               >
@@ -227,7 +245,8 @@ export function BeitragsartenPflege({
             <StaffelEditor
               beitragsartId={bearbeitet.id}
               staffel={staffelLesen(bearbeitet.staffel)}
-              onFertig={(e) => { melde(e); setBlattOffen(false); }}
+              onGeaendert={setStaffelGeaendert}
+              onFertig={(e) => gespeichert(e, "staffel")}
             />
           )}
 

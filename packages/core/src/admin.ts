@@ -159,6 +159,8 @@ export interface ForderungAkte extends ForderungZeile {
   mitgliedschaft_id: string | null;
   /** zahlung_zuruecknehmen geht: bezahlt oder erlassen, und das von Hand. */
   zahlung_zuruecknehmbar: boolean;
+  /** Diese Zahlung nimmt es zurück; mitschicken, damit keine inzwischen neuere erwischt wird. */
+  ruecknehmbare_zahlung_id: string | null;
   storniert_am: string | null;
   storniert_von: string | null;
   verlauf: ForderungVerlaufEintrag[];
@@ -197,6 +199,7 @@ export function forderungAkteLesen(json: unknown): ForderungAkte {
     ...forderungZeileLesen(o),
     mitgliedschaft_id: textOderNull(o.mitgliedschaft_id),
     zahlung_zuruecknehmbar: wahr(o.zahlung_zuruecknehmbar),
+    ruecknehmbare_zahlung_id: textOderNull(o.ruecknehmbare_zahlung_id),
     storniert_am: textOderNull(o.storniert_am),
     storniert_von: textOderNull(o.storniert_von),
     verlauf: objektListe(o.verlauf, verlaufLesen),

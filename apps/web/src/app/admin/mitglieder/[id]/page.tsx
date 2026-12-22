@@ -14,6 +14,7 @@ import {
   protokollHandelnde,
   protokollVorgang,
   rollenMarken,
+  schluesselStand,
   type AkteMitgliedschaft,
   translateDbError,
 } from "@tcm/core";
@@ -244,6 +245,10 @@ export default async function MitgliedSeite({
           />
 
           {ms && <SchluesselKarte personId={id} mitgliedschaft={ms} pfandCent={akte.pfand_cent} />}
+          {/* Nach einer Wiederaufnahme kann an der alten Mitgliedschaft noch ein Hinweis zum Pfand offen sein. */}
+          {akte.mitgliedschaften.filter((x) => x !== ms && schluesselStand(x, heute).hinweis).map((x) => (
+            <SchluesselKarte key={x.id} personId={id} mitgliedschaft={x} pfandCent={akte.pfand_cent} frueher />
+          ))}
 
           <RollenKarte
             mitgliedId={id}
@@ -390,7 +395,7 @@ async function Forderungen({ id }: { id: string }) {
               <li key={f.id}>
                 <Listenzeile
                   // Verlauf und Handgriffe stehen bei den Finanzen (TCM-134).
-                  href={`/admin/finanzen?abschnitt=forderungen&forderung=${f.id}`}
+                  href={`/admin/finanzen?abschnitt=forderungen&forderung=${f.id}&von=${id}`}
                   titel={f.bezeichnung}
                   kontext={[
                     `fällig ab ${isoDateLabel(f.faellig_ab.slice(0, 10))}`,

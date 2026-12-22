@@ -131,7 +131,8 @@ export function BeitragsartenKarte({
                     hinweis={z.betrag_cent !== null ? formatCents(z.betrag_cent) : undefined}
                     hinweisTon={z === laufend ? "gruen" : "leise"}
                   />
-                  {kuenftig && (
+                  {/* In einer Gemeinschaft lehnt die Datenbank das ab. */}
+                  {kuenftig && !besteht && (
                     <Listenzeile
                       titel="Geplanten Wechsel entfernen"
                       label="Geplanten Wechsel entfernen"

@@ -18,19 +18,23 @@ export function SchluesselKarte({
   personId,
   mitgliedschaft,
   pfandCent,
+  frueher = false,
 }: {
   personId: string;
   mitgliedschaft: AkteMitgliedschaft;
   /** So viel Pfand fordert die Verwaltung beim Ausgeben. */
   pfandCent: number;
+  /** Eine beendete Mitgliedschaft neben der laufenden: Beide Karten brauchen eigene Namen. */
+  frueher?: boolean;
 }) {
   const [offen, setOffen] = useState<"ausgeben" | "zuruecknehmen" | "abhaken" | null>(null);
   const [vorApp, setVorApp] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, starte] = useTransition();
 
+  const titel = frueher ? `Schlüssel, Mitgliedschaft bis ${isoDateLabel(mitgliedschaft.ende ?? "")}` : "Schlüssel";
   const stand = schluesselStand(mitgliedschaft, berlinDay(new Date()));
-  const mitPfand = !stand.pfand_liegt_vor && pfandCent > 0;
+  const mitPfand = stand.kein_neues_pfand === null && pfandCent > 0;
 
   function oeffnen(was: typeof offen) {
     setVorApp(false);
@@ -50,8 +54,8 @@ export function SchluesselKarte({
 
   return (
     <>
-      <section className="karte einstellungen" aria-label="Schlüssel">
-        <h2 className="dpl">Schlüssel</h2>
+      <section className="karte einstellungen" aria-label={titel}>
+        <h2 className="dpl">{titel}</h2>
         <p className="unterzeile">{stand.text}.</p>
 
         {stand.hinweis && (
@@ -83,13 +87,11 @@ export function SchluesselKarte({
         <FensterKnopf titel="Schlüssel ausgeben" offen onSchliessen={() => setOffen(null)}>
           {fehler && <Rueckmeldung meldung={{ ok: false, text: fehler }} />}
           <p className="gruppen-fuss blatt-einleitung">
-            {stand.pfand_liegt_vor
-              ? "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung."
-              : !mitPfand
-                ? "Zurzeit verlangt der Verein kein Pfand."
-                : vorApp
-                  ? "Es entsteht keine Forderung."
-                  : `Der Verein fordert ${formatCents(pfandCent)} Schlüsselpfand, fällig heute.`}
+            {stand.kein_neues_pfand ?? (!mitPfand
+              ? "Zurzeit verlangt der Verein kein Pfand."
+              : vorApp
+                ? "Es entsteht keine Forderung."
+                : `Der Verein fordert ${formatCents(pfandCent)} Schlüsselpfand, fällig heute.`)}
           </p>
           {mitPfand && (
             <div className="formraster">

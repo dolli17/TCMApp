@@ -336,7 +336,8 @@ dialog.fenster.blatt-neu .rueckmeldung-hinweis { margin: 12px 2px 0; }
 
 /* Anteil im Eintrittsjahr (StaffelEditor): Monat, Monat, Anteil und ✕ in einer Zeile */
 body .kasten-felder .formraster.formraster.staffel-zeile {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px 36px; gap: 8px; align-items: center; margin: 10px 0 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px 44px; gap: 8px; align-items: center; margin: 10px 0 0;
 }
 body .kasten-felder .formraster.staffel-zeile > * { grid-column: auto; }
+.staffel-zeile .zeilen-stift { width: 44px; height: 44px; }
 .staffel-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }

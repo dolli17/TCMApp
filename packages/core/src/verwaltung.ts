@@ -87,8 +87,8 @@ export interface SchluesselStand {
   text: string;
   /** Der offene Hinweis: was noch zu tun ist, bevor man ihn abhakt. */
   hinweis: string | null;
-  /** Das Pfand liegt noch beim Verein: Beim Ausgeben entsteht keine neue Forderung. */
-  pfand_liegt_vor: boolean;
+  /** Warum beim Ausgeben kein neues Pfand entsteht, für das Blatt. null: Der Verein fordert Pfand wie immer. */
+  kein_neues_pfand: string | null;
   /** Was beim Zurücknehmen mit dem Pfand geschieht, für die Rückfrage. Ohne Schlüssel null. */
   folge: string | null;
   /** Was die Datenbank jetzt annimmt, in der Reihenfolge der Knöpfe. */
@@ -96,9 +96,19 @@ export interface SchluesselStand {
 }
 
 /**
+ * Was ein offener Hinweis zum Pfand verlangt, für die Liste (pfand_hinweise)
+ * und die Karte am Mitglied. Ist der Schlüssel noch draußen, steht das zuerst:
+ * Abhaken setzt ihn auf „zurück“.
+ */
+export function pfandHinweisText(hinweis: { art: string; schluessel: boolean }): string {
+  if (hinweis.art !== "zurueckzahlen") return "Schlüssel zurückfordern";
+  return hinweis.schluessel ? "Schlüssel zurückfordern und Pfand zurückzahlen" : "Pfand zurückzahlen";
+}
+
+/**
  * Stand des Schlüssels einer Mitgliedschaft aus person_akte. heute ist der
- * Berliner Tag. Die Bedingungen sind die von schluessel_setzen und
- * pfand_erledigen; der Wortlaut des Hinweises folgt pfand_hinweise.
+ * Berliner Tag. Die Bedingungen sind die von schluessel_setzen,
+ * pfand_erledigen und pfand_hinweise.
  */
 export function schluesselStand(
   mitgliedschaft: Pick<
@@ -107,8 +117,11 @@ export function schluesselStand(
   heute: string,
 ): SchluesselStand {
   const m = mitgliedschaft;
-  const beglichen = m.pfand_stand === "bezahlt" || m.pfand_stand === "erlassen";
-  const offenerHinweis = m.pfand_rueckgabe_am !== null && m.pfand_erledigt_am === null;
+  // Nur was bezahlt wurde, gibt es zurück; erlassenes Pfand nicht.
+  const zurueckzuzahlen = m.pfand_vor_app || m.pfand_stand === "bezahlt";
+  const rueckgabeOffen = m.pfand_rueckgabe_am !== null && m.pfand_erledigt_am === null;
+  // Schlüssel zurück und nichts auszuzahlen (Zahlung zurückgenommen): nichts zu tun.
+  const offenerHinweis = rueckgabeOffen && (m.schluessel || zurueckzuzahlen);
   const beendet = m.ende !== null && m.ende < heute;
 
   const pfand = m.pfand_vor_app ? "Pfand schon vor der App bezahlt"
@@ -117,26 +130,26 @@ export function schluesselStand(
     : m.pfand_stand === "erlassen" ? "Pfand erlassen"
     : "Pfand noch offen";
 
-  let hinweis: string | null = null;
-  if (offenerHinweis) {
-    const zahlen = beglichen || m.pfand_vor_app;
-    hinweis = !m.schluessel ? "Pfand zurückzahlen"
-      : zahlen ? "Schlüssel zurückfordern und Pfand zurückzahlen"
-      : "Schlüssel zurückfordern";
-  }
-
   const aktionen: SchluesselAktion[] = [];
   if (offenerHinweis) aktionen.push("abhaken");
   if (!beendet) aktionen.push(m.schluessel ? "zuruecknehmen" : "ausgeben");
 
   return {
     text: m.schluessel ? `Schlüssel ausgegeben, ${pfand}` : "Kein Schlüssel ausgegeben",
-    hinweis,
-    pfand_liegt_vor: offenerHinweis && !m.schluessel,
+    hinweis: offenerHinweis
+      ? pfandHinweisText({ art: zurueckzuzahlen ? "zurueckzahlen" : "zurueckfordern", schluessel: m.schluessel })
+      : null,
+    kein_neues_pfand: m.schluessel || !rueckgabeOffen ? null
+      : zurueckzuzahlen ? "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung."
+      : m.pfand_stand !== null ? "Die Pfandforderung von zuvor gilt weiter. Es entsteht keine neue."
+      : null,
     folge: !m.schluessel ? null
-      : beglichen || m.pfand_vor_app ? "Danach steht hier der Hinweis, das Pfand zurückzuzahlen."
-      : m.pfand_stand !== null ? "Das offene Pfand wird storniert."
-      : "Es gibt kein Pfand zurückzuzahlen.",
+      : zurueckzuzahlen ? "Danach steht hier der Hinweis, das Pfand zurückzuzahlen."
+      : m.pfand_stand === null || m.pfand_stand === "erlassen" ? "Es gibt kein Pfand zurückzuzahlen."
+      // Was schon bei der Bank liegt, storniert forderung_stornieren nicht.
+      : m.pfand_stand === "im_einzug" ? "Das Pfand wird gerade eingezogen und bleibt als Forderung stehen. Kläre es nach dem Einzug von Hand."
+      : m.pfand_stand === "angekuendigt" ? "Das offene Pfand wird storniert. Steht es schon in einer Bankdatei, bleibt es stehen, und du klärst es nach dem Einzug von Hand."
+      : "Das offene Pfand wird storniert.",
     aktionen,
   };
 }

@@ -23,18 +23,18 @@ export async function ladeRechtstext(code: RechtstextCode) {
   return data;
 }
 
-/** „Version 2, gültig ab 01.10.2026“ */
-export function fassung(d: { fassung: number; gueltig_ab: string }): string {
-  return `Version ${d.fassung}, gültig ab ${DATUM.format(new Date(`${d.gueltig_ab}T12:00:00`))}`;
+/** „Fassung 2, gültig ab 01.10.2026“ */
+function fassung(d: { fassung: number; gueltig_ab: string }): string {
+  return `Fassung ${d.fassung}, gültig ab ${DATUM.format(new Date(`${d.gueltig_ab}T12:00:00`))}`;
 }
 
-/** Satzung oder Beitragsordnung als öffentliche Seite. */
+/** Satzung, Beitragsordnung oder Datenschutz als öffentliche Seite. */
 export async function RechtstextSeite({ code, unterzeile }: { code: RechtstextCode; unterzeile: string }) {
   const d = await ladeRechtstext(code);
   if (!d) notFound();
 
   return (
-    <Rechtsseite pfad={`/${code}` as "/satzung" | "/beitragsordnung"} titel={`${d.titel}.`} unterzeile={unterzeile} fassung={fassung(d)}>
+    <Rechtsseite pfad={`/${code}` as `/${RechtstextCode}`} titel={`${d.titel}.`} unterzeile={unterzeile} fassung={fassung(d)}>
       <MarkdownText md={d.text_md} ohneTitel />
     </Rechtsseite>
   );

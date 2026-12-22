@@ -239,13 +239,19 @@ export async function forderungErlassen(id: string, grund: string): Promise<Akti
 
 /**
  * Eine Zahlung oder einen Erlass von Hand zurücknehmen
- * (zahlung_zuruecknehmen). Danach ist die Forderung wieder offen.
+ * (zahlung_zuruecknehmen). Danach ist die Forderung wieder offen. `zahlung`
+ * ist die gezeigte Buchung: Gibt es inzwischen eine andere, lehnt die
+ * Datenbank ab, und die Seite zeigt den neuen Stand.
  */
-export async function zahlungZuruecknehmen(id: string, grund: string, erlass: boolean): Promise<AktionsErgebnis> {
+export async function zahlungZuruecknehmen(
+  id: string, zahlung: string | null, grund: string, erlass: boolean,
+): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("zahlung_zuruecknehmen", { p_forderung: id, p_grund: grund });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  const { error } = await supabase.rpc("zahlung_zuruecknehmen", {
+    p_forderung: id, p_grund: grund, p_zahlung: zahlung ?? undefined,
+  });
   frisch();
+  if (error) return { ok: false, meldung: translateDbError(error) };
   return { ok: true, meldung: erlass ? "Erlass zurückgenommen." : "Zahlung zurückgenommen." };
 }
 

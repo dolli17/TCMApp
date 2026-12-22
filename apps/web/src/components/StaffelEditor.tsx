@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, type MouseEvent } from "react";
 import { MONATSNAMEN, staffelFehler, type StaffelZeile } from "@tcm/core";
 import { beitragsstaffelSetzen } from "@/app/admin/finanzen/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
@@ -12,9 +12,11 @@ interface Eingabe { schluessel: number; von: number; bis: number; anteil: string
  * „Anteil im Eintrittsjahr“ einer Beitragsart (TCM-134). Die Liste geht als
  * Ganzes an beitragsstaffel_setzen; ohne Zeile gilt der volle Beitrag.
  */
-export function StaffelEditor({ beitragsartId, staffel, onFertig }: {
+export function StaffelEditor({ beitragsartId, staffel, onGeaendert, onFertig }: {
   beitragsartId: string;
   staffel: StaffelZeile[];
+  /** Ob hier etwas Ungespeichertes steht. */
+  onGeaendert: (ja: boolean) => void;
   onFertig: (e: { ok: boolean; meldung: string }) => void;
 }) {
   const [zeilen, setZeilen] = useState<Eingabe[]>(() =>
@@ -24,11 +26,19 @@ export function StaffelEditor({ beitragsartId, staffel, onFertig }: {
 
   function aendern(schluessel: number, neu: Partial<Eingabe>) {
     setFehler(null);
+    onGeaendert(true);
     setZeilen((alt) => alt.map((z) => (z.schluessel === schluessel ? { ...z, ...neu } : z)));
   }
 
-  function hinzufuegen() {
+  /** Ein Knopf löst kein input aus; ohne das schlösse Escape das Blatt ohne Rückfrage (useVerwerfenFrage). */
+  function alsEingabe(e: MouseEvent<HTMLButtonElement>) {
+    e.currentTarget.dispatchEvent(new Event("input", { bubbles: true }));
     setFehler(null);
+    onGeaendert(true);
+  }
+
+  function hinzufuegen(e: MouseEvent<HTMLButtonElement>) {
+    alsEingabe(e);
     setZeilen((alt) => {
       // Die neue Zeile schließt an die letzte an.
       const von = Math.min(12, Math.max(0, ...alt.map((z) => z.bis)) + 1);
@@ -47,6 +57,7 @@ export function StaffelEditor({ beitragsartId, staffel, onFertig }: {
     starte(async () => {
       const e = await beitragsstaffelSetzen(beitragsartId, neu);
       if (!e.ok) return setFehler(e.meldung);
+      onGeaendert(false);
       onFertig(e);
     });
   }
@@ -80,8 +91,8 @@ export function StaffelEditor({ beitragsartId, staffel, onFertig }: {
             />
           </label>
           <button
-            type="button" className="zeilen-stift" aria-label={`Zeile ${i + 1} entfernen`}
-            onClick={() => { setFehler(null); setZeilen((alt) => alt.filter((x) => x.schluessel !== z.schluessel)); }}
+            type="button" className="zeilen-stift" aria-label={`Zeile ${i + 1} entfernen`} disabled={laeuft}
+            onClick={(e) => { alsEingabe(e); setZeilen((alt) => alt.filter((x) => x.schluessel !== z.schluessel)); }}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
