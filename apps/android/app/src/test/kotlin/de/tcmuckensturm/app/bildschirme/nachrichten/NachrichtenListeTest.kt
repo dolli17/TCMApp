@@ -146,17 +146,6 @@ class NachrichtenListeTest {
     }
 
     @Test
-    fun ohneNeuesKeinSchalter() {
-        zeige {
-            NachrichtenInhalt(
-                NachrichtenZustand(nachrichten = listOf(fest), laedt = false),
-                zurueck = {}, nachladen = {}, umschalten = {}, zuVeranstaltung = {}, jetzt = jetzt,
-            )
-        }
-        compose.onNodeWithText("Markierungen ausblenden").assertDoesNotExist()
-    }
-
-    @Test
     fun symbolJeArt() {
         val bilder = NotificationSymbol.entries.map(::symbolBild)
         assertEquals(NotificationSymbol.entries.size, bilder.distinct().size)

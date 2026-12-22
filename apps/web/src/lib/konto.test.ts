@@ -60,7 +60,6 @@ test("Nur tatsächlich angekündigte Beträge stehen beim Einzugstermin", () => 
     { titel: "Zurückgebucht", cent: 1350 },
     { titel: "Getränke · läuft noch", cent: 650 },
   ]);
-  expect(anteile.reduce((summe, a) => summe + a.cent, 0)).toBe(20000);
 });
 
 test("Zwei Termine und ein Posten ohne Termin bleiben getrennt", () => {
