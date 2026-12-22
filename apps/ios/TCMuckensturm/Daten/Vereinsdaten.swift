@@ -123,13 +123,14 @@ struct Vereinsdaten: Sendable {
     }
 
     /// Ein Artikel mit Menge (1 bis 50) - je Artikel ein Aufruf, es gibt keinen Sammelauftrag.
-    /// Mit der ID der neuen Entnahme, damit "Rückgängig" genau diese zuruecknimmt.
-    func bucheGetraenk(_ itemId: String, menge: Int) async -> (ergebnis: Ergebnis, id: String?) {
+    /// Nur eine bestätigte Entnahme hat eine ID. nil lässt offen, ob die Buchung ankam.
+    func bucheGetraenk(_ itemId: String, menge: Int) async -> (ergebnis: Ergebnis, id: String?)? {
         do {
             let id: String = try await rpc.wert("entnahme_buchen", ["p_getraenk": .string(itemId), "p_menge": .integer(menge)])
             return (.erfolg("Gebucht."), id)
         } catch {
-            return (.fehler(Meldung.aus(error).text), nil)
+            let meldung = Meldung.aus(error)
+            return meldung.ohneAntwort ? nil : (.fehler(meldung.text), nil)
         }
     }
 

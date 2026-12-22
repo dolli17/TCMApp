@@ -50,8 +50,10 @@ class VereinsdatenServerTest : ServerTest() {
 
         server.rpc("entnahme_stornieren", Antwort.dbFehler("Die Entnahme lässt sich nicht mehr zurücknehmen."))
         assertEquals(Vereinsdaten.Ergebnis(false, "Die Entnahme lässt sich nicht mehr zurücknehmen."), daten.storniereGetraenk("g7"))
-        server.ohneNetz = true
-        assertEquals(Vereinsdaten.Ergebnis(false, KEINE_VERBINDUNG), daten.bucheGetraenk("d1", 1))
+        server.rpc("entnahme_buchen", Antwort.dbFehler("Artikel nicht verfügbar."))
+        assertEquals(Vereinsdaten.Ergebnis(false, "Artikel nicht verfügbar."), daten.bucheGetraenk("d1", 1))
+        server.rpc("entnahme_buchen", Antwort(200, ""))
+        assertNull("Die Bestätigung enthält keine Entnahme-ID", daten.bucheGetraenk("d1", 1))
     }
 
     /** meine_arbeitsstunden mit dem Jahr; Stunden kommen als numeric, also auch als Text. */

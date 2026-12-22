@@ -14,12 +14,13 @@ import Supabase
 /// Ein Fehler, dessen Text die App unveraendert zeigt.
 struct Meldung: Error, Equatable, LocalizedError {
     let text: String
+    var ohneAntwort = false
     var errorDescription: String? { text }
 
     /// Aus einem beliebigen Fehler den Satz fuer die Anzeige machen.
     static func aus(_ fehler: any Error) -> Meldung {
         if let meldung = fehler as? Meldung { return meldung }
-        return Meldung(text: DbFehler.translateDbError(form(fehler)))
+        return Meldung(text: DbFehler.translateDbError(form(fehler)), ohneAntwort: !(fehler is PostgrestError))
     }
 
     /// Die Form, die translateDbError erwartet (wie der Fehler von supabase-js).

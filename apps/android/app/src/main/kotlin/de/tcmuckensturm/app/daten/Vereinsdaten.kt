@@ -84,20 +84,18 @@ class Vereinsdaten(private val client: SupabaseClient) {
     /** meine_entnahmen, wie auf Home (Startdaten); je Zeile stornierbar_bis. */
     suspend fun eigeneGetraenke(): List<EigenesGetraenk> = start.eigeneGetraenke()
 
-    /** Bucht ein Getraenk mit Menge (1 bis 50) und liefert die ID der neuen Entnahme - "Rückgängig" nimmt genau diese zurueck. */
-    suspend fun bucheGetraenk(getraenkId: String, menge: Int): Ergebnis {
-        var id: String? = null
-        val r = schreiben {
-            id = rpc.wert<String>(
-                "entnahme_buchen",
-                buildJsonObject {
-                    put("p_getraenk", getraenkId)
-                    put("p_menge", menge)
-                },
-            )
-            "Gebucht."
-        }
-        return r.copy(id = id)
+    /** Nur eine bestätigte Entnahme hat eine ID. null lässt offen, ob die Buchung ankam. */
+    suspend fun bucheGetraenk(getraenkId: String, menge: Int): Ergebnis? = try {
+        val id = rpc.wert<String>(
+            "entnahme_buchen",
+            buildJsonObject {
+                put("p_getraenk", getraenkId)
+                put("p_menge", menge)
+            },
+        )
+        Ergebnis(true, "Gebucht.", id = id)
+    } catch (e: Meldung) {
+        if (e.ohneAntwort) null else Ergebnis(false, e.text)
     }
 
     suspend fun storniereGetraenk(entnahmeId: String): Ergebnis = schreiben {

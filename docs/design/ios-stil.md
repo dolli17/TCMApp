@@ -123,7 +123,10 @@ Reihenfolge der Abschnitte. Die Texte stehen in `docs/begriffe.md`.
   Ziel erhalten. Im Raster ändert sich nur der betroffene Platz. Auswahl
   und Häkchen benötigen etwa 180 bis 220 ms, das Freigeben bis zu 250 ms.
   Im Getränkekorb wechselt die Anzahl innerhalb von 140 ms, der Betrag ist
-  sofort aktuell. Nur bestätigte Arbeitsstunden bewegen den Balken (350 ms).
+  sofort aktuell. Fehlt die Bestätigung, nennt die App Sorte und Menge und
+  verweist auf die Entnahmen im laufenden Monat. Der Korb behält nur
+  abgelehnte und noch nicht gesendete Positionen.
+  Nur bestätigte Arbeitsstunden bewegen den Balken (350 ms).
   Beim Anmelden zu einer Veranstaltung zeigt eine Sanduhr die Warteliste und
   ein Haken die Zusage. Beim Zurückkehren in die App wird ein Wartelistenplatz
   neu geprüft. Wer nachrückt, sieht die Zusage nach einem Wechsel von 300 ms.

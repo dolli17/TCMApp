@@ -213,27 +213,38 @@ class GetraenkeModell(private val daten: Vereinsdaten, private val zustand: Vere
         viewModelScope.launch {
             val ergebnisse = mutableListOf<EintragErgebnis>()
             val neue = mutableListOf<String>()
+            var unklar = ""
             // Nacheinander, nicht parallel: die Meldung folgt der Reihenfolge der
             // Karte, und die Datenbank sieht keine gleichzeitigen Buchungen.
             for (a in gewaehlt) {
                 val menge = zustand.korb[a.id] ?: 0
+                val name = a.name ?: "Getränk"
+                if (unklar.isNotEmpty()) {
+                    ergebnisse += EintragErgebnis(a.id, name, menge, false, "Nicht gesendet")
+                    continue
+                }
                 val r = daten.bucheGetraenk(a.id, menge)
+                if (r == null) {
+                    unklar = "Eintrag für ${menge}× $name nicht bestätigt. Prüfe deine Entnahmen im laufenden Monat."
+                    continue
+                }
                 r.id?.let { neue += it }
-                ergebnisse += EintragErgebnis(a.id, a.name ?: "", menge, r.ok, if (r.ok) null else r.meldung)
+                ergebnisse += EintragErgebnis(a.id, name, menge, r.ok, if (r.ok) null else r.meldung)
             }
             val bericht = Getraenke.drinkBatchReport(ergebnisse)
             rueckgaengigAus?.cancel()
             stand = stand.copy(laeuft = false, rueckgaengig = null)
-            zeige(Meldungstext(bericht.ok, bericht.text))
-            if (ergebnisse.any { it.ok }) markiere(Hervorhebung.Neu(vorher))
-            // Was geklappt hat, verlaesst den Korb; was nicht, bleibt zum erneuten Versuch.
+            val text = if (ergebnisse.isEmpty()) unklar else "$unklar ${bericht.text}".trim()
+            zeige(Meldungstext(unklar.isEmpty() && bericht.ok, text))
+            if (neue.isNotEmpty() || unklar.isNotEmpty()) markiere(Hervorhebung.Neu(vorher))
+            // Nur abgelehnte und noch nicht gesendete Positionen bleiben im Korb.
             zustand.korb = Getraenke.basketAfterBatch(ergebnisse)
             stand = stand.copy(fehlgeschlagen = zustand.korb.keys)
             ladenUndWarten(Ladeart.STILL)
             // Alles eingetragen: statt der Meldung die Leiste mit "Rückgängig" fuer genau die
             // Buchungen, die die Datenbank eben angelegt hat - nicht fuer alles, was beim
             // Nachladen neu ist (etwa vom zweiten Geraet).
-            if (bericht.ok && neue.isNotEmpty() && neue.size == ergebnisse.size) {
+            if (unklar.isEmpty() && bericht.ok && neue.isNotEmpty() && neue.size == ergebnisse.size) {
                 meldungAus?.cancel()
                 val r = Rueckgaengig(bericht.text, neue.toList())
                 stand = stand.copy(meldung = null, rueckgaengig = r)
@@ -564,7 +575,7 @@ private fun Artikelzeile(a: Getraenk, menge: Int, laeuft: Boolean, fehlgeschlage
                 style = Entwurf.subheadline.copy(fontFeatureSettings = "tnum"),
                 color = f.ink2,
             )
-            if (fehlgeschlagen) Text("Eintrag nicht bestätigt", style = Entwurf.subheadline, color = f.redInk)
+            if (fehlgeschlagen) Text("Nicht eingetragen", style = Entwurf.subheadline, color = f.redInk)
         }
         MengenKapsel(
             menge = menge,
