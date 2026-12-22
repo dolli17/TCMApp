@@ -9,9 +9,9 @@ import {
 } from "@tcm/core";
 import {
   forderungAkteLaden, forderungenErlassen, forderungErlassen, forderungStornieren, rueckgabeAufloesen,
-  zahlungenErfassen, zahlungErfassen, type HandWeg,
+  zahlungenErfassen, zahlungErfassen, zahlungZuruecknehmen, type HandWeg,
 } from "@/app/admin/finanzen/aktionen";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
 import { STAENDE } from "@/lib/forderungen";
 
 
@@ -43,29 +43,33 @@ const tag = (d: string) => LANG.format(new Date(d.length === 10 ? `${d}T12:00:00
  * (forderung_akte) und „Wie geht es weiter?“: als bezahlt vermerken (für
  * Überweiser), erlassen, stornieren; bei einer Klärung auch erneut einziehen.
  * Ein Rückläufer mit der Folge „Erneut einziehen“ geht ohne Zutun in den
- * nächsten Einzug.
+ * nächsten Einzug. Eine Zahlung oder einen Erlass von Hand nimmt man hier auch
+ * wieder zurück (zahlung_zuruecknehmbar, TCM-134).
  *
  * Mit den Kästchen lassen sich mehrere wählen: als bezahlt vermerken und
  * erlassen gehen dann in einem Zug (alle oder keine), Exportieren nimmt genau
  * die Auswahl.
  */
 export function ForderungsTabelle({
-  forderungen, jahr, artVorwahl, standVorwahl,
+  forderungen, jahr, artVorwahl, standVorwahl, forderungVorwahl,
 }: {
   forderungen: ForderungUebersichtZeile[];
   jahr: number;
   artVorwahl?: Forderungsart | null;
   standVorwahl?: string;
+  /** Diese Forderung steht beim Laden offen (Link vom Mitglied). */
+  forderungVorwahl?: string;
 }) {
   const [suche, setSuche] = useState("");
   const [art, setArt] = useState<string>(artVorwahl ?? "");
   const [standFilter, setStandFilter] = useState<string>(standVorwahl ?? "");
   // Eine Vorwahl des Stands (aus Kennzahl oder Aufgabe) zeigt alle Jahre,
-  // sonst fiele ein Rückläufer aus dem Vorjahr aus der Ansicht.
-  const [zeitraum, setZeitraum] = useState<string>(standVorwahl ? "" : String(jahr));
+  // sonst fiele ein Rückläufer aus dem Vorjahr aus der Ansicht. Ebenso eine
+  // einzelne Forderung vom Mitglied.
+  const [zeitraum, setZeitraum] = useState<string>(standVorwahl || forderungVorwahl ? "" : String(jahr));
   const suchfeld = useRef<HTMLInputElement>(null);
   const ausloeser = useRef<HTMLButtonElement | null>(null);
-  const [gewaehlt, setGewaehlt] = useState<string | null>(null);
+  const [gewaehlt, setGewaehlt] = useState<string | null>(forderungVorwahl ?? null);
   const [markiert, setMarkiert] = useState<Set<string>>(new Set());
   const [stapelMeldung, setStapelMeldung] = useState<string | null>(null);
 
@@ -280,21 +284,29 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
   const [zahlweg, setZahlweg] = useState<HandWeg>("ueberweisung");
   const [grund, setGrund] = useState("");
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  // Zählt jede Buchung: Auch bei gleichem Stand kann eine andere Zahlung gelten.
+  const [ladung, setLadung] = useState(0);
   const [laeuft, starte] = useTransition();
   const s = stand(f.stand);
 
   useEffect(() => {
     // In der einspaltigen Ansicht steht das Detail vor der langen Tabelle.
     if (detail.current && getComputedStyle(detail.current).position === "static") {
-      detail.current.focus();
+      detail.current.focus({ preventScroll: true });
+      detail.current.scrollIntoView({ block: "start" });
     }
+  }, [f.id, f.stand]);
+
+  useEffect(() => {
     let aktuell = true;
     forderungAkteLaden(f.id).then((e) => {
       if (!aktuell) return;
-      if (e.ok) setAkte(e.akte); else setAkteFehler(e.meldung);
+      if (e.ok) setAkte(e.akte);
+      setAkteFehler(e.ok ? null : e.meldung);
     });
     return () => { aktuell = false; };
-  }, [f.id]);
+    // Mit dem Stand ändern sich auch Verlauf und Handgriffe.
+  }, [f.id, f.stand, ladung]);
 
   const klaerung = offeneKlaerung(akte);
   const braucheGrund = weg === "erlassen" || weg === "storniert";
@@ -309,6 +321,19 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
         : klaerung ? await rueckgabeAufloesen(klaerung, "erneut")
         : { ok: false, meldung: "Die Rückgabe zu dieser Forderung ließ sich nicht finden." };
       setMeldung({ ok: e.ok, text: e.meldung });
+      // Der Grund gehört zu dieser Buchung, nicht zur nächsten.
+      if (e.ok) setGrund("");
+    });
+  }
+
+  function zuruecknehmen() {
+    starte(async () => {
+      const e = await zahlungZuruecknehmen(f.id, akte?.ruecknehmbare_zahlung_id ?? null, grund, f.stand === "erlassen");
+      setLadung((n) => n + 1);
+      if (!e.ok) return setMeldung({ ok: false, text: e.meldung });
+      setMeldung(null);
+      setGrund("");
+      meldungZeigen({ ok: true, text: e.meldung });
     });
   }
 
@@ -355,6 +380,20 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
       )}
 
       {meldung && <Rueckmeldung meldung={meldung} />}
+
+      {!handgriff(f) && akte?.zahlung_zuruecknehmbar && (
+        <fieldset className="fz-weiter">
+          <legend>{f.stand === "erlassen" ? "Erlass zurücknehmen" : "Zahlung zurücknehmen"}</legend>
+          <p className="fz-hinweis">Danach ist die Forderung wieder offen.</p>
+          <input
+            className="fz-grund" value={grund} maxLength={500} onChange={(e) => setGrund(e.target.value)}
+            placeholder="Grund, z. B. falsche Person" aria-label="Grund"
+          />
+          <button data-laden type="button" className="knopf leise breit" disabled={laeuft || grund.trim() === ""} onClick={zuruecknehmen}>
+            {f.stand === "erlassen" ? "Erlass zurücknehmen" : "Zahlung zurücknehmen"}
+          </button>
+        </fieldset>
+      )}
 
       {handgriff(f) && !meldung?.ok && (
         <fieldset className={`fz-weiter ${f.stand === "ruecklaeufer" || f.stand === "zur_klaerung" ? "rot" : ""}`}>

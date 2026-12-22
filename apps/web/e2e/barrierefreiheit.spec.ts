@@ -92,6 +92,7 @@ for (const schema of ["light", "dark"] as const) {
       // Übersicht und Mitglieder im iOS-Stil (TCM-44)
       await pruefe(page, "/admin/mitglieder");
       await pruefe(page, "/admin/mitglieder/antraege");
+      await pruefe(page, "/admin/mitglieder/pfand");
       // Die Seiten nach dem Board „TCM Web – neues Design“
       for (const pfad of [
         "/admin/finanzen",
@@ -109,6 +110,7 @@ for (const schema of ["light", "dark"] as const) {
         "/admin/einstellungen/getraenke",
         "/admin/einstellungen/arbeitsdienst",
         "/admin/einstellungen/mitgliederfelder",
+        "/admin/einstellungen/rechtstexte",
         "/admin/einstellungen/protokoll",
         "/admin/einstellungen/ideen-fehler",
       ]) {

@@ -65,7 +65,7 @@ Die Spalte „Auch in“ nennt weitere Bereiche der App. Die genauen Typen stehe
 | `onboarding_abschliessen` | – | `string` | – | Fehlt noch etwas, kommt `check_violation` mit den fehlenden Schritten. |
 | `onboarding_stammdaten_speichern` | `p_daten` | – | – |  |
 | `person_aendern` | `p_aenderung` | – | Konto | Das Objekt baut `profilAenderung` (profil.ts) und prüft `memberProfileSchema`; nur geänderte Felder. LK: „Die LK muss zwischen 1 und 25 liegen.“ |
-| `rechtstexte_zustimmen` | `p_codes` | – | – |  |
+| `rechtstexte_zustimmen` | `p_codes`, `p_fassungen?` | – | – | `p_fassungen`: je Code die Fassung aus `meine_zustimmungen`, die auf dem Bildschirm steht. Gilt inzwischen eine neue, kommt `23514` mit einer Meldung; dann neu laden und die Haken leeren. |
 
 ### Plätze
 
@@ -153,15 +153,16 @@ Seit TCM-134, nur mit vollen Rechten (`ich.volle_rechte`); der Platzwart bekommt
 | `beitragsgemeinschaft_aufloesen` | `p_id` | – | – | `p_id` ist `beitragsgemeinschaft_id` aus `person_akte`. Beide zahlen ab dem nächsten 01.01. die Nachfolge-Art und bekommen eine Nachricht. Vorher nachfragen. |
 | `beitragsgemeinschaft_bilden` | `p_angaben?`, `p_beitragsart_id`, `p_mitgliedschaft_a`, `p_mitgliedschaft_b` | `string` | – | Die Mitgliedschaft des Partners kommt aus dessen `person_akte`. `p_angaben` weglassen: Der Beitrag wechselt zum nächsten 01.01., bei der ersten Zuordnung gilt er ab dem Beginn. |
 | `beitragszuordnungen` | `p_mitgliedschaft_id` | Liste `{anteil_prozent, beitragsart_id, beitragsart_name, berechnet_bis, betrag_cent, gemeinschaft, gueltig_ab, gueltig_bis, hinweis, id, jahr, preis_cent}` | – |  |
-| `forderung_akte` | `p_forderung` | Json, Leser `forderungAkteLesen (admin.ts)` | – | `zahlung_zuruecknehmbar`: Nur dann den Knopf „Zahlung zurücknehmen“ bzw. „Erlass zurücknehmen“ zeigen. |
+| `forderung_akte` | `p_forderung` | Json, Leser `forderungAkteLesen (admin.ts)` | – | `zahlung_zuruecknehmbar`: Nur dann den Knopf „Zahlung zurücknehmen“ bzw. „Erlass zurücknehmen“ zeigen. `ruecknehmbare_zahlung_id` dabei als `p_zahlung` mitschicken. |
+| `forderungen_uebersicht` | `p_filter?` | Json, Leser `forderungenUebersichtLesen (admin.ts)` | – | Die Forderungen eines Mitglieds: `p_filter = {"person_id": …, "grenze": 200}`. |
 | `mandat_entsperren` | `p_id` | – | – | Kennung des Mandats mit `stand = gesperrt` aus `person_finanzen`. |
 | `person_akte` | `p_person_id` | Json, Leser `personAkteLesen (antrag.ts)` | – | Je Mitgliedschaft `partner` und `pfand_stand`, oben `pfand_cent`. |
 | `person_finanzen` | `p_person` | Json, Leser `personFinanzenLesen (admin.ts)` | – |  |
 | `personen_uebersicht` | `p_filter?`, `p_limit?`, `p_suche?` | Liste `{beginn, email, ende, geburtsdatum, gesperrt, hat_zugang, id, nachname, nummer, rollen, stand, volle_rechte, vorname}` | – | Suche und Partnerwahl mit `p_filter = mitglieder`. |
 | `pfand_erledigen` | `p_mitgliedschaft_id` | – | – | Hakt den offenen Hinweis ab und setzt den Schlüssel auf „nein“, auch nach dem Austritt. |
-| `pfand_hinweise` | – | Liste `{art, betrag_cent, mitgliedschaft_id, name, nummer, person_id, seit}` | – | `art`: `zurueckzahlen` oder `zurueckfordern`. |
+| `pfand_hinweise` | – | Liste `{art, betrag_cent, mitgliedschaft_id, name, nummer, person_id, schluessel, seit}` | – | Text mit `pfandHinweisText` (verwaltung.ts, Golden File). `schluessel`: noch draußen. |
 | `schluessel_setzen` | `p_mitgliedschaft_id`, `p_ohne_forderung?`, `p_schluessel` | – | – | Ausgeben fordert das Pfand (`pfand_cent`); `p_ohne_forderung` heißt: schon vor der App bezahlt. |
-| `zahlung_zuruecknehmen` | `p_forderung`, `p_grund` | – | – | Grund ist Pflicht, höchstens 500 Zeichen. |
+| `zahlung_zuruecknehmen` | `p_forderung`, `p_grund`, `p_zahlung?` | – | – | Grund ist Pflicht, höchstens 500 Zeichen. `p_zahlung` ist `ruecknehmbare_zahlung_id` aus `forderung_akte`: Gibt es inzwischen eine andere Buchung, kommt `23514` mit einer Meldung; dann neu laden. |
 
 ### Verwaltung Verein
 

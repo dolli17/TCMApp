@@ -15,7 +15,7 @@
     "output": {
       "text": "Kein Schlüssel ausgegeben",
       "hinweis": null,
-      "pfand_liegt_vor": false,
+      "kein_neues_pfand": null,
       "folge": null,
       "aktionen": [
         "ausgeben"
@@ -38,7 +38,7 @@
     "output": {
       "text": "Schlüssel ausgegeben, Pfand noch offen",
       "hinweis": null,
-      "pfand_liegt_vor": false,
+      "kein_neues_pfand": null,
       "folge": "Das offene Pfand wird storniert.",
       "aktionen": [
         "zuruecknehmen"
@@ -61,8 +61,31 @@
     "output": {
       "text": "Schlüssel ausgegeben, Pfand noch offen",
       "hinweis": null,
-      "pfand_liegt_vor": false,
-      "folge": "Das offene Pfand wird storniert.",
+      "kein_neues_pfand": null,
+      "folge": "Das offene Pfand wird storniert. Steht es schon in einer Bankdatei, bleibt es stehen, und du klärst es nach dem Einzug von Hand.",
+      "aktionen": [
+        "zuruecknehmen"
+      ]
+    }
+  },
+  {
+    "name": "ausgegeben, Pfand im Einzug",
+    "input": {
+      "mitgliedschaft": {
+        "schluessel": true,
+        "pfand_vor_app": false,
+        "pfand_rueckgabe_am": null,
+        "pfand_erledigt_am": null,
+        "pfand_stand": "im_einzug",
+        "ende": null
+      },
+      "heute": "2026-12-22"
+    },
+    "output": {
+      "text": "Schlüssel ausgegeben, Pfand noch offen",
+      "hinweis": null,
+      "kein_neues_pfand": null,
+      "folge": "Das Pfand wird gerade eingezogen und bleibt als Forderung stehen. Kläre es nach dem Einzug von Hand.",
       "aktionen": [
         "zuruecknehmen"
       ]
@@ -84,7 +107,7 @@
     "output": {
       "text": "Schlüssel ausgegeben, Pfand bezahlt",
       "hinweis": null,
-      "pfand_liegt_vor": false,
+      "kein_neues_pfand": null,
       "folge": "Danach steht hier der Hinweis, das Pfand zurückzuzahlen.",
       "aktionen": [
         "zuruecknehmen"
@@ -107,8 +130,8 @@
     "output": {
       "text": "Schlüssel ausgegeben, Pfand erlassen",
       "hinweis": null,
-      "pfand_liegt_vor": false,
-      "folge": "Danach steht hier der Hinweis, das Pfand zurückzuzahlen.",
+      "kein_neues_pfand": null,
+      "folge": "Es gibt kein Pfand zurückzuzahlen.",
       "aktionen": [
         "zuruecknehmen"
       ]
@@ -130,7 +153,7 @@
     "output": {
       "text": "Schlüssel ausgegeben, Pfand schon vor der App bezahlt",
       "hinweis": null,
-      "pfand_liegt_vor": false,
+      "kein_neues_pfand": null,
       "folge": "Danach steht hier der Hinweis, das Pfand zurückzuzahlen.",
       "aktionen": [
         "zuruecknehmen"
@@ -153,7 +176,7 @@
     "output": {
       "text": "Schlüssel ausgegeben, ohne Pfand",
       "hinweis": null,
-      "pfand_liegt_vor": false,
+      "kein_neues_pfand": null,
       "folge": "Es gibt kein Pfand zurückzuzahlen.",
       "aktionen": [
         "zuruecknehmen"
@@ -176,10 +199,56 @@
     "output": {
       "text": "Kein Schlüssel ausgegeben",
       "hinweis": "Pfand zurückzahlen",
-      "pfand_liegt_vor": true,
+      "kein_neues_pfand": "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung.",
       "folge": null,
       "aktionen": [
         "abhaken",
+        "ausgeben"
+      ]
+    }
+  },
+  {
+    "name": "zurück, Zahlung danach zurückgenommen",
+    "input": {
+      "mitgliedschaft": {
+        "schluessel": false,
+        "pfand_vor_app": false,
+        "pfand_rueckgabe_am": "2026-12-20",
+        "pfand_erledigt_am": null,
+        "pfand_stand": "offen",
+        "ende": null
+      },
+      "heute": "2026-12-22"
+    },
+    "output": {
+      "text": "Kein Schlüssel ausgegeben",
+      "hinweis": null,
+      "kein_neues_pfand": "Die Pfandforderung von zuvor gilt weiter. Es entsteht keine neue.",
+      "folge": null,
+      "aktionen": [
+        "ausgeben"
+      ]
+    }
+  },
+  {
+    "name": "zurück, Forderung danach storniert",
+    "input": {
+      "mitgliedschaft": {
+        "schluessel": false,
+        "pfand_vor_app": false,
+        "pfand_rueckgabe_am": "2026-12-20",
+        "pfand_erledigt_am": null,
+        "pfand_stand": null,
+        "ende": null
+      },
+      "heute": "2026-12-22"
+    },
+    "output": {
+      "text": "Kein Schlüssel ausgegeben",
+      "hinweis": null,
+      "kein_neues_pfand": null,
+      "folge": null,
+      "aktionen": [
         "ausgeben"
       ]
     }
@@ -192,7 +261,7 @@
         "pfand_vor_app": false,
         "pfand_rueckgabe_am": "2026-12-20",
         "pfand_erledigt_am": "2026-12-21T09:00:00+00:00",
-        "pfand_stand": "bezahlt",
+        "pfand_stand": null,
         "ende": null
       },
       "heute": "2026-12-22"
@@ -200,7 +269,7 @@
     "output": {
       "text": "Kein Schlüssel ausgegeben",
       "hinweis": null,
-      "pfand_liegt_vor": false,
+      "kein_neues_pfand": null,
       "folge": null,
       "aktionen": [
         "ausgeben"
@@ -223,7 +292,7 @@
     "output": {
       "text": "Schlüssel ausgegeben, Pfand bezahlt",
       "hinweis": "Schlüssel zurückfordern und Pfand zurückzahlen",
-      "pfand_liegt_vor": false,
+      "kein_neues_pfand": null,
       "folge": "Danach steht hier der Hinweis, das Pfand zurückzuzahlen.",
       "aktionen": [
         "abhaken"
@@ -246,7 +315,7 @@
     "output": {
       "text": "Schlüssel ausgegeben, ohne Pfand",
       "hinweis": "Schlüssel zurückfordern",
-      "pfand_liegt_vor": false,
+      "kein_neues_pfand": null,
       "folge": "Es gibt kein Pfand zurückzuzahlen.",
       "aktionen": [
         "abhaken"
@@ -269,7 +338,7 @@
     "output": {
       "text": "Kein Schlüssel ausgegeben",
       "hinweis": null,
-      "pfand_liegt_vor": false,
+      "kein_neues_pfand": null,
       "folge": null,
       "aktionen": []
     }
@@ -290,7 +359,7 @@
     "output": {
       "text": "Schlüssel ausgegeben, Pfand noch offen",
       "hinweis": null,
-      "pfand_liegt_vor": false,
+      "kein_neues_pfand": null,
       "folge": "Das offene Pfand wird storniert.",
       "aktionen": [
         "zuruecknehmen"

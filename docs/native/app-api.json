@@ -291,6 +291,17 @@
         "Verwaltung Mitglieder"
       ]
     },
+    "forderungen_uebersicht": {
+      "args": {
+        "objekt": {
+          "p_filter?": "Json"
+        }
+      },
+      "returns": "Json",
+      "genutztIn": [
+        "Verwaltung Mitglieder"
+      ]
+    },
     "getraenkekarte": {
       "args": {
         "objekt": {}
@@ -825,6 +836,7 @@
             "name": "string",
             "nummer": "string",
             "person_id": "string",
+            "schluessel": "boolean",
             "seit": "string"
           }
         }
@@ -936,6 +948,9 @@
         "objekt": {
           "p_codes": {
             "liste": "string"
+          },
+          "p_fassungen?": {
+            "liste": "number"
           }
         }
       },
@@ -1291,7 +1306,8 @@
       "args": {
         "objekt": {
           "p_forderung": "string",
-          "p_grund": "string"
+          "p_grund": "string",
+          "p_zahlung?": "string"
         }
       },
       "returns": "undefined",
