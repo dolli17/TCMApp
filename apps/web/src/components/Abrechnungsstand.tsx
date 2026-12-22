@@ -1,5 +1,5 @@
-import { formatCents, type ForderungZeile } from "@tcm/core";
-import { abrechnungsAnteile, postenText } from "@/lib/konto";
+import { abrechnungsAnteile, formatCents, type ForderungZeile } from "@tcm/core";
+import { postenText } from "@/lib/konto";
 
 /** Das Konto und die Detailseite nennen zum Datum jeweils nur den Teilbetrag. */
 export function Abrechnungsstand({ forderungen, laufend, posten, summe }: {

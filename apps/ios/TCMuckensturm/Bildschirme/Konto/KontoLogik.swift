@@ -123,32 +123,6 @@ enum KontoLogik {
         offen.reduce(0) { $0 + $1.betragCent } + getraenkeLaufend
     }
 
-    struct Anteil: Equatable {
-        let titel: String
-        let cent: Int
-    }
-
-    /// Rückläufer tragen teils noch das alte Datum. Es gilt nur für angekündigte oder laufende Einzüge.
-    static func abrechnungsAnteile(_ forderungen: [ForderungZeile], laufend: Int) -> [Anteil] {
-        var termine: [String: Int] = [:]
-        var zurueck = 0
-        var undatiert = 0
-        for f in offen(forderungen) {
-            if Abrechnung.istZurueck(f.stand) {
-                zurueck += f.betragCent
-            } else if let tag = f.einzugstag, !tag.isEmpty, ["angekuendigt", "im_einzug"].contains(f.stand) {
-                termine[tag, default: 0] += f.betragCent
-            } else {
-                undatiert += f.betragCent
-            }
-        }
-        var zeilen = termine.keys.sorted().map { Anteil(titel: "Einzug am \(tagDatum($0))", cent: termine[$0] ?? 0) }
-        if zurueck != 0 { zeilen.append(Anteil(titel: "Zurückgebucht", cent: zurueck)) }
-        if undatiert != 0 { zeilen.append(Anteil(titel: "Ohne Einzugstermin", cent: undatiert)) }
-        if laufend != 0 { zeilen.append(Anteil(titel: "Getränke · läuft noch", cent: laufend)) }
-        return zeilen
-    }
-
     /// Die Marke einer Forderung: angekuendigt oder im Einzug mit Tag "Einzug am …", sonst der Forderungsstand.
     static func statusmarke(stand: String, einzugstag: String?) -> Statusmarke {
         if stand == "laufend" { return Statusmarke(text: "läuft noch", ton: .grau) }
@@ -315,9 +289,7 @@ enum KontoLogik {
         } else {
             return wert
         }
-        let teile = tag.split(separator: "-")
-        guard teile.count == 3 else { return wert }
-        return "\(teile[2]).\(teile[1]).\(teile[0])"
+        return Abrechnung.datumDe(tag)
     }
 
     // MARK: - Merkmale

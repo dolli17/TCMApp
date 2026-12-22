@@ -124,6 +124,39 @@ enum Abrechnung {
         )
     }
 
+    struct Anteil: Equatable, Sendable {
+        let titel: String
+        let cent: Int
+    }
+
+    /// Rückläufer tragen teils noch das alte Datum. Es gilt nur für angekündigte oder laufende Einzüge.
+    static func abrechnungsAnteile(_ forderungen: [ForderungZeile], laufend: Int) -> [Anteil] {
+        var termine: [String: Int] = [:]
+        var zurueck = 0
+        var undatiert = 0
+        for f in forderungen where istOffeneForderung(f.stand) {
+            if istZurueck(f.stand) {
+                zurueck += f.betragCent
+            } else if let tag = f.einzugstag, !tag.isEmpty, ["angekuendigt", "im_einzug"].contains(f.stand) {
+                termine[tag, default: 0] += f.betragCent
+            } else {
+                undatiert += f.betragCent
+            }
+        }
+        var zeilen = termine.keys.sorted().map { Anteil(titel: "Einzug am \(datumDe($0))", cent: termine[$0] ?? 0) }
+        if zurueck != 0 { zeilen.append(Anteil(titel: "Zurückgebucht", cent: zurueck)) }
+        if undatiert != 0 { zeilen.append(Anteil(titel: "Ohne Einzugstermin", cent: undatiert)) }
+        if laufend != 0 { zeilen.append(Anteil(titel: "Getränke · läuft noch", cent: laufend)) }
+        return zeilen
+    }
+
+    /// "2026-12-31" → "31.12.2026"
+    static func datumDe(_ tag: String) -> String {
+        let teile = tag.split(separator: "-")
+        guard teile.count == 3 else { return tag }
+        return "\(teile[2]).\(teile[1]).\(teile[0])"
+    }
+
     /// Hinweis bei zurueckgegebenen Lastschriften.
     static func ruecklastschriftText(_ anzahl: Int) -> String? {
         guard anzahl > 0 else { return nil }

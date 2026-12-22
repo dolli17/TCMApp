@@ -95,30 +95,6 @@ object KontoLogik {
     /** "NB" fuer den Avatar im Kopf. */
     fun initialen(vorname: String, nachname: String): String = (vorname.take(1) + nachname.take(1)).uppercase()
 
-    data class Anteil(val titel: String, val cent: Int)
-
-    /** Rückläufer tragen teils noch das alte Datum. Es gilt nur für angekündigte oder laufende Einzüge. */
-    fun abrechnungsAnteile(forderungen: List<ForderungZeile>, laufend: Int): List<Anteil> {
-        val termine = sortedMapOf<String, Int>()
-        var zurueck = 0
-        var undatiert = 0
-        for (f in offen(forderungen)) {
-            val tag = f.einzugstag
-            when {
-                Abrechnung.istZurueck(f.stand) -> zurueck += f.betragCent
-                !tag.isNullOrEmpty() && (f.stand == "angekuendigt" || f.stand == "im_einzug") ->
-                    termine[tag] = (termine[tag] ?: 0) + f.betragCent
-                else -> undatiert += f.betragCent
-            }
-        }
-        return buildList {
-            for ((tag, cent) in termine) add(Anteil("Einzug am ${tagDatum(tag)}", cent))
-            if (zurueck != 0) add(Anteil("Zurückgebucht", zurueck))
-            if (undatiert != 0) add(Anteil("Ohne Einzugstermin", undatiert))
-            if (laufend != 0) add(Anteil("Getränke · läuft noch", laufend))
-        }
-    }
-
     /** "•••• •••• •••• 0284" gross auf der Bankkarte. */
     fun ibanMaskiert(m: MeinMandat): String =
         m.mandat?.ibanEnde?.takeIf { it.isNotEmpty() }?.let { "•••• •••• •••• $it" } ?: "–"
@@ -305,9 +281,7 @@ object KontoLogik {
      */
     fun tagDatum(wert: String): String {
         val tag = if (wert.length == 10) wert else Zeit.datum(wert)?.let(Zeit::berlinDay) ?: return wert
-        val teile = tag.split("-")
-        if (teile.size != 3) return wert
-        return "${teile[2]}.${teile[1]}.${teile[0]}"
+        return Abrechnung.datumDe(tag)
     }
 
     // ---- Merkmale -------------------------------------------------------------

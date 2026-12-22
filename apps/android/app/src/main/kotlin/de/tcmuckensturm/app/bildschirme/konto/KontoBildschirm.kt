@@ -120,8 +120,9 @@ import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.Erscheinungsbild
 import de.tcmuckensturm.app.theme.ErscheinungsbildSpeicher
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.kern.Geld
+import de.tcmuckensturm.kern.Abrechnung
 import de.tcmuckensturm.kern.ForderungZeile
+import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.MandatHinweis
@@ -546,7 +547,7 @@ private fun AbrechnungKurz(
         }
         if (fehler == null && posten > 0) {
             OffenKarte(
-                posten, summe, anteile = KontoLogik.abrechnungsAnteile(offen, laufend),
+                posten, summe, anteile = Abrechnung.abrechnungsAnteile(offen, laufend),
                 ohneMandat = ohneMandat,
                 zuMandat = zuMandat,
                 zuAbrechnung = aktion,
@@ -586,7 +587,7 @@ private fun AbrechnungKurz(
 private fun OffenKarte(
     posten: Int,
     summe: Int,
-    anteile: List<KontoLogik.Anteil>,
+    anteile: List<Abrechnung.Anteil>,
     ohneMandat: MandatHinweis?,
     zuMandat: () -> Unit,
     /** null auf der Abrechnung selbst. */
@@ -874,7 +875,7 @@ private fun Abrechnung(
             )
         }
     } else if (fehler == null && posten > 0) {
-        OffenKarte(posten, summe, KontoLogik.abrechnungsAnteile(offen, laufend), ohneMandat, zuMandat)
+        OffenKarte(posten, summe, Abrechnung.abrechnungsAnteile(offen, laufend), ohneMandat, zuMandat)
         if (zurueck) {
             KontoLogik.zurueckText(KontoLogik.zurueck(offen))?.let {
                 Text(it, style = Entwurf.subheadline, color = f.ink2, modifier = Modifier.padding(horizontal = 4.dp))

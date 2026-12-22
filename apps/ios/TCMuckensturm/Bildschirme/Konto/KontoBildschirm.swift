@@ -473,7 +473,7 @@ private struct AbrechnungKurzKarte: View {
             }
             if fehler == nil && posten > 0 {
                 OffenKarte(
-                    posten: posten, summe: summe, anteile: KontoLogik.abrechnungsAnteile(offen, laufend: laufend),
+                    posten: posten, summe: summe, anteile: Abrechnung.abrechnungsAnteile(offen, laufend: laufend),
                     ohneMandat: ohneMandat, zuMandat: zuMandat, zuAbrechnung: aktion
                 )
             } else if fehler == nil {
@@ -513,7 +513,7 @@ private struct AbrechnungKurzKarte: View {
 private struct OffenKarte: View {
     let posten: Int
     let summe: Int
-    let anteile: [KontoLogik.Anteil]
+    let anteile: [Abrechnung.Anteil]
     private var rot: Bool { ohneMandat != nil }
     let ohneMandat: MandatHinweis?
     let zuMandat: () -> Void
@@ -649,7 +649,7 @@ private struct AbrechnungSeite: View {
                 .padding(.top, 80)
             } else if fehler == nil && posten > 0 {
                 OffenKarte(
-                    posten: posten, summe: summe, anteile: KontoLogik.abrechnungsAnteile(offen, laufend: laufend),
+                    posten: posten, summe: summe, anteile: Abrechnung.abrechnungsAnteile(offen, laufend: laufend),
                     ohneMandat: ohneMandat, zuMandat: zuMandat
                 )
                 if zurueck, let text = KontoLogik.zurueckText(KontoLogik.zurueck(offen)) {

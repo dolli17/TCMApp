@@ -74,6 +74,37 @@ export function istOffeneForderung(f: { stand: string }): boolean {
 /** Staende, in denen eine Lastschrift zurueckkam und noch nichts erledigt ist. */
 const ZURUECK_STAENDE: ReadonlySet<string> = new Set(["ruecklaeufer", "zur_klaerung"]);
 
+/** Nur bestätigte Einzugstermine beschriften. Ein Rückläufer kann noch das alte Datum tragen. */
+export function abrechnungsAnteile(
+  forderungen: readonly Pick<ForderungZeile, "stand" | "einzugstag" | "betrag_cent">[],
+  laufend: number,
+) {
+  const termine = new Map<string, number>();
+  let zurueck = 0;
+  let undatiert = 0;
+  for (const f of forderungen.filter(istOffeneForderung)) {
+    if (ZURUECK_STAENDE.has(f.stand)) zurueck += f.betrag_cent;
+    else if (f.einzugstag && (f.stand === "angekuendigt" || f.stand === "im_einzug")) {
+      termine.set(f.einzugstag, (termine.get(f.einzugstag) ?? 0) + f.betrag_cent);
+    } else undatiert += f.betrag_cent;
+  }
+  const zeilen = Array.from(termine.keys()).sort().map((tag) => ({
+    titel: `Einzug am ${datumDe(tag)}`,
+    cent: termine.get(tag) ?? 0,
+  }));
+  if (zurueck) zeilen.push({ titel: "Zurückgebucht", cent: zurueck });
+  if (undatiert) zeilen.push({ titel: "Ohne Einzugstermin", cent: undatiert });
+  if (laufend) zeilen.push({ titel: "Getränke · läuft noch", cent: laufend });
+  return zeilen;
+}
+
+/** "2026-12-31" -> "31.12.2026" */
+export function datumDe(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const [j, m, t] = iso.slice(0, 10).split("-");
+  return `${t}.${m}.${j}`;
+}
+
 export type AbrechnungKurz =
   | { art: "fehler" }
   | { art: "stand"; posten: number; summeCents: number; zurueck: number };

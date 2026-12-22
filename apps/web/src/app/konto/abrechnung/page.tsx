@@ -4,6 +4,7 @@ import {
   FORDERUNGSSTAND,
   LASTSCHRIFTSTAND,
   beschriftung,
+  datumDe,
   formatCents,
   istOffeneForderung,
   eigeneMandatZeile,
@@ -17,7 +18,7 @@ import {
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
-import { datumDe, laufendeEntnahmen, ohneMandatHinweis } from "@/lib/konto";
+import { laufendeEntnahmen, ohneMandatHinweis } from "@/lib/konto";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
 import { Abrechnungsstand } from "@/components/Abrechnungsstand";
 import { MandatFehlt } from "@/components/MandatFehlt";
