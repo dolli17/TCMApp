@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition, type MouseEvent } from "react";
+import { useState, type MouseEvent, type TransitionStartFunction } from "react";
 import { MONATSNAMEN, staffelFehler, type StaffelZeile } from "@tcm/core";
 import { beitragsstaffelSetzen } from "@/app/admin/finanzen/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
@@ -8,42 +8,49 @@ import { KnopfInhalt } from "@/components/KnopfInhalt";
 /** Eine Zeile im Formular: der Anteil ist Text, solange getippt wird. */
 interface Eingabe { schluessel: number; von: number; bis: number; anteil: string }
 
+const alsEingaben = (staffel: StaffelZeile[]): Eingabe[] =>
+  staffel.map((z, i) => ({ schluessel: i, von: z.monat_von, bis: z.monat_bis, anteil: String(z.anteil_prozent) }));
+
+const inhalt = (zeilen: Eingabe[]) => JSON.stringify(zeilen.map((z) => [z.von, z.bis, z.anteil.trim()]));
+
 /**
  * „Anteil im Eintrittsjahr“ einer Beitragsart (TCM-134). Die Liste geht als
  * Ganzes an beitragsstaffel_setzen; ohne Zeile gilt der volle Beitrag.
  */
-export function StaffelEditor({ beitragsartId, staffel, onGeaendert, onFertig }: {
+export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaendert, onFertig }: {
   beitragsartId: string;
   staffel: StaffelZeile[];
+  /** Das ganze Blatt speichert gemeinsam: Solange etwas läuft, ist überall die Eingabe zu. */
+  laeuft: boolean;
+  starte: TransitionStartFunction;
   /** Ob hier etwas Ungespeichertes steht. */
   onGeaendert: (ja: boolean) => void;
   onFertig: (e: { ok: boolean; meldung: string }) => void;
 }) {
-  const [zeilen, setZeilen] = useState<Eingabe[]>(() =>
-    staffel.map((z, i) => ({ schluessel: i, von: z.monat_von, bis: z.monat_bis, anteil: String(z.anteil_prozent) })));
+  const [zeilen, setZeilen] = useState<Eingabe[]>(() => alsEingaben(staffel));
   const [fehler, setFehler] = useState<string | null>(null);
-  const [laeuft, starte] = useTransition();
+  const [speichert, setSpeichert] = useState(false);
+
+  function uebernehmen(neu: Eingabe[]) {
+    setFehler(null);
+    setZeilen(neu);
+    onGeaendert(inhalt(neu) !== inhalt(alsEingaben(staffel)));
+  }
 
   function aendern(schluessel: number, neu: Partial<Eingabe>) {
-    setFehler(null);
-    onGeaendert(true);
-    setZeilen((alt) => alt.map((z) => (z.schluessel === schluessel ? { ...z, ...neu } : z)));
+    uebernehmen(zeilen.map((z) => (z.schluessel === schluessel ? { ...z, ...neu } : z)));
   }
 
   /** Ein Knopf löst kein input aus; ohne das schlösse Escape das Blatt ohne Rückfrage (useVerwerfenFrage). */
   function alsEingabe(e: MouseEvent<HTMLButtonElement>) {
     e.currentTarget.dispatchEvent(new Event("input", { bubbles: true }));
-    setFehler(null);
-    onGeaendert(true);
   }
 
   function hinzufuegen(e: MouseEvent<HTMLButtonElement>) {
     alsEingabe(e);
-    setZeilen((alt) => {
-      // Die neue Zeile schließt an die letzte an.
-      const von = Math.min(12, Math.max(0, ...alt.map((z) => z.bis)) + 1);
-      return [...alt, { schluessel: Math.max(-1, ...alt.map((z) => z.schluessel)) + 1, von, bis: 12, anteil: "" }];
-    });
+    // Die neue Zeile schließt an die letzte an.
+    const von = Math.min(12, Math.max(0, ...zeilen.map((z) => z.bis)) + 1);
+    uebernehmen([...zeilen, { schluessel: Math.max(-1, ...zeilen.map((z) => z.schluessel)) + 1, von, bis: 12, anteil: "" }]);
   }
 
   function speichern() {
@@ -54,8 +61,10 @@ export function StaffelEditor({ beitragsartId, staffel, onGeaendert, onFertig }:
     }));
     const falsch = staffelFehler(neu);
     if (falsch) return setFehler(falsch);
+    setSpeichert(true);
     starte(async () => {
       const e = await beitragsstaffelSetzen(beitragsartId, neu);
+      setSpeichert(false);
       if (!e.ok) return setFehler(e.meldung);
       onGeaendert(false);
       onFertig(e);
@@ -73,26 +82,26 @@ export function StaffelEditor({ beitragsartId, staffel, onGeaendert, onFertig }:
         <div key={z.schluessel} className="formraster staffel-zeile" role="group" aria-label={`Zeile ${i + 1}`}>
           <label>
             <span>von Monat</span>
-            <select value={z.von} onChange={(e) => aendern(z.schluessel, { von: Number(e.target.value) })}>
+            <select value={z.von} disabled={laeuft} onChange={(e) => aendern(z.schluessel, { von: Number(e.target.value) })}>
               {MONATSNAMEN.map((m, j) => <option key={m} value={j + 1}>{m}</option>)}
             </select>
           </label>
           <label>
             <span>bis Monat</span>
-            <select value={z.bis} onChange={(e) => aendern(z.schluessel, { bis: Number(e.target.value) })}>
+            <select value={z.bis} disabled={laeuft} onChange={(e) => aendern(z.schluessel, { bis: Number(e.target.value) })}>
               {MONATSNAMEN.map((m, j) => <option key={m} value={j + 1}>{m}</option>)}
             </select>
           </label>
           <label>
             <span>Anteil in %</span>
             <input
-              type="text" inputMode="numeric" value={z.anteil} placeholder="50"
+              type="text" inputMode="numeric" value={z.anteil} placeholder="50" disabled={laeuft}
               onChange={(e) => aendern(z.schluessel, { anteil: e.target.value })}
             />
           </label>
           <button
             type="button" className="zeilen-stift" aria-label={`Zeile ${i + 1} entfernen`} disabled={laeuft}
-            onClick={(e) => { alsEingabe(e); setZeilen((alt) => alt.filter((x) => x.schluessel !== z.schluessel)); }}
+            onClick={(e) => { alsEingabe(e); uebernehmen(zeilen.filter((x) => x.schluessel !== z.schluessel)); }}
           >
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
@@ -107,7 +116,7 @@ export function StaffelEditor({ beitragsartId, staffel, onGeaendert, onFertig }:
         </button>
         {(zeilen.length > 0 || staffel.length > 0) && (
           <button data-laden type="button" className="knopf" disabled={laeuft} onClick={speichern}>
-            <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Anteil speichern</KnopfInhalt>
+            <KnopfInhalt laedt={speichert} ladetext="Wird gespeichert…">Anteil speichern</KnopfInhalt>
           </button>
         )}
       </div>

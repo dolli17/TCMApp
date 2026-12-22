@@ -29,11 +29,17 @@ export async function rechtstextAnlegen(daten: {
   return { ok: true, meldung: "Die neue Fassung gilt jetzt." };
 }
 
-/** Die geltende Fassung berichtigen; nur solange ihr niemand zugestimmt hat (rechtstext_aendern). */
-export async function rechtstextAendern(id: string, titel: string, text: string): Promise<AktionsErgebnis> {
+/**
+ * Die geltende Fassung berichtigen; nur solange ihr niemand zugestimmt hat
+ * (rechtstext_aendern). `fassung` galt beim Öffnen: Hat inzwischen jemand
+ * anderes geändert, lehnt die Datenbank ab.
+ */
+export async function rechtstextAendern(id: string, fassung: number, titel: string, text: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("rechtstext_aendern", { p_id: id, p_titel: titel, p_text_md: text });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  const { error } = await supabase.rpc("rechtstext_aendern", {
+    p_id: id, p_titel: titel, p_text_md: text, p_fassung: fassung,
+  });
   frisch();
+  if (error) return { ok: false, meldung: translateDbError(error) };
   return { ok: true, meldung: "Text gespeichert." };
 }

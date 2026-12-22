@@ -473,7 +473,7 @@ export interface AkteMitgliedschaft {
   /** Seit wann der Hinweis zum Pfand besteht; offen, solange pfand_erledigt_am leer ist. */
   pfand_rueckgabe_am: string | null;
   pfand_erledigt_am: string | null;
-  /** Stand der letzten nicht stornierten Pfandforderung, sonst null. */
+  /** Stand der Pfandforderung, die gerade zählt: die letzte, weder storniert noch ausgezahlt. Sonst null. */
   pfand_stand: Forderungsstand | string | null;
   beitragsgemeinschaft_id: string | null;
   /** Die andere Person der Beitragsgemeinschaft. */

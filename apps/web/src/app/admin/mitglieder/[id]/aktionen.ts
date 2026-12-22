@@ -256,8 +256,9 @@ export async function schluesselAusgeben(id: string, mitgliedschaft: string, pfa
   const { error } = await supabase.rpc("schluessel_setzen", {
     p_mitgliedschaft_id: mitgliedschaft, p_schluessel: true, p_ohne_forderung: pfandVorApp,
   });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  // Auch nach einer Ablehnung: Dann war der Bildschirm veraltet.
   schluesselNeuLaden(id);
+  if (error) return { ok: false, meldung: translateDbError(error) };
   return { ok: true, meldung: "Schlüssel ausgegeben." };
 }
 
@@ -265,8 +266,9 @@ export async function schluesselAusgeben(id: string, mitgliedschaft: string, pfa
 export async function schluesselZuruecknehmen(id: string, mitgliedschaft: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { error } = await supabase.rpc("schluessel_setzen", { p_mitgliedschaft_id: mitgliedschaft, p_schluessel: false });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  // Auch nach einer Ablehnung: Dann war der Bildschirm veraltet.
   schluesselNeuLaden(id);
+  if (error) return { ok: false, meldung: translateDbError(error) };
   return { ok: true, meldung: "Schlüssel zurückgenommen." };
 }
 

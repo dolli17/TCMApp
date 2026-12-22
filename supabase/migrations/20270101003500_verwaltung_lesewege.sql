@@ -28,7 +28,7 @@
 --      Damit das trägt, bekommt auch ein berichtigter Text eine neue Nummer.
 --
 -- Abwärtskompatibel: neue Funktion, neue Spalte, zusätzliche Felder in den
--- Antworten und drei Parameter mit Vorgabe. Ältere Apps und das alte Web
+-- Antworten und vier Parameter mit Vorgabe. Ältere Apps und das alte Web
 -- rufen auf wie bisher.
 -- ===========================================================================
 
@@ -38,8 +38,8 @@
 
 /**
  * Alle Fassungen aller Rechtstexte, je Code die neueste zuerst, mit der Zahl
- * der Zustimmungen. aenderbar: rechtstext_aendern geht noch, weil niemand
- * der Fassung zugestimmt hat. Nur volle Rechte.
+ * der Zustimmungen. aenderbar: rechtstext_aendern geht noch, weil die
+ * Fassung gilt und niemand ihr zugestimmt hat. Nur volle Rechte.
  */
 create function public.rechtstexte_uebersicht()
 returns table (
@@ -57,7 +57,7 @@ begin
 
   return query
     select r.id, r.code, r.fassung, r.titel, r.text_md, r.gilt_fuer, r.gueltig_ab, r.aktiv,
-           r.angelegt_am, z.anzahl, z.anzahl = 0
+           r.angelegt_am, z.anzahl, r.aktiv and z.anzahl = 0
     from public.rechtstexte r
     cross join lateral (
       select count(*)::integer as anzahl from public.zustimmungen x
@@ -146,13 +146,19 @@ $$;
 revoke execute on function public.rechtstexte_zustimmen(text[], integer[]) from public, anon, authenticated;
 grant execute on function public.rechtstexte_zustimmen(text[], integer[]) to authenticated;
 
+-- Ersetzen, damit der Aufruf mit und ohne p_fassung eindeutig bleibt.
+drop function public.rechtstext_aendern(uuid, text, text);
+
 /**
  * Berichtigt Titel und Text der geltenden Fassung, solange niemand ihr
  * zugestimmt hat. Der berichtigte Text bekommt die nächste Nummer (TCM-134):
  * Wer die alte noch vor sich hat, stimmt sonst einem Text zu, den er nicht
  * gelesen hat. Ohne Änderung bleibt alles, wie es ist.
+ *
+ * p_fassung: die Nummer, die beim Öffnen galt. Hat inzwischen jemand anderes
+ * den Text berichtigt, wird dessen Änderung nicht überschrieben.
  */
-create or replace function public.rechtstext_aendern(p_id uuid, p_titel text, p_text_md text)
+create function public.rechtstext_aendern(p_id uuid, p_titel text, p_text_md text, p_fassung integer default null)
 returns void
 language plpgsql
 security definer
@@ -183,6 +189,10 @@ begin
   if not v_r.aktiv then
     raise exception 'Diese Fassung gilt nicht mehr. Bearbeiten lässt sich nur die geltende.' using errcode = 'check_violation';
   end if;
+  if p_fassung is not null and p_fassung <> v_r.fassung then
+    raise exception 'Diesen Text hat inzwischen jemand anderes geändert. Bitte öffne ihn neu und trage deine Änderung dort ein.'
+      using errcode = 'check_violation';
+  end if;
 
   begin
     update public.rechtstexte r
@@ -198,6 +208,79 @@ begin
 end;
 $$;
 
+revoke execute on function public.rechtstext_aendern(uuid, text, text, integer) from public, anon, authenticated;
+grant execute on function public.rechtstext_aendern(uuid, text, text, integer) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Beitragsstaffel: gleichzeitiges Speichern
+-- ---------------------------------------------------------------------------
+
+/**
+ * Ersetzt die Staffel einer Beitragsart. p_staffel:
+ * [{"monat_von": 7, "monat_bis": 9, "anteil_prozent": 50}, …]; leer oder
+ * null löscht sie. Wirkt nur auf Forderungen, die danach entstehen.
+ * Zwei Aufrufe zugleich warten aufeinander (TCM-134): Sonst löschen beide
+ * die alte Staffel, und übrig bleibt eine Mischung aus beiden Listen.
+ */
+create or replace function public.beitragsstaffel_setzen(p_beitragsart_id uuid, p_staffel jsonb)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_zeile jsonb;
+  v_feld  text;
+  v_von   integer;
+  v_bis   integer;
+  v_anteil integer;
+begin
+  perform private.pruefe_volle_rechte();
+
+  perform 1 from public.beitragsarten where id = p_beitragsart_id for no key update;
+  if not found then
+    raise exception 'Diese Beitragsart gibt es nicht.' using errcode = 'no_data_found';
+  end if;
+  if p_staffel is not null and jsonb_typeof(p_staffel) not in ('array', 'null') then
+    raise exception 'Die Staffel muss eine Liste sein.' using errcode = 'invalid_parameter_value';
+  end if;
+
+  delete from public.beitragsstaffeln where beitragsart_id = p_beitragsart_id;
+
+  for v_zeile in select x from jsonb_array_elements(coalesce(nullif(p_staffel, 'null'::jsonb), '[]'::jsonb)) x loop
+    if jsonb_typeof(v_zeile) <> 'object' then
+      raise exception 'Jede Zeile der Staffel braucht monat_von, monat_bis und anteil_prozent.'
+        using errcode = 'invalid_parameter_value';
+    end if;
+    for v_feld in select jsonb_object_keys(v_zeile) loop
+      if v_feld not in ('monat_von', 'monat_bis', 'anteil_prozent') then
+        raise exception 'Unbekanntes Feld: %.', v_feld using errcode = 'invalid_parameter_value';
+      end if;
+    end loop;
+    v_von := private.json_ganzzahl(v_zeile -> 'monat_von', 'monat_von');
+    v_bis := private.json_ganzzahl(v_zeile -> 'monat_bis', 'monat_bis');
+    v_anteil := private.json_ganzzahl(v_zeile -> 'anteil_prozent', 'anteil_prozent');
+    if v_von is null or v_bis is null or v_anteil is null then
+      raise exception 'Jede Zeile der Staffel braucht monat_von, monat_bis und anteil_prozent.'
+        using errcode = 'invalid_parameter_value';
+    end if;
+    if v_von not between 1 and 12 or v_bis not between 1 and 12 or v_von > v_bis then
+      raise exception 'Die Monate liegen zwischen 1 und 12, von nicht nach bis.' using errcode = 'invalid_parameter_value';
+    end if;
+    if v_anteil not between 0 and 100 then
+      raise exception 'Der Anteil liegt zwischen 0 und 100 Prozent.' using errcode = 'invalid_parameter_value';
+    end if;
+
+    begin
+      insert into public.beitragsstaffeln (beitragsart_id, monat_von, monat_bis, anteil_prozent)
+      values (p_beitragsart_id, v_von, v_bis, v_anteil);
+    exception when exclusion_violation then
+      raise exception 'Die Zeilen der Staffel überschneiden sich.' using errcode = 'invalid_parameter_value';
+    end;
+  end loop;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Schlüsselpfand: ausgezahlt ist ausgezahlt
 -- ---------------------------------------------------------------------------
@@ -206,11 +289,13 @@ alter table public.forderungen add column pfand_ausgezahlt_am timestamptz;
 comment on column public.forderungen.pfand_ausgezahlt_am is
   'Nur Schlüsselpfand: Mit dem Abhaken des Hinweises zurückgezahlt (pfand_erledigen). Zählt danach nicht mehr als Pfand der Mitgliedschaft.';
 
--- Schon abgehakte Hinweise.
+-- Schon abgehakte Hinweise. Kam die Zahlung erst nach dem Abhaken, war es nur
+-- der Schlüssel: Ausgezahlt wurde da noch nichts.
 update public.forderungen f set pfand_ausgezahlt_am = m.pfand_erledigt_am
   from public.mitgliedschaften m
  where m.id = f.mitgliedschaft_id and f.art = 'schluesselpfand' and f.storniert_am is null
-   and m.pfand_erledigt_am is not null and f.angelegt_am < m.pfand_erledigt_am
+   and m.pfand_erledigt_am is not null
+   and (select max(z.angelegt_am) from public.zahlungen z where z.forderung_id = f.id and z.betrag_cent > 0) < m.pfand_erledigt_am
    and private.forderung_stand(f.id) = 'bezahlt';
 
 /**
@@ -379,8 +464,10 @@ drop function public.pfand_erledigen(uuid);
  * Hakt den Hinweis zum Pfand ab: Das Pfand ist zurückgezahlt oder der
  * Schlüssel zurückgefordert. Setzt den Schlüssel auf nein, auch bei
  * beendeter Mitgliedschaft, und merkt sich an der bezahlten Pfandforderung,
- * dass sie ausgezahlt ist (TCM-134). Läuft der Einzug des Pfands noch, bleibt
- * der Hinweis und kommt als "zurückzahlen" wieder, sobald es bezahlt ist.
+ * dass sie ausgezahlt ist (TCM-134). Eine unbezahlte Pfandforderung wird
+ * storniert, wie bei der Rückgabe ohne Austritt. Liegt sie schon bei der
+ * Bank, bleibt sie, und der Hinweis kommt als "zurückzahlen" wieder, sobald
+ * sie bezahlt ist.
  *
  * p_art (TCM-134): was der Bildschirm verlangt hat. Verlangt der Hinweis
  * inzwischen etwas anderes, wird nichts abgehakt.
@@ -419,11 +506,14 @@ begin
 
   if v_stand = 'bezahlt' then
     update public.forderungen set pfand_ausgezahlt_am = now() where id = v_f;
+  elsif v_stand not in ('erlassen', 'im_einzug') then
+    perform private.forderung_stornieren(v_f, 'Schlüssel zurückgegeben');
+    v_stand := private.forderung_stand(v_f);
   end if;
 
   update public.mitgliedschaften
      set schluessel = false, pfand_vor_app = false,
-         pfand_erledigt_am = case when coalesce(v_stand, 'erlassen') in ('bezahlt', 'erlassen') then now() end
+         pfand_erledigt_am = case when coalesce(v_stand, 'storniert') in ('bezahlt', 'erlassen', 'storniert') then now() end
    where id = v_m.id;
 end;
 $$;
