@@ -27,6 +27,7 @@ struct VerwaltungsBlatt<Inhalt: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            ScrollViewReader { leser in
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(alignment: .top, spacing: 12) {
@@ -55,6 +56,7 @@ struct VerwaltungsBlatt<Inhalt: View>: View {
                         }
                     }
                     .padding(.bottom, 8)
+                    .id("oben")
                     if let fehler { BlattFehlerZeile(text: fehler) }
                     // Waehrend die Aktion laeuft, ist die Eingabe gesperrt: Die RPC
                     // nimmt den Stand vom Tippen, eine spaetere Aenderung ginge verloren.
@@ -65,6 +67,11 @@ struct VerwaltungsBlatt<Inhalt: View>: View {
                 .padding(.bottom, 20)
             }
             .scrollDismissesKeyboard(.interactively)
+            // Ein neuer Fehler steht oben; im langen Textblatt sonst ausser Sicht.
+            .onChange(of: fehler) { _, neu in
+                if neu != nil { withAnimation { leser.scrollTo("oben", anchor: .top) } }
+            }
+            }
             if let knopf, let aktion {
                 VStack {
                     GrossKnopf(titel: knopf, stil: knopfStil, laeuft: laeuft, gesperrt: gesperrt, aktion: aktion)

@@ -105,11 +105,25 @@ struct MitgliedSeite: View {
                 case .schluesselAusgeben:
                     SchluesselAusgebenBlatt(
                         name: s.akte.name, mitgliedschaftId: m.id, pfandCent: s.akte.pfandCent,
-                        keinNeuesPfand: Verwaltung.schluesselStand(m, heute: heute).keinNeuesPfand
-                    ) { erledigt("Schlüssel ausgegeben.") }
+                        keinNeuesPfand: Verwaltung.schluesselStand(m, heute: heute).keinNeuesPfand,
+                        fertig: { erledigt("Schlüssel ausgegeben.") }
+                    ) { f in
+                        // Wie im Web auch nach einer Ablehnung neu laden: Hat die Mitgliedschaft
+                        // inzwischen einen Schluessel, passt das Blatt nicht mehr und geht zu.
+                        await laden(still: true)
+                        guard stand?.wert?.mitgliedschaft?.schluessel == true else { return false }
+                        blatt = nil
+                        meldung = nil
+                        fehlerMeldung = f
+                        return true
+                    }
                 case .gemeinschaftBilden:
-                    GemeinschaftBildenBlatt(name: s.akte.name, personId: s.akte.personId, mitgliedschaftId: m.id) {
-                        erledigt("Beitragsgemeinschaft gebildet.")
+                    GemeinschaftBildenBlatt(
+                        name: s.akte.name, personId: s.akte.personId, mitgliedschaftId: m.id,
+                        fertig: { erledigt("Beitragsgemeinschaft gebildet.") }
+                    ) { _ in
+                        await laden(still: true)
+                        return false
                     }
                 }
             }
@@ -310,7 +324,8 @@ struct MitgliedSeite: View {
 
     // MARK: Aktionen
 
-    private func laden() async {
+    /// `still`: ein Fehler beim Nachladen meldet sich nicht als Leiste (aus einem Blatt heraus).
+    private func laden(still: Bool = false) async {
         ladeNr += 1
         let nr = ladeNr
         laedt = true
@@ -325,13 +340,13 @@ struct MitgliedSeite: View {
         if let n = neu.wert {
             let (s, f) = MitgliederLogik.zusammenfuehren(alt: stand?.wert, neu: n)
             stand = .wert(s)
-            if let f {
+            if let f, !still {
                 meldung = nil
                 fehlerMeldung = f
             }
         } else if stand?.wert == nil {
             stand = neu
-        } else {
+        } else if !still {
             meldung = nil
             fehlerMeldung = neu.fehler
         }
@@ -387,6 +402,9 @@ private struct SchluesselAusgebenBlatt: View {
     let pfandCent: Int
     let keinNeuesPfand: String?
     let fertig: () -> Void
+    /// Bekommt den Fehler; die Seite laedt still neu (die Antwort kann nach dem
+    /// Speichern verloren gegangen sein) und sagt, ob das Blatt zugeht.
+    let fehlgeschlagen: (String) async -> Bool
 
     @State private var vorApp = false
     @State private var laeuft = false
@@ -414,8 +432,13 @@ private struct SchluesselAusgebenBlatt: View {
         let id = mitgliedschaftId
         Task {
             let f = await d.schluesselAusgeben(mitgliedschaftId: id, ohneForderung: ohne)
+            if let f {
+                let zu = await fehlgeschlagen(f)
+                if !zu { fehler = f }
+            } else {
+                fertig()
+            }
             laeuft = false
-            if let f { fehler = f } else { fertig() }
         }
     }
 }
@@ -428,6 +451,9 @@ private struct GemeinschaftBildenBlatt: View {
     let personId: String
     let mitgliedschaftId: String
     let fertig: () -> Void
+    /// Bekommt den Fehler; die Seite laedt still neu (die Antwort kann nach dem
+    /// Speichern verloren gegangen sein) und sagt, ob das Blatt zugeht.
+    let fehlgeschlagen: (String) async -> Bool
 
     @State private var suche = ""
     @State private var treffer: Abschnitt<[VerwaltetePerson]>?
@@ -555,8 +581,13 @@ private struct GemeinschaftBildenBlatt: View {
         let (a, beitragsart, k) = (mitgliedschaftId, art, korrektur)
         Task {
             let f = await d.gemeinschaftBilden(a: a, b: b, beitragsart: beitragsart, korrektur: k)
+            if let f {
+                let zu = await fehlgeschlagen(f)
+                if !zu { fehler = f }
+            } else {
+                fertig()
+            }
             laeuft = false
-            if let f { fehler = f } else { fertig() }
         }
     }
 }

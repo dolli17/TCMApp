@@ -300,7 +300,11 @@ struct Mitgliederdaten: Sendable {
         }
     }
 
-    func rechtstextAendern(id: String, titel: String, text: String) async -> String? {
-        await rpc.schreiben("rechtstext_aendern", ["p_id": .string(id), "p_titel": .string(titel), "p_text_md": .string(text)])
+    /// `fassung` ist die Nummer beim Oeffnen des Blatts: Hat inzwischen jemand anderes
+    /// den Text geaendert (neue Nummer), lehnt die Datenbank ab (23514).
+    func rechtstextAendern(id: String, fassung: Int, titel: String, text: String) async -> String? {
+        await rpc.schreiben("rechtstext_aendern", [
+            "p_id": .string(id), "p_fassung": .integer(fassung), "p_titel": .string(titel), "p_text_md": .string(text),
+        ])
     }
 }

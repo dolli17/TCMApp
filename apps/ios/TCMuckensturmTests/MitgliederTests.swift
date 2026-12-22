@@ -337,6 +337,15 @@ final class MitgliederLogikTests: XCTestCase {
         // Die Rueckfrage nennt die Folge wie im Web.
         XCTAssertEqual(MitgliederLogik.neueFassungFrage(aktiveFassung: 2), "Sie ersetzt sofort Fassung 2.")
         XCTAssertEqual(MitgliederLogik.neueFassungFrage(aktiveFassung: nil), "Sie ist danach sofort öffentlich lesbar.")
+        // Nach einem Fehler beim Speichern: nur eine neuere Fassung mit genau diesem Entwurf gilt als gespeichert.
+        var eigene = RechtstextZeile(id: "r", code: "satzung", fassung: 3)
+        eigene.titelWert = "Satzung"
+        eigene.textMd = "## § 1\n"
+        XCTAssertTrue(MitgliederLogik.entwurfGespeichert(eigene, vorher: 2, titel: "Satzung", text: "## § 1"))
+        // Eine fremde Berichtigung (anderer Text) zaehlt nicht: Das Blatt bleibt mit dem Entwurf offen.
+        XCTAssertFalse(MitgliederLogik.entwurfGespeichert(eigene, vorher: 2, titel: "Satzung", text: "## § 2"))
+        XCTAssertFalse(MitgliederLogik.entwurfGespeichert(eigene, vorher: 3, titel: "Satzung", text: "## § 1"))
+        XCTAssertFalse(MitgliederLogik.entwurfGespeichert(nil, vorher: 2, titel: "Satzung", text: "## § 1"))
     }
 
     func testMarkdown() {
@@ -441,8 +450,11 @@ final class MitgliederdatenTests: XCTestCase {
             a.letzte("rechtstext_anlegen") as? [String: String],
             ["p_code": "satzung", "p_titel": "Satzung", "p_text_md": "## § 1", "p_gilt_fuer": "mitglieder"]
         )
-        f = await d.rechtstextAendern(id: "r2", titel: "Satzung", text: "neu")
-        XCTAssertEqual(a.letzte("rechtstext_aendern") as? [String: String], ["p_id": "r2", "p_titel": "Satzung", "p_text_md": "neu"])
+        f = await d.rechtstextAendern(id: "r2", fassung: 3, titel: "Satzung", text: "neu")
+        // p_fassung: die Nummer beim Oeffnen, damit keine inzwischen neuere ueberschrieben wird.
+        XCTAssertEqual(a.letzte("rechtstext_aendern")?["p_fassung"] as? Int, 3)
+        XCTAssertEqual(a.letzte("rechtstext_aendern")?["p_id"] as? String, "r2")
+        XCTAssertEqual(a.letzte("rechtstext_aendern")?["p_text_md"] as? String, "neu")
     }
 
     func testPersonenSuche() async throws {

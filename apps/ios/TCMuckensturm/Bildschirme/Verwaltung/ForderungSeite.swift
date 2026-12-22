@@ -22,6 +22,9 @@ struct ForderungSeite: View {
     /// Zaehlt die Ladevorgaenge: Nur die Antwort des juengsten zaehlt.
     @State private var ladeNr = 0
     @State private var blattOffen = false
+    /// Das letzte Nachladen ist gescheitert: Die Akte bleibt zum Lesen stehen,
+    /// aber ohne Knopf "zurücknehmen" aus dem alten Stand (wie im Web).
+    @State private var nachladenGescheitert = false
     @State private var meldung: String?
 
     var body: some View {
@@ -85,7 +88,7 @@ struct ForderungSeite: View {
         }
         .padding(.horizontal, 4)
 
-        if let knopf = MitgliederLogik.zuruecknehmenKnopf(a) {
+        if !nachladenGescheitert, let knopf = MitgliederLogik.zuruecknehmenKnopf(a) {
             KartenKnopf(text: knopf) { blattOffen = true }
         }
 
@@ -113,6 +116,7 @@ struct ForderungSeite: View {
         // verdraengt nicht, was schon da ist, meldet sich aber.
         guard nr == ladeNr, !Task.isCancelled else { return }
         laedt = false
+        nachladenGescheitert = neu.wert == nil && akte?.wert != nil
         if neu.wert != nil || akte?.wert == nil {
             akte = neu
         } else if !still {

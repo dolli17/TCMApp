@@ -72,16 +72,16 @@ struct RechtstexteSeite: View {
             switch b {
             case let .lesen(z, name): RechtstextLesenBlatt(zeile: z, name: name)
             case let .neu(g):
-                NeueFassungBlatt(gruppe: g, fertig: { erledigt("Die neue Fassung gilt jetzt.") }) { f in
+                NeueFassungBlatt(gruppe: g, fertig: { erledigt("Die neue Fassung gilt jetzt.") }) { f, titel, text in
                     // Gilt inzwischen eine andere Fassung (etwa die eben gesendete), schliesst
                     // das Blatt: ein zweites Veroeffentlichen legte sie doppelt an.
-                    await nachFehler(f) { $0.first { $0.code == g.code }?.aktiv?.fassung == g.aktiv?.fassung }
+                    await nachFehler(f, code: g.code, vorher: g.aktiv?.fassung, titel: titel, text: text, erfolg: "Die neue Fassung gilt jetzt.")
                 }
             case let .bearbeiten(z, name):
-                TextBearbeitenBlatt(zeile: z, name: name, fertig: { erledigt("Text gespeichert.") }) { f in
+                TextBearbeitenBlatt(zeile: z, name: name, fertig: { erledigt("Text gespeichert.") }) { f, titel, text in
                     // Bleibt offen, auch wenn die Fassung inzwischen gesperrt ist: Der Entwurf
                     // geht nicht verloren (ein zweiter Versuch lehnt die Datenbank ab, 23514).
-                    await nachFehler(f) { _ in true }
+                    await nachFehler(f, code: z.code, vorher: z.fassung, titel: titel, text: text, erfolg: "Text gespeichert.")
                 }
             }
         }
@@ -161,17 +161,19 @@ struct RechtstexteSeite: View {
     }
 
     /// Nach einem Fehler beim Speichern: Ob die Datenbank schon gespeichert hat,
-    /// ist offen (Antwort verloren). Also sperren und still neu laden. Gilt der
-    /// Stand des Blatts noch (`nochGleich`), bleibt es mit dem Fehler offen; sonst
-    /// geht es zu und der Fehler steht auf der Seite. Scheitert auch das Laden,
-    /// bleibt es offen.
-    private func nachFehler(_ f: String, nochGleich: ([RechtstextGruppe<RechtstextZeile>]) -> Bool) async -> Bool {
+    /// ist offen (Antwort verloren). Also sperren und still neu laden. Gilt jetzt
+    /// eine neuere Fassung mit genau diesem Titel und Text, ist es gespeichert: Das
+    /// Blatt geht mit der Erfolgsmeldung zu (sonst legte ein zweiter Versuch sie
+    /// doppelt an). Sonst bleibt es mit Fehler und Entwurf offen - auch wenn
+    /// inzwischen jemand anderes eine Fassung angelegt hat (p_fassung bzw. die
+    /// Rueckfrage schuetzen vor dem Ueberschreiben).
+    private func nachFehler(_ f: String, code: String, vorher: Int?, titel: String, text: String, erfolg: String) async -> Bool {
         veraltet = true
         await laden(still: true)
-        guard !veraltet, let liste = gruppen?.wert, !nochGleich(liste) else { return false }
-        blatt = nil
-        meldung = nil
-        fehlerMeldung = f
+        guard !veraltet, let liste = gruppen?.wert,
+              MitgliederLogik.entwurfGespeichert(liste.first { $0.code == code }?.aktiv, vorher: vorher, titel: titel, text: text)
+        else { return false }
+        erledigt(erfolg)
         return true
     }
 
@@ -257,7 +259,8 @@ private struct NeueFassungBlatt: View {
     let fertig: () -> Void
     /// Bekommt den Fehler; die Seite laedt still neu (die Antwort kann nach dem
     /// Speichern verloren gegangen sein) und sagt, ob das Blatt zugeht.
-    let fehlgeschlagen: (String) async -> Bool
+    /// Fehler, Titel und Text des Entwurfs.
+    let fehlgeschlagen: (String, String, String) async -> Bool
 
     @State private var titel: String
     @State private var text: String
@@ -267,7 +270,7 @@ private struct NeueFassungBlatt: View {
     @State private var fehler: String?
     private let anfang: (String, String, String)
 
-    init(gruppe: RechtstextGruppe<RechtstextZeile>, fertig: @escaping () -> Void, fehlgeschlagen: @escaping (String) async -> Bool) {
+    init(gruppe: RechtstextGruppe<RechtstextZeile>, fertig: @escaping () -> Void, fehlgeschlagen: @escaping (String, String, String) async -> Bool) {
         self.gruppe = gruppe
         self.fertig = fertig
         self.fehlgeschlagen = fehlgeschlagen
@@ -313,7 +316,7 @@ private struct NeueFassungBlatt: View {
         Task {
             let f = await d.rechtstextAnlegen(code: c, titel: t, text: md, giltFuer: g)
             if let f {
-                let zu = await fehlgeschlagen(f)
+                let zu = await fehlgeschlagen(f, t, md)
                 if !zu { fehler = f }
             } else {
                 fertig()
@@ -332,14 +335,15 @@ private struct TextBearbeitenBlatt: View {
     let fertig: () -> Void
     /// Bekommt den Fehler; die Seite laedt still neu (die Antwort kann nach dem
     /// Speichern verloren gegangen sein) und sagt, ob das Blatt zugeht.
-    let fehlgeschlagen: (String) async -> Bool
+    /// Fehler, Titel und Text des Entwurfs.
+    let fehlgeschlagen: (String, String, String) async -> Bool
 
     @State private var titel: String
     @State private var text: String
     @State private var laeuft = false
     @State private var fehler: String?
 
-    init(zeile: RechtstextZeile, name: String, fertig: @escaping () -> Void, fehlgeschlagen: @escaping (String) async -> Bool) {
+    init(zeile: RechtstextZeile, name: String, fertig: @escaping () -> Void, fehlgeschlagen: @escaping (String, String, String) async -> Bool) {
         self.fehlgeschlagen = fehlgeschlagen
         self.zeile = zeile
         self.name = name
@@ -370,11 +374,11 @@ private struct TextBearbeitenBlatt: View {
         laeuft = true
         fehler = nil
         let d = Mitgliederdaten(sitzung.rpc)
-        let (id, t, md) = (zeile.id, titel.trimmingCharacters(in: .whitespacesAndNewlines), text)
+        let (id, fassung, t, md) = (zeile.id, zeile.fassung, titel.trimmingCharacters(in: .whitespacesAndNewlines), text)
         Task {
-            let f = await d.rechtstextAendern(id: id, titel: t, text: md)
+            let f = await d.rechtstextAendern(id: id, fassung: fassung, titel: t, text: md)
             if let f {
-                let zu = await fehlgeschlagen(f)
+                let zu = await fehlgeschlagen(f, t, md)
                 if !zu { fehler = f }
             } else {
                 fertig()
