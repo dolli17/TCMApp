@@ -376,6 +376,13 @@ final class MitgliederLogikTests: XCTestCase {
         XCTAssertFalse(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "## § 1\n", "alle"), jetzt: ("Satzung", "## § 1 neu\n", "alle")))
         XCTAssertFalse(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "## § 1\n", "alle"), jetzt: ("Satzung", "## § 1\n", "mitglieder")))
         XCTAssertFalse(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "## § 1\n", "alle"), jetzt: ("Satzung 2", "## § 1\n", "alle")))
+        // Zeichen fuer Zeichen wie PostgreSQL, nicht kanonisch gleich wie Swifts ==.
+        XCTAssertEqual("\u{FA19}", "\u{795E}")
+        XCTAssertFalse(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "\u{FA19}", "alle"), jetzt: ("Satzung", "\u{795E}", "alle")))
+        var cjk = eigene
+        cjk.textMd = "\u{FA19}"
+        XCTAssertFalse(gilt(cjk, text: "\u{795E}"))
+        XCTAssertTrue(gilt(cjk, text: "\u{FA19}"))
         // "Text bearbeiten": nur die eigene Zeile (gleiche id, hoehere Nummer) zaehlt, der Kreis nicht.
         XCTAssertTrue(gilt(eigene, id: "r"))
         XCTAssertTrue(gilt(eigene, id: "r", giltFuer: "mitglieder"))

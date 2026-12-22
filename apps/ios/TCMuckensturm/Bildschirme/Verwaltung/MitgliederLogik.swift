@@ -429,6 +429,21 @@ enum MitgliederLogik {
         aktiveFassung.map { "Sie ersetzt sofort Fassung \($0)." } ?? "Sie ist danach sofort öffentlich lesbar."
     }
 
+    /// Gleich wie in PostgreSQL: Zeichen fuer Zeichen (Unicode-Skalare), nicht
+    /// kanonisch gleich wie Swifts `==` (U+FA19 und U+795E sind dort gleich).
+    static func genauGleich(_ a: String, _ b: String) -> Bool {
+        a.unicodeScalars.elementsEqual(b.unicodeScalars)
+    }
+
+    /// Ob im Blatt noch genau der gesendete Entwurf steht (Titel getrimmt).
+    static func gleicherEntwurf(
+        gesendet: (titel: String, text: String, giltFuer: String), jetzt: (titel: String, text: String, giltFuer: String)
+    ) -> Bool {
+        let t = { (s: String) in s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return genauGleich(t(gesendet.titel), t(jetzt.titel)) && genauGleich(gesendet.text, jetzt.text)
+            && gesendet.giltFuer == jetzt.giltFuer
+    }
+
     /// Nach einem Fehler beim Speichern: Gilt jetzt genau der Entwurf (die Antwort
     /// ging verloren, die Datenbank hat gespeichert)? Nur dann schliesst das Blatt;
     /// sonst bleibt es mit Fehler und Entwurf offen. Verglichen wird die geltende
@@ -439,20 +454,12 @@ enum MitgliederLogik {
     /// Fassung ist nicht sicher von einer fremden zu unterscheiden: Das Blatt
     /// bleibt offen; ein zweiter Versuch fragt nach ("ersetzt sofort Fassung N")
     /// bzw. lehnt die Datenbank ab (p_fassung).
-    /// Ob im Blatt noch genau der gesendete Entwurf steht (Titel getrimmt).
-    static func gleicherEntwurf(
-        gesendet: (titel: String, text: String, giltFuer: String), jetzt: (titel: String, text: String, giltFuer: String)
-    ) -> Bool {
-        let t = { (s: String) in s.trimmingCharacters(in: .whitespacesAndNewlines) }
-        return t(gesendet.titel) == t(jetzt.titel) && gesendet.text == jetzt.text && gesendet.giltFuer == jetzt.giltFuer
-    }
-
     static func entwurfGilt(
         _ aktiv: RechtstextZeile?, vorher: Int?, id: String?, titel: String, text: String, giltFuer: String
     ) -> Bool {
         guard let a = aktiv, a.fassung > (vorher ?? 0) else { return false }
         let t = titel.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard a.titel == t, (a.textMd ?? "") == text else { return false }
+        guard genauGleich(a.titel, t), genauGleich(a.textMd ?? "", text) else { return false }
         if let id { return a.id == id }
         return a.giltFuer == giltFuer
     }
