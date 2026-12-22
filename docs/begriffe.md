@@ -56,7 +56,7 @@ Stand: 22.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Ideen & Fehler, TCM
 | **Laufende Einzüge** | Was beim Wechsel des Mandats schon in einer Bankdatei steckt oder bei der Bank liegt: „Laufende Einzüge werden noch über dein bisheriges Mandat abgerechnet: …“ | Alte Lastschriften |
 | **Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand.** | Satz im Onboarding, wenn der Mandatstext fehlt (Gläubigerdaten unvollständig). | Die Gläubigerdaten des Vereins fehlen noch |
 | **Sperre aufheben** | Knopf an einem gesperrten Mandat in der Verwaltung. Danach zieht der Verein wieder ein. | Entsperren, Mandat aktivieren |
-| **Zahlung zurücknehmen**, **Erlass zurücknehmen** | Knopf im Detail einer Forderung, wenn jemand sie von Hand auf bezahlt oder erlassen gesetzt hat. Braucht einen Grund; danach ist die Forderung wieder offen. Eine Lastschrift nimmt nur die Rückgabe zurück. | Stornieren, rückgängig machen |
+| **Zahlung zurücknehmen**, **Erlass zurücknehmen** | Knopf im Detail einer Forderung, wenn jemand sie von Hand auf bezahlt oder erlassen gesetzt hat. Braucht einen Grund; danach ist die Forderung wieder offen. Ein Schlüsselpfand, dessen Schlüssel schon zurück ist, wird stattdessen storniert. Eine Lastschrift nimmt nur die Rückgabe zurück. | Stornieren, rückgängig machen |
 | **Beitragsgemeinschaft** | Zwei Mitglieder mit einer Beitragsart für Paare. Knöpfe „Beitragsgemeinschaft bilden“ und „Beitragsgemeinschaft auflösen“; die andere Person heißt „Partner“. | Paar-Beitrag, Familie, Ehepaar |
 | **Anteil im Eintrittsjahr** | Was jemand im ersten Jahr zahlt, je nach Monat des Eintritts, in Prozent des Jahresbeitrags. Ohne Angabe der volle Beitrag. | Beitragsstaffel, Staffelung |
 | **Schlüssel ausgeben**, **Schlüssel zurücknehmen** | Knöpfe auf der Mitgliedschaft. Ausgeben fordert das Schlüsselpfand, außer es war „schon vor der App bezahlt“. | Schlüssel setzen |
@@ -81,7 +81,7 @@ Im Kern und in der Datenbank heißt beides zusammen `rueckmeldung`; das Wort kom
 | Begriff | Wofür | Nicht |
 |---|---|---|
 | **Rechtstexte** | Seite der Einstellungen für Satzung, Beitragsordnung und Datenschutz. | Dokumente, AGB |
-| **Fassung** | Ein Stand eines Rechtstexts („Fassung 2“). Genau eine gilt, die anderen stehen unter „Frühere Fassungen“. | Version, Revision |
+| **Fassung** | Ein Stand eines Rechtstexts („Fassung 2“). Genau eine gilt, die anderen stehen darunter mit der Marke „früher“. | Version, Revision |
 | **Neue Fassung** | Knopf und Formular: Der neue Text gilt sofort. Zustimmen muss ihm, wer das Onboarding noch vor sich hat; wer es abgeschlossen hat, wird nicht neu gefragt. | Aktualisieren, Neu anlegen |
 | **Text bearbeiten** | Knopf an der geltenden Fassung, solange niemand zugestimmt hat. Der geänderte Text bekommt die nächste Nummer. Danach geht nur eine neue Fassung. | Korrigieren |
 

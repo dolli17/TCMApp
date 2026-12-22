@@ -29,7 +29,6 @@ export function PfandHinweise({ hinweise }: { hinweise: PfandHinweis[] }) {
               titel={h.name}
               kontext={[h.nummer ? `Nr. ${h.nummer}` : null, `seit ${isoDateLabel(h.seit)}`].filter(Boolean).join(" · ")}
               hinweis={`${pfandHinweisText(h)}${h.art === "zurueckzahlen" && h.betrag_cent > 0 ? ` · ${formatCents(h.betrag_cent)}` : ""}`}
-              hinweisTon="gold"
             />
             <div className="zeilen-aktionen">
               <button
