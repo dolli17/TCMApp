@@ -615,11 +615,14 @@ body .neu .plan-segmente a[aria-current="page"] {
 .verein.neu .monats-zeile .summe { font-family: var(--font-display); font-weight: 700; }
 @media (min-width: 1024px) {
   .verein.neu .getraenke-spalten {
-    display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px 32px; align-items: start;
+    display: grid; grid-template-columns: minmax(0, 1fr) 360px;
+    /* Eine lange Getränkeliste darf den Korb nicht vom Monatsstand wegschieben. */
+    grid-template-rows: min-content min-content 1fr;
+    gap: var(--space-gruppe) var(--space-abschnitt); align-items: start;
   }
   .verein.neu .getraenke-haupt { grid-column: 1; grid-row: 1 / span 3; gap: 28px; }
   .verein.neu .getraenke-monat { grid-column: 2; grid-row: 1; }
-  .verein.neu .getraenke-spalten #zuletzt { grid-column: 2; grid-row: 2; }
+  .verein.neu .getraenke-spalten #zuletzt { grid-column: 2; grid-row: 3; }
   .verein.neu .getraenke-spalten .eintragen-leiste { grid-column: 1; }
   .verein.neu .getraenke-monat .gruppe { background: var(--blue-soft); border-radius: var(--radius-karte); }
   .verein.neu .getraenke-monat .monats-zeile { padding: var(--space-m) var(--space-rand); color: var(--ink); }
@@ -2671,7 +2674,6 @@ a.abr-mandat:hover { background: var(--surf-2); }
   .monat-karte .summe { white-space: nowrap; font-family: var(--font-display); color: var(--blue-ink); font-size: var(--font-size-rolle-summe); font-weight: 700; }
   .monat-karte small { font-size: 14px; }
   .verein.neu .getraenke-spalten .korb-karte { grid-column: 2; grid-row: 2; }
-  .verein.neu .getraenke-spalten #zuletzt { grid-row: 3; }
   .korb-karte { padding: 20px; border: 1px solid var(--line); border-radius: 24px; background: var(--surf); }
   .korb-kopf { display: grid; gap: var(--space-xs); margin-bottom: var(--space-m); }
   .korb-kopf h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--ink); }

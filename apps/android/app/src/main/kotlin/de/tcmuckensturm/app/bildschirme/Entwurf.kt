@@ -236,12 +236,13 @@ fun AbschnittKopf(
             titel,
             style = Entwurf.schrift(21.sp, FontWeight.Bold, (-0.3).sp),
             color = f.ink,
-            modifier = Modifier.semantics { heading() },
+            // Dem Verweis die Breite für vollständige Wörter lassen.
+            modifier = (if (verweis != null) Modifier.weight(1f) else Modifier).semantics { heading() },
         )
         if (zusatz != null && !zusatzRechts) {
             Text(zusatz, style = Entwurf.schrift(15.sp, FontWeight.Medium), color = f.ink2, modifier = Modifier.padding(bottom = 2.dp))
         }
-        Spacer(Modifier.weight(1f))
+        if (verweis == null) Spacer(Modifier.weight(1f))
         if (zusatz != null && zusatzRechts) {
             Text(zusatz, style = Entwurf.schrift(15.sp), color = f.ink2, maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
         }
@@ -698,9 +699,10 @@ fun DatumKachel(oben: String, tag: String, groesse: Dp = 50.dp, grund: Color = T
     val gross = groesse >= 64.dp
     Column(
         Modifier
-            .width(groesse)
-            .height(groesse + 2.dp)
-            .background(grund, RoundedCornerShape(12.dp)),
+            .widthIn(min = groesse)
+            .heightIn(min = groesse + 2.dp)
+            .background(grund, RoundedCornerShape(12.dp))
+            .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

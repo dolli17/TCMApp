@@ -194,7 +194,7 @@ export default async function Start() {
                 <small>
                   {nachSpiel ? "Nach dem Spiel" : getraenkeCent == null
                     ? "Auf deinen Deckel"
-                    : `${MONAT_LANG.format(jetzt)} bisher ${formatCents(getraenkeCent)}`}
+                    : `${MONAT_LANG.format(jetzt)} · ${formatCents(getraenkeCent)}`}
                 </small>
               </span>
             </Link>

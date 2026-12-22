@@ -636,7 +636,7 @@ private fun OffeneSpiele(offen: Abschnitt<List<OffenesSpiel>>, eigene: Set<Strin
             GrauFlaeche { Text("Gerade sucht niemand Mitspieler.", style = Entwurf.subheadline, color = f.ink2) }
         }
         liste.forEachIndexed { i, o ->
-            if (i > 0) Trennlinie(70.dp)
+            if (i > 0) Trennlinie(if (grosseSchrift()) 0.dp else 70.dp)
             SpielZeile(o, o.istEigene == true || eigene.contains(o.belegungId), jetzt) {
                 ziele.zuPlaetze(PlaetzeZiel.Spiele(offeneZuerst = true, spiel = o.belegungId))
             }
@@ -648,36 +648,23 @@ private fun OffeneSpiele(offen: Abschnitt<List<OffenesSpiel>>, eigene: Set<Strin
 private fun SpielZeile(o: OffenesSpiel, eigenes: Boolean, jetzt: Instant, mitspielen: () -> Unit) {
     val f = TcmTheme.farben
     val wann = HomeLogik.offenesSpielWann(o, jetzt)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(
-            Modifier
-                .width(58.dp)
-                .clearAndSetSemantics { contentDescription = wann },
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            Text(HomeLogik.uhrzeit(o), style = Entwurf.headline, color = f.ink)
-            Text(HomeLogik.offenesSpielTag(o, jetzt), style = Entwurf.caption, color = f.muted)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(HomeLogik.offenesSpielTitel(o), style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(HomeLogik.offenesSpielOrt(o, eigenes), style = Entwurf.subheadline, color = f.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val gross = grosseSchrift()
+    val daten: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(HomeLogik.offenesSpielTitel(o), style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink, maxLines = if (gross) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+            Text(HomeLogik.offenesSpielOrt(o, eigenes), style = Entwurf.subheadline, color = f.ink2, maxLines = if (gross) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
             HomeLogik.offenesSpielFilter(o)?.let { zusatz ->
                 Text(
                     zusatz,
                     style = Entwurf.schrift(13.sp, FontWeight.SemiBold),
                     color = f.blueInk,
-                    maxLines = 1,
+                    maxLines = if (gross) Int.MAX_VALUE else 1,
                     modifier = Modifier.semantics { contentDescription = "Nur für $zusatz" },
                 )
             }
         }
+    }
+    val aktion: @Composable () -> Unit = {
         if (eigenes || o.binDabei == true) {
             // Gelb heisst "deins".
             DeinMarker(if (eigenes) "Dein Spiel" else "Du bist dabei")
@@ -694,6 +681,29 @@ private fun SpielZeile(o: OffenesSpiel, eigenes: Boolean, jetzt: Instant, mitspi
             ) {
                 Text("Mitspielen", style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = f.blueInk)
             }
+        }
+    }
+    val rahmen = Modifier.fillMaxWidth().padding(vertical = 10.dp)
+    if (gross) {
+        Column(rahmen, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(wann, style = Entwurf.headline, color = f.ink)
+            daten(Modifier.fillMaxWidth())
+            aktion()
+        }
+    } else {
+        Row(rahmen, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier
+                    .width(58.dp)
+                    .clearAndSetSemantics { contentDescription = wann },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(HomeLogik.uhrzeit(o), style = Entwurf.headline, color = f.ink)
+                Text(HomeLogik.offenesSpielTag(o, jetzt), style = Entwurf.caption, color = f.muted)
+            }
+            daten(Modifier.weight(1f))
+            aktion()
         }
     }
 }

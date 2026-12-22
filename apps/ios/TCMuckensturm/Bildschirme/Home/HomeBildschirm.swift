@@ -467,6 +467,8 @@ private struct JetztFrei: View {
 // MARK: - Offene Spiele
 
 private struct OffeneSpiele: View {
+    @Environment(\.dynamicTypeSize) private var textgroesse
+    private var gross: Bool { textgroesse >= .xxLarge }
     @Environment(\.zuPlaetze) private var zuPlaetze
     let offen: Abschnitt<[OffenesSpiel]>
     /// Buchungen, die man selbst angelegt hat
@@ -486,7 +488,7 @@ private struct OffeneSpiele: View {
                 GrauFlaeche { Text("Gerade sucht niemand Mitspieler.").font(.subheadline).foregroundStyle(Farbe.ink2) }
             }
             ForEach(Array(liste.enumerated()), id: \.element.id) { i, o in
-                if i > 0 { Divider().overlay(Farbe.line).padding(.leading, 70) }
+                if i > 0 { Divider().overlay(Farbe.line).padding(.leading, gross ? 0 : 70) }
                 zeile(o, jetzt: jetzt)
             }
         }
@@ -494,25 +496,30 @@ private struct OffeneSpiele: View {
 
     private func zeile(_ o: OffenesSpiel, jetzt: Date) -> some View {
         let wann = HomeLogik.offenesSpielWann(o, jetzt: jetzt)
-        return HStack(spacing: 12) {
-            VStack(spacing: 1) {
-                Text(HomeLogik.uhrzeit(o)).font(.headline).monospacedDigit().foregroundStyle(Farbe.ink)
-                Text(HomeLogik.offenesSpielTag(o, jetzt: jetzt)).font(.caption).foregroundStyle(Farbe.muted)
+        let layout = gross ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            if gross {
+                Text(wann).font(.headline).monospacedDigit().foregroundStyle(Farbe.ink)
+            } else {
+                VStack(spacing: 1) {
+                    Text(HomeLogik.uhrzeit(o)).font(.headline).monospacedDigit().foregroundStyle(Farbe.ink)
+                    Text(HomeLogik.offenesSpielTag(o, jetzt: jetzt)).font(.caption).foregroundStyle(Farbe.muted)
+                }
+                .frame(width: 58)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(wann)
             }
-            .frame(width: 58)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(wann)
             VStack(alignment: .leading, spacing: 2) {
-                Text(HomeLogik.offenesSpielTitel(o)).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink).lineLimit(1)
+                Text(HomeLogik.offenesSpielTitel(o)).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink).lineLimit(gross ? nil : 1)
                 Text(HomeLogik.offenesSpielZeile(o, eigenes: eigene.contains(o.belegungId)))
                     .font(.subheadline)
                     .foregroundStyle(Farbe.ink2)
-                    .lineLimit(1)
+                    .lineLimit(gross ? nil : 1)
                 if let zusatz = SpieleLogik.filterZusatz(o) {
                     Text(zusatz)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Farbe.blueInk)
-                        .lineLimit(1)
+                        .lineLimit(gross ? nil : 1)
                         .accessibilityLabel("Nur für \(o.suchfilter.vorleseText)")
                 }
             }
