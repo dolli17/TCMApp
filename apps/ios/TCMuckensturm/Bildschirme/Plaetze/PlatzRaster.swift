@@ -271,7 +271,7 @@ private struct FreieFlaeche: View {
     }
 }
 
-/// Eine Belegung als Block. Die Spalten sind schmal: im Block steht nur "Du" oder "+", der Rest im Blatt.
+/// Die schmalen Spalten zeigen „Du“ oder das Mitspielersymbol. Details stehen im Blatt.
 private struct Block: View {
     let belegung: TagesBelegung
     let platz: AktiverPlatz
@@ -286,8 +286,12 @@ private struct Block: View {
         let stil = BelegungsStil(l.art)
         Button(action: aktion) {
             Group {
-                if hoehe >= 20, let zeichen = stil.zeichen {
-                    Text(zeichen).font(.system(size: zeichen == "+" ? 17 : 14, weight: .bold))
+                if hoehe >= 20, l.art == .sucht {
+                    Image(systemName: "person.badge.plus")
+                        .font(.system(size: 15, weight: .semibold))
+                        .accessibilityHidden(true)
+                } else if hoehe >= 20, l.art == .eigen {
+                    Text("Du").font(.system(size: 14, weight: .bold))
                 } else {
                     Color.clear
                 }
@@ -312,7 +316,7 @@ private struct Block: View {
 /**
  * Farben einer Belegung wie Termine in der Kalender-App: eine getoente
  * Flaeche mit kraeftigem Streifen links. Eigen gelb ("deins"), fremd
- * hellblau, Mitspieler gesucht hellblau mit gestricheltem Rand und "+",
+ * hellblau, Mitspieler gesucht mit gestricheltem Rand und Personensymbol,
  * Training grau, gesperrt schraffiert.
  */
 struct BelegungsStil {
@@ -326,15 +330,6 @@ struct BelegungsStil {
         case .belegt, .sucht: Farbe.blueInk
         case .serie: Farbe.ink2
         case .gesperrt: Farbe.redInk
-        }
-    }
-
-    /// Was im Block steht
-    var zeichen: String? {
-        switch art {
-        case .eigen: "Du"
-        case .sucht: "+"
-        default: nil
         }
     }
 

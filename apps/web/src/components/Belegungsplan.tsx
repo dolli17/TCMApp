@@ -483,20 +483,16 @@ export function Belegungsplan(props: Props) {
     return b.bucher_name ?? "belegt";
   }
 
-  /**
-   * Kurzform im Raster: „Du“, der Nachname,
-   * „Becker · 1 gesucht“, der Titel einer Serie oder die Art der Sperrung.
-   */
+  /** Kurzform im Raster. Bei offenen Spielen steht die Zahl neben dem Personensymbol. */
   function kurz(b: Belegung): string {
     if (b.serie_id) return b.titel ?? b.art_name;
     if (b.sorte === "sperrung") return blockingLabel(b).kategorie;
     // Wie occupancyKind (#203): wer eingetragen ist, sieht sein Spiel als „Du“.
-    const name = b.ist_eigene || b.bin_dabei
+    return b.ist_eigene || b.bin_dabei
       ? "Du"
       : namenVerborgen(b)
         ? NAMEN_VERBORGEN_TEXT
         : (b.bucher_name?.trim().split(/\s+/).at(-1) ?? "belegt");
-    return b.sucht_mitspieler && b.frei > 0 ? `${name} · ${b.frei} gesucht` : name;
   }
 
   /** Gehoert diese Belegung zur letzten erfolgreichen Aktion? */
@@ -707,7 +703,7 @@ export function Belegungsplan(props: Props) {
                       <span className="verfuegbar-kurz" aria-hidden="true">{ganzGesperrt ? "×" : `${stunden}h`}</span>
                     </small>
                   ) : (
-                    <small className={`status-${st.art}`}>{st.text}</small>
+                    <small className={`status-${st.art}`}>{st.text.replace(" – ", "–")}</small>
                   )}
                 </div>
               );
@@ -804,7 +800,9 @@ export function Belegungsplan(props: Props) {
                     const b = e.b;
                     const von = Math.max(oeffnungMin, lokaleMinuten(b.beginn));
                     const bis = Math.min(schlussMin, lokaleMinuten(b.ende));
-                    const klasse = `beleg ${ART_KLASSE[occupancyKind(b)]}${istMarkiert(b) ? " markiert" : ""}`;
+                    const art = occupancyKind(b);
+                    const sucht = b.sucht_mitspieler && b.frei > 0;
+                    const klasse = `beleg ${ART_KLASSE[art]}${istMarkiert(b) ? " markiert" : ""}`;
                     const stil = { top: hoehe(von - oeffnungMin, 2), height: `max(${hoehe(bis - von, -4)}, 18px)` };
                     // Verwaltung (Board VwBelegung): Namen oder Titel fett, darunter Zeit und Art.
                     const nachname = (n: string) => n.trim().split(/\s+/).at(-1) ?? n;
@@ -824,13 +822,26 @@ export function Belegungsplan(props: Props) {
                       </>
                     ) : (
                       <>
-                        <span className="kurz" aria-hidden="true">{kurz(b)}</span>
+                        <span className={sucht ? "kurz mit-gesuch" : "kurz"} aria-hidden="true">
+                          {sucht ? (
+                            <>
+                              <span className="gesuch-name">{kurz(b)}</span>
+                              <span className="gesuch-zahl">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                                  <circle cx="9" cy="8" r="3.7" />
+                                  <path d="M2.5 20c0-7.5 13-7.5 13 0M19 7v6m-3-3h6" />
+                                </svg>
+                                {b.frei}
+                              </span>
+                            </>
+                          ) : kurz(b)}
+                        </span>
                         <span className="zeit tnum">
                           {alsUhrzeit(lokaleMinuten(b.beginn))}–{alsUhrzeit(lokaleMinuten(b.ende))}
                         </span>
                         <span className="wer">
                           {wer(b)}
-                          {b.sucht_mitspieler && b.frei > 0 && <span className="sucht-marke">sucht {b.frei}</span>}
+                          {sucht && <span className="sucht-marke">sucht {b.frei}</span>}
                         </span>
                         {b.spieler.length > 0 && <span className="mit">{b.spieler.join(", ")}</span>}
                         {namenVerborgen(b) && <span className="mit">{b.art_name}</span>}

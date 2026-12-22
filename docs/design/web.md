@@ -88,7 +88,7 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Herz-Kapsel | `HerzKapsel` (`.herz-kapsel`) | Stimme für eine Idee (`/konto/ideen`): Kapsel mit Herz und Zahl, Tippziel mindestens 44. Nicht abgestimmt Fläche `chip`, Herz als Umriss, Zahl `ink`; abgestimmt `blueSoft`, Herz gefüllt `blue`, Zahl `blueInk`. Nie Rot. Ein `button` mit `aria-pressed`, der Name nennt Idee und Zahl. Beim Geben springt das Herz (1 → 1,3 → 1, rund 300 ms), beim Zurücknehmen schrumpft es kurz (`bewegung.css`). Die Stimme wechselt sofort; solange die Antwort aussteht, fällt ein weiterer Tipp still weg (wie in den Apps). Lehnt die Datenbank ab oder fehlt die Verbindung, springt die Kapsel zurück und der Toast sagt es. In der Tabelle der Verwaltung nur Herz und Zahl ohne Kapsel |
 | Ideen | `IdeenListe` (`.idee-karte`), `RueckmeldungBlatt` | Karte je Idee wie „Offene Spiele“: Titel, ganze Beschreibung, unten links Datum oder „Deine Idee“ mit gelbem Strich, rechts die Herz-Kapsel. Segment „Beliebt \| Neu“ als Links (`?sortierung=neu`). Das Blatt „Idee vorschlagen“/„Fehler melden“ hat oben das Segment „Idee \| Fehler“ (`.segtoggle` mit `aria-pressed`), Titel und Hauptknopf folgen ihm. Im Konto die Gruppe „App“ |
 | Regel als Satz | `BuchungsRegeln` (`.regeln-karte .satz`, Ja/Nein als `.satz-schalter`) | Regeln fürs Buchen: je Regel ein Satz mit dem Feld darin, darunter klein Bezeichnung und Erklärung. Ein Ja/Nein ist ein ganzer Satz mit dem Schalter rechts („Mitglieder sehen in der Belegung, wer einen Platz gebucht hat.“). Rechts zeigt „So sieht es ein Mitglied“ die Wirkung, bei den Namen eine fremde Buchung als Kachel (`.vorschau-beleg`) |
-| Buchung ohne Namen | `namenVerborgen`, `NAMEN_VERBORGEN_TEXT` aus `@tcm/core` | Belegung, wenn die Namen ausgeschaltet sind (TCM-120): Kachel grau wie „belegt“, Text „Gebucht“, vorgelesen mit Zeit und Art. Nur Anzeige, kein Knopf; im Buchungsblatt „Gebucht“ statt des Namens |
+| Buchung ohne Namen | `namenVerborgen`, `NAMEN_VERBORGEN_TEXT` aus `@tcm/core` | Belegung, wenn die Namen ausgeschaltet sind (TCM-120): Kachel hellblau wie „belegt“, Text „Gebucht“, vorgelesen mit Zeit und Art. Nur Anzeige, kein Knopf; im Buchungsblatt „Gebucht“ statt des Namens |
 | Karte „Offen“ ohne Mandat | `MandatFehlt` in `.konto-geld.ohne-mandat` | `/konto` und `/konto/abrechnung`, wenn etwas offen ist und das Mandat fehlt (`ohneMandatHinweis`, TCM-123): ganze Karte `--red`, der Satz aus `mandatHinweis` und, wenn die Person es selbst kann, der weiße Knopf „Mandat hinzufügen“ zum Blatt |
 | Mandat hinzufügen und wechseln | `MandatBlatt`, Felder `MandatFelder` mit `useMandatEingabe` | `/konto/bank` (`?mandat=neu` öffnet es gleich). Dieselben Felder wie im Onboarding; darüber, was sich ändert |
 | Platzwahl | `Belegungsplan`, `.zeit-liste` | „Nur freie Zeiten“ gruppiert freie Plätze nach Beginn. Am Telefon bleibt die [gewählte Zeit](bilder/platzwahl-mobil.png) über „Buchen“ sichtbar. |
@@ -190,6 +190,9 @@ global auf Elemente.
   erhalten. Ist er inzwischen vergeben, erklärt der Plan das und lässt die
   Person selbst neu wählen. „Nur freie Zeiten“ zeigt mögliche Startzeiten je
   Platz. „Mitspielen“ führt zur gewählten Partie. Die Zusage erfolgt dort.
+  Im Raster kennzeichnen Personensymbol und gestrichelter Rand offene Spiele.
+  Eigene Termine sind goldgelb, andere hellblau, Serien grau mit einem
+  Streifen. Rote Schraffur zeigt eine Sperrung, Blau die aktuelle Wahl.
   Bei mehreren Ladefehlern gibt es einen gemeinsamen Knopf für den nächsten
   Versuch. Erfolgreich geladene Abschnitte bleiben benutzbar.
 
@@ -212,8 +215,10 @@ global auf Elemente.
   davon getrennt. An der Theke bleiben der Name und die Summe sichtbar.
   Beim Personenwechsel mit vollem Korb steht ein Hinweis an der Auswahl.
   Nach einem Teilfehler bleiben nur die fehlgeschlagenen Positionen im Korb.
-  Veranstaltungen unterscheiden Zusage und Warteliste. Auf der Warteliste
-  wird die Gebühr erst bei einer Zusage relevant. Beim Arbeitsdienst zählen
+  Veranstaltungen unterscheiden Zusage und Warteliste. Beim Zurückkehren
+  zum Tab wird der Wartelistenplatz erneut geprüft. Bei einer Zusage
+  wechseln Sanduhr und Vorbehalt zu Haken und persönlichem Betrag.
+  Beim Arbeitsdienst zählen
   nur bestätigte Stunden im Balken. Angemeldete künftige Einsätze im selben
   Vereinsjahr stehen separat, ohne Warteliste und abgesagte Termine.
   Fehlende Stunden und ein möglicher Ersatzbetrag kommen aus dem Jahresstand.

@@ -90,9 +90,9 @@ Radius).
 
 | Art | Fläche | Streifen links 3 / Rand | Zeichen |
 |---|---|---|---|
-| eigen | `gold` 32 % | `gold` | „Du“ |
-| belegt | `blueSoft` | `blue` 55 % | – |
-| sucht Mitspieler | `blueSoft` | `blue`, gestrichelter Rand | „+“ |
+| eigen | `goldSoft` | `gold` | „Du“ |
+| belegt | `blueSoft` | – | – |
+| sucht Mitspieler | `surf` | `blue`, gestrichelter Rand | Person mit Plus |
 | Serie / Training | `surf3` | dunkler, grauer Streifen | – |
 | gesperrt | schwach rot mit Schrägstrichen | – | – |
 | ausgewählt | blau | abgerundeter Rand | Beginn |
@@ -124,6 +124,9 @@ Reihenfolge der Abschnitte. Die Texte stehen in `docs/begriffe.md`.
   und Häkchen benötigen etwa 180 bis 220 ms, das Freigeben bis zu 250 ms.
   Im Getränkekorb wechselt die Anzahl innerhalb von 140 ms, der Betrag ist
   sofort aktuell. Nur bestätigte Arbeitsstunden bewegen den Balken (350 ms).
+  Beim Anmelden zu einer Veranstaltung zeigt eine Sanduhr die Warteliste und
+  ein Haken die Zusage. Beim Zurückkehren in die App wird ein Wartelistenplatz
+  neu geprüft. Wer nachrückt, sieht die Zusage nach einem Wechsel von 300 ms.
   Nach dem Speichern schließt das Profilformular sofort. Der Haken erscheint
   in der Bestätigung auf der Zielseite. Die Markierungen der neuen Nachrichten
   wechseln gemeinsam in 200 ms. Bei reduzierter Bewegung stehen die

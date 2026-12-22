@@ -8,7 +8,7 @@
  * Stunden; antippbar ist nur, was frei ist (hellblau ausgewaehlt). Gebucht
  * wird erst ueber die Leiste unten und das Blatt. Belegungen: eigen gelb mit
  * Rand und "Du", belegt hellblau, Mitspieler gesucht weiss gestrichelt mit
- * "+", Training grau, gesperrt schraffiert.
+ * Personensymbol, Training grau, gesperrt schraffiert.
  *
  * Eine Spalte ist mindestens 34 dp breit. Passen nicht alle Plaetze, wischt
  * man waagerecht; die Zeitspalte bleibt stehen. Der Kopf mit den Nummern
@@ -20,6 +20,7 @@
 package de.tcmuckensturm.app.bildschirme.plaetze
 
 import de.tcmuckensturm.app.bildschirme.Entwurf
+import de.tcmuckensturm.app.bildschirme.Symbol
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
@@ -39,6 +40,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
@@ -372,7 +374,7 @@ private fun FreieFlaeche(platz: AktiverPlatz, luecke: FreeGap, breite: Dp, modif
     )
 }
 
-/** Eine Belegung als Block. Die Spalten sind schmal: im Block steht nur "Du" oder "+", der Rest im Blatt. */
+/** Die schmalen Spalten zeigen „Du“ oder das Mitspielersymbol. Details stehen im Blatt. */
 @Composable
 private fun Block(
     belegung: TagesBelegung,
@@ -387,7 +389,6 @@ private fun Block(
     val f = TcmTheme.farben
     val l = Platzplan.occupancyLabel(belegung)
     val form = RoundedCornerShape(RasterMass.ecke)
-    val zeichen = belegungsZeichen(l.art)
     Box(
         modifier
             .size(breite, hoehe)
@@ -398,10 +399,12 @@ private fun Block(
             .semantics(mergeDescendants = true) { contentDescription = "${platz.name ?: ""}, ${l.spoken}" },
         contentAlignment = Alignment.Center,
     ) {
-        if (zeichen != null && hoehe >= 20.dp) {
+        if (hoehe >= 20.dp && l.art == TimelineKind.SUCHT) {
+            Icon(Symbol.personPlus, contentDescription = null, modifier = Modifier.size(18.dp), tint = f.blueInk)
+        } else if (hoehe >= 20.dp && l.art == TimelineKind.EIGEN) {
             Text(
-                zeichen,
-                style = Entwurf.schrift(with(LocalDensity.current) { (if (zeichen == "+") 17.dp else 14.dp).toSp() }, FontWeight.Bold),
+                "Du",
+                style = Entwurf.schrift(with(LocalDensity.current) { 14.dp.toSp() }, FontWeight.Bold),
                 color = belegungsText(l.art, f),
                 maxLines = 1,
                 softWrap = false,

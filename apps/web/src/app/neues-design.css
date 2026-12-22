@@ -1034,6 +1034,14 @@ body .neu .plan-segmente a[aria-current="page"] {
   position: static; width: 100%; height: auto; clip-path: none; white-space: normal;
   overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
 }
+.mitglieder-plaetze.neu .beleg > .kurz.mit-gesuch {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.mitglieder-plaetze.neu .beleg.sucht .gesuch-name { display: none; }
+.mitglieder-plaetze.neu .gesuch-zahl {
+  display: inline-flex; align-items: center; gap: var(--space-xs); flex-shrink: 0;
+}
+.mitglieder-plaetze.neu .gesuch-zahl svg { width: 1.15em; height: 1.15em; }
 .mitglieder-plaetze.neu .jetzt-linie span { left: calc(var(--space-xs) - var(--zeitspalte)); }
 .mitglieder-plaetze.neu .legende i.vorbei { background: var(--vorbei); border: 1px dotted var(--muted); }
 .mitglieder-plaetze.neu .plan-raster .raster .vorbei-flaeche { background: var(--vorbei); z-index: 1; }
@@ -1052,10 +1060,19 @@ body .neu .plan-segmente a[aria-current="page"] {
   }
 }
 @container (min-width: 840px) {
+  .mitglieder-plaetze.neu .beleg > .kurz.mit-gesuch { flex-direction: row; gap: var(--space-xs); }
+  .mitglieder-plaetze.neu .beleg.sucht .gesuch-name {
+    display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
   .mitglieder-plaetze.neu .raster-kopf .spalten-kopf small,
   .mitglieder-plaetze.neu .beleg > .zeit:not(.kurz, .sr-only) {
     position: static; width: auto; height: auto; clip-path: none;
     font-size: var(--font-size-klein); max-width: 100%;
+  }
+  .mitglieder-plaetze.neu .raster-kopf .spalten-kopf small {
+    font-size: var(--font-size-kicker);
+    white-space: normal; text-wrap: balance; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   }
 }
 

@@ -113,13 +113,6 @@ fun belegungsText(art: TimelineKind, f: Palette): Color = when (art) {
 /** Deckkraft wie `.opacity` in SwiftUI: multipliziert, statt sie zu setzen (line ist dunkel schon durchscheinend). */
 fun Color.mal(faktor: Float): Color = copy(alpha = alpha * faktor)
 
-/** Was im Block steht: "Du" und "+", sonst nichts. */
-fun belegungsZeichen(art: TimelineKind): String? = when (art) {
-    TimelineKind.EIGEN -> "Du"
-    TimelineKind.SUCHT -> "+"
-    else -> null
-}
-
 /** Die Flaeche einer Belegung, gezeichnet hinter dem Inhalt. */
 fun Modifier.belegungsFlaeche(art: TimelineKind, f: Palette, radius: Dp): Modifier = drawBehind {
     // Wie im Entwurf: eigen gelb mit Rand, belegt hellblau, sucht weiss mit gestricheltem Rand, Training grau, gesperrt schraffiert.
