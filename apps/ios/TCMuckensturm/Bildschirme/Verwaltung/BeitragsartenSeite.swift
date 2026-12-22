@@ -122,11 +122,14 @@ private struct StaffelBlatt: View {
                 }
                 .buttonStyle(.plain)
             }
+            // Bei einem Fehler nur der Fehler: Eine Vorschau des alten Stands
+            // laese sich wie das Ergebnis der Eingabe.
             if let pruefung {
                 Text(pruefung).font(.footnote).foregroundStyle(Farbe.redInk)
+            } else {
+                BlattSatz(text: Verwaltung.staffelText(staffel))
+                    .padding(.top, 4)
             }
-            BlattSatz(text: Verwaltung.staffelText(pruefung == nil ? staffel : anfang))
-                .padding(.top, 4)
         }
     }
 
