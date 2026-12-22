@@ -11,6 +11,7 @@ package de.tcmuckensturm.app.bildschirme
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -93,6 +95,9 @@ fun TextStyle.mitTrennung(): TextStyle = copy(hyphens = Hyphens.Auto, localeList
 
 /** stil.leise */
 val leise: TextStyle get() = TcmSchrift.text(Schrift.gewichtNormal, Schrift.klein)
+
+/** Fängt Tipps auf überlagernden Flächen ab, ohne TalkBack eine Aktion anzubieten. */
+internal fun Modifier.schluckeTipps(): Modifier = pointerInput(Unit) { detectTapGestures { } }
 
 /** Ein Knopf ohne Material-Rahmen, mindestens 48 dp hoch (Android-Ziel). */
 fun Modifier.tippbar(beschreibung: String? = null, rolle: Role = Role.Button, aktion: () -> Unit): Modifier =

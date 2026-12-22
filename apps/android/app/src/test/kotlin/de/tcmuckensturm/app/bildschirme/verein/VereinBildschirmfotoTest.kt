@@ -15,6 +15,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.daten.ArbeitsdienstZeile
@@ -164,6 +166,48 @@ class VereinBildschirmfotoTest {
             .assert(hasClickAction())
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Text))
         assertEquals(listOf("radler" to 1, "bier" to -1), geaendert)
+    }
+
+    @Test
+    fun ausblendendeKorbleisteFaengtDenZweitenTippAb() {
+        val karte = List(16) { Getraenk("s$it", "Saft $it", "getraenk", "0,3 l", 150, it) }
+        var korb by mutableStateOf(mapOf("s0" to 1))
+        var tipps = 0
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                GetraenkeSeite(
+                    stand = GetraenkeStand(
+                        inhalt = GetraenkeInhalt(karte, if (korb.isEmpty()) null else emptyList()),
+                        laedt = false,
+                        meldung = if (korb.isEmpty()) Meldungstext(false, "Eintrag für 1× Saft 0 nicht bestätigt.") else null,
+                    ),
+                    korb = korb,
+                    jetzt = Beispiele.jetzt,
+                    kopf = {},
+                    aktionen = GetraenkeAktionen(aendern = { _, _ -> tipps++ }, eintragen = { korb = emptyMap() }),
+                )
+            }
+        }
+        val leiste = compose.onNode(hasContentDescription("Jetzt eintragen", substring = true))
+        val davor = leiste.fetchSemanticsNode().boundsInRoot
+        compose.mainClock.autoAdvance = false
+        try {
+            leiste.performClick()
+            compose.mainClock.advanceTimeBy(64)
+            leiste.assertDoesNotExist()
+            compose.onNodeWithText("Jetzt eintragen", useUnmergedTree = true).assertExists()
+            // Derselbe Tipp trifft das Plus erst, wenn die Leiste vollständig verschwunden ist.
+            val plus = compose.onAllNodes(hasContentDescription(": eins mehr", substring = true))
+                .fetchSemanticsNodes().map { it.boundsInRoot }.firstOrNull { davor.contains(it.center) }
+                ?: error("Für den Test muss ein Plus unter der Korbleiste liegen.")
+            compose.onRoot().performTouchInput { click(plus.center) }
+            assertEquals(0, tipps)
+            compose.mainClock.advanceTimeBy(300)
+            compose.onRoot().performTouchInput { click(plus.center) }
+            assertEquals(1, tipps)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     // ---- Veranstaltungen ----

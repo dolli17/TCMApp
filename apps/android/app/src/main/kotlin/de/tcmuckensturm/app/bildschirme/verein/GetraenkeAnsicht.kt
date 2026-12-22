@@ -34,6 +34,7 @@ import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.RueckgaengigLeiste
 import de.tcmuckensturm.app.bildschirme.ruhig
+import de.tcmuckensturm.app.bildschirme.schluckeTipps
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
@@ -755,7 +756,10 @@ private fun Korbleiste(stueck: Int, sorten: Int, betrag: Int, laeuft: Boolean, e
             .shadow(12.dp, CircleShape, ambientColor = f.blue.copy(alpha = 0.3f), spotColor = f.blue.copy(alpha = 0.3f))
             .clip(CircleShape)
             .background(f.blue)
-            .then(if (eintragen == null) Modifier else Modifier.clickable(enabled = !laeuft, role = Role.Button, onClick = eintragen))
+            .then(
+                if (eintragen == null) Modifier.schluckeTipps()
+                else Modifier.clickable(enabled = !laeuft, role = Role.Button, onClick = eintragen),
+            )
             .clearAndSetSemantics {
                 if (eintragen != null) {
                     val stand = if (laeuft) "Wird eingetragen …" else "Noch nicht eingetragen. Jetzt eintragen"

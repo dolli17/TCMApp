@@ -48,6 +48,7 @@ import androidx.compose.animation.core.updateTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import de.tcmuckensturm.app.bildschirme.ruhig
+import de.tcmuckensturm.app.bildschirme.schluckeTipps
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -159,12 +160,6 @@ fun PlatzRaster(m: PlaetzeModell, kopfVersatz: () -> Float = { 0f }) {
         }
     }
 }
-
-/**
- * Der stehende Kopf liegt ueber dem gerollten Raster: er faengt Tipps selbst ab,
- * sonst waehlte ein Tipp auf die Nummern unsichtbar die Zeit oder den Block darunter.
- */
-private fun Modifier.schluckeTipps(): Modifier = pointerInput(Unit) { detectTapGestures { } }
 
 /** Die Plaetze als Spaltenkoepfe: nur die Nummer, der Name steht fuer TalkBack dabei. */
 @Composable
