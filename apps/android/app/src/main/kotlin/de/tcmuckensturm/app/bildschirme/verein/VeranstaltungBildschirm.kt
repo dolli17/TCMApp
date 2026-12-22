@@ -22,8 +22,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import de.tcmuckensturm.app.bildschirme.Vereinsbild
+import de.tcmuckensturm.app.bildschirme.veranstaltungsbild
+import de.tcmuckensturm.app.bildschirme.ruhig
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -421,14 +425,23 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: Vereinsdaten
     val dabei = VereinLogik.dabei(e)
     val abgesagt = e.stand == "abgesagt"
     Kopf(e, jetzt)
-    Spacer(Modifier.height(22.dp))
+    Spacer(Modifier.height(16.dp))
+    if (!abgesagt) {
+        Vereinsbild(veranstaltungsbild(e), Modifier.clip(RoundedCornerShape(18.dp)), format = 3.2f, licht = !Veranstaltungen.eventVorbei(e, jetzt))
+        Spacer(Modifier.height(16.dp))
+    }
 
-    // Nach dem Anmelden klappt die gelbe Karte auf.
-    AnimatedVisibility(abgesagt || dabei || e.mitAnmeldung != true, enter = expandVertically() + fadeIn(), exit = fadeOut()) {
+    val dauer = if (ruhig()) 0 else if (e.meinStand == "wartend") 300 else 250
+    AnimatedContent(
+        targetState = d,
+        contentKey = { it.event.stand to it.event.meinStand },
+        transitionSpec = { (fadeIn(tween(dauer)) togetherWith fadeOut(tween(dauer))).using(null) },
+        label = "Deine Anmeldung",
+    ) { detail ->
         when {
-            abgesagt -> StatusKarte(Icons.Filled.Close, "Diese Veranstaltung ist abgesagt.", art = StatusArt.ROT)
-            dabei -> MeinStand(d)
-            else -> StatusKarte(Icons.Filled.Check, "Ohne Anmeldung – komm einfach vorbei.", art = StatusArt.BLAU)
+            detail.event.stand == "abgesagt" -> StatusKarte(Icons.Filled.Close, "Diese Veranstaltung ist abgesagt.", art = StatusArt.ROT)
+            VereinLogik.dabei(detail.event) -> MeinStand(detail, jetzt)
+            detail.event.mitAnmeldung != true -> StatusKarte(Icons.Filled.Check, "Ohne Anmeldung – komm einfach vorbei.", art = StatusArt.BLAU)
         }
     }
 
@@ -567,22 +580,19 @@ private fun StatusKarte(symbol: ImageVector, titel: String, zeilen: List<String>
 }
 
 @Composable
-private fun MeinStand(d: VeranstaltungDetail) {
+private fun MeinStand(d: VeranstaltungDetail, jetzt: Instant) {
     val e = d.event
     val wartet = e.meinStand == "wartend"
     val zeilen = buildList {
-        // "Du + 1 Begleitperson · 36,00 € offen"
-        val personen = Veranstaltungen.eventPersonenText(e.meineBegleitpersonen ?: 0)
-        // Die Gebuehr gilt mit der Anmeldung; die Forderung entsteht erst nach dem Anmeldeschluss.
-        val cents = e.meineGebuehrCent?.takeIf { it > 0 }
-        add(
-            when {
-                wartet || cents == null -> personen
-                e.meineForderungStand != null -> "$personen · ${Geld.formatCents(cents)} ${VereinLogik.forderungText(e.meineForderungStand)}"
-                else -> "$personen · ${Geld.formatCents(cents)}"
-            },
-        )
-        if (wartet) add(Veranstaltungen.eventWartelisteText(d.wartePlatz, e.warteliste ?: 0))
+        add(Veranstaltungen.eventPersonenText(e.meineBegleitpersonen ?: 0))
+        if (wartet) {
+            add(
+                if (Veranstaltungen.eventSchlussVorbei(e, jetzt)) "Der Anmeldeschluss ist vorbei. Du bist nicht nachgerückt."
+                else Veranstaltungen.eventWartelisteText(d.wartePlatz, e.warteliste ?: 0),
+            )
+        } else {
+            VereinLogik.meineGebuehr(e)?.let { add(it) }
+        }
         e.meineBemerkung?.trim()?.takeIf { it.isNotEmpty() }?.let { add("Bemerkung: $it") }
     }
     StatusKarte(
@@ -618,7 +628,7 @@ private fun Eckdaten(e: MitgliedEvent, modifier: Modifier) {
             Eckzeile(
                 Symbol.werkzeug,
                 "${Veranstaltungen.stundenText(h)} Stunden Arbeitsdienst",
-                "Werden nach dem Termin für alle Anwesenden gutgeschrieben.",
+                "Werden gutgeschrieben, sobald der Vorstand deine Teilnahme bestätigt.",
             )
         }
         if (e.mitAnmeldung == true) {
@@ -626,7 +636,7 @@ private fun Eckdaten(e: MitgliedEvent, modifier: Modifier) {
             Eckzeile(
                 Symbol.sanduhr,
                 "Anmeldeschluss ${VereinLogik.tagLang(Veranstaltungen.eventSchluss(e))}",
-                if ((e.gebuehrCent ?: 0) != 0) "Wer sich danach abmeldet, zahlt trotzdem." else null,
+                if ((e.gebuehrCent ?: 0) != 0 && e.meinStand != "wartend") "Wer sich danach abmeldet, zahlt trotzdem." else null,
             )
             if (!abgesagt) {
                 Trennlinie(38.dp)

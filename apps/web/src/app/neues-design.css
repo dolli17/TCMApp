@@ -2715,6 +2715,24 @@ a.abr-mandat:hover { background: var(--surf-2); }
 .neben-marke.rot { background: #FBEAE8 !important; color: #B3372D !important; }
 .verein.neu .event-zeile.deins .kalender-kachel { background: var(--gold-soft); }
 .verein.neu .event-zeile.deins .kalender-kachel small { background: transparent; color: var(--gold-ink); }
+.verein.neu .event-datum {
+  flex: 0 0 var(--size-zeile); display: grid; justify-items: center; gap: var(--space-xs);
+}
+.verein.neu .event-datum .vereinsbild { width: calc(var(--size-zeile) + var(--space-gruppen-rand)); aspect-ratio: 1.65; border-radius: var(--space-s); }
+.verein.neu .event-zeile .titel b, .verein.neu .meine-anmeldungen .titel b,
+.veranstaltung-mitglied.neu .event-titelzeile h1 {
+  hyphens: auto; overflow-wrap: break-word; text-wrap: pretty; hyphenate-limit-chars: 7 3 3;
+}
+.verein.neu .event-zeile :is(.neben-marke, .dein-marker) svg {
+  width: 1em; height: 1em; margin-right: var(--space-xs); fill: none; stroke: currentColor;
+  stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.veranstaltung-mitglied.neu > .vereinsbild {
+  margin-block: var(--space-m) var(--space-gruppen-rand); width: 100%; aspect-ratio: 3.2;
+  max-height: calc(4 * var(--size-zeile));
+}
+.veranstaltung-mitglied .event-mein.wartet .haken { background: var(--chip); color: var(--ink-2); }
+.veranstaltung-mitglied .event-mein.angemeldet { background: var(--gold-soft); border-color: var(--gold-line); }
 .verein.neu .event-zeile .titel, .verein.neu .meine-anmeldungen .titel {
   grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere;
 }

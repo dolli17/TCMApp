@@ -164,11 +164,15 @@ class VereinLogikTest {
     }
 
     @Test
-    fun forderung() {
-        assertEquals("steht in deinem Konto unter „Offen“", VereinLogik.forderungText("offen"))
-        assertEquals("steht in deinem Konto unter „Offen“", VereinLogik.forderungText("ruecklaeufer"))
-        assertEquals("ist im Einzug", VereinLogik.forderungText("im_einzug"))
-        assertEquals("ist im Einzug", VereinLogik.forderungText(null))
+    fun gebuehrErstNachSchlussUndBeiTeilnahme() {
+        assertEquals("36,00 € · Offen", VereinLogik.meineGebuehr(event()))
+        assertEquals("36,00 € · Bezahlt", VereinLogik.meineGebuehr(event("meine_forderung_stand" to "bezahlt")))
+        assertEquals("36,00 € · Rückläufer", VereinLogik.meineGebuehr(event("meine_forderung_stand" to "ruecklaeufer")))
+        assertEquals("36,00 € · wird nach dem Anmeldeschluss am 30.10. fällig",
+            VereinLogik.meineGebuehr(event("meine_forderung_stand" to null)))
+        val wartet = event("mein_stand" to "wartend")
+        assertNull(VereinLogik.meineGebuehr(wartet))
+        assertTrue(VereinLogik.preisHinweis(wartet).contains("nur, wenn du nachrückst"))
     }
 
     @Test
@@ -185,7 +189,7 @@ class VereinLogikTest {
         assertEquals("je 18,00 €", VereinLogik.begleitHinweis(e))
         assertEquals("Familie, Freunde", VereinLogik.begleitHinweis(event("gebuehr_cent" to null)))
         assertEquals(
-            "Auch für Begleitpersonen. Mit der Anmeldung steht der Betrag in deinem Konto und wird per Lastschrift eingezogen.",
+            "Auch für Begleitpersonen. Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen.",
             VereinLogik.preisHinweis(e),
         )
         assertTrue(VereinLogik.wartelisteVorab(2).startsWith("Für euch alle ist gerade kein Platz frei"))

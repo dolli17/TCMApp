@@ -25,7 +25,14 @@ struct EventZeile: View {
         if arbeitsdienst, zeile.hasPrefix("Arbeitsdienst · ") { zeile = String(zeile.dropFirst("Arbeitsdienst · ".count)) }
         return Button(action: aktion) {
             HStack(alignment: .center, spacing: 16) {
-                DatumsKachel(startsAt: e.beginn, leise: vorbei)
+                VStack(spacing: 6) {
+                    DatumsKachel(startsAt: e.beginn, leise: vorbei)
+                    if !vorbei && !arbeitsdienst {
+                        Vereinsbild(motiv: .veranstaltung(e), format: 1.65)
+                            .frame(width: 60)
+                            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    }
+                }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(e.titel ?? "")
                         .font(.system(size: 18, weight: .semibold))
@@ -43,28 +50,27 @@ struct EventZeile: View {
                     } else if !zeile.isEmpty {
                         Text(zeile).font(.system(size: 15)).foregroundStyle(Farbe.ink2)
                     }
+                    if let marke {
+                        let meins = e.meinStand == "angemeldet" && !vorbei
+                        HStack(spacing: 5) {
+                            if meins {
+                                Image(systemName: "checkmark")
+                            } else if e.meinStand == "wartend" && !vorbei {
+                                Image(systemName: "hourglass")
+                            }
+                            Text(marke.text)
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(meins ? Farbe.goldInk : Farbe.ink2)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 5)
+                        .background(meins ? Farbe.goldSoft : Farbe.chip, in: Capsule())
+                        .padding(.top, 3)
+                    } else if !arbeitsdienst, let stunden {
+                        StundenMarke(text: stunden)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if e.meinStand == "angemeldet", let marke {
-                    Text(marke.text)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Farbe.goldInk)
-                        .lineLimit(1)
-                        .padding(.horizontal, 11)
-                        .frame(minHeight: 28)
-                        .background(Farbe.goldSoft, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Farbe.goldLine, lineWidth: 1.5))
-                } else if let marke {
-                    Text(marke.text)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Farbe.ink2)
-                        .lineLimit(1)
-                        .padding(.horizontal, 11)
-                        .frame(minHeight: 28)
-                        .background(Farbe.chip, in: Capsule())
-                } else if !arbeitsdienst, let stunden {
-                    StundenMarke(text: stunden)
-                }
                 if arbeitsdienst { ZeilenPfeil() }
             }
             .padding(.vertical, 14)

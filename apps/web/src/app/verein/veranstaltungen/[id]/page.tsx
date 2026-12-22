@@ -2,9 +2,10 @@ import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { notFound } from "next/navigation";
 import {
   EVENT_KIND_LABEL, EVENT_KIND_TON, eventBelegungAnteil, eventBelegungText, eventSchluss,
-  eventStatusMarke, eventTagKurz, eventZeitText, formatCents, stundenText, type MitgliedEvent,
+  eventStatusMarke, eventTagKurz, eventVorbei, eventZeitText, formatCents, stundenText, type MitgliedEvent,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { Vereinsbild, veranstaltungsbild } from "@/components/Vereinsbild";
 import { EventAnmeldung } from "@/components/EventAnmeldung";
 import { VereinSegmente } from "@/components/VereinSegmente";
 
@@ -65,6 +66,9 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
         </div>
       </header>
 
+      {e.stand !== "abgesagt" && (
+        <Vereinsbild motiv={veranstaltungsbild(e)} licht={!eventVorbei(e, jetzt)} />
+      )}
       <div className="event-raster">
         <div className="event-seite" id="anmeldung">
           <EventAnmeldung e={e} jetztIso={jetzt.toISOString()} wartePlatz={platzRes.data ?? null} />
@@ -90,8 +94,9 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
                     <dd>
                       <b>{formatCents(e.gebuehr_cent)} pro Person</b>
                       <small>
-                        {e.begleitpersonen_erlaubt ? "Auch für Begleitpersonen. " : ""}
-                        Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen.
+                        {e.mein_stand === "wartend"
+                          ? "Du zahlst nur, wenn du nachrückst. Die Gebühr wird nach dem Anmeldeschluss fällig."
+                          : `${e.begleitpersonen_erlaubt ? "Auch für Begleitpersonen. " : ""}Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen.`}
                       </small>
                     </dd>
                   </div>
@@ -112,7 +117,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
                     <dt className="sr-only">Anmeldeschluss</dt>
                     <dd>
                       <b>Anmeldeschluss {eventTagKurz(eventSchluss(e))}</b>
-                      {e.gebuehr_cent ? <small>Wer sich danach abmeldet, zahlt trotzdem.</small> : null}
+                      {e.gebuehr_cent && e.mein_stand !== "wartend" ? <small>Wer sich danach abmeldet, zahlt trotzdem.</small> : null}
                     </dd>
                   </div>
                 )}

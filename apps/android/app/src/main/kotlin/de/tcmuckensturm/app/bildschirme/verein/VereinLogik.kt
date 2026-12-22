@@ -167,14 +167,20 @@ object VereinLogik {
     /** Abgesagt ist abgesagt: dann zaehlt die Anmeldung nicht mehr, es gibt nur den Hinweis. */
     fun dabei(e: MitgliedEvent): Boolean = e.stand != "abgesagt" && Veranstaltungen.eventIchDabei(e)
 
-    /** Steht die Forderung noch offen (oder kam zurueck) - oder ist sie schon im Einzug? */
-    fun forderungText(stand: String?): String =
-        if (stand in setOf("offen", "angekuendigt", "ruecklaeufer", "zur_klaerung")) "steht in deinem Konto unter „Offen“" else "ist im Einzug"
+    /** Bis zum Anmeldeschluss gibt es nur die Vorschau. Danach gilt der gelieferte Forderungsstand. */
+    fun meineGebuehr(e: MitgliedEvent): String? {
+        val cent = e.meineGebuehrCent?.takeIf { it > 0 && e.meinStand == "angemeldet" } ?: return null
+        val betrag = Geld.formatCents(cent)
+        e.meineForderungStand?.let { return "$betrag · ${Veranstaltungen.forderungsstand[it] ?: it}" }
+        val tag = Veranstaltungen.eventTagKurz(Veranstaltungen.eventSchluss(e))
+        return "$betrag · wird nach dem Anmeldeschluss am $tag fällig"
+    }
 
-    /** Die Zeile "Preis" in den Eckdaten. */
-    fun preisHinweis(e: MitgliedEvent): String =
-        (if (e.begleitpersonenErlaubt == true) "Auch für Begleitpersonen. " else "") +
-            "Mit der Anmeldung steht der Betrag in deinem Konto und wird per Lastschrift eingezogen."
+    fun preisHinweis(e: MitgliedEvent): String {
+        if (e.meinStand == "wartend") return "Du zahlst nur, wenn du nachrückst. Die Gebühr wird nach dem Anmeldeschluss fällig."
+        return (if (e.begleitpersonenErlaubt == true) "Auch für Begleitpersonen. " else "") +
+            "Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen."
+    }
 
     /** Die Rueckfrage vor dem Abmelden. */
     fun abmeldenFrage(e: MitgliedEvent, now: Instant): String {

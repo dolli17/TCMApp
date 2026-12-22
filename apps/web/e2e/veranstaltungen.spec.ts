@@ -252,7 +252,7 @@ test.describe("Veranstaltungen für Mitglieder", () => {
     const { data: id, error } = await admin.rpc("veranstaltung_speichern", speicherArgumente({
       titel, beginn, ende: new Date(beginn.getTime() + 2 * 3_600_000),
       anmeldeschluss: new Date(beginn.getTime() - 3_600_000),
-      plaetze: 1, begleitpersonen: false, gebuehrCent: null,
+      plaetze: 1, begleitpersonen: false, gebuehrCent: 1250,
     }));
     expect(error).toBeNull();
 
@@ -271,6 +271,11 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       const kachel = page.locator(".event-kachel", { hasText: titel });
       await expect(kachel.locator(".dabei-marke")).toHaveText("Warteliste");
       await expect(kachel.locator(".dabei-marke")).toHaveClass(/\bgelb\b/);
+      await page.goto(`/verein/veranstaltungen/${id}`);
+      await expect(page.locator(".event-mein.wartet")).toContainText("Platz 1 von 1 auf der Warteliste");
+      await expect(page.locator(".event-mein .betrag")).toHaveCount(0);
+      await expect(page.getByRole("region", { name: "Eckdaten" })).toContainText("nur, wenn du nachrückst");
+      await expect(page.locator(".veranstaltung-mitglied .vereinsbild img")).toBeVisible();
     } finally {
       await admin.rpc("veranstaltung_absagen", { p_id: id! });
     }

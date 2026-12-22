@@ -30,9 +30,9 @@ export function tagesmotiv(jetzt: Date): Motiv {
 /** Die drei Veranstaltungsarten sind grob. Ein spezifischer Titel hat sein eigenes Motiv. */
 export function veranstaltungsbild(e: { art: string; titel: string }): Motiv {
   if (e.art === "arbeitseinsatz") return "arbeit";
-  if (/turnier|meisterschaft|medenspiel|cup\b/i.test(e.titel)) return "turnier";
-  if (/saison(eröffnung|start)|an[ -]?spielen/i.test(e.titel)) return "fruehling";
-  if (/saison(abschluss|ende)|ab[ -]?spielen/i.test(e.titel)) return "herbst";
+  if (/turnier|meisterschaft|medenspiel|cup$/i.test(e.titel)) return "turnier";
+  if (/saison(eröffnung|start)|anspielen/i.test(e.titel)) return "fruehling";
+  if (/saison(abschluss|ende)|abspielen/i.test(e.titel)) return "herbst";
   if (/versammlung|sitzung/i.test(e.titel)) return "clubhaus";
   return e.art === "fest" ? "fest" : "sommer";
 }

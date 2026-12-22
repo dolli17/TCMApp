@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
   eventAbmeldbar, eventAbmeldenKnopf, eventAenderbar, eventAnmeldbar, eventAnmeldenKnopf, eventBegonnen,
   eventGebuehrCents, eventGebuehrHinweis, eventNurWarteliste, eventPersonenText, eventSchlussVorbei,
@@ -38,6 +38,16 @@ export function EventAnmeldung({
   const [abmeldenFrage, setAbmeldenFrage] = useState(false);
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
+  const status = useRef<HTMLDivElement>(null);
+  const vorher = useRef(e.mein_stand);
+  useEffect(() => {
+    if (vorher.current === e.mein_stand) return;
+    vorher.current = e.mein_stand;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    status.current?.animate([{ opacity: 0.3 }, { opacity: 1 }], {
+      duration: e.mein_stand === "wartend" ? 300 : 250, easing: "ease-out",
+    });
+  }, [e.mein_stand]);
 
   function tue(aktion: () => Promise<{ ok: boolean; meldung: string }>, danach?: () => void) {
     starte(async () => {
@@ -126,8 +136,14 @@ export function EventAnmeldung({
     const meineGebuehr = eventMeineGebuehrText(e);
     return (
       <section className={`karte event-mein ${wartet ? "wartet" : "angemeldet"}`} aria-labelledby="h-mein">
-        <div className="kopf">
-          {!wartet && (
+        <div className="kopf" ref={status} aria-live="polite">
+          {wartet ? (
+            <span className="haken" aria-hidden="true">
+              <svg viewBox="0 0 24 24" focusable="false">
+                <path d="M5 3h14M5 21h14M7 3v3l5 6-5 6v3m10-18v3l-5 6 5 6v3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            </span>
+          ) : (
             <span className="haken" aria-hidden="true">
               <svg viewBox="0 0 24 24" focusable="false">
                 <path d="m6 12.5 4 4 8-9" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
@@ -145,7 +161,7 @@ export function EventAnmeldung({
               <b>{eventPersonenText(e.meine_begleitpersonen ?? 0)}</b>
             </p>
             {wartet ? (
-              <p className="unterzeile">{eventWartelisteText(wartePlatz, e.warteliste)}</p>
+              <p className="unterzeile">{eventSchlussVorbei(e, jetzt) ? "Der Anmeldeschluss ist vorbei. Du bist nicht nachgerückt." : eventWartelisteText(wartePlatz, e.warteliste)}</p>
             ) : meineGebuehr ? (
               <p className="betrag">{meineGebuehr}</p>
             ) : null}
