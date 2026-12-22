@@ -103,19 +103,32 @@ test.describe("Getränke-Korb", () => {
     await mehr.first().click();
     await mehr.nth(1).click();
 
-    // Die Datenbank nimmt die erste Entnahme an. Nur ihre Antwort kommt nicht an.
-    await page.route("**/verein/getraenke", async (route) => {
-      if (route.request().method() !== "POST") return route.continue();
+    // Die erste Entnahme ist gebucht, dann fällt auch das Netz für „Zuletzt“ aus.
+    const pfad = "**/verein/getraenke**";
+    let gesendet = false;
+    await page.route(pfad, async (route) => {
+      if (gesendet || route.request().method() !== "POST") return route.abort("internetdisconnected");
+      gesendet = true;
       await route.fetch();
       await route.abort("connectionreset");
-    }, { times: 1 });
+    });
     await page.getByRole("button", { name: /^Eintragen/ }).click();
     const meldung = page.locator(".hinweis.fehler");
     await expect(meldung).toContainText(`1× ${erster} nicht bestätigt`);
     await expect(meldung).toContainText(`Nicht eingetragen: 1× ${zweiter}`);
+    const erneut = page.locator("#zuletzt").getByRole("button", { name: "Erneut versuchen" });
+    await expect(erneut).toBeVisible();
+    await expect(page.locator(".getraenke-monat")).toBeHidden();
+    await expect(meldung).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".eintrag-fehlt")).toHaveText("Nicht eingetragen");
+    await expect(page.locator(".korb-karte li span")).toHaveText([`1× ${zweiter}`]);
+    // Auch am Telefon darf der Prüfhinweis den Knopf nicht verdecken.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.unroute(pfad);
+    await erneut.click();
     await expect(zuletzt).toHaveCount(vorher + 1);
     await expect(zuletzt.first()).toContainText(erster);
-    await expect(page.locator(".korb-karte li span")).toHaveText([`1× ${zweiter}`]);
+    await expect(page.getByRole("region", { name: "Gewählte Getränke" })).toContainText("1 Getränk · 1 Sorte");
 
     await zuletzt.first().getByRole("button", { name: "Zurücknehmen" }).click();
     await expect(page.locator(".hinweis.erfolg")).toContainText("Zurückgenommen");

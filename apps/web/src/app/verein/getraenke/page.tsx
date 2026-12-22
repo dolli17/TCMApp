@@ -57,6 +57,14 @@ export default async function GetraenkeSeite() {
           (Board Getränke). Die Reihenfolge im Dokument bleibt Monat, Karte,
           Zuletzt; die Spalten legt das Grid fest. */}
       <div className="getraenke-spalten">
+      <Getraenkekarte
+        // Je Konto ein eigener Korb: beim Wechsel neu anlegen, nichts mitnehmen.
+        key={angemeldet.user.id}
+        artikel={karteRes.data}
+        buchungen={entnahmenRes.data}
+        stornoFensterMinuten={stornoFenster}
+        kontoId={angemeldet.user.id}
+      >
       <div className="getraenke-monat">
       <Gruppe kopf="Dein Monat" id="h-monat" als="nav" label={`Getränke im ${monat}`} fuss="Wird mit der Monatsabrechnung eingezogen.">
         <a href="#zuletzt" className="gruppen-zeile monats-zeile">
@@ -79,14 +87,7 @@ export default async function GetraenkeSeite() {
       </section>
       </div>
 
-      <Getraenkekarte
-        // Je Konto ein eigener Korb: beim Wechsel neu anlegen, nichts mitnehmen.
-        key={angemeldet.user.id}
-        artikel={karteRes.data ?? []}
-        buchungen={buchungen}
-        stornoFensterMinuten={stornoFenster}
-        kontoId={angemeldet.user.id}
-      />
+      </Getraenkekarte>
       </div>
     </div>
   );

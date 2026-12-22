@@ -4,6 +4,11 @@ import { revalidatePath } from "next/cache";
 import { translateDbError } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 
+/** Nach einer verlorenen Antwort nur lesen, die Buchung nie wiederholen. */
+export async function getraenkeAktualisieren() {
+  revalidatePath("/verein/getraenke");
+}
+
 /** Bucht ein Getränk (entnahme_buchen). */
 export async function getraenkBuchen(getraenkId: string, menge: number) {
   const supabase = await createServerSupabase();

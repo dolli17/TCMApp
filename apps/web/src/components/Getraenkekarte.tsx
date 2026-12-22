@@ -1,16 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import {
   basketReminder, basketSummary, canVoidSelf, changeBasket,
   ENTNAHMEQUELLE, entnahmeStornoHinweis, formatCents, MAX_DRINK_QUANTITY, parseBasket, type DrinkBasket,
   type Entnahme, type GetraenkekartenZeile,
 } from "@tcm/core";
-import { getraenkBuchen, getraenkStornieren } from "@/app/verein/getraenke/aktionen";
+import { getraenkBuchen, getraenkStornieren, getraenkeAktualisieren } from "@/app/verein/getraenke/aktionen";
+import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { Rueckfrage } from "@/components/Rueckfrage";
-import { Toast, type Meldung } from "@/components/Toast";
-import { meldungZeigen } from "@/components/Rueckmeldung";
+import { meldungZeigen, Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
 import { haeufigGewaehlt, kartenAbschnitte, korbEintragen } from "@/lib/verein";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
@@ -37,18 +37,20 @@ const MARKIERT_MS = 5000;
  * verlaesst, wird gefragt. Waehrend des Sendens ist die Karte gesperrt, sonst
  * ueberschriebe das Ergebnis die neuen Eingaben (B18).
  *
- * Die Rueckmeldung kommt unten als Toast, und die neuen oder
- * zurueckgenommenen Zeilen unter "Zuletzt" sind kurz hervorgehoben (U16).
+ * Bestätigte Entnahmen lassen sich im Toast zurücknehmen. Eine unklare
+ * Buchung steht bei „Zuletzt“, damit der Hinweis das Nachladen nicht verdeckt.
  */
 export function Getraenkekarte({
-  artikel,
-  buchungen,
+  artikel: karte,
+  buchungen: entnahmen,
+  children,
   stornoFensterMinuten,
   kontoId,
 }: {
-  artikel: GetraenkekartenZeile[];
-  /** meine_entnahmen() */
-  buchungen: Entnahme[];
+  artikel: GetraenkekartenZeile[] | null;
+  /** null bedeutet, dass der Stand fehlt. Dann entfällt auch die Monatssumme. */
+  buchungen: Entnahme[] | null;
+  children: ReactNode;
   /**
    * Nur fuer den Satz unter "Zuletzt" (entnahmeStornoHinweis); null, wenn die
    * Karte keine Minuten nennt. Ob eine Zeile zuruecknehmbar ist, sagt
@@ -69,6 +71,9 @@ export function Getraenkekarte({
   const [markiert, setMarkiert] = useState<{ vorher: Set<string> } | { id: string } | null>(null);
   const [korb, setKorb] = useState<DrinkBasket>({});
   const [fehlgeschlagen, setFehlgeschlagen] = useState<string[]>([]);
+  const [standVeraltet, setStandVeraltet] = useState(false);
+  const artikel = karte ?? [];
+  const buchungen = entnahmen ?? [];
   const [laeuft, starte] = useTransition();
   const speicher = `tcm-getraenkekorb:${kontoId}`;
   /** Ob der gemerkte Korb schon gelesen ist - vorher wird nichts geschrieben. */
@@ -170,6 +175,22 @@ export function Getraenkekarte({
   const istMarkiert = (id: string) =>
     markiert !== null && ("id" in markiert ? markiert.id === id : !markiert.vorher.has(id));
 
+  useEffect(() => {
+    // Nach dem Nachladen kann die Monatskarte wegfallen oder wieder Platz einnehmen.
+    if (!meldung || meldung.ok || laeuft) return;
+    const block = window.matchMedia("(min-width: 1024px)").matches ? "center" : "start";
+    document.getElementById("h-zuletzt")?.scrollIntoView({ block, behavior: "instant" });
+  }, [meldung, laeuft, standVeraltet]);
+
+  async function nachladen() {
+    try {
+      await getraenkeAktualisieren();
+      setStandVeraltet(false);
+    } catch {
+      setStandVeraltet(true);
+    }
+  }
+
   function eintragen() {
     const vorher = new Set(buchungen.map((b) => b.id));
     starte(async () => {
@@ -178,17 +199,21 @@ export function Getraenkekarte({
       );
       setFehlgeschlagen(Object.keys(rest));
       setKorb(rest);
-      if (unbestaetigt) router.refresh();
-      if (neu.length || unbestaetigt) setMarkiert({ vorher });
+      setMeldung(bericht.ok ? null : bericht);
       // Nur eindeutig bestätigte Buchungen lassen sich im Toast zurücknehmen.
-      meldungZeigen(bericht, neu.length ? {
+      if (neu.length) meldungZeigen(bericht.ok ? bericht : {
+        ok: true, text: `${neu.length} von ${gewaehlt.length} Einträgen bestätigt.`,
+      }, {
         label: "Rückgängig",
         ausfuehren: async () => {
           const r = await Promise.all(neu.map((id) => getraenkStornieren(id)));
           const fehler = r.find((x) => !x.ok);
           return fehler ? { ok: false, text: fehler.meldung } : { ok: true, text: "Zurückgenommen." };
         },
-      } : undefined);
+      });
+      if (unbestaetigt) await nachladen();
+      else if (neu.length) setStandVeraltet(false);
+      if (neu.length || unbestaetigt) setMarkiert({ vorher });
     });
   }
 
@@ -202,7 +227,7 @@ export function Getraenkekarte({
 
   return (
     <>
-      <Toast meldung={meldung} />
+      {entnahmen && !standVeraltet && children}
 
       {verlassenNach && stueck > 0 && (
         <Rueckfrage name="Seite verlassen?" onAbbrechen={() => setVerlassenNach(null)}>
@@ -222,6 +247,7 @@ export function Getraenkekarte({
       )}
 
       <div className="getraenke-haupt">
+      {!karte && <Fehlerzustand kompakt titel="Die Getränkekarte ließ sich nicht laden." nachladen={nachladen} />}
       {haeufig.length > 0 && (
         <section className="haeufig-gewaehlt" aria-label="Häufig gewählt">
           <strong>Häufig gewählt</strong>
@@ -256,7 +282,7 @@ export function Getraenkekarte({
                       {formatCents(a.preis_cent)}
                       {a.beschreibung ? ` · ${a.beschreibung}` : ""}
                     </small>
-                    {fehlgeschlagen.includes(a.id) && <small className="eintrag-fehlt">Eintrag nicht bestätigt</small>}
+                    {fehlgeschlagen.includes(a.id) && <small className="eintrag-fehlt">Nicht eingetragen</small>}
                   </span>
                   {/* Ohne Menge ein gefülltes Plus, mit Menge eine Kapsel −/Zahl/+.
                       Das Plus bleibt dasselbe Element, damit der Fokus beim
@@ -327,7 +353,10 @@ export function Getraenkekarte({
 
       <section className="gruppen-abschnitt" id="zuletzt" aria-labelledby="h-zuletzt">
         <h2 className="gruppen-kopf" id="h-zuletzt">Zuletzt</h2>
-        {buchungen.length === 0 ? (
+        <Rueckmeldung meldung={meldung} rolle="alert" />
+        {!entnahmen || standVeraltet ? (
+          <Fehlerzustand kompakt titel="Deine Entnahmen ließen sich nicht laden." nachladen={nachladen} />
+        ) : buchungen.length === 0 ? (
           <ul className="gruppe">
             <li className="gruppen-zeile leer-zeile">Noch nichts entnommen.</li>
           </ul>

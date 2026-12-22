@@ -222,6 +222,9 @@ global auf Elemente.
   Positionen im Korb. Fehlt bei einem Getränk die Bestätigung, nennt
   der Hinweis Sorte und Menge. Um doppelte Buchungen zu vermeiden,
   ist es danach nicht mehr ausgewählt. Die Getränkekarte lädt „Zuletzt“ neu.
+  Der Prüfhinweis steht im Abschnitt „Zuletzt“, damit er auch am Telefon
+  das Nachladen nicht verdeckt. Fehlt die Verbindung, bleibt der Korb
+  sichtbar. Die Monatssumme wartet auf aktuelle Daten.
   Veranstaltungen unterscheiden Zusage und Warteliste. Beim Zurückkehren
   zum Tab wird der Wartelistenplatz erneut geprüft. Bei einer Zusage
   wechseln Sanduhr und Vorbehalt zu Haken und persönlichem Betrag.
