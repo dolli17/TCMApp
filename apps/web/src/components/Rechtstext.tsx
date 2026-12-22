@@ -27,7 +27,7 @@ export async function ladeRechtstext(code: RechtstextCode) {
 }
 
 /** „Fassung 2, gültig ab 01.10.2026“ */
-function fassung(d: { fassung: number; gueltig_ab: string }): string {
+export function fassung(d: { fassung: number; gueltig_ab: string }): string {
   return `Fassung ${d.fassung}, gültig ab ${DATUM.format(new Date(`${d.gueltig_ab}T12:00:00`))}`;
 }
 
