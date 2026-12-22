@@ -840,6 +840,7 @@ test.describe("Plätze und Sperrungen", () => {
     const sperren = page.locator("dialog.fenster section", { hasText: "Plätze sperren" }).first();
     await sperren.getByRole("button", { name: "Alle" }).click();
     await sperren.getByLabel("Tag").fill(tag);
+    await sperren.getByLabel("Kategorie").selectOption("platzpflege");
     await sperren.getByLabel("Grund").fill("ZZTest Platzpflege");
     await sperren.getByRole("button", { name: "Sperren" }).click();
 
