@@ -19,6 +19,7 @@ const schluesselStandFaelle: GoldenEingabe[] = [
   { name: "kein Schlüssel", input: schluessel({}) },
   { name: "ausgegeben, Pfand offen", input: schluessel({ schluessel: true, pfand_stand: "offen" }) },
   { name: "ausgegeben, Pfand angekündigt zählt als offen", input: schluessel({ schluessel: true, pfand_stand: "angekuendigt" }) },
+  { name: "ausgegeben, Pfand im Einzug", input: schluessel({ schluessel: true, pfand_stand: "im_einzug" }) },
   { name: "ausgegeben, Pfand bezahlt", input: schluessel({ schluessel: true, pfand_stand: "bezahlt" }) },
   { name: "ausgegeben, Pfand erlassen", input: schluessel({ schluessel: true, pfand_stand: "erlassen" }) },
   { name: "ausgegeben, Pfand vor der App bezahlt", input: schluessel({ schluessel: true, pfand_vor_app: true }) },
@@ -28,8 +29,13 @@ const schluesselStandFaelle: GoldenEingabe[] = [
     input: schluessel({ pfand_stand: "bezahlt", pfand_rueckgabe_am: "2026-12-20" }),
   },
   {
+    name: "zurück, Zahlung danach zurückgenommen",
+    input: schluessel({ pfand_stand: "offen", pfand_rueckgabe_am: "2026-12-20" }),
+  },
+  { name: "zurück, Forderung danach storniert", input: schluessel({ pfand_rueckgabe_am: "2026-12-20" }) },
+  {
     name: "zurück, Hinweis abgehakt",
-    input: schluessel({ pfand_stand: "bezahlt", pfand_rueckgabe_am: "2026-12-20", pfand_erledigt_am: "2026-12-21T09:00:00+00:00" }),
+    input: schluessel({ pfand_rueckgabe_am: "2026-12-20", pfand_erledigt_am: "2026-12-21T09:00:00+00:00" }),
   },
   {
     name: "ausgetreten, Schlüssel noch draußen, Pfand bezahlt",
@@ -41,6 +47,12 @@ const schluesselStandFaelle: GoldenEingabe[] = [
   },
   { name: "ausgetreten ohne Schlüssel", input: schluessel({ ende: "2026-12-20" }) },
   { name: "am letzten Tag geht es noch", input: schluessel({ schluessel: true, pfand_stand: "offen", ende: HEUTE }) },
+];
+
+const pfandHinweisTextFaelle: GoldenEingabe[] = [
+  { name: "Schlüssel zurück", input: { hinweis: { art: "zurueckzahlen", schluessel: false } } },
+  { name: "Schlüssel noch draußen, Pfand bezahlt", input: { hinweis: { art: "zurueckzahlen", schluessel: true } } },
+  { name: "Schlüssel noch draußen, nichts bezahlt", input: { hinweis: { art: "zurueckfordern", schluessel: true } } },
 ];
 
 const fassung = (code: string, nr: number, aktiv: boolean, extra: Record<string, unknown> = {}) => ({
@@ -82,6 +94,7 @@ const staffelFehlerFaelle: GoldenEingabe[] = [
 
 export const faelle: Record<string, GoldenEingabe[]> = {
   schluesselStand: schluesselStandFaelle,
+  pfandHinweisText: pfandHinweisTextFaelle,
   rechtstextGruppen: rechtstextGruppenFaelle,
   zustimmungenText: zustimmungenTextFaelle,
   staffelText: staffelTextFaelle,

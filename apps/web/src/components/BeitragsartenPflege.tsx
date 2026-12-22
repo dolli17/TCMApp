@@ -1,14 +1,15 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { formatCents, parseAmountToCents, type Database } from "@tcm/core";
+import { formatCents, parseAmountToCents, staffelLesen, staffelText, type Database } from "@tcm/core";
 import {
   beitragsartSpeichern, beitragsartUmschalten, beitragspreisSetzen,
 } from "@/app/admin/finanzen/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { StaffelEditor } from "@/components/StaffelEditor";
+import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
 
 type Uebersicht = Database["public"]["Functions"]["beitragsarten_uebersicht"]["Returns"][number];
 
@@ -17,7 +18,7 @@ type Uebersicht = Database["public"]["Functions"]["beitragsarten_uebersicht"]["R
  * ohne geplante Änderung und ohne Regel zum Arbeitsdienst sind die Felder
  * leer, auch wenn der erzeugte Typ das nicht weiß.
  */
-export type BeitragsartZeile = Pick<Uebersicht, "id" | "code" | "name" | "aktiv" | "zuordnungen"> & {
+export type BeitragsartZeile = Pick<Uebersicht, "id" | "code" | "name" | "aktiv" | "zuordnungen" | "staffel"> & {
   beschreibung: string | null;
   preis_cent: number | null;
   preis_ab_jahr: number | null;
@@ -56,6 +57,7 @@ export function BeitragsartenPflege({
   const [preisFuer, setPreisFuer] = useState<string | null>(null);
   const [preis, setPreis] = useState("");
   const [preisJahr, setPreisJahr] = useState(jahr + 1);
+  const [staffelGeaendert, setStaffelGeaendert] = useState(false);
   const [blattOffen, setBlattOffen] = useState(false);
   const [laeuft, starte] = useTransition();
 
@@ -70,7 +72,28 @@ export function BeitragsartenPflege({
     setForm(a ? { id: a.id, code: a.code, name: a.name, beschreibung: a.beschreibung ?? "" } : LEER);
     setPreisFuer(a?.id ?? null);
     setPreis("");
+    setStaffelGeaendert(false);
     setBlattOffen(true);
+  }
+
+  /**
+   * Ein Abschnitt ist gespeichert. Das Blatt schließt nur, wenn in den
+   * anderen nichts Ungespeichertes steht; sonst ginge es still verloren.
+   */
+  function gespeichert(e: { ok: boolean; meldung: string }, abschnitt: "stamm" | "preis" | "staffel") {
+    if (!e.ok) return melde(e);
+    const stammGeaendert = bearbeitet !== null
+      && (form.name !== bearbeitet.name || form.beschreibung !== (bearbeitet.beschreibung ?? ""));
+    const offen = (abschnitt !== "stamm" && stammGeaendert)
+      || (abschnitt !== "preis" && preis.trim() !== "")
+      || (abschnitt !== "staffel" && staffelGeaendert);
+    if (!offen) {
+      melde(e);
+      setBlattOffen(false);
+      return;
+    }
+    if (abschnitt === "preis") setPreis("");
+    meldungZeigen({ ok: true, text: e.meldung });
   }
 
   return (
@@ -97,6 +120,7 @@ export function BeitragsartenPflege({
                 a.naechster_preis_cent !== null
                   ? `${formatCents(a.naechster_preis_cent)} ab ${a.naechster_preis_ab_jahr}`
                   : null,
+                staffelLesen(a.staffel).length > 0 ? staffelText(staffelLesen(a.staffel)) : null,
               ].filter(Boolean).join(" · ")}
               neben={
                 <span className="neben">
@@ -156,9 +180,7 @@ export function BeitragsartenPflege({
             disabled={laeuft || form.name.trim() === "" || (neu && form.code.trim() === "")}
             onClick={() =>
               starte(async () => {
-                const e = await beitragsartSpeichern(form);
-                melde(e);
-                if (e.ok) setBlattOffen(false);
+                gespeichert(await beitragsartSpeichern(form), "stamm");
               })
             }
           >
@@ -206,19 +228,26 @@ export function BeitragsartenPflege({
                     return;
                   }
                   starte(async () => {
-                    const e = await beitragspreisSetzen({
+                    gespeichert(await beitragspreisSetzen({
                       artId: preisFuer,
                       jahr: preisJahr,
                       betragCents: cents,
-                    });
-                    melde(e);
-                    if (e.ok) setBlattOffen(false);
+                    }), "preis");
                   });
                 }}
               >
                 Preis setzen
               </button>
             </>
+          )}
+
+          {bearbeitet && bearbeitet.code !== "schluesselpfand" && (
+            <StaffelEditor
+              beitragsartId={bearbeitet.id}
+              staffel={staffelLesen(bearbeitet.staffel)}
+              onGeaendert={setStaffelGeaendert}
+              onFertig={(e) => gespeichert(e, "staffel")}
+            />
           )}
 
           {bearbeitet && (

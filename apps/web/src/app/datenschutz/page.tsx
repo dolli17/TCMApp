@@ -1,5 +1,5 @@
 import { Rechtsseite } from "@/components/Rechtsseite";
-import { fassung, ladeRechtstext } from "@/components/Rechtstext";
+import { ladeRechtstext, RechtstextSeite } from "@/components/Rechtstext";
 
 export const dynamic = "force-dynamic";
 
@@ -12,10 +12,11 @@ export const metadata = {
  * Datenschutzerklärung, ohne Anmeldung erreichbar.
  *
  * Die Adresse dieser Seite steht in App Store Connect als Privacy-Policy-URL
- * und wird aus dem Konto-Tab der App verlinkt. Der Text steht hier im Code;
- * nur die Fassung kommt aus rechtstexte. Ihr stimmen Personen im
- * Onboarding zu - aendert sich der Text, wird dort eine neue Version
- * angelegt.
+ * und wird aus dem Konto-Tab der App verlinkt. Es gilt die aktive Fassung
+ * aus rechtstexte, wie bei Satzung und Beitragsordnung (TCM-134): Ihr stimmen
+ * Personen im Onboarding zu. Der Entwurf hier im Code steht nur da, solange
+ * der Vorstand unter Einstellungen › Rechtstexte noch keine angelegt hat;
+ * dann bleibt die Adresse trotzdem erreichbar.
  *
  * Die Stellen in [[doppelten Klammern]] muss der Vorstand ausfüllen; der Text
  * ist ein Entwurf des Entwicklers und keine Rechtsberatung. Was hier steht,
@@ -23,13 +24,14 @@ export const metadata = {
  * einbaut (weiterer Dienst, neue Datenart), trägt sie hier nach.
  */
 export default async function DatenschutzSeite() {
-  const dokument = await ladeRechtstext("datenschutz");
+  const unterzeile = "Was die Vereins-App über dich speichert – und was nicht.";
+  if (await ladeRechtstext("datenschutz")) return <RechtstextSeite code="datenschutz" unterzeile={unterzeile} />;
   return (
     <Rechtsseite
       pfad="/datenschutz"
       titel="Datenschutz."
-      unterzeile="Was die Vereins-App über dich speichert – und was nicht."
-      fassung={dokument ? fassung(dokument) : "Stand: [[Datum]]"}
+      unterzeile={unterzeile}
+      fassung="Entwurf"
     >
       <p>
         Diese Erklärung gilt für die Web-App und die iOS-/Android-App des

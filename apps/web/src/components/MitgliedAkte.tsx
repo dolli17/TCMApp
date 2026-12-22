@@ -3,7 +3,7 @@ import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import type { ReactNode } from "react";
 import {
   beschriftung, CHARGE_KIND_LABEL, EINLADUNGS_STATUS_TEXT, formatCents, FORDERUNGSSTAND, forderungenUebersichtLesen,
-  istOffeneForderung, kuendigungStand, personAkteLesen, personFinanzenLesen, protokollVorgang, rollenMarken, stundenText,
+  istOffeneForderung, kuendigungStand, personAkteLesen, personFinanzenLesen, protokollVorgang, rollenMarken, schluesselStand, stundenText,
   type Forderungsart,
 } from "@tcm/core";
 import { ladeAnmeldungStand, ladeEinladungsstatus } from "@/lib/einladungen";
@@ -290,8 +290,8 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
                 </summary>
                 <div className="mehr-liste">
                   <Link href={teil("stammdaten")}>Stammdaten</Link>
-                  <Link href={teil("mitgliedschaft")}>Mitgliedschaft und Rollen</Link>
-                  <Link href={teil("beitraege")}>Beitragsarten</Link>
+                  <Link href={teil("mitgliedschaft")}>Mitgliedschaft, Schlüssel und Rollen</Link>
+                  <Link href={teil("beitraege")}>Beitrag</Link>
                   <Link href={teil("forderungen")}>Forderungen</Link>
                   <Link href={teil("bank")}>Bank und Mandat</Link>
                   <Link href={teil("merkmale")}>Merkmale und Einwilligungen</Link>
@@ -325,6 +325,14 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
               wert={s ? `${SPIELRECHT[s.spielrecht] ?? s.spielrecht}${s.spielrecht_seit ? ` seit ${s.spielrecht_seit.slice(0, 4)}` : ""}` : "—"}
             />
           </InfoKarte>
+
+          {s && (
+            <InfoKarte titel="Mitgliedschaft" bearbeiten={teil("mitgliedschaft")}>
+              <Angabe label="Beitrag" wert={art?.beitragsart_name ?? "keine Beitragsart"} />
+              {s.partner && <Angabe label="Beitragsgemeinschaft" wert={`mit ${s.partner.name}`} />}
+              <Angabe label="Schlüssel" wert={schluesselStand(s, heuteTag).text} />
+            </InfoKarte>
+          )}
         </div>
 
         <section className="akte-karte akte-verlauf" aria-label="Verlauf">

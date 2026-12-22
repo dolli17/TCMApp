@@ -40,7 +40,7 @@ test.describe("Onboarding", () => {
     // Die Rechtstexte bleiben lesbar.
     await page.goto("/satzung");
     await expect(page.getByRole("heading", { level: 1, name: "Satzung." })).toBeVisible();
-    await expect(page.getByText(/Version 1, gültig ab/)).toBeVisible();
+    await expect(page.getByText(/Fassung 1, gültig ab/)).toBeVisible();
 
     // Schritt: Deine Daten - vorbelegt, nur bestätigen.
     await page.goto("/onboarding");
@@ -189,6 +189,6 @@ test.describe("Onboarding", () => {
     await page.goto("/beitragsordnung");
     await expect(page.getByRole("heading", { level: 1, name: "Beitragsordnung." })).toBeVisible();
     await page.goto("/datenschutz");
-    await expect(page.getByText(/Version 1, gültig ab/)).toBeVisible();
+    await expect(page.getByText(/Fassung 1, gültig ab/)).toBeVisible();
   });
 });

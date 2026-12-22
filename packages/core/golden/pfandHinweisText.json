@@ -1,0 +1,32 @@
+[
+  {
+    "name": "Schlüssel zurück",
+    "input": {
+      "hinweis": {
+        "art": "zurueckzahlen",
+        "schluessel": false
+      }
+    },
+    "output": "Pfand zurückzahlen"
+  },
+  {
+    "name": "Schlüssel noch draußen, Pfand bezahlt",
+    "input": {
+      "hinweis": {
+        "art": "zurueckzahlen",
+        "schluessel": true
+      }
+    },
+    "output": "Schlüssel zurückfordern und Pfand zurückzahlen"
+  },
+  {
+    "name": "Schlüssel noch draußen, nichts bezahlt",
+    "input": {
+      "hinweis": {
+        "art": "zurueckfordern",
+        "schluessel": true
+      }
+    },
+    "output": "Schlüssel zurückfordern"
+  }
+]

@@ -57,6 +57,7 @@ export const RPCS: Record<string, Bereich[]> = {
   entnahme_buchen: ["Getränke"],
   entnahme_stornieren: ["Getränke"],
   forderung_akte: ["Verwaltung Mitglieder"],
+  forderungen_uebersicht: ["Verwaltung Mitglieder"],
   getraenkekarte: ["Getränke"],
   idee_stimme_setzen: ["Ideen & Fehler"],
   ideen: ["Ideen & Fehler"],

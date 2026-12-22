@@ -12,6 +12,7 @@ export const EINSTELLUNGEN = [
     // Nach den Rollen, weil es um Zugänge geht (Lucas, 10.12.2026)
     { href: "/admin/einstellungen/theke", label: "Thekengeräte" },
     { href: "/admin/einstellungen/mitgliederfelder", label: "Mitgliederfelder" },
+    { href: "/admin/einstellungen/rechtstexte", label: "Rechtstexte" },
   ] },
   { gruppe: "Plätze", eintraege: [{ href: "/admin/einstellungen/buchen", label: "Buchen & Plätze" }] },
   { gruppe: "Geld", eintraege: [

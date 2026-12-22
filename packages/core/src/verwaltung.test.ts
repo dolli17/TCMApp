@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  rechtstextGruppen, schluesselStand, staffelFehler, staffelLesen, staffelText, zustimmungenText, type RechtstextFassung,
+  pfandHinweisText, rechtstextGruppen, schluesselStand, staffelFehler, staffelLesen, staffelText, zustimmungenText, type RechtstextFassung,
 } from "./verwaltung";
 
 const HEUTE = "2026-12-22";
@@ -17,7 +17,7 @@ describe("schluesselStand", () => {
     [m({ schluessel: true, pfand_vor_app: true }), "Schlüssel ausgegeben, Pfand schon vor der App bezahlt"],
     [m({ schluessel: true }), "Schlüssel ausgegeben, ohne Pfand"],
   ])("Text %#", (eingabe, text) => {
-    expect(schluesselStand(eingabe, HEUTE)).toMatchObject({ text, hinweis: null, pfand_liegt_vor: false });
+    expect(schluesselStand(eingabe, HEUTE)).toMatchObject({ text, hinweis: null, kein_neues_pfand: null });
   });
 
   it("Aktionen: ausgeben oder zurücknehmen, bei beendeter Mitgliedschaft nichts davon", () => {
@@ -29,9 +29,18 @@ describe("schluesselStand", () => {
 
   it("offener Hinweis nach der Rückgabe: abhaken oder erneut ausgeben, das Pfand gilt weiter", () => {
     expect(schluesselStand(m({ pfand_stand: "bezahlt", pfand_rueckgabe_am: HEUTE }), HEUTE)).toEqual({
-      text: "Kein Schlüssel ausgegeben", hinweis: "Pfand zurückzahlen", pfand_liegt_vor: true,
+      text: "Kein Schlüssel ausgegeben", hinweis: "Pfand zurückzahlen",
+      kein_neues_pfand: "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung.",
       folge: null, aktionen: ["abhaken", "ausgeben"],
     });
+  });
+
+  it("Zahlung nach der Rückgabe zurückgenommen: nichts auszuzahlen, die Forderung gilt weiter", () => {
+    expect(schluesselStand(m({ pfand_stand: "offen", pfand_rueckgabe_am: HEUTE }), HEUTE)).toMatchObject({
+      hinweis: null, kein_neues_pfand: "Die Pfandforderung von zuvor gilt weiter. Es entsteht keine neue.", aktionen: ["ausgeben"],
+    });
+    // Auch die Forderung ist storniert: Der nächste Schlüssel braucht ein neues Pfand.
+    expect(schluesselStand(m({ pfand_rueckgabe_am: HEUTE }), HEUTE)).toMatchObject({ hinweis: null, kein_neues_pfand: null });
   });
 
   it("Folge des Zurücknehmens fürs Pfand", () => {
@@ -39,13 +48,17 @@ describe("schluesselStand", () => {
     expect(folge({ pfand_stand: "offen" })).toBe("Das offene Pfand wird storniert.");
     expect(folge({ pfand_stand: "bezahlt" })).toBe("Danach steht hier der Hinweis, das Pfand zurückzuzahlen.");
     expect(folge({ pfand_vor_app: true })).toBe("Danach steht hier der Hinweis, das Pfand zurückzuzahlen.");
+    expect(folge({ pfand_stand: "erlassen" })).toBe("Es gibt kein Pfand zurückzuzahlen.");
     expect(folge({})).toBe("Es gibt kein Pfand zurückzuzahlen.");
+    // Was bei der Bank liegt, bleibt stehen.
+    expect(folge({ pfand_stand: "im_einzug" })).toContain("bleibt als Forderung stehen");
+    expect(folge({ pfand_stand: "angekuendigt" })).toContain("Steht es schon in einer Bankdatei, bleibt es stehen");
   });
 
   it("nach dem Austritt nur abhaken", () => {
     const aus = { schluessel: true, pfand_rueckgabe_am: "2026-12-21", ende: "2026-12-20" };
     expect(schluesselStand(m({ ...aus, pfand_stand: "bezahlt" }), HEUTE)).toMatchObject({
-      hinweis: "Schlüssel zurückfordern und Pfand zurückzahlen", pfand_liegt_vor: false, aktionen: ["abhaken"],
+      hinweis: "Schlüssel zurückfordern und Pfand zurückzahlen", kein_neues_pfand: null, aktionen: ["abhaken"],
     });
     expect(schluesselStand(m(aus), HEUTE).hinweis).toBe("Schlüssel zurückfordern");
   });
@@ -54,6 +67,12 @@ describe("schluesselStand", () => {
     const s = schluesselStand(m({ pfand_stand: "bezahlt", pfand_rueckgabe_am: HEUTE, pfand_erledigt_am: HEUTE }), HEUTE);
     expect(s).toMatchObject({ hinweis: null, aktionen: ["ausgeben"] });
   });
+});
+
+it("pfandHinweisText: erst der Schlüssel, dann das Geld", () => {
+  expect(pfandHinweisText({ art: "zurueckzahlen", schluessel: false })).toBe("Pfand zurückzahlen");
+  expect(pfandHinweisText({ art: "zurueckzahlen", schluessel: true })).toBe("Schlüssel zurückfordern und Pfand zurückzahlen");
+  expect(pfandHinweisText({ art: "zurueckfordern", schluessel: true })).toBe("Schlüssel zurückfordern");
 });
 
 describe("rechtstextGruppen", () => {

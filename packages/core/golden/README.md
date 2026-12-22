@@ -40,7 +40,7 @@ Was die Funktionen bedeuten, steht im Kommentar über der jeweiligen Funktion in
 | `plaetze` | `blockingLabel`, `bookingActions`, `canStartAt`, `checkPlayers`, `courtStatusAt`, `freeCourtsNow`, `freeGaps`, `freeSlotsOfDay`, `missingPlayers`, `namenVerborgen`, `occupancyKind`, `occupancyLabel`, `offenesSpielText`, `otherPlayersLabel`, `startInGap`, `sumOpenDrinks`, `umsetzZiele`, `upcomingBookings` |
 | `veranstaltungen` | `eventAbmeldbar`, `eventAbmeldenKnopf`, `eventAenderbar`, `eventAnmeldenKnopf`, `eventBelegungText`, `eventGebuehrHinweis`, `eventLangeZeit`, `eventMonatsGruppen`, `eventNurWarteliste`, `eventPersonenText`, `eventStatusMarke`, `eventWartelisteText`, `eventZeitText` |
 | `versand` | `benachrichtigungTitel`, `notificationSymbol`, `notificationZiel`, `pushMeldung` |
-| `verwaltung` | `rechtstextGruppen`, `schluesselStand`, `staffelFehler`, `staffelText`, `zustimmungenText` |
+| `verwaltung` | `pfandHinweisText`, `rechtstextGruppen`, `schluesselStand`, `staffelFehler`, `staffelText`, `zustimmungenText` |
 | `zeit` | `berlinTime`, `dayLabel`, `dayTag`, `minutesOf`, `minutesToTime`, `timeToMinutes` |
 
 Der Golden-Test prüft, dass diese Tabelle zu `src/golden/faelle/` passt und dass jeder Bereich für dieselben Namen Fälle und Adapter hat.

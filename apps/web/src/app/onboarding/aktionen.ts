@@ -59,10 +59,17 @@ export async function stammdatenSpeichern(d: StammdatenEingabe): Promise<Aktions
   return fehlerOderNull(error) ?? fertig();
 }
 
-export async function rechtstexteZustimmen(codes: string[]): Promise<AktionsErgebnis> {
-  if (codes.length === 0) return fertig();
+/**
+ * Zustimmen mit der Fassung, die auf der Seite stand. Gilt inzwischen eine
+ * neue, lehnt die Datenbank ab, und die Seite lädt sie.
+ */
+export async function rechtstexteZustimmen(texte: { code: string; fassung: number }[]): Promise<AktionsErgebnis> {
+  if (texte.length === 0) return fertig();
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("rechtstexte_zustimmen", { p_codes: codes });
+  const { error } = await supabase.rpc("rechtstexte_zustimmen", {
+    p_codes: texte.map((t) => t.code), p_fassungen: texte.map((t) => t.fassung),
+  });
+  if (error) revalidatePath("/onboarding");
   return fehlerOderNull(error) ?? fertig();
 }
 
