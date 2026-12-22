@@ -121,9 +121,19 @@ struct MitgliedSeite: View {
                     GemeinschaftBildenBlatt(
                         name: s.akte.name, personId: s.akte.personId, mitgliedschaftId: m.id,
                         fertig: { erledigt("Beitragsgemeinschaft gebildet.") }
-                    ) { _ in
+                    ) { f in
+                        // Wie im Web auch nach einer Ablehnung neu laden: Besteht inzwischen eine
+                        // Gemeinschaft (oder laesst sich keine mehr bilden), passt das Blatt nicht
+                        // mehr und geht zu.
                         await laden(still: true)
-                        return false
+                        if let neu = stand?.wert?.mitgliedschaft, neu.id == m.id, neu.beitragsgemeinschaftId == nil,
+                           MitgliederLogik.kannGemeinschaftBilden(neu, heute: heute) {
+                            return false
+                        }
+                        blatt = nil
+                        meldung = nil
+                        fehlerMeldung = f
+                        return true
                     }
                 }
             }

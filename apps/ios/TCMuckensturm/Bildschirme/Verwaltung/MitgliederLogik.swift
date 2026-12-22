@@ -430,12 +430,14 @@ enum MitgliederLogik {
     }
 
     /// Nach einem Fehler beim Speichern: Gilt jetzt eine neuere Fassung mit genau
-    /// diesem Titel und Text, hat die Datenbank den Entwurf schon gespeichert (die
-    /// Antwort ging verloren). Eine fremde neuere Fassung zaehlt nicht.
-    static func entwurfGespeichert(_ aktiv: RechtstextZeile?, vorher: Int?, titel: String, text: String) -> Bool {
+    /// diesem Titel, Text und Kreis, hat die Datenbank den Entwurf schon gespeichert
+    /// (die Antwort ging verloren). Eine fremde neuere Fassung zaehlt nicht. Den
+    /// Titel trimmt die Datenbank, den Text speichert sie wie gesendet.
+    static func entwurfGespeichert(_ aktiv: RechtstextZeile?, vorher: Int?, titel: String, text: String, giltFuer: String) -> Bool {
         guard let aktiv, aktiv.fassung != vorher else { return false }
-        let gleich = { (a: String, b: String) in a.trimmingCharacters(in: .whitespacesAndNewlines) == b.trimmingCharacters(in: .whitespacesAndNewlines) }
-        return gleich(aktiv.titel, titel) && gleich(aktiv.textMd ?? "", text)
+        return aktiv.titel == titel.trimmingCharacters(in: .whitespacesAndNewlines)
+            && (aktiv.textMd ?? "") == text
+            && aktiv.giltFuer == giltFuer
     }
 
     /// rechtstext_aendern vergibt die naechste Fassungsnummer (Web: RechtstextePflege).

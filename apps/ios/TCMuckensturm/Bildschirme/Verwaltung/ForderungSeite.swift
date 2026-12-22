@@ -23,8 +23,9 @@ struct ForderungSeite: View {
     @State private var ladeNr = 0
     @State private var blattOffen = false
     /// Das letzte Nachladen ist gescheitert: Die Akte bleibt zum Lesen stehen,
-    /// aber ohne Knopf "zurücknehmen" aus dem alten Stand (wie im Web).
-    @State private var nachladenGescheitert = false
+    /// aber ohne Knopf "zurücknehmen" aus dem alten Stand (wie im Web); an
+    /// seiner Stelle der Fehler mit "Noch einmal".
+    @State private var nachladeFehler: String?
     @State private var meldung: String?
 
     var body: some View {
@@ -88,7 +89,9 @@ struct ForderungSeite: View {
         }
         .padding(.horizontal, 4)
 
-        if !nachladenGescheitert, let knopf = MitgliederLogik.zuruecknehmenKnopf(a) {
+        if let f = nachladeFehler {
+            FehlerZeile(text: f, erneut: Erneut(laeuft: laedt) { Task { await laden() } })
+        } else if let knopf = MitgliederLogik.zuruecknehmenKnopf(a) {
             KartenKnopf(text: knopf) { blattOffen = true }
         }
 
@@ -116,7 +119,7 @@ struct ForderungSeite: View {
         // verdraengt nicht, was schon da ist, meldet sich aber.
         guard nr == ladeNr, !Task.isCancelled else { return }
         laedt = false
-        nachladenGescheitert = neu.wert == nil && akte?.wert != nil
+        nachladeFehler = akte?.wert != nil ? neu.fehler : nil
         if neu.wert != nil || akte?.wert == nil {
             akte = neu
         } else if !still {

@@ -47,6 +47,9 @@ struct MitgliederAnsicht: View {
     @State private var abhaken: PfandHinweis?
     @State private var meldung: SegmentMeldung?
     @State private var laeuft = false
+    /// Nach dem Abhaken: "laeuft" bleibt, bis ein Laden wirklich angekommen ist
+    /// (auch ein spaeter gestartetes, das das eigene ueberholt).
+    @State private var sperreBisGeladen = false
     @State private var ladeNr = 0
 
     var body: some View {
@@ -120,6 +123,7 @@ struct MitgliederAnsicht: View {
         // Nur die juengste Antwort zaehlt, und ein Abbruch ist kein Fehler.
         guard nr == ladeNr, !Task.isCancelled else { return }
         laedt = false
+        if sperreBisGeladen { (sperreBisGeladen, laeuft) = (false, false) }
         // Ein Fehler beim Nachladen verdraengt die Liste nicht, er meldet sich nur.
         if neu.wert != nil || hinweise?.wert == nil {
             hinweise = neu
@@ -134,8 +138,8 @@ struct MitgliederAnsicht: View {
         let fehler = await Mitgliederdaten(sitzung.rpc).pfandErledigen(mitgliedschaftId: h.mitgliedschaftId, art: h.art)
         melden(fehler ?? "Hinweis abgehakt.", ok: fehler == nil)
         // Erst nach dem Neuladen wieder frei: sonst liesse sich der veraltete Hinweis gleich noch einmal abhaken.
+        sperreBisGeladen = true
         await laden()
-        laeuft = false
     }
 
     private func melden(_ text: String, ok: Bool) {
