@@ -12,7 +12,7 @@ import {
   forderungAkteLaden, forderungenErlassen, forderungErlassen, forderungStornieren, rueckgabeAufloesen,
   zahlungenErfassen, zahlungErfassen, zahlungZuruecknehmen, type HandWeg,
 } from "@/app/admin/finanzen/aktionen";
-import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
+import { meldungZeigen, mitAntwort, Rueckmeldung, useNochOffen } from "@/components/Rueckmeldung";
 import { STAENDE } from "@/lib/forderungen";
 
 
@@ -292,6 +292,7 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
   // Zählt jede Buchung: Auch bei gleichem Stand kann eine andere Zahlung gelten.
   const [ladung, setLadung] = useState(0);
   const [laeuft, starte] = useTransition();
+  const nochOffen = useNochOffen();
   // Die Akte ist jünger als die Tabelle: Was hier steht und geht, folgt ihr.
   const jetzt = akte?.stand ?? f.stand;
   const s = stand(jetzt);
@@ -332,7 +333,8 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
         : weg === "storniert" ? await forderungStornieren(f.id, grund)
         : klaerung ? await rueckgabeAufloesen(klaerung, "erneut")
         : { ok: false, meldung: "Die Rückgabe zu dieser Forderung ließ sich nicht finden." };
-      setMeldung({ ok: e.ok, text: e.meldung });
+      if (nochOffen.current) setMeldung({ ok: e.ok, text: e.meldung });
+      else meldungZeigen({ ok: e.ok, text: e.meldung });
       // Der Grund gehört zu dieser Buchung, nicht zur nächsten.
       if (e.ok) setGrund("");
     });
@@ -340,9 +342,10 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
 
   function zuruecknehmen() {
     starte(async () => {
-      const e = await zahlungZuruecknehmen(f.id, akte?.ruecknehmbare_zahlung_id ?? null, grund, jetzt === "erlassen");
+      const e = await mitAntwort(
+        zahlungZuruecknehmen(f.id, akte?.ruecknehmbare_zahlung_id ?? null, grund, jetzt === "erlassen"));
       setLadung((n) => n + 1);
-      if (!e.ok) return setMeldung({ ok: false, text: e.meldung });
+      if (!e.ok) return (nochOffen.current ? setMeldung : meldungZeigen)({ ok: false, text: e.meldung });
       setMeldung(null);
       setGrund("");
       meldungZeigen({ ok: true, text: e.meldung });
@@ -398,7 +401,7 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
           <legend>{jetzt === "erlassen" ? "Erlass zurücknehmen" : "Zahlung zurücknehmen"}</legend>
           <p className="fz-hinweis">
             Danach ist die Forderung wieder offen.
-            {f.art === "schluesselpfand" && " Ist der Schlüssel schon zurück, wird sie storniert."}
+            {f.art === "schluesselpfand" && " Ist der Schlüssel schon zurück oder die Mitgliedschaft beendet, wird sie storniert, außer das Pfand war schon ausgezahlt."}
           </p>
           <input
             className="fz-grund" value={grund} maxLength={500} disabled={laeuft} onChange={(e) => setGrund(e.target.value)}

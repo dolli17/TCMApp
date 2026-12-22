@@ -245,7 +245,7 @@ begin
   perform tests.act_as(v.auth_id);
   return next is(public.forderung_akte(v_alt) -> 'zahlung_zuruecknehmbar', 'false'::jsonb, 'Seine Zahlung lässt sich nicht zurücknehmen');
   return next throws_ok(format($$ select public.zahlung_zuruecknehmen(%L, 'Irrtum') $$, v_alt), '23514',
-    'Dieses Pfand ist schon zurückgezahlt. Die Zahlung bleibt stehen.', 'auch nicht an der Oberfläche vorbei');
+    'Dieses Pfand ist abgeschlossen. Die Buchung bleibt stehen.', 'auch nicht an der Oberfläche vorbei');
   perform set_config('role', 'postgres', true);
 
   v_neu := tests.schluessel(v.auth_id, v_m, true);
@@ -324,6 +324,49 @@ begin
   return next is(private.forderung_stand(v_g), 'storniert', 'Lastschrift kommt zurück: Es wird nicht erneut eingezogen');
 end; $f$;
 
+/** Verwirft der Verein die Datei oder bricht er den Einzug ab, gilt dasselbe. */
+create or replace function tests.test_pfand_datei_verworfen()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_m uuid; v_e uuid; v_f uuid; v_weg text;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Anna') limit 1;
+  perform tests.mandat(a.person_id, 1, private.heute() - 30);
+  v_m := tests.mitgliedschaft(a.person_id);
+  foreach v_weg in array array['public.einzug_datei_verwerfen(%L)', 'public.einzug_abbrechen(%L, null)'] loop
+    v_f := tests.schluessel(v.auth_id, v_m, true);
+    v_e := tests.einzug();
+    update public.einzuege set stand = 'datei_erzeugt', datei_pfad = 'x' where id = v_e;
+    perform tests.schluessel(v.auth_id, v_m, false);
+    return next is(private.forderung_stand(v_f), 'angekuendigt', 'In der Bankdatei bleibt das Pfand stehen: ' || v_weg);
+    perform tests.act_as(v.auth_id);
+    execute 'select ' || format(v_weg, v_e);
+    perform set_config('role', 'postgres', true);
+    return next is(private.forderung_stand(v_f), 'storniert', 'danach fällt es weg: ' || v_weg);
+    return next is((select count(*)::integer from public.lastschrift_posten where forderung_id = v_f and gilt), 0,
+      'und steht in keiner Lastschrift mehr');
+  end loop;
+end; $f$;
+
+/** Nach dem Austritt schuldet das Pfand niemand mehr, auch wenn der Schlüssel noch draußen ist. */
+create or replace function tests.test_pfand_austritt_bank_zieht_nicht_ein()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_m uuid; v_e uuid; v_f uuid;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Anna') limit 1;
+  v_m := tests.mitgliedschaft(a.person_id);
+  v_e := tests.pfand_im_einzug(v.auth_id, a.person_id, v_m);
+  v_f := private.pfand_forderung(v_m);
+  update public.mitgliedschaften set ende = private.heute() - 1 where id = v_m;
+  perform private.austritte_lauf();
+  perform tests.rueckgabe(tests.lastschrift(v_e, a.person_id), '{"folge": "erneut"}');
+  perform set_config('role', 'postgres', true);
+  return next is((select array[private.forderung_stand(id), storno_grund] from public.forderungen where id = v_f),
+    array['storniert', 'Austritt'], 'Es wird nicht erneut eingezogen');
+  return next is(tests.pfand_hinweis(v.auth_id, v_m), 'zurueckfordern 0 draußen', 'Der Schlüssel ist noch zurückzufordern');
+end; $f$;
+
 /** Ist das Pfand schon ausgezahlt und die Bank holt das Geld zurück, steht es dem Verein zu. */
 create or replace function tests.test_pfand_ausgezahlt_und_zurueckgegeben()
 returns setof text language plpgsql as $f$
@@ -343,9 +386,16 @@ begin
   perform set_config('role', 'postgres', true);
   return next is(array[private.forderung_stand(v_f), private.forderung_einziehbar(v_f)::text], array['ruecklaeufer', 'true'],
     'Es geht in den nächsten Einzug');
+
+  perform tests.bezahlen(v_f);
+  perform tests.act_as(v.auth_id);
+  return next is(public.forderung_akte(v_f) -> 'zahlung_zuruecknehmbar', 'true'::jsonb, 'Danach falsch verbucht: zurücknehmbar');
+  perform public.zahlung_zuruecknehmen(v_f, 'Falsche Person');
+  perform set_config('role', 'postgres', true);
+  return next is(private.forderung_einziehbar(v_f), true, 'und das Geld steht dem Verein weiter zu');
 end; $f$;
 
-/** Der Erlass eines früheren Pfands, zurückgenommen, macht aus einem Schlüssel keine zwei Pfandforderungen. */
+/** Der Erlass galt der letzten Ausgabe: Ist der nächste Schlüssel ausgegeben, lebt jenes Pfand nicht wieder auf. */
 create or replace function tests.test_pfand_alter_erlass_zurueckgenommen()
 returns setof text language plpgsql as $f$
 declare v record; a record; v_m uuid; v_alt uuid; v_neu uuid;
@@ -356,16 +406,15 @@ begin
   v_alt := tests.schluessel(v.auth_id, v_m, true);
   perform tests.act_as(v.auth_id);
   perform public.forderung_erlassen(v_alt, 'Kulanz');
-  -- now() steht im Test still; die Reihenfolge der Forderungen hängt daran.
   perform set_config('role', 'postgres', true);
   perform tests.schluessel(v.auth_id, v_m, false);
-  update public.forderungen set angelegt_am = now() - interval '1 day' where id = v_alt;
+  perform tests.setze('schluessel.pfand_cent', '0'::jsonb);
   v_neu := tests.schluessel(v.auth_id, v_m, true);
+  return next is(v_neu, null, 'Der nächste Schlüssel kostet kein Pfand');
   perform tests.act_as(v.auth_id);
-  perform public.zahlung_zuruecknehmen(v_alt, 'Irrtum');
+  return next throws_ok(format($$ select public.zahlung_zuruecknehmen(%L, 'Irrtum') $$, v_alt), '23514',
+    'Dieses Pfand ist abgeschlossen. Die Buchung bleibt stehen.', 'Der alte Erlass bleibt');
   perform set_config('role', 'postgres', true);
-  return next is(array[private.forderung_stand(v_alt), private.forderung_stand(v_neu)], array['storniert', 'offen'],
-    'Nur das Pfand des neuen Schlüssels gilt');
 end; $f$;
 
 /** Abgehakt wird nur, was der Bildschirm verlangt hat. */
@@ -393,10 +442,10 @@ begin
   return next is(tests.pfand_hinweis(v.auth_id, v_ma), 'zurueckzahlen 5000 zurück', 'Eingezogen: Das Pfand ist noch auszuzahlen');
 end; $f$;
 
-/** Austritt, Zahlung war ein Irrtum: Mit dem Schlüssel fällt die offene Forderung weg, sie wird nicht mehr eingezogen. */
+/** Austritt, dann war die Zahlung ein Irrtum oder die Rückgabe ist ungeklärt: Spätestens mit dem Schlüssel fällt die Forderung weg. */
 create or replace function tests.test_pfand_erledigen_storniert_offenes()
 returns setof text language plpgsql as $f$
-declare v record; a record; v_m uuid; v_f uuid;
+declare v record; a record; b record; v_m uuid; v_f uuid; v_e uuid;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
   select * into a from tests.person('Anna') limit 1;
@@ -409,11 +458,26 @@ begin
   perform private.austritte_lauf();
   perform tests.act_as(v.auth_id);
   perform public.zahlung_zuruecknehmen(v_f, 'Falsche Person');
+  perform set_config('role', 'postgres', true);
+  return next is(private.forderung_stand(v_f), 'storniert', 'Zahlung zurückgenommen: Die Forderung fällt weg');
+  perform tests.act_as(v.auth_id);
   perform public.pfand_erledigen(v_m, 'zurueckfordern');
   perform set_config('role', 'postgres', true);
-  return next is(private.forderung_stand(v_f), 'storniert', 'Die offene Forderung fällt weg');
   return next is((select pfand_erledigt_am is not null and not schluessel from public.mitgliedschaften where id = v_m), true,
     'Der Hinweis ist erledigt');
+
+  select * into b from tests.person('Bruno') limit 1;
+  v_m := tests.mitgliedschaft(b.person_id);
+  v_e := tests.pfand_im_einzug(v.auth_id, b.person_id, v_m, 2);
+  v_f := private.pfand_forderung(v_m);
+  update public.mitgliedschaften set ende = private.heute() - 1 where id = v_m;
+  perform private.austritte_lauf();
+  perform tests.rueckgabe(tests.lastschrift(v_e, b.person_id), '{"folge": "melden"}');
+  return next is(private.forderung_stand(v_f), 'zur_klaerung', 'Rückgabe zur Klärung');
+  perform tests.act_as(v.auth_id);
+  perform public.pfand_erledigen(v_m, 'zurueckfordern');
+  perform set_config('role', 'postgres', true);
+  return next is(private.forderung_stand(v_f), 'storniert', 'Mit dem Schlüssel fällt auch sie weg');
 end; $f$;
 
 /** Ein erlassenes Pfand hat niemand bezahlt. */

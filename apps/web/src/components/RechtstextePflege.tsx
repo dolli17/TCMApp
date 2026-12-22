@@ -11,7 +11,7 @@ import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { MarkdownText } from "@/components/MarkdownText";
 import { Rueckfrage } from "@/components/Rueckfrage";
-import { meldungZeigen, Rueckmeldung, useNochOffen } from "@/components/Rueckmeldung";
+import { meldungZeigen, mitAntwort, Rueckmeldung, useNochOffen } from "@/components/Rueckmeldung";
 
 type Fassung = Database["public"]["Functions"]["rechtstexte_uebersicht"]["Returns"][number];
 type Gruppe = RechtstextGruppe<Fassung>;
@@ -106,9 +106,9 @@ function RechtstextBlatt({ gruppe, bearbeitet, onSchliessen }: {
 
   function speichern() {
     starte(async () => {
-      const e = bearbeitet
-        ? await rechtstextAendern(bearbeitet.id, bearbeitet.fassung, titel, text)
-        : await rechtstextAnlegen({ code: gruppe.code, titel, text, giltFuer });
+      const e = await mitAntwort(bearbeitet
+        ? rechtstextAendern(bearbeitet.id, bearbeitet.fassung, titel, text)
+        : rechtstextAnlegen({ code: gruppe.code, titel, text, giltFuer }));
       setFrage(false);
       if (!e.ok) return nochOffen.current ? setFehler(e.meldung) : meldungZeigen({ ok: false, text: e.meldung });
       onSchliessen();

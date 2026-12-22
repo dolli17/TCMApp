@@ -7,6 +7,8 @@ export interface Beitragsart {
   code: string;
   /** Der Preis, der in diesem Jahr gilt. Ohne hinterlegten Preis null. */
   preis_cent: number | null;
+  /** Der Preis im Jahr darauf. */
+  folgepreis_cent: number | null;
 }
 
 /** Das laufende Jahr in Berlin. */
@@ -45,5 +47,6 @@ export async function ladeBeitragsarten(
       code: a.code,
       // Die Spalte ist leer, wenn für das Jahr kein Preis gilt.
       preis_cent: (a.preis_cent as number | null) ?? null,
+      folgepreis_cent: (a.naechster_preis_ab_jahr === jahr + 1 ? a.naechster_preis_cent : (a.preis_cent as number | null)) ?? null,
     }));
 }

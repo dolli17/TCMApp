@@ -289,31 +289,34 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Schlüsselpfand: ausgezahlt ist ausgezahlt
+-- Schlüsselpfand: abgeschlossen ist abgeschlossen
 -- ---------------------------------------------------------------------------
 
-alter table public.forderungen add column pfand_ausgezahlt_am timestamptz;
-comment on column public.forderungen.pfand_ausgezahlt_am is
-  'Nur Schlüsselpfand: Mit dem Abhaken des Hinweises zurückgezahlt (pfand_erledigen). Zählt danach nicht mehr als Pfand der Mitgliedschaft.';
+alter table public.forderungen add column pfand_abgeschlossen_am timestamptz;
+comment on column public.forderungen.pfand_abgeschlossen_am is
+  'Nur Schlüsselpfand: zurückgezahlt (pfand_erledigen) oder erlassen und der nächste Schlüssel ausgegeben (schluessel_setzen). Zählt danach nicht mehr als Pfand der Mitgliedschaft.';
 
--- Schon abgehakte Hinweise. Kam die Zahlung erst nach dem Abhaken, war es nur
--- der Schlüssel: Ausgezahlt wurde da noch nichts. Eine neue Ausgabe hat
--- pfand_erledigt_am geleert; dass das alte Pfand ausgezahlt ist, zeigt dann
--- das neue (eine spätere Forderung oder pfand_vor_app), denn bei offenem
--- Hinweis galt das alte weiter.
-update public.forderungen f set pfand_ausgezahlt_am = coalesce(m.pfand_erledigt_am, now())
-  from public.mitgliedschaften m
- where m.id = f.mitgliedschaft_id and f.art = 'schluesselpfand' and f.storniert_am is null
-   and (m.pfand_vor_app
-        or exists (select 1 from public.forderungen n where n.mitgliedschaft_id = m.id
-                    and n.art = 'schluesselpfand' and n.angelegt_am > f.angelegt_am)
-        or (select max(z.angelegt_am) from public.zahlungen z
-             where z.forderung_id = f.id and z.betrag_cent > 0) <= m.pfand_erledigt_am)
-   and private.forderung_stand(f.id) = 'bezahlt';
+-- Bisherige Pfänder. Abgeschlossen ist, was am Stichtag bezahlt oder erlassen
+-- war: als der Hinweis abgehakt wurde oder der nächste Schlüssel ein neues
+-- Pfand bekam (eine spätere Forderung oder pfand_vor_app). Was danach kam,
+-- ändert daran nichts: Eine spätere Zahlung ist noch nicht ausgezahlt, eine
+-- spätere Rücklastschrift schuldet das Mitglied dem Verein.
+update public.forderungen f set pfand_abgeschlossen_am = s.stichtag
+  from (select x.id,
+               coalesce((select min(n.angelegt_am) from public.forderungen n
+                          where n.mitgliedschaft_id = x.mitgliedschaft_id and n.art = 'schluesselpfand'
+                            and n.angelegt_am > x.angelegt_am),
+                        m.pfand_erledigt_am,
+                        case when m.pfand_vor_app then now() end) as stichtag
+          from public.forderungen x join public.mitgliedschaften m on m.id = x.mitgliedschaft_id
+         where x.art = 'schluesselpfand' and x.storniert_am is null) s
+ where s.id = f.id
+   and (select sum(z.betrag_cent) from public.zahlungen z
+         where z.forderung_id = f.id and z.angelegt_am <= s.stichtag) = f.betrag_cent;
 
 /**
  * Die Pfandforderung, die für eine Mitgliedschaft gerade zählt: die letzte,
- * die weder storniert noch ausgezahlt ist. Sonst null.
+ * die weder storniert noch abgeschlossen ist. Sonst null.
  */
 create function private.pfand_forderung(p_mitgliedschaft uuid)
 returns uuid
@@ -324,7 +327,7 @@ set search_path = ''
 as $$
   select f.id from public.forderungen f
    where f.mitgliedschaft_id = p_mitgliedschaft and f.art = 'schluesselpfand'
-     and f.storniert_am is null and f.pfand_ausgezahlt_am is null
+     and f.storniert_am is null and f.pfand_abgeschlossen_am is null
    order by f.angelegt_am desc
    limit 1;
 $$;
@@ -332,10 +335,39 @@ $$;
 revoke execute on function private.pfand_forderung(uuid) from public, anon, authenticated;
 
 /**
+ * Dieselbe Forderung, gesperrt: Eine Zahlung, Rücknahme oder Stornierung zur
+ * selben Zeit wartet oder ist schon zu sehen. Vorher die Mitgliedschaft
+ * sperren.
+ */
+create function private.pfand_forderung_sperren(p_mitgliedschaft uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_f        uuid := private.pfand_forderung(p_mitgliedschaft);
+  v_gesperrt uuid;
+begin
+  -- Wurde sie beim Warten storniert, zählt eine andere oder keine.
+  while v_f is distinct from v_gesperrt loop
+    perform 1 from public.forderungen where id = v_f for update;
+    v_gesperrt := v_f;
+    v_f := private.pfand_forderung(p_mitgliedschaft);
+  end loop;
+  return v_f;
+end;
+$$;
+
+revoke execute on function private.pfand_forderung_sperren(uuid) from public, anon, authenticated;
+
+/**
  * Storniert von diesen Forderungen jedes Schlüsselpfand, das wieder offen
- * ist, obwohl es niemand mehr schuldet: Der Schlüssel ist zurück, oder es
- * gibt schon das Pfand der nächsten Ausgabe. Ein ausgezahltes Pfand bleibt:
- * Gibt die Bank dessen Lastschrift zurück, steht das Geld dem Verein zu.
+ * ist, obwohl es niemand mehr schuldet: Der Schlüssel ist zurück, die
+ * Mitgliedschaft ist beendet (wie private.pfand_zurueck beim Austritt), oder
+ * es gibt schon das Pfand der nächsten Ausgabe. Ein ausgezahltes Pfand
+ * bleibt: Gibt die Bank dessen Lastschrift zurück, steht das Geld dem Verein
+ * zu.
  */
 create function private.pfand_ueberholt_stornieren(p_forderungen uuid[])
 returns void
@@ -344,20 +376,24 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_f uuid;
+  v_f     uuid;
+  v_grund text;
 begin
   -- Erst sperren, dann lesen: Eine Rückgabe des Schlüssels zur selben Zeit
   -- wartet oder ist schon zu sehen (pfand_zurueck).
   for v_f in select f.id from public.forderungen f
               where f.id = any (p_forderungen) and f.art = 'schluesselpfand'
-                and f.storniert_am is null and f.pfand_ausgezahlt_am is null
+                and f.storniert_am is null and f.pfand_abgeschlossen_am is null
               order by f.id for update
   loop
-    if (private.forderung_stand(v_f) in ('offen', 'ruecklaeufer')
-        or (private.forderung_stand(v_f) = 'angekuendigt' and private.forderung_einzugsstand(v_f) = 'entwurf'))
-       and exists (select 1 from public.forderungen f join public.mitgliedschaften m on m.id = f.mitgliedschaft_id
-                    where f.id = v_f and (not m.schluessel or private.pfand_forderung(m.id) <> f.id)) then
-      perform private.forderung_stornieren(v_f, 'Schlüssel zurückgegeben');
+    select case when not m.schluessel or private.pfand_forderung(m.id) <> f.id then 'Schlüssel zurückgegeben'
+                when m.austritt_vollzogen_am is not null then 'Austritt' end
+      into v_grund
+      from public.forderungen f join public.mitgliedschaften m on m.id = f.mitgliedschaft_id where f.id = v_f;
+    if v_grund is not null
+       and (private.forderung_stand(v_f) in ('offen', 'ruecklaeufer')
+            or (private.forderung_stand(v_f) = 'angekuendigt' and private.forderung_einzugsstand(v_f) = 'entwurf')) then
+      perform private.forderung_stornieren(v_f, v_grund);
     end if;
   end loop;
 end;
@@ -369,8 +405,8 @@ revoke execute on function private.pfand_ueberholt_stornieren(uuid[]) from publi
 
 /**
  * Wendet eine Folge auf Forderungen an (7.3): bezahlt mit dem Weg, storniert
- * mit dem Grund "Rücklastschrift", erneut und melden ohne Buchung. Ein Pfand
- * ohne Schlüssel zieht niemand erneut ein, es wird storniert (TCM-134).
+ * mit dem Grund "Rücklastschrift", erneut und melden ohne Buchung. Ein Pfand,
+ * das niemand mehr schuldet, wird statt erneut eingezogen storniert (TCM-134).
  */
 create or replace function private.rueckgabe_folge_anwenden(p_rueckgabe uuid, p_forderungen uuid[],
                                                  p_folge public.rueckgabefolge, p_weg public.zahlungsweg, p_grund text)
@@ -475,7 +511,7 @@ begin
 end;
 $$;
 
--- Offenes Pfand zu Schlüsseln, die längst zurück sind.
+-- Offenes Pfand zu Schlüsseln, die längst zurück sind, und nach dem Austritt.
 select private.pfand_ueberholt_stornieren(array(select f.id from public.forderungen f where f.art = 'schluesselpfand'));
 
 -- Abgehakt, aber das Pfand ist noch da: Es kam erst nach dem Abhaken an oder
@@ -527,11 +563,9 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_f     uuid := private.pfand_forderung(p_mitgliedschaft);
+  v_f     uuid := private.pfand_forderung_sperren(p_mitgliedschaft);
   v_stand text;
 begin
-  -- Eine Zahlung oder Rücknahme zur selben Zeit wartet hier.
-  perform 1 from public.forderungen where id = v_f for update;
   v_stand := private.forderung_stand(v_f);
   if v_f is not null and v_stand not in ('bezahlt', 'erlassen') then
     perform private.forderung_stornieren(v_f, p_grund);
@@ -577,6 +611,7 @@ as $$
 declare
   v_m      public.mitgliedschaften;
   v_betrag integer := private.einstellung_zahl('schluessel.pfand_cent', 5000);
+  v_f      uuid;
   v_pfand  text;
 begin
   perform private.pruefe_volle_rechte();
@@ -604,8 +639,12 @@ begin
      where id = v_m.id;
 
     -- Das Pfand der letzten Ausgabe gilt weiter. Ein erlassenes nicht: Der
-    -- Erlass galt jener Ausgabe.
-    v_pfand := private.forderung_stand(private.pfand_forderung(v_m.id));
+    -- Erlass galt jener Ausgabe, sie ist damit abgeschlossen.
+    v_f := private.pfand_forderung_sperren(v_m.id);
+    v_pfand := private.forderung_stand(v_f);
+    if v_pfand = 'erlassen' then
+      update public.forderungen set pfand_abgeschlossen_am = clock_timestamp() where id = v_f;
+    end if;
     if v_pfand <> 'erlassen'
        or (v_m.pfand_vor_app and v_m.pfand_rueckgabe_am is not null and v_m.pfand_erledigt_am is null) then
       return;
@@ -661,9 +700,7 @@ begin
     raise exception 'Diese Mitgliedschaft gibt es nicht.' using errcode = 'no_data_found';
   end if;
 
-  -- Eine Zahlung oder Rücknahme zur selben Zeit wartet hier.
-  v_f := private.pfand_forderung(v_m.id);
-  perform 1 from public.forderungen where id = v_f for update;
+  v_f := private.pfand_forderung_sperren(v_m.id);
   v_stand := private.forderung_stand(v_f);
   v_art := private.pfand_hinweis_art(v_m.id);
   if v_art is null then
@@ -675,7 +712,7 @@ begin
   end if;
 
   if v_stand = 'bezahlt' then
-    update public.forderungen set pfand_ausgezahlt_am = now() where id = v_f;
+    update public.forderungen set pfand_abgeschlossen_am = clock_timestamp() where id = v_f;
   elsif v_stand in ('offen', 'ruecklaeufer', 'zur_klaerung')
         or (v_stand = 'angekuendigt' and private.forderung_einzugsstand(v_f) = 'entwurf') then
     perform private.forderung_stornieren(v_f, 'Schlüssel zurückgegeben');
@@ -797,7 +834,9 @@ $$;
 /**
  * Die Zahlung, die zahlung_zuruecknehmen aufhebt: Die Forderung ist bezahlt
  * oder erlassen, ihre letzte Zahlung ist von Hand gebucht (keine
- * Lastschrift), und es ist kein schon ausgezahltes Pfand. Sonst null.
+ * Lastschrift), und mit ihr wurde kein Pfand abgeschlossen. Sonst null. Was
+ * nach dem Abschluss kam (die Bank holt das ausgezahlte Pfand zurück, jemand
+ * verbucht es falsch), lässt sich zurücknehmen.
  */
 create function private.ruecknehmbare_zahlung(p_forderung uuid)
 returns uuid
@@ -807,11 +846,12 @@ security definer
 set search_path = ''
 as $$
   select z.id
-    from (select x.id, x.quelle from public.zahlungen x
+    from (select x.id, x.quelle, x.angelegt_am from public.zahlungen x
            where x.forderung_id = p_forderung and x.betrag_cent > 0
            order by x.angelegt_am desc limit 1) z
    where z.quelle = 'hand' and private.forderung_stand(p_forderung) in ('bezahlt', 'erlassen')
-     and exists (select 1 from public.forderungen f where f.id = p_forderung and f.pfand_ausgezahlt_am is null);
+     and not exists (select 1 from public.forderungen f
+                      where f.id = p_forderung and f.pfand_abgeschlossen_am >= z.angelegt_am);
 $$;
 
 revoke execute on function private.ruecknehmbare_zahlung(uuid) from public, anon, authenticated;
@@ -822,8 +862,8 @@ drop function public.zahlung_zuruecknehmen(uuid, text);
 /**
  * Hebt die letzte Zahlung von Hand mit einer Gegenzahlung auf: gleicher Weg,
  * negativer Betrag, Grund in der Notiz. Nur bei bezahlt oder erlassen; eine
- * Zahlung aus einer Lastschrift nimmt nur die Rückgabe zurück. Ein schon
- * ausgezahltes Pfand bleibt bezahlt; ein Pfand, das niemand mehr schuldet,
+ * Zahlung aus einer Lastschrift nimmt nur die Rückgabe zurück. Mit
+ * einer Zahlung abgeschlossenes Pfand bleibt, wie es ist; ein Pfand, das niemand mehr schuldet,
  * wird danach storniert statt wieder offen (pfand_ueberholt_stornieren,
  * TCM-134).
  *
@@ -854,16 +894,15 @@ begin
       using errcode = 'check_violation';
   end if;
 
-  if v_f.pfand_ausgezahlt_am is not null then
-    raise exception 'Dieses Pfand ist schon zurückgezahlt. Die Zahlung bleibt stehen.' using errcode = 'check_violation';
-  end if;
-
   select * into v_z from public.zahlungen z
    where z.forderung_id = p_forderung and z.betrag_cent > 0
    order by z.angelegt_am desc limit 1;
   if p_zahlung is not null and v_z.id <> p_zahlung then
     raise exception 'Zu dieser Forderung gibt es inzwischen eine andere Buchung. Bitte sieh sie dir noch einmal an.'
       using errcode = 'check_violation';
+  end if;
+  if v_f.pfand_abgeschlossen_am >= v_z.angelegt_am then
+    raise exception 'Dieses Pfand ist abgeschlossen. Die Buchung bleibt stehen.' using errcode = 'check_violation';
   end if;
   if v_z.quelle <> 'hand' then
     raise exception 'Eine Zahlung aus einer Lastschrift nimmt nur die Rückgabe zurück.' using errcode = 'check_violation';

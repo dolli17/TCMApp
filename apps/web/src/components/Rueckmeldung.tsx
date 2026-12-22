@@ -117,6 +117,18 @@ export function ToastOrt() {
 }
 
 /**
+ * Wartet auf eine Server-Aktion. Reißt die Verbindung ab, wirft sie; ohne das
+ * hier ersetzte dann die Fehlerseite das Blatt samt den Eingaben.
+ */
+export async function mitAntwort(aktion: Promise<{ ok: boolean; meldung: string }>): Promise<{ ok: boolean; meldung: string }> {
+  try {
+    return await aktion;
+  } catch {
+    return { ok: false, meldung: "Es kam keine Antwort. Bitte prüfe, ob es gespeichert ist, bevor du es noch einmal versuchst." };
+  }
+}
+
+/**
  * Ob das Blatt noch offen ist, wenn die Antwort kommt. Wer es während des
  * Speicherns schließt, bekommt eine Ablehnung als Toast statt gar nicht.
  */
