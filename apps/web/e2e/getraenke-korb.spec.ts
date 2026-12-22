@@ -92,6 +92,35 @@ test.describe("Getränke-Korb", () => {
     expect(browserDialog).toBe(false);
   });
 
+  test("Eine verlorene Bestätigung stellt kein schon gebuchtes Getränk erneut in den Korb", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/verein/getraenke");
+    const mehr = page.getByRole("button", { name: /eins mehr/ });
+    const erster = (await mehr.first().getAttribute("aria-label"))!.split(": eins mehr")[0]!;
+    const zweiter = (await mehr.nth(1).getAttribute("aria-label"))!.split(": eins mehr")[0]!;
+    const zuletzt = page.locator(".zuletzt li");
+    const vorher = await zuletzt.count();
+    await mehr.first().click();
+    await mehr.nth(1).click();
+
+    // Die Datenbank nimmt die erste Entnahme an. Nur ihre Antwort kommt nicht an.
+    await page.route("**/verein/getraenke", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      await route.fetch();
+      await route.abort("connectionreset");
+    }, { times: 1 });
+    await page.getByRole("button", { name: /^Eintragen/ }).click();
+    const meldung = page.locator(".hinweis.fehler");
+    await expect(meldung).toContainText(`1× ${erster} nicht bestätigt`);
+    await expect(meldung).toContainText(`Nicht eingetragen: 1× ${zweiter}`);
+    await expect(zuletzt).toHaveCount(vorher + 1);
+    await expect(zuletzt.first()).toContainText(erster);
+    await expect(page.locator(".korb-karte li span")).toHaveText([`1× ${zweiter}`]);
+
+    await zuletzt.first().getByRole("button", { name: "Zurücknehmen" }).click();
+    await expect(page.locator(".hinweis.erfolg")).toContainText("Zurückgenommen");
+  });
+
   test("während des Sendens ist die Karte gesperrt", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
     await page.goto("/verein/getraenke");

@@ -3,15 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import {
-  basketAfterBatch, basketReminder, basketSummary, canVoidSelf, changeBasket, drinkBatchReport,
-  ENTNAHMEQUELLE, entnahmeStornoHinweis, formatCents, MAX_DRINK_QUANTITY, parseBasket, type DrinkBasket, type DrinkBatchResult,
+  basketReminder, basketSummary, canVoidSelf, changeBasket,
+  ENTNAHMEQUELLE, entnahmeStornoHinweis, formatCents, MAX_DRINK_QUANTITY, parseBasket, type DrinkBasket,
   type Entnahme, type GetraenkekartenZeile,
 } from "@tcm/core";
 import { getraenkBuchen, getraenkStornieren } from "@/app/verein/getraenke/aktionen";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { Toast, type Meldung } from "@/components/Toast";
 import { meldungZeigen } from "@/components/Rueckmeldung";
-import { haeufigGewaehlt, kartenAbschnitte } from "@/lib/verein";
+import { haeufigGewaehlt, kartenAbschnitte, korbEintragen } from "@/lib/verein";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 
@@ -27,8 +27,8 @@ const MARKIERT_MS = 5000;
  * Je Kategorie eine Gruppe mit Steppern wie in iOS: ohne Menge ein gefülltes
  * Plus in blue, mit Menge eine blueSoft-Kapsel −/Zahl/+. Man sammelt, was man genommen hat, und traegt es
  * ueber die Leiste auf einmal ein. Gebucht wird weiter je Artikel ueber
- * getraenkBuchen - es gibt keinen Sammelauftrag. Schlaegt einer fehl, sagt
- * die Meldung welcher, und er bleibt zum erneuten Versuch gewaehlt.
+ * getraenkBuchen. Nur abgelehnte und noch nicht gesendete Positionen
+ * bleiben für den nächsten Versuch im Korb.
  *
  * Mit "+" ist noch nichts gebucht (U17). Damit niemand mit vollem Korb geht
  * und glaubt, es sei eingetragen: Die Leiste sagt "noch nicht eingetragen",
@@ -173,24 +173,15 @@ export function Getraenkekarte({
   function eintragen() {
     const vorher = new Set(buchungen.map((b) => b.id));
     starte(async () => {
-      const ergebnisse: (DrinkBatchResult & { id: string; buchung?: string })[] = [];
-      // Nacheinander, in der Reihenfolge der Karte - so liest sich auch die Meldung.
-      try {
-        for (const a of gewaehlt) {
-          const menge = korb[a.id] ?? 0;
-          const r = await getraenkBuchen(a.id, menge);
-          ergebnisse.push({ id: a.id, name: a.name, quantity: menge, ok: r.ok, message: r.meldung, buchung: "id" in r ? r.id : undefined });
-        }
-      } catch {
-        // Nur bestätigte Einträge aus dem Korb entfernen, auch wenn die Verbindung abbricht.
-        for (const a of gewaehlt.slice(ergebnisse.length)) {
-          ergebnisse.push({ id: a.id, name: a.name, quantity: korb[a.id] ?? 0, ok: false, message: "Verbindung unterbrochen. Bitte prüfe „Zuletzt“." });
-        }
-      }
-      setFehlgeschlagen(ergebnisse.filter((e) => !e.ok).map((e) => e.id));
-      // Was geklappt hat, lässt sich im Toast mit „Rückgängig“ zurücknehmen.
-      const neu = ergebnisse.flatMap((e) => (e.ok && e.buchung ? [e.buchung] : []));
-      meldungZeigen(drinkBatchReport(ergebnisse), neu.length ? {
+      const { bericht, neu, rest, unbestaetigt } = await korbEintragen(
+        gewaehlt, korb, getraenkBuchen, "Prüfe „Zuletzt“, bevor du das Getränk erneut auswählst.",
+      );
+      setFehlgeschlagen(Object.keys(rest));
+      setKorb(rest);
+      if (unbestaetigt) router.refresh();
+      if (neu.length || unbestaetigt) setMarkiert({ vorher });
+      // Nur eindeutig bestätigte Buchungen lassen sich im Toast zurücknehmen.
+      meldungZeigen(bericht, neu.length ? {
         label: "Rückgängig",
         ausfuehren: async () => {
           const r = await Promise.all(neu.map((id) => getraenkStornieren(id)));
@@ -198,9 +189,6 @@ export function Getraenkekarte({
           return fehler ? { ok: false, text: fehler.meldung } : { ok: true, text: "Zurückgenommen." };
         },
       } : undefined);
-      if (ergebnisse.some((e) => e.ok)) setMarkiert({ vorher });
-      // Was geklappt hat, verlaesst den Korb; was nicht, bleibt fuer einen neuen Versuch.
-      setKorb(basketAfterBatch(ergebnisse));
     });
   }
 

@@ -8,11 +8,13 @@ import { createServerSupabase } from "@/lib/supabase/server";
 export async function getraenkBuchen(getraenkId: string, menge: number) {
   const supabase = await createServerSupabase();
 
-  const { data, error } = await supabase.rpc("entnahme_buchen", {
+  const { data, error, status } = await supabase.rpc("entnahme_buchen", {
     p_getraenk: getraenkId,
     p_menge: menge,
   });
 
+  // Ohne verlässliche Antwort ist unklar, ob die Entnahme schon verbucht wurde.
+  if (error && (status === 0 || status >= 500)) return null;
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   revalidatePath("/verein/getraenke");

@@ -12,12 +12,14 @@ import { createServerSupabase } from "@/lib/supabase/server";
 export async function kioskBuchen(personId: string, getraenkId: string, menge: number) {
   const supabase = await createServerSupabase();
 
-  const { error } = await supabase.rpc("entnahme_buchen_fuer", {
+  const { error, status } = await supabase.rpc("entnahme_buchen_fuer", {
     p_person: personId,
     p_getraenk: getraenkId,
     p_menge: menge,
   });
 
+  // Ohne verlässliche Antwort ist unklar, ob die Entnahme schon verbucht wurde.
+  if (error && (status === 0 || status >= 500)) return null;
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   revalidatePath("/kiosk");

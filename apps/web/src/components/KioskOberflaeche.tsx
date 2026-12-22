@@ -5,9 +5,10 @@ import Image from "next/image";
 import logo from "@tcm/ui/logo.png";
 import logoWeiss from "@tcm/ui/logo-weiss.png";
 import {
-  basketAfterBatch, basketSummary, changeBasket, drinkBatchReport, formatCents, MAX_DRINK_QUANTITY,
-  type DrinkBasket, type DrinkBatchResult, type GetraenkekartenZeile,
+  basketSummary, changeBasket, formatCents, MAX_DRINK_QUANTITY,
+  type DrinkBasket, type GetraenkekartenZeile,
 } from "@tcm/core";
+import { korbEintragen } from "@/lib/verein";
 import { kioskBuchen } from "@/app/kiosk/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
@@ -79,7 +80,7 @@ export function KioskOberflaeche({
   const [gewaehlt, setGewaehlt] = useState<Mitglied | null>(null);
   const [korb, setKorb] = useState<DrinkBasket>({});
   // Beim mobilen Zwischenschritt „Person ändern“ bleibt die bisherige Zuordnung erhalten.
-  const [korbPerson, setKorbPerson] = useState<string | null>(null);
+  const [zuordnung, setZuordnung] = useState<{ id: string; gewechselt: boolean } | null>(null);
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [zuletzt, setZuletzt] = useState<string[]>([]);
   // Eigener Zustand statt useTransition: die Transition bliebe bis nach der
@@ -159,7 +160,7 @@ export function KioskOberflaeche({
     .filter((m): m is Mitglied => Boolean(m));
 
   const { lines: positionen, count: anzahl, totalCents: summe } = basketSummary(artikel, korb);
-  const uebernommen = anzahl > 0 && gewaehlt && korbPerson && korbPerson !== gewaehlt.id;
+  const uebernommen = anzahl > 0 && gewaehlt && zuordnung?.gewechselt;
   const hinweis = `Auswahl übernommen · ${anzahl}\u00a0Artikel · ${formatCents(summe)}`;
   const uebernahme = uebernommen && <small className="uebernommen" aria-hidden="true">{hinweis}</small>;
 
@@ -172,7 +173,7 @@ export function KioskOberflaeche({
     bestaetigungAus();
     setKasseOffen(false);
     setGewaehlt(null);
-    setKorbPerson(null);
+    setZuordnung(null);
     setKorb({});
     setSuche("");
     setMeldung(null);
@@ -180,11 +181,13 @@ export function KioskOberflaeche({
   }
 
   // Wer waehrend der Bestaetigung tippt, beginnt den naechsten Vorgang.
-  function waehle(m: Mitglied | null) {
+  function waehle(m: Mitglied) {
     if (laeuft) return;
     bestaetigungAus();
     setKasseOffen(false);
-    if (anzahl > 0 && gewaehlt && gewaehlt.id !== m?.id) setKorbPerson(gewaehlt.id);
+    if (anzahl > 0 && zuordnung?.id !== m.id) {
+      setZuordnung({ id: m.id, gewechselt: zuordnung !== null });
+    }
     setGewaehlt(m);
     setMeldung(null);
   }
@@ -194,7 +197,7 @@ export function KioskOberflaeche({
     bestaetigungAus();
     setMeldung(null);
     setKasseOffen(false);
-    if (anzahl === 0) setKorbPerson(gewaehlt?.id ?? null);
+    if (anzahl === 0) setZuordnung(gewaehlt && { id: gewaehlt.id, gewechselt: false });
     setKorb((k) => changeBasket(k, id, um));
   }
 
@@ -223,22 +226,11 @@ export function KioskOberflaeche({
     const fuer = gewaehlt;
     setLaeuft(true);
     void (async () => {
-      const ergebnisse: (DrinkBatchResult & { id: string })[] = [];
-      try {
-        for (const a of positionen) {
-          const menge = korb[a.id] ?? 0;
-          const r = await kioskBuchen(fuer.id, a.id, menge);
-          ergebnisse.push({ id: a.id, name: a.name, quantity: menge, ok: r.ok, message: r.meldung });
-        }
-      } catch {
-        // Netz weg o. ae.: was nicht mehr drankam, gilt als nicht eingetragen.
-        for (const a of positionen.slice(ergebnisse.length)) {
-          ergebnisse.push({ id: a.id, name: a.name, quantity: korb[a.id] ?? 0, ok: false, message: "Keine Verbindung" });
-        }
-      } finally {
-        setLaeuft(false);
-      }
-      const bericht = drinkBatchReport(ergebnisse);
+      const { bericht, rest } = await korbEintragen(
+        positionen, korb, (id, menge) => kioskBuchen(fuer.id, id, menge),
+        "Bitte vor dem erneuten Eintragen im Mitgliedskonto prüfen.",
+      );
+      setLaeuft(false);
       merkeZuletzt(fuer.id);
       setZuletzt(leseZuletzt());
       if (bericht.ok) {
@@ -246,7 +238,7 @@ export function KioskOberflaeche({
         // Naechste in den Korb des Vorgaengers (B8).
         setKasseOffen(false);
         setKorb({});
-        setKorbPerson(null);
+        setZuordnung(null);
         setGewaehlt(null);
         setSuche("");
         setMeldung({ ok: true, text: `${bericht.text} Für ${fuer.vorname} ${fuer.nachname}.` });
@@ -255,7 +247,7 @@ export function KioskOberflaeche({
       } else {
         // Was nicht geklappt hat, bleibt fuer einen neuen Versuch gewaehlt.
         setMeldung(bericht);
-        setKorb(basketAfterBatch(ergebnisse));
+        setKorb(rest);
       }
     })();
   }
@@ -353,7 +345,7 @@ export function KioskOberflaeche({
 
         <section ref={getraenkeBereich} tabIndex={-1} className="kiosk-was" aria-labelledby="k2">
           {gewaehlt && (
-            <button type="button" className="kiosk-knopf kiosk-mobil person-wechseln" disabled={laeuft} onClick={() => waehle(null)}>
+            <button type="button" className="kiosk-knopf kiosk-mobil person-wechseln" disabled={laeuft} onClick={() => setGewaehlt(null)}>
               <strong>{gewaehlt.vorname} {gewaehlt.nachname}{uebernahme}</strong>{" "}
               <span>Person ändern</span>
             </button>

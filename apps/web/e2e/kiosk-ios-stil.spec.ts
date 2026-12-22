@@ -98,6 +98,10 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
     await expect(page.locator(".kiosk-was .uebernommen")).toContainText("Auswahl übernommen");
     await expect(page.getByRole("button", { name: "Clara Cross Person ändern", exact: true })).toBeVisible();
     await expect(page.getByRole("status").filter({ hasText: "Auswahl übernommen" })).toHaveCount(1);
+    // Die Suche noch einmal öffnen und dieselbe Person bestätigen ändert den Korb nicht.
+    await page.getByRole("button", { name: /Person ändern/ }).click();
+    await page.locator(".kiosk-treffer button").filter({ hasText: "Clara" }).click();
+    await expect(page.locator(".kiosk-was .uebernommen")).toContainText("Auswahl übernommen");
     await kasse.click();
     await expect(page.locator(".kiosk-eintragen .wer")).toHaveText("Clara Cross");
     await expect(page.locator(".kiosk-eintragen .uebernommen")).toContainText("1 Artikel");

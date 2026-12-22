@@ -218,7 +218,10 @@ global auf Elemente.
   davon getrennt. An der Theke bleiben der Name und die Summe sichtbar.
   Bei jedem Personenwechsel mit vollem Korb steht ein Hinweis an der
   Auswahl. Der Screenreader nennt die neue Person und die übernommene Summe.
-  Nach einem Teilfehler bleiben nur die fehlgeschlagenen Positionen im Korb.
+  Nach einem Teilfehler bleiben abgelehnte und noch nicht gesendete
+  Positionen im Korb. Fehlt bei einem Getränk die Bestätigung, nennt
+  der Hinweis Sorte und Menge. Um doppelte Buchungen zu vermeiden,
+  ist es danach nicht mehr ausgewählt. Die Getränkekarte lädt „Zuletzt“ neu.
   Veranstaltungen unterscheiden Zusage und Warteliste. Beim Zurückkehren
   zum Tab wird der Wartelistenplatz erneut geprüft. Bei einer Zusage
   wechseln Sanduhr und Vorbehalt zu Haken und persönlichem Betrag.

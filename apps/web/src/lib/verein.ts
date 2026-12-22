@@ -7,7 +7,42 @@
  * wohin - ohne Umweg über eine leere Seite.
  */
 
-import { berlinDay, type MitgliedEvent } from "@tcm/core";
+import {
+  basketAfterBatch, berlinDay, drinkBatchReport,
+  type DrinkBasket, type DrinkBatchResult, type GetraenkekartenZeile, type MitgliedEvent,
+} from "@tcm/core";
+
+/** Pro Getränk eine Anfrage. Nach einem Verbindungsabbruch kann genau eine Antwort fehlen.
+ * Diese Position nicht erneut anbieten, bevor die Person den Eintrag geprüft hat. */
+export async function korbEintragen(
+  positionen: readonly Pick<GetraenkekartenZeile, "id" | "name">[],
+  korb: DrinkBasket,
+  buchen: (id: string, menge: number) => Promise<{ ok: boolean; meldung: string; id?: string } | null>,
+  pruefhinweis: string,
+) {
+  const ergebnisse: (DrinkBatchResult & { id: string })[] = [];
+  const neu: string[] = [];
+  let unklar = "";
+  for (const { id, name } of positionen) {
+    const quantity = korb[id] ?? 0;
+    if (unklar) {
+      ergebnisse.push({ id, name, quantity, ok: false, message: "Nicht gesendet" });
+      continue;
+    }
+    const antwort = await buchen(id, quantity).catch(() => null);
+    if (!antwort) {
+      unklar = `Eintrag für ${quantity}× ${name} nicht bestätigt. ${pruefhinweis}`;
+      continue;
+    }
+    if (antwort.ok && antwort.id) neu.push(antwort.id);
+    ergebnisse.push({ id, name, quantity, ok: antwort.ok, message: antwort.meldung });
+  }
+  const bekannt = drinkBatchReport(ergebnisse);
+  const bericht = unklar
+    ? { ok: false, text: unklar + (ergebnisse.length ? " " + bekannt.text : "") }
+    : bekannt;
+  return { bericht, neu, rest: basketAfterBatch(ergebnisse), unbestaetigt: Boolean(unklar) };
+}
 
 /** Ausblick, keine Gutschrift. Entscheidend für den Fortschritt bleibt mein_arbeitsdienst. */
 export function geplanteStunden(
