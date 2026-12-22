@@ -71,6 +71,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -197,6 +198,21 @@ internal fun FormBlatt(
             },
         )
     }
+}
+
+/**
+ * Speichern aus einem Blatt (SeitenModell.blattSpeichern): `fertig` bekommt
+ * nur dieses Blatt, solange es zu sehen ist. Schliesst es inzwischen, trifft
+ * die spaete Antwort weder ein anders geoeffnetes Blatt noch geht sie verloren.
+ */
+@Composable
+internal fun rememberBlattSpeichern(m: SeitenModell<*>): (aufruf: suspend () -> String?, fertig: (String?) -> Unit) -> Unit {
+    val offen = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    DisposableEffect(offen) {
+        offen.set(true)
+        onDispose { offen.set(false) }
+    }
+    return remember(m, offen) { { aufruf, fertig -> m.blattSpeichern({ offen.get() }, aufruf, fertig) } }
 }
 
 /** Fehler der Datenbank als rote Flaeche im Formular. */

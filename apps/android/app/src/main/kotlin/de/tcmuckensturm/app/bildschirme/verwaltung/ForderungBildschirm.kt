@@ -28,7 +28,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -46,7 +45,6 @@ import de.tcmuckensturm.app.daten.Mitgliederdaten
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.Geld
-import kotlinx.coroutines.launch
 
 @Composable
 fun ForderungBildschirm(id: String, wege: VerwaltungWege) {
@@ -127,7 +125,7 @@ private fun VerlaufZeile(titel: String, text: String, ton: Ton) {
 /** Grund ist Pflicht, hoechstens 500 Zeichen; danach ist die Forderung wieder offen (ein Pfand ohne Schluessel storniert). */
 @Composable
 fun ZuruecknehmenBlatt(m: ForderungModell, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    val scope = rememberCoroutineScope()
+    val speichern = rememberBlattSpeichern(m)
     val stand = m.stand?.zeile?.stand ?: ""
     var grund by remember { mutableStateOf("") }
     var fehler by remember { mutableStateOf<String?>(null) }
@@ -143,8 +141,7 @@ fun ZuruecknehmenBlatt(m: ForderungModell, schutz: (Boolean) -> Unit, zu: () -> 
         speichern = {
             if (!laeuft) {
                 laeuft = true
-                scope.launch {
-                    val f = m.zuruecknehmen(grund)
+                speichern({ m.zuruecknehmen(grund) }) { f ->
                     laeuft = false
                     if (f == null) zu() else fehler = f
                 }

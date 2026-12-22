@@ -264,6 +264,9 @@ class MitgliederBildschirmfotoTest {
     private fun rechtstexte(dunkel: Boolean) {
         val m = RechtstexteModell(MitgliederAttrappe()).geladen()
         setze(dunkel) { RechtstexteAnsicht(m, VerwaltungWege(), glocke = { GlockeKnopf(1) {} }) { _, _ -> } }
+        // Marken wie im Web: die geltende Fassung "gilt", die anderen "früher".
+        assertEquals(2, compose.onAllNodes(hasText("gilt")).fetchSemanticsNodes().size)
+        assertEquals(1, compose.onAllNodes(hasText("früher")).fetchSemanticsNodes().size)
         foto("verwaltung-rechtstexte-${if (dunkel) "dunkel" else "hell"}")
     }
 
@@ -320,6 +323,28 @@ class MitgliederBildschirmfotoTest {
         compose.onNodeWithText("Ausgeben").performClick()
         compose.waitUntil { zu == 1 }
         assertEquals(listOf("schluessel ms-clara true ohneForderung=true"), q.aufrufe)
+    }
+
+    /** Ist das Blatt bei der Antwort nicht mehr da, steht die Ablehnung oben auf der Seite. */
+    @Test
+    fun spaeteAblehnungNachGeschlossenemBlattStehtOben() {
+        val q = MitgliederAttrappe(schlicht = true, schreibfehler = "Dieses Pfand ist abgeschlossen. Die Buchung bleibt stehen.")
+        val halten = kotlinx.coroutines.CompletableDeferred<Unit>()
+        q.schreibenHalten = halten
+        val m = mitglied(q)
+        var zeigen by mutableStateOf(true)
+        var zu = 0
+        setze(dunkel = false) { if (zeigen) Blatt { SchluesselBlatt(m, {}, { zu++ }) } }
+        compose.onNodeWithText("Ausgeben").performClick()
+        compose.waitUntil { q.aufrufe.isNotEmpty() }
+        // Etwa eine Drehung: Das Blatt verschwindet, das Speichern laeuft im Modell weiter.
+        zeigen = false
+        compose.waitForIdle()
+        halten.complete(Unit)
+        compose.waitUntil { m.meldung != null }
+        assertEquals(false, m.meldung?.ok)
+        assertEquals("Dieses Pfand ist abgeschlossen. Die Buchung bleibt stehen.", m.meldung?.text)
+        assertEquals(0, zu)
     }
 
     /** Waehrend des Speicherns schliesst das Kreuz nicht: die spaete Antwort gehoert zu diesem Blatt. */

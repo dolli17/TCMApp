@@ -109,7 +109,8 @@ class MitgliederLogikTest {
         assertEquals("Danach ist die Forderung wieder offen.", L.zuruecknehmenSatz("beitrag"))
         assertEquals("Danach ist die Forderung wieder offen.", L.zuruecknehmenSatz(null))
         assertEquals(
-            "Danach ist die Forderung wieder offen. Ist der Schlüssel schon zurück, wird sie storniert.",
+            "Danach ist die Forderung wieder offen. Ist der Schlüssel schon zurück oder die Mitgliedschaft beendet, " +
+                "wird sie storniert, außer das Pfand war schon ausgezahlt.",
             L.zuruecknehmenSatz("schluesselpfand"),
         )
     }

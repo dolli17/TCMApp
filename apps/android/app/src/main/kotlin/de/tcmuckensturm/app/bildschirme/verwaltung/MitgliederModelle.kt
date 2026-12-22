@@ -78,6 +78,19 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
         aktualisiert = false
     }
 
+    /**
+     * Das Speichern eines Blatts, im Modell statt im Blatt: Es uebersteht eine
+     * Drehung oder das Verlassen der Seite. Ist das Blatt bei der Antwort nicht
+     * mehr da (`offen`), steht eine Ablehnung oben auf der Seite, statt verloren
+     * zu gehen; ein Erfolg steht dort ohnehin (schreibe).
+     */
+    fun blattSpeichern(offen: () -> Boolean, aufruf: suspend () -> String?, fertig: (String?) -> Unit) {
+        scope.launch {
+            val f = aufruf()
+            if (offen()) fertig(f) else if (f != null) meldung = Hinweis(false, f)
+        }
+    }
+
     /** Beim Erscheinen der Seite: das erste Mal mit Ladekreis, danach still. */
     fun erscheinen() {
         scope.launch { laden() }

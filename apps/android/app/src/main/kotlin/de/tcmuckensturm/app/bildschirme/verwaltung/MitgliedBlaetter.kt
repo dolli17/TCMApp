@@ -16,7 +16,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -34,7 +33,6 @@ import de.tcmuckensturm.app.daten.PersonZeile
 import de.tcmuckensturm.app.theme.TcmTheme
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /** Oben im Blatt klein und blau: fuer wen es gilt. */
 @Composable
@@ -51,7 +49,7 @@ internal fun BlattKicker(text: String) {
 
 @Composable
 fun SchluesselBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    val scope = rememberCoroutineScope()
+    val speichern = rememberBlattSpeichern(m)
     val stand = m.schluessel ?: return
     val pfandCent = m.stand?.akte?.pfandCent ?: 0
     var ohneForderung by remember { mutableStateOf(false) }
@@ -69,8 +67,7 @@ fun SchluesselBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit
         speichern = {
             if (!laeuft) {
                 laeuft = true
-                scope.launch {
-                    val f = m.ausgeben(ohneForderung = schalter && ohneForderung)
+                speichern({ m.ausgeben(ohneForderung = schalter && ohneForderung) }) { f ->
                     laeuft = false
                     if (f == null) zu() else fehler = f
                 }
@@ -98,7 +95,7 @@ fun SchluesselBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit
  */
 @Composable
 fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    val scope = rememberCoroutineScope()
+    val speichern = rememberBlattSpeichern(m)
     var suche by remember { mutableStateOf("") }
     var treffer by remember { mutableStateOf<List<PersonZeile>>(emptyList()) }
     var partner by remember { mutableStateOf<PersonZeile?>(null) }
@@ -148,8 +145,7 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
             val a = art
             if (!laeuft && p != null && a != null) {
                 laeuft = true
-                scope.launch {
-                    val f = m.bilden(p, a, korrektur)
+                speichern({ m.bilden(p, a, korrektur) }) { f ->
                     laeuft = false
                     if (f == null) zu() else fehler = f
                 }

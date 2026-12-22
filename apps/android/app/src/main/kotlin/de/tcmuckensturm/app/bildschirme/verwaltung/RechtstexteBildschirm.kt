@@ -26,7 +26,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -56,7 +55,6 @@ import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.RechtstextGruppe
 import de.tcmuckensturm.kern.Verwaltung
-import kotlinx.coroutines.launch
 
 /** Welches Formular offen ist: eine neue Fassung oder den geltenden Text bearbeiten. */
 enum class FassungArt { NEU, BEARBEITEN }
@@ -105,6 +103,7 @@ fun RechtstexteAnsicht(
                         titel = aktiv.titel,
                         unterzeile = MitgliederLogik.fassungText(aktiv),
                         zweite = Verwaltung.zustimmungenText(aktiv.zustimmungen),
+                        marke = "gilt" to Ton.GRUEN,
                         aktionLabel = "Lesen",
                     ) { wege.zuRechtstext(aktiv.id) }
                 }
@@ -117,17 +116,12 @@ fun RechtstexteAnsicht(
                     if (aktiv?.aenderbar == true) KartenKnopf("Text bearbeiten") { formular(g, FassungArt.BEARBEITEN) }
                 }
                 if (g.fruehere.isNotEmpty()) {
-                    Trennlinie(0.dp)
-                    Text(
-                        "FRÜHERE FASSUNGEN",
-                        style = Entwurf.schrift(12.sp, FontWeight.Bold, 0.6.sp),
-                        color = f.ink2,
-                        modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 2.dp).semantics { heading() },
-                    )
                     for (alt in g.fruehere) {
+                        Trennlinie(0.dp)
                         KartenZeile(
                             titel = MitgliederLogik.fassungText(alt),
                             unterzeile = Verwaltung.zustimmungenText(alt.zustimmungen),
+                            marke = "früher" to Ton.GRAU,
                             aktionLabel = "Lesen",
                         ) { wege.zuRechtstext(alt.id) }
                     }
@@ -156,7 +150,7 @@ fun RechtstextAnsicht(m: RechtstexteModell, id: String, wege: VerwaltungWege, gl
         zurueckText = "Rechtstexte",
         zurueck = wege.zurueck,
         titel = fassung?.titel ?: "",
-        unterzeile = fassung?.let { MitgliederLogik.fassungText(it) + if (it.aktiv) "" else " · frühere Fassung" },
+        unterzeile = fassung?.let { MitgliederLogik.fassungText(it) },
         glocke = glocke,
     ) { _ ->
         if (fassung != null) {
@@ -211,7 +205,7 @@ private fun fettText(text: String) = buildAnnotatedString {
  */
 @Composable
 fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    val scope = rememberCoroutineScope()
+    val speichern = rememberBlattSpeichern(m)
     val aktiv = g.aktiv
     val anfang = remember(g.code, art) { Triple(aktiv?.titel ?: g.name, aktiv?.textMd ?: "", g.giltFuer) }
     // Die Fassung beim Oeffnen: Hat inzwischen jemand anderes den Text geaendert, lehnt rechtstext_aendern ab.
@@ -228,8 +222,7 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, sch
     fun absenden() {
         if (laeuft) return
         laeuft = true
-        scope.launch {
-            val f = if (neu) m.anlegen(g.code, titel, text, kreis) else m.aendern(aktiv?.id ?: "", fassungBeimOeffnen, titel, text)
+        speichern({ if (neu) m.anlegen(g.code, titel, text, kreis) else m.aendern(aktiv?.id ?: "", fassungBeimOeffnen, titel, text) }) { f ->
             laeuft = false
             if (f == null) zu() else fehler = f
         }

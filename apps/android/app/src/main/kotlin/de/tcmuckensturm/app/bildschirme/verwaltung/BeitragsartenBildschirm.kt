@@ -19,7 +19,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,7 +38,6 @@ import de.tcmuckensturm.app.daten.Beitragsart
 import de.tcmuckensturm.app.daten.Mitgliederdaten
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.kern.Verwaltung
-import kotlinx.coroutines.launch
 
 @Composable
 fun BeitragsartenBildschirm(wege: VerwaltungWege) {
@@ -76,7 +74,7 @@ fun BeitragsartenAnsicht(m: BeitragsartenModell, wege: VerwaltungWege, glocke: @
 
 @Composable
 fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    val scope = rememberCoroutineScope()
+    val speichern = rememberBlattSpeichern(m)
     val anfang = remember(art.id) { MitgliederLogik.staffelEingaben(art.staffelZeilen) }
     var zeilen by remember(art.id) { mutableStateOf(anfang) }
     var fehler by remember { mutableStateOf<String?>(null) }
@@ -98,8 +96,7 @@ fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> 
         speichern = {
             if (!laeuft) {
                 laeuft = true
-                scope.launch {
-                    val f = m.staffelSpeichern(art, zeilen)
+                speichern({ m.staffelSpeichern(art, zeilen) }) { f ->
                     laeuft = false
                     if (f == null) zu() else fehler = f
                 }
