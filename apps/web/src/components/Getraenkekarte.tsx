@@ -285,7 +285,9 @@ export function Getraenkekarte({
                         >
                           <Zeichen d="M6 12h12" />
                         </button>
-                        <output key={menge} aria-label={`${menge} gewählt, noch nicht eingetragen`}>{menge}</output>
+                        <output aria-label={`${menge} gewählt, noch nicht eingetragen`}>
+                          <span key={menge}>{menge}</span>
+                        </output>
                       </>
                     ) : (
                       // Am Rechner steht die Kapsel immer da (Board Getränke), mit 0

@@ -96,9 +96,20 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
     await suche.fill("Cross");
     await page.locator(".kiosk-treffer button").filter({ hasText: "Clara" }).click();
     await expect(page.locator(".kiosk-was .uebernommen")).toContainText("Auswahl übernommen");
+    await expect(page.getByRole("button", { name: "Clara Cross Person ändern", exact: true })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Auswahl übernommen" })).toHaveCount(1);
     await kasse.click();
     await expect(page.locator(".kiosk-eintragen .wer")).toHaveText("Clara Cross");
     await expect(page.locator(".kiosk-eintragen .uebernommen")).toContainText("1 Artikel");
+
+    // Clara ersetzt das Getränk. Auch beim Wechsel zurück zu Anna stammt der Korb von jemand anderem.
+    await page.getByRole("button", { name: "Getränke ändern" }).click();
+    await page.locator(".kachel-knopf").nth(1).click();
+    await page.locator(".kiosk-stepper .weniger").first().click();
+    await page.getByRole("button", { name: /Person ändern/ }).click();
+    await suche.fill("Aufschlag");
+    await page.locator(".kiosk-treffer button").filter({ hasText: "Anna" }).click();
+    await expect(page.locator(".kiosk-was .uebernommen")).toContainText("1 Artikel");
     await page.getByRole("button", { name: "Von vorn" }).click();
     await expect(suche).toBeFocused();
     await expect(suche).toHaveValue("");

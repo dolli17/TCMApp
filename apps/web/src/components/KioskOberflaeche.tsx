@@ -160,9 +160,8 @@ export function KioskOberflaeche({
 
   const { lines: positionen, count: anzahl, totalCents: summe } = basketSummary(artikel, korb);
   const uebernommen = anzahl > 0 && gewaehlt && korbPerson && korbPerson !== gewaehlt.id;
-  const uebernahme = uebernommen && (
-    <small className="uebernommen" role="status">Auswahl übernommen · {anzahl}&nbsp;Artikel · {formatCents(summe)}</small>
-  );
+  const hinweis = `Auswahl übernommen · ${anzahl}\u00a0Artikel · ${formatCents(summe)}`;
+  const uebernahme = uebernommen && <small className="uebernommen" aria-hidden="true">{hinweis}</small>;
 
   function bestaetigungAus() {
     if (bestaetigung.current) clearTimeout(bestaetigung.current);
@@ -181,11 +180,11 @@ export function KioskOberflaeche({
   }
 
   // Wer waehrend der Bestaetigung tippt, beginnt den naechsten Vorgang.
-  function waehle(m: Mitglied) {
+  function waehle(m: Mitglied | null) {
     if (laeuft) return;
     bestaetigungAus();
     setKasseOffen(false);
-    if (anzahl > 0 && !korbPerson) setKorbPerson(m.id);
+    if (anzahl > 0 && gewaehlt && gewaehlt.id !== m?.id) setKorbPerson(gewaehlt.id);
     setGewaehlt(m);
     setMeldung(null);
   }
@@ -277,6 +276,9 @@ export function KioskOberflaeche({
         </button>
       </header>
 
+      <span className="sr-only" role="status">
+        {uebernommen && `Für ${gewaehlt.vorname} ${gewaehlt.nachname}. ${hinweis}`}
+      </span>
       <div className="kiosk-spalten">
         <section className="kiosk-wer" aria-labelledby="k1">
           <h2 id="k1"><span className="schritt">1</span>Wer nimmt etwas?</h2>
@@ -351,7 +353,7 @@ export function KioskOberflaeche({
 
         <section ref={getraenkeBereich} tabIndex={-1} className="kiosk-was" aria-labelledby="k2">
           {gewaehlt && (
-            <button type="button" className="kiosk-knopf kiosk-mobil person-wechseln" disabled={laeuft} onClick={() => setGewaehlt(null)}>
+            <button type="button" className="kiosk-knopf kiosk-mobil person-wechseln" disabled={laeuft} onClick={() => waehle(null)}>
               <strong>{gewaehlt.vorname} {gewaehlt.nachname}{uebernahme}</strong>{" "}
               <span>Person ändern</span>
             </button>
