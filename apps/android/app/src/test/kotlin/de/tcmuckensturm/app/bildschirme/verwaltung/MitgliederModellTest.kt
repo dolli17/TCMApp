@@ -198,6 +198,8 @@ class MitgliederModellTest {
             m.bilden(PersonZeile("kai", "Kai", "Beispiel"), "a-paar", korrektur = true),
         )
         assertNull(m.meldung)
+        runCurrent()
+        assertEquals(2, q.ladeZaehler)
     }
 
     @Test

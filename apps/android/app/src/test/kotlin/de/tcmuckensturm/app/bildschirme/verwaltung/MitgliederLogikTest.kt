@@ -106,6 +106,12 @@ class MitgliederLogikTest {
         assertEquals("Zahlung zurücknehmen", L.zuruecknehmenKnopf("bezahlt"))
         assertEquals("Erlass zurückgenommen.", L.zurueckgenommenMeldung("erlassen"))
         assertEquals("Zahlung zurückgenommen.", L.zurueckgenommenMeldung("bezahlt"))
+        assertEquals("Danach ist die Forderung wieder offen.", L.zuruecknehmenSatz("beitrag"))
+        assertEquals("Danach ist die Forderung wieder offen.", L.zuruecknehmenSatz(null))
+        assertEquals(
+            "Danach ist die Forderung wieder offen. Ist der Schlüssel schon zurück, wird sie storniert.",
+            L.zuruecknehmenSatz("schluesselpfand"),
+        )
     }
 
     @Test

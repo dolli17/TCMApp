@@ -258,7 +258,10 @@ class MitgliedModell(
         } catch (e: Exception) {
             return Meldung.aus(e).text
         } ?: return "${partner.name} hat keine Mitgliedschaft."
-        return schreibe("Beitragsgemeinschaft gebildet.") { quelle.gemeinschaftBilden(mid(), b, beitragsartId, korrektur) }
+        val f = schreibe("Beitragsgemeinschaft gebildet.") { quelle.gemeinschaftBilden(mid(), b, beitragsartId, korrektur) }
+        // Abgelehnt, etwa weil sich inzwischen etwas geaendert hat: die Seite hinter dem Blatt auffrischen.
+        if (f != null) scope.launch { laden() }
+        return f
     }
 
     fun aufloesen() {

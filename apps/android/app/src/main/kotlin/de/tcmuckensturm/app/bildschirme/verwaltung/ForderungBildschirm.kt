@@ -124,7 +124,7 @@ private fun VerlaufZeile(titel: String, text: String, ton: Ton) {
     }
 }
 
-/** Grund ist Pflicht, hoechstens 500 Zeichen; danach ist die Forderung wieder offen. */
+/** Grund ist Pflicht, hoechstens 500 Zeichen; danach ist die Forderung wieder offen (ein Pfand ohne Schluessel storniert). */
 @Composable
 fun ZuruecknehmenBlatt(m: ForderungModell, schutz: (Boolean) -> Unit, zu: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -160,7 +160,8 @@ fun ZuruecknehmenBlatt(m: ForderungModell, schutz: (Boolean) -> Unit, zu: () -> 
             { grund = it.take(MitgliederLogik.GRUND_HOECHSTENS) },
             stil = FeldStil.GRAU,
             bedienName = "Grund",
+            gesperrt = laeuft,
         )
-        BlattNotiz("Danach ist die Forderung wieder offen.")
+        BlattNotiz(MitgliederLogik.zuruecknehmenSatz(m.stand?.zeile?.art))
     }
 }

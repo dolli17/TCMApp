@@ -130,6 +130,13 @@ object MitgliederLogik {
     /** Der Knopf im Detail - nur bei zahlung_zuruecknehmbar. */
     fun zuruecknehmenKnopf(stand: String): String = if (stand == "erlassen") "Erlass zurücknehmen" else "Zahlung zurücknehmen"
 
+    /** Der Satz im Blatt; ein Schluesselpfand storniert die Datenbank, wenn der Schluessel schon zurueck ist. */
+    fun zuruecknehmenSatz(art: String?): String = if (art == "schluesselpfand") {
+        "Danach ist die Forderung wieder offen. Ist der Schlüssel schon zurück, wird sie storniert."
+    } else {
+        "Danach ist die Forderung wieder offen."
+    }
+
     fun zurueckgenommenMeldung(stand: String): String = if (stand == "erlassen") "Erlass zurückgenommen." else "Zahlung zurückgenommen."
 
     const val GRUND_HOECHSTENS = 500

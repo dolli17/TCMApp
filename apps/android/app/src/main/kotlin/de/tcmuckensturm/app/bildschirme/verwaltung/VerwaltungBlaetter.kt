@@ -154,7 +154,14 @@ internal fun FormBlatt(
         BackHandler(enabled = geaendert || laeuft) { if (!laeuft) verwerfen = true }
     }
     Column(Modifier.fillMaxWidth().background(f.bg).imePadding().navigationBarsPadding()) {
-        ZurueckKopf(titel, symbol = Icons.Outlined.Close, label = "Schließen", aktion = { if (geaendert) verwerfen = true else zu() }, zeilen = 2)
+        ZurueckKopf(
+            titel,
+            symbol = Icons.Outlined.Close,
+            label = "Schließen",
+            // Mit Schutz schliesst das Kreuz nicht, solange gespeichert wird: die Antwort gehoert zu diesem Blatt.
+            aktion = { if (schutz != null && laeuft) Unit else if (geaendert) verwerfen = true else zu() },
+            zeilen = 2,
+        )
         Column(
             Modifier
                 .fillMaxWidth()

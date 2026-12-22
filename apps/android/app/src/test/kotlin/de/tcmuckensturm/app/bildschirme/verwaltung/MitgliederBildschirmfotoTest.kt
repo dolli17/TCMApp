@@ -322,6 +322,27 @@ class MitgliederBildschirmfotoTest {
         assertEquals(listOf("schluessel ms-clara true ohneForderung=true"), q.aufrufe)
     }
 
+    /** Waehrend des Speicherns schliesst das Kreuz nicht: die spaete Antwort gehoert zu diesem Blatt. */
+    @Test
+    fun kreuzSchliesstNichtWaehrendGespeichertWird() {
+        val q = MitgliederAttrappe(schlicht = true)
+        val halten = kotlinx.coroutines.CompletableDeferred<Unit>()
+        q.schreibenHalten = halten
+        val m = mitglied(q)
+        var zu = 0
+        setze(dunkel = false) { Blatt { SchluesselBlatt(m, {}, { zu++ }) } }
+        compose.onNodeWithText("Ausgeben").performClick()
+        compose.waitUntil { q.aufrufe.isNotEmpty() }
+        compose.onNodeWithContentDescription("Schließen").performClick()
+        compose.waitForIdle()
+        assertEquals(0, zu)
+        halten.complete(Unit)
+        compose.waitUntil { zu == 1 }
+        compose.onNodeWithContentDescription("Schließen").performClick()
+        compose.waitForIdle()
+        assertEquals(2, zu)
+    }
+
     /** Suchen und Kai als Partner waehlen. */
     private fun partnerWaehlen() {
         compose.onNodeWithContentDescription("Partner suchen").performTextInput("Kai")
