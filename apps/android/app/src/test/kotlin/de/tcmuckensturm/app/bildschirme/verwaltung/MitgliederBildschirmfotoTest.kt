@@ -1,0 +1,423 @@
+package de.tcmuckensturm.app.bildschirme.verwaltung
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
+import androidx.test.espresso.Espresso
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.github.takahirom.roborazzi.captureRoboImage
+import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
+import de.tcmuckensturm.app.theme.TcmTheme
+import de.tcmuckensturm.app.ui.tokens.Radius
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * Verwaltung Mitglieder (TCM-134) ohne Geraet und ohne Netz: Bildschirmfotos
+ * der neuen Seiten und Blaetter hell und dunkel (Beispieldaten aus
+ * MitgliederAttrappe), dazu: Der Platzwart sieht das Segment nicht, eine
+ * Rueckfrage loest die Aktion aus, ein Blatt mit Eingaben schliesst nicht
+ * ungefragt. `./gradlew :app:recordRoborazziLokalDebug` schreibt die PNGs nach apps/android/docs.
+ */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h915dp-xxhdpi")
+class MitgliederBildschirmfotoTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val web: (String) -> String? = { "https://dev.tennisclub-muckensturm.de$it" }
+
+    private fun setze(dunkel: Boolean, inhalt: @Composable () -> Unit) {
+        compose.setContent { TcmTheme(dunkel = dunkel) { inhalt() } }
+        compose.waitForIdle()
+    }
+
+    private fun foto(name: String) = compose.onRoot().captureRoboImage("../docs/$name.png")
+
+    private fun <T, M : SeitenModell<T>> M.geladen(): M = also { runBlocking { it.laden() } }
+
+    private fun verwaltung(admin: Boolean, ansicht: VerwaltungAnsicht = VerwaltungAnsicht.PLAETZE) =
+        VerwaltungModell(VerwaltungAttrappe(admin = admin), uhr = { VerwaltungAttrappe.JETZT }).also {
+            runBlocking {
+                it.ladeIch()
+                it.laden()
+            }
+            it.waehle(ansicht)
+        }
+
+    private fun start(q: MitgliederAttrappe = MitgliederAttrappe()) = MitgliederStartModell(q).geladen()
+
+    private fun mitglied(q: MitgliederAttrappe = MitgliederAttrappe()) =
+        MitgliedModell(q, "clara", uhr = { MitgliederAttrappe.JETZT }).geladen()
+
+    /** Das Blatt, wie es ueber der Seite liegt (ohne eigenes Fenster). */
+    @Composable
+    private fun Blatt(inhalt: @Composable () -> Unit) {
+        val f = TcmTheme.farben
+        Box(Modifier.fillMaxSize().background(f.ink.copy(alpha = 0.32f)).background(f.bg.copy(alpha = 0.5f))) {
+            Column(
+                Modifier
+                    .padding(top = 24.dp)
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(topStart = Radius.blatt, topEnd = Radius.blatt))
+                    .background(f.bg),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.padding(vertical = 14.dp).size(32.dp, 4.dp).background(f.line2, RoundedCornerShape(2.dp)))
+                Box(Modifier.fillMaxWidth()) { inhalt() }
+            }
+        }
+    }
+
+    // ---- Wer das Segment sieht ----------------------------------------------------------
+
+    @Test
+    fun platzwartSiehtKeinSegmentMitglieder() {
+        setze(dunkel = false) { VerwaltungInhalt(verwaltung(admin = false), web, {}, mitglieder = start()) }
+        assertTrue(compose.onAllNodes(hasText("Plätze", substring = true)).fetchSemanticsNodes().isNotEmpty())
+        compose.onNode(hasText("Mitglieder")).assertDoesNotExist()
+    }
+
+    @Test
+    fun vorstandSiehtSegmentMitglieder() {
+        val m = verwaltung(admin = true)
+        setze(dunkel = false) { VerwaltungInhalt(m, web, {}, mitglieder = start()) }
+        compose.onNode(hasText("Mitglieder")).performClick()
+        compose.waitForIdle()
+        assertEquals(VerwaltungAnsicht.MITGLIEDER, m.ansicht)
+        compose.onNodeWithText("Alle Mitglieder").assertExists()
+        compose.onNodeWithText("Anteil im Eintrittsjahr").assertExists()
+        compose.onNodeWithText("Satzung, Beitragsordnung, Datenschutz").assertExists()
+    }
+
+    // ---- Seiten -------------------------------------------------------------------------
+
+    private fun segment(dunkel: Boolean) {
+        setze(dunkel) {
+            VerwaltungInhalt(verwaltung(admin = true, VerwaltungAnsicht.MITGLIEDER), web, {}, glocke = { GlockeKnopf(1) {} }, mitglieder = start())
+        }
+        compose.onNodeWithText("Pfand zurückzahlen · 50,00\u00a0€").assertExists()
+        compose.onNodeWithText("seit 20.12.2026").assertExists()
+        foto("verwaltung-mitglieder-${if (dunkel) "dunkel" else "hell"}")
+    }
+
+    @Test fun segmentHell() = segment(dunkel = false)
+
+    @Test fun segmentDunkel() = segment(dunkel = true)
+
+    @Test
+    fun abhakenFragtErst() {
+        val q = MitgliederAttrappe()
+        setze(dunkel = false) {
+            VerwaltungInhalt(verwaltung(admin = true, VerwaltungAnsicht.MITGLIEDER), web, {}, mitglieder = start(q))
+        }
+        compose.onAllNodes(hasText("Abhaken"))[0].performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Hinweis abhaken?").assertIsDisplayed()
+        compose.onNodeWithText("Pfand zurückzahlen: Bitte erst abhaken, wenn das erledigt ist.").assertExists()
+        assertEquals(emptyList<String>(), q.aufrufe)
+        val knoepfe = compose.onAllNodes(hasText("Abhaken"))
+        knoepfe[knoepfe.fetchSemanticsNodes().size - 1].performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("pfand_erledigen ms-clara"), q.aufrufe)
+    }
+
+    private fun liste(dunkel: Boolean) {
+        val m = MitgliederSucheModell(MitgliederAttrappe())
+        m.erscheinen()
+        setze(dunkel) { MitgliederListe(m, VerwaltungWege(), glocke = { GlockeKnopf(1) {} }) }
+        compose.waitUntil { m.personen != null }
+        compose.waitForIdle()
+        foto("verwaltung-mitglieder-liste-${if (dunkel) "dunkel" else "hell"}")
+    }
+
+    @Test fun listeHell() = liste(dunkel = false)
+
+    @Test fun listeDunkel() = liste(dunkel = true)
+
+    private fun mitgliedFoto(dunkel: Boolean) {
+        setze(dunkel) { MitgliedAnsicht(mitglied(), VerwaltungWege(), glocke = { GlockeKnopf(1) {} }) {} }
+        compose.onNodeWithText("Beitragsgemeinschaft mit Kai Beispiel").assertExists()
+        foto("verwaltung-mitglied-${if (dunkel) "dunkel" else "hell"}")
+    }
+
+    @Test fun mitgliedHell() = mitgliedFoto(dunkel = false)
+
+    @Test fun mitgliedDunkel() = mitgliedFoto(dunkel = true)
+
+    @Test
+    fun mitgliedOhneSchluesselUndGemeinschaft() {
+        setze(dunkel = false) { MitgliedAnsicht(mitglied(MitgliederAttrappe(schlicht = true)), VerwaltungWege()) {} }
+        compose.onNodeWithText("Beitragsgemeinschaft bilden").assertExists()
+        foto("verwaltung-mitglied-schlicht-hell")
+    }
+
+    @Test
+    fun sperreAufhebenNachRueckfrage() {
+        val q = MitgliederAttrappe()
+        setze(dunkel = false) { MitgliedAnsicht(mitglied(q), VerwaltungWege()) {} }
+        compose.onNodeWithText("Sperre aufheben").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Sperre aufheben?").assertIsDisplayed()
+        compose.onNodeWithText("Danach zieht der Verein wieder über dieses Mandat ein.").assertExists()
+        compose.onAllNodes(hasText("Sperre aufheben"))[1].performClick()
+        compose.waitUntil { q.aufrufe.isNotEmpty() }
+        assertEquals(listOf("entsperren md-1"), q.aufrufe)
+    }
+
+    @Test
+    fun forderungOeffnetDasDetail() {
+        var ziel: String? = null
+        setze(dunkel = false) { MitgliedAnsicht(mitglied(), VerwaltungWege(zuForderung = { ziel = it })) {} }
+        compose.onNodeWithText("Mitgliedsbeitrag 2026").performClick()
+        assertEquals("f-1", ziel)
+    }
+
+    private fun forderung(id: String, name: String, dunkel: Boolean) {
+        val m = ForderungModell(MitgliederAttrappe(), id).geladen()
+        setze(dunkel) { ForderungAnsicht(m, VerwaltungWege(), glocke = { GlockeKnopf(1) {} }) {} }
+        foto(name)
+    }
+
+    @Test
+    fun forderungHell() {
+        forderung("f-1", "verwaltung-forderung-hell", dunkel = false)
+        compose.onNodeWithText("Zahlung zurücknehmen").assertExists()
+    }
+
+    @Test fun forderungDunkel() = forderung("f-2", "verwaltung-forderung-dunkel", dunkel = true)
+
+    @Test
+    fun offeneForderungOhneKnopf() {
+        forderung("f-3", "verwaltung-forderung-offen-hell", dunkel = false)
+        compose.onNodeWithText("Zahlung zurücknehmen").assertDoesNotExist()
+        compose.onNodeWithText("Erlass zurücknehmen").assertDoesNotExist()
+    }
+
+    private fun beitragsarten(dunkel: Boolean) {
+        val m = BeitragsartenModell(MitgliederAttrappe(), uhr = { MitgliederAttrappe.JETZT }).geladen()
+        setze(dunkel) { BeitragsartenAnsicht(m, VerwaltungWege(), glocke = { GlockeKnopf(1) {} }) {} }
+        compose.onNodeWithText("Paare (alt)").assertDoesNotExist()
+        foto("verwaltung-beitragsarten-${if (dunkel) "dunkel" else "hell"}")
+    }
+
+    @Test fun beitragsartenHell() = beitragsarten(dunkel = false)
+
+    @Test fun beitragsartenDunkel() = beitragsarten(dunkel = true)
+
+    private fun rechtstexte(dunkel: Boolean) {
+        val m = RechtstexteModell(MitgliederAttrappe()).geladen()
+        setze(dunkel) { RechtstexteAnsicht(m, VerwaltungWege(), glocke = { GlockeKnopf(1) {} }) { _, _ -> } }
+        foto("verwaltung-rechtstexte-${if (dunkel) "dunkel" else "hell"}")
+    }
+
+    @Test fun rechtstexteHell() = rechtstexte(dunkel = false)
+
+    @Test fun rechtstexteDunkel() = rechtstexte(dunkel = true)
+
+    @Test
+    fun textBearbeitenNurOhneZustimmungen() {
+        val m = RechtstexteModell(MitgliederAttrappe()).geladen()
+        setze(dunkel = false) { RechtstexteAnsicht(m, VerwaltungWege()) { _, _ -> } }
+        // Die Satzung hat Zustimmungen, die Datenschutzerklaerung noch nicht; "Neue Fassung" gibt es immer.
+        assertEquals(1, compose.onAllNodes(hasText("Text bearbeiten")).fetchSemanticsNodes().size)
+        assertEquals(3, compose.onAllNodes(hasText("Neue Fassung")).fetchSemanticsNodes().size)
+        compose.onNodeWithText("Noch kein Text").assertExists()
+    }
+
+    private fun rechtstext(dunkel: Boolean) {
+        val m = RechtstexteModell(MitgliederAttrappe()).geladen()
+        setze(dunkel) { RechtstextAnsicht(m, "r-satzung-2", VerwaltungWege(), glocke = { GlockeKnopf(1) {} }) }
+        compose.onNodeWithText("§ 1 Name").assertExists()
+        foto("verwaltung-rechtstext-${if (dunkel) "dunkel" else "hell"}")
+    }
+
+    @Test fun rechtstextHell() = rechtstext(dunkel = false)
+
+    @Test fun rechtstextDunkel() = rechtstext(dunkel = true)
+
+    // ---- Blaetter -----------------------------------------------------------------------
+
+    private fun hd(dunkel: Boolean) = if (dunkel) "dunkel" else "hell"
+
+    private fun schluessel(dunkel: Boolean) {
+        val m = mitglied(MitgliederAttrappe(schlicht = true))
+        setze(dunkel) { Blatt { SchluesselBlatt(m, {}, {}) } }
+        compose.onNodeWithText("Der Verein fordert 50,00\u00a0€ Schlüsselpfand, fällig heute.").assertExists()
+        compose.onNodeWithText("Pfand schon vor der App bezahlt").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Es entsteht keine Forderung.").assertExists()
+        foto("verwaltung-schluessel-${hd(dunkel)}")
+    }
+
+    @Test fun schluesselHell() = schluessel(dunkel = false)
+
+    @Test fun schluesselDunkel() = schluessel(dunkel = true)
+
+    @Test
+    fun ausgebenOhneForderung() {
+        val q = MitgliederAttrappe(schlicht = true)
+        val m = mitglied(q)
+        var zu = 0
+        setze(dunkel = false) { Blatt { SchluesselBlatt(m, {}, { zu++ }) } }
+        compose.onNodeWithText("Pfand schon vor der App bezahlt").performClick()
+        compose.onNodeWithText("Ausgeben").performClick()
+        compose.waitUntil { zu == 1 }
+        assertEquals(listOf("schluessel ms-clara true ohneForderung=true"), q.aufrufe)
+    }
+
+    /** Suchen und Kai als Partner waehlen. */
+    private fun partnerWaehlen() {
+        compose.onNodeWithContentDescription("Partner suchen").performTextInput("Kai")
+        compose.waitUntil(3_000) { compose.onAllNodes(hasText("Kai Beispiel")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Kai Beispiel").performClick()
+    }
+
+    private fun gemeinschaft(dunkel: Boolean) {
+        val m = mitglied(MitgliederAttrappe(schlicht = true))
+        setze(dunkel) { Blatt { GemeinschaftBlatt(m, {}, {}) } }
+        partnerWaehlen()
+        compose.waitForIdle()
+        compose.onNodeWithText("Der Beitrag wechselt für beide zum 01.01.2027. Wer noch keine Beitragsart hat, bekommt sie ab dem Beginn der Mitgliedschaft.").assertExists()
+        foto("verwaltung-gemeinschaft-${hd(dunkel)}")
+    }
+
+    @Test fun gemeinschaftHell() = gemeinschaft(dunkel = false)
+
+    @Test fun gemeinschaftDunkel() = gemeinschaft(dunkel = true)
+
+    @Test
+    fun gemeinschaftSchonAbDiesemJahr() {
+        val q = MitgliederAttrappe(schlicht = true)
+        val m = mitglied(q)
+        var zu = 0
+        setze(dunkel = false) { Blatt { GemeinschaftBlatt(m, {}, { zu++ }) } }
+        partnerWaehlen()
+        compose.waitForIdle()
+        compose.onNodeWithText("Schon ab diesem Jahr").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(MitgliederLogik.gemeinschaftSatz(true, "2026-12-22")).assertExists()
+        compose.onNodeWithText("Bilden").performClick()
+        compose.waitUntil { zu == 1 }
+        assertEquals("bilden ms-clara ms-kai a-paar korrektur=true", q.aufrufe.last())
+    }
+
+    private fun zuruecknehmen(dunkel: Boolean) {
+        val m = ForderungModell(MitgliederAttrappe(), "f-2").geladen()
+        setze(dunkel) { Blatt { ZuruecknehmenBlatt(m, {}, {}) } }
+        compose.onNodeWithText("Danach ist die Forderung wieder offen.").assertExists()
+        foto("verwaltung-zuruecknehmen-${hd(dunkel)}")
+    }
+
+    @Test fun zuruecknehmenHell() = zuruecknehmen(dunkel = false)
+
+    @Test fun zuruecknehmenDunkel() = zuruecknehmen(dunkel = true)
+
+    private fun staffel(dunkel: Boolean) {
+        val m = BeitragsartenModell(MitgliederAttrappe(), uhr = { MitgliederAttrappe.JETZT }).geladen()
+        setze(dunkel) { Blatt { StaffelBlatt(m, m.stand!!.first(), {}, {}) } }
+        compose.onNodeWithText(MitgliederLogik.STAFFEL_SATZ).assertExists()
+        foto("verwaltung-staffel-${hd(dunkel)}")
+    }
+
+    @Test fun staffelHell() = staffel(dunkel = false)
+
+    @Test fun staffelDunkel() = staffel(dunkel = true)
+
+    private fun fassung(dunkel: Boolean) {
+        val m = RechtstexteModell(MitgliederAttrappe()).geladen()
+        setze(dunkel) { Blatt { FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, {}, {}) } }
+        compose.onNodeWithText(MitgliederLogik.MD_HILFE).assertExists()
+        foto("verwaltung-fassung-${hd(dunkel)}")
+    }
+
+    @Test fun fassungHell() = fassung(dunkel = false)
+
+    @Test fun fassungDunkel() = fassung(dunkel = true)
+
+    @Test
+    fun veroeffentlichenFragtErst() {
+        val q = MitgliederAttrappe()
+        val m = RechtstexteModell(q).geladen()
+        var zu = 0
+        setze(dunkel = false) { Blatt { FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, {}, { zu++ }) } }
+        compose.onNodeWithContentDescription("Titel").performTextReplacement("Satzung 2027")
+        compose.onNodeWithText("Veröffentlichen").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Neue Fassung veröffentlichen?").assertIsDisplayed()
+        assertEquals(emptyList<String>(), q.aufrufe)
+        compose.onAllNodes(hasText("Veröffentlichen"))[1].performClick()
+        compose.waitUntil { zu == 1 }
+        assertEquals(listOf("anlegen satzung Satzung 2027 mitglieder"), q.aufrufe)
+    }
+
+    // ---- Schliessen ---------------------------------------------------------------------
+
+    /** Das echte Fenster (ModalBottomSheet) mit dem Formular einer neuen Fassung. */
+    private fun fassungImFenster(zu: () -> Unit) {
+        val m = RechtstexteModell(MitgliederAttrappe()).geladen()
+        var offen by mutableStateOf(true)
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                if (offen) {
+                    VerwaltungFormFenster(schliessen = {
+                        zu()
+                        offen = false
+                    }) { schutz, schliessen ->
+                        FassungBlatt(m, m.stand!!.first { it.code == "datenschutz" }, FassungArt.BEARBEITEN, schutz, schliessen)
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun zurueckMitEingabenFragtErst() {
+        var zu = 0
+        fassungImFenster { zu++ }
+        compose.onNodeWithContentDescription("Titel").performTextInput(" neu")
+        compose.waitForIdle()
+        Espresso.pressBack()
+        compose.waitForIdle()
+        assertEquals(0, zu)
+        compose.onNodeWithText("Änderungen verwerfen?").assertIsDisplayed()
+    }
+
+    @Test
+    fun zurueckOhneEingabenSchliesst() {
+        var zu = 0
+        fassungImFenster { zu++ }
+        Espresso.pressBack()
+        compose.waitForIdle()
+        assertEquals(1, zu)
+    }
+}
