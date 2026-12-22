@@ -18,7 +18,8 @@ private enum MitgliedBlatt: String, Identifiable {
 
 private enum MitgliedFrage: Equatable {
     case zuruecknehmen(folge: String?)
-    case abhaken(hinweis: String, mitgliedschaftId: String)
+    /// `art`: der gezeigte Hinweis (hinweisArt) fuer p_art; hat er sich geaendert, lehnt die Datenbank ab.
+    case abhaken(hinweis: String, mitgliedschaftId: String, art: String?)
     case aufloesen(id: String)
     case entsperren(id: String)
 
@@ -43,7 +44,7 @@ private enum MitgliedFrage: Equatable {
     var text: String {
         switch self {
         case let .zuruecknehmen(folge): folge ?? ""
-        case let .abhaken(hinweis, _): MitgliederLogik.abhakenText(hinweis)
+        case let .abhaken(hinweis, _, _): MitgliederLogik.abhakenText(hinweis)
         case .aufloesen: MitgliederLogik.aufloesenText
         case .entsperren: MitgliederLogik.entsperrenText
         }
@@ -173,7 +174,7 @@ struct MitgliedSeite: View {
                                 switch a {
                                 case .ausgeben: blatt = .schluesselAusgeben
                                 case .zuruecknehmen: frage = .zuruecknehmen(folge: st.folge)
-                                case .abhaken: frage = .abhaken(hinweis: st.hinweis ?? "", mitgliedschaftId: m.id)
+                                case .abhaken: frage = .abhaken(hinweis: st.hinweis ?? "", mitgliedschaftId: m.id, art: st.hinweisArt)
                                 }
                             }
                             .disabled(laeuft)
@@ -193,7 +194,7 @@ struct MitgliedSeite: View {
             Karte {
                 TextZeile(titel: st.text, unterzeile: st.hinweis.map { "Offen: \($0)" })
                 if let h = st.hinweis {
-                    KartenKnopf(text: "Abhaken") { frage = .abhaken(hinweis: h, mitgliedschaftId: m.id) }
+                    KartenKnopf(text: "Abhaken") { frage = .abhaken(hinweis: h, mitgliedschaftId: m.id, art: st.hinweisArt) }
                         .disabled(laeuft)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 14)
@@ -355,8 +356,8 @@ struct MitgliedSeite: View {
         case .zuruecknehmen:
             fehler = await d.schluesselZuruecknehmen(mitgliedschaftId: mId)
             erfolg = "Schlüssel zurückgenommen."
-        case let .abhaken(_, hinweisMitgliedschaft):
-            fehler = await d.pfandErledigen(mitgliedschaftId: hinweisMitgliedschaft)
+        case let .abhaken(_, hinweisMitgliedschaft, art):
+            fehler = await d.pfandErledigen(mitgliedschaftId: hinweisMitgliedschaft, art: art)
             erfolg = "Hinweis abgehakt."
         case let .aufloesen(id):
             fehler = await d.gemeinschaftAufloesen(id)

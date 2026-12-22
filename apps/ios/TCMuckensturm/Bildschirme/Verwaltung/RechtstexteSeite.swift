@@ -79,9 +79,9 @@ struct RechtstexteSeite: View {
                 }
             case let .bearbeiten(z, name):
                 TextBearbeitenBlatt(zeile: z, name: name, fertig: { erledigt("Text gespeichert.") }) { f in
-                    await nachFehler(f) { liste in
-                        liste.first { $0.code == z.code }?.aktiv.map { $0.id == z.id && $0.aenderbar == true } ?? false
-                    }
+                    // Bleibt offen, auch wenn die Fassung inzwischen gesperrt ist: Der Entwurf
+                    // geht nicht verloren (ein zweiter Versuch lehnt die Datenbank ab, 23514).
+                    await nachFehler(f) { _ in true }
                 }
             }
         }
@@ -361,6 +361,7 @@ private struct TextBearbeitenBlatt: View {
             AbschnittKopf(titel: "Text").padding(.top, 6)
             MehrzeilenFeld(label: "Text", text: $text, zeilen: 10...30)
             BlattSatz(text: MitgliederLogik.textHilfe)
+            BlattSatz(text: MitgliederLogik.textBearbeitenSatz).padding(.top, 4)
         }
     }
 

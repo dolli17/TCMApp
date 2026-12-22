@@ -131,7 +131,7 @@ struct MitgliederAnsicht: View {
     private func erledigen(_ h: PfandHinweis) async {
         guard !laeuft else { return }
         laeuft = true
-        let fehler = await Mitgliederdaten(sitzung.rpc).pfandErledigen(mitgliedschaftId: h.mitgliedschaftId)
+        let fehler = await Mitgliederdaten(sitzung.rpc).pfandErledigen(mitgliedschaftId: h.mitgliedschaftId, art: h.art)
         laeuft = false
         melden(fehler ?? "Hinweis abgehakt.", ok: fehler == nil)
         await laden()

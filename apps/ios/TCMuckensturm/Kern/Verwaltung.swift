@@ -91,6 +91,9 @@ enum Verwaltung {
         let text: String
         /// Der offene Hinweis: was noch zu tun ist, bevor man ihn abhakt.
         let hinweis: String?
+        /// Dazu, was pfand_erledigen als p_art bekommt ("zurueckzahlen"/"zurueckfordern"):
+        /// Hat sich der Hinweis inzwischen geaendert, lehnt sie ab.
+        let hinweisArt: String?
         /// Warum beim Ausgeben kein neues Pfand entsteht, fuer das Blatt. nil: Der Verein fordert Pfand wie immer.
         let keinNeuesPfand: String?
         /// Was beim Zuruecknehmen mit dem Pfand geschieht, fuer die Rueckfrage. Ohne Schluessel nil.
@@ -118,8 +121,12 @@ enum Verwaltung {
         // Nur was bezahlt wurde, gibt es zurueck; erlassenes Pfand nicht.
         let zurueckzuzahlen = m.pfandVorApp || m.pfandStand == "bezahlt"
         let rueckgabeOffen = m.pfandRueckgabeAm != nil && m.pfandErledigtAm == nil
-        // Schluessel zurueck und nichts auszuzahlen (Zahlung zurueckgenommen): nichts zu tun.
-        let offenerHinweis = rueckgabeOffen && (m.schluessel || zurueckzuzahlen)
+        // Schluessel zurueck und nichts auszuzahlen (Zahlung zurueckgenommen, Einzug laeuft noch): nichts zu tun.
+        let hinweisArt: String? = !rueckgabeOffen ? nil
+            : zurueckzuzahlen ? "zurueckzahlen"
+            : m.schluessel ? "zurueckfordern"
+            : nil
+        let forderungOffen = m.pfandStand != nil && m.pfandStand != "bezahlt" && m.pfandStand != "erlassen"
         let beendet = m.ende.map { $0 < heute } ?? false
 
         let pfand = m.pfandVorApp ? "Pfand schon vor der App bezahlt"
@@ -129,12 +136,13 @@ enum Verwaltung {
             : "Pfand noch offen"
 
         var aktionen: [SchluesselAktion] = []
-        if offenerHinweis { aktionen.append(.abhaken) }
+        if hinweisArt != nil { aktionen.append(.abhaken) }
         if !beendet { aktionen.append(m.schluessel ? .zuruecknehmen : .ausgeben) }
 
-        let keinNeuesPfand: String? = m.schluessel || !rueckgabeOffen ? nil
-            : zurueckzuzahlen ? "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung."
-            : m.pfandStand != nil ? "Die Pfandforderung von zuvor gilt weiter. Es entsteht keine neue."
+        let keinNeuesPfand: String? = m.schluessel ? nil
+            : m.pfandStand == "bezahlt" || (m.pfandVorApp && rueckgabeOffen)
+            ? "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung."
+            : forderungOffen ? "Die Pfandforderung von zuvor gilt weiter. Es entsteht keine neue."
             : nil
 
         let folge: String? = !m.schluessel ? nil
@@ -142,16 +150,17 @@ enum Verwaltung {
             : m.pfandStand == nil || m.pfandStand == "erlassen" ? "Es gibt kein Pfand zurückzuzahlen."
             // Was schon bei der Bank liegt, storniert forderung_stornieren nicht.
             : m.pfandStand == "im_einzug"
-            ? "Das Pfand wird gerade eingezogen und bleibt als Forderung stehen. Kläre es nach dem Einzug von Hand."
+            ? "Das Pfand wird gerade eingezogen. Sobald es bezahlt ist, steht hier der Hinweis, es zurückzuzahlen."
             : m.pfandStand == "angekuendigt"
-            ? "Das offene Pfand wird storniert. Steht es schon in einer Bankdatei, bleibt es stehen, und du klärst es nach dem Einzug von Hand."
+            ? "Das offene Pfand wird storniert. Steht es schon in einer Bankdatei, wird es noch eingezogen, und danach steht hier der Hinweis, es zurückzuzahlen."
             : "Das offene Pfand wird storniert."
 
         return SchluesselStand(
-            text: m.schluessel ? "Schlüssel ausgegeben, \(pfand)" : "Kein Schlüssel ausgegeben",
-            hinweis: offenerHinweis
-                ? pfandHinweisText(art: zurueckzuzahlen ? "zurueckzahlen" : "zurueckfordern", schluessel: m.schluessel)
-                : nil,
+            text: m.schluessel ? "Schlüssel ausgegeben, \(pfand)"
+                : forderungOffen ? "Kein Schlüssel ausgegeben, Pfandforderung noch offen"
+                : "Kein Schlüssel ausgegeben",
+            hinweis: hinweisArt.map { pfandHinweisText(art: $0, schluessel: m.schluessel) },
+            hinweisArt: hinweisArt,
             keinNeuesPfand: keinNeuesPfand,
             folge: folge,
             aktionen: aktionen

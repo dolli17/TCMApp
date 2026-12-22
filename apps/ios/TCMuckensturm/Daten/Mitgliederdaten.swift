@@ -240,8 +240,13 @@ struct Mitgliederdaten: Sendable {
         await rpc.schreiben("schluessel_setzen", ["p_mitgliedschaft_id": .string(mitgliedschaftId), "p_schluessel": .bool(false)])
     }
 
-    func pfandErledigen(mitgliedschaftId: String) async -> String? {
-        await rpc.schreiben("pfand_erledigen", ["p_mitgliedschaft_id": .string(mitgliedschaftId)])
+    /// `art` ist der gezeigte Hinweis (hinweisArt bzw. pfand_hinweise.art): Verlangt er
+    /// inzwischen etwas anderes oder gibt es keinen mehr, lehnt die Datenbank ab (23514),
+    /// und die Seite laedt neu.
+    func pfandErledigen(mitgliedschaftId: String, art: String?) async -> String? {
+        var p: RpcParameter = ["p_mitgliedschaft_id": .string(mitgliedschaftId)]
+        if let art { p["p_art"] = .string(art) }
+        return await rpc.schreiben("pfand_erledigen", p)
     }
 
     func mandatEntsperren(_ id: String) async -> String? {

@@ -423,6 +423,8 @@ enum MitgliederLogik {
         aktiveFassung.map { "Sie ersetzt sofort Fassung \($0)." } ?? "Sie ist danach sofort öffentlich lesbar."
     }
 
+    /// rechtstext_aendern vergibt die naechste Fassungsnummer (Web: RechtstextePflege).
+    static let textBearbeitenSatz = "Der geänderte Text bekommt die nächste Fassungsnummer und gilt ab heute."
     static let textHilfe = "Überschriften mit ##, Aufzählungen mit -, fett mit **Sternchen**."
     static let titelGrenze = 200
 

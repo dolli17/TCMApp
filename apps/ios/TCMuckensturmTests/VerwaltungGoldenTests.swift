@@ -51,6 +51,7 @@ final class VerwaltungGoldenTests: XCTestCase {
             return .objekt([
                 "text": .text(s.text),
                 "hinweis": text(s.hinweis),
+                "hinweis_art": text(s.hinweisArt),
                 "kein_neues_pfand": text(s.keinNeuesPfand),
                 "folge": text(s.folge),
                 "aktionen": .liste(s.aktionen.map { .text($0.rawValue) }),

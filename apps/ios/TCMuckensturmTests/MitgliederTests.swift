@@ -387,7 +387,9 @@ final class MitgliederdatenTests: XCTestCase {
     }
 
     func testPfandErledigenUndMandatEntsperren() async {
-        _ = await d.pfandErledigen(mitgliedschaftId: "m1")
+        _ = await d.pfandErledigen(mitgliedschaftId: "m1", art: "zurueckzahlen")
+        XCTAssertEqual(a.letzte("pfand_erledigen") as? [String: String], ["p_mitgliedschaft_id": "m1", "p_art": "zurueckzahlen"])
+        _ = await d.pfandErledigen(mitgliedschaftId: "m1", art: nil)
         XCTAssertEqual(a.letzte("pfand_erledigen") as? [String: String], ["p_mitgliedschaft_id": "m1"])
         _ = await d.mandatEntsperren("md1")
         XCTAssertEqual(a.letzte("mandat_entsperren") as? [String: String], ["p_id": "md1"])
