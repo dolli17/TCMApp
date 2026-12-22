@@ -151,7 +151,7 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
         let a = attrappe()
         await pruefe("verwaltung-rechtstexte", erwartet: [
             "Rechtstexte", "Satzung", "Fassung 2 · gültig ab 01.10.2026", "Niemand hat zugestimmt", "Neue Fassung", "Text bearbeiten",
-            "Frühere Fassungen", "Fassung 1 · gültig ab 01.01.2020", "Beitragsordnung", "Noch kein Text", "Datenschutz",
+            "gilt", "früher", "Fassung 1 · gültig ab 01.01.2020", "Beitragsordnung", "Noch kein Text", "Datenschutz",
         ]) {
             seite(a, .rechtstexte)
         }

@@ -108,6 +108,7 @@ struct RechtstexteSeite: View {
                             titel: a.titel,
                             unterzeile: MitgliederLogik.fassungText(a),
                             zweiteZeile: Verwaltung.zustimmungenText(a.zustimmungen ?? 0),
+                            pille: ("gilt", .gruen),
                             pfeil: true
                         )
                     }
@@ -128,20 +129,19 @@ struct RechtstexteSeite: View {
                 .opacity(veraltet ? 0.45 : 1)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 14)
-                if !g.fruehere.isEmpty {
+                // Wie im Web in derselben Liste, mit der Marke "früher" (docs/begriffe.md).
+                ForEach(g.fruehere) { z in
                     Trenner()
-                    Text("Frühere Fassungen")
-                        .font(.footnote.weight(.bold))
-                        .foregroundStyle(Farbe.ink2)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 12)
-                    ForEach(Array(g.fruehere.enumerated()), id: \.element.id) { i, z in
-                        if i > 0 { Trenner() }
-                        Button { blatt = .lesen(z, name: g.name) } label: {
-                            TextZeile(titel: MitgliederLogik.fassungText(z), unterzeile: z.titel, pfeil: true)
-                        }
-                        .buttonStyle(.plain)
+                    Button { blatt = .lesen(z, name: g.name) } label: {
+                        TextZeile(
+                            titel: z.titel,
+                            unterzeile: MitgliederLogik.fassungText(z),
+                            zweiteZeile: Verwaltung.zustimmungenText(z.zustimmungen ?? 0),
+                            pille: ("früher", .grau),
+                            pfeil: true
+                        )
                     }
+                    .buttonStyle(.plain)
                 }
             }
         }
