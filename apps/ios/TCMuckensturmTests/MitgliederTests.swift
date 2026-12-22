@@ -371,6 +371,11 @@ final class MitgliederLogikTests: XCTestCase {
         fremde.titelWert = "Satzung neu"
         fremde.textMd = "## § 9"
         XCTAssertFalse(gilt(fremde))
+        // Vor einem erneuten Veroeffentlichen: schliessen nur, wenn im Blatt noch der gesendete Entwurf steht.
+        XCTAssertTrue(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "## § 1\n", "alle"), jetzt: (" Satzung", "## § 1\n", "alle")))
+        XCTAssertFalse(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "## § 1\n", "alle"), jetzt: ("Satzung", "## § 1 neu\n", "alle")))
+        XCTAssertFalse(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "## § 1\n", "alle"), jetzt: ("Satzung", "## § 1\n", "mitglieder")))
+        XCTAssertFalse(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "## § 1\n", "alle"), jetzt: ("Satzung 2", "## § 1\n", "alle")))
         // "Text bearbeiten": nur die eigene Zeile (gleiche id, hoehere Nummer) zaehlt, der Kreis nicht.
         XCTAssertTrue(gilt(eigene, id: "r"))
         XCTAssertTrue(gilt(eigene, id: "r", giltFuer: "mitglieder"))

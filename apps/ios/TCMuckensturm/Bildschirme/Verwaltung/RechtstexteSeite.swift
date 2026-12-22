@@ -24,8 +24,6 @@ private enum RechtstextBlatt: Identifiable {
     }
 }
 
-/// Was ein Blatt gesendet hat: Daran erkennt die Seite nach einem Fehler, ob
-/// die Datenbank es doch gespeichert hat.
 /// Vor einem weiteren Veroeffentlichen: Ist der Ausgang des letzten Versuchs
 /// offen (Fehler, Nachladen gescheitert), laedt die Seite erst neu.
 private enum VorPruefung {
@@ -37,6 +35,8 @@ private enum VorPruefung {
     case fehler(String)
 }
 
+/// Was ein Blatt gesendet hat: Daran erkennt die Seite nach einem Fehler, ob
+/// die Datenbank es doch gespeichert hat.
 private struct TextEntwurf {
     /// Bei "Text bearbeiten" die bearbeitete Zeile, bei einer neuen Fassung nil.
     let id: String?
@@ -99,7 +99,7 @@ struct RechtstexteSeite: View {
                 // Fehler hat die Seite neu geladen, vielleicht gilt eine fremde Fassung.
                 NeueFassungBlatt(
                     gruppe: g, aktiveFassung: aktiveFassung(g),
-                    pruefen: { await vorVeroeffentlichen(code: g.code, erfolg: "Die neue Fassung gilt jetzt.") },
+                    pruefen: { jetzt in await vorVeroeffentlichen(code: g.code, jetzt: jetzt, erfolg: "Die neue Fassung gilt jetzt.") },
                     fertig: { erledigt("Die neue Fassung gilt jetzt.") }
                 ) { e in
                     // Ist der Entwurf doch gespeichert, schliesst das Blatt: ein zweites
@@ -211,11 +211,20 @@ struct RechtstexteSeite: View {
         return true
     }
 
-    /// Ist der Ausgang des letzten Versuchs offen, erst neu laden: Gilt der Entwurf
-    /// dann schon, ist er gespeichert (sonst legte ein zweiter Versuch ihn doppelt an).
-    private func vorVeroeffentlichen(code: String, erfolg: String) async -> VorPruefung {
+    /// Ist der Ausgang des letzten Versuchs offen, erst neu laden: Gilt der gesendete
+    /// Entwurf dann schon, ist er gespeichert (sonst legte ein zweiter Versuch ihn
+    /// doppelt an). Das Blatt schliesst aber nur, wenn `jetzt` noch genau dieser
+    /// Entwurf ist; wurde weitergeschrieben, geht es zur Rueckfrage mit der jetzt
+    /// geltenden Nummer, und die Eingaben bleiben.
+    private func vorVeroeffentlichen(code: String, jetzt: TextEntwurf, erfolg: String) async -> VorPruefung {
         guard veraltet, let (vorher, e) = offenerVersuch else { return .weiter }
-        if await nachFehler(code: code, vorher: vorher, entwurf: e, erfolg: erfolg) { return .erledigt }
+        if MitgliederLogik.gleicherEntwurf(
+            gesendet: (e.titel, e.text, e.giltFuer), jetzt: (jetzt.titel, jetzt.text, jetzt.giltFuer)) {
+            if await nachFehler(code: code, vorher: vorher, entwurf: e, erfolg: erfolg) { return .erledigt }
+        } else {
+            await laden(still: true)
+            if !veraltet { offenerVersuch = nil }
+        }
         if veraltet { return .fehler(nachladeFehler ?? DbFehler.verbindungsfehlerText) }
         return .weiter
     }
@@ -306,8 +315,8 @@ private struct NeueFassungBlatt: View {
     let gruppe: RechtstextGruppe<RechtstextZeile>
     /// Die jetzt geltende Fassung fuer die Rueckfrage (nicht die beim Oeffnen).
     let aktiveFassung: Int?
-    /// Vor der Rueckfrage: ist der Stand nach einem Fehler bekannt?
-    let pruefen: () async -> VorPruefung
+    /// Vor der Rueckfrage, mit dem Entwurf im Blatt: ist der Stand nach einem Fehler bekannt?
+    let pruefen: (TextEntwurf) async -> VorPruefung
     let fertig: () -> Void
     /// Bekommt den gesendeten Entwurf; die Seite laedt still neu (die Antwort kann
     /// nach dem Speichern verloren gegangen sein) und sagt, ob das Blatt zugeht.
@@ -321,7 +330,7 @@ private struct NeueFassungBlatt: View {
     @State private var fehler: String?
     private let anfang: (String, String, String)
 
-    init(gruppe: RechtstextGruppe<RechtstextZeile>, aktiveFassung: Int?, pruefen: @escaping () async -> VorPruefung,
+    init(gruppe: RechtstextGruppe<RechtstextZeile>, aktiveFassung: Int?, pruefen: @escaping (TextEntwurf) async -> VorPruefung,
          fertig: @escaping () -> Void, fehlgeschlagen: @escaping (TextEntwurf) async -> Bool) {
         self.gruppe = gruppe
         self.aktiveFassung = aktiveFassung
@@ -364,8 +373,10 @@ private struct NeueFassungBlatt: View {
     private func vorFragen() {
         guard !laeuft else { return }
         laeuft = true
+        fehler = nil
+        let jetzt = TextEntwurf(id: nil, titel: titel.trimmingCharacters(in: .whitespacesAndNewlines), text: text, giltFuer: giltFuer)
         Task {
-            let ergebnis = await pruefen()
+            let ergebnis = await pruefen(jetzt)
             laeuft = false
             switch ergebnis {
             case .weiter: fragen = true

@@ -439,6 +439,14 @@ enum MitgliederLogik {
     /// Fassung ist nicht sicher von einer fremden zu unterscheiden: Das Blatt
     /// bleibt offen; ein zweiter Versuch fragt nach ("ersetzt sofort Fassung N")
     /// bzw. lehnt die Datenbank ab (p_fassung).
+    /// Ob im Blatt noch genau der gesendete Entwurf steht (Titel getrimmt).
+    static func gleicherEntwurf(
+        gesendet: (titel: String, text: String, giltFuer: String), jetzt: (titel: String, text: String, giltFuer: String)
+    ) -> Bool {
+        let t = { (s: String) in s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return t(gesendet.titel) == t(jetzt.titel) && gesendet.text == jetzt.text && gesendet.giltFuer == jetzt.giltFuer
+    }
+
     static func entwurfGilt(
         _ aktiv: RechtstextZeile?, vorher: Int?, id: String?, titel: String, text: String, giltFuer: String
     ) -> Bool {
