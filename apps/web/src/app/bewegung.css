@@ -272,7 +272,7 @@ details:is(.filter-menue, .akte-mehr, .mehr-menue)[open] > :not(summary) {
 @keyframes uebernahme { from { background-color: var(--gold-soft); } }
 
 @media (prefers-reduced-motion: no-preference) {
-  .sammel-leiste { animation: sammel-leiste 140ms ease-out; }
+  .sammel-leiste { animation: sammel-leiste 150ms ease-out; }
   .mitglieder-tabelle .liste-gruppe > li { transition: background-color 140ms ease-out; }
   .einzug-wer { animation: vorschau-ein 140ms ease-out; }
 }
