@@ -188,7 +188,7 @@ fun VerwaltungInhalt(
                     beschriftung = segmente.joinToString(", ") { it.label }.replace(Regex(", ([^,]*)$"), " und $1"),
                     wahl = {
                         // Wie die Meldung der Plaetze bleibt auch die des Segments Mitglieder nicht stehen.
-                        if (it != m.ansicht) mitglieder?.meldung = null
+                        if (it != m.ansicht) mitglieder?.meldungVergessen()
                         m.waehle(it)
                     },
                 )

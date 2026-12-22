@@ -71,7 +71,7 @@ fun MitgliedBildschirm(personId: String, wege: VerwaltungWege) {
     var blatt by rememberSaveable { mutableStateOf<MitgliedBlatt?>(null) }
     LaunchedEffect(Unit) { m.erscheinen() }
     MitgliedAnsicht(m, wege, glocke = { Glocke() }, oeffnen = { blatt = it })
-    blatt?.let { b ->
+    if (blattErlaubt(m) { blatt = null }) blatt?.let { b ->
         VerwaltungFormFenster(schliessen = { blatt = null }) { schutz, zu ->
             when (b) {
                 MitgliedBlatt.SCHLUESSEL -> SchluesselBlatt(m, schutz, zu)

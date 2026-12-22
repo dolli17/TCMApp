@@ -88,11 +88,35 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
             if (nr != ladeNummer) return
             val m = Meldung.aus(e)
             fehler = m.text
-            // Abgelehnt (keine Rechte mehr): die geladene Akte bleibt nicht stehen.
-            if (m.code == "42501") stand = null
+            // Abgelehnt (keine Rechte mehr): Die geladene Akte bleibt nicht stehen,
+            // und eine alte Meldung steht nicht ueber der Ablehnung.
+            if (m.code == "42501") {
+                stand = null
+                meldung = null
+            }
         }
         laedt = false
         aktualisiert = false
+    }
+
+    /**
+     * Die Seite hat nach dem Laden keinen Stand (abgelehnt, 42501): Ihre Blaetter
+     * schliessen (blattErlaubt). Nicht waehrend des ersten Ladens, auch nicht
+     * nach einem Prozessende, und nicht bei einem Netzfehler mit stehendem Stand.
+     */
+    val ohneStand: Boolean get() = stand == null && !laedt
+
+    /** Erhoeht von meldungVergessen: Ein spaeter Erfolg einer Aktion kommt dann nicht mehr. */
+    private var vergessen = 0
+
+    /**
+     * Wer weitergeht, findet die Meldung bei der Rueckkehr nicht mehr vor - auch
+     * keinen Erfolg, dessen Antwort erst danach kommt. Eine Ablehnung steht
+     * trotzdem oben, sonst verschwaende sie spurlos.
+     */
+    fun meldungVergessen() {
+        meldung = null
+        vergessen++
     }
 
     /** Ein Speichern aus einem Blatt laeuft: Das Blatt ist gesperrt, auch nach einer Drehung. */
@@ -174,11 +198,12 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
     protected fun aktion(erfolg: String, aufruf: suspend () -> Schreibergebnis<Unit>) {
         if (arbeitet) return
         arbeitet = true
+        val nr = vergessen
         scope.launch {
             try {
                 when (val e = aufruf()) {
                     is Schreibergebnis.Ok -> {
-                        meldung = Hinweis(true, erfolg)
+                        if (nr == vergessen) meldung = Hinweis(true, erfolg)
                         laden()
                     }
                     is Schreibergebnis.Fehler -> {
@@ -348,6 +373,8 @@ class MitgliedModell(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            // Wie nach einem Schreiben: neu laden, ohne Rechte (42501) nimmt das die Akte weg.
+            scope.launch { laden() }
             return Meldung.aus(e).text
         } ?: return "${partner.name} hat keine Mitgliedschaft."
         return schreibe("Beitragsgemeinschaft gebildet.") { quelle.gemeinschaftBilden(mitgliedschaftId, b, beitragsartId, korrektur) }

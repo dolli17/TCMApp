@@ -67,7 +67,7 @@ fun RechtstexteBildschirm(wege: VerwaltungWege) {
     var formular by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { m.erscheinen() }
     RechtstexteAnsicht(m, wege, glocke = { Glocke() }) { g, art -> formular = "${g.code}|${art.name}" }
-    formular?.let { wert ->
+    if (blattErlaubt(m) { formular = null }) formular?.let { wert ->
         val (code, art) = wert.split("|")
         m.stand?.firstOrNull { it.code == code }?.let { g ->
             VerwaltungFormFenster(schliessen = { formular = null }) { schutz, zu -> FassungBlatt(m, g, FassungArt.valueOf(art), schutz, zu) }

@@ -47,7 +47,7 @@ fun BeitragsartenBildschirm(wege: VerwaltungWege) {
     var gewaehlt by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { m.erscheinen() }
     BeitragsartenAnsicht(m, wege, glocke = { Glocke() }) { gewaehlt = it.id }
-    m.stand?.firstOrNull { it.id == gewaehlt }?.let { art ->
+    if (blattErlaubt(m) { gewaehlt = null }) m.stand?.firstOrNull { it.id == gewaehlt }?.let { art ->
         VerwaltungFormFenster(schliessen = { gewaehlt = null }) { schutz, zu -> StaffelBlatt(m, art, schutz, zu) }
     }
 }

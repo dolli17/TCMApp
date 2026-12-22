@@ -55,15 +55,17 @@ internal fun BlattKicker(text: String) {
 /**
  * Die Mitgliedschaft beim Oeffnen des Blatts (uebersteht Drehung und
  * Prozessende). Gibt es nach einem Neuladen eine neuere, gehoeren Saetze und
- * Schalter nicht mehr zu ihr: Das Blatt schliesst mit einem Satz oben.
+ * Schalter nicht mehr zu ihr: Das Blatt schliesst mit einem Satz oben. Nicht,
+ * solange es speichert oder sein Erfolg vorliegt (`laeuft`): Dann schliesst es
+ * ohnehin, und der Satz ueberschriebe die Erfolgsmeldung.
  */
 @Composable
-private fun rememberMitgliedschaftBeimOeffnen(m: MitgliedModell, zu: () -> Unit): String {
+private fun rememberMitgliedschaftBeimOeffnen(m: MitgliedModell, laeuft: Boolean, zu: () -> Unit): String {
     val id = rememberSaveable { m.mitgliedschaft?.id ?: "" }
     val veraltet = m.veraltet(id)
     val schliessen by rememberUpdatedState(zu)
-    LaunchedEffect(veraltet) {
-        if (veraltet) {
+    LaunchedEffect(veraltet, laeuft) {
+        if (veraltet && !laeuft) {
             m.blattVeraltet()
             schliessen()
         }
@@ -75,11 +77,11 @@ private fun rememberMitgliedschaftBeimOeffnen(m: MitgliedModell, zu: () -> Unit)
 
 @Composable
 fun SchluesselBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    val mitgliedschaftId = rememberMitgliedschaftBeimOeffnen(m, zu)
     var fehler by rememberSaveable { mutableStateOf<String?>(null) }
     val speichern = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
     val senden = speichern.senden
     val laeuft = speichern.laeuft
+    val mitgliedschaftId = rememberMitgliedschaftBeimOeffnen(m, laeuft, zu)
     val stand = m.schluessel ?: return
     val pfandCent = m.stand?.akte?.pfandCent ?: 0
     var ohneForderung by rememberSaveable { mutableStateOf(false) }
@@ -121,11 +123,11 @@ private val PartnerSpeicher = listSaver<PersonZeile?, String?>(
  */
 @Composable
 fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    val mitgliedschaftId = rememberMitgliedschaftBeimOeffnen(m, zu)
     var fehler by rememberSaveable { mutableStateOf<String?>(null) }
     val speichern = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
     val senden = speichern.senden
     val laeuft = speichern.laeuft
+    val mitgliedschaftId = rememberMitgliedschaftBeimOeffnen(m, laeuft, zu)
     // Die Eingaben ueberstehen eine Drehung; Treffer und Arten laedt das Blatt neu.
     var suche by rememberSaveable { mutableStateOf("") }
     // null: noch keine Antwort auf die Suche.

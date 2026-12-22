@@ -38,6 +38,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -256,6 +257,21 @@ fun KartenZeile(
 @Composable
 fun KartenText(text: String, farbe: androidx.compose.ui.graphics.Color = TcmTheme.farben.ink) {
     Text(text, style = Entwurf.subheadline, color = farbe, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp))
+}
+
+/**
+ * Ob eine Seite ihr Blatt zeigen darf. Hat sie nach dem Laden keinen Stand
+ * mehr (SeitenModell.ohneStand, abgelehnt mit 42501), ist das Blatt zu, und
+ * `vergessen` setzt zurueck, welches offen war: Sonst ginge es nach "Noch
+ * einmal" von selbst wieder auf. Die Ablehnung steht als FehlerKarte auf der
+ * Seite.
+ */
+@Composable
+internal fun blattErlaubt(m: SeitenModell<*>, vergessen: () -> Unit): Boolean {
+    val ohne = m.ohneStand
+    val zuruecksetzen by rememberUpdatedState(vergessen)
+    LaunchedEffect(ohne) { if (ohne) zuruecksetzen() }
+    return !ohne
 }
 
 /**

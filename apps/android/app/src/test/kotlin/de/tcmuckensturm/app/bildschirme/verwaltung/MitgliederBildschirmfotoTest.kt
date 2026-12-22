@@ -487,6 +487,67 @@ class MitgliederBildschirmfotoTest {
         assertEquals(MitgliederLogik.MITGLIEDSCHAFT_NEU, m.meldung?.text)
     }
 
+    /** Erfolg, und das Neuladen danach zeigt eine neuere Mitgliedschaft: Die Erfolgsmeldung bleibt stehen. */
+    @Test
+    fun erfolgBleibtTrotzNeuererMitgliedschaft() {
+        val q = MitgliederAttrappe(schlicht = true)
+        val m = mitglied(q)
+        var zu = 0
+        setze(dunkel = false) { Blatt { SchluesselBlatt(m, {}, { zu++ }) } }
+        q.neuerStand = true
+        compose.onNodeWithText("Ausgeben").performClick()
+        compose.waitUntil { m.veraltet("ms-clara") }
+        compose.waitForIdle()
+        assertEquals("Schlüssel ausgegeben.", m.meldung?.text)
+        assertEquals(1, zu)
+    }
+
+    /**
+     * Keine Rechte mehr (42501) bei offenem Blatt: Das Fenster geht zu, die
+     * Ablehnung steht auf der Seite, und kommen die Rechte wieder ("Noch
+     * einmal"), geht das Blatt nicht von selbst wieder auf.
+     */
+    private fun ohneRechte(welches: MitgliedBlatt, knopf: String, vorbereiten: () -> Unit = {}) {
+        val satz = "Das dürfen nur Vorstand und App Admin."
+        val q = MitgliederAttrappe(schlicht = true, schreibfehler = satz)
+        val m = mitglied(q)
+        var blatt by mutableStateOf<MitgliedBlatt?>(welches)
+        setze(dunkel = false) {
+            MitgliedAnsicht(m, VerwaltungWege()) { blatt = it }
+            if (blattErlaubt(m) { blatt = null }) blatt?.let { b ->
+                VerwaltungFormFenster(schliessen = { blatt = null }) { schutz, zu ->
+                    when (b) {
+                        MitgliedBlatt.SCHLUESSEL -> SchluesselBlatt(m, schutz, zu)
+                        MitgliedBlatt.GEMEINSCHAFT -> GemeinschaftBlatt(m, schutz, zu)
+                    }
+                }
+            }
+        }
+        vorbereiten()
+        compose.waitForIdle()
+        q.ladefehler = satz
+        q.ladefehlerCode = "42501"
+        compose.onNodeWithText(knopf).performClick()
+        compose.waitUntil { m.ohneStand }
+        compose.waitForIdle()
+        assertNull(blatt)
+        compose.onNodeWithContentDescription("Schließen").assertDoesNotExist()
+        compose.onNodeWithText(satz).assertExists()
+        q.ladefehler = null
+        q.ladefehlerCode = null
+        runBlocking { m.laden() }
+        compose.waitForIdle()
+        assertEquals("clara", m.stand?.akte?.person?.id)
+        assertNull(blatt)
+        compose.onNodeWithContentDescription("Schließen").assertDoesNotExist()
+    }
+
+    @Test
+    fun ohneRechteGehtDasSchluesselblattZu() = ohneRechte(MitgliedBlatt.SCHLUESSEL, "Ausgeben")
+
+    @Test
+    fun ohneRechteGehtDasGemeinschaftsblattZu() = ohneRechte(MitgliedBlatt.GEMEINSCHAFT, "Bilden") { partnerWaehlen() }
+
     /**
      * Erfolg, aber das Blatt schiebt sich noch zu (zu() entfernt es hier nicht)
      * und wird dabei wiederhergestellt: Der Knopf bleibt gesperrt, und das
@@ -832,7 +893,7 @@ class MitgliederBildschirmfotoTest {
         wieder.setContent { TcmTheme(dunkel = false) { Blatt { FassungBlatt(m, g, FassungArt.BEARBEITEN, {}, {}) } } }
         compose.onNodeWithContentDescription("Titel").performTextReplacement("Datenschutz neu")
         // Inzwischen hat jemand anderes Fassung 2 gespeichert, und die Seite hat neu geladen.
-        g = alt.copy(aktiv = alt.aktiv!!.copy(fassung = 2, titel = "Vom PC"))
+        g = alt.copy(aktiv = alt.aktiv!!.copy(id = "r-datenschutz-2", fassung = 2, titel = "Vom PC"))
         wieder.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("Datenschutz neu").assertExists()
         compose.onNodeWithText("Speichern").performClick()

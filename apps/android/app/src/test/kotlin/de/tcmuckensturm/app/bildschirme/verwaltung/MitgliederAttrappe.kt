@@ -53,6 +53,9 @@ class MitgliederAttrappe(
 
     /** Der Code zu `ladefehler`, etwa 42501. */
     var ladefehlerCode: String? = null
+
+    /** Gesetzt: Das Laden einer anderen Akte als Claras (der Partner) scheitert mit diesem Fehler. */
+    var partnerfehler: Meldung? = null
     var ladeZaehler = 0
         private set
 
@@ -174,6 +177,10 @@ class MitgliederAttrappe(
 
     override suspend fun akte(personId: String): PersonAkte = when (personId) {
         "clara" -> clara()
+        else -> partnerfehler?.let { throw it } ?: andereAkte(personId)
+    }
+
+    private fun andereAkte(personId: String): PersonAkte = when (personId) {
         "kai" -> PersonAkte(
             AktePerson("kai", "Kai", "Beispiel", "kai@tcm.local", null, null, null), true, 5000,
             listOf(AkteMitgliedschaft(id = "ms-kai", nummer = "1043", beginn = "2021-01-01", spielrecht = "aktiv")), emptyList(),

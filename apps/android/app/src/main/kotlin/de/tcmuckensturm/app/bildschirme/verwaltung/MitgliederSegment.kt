@@ -54,7 +54,7 @@ fun MitgliederSegment(m: MitgliederStartModell, wege: VerwaltungWege) {
     val hinweise = m.stand.orEmpty()
     // Wer weitergeht, findet "Hinweis abgehakt." bei der Rueckkehr nicht mehr vor.
     fun weiter(ziel: () -> Unit): () -> Unit = {
-        m.meldung = null
+        m.meldungVergessen()
         ziel()
     }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

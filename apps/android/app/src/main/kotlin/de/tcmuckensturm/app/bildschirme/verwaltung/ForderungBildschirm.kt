@@ -53,7 +53,7 @@ fun ForderungBildschirm(id: String, wege: VerwaltungWege) {
     var blatt by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) { m.erscheinen() }
     ForderungAnsicht(m, wege, glocke = { Glocke() }, zuruecknehmen = { blatt = true })
-    if (blatt) {
+    if (blattErlaubt(m) { blatt = false } && blatt) {
         VerwaltungFormFenster(schliessen = { blatt = false }) { schutz, zu -> ZuruecknehmenBlatt(m, schutz, zu) }
     }
 }

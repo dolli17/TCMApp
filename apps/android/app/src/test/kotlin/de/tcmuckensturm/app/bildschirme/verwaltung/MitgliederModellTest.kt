@@ -95,6 +95,37 @@ class MitgliederModellTest {
         assertEquals(2, q.ladeZaehler)
     }
 
+    /**
+     * Nach einem Segmentwechsel (meldungVergessen) stellt die spaete Antwort auf
+     * "Abhaken" die Erfolgsmeldung nicht wieder her; eine Ablehnung steht trotzdem oben.
+     */
+    @Test
+    fun spaeterErfolgNachDemWeitergehenKommtNicht() = runTest {
+        val q = MitgliederAttrappe()
+        val m = MitgliederStartModell(q, backgroundScope)
+        m.erscheinen()
+        runCurrent()
+        val halten = kotlinx.coroutines.CompletableDeferred<Unit>()
+        q.schreibenHalten = halten
+        m.abhaken(m.stand!!.first())
+        runCurrent()
+        m.meldungVergessen()
+        halten.complete(Unit)
+        runCurrent()
+        assertNull(m.meldung)
+        assertEquals(2, q.ladeZaehler)
+
+        val wieder = kotlinx.coroutines.CompletableDeferred<Unit>()
+        q.schreibenHalten = wieder
+        q.schreibfehler = "Dafür fehlt dir die Berechtigung."
+        m.abhaken(m.stand!!.first())
+        runCurrent()
+        m.meldungVergessen()
+        wieder.complete(Unit)
+        runCurrent()
+        assertEquals("Dafür fehlt dir die Berechtigung.", m.meldung?.text)
+    }
+
     /** Lehnt der Server das Nachladen ab (42501), bleibt die geladene Akte nicht stehen. */
     @Test
     fun ablehnungNimmtDieAkteWeg() = runTest {
@@ -118,6 +149,33 @@ class MitgliederModellTest {
         m.vonHand()
         runCurrent()
         assertEquals("clara", m.stand?.akte?.person?.id)
+    }
+
+    /**
+     * Ohne Stand nach dem Laden schliessen die Blaetter (blattErlaubt): nur nach
+     * einer Ablehnung, nicht waehrend des ersten Ladens (auch nach einem
+     * Prozessende) und nicht bei einem Netzfehler mit stehender Akte. Eine alte
+     * Meldung steht dann nicht ueber der Ablehnung.
+     */
+    @Test
+    fun ohneStandNurNachEinerAblehnung() = runTest {
+        val q = MitgliederAttrappe()
+        val neu = MitgliedModell(q, "clara", uhr = { MitgliederAttrappe.JETZT }, bereich = backgroundScope)
+        assertFalse(neu.ohneStand)
+        val m = mitglied(q)
+        assertFalse(m.ohneStand)
+        q.ladefehler = "Keine Verbindung zum Server."
+        m.vonHand()
+        runCurrent()
+        assertFalse(m.ohneStand)
+        m.blattVeraltet()
+        q.ladefehler = "Dafür fehlt dir die Berechtigung."
+        q.ladefehlerCode = "42501"
+        m.vonHand()
+        runCurrent()
+        assertTrue(m.ohneStand)
+        assertNull(m.meldung)
+        assertEquals("Dafür fehlt dir die Berechtigung.", m.fehler)
     }
 
     @Test
@@ -301,6 +359,23 @@ class MitgliederModellTest {
         val m = mitglied(q)
         assertEquals("Olga Ohne hat keine Mitgliedschaft.", m.bilden("ms-clara", PersonZeile("ohne", "Olga", "Ohne"), "a-paar", korrektur = false))
         assertEquals(emptyList<String>(), q.aufrufe)
+    }
+
+    /** Scheitert schon das Laden der Partnerakte ohne Rechte (42501), laedt die Seite neu und die Akte geht weg. */
+    @Test
+    fun bildenOhneRechteBeimPartnerLaedtNeu() = runTest {
+        val q = MitgliederAttrappe(schlicht = true)
+        val m = mitglied(q)
+        q.partnerfehler = de.tcmuckensturm.app.daten.Meldung("Dafür fehlt dir die Berechtigung.", "42501")
+        q.ladefehler = "Dafür fehlt dir die Berechtigung."
+        q.ladefehlerCode = "42501"
+        assertEquals(
+            "Dafür fehlt dir die Berechtigung.",
+            m.bilden("ms-clara", PersonZeile("kai", "Kai", "Beispiel"), "a-paar", korrektur = false),
+        )
+        runCurrent()
+        assertEquals(emptyList<String>(), q.aufrufe)
+        assertNull(m.stand)
     }
 
     @Test
