@@ -7,7 +7,7 @@ import { anmelden, NUTZER } from "./hilfen";
  * onboarding.spec.ts, weil es ein Konto mit offenem Onboarding braucht.
  *
  * Neues Design: alle Seiten in derselben weißen Karte wie die Anmeldung,
- * oben das Logo, Titel fett und mittig, kein Kicker. Jedes Feld ein Kasten
+ * oben das Logo oder ein Zustandsbild, Titel fett und mittig, kein Kicker. Jedes Feld ein Kasten
  * mit Beschriftung oben, Passwort mit Auge. Breiter Haupt-Knopf, leise
  * Verweise als Text, Datenschutz · Impressum unten. Der Antrag ist eine
  * breitere Karte mit Abschnitten.
@@ -49,8 +49,13 @@ for (const [geraet, viewport] of [
           await thema(page, t);
           const grund = await page.locator(".auth").evaluate((el) => getComputedStyle(el).backgroundColor);
           expect(grund, `${pfad} ${t}`).toBe(await token(page, "--gruppen-grund"));
-          // Im Dunkeln das weiße Logo
-          await expect(page.locator(`.anmelde-logo img.logo-${t}`), `${pfad} ${t}`).toBeVisible();
+          if (pfad === "/kein-zugang" || pfad === "/passwort-setzen") {
+            await expect(page.locator(".anmelde-bild"), pfad).toBeVisible();
+          } else {
+            const logo = page.getByRole("img", { name: "TC Muckensturm" });
+            await expect(logo, pfad).toBeVisible();
+            await expect(logo).toHaveCSS("filter", t === "dunkel" ? /invert/ : "none");
+          }
         }
         await expect(page.locator(".auth .kicker"), pfad).toHaveCount(0);
         const titel = page.getByRole("heading", { level: 1 });

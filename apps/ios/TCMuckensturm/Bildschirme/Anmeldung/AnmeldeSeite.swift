@@ -22,8 +22,7 @@ struct AnmeldeSeite<Inhalt: View>: View {
     var stil: Stil = .mitte
     /// Links: rund "Zurueck" oben links; ohne Aktion klein das Logo.
     var zurueck: (() -> Void)?
-    /// Nach erfolgreicher Anmeldung: ab hier schlaegt der Spieler im Logo auf (Aufschlag).
-    var aufschlag: Date?
+    var anmeldungLaeuft = false
     @ViewBuilder let inhalt: Inhalt
 
     @Environment(Sitzung.self) private var sitzung
@@ -31,8 +30,7 @@ struct AnmeldeSeite<Inhalt: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: stil == .mitte ? .center : .leading, spacing: 12) {
-                // Der Ball fliegt beim Aufschlag ueber die Felder darunter.
-                if stil == .mitte { kopfMitte.zIndex(1) } else { kopfLinks }
+                if stil == .mitte { kopfMitte } else { kopfLinks }
                 VStack(alignment: .leading, spacing: 12) { inhalt }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 10)
@@ -77,11 +75,8 @@ struct AnmeldeSeite<Inhalt: View>: View {
                     .padding(.bottom, 12)
                     .accessibilityHidden(true)
             } else {
-                AufschlagLogo(breite: 200, start: aufschlag)
+                VereinsLogo(anmeldungLaeuft: anmeldungLaeuft)
                     .padding(.bottom, 18)
-                    // Der Ball fliegt auch ueber Titel und Unterzeile.
-                    .zIndex(1)
-                    .accessibilityLabel("TC Muckensturm")
             }
             Text(titel)
                 .font(.system(size: 28, weight: .heavy))
@@ -108,12 +103,8 @@ struct AnmeldeSeite<Inhalt: View>: View {
                 RunderKnopf(symbol: "chevron.left", label: "Zurück", groesse: 36, aktion: zurueck)
                     .padding(.bottom, 16)
             } else {
-                Image("Logo")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 130)
+                VereinsLogo(breite: 130)
                     .padding(.bottom, 18)
-                    .accessibilityLabel("TC Muckensturm")
             }
             Text(titel)
                 .font(.system(size: 30, weight: .heavy))
@@ -243,11 +234,10 @@ struct BreiterKnopf: View {
     var laeuft = false
     var gesperrt = false
     var rolle: ButtonRole?
-    var erledigt: Erledigt?
     let aktion: () -> Void
 
     var body: some View {
-        GrossKnopf(titel: text, stil: rolle == .destructive ? .rot : .haupt, laeuft: laeuft, gesperrt: gesperrt, erledigt: erledigt, aktion: aktion)
+        GrossKnopf(titel: text, stil: rolle == .destructive ? .rot : .haupt, laeuft: laeuft, gesperrt: gesperrt, aktion: aktion)
     }
 }
 
@@ -343,56 +333,15 @@ extension MittelSeite where Mitte == EmptyView {
     }
 }
 
-/// Die Bilder der Mittelseiten aus Kreisen und SF Symbols, nachgezeichnet nach dem Entwurf.
+/// Gemeinsame Motive aus packages/ui. Der Text darunter nennt den Zustand.
 enum MittelBild {
-    /// Brief im hellblauen Kreis, links ein Papierflieger, rechts ein Tennisball.
-    static var postfach: some View {
-        ZStack {
-            Circle().fill(Farbe.blueSoft).frame(width: 144, height: 144)
-            Image(systemName: "envelope")
-                .font(.system(size: 76, weight: .light))
-                .foregroundStyle(Farbe.blue)
-            Image(systemName: "paperplane")
-                .font(.system(size: 34, weight: .regular))
-                .foregroundStyle(Farbe.blueInk)
-                .offset(x: -58, y: -52)
-            ball.offset(x: 62, y: -48)
-        }
-        .frame(width: 200, height: 160)
+    private static func motiv(_ name: String) -> some View {
+        Image(vereinsbild: name).resizable().scaledToFit().frame(width: 232).accessibilityHidden(true)
     }
 
-    /// Grauer Brief im rosa Kreis, rechts oben eine rote Uhr.
-    static var abgelaufen: some View {
-        ZStack {
-            Circle().fill(Farbe.red.opacity(0.1)).frame(width: 144, height: 144)
-            Image(systemName: "envelope")
-                .font(.system(size: 76, weight: .ultraLight))
-                .foregroundStyle(Farbe.line2)
-            Image(systemName: "clock")
-                .font(.system(size: 30, weight: .medium))
-                .foregroundStyle(Farbe.red)
-                .background(Circle().fill(Farbe.bg).frame(width: 44, height: 44))
-                .offset(x: 50, y: -42)
-        }
-        .frame(width: 200, height: 160)
-    }
-
-    /// Person im grauen Kreis, unten rechts ein rotes X.
-    static var keinZugang: some View {
-        ZStack {
-            Circle().fill(Farbe.chip).frame(width: 144, height: 144)
-            Image(systemName: "person")
-                .font(.system(size: 70, weight: .ultraLight))
-                .foregroundStyle(Farbe.line2)
-            Image(systemName: "xmark")
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(Farbe.red, in: Circle())
-                .offset(x: 46, y: 40)
-        }
-        .frame(width: 200, height: 160)
-    }
+    static var postfach: some View { motiv("tcm_postfach") }
+    static var abgelaufen: some View { motiv("tcm_abgelaufen") }
+    static var keinZugang: some View { motiv("tcm_tor") }
 
     /// Blauer Haken im hellblauen Kreis, rundherum Konfetti und ein Tennisball.
     static var freigeschaltet: some View {
@@ -414,13 +363,7 @@ enum MittelBild {
         .frame(width: 220, height: 170)
     }
 
-    private static var ball: some View {
-        Image(systemName: "tennisball")
-            .font(.system(size: 18, weight: .semibold))
-            .foregroundStyle(Farbe.onGold)
-            .frame(width: 34, height: 34)
-            .background(Farbe.gold, in: Circle())
-    }
+    private static var ball: some View { LogoBall().frame(width: 34, height: 34) }
 
     private static func konfetti(_ symbol: String, _ farbe: Color) -> some View {
         Image(systemName: symbol).font(.system(size: 16, weight: .bold)).foregroundStyle(farbe)

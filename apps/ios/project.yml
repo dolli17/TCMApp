@@ -47,6 +47,8 @@ targets:
       # Erzeugt aus packages/ui/src/tokens.ts (pnpm --filter @tcm/ui build:native) - eingebunden, nicht kopiert
       - path: ../../packages/ui/generated/Tokens.swift
         group: TCMuckensturm/Theme
+      - path: ../../packages/ui/generated/res/drawable-nodpi
+        buildPhase: resources
       # Schnappschuss, Zeitplan und Ansichten der Widgets - gehoeren auch zur Erweiterung
       - path: TCMWidgets/Gemeinsam
     dependencies:

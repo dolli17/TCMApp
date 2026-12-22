@@ -96,7 +96,7 @@ export function SchluesselKarte({
           {mitPfand && (
             <div className="formraster">
               <label className="schalter">
-                <input type="checkbox" checked={vorApp} onChange={(e) => setVorApp(e.target.checked)} />
+                <input type="checkbox" checked={vorApp} disabled={laeuft} onChange={(e) => setVorApp(e.target.checked)} />
                 <span>Pfand schon vor der App bezahlt</span>
               </label>
             </div>

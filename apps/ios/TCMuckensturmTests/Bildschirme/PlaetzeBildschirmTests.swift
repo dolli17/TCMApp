@@ -235,12 +235,38 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         await blatt("plaetze-aktion-fehler", m, try XCTUnwrap(m.fenster), erwartet: ["Diese Buchung gibt es nicht."], schemata: [.hell])
     }
 
-    // MARK: - Blatt waehrend des Hakens geschlossen
+    // MARK: - Blatt waehrend der Buchung geschlossen
 
-    /// Wischt das Mitglied das Blatt weg, solange der Knopf "Gebucht" zeigt, darf
-    /// die Bestaetigung nicht im naechsten Buchungsblatt auftauchen.
+    /// Der Tipp gilt schon, waehrend die frisch gebuchte Stunde noch nachlaedt.
+    func testMitspielerDirektNachBuchung() async throws {
+        let a = Attrappe()
+        let m = await modell(a)
+        let b = try belegung(m, "0001")
+        let platz = try XCTUnwrap(m.platz(b.platzId))
+        let minute = Zeit.minutesOf(b.beginn)
+        let plan = try XCTUnwrap(Beispiel.text("tagesplan")).replacingOccurrences(of: Beispiel.tag(0), with: m.datum)
+        m.belegung = []
+        m.buchenAuf(platz, minute: minute)
+        a.setze("tagesplan", .spaeter(plan, nach: 0.5))
+        let lauf = Task {
+            await m.buchen(courtId: platz.id, tag: m.datum, start: minute, typ: "einzel", mitglieder: [], gaeste: [], sucht: true,
+                           bestaetigung: Gebucht(titel: "Platz 1 ist gebucht", zeile: "Morgen", art: nil, frei: true))
+        }
+        let sichtbar = await warte { m.gebucht != nil }
+        XCTAssertTrue(sichtbar)
+        m.gebuchtOeffnen()
+        XCTAssertNotNil(m.gebucht)
+        await lauf.value
+        XCTAssertNil(m.gebucht)
+        guard case let .verwalten(karte, _, _) = m.fenster else { return XCTFail("Die Buchung wurde nicht geöffnet") }
+        XCTAssertEqual(karte.belegungId, b.belegungId)
+    }
+
+    /// Eine spaete Antwort darf die naechste Buchung nicht ueberdecken.
     func testBuchungsbestaetigungNachWegwischenNichtImNaechstenBlatt() async throws {
-        let m = await modell(Attrappe())
+        let a = Attrappe()
+        a.setze("buchung_anlegen", .spaeter("null", nach: 0.5))
+        let m = await modell(a)
         let platz = m.plaetze[4]
         m.buchenAuf(platz, minute: 10 * 60)
         let bestaetigung = Gebucht(titel: "Platz 5 ist gebucht", zeile: "Morgen · 10:00 – 11:00", art: nil, frei: false)
@@ -248,12 +274,11 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
             await m.buchen(courtId: platz.id, tag: m.datum, start: 10 * 60, typ: "einzel", mitglieder: [], gaeste: [], sucht: false,
                            bestaetigung: bestaetigung)
         }
-        let gruen = await warte { m.erledigt != nil }
-        XCTAssertTrue(gruen, "Der Knopf zeigt „Gebucht“ nicht")
+        let unterwegs = await warte { a.letzte("buchung_anlegen") != nil }
+        XCTAssertTrue(unterwegs)
         m.schliesseFenster()
-        await lauf.value
-        XCTAssertNil(m.gebucht, "Die Bestaetigung bleibt nach dem Wegwischen stehen")
         m.buchenAuf(m.plaetze[2], minute: 11 * 60)
+        await lauf.value
         XCTAssertNil(m.gebucht, "Das naechste Buchungsblatt zeigt die alte Bestaetigung")
         XCTAssertEqual(m.meldung?.ok, true, "Die Buchung ist trotzdem angelegt und wird gemeldet")
     }

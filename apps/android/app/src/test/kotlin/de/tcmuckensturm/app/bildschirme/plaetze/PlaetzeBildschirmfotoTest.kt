@@ -111,6 +111,12 @@ class PlaetzeBildschirmfotoTest {
     @Test
     fun rasterTelefon() = modell().let { m -> foto("plaetze-raster-telefon", dunkel = false) { Plan(m) } }
 
+    @Test
+    fun gebucht() = modell().let { m ->
+        m.meldung = Hinweis(true, "Platz gebucht.", buchung = Buchungsinfo("Platz 1 ist gebucht", "Donnerstag, 29.10. · 16:00 – 17:00"))
+        foto("plaetze-gebucht", dunkel = false) { Plan(m) }
+    }
+
     /** Schrift 200 %: Kopf, Tagesleiste und Legende ohne abgeschnittene Texte. */
     @Test
     @Config(qualifiers = "w412dp-h1600dp-xxhdpi", fontScale = 2f)

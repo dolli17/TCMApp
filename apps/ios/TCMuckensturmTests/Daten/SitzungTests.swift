@@ -156,6 +156,7 @@ final class SitzungTests: XCTestCase {
         XCTAssertNil(fehler)
         let da = await warte { s.ziel == .tabs }
         XCTAssertTrue(da, "Ziel: \(s.ziel)")
+        XCTAssertFalse(s.anmeldungLaeuft)
         let anfrage = try XCTUnwrap(a.anfragen.first { $0.pfad == "/auth/v1/token" })
         XCTAssertEqual(anfrage.abfrage, "grant_type=password")
         XCTAssertEqual(anfrage.text("email"), "noah@example.org")
@@ -170,6 +171,7 @@ final class SitzungTests: XCTestCase {
         a.setze("/auth/v1/token", .authFehler("invalid_credentials", "Invalid login credentials", status: 400))
         var fehler = await s.anmelden(email: "noah@example.org", passwort: "falsch")
         XCTAssertEqual(fehler, Anmeldefehler.anmeldedatenFalsch)
+        XCTAssertFalse(s.anmeldungLaeuft)
         a.setze("/auth/v1/token", .netzfehler(.notConnectedToInternet))
         fehler = await s.anmelden(email: "noah@example.org", passwort: "geheim123")
         XCTAssertEqual(fehler, Anmeldefehler.stoerungText(AuthFehlerForm.aus(URLError(.notConnectedToInternet))))

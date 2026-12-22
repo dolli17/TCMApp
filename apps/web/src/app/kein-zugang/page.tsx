@@ -20,7 +20,7 @@ export default async function KeinZugangSeite({
   const g = zugangsGrund(grund);
 
   return (
-    <AnmeldeBuehne karte titel={KEIN_ZUGANG_TITEL} unterzeile={keinZugangText(g)}>
+    <AnmeldeBuehne karte bild="tor" titel={KEIN_ZUGANG_TITEL} unterzeile={keinZugangText(g)}>
       <div className="kein-zugang anmelde-knoepfe">
         <p>{KEIN_ZUGANG_KONTAKT} Du bist abgemeldet.</p>
         <Link className="knopf haupt gross block" href="/impressum#kontakt">

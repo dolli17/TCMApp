@@ -10,22 +10,6 @@ enum Bewegung {
     static let feder = Animation.spring(response: 0.38, dampingFraction: 0.62)
     /// Zahlen und Aufklappen.
     static let weich = Animation.smooth(duration: 0.35)
-
-    /// Kubische Bezierkurve wie `cubic-bezier(x1, y1, x2, y2)` in CSS: Fortschritt 0...1 auf 0...1.
-    static func kurve(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double, _ x: Double) -> Double {
-        guard x > 0 else { return 0 }
-        guard x < 1 else { return 1 }
-        func b(_ t: Double, _ p1: Double, _ p2: Double) -> Double {
-            let u = 1 - t
-            return 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t
-        }
-        var lo = 0.0, hi = 1.0, t = x
-        for _ in 0..<24 {
-            t = (lo + hi) / 2
-            if b(t, x1, x2) < x { lo = t } else { hi = t }
-        }
-        return b(t, y1, y2)
-    }
 }
 
 // MARK: - Knopf wird zur Bestaetigung
@@ -169,68 +153,58 @@ struct LaeuftPunkt: View {
 
 // MARK: - Logo-Ebenen
 
-/**
- * Das Vereinslogo in Ebenen (Ressourcen: LogoOhneBall, LogoRumpf),
- * alle 630 x 270 wie "Logo". Im Dunkeln weiss wie das dunkle "Logo".
- */
-struct LogoEbene: View {
-    let name: String
-    @Environment(\.colorScheme) private var schema
-
-    var body: some View {
-        if schema == .dark {
-            Image(name).resizable().renderingMode(.template).foregroundStyle(.white)
-        } else {
-            Image(name).resizable()
-        }
+extension Image {
+    /// Gemeinsame PNGs aus packages/ui, als einzelne Ressourcen im App-Bundle.
+    init(vereinsbild name: String) {
+        self.init(uiImage: UIImage(named: "\(name).png", in: .main, compatibleWith: nil) ?? UIImage())
     }
 }
 
-/// Der gelbe Ball aus dem Logo, mit Naht.
 struct LogoBall: View {
     var body: some View {
-        ZStack {
-            Circle().fill(Color(red: 0.973, green: 0.722, blue: 0))
-            Path { p in
-                p.move(to: CGPoint(x: 3, y: 19))
-                p.addQuadCurve(to: CGPoint(x: 33, y: 33), control: CGPoint(x: 23, y: 15))
-                p.addQuadCurve(to: CGPoint(x: 51, y: 53), control: CGPoint(x: 43, y: 51))
-            }
-            .stroke(.white, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-            .frame(width: 54, height: 54)
-            .scaleEffect(1)
-        }
-        .frame(width: 54, height: 54)
+        Image(vereinsbild: "tcm_ball").resizable().scaledToFit()
     }
 }
 
-// MARK: - App startet
-
-/// Waehrend die App ihre Daten holt: der Ball aus dem Logo hüpft.
-struct LadeLogo: View {
+/// Beim Anmelden springt der Ball einmal. Nur beim Start der App wiederholt er sich.
+struct VereinsLogo: View {
     var breite: CGFloat = 200
+    var anmeldungLaeuft = false
+    var laden = false
+    @Environment(\.colorScheme) private var schema
     @Environment(\.accessibilityReduceMotion) private var ruhig
 
     var body: some View {
         let s = breite / 630
+        let sprung = anmeldungLaeuft && !ruhig
+        let wiederholen = laden && !ruhig
         ZStack(alignment: .topLeading) {
-            LogoEbene(name: "LogoOhneBall")
+            Image(vereinsbild: "tcm_zeichen").resizable()
+                .renderingMode(schema == .dark ? .template : .original)
+                .foregroundStyle(.white)
             LogoBall()
-                .scaleEffect(s)
                 .frame(width: 54 * s, height: 54 * s)
-                .keyframeAnimator(initialValue: 0.0, repeating: !ruhig) { c, y in
-                    c.offset(y: y)
+                .keyframeAnimator(initialValue: CGFloat.zero, trigger: sprung) { c, y in
+                    c.offset(y: sprung ? y * s : 0)
+                } keyframes: { _ in
+                    CubicKeyframe(-74, duration: 0.132)
+                    CubicKeyframe(0, duration: 0.133)
+                    CubicKeyframe(-10, duration: 0.05)
+                    CubicKeyframe(0, duration: 0.051)
+                }
+                .keyframeAnimator(initialValue: CGFloat.zero, repeating: wiederholen) { c, y in
+                    c.offset(y: wiederholen ? y * s : 0)
                 } keyframes: { _ in
                     CubicKeyframe(0, duration: 0.15)
-                    CubicKeyframe(-46 * s, duration: 0.32)
+                    CubicKeyframe(-46, duration: 0.32)
                     CubicKeyframe(0, duration: 0.32)
                     CubicKeyframe(0, duration: 0.25)
                 }
-                .offset(x: (592 - 27) * s, y: (207 - 27) * s)
+                .offset(x: 565 * s, y: 180 * s)
         }
         .frame(width: breite, height: breite * 270 / 630)
         .accessibilityElement()
-        .accessibilityLabel("TC Muckensturm wird geladen")
+        .accessibilityLabel(laden ? "TC Muckensturm wird geladen" : "TC Muckensturm")
     }
 }
 
@@ -320,7 +294,6 @@ struct TennisballKreisel: View {
 
     var body: some View {
         LogoBall()
-            .scaleEffect(26.0 / 54)
             .frame(width: 26, height: 26)
             .rotationEffect(.degrees(dreht ? 360 : 0))
             .animation(ruhig ? nil : .linear(duration: 0.8).repeatForever(autoreverses: false), value: dreht)

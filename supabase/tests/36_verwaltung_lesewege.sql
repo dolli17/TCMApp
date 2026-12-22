@@ -202,7 +202,7 @@ end; $f$;
 /** Die Zahlung war ein Irrtum: Dann gibt es nichts zurückzuzahlen. */
 create or replace function tests.test_pfand_zahlung_zurueckgenommen()
 returns setof text language plpgsql as $f$
-declare v record; a record; v_m uuid; v_f uuid;
+declare v record; a record; v_m uuid; v_f uuid; v_neu uuid;
 begin
   select * into v from tests.person('Vorstand', 'vorstand') limit 1;
   select * into a from tests.person('Anna') limit 1;
@@ -220,28 +220,10 @@ begin
   return next throws_ok(format($$ select public.pfand_erledigen(%L) $$, v_m), '23514', null, 'und nichts abzuhaken');
   perform set_config('role', 'postgres', true);
 
-  return next is(tests.schluessel(v.auth_id, v_m, true), v_f, 'Erneut ausgegeben: Die offene Forderung gilt weiter');
-  perform tests.schluessel(v.auth_id, v_m, false);
-  return next is((select storniert_am is not null from public.forderungen where id = v_f), true,
-    'und fällt mit der Rückgabe weg');
-end; $f$;
-
-/** Ist die offene Forderung danach auch storniert, braucht der nächste Schlüssel ein neues Pfand. */
-create or replace function tests.test_pfand_nach_storno_neu()
-returns setof text language plpgsql as $f$
-declare v record; a record; v_m uuid; v_f uuid;
-begin
-  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
-  select * into a from tests.person('Anna') limit 1;
-  v_m := tests.mitgliedschaft(a.person_id);
-  v_f := tests.schluessel(v.auth_id, v_m, true);
-  perform tests.bezahlen(v_f);
-  perform tests.schluessel(v.auth_id, v_m, false);
-  perform tests.act_as(v.auth_id);
-  perform public.zahlung_zuruecknehmen(v_f, 'Falsche Person');
-  perform public.forderung_stornieren(v_f, 'Erledigt');
-  perform set_config('role', 'postgres', true);
-  return next isnt(tests.schluessel(v.auth_id, v_m, true), null, 'Es entsteht eine neue Pfandforderung');
+  return next is(private.forderung_stand(v_f), 'storniert', 'Ohne Schlüssel gilt auch die Forderung nicht mehr');
+  v_neu := tests.schluessel(v.auth_id, v_m, true);
+  return next is(array[(v_neu <> v_f)::text, private.forderung_stand(v_neu)], array['true', 'offen'],
+    'Der nächste Schlüssel braucht ein neues Pfand');
 end; $f$;
 
 /** Ausgezahltes Pfand zählt beim nächsten Schlüssel nicht noch einmal. */
@@ -314,6 +296,24 @@ begin
 
   perform tests.pfand_eingezogen(v_e);
   return next is(tests.pfand_hinweis(v.auth_id, v_m), 'zurueckzahlen 5000 zurück', 'Eingezogen: Jetzt steht der Hinweis');
+end; $f$;
+
+/** Weist die Bank den Einzug ab, nachdem der Schlüssel zurück ist, geht das Pfand nicht in den nächsten. */
+create or replace function tests.test_pfand_ohne_schluessel_nicht_einziehen()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_m uuid; v_e uuid; v_f uuid;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Anna') limit 1;
+  v_m := tests.mitgliedschaft(a.person_id);
+  v_e := tests.pfand_im_einzug(v.auth_id, a.person_id, v_m);
+  v_f := private.pfand_forderung(v_m);
+  perform tests.schluessel(v.auth_id, v_m, false);
+  perform private.lastschrift_schalten(l.id, 'verworfen') from public.lastschriften l where l.einzug_id = v_e;
+  return next is(array[private.forderung_stand(v_f), private.forderung_einziehbar(v_f)::text], array['offen', 'false'],
+    'Wieder offen, aber nicht mehr einziehbar');
+  perform tests.schluessel(v.auth_id, v_m, true);
+  return next is(private.forderung_einziehbar(v_f), true, 'Mit neuem Schlüssel gilt es wieder');
 end; $f$;
 
 /** Abgehakt wird nur, was der Bildschirm verlangt hat. */

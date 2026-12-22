@@ -50,7 +50,7 @@ export default function PasswortVergessenSeite() {
   }
 
   return (
-    <AnmeldeBuehne karte titel="Passwort vergessen" unterzeile="Du bekommst einen Link zum Zurücksetzen per E-Mail.">
+    <AnmeldeBuehne karte bild={abgeschickt ? "postfach" : undefined} titel="Passwort vergessen" unterzeile="Du bekommst einen Link zum Zurücksetzen per E-Mail.">
       {abgeschickt ? (
         <>
           <div className="anmelde-gruppe">

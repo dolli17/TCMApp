@@ -30,7 +30,8 @@ const stand = (f: Fassung) => `Fassung ${f.fassung} · gültig ab ${isoDateLabel
  */
 export function RechtstextePflege({ fassungen }: { fassungen: Fassung[] }) {
   const [blatt, setBlatt] = useState<Blatt | null>(null);
-  const zu = () => setBlatt(null);
+  // Nur das eigene Blatt: Eine späte Antwort schlösse sonst ein inzwischen geöffnetes.
+  const zu = () => setBlatt((b) => (b === blatt ? null : b));
 
   return (
     <>

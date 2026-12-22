@@ -147,8 +147,12 @@ test.describe("Bewegung und Rückmeldung", () => {
 
     await expect(fenster.getByRole("heading", { name: "Platz 8 ist gebucht" })).toBeFocused({ timeout: 15_000 });
     await expect(fenster.locator(".gebucht-zeile")).toContainText("13:00 – 14:00");
+    await expect(fenster.getByRole("heading", { name: "Platz 8 ist gebucht" })).toHaveAccessibleDescription(/13:00 – 14:00/);
     await expect(fenster.locator(".gebucht-art")).toContainText("ist noch frei");
     await expect(fenster.locator(".gebucht-haken path")).toHaveCSS("stroke-dashoffset", "0px");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(fenster.locator(".gebucht-ball")).toBeVisible();
+    await expect(fenster.locator(".gebucht-ball")).toHaveCSS("animation-name", "none");
     // Kein Toast: die Bestätigung steht im Blatt
     await expect(page.locator(".toast-ort .hinweis")).toHaveCount(0);
 

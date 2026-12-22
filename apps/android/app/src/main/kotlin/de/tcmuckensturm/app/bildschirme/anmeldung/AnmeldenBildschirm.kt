@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -40,7 +41,7 @@ fun AnmeldenBildschirm() {
     val email = rememberTextFieldState()
     val passwort = rememberTextFieldState()
     var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    var laeuft by rememberSaveable { mutableStateOf(false) }
+    var laeuft by remember { mutableStateOf(false) }
     var vergessenOffen by rememberSaveable { mutableStateOf(false) }
 
     if (vergessenOffen) {
@@ -62,7 +63,7 @@ fun AnmeldenBildschirm() {
                 laeuft = true
                 scope.launch {
                     fehler = sitzung.anmelden(email.text.toString(), passwort.text.toString())
-                    laeuft = false
+                    if (fehler != null) laeuft = false
                 }
             }
         },
@@ -81,7 +82,11 @@ fun AnmeldenInhalt(
     beimVergessen: () -> Unit,
     beimAnmelden: () -> Unit,
 ) {
-    AnmeldeSeite(titel = "Willkommen zurück auf dem Platz.", unterzeile = "Melde dich mit deiner Vereins-E-Mail an.") {
+    AnmeldeSeite(
+        titel = "Willkommen zurück auf dem Platz.",
+        unterzeile = "Melde dich mit deiner Vereins-E-Mail an.",
+        anmeldungLaeuft = laeuft,
+    ) {
         AnmeldeFeld(
             beschriftung = "E-Mail",
             zustand = email,
