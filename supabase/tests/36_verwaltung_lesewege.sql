@@ -48,8 +48,13 @@ begin
     'Die neue Fassung steht vor der alten, ist aktiv und änderbar');
   return next lives_ok(format($$ select public.rechtstext_aendern(%L, 'Testsatzung', 'Ohne Tippfehler') $$, v_id),
     'Solange niemand zugestimmt hat, geht Ändern');
-  return next is((select text_md from public.rechtstexte_uebersicht() where id = v_id), 'Ohne Tippfehler',
-    'Die Übersicht liefert den geänderten Text');
+  return next is((select array[text_md, fassung::text] from public.rechtstexte_uebersicht() where id = v_id),
+    array['Ohne Tippfehler', '3'], 'Der berichtigte Text bekommt eine neue Nummer');
+  perform public.rechtstext_aendern(v_id, 'Testsatzung', 'Ohne Tippfehler');
+  return next is((select fassung from public.rechtstexte_uebersicht() where id = v_id), 3, 'Ohne Änderung bleibt die Nummer');
+  perform public.rechtstext_anlegen('t_satzung', 'Testsatzung', 'Vierte Fassung');
+  return next throws_ok(format($$ select public.rechtstext_aendern(%L, 'Testsatzung', 'Zu spät') $$, v_id), '23514',
+    'Diese Fassung gilt nicht mehr. Bearbeiten lässt sich nur die geltende.', 'Eine abgelöste Fassung bleibt, wie sie war');
   perform set_config('role', 'postgres', true);
 end; $f$;
 
@@ -207,6 +212,9 @@ begin
   perform public.zahlung_zuruecknehmen(v_f, 'Falsche Person');
   perform set_config('role', 'postgres', true);
   return next is(tests.pfand_hinweis(v.auth_id, v_m), null, 'Zahlung zurückgenommen: nichts auszuzahlen, kein Hinweis');
+  perform tests.act_as(v.auth_id);
+  return next throws_ok(format($$ select public.pfand_erledigen(%L) $$, v_m), '23514', null, 'und nichts abzuhaken');
+  perform set_config('role', 'postgres', true);
 
   return next is(tests.schluessel(v.auth_id, v_m, true), v_f, 'Erneut ausgegeben: Die offene Forderung gilt weiter');
   perform tests.schluessel(v.auth_id, v_m, false);
@@ -248,13 +256,85 @@ begin
   perform set_config('role', 'postgres', true);
   return next is(tests.akte_mitgliedschaft(v.auth_id, a.person_id) -> 'pfand_stand', 'null'::jsonb,
     'Ausgezahltes Pfand steht nicht mehr in der Akte');
+  perform tests.act_as(v.auth_id);
+  return next is(public.forderung_akte(v_alt) -> 'zahlung_zuruecknehmbar', 'false'::jsonb, 'Seine Zahlung lässt sich nicht zurücknehmen');
+  return next throws_ok(format($$ select public.zahlung_zuruecknehmen(%L, 'Irrtum') $$, v_alt), '23514',
+    'Dieses Pfand ist schon zurückgezahlt. Die Zahlung bleibt stehen.', 'auch nicht an der Oberfläche vorbei');
+  perform set_config('role', 'postgres', true);
 
   v_neu := tests.schluessel(v.auth_id, v_m, true);
-  return next isnt(v_neu, v_alt, 'Der nächste Schlüssel bekommt ein neues Pfand');
+  return next is(array[(v_neu <> v_alt)::text, private.forderung_stand(v_neu)], array['true', 'offen'],
+    'Der nächste Schlüssel bekommt ein neues, offenes Pfand');
   update public.mitgliedschaften set ende = private.heute() - 1 where id = v_m;
   perform private.austritte_lauf();
   return next is(tests.pfand_hinweis(v.auth_id, v_m), 'zurueckfordern 0 draußen',
     'Austritt mit unbezahltem zweiten Pfand: nur den Schlüssel zurückfordern');
+end; $f$;
+
+/** Pfand im Einzug: Forderung über einen Einzug bis zur Bank bringen. */
+create or replace function tests.pfand_im_einzug(p_auth uuid, p_person uuid, p_mitgliedschaft uuid)
+returns uuid language plpgsql as $f$
+declare v_e uuid;
+begin
+  perform tests.mandat(p_person, 1, private.heute() - 30);
+  perform tests.schluessel(p_auth, p_mitgliedschaft, true);
+  v_e := tests.einzug();
+  perform tests.einreichen(v_e);
+  return v_e;
+end; $f$;
+
+/** Und der Einzug kommt an (tests.eingezogen reicht selbst ein, hier ist das schon geschehen). */
+create or replace function tests.pfand_eingezogen(p_einzug uuid)
+returns void language plpgsql as $f$
+begin
+  perform tests.zurueckdatieren(p_einzug);
+  perform private.lastschrift_schalten(l.id, 'eingezogen') from public.lastschriften l where l.einzug_id = p_einzug;
+end; $f$;
+
+/** Schlüssel zurück, während das Pfand eingezogen wird: kein zweites Pfand, und das bezahlte gibt es zurück. */
+create or replace function tests.test_pfand_rueckgabe_im_einzug()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_m uuid; v_e uuid; v_f uuid;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Anna') limit 1;
+  v_m := tests.mitgliedschaft(a.person_id);
+  v_e := tests.pfand_im_einzug(v.auth_id, a.person_id, v_m);
+  v_f := private.pfand_forderung(v_m);
+
+  perform tests.schluessel(v.auth_id, v_m, false);
+  return next is(private.forderung_stand(v_f), 'im_einzug', 'Die Forderung bleibt bei der Bank');
+  return next is(tests.pfand_hinweis(v.auth_id, v_m), null, 'Noch ist nichts auszuzahlen');
+  return next is(tests.schluessel(v.auth_id, v_m, true), v_f, 'Ein neuer Schlüssel braucht kein zweites Pfand');
+  perform tests.schluessel(v.auth_id, v_m, false);
+
+  perform tests.pfand_eingezogen(v_e);
+  return next is(tests.pfand_hinweis(v.auth_id, v_m), 'zurueckzahlen 5000 zurück', 'Eingezogen: Jetzt steht der Hinweis');
+end; $f$;
+
+/** Abgehakt wird nur, was der Bildschirm verlangt hat. */
+create or replace function tests.test_pfand_erledigen_nur_das_gezeigte()
+returns setof text language plpgsql as $f$
+declare v record; a record; v_ma uuid; v_e uuid;
+begin
+  select * into v from tests.person('Vorstand', 'vorstand') limit 1;
+  select * into a from tests.person('Anna') limit 1;
+  v_ma := tests.mitgliedschaft(a.person_id);
+  v_e := tests.pfand_im_einzug(v.auth_id, a.person_id, v_ma);
+  update public.mitgliedschaften set ende = private.heute() - 1 where id = v_ma;
+  perform private.austritte_lauf();
+  return next is(tests.pfand_hinweis(v.auth_id, v_ma), 'zurueckfordern 0 draußen', 'Austritt im Einzug: Schlüssel zurückfordern');
+
+  perform tests.act_as(v.auth_id);
+  return next throws_ok(format($$ select public.pfand_erledigen(%L, 'zurueckzahlen') $$, v_ma), '23514',
+    'Der Hinweis zum Pfand hat sich inzwischen geändert. Bitte sieh ihn dir noch einmal an.', 'Ein anderer Hinweis als gezeigt');
+  perform public.pfand_erledigen(v_ma, 'zurueckfordern');
+  perform set_config('role', 'postgres', true);
+  return next is((select schluessel from public.mitgliedschaften where id = v_ma), false, 'Der Schlüssel ist zurück');
+  return next is(tests.pfand_hinweis(v.auth_id, v_ma), null, 'und bis zum Einzug ist nichts zu tun');
+
+  perform tests.pfand_eingezogen(v_e);
+  return next is(tests.pfand_hinweis(v.auth_id, v_ma), 'zurueckzahlen 5000 zurück', 'Eingezogen: Das Pfand ist noch auszuzahlen');
 end; $f$;
 
 /** Ein erlassenes Pfand hat niemand bezahlt. */

@@ -193,9 +193,11 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
 
   test("den Anteil im Eintrittsjahr setzen und wieder entfernen", async ({ page }) => {
     // „Trainer“ hat im Seed keine Staffel.
+    const beschreibung = sqlWert("select coalesce(quote_literal(beschreibung), 'null') from public.beitragsarten where code = 'trainer'", "Beschreibung merken");
     const leeren = () => sqlLokal(
-      "delete from public.beitragsstaffeln s using public.beitragsarten a where a.id = s.beitragsart_id and a.code = 'trainer';",
-      "Staffel leeren",
+      `delete from public.beitragsstaffeln s using public.beitragsarten a where a.id = s.beitragsart_id and a.code = 'trainer';
+       update public.beitragsarten set beschreibung = ${beschreibung} where code = 'trainer';`,
+      "Staffel und Beschreibung wie im Seed",
     );
     leeren();
     try {
@@ -213,16 +215,19 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
       await expect(erfolgIn(page)).toHaveText("Anteil im Eintrittsjahr gespeichert.");
       await expect(zeile).toContainText("Eintritt Juli bis Dezember: 50 %");
 
-      // Eine entfernte Zeile ist eine Eingabe: Escape fragt nach, und ein
-      // gespeicherter Preis nimmt sie nicht mit.
+      // Eine entfernte Zeile ist eine Eingabe: Escape fragt nach, und eine
+      // gespeicherte Beschreibung nimmt sie nicht mit. Die Meldung steht im Blatt.
       await zeile.getByRole("button").click();
       await staffel.getByRole("button", { name: "Zeile 1 entfernen" }).click();
       await page.keyboard.press("Escape");
       await rueckfrage(page, "Eingaben verwerfen?").getByRole("button", { name: "Weiter bearbeiten" }).click();
+      await blatt(page).getByLabel("Beschreibung").fill("ZZTest Beschreibung");
       await blatt(page).getByRole("button", { name: "Änderungen speichern" }).click();
-      await expect(erfolgIn(page).last()).toBeVisible();
+      await expect(blatt(page).getByRole("status")).toHaveText("Beitragsart gespeichert.");
       await expect(staffel.getByRole("group", { name: "Zeile 1" })).toHaveCount(0);
+      // Die Beschreibung ist gespeichert, offen ist nichts mehr: Das Blatt schließt.
       await staffel.getByRole("button", { name: "Anteil speichern" }).click();
+      await expect(blatt(page)).toHaveCount(0);
       await expect(zeile).not.toContainText("Eintritt Juli");
     } finally {
       leeren();
@@ -255,7 +260,8 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
       await blatt(page).getByRole("button", { name: "Veröffentlichen" }).click();
       await frage.getByRole("button", { name: "Veröffentlichen" }).click();
       await expect(erfolgIn(page)).toHaveText("Die neue Fassung gilt jetzt.");
-      const gilt = ordnung.getByRole("listitem").filter({ hasText: "gilt" }).filter({ hasText: "Fassung 2" });
+      const gilt = ordnung.getByRole("listitem").filter({ hasText: "gilt" });
+      await expect(gilt).toContainText("Fassung 2");
       await expect(gilt).toContainText("Niemand hat zugestimmt");
       await expect(ordnung.getByRole("listitem").filter({ hasText: "Fassung 1" })).toContainText("früher");
 
@@ -263,6 +269,8 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
       await blatt(page).getByLabel("Titel").fill("Beitragsordnung ZZTest");
       await blatt(page).getByRole("button", { name: "Speichern" }).click();
       await expect(erfolgIn(page)).toHaveText("Text gespeichert.");
+      // Wer Fassung 2 noch vor sich hat, soll nicht dem geänderten Text zustimmen.
+      await expect(gilt).toContainText("Fassung 3");
       await gilt.getByRole("button").click();
       await expect(blatt(page).getByRole("heading", { name: marke })).toBeVisible();
       await expect(blatt(page).locator("article li")).toHaveCount(2);

@@ -159,7 +159,7 @@ Seit TCM-134, nur mit vollen Rechten (`ich.volle_rechte`); der Platzwart bekommt
 | `person_akte` | `p_person_id` | Json, Leser `personAkteLesen (antrag.ts)` | – | Je Mitgliedschaft `partner` und `pfand_stand`, oben `pfand_cent`. |
 | `person_finanzen` | `p_person` | Json, Leser `personFinanzenLesen (admin.ts)` | – |  |
 | `personen_uebersicht` | `p_filter?`, `p_limit?`, `p_suche?` | Liste `{beginn, email, ende, geburtsdatum, gesperrt, hat_zugang, id, nachname, nummer, rollen, stand, volle_rechte, vorname}` | – | Suche und Partnerwahl mit `p_filter = mitglieder`. |
-| `pfand_erledigen` | `p_mitgliedschaft_id` | – | – | Hakt den offenen Hinweis ab und setzt den Schlüssel auf „nein“, auch nach dem Austritt. |
+| `pfand_erledigen` | `p_mitgliedschaft_id`, `p_art?` | – | – | Hakt den offenen Hinweis ab und setzt den Schlüssel auf „nein“, auch nach dem Austritt. `p_art` ist der gezeigte Hinweis (`hinweis_art` aus `schluesselStand` oder `art` aus `pfand_hinweise`): Verlangt er inzwischen etwas anderes oder gibt es keinen mehr, kommt `23514` mit einer Meldung; dann neu laden. |
 | `pfand_hinweise` | – | Liste `{art, betrag_cent, mitgliedschaft_id, name, nummer, person_id, schluessel, seit}` | – | Text mit `pfandHinweisText` (verwaltung.ts, Golden File). `schluessel`: noch draußen. |
 | `schluessel_setzen` | `p_mitgliedschaft_id`, `p_ohne_forderung?`, `p_schluessel` | – | – | Ausgeben fordert das Pfand (`pfand_cent`); `p_ohne_forderung` heißt: schon vor der App bezahlt. |
 | `zahlung_zuruecknehmen` | `p_forderung`, `p_grund`, `p_zahlung?` | – | – | Grund ist Pflicht, höchstens 500 Zeichen. `p_zahlung` ist `ruecknehmbare_zahlung_id` aus `forderung_akte`: Gibt es inzwischen eine andere Buchung, kommt `23514` mit einer Meldung; dann neu laden. |
@@ -171,7 +171,7 @@ Seit TCM-134, nur mit vollen Rechten.
 | RPC | Parameter | Rückgabe | Auch in | Hinweise |
 |---|---|---|---|---|
 | `beitragsstaffel_setzen` | `p_beitragsart_id`, `p_staffel` | – | – | Ersetzt die ganze Staffel: Liste aus `{monat_von, monat_bis, anteil_prozent}`, leer heißt voller Beitrag. Vorher `staffelFehler` (Golden File). |
-| `rechtstext_aendern` | `p_id`, `p_text_md`, `p_titel` | – | – | Nur bei `aenderbar`; hat jemand zugestimmt, kommt `23514`. |
+| `rechtstext_aendern` | `p_id`, `p_text_md`, `p_titel` | – | – | Nur bei `aenderbar`; hat jemand zugestimmt oder gilt die Fassung nicht mehr, kommt `23514`. Der geänderte Text bekommt die nächste Fassungsnummer, die `id` bleibt. |
 | `rechtstext_anlegen` | `p_code`, `p_gilt_fuer?`, `p_text_md`, `p_titel` | `string` | – | Neue Fassung, gilt sofort. Zustimmen muss ihr, wer das Onboarding noch vor sich hat; wer es abgeschlossen hat, wird nicht neu gefragt. Das Formular sagt das. |
 | `rechtstexte_uebersicht` | – | Liste `{aenderbar, aktiv, angelegt_am, code, fassung, gilt_fuer, gueltig_ab, id, text_md, titel, zustimmungen}` | – | Gruppiert `rechtstextGruppen` (Golden File). |
 

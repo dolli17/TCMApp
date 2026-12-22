@@ -32,6 +32,9 @@ const schluesselStandFaelle: GoldenEingabe[] = [
     name: "zurück, Zahlung danach zurückgenommen",
     input: schluessel({ pfand_stand: "offen", pfand_rueckgabe_am: "2026-12-20" }),
   },
+  { name: "zurück, Pfand noch im Einzug", input: schluessel({ pfand_stand: "im_einzug", pfand_rueckgabe_am: "2026-12-20" }) },
+  { name: "zurück, Pfand war erlassen", input: schluessel({ pfand_stand: "erlassen" }) },
+  { name: "zurück, Pfand vor der App bezahlt", input: schluessel({ pfand_vor_app: true, pfand_rueckgabe_am: "2026-12-20" }) },
   { name: "zurück, Forderung danach storniert", input: schluessel({ pfand_rueckgabe_am: "2026-12-20" }) },
   {
     name: "zurück, Hinweis abgehakt",

@@ -29,7 +29,7 @@ describe("schluesselStand", () => {
 
   it("offener Hinweis nach der Rückgabe: abhaken oder erneut ausgeben, das Pfand gilt weiter", () => {
     expect(schluesselStand(m({ pfand_stand: "bezahlt", pfand_rueckgabe_am: HEUTE }), HEUTE)).toEqual({
-      text: "Kein Schlüssel ausgegeben", hinweis: "Pfand zurückzahlen",
+      text: "Kein Schlüssel ausgegeben", hinweis: "Pfand zurückzahlen", hinweis_art: "zurueckzahlen",
       kein_neues_pfand: "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung.",
       folge: null, aktionen: ["abhaken", "ausgeben"],
     });
@@ -37,7 +37,8 @@ describe("schluesselStand", () => {
 
   it("Zahlung nach der Rückgabe zurückgenommen: nichts auszuzahlen, die Forderung gilt weiter", () => {
     expect(schluesselStand(m({ pfand_stand: "offen", pfand_rueckgabe_am: HEUTE }), HEUTE)).toMatchObject({
-      hinweis: null, kein_neues_pfand: "Die Pfandforderung von zuvor gilt weiter. Es entsteht keine neue.", aktionen: ["ausgeben"],
+      text: "Kein Schlüssel ausgegeben, Pfandforderung noch offen",
+      hinweis: null, hinweis_art: null, kein_neues_pfand: "Die Pfandforderung von zuvor gilt weiter. Es entsteht keine neue.", aktionen: ["ausgeben"],
     });
     // Auch die Forderung ist storniert: Der nächste Schlüssel braucht ein neues Pfand.
     expect(schluesselStand(m({ pfand_rueckgabe_am: HEUTE }), HEUTE)).toMatchObject({ hinweis: null, kein_neues_pfand: null });
@@ -50,9 +51,16 @@ describe("schluesselStand", () => {
     expect(folge({ pfand_vor_app: true })).toBe("Danach steht hier der Hinweis, das Pfand zurückzuzahlen.");
     expect(folge({ pfand_stand: "erlassen" })).toBe("Es gibt kein Pfand zurückzuzahlen.");
     expect(folge({})).toBe("Es gibt kein Pfand zurückzuzahlen.");
-    // Was bei der Bank liegt, bleibt stehen.
-    expect(folge({ pfand_stand: "im_einzug" })).toContain("bleibt als Forderung stehen");
-    expect(folge({ pfand_stand: "angekuendigt" })).toContain("Steht es schon in einer Bankdatei, bleibt es stehen");
+    // Was bei der Bank liegt, bleibt stehen und ist nach dem Einzug zurückzuzahlen.
+    expect(folge({ pfand_stand: "im_einzug" })).toContain("Sobald es bezahlt ist");
+    expect(folge({ pfand_stand: "angekuendigt" })).toContain("Steht es schon in einer Bankdatei");
+  });
+
+  it("ein Pfand der letzten Ausgabe gilt auch ohne Hinweis weiter, ein erlassenes nicht", () => {
+    const neu = (pfand_stand: string) => schluesselStand(m({ pfand_stand }), HEUTE).kein_neues_pfand;
+    expect(neu("im_einzug")).toBe("Die Pfandforderung von zuvor gilt weiter. Es entsteht keine neue.");
+    expect(neu("bezahlt")).toContain("liegt noch beim Verein");
+    expect(neu("erlassen")).toBeNull();
   });
 
   it("nach dem Austritt nur abhaken", () => {
@@ -60,11 +68,11 @@ describe("schluesselStand", () => {
     expect(schluesselStand(m({ ...aus, pfand_stand: "bezahlt" }), HEUTE)).toMatchObject({
       hinweis: "Schlüssel zurückfordern und Pfand zurückzahlen", kein_neues_pfand: null, aktionen: ["abhaken"],
     });
-    expect(schluesselStand(m(aus), HEUTE).hinweis).toBe("Schlüssel zurückfordern");
+    expect(schluesselStand(m(aus), HEUTE)).toMatchObject({ hinweis: "Schlüssel zurückfordern", hinweis_art: "zurueckfordern" });
   });
 
   it("abgehakt ist kein Hinweis mehr", () => {
-    const s = schluesselStand(m({ pfand_stand: "bezahlt", pfand_rueckgabe_am: HEUTE, pfand_erledigt_am: HEUTE }), HEUTE);
+    const s = schluesselStand(m({ pfand_rueckgabe_am: HEUTE, pfand_erledigt_am: HEUTE }), HEUTE);
     expect(s).toMatchObject({ hinweis: null, aktionen: ["ausgeben"] });
   });
 });

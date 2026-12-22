@@ -3727,7 +3727,7 @@ export type Database = {
         }[]
       }
       pfand_erledigen: {
-        Args: { p_mitgliedschaft_id: string }
+        Args: { p_art?: string; p_mitgliedschaft_id: string }
         Returns: undefined
       }
       pfand_hinweise: {
