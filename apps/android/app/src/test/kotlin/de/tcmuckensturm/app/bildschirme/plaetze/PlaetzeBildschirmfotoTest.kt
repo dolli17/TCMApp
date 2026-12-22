@@ -115,7 +115,7 @@ class PlaetzeBildschirmfotoTest {
     fun freieZeitenBisInsBlatt() {
         val m = modell()
         compose.setContent { TcmTheme(dunkel = false) { Plan(m) } }
-        compose.onNodeWithText("Nur freie Zeiten").performScrollTo().performClick()
+        compose.onNode(hasContentDescription("Nur freie Zeiten")).performScrollTo().performClick()
         val wahl = compose.onNode(hasContentDescription("Platz 2 um 17:30 wählen"))
         wahl.performScrollTo().performClick()
         compose.waitForIdle()

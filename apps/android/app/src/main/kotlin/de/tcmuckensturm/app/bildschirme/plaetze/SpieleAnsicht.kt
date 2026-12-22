@@ -413,7 +413,7 @@ private fun MitspielenKnopf(laeuft: Boolean, beschreibung: String, aktion: () ->
             .clip(CircleShape)
             .background(if (laeuft) f.blue.copy(alpha = 0.5f) else f.blue)
             .clickable(enabled = !laeuft, role = Role.Button, onClick = aktion)
-            .semantics { contentDescription = beschreibung }
+            .clearAndSetSemantics { contentDescription = beschreibung }
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) {

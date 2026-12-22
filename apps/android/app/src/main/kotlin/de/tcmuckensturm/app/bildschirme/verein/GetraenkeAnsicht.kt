@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.key
@@ -728,8 +729,9 @@ private fun Korbleiste(stueck: Int, sorten: Int, betrag: Int, laeuft: Boolean, e
             .clip(CircleShape)
             .background(f.blue)
             .clickable(enabled = !laeuft, role = Role.Button, onClick = eintragen)
-            .semantics(mergeDescendants = true) {
-                contentDescription = "${VereinLogik.korbZeile(stueck, sorten, betrag)}, noch nicht eingetragen. Eintragen"
+            .clearAndSetSemantics {
+                val stand = if (laeuft) "Wird eingetragen …" else "Noch nicht eingetragen. Jetzt eintragen"
+                contentDescription = "${VereinLogik.korbZeile(stueck, sorten, betrag)}. $stand"
             }
             .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,

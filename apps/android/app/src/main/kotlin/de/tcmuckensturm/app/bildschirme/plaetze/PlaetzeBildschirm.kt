@@ -42,6 +42,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -362,7 +363,7 @@ private fun ZeitenKnopf(text: String, aktiv: Boolean, modifier: Modifier = Modif
             .background(if (aktiv) f.blue else f.surf)
             .border(1.dp, if (aktiv) f.blue else f.line2, CircleShape)
             .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = aktion)
-            .semantics { contentDescription = label; selected = aktiv }
+            .clearAndSetSemantics { contentDescription = label; selected = aktiv }
             .heightIn(min = 44.dp)
             .padding(horizontal = 16.dp, vertical = 11.dp),
         style = Entwurf.subheadline,
@@ -469,7 +470,7 @@ private fun BuchenLeiste(platz: AktiverPlatz, auswahl: Auswahl, dauer: Int, tag:
                 .clip(CircleShape)
                 .background(f.blue)
                 .clickable(role = Role.Button, onClick = aktion)
-                .semantics { contentDescription = "${platz.name ?: ""} um ${Zeit.minutesToTime(auswahl.minute)} Uhr buchen" }
+                .clearAndSetSemantics { contentDescription = "${platz.name ?: ""} um ${Zeit.minutesToTime(auswahl.minute)} Uhr buchen" }
                 .padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center,
         ) {

@@ -1,5 +1,8 @@
 package de.tcmuckensturm.app.bildschirme.verein
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.runtime.Composable
@@ -151,6 +154,10 @@ class VereinBildschirmfotoTest {
         compose.onNodeWithContentDescription("Radler: eins mehr").performClick()
         compose.onNodeWithContentDescription("Bier: eins weniger").performClick()
         compose.onNodeWithContentDescription("2 gewählt, noch nicht eingetragen").assertExists()
+        // TalkBack liest nur die Zusammenfassung, ohne die sichtbaren Einzeltexte zu wiederholen.
+        compose.onNode(hasContentDescription("2 Getränke · 1 Sorte", substring = true))
+            .assert(hasClickAction())
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Text))
         assertEquals(listOf("radler" to 1, "bier" to -1), geaendert)
     }
 

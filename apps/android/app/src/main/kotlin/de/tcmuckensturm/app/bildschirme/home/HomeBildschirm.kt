@@ -675,7 +675,7 @@ private fun SpielZeile(o: OffenesSpiel, eigenes: Boolean, jetzt: Instant, mitspi
                     .clip(Kapsel)
                     .background(f.blueSoft)
                     .clickable(role = Role.Button, onClick = mitspielen)
-                    .semantics { contentDescription = "Mitspielen: ${o.artName ?: ""}, $wann" }
+                    .clearAndSetSemantics { contentDescription = "Mitspielen: ${o.artName ?: ""}, $wann" }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
