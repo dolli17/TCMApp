@@ -89,6 +89,8 @@ export interface SchluesselStand {
   hinweis: string | null;
   /** Das Pfand liegt noch beim Verein: Beim Ausgeben entsteht keine neue Forderung. */
   pfand_liegt_vor: boolean;
+  /** Was beim Zurücknehmen mit dem Pfand geschieht, für die Rückfrage. Ohne Schlüssel null. */
+  folge: string | null;
   /** Was die Datenbank jetzt annimmt, in der Reihenfolge der Knöpfe. */
   aktionen: SchluesselAktion[];
 }
@@ -131,6 +133,10 @@ export function schluesselStand(
     text: m.schluessel ? `Schlüssel ausgegeben, ${pfand}` : "Kein Schlüssel ausgegeben",
     hinweis,
     pfand_liegt_vor: offenerHinweis && !m.schluessel,
+    folge: !m.schluessel ? null
+      : beglichen || m.pfand_vor_app ? "Danach steht hier der Hinweis, das Pfand zurückzuzahlen."
+      : m.pfand_stand !== null ? "Das offene Pfand wird storniert."
+      : "Es gibt kein Pfand zurückzuzahlen.",
     aktionen,
   };
 }

@@ -29,8 +29,17 @@ describe("schluesselStand", () => {
 
   it("offener Hinweis nach der Rückgabe: abhaken oder erneut ausgeben, das Pfand gilt weiter", () => {
     expect(schluesselStand(m({ pfand_stand: "bezahlt", pfand_rueckgabe_am: HEUTE }), HEUTE)).toEqual({
-      text: "Kein Schlüssel ausgegeben", hinweis: "Pfand zurückzahlen", pfand_liegt_vor: true, aktionen: ["abhaken", "ausgeben"],
+      text: "Kein Schlüssel ausgegeben", hinweis: "Pfand zurückzahlen", pfand_liegt_vor: true,
+      folge: null, aktionen: ["abhaken", "ausgeben"],
     });
+  });
+
+  it("Folge des Zurücknehmens fürs Pfand", () => {
+    const folge = (x: Parameters<typeof m>[0]) => schluesselStand(m({ schluessel: true, ...x }), HEUTE).folge;
+    expect(folge({ pfand_stand: "offen" })).toBe("Das offene Pfand wird storniert.");
+    expect(folge({ pfand_stand: "bezahlt" })).toBe("Danach steht hier der Hinweis, das Pfand zurückzuzahlen.");
+    expect(folge({ pfand_vor_app: true })).toBe("Danach steht hier der Hinweis, das Pfand zurückzuzahlen.");
+    expect(folge({})).toBe("Es gibt kein Pfand zurückzuzahlen.");
   });
 
   it("nach dem Austritt nur abhaken", () => {

@@ -16,6 +16,7 @@
       "text": "Kein Schlüssel ausgegeben",
       "hinweis": null,
       "pfand_liegt_vor": false,
+      "folge": null,
       "aktionen": [
         "ausgeben"
       ]
@@ -38,6 +39,7 @@
       "text": "Schlüssel ausgegeben, Pfand noch offen",
       "hinweis": null,
       "pfand_liegt_vor": false,
+      "folge": "Das offene Pfand wird storniert.",
       "aktionen": [
         "zuruecknehmen"
       ]
@@ -60,6 +62,7 @@
       "text": "Schlüssel ausgegeben, Pfand noch offen",
       "hinweis": null,
       "pfand_liegt_vor": false,
+      "folge": "Das offene Pfand wird storniert.",
       "aktionen": [
         "zuruecknehmen"
       ]
@@ -82,6 +85,7 @@
       "text": "Schlüssel ausgegeben, Pfand bezahlt",
       "hinweis": null,
       "pfand_liegt_vor": false,
+      "folge": "Danach steht hier der Hinweis, das Pfand zurückzuzahlen.",
       "aktionen": [
         "zuruecknehmen"
       ]
@@ -104,6 +108,7 @@
       "text": "Schlüssel ausgegeben, Pfand erlassen",
       "hinweis": null,
       "pfand_liegt_vor": false,
+      "folge": "Danach steht hier der Hinweis, das Pfand zurückzuzahlen.",
       "aktionen": [
         "zuruecknehmen"
       ]
@@ -126,6 +131,7 @@
       "text": "Schlüssel ausgegeben, Pfand schon vor der App bezahlt",
       "hinweis": null,
       "pfand_liegt_vor": false,
+      "folge": "Danach steht hier der Hinweis, das Pfand zurückzuzahlen.",
       "aktionen": [
         "zuruecknehmen"
       ]
@@ -148,6 +154,7 @@
       "text": "Schlüssel ausgegeben, ohne Pfand",
       "hinweis": null,
       "pfand_liegt_vor": false,
+      "folge": "Es gibt kein Pfand zurückzuzahlen.",
       "aktionen": [
         "zuruecknehmen"
       ]
@@ -170,6 +177,7 @@
       "text": "Kein Schlüssel ausgegeben",
       "hinweis": "Pfand zurückzahlen",
       "pfand_liegt_vor": true,
+      "folge": null,
       "aktionen": [
         "abhaken",
         "ausgeben"
@@ -193,6 +201,7 @@
       "text": "Kein Schlüssel ausgegeben",
       "hinweis": null,
       "pfand_liegt_vor": false,
+      "folge": null,
       "aktionen": [
         "ausgeben"
       ]
@@ -215,6 +224,7 @@
       "text": "Schlüssel ausgegeben, Pfand bezahlt",
       "hinweis": "Schlüssel zurückfordern und Pfand zurückzahlen",
       "pfand_liegt_vor": false,
+      "folge": "Danach steht hier der Hinweis, das Pfand zurückzuzahlen.",
       "aktionen": [
         "abhaken"
       ]
@@ -237,6 +247,7 @@
       "text": "Schlüssel ausgegeben, ohne Pfand",
       "hinweis": "Schlüssel zurückfordern",
       "pfand_liegt_vor": false,
+      "folge": "Es gibt kein Pfand zurückzuzahlen.",
       "aktionen": [
         "abhaken"
       ]
@@ -259,6 +270,7 @@
       "text": "Kein Schlüssel ausgegeben",
       "hinweis": null,
       "pfand_liegt_vor": false,
+      "folge": null,
       "aktionen": []
     }
   },
@@ -279,6 +291,7 @@
       "text": "Schlüssel ausgegeben, Pfand noch offen",
       "hinweis": null,
       "pfand_liegt_vor": false,
+      "folge": "Das offene Pfand wird storniert.",
       "aktionen": [
         "zuruecknehmen"
       ]
