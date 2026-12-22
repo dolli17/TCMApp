@@ -117,6 +117,19 @@ export function ToastOrt() {
 }
 
 /**
+ * Ob das Blatt noch offen ist, wenn die Antwort kommt. Wer es während des
+ * Speicherns schließt, bekommt eine Ablehnung als Toast statt gar nicht.
+ */
+export function useNochOffen() {
+  const offen = useRef(false);
+  useEffect(() => {
+    offen.current = true;
+    return () => { offen.current = false; };
+  }, []);
+  return offen;
+}
+
+/**
  * Die Rückmeldung eines Formulars: Erfolg kommt unten als Toast, ein Fehler
  * bleibt am Formular stehen, dort, wo man ihn beheben kann.
  *
