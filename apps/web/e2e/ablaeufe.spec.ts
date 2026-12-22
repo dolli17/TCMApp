@@ -863,6 +863,10 @@ test.describe("Plätze und Sperrungen", () => {
       if (vorher === 0) break;
       await blockungen.first().click();
       const fenster = page.locator("dialog.fenster");
+      if (runde === 0) {
+        await expect(fenster.locator(".blatt-art")).toContainText("Platzpflege");
+        await expect(fenster.locator(".vereinsbild img")).toBeVisible();
+      }
       // Bei einer Blockung heißt der Knopf „Sperrung aufheben“ – dort sitzt
       // niemand, dessen Buchung storniert würde.
       await fenster.getByRole("button", { name: "Sperrung aufheben" }).click();

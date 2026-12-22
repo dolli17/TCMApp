@@ -2990,3 +2990,5 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
   font-size: var(--font-size-rolle-nebentext); color: var(--ink-2);
 }
 .nachrichten-markierungen .knopf { min-height: var(--size-zeile); }
+
+.blatt-neu .fenster-inhalt > .vereinsbild { width: 100%; aspect-ratio: 3.5; margin-block: var(--space-m); }

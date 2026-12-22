@@ -1,5 +1,6 @@
 "use client";
 
+import { Vereinsbild } from "@/components/Vereinsbild";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   berlinTime, blockingLabel, bookingActions, bookingTypeInfo, checkPlayers, dayLabel, istEingeschraenkt, lkText,
@@ -913,13 +914,14 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
         {laeuftGerade && (
           <p className="laeuft-marke"><span aria-hidden="true" />Läuft · noch {restMinuten} Min</p>
         )}
-        {!laeuftGerade && (
+        {(!laeuftGerade || nurStorno) && (
           <p className="blatt-art">
             <span aria-hidden="true">{istSerientermin ? <SerienSymbol /> : nurStorno ? <SperrSymbol /> : <BallSymbol />}</span>
             {artText}
           </p>
         )}
         {nurStorno && !istSerientermin && sperre.grund && <p className="blatt-notiz">{sperre.grund}</p>}
+        {nurStorno && !istSerientermin && b.art_schluessel === "platzpflege" && <Vereinsbild motiv="pflege" />}
         {props.darfPlaetze && !b.ist_eigene && !nurStorno && !istSerientermin && (
           <p className="blatt-notiz">Du bearbeitest eine fremde Buchung mit Platzrechten.</p>
         )}

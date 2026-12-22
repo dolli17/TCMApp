@@ -999,6 +999,7 @@ private struct SperrAnsicht: View {
  * speichert). Stornieren fragt per Action Sheet, mit Grund per Alert.
  */
 private struct VerwaltenInhalt: View {
+    @Environment(\.accessibilityReduceMotion) private var ruhig
     @Environment(\.blattSchliessen) private var schliessen
     let modell: PlaetzeModell
     let b: TagesBelegung
@@ -1284,7 +1285,7 @@ private struct VerwaltenInhalt: View {
                                 .frame(width: storniert ? g.size.width : 0, height: 3)
                                 .position(x: (storniert ? g.size.width : 0) / 2, y: g.size.height / 2)
                         }
-                        .animation(.easeOut(duration: 0.35).delay(0.15), value: storniert)
+                        .animation(ruhig ? nil : .easeOut(duration: 0.25), value: storniert)
                         .accessibilityHidden(true)
                     }
                     .accessibilityAddTraits(.isHeader)
@@ -1296,10 +1297,15 @@ private struct VerwaltenInhalt: View {
                 if v.nurStorno && !v.serientermin, let g = Platzplan.blockingLabel(titel: b.titel, artName: b.artName).grund {
                     Text(g).font(.footnote).foregroundStyle(Farbe.muted)
                 }
+                if v.nurStorno && !v.serientermin && b.artSchluessel == "platzpflege" {
+                    Vereinsbild(motiv: .pflege, format: 3.5)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .padding(.top, 8)
+                }
                 if modell.darfPlaetze && !eigen && !v.nurStorno {
                     Text("Du bearbeitest eine fremde Buchung mit Platzrechten.").font(.footnote).foregroundStyle(Farbe.muted)
                 }
-                if v.laeuftSchon {
+                if v.laeuftSchon && !v.nurStorno {
                     Text("Die Spielzeit läuft bereits – Änderungen nur mit Platzrechten.").font(.footnote).foregroundStyle(Farbe.muted)
                 }
             }

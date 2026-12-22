@@ -60,6 +60,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import de.tcmuckensturm.app.R
+import de.tcmuckensturm.app.bildschirme.Vereinsbild
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -921,7 +923,10 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
             Verwalten.suchtText(b)?.let { MarkeKlein(it) }
             if (v.nurStorno && !v.serientermin) Platzplan.blockingLabel(b.titel, b.artName).grund?.let { Leise(it) }
             if (m.darfPlaetze && b.istEigene != true && !v.nurStorno) Leise("Du bearbeitest eine fremde Buchung mit Platzrechten.")
-            if (v.laeuftSchon) Leise("Die Spielzeit läuft bereits – Änderungen nur mit Platzrechten.")
+            if (v.nurStorno && !v.serientermin && b.artSchluessel == "platzpflege") {
+                Vereinsbild(R.drawable.tcm_pflege, Modifier.clip(RoundedCornerShape(16.dp)), format = 3.5f)
+            }
+            if (v.laeuftSchon && !v.nurStorno) Leise("Die Spielzeit läuft bereits – Änderungen nur mit Platzrechten.")
         }
 
         if (!v.nurStorno && v.darfVerwalten) {
