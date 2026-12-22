@@ -186,7 +186,11 @@ fun VerwaltungInhalt(
                     segmente.map { it to it.label },
                     m.ansicht,
                     beschriftung = segmente.joinToString(", ") { it.label }.replace(Regex(", ([^,]*)$"), " und $1"),
-                    wahl = m::waehle,
+                    wahl = {
+                        // Wie die Meldung der Plaetze bleibt auch die des Segments Mitglieder nicht stehen.
+                        if (it != m.ansicht) mitglieder?.meldung = null
+                        m.waehle(it)
+                    },
                 )
             }
             if (mm != null) {

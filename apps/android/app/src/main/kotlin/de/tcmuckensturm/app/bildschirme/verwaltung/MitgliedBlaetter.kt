@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -51,13 +52,34 @@ internal fun BlattKicker(text: String) {
     )
 }
 
+/**
+ * Die Mitgliedschaft beim Oeffnen des Blatts (uebersteht Drehung und
+ * Prozessende). Gibt es nach einem Neuladen eine neuere, gehoeren Saetze und
+ * Schalter nicht mehr zu ihr: Das Blatt schliesst mit einem Satz oben.
+ */
+@Composable
+private fun rememberMitgliedschaftBeimOeffnen(m: MitgliedModell, zu: () -> Unit): String {
+    val id = rememberSaveable { m.mitgliedschaft?.id ?: "" }
+    val veraltet = m.veraltet(id)
+    val schliessen by rememberUpdatedState(zu)
+    LaunchedEffect(veraltet) {
+        if (veraltet) {
+            m.blattVeraltet()
+            schliessen()
+        }
+    }
+    return id
+}
+
 // ---- Schluessel ausgeben ------------------------------------------------------------
 
 @Composable
 fun SchluesselBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit) {
+    val mitgliedschaftId = rememberMitgliedschaftBeimOeffnen(m, zu)
     var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    val senden = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
-    val laeuft = m.blattLaeuft
+    val speichern = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
+    val senden = speichern.senden
+    val laeuft = speichern.laeuft
     val stand = m.schluessel ?: return
     val pfandCent = m.stand?.akte?.pfandCent ?: 0
     var ohneForderung by rememberSaveable { mutableStateOf(false) }
@@ -70,7 +92,7 @@ fun SchluesselBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit
         knopf = "Ausgeben",
         knopfGesperrt = false,
         schutz = schutz,
-        speichern = { senden { m.ausgeben(ohneForderung = schalter && ohneForderung) } },
+        speichern = { senden { m.ausgeben(mitgliedschaftId, ohneForderung = schalter && ohneForderung) } },
         zu = zu,
     ) {
         BlattKicker(m.stand?.akte?.person?.name ?: "")
@@ -99,9 +121,11 @@ private val PartnerSpeicher = listSaver<PersonZeile?, String?>(
  */
 @Composable
 fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit) {
+    val mitgliedschaftId = rememberMitgliedschaftBeimOeffnen(m, zu)
     var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    val senden = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
-    val laeuft = m.blattLaeuft
+    val speichern = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
+    val senden = speichern.senden
+    val laeuft = speichern.laeuft
     // Die Eingaben ueberstehen eine Drehung; Treffer und Arten laedt das Blatt neu.
     var suche by rememberSaveable { mutableStateOf("") }
     // null: noch keine Antwort auf die Suche.
@@ -155,7 +179,7 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
         speichern = {
             val p = partner
             val a = art
-            if (p != null && a != null) senden { m.bilden(p, a, korrektur) }
+            if (p != null && a != null) senden { m.bilden(mitgliedschaftId, p, a, korrektur) }
         },
         zu = zu,
     ) {
@@ -183,6 +207,7 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
                         }
                     }
                 }
+                if (liste.size > 8) BlattNotiz(MitgliederLogik.MEHR_TREFFER)
             }
         }
         AbschnittTitel("Beitragsart")

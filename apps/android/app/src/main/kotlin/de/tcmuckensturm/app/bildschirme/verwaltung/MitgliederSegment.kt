@@ -52,6 +52,11 @@ import de.tcmuckensturm.app.theme.TcmTheme
 fun MitgliederSegment(m: MitgliederStartModell, wege: VerwaltungWege) {
     var frage by remember { mutableStateOf<PfandHinweis?>(null) }
     val hinweise = m.stand.orEmpty()
+    // Wer weitergeht, findet "Hinweis abgehakt." bei der Rueckkehr nicht mehr vor.
+    fun weiter(ziel: () -> Unit): () -> Unit = {
+        m.meldung = null
+        ziel()
+    }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         m.meldung?.let { MeldungZeile(it) }
         m.fehler?.let { FehlerKarte(it, laeuft = m.aktualisiert, erneut = m::vonHand) }
@@ -60,17 +65,17 @@ fun MitgliederSegment(m: MitgliederStartModell, wege: VerwaltungWege) {
             Karte {
                 hinweise.forEachIndexed { i, h ->
                     if (i > 0) Trennlinie(14.dp)
-                    HinweisZeile(h, gesperrt = m.arbeitet, abhaken = { frage = h }, oeffnen = { wege.zuMitglied(h.personId) })
+                    HinweisZeile(h, gesperrt = m.arbeitet, abhaken = { frage = h }, oeffnen = weiter { wege.zuMitglied(h.personId) })
                 }
             }
             Spacer(Modifier.height(8.dp))
         }
         Karte {
-            EinstiegZeile(Symbol.personen2, "Alle Mitglieder", null, wege.zuMitgliedern)
+            EinstiegZeile(Symbol.personen2, "Alle Mitglieder", null, weiter(wege.zuMitgliedern))
             Trennlinie(62.dp)
-            EinstiegZeile(Symbol.euro, "Beitragsarten", "Anteil im Eintrittsjahr", wege.zuBeitragsarten)
+            EinstiegZeile(Symbol.euro, "Beitragsarten", "Anteil im Eintrittsjahr", weiter(wege.zuBeitragsarten))
             Trennlinie(62.dp)
-            EinstiegZeile(Symbol.schild, "Rechtstexte", "Satzung, Beitragsordnung, Datenschutz", wege.zuRechtstexten)
+            EinstiegZeile(Symbol.schild, "Rechtstexte", "Satzung, Beitragsordnung, Datenschutz", weiter(wege.zuRechtstexten))
         }
     }
     frage?.let { h ->

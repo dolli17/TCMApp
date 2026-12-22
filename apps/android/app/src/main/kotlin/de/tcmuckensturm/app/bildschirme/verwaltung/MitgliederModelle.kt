@@ -153,19 +153,18 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
     }
 
     /**
-     * Ein Schreiben aus einem Blatt: Klappt es, steht `erfolg` oben und die
-     * Seite laedt neu (im Modell, das Blatt geht ja zu); sonst kommt der Satz
-     * der Datenbank zurueck und das Blatt bleibt offen.
+     * Ein Schreiben aus einem Blatt: Klappt es, steht `erfolg` oben; sonst kommt
+     * der Satz der Datenbank zurueck und das Blatt bleibt offen. Die Seite laedt
+     * in beiden Faellen neu: Eine Ablehnung kommt meist, weil sich inzwischen
+     * etwas geaendert hat (23514), und ohne Rechte (42501) nimmt das Neuladen
+     * die Seite weg.
      */
-    protected suspend fun schreibe(erfolg: String, aufruf: suspend () -> Schreibergebnis<Unit>): String? =
-        when (val e = aufruf()) {
-            is Schreibergebnis.Ok -> {
-                meldung = Hinweis(true, erfolg)
-                scope.launch { laden() }
-                null
-            }
-            is Schreibergebnis.Fehler -> e.meldung
-        }
+    protected suspend fun schreibe(erfolg: String, aufruf: suspend () -> Schreibergebnis<Unit>): String? {
+        val e = aufruf()
+        if (e is Schreibergebnis.Ok) meldung = Hinweis(true, erfolg)
+        scope.launch { laden() }
+        return (e as? Schreibergebnis.Fehler)?.meldung
+    }
 
     /**
      * Eine Aktion nach einer Rueckfrage: Erfolg und Fehler stehen oben auf der
@@ -229,6 +228,10 @@ class MitgliederSucheModell(
     var sucht by mutableStateOf(false)
         private set
 
+    /** Ziehen zum Aktualisieren oder "Noch einmal" laeuft. */
+    var aktualisiert by mutableStateOf(false)
+        private set
+
     private var lauf: Job? = null
     private var nummer = 0
 
@@ -240,13 +243,14 @@ class MitgliederSucheModell(
         starten(sofort = false)
     }
 
-    fun vonHand() = starten(sofort = true)
+    fun vonHand() = starten(sofort = true, vonHand = true)
 
-    private fun starten(sofort: Boolean) {
+    private fun starten(sofort: Boolean, vonHand: Boolean = false) {
         lauf?.cancel()
         val nr = ++nummer
         val text = suche
         sucht = true
+        aktualisiert = vonHand
         lauf = scope.launch {
             if (!sofort) delay(warten)
             try {
@@ -265,7 +269,10 @@ class MitgliederSucheModell(
                     if (m.code == "42501") personen = null
                 }
             }
-            if (nr == nummer) sucht = false
+            if (nr == nummer) {
+                sucht = false
+                aktualisiert = false
+            }
         }
     }
 }
@@ -298,10 +305,22 @@ class MitgliedModell(
             .map { it to Verwaltung.schluesselStand(it, heute) }
             .filter { it.second.hinweis != null }
 
-    private fun mid() = mitgliedschaft?.id ?: ""
+    /**
+     * Ein Blatt gehoert zur Mitgliedschaft beim Oeffnen (`mitgliedschaftId`).
+     * Ist sie nach einem Neuladen nicht mehr die juengste, passen Saetze und
+     * Schalter des Blatts nicht mehr: Es schreibt nicht, sondern schliesst.
+     */
+    fun veraltet(mitgliedschaftId: String?): Boolean = stand != null && mitgliedschaft?.id != mitgliedschaftId
 
-    suspend fun ausgeben(ohneForderung: Boolean): String? =
-        schreibe("Schlüssel ausgegeben.") { quelle.schluesselSetzen(mid(), schluessel = true, ohneForderung = ohneForderung) }
+    /** Das Blatt schliesst wegen einer neueren Mitgliedschaft: ein kurzer Satz oben. */
+    fun blattVeraltet() {
+        meldung = Hinweis(false, MitgliederLogik.MITGLIEDSCHAFT_NEU)
+    }
+
+    suspend fun ausgeben(mitgliedschaftId: String, ohneForderung: Boolean): String? {
+        if (veraltet(mitgliedschaftId)) return MitgliederLogik.MITGLIEDSCHAFT_NEU
+        return schreibe("Schlüssel ausgegeben.") { quelle.schluesselSetzen(mitgliedschaftId, schluessel = true, ohneForderung = ohneForderung) }
+    }
 
     /** Die Rueckfragen geben die Mitgliedschaft beim Oeffnen mit, nicht die nach einem Neuladen. */
     fun zuruecknehmen(mitgliedschaftId: String) =
@@ -322,7 +341,8 @@ class MitgliedModell(
      * Gemeinschaft mit der juengsten Mitgliedschaft des Partners aus dessen
      * person_akte. Ohne `korrektur` wechselt der Beitrag zum naechsten 01.01.
      */
-    suspend fun bilden(partner: PersonZeile, beitragsartId: String, korrektur: Boolean): String? {
+    suspend fun bilden(mitgliedschaftId: String, partner: PersonZeile, beitragsartId: String, korrektur: Boolean): String? {
+        if (veraltet(mitgliedschaftId)) return MitgliederLogik.MITGLIEDSCHAFT_NEU
         val b = try {
             quelle.akte(partner.id).mitgliedschaften.firstOrNull()?.id
         } catch (e: CancellationException) {
@@ -330,10 +350,7 @@ class MitgliedModell(
         } catch (e: Exception) {
             return Meldung.aus(e).text
         } ?: return "${partner.name} hat keine Mitgliedschaft."
-        val f = schreibe("Beitragsgemeinschaft gebildet.") { quelle.gemeinschaftBilden(mid(), b, beitragsartId, korrektur) }
-        // Abgelehnt, etwa weil sich inzwischen etwas geaendert hat: die Seite hinter dem Blatt auffrischen.
-        if (f != null) scope.launch { laden() }
-        return f
+        return schreibe("Beitragsgemeinschaft gebildet.") { quelle.gemeinschaftBilden(mitgliedschaftId, b, beitragsartId, korrektur) }
     }
 
     /** Die Gemeinschaft, die beim Oeffnen der Rueckfrage dastand. */
@@ -358,13 +375,10 @@ class ForderungModell(
      * Buchung gibt, steht ihr Satz im Blatt und die Seite laedt den neuen Stand;
      * ein zweiter Versuch nimmt trotzdem nicht die neue, ungesehene Buchung.
      */
-    suspend fun zuruecknehmen(grund: String, zahlungId: String?, standBeimOeffnen: String): String? {
-        val f = schreibe(MitgliederLogik.zurueckgenommenMeldung(standBeimOeffnen)) {
+    suspend fun zuruecknehmen(grund: String, zahlungId: String?, standBeimOeffnen: String): String? =
+        schreibe(MitgliederLogik.zurueckgenommenMeldung(standBeimOeffnen)) {
             quelle.zahlungZuruecknehmen(forderungId, zahlungId, grund)
         }
-        if (f != null) scope.launch { laden() }
-        return f
-    }
 }
 
 // ---- Beitragsarten ----------------------------------------------------------------
@@ -404,9 +418,6 @@ class RechtstexteModell(
      * (etwa 23514, inzwischen geaendert), bleibt das Blatt mit den Eingaben
      * offen und die Liste dahinter laedt neu.
      */
-    suspend fun aendern(id: String, fassung: Int?, titel: String, text: String): String? {
-        val f = schreibe("Text gespeichert.") { quelle.rechtstextAendern(id, fassung, titel, text) }
-        if (f != null) scope.launch { laden() }
-        return f
-    }
+    suspend fun aendern(id: String, fassung: Int?, titel: String, text: String): String? =
+        schreibe("Text gespeichert.") { quelle.rechtstextAendern(id, fassung, titel, text) }
 }

@@ -202,14 +202,22 @@ internal fun FormBlatt(
     }
 }
 
+/** Speichern eines Blatts: `laeuft` sperrt das Blatt, `senden` startet es. */
+internal class BlattSpeichern(val laeuft: Boolean, val senden: (aufruf: suspend () -> String?) -> Unit)
+
 /**
  * Speichern aus einem Blatt (SeitenModell.blattSpeichern): Die Kennung
  * uebersteht eine Drehung, so holt genau dieses Blatt die Antwort ab, auch
  * wiederhergestellt. Ein anders geoeffnetes Blatt trifft sie nicht; kommt das
  * Blatt nicht wieder, steht eine Ablehnung oben auf der Seite.
+ *
+ * Ein Erfolg bleibt liegen, bis das Blatt wirklich weg ist: Wird es beim
+ * Zuschieben wiederhergestellt (etwa eine Drehung vor schliessen()), bleibt
+ * es gesperrt und schliesst gleich wieder, statt ein zweites Speichern zu
+ * erlauben.
  */
 @Composable
-internal fun rememberBlattSpeichern(m: SeitenModell<*>, fertig: (fehler: String?) -> Unit): (aufruf: suspend () -> String?) -> Unit {
+internal fun rememberBlattSpeichern(m: SeitenModell<*>, fertig: (fehler: String?) -> Unit): BlattSpeichern {
     val kennung = rememberSaveable { UUID.randomUUID().toString() }
     DisposableEffect(m, kennung) {
         m.blattZeigt(kennung)
@@ -219,11 +227,12 @@ internal fun rememberBlattSpeichern(m: SeitenModell<*>, fertig: (fehler: String?
     val antwort = m.blattAntwort?.takeIf { it.blatt == kennung }
     LaunchedEffect(antwort) {
         if (antwort != null) {
-            m.blattAntwortAbgeholt(antwort)
+            if (antwort.fehler != null) m.blattAntwortAbgeholt(antwort)
             nachher(antwort.fehler)
         }
     }
-    return remember(m, kennung) { { aufruf -> m.blattSpeichern(kennung, aufruf) } }
+    val senden = remember(m, kennung) { { aufruf: suspend () -> String? -> m.blattSpeichern(kennung, aufruf) } }
+    return BlattSpeichern(laeuft = m.blattLaeuft || (antwort != null && antwort.fehler == null), senden = senden)
 }
 
 /** Fehler der Datenbank als rote Flaeche im Formular. */

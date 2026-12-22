@@ -48,7 +48,7 @@ import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.TextZeile
 import de.tcmuckensturm.app.bildschirme.Trennlinie
-import de.tcmuckensturm.app.bildschirme.WahlFelder
+import de.tcmuckensturm.app.bildschirme.WahlKapseln
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
 import de.tcmuckensturm.app.daten.Mitgliederdaten
 import de.tcmuckensturm.app.start.LocalSitzung
@@ -207,8 +207,9 @@ private fun fettText(text: String) = buildAnnotatedString {
 @Composable
 fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, schutz: (Boolean) -> Unit, zu: () -> Unit) {
     var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    val senden = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
-    val laeuft = m.blattLaeuft
+    val speichern = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
+    val senden = speichern.senden
+    val laeuft = speichern.laeuft
     val aktiv = g.aktiv
     // Stand und Fassung beim Oeffnen, gespeichert: Nach einer Drehung zaehlt weiter der Stand, auf dem
     // die Eingaben beruhen. Hat inzwischen jemand anderes den Text geaendert, lehnt rechtstext_aendern ab.
@@ -217,6 +218,7 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, sch
     val anfangKreis by rememberSaveable(g.code, art) { mutableStateOf(g.giltFuer) }
     val anfang = Triple(anfangTitel, anfangText, anfangKreis)
     val fassungBeimOeffnen by rememberSaveable(g.code, art) { mutableStateOf(aktiv?.fassung) }
+    val idBeimOeffnen by rememberSaveable(g.code, art) { mutableStateOf(aktiv?.id) }
     var titel by rememberSaveable(g.code, art) { mutableStateOf(anfang.first) }
     var text by rememberSaveable(g.code, art) { mutableStateOf(anfang.second) }
     var kreis by rememberSaveable(g.code, art) { mutableStateOf(anfang.third) }
@@ -225,7 +227,7 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, sch
     val geaendert = Triple(titel, text, kreis) != anfang
 
     fun absenden() {
-        senden { if (neu) m.anlegen(g.code, titel, text, kreis) else m.aendern(aktiv?.id ?: "", fassungBeimOeffnen, titel, text) }
+        senden { if (neu) m.anlegen(g.code, titel, text, kreis) else m.aendern(idBeimOeffnen ?: "", fassungBeimOeffnen, titel, text) }
     }
 
     FormBlatt(
@@ -255,7 +257,8 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, sch
         BlattNotiz(MitgliederLogik.MD_HILFE)
         if (neu) {
             AbschnittTitel("Gilt für")
-            WahlFelder(Verwaltung.kreisText.toList(), kreis, { kreis = it }, gesperrt = laeuft)
+            // Kapseln brechen bei grosser Schrift um (WahlFelder schneidet ab).
+            WahlKapseln(Verwaltung.kreisText.toList(), kreis, { kreis = it }, gesperrt = laeuft)
             BlattNotiz(MitgliederLogik.FASSUNG_SATZ)
         } else {
             BlattNotiz(MitgliederLogik.BEARBEITEN_SATZ)

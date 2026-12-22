@@ -92,9 +92,11 @@ class MitgliederLogikTest {
         val naechstes = Beitragszuordnung("2", jahr = 2027, gueltigAb = "2027-01-01", preisCent = 20000, betragCent = 10000, anteilProzent = 100)
         assertEquals("1", L.aktuelleZuordnung(listOf(diesJahr, naechstes), "2026-12-22")?.id)
         assertEquals("2", L.aktuelleZuordnung(listOf(diesJahr, naechstes), "2027-01-01")?.id)
-        // Beginnt die Mitgliedschaft erst, gilt die kommende.
-        assertEquals("2", L.aktuelleZuordnung(listOf(naechstes), "2026-12-22")?.id)
+        // Nur die heute gueltige, wie Web und iOS; sonst ein Satz.
+        assertNull(L.aktuelleZuordnung(listOf(naechstes), "2026-12-22"))
         assertNull(L.aktuelleZuordnung(emptyList(), "2026-12-22"))
+        assertEquals("Heute gilt keine Beitragsart", L.ohneZuordnung(listOf(naechstes)))
+        assertEquals("Noch keine Beitragsart", L.ohneZuordnung(emptyList()))
         assertEquals("60,00\u00a0€ im Jahr 2026 (50 %)", L.beitragText(diesJahr))
         assertEquals("100,00\u00a0€ im Jahr 2027", L.beitragText(naechstes))
     }

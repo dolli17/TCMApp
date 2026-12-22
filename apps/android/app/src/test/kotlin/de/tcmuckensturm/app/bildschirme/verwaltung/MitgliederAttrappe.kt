@@ -105,7 +105,7 @@ class MitgliederAttrappe(
         pfandCent = 5000,
         mitgliedschaften = listOfNotNull(
             if (schlicht) {
-                AkteMitgliedschaft(id = "ms-clara", nummer = "1042", beginn = "2020-01-01", spielrecht = "aktiv")
+                AkteMitgliedschaft(id = if (neuerStand) "ms-clara-2" else "ms-clara", nummer = "1042", beginn = "2020-01-01", spielrecht = "aktiv")
             } else {
                 AkteMitgliedschaft(
                     id = if (neuerStand) "ms-clara-2" else "ms-clara", nummer = "1042", beginn = "2020-01-01", spielrecht = "aktiv",
@@ -158,6 +158,8 @@ class MitgliederAttrappe(
         suchen += "$suche|$auchAusgetretene"
         if (suchenHalten) return CompletableDeferred<List<PersonZeile>>().also { offeneSuchen[suche] = it }.await()
         pruefeLaden()
+        // "viele": mehr Treffer, als die Partnerwahl zeigt.
+        if (suche == "viele") return (1..10).map { PersonZeile("p$it", "Person", "Nr. $it", "20$it", "mitglied") }
         val text = suche.trim().lowercase()
         return PERSONEN.filter { p ->
             (text.isEmpty() || p.name.lowercase().contains(text)) &&

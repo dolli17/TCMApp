@@ -46,10 +46,13 @@ class VerwaltungModellTest {
     fun ichNachAblehnungWeg() = runTest {
         val q = VerwaltungAttrappe(admin = true)
         val m = geladen(q)
+        m.waehle(VerwaltungAnsicht.MITGLIEDER)
         q.ichFehler = Meldung("Dafür fehlt dir die Berechtigung.", "42501")
         m.vonHand()
         runCurrent()
         assertNull(m.ich)
+        // Ohne volle Rechte springt die Ansicht von "Mitglieder" zurueck auf die Plaetze.
+        assertEquals(VerwaltungAnsicht.PLAETZE, m.ansicht)
     }
 
     @Test

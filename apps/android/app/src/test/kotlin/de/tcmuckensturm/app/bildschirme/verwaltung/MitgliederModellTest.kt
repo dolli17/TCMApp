@@ -196,8 +196,8 @@ class MitgliederModellTest {
         val q = MitgliederAttrappe(schlicht = true)
         val m = mitglied(q)
         assertEquals(listOf(SchluesselAktion.AUSGEBEN), m.schluessel?.aktionen)
-        assertNull(m.ausgeben(ohneForderung = false))
-        assertNull(m.ausgeben(ohneForderung = true))
+        assertNull(m.ausgeben("ms-clara", ohneForderung = false))
+        assertNull(m.ausgeben("ms-clara", ohneForderung = true))
         runCurrent()
         assertEquals(
             listOf("schluessel ms-clara true ohneForderung=false", "schluessel ms-clara true ohneForderung=true"),
@@ -211,10 +211,37 @@ class MitgliederModellTest {
     fun ausgebenFehlerBleibtImBlatt() = runTest {
         val q = MitgliederAttrappe(schlicht = true, schreibfehler = "Die Mitgliedschaft ist beendet.")
         val m = mitglied(q)
-        assertEquals("Die Mitgliedschaft ist beendet.", m.ausgeben(ohneForderung = false))
+        assertEquals("Die Mitgliedschaft ist beendet.", m.ausgeben("ms-clara", ohneForderung = false))
         runCurrent()
         assertNull(m.meldung)
-        assertEquals(1, q.ladeZaehler)
+        // Nach einer Ablehnung laedt die Seite hinter dem Blatt neu.
+        assertEquals(2, q.ladeZaehler)
+    }
+
+    /** Gibt es inzwischen eine neuere Mitgliedschaft, schreibt ein Blatt vom Oeffnen nicht mehr. */
+    @Test
+    fun keinSchreibenAufEineNeuereMitgliedschaft() = runTest {
+        val q = MitgliederAttrappe(schlicht = true)
+        val m = mitglied(q)
+        q.neuerStand = true
+        m.vonHand()
+        runCurrent()
+        assertTrue(m.veraltet("ms-clara"))
+        assertEquals(MitgliederLogik.MITGLIEDSCHAFT_NEU, m.ausgeben("ms-clara", ohneForderung = false))
+        assertEquals(MitgliederLogik.MITGLIEDSCHAFT_NEU, m.bilden("ms-clara", PersonZeile("kai", "Kai", "Beispiel"), "a-paar", korrektur = false))
+        assertEquals(emptyList<String>(), q.aufrufe)
+    }
+
+    /** Keine Rechte mehr (42501) beim Schreiben: Das Neuladen nimmt die Akte weg. */
+    @Test
+    fun ablehnungBeimSchreibenNimmtDieAkteWeg() = runTest {
+        val q = MitgliederAttrappe(schlicht = true, schreibfehler = "Dafür fehlen dir die Rechte.")
+        val m = mitglied(q)
+        q.ladefehler = "Dafür fehlen dir die Rechte."
+        q.ladefehlerCode = "42501"
+        m.ausgeben("ms-clara", ohneForderung = false)
+        runCurrent()
+        assertNull(m.stand)
     }
 
     @Test
@@ -259,8 +286,8 @@ class MitgliederModellTest {
         val q = MitgliederAttrappe(schlicht = true)
         val m = mitglied(q)
         val kai = PersonZeile("kai", "Kai", "Beispiel", "1043", "mitglied")
-        assertNull(m.bilden(kai, "a-paar", korrektur = false))
-        assertNull(m.bilden(kai, "a-paar", korrektur = true))
+        assertNull(m.bilden("ms-clara", kai, "a-paar", korrektur = false))
+        assertNull(m.bilden("ms-clara", kai, "a-paar", korrektur = true))
         assertEquals(
             listOf("bilden ms-clara ms-kai a-paar korrektur=false", "bilden ms-clara ms-kai a-paar korrektur=true"),
             q.aufrufe,
@@ -272,7 +299,7 @@ class MitgliederModellTest {
     fun bildenMitPartnerOhneMitgliedschaft() = runTest {
         val q = MitgliederAttrappe(schlicht = true)
         val m = mitglied(q)
-        assertEquals("Olga Ohne hat keine Mitgliedschaft.", m.bilden(PersonZeile("ohne", "Olga", "Ohne"), "a-paar", korrektur = false))
+        assertEquals("Olga Ohne hat keine Mitgliedschaft.", m.bilden("ms-clara", PersonZeile("ohne", "Olga", "Ohne"), "a-paar", korrektur = false))
         assertEquals(emptyList<String>(), q.aufrufe)
     }
 
@@ -282,7 +309,7 @@ class MitgliederModellTest {
         val m = mitglied(q)
         assertEquals(
             "Beide brauchen schon eine Beitragsart.",
-            m.bilden(PersonZeile("kai", "Kai", "Beispiel"), "a-paar", korrektur = true),
+            m.bilden("ms-clara", PersonZeile("kai", "Kai", "Beispiel"), "a-paar", korrektur = true),
         )
         assertNull(m.meldung)
         runCurrent()

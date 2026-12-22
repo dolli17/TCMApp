@@ -52,7 +52,7 @@ fun MitgliederListe(m: MitgliederSucheModell, wege: VerwaltungWege, glocke: @Com
     val f = TcmTheme.farben
     val personen = m.personen
     Column(Modifier.fillMaxSize().background(f.bg).statusBarsPadding()) {
-        TennisAktualisieren(laeuft = false, aktualisieren = m::vonHand, modifier = Modifier.weight(1f).fillMaxWidth()) {
+        TennisAktualisieren(laeuft = m.aktualisiert, aktualisieren = m::vonHand, modifier = Modifier.weight(1f).fillMaxWidth()) {
             Column(
                 Modifier
                     .fillMaxSize()

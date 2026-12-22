@@ -88,8 +88,9 @@ private val StaffelSpeicher = Saver<List<StaffelEingabe>, String>(
 @Composable
 fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> Unit, zu: () -> Unit) {
     var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    val senden = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
-    val laeuft = m.blattLaeuft
+    val speichern = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
+    val senden = speichern.senden
+    val laeuft = speichern.laeuft
     // Anfang und Zeilen ueberstehen eine Drehung.
     val anfang by rememberSaveable(art.id, stateSaver = StaffelSpeicher) { mutableStateOf(MitgliederLogik.staffelEingaben(art.staffelZeilen)) }
     var zeilen by rememberSaveable(art.id, stateSaver = StaffelSpeicher) { mutableStateOf(anfang) }

@@ -126,8 +126,9 @@ private fun VerlaufZeile(titel: String, text: String, ton: Ton) {
 @Composable
 fun ZuruecknehmenBlatt(m: ForderungModell, schutz: (Boolean) -> Unit, zu: () -> Unit) {
     var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    val senden = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
-    val laeuft = m.blattLaeuft
+    val speichern = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
+    val senden = speichern.senden
+    val laeuft = speichern.laeuft
     // Zahlung und Stand beim Oeffnen: Laedt die Seite nach einer Ablehnung eine
     // andere Buchung, nimmt ein zweiter Versuch trotzdem nur die gesehene zurueck.
     val zahlungBeimOeffnen by rememberSaveable { mutableStateOf(m.stand?.ruecknehmbareZahlungId) }

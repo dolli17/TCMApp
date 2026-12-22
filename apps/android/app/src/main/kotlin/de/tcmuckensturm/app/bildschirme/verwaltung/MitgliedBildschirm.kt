@@ -49,8 +49,10 @@ import de.tcmuckensturm.kern.VerwaltetesMandat
 /** Die Blaetter der Seite. */
 enum class MitgliedBlatt { SCHLUESSEL, GEMEINSCHAFT }
 
-/** Was nach einer Rueckfrage geschieht. */
-/** Eine Rueckfrage merkt sich beim Oeffnen, woran sie handelt: Laedt die Seite inzwischen neu, gilt trotzdem das. */
+/**
+ * Was nach einer Rueckfrage geschieht. Sie merkt sich beim Oeffnen, woran sie
+ * handelt: Laedt die Seite inzwischen neu, gilt trotzdem das.
+ */
 private sealed interface MitgliedFrage {
     data class Zuruecknehmen(val mitgliedschaftId: String, val folge: String?) : MitgliedFrage
 
@@ -204,7 +206,7 @@ private fun ColumnScope.Beitrag(m: MitgliedModell, s: MitgliedStand, oeffnen: (M
     val z = MitgliederLogik.aktuelleZuordnung(s.zuordnungen, m.heute)
     Karte {
         if (z == null) {
-            KartenZeile("Noch keine Beitragsart")
+            KartenZeile(MitgliederLogik.ohneZuordnung(s.zuordnungen))
         } else {
             KartenZeile(z.beitragsartName ?: "", unterzeile = MitgliederLogik.beitragText(z))
         }

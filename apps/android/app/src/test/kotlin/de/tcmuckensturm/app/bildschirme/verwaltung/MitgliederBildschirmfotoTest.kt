@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -159,6 +160,11 @@ class MitgliederBildschirmfotoTest {
         knoepfe[knoepfe.fetchSemanticsNodes().size - 1].performClick()
         compose.waitForIdle()
         assertEquals(listOf("pfand_erledigen ms-clara zurueckzahlen"), q.aufrufe)
+        compose.onNodeWithText("Hinweis abgehakt.").assertExists()
+        // Wer weitergeht, findet die Meldung bei der Rueckkehr nicht mehr vor.
+        compose.onNodeWithText("Alle Mitglieder").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Hinweis abgehakt.").assertDoesNotExist()
     }
 
     private fun liste(dunkel: Boolean) {
@@ -420,7 +426,7 @@ class MitgliederBildschirmfotoTest {
         assertEquals(listOf("schluessel ms-clara true ohneForderung=true"), q.aufrufe)
     }
 
-    /** Ist das Blatt bei der Antwort nicht mehr da, steht die Ablehnung oben auf der Seite. */
+    /** Ist das Blatt bei der Antwort nicht mehr da (Seite verlassen), steht die Ablehnung oben auf der Seite. */
     @Test
     fun spaeteAblehnungNachGeschlossenemBlattStehtOben() {
         val q = MitgliederAttrappe(schlicht = true, schreibfehler = "Dieses Pfand ist abgeschlossen. Die Buchung bleibt stehen.")
@@ -432,7 +438,7 @@ class MitgliederBildschirmfotoTest {
         setze(dunkel = false) { if (zeigen) Blatt { SchluesselBlatt(m, {}, { zu++ }) } }
         compose.onNodeWithText("Ausgeben").performClick()
         compose.waitUntil { q.aufrufe.isNotEmpty() }
-        // Etwa eine Drehung: Das Blatt verschwindet, das Speichern laeuft im Modell weiter.
+        // Das Blatt verschwindet, das Speichern laeuft im Modell weiter.
         zeigen = false
         compose.waitForIdle()
         halten.complete(Unit)
@@ -440,6 +446,72 @@ class MitgliederBildschirmfotoTest {
         assertEquals(false, m.meldung?.ok)
         assertEquals("Dieses Pfand ist abgeschlossen. Die Buchung bleibt stehen.", m.meldung?.text)
         assertEquals(0, zu)
+    }
+
+    /**
+     * Ein offenes Blatt gehoert zur Mitgliedschaft beim Oeffnen: Gibt es nach
+     * einem Neuladen eine neuere, schreibt es nicht, sondern schliesst mit
+     * einem Satz oben.
+     */
+    @Test
+    fun schluesselBlattSchreibtNichtAufEineNeueMitgliedschaft() {
+        val q = MitgliederAttrappe(schlicht = true)
+        val m = mitglied(q)
+        var zu = 0
+        setze(dunkel = false) { Blatt { SchluesselBlatt(m, {}, { zu++ }) } }
+        q.neuerStand = true
+        runBlocking { m.laden() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Ausgeben").performClick()
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), q.aufrufe)
+        assertEquals(1, zu)
+        assertEquals(MitgliederLogik.MITGLIEDSCHAFT_NEU, m.meldung?.text)
+    }
+
+    @Test
+    fun gemeinschaftBlattSchreibtNichtAufEineNeueMitgliedschaft() {
+        val q = MitgliederAttrappe(schlicht = true)
+        val m = mitglied(q)
+        var zu = 0
+        setze(dunkel = false) { Blatt { GemeinschaftBlatt(m, {}, { zu++ }) } }
+        partnerWaehlen()
+        compose.waitForIdle()
+        q.neuerStand = true
+        runBlocking { m.laden() }
+        compose.waitForIdle()
+        compose.onNodeWithText("Bilden").performClick()
+        compose.waitForIdle()
+        assertTrue(q.aufrufe.none { it.startsWith("bilden") })
+        assertEquals(1, zu)
+        assertEquals(MitgliederLogik.MITGLIEDSCHAFT_NEU, m.meldung?.text)
+    }
+
+    /**
+     * Erfolg, aber das Blatt schiebt sich noch zu (zu() entfernt es hier nicht)
+     * und wird dabei wiederhergestellt: Der Knopf bleibt gesperrt, und das
+     * wiederhergestellte Blatt schliesst sich gleich wieder.
+     */
+    @Test
+    fun erfolgGiltErstNachDemSchliessen() {
+        val q = MitgliederAttrappe()
+        val m = RechtstexteModell(q).geladen()
+        val g = m.stand!!.first { it.code == "satzung" }
+        var zu = 0
+        val wieder = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        wieder.setContent { TcmTheme(dunkel = false) { Blatt { FassungBlatt(m, g, FassungArt.NEU, {}, { zu++ }) } } }
+        compose.onNodeWithContentDescription("Titel").performTextReplacement("Satzung 2027")
+        compose.onNodeWithText("Veröffentlichen").performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(hasText("Veröffentlichen"))[1].performClick()
+        compose.waitForIdle()
+        assertEquals(1, zu)
+        compose.onNodeWithText("Veröffentlichen").assertIsNotEnabled()
+        wieder.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.onNodeWithText("Veröffentlichen").assertIsNotEnabled()
+        assertEquals(2, zu)
+        assertEquals(1, q.aufrufe.size)
     }
 
     /** Waehrend des Speicherns schliesst das Kreuz nicht: die spaete Antwort gehoert zu diesem Blatt. */
@@ -459,9 +531,8 @@ class MitgliederBildschirmfotoTest {
         halten.complete(Unit)
         compose.waitForIdle()
         assertEquals(1, zu)
-        compose.onNodeWithContentDescription("Schließen").performClick()
-        compose.waitForIdle()
-        assertEquals(2, zu)
+        // Bis das Blatt wirklich weg ist, bleibt es nach dem Erfolg gesperrt.
+        compose.onNodeWithText("Ausgeben").assertIsNotEnabled()
     }
 
     /** Suchen und Kai als Partner waehlen. */
@@ -516,6 +587,16 @@ class MitgliederBildschirmfotoTest {
         compose.onNodeWithText("Paare").assertIsNotEnabled()
         compose.onNodeWithText("Schon ab diesem Jahr").assertIsNotEnabled()
         compose.onNodeWithText("Bilden").assertIsNotEnabled()
+    }
+
+    /** Mehr als 8 Treffer: die ersten 8 und ein Satz, genauer zu suchen. */
+    @Test
+    fun partnersucheMitVielenTreffern() {
+        val m = mitglied(MitgliederAttrappe(schlicht = true))
+        setze(dunkel = false) { Blatt { GemeinschaftBlatt(m, {}, {}) } }
+        compose.onNodeWithContentDescription("Partner suchen").performTextInput("viele")
+        compose.waitUntil(3_000) { compose.onAllNodes(hasText(MitgliederLogik.MEHR_TREFFER)).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(8, compose.onAllNodes(hasText("Person", substring = true)).fetchSemanticsNodes().size)
     }
 
     /** Ohne Treffer "Niemand gefunden."; ein Suchfehler verschwindet mit dem Leeren des Felds. */
@@ -717,26 +798,6 @@ class MitgliederBildschirmfotoTest {
         assertNull(m.meldung)
     }
 
-    /** Schliesst das Blatt fuer immer (Seite verlassen), steht die Ablehnung oben auf der Seite. */
-    @Test
-    fun ablehnungNachVerlassenOben() {
-        val q = MitgliederAttrappe(schreibfehler = "Diesen Text hat inzwischen jemand anderes geändert.")
-        val halten = kotlinx.coroutines.CompletableDeferred<Unit>()
-        q.schreibenHalten = halten
-        val m = RechtstexteModell(q).geladen()
-        val g = m.stand!!.first { it.code == "datenschutz" }
-        var offen by mutableStateOf(true)
-        setze(dunkel = false) { if (offen) Blatt { FassungBlatt(m, g, FassungArt.BEARBEITEN, {}, {}) } }
-        compose.onNodeWithContentDescription("Titel").performTextReplacement("Datenschutz neu")
-        compose.onNodeWithText("Speichern").performClick()
-        compose.waitUntil { q.aufrufe.isNotEmpty() }
-        offen = false
-        compose.waitForIdle()
-        halten.complete(Unit)
-        compose.waitForIdle()
-        assertEquals("Diesen Text hat inzwischen jemand anderes geändert.", m.meldung?.text)
-    }
-
     /** Dasselbe mit einer Ablehnung: Sie steht im wiederhergestellten Blatt. */
     @Test
     fun ablehnungNachDrehungImBlatt() {
@@ -792,6 +853,22 @@ class MitgliederBildschirmfotoTest {
     @Test fun fassungHell() = fassung(dunkel = false)
 
     @Test fun fassungDunkel() = fassung(dunkel = true)
+
+    /**
+     * Doppelte Schrift: "Gilt für" als Kapseln, die umbrechen statt abzuschneiden.
+     * Belegt durch das Foto; die Textmasse unter Robolectric melden auch bei
+     * vollstaendig sichtbaren Kapseln einen Ueberlauf.
+     */
+    @Test
+    @Config(fontScale = 2.0f)
+    fun fassungGrosseSchrift() {
+        val m = RechtstexteModell(MitgliederAttrappe()).geladen()
+        setze(dunkel = false) { Blatt { FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, {}, {}) } }
+        compose.onNodeWithText(MitgliederLogik.FASSUNG_SATZ).performScrollTo()
+        compose.onNodeWithText("Mitglieder").assertIsDisplayed()
+        compose.onNodeWithText("Alle mit Zugang").assertIsDisplayed()
+        foto("verwaltung-fassung-schrift-200")
+    }
 
     @Test
     fun veroeffentlichenFragtErst() {

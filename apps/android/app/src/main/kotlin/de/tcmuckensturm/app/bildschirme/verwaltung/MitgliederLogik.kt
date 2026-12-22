@@ -82,11 +82,13 @@ object MitgliederLogik {
         else -> null
     }
 
-    /** Die Rueckfrage vor dem Abhaken, auf der Seite wie in der Liste "Zu erledigen". */
     /** "Mitgliedschaft bis 31.12.2018": Kopf und Rueckfrage einer frueheren Mitgliedschaft (SchluesselKarte im Web). */
     fun bisText(ms: AkteMitgliedschaft): String = "Mitgliedschaft bis ${datum(ms.ende)}"
 
-    /** In "Zu erledigen" mit der Person davor, wie PfandAbhakenFrage im Web. */
+    /**
+     * Die Rueckfrage vor dem Abhaken, auf der Seite wie in der Liste "Zu
+     * erledigen"; dort mit der Person davor, wie PfandAbhakenFrage im Web.
+     */
     fun abhakenText(hinweis: String, name: String? = null): String =
         "${name?.let { "$it, " } ?: ""}$hinweis: Bitte erst abhaken, wenn das erledigt ist."
 
@@ -103,10 +105,19 @@ object MitgliederLogik {
 
     // ---- Beitrag ------------------------------------------------------------------
 
-    /** Die Zuordnung, die heute gilt; sonst die letzte (etwa ab dem naechsten Jahr). */
+    /** Unter den ersten 8 Treffern der Partnersuche, wenn es mehr gibt. */
+    const val MEHR_TREFFER = "Mehr als 8 Treffer. Bitte genauer suchen."
+
+    /** Ein Blatt schliesst, weil es inzwischen eine neuere Mitgliedschaft gibt (MitgliedModell.veraltet). */
+    const val MITGLIEDSCHAFT_NEU = "Inzwischen gibt es eine neuere Mitgliedschaft. Bitte öffne das Formular noch einmal."
+
+    /** Ohne heute gueltige Zuordnung, wie Web und iOS. */
+    fun ohneZuordnung(zuordnungen: List<Beitragszuordnung>): String =
+        if (zuordnungen.isEmpty()) "Noch keine Beitragsart" else "Heute gilt keine Beitragsart"
+
+    /** Nur die Zuordnung, die heute gilt (wie Web und iOS); eine kuenftige oder abgelaufene nicht. */
     fun aktuelleZuordnung(zuordnungen: List<Beitragszuordnung>, heute: String): Beitragszuordnung? =
         zuordnungen.lastOrNull { z -> (z.gueltigAb ?: "") <= heute && z.gueltigBis.let { it == null || it >= heute } }
-            ?: zuordnungen.lastOrNull()
 
     /**
      * "120,00 € im Jahr 2026" bzw. mit Anteil "60,00 € im Jahr 2026 (50 %)".
