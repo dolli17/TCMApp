@@ -91,6 +91,9 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Buchung ohne Namen | `namenVerborgen`, `NAMEN_VERBORGEN_TEXT` aus `@tcm/core` | Belegung, wenn die Namen ausgeschaltet sind (TCM-120): Kachel grau wie „belegt“, Text „Gebucht“, vorgelesen mit Zeit und Art. Nur Anzeige, kein Knopf; im Buchungsblatt „Gebucht“ statt des Namens |
 | Karte „Offen“ ohne Mandat | `MandatFehlt` in `.konto-geld.ohne-mandat` | `/konto` und `/konto/abrechnung`, wenn etwas offen ist und das Mandat fehlt (`ohneMandatHinweis`, TCM-123): ganze Karte `--red`, der Satz aus `mandatHinweis` und, wenn die Person es selbst kann, der weiße Knopf „Mandat hinzufügen“ zum Blatt |
 | Mandat hinzufügen und wechseln | `MandatBlatt`, Felder `MandatFelder` mit `useMandatEingabe` | `/konto/bank` (`?mandat=neu` öffnet es gleich). Dieselben Felder wie im Onboarding; darüber, was sich ändert |
+| Platzwahl | `Belegungsplan`, `.zeit-liste` | „Nur freie Zeiten“ gruppiert freie Plätze nach Beginn. Am Telefon bleibt die [gewählte Zeit](bilder/platzwahl-mobil.png) über „Buchen“ sichtbar. |
+| Vereinsmotiv | `Vereinsbild` | Dekoratives Panorama im Format 25∶9. `licht` aktiviert den einmaligen Lichtwechsel auf der Detailseite oder nach der Freischaltung. |
+| Kontostand | `Abrechnungsstand` | Gemeinsame Anzeige für Konto und Abrechnung. Die Teilbeträge stehen einzeln unter der offenen Gesamtsumme. |
 | Bewegung | `Bewegung`, `bewegung.css` | Blätter fahren ein, Listen blenden ein; `prefers-reduced-motion` schaltet ab |
 
 ### Gemeinsame Maße und Bedienung
@@ -177,6 +180,60 @@ global auf Elemente.
 5. Fotos vom Schreibtisch und vom Telefon in der PR-Beschreibung.
 
 ## 8. Entschieden
+
+- **22.12.2026 (Start und Plätze)**
+  Auf der [Startseite](bilder/start-desktop.png) bleibt die Reihenfolge der beiden
+  Aktionen gleich. In den ersten 90 Minuten nach einem Spiel bekommt
+  „Getränk eintragen“ Vorrang, sofern kein weiteres Spiel läuft.
+  Sonst hebt die Seite „Platz buchen“ hervor und nennt, wenn möglich,
+  Platz und Beginn. Ein gewählter Zeitpunkt bleibt beim Öffnen des Plans
+  erhalten. Ist er inzwischen vergeben, erklärt der Plan das und lässt die
+  Person selbst neu wählen. „Nur freie Zeiten“ zeigt mögliche Startzeiten je
+  Platz. „Mitspielen“ führt zur gewählten Partie. Die Zusage erfolgt dort.
+  Bei mehreren Ladefehlern gibt es einen gemeinsamen Knopf für den nächsten
+  Versuch. Erfolgreich geladene Abschnitte bleiben benutzbar.
+
+- **22.12.2026 (Vereinsmotive)**
+  `Vereinsbild` nutzt dieselben zwölf Panoramen wie die Apps. Sie liegen
+  in `packages/ui/assets/panoramen/drawable-nodpi`. Die Illustrationen
+  entstanden mit Higgsfield nach einer Beschreibung der Anlage. Sandplatz,
+  grüner Windschutz, helle Bänke und der Himmel am Abend greifen das
+  Vereinsfoto auf. Die Motive sind dekorativ, Text und Aktionen stehen daneben.
+  Auf Start wechseln sie je nach Jahreszeit und ab 17 Uhr zum Abendlicht.
+  Im [Veranstaltungsdetail](bilder/veranstaltung-mobil.png) richtet sich das
+  Bild nach Art und Titel. Im Detail und bei der Freischaltung wird das Bild
+  einmal heller. In Listen und bei reduzierter Bewegung steht das Bild still.
+  Das Regenmotiv begleitet den gemeinsamen Ladefehler. Platzpflege erscheint
+  bei einer Sperrung der entsprechenden Kategorie.
+
+- **22.12.2026 (Getränke, Veranstaltungen und Arbeitsdienst)**
+  Der [Getränkekorb](bilder/getraenke-desktop.png) nennt Stückzahl,
+  Sorten und Gesamtbetrag. Die Monatssumme ist
+  davon getrennt. An der Theke bleiben der Name und die Summe sichtbar.
+  Beim Personenwechsel mit vollem Korb steht ein Hinweis an der Auswahl.
+  Nach einem Teilfehler bleiben nur die fehlgeschlagenen Positionen im Korb.
+  Veranstaltungen unterscheiden Zusage und Warteliste. Auf der Warteliste
+  wird die Gebühr erst bei einer Zusage relevant. Beim Arbeitsdienst zählen
+  nur bestätigte Stunden im Balken. Angemeldete künftige Einsätze im selben
+  Vereinsjahr stehen separat, ohne Warteliste und abgesagte Termine.
+  Fehlende Stunden und ein möglicher Ersatzbetrag kommen aus dem Jahresstand.
+  Bei erfülltem Soll zeigt die Karte das Dankeschön-Motiv.
+
+- **22.12.2026 (Konto und Verwaltung)**
+  Die Abrechnung ordnet Beträge dem jeweiligen Einzugstermin zu und
+  unterscheidet vorgemerkte, laufende und wieder offene Beträge.
+  Die Hauptaktion in den Finanzen richtet sich nach dem Stand des Einzugs.
+  Nach einem Datumswechsel verschwindet die alte Vorschau, bis das
+  passende Ergebnis vorliegt. Die Auswahl im Kopf der Mitgliedertabelle
+  gilt für die sichtbare Seite und zeigt auch eine Teilauswahl an.
+
+- **22.12.2026 (Rückmeldung)**
+  Nach der Freischaltung beginnt ein eigener Abschnitt „Freiwillige Angaben“
+  mit dem Ausstieg „Direkt zum Start“. Bei einer fehlerhaften Eingabe
+  erhält das erste betroffene Feld den Fokus. Die Glocke zählt ungelesene
+  Nachrichten. Öffnen setzt sie auf gelesen. Ein Schalter blendet die
+  Markierungen der neuen Zeilen gemeinsam aus oder wieder ein. Allein das
+  Umschalten ändert den Lesestatus nicht.
 
 - **22.12.2026 (Vereinsbilder und Bewegung)**
   Die [Anmeldung](bilder/anmeldung-desktop.png) zeigt ab 768 × 900 px den Sandplatz
