@@ -55,7 +55,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -249,7 +253,7 @@ fun PlaetzeInhalt(
                     .verticalScroll(rollen)
                     .statusBarsPadding()
                     .padding(horizontal = Entwurf.rand)
-                    .padding(bottom = Abstand.abschnitt * 2 + if (belegung && m.auswahl != null) 90.dp else 0.dp),
+                    .padding(bottom = Abstand.abschnitt * 2 + if (belegung && m.auswahl != null) platzFuerBuchungsleiste else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(Abstand.m),
             ) {
                 // Wie im Entwurf: gross "Plätze" mit Unterzeile und Glocke, die Reiter als Kapseln, in der Belegung die Tage.
@@ -312,6 +316,8 @@ fun PlaetzeInhalt(
     karte.fenster?.let { Buchungsblatt(karte, it) }
 }
 
+private val platzFuerBuchungsleiste = 90.dp
+
 /** Die Sicht Belegung: Datumsleiste, Kontingent, Legende und Raster mit stehendem Kopf. */
 @Composable
 private fun Belegung(m: PlaetzeModell, rollen: ScrollState, rasterOben: (Int) -> Unit) {
@@ -347,11 +353,11 @@ private fun Belegung(m: PlaetzeModell, rollen: ScrollState, rasterOben: (Int) ->
 }
 
 @Composable
-private fun ZeitenKnopf(text: String, aktiv: Boolean, label: String = text, aktion: () -> Unit) {
+private fun ZeitenKnopf(text: String, aktiv: Boolean, modifier: Modifier = Modifier, label: String = text, aktion: () -> Unit) {
     val f = TcmTheme.farben
     Text(
         text,
-        modifier = Modifier
+        modifier = modifier
             .clip(CircleShape)
             .background(if (aktiv) f.blue else f.surf)
             .border(1.dp, if (aktiv) f.blue else f.line2, CircleShape)
@@ -367,6 +373,13 @@ private fun ZeitenKnopf(text: String, aktiv: Boolean, label: String = text, akti
 @Composable
 private fun FreieZeiten(m: PlaetzeModell) {
     val jetzt = rememberJetzt(m)
+    // Wenn die Leiste über der Liste erscheint, bleibt die gewählte Zeit darüber sichtbar.
+    val wahl = remember { BringIntoViewRequester() }
+    var hoehe by remember { mutableIntStateOf(0) }
+    val abstand = with(LocalDensity.current) { platzFuerBuchungsleiste.toPx() }
+    LaunchedEffect(m.auswahl, hoehe, abstand) {
+        if (m.auswahl != null && hoehe > 0) wahl.bringIntoView(Rect(0f, 0f, 1f, hoehe + abstand))
+    }
     val zeiten = remember(m.datum, m.belegung, m.plaetze, m.einstellungen, m.dauer, m.kontingent, jetzt) { m.freieZeiten(jetzt) }
     if (zeiten.isEmpty() && !m.kontingentAus) {
         Text("An diesem Tag ist keine Zeit mehr frei.", style = Entwurf.subheadline, color = TcmTheme.farben.ink2)
@@ -378,7 +391,8 @@ private fun FreieZeiten(m: PlaetzeModell) {
             for (p in plaetze) {
                 val name = m.platz(p.courtId)?.name ?: "Platz"
                 val aktiv = m.auswahl?.let { it.platzId == p.courtId && it.minute == minute } == true
-                ZeitenKnopf(name, aktiv, "$name um $von wählen") {
+                val sichtbar = if (aktiv) Modifier.bringIntoViewRequester(wahl).onSizeChanged { hoehe = it.height } else Modifier
+                ZeitenKnopf(name, aktiv, sichtbar, "$name um $von wählen") {
                     m.auswahl = if (aktiv) null else Auswahl(p.courtId, minute, p.until)
                 }
             }

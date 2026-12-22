@@ -112,6 +112,28 @@ class PlaetzeBildschirmfotoTest {
     fun rasterTelefon() = modell().let { m -> foto("plaetze-raster-telefon", dunkel = false) { Plan(m) } }
 
     @Test
+    fun freieZeitenBisInsBlatt() {
+        val m = modell()
+        compose.setContent { TcmTheme(dunkel = false) { Plan(m) } }
+        compose.onNodeWithText("Nur freie Zeiten").performScrollTo().performClick()
+        val wahl = compose.onNode(hasContentDescription("Platz 2 um 17:30 wählen"))
+        wahl.performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("../docs/plaetze-freie-zeiten.png")
+        val buchen = compose.onNode(hasContentDescription("Platz 2 um 17:30 Uhr buchen"))
+        assertTrue(
+            "Die Buchungsleiste darf die gewählte Zeit nicht verdecken",
+            wahl.fetchSemanticsNode().boundsInRoot.bottom <= buchen.fetchSemanticsNode().boundsInRoot.top,
+        )
+        buchen.performClick()
+        compose.waitForIdle()
+        val blatt = m.fenster as Fenster.Buchen
+        assertEquals("p2", blatt.platzId)
+        assertEquals(17 * 60 + 30, blatt.start)
+        assertEquals(PlatzAttrappe.TAG, blatt.tag)
+    }
+
+    @Test
     fun gebucht() = modell().let { m ->
         m.meldung = Hinweis(true, "Platz gebucht.", buchung = Buchungsinfo("Platz 1 ist gebucht", "Donnerstag, 29.10. · 16:00 – 17:00"))
         foto("plaetze-gebucht", dunkel = false) { Plan(m) }

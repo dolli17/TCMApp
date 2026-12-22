@@ -601,14 +601,14 @@ private fun OffenKarte(
             .fillMaxWidth()
             .shadow(12.dp, gross, ambientColor = schatten, spotColor = schatten)
             .clip(gross)
-            .then(if (rot) Modifier.background(f.red) else Modifier.background(Entwurf.verlauf))
+            .background(if (rot) f.red else f.brand)
             .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 18.dp),
     ) {
         Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 "Gesamt offen · $posten Posten",
                 style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
-                color = f.onBrand.copy(alpha = if (rot) 1f else 0.9f),
+                color = f.onBrand,
             )
             Text(
                 Geld.formatCents(summe),

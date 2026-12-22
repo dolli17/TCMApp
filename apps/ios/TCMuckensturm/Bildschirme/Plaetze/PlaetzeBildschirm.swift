@@ -167,6 +167,12 @@ private struct PlaetzeInhalt: View {
                 .padding(.horizontal, Tokens.Abstand.rand)
                 .padding(.bottom, Tokens.Abstand.abschnitt * 2)
             }
+            // Die Buchungsleiste verkleinert die sichtbare Höhe der Liste.
+            // Ohne festen Anker rückt nur eine verdeckte Zeile nach.
+            .onChange(of: m.auswahl) { _, neu in
+                guard m.nurFrei, let neu else { return }
+                withAnimation(ruhig ? nil : .easeOut(duration: 0.18)) { leser.scrollTo(neu.minute) }
+            }
             // Heute beim ersten Laden zur Uhrzeit rollen statt vergangene Stunden zu zeigen.
             .task(id: m.geladenFuer) {
                 guard !m.nurFrei, let tag = m.geladenFuer, tag != gerolltFuer, tag == Zeit.berlinDay(Date()) else { return }
@@ -301,6 +307,7 @@ private struct FreieZeiten: View {
                     Divider()
                 }
                 .padding(.bottom, 8)
+                .id(zeile.minute)
             }
         }
     }

@@ -192,6 +192,11 @@ body:has(> .rechtsseite), .rechtsseite:not(.huelle .rechtsseite) { background: v
   margin: 0; font-family: var(--font-display); font-size: clamp(28px, 4.4vw, 34px); font-weight: 700;
   letter-spacing: -.02em; line-height: 1.12; color: var(--ink); text-align: left;
 }
+.onboarding-titel h1:focus { position: relative; outline: none; }
+.onboarding-titel h1:focus-visible::before {
+  content: ""; position: absolute; inset-block: 0; inset-inline-start: calc(-1 * var(--space-m));
+  border-inline-start: var(--space-xs) solid var(--blue);
+}
 .onboarding-unterzeile { margin: 2px 0 0; font-size: 16px; color: var(--ink-2); }
 .onboarding-inhalt form { display: flex; flex-direction: column; flex: 1 0 auto; }
 .onboarding-inhalt form > p.unterzeile { margin: 0 0 16px; font-size: 15px; line-height: 1.5; color: var(--ink-2); }

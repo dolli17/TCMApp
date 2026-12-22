@@ -525,7 +525,6 @@ private struct OffenKarte: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Gesamt offen · \(posten) Posten")
                     .font(.subheadline.weight(.semibold))
-                    .opacity(rot ? 1 : 0.9)
                 Text(Geld.formatCents(summe))
                     .font(.system(size: 40, weight: .heavy))
                     .tracking(-1)
@@ -556,7 +555,7 @@ private struct OffenKarte: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             let form = RoundedRectangle(cornerRadius: 24, style: .continuous)
-            if rot { form.fill(Farbe.red) } else { form.fill(Entwurf.verlauf) }
+            form.fill(rot ? Farbe.red : Farbe.brand)
         }
         .shadow(color: (rot ? Farbe.red : Farbe.blue).opacity(0.25), radius: 12, y: 10)
     }

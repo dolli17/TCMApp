@@ -1127,6 +1127,12 @@ body .neu .plan-segmente a[aria-current="page"] {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-s) var(--space-rand);
   padding-block: var(--space-m);
 }
+@media (max-width: 767px) {
+  /* Raum für die feste Navigation und die eingeblendete Buchungsleiste. */
+  .mitglieder-plaetze.neu .freie-zeit button[aria-pressed=true] {
+    scroll-margin-block-end: calc(164px + env(safe-area-inset-bottom));
+  }
+}
 .mitglieder-plaetze.neu .freie-zeit + .freie-zeit { border-top: 1px solid var(--line); }
 .mitglieder-plaetze.neu .freie-zeit > div { flex: 1 1 19rem; display: flex; flex-wrap: wrap; gap: var(--space-s); }
 .mitglieder-plaetze.neu .spiel-ziel { outline: 2px solid var(--blue); outline-offset: 2px; }
@@ -2574,7 +2580,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .konto-profil p { margin: 4px 0 0; font-size: 16px; color: var(--ink-2); }
 .konto-geld {
   padding: var(--space-rand); border-radius: var(--radius-karte); color: var(--on-brand);
-  background: var(--blue); box-shadow: none;
+  background: var(--brand); box-shadow: none;
 }
 .konto-geld p { margin: 0; }
 .konto-geld .geld-kicker { font-weight: 700; font-size: 16px; }

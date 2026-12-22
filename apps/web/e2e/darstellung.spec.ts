@@ -155,14 +155,33 @@ test.describe("Layout", () => {
     });
 
     test("die Plätze zeigen am Telefon denselben Belegungsplan", async ({ page }) => {
-      // Eine Darstellung für alle Breiten (docs/design/stitch): das Raster mit
-      // acht schmalen Spalten, keine zweite Ansicht "Freie Zeiten".
+      // Das Raster ist auch auf dem Telefon die Startansicht. Die Liste ist optional.
       await anmelden(page);
       await page.goto(`/plan?tag=${morgen()}`);
 
       await expect(page.locator(".plan-raster .raster")).toBeVisible();
       await expect(page.locator(".raster .spalten-kopf")).toHaveCount(8);
-      await expect(page.getByRole("radio", { name: "Freie Zeiten" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Nur freie Zeiten" })).toHaveAttribute("aria-pressed", "false");
+    });
+
+    test("die Buchungsleiste lässt die gewählte freie Zeit sichtbar", async ({ page }) => {
+      await anmelden(page);
+      await page.goto(`/plan?tag=${morgen()}`);
+      await page.getByRole("button", { name: "Nur freie Zeiten" }).click();
+      const wahl = page.getByRole("button", { name: "Platz 1 um 11:30 wählen" });
+      // Die Zeit liegt unmittelbar über der unteren Navigation.
+      await wahl.evaluate((el) => {
+        el.scrollIntoView({ block: "end", behavior: "instant" });
+        window.scrollBy({ top: 94, behavior: "instant" });
+      });
+      await wahl.click();
+      const leiste = page.getByRole("region", { name: "Auswahl" });
+      await expect(leiste).toContainText("Platz 1 · 11:30");
+      await expect(leiste.getByRole("button", { name: /buchen$/ })).toBeFocused();
+      await expect.poll(() => wahl.evaluate((el) => {
+        const oben = document.querySelector(".buchen-leiste")!.getBoundingClientRect().top;
+        return el.getBoundingClientRect().bottom <= oben;
+      })).toBe(true);
     });
 
     test("eine halbe Stunde ist am Telefon mindestens 44 Pixel hoch", async ({ page }) => {

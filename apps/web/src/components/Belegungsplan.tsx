@@ -430,7 +430,13 @@ export function Belegungsplan(props: Props) {
       oeffneBuchen(courtId, minute);
       return;
     }
-    requestAnimationFrame(() => buchenKnopf.current?.focus());
+    requestAnimationFrame(() => {
+      if (nurFrei) {
+        rasterRef.current?.closest(".plan-raster")?.querySelector(".zeit-liste [aria-pressed=true]")
+          ?.scrollIntoView({ block: "nearest", behavior: "instant" });
+      }
+      buchenKnopf.current?.focus({ preventScroll: true });
+    });
   }
 
   /** Die Wahl verwerfen; der Fokus geht zurueck auf die gewaehlte Zeit im Raster. */

@@ -111,10 +111,14 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         XCTAssertNil(m.fenster)
         XCTAssertTrue(m.nurFrei)
         let id = m.plaetze[4].id
-        m.wunschOeffnen(Platzwunsch(tag: m.datum, platzId: id, minute: 10 * 60))
-        guard case let .buchen(platz, _, _, _, start) = m.fenster else { return XCTFail("Buchungsblatt fehlt") }
+        let halb = 10 * 60 + 30
+        let zeile = try XCTUnwrap(m.freieZeiten(Date()).first { $0.minute == halb })
+        XCTAssertTrue(zeile.plaetze.contains { $0.courtId == id })
+        m.wunschOeffnen(Platzwunsch(tag: m.datum, platzId: id, minute: halb))
+        guard case let .buchen(platz, _, tag, _, start) = m.fenster else { return XCTFail("Buchungsblatt fehlt") }
         XCTAssertEqual(platz, id)
-        XCTAssertEqual(start, 10 * 60)
+        XCTAssertEqual(tag, m.datum)
+        XCTAssertEqual(start, halb)
     }
 
     func testBlattBuchen() async throws {
