@@ -178,6 +178,13 @@ body:has(> .rechtsseite), .rechtsseite:not(.huelle .rechtsseite) { background: v
   box-sizing: border-box; width: 100%; max-width: 680px; margin: 0 auto; padding: 12px 20px 32px;
   display: flex; flex-direction: column; flex: 1 0 auto;
 }
+.onboarding-frei { margin-bottom: var(--space-m); }
+.onboarding-frei .vereinsbild { width: 100%; aspect-ratio: 4; margin-bottom: var(--space-s); }
+.onboarding-frei > div {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-xs) var(--space-m); color: var(--green-ink);
+}
+.onboarding-frei .knopf { min-height: var(--size-zeile); }
 .onboarding-titel { display: flex; flex-direction: column; gap: 6px; margin-bottom: 22px; }
 .onboarding-kicker { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--blue-ink); }
 .onboarding-leiste-titel { font: inherit; color: inherit; }

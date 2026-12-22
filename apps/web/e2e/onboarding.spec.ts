@@ -106,7 +106,9 @@ test.describe("Onboarding", () => {
     // Freigeschaltet: jetzt die freiwilligen Schritte, alle überspringbar.
     await schritt(page, TITEL.einwilligungen);
     await expect(page.getByText("Schritt 1 von 3", { exact: true })).toBeVisible();
-    await expect(page.getByText("Freiwillig – du kannst jeden Schritt überspringen.")).toBeVisible();
+    await expect(page.locator(".onboarding-kicker")).toHaveText("Freiwillige Angaben · Schritt 1 von 3");
+    await expect(page.getByText("Dein Konto ist freigeschaltet.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Direkt zum Start" })).toBeEnabled();
     // Nichts vorausgewählt.
     for (const box of await page.locator(".schalter input[type=checkbox]").all()) {
       await expect(box).not.toBeChecked();

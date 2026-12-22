@@ -25,7 +25,7 @@ import java.time.ZoneOffset
 object OnboardingLogik {
     const val KICKER = "Konto einrichten"
     const val FREIGESCHALTET_TITEL = "Dein Konto ist freigeschaltet."
-    const val FREIGESCHALTET_TEXT = "Die nächsten Schritte sind freiwillig."
+    const val FREIGESCHALTET_TEXT = "Du kannst direkt zum Start oder jetzt noch Angaben ergänzen."
 
     /** Ein freiwilliger Schritt als Karte auf der Seite "freigeschaltet". */
     data class Freiwillig(val key: OnboardingSchrittKey, val titel: String, val unterzeile: String)
@@ -53,12 +53,6 @@ object OnboardingLogik {
         }
     }
 
-    /** "Noch drei kurze Schritte", "Noch ein kurzer Schritt" */
-    fun nochSchritte(n: Int): String {
-        val worte = mapOf(2 to "zwei", 3 to "drei", 4 to "vier", 5 to "fünf")
-        return if (n == 1) "Noch ein kurzer Schritt" else "Noch ${worte[n] ?: n.toString()} kurze Schritte"
-    }
-
     /** Was unter dem Titel steht - je Schritt ein Satz, warum es ihn gibt. */
     fun einleitung(key: OnboardingSchrittKey): String = when (key) {
         OnboardingSchrittKey.PASSWORT -> "Lege ein Passwort für dein Konto fest."
@@ -75,18 +69,17 @@ object OnboardingLogik {
             "Freiwillig. Wie wir dich über deine Buchungen informieren – auch das kannst du später im Konto ändern."
     }
 
-    fun kopfKicker(index: Int, anzahl: Int): String = "$KICKER · Schritt ${index + 1} von $anzahl"
+    data class Fortschritt(val freiwillig: Boolean, val position: Int, val anzahl: Int) {
+        val titel: String get() = "${if (freiwillig) "Freiwillige Angaben" else KICKER} · Schritt $position von $anzahl"
+        val anteil: Float? get() = if (anzahl > 1) position.toFloat() / anzahl else null
+    }
 
-    enum class Fortschritt { ERLEDIGT, JETZT, OFFEN }
-
-    fun fortschritt(schritte: List<OnboardingSchritt>, index: Int): List<Fortschritt> =
-        schritte.mapIndexed { i, s ->
-            when {
-                i == index -> Fortschritt.JETZT
-                s.erledigt -> Fortschritt.ERLEDIGT
-                else -> Fortschritt.OFFEN
-            }
-        }
+    /** Die Freischaltung schließt den ersten Abschnitt ab. Die folgenden Fragen sind freiwillig. */
+    fun fortschritt(schritte: List<OnboardingSchritt>, index: Int): Fortschritt {
+        val grenze = letzterVorAbschluss(schritte) + 1
+        return if (index < grenze) Fortschritt(false, index + 1, grenze)
+        else Fortschritt(true, index - grenze + 1, schritte.size - grenze)
+    }
 
     data class Stelle(val key: OnboardingSchrittKey, val index: Int)
 

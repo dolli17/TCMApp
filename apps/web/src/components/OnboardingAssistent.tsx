@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { Vereinsbild } from "@/components/Vereinsbild";
 import {
   LK_FELD_FEHLER,
   LK_FELD_HINWEIS,
@@ -86,6 +87,16 @@ export function OnboardingAssistent({
   const router = useRouter();
   const [meldung, setMeldung] = useState<string | null>(null);
   const [laeuft, starte] = useTransition();
+  const titel = useRef<HTMLHeadingElement>(null);
+  const fehler = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (document.activeElement === document.body) titel.current?.focus({ preventScroll: true });
+  }, [aktuell]);
+
+  useEffect(() => {
+    if (meldung) fehler.current?.focus();
+  }, [meldung]);
 
   const abgeschlossen = Boolean(daten.onboarding.abgeschlossen_am);
   const nachher = (key: string) => (NACH_ABSCHLUSS as readonly string[]).includes(key);
@@ -133,11 +144,7 @@ export function OnboardingAssistent({
   const vorher = position > 1 ? sichtbar[position - 2] : undefined;
   const zurueck = vorher?.erreichbar ? `/onboarding?schritt=${vorher.schluessel}` : null;
 
-  const unterzeile = abgeschlossen
-    ? "Freiwillig – du kannst jeden Schritt überspringen."
-    : "Ein paar Angaben, dann kannst du loslegen.";
-
-  const anteil = sichtbar.length > 1 ? position / sichtbar.length : 1;
+  const abschnitt = abgeschlossen ? "Freiwillige Angaben" : "Konto einrichten";
 
   return (
     /* Wie der Assistent in iOS (OnboardingRahmen): oben rund "Zurück", die
@@ -151,7 +158,7 @@ export function OnboardingAssistent({
             <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
           </Link>
         ) : null}
-        <ol className="onboarding-schritte" aria-label="Fortschritt" style={{ "--anteil": anteil } as React.CSSProperties}>
+        <ol className="onboarding-schritte" aria-label="Fortschritt">
           {sichtbar.map((s) => {
             const klasse = s.schluessel === aktuell ? "aktuell" : s.erledigt ? "erledigt" : "";
             const inhalt = (
@@ -175,15 +182,26 @@ export function OnboardingAssistent({
         <AbmeldeKnopf alsText />
       </header>
       <div className="onboarding-inhalt kasten-felder">
+        {abgeschlossen && (
+          <div className="onboarding-frei">
+            {position === 1 && <Vereinsbild motiv="clubhaus" licht />}
+            <div>
+              <strong>Dein Konto ist freigeschaltet.</strong>
+              <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => weiter(null)}>
+                Direkt zum Start
+              </button>
+            </div>
+          </div>
+        )}
         <div className="onboarding-titel">
-          <p className="onboarding-kicker">
-            Konto einrichten · <span className="onboarding-leiste-titel">Schritt {position} von {sichtbar.length}</span>
+          <p id="onboarding-abschnitt" className="onboarding-kicker">
+            {abschnitt} · <span className="onboarding-leiste-titel">Schritt {position} von {sichtbar.length}</span>
           </p>
-          <h1>{`${schritt.titel}.`}</h1>
-          <p className="onboarding-unterzeile">{unterzeile}</p>
+          <h1 tabIndex={-1} ref={titel} aria-describedby="onboarding-abschnitt">{`${schritt.titel}.`}</h1>
+          {!abgeschlossen && <p className="onboarding-unterzeile">Ein paar Angaben, dann kannst du loslegen.</p>}
         </div>
       {meldung && (
-        <div className="hinweis fehler" role="alert">
+        <div ref={fehler} tabIndex={-1} className="hinweis fehler" role="alert">
           {meldung}
         </div>
       )}

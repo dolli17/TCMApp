@@ -39,8 +39,8 @@ export function veranstaltungsbild(e: { art: string; titel: string }): Motiv {
 
 export function Vereinsbild({ motiv, licht = false }: { motiv: Motiv; licht?: boolean }) {
   return (
-    <div className={licht ? "vereinsbild mit-licht" : "vereinsbild"} aria-hidden="true">
+    <span className={licht ? "vereinsbild mit-licht" : "vereinsbild"} aria-hidden="true">
       <Image src={bilder[motiv]} unoptimized alt="" />
-    </div>
+    </span>
   );
 }

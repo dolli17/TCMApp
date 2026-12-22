@@ -285,3 +285,10 @@ details:is(.filter-menue, .akte-mehr, .mehr-menue)[open] > :not(summary) {
 @media (prefers-reduced-motion: no-preference) {
   .nachrichtenliste li, .nachrichtenliste .symbol { transition: background-color 200ms ease-out; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .onboarding-schritte li.aktuell > span::before {
+    transform-origin: left; animation: schritt-erreicht 180ms ease-out;
+  }
+}
+@keyframes schritt-erreicht { from { transform: scaleX(0); } }

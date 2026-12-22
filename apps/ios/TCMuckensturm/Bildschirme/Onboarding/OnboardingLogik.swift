@@ -12,7 +12,7 @@ import Foundation
 enum OnboardingLogik {
     static let kicker = "Konto einrichten"
     static let freigeschaltetTitel = "Dein Konto ist freigeschaltet."
-    static let freigeschaltetText = "Die nächsten Schritte sind freiwillig."
+    static let freigeschaltetText = "Du kannst direkt zum Start oder jetzt noch Angaben ergänzen."
 
     /// Ein freiwilliger Schritt als Karte auf der Seite "freigeschaltet".
     struct Freiwillig: Equatable {
@@ -51,12 +51,6 @@ enum OnboardingLogik {
         }
     }
 
-    /// "Noch drei kurze Schritte", "Noch ein kurzer Schritt"
-    static func nochSchritte(_ n: Int) -> String {
-        let worte = [2: "zwei", 3: "drei", 4: "vier", 5: "fünf"]
-        return n == 1 ? "Noch ein kurzer Schritt" : "Noch \(worte[n] ?? String(n)) kurze Schritte"
-    }
-
     /// Was unter dem Titel steht - je Schritt ein Satz, warum es ihn gibt.
     static func einleitung(_ key: OnboardingSchrittKey) -> String {
         switch key {
@@ -79,14 +73,25 @@ enum OnboardingLogik {
         }
     }
 
-    static func kopfKicker(index: Int, anzahl: Int) -> String {
-        "\(kicker) · Schritt \(index + 1) von \(anzahl)"
+    struct Fortschritt {
+        let freiwillig: Bool
+        let position: Int
+        let anzahl: Int
+
+        var titel: String {
+            "\(freiwillig ? "Freiwillige Angaben" : OnboardingLogik.kicker) · Schritt \(position) von \(anzahl)"
+        }
+
+        var anteil: Double? { anzahl > 1 ? Double(position) / Double(anzahl) : nil }
     }
 
-    enum Fortschritt: Equatable, Sendable { case erledigt, jetzt, offen }
-
-    static func fortschritt(_ schritte: [OnboardingSchritt], index: Int) -> [Fortschritt] {
-        schritte.enumerated().map { i, s in i == index ? .jetzt : s.erledigt ? .erledigt : .offen }
+    /// Die Freischaltung schließt den ersten Abschnitt ab. Die folgenden Fragen sind freiwillig.
+    static func fortschritt(_ schritte: [OnboardingSchritt], index: Int) -> Fortschritt {
+        let grenze = letzterVorAbschluss(schritte) + 1
+        if index < grenze {
+            return Fortschritt(freiwillig: false, position: index + 1, anzahl: grenze)
+        }
+        return Fortschritt(freiwillig: true, position: index - grenze + 1, anzahl: schritte.count - grenze)
     }
 
     /**

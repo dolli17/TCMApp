@@ -90,10 +90,11 @@ struct OnboardingBildschirm: View {
             letzter: index == schritte.count - 1
         )
 
+        let fortschritt = OnboardingLogik.fortschritt(schritte, index: index)
         return OnboardingRahmen(
-            kicker: OnboardingLogik.kopfKicker(index: index, anzahl: schritte.count),
+            kicker: fortschritt.titel,
             titel: info.titel,
-            fortschritt: OnboardingLogik.fortschritt(schritte, index: index)
+            fortschritt: fortschritt.anteil
         ) {
             Section {
                 Text(OnboardingLogik.einleitung(aktuell))
@@ -220,7 +221,7 @@ struct OnboardingRahmen<Inhalt: View>: View {
     @Environment(Sitzung.self) private var sitzung
     let kicker: String
     let titel: String
-    var fortschritt: [OnboardingLogik.Fortschritt]?
+    var fortschritt: Double?
     @ViewBuilder let inhalt: Inhalt
     @State private var fussHoehe: CGFloat = 0
     @State private var zurueck = OnboardingZurueck()
@@ -262,9 +263,7 @@ struct OnboardingRahmen<Inhalt: View>: View {
             // Oben wie im Entwurf: rund zurueck, die Fortschrittslinie, rechts "Abmelden".
             .safeAreaInset(edge: .top, spacing: 0) {
                 OnboardingKopfzeile(
-                    fortschritt: fortschritt.flatMap { f in
-                        f.count > 1 ? Double((f.firstIndex(of: .jetzt) ?? 0) + 1) / Double(f.count) : nil
-                    },
+                    fortschritt: fortschritt,
                     schritt: kicker.components(separatedBy: " · ").last ?? kicker
                 ) { Task { await sitzung.abmelden() } }
             }
@@ -324,6 +323,7 @@ private struct OnboardingKopfzeile: View {
 /// Hellblaue Linie, blau gefuellt bis zum aktuellen Schritt.
 private struct Fortschrittslinie: View {
     let anteil: Double
+    @Environment(\.accessibilityReduceMotion) private var ruhig
 
     var body: some View {
         Capsule()
@@ -331,6 +331,7 @@ private struct Fortschrittslinie: View {
             .overlay(alignment: .leading) {
                 GeometryReader { g in
                     Capsule().fill(Farbe.blue).frame(width: g.size.width * anteil)
+                        .animation(ruhig ? nil : .easeOut(duration: 0.18), value: anteil)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -468,7 +469,7 @@ struct FreigeschaltetSeite: View {
             MittelBild.freigeschaltet
         } mitte: {
             VStack(alignment: .leading, spacing: 10) {
-                Text(OnboardingLogik.nochSchritte(schritte.count))
+                Text("Freiwillige Angaben")
                     .font(.system(size: 19, weight: .bold))
                     .foregroundStyle(Farbe.ink)
                     .accessibilityAddTraits(.isHeader)
@@ -501,7 +502,7 @@ struct FreigeschaltetSeite: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         } unten: {
             BreiterKnopf(text: "Weiter", aktion: weiter)
-            LeiserVerweis(text: "Überspringen", aktion: ueberspringen)
+            LeiserVerweis(text: "Direkt zum Start", aktion: ueberspringen)
         }
         .sensoryFeedback(.success, trigger: true)
     }

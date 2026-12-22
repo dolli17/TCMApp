@@ -26,6 +26,9 @@ package de.tcmuckensturm.app.bildschirme.onboarding
 
 import de.tcmuckensturm.app.bildschirme.anmeldung.MittelSeite
 import de.tcmuckensturm.app.bildschirme.anmeldung.MittelBild
+import de.tcmuckensturm.app.bildschirme.ruhig
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import de.tcmuckensturm.app.bildschirme.anmeldung.LeiserVerweis
 import de.tcmuckensturm.app.bildschirme.schalterFarben
 import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
@@ -363,10 +366,11 @@ fun OnboardingAnsicht(
             )
             BackHandler(enabled = zurueckZu != null) { zurueckZu?.invoke() }
 
+            val fortschritt = OnboardingLogik.fortschritt(schritte, index)
             OnboardingRahmen(
-                kicker = OnboardingLogik.kopfKicker(index, schritte.size),
+                kicker = fortschritt.titel,
                 titel = info.titel,
-                fortschritt = OnboardingLogik.fortschritt(schritte, index),
+                fortschritt = fortschritt.anteil,
                 fusszeile = fuss,
                 abmelden = abmelden,
                 zurueck = zurueckZu,
@@ -413,7 +417,7 @@ val LocalFussplatz = compositionLocalOf<Fussplatz?> { null }
 fun OnboardingRahmen(
     kicker: String,
     titel: String,
-    fortschritt: List<OnboardingLogik.Fortschritt>? = null,
+    fortschritt: Float? = null,
     fusszeile: @Composable () -> Unit = {},
     abmelden: (() -> Unit)? = null,
     zurueck: (() -> Unit)? = null,
@@ -439,10 +443,10 @@ fun OnboardingRahmen(
                     RunderKnopf(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Zurück", groesse = 36.dp, aktion = zurueck)
                 }
             }
-            val anteil = fortschritt?.takeIf { it.size > 1 }?.let { liste ->
-                (liste.indexOf(OnboardingLogik.Fortschritt.JETZT).coerceAtLeast(0) + 1).toFloat() / liste.size
-            }
-            if (anteil != null) {
+            if (fortschritt != null) {
+                val anteil by animateFloatAsState(
+                    fortschritt, tween(if (ruhig()) 0 else 180), label = "Schritt",
+                )
                 Box(
                     Modifier
                         .weight(1f)
@@ -632,7 +636,7 @@ fun FreigeschaltetSeite(
         mitte = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    OnboardingLogik.nochSchritte(schritte.size),
+                    "Freiwillige Angaben",
                     style = Entwurf.schrift(19.sp, FontWeight.Bold),
                     color = f.ink,
                     modifier = Modifier.padding(top = 18.dp).semantics { heading() },
@@ -668,6 +672,6 @@ fun FreigeschaltetSeite(
         },
     ) {
         GrossKnopf("Weiter", aktion = weiter)
-        LeiserVerweis("Überspringen", aktion = ueberspringen)
+        LeiserVerweis("Direkt zum Start", aktion = ueberspringen)
     }
 }

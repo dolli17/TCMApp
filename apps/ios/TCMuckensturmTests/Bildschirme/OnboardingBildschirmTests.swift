@@ -113,10 +113,8 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
         let zustand = try XCTUnwrap(geladen)
         let schritte = OnboardingLogik.freiwillige(zustand)
         XCTAssertEqual(schritte.map(\.key), [.einwilligungen, .tennis, .einstellungen])
-        XCTAssertEqual(OnboardingLogik.nochSchritte(3), "Noch drei kurze Schritte")
-        XCTAssertEqual(OnboardingLogik.nochSchritte(1), "Noch ein kurzer Schritt")
         await pruefe("onboarding-freigeschaltet", erwartet: [
-            OnboardingLogik.freigeschaltetTitel, "Noch drei kurze Schritte", titel(.tennis), "LK und nuLiga-ID", "Weiter", "Überspringen",
+            OnboardingLogik.freigeschaltetTitel, "Freiwillige Angaben", titel(.tennis), "LK und nuLiga-ID", "Weiter", "Direkt zum Start",
         ]) {
             FreigeschaltetSeite(schritte: schritte, weiter: {}, oeffnen: { _ in }, ueberspringen: {})
         }
