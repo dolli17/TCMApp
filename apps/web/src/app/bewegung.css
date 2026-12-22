@@ -118,55 +118,59 @@ button[data-laedt]::after {
 .notiz-feld input { flex: 1 1 140px; }
 
 /* ===========================================================================
-   Paket 4: Bestätigung nach dem Buchen (iOS: GebuchtAnsicht)
-   Kreis wächst (Feder .45 s), Platz steigt auf (.4 s, +.15 s), Haken springt
-   auf (+.45 s) und zeichnet sich, Ball fliegt ein und tippt auf, Text kommt
-   von unten (+.35 s).
+   Buchungsbestätigung im Blatt. Alle Positionen im Raster der Illustration.
    =========================================================================== */
 .gebucht {
   display: flex; flex-direction: column; align-items: center;
   min-height: min(520px, 70dvh); padding: 8px 4px 0; text-align: center;
 }
-.gebucht-bild { position: relative; width: 190px; height: 190px; margin: 16px 0 20px; flex: none; }
-.gebucht-bild > * { position: absolute; left: 50%; top: 50%; }
-.gebucht-kreis {
-  width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%;
-  background: var(--blue-soft);
-  animation: gebucht-kreis .45s cubic-bezier(.34, 1.45, .64, 1) both;
-}
-.gebucht-platz {
-  width: 64px; height: 44px; margin: -22px 0 0 -32px; color: var(--blue);
-  animation: gebucht-steigen .4s var(--ease-weich) .15s both;
-}
+.gebucht-bild { width: min(268px, 100%, 38dvh); height: auto; margin: 16px 0 20px; flex: none; }
+.gebucht-schatten { transform: translate(211px, 114px); opacity: .48; }
+.gebucht-ball { transform: translate(211px, 103.4px); }
 .gebucht-haken {
-  width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%;
-  background: var(--green); box-shadow: 0 0 0 4px var(--surf);
-  display: grid; place-items: center;
-  translate: 52px 50px;
-  animation: gebucht-springen .4s cubic-bezier(.34, 1.7, .64, 1) .45s both;
+  width: 26px; height: 26px; flex: none; background: var(--green); border-radius: 50%;
+  fill: none; stroke: #fff; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round;
 }
-.gebucht-haken svg { width: 26px; height: 26px; fill: none; stroke: #fff; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
-.gebucht-haken path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: gebucht-zeichnen .32s ease-out .62s forwards; }
-.gebucht-ball { width: 23px; height: 23px; margin: -11.5px 0 0 -11.5px; translate: 54px -56px; }
-.gebucht-ball svg { display: block; width: 100%; height: 100%; animation: gebucht-ball 1.3s linear both; }
-.gebucht-text { display: grid; gap: 8px; animation: gebucht-steigen-text .4s var(--ease-weich) .35s both; }
-.gebucht-text h2 { margin: 0; font-size: 28px; font-weight: 800; color: var(--ink); line-height: 1.15; outline: none; }
+.gebucht-haken path { stroke-dasharray: 1; }
+.gebucht-text { display: grid; gap: 8px; }
+.gebucht-text h2 {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  margin: 0; font-size: 28px; font-weight: 800; color: var(--ink); line-height: 1.15; outline: none;
+}
 .gebucht-zeile { margin: 0; font-size: 17px; color: var(--ink-2); }
 .gebucht-art { margin: 0; font-size: 15px; color: var(--muted); }
 .gebucht-knoepfe { display: grid; gap: 8px; width: 100%; margin-top: auto; padding-top: 28px; }
 
-@keyframes gebucht-kreis { from { transform: scale(.6); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes gebucht-steigen { from { transform: translateY(10px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes gebucht-steigen-text { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes gebucht-springen { from { transform: scale(0); } to { transform: none; } }
-@keyframes gebucht-zeichnen { to { stroke-dashoffset: 0; } }
-/* Wie die Keyframes in iOS: .5 s warten, in .45 s einfliegen, auf -12 px hoch, landen. */
+@media (prefers-reduced-motion: no-preference) {
+  .gebucht-ball { animation: gebucht-ball .62s linear; }
+  .gebucht-schatten { animation: gebucht-schatten .62s linear; }
+  .gebucht-haken { animation: gebucht-haken .13s ease-out .35s backwards; }
+  .gebucht-haken path { animation: gebucht-zeichnen .235s ease-out .385s backwards; }
+  .logo-ball.springt { animation: logo-sprung .366s linear; }
+}
+
+@keyframes gebucht-haken { from { opacity: 0; transform: scale(.84); } }
+@keyframes gebucht-zeichnen { from { stroke-dashoffset: 1; } }
+/* Aufsetzen bei 350 ms, kleiner zweiter Bogen bis 620 ms. */
 @keyframes gebucht-ball {
-  0%, 38% { transform: translate(-70px, -60px); opacity: 0; animation-timing-function: cubic-bezier(.4, 0, .6, 1); }
-  38.5% { opacity: 1; }
-  73% { transform: translate(0, 0); opacity: 1; animation-timing-function: ease-out; }
-  85% { transform: translate(0, -12px); animation-timing-function: ease-in; }
-  100% { transform: translate(0, 0); opacity: 1; }
+  0% { transform: translate(42px, 63px) scale(.74) rotate(-256deg); opacity: 0; }
+  9% { transform: translate(67px, 52px) scale(.8) rotate(-226deg); opacity: 1; }
+  18% { transform: translate(92px, 49px) scale(.88) rotate(-196deg); }
+  28% { transform: translate(119px, 53px) scale(.93) rotate(-163deg); }
+  38% { transform: translate(147px, 64px) scale(.97) rotate(-130deg); }
+  48% { transform: translate(175px, 84px) rotate(-97deg); }
+  56.45% { transform: translate(198px, 108px) scale(1.08, .92) rotate(-69deg); animation-timing-function: ease-out; }
+  78% { transform: translate(207px, 93px) rotate(-34deg); animation-timing-function: ease-in; }
+}
+@keyframes gebucht-schatten {
+  0% { transform: translate(50px, 142px); opacity: .1; }
+  56.45% { transform: translate(198px, 118px); opacity: .48; }
+  78% { transform: translate(208px, 116px); opacity: .32; }
+}
+@keyframes logo-sprung {
+  0%, 72%, 100% { transform: none; animation-timing-function: ease-out; }
+  36% { transform: translateY(-137%) rotate(-70deg); animation-timing-function: ease-in; }
+  86% { transform: translateY(-19%); animation-timing-function: ease-in; }
 }
 
 /* ===========================================================================
@@ -197,14 +201,11 @@ details:is(.filter-menue, .akte-mehr, .mehr-menue)[open] > :not(summary) {
 .blatt-geist { position: fixed; margin: 0; z-index: 2147483000; pointer-events: none; overflow: hidden; }
 /* Das Abbild zeigt den letzten Stand, ohne die Einblend-Animationen erneut. */
 .blatt-geist, .blatt-geist *, .zeile-geist, .zeile-geist * { animation: none !important; transition: none !important; }
-.blatt-geist .gebucht-haken path { stroke-dashoffset: 0; }
 .blatt-geist-grund { position: fixed; inset: 0; z-index: 2147482999; pointer-events: none; background: rgba(3,8,14,.62); }
 
 @media (prefers-reduced-motion: reduce) {
-  .gebucht-kreis, .gebucht-platz, .gebucht-haken, .gebucht-text, .neu-leuchten,
+  .neu-leuchten,
   details[open] > :not(summary), :is(input, select, textarea)[aria-invalid="true"] { animation: none; }
-  .gebucht-haken path { animation: none; stroke-dashoffset: 0; }
-  .gebucht-ball { display: none; }
 }
 
 /* Plan: anstehende Buchungen als Kapsel, die zu den eigenen Spielen führt. */

@@ -1,0 +1,57 @@
+<svg viewBox="0 0 320 214" width="320" height="214" xmlns="http://www.w3.org/2000/svg" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <pattern id="spielnetz" patternUnits="userSpaceOnUse" width="4" height="4">
+      <path d="M0 0H4V4" stroke="#16384a" stroke-width="1.25"/>
+    </pattern>
+    <pattern id="hinten" patternUnits="userSpaceOnUse" width="6" height="8.1">
+      <path d="M0 0L6 8.1M6 0L0 8.1" stroke="#4e8478" stroke-width=".92"/>
+    </pattern>
+    <linearGradient id="spielfarbe" x1="0" y1="0" x2="1" y2=".3">
+      <stop stop-color="#e8845a"/>
+      <stop offset="1" stop-color="#c5563a"/>
+    </linearGradient>
+    <g id="bank">
+      <path d="M0 -9H34L39 -5H5Z" fill="#9ab6be"/>
+      <path d="M6 -5V1M35 -5V1" stroke="#1b3648" stroke-width="2.8"/>
+      <path d="M4 -16V-5M31 -16V-5" stroke="#b1bec4" stroke-width="2"/>
+      <path d="M1 -17H33M1 -13H33M2 -9H34M5 -6H37" stroke="#fff9ee" stroke-width="2.9"/>
+    </g>
+  </defs>
+  <path opacity=".18" d="M16 127L222 53L313 121L101 199Z" fill="#19374b"/>
+  <path fill="#83b698" d="M22 114Q16 110 16 103Q1 97 14 81Q13 71 24 74Q23 50 40 56C45 42 57 53 53 66C62 63 67 72 65 79Q78 78 79 92Z"/>
+  <path fill="#438973" d="M19 113Q6 111 10 101Q3 91 15 89Q18 79 28 85Q25 72 37 74Q41 67 46 77Q54 77 57 95Z"/>
+  <path fill="#83b698" d="M250 85Q238 69 250 65Q247 53 257 52Q259 36 271 40Q283 46 277 56Q291 51 292 69Q304 73 293 89L286 104Z"/>
+  <path fill="#438973" d="M254 78Q251 62 262 66Q268 54 276 70Q285 63 289 80Q303 79 304 92Q312 97 300 108Z"/>
+  <g stroke="#16384a" stroke-width="1.3" opacity=".55">
+    <path d="M41 63L38 96M31 81L39 89M48 75L39 83M268 52L269 86M259 62L269 72M281 67L269 77"/>
+  </g>
+  <g transform="matrix(1 -.35 0 1 32 111)">
+    <path d="M0 0V-38H144V0Z" fill="#e3f2f6"/>
+    <path d="M0 0V-38H144V0Z" fill="url(#hinten)"/>
+    <path d="M0 0V-38H144V0ZM36 -38V0M72 -38V0M108 -38V0" stroke="#326557" stroke-width="2.6"/>
+    <path d="M0 -37H144M0 -10H144" stroke="#326557" stroke-width="1.7"/>
+    <path fill="#206959" d="M1 -31H143V-4H1Z"/>
+    <path stroke="#439680" d="M2 -30H142M2 -5H142M36 -31V-4M72 -31V-4M108 -31V-4"/>
+  </g>
+  <path fill="#913e2e" d="M12 118L100 188L310 115V121L100 194L12 124Z"/>
+  <path fill="#6b3328" d="M100 188L310 115V121L100 194Z"/>
+  <g transform="matrix(1 -.347619 .88 .7 12 118)">
+    <rect width="210" height="100" fill="#b94e35"/>
+    <rect x="14" y="9" width="182" height="82" fill="url(#spielfarbe)"/>
+    <path d="M14 9H196V19H14ZM14 81H196V91H14Z" fill="#bb442b" opacity=".56"/>
+    <path d="M14 9H196V91H14ZM14 19.25H196M14 80.75H196M56 19.25V80.75M154 19.25V80.75M56 50H154M14 50H17M193 50H196" stroke="#fff" stroke-width="1.85" stroke-linecap="butt" stroke-linejoin="miter"/>
+    <path fill="#16384a" opacity=".21" d="M0 0L112 0L108 8L0 19ZM105 4V96L119 94L119 1Z"/>
+  </g>
+  <g transform="matrix(1 -.3476 0 1 77 94)">
+    <use href="#bank"/>
+    <use href="#bank" x="48"/>
+  </g>
+  <g transform="matrix(1 .79545 0 1 120 84)">
+    <path d="M0 -19Q41 -12 82 -19L82 -1H0Z" fill="#0c3658" opacity=".47"/>
+    <path d="M0 -19Q41 -12 82 -19L82 -1H0Z" fill="url(#spielnetz)"/>
+    <path d="M0 -19Q41 -12 82 -19" stroke="white" stroke-width="3.2"/>
+    <path d="M41 -15V-1" stroke="#fff" stroke-width="1.7"/>
+    <path d="M0 0V-21M82 0V-21" stroke="#16384a" stroke-width="4"/>
+    <path d="M0 -21h.1M82 -21h.1" stroke="#e3f2f6" stroke-width="3"/>
+  </g>
+</svg>

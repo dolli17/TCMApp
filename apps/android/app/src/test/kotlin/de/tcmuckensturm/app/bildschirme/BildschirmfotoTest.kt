@@ -143,7 +143,7 @@ class BildschirmfotoTest {
 
     @Test
     fun startLaedt() = foto("start-laedt", dunkel = false) {
-        Box(Modifier.fillMaxSize().background(TcmTheme.farben.bg), contentAlignment = Alignment.Center) { LadeLogo() }
+        Box(Modifier.fillMaxSize().background(TcmTheme.farben.bg), contentAlignment = Alignment.Center) { VereinsLogo(laden = true) }
     }
 
     /** Ohne Sitzung: die Bildschirme der Tabs zeichnen im Vorschaumodus, ohne Netz. */

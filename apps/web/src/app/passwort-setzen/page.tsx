@@ -205,7 +205,7 @@ export default function PasswortSetzenSeite() {
   }
 
   return (
-    <AnmeldeBuehne karte titel="Passwort festlegen">
+    <AnmeldeBuehne karte bild={bereit && !gueltig ? "abgelaufen" : undefined} titel="Passwort festlegen">
       {!bereit ? (
         <p className="leer">Einen Moment…</p>
       ) : !gueltig ? (

@@ -73,7 +73,9 @@ sealed interface Markierung {
 }
 
 /** Rueckmeldung nach einer Aktion; `nr` macht zwei gleiche Meldungen hintereinander unterscheidbar. */
-data class Hinweis(val ok: Boolean, val text: String, val nr: Long = System.nanoTime())
+data class Hinweis(val ok: Boolean, val text: String, val nr: Long = System.nanoTime(), val buchung: Buchungsinfo? = null)
+
+data class Buchungsinfo(val titel: String, val zeile: String)
 
 /**
  * @param uhr die Zeit fuer Plan und Blatt; die Bildschirmfotos halten sie fest.
@@ -306,9 +308,9 @@ class PlaetzeModell(
     // ---- Aktionen -----------------------------------------------------------------
 
     /** Fuehrt eine schreibende Aktion aus; danach Snackbar und Markierung oder der Fehler im Blatt. */
-    private fun aktion(ziel: Markierung? = null, arbeit: suspend () -> PlatzErgebnis) {
+    private fun aktion(ziel: Markierung? = null, buchung: Buchungsinfo? = null, arbeit: suspend () -> PlatzErgebnis) {
         if (laeuft) return
-        scope.launch { ergebnis(mitLauf(arbeit), ziel) }
+        scope.launch { ergebnis(mitLauf(arbeit), ziel, buchung) }
     }
 
     private suspend fun mitLauf(arbeit: suspend () -> PlatzErgebnis): PlatzErgebnis {
@@ -320,9 +322,9 @@ class PlaetzeModell(
         }
     }
 
-    private suspend fun ergebnis(r: PlatzErgebnis, ziel: Markierung? = null) {
+    private suspend fun ergebnis(r: PlatzErgebnis, ziel: Markierung? = null, buchung: Buchungsinfo? = null) {
         if (r.ok) {
-            meldung = Hinweis(ok = true, text = r.meldung)
+            meldung = Hinweis(ok = true, text = r.meldung, buchung = buchung)
             markiert = ziel
             fenster = null
             auswahl = null
@@ -345,7 +347,13 @@ class PlaetzeModell(
         filter: Suchfilter = Suchfilter.OFFEN,
     ) {
         val beginn = Zeit.berlinTime(tag, start)
-        aktion(Markierung.Stelle(courtId, beginn)) {
+        val dauer = arten.firstOrNull { it.schluessel == typ }?.dauerMinuten ?: 60
+        val name = platz(courtId)?.name?.trim()?.ifEmpty { null } ?: "Der Platz"
+        val info = Buchungsinfo(
+            "$name ist gebucht",
+            "${PlaetzeLogik.tagText(tag)} · ${Zeit.minutesToTime(start)} – ${Zeit.minutesToTime(start + dauer)}",
+        )
+        aktion(Markierung.Stelle(courtId, beginn), info) {
             quelle.bucheplatz(courtId, beginn, typ, mitglieder, gaeste, sucht, filter)
         }
     }

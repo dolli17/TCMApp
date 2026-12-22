@@ -1,7 +1,13 @@
 import Image from "next/image";
 import Link from "next/link";
-import logo from "@tcm/ui/logo.png";
-import logoWeiss from "@tcm/ui/logo-weiss.png";
+import zeichen from "@tcm/ui/motive/tcm_zeichen.svg";
+import ball from "@tcm/ui/motive/tcm_ball.svg";
+import anlage from "@tcm/ui/anlage.svg";
+import postfach from "@tcm/ui/motive/tcm_postfach.svg";
+import abgelaufen from "@tcm/ui/motive/tcm_abgelaufen.svg";
+import tor from "@tcm/ui/motive/tcm_tor.svg";
+
+const bilder = { postfach, abgelaufen, tor };
 
 /**
  * Der Rahmen der Anmeldeseiten im iOS-Stil (TCM-56, Vorlage
@@ -20,6 +26,8 @@ export function AnmeldeBuehne({
   titel,
   unterzeile,
   breit = false,
+  anmeldungLaeuft,
+  bild,
   klasse,
   vorspann,
   rechtliches = true,
@@ -28,6 +36,9 @@ export function AnmeldeBuehne({
 }: {
   /** Neues Design (Login, Passwort): Logo, Titel und Felder in einer weißen Karte. */
   karte?: boolean;
+  /** Nur die Anmeldung hat einen Ausblick und einen beweglichen Ball. */
+  anmeldungLaeuft?: boolean;
+  bild?: keyof typeof bilder;
   /** Steht anstelle des Logos über dem Titel, etwa Schritt und Fortschritt des Onboardings. */
   vorspann?: React.ReactNode;
   titel: string;
@@ -44,12 +55,15 @@ export function AnmeldeBuehne({
     <div className={`auth neu${breit ? " antragsseite" : ""}${vorspann ? " mit-vorspann" : ""}${karte ? " auth-karte" : ""}`}>
       <Rahmen karte={karte}>
       <header className="buehne">
-        {vorspann ?? (
+        {anmeldungLaeuft !== undefined && <div className="anmelde-ausblick" style={{ backgroundImage: `url(${anlage.src})` }} />}
+        {vorspann ?? (bild ? (
+          <Image className="anmelde-bild" src={bilder[bild]} alt="" unoptimized />
+        ) : (
           <div className="anmelde-logo">
-            <Image src={logo} alt="TC Muckensturm" width={230} priority className="logo-hell" />
-            <Image src={logoWeiss} alt="TC Muckensturm" width={230} priority className="logo-dunkel" />
+            <Image src={zeichen} alt="TC Muckensturm" width={230} priority unoptimized />
+            <span className={anmeldungLaeuft ? "logo-ball springt" : "logo-ball"} style={{ backgroundImage: `url(${ball.src})` }} />
           </div>
-        )}
+        ))}
         <h1>{titel}</h1>
         {unterzeile && <p>{unterzeile}</p>}
       </header>
