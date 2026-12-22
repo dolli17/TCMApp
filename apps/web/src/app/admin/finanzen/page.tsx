@@ -94,6 +94,7 @@ export default async function FinanzenSeite({
 }: {
   searchParams: Promise<{
     abschnitt?: string; jahr?: string; stand?: string; art?: string; neu?: string; person?: string; mitglied?: string;
+    forderung?: string;
   }>;
 }) {
   const parameter = await searchParams;
@@ -221,7 +222,14 @@ export default async function FinanzenSeite({
                 />
               )}
               <StandKennzahlen summen={summenRes.data ?? []} summenJahr={summenJahrRes.data ?? []} jahr={jahr} />
-              <ForderungsTabelle forderungen={forderungen} jahr={jahr} artVorwahl={art} standVorwahl={stand} />
+              <ForderungsTabelle
+                key={parameter.forderung ?? ""}
+                forderungen={forderungen}
+                jahr={jahr}
+                artVorwahl={art}
+                standVorwahl={stand}
+                forderungVorwahl={parameter.forderung}
+              />
             </>
           )}
         </>

@@ -1,0 +1,105 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { MONATSNAMEN, staffelFehler, type StaffelZeile } from "@tcm/core";
+import { beitragsstaffelSetzen } from "@/app/admin/finanzen/aktionen";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+
+/** Eine Zeile im Formular: der Anteil ist Text, solange getippt wird. */
+interface Eingabe { schluessel: number; von: number; bis: number; anteil: string }
+
+/**
+ * „Anteil im Eintrittsjahr“ einer Beitragsart (TCM-134). Die Liste geht als
+ * Ganzes an beitragsstaffel_setzen; ohne Zeile gilt der volle Beitrag.
+ */
+export function StaffelEditor({ beitragsartId, staffel, onFertig }: {
+  beitragsartId: string;
+  staffel: StaffelZeile[];
+  onFertig: (e: { ok: boolean; meldung: string }) => void;
+}) {
+  const [zeilen, setZeilen] = useState<Eingabe[]>(() =>
+    staffel.map((z, i) => ({ schluessel: i, von: z.monat_von, bis: z.monat_bis, anteil: String(z.anteil_prozent) })));
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [laeuft, starte] = useTransition();
+
+  function aendern(schluessel: number, neu: Partial<Eingabe>) {
+    setFehler(null);
+    setZeilen((alt) => alt.map((z) => (z.schluessel === schluessel ? { ...z, ...neu } : z)));
+  }
+
+  function hinzufuegen() {
+    setFehler(null);
+    setZeilen((alt) => {
+      // Die neue Zeile schließt an die letzte an.
+      const von = Math.min(12, Math.max(0, ...alt.map((z) => z.bis)) + 1);
+      return [...alt, { schluessel: Math.max(-1, ...alt.map((z) => z.schluessel)) + 1, von, bis: 12, anteil: "" }];
+    });
+  }
+
+  function speichern() {
+    const neu: StaffelZeile[] = zeilen.map((z) => ({
+      monat_von: z.von, monat_bis: z.bis,
+      // Leer ist kein Anteil von 0 %: Number("") wäre 0.
+      anteil_prozent: z.anteil.trim() === "" ? NaN : Number(z.anteil.trim().replace(",", ".")),
+    }));
+    const falsch = staffelFehler(neu);
+    if (falsch) return setFehler(falsch);
+    starte(async () => {
+      const e = await beitragsstaffelSetzen(beitragsartId, neu);
+      if (!e.ok) return setFehler(e.meldung);
+      onFertig(e);
+    });
+  }
+
+  return (
+    <section aria-labelledby="h-staffel">
+      <h3 className="dpl" id="h-staffel">Anteil im Eintrittsjahr</h3>
+      <p className="blatt-erklaerung">
+        Wer im Laufe des Jahres eintritt, zahlt im ersten Jahr nur diesen Anteil, gerundet auf volle Euro. Monate
+        ohne Zeile zahlen den vollen Beitrag.
+      </p>
+      {zeilen.map((z, i) => (
+        <div key={z.schluessel} className="formraster staffel-zeile" role="group" aria-label={`Zeile ${i + 1}`}>
+          <label>
+            <span>von Monat</span>
+            <select value={z.von} onChange={(e) => aendern(z.schluessel, { von: Number(e.target.value) })}>
+              {MONATSNAMEN.map((m, j) => <option key={m} value={j + 1}>{m}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>bis Monat</span>
+            <select value={z.bis} onChange={(e) => aendern(z.schluessel, { bis: Number(e.target.value) })}>
+              {MONATSNAMEN.map((m, j) => <option key={m} value={j + 1}>{m}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>Anteil in %</span>
+            <input
+              type="text" inputMode="numeric" value={z.anteil} placeholder="50"
+              onChange={(e) => aendern(z.schluessel, { anteil: e.target.value })}
+            />
+          </label>
+          <button
+            type="button" className="zeilen-stift" aria-label={`Zeile ${i + 1} entfernen`}
+            onClick={() => { setFehler(null); setZeilen((alt) => alt.filter((x) => x.schluessel !== z.schluessel)); }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+      ))}
+      {fehler && <div className="hinweis fehler" role="alert">{fehler}</div>}
+      <div className="staffel-knoepfe">
+        <button type="button" className="knopf leise" disabled={laeuft || zeilen.length >= 12} onClick={hinzufuegen}>
+          Zeile hinzufügen
+        </button>
+        {(zeilen.length > 0 || staffel.length > 0) && (
+          <button data-laden type="button" className="knopf" disabled={laeuft} onClick={speichern}>
+            <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Anteil speichern</KnopfInhalt>
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}

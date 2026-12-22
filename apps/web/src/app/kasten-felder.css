@@ -24,6 +24,9 @@ dialog.fenster.blatt-neu .blatt-kopf-neu p { margin: 4px 0 0; font-size: 15px; c
 dialog.fenster.blatt-neu .blatt-kopf-neu .blatt-zu { flex: none; }
 dialog.fenster.blatt-neu.kasten-felder .blatt-einleitung { margin: -6px 0 16px; padding: 0; font-size: 14px; color: var(--ink-2); }
 
+/* Ein erklärender Satz zwischen Feldern und Knopf */
+dialog.fenster.blatt-neu.kasten-felder .blatt-erklaerung { margin: 0 0 12px; padding: 0; font-size: 14px; color: var(--ink-2); }
+
 /* --- Die Gruppe wird zum Raster aus Kästen --------------------------------- */
 body .kasten-felder .formraster.formraster {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
@@ -330,3 +333,10 @@ dialog.fenster.blatt-neu .rueckmeldung-form .formraster textarea { min-height: 1
 /* Das Feld geht über die ganze Breite: „(freiwillig)“ steht hinter der Bezeichnung, nicht darunter. */
 dialog.fenster.blatt-neu .rueckmeldung-form .freiwillig { display: inline; font-size: inherit; font-weight: inherit; }
 dialog.fenster.blatt-neu .rueckmeldung-hinweis { margin: 12px 2px 0; }
+
+/* Anteil im Eintrittsjahr (StaffelEditor): Monat, Monat, Anteil und ✕ in einer Zeile */
+body .kasten-felder .formraster.formraster.staffel-zeile {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px 36px; gap: 8px; align-items: center; margin: 10px 0 0;
+}
+body .kasten-felder .formraster.staffel-zeile > * { grid-column: auto; }
+.staffel-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }

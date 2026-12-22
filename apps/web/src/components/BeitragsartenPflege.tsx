@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { formatCents, parseAmountToCents, type Database } from "@tcm/core";
+import { formatCents, parseAmountToCents, staffelLesen, staffelText, type Database } from "@tcm/core";
 import {
   beitragsartSpeichern, beitragsartUmschalten, beitragspreisSetzen,
 } from "@/app/admin/finanzen/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
+import { StaffelEditor } from "@/components/StaffelEditor";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 type Uebersicht = Database["public"]["Functions"]["beitragsarten_uebersicht"]["Returns"][number];
@@ -17,7 +18,7 @@ type Uebersicht = Database["public"]["Functions"]["beitragsarten_uebersicht"]["R
  * ohne geplante Änderung und ohne Regel zum Arbeitsdienst sind die Felder
  * leer, auch wenn der erzeugte Typ das nicht weiß.
  */
-export type BeitragsartZeile = Pick<Uebersicht, "id" | "code" | "name" | "aktiv" | "zuordnungen"> & {
+export type BeitragsartZeile = Pick<Uebersicht, "id" | "code" | "name" | "aktiv" | "zuordnungen" | "staffel"> & {
   beschreibung: string | null;
   preis_cent: number | null;
   preis_ab_jahr: number | null;
@@ -97,6 +98,7 @@ export function BeitragsartenPflege({
                 a.naechster_preis_cent !== null
                   ? `${formatCents(a.naechster_preis_cent)} ab ${a.naechster_preis_ab_jahr}`
                   : null,
+                staffelLesen(a.staffel).length > 0 ? staffelText(staffelLesen(a.staffel)) : null,
               ].filter(Boolean).join(" · ")}
               neben={
                 <span className="neben">
@@ -219,6 +221,14 @@ export function BeitragsartenPflege({
                 Preis setzen
               </button>
             </>
+          )}
+
+          {bearbeitet && bearbeitet.code !== "schluesselpfand" && (
+            <StaffelEditor
+              beitragsartId={bearbeitet.id}
+              staffel={staffelLesen(bearbeitet.staffel)}
+              onFertig={(e) => { melde(e); setBlattOffen(false); }}
+            />
           )}
 
           {bearbeitet && (
