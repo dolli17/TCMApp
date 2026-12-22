@@ -61,7 +61,7 @@ final class DatenschichtTests: XCTestCase {
 
     func testStartdatenLesen() async throws {
         let d = Startdaten(client: client)
-        let name = try await d.meinName()
+        let name = try await d.ich().name
         XCTAssertEqual(name, MeinName(vorname: "Noah", nachname: "Brandt"))
         let meine = try await d.meineBuchungen()
         XCTAssertEqual(meine.map(\.platzName), ["Platz 3", "Platz 5"])
@@ -108,7 +108,7 @@ final class DatenschichtTests: XCTestCase {
         for rpc in ["buchungsregeln", "mein_arbeitsdienst", "meine_buchungen"] { a.setze(rpc, json: "[]") }
         a.setze("ich", json: #"{"person":null,"theke":true,"zugang":true}"#)
         let d = Startdaten(client: client)
-        let name = try await d.meinName()
+        let name = try await d.ich().name
         XCTAssertNil(name)
         let e = try await d.buchungsregeln()
         XCTAssertNil(e)

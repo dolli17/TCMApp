@@ -1,16 +1,14 @@
 import XCTest
 
 /**
- * Die Animationen, die sich ohne Buchung pruefen lassen: Abmelden (ruhiger
- * Wechsel zur Anmeldung), Anmelden (Aufschlag im Logo, dann "Hallo" mit
- * Datum, weiter mit einem Tippen). Bilder als Anhaenge des Testlaufs.
+ * Abmelden und direkt wieder anmelden. Bilder als Anhaenge des Testlaufs.
  *
  * Braucht den lokalen Stack mit dem Seed-Konto (TCM_EMAIL, TCM_PASSWORT wie
  * in LokalAnmeldenUITests). Meldet ab und wieder an; schreibt sonst nichts.
  * Nur Konfiguration Lokal, nie Dev oder Prod.
  */
 final class AnimationenUITests: XCTestCase {
-    func testAbmeldenUndAufschlag() throws {
+    func testAbmeldenUndDirektAnmelden() throws {
         continueAfterFailure = false
         let umgebung = ProcessInfo.processInfo.environment
         let email = umgebung["TCM_EMAIL"] ?? "mitglied@tcm.local"
@@ -40,19 +38,8 @@ final class AnimationenUITests: XCTestCase {
         geheim.typeText(passwort)
         app.buttons["Anmelden"].firstMatch.tap()
 
-        XCTAssertTrue(app.buttons["Angemeldet"].waitForExistence(timeout: 30), "Knopf wird nicht zu „Angemeldet“")
-        Thread.sleep(forTimeInterval: 0.5)
-        foto("aufschlag-1")
-        Thread.sleep(forTimeInterval: 0.4)
-        foto("aufschlag-2")
-        let weiter = app.buttons["Zum Fortfahren tippen"]
-        XCTAssertTrue(weiter.waitForExistence(timeout: 10), "Begrüßung erscheint nicht")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Hallo'")).firstMatch.exists)
-        Thread.sleep(forTimeInterval: 1.2)
-        foto("hallo")
-        weiter.tap()
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15), "Tabs erscheinen nicht")
-        foto("nach-hallo")
+        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 30), "Die Anmeldung soll direkt in die App führen")
+        foto("nach-anmeldung")
     }
 
     private func foto(_ name: String) {

@@ -231,73 +231,57 @@ fun LaeuftPunkt(groesse: Dp = 8.dp) {
 
 // ---- Logo -------------------------------------------------------------------------
 
-/** Das Vereinslogo als Ebene (630 x 270); im Dunkeln weiss. */
+/** Beim Anmelden springt der Ball einmal. Nur beim Start der App wiederholt er sich. */
 @Composable
-fun LogoEbene(id: Int, modifier: Modifier = Modifier) {
-    Image(
-        painterResource(id),
-        contentDescription = null,
-        colorFilter = if (TcmTheme.dunkel) ColorFilter.tint(Color.White) else null,
-        modifier = modifier,
-    )
-}
-
-/** Das ganze Logo, hell farbig, dunkel weiss. */
-@Composable
-fun VereinsLogo(modifier: Modifier = Modifier) {
-    Image(
-        painterResource(if (TcmTheme.dunkel) R.drawable.logo_weiss else R.drawable.logo_farbig),
-        contentDescription = "TC Muckensturm",
-        modifier = modifier,
-    )
-}
-
-/** Der gelbe Ball aus dem Logo, mit Naht (Masse auf 54 x 54). */
-@Composable
-fun LogoBall(groesse: Dp = 54.dp, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(groesse)) {
-        val k = size.width / 54f
-        drawCircle(Color(0xFFF8B800))
-        val naht = Path().apply {
-            moveTo(3 * k, 19 * k)
-            quadraticTo(23 * k, 15 * k, 33 * k, 33 * k)
-            quadraticTo(43 * k, 51 * k, 51 * k, 53 * k)
-        }
-        drawPath(naht, Color.White, style = Stroke(4 * k, cap = StrokeCap.Round))
-    }
-}
-
-/** Waehrend die App ihre Daten holt: der Ball aus dem Logo hüpft. */
-@Composable
-fun LadeLogo(breite: Dp = 200.dp) {
+fun VereinsLogo(
+    modifier: Modifier = Modifier,
+    breite: Dp = 200.dp,
+    anmeldungLaeuft: Boolean = false,
+    laden: Boolean = false,
+) {
     val s = breite.value / 630f
     val still = ruhig()
-    val t = rememberInfiniteTransition(label = "Ball")
-    val y by t.animateFloat(
-        0f,
-        0f,
-        infiniteRepeatable(
-            keyframes {
-                durationMillis = 1040
-                0f at 150
-                -46f at 470 using FastOutSlowInEasing
-                0f at 790 using FastOutSlowInEasing
-                0f at 1040
-            },
-        ),
-        label = "Ball",
-    )
-    Box(
-        Modifier
-            .size(breite, breite * 270f / 630f)
-            .semantics { contentDescription = "TC Muckensturm wird geladen" },
-    ) {
-        LogoEbene(R.drawable.logo_ohne_ball, Modifier.size(breite, breite * 270f / 630f))
-        LogoBall(
-            54.dp * s,
-            Modifier.offset(x = (592 - 27).dp * s, y = (207 - 27).dp * s + (if (still) 0f else y).dp * s),
-        )
+    val sprung = remember { Animatable(0f) }
+    LaunchedEffect(anmeldungLaeuft, still) {
+        sprung.snapTo(0f)
+        if (anmeldungLaeuft && !still) {
+            sprung.animateTo(0f, keyframes {
+                durationMillis = 366
+                0f at 0 using FastOutSlowInEasing
+                -74f at 132 using FastOutSlowInEasing
+                0f at 265
+                -10f at 315
+            })
+        }
     }
+    val y = if (laden && !still) {
+        val t = rememberInfiniteTransition(label = "Ball")
+        t.animateFloat(0f, 0f, infiniteRepeatable(keyframes {
+            durationMillis = 1040
+            0f at 150 using FastOutSlowInEasing
+            -46f at 470 using FastOutSlowInEasing
+            0f at 790
+        }), label = "Ball").value
+    } else {
+        if (anmeldungLaeuft && !still) sprung.value else 0f
+    }
+    val masse = Modifier.size(breite, breite * 270f / 630f)
+    Box(modifier.then(masse).semantics {
+        contentDescription = if (laden) "TC Muckensturm wird geladen" else "TC Muckensturm"
+    }) {
+        Image(
+            painterResource(R.drawable.tcm_zeichen),
+            contentDescription = null,
+            colorFilter = if (TcmTheme.dunkel) ColorFilter.tint(Color.White) else null,
+            modifier = masse,
+        )
+        LogoBall(54.dp * s, Modifier.offset(x = 565.dp * s, y = (180f + y).dp * s))
+    }
+}
+
+@Composable
+fun LogoBall(groesse: Dp, modifier: Modifier = Modifier) {
+    Image(painterResource(R.drawable.tcm_ball), contentDescription = null, modifier = modifier.size(groesse))
 }
 
 // ---- Rueckgaengig -------------------------------------------------------------------

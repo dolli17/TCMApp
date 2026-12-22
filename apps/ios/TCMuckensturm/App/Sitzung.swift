@@ -35,10 +35,10 @@ final class Sitzung {
     private(set) var ziel: StartZiel = .laden
     /// Der offene Link aus der E-Mail; nil, solange keiner offen ist.
     private(set) var passwort: PasswortZustand?
-    /// Nach der Anmeldung mit Passwort: Aufschlag und "Hallo", bevor die Weiche wechselt.
-    private(set) var begruessung = false
     /// Beim Abmelden: die Seite blendet nach Weiss aus, bevor die Anmeldung einglitt.
     private(set) var abmeldenBlende = false
+    /// Deckt auch die Zeit zwischen dem Anmelden und der Antwort von ich() ab.
+    private(set) var anmeldungLaeuft = false
 
     @ObservationIgnored private var beobachter: Task<Void, Never>?
     /// Zaehlt Entscheidungen mit; eine aeltere, die spaeter fertig wird, verfaellt.
@@ -89,7 +89,7 @@ final class Sitzung {
                     self.runde += 1
                     // Ruhig: die weisse Blende geht weg, die Anmeldung gleitet ein.
                     withAnimation(.smooth(duration: 0.55)) {
-                        self.begruessung = false
+                        self.anmeldungLaeuft = false
                         self.abmeldenBlende = false
                         self.ziel = StartLogik.nachAbmelden(aktuell: self.ziel)
                         // Ohne Sitzung kein neues Passwort. Gibt es schon eine neue, war das die Abmeldung davor.
@@ -107,6 +107,7 @@ final class Sitzung {
         runde += 1
         let meine = runde
         guard angemeldet else {
+            anmeldungLaeuft = false
             ziel = .anmelden
             return
         }
@@ -116,8 +117,8 @@ final class Sitzung {
         guard meine == runde else { return }
         let neu = StartLogik.ziel(angemeldet: true, ich: ich)
         ziel = neu
+        anmeldungLaeuft = false
         if case .keinZugang = neu {
-            begruessung = false
             // Sonst laege "Passwort festlegen" ueber dem Hinweis.
             festlegenSchliessen()
             // Wie kein-zugang.tsx: abmelden, damit der naechste Start bei der Anmeldung beginnt.
@@ -156,8 +157,8 @@ final class Sitzung {
     /// Meldet an. Gibt bei Erfolg nil zurueck, sonst den Text fuer die Anzeige.
     /// Den Bildschirm wechselt danach die Weiche (Ereignis signedIn).
     func anmelden(email: String, passwort: String) async -> String? {
-        // Vor signIn: das Ereignis signedIn kann vor der Antwort kommen.
-        begruessung = true
+        guard !anmeldungLaeuft else { return nil }
+        anmeldungLaeuft = true
         // Mit Passwort angemeldet: ein frueherer Link zaehlt nicht mehr.
         sperre.loesen()
         do {
@@ -167,14 +168,9 @@ final class Sitzung {
             )
             return nil
         } catch {
-            begruessung = false
+            anmeldungLaeuft = false
             return Anmeldefehler.anmeldeFehlerText(AuthFehlerForm.aus(error))
         }
-    }
-
-    /// "Zum Fortfahren tippen": weiter zu Start oder Onboarding.
-    func begruessungFertig() {
-        begruessung = false
     }
 
     /// Die eine Stelle zum Abmelden.

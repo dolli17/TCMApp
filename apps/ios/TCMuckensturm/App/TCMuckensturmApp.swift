@@ -75,6 +75,7 @@ struct TCMuckensturmApp: App {
 /// Zeigt den Bildschirm, den die Weiche gewaehlt hat.
 struct StartAnsicht: View {
     @Environment(Sitzung.self) private var sitzung
+    @Environment(\.accessibilityReduceMotion) private var ruhig
     /// System, Hell oder Dunkel aus dem Konto (Erscheinungsbild)
     @AppStorage(Erscheinungsbild.schluessel) private var erscheinungsbild: Erscheinungsbild = .system
 
@@ -87,50 +88,30 @@ struct StartAnsicht: View {
                 weiche
             }
         }
-        // Ruhiger Wechsel, etwa nach dem Abmelden: das Konto blendet aus, die Anmeldung gleitet ein.
-        .animation(.smooth(duration: 0.55), value: sitzung.ziel)
+        // Die Anmeldung gleitet im Takt der Abmeldeblende ein.
+        .animation(ruhig ? nil : .smooth(duration: sitzung.ziel == .anmelden ? 0.55 : 0.2), value: sitzung.ziel)
         // Beim Abmelden: Weiss ueber allem, bis die Anmeldung kommt.
         .overlay {
             if sitzung.abmeldenBlende {
                 Farbe.bg.ignoresSafeArea().transition(.opacity)
             }
         }
-        .animation(.smooth(duration: 0.45), value: sitzung.begruessung)
         .animation(.default, value: sitzung.passwort == nil)
         .preferredColorScheme(erscheinungsbild.farbschema)
     }
 
-    /// Die Anmeldung bleibt stehen, bis nach dem Aufschlag "Zum Fortfahren tippen" kommt.
-    private var anmeldungZeigen: Bool {
-        switch sitzung.ziel {
-        case .anmelden: true
-        case .tabs, .onboarding: sitzung.begruessung
-        case .laden, .keinZugang: false
-        }
-    }
-
     @ViewBuilder private var weiche: some View {
-        Group {
-            if anmeldungZeigen {
-                AnmeldenBildschirm()
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 16)), removal: .opacity))
-            } else {
-                andere
-            }
-        }
-    }
-
-    @ViewBuilder private var andere: some View {
         Group {
             switch sitzung.ziel {
             case .laden:
                 // Derselbe Grund wie der Startbildschirm; der Ball aus dem Logo hüpft, bis die Daten da sind.
-                LadeLogo()
+                VereinsLogo(laden: true)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Color("Startgrund"))
                     .ignoresSafeArea()
             case .anmelden:
                 AnmeldenBildschirm()
+                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 16)), removal: .opacity))
             case let .keinZugang(grund):
                 KeinZugangBildschirm(grund: grund)
             case .onboarding:

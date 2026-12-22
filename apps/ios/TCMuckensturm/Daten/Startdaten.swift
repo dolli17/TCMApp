@@ -319,11 +319,6 @@ struct Startdaten: Sendable {
         IchLogik.ichLesen(try await rpc.json("ich"))
     }
 
-    /// Name aus ich(), ohne Person nil.
-    func meinName() async throws -> MeinName? {
-        try await ich().name
-    }
-
     func meineBuchungen() async throws -> [MeineBuchung] {
         try await rpc.liste("meine_buchungen")
     }

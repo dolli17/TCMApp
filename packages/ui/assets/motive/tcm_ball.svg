@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="54" height="54" viewBox="0 0 54 54">
+  <clipPath id="filz"><circle cx="27" cy="27" r="27"/></clipPath>
+  <g clip-path="url(#filz)">
+    <path d="M0 0H54V54H0Z" fill="#ffd21f"/>
+    <path d="M0 27Q14 52 40 39Q50 34 55 14V55H0Z" fill="#efb20b"/>
+    <path d="M-1 12Q30 12 37 45T69 58M22 -3Q22 17 55 19" fill="none" stroke="#fff" stroke-width="4.3"/>
+  </g>
+</svg>

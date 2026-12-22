@@ -8,16 +8,20 @@
   "exports": {
     ".": "./src/tokens.ts",
     "./tokens.css": "./src/tokens.css",
+    "./motive/*": "./assets/motive/*",
+    "./anlage.svg": "./assets/anlage.svg",
     "./logo.png": "./assets/logo.png",
     "./logo-weiss.png": "./assets/logo-weiss.png"
   },
   "scripts": {
     "build:css": "tsx scripts/build-css.ts",
+    "build:bilder": "node scripts/build-bilder.mjs",
     "build:native": "tsx scripts/build-native.ts",
     "test": "pnpm build:css && vitest run",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "sharp": "0.35.5",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
