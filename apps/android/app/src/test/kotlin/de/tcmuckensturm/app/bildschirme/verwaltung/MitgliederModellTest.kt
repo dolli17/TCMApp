@@ -31,7 +31,7 @@ class MitgliederModellTest {
         assertEquals(2, m.stand?.size)
         m.abhaken(m.stand!!.first())
         runCurrent()
-        assertEquals(listOf("pfand_erledigen ms-clara"), q.aufrufe)
+        assertEquals(listOf("pfand_erledigen ms-clara zurueckzahlen"), q.aufrufe)
         assertEquals("Hinweis abgehakt.", m.meldung?.text)
         assertTrue(m.meldung!!.ok)
         assertEquals(2, q.ladeZaehler)
@@ -39,7 +39,7 @@ class MitgliederModellTest {
     }
 
     @Test
-    fun abhakenFehlerStehtObenOhneNeuLaden() = runTest {
+    fun abhakenFehlerStehtObenUndLaedtNeu() = runTest {
         val q = MitgliederAttrappe(schreibfehler = "Dafür fehlt dir die Berechtigung.")
         val m = MitgliederStartModell(q, backgroundScope)
         m.erscheinen()
@@ -48,7 +48,8 @@ class MitgliederModellTest {
         runCurrent()
         assertEquals("Dafür fehlt dir die Berechtigung.", m.meldung?.text)
         assertFalse(m.meldung!!.ok)
-        assertEquals(1, q.ladeZaehler)
+        // Abgelehnt (etwa 23514, der Hinweis hat sich geaendert): die Seite laedt neu.
+        assertEquals(2, q.ladeZaehler)
     }
 
     @Test
@@ -138,10 +139,10 @@ class MitgliederModellTest {
         m.zuruecknehmen()
         runCurrent()
         assertEquals("Schlüssel zurückgenommen.", m.meldung?.text)
-        m.abhaken()
+        m.abhaken(m.schluessel?.hinweisArt)
         runCurrent()
         assertEquals("Hinweis abgehakt.", m.meldung?.text)
-        assertEquals(listOf("schluessel ms-clara false ohneForderung=false", "pfand_erledigen ms-clara"), q.aufrufe)
+        assertEquals(listOf("schluessel ms-clara false ohneForderung=false", "pfand_erledigen ms-clara zurueckzahlen"), q.aufrufe)
     }
 
     @Test
@@ -287,9 +288,9 @@ class MitgliederModellTest {
         val (ms, stand) = m.fruehereMitHinweis.single()
         assertEquals("ms-clara-alt", ms.id)
         assertEquals("Pfand zurückzahlen", stand.hinweis)
-        m.abhaken(ms.id)
+        m.abhaken(stand.hinweisArt, ms.id)
         runCurrent()
-        assertEquals(listOf("pfand_erledigen ms-clara-alt"), q.aufrufe)
+        assertEquals(listOf("pfand_erledigen ms-clara-alt zurueckzahlen"), q.aufrufe)
         // Ohne fruehere Hinweise bleibt die Liste leer.
         assertEquals(emptyList<Any>(), mitglied(MitgliederAttrappe()).fruehereMitHinweis)
     }

@@ -123,7 +123,8 @@ interface MitgliederQuelle {
 
     suspend fun schluesselSetzen(mitgliedschaftId: String, schluessel: Boolean, ohneForderung: Boolean): Schreibergebnis<Unit>
 
-    suspend fun pfandErledigen(mitgliedschaftId: String): Schreibergebnis<Unit>
+    /** `art` ist der gezeigte Hinweis (p_art); verlangt er inzwischen etwas anderes, lehnt die Datenbank ab (23514). */
+    suspend fun pfandErledigen(mitgliedschaftId: String, art: String?): Schreibergebnis<Unit>
 
     suspend fun gemeinschaftBilden(a: String, b: String, beitragsartId: String, korrektur: Boolean): Schreibergebnis<Unit>
 
@@ -200,8 +201,13 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
         },
     )
 
-    override suspend fun pfandErledigen(mitgliedschaftId: String) =
-        rpc.schreiben("pfand_erledigen", buildJsonObject { put("p_mitgliedschaft_id", mitgliedschaftId) })
+    override suspend fun pfandErledigen(mitgliedschaftId: String, art: String?) = rpc.schreiben(
+        "pfand_erledigen",
+        buildJsonObject {
+            put("p_mitgliedschaft_id", mitgliedschaftId)
+            if (art != null) put("p_art", art)
+        },
+    )
 
     /** Ohne `korrektur` faellt p_angaben weg: Der Beitrag wechselt zum naechsten 01.01. */
     override suspend fun gemeinschaftBilden(a: String, b: String, beitragsartId: String, korrektur: Boolean): Schreibergebnis<Unit> =

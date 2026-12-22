@@ -217,7 +217,7 @@ class MitgliederAttrappe(
     override suspend fun schluesselSetzen(mitgliedschaftId: String, schluessel: Boolean, ohneForderung: Boolean) =
         schreib("schluessel $mitgliedschaftId $schluessel ohneForderung=$ohneForderung")
 
-    override suspend fun pfandErledigen(mitgliedschaftId: String) = schreib("pfand_erledigen $mitgliedschaftId")
+    override suspend fun pfandErledigen(mitgliedschaftId: String, art: String?) = schreib("pfand_erledigen $mitgliedschaftId $art")
 
     override suspend fun gemeinschaftBilden(a: String, b: String, beitragsartId: String, korrektur: Boolean) =
         schreib("bilden $a $b $beitragsartId korrektur=$korrektur")

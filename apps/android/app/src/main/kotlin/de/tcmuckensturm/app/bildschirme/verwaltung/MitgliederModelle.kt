@@ -102,7 +102,11 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
             is Schreibergebnis.Fehler -> e.meldung
         }
 
-    /** Eine Aktion nach einer Rueckfrage: Erfolg und Fehler stehen oben auf der Seite. */
+    /**
+     * Eine Aktion nach einer Rueckfrage: Erfolg und Fehler stehen oben auf der
+     * Seite, und sie laedt neu - auch nach einer Ablehnung, denn die kommt
+     * meist, weil sich inzwischen etwas geaendert hat (23514).
+     */
     protected fun aktion(erfolg: String, aufruf: suspend () -> Schreibergebnis<Unit>) {
         if (arbeitet) return
         arbeitet = true
@@ -113,7 +117,10 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
                         meldung = Hinweis(true, erfolg)
                         laden()
                     }
-                    is Schreibergebnis.Fehler -> meldung = Hinweis(false, e.meldung)
+                    is Schreibergebnis.Fehler -> {
+                        meldung = Hinweis(false, e.meldung)
+                        laden()
+                    }
                 }
             } finally {
                 arbeitet = false
@@ -131,7 +138,7 @@ class MitgliederStartModell(
 ) : SeitenModell<List<PfandHinweis>>(bereich) {
     override suspend fun holen() = quelle.hinweise()
 
-    fun abhaken(h: PfandHinweis) = aktion("Hinweis abgehakt.") { quelle.pfandErledigen(h.mitgliedschaftId) }
+    fun abhaken(h: PfandHinweis) = aktion("Hinweis abgehakt.") { quelle.pfandErledigen(h.mitgliedschaftId, h.art) }
 }
 
 // ---- Alle Mitglieder --------------------------------------------------------------
@@ -228,8 +235,9 @@ class MitgliedModell(
 
     fun zuruecknehmen() = aktion("Schlüssel zurückgenommen.") { quelle.schluesselSetzen(mid(), schluessel = false, ohneForderung = false) }
 
-    /** Ohne Angabe die juengste Mitgliedschaft. */
-    fun abhaken(mitgliedschaftId: String = mid()) = aktion("Hinweis abgehakt.") { quelle.pfandErledigen(mitgliedschaftId) }
+    /** Den gezeigten Hinweis abhaken (`art` ist hinweisArt aus schluesselStand); ohne Angabe die juengste Mitgliedschaft. */
+    fun abhaken(art: String?, mitgliedschaftId: String = mid()) =
+        aktion("Hinweis abgehakt.") { quelle.pfandErledigen(mitgliedschaftId, art) }
 
     /** Die Partnerwahl: nur Mitglieder, ohne die Person selbst. */
     suspend fun partnerSuchen(text: String): List<PersonZeile> =

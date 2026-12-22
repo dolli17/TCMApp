@@ -112,7 +112,8 @@ class MitgliederdatenServerTest : ServerTest() {
         daten.schluesselSetzen("m1", schluessel = true, ohneForderung = false)
         daten.schluesselSetzen("m1", schluessel = true, ohneForderung = true)
         daten.schluesselSetzen("m1", schluessel = false, ohneForderung = false)
-        assertEquals(Schreibergebnis.Ok(Unit), daten.pfandErledigen("m1"))
+        assertEquals(Schreibergebnis.Ok(Unit), daten.pfandErledigen("m1", "zurueckzahlen"))
+        daten.pfandErledigen("m1", null)
         assertEquals(
             listOf(
                 j("""{"p_mitgliedschaft_id":"m1","p_schluessel":true}"""),
@@ -121,7 +122,10 @@ class MitgliederdatenServerTest : ServerTest() {
             ),
             parameter("schluessel_setzen"),
         )
-        assertEquals(listOf(j("""{"p_mitgliedschaft_id":"m1"}""")), parameter("pfand_erledigen"))
+        assertEquals(
+            listOf(j("""{"p_mitgliedschaft_id":"m1","p_art":"zurueckzahlen"}"""), j("""{"p_mitgliedschaft_id":"m1"}""")),
+            parameter("pfand_erledigen"),
+        )
     }
 
     @Test

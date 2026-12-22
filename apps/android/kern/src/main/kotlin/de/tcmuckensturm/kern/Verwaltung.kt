@@ -122,8 +122,14 @@ object Verwaltung {
         // Nur was bezahlt wurde, gibt es zurueck; erlassenes Pfand nicht.
         val zurueckzuzahlen = m.pfandVorApp || m.pfandStand == "bezahlt"
         val rueckgabeOffen = m.pfandRueckgabeAm != null && m.pfandErledigtAm == null
-        // Schluessel zurueck und nichts auszuzahlen (Zahlung zurueckgenommen): nichts zu tun.
-        val offenerHinweis = rueckgabeOffen && (m.schluessel || zurueckzuzahlen)
+        // Schluessel zurueck und nichts auszuzahlen (Zahlung zurueckgenommen, Einzug laeuft noch): nichts zu tun.
+        val hinweisArt = when {
+            !rueckgabeOffen -> null
+            zurueckzuzahlen -> "zurueckzahlen"
+            m.schluessel -> "zurueckfordern"
+            else -> null
+        }
+        val forderungOffen = m.pfandStand != null && m.pfandStand != "bezahlt" && m.pfandStand != "erlassen"
         val beendet = m.ende != null && m.ende < heute
 
         val pfand = when {
@@ -135,17 +141,23 @@ object Verwaltung {
         }
 
         val aktionen = buildList {
-            if (offenerHinweis) add(SchluesselAktion.ABHAKEN)
+            if (hinweisArt != null) add(SchluesselAktion.ABHAKEN)
             if (!beendet) add(if (m.schluessel) SchluesselAktion.ZURUECKNEHMEN else SchluesselAktion.AUSGEBEN)
         }
 
         return SchluesselStand(
-            text = if (m.schluessel) "Schlüssel ausgegeben, $pfand" else "Kein Schlüssel ausgegeben",
-            hinweis = if (offenerHinweis) pfandHinweisText(if (zurueckzuzahlen) "zurueckzahlen" else "zurueckfordern", m.schluessel) else null,
+            text = when {
+                m.schluessel -> "Schlüssel ausgegeben, $pfand"
+                forderungOffen -> "Kein Schlüssel ausgegeben, Pfandforderung noch offen"
+                else -> "Kein Schlüssel ausgegeben"
+            },
+            hinweis = hinweisArt?.let { pfandHinweisText(it, m.schluessel) },
+            hinweisArt = hinweisArt,
             keinNeuesPfand = when {
-                m.schluessel || !rueckgabeOffen -> null
-                zurueckzuzahlen -> "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung."
-                m.pfandStand != null -> "Die Pfandforderung von zuvor gilt weiter. Es entsteht keine neue."
+                m.schluessel -> null
+                m.pfandStand == "bezahlt" || (m.pfandVorApp && rueckgabeOffen) ->
+                    "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung."
+                forderungOffen -> "Die Pfandforderung von zuvor gilt weiter. Es entsteht keine neue."
                 else -> null
             },
             folge = when {
@@ -154,9 +166,10 @@ object Verwaltung {
                 m.pfandStand == null || m.pfandStand == "erlassen" -> "Es gibt kein Pfand zurückzuzahlen."
                 // Was schon bei der Bank liegt, storniert forderung_stornieren nicht.
                 m.pfandStand == "im_einzug" ->
-                    "Das Pfand wird gerade eingezogen und bleibt als Forderung stehen. Kläre es nach dem Einzug von Hand."
+                    "Das Pfand wird gerade eingezogen. Sobald es bezahlt ist, steht hier der Hinweis, es zurückzuzahlen."
                 m.pfandStand == "angekuendigt" ->
-                    "Das offene Pfand wird storniert. Steht es schon in einer Bankdatei, bleibt es stehen, und du klärst es nach dem Einzug von Hand."
+                    "Das offene Pfand wird storniert. Steht es schon in einer Bankdatei, wird es noch eingezogen, " +
+                        "und danach steht hier der Hinweis, es zurückzuzahlen."
                 else -> "Das offene Pfand wird storniert."
             },
             aktionen = aktionen,
@@ -230,6 +243,8 @@ data class SchluesselStand(
     val text: String,
     /** Der offene Hinweis: was noch zu tun ist, bevor man ihn abhakt. */
     val hinweis: String?,
+    /** Was pfand_erledigen als p_art bekommt ("zurueckzahlen", "zurueckfordern"); hat sich der Hinweis inzwischen geaendert, lehnt sie ab. */
+    val hinweisArt: String?,
     /** Warum beim Ausgeben kein neues Pfand entsteht, fuer das Blatt. null: Der Verein fordert Pfand wie immer. */
     val keinNeuesPfand: String?,
     /** Was beim Zuruecknehmen mit dem Pfand geschieht, fuer die Rueckfrage. Ohne Schluessel null. */

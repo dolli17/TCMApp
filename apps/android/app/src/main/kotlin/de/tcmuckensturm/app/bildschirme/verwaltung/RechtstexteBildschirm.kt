@@ -261,6 +261,8 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, sch
             AbschnittTitel("Gilt für")
             WahlFelder(Verwaltung.kreisText.toList(), kreis, { kreis = it })
             BlattNotiz(MitgliederLogik.FASSUNG_SATZ)
+        } else {
+            BlattNotiz(MitgliederLogik.BEARBEITEN_SATZ)
         }
     }
     if (frage) {

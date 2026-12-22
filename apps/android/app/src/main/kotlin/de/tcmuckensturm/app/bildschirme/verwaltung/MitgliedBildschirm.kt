@@ -53,7 +53,7 @@ enum class MitgliedBlatt { SCHLUESSEL, GEMEINSCHAFT }
 private sealed interface MitgliedFrage {
     data object Zuruecknehmen : MitgliedFrage
 
-    data class Abhaken(val hinweis: String, val mitgliedschaftId: String? = null) : MitgliedFrage
+    data class Abhaken(val hinweis: String, val art: String?, val mitgliedschaftId: String? = null) : MitgliedFrage
 
     data object Aufloesen : MitgliedFrage
 
@@ -113,7 +113,7 @@ fun MitgliedAnsicht(m: MitgliedModell, wege: VerwaltungWege, glocke: @Composable
                 abbrechen = zu,
                 bestaetigen = {
                     zu()
-                    if (q.mitgliedschaftId != null) m.abhaken(q.mitgliedschaftId) else m.abhaken()
+                    if (q.mitgliedschaftId != null) m.abhaken(q.art, q.mitgliedschaftId) else m.abhaken(q.art)
                 },
             )
             MitgliedFrage.Aufloesen -> Rueckfrage(
@@ -169,7 +169,7 @@ private fun ColumnScope.Schluessel(m: MitgliedModell, oeffnen: (MitgliedBlatt) -
             Knoepfe {
                 for (a in stand.aktionen) {
                     when (a) {
-                        SchluesselAktion.ABHAKEN -> KartenKnopf("Abhaken", gesperrt = m.arbeitet) { fragen(MitgliedFrage.Abhaken(stand.hinweis ?: "")) }
+                        SchluesselAktion.ABHAKEN -> KartenKnopf("Abhaken", gesperrt = m.arbeitet) { fragen(MitgliedFrage.Abhaken(stand.hinweis ?: "", stand.hinweisArt)) }
                         SchluesselAktion.AUSGEBEN -> KartenKnopf("Schlüssel ausgeben", gesperrt = m.arbeitet) { oeffnen(MitgliedBlatt.SCHLUESSEL) }
                         SchluesselAktion.ZURUECKNEHMEN -> KartenKnopf("Schlüssel zurücknehmen", gesperrt = m.arbeitet) { fragen(MitgliedFrage.Zuruecknehmen) }
                     }
@@ -184,7 +184,7 @@ private fun ColumnScope.Schluessel(m: MitgliedModell, oeffnen: (MitgliedBlatt) -
             KartenText(s.text)
             s.hinweis?.let { h ->
                 KartenText(h, farbe = f.ink2)
-                Knoepfe { KartenKnopf("Abhaken", gesperrt = m.arbeitet) { fragen(MitgliedFrage.Abhaken(h, ms.id)) } }
+                Knoepfe { KartenKnopf("Abhaken", gesperrt = m.arbeitet) { fragen(MitgliedFrage.Abhaken(h, s.hinweisArt, ms.id)) } }
             }
         }
     }

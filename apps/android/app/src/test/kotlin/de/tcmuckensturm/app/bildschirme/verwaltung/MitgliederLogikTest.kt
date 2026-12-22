@@ -50,7 +50,7 @@ class MitgliederLogikTest {
 
     @Test
     fun pfandSatzImBlattSchluesselAusgeben() {
-        val neu = SchluesselStand("Kein Schlüssel ausgegeben", null, null, null, emptyList())
+        val neu = SchluesselStand("Kein Schlüssel ausgegeben", null, null, null, null, emptyList())
         val liegt = neu.copy(keinNeuesPfand = "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung.")
         val zuvor = neu.copy(keinNeuesPfand = "Die Pfandforderung von zuvor gilt weiter. Es entsteht keine neue.")
         assertEquals("Der Verein fordert 50,00\u00a0€ Schlüsselpfand, fällig heute.", L.pfandSatz(neu, 5000, false))

@@ -27,6 +27,7 @@ class VerwaltungGoldenTest {
         buildJsonObject {
             put("text", s.text)
             put("hinweis", s.hinweis)
+            put("hinweis_art", s.hinweisArt)
             put("kein_neues_pfand", s.keinNeuesPfand)
             put("folge", s.folge)
             put("aktionen", JsonArray(s.aktionen.map { JsonPrimitive(it.wert) }))

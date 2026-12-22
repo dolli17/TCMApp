@@ -147,7 +147,7 @@ class MitgliederBildschirmfotoTest {
         val knoepfe = compose.onAllNodes(hasText("Abhaken"))
         knoepfe[knoepfe.fetchSemanticsNodes().size - 1].performClick()
         compose.waitForIdle()
-        assertEquals(listOf("pfand_erledigen ms-clara"), q.aufrufe)
+        assertEquals(listOf("pfand_erledigen ms-clara zurueckzahlen"), q.aufrufe)
     }
 
     private fun liste(dunkel: Boolean) {
@@ -191,7 +191,7 @@ class MitgliederBildschirmfotoTest {
         compose.onNodeWithText("Pfand zurückzahlen: Bitte erst abhaken, wenn das erledigt ist.").assertExists()
         compose.onAllNodes(hasText("Abhaken"))[1].performClick()
         compose.waitUntil { q.aufrufe.isNotEmpty() }
-        assertEquals(listOf("pfand_erledigen ms-clara-alt"), q.aufrufe)
+        assertEquals(listOf("pfand_erledigen ms-clara-alt zurueckzahlen"), q.aufrufe)
     }
 
     @Test
@@ -418,6 +418,9 @@ class MitgliederBildschirmfotoTest {
     fun zurueckMitEingabenFragtErst() {
         var zu = 0
         fassungImFenster { zu++ }
+        // Bearbeiten vergibt die naechste Fassungsnummer; das Blatt sagt es.
+        compose.onNodeWithText(MitgliederLogik.BEARBEITEN_SATZ).assertExists()
+        compose.onNodeWithText(MitgliederLogik.FASSUNG_SATZ).assertDoesNotExist()
         compose.onNodeWithContentDescription("Titel").performTextInput(" neu")
         compose.waitForIdle()
         Espresso.pressBack()
