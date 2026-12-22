@@ -27,6 +27,8 @@ private enum RechtstextBlatt: Identifiable {
 /// Was ein Blatt gesendet hat: Daran erkennt die Seite nach einem Fehler, ob
 /// die Datenbank es doch gespeichert hat.
 private struct TextEntwurf {
+    /// Bei "Text bearbeiten" die bearbeitete Zeile, bei einer neuen Fassung nil.
+    let id: String?
     let titel: String
     let text: String
     let giltFuer: String
@@ -180,14 +182,15 @@ struct RechtstexteSeite: View {
     private func nachFehler(code: String, vorher: Int?, entwurf e: TextEntwurf, erfolg: String) async -> Bool {
         veraltet = true
         await laden(still: true)
-        guard !veraltet, let g = gruppen?.wert?.first(where: { $0.code == code }),
-              MitgliederLogik.entwurfGespeichert(
-                  (g.aktiv.map { [$0] } ?? []) + g.fruehere, vorher: vorher, titel: e.titel, text: e.text, giltFuer: e.giltFuer)
-        else { return false }
-        // Eben frisch geladen: kein zweites Laden.
+        guard !veraltet, let g = gruppen?.wert?.first(where: { $0.code == code }) else { return false }
+        let stand = MitgliederLogik.entwurfStand(
+            aktiv: g.aktiv, fruehere: g.fruehere, vorher: vorher, id: e.id, titel: e.titel, text: e.text, giltFuer: e.giltFuer)
+        guard stand != .nein else { return false }
+        // Eben frisch geladen: kein zweites Laden. Ist die eigene Fassung schon
+        // ueberholt, gilt sie nicht: keine Erfolgsmeldung, die Liste zeigt es.
         blatt = nil
         fehlerMeldung = nil
-        meldung = erfolg
+        meldung = stand == .gilt ? erfolg : nil
         return true
     }
 
@@ -338,7 +341,7 @@ private struct NeueFassungBlatt: View {
         Task {
             let f = await d.rechtstextAnlegen(code: c, titel: t, text: md, giltFuer: g)
             if let f {
-                let zu = await fehlgeschlagen(TextEntwurf(titel: t, text: md, giltFuer: g))
+                let zu = await fehlgeschlagen(TextEntwurf(id: nil, titel: t, text: md, giltFuer: g))
                 if !zu { fehler = f }
             } else {
                 fertig()
@@ -399,7 +402,7 @@ private struct TextBearbeitenBlatt: View {
         Task {
             let f = await d.rechtstextAendern(id: id, fassung: fassung, titel: t, text: md)
             if let f {
-                let zu = await fehlgeschlagen(TextEntwurf(titel: t, text: md, giltFuer: g))
+                let zu = await fehlgeschlagen(TextEntwurf(id: id, titel: t, text: md, giltFuer: g))
                 if !zu { fehler = f }
             } else {
                 fertig()

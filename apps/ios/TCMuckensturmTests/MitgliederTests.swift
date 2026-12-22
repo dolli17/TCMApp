@@ -351,20 +351,33 @@ final class MitgliederLogikTests: XCTestCase {
         alte.titelWert = "Satzung"
         alte.textMd = "## § 1\n"
         alte.giltFuerWert = "alle"
+        typealias E = MitgliederLogik.EntwurfStand
+        func stand(_ aktiv: RechtstextZeile?, _ fruehere: [RechtstextZeile] = [], vorher: Int? = 2, id: String? = nil,
+                   titel: String = "Satzung", text: String = "## § 1\n", giltFuer: String = "alle") -> E {
+            MitgliederLogik.entwurfStand(aktiv: aktiv, fruehere: fruehere, vorher: vorher, id: id, titel: titel, text: text, giltFuer: giltFuer)
+        }
         // Den Titel trimmt die Datenbank, den Text nicht.
-        XCTAssertTrue(MitgliederLogik.entwurfGespeichert([eigene, alte], vorher: 2, titel: " Satzung ", text: "## § 1\n", giltFuer: "alle"))
-        XCTAssertFalse(MitgliederLogik.entwurfGespeichert([eigene], vorher: 2, titel: "Satzung", text: "## § 1", giltFuer: "alle"))
+        XCTAssertEqual(stand(eigene, [alte], titel: " Satzung "), .gilt)
+        XCTAssertEqual(stand(eigene, text: "## § 1"), .nein)
         // Eine fremde Fassung (anderer Text oder anderer Kreis) zaehlt nicht: Das Blatt bleibt mit dem Entwurf offen.
-        XCTAssertFalse(MitgliederLogik.entwurfGespeichert([eigene], vorher: 2, titel: "Satzung", text: "## § 2\n", giltFuer: "alle"))
-        XCTAssertFalse(MitgliederLogik.entwurfGespeichert([eigene], vorher: 2, titel: "Satzung", text: "## § 1\n", giltFuer: "mitglieder"))
+        XCTAssertEqual(stand(eigene, text: "## § 2\n"), .nein)
+        XCTAssertEqual(stand(eigene, giltFuer: "mitglieder"), .nein)
         // Nur Fassungen nach `vorher`: die alte gleiche zaehlt nicht.
-        XCTAssertFalse(MitgliederLogik.entwurfGespeichert([eigene, alte], vorher: 3, titel: "Satzung", text: "## § 1\n", giltFuer: "alle"))
-        XCTAssertFalse(MitgliederLogik.entwurfGespeichert([], vorher: 2, titel: "Satzung", text: "## § 1\n", giltFuer: "alle"))
-        // Hat danach jemand eine weitere veroeffentlicht, steht die eigene schon unter "früher": trotzdem gespeichert.
+        XCTAssertEqual(stand(eigene, [alte], vorher: 3), .nein)
+        XCTAssertEqual(stand(nil), .nein)
+        // Hat danach jemand eine weitere veroeffentlicht, steht die eigene schon unter "früher":
+        // gespeichert, aber ueberholt - auch wenn die neue Fassung den Kreis aller umgeschrieben hat.
         var fremde = RechtstextZeile(id: "f", code: "satzung", fassung: 4)
         fremde.titelWert = "Satzung neu"
         fremde.textMd = "## § 9"
-        XCTAssertTrue(MitgliederLogik.entwurfGespeichert([fremde, eigene, alte], vorher: 2, titel: "Satzung", text: "## § 1\n", giltFuer: "alle"))
+        XCTAssertEqual(stand(fremde, [eigene, alte]), .ueberholt)
+        XCTAssertEqual(stand(fremde, [eigene, alte], giltFuer: "mitglieder"), .ueberholt)
+        // "Text bearbeiten": nur die eigene Zeile (gleiche id, hoehere Nummer) zaehlt.
+        XCTAssertEqual(stand(eigene, [alte], id: "r"), .gilt)
+        XCTAssertEqual(stand(eigene, [alte], id: "r", giltFuer: "mitglieder"), .gilt)
+        XCTAssertEqual(stand(eigene, [alte], id: "anders"), .nein)
+        XCTAssertEqual(stand(fremde, [eigene, alte], id: "anders"), .nein)
+        XCTAssertEqual(stand(fremde, [eigene, alte], id: "r"), .ueberholt)
     }
 
     func testMarkdown() {

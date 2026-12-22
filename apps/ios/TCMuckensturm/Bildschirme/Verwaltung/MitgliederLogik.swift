@@ -429,16 +429,32 @@ enum MitgliederLogik {
         aktiveFassung.map { "Sie ersetzt sofort Fassung \($0)." } ?? "Sie ist danach sofort öffentlich lesbar."
     }
 
-    /// Nach einem Fehler beim Speichern: Gibt es eine neuere Fassung als `vorher` mit
-    /// genau diesem Titel, Text und Kreis, hat die Datenbank den Entwurf schon
-    /// gespeichert (die Antwort ging verloren) - auch wenn danach jemand eine weitere
-    /// veroeffentlicht hat und sie schon "früher" ist. Eine fremde neuere Fassung
-    /// zaehlt nicht. Den Titel trimmt die Datenbank, den Text speichert sie wie gesendet.
-    static func entwurfGespeichert(_ fassungen: [RechtstextZeile], vorher: Int?, titel: String, text: String, giltFuer: String) -> Bool {
+    enum EntwurfStand: Equatable {
+        /// Gespeichert und gilt.
+        case gilt
+        /// Gespeichert, aber danach hat jemand eine weitere Fassung veroeffentlicht.
+        case ueberholt
+        /// Nicht gespeichert (oder nicht erkennbar).
+        case nein
+    }
+
+    /// Nach einem Fehler beim Speichern: Hat die Datenbank den Entwurf doch
+    /// gespeichert (die Antwort ging verloren)? Gesucht wird eine Fassung nach
+    /// `vorher` mit genau diesem Titel und Text; den Titel trimmt die Datenbank,
+    /// den Text speichert sie wie gesendet. `id`: "Text bearbeiten" behaelt die
+    /// Zeile und vergibt ihr die naechste Nummer - nur sie zaehlt, eine fremde
+    /// gleiche Fassung nicht. Den Kreis vergleicht nur die geltende Fassung: Eine
+    /// neue Fassung schreibt ihren Kreis auch in alle frueheren.
+    static func entwurfStand(
+        aktiv: RechtstextZeile?, fruehere: [RechtstextZeile], vorher: Int?, id: String?,
+        titel: String, text: String, giltFuer: String
+    ) -> EntwurfStand {
         let t = titel.trimmingCharacters(in: .whitespacesAndNewlines)
-        return fassungen.contains { z in
-            z.fassung > (vorher ?? 0) && z.titel == t && (z.textMd ?? "") == text && z.giltFuer == giltFuer
+        func passt(_ z: RechtstextZeile) -> Bool {
+            z.fassung > (vorher ?? 0) && (id == nil || z.id == id) && z.titel == t && (z.textMd ?? "") == text
         }
+        if let a = aktiv, passt(a), id != nil || a.giltFuer == giltFuer { return .gilt }
+        return fruehere.contains(where: passt) ? .ueberholt : .nein
     }
 
     /// rechtstext_aendern vergibt die naechste Fassungsnummer (Web: RechtstextePflege).

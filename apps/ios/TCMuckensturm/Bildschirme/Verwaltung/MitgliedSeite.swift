@@ -11,13 +11,23 @@
 
 import SwiftUI
 
-private enum MitgliedBlatt: String, Identifiable {
-    case schluesselAusgeben, gemeinschaftBilden
-    var id: String { rawValue }
+/// Mit dem Stand beim Oeffnen: Ein Nachladen darunter tauscht weder die
+/// Mitgliedschaft im Blatt noch leert es das Blatt.
+private enum MitgliedBlatt: Identifiable {
+    case schluesselAusgeben(MitgliedStand)
+    case gemeinschaftBilden(MitgliedStand)
+
+    var id: String {
+        switch self {
+        case .schluesselAusgeben: "schluesselAusgeben"
+        case .gemeinschaftBilden: "gemeinschaftBilden"
+        }
+    }
 }
 
 private enum MitgliedFrage: Equatable {
-    case zuruecknehmen(folge: String?)
+    /// Mit der Mitgliedschaft beim Oeffnen der Rueckfrage.
+    case zuruecknehmen(folge: String?, mitgliedschaftId: String)
     /// `art`: der gezeigte Hinweis (hinweisArt) fuer p_art; hat er sich geaendert, lehnt die Datenbank ab.
     case abhaken(hinweis: String, mitgliedschaftId: String, art: String?)
     case aufloesen(id: String)
@@ -43,7 +53,7 @@ private enum MitgliedFrage: Equatable {
 
     var text: String {
         switch self {
-        case let .zuruecknehmen(folge): folge ?? ""
+        case let .zuruecknehmen(folge, _): folge ?? ""
         case let .abhaken(hinweis, _, _): MitgliederLogik.abhakenText(hinweis)
         case .aufloesen: MitgliederLogik.aufloesenText
         case .entsperren: MitgliederLogik.entsperrenText
@@ -103,9 +113,9 @@ struct MitgliedSeite: View {
         .bestaetigung($fehlerMeldung, ok: false)
         .task { await laden() }
         .sheet(item: $blatt) { b in
-            if let s = stand?.wert, let m = s.mitgliedschaft {
-                switch b {
-                case .schluesselAusgeben:
+            switch b {
+            case let .schluesselAusgeben(s):
+                if let m = s.mitgliedschaft {
                     SchluesselAusgebenBlatt(
                         name: s.akte.name, mitgliedschaftId: m.id, pfandCent: s.akte.pfandCent,
                         keinNeuesPfand: Verwaltung.schluesselStand(m, heute: heute).keinNeuesPfand,
@@ -124,7 +134,9 @@ struct MitgliedSeite: View {
                         fehlerMeldung = f
                         return true
                     }
-                case .gemeinschaftBilden:
+                }
+            case let .gemeinschaftBilden(s):
+                if let m = s.mitgliedschaft {
                     GemeinschaftBildenBlatt(
                         name: s.akte.name, personId: s.akte.personId, mitgliedschaftId: m.id,
                         fertig: { erledigt("Beitragsgemeinschaft gebildet.") }
@@ -203,8 +215,8 @@ struct MitgliedSeite: View {
                         ForEach(st.aktionen, id: \.self) { a in
                             KartenKnopf(text: MitgliederLogik.aktionText(a)) {
                                 switch a {
-                                case .ausgeben: blatt = .schluesselAusgeben
-                                case .zuruecknehmen: frage = .zuruecknehmen(folge: st.folge)
+                                case .ausgeben: if let s = stand?.wert { blatt = .schluesselAusgeben(s) }
+                                case .zuruecknehmen: frage = .zuruecknehmen(folge: st.folge, mitgliedschaftId: m.id)
                                 case .abhaken: frage = .abhaken(hinweis: st.hinweis ?? "", mitgliedschaftId: m.id, art: st.hinweisArt)
                                 }
                             }
@@ -266,7 +278,7 @@ struct MitgliedSeite: View {
                         .padding(.horizontal, 16)
                         .padding(.bottom, 14)
                 } else if MitgliederLogik.kannGemeinschaftBilden(m, heute: heute) {
-                    KartenKnopf(text: "Beitragsgemeinschaft bilden") { blatt = .gemeinschaftBilden }
+                    KartenKnopf(text: "Beitragsgemeinschaft bilden") { if let s = stand?.wert { blatt = .gemeinschaftBilden(s) } }
                         .disabled(laeuft)
                         .padding(.horizontal, 16)
                         .padding(.bottom, 14)
@@ -359,7 +371,8 @@ struct MitgliedSeite: View {
         // Teil. Ausser direkt nach einer Aktion: Dann ist der alte Stand ueberholt, seine
         // Knoepfe liessen denselben Schritt noch einmal los; der Fehler hat "Noch einmal".
         if let n = neu.wert {
-            let (s, f) = MitgliederLogik.zusammenfuehren(alt: stand?.wert, neu: n)
+            // Nach einer Aktion bleibt nichts Altes stehen: Ein Teilfehler steht dann im Abschnitt.
+            let (s, f) = MitgliederLogik.zusammenfuehren(alt: nachAktion ? nil : stand?.wert, neu: n)
             stand = .wert(s)
             if let f, !still {
                 meldung = nil
@@ -385,15 +398,13 @@ struct MitgliedSeite: View {
 
     private func ausfuehren(_ f: MitgliedFrage) async {
         guard !laeuft else { return }
-        // Schluessel gehoert zur juengsten Mitgliedschaft; ein Hinweis nennt seine eigene.
-        let mId = stand?.wert?.mitgliedschaft?.id ?? ""
         laeuft = true
         let d = Mitgliederdaten(sitzung.rpc)
         let fehler: String?
         let erfolg: String
         switch f {
-        case .zuruecknehmen:
-            fehler = await d.schluesselZuruecknehmen(mitgliedschaftId: mId)
+        case let .zuruecknehmen(_, mitgliedschaftId):
+            fehler = await d.schluesselZuruecknehmen(mitgliedschaftId: mitgliedschaftId)
             erfolg = "Schlüssel zurückgenommen."
         case let .abhaken(_, hinweisMitgliedschaft, art):
             fehler = await d.pfandErledigen(mitgliedschaftId: hinweisMitgliedschaft, art: art)
