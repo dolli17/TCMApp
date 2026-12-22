@@ -2558,7 +2558,13 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .konto-geld .geld-kicker { font-weight: 700; font-size: 16px; }
 .konto-geld .geld-summe, .konto-geld .geld-summe.offen { color: inherit; }
 .konto-geld .geld-summe { margin: 4px 0; font-family: var(--font-display); font-size: 52px; font-weight: 700; line-height: 1.05; }
-.konto-geld .geld-einzug { font-size: 15px; }
+.konto-geld .geld-anteile { margin: var(--space-m) 0; font-size: var(--font-size-rolle-nebentext); }
+.konto-geld .geld-anteile div {
+  display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap;
+  column-gap: var(--space-s); padding-block: var(--space-xs);
+  border-top: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+}
+.konto-geld .geld-anteile dd { margin: 0; font-weight: 700; white-space: nowrap; }
 .konto-geld .geld-zurueck { margin-bottom: var(--space-m); font-weight: 600; }
 .konto-geld .geld-knopf { display: inline-flex; align-items: center; height: 44px; margin-top: 18px; padding: 0 20px; border: 1.5px solid var(--on-brand); border-radius: var(--radius-chip); color: var(--on-brand); text-decoration: none; font-weight: 700; font-size: 15px; }
 .konto-geld .geld-knopf:hover { text-decoration: underline; }

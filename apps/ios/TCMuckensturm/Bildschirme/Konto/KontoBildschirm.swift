@@ -424,7 +424,7 @@ private struct Profilkopf: View {
 // MARK: - Abrechnung
 
 /// Im Konto nur der Stand: blau, was zusammen offen ist, und "Abrechnung ansehen"; ohne Offenes eine helle Karte.
-/// Rot, wenn eine Lastschrift zurueckkam oder das Mandat fehlt (TCM-123).
+/// Rot ist die ganze Karte nur ohne Mandat (TCM-123).
 private struct AbrechnungKurzKarte: View {
     let forderungen: Abschnitt<[ForderungZeile]>
     let getraenke: Abschnitt<[EigenesGetraenk]>
@@ -471,10 +471,9 @@ private struct AbrechnungKurzKarte: View {
                 }
                 .buttonStyle(.plain)
             }
-            if posten > 0 {
+            if fehler == nil && posten > 0 {
                 OffenKarte(
-                    posten: posten, summe: summe, rot: zurueck > 0 || ohneMandat != nil,
-                    unterzeile: KontoLogik.naechsterEinzug(offen).map { "Einzug am \($0) per Lastschrift" },
+                    posten: posten, summe: summe, anteile: KontoLogik.abrechnungsAnteile(offen, laufend: laufend),
                     ohneMandat: ohneMandat, zuMandat: zuMandat, zuAbrechnung: aktion
                 )
             } else if fehler == nil {
@@ -514,8 +513,8 @@ private struct AbrechnungKurzKarte: View {
 private struct OffenKarte: View {
     let posten: Int
     let summe: Int
-    let rot: Bool
-    var unterzeile: String?
+    let anteile: [KontoLogik.Anteil]
+    private var rot: Bool { ohneMandat != nil }
     let ohneMandat: MandatHinweis?
     let zuMandat: () -> Void
     /// nil auf der Abrechnung selbst.
@@ -524,7 +523,7 @@ private struct OffenKarte: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(posten == 1 ? "Offen · 1 Posten" : "Offen · \(posten) Posten")
+                Text("Gesamt offen · \(posten) Posten")
                     .font(.subheadline.weight(.semibold))
                     .opacity(rot ? 1 : 0.9)
                 Text(Geld.formatCents(summe))
@@ -533,10 +532,17 @@ private struct OffenKarte: View {
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
+                ForEach(anteile, id: \.titel) { anteil in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(anteil.titel).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Text(Geld.formatCents(anteil.cent)).bold().monospacedDigit().fixedSize()
+                    }
+                    .font(.subheadline)
+                    .padding(.top, 4)
+                }
                 if let ohneMandat {
                     Text(ohneMandat.text).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                } else if let unterzeile {
-                    Text(unterzeile).font(.subheadline).opacity(0.9)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -573,8 +579,7 @@ private struct OffenKarte: View {
 }
 
 /**
- * Die Abrechnung wie im Entwurf: gross der Titel, eine Karte mit dem naechsten
- * Einzug und den Stufen Angekuendigt, Einzug, Bezahlt, darunter die Posten mit
+ * Teilbeträge pro Einzugstermin und Status, darunter die einzelnen Posten mit
  * Datumskachel. Der laufende Getraenkemonat steht als Normalfall da ("läuft
  * noch") und ist keine Schuld (U76).
  */
@@ -643,12 +648,11 @@ private struct AbrechnungSeite: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.top, 80)
-            } else if posten > 0 {
-                if let ohneMandat {
-                    OffenKarte(posten: posten, summe: summe, rot: true, ohneMandat: ohneMandat, zuMandat: zuMandat)
-                } else {
-                    Einzugskarte(offen: offen, summe: summe, zurueck: zurueck)
-                }
+            } else if fehler == nil && posten > 0 {
+                OffenKarte(
+                    posten: posten, summe: summe, anteile: KontoLogik.abrechnungsAnteile(offen, laufend: laufend),
+                    ohneMandat: ohneMandat, zuMandat: zuMandat
+                )
                 if zurueck, let text = KontoLogik.zurueckText(KontoLogik.zurueck(offen)) {
                     Text(text).font(.subheadline).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
                 }
@@ -717,89 +721,6 @@ private struct AbrechnungSeite: View {
         case .gold: Farbe.blue
         default: Farbe.line2
         }
-    }
-}
-
-/// Karte "Nächster Einzug": Summe, Marke und die drei Stufen.
-private struct Einzugskarte: View {
-    let offen: [ForderungZeile]
-    let summe: Int
-    let zurueck: Bool
-
-    var body: some View {
-        let einzug = KontoLogik.naechsterEinzug(offen)
-        let angekuendigt = offen.contains { ["angekuendigt", "im_einzug", "ruecklaeufer", "zur_klaerung"].contains($0.stand) }
-        VStack(alignment: .leading, spacing: 10) {
-            Text(zurueck ? "Wieder offen" : "Nächster Einzug").font(.subheadline).foregroundStyle(Farbe.ink2)
-            Text(Geld.formatCents(summe))
-                .font(.system(size: 38, weight: .heavy))
-                .tracking(-1)
-                .monospacedDigit()
-                .foregroundStyle(Farbe.ink)
-            if zurueck {
-                Pille(text: "Zurückgebucht", ton: .rot)
-            } else if let einzug {
-                Pille(text: "Einzug am \(einzug)", ton: .blau)
-            }
-            HStack(alignment: .top) {
-                stufe("Angekündigt", fertig: angekuendigt, jetzt: !angekuendigt)
-                Spacer()
-                stufe("Einzug", unter: einzug, fertig: zurueck, jetzt: angekuendigt && !zurueck)
-                Spacer()
-                if zurueck {
-                    VStack(spacing: 6) {
-                        Text("!").font(.system(size: 15, weight: .heavy)).foregroundStyle(Farbe.onBrand)
-                            .frame(width: 28, height: 28).background(Farbe.red, in: Circle())
-                        Text("Zurück").font(.footnote.weight(.semibold)).foregroundStyle(Farbe.redInk)
-                    }
-                    .frame(width: 92)
-                } else {
-                    stufe("Bezahlt", fertig: false, jetzt: false)
-                }
-            }
-            .background(alignment: .top) {
-                GeometryReader { g in
-                    HStack(spacing: 0) {
-                        Rectangle().fill(Farbe.blue)
-                        Rectangle().fill(zurueck ? Farbe.red : Farbe.line2)
-                    }
-                    .frame(height: 2)
-                    .padding(.horizontal, 46)
-                    .offset(y: 13)
-                    .frame(width: g.size.width)
-                }
-            }
-            .padding(.top, 12)
-        }
-        .padding(.horizontal, 18)
-        .padding(.top, 18)
-        .padding(.bottom, 20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
-        .shadow(color: Farbe.ink.opacity(0.06), radius: 1, y: 1)
-    }
-
-    private func stufe(_ titel: String, unter: String? = nil, fertig: Bool, jetzt: Bool) -> some View {
-        VStack(spacing: 6) {
-            ZStack {
-                if fertig {
-                    Circle().fill(Farbe.blue)
-                    Image(systemName: "checkmark").font(.system(size: 13, weight: .heavy)).foregroundStyle(Farbe.onBrand)
-                } else if jetzt {
-                    Circle().fill(Farbe.surf)
-                    Circle().strokeBorder(Farbe.blue, lineWidth: 3)
-                    Circle().fill(Farbe.blue).frame(width: 10, height: 10)
-                } else {
-                    Circle().fill(Farbe.surf)
-                    Circle().strokeBorder(Farbe.line2, lineWidth: 2)
-                }
-            }
-            .frame(width: 28, height: 28)
-            Text(titel).font(.footnote.weight(.semibold)).foregroundStyle(fertig || jetzt ? Farbe.ink : Farbe.ink2)
-            if let unter { Text(unter).font(.caption).foregroundStyle(Farbe.ink2) }
-        }
-        .frame(width: 92)
     }
 }
 

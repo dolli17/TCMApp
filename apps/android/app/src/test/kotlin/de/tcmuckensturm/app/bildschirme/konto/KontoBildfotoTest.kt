@@ -374,7 +374,7 @@ class KontoBildfotoTest {
             }
         }
         val name = compose.onNode(hasContentDescription("Anna Meier", substring = true)).fetchSemanticsNode().boundsInRoot.top
-        val reihe = listOf(name) + listOf("Offen ·", "PERSÖNLICH", "Datenschutz", "Impressum", "Abmelden", Kuendigung.TITEL).map(::oben)
+        val reihe = listOf(name) + listOf("Gesamt offen ·", "PERSÖNLICH", "Datenschutz", "Impressum", "Abmelden", Kuendigung.TITEL).map(::oben)
         assertEquals(reihe.sorted(), reihe)
         // Der Name fuehrt zu Meine Daten, "Abrechnung ansehen" zu den Posten.
         compose.onNode(hasContentDescription("Anna Meier", substring = true)).performClick()

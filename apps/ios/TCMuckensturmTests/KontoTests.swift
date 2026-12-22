@@ -208,7 +208,7 @@ final class KontoTests: XCTestCase {
         [{"id":"1","art":"beitrag","bezeichnung":"Beitrag","zeitraum":"2026","betrag_cent":12000,"faellig_ab":"2026-11-02",
           "einzugstag":"2026-12-18","stand":"angekuendigt","person":"Max","person_id":"p1"},
          {"id":"2","art":"getraenke","bezeichnung":"Getränke September 2026","betrag_cent":850,"faellig_ab":"2026-10-01",
-          "stand":"ruecklaeufer","person":"Max","person_id":"p1"},
+          "stand":"ruecklaeufer","einzugstag":"2026-10-12","person":"Max","person_id":"p1"},
          {"id":"3","art":"gastgebuehr","bezeichnung":"Gastgebühr","betrag_cent":500,"faellig_ab":"2026-10-01","stand":"eingezogen",
           "person":"Max","person_id":"p1"},
          {"id":"4","art":"neu","bezeichnung":"","betrag_cent":100,"faellig_ab":"2026-10-01","stand":"offen","person":"Max","person_id":"p1"}]
@@ -220,7 +220,9 @@ final class KontoTests: XCTestCase {
         XCTAssertEqual(KontoLogik.zurueck(offen), 1)
         XCTAssertEqual(KontoLogik.forderungTitel(f[0]), "Beitrag 2026")
         XCTAssertEqual(KontoLogik.forderungTitel(f[1]), "Getränke September 2026")
-        XCTAssertEqual(KontoLogik.naechsterEinzug(f), "18.12.")
+        let anteile = KontoLogik.abrechnungsAnteile(f, laufend: 1250)
+        XCTAssertEqual(anteile.map(\.titel), ["Einzug am 18.12.2026", "Zurückgebucht", "Ohne Einzugstermin", "Getränke · läuft noch"])
+        XCTAssertEqual(anteile.map(\.cent), [12000, 850, 100, 1250])
         XCTAssertEqual(KontoLogik.statusmarke(stand: "angekuendigt", einzugstag: "2026-11-02"), Statusmarke(text: "Einzug am 02.11.2026", ton: .gold))
         XCTAssertEqual(KontoLogik.statusmarke(stand: "ruecklaeufer", einzugstag: nil).ton, .rot)
         XCTAssertEqual(KontoLogik.statusmarke(stand: "laufend", einzugstag: nil).text, "läuft noch")

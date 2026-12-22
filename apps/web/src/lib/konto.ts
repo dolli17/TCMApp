@@ -1,6 +1,6 @@
 import {
   KEIN_MANDAT_OHNE_FORMULAR_TEXT, KEIN_MANDAT_TEXT, mandatAktion, mandatHinweis, mandatVorschauLesen, meinMandatLesen, stundenText,
-  type ArbeitsdienstZeile, type MandatHinweis,
+  istOffeneForderung, type ArbeitsdienstZeile, type ForderungZeile, type MandatHinweis,
 } from "@tcm/core";
 
 /**
@@ -35,6 +35,30 @@ export function postenText(n: number): string {
  */
 export function laufendeEntnahmen<T extends { forderung_id: string | null }>(zeilen: readonly T[]): T[] {
   return zeilen.filter((z) => !z.forderung_id);
+}
+
+/** Nur bestätigte Einzugstermine beschriften. Ein Rückläufer kann noch das alte Datum tragen. */
+export function abrechnungsAnteile(
+  forderungen: readonly Pick<ForderungZeile, "stand" | "einzugstag" | "betrag_cent">[],
+  laufend: number,
+) {
+  const termine = new Map<string, number>();
+  let zurueck = 0;
+  let undatiert = 0;
+  for (const f of forderungen.filter(istOffeneForderung)) {
+    if (f.stand === "ruecklaeufer" || f.stand === "zur_klaerung") zurueck += f.betrag_cent;
+    else if (f.einzugstag && (f.stand === "angekuendigt" || f.stand === "im_einzug")) {
+      termine.set(f.einzugstag, (termine.get(f.einzugstag) ?? 0) + f.betrag_cent);
+    } else undatiert += f.betrag_cent;
+  }
+  const zeilen = Array.from(termine.keys()).sort().map((tag) => ({
+    titel: `Einzug am ${datumDe(tag)}`,
+    cent: termine.get(tag) ?? 0,
+  }));
+  if (zurueck) zeilen.push({ titel: "Zurückgebucht", cent: zurueck });
+  if (undatiert) zeilen.push({ titel: "Ohne Einzugstermin", cent: undatiert });
+  if (laufend) zeilen.push({ titel: "Getränke · läuft noch", cent: laufend });
+  return zeilen;
 }
 
 /** "2026-12-31" -> "31.12.2026" */

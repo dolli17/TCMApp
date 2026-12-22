@@ -312,13 +312,14 @@ class KontoLogikTest {
         assertEquals("NB", KontoLogik.initialen("noah", "Brandt"))
         assertEquals("", KontoLogik.initialen("", ""))
         val offen = listOf(
-            forderung("a", stand = "offen"),
-            forderung("b", stand = "angekuendigt", einzug = "2026-12-18"),
-            forderung("c", stand = "angekuendigt", einzug = "2026-12-20"),
-            forderung("d", stand = "bezahlt", einzug = "2026-12-01"),
+            forderung("a", stand = "ruecklaeufer", betrag = 1350, einzug = "2026-10-12"),
+            forderung("b", stand = "angekuendigt", betrag = 10000, einzug = "2026-12-18"),
+            forderung("c", stand = "im_einzug", betrag = 8000, einzug = "2026-12-18"),
+            forderung("d", stand = "bezahlt", betrag = 1250, einzug = "2026-12-01"),
         )
-        assertEquals("18.12.", KontoLogik.naechsterEinzug(offen))
-        assertEquals(null, KontoLogik.naechsterEinzug(offen.take(1)))
+        val anteile = KontoLogik.abrechnungsAnteile(offen, 650)
+        assertEquals(listOf("Einzug am 18.12.2026", "Zurückgebucht", "Getränke · läuft noch"), anteile.map { it.titel })
+        assertEquals(listOf(18000, 1350, 650), anteile.map { it.cent })
         assertEquals("•••• •••• •••• 4321", KontoLogik.ibanMaskiert(einMandat()))
         assertEquals("–", KontoLogik.ibanMaskiert(MeinMandat()))
     }

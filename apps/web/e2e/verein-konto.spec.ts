@@ -214,9 +214,9 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     await expect(page.getByRole("region", { name: "Abmelden" }).getByRole("button", { name: "Abmelden" })).toBeVisible();
     await expect(main.locator('a[href="/konto/loeschen"]').last()).toBeVisible();
 
-    // Abrechnung: „Offen · N Posten“ oder „Nichts offen“, und der Weg zur Übersicht
+    // Abrechnung: „Gesamt offen · N Posten“ oder „Nichts offen“, und der Weg zur Übersicht
     const abrechnung = page.getByRole("region", { name: "Abrechnung" });
-    await expect(abrechnung).toContainText(/Offen · \d+ Posten|Nichts offen/);
+    await expect(abrechnung).toContainText(/Gesamt offen · \d+ Posten|Nichts offen/);
     await abrechnung.getByRole("link", { name: "Abrechnung ansehen" }).click();
     await page.waitForURL(/\/konto\/abrechnung$/);
     await expect(page.getByRole("heading", { level: 1, name: "Abrechnung" })).toBeVisible();

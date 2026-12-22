@@ -17,8 +17,9 @@ import {
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
-import { datumDe, laufendeEntnahmen, ohneMandatHinweis, postenText } from "@/lib/konto";
+import { datumDe, laufendeEntnahmen, ohneMandatHinweis } from "@/lib/konto";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
+import { Abrechnungsstand } from "@/components/Abrechnungsstand";
 import { MandatFehlt } from "@/components/MandatFehlt";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 
@@ -55,7 +56,6 @@ export default async function AbrechnungSeite() {
   // „Noch kein Mandat“ nur, wenn es nie eines gab; nach einem Ladefehler
   // keine Zeile, wie in den Apps (Teil 24, Y-b).
   const mandatText = eigeneMandatZeile(mandatRes);
-  const mandatDa = ich.hat_mandat;
 
   // Eine gescheiterte Abfrage ist nicht "Nichts offen" (B14).
   const fehler = forderungenRes.error ?? getraenkeRes.error;
@@ -68,7 +68,6 @@ export default async function AbrechnungSeite() {
   const summe = kurz.art === "stand" ? kurz.summeCents : 0;
   const posten = kurz.art === "stand" ? kurz.posten : 0;
   const zurueck = kurz.art === "stand" ? kurz.zurueck : 0;
-  const einzug = offen.map((f) => f.einzugstag).filter((t): t is string => Boolean(t)).sort()[0];
   const lastschriften = !lastschriftenRes.error && lastschriftenRes.data ? meineLastschriftenLesen(lastschriftenRes.data) : [];
   // Ohne Mandat ist die ganze Karte rot (TCM-123); überwiesen wird nicht.
   const ohneMandat = ohneMandatHinweis({
@@ -77,7 +76,6 @@ export default async function AbrechnungSeite() {
     forderungen,
     getraenkeLaufendCents: getraenkeLaufend,
   });
-  const einzugText = einzug ? `Einzug am ${datumDe(einzug).slice(0, 6)} per Lastschrift` : mandatDa ? "Per Lastschrift beim nächsten Einzug" : null;
 
   return (
     <KontoUnterseite reiter="abrechnung" titel="Abrechnung">
@@ -85,11 +83,8 @@ export default async function AbrechnungSeite() {
       <div className="abr-links">
         {!fehler && (
           <section className={`konto-geld${ohneMandat ? " ohne-mandat" : ""}`} aria-label="Summe">
-            <p className="geld-kicker">{posten === 0 ? "Nichts offen" : `Offen · ${postenText(posten)}`}</p>
-            <p className="geld-summe tnum">{formatCents(summe)}</p>
-            {ohneMandat
-              ? <MandatFehlt hinweis={ohneMandat} />
-              : posten > 0 && einzugText && <p className="geld-einzug">{einzugText}</p>}
+            <Abrechnungsstand forderungen={forderungen} laufend={getraenkeLaufend} posten={posten} summe={summe} />
+            {ohneMandat && <MandatFehlt hinweis={ohneMandat} />}
           </section>
         )}
         <Link href="/konto/bank" className="abr-mandat">

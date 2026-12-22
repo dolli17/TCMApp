@@ -96,12 +96,28 @@ object KontoLogik {
     /** "NB" fuer den Avatar im Kopf. */
     fun initialen(vorname: String, nachname: String): String = (vorname.take(1) + nachname.take(1)).uppercase()
 
-    /** Der frueheste Einzugstag offener Forderungen als "18.12."; nichts angekuendigt: null. */
-    fun naechsterEinzug(forderungen: List<ForderungZeile>): String? {
-        val tag = forderungen.filter { Abrechnung.istOffeneForderung(it.stand) }
-            .mapNotNull { it.einzugstag?.takeIf(String::isNotEmpty) }.minOrNull() ?: return null
-        val d = tagDatum(tag)
-        return if (d.length == 10) d.take(6) else d
+    data class Anteil(val titel: String, val cent: Int)
+
+    /** Rückläufer tragen teils noch das alte Datum. Es gilt nur für angekündigte oder laufende Einzüge. */
+    fun abrechnungsAnteile(forderungen: List<ForderungZeile>, laufend: Int): List<Anteil> {
+        val termine = sortedMapOf<String, Int>()
+        var zurueck = 0
+        var undatiert = 0
+        for (f in offen(forderungen)) {
+            val tag = f.einzugstag
+            when {
+                Abrechnung.istZurueck(f.stand) -> zurueck += f.betragCent
+                !tag.isNullOrEmpty() && (f.stand == "angekuendigt" || f.stand == "im_einzug") ->
+                    termine[tag] = (termine[tag] ?: 0) + f.betragCent
+                else -> undatiert += f.betragCent
+            }
+        }
+        return buildList {
+            for ((tag, cent) in termine) add(Anteil("Einzug am ${tagDatum(tag)}", cent))
+            if (zurueck != 0) add(Anteil("Zurückgebucht", zurueck))
+            if (undatiert != 0) add(Anteil("Ohne Einzugstermin", undatiert))
+            if (laufend != 0) add(Anteil("Getränke · läuft noch", laufend))
+        }
     }
 
     /** "•••• •••• •••• 0284" gross auf der Bankkarte. */
