@@ -7,6 +7,22 @@
  * wohin - ohne Umweg über eine leere Seite.
  */
 
+import { berlinDay, type MitgliedEvent } from "@tcm/core";
+
+/** Ausblick, keine Gutschrift. Entscheidend für den Fortschritt bleibt mein_arbeitsdienst. */
+export function geplanteStunden(
+  termine: readonly Pick<MitgliedEvent, "art" | "stand" | "mein_stand" | "beginn" | "stunden">[],
+  jahr: number,
+  jetzt: Date,
+) {
+  return termine.reduce((summe, e) => {
+    const beginn = new Date(e.beginn);
+    return e.art === "arbeitseinsatz" && e.stand === "veroeffentlicht" && e.mein_stand === "angemeldet"
+      && beginn > jetzt && berlinDay(beginn).startsWith(`${jahr}-`)
+      ? summe + Number(e.stunden ?? 0) : summe;
+  }, 0);
+}
+
 export type VereinReiter = "getraenke" | "veranstaltungen" | "arbeitsdienst";
 
 export const VEREIN_REITER: readonly { reiter: VereinReiter; label: string }[] = [

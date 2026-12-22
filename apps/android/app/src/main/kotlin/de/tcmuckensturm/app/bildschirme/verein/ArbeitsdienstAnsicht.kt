@@ -27,13 +27,10 @@ import de.tcmuckensturm.app.bildschirme.FehlerKarte
 import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.AbschnittKopf
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.layout.Spacer
@@ -42,7 +39,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -65,8 +61,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -83,7 +77,14 @@ import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.Veranstaltungen
-import de.tcmuckensturm.kern.Zahlen
+import de.tcmuckensturm.app.R
+import de.tcmuckensturm.app.bildschirme.Vereinsbild
+import de.tcmuckensturm.app.bildschirme.ruhig
+import de.tcmuckensturm.kern.Arbeitsdienst
+import de.tcmuckensturm.kern.ArbeitsdienstFall
+import de.tcmuckensturm.kern.Geld
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -176,7 +177,8 @@ fun ArbeitsdienstSeite(
                 Ladekreis()
             } else {
                 val erneut = { nachladen() }
-                DeinStand(d.stand, stand.aktualisiert, erneut)
+                val geplant = VereinLogik.geplanteStunden(d.einsaetze.wert.orEmpty(), VereinLogik.jahr(jetzt), jetzt)
+                DeinStand(d.stand, geplant, stand.aktualisiert, erneut)
                 Einsaetze(d.einsaetze, jetzt, vergangen, stand.aktualisiert, erneut, umschalten, oeffne)
                 Spacer(Modifier.height(26.dp))
                 Geleistet(d.eintraege, jetzt, stand.aktualisiert, erneut)
@@ -187,9 +189,8 @@ fun ArbeitsdienstSeite(
 
 // ---- Stand -------------------------------------------------------------------------
 
-/** Wie im Entwurf: Karte mit Ring, in der Mitte "4 / 10 h", darunter der Satz. */
 @Composable
-private fun DeinStand(stand: Abschnitt<ArbeitsdienstZeile?>, laeuft: Boolean, erneut: () -> Unit) {
+private fun DeinStand(stand: Abschnitt<ArbeitsdienstZeile?>, geplant: Double, laeuft: Boolean, erneut: () -> Unit) {
     val f = TcmTheme.farben
     stand.fehler?.let {
         KleinKopf("Dein Stand", Modifier.padding(bottom = 10.dp))
@@ -198,9 +199,10 @@ private fun DeinStand(stand: Abschnitt<ArbeitsdienstZeile?>, laeuft: Boolean, er
         return
     }
     val d = stand.wert ?: return
-    val soll = d.soll ?: 0.0
-    val ist = d.ist ?: 0.0
-    val erledigt = soll > 0 && ist >= soll
+    val z = d.stand
+    val text = Arbeitsdienst.arbeitsdienstText(z)
+    val erledigt = z.soll > 0 && z.fehlend == 0.0
+    val soll = if (z.soll > 0) " von ${Veranstaltungen.stundenText(z.soll)}" else ""
     val form = RoundedCornerShape(24.dp)
     Column(
         Modifier
@@ -208,49 +210,56 @@ private fun DeinStand(stand: Abschnitt<ArbeitsdienstZeile?>, laeuft: Boolean, er
             .background(f.surf, form)
             .border(1.dp, f.line, form)
             .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 22.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        Vereinsbild(
+            if (erledigt) R.drawable.tcm_danke else R.drawable.tcm_arbeit,
+            Modifier.padding(bottom = 4.dp).clip(RoundedCornerShape(14.dp)),
+            format = 4f,
+        )
         Text(
             "Dein Stand ${d.jahr ?: ""}".trim().uppercase(),
             style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.8.sp),
             color = f.ink2,
         )
-        val anteil = if (soll > 0) KontoLogik.dienstAnteil(d).toFloat() else 0f
-        val bogen = if (erledigt) f.green else f.blue
-        val spur = f.blueSoft
-        // Der Ring ist 180 hoch, sein unterer Teil bleibt offen: 62 weniger Hoehe wie in iOS.
-        Box(
-            Modifier
-                .size(width = 180.dp, height = 118.dp)
-                .clearAndSetSemantics { contentDescription = "Arbeitsdienst, ${KontoLogik.dienstBedienText(d)}" },
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Canvas(Modifier.size(180.dp)) {
-                val breite = 16.dp.toPx()
-                val innen = Size(size.width - breite, size.height - breite)
-                val ecke = Offset(breite / 2, breite / 2)
-                val strich = Stroke(width = breite, cap = StrokeCap.Round)
-                drawArc(spur, 165.6f, 208.8f, false, ecke, innen, style = strich)
-                if (anteil > 0f) drawArc(bogen, 165.6f, 208.8f * anteil, false, ecke, innen, style = strich)
+        Text(
+            "${Veranstaltungen.stundenText(z.ist)}$soll h bestätigt",
+            style = Entwurf.schrift(21.sp, FontWeight.Bold).copy(fontFeatureSettings = "tnum"),
+            modifier = Modifier.clearAndSetSemantics { contentDescription = KontoLogik.dienstBedienText(d) },
+            color = f.ink,
+        )
+        if (z.soll > 0) {
+            val anteil by animateFloatAsState(
+                targetValue = KontoLogik.dienstAnteil(d).toFloat().coerceIn(0f, 1f),
+                animationSpec = tween(if (ruhig()) 0 else 350),
+                label = "Bestätigte Stunden",
+            )
+            Box(Modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(f.blueSoft)) {
+                Box(Modifier.fillMaxWidth(anteil).height(10.dp).clip(CircleShape).background(if (erledigt) f.green else f.blue))
             }
-            Row(Modifier.padding(top = 74.dp), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(Zahlen.deutsch(ist), style = Entwurf.schrift(46.sp, FontWeight.ExtraBold).copy(fontFeatureSettings = "tnum"), color = f.ink)
+        }
+        when (text.fall) {
+            ArbeitsdienstFall.FEHLT -> {
                 Text(
-                    if (soll > 0) "/ ${Zahlen.deutsch(soll)} h" else "h",
-                    style = Entwurf.schrift(22.sp, FontWeight.Bold),
-                    color = f.ink2,
-                    modifier = Modifier.padding(bottom = 8.dp),
+                    "${Veranstaltungen.stundenText(z.fehlend)} h ${if (z.fehlend == 1.0) "fehlt" else "fehlen"}",
+                    style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink,
                 )
+                if (z.betragCent > 0) {
+                    Text("Möglicher Ersatzbetrag ${Geld.formatCents(z.betragCent)}", style = Entwurf.schrift(16.sp), color = f.ink2)
+                }
             }
-        }
-        if (erledigt) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ArbeitsdienstFall.ERFUELLT -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = f.greenInk, modifier = Modifier.size(18.dp))
-                Text("Erledigt", style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = f.greenInk)
+                Text("Erledigt", style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.greenInk)
             }
+            else -> Text(text.satz, style = Entwurf.schrift(16.sp), color = f.ink2)
         }
-        Text(KontoLogik.dienstText(d), style = Entwurf.schrift(16.sp), color = f.ink2, textAlign = TextAlign.Center)
+        if (geplant > 0) {
+            Text(
+                "${Veranstaltungen.stundenText(geplant)} h geplant · noch nicht bestätigt",
+                style = Entwurf.schrift(15.sp), color = f.ink2,
+            )
+        }
     }
     Spacer(Modifier.height(26.dp))
 }

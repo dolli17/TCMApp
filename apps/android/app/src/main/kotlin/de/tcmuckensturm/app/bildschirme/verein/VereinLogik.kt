@@ -135,6 +135,14 @@ object VereinLogik {
     /** Das laufende Jahr in Berliner Zeit. */
     fun jahr(jetzt: Instant): Int = Zeit.berlinDay(jetzt).take(4).toIntOrNull() ?: 0
 
+    fun geplanteStunden(termine: List<MitgliedEvent>, jahr: Int, jetzt: Instant): Double =
+        termine.sumOf { e ->
+            val beginn = Zeit.datum(e.beginn)
+            if (e.art == "arbeitseinsatz" && e.stand == "veroeffentlicht" && e.meinStand == "angemeldet" &&
+                beginn != null && beginn > jetzt && VereinLogik.jahr(beginn) == jahr
+            ) e.stunden ?: 0.0 else 0.0
+        }
+
     /** Kopf einer Monatsgruppe der Einsaetze: die erste sagt, was sie zeigt. */
     fun einsatzKopf(index: Int, vergangen: Boolean, monat: String): String = when {
         index > 0 -> monat

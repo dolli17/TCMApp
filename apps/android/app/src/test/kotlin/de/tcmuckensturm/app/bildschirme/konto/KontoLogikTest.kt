@@ -6,7 +6,6 @@ import de.tcmuckensturm.app.daten.SupabaseVerbindung
 import de.tcmuckensturm.app.theme.Erscheinungsbild
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.kern.Abrechnung
-import de.tcmuckensturm.kern.Arbeitsdienst
 import de.tcmuckensturm.kern.ForderungZeile
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.Mandat
@@ -90,15 +89,13 @@ class KontoLogikTest {
     fun arbeitsdienst() {
         val offen = ArbeitsdienstZeile(jahr = 2026, soll = 10.0, ist = 4.0, fehlend = 6.0, betragCent = 6000)
         assertEquals("4 / 10 h", KontoLogik.dienstWert(offen))
-        assertEquals(Arbeitsdienst.arbeitsdienstText(offen.stand).satz, KontoLogik.dienstText(offen))
-        assertTrue(KontoLogik.dienstText(offen).startsWith("Für 2026 fehlen noch 6 Stunden."))
         assertEquals(0.4, KontoLogik.dienstAnteil(offen), 0.0001)
-        assertEquals("4 von 10 Stunden geleistet", KontoLogik.dienstBedienText(offen))
+        assertEquals("4 von 10 Stunden bestätigt", KontoLogik.dienstBedienText(offen))
         val fertig = ArbeitsdienstZeile(jahr = 2026, soll = 10.0, ist = 12.0, fehlend = 0.0)
-        assertEquals("Du hast deinen Arbeitsdienst für 2026 erfüllt.", KontoLogik.dienstText(fertig))
         assertEquals(1.0, KontoLogik.dienstAnteil(fertig), 0.0)
         val ohne = ArbeitsdienstZeile(jahr = 2026, soll = 0.0, ist = 3.0, fehlend = 0.0)
         assertEquals("3 h", KontoLogik.dienstWert(ohne))
+        assertEquals("3 Stunden bestätigt", KontoLogik.dienstBedienText(ohne))
         assertEquals(0.0, KontoLogik.dienstAnteil(ohne), 0.0)
     }
 
@@ -108,7 +105,7 @@ class KontoLogikTest {
         val d = lies<List<ArbeitsdienstZeile>>("""[{"jahr":2026,"soll":"10","ist":4,"fehlend":null}]""")[0]
         assertEquals(ArbeitsdienstZeile(jahr = 2026, soll = 10.0, ist = 4.0, fehlend = null), d)
         assertEquals("4 / 10 h", KontoLogik.dienstWert(d))
-        assertEquals("4 von 10 Stunden geleistet", KontoLogik.dienstBedienText(d))
+        assertEquals("4 von 10 Stunden bestätigt", KontoLogik.dienstBedienText(d))
     }
 
     @Test

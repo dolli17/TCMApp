@@ -19,6 +19,44 @@
     }
   },
   {
+    "name": "Stunden fehlen ohne Ersatzbetrag",
+    "input": {
+      "zeile": {
+        "jahr": 2026,
+        "soll": 10,
+        "ist": 4,
+        "fehlend": 6,
+        "abgerechnet": false,
+        "betrag_cent": 0,
+        "forderung_id": null
+      }
+    },
+    "output": {
+      "fall": "fehlt",
+      "kurz": "4 von 10 Stunden",
+      "satz": "Für 2026 fehlen noch 6 Stunden."
+    }
+  },
+  {
+    "name": "Stunden fehlen ohne Ersatzbetrag nach Abrechnung",
+    "input": {
+      "zeile": {
+        "jahr": 2026,
+        "soll": 10,
+        "ist": 4,
+        "fehlend": 6,
+        "abgerechnet": true,
+        "betrag_cent": 0,
+        "forderung_id": null
+      }
+    },
+    "output": {
+      "fall": "abgerechnet",
+      "kurz": "4 von 10 Stunden · abgerechnet",
+      "satz": "Der Arbeitsdienst für 2026 ist abgerechnet. Es wurde kein Ersatzbetrag berechnet."
+    }
+  },
+  {
     "name": "eine Stunde fehlt, halbe Stunden",
     "input": {
       "zeile": {

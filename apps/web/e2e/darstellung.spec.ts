@@ -788,11 +788,14 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       expect(monat!.x).toBeGreaterThan(zweite!.x + zweite!.width);
       expect(zuletzt!.x).toBe(monat!.x);
       expect(zuletzt!.y).toBeGreaterThan(monat!.y);
-      // Dein Monat als blaue Fläche
-      await expect(page.locator(".getraenke-monat .gruppe")).toHaveCSS("background-color", "rgb(20, 102, 168)");
+      // Nur die Aktion im Korb trägt die kräftige Vereinsfarbe.
+      const monatKarte = page.locator(".monat-karte");
+      await expect(monatKarte).toBeVisible();
+      await expect(monatKarte).not.toHaveCSS("background-color", "rgb(20, 102, 168)");
+      await expect(page.locator(".korb-karte .knopf.haupt")).toBeVisible();
     });
 
-    test("Veranstaltungen: Deine Anmeldungen rechts, Arbeitsdienst mit Stand und Geleistet nebeneinander", async ({ page }) => {
+    test("Veranstaltungen: Deine Anmeldungen rechts, Arbeitsdienst mit kommenden Einsätzen vor dem Verlauf", async ({ page }) => {
       await anmelden(page);
       await page.goto("/verein/veranstaltungen");
       const seite = page.getByRole("complementary", { name: "Deine Anmeldungen" });
@@ -804,16 +807,14 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       expect(rechts!.x).toBeGreaterThan(liste!.x + liste!.width);
 
       await page.goto("/verein/arbeitsdienst");
-      // Board Arbeitsdienst: Stand und Geleistet oben nebeneinander, die
-      // Einsätze darunter über die volle Breite.
       const geleistet = await page.locator(".ad-geleistet").boundingBox();
       const einsaetze = await page.locator("section.ad-abschnitt", { has: page.locator("#h-kommend") }).boundingBox();
-      expect(geleistet!.y).toBeLessThan(einsaetze!.y);
-      expect(einsaetze!.width).toBeGreaterThan(geleistet!.width * 1.5);
+      expect(geleistet!.y).toBeGreaterThan(einsaetze!.y + einsaetze!.height);
       if (await page.locator(".ad-stand").count()) {
         const stand = await page.locator(".ad-stand").boundingBox();
-        expect(Math.abs(stand!.y - geleistet!.y)).toBeLessThan(4);
-        expect(geleistet!.x).toBeGreaterThan(stand!.x + stand!.width);
+        const motiv = await page.locator(".ad-oben .vereinsbild").boundingBox();
+        expect(motiv!.x).toBeGreaterThan(stand!.x + stand!.width);
+        expect(stand!.y + stand!.height).toBeLessThan(einsaetze!.y);
       }
     });
 

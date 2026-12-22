@@ -219,6 +219,17 @@ final class VereinLogikTests: XCTestCase {
         XCTAssertEqual(VereinLogik.marken(try event(["stand": "abgesagt"]), now: vorher).map(\.text), ["Fest", "Abgesagt"])
     }
 
+    func testGeplanteStunden() throws {
+        func dienst(_ werte: [String: Any] = [:]) throws -> MitgliedEvent {
+            try event(werte.merging(["art": "arbeitseinsatz", "stunden": 3]) { alt, _ in alt })
+        }
+        let liste = try [
+            dienst(), dienst(["mein_stand": "wartend"]), dienst(["stand": "abgesagt"]),
+            dienst(["beginn": "2026-10-19T12:00:00Z"]), dienst(["beginn": "2026-12-31T23:30:00Z"])
+        ]
+        XCTAssertEqual(ArbeitsdienstLogik.geplanteStunden(liste, jahr: 2026, jetzt: vorher), 3)
+    }
+
     // MARK: - Korb und Erinnerung
 
     @MainActor

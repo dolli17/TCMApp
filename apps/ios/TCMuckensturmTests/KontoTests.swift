@@ -234,7 +234,6 @@ final class KontoTests: XCTestCase {
     func testArbeitsdienst() {
         let offen = Arbeitsdienst(jahr: 2026, soll: 10, ist: 4, fehlend: 6)
         XCTAssertEqual(KontoLogik.dienstWert(offen), "4 / 10 h")
-        XCTAssertEqual(KontoLogik.dienstText(offen), Arbeitsstunden.arbeitsdienstText(offen.stand).satz)
         XCTAssertEqual(KontoLogik.dienstAnteil(offen), 0.4, accuracy: 0.0001)
         let fertig = Arbeitsdienst(jahr: 2026, soll: 10, ist: 12, fehlend: 0)
         XCTAssertEqual(KontoLogik.dienstAnteil(fertig), 1)

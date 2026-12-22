@@ -222,6 +222,9 @@ class VereinBildschirmfotoTest {
         val kommend = compose.onNodeWithText("Kommende Einsätze").fetchSemanticsNode().boundsInRoot.top
         val geleistet = compose.onNodeWithText("Geleistet 2026").fetchSemanticsNode().boundsInRoot.top
         assertTrue(stand < kommend && kommend < geleistet)
+        compose.onNode(hasContentDescription("6 von 10 Stunden bestätigt")).assertExists()
+        compose.onNodeWithText("4 h geplant · noch nicht bestätigt").assertExists()
+        compose.onNodeWithText("4 h fehlen").assertExists()
         compose.onNodeWithText("15.03.").assertExists()
         compose.onNode(hasContentDescription("Arbeitsdienst: Plätze winterfest", substring = true)).performClick()
         assertEquals("dienst", geoeffnet)
@@ -392,10 +395,10 @@ private object Beispiele {
 
     val arbeitsdienst = ArbeitsdienstInhalt(
         stand = Abschnitt.Wert(ArbeitsdienstZeile(jahr = 2026, soll = 10.0, ist = 6.0, fehlend = 4.0)),
-        einsaetze = Abschnitt.Wert(listOf(dienst)),
+        einsaetze = Abschnitt.Wert(listOf(dienst.copy(meinStand = "angemeldet"))),
         eintraege = Abschnitt.Wert(
             listOf(
-                ArbeitsdienstEintrag("w2", 4.0, "2026-09-26", "Hecke schneiden"),
+                ArbeitsdienstEintrag("w2", 3.0, "2026-09-26", "Hecke schneiden"),
                 ArbeitsdienstEintrag("w1", 3.0, "2026-03-15", "Plätze abziehen"),
             ),
         ),

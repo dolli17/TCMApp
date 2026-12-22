@@ -177,11 +177,6 @@ enum KontoLogik {
         return s.soll > 0 ? "\(HomeLogik.jsZahl(s.ist)) / \(HomeLogik.jsZahl(s.soll)) h" : "\(HomeLogik.jsZahl(s.ist)) h"
     }
 
-    /// Der Satz aus arbeitsdienstText (Kern/Arbeitsdienst.swift).
-    static func dienstText(_ d: Arbeitsdienst) -> String {
-        Arbeitsstunden.arbeitsdienstText(d.stand).satz
-    }
-
     static func dienstAnteil(_ d: Arbeitsdienst) -> Double {
         let s = d.stand
         return s.soll > 0 ? min(1, s.ist / s.soll) : 0

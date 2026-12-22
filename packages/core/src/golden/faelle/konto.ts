@@ -42,6 +42,8 @@ const zeile = (z: Record<string, unknown>) => ({
 
 const arbeitsdienstTextFaelle: GoldenEingabe[] = [
   { name: "Stunden fehlen", input: { zeile: zeile({}) } },
+  { name: "Stunden fehlen ohne Ersatzbetrag", input: { zeile: zeile({ betrag_cent: 0 }) } },
+  { name: "Stunden fehlen ohne Ersatzbetrag nach Abrechnung", input: { zeile: zeile({ betrag_cent: 0, abgerechnet: true }) } },
   { name: "eine Stunde fehlt, halbe Stunden", input: { zeile: zeile({ soll: 1.5, ist: 0.5, fehlend: 1, betrag_cent: 1500 }) } },
   { name: "Soll erfuellt", input: { zeile: zeile({ ist: 10, fehlend: 0, betrag_cent: 0 }) } },
   { name: "kein Soll", input: { zeile: zeile({ soll: 0, ist: 0, fehlend: 0, betrag_cent: 0 }) } },

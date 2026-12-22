@@ -40,6 +40,10 @@ enum Arbeitsstunden {
     static func arbeitsdienstText(_ z: ArbeitsdienstStand) -> ArbeitsdienstText {
         let stand = "\(Veranstaltungen.stundenText(z.ist)) von \(stundenAnzahl(z.soll))"
         if z.abgerechnet {
+            if z.fehlend > 0 && z.betragCent == 0 {
+                return ArbeitsdienstText(fall: .abgerechnet, kurz: "\(stand) · abgerechnet",
+                    satz: "Der Arbeitsdienst für \(z.jahr) ist abgerechnet. Es wurde kein Ersatzbetrag berechnet.")
+            }
             return ArbeitsdienstText(
                 fall: .abgerechnet,
                 kurz: "\(stand) · abgerechnet",
@@ -60,6 +64,10 @@ enum Arbeitsstunden {
         }
         if z.fehlend <= 0 {
             return ArbeitsdienstText(fall: .erfuellt, kurz: "\(stand) · erfüllt", satz: "Du hast deinen Arbeitsdienst für \(z.jahr) erfüllt.")
+        }
+        if z.betragCent == 0 {
+            let satz = z.fehlend == 1 ? "Für \(z.jahr) fehlt noch 1 Stunde." : "Für \(z.jahr) fehlen noch \(stundenAnzahl(z.fehlend))."
+            return ArbeitsdienstText(fall: .fehlt, kurz: stand, satz: satz)
         }
         let betrag = Geld.formatCents(z.betragCent)
         return ArbeitsdienstText(

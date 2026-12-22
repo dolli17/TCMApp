@@ -281,6 +281,16 @@ class VereinLogikTest {
     }
 
     @Test
+    fun geplanteStunden() {
+        val dienst = event("art" to "arbeitseinsatz", "stunden" to 3)
+        val liste = listOf(
+            dienst, dienst.copy(meinStand = "wartend"), dienst.copy(stand = "abgesagt"),
+            dienst.copy(beginn = "2026-10-19T12:00:00Z"), dienst.copy(beginn = "2026-12-31T23:30:00Z"),
+        )
+        assertEquals(3.0, VereinLogik.geplanteStunden(liste, 2026, vorher), 0.001)
+    }
+
+    @Test
     fun arbeitsdienstTexte() {
         // Berliner Zeit: Silvester 23:30 UTC ist schon das neue Jahr.
         assertEquals(2027, VereinLogik.jahr(Zeit.datum("2026-12-31T23:30:00Z")!!))

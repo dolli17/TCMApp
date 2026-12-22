@@ -277,3 +277,7 @@ details:is(.filter-menue, .akte-mehr, .mehr-menue)[open] > :not(summary) {
 }
 @keyframes sammel-leiste { from { opacity: 0; translate: 0 var(--space-xs); } }
 @keyframes vorschau-ein { from { opacity: .6; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .dienst-fortschritt i { transition: width 350ms ease-out; }
+}

@@ -22,6 +22,7 @@ private struct ArbeitsdienstInhalt: Sendable {
 struct ArbeitsdienstAnsicht: View {
     @Environment(Sitzung.self) private var sitzung
     @Environment(VereinZustand.self) private var zustand
+    @Environment(\.accessibilityReduceMotion) private var ruhig
     @State private var inhalt: ArbeitsdienstInhalt?
     @State private var aktualisiert = false
     @State private var vergangen = false
@@ -33,7 +34,10 @@ struct ArbeitsdienstAnsicht: View {
             VStack(alignment: .leading, spacing: 0) {
                 VereinKopf().padding(.bottom, 22)
                 if let d = inhalt {
-                    stand(d.stand, erneut: erneut).padding(.bottom, 26)
+                    let geplant = ArbeitsdienstLogik.geplanteStunden(
+                        d.einsaetze.wert ?? [], jahr: ArbeitsdienstLogik.jahr(jetzt), jetzt: jetzt
+                    )
+                    stand(d.stand, geplant: geplant, erneut: erneut).padding(.bottom, 26)
                     einsaetze(d.einsaetze, jetzt: jetzt, erneut: erneut)
                     eintraege(d.eintraege, erneut: erneut).padding(.top, 26)
                 } else {
@@ -51,61 +55,57 @@ struct ArbeitsdienstAnsicht: View {
 
     // MARK: - Stand
 
-    @ViewBuilder private func stand(_ stand: Abschnitt<Arbeitsdienst?>, erneut: Erneut) -> some View {
+    @ViewBuilder private func stand(_ stand: Abschnitt<Arbeitsdienst?>, geplant: Double, erneut: Erneut) -> some View {
         if let f = stand.fehler {
             VStack(alignment: .leading, spacing: 10) {
                 KleinKopf(titel: "Dein Stand")
                 FehlerZeile(text: f, erneut: erneut)
             }
         } else if let d = stand.wert ?? nil {
-            let soll = d.stand.soll
-            let ist = d.stand.ist
-            // Wie im Entwurf: Karte mit Ring, in der Mitte "4 / 10 h", darunter der Satz.
-            VStack(spacing: 14) {
+            let z = d.stand
+            let text = Arbeitsstunden.arbeitsdienstText(z)
+            let erledigt = z.soll > 0 && z.fehlend == 0
+            let soll = z.soll > 0 ? " von \(Veranstaltungen.stundenText(z.soll))" : ""
+            VStack(alignment: .leading, spacing: 10) {
+                Vereinsbild(motiv: erledigt ? .danke : .arbeit, format: 4)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.bottom, 4)
                 Text("Dein Stand \(d.jahr.map(String.init) ?? "")")
                     .font(.footnote.weight(.bold))
                     .tracking(0.8)
                     .textCase(.uppercase)
                     .foregroundStyle(Farbe.ink2)
-                ZStack {
-                    Circle()
-                        .trim(from: 0, to: 0.58)
-                        .stroke(Farbe.blueSoft, style: StrokeStyle(lineWidth: 16, lineCap: .round))
-                        .rotationEffect(.degrees(165.6))
-                    Circle()
-                        .trim(from: 0, to: 0.58 * (soll > 0 ? KontoLogik.dienstAnteil(d) : 0))
-                        .stroke(soll > 0 && ist >= soll ? Farbe.green : Farbe.blue, style: StrokeStyle(lineWidth: 16, lineCap: .round))
-                        .rotationEffect(.degrees(165.6))
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(HomeLogik.jsZahl(ist))
-                            .font(.system(size: 46, weight: .heavy))
-                            .monospacedDigit()
-                            .foregroundStyle(Farbe.ink)
-                        if soll > 0 {
-                            Text("/ \(HomeLogik.jsZahl(soll)) h")
-                                .font(.system(size: 22, weight: .bold))
-                                .foregroundStyle(Farbe.ink2)
-                        } else {
-                            Text("h").font(.system(size: 22, weight: .bold)).foregroundStyle(Farbe.ink2)
+                Text("\(Veranstaltungen.stundenText(z.ist))\(soll) h bestätigt")
+                    .font(.title3.bold()).monospacedDigit().foregroundStyle(Farbe.ink)
+                    .accessibilityLabel("\(Veranstaltungen.stundenText(z.ist))\(soll) Stunden bestätigt")
+                if z.soll > 0 {
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Farbe.blueSoft)
+                            Capsule().fill(erledigt ? Farbe.green : Farbe.blue)
+                                .frame(width: geo.size.width * CGFloat(max(0, KontoLogik.dienstAnteil(d))))
+                                .animation(ruhig ? nil : .easeOut(duration: 0.35), value: z.ist)
                         }
                     }
-                    .offset(y: 14)
+                    .frame(height: 10)
+                    .accessibilityHidden(true)
                 }
-                .frame(width: 180, height: 180)
-                .padding(.bottom, -62)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Arbeitsdienst")
-                .accessibilityValue("\(HomeLogik.jsZahl(ist)) von \(HomeLogik.jsZahl(soll)) Stunden geleistet")
-                if soll > 0 && ist >= soll {
+                if text.fall == .fehlt {
+                    Text("\(Veranstaltungen.stundenText(z.fehlend)) h \(z.fehlend == 1 ? "fehlt" : "fehlen")")
+                        .font(.body.weight(.semibold)).foregroundStyle(Farbe.ink)
+                    if z.betragCent > 0 {
+                        Text("Möglicher Ersatzbetrag \(Geld.formatCents(z.betragCent))").foregroundStyle(Farbe.ink2)
+                    }
+                } else if text.fall == .erfuellt {
                     Label("Erledigt", systemImage: "checkmark.circle.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Farbe.greenInk)
+                        .font(.body.weight(.semibold)).foregroundStyle(Farbe.greenInk)
+                } else {
+                    Text(text.satz).foregroundStyle(Farbe.ink2)
                 }
-                Text(KontoLogik.dienstText(d))
-                    .font(.system(size: 16))
-                    .foregroundStyle(Farbe.ink2)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                if geplant > 0 {
+                    Text("\(Veranstaltungen.stundenText(geplant)) h geplant · noch nicht bestätigt")
+                        .font(.subheadline).foregroundStyle(Farbe.ink2)
+                }
             }
             .padding(.horizontal, 20)
             .padding(.top, 20)
@@ -191,10 +191,12 @@ struct ArbeitsdienstAnsicht: View {
         if art == .nachladen { aktualisiert = true }
         let d = Vereinsdaten(sitzung.rpc)
         let jahr = ArbeitsdienstLogik.jahr(Date())
-        async let stand = Abschnitt.von { try await d.arbeitsdienst() }
-        async let einsaetze = Abschnitt.von { try await d.veranstaltungen().filter { $0.art == "arbeitseinsatz" } }
-        async let eintraege = Abschnitt.von { try await d.arbeitsdienstEintraege(jahr: jahr) }
-        inhalt = await ArbeitsdienstInhalt(stand: stand, einsaetze: einsaetze, eintraege: eintraege)
+        let (stand, einsaetze, eintraege) = await gleichzeitig(
+            { await Abschnitt.von { try await d.arbeitsdienst() } },
+            { await Abschnitt.von { try await d.veranstaltungen().filter { $0.art == "arbeitseinsatz" } } },
+            { await Abschnitt.von { try await d.arbeitsdienstEintraege(jahr: jahr) } }
+        )
+        inhalt = ArbeitsdienstInhalt(stand: stand, einsaetze: einsaetze, eintraege: eintraege)
         aktualisiert = false
     }
 }
@@ -203,6 +205,14 @@ enum ArbeitsdienstLogik {
     /// Das laufende Jahr in Berliner Zeit.
     static func jahr(_ jetzt: Date) -> Int {
         Int(Zeit.berlinDay(jetzt).prefix(4)) ?? 0
+    }
+
+    static func geplanteStunden(_ termine: [MitgliedEvent], jahr: Int, jetzt: Date) -> Double {
+        termine.reduce(0.0) { summe, e in
+            guard e.art == "arbeitseinsatz", e.stand == "veroeffentlicht", e.meinStand == "angemeldet",
+                  let beginn = Zeit.datum(e.beginn), beginn > jetzt, Self.jahr(beginn) == jahr else { return summe }
+            return summe + (e.stunden ?? 0)
+        }
     }
 
     /// "15.03." - der Tag des Eintrags (meine_arbeitsstunden kennt keine Bestaetigung mehr).

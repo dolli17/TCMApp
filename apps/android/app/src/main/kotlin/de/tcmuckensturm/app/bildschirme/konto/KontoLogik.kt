@@ -14,7 +14,6 @@ import de.tcmuckensturm.app.daten.ArbeitsdienstZeile
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.MerkmalZeile
 import de.tcmuckensturm.kern.Abrechnung
-import de.tcmuckensturm.kern.Arbeitsdienst
 import de.tcmuckensturm.kern.ForderungZeile
 import de.tcmuckensturm.kern.Forderungen
 import de.tcmuckensturm.kern.MandatAktion
@@ -200,17 +199,16 @@ object KontoLogik {
         return if (soll > 0) "${Zahlen.deutsch(ist)} / ${Zahlen.deutsch(soll)} h" else "${Zahlen.deutsch(ist)} h"
     }
 
-    /** Der Satz aus arbeitsdienstText (kern/Arbeitsdienst.kt). */
-    fun dienstText(d: ArbeitsdienstZeile): String = Arbeitsdienst.arbeitsdienstText(d.stand).satz
-
     fun dienstAnteil(d: ArbeitsdienstZeile): Double {
         val soll = d.soll ?: 0.0
         return if (soll > 0) min(1.0, (d.ist ?: 0.0) / soll) else 0.0
     }
 
-    /** Fuer TalkBack: "4 von 10 Stunden geleistet" */
-    fun dienstBedienText(d: ArbeitsdienstZeile): String =
-        "${Zahlen.deutsch(d.ist ?: 0.0)} von ${Zahlen.deutsch(d.soll ?: 0.0)} Stunden geleistet"
+    fun dienstBedienText(d: ArbeitsdienstZeile): String {
+        val z = d.stand
+        val soll = if (z.soll > 0) " von ${Zahlen.deutsch(z.soll)}" else ""
+        return "${Zahlen.deutsch(z.ist)}$soll Stunden bestätigt"
+    }
 
     // ---- Mandat ---------------------------------------------------------------
 

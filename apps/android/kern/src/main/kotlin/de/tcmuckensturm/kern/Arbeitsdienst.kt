@@ -36,6 +36,12 @@ object Arbeitsdienst {
     fun arbeitsdienstText(z: ArbeitsdienstStand): ArbeitsdienstText {
         val stand = "${Veranstaltungen.stundenText(z.ist)} von ${stundenAnzahl(z.soll)}"
         if (z.abgerechnet) {
+            if (z.fehlend > 0 && z.betragCent == 0) {
+                return ArbeitsdienstText(
+                    ArbeitsdienstFall.ABGERECHNET, "$stand · abgerechnet",
+                    "Der Arbeitsdienst für ${z.jahr} ist abgerechnet. Es wurde kein Ersatzbetrag berechnet.",
+                )
+            }
             return ArbeitsdienstText(
                 ArbeitsdienstFall.ABGERECHNET,
                 "$stand · abgerechnet",
@@ -65,6 +71,10 @@ object Arbeitsdienst {
                 "$stand · erfüllt",
                 "Du hast deinen Arbeitsdienst für ${z.jahr} erfüllt.",
             )
+        }
+        if (z.betragCent == 0) {
+            val satz = if (z.fehlend == 1.0) "Für ${z.jahr} fehlt noch 1 Stunde." else "Für ${z.jahr} fehlen noch ${stundenAnzahl(z.fehlend)}."
+            return ArbeitsdienstText(ArbeitsdienstFall.FEHLT, stand, satz)
         }
         val betrag = Geld.formatCents(z.betragCent)
         return ArbeitsdienstText(

@@ -30,6 +30,12 @@ describe("arbeitsdienstText", () => {
       .toBe(`Der Arbeitsdienst für 2025 ist abgerechnet: 1 Stunde fehlte, dafür wurden ${formatCents(1500)} berechnet.`);
   });
 
+  it("Stunden können fehlen, ohne dass ein Ersatzbetrag anfällt", () => {
+    expect(arbeitsdienstText(zeile({ betrag_cent: 0 })).satz).toBe("Für 2026 fehlen noch 6 Stunden.");
+    expect(arbeitsdienstText(zeile({ betrag_cent: 0, abgerechnet: true })).satz)
+      .toBe("Der Arbeitsdienst für 2026 ist abgerechnet. Es wurde kein Ersatzbetrag berechnet.");
+  });
+
   it("Soll erfuellt, auch uebererfuellt", () => {
     expect(arbeitsdienstText(zeile({ ist: 10, fehlend: 0, betrag_cent: 0 }))).toEqual({
       fall: "erfuellt", kurz: "10 von 10 Stunden · erfüllt", satz: "Du hast deinen Arbeitsdienst für 2026 erfüllt.",
