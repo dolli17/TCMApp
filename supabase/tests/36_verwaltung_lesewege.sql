@@ -386,6 +386,13 @@ begin
   perform set_config('role', 'postgres', true);
   return next is(array[private.forderung_stand(v_f), private.forderung_einziehbar(v_f)::text], array['ruecklaeufer', 'true'],
     'Es geht in den nächsten Einzug');
+
+  perform tests.bezahlen(v_f);
+  perform tests.act_as(v.auth_id);
+  return next is(public.forderung_akte(v_f) -> 'zahlung_zuruecknehmbar', 'true'::jsonb, 'Danach falsch verbucht: zurücknehmbar');
+  perform public.zahlung_zuruecknehmen(v_f, 'Falsche Person');
+  perform set_config('role', 'postgres', true);
+  return next is(private.forderung_einziehbar(v_f), true, 'und das Geld steht dem Verein weiter zu');
 end; $f$;
 
 /** Der Erlass galt der letzten Ausgabe: Ist der nächste Schlüssel ausgegeben, lebt jenes Pfand nicht wieder auf. */
@@ -451,9 +458,11 @@ begin
   perform private.austritte_lauf();
   perform tests.act_as(v.auth_id);
   perform public.zahlung_zuruecknehmen(v_f, 'Falsche Person');
-  perform public.pfand_erledigen(v_m, 'zurueckfordern');
   perform set_config('role', 'postgres', true);
   return next is(private.forderung_stand(v_f), 'storniert', 'Zahlung zurückgenommen: Die Forderung fällt weg');
+  perform tests.act_as(v.auth_id);
+  perform public.pfand_erledigen(v_m, 'zurueckfordern');
+  perform set_config('role', 'postgres', true);
   return next is((select pfand_erledigt_am is not null and not schluessel from public.mitgliedschaften where id = v_m), true,
     'Der Hinweis ist erledigt');
 

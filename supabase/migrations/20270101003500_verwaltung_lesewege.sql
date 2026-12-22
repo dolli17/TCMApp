@@ -643,7 +643,7 @@ begin
     v_f := private.pfand_forderung_sperren(v_m.id);
     v_pfand := private.forderung_stand(v_f);
     if v_pfand = 'erlassen' then
-      update public.forderungen set pfand_abgeschlossen_am = now() where id = v_f;
+      update public.forderungen set pfand_abgeschlossen_am = clock_timestamp() where id = v_f;
     end if;
     if v_pfand <> 'erlassen'
        or (v_m.pfand_vor_app and v_m.pfand_rueckgabe_am is not null and v_m.pfand_erledigt_am is null) then
@@ -712,7 +712,7 @@ begin
   end if;
 
   if v_stand = 'bezahlt' then
-    update public.forderungen set pfand_abgeschlossen_am = now() where id = v_f;
+    update public.forderungen set pfand_abgeschlossen_am = clock_timestamp() where id = v_f;
   elsif v_stand in ('offen', 'ruecklaeufer', 'zur_klaerung')
         or (v_stand = 'angekuendigt' and private.forderung_einzugsstand(v_f) = 'entwurf') then
     perform private.forderung_stornieren(v_f, 'Schlüssel zurückgegeben');
@@ -834,7 +834,9 @@ $$;
 /**
  * Die Zahlung, die zahlung_zuruecknehmen aufhebt: Die Forderung ist bezahlt
  * oder erlassen, ihre letzte Zahlung ist von Hand gebucht (keine
- * Lastschrift), und es ist kein abgeschlossenes Pfand. Sonst null.
+ * Lastschrift), und mit ihr wurde kein Pfand abgeschlossen. Sonst null. Was
+ * nach dem Abschluss kam (die Bank holt das ausgezahlte Pfand zurück, jemand
+ * verbucht es falsch), lässt sich zurücknehmen.
  */
 create function private.ruecknehmbare_zahlung(p_forderung uuid)
 returns uuid
@@ -844,11 +846,12 @@ security definer
 set search_path = ''
 as $$
   select z.id
-    from (select x.id, x.quelle from public.zahlungen x
+    from (select x.id, x.quelle, x.angelegt_am from public.zahlungen x
            where x.forderung_id = p_forderung and x.betrag_cent > 0
            order by x.angelegt_am desc limit 1) z
    where z.quelle = 'hand' and private.forderung_stand(p_forderung) in ('bezahlt', 'erlassen')
-     and exists (select 1 from public.forderungen f where f.id = p_forderung and f.pfand_abgeschlossen_am is null);
+     and not exists (select 1 from public.forderungen f
+                      where f.id = p_forderung and f.pfand_abgeschlossen_am >= z.angelegt_am);
 $$;
 
 revoke execute on function private.ruecknehmbare_zahlung(uuid) from public, anon, authenticated;
@@ -859,8 +862,8 @@ drop function public.zahlung_zuruecknehmen(uuid, text);
 /**
  * Hebt die letzte Zahlung von Hand mit einer Gegenzahlung auf: gleicher Weg,
  * negativer Betrag, Grund in der Notiz. Nur bei bezahlt oder erlassen; eine
- * Zahlung aus einer Lastschrift nimmt nur die Rückgabe zurück. Ein
- * abgeschlossenes Pfand bleibt, wie es ist; ein Pfand, das niemand mehr schuldet,
+ * Zahlung aus einer Lastschrift nimmt nur die Rückgabe zurück. Mit
+ * einer Zahlung abgeschlossenes Pfand bleibt, wie es ist; ein Pfand, das niemand mehr schuldet,
  * wird danach storniert statt wieder offen (pfand_ueberholt_stornieren,
  * TCM-134).
  *
@@ -891,16 +894,15 @@ begin
       using errcode = 'check_violation';
   end if;
 
-  if v_f.pfand_abgeschlossen_am is not null then
-    raise exception 'Dieses Pfand ist abgeschlossen. Die Buchung bleibt stehen.' using errcode = 'check_violation';
-  end if;
-
   select * into v_z from public.zahlungen z
    where z.forderung_id = p_forderung and z.betrag_cent > 0
    order by z.angelegt_am desc limit 1;
   if p_zahlung is not null and v_z.id <> p_zahlung then
     raise exception 'Zu dieser Forderung gibt es inzwischen eine andere Buchung. Bitte sieh sie dir noch einmal an.'
       using errcode = 'check_violation';
+  end if;
+  if v_f.pfand_abgeschlossen_am >= v_z.angelegt_am then
+    raise exception 'Dieses Pfand ist abgeschlossen. Die Buchung bleibt stehen.' using errcode = 'check_violation';
   end if;
   if v_z.quelle <> 'hand' then
     raise exception 'Eine Zahlung aus einer Lastschrift nimmt nur die Rückgabe zurück.' using errcode = 'check_violation';

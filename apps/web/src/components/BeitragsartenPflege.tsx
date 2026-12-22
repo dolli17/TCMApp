@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { formatCents, parseAmountToCents, staffelLesen, staffelText, type Database } from "@tcm/core";
 import {
   beitragsartSpeichern, beitragsartUmschalten, beitragspreisSetzen,
@@ -9,7 +9,7 @@ import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { StaffelEditor } from "@/components/StaffelEditor";
-import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
+import { meldungZeigen, Rueckmeldung, useNochOffen } from "@/components/Rueckmeldung";
 
 type Uebersicht = Database["public"]["Functions"]["beitragsarten_uebersicht"]["Returns"][number];
 
@@ -64,7 +64,7 @@ export function BeitragsartenPflege({
   const [staffelGeaendert, setStaffelGeaendert] = useState(false);
   const [blattOffen, setBlattOffen] = useState(false);
   // Der Stand, wenn die Antwort kommt: Das Blatt kann inzwischen zu sein.
-  const nochOffen = useRef(false);
+  const nochOffen = useNochOffen();
   const [laeuft, starte] = useTransition();
 
   const blattMeldung = (abschnitt: Abschnitt) =>
