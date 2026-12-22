@@ -2983,3 +2983,10 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
 .ideen-fehler .rueckmeldungen-tabelle .stimmen .herz { width: 16px; height: 16px; }
 .ideen-fehler .rueckmeldungen-tabelle td:last-child { text-align: right; white-space: nowrap; }
 .ideen-fehler .rueckmeldungen-tabelle td:last-child .knopf { min-height: 36px; padding: 0 12px; font-size: 14px; }
+
+.nachrichten-markierungen {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-xs) var(--space-m); margin-block-end: var(--space-m);
+  font-size: var(--font-size-rolle-nebentext); color: var(--ink-2);
+}
+.nachrichten-markierungen .knopf { min-height: var(--size-zeile); }

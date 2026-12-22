@@ -228,11 +228,6 @@ enum HomeLogik {
         ungelesen > 0 ? "Benachrichtigungen, \(ungelesen) ungelesen" : "Benachrichtigungen"
     }
 
-    /// "Alle als gelesen" erscheint nur, solange etwas hervorgehoben ist.
-    static func zeigeAlleGelesen(_ liste: [Benachrichtigung]?, alleGesehen: Bool) -> Bool {
-        !alleGesehen && (liste ?? []).contains { $0.gelesenAm == nil }
-    }
-
     /// Wie weit ein laufender Termin ist, 0 bis 1; nil, wenn er nicht gerade laeuft.
     static func fortschritt(_ t: some Zeitraum, jetzt: Date) -> Double? {
         guard let beginn = Zeit.datum(t.beginn), let ende = Zeit.datum(t.ende),

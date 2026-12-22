@@ -101,9 +101,6 @@ class HomeLogikTest {
             Benachrichtigung("n1", titel = "Storniert", text = "Platz 1 um 17 Uhr", angelegtAm = "2026-09-28T11:55:00Z"),
         )
         assertEquals("Neu: Storniert. Platz 1 um 17 Uhr. vor 5 Min.", HomeLogik.nachrichtLabel(liste[0], true, jetzt))
-        assertTrue(HomeLogik.zeigeAlleGelesen(liste, alleGesehen = false))
-        assertFalse(HomeLogik.zeigeAlleGelesen(liste, alleGesehen = true))
-        assertFalse(HomeLogik.zeigeAlleGelesen(null, alleGesehen = false))
     }
 
     @Test

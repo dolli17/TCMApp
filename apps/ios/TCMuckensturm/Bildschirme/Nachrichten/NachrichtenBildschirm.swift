@@ -4,8 +4,7 @@
  * Zwei Dinge sind anders als in einer gewoehnlichen Liste: Gelesen markiert
  * wird erst beim Oeffnen dieses Bildschirms, und der ungelesene Zustand
  * bleibt beim ersten Anzeigen sichtbar - erst anzeigen, dann abhaken. Beim
- * Herunterziehen unterbleibt das Abhaken ganz. "Alle als gelesen" nimmt die
- * Hervorhebung weg.
+ * Herunterziehen unterbleibt das Abhaken ganz. Der Schalter ändert nur die Hervorhebung.
  */
 
 import SwiftUI
@@ -18,26 +17,18 @@ struct NachrichtenBildschirm: View {
     @State private var laedt = true
     @State private var aktualisiert = false
     @State private var schonAbgehakt = false
-    @State private var alleGesehen = false
+    @State private var ausgeblendet = false
     /// Als Blatt (aus einer Mitteilung geoeffnet): oben ✕ statt Zurueck.
     var schliessen: (() -> Void)?
 
     var body: some View {
-        let aktiv = !laedt && HomeLogik.zeigeAlleGelesen(nachrichten, alleGesehen: alleGesehen)
         VStack(spacing: 0) {
-            // Kopf wie im Entwurf: rund zurueck, mittig der Titel, rechts blau "Alle als gelesen" (grau, wenn nichts neu ist).
             ZurueckKopf(
                 titel: "Neuigkeiten",
                 symbol: schliessen == nil ? "chevron.left" : "xmark",
                 label: schliessen == nil ? "Zurück" : "Schließen",
                 aktion: schliessen
-            ) {
-                Button("Alle als gelesen") { alleGesehen = true }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(aktiv ? Farbe.blueInk : Farbe.line2)
-                    .disabled(!aktiv)
-                    .buttonStyle(.plain)
-            }
+            )
             List {
                 if laedt {
                     NachrichtenLaedt()
@@ -52,7 +43,25 @@ struct NachrichtenBildschirm: View {
                             .listRowSeparator(.hidden)
                     }
                     if let nachrichten {
-                        NachrichtenListe(liste: nachrichten, alleGesehen: alleGesehen) { zuVerein(.veranstaltung($0)) }
+                        let neu = nachrichten.filter { $0.gelesenAm == nil }.count
+                        if neu > 0 {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text("\(neu) neu seit dem letzten Besuch")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(Farbe.ink)
+                                Button(ausgeblendet ? "Markierungen zeigen" : "Markierungen ausblenden") {
+                                    ausgeblendet.toggle()
+                                }
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Farbe.blueInk)
+                                .buttonStyle(.plain)
+                                .frame(minHeight: 44)
+                            }
+                            .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 0, trailing: 20))
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                        }
+                        NachrichtenListe(liste: nachrichten, ausgeblendet: ausgeblendet) { zuVerein(.veranstaltung($0)) }
                     }
                 }
             }
@@ -76,6 +85,7 @@ struct NachrichtenBildschirm: View {
         do {
             let liste = try await daten.benachrichtigungen()
             nachrichten = liste
+            ausgeblendet = false
             fehler = nil
             if !schonAbgehakt && liste.contains(where: { $0.gelesenAm == nil }) {
                 schonAbgehakt = true

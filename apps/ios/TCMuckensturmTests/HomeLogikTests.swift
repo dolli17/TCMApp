@@ -98,9 +98,6 @@ final class HomeLogikTests: XCTestCase {
         [{"id":"n1","art":"buchung_storniert","gruppe":"buchung","titel":"Storniert","text":"Platz 1 um 17 Uhr","angelegt_am":"2026-09-28T11:55:00Z","gelesen_am":null}]
         """.utf8))
         XCTAssertEqual(HomeLogik.nachrichtLabel(liste[0], neu: true, jetzt: jetzt), "Neu: Storniert. Platz 1 um 17 Uhr. vor 5 Min.")
-        XCTAssertTrue(HomeLogik.zeigeAlleGelesen(liste, alleGesehen: false))
-        XCTAssertFalse(HomeLogik.zeigeAlleGelesen(liste, alleGesehen: true))
-        XCTAssertFalse(HomeLogik.zeigeAlleGelesen(nil, alleGesehen: false))
     }
 
     func testInitialenUndJsZahl() {

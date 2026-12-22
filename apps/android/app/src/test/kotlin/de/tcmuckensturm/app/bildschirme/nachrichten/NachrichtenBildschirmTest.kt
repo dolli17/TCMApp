@@ -2,7 +2,6 @@ package de.tcmuckensturm.app.bildschirme.nachrichten
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -26,7 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Der Bildschirm Neuigkeiten gegen den nachgebauten Server: laden, einmal
- * als gelesen abhaken, "Alle als gelesen", Fehler und erneuter Versuch.
+ * als gelesen abhaken, "Markierungen ausblenden", Fehler und erneuter Versuch.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -64,12 +63,14 @@ class NachrichtenBildschirmTest {
         compose.bisText("FRÜHER")
         compose.onNodeWithText("Neuigkeiten").assertIsDisplayed()
         assertEquals(1, neu())
-        // Beim Oeffnen einmal abhaken - die Hervorhebung bleibt, bis man geht oder "Alle als gelesen" tippt.
+        // Beim Oeffnen einmal abhaken - die Hervorhebung bleibt, bis man geht oder "Markierungen ausblenden" tippt.
         compose.bis("abgehakt") { test.server.rpcs("benachrichtigungen_gelesen").size == 1 }
 
-        compose.onNodeWithText("Alle als gelesen").performClick()
+        compose.onNodeWithText("1 neu seit dem letzten Besuch").assertIsDisplayed()
+        compose.onNodeWithText("Markierungen ausblenden").performClick()
         compose.bis("nichts mehr neu") { neu() == 0 }
-        compose.onNodeWithText("Alle als gelesen").assertIsNotEnabled()
+        compose.onNodeWithText("Markierungen zeigen").performClick()
+        compose.bis("erneut hervorgehoben") { neu() == 1 }
         assertEquals(1, test.server.rpcs("benachrichtigungen_gelesen").size)
 
         compose.onNode(hasContentDescription("Sommerfest", substring = true)).performClick()
@@ -84,8 +85,7 @@ class NachrichtenBildschirmTest {
         test.server.rpc("meine_benachrichtigungen", "[$gelesen]")
         zeige()
         compose.bisText("FRÜHER")
-        // Wie in iOS steht der Knopf grau im Kopf und laesst sich nicht tippen.
-        compose.onNodeWithText("Alle als gelesen").assertIsNotEnabled()
+        compose.onNodeWithText("Markierungen ausblenden").assertDoesNotExist()
         assertEquals(0, neu())
         assertEquals(emptyList<Any>(), test.server.rpcs("benachrichtigungen_gelesen"))
     }

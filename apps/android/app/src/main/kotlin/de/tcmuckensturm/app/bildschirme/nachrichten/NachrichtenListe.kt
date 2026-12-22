@@ -7,12 +7,12 @@
  * Hellblau, Gelesenes auf Weiss, durchgehende Zeilen.
  *
  * Gelesen markiert wird beim Oeffnen. Die Hervorhebung bleibt aber stehen,
- * bis "Alle als gelesen" sie wegnimmt - sonst saehe niemand, was neu war.
+ * bis man sie ausblendet. Alle Zeilen wechseln gleichzeitig.
  */
 
 package de.tcmuckensturm.app.bildschirme.nachrichten
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -35,7 +35,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
@@ -78,7 +77,7 @@ fun symbolBild(symbol: NotificationSymbol): ImageVector = when (symbol) {
 @Composable
 fun NachrichtenListe(
     liste: List<Benachrichtigung>,
-    alleGesehen: Boolean,
+    ausgeblendet: Boolean,
     jetzt: Instant = Instant.now(),
     zuVeranstaltung: (String) -> Unit,
 ) {
@@ -111,8 +110,6 @@ fun NachrichtenListe(
         }
         return
     }
-    // Reihenfolge der Ungelesenen: "Alle als gelesen" wischt sie nacheinander weiss.
-    val ungelesen = liste.filter { it.gelesenAm == null }.map { it.id }
     Column(Modifier.fillMaxWidth()) {
         for (gruppe in Startseite.groupNotifications(liste, jetzt)) {
             Text(
@@ -124,7 +121,7 @@ fun NachrichtenListe(
                     .semantics { heading() },
             )
             gruppe.items.forEachIndexed { i, n ->
-                val neu = n.gelesenAm == null && !alleGesehen
+                val neu = n.gelesenAm == null && !ausgeblendet
                 if (i > 0) {
                     Box(
                         Modifier
@@ -135,13 +132,11 @@ fun NachrichtenListe(
                             .background(if (neu) f.bg else f.line),
                     )
                 }
-                val rang = ungelesen.indexOf(n.id)
                 NachrichtZeile(
                     n = n,
-                    neu = n.gelesenAm == null && !alleGesehen,
+                    neu = neu,
                     jetzt = jetzt,
                     hervorheben = true,
-                    wisch = if (rang >= 0) rang to alleGesehen else null,
                     zuVeranstaltung = zuVeranstaltung,
                 )
             }
@@ -165,7 +160,6 @@ private fun symbolFarben(s: NotificationSymbol): Pair<Color, Color> {
  * Eine Nachricht: rundes Symbol, Titel und Zeit, darunter der Text, ggf. "Zur Veranstaltung ›".
  *
  * @param hervorheben Auf der Liste liegt Neues auf Hellblau; ohne nur das Symbol.
- * @param wisch Ungelesen: Platz in der Reihe und ob "Alle als gelesen" getippt ist.
  */
 @Composable
 fun NachrichtZeile(
@@ -174,7 +168,6 @@ fun NachrichtZeile(
     jetzt: Instant,
     hervorheben: Boolean = true,
     zeilen: Int? = null,
-    wisch: Pair<Int, Boolean>? = null,
     zuVeranstaltung: (String) -> Unit,
 ) {
     val f = TcmTheme.farben
@@ -184,24 +177,15 @@ fun NachrichtZeile(
     val label = HomeLogik.nachrichtLabel(n, neu, jetzt)
     val symbol = Benachrichtigungen.notificationSymbol(n.art ?: "", n.gruppe)
     val (farbe, grund) = symbolFarben(symbol)
-    // Hellblau, ueber das von links Weiss wischt - je Zeile etwas spaeter, wie ein Stapel.
-    val still = ruhig()
-    val weiss by animateFloatAsState(
-        if (wisch?.second == true || (wisch == null && !neu)) 1f else 0f,
-        if (still) snap() else tween(350, delayMillis = (minOf(wisch?.first ?: 0, 12)) * 150),
-        label = "Wisch",
+    val hintergrund by animateColorAsState(
+        if (neu) f.blueSoft else f.bg,
+        if (ruhig()) snap() else tween(200),
+        label = "Neue Nachricht",
     )
-    val hellblau = f.blueSoft
-    val weissFarbe = f.bg
     Row(
         Modifier
             .fillMaxWidth()
-            .drawBehind {
-                if (hervorheben) {
-                    drawRect(hellblau)
-                    drawRect(weissFarbe, size = size.copy(width = size.width * weiss))
-                }
-            }
+            .then(if (hervorheben) Modifier.background(hintergrund) else Modifier)
             .then(if (tippen != null) Modifier.clickable(role = Role.Button, onClick = tippen) else Modifier)
             .clearAndSetSemantics {
                 contentDescription = if (tippen != null) "$label. $wohin" else label

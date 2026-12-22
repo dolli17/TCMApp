@@ -8,7 +8,7 @@
  * Nennt eine Nachricht eine Veranstaltung, fuehrt ein Tippen dorthin.
  *
  * Gelesen markiert wird beim Oeffnen. Die Hervorhebung bleibt aber stehen,
- * bis "Alle als gelesen" sie wegnimmt - sonst saehe niemand, was neu war.
+ * bis man sie ausblendet. Alle Zeilen wechseln gleichzeitig.
  */
 
 import SwiftUI
@@ -27,7 +27,7 @@ func symbolName(_ symbol: NotificationSymbol) -> String {
 /// Die Nachrichten als Abschnitte einer schlichten Liste, je Tag einer.
 struct NachrichtenListe: View {
     let liste: [Benachrichtigung]
-    let alleGesehen: Bool
+    let ausgeblendet: Bool
     /// Nennt eine Nachricht eine Veranstaltung, fuehrt ein Tippen dorthin.
     var zuVeranstaltung: (String) -> Void
 
@@ -55,14 +55,12 @@ struct NachrichtenListe: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
         } else {
-            // Reihenfolge der Ungelesenen: "Alle als gelesen" wischt sie nacheinander weiss.
-            let ungelesen = liste.filter { $0.gelesenAm == nil }.map(\.id)
             ForEach(Startseite.groupNotifications(liste, now: jetzt), id: \.label) { gruppe in
                 Section {
                     ForEach(gruppe.items) { n in
                         NachrichtZeile(
-                            n: n, neu: n.gelesenAm == nil && !alleGesehen, jetzt: jetzt,
-                            wisch: ungelesen.firstIndex(of: n.id).map { ($0, alleGesehen) }, zuVeranstaltung: zuVeranstaltung
+                            n: n, neu: n.gelesenAm == nil && !ausgeblendet, jetzt: jetzt,
+                            zuVeranstaltung: zuVeranstaltung
                         )
                     }
                 } header: {
@@ -83,8 +81,7 @@ struct NachrichtZeile: View {
     let n: Benachrichtigung
     let neu: Bool
     let jetzt: Date
-    /// Ungelesen: Platz in der Reihe und ob "Alle als gelesen" getippt ist.
-    var wisch: (rang: Int, gesehen: Bool)?
+    @Environment(\.accessibilityReduceMotion) private var ruhig
     var zuVeranstaltung: (String) -> Void
 
     var body: some View {
@@ -139,9 +136,10 @@ struct NachrichtZeile: View {
             }
         }
         .listRowInsets(EdgeInsets())
-        .listRowBackground(Group {
-            if let wisch { WischGrund(rang: wisch.rang, gesehen: wisch.gesehen) } else { neu ? Farbe.blueSoft : Farbe.bg }
-        })
+        .listRowBackground(
+            (neu ? Farbe.blueSoft : Farbe.bg)
+                .animation(ruhig ? nil : .easeOut(duration: 0.2), value: neu)
+        )
         .listRowSeparatorTint(neu ? Farbe.bg : Farbe.line)
     }
 
@@ -153,22 +151,5 @@ struct NachrichtZeile: View {
         case .geld: (Farbe.greenInk, Farbe.green.opacity(0.14))
         case .person, .glocke: (Farbe.blueInk, Farbe.blueSoft)
         }
-    }
-}
-
-/// Hellblau, ueber das von links Weiss wischt - je Zeile etwas spaeter, wie ein Stapel.
-private struct WischGrund: View {
-    let rang: Int
-    let gesehen: Bool
-    @Environment(\.accessibilityReduceMotion) private var ruhig
-
-    var body: some View {
-        GeometryReader { g in
-            ZStack(alignment: .leading) {
-                Farbe.blueSoft
-                Farbe.bg.frame(width: gesehen ? g.size.width : 0)
-            }
-        }
-        .animation(ruhig ? nil : .easeInOut(duration: 0.35).delay(Double(min(rang, 12)) * 0.15), value: gesehen)
     }
 }

@@ -651,6 +651,12 @@ test.describe("Meine Buchungen und Benachrichtigungen", () => {
     await expect(nachrichten.first()).toContainText("Du bist als Mitspieler eingetragen", {
       timeout: 15_000,
     });
+    await expect(nachrichten.first()).toHaveClass(/neu/);
+    await page.getByRole("button", { name: "Markierungen ausblenden" }).click();
+    await expect(nachrichten.first()).not.toHaveClass(/neu/);
+    await page.getByRole("button", { name: "Markierungen zeigen" }).click();
+    await expect(nachrichten.first()).toHaveClass(/neu/);
+    await expect(glocke.locator(".glocke-zahl")).toHaveCount(0);
     await page.keyboard.press("Escape");
 
     // Als Mitspieler steht dort Austragen, nicht Stornieren.

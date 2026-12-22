@@ -29,7 +29,7 @@ const SYMBOL: Record<NotificationSymbol, string> = {
  * Gelesen wird beim Oeffnen markiert, nicht beim Schliessen: wer aufmacht, hat
  * sie gesehen, und ein Zaehler, der nach dem Zumachen noch eine Weile falsch
  * steht, verwirrt mehr als er nuetzt. Die Hervorhebung der neuen bleibt in
- * der offenen Liste stehen, bis "Alle als gelesen" sie wegnimmt.
+ * der offenen Liste stehen und laesst sich unabhaengig vom Lesestatus umschalten.
  *
  * Nach Tagen gruppiert, je Gruppe ein Symbol (notificationSymbol), relative
  * Zeit, ungelesene hervorgehoben. Betrifft eine Nachricht eine andere
@@ -42,7 +42,8 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
   const [liste, setListe] = useState<Benachrichtigung[] | null>(null);
   const [zaehler, setZaehler] = useState(ungelesen);
   const [laeuft, starte] = useTransition();
-  const [alleGesehen, setAlleGesehen] = useState(false);
+  const [ausgeblendet, setAusgeblendet] = useState(false);
+  const neu = liste?.filter((n) => !n.gelesen_am).length ?? 0;
   const [fehler, setFehler] = useState("");
 
   // Der Zaehler kommt vom Server; nach einer Navigation gilt der neue Wert.
@@ -58,22 +59,20 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
     if (el && !el.open) el.showModal();
   }, [offen]);
 
-  function alleGelesen() {
-    setAlleGesehen(true);
-    setZaehler(0);
-    void alsGelesenMarkieren();
-  }
-
   function oeffnen() {
     setOffen(true);
-    setAlleGesehen(false);
+    setAusgeblendet(false);
+    setListe(null);
+    setFehler("");
     starte(async () => {
       const { daten, fehler } = await ladeBenachrichtigungen();
       setFehler(fehler);
       setListe(daten);
       if (daten.some((n) => !n.gelesen_am)) {
-        await alsGelesenMarkieren();
-        setZaehler(0);
+        // Die Liste ist sofort lesbar. Die Glocke erst nach erfolgreichem Speichern leeren.
+        void alsGelesenMarkieren().then(({ ok }) => {
+          if (ok) setZaehler(0);
+        }).catch(() => { /* Beim nächsten Öffnen erneut versuchen. */ });
       }
     });
   }
@@ -116,32 +115,30 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
           aria-label="Benachrichtigungen"
         >
           <div className="griff" aria-hidden="true" />
-          {/* Kopf im neuen Design: Titel groß links, rechts „Alle als gelesen“
-              (nur bei Ungelesenem) und das runde ✕. */}
-          <BlattKopf
-            titel="Benachrichtigungen"
-            onSchliessen={() => dialog.current?.close()}
-            neben={!alleGesehen && liste?.some((n) => !n.gelesen_am) ? (
-              <button type="button" className="knopf leise klein" onClick={alleGelesen}>
-                Alle als gelesen
-              </button>
-            ) : undefined}
-          />
+          <BlattKopf titel="Benachrichtigungen" onSchliessen={() => dialog.current?.close()} />
 
           <div className="fenster-inhalt">
+            {!laeuft && neu > 0 && (
+              <div className="nachrichten-markierungen">
+                <strong>{neu} neu seit dem letzten Besuch</strong>
+                <button type="button" className="knopf leise klein" onClick={() => setAusgeblendet((wert) => !wert)}>
+                  {ausgeblendet ? "Markierungen zeigen" : "Markierungen ausblenden"}
+                </button>
+              </div>
+            )}
             {liste === null || laeuft ? (
               <p className="unterzeile">Wird geladen…</p>
             ) : fehler ? (
               <p className="unterzeile" role="alert">{fehler}</p>
             ) : liste.length === 0 ? (
-              <p className="unterzeile">Es liegt nichts vor.</p>
+              <p className="unterzeile">Keine Neuigkeiten. Hier erfährst du, wenn jemand mitspielt, sich eine Buchung ändert oder im Verein etwas ansteht.</p>
             ) : (
               groupNotifications(liste).map((g) => (
                 <section key={g.label} className="nachrichtengruppe" aria-label={g.label}>
                   <div className="kicker">{g.label}</div>
                   <ul className="nachrichtenliste">
                     {g.items.map((n) => (
-                      <li key={n.id} className={!n.gelesen_am && !alleGesehen ? "neu" : undefined}>
+                      <li key={n.id} className={!n.gelesen_am && !ausgeblendet ? "neu" : undefined}>
                         <span className="symbol" aria-hidden="true">
                           <svg viewBox="0 0 24 24" focusable="false">
                             <path
@@ -153,7 +150,10 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
                         </span>
                         <span className="text">
                           <span className="titelzeile">
-                            <strong>{benachrichtigungTitel(n)}</strong>
+                            <strong>
+                              {!n.gelesen_am && !ausgeblendet && <span className="sr-only">Neu: </span>}
+                              {benachrichtigungTitel(n)}
+                            </strong>
                             <small className="tnum">{relativeTimeLabel(n.angelegt_am)}</small>
                           </span>
                           <span className="body">{n.text}</span>
@@ -173,7 +173,7 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
               ))
             )}
           </div>
-      </dialog>
+        </dialog>
       )}
     </>
   );

@@ -281,3 +281,7 @@ details:is(.filter-menue, .akte-mehr, .mehr-menue)[open] > :not(summary) {
 @media (prefers-reduced-motion: no-preference) {
   .dienst-fortschritt i { transition: width 350ms ease-out; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .nachrichtenliste li, .nachrichtenliste .symbol { transition: background-color 200ms ease-out; }
+}

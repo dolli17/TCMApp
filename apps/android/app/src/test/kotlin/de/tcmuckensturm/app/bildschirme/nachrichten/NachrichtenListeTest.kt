@@ -28,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Die Liste der Benachrichtigungen (Blatt hinter der Glocke und Bildschirm
  * Neuigkeiten): Gruppen nach Tagen, was TalkBack vorliest, wohin ein Tippen
- * fuehrt und was "Alle als gelesen" wegnimmt.
+ * fuehrt und was "Markierungen ausblenden" wegnimmt.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -64,8 +64,8 @@ class NachrichtenListeTest {
         }
     }
 
-    private fun liste(nachrichten: List<Benachrichtigung>, alleGesehen: Boolean = false) =
-        zeige { NachrichtenListe(nachrichten, alleGesehen, jetzt) { veranstaltungen += it } }
+    private fun liste(nachrichten: List<Benachrichtigung>, ausgeblendet: Boolean = false) =
+        zeige { NachrichtenListe(nachrichten, ausgeblendet, jetzt) { veranstaltungen += it } }
 
     @Test
     fun leer() {
@@ -117,10 +117,10 @@ class NachrichtenListeTest {
         assertEquals(listOf("e7"), veranstaltungen)
     }
 
-    /** "Alle als gelesen" nimmt die Hervorhebung weg: nichts ist mehr "Neu". */
+    /** "Markierungen ausblenden" nimmt die Hervorhebung weg: nichts ist mehr "Neu". */
     @Test
-    fun alleGesehen() {
-        liste(listOf(storno, einladung), alleGesehen = true)
+    fun ausgeblendet() {
+        liste(listOf(storno, einladung), ausgeblendet = true)
         compose.onNode(hasContentDescription("Neu:", substring = true)).assertDoesNotExist()
         compose.onNodeWithContentDescription("Buchung storniert. Platz 1, Fr 18:00. vor 5 Min.").assertIsDisplayed()
     }
@@ -146,28 +146,28 @@ class NachrichtenListeTest {
     }
 
     @Test
-    fun alleGelesenImKopf() {
+    fun markierungenUmschalten() {
         var getippt = 0
         zeige {
             NachrichtenInhalt(
                 NachrichtenZustand(nachrichten = listOf(storno, fest), laedt = false),
-                zurueck = {}, nachladen = {}, alleGelesen = { getippt++ }, zuVeranstaltung = {}, jetzt = jetzt,
+                zurueck = {}, nachladen = {}, umschalten = { getippt++ }, zuVeranstaltung = {}, jetzt = jetzt,
             )
         }
-        compose.onNodeWithText("Alle als gelesen").performClick()
+        compose.onNodeWithText("Markierungen ausblenden").performClick()
         assertEquals(1, getippt)
     }
 
     @Test
-    fun alleGelesenOhneNeuesGesperrt() {
+    fun ohneNeuesKeinSchalter() {
         var getippt = 0
         zeige {
             NachrichtenInhalt(
                 NachrichtenZustand(nachrichten = listOf(fest), laedt = false),
-                zurueck = {}, nachladen = {}, alleGelesen = { getippt++ }, zuVeranstaltung = {}, jetzt = jetzt,
+                zurueck = {}, nachladen = {}, umschalten = { getippt++ }, zuVeranstaltung = {}, jetzt = jetzt,
             )
         }
-        compose.onNodeWithText("Alle als gelesen").performClick()
+        compose.onNodeWithText("Markierungen ausblenden").assertDoesNotExist()
         assertEquals(0, getippt)
     }
 

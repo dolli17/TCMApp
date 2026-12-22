@@ -214,10 +214,6 @@ object HomeLogik {
     fun glockenLabel(ungelesen: Int): String =
         if (ungelesen > 0) "Benachrichtigungen, $ungelesen ungelesen" else "Benachrichtigungen"
 
-    /** "Alle als gelesen" erscheint nur, solange etwas hervorgehoben ist. */
-    fun zeigeAlleGelesen(liste: List<Benachrichtigung>?, alleGesehen: Boolean): Boolean =
-        !alleGesehen && liste.orEmpty().any { it.gelesenAm == null }
-
     // ---- Entwurf "hell und luftig" (wie HomeLogik.swift) ---------------------
 
     private val berlin = java.time.ZoneId.of("Europe/Berlin")
