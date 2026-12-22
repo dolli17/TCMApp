@@ -22,6 +22,8 @@ struct BeitragsartenSeite: View {
     /// Nach dem Speichern bis zum naechsten gelungenen Laden: Die Liste zeigt noch
     /// den alten Stand, ein neues Blatt wuerde ihn ueber den gespeicherten schreiben.
     @State private var veraltet = false
+    /// Der Fehler, solange die Liste veraltet ist; mit "Noch einmal", damit die Sperre einen Grund hat.
+    @State private var nachladeFehler: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -37,6 +39,9 @@ struct BeitragsartenSeite: View {
                         if liste.isEmpty {
                             LeerKarte(symbol: "eurosign.circle", titel: "Keine aktiven Beitragsarten.")
                         } else {
+                            if veraltet, let f = nachladeFehler {
+                                FehlerZeile(text: f, erneut: Erneut(laeuft: laedt) { Task { await laden() } })
+                            }
                             KleinKopf(titel: "Aktiv", zusatz: "\(liste.count)")
                             Karte {
                                 ForEach(Array(liste.enumerated()), id: \.element.id) { i, a in
@@ -92,10 +97,11 @@ struct BeitragsartenSeite: View {
         laedt = false
         if neu.wert != nil || arten?.wert == nil {
             arten = neu
-            if neu.wert != nil { veraltet = false }
+            if neu.wert != nil { (veraltet, nachladeFehler) = (false, nil) }
         } else {
             meldung = nil
             fehlerMeldung = neu.fehler
+            if veraltet { nachladeFehler = neu.fehler }
         }
     }
 }

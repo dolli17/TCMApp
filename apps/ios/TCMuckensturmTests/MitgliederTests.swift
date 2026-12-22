@@ -121,7 +121,8 @@ final class MitgliederLogikTests: XCTestCase {
         XCTAssertEqual(MitgliederLogik.hinweisText(beides), "Schlüssel zurückfordern und Pfand zurückzahlen · 50,00\u{00A0}€")
         XCTAssertEqual(MitgliederLogik.seitText("2026-12-20"), "seit 20.12.2026")
         XCTAssertNil(MitgliederLogik.seitText(nil))
-        XCTAssertEqual(MitgliederLogik.abhakenText(zahlen), "Pfand zurückzahlen: Bitte erst abhaken, wenn das erledigt ist.")
+        // In der Liste wie im Web mit Namen vorn: wessen Hinweis abgehakt wird.
+        XCTAssertEqual(MitgliederLogik.abhakenText(zahlen), "Kai, Pfand zurückzahlen: Bitte erst abhaken, wenn das erledigt ist.")
         // Die Rueckfrage nennt wie die Zeile auch den ausstehenden Schluessel (pfand_erledigen hakt beides ab).
         XCTAssertEqual(
             MitgliederLogik.abhakenText(beides),
@@ -241,6 +242,11 @@ final class MitgliederLogikTests: XCTestCase {
         // Beim ersten Laden gibt es nichts zu behalten.
         XCTAssertEqual(MitgliederLogik.zusammenfuehren(alt: nil, neu: neu).stand, neu)
         XCTAssertNil(MitgliederLogik.zusammenfuehren(alt: nil, neu: neu).fehler)
+        // Inzwischen eine andere Mitgliedschaft (wieder aufgenommen): nichts Altes behalten.
+        var andere = neu
+        andere.akte.mitgliedschaften = [AkteMitgliedschaft(id: "neu")]
+        XCTAssertEqual(MitgliederLogik.zusammenfuehren(alt: alt, neu: andere).stand.zuordnungen, .fehler("Keine Verbindung"))
+        XCTAssertNil(MitgliederLogik.zusammenfuehren(alt: alt, neu: andere).fehler)
     }
 
     func testMandat() {

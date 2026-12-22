@@ -33,6 +33,12 @@ struct RechtstexteSeite: View {
     @State private var ladeNr = 0
     @State private var blatt: RechtstextBlatt?
     @State private var meldung: String?
+    /// Nach dem Speichern bis zum naechsten gelungenen Laden: Die Seite zeigt noch
+    /// den alten Stand, "Neue Fassung" oder "Text bearbeiten" griffe auf ihn zurueck
+    /// (etwa die nicht mehr geltende Fassung). Lesen bleibt offen.
+    @State private var veraltet = false
+    /// Der Fehler, solange die Seite veraltet ist; mit "Noch einmal".
+    @State private var nachladeFehler: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -45,6 +51,9 @@ struct RechtstexteSeite: View {
                     case let .fehler(f):
                         FehlerZeile(text: f, erneut: Erneut(laeuft: laedt) { Task { await laden() } })
                     case let .wert(liste):
+                        if veraltet, let f = nachladeFehler {
+                            FehlerZeile(text: f, erneut: Erneut(laeuft: laedt) { Task { await laden() } })
+                        }
                         ForEach(liste, id: \.code) { g in gruppe(g) }
                     }
                 }
@@ -94,6 +103,7 @@ struct RechtstexteSeite: View {
                         KartenKnopf(text: "Text bearbeiten") { blatt = .bearbeiten(a, name: g.name) }
                     }
                 }
+                .disabled(veraltet)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 14)
                 if !g.fruehere.isEmpty {
@@ -127,14 +137,17 @@ struct RechtstexteSeite: View {
         laedt = false
         if neu.wert != nil || gruppen?.wert == nil {
             gruppen = neu
+            if neu.wert != nil { (veraltet, nachladeFehler) = (false, nil) }
         } else {
             meldung = nil
             fehlerMeldung = neu.fehler
+            if veraltet { nachladeFehler = neu.fehler }
         }
     }
 
     private func erledigt(_ text: String) {
         blatt = nil
+        veraltet = true
         fehlerMeldung = nil
         meldung = text
         Task { await laden() }

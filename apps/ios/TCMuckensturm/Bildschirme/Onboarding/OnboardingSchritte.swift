@@ -230,14 +230,15 @@ struct SchrittRechtliches: View {
                     wort: d.titel ?? d.code,
                     link: OnboardingLogik.rechtstextPfad(d.code).flatMap(sitzung.umgebung.webLink),
                     fassung: OnboardingLogik.fassung(d),
-                    an: Binding(get: { haken[Self.hakenSchluessel(d)] ?? !d.offen }, set: { haken[Self.hakenSchluessel(d)] = $0 }),
+                    // Eine gespeicherte Zustimmung geht vor einem lokalen Haken.
+                    an: Binding(get: { !d.offen || haken[Self.hakenSchluessel(d)] == true }, set: { haken[Self.hakenSchluessel(d)] = $0 }),
                     gesperrt: !d.offen
                 )
             }
         }
         .fuss(OnboardingAktionen(k: k) {
             let dokumente = k.zustand.dokumente
-            if dokumente.contains(where: { !(haken[Self.hakenSchluessel($0)] ?? !$0.offen) }) {
+            if dokumente.contains(where: { $0.offen && haken[Self.hakenSchluessel($0)] != true }) {
                 return .fehler(OnboardingLogik.alleZustimmen)
             }
             let r = await k.daten.akzeptiereDokumente(dokumente.filter(\.offen))

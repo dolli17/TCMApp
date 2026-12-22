@@ -40,9 +40,12 @@ enum MitgliederLogik {
     }
 
     /// Den Satz der Rueckfrage fuer einen Hinweis aus pfand_hinweise; nennt wie die
-    /// Zeile auch den ausstehenden Schluessel (pfand_erledigen hakt beides ab).
+    /// Zeile auch den ausstehenden Schluessel (pfand_erledigen hakt beides ab) und,
+    /// wie im Web in der Liste, vorn den Namen: "Kai Elternteil, Pfand zurückzahlen: …".
     static func abhakenText(_ h: PfandHinweis) -> String {
-        abhakenText(Verwaltung.pfandHinweisText(art: h.art ?? "", schluessel: h.schluessel ?? false))
+        let hinweis = Verwaltung.pfandHinweisText(art: h.art ?? "", schluessel: h.schluessel ?? false)
+        guard let name = h.name, !name.isEmpty else { return abhakenText(hinweis) }
+        return abhakenText("\(name), \(hinweis)")
     }
 
     // MARK: - Mitglied: Kopf
@@ -117,7 +120,7 @@ enum MitgliederLogik {
     // MARK: - Beitrag
 
     /// Die Zuordnung, die heute gilt, sonst nil (wie im Web): eine geplante zeigt
-    /// kuenftigeZuordnung mit ihrem Datum, eine abgelaufene vergangeneZuordnung.
+    /// kuenftigeZuordnung mit ihrem Datum, eine abgelaufene vergangenText.
     static func aktuelleZuordnung(_ z: [Beitragszuordnung], heute: String) -> Beitragszuordnung? {
         z.last { ($0.gueltigAb ?? "") <= heute && ($0.gueltigBis.map { $0 >= heute } ?? true) }
     }
@@ -241,7 +244,9 @@ enum MitgliederLogik {
     /// Beitrag), der schon da war, bleibt der alte Teil stehen und der Fehler
     /// kommt als Meldung zurueck, statt den Abschnitt zu ersetzen.
     static func zusammenfuehren(alt: MitgliedStand?, neu: MitgliedStand) -> (stand: MitgliedStand, fehler: String?) {
-        guard let alt else { return (neu, nil) }
+        // Die Teile gehoeren zur juengsten Mitgliedschaft: Ist es eine andere
+        // (inzwischen wieder aufgenommen), bleibt nichts Altes stehen.
+        guard let alt, alt.mitgliedschaft?.id == neu.mitgliedschaft?.id else { return (neu, nil) }
         var stand = neu
         var fehler: String?
         func behalte<T>(_ a: Abschnitt<T>, _ n: Abschnitt<T>) -> Abschnitt<T> {

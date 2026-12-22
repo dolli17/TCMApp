@@ -59,7 +59,8 @@ struct ForderungSeite: View {
                         Task { await laden() }
                         return true
                     }
-                    await laden()
+                    // Still: Den Fehler zeigt das Blatt, oder er kommt gleich als Meldung.
+                    await laden(still: true)
                     if MitgliederLogik.gleicheBuchung(a, akte?.wert) { return false }
                     blattOffen = false
                     meldung = nil
@@ -100,7 +101,8 @@ struct ForderungSeite: View {
         }
     }
 
-    private func laden() async {
+    /// `still`: ein Fehler beim Nachladen meldet sich nicht (aus dem Blatt heraus).
+    private func laden(still: Bool = false) async {
         ladeNr += 1
         let nr = ladeNr
         laedt = true
@@ -113,7 +115,7 @@ struct ForderungSeite: View {
         laedt = false
         if neu.wert != nil || akte?.wert == nil {
             akte = neu
-        } else {
+        } else if !still {
             meldung = nil
             fehlerMeldung = neu.fehler
         }
