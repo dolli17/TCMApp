@@ -278,7 +278,7 @@ final class MitgliederLogikTests: XCTestCase {
         XCTAssertEqual(MitgliederLogik.zuruecknehmenSatz("beitrag"), "Danach ist die Forderung wieder offen.")
         XCTAssertEqual(
             MitgliederLogik.zuruecknehmenSatz("schluesselpfand"),
-            "Danach ist die Forderung wieder offen. Ist der Schlüssel schon zurück, wird sie storniert."
+            "Danach ist die Forderung wieder offen. Ist der Schlüssel schon zurück oder die Mitgliedschaft beendet, wird sie storniert, außer das Pfand war schon ausgezahlt."
         )
         // Nach einem Fehler bleibt das Blatt nur offen, wenn dieselbe Buchung noch zuruecknehmbar ist.
         var alt = akte(stand: "bezahlt", zuruecknehmbar: true)

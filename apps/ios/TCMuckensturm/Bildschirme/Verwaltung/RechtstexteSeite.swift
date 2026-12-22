@@ -26,6 +26,17 @@ private enum RechtstextBlatt: Identifiable {
 
 /// Was ein Blatt gesendet hat: Daran erkennt die Seite nach einem Fehler, ob
 /// die Datenbank es doch gespeichert hat.
+/// Vor einem weiteren Veroeffentlichen: Ist der Ausgang des letzten Versuchs
+/// offen (Fehler, Nachladen gescheitert), laedt die Seite erst neu.
+private enum VorPruefung {
+    /// Stand bekannt: weiter zur Rueckfrage (mit der jetzt geltenden Nummer).
+    case weiter
+    /// Der Entwurf gilt schon: Die Seite hat das Blatt mit Erfolg geschlossen.
+    case erledigt
+    /// Wieder nicht geladen: nichts senden, der Fehler bleibt im Blatt.
+    case fehler(String)
+}
+
 private struct TextEntwurf {
     /// Bei "Text bearbeiten" die bearbeitete Zeile, bei einer neuen Fassung nil.
     let id: String?
@@ -49,6 +60,8 @@ struct RechtstexteSeite: View {
     @State private var veraltet = false
     /// Der Fehler, solange die Seite veraltet ist; mit "Noch einmal".
     @State private var nachladeFehler: String?
+    /// Ein Veroeffentlichen, dessen Ausgang offen ist (Fehler, Nachladen gescheitert).
+    @State private var offenerVersuch: (vorher: Int?, entwurf: TextEntwurf)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -84,7 +97,11 @@ struct RechtstexteSeite: View {
             case let .neu(g):
                 // Rueckfrage und Vergleich mit der Fassung, die jetzt gilt: Nach einem
                 // Fehler hat die Seite neu geladen, vielleicht gilt eine fremde Fassung.
-                NeueFassungBlatt(gruppe: g, aktiveFassung: aktiveFassung(g), fertig: { erledigt("Die neue Fassung gilt jetzt.") }) { e in
+                NeueFassungBlatt(
+                    gruppe: g, aktiveFassung: aktiveFassung(g),
+                    pruefen: { await vorVeroeffentlichen(code: g.code, erfolg: "Die neue Fassung gilt jetzt.") },
+                    fertig: { erledigt("Die neue Fassung gilt jetzt.") }
+                ) { e in
                     // Ist der Entwurf doch gespeichert, schliesst das Blatt: ein zweites
                     // Veroeffentlichen legte ihn doppelt an.
                     await nachFehler(code: g.code, vorher: aktiveFassung(g), entwurf: e, erfolg: "Die neue Fassung gilt jetzt.")
@@ -181,6 +198,9 @@ struct RechtstexteSeite: View {
     private func nachFehler(code: String, vorher: Int?, entwurf e: TextEntwurf, erfolg: String) async -> Bool {
         veraltet = true
         await laden(still: true)
+        // Scheitert auch das Laden, bleibt der Ausgang offen: Vor dem naechsten
+        // Veroeffentlichen wird erst nachgesehen (vorVeroeffentlichen).
+        offenerVersuch = veraltet ? (vorher, e) : nil
         guard !veraltet, let g = gruppen?.wert?.first(where: { $0.code == code }),
               MitgliederLogik.entwurfGilt(g.aktiv, vorher: vorher, id: e.id, titel: e.titel, text: e.text, giltFuer: e.giltFuer)
         else { return false }
@@ -189,6 +209,15 @@ struct RechtstexteSeite: View {
         fehlerMeldung = nil
         meldung = erfolg
         return true
+    }
+
+    /// Ist der Ausgang des letzten Versuchs offen, erst neu laden: Gilt der Entwurf
+    /// dann schon, ist er gespeichert (sonst legte ein zweiter Versuch ihn doppelt an).
+    private func vorVeroeffentlichen(code: String, erfolg: String) async -> VorPruefung {
+        guard veraltet, let (vorher, e) = offenerVersuch else { return .weiter }
+        if await nachFehler(code: code, vorher: vorher, entwurf: e, erfolg: erfolg) { return .erledigt }
+        if veraltet { return .fehler(nachladeFehler ?? DbFehler.verbindungsfehlerText) }
+        return .weiter
     }
 
     /// Die Fassung, die nach dem zuletzt gelungenen Laden gilt.
@@ -277,6 +306,8 @@ private struct NeueFassungBlatt: View {
     let gruppe: RechtstextGruppe<RechtstextZeile>
     /// Die jetzt geltende Fassung fuer die Rueckfrage (nicht die beim Oeffnen).
     let aktiveFassung: Int?
+    /// Vor der Rueckfrage: ist der Stand nach einem Fehler bekannt?
+    let pruefen: () async -> VorPruefung
     let fertig: () -> Void
     /// Bekommt den gesendeten Entwurf; die Seite laedt still neu (die Antwort kann
     /// nach dem Speichern verloren gegangen sein) und sagt, ob das Blatt zugeht.
@@ -290,10 +321,11 @@ private struct NeueFassungBlatt: View {
     @State private var fehler: String?
     private let anfang: (String, String, String)
 
-    init(gruppe: RechtstextGruppe<RechtstextZeile>, aktiveFassung: Int?, fertig: @escaping () -> Void,
-         fehlgeschlagen: @escaping (TextEntwurf) async -> Bool) {
+    init(gruppe: RechtstextGruppe<RechtstextZeile>, aktiveFassung: Int?, pruefen: @escaping () async -> VorPruefung,
+         fertig: @escaping () -> Void, fehlgeschlagen: @escaping (TextEntwurf) async -> Bool) {
         self.gruppe = gruppe
         self.aktiveFassung = aktiveFassung
+        self.pruefen = pruefen
         self.fertig = fertig
         self.fehlgeschlagen = fehlgeschlagen
         let t = gruppe.aktiv?.titel ?? gruppe.name
@@ -311,7 +343,7 @@ private struct NeueFassungBlatt: View {
         VerwaltungsBlatt(
             kicker: gruppe.name, titel: "Neue Fassung", knopf: "Veröffentlichen",
             gesperrt: titelFehler != nil || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            geaendert: geaendert, laeuft: laeuft, fehler: fehler, aktion: { fragen = true }
+            geaendert: geaendert, laeuft: laeuft, fehler: fehler, aktion: vorFragen
         ) {
             RahmenFeld(label: "Titel", text: $titel, fehler: titel.isEmpty ? nil : titelFehler)
             AbschnittKopf(titel: "Text").padding(.top, 6)
@@ -326,6 +358,20 @@ private struct NeueFassungBlatt: View {
             Button("Doch nicht", role: .cancel) {}
         } message: {
             Text(MitgliederLogik.neueFassungFrage(aktiveFassung: aktiveFassung))
+        }
+    }
+
+    private func vorFragen() {
+        guard !laeuft else { return }
+        laeuft = true
+        Task {
+            let ergebnis = await pruefen()
+            laeuft = false
+            switch ergebnis {
+            case .weiter: fragen = true
+            case .erledigt: break
+            case let .fehler(f): fehler = f
+            }
         }
     }
 

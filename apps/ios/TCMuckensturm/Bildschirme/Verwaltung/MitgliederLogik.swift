@@ -276,7 +276,7 @@ enum MitgliederLogik {
     /// Der Satz im Blatt; beim Schluesselpfand storniert die Datenbank die Forderung selbst,
     /// wenn der Schluessel schon zurueck ist (Web: ForderungsTabelle).
     static func zuruecknehmenSatz(_ art: String) -> String {
-        "Danach ist die Forderung wieder offen." + (art == "schluesselpfand" ? " Ist der Schlüssel schon zurück, wird sie storniert." : "")
+        "Danach ist die Forderung wieder offen." + (art == "schluesselpfand" ? " Ist der Schlüssel schon zurück oder die Mitgliedschaft beendet, wird sie storniert, außer das Pfand war schon ausgezahlt." : "")
     }
 
     static func zuruecknehmenErfolg(_ stand: String) -> String {
