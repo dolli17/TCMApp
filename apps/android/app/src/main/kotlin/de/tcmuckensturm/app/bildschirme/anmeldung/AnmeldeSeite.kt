@@ -11,7 +11,10 @@
 package de.tcmuckensturm.app.bildschirme.anmeldung
 
 import de.tcmuckensturm.app.bildschirme.VereinsLogo
-import de.tcmuckensturm.app.bildschirme.Symbol
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
+import de.tcmuckensturm.app.R
+import de.tcmuckensturm.app.bildschirme.LogoBall
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
 import de.tcmuckensturm.app.bildschirme.FussLeiste
 import de.tcmuckensturm.app.bildschirme.Entwurf
@@ -23,7 +26,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.rotate
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Check
@@ -103,6 +105,7 @@ fun AnmeldeSeite(
     titel: String,
     unterzeile: String? = null,
     stil: AnmeldeStil = AnmeldeStil.MITTE,
+    anmeldungLaeuft: Boolean = false,
     zurueck: (() -> Unit)? = null,
     /** Unten fest, etwa der eine Knopf ("Link anfordern"). */
     fuss: (@Composable ColumnScope.() -> Unit)? = null,
@@ -129,7 +132,7 @@ fun AnmeldeSeite(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = if (stil == AnmeldeStil.MITTE) Alignment.CenterHorizontally else Alignment.Start,
             ) {
-                if (stil == AnmeldeStil.MITTE) KopfMitte(titel, unterzeile) else KopfLinks(titel, unterzeile, zurueck)
+                if (stil == AnmeldeStil.MITTE) KopfMitte(titel, unterzeile, anmeldungLaeuft) else KopfLinks(titel, unterzeile, zurueck)
                 Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = inhalt)
                 if (rechtliches != null) {
                     Row(
@@ -156,14 +159,14 @@ private fun RechtsVerweis(text: String, aktion: () -> Unit) {
 }
 
 @Composable
-private fun KopfMitte(titel: String, unterzeile: String?) {
+private fun KopfMitte(titel: String, unterzeile: String?, anmeldungLaeuft: Boolean) {
     val f = TcmTheme.farben
     Column(
         Modifier.fillMaxWidth().padding(top = 70.dp, bottom = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        VereinsLogo(Modifier.width(200.dp).padding(bottom = 18.dp))
+        VereinsLogo(Modifier.padding(bottom = 18.dp), anmeldungLaeuft = anmeldungLaeuft)
         Text(
             titel,
             style = Entwurf.schrift(28.sp, FontWeight.ExtraBold).copy(lineHeight = 33.sp),
@@ -184,7 +187,7 @@ private fun KopfLinks(titel: String, unterzeile: String?, zurueck: (() -> Unit)?
                 RunderKnopf(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Zurück", groesse = 36.dp, aktion = zurueck)
             }
         } else {
-            VereinsLogo(Modifier.width(130.dp).padding(bottom = 18.dp))
+            VereinsLogo(Modifier.padding(bottom = 18.dp), breite = 130.dp)
         }
         Text(
             titel,
@@ -420,42 +423,21 @@ fun MittelSeite(
     }
 }
 
-/** Die Bilder der Mittelseiten, aus den eigenen Symbolen zusammengesetzt. */
+/** Die gemeinsamen Motive aus packages/ui. Der Text darunter nennt den Zustand. */
 object MittelBild {
     @Composable
-    fun Postfach() {
-        val f = TcmTheme.farben
-        Box(Modifier.size(200.dp, 160.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(144.dp).background(f.blueSoft, CircleShape))
-            Icon(Symbol.brief, null, tint = f.blue, modifier = Modifier.size(80.dp))
-            Icon(Symbol.papierflieger, null, tint = f.blueInk, modifier = Modifier.offset((-58).dp, (-52).dp).size(34.dp))
-            Box(Modifier.offset(62.dp, (-48).dp)) { Ball() }
-        }
+    private fun Motiv(id: Int) {
+        Image(painterResource(id), contentDescription = null, modifier = Modifier.width(232.dp))
     }
 
     @Composable
-    fun Abgelaufen() {
-        val f = TcmTheme.farben
-        Box(Modifier.size(200.dp, 160.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(144.dp).background(f.red.copy(alpha = 0.1f), CircleShape))
-            Icon(Symbol.brief, null, tint = f.line2, modifier = Modifier.size(80.dp))
-            Box(Modifier.offset(50.dp, (-42).dp).size(44.dp).background(f.bg, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Symbol.uhr, null, tint = f.red, modifier = Modifier.size(30.dp))
-            }
-        }
-    }
+    fun Postfach() = Motiv(R.drawable.tcm_postfach)
 
     @Composable
-    fun KeinZugang() {
-        val f = TcmTheme.farben
-        Box(Modifier.size(200.dp, 160.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(144.dp).background(f.chip, CircleShape))
-            Icon(Symbol.person, null, tint = f.line2, modifier = Modifier.size(76.dp))
-            Box(Modifier.offset(46.dp, 40.dp).size(44.dp).background(f.red, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Close, null, tint = Color.White, modifier = Modifier.size(22.dp))
-            }
-        }
-    }
+    fun Abgelaufen() = Motiv(R.drawable.tcm_abgelaufen)
+
+    @Composable
+    fun KeinZugang() = Motiv(R.drawable.tcm_tor)
 
     @Composable
     fun Freigeschaltet() {
@@ -465,21 +447,13 @@ object MittelBild {
             Box(Modifier.size(92.dp).background(f.blue, CircleShape), contentAlignment = Alignment.Center) {
                 Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(44.dp))
             }
-            Box(Modifier.offset(74.dp, (-56).dp)) { Ball() }
+            LogoBall(34.dp, Modifier.offset(74.dp, (-56).dp))
             Icon(Icons.Filled.Add, null, tint = f.blue, modifier = Modifier.offset((-94).dp, (-8).dp).size(18.dp))
             Icon(Icons.Filled.Add, null, tint = f.gold, modifier = Modifier.offset(96.dp, (-12).dp).size(18.dp))
             Box(Modifier.offset((-74).dp, 36.dp).size(9.dp).background(f.blueInk, CircleShape))
             Box(Modifier.offset(40.dp, (-82).dp).size(7.dp).background(f.blueInk, CircleShape))
             Box(Modifier.offset((-76).dp, (-60).dp).rotate(20f).size(9.dp).background(f.gold, RoundedCornerShape(2.dp)))
             Box(Modifier.offset(84.dp, 30.dp).rotate(20f).size(9.dp).background(f.blue, RoundedCornerShape(2.dp)))
-        }
-    }
-
-    @Composable
-    private fun Ball() {
-        val f = TcmTheme.farben
-        Box(Modifier.size(34.dp).background(f.gold, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Symbol.tennisball, null, tint = f.onGold, modifier = Modifier.size(20.dp))
         }
     }
 }

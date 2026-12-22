@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="232" viewBox="0 0 640 232">
+  <defs>
+    <linearGradient id="abend" x2=".1" y2="1">
+      <stop stop-color="#7eabed"/><stop offset=".54" stop-color="#9ac8fc"/><stop offset="1" stop-color="#ffe1ce"/>
+    </linearGradient>
+    <linearGradient id="sand" x2=".13" y2="1">
+      <stop stop-color="#b24a35"/><stop offset=".55" stop-color="#dc7151"/><stop offset="1" stop-color="#ad4435"/>
+    </linearGradient>
+    <linearGradient id="laub" x2="0" y2="1">
+      <stop stop-color="#476b65"/><stop offset="1" stop-color="#142f3e"/>
+    </linearGradient>
+    <pattern id="gitter" width="4" height="5" patternUnits="userSpaceOnUse">
+      <path d="M0 0H4V5" fill="none" stroke="#142534" stroke-width="1.6"/>
+    </pattern>
+    <g id="baum">
+      <path fill="url(#laub)" d="M-65 9Q-82 -14 -58 -20Q-73 -36 -48 -42Q-51 -63 -31 -58Q-25 -78 -10 -67Q3 -88 18 -61Q41 -68 41 -46Q59 -47 51 -28Q76 -22 60 -9Q81 15 51 24Q51 44 24 33Q4 54 -25 36Q-59 44 -54 22Q-78 24 -65 9Z"/>
+      <path fill="#759478" opacity=".58" d="M-49 -38Q-48 -61 -30 -54Q-20 -71 -9 -61Q3 -83 18 -57Q-3 -61 -8 -44Q-32 -51 -49 -38M18 -38Q37 -47 43 -28Q24 -35 16 -18Z"/>
+      <path fill="#142f3e" d="M-6 69L-3 15L-41 -18L-21 -6L-25 -28L-17 -4L-3 5L-9 -42L1 -8L22 -39L4 -1V18L44 -8L5 27L9 69Z"/>
+    </g>
+    <g id="bank">
+      <path stroke="#e0bfb4" stroke-width="3" d="M4 -7L2 2M35 -7L37 2"/>
+      <path stroke="#fffaef" stroke-width="3.3" d="M1 -17H38M1 -13H38M1 -9H38M-1 -5H40"/>
+    </g>
+  </defs>
+  <path fill="url(#abend)" d="M0 0H640V140H0Z"/>
+  <path fill="#ffc9de" opacity=".74" d="M33 1Q107 3 165 27Q234 29 288 55L220 43L190 44L101 12L74 13ZM182 0H245L278 27L340 51L300 44L257 21ZM462 31L533 10L579 11L640 0V14L544 17Z"/>
+  <path fill="#fff0eb" opacity=".7" d="M0 37L74 42L88 49L192 69L69 51L47 45L0 44ZM148 18L219 30L285 53L216 33Z"/>
+  <path fill="#628b83" d="M0 64Q66 40 95 87Q126 53 157 76Q187 43 245 84Q318 51 356 85L491 61L561 77L640 61V140H0Z"/>
+  <use href="#baum" transform="translate(6 73) scale(1.05)"/>
+  <use href="#baum" transform="translate(91 99) scale(.71)"/>
+  <use href="#baum" transform="translate(183 102) scale(.6)"/>
+  <use href="#baum" transform="translate(278 98) scale(.82)"/>
+  <use href="#baum" transform="translate(359 83) scale(.78)"/>
+  <use href="#baum" transform="translate(454 76) scale(1.04 1.02)"/>
+  <use href="#baum" transform="translate(516 101) scale(.7)"/>
+  <use href="#baum" transform="translate(630 79) scale(1.03)"/>
+  <path fill="#14373c" d="M0 92L640 104V160H0Z"/>
+  <path fill="#227366" d="M0 94L485 103V143L0 132ZM591 103H640V148L591 145Z"/>
+  <path stroke="#449886" stroke-width="1.6" d="M0 96L484 105M0 129L485 141M151 98V132M335 102V138"/>
+  <path fill="none" stroke="#132e36" stroke-width="3" d="M151 85V134M335 90V139M485 146V91M493 146V104L578 106V148M537 105V148M588 92V148"/>
+  <path fill="url(#sand)" d="M0 133L640 148V232H0Z"/>
+  <path fill="#6c2e30" opacity=".44" d="M0 134L640 148V156L510 152L550 157L253 144L283 149L0 140Z"/>
+  <path fill="none" stroke="#ffead5" stroke-width="2.1" d="M0 146L640 166M0 168L421 191L487 161M0 183L421 208L640 222M42 201L470 232"/>
+  <g transform="translate(259 138) rotate(1.6)"><use href="#bank"/><use href="#bank" x="60"/></g>
+  <path fill="#652c30" opacity=".56" d="M0 209L305 150L0 225Z"/>
+  <path fill="url(#gitter)" d="M0 160Q118 149 305 116V151L0 213Z"/>
+  <path fill="#fff6e8" d="M0 155Q129 143 305 115V118Q128 147 0 161Z"/>
+  <path fill="#efe9e2" d="M154 139H157V181H154Z"/>
+  <path stroke="#122d39" stroke-width="4" d="M305 113V152"/>
+</svg>

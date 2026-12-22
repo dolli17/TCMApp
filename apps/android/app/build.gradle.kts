@@ -148,6 +148,7 @@ android {
         getByName("main") {
             // Erzeugt aus packages/ui/src/tokens.ts (pnpm --filter @tcm/ui build:native) - eingebunden, nicht kopiert
             kotlin.directories.add("../../../packages/ui/generated")
+            res.directories.add("../../../packages/ui/generated/res")
         }
     }
 

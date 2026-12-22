@@ -125,7 +125,7 @@ private class SpieleDaten(private val start: Startdaten, private val plaetze: Pl
 
 /** Eine Snackbar mit Haken oder Warnung. */
 private class HinweisSnackbar(val hinweis: Hinweis) : SnackbarVisuals {
-    override val message = hinweis.text
+    override val message = hinweis.buchung?.let { "${it.titel}, ${it.zeile}" } ?: hinweis.text
     override val actionLabel: String? = null
     override val withDismissAction = false
     override val duration = SnackbarDuration.Short
@@ -273,7 +273,11 @@ fun PlaetzeInhalt(
         ) {
             SnackbarHost(snackbar, Modifier.align(Alignment.CenterHorizontally)) { daten ->
                 val h = (daten.visuals as? HinweisSnackbar)?.hinweis ?: Hinweis(true, daten.visuals.message)
-                HinweisZeile(h) { daten.dismiss() }
+                if (h.buchung != null) {
+                    Buchungsbestaetigung(h.buchung) { daten.dismiss() }
+                } else {
+                    HinweisZeile(h) { daten.dismiss() }
+                }
             }
             val a = m.auswahl
             val p = a?.let { m.platz(it.platzId) }

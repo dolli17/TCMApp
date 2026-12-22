@@ -8,6 +8,23 @@
    =========================================================================== */
 
 /* --- Anmeldung und Fehlerseiten ------------------------------------------ */
+.auth .anmelde-logo { position: relative; align-self: center; width: fit-content; padding: 0; margin-bottom: 8px; }
+.auth .logo-ball {
+  position: absolute; aspect-ratio: 1; background-size: contain;
+  width: calc(100% * 54 / 630); left: calc(100% * 565 / 630); top: calc(100% * 180 / 270);
+}
+:root[data-theme="dunkel"] .anmelde-logo img { filter: brightness(0) invert(1); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="hell"]) .anmelde-logo img { filter: brightness(0) invert(1); }
+}
+.auth .anmelde-bild { width: min(232px, 75vw); height: auto; }
+.auth .anmelde-ausblick { display: none; }
+@media (min-width: 768px) and (min-height: 900px) {
+  .auth .anmelde-ausblick {
+    display: block; width: 100%; aspect-ratio: 640/232; border-radius: 16px; background-size: cover; margin-bottom: 10px;
+  }
+  .auth .buehne:has(.anmelde-ausblick) { padding-top: 20px; }
+}
 @media (min-width: 768px) {
   .auth-karte .anmelde-logo img { width: 200px; }
 }

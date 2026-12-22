@@ -55,7 +55,9 @@ struct Gebucht: Equatable {
     /// "Einzel · 1 Platz ist noch frei"
     let art: String?
     let frei: Bool
+    /// Das Ziel steht erst nach der Antwort des Tagesplans bereit.
     var ziel: Markierung?
+    var mitspielerVorgemerkt = false
 }
 
 enum Markierung: Equatable {
@@ -263,7 +265,15 @@ final class PlaetzeModell {
 
     /// "Mitspieler eintragen" auf der Bestaetigung: die Karte der neuen Buchung.
     func gebuchtOeffnen() {
-        guard let ziel = gebucht?.ziel, let b = belegung.first(where: ziel.trifft) else { return schliesseFenster() }
+        guard let ziel = gebucht?.ziel else {
+            gebucht?.mitspielerVorgemerkt = true
+            return
+        }
+        guard let b = belegung.first(where: ziel.trifft), b.istEigene == true else {
+            schliesseFenster()
+            meldung = ToastMeldung(ok: false, text: "Der Platz ist gebucht. Öffne dein Spiel später im Plan, um Mitspieler einzutragen.")
+            return
+        }
         gebucht = nil
         oeffne(b)
     }
@@ -305,6 +315,7 @@ final class PlaetzeModell {
         filter: Suchfilter = .offen, bestaetigung: Gebucht? = nil
     ) async {
         let beginn = Zeit.berlinTime(day: tag, minutes: start)
+        let offen = fenster
         let r = await mitLauf {
             await daten.bucheplatz(
                 courtId: courtId, beginn: beginn, typ: typ, mitspieler: mitglieder, gaeste: gaeste, sucheMitspieler: sucht,
@@ -312,15 +323,10 @@ final class PlaetzeModell {
             )
         }
         let ziel = Markierung.stelle(courtId: courtId, beginn: beginn)
-        guard r.ok, var bestaetigung else { return await ergebnis(r, ziel: ziel) }
-        // Der Knopf wird gruen ("Gebucht"), dann die Bestaetigung im Blatt.
-        let offen = fenster
-        erledigt = Erledigt(text: "Gebucht")
-        try? await Task.sleep(for: .seconds(0.7))
+        guard r.ok, let bestaetigung else { return await ergebnis(r, ziel: ziel) }
         markiert = ziel
         auswahl = nil
         if fenster == offen, offen != nil {
-            bestaetigung.ziel = ziel
             gebucht = bestaetigung
             erledigt = nil
             fensterFehler = nil
@@ -329,6 +335,9 @@ final class PlaetzeModell {
             meldung = ToastMeldung(ok: true, text: r.meldung)
         }
         await laden(still: true)
+        guard fenster == offen, gebucht != nil else { return }
+        gebucht?.ziel = ziel
+        if gebucht?.mitspielerVorgemerkt == true { gebuchtOeffnen() }
     }
 
     func speichern(_ id: String, mitglieder: [String], gaeste: [String]) async {

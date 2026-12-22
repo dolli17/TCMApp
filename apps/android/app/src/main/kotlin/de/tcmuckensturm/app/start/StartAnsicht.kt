@@ -10,7 +10,7 @@ package de.tcmuckensturm.app.start
 
 import de.tcmuckensturm.app.bildschirme.anmeldung.Rechtliches
 import de.tcmuckensturm.app.bildschirme.anmeldung.LocalRechtliches
-import de.tcmuckensturm.app.bildschirme.LadeLogo
+import de.tcmuckensturm.app.bildschirme.VereinsLogo
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
@@ -75,7 +75,7 @@ fun StartAnsicht(sitzung: Sitzung) {
                             contentAlignment = Alignment.Center,
                         ) {
                             // Wie in iOS: der Ball aus dem Logo hüpft.
-                            LadeLogo()
+                            VereinsLogo(laden = true)
                         }
                         StartZiel.Anmelden -> AnmeldenBildschirm()
                         is StartZiel.KeinZugang -> KeinZugangBildschirm(aktuell.grund)

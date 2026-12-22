@@ -4,6 +4,12 @@ import XCTest
 
 /// Anmeldung, Passwort vergessen/setzen, Kein Zugang, die Weiche und die Tabs (BildschirmfotoTest in apps/android).
 final class AnmeldungBildschirmTests: BildschirmTestfall {
+    func testVereinsbilderImAppBundle() {
+        for name in ["tcm_ball", "tcm_zeichen", "tcm_platz", "tcm_postfach", "tcm_abgelaufen", "tcm_tor"] {
+            XCTAssertNotNil(UIImage(named: "\(name).png", in: .main, compatibleWith: nil), name)
+        }
+    }
+
     func testAnmelden() async {
         let a = Attrappe()
         await pruefe("anmelden", erwartet: ["Willkommen zurück auf dem Platz.", "E-Mail", "Passwort", "Passwort vergessen?", "Anmelden", "Antrag stellen"]) {
