@@ -56,6 +56,7 @@ struct BeitragsartenSeite: View {
                                     }
                                     .buttonStyle(.plain)
                                     .disabled(veraltet)
+                                    .opacity(veraltet ? 0.45 : 1)
                                     .accessibilityHint("Öffnet Anteil im Eintrittsjahr")
                                 }
                             }
@@ -74,17 +75,25 @@ struct BeitragsartenSeite: View {
         .bestaetigung($fehlerMeldung, ok: false)
         .task { await laden() }
         .sheet(item: $blatt) { a in
-            StaffelBlatt(art: a) {
+            StaffelBlatt(art: a, fertig: {
                 blatt = nil
                 veraltet = true
                 fehlerMeldung = nil
                 meldung = "Anteil im Eintrittsjahr gespeichert."
                 Task { await laden() }
+            }) { _ in
+                // Die Antwort kann nach dem Speichern verloren sein: sperren und still
+                // neu laden. Das Blatt bleibt offen; ein zweites Speichern setzt
+                // dieselbe Staffel noch einmal.
+                veraltet = true
+                await laden(still: true)
+                return false
             }
         }
     }
 
-    private func laden() async {
+    /// `still`: ein Fehler beim Nachladen meldet sich nicht als Leiste (aus dem Blatt heraus).
+    private func laden(still: Bool = false) async {
         ladeNr += 1
         let nr = ladeNr
         laedt = true
@@ -97,10 +106,12 @@ struct BeitragsartenSeite: View {
         laedt = false
         if neu.wert != nil || arten?.wert == nil {
             arten = neu
-            if neu.wert != nil { (veraltet, nachladeFehler) = (false, nil) }
+            if neu.wert != nil, veraltet { (veraltet, nachladeFehler, fehlerMeldung) = (false, nil, nil) }
         } else {
-            meldung = nil
-            fehlerMeldung = neu.fehler
+            if !still {
+                meldung = nil
+                fehlerMeldung = neu.fehler
+            }
             if veraltet { nachladeFehler = neu.fehler }
         }
     }
@@ -111,15 +122,19 @@ private struct StaffelBlatt: View {
     @Environment(Sitzung.self) private var sitzung
     let art: Beitragsart
     let fertig: () -> Void
+    /// Bekommt den Fehler; die Seite laedt still neu (die Antwort kann nach dem
+    /// Speichern verloren gegangen sein) und sagt, ob das Blatt zugeht.
+    let fehlgeschlagen: (String) async -> Bool
 
     @State private var zeilen: [MitgliederLogik.StaffelEingabe]
     @State private var laeuft = false
     @State private var fehler: String?
     private let anfang: [Verwaltung.StaffelZeile]
 
-    init(art: Beitragsart, fertig: @escaping () -> Void) {
+    init(art: Beitragsart, fertig: @escaping () -> Void, fehlgeschlagen: @escaping (String) async -> Bool) {
         self.art = art
         self.fertig = fertig
+        self.fehlgeschlagen = fehlgeschlagen
         anfang = art.staffel
         _zeilen = State(initialValue: MitgliederLogik.eingabe(art.staffel))
     }
@@ -169,8 +184,13 @@ private struct StaffelBlatt: View {
         let id = art.id
         Task {
             let f = await d.staffelSetzen(beitragsart: id, staffel: staffel)
+            if let f {
+                let zu = await fehlgeschlagen(f)
+                if !zu { fehler = f }
+            } else {
+                fertig()
+            }
             laeuft = false
-            if let f { fehler = f } else { fertig() }
         }
     }
 }

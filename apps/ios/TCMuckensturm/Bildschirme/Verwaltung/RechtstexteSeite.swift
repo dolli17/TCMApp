@@ -72,9 +72,17 @@ struct RechtstexteSeite: View {
             switch b {
             case let .lesen(z, name): RechtstextLesenBlatt(zeile: z, name: name)
             case let .neu(g):
-                NeueFassungBlatt(gruppe: g) { erledigt("Die neue Fassung gilt jetzt.") }
+                NeueFassungBlatt(gruppe: g, fertig: { erledigt("Die neue Fassung gilt jetzt.") }) { f in
+                    // Gilt inzwischen eine andere Fassung (etwa die eben gesendete), schliesst
+                    // das Blatt: ein zweites Veroeffentlichen legte sie doppelt an.
+                    await nachFehler(f) { $0.first { $0.code == g.code }?.aktiv?.fassung == g.aktiv?.fassung }
+                }
             case let .bearbeiten(z, name):
-                TextBearbeitenBlatt(zeile: z, name: name) { erledigt("Text gespeichert.") }
+                TextBearbeitenBlatt(zeile: z, name: name, fertig: { erledigt("Text gespeichert.") }) { f in
+                    await nachFehler(f) { liste in
+                        liste.first { $0.code == z.code }?.aktiv.map { $0.id == z.id && $0.aenderbar == true } ?? false
+                    }
+                }
             }
         }
     }
@@ -84,6 +92,7 @@ struct RechtstexteSeite: View {
             KleinKopf(titel: g.name)
             Karte {
                 if let a = g.aktiv {
+                    // Veraltet koennte hier schon eine andere Fassung gelten.
                     Button { blatt = .lesen(a, name: g.name) } label: {
                         TextZeile(
                             titel: a.titel,
@@ -93,6 +102,8 @@ struct RechtstexteSeite: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .disabled(veraltet)
+                    .opacity(veraltet ? 0.45 : 1)
                     .accessibilityHint("Liest die geltende Fassung")
                 } else {
                     TextZeile(titel: "Noch kein Text")
@@ -104,6 +115,7 @@ struct RechtstexteSeite: View {
                     }
                 }
                 .disabled(veraltet)
+                .opacity(veraltet ? 0.45 : 1)
                 .padding(.horizontal, 16)
                 .padding(.bottom, 14)
                 if !g.fruehere.isEmpty {
@@ -125,7 +137,8 @@ struct RechtstexteSeite: View {
         }
     }
 
-    private func laden() async {
+    /// `still`: ein Fehler beim Nachladen meldet sich nicht als Leiste (aus einem Blatt heraus).
+    private func laden(still: Bool = false) async {
         ladeNr += 1
         let nr = ladeNr
         laedt = true
@@ -137,12 +150,29 @@ struct RechtstexteSeite: View {
         laedt = false
         if neu.wert != nil || gruppen?.wert == nil {
             gruppen = neu
-            if neu.wert != nil { (veraltet, nachladeFehler) = (false, nil) }
+            if neu.wert != nil, veraltet { (veraltet, nachladeFehler, fehlerMeldung) = (false, nil, nil) }
         } else {
-            meldung = nil
-            fehlerMeldung = neu.fehler
+            if !still {
+                meldung = nil
+                fehlerMeldung = neu.fehler
+            }
             if veraltet { nachladeFehler = neu.fehler }
         }
+    }
+
+    /// Nach einem Fehler beim Speichern: Ob die Datenbank schon gespeichert hat,
+    /// ist offen (Antwort verloren). Also sperren und still neu laden. Gilt der
+    /// Stand des Blatts noch (`nochGleich`), bleibt es mit dem Fehler offen; sonst
+    /// geht es zu und der Fehler steht auf der Seite. Scheitert auch das Laden,
+    /// bleibt es offen.
+    private func nachFehler(_ f: String, nochGleich: ([RechtstextGruppe<RechtstextZeile>]) -> Bool) async -> Bool {
+        veraltet = true
+        await laden(still: true)
+        guard !veraltet, let liste = gruppen?.wert, !nochGleich(liste) else { return false }
+        blatt = nil
+        meldung = nil
+        fehlerMeldung = f
+        return true
     }
 
     private func erledigt(_ text: String) {
@@ -225,6 +255,9 @@ private struct NeueFassungBlatt: View {
     @Environment(Sitzung.self) private var sitzung
     let gruppe: RechtstextGruppe<RechtstextZeile>
     let fertig: () -> Void
+    /// Bekommt den Fehler; die Seite laedt still neu (die Antwort kann nach dem
+    /// Speichern verloren gegangen sein) und sagt, ob das Blatt zugeht.
+    let fehlgeschlagen: (String) async -> Bool
 
     @State private var titel: String
     @State private var text: String
@@ -234,9 +267,10 @@ private struct NeueFassungBlatt: View {
     @State private var fehler: String?
     private let anfang: (String, String, String)
 
-    init(gruppe: RechtstextGruppe<RechtstextZeile>, fertig: @escaping () -> Void) {
+    init(gruppe: RechtstextGruppe<RechtstextZeile>, fertig: @escaping () -> Void, fehlgeschlagen: @escaping (String) async -> Bool) {
         self.gruppe = gruppe
         self.fertig = fertig
+        self.fehlgeschlagen = fehlgeschlagen
         let t = gruppe.aktiv?.titel ?? gruppe.name
         let md = gruppe.aktiv?.textMd ?? ""
         anfang = (t, md, gruppe.giltFuer)
@@ -278,8 +312,13 @@ private struct NeueFassungBlatt: View {
         let (c, t, md, g) = (gruppe.code, titel.trimmingCharacters(in: .whitespacesAndNewlines), text, giltFuer)
         Task {
             let f = await d.rechtstextAnlegen(code: c, titel: t, text: md, giltFuer: g)
+            if let f {
+                let zu = await fehlgeschlagen(f)
+                if !zu { fehler = f }
+            } else {
+                fertig()
+            }
             laeuft = false
-            if let f { fehler = f } else { fertig() }
         }
     }
 }
@@ -291,13 +330,17 @@ private struct TextBearbeitenBlatt: View {
     let zeile: RechtstextZeile
     let name: String
     let fertig: () -> Void
+    /// Bekommt den Fehler; die Seite laedt still neu (die Antwort kann nach dem
+    /// Speichern verloren gegangen sein) und sagt, ob das Blatt zugeht.
+    let fehlgeschlagen: (String) async -> Bool
 
     @State private var titel: String
     @State private var text: String
     @State private var laeuft = false
     @State private var fehler: String?
 
-    init(zeile: RechtstextZeile, name: String, fertig: @escaping () -> Void) {
+    init(zeile: RechtstextZeile, name: String, fertig: @escaping () -> Void, fehlgeschlagen: @escaping (String) async -> Bool) {
+        self.fehlgeschlagen = fehlgeschlagen
         self.zeile = zeile
         self.name = name
         self.fertig = fertig
@@ -329,8 +372,13 @@ private struct TextBearbeitenBlatt: View {
         let (id, t, md) = (zeile.id, titel.trimmingCharacters(in: .whitespacesAndNewlines), text)
         Task {
             let f = await d.rechtstextAendern(id: id, titel: t, text: md)
+            if let f {
+                let zu = await fehlgeschlagen(f)
+                if !zu { fehler = f }
+            } else {
+                fertig()
+            }
             laeuft = false
-            if let f { fehler = f } else { fertig() }
         }
     }
 }
