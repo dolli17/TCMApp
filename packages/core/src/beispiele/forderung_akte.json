@@ -75,5 +75,6 @@
   "storniert_am": null,
   "storno_grund": null,
   "storniert_von": "Eine Person",
-  "mitgliedschaft_id": "a00ba8cd-8770-4801-b785-63a198b7ad65"
+  "mitgliedschaft_id": "a00ba8cd-8770-4801-b785-63a198b7ad65",
+  "zahlung_zuruecknehmbar": false
 }

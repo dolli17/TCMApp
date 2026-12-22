@@ -32,6 +32,8 @@ import { faelle as veranstaltungen } from "./faelle/veranstaltungen";
 import { faelle as konto } from "./faelle/konto";
 // Versand (Paket 3b)
 import { faelle as versand } from "./faelle/versand";
+// Oberflächen der Verwaltung (TCM-134)
+import { faelle as verwaltung } from "./faelle/verwaltung";
 
 export type { GoldenEingabe } from "./hilfen";
 
@@ -45,4 +47,5 @@ export const faelle: Record<string, GoldenEingabe[]> = {
   ...veranstaltungen,
   ...konto,
   ...versand,
+  ...verwaltung,
 };

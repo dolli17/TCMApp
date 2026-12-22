@@ -157,6 +157,8 @@ export interface ForderungVerlaufEintrag {
 
 export interface ForderungAkte extends ForderungZeile {
   mitgliedschaft_id: string | null;
+  /** zahlung_zuruecknehmen geht: bezahlt oder erlassen, und das von Hand. */
+  zahlung_zuruecknehmbar: boolean;
   storniert_am: string | null;
   storniert_von: string | null;
   verlauf: ForderungVerlaufEintrag[];
@@ -194,6 +196,7 @@ export function forderungAkteLesen(json: unknown): ForderungAkte {
   return {
     ...forderungZeileLesen(o),
     mitgliedschaft_id: textOderNull(o.mitgliedschaft_id),
+    zahlung_zuruecknehmbar: wahr(o.zahlung_zuruecknehmbar),
     storniert_am: textOderNull(o.storniert_am),
     storniert_von: textOderNull(o.storniert_von),
     verlauf: objektListe(o.verlauf, verlaufLesen),
@@ -448,7 +451,7 @@ export function geldAufgaben(input: GeldAufgabenInput): GeldAufgabe[] {
       title: n === 1 ? "1 Hinweis zum Schlüsselpfand" : `${n} Hinweise zum Schlüsselpfand`,
       text: `${teile.join(". ")}. Danach den Hinweis abhaken.`,
       action: "Hinweise ansehen",
-      href: "/admin/mitglieder",
+      href: "/admin/mitglieder/pfand",
       urgent: false,
     });
   }

@@ -50,3 +50,6 @@ export * from "./rueckmeldungen";
 // Anmeldung und Antrag (Paket 4)
 export * from "./anmeldedienst";
 export * from "./antrag";
+
+// Oberflächen der Verwaltung (TCM-134)
+export * from "./verwaltung";

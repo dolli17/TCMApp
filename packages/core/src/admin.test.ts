@@ -98,6 +98,8 @@ describe("Leser der Finanzen", () => {
       ["rueckgabe", "erneut"],
       ["zahlung", "rueckgabe"],
     ]);
+    expect(a.zahlung_zuruecknehmbar).toBe(false);
+    expect(forderungAkteLesen({ zahlung_zuruecknehmbar: true }).zahlung_zuruecknehmbar).toBe(true);
     const gegen = a.verlauf[5]!;
     expect([gegen.betrag_cent, gegen.weg, gegen.gilt]).toEqual([-2500, "lastschrift", null]);
     expect(a.verlauf[1]!.gilt).toBe(false);
@@ -236,7 +238,7 @@ describe("Aufgaben des Geldwegs (kasseTodos)", () => {
       key: "pfand", marke: { text: "Pfand", ton: "grau" },
       title: "2 Hinweise zum Schlüsselpfand",
       text: "Vera Vorstand: Pfand zurückzahlen (50,00 €). Otto Ausgetreten: Schlüssel zurückfordern. Danach den Hinweis abhaken.",
-      action: "Hinweise ansehen", href: "/admin/mitglieder", urgent: false,
+      action: "Hinweise ansehen", href: "/admin/mitglieder/pfand", urgent: false,
     }]);
     expect(kasseTodos({ ...leer, pfand_hinweise: [{ mitgliedschaft_id: "m1", name: "Vera Vorstand", art: "zurueckzahlen", betrag_cent: 5000 }] })[0]!.title)
       .toBe("1 Hinweis zum Schlüsselpfand");

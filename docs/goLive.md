@@ -30,6 +30,7 @@ Aktueller Stand: **Dev** läuft automatisiert über GitHub Actions auf `201.58.2
   - **Rate-Limits prüfen:** Lokale Werte in `supabase/config.toml` sind für E2E stark gelockert und dürfen **nicht** nach Dev/Prod gepusht werden (Vorgaben: `sign_in_sign_ups` 30, `token_verifications` 30, `token_refresh` 150, `email_sent` 30/h).
 - [ ] **Sicherheit:** Das Schema `net` darf **niemals** unter `api.schemas` freigegeben werden (dort liegt kurzzeitig der Dienstschlüssel in `net.http_request_queue`).
 - [ ] **Vereins-Stammdaten einrichten:** SEPA-Gläubigerdaten, erstes Vorstandskonto einladen, Kiosk-Gerät anlegen.
+- [ ] **Rechtstexte anlegen** (vor der ersten Einladung an Mitglieder): Satzung, Beitragsordnung und Datenschutz unter „Verwaltung › Einstellungen › Rechtstexte“. Ohne sie zeigen `/satzung`, `/beitragsordnung` und `/datenschutz` eine 404, und niemand kann das Onboarding abschließen.
 - [ ] **Backups & Rechtliches:** Pro-Tagesbackups aktivieren + zusätzlichen verschlüsselten `pg_dump` (30 Tage) einrichten und Wiederherstellung inkl. IBAN-Entschlüsselung einmal testen. AV-Verträge (DPA) mit Supabase und Brevo abschließen.
 
 ### 2. Mail (Brevo) & Edge-Function-Secrets

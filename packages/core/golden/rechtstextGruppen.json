@@ -1,0 +1,162 @@
+[
+  {
+    "name": "noch kein Text",
+    "input": {
+      "zeilen": []
+    },
+    "output": [
+      {
+        "code": "satzung",
+        "name": "Satzung",
+        "gilt_fuer": "mitglieder",
+        "aktiv": null,
+        "fruehere": []
+      },
+      {
+        "code": "beitragsordnung",
+        "name": "Beitragsordnung",
+        "gilt_fuer": "mitglieder",
+        "aktiv": null,
+        "fruehere": []
+      },
+      {
+        "code": "datenschutz",
+        "name": "Datenschutz",
+        "gilt_fuer": "alle",
+        "aktiv": null,
+        "fruehere": []
+      }
+    ]
+  },
+  {
+    "name": "zwei Fassungen der Satzung, eigener Kreis und ein weiterer Text",
+    "input": {
+      "zeilen": [
+        {
+          "id": "hausordnung-1",
+          "code": "hausordnung",
+          "fassung": 1,
+          "titel": "Titel hausordnung",
+          "gilt_fuer": "mitglieder",
+          "aktiv": true
+        },
+        {
+          "id": "satzung-1",
+          "code": "satzung",
+          "fassung": 1,
+          "titel": "Titel satzung",
+          "gilt_fuer": "alle",
+          "aktiv": false
+        },
+        {
+          "id": "satzung-2",
+          "code": "satzung",
+          "fassung": 2,
+          "titel": "Titel satzung",
+          "gilt_fuer": "alle",
+          "aktiv": true
+        }
+      ]
+    },
+    "output": [
+      {
+        "code": "satzung",
+        "name": "Satzung",
+        "gilt_fuer": "alle",
+        "aktiv": {
+          "id": "satzung-2",
+          "code": "satzung",
+          "fassung": 2,
+          "titel": "Titel satzung",
+          "gilt_fuer": "alle",
+          "aktiv": true
+        },
+        "fruehere": [
+          {
+            "id": "satzung-1",
+            "code": "satzung",
+            "fassung": 1,
+            "titel": "Titel satzung",
+            "gilt_fuer": "alle",
+            "aktiv": false
+          }
+        ]
+      },
+      {
+        "code": "beitragsordnung",
+        "name": "Beitragsordnung",
+        "gilt_fuer": "mitglieder",
+        "aktiv": null,
+        "fruehere": []
+      },
+      {
+        "code": "datenschutz",
+        "name": "Datenschutz",
+        "gilt_fuer": "alle",
+        "aktiv": null,
+        "fruehere": []
+      },
+      {
+        "code": "hausordnung",
+        "name": "Titel hausordnung",
+        "gilt_fuer": "mitglieder",
+        "aktiv": {
+          "id": "hausordnung-1",
+          "code": "hausordnung",
+          "fassung": 1,
+          "titel": "Titel hausordnung",
+          "gilt_fuer": "mitglieder",
+          "aktiv": true
+        },
+        "fruehere": []
+      }
+    ]
+  },
+  {
+    "name": "keine Fassung aktiv",
+    "input": {
+      "zeilen": [
+        {
+          "id": "datenschutz-1",
+          "code": "datenschutz",
+          "fassung": 1,
+          "titel": "Titel datenschutz",
+          "gilt_fuer": "alle",
+          "aktiv": false
+        }
+      ]
+    },
+    "output": [
+      {
+        "code": "satzung",
+        "name": "Satzung",
+        "gilt_fuer": "mitglieder",
+        "aktiv": null,
+        "fruehere": []
+      },
+      {
+        "code": "beitragsordnung",
+        "name": "Beitragsordnung",
+        "gilt_fuer": "mitglieder",
+        "aktiv": null,
+        "fruehere": []
+      },
+      {
+        "code": "datenschutz",
+        "name": "Datenschutz",
+        "gilt_fuer": "alle",
+        "aktiv": null,
+        "fruehere": [
+          {
+            "id": "datenschutz-1",
+            "code": "datenschutz",
+            "fassung": 1,
+            "titel": "Titel datenschutz",
+            "gilt_fuer": "alle",
+            "aktiv": false
+          }
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,23 @@
+[
+  {
+    "name": "0",
+    "input": {
+      "anzahl": 0
+    },
+    "output": "Niemand hat zugestimmt"
+  },
+  {
+    "name": "1",
+    "input": {
+      "anzahl": 1
+    },
+    "output": "1 Person hat zugestimmt"
+  },
+  {
+    "name": "12",
+    "input": {
+      "anzahl": 12
+    },
+    "output": "12 Personen haben zugestimmt"
+  }
+]

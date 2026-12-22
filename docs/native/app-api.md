@@ -1,6 +1,6 @@
 # API-Vertrag der App
 
-Hier steht, was die nativen Apps (iOS und Android) mit Supabase sprechen: 58 Bereichs-RPCs, 6 Basis-RPCs (`nativ`), ein Realtime-Kanal und die Auth-Aufrufe. Direkt auf Tabellen greifen die Apps nicht zu.
+Hier steht, was die nativen Apps (iOS und Android) mit Supabase sprechen: 75 Bereichs-RPCs, 6 Basis-RPCs (`nativ`), ein Realtime-Kanal und die Auth-Aufrufe. Direkt auf Tabellen greifen die Apps nicht zu.
 
 **Maschinenlesbar:** [`app-api.json`](app-api.json). Sie enthält Parameter und Rückgaben jeder RPC und die Werte der Enums. Erzeugt wird sie aus `packages/core/src/database.types.ts` mit `pnpm --filter @tcm/core build:app-api`. Der Test `packages/core/src/app-api.test.ts` prüft, dass sie aktuell ist. Braucht eine App eine neue RPC, kommt sie von Hand in `packages/core/scripts/app-api.ts`.
 
@@ -142,6 +142,37 @@ Die Spalte „Auch in“ nennt weitere Bereiche der App. Die genauen Typen stehe
 | `serie_vorschau` | `p_beginn`, `p_ende`, `p_gueltig_ab`, `p_gueltig_bis`, `p_platz`, `p_wochentag` | Liste `{beginn, belegt_von, belegung_id, ende, sorte}` | – |  |
 | `serien_uebersicht` | – | Liste `{art_name, beginn, ende, gueltig_ab, gueltig_bis, id, kuenftige, platz_name, titel, wochentag}` | – |  |
 | `serientermin_absagen` | `p_grund?`, `p_id` | – | – |  |
+
+### Verwaltung Mitglieder
+
+Seit TCM-134, nur mit vollen Rechten (`ich.volle_rechte`); der Platzwart bekommt `42501`. Was gerade möglich ist, sagt die Datenbank: `schluesselStand` (verwaltung.ts, Golden File) macht aus `person_akte` den Text und die erlaubten Knöpfe, `zahlung_zuruecknehmbar` steht in `forderung_akte`.
+
+| RPC | Parameter | Rückgabe | Auch in | Hinweise |
+|---|---|---|---|---|
+| `beitragsarten_uebersicht` | `p_jahr` | Liste `{aktiv, alter_hoechstens, arbeitsdienst_gueltig_ab_jahr, arbeitsdienst_naechste, beschreibung, code, gemeinschaft, id, im_antrag, laufzeit_jahre, nachfolge_id, nachfolge_name, naechster_preis_ab_jahr, naechster_preis_cent, name, pflichtstunden, pflichtstunden_erstes_jahr, preis_ab_jahr, preis_cent, reihenfolge, staffel, zuordnungen}` | Verwaltung Verein | Für eine Beitragsgemeinschaft nur Arten mit `aktiv` und `gemeinschaft = paar`. `staffel` liest `staffelLesen` (verwaltung.ts). |
+| `beitragsgemeinschaft_aufloesen` | `p_id` | – | – | `p_id` ist `beitragsgemeinschaft_id` aus `person_akte`. Beide zahlen ab dem nächsten 01.01. die Nachfolge-Art und bekommen eine Nachricht. Vorher nachfragen. |
+| `beitragsgemeinschaft_bilden` | `p_angaben?`, `p_beitragsart_id`, `p_mitgliedschaft_a`, `p_mitgliedschaft_b` | `string` | – | Die Mitgliedschaft des Partners kommt aus dessen `person_akte`. `p_angaben` weglassen: Der Beitrag wechselt zum nächsten 01.01., bei der ersten Zuordnung gilt er ab dem Beginn. |
+| `beitragszuordnungen` | `p_mitgliedschaft_id` | Liste `{anteil_prozent, beitragsart_id, beitragsart_name, berechnet_bis, betrag_cent, gemeinschaft, gueltig_ab, gueltig_bis, hinweis, id, jahr, preis_cent}` | – |  |
+| `forderung_akte` | `p_forderung` | Json, Leser `forderungAkteLesen (admin.ts)` | – | `zahlung_zuruecknehmbar`: Nur dann den Knopf „Zahlung zurücknehmen“ bzw. „Erlass zurücknehmen“ zeigen. |
+| `mandat_entsperren` | `p_id` | – | – | Kennung des Mandats mit `stand = gesperrt` aus `person_finanzen`. |
+| `person_akte` | `p_person_id` | Json, Leser `personAkteLesen (antrag.ts)` | – | Je Mitgliedschaft `partner` und `pfand_stand`, oben `pfand_cent`. |
+| `person_finanzen` | `p_person` | Json, Leser `personFinanzenLesen (admin.ts)` | – |  |
+| `personen_uebersicht` | `p_filter?`, `p_limit?`, `p_suche?` | Liste `{beginn, email, ende, geburtsdatum, gesperrt, hat_zugang, id, nachname, nummer, rollen, stand, volle_rechte, vorname}` | – | Suche und Partnerwahl mit `p_filter = mitglieder`. |
+| `pfand_erledigen` | `p_mitgliedschaft_id` | – | – | Hakt den offenen Hinweis ab und setzt den Schlüssel auf „nein“, auch nach dem Austritt. |
+| `pfand_hinweise` | – | Liste `{art, betrag_cent, mitgliedschaft_id, name, nummer, person_id, seit}` | – | `art`: `zurueckzahlen` oder `zurueckfordern`. |
+| `schluessel_setzen` | `p_mitgliedschaft_id`, `p_ohne_forderung?`, `p_schluessel` | – | – | Ausgeben fordert das Pfand (`pfand_cent`); `p_ohne_forderung` heißt: schon vor der App bezahlt. |
+| `zahlung_zuruecknehmen` | `p_forderung`, `p_grund` | – | – | Grund ist Pflicht, höchstens 500 Zeichen. |
+
+### Verwaltung Verein
+
+Seit TCM-134, nur mit vollen Rechten.
+
+| RPC | Parameter | Rückgabe | Auch in | Hinweise |
+|---|---|---|---|---|
+| `beitragsstaffel_setzen` | `p_beitragsart_id`, `p_staffel` | – | – | Ersetzt die ganze Staffel: Liste aus `{monat_von, monat_bis, anteil_prozent}`, leer heißt voller Beitrag. Vorher `staffelFehler` (Golden File). |
+| `rechtstext_aendern` | `p_id`, `p_text_md`, `p_titel` | – | – | Nur bei `aenderbar`; hat jemand zugestimmt, kommt `23514`. |
+| `rechtstext_anlegen` | `p_code`, `p_gilt_fuer?`, `p_text_md`, `p_titel` | `string` | – | Neue Fassung, gilt sofort. Zustimmen muss ihr, wer das Onboarding noch vor sich hat; wer es abgeschlossen hat, wird nicht neu gefragt. Das Formular sagt das. |
+| `rechtstexte_uebersicht` | – | Liste `{aenderbar, aktiv, angelegt_am, code, fassung, gilt_fuer, gueltig_ab, id, text_md, titel, zustimmungen}` | – | Gruppiert `rechtstextGruppen` (Golden File). |
 
 ### Ideen & Fehler
 

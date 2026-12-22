@@ -3811,6 +3811,22 @@ export type Database = {
         }
         Returns: string
       }
+      rechtstexte_uebersicht: {
+        Args: never
+        Returns: {
+          aenderbar: boolean
+          aktiv: boolean
+          angelegt_am: string
+          code: string
+          fassung: number
+          gilt_fuer: Database["public"]["Enums"]["rechtstext_kreis"]
+          gueltig_ab: string
+          id: string
+          text_md: string
+          titel: string
+          zustimmungen: number
+        }[]
+      }
       rechtstexte_zustimmen: { Args: { p_codes: string[] }; Returns: undefined }
       rolle_setzen: {
         Args: {

@@ -15,6 +15,110 @@
         "Veranstaltungen"
       ]
     },
+    "beitragsarten_uebersicht": {
+      "args": {
+        "objekt": {
+          "p_jahr": "number"
+        }
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "aktiv": "boolean",
+            "alter_hoechstens": "number",
+            "arbeitsdienst_gueltig_ab_jahr": "number",
+            "arbeitsdienst_naechste": "Json",
+            "beschreibung": "string",
+            "code": "string",
+            "gemeinschaft": "enum:gemeinschaftsart",
+            "id": "string",
+            "im_antrag": "boolean",
+            "laufzeit_jahre": "number",
+            "nachfolge_id": "string",
+            "nachfolge_name": "string",
+            "naechster_preis_ab_jahr": "number",
+            "naechster_preis_cent": "number",
+            "name": "string",
+            "pflichtstunden": "number",
+            "pflichtstunden_erstes_jahr": "number",
+            "preis_ab_jahr": "number",
+            "preis_cent": "number",
+            "reihenfolge": "number",
+            "staffel": "Json",
+            "zuordnungen": "number"
+          }
+        }
+      },
+      "genutztIn": [
+        "Verwaltung Mitglieder",
+        "Verwaltung Verein"
+      ]
+    },
+    "beitragsgemeinschaft_aufloesen": {
+      "args": {
+        "objekt": {
+          "p_id": "string"
+        }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Verwaltung Mitglieder"
+      ]
+    },
+    "beitragsgemeinschaft_bilden": {
+      "args": {
+        "objekt": {
+          "p_angaben?": "Json",
+          "p_beitragsart_id": "string",
+          "p_mitgliedschaft_a": "string",
+          "p_mitgliedschaft_b": "string"
+        }
+      },
+      "returns": "string",
+      "genutztIn": [
+        "Verwaltung Mitglieder"
+      ]
+    },
+    "beitragsstaffel_setzen": {
+      "args": {
+        "objekt": {
+          "p_beitragsart_id": "string",
+          "p_staffel": "Json"
+        }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Verwaltung Verein"
+      ]
+    },
+    "beitragszuordnungen": {
+      "args": {
+        "objekt": {
+          "p_mitgliedschaft_id": "string"
+        }
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "anteil_prozent": "number",
+            "beitragsart_id": "string",
+            "beitragsart_name": "string",
+            "berechnet_bis": "string",
+            "betrag_cent": "number",
+            "gemeinschaft": "enum:gemeinschaftsart",
+            "gueltig_ab": "string",
+            "gueltig_bis": "string",
+            "hinweis": "string",
+            "id": "string",
+            "jahr": "number",
+            "preis_cent": "number"
+          }
+        }
+      },
+      "genutztIn": [
+        "Verwaltung Mitglieder"
+      ]
+    },
     "benachrichtigungen_gelesen": {
       "args": {
         "objekt": {
@@ -176,6 +280,17 @@
         "Getränke"
       ]
     },
+    "forderung_akte": {
+      "args": {
+        "objekt": {
+          "p_forderung": "string"
+        }
+      },
+      "returns": "Json",
+      "genutztIn": [
+        "Verwaltung Mitglieder"
+      ]
+    },
     "getraenkekarte": {
       "args": {
         "objekt": {}
@@ -272,6 +387,17 @@
       "returns": "undefined",
       "genutztIn": [
         "Konto"
+      ]
+    },
+    "mandat_entsperren": {
+      "args": {
+        "objekt": {
+          "p_id": "string"
+        }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Verwaltung Mitglieder"
       ]
     },
     "mandat_erteilen": {
@@ -620,6 +746,93 @@
         "Konto"
       ]
     },
+    "person_akte": {
+      "args": {
+        "objekt": {
+          "p_person_id": "string"
+        }
+      },
+      "returns": "Json",
+      "genutztIn": [
+        "Verwaltung Mitglieder"
+      ]
+    },
+    "person_finanzen": {
+      "args": {
+        "objekt": {
+          "p_person": "string"
+        }
+      },
+      "returns": "Json",
+      "genutztIn": [
+        "Verwaltung Mitglieder"
+      ]
+    },
+    "personen_uebersicht": {
+      "args": {
+        "objekt": {
+          "p_filter?": "string",
+          "p_limit?": "number",
+          "p_suche?": "string"
+        }
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "beginn": "string",
+            "email": "string",
+            "ende": "string",
+            "geburtsdatum": "string",
+            "gesperrt": "boolean",
+            "hat_zugang": "boolean",
+            "id": "string",
+            "nachname": "string",
+            "nummer": "string",
+            "rollen": {
+              "liste": "enum:rolle"
+            },
+            "stand": "string",
+            "volle_rechte": "boolean",
+            "vorname": "string"
+          }
+        }
+      },
+      "genutztIn": [
+        "Verwaltung Mitglieder"
+      ]
+    },
+    "pfand_erledigen": {
+      "args": {
+        "objekt": {
+          "p_mitgliedschaft_id": "string"
+        }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Verwaltung Mitglieder"
+      ]
+    },
+    "pfand_hinweise": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "art": "string",
+            "betrag_cent": "number",
+            "mitgliedschaft_id": "string",
+            "name": "string",
+            "nummer": "string",
+            "person_id": "string",
+            "seit": "string"
+          }
+        }
+      },
+      "genutztIn": [
+        "Verwaltung Mitglieder"
+      ]
+    },
     "plaetze_uebersicht": {
       "args": {
         "objekt": {}
@@ -666,6 +879,58 @@
         "Start"
       ]
     },
+    "rechtstext_aendern": {
+      "args": {
+        "objekt": {
+          "p_id": "string",
+          "p_text_md": "string",
+          "p_titel": "string"
+        }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Verwaltung Verein"
+      ]
+    },
+    "rechtstext_anlegen": {
+      "args": {
+        "objekt": {
+          "p_code": "string",
+          "p_gilt_fuer?": "enum:rechtstext_kreis",
+          "p_text_md": "string",
+          "p_titel": "string"
+        }
+      },
+      "returns": "string",
+      "genutztIn": [
+        "Verwaltung Verein"
+      ]
+    },
+    "rechtstexte_uebersicht": {
+      "args": {
+        "objekt": {}
+      },
+      "returns": {
+        "liste": {
+          "objekt": {
+            "aenderbar": "boolean",
+            "aktiv": "boolean",
+            "angelegt_am": "string",
+            "code": "string",
+            "fassung": "number",
+            "gilt_fuer": "enum:rechtstext_kreis",
+            "gueltig_ab": "string",
+            "id": "string",
+            "text_md": "string",
+            "titel": "string",
+            "zustimmungen": "number"
+          }
+        }
+      },
+      "genutztIn": [
+        "Verwaltung Verein"
+      ]
+    },
     "rechtstexte_zustimmen": {
       "args": {
         "objekt": {
@@ -692,6 +957,19 @@
       "returns": "string",
       "genutztIn": [
         "Ideen & Fehler"
+      ]
+    },
+    "schluessel_setzen": {
+      "args": {
+        "objekt": {
+          "p_mitgliedschaft_id": "string",
+          "p_ohne_forderung?": "boolean",
+          "p_schluessel": "boolean"
+        }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Verwaltung Mitglieder"
       ]
     },
     "serie_aendern": {
@@ -1008,6 +1286,18 @@
       "genutztIn": [
         "Plätze"
       ]
+    },
+    "zahlung_zuruecknehmen": {
+      "args": {
+        "objekt": {
+          "p_forderung": "string",
+          "p_grund": "string"
+        }
+      },
+      "returns": "undefined",
+      "genutztIn": [
+        "Verwaltung Mitglieder"
+      ]
     }
   },
   "nativ": {
@@ -1155,6 +1445,10 @@
       "theke",
       "verwaltung"
     ],
+    "gemeinschaftsart": [
+      "keine",
+      "paar"
+    ],
     "geschlecht": [
       "weiblich",
       "maennlich",
@@ -1168,6 +1462,11 @@
     "rechtstext_kreis": [
       "alle",
       "mitglieder"
+    ],
+    "rolle": [
+      "vorstand",
+      "app_admin",
+      "platzwart"
     ],
     "rueckmeldungsart": [
       "idee",

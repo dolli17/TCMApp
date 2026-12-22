@@ -27,9 +27,9 @@
  */
 
 import type { Enums } from "./client";
-import type { Beschriftung } from "./forderungen";
+import type { Beschriftung, Forderungsstand } from "./forderungen";
 import {
-  objekt, objektListe, objektOderNull, text, textOderNull, wahr, type Objekt,
+  objekt, objektListe, objektOderNull, text, textOderNull, wahr, zahl, type Objekt,
 } from "./geld-leser";
 
 // ---------------------------------------------------------------------------
@@ -450,6 +450,12 @@ export interface AktePerson {
   geaendert_am: string;
 }
 
+export interface AktePartner {
+  person_id: string;
+  mitgliedschaft_id: string;
+  name: string;
+}
+
 export interface AkteMitgliedschaft {
   id: string;
   nummer: string | null;
@@ -462,8 +468,16 @@ export interface AkteMitgliedschaft {
   spielrecht: Enums<"spielrecht"> | string;
   spielrecht_seit: string | null;
   schluessel: boolean;
+  /** Das Pfand ist schon vor der App bezahlt, es gibt keine Forderung dazu. */
+  pfand_vor_app: boolean;
+  /** Seit wann der Hinweis zum Pfand besteht; offen, solange pfand_erledigt_am leer ist. */
+  pfand_rueckgabe_am: string | null;
   pfand_erledigt_am: string | null;
+  /** Stand der letzten nicht stornierten Pfandforderung, sonst null. */
+  pfand_stand: Forderungsstand | string | null;
   beitragsgemeinschaft_id: string | null;
+  /** Die andere Person der Beitragsgemeinschaft. */
+  partner: AktePartner | null;
   notizen: string | null;
 }
 
@@ -476,6 +490,8 @@ export interface AkteRolle {
 export interface PersonAkte {
   person: AktePerson;
   mitglied: boolean;
+  /** So viel Pfand fordert die Verwaltung beim Ausgeben eines Schlüssels. */
+  pfand_cent: number;
   mitgliedschaften: AkteMitgliedschaft[];
   rollen: AkteRolle[];
 }
@@ -528,8 +544,14 @@ function akteMitgliedschaftLesen(o: Objekt): AkteMitgliedschaft {
     spielrecht: text(o.spielrecht),
     spielrecht_seit: textOderNull(o.spielrecht_seit),
     schluessel: wahr(o.schluessel),
+    pfand_vor_app: wahr(o.pfand_vor_app),
+    pfand_rueckgabe_am: textOderNull(o.pfand_rueckgabe_am),
     pfand_erledigt_am: textOderNull(o.pfand_erledigt_am),
+    pfand_stand: textOderNull(o.pfand_stand),
     beitragsgemeinschaft_id: textOderNull(o.beitragsgemeinschaft_id),
+    partner: objektOderNull(o.partner, (p) => ({
+      person_id: text(p.person_id), mitgliedschaft_id: text(p.mitgliedschaft_id), name: text(p.name),
+    })),
     notizen: textOderNull(o.notizen),
   };
 }
@@ -546,6 +568,7 @@ export function personAkteLesen(json: unknown): PersonAkte {
   return {
     person: objektOderNull(o.person, aktePersonLesen) ?? LEERE_PERSON,
     mitglied: wahr(o.mitglied),
+    pfand_cent: zahl(o.pfand_cent),
     mitgliedschaften: objektListe(o.mitgliedschaften, akteMitgliedschaftLesen),
     rollen: objektListe(o.rollen, akteRolleLesen),
   };

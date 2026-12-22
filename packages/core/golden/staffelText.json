@@ -1,0 +1,40 @@
+[
+  {
+    "name": "ohne Staffel",
+    "input": {
+      "staffel": []
+    },
+    "output": "Voller Beitrag, egal in welchem Monat"
+  },
+  {
+    "name": "zwei Zeilen, falsch herum",
+    "input": {
+      "staffel": [
+        {
+          "monat_von": 10,
+          "monat_bis": 12,
+          "anteil_prozent": 25
+        },
+        {
+          "monat_von": 7,
+          "monat_bis": 9,
+          "anteil_prozent": 50
+        }
+      ]
+    },
+    "output": "Eintritt Juli bis September: 50 %, Oktober bis Dezember: 25 %"
+  },
+  {
+    "name": "ein Monat",
+    "input": {
+      "staffel": [
+        {
+          "monat_von": 12,
+          "monat_bis": 12,
+          "anteil_prozent": 0
+        }
+      ]
+    },
+    "output": "Eintritt Dezember: 0 %"
+  }
+]

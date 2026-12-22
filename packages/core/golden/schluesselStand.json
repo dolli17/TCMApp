@@ -1,0 +1,287 @@
+[
+  {
+    "name": "kein Schlüssel",
+    "input": {
+      "mitgliedschaft": {
+        "schluessel": false,
+        "pfand_vor_app": false,
+        "pfand_rueckgabe_am": null,
+        "pfand_erledigt_am": null,
+        "pfand_stand": null,
+        "ende": null
+      },
+      "heute": "2026-12-22"
+    },
+    "output": {
+      "text": "Kein Schlüssel ausgegeben",
+      "hinweis": null,
+      "pfand_liegt_vor": false,
+      "aktionen": [
+        "ausgeben"
+      ]
+    }
+  },
+  {
+    "name": "ausgegeben, Pfand offen",
+    "input": {
+      "mitgliedschaft": {
+        "schluessel": true,
+        "pfand_vor_app": false,
+        "pfand_rueckgabe_am": null,
+        "pfand_erledigt_am": null,
+        "pfand_stand": "offen",
+        "ende": null
+      },
+      "heute": "2026-12-22"
+    },
+    "output": {
+      "text": "Schlüssel ausgegeben, Pfand noch offen",
+      "hinweis": null,
+      "pfand_liegt_vor": false,
+      "aktionen": [
+        "zuruecknehmen"
+      ]
+    }
+  },
+  {
+    "name": "ausgegeben, Pfand angekündigt zählt als offen",
+    "input": {
+      "mitgliedschaft": {
+        "schluessel": true,
+        "pfand_vor_app": false,
+        "pfand_rueckgabe_am": null,
+        "pfand_erledigt_am": null,
+        "pfand_stand": "angekuendigt",
+        "ende": null
+      },
+      "heute": "2026-12-22"
+    },
+    "output": {
+      "text": "Schlüssel ausgegeben, Pfand noch offen",
+      "hinweis": null,
+      "pfand_liegt_vor": false,
+      "aktionen": [
+        "zuruecknehmen"
+      ]
+    }
+  },
+  {
+    "name": "ausgegeben, Pfand bezahlt",
+    "input": {
+      "mitgliedschaft": {
+        "schluessel": true,
+        "pfand_vor_app": false,
+        "pfand_rueckgabe_am": null,
+        "pfand_erledigt_am": null,
+        "pfand_stand": "bezahlt",
+        "ende": null
+      },
+      "heute": "2026-12-22"
+    },
+    "output": {
+      "text": "Schlüssel ausgegeben, Pfand bezahlt",
+      "hinweis": null,
+      "pfand_liegt_vor": false,
+      "aktionen": [
+        "zuruecknehmen"
+      ]
+    }
+  },
+  {
+    "name": "ausgegeben, Pfand erlassen",
+    "input": {
+      "mitgliedschaft": {
+        "schluessel": true,
+        "pfand_vor_app": false,
+        "pfand_rueckgabe_am": null,
+        "pfand_erledigt_am": null,
+        "pfand_stand": "erlassen",
+        "ende": null
+      },
+      "heute": "2026-12-22"
+    },
+    "output": {
+      "text": "Schlüssel ausgegeben, Pfand erlassen",
+      "hinweis": null,
+      "pfand_liegt_vor": false,
+      "aktionen": [
+        "zuruecknehmen"
+      ]
+    }
+  },
+  {
+    "name": "ausgegeben, Pfand vor der App bezahlt",
+    "input": {
+      "mitgliedschaft": {
+        "schluessel": true,
+        "pfand_vor_app": true,
+        "pfand_rueckgabe_am": null,
+        "pfand_erledigt_am": null,
+        "pfand_stand": null,
+        "ende": null
+      },
+      "heute": "2026-12-22"
+    },
+    "output": {
+      "text": "Schlüssel ausgegeben, Pfand schon vor der App bezahlt",
+      "hinweis": null,
+      "pfand_liegt_vor": false,
+      "aktionen": [
+        "zuruecknehmen"
+      ]
+    }
+  },
+  {
+    "name": "ausgegeben, ohne Pfand",
+    "input": {
+      "mitgliedschaft": {
+        "schluessel": true,
+        "pfand_vor_app": false,
+        "pfand_rueckgabe_am": null,
+        "pfand_erledigt_am": null,
+        "pfand_stand": null,
+        "ende": null
+      },
+      "heute": "2026-12-22"
+    },
+    "output": {
+      "text": "Schlüssel ausgegeben, ohne Pfand",
+      "hinweis": null,
+      "pfand_liegt_vor": false,
+      "aktionen": [
+        "zuruecknehmen"
+      ]
+    }
+  },
+  {
+    "name": "zurück, bezahltes Pfand noch auszuzahlen",
+    "input": {
+      "mitgliedschaft": {
+        "schluessel": false,
+        "pfand_vor_app": false,
+        "pfand_rueckgabe_am": "2026-12-20",
+        "pfand_erledigt_am": null,
+        "pfand_stand": "bezahlt",
+        "ende": null
+      },
+      "heute": "2026-12-22"
+    },
+    "output": {
+      "text": "Kein Schlüssel ausgegeben",
+      "hinweis": "Pfand zurückzahlen",
+      "pfand_liegt_vor": true,
+      "aktionen": [
+        "abhaken",
+        "ausgeben"
+      ]
+    }
+  },
+  {
+    "name": "zurück, Hinweis abgehakt",
+    "input": {
+      "mitgliedschaft": {
+        "schluessel": false,
+        "pfand_vor_app": false,
+        "pfand_rueckgabe_am": "2026-12-20",
+        "pfand_erledigt_am": "2026-12-21T09:00:00+00:00",
+        "pfand_stand": "bezahlt",
+        "ende": null
+      },
+      "heute": "2026-12-22"
+    },
+    "output": {
+      "text": "Kein Schlüssel ausgegeben",
+      "hinweis": null,
+      "pfand_liegt_vor": false,
+      "aktionen": [
+        "ausgeben"
+      ]
+    }
+  },
+  {
+    "name": "ausgetreten, Schlüssel noch draußen, Pfand bezahlt",
+    "input": {
+      "mitgliedschaft": {
+        "schluessel": true,
+        "pfand_vor_app": false,
+        "pfand_rueckgabe_am": "2026-12-21",
+        "pfand_erledigt_am": null,
+        "pfand_stand": "bezahlt",
+        "ende": "2026-12-20"
+      },
+      "heute": "2026-12-22"
+    },
+    "output": {
+      "text": "Schlüssel ausgegeben, Pfand bezahlt",
+      "hinweis": "Schlüssel zurückfordern und Pfand zurückzahlen",
+      "pfand_liegt_vor": false,
+      "aktionen": [
+        "abhaken"
+      ]
+    }
+  },
+  {
+    "name": "ausgetreten, Schlüssel noch draußen, nie bezahlt",
+    "input": {
+      "mitgliedschaft": {
+        "schluessel": true,
+        "pfand_vor_app": false,
+        "pfand_rueckgabe_am": "2026-12-21",
+        "pfand_erledigt_am": null,
+        "pfand_stand": null,
+        "ende": "2026-12-20"
+      },
+      "heute": "2026-12-22"
+    },
+    "output": {
+      "text": "Schlüssel ausgegeben, ohne Pfand",
+      "hinweis": "Schlüssel zurückfordern",
+      "pfand_liegt_vor": false,
+      "aktionen": [
+        "abhaken"
+      ]
+    }
+  },
+  {
+    "name": "ausgetreten ohne Schlüssel",
+    "input": {
+      "mitgliedschaft": {
+        "schluessel": false,
+        "pfand_vor_app": false,
+        "pfand_rueckgabe_am": null,
+        "pfand_erledigt_am": null,
+        "pfand_stand": null,
+        "ende": "2026-12-20"
+      },
+      "heute": "2026-12-22"
+    },
+    "output": {
+      "text": "Kein Schlüssel ausgegeben",
+      "hinweis": null,
+      "pfand_liegt_vor": false,
+      "aktionen": []
+    }
+  },
+  {
+    "name": "am letzten Tag geht es noch",
+    "input": {
+      "mitgliedschaft": {
+        "schluessel": true,
+        "pfand_vor_app": false,
+        "pfand_rueckgabe_am": null,
+        "pfand_erledigt_am": null,
+        "pfand_stand": "offen",
+        "ende": "2026-12-22"
+      },
+      "heute": "2026-12-22"
+    },
+    "output": {
+      "text": "Schlüssel ausgegeben, Pfand noch offen",
+      "hinweis": null,
+      "pfand_liegt_vor": false,
+      "aktionen": [
+        "zuruecknehmen"
+      ]
+    }
+  }
+]
