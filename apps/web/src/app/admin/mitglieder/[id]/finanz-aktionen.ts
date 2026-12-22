@@ -134,10 +134,9 @@ export async function beitragsgemeinschaftBilden(daten: {
     p_beitragsart_id: daten.beitragsartId,
     p_angaben: angaben,
   });
-  if (error) return { ok: false, meldung: translateDbError(error) };
-
   neuLaden(daten.personId);
   neuLaden(daten.partnerId);
+  if (error) return { ok: false, meldung: translateDbError(error) };
   return { ok: true, meldung: "Beitragsgemeinschaft gebildet." };
 }
 

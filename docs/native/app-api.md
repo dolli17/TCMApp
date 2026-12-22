@@ -1,6 +1,6 @@
 # API-Vertrag der App
 
-Hier steht, was die nativen Apps (iOS und Android) mit Supabase sprechen: 75 Bereichs-RPCs, 6 Basis-RPCs (`nativ`), ein Realtime-Kanal und die Auth-Aufrufe. Direkt auf Tabellen greifen die Apps nicht zu.
+Hier steht, was die nativen Apps (iOS und Android) mit Supabase sprechen: 76 Bereichs-RPCs, 6 Basis-RPCs (`nativ`), ein Realtime-Kanal und die Auth-Aufrufe. Direkt auf Tabellen greifen die Apps nicht zu.
 
 **Maschinenlesbar:** [`app-api.json`](app-api.json). Sie enthält Parameter und Rückgaben jeder RPC und die Werte der Enums. Erzeugt wird sie aus `packages/core/src/database.types.ts` mit `pnpm --filter @tcm/core build:app-api`. Der Test `packages/core/src/app-api.test.ts` prüft, dass sie aktuell ist. Braucht eine App eine neue RPC, kommt sie von Hand in `packages/core/scripts/app-api.ts`.
 
@@ -162,7 +162,7 @@ Seit TCM-134, nur mit vollen Rechten (`ich.volle_rechte`); der Platzwart bekommt
 | `pfand_erledigen` | `p_mitgliedschaft_id`, `p_art?` | – | – | Hakt den offenen Hinweis ab und setzt den Schlüssel auf „nein“, auch nach dem Austritt. `p_art` ist der gezeigte Hinweis (`hinweis_art` aus `schluesselStand` oder `art` aus `pfand_hinweise`): Verlangt er inzwischen etwas anderes oder gibt es keinen mehr, kommt `23514` mit einer Meldung; dann neu laden. |
 | `pfand_hinweise` | – | Liste `{art, betrag_cent, mitgliedschaft_id, name, nummer, person_id, schluessel, seit}` | – | Text mit `pfandHinweisText` (verwaltung.ts, Golden File). `schluessel`: noch draußen. |
 | `schluessel_setzen` | `p_mitgliedschaft_id`, `p_ohne_forderung?`, `p_schluessel` | – | – | Ausgeben fordert das Pfand (`pfand_cent`); `p_ohne_forderung` heißt: schon vor der App bezahlt. |
-| `zahlung_zuruecknehmen` | `p_forderung`, `p_grund`, `p_zahlung?` | – | – | Grund ist Pflicht, höchstens 500 Zeichen. `p_zahlung` ist `ruecknehmbare_zahlung_id` aus `forderung_akte`: Gibt es inzwischen eine andere Buchung, kommt `23514` mit einer Meldung; dann neu laden. |
+| `zahlung_zuruecknehmen` | `p_forderung`, `p_grund`, `p_zahlung?` | – | – | Grund ist Pflicht, höchstens 500 Zeichen. `p_zahlung` ist `ruecknehmbare_zahlung_id` aus `forderung_akte`: Gibt es inzwischen eine andere Buchung, kommt `23514` mit einer Meldung; dann neu laden. Danach ist die Forderung offen; ein Schlüsselpfand, dessen Schlüssel schon zurück ist, ist storniert. |
 
 ### Verwaltung Verein
 

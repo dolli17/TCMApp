@@ -396,9 +396,12 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
       {!handgriff({ stand: jetzt }) && akte?.zahlung_zuruecknehmbar && (
         <fieldset className="fz-weiter">
           <legend>{jetzt === "erlassen" ? "Erlass zurücknehmen" : "Zahlung zurücknehmen"}</legend>
-          <p className="fz-hinweis">Danach ist die Forderung wieder offen.</p>
+          <p className="fz-hinweis">
+            Danach ist die Forderung wieder offen.
+            {f.art === "schluesselpfand" && " Ist der Schlüssel schon zurück, wird sie storniert."}
+          </p>
           <input
-            className="fz-grund" value={grund} maxLength={500} onChange={(e) => setGrund(e.target.value)}
+            className="fz-grund" value={grund} maxLength={500} disabled={laeuft} onChange={(e) => setGrund(e.target.value)}
             placeholder="Grund, z. B. falsche Person" aria-label="Grund"
           />
           <button data-laden type="button" className="knopf leise breit" disabled={laeuft || grund.trim() === ""} onClick={zuruecknehmen}>

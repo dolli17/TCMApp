@@ -122,7 +122,14 @@ begin
     where r.code = v_code and r.aktiv
     for share;
 
+    -- Wer hier auf eine gerade entstehende Fassung gewartet hat, findet die
+    -- alte nicht mehr aktiv und die neue noch nicht; ein zweiter Blick schon.
     if v_fassung is null then
+      select r.titel into v_titel from public.rechtstexte r where r.code = v_code and r.aktiv;
+      if found then
+        raise exception 'Für „%“ gilt inzwischen eine neue Fassung. Bitte lies sie und stimme dann zu.', v_titel
+          using errcode = 'check_violation';
+      end if;
       raise exception 'Den Text „%“ gibt es nicht.', v_code using errcode = 'invalid_parameter_value';
     end if;
     if p_fassungen is not null and p_fassungen[i] is distinct from v_fassung then
@@ -183,15 +190,15 @@ begin
   perform pg_advisory_xact_lock(hashtext('rechtstext:' || v_r.code));
   select * into v_r from public.rechtstexte where id = p_id for update;
 
-  if v_r.titel = v_titel and v_r.text_md = p_text_md then
-    return;
-  end if;
   if not v_r.aktiv then
     raise exception 'Diese Fassung gilt nicht mehr. Bearbeiten lässt sich nur die geltende.' using errcode = 'check_violation';
   end if;
   if p_fassung is not null and p_fassung <> v_r.fassung then
     raise exception 'Diesen Text hat inzwischen jemand anderes geändert. Bitte öffne ihn neu und trage deine Änderung dort ein.'
       using errcode = 'check_violation';
+  end if;
+  if v_r.titel = v_titel and v_r.text_md = p_text_md then
+    return;
   end if;
 
   begin
@@ -299,6 +306,26 @@ update public.forderungen f set pfand_ausgezahlt_am = m.pfand_erledigt_am
    and private.forderung_stand(f.id) = 'bezahlt';
 
 /**
+ * Einziehbar: Stand offen oder Rückläufer, und fällig. Ein Schlüsselpfand
+ * nur, solange der Schlüssel draußen ist (TCM-134): Wird es nach der Rückgabe
+ * wieder offen, etwa weil die Bank den Einzug abweist, soll der Verein es
+ * nicht noch einmal einziehen.
+ */
+create or replace function private.forderung_einziehbar(p_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce((
+    select private.forderung_stand(f.id) in ('offen', 'ruecklaeufer') and f.faellig_ab <= private.heute()
+       and not (f.art = 'schluesselpfand' and exists (
+         select 1 from public.mitgliedschaften m where m.id = f.mitgliedschaft_id and not m.schluessel))
+    from public.forderungen f where f.id = p_id), false);
+$$;
+
+/**
  * Die Pfandforderung, die für eine Mitgliedschaft gerade zählt: die letzte,
  * die weder storniert noch ausgezahlt ist. Sonst null.
  */
@@ -317,6 +344,13 @@ as $$
 $$;
 
 revoke execute on function private.pfand_forderung(uuid) from public, anon, authenticated;
+
+-- Abgehakt, aber das Pfand ist noch da: Es kam erst nach dem Abhaken an oder
+-- liegt noch bei der Bank. Der Hinweis lebt auf und steht da, sobald es
+-- bezahlt ist.
+update public.mitgliedschaften m set pfand_erledigt_am = null
+ where m.pfand_erledigt_am is not null and m.pfand_rueckgabe_am is not null and not m.schluessel
+   and private.forderung_stand(private.pfand_forderung(m.id)) <> 'erlassen';
 
 /**
  * Was ein offener Hinweis zum Pfand gerade verlangt, sonst null.
@@ -506,7 +540,8 @@ begin
 
   if v_stand = 'bezahlt' then
     update public.forderungen set pfand_ausgezahlt_am = now() where id = v_f;
-  elsif v_stand not in ('erlassen', 'im_einzug') then
+  elsif v_stand in ('offen', 'ruecklaeufer', 'zur_klaerung')
+        or (v_stand = 'angekuendigt' and private.forderung_einzugsstand(v_f) = 'entwurf') then
     perform private.forderung_stornieren(v_f, 'Schlüssel zurückgegeben');
     v_stand := private.forderung_stand(v_f);
   end if;
@@ -652,7 +687,8 @@ drop function public.zahlung_zuruecknehmen(uuid, text);
  * Hebt die letzte Zahlung von Hand mit einer Gegenzahlung auf: gleicher Weg,
  * negativer Betrag, Grund in der Notiz. Nur bei bezahlt oder erlassen; eine
  * Zahlung aus einer Lastschrift nimmt nur die Rückgabe zurück. Ein schon
- * ausgezahltes Pfand bleibt bezahlt (TCM-134).
+ * ausgezahltes Pfand bleibt bezahlt; ein Pfand, dessen Schlüssel schon
+ * zurück ist, wird danach storniert statt wieder offen (TCM-134).
  *
  * p_zahlung (TCM-134): die Zahlung, die auf dem Bildschirm stand
  * (forderung_akte.ruecknehmbare_zahlung_id). Ist inzwischen eine andere die
@@ -697,6 +733,11 @@ begin
   end if;
 
   perform private.zahlung_buchen(p_forderung, -v_f.betrag_cent, v_z.weg, 'hand', private.heute(), v_grund);
+
+  if v_f.art = 'schluesselpfand'
+     and exists (select 1 from public.mitgliedschaften m where m.id = v_f.mitgliedschaft_id and not m.schluessel) then
+    perform private.forderung_stornieren(p_forderung, 'Schlüssel zurückgegeben');
+  end if;
 end;
 $$;
 
