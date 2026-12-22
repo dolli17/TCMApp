@@ -41,6 +41,7 @@ import de.tcmuckensturm.app.ui.tokens.Radius
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -198,8 +199,23 @@ class MitgliederBildschirmfotoTest {
         compose.onNodeWithText("Schlüssel, Mitgliedschaft bis 31.12.2018", substring = true, ignoreCase = true).assertExists()
         compose.onNodeWithText("Abhaken").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Pfand zurückzahlen: Bitte erst abhaken, wenn das erledigt ist.").assertExists()
+        compose.onNodeWithText("Mitgliedschaft bis 31.12.2018, Pfand zurückzahlen: Bitte erst abhaken, wenn das erledigt ist.").assertExists()
         compose.onAllNodes(hasText("Abhaken"))[1].performClick()
+        compose.waitUntil { q.aufrufe.isNotEmpty() }
+        assertEquals(listOf("pfand_erledigen ms-clara-alt zurueckzahlen"), q.aufrufe)
+    }
+
+    /** Zwei offene Hinweise: Knopf und Rueckfrage der frueheren Mitgliedschaft nennen deren Ende. */
+    @Test
+    fun zweiHinweiseNennenDieMitgliedschaft() {
+        val q = MitgliederAttrappe(frueher = true)
+        setze(dunkel = false) { MitgliedAnsicht(mitglied(q), VerwaltungWege()) {} }
+        assertEquals(2, compose.onAllNodes(hasText("Abhaken")).fetchSemanticsNodes().size)
+        compose.onNodeWithContentDescription("Hinweis zur Mitgliedschaft bis 31.12.2018 abhaken").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Mitgliedschaft bis 31.12.2018, Pfand zurückzahlen: Bitte erst abhaken, wenn das erledigt ist.").assertExists()
+        val knoepfe = compose.onAllNodes(hasText("Abhaken"))
+        knoepfe[knoepfe.fetchSemanticsNodes().size - 1].performClick()
         compose.waitUntil { q.aufrufe.isNotEmpty() }
         assertEquals(listOf("pfand_erledigen ms-clara-alt zurueckzahlen"), q.aufrufe)
     }
@@ -216,6 +232,39 @@ class MitgliederBildschirmfotoTest {
         compose.waitUntil { q.aufrufe.isNotEmpty() }
         assertEquals(listOf("entsperren md-1"), q.aufrufe)
     }
+
+    /**
+     * Rueckfragen handeln an dem, was beim Oeffnen dastand: Laedt die Seite
+     * inzwischen einen anderen Stand, geht die Aktion trotzdem an die alte
+     * Mitgliedschaft bzw. Gemeinschaft (die Datenbank lehnt dann ab).
+     */
+    private fun rueckfrageMitAltemStand(knopf: String, frage: String, erwartet: String) {
+        val q = MitgliederAttrappe()
+        val m = mitglied(q)
+        setze(dunkel = false) { MitgliedAnsicht(m, VerwaltungWege()) {} }
+        compose.onNodeWithText(knopf).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(frage).assertIsDisplayed()
+        q.neuerStand = true
+        runBlocking { m.laden() }
+        compose.waitForIdle()
+        val knoepfe = compose.onAllNodes(hasText(knopf))
+        knoepfe[knoepfe.fetchSemanticsNodes().size - 1].performClick()
+        compose.waitUntil { q.aufrufe.isNotEmpty() }
+        assertEquals(listOf(erwartet), q.aufrufe)
+    }
+
+    @Test
+    fun aufloesenMitDerGemeinschaftBeimOeffnen() =
+        rueckfrageMitAltemStand("Beitragsgemeinschaft auflösen", "Beitragsgemeinschaft auflösen?", "aufloesen bg-1")
+
+    @Test
+    fun schluesselZuruecknehmenMitDerMitgliedschaftBeimOeffnen() =
+        rueckfrageMitAltemStand("Schlüssel zurücknehmen", "Schlüssel zurücknehmen?", "schluessel ms-clara false ohneForderung=false")
+
+    @Test
+    fun abhakenMitDerMitgliedschaftBeimOeffnen() =
+        rueckfrageMitAltemStand("Abhaken", "Hinweis abhaken?", "pfand_erledigen ms-clara zurueckzahlen")
 
     @Test
     fun forderungOeffnetDasDetail() {
@@ -452,6 +501,40 @@ class MitgliederBildschirmfotoTest {
         assertEquals("bilden ms-clara ms-kai a-paar korrektur=true", q.aufrufe.last())
     }
 
+    /** Waehrend des Speicherns ist im Partnerblatt alles gesperrt. */
+    @Test
+    fun partnerblattSperrtBeimSpeichern() {
+        val q = MitgliederAttrappe(schlicht = true)
+        q.schreibenHalten = kotlinx.coroutines.CompletableDeferred()
+        val m = mitglied(q)
+        setze(dunkel = false) { Blatt { GemeinschaftBlatt(m, {}, {}) } }
+        partnerWaehlen()
+        compose.waitForIdle()
+        compose.onNodeWithText("Bilden").performClick()
+        compose.waitUntil { q.aufrufe.isNotEmpty() }
+        compose.onNodeWithText("Ändern").assertDoesNotExist()
+        compose.onNodeWithText("Paare").assertIsNotEnabled()
+        compose.onNodeWithText("Schon ab diesem Jahr").assertIsNotEnabled()
+        compose.onNodeWithText("Bilden").assertIsNotEnabled()
+    }
+
+    /** Ohne Treffer "Niemand gefunden."; ein Suchfehler verschwindet mit dem Leeren des Felds. */
+    @Test
+    fun partnersucheOhneTrefferUndLeeresFeld() {
+        val q = MitgliederAttrappe(schlicht = true)
+        val m = mitglied(q)
+        setze(dunkel = false) { Blatt { GemeinschaftBlatt(m, {}, {}) } }
+        compose.onNodeWithContentDescription("Partner suchen").performTextInput("Zzz")
+        compose.waitUntil(3_000) { compose.onAllNodes(hasText("Niemand gefunden.")).fetchSemanticsNodes().isNotEmpty() }
+        q.ladefehler = "Keine Verbindung."
+        compose.onNodeWithContentDescription("Partner suchen").performTextReplacement("Kai")
+        compose.waitUntil(3_000) { compose.onAllNodes(hasText("Keine Verbindung.")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Niemand gefunden.").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Partner suchen").performTextReplacement("")
+        compose.waitForIdle()
+        compose.onNodeWithText("Keine Verbindung.").assertDoesNotExist()
+    }
+
     private fun zuruecknehmen(dunkel: Boolean) {
         val m = ForderungModell(MitgliederAttrappe(), "f-2").geladen()
         setze(dunkel) { Blatt { ZuruecknehmenBlatt(m, {}, {}) } }
@@ -492,6 +575,21 @@ class MitgliederBildschirmfotoTest {
     }
 
     @Test fun staffelHell() = staffel(dunkel = false)
+
+    /** Alle Zeilen entfernt und dann gedreht: Die leere Staffel bleibt leer. */
+    @Test
+    fun leereStaffelUeberstehtDrehung() {
+        val m = BeitragsartenModell(MitgliederAttrappe(), uhr = { MitgliederAttrappe.JETZT }).geladen()
+        val wieder = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        wieder.setContent { TcmTheme(dunkel = false) { Blatt { StaffelBlatt(m, m.stand!!.first(), {}, {}) } } }
+        compose.onNodeWithText("Zeile entfernen").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Zeile entfernen").assertDoesNotExist()
+        wieder.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.onNodeWithText("Zeile entfernen").assertDoesNotExist()
+        compose.onNodeWithText("Speichern").assertIsEnabled()
+    }
 
     /** Zeile hinzufuegen und gleich wieder entfernen ist keine Aenderung: kein Schutz, kein Speichern. */
     @Test
@@ -558,6 +656,85 @@ class MitgliederBildschirmfotoTest {
         compose.waitForIdle()
         assertEquals(1, zu)
         assertEquals(listOf("anlegen satzung Satzung 2027 mitglieder"), q.aufrufe)
+    }
+
+    /**
+     * Die Antwort kommt genau zwischen Abbau und Wiederaufbau des Blatts (die
+     * Freigabe im onDispose, das nach dem des Blatts laeuft): Das
+     * wiederhergestellte Blatt holt sie trotzdem ab und schliesst.
+     */
+    @Test
+    fun antwortZwischenAbbauUndAufbau() {
+        val q = MitgliederAttrappe()
+        val halten = kotlinx.coroutines.CompletableDeferred<Unit>()
+        q.schreibenHalten = halten
+        val m = RechtstexteModell(q).geladen()
+        val g = m.stand!!.first { it.code == "satzung" }
+        var zu = 0
+        val wieder = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        wieder.setContent {
+            TcmTheme(dunkel = false) {
+                Blatt {
+                    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { halten.complete(Unit) } }
+                    FassungBlatt(m, g, FassungArt.NEU, {}, { zu++ })
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Titel").performTextReplacement("Satzung 2027")
+        compose.onNodeWithText("Veröffentlichen").performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(hasText("Veröffentlichen"))[1].performClick()
+        compose.waitUntil { q.aufrufe.isNotEmpty() }
+        wieder.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        assertEquals(1, zu)
+        assertEquals(listOf("anlegen satzung Satzung 2027 mitglieder"), q.aufrufe)
+    }
+
+    /** Dasselbe mit einer Ablehnung: Sie steht im Blatt, nicht verdeckt oben auf der Seite. */
+    @Test
+    fun ablehnungZwischenAbbauUndAufbau() {
+        val q = MitgliederAttrappe(schreibfehler = "Diesen Text hat inzwischen jemand anderes geändert.")
+        val halten = kotlinx.coroutines.CompletableDeferred<Unit>()
+        q.schreibenHalten = halten
+        val m = RechtstexteModell(q).geladen()
+        val g = m.stand!!.first { it.code == "datenschutz" }
+        val wieder = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        wieder.setContent {
+            TcmTheme(dunkel = false) {
+                Blatt {
+                    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { halten.complete(Unit) } }
+                    FassungBlatt(m, g, FassungArt.BEARBEITEN, {}, {})
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Titel").performTextReplacement("Datenschutz neu")
+        compose.onNodeWithText("Speichern").performClick()
+        compose.waitUntil { q.aufrufe.isNotEmpty() }
+        wieder.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.onNodeWithText("Diesen Text hat inzwischen jemand anderes geändert.").assertExists()
+        assertNull(m.meldung)
+    }
+
+    /** Schliesst das Blatt fuer immer (Seite verlassen), steht die Ablehnung oben auf der Seite. */
+    @Test
+    fun ablehnungNachVerlassenOben() {
+        val q = MitgliederAttrappe(schreibfehler = "Diesen Text hat inzwischen jemand anderes geändert.")
+        val halten = kotlinx.coroutines.CompletableDeferred<Unit>()
+        q.schreibenHalten = halten
+        val m = RechtstexteModell(q).geladen()
+        val g = m.stand!!.first { it.code == "datenschutz" }
+        var offen by mutableStateOf(true)
+        setze(dunkel = false) { if (offen) Blatt { FassungBlatt(m, g, FassungArt.BEARBEITEN, {}, {}) } }
+        compose.onNodeWithContentDescription("Titel").performTextReplacement("Datenschutz neu")
+        compose.onNodeWithText("Speichern").performClick()
+        compose.waitUntil { q.aufrufe.isNotEmpty() }
+        offen = false
+        compose.waitForIdle()
+        halten.complete(Unit)
+        compose.waitForIdle()
+        assertEquals("Diesen Text hat inzwischen jemand anderes geändert.", m.meldung?.text)
     }
 
     /** Dasselbe mit einer Ablehnung: Sie steht im wiederhergestellten Blatt. */

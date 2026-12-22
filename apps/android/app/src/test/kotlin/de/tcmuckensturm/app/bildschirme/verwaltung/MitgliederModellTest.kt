@@ -170,6 +170,25 @@ class MitgliederModellTest {
         assertEquals(listOf("otto"), m.personen?.map { it.id })
     }
 
+    /** Keine Rechte mehr (42501): Die Treffer bleiben nicht stehen; ein Verbindungsfehler laesst sie. */
+    @Test
+    fun ablehnungLeertDieTreffer() = runTest {
+        val q = MitgliederAttrappe()
+        val m = MitgliederSucheModell(q, backgroundScope, warten = 0)
+        m.erscheinen()
+        runCurrent()
+        q.ladefehler = "Keine Verbindung."
+        m.vonHand()
+        runCurrent()
+        assertEquals(3, m.personen?.size)
+        q.ladefehler = "Dafür fehlen dir die Rechte."
+        q.ladefehlerCode = "42501"
+        m.vonHand()
+        runCurrent()
+        assertNull(m.personen)
+        assertEquals("Dafür fehlen dir die Rechte.", m.fehler)
+    }
+
     // ---- Schluessel ---------------------------------------------------------------------
 
     @Test
@@ -204,10 +223,10 @@ class MitgliederModellTest {
         val m = mitglied(q)
         assertEquals(listOf(SchluesselAktion.ABHAKEN, SchluesselAktion.ZURUECKNEHMEN), m.schluessel?.aktionen)
         assertEquals("Schlüssel zurückfordern und Pfand zurückzahlen", m.schluessel?.hinweis)
-        m.zuruecknehmen()
+        m.zuruecknehmen("ms-clara")
         runCurrent()
         assertEquals("Schlüssel zurückgenommen.", m.meldung?.text)
-        m.abhaken(m.schluessel?.hinweisArt)
+        m.abhaken(m.schluessel?.hinweisArt, "ms-clara")
         runCurrent()
         assertEquals("Hinweis abgehakt.", m.meldung?.text)
         assertEquals(listOf("schluessel ms-clara false ohneForderung=false", "pfand_erledigen ms-clara zurueckzahlen"), q.aufrufe)
@@ -217,8 +236,8 @@ class MitgliederModellTest {
     fun zweiterTippWaehrendEinerAktionGehtVerloren() = runTest {
         val q = MitgliederAttrappe()
         val m = mitglied(q)
-        m.zuruecknehmen()
-        m.zuruecknehmen()
+        m.zuruecknehmen("ms-clara")
+        m.zuruecknehmen("ms-clara")
         runCurrent()
         assertEquals(1, q.aufrufe.size)
     }
@@ -274,19 +293,10 @@ class MitgliederModellTest {
     fun aufloesenNimmtDieGemeinschaftDerMitgliedschaft() = runTest {
         val q = MitgliederAttrappe()
         val m = mitglied(q)
-        m.aufloesen()
+        m.aufloesen("bg-1")
         runCurrent()
         assertEquals(listOf("aufloesen bg-1"), q.aufrufe)
         assertEquals("Beitragsgemeinschaft aufgelöst.", m.meldung?.text)
-    }
-
-    @Test
-    fun aufloesenOhneGemeinschaftTutNichts() = runTest {
-        val q = MitgliederAttrappe(schlicht = true)
-        val m = mitglied(q)
-        m.aufloesen()
-        runCurrent()
-        assertEquals(emptyList<String>(), q.aufrufe)
     }
 
     // ---- Mandat -------------------------------------------------------------------------

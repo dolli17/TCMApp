@@ -104,7 +104,8 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
     val laeuft = m.blattLaeuft
     // Die Eingaben ueberstehen eine Drehung; Treffer und Arten laedt das Blatt neu.
     var suche by rememberSaveable { mutableStateOf("") }
-    var treffer by remember { mutableStateOf<List<PersonZeile>>(emptyList()) }
+    // null: noch keine Antwort auf die Suche.
+    var treffer by remember { mutableStateOf<List<PersonZeile>?>(null) }
     var suchFehler by remember { mutableStateOf<String?>(null) }
     var partner by rememberSaveable(stateSaver = PartnerSpeicher) { mutableStateOf<PersonZeile?>(null) }
     var arten by remember { mutableStateOf<List<Beitragsart>?>(null) }
@@ -129,7 +130,8 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
     // Verzoegert; eine neue Eingabe bricht die alte Suche ab, also gewinnt die neueste.
     LaunchedEffect(suche, partner) {
         if (partner != null || suche.isBlank()) {
-            treffer = emptyList()
+            treffer = null
+            suchFehler = null
             return@LaunchedEffect
         }
         delay(300)
@@ -139,7 +141,7 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
             throw e
         } catch (e: Exception) {
             suchFehler = Meldung.aus(e).text
-            emptyList()
+            null
         }
     }
 
@@ -159,18 +161,21 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
     ) {
         BlattKicker(m.stand?.akte?.person?.name ?: "")
         fehler?.let { BlattFehler(it) }
-        AbschnittTitel("Partner", verweis = if (partner != null) "Ändern" else null, verweisName = "Partner ändern") {
+        // Waehrend des Speicherns ist alles gesperrt.
+        AbschnittTitel("Partner", verweis = if (partner != null && !laeuft) "Ändern" else null, verweisName = "Partner ändern") {
             partner = null
         }
         val p = partner
         if (p != null) {
             Karte { KartenZeile(p.name, unterzeile = p.nummer?.let { "Nr. $it" }) }
         } else {
-            SuchFeld("Name oder E-Mail", suche, { suche = it }, bedienName = "Partner suchen")
+            SuchFeld("Name oder E-Mail", suche, { suche = it }, bedienName = "Partner suchen", gesperrt = laeuft)
             suchFehler?.let { BlattFehler(it) }
-            if (treffer.isNotEmpty()) {
+            val liste = treffer.orEmpty()
+            if (treffer?.isEmpty() == true && suchFehler == null) BlattNotiz("Niemand gefunden.")
+            if (liste.isNotEmpty()) {
                 Karte {
-                    treffer.take(8).forEachIndexed { i, t ->
+                    liste.take(8).forEachIndexed { i, t ->
                         if (i > 0) Trennlinie(14.dp)
                         KartenZeile(t.name, unterzeile = t.nummer?.let { "Nr. $it" }, aktionLabel = "Als Partner wählen") {
                             partner = t
@@ -185,11 +190,11 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
         when {
             artenFehler != null -> {
                 BlattFehler(artenFehler ?: "")
-                Row(Modifier.fillMaxWidth()) { Verweis("Noch einmal") { artenVersuch++ } }
+                Row(Modifier.fillMaxWidth()) { Verweis("Noch einmal", gesperrt = laeuft) { artenVersuch++ } }
             }
             a == null -> BlattNotiz("Lädt …")
             a.isEmpty() -> BlattNotiz("Es gibt keine aktive Beitragsart für Paare.")
-            else -> WahlKapseln(a.map { it.id to (it.name ?: "") }, art, { art = it })
+            else -> WahlKapseln(a.map { it.id to (it.name ?: "") }, art, { art = it }, gesperrt = laeuft)
         }
         Karte(Modifier.padding(top = 6.dp)) {
             SchalterZeile("Schon ab diesem Jahr", korrektur, { korrektur = it }, erste = true, laeuft = laeuft)

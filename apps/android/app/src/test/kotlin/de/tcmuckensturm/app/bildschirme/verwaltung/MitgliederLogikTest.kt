@@ -99,6 +99,13 @@ class MitgliederLogikTest {
         assertEquals("100,00\u00a0€ im Jahr 2027", L.beitragText(naechstes))
     }
 
+    /** Ohne Preis fuer das Jahr kein "0,00 €": der Betrag faellt weg wie im Web (BeitragsartenKarte). */
+    @Test
+    fun beitragTextOhnePreis() {
+        assertNull(L.beitragText(Beitragszuordnung("1", jahr = 2027, gueltigAb = "2027-01-01")))
+        assertEquals("50 % im Eintrittsjahr", L.beitragText(Beitragszuordnung("1", jahr = 2026, gueltigAb = "2026-07-01", anteilProzent = 50)))
+    }
+
     @Test
     fun gemeinschaftSatzJeNachSchalter() {
         assertEquals(

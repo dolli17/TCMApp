@@ -48,6 +48,9 @@ class MitgliederAttrappe(
     /** Haengt an die ruecknehmbare Zahlung an: so sieht ein Neuladen eine andere Buchung. */
     var zahlungsNachtrag = ""
 
+    /** Nach dem naechsten Laden: andere Mitgliedschaft und Gemeinschaft (jemand hat inzwischen etwas geaendert). */
+    var neuerStand = false
+
     /** Der Code zu `ladefehler`, etwa 42501. */
     var ladefehlerCode: String? = null
     var ladeZaehler = 0
@@ -105,9 +108,9 @@ class MitgliederAttrappe(
                 AkteMitgliedschaft(id = "ms-clara", nummer = "1042", beginn = "2020-01-01", spielrecht = "aktiv")
             } else {
                 AkteMitgliedschaft(
-                    id = "ms-clara", nummer = "1042", beginn = "2020-01-01", spielrecht = "aktiv",
+                    id = if (neuerStand) "ms-clara-2" else "ms-clara", nummer = "1042", beginn = "2020-01-01", spielrecht = "aktiv",
                     schluessel = true, pfandRueckgabeAm = "2026-12-20", pfandStand = "bezahlt",
-                    beitragsgemeinschaftId = "bg-1", partner = AktePartner("kai", "ms-kai", "Kai Beispiel"),
+                    beitragsgemeinschaftId = if (neuerStand) "bg-2" else "bg-1", partner = AktePartner("kai", "ms-kai", "Kai Beispiel"),
                 )
             },
             if (frueher) {

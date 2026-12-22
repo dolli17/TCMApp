@@ -92,6 +92,7 @@ import de.tcmuckensturm.app.daten.VerwaltungsStand
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Radius
 import de.tcmuckensturm.kern.Zeit
+import java.util.UUID
 import kotlinx.coroutines.launch
 
 /** Das Blatt als Bottom Sheet, ganz aufgezogen; die Zurueck-Geste schliesst es. */
@@ -202,25 +203,27 @@ internal fun FormBlatt(
 }
 
 /**
- * Speichern aus einem Blatt (SeitenModell.blattSpeichern): `fertig` bekommt
- * nur dieses Blatt, solange es zu sehen ist. Schliesst es inzwischen, trifft
- * die spaete Antwort weder ein anders geoeffnetes Blatt noch geht sie verloren.
+ * Speichern aus einem Blatt (SeitenModell.blattSpeichern): Die Kennung
+ * uebersteht eine Drehung, so holt genau dieses Blatt die Antwort ab, auch
+ * wiederhergestellt. Ein anders geoeffnetes Blatt trifft sie nicht; kommt das
+ * Blatt nicht wieder, steht eine Ablehnung oben auf der Seite.
  */
 @Composable
 internal fun rememberBlattSpeichern(m: SeitenModell<*>, fertig: (fehler: String?) -> Unit): (aufruf: suspend () -> String?) -> Unit {
-    DisposableEffect(m) {
-        m.blaetter++
-        onDispose { m.blaetter-- }
+    val kennung = rememberSaveable { UUID.randomUUID().toString() }
+    DisposableEffect(m, kennung) {
+        m.blattZeigt(kennung)
+        onDispose { m.blattWeg(kennung) }
     }
     val nachher by rememberUpdatedState(fertig)
-    val antwort = m.blattAntwort
+    val antwort = m.blattAntwort?.takeIf { it.blatt == kennung }
     LaunchedEffect(antwort) {
         if (antwort != null) {
             m.blattAntwortAbgeholt(antwort)
             nachher(antwort.fehler)
         }
     }
-    return remember(m) { { aufruf -> m.blattSpeichern(aufruf) } }
+    return remember(m, kennung) { { aufruf -> m.blattSpeichern(kennung, aufruf) } }
 }
 
 /** Fehler der Datenbank als rote Flaeche im Formular. */

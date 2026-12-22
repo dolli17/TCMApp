@@ -173,7 +173,7 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
         val finanzen = async { Akte.personFinanzenLesen(rpc.json("person_finanzen", buildJsonObject { put("p_person", personId) })) }
         val forderungen = async {
             Akte.forderungenLesen(
-                rpc.json("forderungen_uebersicht", buildJsonObject { putJsonObject("p_filter") { put("person_id", personId) } }),
+                rpc.json("forderungen_uebersicht", buildJsonObject { putJsonObject("p_filter") { put("person_id", personId); put("grenze", 200) } }),
             )
         }
         val a = akte.await()

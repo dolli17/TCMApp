@@ -50,12 +50,14 @@ import de.tcmuckensturm.kern.VerwaltetesMandat
 enum class MitgliedBlatt { SCHLUESSEL, GEMEINSCHAFT }
 
 /** Was nach einer Rueckfrage geschieht. */
+/** Eine Rueckfrage merkt sich beim Oeffnen, woran sie handelt: Laedt die Seite inzwischen neu, gilt trotzdem das. */
 private sealed interface MitgliedFrage {
-    data object Zuruecknehmen : MitgliedFrage
+    data class Zuruecknehmen(val mitgliedschaftId: String, val folge: String?) : MitgliedFrage
 
-    data class Abhaken(val hinweis: String, val art: String?, val mitgliedschaftId: String? = null) : MitgliedFrage
+    /** `vor`: bei einer frueheren Mitgliedschaft "Mitgliedschaft bis …". */
+    data class Abhaken(val hinweis: String, val art: String?, val mitgliedschaftId: String, val vor: String? = null) : MitgliedFrage
 
-    data object Aufloesen : MitgliedFrage
+    data class Aufloesen(val gemeinschaftId: String) : MitgliedFrage
 
     data class Entsperren(val mandatId: String) : MitgliedFrage
 }
@@ -97,31 +99,28 @@ fun MitgliedAnsicht(m: MitgliedModell, wege: VerwaltungWege, glocke: @Composable
     frage?.let { q ->
         val zu = { frage = null }
         when (q) {
-            MitgliedFrage.Zuruecknehmen -> Rueckfrage(
+            is MitgliedFrage.Zuruecknehmen -> Rueckfrage(
                 titel = "Schlüssel zurücknehmen?",
-                nachricht = m.schluessel?.folge,
+                nachricht = q.folge,
                 aktion = "Schlüssel zurücknehmen",
                 gefahr = false,
                 abbrechen = zu,
-                bestaetigen = { zu(); m.zuruecknehmen() },
+                bestaetigen = { zu(); m.zuruecknehmen(q.mitgliedschaftId) },
             )
             is MitgliedFrage.Abhaken -> Rueckfrage(
                 titel = "Hinweis abhaken?",
-                nachricht = MitgliederLogik.abhakenText(q.hinweis),
+                nachricht = MitgliederLogik.abhakenText(q.hinweis, q.vor),
                 aktion = "Abhaken",
                 gefahr = false,
                 abbrechen = zu,
-                bestaetigen = {
-                    zu()
-                    if (q.mitgliedschaftId != null) m.abhaken(q.art, q.mitgliedschaftId) else m.abhaken(q.art)
-                },
+                bestaetigen = { zu(); m.abhaken(q.art, q.mitgliedschaftId) },
             )
-            MitgliedFrage.Aufloesen -> Rueckfrage(
+            is MitgliedFrage.Aufloesen -> Rueckfrage(
                 titel = "Beitragsgemeinschaft auflösen?",
                 nachricht = MitgliederLogik.AUFLOESEN_TEXT,
                 aktion = "Beitragsgemeinschaft auflösen",
                 abbrechen = zu,
-                bestaetigen = { zu(); m.aufloesen() },
+                bestaetigen = { zu(); m.aufloesen(q.gemeinschaftId) },
             )
             is MitgliedFrage.Entsperren -> Rueckfrage(
                 titel = "Sperre aufheben?",
@@ -158,7 +157,8 @@ private fun ColumnScope.Schluessel(m: MitgliedModell, oeffnen: (MitgliedBlatt) -
     val f = TcmTheme.farben
     Abschnitt("Schlüssel")
     val stand = m.schluessel
-    if (stand == null) {
+    val ms = m.mitgliedschaft
+    if (stand == null || ms == null) {
         LeerKarte(Symbol.person, "Keine Mitgliedschaft")
         return
     }
@@ -169,22 +169,27 @@ private fun ColumnScope.Schluessel(m: MitgliedModell, oeffnen: (MitgliedBlatt) -
             Knoepfe {
                 for (a in stand.aktionen) {
                     when (a) {
-                        SchluesselAktion.ABHAKEN -> KartenKnopf("Abhaken", gesperrt = m.arbeitet) { fragen(MitgliedFrage.Abhaken(stand.hinweis ?: "", stand.hinweisArt)) }
+                        SchluesselAktion.ABHAKEN -> KartenKnopf("Abhaken", gesperrt = m.arbeitet) { fragen(MitgliedFrage.Abhaken(stand.hinweis ?: "", stand.hinweisArt, ms.id)) }
                         SchluesselAktion.AUSGEBEN -> KartenKnopf("Schlüssel ausgeben", gesperrt = m.arbeitet) { oeffnen(MitgliedBlatt.SCHLUESSEL) }
-                        SchluesselAktion.ZURUECKNEHMEN -> KartenKnopf("Schlüssel zurücknehmen", gesperrt = m.arbeitet) { fragen(MitgliedFrage.Zuruecknehmen) }
+                        SchluesselAktion.ZURUECKNEHMEN -> KartenKnopf("Schlüssel zurücknehmen", gesperrt = m.arbeitet) { fragen(MitgliedFrage.Zuruecknehmen(ms.id, stand.folge)) }
                     }
                 }
             }
         }
     }
     // Eine fruehere Mitgliedschaft mit offenem Hinweis (etwa nach Austritt und Wiedereintritt).
-    for ((ms, s) in m.fruehereMitHinweis) {
-        Abschnitt("Schlüssel, Mitgliedschaft bis ${MitgliederLogik.datum(ms.ende)}")
+    for ((alt, s) in m.fruehereMitHinweis) {
+        val bis = MitgliederLogik.bisText(alt)
+        Abschnitt("Schlüssel, $bis")
         Karte {
             KartenText(s.text)
             s.hinweis?.let { h ->
                 KartenText(h, farbe = f.ink2)
-                Knoepfe { KartenKnopf("Abhaken", gesperrt = m.arbeitet) { fragen(MitgliedFrage.Abhaken(h, s.hinweisArt, ms.id)) } }
+                Knoepfe {
+                    KartenKnopf("Abhaken", gesperrt = m.arbeitet, bedienName = "Hinweis zur $bis abhaken") {
+                        fragen(MitgliedFrage.Abhaken(h, s.hinweisArt, alt.id, vor = bis))
+                    }
+                }
             }
         }
     }
@@ -208,7 +213,7 @@ private fun ColumnScope.Beitrag(m: MitgliedModell, s: MitgliedStand, oeffnen: (M
         when {
             partner != null -> {
                 KartenText("Beitragsgemeinschaft mit ${partner.name}")
-                Knoepfe { KartenKnopf("Beitragsgemeinschaft auflösen", KnopfArt.ROT, gesperrt = m.arbeitet) { fragen(MitgliedFrage.Aufloesen) } }
+                Knoepfe { KartenKnopf("Beitragsgemeinschaft auflösen", KnopfArt.ROT, gesperrt = m.arbeitet) { ms.beitragsgemeinschaftId?.let { fragen(MitgliedFrage.Aufloesen(it)) } } }
             }
             ms.beitragsgemeinschaftId == null && !MitgliederLogik.beendet(ms, m.heute) -> {
                 KartenText("Keine Beitragsgemeinschaft", farbe = TcmTheme.farben.ink2)

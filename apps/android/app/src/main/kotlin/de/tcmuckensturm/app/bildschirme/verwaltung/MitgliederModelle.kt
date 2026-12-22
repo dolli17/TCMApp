@@ -37,8 +37,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Antwort auf ein Speichern aus einem Blatt: `fehler` null heisst, es hat geklappt. */
-class BlattAntwort(val fehler: String?)
+/**
+ * Antwort auf ein Speichern aus dem Blatt mit der Kennung `blatt`: `fehler`
+ * null heisst, es hat geklappt. `oben` ist die Meldung, die ersatzweise oben
+ * auf der Seite steht, weil das Blatt bei der Antwort nicht zu sehen war.
+ */
+class BlattAntwort(val blatt: String, val fehler: String?, val oben: Hinweis?)
 
 /**
  * Eine Seite, die etwas laedt und nach jedem Schreiben neu laedt.
@@ -95,21 +99,32 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
     var blattLaeuft by mutableStateOf(false)
         private set
 
-    /** Die Antwort auf das letzte Speichern, bis das Blatt sie abholt. */
+    /** Die Antwort auf das letzte Speichern, bis das Blatt mit ihrer Kennung sie abholt. */
     var blattAntwort by mutableStateOf<BlattAntwort?>(null)
         private set
 
-    /** Wie viele Blaetter dieses Modells gerade zu sehen sind (rememberBlattSpeichern). */
-    internal var blaetter = 0
+    /** Die Kennungen der Blaetter, die gerade zu sehen sind (rememberBlattSpeichern). */
+    private val sichtbar = mutableSetOf<String>()
+
+    internal fun blattZeigt(blatt: String) {
+        sichtbar += blatt
+    }
+
+    internal fun blattWeg(blatt: String) {
+        sichtbar -= blatt
+    }
 
     /**
      * Das Speichern eines Blatts, im Modell statt im Blatt: Es uebersteht eine
-     * Drehung oder das Verlassen der Seite, und ein wiederhergestelltes Blatt
-     * sieht `blattLaeuft` und holt die Antwort ab. Ist bei der Antwort kein
-     * Blatt mehr da, steht eine Ablehnung oben auf der Seite, statt verloren zu
-     * gehen; ein Erfolg steht dort ohnehin (schreibe).
+     * Drehung, und das wiederhergestellte Blatt (gleiche Kennung, per
+     * rememberSaveable) sieht `blattLaeuft` und holt die Antwort ab - auch wenn
+     * sie genau zwischen Abbau und Wiederaufbau kam. Ist das Blatt bei der
+     * Antwort nicht zu sehen, steht eine Ablehnung zusaetzlich oben auf der
+     * Seite: Kommt das Blatt nicht wieder (Seite verlassen), geht sie so nicht
+     * verloren; kommt es wieder, nimmt es sie von dort zu sich. Ein Erfolg
+     * steht ohnehin oben (schreibe).
      */
-    fun blattSpeichern(aufruf: suspend () -> String?) {
+    fun blattSpeichern(blatt: String, aufruf: suspend () -> String?) {
         if (blattLaeuft) return
         blattLaeuft = true
         scope.launch {
@@ -118,12 +133,14 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
             } finally {
                 blattLaeuft = false
             }
-            if (blaetter > 0) blattAntwort = BlattAntwort(f) else if (f != null) meldung = Hinweis(false, f)
+            val oben = if (f != null && blatt !in sichtbar) Hinweis(false, f).also { meldung = it } else null
+            blattAntwort = BlattAntwort(blatt, f, oben)
         }
     }
 
     fun blattAntwortAbgeholt(a: BlattAntwort) {
         if (blattAntwort === a) blattAntwort = null
+        if (a.oben != null && meldung === a.oben) meldung = null
     }
 
     /** Beim Erscheinen der Seite: das erste Mal mit Ladekreis, danach still. */
@@ -241,7 +258,12 @@ class MitgliederSucheModell(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (nr == nummer) fehler = Meldung.aus(e).text
+                if (nr == nummer) {
+                    val m = Meldung.aus(e)
+                    fehler = m.text
+                    // Abgelehnt (keine Rechte mehr): auch die Treffer bleiben nicht stehen.
+                    if (m.code == "42501") personen = null
+                }
             }
             if (nr == nummer) sucht = false
         }
@@ -281,10 +303,12 @@ class MitgliedModell(
     suspend fun ausgeben(ohneForderung: Boolean): String? =
         schreibe("Schlüssel ausgegeben.") { quelle.schluesselSetzen(mid(), schluessel = true, ohneForderung = ohneForderung) }
 
-    fun zuruecknehmen() = aktion("Schlüssel zurückgenommen.") { quelle.schluesselSetzen(mid(), schluessel = false, ohneForderung = false) }
+    /** Die Rueckfragen geben die Mitgliedschaft beim Oeffnen mit, nicht die nach einem Neuladen. */
+    fun zuruecknehmen(mitgliedschaftId: String) =
+        aktion("Schlüssel zurückgenommen.") { quelle.schluesselSetzen(mitgliedschaftId, schluessel = false, ohneForderung = false) }
 
-    /** Den gezeigten Hinweis abhaken (`art` ist hinweisArt aus schluesselStand); ohne Angabe die juengste Mitgliedschaft. */
-    fun abhaken(art: String?, mitgliedschaftId: String = mid()) =
+    /** Den gezeigten Hinweis abhaken (`art` ist hinweisArt aus schluesselStand). */
+    fun abhaken(art: String?, mitgliedschaftId: String) =
         aktion("Hinweis abgehakt.") { quelle.pfandErledigen(mitgliedschaftId, art) }
 
     /** Die Partnerwahl: nur Mitglieder, ohne die Person selbst. */
@@ -312,10 +336,8 @@ class MitgliedModell(
         return f
     }
 
-    fun aufloesen() {
-        val id = mitgliedschaft?.beitragsgemeinschaftId ?: return
-        aktion("Beitragsgemeinschaft aufgelöst.") { quelle.gemeinschaftAufloesen(id) }
-    }
+    /** Die Gemeinschaft, die beim Oeffnen der Rueckfrage dastand. */
+    fun aufloesen(gemeinschaftId: String) = aktion("Beitragsgemeinschaft aufgelöst.") { quelle.gemeinschaftAufloesen(gemeinschaftId) }
 
     fun entsperren(mandatId: String) = aktion("Sperre aufgehoben.") { quelle.mandatEntsperren(mandatId) }
 }

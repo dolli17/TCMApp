@@ -62,7 +62,7 @@ class MitgliederdatenServerTest : ServerTest() {
         assertEquals(50, s.zuordnungen.single().anteilProzent)
         assertEquals(listOf(j("""{"p_person_id":"p1"}""")), parameter("person_akte"))
         assertEquals(listOf(j("""{"p_person":"p1"}""")), parameter("person_finanzen"))
-        assertEquals(listOf(j("""{"p_filter":{"person_id":"p1"}}""")), parameter("forderungen_uebersicht"))
+        assertEquals(listOf(j("""{"p_filter":{"person_id":"p1","grenze":200}}""")), parameter("forderungen_uebersicht"))
         // Die juengste Mitgliedschaft, mitgliedschaften[0].
         assertEquals(listOf(j("""{"p_mitgliedschaft_id":"m1"}""")), parameter("beitragszuordnungen"))
     }

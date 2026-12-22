@@ -544,7 +544,7 @@ fun <W> WahlFelder(
 /** Auswahl als runde Kapseln (Kategorie, Art): gewaehlt hellblau mit blauem Rand. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun <W> WahlKapseln(optionen: List<Pair<W, String>>, auswahl: W?, waehlen: (W) -> Unit, modifier: Modifier = Modifier) {
+fun <W> WahlKapseln(optionen: List<Pair<W, String>>, auswahl: W?, waehlen: (W) -> Unit, modifier: Modifier = Modifier, gesperrt: Boolean = false) {
     val f = TcmTheme.farben
     FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((wert, text) in optionen) {
@@ -555,12 +555,12 @@ fun <W> WahlKapseln(optionen: List<Pair<W, String>>, auswahl: W?, waehlen: (W) -
                     .clip(Kapsel)
                     .background(if (an) f.blueSoft else f.surf)
                     .border(if (an) 2.dp else 1.dp, if (an) f.blue else f.line2, Kapsel)
-                    .clickable(role = Role.RadioButton) { waehlen(wert) }
+                    .clickable(enabled = !gesperrt, role = Role.RadioButton) { waehlen(wert) }
                     .semantics { selected = an }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(text, style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = if (an) f.blueInk else f.ink)
+                Text(text, style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = if (gesperrt) f.muted else if (an) f.blueInk else f.ink)
             }
         }
     }

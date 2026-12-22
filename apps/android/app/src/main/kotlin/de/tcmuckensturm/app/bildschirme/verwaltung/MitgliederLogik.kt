@@ -83,6 +83,9 @@ object MitgliederLogik {
     }
 
     /** Die Rueckfrage vor dem Abhaken, auf der Seite wie in der Liste "Zu erledigen". */
+    /** "Mitgliedschaft bis 31.12.2018": Kopf und Rueckfrage einer frueheren Mitgliedschaft (SchluesselKarte im Web). */
+    fun bisText(ms: AkteMitgliedschaft): String = "Mitgliedschaft bis ${datum(ms.ende)}"
+
     /** In "Zu erledigen" mit der Person davor, wie PfandAbhakenFrage im Web. */
     fun abhakenText(hinweis: String, name: String? = null): String =
         "${name?.let { "$it, " } ?: ""}$hinweis: Bitte erst abhaken, wenn das erledigt ist."
@@ -105,11 +108,14 @@ object MitgliederLogik {
         zuordnungen.lastOrNull { z -> (z.gueltigAb ?: "") <= heute && z.gueltigBis.let { it == null || it >= heute } }
             ?: zuordnungen.lastOrNull()
 
-    /** "Einzel · 120,00 € im Jahr 2026" bzw. mit Anteil "60,00 € im Jahr 2026 (50 %)". */
-    fun beitragText(z: Beitragszuordnung): String {
-        val betrag = Geld.formatCents(z.betragCent ?: z.preisCent ?: 0)
-        val anteil = z.anteilProzent?.takeIf { it in 0..99 }?.let { " ($it %)" } ?: ""
-        return "$betrag im Jahr ${z.jahr ?: ""}$anteil".trim()
+    /**
+     * "120,00 € im Jahr 2026" bzw. mit Anteil "60,00 € im Jahr 2026 (50 %)".
+     * Ohne Preis faellt der Betrag weg wie im Web: nur noch der Anteil oder nichts.
+     */
+    fun beitragText(z: Beitragszuordnung): String? {
+        val anteil = z.anteilProzent?.takeIf { it in 0..99 }
+        val cent = z.betragCent ?: z.preisCent ?: return anteil?.let { "$it % im Eintrittsjahr" }
+        return "${Geld.formatCents(cent)} im Jahr ${z.jahr ?: ""}${anteil?.let { " ($it %)" } ?: ""}".trim()
     }
 
     /** Fuer die Beitragsgemeinschaft nur aktive Arten fuer Paare. */

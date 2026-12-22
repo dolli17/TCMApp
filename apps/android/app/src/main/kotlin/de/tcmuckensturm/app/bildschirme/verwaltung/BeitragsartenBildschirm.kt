@@ -19,7 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -73,10 +73,16 @@ fun BeitragsartenAnsicht(m: BeitragsartenModell, wege: VerwaltungWege, glocke: @
     }
 }
 
-/** Die Zeilen der Staffel als Texte "von;bis;anteil", damit sie eine Drehung ueberstehen. */
-private val StaffelSpeicher = listSaver<List<StaffelEingabe>, String>(
-    save = { l -> l.map { "${it.von};${it.bis};${it.anteil}" } },
-    restore = { l -> l.map { z -> z.split(";", limit = 3).let { StaffelEingabe(it[0].toInt(), it[1].toInt(), it.getOrElse(2) { "" }) } } },
+/**
+ * Die Zeilen der Staffel als ein Text "von;bis;anteil|…", damit sie eine
+ * Drehung ueberstehen - auch leer (listSaver speicherte eine leere Liste gar
+ * nicht, danach standen die alten Zeilen wieder da).
+ */
+private val StaffelSpeicher = Saver<List<StaffelEingabe>, String>(
+    save = { l -> l.joinToString("|") { "${it.von};${it.bis};${it.anteil.replace("|", "")}" } },
+    restore = { t ->
+        if (t.isEmpty()) emptyList() else t.split("|").map { z -> z.split(";", limit = 3).let { StaffelEingabe(it[0].toInt(), it[1].toInt(), it.getOrElse(2) { "" }) } }
+    },
 )
 
 @Composable
