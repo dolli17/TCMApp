@@ -1,5 +1,5 @@
 import { Rechtsseite } from "@/components/Rechtsseite";
-import { ladeRechtstext, RechtstextSeite } from "@/components/Rechtstext";
+import { fassung, ladeRechtstext, RechtstextSeite } from "@/components/Rechtstext";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +15,8 @@ export const metadata = {
  * und wird aus dem Konto-Tab der App verlinkt. Es gilt die aktive Fassung
  * aus rechtstexte, wie bei Satzung und Beitragsordnung (TCM-134): Ihr stimmen
  * Personen im Onboarding zu. Der Entwurf hier im Code steht nur da, solange
- * der Vorstand unter Einstellungen › Rechtstexte noch keine angelegt hat;
- * dann bleibt die Adresse trotzdem erreichbar.
+ * der Vorstand unter Einstellungen › Rechtstexte noch keine angelegt hat oder
+ * dort nur der Platzhalter der Testdaten liegt (supabase/seed.sql).
  *
  * Die Stellen in [[doppelten Klammern]] muss der Vorstand ausfüllen; der Text
  * ist ein Entwurf des Entwicklers und keine Rechtsberatung. Was hier steht,
@@ -26,13 +26,13 @@ export const metadata = {
 export default async function DatenschutzSeite() {
   const unterzeile = "Was die Vereins-App über dich speichert – und was nicht.";
   const text = await ladeRechtstext("datenschutz");
-  if (text) return <RechtstextSeite code="datenschutz" unterzeile={unterzeile} text={text} />;
+  if (text && !text.text_md.includes("[[Platzhalter:")) return <RechtstextSeite code="datenschutz" unterzeile={unterzeile} text={text} />;
   return (
     <Rechtsseite
       pfad="/datenschutz"
       titel="Datenschutz."
       unterzeile={unterzeile}
-      fassung="Entwurf"
+      fassung={text ? fassung(text) : "Entwurf"}
     >
       <p>
         Diese Erklärung gilt für die Web-App und die iOS-/Android-App des
