@@ -32,6 +32,17 @@ test.describe("Getränke-Korb", () => {
     const mobil = page.getByRole("region", { name: "Gewählte Getränke" });
     await expect(mobil).toContainText("3 Getränke · 2 Sorten");
     await expect(mobil).toContainText("Noch nicht eingetragen");
+    const eintragen = mobil.getByRole("button", { name: "Eintragen" });
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(eintragen).toBeInViewport({ ratio: 1 });
+      const zeilen = await eintragen.locator(".knopf-label").evaluate((text) => {
+        const bereich = document.createRange();
+        bereich.selectNodeContents(text);
+        return bereich.getClientRects().length;
+      });
+      expect(zeilen, `„Eintragen“ bleibt bei ${width} px in einer Zeile`).toBe(1);
+    }
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.getByRole("button", { name: /eins weniger/ }).nth(1).click();
 

@@ -385,9 +385,8 @@ export function Getraenkekarte({
       {stueck > 0 && (
         <div className="eintragen-leiste nur-einspaltig" role="region" aria-label="Gewählte Getränke">
           <div aria-live="polite" aria-atomic="true">
-            <b>
-              {auswahl} · {formatCents(betrag)}
-            </b>
+            <b className="tnum">{formatCents(betrag)}</b>
+            <small className="offen">{auswahl}</small>
             <small className="offen">Noch nicht eingetragen</small>
           </div>
           <button type="button" className="knopf haupt" onClick={eintragen} disabled={laeuft}>

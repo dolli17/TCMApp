@@ -6,7 +6,6 @@ import { CHARGE_KIND_LABEL, chargeKindsText, formatCents, isoDateLabel, type For
 import {
   einzugVorbereiten, einzugVorschau,
 } from "@/app/admin/finanzen/einzuege/aktionen";
-import { ArtMarke } from "@/components/ArtMarke";
 import { Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
@@ -59,7 +58,6 @@ export function EinzugVorbereiten({
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [frage, setFrage] = useState(false);
   const [sendet, starteSenden] = useTransition();
-
 
   const auswahl = useMemo(() => arten.filter((a) => gewaehlt.has(a.art)).map((a) => a.art), [arten, gewaehlt]);
   // Alle Arten gewählt: ohne Einschränkung, dann zieht der Einzug auch eine
@@ -144,10 +142,7 @@ export function EinzugVorbereiten({
                 <label key={a.art} className={`einzug-gruppe${an ? " an" : ""}`}>
                   <input type="checkbox" checked={an} onChange={() => umschalten(a.art)} />
                   <span className="text">
-                    <span className="zeile">
-                      <ArtMarke art={a.art} />
-                      <b>{CHARGE_KIND_LABEL[a.art]}</b>
-                    </span>
+                    <b>{CHARGE_KIND_LABEL[a.art]}</b>
                     <small>
                       {a.anzahl} {a.anzahl === 1 ? "Forderung" : "Forderungen"} · {a.personen}{" "}
                       {a.personen === 1 ? "Person" : "Personen"}

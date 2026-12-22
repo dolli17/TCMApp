@@ -161,7 +161,7 @@ export function KioskOberflaeche({
   const { lines: positionen, count: anzahl, totalCents: summe } = basketSummary(artikel, korb);
   const uebernommen = anzahl > 0 && gewaehlt && korbPerson && korbPerson !== gewaehlt.id;
   const uebernahme = uebernommen && (
-    <small className="uebernommen" role="status">Auswahl übernommen · {anzahl} Artikel · {formatCents(summe)}</small>
+    <small className="uebernommen" role="status">Auswahl übernommen · {anzahl}&nbsp;Artikel · {formatCents(summe)}</small>
   );
 
   function bestaetigungAus() {

@@ -594,6 +594,7 @@ body .neu .plan-segmente a[aria-current="page"] {
 }
 .verein.neu .getraenke-liste .titel { overflow-wrap: anywhere; }
 .verein.neu .getraenke-liste .titel .eintrag-fehlt { color: var(--red-ink); font-weight: 600; }
+.verein.neu .eintragen-leiste .knopf { flex: none; }
 .verein.neu .eintragen-leiste .knopf:not(:disabled) { animation: none; }
 .verein.neu .eintragen-leiste small.offen { text-transform: none; font-size: var(--font-size-rolle-nebentext-klein); letter-spacing: normal; color: var(--ink-2); }
 @media (width < 768px) {
@@ -601,10 +602,9 @@ body .neu .plan-segmente a[aria-current="page"] {
     min-height: auto; padding: var(--space-s) var(--space-s) var(--space-s) var(--space-m);
     gap: var(--space-s); border-radius: var(--radius-feld);
   }
-  .verein.neu .eintragen-leiste b { font-size: var(--font-size-rolle-nebentext); }
   .verein.neu .eintragen-leiste .knopf {
-    min-height: var(--size-zeile); padding-inline: var(--space-m); max-width: 50%;
-    white-space: normal; overflow-wrap: anywhere; height: auto;
+    min-height: var(--size-zeile); padding-inline: var(--space-m);
+    white-space: nowrap; height: auto;
   }
 }
 
