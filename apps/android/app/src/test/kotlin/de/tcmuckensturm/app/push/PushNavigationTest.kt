@@ -20,6 +20,7 @@ import de.tcmuckensturm.app.navigation.HauptTabsInhalt
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.start.Testsitzung
 import de.tcmuckensturm.app.start.bis
+import de.tcmuckensturm.app.start.bisText
 import de.tcmuckensturm.app.theme.TcmTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -80,12 +81,18 @@ class PushNavigationTest {
 
     @Test
     fun veranstaltung() {
-        zeige()
         val id = "0b7e1c52-3f1a-4a52-9a53-1f2f6f6f0a11"
+        // Ohne Treffer darf die App die parallel gestartete Wartelistenabfrage abbrechen.
+        test.server.rpc(
+            "veranstaltungen_fuer_mich",
+            """[{"id":"$id","art":"fest","stand":"veroeffentlicht","titel":"Sommerfest",
+                "beginn":"2026-07-04T16:00:00+00:00","mit_anmeldung":false,"personen":0}]""",
+        )
+        zeige()
         push.geoeffnet(mapOf("ziel" to "/verein/veranstaltung/$id"))
         wartetAuf<VeranstaltungZiel>()
         assertEquals(id, nav.currentBackStackEntry!!.toRoute<VeranstaltungZiel>().id)
-        compose.bis("fragt die Veranstaltung") { test.server.anfragen.any { it.text.contains(id) } }
+        compose.bisText("Sommerfest")
     }
 
     /** Ohne Pfad zaehlt die Kennung der Veranstaltung. */
