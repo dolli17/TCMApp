@@ -381,7 +381,6 @@ struct MitgliedSeite: View {
             fehler = await d.mandatEntsperren(id)
             erfolg = "Sperre aufgehoben."
         }
-        laeuft = false
         if let fehler {
             meldung = nil
             fehlerMeldung = fehler
@@ -389,7 +388,9 @@ struct MitgliedSeite: View {
             fehlerMeldung = nil
             meldung = erfolg
         }
+        // Erst nach dem Neuladen wieder frei: sonst ginge derselbe veraltete Schritt noch einmal los.
         await laden()
+        laeuft = false
     }
 }
 

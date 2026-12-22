@@ -132,9 +132,10 @@ struct MitgliederAnsicht: View {
         guard !laeuft else { return }
         laeuft = true
         let fehler = await Mitgliederdaten(sitzung.rpc).pfandErledigen(mitgliedschaftId: h.mitgliedschaftId, art: h.art)
-        laeuft = false
         melden(fehler ?? "Hinweis abgehakt.", ok: fehler == nil)
+        // Erst nach dem Neuladen wieder frei: sonst liesse sich der veraltete Hinweis gleich noch einmal abhaken.
         await laden()
+        laeuft = false
     }
 
     private func melden(_ text: String, ok: Bool) {
