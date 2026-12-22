@@ -207,14 +207,18 @@ private fun fettText(text: String) = buildAnnotatedString {
 fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, schutz: (Boolean) -> Unit, zu: () -> Unit) {
     val speichern = rememberBlattSpeichern(m)
     val aktiv = g.aktiv
-    val anfang = remember(g.code, art) { Triple(aktiv?.titel ?: g.name, aktiv?.textMd ?: "", g.giltFuer) }
-    // Die Fassung beim Oeffnen: Hat inzwischen jemand anderes den Text geaendert, lehnt rechtstext_aendern ab.
-    val fassungBeimOeffnen = remember(g.code, art) { aktiv?.fassung }
+    // Stand und Fassung beim Oeffnen, gespeichert: Nach einer Drehung zaehlt weiter der Stand, auf dem
+    // die Eingaben beruhen. Hat inzwischen jemand anderes den Text geaendert, lehnt rechtstext_aendern ab.
+    val anfangTitel by rememberSaveable(g.code, art) { mutableStateOf(aktiv?.titel ?: g.name) }
+    val anfangText by rememberSaveable(g.code, art) { mutableStateOf(aktiv?.textMd ?: "") }
+    val anfangKreis by rememberSaveable(g.code, art) { mutableStateOf(g.giltFuer) }
+    val anfang = Triple(anfangTitel, anfangText, anfangKreis)
+    val fassungBeimOeffnen by rememberSaveable(g.code, art) { mutableStateOf(aktiv?.fassung) }
     var titel by rememberSaveable(g.code, art) { mutableStateOf(anfang.first) }
     var text by rememberSaveable(g.code, art) { mutableStateOf(anfang.second) }
     var kreis by rememberSaveable(g.code, art) { mutableStateOf(anfang.third) }
     var frage by remember { mutableStateOf(false) }
-    var fehler by remember { mutableStateOf<String?>(null) }
+    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
     var laeuft by remember { mutableStateOf(false) }
     val neu = art == FassungArt.NEU
     val geaendert = Triple(titel, text, kreis) != anfang

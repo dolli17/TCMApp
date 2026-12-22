@@ -127,8 +127,8 @@ private fun VerlaufZeile(titel: String, text: String, ton: Ton) {
 fun ZuruecknehmenBlatt(m: ForderungModell, schutz: (Boolean) -> Unit, zu: () -> Unit) {
     val speichern = rememberBlattSpeichern(m)
     val stand = m.stand?.zeile?.stand ?: ""
-    var grund by remember { mutableStateOf("") }
-    var fehler by remember { mutableStateOf<String?>(null) }
+    var grund by rememberSaveable { mutableStateOf("") }
+    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
     var laeuft by remember { mutableStateOf(false) }
     val titel = MitgliederLogik.zuruecknehmenKnopf(stand)
     FormBlatt(

@@ -77,7 +77,7 @@ fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> 
     val speichern = rememberBlattSpeichern(m)
     val anfang = remember(art.id) { MitgliederLogik.staffelEingaben(art.staffelZeilen) }
     var zeilen by remember(art.id) { mutableStateOf(anfang) }
-    var fehler by remember { mutableStateOf<String?>(null) }
+    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
     var laeuft by remember { mutableStateOf(false) }
     val monate = (1..12).map { it to Verwaltung.monatsnamen[it - 1] }
 

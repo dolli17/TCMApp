@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -53,7 +54,7 @@ fun SchluesselBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit
     val stand = m.schluessel ?: return
     val pfandCent = m.stand?.akte?.pfandCent ?: 0
     var ohneForderung by remember { mutableStateOf(false) }
-    var fehler by remember { mutableStateOf<String?>(null) }
+    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
     var laeuft by remember { mutableStateOf(false) }
     val schalter = MitgliederLogik.pfandSchalter(stand, pfandCent)
 
@@ -102,7 +103,7 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
     var arten by remember { mutableStateOf<List<Beitragsart>?>(null) }
     var art by remember { mutableStateOf<String?>(null) }
     var korrektur by remember { mutableStateOf(false) }
-    var fehler by remember { mutableStateOf<String?>(null) }
+    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
     var laeuft by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {

@@ -464,6 +464,32 @@ class MitgliederBildschirmfotoTest {
 
     @Test fun staffelDunkel() = staffel(dunkel = true)
 
+    /**
+     * Nach einer Drehung (oder groesserer Schrift) zaehlt weiter die Fassung beim
+     * Oeffnen: Hat inzwischen jemand anderes den Text geaendert, lehnt die
+     * Datenbank ab, statt dass die Eingaben ihn still ueberschreiben.
+     */
+    @Test
+    fun nachDerDrehungZaehltDieFassungBeimOeffnen() {
+        val q = MitgliederAttrappe(schreibfehler = "Diesen Text hat inzwischen jemand anderes geändert.")
+        val m = RechtstexteModell(q).geladen()
+        val alt = m.stand!!.first { it.code == "datenschutz" }
+        var g by mutableStateOf(alt)
+        val wieder = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        wieder.setContent { TcmTheme(dunkel = false) { Blatt { FassungBlatt(m, g, FassungArt.BEARBEITEN, {}, {}) } } }
+        compose.onNodeWithContentDescription("Titel").performTextReplacement("Datenschutz neu")
+        // Inzwischen hat jemand anderes Fassung 2 gespeichert, und die Seite hat neu geladen.
+        g = alt.copy(aktiv = alt.aktiv!!.copy(fassung = 2, titel = "Vom PC"))
+        wieder.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Datenschutz neu").assertExists()
+        compose.onNodeWithText("Speichern").performClick()
+        compose.waitUntil { compose.onAllNodes(hasText("Diesen Text hat inzwischen jemand anderes geändert.")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(listOf("aendern r-datenschutz-1 1 Datenschutz neu"), q.aufrufe)
+        // Auch die Ablehnung uebersteht eine weitere Drehung.
+        wieder.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Diesen Text hat inzwischen jemand anderes geändert.").assertExists()
+    }
+
     private fun fassung(dunkel: Boolean) {
         val m = RechtstexteModell(MitgliederAttrappe()).geladen()
         setze(dunkel) { Blatt { FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, {}, {}) } }
