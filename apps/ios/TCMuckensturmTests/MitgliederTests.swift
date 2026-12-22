@@ -275,6 +275,11 @@ final class MitgliederLogikTests: XCTestCase {
         XCTAssertNil(MitgliederLogik.zuruecknehmenKnopf(akte(stand: "bezahlt", zuruecknehmbar: false)))
         XCTAssertEqual(MitgliederLogik.zuruecknehmenErfolg("erlassen"), "Erlass zurückgenommen.")
         XCTAssertEqual(MitgliederLogik.zuruecknehmenErfolg("bezahlt"), "Zahlung zurückgenommen.")
+        XCTAssertEqual(MitgliederLogik.zuruecknehmenSatz("beitrag"), "Danach ist die Forderung wieder offen.")
+        XCTAssertEqual(
+            MitgliederLogik.zuruecknehmenSatz("schluesselpfand"),
+            "Danach ist die Forderung wieder offen. Ist der Schlüssel schon zurück, wird sie storniert."
+        )
         // Nach einem Fehler bleibt das Blatt nur offen, wenn dieselbe Buchung noch zuruecknehmbar ist.
         var alt = akte(stand: "bezahlt", zuruecknehmbar: true)
         alt.ruecknehmbareZahlungId = "z1"

@@ -184,7 +184,7 @@ private struct ZuruecknehmenBlatt: View {
                 }
             Text("\(MitgliederLogik.zeichen(grund)) / \(MitgliederLogik.grundGrenze)")
                 .font(.caption).foregroundStyle(Farbe.ink2).frame(maxWidth: .infinity, alignment: .trailing)
-            BlattSatz(text: "Danach ist die Forderung wieder offen.")
+            BlattSatz(text: MitgliederLogik.zuruecknehmenSatz(akte.zeile.art))
         }
     }
 
