@@ -291,7 +291,10 @@ fun PlaetzeInhalt(
                             offeneZuerst = zustand.offeneZuerst,
                             spiel = zustand.spiel,
                             zuBelegung = { zustand.wechsle(PlaetzeSicht.BELEGUNG) },
-                        ) { b -> karte.oeffneBuchung(b.belegungId, b.beginn) }
+                        ) { b ->
+                            if (zustand.spiel == b.belegungId) zustand.spiel = null
+                            karte.oeffneBuchung(b.belegungId, b.beginn)
+                        }
                     }
                 }
             }

@@ -106,7 +106,7 @@ export default async function SpieleSeite({ searchParams }: { searchParams: Prom
         ) : (
           <OffeneSpiele
             wunsch={spiel}
-            eigenerTermin={meineRes.data?.some((t) => t.belegung_id === spiel) ?? false}
+            eigenerTermin={meineRes.data?.some((t) => t.belegung_id === spiel)}
             spiele={offenRes.data ?? []}
             jetzt={jetzt}
             ich={ichName}

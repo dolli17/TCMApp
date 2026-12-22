@@ -49,7 +49,7 @@ struct SpieleBildschirm: View {
                     } else if let d = inhalt {
                         let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
                         let eigene = SpieleLogik.eigene(d.meine.wert ?? [])
-                        let termine = Set((d.meine.wert ?? []).map(\.belegungId))
+                        let termine = d.meine.wert.map { Set($0.map(\.belegungId)) }
                         ForEach(SpieleLogik.abschnitte(offeneZuerst: zustand.offeneZuerst), id: \.self) { a in
                             switch a {
                             case .meine:
@@ -149,6 +149,7 @@ struct SpieleBildschirm: View {
     /// Laedt den Tag des Spiels und oeffnet darauf die Buchung als Karte.
     private func oeffneKarte(_ t: MeineBuchung) {
         guard let beginn = Zeit.datum(t.beginn) else { return }
+        if zustand.spiel == t.belegungId { zustand.spiel = nil }
         let m = karte ?? PlaetzeModell(sitzung.rpc)
         karte = m
         Task {
@@ -273,7 +274,7 @@ private struct OffeneSpieleListe: View {
     let offen: Abschnitt<[OffenesSpiel]>
     let eigene: Set<String>
     /// Alle Termine aus meine_buchungen
-    let termine: Set<String>
+    let termine: Set<String>?
     let jetzt: Date
     let laeuft: Bool
     let erneut: Erneut
@@ -295,12 +296,12 @@ private struct OffeneSpieleListe: View {
             }
             let spiel = zustand.spiel
             let liste = offen.wert ?? []
-            if let spiel, offen.wert != nil, !liste.contains(where: { $0.belegungId == spiel }), !termine.contains(spiel) {
+            if let spiel, let termine, offen.wert != nil, !liste.contains(where: { $0.belegungId == spiel }), !termine.contains(spiel) {
                 Text("Dieses Spiel ist nicht mehr offen.").leise()
             }
             ForEach(liste.sorted { $0.belegungId == spiel && $1.belegungId != spiel }) { o in
                 OffeneSpielZeile(
-                    o: o, eigene: eigene, marker: SpieleLogik.offenMarker(o, eigene: eigene, termine: termine), jetzt: jetzt, laeuft: laeuft
+                    o: o, eigene: eigene, marker: SpieleLogik.offenMarker(o, eigene: eigene, termine: termine ?? []), jetzt: jetzt, laeuft: laeuft
                 ) { mitspielen(o) }
                 .overlay {
                     if o.belegungId == spiel { RoundedRectangle(cornerRadius: 20).strokeBorder(Farbe.blue, lineWidth: 2) }

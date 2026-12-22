@@ -295,28 +295,30 @@ private struct FreieZeiten: View {
         let m = modell
         TimelineView(.periodic(from: .now, by: 60)) { kontext in
             let zeiten = m.freieZeiten(kontext.date)
-            if zeiten.isEmpty && !PlaetzeLogik.kontingentAus(m.kontingent) {
-                Text("An diesem Tag ist keine Zeit mehr frei.").leise()
-            }
-            ForEach(zeiten, id: \.minute) { zeile in
-                let von = Zeit.minutesToTime(zeile.minute)
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("\(von) – \(Zeit.minutesToTime(zeile.minute + m.dauer))")
-                        .font(.headline).monospacedDigit().accessibilityAddTraits(.isHeader)
-                    UmbruchStapel(abstand: 8, zeilenabstand: 8) {
-                        ForEach(zeile.plaetze, id: \.courtId) { p in
-                            let name = m.platz(p.courtId)?.name ?? "Platz"
-                            let aktiv = m.auswahl?.courtId == p.courtId && m.auswahl?.minute == zeile.minute
-                            ZeitenKnopf(text: name, aktiv: aktiv) {
-                                m.auswahl = aktiv ? nil : Auswahl(courtId: p.courtId, minute: zeile.minute, bis: p.until)
-                            }
-                            .accessibilityLabel("\(name) um \(von) wählen")
-                        }
-                    }
-                    Divider()
+            VStack(alignment: .leading, spacing: Tokens.Abstand.m) {
+                if zeiten.isEmpty && !PlaetzeLogik.kontingentAus(m.kontingent) {
+                    Text("An diesem Tag ist keine Zeit mehr frei.").leise()
                 }
-                .padding(.bottom, 8)
-                .id(zeile.minute)
+                ForEach(zeiten, id: \.minute) { zeile in
+                    let von = Zeit.minutesToTime(zeile.minute)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("\(von) – \(Zeit.minutesToTime(zeile.minute + m.dauer))")
+                            .font(.headline).monospacedDigit().accessibilityAddTraits(.isHeader)
+                        UmbruchStapel(abstand: 8, zeilenabstand: 8) {
+                            ForEach(zeile.plaetze, id: \.courtId) { p in
+                                let name = m.platz(p.courtId)?.name ?? "Platz"
+                                let aktiv = m.auswahl?.courtId == p.courtId && m.auswahl?.minute == zeile.minute
+                                ZeitenKnopf(text: name, aktiv: aktiv) {
+                                    m.auswahl = aktiv ? nil : Auswahl(courtId: p.courtId, minute: zeile.minute, bis: p.until)
+                                }
+                                .accessibilityLabel("\(name) um \(von) wählen")
+                            }
+                        }
+                        Divider()
+                    }
+                    .padding(.bottom, 8)
+                    .id(zeile.minute)
+                }
             }
         }
     }

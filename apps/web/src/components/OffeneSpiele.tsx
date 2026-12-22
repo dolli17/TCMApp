@@ -45,7 +45,8 @@ export function OffeneSpiele({
 }: {
   spiele: OffenesSpiel[];
   wunsch?: string | undefined;
-  eigenerTermin: boolean;
+  /** Bei einem Ladefehler ist noch offen, ob das Spiel unter „Deine Termine“ steht. */
+  eigenerTermin: boolean | undefined;
   /** Zeitpunkt der Seite als ISO-Zeitstempel - ab Spielbeginn nimmt buchung_mitspielen niemanden mehr. */
   jetzt: string;
   /** Der eigene volle Name - in den Avataren steht dafür „Du“. */
@@ -64,7 +65,7 @@ export function OffeneSpiele({
     if (ziel.current) {
       ziel.current.focus({ preventScroll: true });
       ziel.current.scrollIntoView({ block: "center" });
-    } else if (!eigenerTermin) {
+    } else if (eigenerTermin === false) {
       setMeldung({ ok: false, text: "Dieses Spiel ist nicht mehr offen." });
     }
   }, [wunsch, eigenerTermin]);

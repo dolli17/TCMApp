@@ -315,7 +315,7 @@ private fun OffeneSpieleListe(
             )
         }
         if (spiel != null && liste != null && liste.none { it.belegungId == spiel } &&
-            s.inhalt?.meine?.wert.orEmpty().none { it.belegungId == spiel }
+            s.inhalt?.meine?.wert?.none { it.belegungId == spiel } == true
         ) {
             Text("Dieses Spiel ist nicht mehr offen.", style = Entwurf.subheadline, color = TcmTheme.farben.ink2)
         }

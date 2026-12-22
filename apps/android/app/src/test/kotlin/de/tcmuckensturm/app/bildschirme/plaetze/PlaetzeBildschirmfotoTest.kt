@@ -28,6 +28,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.home.Beispiele
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
 import de.tcmuckensturm.app.daten.AktiverPlatz
@@ -236,6 +237,20 @@ class PlaetzeBildschirmfotoTest {
         assertTrue(offen < meine)
     }
 
+    @Test
+    fun spielErstNachBeidenListenAlsGeschlossenMelden() {
+        val s = spiele()
+        s.inhalt = SpieleInhalt(Abschnitt.Fehler("Termine nicht geladen."), Abschnitt.Wert(emptyList()))
+        compose.setContent {
+            TcmTheme(dunkel = false) { SpieleAbschnitte(s, offeneZuerst = true, zuBelegung = {}, spiel = "ziel") {} }
+        }
+        compose.onNodeWithText("Termine nicht geladen.").assertExists()
+        val hinweis = compose.onNodeWithText("Dieses Spiel ist nicht mehr offen.")
+        hinweis.assertDoesNotExist()
+        compose.runOnIdle { s.inhalt = SpieleInhalt(Abschnitt.Wert(emptyList()), Abschnitt.Wert(emptyList())) }
+        hinweis.assertExists()
+    }
+
     /** Ein eigener Termin oeffnet seine Karte, ohne den Plan der Belegung umzustellen. */
     @Test
     fun spieleTerminOeffnetKarte() {
@@ -245,12 +260,13 @@ class PlaetzeBildschirmfotoTest {
         q.termine = listOf(Beispiele.termine[0].copy(belegungId = "eigen", beginn = PlatzAttrappe.EIGENE.beginn, ende = PlatzAttrappe.EIGENE.ende))
         val s = SpieleModell(q, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
         val karte = PlaetzeModell(quelle = PlatzAttrappe(), uhr = { PlatzAttrappe.JETZT }, live = false)
+        val zustand = PlaetzeZustand().also { it.oeffne(PlaetzeZiel.Spiele(false, "eigen")) }
         compose.setContent {
             TcmTheme(dunkel = false) {
                 PlaetzeInhalt(
                     m,
                     spiele = s,
-                    zustand = PlaetzeZustand().also { it.oeffne(PlaetzeZiel.Spiele(false)) },
+                    zustand = zustand,
                     karteVonAussen = karte,
                 )
             }
@@ -263,6 +279,8 @@ class PlaetzeBildschirmfotoTest {
         // Das Blatt geht auf: die eigene Buchung des Termins, auf ihrem Tag geladen
         val fenster = karte.fenster as Fenster.Bestehend
         assertEquals("eigen", fenster.belegung.belegungId)
+        // Ein Austragen darf jetzt keine Warnung zum früheren Link erzeugen.
+        assertNull(zustand.spiel)
         assertEquals(PlatzAttrappe.TAG, fenster.tag)
         // ... und steht im Bild: die Kopfzeile des Blatts gibt es nur dort.
         compose.onNodeWithText("Platz 1 · Donnerstag, 29. Oktober", substring = true).assertExists()
