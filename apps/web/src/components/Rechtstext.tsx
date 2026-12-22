@@ -14,12 +14,15 @@ const DATUM = new Intl.DateTimeFormat("de-DE", { day: "2-digit", month: "2-digit
  */
 export async function ladeRechtstext(code: RechtstextCode) {
   const supabase = await createServerSupabase();
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("rechtstexte")
     .select("code, fassung, titel, text_md, gueltig_ab")
     .eq("code", code)
     .eq("aktiv", true)
     .maybeSingle();
+  // „Kein Text“ und „nicht erreichbar“ sind zweierlei: Sonst stünde bei einer
+  // Störung der Entwurf oder „nicht gefunden“ statt der geltenden Fassung.
+  if (error) throw new Error(`Rechtstext ${code}: ${error.message}`);
   return data;
 }
 
@@ -29,8 +32,13 @@ function fassung(d: { fassung: number; gueltig_ab: string }): string {
 }
 
 /** Satzung, Beitragsordnung oder Datenschutz als öffentliche Seite. */
-export async function RechtstextSeite({ code, unterzeile }: { code: RechtstextCode; unterzeile: string }) {
-  const d = await ladeRechtstext(code);
+export async function RechtstextSeite({ code, unterzeile, text }: {
+  code: RechtstextCode;
+  unterzeile: string;
+  /** Schon geladen, sonst lädt die Seite selbst. */
+  text?: Awaited<ReturnType<typeof ladeRechtstext>>;
+}) {
+  const d = text ?? await ladeRechtstext(code);
   if (!d) notFound();
 
   return (

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   CHARGE_KIND_LABEL, CHARGE_KINDS, FORDERUNGSSTAND, LASTSCHRIFTSTAND, RUECKGABEFOLGE, ZAHLUNGSWEG,
@@ -224,6 +225,9 @@ export function ForderungsTabelle({
 
 type Weg = "weiter" | "erneut" | "bezahlt" | "erlassen" | "storniert";
 
+/** Womit „Wie geht es weiter?“ bei diesem Stand anfängt. */
+const ersterWeg = (stand: string): Weg => (stand === "ruecklaeufer" ? "weiter" : stand === "zur_klaerung" ? "erneut" : "bezahlt");
+
 /** Ein Eintrag aus forderung_akte als Zeile im Verlauf. */
 function verlaufZeile(v: ForderungVerlaufEintrag): { titel: string; text: string; ton: "gruen" | "rot" | "grau" } {
   const wann = v.datum ? tag(v.datum) : tag(v.zeit);
@@ -277,17 +281,20 @@ function offeneKlaerung(akte: ForderungAkte | null): string | null {
 }
 
 function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onSchliessen: () => void }) {
+  const router = useRouter();
   const detail = useRef<HTMLElement>(null);
   const [akte, setAkte] = useState<ForderungAkte | null>(null);
   const [akteFehler, setAkteFehler] = useState<string | null>(null);
-  const [weg, setWeg] = useState<Weg>(f.stand === "ruecklaeufer" ? "weiter" : f.stand === "zur_klaerung" ? "erneut" : "bezahlt");
+  const [weg, setWeg] = useState<Weg>(ersterWeg(f.stand));
   const [zahlweg, setZahlweg] = useState<HandWeg>("ueberweisung");
   const [grund, setGrund] = useState("");
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   // Zählt jede Buchung: Auch bei gleichem Stand kann eine andere Zahlung gelten.
   const [ladung, setLadung] = useState(0);
   const [laeuft, starte] = useTransition();
-  const s = stand(f.stand);
+  // Die Akte ist jünger als die Tabelle: Was hier steht und geht, folgt ihr.
+  const jetzt = akte?.stand ?? f.stand;
+  const s = stand(jetzt);
 
   useEffect(() => {
     // In der einspaltigen Ansicht steht das Detail vor der langen Tabelle.
@@ -301,12 +308,16 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
     let aktuell = true;
     forderungAkteLaden(f.id).then((e) => {
       if (!aktuell) return;
-      if (e.ok) setAkte(e.akte);
       setAkteFehler(e.ok ? null : e.meldung);
+      if (!e.ok) return;
+      setAkte(e.akte);
+      // „weiter“ und „erneut“ gibt es nur beim passenden Stand.
+      setWeg((w) => (w === "weiter" || w === "erneut" ? ersterWeg(e.akte.stand) : w));
+      if (e.akte.stand !== f.stand) router.refresh();
     });
     return () => { aktuell = false; };
     // Mit dem Stand ändern sich auch Verlauf und Handgriffe.
-  }, [f.id, f.stand, ladung]);
+  }, [f.id, f.stand, ladung, router]);
 
   const klaerung = offeneKlaerung(akte);
   const braucheGrund = weg === "erlassen" || weg === "storniert";
@@ -328,7 +339,7 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
 
   function zuruecknehmen() {
     starte(async () => {
-      const e = await zahlungZuruecknehmen(f.id, akte?.ruecknehmbare_zahlung_id ?? null, grund, f.stand === "erlassen");
+      const e = await zahlungZuruecknehmen(f.id, akte?.ruecknehmbare_zahlung_id ?? null, grund, jetzt === "erlassen");
       setLadung((n) => n + 1);
       if (!e.ok) return setMeldung({ ok: false, text: e.meldung });
       setMeldung(null);
@@ -356,13 +367,13 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
             const z = verlaufZeile(v);
             return <li key={`${v.art}-${v.id ?? i}`} className={z.ton}><b>{z.titel}</b><small>{z.text}</small></li>;
           })}
-          {akte && handgriff(f) && (
+          {akte && handgriff({ stand: jetzt }) && (
             <li className="grau">
               <b>Einzug</b>
               <small>
                 {f.einzugstag
                   ? `Abbuchung am ${isoDateLabel(f.einzugstag)}`
-                  : f.stand === "zur_klaerung"
+                  : jetzt === "zur_klaerung"
                     ? "Wartet auf die Klärung"
                     : f.hat_mandat ? "geht mit dem nächsten Einzug mit" : "Ohne Mandat: wartet, bis ein Mandat da ist"}
               </small>
@@ -371,8 +382,8 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
         </ol>
       )}
 
-      {f.storno_grund && f.stand === "storniert" && <p className="fz-hinweis">Grund: {f.storno_grund}</p>}
-      {f.stand === "im_einzug" && (
+      {f.storno_grund && jetzt === "storniert" && <p className="fz-hinweis">Grund: {f.storno_grund}</p>}
+      {jetzt === "im_einzug" && (
         <p className="fz-hinweis">
           Diese Forderung steckt in einer eingereichten Lastschrift. Ändern lässt sie sich erst, wenn die
           Lastschrift eingezogen oder zurückgegeben ist.
@@ -381,30 +392,30 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
 
       {meldung && <Rueckmeldung meldung={meldung} />}
 
-      {!handgriff(f) && akte?.zahlung_zuruecknehmbar && (
+      {!handgriff({ stand: jetzt }) && akte?.zahlung_zuruecknehmbar && (
         <fieldset className="fz-weiter">
-          <legend>{f.stand === "erlassen" ? "Erlass zurücknehmen" : "Zahlung zurücknehmen"}</legend>
+          <legend>{jetzt === "erlassen" ? "Erlass zurücknehmen" : "Zahlung zurücknehmen"}</legend>
           <p className="fz-hinweis">Danach ist die Forderung wieder offen.</p>
           <input
             className="fz-grund" value={grund} maxLength={500} onChange={(e) => setGrund(e.target.value)}
             placeholder="Grund, z. B. falsche Person" aria-label="Grund"
           />
           <button data-laden type="button" className="knopf leise breit" disabled={laeuft || grund.trim() === ""} onClick={zuruecknehmen}>
-            {f.stand === "erlassen" ? "Erlass zurücknehmen" : "Zahlung zurücknehmen"}
+            {jetzt === "erlassen" ? "Erlass zurücknehmen" : "Zahlung zurücknehmen"}
           </button>
         </fieldset>
       )}
 
-      {handgriff(f) && !meldung?.ok && (
-        <fieldset className={`fz-weiter ${f.stand === "ruecklaeufer" || f.stand === "zur_klaerung" ? "rot" : ""}`}>
+      {handgriff({ stand: jetzt }) && !meldung?.ok && (
+        <fieldset className={`fz-weiter ${jetzt === "ruecklaeufer" || jetzt === "zur_klaerung" ? "rot" : ""}`}>
           <legend>Wie geht es weiter?</legend>
-          {f.stand === "ruecklaeufer" && (
+          {jetzt === "ruecklaeufer" && (
             <label className={weg === "weiter" ? "an" : undefined}>
               <input type="radio" name="weg" checked={weg === "weiter"} onChange={() => setWeg("weiter")} />
               <span><b>Im nächsten Einzug erneut</b><small>Kommt von selbst in den nächsten Einzug</small></span>
             </label>
           )}
-          {f.stand === "zur_klaerung" && (
+          {jetzt === "zur_klaerung" && (
             <label className={weg === "erneut" ? "an" : undefined}>
               <input type="radio" name="weg" checked={weg === "erneut"} onChange={() => setWeg("erneut")} disabled={!klaerung} />
               <span><b>Im nächsten Einzug erneut</b><small>Klärt die Rückgabe für alle Forderungen der Lastschrift</small></span>
@@ -422,7 +433,7 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
             <input type="radio" name="weg" checked={weg === "storniert"} onChange={() => setWeg("storniert")} />
             <span><b>Stornieren</b><small>Die Forderung war ein Fehler und gilt nicht</small></span>
           </label>
-          {f.stand === "angekuendigt" && weg !== "weiter" && weg !== "erneut" && (
+          {jetzt === "angekuendigt" && weg !== "weiter" && weg !== "erneut" && (
             <p className="fz-hinweis">Steckt die Forderung in einem Einzug ohne Bankdatei, wird sie dort herausgenommen.</p>
           )}
           {weg === "bezahlt" && (

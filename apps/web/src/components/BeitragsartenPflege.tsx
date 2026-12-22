@@ -9,7 +9,7 @@ import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { StaffelEditor } from "@/components/StaffelEditor";
-import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 type Uebersicht = Database["public"]["Functions"]["beitragsarten_uebersicht"]["Returns"][number];
 
@@ -28,6 +28,8 @@ export type BeitragsartZeile = Pick<Uebersicht, "id" | "code" | "name" | "aktiv"
 };
 
 const LEER = { id: null as string | null, code: "", name: "", beschreibung: "" };
+
+type Abschnitt = "stamm" | "preis" | "staffel" | "aktiv";
 
 const KEIN_BETRAG = { ok: false, meldung: "Das ist kein gültiger Betrag, z. B. 120,00." };
 
@@ -53,6 +55,8 @@ export function BeitragsartenPflege({
   jahr: number;
 }) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  // Bei offenem Blatt steht die Meldung dort, unter dem Abschnitt, den sie betrifft.
+  const [imBlatt, setImBlatt] = useState<{ ok: boolean; text: string; abschnitt: Abschnitt } | null>(null);
   const [form, setForm] = useState(LEER);
   const [preisFuer, setPreisFuer] = useState<string | null>(null);
   const [preis, setPreis] = useState("");
@@ -61,9 +65,8 @@ export function BeitragsartenPflege({
   const [blattOffen, setBlattOffen] = useState(false);
   const [laeuft, starte] = useTransition();
 
-  function melde(e: { ok: boolean; meldung: string }) {
-    setMeldung({ ok: e.ok, text: e.meldung });
-  }
+  const blattMeldung = (abschnitt: Abschnitt) =>
+    imBlatt?.abschnitt === abschnitt ? <Rueckmeldung bleibt meldung={imBlatt} /> : null;
 
   const neu = form.id === null;
   const bearbeitet = arten.find((a) => a.id === form.id) ?? null;
@@ -73,6 +76,8 @@ export function BeitragsartenPflege({
     setPreisFuer(a?.id ?? null);
     setPreis("");
     setStaffelGeaendert(false);
+    setMeldung(null);
+    setImBlatt(null);
     setBlattOffen(true);
   }
 
@@ -80,20 +85,20 @@ export function BeitragsartenPflege({
    * Ein Abschnitt ist gespeichert. Das Blatt schließt nur, wenn in den
    * anderen nichts Ungespeichertes steht; sonst ginge es still verloren.
    */
-  function gespeichert(e: { ok: boolean; meldung: string }, abschnitt: "stamm" | "preis" | "staffel") {
-    if (!e.ok) return melde(e);
+  function gespeichert(e: { ok: boolean; meldung: string }, abschnitt: Abschnitt) {
+    if (!e.ok) return setImBlatt({ ok: false, text: e.meldung, abschnitt });
     const stammGeaendert = bearbeitet !== null
-      && (form.name !== bearbeitet.name || form.beschreibung !== (bearbeitet.beschreibung ?? ""));
+      && (form.name.trim() !== bearbeitet.name || form.beschreibung.trim() !== (bearbeitet.beschreibung ?? ""));
     const offen = (abschnitt !== "stamm" && stammGeaendert)
       || (abschnitt !== "preis" && preis.trim() !== "")
       || (abschnitt !== "staffel" && staffelGeaendert);
     if (!offen) {
-      melde(e);
+      setMeldung({ ok: true, text: e.meldung });
       setBlattOffen(false);
       return;
     }
     if (abschnitt === "preis") setPreis("");
-    meldungZeigen({ ok: true, text: e.meldung });
+    setImBlatt({ ok: true, text: e.meldung, abschnitt });
   }
 
   return (
@@ -191,6 +196,7 @@ export function BeitragsartenPflege({
               grund={neu && form.code.trim() === "" ? "Erst einen Code eingeben." : form.name.trim() === "" ? "Erst einen Namen eingeben." : null}
             />
           )}
+          {blattMeldung("stamm")}
 
           {preisFuer && (
             <>
@@ -224,7 +230,7 @@ export function BeitragsartenPflege({
                 onClick={() => {
                   const cents = inCents(preis);
                   if (cents === null) {
-                    melde(KEIN_BETRAG);
+                    gespeichert(KEIN_BETRAG, "preis");
                     return;
                   }
                   starte(async () => {
@@ -238,6 +244,7 @@ export function BeitragsartenPflege({
               >
                 Preis setzen
               </button>
+              {blattMeldung("preis")}
             </>
           )}
 
@@ -249,6 +256,7 @@ export function BeitragsartenPflege({
               onFertig={(e) => gespeichert(e, "staffel")}
             />
           )}
+          {blattMeldung("staffel")}
 
           {bearbeitet && (
             <div className="liste-gruppe">
@@ -258,13 +266,13 @@ export function BeitragsartenPflege({
                 pfeil={false}
                 onClick={laeuft ? undefined : () =>
                   starte(async () => {
-                    melde(await beitragsartUmschalten(bearbeitet.id, !bearbeitet.aktiv));
-                    setBlattOffen(false);
+                    gespeichert(await beitragsartUmschalten(bearbeitet.id, !bearbeitet.aktiv), "aktiv");
                   })
                 }
               />
             </div>
           )}
+          {blattMeldung("aktiv")}
         </FensterKnopf>
       )}
     </section>
