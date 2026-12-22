@@ -335,9 +335,9 @@ class MitgliederModellTest {
         assertEquals("Satzung", m.fassung("r-satzung-1")?.titel)
         assertNull(m.anlegen("satzung", "Satzung 2027", "Neu.", "mitglieder"))
         assertEquals("Die neue Fassung gilt jetzt.", m.meldung?.text)
-        assertNull(m.aendern("r-datenschutz-1", "Datenschutz", "Neu."))
+        assertNull(m.aendern("r-datenschutz-1", 1, "Datenschutz", "Neu."))
         assertEquals("Text gespeichert.", m.meldung?.text)
-        assertEquals(listOf("anlegen satzung Satzung 2027 mitglieder", "aendern r-datenschutz-1 Datenschutz"), q.aufrufe)
+        assertEquals(listOf("anlegen satzung Satzung 2027 mitglieder", "aendern r-datenschutz-1 1 Datenschutz"), q.aufrufe)
     }
 
     @Test
@@ -346,7 +346,11 @@ class MitgliederModellTest {
         val m = RechtstexteModell(q, backgroundScope)
         m.erscheinen()
         runCurrent()
-        assertEquals("Dieser Text hat schon Zustimmungen.", m.aendern("r-satzung-2", "Satzung", "x"))
+        assertEquals(1, q.ladeZaehler)
+        assertEquals("Dieser Text hat schon Zustimmungen.", m.aendern("r-satzung-2", 2, "Satzung", "x"))
         assertNull(m.meldung)
+        // Abgelehnt (23514, inzwischen geaendert): Die Liste hinter dem offenen Blatt laedt neu.
+        runCurrent()
+        assertEquals(2, q.ladeZaehler)
     }
 }

@@ -112,8 +112,8 @@ fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> 
         BlattNotiz(MitgliederLogik.STAFFEL_SATZ)
         zeilen.forEachIndexed { i, z ->
             Karte {
-                AuswahlZeile("von Monat", monate, z.von, { setze(i, z.copy(von = it)) }, erste = true)
-                AuswahlZeile("bis Monat", monate, z.bis, { setze(i, z.copy(bis = it)) })
+                AuswahlZeile("von Monat", monate, z.von, { setze(i, z.copy(von = it)) }, erste = true, gesperrt = laeuft)
+                AuswahlZeile("bis Monat", monate, z.bis, { setze(i, z.copy(bis = it)) }, gesperrt = laeuft)
                 Trennlinie(16.dp)
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -127,10 +127,11 @@ fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> 
                         stil = FeldStil.GRAU,
                         tastatur = KeyboardOptions(keyboardType = KeyboardType.Number),
                         bedienName = "Anteil in Prozent, Zeile ${i + 1}",
+                        gesperrt = laeuft,
                     )
                 }
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 8.dp)) {
-                    Verweis("Zeile entfernen") {
+                    Verweis("Zeile entfernen", gesperrt = laeuft) {
                         zeilen = zeilen.filterIndexed { j, _ -> j != i }
                         fehler = null
                     }
@@ -138,7 +139,7 @@ fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> 
             }
         }
         Row(Modifier.fillMaxWidth()) {
-            Verweis("Zeile hinzufügen") {
+            Verweis("Zeile hinzufügen", gesperrt = laeuft) {
                 zeilen = zeilen + MitgliederLogik.neueZeile(zeilen)
                 fehler = null
             }

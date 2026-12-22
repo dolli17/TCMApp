@@ -214,6 +214,8 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, sch
     val scope = rememberCoroutineScope()
     val aktiv = g.aktiv
     val anfang = remember(g.code, art) { Triple(aktiv?.titel ?: g.name, aktiv?.textMd ?: "", g.giltFuer) }
+    // Die Fassung beim Oeffnen: Hat inzwischen jemand anderes den Text geaendert, lehnt rechtstext_aendern ab.
+    val fassungBeimOeffnen = remember(g.code, art) { aktiv?.fassung }
     var titel by rememberSaveable(g.code, art) { mutableStateOf(anfang.first) }
     var text by rememberSaveable(g.code, art) { mutableStateOf(anfang.second) }
     var kreis by rememberSaveable(g.code, art) { mutableStateOf(anfang.third) }
@@ -227,7 +229,7 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, sch
         if (laeuft) return
         laeuft = true
         scope.launch {
-            val f = if (neu) m.anlegen(g.code, titel, text, kreis) else m.aendern(aktiv?.id ?: "", titel, text)
+            val f = if (neu) m.anlegen(g.code, titel, text, kreis) else m.aendern(aktiv?.id ?: "", fassungBeimOeffnen, titel, text)
             laeuft = false
             if (f == null) zu() else fehler = f
         }
@@ -251,15 +253,16 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, sch
             { titel = it.take(MitgliederLogik.TITEL_HOECHSTENS) },
             stil = FeldStil.GRAU,
             bedienName = "Titel",
+            gesperrt = laeuft,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
         Karte {
-            TextZeile("Text", text, { text = it }, erste = true, bedienName = "Text")
+            TextZeile("Text", text, { text = it }, erste = true, bedienName = "Text", gesperrt = laeuft)
         }
         BlattNotiz(MitgliederLogik.MD_HILFE)
         if (neu) {
             AbschnittTitel("Gilt für")
-            WahlFelder(Verwaltung.kreisText.toList(), kreis, { kreis = it })
+            WahlFelder(Verwaltung.kreisText.toList(), kreis, { kreis = it }, gesperrt = laeuft)
             BlattNotiz(MitgliederLogik.FASSUNG_SATZ)
         } else {
             BlattNotiz(MitgliederLogik.BEARBEITEN_SATZ)

@@ -326,6 +326,14 @@ class RechtstexteModell(
     suspend fun anlegen(code: String, titel: String, text: String, giltFuer: String): String? =
         schreibe("Die neue Fassung gilt jetzt.") { quelle.rechtstextAnlegen(code, titel, text, giltFuer) }
 
-    suspend fun aendern(id: String, titel: String, text: String): String? =
-        schreibe("Text gespeichert.") { quelle.rechtstextAendern(id, titel, text) }
+    /**
+     * `fassung` ist die Nummer beim Oeffnen des Blatts. Lehnt die Datenbank ab
+     * (etwa 23514, inzwischen geaendert), bleibt das Blatt mit den Eingaben
+     * offen und die Liste dahinter laedt neu.
+     */
+    suspend fun aendern(id: String, fassung: Int?, titel: String, text: String): String? {
+        val f = schreibe("Text gespeichert.") { quelle.rechtstextAendern(id, fassung, titel, text) }
+        if (f != null) scope.launch { laden() }
+        return f
+    }
 }

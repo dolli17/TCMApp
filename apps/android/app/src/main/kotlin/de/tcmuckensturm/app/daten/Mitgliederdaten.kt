@@ -139,7 +139,8 @@ interface MitgliederQuelle {
 
     suspend fun rechtstextAnlegen(code: String, titel: String, text: String, giltFuer: String): Schreibergebnis<Unit>
 
-    suspend fun rechtstextAendern(id: String, titel: String, text: String): Schreibergebnis<Unit>
+    /** `fassung` ist die Nummer beim Oeffnen (p_fassung): Hat inzwischen jemand anderes den Text geaendert, lehnt die Datenbank ab. */
+    suspend fun rechtstextAendern(id: String, fassung: Int?, titel: String, text: String): Schreibergebnis<Unit>
 }
 
 // ---- Laden und Schreiben --------------------------------------------------------
@@ -274,10 +275,11 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
             is Schreibergebnis.Fehler -> e
         }
 
-    override suspend fun rechtstextAendern(id: String, titel: String, text: String) = rpc.schreiben(
+    override suspend fun rechtstextAendern(id: String, fassung: Int?, titel: String, text: String) = rpc.schreiben(
         "rechtstext_aendern",
         buildJsonObject {
             put("p_id", id)
+            if (fassung != null) put("p_fassung", fassung)
             put("p_titel", titel.trim())
             put("p_text_md", text)
         },

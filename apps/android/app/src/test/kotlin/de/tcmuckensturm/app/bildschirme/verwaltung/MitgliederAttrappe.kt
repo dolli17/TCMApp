@@ -209,8 +209,12 @@ class MitgliederAttrappe(
         return FASSUNGEN
     }
 
-    private fun schreib(zeile: String): Schreibergebnis<Unit> {
+    /** Gesetzt: jedes Schreiben wartet, bis der Test es freigibt (etwa um "laeuft" zu sehen). */
+    var schreibenHalten: CompletableDeferred<Unit>? = null
+
+    private suspend fun schreib(zeile: String): Schreibergebnis<Unit> {
         aufrufe += zeile
+        schreibenHalten?.await()
         return schreibfehler?.let { Schreibergebnis.Fehler(it) } ?: Schreibergebnis.Ok(Unit)
     }
 
@@ -235,5 +239,5 @@ class MitgliederAttrappe(
     override suspend fun rechtstextAnlegen(code: String, titel: String, text: String, giltFuer: String) =
         schreib("anlegen $code $titel $giltFuer")
 
-    override suspend fun rechtstextAendern(id: String, titel: String, text: String) = schreib("aendern $id $titel")
+    override suspend fun rechtstextAendern(id: String, fassung: Int?, titel: String, text: String) = schreib("aendern $id $fassung $titel")
 }

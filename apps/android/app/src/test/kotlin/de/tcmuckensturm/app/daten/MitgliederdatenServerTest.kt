@@ -178,12 +178,19 @@ class MitgliederdatenServerTest : ServerTest() {
         server.rpc("rechtstext_anlegen", Antwort(200, "\"r2\""))
         server.rpc("rechtstext_aendern", ok)
         assertEquals(Schreibergebnis.Ok(Unit), daten.rechtstextAnlegen("satzung", " Satzung ", "## Text", "alle"))
-        daten.rechtstextAendern("r1", "Satzung", "Text")
+        daten.rechtstextAendern("r1", 3, "Satzung", "Text")
+        daten.rechtstextAendern("r1", null, "Satzung", "Text")
         assertEquals(
             listOf(j("""{"p_code":"satzung","p_titel":"Satzung","p_text_md":"## Text","p_gilt_fuer":"alle"}""")),
             parameter("rechtstext_anlegen"),
         )
-        assertEquals(listOf(j("""{"p_id":"r1","p_titel":"Satzung","p_text_md":"Text"}""")), parameter("rechtstext_aendern"))
+        assertEquals(
+            listOf(
+                j("""{"p_id":"r1","p_fassung":3,"p_titel":"Satzung","p_text_md":"Text"}"""),
+                j("""{"p_id":"r1","p_titel":"Satzung","p_text_md":"Text"}"""),
+            ),
+            parameter("rechtstext_aendern"),
+        )
     }
 
     @Test

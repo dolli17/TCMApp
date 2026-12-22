@@ -255,14 +255,18 @@ fun AbschnittKopf(
 
 /** Blauer Verweis rechts in einem Kopf ("Alle anzeigen"). */
 @Composable
-fun Verweis(text: String, aktion: () -> Unit) {
+fun Verweis(text: String, aktion: () -> Unit) = Verweis(text, gesperrt = false, aktion = aktion)
+
+/** Ein Verweis, der waehrend des Speicherns grau und nicht antippbar ist. */
+@Composable
+fun Verweis(text: String, gesperrt: Boolean, aktion: () -> Unit) {
     Text(
         text,
         style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
-        color = TcmTheme.farben.blueInk,
+        color = if (gesperrt) TcmTheme.farben.muted else TcmTheme.farben.blueInk,
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .clickable(role = Role.Button, onClick = aktion)
+            .clickable(enabled = !gesperrt, role = Role.Button, onClick = aktion)
             .padding(horizontal = 4.dp, vertical = 2.dp),
     )
 }
@@ -507,7 +511,13 @@ fun RahmenFeld(
 
 /** Auswahl als gleich breite Felder (weiblich / maennlich / divers): gewaehlt hellblau mit blauem Rand. */
 @Composable
-fun <W> WahlFelder(optionen: List<Pair<W, String>>, auswahl: W?, waehlen: (W) -> Unit, modifier: Modifier = Modifier) {
+fun <W> WahlFelder(
+    optionen: List<Pair<W, String>>,
+    auswahl: W?,
+    waehlen: (W) -> Unit,
+    modifier: Modifier = Modifier,
+    gesperrt: Boolean = false,
+) {
     val f = TcmTheme.farben
     val form = RoundedCornerShape(14.dp)
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -520,7 +530,7 @@ fun <W> WahlFelder(optionen: List<Pair<W, String>>, auswahl: W?, waehlen: (W) ->
                     .clip(form)
                     .background(if (an) f.blueSoft else f.surf)
                     .border(if (an) 2.dp else 1.dp, if (an) f.blue else f.line2, form)
-                    .clickable(role = Role.RadioButton) { waehlen(wert) }
+                    .clickable(enabled = !gesperrt, role = Role.RadioButton) { waehlen(wert) }
                     .semantics { selected = an },
                 contentAlignment = Alignment.Center,
             ) {

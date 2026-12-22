@@ -16,6 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -229,6 +231,18 @@ class MitgliederBildschirmfotoTest {
 
     @Test fun forderungDunkel() = forderung("f-2", "verwaltung-forderung-dunkel", dunkel = true)
 
+    /** Schlaegt das Nachladen fehl, bleibt kein alter Knopf stehen. */
+    @Test
+    fun forderungOhneKnopfNachLadefehler() {
+        val q = MitgliederAttrappe()
+        val m = ForderungModell(q, "f-1").geladen()
+        q.ladefehler = "Keine Verbindung zum Server."
+        runBlocking { m.laden(nachladen = true) }
+        setze(dunkel = false) { ForderungAnsicht(m, VerwaltungWege()) {} }
+        compose.onNodeWithText("Keine Verbindung zum Server.", substring = true).assertExists()
+        compose.onNodeWithText("Zahlung zurücknehmen").assertDoesNotExist()
+    }
+
     @Test
     fun offeneForderungOhneKnopf() {
         forderung("f-3", "verwaltung-forderung-offen-hell", dunkel = false)
@@ -363,6 +377,44 @@ class MitgliederBildschirmfotoTest {
     }
 
     @Test fun staffelHell() = staffel(dunkel = false)
+
+    /** Zeile hinzufuegen und gleich wieder entfernen ist keine Aenderung: kein Schutz, kein Speichern. */
+    @Test
+    fun staffelHinzufuegenUndEntfernenIstKeineAenderung() {
+        val m = BeitragsartenModell(MitgliederAttrappe(), uhr = { MitgliederAttrappe.JETZT }).geladen()
+        var geschuetzt = false
+        setze(dunkel = false) { Blatt { StaffelBlatt(m, m.stand!!.first(), { geschuetzt = it }, {}) } }
+        val vorher = compose.onAllNodes(hasText("Zeile entfernen")).fetchSemanticsNodes().size
+        compose.onNodeWithText("Zeile hinzufügen").performClick()
+        compose.waitForIdle()
+        assertTrue(geschuetzt)
+        compose.onAllNodes(hasText("Zeile entfernen"))[vorher].performClick()
+        compose.waitForIdle()
+        assertEquals(false, geschuetzt)
+    }
+
+    /** Waehrend des Speicherns sind die Eingaben gesperrt; scheitert es, bleibt das Blatt mit den Eingaben offen. */
+    @Test
+    fun rechtstextBearbeitenSperrtUndBleibtBeiFehlerOffen() {
+        val q = MitgliederAttrappe(schreibfehler = "Inzwischen hat jemand anderes den Text geändert.")
+        val halten = kotlinx.coroutines.CompletableDeferred<Unit>()
+        q.schreibenHalten = halten
+        val m = RechtstexteModell(q).geladen()
+        var zu = 0
+        setze(dunkel = false) {
+            Blatt { FassungBlatt(m, m.stand!!.first { it.code == "datenschutz" }, FassungArt.BEARBEITEN, {}, { zu++ }) }
+        }
+        compose.onNodeWithContentDescription("Titel").performTextReplacement("Datenschutz neu")
+        compose.onNodeWithText("Speichern").performClick()
+        compose.waitUntil { q.aufrufe.isNotEmpty() }
+        compose.onNodeWithContentDescription("Titel").assertIsNotEnabled()
+        halten.complete(Unit)
+        compose.waitUntil { compose.onAllNodes(hasText("Inzwischen hat jemand anderes den Text geändert.")).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(0, zu)
+        assertEquals(listOf("aendern r-datenschutz-1 1 Datenschutz neu"), q.aufrufe)
+        compose.onNodeWithContentDescription("Titel").assertIsEnabled()
+        compose.onNodeWithText("Datenschutz neu").assertExists()
+    }
 
     @Test fun staffelDunkel() = staffel(dunkel = true)
 

@@ -86,7 +86,8 @@ fun ForderungAnsicht(m: ForderungModell, wege: VerwaltungWege, glocke: @Composab
                 KartenText("Storniert: $it", farbe = f.ink2)
             }
         }
-        if (akte.zahlungZuruecknehmbar) {
+        // Schlug das Nachladen fehl, ist die Akte womoeglich alt: dann kein Knopf.
+        if (akte.zahlungZuruecknehmbar && m.fehler == null) {
             GrossKnopf(MitgliederLogik.zuruecknehmenKnopf(z.stand), stil = GrossStil.ZWEIT, gesperrt = m.arbeitet, aktion = zuruecknehmen)
         }
         Box(Modifier.padding(top = 10.dp)) { KleinKopf("Verlauf") }
