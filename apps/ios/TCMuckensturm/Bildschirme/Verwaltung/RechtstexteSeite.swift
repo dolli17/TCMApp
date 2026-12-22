@@ -174,23 +174,20 @@ struct RechtstexteSeite: View {
 
     /// Nach einem Fehler beim Speichern: Ob die Datenbank schon gespeichert hat,
     /// ist offen (Antwort verloren). Also sperren und still neu laden. Gilt jetzt
-    /// eine neuere Fassung mit genau diesem Titel, Text und Kreis (auch schon "früher"), ist es gespeichert: Das
-    /// Blatt geht mit der Erfolgsmeldung zu (sonst legte ein zweiter Versuch sie
-    /// doppelt an). Sonst bleibt es mit Fehler und Entwurf offen - auch wenn
-    /// inzwischen jemand anderes eine Fassung angelegt hat (p_fassung bzw. die
-    /// Rueckfrage schuetzen vor dem Ueberschreiben).
+    /// genau der Entwurf (MitgliederLogik.entwurfGilt), geht das Blatt mit der
+    /// Erfolgsmeldung zu (sonst legte ein zweiter Versuch ihn doppelt an). Sonst
+    /// bleibt es mit Fehler und Entwurf offen; vor dem Ueberschreiben einer
+    /// inzwischen neueren Fassung schuetzen die Rueckfrage bzw. p_fassung.
     private func nachFehler(code: String, vorher: Int?, entwurf e: TextEntwurf, erfolg: String) async -> Bool {
         veraltet = true
         await laden(still: true)
-        guard !veraltet, let g = gruppen?.wert?.first(where: { $0.code == code }) else { return false }
-        let stand = MitgliederLogik.entwurfStand(
-            aktiv: g.aktiv, fruehere: g.fruehere, vorher: vorher, id: e.id, titel: e.titel, text: e.text, giltFuer: e.giltFuer)
-        guard stand != .nein else { return false }
-        // Eben frisch geladen: kein zweites Laden. Ist die eigene Fassung schon
-        // ueberholt, gilt sie nicht: keine Erfolgsmeldung, die Liste zeigt es.
+        guard !veraltet, let g = gruppen?.wert?.first(where: { $0.code == code }),
+              MitgliederLogik.entwurfGilt(g.aktiv, vorher: vorher, id: e.id, titel: e.titel, text: e.text, giltFuer: e.giltFuer)
+        else { return false }
+        // Eben frisch geladen: kein zweites Laden.
         blatt = nil
         fehlerMeldung = nil
-        meldung = stand == .gilt ? erfolg : nil
+        meldung = erfolg
         return true
     }
 

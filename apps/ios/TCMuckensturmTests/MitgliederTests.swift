@@ -351,33 +351,30 @@ final class MitgliederLogikTests: XCTestCase {
         alte.titelWert = "Satzung"
         alte.textMd = "## § 1\n"
         alte.giltFuerWert = "alle"
-        typealias E = MitgliederLogik.EntwurfStand
-        func stand(_ aktiv: RechtstextZeile?, _ fruehere: [RechtstextZeile] = [], vorher: Int? = 2, id: String? = nil,
-                   titel: String = "Satzung", text: String = "## § 1\n", giltFuer: String = "alle") -> E {
-            MitgliederLogik.entwurfStand(aktiv: aktiv, fruehere: fruehere, vorher: vorher, id: id, titel: titel, text: text, giltFuer: giltFuer)
+        func gilt(_ aktiv: RechtstextZeile?, vorher: Int? = 2, id: String? = nil,
+                  titel: String = "Satzung", text: String = "## § 1\n", giltFuer: String = "alle") -> Bool {
+            MitgliederLogik.entwurfGilt(aktiv, vorher: vorher, id: id, titel: titel, text: text, giltFuer: giltFuer)
         }
         // Den Titel trimmt die Datenbank, den Text nicht.
-        XCTAssertEqual(stand(eigene, [alte], titel: " Satzung "), .gilt)
-        XCTAssertEqual(stand(eigene, text: "## § 1"), .nein)
+        XCTAssertTrue(gilt(eigene, titel: " Satzung "))
+        XCTAssertFalse(gilt(eigene, text: "## § 1"))
         // Eine fremde Fassung (anderer Text oder anderer Kreis) zaehlt nicht: Das Blatt bleibt mit dem Entwurf offen.
-        XCTAssertEqual(stand(eigene, text: "## § 2\n"), .nein)
-        XCTAssertEqual(stand(eigene, giltFuer: "mitglieder"), .nein)
-        // Nur Fassungen nach `vorher`: die alte gleiche zaehlt nicht.
-        XCTAssertEqual(stand(eigene, [alte], vorher: 3), .nein)
-        XCTAssertEqual(stand(nil), .nein)
-        // Hat danach jemand eine weitere veroeffentlicht, steht die eigene schon unter "früher":
-        // gespeichert, aber ueberholt - auch wenn die neue Fassung den Kreis aller umgeschrieben hat.
+        XCTAssertFalse(gilt(eigene, text: "## § 2\n"))
+        XCTAssertFalse(gilt(eigene, giltFuer: "mitglieder"))
+        // Nur eine Fassung nach `vorher`: die alte gleiche zaehlt nicht.
+        XCTAssertFalse(gilt(alte))
+        XCTAssertFalse(gilt(eigene, vorher: 3))
+        XCTAssertFalse(gilt(nil))
+        // Gilt inzwischen eine andere Fassung, bleibt das Blatt offen (eigene und fremde
+        // gleiche Fassung sind dann nicht sicher zu unterscheiden).
         var fremde = RechtstextZeile(id: "f", code: "satzung", fassung: 4)
         fremde.titelWert = "Satzung neu"
         fremde.textMd = "## § 9"
-        XCTAssertEqual(stand(fremde, [eigene, alte]), .ueberholt)
-        XCTAssertEqual(stand(fremde, [eigene, alte], giltFuer: "mitglieder"), .ueberholt)
-        // "Text bearbeiten": nur die eigene Zeile (gleiche id, hoehere Nummer) zaehlt.
-        XCTAssertEqual(stand(eigene, [alte], id: "r"), .gilt)
-        XCTAssertEqual(stand(eigene, [alte], id: "r", giltFuer: "mitglieder"), .gilt)
-        XCTAssertEqual(stand(eigene, [alte], id: "anders"), .nein)
-        XCTAssertEqual(stand(fremde, [eigene, alte], id: "anders"), .nein)
-        XCTAssertEqual(stand(fremde, [eigene, alte], id: "r"), .ueberholt)
+        XCTAssertFalse(gilt(fremde))
+        // "Text bearbeiten": nur die eigene Zeile (gleiche id, hoehere Nummer) zaehlt, der Kreis nicht.
+        XCTAssertTrue(gilt(eigene, id: "r"))
+        XCTAssertTrue(gilt(eigene, id: "r", giltFuer: "mitglieder"))
+        XCTAssertFalse(gilt(eigene, id: "anders"))
     }
 
     func testMarkdown() {

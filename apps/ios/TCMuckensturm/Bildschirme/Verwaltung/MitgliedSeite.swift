@@ -124,9 +124,11 @@ struct MitgliedSeite: View {
                         // Wie im Web auch nach einer Ablehnung neu laden: Laesst sich an derselben
                         // Mitgliedschaft inzwischen kein Schluessel mehr ausgeben (schon einer
                         // ausgegeben, beendet), passt das Blatt nicht mehr und geht zu.
-                        await laden(still: true)
-                        if let neu = stand?.wert?.mitgliedschaft, neu.id == m.id,
-                           Verwaltung.schluesselStand(neu, heute: heute).aktionen.contains(.ausgeben) {
+                        await laden(still: true, frisch: true)
+                        if let neu = stand?.wert, let nm = neu.mitgliedschaft, nm.id == m.id,
+                           Verwaltung.schluesselStand(nm, heute: heute).aktionen.contains(.ausgeben) {
+                            // Bleibt offen, aber mit dem frischen Stand (Pfand-Satz, Schalter).
+                            blatt = .schluesselAusgeben(neu)
                             return false
                         }
                         blatt = nil
@@ -144,7 +146,7 @@ struct MitgliedSeite: View {
                         // Wie im Web auch nach einer Ablehnung neu laden: Besteht inzwischen eine
                         // Gemeinschaft (oder laesst sich keine mehr bilden), passt das Blatt nicht
                         // mehr und geht zu.
-                        await laden(still: true)
+                        await laden(still: true, frisch: true)
                         if let neu = stand?.wert?.mitgliedschaft, neu.id == m.id, neu.beitragsgemeinschaftId == nil,
                            MitgliederLogik.kannGemeinschaftBilden(neu, heute: heute) {
                             return false
@@ -354,7 +356,8 @@ struct MitgliedSeite: View {
     // MARK: Aktionen
 
     /// `still`: ein Fehler beim Nachladen meldet sich nicht als Leiste (aus einem Blatt heraus).
-    private func laden(still: Bool = false) async {
+    /// `frisch`: nach einem Schreiben, dessen Ausgang offen ist - kein alter Teil bleibt stehen.
+    private func laden(still: Bool = false, frisch: Bool = false) async {
         ladeNr += 1
         let nr = ladeNr
         laedt = true
@@ -372,7 +375,7 @@ struct MitgliedSeite: View {
         // Knoepfe liessen denselben Schritt noch einmal los; der Fehler hat "Noch einmal".
         if let n = neu.wert {
             // Nach einer Aktion bleibt nichts Altes stehen: Ein Teilfehler steht dann im Abschnitt.
-            let (s, f) = MitgliederLogik.zusammenfuehren(alt: nachAktion ? nil : stand?.wert, neu: n)
+            let (s, f) = MitgliederLogik.zusammenfuehren(alt: nachAktion || frisch ? nil : stand?.wert, neu: n)
             stand = .wert(s)
             if let f, !still {
                 meldung = nil
