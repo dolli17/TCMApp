@@ -15,14 +15,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
-import de.tcmuckensturm.app.bildschirme.Entwurf
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,8 +27,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.FeldStil
 import de.tcmuckensturm.app.bildschirme.GrossKnopf
 import de.tcmuckensturm.app.bildschirme.GrossStil
@@ -125,11 +125,14 @@ private fun VerlaufZeile(titel: String, text: String, ton: Ton) {
 /** Grund ist Pflicht, hoechstens 500 Zeichen; danach ist die Forderung wieder offen (ein Pfand ohne Schluessel storniert). */
 @Composable
 fun ZuruecknehmenBlatt(m: ForderungModell, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    val speichern = rememberBlattSpeichern(m)
-    val stand = m.stand?.zeile?.stand ?: ""
-    var grund by rememberSaveable { mutableStateOf("") }
     var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    var laeuft by remember { mutableStateOf(false) }
+    val senden = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
+    val laeuft = m.blattLaeuft
+    // Zahlung und Stand beim Oeffnen: Laedt die Seite nach einer Ablehnung eine
+    // andere Buchung, nimmt ein zweiter Versuch trotzdem nur die gesehene zurueck.
+    val zahlungBeimOeffnen by rememberSaveable { mutableStateOf(m.stand?.ruecknehmbareZahlungId) }
+    val stand by rememberSaveable { mutableStateOf(m.stand?.zeile?.stand ?: "") }
+    var grund by rememberSaveable { mutableStateOf("") }
     val titel = MitgliederLogik.zuruecknehmenKnopf(stand)
     FormBlatt(
         titel = titel,
@@ -138,15 +141,7 @@ fun ZuruecknehmenBlatt(m: ForderungModell, schutz: (Boolean) -> Unit, zu: () -> 
         knopf = titel,
         knopfGesperrt = grund.isBlank(),
         schutz = schutz,
-        speichern = {
-            if (!laeuft) {
-                laeuft = true
-                speichern({ m.zuruecknehmen(grund) }) { f ->
-                    laeuft = false
-                    if (f == null) zu() else fehler = f
-                }
-            }
-        },
+        speichern = { senden { m.zuruecknehmen(grund, zahlungBeimOeffnen, stand) } },
         zu = zu,
     ) {
         BlattKicker(m.stand?.zeile?.bezeichnung ?: "")

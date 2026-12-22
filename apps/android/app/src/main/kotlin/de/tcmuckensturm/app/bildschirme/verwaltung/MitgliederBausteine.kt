@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -50,9 +49,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -111,6 +112,8 @@ fun <T> VerwaltungUnterseite(
     unterzeile: String? = null,
     glocke: @Composable () -> Unit = {},
     kopf: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Aus auf einer Leseseite: Die Meldung eines Blatts ("Text gespeichert.") gehoert zur Liste dahinter. */
+    mitMeldung: Boolean = true,
     inhalt: @Composable ColumnScope.(T) -> Unit,
 ) {
     val f = TcmTheme.farben
@@ -130,7 +133,7 @@ fun <T> VerwaltungUnterseite(
                     SeitenKopf(titel, unterzeile = unterzeile, rechts = { glocke() })
                 }
                 kopf?.invoke(this)
-                m.meldung?.let { MeldungZeile(it) }
+                if (mitMeldung) m.meldung?.let { MeldungZeile(it) }
                 m.fehler?.let { FehlerKarte(it, laeuft = m.aktualisiert, erneut = m::vonHand) }
                 when {
                     s != null -> inhalt(s)
@@ -177,22 +180,31 @@ enum class KnopfArt { BLAU, ROT }
 
 /** Kleiner Kapselknopf in einer Karte ("Abhaken", "Schlüssel ausgeben"); rot nur fuer Zerstoerendes. */
 @Composable
-fun KartenKnopf(text: String, art: KnopfArt = KnopfArt.BLAU, gesperrt: Boolean = false, aktion: () -> Unit) {
+fun KartenKnopf(
+    text: String,
+    art: KnopfArt = KnopfArt.BLAU,
+    gesperrt: Boolean = false,
+    /** Fuer TalkBack, wenn der Text allein nicht sagt, worum es geht ("Satzung: Neue Fassung"). */
+    bedienName: String? = null,
+    aktion: () -> Unit,
+) {
     val f = TcmTheme.farben
     Box(
         Modifier
             .heightIn(min = 40.dp)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(20.dp))
             .background(if (art == KnopfArt.ROT) f.red.copy(alpha = 0.1f) else f.blueSoft)
             .clickable(enabled = !gesperrt, role = Role.Button, onClick = aktion)
-            .padding(horizontal = 16.dp),
+            .semantics { if (bedienName != null) contentDescription = bedienName }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
+        // Bei grosser Schrift bricht ein langer Text um, statt abgeschnitten zu werden.
         Text(
             text,
             style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
             color = if (gesperrt) f.muted else if (art == KnopfArt.ROT) f.redInk else f.blueInk,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
         )
     }
 }

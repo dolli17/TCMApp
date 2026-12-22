@@ -102,22 +102,37 @@ class VerwaltungModell(
         aktualisiert = false
     }
 
+    /**
+     * Fragt ich() neu. Ein Fehler laesst das bekannte ich stehen (sonst
+     * verschwaende das Segment "Mitglieder" bei jedem Funkloch); nur eine
+     * Ablehnung (42501) nimmt es weg.
+     */
     suspend fun ladeIch() {
-        ich = try {
-            quelle.ich()
+        try {
+            ich = quelle.ich()
         } catch (e: CancellationException) {
             throw e
-        } catch (_: Exception) {
-            null
+        } catch (e: Exception) {
+            if (Meldung.aus(e).code == "42501") ich = null
         }
+        // Ohne volle Rechte gibt es das Segment nicht mehr.
+        if (ansicht == VerwaltungAnsicht.MITGLIEDER && ich?.volleRechte != true) ansicht = VerwaltungAnsicht.PLAETZE
     }
 
+    /** Nur die Rechte neu fragen (Ziehen im Segment "Mitglieder"). */
+    fun ichNeu() {
+        scope.launch { ladeIch() }
+    }
+
+    /** Ziehen oder "Erneut versuchen": auch die Rechte neu fragen. */
     fun vonHand() {
+        scope.launch { ladeIch() }
         scope.launch { laden(nachladen = true) }
     }
 
-    /** Still, etwa beim Zurueckkehren aus dem Hintergrund. */
+    /** Still, etwa beim Zurueckkehren aus dem Hintergrund; auch die Rechte neu fragen. */
     fun still() {
+        scope.launch { ladeIch() }
         scope.launch { laden() }
     }
 

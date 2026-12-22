@@ -19,6 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -72,13 +73,20 @@ fun BeitragsartenAnsicht(m: BeitragsartenModell, wege: VerwaltungWege, glocke: @
     }
 }
 
+/** Die Zeilen der Staffel als Texte "von;bis;anteil", damit sie eine Drehung ueberstehen. */
+private val StaffelSpeicher = listSaver<List<StaffelEingabe>, String>(
+    save = { l -> l.map { "${it.von};${it.bis};${it.anteil}" } },
+    restore = { l -> l.map { z -> z.split(";", limit = 3).let { StaffelEingabe(it[0].toInt(), it[1].toInt(), it.getOrElse(2) { "" }) } } },
+)
+
 @Composable
 fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    val speichern = rememberBlattSpeichern(m)
-    val anfang = remember(art.id) { MitgliederLogik.staffelEingaben(art.staffelZeilen) }
-    var zeilen by remember(art.id) { mutableStateOf(anfang) }
     var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    var laeuft by remember { mutableStateOf(false) }
+    val senden = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
+    val laeuft = m.blattLaeuft
+    // Anfang und Zeilen ueberstehen eine Drehung.
+    val anfang by rememberSaveable(art.id, stateSaver = StaffelSpeicher) { mutableStateOf(MitgliederLogik.staffelEingaben(art.staffelZeilen)) }
+    var zeilen by rememberSaveable(art.id, stateSaver = StaffelSpeicher) { mutableStateOf(anfang) }
     val monate = (1..12).map { it to Verwaltung.monatsnamen[it - 1] }
 
     fun setze(i: Int, neu: StaffelEingabe) {
@@ -93,15 +101,7 @@ fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> 
         knopf = "Speichern",
         knopfGesperrt = zeilen == anfang,
         schutz = schutz,
-        speichern = {
-            if (!laeuft) {
-                laeuft = true
-                speichern({ m.staffelSpeichern(art, zeilen) }) { f ->
-                    laeuft = false
-                    if (f == null) zu() else fehler = f
-                }
-            }
-        },
+        speichern = { senden { m.staffelSpeichern(art, zeilen) } },
         zu = zu,
     ) {
         BlattKicker(art.name ?: "")
@@ -121,6 +121,7 @@ fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> 
                         z.anteil,
                         { setze(i, z.copy(anteil = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(5))) },
                         modifier = Modifier.weight(1f),
+                        platzhalter = "50",
                         stil = FeldStil.GRAU,
                         tastatur = KeyboardOptions(keyboardType = KeyboardType.Number),
                         bedienName = "Anteil in Prozent, Zeile ${i + 1}",
@@ -128,7 +129,7 @@ fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> 
                     )
                 }
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 8.dp)) {
-                    Verweis("Zeile entfernen", gesperrt = laeuft) {
+                    Verweis("Zeile entfernen", gesperrt = laeuft, bedienName = "Zeile ${i + 1} entfernen") {
                         zeilen = zeilen.filterIndexed { j, _ -> j != i }
                         fehler = null
                     }

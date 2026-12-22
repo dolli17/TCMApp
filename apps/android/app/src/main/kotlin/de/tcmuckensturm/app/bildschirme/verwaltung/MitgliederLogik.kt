@@ -19,6 +19,7 @@ import de.tcmuckensturm.kern.SchluesselStand
 import de.tcmuckensturm.kern.StaffelZeile
 import de.tcmuckensturm.kern.Veranstaltungen
 import de.tcmuckensturm.kern.Verwaltung
+import de.tcmuckensturm.kern.Zeit
 
 /** Ton einer Marke oder Verlaufszeile. */
 enum class Ton { GRUEN, ROT, BLAU, GELB, GRAU }
@@ -47,6 +48,15 @@ object MitgliederLogik {
         return "$t.$m.$j"
     }
 
+    /**
+     * Ein Zeitstempel ("2026-03-10T23:10:00+00:00") als Berliner Tag: "11.03.2026".
+     * Ein reines Datum bleibt, wie es ist.
+     */
+    fun tag(zeit: String?): String {
+        if (zeit == null || zeit.length <= 10) return datum(zeit)
+        return Zeit.datum(zeit)?.let { datum(Zeit.berlinDay(it)) } ?: datum(zeit)
+    }
+
     /** Der naechste 01.01. nach dem Berliner Tag `heute`: "01.01.2027". */
     fun naechsterErster(heute: String): String = "01.01.${(heute.take(4).toIntOrNull() ?: 0) + 1}"
 
@@ -73,7 +83,9 @@ object MitgliederLogik {
     }
 
     /** Die Rueckfrage vor dem Abhaken, auf der Seite wie in der Liste "Zu erledigen". */
-    fun abhakenText(hinweis: String): String = "$hinweis: Bitte erst abhaken, wenn das erledigt ist."
+    /** In "Zu erledigen" mit der Person davor, wie PfandAbhakenFrage im Web. */
+    fun abhakenText(hinweis: String, name: String? = null): String =
+        "${name?.let { "$it, " } ?: ""}$hinweis: Bitte erst abhaken, wenn das erledigt ist."
 
     /** Der Satz im Blatt "Schlüssel ausgeben". */
     fun pfandSatz(stand: SchluesselStand, pfandCent: Int, ohneForderung: Boolean): String = when {
@@ -157,10 +169,10 @@ object MitgliederLogik {
 
     /** Ein Eintrag aus forderung_akte als Zeile im Verlauf (wie verlaufZeile im Web). */
     fun verlaufZeile(v: ForderungVerlaufEintrag): Triple<String, String, Ton> {
-        val wann = datum(v.datum ?: v.zeit)
+        val wann = v.datum?.let { datum(it) } ?: tag(v.zeit)
         fun teile(vararg t: String?) = t.filterNot { it.isNullOrBlank() }.joinToString(" · ")
         return when (v.art) {
-            "angelegt" -> Triple("Angelegt", datum(v.zeit), Ton.GRUEN)
+            "angelegt" -> Triple("Angelegt", tag(v.zeit), Ton.GRUEN)
             "lastschrift" -> {
                 val (wort, ton) = lastschriftstand[v.stand] ?: ((v.stand ?: "") to Ton.GRAU)
                 Triple(
@@ -191,8 +203,8 @@ object MitgliederLogik {
                 ),
                 Ton.ROT,
             )
-            "storniert" -> Triple("Storniert", teile(datum(v.zeit), v.grund), Ton.GRAU)
-            else -> Triple(v.art, datum(v.zeit), Ton.GRAU)
+            "storniert" -> Triple("Storniert", teile(tag(v.zeit), v.grund), Ton.GRAU)
+            else -> Triple(v.art, tag(v.zeit), Ton.GRAU)
         }
     }
 
@@ -206,8 +218,8 @@ object MitgliederLogik {
 
     // ---- Beitragsarten und Staffel ------------------------------------------------
 
-    /** "120,00 € im Jahr" */
-    fun jahrespreis(a: Beitragsart): String = "${Geld.formatCents(a.preisCent ?: 0)} im Jahr"
+    /** "120,00 € im Jahr"; ohne Preis fuer dieses Jahr ein Strich wie im Web. */
+    fun jahrespreis(a: Beitragsart): String = a.preisCent?.let { "${Geld.formatCents(it)} im Jahr" } ?: "—"
 
     const val STAFFEL_SATZ = "Wer im Laufe des Jahres eintritt, zahlt im ersten Jahr nur diesen Anteil, gerundet auf volle Euro. " +
         "Monate ohne Zeile zahlen den vollen Beitrag."
@@ -252,16 +264,21 @@ object MitgliederLogik {
      * Eine Ueberschrift (#, ##, ###) gilt nur fuer ihre Zeile, eine Aufzaehlung
      * (- oder *) beginnt auch direkt unter einem Satz, Leerzeilen trennen Absaetze.
      */
-    fun markdown(md: String): List<MdBlock> {
+    fun markdown(md: String, ohneTitel: Boolean = false): List<MdBlock> {
         val bloecke = mutableListOf<MdBlock>()
         var leer = true
+        var anfang = true
         for (zeile in md.replace("\r\n", "\n").split("\n").map { it.trim() }) {
             val kopf = Regex("^(#{1,6})\\s+(.*)$").find(zeile)
             val punkt = Regex("^[-*]\\s+(.*)$").find(zeile)
             val letzter = if (leer) null else bloecke.lastOrNull()
             leer = zeile.isEmpty()
+            // Wie im Web: Die erste #-Ueberschrift wiederholt den Titel der Seite.
+            val titel = !leer && anfang && kopf?.groupValues?.get(1) == "#"
+            if (!leer) anfang = false
             when {
                 leer -> Unit
+                titel && ohneTitel -> Unit
                 kopf != null -> bloecke += MdBlock.Ueberschrift(kopf.groupValues[1].length, kopf.groupValues[2])
                 punkt != null && letzter is MdBlock.Liste -> bloecke[bloecke.lastIndex] = MdBlock.Liste(letzter.punkte + punkt.groupValues[1])
                 punkt != null -> bloecke += MdBlock.Liste(listOf(punkt.groupValues[1]))

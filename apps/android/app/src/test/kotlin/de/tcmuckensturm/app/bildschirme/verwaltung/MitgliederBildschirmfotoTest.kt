@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -15,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -24,17 +26,21 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
+import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Radius
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -141,10 +147,12 @@ class MitgliederBildschirmfotoTest {
         setze(dunkel = false) {
             VerwaltungInhalt(verwaltung(admin = true, VerwaltungAnsicht.MITGLIEDER), web, {}, mitglieder = start(q))
         }
-        compose.onAllNodes(hasText("Abhaken"))[0].performClick()
+        // TalkBack hoert, um wen es geht.
+        compose.onNodeWithContentDescription("Hinweis zu Kai Beispiel abhaken").assertExists()
+        compose.onNodeWithContentDescription("Hinweis zu Clara Beispiel abhaken").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Hinweis abhaken?").assertIsDisplayed()
-        compose.onNodeWithText("Pfand zurückzahlen: Bitte erst abhaken, wenn das erledigt ist.").assertExists()
+        compose.onNodeWithText("Clara Beispiel, Pfand zurückzahlen: Bitte erst abhaken, wenn das erledigt ist.").assertExists()
         assertEquals(emptyList<String>(), q.aufrufe)
         val knoepfe = compose.onAllNodes(hasText("Abhaken"))
         knoepfe[knoepfe.fetchSemanticsNodes().size - 1].performClick()
@@ -282,18 +290,55 @@ class MitgliederBildschirmfotoTest {
         assertEquals(1, compose.onAllNodes(hasText("Text bearbeiten")).fetchSemanticsNodes().size)
         assertEquals(3, compose.onAllNodes(hasText("Neue Fassung")).fetchSemanticsNodes().size)
         compose.onNodeWithText("Noch kein Text").assertExists()
+        // Fuer TalkBack mit der Gruppe davor.
+        compose.onNodeWithContentDescription("Satzung: Neue Fassung").assertExists()
+        compose.onNodeWithContentDescription("Datenschutz: Text bearbeiten").assertExists()
     }
 
     private fun rechtstext(dunkel: Boolean) {
         val m = RechtstexteModell(MitgliederAttrappe()).geladen()
         setze(dunkel) { RechtstextAnsicht(m, "r-satzung-2", VerwaltungWege(), glocke = { GlockeKnopf(1) {} }) }
         compose.onNodeWithText("§ 1 Name").assertExists()
+        // Die erste #-Ueberschrift wiederholt den Titel oben nicht (ohneTitel wie im Web).
+        assertEquals(1, compose.onAllNodes(hasText("Satzung des TC Muckensturm")).fetchSemanticsNodes().size)
         foto("verwaltung-rechtstext-${if (dunkel) "dunkel" else "hell"}")
     }
 
     @Test fun rechtstextHell() = rechtstext(dunkel = false)
 
     @Test fun rechtstextDunkel() = rechtstext(dunkel = true)
+
+    /** "Text gespeichert." gehoert zur Liste, nicht auf die Leseseite. */
+    @Test
+    fun leseseiteOhneMeldungDesBlatts() {
+        val m = RechtstexteModell(MitgliederAttrappe()).geladen()
+        m.meldung = Hinweis(true, "Text gespeichert.")
+        setze(dunkel = false) { RechtstextAnsicht(m, "r-satzung-2", VerwaltungWege()) }
+        compose.onNodeWithText("§ 1 Name").assertExists()
+        compose.onNodeWithText("Text gespeichert.").assertDoesNotExist()
+    }
+
+    /** Doppelte Schrift: Ein langer Knopftext bricht um, statt abgeschnitten zu werden. */
+    @Test
+    @Config(fontScale = 2.0f)
+    fun langerKnopfBrichtBeiGrosserSchriftUm() {
+        setze(dunkel = false) {
+            Box(Modifier.width(240.dp).padding(8.dp)) { KartenKnopf("Beitragsgemeinschaft auflösen", KnopfArt.ROT) {} }
+        }
+        val text = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("Beitragsgemeinschaft auflösen", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(text) }
+        assertTrue(text.single().lineCount > 1)
+        assertFalse(text.single().hasVisualOverflow)
+    }
+
+    /** Die Seite eines Mitglieds bei 200 % Schrift: Knoepfe brechen um. */
+    @Test
+    @Config(fontScale = 2.0f)
+    fun mitgliedGrosseSchrift() {
+        setze(dunkel = false) { MitgliedAnsicht(mitglied(), VerwaltungWege(), glocke = { GlockeKnopf(1) {} }) {} }
+        foto("verwaltung-mitglied-schrift-200")
+    }
 
     // ---- Blaetter -----------------------------------------------------------------------
 
@@ -321,7 +366,8 @@ class MitgliederBildschirmfotoTest {
         setze(dunkel = false) { Blatt { SchluesselBlatt(m, {}, { zu++ }) } }
         compose.onNodeWithText("Pfand schon vor der App bezahlt").performClick()
         compose.onNodeWithText("Ausgeben").performClick()
-        compose.waitUntil { zu == 1 }
+        compose.waitForIdle()
+        assertEquals(1, zu)
         assertEquals(listOf("schluessel ms-clara true ohneForderung=true"), q.aufrufe)
     }
 
@@ -362,7 +408,8 @@ class MitgliederBildschirmfotoTest {
         compose.waitForIdle()
         assertEquals(0, zu)
         halten.complete(Unit)
-        compose.waitUntil { zu == 1 }
+        compose.waitForIdle()
+        assertEquals(1, zu)
         compose.onNodeWithContentDescription("Schließen").performClick()
         compose.waitForIdle()
         assertEquals(2, zu)
@@ -400,7 +447,8 @@ class MitgliederBildschirmfotoTest {
         compose.waitForIdle()
         compose.onNodeWithText(MitgliederLogik.gemeinschaftSatz(true, "2026-12-22")).assertExists()
         compose.onNodeWithText("Bilden").performClick()
-        compose.waitUntil { zu == 1 }
+        compose.waitForIdle()
+        assertEquals(1, zu)
         assertEquals("bilden ms-clara ms-kai a-paar korrektur=true", q.aufrufe.last())
     }
 
@@ -413,12 +461,33 @@ class MitgliederBildschirmfotoTest {
 
     @Test fun zuruecknehmenHell() = zuruecknehmen(dunkel = false)
 
+    /**
+     * Nach der Ablehnung "inzwischen eine andere Buchung" laedt die Seite neu.
+     * Ein zweiter Tipp nimmt weiter die Zahlung beim Oeffnen zurueck, nicht die
+     * neue, die im Blatt nie zu sehen war.
+     */
+    @Test
+    fun zweiterTippNimmtDieZahlungBeimOeffnen() {
+        val q = MitgliederAttrappe(schreibfehler = "Inzwischen gibt es eine andere Buchung.")
+        val m = ForderungModell(q, "f-1").geladen()
+        setze(dunkel = false) { Blatt { ZuruecknehmenBlatt(m, {}, {}) } }
+        q.zahlungsNachtrag = "-neu"
+        compose.onNodeWithContentDescription("Grund").performTextReplacement("Doppelt")
+        compose.onAllNodes(hasText("Zahlung zurücknehmen"))[1].performClick()
+        compose.waitUntil { compose.onAllNodes(hasText("Inzwischen gibt es eine andere Buchung.")).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil { m.stand?.ruecknehmbareZahlungId == "z-f-1-neu" }
+        compose.onAllNodes(hasText("Zahlung zurücknehmen"))[1].performClick()
+        compose.waitUntil { q.aufrufe.size == 2 }
+        assertEquals(listOf("zuruecknehmen f-1 z-f-1 Doppelt", "zuruecknehmen f-1 z-f-1 Doppelt"), q.aufrufe)
+    }
+
     @Test fun zuruecknehmenDunkel() = zuruecknehmen(dunkel = true)
 
     private fun staffel(dunkel: Boolean) {
         val m = BeitragsartenModell(MitgliederAttrappe(), uhr = { MitgliederAttrappe.JETZT }).geladen()
         setze(dunkel) { Blatt { StaffelBlatt(m, m.stand!!.first(), {}, {}) } }
         compose.onNodeWithText(MitgliederLogik.STAFFEL_SATZ).assertExists()
+        compose.onNodeWithContentDescription("Zeile 1 entfernen").assertExists()
         foto("verwaltung-staffel-${hd(dunkel)}")
     }
 
@@ -463,6 +532,52 @@ class MitgliederBildschirmfotoTest {
     }
 
     @Test fun staffelDunkel() = staffel(dunkel = true)
+
+    /**
+     * Eine Drehung waehrend "Veröffentlichen": Das wiederhergestellte Blatt ist
+     * gesperrt (kein zweites Veroeffentlichen) und schliesst bei Erfolg.
+     */
+    @Test
+    fun veroeffentlichenUeberstehtDrehung() {
+        val q = MitgliederAttrappe()
+        val halten = kotlinx.coroutines.CompletableDeferred<Unit>()
+        q.schreibenHalten = halten
+        val m = RechtstexteModell(q).geladen()
+        val g = m.stand!!.first { it.code == "satzung" }
+        var zu = 0
+        val wieder = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        wieder.setContent { TcmTheme(dunkel = false) { Blatt { FassungBlatt(m, g, FassungArt.NEU, {}, { zu++ }) } } }
+        compose.onNodeWithContentDescription("Titel").performTextReplacement("Satzung 2027")
+        compose.onNodeWithText("Veröffentlichen").performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(hasText("Veröffentlichen"))[1].performClick()
+        compose.waitUntil { q.aufrufe.isNotEmpty() }
+        wieder.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("Veröffentlichen").assertIsNotEnabled()
+        halten.complete(Unit)
+        compose.waitForIdle()
+        assertEquals(1, zu)
+        assertEquals(listOf("anlegen satzung Satzung 2027 mitglieder"), q.aufrufe)
+    }
+
+    /** Dasselbe mit einer Ablehnung: Sie steht im wiederhergestellten Blatt. */
+    @Test
+    fun ablehnungNachDrehungImBlatt() {
+        val q = MitgliederAttrappe(schreibfehler = "Diesen Text hat inzwischen jemand anderes geändert.")
+        val halten = kotlinx.coroutines.CompletableDeferred<Unit>()
+        q.schreibenHalten = halten
+        val m = RechtstexteModell(q).geladen()
+        val g = m.stand!!.first { it.code == "datenschutz" }
+        val wieder = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
+        wieder.setContent { TcmTheme(dunkel = false) { Blatt { FassungBlatt(m, g, FassungArt.BEARBEITEN, {}, {}) } } }
+        compose.onNodeWithContentDescription("Titel").performTextReplacement("Datenschutz neu")
+        compose.onNodeWithText("Speichern").performClick()
+        compose.waitUntil { q.aufrufe.isNotEmpty() }
+        wieder.emulateSavedInstanceStateRestore()
+        halten.complete(Unit)
+        compose.waitUntil { compose.onAllNodes(hasText("Diesen Text hat inzwischen jemand anderes geändert.")).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Speichern").assertIsEnabled()
+    }
 
     /**
      * Nach einer Drehung (oder groesserer Schrift) zaehlt weiter die Fassung beim
@@ -513,7 +628,8 @@ class MitgliederBildschirmfotoTest {
         compose.onNodeWithText("Neue Fassung veröffentlichen?").assertIsDisplayed()
         assertEquals(emptyList<String>(), q.aufrufe)
         compose.onAllNodes(hasText("Veröffentlichen"))[1].performClick()
-        compose.waitUntil { zu == 1 }
+        compose.waitForIdle()
+        assertEquals(1, zu)
         assertEquals(listOf("anlegen satzung Satzung 2027 mitglieder"), q.aufrufe)
     }
 

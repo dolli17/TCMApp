@@ -9,13 +9,17 @@
 
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -27,6 +31,7 @@ import de.tcmuckensturm.app.bildschirme.Karte
 import de.tcmuckensturm.app.bildschirme.SchalterZeile
 import de.tcmuckensturm.app.bildschirme.SuchFeld
 import de.tcmuckensturm.app.bildschirme.Trennlinie
+import de.tcmuckensturm.app.bildschirme.Verweis
 import de.tcmuckensturm.app.bildschirme.WahlKapseln
 import de.tcmuckensturm.app.daten.Beitragsart
 import de.tcmuckensturm.app.daten.Meldung
@@ -50,12 +55,12 @@ internal fun BlattKicker(text: String) {
 
 @Composable
 fun SchluesselBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    val speichern = rememberBlattSpeichern(m)
+    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
+    val senden = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
+    val laeuft = m.blattLaeuft
     val stand = m.schluessel ?: return
     val pfandCent = m.stand?.akte?.pfandCent ?: 0
-    var ohneForderung by remember { mutableStateOf(false) }
-    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    var laeuft by remember { mutableStateOf(false) }
+    var ohneForderung by rememberSaveable { mutableStateOf(false) }
     val schalter = MitgliederLogik.pfandSchalter(stand, pfandCent)
 
     FormBlatt(
@@ -65,15 +70,7 @@ fun SchluesselBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit
         knopf = "Ausgeben",
         knopfGesperrt = false,
         schutz = schutz,
-        speichern = {
-            if (!laeuft) {
-                laeuft = true
-                speichern({ m.ausgeben(ohneForderung = schalter && ohneForderung) }) { f ->
-                    laeuft = false
-                    if (f == null) zu() else fehler = f
-                }
-            }
-        },
+        speichern = { senden { m.ausgeben(ohneForderung = schalter && ohneForderung) } },
         zu = zu,
     ) {
         BlattKicker(m.stand?.akte?.person?.name ?: "")
@@ -89,6 +86,12 @@ fun SchluesselBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit
 
 // ---- Beitragsgemeinschaft bilden ----------------------------------------------------
 
+/** Der gewaehlte Partner uebersteht eine Drehung (als Liste von Texten). */
+private val PartnerSpeicher = listSaver<PersonZeile?, String?>(
+    save = { p -> if (p == null) emptyList() else listOf(p.id, p.vorname, p.nachname, p.nummer, p.stand) },
+    restore = { l -> if (l.size < 5) null else PersonZeile(l[0] ?: "", l[1], l[2], l[3], l[4]) },
+)
+
 /**
  * Partner (nur Mitglieder, ohne die Person selbst), Beitragsart fuer Paare
  * (gibt es nur eine, ist sie gewaehlt) und der Schalter "Schon ab diesem
@@ -96,17 +99,23 @@ fun SchluesselBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit
  */
 @Composable
 fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    val speichern = rememberBlattSpeichern(m)
-    var suche by remember { mutableStateOf("") }
-    var treffer by remember { mutableStateOf<List<PersonZeile>>(emptyList()) }
-    var partner by remember { mutableStateOf<PersonZeile?>(null) }
-    var arten by remember { mutableStateOf<List<Beitragsart>?>(null) }
-    var art by remember { mutableStateOf<String?>(null) }
-    var korrektur by remember { mutableStateOf(false) }
     var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    var laeuft by remember { mutableStateOf(false) }
+    val senden = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
+    val laeuft = m.blattLaeuft
+    // Die Eingaben ueberstehen eine Drehung; Treffer und Arten laedt das Blatt neu.
+    var suche by rememberSaveable { mutableStateOf("") }
+    var treffer by remember { mutableStateOf<List<PersonZeile>>(emptyList()) }
+    var suchFehler by remember { mutableStateOf<String?>(null) }
+    var partner by rememberSaveable(stateSaver = PartnerSpeicher) { mutableStateOf<PersonZeile?>(null) }
+    var arten by remember { mutableStateOf<List<Beitragsart>?>(null) }
+    var artenFehler by remember { mutableStateOf<String?>(null) }
+    var artenVersuch by remember { mutableIntStateOf(0) }
+    var art by rememberSaveable { mutableStateOf<String?>(null) }
+    var korrektur by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
+    // Scheitert das Laden, gibt es "Noch einmal".
+    LaunchedEffect(artenVersuch) {
+        artenFehler = null
         try {
             val a = m.paarArten()
             arten = a
@@ -114,7 +123,7 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            fehler = Meldung.aus(e).text
+            artenFehler = Meldung.aus(e).text
         }
     }
     // Verzoegert; eine neue Eingabe bricht die alte Suche ab, also gewinnt die neueste.
@@ -125,11 +134,11 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
         }
         delay(300)
         treffer = try {
-            m.partnerSuchen(suche)
+            m.partnerSuchen(suche).also { suchFehler = null }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            fehler = Meldung.aus(e).text
+            suchFehler = Meldung.aus(e).text
             emptyList()
         }
     }
@@ -144,13 +153,7 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
         speichern = {
             val p = partner
             val a = art
-            if (!laeuft && p != null && a != null) {
-                laeuft = true
-                speichern({ m.bilden(p, a, korrektur) }) { f ->
-                    laeuft = false
-                    if (f == null) zu() else fehler = f
-                }
-            }
+            if (p != null && a != null) senden { m.bilden(p, a, korrektur) }
         },
         zu = zu,
     ) {
@@ -164,6 +167,7 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
             Karte { KartenZeile(p.name, unterzeile = p.nummer?.let { "Nr. $it" }) }
         } else {
             SuchFeld("Name oder E-Mail", suche, { suche = it }, bedienName = "Partner suchen")
+            suchFehler?.let { BlattFehler(it) }
             if (treffer.isNotEmpty()) {
                 Karte {
                     treffer.take(8).forEachIndexed { i, t ->
@@ -179,6 +183,10 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
         AbschnittTitel("Beitragsart")
         val a = arten
         when {
+            artenFehler != null -> {
+                BlattFehler(artenFehler ?: "")
+                Row(Modifier.fillMaxWidth()) { Verweis("Noch einmal") { artenVersuch++ } }
+            }
             a == null -> BlattNotiz("Lädt …")
             a.isEmpty() -> BlattNotiz("Es gibt keine aktive Beitragsart für Paare.")
             else -> WahlKapseln(a.map { it.id to (it.name ?: "") }, art, { art = it })

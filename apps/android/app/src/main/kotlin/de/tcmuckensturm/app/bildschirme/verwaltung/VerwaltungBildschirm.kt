@@ -143,7 +143,14 @@ fun VerwaltungInhalt(
     val mm = mitglieder.takeIf { m.ansicht == VerwaltungAnsicht.MITGLIEDER && VerwaltungAnsicht.MITGLIEDER in segmente }
     TennisAktualisieren(
         laeuft = mm?.aktualisiert ?: m.aktualisiert,
-        aktualisieren = { mm?.vonHand() ?: m.vonHand() },
+        aktualisieren = {
+            if (mm != null) {
+                mm.vonHand()
+                m.ichNeu()
+            } else {
+                m.vonHand()
+            }
+        },
         modifier = Modifier.fillMaxSize().background(f.bg),
     ) {
         Column(

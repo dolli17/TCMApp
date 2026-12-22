@@ -51,10 +51,13 @@ fun postgresFehler(fehler: Throwable): PostgresFehler = when {
     else -> PostgresFehler(message = "unbekannt")
 }
 
-/** Ein Fehler mit dem Satz fuer die Anzeige. Die Datenzugriffe der Bildschirme werfen ihn. */
-class Meldung(val text: String) : Exception(text) {
+/**
+ * Ein Fehler mit dem Satz fuer die Anzeige. Die Datenzugriffe der Bildschirme
+ * werfen ihn. `code` ist der SQLSTATE der Datenbank, soweit es einen gab (42501).
+ */
+class Meldung(val text: String, val code: String? = null) : Exception(text) {
     companion object {
         fun aus(fehler: Throwable): Meldung =
-            fehler as? Meldung ?: Meldung(DbFehler.translateDbError(postgresFehler(fehler)))
+            fehler as? Meldung ?: postgresFehler(fehler).let { Meldung(DbFehler.translateDbError(it), it.code) }
     }
 }

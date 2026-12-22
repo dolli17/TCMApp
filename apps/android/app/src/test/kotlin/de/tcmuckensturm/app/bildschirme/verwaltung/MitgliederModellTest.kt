@@ -20,6 +20,49 @@ class MitgliederModellTest {
             runCurrent()
         }
 
+    // ---- Laden ------------------------------------------------------------------------
+
+    /** Ein Modell, dessen Antworten der Test einzeln freigibt. */
+    private class Gestaffelt(bereich: kotlinx.coroutines.CoroutineScope) : SeitenModell<String>(bereich) {
+        val antworten = ArrayDeque<kotlinx.coroutines.CompletableDeferred<String>>()
+        override suspend fun holen(): String = kotlinx.coroutines.CompletableDeferred<String>().also { antworten.addLast(it) }.await()
+    }
+
+    /** Wie in der Suche: Eine aeltere Antwort ueberschreibt eine neuere nicht. */
+    @Test
+    fun aeltereAntwortUeberschreibtNeuereNicht() = runTest {
+        val m = Gestaffelt(backgroundScope)
+        m.erscheinen()
+        runCurrent()
+        m.vonHand()
+        runCurrent()
+        val (alt, neu) = m.antworten.toList()
+        neu.complete("neu")
+        runCurrent()
+        assertEquals("neu", m.stand)
+        assertFalse(m.aktualisiert)
+        alt.complete("alt")
+        runCurrent()
+        assertEquals("neu", m.stand)
+    }
+
+    /** Auch ein spaeter Fehler einer aelteren Anfrage bleibt aus. */
+    @Test
+    fun aeltererFehlerBleibtAus() = runTest {
+        val m = Gestaffelt(backgroundScope)
+        m.erscheinen()
+        runCurrent()
+        m.vonHand()
+        runCurrent()
+        val (alt, neu) = m.antworten.toList()
+        neu.complete("neu")
+        runCurrent()
+        alt.completeExceptionally(de.tcmuckensturm.app.daten.Meldung("Keine Verbindung."))
+        runCurrent()
+        assertEquals("neu", m.stand)
+        assertNull(m.fehler)
+    }
+
     // ---- Zu erledigen -------------------------------------------------------------------
 
     @Test
@@ -50,6 +93,31 @@ class MitgliederModellTest {
         assertFalse(m.meldung!!.ok)
         // Abgelehnt (etwa 23514, der Hinweis hat sich geaendert): die Seite laedt neu.
         assertEquals(2, q.ladeZaehler)
+    }
+
+    /** Lehnt der Server das Nachladen ab (42501), bleibt die geladene Akte nicht stehen. */
+    @Test
+    fun ablehnungNimmtDieAkteWeg() = runTest {
+        val q = MitgliederAttrappe()
+        val m = mitglied(q)
+        assertEquals("clara", m.stand?.akte?.person?.id)
+        q.ladefehler = "Dafür fehlt dir die Berechtigung."
+        q.ladefehlerCode = "42501"
+        m.vonHand()
+        runCurrent()
+        assertNull(m.stand)
+        assertEquals("Dafür fehlt dir die Berechtigung.", m.fehler)
+    }
+
+    /** Ein anderer Fehler beim Nachladen laesst die Akte stehen. */
+    @Test
+    fun verbindungsfehlerLaesstDieAkte() = runTest {
+        val q = MitgliederAttrappe()
+        val m = mitglied(q)
+        q.ladefehler = "Keine Verbindung zum Server."
+        m.vonHand()
+        runCurrent()
+        assertEquals("clara", m.stand?.akte?.person?.id)
     }
 
     @Test
@@ -252,8 +320,8 @@ class MitgliederModellTest {
         val bezahlt = ForderungModell(q, "f-1", backgroundScope).also { it.erscheinen() }
         val erlassen = ForderungModell(q, "f-2", backgroundScope).also { it.erscheinen() }
         runCurrent()
-        assertNull(bezahlt.zuruecknehmen("Doppelt gebucht"))
-        assertNull(erlassen.zuruecknehmen("Versehen"))
+        assertNull(bezahlt.zuruecknehmenWieBeimOeffnen("Doppelt gebucht"))
+        assertNull(erlassen.zuruecknehmenWieBeimOeffnen("Versehen"))
         // Genau die Zahlung, die auf der Seite stand (ruecknehmbare_zahlung_id).
         assertEquals(listOf("zuruecknehmen f-1 z-f-1 Doppelt gebucht", "zuruecknehmen f-2 z-f-2 Versehen"), q.aufrufe)
         assertEquals("Zahlung zurückgenommen.", bezahlt.meldung?.text)
@@ -265,7 +333,7 @@ class MitgliederModellTest {
         val q = MitgliederAttrappe(schreibfehler = "Bitte gib einen Grund an.")
         val m = ForderungModell(q, "f-1", backgroundScope).also { it.erscheinen() }
         runCurrent()
-        assertEquals("Bitte gib einen Grund an.", m.zuruecknehmen(""))
+        assertEquals("Bitte gib einen Grund an.", m.zuruecknehmenWieBeimOeffnen(""))
         assertNull(m.meldung)
     }
 
@@ -276,7 +344,7 @@ class MitgliederModellTest {
         val m = ForderungModell(q, "f-1", backgroundScope).also { it.erscheinen() }
         runCurrent()
         assertEquals(1, q.ladeZaehler)
-        assertEquals("Zu dieser Forderung gibt es inzwischen eine andere Buchung. Bitte lade die Seite neu.", m.zuruecknehmen("Doppelt"))
+        assertEquals("Zu dieser Forderung gibt es inzwischen eine andere Buchung. Bitte lade die Seite neu.", m.zuruecknehmenWieBeimOeffnen("Doppelt"))
         runCurrent()
         assertEquals(2, q.ladeZaehler)
     }
@@ -356,3 +424,7 @@ class MitgliederModellTest {
         assertEquals(2, q.ladeZaehler)
     }
 }
+
+/** Wie das Blatt: Zahlung und Stand, die beim Oeffnen auf der Seite standen. */
+private suspend fun ForderungModell.zuruecknehmenWieBeimOeffnen(grund: String) =
+    zuruecknehmen(grund, stand?.ruecknehmbareZahlungId, stand?.zeile?.stand ?: "")

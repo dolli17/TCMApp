@@ -76,7 +76,7 @@ fun MitgliederSegment(m: MitgliederStartModell, wege: VerwaltungWege) {
     frage?.let { h ->
         Rueckfrage(
             titel = "Hinweis abhaken?",
-            nachricht = MitgliederLogik.abhakenText(MitgliederLogik.hinweisTitel(h)),
+            nachricht = MitgliederLogik.abhakenText(MitgliederLogik.hinweisTitel(h), h.name),
             aktion = "Abhaken",
             gefahr = false,
             abbrechen = { frage = null },
@@ -105,7 +105,7 @@ private fun HinweisZeile(h: PfandHinweis, gesperrt: Boolean, abhaken: () -> Unit
             Text(MitgliederLogik.hinweisZeile(h), style = Entwurf.schrift(14.sp), color = f.ink)
             Text(MitgliederLogik.seit(h.seit), style = Entwurf.schrift(13.sp), color = f.ink2)
         }
-        KartenKnopf("Abhaken", gesperrt = gesperrt, aktion = abhaken)
+        KartenKnopf("Abhaken", gesperrt = gesperrt, bedienName = h.name?.let { "Hinweis zu $it abhaken" }, aktion = abhaken)
     }
 }
 

@@ -1,5 +1,6 @@
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
+import de.tcmuckensturm.app.daten.Beitragsart
 import de.tcmuckensturm.app.daten.Beitragszuordnung
 import de.tcmuckensturm.app.daten.PfandHinweis
 import de.tcmuckensturm.kern.AkteMitgliedschaft
@@ -15,6 +16,13 @@ import org.junit.Test
 /** Texte und kleine Regeln der Verwaltung Mitglieder (TCM-134). */
 class MitgliederLogikTest {
     private val L = MitgliederLogik
+
+    /** Ohne Preis fuer dieses Jahr ein Strich wie im Web, nicht "0,00 € im Jahr". */
+    @Test
+    fun jahrespreisOhnePreisIstEinStrich() {
+        assertEquals("120,00\u00a0€ im Jahr", MitgliederLogik.jahrespreis(Beitragsart("a", preisCent = 12000)))
+        assertEquals("—", MitgliederLogik.jahrespreis(Beitragsart("a", preisCent = null)))
+    }
 
     @Test
     fun datumUndNaechsterErster() {
@@ -45,6 +53,11 @@ class MitgliederLogikTest {
         assertEquals(
             "Pfand zurückzahlen: Bitte erst abhaken, wenn das erledigt ist.",
             L.abhakenText("Pfand zurückzahlen"),
+        )
+        // In "Zu erledigen" mit der Person davor (PfandAbhakenFrage im Web).
+        assertEquals(
+            "Clara Beispiel, Pfand zurückzahlen: Bitte erst abhaken, wenn das erledigt ist.",
+            L.abhakenText("Pfand zurückzahlen", "Clara Beispiel"),
         )
     }
 
@@ -139,6 +152,21 @@ class MitgliederLogikTest {
             L.verlaufZeile(ForderungVerlaufEintrag("rueckgabe", "2026-03-06", datum = "2026-03-06", grund = "Konto erloschen", folge = "melden", bankgebuehrCent = 300)),
         )
         assertEquals(Triple("Storniert", "07.03.2026 · Irrtum", Ton.GRAU), L.verlaufZeile(ForderungVerlaufEintrag("storniert", "2026-03-07", grund = "Irrtum")))
+        // Zeitstempel zaehlen nach Berliner Tag: 23:10 UTC ist schon der naechste Tag.
+        assertEquals(Triple("Angelegt", "11.03.2026", Ton.GRUEN), L.verlaufZeile(ForderungVerlaufEintrag("angelegt", "2026-03-10T23:10:00+00:00")))
+        assertEquals(
+            Triple("Storniert", "11.03.2026 · Irrtum", Ton.GRAU),
+            L.verlaufZeile(ForderungVerlaufEintrag("storniert", "2026-03-10T23:10:00+00:00", grund = "Irrtum")),
+        )
+        assertEquals(
+            Triple("Erlassen", "11.03.2026", Ton.GRAU),
+            L.verlaufZeile(ForderungVerlaufEintrag("zahlung", "2026-03-10T23:10:00+00:00", betragCent = 100, weg = "erlass")),
+        )
+        // Ein reines Datum bleibt, wie es ist.
+        assertEquals(
+            Triple("Erlassen", "10.03.2026", Ton.GRAU),
+            L.verlaufZeile(ForderungVerlaufEintrag("zahlung", "2026-03-10T23:10:00+00:00", betragCent = 100, datum = "2026-03-10", weg = "erlass")),
+        )
     }
 
     @Test
@@ -194,6 +222,21 @@ class MitgliederLogikTest {
         )
         // Eine Leerzeile trennt zwei Listen.
         assertEquals(listOf(MdBlock.Liste(listOf("a")), MdBlock.Liste(listOf("b"))), L.markdown("- a\n\n- b"))
+    }
+
+    /** Auf der Leseseite steht der Titel schon oben: Die erste #-Ueberschrift faellt weg, wie im Web. */
+    @Test
+    fun markdownOhneTitel() {
+        assertEquals(
+            listOf(MdBlock.Ueberschrift(2, "§ 1 Name"), MdBlock.Absatz(listOf("Text"))),
+            L.markdown("\n# Satzung\n## § 1 Name\nText", ohneTitel = true),
+        )
+        // Nur die allererste Zeile und nur eine einfache #-Ueberschrift.
+        assertEquals(
+            listOf(MdBlock.Absatz(listOf("Vorweg")), MdBlock.Ueberschrift(1, "Satzung")),
+            L.markdown("Vorweg\n# Satzung", ohneTitel = true),
+        )
+        assertEquals(listOf(MdBlock.Ueberschrift(2, "§ 1")), L.markdown("## § 1", ohneTitel = true))
     }
 
     @Test

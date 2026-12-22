@@ -259,7 +259,7 @@ fun Verweis(text: String, aktion: () -> Unit) = Verweis(text, gesperrt = false, 
 
 /** Ein Verweis, der waehrend des Speicherns grau und nicht antippbar ist. */
 @Composable
-fun Verweis(text: String, gesperrt: Boolean, aktion: () -> Unit) {
+fun Verweis(text: String, gesperrt: Boolean, bedienName: String? = null, aktion: () -> Unit) {
     Text(
         text,
         style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
@@ -267,6 +267,7 @@ fun Verweis(text: String, gesperrt: Boolean, aktion: () -> Unit) {
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
             .clickable(enabled = !gesperrt, role = Role.Button, onClick = aktion)
+            .semantics { if (bedienName != null) contentDescription = bedienName }
             .padding(horizontal = 4.dp, vertical = 2.dp),
     )
 }

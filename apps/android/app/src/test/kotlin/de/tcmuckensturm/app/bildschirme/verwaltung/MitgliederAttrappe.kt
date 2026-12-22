@@ -44,6 +44,12 @@ class MitgliederAttrappe(
     private val frueher: Boolean = false,
 ) : MitgliederQuelle {
     val aufrufe = mutableListOf<String>()
+
+    /** Haengt an die ruecknehmbare Zahlung an: so sieht ein Neuladen eine andere Buchung. */
+    var zahlungsNachtrag = ""
+
+    /** Der Code zu `ladefehler`, etwa 42501. */
+    var ladefehlerCode: String? = null
     var ladeZaehler = 0
         private set
 
@@ -79,7 +85,7 @@ class MitgliederAttrappe(
         val FASSUNGEN = listOf(
             RechtstextFassung(
                 "r-satzung-2", "satzung", 2, "Satzung des TC Muckensturm", "mitglieder", true,
-                "## § 1 Name\n\nDer Verein heißt **TC Muckensturm**.\n\n- Sitz ist Muckensturm\n- Geschäftsjahr ist das Kalenderjahr",
+                "# Satzung des TC Muckensturm\n\n## § 1 Name\n\nDer Verein heißt **TC Muckensturm**.\n\n- Sitz ist Muckensturm\n- Geschäftsjahr ist das Kalenderjahr",
                 "2026-10-01", "2026-09-20T10:00:00Z", 12, false,
             ),
             RechtstextFassung("r-satzung-1", "satzung", 1, "Satzung", "mitglieder", false, "Alte Satzung.", "2025-01-01", "2024-12-01T10:00:00Z", 30, false),
@@ -137,7 +143,7 @@ class MitgliederAttrappe(
 
     private fun pruefeLaden() {
         ladeZaehler++
-        ladefehler?.let { throw Meldung(it) }
+        ladefehler?.let { throw Meldung(it, ladefehlerCode) }
     }
 
     override suspend fun hinweise(): List<PfandHinweis> {
@@ -183,7 +189,7 @@ class MitgliederAttrappe(
             stornoGrund = null,
             mitgliedschaftId = "ms-clara",
             zahlungZuruecknehmbar = zeile.stand == "bezahlt" || zeile.stand == "erlassen",
-            ruecknehmbareZahlungId = if (zeile.stand == "bezahlt" || zeile.stand == "erlassen") "z-${zeile.id}" else null,
+            ruecknehmbareZahlungId = if (zeile.stand == "bezahlt" || zeile.stand == "erlassen") "z-${zeile.id}$zahlungsNachtrag" else null,
             storniertAm = null,
             verlauf = listOf(
                 ForderungVerlaufEintrag("angelegt", "2026-02-01T09:00:00Z"),

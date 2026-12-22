@@ -84,7 +84,16 @@ class VerwaltungAttrappe(
         )
     }
 
-    override suspend fun ich(): Ich = testIch(vorname = "Paula", nachname = "Platzwart", platzRechte = true, volleRechte = admin)
+    /** Gesetzt: ich() scheitert damit. */
+    var ichFehler: Meldung? = null
+    var ichZaehler = 0
+        private set
+
+    override suspend fun ich(): Ich {
+        ichZaehler++
+        ichFehler?.let { throw it }
+        return testIch(vorname = "Paula", nachname = "Platzwart", platzRechte = true, volleRechte = admin)
+    }
 
     override suspend fun laden(jetzt: Instant): VerwaltungsStand {
         ladeZaehler++

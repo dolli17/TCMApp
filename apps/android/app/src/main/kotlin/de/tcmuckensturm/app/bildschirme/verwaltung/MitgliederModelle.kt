@@ -37,6 +37,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Antwort auf ein Speichern aus einem Blatt: `fehler` null heisst, es hat geklappt. */
+class BlattAntwort(val fehler: String?)
+
 /**
  * Eine Seite, die etwas laedt und nach jedem Schreiben neu laedt.
  * @param bereich wo Laden und Aktionen laufen; ohne Angabe der viewModelScope.
@@ -64,31 +67,63 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
 
     protected abstract suspend fun holen(): T
 
+    /** Wie in der Suche: Nur die Antwort auf das juengste Laden zaehlt. */
+    private var ladeNummer = 0
+
     suspend fun laden(nachladen: Boolean = false) {
+        val nr = ++ladeNummer
         if (nachladen) aktualisiert = true
         try {
-            stand = holen()
+            val neu = holen()
+            if (nr != ladeNummer) return
+            stand = neu
             fehler = null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            fehler = Meldung.aus(e).text
+            if (nr != ladeNummer) return
+            val m = Meldung.aus(e)
+            fehler = m.text
+            // Abgelehnt (keine Rechte mehr): die geladene Akte bleibt nicht stehen.
+            if (m.code == "42501") stand = null
         }
         laedt = false
         aktualisiert = false
     }
 
+    /** Ein Speichern aus einem Blatt laeuft: Das Blatt ist gesperrt, auch nach einer Drehung. */
+    var blattLaeuft by mutableStateOf(false)
+        private set
+
+    /** Die Antwort auf das letzte Speichern, bis das Blatt sie abholt. */
+    var blattAntwort by mutableStateOf<BlattAntwort?>(null)
+        private set
+
+    /** Wie viele Blaetter dieses Modells gerade zu sehen sind (rememberBlattSpeichern). */
+    internal var blaetter = 0
+
     /**
      * Das Speichern eines Blatts, im Modell statt im Blatt: Es uebersteht eine
-     * Drehung oder das Verlassen der Seite. Ist das Blatt bei der Antwort nicht
-     * mehr da (`offen`), steht eine Ablehnung oben auf der Seite, statt verloren
-     * zu gehen; ein Erfolg steht dort ohnehin (schreibe).
+     * Drehung oder das Verlassen der Seite, und ein wiederhergestelltes Blatt
+     * sieht `blattLaeuft` und holt die Antwort ab. Ist bei der Antwort kein
+     * Blatt mehr da, steht eine Ablehnung oben auf der Seite, statt verloren zu
+     * gehen; ein Erfolg steht dort ohnehin (schreibe).
      */
-    fun blattSpeichern(offen: () -> Boolean, aufruf: suspend () -> String?, fertig: (String?) -> Unit) {
+    fun blattSpeichern(aufruf: suspend () -> String?) {
+        if (blattLaeuft) return
+        blattLaeuft = true
         scope.launch {
-            val f = aufruf()
-            if (offen()) fertig(f) else if (f != null) meldung = Hinweis(false, f)
+            val f = try {
+                aufruf()
+            } finally {
+                blattLaeuft = false
+            }
+            if (blaetter > 0) blattAntwort = BlattAntwort(f) else if (f != null) meldung = Hinweis(false, f)
         }
+    }
+
+    fun blattAntwortAbgeholt(a: BlattAntwort) {
+        if (blattAntwort === a) blattAntwort = null
     }
 
     /** Beim Erscheinen der Seite: das erste Mal mit Ladekreis, danach still. */
@@ -295,15 +330,15 @@ class ForderungModell(
     override suspend fun holen() = quelle.forderung(forderungId)
 
     /**
-     * Nimmt genau die Zahlung zurueck, die auf der Seite stand
-     * (ruecknehmbare_zahlung_id). Lehnt die Datenbank ab, etwa weil es
-     * inzwischen eine andere Buchung gibt, steht ihr Satz im Blatt und die
-     * Seite laedt den neuen Stand.
+     * Nimmt genau die Zahlung zurueck, die beim Oeffnen des Blatts zu sehen war
+     * (`zahlungId` aus ruecknehmbare_zahlung_id, `standBeimOeffnen` fuer die
+     * Meldung). Lehnt die Datenbank ab, etwa weil es inzwischen eine andere
+     * Buchung gibt, steht ihr Satz im Blatt und die Seite laedt den neuen Stand;
+     * ein zweiter Versuch nimmt trotzdem nicht die neue, ungesehene Buchung.
      */
-    suspend fun zuruecknehmen(grund: String): String? {
-        val akte = stand
-        val f = schreibe(MitgliederLogik.zurueckgenommenMeldung(akte?.zeile?.stand ?: "")) {
-            quelle.zahlungZuruecknehmen(forderungId, akte?.ruecknehmbareZahlungId, grund)
+    suspend fun zuruecknehmen(grund: String, zahlungId: String?, standBeimOeffnen: String): String? {
+        val f = schreibe(MitgliederLogik.zurueckgenommenMeldung(standBeimOeffnen)) {
+            quelle.zahlungZuruecknehmen(forderungId, zahlungId, grund)
         }
         if (f != null) scope.launch { laden() }
         return f

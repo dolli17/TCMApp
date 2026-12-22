@@ -112,8 +112,8 @@ fun RechtstexteAnsicht(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    KartenKnopf("Neue Fassung") { formular(g, FassungArt.NEU) }
-                    if (aktiv?.aenderbar == true) KartenKnopf("Text bearbeiten") { formular(g, FassungArt.BEARBEITEN) }
+                    KartenKnopf("Neue Fassung", bedienName = "${g.name}: Neue Fassung") { formular(g, FassungArt.NEU) }
+                    if (aktiv?.aenderbar == true) KartenKnopf("Text bearbeiten", bedienName = "${g.name}: Text bearbeiten") { formular(g, FassungArt.BEARBEITEN) }
                 }
                 if (g.fruehere.isNotEmpty()) {
                     for (alt in g.fruehere) {
@@ -152,9 +152,10 @@ fun RechtstextAnsicht(m: RechtstexteModell, id: String, wege: VerwaltungWege, gl
         titel = fassung?.titel ?: "",
         unterzeile = fassung?.let { MitgliederLogik.fassungText(it) },
         glocke = glocke,
+        mitMeldung = false,
     ) { _ ->
         if (fassung != null) {
-            Karte(innen = 16.dp) { MarkdownText(fassung.textMd) }
+            Karte(innen = 16.dp) { MarkdownText(fassung.textMd, ohneTitel = true) }
         }
     }
 }
@@ -164,10 +165,10 @@ fun RechtstextAnsicht(m: RechtstexteModell, id: String, wege: VerwaltungWege, gl
  * (wie MarkdownText im Web). Alles geht als Text durch, kein HTML.
  */
 @Composable
-fun MarkdownText(md: String) {
+fun MarkdownText(md: String, ohneTitel: Boolean = false) {
     val f = TcmTheme.farben
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        for (block in MitgliederLogik.markdown(md)) {
+        for (block in MitgliederLogik.markdown(md, ohneTitel)) {
             when (block) {
                 is MdBlock.Ueberschrift -> Text(
                     fettText(block.text),
@@ -205,7 +206,9 @@ private fun fettText(text: String) = buildAnnotatedString {
  */
 @Composable
 fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    val speichern = rememberBlattSpeichern(m)
+    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
+    val senden = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
+    val laeuft = m.blattLaeuft
     val aktiv = g.aktiv
     // Stand und Fassung beim Oeffnen, gespeichert: Nach einer Drehung zaehlt weiter der Stand, auf dem
     // die Eingaben beruhen. Hat inzwischen jemand anderes den Text geaendert, lehnt rechtstext_aendern ab.
@@ -218,18 +221,11 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, sch
     var text by rememberSaveable(g.code, art) { mutableStateOf(anfang.second) }
     var kreis by rememberSaveable(g.code, art) { mutableStateOf(anfang.third) }
     var frage by remember { mutableStateOf(false) }
-    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    var laeuft by remember { mutableStateOf(false) }
     val neu = art == FassungArt.NEU
     val geaendert = Triple(titel, text, kreis) != anfang
 
     fun absenden() {
-        if (laeuft) return
-        laeuft = true
-        speichern({ if (neu) m.anlegen(g.code, titel, text, kreis) else m.aendern(aktiv?.id ?: "", fassungBeimOeffnen, titel, text) }) { f ->
-            laeuft = false
-            if (f == null) zu() else fehler = f
-        }
+        senden { if (neu) m.anlegen(g.code, titel, text, kreis) else m.aendern(aktiv?.id ?: "", fassungBeimOeffnen, titel, text) }
     }
 
     FormBlatt(
