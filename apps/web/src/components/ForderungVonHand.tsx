@@ -12,11 +12,13 @@ import { Listenzeile } from "@/components/Listenzeile";
 export function ForderungVonHand({
   personen,
   alsKnopf = false,
+  nachrangig = false,
   anfangsOffen = false,
   vorwahl,
 }: {
   personen: PersonWahl[];
   alsKnopf?: boolean;
+  nachrangig?: boolean;
   /** Beim Laden schon offen (?neu=1 aus Eingang oder Akte der Person) */
   anfangsOffen?: boolean;
   /** Die Person steht schon im Feld (?person=…) */
@@ -27,7 +29,7 @@ export function ForderungVonHand({
   return (
     <>
       {alsKnopf ? (
-        <button type="button" className="knopf haupt" onClick={() => setOffen(true)}>
+        <button type="button" className={nachrangig ? "knopf leise" : "knopf haupt"} onClick={() => setOffen(true)}>
           <span aria-hidden="true">+</span> Forderung anlegen
         </button>
       ) : (

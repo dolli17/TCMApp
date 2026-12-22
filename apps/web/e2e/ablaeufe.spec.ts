@@ -1198,6 +1198,36 @@ test.describe("Verwaltung", () => {
     expect((await feld.inputValue()) >= min!).toBe(true);
   });
 
+  test("Die Vorschau zum alten Tag verschwindet, bis die neue Antwort da ist", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/finanzen/einzuege/neu");
+    const feld = page.getByLabel("Abbuchungstag");
+    const fuss = page.getByRole("region", { name: "Ankündigen" });
+    const zahlen = page.locator(".einzug-wer");
+    await expect(zahlen).toBeVisible({ timeout: 20_000 });
+    const datum = new Date(`${await feld.inputValue()}T12:00:00Z`);
+    datum.setUTCDate(datum.getUTCDate() + 7);
+    let antwortFreigeben!: () => void;
+    const warten = new Promise<void>((aufloesen) => { antwortFreigeben = aufloesen; });
+    await page.route("**/admin/finanzen/einzuege/neu", async (route) => {
+      if (route.request().method() === "POST") await warten;
+      await route.continue();
+    });
+    try {
+      await feld.fill(datum.toISOString().slice(0, 10));
+      await expect(fuss).toContainText("Vorschau wird aktualisiert");
+      await expect(zahlen).toHaveCount(0);
+      await expect(fuss.getByRole("button")).toBeDisabled();
+      await feld.fill("");
+      await expect(fuss).toContainText("Abbuchungstag wählen");
+    } finally {
+      antwortFreigeben();
+    }
+    await feld.fill(datum.toISOString().slice(0, 10));
+    await expect(zahlen).toBeVisible({ timeout: 20_000 });
+    await expect(fuss).not.toContainText("Vorschau wird aktualisiert");
+  });
+
   test("Forderungen lassen sich nach Stand filtern", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto("/admin/finanzen?abschnitt=forderungen&stand=ruecklaeufer");

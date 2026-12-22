@@ -30,7 +30,7 @@ const MONAT = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europ
 /**
  * Abrechnung im Einzelnen (docs/design/ios-stil.md, Abschnitt 4; TCM-42)
  *
- * Das Konto zeigt nur „Offen · N Posten“; hier stehen die Posten. „Abrechnung“
+ * Das Konto gliedert den offenen Betrag. Hier stehen die einzelnen Posten. „Abrechnung“
  * statt „Offene Forderungen“: der laufende Getränkemonat steht hier als
  * Normalfall („läuft noch“) und ist keine Schuld (U56).
  *
@@ -40,7 +40,6 @@ const MONAT = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: "Europ
 export default async function AbrechnungSeite() {
   const angemeldet = await ichHolen();
   if (!angemeldet) redirect("/login");
-  const { ich } = angemeldet;
 
   const supabase = await createServerSupabase();
   const [forderungenRes, getraenkeRes, lastschriftenRes, mandatRes, vorschauRes] = await Promise.all([

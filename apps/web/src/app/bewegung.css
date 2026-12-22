@@ -269,3 +269,11 @@ details:is(.filter-menue, .akte-mehr, .mehr-menue)[open] > :not(summary) {
 }
 @keyframes menge-wechsel { from { transform: translateY(2px) scale(.9); } }
 @keyframes uebernahme { from { background-color: var(--gold-soft); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sammel-leiste { animation: sammel-leiste 140ms ease-out; }
+  .mitglieder-tabelle .liste-gruppe > li { transition: background-color 140ms ease-out; }
+  .einzug-wer { animation: vorschau-ein 140ms ease-out; }
+}
+@keyframes sammel-leiste { from { opacity: 0; translate: 0 var(--space-xs); } }
+@keyframes vorschau-ein { from { opacity: .6; } }

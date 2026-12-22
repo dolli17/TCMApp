@@ -165,9 +165,20 @@ test.describe("Mitgliederverwaltung", () => {
     await erste.getByRole("checkbox").check();
     const leiste = page.getByRole("region", { name: "Auswahl" });
     await expect(leiste).toContainText("1 Mitglied");
+    const anzahl = await liste.locator("li").count();
+    const alle = page.getByRole("checkbox", { name: `Alle ${anzahl} auf dieser Seite auswählen` });
+    await expect(alle).toBeChecked({ indeterminate: true });
+    await alle.focus();
+    await page.keyboard.press("Space");
+    await expect(liste.getByRole("checkbox", { checked: true })).toHaveCount(anzahl);
+    await expect(leiste).toContainText(`${anzahl} Mitglieder auf dieser Seite`);
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("link", { name: /Mitglied.*Nachname.*absteigend/i })).toBeFocused();
     await expect(leiste.getByRole("button", { name: "Exportieren" })).toBeVisible();
     await leiste.getByRole("button", { name: "Auswahl aufheben" }).click();
     await expect(leiste).toHaveCount(0);
+    await expect(alle).toBeFocused();
+    await expect(alle).not.toBeChecked();
 
     const name = ((await erste.locator(".titel").textContent()) ?? "").trim();
     await erste.locator("a.person").click();
