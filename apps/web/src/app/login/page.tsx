@@ -75,7 +75,7 @@ function Formular() {
   }
 
   return (
-    <AnmeldeBuehne karte titel="Willkommen zurück auf dem Platz." unterzeile="Melde dich mit deiner Vereins-E-Mail an.">
+    <AnmeldeBuehne karte anmeldungLaeuft={laeuft} titel="Willkommen zurück auf dem Platz." unterzeile="Melde dich mit deiner Vereins-E-Mail an.">
       <form noValidate onSubmit={anmelden}>
         {hinweis && !fehler && !pruefung.hinweis && (
           <div className="hinweis" role="status">

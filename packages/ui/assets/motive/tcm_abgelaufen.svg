@@ -1,0 +1,19 @@
+<svg viewBox="0 0 320 214" width="320" height="214" xmlns="http://www.w3.org/2000/svg" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <ellipse opacity=".14" cx="160" cy="187" rx="100" ry="7" fill="#19374b"/>
+  <g transform="rotate(-6,160,116)">
+    <rect x="73" y="68" width="174" height="109" rx="9" fill="#3977a6"/>
+    <rect x="73" y="64" width="174" height="109" rx="9" fill="#8bb4d3"/>
+    <path d="M75 170L160 105L245 170Q242 174 237 174L81 174Z" fill="#b9d1e4"/>
+    <path d="M77 69L153 131Q160 136 167 131L243 69" stroke="#6995b8" stroke-width="4"/>
+    <path d="M76 68Q78 64 85 64H235Q241 64 244 68L167 127Q160 132 153 127Z" fill="#e0eef8"/>
+    <path d="M75 68L154 127Q160 132 166 127L245 68" stroke="#fff" stroke-width="2"/>
+    <g transform="translate(160 118) rotate(6)">
+      <circle cy="3" r="32" fill="#466984" opacity=".42"/>
+      <circle r="31" fill="#fff" stroke="#9d4040" stroke-width="4"/>
+      <circle r="28" fill="#fffbfb" stroke="#e58e8c" stroke-width="2"/>
+      <path d="M0 -21V-19M0 19V21M-19 0H-21M19 0H21" stroke="#a8352d" stroke-width="2.6"/>
+      <path d="M0 -14V0L10 6" stroke="#a8352d" stroke-width="4"/>
+      <circle r="3" fill="#a8352d"/>
+    </g>
+  </g>
+</svg>

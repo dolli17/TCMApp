@@ -184,6 +184,18 @@ global auf Elemente.
 
 ## 8. Entschieden
 
+- **22.12.2026 (Vereinsbilder und Bewegung)**
+  Die [Anmeldung](bilder/anmeldung-desktop.png) zeigt ab 768 × 900 px den Sandplatz
+  im Abendlicht. Der Logoball springt einmal beim Absenden. Die Weiterleitung
+  wartet auf die Anmeldung, die Animation darf jederzeit enden. Postfach,
+  abgelaufener Link und fehlender Zugang haben je ein ruhendes Motiv.
+  Die [Buchungsbestätigung](bilder/gebucht-mobil.png) zeigt Platz, Zeit und
+  Aktionen sofort. Der Ball landet
+  nach 350 ms und ruht nach 620 ms. Bei reduzierter Bewegung steht das
+  Schlussbild von Anfang an. Die SVGs in `packages/ui/assets/motive` sind
+  auch die Vorlagen für iOS und Android. Nach Änderungen erzeugt
+  `pnpm --filter @tcm/ui build:bilder` die gemeinsamen PNGs für beide Apps.
+
 - **17.12.2026 (Öffentliche Seiten):** Bei Anmeldung und Passwort-Hilfe
   bleibt der deutsche Hinweis am ersten ungültigen Feld lesbar. Das Feld
   bekommt den Fokus und verweist mit `aria-describedby` auf den Hinweis.

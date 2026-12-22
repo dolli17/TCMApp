@@ -98,6 +98,7 @@ class PlaetzeModellTest {
         runCurrent()
         assertNull(m.fenster)
         assertEquals("Platz gebucht.", m.meldung?.text)
+        assertEquals(Buchungsinfo("Platz 2 ist gebucht", "Donnerstag, 29.10. · 17:00 – 18:00"), m.meldung?.buchung)
         assertEquals(Markierung.Stelle("p2", Zeit.berlinTime(PlatzAttrappe.TAG, 17 * 60)), m.markiert)
         // Berliner Zeit, nicht die des Geraets: 17:00 im Winter ist 16:00 UTC.
         assertEquals("create_booking:p2@2026-10-29T16:00:00.000Z", quelle.geschrieben.last())
