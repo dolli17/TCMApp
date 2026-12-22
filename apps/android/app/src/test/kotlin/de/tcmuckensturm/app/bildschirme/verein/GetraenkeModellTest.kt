@@ -4,6 +4,7 @@ import de.tcmuckensturm.app.daten.ServerTest
 import de.tcmuckensturm.app.daten.Vereinsdaten
 import de.tcmuckensturm.app.daten.warteBis
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -22,12 +23,19 @@ class GetraenkeModellTest : ServerTest() {
         modell.aendern("b", 1)
         server.ohneNetz = true
         modell.eintragen()
-        warteBis("Hinweis zur Entnahme") { modell.stand.meldung != null }
+        warteBis("Verbindungsfehler beim Nachladen") { modell.stand.fehler != null }
 
         assertEquals(1, server.rpcs("entnahme_buchen").size)
         assertEquals(mapOf("b" to 1), zustand.korb)
         val text = modell.stand.meldung!!.text
         assertTrue(text.contains("2× Wasser nicht bestätigt"))
         assertTrue(text.contains("1× Saft (Nicht gesendet)"))
+        assertNull("Der alte leere Monat ist nicht mehr verlässlich", modell.stand.inhalt!!.buchungen)
+        server.ohneNetz = false
+        server.rpc("meine_entnahmen", """[{"id":"neu","getraenk_name":"Wasser","menge":2,"summe_cent":300}]""")
+        modell.laden(Ladeart.NACHLADEN)
+        warteBis("Entnahmen nach der Rückkehr") { modell.stand.fehler == null }
+        assertEquals("neu", modell.stand.inhalt!!.buchungen!!.single().id)
+        assertEquals(1, server.rpcs("entnahme_buchen").size)
     }
 }

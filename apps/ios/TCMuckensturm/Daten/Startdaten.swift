@@ -20,7 +20,10 @@ struct Meldung: Error, Equatable, LocalizedError {
     /// Aus einem beliebigen Fehler den Satz fuer die Anzeige machen.
     static func aus(_ fehler: any Error) -> Meldung {
         if let meldung = fehler as? Meldung { return meldung }
-        return Meldung(text: DbFehler.translateDbError(form(fehler)), ohneAntwort: !(fehler is PostgrestError))
+        let pg = form(fehler)
+        // P0002 ist eine Absage, auch bei HTTP 500. Ein Gateway kann ohne Datenbankantwort ausfallen.
+        let abgelehnt = pg.code?.range(of: "^([0-9A-Z]{5}|PGRST[1-3][0-9]{2})$", options: .regularExpression) != nil
+        return Meldung(text: DbFehler.translateDbError(pg), ohneAntwort: !abgelehnt)
     }
 
     /// Die Form, die translateDbError erwartet (wie der Fehler von supabase-js).

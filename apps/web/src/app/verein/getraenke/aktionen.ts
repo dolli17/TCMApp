@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { translateDbError } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { entnahmeAbgelehnt } from "@/lib/verein";
 
 /** Nach einer verlorenen Antwort nur lesen, die Buchung nie wiederholen. */
 export async function getraenkeAktualisieren() {
@@ -13,14 +14,14 @@ export async function getraenkeAktualisieren() {
 export async function getraenkBuchen(getraenkId: string, menge: number) {
   const supabase = await createServerSupabase();
 
-  const { data, error, status } = await supabase.rpc("entnahme_buchen", {
+  const { data, error } = await supabase.rpc("entnahme_buchen", {
     p_getraenk: getraenkId,
     p_menge: menge,
   });
 
-  // Ohne verlässliche Antwort ist unklar, ob die Entnahme schon verbucht wurde.
-  if (error && (status === 0 || status >= 500)) return null;
+  if (error && !entnahmeAbgelehnt(error.code)) return null;
   if (error) return { ok: false, meldung: translateDbError(error) };
+  if (!data) return null;
 
   revalidatePath("/verein/getraenke");
   // Die Id der Entnahme: „Rückgängig“ im Toast nimmt genau sie zurück.

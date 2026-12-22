@@ -50,8 +50,10 @@ class VereinsdatenServerTest : ServerTest() {
 
         server.rpc("entnahme_stornieren", Antwort.dbFehler("Die Entnahme lässt sich nicht mehr zurücknehmen."))
         assertEquals(Vereinsdaten.Ergebnis(false, "Die Entnahme lässt sich nicht mehr zurücknehmen."), daten.storniereGetraenk("g7"))
-        server.rpc("entnahme_buchen", Antwort.dbFehler("Artikel nicht verfügbar."))
+        server.rpc("entnahme_buchen", Antwort.dbFehler("Artikel nicht verfügbar.", code = "P0002", status = 500))
         assertEquals(Vereinsdaten.Ergebnis(false, "Artikel nicht verfügbar."), daten.bucheGetraenk("d1", 1))
+        server.rpc("entnahme_buchen", Antwort(504, """{"message":"The upstream server is timing out"}"""))
+        assertNull(daten.bucheGetraenk("d1", 1))
         server.rpc("entnahme_buchen", Antwort(200, ""))
         assertNull("Die Bestätigung enthält keine Entnahme-ID", daten.bucheGetraenk("d1", 1))
     }

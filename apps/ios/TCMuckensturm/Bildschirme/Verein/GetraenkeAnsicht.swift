@@ -18,7 +18,8 @@ import SwiftUI
 
 private struct GetraenkeInhalt: Sendable {
     let karte: [Getraenk]
-    let buchungen: [EigenesGetraenk]
+    /// nil bis zur erneuten Abfrage einer unbestätigten Entnahme.
+    var buchungen: [EigenesGetraenk]?
 }
 
 /// Was unter "Zuletzt" kurz hervorgehoben ist (U16).
@@ -44,6 +45,7 @@ struct GetraenkeAnsicht: View {
     @State private var fehler: String?
     @State private var laedt = true
     @State private var aktualisiert = false
+    @State private var anfrage = 0
     @State private var laeuft = false
     @State private var meldung: ToastMeldung?
     /// Nach dem Eintragen: acht Sekunden "Rückgängig" fuer genau diese Buchungen.
@@ -57,7 +59,6 @@ struct GetraenkeAnsicht: View {
     private var daten: Vereinsdaten { Vereinsdaten(sitzung.rpc) }
 
     var body: some View {
-        let buchungen = inhalt?.buchungen ?? []
         let summe = zustand.korbSumme
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -73,16 +74,19 @@ struct GetraenkeAnsicht: View {
                 if laedt && inhalt == nil {
                     ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
                 } else if let inhalt {
-                    NavigationLink {
-                        ZuletztSeite(
-                            buchungen: buchungen, stornoHinweis: VereinLogik.stornoHinweis(inhalt.karte), jetzt: jetzt,
-                            laeuft: laeuft, markiert: markiert
-                        ) { id in Task { await zuruecknehmen(id) } }
-                    } label: {
-                        Monatszeile(buchungen: buchungen, jetzt: jetzt)
+                    if let buchungen = inhalt.buchungen {
+                        NavigationLink {
+                            ZuletztSeite(
+                                buchungen: buchungen, stornoHinweis: VereinLogik.stornoHinweis(inhalt.karte), jetzt: jetzt,
+                                laeuft: laeuft, markiert: markiert
+                            ) { id in Task { await zuruecknehmen(id) } }
+                        } label: {
+                            Monatszeile(buchungen: buchungen, jetzt: jetzt)
+                        }
+                        .disabled(laeuft)
+                        .buttonStyle(.plain)
+                        .padding(.bottom, 20)
                     }
-                    .buttonStyle(.plain)
-                    .padding(.bottom, 20)
                     let gruppen = Self.abschnitte(inhalt.karte)
                     ForEach(Array(gruppen.enumerated()), id: \.element.titel) { i, g in
                         // Wie im Entwurf: graue Leiste mit dem Titel, rechts der Hinweis.
@@ -283,6 +287,7 @@ struct GetraenkeAnsicht: View {
         // Nur abgelehnte und noch nicht gesendete Positionen bleiben im Korb.
         zustand.korb = Getraenke.basketAfterBatch(ergebnisse)
         fehlgeschlagen = Set(zustand.korb.keys)
+        if !unklar.isEmpty { inhalt?.buchungen = nil }
         await laden(.still)
         // Alles eingetragen: statt der Meldung die Leiste mit "Rückgängig" fuer genau die
         // Buchungen, die die Datenbank eben angelegt hat - nicht fuer alles, was beim
@@ -323,17 +328,20 @@ struct GetraenkeAnsicht: View {
     private enum Art { case erstes, nachladen, still }
 
     private func laden(_ art: Art) async {
+        anfrage += 1
+        let nummer = anfrage
         if art == .nachladen { aktualisiert = true }
         let d = daten
         async let karte = d.getraenkekarte()
         async let buchungen = d.eigeneGetraenke()
         do {
             let neu = try await GetraenkeInhalt(karte: karte, buchungen: buchungen)
+            guard nummer == anfrage else { return }
             inhalt = neu
             zustand.karte = neu.karte
             fehler = nil
         } catch {
-            // Still nachgeladen bleibt der alte Stand stehen; der Fehler steht oben.
+            guard nummer == anfrage else { return }
             fehler = Meldung.aus(error).text
         }
         #if DEBUG

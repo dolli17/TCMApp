@@ -125,7 +125,8 @@ import kotlinx.coroutines.launch
 
 data class GetraenkeInhalt(
     val karte: List<Getraenk>,
-    val buchungen: List<EigenesGetraenk>,
+    /** null bis zur erneuten Abfrage einer unbestätigten Entnahme. */
+    val buchungen: List<EigenesGetraenk>?,
 )
 
 /** Was unter "Zuletzt" kurz hervorgehoben ist (U16). */
@@ -169,6 +170,7 @@ class GetraenkeModell(private val daten: Vereinsdaten, private val zustand: Vere
     private var meldungAus: Job? = null
     private var markeAus: Job? = null
     private var rueckgaengigAus: Job? = null
+    private var anfrage = 0
 
     init {
         laden(Ladeart.ERSTES)
@@ -179,6 +181,7 @@ class GetraenkeModell(private val daten: Vereinsdaten, private val zustand: Vere
     }
 
     private suspend fun ladenUndWarten(art: Ladeart) {
+        val nummer = ++anfrage
         if (art == Ladeart.NACHLADEN) stand = stand.copy(aktualisiert = true)
         try {
             val neu = coroutineScope {
@@ -187,12 +190,13 @@ class GetraenkeModell(private val daten: Vereinsdaten, private val zustand: Vere
                 launch { ladeName(daten, zustand) }
                 GetraenkeInhalt(karte.await(), buchungen.await())
             }
+            if (nummer != anfrage) return
             zustand.karte = neu.karte
             stand = stand.copy(inhalt = neu, fehler = null)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Still nachgeladen bleibt der alte Stand stehen; der Fehler steht oben.
+            if (nummer != anfrage) return
             stand = stand.copy(fehler = Meldung.aus(e).text)
         }
         stand = stand.copy(laedt = false, aktualisiert = false)
@@ -239,7 +243,10 @@ class GetraenkeModell(private val daten: Vereinsdaten, private val zustand: Vere
             if (neue.isNotEmpty() || unklar.isNotEmpty()) markiere(Hervorhebung.Neu(vorher))
             // Nur abgelehnte und noch nicht gesendete Positionen bleiben im Korb.
             zustand.korb = Getraenke.basketAfterBatch(ergebnisse)
-            stand = stand.copy(fehlgeschlagen = zustand.korb.keys)
+            stand = stand.copy(
+                fehlgeschlagen = zustand.korb.keys,
+                inhalt = if (unklar.isEmpty()) stand.inhalt else stand.inhalt?.copy(buchungen = null),
+            )
             ladenUndWarten(Ladeart.STILL)
             // Alles eingetragen: statt der Meldung die Leiste mit "Rückgängig" fuer genau die
             // Buchungen, die die Datenbank eben angelegt hat - nicht fuer alles, was beim
@@ -435,8 +442,10 @@ fun GetraenkeSeite(
                 if (stand.laedt && inhalt == null) {
                     Ladekreis()
                 } else if (inhalt != null) {
-                    Monatskarte(inhalt.buchungen, jetzt, aktionen.zuletzt)
-                    Spacer(Modifier.height(20.dp))
+                    if (inhalt.buchungen != null) {
+                        Monatskarte(inhalt.buchungen, jetzt, aktionen.zuletzt)
+                        Spacer(Modifier.height(20.dp))
+                    }
                     val gruppen = VereinLogik.kartengruppen(inhalt.karte)
                     gruppen.forEachIndexed { i, g ->
                         KartenLeiste(g.titel, if (i == 0) "Mit + auswählen, unten eintragen" else null)
@@ -624,7 +633,7 @@ fun ZuletztSeite(stand: GetraenkeStand, jetzt: Instant, zurueck: () -> Unit, akt
                         Spacer(Modifier.height(16.dp))
                         FehlerKarte(it, stand.aktualisiert, aktionen.nachladen)
                     }
-                    if (inhalt == null) {
+                    if (inhalt?.buchungen == null) {
                         if (stand.laedt) Ladekreis()
                     } else {
                         Row(

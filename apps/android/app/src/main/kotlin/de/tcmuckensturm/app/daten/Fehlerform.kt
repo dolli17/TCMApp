@@ -54,10 +54,12 @@ fun postgresFehler(fehler: Throwable): PostgresFehler = when {
 /** Ein Fehler mit dem Satz fuer die Anzeige. Die Datenzugriffe der Bildschirme werfen ihn. */
 class Meldung(val text: String, val ohneAntwort: Boolean = false) : Exception(text) {
     companion object {
-        fun aus(fehler: Throwable): Meldung =
-            fehler as? Meldung ?: Meldung(
-                DbFehler.translateDbError(postgresFehler(fehler)),
-                ohneAntwort = fehler !is RestException || fehler.statusCode >= 500,
-            )
+        fun aus(fehler: Throwable): Meldung {
+            if (fehler is Meldung) return fehler
+            val pg = postgresFehler(fehler)
+            // P0002 ist eine Absage, auch bei HTTP 500. Ein Gateway kann ohne Datenbankantwort ausfallen.
+            val abgelehnt = pg.code.orEmpty().matches(Regex("[0-9A-Z]{5}|PGRST[1-3][0-9]{2}"))
+            return Meldung(DbFehler.translateDbError(pg), ohneAntwort = !abgelehnt)
+        }
     }
 }

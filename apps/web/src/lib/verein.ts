@@ -12,6 +12,12 @@ import {
   type DrinkBasket, type DrinkBatchResult, type GetraenkekartenZeile, type MitgliedEvent,
 } from "@tcm/core";
 
+/** SQLSTATE (auch P0002 mit HTTP 500) und konkrete PostgREST-Absagen sind eindeutig.
+ * Ohne Code oder bei einer Störung der Datenbankverbindung bleibt der Ausgang offen. */
+export function entnahmeAbgelehnt(code?: string) {
+  return /^([0-9A-Z]{5}|PGRST[1-3][0-9]{2})$/.test(code ?? "");
+}
+
 /** Pro Getränk eine Anfrage. Nach einem Verbindungsabbruch kann genau eine Antwort fehlen.
  * Diese Position nicht erneut anbieten, bevor die Person den Eintrag geprüft hat. */
 export async function korbEintragen(

@@ -34,6 +34,22 @@ final class VereinBildschirmTests: BildschirmTestfall {
         await pruefe("verein-getraenke-leer", schemata: [.hell], erwartet: ["Verein"], nicht: ["Wasser still"]) { verein(a) }
     }
 
+    func testGetraenkeOhneBestaetigungZeigenKeinenAltenMonat() async throws {
+        let a = Attrappe()
+        a.setze("meine_entnahmen", json: "[]")
+        let z = VereinZustand()
+        z.karte = try JSONDecoder().decode([Getraenk].self, from: Beispiel.daten("getraenkekarte"))
+        z.korb = [z.karte[0].id: 1]
+        await pruefe("verein-getraenke-offline", schemata: [.hell], erwartet: ["Summe diesen Monat", "noch nicht eingetragen. Eintragen"],
+                     nicht: ["Summe diesen Monat"], danach: { b in
+            a.netzAus()
+            XCTAssertTrue(b.tippe("noch nicht eingetragen. Eintragen", genau: false))
+            let fehlt = await b.warteAuf(["Noch einmal", "Wasser still"], hoechstens: 20)
+            XCTAssertTrue(fehlt.isEmpty, "\(fehlt)")
+            XCTAssertTrue(z.korb.isEmpty)
+        }) { verein(a, z) }
+    }
+
     func testGetraenkeFehler() async {
         let a = Attrappe()
         a.netzAus()
