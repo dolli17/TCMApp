@@ -88,7 +88,9 @@ test.describe("Mandat im Konto", () => {
       for (const pfad of ["/konto", "/konto/abrechnung"]) {
         await page.goto(pfad);
         await expect(karte(page)).not.toHaveClass(/ohne-mandat/);
-        await expect(karte(page)).toContainText("Per Lastschrift beim nächsten Einzug");
+        // Das erteilte Mandat allein kündigt noch keinen Einzug der offenen Forderung an.
+        await expect(page.getByRole("link", { name: /Mandat aktiv/ })).toHaveAttribute("href", "/konto/bank");
+        await expect(karte(page).locator(".geld-anteile dt")).toContainText(["Ohne Einzugstermin"]);
       }
     });
   }

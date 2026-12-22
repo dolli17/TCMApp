@@ -189,7 +189,10 @@ global auf Elemente.
   Platz und Beginn. Ein gewählter Zeitpunkt bleibt beim Öffnen des Plans
   erhalten. Ist er inzwischen vergeben, erklärt der Plan das und lässt die
   Person selbst neu wählen. „Nur freie Zeiten“ zeigt mögliche Startzeiten je
-  Platz. „Mitspielen“ führt zur gewählten Partie. Die Zusage erfolgt dort.
+  Platz. Im Buchungsblatt entscheidet die Dauer der gewählten Spielart,
+  welche Anfangszeiten passen. „Mitspielen“ führt zur gewählten Partie.
+  Die Zusage erfolgt dort. Bei eigenen Terminen entfällt die Warnung,
+  dass das Spiel nicht mehr offen ist.
   Im Raster kennzeichnen Personensymbol und gestrichelter Rand offene Spiele.
   Eigene Termine sind goldgelb, andere hellblau, Serien grau mit einem
   Streifen. Rote Schraffur zeigt eine Sperrung, Blau die aktuelle Wahl.
@@ -213,11 +216,13 @@ global auf Elemente.
   Der [Getränkekorb](bilder/getraenke-desktop.png) nennt Stückzahl,
   Sorten und Gesamtbetrag. Die Monatssumme ist
   davon getrennt. An der Theke bleiben der Name und die Summe sichtbar.
-  Beim Personenwechsel mit vollem Korb steht ein Hinweis an der Auswahl.
+  Bei jedem Personenwechsel mit vollem Korb steht ein Hinweis an der
+  Auswahl. Der Screenreader nennt die neue Person und die übernommene Summe.
   Nach einem Teilfehler bleiben nur die fehlgeschlagenen Positionen im Korb.
   Veranstaltungen unterscheiden Zusage und Warteliste. Beim Zurückkehren
   zum Tab wird der Wartelistenplatz erneut geprüft. Bei einer Zusage
   wechseln Sanduhr und Vorbehalt zu Haken und persönlichem Betrag.
+  Nach Anmeldeschluss entfällt der Hinweis auf mögliches Nachrücken.
   Beim Arbeitsdienst zählen
   nur bestätigte Stunden im Balken. Angemeldete künftige Einsätze im selben
   Vereinsjahr stehen separat, ohne Warteliste und abgesagte Termine.

@@ -113,7 +113,7 @@ Reihenfolge der Abschnitte. Die Texte stehen in `docs/begriffe.md`.
   - Getränke: Dein Monat (eine Zeile mit Summe, führt zu „Zuletzt“) → je Kategorie eine Gruppe mit Steppern → Korbleiste unten.
   - Veranstaltungen: Gruppen je Monat → „Vergangene Veranstaltungen“.
   - Arbeitsdienst mit bestätigten, fehlenden und geplanten Stunden → Kommende Einsätze → Geleistet.
-- **Konto:** Profilzeile (Avatar 60, Name, Marken; führt zu „Persönlich“ und „Einstellungen“) → Abrechnung (eine Zeile „Offen · N Posten“, führt zu den Posten) → Arbeitsdienst (Stunden mit Balken) → Datenschutz, Impressum → Abmelden → Mitgliedschaft kündigen.
+- **Konto:** Profilzeile (Avatar 60, Name, Marken; führt zu „Persönlich“ und „Einstellungen“) → Abrechnung („Gesamt offen · N Posten“ mit Teilbeträgen je Einzugstermin oder Status, führt zu den Posten) → Arbeitsdienst (Stunden mit Balken) → Datenschutz, Impressum → Abmelden → Mitgliedschaft kündigen.
 - **Verwaltung (App):** Segment „Plätze | Serien“ → Jetzt / Laufend → Hinweis aufs Web.
 
 ## 5. Entschiedene Abläufe
