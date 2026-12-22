@@ -1,24 +1,64 @@
 package de.tcmuckensturm.app.bildschirme.verein
 
+import androidx.lifecycle.viewModelScope
+import de.tcmuckensturm.app.daten.Antwort
 import de.tcmuckensturm.app.daten.ServerTest
 import de.tcmuckensturm.app.daten.Vereinsdaten
 import de.tcmuckensturm.app.daten.warteBis
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.job
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GetraenkeModellTest : ServerTest() {
-    @Test
-    fun beiVerlorenerAntwortBleibtNurDieNichtGesendeteSorteImKorb() {
+    private val zustand = VereinZustand(object : Reiterspeicher {
+        override fun lesen(): String? = null
+        override fun schreiben(wert: String) = Unit
+    })
+
+    private fun mitKarte(): GetraenkeModell {
         server.rpc("getraenkekarte", """[{"id":"a","name":"Wasser","preis_cent":150},{"id":"b","name":"Saft","preis_cent":200}]""")
         server.rpc("meine_entnahmen", "[]")
-        val zustand = VereinZustand(object : Reiterspeicher {
-            override fun lesen(): String? = null
-            override fun schreiben(wert: String) = Unit
-        })
         val modell = GetraenkeModell(Vereinsdaten(client), zustand)
         warteBis("Getränkekarte") { zustand.karte.size == 2 }
+        return modell
+    }
+
+    @Test
+    fun spaeteAntwortZumWasserVerdraengtDenPruefhinweisZumSaftNicht() {
+        val modell = mitKarte()
+        server.rpc("entnahme_buchen", """"wasser1"""")
+        val freigabe = CountDownLatch(1)
+        server.rpc("meine_entnahmen") {
+            check(freigabe.await(10, TimeUnit.SECONDS))
+            Antwort(200, """[{"id":"wasser1","getraenk_name":"Wasser","menge":1,"summe_cent":150}]""")
+        }
+        val ersteBuchung = try {
+            modell.aendern("a", 1)
+            modell.eintragen()
+            warteBis("verzögertes Nachladen") { server.rpcs("meine_entnahmen").size == 2 }
+            assertEquals(listOf("wasser1"), modell.stand.rueckgaengig?.ids)
+            val laufend = modell.viewModelScope.coroutineContext.job.children.toList()
+            modell.aendern("b", 1)
+            server.ohneNetz = true
+            modell.eintragen()
+            warteBis("fehlende Bestätigung") { modell.stand.fehler != null }
+            laufend
+        } finally {
+            freigabe.countDown()
+        }
+        warteBis("Ende des ersten Nachladens") { ersteBuchung.all { it.isCompleted } }
+        assertNull(modell.stand.rueckgaengig)
+        assertTrue(modell.stand.meldung!!.text.contains("1× Saft nicht bestätigt"))
+        assertNull(modell.stand.inhalt!!.buchungen)
+    }
+
+    @Test
+    fun beiVerlorenerAntwortBleibtNurDieNichtGesendeteSorteImKorb() {
+        val modell = mitKarte()
         modell.aendern("a", 2)
         modell.aendern("b", 1)
         server.ohneNetz = true

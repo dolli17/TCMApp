@@ -237,20 +237,16 @@ class GetraenkeModell(private val daten: Vereinsdaten, private val zustand: Vere
             }
             val bericht = Getraenke.drinkBatchReport(ergebnisse)
             rueckgaengigAus?.cancel()
-            stand = stand.copy(laeuft = false, rueckgaengig = null)
-            val text = if (ergebnisse.isEmpty()) unklar else "$unklar ${bericht.text}".trim()
-            zeige(Meldungstext(unklar.isEmpty() && bericht.ok, text))
             if (neue.isNotEmpty() || unklar.isNotEmpty()) markiere(Hervorhebung.Neu(vorher))
             // Nur abgelehnte und noch nicht gesendete Positionen bleiben im Korb.
             zustand.korb = Getraenke.basketAfterBatch(ergebnisse)
             stand = stand.copy(
+                laeuft = false,
+                rueckgaengig = null,
                 fehlgeschlagen = zustand.korb.keys,
                 inhalt = if (unklar.isEmpty()) stand.inhalt else stand.inhalt?.copy(buchungen = null),
             )
-            ladenUndWarten(Ladeart.STILL)
-            // Alles eingetragen: statt der Meldung die Leiste mit "Rückgängig" fuer genau die
-            // Buchungen, die die Datenbank eben angelegt hat - nicht fuer alles, was beim
-            // Nachladen neu ist (etwa vom zweiten Geraet).
+            // „Rückgängig“ gilt nur für die bestätigten IDs dieser Bestellung.
             if (unklar.isEmpty() && bericht.ok && neue.isNotEmpty() && neue.size == ergebnisse.size) {
                 meldungAus?.cancel()
                 val r = Rueckgaengig(bericht.text, neue.toList())
@@ -259,7 +255,12 @@ class GetraenkeModell(private val daten: Vereinsdaten, private val zustand: Vere
                     delay(8_000)
                     if (stand.rueckgaengig == r) stand = stand.copy(rueckgaengig = null)
                 }
+            } else {
+                val text = if (ergebnisse.isEmpty()) unklar else "$unklar ${bericht.text}".trim()
+                zeige(Meldungstext(unklar.isEmpty() && bericht.ok, text))
             }
+            // Nach dem Nachladen kann bereits eine neue Rückmeldung sichtbar sein.
+            ladenUndWarten(Ladeart.STILL)
         }
     }
 
@@ -413,6 +414,9 @@ fun GetraenkeSeite(
     val inhalt = stand.inhalt
     val summe = Getraenke.basketSummary(inhalt?.karte.orEmpty(), korb)
 
+    LaunchedEffect(stand.rueckgaengig) {
+        if (stand.rueckgaengig != null) haptik.performHapticFeedback(HapticFeedbackType.Confirm)
+    }
     LaunchedEffect(stand.meldung) {
         val m = stand.meldung ?: return@LaunchedEffect
         haptik.performHapticFeedback(if (m.ok) HapticFeedbackType.Confirm else HapticFeedbackType.Reject)

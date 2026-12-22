@@ -135,6 +135,7 @@ struct GetraenkeAnsicht: View {
             .animation(ruhig ? nil : .easeOut(duration: 0.22), value: summe.stueck > 0)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: getippt)
+        .sensoryFeedback(.success, trigger: rueckgaengig) { _, neu in neu != nil }
         .sensoryFeedback(trigger: meldung) { _, neu in
             guard let neu else { return nil }
             return neu.ok ? .success : .error
@@ -280,22 +281,22 @@ struct GetraenkeAnsicht: View {
         }
         laeuft = false
         let bericht = Getraenke.drinkBatchReport(ergebnisse)
-        rueckgaengig = nil
-        let text = ergebnisse.isEmpty ? unklar : "\(unklar) \(bericht.text)".trimmingCharacters(in: .whitespaces)
-        meldung = ToastMeldung(ok: unklar.isEmpty && bericht.ok, text: text)
         if !neue.isEmpty || !unklar.isEmpty { markiert = .neu(vorher: vorher) }
         // Nur abgelehnte und noch nicht gesendete Positionen bleiben im Korb.
         zustand.korb = Getraenke.basketAfterBatch(ergebnisse)
         fehlgeschlagen = Set(zustand.korb.keys)
         if !unklar.isEmpty { inhalt?.buchungen = nil }
-        await laden(.still)
-        // Alles eingetragen: statt der Meldung die Leiste mit "Rückgängig" fuer genau die
-        // Buchungen, die die Datenbank eben angelegt hat - nicht fuer alles, was beim
-        // Nachladen neu ist (etwa vom zweiten Geraet).
+        // „Rückgängig“ gilt nur für die bestätigten IDs dieser Bestellung.
         if unklar.isEmpty, bericht.ok, neue.count == ergebnisse.count, !neue.isEmpty {
             meldung = nil
             rueckgaengig = Rueckgaengig(text: bericht.text, ids: neue)
+        } else {
+            rueckgaengig = nil
+            let text = ergebnisse.isEmpty ? unklar : "\(unklar) \(bericht.text)".trimmingCharacters(in: .whitespaces)
+            meldung = ToastMeldung(ok: unklar.isEmpty && bericht.ok, text: text)
         }
+        // Nach dem Nachladen kann bereits eine neue Rückmeldung sichtbar sein.
+        await laden(.still)
     }
 
     /// "Rückgängig": nimmt die eben eingetragenen Buchungen zurueck, eine nach der anderen.
