@@ -151,6 +151,8 @@ final class KernTests: XCTestCase {
         let dienst = try event(["art": "arbeitseinsatz", "stunden": "2.5", "plaetze": 10, "personen": 4])
         XCTAssertEqual(Veranstaltungen.eventKartenZeile(dienst, now: jetzt), "2,5 Std. Arbeitsdienst · 4 von 10 Plätzen")
 
+        let voll = try event(["mein_stand": "angemeldet", "plaetze": 7])
+        XCTAssertEqual(Veranstaltungen.eventKartenZeile(voll, now: jetzt), "ausgebucht")
         let dabei = try event(["mein_stand": "angemeldet", "meine_begleitpersonen": 1])
         XCTAssertEqual(Veranstaltungen.eventMeineMarke(dabei, now: jetzt), MeineMarke(text: "Angemeldet · 2", ton: .gruen))
 

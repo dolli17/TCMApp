@@ -232,7 +232,8 @@ enum Veranstaltungen {
         } else if eventSchlussVorbei(e, now: now) {
             teile.append("Anmeldung geschlossen")
         } else if let frei = eventFrei(e) {
-            teile.append(plaetzeFreiText(frei))
+            let dabei = e.meinStand == "angemeldet" || e.meinStand == "wartend"
+            teile.append(frei == 0 && dabei ? "ausgebucht" : plaetzeFreiText(frei))
         } else if let schluss = e.anmeldeschluss, let d = Zeit.datum(schluss) {
             teile.append("Anmeldung bis \(Zeit.tagMonat(d))")
         } else {

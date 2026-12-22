@@ -146,7 +146,9 @@ export function eventKartenZeile(e: MitgliedEvent, now: Date): string {
   } else {
     // Mit Platzgrenze zaehlt, was frei ist, sonst bis wann man sich anmeldet.
     const frei = eventFrei(e);
-    if (frei != null) teile.push(plaetzeFreiText(frei));
+    // Die Marke darunter zeigt schon die eigene Zusage bzw. die Warteliste.
+    if (frei === 0 && (e.mein_stand === "angemeldet" || e.mein_stand === "wartend")) teile.push("ausgebucht");
+    else if (frei != null) teile.push(plaetzeFreiText(frei));
     else if (e.anmeldeschluss) teile.push(`Anmeldung bis ${eventTagKurz(e.anmeldeschluss)}`);
     else teile.push("Anmeldung offen");
   }

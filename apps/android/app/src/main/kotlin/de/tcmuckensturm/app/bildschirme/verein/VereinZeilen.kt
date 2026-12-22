@@ -102,9 +102,10 @@ fun EventZeile(e: MitgliedEvent, jetzt: Instant, arbeitsdienst: Boolean = false,
     val f = TcmTheme.farben
     val vorbei = Veranstaltungen.eventVorbei(e, jetzt) || e.stand == "abgesagt"
     val marke = Veranstaltungen.eventMeineMarke(e, jetzt, false)
-    var zeile = Veranstaltungen.eventKartenZeile(e, jetzt)
-    if (arbeitsdienst) zeile = zeile.removePrefix("Arbeitsdienst · ")
     val stunden = VereinLogik.einsatzStunden(e, vorbei)
+    val zeile = if (arbeitsdienst && stunden != null) {
+        if (e.mitAnmeldung == true) Veranstaltungen.eventBelegungText(e) else ""
+    } else Veranstaltungen.eventKartenZeile(e, jetzt)
     Row(
         Modifier
             .fillMaxWidth()

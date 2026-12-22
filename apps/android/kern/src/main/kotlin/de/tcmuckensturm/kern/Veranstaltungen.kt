@@ -184,6 +184,7 @@ object Veranstaltungen {
         teile += when {
             vorbei -> if (personen == 1) "1 Person war dabei" else "$personen Personen waren dabei"
             eventSchlussVorbei(e, now) -> "Anmeldung geschlossen"
+            frei == 0 && (e.meinStand == "angemeldet" || e.meinStand == "wartend") -> "ausgebucht"
             frei != null -> plaetzeFreiText(frei)
             schluss != null -> "Anmeldung bis ${Zeit.tagMonat(schluss)}"
             else -> "Anmeldung offen"

@@ -20,9 +20,10 @@ struct EventZeile: View {
     var body: some View {
         let vorbei = Veranstaltungen.eventVorbei(e, now: jetzt) || e.stand == "abgesagt"
         let marke = Veranstaltungen.eventMeineMarke(e, now: jetzt)
-        var zeile = Veranstaltungen.eventKartenZeile(e, now: jetzt)
         let stunden = e.art == "arbeitseinsatz" ? e.stunden.flatMap { $0 > 0 && !vorbei ? "+\(Veranstaltungen.stundenText($0)) h" : nil } : nil
-        if arbeitsdienst, zeile.hasPrefix("Arbeitsdienst · ") { zeile = String(zeile.dropFirst("Arbeitsdienst · ".count)) }
+        let zeile = arbeitsdienst && stunden != nil
+            ? (e.mitAnmeldung == true ? Veranstaltungen.eventBelegungText(e) : "")
+            : Veranstaltungen.eventKartenZeile(e, now: jetzt)
         return Button(action: aktion) {
             HStack(alignment: .center, spacing: 16) {
                 VStack(spacing: 6) {

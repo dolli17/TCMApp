@@ -220,6 +220,9 @@ class VereinLogikTest {
 
     @Test
     fun kartenBeschreibung() {
+        val voll = event("personen" to 80)
+        assertFalse(Veranstaltungen.eventKartenZeile(voll, vorher).contains("Warteliste"))
+        assertTrue(Veranstaltungen.eventKartenZeile(voll, vorher).contains("ausgebucht"))
         assertEquals("Saisonabschlussfest, Fr 19–23:30 Uhr · Clubhaus, Angemeldet · 2", VereinLogik.kartenBeschreibung(event(), vorher))
         val offen = event("mein_stand" to null)
         assertEquals("Saisonabschlussfest, Fr 19–23:30 Uhr · Clubhaus", VereinLogik.kartenBeschreibung(offen, vorher))

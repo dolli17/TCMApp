@@ -87,6 +87,14 @@ describe("Kartentexte", () => {
     expect(eventKartenZeile({ ...fest, personen: 80 }, vorher)).toBe(`${euro(1800)} p. P. · ausgebucht · Warteliste`);
   });
 
+  it("eine eigene Zusage bekommt bei ausgebuchtem Fest keinen Hinweis auf eine neue Warteliste", () => {
+    for (const mein_stand of ["angemeldet", "wartend"] as const) {
+      const eigenes = { ...fest, mein_stand, personen: 80 };
+      expect(eventKartenZeile(eigenes, vorher)).toBe(`${euro(1800)} p. P. · ausgebucht`);
+      expect(eventMeineMarke(eigenes, vorher)?.text).toBe(mein_stand === "angemeldet" ? "Angemeldet" : "Warteliste");
+    }
+  });
+
   it("ohne Platzgrenze der Anmeldeschluss", () => {
     expect(eventKartenZeile({ ...fest, plaetze: null }, vorher))
       .toBe(`${euro(1800)} p. P. · Anmeldung bis 30.10.`);
