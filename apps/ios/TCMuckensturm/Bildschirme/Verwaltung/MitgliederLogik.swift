@@ -1,0 +1,397 @@
+/**
+ * Was das Segment "Mitglieder" der Verwaltung zeigt, als reine Funktionen (TCM-134)
+ *
+ * Saetze, Knoepfe und Auswahl der Seiten Mitglieder, Mitglied, Forderung,
+ * Beitragsarten und Rechtstexte - ohne SwiftUI, damit sich jeder Satz ohne
+ * Simulator pruefen laesst (MitgliederLogikTests). Wortlaut wie im Web und in
+ * der Android-App (docs/begriffe.md). Was gerade moeglich ist, sagen die
+ * Datenbank und Verwaltung.schluesselStand (Golden File), nicht diese Datei.
+ */
+
+import Foundation
+
+enum MitgliederLogik {
+    // MARK: - Einstieg
+
+    /// Das Segment "Mitglieder" gibt es nur mit vollen Rechten; der Platzwart sieht Plaetze und Serien.
+    static func ansichten(volleRechte: Bool?) -> [VerwaltungAnsicht] {
+        volleRechte == true ? [.plaetze, .serien, .mitglieder] : [.plaetze, .serien]
+    }
+
+    /// "Pfand zurückzahlen · 50,00 €" oder "Schlüssel zurückfordern"
+    static func hinweisText(_ h: PfandHinweis) -> String {
+        if h.art == "zurueckzahlen" {
+            return "Pfand zurückzahlen · \(Geld.formatCents(h.betragCent ?? 0))"
+        }
+        return "Schlüssel zurückfordern"
+    }
+
+    /// "seit 20.12.2026"
+    static func seitText(_ tag: String?) -> String? {
+        guard let tag, !tag.isEmpty else { return nil }
+        return "seit \(KontoLogik.tagDatum(tag))"
+    }
+
+    static let abhakenFrage = "Hinweis abhaken?"
+
+    /// "{hinweis}: Bitte erst abhaken, wenn das erledigt ist."
+    static func abhakenText(_ hinweis: String) -> String {
+        "\(hinweis): Bitte erst abhaken, wenn das erledigt ist."
+    }
+
+    /// Den Satz der Rueckfrage fuer einen Hinweis aus pfand_hinweise.
+    static func abhakenText(_ h: PfandHinweis) -> String {
+        abhakenText(h.art == "zurueckzahlen" ? "Pfand zurückzahlen" : "Schlüssel zurückfordern")
+    }
+
+    // MARK: - Mitglied: Kopf
+
+    /// "Nr. 7" unter dem Namen; ohne Nummer nichts.
+    static func nummerText(_ nummer: String?) -> String? {
+        guard let nummer, !nummer.isEmpty else { return nil }
+        return "Nr. \(nummer)"
+    }
+
+    /// Ob die Mitgliedschaft vor heute geendet hat (Berliner Tag).
+    static func beendet(_ m: AkteMitgliedschaft?, heute: String) -> Bool {
+        guard let ende = m?.ende else { return false }
+        return ende < heute
+    }
+
+    // MARK: - Schluessel
+
+    enum PfandFall: Equatable {
+        /// Das Pfand liegt noch beim Verein: keine neue Forderung, kein Schalter.
+        case liegtVor
+        /// Der Verein verlangt zurzeit kein Pfand: kein Schalter.
+        case keinPfand
+        /// Es entsteht eine Forderung, ausser der Schalter sagt "schon vor der App bezahlt".
+        case fordern(cent: Int)
+    }
+
+    static func pfandFall(pfandCent: Int, liegtVor: Bool) -> PfandFall {
+        if liegtVor { return .liegtVor }
+        if pfandCent <= 0 { return .keinPfand }
+        return .fordern(cent: pfandCent)
+    }
+
+    /// Der Satz im Blatt "Schlüssel ausgeben".
+    static func pfandSatz(_ fall: PfandFall, ohneForderung: Bool) -> String {
+        switch fall {
+        case .liegtVor: "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung."
+        case .keinPfand: "Zurzeit verlangt der Verein kein Pfand."
+        case let .fordern(cent):
+            ohneForderung ? "Es entsteht keine Forderung." : "Der Verein fordert \(Geld.formatCents(cent)) Schlüsselpfand, fällig heute."
+        }
+    }
+
+    /// p_ohne_forderung nur, wenn der Schalter gilt und an ist.
+    static func ohneForderung(_ fall: PfandFall, schalter: Bool) -> Bool {
+        if case .fordern = fall { return schalter }
+        return false
+    }
+
+    static func aktionText(_ a: Verwaltung.SchluesselAktion) -> String {
+        switch a {
+        case .ausgeben: "Schlüssel ausgeben"
+        case .zuruecknehmen: "Schlüssel zurücknehmen"
+        case .abhaken: "Abhaken"
+        }
+    }
+
+    // MARK: - Beitrag
+
+    /// Die Zuordnung, die heute gilt; sonst die naechste kuenftige, sonst die letzte.
+    static func aktuelleZuordnung(_ z: [Beitragszuordnung], heute: String) -> Beitragszuordnung? {
+        let laufend = z.last { ($0.gueltigAb ?? "") <= heute && ($0.gueltigBis.map { $0 >= heute } ?? true) }
+        return laufend ?? z.first { ($0.gueltigAb ?? "") > heute } ?? z.last
+    }
+
+    /// Eine geplante Zuordnung nach der aktuellen, fuer "Ab 01.01.2027: …".
+    static func kuenftigeZuordnung(_ z: [Beitragszuordnung], aktuell: Beitragszuordnung?, heute: String) -> Beitragszuordnung? {
+        z.first { ($0.gueltigAb ?? "") > heute && $0.id != aktuell?.id }
+    }
+
+    /// "120,00 € im Jahr 2026" bzw. "60,00 € im Jahr 2026 (50 %)"
+    static func betragText(_ z: Beitragszuordnung) -> String {
+        var text = Geld.formatCents(z.betragCent ?? 0)
+        if let jahr = z.jahr { text += " im Jahr \(jahr)" }
+        if let a = z.anteilProzent, a < 100 { text += " (\(Verwaltung.zahlText(a)) %)" }
+        return text
+    }
+
+    static func kuenftigText(_ z: Beitragszuordnung) -> String {
+        "Ab \(KontoLogik.tagDatum(z.gueltigAb ?? "")): \(z.beitragsartName ?? "")"
+    }
+
+    /// Den Knopf "Beitragsgemeinschaft bilden" gibt es ohne Partner und solange die Mitgliedschaft laeuft.
+    static func kannGemeinschaftBilden(_ m: AkteMitgliedschaft?, heute: String) -> Bool {
+        guard let m else { return false }
+        return m.beitragsgemeinschaftId == nil && !beendet(m, heute: heute)
+    }
+
+    /// Fuer eine Beitragsgemeinschaft nur aktive Arten fuer Paare.
+    static func paarArten(_ arten: [Beitragsart]) -> [Beitragsart] {
+        arten.filter { $0.aktiv == true && $0.gemeinschaft == "paar" }
+    }
+
+    /// Gibt es nur eine Art, ist sie gewaehlt.
+    static func vorgewaehlteArt(_ arten: [Beitragsart]) -> String? {
+        arten.count == 1 ? arten.first?.id : nil
+    }
+
+    /// Der naechste 01.01. in Europe/Berlin: "01.01.2027"
+    static func naechsterJahreswechsel(_ jetzt: Date) -> String {
+        "01.01.\(Zeit.jahr(jetzt) + 1)"
+    }
+
+    /// Der Satz im Blatt "Beitragsgemeinschaft bilden", je nach Schalter "Schon ab diesem Jahr".
+    static func gemeinschaftSatz(korrektur: Bool, jetzt: Date) -> String {
+        if korrektur {
+            return "Die Beitragsart gilt für beide schon in diesem Jahr, der Beitrag dieses Jahres wird neu berechnet. "
+                + "Beide brauchen dafür schon eine Beitragsart."
+        }
+        return "Der Beitrag wechselt für beide zum \(naechsterJahreswechsel(jetzt)). "
+            + "Wer noch keine Beitragsart hat, bekommt sie ab dem Beginn der Mitgliedschaft."
+    }
+
+    /// Partner fuer die Gemeinschaft: Mitglieder ohne die Person selbst.
+    static func partnerAuswahl(_ personen: [VerwaltetePerson], ohne personId: String) -> [VerwaltetePerson] {
+        personen.filter { $0.id != personId }
+    }
+
+    static let aufloesenText = "Ab dem nächsten 01.01. zahlen beide wieder einzeln. Beide bekommen eine Nachricht."
+
+    // MARK: - Bank & Mandat
+
+    /// MANDATSSTAND (forderungen.ts)
+    static func mandatStand(_ stand: String) -> (text: String, ton: Pille.Ton) {
+        switch stand {
+        case "aktiv": ("Aktiv", .gruen)
+        case "gesperrt": ("Gesperrt", .rot)
+        case "widerrufen": ("Widerrufen", .grau)
+        case "erloschen": ("Erloschen", .grau)
+        default: (stand, .grau)
+        }
+    }
+
+    /// "Erteilt am 19.10.2026 · Papier" bzw. "· online"
+    static func mandatZeile(_ m: VerwaltungMandat, bank: VerwaltungBankverbindung?) -> String {
+        var teile: [String] = []
+        if let b = bank {
+            let konto = [b.inhaber, b.ibanEnde.map { "IBAN …\($0)" }].compactMap { $0 }.joined(separator: ", ")
+            if !konto.isEmpty { teile.append(konto) }
+        }
+        teile.append("erteilt am \(KontoLogik.tagDatum(m.erteiltAm))")
+        teile.append(m.online ? "online" : "auf Papier")
+        return teile.joined(separator: " · ")
+    }
+
+    static let entsperrenText = "Danach zieht der Verein wieder über dieses Mandat ein."
+
+    // MARK: - Forderungen
+
+    static func standText(_ stand: String) -> String {
+        Veranstaltungen.forderungsstand[stand] ?? stand
+    }
+
+    /// FORDERUNGSSTAND.ton, als Pille.
+    static func standTon(_ stand: String) -> Pille.Ton {
+        switch stand {
+        case "offen": .gold
+        case "angekuendigt", "im_einzug": .blau
+        case "bezahlt": .gruen
+        case "ruecklaeufer", "zur_klaerung": .rot
+        default: .grau
+        }
+    }
+
+    /// Der Knopf im Detail, nur bei zahlung_zuruecknehmbar.
+    static func zuruecknehmenKnopf(_ a: ForderungAkte) -> String? {
+        guard a.zahlungZuruecknehmbar else { return nil }
+        return a.zeile.stand == "erlassen" ? "Erlass zurücknehmen" : "Zahlung zurücknehmen"
+    }
+
+    static func zuruecknehmenErfolg(_ stand: String) -> String {
+        stand == "erlassen" ? "Erlass zurückgenommen." : "Zahlung zurückgenommen."
+    }
+
+    static let grundGrenze = 500
+
+    /// Der Grund ist Pflicht, hoechstens 500 Zeichen (zahlung_zuruecknehmen).
+    static func grundGueltig(_ grund: String) -> Bool {
+        let g = grund.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !g.isEmpty && g.count <= grundGrenze
+    }
+
+    struct VerlaufZeile: Equatable {
+        enum Ton: Equatable { case gruen, rot, grau }
+        let titel: String
+        let text: String
+        let ton: Ton
+    }
+
+    private static let lastschriftstand: [String: (String, VerlaufZeile.Ton)] = [
+        "geplant": ("Angekündigt", .grau), "eingereicht": ("Eingereicht", .grau), "eingezogen": ("Eingezogen", .gruen),
+        "zurueckgegeben": ("Zurückgegeben", .rot), "verworfen": ("Entfallen", .grau),
+    ]
+    private static let zahlungsweg = ["lastschrift": "Lastschrift", "ueberweisung": "Überweisung", "bar": "Bar", "erlass": "Erlass"]
+    private static let rueckgabefolge = [
+        "erneut": "Erneut einziehen", "bezahlt": "Anders bezahlt", "storniert": "Storniert", "melden": "Zur Klärung",
+    ]
+
+    /// Ein Eintrag aus forderung_akte als Zeile im Verlauf (verlaufZeile in ForderungsTabelle.tsx).
+    static func verlaufZeile(_ v: ForderungVerlaufEintrag) -> VerlaufZeile {
+        let tag = { (w: String) in KontoLogik.tagDatum(w) }
+        let wann = tag(v.datum ?? v.zeit)
+        func verbunden(_ teile: [String?]) -> String { teile.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ") }
+        switch v.art {
+        case "angelegt":
+            return VerlaufZeile(titel: "Angelegt", text: tag(v.zeit), ton: .gruen)
+        case "lastschrift":
+            let l = lastschriftstand[v.stand ?? ""] ?? (v.stand ?? "", .grau)
+            return VerlaufZeile(
+                titel: "Lastschrift · \(l.0)",
+                text: verbunden([v.einzugstag.map { "Abbuchung \(tag($0))" }, v.gilt == false ? "nicht mehr dabei" : nil]),
+                ton: l.1
+            )
+        case "zahlung":
+            let weg = zahlungsweg[v.weg ?? ""] ?? (v.weg ?? "")
+            let zurueck = (v.betragCent ?? 0) < 0
+            if v.weg == "erlass" {
+                return VerlaufZeile(titel: zurueck ? "Erlass zurückgenommen" : "Erlassen", text: verbunden([wann, v.notiz]), ton: .grau)
+            }
+            return VerlaufZeile(
+                titel: zurueck ? "Zahlung zurückgenommen" : "Bezahlt",
+                text: verbunden(["\(weg), \(wann)", v.notiz, v.gebuchtVon.map { "von \($0)" }]),
+                ton: zurueck ? .rot : .gruen
+            )
+        case "rueckgabe":
+            return VerlaufZeile(
+                titel: "Zurückgegeben",
+                text: verbunden([
+                    wann, v.grund,
+                    v.folge.map { "Folge: \(rueckgabefolge[$0] ?? $0)" },
+                    v.aufloesung.map { "geklärt: \(rueckgabefolge[$0] ?? $0)" },
+                    (v.bankgebuehrCent ?? 0) != 0 ? "Bankgebühr \(Geld.formatCents(v.bankgebuehrCent ?? 0))" : nil,
+                ]),
+                ton: .rot
+            )
+        case "storniert":
+            return VerlaufZeile(titel: "Storniert", text: verbunden([tag(v.zeit), v.grund]), ton: .grau)
+        default:
+            return VerlaufZeile(titel: v.art, text: tag(v.zeit), ton: .grau)
+        }
+    }
+
+    // MARK: - Beitragsarten und Anteil im Eintrittsjahr
+
+    /// "120,00 € im Jahr"
+    static func preisText(_ cent: Int?) -> String {
+        "\(Geld.formatCents(cent ?? 0)) im Jahr"
+    }
+
+    /// Eine Zeile, wie sie im Blatt getippt wird: Monate gewaehlt, der Anteil als Text.
+    struct StaffelEingabe: Equatable, Identifiable {
+        let id: UUID
+        var monatVon: Int
+        var monatBis: Int
+        var anteil: String
+
+        init(id: UUID = UUID(), monatVon: Int, monatBis: Int, anteil: String) {
+            self.id = id
+            self.monatVon = monatVon
+            self.monatBis = monatBis
+            self.anteil = anteil
+        }
+    }
+
+    static func eingabe(_ staffel: [Verwaltung.StaffelZeile]) -> [StaffelEingabe] {
+        staffel.map { StaffelEingabe(monatVon: $0.monatVon, monatBis: $0.monatBis, anteil: Verwaltung.zahlText($0.anteilProzent)) }
+    }
+
+    /// "50" oder "12,5" -> Zahl; Leeres oder kein Zahl wird NaN, das staffelFehler ablehnt.
+    static func staffel(_ eingabe: [StaffelEingabe]) -> [Verwaltung.StaffelZeile] {
+        eingabe.map { e in
+            let t = e.anteil.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+            return Verwaltung.StaffelZeile(monatVon: e.monatVon, monatBis: e.monatBis, anteilProzent: Double(t) ?? .nan)
+        }
+    }
+
+    /// Die neue Zeile beginnt nach der letzten (bis Dezember), mit 50 %.
+    static func neueZeile(_ eingabe: [StaffelEingabe]) -> StaffelEingabe {
+        let von = min((eingabe.map(\.monatBis).max() ?? 6) + 1, 12)
+        return StaffelEingabe(monatVon: von, monatBis: 12, anteil: "50")
+    }
+
+    static let staffelSatz = "Wer im Laufe des Jahres eintritt, zahlt im ersten Jahr nur diesen Anteil, gerundet auf volle Euro. "
+        + "Monate ohne Zeile zahlen den vollen Beitrag."
+
+    // MARK: - Rechtstexte
+
+    /// "Fassung 2 · gültig ab 01.10.2026"
+    static func fassungText(_ r: RechtstextZeile) -> String {
+        var t = "Fassung \(r.fassung)"
+        if let ab = r.gueltigAb, !ab.isEmpty { t += " · gültig ab \(KontoLogik.tagDatum(ab))" }
+        return t
+    }
+
+    static let neueFassungSatz = "Der neue Text gilt sofort. Zustimmen muss ihm, wer das Onboarding noch vor sich hat. "
+        + "Wer es abgeschlossen hat, wird nicht neu gefragt."
+    static let textHilfe = "Überschriften mit ##, Aufzählungen mit -, fett mit **Sternchen**."
+    static let titelGrenze = 200
+
+    static func titelFehler(_ titel: String) -> String? {
+        let t = titel.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty { return "Bitte gib einen Titel an." }
+        if t.count > titelGrenze { return "Der Titel darf höchstens \(titelGrenze) Zeichen lang sein." }
+        return nil
+    }
+
+    // MARK: - Markdown der Rechtstexte
+
+    enum TextBlock: Equatable {
+        case ueberschrift(String, ebene: Int)
+        case liste([String])
+        case absatz([String])
+    }
+
+    /**
+     * Ein schmaler Markdown-Leser wie MarkdownText im Web (Rechtstext.tsx):
+     * Ueberschriften (#, ##), Aufzaehlungen (- ) und Absaetze. Fett (**…**)
+     * zeigt die Ansicht beim Setzen der Zeilen.
+     */
+    static func bloecke(_ md: String) -> [TextBlock] {
+        let normal = md.replacingOccurrences(of: "\r\n", with: "\n")
+        return normal.components(separatedBy: "\n\n")
+            .flatMap { $0.components(separatedBy: "\n\n") }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .map { block -> TextBlock in
+                if let r = block.range(of: #"^#{1,6}\s"#, options: .regularExpression) {
+                    let ebene = block[r].filter { $0 == "#" }.count
+                    let text = block.replacingOccurrences(of: #"^#+\s*"#, with: "", options: .regularExpression)
+                    return .ueberschrift(text, ebene: ebene)
+                }
+                let zeilen = block.components(separatedBy: "\n")
+                if zeilen.allSatisfy({ $0.range(of: #"^[-*]\s"#, options: .regularExpression) != nil }) {
+                    return .liste(zeilen.map { $0.replacingOccurrences(of: #"^[-*]\s+"#, with: "", options: .regularExpression) })
+                }
+                return .absatz(zeilen)
+            }
+    }
+
+    /// "Text mit **fett**" -> Teile (Text, fett?)
+    static func inline(_ text: String) -> [(text: String, fett: Bool)] {
+        var teile: [(String, Bool)] = []
+        var rest = Substring(text)
+        while let start = rest.range(of: "**") {
+            guard let ende = rest[start.upperBound...].range(of: "**"), ende.lowerBound > start.upperBound else { break }
+            if start.lowerBound > rest.startIndex { teile.append((String(rest[..<start.lowerBound]), false)) }
+            teile.append((String(rest[start.upperBound..<ende.lowerBound]), true))
+            rest = rest[ende.upperBound...]
+        }
+        if !rest.isEmpty { teile.append((String(rest), false)) }
+        return teile
+    }
+}

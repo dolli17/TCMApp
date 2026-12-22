@@ -1,0 +1,497 @@
+/**
+ * Ein Mitglied in der Verwaltung (TCM-134)
+ *
+ * person_akte, person_finanzen, die Forderungen (forderungen_uebersicht) und
+ * die Beitragszuordnungen der juengsten Mitgliedschaft. Abschnitte:
+ * Schluessel (Text und Knoepfe nach Verwaltung.schluesselStand), Beitrag
+ * (Beitragsgemeinschaft bilden oder aufloesen), Bank & Mandat (Sperre
+ * aufheben) und Forderungen (Tipp oeffnet das Detail). Was geht, sagt die
+ * Datenbank; jede Aktion laedt die Seite danach neu und meldet sich unten.
+ */
+
+import SwiftUI
+
+private enum MitgliedBlatt: String, Identifiable {
+    case schluesselAusgeben, gemeinschaftBilden
+    var id: String { rawValue }
+}
+
+private enum MitgliedFrage: Equatable {
+    case zuruecknehmen(folge: String?)
+    case abhaken(hinweis: String)
+    case aufloesen(id: String)
+    case entsperren(id: String)
+
+    var titel: String {
+        switch self {
+        case .zuruecknehmen: "Schlüssel zurücknehmen?"
+        case .abhaken: MitgliederLogik.abhakenFrage
+        case .aufloesen: "Beitragsgemeinschaft auflösen?"
+        case .entsperren: "Sperre aufheben?"
+        }
+    }
+
+    var knopf: String {
+        switch self {
+        case .zuruecknehmen: "Schlüssel zurücknehmen"
+        case .abhaken: "Abhaken"
+        case .aufloesen: "Beitragsgemeinschaft auflösen"
+        case .entsperren: "Sperre aufheben"
+        }
+    }
+
+    var text: String {
+        switch self {
+        case let .zuruecknehmen(folge): folge ?? ""
+        case let .abhaken(hinweis): MitgliederLogik.abhakenText(hinweis)
+        case .aufloesen: MitgliederLogik.aufloesenText
+        case .entsperren: MitgliederLogik.entsperrenText
+        }
+    }
+
+    var zerstoerend: Bool {
+        switch self {
+        case .zuruecknehmen, .aufloesen: true
+        case .abhaken, .entsperren: false
+        }
+    }
+}
+
+struct MitgliedSeite: View {
+    @Environment(Sitzung.self) private var sitzung
+    let personId: String
+
+    @State private var stand: Abschnitt<MitgliedStand>?
+    @State private var laedt = false
+    @State private var blatt: MitgliedBlatt?
+    @State private var frage: MitgliedFrage?
+    @State private var meldung: String?
+    @State private var fehlerMeldung: String?
+    @State private var laeuft = false
+
+    private var heute: String { Zeit.berlinDay(Date()) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZurueckKopf(titel: "")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    switch stand {
+                    case nil:
+                        ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
+                    case let .fehler(f):
+                        FehlerZeile(text: f, erneut: Erneut(laeuft: laedt) { Task { await laden() } })
+                    case let .wert(s):
+                        inhalt(s)
+                    }
+                }
+                .padding(.horizontal, Entwurf.rand)
+                .padding(.top, 4)
+                .padding(.bottom, 32)
+            }
+            .tennisAktualisieren { await laden() }
+        }
+        .entwurfSeite()
+        .navigationBarBackButtonHidden(true)
+        .bestaetigung($meldung)
+        .bestaetigung($fehlerMeldung, ok: false)
+        .task { await laden() }
+        .sheet(item: $blatt) { b in
+            if let s = stand?.wert, let m = s.mitgliedschaft {
+                switch b {
+                case .schluesselAusgeben:
+                    SchluesselAusgebenBlatt(
+                        name: s.akte.name, mitgliedschaftId: m.id, pfandCent: s.akte.pfandCent,
+                        liegtVor: Verwaltung.schluesselStand(m, heute: heute).pfandLiegtVor
+                    ) { erledigt("Schlüssel ausgegeben.") }
+                case .gemeinschaftBilden:
+                    GemeinschaftBildenBlatt(name: s.akte.name, personId: s.akte.personId, mitgliedschaftId: m.id) {
+                        erledigt("Beitragsgemeinschaft gebildet.")
+                    }
+                }
+            }
+        }
+        .confirmationDialog(
+            frage?.titel ?? "",
+            isPresented: Binding(get: { frage != nil }, set: { if !$0 { frage = nil } }),
+            titleVisibility: .visible,
+            presenting: frage
+        ) { f in
+            Button(f.knopf, role: f.zerstoerend ? .destructive : nil) { Task { await ausfuehren(f) } }
+            Button("Doch nicht", role: .cancel) {}
+        } message: { f in
+            Text(f.text)
+        }
+    }
+
+    // MARK: Inhalt
+
+    @ViewBuilder private func inhalt(_ s: MitgliedStand) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(s.akte.name)
+                .font(.system(size: 32, weight: .heavy))
+                .tracking(-0.8)
+                .foregroundStyle(Farbe.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            if let nr = MitgliederLogik.nummerText(s.mitgliedschaft?.nummer) {
+                Text(nr).font(.subheadline).foregroundStyle(Farbe.ink2)
+            }
+            if MitgliederLogik.beendet(s.mitgliedschaft, heute: heute), let ende = s.mitgliedschaft?.ende {
+                Pille(text: "Ausgetreten zum \(KontoLogik.tagDatum(ende))", ton: .grau).padding(.top, 4)
+            }
+        }
+        .padding(.horizontal, 4)
+
+        if let m = s.mitgliedschaft {
+            schluessel(m)
+            beitrag(s, m)
+        } else {
+            LeerKarte(symbol: "person.crop.circle.badge.questionmark", titel: "Keine Mitgliedschaft.")
+        }
+        bankUndMandat(s.finanzen)
+        forderungen(s.forderungen)
+    }
+
+    @ViewBuilder private func schluessel(_ m: AkteMitgliedschaft) -> some View {
+        let st = Verwaltung.schluesselStand(m, heute: heute)
+        VStack(alignment: .leading, spacing: 10) {
+            KleinKopf(titel: "Schlüssel")
+            Karte {
+                TextZeile(titel: st.text, unterzeile: st.hinweis.map { "Offen: \($0)" })
+                if !st.aktionen.isEmpty {
+                    FlussLayout(abstand: 8) {
+                        ForEach(st.aktionen, id: \.self) { a in
+                            KartenKnopf(text: MitgliederLogik.aktionText(a)) {
+                                switch a {
+                                case .ausgeben: blatt = .schluesselAusgeben
+                                case .zuruecknehmen: frage = .zuruecknehmen(folge: st.folge)
+                                case .abhaken: frage = .abhaken(hinweis: st.hinweis ?? "")
+                                }
+                            }
+                            .disabled(laeuft)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 14)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func beitrag(_ s: MitgliedStand, _ m: AkteMitgliedschaft) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            KleinKopf(titel: "Beitrag")
+            Karte {
+                switch s.zuordnungen {
+                case let .fehler(f):
+                    Text(f).font(.subheadline).foregroundStyle(Farbe.redInk).padding(16)
+                case let .wert(z):
+                    let aktuell = MitgliederLogik.aktuelleZuordnung(z, heute: heute)
+                    if let a = aktuell {
+                        TextZeile(
+                            titel: a.beitragsartName ?? "",
+                            unterzeile: MitgliederLogik.betragText(a),
+                            zweiteZeile: MitgliederLogik.kuenftigeZuordnung(z, aktuell: a, heute: heute).map(MitgliederLogik.kuenftigText)
+                        )
+                    } else {
+                        TextZeile(titel: "Noch keine Beitragsart")
+                    }
+                }
+                if let p = m.partner {
+                    Trenner()
+                    TextZeile(titel: "Beitragsgemeinschaft mit \(p.name)")
+                    if let gid = m.beitragsgemeinschaftId {
+                        KartenKnopf(text: "Beitragsgemeinschaft auflösen", rot: true) { frage = .aufloesen(id: gid) }
+                            .disabled(laeuft)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 14)
+                    }
+                } else if MitgliederLogik.kannGemeinschaftBilden(m, heute: heute) {
+                    KartenKnopf(text: "Beitragsgemeinschaft bilden") { blatt = .gemeinschaftBilden }
+                        .disabled(laeuft)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 14)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func bankUndMandat(_ f: Abschnitt<PersonFinanzen>) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            KleinKopf(titel: "Bank & Mandat")
+            switch f {
+            case let .fehler(t):
+                Karte { Text(t).font(.subheadline).foregroundStyle(Farbe.redInk).padding(16) }
+            case let .wert(fin):
+                if fin.mandate.isEmpty {
+                    Karte { TextZeile(titel: "Kein Mandat", unterzeile: fin.brauchtMandat ? "Ein Mandat fehlt noch." : nil) }
+                } else {
+                    Karte {
+                        ForEach(Array(fin.mandate.enumerated()), id: \.element.id) { i, mandat in
+                            if i > 0 { Trenner() }
+                            let st = MitgliederLogik.mandatStand(mandat.stand)
+                            TextZeile(
+                                titel: mandat.referenz,
+                                unterzeile: MitgliederLogik.mandatZeile(mandat, bank: fin.bankverbindungen.first { $0.id == mandat.bankverbindungId }),
+                                zweiteZeile: mandat.stand == "gesperrt" ? mandat.sperrgrund.map { "Grund: \($0)" } : nil,
+                                pille: (st.text, st.ton)
+                            )
+                            if mandat.stand == "gesperrt" {
+                                KartenKnopf(text: "Sperre aufheben") { frage = .entsperren(id: mandat.id) }
+                                    .disabled(laeuft)
+                                    .padding(.horizontal, 16)
+                                    .padding(.bottom, 14)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func forderungen(_ f: Abschnitt<[ForderungZeile]>) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            KleinKopf(titel: "Forderungen", zusatz: f.wert.map { "\($0.count)" })
+            switch f {
+            case let .fehler(t):
+                Karte { Text(t).font(.subheadline).foregroundStyle(Farbe.redInk).padding(16) }
+            case let .wert(liste):
+                if liste.isEmpty {
+                    Karte { TextZeile(titel: "Noch keine Forderungen") }
+                } else {
+                    Karte {
+                        ForEach(Array(liste.enumerated()), id: \.element.id) { i, z in
+                            if i > 0 { Trenner() }
+                            NavigationLink(value: VerwaltungZiel.forderung(z.id)) {
+                                TextZeile(
+                                    titel: z.bezeichnung,
+                                    unterzeile: "\(Geld.formatCents(z.betragCent)) · fällig ab \(KontoLogik.tagDatum(z.faelligAb))",
+                                    pille: (MitgliederLogik.standText(z.stand), MitgliederLogik.standTon(z.stand)),
+                                    pfeil: true
+                                )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: Aktionen
+
+    private func laden() async {
+        laedt = true
+        let d = Mitgliederdaten(sitzung.rpc)
+        let id = personId
+        let neu = await Abschnitt.aus { try await d.mitglied(id) }
+        // Ein Fehler beim Nachladen verdraengt nicht, was schon da ist.
+        if neu.wert != nil || stand?.wert == nil { stand = neu } else { fehlerMeldung = neu.fehler }
+        laedt = false
+    }
+
+    private func erledigt(_ text: String) {
+        blatt = nil
+        meldung = text
+        Task { await laden() }
+    }
+
+    private func ausfuehren(_ f: MitgliedFrage) async {
+        guard !laeuft else { return }
+        // Schluessel und Hinweis gehoeren zur juengsten Mitgliedschaft; nur dort gibt es die Knoepfe.
+        let mId = stand?.wert?.mitgliedschaft?.id ?? ""
+        laeuft = true
+        let d = Mitgliederdaten(sitzung.rpc)
+        let fehler: String?
+        let erfolg: String
+        switch f {
+        case .zuruecknehmen:
+            fehler = await d.schluesselZuruecknehmen(mitgliedschaftId: mId)
+            erfolg = "Schlüssel zurückgenommen."
+        case .abhaken:
+            fehler = await d.pfandErledigen(mitgliedschaftId: mId)
+            erfolg = "Hinweis abgehakt."
+        case let .aufloesen(id):
+            fehler = await d.gemeinschaftAufloesen(id)
+            erfolg = "Beitragsgemeinschaft aufgelöst."
+        case let .entsperren(id):
+            fehler = await d.mandatEntsperren(id)
+            erfolg = "Sperre aufgehoben."
+        }
+        laeuft = false
+        if let fehler { fehlerMeldung = fehler } else { meldung = erfolg }
+        await laden()
+    }
+}
+
+// MARK: - Schluessel ausgeben
+
+private struct SchluesselAusgebenBlatt: View {
+    @Environment(Sitzung.self) private var sitzung
+    let name: String
+    let mitgliedschaftId: String
+    let pfandCent: Int
+    let liegtVor: Bool
+    let fertig: () -> Void
+
+    @State private var vorApp = false
+    @State private var laeuft = false
+    @State private var fehler: String?
+
+    var body: some View {
+        let fall = MitgliederLogik.pfandFall(pfandCent: pfandCent, liegtVor: liegtVor)
+        VerwaltungsBlatt(
+            kicker: name, titel: "Schlüssel ausgeben", knopf: "Ausgeben",
+            geaendert: vorApp, laeuft: laeuft, fehler: fehler, aktion: { ausgeben(fall) }
+        ) {
+            if case .fordern = fall {
+                SchalterZeile(titel: "Pfand schon vor der App bezahlt", an: $vorApp)
+            }
+            BlattSatz(text: MitgliederLogik.pfandSatz(fall, ohneForderung: vorApp))
+        }
+    }
+
+    private func ausgeben(_ fall: MitgliederLogik.PfandFall) {
+        guard !laeuft else { return }
+        laeuft = true
+        fehler = nil
+        let d = Mitgliederdaten(sitzung.rpc)
+        let ohne = MitgliederLogik.ohneForderung(fall, schalter: vorApp)
+        let id = mitgliedschaftId
+        Task {
+            let f = await d.schluesselAusgeben(mitgliedschaftId: id, ohneForderung: ohne)
+            laeuft = false
+            if let f { fehler = f } else { fertig() }
+        }
+    }
+}
+
+// MARK: - Beitragsgemeinschaft bilden
+
+private struct GemeinschaftBildenBlatt: View {
+    @Environment(Sitzung.self) private var sitzung
+    let name: String
+    let personId: String
+    let mitgliedschaftId: String
+    let fertig: () -> Void
+
+    @State private var suche = ""
+    @State private var treffer: Abschnitt<[VerwaltetePerson]>?
+    @State private var partner: VerwaltetePerson?
+    /// Mitgliedschaft des Partners aus dessen person_akte; nil solange unbekannt.
+    @State private var partnerMitgliedschaft: Abschnitt<String?>?
+    @State private var arten: Abschnitt<[Beitragsart]>?
+    @State private var art: String = ""
+    @State private var korrektur = false
+    @State private var laeuft = false
+    @State private var fehler: String?
+
+    private var bereit: Bool {
+        partnerMitgliedschaft?.wert.flatMap { $0 } != nil && !art.isEmpty
+    }
+
+    var body: some View {
+        VerwaltungsBlatt(
+            kicker: name, titel: "Beitragsgemeinschaft bilden", knopf: "Beitragsgemeinschaft bilden",
+            gesperrt: !bereit, geaendert: partner != nil || !suche.isEmpty, laeuft: laeuft, fehler: fehler, aktion: bilden
+        ) {
+            AbschnittKopf(titel: "Partner")
+            if let p = partner {
+                Karte {
+                    HStack {
+                        TextZeile(titel: p.name, unterzeile: MitgliederLogik.nummerText(p.nummer))
+                        Button("Ändern") {
+                            partner = nil
+                            partnerMitgliedschaft = nil
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Farbe.blueInk)
+                        .buttonStyle(.plain)
+                        .padding(.trailing, 16)
+                    }
+                }
+                if let f = partnerMitgliedschaft?.fehler {
+                    Text(f).font(.footnote).foregroundStyle(Farbe.redInk)
+                } else if partnerMitgliedschaft?.wert.map({ $0 == nil }) == true {
+                    Text("Diese Person hat keine Mitgliedschaft.").font(.footnote).foregroundStyle(Farbe.redInk)
+                }
+            } else {
+                Suchfeld(text: $suche, platzhalter: "Name oder Nummer")
+                if let f = treffer?.fehler {
+                    Text(f).font(.footnote).foregroundStyle(Farbe.redInk)
+                } else if let l = treffer?.wert {
+                    let auswahl = Array(MitgliederLogik.partnerAuswahl(l, ohne: personId).prefix(8))
+                    if !auswahl.isEmpty {
+                        Karte {
+                            ForEach(Array(auswahl.enumerated()), id: \.element.id) { i, p in
+                                if i > 0 { Trenner() }
+                                Button { waehlen(p) } label: {
+                                    TextZeile(titel: p.name, unterzeile: MitgliederLogik.nummerText(p.nummer))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    } else if !suche.isEmpty {
+                        BlattSatz(text: "Niemand gefunden.")
+                    }
+                }
+            }
+
+            AbschnittKopf(titel: "Beitragsart").padding(.top, 8)
+            switch arten {
+            case nil: ProgressView().tint(Farbe.muted)
+            case let .fehler(f): Text(f).font(.footnote).foregroundStyle(Farbe.redInk)
+            case let .wert(a):
+                if a.isEmpty {
+                    BlattSatz(text: "Es gibt keine Beitragsart für Paare.")
+                } else {
+                    WahlKapseln(optionen: a.map { ($0.id, $0.name ?? "") }, auswahl: $art)
+                }
+            }
+
+            SchalterZeile(titel: "Schon ab diesem Jahr", an: $korrektur).padding(.top, 8)
+            BlattSatz(text: MitgliederLogik.gemeinschaftSatz(korrektur: korrektur, jetzt: Date()))
+        }
+        .task(id: suche) {
+            guard partner == nil else { return }
+            if treffer != nil { try? await Task.sleep(for: .milliseconds(300)) }
+            guard !Task.isCancelled else { return }
+            let d = Mitgliederdaten(sitzung.rpc)
+            let s = suche
+            let r = await Abschnitt.aus { try await d.personen(suche: s, nurMitglieder: true) }
+            guard !Task.isCancelled else { return }
+            treffer = r
+        }
+        .task {
+            let d = Mitgliederdaten(sitzung.rpc)
+            let jahr = Zeit.jahr(Date())
+            let r = await Abschnitt.aus { MitgliederLogik.paarArten(try await d.beitragsarten(jahr: jahr)) }
+            arten = r
+            if art.isEmpty, let v = r.wert.flatMap(MitgliederLogik.vorgewaehlteArt) { art = v }
+        }
+    }
+
+    private func waehlen(_ p: VerwaltetePerson) {
+        partner = p
+        partnerMitgliedschaft = nil
+        let d = Mitgliederdaten(sitzung.rpc)
+        Task {
+            let r = await Abschnitt.aus { try await d.akte(p.id).mitgliedschaften.first?.id }
+            if partner?.id == p.id { partnerMitgliedschaft = r }
+        }
+    }
+
+    private func bilden() {
+        guard !laeuft, let b = partnerMitgliedschaft?.wert.flatMap({ $0 }), !art.isEmpty else { return }
+        laeuft = true
+        fehler = nil
+        let d = Mitgliederdaten(sitzung.rpc)
+        let (a, beitragsart, k) = (mitgliedschaftId, art, korrektur)
+        Task {
+            let f = await d.gemeinschaftBilden(a: a, b: b, beitragsart: beitragsart, korrektur: k)
+            laeuft = false
+            if let f { fehler = f } else { fertig() }
+        }
+    }
+}

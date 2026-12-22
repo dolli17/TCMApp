@@ -1,0 +1,303 @@
+/**
+ * Rechtstexte der Verwaltung (TCM-134)
+ *
+ * Gruppen aus Verwaltung.rechtstextGruppen(rechtstexte_uebersicht()):
+ * Satzung, Beitragsordnung, Datenschutz und weitere Codes. Je Text die
+ * geltende Fassung mit Datum und Zustimmungen, Lesen der geltenden und der
+ * frueheren Fassungen. "Neue Fassung" geht immer; "Text bearbeiten" nur an
+ * der geltenden Fassung mit `aenderbar` (niemand hat zugestimmt).
+ */
+
+import SwiftUI
+
+private enum RechtstextBlatt: Identifiable {
+    case lesen(RechtstextZeile, name: String)
+    case neu(RechtstextGruppe<RechtstextZeile>)
+    case bearbeiten(RechtstextZeile, name: String)
+
+    var id: String {
+        switch self {
+        case let .lesen(z, _): "lesen-\(z.id)"
+        case let .neu(g): "neu-\(g.code)"
+        case let .bearbeiten(z, _): "bearbeiten-\(z.id)"
+        }
+    }
+}
+
+struct RechtstexteSeite: View {
+    @Environment(Sitzung.self) private var sitzung
+    @State private var gruppen: Abschnitt<[RechtstextGruppe<RechtstextZeile>]>?
+    @State private var laedt = false
+    @State private var blatt: RechtstextBlatt?
+    @State private var meldung: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ZurueckKopf(titel: "Rechtstexte")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    switch gruppen {
+                    case nil:
+                        ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
+                    case let .fehler(f):
+                        FehlerZeile(text: f, erneut: Erneut(laeuft: laedt) { Task { await laden() } })
+                    case let .wert(liste):
+                        ForEach(liste, id: \.code) { g in gruppe(g) }
+                    }
+                }
+                .padding(.horizontal, Entwurf.rand)
+                .padding(.top, 8)
+                .padding(.bottom, 32)
+            }
+            .tennisAktualisieren { await laden() }
+        }
+        .entwurfSeite()
+        .navigationBarBackButtonHidden(true)
+        .bestaetigung($meldung)
+        .task { await laden() }
+        .sheet(item: $blatt) { b in
+            switch b {
+            case let .lesen(z, name): RechtstextLesenBlatt(zeile: z, name: name)
+            case let .neu(g):
+                NeueFassungBlatt(gruppe: g) { erledigt("Die neue Fassung gilt jetzt.") }
+            case let .bearbeiten(z, name):
+                TextBearbeitenBlatt(zeile: z, name: name) { erledigt("Text gespeichert.") }
+            }
+        }
+    }
+
+    @ViewBuilder private func gruppe(_ g: RechtstextGruppe<RechtstextZeile>) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            KleinKopf(titel: g.name)
+            Karte {
+                if let a = g.aktiv {
+                    Button { blatt = .lesen(a, name: g.name) } label: {
+                        TextZeile(
+                            titel: a.titel,
+                            unterzeile: MitgliederLogik.fassungText(a),
+                            zweiteZeile: Verwaltung.zustimmungenText(a.zustimmungen ?? 0),
+                            pfeil: true
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Liest die geltende Fassung")
+                } else {
+                    TextZeile(titel: "Noch kein Text")
+                }
+                FlussLayout(abstand: 8) {
+                    KartenKnopf(text: "Neue Fassung") { blatt = .neu(g) }
+                    if let a = g.aktiv, a.aenderbar == true {
+                        KartenKnopf(text: "Text bearbeiten") { blatt = .bearbeiten(a, name: g.name) }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 14)
+                if !g.fruehere.isEmpty {
+                    Trenner()
+                    Text("Frühere Fassungen")
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(Farbe.ink2)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
+                    ForEach(g.fruehere) { z in
+                        Button { blatt = .lesen(z, name: g.name) } label: {
+                            TextZeile(titel: MitgliederLogik.fassungText(z), unterzeile: z.titel, pfeil: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private func laden() async {
+        laedt = true
+        let d = Mitgliederdaten(sitzung.rpc)
+        let neu = await Abschnitt.aus { Verwaltung.rechtstextGruppen(try await d.rechtstexte()) }
+        if neu.wert != nil || gruppen?.wert == nil { gruppen = neu }
+        laedt = false
+    }
+
+    private func erledigt(_ text: String) {
+        blatt = nil
+        meldung = text
+        Task { await laden() }
+    }
+}
+
+// MARK: - Lesen
+
+private struct RechtstextLesenBlatt: View {
+    let zeile: RechtstextZeile
+    let name: String
+
+    var body: some View {
+        VerwaltungsBlatt(kicker: name, titel: zeile.titel) {
+            Text(MitgliederLogik.fassungText(zeile)).font(.subheadline).foregroundStyle(Farbe.ink2)
+            Text(Verwaltung.kreisText[zeile.giltFuer].map { "Gilt für: \($0)" } ?? "")
+                .font(.subheadline).foregroundStyle(Farbe.ink2)
+            RechtstextAnsicht(md: zeile.textMd ?? "").padding(.top, 8)
+        }
+    }
+}
+
+/// Der Text mit Ueberschriften, Aufzaehlungen und Fett (wie MarkdownText im Web).
+struct RechtstextAnsicht: View {
+    let md: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(Array(MitgliederLogik.bloecke(md).enumerated()), id: \.offset) { _, b in
+                switch b {
+                case let .ueberschrift(t, ebene):
+                    Text(Self.inline(t))
+                        .font(ebene <= 2 ? .title3.weight(.bold) : .headline)
+                        .foregroundStyle(Farbe.ink)
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.top, 6)
+                case let .liste(punkte):
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(punkte.enumerated()), id: \.offset) { _, p in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("•").foregroundStyle(Farbe.ink2)
+                                Text(Self.inline(p)).foregroundStyle(Farbe.ink).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                case let .absatz(zeilen):
+                    Text(Self.inline(zeilen.joined(separator: "\n")))
+                        .foregroundStyle(Farbe.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .font(.body)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    static func inline(_ text: String) -> AttributedString {
+        var ergebnis = AttributedString()
+        for teil in MitgliederLogik.inline(text) {
+            var a = AttributedString(teil.text)
+            if teil.fett { a.inlinePresentationIntent = .stronglyEmphasized }
+            ergebnis += a
+        }
+        return ergebnis
+    }
+}
+
+// MARK: - Neue Fassung
+
+private struct NeueFassungBlatt: View {
+    @Environment(Sitzung.self) private var sitzung
+    let gruppe: RechtstextGruppe<RechtstextZeile>
+    let fertig: () -> Void
+
+    @State private var titel: String
+    @State private var text: String
+    @State private var giltFuer: String
+    @State private var fragen = false
+    @State private var laeuft = false
+    @State private var fehler: String?
+    private let anfang: (String, String, String)
+
+    init(gruppe: RechtstextGruppe<RechtstextZeile>, fertig: @escaping () -> Void) {
+        self.gruppe = gruppe
+        self.fertig = fertig
+        let t = gruppe.aktiv?.titel ?? gruppe.name
+        let md = gruppe.aktiv?.textMd ?? ""
+        anfang = (t, md, gruppe.giltFuer)
+        _titel = State(initialValue: t)
+        _text = State(initialValue: md)
+        _giltFuer = State(initialValue: gruppe.giltFuer)
+    }
+
+    private var geaendert: Bool { titel != anfang.0 || text != anfang.1 || giltFuer != anfang.2 }
+
+    var body: some View {
+        let titelFehler = MitgliederLogik.titelFehler(titel)
+        VerwaltungsBlatt(
+            kicker: gruppe.name, titel: "Neue Fassung", knopf: "Veröffentlichen",
+            gesperrt: titelFehler != nil || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            geaendert: geaendert, laeuft: laeuft, fehler: fehler, aktion: { fragen = true }
+        ) {
+            RahmenFeld(label: "Titel", text: $titel, fehler: titel.isEmpty ? nil : titelFehler)
+            AbschnittKopf(titel: "Text").padding(.top, 6)
+            MehrzeilenFeld(label: "Text", text: $text, zeilen: 10...30)
+            BlattSatz(text: MitgliederLogik.textHilfe)
+            AbschnittKopf(titel: "Gilt für").padding(.top, 6)
+            WahlFelder(optionen: [("mitglieder", "Mitglieder"), ("alle", "Alle mit Zugang")], auswahl: $giltFuer)
+            BlattSatz(text: MitgliederLogik.neueFassungSatz).padding(.top, 4)
+        }
+        .confirmationDialog("Neue Fassung veröffentlichen?", isPresented: $fragen, titleVisibility: .visible) {
+            Button("Veröffentlichen") { veroeffentlichen() }
+            Button("Doch nicht", role: .cancel) {}
+        } message: {
+            Text(MitgliederLogik.neueFassungSatz)
+        }
+    }
+
+    private func veroeffentlichen() {
+        guard !laeuft else { return }
+        laeuft = true
+        fehler = nil
+        let d = Mitgliederdaten(sitzung.rpc)
+        let (c, t, md, g) = (gruppe.code, titel.trimmingCharacters(in: .whitespacesAndNewlines), text, giltFuer)
+        Task {
+            let f = await d.rechtstextAnlegen(code: c, titel: t, text: md, giltFuer: g)
+            laeuft = false
+            if let f { fehler = f } else { fertig() }
+        }
+    }
+}
+
+// MARK: - Text bearbeiten
+
+private struct TextBearbeitenBlatt: View {
+    @Environment(Sitzung.self) private var sitzung
+    let zeile: RechtstextZeile
+    let name: String
+    let fertig: () -> Void
+
+    @State private var titel: String
+    @State private var text: String
+    @State private var laeuft = false
+    @State private var fehler: String?
+
+    init(zeile: RechtstextZeile, name: String, fertig: @escaping () -> Void) {
+        self.zeile = zeile
+        self.name = name
+        self.fertig = fertig
+        _titel = State(initialValue: zeile.titel)
+        _text = State(initialValue: zeile.textMd ?? "")
+    }
+
+    private var geaendert: Bool { titel != zeile.titel || text != (zeile.textMd ?? "") }
+
+    var body: some View {
+        let titelFehler = MitgliederLogik.titelFehler(titel)
+        VerwaltungsBlatt(
+            kicker: name, titel: "Text bearbeiten", knopf: "Speichern",
+            gesperrt: !geaendert || titelFehler != nil || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            geaendert: geaendert, laeuft: laeuft, fehler: fehler, aktion: speichern
+        ) {
+            RahmenFeld(label: "Titel", text: $titel, fehler: titel.isEmpty ? nil : titelFehler)
+            AbschnittKopf(titel: "Text").padding(.top, 6)
+            MehrzeilenFeld(label: "Text", text: $text, zeilen: 10...30)
+            BlattSatz(text: MitgliederLogik.textHilfe)
+        }
+    }
+
+    private func speichern() {
+        guard !laeuft else { return }
+        laeuft = true
+        fehler = nil
+        let d = Mitgliederdaten(sitzung.rpc)
+        let (id, t, md) = (zeile.id, titel.trimmingCharacters(in: .whitespacesAndNewlines), text)
+        Task {
+            let f = await d.rechtstextAendern(id: id, titel: t, text: md)
+            laeuft = false
+            if let f { fehler = f } else { fertig() }
+        }
+    }
+}
