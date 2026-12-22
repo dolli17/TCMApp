@@ -181,7 +181,11 @@ struct RechtstextAnsicht: View {
                         }
                     }
                 case let .absatz(zeilen):
-                    Text(Self.inline(zeilen.joined(separator: "\n")))
+                    // Fett wie im Web je Zeile: ein offenes ** reicht nicht in die naechste.
+                    Text(zeilen.enumerated().reduce(into: AttributedString()) { text, z in
+                        if z.offset > 0 { text += AttributedString("\n") }
+                        text += Self.inline(z.element)
+                    })
                         .foregroundStyle(Farbe.ink)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -249,7 +253,7 @@ private struct NeueFassungBlatt: View {
             Button("Veröffentlichen") { veroeffentlichen() }
             Button("Doch nicht", role: .cancel) {}
         } message: {
-            Text(MitgliederLogik.neueFassungSatz)
+            Text(MitgliederLogik.neueFassungFrage(aktiveFassung: gruppe.aktiv?.fassung))
         }
     }
 

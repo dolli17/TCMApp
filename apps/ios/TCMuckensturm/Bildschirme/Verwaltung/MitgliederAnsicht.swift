@@ -57,8 +57,10 @@ struct MitgliederAnsicht: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(meldung.ok ? Farbe.greenInk : Farbe.redInk)
                     .fixedSize(horizontal: false, vertical: true)
-                    .onAppear { UIAccessibility.post(notification: .announcement, argument: meldung.text) }
+                    // Je Meldung (nr), nicht nur beim Erscheinen: Folgt eine zweite, solange
+                    // die erste steht, wird auch sie angesagt.
                     .task(id: meldung.nr) {
+                        UIAccessibility.post(notification: .announcement, argument: meldung.text)
                         try? await Task.sleep(for: .seconds(meldung.ok ? 4 : 8))
                         if self.meldung?.nr == meldung.nr { self.meldung = nil }
                     }

@@ -219,8 +219,9 @@ struct MitgliedSeite: View {
                         )
                     } else {
                         TextZeile(
-                            titel: "Noch keine Beitragsart",
+                            titel: MitgliederLogik.ohneZuordnungTitel(z),
                             unterzeile: MitgliederLogik.kuenftigeZuordnung(z, aktuell: nil, heute: heute).map(MitgliederLogik.kuenftigText)
+                                ?? MitgliederLogik.vergangenText(z, heute: heute)
                         )
                     }
                 }
@@ -319,8 +320,15 @@ struct MitgliedSeite: View {
         // nach dem Wegnavigieren "Keine Verbindung" oder ein alter Stand da).
         guard nr == ladeNr, !Task.isCancelled else { return }
         laedt = false
-        // Ein Fehler beim Nachladen verdraengt nicht, was schon da ist.
-        if neu.wert != nil || stand?.wert == nil {
+        // Ein Fehler beim Nachladen verdraengt nicht, was schon da ist, auch nicht in einem Teil.
+        if let n = neu.wert {
+            let (s, f) = MitgliederLogik.zusammenfuehren(alt: stand?.wert, neu: n)
+            stand = .wert(s)
+            if let f {
+                meldung = nil
+                fehlerMeldung = f
+            }
+        } else if stand?.wert == nil {
             stand = neu
         } else {
             meldung = nil
@@ -497,7 +505,7 @@ private struct GemeinschaftBildenBlatt: View {
             case let .fehler(f): Text(f).font(.footnote).foregroundStyle(Farbe.redInk)
             case let .wert(a):
                 if a.isEmpty {
-                    BlattSatz(text: "Es gibt keine Beitragsart für Paare.")
+                    BlattSatz(text: "Es gibt keine aktive Beitragsart für Paare.")
                 } else {
                     WahlKapseln(optionen: a.map { ($0.id, $0.name ?? "") }, auswahl: $art)
                 }

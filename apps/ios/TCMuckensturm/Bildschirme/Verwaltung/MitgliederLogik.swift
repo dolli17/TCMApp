@@ -21,7 +21,8 @@ enum MitgliederLogik {
     /// "Pfand zurückzahlen · 50,00 €" oder "Schlüssel zurückfordern"
     static func hinweisText(_ h: PfandHinweis) -> String {
         let text = Verwaltung.pfandHinweisText(art: h.art ?? "", schluessel: h.schluessel ?? false)
-        guard h.art == "zurueckzahlen", let cent = h.betragCent else { return text }
+        // Wie im Web nur ein Betrag ueber 0 (Pfand vor der App bei Pfand 0: kein "0,00 €").
+        guard h.art == "zurueckzahlen", let cent = h.betragCent, cent > 0 else { return text }
         return "\(text) · \(Geld.formatCents(cent))"
     }
 
@@ -38,9 +39,10 @@ enum MitgliederLogik {
         "\(hinweis): Bitte erst abhaken, wenn das erledigt ist."
     }
 
-    /// Den Satz der Rueckfrage fuer einen Hinweis aus pfand_hinweise.
+    /// Den Satz der Rueckfrage fuer einen Hinweis aus pfand_hinweise; nennt wie die
+    /// Zeile auch den ausstehenden Schluessel (pfand_erledigen hakt beides ab).
     static func abhakenText(_ h: PfandHinweis) -> String {
-        abhakenText(h.art == "zurueckzahlen" ? "Pfand zurückzahlen" : "Schlüssel zurückfordern")
+        abhakenText(Verwaltung.pfandHinweisText(art: h.art ?? "", schluessel: h.schluessel ?? false))
     }
 
     // MARK: - Mitglied: Kopf
@@ -114,13 +116,22 @@ enum MitgliederLogik {
 
     // MARK: - Beitrag
 
-    /// Die Zuordnung, die heute gilt; sonst die naechste kuenftige, sonst die letzte.
+    /// Die Zuordnung, die heute gilt, sonst nil (wie im Web): eine geplante zeigt
+    /// kuenftigeZuordnung mit ihrem Datum, eine abgelaufene vergangeneZuordnung.
     static func aktuelleZuordnung(_ z: [Beitragszuordnung], heute: String) -> Beitragszuordnung? {
-        let laufend = z.last { ($0.gueltigAb ?? "") <= heute && ($0.gueltigBis.map { $0 >= heute } ?? true) }
-        // Beginnt die erste erst kuenftig, gilt heute keine (wie im Web); die
-        // geplante zeigt kuenftigeZuordnung mit ihrem Datum.
-        if laufend == nil, z.contains(where: { ($0.gueltigAb ?? "") > heute }) { return nil }
-        return laufend ?? z.last
+        z.last { ($0.gueltigAb ?? "") <= heute && ($0.gueltigBis.map { $0 >= heute } ?? true) }
+    }
+
+    /// Ohne laufende Zuordnung: "Noch keine Beitragsart" oder, wenn es schon eine gab,
+    /// "Heute gilt keine Beitragsart" (Web: BeitragsartenKarte).
+    static func ohneZuordnungTitel(_ z: [Beitragszuordnung]) -> String {
+        z.isEmpty ? "Noch keine Beitragsart" : "Heute gilt keine Beitragsart"
+    }
+
+    /// "Bis 31.12.2025: Aktiv" fuer die zuletzt abgelaufene Zuordnung.
+    static func vergangenText(_ z: [Beitragszuordnung], heute: String) -> String? {
+        guard let letzte = z.last(where: { ($0.gueltigBis ?? "9999") < heute }), let bis = letzte.gueltigBis else { return nil }
+        return "Bis \(KontoLogik.tagDatum(bis)): \(letzte.beitragsartName ?? "")"
     }
 
     /// Eine geplante Zuordnung nach der aktuellen, fuer "Ab 01.01.2027: …".
@@ -224,6 +235,31 @@ enum MitgliederLogik {
         case "ruecklaeufer", "zur_klaerung": .rot
         default: .grau
         }
+    }
+
+    /// Nachladen der Mitgliedsseite: Scheitert ein Teil (Finanzen, Forderungen,
+    /// Beitrag), der schon da war, bleibt der alte Teil stehen und der Fehler
+    /// kommt als Meldung zurueck, statt den Abschnitt zu ersetzen.
+    static func zusammenfuehren(alt: MitgliedStand?, neu: MitgliedStand) -> (stand: MitgliedStand, fehler: String?) {
+        guard let alt else { return (neu, nil) }
+        var stand = neu
+        var fehler: String?
+        func behalte<T>(_ a: Abschnitt<T>, _ n: Abschnitt<T>) -> Abschnitt<T> {
+            guard a.wert != nil, let f = n.fehler else { return n }
+            fehler = fehler ?? f
+            return a
+        }
+        stand.finanzen = behalte(alt.finanzen, neu.finanzen)
+        stand.forderungen = behalte(alt.forderungen, neu.forderungen)
+        stand.zuordnungen = behalte(alt.zuordnungen, neu.zuordnungen)
+        return (stand, fehler)
+    }
+
+    /// Ob nach dem Neuladen noch dieselbe Buchung zuruecknehmbar ist; sonst
+    /// (eine neuere Buchung, bezahlt, erlassen) schliesst das Blatt.
+    static func gleicheBuchung(_ alt: ForderungAkte, _ neu: ForderungAkte?) -> Bool {
+        guard let neu, zuruecknehmenKnopf(neu) != nil else { return false }
+        return neu.ruecknehmbareZahlungId == alt.ruecknehmbareZahlungId && neu.zeile.stand == alt.zeile.stand
     }
 
     /// Der Knopf im Detail, nur bei zahlung_zuruecknehmbar.
@@ -377,6 +413,11 @@ enum MitgliederLogik {
 
     static let neueFassungSatz = "Der neue Text gilt sofort. Zustimmen muss ihm, wer das Onboarding noch vor sich hat. "
         + "Wer es abgeschlossen hat, wird nicht neu gefragt."
+    /// Die Rueckfrage vor dem Veroeffentlichen nennt die Folge (Web: RechtstextePflege).
+    static func neueFassungFrage(aktiveFassung: Int?) -> String {
+        aktiveFassung.map { "Sie ersetzt sofort Fassung \($0)." } ?? "Sie ist danach sofort öffentlich lesbar."
+    }
+
     static let textHilfe = "Überschriften mit ##, Aufzählungen mit -, fett mit **Sternchen**."
     static let titelGrenze = 200
 

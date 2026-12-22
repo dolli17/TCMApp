@@ -122,10 +122,14 @@ final class MitgliederLogikTests: XCTestCase {
         XCTAssertEqual(MitgliederLogik.seitText("2026-12-20"), "seit 20.12.2026")
         XCTAssertNil(MitgliederLogik.seitText(nil))
         XCTAssertEqual(MitgliederLogik.abhakenText(zahlen), "Pfand zurückzahlen: Bitte erst abhaken, wenn das erledigt ist.")
+        // Die Rueckfrage nennt wie die Zeile auch den ausstehenden Schluessel (pfand_erledigen hakt beides ab).
         XCTAssertEqual(
-            MitgliederLogik.abhakenText("Schlüssel zurückfordern und Pfand zurückzahlen"),
+            MitgliederLogik.abhakenText(beides),
             "Schlüssel zurückfordern und Pfand zurückzahlen: Bitte erst abhaken, wenn das erledigt ist."
         )
+        // Pfand vor der App bei Pfand 0: kein "· 0,00 €" (Web: nur Betrag > 0).
+        let null = PfandHinweis(mitgliedschaftId: "m", personId: "p", art: "zurueckzahlen", betragCent: 0)
+        XCTAssertEqual(MitgliederLogik.hinweisText(null), "Pfand zurückzahlen")
     }
 
     func testFruehereMitgliedschaftMitHinweis() {
@@ -213,9 +217,30 @@ final class MitgliederLogikTests: XCTestCase {
         XCTAssertNil(MitgliederLogik.aktuelleZuordnung([neu], heute: "2026-12-22"))
         XCTAssertEqual(MitgliederLogik.kuenftigeZuordnung([neu], aktuell: nil, heute: "2026-12-22")?.id, "3")
         XCTAssertNil(MitgliederLogik.aktuelleZuordnung([], heute: "2026-12-22"))
+        XCTAssertEqual(MitgliederLogik.ohneZuordnungTitel([]), "Noch keine Beitragsart")
+        // Abgelaufen und nichts geplant: heute gilt keine (Web), die letzte steht mit Ende darunter.
+        XCTAssertNil(MitgliederLogik.aktuelleZuordnung([alt], heute: "2026-12-22"))
+        XCTAssertEqual(MitgliederLogik.ohneZuordnungTitel([alt]), "Heute gilt keine Beitragsart")
+        XCTAssertEqual(MitgliederLogik.vergangenText([alt], heute: "2026-12-22"), "Bis 31.12.2025: Jugend")
+        XCTAssertNil(MitgliederLogik.vergangenText([jetzt], heute: "2026-12-22"))
         // Ohne Preis fuer das Jahr kein "0,00 €" (das hiesse beitragsfrei).
         XCTAssertNil(MitgliederLogik.betragText(neu))
         XCTAssertEqual(MitgliederLogik.preisText(nil), "—")
+    }
+
+    /// Scheitert beim Nachladen nur ein Teil, bleibt der alte Teil stehen und der Fehler wird Meldung.
+    func testNachladenBehaeltTeile() {
+        let z = [Beitragszuordnung(id: "1", beitragsartName: "Aktiv", gueltigAb: "2026-01-01")]
+        let alt = MitgliedStand(akte: PersonAkte(), finanzen: .fehler("x"), forderungen: .wert([]), zuordnungen: .wert(z))
+        let neu = MitgliedStand(akte: PersonAkte(), finanzen: .fehler("y"), forderungen: .wert([]), zuordnungen: .fehler("Keine Verbindung"))
+        let (s, f) = MitgliederLogik.zusammenfuehren(alt: alt, neu: neu)
+        XCTAssertEqual(s.zuordnungen, .wert(z))
+        // Was vorher schon fehlte, zeigt den neuen Fehler im Abschnitt.
+        XCTAssertEqual(s.finanzen, .fehler("y"))
+        XCTAssertEqual(f, "Keine Verbindung")
+        // Beim ersten Laden gibt es nichts zu behalten.
+        XCTAssertEqual(MitgliederLogik.zusammenfuehren(alt: nil, neu: neu).stand, neu)
+        XCTAssertNil(MitgliederLogik.zusammenfuehren(alt: nil, neu: neu).fehler)
     }
 
     func testMandat() {
@@ -244,6 +269,15 @@ final class MitgliederLogikTests: XCTestCase {
         XCTAssertNil(MitgliederLogik.zuruecknehmenKnopf(akte(stand: "bezahlt", zuruecknehmbar: false)))
         XCTAssertEqual(MitgliederLogik.zuruecknehmenErfolg("erlassen"), "Erlass zurückgenommen.")
         XCTAssertEqual(MitgliederLogik.zuruecknehmenErfolg("bezahlt"), "Zahlung zurückgenommen.")
+        // Nach einem Fehler bleibt das Blatt nur offen, wenn dieselbe Buchung noch zuruecknehmbar ist.
+        var alt = akte(stand: "bezahlt", zuruecknehmbar: true)
+        alt.ruecknehmbareZahlungId = "z1"
+        XCTAssertTrue(MitgliederLogik.gleicheBuchung(alt, alt))
+        var neuer = alt
+        neuer.ruecknehmbareZahlungId = "z2"
+        XCTAssertFalse(MitgliederLogik.gleicheBuchung(alt, neuer))
+        XCTAssertFalse(MitgliederLogik.gleicheBuchung(alt, akte(stand: "offen", zuruecknehmbar: false)))
+        XCTAssertFalse(MitgliederLogik.gleicheBuchung(alt, nil))
         XCTAssertFalse(MitgliederLogik.grundGueltig("   "))
         XCTAssertTrue(MitgliederLogik.grundGueltig("Versehentlich gebucht"))
         XCTAssertTrue(MitgliederLogik.grundGueltig(String(repeating: "x", count: 500)))
@@ -294,6 +328,9 @@ final class MitgliederLogikTests: XCTestCase {
         XCTAssertEqual(MitgliederLogik.titelFehler(String(repeating: "x", count: 201)), "Der Titel darf höchstens 200 Zeichen lang sein.")
         // Gezaehlt wird wie in PostgreSQL: eine Flagge sind zwei Zeichen.
         XCTAssertNotNil(MitgliederLogik.titelFehler(String(repeating: "🇩🇪", count: 101)))
+        // Die Rueckfrage nennt die Folge wie im Web.
+        XCTAssertEqual(MitgliederLogik.neueFassungFrage(aktiveFassung: 2), "Sie ersetzt sofort Fassung 2.")
+        XCTAssertEqual(MitgliederLogik.neueFassungFrage(aktiveFassung: nil), "Sie ist danach sofort öffentlich lesbar.")
     }
 
     func testMarkdown() {

@@ -4,7 +4,10 @@
  * forderung_akte: Betrag, Stand, wofuer und der Verlauf (wie im Web,
  * ForderungsTabelle.tsx). Nur bei zahlung_zuruecknehmbar ein Knopf: bei
  * Stand "erlassen" "Erlass zurücknehmen", sonst "Zahlung zurücknehmen". Das
- * Blatt verlangt einen Grund (hoechstens 500 Zeichen).
+ * Blatt verlangt einen Grund (hoechstens 500 Zeichen). Scheitert es, laedt die
+ * Seite neu: Gilt die gezeigte Buchung noch (etwa nur keine Verbindung), bleibt
+ * das Blatt mit Fehler und Grund offen, sonst (inzwischen eine neuere Buchung,
+ * 23514) schliesst es und die Meldung steht auf der Seite.
  */
 
 import SwiftUI
@@ -49,17 +52,19 @@ struct ForderungSeite: View {
         .sheet(isPresented: $blattOffen) {
             if let a = akte?.wert, let knopf = MitgliederLogik.zuruecknehmenKnopf(a) {
                 ZuruecknehmenBlatt(akte: a, knopf: knopf) { fehler in
-                    // Auch bei Ablehnung (etwa eine inzwischen neuere Buchung, 23514):
-                    // Blatt zu, Meldung zeigen, Akte samt Stand neu laden.
-                    blattOffen = false
-                    if let fehler {
-                        meldung = nil
-                        fehlerMeldung = fehler
-                    } else {
+                    guard let fehler else {
+                        blattOffen = false
                         fehlerMeldung = nil
                         meldung = MitgliederLogik.zuruecknehmenErfolg(a.zeile.stand)
+                        Task { await laden() }
+                        return true
                     }
-                    Task { await laden() }
+                    await laden()
+                    if MitgliederLogik.gleicheBuchung(a, akte?.wert) { return false }
+                    blattOffen = false
+                    meldung = nil
+                    fehlerMeldung = fehler
+                    return true
                 }
             }
         }
@@ -152,17 +157,18 @@ private struct ZuruecknehmenBlatt: View {
     @Environment(Sitzung.self) private var sitzung
     let akte: ForderungAkte
     let knopf: String
-    /// nil bei Erfolg, sonst die Meldung der Datenbank.
-    let fertig: (String?) -> Void
+    /// Bekommt nil bei Erfolg, sonst die Meldung der Datenbank; sagt, ob das Blatt zugeht.
+    let fertig: (String?) async -> Bool
 
     @State private var grund = ""
     @State private var laeuft = false
+    @State private var fehler: String?
 
     var body: some View {
         VerwaltungsBlatt(
             kicker: akte.zeile.bezeichnung, titel: knopf, knopf: knopf,
             gesperrt: !MitgliederLogik.grundGueltig(grund), geaendert: !grund.isEmpty, laeuft: laeuft,
-            aktion: absenden
+            fehler: fehler, aktion: absenden
         ) {
             AbschnittKopf(titel: "Grund")
             MehrzeilenFeld(label: "Grund", text: $grund, zeilen: 3...8)
@@ -179,12 +185,14 @@ private struct ZuruecknehmenBlatt: View {
     private func absenden() {
         guard !laeuft, MitgliederLogik.grundGueltig(grund) else { return }
         laeuft = true
+        fehler = nil
         let d = Mitgliederdaten(sitzung.rpc)
         let (id, zahlung, g) = (akte.zeile.id, akte.ruecknehmbareZahlungId, grund.trimmingCharacters(in: .whitespacesAndNewlines))
         Task {
             let f = await d.zahlungZuruecknehmen(forderung: id, zahlung: zahlung, grund: g)
+            let zu = await fertig(f)
             laeuft = false
-            fertig(f)
+            if !zu { fehler = f }
         }
     }
 }

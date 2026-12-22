@@ -19,6 +19,9 @@ struct BeitragsartenSeite: View {
     @State private var ladeNr = 0
     @State private var blatt: Beitragsart?
     @State private var meldung: String?
+    /// Nach dem Speichern bis zum naechsten gelungenen Laden: Die Liste zeigt noch
+    /// den alten Stand, ein neues Blatt wuerde ihn ueber den gespeicherten schreiben.
+    @State private var veraltet = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,6 +50,7 @@ struct BeitragsartenSeite: View {
                                         )
                                     }
                                     .buttonStyle(.plain)
+                                    .disabled(veraltet)
                                     .accessibilityHint("Öffnet Anteil im Eintrittsjahr")
                                 }
                             }
@@ -67,6 +71,7 @@ struct BeitragsartenSeite: View {
         .sheet(item: $blatt) { a in
             StaffelBlatt(art: a) {
                 blatt = nil
+                veraltet = true
                 fehlerMeldung = nil
                 meldung = "Anteil im Eintrittsjahr gespeichert."
                 Task { await laden() }
@@ -87,6 +92,7 @@ struct BeitragsartenSeite: View {
         laedt = false
         if neu.wert != nil || arten?.wert == nil {
             arten = neu
+            if neu.wert != nil { veraltet = false }
         } else {
             meldung = nil
             fehlerMeldung = neu.fehler
