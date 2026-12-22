@@ -1176,7 +1176,7 @@ export type Database = {
           id: string
           mitgliedschaft_id: string | null
           person_id: string
-          pfand_ausgezahlt_am: string | null
+          pfand_abgeschlossen_am: string | null
           storniert_am: string | null
           storniert_von: string | null
           storno_grund: string | null
@@ -1195,7 +1195,7 @@ export type Database = {
           id?: string
           mitgliedschaft_id?: string | null
           person_id: string
-          pfand_ausgezahlt_am?: string | null
+          pfand_abgeschlossen_am?: string | null
           storniert_am?: string | null
           storniert_von?: string | null
           storno_grund?: string | null
@@ -1214,7 +1214,7 @@ export type Database = {
           id?: string
           mitgliedschaft_id?: string | null
           person_id?: string
-          pfand_ausgezahlt_am?: string | null
+          pfand_abgeschlossen_am?: string | null
           storniert_am?: string | null
           storniert_von?: string | null
           storno_grund?: string | null

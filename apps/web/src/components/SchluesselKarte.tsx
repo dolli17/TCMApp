@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { berlinDay, formatCents, isoDateLabel, schluesselStand, type AkteMitgliedschaft } from "@tcm/core";
 import { pfandAbhaken, schluesselAusgeben, schluesselZuruecknehmen } from "@/app/admin/mitglieder/[id]/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { PfandAbhakenFrage } from "@/components/PfandAbhakenFrage";
 import { Rueckfrage } from "@/components/Rueckfrage";
-import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
+import { meldungZeigen, mitAntwort, Rueckmeldung, useNochOffen } from "@/components/Rueckmeldung";
 
 /**
  * Schlüssel und Pfand einer Mitgliedschaft (TCM-134): ausgeben, zurücknehmen
@@ -28,6 +28,9 @@ export function SchluesselKarte({
   frueher?: boolean;
 }) {
   const [offen, setOffen] = useState<"ausgeben" | "zuruecknehmen" | "abhaken" | null>(null);
+  const nochDa = useNochOffen();
+  const jetztOffen = useRef(offen);
+  jetztOffen.current = offen;
   const [vorApp, setVorApp] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [laeuft, starte] = useTransition();
@@ -44,9 +47,10 @@ export function SchluesselKarte({
 
   function tun(aktion: () => Promise<{ ok: boolean; meldung: string }>) {
     starte(async () => {
-      const e = await aktion();
+      const e = await mitAntwort(aktion());
       // Das Blatt bleibt bei einem Fehler offen, eine Rückfrage geht immer zu.
-      if (!e.ok && offen === "ausgeben") return setFehler(e.meldung);
+      // Hat es inzwischen jemand geschlossen, kommt der Fehler als Toast.
+      if (!e.ok && nochDa.current && jetztOffen.current === "ausgeben") return setFehler(e.meldung);
       setOffen(null);
       meldungZeigen({ ok: e.ok, text: e.meldung });
     });
