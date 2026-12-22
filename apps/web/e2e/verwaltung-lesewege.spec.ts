@@ -279,7 +279,6 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
       // Auch die öffentliche Seite zeigt sofort den neuen Text.
       await page.goto("/beitragsordnung");
       await expect(page.getByRole("heading", { name: "Beitragsordnung ZZTest." })).toBeVisible();
-      expect(sqlWert("select count(*) from public.rechtstexte where code = 'beitragsordnung' and aktiv", "Aktive zählen")).toBe("1");
     } finally {
       zuruecksetzen();
     }

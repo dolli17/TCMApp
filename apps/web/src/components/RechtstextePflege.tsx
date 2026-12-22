@@ -105,7 +105,7 @@ function RechtstextBlatt({ gruppe, bearbeitet, onSchliessen }: {
   function speichern() {
     starte(async () => {
       const e = bearbeitet
-        ? await rechtstextAendern(bearbeitet.id, titel, text)
+        ? await rechtstextAendern(bearbeitet.id, bearbeitet.fassung, titel, text)
         : await rechtstextAnlegen({ code: gruppe.code, titel, text, giltFuer });
       setFrage(false);
       if (!e.ok) return setFehler(e.meldung);
@@ -137,12 +137,12 @@ function RechtstextBlatt({ gruppe, bearbeitet, onSchliessen }: {
         <div className="formraster">
           <label className="breit">
             <span>Titel</span>
-            <input type="text" required maxLength={200} value={titel} onChange={(e) => setTitel(e.target.value)} />
+            <input type="text" required maxLength={200} disabled={laeuft} value={titel} onChange={(e) => setTitel(e.target.value)} />
           </label>
           {!bearbeitet && (
             <label className="breit">
               <span>Gilt für</span>
-              <select value={giltFuer} onChange={(e) => setGiltFuer(e.target.value as RechtstextKreis)}>
+              <select disabled={laeuft} value={giltFuer} onChange={(e) => setGiltFuer(e.target.value as RechtstextKreis)}>
                 {(Object.keys(RECHTSTEXT_KREIS_TEXT) as RechtstextKreis[]).map((k) => (
                   <option key={k} value={k}>{RECHTSTEXT_KREIS_TEXT[k]}</option>
                 ))}
@@ -151,7 +151,7 @@ function RechtstextBlatt({ gruppe, bearbeitet, onSchliessen }: {
           )}
           <label className="breit">
             <span>Text</span>
-            <textarea required rows={16} aria-describedby="h-textregeln" value={text} onChange={(e) => setText(e.target.value)} />
+            <textarea required rows={16} disabled={laeuft} aria-describedby="h-textregeln" value={text} onChange={(e) => setText(e.target.value)} />
           </label>
         </div>
         <p className="blatt-erklaerung" id="h-textregeln">

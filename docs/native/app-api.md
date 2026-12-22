@@ -171,7 +171,7 @@ Seit TCM-134, nur mit vollen Rechten.
 | RPC | Parameter | Rückgabe | Auch in | Hinweise |
 |---|---|---|---|---|
 | `beitragsstaffel_setzen` | `p_beitragsart_id`, `p_staffel` | – | – | Ersetzt die ganze Staffel: Liste aus `{monat_von, monat_bis, anteil_prozent}`, leer heißt voller Beitrag. Vorher `staffelFehler` (Golden File). |
-| `rechtstext_aendern` | `p_id`, `p_text_md`, `p_titel` | – | – | Nur bei `aenderbar`; hat jemand zugestimmt oder gilt die Fassung nicht mehr, kommt `23514`. Der geänderte Text bekommt die nächste Fassungsnummer, die `id` bleibt. |
+| `rechtstext_aendern` | `p_fassung?`, `p_id`, `p_text_md`, `p_titel` | – | – | Nur bei `aenderbar`; hat jemand zugestimmt oder gilt die Fassung nicht mehr, kommt `23514`. Der geänderte Text bekommt die nächste Fassungsnummer, die `id` bleibt. `p_fassung` ist die Nummer beim Öffnen: Hat inzwischen jemand anderes den Text geändert, kommt `23514` mit einer Meldung. |
 | `rechtstext_anlegen` | `p_code`, `p_gilt_fuer?`, `p_text_md`, `p_titel` | `string` | – | Neue Fassung, gilt sofort. Zustimmen muss ihr, wer das Onboarding noch vor sich hat; wer es abgeschlossen hat, wird nicht neu gefragt. Das Formular sagt das. |
 | `rechtstexte_uebersicht` | – | Liste `{aenderbar, aktiv, angelegt_am, code, fassung, gilt_fuer, gueltig_ab, id, text_md, titel, zustimmungen}` | – | Gruppiert `rechtstextGruppen` (Golden File). |
 

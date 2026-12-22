@@ -3803,7 +3803,12 @@ export type Database = {
       }
       pushes_freigeben: { Args: { p_ids: string[] }; Returns: number }
       rechtstext_aendern: {
-        Args: { p_id: string; p_text_md: string; p_titel: string }
+        Args: {
+          p_fassung?: number
+          p_id: string
+          p_text_md: string
+          p_titel: string
+        }
         Returns: undefined
       }
       rechtstext_anlegen: {

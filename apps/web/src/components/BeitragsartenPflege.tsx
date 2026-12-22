@@ -156,7 +156,7 @@ export function BeitragsartenPflege({
               <input
                 type="text"
                 value={form.code}
-                disabled={!neu}
+                disabled={!neu || laeuft}
                 placeholder="erwachsene"
                 onChange={(e) => setForm({ ...form, code: e.target.value })}
               />
@@ -166,6 +166,7 @@ export function BeitragsartenPflege({
               <input
                 type="text"
                 value={form.name}
+                disabled={laeuft}
                 placeholder="Erwachsene"
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
@@ -175,6 +176,7 @@ export function BeitragsartenPflege({
               <input
                 type="text"
                 value={form.beschreibung}
+                disabled={laeuft}
                 onChange={(e) => setForm({ ...form, beschreibung: e.target.value })}
               />
             </label>
@@ -209,6 +211,7 @@ export function BeitragsartenPflege({
                     min={jahr}
                     max={jahr + 5}
                     value={preisJahr}
+                    disabled={laeuft}
                     onChange={(e) => setPreisJahr(Number(e.target.value))}
                   />
                 </label>
@@ -218,6 +221,7 @@ export function BeitragsartenPflege({
                     type="text"
                     inputMode="decimal"
                     value={preis}
+                    disabled={laeuft}
                     placeholder="120,00"
                     onChange={(e) => setPreis(e.target.value)}
                   />
@@ -252,7 +256,9 @@ export function BeitragsartenPflege({
             <StaffelEditor
               beitragsartId={bearbeitet.id}
               staffel={staffelLesen(bearbeitet.staffel)}
-              onGeaendert={setStaffelGeaendert}
+              laeuft={laeuft}
+              starte={starte}
+              onGeaendert={(ja) => { setStaffelGeaendert(ja); setImBlatt(null); }}
               onFertig={(e) => gespeichert(e, "staffel")}
             />
           )}

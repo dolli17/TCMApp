@@ -309,7 +309,8 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
     forderungAkteLaden(f.id).then((e) => {
       if (!aktuell) return;
       setAkteFehler(e.ok ? null : e.meldung);
-      if (!e.ok) return;
+      // Ohne Akte bleibt nichts vom alten Stand stehen.
+      if (!e.ok) return setAkte(null);
       setAkte(e.akte);
       // „weiter“ und „erneut“ gibt es nur beim passenden Stand.
       setWeg((w) => (w === "weiter" || w === "erneut" ? ersterWeg(e.akte.stand) : w));
