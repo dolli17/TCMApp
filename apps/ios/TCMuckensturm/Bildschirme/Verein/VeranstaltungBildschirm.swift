@@ -19,8 +19,11 @@ import SwiftUI
 
 struct VeranstaltungBildschirm: View {
     @Environment(Sitzung.self) private var sitzung
+    @Environment(\.scenePhase) private var phase
     let id: String
     @State private var detail: VeranstaltungDetail?
+    @State private var nachgerueckt = false
+    @State private var anfrage = 0
     @State private var fehler: String?
     @State private var laedt = true
     @State private var aktualisiert = false
@@ -140,6 +143,11 @@ struct VeranstaltungBildschirm: View {
             return neu.ok ? .success : .error
         }
         .task { await laden(nachladen: false) }
+        .onChange(of: phase) { _, neu in
+            guard neu == .active, detail?.event.meinStand == "wartend", detail?.event.stand != "abgesagt",
+                  !aktualisiert, !laeuft, karte == nil else { return }
+            Task { await laden(nachladen: true) }
+        }
         #if DEBUG
         // Fuer Bildschirmfotos per simctl (README): `-TCMAnmeldeKarte` oeffnet die Karte nach dem Laden.
         .task(id: detail == nil) {
@@ -246,7 +254,7 @@ struct VeranstaltungBildschirm: View {
                 StatusKarte(symbol: "checkmark", titel: "Ohne Anmeldung – komm einfach vorbei.", art: .blau)
             }
         }
-        .animation(ruhig ? nil : .easeOut(duration: e.meinStand == "wartend" ? 0.30 : 0.25), value: e.meinStand)
+        .animation(ruhig ? nil : .easeOut(duration: nachgerueckt ? 0.30 : 0.25), value: e.meinStand)
 
         if let meldung {
             Label(meldung.meldung, systemImage: meldung.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -313,11 +321,22 @@ struct VeranstaltungBildschirm: View {
     }
 
     private func laden(nachladen: Bool) async {
+        // Beim Zurückkehren kann die Anfrage mit einer Änderung im Blatt zusammenfallen.
+        anfrage += 1
+        let nummer = anfrage
         if nachladen { aktualisiert = true }
         do {
-            detail = try await Vereinsdaten(sitzung.rpc).veranstaltung(id)
+            let neu = try await Vereinsdaten(sitzung.rpc).veranstaltung(id)
+            guard nummer == anfrage else { return }
+            nachgerueckt = detail?.event.meinStand == "wartend" && neu?.event.meinStand == "angemeldet"
+            detail = neu
             fehler = nil
+            if nachgerueckt {
+                meldung = nil
+                UIAccessibility.post(notification: .announcement, argument: VereinLogik.angemeldetText(wartet: false))
+            }
         } catch {
+            guard nummer == anfrage else { return }
             fehler = Meldung.aus(error).text
         }
         laedt = false
@@ -516,6 +535,7 @@ struct AnmeldeKarte: View {
 
     @Environment(Sitzung.self) private var sitzung
     @Environment(\.dismiss) private var schliessen
+    @Environment(\.accessibilityReduceMotion) private var ruhig
     let e: MitgliedEvent
     let art: Art
     let fertig: (Ergebnis) -> Void
@@ -725,12 +745,11 @@ struct AnmeldeKarte: View {
                 : (await daten.aendereAnmeldung(id, begleitpersonen: b, bemerkung: text), false)
             laeuft = false
             if r.ok {
-                // Erst wird der Knopf gelb mit Haken, dann schliesst die Karte. Ob
-                // angemeldet oder Warteliste, sagt die Antwort der Datenbank.
+                // Die Antwort entscheidet zwischen Zusage und Warteliste.
                 erledigt = art == .aendern ? Erledigt(text: "Gespeichert")
-                    : warteliste ? Erledigt(text: "Auf der Warteliste", stil: .grau)
+                    : warteliste ? Erledigt(text: "Auf der Warteliste", stil: .warteliste)
                     : Erledigt(text: "Angemeldet", stil: .gelb)
-                try? await Task.sleep(for: .seconds(0.8))
+                if !ruhig { try? await Task.sleep(for: .milliseconds(250)) }
                 fertig(r)
                 schliessen()
             } else {

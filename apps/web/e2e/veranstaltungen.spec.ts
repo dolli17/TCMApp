@@ -244,7 +244,7 @@ test.describe("Veranstaltungen verwalten", () => {
 test.describe("Veranstaltungen für Mitglieder", () => {
   test.skip(!NUTZER.admin || !NUTZER.mitglied || !PASSWORT, "Testkonten fehlen in .env.local");
 
-  test("Start: wer auf der Warteliste steht, sieht „Warteliste“, nicht „Angemeldet“", async ({ page }) => {
+  test("Start: wer auf der Warteliste steht, sieht die Zusage erst nach dem Nachrücken", async ({ page }) => {
     const titel = testName("Warteliste");
     const admin = await alsKonto(NUTZER.admin);
     // In drei Stunden: so steht es sicher unter „Demnächst im Verein“.
@@ -258,7 +258,7 @@ test.describe("Veranstaltungen für Mitglieder", () => {
 
     try {
       // Der Vorstand vergibt den einen Platz an Clara, Anna landet auf der Warteliste.
-      const { error: ersterFehler } = await admin.rpc("anmeldung_anlegen", {
+      const { data: ersteAnmeldung, error: ersterFehler } = await admin.rpc("anmeldung_anlegen", {
         p_veranstaltung: id!, p_person: PERSON_ID.clara,
       });
       expect(ersterFehler).toBeNull();
@@ -276,6 +276,16 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await expect(page.locator(".event-mein .betrag")).toHaveCount(0);
       await expect(page.getByRole("region", { name: "Eckdaten" })).toContainText("nur, wenn du nachrückst");
       await expect(page.locator(".veranstaltung-mitglied .vereinsbild img")).toBeVisible();
+
+      // Inzwischen wird Claras Platz frei. Beim Zurückkehren zur Detailseite
+      // sollen sowohl der neue Stand als auch der Preis ohne Neuladen stimmen.
+      const { error: abmeldung } = await admin.rpc("anmeldung_abmelden", { p_anmeldung: ersteAnmeldung! });
+      expect(abmeldung).toBeNull();
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      const zusage = page.locator(".event-mein.angemeldet");
+      await expect(zusage).toContainText("Du bist angemeldet");
+      await expect(zusage.locator(".betrag")).toContainText("12,50");
+      await expect(page.getByRole("region", { name: "Eckdaten" })).not.toContainText("nur, wenn du nachrückst");
     } finally {
       await admin.rpc("veranstaltung_absagen", { p_id: id! });
     }

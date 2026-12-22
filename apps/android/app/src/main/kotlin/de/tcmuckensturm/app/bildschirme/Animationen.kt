@@ -98,7 +98,7 @@ fun ruhig(): Boolean {
 
 // ---- Knopf wird zur Bestaetigung ----------------------------------------------
 
-enum class ErledigtStil { GRUEN, GELB, GRAU }
+enum class ErledigtStil { GRUEN, GELB, WARTELISTE }
 
 /** Endzustand eines Knopfs nach der Aktion: Haken und kurzer Text. */
 data class Erledigt(val text: String, val stil: ErledigtStil = ErledigtStil.GRUEN) {
@@ -106,14 +106,14 @@ data class Erledigt(val text: String, val stil: ErledigtStil = ErledigtStil.GRUE
     fun vorne(): Color = when (stil) {
         ErledigtStil.GRUEN -> TcmTheme.farben.onBrand
         ErledigtStil.GELB -> TcmTheme.farben.onGold
-        ErledigtStil.GRAU -> TcmTheme.farben.ink2
+        ErledigtStil.WARTELISTE -> TcmTheme.farben.ink2
     }
 
     @Composable
     fun hinten(): Color = when (stil) {
         ErledigtStil.GRUEN -> TcmTheme.farben.green
         ErledigtStil.GELB -> TcmTheme.farben.gold
-        ErledigtStil.GRAU -> TcmTheme.farben.chip
+        ErledigtStil.WARTELISTE -> TcmTheme.farben.chip
     }
 }
 
@@ -150,19 +150,23 @@ fun ZeichnenderHaken(farbe: Color, groesse: Dp = 20.dp, strich: Dp = 2.6.dp, dau
     }
 }
 
-/** Inhalt eines Knopfs im erledigten Zustand: Haken und Text. TalkBack sagt den Text an. */
+/** Die Sanduhr kennzeichnet eine Warteliste. Erst bei Zusage erscheint der Haken. */
 @Composable
 fun ErledigtInhalt(erledigt: Erledigt, schrift: TextStyle = Entwurf.schrift(17.sp, FontWeight.Bold)) {
     val haptik = LocalHapticFeedback.current
     LaunchedEffect(erledigt) {
-        if (erledigt.stil != ErledigtStil.GRAU) haptik.performHapticFeedback(HapticFeedbackType.Confirm)
+        if (erledigt.stil != ErledigtStil.WARTELISTE) haptik.performHapticFeedback(HapticFeedbackType.Confirm)
     }
     Row(
         Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ZeichnenderHaken(erledigt.vorne())
+        if (erledigt.stil == ErledigtStil.WARTELISTE) {
+            Icon(Symbol.sanduhr, contentDescription = null, modifier = Modifier.size(20.dp), tint = erledigt.vorne())
+        } else {
+            ZeichnenderHaken(erledigt.vorne(), dauer = 220, verzug = 0)
+        }
         Text(erledigt.text, style = schrift, color = erledigt.vorne())
     }
 }

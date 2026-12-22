@@ -95,7 +95,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.tcmuckensturm.app.bildschirme.AbschnittKopf
@@ -143,6 +145,7 @@ data class VeranstaltungStand(
 class VeranstaltungModell(private val daten: Vereinsdaten, private val id: String) : ViewModel() {
     var stand by mutableStateOf(VeranstaltungStand())
         private set
+    private var anfrage = 0
 
     init {
         laden(nachladen = false)
@@ -153,12 +156,18 @@ class VeranstaltungModell(private val daten: Vereinsdaten, private val id: Strin
     }
 
     private suspend fun ladenUndWarten(nachladen: Boolean) {
+        // Eine späte Antwort darf keine neuere Zusage oder Abmeldung überschreiben.
+        val nummer = ++anfrage
         if (nachladen) stand = stand.copy(aktualisiert = true)
         stand = try {
-            stand.copy(detail = daten.veranstaltung(id), fehler = null)
+            val neu = daten.veranstaltung(id)
+            if (nummer != anfrage) return
+            val nachgerueckt = stand.detail?.event?.meinStand == "wartend" && neu?.event?.meinStand == "angemeldet"
+            stand.copy(detail = neu, fehler = null, meldung = if (nachgerueckt) null else stand.meldung)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (nummer != anfrage) return
             stand.copy(fehler = Meldung.aus(e).text)
         }
         stand = stand.copy(laedt = false, aktualisiert = false)
@@ -231,6 +240,12 @@ fun VeranstaltungSeite(stand: VeranstaltungStand, jetzt: Instant, aktionen: Vera
     val e = stand.detail?.event
     var blatt by rememberSaveable { mutableStateOf<AnmeldeArt?>(null) }
     var frage by rememberSaveable { mutableStateOf(false) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (e?.meinStand == "wartend" && e.stand != "abgesagt" && !stand.aktualisiert && !stand.laeuft && blatt == null) {
+            aktionen.nachladen()
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(f.bg).statusBarsPadding()) {
         // Wie im Entwurf: rund zurueck, rechts rund Kalender und Teilen.
@@ -431,11 +446,15 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: Vereinsdaten
         Spacer(Modifier.height(16.dp))
     }
 
-    val dauer = if (ruhig()) 0 else if (e.meinStand == "wartend") 300 else 250
+    val still = ruhig()
     AnimatedContent(
         targetState = d,
         contentKey = { it.event.stand to it.event.meinStand },
-        transitionSpec = { (fadeIn(tween(dauer)) togetherWith fadeOut(tween(dauer))).using(null) },
+        transitionSpec = {
+            val nachgerueckt = initialState.event.meinStand == "wartend" && targetState.event.meinStand == "angemeldet"
+            val dauer = if (still) 0 else if (nachgerueckt) 300 else 250
+            (fadeIn(tween(dauer)) togetherWith fadeOut(tween(dauer))).using(null)
+        },
         label = "Deine Anmeldung",
     ) { detail ->
         when {
@@ -564,7 +583,7 @@ private fun StatusKarte(symbol: ImageVector, titel: String, zeilen: List<String>
             .background(grund, form)
             .then(if (rand != null) Modifier.border(1.5.dp, rand, form) else Modifier)
             .padding(16.dp)
-            .semantics(mergeDescendants = true) {},
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = if (zeilen.isEmpty()) Alignment.CenterVertically else Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -738,10 +757,11 @@ fun AnmeldeBlattInhalt(
     }
     // Mit Aenderungen schliesst Wischen das Blatt nicht; erst die Rueckfrage.
     LaunchedEffect(geaendert, laeuft, erledigt) { gesperrt(geaendert || laeuft || erledigt != null) }
+    val still = ruhig()
     LaunchedEffect(erledigt) {
         val r = ergebnis
         if (erledigt != null && r != null) {
-            delay(800)
+            if (!still) delay(250)
             fertig(r)
             schliessen()
         }
@@ -920,7 +940,7 @@ fun AnmeldeBlattInhalt(
                         ergebnis = r
                         erledigt = when {
                             aendern -> Erledigt("Gespeichert")
-                            r.warteliste -> Erledigt("Auf der Warteliste", ErledigtStil.GRAU)
+                            r.warteliste -> Erledigt("Auf der Warteliste", ErledigtStil.WARTELISTE)
                             else -> Erledigt("Angemeldet", ErledigtStil.GELB)
                         }
                     } else {

@@ -40,12 +40,26 @@ export function EventAnmeldung({
   const [laeuft, starte] = useTransition();
   const status = useRef<HTMLDivElement>(null);
   const vorher = useRef(e.mein_stand);
+
+  // Während der Tab im Hintergrund war, kann jemand abgesagt haben.
+  useEffect(() => {
+    if (e.mein_stand !== "wartend" || e.stand === "abgesagt" || laeuft) return;
+    function beimZurueckkehren() {
+      if (document.visibilityState !== "visible") return;
+      setMeldung((m) => m?.ok ? null : m);
+      router.refresh();
+    }
+    document.addEventListener("visibilitychange", beimZurueckkehren);
+    return () => document.removeEventListener("visibilitychange", beimZurueckkehren);
+  }, [e.mein_stand, e.stand, laeuft, router]);
+
   useEffect(() => {
     if (vorher.current === e.mein_stand) return;
+    const nachgerueckt = vorher.current === "wartend" && e.mein_stand === "angemeldet";
     vorher.current = e.mein_stand;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     status.current?.animate([{ opacity: 0.3 }, { opacity: 1 }], {
-      duration: e.mein_stand === "wartend" ? 300 : 250, easing: "ease-out",
+      duration: nachgerueckt ? 300 : 250, easing: "ease-out",
     });
   }, [e.mein_stand]);
 

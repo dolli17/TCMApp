@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,6 +22,10 @@ import de.tcmuckensturm.app.daten.ArbeitsdienstEintrag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.onRoot
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
@@ -271,6 +276,28 @@ class VereinBildschirmfotoTest {
             Beispiele.fest.copy(personen = 80, warteliste = 3, meinStand = "wartend", meineGebuehrCent = null),
             wartePlatz = 2,
         )
+    }
+
+    @Test
+    fun nachrueckenBeiRueckkehrAusDemHintergrund() {
+        val app = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this).apply { currentState = Lifecycle.State.STARTED }
+        }
+        val wartend = Beispiele.fest.copy(meinStand = "wartend", warteliste = 1, meineGebuehrCent = null)
+        var detail by mutableStateOf(VeranstaltungDetail(wartend, 1))
+        val aktionen = VeranstaltungAktionen(nachladen = { detail = VeranstaltungDetail(Beispiele.fest, null) })
+        compose.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides app) {
+                TcmTheme(dunkel = false) {
+                    VeranstaltungSeite(VeranstaltungStand(detail = detail, laedt = false), Beispiele.jetzt, aktionen)
+                }
+            }
+        }
+        compose.onNodeWithText("Du stehst auf der Warteliste").assertExists()
+        compose.runOnIdle { app.lifecycle.currentState = Lifecycle.State.RESUMED }
+        compose.onNodeWithText("Du bist angemeldet").assertExists()
+        compose.onNodeWithText("36,00", substring = true).assertExists()
+        compose.onNodeWithText("Du stehst auf der Warteliste").assertDoesNotExist()
     }
 
     @Test
