@@ -83,7 +83,7 @@ Im Kern und in der Datenbank heißt beides zusammen `rueckmeldung`; das Wort kom
 | **Rechtstexte** | Seite der Einstellungen für Satzung, Beitragsordnung und Datenschutz. | Dokumente, AGB |
 | **Fassung** | Ein Stand eines Rechtstexts („Fassung 2“). Genau eine gilt, die anderen stehen unter „Frühere Fassungen“. | Version, Revision |
 | **Neue Fassung** | Knopf und Formular: Der neue Text gilt sofort. Zustimmen muss ihm, wer das Onboarding noch vor sich hat; wer es abgeschlossen hat, wird nicht neu gefragt. | Aktualisieren, Neu anlegen |
-| **Text bearbeiten** | Knopf an der geltenden Fassung, solange niemand zugestimmt hat. Danach geht nur eine neue Fassung. | Korrigieren |
+| **Text bearbeiten** | Knopf an der geltenden Fassung, solange niemand zugestimmt hat. Der geänderte Text bekommt die nächste Nummer. Danach geht nur eine neue Fassung. | Korrigieren |
 
 ## Einstellungen
 

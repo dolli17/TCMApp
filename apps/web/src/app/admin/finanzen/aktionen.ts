@@ -27,6 +27,7 @@ function frisch() {
   // Mit allen Unterseiten: Zahlung, Erlass und Storno nehmen Posten aus Einzügen.
   revalidatePath("/admin/finanzen", "layout");
   revalidatePath("/admin/getraenke");
+  revalidatePath("/admin/einstellungen/beitraege");
   revalidatePath("/konto");
 }
 
@@ -100,7 +101,6 @@ export async function beitragsstaffelSetzen(id: string, staffel: StaffelZeile[])
   });
   if (error) return { ok: false, meldung: translateDbError(error) };
   frisch();
-  revalidatePath("/admin/einstellungen/beitraege");
   return { ok: true, meldung: "Anteil im Eintrittsjahr gespeichert." };
 }
 

@@ -270,11 +270,15 @@ export async function schluesselZuruecknehmen(id: string, mitgliedschaft: string
   return { ok: true, meldung: "Schlüssel zurückgenommen." };
 }
 
-/** Den Hinweis zum Schlüsselpfand abhaken (pfand_erledigen). */
-export async function pfandAbhaken(id: string, mitgliedschaft: string): Promise<AktionsErgebnis> {
+/**
+ * Den Hinweis zum Schlüsselpfand abhaken (pfand_erledigen). `art` ist der
+ * gezeigte Hinweis: Verlangt er inzwischen etwas anderes, lehnt die Datenbank
+ * ab, und die Seite zeigt den neuen Stand.
+ */
+export async function pfandAbhaken(id: string, mitgliedschaft: string, art: string): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
-  const { error } = await supabase.rpc("pfand_erledigen", { p_mitgliedschaft_id: mitgliedschaft });
-  if (error) return { ok: false, meldung: translateDbError(error) };
+  const { error } = await supabase.rpc("pfand_erledigen", { p_mitgliedschaft_id: mitgliedschaft, p_art: art });
   schluesselNeuLaden(id);
+  if (error) return { ok: false, meldung: translateDbError(error) };
   return { ok: true, meldung: "Hinweis abgehakt." };
 }

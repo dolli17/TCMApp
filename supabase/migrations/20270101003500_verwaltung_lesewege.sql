@@ -20,13 +20,15 @@
 --      ausgezahlt ist. Bisher zählten auch ein erlassenes Pfand und eines aus
 --      einer früheren, schon abgehakten Rückgabe; ein Hinweis blieb stehen,
 --      wenn die Zahlung danach zurückgenommen wurde.
---   2. zahlung_zuruecknehmen nimmt auf Wunsch genau die gezeigte Zahlung
---      zurück, nicht eine inzwischen neuere.
---   3. rechtstexte_zustimmen speichert auf Wunsch nur die gelesene Fassung,
---      nicht eine inzwischen neuere.
+--      Kommt der Schlüssel zurück, während das Pfand eingezogen wird, steht
+--      der Hinweis, sobald es bezahlt ist; ein zweites Pfand entsteht nicht.
+--   2. zahlung_zuruecknehmen und pfand_erledigen lehnen auf Wunsch ab, wenn
+--      der Bildschirm einen veralteten Stand zeigt.
+--   3. rechtstexte_zustimmen speichert auf Wunsch nur die gelesene Fassung.
+--      Damit das trägt, bekommt auch ein berichtigter Text eine neue Nummer.
 --
 -- Abwärtskompatibel: neue Funktion, neue Spalte, zusätzliche Felder in den
--- Antworten und zwei Parameter mit Vorgabe. Ältere Apps und das alte Web
+-- Antworten und drei Parameter mit Vorgabe. Ältere Apps und das alte Web
 -- rufen auf wie bisher.
 -- ===========================================================================
 
@@ -117,7 +119,8 @@ begin
     v_fassung := null;
     select r.fassung, r.gilt_fuer::text, r.titel into v_fassung, v_gilt_fuer, v_titel
     from public.rechtstexte r
-    where r.code = v_code and r.aktiv;
+    where r.code = v_code and r.aktiv
+    for share;
 
     if v_fassung is null then
       raise exception 'Den Text „%“ gibt es nicht.', v_code using errcode = 'invalid_parameter_value';
@@ -142,6 +145,58 @@ $$;
 
 revoke execute on function public.rechtstexte_zustimmen(text[], integer[]) from public, anon, authenticated;
 grant execute on function public.rechtstexte_zustimmen(text[], integer[]) to authenticated;
+
+/**
+ * Berichtigt Titel und Text der geltenden Fassung, solange niemand ihr
+ * zugestimmt hat. Der berichtigte Text bekommt die nächste Nummer (TCM-134):
+ * Wer die alte noch vor sich hat, stimmt sonst einem Text zu, den er nicht
+ * gelesen hat. Ohne Änderung bleibt alles, wie es ist.
+ */
+create or replace function public.rechtstext_aendern(p_id uuid, p_titel text, p_text_md text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_titel text := nullif(btrim(coalesce(p_titel, '')), '');
+  v_text  text := nullif(btrim(coalesce(p_text_md, '')), '');
+  v_r     public.rechtstexte;
+begin
+  perform private.pruefe_volle_rechte();
+
+  if v_titel is null or v_text is null then
+    raise exception 'Titel und Text sind Pflicht.' using errcode = 'invalid_parameter_value';
+  end if;
+
+  select * into v_r from public.rechtstexte where id = p_id;
+  if not found then
+    raise exception 'Diesen Text gibt es nicht.' using errcode = 'no_data_found';
+  end if;
+  -- Wie rechtstext_anlegen: Neue Nummern desselben Codes reihen sich hier.
+  perform pg_advisory_xact_lock(hashtext('rechtstext:' || v_r.code));
+  select * into v_r from public.rechtstexte where id = p_id for update;
+
+  if v_r.titel = v_titel and v_r.text_md = p_text_md then
+    return;
+  end if;
+  if not v_r.aktiv then
+    raise exception 'Diese Fassung gilt nicht mehr. Bearbeiten lässt sich nur die geltende.' using errcode = 'check_violation';
+  end if;
+
+  begin
+    update public.rechtstexte r
+       set titel = v_titel, text_md = p_text_md, gueltig_ab = private.heute(),
+           fassung = (select max(x.fassung) + 1 from public.rechtstexte x where x.code = v_r.code)
+     where r.id = p_id;
+  exception when check_violation then
+    if sqlerrm like 'Dieser Fassung%' then
+      raise;
+    end if;
+    raise exception 'Titel oder Text sind zu lang.' using errcode = 'invalid_parameter_value';
+  end;
+end;
+$$;
 
 -- ---------------------------------------------------------------------------
 -- Schlüsselpfand: ausgezahlt ist ausgezahlt
@@ -179,11 +234,39 @@ $$;
 revoke execute on function private.pfand_forderung(uuid) from public, anon, authenticated;
 
 /**
+ * Was ein offener Hinweis zum Pfand gerade verlangt, sonst null.
+ *
+ *   zurueckzahlen   die Pfandforderung ist bezahlt und nicht ausgezahlt oder
+ *                   das Pfand ist vor der App bezahlt
+ *   zurueckfordern  nichts zurückzuzahlen, der Schlüssel ist noch draußen
+ *   null            kein Hinweis, oder der Schlüssel ist zurück und nichts
+ *                   zurückzuzahlen (Zahlung zurückgenommen, Einzug läuft noch)
+ */
+create function private.pfand_hinweis_art(p_mitgliedschaft uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case
+           when m.pfand_rueckgabe_am is null or m.pfand_erledigt_am is not null then null
+           when m.pfand_vor_app or private.forderung_stand(private.pfand_forderung(m.id)) = 'bezahlt' then 'zurueckzahlen'
+           when m.schluessel then 'zurueckfordern'
+         end
+  from public.mitgliedschaften m where m.id = p_mitgliedschaft;
+$$;
+
+revoke execute on function private.pfand_hinweis_art(uuid) from public, anon, authenticated;
+
+/**
  * Der Schlüssel ist zurück oder die Mitgliedschaft endet: Eine unbezahlte
  * Pfandforderung wird storniert. Ist sie bezahlt oder das Pfand vor der App
  * bezahlt, entsteht der Hinweis (pfand_rueckgabe_am); beim Austritt immer.
- * Ein erlassenes Pfand bleibt als Beleg stehen, zurückzuzahlen ist nichts.
- * Liefert true, wenn ein Hinweis entstanden ist.
+ * Steckt sie in einer Bankdatei oder eingereichten Lastschrift, bleibt sie
+ * stehen, und der Hinweis erscheint, sobald sie bezahlt ist
+ * (pfand_hinweis_art). Ein erlassenes Pfand bleibt als Beleg stehen,
+ * zurückzuzahlen ist nichts. Liefert true, wenn ein Hinweis entstanden ist.
  */
 create or replace function private.pfand_zurueck(p_mitgliedschaft uuid, p_grund text, p_austritt boolean default false)
 returns boolean
@@ -197,11 +280,12 @@ declare
 begin
   if v_f is not null and v_stand not in ('bezahlt', 'erlassen') then
     perform private.forderung_stornieren(v_f, p_grund);
+    v_stand := private.forderung_stand(v_f);
   end if;
 
   -- Beim Austritt immer ein Hinweis; ohne zurückzuzahlendes Pfand heißt er
-  -- "Schlüssel zurückfordern" (pfand_hinweise).
-  if v_stand is distinct from 'bezahlt' and not p_austritt
+  -- "Schlüssel zurückfordern" (pfand_hinweis_art).
+  if coalesce(v_stand, 'storniert') in ('storniert', 'erlassen') and not p_austritt
      and not (select m.pfand_vor_app from public.mitgliedschaften m where m.id = p_mitgliedschaft) then
     return false;
   end if;
@@ -220,11 +304,10 @@ $$;
  *         Mit p_ohne_forderung keine, dafür pfand_vor_app (Pfand vor der App
  *         bezahlt, wird bei der Rückgabe zurückgezahlt). Bei einem Betrag
  *         von 0 keine Forderung.
- *         Ist noch ein Hinweis zum Pfand offen (Schlüssel zurückgegeben, Pfand
- *         noch nicht ausgezahlt), entfällt er, und es entsteht keine neue
- *         Forderung: Das Pfand bleibt beim Verein. Ist die Zahlung inzwischen
- *         zurückgenommen, gilt die offene Forderung weiter; ist auch sie
- *         storniert, entsteht eine neue (TCM-134).
+ *         Gibt es noch ein Pfand der letzten Ausgabe, entsteht keine neue
+ *         Forderung, und ein Hinweis dazu entfällt: Bezahlt und nicht
+ *         ausgezahlt bleibt es beim Verein, offen oder im Einzug gilt die
+ *         Forderung weiter (TCM-134).
  *   nein  Rückgabe ohne Austritt: unbezahltes Pfand stornieren, kein
  *         Hinweis; bezahltes Pfand ergibt den Hinweis "Pfand zurückzahlen".
  *         Altbestand (pfand_vor_app): Hinweis "zurückzahlen" in Höhe der
@@ -239,6 +322,7 @@ as $$
 declare
   v_m      public.mitgliedschaften;
   v_betrag integer := private.einstellung_zahl('schluessel.pfand_cent', 5000);
+  v_pfand  text;
 begin
   perform private.pruefe_volle_rechte();
 
@@ -264,9 +348,11 @@ begin
        set schluessel = true, pfand_rueckgabe_am = null, pfand_erledigt_am = null
      where id = v_m.id;
 
-    -- Offener Hinweis: Das Pfand liegt noch beim Verein und gilt weiter.
-    if v_m.pfand_rueckgabe_am is not null and v_m.pfand_erledigt_am is null
-       and (v_m.pfand_vor_app or private.pfand_forderung(v_m.id) is not null) then
+    -- Das Pfand der letzten Ausgabe gilt weiter. Ein erlassenes nicht: Der
+    -- Erlass galt jener Ausgabe.
+    v_pfand := private.forderung_stand(private.pfand_forderung(v_m.id));
+    if v_pfand <> 'erlassen'
+       or (v_m.pfand_vor_app and v_m.pfand_rueckgabe_am is not null and v_m.pfand_erledigt_am is null) then
       return;
     end if;
 
@@ -286,21 +372,30 @@ begin
 end;
 $$;
 
+-- Wie bei rechtstexte_zustimmen: ersetzen, damit der Aufruf eindeutig bleibt.
+drop function public.pfand_erledigen(uuid);
+
 /**
  * Hakt den Hinweis zum Pfand ab: Das Pfand ist zurückgezahlt oder der
  * Schlüssel zurückgefordert. Setzt den Schlüssel auf nein, auch bei
  * beendeter Mitgliedschaft, und merkt sich an der bezahlten Pfandforderung,
- * dass sie ausgezahlt ist (TCM-134).
+ * dass sie ausgezahlt ist (TCM-134). Läuft der Einzug des Pfands noch, bleibt
+ * der Hinweis und kommt als "zurückzahlen" wieder, sobald es bezahlt ist.
+ *
+ * p_art (TCM-134): was der Bildschirm verlangt hat. Verlangt der Hinweis
+ * inzwischen etwas anderes, wird nichts abgehakt.
  */
-create or replace function public.pfand_erledigen(p_mitgliedschaft_id uuid)
+create function public.pfand_erledigen(p_mitgliedschaft_id uuid, p_art text default null)
 returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_m public.mitgliedschaften;
-  v_f uuid;
+  v_m     public.mitgliedschaften;
+  v_f     uuid;
+  v_stand text;
+  v_art   text;
 begin
   perform private.pruefe_volle_rechte();
 
@@ -308,19 +403,33 @@ begin
   if not found then
     raise exception 'Diese Mitgliedschaft gibt es nicht.' using errcode = 'no_data_found';
   end if;
-  if v_m.pfand_rueckgabe_am is null or v_m.pfand_erledigt_am is not null then
+
+  -- Eine Zahlung oder Rücknahme zur selben Zeit wartet hier.
+  v_f := private.pfand_forderung(v_m.id);
+  perform 1 from public.forderungen where id = v_f for update;
+  v_stand := private.forderung_stand(v_f);
+  v_art := private.pfand_hinweis_art(v_m.id);
+  if v_art is null then
     raise exception 'Zu dieser Mitgliedschaft gibt es keinen offenen Hinweis zum Pfand.' using errcode = 'check_violation';
   end if;
+  if p_art is not null and p_art <> v_art then
+    raise exception 'Der Hinweis zum Pfand hat sich inzwischen geändert. Bitte sieh ihn dir noch einmal an.'
+      using errcode = 'check_violation';
+  end if;
 
-  v_f := private.pfand_forderung(v_m.id);
-  if private.forderung_stand(v_f) = 'bezahlt' then
+  if v_stand = 'bezahlt' then
     update public.forderungen set pfand_ausgezahlt_am = now() where id = v_f;
   end if;
 
-  update public.mitgliedschaften set pfand_erledigt_am = now(), schluessel = false, pfand_vor_app = false
+  update public.mitgliedschaften
+     set schluessel = false, pfand_vor_app = false,
+         pfand_erledigt_am = case when coalesce(v_stand, 'erlassen') in ('bezahlt', 'erlassen') then now() end
    where id = v_m.id;
 end;
 $$;
+
+revoke execute on function public.pfand_erledigen(uuid, text) from public, anon, authenticated;
+grant execute on function public.pfand_erledigen(uuid, text) to authenticated;
 
 -- Eine neue Spalte in der Antwort geht nur mit einer neuen Funktion.
 drop function public.pfand_hinweise();
@@ -329,14 +438,9 @@ drop function public.pfand_hinweise();
  * Offene Hinweise zum Pfand: Person, Mitgliedsnummer, Art, Betrag, seit
  * wann, und ob der Schlüssel noch draußen ist (TCM-134).
  *
- *   zurueckzahlen   die Pfandforderung ist bezahlt und nicht ausgezahlt
- *                   (Betrag ist ihr Betrag) oder das Pfand ist vor der App
- *                   bezahlt (pfand_vor_app, Betrag aus schluessel.pfand_cent)
- *   zurueckfordern  nichts zurückzuzahlen: Betrag 0; der Schlüssel ist noch
- *                   draußen
- *
- * Ist der Schlüssel zurück und nichts zurückzuzahlen (die Zahlung wurde
- * zurückgenommen), ist nichts zu tun, und der Hinweis fehlt.
+ * Welche und wann, sagt private.pfand_hinweis_art. Der Betrag ist der der
+ * bezahlten Pfandforderung, vor der App bezahlt der aus schluessel.pfand_cent;
+ * bei "zurueckfordern" 0.
  */
 create function public.pfand_hinweise()
 returns table (
@@ -352,16 +456,14 @@ begin
   perform private.pruefe_volle_rechte();
 
   return query
-    select m.id, m.person_id, private.person_name(m.person_id), m.nummer,
-           case when f.id is not null or m.pfand_vor_app then 'zurueckzahlen' else 'zurueckfordern' end,
-           coalesce(f.betrag_cent,
-                    case when m.pfand_vor_app then private.einstellung_zahl('schluessel.pfand_cent', 5000) else 0 end),
+    select m.id, m.person_id, private.person_name(m.person_id), m.nummer, h.art,
+           case when h.art = 'zurueckfordern' then 0
+                when m.pfand_vor_app then private.einstellung_zahl('schluessel.pfand_cent', 5000)
+                else (select f.betrag_cent from public.forderungen f where f.id = private.pfand_forderung(m.id)) end,
            m.pfand_rueckgabe_am, m.schluessel
     from public.mitgliedschaften m
-    left join public.forderungen f
-      on f.id = private.pfand_forderung(m.id) and private.forderung_stand(f.id) = 'bezahlt'
-    where m.pfand_rueckgabe_am is not null and m.pfand_erledigt_am is null
-      and (m.schluessel or f.id is not null or m.pfand_vor_app)
+    cross join lateral (select private.pfand_hinweis_art(m.id) as art) h
+    where m.pfand_rueckgabe_am is not null and m.pfand_erledigt_am is null and h.art is not null
     order by m.pfand_rueckgabe_am, m.nummer;
 end;
 $$;
@@ -433,8 +535,8 @@ $$;
 
 /**
  * Die Zahlung, die zahlung_zuruecknehmen aufhebt: Die Forderung ist bezahlt
- * oder erlassen, und ihre letzte Zahlung ist von Hand gebucht (keine
- * Lastschrift). Sonst null.
+ * oder erlassen, ihre letzte Zahlung ist von Hand gebucht (keine
+ * Lastschrift), und es ist kein schon ausgezahltes Pfand. Sonst null.
  */
 create function private.ruecknehmbare_zahlung(p_forderung uuid)
 returns uuid
@@ -447,7 +549,8 @@ as $$
     from (select x.id, x.quelle from public.zahlungen x
            where x.forderung_id = p_forderung and x.betrag_cent > 0
            order by x.angelegt_am desc limit 1) z
-   where z.quelle = 'hand' and private.forderung_stand(p_forderung) in ('bezahlt', 'erlassen');
+   where z.quelle = 'hand' and private.forderung_stand(p_forderung) in ('bezahlt', 'erlassen')
+     and exists (select 1 from public.forderungen f where f.id = p_forderung and f.pfand_ausgezahlt_am is null);
 $$;
 
 revoke execute on function private.ruecknehmbare_zahlung(uuid) from public, anon, authenticated;
@@ -458,7 +561,8 @@ drop function public.zahlung_zuruecknehmen(uuid, text);
 /**
  * Hebt die letzte Zahlung von Hand mit einer Gegenzahlung auf: gleicher Weg,
  * negativer Betrag, Grund in der Notiz. Nur bei bezahlt oder erlassen; eine
- * Zahlung aus einer Lastschrift nimmt nur die Rückgabe zurück.
+ * Zahlung aus einer Lastschrift nimmt nur die Rückgabe zurück. Ein schon
+ * ausgezahltes Pfand bleibt bezahlt (TCM-134).
  *
  * p_zahlung (TCM-134): die Zahlung, die auf dem Bildschirm stand
  * (forderung_akte.ruecknehmbare_zahlung_id). Ist inzwischen eine andere die
@@ -485,6 +589,10 @@ begin
   if private.forderung_stand(p_forderung) not in ('bezahlt', 'erlassen') then
     raise exception 'Zurücknehmen lässt sich nur eine Zahlung an einer bezahlten oder erlassenen Forderung.'
       using errcode = 'check_violation';
+  end if;
+
+  if v_f.pfand_ausgezahlt_am is not null then
+    raise exception 'Dieses Pfand ist schon zurückgezahlt. Die Zahlung bleibt stehen.' using errcode = 'check_violation';
   end if;
 
   select * into v_z from public.zahlungen z

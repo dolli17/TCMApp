@@ -815,6 +815,7 @@
     "pfand_erledigen": {
       "args": {
         "objekt": {
+          "p_art?": "string",
           "p_mitgliedschaft_id": "string"
         }
       },

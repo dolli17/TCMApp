@@ -157,7 +157,9 @@ function RechtstextBlatt({ gruppe, bearbeitet, onSchliessen }: {
         <p className="blatt-erklaerung" id="h-textregeln">
           Überschriften mit ##, Aufzählungen mit -, fett mit **Sternchen**.
         </p>
-        {!bearbeitet && (
+        {bearbeitet ? (
+          <p className="blatt-erklaerung">Der geänderte Text bekommt die nächste Fassungsnummer und gilt ab heute.</p>
+        ) : (
           <p className="blatt-erklaerung">
             Der neue Text gilt sofort. Zustimmen muss ihm, wer das Onboarding noch vor sich hat. Wer es
             abgeschlossen hat, wird nicht neu gefragt.

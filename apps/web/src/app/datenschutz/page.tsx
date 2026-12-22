@@ -25,7 +25,8 @@ export const metadata = {
  */
 export default async function DatenschutzSeite() {
   const unterzeile = "Was die Vereins-App über dich speichert – und was nicht.";
-  if (await ladeRechtstext("datenschutz")) return <RechtstextSeite code="datenschutz" unterzeile={unterzeile} />;
+  const text = await ladeRechtstext("datenschutz");
+  if (text) return <RechtstextSeite code="datenschutz" unterzeile={unterzeile} text={text} />;
   return (
     <Rechtsseite
       pfad="/datenschutz"

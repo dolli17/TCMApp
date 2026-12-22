@@ -49,7 +49,7 @@ export function PfandHinweise({ hinweise }: { hinweise: PfandHinweis[] }) {
           laeuft={laeuft}
           onAbbrechen={() => setFrage(null)}
           onAbhaken={() => starte(async () => {
-            const e = await pfandAbhaken(frage.person_id, frage.mitgliedschaft_id);
+            const e = await pfandAbhaken(frage.person_id, frage.mitgliedschaft_id, frage.art);
             setFrage(null);
             meldungZeigen({ ok: e.ok, text: e.meldung });
           })}

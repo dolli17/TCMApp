@@ -137,12 +137,12 @@ export function SchluesselKarte({
         </Rueckfrage>
       )}
 
-      {offen === "abhaken" && stand.hinweis && (
+      {offen === "abhaken" && stand.hinweis && stand.hinweis_art && (
         <PfandAbhakenFrage
           hinweis={stand.hinweis}
           laeuft={laeuft}
           onAbbrechen={() => setOffen(null)}
-          onAbhaken={() => tun(() => pfandAbhaken(personId, mitgliedschaft.id))}
+          onAbhaken={() => tun(() => pfandAbhaken(personId, mitgliedschaft.id, stand.hinweis_art!))}
         />
       )}
     </>
