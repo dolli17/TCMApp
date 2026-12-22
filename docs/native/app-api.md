@@ -162,7 +162,7 @@ Seit TCM-134, nur mit vollen Rechten (`ich.volle_rechte`); der Platzwart bekommt
 | `pfand_erledigen` | `p_mitgliedschaft_id`, `p_art?` | – | – | Hakt den offenen Hinweis ab und setzt den Schlüssel auf „nein“, auch nach dem Austritt. `p_art` ist der gezeigte Hinweis (`hinweis_art` aus `schluesselStand` oder `art` aus `pfand_hinweise`): Verlangt er inzwischen etwas anderes oder gibt es keinen mehr, kommt `23514` mit einer Meldung; dann neu laden. |
 | `pfand_hinweise` | – | Liste `{art, betrag_cent, mitgliedschaft_id, name, nummer, person_id, schluessel, seit}` | – | Text mit `pfandHinweisText` (verwaltung.ts, Golden File). `schluessel`: noch draußen. |
 | `schluessel_setzen` | `p_mitgliedschaft_id`, `p_ohne_forderung?`, `p_schluessel` | – | – | Ausgeben fordert das Pfand (`pfand_cent`); `p_ohne_forderung` heißt: schon vor der App bezahlt. |
-| `zahlung_zuruecknehmen` | `p_forderung`, `p_grund`, `p_zahlung?` | – | – | Grund ist Pflicht, höchstens 500 Zeichen. `p_zahlung` ist `ruecknehmbare_zahlung_id` aus `forderung_akte`: Gibt es inzwischen eine andere Buchung, kommt `23514` mit einer Meldung; dann neu laden. Danach ist die Forderung offen; ein Schlüsselpfand, dessen Schlüssel schon zurück ist oder dessen Mitgliedschaft beendet ist, ist storniert. |
+| `zahlung_zuruecknehmen` | `p_forderung`, `p_grund`, `p_zahlung?` | – | – | Grund ist Pflicht, höchstens 500 Zeichen. `p_zahlung` ist `ruecknehmbare_zahlung_id` aus `forderung_akte`: Gibt es inzwischen eine andere Buchung, kommt `23514` mit einer Meldung; dann neu laden. Danach ist die Forderung offen; ein Schlüsselpfand, dessen Schlüssel schon zurück ist oder dessen Mitgliedschaft beendet ist, ist storniert, außer es war schon ausgezahlt. |
 
 ### Verwaltung Verein
 

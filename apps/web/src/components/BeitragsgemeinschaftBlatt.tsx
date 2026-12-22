@@ -6,7 +6,7 @@ import { beitragsgemeinschaftBilden } from "@/app/admin/mitglieder/[id]/finanz-a
 import { FensterKnopf } from "@/components/FensterKnopf";
 import type { PersonWahl } from "@/components/ForderungAnlegen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { meldungZeigen, Rueckmeldung, useNochOffen } from "@/components/Rueckmeldung";
+import { meldungZeigen, mitAntwort, Rueckmeldung, useNochOffen } from "@/components/Rueckmeldung";
 import { SperrGrund } from "@/components/SperrGrund";
 import type { Beitragsart } from "@/lib/beitragsarten";
 
@@ -48,9 +48,9 @@ export function BeitragsgemeinschaftBlatt({
     if (!partner || art === "") return;
     setFehler(null);
     starte(async () => {
-      const e = await beitragsgemeinschaftBilden({
+      const e = await mitAntwort(beitragsgemeinschaftBilden({
         personId, mitgliedschaftId, partnerId: partner.id, beitragsartId: art, abDiesemJahr, hinweis,
-      });
+      }));
       if (!e.ok) return nochOffen.current ? setFehler(e.meldung) : meldungZeigen({ ok: false, text: e.meldung });
       onSchliessen();
       meldungZeigen({ ok: true, text: e.meldung });
@@ -75,11 +75,10 @@ export function BeitragsgemeinschaftBlatt({
           <span>Beitragsart</span>
           <select value={art} disabled={laeuft} onChange={(e) => setArt(e.target.value)}>
             <option value="" disabled>Bitte wählen</option>
-            {paarArten.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}{b.preis_cent !== null ? ` – ${formatCents(b.preis_cent)}` : ""}
-              </option>
-            ))}
+            {paarArten.map((b) => {
+              const preis = abDiesemJahr ? b.preis_cent : b.folgepreis_cent;
+              return <option key={b.id} value={b.id}>{b.name}{preis !== null ? ` – ${formatCents(preis)}` : ""}</option>;
+            })}
           </select>
         </label>
         <label className="schalter">

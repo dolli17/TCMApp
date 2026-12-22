@@ -4,6 +4,7 @@ import { useState, type MouseEvent, type TransitionStartFunction } from "react";
 import { MONATSNAMEN, staffelFehler, type StaffelZeile } from "@tcm/core";
 import { beitragsstaffelSetzen } from "@/app/admin/finanzen/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { mitAntwort } from "@/components/Rueckmeldung";
 
 /** Eine Zeile im Formular: der Anteil ist Text, solange getippt wird. */
 interface Eingabe { schluessel: number; von: number; bis: number; anteil: string }
@@ -63,7 +64,7 @@ export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaend
     if (falsch) return setFehler(falsch);
     setSpeichert(true);
     starte(async () => {
-      const e = await beitragsstaffelSetzen(beitragsartId, neu);
+      const e = await mitAntwort(beitragsstaffelSetzen(beitragsartId, neu));
       setSpeichert(false);
       if (e.ok) onGeaendert(false);
       onFertig(e);

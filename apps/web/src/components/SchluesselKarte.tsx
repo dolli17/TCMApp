@@ -7,7 +7,7 @@ import { FensterKnopf } from "@/components/FensterKnopf";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { PfandAbhakenFrage } from "@/components/PfandAbhakenFrage";
 import { Rueckfrage } from "@/components/Rueckfrage";
-import { meldungZeigen, Rueckmeldung, useNochOffen } from "@/components/Rueckmeldung";
+import { meldungZeigen, mitAntwort, Rueckmeldung, useNochOffen } from "@/components/Rueckmeldung";
 
 /**
  * Schlüssel und Pfand einer Mitgliedschaft (TCM-134): ausgeben, zurücknehmen
@@ -47,7 +47,7 @@ export function SchluesselKarte({
 
   function tun(aktion: () => Promise<{ ok: boolean; meldung: string }>) {
     starte(async () => {
-      const e = await aktion();
+      const e = await mitAntwort(aktion());
       // Das Blatt bleibt bei einem Fehler offen, eine Rückfrage geht immer zu.
       // Hat es inzwischen jemand geschlossen, kommt der Fehler als Toast.
       if (!e.ok && nochDa.current && jetztOffen.current === "ausgeben") return setFehler(e.meldung);
