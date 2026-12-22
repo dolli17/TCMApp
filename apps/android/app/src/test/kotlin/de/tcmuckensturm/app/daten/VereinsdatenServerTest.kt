@@ -1,5 +1,7 @@
 package de.tcmuckensturm.app.daten
 
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -7,7 +9,12 @@ import org.junit.Test
 
 /** Getraenke, Arbeitsdienst und Veranstaltungen gegen nachgebaute Antworten. */
 class VereinsdatenServerTest : ServerTest() {
-    private val daten by lazy { Vereinsdaten(client) }
+    private val daten by lazy {
+        // Auch ohne gespeichertes Konto braucht der SDK-Start den Robolectric-Hauptfaden.
+        val auth = client.auth
+        warteBis("Sitzung geladen") { auth.sessionStatus.value !is SessionStatus.Initializing }
+        Vereinsdaten(client)
+    }
 
     private val sommerfest =
         """{"id":"e1","art":"fest","stand":"veroeffentlicht","titel":"Sommerfest","beginn":"2026-07-04T16:00:00+00:00",
