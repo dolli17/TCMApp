@@ -184,7 +184,8 @@ object VereinLogik {
         return "$betrag · wird nach dem Anmeldeschluss am $tag fällig"
     }
 
-    fun preisHinweis(e: MitgliedEvent): String {
+    fun preisHinweis(e: MitgliedEvent, now: Instant): String? {
+        if (e.stand != "veroeffentlicht" || Veranstaltungen.eventSchlussVorbei(e, now)) return null
         if (Veranstaltungen.eventPreisNurBeiZusage(e)) return "Du zahlst nur, wenn du nachrückst. Die Gebühr wird nach dem Anmeldeschluss fällig."
         return (if (e.begleitpersonenErlaubt == true) "Auch für Begleitpersonen. " else "") +
             "Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen."

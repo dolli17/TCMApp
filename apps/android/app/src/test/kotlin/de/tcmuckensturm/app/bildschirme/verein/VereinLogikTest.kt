@@ -172,7 +172,9 @@ class VereinLogikTest {
             VereinLogik.meineGebuehr(event("meine_forderung_stand" to null)))
         val wartet = event("mein_stand" to "wartend")
         assertNull(VereinLogik.meineGebuehr(wartet))
-        assertTrue(VereinLogik.preisHinweis(wartet).contains("nur, wenn du nachrückst"))
+        assertTrue(VereinLogik.preisHinweis(wartet, vorher)?.contains("nur, wenn du nachrückst") == true)
+        assertNull(VereinLogik.preisHinweis(wartet, nachSchluss))
+        assertNull(VereinLogik.preisHinweis(event("personen" to 80, "mein_stand" to null), danach))
     }
 
     @Test
@@ -190,7 +192,7 @@ class VereinLogikTest {
         assertEquals("Familie, Freunde", VereinLogik.begleitHinweis(event("gebuehr_cent" to null)))
         assertEquals(
             "Auch für Begleitpersonen. Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen.",
-            VereinLogik.preisHinweis(e),
+            VereinLogik.preisHinweis(e, vorher),
         )
         assertTrue(VereinLogik.wartelisteVorab(2).startsWith("Für euch alle ist gerade kein Platz frei"))
         assertTrue(VereinLogik.wartelisteVorab(0).startsWith("Für dich ist gerade kein Platz frei"))

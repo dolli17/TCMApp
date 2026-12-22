@@ -1,7 +1,7 @@
 import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { notFound } from "next/navigation";
 import {
-  EVENT_KIND_LABEL, EVENT_KIND_TON, eventBelegungAnteil, eventBelegungText, eventPreisNurBeiZusage, eventSchluss,
+  EVENT_KIND_LABEL, EVENT_KIND_TON, eventBelegungAnteil, eventBelegungText, eventPreisNurBeiZusage, eventSchluss, eventSchlussVorbei,
   eventStatusMarke, eventTagKurz, eventVorbei, eventZeitText, formatCents, stundenText, type MitgliedEvent,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -39,6 +39,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
   if (!eventRes.data) notFound();
   const e: MitgliedEvent = eventRes.data;
   const jetzt = new Date();
+  const anmeldungOffen = e.stand === "veroeffentlicht" && !eventSchlussVorbei(e, jetzt);
   const marke = eventStatusMarke(e, jetzt);
   const anteil = eventBelegungAnteil(e);
   const dienst = e.art === "arbeitseinsatz" && e.stunden != null;
@@ -93,11 +94,13 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
                     <dt className="sr-only">Preis</dt>
                     <dd>
                       <b>{formatCents(e.gebuehr_cent)} pro Person</b>
-                      <small>
-                        {eventPreisNurBeiZusage(e)
-                          ? "Du zahlst nur, wenn du nachrückst. Die Gebühr wird nach dem Anmeldeschluss fällig."
-                          : `${e.begleitpersonen_erlaubt ? "Auch für Begleitpersonen. " : ""}Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen.`}
-                      </small>
+                      {anmeldungOffen && (
+                        <small>
+                          {eventPreisNurBeiZusage(e)
+                            ? "Du zahlst nur, wenn du nachrückst. Die Gebühr wird nach dem Anmeldeschluss fällig."
+                            : `${e.begleitpersonen_erlaubt ? "Auch für Begleitpersonen. " : ""}Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen.`}
+                        </small>
+                      )}
                     </dd>
                   </div>
                 ) : null}
@@ -117,7 +120,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
                     <dt className="sr-only">Anmeldeschluss</dt>
                     <dd>
                       <b>Anmeldeschluss {eventTagKurz(eventSchluss(e))}</b>
-                      {e.gebuehr_cent && e.mein_stand === "angemeldet" ? <small>Wer sich danach abmeldet, zahlt trotzdem.</small> : null}
+                      {e.stand !== "abgesagt" && e.gebuehr_cent && e.mein_stand === "angemeldet" ? <small>Wer sich danach abmeldet, zahlt trotzdem.</small> : null}
                     </dd>
                   </div>
                 )}

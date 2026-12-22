@@ -176,7 +176,9 @@ final class VereinLogikTests: XCTestCase {
         XCTAssertEqual(VereinLogik.meineGebuehr(try event(["meine_forderung_stand": NSNull()])), "36,00 € · wird nach dem Anmeldeschluss am 30.10. fällig")
         let wartet = try event(["mein_stand": "wartend"])
         XCTAssertNil(VereinLogik.meineGebuehr(wartet))
-        XCTAssertTrue(VereinLogik.preisHinweis(wartet).contains("nur, wenn du nachrückst"))
+        XCTAssertTrue(VereinLogik.preisHinweis(wartet, now: vorher)?.contains("nur, wenn du nachrückst") == true)
+        XCTAssertNil(VereinLogik.preisHinweis(wartet, now: nachSchluss))
+        XCTAssertNil(VereinLogik.preisHinweis(try event(["personen": 80, "mein_stand": NSNull()]), now: danach))
     }
 
     func testKnoepfeUndFragen() throws {
@@ -192,7 +194,7 @@ final class VereinLogikTests: XCTestCase {
         XCTAssertEqual(VereinLogik.begleitHinweis(e), "je 18,00\u{00A0}€")
         XCTAssertEqual(VereinLogik.begleitHinweis(try event(["gebuehr_cent": NSNull()])), "Familie, Freunde")
         XCTAssertEqual(
-            VereinLogik.preisHinweis(e),
+            VereinLogik.preisHinweis(e, now: vorher),
             "Auch für Begleitpersonen. Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen."
         )
         XCTAssertTrue(VereinLogik.wartelisteVorab(begleitpersonen: 2).hasPrefix("Für euch alle ist gerade kein Platz frei"))

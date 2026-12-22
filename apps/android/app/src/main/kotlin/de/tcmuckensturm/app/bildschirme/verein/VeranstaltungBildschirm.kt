@@ -480,7 +480,7 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: Vereinsdaten
         }
     }
 
-    Eckdaten(e, Modifier.padding(top = 14.dp))
+    Eckdaten(e, jetzt, Modifier.padding(top = 14.dp))
 
     val text = e.beschreibung?.trim()
     if (!text.isNullOrEmpty()) {
@@ -491,7 +491,7 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: Vereinsdaten
     if (!abgesagt && !dabei && e.mitAnmeldung == true && !Veranstaltungen.eventAnmeldbar(e, jetzt)) {
         Spacer(Modifier.height(22.dp))
         GrauFlaeche { Text(VereinLogik.nichtsZuTun(e, jetzt), style = Entwurf.body, color = f.ink2) }
-    } else if (!dabei) {
+    } else if (Veranstaltungen.eventAnmeldbar(e, jetzt)) {
         Veranstaltungen.eventGebuehrHinweis(e)?.let {
             Text(it, style = Entwurf.footnote, color = f.ink2, modifier = Modifier.padding(top = 22.dp))
         }
@@ -626,7 +626,7 @@ private fun MeinStand(d: VeranstaltungDetail, jetzt: Instant) {
 
 /** Die Eckdaten wie im Entwurf: Symbol, Text und grau der Zusatz, dazwischen eine feine Linie. */
 @Composable
-private fun Eckdaten(e: MitgliedEvent, modifier: Modifier) {
+private fun Eckdaten(e: MitgliedEvent, jetzt: Instant, modifier: Modifier) {
     val context = LocalContext.current
     val abgesagt = e.stand == "abgesagt"
     val (tag, uhr) = VereinLogik.tagUndUhr(e)
@@ -639,7 +639,7 @@ private fun Eckdaten(e: MitgliedEvent, modifier: Modifier) {
         val fee = e.gebuehrCent
         if (fee != null && fee != 0) {
             Trennlinie(38.dp)
-            Eckzeile(Symbol.euro, "${Geld.formatCents(fee)} pro Person", VereinLogik.preisHinweis(e))
+            Eckzeile(Symbol.euro, "${Geld.formatCents(fee)} pro Person", VereinLogik.preisHinweis(e, jetzt))
         }
         val h = e.stunden
         if (e.art == "arbeitseinsatz" && h != null) {
@@ -655,7 +655,7 @@ private fun Eckdaten(e: MitgliedEvent, modifier: Modifier) {
             Eckzeile(
                 Symbol.sanduhr,
                 "Anmeldeschluss ${VereinLogik.tagLang(Veranstaltungen.eventSchluss(e))}",
-                if ((e.gebuehrCent ?: 0) != 0 && e.meinStand == "angemeldet") "Wer sich danach abmeldet, zahlt trotzdem." else null,
+                if (!abgesagt && (e.gebuehrCent ?: 0) != 0 && e.meinStand == "angemeldet") "Wer sich danach abmeldet, zahlt trotzdem." else null,
             )
             if (!abgesagt) {
                 Trennlinie(38.dp)

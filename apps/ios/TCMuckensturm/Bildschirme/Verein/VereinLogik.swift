@@ -199,7 +199,8 @@ enum VereinLogik {
         return "\(betrag) · wird nach dem Anmeldeschluss am \(tag) fällig"
     }
 
-    static func preisHinweis(_ e: MitgliedEvent) -> String {
+    static func preisHinweis(_ e: MitgliedEvent, now: Date) -> String? {
+        guard e.stand == "veroeffentlicht", !Veranstaltungen.eventSchlussVorbei(e, now: now) else { return nil }
         if Veranstaltungen.eventPreisNurBeiZusage(e) { return "Du zahlst nur, wenn du nachrückst. Die Gebühr wird nach dem Anmeldeschluss fällig." }
         return (e.begleitpersonenErlaubt == true ? "Auch für Begleitpersonen. " : "")
             + "Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen."

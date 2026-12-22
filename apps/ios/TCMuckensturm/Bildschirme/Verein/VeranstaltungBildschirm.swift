@@ -264,7 +264,7 @@ struct VeranstaltungBildschirm: View {
                 .onAppear { UIAccessibility.post(notification: .announcement, argument: meldung.meldung) }
         }
 
-        Eckdaten(e: e).padding(.top, 14)
+        Eckdaten(e: e, jetzt: jetzt).padding(.top, 14)
 
         if let text = Platzplan.nichtLeer(e.beschreibung) {
             AbschnittKopf(titel: "Beschreibung").padding(.top, 26).padding(.bottom, 8)
@@ -280,7 +280,7 @@ struct VeranstaltungBildschirm: View {
                 Text(VereinLogik.nichtsZuTun(e, now: jetzt)).foregroundStyle(Farbe.ink2).frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.top, 22)
-        } else if !dabei, let gebuehr = Veranstaltungen.eventGebuehrHinweis(e) {
+        } else if Veranstaltungen.eventAnmeldbar(e, now: jetzt), let gebuehr = Veranstaltungen.eventGebuehrHinweis(e) {
             Text(gebuehr).font(.footnote).foregroundStyle(Farbe.ink2).padding(.top, 22)
         }
     }
@@ -441,6 +441,7 @@ private struct StatusKarte: View {
 /// Die Eckdaten wie im Entwurf: Symbol, Text und grau der Zusatz, darunter eine feine Linie.
 private struct Eckdaten: View {
     let e: MitgliedEvent
+    let jetzt: Date
 
     var body: some View {
         let abgesagt = e.stand == "abgesagt"
@@ -466,7 +467,7 @@ private struct Eckdaten: View {
             }
             if let fee = e.gebuehrCent, fee != 0 {
                 trenner
-                zeile("eurosign", "\(Geld.formatCents(fee)) pro Person", zusatz: VereinLogik.preisHinweis(e))
+                zeile("eurosign", "\(Geld.formatCents(fee)) pro Person", zusatz: VereinLogik.preisHinweis(e, now: jetzt))
             }
             if e.art == "arbeitseinsatz", let h = e.stunden {
                 trenner
@@ -479,7 +480,7 @@ private struct Eckdaten: View {
                 trenner
                 zeile(
                     "hourglass", "Anmeldeschluss \(VereinLogik.tagLang(Veranstaltungen.eventSchluss(e)))",
-                    zusatz: (e.gebuehrCent ?? 0) != 0 && e.meinStand == "angemeldet" ? "Wer sich danach abmeldet, zahlt trotzdem." : nil
+                    zusatz: !abgesagt && (e.gebuehrCent ?? 0) != 0 && e.meinStand == "angemeldet" ? "Wer sich danach abmeldet, zahlt trotzdem." : nil
                 )
                 if !abgesagt {
                     trenner
