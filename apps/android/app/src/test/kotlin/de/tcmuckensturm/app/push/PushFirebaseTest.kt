@@ -3,7 +3,6 @@ package de.tcmuckensturm.app.push
 import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
-import android.content.Context
 import android.os.Bundle
 import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider

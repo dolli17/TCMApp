@@ -56,12 +56,4 @@ enum Merkmaltexte {
         if let neu = ersatz[code]?[sicht], let alt = ausgang[code], Profil.trim(beschreibung) == alt { return neu }
         return beschreibung
     }
-
-    static func ohneUmlaute(_ s: String) -> String {
-        var t = s
-        for (von, nach) in [("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("Ä", "Ae"), ("Ö", "Oe"), ("Ü", "Ue"), ("ß", "ss")] {
-            t = t.replacingOccurrences(of: von, with: nach)
-        }
-        return t
-    }
 }

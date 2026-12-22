@@ -48,7 +48,7 @@ struct HauptTabs: View {
         .pushZiele($tab)
         .vereinTab(verein, tab: $tab)
         .plaetzeTab(plaetze, tab: $tab)
-        .kontoTab(konto, tab: $tab)
+        .kontoTab(konto)
         #if DEBUG
         // Fuer Bildschirmfotos per simctl (README): `-TCMTab konto` oeffnet den Tab.
         .task {

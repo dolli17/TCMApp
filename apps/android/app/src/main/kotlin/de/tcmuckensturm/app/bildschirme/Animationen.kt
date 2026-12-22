@@ -10,7 +10,6 @@ package de.tcmuckensturm.app.bildschirme
 
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -301,24 +300,6 @@ fun LadeLogo(breite: Dp = 200.dp) {
     }
 }
 
-// ---- Kurze Pille ------------------------------------------------------------------
-
-/** Kurze dunkle Pille ("Im Kalender eingetragen"); der Aufrufer blendet sie nach zwei Sekunden aus. */
-@Composable
-fun KurzPille(text: String) {
-    val f = TcmTheme.farben
-    Text(
-        text,
-        style = Entwurf.schrift(14.sp, FontWeight.SemiBold),
-        color = f.bg,
-        modifier = Modifier
-            .shadow(10.dp, Kapsel)
-            .background(f.ink, Kapsel)
-            .padding(horizontal = 12.dp, vertical = 7.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-    )
-}
-
 // ---- Rueckgaengig -------------------------------------------------------------------
 
 /**
@@ -425,15 +406,3 @@ fun TennisAktualisieren(
         content = inhalt,
     )
 }
-
-/** Erscheint von unten und verschwindet wieder (Rueckgaengig-Leiste, Meldungen). */
-@Composable
-fun VonUnten(sichtbar: Boolean, modifier: Modifier = Modifier, inhalt: @Composable () -> Unit) {
-    AnimatedVisibility(
-        sichtbar,
-        modifier = modifier,
-        enter = slideInVertically { it } + fadeIn(),
-        exit = slideOutVertically { it } + fadeOut(),
-    ) { inhalt() }
-}
-

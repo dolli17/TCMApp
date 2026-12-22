@@ -4,8 +4,8 @@
  * Wie Daten/Kontodaten.swift der iOS-App, nur ueber RPCs
  * (docs/native/app-api.md, Abschnitt Konto): mein_profil und person_aendern
  * fuer Stammdaten, Notfallkontakt und Tennis; meine_merkmale,
- * merkmal_setzen/entfernen; mein_mandat, mandat_vorschau, mandat_erteilen, meine_forderungen,
- * meine_lastschriften; kuendigen, kuendigung_zuruecknehmen,
+ * merkmal_setzen/entfernen; mein_mandat, mandat_vorschau, mandat_erteilen, meine_forderungen;
+ * kuendigen, kuendigung_zuruecknehmen,
  * konto_loeschen_pruefen und konto_loeschen. Die jsonb-Antworten liest der
  * Kern (Profil, Abrechnung), ohne zu werfen.
  *
@@ -23,7 +23,6 @@ import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.MandatVorschau
 import de.tcmuckensturm.kern.MeinMandat
 import de.tcmuckensturm.kern.MeinProfil
-import de.tcmuckensturm.kern.MeineLastschrift
 import de.tcmuckensturm.kern.Onboarding
 import de.tcmuckensturm.kern.Profil
 import io.github.jan.supabase.SupabaseClient
@@ -58,14 +57,6 @@ data class MerkmalZeile(
     @Serializable
     data class Option(val wert: String, val bezeichnung: String? = null)
 }
-
-/** Eine Zeile aus meine_getraenke_summe. */
-@Serializable
-data class GetraenkeSumme(
-    @SerialName("getraenk_name") val getraenkName: String? = null,
-    val menge: Int? = null,
-    @SerialName("summe_cent") val summeCent: Int? = null,
-)
 
 /** Ergebnis eines schreibenden Aufrufs. */
 data class Ergebnis(
@@ -118,11 +109,6 @@ class Kontodaten(client: SupabaseClient) {
             },
         )
     }
-
-    suspend fun lastschriften(): List<MeineLastschrift> = Abrechnung.meineLastschriftenLesen(rpc.json("meine_lastschriften"))
-
-    /** Die Getraenke des laufenden Monats je Getraenk. */
-    suspend fun getraenkeSumme(): List<GetraenkeSumme> = rpc.liste("meine_getraenke_summe")
 
     suspend fun merkmale(): List<MerkmalZeile> = rpc.liste("meine_merkmale")
 
@@ -199,4 +185,3 @@ class Kontodaten(client: SupabaseClient) {
         )
     }
 }
-

@@ -24,12 +24,10 @@ struct VerwalteterPlatz: Decodable, Equatable, Identifiable, Sendable {
     var zusatz: String?
     var position: Int?
     var aktivWert: Bool?
-    var offeneBelegungen: Int?
 
     enum CodingKeys: String, CodingKey {
         case id, name, kurzname, zusatz, position
         case aktivWert = "aktiv"
-        case offeneBelegungen = "offene_belegungen"
     }
 
     var aktiv: Bool { aktivWert ?? true }
@@ -44,7 +42,6 @@ struct Serie: Decodable, Equatable, Identifiable, Sendable {
     var wochentag: Int?
     var beginn: String?
     var ende: String?
-    var gueltigAb: String?
     var gueltigBis: String?
     var kuenftige: Int?
 
@@ -52,7 +49,6 @@ struct Serie: Decodable, Equatable, Identifiable, Sendable {
         case id, titel, wochentag, beginn, ende, kuenftige
         case platzName = "platz_name"
         case artName = "art_name"
-        case gueltigAb = "gueltig_ab"
         case gueltigBis = "gueltig_bis"
     }
 }
@@ -90,7 +86,6 @@ struct VerwaltungsStand: Equatable, Sendable {
 private struct Anzahlen: Decodable {
     let angelegt: Int?
     let verdraengt: Int?
-    let abgesagt: Int?
 }
 
 // MARK: - Laden und Schreiben

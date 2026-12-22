@@ -2,169 +2,40 @@
  * Bausteine des Konto-Tabs
  *
  * Wie Bildschirme/Konto/KontoBausteine.swift der iOS-App: Nachbauten der
- * Bausteine unten in konto.tsx (Gruppe, Zeile, Eintrag, Verweis, Marke,
- * Statusmarke) und der Formularteile (stil.feld, stil.hinweisFehler,
- * Segmente, BlattKopf). Masse wie dort, Farben und Groessen aus den Tokens.
+ * Bausteine unten in konto.tsx (Gruppe, Zeile, Eintrag, Marke) und der
+ * Formularteile (stil.feld, stil.hinweisFehler, Segmente). Masse wie dort,
+ * Farben und Groessen aus den Tokens.
  *
- * Karte, leise Schrift und Fehlerzeile kommen aus bildschirme/Bausteine.kt.
+ * Karte und leise Schrift kommen aus bildschirme/Bausteine.kt.
  */
 
 package de.tcmuckensturm.app.bildschirme.konto
 
 import androidx.compose.runtime.getValue
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import de.tcmuckensturm.app.bildschirme.Gruppe
 import de.tcmuckensturm.app.bildschirme.karte
-import de.tcmuckensturm.app.bildschirme.leise
-import de.tcmuckensturm.app.theme.TcmSchrift
-import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Abstand
-import de.tcmuckensturm.app.ui.tokens.Schrift
 
 // ---- Schrift ---------------------------------------------------------------
 
 // ---- Gruppen und Zeilen -----------------------------------------------------
 
-/** Abschnittskopf "Abrechnung", "Einstellungen" (stil.abschnitt) */
-@Composable
-fun KontoAbschnitt(titel: String) {
-    Text(
-        titel,
-        style = TcmSchrift.display(Schrift.gewichtHalbfett, Schrift.titel, (-0.2).sp),
-        color = TcmTheme.farben.ink,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = Abstand.abschnitt - Abstand.m)
-            .semantics { heading() },
-    )
-}
-
-/** Eine Liste in einer Karte; die Zeilen trennt je eine KontoLinie. */
+/** Eine Liste in einer Karte. */
 @Composable
 fun KontoGruppe(modifier: Modifier = Modifier, inhalt: @Composable ColumnScope.() -> Unit) {
     Column(modifier.fillMaxWidth().karte(padding = 0.dp), content = inhalt)
 }
 
-/** Die Trennlinie zwischen zwei Zeilen einer Gruppe. */
-@Composable
-fun KontoLinie() {
-    Box(Modifier.fillMaxWidth().height(1.dp).background(TcmTheme.farben.line))
-}
-
-@Composable
-private fun Pfeil() {
-    Icon(
-        Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-        contentDescription = null,
-        tint = TcmTheme.farben.muted,
-        modifier = Modifier.size(20.dp),
-    )
-}
-
-/** Ein Verweis ins Web oder eine Handlung ("Abmelden" in rot). */
-@Composable
-fun KontoVerweis(titel: String, rot: Boolean = false, pfeil: Boolean = false, aktion: () -> Unit) {
-    val f = TcmTheme.farben
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = if (pfeil) 56.dp else 52.dp)
-            .clickable(role = Role.Button, onClick = aktion)
-            .padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            titel,
-            style = TcmSchrift.text(if (rot) Schrift.gewichtFett else Schrift.gewichtHalbfett, 15.5.sp),
-            color = if (rot) f.redInk else f.ink,
-            modifier = Modifier.weight(1f),
-        )
-        if (pfeil) Pfeil()
-    }
-}
-
-/** Der Stand einer Forderung - zurueckgebucht in rot, denn da muss das Mitglied etwas tun. */
-@Composable
-fun StatusmarkeAnsicht(marke: Statusmarke) {
-    val f = TcmTheme.farben
-    val (grund, schrift) = when (marke.ton) {
-        // Ein Stand, kein "deins": hellblau statt gelb.
-        Statusmarke.Ton.GOLD -> f.blueSoft to f.blueInk
-        Statusmarke.Ton.ROT -> f.red.copy(alpha = 0.14f) to f.redInk
-        Statusmarke.Ton.GRAU -> f.surf2 to f.ink2
-    }
-    Box(
-        Modifier
-            .padding(top = 5.dp)
-            .heightIn(min = 22.dp)
-            .background(grund, CircleShape)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(marke.text, style = TcmSchrift.display(Schrift.gewichtHalbfett, Schrift.klein), color = schrift)
-    }
-}
-
 // ---- Formular ---------------------------------------------------------------
-
-/** Titel und Schliessen oben in einem Blatt (BlattKopf in Blatt.tsx). */
-@Composable
-fun BlattKopf(titel: String, zu: () -> Unit) {
-    val f = TcmTheme.farben
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            titel,
-            style = TcmSchrift.display(Schrift.gewichtFett, 30.sp, (-0.6).sp).copy(lineHeight = 34.sp),
-            color = f.ink,
-            modifier = Modifier.weight(1f).semantics { heading() },
-        )
-        Spacer(Modifier.width(Abstand.s))
-        Box(
-            Modifier
-                .size(44.dp)
-                .background(f.surf2, CircleShape)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = zu)
-                .semantics { contentDescription = "Schließen" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Outlined.Close, contentDescription = null, tint = f.ink, modifier = Modifier.size(20.dp))
-        }
-    }
-}
 
 /** Ein Saeulenbau fuer "Bankverbindung & Mandat" - im Grundsatz der Symbole fehlt er (account_balance). */
 val BankSymbol: ImageVector by lazy {

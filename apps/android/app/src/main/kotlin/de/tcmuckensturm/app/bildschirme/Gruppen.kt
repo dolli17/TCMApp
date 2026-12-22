@@ -18,22 +18,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -215,10 +210,6 @@ fun GruppenFuss(text: String) {
     )
 }
 
-/** Fehler wie FehlerZeile in iOS: rotes Zeichen, Text und "Noch einmal" (FehlerKarte). */
-@Composable
-fun FehlerGruppe(text: String, laeuft: Boolean = false, erneut: (() -> Unit)? = null) = FehlerKarte(text, laeuft, erneut)
-
 // ---- Segment ------------------------------------------------------------------
 
 /**
@@ -284,67 +275,6 @@ fun <W> Segment(
                     )
                 }
             }
-        }
-    }
-}
-
-// ---- Blatt --------------------------------------------------------------------
-
-/**
- * Geruest eines Blatts im iOS-Stil: oben Abbrechen links und der Titel klein in
- * der Mitte, darunter der Inhalt auf dem grauen Grund, unten der Haupt-Knopf,
- * der sagt, was passiert ("Platz 2 buchen"). Entschieden am 28.11.2026
- * (docs/design/ios-stil.md, Abschnitt 6): kein Haken oben rechts.
- */
-@Composable
-fun BlattGeruest(
-    titel: String,
-    abbrechen: () -> Unit,
-    knopf: String? = null,
-    knopfGesperrt: Boolean = false,
-    knopfGrund: String? = null,
-    knopfAktion: () -> Unit = {},
-    inhalt: @Composable ColumnScope.() -> Unit,
-) {
-    val f = TcmTheme.farben
-    Column(Modifier.fillMaxWidth().background(f.bg).navigationBarsPadding()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = abbrechen) {
-                Icon(Icons.Outlined.Close, contentDescription = "Abbrechen", tint = f.ink)
-            }
-            Text(
-                titel,
-                style = TcmSchrift.rolle(Schrift.Rolle.wichtigeZeile),
-                color = f.ink,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { heading() },
-            )
-            // Gegengewicht zum Abbrechen-Knopf, damit der Titel mittig steht.
-            Spacer(Modifier.width(48.dp))
-        }
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Abstand.gruppenRand),
-            content = inhalt,
-        )
-        if (knopf != null) {
-            Hauptknopf(
-                knopf,
-                Modifier.padding(horizontal = Abstand.gruppenRand, vertical = Abstand.m),
-                gesperrt = knopfGesperrt,
-                grund = knopfGrund,
-                aktion = knopfAktion,
-            )
         }
     }
 }

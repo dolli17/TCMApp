@@ -75,15 +75,7 @@ final class LeserTests: XCTestCase {
         XCTAssertEqual(m.mandat?.stand, "aktiv")
         XCTAssertEqual(m.mandat?.ibanEnde, "0007")
         XCTAssertEqual(m.mandat?.inhaber, "Eva Elternteil")
-        XCTAssertTrue(m.brauchtMandat)
         XCTAssertNil(Abrechnung.meinMandatLesen(try beispiel("mein_mandat-ohne")).mandat)
-
-        let b = Abrechnung.meinBeitragLesen(try beispiel("mein_beitrag"))
-        XCTAssertEqual(b.beitragsart?.name, "Erwachsener Paare")
-        XCTAssertEqual(b.beitragsart?.betragCent, 15000)
-        XCTAssertEqual(b.beitragsart?.anteilProzent, 100)
-        XCTAssertEqual(b.partner, "Clara Cross")
-        XCTAssertNil(Abrechnung.meinBeitragLesen(try beispiel("mein_beitrag-ohne")).beitragsart)
 
         let f = Abrechnung.meineForderungenLesen(try beispiel("meine_forderungen-bernd"))
         XCTAssertFalse(f.isEmpty)
@@ -95,21 +87,7 @@ final class LeserTests: XCTestCase {
         XCTAssertEqual(posten, f.filter { Abrechnung.istOffeneForderung($0.stand) }.count)
         // Nur die eigenen Posten (TCM-129): Kais Forderung bei Kai.
         let alle = Abrechnung.meineForderungenLesen(try beispiel("meine_forderungen"))
-        XCTAssertEqual(alle.first?.person, "Kai")
-
-        let l = Abrechnung.meineLastschriftenLesen(try beispiel("meine_lastschriften"))
-        XCTAssertEqual(l.first?.betragCent, 2850)
-        XCTAssertEqual(l.first?.posten.count, 2)
-        let kind = Abrechnung.meineLastschriftenLesen(try beispiel("meine_lastschriften-kind"))
-        XCTAssertEqual(kind.first?.posten, [LastschriftPosten(bezeichnung: "Trainingsgruppe Herbst", betragCent: 6000)])
-    }
-
-    /// Jede Person zahlt selbst (TCM-129): auch der Beitrag eines Kindes ist sein eigener.
-    func testBeitragEinesKindes() throws {
-        let kind = Abrechnung.meinBeitragLesen(try beispiel("mein_beitrag-kind"))
-        XCTAssertEqual(kind.personId, "00000000-0000-4000-a000-000000000008")
-        XCTAssertEqual(kind.beitragsart?.name, "Kinder und Jugendliche")
-        XCTAssertEqual(kind.beitragsart?.betragCent, 9000)
+        XCTAssertEqual(alle.first?.bezeichnung, "Trainingsgruppe Herbst")
     }
 
     func testKurzstand() {
@@ -137,9 +115,7 @@ final class LeserTests: XCTestCase {
             _ = Onboarding.mandatVorschauLesen(k)
             _ = Profil.meinProfilLesen(k)
             _ = Abrechnung.meinMandatLesen(k)
-            _ = Abrechnung.meinBeitragLesen(k)
             _ = Abrechnung.meineForderungenLesen(k)
-            _ = Abrechnung.meineLastschriftenLesen(k)
         }
         XCTAssertEqual(IchLogik.ichLesen(.text("x")), Ich())
         XCTAssertEqual(Onboarding.meinOnboardingLesen(nil), MeinOnboarding())

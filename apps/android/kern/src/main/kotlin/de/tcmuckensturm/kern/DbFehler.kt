@@ -73,13 +73,6 @@ object DbFehler {
         return klingtNachVerbindung("${fehler.message ?: ""} ${fehler.details ?: ""}")
     }
 
-    /** Satz der Datenbank, wenn der Platz zu der Zeit schon belegt ist. */
-    const val PLATZ_BELEGT_TEXT = "Dieser Platz ist zu der Zeit bereits belegt."
-
-    /** War es ein Konflikt mit einer bestehenden Buchung? Dann laedt der Plan neu. */
-    fun isSlotConflict(fehler: PostgresFehler?): Boolean =
-        fehler != null && (fehler.code == "23P01" || fehler.message?.contains(PLATZ_BELEGT_TEXT) == true)
-
     fun translateDbError(fehler: PostgresFehler?): String {
         if (fehler == null) return "Unbekannter Fehler."
         if (isNetworkError(fehler)) return VERBINDUNGSFEHLER_TEXT

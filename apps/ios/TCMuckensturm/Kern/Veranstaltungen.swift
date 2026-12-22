@@ -36,10 +36,8 @@ struct MitgliedEvent: Decodable, Equatable, Identifiable, Sendable {
     var meinStand: String?
     var meineBegleitpersonen: Int?
     var meineBemerkung: String?
-    var meineStunden: Double?
     /// Die Gebuehr der eigenen Anmeldung; die Forderung entsteht erst nach dem Anmeldeschluss.
     var meineGebuehrCent: Int?
-    var meineForderungId: String?
     /// Enum forderungsstand der eigenen Forderung, solange es eine gibt
     var meineForderungStand: String?
 
@@ -51,9 +49,7 @@ struct MitgliedEvent: Decodable, Equatable, Identifiable, Sendable {
         case meinStand = "mein_stand"
         case meineBegleitpersonen = "meine_begleitpersonen"
         case meineBemerkung = "meine_bemerkung"
-        case meineStunden = "meine_stunden"
         case meineGebuehrCent = "meine_gebuehr_cent"
-        case meineForderungId = "meine_forderung_id"
         case meineForderungStand = "meine_forderung_stand"
     }
 
@@ -84,9 +80,7 @@ struct MitgliedEvent: Decodable, Equatable, Identifiable, Sendable {
         meinStand = try? c.decodeIfPresent(String.self, forKey: .meinStand)
         meineBegleitpersonen = try? c.decodeIfPresent(Int.self, forKey: .meineBegleitpersonen)
         meineBemerkung = try? c.decodeIfPresent(String.self, forKey: .meineBemerkung)
-        meineStunden = ((try? c.decodeIfPresent(Zahl.self, forKey: .meineStunden)) ?? nil)?.wert
         meineGebuehrCent = try? c.decodeIfPresent(Int.self, forKey: .meineGebuehrCent)
-        meineForderungId = try? c.decodeIfPresent(String.self, forKey: .meineForderungId)
         meineForderungStand = try? c.decodeIfPresent(String.self, forKey: .meineForderungStand)
     }
 }
@@ -411,18 +405,5 @@ enum Veranstaltungen {
     static func eventWartelisteText(platz: Int?, laenge: Int) -> String {
         let wo = platz.map { "Platz \($0) von \(Swift.max($0, laenge))" } ?? "Du stehst"
         return "\(wo) auf der Warteliste. Wird ein Platz frei, rückst du bis zum Anmeldeschluss automatisch nach."
-    }
-
-    /**
-     * Die eigene Gebuehr nach der Anmeldung: vor dem Lauf Betrag und Faelligkeit,
-     * danach der Stand der Forderung. Ohne Gebuehr nil.
-     */
-    static func eventMeineGebuehrText(_ e: MitgliedEvent) -> String? {
-        guard let cent = e.meineGebuehrCent, cent != 0 else { return nil }
-        let betrag = Geld.formatCents(cent)
-        guard let stand = e.meineForderungStand, !stand.isEmpty else {
-            return "\(betrag) · wird nach dem Anmeldeschluss am \(eventTagKurz(eventSchluss(e))) fällig"
-        }
-        return "\(betrag) · \(forderungsstand[stand] ?? stand)"
     }
 }

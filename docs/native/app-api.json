@@ -321,15 +321,6 @@
         "Konto"
       ]
     },
-    "mein_beitrag": {
-      "args": {
-        "objekt": {}
-      },
-      "returns": "Json",
-      "genutztIn": [
-        "Konto"
-      ]
-    },
     "mein_kontingent": {
       "args": {
         "objekt": {}
@@ -471,34 +462,6 @@
       ]
     },
     "meine_forderungen": {
-      "args": {
-        "objekt": {}
-      },
-      "returns": "Json",
-      "genutztIn": [
-        "Konto"
-      ]
-    },
-    "meine_getraenke_summe": {
-      "args": {
-        "objekt": {
-          "p_monat?": "string"
-        }
-      },
-      "returns": {
-        "liste": {
-          "objekt": {
-            "getraenk_name": "string",
-            "menge": "number",
-            "summe_cent": "number"
-          }
-        }
-      },
-      "genutztIn": [
-        "Getränke"
-      ]
-    },
-    "meine_lastschriften": {
       "args": {
         "objekt": {}
       },

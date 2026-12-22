@@ -1,5 +1,5 @@
 /*
- * Die Abrechnung im Konto: Forderungen, Lastschriften, Mandat und Beitrag
+ * Die Abrechnung im Konto: Forderungen und Mandat
  *
  * Portierung der Leser aus packages/core/src/abrechnung.ts, wie
  * Kern/Abrechnung.swift der iOS-App. Eine gescheiterte Abfrage ist nicht
@@ -15,9 +15,6 @@ import kotlinx.serialization.json.JsonObject
 /** Eine Forderung, wie private.forderung_zeile sie liefert (meine_forderungen). */
 data class ForderungZeile(
     val id: String,
-    val personId: String,
-    /** Vorname der Person */
-    val person: String,
     /** Enum forderungsart */
     val art: String,
     val zeitraum: String?,
@@ -26,22 +23,8 @@ data class ForderungZeile(
     val faelligAb: String,
     /** Enum forderungsstand */
     val stand: String,
-    val stornoGrund: String?,
     /** Einzugstag der laufenden Lastschrift, sonst null */
     val einzugstag: String?,
-)
-
-data class LastschriftPosten(val bezeichnung: String, val betragCent: Int)
-
-data class MeineLastschrift(
-    val id: String,
-    val einzugstag: String,
-    val betragCent: Int,
-    /** Enum lastschriftstand */
-    val stand: String,
-    val mandatsreferenz: String,
-    val rueckgabeDatum: String?,
-    val posten: List<LastschriftPosten>,
 )
 
 data class Mandat(
@@ -62,28 +45,7 @@ data class LaufendeLastschrift(val einzugstag: String, val betragCent: Int, val 
 data class MeinMandat(
     /** Das laufende Mandat, sonst das juengste; null ohne Mandat. */
     val mandat: Mandat? = null,
-    val brauchtMandat: Boolean = false,
     val laufendeLastschriften: List<LaufendeLastschrift> = emptyList(),
-)
-
-data class Beitragsart(
-    val id: String,
-    val name: String,
-    val gueltigAb: String,
-    val gueltigBis: String?,
-    val jahr: Int,
-    val betragCent: Int?,
-    val anteilProzent: Double?,
-)
-
-data class NaechsteBeitragsart(val id: String, val name: String, val ab: String, val betragCent: Int?)
-
-data class MeinBeitrag(
-    val personId: String = "",
-    val mitgliedschaftId: String? = null,
-    val beitragsart: Beitragsart? = null,
-    val naechste: NaechsteBeitragsart? = null,
-    val partner: String? = null,
 )
 
 /** Stand fuer die Zeile im Konto (AbrechnungKurz). */
@@ -96,35 +58,17 @@ sealed interface AbrechnungKurz {
 object Abrechnung {
     fun forderungZeileLesen(o: JsonObject) = ForderungZeile(
         id = Leser.text(o["id"]),
-        personId = Leser.text(o["person_id"]),
-        person = Leser.text(o["person"]),
         art = Leser.text(o["art"]),
         zeitraum = Leser.textOderNull(o["zeitraum"]),
         bezeichnung = Leser.text(o["bezeichnung"]),
         betragCent = Leser.ganz(o["betrag_cent"]),
         faelligAb = Leser.text(o["faellig_ab"]),
         stand = Leser.text(o["stand"]),
-        stornoGrund = Leser.textOderNull(o["storno_grund"]),
         einzugstag = Leser.textOderNull(o["einzugstag"]),
     )
 
     /** Antwort von meine_forderungen(). Wirft nie. */
     fun meineForderungenLesen(json: JsonElement?): List<ForderungZeile> = Leser.objektListe(json, ::forderungZeileLesen)
-
-    /** Antwort von meine_lastschriften(). Wirft nie. */
-    fun meineLastschriftenLesen(json: JsonElement?): List<MeineLastschrift> = Leser.objektListe(json) { o ->
-        MeineLastschrift(
-            id = Leser.text(o["id"]),
-            einzugstag = Leser.text(o["einzugstag"]),
-            betragCent = Leser.ganz(o["betrag_cent"]),
-            stand = Leser.text(o["stand"]),
-            mandatsreferenz = Leser.text(o["mandatsreferenz"]),
-            rueckgabeDatum = Leser.textOderNull(o["rueckgabe_datum"]),
-            posten = Leser.objektListe(o["posten"]) { p ->
-                LastschriftPosten(Leser.text(p["bezeichnung"]), Leser.ganz(p["betrag_cent"]))
-            },
-        )
-    }
 
     /** Antwort von mein_mandat(). Wirft nie. */
     fun meinMandatLesen(json: JsonElement?): MeinMandat {
@@ -142,38 +86,11 @@ object Abrechnung {
                     ibanEnde = Leser.textOderNull(m["iban_ende"]),
                 )
             },
-            brauchtMandat = Leser.wahr(o["braucht_mandat"]),
             laufendeLastschriften = Leser.objektListe(o["laufende_lastschriften"]) {
                 LaufendeLastschrift(
                     Leser.text(it["einzugstag"]), Leser.ganz(it["betrag_cent"]), Leser.text(it["mandat_id"]), Leser.textOderNull(it["iban_ende"]),
                 )
             },
-        )
-    }
-
-    /** Antwort von mein_beitrag(). Wirft nie. */
-    fun meinBeitragLesen(json: JsonElement?): MeinBeitrag {
-        val o = Leser.objekt(json)
-        return MeinBeitrag(
-            personId = Leser.text(o["person_id"]),
-            mitgliedschaftId = Leser.textOderNull(o["mitgliedschaft_id"]),
-            beitragsart = Leser.objektOderNull(o["beitragsart"])?.let { b ->
-                Beitragsart(
-                    id = Leser.text(b["id"]),
-                    name = Leser.text(b["name"]),
-                    gueltigAb = Leser.text(b["gueltig_ab"]),
-                    gueltigBis = Leser.textOderNull(b["gueltig_bis"]),
-                    jahr = Leser.ganz(b["jahr"]),
-                    betragCent = Leser.ganzOderNull(b["betrag_cent"]),
-                    anteilProzent = Leser.zahlOderNull(b["anteil_prozent"]),
-                )
-            },
-            naechste = Leser.objektOderNull(o["naechste"])?.let { n ->
-                NaechsteBeitragsart(
-                    Leser.text(n["id"]), Leser.text(n["name"]), Leser.text(n["ab"]), Leser.ganzOderNull(n["betrag_cent"]),
-                )
-            },
-            partner = Leser.objektOderNull(o["partner"])?.let { Leser.text(it["name"]) },
         )
     }
 

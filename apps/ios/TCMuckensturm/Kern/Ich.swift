@@ -25,8 +25,6 @@ struct Ich: Equatable, Sendable {
     var volleRechte = false
     var mitglied = false
     var onboardingOffen = false
-    var brauchtMandat = false
-    var hatMandat = false
 
     /// Platzrechte: Platzwart oder volle Rechte (hatPlatzRechte in rollen.ts).
     var platzRechte: Bool { IchLogik.hatPlatzRechte(rollen) || volleRechte }
@@ -45,18 +43,12 @@ enum IchLogik {
             rollen: Leser.textListe(o["rollen"]),
             volleRechte: Leser.wahr(o["volle_rechte"]),
             mitglied: Leser.wahr(o["mitglied"]),
-            onboardingOffen: Leser.wahr(o["onboarding_offen"]),
-            brauchtMandat: Leser.wahr(o["braucht_mandat"]),
-            hatMandat: Leser.wahr(o["hat_mandat"])
+            onboardingOffen: Leser.wahr(o["onboarding_offen"])
         )
     }
 
-    private static let vollRollen: Set<String> = ["vorstand", "app_admin"]
     private static let platzRollen: Set<String> = ["vorstand", "app_admin", "platzwart"]
 
     /// Vorstand, App Admin oder Platzwart (rollen.ts, hatPlatzRechte).
     static func hatPlatzRechte(_ rollen: [String]) -> Bool { rollen.contains { platzRollen.contains($0) } }
-
-    /// Vorstand oder App Admin (rollen.ts, hatVolleRechte); fuer die eigene Person gilt volleRechte.
-    static func hatVolleRechte(_ rollen: [String]) -> Bool { rollen.contains { vollRollen.contains($0) } }
 }

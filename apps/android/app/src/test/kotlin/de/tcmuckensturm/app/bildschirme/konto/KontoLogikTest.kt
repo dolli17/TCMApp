@@ -34,7 +34,7 @@ class KontoLogikTest {
     private inline fun <reified T> lies(json: String): T = SupabaseVerbindung.json.decodeFromString(json)
 
     private fun forderung(id: String, stand: String = "offen", betrag: Int = 0, art: String = "beitrag", einzug: String? = null) =
-        ForderungZeile(id, "p1", "Max", art, null, "", betrag, "2026-11-01", stand, null, einzug)
+        ForderungZeile(id, art, null, "", betrag, "2026-11-01", stand, einzug)
 
     private fun einMandat(ibanEnde: String? = "4321") = MeinMandat(
         mandat = Mandat("m1", "TCM-0042", "2024-03-01", "aktiv", null, "Max Muster", null, ibanEnde),
@@ -175,7 +175,7 @@ class KontoLogikTest {
     @Test
     fun ohneMandat() {
         val d = KontoBeispiel.ohneMandat
-        fun vorschau(text: String?) = Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, null, null, text))
+        fun vorschau(text: String?) = Abschnitt.Wert<MandatVorschau?>(MandatVorschau(true, text))
         assertEquals(MandatHinweis(Mandatregeln.KEIN_MANDAT, knopf = true), KontoLogik.ohneMandat(d.copy(vorschau = vorschau("Mandatstext"))))
         // Geht das Formular nicht (ohne Mandatstext, Vorschau fehlt): der Satz ohne Aufforderung und ohne Knopf.
         assertEquals("Kein Mandat, Lastschrifteinzug nicht möglich.", Mandatregeln.KEIN_MANDAT_OHNE_FORMULAR)

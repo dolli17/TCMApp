@@ -5,7 +5,7 @@
  * (docs/native/app-api.md, Abschnitt Konto): mein_profil und person_aendern
  * fuer Stammdaten, Notfallkontakt und Tennis; meine_merkmale,
  * merkmal_setzen/entfernen; mein_mandat, mandat_vorschau, mandat_erteilen,
- * meine_forderungen, meine_lastschriften; kuendigen, kuendigung_zuruecknehmen,
+ * meine_forderungen; kuendigen, kuendigung_zuruecknehmen,
  * konto_loeschen_pruefen und konto_loeschen. Die jsonb-Antworten liest der
  * Kern (Profil, Abrechnung), ohne zu werfen.
  *
@@ -67,19 +67,6 @@ struct MerkmalZeile: Decodable, Equatable, Sendable {
     }
 }
 
-/// Eine Zeile aus meine_getraenke_summe.
-struct GetraenkeSumme: Decodable, Equatable, Sendable {
-    var getraenkName: String?
-    var menge: Int?
-    var summeCent: Int?
-
-    enum CodingKeys: String, CodingKey {
-        case menge
-        case getraenkName = "getraenk_name"
-        case summeCent = "summe_cent"
-    }
-}
-
 /// Ergebnis eines schreibenden Aufrufs.
 struct Ergebnis: Equatable, Sendable {
     let ok: Bool
@@ -135,15 +122,6 @@ struct Kontodaten: Sendable {
             "p_inhaber": .string(kontoinhaber.trimmingCharacters(in: .whitespacesAndNewlines)),
             "p_zustimmung": .bool(true),
         ])
-    }
-
-    func lastschriften() async throws -> [MeineLastschrift] {
-        Abrechnung.meineLastschriftenLesen(try await rpc.json("meine_lastschriften"))
-    }
-
-    /// Die Getraenke des laufenden Monats je Getraenk.
-    func getraenkeSumme() async throws -> [GetraenkeSumme] {
-        try await rpc.liste("meine_getraenke_summe")
     }
 
     func merkmale() async throws -> [MerkmalZeile] {

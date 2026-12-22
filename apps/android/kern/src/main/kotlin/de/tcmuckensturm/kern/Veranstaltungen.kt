@@ -44,11 +44,8 @@ data class MitgliedEvent(
     @SerialName("mein_stand") val meinStand: String? = null,
     @SerialName("meine_begleitpersonen") val meineBegleitpersonen: Int? = null,
     @SerialName("meine_bemerkung") val meineBemerkung: String? = null,
-    @Serializable(with = ZahlOderText::class)
-    @SerialName("meine_stunden") val meineStunden: Double? = null,
     /** Die Gebuehr der eigenen Anmeldung; die Forderung entsteht erst nach dem Anmeldeschluss. */
     @SerialName("meine_gebuehr_cent") val meineGebuehrCent: Int? = null,
-    @SerialName("meine_forderung_id") val meineForderungId: String? = null,
     /** Enum forderungsstand der eigenen Forderung, solange es eine gibt */
     @SerialName("meine_forderung_stand") val meineForderungStand: String? = null,
 )
@@ -339,16 +336,5 @@ object Veranstaltungen {
     fun eventWartelisteText(platz: Int?, laenge: Int): String {
         val wo = platz?.let { "Platz $it von ${maxOf(it, laenge)}" } ?: "Du stehst"
         return "$wo auf der Warteliste. Wird ein Platz frei, rückst du bis zum Anmeldeschluss automatisch nach."
-    }
-
-    /**
-     * Die eigene Gebuehr nach der Anmeldung: vor dem Lauf Betrag und Faelligkeit,
-     * danach der Stand der Forderung. Ohne Gebuehr null.
-     */
-    fun eventMeineGebuehrText(e: MitgliedEvent): String? {
-        val betrag = e.meineGebuehrCent?.takeIf { it != 0 }?.let(Geld::formatCents) ?: return null
-        val stand = e.meineForderungStand
-        if (stand.isNullOrEmpty()) return "$betrag · wird nach dem Anmeldeschluss am ${eventTagKurz(eventSchluss(e))} fällig"
-        return "$betrag · ${forderungsstand[stand] ?: stand}"
     }
 }

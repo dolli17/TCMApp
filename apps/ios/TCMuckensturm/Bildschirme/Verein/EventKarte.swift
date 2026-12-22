@@ -132,26 +132,3 @@ struct DatumsKachel: View {
         .accessibilityHidden(true)
     }
 }
-
-/// .marke-klein: Status und Art sind grau oder hellblau. Gelb gibt es hier nicht - Gelb heisst
-/// "deins" und steht im DeinMarker (docs/design/stitch).
-struct MarkeKlein: View {
-    let text: String
-    let ton: EventTon
-
-    var body: some View {
-        let (grund, tinte): (Color, Color) = switch ton {
-        case .blau: (Farbe.blueSoft, Farbe.blueInk)
-        case .gelb: (Farbe.chip, Farbe.ink2)
-        case .gruen: (Farbe.green.opacity(0.16), Farbe.greenInk)
-        case .grau: (Farbe.chip, Farbe.ink2)
-        case .rot: (Farbe.red.opacity(0.14), Farbe.redInk)
-        }
-        Text(text)
-            .font(Schrift.text(.halbfett, Tokens.Schrift.klein))
-            .foregroundStyle(tinte)
-            .padding(.vertical, 3)
-            .padding(.horizontal, 8)
-            .background(grund, in: Capsule())
-    }
-}

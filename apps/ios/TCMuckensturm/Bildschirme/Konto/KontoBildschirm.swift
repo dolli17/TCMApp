@@ -32,7 +32,7 @@ final class KontoZustand {
 
 extension View {
     /// Haengt das Konto an die Tabs (HauptTabs): stellt den Zustand bereit.
-    func kontoTab(_ zustand: KontoZustand, tab: Binding<HauptTab>) -> some View {
+    func kontoTab(_ zustand: KontoZustand) -> some View {
         environment(zustand)
     }
 }
@@ -800,55 +800,6 @@ private struct Einzugskarte: View {
             if let unter { Text(unter).font(.caption).foregroundStyle(Farbe.ink2) }
         }
         .frame(width: 92)
-    }
-}
-
-// MARK: - Arbeitsdienst
-
-/// Der Stand; ein Tipp fuehrt in den Reiter Arbeitsdienst im Verein.
-private struct ArbeitsdienstAbschnitt: View {
-    let dienst: Abschnitt<Arbeitsdienst?>
-    let erneut: Erneut
-    @Environment(\.zuVerein) private var zuVerein
-
-    var body: some View {
-        if let f = dienst.fehler {
-            Section {
-                FehlerZeile(text: f, erneut: erneut).gruppenZeile()
-            } header: {
-                GruppenKopf(titel: "Arbeitsdienst")
-            }
-        } else if let d = dienst.wert ?? nil {
-            let soll = d.stand.soll
-            Section {
-                Button { zuVerein(.arbeitsdienst) } label: {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Stunden \(d.jahr.map(String.init) ?? "")").foregroundStyle(Farbe.ink)
-                        Spacer()
-                        Text(KontoLogik.dienstWert(d)).monospacedDigit().foregroundStyle(Farbe.muted)
-                        ZeilenPfeil()
-                    }
-                    if soll > 0 {
-                        ProgressView(value: KontoLogik.dienstAnteil(d))
-                            .tint(Farbe.blue)
-                            .accessibilityLabel("Arbeitsdienst")
-                            .accessibilityValue(
-                                "\(HomeLogik.jsZahl(d.stand.ist)) von \(HomeLogik.jsZahl(soll)) Stunden geleistet"
-                            )
-                    }
-                }
-                .padding(.vertical, 4)
-                .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .gruppenZeile()
-            } header: {
-                GruppenKopf(titel: "Arbeitsdienst")
-            } footer: {
-                Text(KontoLogik.dienstText(d)).foregroundStyle(Farbe.muted)
-            }
-        }
     }
 }
 

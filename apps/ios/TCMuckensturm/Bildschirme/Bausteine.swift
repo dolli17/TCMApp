@@ -1,8 +1,7 @@
 /**
  * Bausteine der Bildschirme nach der Anmeldung
  *
- * Grosser Kopf, Abschnittskopf, Leerzustand, Fehlerzeile mit "Erneut
- * versuchen", Karte und Kicker nach dem Design "Stitch" (docs/design/stitch).
+ * Fehlerzeile mit "Erneut versuchen", Karte und Kicker nach dem Design "Stitch" (docs/design/stitch).
  * Farben und Groessen aus den Tokens; die Knoepfe stehen in Knoepfe.swift.
  */
 
@@ -44,97 +43,7 @@ private struct KartenStil: ViewModifier {
     }
 }
 
-// MARK: - Kopf
-
-/// Abschnittskopf mit optionalem Zaehler ("3 Plaetze") oder Link rechts ("Alle"); label sagt dem
-/// Screenreader, was gemeint ist (U6).
-struct Kopfzeile: View {
-    let titel: String
-    var zaehler: String?
-    var link: (text: String, label: String?, aktion: () -> Void)?
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(titel)
-                .font(Schrift.display(.halbfett, Tokens.Schrift.titel, relativeTo: .title2))
-                .tracking(-0.2)
-                .foregroundStyle(Farbe.ink)
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: Tokens.Abstand.s)
-            if let zaehler {
-                Text(zaehler).kicker()
-            }
-            if let link {
-                Button(action: link.aktion) {
-                    Text(link.text)
-                        .font(Schrift.display(.halbfett, 14))
-                        .foregroundStyle(Farbe.blueInk)
-                        .frame(minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(link.label ?? link.text)
-                .accessibilityAddTraits(.isLink)
-            }
-        }
-        .padding(.top, Tokens.Abstand.abschnitt - Tokens.Abstand.m - 12)
-    }
-}
-
-// MARK: - Leer und Fehler
-
-/// Wenn eine Liste leer ist (Leerzustand.tsx, U27)
-struct Leerzustand: View {
-    var titel: String?
-    let text: String
-    var handlung: (text: String, aktion: () -> Void)?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let titel {
-                Text(titel).font(Schrift.display(.halbfett, 22)).foregroundStyle(Farbe.ink)
-            }
-            Text(text).leise().lineSpacing(3).fixedSize(horizontal: false, vertical: true)
-            if let handlung {
-                Knopf(handlung.text, stufe: .leise, groesse: .klein, aktion: handlung.aktion)
-                    .padding(.top, 10)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .karte(radius: titel != nil ? Tokens.Radius.karteGross : Tokens.Radius.karte, padding: titel != nil ? 22 : 18)
-    }
-}
-
-/**
- * Fehler, wenn noch gar nichts geladen ist (docs/design/stitch, "Verein
- * Fehlerzustand"): mittig ein Symbol, der Satz und neutral "Erneut versuchen".
- * Steht schon Inhalt da, bleibt es bei der Fehlerzeile darueber.
- */
-struct Fehlerzustand: View {
-    let text: String
-    var laeuft = false
-    let onErneut: () -> Void
-
-    var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "icloud.slash")
-                .font(.system(size: 22, weight: .medium))
-                .foregroundStyle(Farbe.ink2)
-                .frame(width: 56, height: 56)
-                .background(Farbe.chip, in: Circle())
-                .accessibilityHidden(true)
-            Text(text)
-                .font(Schrift.display(.halbfett, 18, relativeTo: .title3))
-                .foregroundStyle(Farbe.ink)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            Knopf(laeuft ? "Lädt …" : "Noch einmal", stufe: .leise, gesperrt: laeuft, aktion: onErneut)
-                .padding(.top, 6)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, Tokens.Abstand.m)
-        .padding(.top, 96)
-    }
-}
+// MARK: - Fehler
 
 /// Ein Ladefehler mit dem Weg zurueck (Fehlerzeile.tsx, U3)
 struct Fehlerzeile: View {

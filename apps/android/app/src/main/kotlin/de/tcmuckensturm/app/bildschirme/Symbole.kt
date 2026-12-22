@@ -89,14 +89,6 @@ object Symbol {
         }
     }
 
-    /** person.badge.minus */
-    val personMinus: ImageVector by lazy {
-        linie("PersonMinus") {
-            person(9.5f, 8f, 3.8f, 20.5f, 6.5f)
-            moveTo(16f, 10f); lineTo(22f, 10f)
-        }
-    }
-
     /** shield */
     val schild: ImageVector by lazy {
         linie("Schild") {

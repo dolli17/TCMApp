@@ -59,7 +59,7 @@ class FormularBildfotoTest {
             GruppenFuss("Telefon oder Mobil genügt.")
             GruppenKopf("Anmelden")
             Gruppe {
-                AnmeldeFeld("E-Mail", TextFieldState("nora@tcm.local"), ContentType.EmailAddress, erste = true)
+                AnmeldeFeld("E-Mail", TextFieldState("nora@tcm.local"), ContentType.EmailAddress)
                 AnmeldeFeld("Passwort", TextFieldState("geheim123"), ContentType.Password, passwort = true)
             }
             GruppenKopf("Wann")

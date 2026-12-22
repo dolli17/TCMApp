@@ -74,7 +74,7 @@ object TcmSchrift {
     /** Systemschrift (Roboto) fuer alles, was iOS in SF Pro setzt. */
     val text: FontFamily = FontFamily.Default
 
-    /** DM Sans, nur fuer Statusmarken (StatusmarkeAnsicht in iOS). */
+    /** DM Sans; die Schriftdateien haengen an den erzeugten Tokens (Schrift.DATEI_TEXT_*). */
     val dmSans = FontFamily(
         Font(R.font.dmsans_regular, Schrift.gewichtNormal),
         Font(R.font.dmsans_medium, Schrift.gewichtMittel),

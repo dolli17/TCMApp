@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -68,7 +67,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.tcmuckensturm.app.bildschirme.Gruppe
 import de.tcmuckensturm.app.bildschirme.SchalterZeile
-import de.tcmuckensturm.app.bildschirme.Segment as SegmentSchalter
 import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.Kapsel
 import de.tcmuckensturm.app.bildschirme.LeiserKnopf
@@ -454,6 +452,3 @@ fun TagKachel(tag: String, heute: String? = null, aktiv: Boolean, aktion: () -> 
         }
     }
 }
-
-/** Schriftstil der Kopfzeilen in Tabellen ("BEGINN", "FREI"). */
-val kopfStil @Composable get() = TcmSchrift.display(Schrift.gewichtFett, 11.sp, 1.1.sp).copy(color = TcmTheme.farben.muted)

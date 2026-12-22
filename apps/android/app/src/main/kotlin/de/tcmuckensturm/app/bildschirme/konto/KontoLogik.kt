@@ -337,7 +337,6 @@ object KontoLogik {
     // ---- Tennis ---------------------------------------------------------------
 
     const val TENNIS_ERKLAERUNG = Profil.LK_WICHTIG_TEXT
-    const val TENNIS_LEER = "Noch keine Angaben"
     const val NULIGA_LABEL = "nuLiga-ID"
 
     /** "LK14,5 · nuLiga 12345678", ohne Angaben "Noch keine Angaben". */

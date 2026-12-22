@@ -14,7 +14,6 @@ import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.start.Testsitzung
 import de.tcmuckensturm.app.start.bis
 import de.tcmuckensturm.app.start.bisText
-import de.tcmuckensturm.app.start.zeigt
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.DbFehler
 import org.junit.After

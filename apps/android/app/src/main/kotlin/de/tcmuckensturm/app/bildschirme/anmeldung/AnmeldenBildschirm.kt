@@ -12,7 +12,6 @@
 
 package de.tcmuckensturm.app.bildschirme.anmeldung
 
-import de.tcmuckensturm.app.bildschirme.Entwurf
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement

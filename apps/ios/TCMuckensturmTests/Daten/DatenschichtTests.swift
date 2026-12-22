@@ -216,7 +216,6 @@ final class DatenschichtTests: XCTestCase {
         // meine_forderungen und mein_mandat kommen aus packages/core/src/beispiele.
         let forderungen = try await d.forderungen()
         XCTAssertEqual(forderungen.map(\.betragCent), [6000])
-        XCTAssertEqual(forderungen.first?.person, "Kai")
         let mandat = try await d.mandat()
         XCTAssertEqual(mandat.mandat?.ibanEnde, "0007")
         XCTAssertEqual(mandat.mandat?.inhaber, "Eva Elternteil")

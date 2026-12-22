@@ -76,7 +76,7 @@ class PlatzAttrappe(
 
         val PLAETZE = (1..4).map { AktiverPlatz("p$it", "Platz $it", "P$it", it) }
         val EINSTELLUNGEN = Buchungsregeln(
-            oeffnung = "08:00", schluss = "21:00", rasterMinuten = 30, vorlaufTage = 7, maxOffen = 3,
+            oeffnung = "08:00", schluss = "21:00", rasterMinuten = 30, vorlaufTage = 7,
             anzeigeMinuten = 60, gastgebuehrCent = 500,
         )
         val ARTEN = listOf(
