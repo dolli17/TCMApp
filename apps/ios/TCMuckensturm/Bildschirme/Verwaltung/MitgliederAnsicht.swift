@@ -45,22 +45,29 @@ struct MitgliederAnsicht: View {
     @State private var hinweise: Abschnitt<[PfandHinweis]>?
     @State private var laedt = false
     @State private var abhaken: PfandHinweis?
-    @State private var meldung: (text: String, ok: Bool)?
+    @State private var meldung: SegmentMeldung?
     @State private var laeuft = false
+    @State private var ladeNr = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
+            // Oben statt als Leiste unten: Das Segment liegt in der ScrollView der Verwaltung.
             if let meldung {
                 Label(meldung.text, systemImage: meldung.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(meldung.ok ? Farbe.greenInk : Farbe.redInk)
                     .fixedSize(horizontal: false, vertical: true)
+                    .onAppear { UIAccessibility.post(notification: .announcement, argument: meldung.text) }
+                    .task(id: meldung.nr) {
+                        try? await Task.sleep(for: .seconds(meldung.ok ? 4 : 8))
+                        if self.meldung?.nr == meldung.nr { self.meldung = nil }
+                    }
             }
             if let f = hinweise?.fehler {
                 FehlerZeile(text: f, erneut: Erneut(laeuft: laedt) { Task { await laden() } })
             }
             if let liste = hinweise?.wert, !liste.isEmpty {
-                ZuErledigen(hinweise: liste) { abhaken = $0 }
+                ZuErledigen(hinweise: liste, laeuft: laeuft) { abhaken = $0 }
             }
             VStack(alignment: .leading, spacing: 10) {
                 KleinKopf(titel: "Verein")
@@ -92,7 +99,10 @@ struct MitgliederAnsicht: View {
         } message: { h in
             Text(MitgliederLogik.abhakenText(h))
         }
-        .sensoryFeedback(trigger: meldung?.text) { _, neu in neu == nil ? nil : .success }
+        .sensoryFeedback(trigger: meldung?.nr) { _, neu in
+            guard neu != nil, let m = meldung else { return nil }
+            return m.ok ? .success : .error
+        }
         .task(id: neu) { await laden() }
         .onChange(of: phase) { _, p in
             if p == .active { Task { await laden() } }
@@ -100,10 +110,20 @@ struct MitgliederAnsicht: View {
     }
 
     private func laden() async {
+        ladeNr += 1
+        let nr = ladeNr
         laedt = true
         let d = Mitgliederdaten(sitzung.rpc)
-        hinweise = await Abschnitt.aus { try await d.pfandHinweise() }
+        let neu = await Abschnitt.aus { try await d.pfandHinweise() }
+        // Nur die juengste Antwort zaehlt, und ein Abbruch ist kein Fehler.
+        guard nr == ladeNr, !Task.isCancelled else { return }
         laedt = false
+        // Ein Fehler beim Nachladen verdraengt die Liste nicht, er meldet sich nur.
+        if neu.wert != nil || hinweise?.wert == nil {
+            hinweise = neu
+        } else if let f = neu.fehler {
+            melden(f, ok: false)
+        }
     }
 
     private func erledigen(_ h: PfandHinweis) async {
@@ -111,14 +131,26 @@ struct MitgliederAnsicht: View {
         laeuft = true
         let fehler = await Mitgliederdaten(sitzung.rpc).pfandErledigen(mitgliedschaftId: h.mitgliedschaftId)
         laeuft = false
-        meldung = (fehler ?? "Hinweis abgehakt.", fehler == nil)
+        melden(fehler ?? "Hinweis abgehakt.", ok: fehler == nil)
         await laden()
     }
+
+    private func melden(_ text: String, ok: Bool) {
+        meldung = SegmentMeldung(text: text, ok: ok, nr: (meldung?.nr ?? 0) + 1)
+    }
+}
+
+/// Rueckmeldung oben im Segment; `nr` laesst dieselbe Meldung erneut erscheinen.
+private struct SegmentMeldung: Equatable {
+    let text: String
+    let ok: Bool
+    let nr: Int
 }
 
 /// Karte "Zu erledigen": je Hinweis Name, was zu tun ist, seit wann, und "Abhaken".
 private struct ZuErledigen: View {
     let hinweise: [PfandHinweis]
+    var laeuft = false
     let abhaken: (PfandHinweis) -> Void
 
     var body: some View {
@@ -138,6 +170,7 @@ private struct ZuErledigen: View {
                         .buttonStyle(.plain)
                         .accessibilityHint("Öffnet das Mitglied")
                         KartenKnopf(text: "Abhaken") { abhaken(h) }
+                            .disabled(laeuft)
                             .padding(.trailing, 14)
                             .accessibilityLabel("Abhaken: \(h.name ?? "")")
                     }
@@ -166,7 +199,7 @@ struct AlleMitgliederSeite: View {
             ZurueckKopf(titel: "Alle Mitglieder")
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Suchfeld(text: $suche, platzhalter: "Name oder Nummer")
+                    Suchfeld(text: $suche, platzhalter: MitgliederLogik.suchPlatzhalter)
                     if let f = liste?.fehler {
                         FehlerZeile(text: f, erneut: Erneut(laeuft: laedt) { neu += 1 })
                     } else if let l = liste?.wert {

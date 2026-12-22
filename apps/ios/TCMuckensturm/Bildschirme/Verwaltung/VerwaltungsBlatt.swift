@@ -56,7 +56,9 @@ struct VerwaltungsBlatt<Inhalt: View>: View {
                     }
                     .padding(.bottom, 8)
                     if let fehler { BlattFehlerZeile(text: fehler) }
-                    inhalt
+                    // Waehrend die Aktion laeuft, ist die Eingabe gesperrt: Die RPC
+                    // nimmt den Stand vom Tippen, eine spaetere Aenderung ginge verloren.
+                    Group { inhalt }.disabled(laeuft)
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 28)

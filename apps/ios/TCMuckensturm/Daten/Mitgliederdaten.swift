@@ -82,7 +82,7 @@ struct Beitragsart: Decodable, Equatable, Identifiable, Sendable {
     var name: String?
     var code: String?
     var aktiv: Bool?
-    /// Enum gemeinschaftsart: einzeln oder paar
+    /// Enum gemeinschaftsart: keine oder paar
     var gemeinschaft: String?
     var preisCent: Int?
     var reihenfolge: Int?

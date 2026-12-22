@@ -161,7 +161,7 @@ final class MitgliederLogikTests: XCTestCase {
 
         let arten = [
             Beitragsart(id: "a", name: "Paar", aktiv: true, gemeinschaft: "paar"),
-            Beitragsart(id: "b", name: "Einzeln", aktiv: true, gemeinschaft: "einzeln"),
+            Beitragsart(id: "b", name: "Einzeln", aktiv: true, gemeinschaft: "keine"),
             Beitragsart(id: "c", name: "Paar alt", aktiv: false, gemeinschaft: "paar"),
         ]
         let paar = MitgliederLogik.paarArten(arten)
@@ -192,9 +192,14 @@ final class MitgliederLogikTests: XCTestCase {
         XCTAssertEqual(MitgliederLogik.kuenftigeZuordnung(z, aktuell: jetzt, heute: "2026-12-22")?.id, "3")
         XCTAssertEqual(MitgliederLogik.kuenftigText(neu), "Ab 01.01.2027: Paar")
         XCTAssertEqual(MitgliederLogik.betragText(jetzt), "60,00\u{00A0}€ im Jahr 2026 (50 %)")
-        // Beginnt die Mitgliedschaft erst: die kuenftige Zuordnung ist die aktuelle.
-        XCTAssertEqual(MitgliederLogik.aktuelleZuordnung([neu], heute: "2026-12-22")?.id, "3")
+        // Beginnt die erste Zuordnung erst kuenftig, gilt heute keine (wie im Web);
+        // die geplante bleibt mit ihrem Datum sichtbar.
+        XCTAssertNil(MitgliederLogik.aktuelleZuordnung([neu], heute: "2026-12-22"))
+        XCTAssertEqual(MitgliederLogik.kuenftigeZuordnung([neu], aktuell: nil, heute: "2026-12-22")?.id, "3")
         XCTAssertNil(MitgliederLogik.aktuelleZuordnung([], heute: "2026-12-22"))
+        // Ohne Preis fuer das Jahr kein "0,00 €" (das hiesse beitragsfrei).
+        XCTAssertNil(MitgliederLogik.betragText(neu))
+        XCTAssertEqual(MitgliederLogik.preisText(nil), "—")
     }
 
     func testMandat() {
@@ -227,6 +232,9 @@ final class MitgliederLogikTests: XCTestCase {
         XCTAssertTrue(MitgliederLogik.grundGueltig("Versehentlich gebucht"))
         XCTAssertTrue(MitgliederLogik.grundGueltig(String(repeating: "x", count: 500)))
         XCTAssertFalse(MitgliederLogik.grundGueltig(String(repeating: "x", count: 501)))
+        // 251 Flaggen sind fuer Swift 251 Zeichen, fuer die Datenbank 502.
+        XCTAssertFalse(MitgliederLogik.grundGueltig(String(repeating: "🇩🇪", count: 251)))
+        XCTAssertEqual(MitgliederLogik.zeichen(MitgliederLogik.gekuerzt(String(repeating: "🇩🇪", count: 251), auf: 500)), 500)
     }
 
     func testVerlauf() {
@@ -268,8 +276,8 @@ final class MitgliederLogikTests: XCTestCase {
         XCTAssertNil(MitgliederLogik.titelFehler("Satzung"))
         XCTAssertEqual(MitgliederLogik.titelFehler("  "), "Bitte gib einen Titel an.")
         XCTAssertEqual(MitgliederLogik.titelFehler(String(repeating: "x", count: 201)), "Der Titel darf höchstens 200 Zeichen lang sein.")
-        // Ohne Text gibt es die drei Gruppen trotzdem.
-        XCTAssertEqual(Verwaltung.rechtstextGruppen([RechtstextZeile]()).map(\.name), ["Satzung", "Beitragsordnung", "Datenschutz"])
+        // Gezaehlt wird wie in PostgreSQL: eine Flagge sind zwei Zeichen.
+        XCTAssertNotNil(MitgliederLogik.titelFehler(String(repeating: "🇩🇪", count: 101)))
     }
 
     func testMarkdown() {
@@ -285,6 +293,8 @@ final class MitgliederLogikTests: XCTestCase {
         XCTAssertEqual(teile.map(\.text), ["Der Verein heißt ", "TC Muckensturm", "."])
         XCTAssertEqual(teile.map(\.fett), [false, true, false])
         XCTAssertEqual(MitgliederLogik.inline("ohne ** Ende").map(\.text), ["ohne ** Ende"])
+        // Wie das Web-Muster \*\*[^*]+\*\*: Fett ohne Sternchen darin.
+        XCTAssertEqual(MitgliederLogik.inline("a **** b **c**").map(\.text), ["a **", " b ", "c**"])
     }
 }
 
@@ -386,9 +396,9 @@ final class MitgliederdatenTests: XCTestCase {
     func testBeitragsartenNurAktiv() async throws {
         a.setze("beitragsarten_uebersicht", json: #"""
         [{"id":"b","name":"Paar","aktiv":true,"gemeinschaft":"paar","reihenfolge":2,"preis_cent":24000,"staffel":[]},
-         {"id":"a","name":"Aktiv","aktiv":true,"gemeinschaft":"einzeln","reihenfolge":1,"preis_cent":15000,
+         {"id":"a","name":"Aktiv","aktiv":true,"gemeinschaft":"keine","reihenfolge":1,"preis_cent":15000,
           "staffel":[{"monat_von":7,"monat_bis":12,"anteil_prozent":50}]},
-         {"id":"c","name":"Alt","aktiv":false,"gemeinschaft":"einzeln","reihenfolge":0,"preis_cent":1,"staffel":null}]
+         {"id":"c","name":"Alt","aktiv":false,"gemeinschaft":"keine","reihenfolge":0,"preis_cent":1,"staffel":null}]
         """#)
         let arten = try await d.beitragsarten(jahr: 2026)
         XCTAssertEqual(arten.map(\.id), ["a", "b"])

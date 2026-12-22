@@ -68,6 +68,8 @@ struct MitgliedSeite: View {
     @State private var meldung: String?
     @State private var fehlerMeldung: String?
     @State private var laeuft = false
+    /// Zaehlt die Ladevorgaenge: Nur die Antwort des juengsten zaehlt.
+    @State private var ladeNr = 0
 
     private var heute: String { Zeit.berlinDay(Date()) }
 
@@ -195,18 +197,20 @@ struct MitgliedSeite: View {
                             zweiteZeile: MitgliederLogik.kuenftigeZuordnung(z, aktuell: a, heute: heute).map(MitgliederLogik.kuenftigText)
                         )
                     } else {
-                        TextZeile(titel: "Noch keine Beitragsart")
+                        TextZeile(
+                            titel: "Noch keine Beitragsart",
+                            unterzeile: MitgliederLogik.kuenftigeZuordnung(z, aktuell: nil, heute: heute).map(MitgliederLogik.kuenftigText)
+                        )
                     }
                 }
-                if let p = m.partner {
+                if let gid = m.beitragsgemeinschaftId {
+                    // Auch ohne Partner (unvollstaendige Gemeinschaft) laesst sie sich aufloesen.
                     Trenner()
-                    TextZeile(titel: "Beitragsgemeinschaft mit \(p.name)")
-                    if let gid = m.beitragsgemeinschaftId {
-                        KartenKnopf(text: "Beitragsgemeinschaft auflösen", rot: true) { frage = .aufloesen(id: gid) }
-                            .disabled(laeuft)
-                            .padding(.horizontal, 16)
-                            .padding(.bottom, 14)
-                    }
+                    TextZeile(titel: m.partner.map { "Beitragsgemeinschaft mit \($0.name)" } ?? "Beitragsgemeinschaft")
+                    KartenKnopf(text: "Beitragsgemeinschaft auflösen", rot: true) { frage = .aufloesen(id: gid) }
+                        .disabled(laeuft)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 14)
                 } else if MitgliederLogik.kannGemeinschaftBilden(m, heute: heute) {
                     KartenKnopf(text: "Beitragsgemeinschaft bilden") { blatt = .gemeinschaftBilden }
                         .disabled(laeuft)
@@ -225,7 +229,9 @@ struct MitgliedSeite: View {
                 Karte { Text(t).font(.subheadline).foregroundStyle(Farbe.redInk).padding(16) }
             case let .wert(fin):
                 if fin.mandate.isEmpty {
-                    Karte { TextZeile(titel: "Kein Mandat", unterzeile: fin.brauchtMandat ? "Ein Mandat fehlt noch." : nil) }
+                    Karte {
+                        TextZeile(titel: "Noch kein Mandat", pille: fin.brauchtMandat ? ("Ohne Mandat", .gold) : nil)
+                    }
                 } else {
                     Karte {
                         ForEach(Array(fin.mandate.enumerated()), id: \.element.id) { i, mandat in
@@ -282,17 +288,28 @@ struct MitgliedSeite: View {
     // MARK: Aktionen
 
     private func laden() async {
+        ladeNr += 1
+        let nr = ladeNr
         laedt = true
         let d = Mitgliederdaten(sitzung.rpc)
         let id = personId
         let neu = await Abschnitt.aus { try await d.mitglied(id) }
-        // Ein Fehler beim Nachladen verdraengt nicht, was schon da ist.
-        if neu.wert != nil || stand?.wert == nil { stand = neu } else { fehlerMeldung = neu.fehler }
+        // Eine abgebrochene oder ueberholte Antwort aendert nichts (sonst stuende
+        // nach dem Wegnavigieren "Keine Verbindung" oder ein alter Stand da).
+        guard nr == ladeNr, !Task.isCancelled else { return }
         laedt = false
+        // Ein Fehler beim Nachladen verdraengt nicht, was schon da ist.
+        if neu.wert != nil || stand?.wert == nil {
+            stand = neu
+        } else {
+            meldung = nil
+            fehlerMeldung = neu.fehler
+        }
     }
 
     private func erledigt(_ text: String) {
         blatt = nil
+        fehlerMeldung = nil
         meldung = text
         Task { await laden() }
     }
@@ -320,7 +337,13 @@ struct MitgliedSeite: View {
             erfolg = "Sperre aufgehoben."
         }
         laeuft = false
-        if let fehler { fehlerMeldung = fehler } else { meldung = erfolg }
+        if let fehler {
+            meldung = nil
+            fehlerMeldung = fehler
+        } else {
+            fehlerMeldung = nil
+            meldung = erfolg
+        }
         await laden()
     }
 }
@@ -387,6 +410,13 @@ private struct GemeinschaftBildenBlatt: View {
     @State private var laeuft = false
     @State private var fehler: String?
 
+    /// Die vorgewaehlte Beitragsart (nur eine fuer Paare); jede andere Wahl ist eine Eingabe.
+    @State private var vorgewaehlt = ""
+
+    private var geaendert: Bool {
+        partner != nil || !suche.isEmpty || korrektur || art != vorgewaehlt
+    }
+
     private var bereit: Bool {
         partnerMitgliedschaft?.wert.flatMap { $0 } != nil && !art.isEmpty
     }
@@ -394,7 +424,7 @@ private struct GemeinschaftBildenBlatt: View {
     var body: some View {
         VerwaltungsBlatt(
             kicker: name, titel: "Beitragsgemeinschaft bilden", knopf: "Beitragsgemeinschaft bilden",
-            gesperrt: !bereit, geaendert: partner != nil || !suche.isEmpty, laeuft: laeuft, fehler: fehler, aktion: bilden
+            gesperrt: !bereit, geaendert: geaendert, laeuft: laeuft, fehler: fehler, aktion: bilden
         ) {
             AbschnittKopf(titel: "Partner")
             if let p = partner {
@@ -417,11 +447,12 @@ private struct GemeinschaftBildenBlatt: View {
                     Text("Diese Person hat keine Mitgliedschaft.").font(.footnote).foregroundStyle(Farbe.redInk)
                 }
             } else {
-                Suchfeld(text: $suche, platzhalter: "Name oder Nummer")
+                Suchfeld(text: $suche, platzhalter: MitgliederLogik.suchPlatzhalter)
                 if let f = treffer?.fehler {
                     Text(f).font(.footnote).foregroundStyle(Farbe.redInk)
                 } else if let l = treffer?.wert {
-                    let auswahl = Array(MitgliederLogik.partnerAuswahl(l, ohne: personId).prefix(8))
+                    let alle = MitgliederLogik.partnerAuswahl(l, ohne: personId)
+                    let auswahl = Array(alle.prefix(8))
                     if !auswahl.isEmpty {
                         Karte {
                             ForEach(Array(auswahl.enumerated()), id: \.element.id) { i, p in
@@ -432,6 +463,7 @@ private struct GemeinschaftBildenBlatt: View {
                                 .buttonStyle(.plain)
                             }
                         }
+                        if alle.count > auswahl.count { BlattSatz(text: "Weitere findest du über die Suche.") }
                     } else if !suche.isEmpty {
                         BlattSatz(text: "Niemand gefunden.")
                     }
@@ -468,7 +500,10 @@ private struct GemeinschaftBildenBlatt: View {
             let jahr = Zeit.jahr(Date())
             let r = await Abschnitt.aus { MitgliederLogik.paarArten(try await d.beitragsarten(jahr: jahr)) }
             arten = r
-            if art.isEmpty, let v = r.wert.flatMap(MitgliederLogik.vorgewaehlteArt) { art = v }
+            if art.isEmpty, let v = r.wert.flatMap(MitgliederLogik.vorgewaehlteArt) {
+                vorgewaehlt = v
+                art = v
+            }
         }
     }
 

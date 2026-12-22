@@ -14,6 +14,9 @@ struct BeitragsartenSeite: View {
     @Environment(Sitzung.self) private var sitzung
     @State private var arten: Abschnitt<[Beitragsart]>?
     @State private var laedt = false
+    @State private var fehlerMeldung: String?
+    /// Zaehlt die Ladevorgaenge: Nur die Antwort des juengsten zaehlt.
+    @State private var ladeNr = 0
     @State private var blatt: Beitragsart?
     @State private var meldung: String?
 
@@ -59,10 +62,12 @@ struct BeitragsartenSeite: View {
         .entwurfSeite()
         .navigationBarBackButtonHidden(true)
         .bestaetigung($meldung)
+        .bestaetigung($fehlerMeldung, ok: false)
         .task { await laden() }
         .sheet(item: $blatt) { a in
             StaffelBlatt(art: a) {
                 blatt = nil
+                fehlerMeldung = nil
                 meldung = "Anteil im Eintrittsjahr gespeichert."
                 Task { await laden() }
             }
@@ -70,12 +75,22 @@ struct BeitragsartenSeite: View {
     }
 
     private func laden() async {
+        ladeNr += 1
+        let nr = ladeNr
         laedt = true
         let d = Mitgliederdaten(sitzung.rpc)
         let jahr = Zeit.jahr(Date())
         let neu = await Abschnitt.aus { try await d.beitragsarten(jahr: jahr) }
-        if neu.wert != nil || arten?.wert == nil { arten = neu }
+        // Abgebrochen oder ueberholt: nichts aendern. Ein Fehler beim Nachladen
+        // verdraengt nicht, was schon da ist, meldet sich aber.
+        guard nr == ladeNr, !Task.isCancelled else { return }
         laedt = false
+        if neu.wert != nil || arten?.wert == nil {
+            arten = neu
+        } else {
+            meldung = nil
+            fehlerMeldung = neu.fehler
+        }
     }
 }
 

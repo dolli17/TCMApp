@@ -15,6 +15,9 @@ struct ForderungSeite: View {
 
     @State private var akte: Abschnitt<ForderungAkte>?
     @State private var laedt = false
+    @State private var fehlerMeldung: String?
+    /// Zaehlt die Ladevorgaenge: Nur die Antwort des juengsten zaehlt.
+    @State private var ladeNr = 0
     @State private var blattOffen = false
     @State private var meldung: String?
 
@@ -41,11 +44,13 @@ struct ForderungSeite: View {
         .entwurfSeite()
         .navigationBarBackButtonHidden(true)
         .bestaetigung($meldung)
+        .bestaetigung($fehlerMeldung, ok: false)
         .task { await laden() }
         .sheet(isPresented: $blattOffen) {
             if let a = akte?.wert, let knopf = MitgliederLogik.zuruecknehmenKnopf(a) {
                 ZuruecknehmenBlatt(akte: a, knopf: knopf) {
                     blattOffen = false
+                    fehlerMeldung = nil
                     meldung = MitgliederLogik.zuruecknehmenErfolg(a.zeile.stand)
                     Task { await laden() }
                 }
@@ -84,12 +89,22 @@ struct ForderungSeite: View {
     }
 
     private func laden() async {
+        ladeNr += 1
+        let nr = ladeNr
         laedt = true
         let d = Mitgliederdaten(sitzung.rpc)
         let id = forderungId
         let neu = await Abschnitt.aus { try await d.forderungAkte(id) }
-        if neu.wert != nil || akte?.wert == nil { akte = neu }
+        // Abgebrochen oder ueberholt: nichts aendern. Ein Fehler beim Nachladen
+        // verdraengt nicht, was schon da ist, meldet sich aber.
+        guard nr == ladeNr, !Task.isCancelled else { return }
         laedt = false
+        if neu.wert != nil || akte?.wert == nil {
+            akte = neu
+        } else {
+            meldung = nil
+            fehlerMeldung = neu.fehler
+        }
     }
 }
 
@@ -145,9 +160,10 @@ private struct ZuruecknehmenBlatt: View {
             AbschnittKopf(titel: "Grund")
             MehrzeilenFeld(label: "Grund", text: $grund, zeilen: 3...8)
                 .onChange(of: grund) { _, neu in
-                    if neu.count > MitgliederLogik.grundGrenze { grund = String(neu.prefix(MitgliederLogik.grundGrenze)) }
+                    let g = MitgliederLogik.gekuerzt(neu, auf: MitgliederLogik.grundGrenze)
+                    if g != neu { grund = g }
                 }
-            Text("\(grund.count) / \(MitgliederLogik.grundGrenze)")
+            Text("\(MitgliederLogik.zeichen(grund)) / \(MitgliederLogik.grundGrenze)")
                 .font(.caption).foregroundStyle(Farbe.ink2).frame(maxWidth: .infinity, alignment: .trailing)
             BlattSatz(text: "Danach ist die Forderung wieder offen.")
         }

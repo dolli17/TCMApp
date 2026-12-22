@@ -19,12 +19,12 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
           "betrag_cent":15000,"faellig_ab":"2026-03-01","stand":"bezahlt","storno_grund":null,"einzugstag":null,"hat_mandat":true}]
         """#)
         a.setze("beitragszuordnungen", json: #"""
-        [{"id":"z1","beitragsart_id":"a","beitragsart_name":"Aktiv","gemeinschaft":"einzeln","gueltig_ab":"2021-04-01","gueltig_bis":null,
+        [{"id":"z1","beitragsart_id":"a","beitragsart_name":"Aktiv","gemeinschaft":"keine","gueltig_ab":"2021-04-01","gueltig_bis":null,
           "hinweis":null,"berechnet_bis":null,"jahr":2026,"preis_cent":15000,"betrag_cent":15000,"anteil_prozent":100}]
         """#)
         a.setze("personen_uebersicht", json: #"[{"id":"p2","vorname":"Eva","nachname":"Elternteil","nummer":"8"}]"#)
         a.setze("beitragsarten_uebersicht", json: #"""
-        [{"id":"a","name":"Aktiv","aktiv":true,"gemeinschaft":"einzeln","reihenfolge":1,"preis_cent":15000,
+        [{"id":"a","name":"Aktiv","aktiv":true,"gemeinschaft":"keine","reihenfolge":1,"preis_cent":15000,
           "staffel":[{"monat_von":7,"monat_bis":12,"anteil_prozent":50}]},
          {"id":"b","name":"Paar","aktiv":true,"gemeinschaft":"paar","reihenfolge":2,"preis_cent":24000,"staffel":[]}]
         """#)

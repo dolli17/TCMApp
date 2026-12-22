@@ -28,6 +28,9 @@ struct RechtstexteSeite: View {
     @Environment(Sitzung.self) private var sitzung
     @State private var gruppen: Abschnitt<[RechtstextGruppe<RechtstextZeile>]>?
     @State private var laedt = false
+    @State private var fehlerMeldung: String?
+    /// Zaehlt die Ladevorgaenge: Nur die Antwort des juengsten zaehlt.
+    @State private var ladeNr = 0
     @State private var blatt: RechtstextBlatt?
     @State private var meldung: String?
 
@@ -54,6 +57,7 @@ struct RechtstexteSeite: View {
         .entwurfSeite()
         .navigationBarBackButtonHidden(true)
         .bestaetigung($meldung)
+        .bestaetigung($fehlerMeldung, ok: false)
         .task { await laden() }
         .sheet(item: $blatt) { b in
             switch b {
@@ -99,7 +103,8 @@ struct RechtstexteSeite: View {
                         .foregroundStyle(Farbe.ink2)
                         .padding(.horizontal, 16)
                         .padding(.top, 12)
-                    ForEach(g.fruehere) { z in
+                    ForEach(Array(g.fruehere.enumerated()), id: \.element.id) { i, z in
+                        if i > 0 { Trenner() }
                         Button { blatt = .lesen(z, name: g.name) } label: {
                             TextZeile(titel: MitgliederLogik.fassungText(z), unterzeile: z.titel, pfeil: true)
                         }
@@ -111,15 +116,26 @@ struct RechtstexteSeite: View {
     }
 
     private func laden() async {
+        ladeNr += 1
+        let nr = ladeNr
         laedt = true
         let d = Mitgliederdaten(sitzung.rpc)
         let neu = await Abschnitt.aus { Verwaltung.rechtstextGruppen(try await d.rechtstexte()) }
-        if neu.wert != nil || gruppen?.wert == nil { gruppen = neu }
+        // Abgebrochen oder ueberholt: nichts aendern. Ein Fehler beim Nachladen
+        // verdraengt nicht, was schon da ist, meldet sich aber.
+        guard nr == ladeNr, !Task.isCancelled else { return }
         laedt = false
+        if neu.wert != nil || gruppen?.wert == nil {
+            gruppen = neu
+        } else {
+            meldung = nil
+            fehlerMeldung = neu.fehler
+        }
     }
 
     private func erledigt(_ text: String) {
         blatt = nil
+        fehlerMeldung = nil
         meldung = text
         Task { await laden() }
     }

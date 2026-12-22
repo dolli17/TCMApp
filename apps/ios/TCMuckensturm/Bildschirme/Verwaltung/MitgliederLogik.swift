@@ -47,6 +47,9 @@ enum MitgliederLogik {
     // MARK: - Mitglied: Kopf
 
     /// "Nr. 7" unter dem Namen; ohne Nummer nichts.
+    /// Die Suche (personen_uebersicht) findet Name und E-Mail, nicht die Nummer.
+    static let suchPlatzhalter = "Name oder E-Mail"
+
     static func nummerText(_ nummer: String?) -> String? {
         guard let nummer, !nummer.isEmpty else { return nil }
         return "Nr. \(nummer)"
@@ -104,7 +107,10 @@ enum MitgliederLogik {
     /// Die Zuordnung, die heute gilt; sonst die naechste kuenftige, sonst die letzte.
     static func aktuelleZuordnung(_ z: [Beitragszuordnung], heute: String) -> Beitragszuordnung? {
         let laufend = z.last { ($0.gueltigAb ?? "") <= heute && ($0.gueltigBis.map { $0 >= heute } ?? true) }
-        return laufend ?? z.first { ($0.gueltigAb ?? "") > heute } ?? z.last
+        // Beginnt die erste erst kuenftig, gilt heute keine (wie im Web); die
+        // geplante zeigt kuenftigeZuordnung mit ihrem Datum.
+        if laufend == nil, z.contains(where: { ($0.gueltigAb ?? "") > heute }) { return nil }
+        return laufend ?? z.last
     }
 
     /// Eine geplante Zuordnung nach der aktuellen, fuer "Ab 01.01.2027: …".
@@ -112,9 +118,11 @@ enum MitgliederLogik {
         z.first { ($0.gueltigAb ?? "") > heute && $0.id != aktuell?.id }
     }
 
-    /// "120,00 € im Jahr 2026" bzw. "60,00 € im Jahr 2026 (50 %)"
-    static func betragText(_ z: Beitragszuordnung) -> String {
-        var text = Geld.formatCents(z.betragCent ?? 0)
+    /// "120,00 € im Jahr 2026" bzw. "60,00 € im Jahr 2026 (50 %)"; ohne Preis fuer
+    /// das Jahr nil (wie im Web: kein Betrag statt "0,00 €", das hiesse beitragsfrei).
+    static func betragText(_ z: Beitragszuordnung) -> String? {
+        guard let cent = z.betragCent else { return nil }
+        var text = Geld.formatCents(cent)
         if let jahr = z.jahr { text += " im Jahr \(jahr)" }
         if let a = z.anteilProzent, a < 100 { text += " (\(Verwaltung.zahlText(a)) %)" }
         return text
@@ -179,7 +187,8 @@ enum MitgliederLogik {
     static func mandatZeile(_ m: VerwaltungMandat, bank: VerwaltungBankverbindung?) -> String {
         var teile: [String] = []
         if let b = bank {
-            let konto = [b.inhaber, b.ibanEnde.map { "IBAN …\($0)" }].compactMap { $0 }.joined(separator: ", ")
+            let konto = [b.inhaber, b.ibanEnde.map { "IBAN …\($0)" }].compactMap { $0 }.filter { !$0.isEmpty }
+                .joined(separator: ", ")
             if !konto.isEmpty { teile.append(konto) }
         }
         teile.append("erteilt am \(KontoLogik.tagDatum(m.erteiltAm))")
@@ -221,7 +230,25 @@ enum MitgliederLogik {
     /// Der Grund ist Pflicht, hoechstens 500 Zeichen (zahlung_zuruecknehmen).
     static func grundGueltig(_ grund: String) -> Bool {
         let g = grund.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !g.isEmpty && g.count <= grundGrenze
+        return !g.isEmpty && zeichen(g) <= grundGrenze
+    }
+
+    /// Zeichen, wie PostgreSQL sie zaehlt (char_length: Unicode-Codepunkte).
+    /// Eine Flagge ist fuer Swift ein Zeichen, fuer die Datenbank zwei.
+    static func zeichen(_ text: String) -> Int { text.unicodeScalars.count }
+
+    /// Kuerzt auf hoechstens `grenze` Codepunkte, ohne ein Zeichen zu zerteilen.
+    static func gekuerzt(_ text: String, auf grenze: Int) -> String {
+        guard zeichen(text) > grenze else { return text }
+        var ergebnis = ""
+        var anzahl = 0
+        for z in text {
+            let n = z.unicodeScalars.count
+            if anzahl + n > grenze { break }
+            ergebnis.append(z)
+            anzahl += n
+        }
+        return ergebnis
     }
 
     struct VerlaufZeile: Equatable {
@@ -286,9 +313,10 @@ enum MitgliederLogik {
 
     // MARK: - Beitragsarten und Anteil im Eintrittsjahr
 
-    /// "120,00 € im Jahr"
+    /// "120,00 € im Jahr"; ohne Preis "—" wie in der Web-Pflege der Beitragsarten.
     static func preisText(_ cent: Int?) -> String {
-        "\(Geld.formatCents(cent ?? 0)) im Jahr"
+        guard let cent else { return "—" }
+        return "\(Geld.formatCents(cent)) im Jahr"
     }
 
     /// Eine Zeile, wie sie im Blatt getippt wird: Monate gewaehlt, der Anteil als Text.
@@ -344,7 +372,7 @@ enum MitgliederLogik {
     static func titelFehler(_ titel: String) -> String? {
         let t = titel.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.isEmpty { return "Bitte gib einen Titel an." }
-        if t.count > titelGrenze { return "Der Titel darf höchstens \(titelGrenze) Zeichen lang sein." }
+        if zeichen(t) > titelGrenze { return "Der Titel darf höchstens \(titelGrenze) Zeichen lang sein." }
         return nil
     }
 
@@ -363,8 +391,9 @@ enum MitgliederLogik {
      */
     static func bloecke(_ md: String) -> [TextBlock] {
         let normal = md.replacingOccurrences(of: "\r\n", with: "\n")
-        return normal.components(separatedBy: "\n\n")
-            .flatMap { $0.components(separatedBy: "\n\n") }
+        // Wie im Web: Bloecke trennt jede Folge von zwei oder mehr Zeilenumbruechen.
+        return normal.replacingOccurrences(of: #"\n{2,}"#, with: "\u{0}", options: .regularExpression)
+            .components(separatedBy: "\u{0}")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .map { block -> TextBlock in
@@ -381,15 +410,14 @@ enum MitgliederLogik {
             }
     }
 
-    /// "Text mit **fett**" -> Teile (Text, fett?)
+    /// "Text mit **fett**" -> Teile (Text, fett?); wie im Web nur `**…**` ohne Sternchen darin.
     static func inline(_ text: String) -> [(text: String, fett: Bool)] {
         var teile: [(String, Bool)] = []
         var rest = Substring(text)
-        while let start = rest.range(of: "**") {
-            guard let ende = rest[start.upperBound...].range(of: "**"), ende.lowerBound > start.upperBound else { break }
-            if start.lowerBound > rest.startIndex { teile.append((String(rest[..<start.lowerBound]), false)) }
-            teile.append((String(rest[start.upperBound..<ende.lowerBound]), true))
-            rest = rest[ende.upperBound...]
+        while let r = rest.range(of: #"\*\*[^*]+\*\*"#, options: .regularExpression) {
+            if r.lowerBound > rest.startIndex { teile.append((String(rest[..<r.lowerBound]), false)) }
+            teile.append((String(rest[r].dropFirst(2).dropLast(2)), true))
+            rest = rest[r.upperBound...]
         }
         if !rest.isEmpty { teile.append((String(rest), false)) }
         return teile
