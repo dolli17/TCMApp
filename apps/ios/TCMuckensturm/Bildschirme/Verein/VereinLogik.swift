@@ -139,8 +139,12 @@ enum VereinLogik {
     }
 
     /// Die Eintragen-Leiste: "3 Getränke · 7,50 €"
-    static func korbZeile(stueck: Int, betrag: Int) -> String {
-        "\(stueck) \(stueck == 1 ? "Getränk" : "Getränke") · \(Geld.formatCents(betrag))"
+    static func korbMenge(stueck: Int, sorten: Int) -> String {
+        "\(stueck) \(stueck == 1 ? "Getränk" : "Getränke") · \(sorten) \(sorten == 1 ? "Sorte" : "Sorten")"
+    }
+
+    static func korbZeile(stueck: Int, sorten: Int, betrag: Int) -> String {
+        "\(korbMenge(stueck: stueck, sorten: sorten)) · \(Geld.formatCents(betrag))"
     }
 
     /// Die Rueckfrage beim Verlassen mit vollem Korb.

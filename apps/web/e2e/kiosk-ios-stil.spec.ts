@@ -91,6 +91,14 @@ test.describe("Kiosk im neuen Design (TCM-45)", () => {
     await expect(suche).toBeFocused();
     await page.locator(".kiosk-treffer button").filter({ hasText: "Anna" }).click();
     await expect(page.locator(".kiosk-stepper .zahl")).toHaveText("1");
+    await expect(page.locator(".kiosk-was .uebernommen")).toHaveCount(0);
+    await page.getByRole("button", { name: /Person ändern/ }).click();
+    await suche.fill("Cross");
+    await page.locator(".kiosk-treffer button").filter({ hasText: "Clara" }).click();
+    await expect(page.locator(".kiosk-was .uebernommen")).toContainText("Auswahl übernommen");
+    await kasse.click();
+    await expect(page.locator(".kiosk-eintragen .wer")).toHaveText("Clara Cross");
+    await expect(page.locator(".kiosk-eintragen .uebernommen")).toContainText("1 Artikel");
     await page.getByRole("button", { name: "Von vorn" }).click();
     await expect(suche).toBeFocused();
     await expect(suche).toHaveValue("");

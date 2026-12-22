@@ -593,6 +593,9 @@ body .neu .plan-segmente a[aria-current="page"] {
   min-height: var(--size-zeile); max-width: 100%; white-space: normal; overflow-wrap: anywhere;
 }
 .verein.neu .getraenke-liste .titel { overflow-wrap: anywhere; }
+.verein.neu .getraenke-liste .titel .eintrag-fehlt { color: var(--red-ink); font-weight: 600; }
+.verein.neu .eintragen-leiste .knopf:not(:disabled) { animation: none; }
+.verein.neu .eintragen-leiste small.offen { text-transform: none; font-size: var(--font-size-rolle-nebentext-klein); letter-spacing: normal; color: var(--ink-2); }
 @media (width < 768px) {
   .verein.neu .eintragen-leiste {
     min-height: auto; padding: var(--space-s) var(--space-s) var(--space-s) var(--space-m);
@@ -618,14 +621,9 @@ body .neu .plan-segmente a[aria-current="page"] {
   .verein.neu .getraenke-monat { grid-column: 2; grid-row: 1; }
   .verein.neu .getraenke-spalten #zuletzt { grid-column: 2; grid-row: 2; }
   .verein.neu .getraenke-spalten .eintragen-leiste { grid-column: 1; }
-  /* Dein Monat als blaue Fläche wie im Board */
-  .verein.neu .getraenke-monat .gruppe { background: var(--blue); border-color: var(--blue); border-radius: 24px; }
-  .verein.neu .getraenke-monat .monats-zeile { min-height: 88px; padding: 18px 22px; color: #fff; }
-  .verein.neu .getraenke-monat .monats-zeile:hover { background: color-mix(in srgb, #fff 8%, transparent); }
-  .verein.neu .getraenke-monat .monats-zeile small,
-  .verein.neu .getraenke-monat .monats-zeile .summe,
-  .verein.neu .getraenke-monat .monats-zeile svg { color: #fff; }
-  .verein.neu .getraenke-monat .monats-zeile .summe { font-size: 30px; }
+  .verein.neu .getraenke-monat .gruppe { background: var(--blue-soft); border-radius: var(--radius-karte); }
+  .verein.neu .getraenke-monat .monats-zeile { padding: var(--space-m) var(--space-rand); color: var(--ink); }
+  .verein.neu .getraenke-monat .monats-zeile .summe { color: var(--blue-ink); font-size: var(--font-size-rolle-summe); }
   /* Zwei Kacheln nebeneinander, sobald Titel und Stepper Platz haben. */
   .verein.neu .getraenke-liste {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-m);
@@ -2628,18 +2626,22 @@ a.abr-mandat:hover { background: var(--surf-2); }
 /* --- Getränke (Board Verein Getränke) ---------------------------------------- */
 @media (min-width: 1024px) {
   .verein.neu .getraenke-monat > .gruppen-abschnitt { display: none; }
-  .monat-karte { display: flex; flex-direction: column; gap: 8px; padding: 22px 24px; border-radius: 24px; background: var(--blue); color: #fff; }
+  .monat-karte {
+    display: flex; flex-direction: column; gap: var(--space-xs);
+    padding: var(--space-m) var(--space-rand); border-radius: var(--radius-karte);
+    background: var(--blue-soft); color: var(--ink);
+  }
   .monat-karte .kicker { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
   .monat-karte .zeile { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; }
   .monat-karte .zeile b { font-family: var(--font-display); font-size: 18px; }
-  .monat-karte .summe { white-space: nowrap; font-family: var(--font-display); font-size: 36px; font-weight: 700; }
+  .monat-karte .summe { white-space: nowrap; font-family: var(--font-display); color: var(--blue-ink); font-size: var(--font-size-rolle-summe); font-weight: 700; }
   .monat-karte small { font-size: 14px; }
   .verein.neu .getraenke-spalten .korb-karte { grid-column: 2; grid-row: 2; }
   .verein.neu .getraenke-spalten #zuletzt { grid-row: 3; }
   .korb-karte { padding: 20px; border: 1px solid var(--line); border-radius: 24px; background: var(--surf); }
-  .korb-kopf { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .korb-kopf { display: grid; gap: var(--space-xs); margin-bottom: var(--space-m); }
   .korb-kopf h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--ink); }
-  .korb-kopf span { font-size: 13px; color: var(--ink-2); }
+  .korb-kopf span { font-size: var(--font-size-rolle-nebentext); color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .korb-karte ul { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   .korb-karte li { display: flex; justify-content: space-between; font-size: 15px; color: var(--ink); }
   .korb-karte li > span b { font-weight: 700; }
@@ -2676,7 +2678,7 @@ a.abr-mandat:hover { background: var(--surf-2); }
   /* Kein gefüllter Kreis wie am Telefon (ios-stil-verein-konto.css) */
   .verein.neu .getraenke-liste .stepper .mehr::before { content: none; }
   .verein.neu .getraenke-liste .stepper button.mehr svg { color: var(--blue-ink) !important; stroke: currentColor; }
-  .monat-karte .kicker { color: #fff !important; opacity: 1; }
+  .monat-karte .kicker { color: var(--ink-2); opacity: 1; }
 }
 
 /* --- Veranstaltungen im Verein (Board Verein Veranstaltungen) ---------------- */

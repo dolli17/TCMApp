@@ -189,7 +189,7 @@ fun Modifier.nachgeben(wert: Any?): Modifier {
 
 /** Zahl rollt beim Aendern (Anzahl, Betrag, freie Plaetze): die neue kommt von unten bzw. oben. */
 @Composable
-fun RollendeZahl(text: String, style: TextStyle, farbe: Color, modifier: Modifier = Modifier, wert: Double? = null) {
+fun RollendeZahl(text: String, style: TextStyle, farbe: Color, modifier: Modifier = Modifier, wert: Double? = null, dauer: Int = 350) {
     if (ruhig()) {
         Text(text, style = style, color = farbe, modifier = modifier)
         return
@@ -200,8 +200,8 @@ fun RollendeZahl(text: String, style: TextStyle, farbe: Color, modifier: Modifie
         transitionSpec = {
             val hoch = (wert ?: 0.0) >= vorher[0]
             vorher[0] = wert ?: 0.0
-            (slideInVertically(tween(350)) { if (hoch) it else -it } + fadeIn(tween(350)))
-                .togetherWith(slideOutVertically(tween(350)) { if (hoch) -it else it } + fadeOut(tween(250)))
+            (slideInVertically(tween(dauer)) { if (hoch) it else -it } + fadeIn(tween(dauer)))
+                .togetherWith(slideOutVertically(tween(dauer)) { if (hoch) -it else it } + fadeOut(tween(minOf(dauer, 250))))
         },
         modifier = modifier,
         label = "Zahl",

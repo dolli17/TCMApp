@@ -24,6 +24,16 @@ test.describe("Getränke-Korb", () => {
     await mehr.click();
     await mehr.click();
     await expect(leiste).toContainText("2×");
+    await expect(leiste).toContainText("2 Getränke · 1 Sorte");
+    const zweite = page.getByRole("button", { name: /eins mehr/ }).nth(1);
+    await zweite.click();
+    await expect(leiste).toContainText("3 Getränke · 2 Sorten");
+    await page.setViewportSize({ width: 390, height: 844 });
+    const mobil = page.getByRole("region", { name: "Gewählte Getränke" });
+    await expect(mobil).toContainText("3 Getränke · 2 Sorten");
+    await expect(mobil).toContainText("Noch nicht eingetragen");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.getByRole("button", { name: /eins weniger/ }).nth(1).click();
 
     const veranstaltungen = page.getByRole("navigation", { name: "Bereich" }).getByRole("link", { name: "Veranstaltungen" });
 

@@ -33,7 +33,10 @@ import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.RueckgaengigLeiste
-import de.tcmuckensturm.app.bildschirme.RollendeZahl
+import de.tcmuckensturm.app.bildschirme.ruhig
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import de.tcmuckensturm.app.bildschirme.KleinKopf
 import de.tcmuckensturm.app.bildschirme.GrauFlaeche
 import de.tcmuckensturm.app.bildschirme.FehlerKarte
@@ -52,7 +55,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
@@ -63,7 +65,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -152,6 +153,7 @@ data class GetraenkeStand(
     val laeuft: Boolean = false,
     val meldung: Meldungstext? = null,
     val markiert: Hervorhebung? = null,
+    val fehlgeschlagen: Set<String> = emptySet(),
     /** Nach dem Eintragen: acht Sekunden "Rückgängig" fuer genau diese Buchungen. */
     val rueckgaengig: Rueckgaengig? = null,
 )
@@ -198,7 +200,7 @@ class GetraenkeModell(private val daten: Vereinsdaten, private val zustand: Vere
     fun aendern(id: String, um: Int) {
         // Waehrend des Sendens gesperrt: das Ergebnis setzt den Korb neu.
         if (stand.laeuft) return
-        stand = stand.copy(meldung = null)
+        stand = stand.copy(meldung = null, fehlgeschlagen = stand.fehlgeschlagen - id)
         zustand.korb = Getraenke.changeBasket(zustand.korb, id, um)
     }
 
@@ -225,6 +227,7 @@ class GetraenkeModell(private val daten: Vereinsdaten, private val zustand: Vere
             if (ergebnisse.any { it.ok }) markiere(Hervorhebung.Neu(vorher))
             // Was geklappt hat, verlaesst den Korb; was nicht, bleibt zum erneuten Versuch.
             zustand.korb = Getraenke.basketAfterBatch(ergebnisse)
+            stand = stand.copy(fehlgeschlagen = zustand.korb.keys)
             ladenUndWarten(Ladeart.STILL)
             // Alles eingetragen: statt der Meldung die Leiste mit "Rückgängig" fuer genau die
             // Buchungen, die die Datenbank eben angelegt hat - nicht fuer alles, was beim
@@ -428,7 +431,7 @@ fun GetraenkeSeite(
                         Spacer(Modifier.height(4.dp))
                         g.artikel.forEachIndexed { j, a ->
                             if (j > 0) Trennlinie(66.dp)
-                            Artikelzeile(a, korb[a.id] ?: 0, stand.laeuft) { um ->
+                            Artikelzeile(a, korb[a.id] ?: 0, stand.laeuft, a.id in stand.fehlgeschlagen) { um ->
                                 if (um > 0) haptik.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                 aktionen.aendern(a.id, um)
                             }
@@ -451,12 +454,16 @@ fun GetraenkeSeite(
                     key(r.nummer) { RueckgaengigLeiste(r.text, stand.laeuft, rueckgaengig = aktionen.rueckgaengig) }
                 }
             }
-            AnimatedVisibility(
-                summe.count > 0,
-                enter = slideInVertically { it } + fadeIn(),
-                exit = slideOutVertically { it } + fadeOut(),
-            ) {
-                Korbleiste(summe.count, summe.totalCents, stand.laeuft, aktionen.eintragen)
+            val dauer = if (ruhig()) 0 else 220
+            AnimatedContent(
+                targetState = summe.takeIf { it.count > 0 },
+                contentKey = { it != null },
+                transitionSpec = { (fadeIn(tween(dauer)) togetherWith fadeOut(tween(dauer))).using(null) },
+                label = "Auswahl",
+            ) { auswahl ->
+                if (auswahl != null) {
+                    Korbleiste(auswahl.count, auswahl.lines.size, auswahl.totalCents, stand.laeuft, aktionen.eintragen)
+                }
             }
         }
     }
@@ -464,7 +471,7 @@ fun GetraenkeSeite(
 
 // ---- Der laufende Monat ----------------------------------------------------------
 
-/** Wie im Entwurf: blaue Karte "Dein Monat", rechts gross die Summe; fuehrt zur Monatsseite. */
+/** Laufender Monat als Zusammenfassung. Die Hauptaktion bleibt unten am Korb. */
 @Composable
 private fun Monatskarte(buchungen: List<EigenesGetraenk>, jetzt: Instant, zuletzt: () -> Unit) {
     val f = TcmTheme.farben
@@ -474,31 +481,22 @@ private fun Monatskarte(buchungen: List<EigenesGetraenk>, jetzt: Instant, zuletz
     Row(
         Modifier
             .fillMaxWidth()
-            .shadow(10.dp, form, ambientColor = f.blue.copy(alpha = 0.25f), spotColor = f.blue.copy(alpha = 0.25f))
             .clip(form)
-            .background(f.blue)
+            .background(f.blueSoft)
             .tippbar("Summe diesen Monat: $summe, ${VereinLogik.entnahmenText(aktive)}", aktion = zuletzt)
-            .padding(18.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                "DEIN MONAT",
-                style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.6.sp),
-                color = f.onBrand.copy(alpha = 0.85f),
-            )
-            Text(VereinLogik.monatKicker(jetzt), style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.onBrand)
+            Text("DEIN MONAT", style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.6.sp), color = f.ink2)
+            Text(VereinLogik.monatKicker(jetzt), style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink)
         }
-        RollendeZahl(
-            summe,
-            Entwurf.schrift(30.sp, FontWeight.ExtraBold, (-0.6).sp).copy(fontFeatureSettings = "tnum"),
-            f.onBrand,
-        )
+        Text(summe, style = Entwurf.schrift(22.sp, FontWeight.Bold).copy(fontFeatureSettings = "tnum"), color = f.blueInk)
         Icon(
             Icons.AutoMirrored.Outlined.KeyboardArrowRight,
             contentDescription = null,
-            tint = f.onBrand.copy(alpha = 0.85f),
+            tint = f.blueInk,
             modifier = Modifier.size(22.dp),
         )
     }
@@ -547,7 +545,7 @@ private fun symbolFuer(a: ArtikelSymbol): ImageVector = when (a) {
 
 /** Ein Artikel: blauer Symbolkreis, Name und Preis, rechts Minus, Zahl, Plus in einer Kapsel. */
 @Composable
-private fun Artikelzeile(a: Getraenk, menge: Int, laeuft: Boolean, aendern: (Int) -> Unit) {
+private fun Artikelzeile(a: Getraenk, menge: Int, laeuft: Boolean, fehlgeschlagen: Boolean, aendern: (Int) -> Unit) {
     val f = TcmTheme.farben
     val name = a.name ?: ""
     Row(
@@ -565,6 +563,7 @@ private fun Artikelzeile(a: Getraenk, menge: Int, laeuft: Boolean, aendern: (Int
                 style = Entwurf.subheadline.copy(fontFeatureSettings = "tnum"),
                 color = f.ink2,
             )
+            if (fehlgeschlagen) Text("Eintrag nicht bestätigt", style = Entwurf.subheadline, color = f.redInk)
         }
         MengenKapsel(
             menge = menge,
@@ -718,7 +717,7 @@ private fun Entnahme(
 
 /** Die eine Hauptaktion des Screens als blaue Leiste: Anzahl, "Jetzt eintragen", Summe, Pfeil. */
 @Composable
-private fun Korbleiste(stueck: Int, betrag: Int, laeuft: Boolean, eintragen: () -> Unit) {
+private fun Korbleiste(stueck: Int, sorten: Int, betrag: Int, laeuft: Boolean, eintragen: () -> Unit) {
     val f = TcmTheme.farben
     val schrift = Entwurf.headline.copy(fontFeatureSettings = "tnum")
     Row(
@@ -730,20 +729,17 @@ private fun Korbleiste(stueck: Int, betrag: Int, laeuft: Boolean, eintragen: () 
             .background(f.blue)
             .clickable(enabled = !laeuft, role = Role.Button, onClick = eintragen)
             .semantics(mergeDescendants = true) {
-                contentDescription = "${VereinLogik.korbZeile(stueck, betrag)}, noch nicht eingetragen. Eintragen"
+                contentDescription = "${VereinLogik.korbZeile(stueck, sorten, betrag)}, noch nicht eingetragen. Eintragen"
             }
             .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(
-            Modifier.sizeIn(minWidth = 32.dp, minHeight = 32.dp).background(f.onBrand.copy(alpha = 0.2f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            RollendeZahl("$stueck", schrift, f.onBrand, Modifier.padding(horizontal = 6.dp))
+        Column(Modifier.weight(1f).padding(start = 8.dp)) {
+            Text(if (laeuft) "Wird eingetragen …" else "Jetzt eintragen", style = schrift, color = f.onBrand)
+            Text(VereinLogik.korbMenge(stueck, sorten), style = Entwurf.schrift(13.sp, FontWeight.Medium), color = f.onBrand)
         }
-        Text(if (laeuft) "Wird eingetragen …" else "Jetzt eintragen", style = schrift, color = f.onBrand, modifier = Modifier.weight(1f))
-        RollendeZahl(Geld.formatCents(betrag), schrift, f.onBrand)
+        Text(Geld.formatCents(betrag), style = schrift, color = f.onBrand)
         Box(Modifier.size(40.dp).background(if (laeuft) Color.Transparent else f.onBrand, CircleShape), contentAlignment = Alignment.Center) {
             if (laeuft) {
                 CircularProgressIndicator(color = f.onBrand, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))

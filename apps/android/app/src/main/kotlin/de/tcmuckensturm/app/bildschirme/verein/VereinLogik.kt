@@ -78,8 +78,11 @@ object VereinLogik {
     }
 
     /** Die Eintragen-Leiste: "3 Getränke · 7,50 €" */
-    fun korbZeile(stueck: Int, betrag: Int): String =
-        "$stueck ${if (stueck == 1) "Getränk" else "Getränke"} · ${Geld.formatCents(betrag)}"
+    fun korbMenge(stueck: Int, sorten: Int): String =
+        "$stueck ${if (stueck == 1) "Getränk" else "Getränke"} · $sorten ${if (sorten == 1) "Sorte" else "Sorten"}"
+
+    fun korbZeile(stueck: Int, sorten: Int, betrag: Int): String =
+        "${korbMenge(stueck, sorten)} · ${Geld.formatCents(betrag)}"
 
     /** Die Rueckfrage beim Verlassen mit vollem Korb. */
     fun erinnerung(stueck: Int, betrag: Int): String =

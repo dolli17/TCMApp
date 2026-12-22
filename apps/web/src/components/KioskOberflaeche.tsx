@@ -78,6 +78,8 @@ export function KioskOberflaeche({
   const [suche, setSuche] = useState("");
   const [gewaehlt, setGewaehlt] = useState<Mitglied | null>(null);
   const [korb, setKorb] = useState<DrinkBasket>({});
+  // Beim mobilen Zwischenschritt „Person ändern“ bleibt die bisherige Zuordnung erhalten.
+  const [korbPerson, setKorbPerson] = useState<string | null>(null);
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [zuletzt, setZuletzt] = useState<string[]>([]);
   // Eigener Zustand statt useTransition: die Transition bliebe bis nach der
@@ -156,7 +158,11 @@ export function KioskOberflaeche({
     .map((id) => mitglieder.find((m) => m.id === id))
     .filter((m): m is Mitglied => Boolean(m));
 
-  const { lines: positionen, totalCents: summe } = basketSummary(artikel, korb);
+  const { lines: positionen, count: anzahl, totalCents: summe } = basketSummary(artikel, korb);
+  const uebernommen = anzahl > 0 && gewaehlt && korbPerson && korbPerson !== gewaehlt.id;
+  const uebernahme = uebernommen && (
+    <small className="uebernommen" role="status">Auswahl übernommen · {anzahl} Artikel · {formatCents(summe)}</small>
+  );
 
   function bestaetigungAus() {
     if (bestaetigung.current) clearTimeout(bestaetigung.current);
@@ -167,6 +173,7 @@ export function KioskOberflaeche({
     bestaetigungAus();
     setKasseOffen(false);
     setGewaehlt(null);
+    setKorbPerson(null);
     setKorb({});
     setSuche("");
     setMeldung(null);
@@ -178,6 +185,7 @@ export function KioskOberflaeche({
     if (laeuft) return;
     bestaetigungAus();
     setKasseOffen(false);
+    if (anzahl > 0 && !korbPerson) setKorbPerson(m.id);
     setGewaehlt(m);
     setMeldung(null);
   }
@@ -187,6 +195,7 @@ export function KioskOberflaeche({
     bestaetigungAus();
     setMeldung(null);
     setKasseOffen(false);
+    if (anzahl === 0) setKorbPerson(gewaehlt?.id ?? null);
     setKorb((k) => changeBasket(k, id, um));
   }
 
@@ -238,6 +247,7 @@ export function KioskOberflaeche({
         // Naechste in den Korb des Vorgaengers (B8).
         setKasseOffen(false);
         setKorb({});
+        setKorbPerson(null);
         setGewaehlt(null);
         setSuche("");
         setMeldung({ ok: true, text: `${bericht.text} Für ${fuer.vorname} ${fuer.nachname}.` });
@@ -342,7 +352,7 @@ export function KioskOberflaeche({
         <section ref={getraenkeBereich} tabIndex={-1} className="kiosk-was" aria-labelledby="k2">
           {gewaehlt && (
             <button type="button" className="kiosk-knopf kiosk-mobil person-wechseln" disabled={laeuft} onClick={() => setGewaehlt(null)}>
-              <strong>{gewaehlt.vorname} {gewaehlt.nachname}</strong>{" "}
+              <strong>{gewaehlt.vorname} {gewaehlt.nachname}{uebernahme}</strong>{" "}
               <span>Person ändern</span>
             </button>
           )}
@@ -405,7 +415,7 @@ export function KioskOberflaeche({
                             <path d={MINUS} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
                           </svg>
                         </button>
-                        <output className="zahl" aria-hidden="true">{menge}</output>
+                        <output key={menge} className="zahl" aria-hidden="true">{menge}</output>
                         <svg className="plus" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                           <path d={PLUS} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
                         </svg>
@@ -441,8 +451,9 @@ export function KioskOberflaeche({
           ) : (
             <>
               <div className="fuer">für</div>
-              <div className={gewaehlt ? "wer" : "wer unbesetzt"}>{gewaehlt ? `${gewaehlt.vorname} ${gewaehlt.nachname}` : "Noch niemand gewählt"}</div>
+              <div key={gewaehlt?.id} className={gewaehlt ? "wer" : "wer unbesetzt"}>{gewaehlt ? `${gewaehlt.vorname} ${gewaehlt.nachname}` : "Noch niemand gewählt"}</div>
 
+              {uebernahme}
               {positionen.length === 0 ? (
                 <p className="leer-klein">Getränke antippen – jedes Tippen zählt eins dazu.</p>
               ) : (
@@ -459,7 +470,7 @@ export function KioskOberflaeche({
                 Getränke ändern
               </button>
               <div className="zusammen">
-                <span>Zusammen</span>
+                <span>{anzahl ? `${anzahl} Artikel` : "Zusammen"}</span>
                 <b className="tnum">{formatCents(summe)}</b>
               </div>
 

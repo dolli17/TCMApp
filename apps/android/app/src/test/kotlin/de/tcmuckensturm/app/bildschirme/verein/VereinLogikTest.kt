@@ -121,8 +121,8 @@ class VereinLogikTest {
         assertEquals("Oktober · läuft noch", VereinLogik.monatKicker(vorher))
         assertEquals("1 Entnahme · wird mit der Monatsabrechnung eingezogen", VereinLogik.entnahmenText(1))
         assertEquals("0 Entnahmen · wird mit der Monatsabrechnung eingezogen", VereinLogik.entnahmenText(0))
-        assertEquals("1 Getränk · 2,50 €", VereinLogik.korbZeile(1, 250))
-        assertEquals("3 Getränke · 6,50 €", VereinLogik.korbZeile(3, 650))
+        assertEquals("1 Getränk · 1 Sorte · 2,50 €", VereinLogik.korbZeile(1, 1, 250))
+        assertEquals("3 Getränke · 2 Sorten · 6,50 €", VereinLogik.korbZeile(3, 2, 650))
         assertEquals(
             "2 Getränke (5,00 €) sind noch nicht eingetragen. Gebucht wird erst mit „Eintragen“ – die Auswahl bleibt gemerkt.",
             VereinLogik.erinnerung(2, 500),

@@ -258,3 +258,14 @@ details:is(.filter-menue, .akte-mehr, .mehr-menue)[open] > :not(summary) {
   .knopf-inhalt[data-zustand="fertig"] > .knopf-fertig path,
   .hinweis.toast.erfolg .toast-haken { stroke-dashoffset: 0; }
 }
+
+/* Nur die angetippte Menge bewegt sich. Geldbeträge stehen sofort fest. */
+@media (prefers-reduced-motion: no-preference) {
+  .verein.neu .getraenke-liste .stepper output, .kiosk-stepper .zahl {
+    display: inline-block; animation: menge-wechsel 140ms ease-out;
+  }
+  .kiosk .uebernommen { animation: uebernahme 220ms ease-out; }
+  .verein.neu .zuletzt li.markiert { animation: uebernahme 220ms ease-out; }
+}
+@keyframes menge-wechsel { from { transform: translateY(2px) scale(.9); } }
+@keyframes uebernahme { from { background-color: var(--gold-soft); } }

@@ -31,9 +31,9 @@ final class VereinZustand {
     /// Text der Rueckfrage "Noch nicht eingetragen", solange sie offen ist.
     var erinnerung: String?
 
-    var korbSumme: (stueck: Int, betrag: Int) {
+    var korbSumme: (stueck: Int, sorten: Int, betrag: Int) {
         let s = Getraenke.basketSummary(karte, korb)
-        return (s.count, s.totalCents)
+        return (s.count, s.lines.count, s.totalCents)
     }
 
     /// Fuehrt ueber zuVerein dorthin (Home, Neuigkeiten, Glocke).

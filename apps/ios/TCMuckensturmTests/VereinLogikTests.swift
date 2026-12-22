@@ -83,8 +83,8 @@ final class VereinLogikTests: XCTestCase {
         XCTAssertEqual(VereinLogik.monatKicker(vorher), "Oktober · läuft noch")
         XCTAssertEqual(VereinLogik.entnahmenText(1), "1 Entnahme · wird mit der Monatsabrechnung eingezogen")
         XCTAssertEqual(VereinLogik.entnahmenText(0), "0 Entnahmen · wird mit der Monatsabrechnung eingezogen")
-        XCTAssertEqual(VereinLogik.korbZeile(stueck: 1, betrag: 250), "1 Getränk · 2,50\u{00A0}€")
-        XCTAssertEqual(VereinLogik.korbZeile(stueck: 3, betrag: 650), "3 Getränke · 6,50\u{00A0}€")
+        XCTAssertEqual(VereinLogik.korbZeile(stueck: 1, sorten: 1, betrag: 250), "1 Getränk · 1 Sorte · 2,50\u{00A0}€")
+        XCTAssertEqual(VereinLogik.korbZeile(stueck: 3, sorten: 2, betrag: 650), "3 Getränke · 2 Sorten · 6,50\u{00A0}€")
         XCTAssertEqual(
             VereinLogik.erinnerung(stueck: 2, betrag: 500),
             "2 Getränke (5,00\u{00A0}€) sind noch nicht eingetragen. Gebucht wird erst mit „Eintragen“ – die Auswahl bleibt gemerkt."
@@ -230,6 +230,7 @@ final class VereinLogikTests: XCTestCase {
         z.wechsle(zu: .getraenke)
         z.korb = ["bier": 2, "wasser": 1, "weg": 3]
         XCTAssertEqual(z.korbSumme.stueck, 3)
+        XCTAssertEqual(z.korbSumme.sorten, 2)
         XCTAssertEqual(z.korbSumme.betrag, 650)
         z.wechsle(zu: .veranstaltungen)
         XCTAssertEqual(z.erinnerung, VereinLogik.erinnerung(stueck: 3, betrag: 650))

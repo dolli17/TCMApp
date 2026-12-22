@@ -151,6 +151,7 @@ fun MengenKapsel(
             Entwurf.schrift(17.sp, FontWeight.Bold).copy(fontFeatureSettings = "tnum", textAlign = TextAlign.Center),
             zahlFarbe,
             Modifier.widthIn(min = 20.dp).semantics { contentDescription = zahlBeschreibung },
+            wert = menge.toDouble(), dauer = 140,
         )
         MengenKnopf(true, mehr, plusAus) { aendern(1) }
     }

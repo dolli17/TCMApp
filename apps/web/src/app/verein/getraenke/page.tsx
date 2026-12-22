@@ -1,5 +1,4 @@
-import { sumOpenDrinks } from "@tcm/core";
-import { Hochzaehlen } from "@/components/Hochzaehlen";
+import { formatCents, sumOpenDrinks } from "@tcm/core";
 import { Leerzustand } from "@/components/Leerzustand";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { Getraenkekarte } from "@/components/Getraenkekarte";
@@ -65,16 +64,16 @@ export default async function GetraenkeSeite() {
             {monat} · läuft noch
             <small>{entnahmen} {entnahmen === 1 ? "Entnahme" : "Entnahmen"}</small>
           </span>
-          <span className="summe tnum"><Hochzaehlen cents={summe} /></span>
+          <span className="summe tnum">{formatCents(summe)}</span>
           <ZeilenPfeil />
         </a>
       </Gruppe>
-      {/* Am Rechner als blaue Karte (Board Getränke) */}
+      {/* Monatssumme und Auswahl bleiben getrennt. */}
       <section className="monat-karte nur-rechner" aria-label={`Dein Monat: ${monat}`}>
         <span className="kicker">Dein Monat</span>
         <div className="zeile">
           <b>{monat}</b>
-          <span className="summe tnum"><Hochzaehlen cents={summe} /></span>
+          <span className="summe tnum">{formatCents(summe)}</span>
         </div>
         <small>{entnahmen} {entnahmen === 1 ? "Entnahme" : "Entnahmen"} · Wird mit der Monatsabrechnung eingezogen.</small>
       </section>

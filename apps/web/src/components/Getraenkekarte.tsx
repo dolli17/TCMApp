@@ -68,6 +68,7 @@ export function Getraenkekarte({
    */
   const [markiert, setMarkiert] = useState<{ vorher: Set<string> } | { id: string } | null>(null);
   const [korb, setKorb] = useState<DrinkBasket>({});
+  const [fehlgeschlagen, setFehlgeschlagen] = useState<string[]>([]);
   const [laeuft, starte] = useTransition();
   const speicher = `tcm-getraenkekorb:${kontoId}`;
   /** Ob der gemerkte Korb schon gelesen ist - vorher wird nichts geschrieben. */
@@ -77,6 +78,7 @@ export function Getraenkekarte({
   const router = useRouter();
 
   const { lines: gewaehlt, count: stueck, totalCents: betrag } = basketSummary(artikel, korb);
+  const auswahl = `${stueck} ${stueck === 1 ? "Getränk" : "Getränke"} · ${gewaehlt.length} ${gewaehlt.length === 1 ? "Sorte" : "Sorten"}`;
   const haeufig = haeufigGewaehlt(artikel, buchungen);
   const abschnitte = kartenAbschnitte(artikel);
 
@@ -143,6 +145,7 @@ export function Getraenkekarte({
     if (laeuft) return;
     setMeldung(null);
     setKorb((k) => changeBasket(k, id, um));
+    setFehlgeschlagen((alt) => alt.filter((art) => art !== id));
     // Mit dem ersten Getraenk erscheint unten die Leiste und kann die Kachel
     // verdecken, die man gerade angetippt hat. Nach dem Zeichnen rueckt sie
     // darueber - scroll-margin-bottom haelt den Abstand zur Leiste (U72).
@@ -172,11 +175,19 @@ export function Getraenkekarte({
     starte(async () => {
       const ergebnisse: (DrinkBatchResult & { id: string; buchung?: string })[] = [];
       // Nacheinander, in der Reihenfolge der Karte - so liest sich auch die Meldung.
-      for (const a of gewaehlt) {
-        const menge = korb[a.id] ?? 0;
-        const r = await getraenkBuchen(a.id, menge);
-        ergebnisse.push({ id: a.id, name: a.name, quantity: menge, ok: r.ok, message: r.meldung, buchung: "id" in r ? r.id : undefined });
+      try {
+        for (const a of gewaehlt) {
+          const menge = korb[a.id] ?? 0;
+          const r = await getraenkBuchen(a.id, menge);
+          ergebnisse.push({ id: a.id, name: a.name, quantity: menge, ok: r.ok, message: r.meldung, buchung: "id" in r ? r.id : undefined });
+        }
+      } catch {
+        // Nur bestätigte Einträge aus dem Korb entfernen, auch wenn die Verbindung abbricht.
+        for (const a of gewaehlt.slice(ergebnisse.length)) {
+          ergebnisse.push({ id: a.id, name: a.name, quantity: korb[a.id] ?? 0, ok: false, message: "Verbindung unterbrochen. Bitte prüfe „Zuletzt“." });
+        }
       }
+      setFehlgeschlagen(ergebnisse.filter((e) => !e.ok).map((e) => e.id));
       // Was geklappt hat, lässt sich im Toast mit „Rückgängig“ zurücknehmen.
       const neu = ergebnisse.flatMap((e) => (e.ok && e.buchung ? [e.buchung] : []));
       meldungZeigen(drinkBatchReport(ergebnisse), neu.length ? {
@@ -243,7 +254,7 @@ export function Getraenkekarte({
         <section key={g.titel} className="gruppen-abschnitt" aria-labelledby={`h-karte-${i}`}>
           <div className="karte-kopfzeile">
             <h2 className="gruppen-kopf" id={`h-karte-${i}`}>{g.titel}</h2>
-            {i === 0 && <span className="nur-rechner">Kachel wählen, rechts eintragen</span>}
+            {i === 0 && <span className="nur-rechner">Mit + auswählen, rechts eintragen</span>}
           </div>
           <ul className="gruppe getraenke-liste">
             {g.artikel.map((a) => {
@@ -257,6 +268,7 @@ export function Getraenkekarte({
                       {formatCents(a.preis_cent)}
                       {a.beschreibung ? ` · ${a.beschreibung}` : ""}
                     </small>
+                    {fehlgeschlagen.includes(a.id) && <small className="eintrag-fehlt">Eintrag nicht bestätigt</small>}
                   </span>
                   {/* Ohne Menge ein gefülltes Plus, mit Menge eine Kapsel −/Zahl/+.
                       Das Plus bleibt dasselbe Element, damit der Fokus beim
@@ -273,7 +285,7 @@ export function Getraenkekarte({
                         >
                           <Zeichen d="M6 12h12" />
                         </button>
-                        <output aria-label={`${menge} gewählt, noch nicht eingetragen`}>{menge}</output>
+                        <output key={menge} aria-label={`${menge} gewählt, noch nicht eingetragen`}>{menge}</output>
                       </>
                     ) : (
                       // Am Rechner steht die Kapsel immer da (Board Getränke), mit 0
@@ -304,7 +316,7 @@ export function Getraenkekarte({
       <section className="korb-karte nur-rechner" aria-labelledby="h-korb">
         <div className="korb-kopf">
           <h2 id="h-korb">Noch nicht eingetragen</h2>
-          <span>{gewaehlt.length} gewählt</span>
+          <span aria-live="polite" aria-atomic="true">{stueck > 0 && `${auswahl} · ${formatCents(betrag)}`}</span>
         </div>
         {gewaehlt.length === 0 ? (
           <p className="korb-leer">Wähle links, was du genommen hast.</p>
@@ -372,9 +384,9 @@ export function Getraenkekarte({
       {/* Die Leiste zum Eintragen - am Telefon ueber der schwebenden Leiste */}
       {stueck > 0 && (
         <div className="eintragen-leiste nur-einspaltig" role="region" aria-label="Gewählte Getränke">
-          <div aria-live="polite">
+          <div aria-live="polite" aria-atomic="true">
             <b>
-              {stueck} {stueck === 1 ? "Getränk" : "Getränke"} · {formatCents(betrag)}
+              {auswahl} · {formatCents(betrag)}
             </b>
             <small className="offen">Noch nicht eingetragen</small>
           </div>
