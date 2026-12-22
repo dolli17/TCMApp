@@ -287,6 +287,7 @@ export function Belegungsplan(props: Props) {
       const e = await buchen(fd);
       if (e.ok) {
         setFensterFehler(null);
+        setAuswahl(null);
         setNurFrei(false);
         setGebucht(bestaetigung);
       } else {
@@ -300,7 +301,6 @@ export function Belegungsplan(props: Props) {
     const g = gebucht;
     setGebucht(null);
     setFenster(null);
-    setAuswahl(null);
     if (g) {
       setMarkiert({ courtId: g.courtId, startsAt: g.startsAt });
       fokusNachAktion.current = true;

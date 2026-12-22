@@ -140,6 +140,7 @@ test.describe("Bewegung und Rückmeldung", () => {
 
   test("Buchen: das Blatt zeigt die Bestätigung, „Mitspieler eintragen“ öffnet die Buchung", async ({ page }) => {
     // Fester Termin: Tag +5, Platz 8, 13:00 (Liste in ablaeufe.spec.ts)
+    await page.setViewportSize({ width: 390, height: 844 });
     await anmelden(page, NUTZER.mitglied);
     const fenster = await oeffneFreieStunde(page, tagIn(5), "Platz 8", "13:00");
     await fenster.getByLabel("Mitspieler gesucht").check();
@@ -158,5 +159,8 @@ test.describe("Bewegung und Rückmeldung", () => {
 
     await fenster.getByRole("button", { name: "Mitspieler eintragen" }).click();
     await expect(page.getByRole("dialog", { name: "Buchung verwalten" })).toBeVisible();
+    await fenster.getByRole("button", { name: "Schließen", exact: true }).click();
+    await expect(fenster).toHaveCount(0);
+    await expect(page.getByText("Diese Zeit ist nicht mehr verfügbar.", { exact: false })).toHaveCount(0);
   });
 });
