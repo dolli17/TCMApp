@@ -579,14 +579,20 @@ function Tennis({
   const p = daten.profil;
   const [d, setD] = useState({ lk: p.lk ?? "", nuliga_id: p.nuliga_id ?? "" });
   const [lkGeprueft, setLkGeprueft] = useState(false);
+  const lkFeld = useRef<HTMLInputElement>(null);
   const lkOk = lkNormalisieren(d.lk).ok;
   return (
-    <Formular onSubmit={() => (lkOk ? speichere(d) : setLkGeprueft(true))}>
+    <Formular onSubmit={() => {
+      if (lkOk) return speichere(d);
+      setLkGeprueft(true);
+      lkFeld.current?.focus();
+    }}>
       <p className="unterzeile">Hilft dem Sportwart bei Mannschaften und Turnieren und bei der Suche nach Mitspielern.</p>
       <div className="formraster">
       <label>
         <span id="onb-lk">{LK_FELD_LABEL}</span>
         <input
+          ref={lkFeld}
           inputMode="decimal"
           maxLength={10}
           value={d.lk}

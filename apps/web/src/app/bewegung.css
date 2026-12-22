@@ -27,10 +27,10 @@
 .knopf-fertig svg { width: 18px; height: 18px; flex: none; }
 .knopf-inhalt[data-zustand] > .knopf-label { visibility: hidden; }
 .knopf-inhalt[data-zustand="laedt"] > .knopf-kreisel { visibility: visible; animation: knopf-kreisel .7s linear infinite; }
-.knopf-inhalt[data-zustand="fertig"] > .knopf-fertig { visibility: visible; animation: knopf-fertig .2s var(--ease-weich); }
-.knopf-inhalt[data-zustand="fertig"] > .knopf-fertig path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: haken-zeichnen .32s .06s var(--ease-weich) forwards; }
+.knopf-inhalt[data-zustand="fertig"] > .knopf-fertig { visibility: visible; animation: knopf-fertig .18s var(--ease-weich); }
+.knopf-inhalt[data-zustand="fertig"] > .knopf-fertig path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: haken-zeichnen .18s var(--ease-weich) forwards; }
 @keyframes knopf-kreisel { to { transform: rotate(360deg); } }
-@keyframes knopf-fertig { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes knopf-fertig { from { opacity: 0; } }
 @keyframes haken-zeichnen { to { stroke-dashoffset: 0; } }
 
 /* Während der Knopf lädt, ist er gesperrt, behält aber seine Farbe: der
@@ -49,7 +49,7 @@ button:disabled:has(> .knopf-inhalt[data-zustand="laedt"]) { cursor: progress; }
 /* --- 3. Toast: rein, raus, Häkchen, Rückgängig ----------------------------- */
 .hinweis.toast { animation: toast-rein .22s var(--ease-weich); }
 .hinweis.toast.geht { animation: toast-raus .16s ease-in forwards; }
-.hinweis.toast.erfolg .toast-haken { stroke-dasharray: 16; stroke-dashoffset: 16; animation: haken-zeichnen .3s .12s var(--ease-weich) forwards; }
+.hinweis.toast.erfolg .toast-haken { stroke-dasharray: 16; stroke-dashoffset: 16; animation: haken-zeichnen .18s var(--ease-weich) forwards; }
 @keyframes toast-raus { to { transform: translateY(8px); opacity: 0; } }
 .hinweis.toast .toast-aktion {
   width: auto; height: 36px; padding: 0 14px; border-radius: 999px;
@@ -190,11 +190,12 @@ details:is(.filter-menue, .akte-mehr, .mehr-menue)[open] > :not(summary) {
 }
 @keyframes menue-auf { from { opacity: 0; transform: translateY(-4px) scale(.96); } to { opacity: 1; transform: none; } }
 
-/* Fehler im Feld: das Feld wackelt kurz. */
-:is(input, select, textarea)[aria-invalid="true"] { animation: feld-wackeln .32s ease-in-out; }
-@keyframes feld-wackeln {
-  0%, 100% { translate: 0; }
-  20% { translate: -5px; } 40% { translate: 4px; } 60% { translate: -3px; } 80% { translate: 2px; }
+/* Der Fokus bleibt am ersten ungültigen Feld. Platz für feste Kopf- und Fußzeilen lassen. */
+:is(input, select, textarea)[aria-invalid="true"], .onboarding-inhalt > [role="alert"] {
+  scroll-margin-block: calc(3 * var(--size-zeile));
+}
+:is(input, select, textarea)[aria-invalid="true"]:focus-visible {
+  outline: 2px solid var(--red-ink); outline-offset: 2px;
 }
 
 /* Blätter gleiten beim Schließen hinaus (Bewegung.tsx: BlattGeist). */
@@ -205,7 +206,7 @@ details:is(.filter-menue, .akte-mehr, .mehr-menue)[open] > :not(summary) {
 
 @media (prefers-reduced-motion: reduce) {
   .neu-leuchten,
-  details[open] > :not(summary), :is(input, select, textarea)[aria-invalid="true"] { animation: none; }
+  details[open] > :not(summary) { animation: none; }
 }
 
 /* Plan: anstehende Buchungen als Kapsel, die zu den eigenen Spielen führt. */
