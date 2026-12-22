@@ -534,8 +534,16 @@ final class DatenschichtTests: XCTestCase {
         r = await d.akzeptiereDokumente([])
         XCTAssertEqual(r, .erfolg(""))
         XCTAssertTrue(a.aufrufe("rechtstexte_zustimmen").isEmpty)
-        r = await d.akzeptiereDokumente(["satzung", "datenschutz"])
+        r = await d.akzeptiereDokumente([
+            Zustimmung(code: "satzung", titel: "Satzung", fassung: 2),
+            Zustimmung(code: "datenschutz", titel: "Datenschutz", fassung: 1),
+        ])
         XCTAssertEqual(a.letzte("rechtstexte_zustimmen")?["p_codes"] as? [String], ["satzung", "datenschutz"])
+        // Je Code die Fassung vom Bildschirm, damit keine inzwischen neuere gilt.
+        XCTAssertEqual(a.letzte("rechtstexte_zustimmen")?["p_fassungen"] as? [Int], [2, 1])
+        // Fehlt eine Fassung, geht p_fassungen nicht mit.
+        r = await d.akzeptiereDokumente([Zustimmung(code: "satzung", titel: "Satzung")])
+        XCTAssertNil(a.letzte("rechtstexte_zustimmen")?["p_fassungen"])
 
         r = await d.speichereNotfallkontakt(name: "", telefon: "0711 1", beziehung: "")
         XCTAssertFalse(r.ok)

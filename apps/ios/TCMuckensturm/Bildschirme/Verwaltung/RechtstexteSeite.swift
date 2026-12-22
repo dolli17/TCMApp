@@ -163,7 +163,7 @@ struct RechtstextAnsicht: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(MitgliederLogik.bloecke(md).enumerated()), id: \.offset) { _, b in
+            ForEach(Array(MitgliederLogik.bloecke(md, ohneTitel: true).enumerated()), id: \.offset) { _, b in
                 switch b {
                 case let .ueberschrift(t, ebene):
                     Text(Self.inline(t))

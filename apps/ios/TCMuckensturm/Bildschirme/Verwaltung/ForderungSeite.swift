@@ -48,10 +48,17 @@ struct ForderungSeite: View {
         .task { await laden() }
         .sheet(isPresented: $blattOffen) {
             if let a = akte?.wert, let knopf = MitgliederLogik.zuruecknehmenKnopf(a) {
-                ZuruecknehmenBlatt(akte: a, knopf: knopf) {
+                ZuruecknehmenBlatt(akte: a, knopf: knopf) { fehler in
+                    // Auch bei Ablehnung (etwa eine inzwischen neuere Buchung, 23514):
+                    // Blatt zu, Meldung zeigen, Akte samt Stand neu laden.
                     blattOffen = false
-                    fehlerMeldung = nil
-                    meldung = MitgliederLogik.zuruecknehmenErfolg(a.zeile.stand)
+                    if let fehler {
+                        meldung = nil
+                        fehlerMeldung = fehler
+                    } else {
+                        fehlerMeldung = nil
+                        meldung = MitgliederLogik.zuruecknehmenErfolg(a.zeile.stand)
+                    }
                     Task { await laden() }
                 }
             }
@@ -145,16 +152,16 @@ private struct ZuruecknehmenBlatt: View {
     @Environment(Sitzung.self) private var sitzung
     let akte: ForderungAkte
     let knopf: String
-    let fertig: () -> Void
+    /// nil bei Erfolg, sonst die Meldung der Datenbank.
+    let fertig: (String?) -> Void
 
     @State private var grund = ""
     @State private var laeuft = false
-    @State private var fehler: String?
 
     var body: some View {
         VerwaltungsBlatt(
             kicker: akte.zeile.bezeichnung, titel: knopf, knopf: knopf,
-            gesperrt: !MitgliederLogik.grundGueltig(grund), geaendert: !grund.isEmpty, laeuft: laeuft, fehler: fehler,
+            gesperrt: !MitgliederLogik.grundGueltig(grund), geaendert: !grund.isEmpty, laeuft: laeuft,
             aktion: absenden
         ) {
             AbschnittKopf(titel: "Grund")
@@ -172,13 +179,12 @@ private struct ZuruecknehmenBlatt: View {
     private func absenden() {
         guard !laeuft, MitgliederLogik.grundGueltig(grund) else { return }
         laeuft = true
-        fehler = nil
         let d = Mitgliederdaten(sitzung.rpc)
-        let (id, g) = (akte.zeile.id, grund.trimmingCharacters(in: .whitespacesAndNewlines))
+        let (id, zahlung, g) = (akte.zeile.id, akte.ruecknehmbareZahlungId, grund.trimmingCharacters(in: .whitespacesAndNewlines))
         Task {
-            let f = await d.zahlungZuruecknehmen(forderung: id, grund: g)
+            let f = await d.zahlungZuruecknehmen(forderung: id, zahlung: zahlung, grund: g)
             laeuft = false
-            if let f { fehler = f } else { fertig() }
+            fertig(f)
         }
     }
 }

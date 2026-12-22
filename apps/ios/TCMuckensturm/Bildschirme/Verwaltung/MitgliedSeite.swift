@@ -18,7 +18,7 @@ private enum MitgliedBlatt: String, Identifiable {
 
 private enum MitgliedFrage: Equatable {
     case zuruecknehmen(folge: String?)
-    case abhaken(hinweis: String)
+    case abhaken(hinweis: String, mitgliedschaftId: String)
     case aufloesen(id: String)
     case entsperren(id: String)
 
@@ -43,7 +43,7 @@ private enum MitgliedFrage: Equatable {
     var text: String {
         switch self {
         case let .zuruecknehmen(folge): folge ?? ""
-        case let .abhaken(hinweis): MitgliederLogik.abhakenText(hinweis)
+        case let .abhaken(hinweis, _): MitgliederLogik.abhakenText(hinweis)
         case .aufloesen: MitgliederLogik.aufloesenText
         case .entsperren: MitgliederLogik.entsperrenText
         }
@@ -104,7 +104,7 @@ struct MitgliedSeite: View {
                 case .schluesselAusgeben:
                     SchluesselAusgebenBlatt(
                         name: s.akte.name, mitgliedschaftId: m.id, pfandCent: s.akte.pfandCent,
-                        liegtVor: Verwaltung.schluesselStand(m, heute: heute).pfandLiegtVor
+                        keinNeuesPfand: Verwaltung.schluesselStand(m, heute: heute).keinNeuesPfand
                     ) { erledigt("Schlüssel ausgegeben.") }
                 case .gemeinschaftBilden:
                     GemeinschaftBildenBlatt(name: s.akte.name, personId: s.akte.personId, mitgliedschaftId: m.id) {
@@ -147,6 +147,11 @@ struct MitgliedSeite: View {
 
         if let m = s.mitgliedschaft {
             schluessel(m)
+            // Hat eine fruehere Mitgliedschaft noch einen offenen Hinweis (etwa aus
+            // "Zu erledigen"), steht er in einer eigenen Karte zum Abhaken.
+            ForEach(MitgliederLogik.fruehereMitHinweis(s.akte.mitgliedschaften, heute: heute), id: \.id) { f in
+                fruehererSchluessel(f)
+            }
             beitrag(s, m)
         } else {
             LeerKarte(symbol: "person.crop.circle.badge.questionmark", titel: "Keine Mitgliedschaft.")
@@ -168,7 +173,7 @@ struct MitgliedSeite: View {
                                 switch a {
                                 case .ausgeben: blatt = .schluesselAusgeben
                                 case .zuruecknehmen: frage = .zuruecknehmen(folge: st.folge)
-                                case .abhaken: frage = .abhaken(hinweis: st.hinweis ?? "")
+                                case .abhaken: frage = .abhaken(hinweis: st.hinweis ?? "", mitgliedschaftId: m.id)
                                 }
                             }
                             .disabled(laeuft)
@@ -176,6 +181,22 @@ struct MitgliedSeite: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, 14)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func fruehererSchluessel(_ m: AkteMitgliedschaft) -> some View {
+        let st = Verwaltung.schluesselStand(m, heute: heute)
+        VStack(alignment: .leading, spacing: 10) {
+            KleinKopf(titel: MitgliederLogik.fruehererSchluesselTitel(m))
+            Karte {
+                TextZeile(titel: st.text, unterzeile: st.hinweis.map { "Offen: \($0)" })
+                if let h = st.hinweis {
+                    KartenKnopf(text: "Abhaken") { frage = .abhaken(hinweis: h, mitgliedschaftId: m.id) }
+                        .disabled(laeuft)
+                        .padding(.horizontal, 16)
+                        .padding(.bottom, 14)
                 }
             }
         }
@@ -316,7 +337,7 @@ struct MitgliedSeite: View {
 
     private func ausfuehren(_ f: MitgliedFrage) async {
         guard !laeuft else { return }
-        // Schluessel und Hinweis gehoeren zur juengsten Mitgliedschaft; nur dort gibt es die Knoepfe.
+        // Schluessel gehoert zur juengsten Mitgliedschaft; ein Hinweis nennt seine eigene.
         let mId = stand?.wert?.mitgliedschaft?.id ?? ""
         laeuft = true
         let d = Mitgliederdaten(sitzung.rpc)
@@ -326,8 +347,8 @@ struct MitgliedSeite: View {
         case .zuruecknehmen:
             fehler = await d.schluesselZuruecknehmen(mitgliedschaftId: mId)
             erfolg = "Schlüssel zurückgenommen."
-        case .abhaken:
-            fehler = await d.pfandErledigen(mitgliedschaftId: mId)
+        case let .abhaken(_, hinweisMitgliedschaft):
+            fehler = await d.pfandErledigen(mitgliedschaftId: hinweisMitgliedschaft)
             erfolg = "Hinweis abgehakt."
         case let .aufloesen(id):
             fehler = await d.gemeinschaftAufloesen(id)
@@ -355,7 +376,7 @@ private struct SchluesselAusgebenBlatt: View {
     let name: String
     let mitgliedschaftId: String
     let pfandCent: Int
-    let liegtVor: Bool
+    let keinNeuesPfand: String?
     let fertig: () -> Void
 
     @State private var vorApp = false
@@ -363,7 +384,7 @@ private struct SchluesselAusgebenBlatt: View {
     @State private var fehler: String?
 
     var body: some View {
-        let fall = MitgliederLogik.pfandFall(pfandCent: pfandCent, liegtVor: liegtVor)
+        let fall = MitgliederLogik.pfandFall(pfandCent: pfandCent, keinNeuesPfand: keinNeuesPfand)
         VerwaltungsBlatt(
             kicker: name, titel: "Schlüssel ausgeben", knopf: "Ausgeben",
             geaendert: vorApp, laeuft: laeuft, fehler: fehler, aktion: { ausgeben(fall) }

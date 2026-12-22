@@ -25,13 +25,15 @@ struct PfandHinweis: Decodable, Equatable, Identifiable, Sendable {
     /// zurueckzahlen oder zurueckfordern
     var art: String?
     var betragCent: Int?
+    /// Der Schluessel ist noch draussen.
+    var schluessel: Bool?
     /// JJJJ-MM-TT
     var seit: String?
 
     var id: String { mitgliedschaftId }
 
     enum CodingKeys: String, CodingKey {
-        case name, nummer, art, seit
+        case name, nummer, art, seit, schluessel
         case mitgliedschaftId = "mitgliedschaft_id"
         case personId = "person_id"
         case betragCent = "betrag_cent"
@@ -246,8 +248,12 @@ struct Mitgliederdaten: Sendable {
         await rpc.schreiben("mandat_entsperren", ["p_id": .string(id)])
     }
 
-    func zahlungZuruecknehmen(forderung: String, grund: String) async -> String? {
-        await rpc.schreiben("zahlung_zuruecknehmen", ["p_forderung": .string(forderung), "p_grund": .string(grund)])
+    /// `zahlung` ist ruecknehmbare_zahlung_id aus forderung_akte: Gibt es inzwischen
+    /// eine andere Buchung, lehnt die Datenbank ab (23514), und die Seite laedt neu.
+    func zahlungZuruecknehmen(forderung: String, zahlung: String?, grund: String) async -> String? {
+        var p: RpcParameter = ["p_forderung": .string(forderung), "p_grund": .string(grund)]
+        if let zahlung { p["p_zahlung"] = .string(zahlung) }
+        return await rpc.schreiben("zahlung_zuruecknehmen", p)
     }
 
     /// Ohne `korrektur` faellt p_angaben weg: Der Beitrag wechselt zum naechsten 01.01.

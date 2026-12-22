@@ -91,8 +91,8 @@ enum Verwaltung {
         let text: String
         /// Der offene Hinweis: was noch zu tun ist, bevor man ihn abhakt.
         let hinweis: String?
-        /// Das Pfand liegt noch beim Verein: Beim Ausgeben entsteht keine neue Forderung.
-        let pfandLiegtVor: Bool
+        /// Warum beim Ausgeben kein neues Pfand entsteht, fuer das Blatt. nil: Der Verein fordert Pfand wie immer.
+        let keinNeuesPfand: String?
         /// Was beim Zuruecknehmen mit dem Pfand geschieht, fuer die Rueckfrage. Ohne Schluessel nil.
         let folge: String?
         /// Was die Datenbank jetzt annimmt, in der Reihenfolge der Knoepfe.
@@ -100,13 +100,26 @@ enum Verwaltung {
     }
 
     /**
+     * Was ein offener Hinweis zum Pfand verlangt, fuer die Liste (pfand_hinweise)
+     * und die Karte am Mitglied. Ist der Schluessel noch draussen, steht das
+     * zuerst: Abhaken setzt ihn auf "zurueck".
+     */
+    static func pfandHinweisText(art: String, schluessel: Bool) -> String {
+        if art != "zurueckzahlen" { return "Schlüssel zurückfordern" }
+        return schluessel ? "Schlüssel zurückfordern und Pfand zurückzahlen" : "Pfand zurückzahlen"
+    }
+
+    /**
      * Stand des Schluessels einer Mitgliedschaft aus person_akte. heute ist
      * der Berliner Tag (JJJJ-MM-TT). Die Bedingungen sind die von
-     * schluessel_setzen und pfand_erledigen.
+     * schluessel_setzen, pfand_erledigen und pfand_hinweise.
      */
     static func schluesselStand(_ m: AkteMitgliedschaft, heute: String) -> SchluesselStand {
-        let beglichen = m.pfandStand == "bezahlt" || m.pfandStand == "erlassen"
-        let offenerHinweis = m.pfandRueckgabeAm != nil && m.pfandErledigtAm == nil
+        // Nur was bezahlt wurde, gibt es zurueck; erlassenes Pfand nicht.
+        let zurueckzuzahlen = m.pfandVorApp || m.pfandStand == "bezahlt"
+        let rueckgabeOffen = m.pfandRueckgabeAm != nil && m.pfandErledigtAm == nil
+        // Schluessel zurueck und nichts auszuzahlen (Zahlung zurueckgenommen): nichts zu tun.
+        let offenerHinweis = rueckgabeOffen && (m.schluessel || zurueckzuzahlen)
         let beendet = m.ende.map { $0 < heute } ?? false
 
         let pfand = m.pfandVorApp ? "Pfand schon vor der App bezahlt"
@@ -115,27 +128,31 @@ enum Verwaltung {
             : m.pfandStand == "erlassen" ? "Pfand erlassen"
             : "Pfand noch offen"
 
-        var hinweis: String?
-        if offenerHinweis {
-            let zahlen = beglichen || m.pfandVorApp
-            hinweis = !m.schluessel ? "Pfand zurückzahlen"
-                : zahlen ? "Schlüssel zurückfordern und Pfand zurückzahlen"
-                : "Schlüssel zurückfordern"
-        }
-
         var aktionen: [SchluesselAktion] = []
         if offenerHinweis { aktionen.append(.abhaken) }
         if !beendet { aktionen.append(m.schluessel ? .zuruecknehmen : .ausgeben) }
 
+        let keinNeuesPfand: String? = m.schluessel || !rueckgabeOffen ? nil
+            : zurueckzuzahlen ? "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung."
+            : m.pfandStand != nil ? "Die Pfandforderung von zuvor gilt weiter. Es entsteht keine neue."
+            : nil
+
         let folge: String? = !m.schluessel ? nil
-            : beglichen || m.pfandVorApp ? "Danach steht hier der Hinweis, das Pfand zurückzuzahlen."
-            : m.pfandStand != nil ? "Das offene Pfand wird storniert."
-            : "Es gibt kein Pfand zurückzuzahlen."
+            : zurueckzuzahlen ? "Danach steht hier der Hinweis, das Pfand zurückzuzahlen."
+            : m.pfandStand == nil || m.pfandStand == "erlassen" ? "Es gibt kein Pfand zurückzuzahlen."
+            // Was schon bei der Bank liegt, storniert forderung_stornieren nicht.
+            : m.pfandStand == "im_einzug"
+            ? "Das Pfand wird gerade eingezogen und bleibt als Forderung stehen. Kläre es nach dem Einzug von Hand."
+            : m.pfandStand == "angekuendigt"
+            ? "Das offene Pfand wird storniert. Steht es schon in einer Bankdatei, bleibt es stehen, und du klärst es nach dem Einzug von Hand."
+            : "Das offene Pfand wird storniert."
 
         return SchluesselStand(
             text: m.schluessel ? "Schlüssel ausgegeben, \(pfand)" : "Kein Schlüssel ausgegeben",
-            hinweis: hinweis,
-            pfandLiegtVor: offenerHinweis && !m.schluessel,
+            hinweis: offenerHinweis
+                ? pfandHinweisText(art: zurueckzuzahlen ? "zurueckzahlen" : "zurueckfordern", schluessel: m.schluessel)
+                : nil,
+            keinNeuesPfand: keinNeuesPfand,
             folge: folge,
             aktionen: aktionen
         )
@@ -322,6 +339,8 @@ struct ForderungAkte: Equatable, Sendable {
     let mitgliedschaftId: String?
     /// zahlung_zuruecknehmen geht: bezahlt oder erlassen, und das von Hand.
     let zahlungZuruecknehmbar: Bool
+    /// Diese Zahlung nimmt es zurueck; mitschicken, damit keine inzwischen neuere erwischt wird.
+    var ruecknehmbareZahlungId: String? = nil
     let storniertAm: String?
     let verlauf: [ForderungVerlaufEintrag]
 }
@@ -399,6 +418,7 @@ extension Verwaltung {
             stornoGrund: Leser.textOderNil(o["storno_grund"]),
             mitgliedschaftId: Leser.textOderNil(o["mitgliedschaft_id"]),
             zahlungZuruecknehmbar: Leser.wahr(o["zahlung_zuruecknehmbar"]),
+            ruecknehmbareZahlungId: Leser.textOderNil(o["ruecknehmbare_zahlung_id"]),
             storniertAm: Leser.textOderNil(o["storniert_am"]),
             verlauf: Leser.objektListe(o["verlauf"]) { v in
                 ForderungVerlaufEintrag(

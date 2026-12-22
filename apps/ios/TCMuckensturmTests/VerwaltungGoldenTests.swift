@@ -2,7 +2,7 @@ import XCTest
 @testable import TCMuckensturm
 
 /**
- * Golden Files des Bereichs verwaltung (TCM-134): schluesselStand,
+ * Golden Files des Bereichs verwaltung (TCM-134): schluesselStand, pfandHinweisText,
  * rechtstextGruppen, zustimmungenText, staffelText, staffelFehler -
  * dieselben Faelle wie verwaltung.test.ts. Eingabe und Sollwert werden als
  * JSONWert gelesen und verglichen.
@@ -51,10 +51,17 @@ final class VerwaltungGoldenTests: XCTestCase {
             return .objekt([
                 "text": .text(s.text),
                 "hinweis": text(s.hinweis),
-                "pfand_liegt_vor": .wahr(s.pfandLiegtVor),
+                "kein_neues_pfand": text(s.keinNeuesPfand),
                 "folge": text(s.folge),
                 "aktionen": .liste(s.aktionen.map { .text($0.rawValue) }),
             ])
+        }
+    }
+
+    func testPfandHinweisText() throws {
+        try pruefe("pfandHinweisText") { input in
+            let h = Leser.objekt(input["hinweis"])
+            return .text(Verwaltung.pfandHinweisText(art: Leser.text(h["art"]), schluessel: Leser.wahr(h["schluessel"])))
         }
     }
 

@@ -74,6 +74,8 @@ final class MitgliederLeserTests: XCTestCase {
         XCTAssertEqual(a.person, "Bernd Block")
         XCTAssertEqual(a.mitgliedschaftId, "a00ba8cd-8770-4801-b785-63a198b7ad65")
         XCTAssertFalse(a.zahlungZuruecknehmbar)
+        XCTAssertNil(a.ruecknehmbareZahlungId)
+        XCTAssertEqual(Verwaltung.forderungAkteLesen(.objekt(["ruecknehmbare_zahlung_id": .text("z1")])).ruecknehmbareZahlungId, "z1")
         XCTAssertNil(MitgliederLogik.zuruecknehmenKnopf(a))
         XCTAssertEqual(a.verlauf.map(\.art), ["angelegt", "lastschrift", "lastschrift", "zahlung", "rueckgabe", "zahlung"])
         XCTAssertEqual(a.verlauf[1].gilt, false)
@@ -114,6 +116,9 @@ final class MitgliederLogikTests: XCTestCase {
         let fordern = PfandHinweis(mitgliedschaftId: "m", personId: "p", name: "Kai", art: "zurueckfordern", betragCent: 0, seit: "2026-12-20")
         XCTAssertEqual(MitgliederLogik.hinweisText(zahlen), "Pfand zurückzahlen · 50,00\u{00A0}€")
         XCTAssertEqual(MitgliederLogik.hinweisText(fordern), "Schlüssel zurückfordern")
+        // Schluessel noch draussen und Pfand bezahlt: pfandHinweisText (Golden File) nennt beides.
+        let beides = PfandHinweis(mitgliedschaftId: "m", personId: "p", art: "zurueckzahlen", betragCent: 5000, schluessel: true)
+        XCTAssertEqual(MitgliederLogik.hinweisText(beides), "Schlüssel zurückfordern und Pfand zurückzahlen · 50,00\u{00A0}€")
         XCTAssertEqual(MitgliederLogik.seitText("2026-12-20"), "seit 20.12.2026")
         XCTAssertNil(MitgliederLogik.seitText(nil))
         XCTAssertEqual(MitgliederLogik.abhakenText(zahlen), "Pfand zurückzahlen: Bitte erst abhaken, wenn das erledigt ist.")
@@ -123,23 +128,32 @@ final class MitgliederLogikTests: XCTestCase {
         )
     }
 
+    func testFruehereMitgliedschaftMitHinweis() {
+        let jetzt = AkteMitgliedschaft(id: "neu", schluessel: false)
+        var alt = AkteMitgliedschaft(id: "alt", ende: "2025-12-31", schluessel: true)
+        alt.pfandRueckgabeAm = "2025-12-31"
+        let ohne = AkteMitgliedschaft(id: "ohne", ende: "2020-12-31", schluessel: false)
+        // Die juengste zaehlt nicht mit; nur fruehere mit offenem Hinweis bekommen eine Karte.
+        XCTAssertEqual(MitgliederLogik.fruehereMitHinweis([jetzt, alt, ohne], heute: "2026-12-22").map(\.id), ["alt"])
+        XCTAssertEqual(MitgliederLogik.fruehererSchluesselTitel(alt), "Schlüssel, Mitgliedschaft bis 31.12.2025")
+    }
+
     func testSchluesselAusgebenSatz() {
-        let fordern = MitgliederLogik.pfandFall(pfandCent: 5000, liegtVor: false)
+        let fordern = MitgliederLogik.pfandFall(pfandCent: 5000, keinNeuesPfand: nil)
         XCTAssertEqual(fordern, .fordern(cent: 5000))
         XCTAssertEqual(MitgliederLogik.pfandSatz(fordern, ohneForderung: false), "Der Verein fordert 50,00\u{00A0}€ Schlüsselpfand, fällig heute.")
         XCTAssertEqual(MitgliederLogik.pfandSatz(fordern, ohneForderung: true), "Es entsteht keine Forderung.")
         XCTAssertTrue(MitgliederLogik.ohneForderung(fordern, schalter: true))
         XCTAssertFalse(MitgliederLogik.ohneForderung(fordern, schalter: false))
 
-        let liegtVor = MitgliederLogik.pfandFall(pfandCent: 5000, liegtVor: true)
-        XCTAssertEqual(liegtVor, .liegtVor)
-        XCTAssertEqual(
-            MitgliederLogik.pfandSatz(liegtVor, ohneForderung: true),
-            "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung."
-        )
+        // Den Satz liefert schluesselStand (Golden File); das Blatt zeigt genau ihn, ohne Schalter.
+        let satz = "Die Pfandforderung von zuvor gilt weiter. Es entsteht keine neue."
+        let liegtVor = MitgliederLogik.pfandFall(pfandCent: 5000, keinNeuesPfand: satz)
+        XCTAssertEqual(liegtVor, .keinNeues(satz))
+        XCTAssertEqual(MitgliederLogik.pfandSatz(liegtVor, ohneForderung: true), satz)
         XCTAssertFalse(MitgliederLogik.ohneForderung(liegtVor, schalter: true))
 
-        let ohne = MitgliederLogik.pfandFall(pfandCent: 0, liegtVor: false)
+        let ohne = MitgliederLogik.pfandFall(pfandCent: 0, keinNeuesPfand: nil)
         XCTAssertEqual(MitgliederLogik.pfandSatz(ohne, ohneForderung: false), "Zurzeit verlangt der Verein kein Pfand.")
         XCTAssertFalse(MitgliederLogik.ohneForderung(ohne, schalter: true))
     }
@@ -154,7 +168,9 @@ final class MitgliederLogikTests: XCTestCase {
         )
         XCTAssertEqual(
             MitgliederLogik.gemeinschaftSatz(korrektur: true, jetzt: silvester),
-            "Die Beitragsart gilt für beide schon in diesem Jahr, der Beitrag dieses Jahres wird neu berechnet. Beide brauchen dafür schon eine Beitragsart."
+            "Die Beitragsart gilt für beide schon in diesem Jahr. Beide brauchen dafür schon eine Beitragsart. "
+                + "Ein offener Beitrag wird neu berechnet. Ist er bezahlt, erlassen oder bei der Bank, bleibt er stehen, "
+                + "und du gleichst den Unterschied von Hand aus."
         )
         let neujahr = Zeit.berlinTime(day: "2027-01-01", minutes: 0)
         XCTAssertEqual(MitgliederLogik.naechsterJahreswechsel(neujahr), "01.01.2028")
@@ -289,6 +305,14 @@ final class MitgliederLogikTests: XCTestCase {
             .liste(["eins", "**zwei**"]),
             .ueberschrift("Klein", ebene: 3),
         ])
+        // Zeilenweise wie MarkdownText.tsx: ohne Leerzeilen gilt die Ueberschrift nur
+        // fuer ihre Zeile, und die Aufzaehlung beginnt direkt unter dem Satz.
+        XCTAssertEqual(MitgliederLogik.bloecke("# Beitragsordnung\n## Teil\nSatz eins.\n- a\n- b\nSatz zwei.", ohneTitel: true), [
+            .ueberschrift("Teil", ebene: 2),
+            .absatz(["Satz eins."]),
+            .liste(["a", "b"]),
+            .absatz(["Satz zwei."]),
+        ])
         let teile = MitgliederLogik.inline("Der Verein heißt **TC Muckensturm**.")
         XCTAssertEqual(teile.map(\.text), ["Der Verein heißt ", "TC Muckensturm", "."])
         XCTAssertEqual(teile.map(\.fett), [false, true, false])
@@ -330,7 +354,13 @@ final class MitgliederdatenTests: XCTestCase {
     }
 
     func testZahlungZuruecknehmen() async {
-        _ = await d.zahlungZuruecknehmen(forderung: "f1", grund: "Versehentlich")
+        _ = await d.zahlungZuruecknehmen(forderung: "f1", zahlung: "z1", grund: "Versehentlich")
+        XCTAssertEqual(
+            a.letzte("zahlung_zuruecknehmen") as? [String: String],
+            ["p_forderung": "f1", "p_zahlung": "z1", "p_grund": "Versehentlich"]
+        )
+        // Ohne Kennung (aeltere Antwort) faellt p_zahlung weg.
+        _ = await d.zahlungZuruecknehmen(forderung: "f1", zahlung: nil, grund: "Versehentlich")
         XCTAssertEqual(a.letzte("zahlung_zuruecknehmen") as? [String: String], ["p_forderung": "f1", "p_grund": "Versehentlich"])
     }
 

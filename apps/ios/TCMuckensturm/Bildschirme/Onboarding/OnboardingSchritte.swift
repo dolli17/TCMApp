@@ -236,8 +236,12 @@ struct SchrittRechtliches: View {
             if dokumente.contains(where: { !(haken[$0.code] ?? !$0.offen) }) {
                 return .fehler(OnboardingLogik.alleZustimmen)
             }
-            let r = await k.daten.akzeptiereDokumente(dokumente.filter(\.offen).map(\.code))
-            return r.ok ? await k.weiter() : r
+            let r = await k.daten.akzeptiereDokumente(dokumente.filter(\.offen))
+            if r.ok { return await k.weiter() }
+            // Etwa eine neue Fassung seit dem Laden: Texte neu laden, Haken leeren.
+            haken = [:]
+            await k.neuLaden()
+            return r
         })
     }
 }

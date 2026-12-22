@@ -20,10 +20,9 @@ enum MitgliederLogik {
 
     /// "Pfand zurückzahlen · 50,00 €" oder "Schlüssel zurückfordern"
     static func hinweisText(_ h: PfandHinweis) -> String {
-        if h.art == "zurueckzahlen" {
-            return "Pfand zurückzahlen · \(Geld.formatCents(h.betragCent ?? 0))"
-        }
-        return "Schlüssel zurückfordern"
+        let text = Verwaltung.pfandHinweisText(art: h.art ?? "", schluessel: h.schluessel ?? false)
+        guard h.art == "zurueckzahlen", let cent = h.betragCent else { return text }
+        return "\(text) · \(Geld.formatCents(cent))"
     }
 
     /// "seit 20.12.2026"
@@ -63,17 +62,28 @@ enum MitgliederLogik {
 
     // MARK: - Schluessel
 
+    /// Fruehere Mitgliedschaften (nach mitgliedschaften[0]) mit offenem Hinweis.
+    static func fruehereMitHinweis(_ alle: [AkteMitgliedschaft], heute: String) -> [AkteMitgliedschaft] {
+        alle.dropFirst().filter { Verwaltung.schluesselStand($0, heute: heute).hinweis != nil }
+    }
+
+    /// "Schlüssel, Mitgliedschaft bis 31.12.2025"
+    static func fruehererSchluesselTitel(_ m: AkteMitgliedschaft) -> String {
+        guard let ende = m.ende else { return "Schlüssel, frühere Mitgliedschaft" }
+        return "Schlüssel, Mitgliedschaft bis \(KontoLogik.tagDatum(ende))"
+    }
+
     enum PfandFall: Equatable {
-        /// Das Pfand liegt noch beim Verein: keine neue Forderung, kein Schalter.
-        case liegtVor
+        /// Es entsteht kein neues Pfand (Verwaltung.schluesselStand: keinNeuesPfand, der Satz dazu); kein Schalter.
+        case keinNeues(String)
         /// Der Verein verlangt zurzeit kein Pfand: kein Schalter.
         case keinPfand
         /// Es entsteht eine Forderung, ausser der Schalter sagt "schon vor der App bezahlt".
         case fordern(cent: Int)
     }
 
-    static func pfandFall(pfandCent: Int, liegtVor: Bool) -> PfandFall {
-        if liegtVor { return .liegtVor }
+    static func pfandFall(pfandCent: Int, keinNeuesPfand: String?) -> PfandFall {
+        if let satz = keinNeuesPfand { return .keinNeues(satz) }
         if pfandCent <= 0 { return .keinPfand }
         return .fordern(cent: pfandCent)
     }
@@ -81,7 +91,7 @@ enum MitgliederLogik {
     /// Der Satz im Blatt "Schlüssel ausgeben".
     static func pfandSatz(_ fall: PfandFall, ohneForderung: Bool) -> String {
         switch fall {
-        case .liegtVor: "Das Pfand liegt noch beim Verein und gilt weiter. Es entsteht keine neue Forderung."
+        case let .keinNeues(satz): satz
         case .keinPfand: "Zurzeit verlangt der Verein kein Pfand."
         case let .fordern(cent):
             ohneForderung ? "Es entsteht keine Forderung." : "Der Verein fordert \(Geld.formatCents(cent)) Schlüsselpfand, fällig heute."
@@ -156,8 +166,9 @@ enum MitgliederLogik {
     /// Der Satz im Blatt "Beitragsgemeinschaft bilden", je nach Schalter "Schon ab diesem Jahr".
     static func gemeinschaftSatz(korrektur: Bool, jetzt: Date) -> String {
         if korrektur {
-            return "Die Beitragsart gilt für beide schon in diesem Jahr, der Beitrag dieses Jahres wird neu berechnet. "
-                + "Beide brauchen dafür schon eine Beitragsart."
+            return "Die Beitragsart gilt für beide schon in diesem Jahr. Beide brauchen dafür schon eine Beitragsart. "
+                + "Ein offener Beitrag wird neu berechnet. Ist er bezahlt, erlassen oder bei der Bank, bleibt er stehen, "
+                + "und du gleichst den Unterschied von Hand aus."
         }
         return "Der Beitrag wechselt für beide zum \(naechsterJahreswechsel(jetzt)). "
             + "Wer noch keine Beitragsart hat, bekommt sie ab dem Beginn der Mitgliedschaft."
@@ -385,29 +396,39 @@ enum MitgliederLogik {
     }
 
     /**
-     * Ein schmaler Markdown-Leser wie MarkdownText im Web (Rechtstext.tsx):
-     * Ueberschriften (#, ##), Aufzaehlungen (- ) und Absaetze. Fett (**…**)
-     * zeigt die Ansicht beim Setzen der Zeilen.
+     * Ein schmaler Markdown-Leser wie MarkdownText im Web (MarkdownText.tsx):
+     * Zeile fuer Zeile. Eine Ueberschrift (#, ##, ###) gilt nur fuer ihre
+     * Zeile, eine Aufzaehlung (- ) beginnt auch direkt unter einem Satz,
+     * Leerzeilen trennen Absaetze. `ohneTitel`: Die erste Ueberschrift mit #
+     * wiederholt den Titel des Blatts und entfaellt. Fett (**…**) zeigt die
+     * Ansicht beim Setzen der Zeilen.
      */
-    static func bloecke(_ md: String) -> [TextBlock] {
-        let normal = md.replacingOccurrences(of: "\r\n", with: "\n")
-        // Wie im Web: Bloecke trennt jede Folge von zwei oder mehr Zeilenumbruechen.
-        return normal.replacingOccurrences(of: #"\n{2,}"#, with: "\u{0}", options: .regularExpression)
-            .components(separatedBy: "\u{0}")
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .map { block -> TextBlock in
-                if let r = block.range(of: #"^#{1,6}\s"#, options: .regularExpression) {
-                    let ebene = block[r].filter { $0 == "#" }.count
-                    let text = block.replacingOccurrences(of: #"^#+\s*"#, with: "", options: .regularExpression)
-                    return .ueberschrift(text, ebene: ebene)
-                }
-                let zeilen = block.components(separatedBy: "\n")
-                if zeilen.allSatisfy({ $0.range(of: #"^[-*]\s"#, options: .regularExpression) != nil }) {
-                    return .liste(zeilen.map { $0.replacingOccurrences(of: #"^[-*]\s+"#, with: "", options: .regularExpression) })
-                }
-                return .absatz(zeilen)
+    static func bloecke(_ md: String, ohneTitel: Bool = false) -> [TextBlock] {
+        var liste: [TextBlock] = []
+        var leer = true
+        var anfang = true
+        for roh in md.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n") {
+            let zeile = roh.trimmingCharacters(in: .whitespaces)
+            let ueberschrift = zeile.range(of: #"^#{1,6}\s+"#, options: .regularExpression)
+            let punkt = zeile.range(of: #"^[-*]\s+"#, options: .regularExpression)
+            let folgt = !leer
+            leer = zeile.isEmpty
+            if leer { continue }
+            let ebene = ueberschrift.map { zeile[$0].filter { $0 == "#" }.count }
+            let titel = anfang && ebene == 1
+            anfang = false
+            if let ueberschrift, let ebene {
+                if !titel || !ohneTitel { liste.append(.ueberschrift(String(zeile[ueberschrift.upperBound...]), ebene: ebene)) }
+            } else if let punkt {
+                let text = String(zeile[punkt.upperBound...])
+                if folgt, case let .liste(z)? = liste.last { liste[liste.count - 1] = .liste(z + [text]) } else { liste.append(.liste([text])) }
+            } else if folgt, case let .absatz(z)? = liste.last {
+                liste[liste.count - 1] = .absatz(z + [zeile])
+            } else {
+                liste.append(.absatz([zeile]))
             }
+        }
+        return liste
     }
 
     /// "Text mit **fett**" -> Teile (Text, fett?); wie im Web nur `**…**` ohne Sternchen darin.
