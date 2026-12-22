@@ -45,6 +45,7 @@ export function BeitragsgemeinschaftBlatt({
 
   function bilden() {
     if (!partner || art === "") return;
+    setFehler(null);
     starte(async () => {
       const e = await beitragsgemeinschaftBilden({
         personId, mitgliedschaftId, partnerId: partner.id, beitragsartId: art, abDiesemJahr, hinweis,
@@ -62,7 +63,7 @@ export function BeitragsgemeinschaftBlatt({
         <label className="breit">
           <span>Partner</span>
           <input
-            list="gemeinschaft-personen" value={name} autoComplete="off" placeholder="Name suchen"
+            list="gemeinschaft-personen" value={name} disabled={laeuft} autoComplete="off" placeholder="Name suchen"
             onChange={(e) => setName(e.target.value)}
           />
           <datalist id="gemeinschaft-personen">
@@ -71,7 +72,7 @@ export function BeitragsgemeinschaftBlatt({
         </label>
         <label className="breit">
           <span>Beitragsart</span>
-          <select value={art} onChange={(e) => setArt(e.target.value)}>
+          <select value={art} disabled={laeuft} onChange={(e) => setArt(e.target.value)}>
             <option value="" disabled>Bitte wählen</option>
             {paarArten.map((b) => (
               <option key={b.id} value={b.id}>
@@ -81,12 +82,12 @@ export function BeitragsgemeinschaftBlatt({
           </select>
         </label>
         <label className="schalter">
-          <input type="checkbox" checked={abDiesemJahr} onChange={(e) => setAbDiesemJahr(e.target.checked)} />
+          <input type="checkbox" checked={abDiesemJahr} disabled={laeuft} onChange={(e) => setAbDiesemJahr(e.target.checked)} />
           <span>Schon ab diesem Jahr</span>
         </label>
         <label className="breit">
           <span>Hinweis (freiwillig)</span>
-          <input type="text" value={hinweis} maxLength={500} onChange={(e) => setHinweis(e.target.value)} />
+          <input type="text" value={hinweis} disabled={laeuft} maxLength={500} onChange={(e) => setHinweis(e.target.value)} />
         </label>
       </div>
       <p className="blatt-erklaerung">

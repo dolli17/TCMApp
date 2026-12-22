@@ -162,7 +162,7 @@ export default async function FinanzenSeite({
 
   let forderungen = forderungenRes.data ? forderungenUebersichtLesen(forderungenRes.data) : [];
   // Vom Mitglied aus geöffnet, aber älter als die geladenen: die Forderungen dieser Person dazu.
-  if (parameter.forderung && parameter.von && !ladefehler && !forderungen.some((f) => f.id === parameter.forderung)) {
+  if (mitForderungen && parameter.forderung && parameter.von && !ladefehler && !forderungen.some((f) => f.id === parameter.forderung)) {
     const { data } = await supabase.rpc("forderungen_uebersicht", { p_filter: { person_id: parameter.von, grenze: 5000 } });
     const bekannt = new Set(forderungen.map((f) => f.id));
     forderungen = [...forderungen, ...(data ? forderungenUebersichtLesen(data) : []).filter((f) => !bekannt.has(f.id))];

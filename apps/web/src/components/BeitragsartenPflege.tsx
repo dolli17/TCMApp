@@ -72,6 +72,8 @@ export function BeitragsartenPflege({
   const bearbeitet = arten.find((a) => a.id === form.id) ?? null;
 
   function oeffnen(a: BeitragsartZeile | null) {
+    // Die Antwort des vorigen Blatts schlösse sonst dieses.
+    if (laeuft) return;
     setForm(a ? { id: a.id, code: a.code, name: a.name, beschreibung: a.beschreibung ?? "" } : LEER);
     setPreisFuer(a?.id ?? null);
     setPreis("");
