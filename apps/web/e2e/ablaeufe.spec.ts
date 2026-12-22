@@ -255,6 +255,33 @@ test.describe("Platzbuchung", () => {
     await expect(fenster).toHaveCount(0);
   });
 
+  test("Die Dauer der gewählten Spielart entscheidet, ob die halbe Stunde noch passt", async ({ page }) => {
+    // Auf Platz 8 beginnt um 12 Uhr die feste fremde Buchung.
+    const admin = await alsKonto(NUTZER.admin);
+    const kurz = {
+      p_schluessel: "e2e_kurz", p_name: "Kurze Runde", p_sorte: "buchung" as const, p_dauer_minuten: 30,
+      p_min_spieler: 1, p_max_spieler: 2, p_mitspieler_pflicht: false, p_zaehlt_kontingent: true, p_position: 99,
+    };
+    const { error } = await admin.rpc("belegungsart_speichern", kurz);
+    expect(error).toBeNull();
+    try {
+      await anmelden(page, NUTZER.mitglied);
+      const f = await oeffneFreieStunde(page, tagIn(FREMDE_BUCHUNG.inTagen), FREMDE_BUCHUNG.platz, "11:00");
+      const halb = f.getByRole("radio", { name: "11:30" });
+      await expect(halb).toBeDisabled();
+      await f.getByRole("radio", { name: "Kurze Runde" }).check();
+      await expect(halb).toBeEnabled();
+      await halb.check();
+      await expect(f.locator(".fenster-kopf h2")).toContainText("11:30 – 12:00");
+      await f.getByRole("radio", { name: "Einzel" }).check();
+      await expect(halb).toBeDisabled();
+      await expect(f).toContainText("Diese Zeit ist nicht mehr frei");
+    } finally {
+      const { error } = await admin.rpc("belegungsart_speichern", { ...kurz, p_aktiv: false });
+      expect(error).toBeNull();
+    }
+  });
+
   test("im Fenster :30 wählen, Mitspieler tippen, buchen und wieder stornieren", async ({
     page,
   }) => {
@@ -669,8 +696,16 @@ test.describe("Meine Buchungen und Benachrichtigungen", () => {
     await expect(termin).toBeVisible();
     await expect(termin.getByRole("button", { name: "Austragen" })).toBeVisible();
 
-    // 4. Nach dem Lesen ist der Zaehler weg.
-    await page.reload();
+    // 4. Ein alter Link zum inzwischen eigenen Termin löst keinen Fehlalarm aus.
+    const mitglied = await alsKonto(NUTZER.mitglied);
+    const { data: termine, error } = await mitglied.rpc("meine_buchungen", {});
+    expect(error).toBeNull();
+    const id = termine?.find((t) => t.platz_name === platz && t.beginn.startsWith(tag))?.belegung_id;
+    expect(id).toBeTruthy();
+    await page.goto(`/plan/spiele?spiel=${id}`);
+    await expect(termin).toBeVisible();
+    await expect(page).toHaveURL(/\/plan\/spiele$/);
+    await expect(page.getByText("Dieses Spiel ist nicht mehr offen.")).toHaveCount(0);
     await expect(page.locator(".seitenkopf .glocke-zahl")).toHaveCount(0);
 
     // 5. Das Mitglied traegt sich aus. Das storniert die ganze Buchung, und

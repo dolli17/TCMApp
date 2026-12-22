@@ -154,7 +154,8 @@ export function Belegungsplan(props: Props) {
   const [laeuft, starte] = useTransition();
   // Die gewaehlte freie Zeit (iOS-Stil, TCM-40): erst waehlen, dann unten in
   // der Buchen-Leiste buchen - wie PlaetzeBildschirm.swift.
-  const [auswahl, setAuswahl] = useState<{ courtId: string; minute: number } | null>(null);
+  const [wahl, setAuswahl] = useState<{ tag: string; courtId: string; minute: number } | null>(null);
+  const auswahl = wahl?.tag === props.datum ? wahl : null;
   const [nurFrei, setNurFrei] = useState(false);
   const buchenKnopf = useRef<HTMLButtonElement>(null);
   // Nach einer erfolgreichen Aktion: Fokus auf den Block statt auf body.
@@ -220,26 +221,17 @@ export function Belegungsplan(props: Props) {
    * Kann auf diesem Platz um genau diese Minute eine Buchung beginnen? Die
    * Regel steht in @tcm/core und gilt in der App und auf der Startseite gleich.
    */
-  function startMoeglich(courtId: string, minute: number): boolean {
+  function startMoeglich(courtId: string, minute: number, dauer = props.dauerMinuten): boolean {
     return canStartAt({
       day: props.datum,
       courtId,
       minute,
-      durationMinutes: props.dauerMinuten,
+      durationMinutes: dauer,
       closingMinutes: schlussMin,
       occupied: props.belegungen,
       leadDays: props.vorlaufTage,
       now: jetzt,
     });
-  }
-
-  /** Die :00- und :30-Startzeiten, die in diesem Anzeigeblock noch frei sind. */
-  function startzeitenIn(courtId: string, stunde: number): number[] {
-    const out: number[] = [];
-    for (let m = stunde; m < stunde + props.anzeigeMinuten; m += props.rasterMinuten) {
-      if (startMoeglich(courtId, m)) out.push(m);
-    }
-    return out;
   }
 
   const blockVon = (minute: number) =>
@@ -423,7 +415,7 @@ export function Belegungsplan(props: Props) {
       setAuswahl(null);
       return;
     }
-    setAuswahl({ courtId, minute });
+    setAuswahl({ tag: props.datum, courtId, minute });
     // Board Plätze: am Rechner steht das Blatt rechts neben dem Plan und
     // öffnet sich mit der Wahl; die Leiste unten gibt es nur am Telefon.
     if (window.matchMedia("(min-width: 1024px)").matches) {
@@ -918,11 +910,7 @@ export function Belegungsplan(props: Props) {
           jetzt={jetzt}
           oeffnungMinuten={oeffnungMin}
           schlussMinuten={schlussMin}
-          startzeiten={
-            fenster.modus === "buchen"
-              ? startzeitenIn(fenster.courtId, fenster.stunde)
-              : []
-          }
+          startMoeglich={startMoeglich}
           rasterMinuten={props.rasterMinuten}
           anzeigeMinuten={props.anzeigeMinuten}
           vorlaufTage={props.vorlaufTage}

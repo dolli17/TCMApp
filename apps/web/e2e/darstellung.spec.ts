@@ -164,6 +164,19 @@ test.describe("Layout", () => {
       await expect(page.getByRole("button", { name: "Nur freie Zeiten" })).toHaveAttribute("aria-pressed", "false");
     });
 
+    test("Der Tageswechsel verwirft die Auswahl ohne Warnung über einen belegten Platz", async ({ page }) => {
+      await anmelden(page);
+      await page.goto(`/plan?tag=${tagIn(2)}`);
+      await freieStunde(page, "Platz 8", "12:00").click();
+      const leiste = page.getByRole("region", { name: "Auswahl" });
+      await expect(leiste).toContainText("Platz 8 · 12:00");
+      // Morgen hat Platz 8 um 12 Uhr die feste fremde Buchung.
+      await page.locator(`.datums-kacheln a[href="/plan?tag=${morgen()}"]`).click();
+      await expect(page.locator(".datums-kacheln [aria-current=date]")).toHaveAttribute("href", `/plan?tag=${morgen()}`);
+      await expect(leiste).toHaveCount(0);
+      await expect(page.getByText("Diese Zeit ist nicht mehr verfügbar.", { exact: false })).toHaveCount(0);
+    });
+
     test("die Buchungsleiste lässt die gewählte freie Zeit sichtbar", async ({ page }) => {
       await anmelden(page);
       await page.goto(`/plan?tag=${morgen()}`);
@@ -810,7 +823,7 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       // Nur die Aktion im Korb trägt die kräftige Vereinsfarbe.
       const monatKarte = page.locator(".monat-karte");
       await expect(monatKarte).toBeVisible();
-      await expect(monatKarte).not.toHaveCSS("background-color", "rgb(20, 102, 168)");
+      await expect(monatKarte).toHaveCSS("background-color", "rgb(232, 241, 248)");
       await expect(page.locator(".korb-karte .knopf.haupt")).toBeVisible();
     });
 

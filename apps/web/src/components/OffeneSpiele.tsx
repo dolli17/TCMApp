@@ -41,9 +41,11 @@ export function OffeneSpiele({
   jetzt,
   ich = null,
   wunsch,
+  eigenerTermin,
 }: {
   spiele: OffenesSpiel[];
   wunsch?: string | undefined;
+  eigenerTermin: boolean;
   /** Zeitpunkt der Seite als ISO-Zeitstempel - ab Spielbeginn nimmt buchung_mitspielen niemanden mehr. */
   jetzt: string;
   /** Der eigene volle Name - in den Avataren steht dafür „Du“. */
@@ -55,13 +57,17 @@ export function OffeneSpiele({
   const ziel = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (!wunsch) return;
+    const adresse = new URL(window.location.href);
+    if (adresse.searchParams.get("spiel") !== wunsch) return;
+    adresse.searchParams.delete("spiel");
+    window.history.replaceState(null, "", adresse.pathname + adresse.search + adresse.hash);
     if (ziel.current) {
       ziel.current.focus({ preventScroll: true });
       ziel.current.scrollIntoView({ block: "center" });
-    } else {
+    } else if (!eigenerTermin) {
       setMeldung({ ok: false, text: "Dieses Spiel ist nicht mehr offen." });
     }
-  }, [wunsch]);
+  }, [wunsch, eigenerTermin]);
 
   function beitreten(id: string) {
     starte(async () => {

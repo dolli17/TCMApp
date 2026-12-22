@@ -104,7 +104,13 @@ export default async function SpieleSeite({ searchParams }: { searchParams: Prom
         {offenRes.error ? (
           <Fehlerzustand kompakt titel="Die offenen Spiele konnten nicht geladen werden." text={translateDbError(offenRes.error)} />
         ) : (
-          <OffeneSpiele wunsch={spiel} spiele={offenRes.data ?? []} jetzt={jetzt} ich={ichName} />
+          <OffeneSpiele
+            wunsch={spiel}
+            eigenerTermin={meineRes.data?.some((t) => t.belegung_id === spiel) ?? false}
+            spiele={offenRes.data ?? []}
+            jetzt={jetzt}
+            ich={ichName}
+          />
         )}
       </section>
       </div>
