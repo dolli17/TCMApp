@@ -1,11 +1,11 @@
 /**
- * Eine Veranstaltung als Karte in der Liste (EventKarte.tsx) und die kleinen Marken dazu
+ * Eine Veranstaltung als Zeile in der Liste und die kleinen Bausteine dazu
  */
 
 import SwiftUI
 
 /**
- * Eine Veranstaltung als Listenzeile (statt EventKarte.tsx): links das Datum
+ * Eine Veranstaltung als Listenzeile: links das Datum
  * wie das Kalender-Symbol, daneben Titel, Zeit und Ort, darunter Plaetze oder
  * Frist. Rechts der eigene Stand - gelb heisst "deins" - oder bei
  * Arbeitsdiensten die Stunden, die es gibt.

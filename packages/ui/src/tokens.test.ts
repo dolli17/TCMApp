@@ -5,12 +5,10 @@ import { describe, expect, it } from "vitest";
 import {
   abstand,
   alsCssName,
-  avatarFarbe,
   avatarTon,
   avatarToene,
   farben,
   groesse,
-  paletteFuer,
   radius,
   schatten,
   schattenRn,
@@ -57,13 +55,6 @@ describe("tokens.css stimmt mit tokens.ts überein", () => {
 
   it("dunkles Theme deckt sich", () => {
     const ausCss = werteAus(':root[data-theme="dunkel"]');
-    for (const [name, wert] of Object.entries(farben.dunkel)) {
-      expect(ausCss[alsCssName(name)], `Token ${name}`).toBe(wert);
-    }
-  });
-
-  it("die Klasse .immer-dunkel traegt das dunkle Theme", () => {
-    const ausCss = werteAus(".immer-dunkel");
     for (const [name, wert] of Object.entries(farben.dunkel)) {
       expect(ausCss[alsCssName(name)], `Token ${name}`).toBe(wert);
     }
@@ -206,16 +197,8 @@ describe("avatarTon", () => {
   it("liefert fest je Kennung einen der vier Töne", () => {
     const id = "3f2b9c1e-0000-4000-8000-000000000001";
     expect(avatarTon(id)).toBe(avatarTon(id));
-    expect(avatarToene).toContain(avatarFarbe(id));
     const toene = new Set(Array.from({ length: 40 }, (_, i) => avatarTon(`mitglied-${i}`)));
     expect([...toene].sort()).toEqual([0, 1, 2, 3]);
-  });
-});
-
-describe("paletteFuer", () => {
-  it("liefert die passende Palette", () => {
-    expect(paletteFuer("hell").bg).toBe("#FFFFFF");
-    expect(paletteFuer("dunkel").bg).toBe("#07111D");
   });
 });
 

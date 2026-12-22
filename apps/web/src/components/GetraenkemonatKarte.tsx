@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatCents, type Database } from "@tcm/core";
 import { FensterKnopf } from "@/components/FensterKnopf";
@@ -47,28 +46,11 @@ function naechsterSchritt(m: MonatZeile) {
  * Forderungen je Monat. Ein Klick auf einen Monat mit offenen Forderungen
  * öffnet das Blatt mit dem Weg zum Einzug.
  */
-export function GetraenkemonatKarte({
-  monate,
-  vorgewaehlt,
-}: {
-  monate: MonatZeile[];
-  /** „2026-09“: das Blatt dieses Monats steht gleich offen */
-  vorgewaehlt?: string;
-}) {
-  const router = useRouter();
+export function GetraenkemonatKarte({ monate }: { monate: MonatZeile[] }) {
   const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
   const jetzt = monatsZahl(heute);
 
-  const [gewaehlt, setGewaehlt] = useState<MonatZeile | null>(() => {
-    const m = monate.find((z) => z.monat.slice(0, 7) === vorgewaehlt);
-    return m && naechsterSchritt(m) ? m : null;
-  });
-
-  function schliessen() {
-    setGewaehlt(null);
-    // Sonst öffnet ein Neuladen das Blatt wieder
-    if (vorgewaehlt) router.replace("/admin/getraenke", { scroll: false });
-  }
+  const [gewaehlt, setGewaehlt] = useState<MonatZeile | null>(null);
 
   return (
     <section className="liste-abschnitt" id="getraenkemonate" aria-labelledby="h-getraenkemonate">
@@ -121,7 +103,7 @@ export function GetraenkemonatKarte({
             titel={monatsName(gewaehlt)}
             unterzeile={monatStand(gewaehlt, jetzt).text}
             offen
-            onSchliessen={schliessen}
+            onSchliessen={() => setGewaehlt(null)}
           >
             <dl className="angaben gruppe">
               <div><dt>Entnahmen</dt><dd className="tnum">{gewaehlt.entnahmen}</dd></div>

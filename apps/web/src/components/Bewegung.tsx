@@ -22,17 +22,10 @@ import { usePathname, useSearchParams } from "next/navigation";
  */
 
 const EASE = "cubic-bezier(.2, .8, .2, 1)";
-const REITER = ".reiter, .segtoggle, .verlauf-reiter, .serien-reiter, .va-arten, .einstellungen-nav, .profil-nav";
+const REITER = ".segtoggle, .verlauf-reiter, .serien-reiter, .va-arten, .einstellungen-nav, .profil-nav";
 
 function wenigBewegung() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
-// --- Ladebalken: Start von außen, etwa nach router.push -------------------
-const starter = new Set<() => void>();
-/** Lässt den Ladebalken loslaufen, wenn eine Seite per Code gewechselt wird. */
-export function ladebalkenStarten() {
-  starter.forEach((s) => s());
 }
 
 function zielIstAndereSeite(a: HTMLAnchorElement, e: MouseEvent): boolean {
@@ -67,9 +60,8 @@ function Ladebalken() {
       const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (a && zielIstAndereSeite(a, e)) starten();
     };
-    starter.add(starten);
     document.addEventListener("click", klick, true);
-    return () => { starter.delete(starten); document.removeEventListener("click", klick, true); };
+    return () => document.removeEventListener("click", klick, true);
   }, []);
 
   // Die neue Seite ist da: Balken füllen und ausblenden.

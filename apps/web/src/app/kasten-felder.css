@@ -81,16 +81,15 @@ body .kasten-felder .formraster > .feld > label:has([aria-invalid="true"]) { bor
 /* Datum und Uhrzeit (Kapsel) und Feldpaare stehen links im Kasten */
 body .kasten-felder .formraster > label > .kapsel-feld,
 body .kasten-felder .formraster > .feld > label > .kapsel-feld { justify-self: start; align-self: flex-start; margin: 2px 0 0; }
-body .kasten-felder .formraster > label > .feldpaar { margin: 0; }
-/* Zwei Kästen nebeneinander (PLZ | Ort, Von | Bis) */
-body .kasten-felder .formraster > :is(.plz-ort, .feldreihe) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
-body .kasten-felder .formraster > :is(.plz-ort, .feldreihe) > label {
+/* Zwei Kästen nebeneinander (PLZ | Ort) */
+body .kasten-felder .formraster > .plz-ort { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+body .kasten-felder .formraster > .plz-ort > label {
   display: flex; flex-direction: column; gap: 2px; min-height: 58px; padding: 8px 14px;
   border: 1px solid var(--rahmen); border-radius: 14px; background: var(--surf);
 }
-body .kasten-felder .formraster > :is(.plz-ort, .feldreihe) > label:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
-body .kasten-felder .formraster > :is(.plz-ort, .feldreihe) > label > span:first-child { font-size: 12px; color: var(--muted); }
-body .kasten-felder .formraster > :is(.plz-ort, .feldreihe) > label > :is(input, select) {
+body .kasten-felder .formraster > .plz-ort > label:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+body .kasten-felder .formraster > .plz-ort > label > span:first-child { font-size: 12px; color: var(--muted); }
+body .kasten-felder .formraster > .plz-ort > label > :is(input, select) {
   width: 100%; min-height: 24px; padding: 0; border: 0; background: transparent; box-shadow: none; outline: none; font-size: 15px; color: var(--ink);
 }
 
@@ -300,7 +299,7 @@ body .auth-karte .anmelde-zeile input { min-height: 24px; padding: 0; font-size:
 /* Protokoll: Anzeigen bleibt in der Zeile, solange Platz ist */
 body .protokoll-filter .filter-knoepfe { margin-left: 0; }
 /* Die Zeilenansicht gibt dem Wert eine Breite als flex-basis; in der Spalte wäre das die Höhe. */
-body .kasten-felder .formraster.formraster label > :is(input, select, textarea, .kapsel-feld, .feldpaar) { flex: 0 0 auto; }
+body .kasten-felder .formraster.formraster label > :is(input, select, textarea, .kapsel-feld) { flex: 0 0 auto; }
 body .kasten-felder .formraster > :is(.schalter, .schalter-zeile) > span { flex: 1 1 auto; align-self: center; margin: 0; padding: 0; line-height: 1.35; }
 body .kasten-felder .formraster > :is(.schalter, .schalter-zeile) > input { flex: none; margin: 0; }
 .einstellungen-karte .arten-tabelle tbody th .arten-name { display: block; }

@@ -56,7 +56,6 @@ public enum Tokens {
         public let navAktiv: Color
         public let navAktivInk: Color
         public let segAktiv: Color
-        public let segAktivRand: Color
         public let gruppenGrund: Color
 
         public static let hell = Palette(
@@ -93,7 +92,6 @@ public enum Tokens {
             navAktiv: Color(rgba: 0xE8F1F8FF),
             navAktivInk: Color(rgba: 0x1466A8FF),
             segAktiv: Color(rgba: 0xFFFFFFFF),
-            segAktivRand: Color(rgba: 0x44566BFF),
             gruppenGrund: Color(rgba: 0xF1F4F8FF)
         )
 
@@ -131,7 +129,6 @@ public enum Tokens {
             navAktiv: Color(rgba: 0x3A9BE02E),
             navAktivInk: Color(rgba: 0x8CC6F0FF),
             segAktiv: Color(rgba: 0x1E3249FF),
-            segAktivRand: Color(rgba: 0xB3C2D2FF),
             gruppenGrund: Color(rgba: 0x07111DFF)
         )
 
@@ -171,7 +168,6 @@ public enum Tokens {
             navAktiv: Color(hell: 0xE8F1F8FF, dunkel: 0x3A9BE02E),
             navAktivInk: Color(hell: 0x1466A8FF, dunkel: 0x8CC6F0FF),
             segAktiv: Color(hell: 0xFFFFFFFF, dunkel: 0x1E3249FF),
-            segAktivRand: Color(hell: 0x44566BFF, dunkel: 0xB3C2D2FF),
             gruppenGrund: Color(hell: 0xF1F4F8FF, dunkel: 0x07111DFF)
         )
 

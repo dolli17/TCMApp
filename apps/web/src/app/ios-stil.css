@@ -36,8 +36,6 @@ input, select, textarea { font-family: var(--font-system); }
 .unterzeile { font-size: var(--font-size-rolle-nebentext); color: var(--muted); }
 
 /* Abschnittskopf (.footnote, muted, normale Schreibung) über einer Gruppe (TCM-57). */
-.sectionlabel { margin: var(--space-gruppe) 0 6px; padding: 0 var(--space-gruppen-rand); }
-.sectionlabel h2,
 .gruppenkopf h2,
 .gruppen-kopf {
   font-family: var(--font-system);
@@ -91,9 +89,6 @@ input, select, textarea { font-family: var(--font-system); }
 .gruppen-zeile .wert {
   flex: 0 1 auto; min-width: 0; text-align: right;
   font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: 400; color: var(--muted);
-}
-.einstellungen-liste .gruppen-zeile {
-  font-family: var(--font-system); font-size: var(--font-size-rolle-zeile); font-weight: var(--font-weight-rolle-zeile);
 }
 .listenzeile .hinweis-rechts.leise { color: var(--muted); }
 
@@ -186,20 +181,11 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
   display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center; gap: 8px; padding: 4px 0 16px;
 }
-.blatt-kopf .blatt-kopf-titel { text-align: center; min-width: 0; }
 .blatt .fenster-kopf.blatt-kopf h2 {
   font-family: var(--font-system); font-size: var(--font-size-rolle-wichtige-zeile);
   font-weight: var(--font-weight-rolle-wichtige-zeile); letter-spacing: normal; line-height: 1.3;
   margin: 0;
 }
-.blatt-kopf .blatt-kopf-titel p { margin: 2px 0 0; font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
-.blatt-abbrechen {
-  appearance: none; justify-self: start; min-height: 44px; padding: 0 4px;
-  border: 0; background: transparent; cursor: pointer;
-  font: inherit; font-size: var(--font-size-rolle-zeile); color: var(--blue-ink);
-}
-.blatt-abbrechen:hover { text-decoration: underline; }
-.blatt-abbrechen:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; border-radius: 8px; }
 /* Der Haupt-Knopf unten über die ganze Breite, er sagt, was passiert. */
 .blatt .fenster-fuss { border-top: 0; }
 .blatt .fenster-fuss > .knopf.haupt { flex: 1 1 100%; min-height: 48px; }
@@ -280,7 +266,6 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
 @media (max-width: 767px) {
   .toast-ort { bottom: calc(57px + 14px + env(safe-area-inset-bottom)); }
   body:has(.eintragen-leiste) .toast-ort { bottom: calc(57px + 14px + 68px + 10px + env(safe-area-inset-bottom)); }
-  body:has(.schwebeleiste) .einstellungs-fuss { bottom: calc(57px + 12px + env(safe-area-inset-bottom)); }
 }
 
 /* --- 2 Navigation am Schreibtisch: Seitenleiste wie in iPadOS --------------- */
@@ -296,17 +281,8 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
   .seitenleiste .menue a:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
   .seitenleiste .menue a[aria-current="page"] { background: var(--blue); color: var(--on-brand); }
   .seitenleiste .menue a[aria-current="page"] svg { color: var(--on-brand); }
-  .seitenleiste .menue-abschnitt {
-    font-family: var(--font-system); font-size: var(--font-size-rolle-abschnittskopf);
-    font-weight: 600; letter-spacing: .02em;
-  }
-  .nutzerkarte { background: var(--surf); border-radius: var(--radius-gruppe); }
   .inhalt { padding-bottom: 48px; }
 }
-
-/* Listen stehen am Schreibtisch mittig und höchstens 720 breit. Breite
-   Inhalte (Tabellen, Raster) nehmen die Klasse nicht. */
-.listenbreite { max-width: 720px; margin-left: auto; margin-right: auto; }
 
 /* ===========================================================================
    Start und Plätze im iOS-Stil (TCM-40)
@@ -317,11 +293,6 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
    =========================================================================== */
 
 /* --- Gemeinsam: Kopf einer Gruppe mit Verweis rechts, Zweit-Knopf --------- */
-.gruppen-kopf-zeile {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-  margin: 0 0 6px; padding: 0 var(--space-gruppen-rand);
-}
-.gruppen-kopf-zeile .gruppen-kopf { margin: 0; }
 .gruppen-kopf .kopf-zusatz { text-transform: none; }
 .kopf-verweis {
   flex: 0 0 auto; font-size: var(--font-size-rolle-abschnittskopf); color: var(--blue-ink);
@@ -351,15 +322,6 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
 .home-kopf .unterzeile { margin: 2px 0 0; }
 .home .gruppen-abschnitt { margin-top: var(--space-gruppe); }
 .home-spalte > .gruppen-abschnitt:first-child { margin-top: var(--space-gruppe); }
-
-/* Heute: die Zeit groß (.largeTitle), darunter Platz und Mitspieler */
-.heute-zeile .zeit {
-  font-size: var(--font-size-rolle-grosse-zahl); font-weight: var(--font-weight-rolle-grosse-zahl);
-  line-height: 1.1; color: var(--ink);
-}
-.heute-zeile .zeit small { font-size: 20px; font-weight: 400; color: var(--muted); }
-.heute-zeile .ort { color: var(--ink-2); }
-.heute-zeile.ohne b { font-weight: var(--font-weight-rolle-wichtige-zeile); }
 
 /* Die zwei Knöpfe: gleich breit, Pille */
 .home-aktionen { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: var(--space-gruppe); }
@@ -394,14 +356,6 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
 }
 .offen-zeile .knopf { flex: 0 0 auto; border-radius: 99px; }
 
-/* Demnächst im Verein: Zeile mit Kalender-Kachel */
-.event-streifen { background: transparent; border: 0; margin-top: 0; border-radius: 0; font-size: var(--font-size-rolle-zeile); }
-.event-streifen:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
-.event-streifen .icon-kachel svg { width: 15px; height: 15px; }
-.gruppe > .event-streifen { --trenn-einzug: 57px; }
-.event-streifen .icon-kachel svg { color: #fff; }
-.event-streifen .titel small { color: var(--muted); font-size: var(--font-size-rolle-nebentext); }
-
 /* Am Schreibtisch: nicht nur die halbe Breite, sondern zwei Spalten. */
 @media (min-width: 1100px) {
   .home { max-width: 1120px; }
@@ -412,7 +366,6 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
 .plaetze-kopf { display: block; margin-bottom: 0; }
 .plaetze-kopf .pagetitle { margin: 0; }
 .plaetze-kopf .unterzeile { margin: 2px 0 0; }
-.plaetze-kopf .plan-hinweis { margin-top: 2px; font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted); }
 .plaetze-kopf + .plan-segmente { margin: 12px 0 12px; }
 
 /* Datumsleiste wie die Kalender-App: Wochentag klein, Zahl im Kreis 38.
@@ -521,7 +474,6 @@ button.beleg:hover, button.beleg:focus-visible { outline: 2px solid var(--blue);
   .beleg { left: 3px; right: 3px; border-radius: var(--radius-block, 5px); padding: 4px 8px 4px 9px; }
 }
 
-
 /* Jetzt-Linie: rot 1,5 mit Punkt am Anfang */
 /* Über der stehenden Zeitspalte (z-index 6), sonst verdeckt sie die Uhrzeit. */
 .jetzt-linie { height: 1.5px; left: var(--zeitspalte); z-index: 7; }
@@ -567,16 +519,6 @@ body:has(.buchen-leiste) .toast-ort { bottom: calc(57px + 14px + 80px + env(safe
   }
   body:has(.buchen-leiste) .inhalt { padding-bottom: 120px; }
   body:has(.buchen-leiste) .toast-ort { bottom: 112px; }
-}
-
-/* --- Buchungsblatt: Abbrechen oben links, Zeit und Ort in der Mitte -------- */
-.blatt-kopf .blatt-titel { justify-content: center; gap: 4px 8px; }
-/* Die Unterzeile (Platz · Tag) ist lang: feste Seitenspalten, damit sie
-   „Abbrechen“ nicht überdeckt, sondern umbricht. */
-.blatt .fenster-kopf.buchungs-kopf { grid-template-columns: 92px minmax(0, 1fr) 92px; }
-.buchungs-kopf .blatt-wo { text-wrap: balance; }
-.blatt .fenster-kopf.blatt-kopf .blatt-wo {
-  margin: 2px 0 0; font-size: var(--font-size-rolle-nebentext-klein); color: var(--muted);
 }
 
 /* --- Meine & offene Spiele: Gruppen statt Karten -------------------------- */

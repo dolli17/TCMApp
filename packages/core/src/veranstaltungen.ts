@@ -182,20 +182,6 @@ export function stundenText(h: number): string {
   return String(Math.round(h * 100) / 100).replace(".", ",");
 }
 
-/** Die Unterzeile in der Liste: "Sa 9–13 Uhr · Anlage · 18,00 € p. P. · Anmeldung bis 30.10." */
-export function eventListenText(
-  e: EventInfo & { ort: string | null },
-): string {
-  const teile: string[] = [eventZeitText(e.beginn, e.ende)];
-  if (e.ort) teile.push(e.ort);
-  if (e.gebuehr_cent) teile.push(`${formatCents(e.gebuehr_cent)} p. P.`);
-  if (e.art === "arbeitseinsatz" && e.stunden) teile.push(`${stundenText(e.stunden)} Std. je Teilnahme`);
-  if (e.mit_anmeldung && e.anmeldeschluss) {
-    teile.push(`Anmeldung bis ${eventTagKurz(e.anmeldeschluss)}`);
-  }
-  return teile.join(" · ");
-}
-
 // ---------------------------------------------------------------------------
 // Staende im Detail
 // ---------------------------------------------------------------------------

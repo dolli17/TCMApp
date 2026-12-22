@@ -81,10 +81,6 @@ export const farben = {
     navAktivInk: "#1466A8",
     // Aktives Segment eines Segment-Schalters: hell surf (mit Schatten), dunkel surf3
     segAktiv: "#FFFFFF",
-    // Rand des aktiven Segments. Die Fläche allein hob sich kaum ab - dunkel
-    // surf3 auf surf2 1,2:1, hell Weiss auf surf2 1,1:1 -, bei Ja/Nein war
-    // nicht zu sagen, was gewählt ist (U71). Der Rand hält 6,7:1 auf surf2.
-    segAktivRand: "#44566B",
     // Grund hinter den Gruppen im iOS-Stil (docs/design/ios-stil.md,
     // Abschnitt 1): surf3 zu 50 % über bg, damit die weissen Gruppen (surf)
     // sich abheben. Ein Test rechnet die Mischung nach.
@@ -132,8 +128,6 @@ export const farben = {
     navAktiv: "rgba(58,155,224,.18)",
     navAktivInk: "#8CC6F0",
     segAktiv: "#1E3249",
-    // 8,5:1 auf surf2
-    segAktivRand: "#B3C2D2",
     // Im Dunkeln liegen die Gruppen (surf) direkt auf bg.
     gruppenGrund: "#07111D",
   },
@@ -143,7 +137,7 @@ export const farben = {
  * Die vier Blautoene der Avatare, in beiden Themes gleich (wie brand). Ton 0
  * ist brand selbst, die anderen sind brand mit Schwarz bzw. Graublau gemischt.
  * Schrift darauf ist onBrand. Web liest sie als --avatar-0 bis --avatar-3,
- * die App ueber avatarFarbe().
+ * die Apps aus Tokens.swift/Tokens.kt (avatarToene).
  */
 export const avatarToene = ["#1466A8", "#105083", "#2370AC", "#2C618F"] as const;
 
@@ -152,10 +146,6 @@ export function avatarTon(id: string): number {
   let h = 0;
   for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return h % avatarToene.length;
-}
-
-export function avatarFarbe(id: string): string {
-  return avatarToene[avatarTon(id)]!;
 }
 
 /**
@@ -347,15 +337,9 @@ export const groesse = {
   zeile: 44,
 } as const;
 
-export type ThemeName = "hell" | "dunkel";
 // Bewusst nicht (typeof farben)["hell"]: das "as const" macht daraus
 // Literaltypen, und dann passt die dunkle Palette nicht mehr in denselben Typ.
 export type Farbname = keyof (typeof farben)["hell"];
-export type Farbpalette = Record<Farbname, string>;
-
-export function paletteFuer(theme: ThemeName): Farbpalette {
-  return farben[theme];
-}
 
 /** Umrechnung Token-Name -> CSS-Variable: blueInk wird zu --blue-ink. */
 export function alsCssName(schluessel: string): string {

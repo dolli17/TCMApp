@@ -210,24 +210,14 @@ body .auth .formraster > label:has(> textarea) > span:first-child { color: var(-
 .auth.mit-vorspann .buehne { align-items: stretch; text-align: left; padding-top: 12px; gap: 14px; }
 .auth.mit-vorspann .buehne h1 { font-size: var(--font-size-rolle-grosser-titel); text-align: left; }
 .auth.mit-vorspann .buehne > p { text-align: left; }
-.auth .onboarding-vorspann { margin: 0; display: flex; flex-direction: column; gap: 14px; }
 /* Leiste: Titel in der Mitte, Abmelden rechts */
-.auth .onboarding-kopf {
-  display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; min-height: 44px; margin: 0;
-}
 .auth .onboarding-leiste-titel {
   grid-column: 2; font-size: var(--font-size-rolle-wichtige-zeile); font-weight: 600; color: var(--ink); white-space: nowrap;
-}
-.auth .onboarding-kopf > :last-child { grid-column: 3; justify-self: end; }
-.auth .onboarding-kopf .knopf {
-  min-height: 44px; padding: 0 8px; background: transparent; color: var(--ink-2);
-  font-size: var(--font-size-rolle-wichtige-zeile); font-weight: 400;
 }
 .auth .onboarding-schritte li > :is(a, span)::before { background: var(--line-2); }
 .auth .onboarding-schritte li:is(.erledigt, .aktuell) > :is(a, span)::before { background: var(--blue); }
 
 .auth .onboarding-knoepfe { display: flex; flex-direction: column; gap: 4px; margin: 0; }
-.onboarding-textknoepfe { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 
 /* Einstellungen: die Wahlkarten als Gruppe mit Zeilen */
 .auth .wahlkarten { gap: 0; margin: 0; padding: 0; border: 0; }
