@@ -259,6 +259,7 @@ struct GetraenkeAnsicht: View {
     private func eintragen() async {
         let vorher = Set((inhalt?.buchungen ?? []).map(\.id))
         let gewaehlt = Getraenke.basketSummary(zustand.karte, zustand.korb).lines
+        guard !laeuft, !gewaehlt.isEmpty else { return }
         laeuft = true
         var ergebnisse: [EintragErgebnis] = []
         var neue: [String] = []

@@ -46,6 +46,11 @@ class GetraenkeModellTest : ServerTest() {
             server.ohneNetz = true
             modell.eintragen()
             warteBis("fehlende Bestätigung") { modell.stand.fehler != null }
+            // Zweiter Tipp auf die gerade ausblendende Leiste.
+            val hinweis = modell.stand.meldung
+            modell.eintragen()
+            warteBis("Ende des Eintragens") { !modell.stand.laeuft }
+            assertEquals(hinweis, modell.stand.meldung)
             laufend
         } finally {
             freigabe.countDown()

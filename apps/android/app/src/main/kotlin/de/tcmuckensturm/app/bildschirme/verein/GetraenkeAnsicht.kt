@@ -213,6 +213,7 @@ class GetraenkeModell(private val daten: Vereinsdaten, private val zustand: Vere
         if (stand.laeuft) return
         val vorher = stand.inhalt?.buchungen.orEmpty().map { it.id }.toSet()
         val gewaehlt = Getraenke.basketSummary(zustand.karte, zustand.korb).lines
+        if (gewaehlt.isEmpty()) return
         stand = stand.copy(laeuft = true)
         viewModelScope.launch {
             val ergebnisse = mutableListOf<EintragErgebnis>()
@@ -487,7 +488,9 @@ fun GetraenkeSeite(
                 label = "Auswahl",
             ) { auswahl ->
                 if (auswahl != null) {
-                    Korbleiste(auswahl.count, auswahl.lines.size, auswahl.totalCents, stand.laeuft, aktionen.eintragen)
+                    // Beim Ausblenden bleibt die alte Summe sichtbar, die Aktion endet sofort.
+                    val eintragen = aktionen.eintragen.takeIf { summe.count > 0 }
+                    Korbleiste(auswahl.count, auswahl.lines.size, auswahl.totalCents, stand.laeuft, eintragen)
                 }
             }
         }
@@ -742,7 +745,7 @@ private fun Entnahme(
 
 /** Die eine Hauptaktion des Screens als blaue Leiste: Anzahl, "Jetzt eintragen", Summe, Pfeil. */
 @Composable
-private fun Korbleiste(stueck: Int, sorten: Int, betrag: Int, laeuft: Boolean, eintragen: () -> Unit) {
+private fun Korbleiste(stueck: Int, sorten: Int, betrag: Int, laeuft: Boolean, eintragen: (() -> Unit)?) {
     val f = TcmTheme.farben
     val schrift = Entwurf.headline.copy(fontFeatureSettings = "tnum")
     Row(
@@ -752,10 +755,12 @@ private fun Korbleiste(stueck: Int, sorten: Int, betrag: Int, laeuft: Boolean, e
             .shadow(12.dp, CircleShape, ambientColor = f.blue.copy(alpha = 0.3f), spotColor = f.blue.copy(alpha = 0.3f))
             .clip(CircleShape)
             .background(f.blue)
-            .clickable(enabled = !laeuft, role = Role.Button, onClick = eintragen)
+            .then(if (eintragen == null) Modifier else Modifier.clickable(enabled = !laeuft, role = Role.Button, onClick = eintragen))
             .clearAndSetSemantics {
-                val stand = if (laeuft) "Wird eingetragen …" else "Noch nicht eingetragen. Jetzt eintragen"
-                contentDescription = "${VereinLogik.korbZeile(stueck, sorten, betrag)}. $stand"
+                if (eintragen != null) {
+                    val stand = if (laeuft) "Wird eingetragen …" else "Noch nicht eingetragen. Jetzt eintragen"
+                    contentDescription = "${VereinLogik.korbZeile(stueck, sorten, betrag)}. $stand"
+                }
             }
             .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
