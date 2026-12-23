@@ -502,6 +502,26 @@ test.describe("Mitgliederverwaltung", () => {
   });
 
 
+  test("im Blatt bleiben Feldhinweise in ihrem Kasten, Ja/Nein sind Schalter", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    const ausserhalb = () => page.locator("dialog[open]").evaluate((blatt) =>
+      [...blatt.querySelectorAll(".formraster .beschreibung")].filter((h) => {
+        const hinweis = h.getBoundingClientRect();
+        const kasten = h.parentElement!.getBoundingClientRect();
+        return hinweis.left < kasten.left || hinweis.right > kasten.right || hinweis.bottom > kasten.bottom;
+      }).map((h) => h.textContent));
+
+    await page.goto("/admin/einstellungen/mitgliederfelder?bearbeiten=foto");
+    await expect(page.locator("dialog[open]").getByRole("switch")).toHaveCount(4);
+    expect(await ausserhalb()).toEqual([]);
+
+    await page.goto("/admin/einstellungen/theke");
+    await page.getByRole("button", { name: "Thekengerät anlegen" }).first().click();
+    await expect(page.locator("dialog[open]").getByText("Mindestens 12 Zeichen")).toBeVisible();
+    expect(await ausserhalb()).toEqual([]);
+  });
+
+
   test("Mitglied erteilt und widerruft eine Einwilligung", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
     await page.goto("/konto/einwilligungen");
