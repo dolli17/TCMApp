@@ -252,4 +252,13 @@ final class OnboardingTests: XCTestCase {
         XCTAssertFalse(Iban.istGueltig(nil))
         XCTAssertEqual(Iban.normalisiert(" de89 3704-0044 "), "DE8937040044")
     }
+
+    /// Haken je Text und Fassung: Nach einer Ablehnung wegen einer neuen Fassung ist
+    /// diese nicht angehakt; derselbe Stand behaelt seine Haken (etwa nach einem Netzfehler).
+    func testZustimmungHakenJeFassung() {
+        let alt = Zustimmung(code: "satzung", titel: "Satzung", fassung: 2)
+        let neu = Zustimmung(code: "satzung", titel: "Satzung", fassung: 3)
+        XCTAssertNotEqual(SchrittRechtliches.hakenSchluessel(alt), SchrittRechtliches.hakenSchluessel(neu))
+        XCTAssertEqual(SchrittRechtliches.hakenSchluessel(alt), SchrittRechtliches.hakenSchluessel(Zustimmung(code: "satzung", titel: nil, fassung: 2)))
+    }
 }

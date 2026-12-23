@@ -39,8 +39,16 @@ final class VerwaltungZugang {
 
 enum VerwaltungAnsicht: String, CaseIterable, Hashable {
     case plaetze, serien
+    /// Nur mit vollen Rechten (TCM-134): Hinweise, Mitglieder, Beitragsarten, Rechtstexte.
+    case mitglieder
 
-    var label: String { self == .plaetze ? "Plätze" : "Serien" }
+    var label: String {
+        switch self {
+        case .plaetze: "Plätze"
+        case .serien: "Serien"
+        case .mitglieder: "Mitglieder"
+        }
+    }
 }
 
 enum VerwaltungBlatt: Identifiable, Equatable {
@@ -71,6 +79,8 @@ final class VerwaltungModell {
     /// Ergebnis der letzten Aktion, steht unter dem gelben Knopf.
     var meldung: PlatzErgebnis?
     var meinName: MeinName?
+    /// Zaehlt hoch, wenn das Segment "Mitglieder" neu laden soll (Herunterziehen).
+    var mitgliederNeu = 0
 
     init(client: SupabaseClient) {
         daten = Verwaltungsdaten(client: client)
@@ -86,6 +96,11 @@ final class VerwaltungModell {
         }
         laedt = false
         aktualisiert = false
+    }
+
+    /// Herunterziehen: das Segment "Mitglieder" laedt selbst, die anderen ueber `laden`.
+    func auffrischen() async {
+        if ansicht == .mitglieder { mitgliederNeu += 1 } else { await laden(nachladen: true) }
     }
 
     func ladeName() async {
@@ -127,13 +142,14 @@ private struct VerwaltungInhalt: View {
     var body: some View {
         let m = modell
         let serien = m.ansicht == .serien
+        let mitglieder = m.ansicht == .mitglieder && zugang.admin == true
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 18) {
                     SeitenKopf(titel: "Verwaltung") {
                         HStack(spacing: 10) {
                             Glocke()
-                            if m.stand != nil {
+                            if m.stand != nil && !mitglieder {
                                 // Wie im Entwurf: blau und rund; auf "Plätze" sperrt er, auf "Serien" legt er an.
                                 Button { m.blatt = serien ? .serieAnlegen : .sperren } label: {
                                     Image(systemName: "plus")
@@ -148,17 +164,21 @@ private struct VerwaltungInhalt: View {
                         }
                     }
                     ReiterWahl(
-                        optionen: VerwaltungAnsicht.allCases.map { ($0, $0.label) },
+                        optionen: MitgliederLogik.ansichten(volleRechte: zugang.admin).map { ($0, $0.label) },
                         auswahl: Binding(get: { m.ansicht }, set: { m.ansicht = $0 })
                     )
                 }
                 .padding(.top, 2)
                 .padding(.bottom, 22)
-                if let f = m.fehler {
+                if mitglieder {
+                    MitgliederAnsicht(neu: m.mitgliederNeu)
+                } else if let f = m.fehler {
                     FehlerZeile(text: f, erneut: Erneut(laeuft: m.aktualisiert) { Task { await m.laden(nachladen: true) } })
                         .padding(.bottom, 16)
                 }
-                if m.laedt && m.stand == nil {
+                if mitglieder {
+                    EmptyView()
+                } else if m.laedt && m.stand == nil {
                     ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
                 } else if let s = m.stand {
                     if let e = m.meldung {
@@ -183,10 +203,13 @@ private struct VerwaltungInhalt: View {
         .entwurfSeite()
         .navigationTitle("Verwaltung")
         .toolbar(.hidden, for: .navigationBar)
-        .tennisAktualisieren { await m.laden(nachladen: true) }
+        .tennisAktualisieren { await m.auffrischen() }
         .sensoryFeedback(trigger: m.meldung?.meldung) { _, neu in neu == nil ? nil : .success }
         .sheet(item: Binding(get: { m.blatt }, set: { m.blatt = $0 })) { b in
             VerwaltungBlattInhalt(modell: m, blatt: b)
+        }
+        .navigationDestination(for: VerwaltungZiel.self) { ziel in
+            VerwaltungZielSeite(ziel: ziel)
         }
         .task {
             async let name: Void = m.ladeName()
@@ -198,6 +221,7 @@ private struct VerwaltungInhalt: View {
             if let i = argumente.firstIndex(of: "-TCMVerwaltung"), i + 1 < argumente.count {
                 switch argumente[i + 1] {
                 case "serien": m.ansicht = .serien
+                case "mitglieder": m.ansicht = .mitglieder
                 case "sperren": m.blatt = .sperren
                 case "serie-anlegen":
                     m.ansicht = .serien
@@ -389,7 +413,7 @@ struct VerwaltungZeile: View {
  * Mitglieder, Kasse, Getraenke und die Plaetze selbst gibt es nur im Web.
  * Ohne Webadresse (lokal) steht nur der Satz da.
  */
-private struct WebHinweis: View {
+struct WebHinweis: View {
     @Environment(Sitzung.self) private var sitzung
     @Environment(\.openURL) private var oeffnen
     let admin: Bool

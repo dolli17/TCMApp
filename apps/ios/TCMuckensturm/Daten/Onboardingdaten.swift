@@ -148,10 +148,19 @@ struct Onboardingdaten: Sendable {
         return await schreiben("Deine Daten sind gespeichert.", "onboarding_stammdaten_speichern", ["p_daten": Self.objekt(werte)])
     }
 
-    /// Stimmt der jeweils gueltigen Fassung der genannten Texte zu.
-    func akzeptiereDokumente(_ codes: [String]) async -> Ergebnis {
-        if codes.isEmpty { return .erfolg("") }
-        return await schreiben("Zustimmung gespeichert.", "rechtstexte_zustimmen", ["p_codes": .array(codes.map { .string($0) })])
+    /**
+     * Stimmt den Texten zu, und zwar je Code der Fassung, die auf dem
+     * Bildschirm stand (`p_fassungen`, gleiche Reihenfolge wie `p_codes`). Gilt
+     * inzwischen eine neue, lehnt die Datenbank ab (23514); dann neu laden.
+     * Fehlt einer Zeile die Fassung, geht `p_fassungen` nicht mit (dann zaehlt
+     * die gerade aktive Fassung).
+     */
+    func akzeptiereDokumente(_ dokumente: [Zustimmung]) async -> Ergebnis {
+        if dokumente.isEmpty { return .erfolg("") }
+        var p: RpcParameter = ["p_codes": .array(dokumente.map { .string($0.code) })]
+        let fassungen = dokumente.compactMap(\.fassung)
+        if fassungen.count == dokumente.count { p["p_fassungen"] = .array(fassungen.map { .integer($0) }) }
+        return await schreiben("Zustimmung gespeichert.", "rechtstexte_zustimmen", p)
     }
 
     /// Notfallkontakt (person_aendern). Name und Telefon beide oder keins, wie in der Datenbank.
