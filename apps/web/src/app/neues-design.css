@@ -2121,11 +2121,24 @@ dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked +
   .belegung-seite .tag-schieber b { min-width: 0; }
   .belegung-seite .tag-schieber a { flex: none; width: var(--size-zeile); height: var(--size-zeile); }
 }
+/* Am Telefon fehlt das Untermenü: ein Segment Belegung | Serien | Sperrungen
+   ersetzt die einzelnen Wechselknöpfe im Kopf, die Hauptaktion bleibt. */
+.verwaltung-rahmen.neu .plaetze-segmente { display: none; }
+@media (max-width: 767px) {
+  .verwaltung-rahmen.neu .plaetze-segmente { display: flex; margin: 0; }
+  .verwaltung-rahmen.neu .plaetze-segmente a { flex: 1 1 0; }
+  .verwaltung-rahmen.neu :is(.serien-seite, .belegung-seite, .sperrungen-seite) .verwaltung-kopf .aktionen .knopf.wechsel { display: none; }
+}
 .belegung-seite .spalten-kopf { container: platzkopf / inline-size; }
 .belegung-seite .verfuegbar-kurz { display: none; }
 @container platzkopf (max-width: 78px) {
   .belegung-seite .verfuegbar-lang { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .belegung-seite .verfuegbar-kurz { display: inline; }
+  /* Schmale Spalte (z. B. 1280 mit offenem Blatt): die Nummer statt „Platz 1Platz 2“ */
+  .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf b.lang {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+  }
+  .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf b.kurz { display: block; }
 }
 .sperrformular .chipwahl { min-width: 0; }
 .sperrformular .chipwahl > div:not(.chipwahl-kopf) {
@@ -2191,6 +2204,7 @@ body .kasten-felder .serienformular .formraster { margin-bottom: 0; }
   .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf .lang {
     position: static; width: auto; height: auto; overflow: visible; clip-path: none;
     display: block; font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf .kurz { display: none; }
   .belegung-seite.plaetze.neu .raster-kopf { column-gap: 0; border-bottom: 1px solid var(--line); }
@@ -2228,6 +2242,19 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .serien-daten dd { margin: 0; color: var(--ink); }
 .serie-oeffnen { display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; border: 1px solid var(--line-2); border-radius: 999px; font-weight: 600; text-decoration: none; color: var(--ink); }
 .serie-oeffnen svg { width: 18px; height: 18px; }
+/* Schmale Kacheln: der Titel beginnt links und wird am Ende gekürzt, statt
+   mittig nur ein Wortstück („hafts“) zu zeigen. Ganz steht er im Blatt. */
+@media (max-width: 1023px) {
+  .belegung-seite.plaetze.neu .beleg { align-items: stretch; }
+  .belegung-seite.plaetze.neu .beleg .v-titel {
+    display: block; min-width: 0; max-width: 100%; text-align: left;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+}
+@media (max-width: 767px) {
+  /* Rund 40 px breit: lieber „Mann“ als „M…“ */
+  .belegung-seite.plaetze.neu .beleg .v-titel { padding: 0 2px 0 6px; font-size: 12px; text-overflow: clip; }
+}
 @media (min-width: 1024px) {
   .belegung-seite.plaetze.neu .beleg { align-items: flex-start; justify-content: flex-start; text-align: left; padding: 6px 8px; gap: 1px; }
   .belegung-seite.plaetze.neu .beleg :is(.v-titel, .v-zeit) { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

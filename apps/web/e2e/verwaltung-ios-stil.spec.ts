@@ -154,6 +154,36 @@ test.describe("Verwaltung bei wenig Platz", () => {
     }
   });
 
+  test("Plätze am Telefon: Segment führt zu Belegung, Serien und Sperrungen", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/plaetze");
+    const segment = page.getByRole("navigation", { name: "Ansicht" });
+    await expect(segment.getByRole("link", { name: "Belegung" })).toHaveAttribute("aria-current", "page");
+    // Statt der einzelnen Wechselknöpfe; die Hauptaktion bleibt im Kopf.
+    await expect(page.locator(".verwaltung-kopf").getByRole("link", { name: "Serien" })).toBeHidden();
+    await expect(page.getByRole("button", { name: "Plätze sperren" })).toBeVisible();
+    await ohneUeberlauf(segment);
+
+    await segment.getByRole("link", { name: "Sperrungen" }).click();
+    await page.waitForURL(/ansicht=sperrungen/);
+    await expect(page.getByRole("heading", { name: "Sperrungen", level: 1 })).toBeVisible();
+    await expect(segment.getByRole("link", { name: "Sperrungen" })).toHaveAttribute("aria-current", "page");
+    await expect(page.locator(".verwaltung-kopf").getByRole("link", { name: "Belegung" })).toBeHidden();
+    for (const link of await segment.getByRole("link").all()) {
+      expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+
+    await segment.getByRole("link", { name: "Serien" }).click();
+    await page.waitForURL(/ansicht=serien/);
+    await expect(segment.getByRole("link", { name: "Serien" })).toHaveAttribute("aria-current", "page");
+
+    // Am Rechner führt das Untermenü, das Segment entfällt.
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await expect(segment).toBeHidden();
+    await expect(page.locator(".verwaltung-kopf").getByRole("link", { name: "Belegung" })).toBeVisible();
+  });
+
   test("Mitglieder, Aktenreiter und Arbeitsdienst passen neben die Navigation", async ({ page }) => {
     await page.setViewportSize({ width: 1024, height: 800 });
     await anmelden(page, NUTZER.admin);
