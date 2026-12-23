@@ -9,7 +9,9 @@ type TerminNamen = { spieler: string[]; bucher_name: string | null; bin_bucher: 
  */
 export function mitspielerNamen(t: TerminNamen, ich: string | null): string[] {
   if (t.bin_bucher) return t.spieler;
-  return [...(t.bucher_name ? [t.bucher_name] : []), ...t.spieler.filter((name) => name !== ich)];
+  // Nur einmal entfernen: im Doppel kann noch jemand genauso heißen.
+  const selbst = t.spieler.indexOf(ich ?? "");
+  return [...(t.bucher_name ? [t.bucher_name] : []), ...t.spieler.filter((_, i) => i !== selbst)];
 }
 
 /** Der Satz auf der Karte des nächsten Termins. */

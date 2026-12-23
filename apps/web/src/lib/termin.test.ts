@@ -17,6 +17,11 @@ describe("Mitspieler des eigenen Termins", () => {
     expect(mitText(dabei, "Clara Cross")).toBe("mit Bernd Block, Gast Eins");
   });
 
+  it("wer genauso heißt, bleibt stehen", () => {
+    const dabei = { bin_bucher: false, bucher_name: "Bernd Block", spieler: ["Clara Cross", "Clara Cross"] };
+    expect(mitspielerNamen(dabei, "Clara Cross")).toEqual(["Bernd Block", "Clara Cross"]);
+  });
+
   it("noch allein: der Satz nennt, dass man selbst gebucht hat", () => {
     expect(mitText({ ...gebucht, spieler: [] }, "Bernd Block")).toBe("Du hast gebucht");
   });
