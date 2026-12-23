@@ -363,13 +363,13 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await expect(karte).toContainText("noch 10 Plätze frei");
       await karte.click();
       await expect(page.getByRole("heading", { level: 1, name: titel })).toBeVisible();
+      // Der Titel der Veranstaltung ist die einzige Überschrift der Seite, nicht auch „Verein“.
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
       await expect(page.getByText("0 angemeldet · noch 10 frei")).toBeVisible();
       await expect(page.getByText(/danach bleibt die Gebühr/)).toBeVisible();
 
       // Anmelden mit einer Begleitperson
       await page.getByRole("button", { name: "Eine Begleitperson mehr" }).click();
-      // Der Titel der Veranstaltung ist die einzige Überschrift der Seite, nicht auch „Verein“.
-      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
       await page.getByLabel("Bemerkung").fill("vegetarisch");
       await page.getByRole("button", { name: /^Verbindlich anmelden · 25,00/ }).click();
       await expect(erfolgIn(page)).toContainText("Du bist angemeldet");
