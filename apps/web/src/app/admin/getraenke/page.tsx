@@ -43,7 +43,7 @@ export default async function GetraenkemonateSeite() {
   const schritt = naechsterSchritt(monate, heute);
 
   return (
-    <div className="verwaltung">
+    <div className="verwaltung getraenkemonate-seite">
       <VerwaltungsKopf
         titel="Getränkemonate"
         unterzeile="Was an der Theke gebucht wurde, Monat für Monat abgerechnet"

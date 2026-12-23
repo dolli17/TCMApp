@@ -891,6 +891,14 @@ body .neu .plan-segmente a[aria-current="page"] {
 .naechster-einzug .text { flex: 1 1 auto; min-width: 0; display: grid; gap: 4px; }
 .naechster-einzug .text b { font-family: var(--font-display); font-size: 20px; font-weight: 700; color: var(--ink); }
 .naechster-einzug .text span { font-size: 15px; color: var(--ink-2); }
+/* Getränkemonate: der nächste Schritt als dasselbe Band, ohne eigenen Knopf;
+   „Einzug vorbereiten“ steht im Blatt des Monats. */
+.verwaltung-rahmen.neu .getraenkemonate-seite > .naechster-schritt {
+  gap: 4px 20px; margin: 0 0 20px; padding: 18px 20px; border-radius: 24px; background: var(--blue-soft);
+}
+.verwaltung-rahmen.neu .getraenkemonate-seite > .naechster-schritt > div { gap: 4px; }
+.verwaltung-rahmen.neu .getraenkemonate-seite > .naechster-schritt .titel { font-family: var(--font-display); font-size: 20px; font-weight: 700; line-height: 1.25; color: var(--ink); }
+.verwaltung-rahmen.neu .getraenkemonate-seite > .naechster-schritt p { font-size: 15px; color: var(--ink-2); }
 
 @media (max-width: 767px) {
   .neu .segtoggle > :is(a, button) {
@@ -2378,6 +2386,9 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .verwaltung.kasse .naechster-einzug .text b { font-family: var(--font-display); font-size: 18px; color: var(--ink); }
 .verwaltung.kasse .naechster-einzug .text span { font-size: 15px; color: var(--ink-2); }
 .verwaltung.kasse { container: finanzen / inline-size; }
+/* Beitragslauf: Warnung als ein Textblock mit Überschrift und Erklärung. */
+.verwaltung.kasse .hinweis > .hinweis-text { display: grid; gap: 4px; min-width: 0; }
+.verwaltung.kasse .hinweis > .hinweis-text p { margin: 0; }
 .verwaltung .einzug-schritt .einzug-gruppen { gap: var(--space-s); }
 #getraenkemonate .neben { display: flex; align-items: center; gap: var(--space-m); flex-wrap: wrap; justify-content: flex-end; }
 .stand-kennzahlen { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-s); margin-bottom: var(--space-gruppen-rand); }
@@ -2499,6 +2510,16 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .ez-lastschriften .liste-gruppe { margin-top: 8px; }
 .ez-lastschriften .kennung { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
 .ez-lastschriften .leer-klein { padding: 0 20px 20px; }
+/* Lastschriften: Kopf wie „Nicht dabei“, die Zeilen in derselben Karte ohne
+   zweiten Rahmen, bis an den Kartenrand. */
+.ez-lastschriften > .gruppenkopf { margin: 0; padding: 0; align-items: center; }
+.ez-lastschriften > .gruppenkopf h2 { margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 700; color: var(--ink); }
+.ez-lastschriften > .gruppenkopf + .unterzeile { margin: 0; padding: 0; }
+.verwaltung-rahmen.neu .ez-lastschriften > .liste-gruppe {
+  margin: 4px -24px -24px; border: 0; border-top: 1px solid var(--line); border-radius: 0 0 23px 23px;
+  background: none; --trenn-einzug: 24px;
+}
+.verwaltung-rahmen.neu .ez-lastschriften > .liste-gruppe .listenzeile { padding-left: 24px; padding-right: 20px; }
 @media (max-width: 1100px) { .ez-raster { grid-template-columns: 1fr; } }
 
 /* --- Einstellungen als Karten mit Feld rechts (Board VwLastschrift) ----------- */
