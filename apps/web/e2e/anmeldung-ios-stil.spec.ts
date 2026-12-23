@@ -32,7 +32,6 @@ async function thema(page: Page, wert: "hell" | "dunkel") {
   }, wert);
 }
 
-const KARTE = ["/login", "/passwort-vergessen", "/passwort-setzen", "/antrag", "/antrag/danke", "/antrag/bestaetigen", "/kein-zugang"];
 const OEFFENTLICH = ["/login", "/passwort-vergessen", "/passwort-setzen", "/antrag", "/antrag/danke", "/antrag/bestaetigen", "/kein-zugang"];
 
 for (const [geraet, viewport] of [
@@ -59,8 +58,9 @@ for (const [geraet, viewport] of [
         }
         await expect(page.locator(".auth .kicker"), pfad).toHaveCount(0);
         const titel = page.getByRole("heading", { level: 1 });
-        // Login und Passwort tragen das neue Design (Titel in der Anzeigeschrift).
-        if (!KARTE.includes(pfad)) await expect(titel, pfad).toHaveCSS("font-family", /^system-ui/);
+        // Zwei Schriften (web.md, Abschnitt 1): Titel in Space Grotesk, alles andere in DM Sans.
+        await expect(titel, pfad).toHaveCSS("font-family", /^"?Space Grotesk/);
+        expect(await page.locator(".auth").evaluate((el) => getComputedStyle(el).fontFamily), pfad).toMatch(/^"?DM Sans/);
         await expect(titel, pfad).toHaveCSS("font-weight", "700");
         await expect(titel, pfad).toHaveCSS("text-align", "center");
         const fuss = page.locator(".auth .rechtliches");

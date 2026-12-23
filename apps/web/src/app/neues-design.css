@@ -11,6 +11,20 @@
    entfallen die alten Regeln in globals.css und ios-stil*.css.
    =========================================================================== */
 
+/* --- Schrift ----------------------------------------------------------------
+   Das Web kennt zwei Schriften (docs/design/web.md, Abschnitt 1). Die älteren
+   ios-stil-Regeln nennen noch die Systemschrift der Apps: Hier wird sie zur
+   Textschrift, damit Knöpfe, Listen, Felder und Beträge nicht je nach Gerät
+   anders aussehen als der Text daneben. */
+:root { --font-system: var(--font-text); }
+/* Titel und große Zahlen, die in den alten Regeln Systemschrift tragen. */
+.verwaltung .karte > h2,
+.verwaltung .karte .einzug-kopf h2,
+.verwaltung .naechster-schritt .titel,
+.verwaltung .einzug-wer .kachel b,
+.kalender-kachel b,
+.fehlerzustand:not(.kompakt) .titel { font-family: var(--font-display); }
+
 /* --- Rahmen: Seitenleiste --------------------------------------------------
    Board Start/Plätze: Marke „TC“, fünf Einträge, sonst nichts. In der
    Verwaltung (Board Verwaltung): Zur App, Marke, Suche, Bereiche mit
