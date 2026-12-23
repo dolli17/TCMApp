@@ -957,7 +957,7 @@ body .neu .plan-segmente a[aria-current="page"] {
   .plaetze.neu .frei-slot:focus-visible .vorschau,
   .plaetze.neu .frei-slot.gewaehlt .vorschau {
     display: block; position: absolute; left: 0; right: 0; top: 3px;
-    border-radius: 10px; background: #E8F1F8; border: 2px solid #1466A8;
+    border-radius: 10px; background: var(--blue-soft); border: 2px solid var(--blue);
     color: transparent; overflow: hidden;
   }
   .plaetze.neu .frei-slot:is(:hover, :focus-visible):not(.gewaehlt) .vorschau { background: var(--surf-2); border: 1px solid #76869A; }
@@ -1265,7 +1265,8 @@ dialog.fenster.blatt-neu .wahl-karte > span {
 dialog.fenster.blatt-neu .wahl-karte b { font-family: var(--font-display); font-size: 16px; font-weight: 700; color: var(--ink); }
 dialog.fenster.blatt-neu .wahl-karte small { font-size: 13px; color: var(--muted); }
 dialog.fenster.blatt-neu .wahl-kapsel input:checked + span,
-dialog.fenster.blatt-neu .wahl-karte input:checked + span { background: #E8F1F8; border: 2px solid #1466A8; color: var(--blue-ink); }
+dialog.fenster.blatt-neu .wahl-karte input:checked + span { background: var(--blue-soft); border: 2px solid var(--blue); color: var(--blue-ink); }
+dialog.fenster.blatt-neu .wahl-karte input:checked + span small { color: var(--ink-2); }
 dialog.fenster.blatt-neu .wahl-kapsel input:checked + span { padding: 0; }
 dialog.fenster.blatt-neu .wahl-kapsel input:disabled + span { border-style: dashed; color: var(--muted); text-decoration: line-through; }
 dialog.fenster.blatt-neu .wahl-kapsel input:focus-visible + span,
@@ -1415,7 +1416,7 @@ dialog.fenster.blatt-neu label.platz-kreis:has(input:disabled) { opacity: .45; b
 /* Umsetzen: Bisher und Neu */
 dialog.fenster.blatt-neu .umsetz-vergleich { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 dialog.fenster.blatt-neu .umsetz-karte { display: grid; gap: 2px; padding: 12px 14px; border-radius: 16px; background: var(--surf-2); border: 1px solid var(--line); }
-dialog.fenster.blatt-neu .umsetz-karte.neu { background: #E8F1F8; border-color: #1466A8; }
+dialog.fenster.blatt-neu .umsetz-karte.neu { background: var(--blue-soft); border-color: var(--blue); }
 dialog.fenster.blatt-neu .umsetz-karte small { font-size: 12px; font-weight: 600; color: var(--muted); }
 dialog.fenster.blatt-neu .umsetz-karte b { font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--ink); }
 dialog.fenster.blatt-neu .tage-leiste { display: flex; gap: 8px; overflow-x: auto; }
@@ -2325,7 +2326,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 }
 .tn-kopf .serien-reiter button span { color: var(--muted); font-weight: 500; }
 .tn-kopf .serien-reiter button[aria-current="page"] { background: var(--ink); border-color: var(--ink); color: var(--surf); }
-.tn-kopf .serien-reiter button[aria-current="page"] span { color: rgba(255, 255, 255, .7); }
+.tn-kopf .serien-reiter button[aria-current="page"] span { color: inherit; }
 .tn-suche { margin-left: auto; display: flex; align-items: center; gap: 8px; height: 40px; width: 200px; padding: 0 14px; border: 1px solid var(--line-2); border-radius: 999px; }
 .tn-suche svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
 .tn-suche input { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0 !important; background: none !important; box-shadow: none !important; font-size: 14px; }
@@ -2433,9 +2434,9 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .fz-verlauf b { display: block; font-size: 15px; color: var(--ink); }
 .fz-verlauf small { font-size: 13px; color: var(--muted); }
 .fz-weiter { margin: 0; padding: 16px; border: 0; border-radius: 18px; background: var(--surf-2); display: flex; flex-direction: column; gap: 6px; }
-.fz-weiter.rot { background: #FBEAE8; }
+.fz-weiter.rot { background: color-mix(in srgb, var(--red) 12%, var(--surf)); }
 .fz-weiter legend { float: left; width: 100%; margin-bottom: 6px; font-family: var(--font-display); font-weight: 700; font-size: 16px; color: var(--ink); }
-.fz-weiter.rot legend { color: #B3372D; }
+.fz-weiter.rot legend { color: var(--red-ink); }
 .fz-weiter label { display: flex; gap: 10px; padding: 10px 12px; border-radius: 12px; cursor: pointer; }
 .fz-weiter label.an { background: var(--surf); }
 .fz-weiter label input { margin-top: 3px; accent-color: #1466A8; }
@@ -2901,7 +2902,7 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
 /* Finanzen: Auswahl mehrerer Forderungen */
 .fz-tabelle :is(th, td).fz-haken { width: 44px; padding-right: 0; }
 .fz-haken input { width: 18px; height: 18px; accent-color: var(--blue); cursor: pointer; }
-.fz-stapel { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-top: 1px solid var(--line); background: var(--surface, #fff); }
+.fz-stapel { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-top: 1px solid var(--line); background: var(--surf); }
 .fz-stapel-zahl { margin: 0; display: grid; gap: 2px; font-size: 15px; color: var(--ink); }
 .fz-stapel-zahl small { font-size: 13px; color: var(--muted); }
 .fz-stapel .hinweis { flex-basis: 100%; margin: 0; }

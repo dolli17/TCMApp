@@ -85,6 +85,27 @@ for (const schema of ["light", "dark"] as const) {
       }
     });
 
+    // Was erst nach einem Klick dasteht: die gewählte Zeit und Spielform im
+    // Buchungsblatt und die Leiste „1 ausgewählt“ in den Finanzen. Mit festen
+    // hellen Farben waren beide im Dunkeln nicht zu lesen.
+    test("Auswahl beim Buchen", async ({ page }) => {
+      await anmelden(page, NUTZER.mitglied);
+      await page.goto(`/plan?tag=${tagIn(1)}`);
+      await page.getByRole("button", { name: /^Platz \d um \d\d:\d\d wählen$/ }).first().click();
+      await expect(page.locator(".wahl-karte input:checked").first()).toBeAttached();
+      const ergebnis = await new AxeBuilder({ page }).include("dialog[open]").withRules(["color-contrast"]).analyze();
+      expect(ergebnis.violations.flatMap((v) => v.nodes.map((n) => n.target.join(" ")))).toEqual([]);
+    });
+
+    test("Auswahl in den Finanzen", async ({ page }) => {
+      await anmelden(page, NUTZER.admin);
+      await page.goto("/admin/finanzen?abschnitt=forderungen");
+      await page.locator("tbody .fz-haken input").first().check();
+      await expect(page.locator(".fz-stapel")).toBeVisible();
+      const ergebnis = await new AxeBuilder({ page }).include(".fz-stapel").withRules(["color-contrast"]).analyze();
+      expect(ergebnis.violations.flatMap((v) => v.nodes.map((n) => n.target.join(" ")))).toEqual([]);
+    });
+
     test("Verwaltung", async ({ page }) => {
       test.slow();
       await anmelden(page, NUTZER.admin);
