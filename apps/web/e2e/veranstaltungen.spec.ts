@@ -368,6 +368,8 @@ test.describe("Veranstaltungen für Mitglieder", () => {
 
       // Anmelden mit einer Begleitperson
       await page.getByRole("button", { name: "Eine Begleitperson mehr" }).click();
+      // Der Titel der Veranstaltung ist die einzige Überschrift der Seite, nicht auch „Verein“.
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
       await page.getByLabel("Bemerkung").fill("vegetarisch");
       await page.getByRole("button", { name: /^Verbindlich anmelden · 25,00/ }).click();
       await expect(erfolgIn(page)).toContainText("Du bist angemeldet");
