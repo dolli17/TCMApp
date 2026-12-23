@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { funktion } from "./geld-testhilfe";
 import {
-  KONTO_LOESCHEN_BESTAETIGUNG_FALSCH, KONTO_LOESCHEN_TEXT, kontoLoeschenPruefen, KUENDIGUNG_GRUND_ZU_LANG,
+  KONTO_LOESCHEN_BESTAETIGUNG_FALSCH, KONTO_LOESCHEN_LAEUFT_NOCH, KONTO_LOESCHEN_TEXT, kontoLoeschenPruefen, KUENDIGUNG_GRUND_ZU_LANG,
   KUENDIGUNG_TEXT, kuendigungPruefen, kuendigungStand,
 } from "./kontoloeschung";
 import { meinProfilLesen } from "./profil";
@@ -125,6 +125,6 @@ describe("Texte", () => {
   });
 
   it("das Hindernis 'laeuft noch' steht so in der Datenbank, die Erklaerung passt dazu", () => {
-    expect(funktion("private.konto_loeschen_hindernisse")).toContain("'Die Mitgliedschaft läuft noch. Bitte zuerst kündigen.'");
+    expect(funktion("private.konto_loeschen_hindernisse")).toContain(`'${KONTO_LOESCHEN_LAEUFT_NOCH}'`);
   });
 });

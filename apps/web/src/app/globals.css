@@ -1330,7 +1330,6 @@ dl.angaben.mandat > .kopf { background: var(--surf-2); }
 .kuendigen .erklaerung { padding: 18px 20px; margin-bottom: 20px; border: 1px solid var(--line); border-radius: var(--radius-karte); background: var(--surf-2); color: var(--ink-2); }
 .kuendigen .erklaerung p { margin: 0; font-size: 15.5px; line-height: 1.5; }
 .kuendigen .erklaerung p + p { margin-top: 10px; }
-.kuendigen textarea { border-radius: 20px; min-height: 140px; }
 .knopf-stapel { display: grid; gap: 10px; margin-top: 22px; }
 .knopf-stapel p { margin: 0 0 4px; }
 

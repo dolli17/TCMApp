@@ -62,6 +62,9 @@ export const KONTO_LOESCHEN_TEXT = {
 /** Satz der Datenbank zu einem zu langen Grund. */
 export const KUENDIGUNG_GRUND_ZU_LANG = "Der Grund darf höchstens 500 Zeichen lang sein.";
 
+/** Satz der Datenbank (konto_loeschen_pruefen), solange die Mitgliedschaft läuft. */
+export const KONTO_LOESCHEN_LAEUFT_NOCH = "Die Mitgliedschaft läuft noch. Bitte zuerst kündigen.";
+
 /** Satz der Datenbank, wenn der Nachname zur Bestätigung nicht passt. */
 export const KONTO_LOESCHEN_BESTAETIGUNG_FALSCH = "Zur Bestätigung bitte den Nachnamen eingeben.";
 
