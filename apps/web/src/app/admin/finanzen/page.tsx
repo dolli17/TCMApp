@@ -230,7 +230,7 @@ export default async function FinanzenSeite({
               )}
               <StandKennzahlen summen={summenRes.data ?? []} summenJahr={summenJahrRes.data ?? []} jahr={jahr} />
               <ForderungsTabelle
-                key={parameter.forderung ?? ""}
+                key={JSON.stringify([stand, art, jahr, parameter.forderung])}
                 forderungen={forderungen}
                 jahr={jahr}
                 artVorwahl={art}

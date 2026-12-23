@@ -360,7 +360,7 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
       </div>
       <p className="fz-betrag tnum">{formatCents(f.betrag_cent)}</p>
       <p className="fz-wofuer">
-        {f.bezeichnung} · <Link href={`/admin/mitglieder/${f.person_id}`}>{f.person}</Link>
+        {f.bezeichnung} · <Link href={`/admin/mitglieder/${f.person_id}?von=forderungen&forderung=${f.id}`}>{f.person}</Link>
       </p>
 
       {akteFehler ? (

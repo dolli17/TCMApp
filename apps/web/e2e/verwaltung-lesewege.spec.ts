@@ -139,6 +139,15 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     }
   });
 
+  test("Kennzahlen wechseln den Stand ohne Neuladen", async ({ page }) => {
+    await page.goto("/admin/finanzen");
+    for (const stand of ["offen", "angekuendigt", "bezahlt"]) {
+      await page.locator(`.stand-karte[href$="stand=${stand}"]`).click();
+      await expect(page.getByRole("combobox", { name: "Stand", exact: true })).toHaveValue(stand);
+      await expect(page.getByRole("combobox", { name: "Zeitraum" })).toHaveValue("");
+    }
+  });
+
   test("eine Zahlung zurücknehmen, vom Mitglied aus geöffnet", async ({ page }) => {
     const nachname = testName("Zahlung");
     const { id, adresse } = await mitglied(nachname);
@@ -152,6 +161,12 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await page.getByRole("link", { name: new RegExp(`${nachname} Rechnung`) }).click();
     const detail = page.getByRole("complementary", { name: `Forderung von Test ${nachname}` });
     await expect(detail).toBeVisible();
+    await detail.getByRole("link", { name: `Test ${nachname}` }).click();
+    await page.getByRole("navigation", { name: "Verlauf filtern" }).getByRole("link", { name: "Geld" }).click();
+    await expect(page).toHaveURL(/verlauf=geld/);
+    await page.getByRole("link", { name: "Zurück zu Forderungen" }).click();
+    await expect(page).toHaveURL(`/admin/finanzen?abschnitt=forderungen&forderung=${forderung}&von=${id}`);
+    await expect(detail).toContainText(`${nachname} Rechnung`);
     await expect(detail.getByRole("button", { name: "Zahlung zurücknehmen" })).toHaveCount(0);
     await detail.getByRole("button", { name: "Übernehmen" }).click();
 
