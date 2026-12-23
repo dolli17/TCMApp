@@ -81,14 +81,14 @@ export default async function AntragSeite() {
             })}
           </ul>
           <p className="beschreibung">
-            Eingegangen am {new Date(offen[0]!.eingegangen_am).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin" })}.
+            Eingegangen am {new Date(offen[0]!.eingegangen_am).toLocaleDateString("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric" })}.
             Solange er offen ist, lässt sich kein weiterer stellen.
           </p>
           {/* meine_antraege nennt nur eigene Anträge; zurückziehen geht, solange nichts entschieden ist (Teil 21, W7). */}
           <AntragZurueckziehen antragId={offen[0]!.antrag_id} />
         </section>
       ) : ich.mitglied ? (
-        <Leerzustand text="Du bist bereits Mitglied." />
+        <Leerzustand text="Du bist bereits Mitglied." aktion={{ href: "/konto", label: "Zum Konto" }} />
       ) : (
         <AntragAusKonto minderjaehrig={minderjaehrig} />
       )}

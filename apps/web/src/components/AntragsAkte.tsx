@@ -9,6 +9,8 @@ import {
 } from "@tcm/core";
 import { antragAlsSpam, antragspersonAblehnen, antragspersonAnnehmen } from "@/app/admin/mitglieder/antraege/aktionen";
 import type { Beitragsart } from "@/lib/beitragsarten";
+import { Rueckfrage } from "@/components/Rueckfrage";
+import { KapselFeld } from "@/components/KapselFeld";
 import { Leerzustand } from "@/components/Leerzustand";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
@@ -29,7 +31,7 @@ const DUBLETTE_STAND: Record<string, string> = {
   mitglied: "Mitglied", kuenftig: "Eintritt folgt", ausgetreten: "ausgetreten", ohne_mitgliedschaft: "ohne Mitgliedschaft",
 };
 
-const datum = (w: string) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin" }).format(new Date(w.length === 10 ? `${w}T12:00:00Z` : w));
+const datum = (w: string) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date(w.length === 10 ? `${w}T12:00:00Z` : w));
 const langDatum = (w: string) => new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", day: "numeric", month: "long" }).format(new Date(w));
 
 function vorTagen(w: string): string {
@@ -66,7 +68,7 @@ export function AntragsAkte({ filter, antraege, akte, beitragsarten, alleArten }
   useEffect(() => {
     function taste(e: KeyboardEvent) {
       const ziel = e.target as HTMLElement;
-      if (e.metaKey || e.ctrlKey || e.altKey || ziel.closest("input, select, textarea, [contenteditable]")) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || ziel.closest("dialog, input, select, textarea, [contenteditable]")) return;
       if (e.key === "ArrowDown" || e.key === "j") {
         const n = antraege[index + 1] ?? antraege[0];
         if (n && n.antrag_id !== akte?.antrag.id) {
@@ -133,6 +135,7 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, onErled
 }) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
+  const [spamOffen, setSpamOffen] = useState(false);
   const { antrag, person } = akte;
   const stand = antragsstand(antrag);
   const titel = person ? `${person.vorname} ${person.nachname}` : antrag.email;
@@ -147,6 +150,7 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, onErled
   function spam() {
     starte(async () => {
       const e = await antragAlsSpam(antrag.id);
+      setSpamOffen(false);
       setMeldung({ ok: e.ok, text: e.meldung });
       if (e.ok) onErledigt();
     });
@@ -184,12 +188,23 @@ function AntragsInhalt({ akte, nummer, gesamt, beitragsarten, alleArten, onErled
           <>
             <Entscheidung person={offen} beitragsarten={beitragsarten} laeuftAussen={laeuft} />
             <div className="antrag-knoepfe">
-              <button data-laden type="button" className="knopf leise" disabled={laeuft} onClick={spam}>
+              <button data-laden type="button" className="knopf leise" disabled={laeuft} onClick={() => setSpamOffen(true)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9 9l6 6M15 9l-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
                 Antrag ist Spam
               </button>
             </div>
-            <p className="tasten" aria-hidden="true"><kbd>↓</kbd> Nächster Antrag</p>
+            {spamOffen && (
+              <Rueckfrage name="Antrag als Spam markieren" gefahr onAbbrechen={() => setSpamOffen(false)}>
+                <p>Den Antrag von {titel} als Spam markieren? Er verschwindet aus den offenen Anträgen und wird später automatisch gelöscht.</p>
+                <div className="knopfreihe">
+                  <button type="button" className="knopf gefahr" disabled={laeuft} onClick={spam}>
+                    <KnopfInhalt laedt={laeuft} ladetext="Wird markiert…">Als Spam markieren</KnopfInhalt>
+                  </button>
+                  <button type="button" className="knopf leise" disabled={laeuft} onClick={() => setSpamOffen(false)}>Abbrechen</button>
+                </div>
+              </Rueckfrage>
+            )}
+            {gesamt > 1 && <p className="tasten" aria-hidden="true"><kbd>↓</kbd> Nächster Antrag</p>}
           </>
         )}
       </aside>
@@ -335,7 +350,7 @@ function Entscheidung({ person: p, beitragsarten, laeuftAussen }: {
           </label>
           <label className="antrag-feld">
             <span>Mitglied ab</span>
-            <input type="date" name="beginn" defaultValue={berlinDay(new Date())} />
+            <KapselFeld type="date" name="beginn" defaultValue={berlinDay(new Date())} />
           </label>
           <label className="antrag-feld">
             <span>Beitragsart</span>

@@ -75,6 +75,7 @@ body .auth-karte .kasten-felder .formraster > label:has(> textarea) > span:first
 /* Der Antrag hat keine Profilnavigation, die am Schreibtisch den Titel übernimmt. */
 .konto-unterseite.neu.antrag-konto { max-width: 760px; }
 .konto-unterseite.neu.antrag-konto > .unterseite-kopf { display: block; margin-bottom: 0; }
+.antrag-konto.neu .leerzustand .knopf { min-height: var(--size-zeile); }
 .antrag-konto .antrag-formular { display: grid; gap: var(--space-gruppen-rand); }
 .antrag-konto .antrag-formular > .formraster.formraster,
 .antrag-konto.neu form.antrag-formular > .knopf.block { margin: 0; }

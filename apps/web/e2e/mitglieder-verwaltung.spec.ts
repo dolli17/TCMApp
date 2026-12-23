@@ -196,10 +196,18 @@ test.describe("Anträge: Spam", () => {
       expect(masse.ueberlauf).toBeLessThanOrEqual(1);
     }
 
-    await page
-      .getByRole("complementary", { name: "Entscheidung" })
-      .getByRole("button", { name: "Antrag ist Spam" })
-      .click();
+    await expect(page.getByRole("link", { name: "Formular ansehen" })).toHaveCount(0);
+    await expect(page.locator(".antrag-angaben")).toContainText("01.01.1990");
+    await expect(page.locator('.kapsel-feld input[name="beginn"]')).toBeAttached();
+    const spam = page.getByRole("button", { name: "Antrag ist Spam" });
+    await spam.click();
+    const frage = page.getByRole("dialog", { name: "Antrag als Spam markieren" });
+    await expect(frage).toContainText(nachname);
+    await page.keyboard.press("ArrowDown");
+    await frage.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(antraege.getByRole("link", { name: new RegExp(nachname) })).toBeVisible();
+    await spam.click();
+    await frage.getByRole("button", { name: "Als Spam markieren" }).click();
 
     // Aus den offenen verschwunden, unter „Spam“ geführt, und es ist kein Mitglied entstanden.
     await expect(antraege.getByRole("link", { name: new RegExp(nachname) })).toHaveCount(0, { timeout: 20_000 });
