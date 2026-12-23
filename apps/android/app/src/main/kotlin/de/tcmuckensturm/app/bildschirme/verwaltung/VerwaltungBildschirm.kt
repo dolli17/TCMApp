@@ -83,6 +83,7 @@ import de.tcmuckensturm.app.daten.Serie
 import de.tcmuckensturm.app.daten.VerwalteterPlatz
 import de.tcmuckensturm.app.daten.VerwaltungsStand
 import de.tcmuckensturm.app.daten.Verwaltungsdaten
+import de.tcmuckensturm.app.daten.Mitgliederdaten
 import de.tcmuckensturm.app.daten.name
 import de.tcmuckensturm.app.navigation.HauptTab
 import de.tcmuckensturm.app.navigation.LocalZuTab
@@ -91,22 +92,30 @@ import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Groesse
 
 @Composable
-fun VerwaltungBildschirm() {
+fun VerwaltungBildschirm(wege: VerwaltungWege = VerwaltungWege()) {
     val sitzung = LocalSitzung.current
     val context = LocalContext.current
     val m = viewModel { VerwaltungModell(Verwaltungsdaten(sitzung.client)) }
+    val mitglieder = viewModel { MitgliederStartModell(Mitgliederdaten(sitzung.client)) }
     val farbe = TcmTheme.farben.bg
     val dunkel = TcmTheme.dunkel
 
     LaunchedEffect(Unit) { m.ladeIch() }
     LaunchedEffect(Unit) { m.laden() }
-    ImVordergrund { m.still() }
+    // Auch beim Zurueckkehren aus einem Mitglied: Ein abgehakter Hinweis ist dann weg.
+    LaunchedEffect(m.ansicht) { if (m.ansicht == VerwaltungAnsicht.MITGLIEDER) mitglieder.erscheinen() }
+    ImVordergrund {
+        m.still()
+        if (m.ansicht == VerwaltungAnsicht.MITGLIEDER) mitglieder.erscheinen()
+    }
 
     VerwaltungInhalt(
         m = m,
         webLink = { sitzung.umgebung.webLink(it) },
         oeffnen = { oeffneImBrowser(context, it, farbe, dunkel) },
         glocke = { Glocke() },
+        mitglieder = mitglieder,
+        wege = wege,
     )
 
     m.blatt?.let { VerwaltungBlattFenster(m, it) }
@@ -122,12 +131,28 @@ fun VerwaltungInhalt(
     webLink: (String) -> String?,
     oeffnen: (String) -> Unit,
     glocke: @Composable () -> Unit = {},
+    /** Das Segment "Mitglieder" (nur mit vollen Rechten); ohne Modell bleibt es weg. */
+    mitglieder: MitgliederStartModell? = null,
+    wege: VerwaltungWege = VerwaltungWege(),
 ) {
     val f = TcmTheme.farben
     val zuTab = LocalZuTab.current
     val s = m.stand
     val serien = m.ansicht == VerwaltungAnsicht.SERIEN
-    TennisAktualisieren(laeuft = m.aktualisiert, aktualisieren = m::vonHand, modifier = Modifier.fillMaxSize().background(f.bg)) {
+    val segmente = VerwaltungAnsicht.fuer(m.ich?.volleRechte == true && mitglieder != null)
+    val mm = mitglieder.takeIf { m.ansicht == VerwaltungAnsicht.MITGLIEDER && VerwaltungAnsicht.MITGLIEDER in segmente }
+    TennisAktualisieren(
+        laeuft = mm?.aktualisiert ?: m.aktualisiert,
+        aktualisieren = {
+            if (mm != null) {
+                mm.vonHand()
+                m.ichNeu()
+            } else {
+                m.vonHand()
+            }
+        },
+        modifier = Modifier.fillMaxSize().background(f.bg),
+    ) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -139,7 +164,7 @@ fun VerwaltungInhalt(
             Column(Modifier.padding(top = 2.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 SeitenKopf("Verwaltung") {
                     glocke()
-                    if (s != null) {
+                    if (s != null && mm == null) {
                         // Wie im Entwurf: blau und rund; auf "Plätze" sperrt er, auf "Serien" legt er an.
                         Box(
                             Modifier
@@ -158,11 +183,22 @@ fun VerwaltungInhalt(
                     }
                 }
                 ReiterWahl(
-                    VerwaltungAnsicht.entries.map { it to it.label },
+                    segmente.map { it to it.label },
                     m.ansicht,
-                    beschriftung = "Plätze und Serien",
-                    wahl = m::waehle,
+                    beschriftung = segmente.joinToString(", ") { it.label }.replace(Regex(", ([^,]*)$"), " und $1"),
+                    wahl = {
+                        // Wie die Meldung der Plaetze bleibt auch die des Segments Mitglieder nicht stehen.
+                        if (it != m.ansicht) mitglieder?.meldungVergessen()
+                        m.waehle(it)
+                    },
                 )
+            }
+            if (mm != null) {
+                MitgliederSegment(mm, wege)
+                m.ich?.let { ich ->
+                    Box(Modifier.padding(top = 18.dp)) { WebHinweis(ich.volleRechte, webLink(VerwaltungLogik.webPfad(ich.volleRechte)), oeffnen) }
+                }
+                return@Column
             }
             m.fehler?.let { text ->
                 Box(Modifier.padding(bottom = 16.dp)) { FehlerKarte(text, laeuft = m.aktualisiert, erneut = m::vonHand) }

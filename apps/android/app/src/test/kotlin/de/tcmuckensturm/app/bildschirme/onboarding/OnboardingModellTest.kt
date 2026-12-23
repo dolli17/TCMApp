@@ -4,6 +4,7 @@ import de.tcmuckensturm.app.daten.Abschluss
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.OnboardingZustand
+import de.tcmuckensturm.app.daten.Zustimmung
 import de.tcmuckensturm.kern.OnboardingSchrittKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -39,7 +40,7 @@ class OnboardingModellTest {
             return abschluss
         }
         override suspend fun speichereStammdaten(werte: Map<String, String>) = Ergebnis.erfolg("")
-        override suspend fun akzeptiereDokumente(codes: List<String>) = Ergebnis.erfolg("")
+        override suspend fun akzeptiereDokumente(texte: List<Zustimmung>) = Ergebnis.erfolg("")
         override suspend fun speichereNotfallkontakt(name: String, telefon: String, beziehung: String) = Ergebnis.erfolg("")
         override suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean) = Ergebnis.erfolg("")
         override suspend fun speichereTennis(lk: String, nuligaId: String) = Ergebnis.erfolg("")
@@ -85,6 +86,19 @@ class OnboardingModellTest {
         e.ladefehler = null
         m.erstesLaden()
         assertEquals(OnboardingLaden.Da(start), m.stand.value.laden)
+    }
+
+    /** Eine neue Fassung kam herein: neu lesen und im Schritt bleiben (rechtstexte_zustimmen lehnte ab). */
+    @Test
+    fun neuLadenBleibtImSchritt() = runTest {
+        val neueFassung = start.copy(dokumente = listOf(Zustimmung("satzung", "Satzung", 2)))
+        val e = Ersatz(listOf(start, neueFassung))
+        val m = modell(e)
+        m.zurueck(OnboardingSchrittKey.RECHTLICHES)
+        m.neuLaden()
+        assertEquals(OnboardingLaden.Da(neueFassung), m.stand.value.laden)
+        assertEquals(OnboardingSchrittKey.RECHTLICHES, m.stand.value.schritt)
+        assertEquals(0, e.abgeschlossen)
     }
 
     @Test

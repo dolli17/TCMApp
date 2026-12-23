@@ -106,6 +106,7 @@ import de.tcmuckensturm.app.daten.Kontodaten
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.OnboardingZustand
 import de.tcmuckensturm.app.daten.Onboardingdaten
+import de.tcmuckensturm.app.daten.Zustimmung
 import de.tcmuckensturm.app.push.PushSchalter
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.start.Sitzung
@@ -127,7 +128,7 @@ interface OnboardingAktionen {
     suspend fun laden(): OnboardingZustand?
     suspend fun schliesseAb(): Abschluss
     suspend fun speichereStammdaten(werte: Map<String, String>): Ergebnis
-    suspend fun akzeptiereDokumente(codes: List<String>): Ergebnis
+    suspend fun akzeptiereDokumente(texte: List<Zustimmung>): Ergebnis
     suspend fun speichereNotfallkontakt(name: String, telefon: String, beziehung: String): Ergebnis
     suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean): Ergebnis
     suspend fun speichereTennis(lk: String, nuligaId: String): Ergebnis
@@ -146,7 +147,7 @@ class SitzungsOnboarding(private val sitzung: Sitzung) : OnboardingAktionen {
     override suspend fun laden() = daten.laden()
     override suspend fun schliesseAb() = daten.schliesseAb()
     override suspend fun speichereStammdaten(werte: Map<String, String>) = daten.speichereStammdaten(werte)
-    override suspend fun akzeptiereDokumente(codes: List<String>) = daten.akzeptiereDokumente(codes)
+    override suspend fun akzeptiereDokumente(texte: List<Zustimmung>) = daten.akzeptiereDokumente(texte)
     override suspend fun speichereNotfallkontakt(name: String, telefon: String, beziehung: String) =
         daten.speichereNotfallkontakt(name, telefon, beziehung)
     override suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean) =
@@ -208,6 +209,16 @@ class OnboardingModell(
             } catch (e: Exception) {
                 _stand.update { it.copy(laden = OnboardingLaden.Fehler(Meldung.aus(e).text)) }
             }
+        }
+    }
+
+    /** Neu lesen und im Schritt bleiben; ein Fehler beim Lesen aendert nichts. */
+    suspend fun neuLaden() {
+        try {
+            aktionen.laden()?.let { neu -> _stand.update { it.copy(laden = OnboardingLaden.Da(neu)) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
         }
     }
 
@@ -278,6 +289,8 @@ class OnboardingKontext(
     val webLink: (String) -> String?,
     /** "Mitteilungen aufs Handy" mit Erklaerung; in den Screenshot-Tests ohne Geraet. */
     val pushSchalter: @Composable (beschreibung: String) -> Unit,
+    /** Den Zustand neu lesen, ohne den Schritt zu wechseln (etwa nach einer neuen Fassung). */
+    val neuLaden: suspend () -> Unit = {},
 )
 
 // ---- Bildschirm -------------------------------------------------------------
@@ -304,6 +317,7 @@ fun OnboardingBildschirm() {
         pushSchalter = { PushSchalter(symbol = true, beschreibung = it) },
         gefeiert = modell::gefeiert,
         verlassen = sitzung::onboardingVerlassen,
+        neuLaden = modell::neuLaden,
     )
 }
 
@@ -318,6 +332,8 @@ fun OnboardingAnsicht(
     webLink: (String) -> String?,
     abmelden: () -> Unit,
     pushSchalter: @Composable (String) -> Unit,
+    /** Den Zustand neu lesen und im Schritt bleiben. */
+    neuLaden: suspend () -> Unit = {},
     /** Weg von der Seite "freigeschaltet"; null heisst: der naechste Schritt. */
     gefeiert: (OnboardingSchrittKey?) -> Unit = {},
     verlassen: () -> Unit = {},
@@ -360,6 +376,7 @@ fun OnboardingAnsicht(
                 letzter = index == schritte.size - 1,
                 webLink = webLink,
                 pushSchalter = pushSchalter,
+                neuLaden = neuLaden,
             )
             BackHandler(enabled = zurueckZu != null) { zurueckZu?.invoke() }
 
