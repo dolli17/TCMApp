@@ -256,10 +256,21 @@ describe("personAkteLesen", () => {
     expect(akte.mitgliedschaften).toHaveLength(1);
     expect(akte.mitgliedschaften[0]).toMatchObject({
       nummer: "7", ende: null, spielrecht: "eigener_verein", schluessel: false,
+      pfand_vor_app: false, pfand_rueckgabe_am: null, pfand_stand: null, partner: null,
     });
+    expect(akte.pfand_cent).toBe(5000);
     expect(akte.mitgliedschaften[0]).not.toHaveProperty("zahler_id");
     expect(Object.keys(beispiel("person_akte") as object).sort())
-      .toEqual(["mitglied", "mitgliedschaften", "person", "rollen"]);
+      .toEqual(["mitglied", "mitgliedschaften", "person", "pfand_cent", "rollen"]);
+  });
+
+  it("Partner der Beitragsgemeinschaft und Pfand", () => {
+    const partner = { person_id: "p", mitgliedschaft_id: "m", name: "Clara Club" };
+    const lies = (m: object) => personAkteLesen({ mitgliedschaften: [m] }).mitgliedschaften[0]!;
+    expect(lies({ partner, pfand_stand: "offen", pfand_vor_app: true })).toMatchObject({
+      partner, pfand_stand: "offen", pfand_vor_app: true,
+    });
+    expect(lies({ partner: "x", pfand_stand: 3 })).toMatchObject({ partner: null, pfand_stand: null });
   });
 
   it.each([null, {}, 5, { person: "x", rollen: {} }])("%j ergibt die Vorgaben", (json) => {

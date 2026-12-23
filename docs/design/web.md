@@ -47,6 +47,7 @@ Aussehen nach dieser Datei. Einstieg und Abgrenzung: `README.md`.
   (`EinstellungenNav`), Gruppen Verein, Plätze, Geld, Kommunikation, System
   (`EINSTELLUNGEN` in `EinstellungenNav.tsx`). „Thekengeräte“ steht unter
   Verein direkt nach „Rollen & Zugang“, weil es um Zugänge geht.
+  „Rechtstexte“ steht dort nach den Mitgliederfeldern.
 - **Kein `loading.tsx`.** Es macht jeden Prefetch zum vollen Render des Layouts.
 
 ## 3. Bausteine
@@ -84,6 +85,11 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Antrag aus dem Konto | `AntragAusKonto` (`Antragsformular.tsx`) | `/antrag` angemeldet und noch kein Mitglied: Nachricht an den Vorstand und „Antrag stellen“, immer für sich selbst. Wer schon Mitglied ist, sieht den `Leerzustand` „Du bist bereits Mitglied.“ Minderjährige nennen dazu die erziehungsberechtigte Person und deren Zustimmung (Schalter). Ein offener Antrag steht statt des Formulars da. Ohne Anmeldung steht der Weg ins Konto vor dem Gastformular |
 | Wieder aufnehmen | `WiederAufnehmen` | Akte eines Ausgetretenen, rechts eine Karte „Ausgetreten“ mit dem Knopf. Blatt mit Beginn (Kapsel) und Beitragsart (Kasten) |
 | Antrag zurückziehen | `AntragZurueckziehen` | `/antrag` unter dem eigenen offenen Antrag: `gefahr-link`, danach `Rueckfrage` |
+| Schlüssel und Pfand | `SchluesselKarte`, `PfandHinweise` | `/admin/mitglieder/…?teil=mitgliedschaft`: Stand als Satz, Knöpfe nach `schluesselStand`. Offene Hinweise stehen als Liste unter `/admin/mitglieder/pfand`; dorthin führt die Aufgabe im Eingang. Abhaken mit `Rueckfrage` |
+| Beitragsgemeinschaft | `BeitragsgemeinschaftBlatt` | am Mitglied unter „Beitrag“: Partner, Beitragsart für Paare, Schalter „Schon ab diesem Jahr“. Solange sie besteht, gibt es keinen einzelnen Wechsel der Beitragsart |
+| Anteil im Eintrittsjahr | `StaffelEditor` (`.staffel-zeile`) | im Blatt der Beitragsart: je Zeile zwei Monate, Anteil und ✕; gespeichert wird die ganze Liste |
+| Rechtstexte pflegen | `RechtstextePflege` | `/admin/einstellungen/rechtstexte`: je Text eine Gruppe mit der geltenden Fassung, „Text bearbeiten“ (nur ohne Zustimmung), „Neue Fassung“ und den früheren |
+| Erklärender Satz im Blatt | `.blatt-erklaerung` | zwischen Feldern und Knopf, 14 `ink-2`, ohne Fläche |
 | Monatslauf jetzt starten | `MonatslaufStarten` | Getränkemonate, im Kopf als leiser Knopf, mit `Rueckfrage`; Notweg, kein Hauptknopf |
 | Herz-Kapsel | `HerzKapsel` (`.herz-kapsel`) | Stimme für eine Idee (`/konto/ideen`): Kapsel mit Herz und Zahl, Tippziel mindestens 44. Nicht abgestimmt Fläche `chip`, Herz als Umriss, Zahl `ink`; abgestimmt `blueSoft`, Herz gefüllt `blue`, Zahl `blueInk`. Nie Rot. Ein `button` mit `aria-pressed`, der Name nennt Idee und Zahl. Beim Geben springt das Herz (1 → 1,3 → 1, rund 300 ms), beim Zurücknehmen schrumpft es kurz (`bewegung.css`). Die Stimme wechselt sofort; solange die Antwort aussteht, fällt ein weiterer Tipp still weg (wie in den Apps). Lehnt die Datenbank ab oder fehlt die Verbindung, springt die Kapsel zurück und der Toast sagt es. In der Tabelle der Verwaltung nur Herz und Zahl ohne Kapsel |
 | Ideen | `IdeenListe` (`.idee-karte`), `RueckmeldungBlatt` | Karte je Idee wie „Offene Spiele“: Titel, ganze Beschreibung, unten links Datum oder „Deine Idee“ mit gelbem Strich, rechts die Herz-Kapsel. Segment „Beliebt \| Neu“ als Links (`?sortierung=neu`). Das Blatt „Idee vorschlagen“/„Fehler melden“ hat oben das Segment „Idee \| Fehler“ (`.segtoggle` mit `aria-pressed`), Titel und Hauptknopf folgen ihm. Im Konto die Gruppe „App“ |
@@ -330,3 +336,11 @@ global auf Elemente.
   steht. Das Konto kann auch jemand anderem gehören, zum Beispiel einem
   Elternteil.“ (`MANDAT_INHABER_HINWEIS`). Der Knopf bleibt gesperrt, bis
   ein Name dasteht.
+- **22.12.2026 (Verwaltung, TCM-134):** Was nur die Datenbank konnte, hat
+  jetzt eine Oberfläche: Schlüssel und Pfand, „Sperre aufheben“ am Mandat,
+  Beitragsgemeinschaft, „Zahlung zurücknehmen“ und „Erlass zurücknehmen“ im
+  Detail der Forderung, „Anteil im Eintrittsjahr“ und Rechtstexte. Die
+  Forderungen am Mitglied führen in die Finanzen und öffnen dort das Detail
+  (`?forderung=<id>`), damit Verlauf und Handgriffe nur an einer Stelle
+  stehen. Ein Blatt aus einer Karte der Mitgliedsseite steht im Code neben
+  der Karte, nicht darin; sonst gelten für seine Felder die Regeln der Karte.

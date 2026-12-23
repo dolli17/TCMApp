@@ -12,6 +12,7 @@ import type { Enums } from "./client";
 import { forderungZeileLesen, type ForderungZeile } from "./abrechnung";
 import { formatCents } from "./money";
 import type { RpcZeile } from "./rpc-zeilen";
+import { pfandHinweisText } from "./verwaltung";
 import {
   objekt, objektListe, text, textOderNull, wahr, zahl, zahlOderNull, type Objekt,
 } from "./geld-leser";
@@ -157,6 +158,10 @@ export interface ForderungVerlaufEintrag {
 
 export interface ForderungAkte extends ForderungZeile {
   mitgliedschaft_id: string | null;
+  /** zahlung_zuruecknehmen geht: bezahlt oder erlassen, und das von Hand. */
+  zahlung_zuruecknehmbar: boolean;
+  /** Diese Zahlung nimmt es zurück; mitschicken, damit keine inzwischen neuere erwischt wird. */
+  ruecknehmbare_zahlung_id: string | null;
   storniert_am: string | null;
   storniert_von: string | null;
   verlauf: ForderungVerlaufEintrag[];
@@ -194,6 +199,8 @@ export function forderungAkteLesen(json: unknown): ForderungAkte {
   return {
     ...forderungZeileLesen(o),
     mitgliedschaft_id: textOderNull(o.mitgliedschaft_id),
+    zahlung_zuruecknehmbar: wahr(o.zahlung_zuruecknehmbar),
+    ruecknehmbare_zahlung_id: textOderNull(o.ruecknehmbare_zahlung_id),
     storniert_am: textOderNull(o.storniert_am),
     storniert_von: textOderNull(o.storniert_von),
     verlauf: objektListe(o.verlauf, verlaufLesen),
@@ -354,7 +361,7 @@ export interface GeldAufgabenInput {
   /** einzug_vorschau(naechster_einzugstag()): je Person, grund leer = wird eingezogen. */
   einzug_vorschau: readonly { person_id: string; summe_cent: number; grund: string | null }[];
   /** pfand_hinweise() */
-  pfand_hinweise: readonly { mitgliedschaft_id: string; name: string; art: string; betrag_cent: number }[];
+  pfand_hinweise: readonly { mitgliedschaft_id: string; name: string; art: string; betrag_cent: number; schluessel: boolean }[];
 }
 
 /** "Tim Wagner und Eva Schulz", ab drei Namen "Tim Wagner, Eva Schulz und 3 weiteren" */
@@ -436,19 +443,23 @@ export function geldAufgaben(input: GeldAufgabenInput): GeldAufgabe[] {
   }
 
   if (input.pfand_hinweise.length > 0) {
-    const zahlen = input.pfand_hinweise.filter((p) => p.art === "zurueckzahlen");
-    const fordern = input.pfand_hinweise.filter((p) => p.art !== "zurueckzahlen");
     const n = input.pfand_hinweise.length;
+    // Je Handgriff ein Satz, mit denselben Worten wie die Liste dahinter.
     const teile = [
-      zahlen.length > 0 ? `${namenListe(zahlen.map((p) => p.name))}: Pfand zurückzahlen (${formatCents(summe(zahlen))})` : null,
-      fordern.length > 0 ? `${namenListe(fordern.map((p) => p.name))}: Schlüssel zurückfordern` : null,
-    ].filter(Boolean);
+      { art: "zurueckzahlen", schluessel: false }, { art: "zurueckzahlen", schluessel: true }, { art: "zurueckfordern", schluessel: true },
+    ].flatMap((h) => {
+      const text = pfandHinweisText(h);
+      const eigene = input.pfand_hinweise.filter((p) => pfandHinweisText(p) === text);
+      if (eigene.length === 0) return [];
+      const betrag = h.art === "zurueckzahlen" ? ` (${formatCents(summe(eigene))})` : "";
+      return [`${namenListe(eigene.map((p) => p.name))}: ${text}${betrag}`];
+    });
     liste.push({
       key: "pfand", marke: { text: "Pfand", ton: "grau" },
       title: n === 1 ? "1 Hinweis zum Schlüsselpfand" : `${n} Hinweise zum Schlüsselpfand`,
       text: `${teile.join(". ")}. Danach den Hinweis abhaken.`,
       action: "Hinweise ansehen",
-      href: "/admin/mitglieder",
+      href: "/admin/mitglieder/pfand",
       urgent: false,
     });
   }

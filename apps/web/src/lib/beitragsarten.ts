@@ -7,6 +7,8 @@ export interface Beitragsart {
   code: string;
   /** Der Preis, der in diesem Jahr gilt. Ohne hinterlegten Preis null. */
   preis_cent: number | null;
+  /** Der Preis im Jahr darauf. */
+  folgepreis_cent: number | null;
 }
 
 /** Das laufende Jahr in Berlin. */
@@ -26,8 +28,8 @@ export function berlinJahr(): number {
 export async function ladeBeitragsarten(
   supabase: Awaited<ReturnType<typeof createServerSupabase>>,
   jahr: number = berlinJahr(),
-  /** false: alle Arten des Jahres, auch Paar-Arten und das Pfand (für Namen in Listen). */
-  nurZuordenbar = true,
+  /** false: alle Arten des Jahres, auch Paar-Arten und das Pfand (für Namen in Listen). "paar": nur aktive Arten für Paare. */
+  nurZuordenbar: boolean | "paar" = true,
 ): Promise<Beitragsart[]> {
   const { data, error } = await supabase.rpc("beitragsarten_uebersicht", { p_jahr: jahr });
   if (error) {
@@ -36,7 +38,8 @@ export async function ladeBeitragsarten(
   }
 
   return (data ?? [])
-    .filter((a) => !nurZuordenbar || (a.aktiv && a.code !== "schluesselpfand" && a.gemeinschaft === "keine"))
+    .filter((a) => !nurZuordenbar
+      || (a.aktiv && a.code !== "schluesselpfand" && a.gemeinschaft === (nurZuordenbar === "paar" ? "paar" : "keine")))
     .sort((a, b) => a.reihenfolge - b.reihenfolge)
     .map((a) => ({
       id: a.id,
@@ -44,5 +47,6 @@ export async function ladeBeitragsarten(
       code: a.code,
       // Die Spalte ist leer, wenn für das Jahr kein Preis gilt.
       preis_cent: (a.preis_cent as number | null) ?? null,
+      folgepreis_cent: (a.naechster_preis_ab_jahr === jahr + 1 ? a.naechster_preis_cent : (a.preis_cent as number | null)) ?? null,
     }));
 }

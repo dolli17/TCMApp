@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { translateDbError } from "@tcm/core";
+import { personAkteLesen, translateDbError } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 import type { AktionsErgebnis } from "./aktionen";
 
@@ -50,6 +50,16 @@ export async function mandatWiderrufen(id: string, mandatId: string): Promise<Ak
   return { ok: true, meldung: "Mandat widerrufen." };
 }
 
+/** Die Sperre eines Mandats aufheben (mandat_entsperren): Der Verein zieht wieder darüber ein. */
+export async function mandatEntsperren(id: string, mandatId: string): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("mandat_entsperren", { p_id: mandatId });
+  // Auch nach einer Ablehnung: Dann war der Bildschirm veraltet.
+  neuLaden(id);
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  return { ok: true, meldung: "Sperre aufgehoben." };
+}
+
 /**
  * Eine Beitragsart zuordnen (beitragsart_zuordnen). Ohne „Korrektur“ gilt ein
  * Wechsel zum 1. Januar des nächsten Jahres oder ab dem gewählten Tag; mit
@@ -93,3 +103,50 @@ export async function beitragszuordnungEntfernen(id: string, zuordnungId: string
   return { ok: true, meldung: "Zuordnung entfernt." };
 }
 
+
+/**
+ * Eine Beitragsgemeinschaft aus zwei Personen bilden. Die Verwaltung wählt
+ * die andere Person; deren jüngste Mitgliedschaft steht in person_akte.
+ * `abDiesemJahr` ist die Korrektur: Der Beitrag des laufenden Jahres wird
+ * neu berechnet, statt zum nächsten 01.01. zu wechseln.
+ */
+export async function beitragsgemeinschaftBilden(daten: {
+  personId: string;
+  mitgliedschaftId: string;
+  partnerId: string;
+  beitragsartId: string;
+  abDiesemJahr: boolean;
+  hinweis: string;
+}): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { data: akte, error: akteFehler } = await supabase.rpc("person_akte", { p_person_id: daten.partnerId });
+  if (akteFehler) return { ok: false, meldung: translateDbError(akteFehler) };
+  const partner = personAkteLesen(akte).mitgliedschaften[0];
+  if (!partner) return { ok: false, meldung: "Diese Person hat keine Mitgliedschaft." };
+
+  const angaben: Record<string, string | boolean> = {};
+  if (daten.abDiesemJahr) angaben.korrektur = true;
+  if (daten.hinweis.trim()) angaben.hinweis = daten.hinweis.trim();
+
+  const { error } = await supabase.rpc("beitragsgemeinschaft_bilden", {
+    p_mitgliedschaft_a: daten.mitgliedschaftId,
+    p_mitgliedschaft_b: partner.id,
+    p_beitragsart_id: daten.beitragsartId,
+    p_angaben: angaben,
+  });
+  neuLaden(daten.personId);
+  neuLaden(daten.partnerId);
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  return { ok: true, meldung: "Beitragsgemeinschaft gebildet." };
+}
+
+export async function beitragsgemeinschaftAufloesen(
+  personId: string, partnerId: string, gemeinschaftId: string,
+): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("beitragsgemeinschaft_aufloesen", { p_id: gemeinschaftId });
+  neuLaden(personId);
+  neuLaden(partnerId);
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  return { ok: true, meldung: "Beitragsgemeinschaft aufgelöst." };
+}

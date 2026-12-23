@@ -41,7 +41,7 @@ type Schritt = OnboardingSchritt & { erreichbar: boolean };
 export interface OnboardingDaten {
   onboarding: MeinOnboarding;
   profil: MeinProfil;
-  zustimmungen: { code: string; titel: string; fassung: string | number; offen: boolean }[];
+  zustimmungen: { code: string; titel: string; fassung: number; offen: boolean }[];
   einwilligungen: { code: string; name: string; beschreibung: string | null; gesetzt: boolean; darfIch: boolean }[];
   /** Das Merkmal mailbenachrichtigung mit seinen Optionen; null, wenn es fehlt. */
   mail: { code: string; optionen: unknown; gewaehlt: string } | null;
@@ -191,8 +191,9 @@ export function OnboardingAssistent({
       {aktuell === "stammdaten" && (
         <Stammdaten daten={daten} laeuft={laeuft} speichere={(d) => speichereOderAbschliessen(() => stammdatenSpeichern(d))} />
       )}
+      {/* key: Kommt eine neue Fassung herein, sind die Haken wieder leer. */}
       {aktuell === "rechtliches" && (
-        <Rechtliches daten={daten} laeuft={laeuft} speichere={(c) => speichereOderAbschliessen(() => rechtstexteZustimmen(c))} />
+        <Rechtliches key={daten.zustimmungen.map((t) => `${t.code}${t.fassung}`).join()} daten={daten} laeuft={laeuft} speichere={(c) => speichereOderAbschliessen(() => rechtstexteZustimmen(c))} />
       )}
       {/* Ob man den Notfallkontakt überspringen darf, sagt die Datenbank (seit 19.12.2026 für alle freiwillig), wie in den Apps. */}
       {aktuell === "notfallkontakt" && (
@@ -382,12 +383,12 @@ function Stammdaten({
   );
 }
 
-function Rechtliches({ daten, laeuft, speichere }: SchrittProps & { speichere: (codes: string[]) => void }) {
+function Rechtliches({ daten, laeuft, speichere }: SchrittProps & { speichere: (texte: { code: string; fassung: number }[]) => void }) {
   const texte = daten.zustimmungen;
   const [gewaehlt, setGewaehlt] = useState<string[]>(texte.filter((t) => !t.offen).map((t) => t.code));
   const alle = texte.every((t) => gewaehlt.includes(t.code));
   // Gesendet werden nur die offenen; die übrigen sind schon zugestimmt.
-  const offen = gewaehlt.filter((c) => texte.find((t) => t.code === c)?.offen);
+  const offen = texte.filter((t) => t.offen && gewaehlt.includes(t.code)).map(({ code, fassung }) => ({ code, fassung }));
 
   return (
     <Formular onSubmit={() => speichere(offen)}>

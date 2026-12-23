@@ -29,7 +29,7 @@ export function Rechtsseite({
   pfad: (typeof SEITEN)[number]["pfad"];
   titel: string;
   unterzeile: string;
-  /** „Version 1, gültig ab …“, als Marke unter dem Titel */
+  /** „Fassung 1, gültig ab …“, als Marke unter dem Titel */
   fassung?: string;
   children: React.ReactNode;
 }) {

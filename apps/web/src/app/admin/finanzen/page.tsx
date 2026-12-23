@@ -94,6 +94,7 @@ export default async function FinanzenSeite({
 }: {
   searchParams: Promise<{
     abschnitt?: string; jahr?: string; stand?: string; art?: string; neu?: string; person?: string; mitglied?: string;
+    forderung?: string; von?: string;
   }>;
 }) {
   const parameter = await searchParams;
@@ -159,7 +160,13 @@ export default async function FinanzenSeite({
   const fehlend = GLAEUBIGER_PFLICHT.filter((p) => wert(p.schluessel) === "");
   const eingezogenNachTagen = einstellungZahl(einstellungen, "einzug.eingezogen_nach_tagen", 5);
 
-  const forderungen = forderungenRes.data ? forderungenUebersichtLesen(forderungenRes.data) : [];
+  let forderungen = forderungenRes.data ? forderungenUebersichtLesen(forderungenRes.data) : [];
+  // Vom Mitglied aus geöffnet, aber älter als die geladenen: die Forderungen dieser Person dazu.
+  if (mitForderungen && parameter.forderung && parameter.von && !ladefehler && !forderungen.some((f) => f.id === parameter.forderung)) {
+    const { data } = await supabase.rpc("forderungen_uebersicht", { p_filter: { person_id: parameter.von, grenze: 5000 } });
+    const bekannt = new Set(forderungen.map((f) => f.id));
+    forderungen = [...forderungen, ...(data ? forderungenUebersichtLesen(data) : []).filter((f) => !bekannt.has(f.id))];
+  }
   const einzuege = einzuegeRes.data ? einzuegeUebersichtLesen(einzuegeRes.data) : [];
   const laufend = naechsterEinzug(einzuege, heute);
   const tag = laufend?.einzugstag ?? einzugstagRes.data;
@@ -221,7 +228,14 @@ export default async function FinanzenSeite({
                 />
               )}
               <StandKennzahlen summen={summenRes.data ?? []} summenJahr={summenJahrRes.data ?? []} jahr={jahr} />
-              <ForderungsTabelle forderungen={forderungen} jahr={jahr} artVorwahl={art} standVorwahl={stand} />
+              <ForderungsTabelle
+                key={parameter.forderung ?? ""}
+                forderungen={forderungen}
+                jahr={jahr}
+                artVorwahl={art}
+                standVorwahl={stand}
+                forderungVorwahl={parameter.forderung}
+              />
             </>
           )}
         </>

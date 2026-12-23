@@ -16,6 +16,14 @@ function neuLaden(id: string) {
   revalidatePath("/admin/mitglieder");
 }
 
+/** Schlüssel und Pfand: dazu die Liste der Hinweise, die Aufgaben und die Forderungen. */
+function schluesselNeuLaden(id: string) {
+  neuLaden(id);
+  revalidatePath("/admin/mitglieder/pfand");
+  revalidatePath("/admin");
+  revalidatePath("/admin/finanzen", "layout");
+}
+
 /** Felder, die an der Mitgliedschaft hängen (mitgliedschaft_aendern), nicht an der Person. */
 const MITGLIEDSCHAFT_FELDER = new Set(["nummer", "beginn", "spielrecht", "spielrecht_seit", "notizen"]);
 
@@ -237,4 +245,42 @@ export async function wiederAufnehmen(id: string, beginn: string, beitragsartId:
   if (error) return { ok: false, meldung: translateDbError(error) };
   neuLaden(id);
   return { ok: true, meldung: "Wieder aufgenommen." };
+}
+
+/**
+ * Einen Schlüssel ausgeben (schluessel_setzen). Die Datenbank fordert dabei
+ * das Pfand; mit `pfandVorApp` nicht, dann war es schon vor der App bezahlt.
+ */
+export async function schluesselAusgeben(id: string, mitgliedschaft: string, pfandVorApp: boolean): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("schluessel_setzen", {
+    p_mitgliedschaft_id: mitgliedschaft, p_schluessel: true, p_ohne_forderung: pfandVorApp,
+  });
+  // Auch nach einer Ablehnung: Dann war der Bildschirm veraltet.
+  schluesselNeuLaden(id);
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  return { ok: true, meldung: "Schlüssel ausgegeben." };
+}
+
+/** Den Schlüssel zurücknehmen; was mit dem Pfand geschieht, entscheidet die Datenbank. */
+export async function schluesselZuruecknehmen(id: string, mitgliedschaft: string): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("schluessel_setzen", { p_mitgliedschaft_id: mitgliedschaft, p_schluessel: false });
+  // Auch nach einer Ablehnung: Dann war der Bildschirm veraltet.
+  schluesselNeuLaden(id);
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  return { ok: true, meldung: "Schlüssel zurückgenommen." };
+}
+
+/**
+ * Den Hinweis zum Schlüsselpfand abhaken (pfand_erledigen). `art` ist der
+ * gezeigte Hinweis: Verlangt er inzwischen etwas anderes, lehnt die Datenbank
+ * ab, und die Seite zeigt den neuen Stand.
+ */
+export async function pfandAbhaken(id: string, mitgliedschaft: string, art: string): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("pfand_erledigen", { p_mitgliedschaft_id: mitgliedschaft, p_art: art });
+  schluesselNeuLaden(id);
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  return { ok: true, meldung: "Hinweis abgehakt." };
 }
