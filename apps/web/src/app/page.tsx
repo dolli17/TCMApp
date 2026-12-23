@@ -342,7 +342,7 @@ function TerminKarte({ t, jetzt, kickerWann, ich }: { t: Termin; jetzt: Date; ki
         {mit.length > 0 && (
           <span className="avatare" aria-hidden="true">
             <span className="avatar-klein dein">{initialen(ich)}</span>
-            {mit.slice(0, 3).map((n) => <span key={n} className="avatar-klein">{initialen(n)}</span>)}
+            {mit.slice(0, 3).map((n, i) => <span key={i} className="avatar-klein">{initialen(n)}</span>)}
           </span>
         )}
         <span className="termin-mit">{mitText(t, ich)}</span>
