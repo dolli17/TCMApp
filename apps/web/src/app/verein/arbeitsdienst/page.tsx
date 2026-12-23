@@ -158,7 +158,7 @@ export default async function ArbeitsdienstSeite() {
                   <span className="titel">
                     <b>{e.titel}</b>
                     {/* Die Liste reicht über mehrere Jahre, die Kachel nennt nur Monat und Tag. */}
-                    <small>{berlinDay(new Date(e.beginn)).slice(0, 4)} · {eventKartenZeit(e)}{e.stunden ? ` · ${stundenText(e.stunden)} Stunden` : ""}</small>
+                    <small>{berlinDay(new Date(e.beginn)).slice(0, 4)} · {eventKartenZeit(e)}{e.stunden ? ` · ${stundenText(e.stunden)} h` : ""}</small>
                   </span>
                   <span className="vorbei">{e.stand === "abgesagt" ? "Abgesagt" : "Vorbei"}</span>
                 </Link>
