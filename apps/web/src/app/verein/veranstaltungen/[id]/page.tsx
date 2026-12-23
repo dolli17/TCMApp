@@ -4,10 +4,11 @@ import {
   EVENT_KIND_LABEL, EVENT_KIND_TON, eventBelegungAnteil, eventBelegungText, eventPreisNurBeiZusage, eventSchluss, eventSchlussVorbei,
   eventStatusMarke, eventTagKurz, eventVorbei, eventZeitText, formatCents, stundenText, translateDbError, uuidSchema, type MitgliedEvent,
 } from "@tcm/core";
-import { createServerSupabase } from "@/lib/supabase/server";
+import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { Vereinsbild, veranstaltungsbild } from "@/components/Vereinsbild";
 import { EventAnmeldung } from "@/components/EventAnmeldung";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
+import { Leerzustand } from "@/components/Leerzustand";
 import { VereinSegmente } from "@/components/VereinSegmente";
 
 /** Ein Symbol links an der Zeile der Eckdaten (Board Veranstaltung). */
@@ -31,6 +32,21 @@ export const dynamic = "force-dynamic";
 export default async function VeranstaltungSeite({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!uuidSchema.safeParse(id).success) notFound();
+
+  // Etwa ein geteilter Link. Nur Darstellung: die Datenbank prüft es. Ohne
+  // Person ist ich() gescheitert, dann folgt unten der Ladefehler.
+  const ich = (await ichHolen())?.ich;
+  if (ich?.person && !ich.mitglied) {
+    return (
+      <div className="verein-veranstaltungen verein neu">
+        <VereinSegmente aktiv="veranstaltungen" unter="Veranstaltung" />
+        <Leerzustand
+          text="Veranstaltungen ansehen können nur Mitglieder."
+          aktion={{ href: "/antrag", label: "Mitglied werden" }}
+        />
+      </div>
+    );
+  }
   const supabase = await createServerSupabase();
 
   const [eventRes, platzRes] = await Promise.all([

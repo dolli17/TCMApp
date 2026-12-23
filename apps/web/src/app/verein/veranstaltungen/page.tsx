@@ -2,11 +2,12 @@ import {
   eventDatumKachel, eventKartenZeit, eventMonatsGruppen, translateDbError, type MitgliedEvent,
 } from "@tcm/core";
 import Link from "next/link";
-import { createServerSupabase } from "@/lib/supabase/server";
+import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { EventZeile } from "@/components/EventZeile";
 import { Gruppe, GruppenZeile } from "@/components/Gruppe";
 import { VereinSegmente } from "@/components/VereinSegmente";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
+import { Leerzustand } from "@/components/Leerzustand";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,21 @@ export default async function VeranstaltungenSeite({
   searchParams: Promise<{ vergangen?: string }>;
 }) {
   const vergangen = (await searchParams).vergangen === "1";
+
+  // Veranstaltungen gibt es nur für Mitglieder. Nur Darstellung: die Datenbank
+  // prüft es. Ohne Person ist ich() gescheitert, dann folgt unten der Ladefehler.
+  const ich = (await ichHolen())?.ich;
+  if (ich?.person && !ich.mitglied) {
+    return (
+      <div className="verein-veranstaltungen verein neu">
+        <VereinSegmente aktiv="veranstaltungen" unter="Veranstaltungen" />
+        <Leerzustand
+          text="Veranstaltungen ansehen können nur Mitglieder."
+          aktion={{ href: "/antrag", label: "Mitglied werden" }}
+        />
+      </div>
+    );
+  }
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("veranstaltungen_fuer_mich");
   const jetzt = new Date();
