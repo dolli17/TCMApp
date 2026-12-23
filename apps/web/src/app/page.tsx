@@ -7,6 +7,7 @@ import {
 } from "@tcm/core";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { naechsteLuecke } from "@/lib/freiePlaetze";
+import { mitspielerNamen, mitText } from "@/lib/termin";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { tagesmotiv, Vereinsbild } from "@/components/Vereinsbild";
 import { Leerzustand } from "@/components/Leerzustand";
@@ -167,7 +168,7 @@ export default async function Start() {
               <>
                 <TerminKarte
                   t={erster} jetzt={jetzt} kickerWann={kickerWann}
-                  ich={initialen(`${vorname} ${angemeldet.ich.person.nachname}`)}
+                  ich={`${vorname} ${angemeldet.ich.person.nachname}`}
                 />
                 {weitere.length > 0 && (
                   <Link href="/plan/spiele" className="weitere-termine">
@@ -315,7 +316,7 @@ type Termin = {
 
 /** Der nächste Termin als hellblaue Karte (Board Start, HomeBildschirm.swift). */
 function TerminKarte({ t, jetzt, kickerWann, ich }: { t: Termin; jetzt: Date; kickerWann?: string; ich: string }) {
-  const mit = mitNamen(t);
+  const mit = mitspielerNamen(t, ich);
   const beginn = new Date(t.beginn).getTime();
   const ende = new Date(t.ende).getTime();
   const laeuft = beginn <= jetzt.getTime() && jetzt.getTime() < ende;
@@ -340,11 +341,11 @@ function TerminKarte({ t, jetzt, kickerWann, ich }: { t: Termin; jetzt: Date; ki
       <span className="termin-unten">
         {mit.length > 0 && (
           <span className="avatare" aria-hidden="true">
-            <span className="avatar-klein dein">{ich}</span>
+            <span className="avatar-klein dein">{initialen(ich)}</span>
             {mit.slice(0, 3).map((n) => <span key={n} className="avatar-klein">{initialen(n)}</span>)}
           </span>
         )}
-        <span className="termin-mit">{mitText(t)}</span>
+        <span className="termin-mit">{mitText(t, ich)}</span>
         {t.bin_bucher && mit.length > 0 && <span className="dein-marker">Du hast gebucht</span>}
       </span>
     </Link>
@@ -360,18 +361,6 @@ function DatumsKachel({ iso, gross }: { iso: string; gross?: boolean }) {
       <b className="tnum">{TAG_ZWEI.format(d)}</b>
     </span>
   );
-}
-
-/** Die Mitspieler ohne den, der gebucht hat (meine_buchungen nennt ihn nicht in spieler). */
-function mitNamen(t: { spieler: string[]; bucher_name: string | null }): string[] {
-  return t.spieler.filter((p) => p && p !== t.bucher_name);
-}
-
-function mitText(t: { spieler: string[]; bucher_name: string | null; bin_bucher: boolean }): string {
-  const mit = mitNamen(t);
-  if (mit.length > 0) return `mit ${mit.join(", ")}`;
-  if (t.bin_bucher) return "Du hast gebucht";
-  return `von ${t.bucher_name ?? "jemandem"}`;
 }
 
 /** "Jonas Weber" -> "JW", "Cher" -> "C" */
