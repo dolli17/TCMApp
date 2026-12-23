@@ -9,6 +9,8 @@ import { Rueckmeldung } from "@/components/Rueckmeldung";
 
 interface Props {
   mitgliedId: string;
+  /** Vor- und Nachname, damit die Rückfrage sagt, wen es trifft. */
+  name: string;
   nachname: string;
   selbst: boolean;
   /** Schon gelöscht (personen.geloescht_am)? */
@@ -72,7 +74,7 @@ export function GefahrenzoneKarte(props: Props) {
       ) : offen ? (
         <Rueckfrage name="Konto löschen" gefahr onAbbrechen={() => setOffen(false)}>
           <span>
-            Name, Adresse, Kontakt und Bankdaten werden unkenntlich gemacht, die Anmeldung gelöscht. Das lässt sich
+            Gelöscht wird das Konto von <b>{props.name}</b>. Name, Adresse, Kontakt und Bankdaten werden unkenntlich gemacht, die Anmeldung gelöscht. Das lässt sich
             nicht rückgängig machen. Spricht etwas dagegen, sagt es die Meldung, und es passiert nichts.
           </span>
           <label>

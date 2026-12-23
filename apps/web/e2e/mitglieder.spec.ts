@@ -430,6 +430,30 @@ test.describe("Mitgliederverwaltung", () => {
     expect(text).not.toContain("constraint");
   });
 
+  test("jede Unterseite der Akte nennt die Person, die Löschrückfrage den vollen Namen", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    const akte = `/admin/mitglieder/${PERSON_ID.mitglied}`;
+    for (const teil of ["mitgliedschaft", "bank", "zugang", "austritt"]) {
+      await page.goto(`${akte}?teil=${teil}`);
+      await expect(page.locator(".unterseite-kopf .unterzeile")).toHaveText("Anna Aufschlag");
+    }
+    const zone = page.locator('section[aria-label="Konto löschen"]');
+    await zone.getByRole("button", { name: /^Konto löschen/ }).click();
+    await expect(page.getByRole("dialog", { name: "Konto löschen" })).toContainText("Konto von Anna Aufschlag");
+  });
+
+  test("Einstellungen › Rollen führen zur Rollenkarte der Person", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/einstellungen/rollen");
+    await expect(page.getByText(/Vergeben wird eine Rolle bei der Person unter „Rollen“/)).toBeVisible();
+    const karte = page.getByRole("region", { name: "App Admin" });
+    const link = karte.getByRole("listitem").filter({ hasText: "Adam Admin" }).getByRole("link", { name: "Rollen" });
+    await expect(link).toHaveAttribute("href", `/admin/mitglieder/${PERSON_ID.admin}?teil=mitgliedschaft#rollen`);
+    await link.click();
+    await page.waitForURL(/teil=mitgliedschaft#rollen$/);
+    await expect(page.getByRole("region", { name: "Rollen" })).toBeInViewport();
+  });
+
   test("Selbstpflege: Mitglied ändert die eigene Adresse, der Vorstand sieht es im Protokoll", async ({
     page,
   }) => {

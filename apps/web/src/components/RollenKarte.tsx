@@ -115,7 +115,7 @@ export function RollenKarte(props: Props) {
   }
 
   return (
-    <section className="karte einstellungen" aria-label="Rollen">
+    <section id="rollen" className="karte einstellungen" aria-label="Rollen">
       <h2 className="dpl">Rollen</h2>
 
       {meldung && (
