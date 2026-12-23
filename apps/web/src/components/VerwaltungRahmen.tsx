@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useEffect } from "react";
+import { usePathname, useRouter } from "next/navigation";
 
 /**
  * Die Verwaltung ist für den Schreibtisch gebaut. Unter 1024 px steht statt
@@ -12,9 +13,24 @@ import { usePathname } from "next/navigation";
  * beim Wechsel innerhalb von /admin nicht neu, der Hinweis bliebe sonst
  * nach „Zu den Plätzen“ stehen.
  */
-export function VerwaltungRahmen({ platzBereich, children }: { platzBereich: string; children: React.ReactNode }) {
+export function VerwaltungRahmen({ platzBereich, platzwart, gesperrt, children }: {
+  platzBereich: string;
+  platzwart: boolean;
+  gesperrt: boolean;
+  children: React.ReactNode;
+}) {
   const pfad = usePathname() ?? "";
   const imPlatzBereich = pfad === platzBereich || pfad.startsWith(`${platzBereich}/`);
+  // Beim Wechsel über die Grenze des Platzbereichs das Rollenschloss
+  // auf dem Server erneut prüfen lassen, bevor wir den Inhalt zeigen.
+  const router = useRouter();
+  const neuPruefen = platzwart && imPlatzBereich === gesperrt;
+  useEffect(() => {
+    if (neuPruefen) router.refresh();
+  }, [neuPruefen, router]);
+  if (neuPruefen) return null;
+  if (gesperrt) return <div className="verwaltung-rahmen neu ueberall">{children}</div>;
+
   return (
     <>
       {!imPlatzBereich && (

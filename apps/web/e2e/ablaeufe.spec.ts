@@ -458,6 +458,18 @@ test.describe("Getränke", () => {
 });
 
 test.describe("Berechtigungen", () => {
+  test("Platzwart erreicht die Belegung auch aus einer gesperrten Verwaltungsseite", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await anmelden(page, NUTZER.platzwart);
+    await page.goto("/admin");
+    await expect(page).toHaveURL(/\/admin\/plaetze$/);
+    await expect(page.locator("h1")).toHaveText("Belegung");
+    await page.goto("/admin/finanzen");
+    await expect(page.locator(".hinweis.fehler")).toContainText(/vorbehalten/);
+    await page.getByRole("link", { name: "Verwaltung", exact: true }).click();
+    await expect(page.locator("h1")).toHaveText("Belegung");
+  });
+
   test("normales Mitglied sieht keine Verwaltungspunkte", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
     const nav = page.getByRole("navigation", { name: "Hauptmenü" }).first();
@@ -498,6 +510,7 @@ test.describe("Berechtigungen", () => {
       await anmelden(page, NUTZER.mitglied);
       await page.goto(pfad);
       await expect(page.locator(".hinweis.fehler")).toContainText(/vorbehalten/);
+      await expect(page.getByRole("link", { name: "Zum Start" })).toHaveAttribute("href", "/");
     });
   }
 

@@ -1,3 +1,5 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { hatPlatzRechte } from "@tcm/core";
 import { ichHolen } from "@/lib/supabase/server";
@@ -33,10 +35,19 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const pfad = (await headers()).get(PFAD_KOPF) ?? "";
   const imPlatzBereich = pfad === PLATZ_BEREICH || pfad.startsWith(`${PLATZ_BEREICH}/`);
 
-  if (ich && (ich.volle_rechte || (hatPlatzRechte(ich.rollen) && imPlatzBereich))) {
-    // Nur Darstellung - die Rechte prüfen weiter die RPCs.
-    return <VerwaltungRahmen platzBereich={PLATZ_BEREICH}>{children}</VerwaltungRahmen>;
-  }
+  const platzwart = !!ich && !ich.volle_rechte && hatPlatzRechte(ich.rollen);
+  if (platzwart && pfad === "/admin") redirect(PLATZ_BEREICH);
 
-  return <div className="hinweis fehler">Dieser Bereich der Verwaltung ist dem Vorstand und den App Admins vorbehalten.</div>;
+  const erlaubt = ich?.volle_rechte || (platzwart && imPlatzBereich);
+  return (
+    <VerwaltungRahmen platzBereich={PLATZ_BEREICH} platzwart={platzwart} gesperrt={!erlaubt}>
+      {erlaubt ? children : (
+        <>
+          <h1 className="pagetitle">Verwaltung</h1>
+          <div className="hinweis fehler">Dieser Bereich der Verwaltung ist dem Vorstand und den App Admins vorbehalten.</div>
+          <Link className="knopf haupt" href="/">Zum Start</Link>
+        </>
+      )}
+    </VerwaltungRahmen>
+  );
 }
