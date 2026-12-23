@@ -34,7 +34,15 @@ test.describe("Menüs schließen bei Klick daneben", () => {
     await expect(suche).toHaveAttribute("placeholder", "Suchen");
     await suche.fill("pl");
     await suche.press("Tab");
-    await expect(page.getByRole("button", { name: "Plätze", exact: true })).toBeFocused();
+    const treffer = page.getByRole("button", { name: "Plätze", exact: true });
+    await expect(treffer).toBeFocused();
+    // Escape schließt die Liste und lässt im Feld weitertippen.
+    await page.keyboard.press("Escape");
+    await expect(treffer).toBeHidden();
+    await expect(suche).toBeFocused();
+    await suche.fill("plä");
+    await suche.press("Tab");
+    await expect(treffer).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/admin\/plaetze$/);
 

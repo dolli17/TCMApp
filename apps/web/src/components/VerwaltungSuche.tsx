@@ -52,7 +52,7 @@ export function VerwaltungSuche({ eintraege }: { eintraege: NavEintrag[] }) {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOffen(false);
       }}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && offen) { e.preventDefault(); setOffen(false); }
+        if (e.key === "Escape" && offen) { e.preventDefault(); feld.current?.focus(); setOffen(false); }
       }}
       onSubmit={(e) => {
         e.preventDefault();
