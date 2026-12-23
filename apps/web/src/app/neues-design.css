@@ -2544,6 +2544,25 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .einstellungen-inhalt .einstellungs-felder .einstellung > select { text-align-last: left; }
 .einstellungen-inhalt .einstellungs-raster { display: block !important; }
 .einstellungen-inhalt .matrix-karte { border: 0 !important; border-radius: 0 0 24px 24px !important; margin: 0 !important; }
+/* Listen mit Blatt (Beiträge & Preise, Getränke, Rechtstexte, Thekengeräte):
+   Kopf wie bei „Allgemein“, die Zeilen in derselben Karte ohne zweiten Rahmen. */
+.einstellungen-inhalt .einstellungen-seite > .liste-abschnitt:not(.einstellungen) { padding: 0; overflow: hidden; }
+.einstellungen-inhalt .einstellungen-seite > .liste-abschnitt:not(.einstellungen) > .gruppenkopf {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  margin: 0 !important; padding: 20px 22px 14px !important; min-height: 0 !important;
+}
+.einstellungen-inhalt .einstellungen-seite > .liste-abschnitt:not(.einstellungen) > .gruppenkopf:has(+ .unterzeile) { padding-bottom: 0 !important; }
+.einstellungen-inhalt .einstellungen-seite > .liste-abschnitt:not(.einstellungen) > .gruppenkopf h2 {
+  margin: 0; font-family: var(--font-display); font-size: 20px !important; font-weight: 700 !important;
+  color: var(--ink) !important; text-transform: none !important; letter-spacing: 0 !important;
+}
+.einstellungen-inhalt .einstellungen-seite > .liste-abschnitt:not(.einstellungen) > .unterzeile {
+  margin: 4px 0 0; padding: 0 22px 14px; font-size: 14px; line-height: 1.45; color: var(--muted);
+}
+.verwaltung-rahmen.neu .einstellungen-seite > .liste-abschnitt:not(.einstellungen) > .liste-gruppe {
+  margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; --trenn-einzug: 22px;
+}
+.verwaltung-rahmen.neu .einstellungen-seite > .liste-abschnitt:not(.einstellungen) > .liste-gruppe .listenzeile { padding-left: 22px; padding-right: 18px; }
 
 /* --- Konto mit Reitern ----------------------------------------------------- */
 .profil-inhalt, .abr-rechts {
