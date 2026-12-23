@@ -1,6 +1,6 @@
-import { ansicht, ARTEN, REITER, veranstaltungsLink, type Ansicht, type Reiter } from "./ansicht";
+import { ansicht, ARTEN, REITER, reiterVon, veranstaltungsLink, type Ansicht, type Reiter } from "./ansicht";
 import Link from "next/link";
-import { EVENT_KIND_LABEL, eventReiter, eventStatusMarke, type EventKind, type VerwaltungEvent } from "@tcm/core";
+import { EVENT_KIND_LABEL, eventStatusMarke, type EventKind, type VerwaltungEvent } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { Leerzustand } from "@/components/Leerzustand";
 
@@ -30,12 +30,10 @@ export default async function VeranstaltungenSeite({
   const { data, error } = await supabase.rpc("veranstaltungen_uebersicht");
   const jetzt = new Date();
   const alle: VerwaltungEvent[] = data ?? [];
-  const reiterVon = (e: VerwaltungEvent): Reiter =>
-    e.stand === "abgesagt" ? "abgesagt" : eventReiter(e, jetzt);
 
-  const sichtbar = alle.filter((e) => reiterVon(e) === reiter && (art === "" || e.art === art));
+  const sichtbar = alle.filter((e) => reiterVon(e, jetzt) === reiter && (art === "" || e.art === art));
   if (reiter === "vergangen" || reiter === "abgesagt") sichtbar.reverse();
-  const anzahl = (r: Reiter) => alle.filter((e) => reiterVon(e) === r && (art === "" || e.art === art)).length;
+  const anzahl = (r: Reiter) => alle.filter((e) => reiterVon(e, jetzt) === r && (art === "" || e.art === art)).length;
 
   return (
     <div className="verwaltung veranstaltungen-liste">

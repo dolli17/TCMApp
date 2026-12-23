@@ -1,4 +1,4 @@
-import { ansicht, veranstaltungsLink, type Ansicht } from "../ansicht";
+import { ansicht, listeMit, veranstaltungsLink, type Ansicht } from "../ansicht";
 import Link from "next/link";
 import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { notFound } from "next/navigation";
@@ -66,7 +66,7 @@ export default async function VeranstaltungSeite({ params, searchParams }: {
       <header className="verwaltung-kopf">
         <div>
           <div className="titel-mit-zurueck">
-            <ZurueckKnopf href={veranstaltungsLink(filter)} label="Zurück zu den Veranstaltungen" />
+            <ZurueckKnopf href={listeMit(e, filter, jetzt)} label="Zurück zu den Veranstaltungen" />
             <h1 className="pagetitle">{e.titel}</h1>
           </div>
           <p className="unterzeile">

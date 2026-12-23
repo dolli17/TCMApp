@@ -298,12 +298,16 @@ test.describe("Veranstaltungen: Entwurf, Veröffentlichen, Abmelden", () => {
     await expect(page.getByText(titel)).toHaveCount(0);
 
     // Der eigene Knopf auf der Seite des Entwurfs, ohne Nachricht an alle Mitglieder.
-    await page.goto(adresse);
+    await page.goto(`${adresse}?reiter=entwuerfe`);
+    const zurueck = page.getByRole("link", { name: "Zurück zu den Veranstaltungen" });
+    await expect(zurueck).toHaveAttribute("href", "/admin/veranstaltungen?reiter=entwuerfe");
     await page.getByLabel("Mitglieder benachrichtigen").uncheck();
     await page.getByRole("button", { name: "Veröffentlichen" }).click();
     await expect(page.getByRole("status")).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText("Anmeldung offen")).toBeVisible();
     await expect(page.getByRole("button", { name: "Veröffentlichen" })).toHaveCount(0);
+    // Der Rückweg führt dorthin, wo die Veranstaltung jetzt steht: Kommend.
+    await expect(zurueck).toHaveAttribute("href", "/admin/veranstaltungen");
     // Veröffentlichtes lässt sich nur noch absagen, nicht mehr löschen.
     await expect(page.getByRole("button", { name: "Löschen", exact: true })).toHaveCount(0);
     await page.goto("/verein/veranstaltungen");
