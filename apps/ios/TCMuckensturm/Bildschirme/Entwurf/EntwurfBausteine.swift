@@ -472,6 +472,7 @@ struct FlussLayout: Layout {
 
 /// Grosser runder Knopf, 54 Punkt hoch: blau (haupt), hellblau (zweit), nur Text, rot.
 struct GrossKnopf: View {
+    @Environment(\.accessibilityReduceMotion) private var ruhig
     enum Stil { case haupt, zweit, text, rot }
     let titel: String
     var stil: Stil = .haupt
@@ -499,12 +500,12 @@ struct GrossKnopf: View {
             .frame(maxWidth: .infinity, minHeight: 54)
             .background(erledigt?.hinten ?? (gesperrt && !laeuft ? Farbe.chip : hinten), in: Capsule())
             .contentShape(Capsule())
-            .animation(Bewegung.feder, value: erledigt)
+            .animation(ruhig ? nil : .easeOut(duration: 0.25), value: erledigt)
             .nachgeben(bei: erledigt)
         }
         .buttonStyle(GrossKnopfStil())
         .disabled(gesperrt || laeuft || erledigt != nil)
-        .sensoryFeedback(.success, trigger: erledigt) { _, neu in neu != nil && neu?.stil != .grau }
+        .sensoryFeedback(.success, trigger: erledigt) { _, neu in neu?.stil == .gruen || neu?.stil == .gelb }
     }
 
     private var vorne: Color {

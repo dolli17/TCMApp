@@ -37,13 +37,6 @@ export function laufendeEntnahmen<T extends { forderung_id: string | null }>(zei
   return zeilen.filter((z) => !z.forderung_id);
 }
 
-/** "2026-12-31" -> "31.12.2026" */
-export function datumDe(iso: string | null | undefined): string {
-  if (!iso) return "";
-  const [j, m, t] = iso.slice(0, 10).split("-");
-  return `${t}.${m}.${j}`;
-}
-
 /**
  * Der Hinweis auf der Karte „Offen“, wenn das Mandat fehlt (mandatHinweis im
  * Kern), aus der Antwort von mein_mandat. Jede Person zahlt selbst (TCM-129).

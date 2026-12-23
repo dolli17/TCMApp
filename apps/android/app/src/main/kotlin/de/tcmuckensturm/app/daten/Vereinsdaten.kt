@@ -17,6 +17,7 @@ import de.tcmuckensturm.kern.Korbartikel
 import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.ZahlOderText
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -59,7 +60,7 @@ data class VeranstaltungDetail(
 
 // ---- Laden und Schreiben -----------------------------------------------------
 
-class Vereinsdaten(client: SupabaseClient) {
+class Vereinsdaten(private val client: SupabaseClient) {
     /**
      * Was ein schreibender Aufruf zurueckgibt: der Satz fuer die Anzeige und ob es geklappt hat.
      * `id`: was die Datenbank angelegt hat (entnahme_buchen), sonst null.
@@ -83,20 +84,18 @@ class Vereinsdaten(client: SupabaseClient) {
     /** meine_entnahmen, wie auf Home (Startdaten); je Zeile stornierbar_bis. */
     suspend fun eigeneGetraenke(): List<EigenesGetraenk> = start.eigeneGetraenke()
 
-    /** Bucht ein Getraenk mit Menge (1 bis 50) und liefert die ID der neuen Entnahme - "Rückgängig" nimmt genau diese zurueck. */
-    suspend fun bucheGetraenk(getraenkId: String, menge: Int): Ergebnis {
-        var id: String? = null
-        val r = schreiben {
-            id = rpc.wert<String>(
-                "entnahme_buchen",
-                buildJsonObject {
-                    put("p_getraenk", getraenkId)
-                    put("p_menge", menge)
-                },
-            )
-            "Gebucht."
-        }
-        return r.copy(id = id)
+    /** Nur eine bestätigte Entnahme hat eine ID. null lässt offen, ob die Buchung ankam. */
+    suspend fun bucheGetraenk(getraenkId: String, menge: Int): Ergebnis? = try {
+        val id = rpc.wert<String>(
+            "entnahme_buchen",
+            buildJsonObject {
+                put("p_getraenk", getraenkId)
+                put("p_menge", menge)
+            },
+        )
+        Ergebnis(true, "Gebucht.", id = id)
+    } catch (e: Meldung) {
+        if (e.ohneAntwort) null else Ergebnis(false, e.text)
     }
 
     suspend fun storniereGetraenk(entnahmeId: String): Ergebnis = schreiben {
@@ -125,6 +124,9 @@ class Vereinsdaten(client: SupabaseClient) {
 
     /** Ohne Treffer null. Der Platz auf der Warteliste ist Beiwerk: schlaegt er fehl, gibt es keinen. */
     suspend fun veranstaltung(id: String): VeranstaltungDetail? = coroutineScope {
+        // Beim Zurückkehren ist der Bildschirm vor der Sitzung aktiv. Sonst
+        // laufen beide Anfragen kurzzeitig ohne angemeldetes Mitglied.
+        client.auth.awaitInitialization()
         val platz = async {
             try {
                 rpc.json("mein_wartelistenplatz", buildJsonObject { put("p_veranstaltung", id) })

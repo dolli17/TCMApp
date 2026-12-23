@@ -55,6 +55,7 @@ export const initialen = (vor?: string | null, nach?: string | null) =>
  * Nebeneffekt davon, dass die Suche nichts gefunden hat.
  */
 export function Mitspielersuche(props: Props) {
+  const [neu, setNeu] = useState<string>();
   const [suche, setSuche] = useState("");
   const feldId = useId();
   const titelId = useId();
@@ -89,12 +90,14 @@ export function Mitspielersuche(props: Props) {
 
   function mitgliedHinzu(id: string) {
     if (voll) return;
+    setNeu(id);
     props.onMitglieder([...props.mitglieder, id]);
     setSuche("");
   }
 
   function gastHinzu() {
     if (voll) return;
+    setNeu(`g${props.gaeste.length}`);
     props.onGaeste([...props.gaeste, GAST]);
   }
 
@@ -169,7 +172,7 @@ export function Mitspielersuche(props: Props) {
             <span className="wer"><b>{bucher.name}</b><small>hat gebucht</small></span>
           </li>
           {gewaehlteMitglieder.map((m) => (
-            <li key={m.id}>
+            <li key={m.id} data-neu={neu === m.id}>
               <span className="avatar" aria-hidden="true">{initialen(m.vorname, m.nachname)}</span>
               <span className="wer"><b>{m.vorname} {m.nachname}</b></span>
               <button
@@ -183,7 +186,7 @@ export function Mitspielersuche(props: Props) {
             </li>
           ))}
           {props.gaeste.map((g, i) => (
-            <li key={`g${i}`} className="gast">
+            <li key={`g${i}`} data-neu={neu === `g${i}`} className="gast">
               <span className="avatar gast" aria-hidden="true">G</span>
               <span className="wer">
                 <b>{g}</b>
@@ -219,7 +222,7 @@ export function Mitspielersuche(props: Props) {
           <small>bucht</small>
         </li>
         {gewaehlteMitglieder.map((m) => (
-          <li key={m.id} className="kreis gewaehlt">
+          <li key={m.id} className="kreis gewaehlt" data-neu={neu === m.id}>
             <button
               type="button"
               className="avatar"
@@ -233,7 +236,7 @@ export function Mitspielersuche(props: Props) {
           </li>
         ))}
         {props.gaeste.map((g, i) => (
-          <li key={`g${i}`} className="kreis gewaehlt">
+          <li key={`g${i}`} data-neu={neu === `g${i}`} className="kreis gewaehlt">
             <button
               type="button"
               className="avatar gast"

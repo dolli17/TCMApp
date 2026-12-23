@@ -16,6 +16,7 @@ import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
 import de.tcmuckensturm.app.bildschirme.NamensKreis
+import de.tcmuckensturm.app.bildschirme.ZeichnenderHaken
 import de.tcmuckensturm.app.bildschirme.KreisArt
 import de.tcmuckensturm.app.bildschirme.Karte
 import de.tcmuckensturm.app.bildschirme.GrossKnopf
@@ -59,6 +60,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import de.tcmuckensturm.app.R
+import de.tcmuckensturm.app.bildschirme.Vereinsbild
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -287,6 +290,8 @@ private fun Mitspieler(
 ) {
     val f = TcmTheme.farben
     val kreise = bucher == null
+    val vorher = remember { mitglieder.toSet() }
+    val gaesteVorher = remember { gaeste.size }
     var suche by remember { mutableStateOf("") }
     val fokus = remember { FocusRequester() }
     val voll = mitglieder.size + gaeste.size >= maxWeitere
@@ -337,13 +342,13 @@ private fun Mitspieler(
                 for (id in mitglieder) {
                     val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
                     Spielerzeile(
-                        Initialen.von(mg.vorname, mg.nachname), mg.name,
+                        Initialen.von(mg.vorname, mg.nachname), mg.name, neu = id !in vorher,
                         weg = { aendern(mitglieder - id, gaeste) }, wegLabel = "${mg.name} entfernen",
                     )
                 }
                 gaeste.forEachIndexed { i, g ->
                     Spielerzeile(
-                        "G", g, gast = true,
+                        "G", g, gast = true, neu = i >= gaesteVorher,
                         weg = { aendern(mitglieder, gaeste.filterIndexed { j, _ -> j != i }) }, wegLabel = "Gast ${i + 1} entfernen",
                     )
                 }
@@ -433,6 +438,7 @@ private fun Spielerzeile(
     name: String,
     du: Boolean = false,
     gast: Boolean = false,
+    neu: Boolean = false,
     weg: (() -> Unit)? = null,
     wegLabel: String? = null,
 ) {
@@ -455,6 +461,7 @@ private fun Spielerzeile(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            if (neu) ZeichnenderHaken(f.greenInk, 18.dp, dauer = 220, verzug = 0)
             if (du) Text("hat gebucht", style = Entwurf.subheadline, color = f.ink2)
             if (weg != null) {
                 Box(
@@ -477,7 +484,7 @@ private fun Spielerzeile(
 
 @Composable
 private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker: String, schliessen: () -> Unit) {
-    var start by remember { mutableIntStateOf(if (b.start in b.startzeiten) b.start else (b.startzeiten.firstOrNull() ?: b.stunde)) }
+    var start by remember { mutableIntStateOf(b.start) }
     var art by remember { mutableStateOf(m.arten.firstOrNull()?.schluessel ?: "einzel") }
     var mitglieder by remember { mutableStateOf(listOf<String>()) }
     var gaeste by remember { mutableStateOf(listOf<String>()) }
@@ -496,7 +503,8 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
     val dauer = gewaehlt?.dauerMinuten ?: 60
     val maxWeitere = maxOf((gewaehlt?.maxSpieler ?: 2) - 1, 0)
     val nochPlatz = mitglieder.size + gaeste.size < maxWeitere
-    val hinweis = PlaetzeLogik.buchenHinweis(info, mitglieder.size, gaeste.size, sucht)
+    val startzeiten = m.startzeiten(b, dauer, rememberJetzt(m))
+    val hinweis = if (start !in startzeiten) NICHT_FREI else PlaetzeLogik.buchenHinweis(info, mitglieder.size, gaeste.size, sucht)
     val haelften = (b.stunde until b.stunde + m.anzeige step maxOf(m.raster, 1)).toList()
 
     val frei = maxWeitere - mitglieder.size - gaeste.size
@@ -510,7 +518,7 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
                 laeuft = m.laeuft,
                 gesperrt = hinweis != null,
                 beschreibung = if (m.laeuft) null else PlaetzeLogik.buchenKnopf(b.platzName, false, 0) + (hinweis?.let { ". $it" } ?: ""),
-                beiGesperrt = if (maxWeitere == 0) null else { { fokusAnfrage++ } },
+                beiGesperrt = if (maxWeitere == 0 || start !in startzeiten) null else { { fokusAnfrage++ } },
             ) {
                 m.buchen(b.platzId, b.tag, start, art, mitglieder, gaeste, sucht, if (sucht && nochPlatz) filter else Suchfilter.OFFEN)
             }
@@ -527,7 +535,7 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
 
         Column {
             AbschnittKopf("Beginn", modifier = Modifier.padding(bottom = 12.dp))
-            Segmente("Beginn", haelften.map { Segment(it, Zeit.minutesToTime(it), it !in b.startzeiten) }, start, { start = it })
+            Segmente("Beginn", haelften.map { Segment(it, Zeit.minutesToTime(it), it !in startzeiten) }, start, { start = it })
         }
         Column {
             AbschnittKopf("Spielform", modifier = Modifier.padding(bottom = 12.dp))
@@ -655,7 +663,14 @@ private fun SpielerKreis(art: KreisArt, text: String = "", name: String, label: 
                 Icon(Icons.Filled.Add, contentDescription = null, tint = f.blueInk, modifier = Modifier.size(20.dp))
             }
         } else {
-            NamensKreis(text, art, groesse = 46.dp)
+            Box {
+                NamensKreis(text, art, groesse = 46.dp)
+                if (aktion != null && art == KreisArt.ANDERE) {
+                    Box(Modifier.align(Alignment.BottomEnd).background(f.surf, CircleShape)) {
+                        ZeichnenderHaken(f.greenInk, 18.dp, dauer = 220, verzug = 0)
+                    }
+                }
+            }
         }
         Text(
             name,
@@ -908,7 +923,10 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
             Verwalten.suchtText(b)?.let { MarkeKlein(it) }
             if (v.nurStorno && !v.serientermin) Platzplan.blockingLabel(b.titel, b.artName).grund?.let { Leise(it) }
             if (m.darfPlaetze && b.istEigene != true && !v.nurStorno) Leise("Du bearbeitest eine fremde Buchung mit Platzrechten.")
-            if (v.laeuftSchon) Leise("Die Spielzeit läuft bereits – Änderungen nur mit Platzrechten.")
+            if (v.nurStorno && !v.serientermin && b.artSchluessel == "platzpflege") {
+                Vereinsbild(R.drawable.tcm_pflege, Modifier.clip(RoundedCornerShape(16.dp)), format = 3.5f)
+            }
+            if (v.laeuftSchon && !v.nurStorno) Leise("Die Spielzeit läuft bereits – Änderungen nur mit Platzrechten.")
         }
 
         if (!v.nurStorno && v.darfVerwalten) {

@@ -69,14 +69,32 @@ class PlaetzeModellTest {
     }
 
     @Test
-    fun buchenOeffnetDasBlattMitStartzeiten() = runTest {
-        val m = geladen()
+    fun offeneStundeReagiertAufAktualisierteBelegung() = runTest {
+        val quelle = PlatzAttrappe()
+        val m = geladen(quelle)
         m.buchenAuf(m.platz("p1")!!, 17 * 60 + 30)
         val f = m.fenster as Fenster.Buchen
         assertEquals(17 * 60, f.stunde)
-        assertEquals(listOf(1020, 1050), f.startzeiten)
+        assertEquals(listOf(1020, 1050), m.startzeiten(f, m.dauer, m.uhr()))
+        quelle.belegung = m.belegung.map { if (it.belegungId == "belegt") it.copy(beginn = PlatzAttrappe.zeit(18 * 60)) else it }
+        m.laden()
+        assertEquals(listOf(1020), m.startzeiten(f, m.dauer, m.uhr()))
         assertEquals(1050, f.start)
         assertEquals("Platz 1", f.platzName)
+    }
+
+    @Test
+    fun konkreterWunschWechseltWederPlatzNochZeit() = runTest {
+        val m = geladen()
+        val zeit = Platzwunsch(m.datum, "p1", 16 * 60)
+        m.wunschOeffnen(zeit)
+        assertNull(m.fenster)
+        assertTrue(m.nurFrei)
+        assertTrue(m.meldung?.ok == false)
+        m.wunschOeffnen(zeit.copy(minute = 1050))
+        val f = m.fenster as Fenster.Buchen
+        assertEquals("p1", f.platzId)
+        assertEquals(1050, f.start)
     }
 
     @Test

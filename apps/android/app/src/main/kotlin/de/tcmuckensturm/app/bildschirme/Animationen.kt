@@ -98,7 +98,7 @@ fun ruhig(): Boolean {
 
 // ---- Knopf wird zur Bestaetigung ----------------------------------------------
 
-enum class ErledigtStil { GRUEN, GELB, GRAU }
+enum class ErledigtStil { GRUEN, GELB, WARTELISTE }
 
 /** Endzustand eines Knopfs nach der Aktion: Haken und kurzer Text. */
 data class Erledigt(val text: String, val stil: ErledigtStil = ErledigtStil.GRUEN) {
@@ -106,26 +106,26 @@ data class Erledigt(val text: String, val stil: ErledigtStil = ErledigtStil.GRUE
     fun vorne(): Color = when (stil) {
         ErledigtStil.GRUEN -> TcmTheme.farben.onBrand
         ErledigtStil.GELB -> TcmTheme.farben.onGold
-        ErledigtStil.GRAU -> TcmTheme.farben.ink2
+        ErledigtStil.WARTELISTE -> TcmTheme.farben.ink2
     }
 
     @Composable
     fun hinten(): Color = when (stil) {
         ErledigtStil.GRUEN -> TcmTheme.farben.green
         ErledigtStil.GELB -> TcmTheme.farben.gold
-        ErledigtStil.GRAU -> TcmTheme.farben.chip
+        ErledigtStil.WARTELISTE -> TcmTheme.farben.chip
     }
 }
 
 /** Haken, der sich einzeichnet. */
 @Composable
-fun ZeichnenderHaken(farbe: Color, groesse: Dp = 20.dp, strich: Dp = 2.6.dp) {
+fun ZeichnenderHaken(farbe: Color, groesse: Dp = 20.dp, strich: Dp = 2.6.dp, dauer: Int = 300, verzug: Long = 80) {
     val still = ruhig()
     val anteil = remember { Animatable(if (still) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (!still) {
-            delay(80)
-            anteil.animateTo(1f, tween(300, easing = FastOutSlowInEasing))
+            delay(verzug)
+            anteil.animateTo(1f, tween(dauer, easing = FastOutSlowInEasing))
         }
     }
     Canvas(Modifier.size(groesse)) {
@@ -150,19 +150,23 @@ fun ZeichnenderHaken(farbe: Color, groesse: Dp = 20.dp, strich: Dp = 2.6.dp) {
     }
 }
 
-/** Inhalt eines Knopfs im erledigten Zustand: Haken und Text. TalkBack sagt den Text an. */
+/** Die Sanduhr kennzeichnet eine Warteliste. Erst bei Zusage erscheint der Haken. */
 @Composable
 fun ErledigtInhalt(erledigt: Erledigt, schrift: TextStyle = Entwurf.schrift(17.sp, FontWeight.Bold)) {
     val haptik = LocalHapticFeedback.current
     LaunchedEffect(erledigt) {
-        if (erledigt.stil != ErledigtStil.GRAU) haptik.performHapticFeedback(HapticFeedbackType.Confirm)
+        if (erledigt.stil != ErledigtStil.WARTELISTE) haptik.performHapticFeedback(HapticFeedbackType.Confirm)
     }
     Row(
         Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ZeichnenderHaken(erledigt.vorne())
+        if (erledigt.stil == ErledigtStil.WARTELISTE) {
+            Icon(Symbol.sanduhr, contentDescription = null, modifier = Modifier.size(20.dp), tint = erledigt.vorne())
+        } else {
+            ZeichnenderHaken(erledigt.vorne(), dauer = 220, verzug = 0)
+        }
         Text(erledigt.text, style = schrift, color = erledigt.vorne())
     }
 }
@@ -189,7 +193,7 @@ fun Modifier.nachgeben(wert: Any?): Modifier {
 
 /** Zahl rollt beim Aendern (Anzahl, Betrag, freie Plaetze): die neue kommt von unten bzw. oben. */
 @Composable
-fun RollendeZahl(text: String, style: TextStyle, farbe: Color, modifier: Modifier = Modifier, wert: Double? = null) {
+fun RollendeZahl(text: String, style: TextStyle, farbe: Color, modifier: Modifier = Modifier, wert: Double? = null, dauer: Int = 350) {
     if (ruhig()) {
         Text(text, style = style, color = farbe, modifier = modifier)
         return
@@ -200,8 +204,8 @@ fun RollendeZahl(text: String, style: TextStyle, farbe: Color, modifier: Modifie
         transitionSpec = {
             val hoch = (wert ?: 0.0) >= vorher[0]
             vorher[0] = wert ?: 0.0
-            (slideInVertically(tween(350)) { if (hoch) it else -it } + fadeIn(tween(350)))
-                .togetherWith(slideOutVertically(tween(350)) { if (hoch) -it else it } + fadeOut(tween(250)))
+            (slideInVertically(tween(dauer)) { if (hoch) it else -it } + fadeIn(tween(dauer)))
+                .togetherWith(slideOutVertically(tween(dauer)) { if (hoch) -it else it } + fadeOut(tween(minOf(dauer, 250))))
         },
         modifier = modifier,
         label = "Zahl",

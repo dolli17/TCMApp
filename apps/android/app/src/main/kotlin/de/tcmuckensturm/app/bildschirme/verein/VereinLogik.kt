@@ -78,8 +78,11 @@ object VereinLogik {
     }
 
     /** Die Eintragen-Leiste: "3 Getränke · 7,50 €" */
-    fun korbZeile(stueck: Int, betrag: Int): String =
-        "$stueck ${if (stueck == 1) "Getränk" else "Getränke"} · ${Geld.formatCents(betrag)}"
+    fun korbMenge(stueck: Int, sorten: Int): String =
+        "$stueck ${if (stueck == 1) "Getränk" else "Getränke"} · $sorten ${if (sorten == 1) "Sorte" else "Sorten"}"
+
+    fun korbZeile(stueck: Int, sorten: Int, betrag: Int): String =
+        "${korbMenge(stueck, sorten)} · ${Geld.formatCents(betrag)}"
 
     /** Die Rueckfrage beim Verlassen mit vollem Korb. */
     fun erinnerung(stueck: Int, betrag: Int): String =
@@ -132,6 +135,14 @@ object VereinLogik {
     /** Das laufende Jahr in Berliner Zeit. */
     fun jahr(jetzt: Instant): Int = Zeit.berlinDay(jetzt).take(4).toIntOrNull() ?: 0
 
+    fun geplanteStunden(termine: List<MitgliedEvent>, jahr: Int, jetzt: Instant): Double =
+        termine.sumOf { e ->
+            val beginn = Zeit.datum(e.beginn)
+            if (e.art == "arbeitseinsatz" && e.stand == "veroeffentlicht" && e.meinStand == "angemeldet" &&
+                beginn != null && beginn > jetzt && VereinLogik.jahr(beginn) == jahr
+            ) e.stunden ?: 0.0 else 0.0
+        }
+
     /** Kopf einer Monatsgruppe der Einsaetze: die erste sagt, was sie zeigt. */
     fun einsatzKopf(index: Int, vergangen: Boolean, monat: String): String = when {
         index > 0 -> monat
@@ -164,14 +175,21 @@ object VereinLogik {
     /** Abgesagt ist abgesagt: dann zaehlt die Anmeldung nicht mehr, es gibt nur den Hinweis. */
     fun dabei(e: MitgliedEvent): Boolean = e.stand != "abgesagt" && Veranstaltungen.eventIchDabei(e)
 
-    /** Steht die Forderung noch offen (oder kam zurueck) - oder ist sie schon im Einzug? */
-    fun forderungText(stand: String?): String =
-        if (stand in setOf("offen", "angekuendigt", "ruecklaeufer", "zur_klaerung")) "steht in deinem Konto unter „Offen“" else "ist im Einzug"
+    /** Bis zum Anmeldeschluss gibt es nur die Vorschau. Danach gilt der gelieferte Forderungsstand. */
+    fun meineGebuehr(e: MitgliedEvent): String? {
+        val cent = e.meineGebuehrCent?.takeIf { it > 0 && e.meinStand == "angemeldet" } ?: return null
+        val betrag = Geld.formatCents(cent)
+        e.meineForderungStand?.let { return "$betrag · ${Veranstaltungen.forderungsstand[it] ?: it}" }
+        val tag = Veranstaltungen.eventTagKurz(Veranstaltungen.eventSchluss(e))
+        return "$betrag · wird nach dem Anmeldeschluss am $tag fällig"
+    }
 
-    /** Die Zeile "Preis" in den Eckdaten. */
-    fun preisHinweis(e: MitgliedEvent): String =
-        (if (e.begleitpersonenErlaubt == true) "Auch für Begleitpersonen. " else "") +
-            "Mit der Anmeldung steht der Betrag in deinem Konto und wird per Lastschrift eingezogen."
+    fun preisHinweis(e: MitgliedEvent, now: Instant): String? {
+        if (e.stand != "veroeffentlicht" || Veranstaltungen.eventSchlussVorbei(e, now)) return null
+        if (Veranstaltungen.eventPreisNurBeiZusage(e)) return "Du zahlst nur, wenn du nachrückst. Die Gebühr wird nach dem Anmeldeschluss fällig."
+        return (if (e.begleitpersonenErlaubt == true) "Auch für Begleitpersonen. " else "") +
+            "Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen."
+    }
 
     /** Die Rueckfrage vor dem Abmelden. */
     fun abmeldenFrage(e: MitgliedEvent, now: Instant): String {

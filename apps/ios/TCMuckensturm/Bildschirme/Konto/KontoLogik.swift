@@ -123,14 +123,6 @@ enum KontoLogik {
         offen.reduce(0) { $0 + $1.betragCent } + getraenkeLaufend
     }
 
-    /// Der frueheste Einzugstag offener Forderungen als "18.12."; nichts angekuendigt: nil.
-    static func naechsterEinzug(_ forderungen: [ForderungZeile]) -> String? {
-        guard let tag = forderungen.filter({ Abrechnung.istOffeneForderung($0.stand) })
-            .compactMap(\.einzugstag).filter({ !$0.isEmpty }).min() else { return nil }
-        let d = tagDatum(tag)
-        return d.count == 10 ? String(d.prefix(6)) : d
-    }
-
     /// Die Marke einer Forderung: angekuendigt oder im Einzug mit Tag "Einzug am …", sonst der Forderungsstand.
     static func statusmarke(stand: String, einzugstag: String?) -> Statusmarke {
         if stand == "laufend" { return Statusmarke(text: "läuft noch", ton: .grau) }
@@ -157,11 +149,6 @@ enum KontoLogik {
     static func dienstWert(_ d: Arbeitsdienst) -> String {
         let s = d.stand
         return s.soll > 0 ? "\(HomeLogik.jsZahl(s.ist)) / \(HomeLogik.jsZahl(s.soll)) h" : "\(HomeLogik.jsZahl(s.ist)) h"
-    }
-
-    /// Der Satz aus arbeitsdienstText (Kern/Arbeitsdienst.swift).
-    static func dienstText(_ d: Arbeitsdienst) -> String {
-        Arbeitsstunden.arbeitsdienstText(d.stand).satz
     }
 
     static func dienstAnteil(_ d: Arbeitsdienst) -> Double {
@@ -302,9 +289,7 @@ enum KontoLogik {
         } else {
             return wert
         }
-        let teile = tag.split(separator: "-")
-        guard teile.count == 3 else { return wert }
-        return "\(teile[2]).\(teile[1]).\(teile[0])"
+        return Abrechnung.datumDe(tag)
     }
 
     // MARK: - Merkmale

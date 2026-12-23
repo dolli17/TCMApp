@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/tokens.ts",
     "./tokens.css": "./src/tokens.css",
+    "./panoramen/*": "./assets/panoramen/drawable-nodpi/*",
     "./motive/*": "./assets/motive/*",
     "./anlage.svg": "./assets/anlage.svg",
     "./logo.png": "./assets/logo.png",

@@ -170,13 +170,21 @@ struct FehlerZeile: View {
  * VoiceOver sagt sie an.
  */
 private struct BestaetigungsLeiste: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var ruhig
     @Binding var text: String?
     let ok: Bool
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
             if let text {
-                Label(text, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                HStack(spacing: 8) {
+                    if ok {
+                        ZeichnenderHaken(farbe: Farbe.greenInk, groesse: 18, dauer: 0.18, verzug: 0)
+                    } else {
+                        Image(systemName: "exclamationmark.triangle.fill").accessibilityHidden(true)
+                    }
+                    Text(text)
+                }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(ok ? Farbe.greenInk : Farbe.redInk)
                     .padding(.horizontal, 16)
@@ -186,15 +194,15 @@ private struct BestaetigungsLeiste: ViewModifier {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 12)
                     .onTapGesture { self.text = nil }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(ruhig ? .identity : .opacity)
                     .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
                     .task(id: text) {
                         try? await Task.sleep(for: .seconds(ok ? 4 : 8))
-                        if self.text == text { self.text = nil }
+                        if !Task.isCancelled && self.text == text { self.text = nil }
                     }
             }
         }
-        .animation(.snappy, value: text)
+        .animation(ruhig ? nil : .easeOut(duration: 0.18), value: text)
     }
 }
 

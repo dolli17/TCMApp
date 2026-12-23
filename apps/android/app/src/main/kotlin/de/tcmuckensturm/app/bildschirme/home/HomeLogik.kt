@@ -8,6 +8,7 @@
 
 package de.tcmuckensturm.app.bildschirme.home
 
+import de.tcmuckensturm.app.bildschirme.plaetze.Platzwunsch
 import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.daten.Benachrichtigung
 import de.tcmuckensturm.app.daten.Buchungsregeln
@@ -18,6 +19,7 @@ import de.tcmuckensturm.app.daten.OffenesSpiel
 import de.tcmuckensturm.app.daten.TagesBelegung
 import de.tcmuckensturm.kern.Belegung
 import de.tcmuckensturm.kern.MitgliedEvent
+import de.tcmuckensturm.kern.Platzplan
 import de.tcmuckensturm.kern.Startseite
 import de.tcmuckensturm.kern.TimelineSegment
 import de.tcmuckensturm.kern.Zeit
@@ -79,6 +81,7 @@ data class HomeInhalt(
 data class FreiKarte(
     val id: String,
     val name: String,
+    val minute: Int,
     val bis: String,
     val segmente: List<TimelineSegment>,
     /** Marke fuer jetzt, in Prozent */
@@ -138,6 +141,7 @@ object HomeLogik {
         ).map { f ->
             FreiKarte(
                 id = f.courtId,
+                minute = f.fromMinute,
                 name = d.plaetze.firstOrNull { it.id == f.courtId }?.name ?: "",
                 bis = Zeit.minutesToTime(f.untilMinute),
                 segmente = Startseite.timelineSegments(d.belegung.filter { it.platzId == f.courtId }, auf, zu),
@@ -145,6 +149,26 @@ object HomeLogik {
             )
         }
     }
+
+    /** Erstes Angebot der Startseite, bei belegten Plätzen auch später am selben Tag. */
+    fun naechsteZeit(d: FreiDaten, jetzt: Instant): Platzwunsch? {
+        val auf = Zeit.timeToMinutes(d.einstellungen?.oeffnung ?: "08:00")
+        val zu = Zeit.timeToMinutes(d.einstellungen?.schluss ?: "21:00")
+        return d.plaetze.mapNotNull { p ->
+            Platzplan.freeGaps(
+                d.heute, p.id, auf, zu, d.einstellungen?.rasterMinuten ?: 30, d.dauer,
+                d.belegung, d.einstellungen?.vorlaufTage, jetzt,
+            ).firstOrNull()
+        }.minWithOrNull(compareBy<de.tcmuckensturm.kern.FreeGap> { it.from }.thenByDescending { it.until })
+            ?.let { Platzwunsch(d.heute, it.courtId, it.from) }
+    }
+
+    /** 90 Minuten nach dem Spiel hat die Getränkekarte Vorrang. */
+    fun nachSpiel(termine: List<MeineBuchung>, jetzt: Instant): Boolean =
+        termine.none { fortschritt(it, jetzt) != null } && termine.any { t ->
+            val ende = Zeit.datum(t.ende) ?: return@any false
+            !jetzt.isBefore(ende) && jetzt.isBefore(ende.plusSeconds(90 * 60L))
+        }
 
     /** Unter dem naechsten Termin: "und 1 weiterer Termin", "und 2 weitere Termine". */
     fun weitereTermine(n: Int): String = "und $n ${if (n == 1) "weiterer Termin" else "weitere Termine"}"
@@ -189,10 +213,6 @@ object HomeLogik {
 
     fun glockenLabel(ungelesen: Int): String =
         if (ungelesen > 0) "Benachrichtigungen, $ungelesen ungelesen" else "Benachrichtigungen"
-
-    /** "Alle als gelesen" erscheint nur, solange etwas hervorgehoben ist. */
-    fun zeigeAlleGelesen(liste: List<Benachrichtigung>?, alleGesehen: Boolean): Boolean =
-        !alleGesehen && liste.orEmpty().any { it.gelesenAm == null }
 
     // ---- Entwurf "hell und luftig" (wie HomeLogik.swift) ---------------------
 

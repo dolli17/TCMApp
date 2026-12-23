@@ -210,7 +210,16 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
 .termin-leer p { margin: 0; font-size: 15px; color: var(--muted); }
 .termin-leer .titel { font-family: var(--font-display); font-size: 19px; font-weight: 700; color: var(--ink); }
 .home.neu .home-abschnitt .leerzustand .knopf { min-height: var(--size-zeile); }
-.home.neu .termin-leer { padding: var(--space-gruppen-rand); }
+.vereinsbild { display: block; position: relative; overflow: hidden; border-radius: var(--radius-karte); }
+.vereinsbild img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.home.neu .termin-leer { padding: 0; overflow: hidden; gap: 0; align-items: stretch; }
+.home.neu .termin-leer .titel { text-align: start; padding: var(--space-m) var(--space-gruppen-rand); }
+.home.neu .termin-leer .vereinsbild { aspect-ratio: 3.65; border-radius: 0; }
+.home.neu .start-fehler .vereinsbild { max-height: calc(3 * var(--size-zeile)); aspect-ratio: 3; margin-bottom: var(--space-s); }
+.home.neu .aktion-kachel.vorrang { background: var(--blue-soft); border-color: transparent; }
+.home.neu .aktion-kachel.vorrang:hover { border-color: var(--blue-ink); }
+.home.neu .vorrang .aktion-symbol { background: var(--brand); color: var(--on-brand); }
+.home.neu .vorrang .aktion-text small { color: var(--ink-2); }
 .home.neu .abschnitt-kopf { flex-wrap: wrap; gap: var(--space-xs) var(--space-s); }
 .home.neu .home-spalte { container-type: inline-size; }
 @container (max-width: 360px) {
@@ -448,12 +457,14 @@ body .neu .plan-segmente a[aria-current="page"] {
   background: var(--surf); color: var(--blue-ink);
   outline: 1.5px dashed var(--blue); outline-offset: -1.5px;
 }
-.plaetze.neu .beleg.serie, .plaetze.neu .legende i.serie { background: var(--surf-3); color: var(--ink-2); }
+.plaetze.neu .beleg.serie, .plaetze.neu .legende :is(i.serie, i.serie-voll) {
+  background: var(--surf-3); color: var(--ink-2); box-shadow: inset var(--space-xs) 0 var(--muted);
+}
 .plaetze.neu .beleg.gesperrt, .plaetze.neu .legende i.gesperrt {
   background:
-    repeating-linear-gradient(135deg, var(--line-2) 0 2px, transparent 2px 7px),
-    var(--chip);
-  color: var(--muted);
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--red) 12%, transparent) 0 2px, transparent 2px 7px),
+    var(--surf-2);
+  color: var(--red-ink);
 }
 .plaetze.neu button.beleg:hover, .plaetze.neu button.beleg:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 
@@ -582,15 +593,18 @@ body .neu .plan-segmente a[aria-current="page"] {
   min-height: var(--size-zeile); max-width: 100%; white-space: normal; overflow-wrap: anywhere;
 }
 .verein.neu .getraenke-liste .titel { overflow-wrap: anywhere; }
+.verein.neu .getraenke-liste .titel .eintrag-fehlt { color: var(--red-ink); font-weight: 600; }
+.verein.neu .eintragen-leiste .knopf { flex: none; }
+.verein.neu .eintragen-leiste .knopf:not(:disabled) { animation: none; }
+.verein.neu .eintragen-leiste small.offen { text-transform: none; font-size: var(--font-size-rolle-nebentext-klein); letter-spacing: normal; color: var(--ink-2); }
 @media (width < 768px) {
   .verein.neu .eintragen-leiste {
     min-height: auto; padding: var(--space-s) var(--space-s) var(--space-s) var(--space-m);
     gap: var(--space-s); border-radius: var(--radius-feld);
   }
-  .verein.neu .eintragen-leiste b { font-size: var(--font-size-rolle-nebentext); }
   .verein.neu .eintragen-leiste .knopf {
-    min-height: var(--size-zeile); padding-inline: var(--space-m); max-width: 50%;
-    white-space: normal; overflow-wrap: anywhere; height: auto;
+    min-height: var(--size-zeile); padding-inline: var(--space-m);
+    white-space: nowrap; height: auto;
   }
 }
 
@@ -601,20 +615,18 @@ body .neu .plan-segmente a[aria-current="page"] {
 .verein.neu .monats-zeile .summe { font-family: var(--font-display); font-weight: 700; }
 @media (min-width: 1024px) {
   .verein.neu .getraenke-spalten {
-    display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px 32px; align-items: start;
+    display: grid; grid-template-columns: minmax(0, 1fr) 360px;
+    /* Eine lange Getränkeliste darf den Korb nicht vom Monatsstand wegschieben. */
+    grid-template-rows: min-content min-content 1fr;
+    gap: var(--space-gruppe) var(--space-abschnitt); align-items: start;
   }
   .verein.neu .getraenke-haupt { grid-column: 1; grid-row: 1 / span 3; gap: 28px; }
   .verein.neu .getraenke-monat { grid-column: 2; grid-row: 1; }
-  .verein.neu .getraenke-spalten #zuletzt { grid-column: 2; grid-row: 2; }
+  .verein.neu .getraenke-spalten #zuletzt { grid-column: 2; grid-row: 3; }
   .verein.neu .getraenke-spalten .eintragen-leiste { grid-column: 1; }
-  /* Dein Monat als blaue Fläche wie im Board */
-  .verein.neu .getraenke-monat .gruppe { background: var(--blue); border-color: var(--blue); border-radius: 24px; }
-  .verein.neu .getraenke-monat .monats-zeile { min-height: 88px; padding: 18px 22px; color: #fff; }
-  .verein.neu .getraenke-monat .monats-zeile:hover { background: color-mix(in srgb, #fff 8%, transparent); }
-  .verein.neu .getraenke-monat .monats-zeile small,
-  .verein.neu .getraenke-monat .monats-zeile .summe,
-  .verein.neu .getraenke-monat .monats-zeile svg { color: #fff; }
-  .verein.neu .getraenke-monat .monats-zeile .summe { font-size: 30px; }
+  .verein.neu .getraenke-monat .gruppe { background: var(--blue-soft); border-radius: var(--radius-karte); }
+  .verein.neu .getraenke-monat .monats-zeile { padding: var(--space-m) var(--space-rand); color: var(--ink); }
+  .verein.neu .getraenke-monat .monats-zeile .summe { color: var(--blue-ink); font-size: var(--font-size-rolle-summe); }
   /* Zwei Kacheln nebeneinander, sobald Titel und Stepper Platz haben. */
   .verein.neu .getraenke-liste {
     display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: var(--space-m);
@@ -916,16 +928,8 @@ body .neu .plan-segmente a[aria-current="page"] {
   .plaetze.neu .plan-legende .legende li { display: inline-flex; align-items: center; gap: 6px; }
   .plaetze.neu .plan-raster .raster-oben { display: none; }
 
-  /* Legende in den Farben des Boards */
+  /* Belegung und Legende haben auf allen Breiten dieselben Farben. */
   .plaetze.neu .legende i { width: 14px; height: 14px; border-radius: 4px; box-shadow: none; display: inline-block; }
-  .plaetze.neu .legende i.frei { background: var(--surf); border: 1.5px solid #76869A; }
-  .plaetze.neu .legende i.belegt { background: #CBD5E1; border: 0; }
-  .plaetze.neu .legende i.eigen { background: #FFD21F; border: 0; }
-  .plaetze.neu .legende i.sucht { background: var(--surf); border: 1.5px dashed #1466A8; }
-  .plaetze.neu .legende i.serie { background: #1466A8; border: 0; }
-  .plaetze.neu .legende i.gesperrt { background: repeating-linear-gradient(135deg, var(--surf-3) 0 3px, var(--surf) 3px 6px); border: 1px solid var(--surf-3); }
-  .plaetze.neu .legende i.vorbei { background: #E2E8F0; border: 0; }
-
   /* Plan und Blatt nebeneinander */
   .plaetze.neu .plan-buehne { display: flex; align-items: flex-start; gap: 24px; }
   .plaetze.neu .plan-buehne > .plan-raster { flex: 1 1 0; min-width: 0; }
@@ -968,16 +972,6 @@ body .neu .plan-segmente a[aria-current="page"] {
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
   .plaetze.neu .beleg .kurz { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-  /* Fester heller Grund, also feste dunkle Schrift: var(--ink) wird im Dunkeln hell. */
-  .plaetze.neu .beleg.belegt { background: #CBD5E1; color: #1E293B; }
-  .plaetze.neu .beleg.eigen { background: #FFD21F; color: #5A4500; }
-  .plaetze.neu .beleg.sucht { background: var(--surf); color: var(--blue-ink); border: 1.5px dashed #1466A8; }
-  .plaetze.neu .beleg.serie { background: #1466A8; color: #fff; }
-  .plaetze.neu .beleg.gesperrt {
-    background: repeating-linear-gradient(135deg, var(--surf-3) 0 4px, var(--surf) 4px 9px);
-    color: var(--muted); border: 1px solid var(--surf-3);
-  }
-
   /* Vergangene Zeit grau überdeckt, Jetzt als rote Linie mit Kapsel */
   .plaetze.neu .vorbei-flaeche { background: rgba(226, 232, 240, .62); border-radius: 10px; z-index: 3; }
   @media (prefers-color-scheme: dark) { :root:not([data-theme="hell"]) .plaetze.neu .vorbei-flaeche { background: rgba(15, 23, 42, .55); } }
@@ -1040,6 +1034,14 @@ body .neu .plan-segmente a[aria-current="page"] {
   position: static; width: 100%; height: auto; clip-path: none; white-space: normal;
   overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical;
 }
+.mitglieder-plaetze.neu .beleg > .kurz.mit-gesuch {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+}
+.mitglieder-plaetze.neu .beleg.sucht .gesuch-name { display: none; }
+.mitglieder-plaetze.neu .gesuch-zahl {
+  display: inline-flex; align-items: center; gap: var(--space-xs); flex-shrink: 0;
+}
+.mitglieder-plaetze.neu .gesuch-zahl svg { width: 1.15em; height: 1.15em; }
 .mitglieder-plaetze.neu .jetzt-linie span { left: calc(var(--space-xs) - var(--zeitspalte)); }
 .mitglieder-plaetze.neu .legende i.vorbei { background: var(--vorbei); border: 1px dotted var(--muted); }
 .mitglieder-plaetze.neu .plan-raster .raster .vorbei-flaeche { background: var(--vorbei); z-index: 1; }
@@ -1058,10 +1060,19 @@ body .neu .plan-segmente a[aria-current="page"] {
   }
 }
 @container (min-width: 840px) {
+  .mitglieder-plaetze.neu .beleg > .kurz.mit-gesuch { flex-direction: row; gap: var(--space-xs); }
+  .mitglieder-plaetze.neu .beleg.sucht .gesuch-name {
+    display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  }
   .mitglieder-plaetze.neu .raster-kopf .spalten-kopf small,
   .mitglieder-plaetze.neu .beleg > .zeit:not(.kurz, .sr-only) {
     position: static; width: auto; height: auto; clip-path: none;
     font-size: var(--font-size-klein); max-width: 100%;
+  }
+  .mitglieder-plaetze.neu .raster-kopf .spalten-kopf small {
+    font-size: var(--font-size-kicker);
+    white-space: normal; text-wrap: balance; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   }
 }
 
@@ -1111,6 +1122,42 @@ body .neu .plan-segmente a[aria-current="page"] {
     --std: max(var(--start-min), var(--size-zeile), 100cqh / var(--tag-stunden));
   }
   .mitglieder-plaetze.neu .beleg > .kurz { -webkit-line-clamp: 1; }
+}
+
+/* Freie Zeiten nutzen dieselbe Buchungsleiste wie das Raster. */
+.mitglieder-plaetze.neu .raster[hidden], .mitglieder-plaetze.neu:has(.zeit-liste) .plan-legende { display: none; }
+.mitglieder-plaetze.neu .zeiten-filter,
+.mitglieder-plaetze.neu .freie-zeit button {
+  display: inline-flex; align-items: center; gap: var(--space-s); align-self: flex-start;
+  min-height: var(--size-zeile); padding: var(--space-s) var(--space-l); border: 1px solid var(--line-2);
+  border-radius: var(--radius-chip); font: inherit; font-size: var(--font-size-rolle-nebentext);
+  color: var(--blue-ink); background: var(--surf); font-weight: 600; cursor: pointer;
+}
+.mitglieder-plaetze.neu .zeiten-filter { margin-bottom: var(--space-s); flex: none; }
+.mitglieder-plaetze.neu .zeiten-filter svg { width: var(--font-size-normal); }
+.mitglieder-plaetze.neu .freie-zeit button:hover, .mitglieder-plaetze.neu .zeiten-filter:hover { background: var(--blue-soft); }
+.mitglieder-plaetze.neu :is(.zeiten-filter, .freie-zeit button)[aria-pressed=true] {
+  background: var(--brand); border-color: transparent; color: var(--on-brand);
+}
+.mitglieder-plaetze.neu .zeit-liste {
+  overflow-y: auto; overscroll-behavior: contain; border-radius: var(--radius-karte);
+  border: 1px solid var(--line); background: var(--surf); padding-inline: var(--space-gruppen-rand);
+}
+.mitglieder-plaetze.neu .freie-zeit {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-s) var(--space-rand);
+  padding-block: var(--space-m);
+}
+@media (max-width: 767px) {
+  /* Raum für die feste Navigation und die eingeblendete Buchungsleiste. */
+  .mitglieder-plaetze.neu .freie-zeit button[aria-pressed=true] {
+    scroll-margin-block-end: calc(164px + env(safe-area-inset-bottom));
+  }
+}
+.mitglieder-plaetze.neu .freie-zeit + .freie-zeit { border-top: 1px solid var(--line); }
+.mitglieder-plaetze.neu .freie-zeit > div { flex: 1 1 19rem; display: flex; flex-wrap: wrap; gap: var(--space-s); }
+.mitglieder-plaetze.neu .spiel-ziel { outline: 2px solid var(--blue); outline-offset: 2px; }
+.mitglieder-plaetze.neu .frei-slot.gewaehlt .vorschau {
+  background: var(--blue-soft); border-color: var(--blue); color: var(--blue-ink); text-align: center;
 }
 
 /* Buchungsblatt und Spielkarten */
@@ -1517,8 +1564,17 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
   display: grid; grid-template-columns: 32px minmax(0, 1.6fr) minmax(0, 1fr) 100px 80px 100px 96px;
   align-items: center; gap: 12px; padding: 0 20px 0 14px;
 }
-.mitglieder-tabelle .tabellen-kopf { height: 40px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--muted); }
-.mitglieder-tabelle .tabellen-kopf a { color: inherit; text-decoration: none; padding-left: 0; }
+.mitglieder-tabelle .tabellen-kopf { min-height: var(--size-zeile); border-bottom: 1px solid var(--line); font-size: var(--font-size-rolle-nebentext-klein); font-weight: 600; color: var(--ink-2); }
+.mitglieder-tabelle .tabellen-kopf a {
+  display: inline-flex; gap: var(--space-xs); align-items: center; min-height: var(--size-zeile);
+  color: var(--blue-ink); text-decoration: none; padding-left: 0;
+}
+.mitglieder-tabelle .tabellen-kopf a:hover { text-decoration: underline; }
+.mitglieder-tabelle :is(input[type="checkbox"], .tabellen-kopf a):focus-visible {
+  outline: 2px solid var(--blue); outline-offset: 2px;
+}
+.mitglieder-tabelle :is(input, a) { scroll-margin-block-end: 8rem; }
+.mitglieder-tabelle .tabellen-kopf a:focus-visible { outline-offset: -2px; }
 .mitglieder-tabelle .liste-gruppe { list-style: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; }
 .mitglieder-tabelle .liste-gruppe > li { min-height: 64px; border-top: 1px solid var(--line); }
 .mitglieder-tabelle .liste-gruppe > li:first-child { border-top: 0; }
@@ -1547,7 +1603,8 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .mandat-marke.fehlt { background: #FFF6D1; color: #7A5C00; }
 .mandat-marke.gueltig { background: #E3F5EA; color: #1E7A45; }
 .sammel-leiste {
-  position: fixed; z-index: 40; left: 50%; bottom: 28px; transform: translateX(calc(-50% + 130px));
+  position: fixed; z-index: 40; left: 50%; bottom: var(--space-abschnitt); transform: translateX(calc(-50% + 130px));
+  max-width: calc(100vw - 300px); width: max-content; justify-content: center; flex-wrap: wrap;
   display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 20px; border: 1px solid var(--line); border-radius: 999px;
   background: var(--surf); box-shadow: 0 18px 44px rgba(15, 23, 42, .16);
 }
@@ -2032,7 +2089,6 @@ dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked +
 .belegung-seite .legende li { display: inline-flex; align-items: center; gap: 6px; }
 .belegung-seite .legende i { width: 12px; height: 12px; border-radius: 3px; }
 .belegung-seite .legende i.belegt { background: var(--blue-soft); box-shadow: inset 3px 0 0 #1466A8; }
-.belegung-seite .legende i.serie-voll { background: #1466A8; }
 .belegung-seite .legende i.jetzt { width: 14px; height: 2px; border-radius: 0; background: #C4433A; }
 .belegung-seite .raster-oben { display: none; }
 .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf small.status-verwaltung { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
@@ -2040,8 +2096,6 @@ dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked +
 .belegung-seite .beleg.belegt, .belegung-seite .beleg.eigen, .belegung-seite .beleg.sucht {
   background: var(--blue-soft); color: var(--ink); border: 0; box-shadow: inset 3px 0 0 #1466A8;
 }
-.belegung-seite .beleg.serie { background: #1466A8; color: #fff; }
-.belegung-seite .beleg.serie .zeit, .belegung-seite .beleg.serie .mit { color: rgba(255, 255, 255, .85); }
 .belegung-seite .beleg.gesperrt { color: var(--red-ink); box-shadow: inset 2px 0 0 #C4433A; }
 
 /* --- Serien (Board VwSerien) ----------------------------------------------- */
@@ -2326,7 +2380,14 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .verwaltung.kasse { container: finanzen / inline-size; }
 .verwaltung .einzug-schritt .einzug-gruppen { gap: var(--space-s); }
 #getraenkemonate .neben { display: flex; align-items: center; gap: var(--space-m); flex-wrap: wrap; justify-content: flex-end; }
-.stand-kennzahlen { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin-bottom: 24px; }
+.stand-kennzahlen { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-s); margin-bottom: var(--space-gruppen-rand); }
+.stand-kennzahlen .stand-karte { margin: 0; padding: var(--space-m); }
+.stand-kennzahlen .stand-karte.leer { background: transparent; border-style: dashed; }
+.stand-kennzahlen .stand-karte.leer:hover { background: var(--surf-2); }
+.stand-kennzahlen .stand-karte.leer :is(.stand-label, b) { color: var(--ink-2); }
+.stand-kennzahlen .stand-karte.leer .stand-label::before { background: var(--muted); }
+.stand-kennzahlen .stand-karte.leer small { display: none; }
+.stand-kennzahlen .stand-karte b { font-size: var(--font-size-rolle-summe); white-space: normal; font-variant-numeric: tabular-nums; }
 .stand-karte { display: flex; flex-direction: column; gap: 6px; padding: 18px; border: 1px solid var(--line); border-radius: 20px; background: var(--surf); color: inherit; text-decoration: none; min-width: 0; }
 .stand-karte:hover { background: var(--surf-2); }
 .stand-karte b { font-family: var(--font-display); font-size: 24px; color: var(--ink); white-space: nowrap; }
@@ -2385,7 +2446,12 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
   .fz-rahmen.mit-detail { grid-template-columns: minmax(0, 1fr); }
   .fz-rahmen.mit-detail .fz-detail { position: static; grid-row: 1; }
 }
-@container finanzen (width < 940px) {
+@container finanzen (width < 880px) {
+  .stand-kennzahlen .stand-karte { padding: var(--space-s); }
+  .stand-kennzahlen .stand-karte b { font-size: var(--font-size-rolle-wichtige-zeile); }
+  .stand-kennzahlen .stand-karte small { font-size: var(--font-size-rolle-nebentext-klein); }
+}
+@container finanzen (width < 760px) {
   .stand-kennzahlen { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-m); }
   .stand-karte { grid-column: span 2; padding: var(--space-m) var(--space-gruppen-rand); }
   .stand-karte:nth-last-child(-n+2) { grid-column: span 3; }
@@ -2534,13 +2600,19 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .konto-profil p { margin: 4px 0 0; font-size: 16px; color: var(--ink-2); }
 .konto-geld {
   padding: var(--space-rand); border-radius: var(--radius-karte); color: var(--on-brand);
-  background: var(--blue); box-shadow: none;
+  background: var(--brand); box-shadow: none;
 }
 .konto-geld p { margin: 0; }
 .konto-geld .geld-kicker { font-weight: 700; font-size: 16px; }
 .konto-geld .geld-summe, .konto-geld .geld-summe.offen { color: inherit; }
 .konto-geld .geld-summe { margin: 4px 0; font-family: var(--font-display); font-size: 52px; font-weight: 700; line-height: 1.05; }
-.konto-geld .geld-einzug { font-size: 15px; }
+.konto-geld .geld-anteile { margin: var(--space-m) 0; font-size: var(--font-size-rolle-nebentext); }
+.konto-geld .geld-anteile div {
+  display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap;
+  column-gap: var(--space-s); padding-block: var(--space-xs);
+  border-top: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+}
+.konto-geld .geld-anteile dd { margin: 0; font-weight: 700; white-space: nowrap; }
 .konto-geld .geld-zurueck { margin-bottom: var(--space-m); font-weight: 600; }
 .konto-geld .geld-knopf { display: inline-flex; align-items: center; height: 44px; margin-top: 18px; padding: 0 20px; border: 1.5px solid var(--on-brand); border-radius: var(--radius-chip); color: var(--on-brand); text-decoration: none; font-weight: 700; font-size: 15px; }
 .konto-geld .geld-knopf:hover { text-decoration: underline; }
@@ -2608,18 +2680,21 @@ a.abr-mandat:hover { background: var(--surf-2); }
 /* --- Getränke (Board Verein Getränke) ---------------------------------------- */
 @media (min-width: 1024px) {
   .verein.neu .getraenke-monat > .gruppen-abschnitt { display: none; }
-  .monat-karte { display: flex; flex-direction: column; gap: 8px; padding: 22px 24px; border-radius: 24px; background: var(--blue); color: #fff; }
+  .monat-karte {
+    display: flex; flex-direction: column; gap: var(--space-xs);
+    padding: var(--space-m) var(--space-rand); border-radius: var(--radius-karte);
+    background: var(--blue-soft); color: var(--ink);
+  }
   .monat-karte .kicker { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
   .monat-karte .zeile { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; }
   .monat-karte .zeile b { font-family: var(--font-display); font-size: 18px; }
-  .monat-karte .summe { white-space: nowrap; font-family: var(--font-display); font-size: 36px; font-weight: 700; }
+  .monat-karte .summe { white-space: nowrap; font-family: var(--font-display); color: var(--blue-ink); font-size: var(--font-size-rolle-summe); font-weight: 700; }
   .monat-karte small { font-size: 14px; }
   .verein.neu .getraenke-spalten .korb-karte { grid-column: 2; grid-row: 2; }
-  .verein.neu .getraenke-spalten #zuletzt { grid-row: 3; }
   .korb-karte { padding: 20px; border: 1px solid var(--line); border-radius: 24px; background: var(--surf); }
-  .korb-kopf { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+  .korb-kopf { display: grid; gap: var(--space-xs); margin-bottom: var(--space-m); }
   .korb-kopf h2 { margin: 0; font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--ink); }
-  .korb-kopf span { font-size: 13px; color: var(--ink-2); }
+  .korb-kopf span { font-size: var(--font-size-rolle-nebentext); color: var(--ink-2); font-variant-numeric: tabular-nums; }
   .korb-karte ul { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
   .korb-karte li { display: flex; justify-content: space-between; font-size: 15px; color: var(--ink); }
   .korb-karte li > span b { font-weight: 700; }
@@ -2656,7 +2731,7 @@ a.abr-mandat:hover { background: var(--surf-2); }
   /* Kein gefüllter Kreis wie am Telefon (ios-stil-verein-konto.css) */
   .verein.neu .getraenke-liste .stepper .mehr::before { content: none; }
   .verein.neu .getraenke-liste .stepper button.mehr svg { color: var(--blue-ink) !important; stroke: currentColor; }
-  .monat-karte .kicker { color: #fff !important; opacity: 1; }
+  .monat-karte .kicker { color: var(--ink-2); opacity: 1; }
 }
 
 /* --- Veranstaltungen im Verein (Board Verein Veranstaltungen) ---------------- */
@@ -2665,6 +2740,24 @@ a.abr-mandat:hover { background: var(--surf-2); }
 .neben-marke.rot { background: #FBEAE8 !important; color: #B3372D !important; }
 .verein.neu .event-zeile.deins .kalender-kachel { background: var(--gold-soft); }
 .verein.neu .event-zeile.deins .kalender-kachel small { background: transparent; color: var(--gold-ink); }
+.verein.neu .event-datum {
+  flex: 0 0 var(--size-zeile); display: grid; justify-items: center; gap: var(--space-xs);
+}
+.verein.neu .event-datum .vereinsbild { width: calc(var(--size-zeile) + var(--space-gruppen-rand)); aspect-ratio: 1.65; border-radius: var(--space-s); }
+.verein.neu .event-zeile .titel b, .verein.neu .meine-anmeldungen .titel b,
+.veranstaltung-mitglied.neu .event-titelzeile h1 {
+  hyphens: auto; overflow-wrap: break-word; text-wrap: pretty; hyphenate-limit-chars: 7 3 3;
+}
+.verein.neu .event-zeile :is(.neben-marke, .dein-marker) svg {
+  width: 1em; height: 1em; margin-right: var(--space-xs); fill: none; stroke: currentColor;
+  stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.veranstaltung-mitglied.neu > .vereinsbild {
+  margin-block: var(--space-m) var(--space-gruppen-rand); width: 100%; aspect-ratio: 3.2;
+  max-height: calc(4 * var(--size-zeile));
+}
+.veranstaltung-mitglied .event-mein.wartet .haken { background: var(--chip); color: var(--ink-2); }
+.veranstaltung-mitglied .event-mein.angemeldet { background: var(--gold-soft); border-color: var(--gold-line); }
 .verein.neu .event-zeile .titel, .verein.neu .meine-anmeldungen .titel {
   grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere;
 }
@@ -2735,7 +2828,14 @@ a.abr-mandat:hover { background: var(--surf-2); }
 .ad-karte h2.ad-kicker { font-family: inherit; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--blue-ink); }
 .ad-stand { background: var(--blue-soft); border-color: transparent; }
 .ad-zahl { display: flex; align-items: baseline; gap: 6px; margin: 4px 0 14px; color: var(--ink); }
-.ad-zahl b { font-family: var(--font-display); font-size: 52px; line-height: 1; }
+.ad-zahl b { font-family: var(--font-display); font-size: var(--font-size-rolle-summe); line-height: 1.2; }
+.ad-geleistet { margin-top: var(--space-abschnitt); }
+.verein-arbeitsdienst .ad-oben .vereinsbild { min-width: 0; aspect-ratio: 4; width: 100%; }
+@media (min-width: 1024px) {
+  .verein-arbeitsdienst .ad-oben .vereinsbild { aspect-ratio: auto; }
+  .verein-arbeitsdienst .ad-oben .vereinsbild img { position: absolute; inset: 0; }
+}
+.verein-arbeitsdienst .ad-stand:has(.erledigt) .dienst-fortschritt i { background: var(--green); }
 .ad-zahl > span { font-family: var(--font-display); font-size: 22px; color: var(--ink-2); }
 .ad-zahl .erledigt { display: inline-flex; align-items: center; gap: 6px; margin-left: 12px; font-size: 15px; color: var(--green-ink); }
 .ad-zahl .erledigt svg { width: 18px; height: 18px; }
@@ -2908,3 +3008,12 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
 .ideen-fehler .rueckmeldungen-tabelle .stimmen .herz { width: 16px; height: 16px; }
 .ideen-fehler .rueckmeldungen-tabelle td:last-child { text-align: right; white-space: nowrap; }
 .ideen-fehler .rueckmeldungen-tabelle td:last-child .knopf { min-height: 36px; padding: 0 12px; font-size: 14px; }
+
+.nachrichten-markierungen {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-xs) var(--space-m); margin-block-end: var(--space-m);
+  font-size: var(--font-size-rolle-nebentext); color: var(--ink-2);
+}
+.nachrichten-markierungen .knopf { min-height: var(--size-zeile); }
+
+.blatt-neu .fenster-inhalt > .vereinsbild { width: 100%; aspect-ratio: 3.5; margin-block: var(--space-m); }

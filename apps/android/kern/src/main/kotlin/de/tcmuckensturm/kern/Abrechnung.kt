@@ -138,6 +138,38 @@ object Abrechnung {
         )
     }
 
+    data class Anteil(val titel: String, val cent: Int)
+
+    /** Nur angekündigte oder laufende Einzüge nach Termin gruppieren. Ein Datum bei Rückläufern bleibt unberücksichtigt. */
+    fun abrechnungsAnteile(forderungen: List<ForderungZeile>, laufend: Int): List<Anteil> {
+        val termine = sortedMapOf<String, Int>()
+        var zurueck = 0
+        var undatiert = 0
+        for (f in forderungen) {
+            if (!istOffeneForderung(f.stand)) continue
+            val tag = f.einzugstag
+            when {
+                istZurueck(f.stand) -> zurueck += f.betragCent
+                !tag.isNullOrEmpty() && (f.stand == "angekuendigt" || f.stand == "im_einzug") ->
+                    termine[tag] = (termine[tag] ?: 0) + f.betragCent
+                else -> undatiert += f.betragCent
+            }
+        }
+        return buildList {
+            for ((tag, cent) in termine) add(Anteil("Einzug am ${datumDe(tag)}", cent))
+            if (zurueck != 0) add(Anteil("Zurückgebucht", zurueck))
+            if (undatiert != 0) add(Anteil("Ohne Einzugstermin", undatiert))
+            if (laufend != 0) add(Anteil("Getränke · läuft noch", laufend))
+        }
+    }
+
+    /** "2026-12-31" → "31.12.2026" */
+    fun datumDe(tag: String): String {
+        val teile = tag.split("-")
+        if (teile.size != 3) return tag
+        return "${teile[2]}.${teile[1]}.${teile[0]}"
+    }
+
     /** Hinweis bei zurueckgegebenen Lastschriften. */
     fun ruecklastschriftText(anzahl: Int): String? {
         if (anzahl <= 0) return null

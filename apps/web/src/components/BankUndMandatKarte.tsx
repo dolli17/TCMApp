@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import {
   beschriftung, berlinDay, formatCents, formatIban, isValidIban, isoDateLabel, LASTSCHRIFTSTAND, MANDAT_INHABER_HINWEIS, MANDATSSTAND,
   normalizeIban, type GeldTon, type PersonFinanzen,
@@ -44,6 +44,7 @@ export function BankUndMandatKarte({
   const [widerrufOffen, setWiderrufOffen] = useState<string | null>(null);
   const [entsperren, setEntsperren] = useState<string | null>(null);
 
+  const ibanHinweis = useId();
   const ibanRoh = normalizeIban(iban);
   const ibanGeprueft = ibanRoh.length === 0 ? null : isValidIban(ibanRoh);
   const heute = berlinDay(new Date());
@@ -211,12 +212,13 @@ export function BankUndMandatKarte({
                 autoComplete="off"
                 spellCheck={false}
                 aria-invalid={ibanGeprueft === false}
+                aria-describedby={ibanGeprueft === false ? ibanHinweis : undefined}
                 placeholder="DE00 0000 0000 0000 0000 00"
                 onChange={(e) => setIban(e.target.value)}
                 onBlur={() => ibanGeprueft && setIban(formatIban(ibanRoh))}
               />
               {ibanGeprueft === false && (
-                <span className="feldfehler">Diese IBAN ist nicht gültig – bitte die Ziffern prüfen.</span>
+                <span id={ibanHinweis} className="feldfehler">Diese IBAN ist nicht gültig – bitte die Ziffern prüfen.</span>
               )}
               {ibanGeprueft === true && <span className="beschreibung">Prüfziffer stimmt: {formatIban(ibanRoh)}</span>}
             </label>

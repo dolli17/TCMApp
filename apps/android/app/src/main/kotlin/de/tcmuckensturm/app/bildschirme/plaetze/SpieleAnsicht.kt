@@ -21,6 +21,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -170,7 +172,7 @@ class SpieleModell(
  * `oeffnen` laedt den Tag des Termins und oeffnet dort die Karte.
  */
 @Composable
-fun SpieleAbschnitte(s: SpieleModell, offeneZuerst: Boolean, zuBelegung: () -> Unit, oeffnen: (MeineBuchung) -> Unit) {
+fun SpieleAbschnitte(s: SpieleModell, offeneZuerst: Boolean, zuBelegung: () -> Unit, spiel: String? = null, oeffnen: (MeineBuchung) -> Unit) {
     val f = TcmTheme.farben
     val d = s.inhalt
     if (d == null) {
@@ -197,7 +199,7 @@ fun SpieleAbschnitte(s: SpieleModell, offeneZuerst: Boolean, zuBelegung: () -> U
         for (a in SpieleLogik.abschnitte(offeneZuerst)) {
             when (a) {
                 SpieleAbschnitt.MEINE -> DeineTermine(d.meine, jetzt, s, zuBelegung, oeffnen)
-                SpieleAbschnitt.OFFEN -> OffeneSpieleListe(d.offen, jetzt, s, zuBelegung)
+                SpieleAbschnitt.OFFEN -> OffeneSpieleListe(d.offen, jetzt, s, zuBelegung, spiel)
             }
         }
     }
@@ -297,6 +299,7 @@ private fun OffeneSpieleListe(
     jetzt: Instant,
     s: SpieleModell,
     zuBelegung: () -> Unit,
+    spiel: String?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AbschnittKopf("Offene Spiele", zusatz = "Mitspieler gesucht", zusatzRechts = true)
@@ -311,7 +314,15 @@ private fun OffeneSpieleListe(
                 aktion = zuBelegung,
             )
         }
-        for (o in liste.orEmpty()) OffeneSpielZeile(o, jetzt, s.laeuft) { s.mitspielen(o) }
+        if (spiel != null && liste != null && liste.none { it.belegungId == spiel } &&
+            s.inhalt?.meine?.wert?.none { it.belegungId == spiel } == true
+        ) {
+            Text("Dieses Spiel ist nicht mehr offen.", style = Entwurf.subheadline, color = TcmTheme.farben.ink2)
+        }
+        for (o in liste.orEmpty().sortedBy { it.belegungId != spiel }) {
+            val rahmen = if (o.belegungId == spiel) Modifier.border(2.dp, TcmTheme.farben.blue, RoundedCornerShape(20.dp)) else Modifier
+            Box(rahmen) { OffeneSpielZeile(o, jetzt, s.laeuft) { s.mitspielen(o) } }
+        }
     }
 }
 
@@ -402,7 +413,7 @@ private fun MitspielenKnopf(laeuft: Boolean, beschreibung: String, aktion: () ->
             .clip(CircleShape)
             .background(if (laeuft) f.blue.copy(alpha = 0.5f) else f.blue)
             .clickable(enabled = !laeuft, role = Role.Button, onClick = aktion)
-            .semantics { contentDescription = beschreibung }
+            .clearAndSetSemantics { contentDescription = beschreibung }
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) {

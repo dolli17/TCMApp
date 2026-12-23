@@ -114,8 +114,10 @@ final class VereinGoldenTests: XCTestCase {
     }
 
     func testEventGebuehrHinweis() throws {
-        for f in try faelle("eventGebuehrHinweis", NurEvent.self, String?.self) {
-            XCTAssertEqual(Veranstaltungen.eventGebuehrHinweis(f.input.e), f.output, f.name)
+        for f in try faelle("eventGebuehrHinweis", EventBegleitung.self, String?.self) {
+            XCTAssertEqual(
+                Veranstaltungen.eventGebuehrHinweis(f.input.e, begleitpersonen: f.input.begleitpersonen), f.output, f.name
+            )
         }
     }
 

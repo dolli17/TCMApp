@@ -1,6 +1,6 @@
 # Design: iOS-Stil für alle Oberflächen
 
-Stand 02.12.2026. Maßstab für iOS, Android und Web ist die iOS-App, wie sie seit
+Stand 22.12.2026. Maßstab für iOS, Android und Web ist die iOS-App, wie sie seit
 PR #146 („App im nativen Apple-Stil“) gebaut ist. Diese Datei beschreibt sie und
 legt fest, wie Android und das Web am Telefon sie übernehmen. Für das Web am
 Schreibtisch gilt `web.md`; Einstieg ist `README.md`.
@@ -90,32 +90,57 @@ Radius).
 
 | Art | Fläche | Streifen links 3 / Rand | Zeichen |
 |---|---|---|---|
-| eigen | `gold` 32 % | `gold` | „Du“ |
-| belegt | `blueSoft` | `blue` 55 % | – |
-| sucht Mitspieler | `blueSoft` | `blue`, gestrichelter Rand | „+“ |
-| Serie / Training | `surf3` | `ink2` 60 % | – |
-| gesperrt | `surf3`, Schrägstriche | `rahmen` | – |
+| eigen | `goldSoft` | `gold` | „Du“ |
+| belegt | `blueSoft` | – | – |
+| sucht Mitspieler | `surf` | `blue`, gestrichelter Rand | Person mit Plus |
+| Serie / Training | `surf3` | dunkler, grauer Streifen | – |
+| gesperrt | schwach rot mit Schrägstrichen | – | – |
+| ausgewählt | blau | abgerundeter Rand | Beginn |
 
 ## 4. Gliederung der Bildschirme
 
 Reihenfolge der Abschnitte. Die Texte stehen in `docs/begriffe.md`.
 
 - **Start:** großer Titel „Hallo, Vorname“, darunter Datum · TC Muckensturm
-  1. Heute: nächster Termin oder „Noch nichts geplant“
-  2. Zwei Knöpfe „Platz buchen“, „Getränk“
+  1. Nächster Termin mit Uhrzeit und Mitspielern oder ein saisonales Vereinsbild
+  2. „Platz buchen“ und „Getränk eintragen“ in fester Reihenfolge. Bis 90 Minuten nach Spielende ist die zweite Aktion hervorgehoben, sofern kein weiteres Spiel läuft.
   3. Jetzt frei (höchstens 3 Zeilen, „Alle N anzeigen“)
-  4. Offene Spiele
+  4. Offene Spiele. Bei großer Schrift stehen Zeit, Spiel und Aktion untereinander.
   5. Demnächst im Verein
-- **Plätze:** Titel mit Unterzeile „N Plätze · 08 bis 21 Uhr“ → Segment „Belegung | Meine & offene Spiele“ → Datumsleiste → Kontingent → Legende → Raster → Buchen-Leiste unten.
+- **Plätze:** Titel mit Unterzeile „N Plätze · 08 bis 21 Uhr“ → Segment „Belegung | Meine & offene Spiele“ → Datumsleiste → Kontingent → Raster mit Legende oder Liste „Nur freie Zeiten“ → Buchen-Leiste unten.
   Spiele: Deine Termine, Offene Spiele.
 - **Verein:** Segment „Getränke | Veranstaltungen | Arbeitsdienst“.
   - Getränke: Dein Monat (eine Zeile mit Summe, führt zu „Zuletzt“) → je Kategorie eine Gruppe mit Steppern → Korbleiste unten.
   - Veranstaltungen: Gruppen je Monat → „Vergangene Veranstaltungen“.
-  - Arbeitsdienst: Dein Stand → Kommende Einsätze → Geleistet.
-- **Konto:** Profilzeile (Avatar 60, Name, Marken; führt zu „Persönlich“ und „Einstellungen“) → Abrechnung (eine Zeile „Offen · N Posten“, führt zu den Posten) → Arbeitsdienst (Stunden mit Balken) → Datenschutz, Impressum → Abmelden → Mitgliedschaft kündigen.
+  - Arbeitsdienst mit bestätigten, fehlenden und geplanten Stunden → Kommende Einsätze → Geleistet.
+- **Konto:** Profilzeile (Avatar 60, Name, Marken; führt zu „Persönlich“ und „Einstellungen“) → Abrechnung („Gesamt offen · N Posten“ mit Teilbeträgen je Einzugstermin oder Status, führt zu den Posten) → Arbeitsdienst (Stunden mit Balken) → Datenschutz, Impressum → Abmelden → Mitgliedschaft kündigen.
 - **Verwaltung (App):** Segment „Plätze | Serien“ → Jetzt / Laufend → Hinweis aufs Web.
 
 ## 5. Entschiedene Abläufe
+
+- **Übergänge im Vereinsalltag (22.12.2026)**
+  Die gewählte Startzeit und das gewählte Spiel bleiben vom Start bis zum
+  Ziel erhalten. Im Raster ändert sich nur der betroffene Platz. Auswahl
+  und Häkchen benötigen etwa 180 bis 220 ms, das Freigeben bis zu 250 ms.
+  Im Getränkekorb wechselt die Anzahl innerhalb von 140 ms, der Betrag ist
+  sofort aktuell. Fehlt die Bestätigung, nennt die App Sorte und Menge und
+  verweist auf die Entnahmen im laufenden Monat. Der Korb behält nur
+  abgelehnte und noch nicht gesendete Positionen. Die Monatszeile
+  erscheint erst wieder, wenn die Entnahmen aktuell sind.
+  Nur bestätigte Arbeitsstunden bewegen den Balken (350 ms).
+  Beim Anmelden zu einer Veranstaltung zeigt eine Sanduhr die Warteliste und
+  ein Haken die Zusage. Beim Zurückkehren in die App wird ein Wartelistenplatz
+  neu geprüft. Wer nachrückt, sieht die Zusage nach einem Wechsel von 300 ms.
+  Nach dem Speichern schließt das Profilformular sofort. Der Haken erscheint
+  in der Bestätigung auf der Zielseite. Die Markierungen der neuen Nachrichten
+  wechseln gemeinsam in 200 ms. Bei reduzierter Bewegung stehen die
+  Endzustände sofort da.
+- **Freischaltung und Vereinsbilder (22.12.2026)**
+  Die freiwilligen Angaben haben einen eigenen Fortschritt. Wer sie später
+  machen möchte, kommt direkt zum Start. Die Clubhausillustration und die
+  Veranstaltungsbilder nutzen denselben einmaligen Lichtwechsel wie im Web.
+  Listenbilder bleiben statisch. Eine Übersicht der Bildquellen und
+  Einsatzorte steht in [Webdesign, Abschnitt 8](web.md#8-entschieden).
 
 - **Bestätigen im Blatt:** In Android und im Web ein großer Haupt-Knopf unten,
   der sagt, was passiert („Platz 2 buchen“, „Speichern“), kein Haken oben

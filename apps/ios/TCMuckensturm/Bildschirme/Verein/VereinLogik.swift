@@ -139,8 +139,12 @@ enum VereinLogik {
     }
 
     /// Die Eintragen-Leiste: "3 Getränke · 7,50 €"
-    static func korbZeile(stueck: Int, betrag: Int) -> String {
-        "\(stueck) \(stueck == 1 ? "Getränk" : "Getränke") · \(Geld.formatCents(betrag))"
+    static func korbMenge(stueck: Int, sorten: Int) -> String {
+        "\(stueck) \(stueck == 1 ? "Getränk" : "Getränke") · \(sorten) \(sorten == 1 ? "Sorte" : "Sorten")"
+    }
+
+    static func korbZeile(stueck: Int, sorten: Int, betrag: Int) -> String {
+        "\(korbMenge(stueck: stueck, sorten: sorten)) · \(Geld.formatCents(betrag))"
     }
 
     /// Die Rueckfrage beim Verlassen mit vollem Korb.
@@ -184,17 +188,22 @@ enum VereinLogik {
         e.stand != "abgesagt" && Veranstaltungen.eventIchDabei(e)
     }
 
-    /// Steht die Forderung noch offen (oder kam zurueck) - oder ist sie schon im Einzug?
-    static func forderungText(stand: String?) -> String {
-        ["offen", "angekuendigt", "ruecklaeufer", "zur_klaerung"].contains(stand ?? "")
-            ? "steht in deinem Konto unter „Offen“"
-            : "ist im Einzug"
+    /// Bis zum Anmeldeschluss gibt es nur die Vorschau. Danach gilt der gelieferte Forderungsstand.
+    static func meineGebuehr(_ e: MitgliedEvent) -> String? {
+        guard e.meinStand == "angemeldet", let cent = e.meineGebuehrCent, cent > 0 else { return nil }
+        let betrag = Geld.formatCents(cent)
+        if let stand = e.meineForderungStand {
+            return "\(betrag) · \(Veranstaltungen.forderungsstand[stand] ?? stand)"
+        }
+        let tag = Veranstaltungen.eventTagKurz(Veranstaltungen.eventSchluss(e))
+        return "\(betrag) · wird nach dem Anmeldeschluss am \(tag) fällig"
     }
 
-    /// Die Zeile "Preis" in den Eckdaten.
-    static func preisHinweis(_ e: MitgliedEvent) -> String {
-        "\(e.begleitpersonenErlaubt == true ? "Auch für Begleitpersonen. " : "")"
-            + "Mit der Anmeldung steht der Betrag in deinem Konto und wird per Lastschrift eingezogen."
+    static func preisHinweis(_ e: MitgliedEvent, now: Date) -> String? {
+        guard e.stand == "veroeffentlicht", !Veranstaltungen.eventSchlussVorbei(e, now: now) else { return nil }
+        if Veranstaltungen.eventPreisNurBeiZusage(e) { return "Du zahlst nur, wenn du nachrückst. Die Gebühr wird nach dem Anmeldeschluss fällig." }
+        return (e.begleitpersonenErlaubt == true ? "Auch für Begleitpersonen. " : "")
+            + "Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen."
     }
 
     /// Die Rueckfrage vor dem Abmelden.

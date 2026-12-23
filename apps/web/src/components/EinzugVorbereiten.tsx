@@ -1,12 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { CHARGE_KIND_LABEL, chargeKindsText, formatCents, isoDateLabel, type Forderungsart } from "@tcm/core";
 import {
-  einzugVorbereiten, einzugVorschau, type VorschauZeile,
+  einzugVorbereiten, einzugVorschau,
 } from "@/app/admin/finanzen/einzuege/aktionen";
-import { ArtMarke } from "@/components/ArtMarke";
 import { Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
@@ -51,44 +50,48 @@ export function EinzugVorbereiten({
   );
   const [abbuchung, setAbbuchung] = useState(vorschlag < frueheste ? frueheste : vorschlag);
   const [bezeichnung, setBezeichnung] = useState("");
-  const [vorschau, setVorschau] = useState<VorschauZeile[] | null>(null);
-  const [vorschauFehler, setVorschauFehler] = useState<string | null>(null);
+  const [antwort, setAntwort] = useState<{
+    schluessel: string;
+    ergebnis: Awaited<ReturnType<typeof einzugVorschau>>;
+  } | null>(null);
+  const [versuch, setVersuch] = useState(0);
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [frage, setFrage] = useState(false);
-  const [laedt, starteLaden] = useTransition();
   const [sendet, starteSenden] = useTransition();
-  const anfrage = useRef(0);
 
-  const auswahl = arten.filter((a) => gewaehlt.has(a.art)).map((a) => a.art);
+  const auswahl = useMemo(() => arten.filter((a) => gewaehlt.has(a.art)).map((a) => a.art), [arten, gewaehlt]);
   // Alle Arten gewählt: ohne Einschränkung, dann zieht der Einzug auch eine
   // Art ein, die zwischen Laden und Ankündigen neu dazukam.
   const artenFuerRpc = auswahl.length === arten.length ? null : auswahl;
   const datumOk = abbuchung !== "" && abbuchung >= frueheste;
 
-  // Die Vorschau folgt Auswahl und Tag. Eine ältere Antwort, die nach einer
-  // neueren ankommt, wird verworfen.
-  const schluessel = [...auswahl].sort().join(",");
+  // Im ersten Render nach jeder Änderung müssen auch die alten Beträge verschwinden.
+  const schluessel = datumOk && auswahl.length ? JSON.stringify([abbuchung, artenFuerRpc, versuch]) : null;
+  const aktuell = antwort?.schluessel === schluessel ? antwort.ergebnis : null;
+  const laedt = schluessel !== null && !aktuell;
+  const vorschau = aktuell?.ok ? aktuell.zeilen : null;
+  const vorschauFehler = aktuell && !aktuell.ok ? aktuell.meldung : null;
   useEffect(() => {
-    if (auswahl.length === 0 || !datumOk) {
-      setVorschau(null);
-      return;
-    }
-    const nr = ++anfrage.current;
-    starteLaden(async () => {
-      const e = await einzugVorschau(abbuchung, artenFuerRpc);
-      if (nr !== anfrage.current) return;
-      if (e.ok) {
-        setVorschau(e.zeilen);
-        setVorschauFehler(null);
-      } else {
-        setVorschau(null);
-        setVorschauFehler(e.meldung);
-      }
-    });
-    // auswahl und artenFuerRpc hängen allein an schluessel
-  }, [schluessel, abbuchung, datumOk]);
+    if (!schluessel) return;
+    let aktiv = true;
+    void einzugVorschau(abbuchung, artenFuerRpc).then(
+      (ergebnis) => {
+        if (aktiv) setAntwort({ schluessel, ergebnis });
+      },
+      () => {
+        if (aktiv) setAntwort({ schluessel, ergebnis: { ok: false, meldung: "Die Vorschau konnte nicht geladen werden." } });
+      },
+    );
+    return () => { aktiv = false; };
+  }, [schluessel, abbuchung, artenFuerRpc]);
+
+  function zuruecksetzen() {
+    setAntwort(null);
+    setFrage(false);
+  }
 
   function umschalten(k: Forderungsart) {
+    zuruecksetzen();
     setGewaehlt((alt) => {
       const neu = new Set(alt);
       if (neu.has(k)) neu.delete(k);
@@ -102,7 +105,20 @@ export function EinzugVorbereiten({
   const summe = dabei.reduce((s, z) => s + z.summe_cent, 0);
   const ausgeschlossen = ausnahmen.reduce((s, z) => s + z.summe_cent, 0);
   const beispiel = dabei[0];
-  const bereit = auswahl.length > 0 && datumOk && dabei.length > 0 && !laedt;
+  const bereit = vorschau !== null && dabei.length > 0;
+  function zusammenfassung() {
+    if (!arten.length) return "Keine offenen Forderungen";
+    if (!auswahl.length) return "Noch nichts ausgewählt";
+    if (!datumOk) return "Gültigen Abbuchungstag wählen";
+    if (laedt) return "Vorschau wird aktualisiert …";
+    if (vorschauFehler) return "Vorschau nicht verfügbar";
+    if (!dabei.length) {
+      return ausnahmen.length
+        ? `Keine einziehbaren Posten · ${ausnahmen.length} ${ausnahmen.length === 1 ? "Ausnahme" : "Ausnahmen"}`
+        : "Keine einziehbaren Posten";
+    }
+    return `${dabei.length} ${dabei.length === 1 ? "Ankündigung" : "Ankündigungen"} · ${formatCents(summe)} · Abbuchung ${isoDateLabel(abbuchung)}`;
+  }
 
   return (
     <>
@@ -118,7 +134,7 @@ export function EinzugVorbereiten({
             Gerade ist nichts einzuziehen. Neue Forderungen entstehen unter Finanzen → Forderungen.
           </p>
         ) : (
-          <fieldset className="einzug-gruppen">
+          <fieldset className="einzug-gruppen" disabled={sendet}>
             <legend className="sr-only">Arten</legend>
             {arten.map((a) => {
               const an = gewaehlt.has(a.art);
@@ -126,10 +142,7 @@ export function EinzugVorbereiten({
                 <label key={a.art} className={`einzug-gruppe${an ? " an" : ""}`}>
                   <input type="checkbox" checked={an} onChange={() => umschalten(a.art)} />
                   <span className="text">
-                    <span className="zeile">
-                      <ArtMarke art={a.art} />
-                      <b>{CHARGE_KIND_LABEL[a.art]}</b>
-                    </span>
+                    <b>{CHARGE_KIND_LABEL[a.art]}</b>
                     <small>
                       {a.anzahl} {a.anzahl === 1 ? "Forderung" : "Forderungen"} · {a.personen}{" "}
                       {a.personen === 1 ? "Person" : "Personen"}
@@ -155,13 +168,15 @@ export function EinzugVorbereiten({
               type="date"
               min={frueheste}
               value={abbuchung}
-              onChange={(e) => setAbbuchung(e.target.value)}
+              disabled={sendet}
+              onChange={(e) => { zuruecksetzen(); setAbbuchung(e.target.value); }}
             />
           </label>
           <label className="halb">
             <span>Bezeichnung</span>
             <input
               type="text"
+              disabled={sendet}
               value={bezeichnung}
               placeholder="leer: die App benennt den Einzug selbst"
               onChange={(e) => setBezeichnung(e.target.value)}
@@ -185,11 +200,15 @@ export function EinzugVorbereiten({
           <span className="nr" aria-hidden="true">3</span>
           <h2 className="dpl" id="h-wer">Wer ist dabei?</h2>
         </div>
-        {vorschauFehler && <div className="hinweis fehler">{vorschauFehler}</div>}
-        {auswahl.length === 0 ? (
+        {vorschauFehler ? (
+          <div className="hinweis fehler" role="alert">
+            {vorschauFehler}{" "}
+            <button type="button" className="textknopf" onClick={() => setVersuch((alt) => alt + 1)}>Erneut versuchen</button>
+          </div>
+        ) : auswahl.length === 0 ? (
           <p className="leer-klein">Wähle oben aus, was eingezogen wird.</p>
         ) : vorschau === null ? (
-          <p className="leer-klein">{laedt ? "Wird geprüft…" : "Bitte einen gültigen Abbuchungstag wählen."}</p>
+          <p className="leer-klein">{laedt ? "Vorschau wird aktualisiert …" : "Bitte einen gültigen Abbuchungstag wählen."}</p>
         ) : (
           <>
             <div className="einzug-wer">
@@ -201,7 +220,7 @@ export function EinzugVorbereiten({
               <div className={`kachel ${ausnahmen.length > 0 ? "gelb" : "grau"}`}>
                 <b className="dpl tnum">{ausnahmen.length}</b>
                 <span>{ausnahmen.length === 1 ? "Ausnahme" : "Ausnahmen"}</span>
-                {!laedt && ausnahmen.length > 0 && (
+                {ausnahmen.length > 0 && (
                   <small className="tnum">{formatCents(ausgeschlossen)} ohne Einzug und Ankündigung</small>
                 )}
               </div>
@@ -240,12 +259,8 @@ export function EinzugVorbereiten({
 
       <section className="naechster-schritt quer einzug-fuss" aria-label="Ankündigen">
         <div>
-          <b className="titel">
-            {dabei.length > 0
-              ? `${dabei.length} ${dabei.length === 1 ? "Ankündigung" : "Ankündigungen"} · ${formatCents(summe)} · Abbuchung ${isoDateLabel(abbuchung)}`
-              : "Noch nichts ausgewählt"}
-          </b>
-          <p>Danach kannst du die Bankdatei sofort erzeugen.</p>
+          <b className="titel" role="status" aria-atomic="true">{zusammenfassung()}</b>
+          {bereit && <p>Danach kannst du die Bankdatei sofort erzeugen.</p>}
         </div>
         {!frage && (
           <button data-laden type="button" className="knopf haupt" disabled={!bereit || sendet} onClick={() => setFrage(true)}>
@@ -259,7 +274,7 @@ export function EinzugVorbereiten({
                 ? "Erst eine Art auswählen."
                 : !datumOk
                   ? "Erst einen gültigen Abbuchungstag wählen."
-                  : !laedt && vorschau !== null && dabei.length === 0
+                  : vorschau !== null && dabei.length === 0
                     ? "Niemand in der Auswahl kann eingezogen werden."
                     : null
             }

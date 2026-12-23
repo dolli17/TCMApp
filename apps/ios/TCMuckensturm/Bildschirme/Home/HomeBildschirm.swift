@@ -26,6 +26,8 @@ struct HomeBildschirm: View {
     @State private var inhalt: HomeInhalt?
     @State private var laedt = true
     @State private var aktualisiert = false
+    @State private var jetzt = Date()
+    @Environment(\.accessibilityReduceMotion) private var ruhig
 
     var body: some View {
         NavigationStack {
@@ -40,16 +42,31 @@ struct HomeBildschirm: View {
                     } else if let d = inhalt {
                         let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
                         if d.mitglied {
-                            AlsNaechstes(termine: d.termine, ich: d.name, erneut: erneut)
-                            Schnellaktionen()
-                            JetztFrei(frei: d.frei, erneut: erneut)
-                            OffeneSpiele(
-                                offen: d.offen, eigene: HomeLogik.eigeneBuchungen(d.termine.wert ?? []), erneut: erneut
-                            )
+                            let fehler = [d.termine.fehler, d.frei.fehler, d.offen.fehler, d.events.fehler].compactMap { $0 }
+                            let gemeinsam = fehler.count > 1
+                            let nachSpiel = HomeLogik.nachSpiel(d.termine.wert ?? [], jetzt: jetzt)
+                            if gemeinsam {
+                                VStack(spacing: 8) {
+                                    Vereinsbild(motiv: .regen, format: 3.65).clipShape(RoundedRectangle(cornerRadius: 20))
+                                    FehlerZeile(text: Set(fehler).sorted().joined(separator: " "), erneut: erneut)
+                                }
+                            }
+                            if !gemeinsam || d.termine.fehler == nil {
+                                AlsNaechstes(termine: d.termine, ich: d.name, erneut: erneut, jetzt: jetzt, nachSpiel: nachSpiel)
+                            }
+                            Schnellaktionen(frei: d.frei.wert, jetzt: jetzt, nachSpiel: nachSpiel)
+                            if !gemeinsam || d.frei.fehler == nil { JetztFrei(frei: d.frei, erneut: erneut, jetzt: jetzt) }
+                            if !gemeinsam || d.offen.fehler == nil {
+                                OffeneSpiele(
+                                    offen: d.offen, eigene: HomeLogik.eigeneBuchungen(d.termine.wert ?? []), erneut: erneut
+                                )
+                            }
                         } else {
                             NurFuerMitglieder(text: NurMitglieder.home)
                         }
-                        DemnaechstImVerein(events: d.events, erneut: erneut)
+                        if d.events.fehler == nil || (d.termine.fehler == nil && d.frei.fehler == nil && d.offen.fehler == nil) {
+                            DemnaechstImVerein(events: d.events, erneut: erneut)
+                        }
                     } else {
                         Text("Die Startseite konnte nicht geladen werden.").foregroundStyle(Farbe.muted)
                     }
@@ -64,7 +81,15 @@ struct HomeBildschirm: View {
             .entwurfSeite()
             .zurueckWischen()
         }
-        .task { await laden(.erstes) }
+        .task {
+            await laden(.erstes)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                guard !Task.isCancelled else { return }
+                if Zeit.berlinDay(jetzt) != Zeit.berlinDay(Date()) { await laden(.still) }
+                jetzt = Date()
+            }
+        }
         // Zurueck auf Home: still nachladen, ohne Ladekreis.
         .onAppear { if inhalt != nil { Task { await laden(.still) } } }
     }
@@ -77,7 +102,8 @@ struct HomeBildschirm: View {
         let vorhanden = sitzung.ich
         let ich = art == .erstes && vorhanden != nil ? vorhanden : await sitzung.ladeIch() ?? vorhanden
         let neu = await Self.lade(Startdaten(sitzung.rpc), ich: ich)
-        inhalt = neu
+        jetzt = Date()
+        withAnimation(ruhig || art != .nachladen ? nil : .easeOut(duration: 0.18)) { inhalt = neu }
         // Die Widgets zeigen dasselbe (TCMWidgets/Gemeinsam).
         WidgetBruecke.ablegen(neu, umgebung: sitzung.umgebung)
         laedt = false
@@ -87,15 +113,15 @@ struct HomeBildschirm: View {
     nonisolated static func lade(_ d: Startdaten, ich: Ich?) async -> HomeInhalt {
         if let ich, !ich.mitglied { return .ohneMitgliedschaft(name: ich.name) }
         let heute = Zeit.berlinDay(Date())
-        async let meine = Abschnitt.von { try await d.meineBuchungen() }
-        async let plaetze = Abschnitt.von { try await d.plaetze() }
-        async let plan = Abschnitt.von { try await d.tagesplan(heute) }
-        async let einstellungen = Abschnitt.von { try await d.buchungsregeln() }
-        async let arten = Abschnitt.von { try await d.buchungsarten() }
-        async let offen = Abschnitt.von { try await d.offeneSpiele() }
-        async let events = Abschnitt.von { try await d.veranstaltungen() }
-
-        let (p, t, e, a) = await (plaetze, plan, einstellungen, arten)
+        let (meine, p, t, e, a, offen, events) = await gleichzeitig(
+            { await Abschnitt.von { try await d.meineBuchungen() } },
+            { await Abschnitt.von { try await d.plaetze() } },
+            { await Abschnitt.von { try await d.tagesplan(heute) } },
+            { await Abschnitt.von { try await d.buchungsregeln() } },
+            { await Abschnitt.von { try await d.buchungsarten() } },
+            { await Abschnitt.von { try await d.offeneSpiele() } },
+            { await Abschnitt.von { try await d.veranstaltungen() } }
+        )
         // "Jetzt frei" braucht vier Quellen; fehlt eine, fehlt der Abschnitt.
         let frei: Abschnitt<FreiDaten>
         if let p = p.wert, let t = t.wert, case let .wert(e) = e, let a = a.wert {
@@ -104,7 +130,7 @@ struct HomeBildschirm: View {
             frei = .fehler(p.fehler ?? t.fehler ?? e.fehler ?? a.fehler ?? "Konnte nicht geladen werden.")
         }
 
-        return await HomeInhalt(
+        return HomeInhalt(
             name: ich?.name,
             termine: meine,
             frei: frei,
@@ -192,9 +218,10 @@ private struct AlsNaechstes: View {
     let termine: Abschnitt<[MeineBuchung]>
     let ich: MeinName?
     let erneut: Erneut
+    let jetzt: Date
+    let nachSpiel: Bool
 
     var body: some View {
-        let jetzt = Date()
         let kommende = Startseite.upcomingBookings(termine.wert ?? [], now: jetzt)
         VStack(alignment: .leading, spacing: 12) {
             HomeKopf(
@@ -319,30 +346,13 @@ private struct AlsNaechstes: View {
     }
 
     private var leer: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "calendar")
-                .font(.title3)
-                .foregroundStyle(Farbe.blue)
-                .frame(width: 48, height: 48)
-                .background(Farbe.surf, in: Circle())
-                .accessibilityHidden(true)
-            Text("Noch nichts geplant").font(.headline).foregroundStyle(Farbe.ink).padding(.top, 4)
-            Text("Such dir einen Platz – heute ist noch einiges frei.")
-                .font(.subheadline)
-                .foregroundStyle(Farbe.ink2)
-                .multilineTextAlignment(.center)
-            Button("Platz buchen") { zuPlaetze(.belegung) }
-                .font(.subheadline.weight(.semibold))
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
-                .controlSize(.large)
-                .tint(Farbe.blue)
-                .padding(.top, 6)
+        VStack(alignment: .leading, spacing: 0) {
+            Vereinsbild(motiv: .tag(jetzt), format: 3.65)
+            Text(nachSpiel ? "Dein Spiel ist vorbei" : "Noch nichts geplant")
+                .font(.headline).foregroundStyle(Farbe.ink).padding(.horizontal, 16).padding(.vertical, 12)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 22)
-        .padding(.horizontal, 20)
-        .background(Farbe.surf2, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(Farbe.surf2)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 
@@ -353,34 +363,51 @@ private struct Schnellaktionen: View {
     @Environment(\.zuPlaetze) private var zuPlaetze
     @Environment(\.zuVerein) private var zuVerein
     @Environment(\.dynamicTypeSize) private var textgroesse
+    let frei: FreiDaten?
+    let jetzt: Date
+    let nachSpiel: Bool
 
     var body: some View {
+        let zeit = frei.flatMap { HomeLogik.naechsteZeit($0, jetzt: jetzt) }
+        let morgen = zeit == nil && (frei?.einstellungen?.vorlaufTage ?? 0) > 0
+        let name = frei?.plaetze.first { $0.id == zeit?.platzId }?.name ?? "Platz"
+        let hinweis = zeit?.minute.map { "\(name) ab \(Zeit.minutesToTime($0)) Uhr" }
         // Bei grosser Schrift untereinander (U5).
         let layout = textgroesse >= .xxLarge ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
         layout {
-            kachel("Platz buchen", symbol: "plus") { zuPlaetze(.belegung) }
-            kachel("Getränk eintragen", symbol: "wineglass") { zuVerein(.getraenke) }
+            kachel("Platz buchen", symbol: "plus", vorrang: !nachSpiel, hinweis: hinweis ?? (morgen ? "Morgen ansehen" : "Zur Belegung")) {
+                if let zeit {
+                    zuPlaetze(.plan(zeit))
+                } else if morgen {
+                    zuPlaetze(.plan(Platzwunsch(tag: PlaetzeLogik.verschiebe(Zeit.berlinDay(jetzt), um: 1))))
+                } else {
+                    zuPlaetze(.belegung)
+                }
+            }
+            kachel("Getränk eintragen", symbol: "wineglass", vorrang: nachSpiel, hinweis: nachSpiel ? "Nach dem Spiel" : "Auf deinen Deckel") {
+                zuVerein(.getraenke)
+            }
         }
     }
 
-    private func kachel(_ text: String, symbol: String, aktion: @escaping () -> Void) -> some View {
+    private func kachel(_ text: String, symbol: String, vorrang: Bool, hinweis: String, aktion: @escaping () -> Void) -> some View {
         Button(action: aktion) {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
                 Image(systemName: symbol)
                     .font(.title3.weight(.medium))
-                    .foregroundStyle(Farbe.blue)
+                    .foregroundStyle(vorrang ? Farbe.onBrand : Farbe.blueInk)
                     .frame(width: 40, height: 40)
-                    .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(vorrang ? Farbe.blue : Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .accessibilityHidden(true)
                 Text(text)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Farbe.ink)
-                    .lineLimit(2)
                     .multilineTextAlignment(.leading)
+                Text(hinweis).font(.subheadline).foregroundStyle(Farbe.ink2).multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
-            .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(vorrang ? Farbe.blueSoft : Farbe.surf, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
             .contentShape(Rectangle())
         }
@@ -395,9 +422,10 @@ private struct JetztFrei: View {
     @Environment(\.zuPlaetze) private var zuPlaetze
     let frei: Abschnitt<FreiDaten>
     let erneut: Erneut
+    let jetzt: Date
 
     var body: some View {
-        let karten = frei.wert.map { HomeLogik.jetztFreiKarten($0, jetzt: Date()) } ?? []
+        let karten = frei.wert.map { HomeLogik.jetztFreiKarten($0, jetzt: jetzt) } ?? []
         VStack(alignment: .leading, spacing: 12) {
             HomeKopf(
                 titel: "Jetzt frei",
@@ -411,7 +439,7 @@ private struct JetztFrei: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 10) {
                         ForEach(karten) { k in
-                            Button { zuPlaetze(.belegung) } label: {
+                            Button { zuPlaetze(.plan(Platzwunsch(tag: Zeit.berlinDay(jetzt), platzId: k.id, minute: k.minute))) } label: {
                                 HStack(spacing: 8) {
                                     Circle().fill(Farbe.green).frame(width: 8, height: 8).accessibilityHidden(true)
                                     Text(k.name).font(.subheadline.weight(.bold)).foregroundStyle(Farbe.ink)
@@ -439,6 +467,8 @@ private struct JetztFrei: View {
 // MARK: - Offene Spiele
 
 private struct OffeneSpiele: View {
+    @Environment(\.dynamicTypeSize) private var textgroesse
+    private var gross: Bool { textgroesse >= .xxLarge }
     @Environment(\.zuPlaetze) private var zuPlaetze
     let offen: Abschnitt<[OffenesSpiel]>
     /// Buchungen, die man selbst angelegt hat
@@ -458,7 +488,7 @@ private struct OffeneSpiele: View {
                 GrauFlaeche { Text("Gerade sucht niemand Mitspieler.").font(.subheadline).foregroundStyle(Farbe.ink2) }
             }
             ForEach(Array(liste.enumerated()), id: \.element.id) { i, o in
-                if i > 0 { Divider().overlay(Farbe.line).padding(.leading, 70) }
+                if i > 0 { Divider().overlay(Farbe.line).padding(.leading, gross ? 0 : 70) }
                 zeile(o, jetzt: jetzt)
             }
         }
@@ -466,38 +496,45 @@ private struct OffeneSpiele: View {
 
     private func zeile(_ o: OffenesSpiel, jetzt: Date) -> some View {
         let wann = HomeLogik.offenesSpielWann(o, jetzt: jetzt)
-        return HStack(spacing: 12) {
-            VStack(spacing: 1) {
-                Text(HomeLogik.uhrzeit(o)).font(.headline).monospacedDigit().foregroundStyle(Farbe.ink)
-                Text(HomeLogik.offenesSpielTag(o, jetzt: jetzt)).font(.caption).foregroundStyle(Farbe.muted)
+        let layout = gross ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            if gross {
+                Text(wann).font(.headline).monospacedDigit().foregroundStyle(Farbe.ink)
+            } else {
+                VStack(spacing: 1) {
+                    Text(HomeLogik.uhrzeit(o)).font(.headline).monospacedDigit().foregroundStyle(Farbe.ink)
+                    Text(HomeLogik.offenesSpielTag(o, jetzt: jetzt)).font(.caption).foregroundStyle(Farbe.muted)
+                }
+                .frame(width: 58)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(wann)
             }
-            .frame(width: 58)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(wann)
             VStack(alignment: .leading, spacing: 2) {
-                Text(HomeLogik.offenesSpielTitel(o)).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink).lineLimit(1)
+                Text(HomeLogik.offenesSpielTitel(o)).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink).lineLimit(gross ? nil : 1)
                 Text(HomeLogik.offenesSpielZeile(o, eigenes: eigene.contains(o.belegungId)))
                     .font(.subheadline)
                     .foregroundStyle(Farbe.ink2)
-                    .lineLimit(1)
+                    .lineLimit(gross ? nil : 1)
                 if let zusatz = SpieleLogik.filterZusatz(o) {
                     Text(zusatz)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Farbe.blueInk)
-                        .lineLimit(1)
+                        .lineLimit(gross ? nil : 1)
                         .accessibilityLabel("Nur für \(o.suchfilter.vorleseText)")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if o.binDabei == true {
+            if eigene.contains(o.belegungId) || o.istEigene == true {
+                DeinMarker("Dein Spiel")
+            } else if o.binDabei == true {
                 // Gelb heisst "deins".
                 DeinMarker("Du bist dabei")
             } else {
-                Button("Mitspielen") { zuPlaetze(.spiele(offeneZuerst: true)) }
+                Button("Mitspielen") { zuPlaetze(.spiele(offeneZuerst: true, spiel: o.belegungId)) }
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Farbe.blueInk)
                     .padding(.horizontal, 14)
-                    .frame(minHeight: 36)
+                    .frame(minHeight: 44)
                     .background(Farbe.blueSoft, in: Capsule())
                     .buttonStyle(.plain)
                     .accessibilityLabel("Mitspielen: \(o.artName ?? ""), \(wann)")

@@ -20,6 +20,8 @@
 
 package de.tcmuckensturm.app.bildschirme.home
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -71,6 +74,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tcmuckensturm.app.R
+import de.tcmuckensturm.app.bildschirme.Vereinsbild
+import de.tcmuckensturm.app.bildschirme.tagesmotiv
+import de.tcmuckensturm.app.bildschirme.plaetze.Platzwunsch
+import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
 import de.tcmuckensturm.app.bildschirme.AbschnittKopf
 import de.tcmuckensturm.app.bildschirme.DatumKachel
 import de.tcmuckensturm.app.bildschirme.DeinMarker
@@ -96,6 +104,7 @@ import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
 import de.tcmuckensturm.app.bildschirme.plaetze.LocalZuPlaetze
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeZiel
 import de.tcmuckensturm.app.bildschirme.randlos
+import de.tcmuckensturm.app.bildschirme.ruhig
 import de.tcmuckensturm.app.bildschirme.tippbar
 import de.tcmuckensturm.app.bildschirme.verein.LocalZuVerein
 import de.tcmuckensturm.app.bildschirme.verein.VereinZiel
@@ -216,8 +225,18 @@ fun HomeBildschirm(zuNachrichten: () -> Unit) {
     // Zurueck auf Home (Tab oder Neuigkeiten): still nachladen, ohne Ladekreis.
     LaunchedEffect(Unit) { if (zustand.inhalt != null) modell.laden(nachladen = false) }
 
+    var jetzt by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(modell) {
+        while (true) {
+            delay(60_000L - jetzt.toEpochMilli() % 60_000L)
+            val neu = Instant.now()
+            if (Zeit.berlinDay(neu) != Zeit.berlinDay(jetzt)) modell.laden(nachladen = false)
+            jetzt = neu
+        }
+    }
     HomeAnsicht(
         zustand = zustand,
+        jetzt = jetzt,
         ziele = HomeZiele(
             zuPlaetze = zuPlaetze,
             zuGetraenken = { zuVerein(VereinZiel.Getraenke) },
@@ -242,6 +261,20 @@ data class HomeZiele(
     /** "Alle" bei "Demnächst im Verein": der Reiter Veranstaltungen. */
     val zuVeranstaltungen: () -> Unit = {},
 )
+
+/** Blendet nur Abschnitte ein, die beim letzten Abruf noch gefehlt haben. */
+@Composable
+private fun HomeAbschnitt(daten: Abschnitt<*>, gemeinsam: Boolean, inhalt: @Composable (Modifier) -> Unit) {
+    val da = daten.fehler == null
+    val sichtbar = animateFloatAsState(
+        targetValue = if (da) 1f else 0f,
+        animationSpec = tween(if (da && !ruhig()) 180 else 0),
+        label = "Abschnitt nachgeladen",
+    )
+    if (!gemeinsam || da) {
+        inhalt(if (da) Modifier.graphicsLayer { alpha = sichtbar.value } else Modifier)
+    }
+}
 
 /** Ohne Sitzung und Netz - fuer die Bildschirmfotos. */
 @Composable
@@ -278,17 +311,30 @@ fun HomeAnsicht(
                 d == null && zustand.laedt -> HomeLaedt()
                 d != null && d.mitglied -> {
                     val erneut = Erneut(zustand.aktualisiert, nachladen)
-                    AlsNaechstes(d, erneut, ziele, jetzt)
-                    Schnellaktionen(ziele)
-                    JetztFrei(d.frei, erneut, ziele, jetzt)
-                    OffeneSpiele(d.offen, HomeLogik.eigeneBuchungen(d.termine.wert.orEmpty()), erneut, ziele, jetzt)
-                    DemnaechstImVerein(d.events, erneut, ziele, jetzt)
+                    val fehler = listOfNotNull(d.termine.fehler, d.frei.fehler, d.offen.fehler, d.events.fehler)
+                    val gemeinsam = fehler.size > 1
+                    if (gemeinsam) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Vereinsbild(R.drawable.tcm_regen, Modifier.clip(RoundedCornerShape(20.dp)), format = 3.65f)
+                            FehlerKarte(fehler.distinct().joinToString(" "), erneut.laeuft, erneut.aktion)
+                        }
+                    }
+                    val nachSpiel = HomeLogik.nachSpiel(d.termine.wert.orEmpty(), jetzt)
+                    HomeAbschnitt(d.termine, gemeinsam) { AlsNaechstes(d, erneut, ziele, jetzt, nachSpiel, it) }
+                    Schnellaktionen(ziele, d.frei.wert, jetzt, nachSpiel)
+                    HomeAbschnitt(d.frei, gemeinsam) { JetztFrei(d.frei, erneut, ziele, jetzt, it) }
+                    HomeAbschnitt(d.offen, gemeinsam) {
+                        OffeneSpiele(d.offen, HomeLogik.eigeneBuchungen(d.termine.wert.orEmpty()), erneut, ziele, jetzt, it)
+                    }
+                    HomeAbschnitt(d.events, gemeinsam) { DemnaechstImVerein(d.events, erneut, ziele, jetzt, it) }
                 }
                 // Ohne Mitgliedschaft (TCM-97, wie das Web): ein ruhiger Hinweis
                 // statt Buchen, Jetzt frei und Offene Spiele.
                 d != null -> {
                     nurMitglieder(NurMitglieder.HOME)
-                    DemnaechstImVerein(d.events, Erneut(zustand.aktualisiert, nachladen), ziele, jetzt)
+                    HomeAbschnitt(d.events, gemeinsam = false) {
+                        DemnaechstImVerein(d.events, Erneut(zustand.aktualisiert, nachladen), ziele, jetzt, it)
+                    }
                 }
                 else -> Text("Die Startseite konnte nicht geladen werden.", style = Entwurf.body, color = f.muted)
             }
@@ -358,18 +404,18 @@ private fun KleinerAvatar(initialen: String, dein: Boolean = false) {
 
 /**
  * Der naechste eigene Termin als hellblaue Karte, darunter "und N weitere
- * Termine"; ohne Termin eine leere Karte mit "Platz buchen". Ein Tipp fuehrt
+ * Termine"; ohne Termin ein Bild der Anlage. Ein Tipp führt
  * zu den Spielen.
  */
 @Composable
-private fun AlsNaechstes(d: HomeInhalt, erneut: Erneut, ziele: HomeZiele, jetzt: Instant) {
+private fun AlsNaechstes(d: HomeInhalt, erneut: Erneut, ziele: HomeZiele, jetzt: Instant, nachSpiel: Boolean, modifier: Modifier) {
     val f = TcmTheme.farben
     val termine = d.termine
     val kommende = Startseite.upcomingBookings(termine.wert.orEmpty(), jetzt)
     val erster = kommende.firstOrNull()
     val weitere = kommende.size - 1
     val zuSpielen = { ziele.zuPlaetze(PlaetzeZiel.Spiele(offeneZuerst = false)) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AbschnittKopf(
             erster?.let { HomeLogik.terminKicker(it, jetzt).first } ?: "Heute",
             verweis = "Meine Spiele",
@@ -392,7 +438,7 @@ private fun AlsNaechstes(d: HomeInhalt, erneut: Erneut, ziele: HomeZiele, jetzt:
                     )
                 }
             }
-            else -> KeinTermin { ziele.zuPlaetze(PlaetzeZiel.Belegung) }
+            else -> KeinTermin(jetzt, nachSpiel)
         }
     }
 }
@@ -492,38 +538,14 @@ private fun TerminKarte(t: MeineBuchung, initialen: String, jetzt: Instant, akti
 }
 
 @Composable
-private fun KeinTermin(buchen: () -> Unit) {
+private fun KeinTermin(jetzt: Instant, nachSpiel: Boolean) {
     val f = TcmTheme.farben
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(f.surf2, RoundedCornerShape(24.dp))
-            .padding(horizontal = 20.dp, vertical = 22.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(Modifier.size(48.dp).background(f.surf, CircleShape), contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.DateRange, contentDescription = null, tint = f.blue, modifier = Modifier.size(22.dp))
-        }
-        Text("Noch nichts geplant", style = Entwurf.headline, color = f.ink, modifier = Modifier.padding(top = 4.dp))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(f.surf2)) {
+        Vereinsbild(tagesmotiv(jetzt), format = 3.65f)
         Text(
-            "Such dir einen Platz – heute ist noch einiges frei.",
-            style = Entwurf.subheadline,
-            color = f.ink2,
-            textAlign = TextAlign.Center,
+            if (nachSpiel) "Dein Spiel ist vorbei" else "Noch nichts geplant",
+            style = Entwurf.headline, color = f.ink, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         )
-        Box(
-            Modifier
-                .padding(top = 6.dp)
-                .heightIn(min = 50.dp)
-                .clip(Kapsel)
-                .background(f.blue)
-                .clickable(role = Role.Button, onClick = buchen)
-                .padding(horizontal = 20.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("Platz buchen", style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = f.onBrand)
-        }
     }
 }
 
@@ -531,22 +553,39 @@ private fun KeinTermin(buchen: () -> Unit) {
 
 /** Zwei Kacheln: "Platz buchen" und "Getränk eintragen"; bei grosser Schrift untereinander. */
 @Composable
-private fun Schnellaktionen(ziele: HomeZiele) {
+private fun Schnellaktionen(ziele: HomeZiele, frei: FreiDaten?, jetzt: Instant, nachSpiel: Boolean) {
+    val zeit = remember(frei, jetzt) { frei?.let { HomeLogik.naechsteZeit(it, jetzt) } }
+    val morgen = zeit == null && (frei?.einstellungen?.vorlaufTage ?: 0) > 0
+    val beschriftung = when {
+        zeit?.minute != null -> {
+            val name = frei?.plaetze?.firstOrNull { it.id == zeit.platzId }?.name ?: "Platz"
+            "$name ab ${Zeit.minutesToTime(zeit.minute)} Uhr"
+        }
+        morgen -> "Morgen ansehen"
+        else -> "Zur Belegung"
+    }
     NebeneinanderOderUntereinander(abstand = 12.dp) { m ->
-        AktionsKachel("Platz buchen", Icons.Outlined.Add, m) { ziele.zuPlaetze(PlaetzeZiel.Belegung) }
-        AktionsKachel("Getränk eintragen", Symbol.glas, m, ziele.zuGetraenken)
+        AktionsKachel("Platz buchen", Icons.Outlined.Add, m, !nachSpiel, beschriftung) {
+            val sprung = zeit ?: if (morgen) Platzwunsch(PlaetzeLogik.verschiebe(Zeit.berlinDay(jetzt), 1)) else null
+            ziele.zuPlaetze(if (sprung == null) PlaetzeZiel.Belegung else PlaetzeZiel.Plan(sprung))
+        }
+        AktionsKachel("Getränk eintragen", Symbol.glas, m, nachSpiel, if (nachSpiel) "Nach dem Spiel" else "Auf deinen Deckel", ziele.zuGetraenken)
     }
 }
 
 @Composable
-private fun AktionsKachel(text: String, symbol: ImageVector, modifier: Modifier, aktion: () -> Unit) {
+private fun AktionsKachel(text: String, symbol: ImageVector, modifier: Modifier, vorrang: Boolean, hinweis: String, aktion: () -> Unit) {
     val f = TcmTheme.farben
-    Karte(modifier, aktion = aktion) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.size(40.dp).background(f.blueSoft, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
-                Icon(symbol, contentDescription = null, tint = f.blue, modifier = Modifier.size(22.dp))
+    Karte(modifier, flaeche = if (vorrang) f.blueSoft else f.surf, aktion = aktion) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.size(40.dp).background(if (vorrang) f.blue else f.blueSoft, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(symbol, contentDescription = null, tint = if (vorrang) f.onBrand else f.blueInk, modifier = Modifier.size(22.dp))
             }
-            Text(text, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink, maxLines = 2)
+            Text(text, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink)
+            Text(hinweis, style = Entwurf.subheadline, color = f.ink2)
         }
     }
 }
@@ -555,11 +594,11 @@ private fun AktionsKachel(text: String, symbol: ImageVector, modifier: Modifier,
 
 /** Freie Plaetze als Kapseln, quer zu wischen. */
 @Composable
-private fun JetztFrei(frei: Abschnitt<FreiDaten>, erneut: Erneut, ziele: HomeZiele, jetzt: Instant) {
+private fun JetztFrei(frei: Abschnitt<FreiDaten>, erneut: Erneut, ziele: HomeZiele, jetzt: Instant, modifier: Modifier) {
     val f = TcmTheme.farben
     val karten = frei.wert?.let { HomeLogik.jetztFreiKarten(it, jetzt) }.orEmpty()
     val zuBelegung = { ziele.zuPlaetze(PlaetzeZiel.Belegung) }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AbschnittKopf(
             "Jetzt frei",
             verweis = if (karten.isEmpty()) "Belegung" else "Alle ${karten.size} anzeigen",
@@ -583,7 +622,9 @@ private fun JetztFrei(frei: Abschnitt<FreiDaten>, erneut: Erneut, ziele: HomeZie
                             .clip(Kapsel)
                             .background(f.surf)
                             .border(1.dp, f.line, Kapsel)
-                            .clickable(role = Role.Button, onClick = zuBelegung)
+                            .clickable(role = Role.Button) {
+                                ziele.zuPlaetze(PlaetzeZiel.Plan(Platzwunsch(Zeit.berlinDay(jetzt), k.id, k.minute)))
+                            }
                             .clearAndSetSemantics { contentDescription = "${k.name}, frei bis ${k.bis}, buchen" }
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -602,11 +643,11 @@ private fun JetztFrei(frei: Abschnitt<FreiDaten>, erneut: Erneut, ziele: HomeZie
 // ---- Offene Spiele -----------------------------------------------------------------
 
 @Composable
-private fun OffeneSpiele(offen: Abschnitt<List<OffenesSpiel>>, eigene: Set<String>, erneut: Erneut, ziele: HomeZiele, jetzt: Instant) {
+private fun OffeneSpiele(offen: Abschnitt<List<OffenesSpiel>>, eigene: Set<String>, erneut: Erneut, ziele: HomeZiele, jetzt: Instant, modifier: Modifier) {
     val f = TcmTheme.farben
     val liste = HomeLogik.offeneSpiele(offen.wert.orEmpty())
     val zuOffenen = { ziele.zuPlaetze(PlaetzeZiel.Spiele(offeneZuerst = true)) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         AbschnittKopf("Offene Spiele", verweis = if (liste.isEmpty()) null else "Alle anzeigen", aktion = zuOffenen)
         val fehler = offen.fehler
         if (fehler != null) {
@@ -615,8 +656,10 @@ private fun OffeneSpiele(offen: Abschnitt<List<OffenesSpiel>>, eigene: Set<Strin
             GrauFlaeche { Text("Gerade sucht niemand Mitspieler.", style = Entwurf.subheadline, color = f.ink2) }
         }
         liste.forEachIndexed { i, o ->
-            if (i > 0) Trennlinie(70.dp)
-            SpielZeile(o, eigene.contains(o.belegungId), jetzt, zuOffenen)
+            if (i > 0) Trennlinie(if (grosseSchrift()) 0.dp else 70.dp)
+            SpielZeile(o, o.istEigene == true || eigene.contains(o.belegungId), jetzt) {
+                ziele.zuPlaetze(PlaetzeZiel.Spiele(offeneZuerst = true, spiel = o.belegungId))
+            }
         }
     }
 }
@@ -625,52 +668,62 @@ private fun OffeneSpiele(offen: Abschnitt<List<OffenesSpiel>>, eigene: Set<Strin
 private fun SpielZeile(o: OffenesSpiel, eigenes: Boolean, jetzt: Instant, mitspielen: () -> Unit) {
     val f = TcmTheme.farben
     val wann = HomeLogik.offenesSpielWann(o, jetzt)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(
-            Modifier
-                .width(58.dp)
-                .clearAndSetSemantics { contentDescription = wann },
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(1.dp),
-        ) {
-            Text(HomeLogik.uhrzeit(o), style = Entwurf.headline, color = f.ink)
-            Text(HomeLogik.offenesSpielTag(o, jetzt), style = Entwurf.caption, color = f.muted)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(HomeLogik.offenesSpielTitel(o), style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(HomeLogik.offenesSpielOrt(o, eigenes), style = Entwurf.subheadline, color = f.ink2, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val gross = grosseSchrift()
+    val daten: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(HomeLogik.offenesSpielTitel(o), style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink, maxLines = if (gross) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
+            Text(HomeLogik.offenesSpielOrt(o, eigenes), style = Entwurf.subheadline, color = f.ink2, maxLines = if (gross) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis)
             HomeLogik.offenesSpielFilter(o)?.let { zusatz ->
                 Text(
                     zusatz,
                     style = Entwurf.schrift(13.sp, FontWeight.SemiBold),
                     color = f.blueInk,
-                    maxLines = 1,
+                    maxLines = if (gross) Int.MAX_VALUE else 1,
                     modifier = Modifier.semantics { contentDescription = "Nur für $zusatz" },
                 )
             }
         }
-        if (o.binDabei == true) {
+    }
+    val aktion: @Composable () -> Unit = {
+        if (eigenes || o.binDabei == true) {
             // Gelb heisst "deins".
-            DeinMarker("Du bist dabei")
+            DeinMarker(if (eigenes) "Dein Spiel" else "Du bist dabei")
         } else {
             Box(
                 Modifier
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = 44.dp)
                     .clip(Kapsel)
                     .background(f.blueSoft)
                     .clickable(role = Role.Button, onClick = mitspielen)
-                    .semantics { contentDescription = "Mitspielen: ${o.artName ?: ""}, $wann" }
+                    .clearAndSetSemantics { contentDescription = "Mitspielen: ${o.artName ?: ""}, $wann" }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text("Mitspielen", style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = f.blueInk)
             }
+        }
+    }
+    val rahmen = Modifier.fillMaxWidth().padding(vertical = 10.dp)
+    if (gross) {
+        Column(rahmen, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(wann, style = Entwurf.headline, color = f.ink)
+            daten(Modifier.fillMaxWidth())
+            aktion()
+        }
+    } else {
+        Row(rahmen, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier
+                    .width(58.dp)
+                    .clearAndSetSemantics { contentDescription = wann },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(HomeLogik.uhrzeit(o), style = Entwurf.headline, color = f.ink)
+                Text(HomeLogik.offenesSpielTag(o, jetzt), style = Entwurf.caption, color = f.muted)
+            }
+            daten(Modifier.weight(1f))
+            aktion()
         }
     }
 }
@@ -679,7 +732,7 @@ private fun SpielZeile(o: OffenesSpiel, eigenes: Boolean, jetzt: Instant, mitspi
 
 /** Die naechste Veranstaltung des Vereins; der Rest steht unter Verein. */
 @Composable
-private fun DemnaechstImVerein(events: Abschnitt<List<MitgliedEvent>>, erneut: Erneut, ziele: HomeZiele, jetzt: Instant) {
+private fun DemnaechstImVerein(events: Abschnitt<List<MitgliedEvent>>, erneut: Erneut, ziele: HomeZiele, jetzt: Instant, modifier: Modifier) {
     val f = TcmTheme.farben
     val fehler = events.fehler
     if (fehler != null) {
@@ -690,7 +743,7 @@ private fun DemnaechstImVerein(events: Abschnitt<List<MitgliedEvent>>, erneut: E
         return
     }
     val e = Veranstaltungen.eventDemnaechst(events.wert.orEmpty(), jetzt).firstOrNull() ?: return
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AbschnittKopf("Demnächst im Verein", verweis = "Alle", aktion = ziele.zuVeranstaltungen)
         val (datum, titel) = HomeLogik.eventStreifen(e)
         val (monat, tag) = HomeLogik.datumKachel(e.beginn)

@@ -105,8 +105,9 @@ test.describe("Mitspielersuche mit Filter", () => {
 
     // Jetzt sieht das Mitglied die Suche ohne Zusatz und trägt sich ein.
     await anmelden(page, NUTZER.mitglied);
-    await page.goto("/plan/spiele");
+    await page.goto(`/plan/spiele?spiel=${buchung!.belegung_id}`);
     const karte = offeneKarte(page);
+    await expect(karte).toBeFocused();
     await expect(karte).toHaveCount(1);
     await expect(karte.locator(".offen-filter")).toHaveCount(0);
     await karte.getByRole("button", { name: "Mitspielen" }).click();

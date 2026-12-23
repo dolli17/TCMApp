@@ -16,7 +16,7 @@ enum Bewegung {
 
 /// Endzustand eines Knopfs nach der Aktion: Haken und kurzer Text.
 struct Erledigt: Equatable {
-    enum Stil { case gruen, gelb, grau }
+    enum Stil { case gruen, gelb, grau, warteliste }
     let text: String
     var stil: Stil = .gruen
 
@@ -24,7 +24,7 @@ struct Erledigt: Equatable {
         switch stil {
         case .gruen: Farbe.onBrand
         case .gelb: Farbe.onGold
-        case .grau: Farbe.ink2
+        case .grau, .warteliste: Farbe.ink2
         }
     }
 
@@ -32,7 +32,7 @@ struct Erledigt: Equatable {
         switch stil {
         case .gruen: Farbe.green
         case .gelb: Farbe.gold
-        case .grau: Farbe.chip
+        case .grau, .warteliste: Farbe.chip
         }
     }
 }
@@ -52,6 +52,8 @@ struct ZeichnenderHaken: View {
     var farbe: Color
     var groesse: CGFloat = 20
     var strich: CGFloat = 2.6
+    var dauer: Double = 0.3
+    var verzug: Double = 0.08
     @State private var anteil: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var ruhig
 
@@ -60,19 +62,23 @@ struct ZeichnenderHaken: View {
             .trim(from: 0, to: ruhig ? 1 : anteil)
             .stroke(farbe, style: StrokeStyle(lineWidth: strich, lineCap: .round, lineJoin: .round))
             .frame(width: groesse, height: groesse)
-            .onAppear { withAnimation(.easeOut(duration: 0.3).delay(0.08)) { anteil = 1 } }
+            .onAppear { withAnimation(ruhig ? nil : .easeOut(duration: dauer).delay(verzug)) { anteil = 1 } }
             .accessibilityHidden(true)
     }
 }
 
-/// Inhalt eines Knopfs im erledigten Zustand: Haken und Text.
+/// Die Sanduhr kennzeichnet eine Warteliste. Erst bei Zusage erscheint der Haken.
 struct ErledigtInhalt: View {
     let erledigt: Erledigt
     var schrift: Font = .system(size: 17, weight: .bold)
 
     var body: some View {
         HStack(spacing: 8) {
-            ZeichnenderHaken(farbe: erledigt.vorne)
+            if erledigt.stil == .warteliste {
+                Image(systemName: "hourglass").accessibilityHidden(true)
+            } else {
+                ZeichnenderHaken(farbe: erledigt.vorne, dauer: 0.22, verzug: 0)
+            }
             Text(erledigt.text).font(schrift)
         }
         .foregroundStyle(erledigt.vorne)

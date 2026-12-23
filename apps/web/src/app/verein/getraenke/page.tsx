@@ -1,5 +1,4 @@
-import { sumOpenDrinks } from "@tcm/core";
-import { Hochzaehlen } from "@/components/Hochzaehlen";
+import { formatCents, sumOpenDrinks } from "@tcm/core";
 import { Leerzustand } from "@/components/Leerzustand";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { Getraenkekarte } from "@/components/Getraenkekarte";
@@ -58,6 +57,14 @@ export default async function GetraenkeSeite() {
           (Board Getränke). Die Reihenfolge im Dokument bleibt Monat, Karte,
           Zuletzt; die Spalten legt das Grid fest. */}
       <div className="getraenke-spalten">
+      <Getraenkekarte
+        // Je Konto ein eigener Korb: beim Wechsel neu anlegen, nichts mitnehmen.
+        key={angemeldet.user.id}
+        artikel={karteRes.data}
+        buchungen={entnahmenRes.data}
+        stornoFensterMinuten={stornoFenster}
+        kontoId={angemeldet.user.id}
+      >
       <div className="getraenke-monat">
       <Gruppe kopf="Dein Monat" id="h-monat" als="nav" label={`Getränke im ${monat}`} fuss="Wird mit der Monatsabrechnung eingezogen.">
         <a href="#zuletzt" className="gruppen-zeile monats-zeile">
@@ -65,29 +72,22 @@ export default async function GetraenkeSeite() {
             {monat} · läuft noch
             <small>{entnahmen} {entnahmen === 1 ? "Entnahme" : "Entnahmen"}</small>
           </span>
-          <span className="summe tnum"><Hochzaehlen cents={summe} /></span>
+          <span className="summe tnum">{formatCents(summe)}</span>
           <ZeilenPfeil />
         </a>
       </Gruppe>
-      {/* Am Rechner als blaue Karte (Board Getränke) */}
+      {/* Monatssumme und Auswahl bleiben getrennt. */}
       <section className="monat-karte nur-rechner" aria-label={`Dein Monat: ${monat}`}>
         <span className="kicker">Dein Monat</span>
         <div className="zeile">
           <b>{monat}</b>
-          <span className="summe tnum"><Hochzaehlen cents={summe} /></span>
+          <span className="summe tnum">{formatCents(summe)}</span>
         </div>
         <small>{entnahmen} {entnahmen === 1 ? "Entnahme" : "Entnahmen"} · Wird mit der Monatsabrechnung eingezogen.</small>
       </section>
       </div>
 
-      <Getraenkekarte
-        // Je Konto ein eigener Korb: beim Wechsel neu anlegen, nichts mitnehmen.
-        key={angemeldet.user.id}
-        artikel={karteRes.data ?? []}
-        buchungen={buchungen}
-        stornoFensterMinuten={stornoFenster}
-        kontoId={angemeldet.user.id}
-      />
+      </Getraenkekarte>
       </div>
     </div>
   );

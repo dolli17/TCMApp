@@ -7,7 +7,7 @@
  *
  * Ein Tippen oeffnet die Neuigkeiten als eigene Seite im Stapel des Tabs
  * (Entwurf "hell und luftig"); die Seite markiert sie gelesen, die
- * Hervorhebung bleibt, bis "Alle als gelesen" sie wegnimmt.
+ * Hervorhebung laesst sich danach unabhaengig vom Lesestatus umschalten.
  */
 
 import SwiftUI

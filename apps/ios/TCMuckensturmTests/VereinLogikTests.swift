@@ -83,8 +83,8 @@ final class VereinLogikTests: XCTestCase {
         XCTAssertEqual(VereinLogik.monatKicker(vorher), "Oktober · läuft noch")
         XCTAssertEqual(VereinLogik.entnahmenText(1), "1 Entnahme · wird mit der Monatsabrechnung eingezogen")
         XCTAssertEqual(VereinLogik.entnahmenText(0), "0 Entnahmen · wird mit der Monatsabrechnung eingezogen")
-        XCTAssertEqual(VereinLogik.korbZeile(stueck: 1, betrag: 250), "1 Getränk · 2,50\u{00A0}€")
-        XCTAssertEqual(VereinLogik.korbZeile(stueck: 3, betrag: 650), "3 Getränke · 6,50\u{00A0}€")
+        XCTAssertEqual(VereinLogik.korbZeile(stueck: 1, sorten: 1, betrag: 250), "1 Getränk · 1 Sorte · 2,50\u{00A0}€")
+        XCTAssertEqual(VereinLogik.korbZeile(stueck: 3, sorten: 2, betrag: 650), "3 Getränke · 2 Sorten · 6,50\u{00A0}€")
         XCTAssertEqual(
             VereinLogik.erinnerung(stueck: 2, betrag: 500),
             "2 Getränke (5,00\u{00A0}€) sind noch nicht eingetragen. Gebucht wird erst mit „Eintragen“ – die Auswahl bleibt gemerkt."
@@ -169,10 +169,16 @@ final class VereinLogikTests: XCTestCase {
         XCTAssertTrue(VereinLogik.dabei(try event(["mein_stand": "wartend"])))
     }
 
-    func testForderung() {
-        XCTAssertEqual(VereinLogik.forderungText(stand: "offen"), "steht in deinem Konto unter „Offen“")
-        XCTAssertEqual(VereinLogik.forderungText(stand: "ruecklaeufer"), "steht in deinem Konto unter „Offen“")
-        XCTAssertEqual(VereinLogik.forderungText(stand: "eingezogen"), "ist im Einzug")
+    func testGebuehrErstNachSchlussUndBeiTeilnahme() throws {
+        XCTAssertEqual(VereinLogik.meineGebuehr(try event()), "36,00 € · Offen")
+        XCTAssertEqual(VereinLogik.meineGebuehr(try event(["meine_forderung_stand": "bezahlt"])), "36,00 € · Bezahlt")
+        XCTAssertEqual(VereinLogik.meineGebuehr(try event(["meine_forderung_stand": "ruecklaeufer"])), "36,00 € · Rückläufer")
+        XCTAssertEqual(VereinLogik.meineGebuehr(try event(["meine_forderung_stand": NSNull()])), "36,00 € · wird nach dem Anmeldeschluss am 30.10. fällig")
+        let wartet = try event(["mein_stand": "wartend"])
+        XCTAssertNil(VereinLogik.meineGebuehr(wartet))
+        XCTAssertTrue(VereinLogik.preisHinweis(wartet, now: vorher)?.contains("nur, wenn du nachrückst") == true)
+        XCTAssertNil(VereinLogik.preisHinweis(wartet, now: nachSchluss))
+        XCTAssertNil(VereinLogik.preisHinweis(try event(["personen": 80, "mein_stand": NSNull()]), now: danach))
     }
 
     func testKnoepfeUndFragen() throws {
@@ -188,8 +194,8 @@ final class VereinLogikTests: XCTestCase {
         XCTAssertEqual(VereinLogik.begleitHinweis(e), "je 18,00\u{00A0}€")
         XCTAssertEqual(VereinLogik.begleitHinweis(try event(["gebuehr_cent": NSNull()])), "Familie, Freunde")
         XCTAssertEqual(
-            VereinLogik.preisHinweis(e),
-            "Auch für Begleitpersonen. Mit der Anmeldung steht der Betrag in deinem Konto und wird per Lastschrift eingezogen."
+            VereinLogik.preisHinweis(e, now: vorher),
+            "Auch für Begleitpersonen. Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen."
         )
         XCTAssertTrue(VereinLogik.wartelisteVorab(begleitpersonen: 2).hasPrefix("Für euch alle ist gerade kein Platz frei"))
         XCTAssertTrue(VereinLogik.wartelisteVorab(begleitpersonen: 0).hasPrefix("Für dich ist gerade kein Platz frei"))
@@ -215,6 +221,17 @@ final class VereinLogikTests: XCTestCase {
         XCTAssertEqual(VereinLogik.marken(try event(["stand": "abgesagt"]), now: vorher).map(\.text), ["Fest", "Abgesagt"])
     }
 
+    func testGeplanteStunden() throws {
+        func dienst(_ werte: [String: Any] = [:]) throws -> MitgliedEvent {
+            try event(werte.merging(["art": "arbeitseinsatz", "stunden": 3]) { alt, _ in alt })
+        }
+        let liste = try [
+            dienst(), dienst(["mein_stand": "wartend"]), dienst(["stand": "abgesagt"]),
+            dienst(["beginn": "2026-10-19T12:00:00Z"]), dienst(["beginn": "2026-12-31T23:30:00Z"])
+        ]
+        XCTAssertEqual(ArbeitsdienstLogik.geplanteStunden(liste, jahr: 2026, jetzt: vorher), 3)
+    }
+
     // MARK: - Korb und Erinnerung
 
     @MainActor
@@ -230,6 +247,7 @@ final class VereinLogikTests: XCTestCase {
         z.wechsle(zu: .getraenke)
         z.korb = ["bier": 2, "wasser": 1, "weg": 3]
         XCTAssertEqual(z.korbSumme.stueck, 3)
+        XCTAssertEqual(z.korbSumme.sorten, 2)
         XCTAssertEqual(z.korbSumme.betrag, 650)
         z.wechsle(zu: .veranstaltungen)
         XCTAssertEqual(z.erinnerung, VereinLogik.erinnerung(stueck: 3, betrag: 650))

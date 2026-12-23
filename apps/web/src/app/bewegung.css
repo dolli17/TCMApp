@@ -27,10 +27,10 @@
 .knopf-fertig svg { width: 18px; height: 18px; flex: none; }
 .knopf-inhalt[data-zustand] > .knopf-label { visibility: hidden; }
 .knopf-inhalt[data-zustand="laedt"] > .knopf-kreisel { visibility: visible; animation: knopf-kreisel .7s linear infinite; }
-.knopf-inhalt[data-zustand="fertig"] > .knopf-fertig { visibility: visible; animation: knopf-fertig .2s var(--ease-weich); }
-.knopf-inhalt[data-zustand="fertig"] > .knopf-fertig path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: haken-zeichnen .32s .06s var(--ease-weich) forwards; }
+.knopf-inhalt[data-zustand="fertig"] > .knopf-fertig { visibility: visible; animation: knopf-fertig .18s var(--ease-weich); }
+.knopf-inhalt[data-zustand="fertig"] > .knopf-fertig path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: haken-zeichnen .18s var(--ease-weich) forwards; }
 @keyframes knopf-kreisel { to { transform: rotate(360deg); } }
-@keyframes knopf-fertig { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@keyframes knopf-fertig { from { opacity: 0; } }
 @keyframes haken-zeichnen { to { stroke-dashoffset: 0; } }
 
 /* Während der Knopf lädt, ist er gesperrt, behält aber seine Farbe: der
@@ -49,7 +49,7 @@ button:disabled:has(> .knopf-inhalt[data-zustand="laedt"]) { cursor: progress; }
 /* --- 3. Toast: rein, raus, Häkchen, Rückgängig ----------------------------- */
 .hinweis.toast { animation: toast-rein .22s var(--ease-weich); }
 .hinweis.toast.geht { animation: toast-raus .16s ease-in forwards; }
-.hinweis.toast.erfolg .toast-haken { stroke-dasharray: 16; stroke-dashoffset: 16; animation: haken-zeichnen .3s .12s var(--ease-weich) forwards; }
+.hinweis.toast.erfolg .toast-haken { stroke-dasharray: 16; stroke-dashoffset: 16; animation: haken-zeichnen .18s var(--ease-weich) forwards; }
 @keyframes toast-raus { to { transform: translateY(8px); opacity: 0; } }
 .hinweis.toast .toast-aktion {
   width: auto; height: 36px; padding: 0 14px; border-radius: 999px;
@@ -190,11 +190,12 @@ details:is(.filter-menue, .akte-mehr, .mehr-menue)[open] > :not(summary) {
 }
 @keyframes menue-auf { from { opacity: 0; transform: translateY(-4px) scale(.96); } to { opacity: 1; transform: none; } }
 
-/* Fehler im Feld: das Feld wackelt kurz. */
-:is(input, select, textarea)[aria-invalid="true"] { animation: feld-wackeln .32s ease-in-out; }
-@keyframes feld-wackeln {
-  0%, 100% { translate: 0; }
-  20% { translate: -5px; } 40% { translate: 4px; } 60% { translate: -3px; } 80% { translate: 2px; }
+/* Der Fokus bleibt am ersten ungültigen Feld. Platz für feste Kopf- und Fußzeilen lassen. */
+:is(input, select, textarea)[aria-invalid="true"], .onboarding-inhalt > [role="alert"] {
+  scroll-margin-block: calc(3 * var(--size-zeile));
+}
+:is(input, select, textarea)[aria-invalid="true"]:focus-visible {
+  outline: 2px solid var(--red-ink); outline-offset: 2px;
 }
 
 /* Blätter gleiten beim Schließen hinaus (Bewegung.tsx: BlattGeist). */
@@ -205,7 +206,7 @@ details:is(.filter-menue, .akte-mehr, .mehr-menue)[open] > :not(summary) {
 
 @media (prefers-reduced-motion: reduce) {
   .neu-leuchten,
-  details[open] > :not(summary), :is(input, select, textarea)[aria-invalid="true"] { animation: none; }
+  details[open] > :not(summary) { animation: none; }
 }
 
 /* Plan: anstehende Buchungen als Kapsel, die zu den eigenen Spielen führt. */
@@ -228,3 +229,67 @@ details:is(.filter-menue, .akte-mehr, .mehr-menue)[open] > :not(summary) {
 @media (prefers-reduced-motion: reduce) {
   .herz-kapsel .herz { animation: none !important; }
 }
+
+/* Kleine Rückmeldungen am Ort der Änderung. */
+@media (prefers-reduced-motion: no-preference) {
+  .vereinsbild.mit-licht::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 38% 12%, color-mix(in srgb, var(--on-brand) 20%, transparent), transparent 60%);
+    animation: abendlicht 3.8s ease-in-out both;
+  }
+  .mitglieder-plaetze .spiel-ziel { animation: spiel-ziel .2s ease-out; }
+  .mitglieder-plaetze .frei-slot.gewaehlt .vorschau,
+  .mitglieder-plaetze .freie-zeit button[aria-pressed=true] { animation: zeit-waehlen .18s ease-out; transform-origin: center top; }
+  .mitspieler [data-neu=true] .avatar { position: relative; animation: zeit-waehlen .22s ease-out; }
+  .mitspieler [data-neu=true] .avatar::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: var(--green-satt) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 13l5 5L20 6' fill='none' stroke='white' stroke-width='2.5'/%3E%3C/svg%3E") center/65% no-repeat;
+    animation: dabei .5s ease-out forwards;
+  }
+}
+@keyframes abendlicht {
+  0% { opacity: 0; transform: translateX(-8%); }
+  42% { opacity: 1; }
+  100% { opacity: 0; transform: translateX(9%); }
+}
+@keyframes zeit-waehlen { from { opacity: .6; transform: scale(.96); } }
+@keyframes spiel-ziel { from { outline-color: transparent; } }
+@keyframes dabei { 0%, 62% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .knopf-inhalt[data-zustand="fertig"] > .knopf-fertig path,
+  .hinweis.toast.erfolg .toast-haken { stroke-dashoffset: 0; }
+}
+
+/* Nur die angetippte Menge bewegt sich. Geldbeträge stehen sofort fest. */
+@media (prefers-reduced-motion: no-preference) {
+  .verein.neu .getraenke-liste .stepper output > span, .kiosk-stepper .zahl {
+    display: inline-block; animation: menge-wechsel 140ms ease-out;
+  }
+  .kiosk .uebernommen { animation: uebernahme 220ms ease-out; }
+  .verein.neu .zuletzt li.markiert { animation: uebernahme 220ms ease-out; }
+}
+@keyframes menge-wechsel { from { transform: translateY(2px) scale(.9); } }
+@keyframes uebernahme { from { background-color: var(--gold-soft); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sammel-leiste { animation: sammel-leiste 150ms ease-out; }
+  .mitglieder-tabelle .liste-gruppe > li { transition: background-color 140ms ease-out; }
+  .einzug-wer { animation: vorschau-ein 140ms ease-out; }
+}
+@keyframes sammel-leiste { from { opacity: 0; translate: 0 var(--space-xs); } }
+@keyframes vorschau-ein { from { opacity: .6; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .dienst-fortschritt i { transition: width 350ms ease-out; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nachrichtenliste li, .nachrichtenliste .symbol { transition: background-color 200ms ease-out; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .onboarding-schritte li.aktuell > span::before {
+    transform-origin: left; animation: schritt-erreicht 180ms ease-out;
+  }
+}
+@keyframes schritt-erreicht { from { transform: scaleX(0); } }

@@ -1,8 +1,12 @@
 package de.tcmuckensturm.app.bildschirme.verein
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,6 +15,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.daten.ArbeitsdienstZeile
@@ -18,6 +24,10 @@ import de.tcmuckensturm.app.daten.ArbeitsdienstEintrag
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.onRoot
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
@@ -151,7 +161,53 @@ class VereinBildschirmfotoTest {
         compose.onNodeWithContentDescription("Radler: eins mehr").performClick()
         compose.onNodeWithContentDescription("Bier: eins weniger").performClick()
         compose.onNodeWithContentDescription("2 gewählt, noch nicht eingetragen").assertExists()
+        // TalkBack liest nur die Zusammenfassung, ohne die sichtbaren Einzeltexte zu wiederholen.
+        compose.onNode(hasContentDescription("2 Getränke · 1 Sorte", substring = true))
+            .assert(hasClickAction())
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Text))
         assertEquals(listOf("radler" to 1, "bier" to -1), geaendert)
+    }
+
+    @Test
+    fun ausblendendeKorbleisteFaengtDenZweitenTippAb() {
+        val karte = List(16) { Getraenk("s$it", "Saft $it", "getraenk", "0,3 l", 150, it) }
+        var korb by mutableStateOf(mapOf("s0" to 1))
+        var tipps = 0
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                GetraenkeSeite(
+                    stand = GetraenkeStand(
+                        inhalt = GetraenkeInhalt(karte, if (korb.isEmpty()) null else emptyList()),
+                        laedt = false,
+                        meldung = if (korb.isEmpty()) Meldungstext(false, "Eintrag für 1× Saft 0 nicht bestätigt.") else null,
+                    ),
+                    korb = korb,
+                    jetzt = Beispiele.jetzt,
+                    kopf = {},
+                    aktionen = GetraenkeAktionen(aendern = { _, _ -> tipps++ }, eintragen = { korb = emptyMap() }),
+                )
+            }
+        }
+        val leiste = compose.onNode(hasContentDescription("Jetzt eintragen", substring = true))
+        val davor = leiste.fetchSemanticsNode().boundsInRoot
+        compose.mainClock.autoAdvance = false
+        try {
+            leiste.performClick()
+            compose.mainClock.advanceTimeBy(64)
+            leiste.assertDoesNotExist()
+            compose.onNodeWithText("Jetzt eintragen", useUnmergedTree = true).assertExists()
+            // Derselbe Tipp trifft das Plus erst, wenn die Leiste vollständig verschwunden ist.
+            val plus = compose.onAllNodes(hasContentDescription(": eins mehr", substring = true))
+                .fetchSemanticsNodes().map { it.boundsInRoot }.firstOrNull { davor.contains(it.center) }
+                ?: error("Für den Test muss ein Plus unter der Korbleiste liegen.")
+            compose.onRoot().performTouchInput { click(plus.center) }
+            assertEquals(0, tipps)
+            compose.mainClock.advanceTimeBy(300)
+            compose.onRoot().performTouchInput { click(plus.center) }
+            assertEquals(1, tipps)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     // ---- Veranstaltungen ----
@@ -222,6 +278,9 @@ class VereinBildschirmfotoTest {
         val kommend = compose.onNodeWithText("Kommende Einsätze").fetchSemanticsNode().boundsInRoot.top
         val geleistet = compose.onNodeWithText("Geleistet 2026").fetchSemanticsNode().boundsInRoot.top
         assertTrue(stand < kommend && kommend < geleistet)
+        compose.onNode(hasContentDescription("6 von 10 Stunden bestätigt")).assertExists()
+        compose.onNodeWithText("4 h geplant · noch nicht bestätigt").assertExists()
+        compose.onNodeWithText("4 h fehlen").assertExists()
         compose.onNodeWithText("15.03.").assertExists()
         compose.onNode(hasContentDescription("Arbeitsdienst: Plätze winterfest", substring = true)).performClick()
         assertEquals("dienst", geoeffnet)
@@ -261,6 +320,28 @@ class VereinBildschirmfotoTest {
             Beispiele.fest.copy(personen = 80, warteliste = 3, meinStand = "wartend", meineGebuehrCent = null),
             wartePlatz = 2,
         )
+    }
+
+    @Test
+    fun nachrueckenBeiRueckkehrAusDemHintergrund() {
+        val app = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this).apply { currentState = Lifecycle.State.STARTED }
+        }
+        val wartend = Beispiele.fest.copy(meinStand = "wartend", warteliste = 1, meineGebuehrCent = null)
+        var detail by mutableStateOf(VeranstaltungDetail(wartend, 1))
+        val aktionen = VeranstaltungAktionen(nachladen = { detail = VeranstaltungDetail(Beispiele.fest, null) })
+        compose.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides app) {
+                TcmTheme(dunkel = false) {
+                    VeranstaltungSeite(VeranstaltungStand(detail = detail, laedt = false), Beispiele.jetzt, aktionen)
+                }
+            }
+        }
+        compose.onNodeWithText("Du stehst auf der Warteliste").assertExists()
+        compose.runOnIdle { app.lifecycle.currentState = Lifecycle.State.RESUMED }
+        compose.onNodeWithText("Du bist angemeldet").assertExists()
+        compose.onNodeWithText("36,00", substring = true).assertExists()
+        compose.onNodeWithText("Du stehst auf der Warteliste").assertDoesNotExist()
     }
 
     @Test
@@ -392,10 +473,10 @@ private object Beispiele {
 
     val arbeitsdienst = ArbeitsdienstInhalt(
         stand = Abschnitt.Wert(ArbeitsdienstZeile(jahr = 2026, soll = 10.0, ist = 6.0, fehlend = 4.0)),
-        einsaetze = Abschnitt.Wert(listOf(dienst)),
+        einsaetze = Abschnitt.Wert(listOf(dienst.copy(meinStand = "angemeldet"))),
         eintraege = Abschnitt.Wert(
             listOf(
-                ArbeitsdienstEintrag("w2", 4.0, "2026-09-26", "Hecke schneiden"),
+                ArbeitsdienstEintrag("w2", 3.0, "2026-09-26", "Hecke schneiden"),
                 ArbeitsdienstEintrag("w1", 3.0, "2026-03-15", "Plätze abziehen"),
             ),
         ),

@@ -87,6 +87,14 @@ describe("Kartentexte", () => {
     expect(eventKartenZeile({ ...fest, personen: 80 }, vorher)).toBe(`${euro(1800)} p. P. · ausgebucht · Warteliste`);
   });
 
+  it("eine eigene Zusage bekommt bei ausgebuchtem Fest keinen Hinweis auf eine neue Warteliste", () => {
+    for (const mein_stand of ["angemeldet", "wartend"] as const) {
+      const eigenes = { ...fest, mein_stand, personen: 80 };
+      expect(eventKartenZeile(eigenes, vorher)).toBe(`${euro(1800)} p. P. · ausgebucht`);
+      expect(eventMeineMarke(eigenes, vorher)?.text).toBe(mein_stand === "angemeldet" ? "Angemeldet" : "Warteliste");
+    }
+  });
+
   it("ohne Platzgrenze der Anmeldeschluss", () => {
     expect(eventKartenZeile({ ...fest, plaetze: null }, vorher))
       .toBe(`${euro(1800)} p. P. · Anmeldung bis 30.10.`);
@@ -153,6 +161,14 @@ describe("Detail", () => {
     expect(eventAbmeldenKnopf(angemeldet, vorher)).toBe("Abmelden (bis 30.10. kostenlos)");
     expect(eventAbmeldenKnopf(angemeldet, nachSchluss)).toBe("Abmelden (Gebühr bleibt)");
     expect(eventAbmeldenKnopf({ ...angemeldet, mein_stand: "wartend" }, nachSchluss)).toBe("Abmelden");
+  });
+
+  it("erklärt den Preis bei einer Warteliste auch dann, wenn erst die Begleitung nicht mehr passt", () => {
+    const fastVoll = { ...fest, personen: 79 };
+    expect(eventGebuehrHinweis(fastVoll, 1)).toContain("nur, wenn du nachrückst");
+    expect(eventGebuehrHinweis(fastVoll, 0)).not.toContain("nachrückst");
+    expect(eventGebuehrHinweis({ ...fest, mein_stand: "wartend" })).toContain("nur, wenn du nachrückst");
+    expect(eventGebuehrHinweis({ ...fest, personen: 80, mein_stand: "angemeldet" })).not.toContain("nachrückst");
   });
 
   it("Hinweis zur Gebuehr: faellig nach dem Anmeldeschluss, bis dahin kostenlos abmelden", () => {

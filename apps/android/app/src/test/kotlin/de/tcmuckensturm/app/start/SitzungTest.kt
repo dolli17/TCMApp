@@ -1,10 +1,14 @@
 package de.tcmuckensturm.app.start
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.daten.Antwort
 import de.tcmuckensturm.app.daten.Pushdaten
 import de.tcmuckensturm.app.daten.Serverattrappe
+import de.tcmuckensturm.app.daten.Vereinsdaten
 import de.tcmuckensturm.app.daten.client
 import de.tcmuckensturm.app.daten.warteBis
 import de.tcmuckensturm.app.push.Markenquelle
@@ -14,14 +18,17 @@ import de.tcmuckensturm.kern.ZugangsGrund
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.MemorySessionManager
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.auth.user.UserSession
 import java.io.File
 import java.nio.file.Files
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -96,6 +103,32 @@ class SitzungTest {
         // Gefragt wird mit dem Token der gespeicherten Sitzung.
         assertEquals("Bearer at-alt", server.rpcs("ich").first().kopf["Authorization"])
         assertTrue(server.auths("token").isEmpty())
+    }
+
+    @Test
+    fun wartelisteErstMitWiederhergestellterSitzungLaden() = runBlocking<Unit> {
+        zugang()
+        anmeldungGelingt()
+        val s = sitzung()
+        s.wartetAuf(StartZiel.Anmelden)
+        assertNull(s.anmelden("max@tcm.local", "geheim 123"))
+        s.wartetAuf(StartZiel.Tabs)
+        val c = s.client
+        val prozess = ProcessLifecycleOwner.get().lifecycle as LifecycleRegistry
+        warteBis("Sitzung wird aufgefrischt") { c.auth.isAutoRefreshRunning }
+        prozess.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        warteBis("App im Hintergrund") { c.auth.sessionStatus.value is SessionStatus.Initializing }
+        server.rpc("veranstaltungen_fuer_mich", """[{"id":"e1","beginn":"2026-07-04T16:00:00Z","mein_stand":"wartend","personen":1}]""")
+        server.rpc("mein_wartelistenplatz", "1")
+        // Wie beim Zurückkehren läuft das Laden schon los, bevor der Hauptfaden
+        // die gespeicherte Sitzung an das SDK übergeben hat.
+        val detail = scope.async(start = CoroutineStart.UNDISPATCHED) { Vereinsdaten(c).veranstaltung("e1") }
+        prozess.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        warteBis("Veranstaltung") { detail.isCompleted }
+        assertEquals(1, detail.await()?.wartePlatz)
+        for (rpc in listOf("veranstaltungen_fuer_mich", "mein_wartelistenplatz")) {
+            assertEquals("Bearer at-1", server.rpcAnfrage(rpc).kopf["Authorization"])
+        }
     }
 
     /** Das Zugriffstoken ist abgelaufen, das Erneuern gelingt: weiter in die Tabs, mit dem neuen Token. */

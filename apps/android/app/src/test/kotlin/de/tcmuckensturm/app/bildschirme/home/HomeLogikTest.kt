@@ -65,6 +65,10 @@ class HomeLogikTest {
         // 14:00 Berlin: Platz 2 frei bis Schluss, Platz 1 bis 16:00 (Belegung 16-17 Uhr)
         assertEquals(listOf("Platz 2", "Platz 1"), karten.map { it.name })
         assertEquals(listOf("21:00", "16:00"), karten.map { it.bis })
+        assertEquals(14 * 60, karten.first().minute)
+        val spaeter = HomeLogik.naechsteZeit(d.copy(plaetze = plaetze.take(1)), Zeit.datum("2026-09-28T14:05:00Z")!!)
+        assertEquals("c1", spaeter?.platzId)
+        assertEquals(17 * 60, spaeter?.minute)
         assertEquals(1, karten[1].segmente.size)
         assertEquals((14 * 60 - 480).toDouble() / (1260 - 480) * 100, karten[0].jetzt, 0.0001)
     }
@@ -79,6 +83,14 @@ class HomeLogikTest {
     }
 
     @Test
+    fun nachDemSpiel() {
+        val liste = listOf(buchung(null))
+        assertFalse(HomeLogik.nachSpiel(liste, jetzt))
+        assertTrue(HomeLogik.nachSpiel(liste, Zeit.datum("2026-09-28T16:05:00Z")!!))
+        assertFalse(HomeLogik.nachSpiel(liste, Zeit.datum("2026-09-28T17:30:00Z")!!))
+    }
+
+    @Test
     fun glockeUndNachrichten() {
         assertEquals("3", HomeLogik.glockenZahl(3))
         assertEquals("9+", HomeLogik.glockenZahl(12))
@@ -89,9 +101,6 @@ class HomeLogikTest {
             Benachrichtigung("n1", titel = "Storniert", text = "Platz 1 um 17 Uhr", angelegtAm = "2026-09-28T11:55:00Z"),
         )
         assertEquals("Neu: Storniert. Platz 1 um 17 Uhr. vor 5 Min.", HomeLogik.nachrichtLabel(liste[0], true, jetzt))
-        assertTrue(HomeLogik.zeigeAlleGelesen(liste, alleGesehen = false))
-        assertFalse(HomeLogik.zeigeAlleGelesen(liste, alleGesehen = true))
-        assertFalse(HomeLogik.zeigeAlleGelesen(null, alleGesehen = false))
     }
 
     @Test

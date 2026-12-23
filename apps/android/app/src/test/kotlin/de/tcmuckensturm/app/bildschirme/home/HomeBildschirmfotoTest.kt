@@ -84,11 +84,11 @@ class HomeBildschirmfotoTest {
     fun homeLaedt() = foto("home-laedt", dunkel = false) { Home(null, ungelesen = 0, laedt = true) }
 
     @Composable
-    private fun Neuigkeiten(alleGesehen: Boolean = false) = NachrichtenInhalt(
-        zustand = NachrichtenZustand(nachrichten = Beispiele.nachrichten, laedt = false, alleGesehen = alleGesehen),
+    private fun Neuigkeiten(ausgeblendet: Boolean = false) = NachrichtenInhalt(
+        zustand = NachrichtenZustand(nachrichten = Beispiele.nachrichten, laedt = false, ausgeblendet = ausgeblendet),
         zurueck = {},
         nachladen = {},
-        alleGelesen = {},
+        umschalten = {},
         zuVeranstaltung = {},
         jetzt = Beispiele.jetzt,
     )

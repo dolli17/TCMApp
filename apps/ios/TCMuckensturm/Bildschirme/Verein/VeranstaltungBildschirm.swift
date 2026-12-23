@@ -19,8 +19,11 @@ import SwiftUI
 
 struct VeranstaltungBildschirm: View {
     @Environment(Sitzung.self) private var sitzung
+    @Environment(\.scenePhase) private var phase
     let id: String
     @State private var detail: VeranstaltungDetail?
+    @State private var nachgerueckt = false
+    @State private var anfrage = 0
     @State private var fehler: String?
     @State private var laedt = true
     @State private var aktualisiert = false
@@ -32,6 +35,7 @@ struct VeranstaltungBildschirm: View {
     @State private var kalender = false
     /// Nach "Hinzufügen" im Kalenderblatt: der Knopf zeigt kurz einen gruenen Haken.
     @State private var imKalender = false
+    @Environment(\.accessibilityReduceMotion) private var ruhig
 
     var body: some View {
         let jetzt = Date()
@@ -58,7 +62,7 @@ struct VeranstaltungBildschirm: View {
                         .overlay(alignment: .bottomTrailing) {
                             if imKalender { KurzPille(text: "Im Kalender eingetragen").offset(x: 48, y: 46) }
                         }
-                        .animation(Bewegung.feder, value: imKalender)
+                        .animation(ruhig ? nil : .easeOut(duration: 0.22), value: imKalender)
                         .sensoryFeedback(.success, trigger: imKalender) { _, neu in neu }
                         ShareLink(item: VereinLogik.teilenText(e)) {
                             Image(systemName: "square.and.arrow.up")
@@ -82,8 +86,6 @@ struct VeranstaltungBildschirm: View {
                         ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
                     } else if let d = detail {
                         inhalt(d, jetzt: jetzt)
-                            // Nach dem Anmelden klappt die gelbe Karte auf, die freien Plaetze rollen.
-                            .animation(Bewegung.feder, value: d.event.meinStand)
                     } else if fehler == nil {
                         GrauFlaeche {
                             Text("Diese Veranstaltung gibt es nicht (mehr).").foregroundStyle(Farbe.ink2).frame(maxWidth: .infinity, alignment: .leading)
@@ -141,6 +143,11 @@ struct VeranstaltungBildschirm: View {
             return neu.ok ? .success : .error
         }
         .task { await laden(nachladen: false) }
+        .onChange(of: phase) { _, neu in
+            guard neu == .active, detail?.event.meinStand == "wartend", detail?.event.stand != "abgesagt",
+                  !aktualisiert, !laeuft, karte == nil else { return }
+            Task { await laden(nachladen: true) }
+        }
         #if DEBUG
         // Fuer Bildschirmfotos per simctl (README): `-TCMAnmeldeKarte` oeffnet die Karte nach dem Laden.
         .task(id: detail == nil) {
@@ -231,16 +238,23 @@ struct VeranstaltungBildschirm: View {
         let e = d.event
         let dabei = VereinLogik.dabei(e)
         let abgesagt = e.stand == "abgesagt"
-        Kopf(e: e, jetzt: jetzt).padding(.bottom, 22)
-
-        if abgesagt {
-            StatusKarte(symbol: "xmark", titel: "Diese Veranstaltung ist abgesagt.", art: .rot)
-        } else if dabei {
-            meinStand(d, jetzt: jetzt)
-                .transition(.asymmetric(insertion: .scale(scale: 0.92, anchor: .top).combined(with: .opacity), removal: .opacity))
-        } else if e.mitAnmeldung != true {
-            StatusKarte(symbol: "checkmark", titel: "Ohne Anmeldung – komm einfach vorbei.", art: .blau)
+        Kopf(e: e, jetzt: jetzt).padding(.bottom, 16)
+        if !abgesagt {
+            Vereinsbild(motiv: .veranstaltung(e), format: 3.2, licht: !Veranstaltungen.eventVorbei(e, now: jetzt))
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .padding(.bottom, 16)
         }
+
+        VStack(alignment: .leading, spacing: 0) {
+            if abgesagt {
+                StatusKarte(symbol: "xmark", titel: "Diese Veranstaltung ist abgesagt.", art: .rot)
+            } else if dabei {
+                meinStand(d, jetzt: jetzt).id(e.meinStand).transition(.opacity)
+            } else if e.mitAnmeldung != true {
+                StatusKarte(symbol: "checkmark", titel: "Ohne Anmeldung – komm einfach vorbei.", art: .blau)
+            }
+        }
+        .animation(ruhig ? nil : .easeOut(duration: nachgerueckt ? 0.30 : 0.25), value: e.meinStand)
 
         if let meldung {
             Label(meldung.meldung, systemImage: meldung.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -250,7 +264,7 @@ struct VeranstaltungBildschirm: View {
                 .onAppear { UIAccessibility.post(notification: .announcement, argument: meldung.meldung) }
         }
 
-        Eckdaten(e: e).padding(.top, 14)
+        Eckdaten(e: e, jetzt: jetzt).padding(.top, 14)
 
         if let text = Platzplan.nichtLeer(e.beschreibung) {
             AbschnittKopf(titel: "Beschreibung").padding(.top, 26).padding(.bottom, 8)
@@ -266,7 +280,7 @@ struct VeranstaltungBildschirm: View {
                 Text(VereinLogik.nichtsZuTun(e, now: jetzt)).foregroundStyle(Farbe.ink2).frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.top, 22)
-        } else if !dabei, let gebuehr = Veranstaltungen.eventGebuehrHinweis(e) {
+        } else if Veranstaltungen.eventAnmeldbar(e, now: jetzt), let gebuehr = Veranstaltungen.eventGebuehrHinweis(e) {
             Text(gebuehr).font(.footnote).foregroundStyle(Farbe.ink2).padding(.top, 22)
         }
     }
@@ -276,8 +290,14 @@ struct VeranstaltungBildschirm: View {
     private func meinStand(_ d: VeranstaltungDetail, jetzt: Date) -> some View {
         let e = d.event
         let wartet = e.meinStand == "wartend"
-        var zeilen = [standText(e, wartet: wartet)]
-        if wartet { zeilen.append(Veranstaltungen.eventWartelisteText(platz: d.wartePlatz, laenge: e.warteliste ?? 0)) }
+        var zeilen = [Veranstaltungen.eventPersonenText(e.meineBegleitpersonen ?? 0)]
+        if wartet {
+            zeilen.append(Veranstaltungen.eventSchlussVorbei(e, now: jetzt)
+                ? "Der Anmeldeschluss ist vorbei. Du bist nicht nachgerückt."
+                : Veranstaltungen.eventWartelisteText(platz: d.wartePlatz, laenge: e.warteliste ?? 0))
+        } else if let gebuehr = VereinLogik.meineGebuehr(e) {
+            zeilen.append(gebuehr)
+        }
         if let b = Platzplan.nichtLeer(e.meineBemerkung) { zeilen.append("Bemerkung: \(b)") }
         return StatusKarte(
             symbol: wartet ? "hourglass" : "checkmark",
@@ -285,15 +305,6 @@ struct VeranstaltungBildschirm: View {
             zeilen: zeilen,
             art: wartet ? .grau : .gold
         )
-    }
-
-    /// "Du + 1 Begleitperson · 36,00 € offen"
-    private func standText(_ e: MitgliedEvent, wartet: Bool) -> String {
-        let personen = Veranstaltungen.eventPersonenText(e.meineBegleitpersonen ?? 0)
-        // Die Gebuehr gilt mit der Anmeldung; die Forderung entsteht erst nach dem Anmeldeschluss.
-        guard !wartet, let cents = e.meineGebuehrCent, cents > 0 else { return personen }
-        guard let stand = e.meineForderungStand else { return "\(personen) · \(Geld.formatCents(cents))" }
-        return "\(personen) · \(Geld.formatCents(cents)) \(VereinLogik.forderungText(stand: stand))"
     }
 
     // MARK: - Handlungen
@@ -310,11 +321,22 @@ struct VeranstaltungBildschirm: View {
     }
 
     private func laden(nachladen: Bool) async {
+        // Beim Zurückkehren kann die Anfrage mit einer Änderung im Blatt zusammenfallen.
+        anfrage += 1
+        let nummer = anfrage
         if nachladen { aktualisiert = true }
         do {
-            detail = try await Vereinsdaten(sitzung.rpc).veranstaltung(id)
+            let neu = try await Vereinsdaten(sitzung.rpc).veranstaltung(id)
+            guard nummer == anfrage else { return }
+            nachgerueckt = detail?.event.meinStand == "wartend" && neu?.event.meinStand == "angemeldet"
+            detail = neu
             fehler = nil
+            if nachgerueckt {
+                meldung = nil
+                UIAccessibility.post(notification: .announcement, argument: VereinLogik.angemeldetText(wartet: false))
+            }
         } catch {
+            guard nummer == anfrage else { return }
             fehler = Meldung.aus(error).text
         }
         laedt = false
@@ -419,6 +441,7 @@ private struct StatusKarte: View {
 /// Die Eckdaten wie im Entwurf: Symbol, Text und grau der Zusatz, darunter eine feine Linie.
 private struct Eckdaten: View {
     let e: MitgliedEvent
+    let jetzt: Date
 
     var body: some View {
         let abgesagt = e.stand == "abgesagt"
@@ -444,20 +467,20 @@ private struct Eckdaten: View {
             }
             if let fee = e.gebuehrCent, fee != 0 {
                 trenner
-                zeile("eurosign", "\(Geld.formatCents(fee)) pro Person", zusatz: VereinLogik.preisHinweis(e))
+                zeile("eurosign", "\(Geld.formatCents(fee)) pro Person", zusatz: VereinLogik.preisHinweis(e, now: jetzt))
             }
             if e.art == "arbeitseinsatz", let h = e.stunden {
                 trenner
                 zeile(
                     "wrench.adjustable", "\(Veranstaltungen.stundenText(h)) Stunden Arbeitsdienst",
-                    zusatz: "Werden nach dem Termin für alle Anwesenden gutgeschrieben."
+                    zusatz: "Werden gutgeschrieben, sobald der Vorstand deine Teilnahme bestätigt."
                 )
             }
             if e.mitAnmeldung == true {
                 trenner
                 zeile(
                     "hourglass", "Anmeldeschluss \(VereinLogik.tagLang(Veranstaltungen.eventSchluss(e)))",
-                    zusatz: (e.gebuehrCent ?? 0) != 0 ? "Wer sich danach abmeldet, zahlt trotzdem." : nil
+                    zusatz: !abgesagt && (e.gebuehrCent ?? 0) != 0 && e.meinStand == "angemeldet" ? "Wer sich danach abmeldet, zahlt trotzdem." : nil
                 )
                 if !abgesagt {
                     trenner
@@ -513,6 +536,7 @@ struct AnmeldeKarte: View {
 
     @Environment(Sitzung.self) private var sitzung
     @Environment(\.dismiss) private var schliessen
+    @Environment(\.accessibilityReduceMotion) private var ruhig
     let e: MitgliedEvent
     let art: Art
     let fertig: (Ergebnis) -> Void
@@ -644,7 +668,7 @@ struct AnmeldeKarte: View {
                                 Text(summe).font(.system(size: 17, weight: .bold)).monospacedDigit()
                             }
                             .foregroundStyle(Farbe.ink)
-                            if let hinweis = Veranstaltungen.eventGebuehrHinweis(e) {
+                            if let hinweis = Veranstaltungen.eventGebuehrHinweis(e, begleitpersonen: begleitung) {
                                 Text(hinweis).font(.footnote).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -722,12 +746,11 @@ struct AnmeldeKarte: View {
                 : (await daten.aendereAnmeldung(id, begleitpersonen: b, bemerkung: text), false)
             laeuft = false
             if r.ok {
-                // Erst wird der Knopf gelb mit Haken, dann schliesst die Karte. Ob
-                // angemeldet oder Warteliste, sagt die Antwort der Datenbank.
+                // Die Antwort entscheidet zwischen Zusage und Warteliste.
                 erledigt = art == .aendern ? Erledigt(text: "Gespeichert")
-                    : warteliste ? Erledigt(text: "Auf der Warteliste", stil: .grau)
+                    : warteliste ? Erledigt(text: "Auf der Warteliste", stil: .warteliste)
                     : Erledigt(text: "Angemeldet", stil: .gelb)
-                try? await Task.sleep(for: .seconds(0.8))
+                if !ruhig { try? await Task.sleep(for: .milliseconds(250)) }
                 fertig(r)
                 schliessen()
             } else {

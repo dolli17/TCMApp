@@ -3,6 +3,7 @@ import {
   eventDatumKachel, eventKartenZeile, eventKartenZeit, eventMeineMarke, eventVorbei, stundenText,
   type MitgliedEvent,
 } from "@tcm/core";
+import { Vereinsbild, veranstaltungsbild } from "@/components/Vereinsbild";
 import { ZeilenPfeil } from "@/components/Gruppe";
 
 const DATUM = new Intl.DateTimeFormat("de-DE", { dateStyle: "long", timeZone: "Europe/Berlin" });
@@ -24,18 +25,27 @@ export function EventZeile({ e, jetzt }: { e: MitgliedEvent; jetzt: Date }) {
       href={`/verein/veranstaltungen/${e.id}`}
       className={`gruppen-zeile event-zeile${vorbei ? " vorbei" : ""}${e.stand === "abgesagt" ? " abgesagt" : ""}${e.mein_stand === "angemeldet" && !vorbei ? " deins" : ""}`}
     >
-      <DatumsKachel beginn={e.beginn} leise={vorbei} />
+      <span className="event-datum">
+        <DatumsKachel beginn={e.beginn} leise={vorbei} />
+        {!vorbei && e.art !== "arbeitseinsatz" && <Vereinsbild motiv={veranstaltungsbild(e)} />}
+      </span>
       <span className="titel">
         <span className="sr-only">{DATUM.format(new Date(e.beginn))}</span>
-        <b>{e.titel}</b>
+        <b lang="de">{e.titel}</b>
         <span className="zeit">{eventKartenZeit(e)}</span>
         {zeile && <small>{zeile}</small>}
         {e.stand === "abgesagt" ? (
           <span className="neben-marke rot">Abgesagt</span>
         ) : e.mein_stand === "angemeldet" && marke ? (
-          <span className="dein-marker">{marke.text}</span>
+          <span className="dein-marker">
+            {!vorbei && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 5 5 11-11" /></svg>}
+            {marke.text}
+          </span>
         ) : marke ? (
-          <span className="neben-marke">{marke.text}</span>
+          <span className="neben-marke">
+            {e.mein_stand === "wartend" && !vorbei && <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14M5 21h14M7 3v3l5 6-5 6v3m10-18v3l-5 6 5 6v3" /></svg>}
+            {marke.text}
+          </span>
         ) : e.art === "arbeitseinsatz" && e.stunden && e.stunden > 0 && !vorbei ? (
           <span className="stunden-marke">+{stundenText(e.stunden)} h</span>
         ) : null}

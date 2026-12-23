@@ -1,17 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useState, useTransition, type ReactNode } from "react";
 import {
-  basketAfterBatch, basketReminder, basketSummary, canVoidSelf, changeBasket, drinkBatchReport,
-  ENTNAHMEQUELLE, entnahmeStornoHinweis, formatCents, MAX_DRINK_QUANTITY, parseBasket, type DrinkBasket, type DrinkBatchResult,
+  basketReminder, basketSummary, canVoidSelf, changeBasket,
+  ENTNAHMEQUELLE, entnahmeStornoHinweis, formatCents, MAX_DRINK_QUANTITY, parseBasket, type DrinkBasket,
   type Entnahme, type GetraenkekartenZeile,
 } from "@tcm/core";
-import { getraenkBuchen, getraenkStornieren } from "@/app/verein/getraenke/aktionen";
+import { getraenkBuchen, getraenkStornieren, getraenkeAktualisieren } from "@/app/verein/getraenke/aktionen";
+import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { Rueckfrage } from "@/components/Rueckfrage";
-import { Toast, type Meldung } from "@/components/Toast";
-import { meldungZeigen } from "@/components/Rueckmeldung";
-import { haeufigGewaehlt, kartenAbschnitte } from "@/lib/verein";
+import { meldungZeigen, Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
+import { haeufigGewaehlt, kartenAbschnitte, korbEintragen } from "@/lib/verein";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 
@@ -27,8 +27,8 @@ const MARKIERT_MS = 5000;
  * Je Kategorie eine Gruppe mit Steppern wie in iOS: ohne Menge ein gefülltes
  * Plus in blue, mit Menge eine blueSoft-Kapsel −/Zahl/+. Man sammelt, was man genommen hat, und traegt es
  * ueber die Leiste auf einmal ein. Gebucht wird weiter je Artikel ueber
- * getraenkBuchen - es gibt keinen Sammelauftrag. Schlaegt einer fehl, sagt
- * die Meldung welcher, und er bleibt zum erneuten Versuch gewaehlt.
+ * getraenkBuchen. Nur abgelehnte und noch nicht gesendete Positionen
+ * bleiben für den nächsten Versuch im Korb.
  *
  * Mit "+" ist noch nichts gebucht (U17). Damit niemand mit vollem Korb geht
  * und glaubt, es sei eingetragen: Die Leiste sagt "noch nicht eingetragen",
@@ -37,18 +37,20 @@ const MARKIERT_MS = 5000;
  * verlaesst, wird gefragt. Waehrend des Sendens ist die Karte gesperrt, sonst
  * ueberschriebe das Ergebnis die neuen Eingaben (B18).
  *
- * Die Rueckmeldung kommt unten als Toast, und die neuen oder
- * zurueckgenommenen Zeilen unter "Zuletzt" sind kurz hervorgehoben (U16).
+ * Bestätigte Entnahmen lassen sich im Toast zurücknehmen. Eine unklare
+ * Buchung steht bei „Zuletzt“, damit der Hinweis das Nachladen nicht verdeckt.
  */
 export function Getraenkekarte({
-  artikel,
-  buchungen,
+  artikel: karte,
+  buchungen: entnahmen,
+  children,
   stornoFensterMinuten,
   kontoId,
 }: {
-  artikel: GetraenkekartenZeile[];
-  /** meine_entnahmen() */
-  buchungen: Entnahme[];
+  artikel: GetraenkekartenZeile[] | null;
+  /** null bedeutet, dass der Stand fehlt. Dann entfällt auch die Monatssumme. */
+  buchungen: Entnahme[] | null;
+  children: ReactNode;
   /**
    * Nur fuer den Satz unter "Zuletzt" (entnahmeStornoHinweis); null, wenn die
    * Karte keine Minuten nennt. Ob eine Zeile zuruecknehmbar ist, sagt
@@ -68,6 +70,10 @@ export function Getraenkekarte({
    */
   const [markiert, setMarkiert] = useState<{ vorher: Set<string> } | { id: string } | null>(null);
   const [korb, setKorb] = useState<DrinkBasket>({});
+  const [fehlgeschlagen, setFehlgeschlagen] = useState<string[]>([]);
+  const [standVeraltet, setStandVeraltet] = useState(false);
+  const artikel = karte ?? [];
+  const buchungen = entnahmen ?? [];
   const [laeuft, starte] = useTransition();
   const speicher = `tcm-getraenkekorb:${kontoId}`;
   /** Ob der gemerkte Korb schon gelesen ist - vorher wird nichts geschrieben. */
@@ -77,6 +83,7 @@ export function Getraenkekarte({
   const router = useRouter();
 
   const { lines: gewaehlt, count: stueck, totalCents: betrag } = basketSummary(artikel, korb);
+  const auswahl = `${stueck} ${stueck === 1 ? "Getränk" : "Getränke"} · ${gewaehlt.length} ${gewaehlt.length === 1 ? "Sorte" : "Sorten"}`;
   const haeufig = haeufigGewaehlt(artikel, buchungen);
   const abschnitte = kartenAbschnitte(artikel);
 
@@ -143,6 +150,7 @@ export function Getraenkekarte({
     if (laeuft) return;
     setMeldung(null);
     setKorb((k) => changeBasket(k, id, um));
+    setFehlgeschlagen((alt) => alt.filter((art) => art !== id));
     // Mit dem ersten Getraenk erscheint unten die Leiste und kann die Kachel
     // verdecken, die man gerade angetippt hat. Nach dem Zeichnen rueckt sie
     // darueber - scroll-margin-bottom haelt den Abstand zur Leiste (U72).
@@ -167,29 +175,45 @@ export function Getraenkekarte({
   const istMarkiert = (id: string) =>
     markiert !== null && ("id" in markiert ? markiert.id === id : !markiert.vorher.has(id));
 
+  useEffect(() => {
+    // Nach dem Nachladen kann die Monatskarte wegfallen oder wieder Platz einnehmen.
+    if (!meldung || meldung.ok || laeuft) return;
+    const block = window.matchMedia("(min-width: 1024px)").matches ? "center" : "start";
+    document.getElementById("h-zuletzt")?.scrollIntoView({ block, behavior: "instant" });
+  }, [meldung, laeuft, standVeraltet]);
+
+  async function nachladen() {
+    try {
+      await getraenkeAktualisieren();
+      setStandVeraltet(false);
+    } catch {
+      setStandVeraltet(true);
+    }
+  }
+
   function eintragen() {
     const vorher = new Set(buchungen.map((b) => b.id));
     starte(async () => {
-      const ergebnisse: (DrinkBatchResult & { id: string; buchung?: string })[] = [];
-      // Nacheinander, in der Reihenfolge der Karte - so liest sich auch die Meldung.
-      for (const a of gewaehlt) {
-        const menge = korb[a.id] ?? 0;
-        const r = await getraenkBuchen(a.id, menge);
-        ergebnisse.push({ id: a.id, name: a.name, quantity: menge, ok: r.ok, message: r.meldung, buchung: "id" in r ? r.id : undefined });
-      }
-      // Was geklappt hat, lässt sich im Toast mit „Rückgängig“ zurücknehmen.
-      const neu = ergebnisse.flatMap((e) => (e.ok && e.buchung ? [e.buchung] : []));
-      meldungZeigen(drinkBatchReport(ergebnisse), neu.length ? {
+      const { bericht, neu, rest, unbestaetigt } = await korbEintragen(
+        gewaehlt, korb, getraenkBuchen, "Prüfe „Zuletzt“, bevor du das Getränk erneut auswählst.",
+      );
+      setFehlgeschlagen(Object.keys(rest));
+      setKorb(rest);
+      setMeldung(bericht.ok ? null : bericht);
+      // Nur eindeutig bestätigte Buchungen lassen sich im Toast zurücknehmen.
+      if (neu.length) meldungZeigen(bericht.ok ? bericht : {
+        ok: true, text: `${neu.length} von ${gewaehlt.length} Einträgen bestätigt.`,
+      }, {
         label: "Rückgängig",
         ausfuehren: async () => {
           const r = await Promise.all(neu.map((id) => getraenkStornieren(id)));
           const fehler = r.find((x) => !x.ok);
           return fehler ? { ok: false, text: fehler.meldung } : { ok: true, text: "Zurückgenommen." };
         },
-      } : undefined);
-      if (ergebnisse.some((e) => e.ok)) setMarkiert({ vorher });
-      // Was geklappt hat, verlaesst den Korb; was nicht, bleibt fuer einen neuen Versuch.
-      setKorb(basketAfterBatch(ergebnisse));
+      });
+      if (unbestaetigt) await nachladen();
+      else if (neu.length) setStandVeraltet(false);
+      if (neu.length || unbestaetigt) setMarkiert({ vorher });
     });
   }
 
@@ -203,7 +227,7 @@ export function Getraenkekarte({
 
   return (
     <>
-      <Toast meldung={meldung} />
+      {entnahmen && !standVeraltet && children}
 
       {verlassenNach && stueck > 0 && (
         <Rueckfrage name="Seite verlassen?" onAbbrechen={() => setVerlassenNach(null)}>
@@ -223,6 +247,7 @@ export function Getraenkekarte({
       )}
 
       <div className="getraenke-haupt">
+      {!karte && <Fehlerzustand kompakt titel="Die Getränkekarte ließ sich nicht laden." nachladen={nachladen} />}
       {haeufig.length > 0 && (
         <section className="haeufig-gewaehlt" aria-label="Häufig gewählt">
           <strong>Häufig gewählt</strong>
@@ -243,7 +268,7 @@ export function Getraenkekarte({
         <section key={g.titel} className="gruppen-abschnitt" aria-labelledby={`h-karte-${i}`}>
           <div className="karte-kopfzeile">
             <h2 className="gruppen-kopf" id={`h-karte-${i}`}>{g.titel}</h2>
-            {i === 0 && <span className="nur-rechner">Kachel wählen, rechts eintragen</span>}
+            {i === 0 && <span className="nur-rechner">Mit + auswählen, rechts eintragen</span>}
           </div>
           <ul className="gruppe getraenke-liste">
             {g.artikel.map((a) => {
@@ -257,6 +282,7 @@ export function Getraenkekarte({
                       {formatCents(a.preis_cent)}
                       {a.beschreibung ? ` · ${a.beschreibung}` : ""}
                     </small>
+                    {fehlgeschlagen.includes(a.id) && <small className="eintrag-fehlt">Nicht eingetragen</small>}
                   </span>
                   {/* Ohne Menge ein gefülltes Plus, mit Menge eine Kapsel −/Zahl/+.
                       Das Plus bleibt dasselbe Element, damit der Fokus beim
@@ -273,7 +299,9 @@ export function Getraenkekarte({
                         >
                           <Zeichen d="M6 12h12" />
                         </button>
-                        <output aria-label={`${menge} gewählt, noch nicht eingetragen`}>{menge}</output>
+                        <output aria-label={`${menge} gewählt, noch nicht eingetragen`}>
+                          <span key={menge}>{menge}</span>
+                        </output>
                       </>
                     ) : (
                       // Am Rechner steht die Kapsel immer da (Board Getränke), mit 0
@@ -304,7 +332,7 @@ export function Getraenkekarte({
       <section className="korb-karte nur-rechner" aria-labelledby="h-korb">
         <div className="korb-kopf">
           <h2 id="h-korb">Noch nicht eingetragen</h2>
-          <span>{gewaehlt.length} gewählt</span>
+          <span aria-live="polite" aria-atomic="true">{stueck > 0 && `${auswahl} · ${formatCents(betrag)}`}</span>
         </div>
         {gewaehlt.length === 0 ? (
           <p className="korb-leer">Wähle links, was du genommen hast.</p>
@@ -325,7 +353,10 @@ export function Getraenkekarte({
 
       <section className="gruppen-abschnitt" id="zuletzt" aria-labelledby="h-zuletzt">
         <h2 className="gruppen-kopf" id="h-zuletzt">Zuletzt</h2>
-        {buchungen.length === 0 ? (
+        <Rueckmeldung meldung={meldung} rolle="alert" />
+        {!entnahmen || standVeraltet ? (
+          <Fehlerzustand kompakt titel="Deine Entnahmen ließen sich nicht laden." nachladen={nachladen} />
+        ) : buchungen.length === 0 ? (
           <ul className="gruppe">
             <li className="gruppen-zeile leer-zeile">Noch nichts entnommen.</li>
           </ul>
@@ -372,10 +403,9 @@ export function Getraenkekarte({
       {/* Die Leiste zum Eintragen - am Telefon ueber der schwebenden Leiste */}
       {stueck > 0 && (
         <div className="eintragen-leiste nur-einspaltig" role="region" aria-label="Gewählte Getränke">
-          <div aria-live="polite">
-            <b>
-              {stueck} {stueck === 1 ? "Getränk" : "Getränke"} · {formatCents(betrag)}
-            </b>
+          <div aria-live="polite" aria-atomic="true">
+            <b className="tnum">{formatCents(betrag)}</b>
+            <small className="offen">{auswahl}</small>
             <small className="offen">Noch nicht eingetragen</small>
           </div>
           <button type="button" className="knopf haupt" onClick={eintragen} disabled={laeuft}>

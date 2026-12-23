@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import {
-  bookingKicker, buchungsregelnLesen, dayLabel, eventDemnaechst, eventKartenZeit, eventMeineMarke, formatCents,
+  berlinDay, bookingKicker, buchungsregelnLesen, dayLabel, eventDemnaechst, eventKartenZeit, eventMeineMarke, formatCents,
   freeCourtsNow, isoPlusTage, minutesOf, minutesToTime, partnerFilterAusZeile,
   partnerFilterText, timeToMinutes, upcomingBookings,
 } from "@tcm/core";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { naechsteLuecke } from "@/lib/freiePlaetze";
+import { Fehlerzustand } from "@/components/Fehlerzustand";
+import { tagesmotiv, Vereinsbild } from "@/components/Vereinsbild";
 import { Leerzustand } from "@/components/Leerzustand";
 import { ZeilenPfeil } from "@/components/Gruppe";
 
@@ -20,10 +22,6 @@ const MONAT_KURZ = new Intl.DateTimeFormat("de-DE", { month: "short", timeZone: 
 const TAG_ZWEI = new Intl.DateTimeFormat("de-DE", { day: "2-digit", timeZone: BERLIN });
 const MONAT_LANG = new Intl.DateTimeFormat("de-DE", { month: "long", timeZone: BERLIN });
 
-function heuteInBerlin(): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: BERLIN }).format(new Date());
-}
-
 const uhr = (iso: string) => minutesToTime(minutesOf(iso));
 
 /**
@@ -35,8 +33,7 @@ const uhr = (iso: string) => minutesToTime(minutesOf(iso));
  * Veranstaltungen. Der laufende Monat steht im Konto, Neuigkeiten hinter der
  * Glocke.
  *
- * Nur Lesen. Jede Quelle wird fuer sich geladen; schlaegt eine fehl, zeigt
- * nur ihr Abschnitt den Fehler.
+ * Gemeinsam nachladen, wenn mehrere Quellen fehlen. Die übrigen Abschnitte bleiben stehen.
  *
  * Wer kein Mitglied ist, sieht den Weg zum Antrag: auch
  * veranstaltungen_fuer_mich verlangt eine Mitgliedschaft.
@@ -52,7 +49,7 @@ export default async function Start() {
   // Begruesst wird, wer angemeldet ist.
   const vorname = angemeldet.ich.person.vorname;
 
-  const heute = heuteInBerlin();
+  const heute = berlinDay(new Date());
   const supabase = await createServerSupabase();
 
   // Termine, Buchen, offene Spiele, Veranstaltungen und Getraenke nur fuer
@@ -100,7 +97,18 @@ export default async function Start() {
   const belegungLink = !freiFehler && !frei.length && !spaeter && einstellungen?.leadDays
     ? { href: `/plan?tag=${isoPlusTage(heute, 1)}`, label: "Morgen ansehen" }
     : { href: "/plan", label: "Zur Belegung" };
-  const buchenLink = frei.length || spaeter ? "/plan?buchen=jetzt" : belegungLink.href;
+  const ziel = frei[0]?.courtId ?? spaeter?.courtId;
+  const zurZeit = (platz: string, minute: number) =>
+    `/plan?buchen=jetzt&platz=${platz}&ab=${minute}&am=${heute}`;
+  const buchenLink = ziel && ab !== undefined ? zurZeit(ziel, ab) : belegungLink.href;
+  const nachSpiel = (buchungenRes?.data ?? []).some((t) => {
+    const seit = jetzt.getTime() - Date.parse(t.ende);
+    return seit >= 0 && seit < 90 * 60_000;
+  }) && (!erster || Date.parse(erster.beginn) > jetzt.getTime());
+  const fehlt = [
+    buchungenRes?.error && "deine Termine", freiFehler && "freie Plätze",
+    offenRes?.error && "offene Spiele", eventsRes?.error && "Veranstaltungen",
+  ].filter((f): f is string => !!f);
 
   const offen = (offenRes?.data ?? []).slice(0, 3);
   // Veranstaltungen: die nächsten zwei des Vereins.
@@ -120,6 +128,14 @@ export default async function Start() {
         <h1 className="pagetitle">Hallo, {vorname}</h1>
       </header>
 
+      {mitglied && fehlt.length > 0 && (
+        <div className="start-fehler">
+          {fehlt.length > 1 && <Vereinsbild motiv="regen" />}
+          <Fehlerzustand kompakt titel="Beim Laden ist etwas schiefgegangen."
+            text={`Es fehlen ${new Intl.ListFormat("de").format(fehlt)}.`} />
+        </div>
+      )}
+
       {/* Am Schreibtisch zwei Spalten: links das Eigene, rechts der Verein. */}
       <div className="home-spalten">
         <div className="home-spalte">
@@ -134,7 +150,7 @@ export default async function Start() {
           ) : (
           <>
           {/* --- Als Naechstes ------------------------------------------- */}
-          <section className="home-abschnitt" aria-labelledby="h-naechstes">
+          {!buchungenRes?.error && <section className="home-abschnitt" aria-labelledby="h-naechstes">
             <div className="abschnitt-kopf">
               <h2 id="h-naechstes">
                 {kickerTag ?? "Heute"}
@@ -142,11 +158,10 @@ export default async function Start() {
               </h2>
               <Link href="/plan/spiele" className="kopf-verweis">Meine Spiele</Link>
             </div>
-            {buchungenRes?.error ? (
-              <FehlerZeile text="Deine Termine konnten nicht geladen werden." />
-            ) : !erster ? (
+            {!erster ? (
               <div className="termin-leer">
-                <p className="titel">Noch nichts geplant</p>
+                <Vereinsbild motiv={tagesmotiv(jetzt)} />
+                <p className="titel">{nachSpiel ? "Dein Spiel ist vorbei" : "Noch nichts geplant"}</p>
               </div>
             ) : (
               <>
@@ -161,33 +176,32 @@ export default async function Start() {
                 )}
               </>
             )}
-          </section>
+          </section>}
 
           {/* --- Die zwei Kacheln ----------------------------------------- */}
           <nav className="home-aktionen" aria-label="Schnellaktionen">
-            {/* Das Blatt geht zur nächsten freien Zeit auf, wie in der App (U68) */}
-            <Link href={buchenLink} className="aktion-kachel">
+            <Link href={buchenLink} className={`aktion-kachel${nachSpiel ? "" : " vorrang"}`}>
               <span className="aktion-symbol"><Pfad d="M12 5v14M5 12h14" /></span>
               <span className="aktion-text">
                 <b>Platz buchen</b>
-                <small>{ab === undefined ? belegungLink.label : `Heute ab ${minutesToTime(ab)} Uhr`}</small>
+                <small>{ab === undefined ? belegungLink.label : `${plaetze.find((p) => p.id === ziel)?.name} ab ${minutesToTime(ab)} Uhr`}</small>
               </span>
             </Link>
-            <Link href="/verein/getraenke" className="aktion-kachel">
+            <Link href="/verein/getraenke" className={`aktion-kachel${nachSpiel ? " vorrang" : ""}`}>
               <span className="aktion-symbol"><Pfad d="M6 3h12l-1.5 5.5a5 5 0 0 1-9 0zM12 14v7M8 21h8" /></span>
               <span className="aktion-text">
                 <b>Getränk eintragen</b>
                 <small>
-                  {getraenkeCent == null
+                  {nachSpiel ? "Nach dem Spiel" : getraenkeCent == null
                     ? "Auf deinen Deckel"
-                    : `${MONAT_LANG.format(jetzt)} bisher ${formatCents(getraenkeCent)}`}
+                    : `${MONAT_LANG.format(jetzt)} · ${formatCents(getraenkeCent)}`}
                 </small>
               </span>
             </Link>
           </nav>
 
           {/* --- Jetzt frei: Kapseln --------------------------------------- */}
-          <section className="home-abschnitt" aria-labelledby="h-frei">
+          {!freiFehler && <section className="home-abschnitt" aria-labelledby="h-frei">
             <div className="abschnitt-kopf">
               <h2 id="h-frei">
                 Jetzt frei
@@ -197,19 +211,16 @@ export default async function Start() {
               </h2>
               {frei.length > FREI_KAPSELN && <Link href="/plan" className="kopf-verweis">Alle {frei.length} anzeigen</Link>}
             </div>
-            {freiFehler ? (
-              <FehlerZeile text="Die freien Plätze konnten nicht geladen werden." />
-            ) : spaeter ? (
+            {spaeter ? (
               <Leerzustand
                 text={`Nächste freie Zeit heute auf ${plaetze.find((p) => p.id === spaeter.courtId)?.name} von ${minutesToTime(spaeter.from)} bis ${minutesToTime(spaeter.until)} Uhr.`}
-                aktion={{ href: `${buchenLink}&platz=${spaeter.courtId}`, label: `Um ${minutesToTime(spaeter.from)} buchen` }}
               />
             ) : frei.length === 0 ? (
-              <Leerzustand text="Heute ist kein Platz mehr frei." aktion={belegungLink} />
+              <Leerzustand text="Heute ist kein Platz mehr frei." />
             ) : (
               <nav className="frei-reihe" aria-label="Freie Plätze">
                 {freiSichtbar.map((f) => (
-                  <Link key={f.courtId} href={`/plan?buchen=jetzt&platz=${f.courtId}`} className="frei-kapsel">
+                  <Link key={f.courtId} href={zurZeit(f.courtId, f.fromMinute)} className="frei-kapsel">
                     <i aria-hidden="true" />
                     <b>{plaetze.find((p) => p.id === f.courtId)?.name}</b>
                     <span className="tnum">bis {minutesToTime(f.untilMinute)}</span>
@@ -217,22 +228,20 @@ export default async function Start() {
                 ))}
               </nav>
             )}
-          </section>
+          </section>}
           </>
           )}
         </div>
 
         <div className="home-spalte">
           {/* --- Offene Spiele ------------------------------------------- */}
-          {mitglied && (
+          {mitglied && !offenRes?.error && (
           <section className="home-abschnitt" aria-labelledby="h-offen">
             <div className="abschnitt-kopf">
               <h2 id="h-offen">Offene Spiele</h2>
               {offen.length > 0 && <Link href="/plan/spiele" className="kopf-verweis">Alle anzeigen</Link>}
             </div>
-            {offenRes?.error ? (
-              <FehlerZeile text="Die offenen Spiele konnten nicht geladen werden." />
-            ) : offen.length === 0 ? (
+            {offen.length === 0 ? (
               <Leerzustand text="Gerade sucht niemand Mitspieler." />
             ) : (
               <ul className="offen-liste">
@@ -253,7 +262,7 @@ export default async function Start() {
                       {o.ist_eigene || o.bin_dabei ? (
                         <span className="dein-marker">{o.ist_eigene ? "Dein Spiel" : "Du bist dabei"}</span>
                       ) : (
-                        <Link href="/plan/spiele" className="knopf zweit klein">Mitspielen</Link>
+                        <Link href={`/plan/spiele?spiel=${o.belegung_id}`} className="knopf zweit klein">Mitspielen</Link>
                       )}
                     </li>
                   );
@@ -264,12 +273,7 @@ export default async function Start() {
           )}
 
           {/* --- Demnaechst im Verein: die naechsten zwei, der Rest unter Verein --- */}
-          {eventsRes?.error ? (
-            <section className="home-abschnitt" aria-labelledby="h-verein">
-              <div className="abschnitt-kopf"><h2 id="h-verein">Demnächst im Verein</h2></div>
-              <FehlerZeile text="Die Veranstaltungen konnten nicht geladen werden." />
-            </section>
-          ) : demnaechst.length > 0 ? (
+          {!eventsRes?.error && demnaechst.length > 0 ? (
             <section className="home-abschnitt" aria-labelledby="h-verein">
               <div className="abschnitt-kopf">
                 <h2 id="h-verein">Demnächst im Verein</h2>
@@ -355,18 +359,6 @@ function DatumsKachel({ iso, gross }: { iso: string; gross?: boolean }) {
       <small>{MONAT_KURZ.format(d).replace(".", "").toUpperCase()}</small>
       <b className="tnum">{TAG_ZWEI.format(d)}</b>
     </span>
-  );
-}
-
-/** Fehler im Abschnitt: eine Zeile mit Warnsymbol in red-ink (ios-stil.md, Abschnitt 2). */
-function FehlerZeile({ text }: { text: string }) {
-  return (
-    <div className="fehler-zeile" role="alert">
-      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path d="M12 3 2 21h20zM12 10v5M12 18v.01" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-      <span className="titel">{text}</span>
-    </div>
   );
 }
 

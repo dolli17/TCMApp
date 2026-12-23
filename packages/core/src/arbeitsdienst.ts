@@ -55,6 +55,9 @@ export function arbeitsdienstText(
   const { jahr, soll, ist, fehlend, betrag_cent: betrag } = zeile;
   const stand = `${stundenText(ist)} von ${stundenAnzahl(soll)}`;
   if (zeile.abgerechnet) {
+    if (fehlend > 0 && !betrag) {
+      return { fall: "abgerechnet", kurz: `${stand} · abgerechnet`, satz: `Der Arbeitsdienst für ${jahr} ist abgerechnet. Es wurde kein Ersatzbetrag berechnet.` };
+    }
     return {
       fall: "abgerechnet",
       kurz: `${stand} · abgerechnet`,
@@ -79,6 +82,10 @@ export function arbeitsdienstText(
       kurz: `${stand} · erfüllt`,
       satz: `Du hast deinen Arbeitsdienst für ${jahr} erfüllt.`,
     };
+  }
+  if (!betrag) {
+    const satz = fehlend === 1 ? `Für ${jahr} fehlt noch 1 Stunde.` : `Für ${jahr} fehlen noch ${stundenAnzahl(fehlend)}.`;
+    return { fall: "fehlt", kurz: stand, satz };
   }
   return {
     fall: "fehlt",

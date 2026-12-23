@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
  * dieselbe Frage beantwortet: wann spiele ich, und wo fehlt noch jemand? Die
  * alten Adressen leiten hierher.
  */
-export default async function SpieleSeite() {
+export default async function SpieleSeite({ searchParams }: { searchParams: Promise<{ spiel?: string }> }) {
+  const { spiel } = await searchParams;
   // Wie /plan: nur für Mitglieder.
   const angemeldet = await ichHolen();
   const ich = angemeldet?.ich ?? null;
@@ -103,7 +104,13 @@ export default async function SpieleSeite() {
         {offenRes.error ? (
           <Fehlerzustand kompakt titel="Die offenen Spiele konnten nicht geladen werden." text={translateDbError(offenRes.error)} />
         ) : (
-          <OffeneSpiele spiele={offenRes.data ?? []} jetzt={jetzt} ich={ichName} />
+          <OffeneSpiele
+            wunsch={spiel}
+            eigenerTermin={meineRes.data?.some((t) => t.belegung_id === spiel)}
+            spiele={offenRes.data ?? []}
+            jetzt={jetzt}
+            ich={ichName}
+          />
         )}
       </section>
       </div>

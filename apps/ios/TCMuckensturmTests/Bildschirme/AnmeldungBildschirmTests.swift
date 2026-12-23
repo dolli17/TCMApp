@@ -10,6 +10,12 @@ final class AnmeldungBildschirmTests: BildschirmTestfall {
         }
     }
 
+    func testPanoramenImAppBundle() {
+        for motiv in Vereinsmotiv.allCases {
+            XCTAssertNotNil(UIImage(named: "tcm_\(motiv.rawValue).jpg", in: .main, compatibleWith: nil), motiv.rawValue)
+        }
+    }
+
     func testAnmelden() async {
         let a = Attrappe()
         await pruefe("anmelden", erwartet: ["Willkommen zurück auf dem Platz.", "E-Mail", "Passwort", "Passwort vergessen?", "Anmelden", "Antrag stellen"]) {

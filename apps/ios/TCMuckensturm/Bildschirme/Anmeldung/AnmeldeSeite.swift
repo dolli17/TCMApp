@@ -343,29 +343,8 @@ enum MittelBild {
     static var abgelaufen: some View { motiv("tcm_abgelaufen") }
     static var keinZugang: some View { motiv("tcm_tor") }
 
-    /// Blauer Haken im hellblauen Kreis, rundherum Konfetti und ein Tennisball.
     static var freigeschaltet: some View {
-        ZStack {
-            Circle().fill(Farbe.blueSoft).frame(width: 140, height: 140)
-            Image(systemName: "checkmark")
-                .font(.system(size: 40, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 92, height: 92)
-                .background(Farbe.blue, in: Circle())
-            ball.offset(x: 74, y: -56)
-            konfetti("plus", Farbe.blue).offset(x: -94, y: -8)
-            konfetti("plus", Farbe.gold).offset(x: 96, y: -12)
-            Circle().fill(Farbe.blueInk).frame(width: 9, height: 9).offset(x: -74, y: 36)
-            Circle().fill(Farbe.blueInk).frame(width: 7, height: 7).offset(x: 40, y: -82)
-            RoundedRectangle(cornerRadius: 2).fill(Farbe.gold).frame(width: 9, height: 9).rotationEffect(.degrees(20)).offset(x: -76, y: -60)
-            RoundedRectangle(cornerRadius: 2).fill(Farbe.blue).frame(width: 9, height: 9).rotationEffect(.degrees(20)).offset(x: 84, y: 30)
-        }
-        .frame(width: 220, height: 170)
-    }
-
-    private static var ball: some View { LogoBall().frame(width: 34, height: 34) }
-
-    private static func konfetti(_ symbol: String, _ farbe: Color) -> some View {
-        Image(systemName: symbol).font(.system(size: 16, weight: .bold)).foregroundStyle(farbe)
+        Vereinsbild(motiv: .clubhaus, format: 3, licht: true)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 }

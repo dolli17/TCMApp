@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { MANDAT_INHABER_HINWEIS, isValidIban, normalizeIban } from "@tcm/core";
 import type { MandatEingabe } from "@/lib/mandat-erteilen";
 
@@ -25,6 +25,7 @@ export function useMandatEingabe() {
  * Onboarding und unter „Bankverbindung & Mandat“ (TCM-123).
  */
 export function MandatFelder({ mandatstext, form }: { mandatstext: string; form: ReturnType<typeof useMandatEingabe> }) {
+  const hinweis = useId();
   const [geprueft, setGeprueft] = useState(false);
   const falsch = geprueft && form.iban !== "" && !isValidIban(form.iban);
   return (
@@ -53,8 +54,9 @@ export function MandatFelder({ mandatstext, form }: { mandatstext: string; form:
             spellCheck={false}
             placeholder="DE00 0000 0000 0000 0000 00"
             aria-invalid={falsch}
+            aria-describedby={falsch ? hinweis : undefined}
           />
-          {falsch && <span className="beschreibung fehlertext">Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.</span>}
+          {falsch && <span id={hinweis} className="beschreibung fehlertext">Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.</span>}
         </label>
       </div>
       <pre className="mandatstext" aria-label="Mandatstext">

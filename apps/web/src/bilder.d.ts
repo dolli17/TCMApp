@@ -19,3 +19,9 @@ declare module "@tcm/ui/*.svg" {
   const wert: StaticImageData;
   export default wert;
 }
+
+declare module "@tcm/ui/panoramen/*.jpg" {
+  import type { StaticImageData } from "next/image";
+  const wert: StaticImageData;
+  export default wert;
+}

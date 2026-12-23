@@ -1,11 +1,13 @@
 import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { notFound } from "next/navigation";
 import {
-  EVENT_KIND_LABEL, EVENT_KIND_TON, eventBelegungAnteil, eventBelegungText, eventSchluss,
-  eventStatusMarke, eventTagKurz, eventZeitText, formatCents, stundenText, type MitgliedEvent,
+  EVENT_KIND_LABEL, EVENT_KIND_TON, eventBelegungAnteil, eventBelegungText, eventPreisNurBeiZusage, eventSchluss, eventSchlussVorbei,
+  eventStatusMarke, eventTagKurz, eventVorbei, eventZeitText, formatCents, stundenText, translateDbError, uuidSchema, type MitgliedEvent,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { Vereinsbild, veranstaltungsbild } from "@/components/Vereinsbild";
 import { EventAnmeldung } from "@/components/EventAnmeldung";
+import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { VereinSegmente } from "@/components/VereinSegmente";
 
 /** Ein Symbol links an der Zeile der Eckdaten (Board Veranstaltung). */
@@ -28,6 +30,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function VeranstaltungSeite({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  if (!uuidSchema.safeParse(id).success) notFound();
   const supabase = await createServerSupabase();
 
   const [eventRes, platzRes] = await Promise.all([
@@ -35,9 +38,11 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
     supabase.rpc("mein_wartelistenplatz", { p_veranstaltung: id }),
   ]);
 
+  if (eventRes.error) return <Fehlerzustand titel="Die Veranstaltung ließ sich nicht laden." text={translateDbError(eventRes.error)} />;
   if (!eventRes.data) notFound();
   const e: MitgliedEvent = eventRes.data;
   const jetzt = new Date();
+  const anmeldungOffen = e.stand === "veroeffentlicht" && !eventSchlussVorbei(e, jetzt);
   const marke = eventStatusMarke(e, jetzt);
   const anteil = eventBelegungAnteil(e);
   const dienst = e.art === "arbeitseinsatz" && e.stunden != null;
@@ -65,6 +70,9 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
         </div>
       </header>
 
+      {e.stand !== "abgesagt" && (
+        <Vereinsbild motiv={veranstaltungsbild(e)} licht={!eventVorbei(e, jetzt)} />
+      )}
       <div className="event-raster">
         <div className="event-seite" id="anmeldung">
           <EventAnmeldung e={e} jetztIso={jetzt.toISOString()} wartePlatz={platzRes.data ?? null} />
@@ -89,10 +97,13 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
                     <dt className="sr-only">Preis</dt>
                     <dd>
                       <b>{formatCents(e.gebuehr_cent)} pro Person</b>
-                      <small>
-                        {e.begleitpersonen_erlaubt ? "Auch für Begleitpersonen. " : ""}
-                        Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen.
-                      </small>
+                      {anmeldungOffen && (
+                        <small>
+                          {eventPreisNurBeiZusage(e)
+                            ? "Du zahlst nur, wenn du nachrückst. Die Gebühr wird nach dem Anmeldeschluss fällig."
+                            : `${e.begleitpersonen_erlaubt ? "Auch für Begleitpersonen. " : ""}Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen.`}
+                        </small>
+                      )}
                     </dd>
                   </div>
                 ) : null}
@@ -112,7 +123,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
                     <dt className="sr-only">Anmeldeschluss</dt>
                     <dd>
                       <b>Anmeldeschluss {eventTagKurz(eventSchluss(e))}</b>
-                      {e.gebuehr_cent ? <small>Wer sich danach abmeldet, zahlt trotzdem.</small> : null}
+                      {e.stand !== "abgesagt" && e.gebuehr_cent && e.mein_stand === "angemeldet" ? <small>Wer sich danach abmeldet, zahlt trotzdem.</small> : null}
                     </dd>
                   </div>
                 )}

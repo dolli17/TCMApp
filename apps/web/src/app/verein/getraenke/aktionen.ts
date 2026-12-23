@@ -3,6 +3,12 @@
 import { revalidatePath } from "next/cache";
 import { translateDbError } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { entnahmeAbgelehnt } from "@/lib/verein";
+
+/** Nach einer verlorenen Antwort nur lesen, die Buchung nie wiederholen. */
+export async function getraenkeAktualisieren() {
+  revalidatePath("/verein/getraenke");
+}
 
 /** Bucht ein Getränk (entnahme_buchen). */
 export async function getraenkBuchen(getraenkId: string, menge: number) {
@@ -13,7 +19,9 @@ export async function getraenkBuchen(getraenkId: string, menge: number) {
     p_menge: menge,
   });
 
+  if (error && !entnahmeAbgelehnt(error.code)) return null;
   if (error) return { ok: false, meldung: translateDbError(error) };
+  if (!data) return null;
 
   revalidatePath("/verein/getraenke");
   // Die Id der Entnahme: „Rückgängig“ im Toast nimmt genau sie zurück.

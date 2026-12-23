@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { bookingActions, dayLabel, offenesSpielText, partnerFilterAusZeile, partnerFilterText } from "@tcm/core";
 import { mitspielen } from "@/app/plan/aktionen";
 import { Leerzustand } from "@/components/Leerzustand";
@@ -40,8 +40,13 @@ export function OffeneSpiele({
   spiele,
   jetzt,
   ich = null,
+  wunsch,
+  eigenerTermin,
 }: {
   spiele: OffenesSpiel[];
+  wunsch?: string | undefined;
+  /** Bei einem Ladefehler ist noch offen, ob das Spiel unter „Deine Termine“ steht. */
+  eigenerTermin: boolean | undefined;
   /** Zeitpunkt der Seite als ISO-Zeitstempel - ab Spielbeginn nimmt buchung_mitspielen niemanden mehr. */
   jetzt: string;
   /** Der eigene volle Name - in den Avataren steht dafür „Du“. */
@@ -50,6 +55,21 @@ export function OffeneSpiele({
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
 
+  const ziel = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!wunsch) return;
+    const adresse = new URL(window.location.href);
+    if (adresse.searchParams.get("spiel") !== wunsch) return;
+    adresse.searchParams.delete("spiel");
+    window.history.replaceState(null, "", adresse.pathname + adresse.search + adresse.hash);
+    if (ziel.current) {
+      ziel.current.focus({ preventScroll: true });
+      ziel.current.scrollIntoView({ block: "center" });
+    } else if (eigenerTermin === false) {
+      setMeldung({ ok: false, text: "Dieses Spiel ist nicht mehr offen." });
+    }
+  }, [wunsch, eigenerTermin]);
+
   function beitreten(id: string) {
     starte(async () => {
       const e = await mitspielen(id);
@@ -57,19 +77,14 @@ export function OffeneSpiele({
     });
   }
 
-  if (spiele.length === 0) {
-    return (
-      <Leerzustand
-        text="Gerade sucht niemand Mitspieler. Wenn du selbst buchst, schalte im Buchungsblatt „Mitspieler gesucht“ ein – dann steht deine Buchung hier."
-        aktion={{ href: "/plan", label: "Zur Belegung" }}
-      />
-    );
-  }
-
   return (
     <>
-      {meldung && (
-        <Rueckmeldung meldung={meldung} />
+      {meldung && <Rueckmeldung meldung={meldung} />}
+      {spiele.length === 0 && (
+        <Leerzustand
+          text="Gerade sucht niemand Mitspieler. Wenn du selbst buchst, schalte im Buchungsblatt „Mitspieler gesucht“ ein – dann steht deine Buchung hier."
+          aktion={{ href: "/plan", label: "Zur Belegung" }}
+        />
       )}
 
       <ul className="terminliste gruppe">
@@ -85,7 +100,11 @@ export function OffeneSpiele({
           });
 
           return (
-            <li key={s.belegung_id} className="karte offen-karte termin">
+            <li key={s.belegung_id}
+              ref={s.belegung_id === wunsch ? ziel : undefined}
+              tabIndex={s.belegung_id === wunsch ? -1 : undefined}
+              className={`karte offen-karte termin${s.belegung_id === wunsch ? " spiel-ziel" : ""}`}
+            >
               {/* Board Spiele: „Morgen, 18:00“, Platz und Spielform, rechts die
                   LK; darunter die Spieler mit freien Plätzen, unten wer sucht. */}
               <div className="kopf">

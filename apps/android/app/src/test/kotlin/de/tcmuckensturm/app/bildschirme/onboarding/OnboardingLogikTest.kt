@@ -89,11 +89,12 @@ class OnboardingLogikTest {
         // Ohne Wahl der erste offene Pflichtschritt, mit Wahl dieser.
         assertEquals(OnboardingLogik.Stelle(OnboardingSchrittKey.STAMMDATEN, 1), OnboardingLogik.aktuell(null, kind))
         assertEquals(6, OnboardingLogik.aktuell(OnboardingSchrittKey.TENNIS, kind).index)
-        assertEquals("Konto einrichten · Schritt 2 von 8", OnboardingLogik.kopfKicker(1, kind.schritte.size))
-        assertEquals(
-            listOf(OnboardingLogik.Fortschritt.ERLEDIGT, OnboardingLogik.Fortschritt.JETZT, OnboardingLogik.Fortschritt.OFFEN),
-            OnboardingLogik.fortschritt(kind.schritte, 1).take(3),
-        )
+        val einrichtung = OnboardingLogik.fortschritt(kind.schritte, 1)
+        assertEquals("Konto einrichten · Schritt 2 von 5", einrichtung.titel)
+        assertEquals(0.4f, einrichtung.anteil)
+        val freiwillig = OnboardingLogik.fortschritt(kind.schritte, 5)
+        assertEquals("Freiwillige Angaben · Schritt 1 von 3", freiwillig.titel)
+        assertEquals(1f / 3, freiwillig.anteil)
         // Alles Pflichtige erledigt: der letzte Schritt vor der Freischaltung.
         val fertig = OnboardingBeispiel.erledigt(
             kind,
@@ -137,9 +138,6 @@ class OnboardingLogikTest {
         assertEquals("E-Mails und Mitteilungen", f[2].unterzeile)
         assertEquals("Freiwillige Angaben", OnboardingLogik.freiwillige(kind.copy(merkmale = emptyList()))[0].unterzeile)
 
-        assertEquals("Noch ein kurzer Schritt", OnboardingLogik.nochSchritte(1))
-        assertEquals("Noch drei kurze Schritte", OnboardingLogik.nochSchritte(3))
-        assertEquals("Noch 7 kurze Schritte", OnboardingLogik.nochSchritte(7))
     }
 
     @Test

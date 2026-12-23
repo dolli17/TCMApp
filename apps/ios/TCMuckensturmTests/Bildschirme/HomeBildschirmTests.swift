@@ -71,7 +71,7 @@ final class HomeBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         await pruefe("glocke", erwartet: ["Benachrichtigungen, 2 ungelesen"], danach: { b in
             XCTAssertTrue(b.tippe("Benachrichtigungen, 2 ungelesen"))
-            let fehlt = await b.warteAuf(["Jemand spielt mit", "Neu im Verein: Sommerfest", "Alle als gelesen"])
+            let fehlt = await b.warteAuf(["Jemand spielt mit", "Neu im Verein: Sommerfest", "Markierungen ausblenden"])
             XCTAssertEqual(fehlt, [])
             await b.warte { !a.aufrufe("benachrichtigungen_gelesen").isEmpty }
         }) {
@@ -106,7 +106,7 @@ final class HomeBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         await pruefe("neuigkeiten", erwartet: [
             "Neuigkeiten", "Jemand spielt mit", "Neu im Verein: Sommerfest", "Buchung storniert",
-            "Alle als gelesen",
+            "Markierungen ausblenden",
         ]) { neuigkeiten(a) }
         XCTAssertFalse(a.aufrufe("benachrichtigungen_gelesen").isEmpty)
     }
@@ -115,10 +115,7 @@ final class HomeBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         a.setze("meine_benachrichtigungen", json: "[]")
         await pruefe("neuigkeiten-leer", schemata: [.hell], erwartet: ["Neuigkeiten", "Keine Neuigkeiten."], danach: { b in
-            // Wie im Entwurf steht der Knopf auch ohne Ungelesenes da, nur ausgeschaltet.
-            let knopf = b.knoten().first { $0.label == "Alle als gelesen" }
-            XCTAssertNotNil(knopf)
-            XCTAssertTrue(knopf?.merkmale.contains(.notEnabled) ?? false)
+            XCTAssertFalse(b.knoten().contains { $0.label == "Markierungen ausblenden" })
         }) {
             neuigkeiten(a)
         }

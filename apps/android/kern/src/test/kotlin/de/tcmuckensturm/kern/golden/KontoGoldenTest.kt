@@ -25,6 +25,18 @@ import org.junit.jupiter.api.TestFactory
  */
 class KontoGoldenTest {
     @TestFactory
+    fun abrechnungsAnteile() = Golden.pruefen("abrechnungsAnteile") { input ->
+        val forderungen = Abrechnung.meineForderungenLesen(input["forderungen"])
+        val anteile = Abrechnung.abrechnungsAnteile(forderungen, Leser.ganz(input["laufend"]))
+        JsonArray(anteile.map { a ->
+            buildJsonObject {
+                put("titel", a.titel)
+                put("cent", a.cent)
+            }
+        })
+    }
+
+    @TestFactory
     fun chargeKindLabel() = Golden.pruefen("CHARGE_KIND_LABEL") { input ->
         Forderungen.chargeKindLabel(input.text("kind")!!)?.let(::JsonPrimitive)
     }

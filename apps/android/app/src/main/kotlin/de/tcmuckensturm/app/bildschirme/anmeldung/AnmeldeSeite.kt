@@ -14,7 +14,7 @@ import de.tcmuckensturm.app.bildschirme.VereinsLogo
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
 import de.tcmuckensturm.app.R
-import de.tcmuckensturm.app.bildschirme.LogoBall
+import de.tcmuckensturm.app.bildschirme.Vereinsbild
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
 import de.tcmuckensturm.app.bildschirme.FussLeiste
 import de.tcmuckensturm.app.bildschirme.Entwurf
@@ -24,12 +24,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.rotate
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.layout.width
@@ -441,19 +437,6 @@ object MittelBild {
 
     @Composable
     fun Freigeschaltet() {
-        val f = TcmTheme.farben
-        Box(Modifier.size(220.dp, 170.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(140.dp).background(f.blueSoft, CircleShape))
-            Box(Modifier.size(92.dp).background(f.blue, CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Filled.Check, null, tint = Color.White, modifier = Modifier.size(44.dp))
-            }
-            LogoBall(34.dp, Modifier.offset(74.dp, (-56).dp))
-            Icon(Icons.Filled.Add, null, tint = f.blue, modifier = Modifier.offset((-94).dp, (-8).dp).size(18.dp))
-            Icon(Icons.Filled.Add, null, tint = f.gold, modifier = Modifier.offset(96.dp, (-12).dp).size(18.dp))
-            Box(Modifier.offset((-74).dp, 36.dp).size(9.dp).background(f.blueInk, CircleShape))
-            Box(Modifier.offset(40.dp, (-82).dp).size(7.dp).background(f.blueInk, CircleShape))
-            Box(Modifier.offset((-76).dp, (-60).dp).rotate(20f).size(9.dp).background(f.gold, RoundedCornerShape(2.dp)))
-            Box(Modifier.offset(84.dp, 30.dp).rotate(20f).size(9.dp).background(f.blue, RoundedCornerShape(2.dp)))
-        }
+        Vereinsbild(R.drawable.tcm_clubhaus, Modifier.clip(RoundedCornerShape(20.dp)), format = 3f, licht = true)
     }
 }

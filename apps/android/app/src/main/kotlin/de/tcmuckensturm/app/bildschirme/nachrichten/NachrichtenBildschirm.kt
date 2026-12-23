@@ -5,7 +5,7 @@
  * einer gewoehnlichen Liste: Gelesen markiert wird erst beim Oeffnen dieses
  * Bildschirms, und der ungelesene Zustand bleibt beim ersten Anzeigen
  * sichtbar - erst anzeigen, dann abhaken. Beim Herunterziehen unterbleibt
- * das Abhaken ganz. "Alle als gelesen" nimmt die Hervorhebung weg.
+ * das Abhaken ganz. Der Schalter ändert nur die Hervorhebung.
  */
 
 package de.tcmuckensturm.app.bildschirme.nachrichten
@@ -47,7 +47,6 @@ import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.FehlerKarte
 import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
-import de.tcmuckensturm.app.bildschirme.home.HomeLogik
 import de.tcmuckensturm.app.daten.Benachrichtigung
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Startdaten
@@ -63,7 +62,7 @@ data class NachrichtenZustand(
     val fehler: String? = null,
     val laedt: Boolean = true,
     val aktualisiert: Boolean = false,
-    val alleGesehen: Boolean = false,
+    val ausgeblendet: Boolean = false,
 )
 
 @Composable
@@ -90,7 +89,7 @@ fun NachrichtenBildschirm(zurueck: () -> Unit, zuVeranstaltung: (String) -> Unit
                     }
                 }
             }
-            zustand.copy(nachrichten = liste, fehler = null)
+            zustand.copy(nachrichten = liste, fehler = null, ausgeblendet = false)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -104,7 +103,7 @@ fun NachrichtenBildschirm(zurueck: () -> Unit, zuVeranstaltung: (String) -> Unit
         zustand = zustand,
         zurueck = zurueck,
         nachladen = { scope.launch { laden(nachladen = true) } },
-        alleGelesen = { zustand = zustand.copy(alleGesehen = true) },
+        umschalten = { zustand = zustand.copy(ausgeblendet = !zustand.ausgeblendet) },
         zuVeranstaltung = zuVeranstaltung,
     )
 }
@@ -114,30 +113,18 @@ fun NachrichtenInhalt(
     zustand: NachrichtenZustand,
     zurueck: () -> Unit,
     nachladen: () -> Unit,
-    alleGelesen: () -> Unit,
+    umschalten: () -> Unit,
     zuVeranstaltung: (String) -> Unit,
     jetzt: Instant = Instant.now(),
 ) {
     val f = TcmTheme.farben
-    val aktiv = !zustand.laedt && HomeLogik.zeigeAlleGelesen(zustand.nachrichten, zustand.alleGesehen)
     Column(
         Modifier
             .fillMaxSize()
             .background(f.bg)
             .statusBarsPadding(),
     ) {
-        // Kopf wie im Entwurf: rund zurueck, mittig der Titel, rechts blau "Alle als gelesen" (grau, wenn nichts neu ist).
-        ZurueckKopf("Neuigkeiten", aktion = zurueck) {
-            Text(
-                "Alle als gelesen",
-                style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
-                color = if (aktiv) f.blueInk else f.line2,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = aktiv, role = Role.Button, onClick = alleGelesen)
-                    .padding(horizontal = 4.dp, vertical = 12.dp),
-            )
-        }
+        ZurueckKopf("Neuigkeiten", aktion = zurueck)
         TennisAktualisieren(zustand.aktualisiert, nachladen, Modifier.fillMaxSize()) {
             Column(
                 Modifier
@@ -154,7 +141,26 @@ fun NachrichtenInhalt(
                         }
                     }
                     zustand.nachrichten?.let {
-                        NachrichtenListe(it, zustand.alleGesehen, jetzt, zuVeranstaltung)
+                        val neu = it.count { n -> n.gelesenAm == null }
+                        if (neu > 0) {
+                            Text(
+                                "$neu neu seit dem letzten Besuch",
+                                style = Entwurf.schrift(16.sp, FontWeight.SemiBold),
+                                color = f.ink,
+                                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp),
+                            )
+                            Text(
+                                if (zustand.ausgeblendet) "Markierungen zeigen" else "Markierungen ausblenden",
+                                style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
+                                color = f.blueInk,
+                                modifier = Modifier
+                                    .padding(horizontal = 12.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(role = Role.Button, onClick = umschalten)
+                                    .padding(horizontal = 8.dp, vertical = 14.dp),
+                            )
+                        }
+                        NachrichtenListe(it, zustand.ausgeblendet, jetzt, zuVeranstaltung)
                     }
                 }
             }

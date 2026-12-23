@@ -11,10 +11,17 @@
 package de.tcmuckensturm.app.bildschirme.verein
 
 import de.tcmuckensturm.app.bildschirme.Entwurf
+import de.tcmuckensturm.app.bildschirme.Vereinsbild
+import de.tcmuckensturm.app.bildschirme.Symbol
+import de.tcmuckensturm.app.bildschirme.veranstaltungsbild
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -95,9 +102,10 @@ fun EventZeile(e: MitgliedEvent, jetzt: Instant, arbeitsdienst: Boolean = false,
     val f = TcmTheme.farben
     val vorbei = Veranstaltungen.eventVorbei(e, jetzt) || e.stand == "abgesagt"
     val marke = Veranstaltungen.eventMeineMarke(e, jetzt, false)
-    var zeile = Veranstaltungen.eventKartenZeile(e, jetzt)
-    if (arbeitsdienst) zeile = zeile.removePrefix("Arbeitsdienst · ")
     val stunden = VereinLogik.einsatzStunden(e, vorbei)
+    val zeile = if (arbeitsdienst && stunden != null) {
+        if (e.mitAnmeldung == true) Veranstaltungen.eventBelegungText(e) else ""
+    } else Veranstaltungen.eventKartenZeile(e, jetzt)
     Row(
         Modifier
             .fillMaxWidth()
@@ -106,7 +114,12 @@ fun EventZeile(e: MitgliedEvent, jetzt: Instant, arbeitsdienst: Boolean = false,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        DatumsKachel(e.beginn, leise = vorbei)
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            DatumsKachel(e.beginn, leise = vorbei)
+            if (!vorbei && !arbeitsdienst) {
+                Vereinsbild(veranstaltungsbild(e), Modifier.width(60.dp).clip(RoundedCornerShape(8.dp)), format = 1.65f)
+            }
+        }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(e.titel ?: "", style = Entwurf.schrift(18.sp, FontWeight.SemiBold).mitTrennung(), color = if (vorbei) f.ink2 else f.ink)
             Text(Veranstaltungen.eventKartenZeit(e), style = Entwurf.schrift(16.sp), color = f.ink2)
@@ -118,22 +131,23 @@ fun EventZeile(e: MitgliedEvent, jetzt: Instant, arbeitsdienst: Boolean = false,
             } else if (zeile.isNotEmpty()) {
                 Text(zeile, style = Entwurf.subheadline, color = f.ink2)
             }
-        }
-        when {
-            e.meinStand == "angemeldet" && marke != null -> Box(
-                Modifier
-                    .heightIn(min = 28.dp)
-                    .clip(Kapsel)
-                    .background(f.goldSoft)
-                    .border(1.5.dp, f.goldLine, Kapsel)
-                    .padding(horizontal = 11.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(marke.text, style = Entwurf.schrift(14.sp, FontWeight.SemiBold), color = f.goldInk, maxLines = 1) }
-            marke != null -> Box(
-                Modifier.heightIn(min = 28.dp).clip(Kapsel).background(f.chip).padding(horizontal = 11.dp),
-                contentAlignment = Alignment.Center,
-            ) { Text(marke.text, style = Entwurf.schrift(14.sp, FontWeight.SemiBold), color = f.ink2, maxLines = 1) }
-            !arbeitsdienst && stunden != null -> StundenMarke(stunden)
+            if (marke != null) {
+                val meins = e.meinStand == "angemeldet" && !vorbei
+                val tinte = if (meins) f.goldInk else f.ink2
+                Row(
+                    Modifier.padding(top = 3.dp).clip(Kapsel).background(if (meins) f.goldSoft else f.chip)
+                        .padding(horizontal = 11.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (meins || (e.meinStand == "wartend" && !vorbei)) {
+                        Icon(if (meins) Icons.Filled.Check else Symbol.sanduhr, contentDescription = null, modifier = Modifier.size(15.dp), tint = tinte)
+                    }
+                    Text(marke.text, style = Entwurf.schrift(14.sp, FontWeight.SemiBold), color = tinte)
+                }
+            } else if (!arbeitsdienst && stunden != null) {
+                StundenMarke(stunden)
+            }
         }
         if (arbeitsdienst) ZeilenPfeil()
     }

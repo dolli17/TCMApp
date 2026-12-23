@@ -4,6 +4,8 @@ import {
   formatCents, stundenText, translateDbError, type ArbeitsdienstZeile, type ArbeitsstundenZeile, type MitgliedEvent,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { Vereinsbild } from "@/components/Vereinsbild";
+import { geplanteStunden } from "@/lib/verein";
 import { DienstBalken } from "@/components/DienstBalken";
 import { DatumsKachel } from "@/components/EventZeile";
 import { VereinSegmente } from "@/components/VereinSegmente";
@@ -37,8 +39,9 @@ export default async function ArbeitsdienstSeite() {
   const jetzt = new Date();
   const dienst: ArbeitsdienstZeile | undefined = standRes.data?.[0];
   const stand = dienst ? arbeitsdienstText(dienst) : null;
-  const erledigt = stand?.fall === "erfuellt" || (stand?.fall === "abgerechnet" && dienst?.fehlend === 0);
+  const erledigt = dienst && dienst.soll > 0 && dienst.fehlend === 0;
   const alle: MitgliedEvent[] = eventsRes.data ?? [];
+  const geplant = geplanteStunden(alle, jahr, jetzt);
   const einsaetze = alle.filter((e) => e.art === "arbeitseinsatz");
   // Wie im Board: kommende als Karten, vergangene als Liste darunter
   const kommende = eventMonatsGruppen(einsaetze, jetzt, false).flatMap((g) => g.events);
@@ -60,44 +63,22 @@ export default async function ArbeitsdienstSeite() {
           <section className="ad-karte ad-stand" aria-labelledby="h-stand">
             <h2 id="h-stand" className="ad-kicker">Dein Stand {dienst.jahr}</h2>
             <p className="ad-zahl tnum">
-              <b>{stundenText(dienst.ist)}</b>
-              {dienst.soll > 0 && <span> / {stundenText(dienst.soll)} h</span>}
-              {dienst.soll <= 0 && <span> h</span>}
+              <b>{stundenText(dienst.ist)}{dienst.soll > 0 ? ` von ${stundenText(dienst.soll)}` : ""} h bestätigt</b>
               {erledigt && <span className="erledigt"><HakenKreis /> Erledigt</span>}
             </p>
             {dienst.soll > 0 && <DienstBalken ist={dienst.ist} soll={dienst.soll} />}
             {stand.fall === "fehlt" ? (
               <div className="ad-rest tnum">
-                <strong>Noch {stundenText(dienst.fehlend)} h offen</strong>
-                <span>Möglicher Ersatzbetrag <b>{formatCents(dienst.betrag_cent)}</b></span>
+                <strong>{stundenText(dienst.fehlend)} h {dienst.fehlend === 1 ? "fehlt" : "fehlen"}</strong>
+                {dienst.betrag_cent > 0 && <span>Möglicher Ersatzbetrag <b>{formatCents(dienst.betrag_cent)}</b></span>}
               </div>
             ) : (
               <p className="ad-text">{stand.satz}</p>
             )}
+            {geplant > 0 && <p className="ad-text">{stundenText(geplant)} h geplant · noch nicht bestätigt</p>}
           </section>
         ) : null}
-
-        {/* --- Geleistet --------------------------------------------------- */}
-        <section className="ad-karte ad-geleistet" aria-labelledby="h-geleistet">
-          <h2 id="h-geleistet">Geleistet {jahr}</h2>
-          {eintraegeRes.error ? (
-            <Fehlerzustand kompakt titel="Die Einsätze ließen sich nicht laden." text={translateDbError(eintraegeRes.error)} />
-          ) : eintraege.length === 0 ? (
-            <p className="ad-leer">Noch keine Stunden eingetragen.</p>
-          ) : (
-            <ul>
-              {eintraege.map((e) => (
-                <li key={e.id}>
-                  <span className="titel">
-                    <b>{e.beschreibung?.trim() || "Arbeitsdienst"}</b>
-                    <small>{tagText(e.tag)}</small>
-                  </span>
-                  <span className="stunden tnum">{stundenText(e.stunden)} h</span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        {stand && !standRes.error && <Vereinsbild motiv={erledigt ? "danke" : "arbeit"} />}
       </div>
 
       {/* --- Kommende Einsätze --------------------------------------------- */}
@@ -126,6 +107,8 @@ export default async function ArbeitsdienstSeite() {
                     </small>
                     {angemeldet ? (
                       <span className="dein-marker">Angemeldet</span>
+                    ) : e.stand !== "abgesagt" && e.mein_stand === "wartend" ? (
+                      <span className="neben-marke">Warteliste</span>
                     ) : e.stand === "abgesagt" ? (
                       <span className="neben-marke rot">Abgesagt</span>
                     ) : e.mit_anmeldung && !zu ? (
@@ -137,6 +120,28 @@ export default async function ArbeitsdienstSeite() {
                 </li>
               );
             })}
+          </ul>
+        )}
+      </section>
+
+      {/* --- Geleistet --------------------------------------------------- */}
+      <section className="ad-karte ad-geleistet" aria-labelledby="h-geleistet">
+        <h2 id="h-geleistet">Geleistet {jahr}</h2>
+        {eintraegeRes.error ? (
+          <Fehlerzustand kompakt titel="Die Einsätze ließen sich nicht laden." text={translateDbError(eintraegeRes.error)} />
+        ) : eintraege.length === 0 ? (
+          <p className="ad-leer">Noch keine Stunden eingetragen.</p>
+        ) : (
+          <ul>
+            {eintraege.map((e) => (
+              <li key={e.id}>
+                <span className="titel">
+                  <b>{e.beschreibung?.trim() || "Arbeitsdienst"}</b>
+                  <small>{tagText(e.tag)}</small>
+                </span>
+                <span className="stunden tnum">{stundenText(e.stunden)} h</span>
+              </li>
+            ))}
           </ul>
         )}
       </section>

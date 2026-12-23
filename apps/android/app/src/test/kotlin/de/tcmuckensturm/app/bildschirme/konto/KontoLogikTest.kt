@@ -6,7 +6,6 @@ import de.tcmuckensturm.app.daten.SupabaseVerbindung
 import de.tcmuckensturm.app.theme.Erscheinungsbild
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.kern.Abrechnung
-import de.tcmuckensturm.kern.Arbeitsdienst
 import de.tcmuckensturm.kern.ForderungZeile
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.Mandat
@@ -33,8 +32,8 @@ import org.junit.Test
 class KontoLogikTest {
     private inline fun <reified T> lies(json: String): T = SupabaseVerbindung.json.decodeFromString(json)
 
-    private fun forderung(id: String, stand: String = "offen", betrag: Int = 0, art: String = "beitrag", einzug: String? = null) =
-        ForderungZeile(id, art, null, "", betrag, "2026-11-01", stand, einzug)
+    private fun forderung(id: String, stand: String = "offen", betrag: Int = 0, art: String = "beitrag") =
+        ForderungZeile(id, art, null, "", betrag, "2026-11-01", stand, null)
 
     private fun einMandat(ibanEnde: String? = "4321") = MeinMandat(
         mandat = Mandat("m1", "TCM-0042", "2024-03-01", "aktiv", null, "Max Muster", null, ibanEnde),
@@ -68,7 +67,7 @@ class KontoLogikTest {
         assertEquals(Statusmarke("Einzug am 02.11.2026", Statusmarke.Ton.GOLD), KontoLogik.statusmarke("angekuendigt", "2026-11-02"))
         assertEquals(Statusmarke("Einzug am 02.11.2026", Statusmarke.Ton.GOLD), KontoLogik.statusmarke("im_einzug", "2026-11-02"))
         assertEquals("Angekündigt", KontoLogik.statusmarke("angekuendigt", null).text)
-        assertEquals(Statusmarke("Rückläufer", Statusmarke.Ton.ROT), KontoLogik.statusmarke("ruecklaeufer", null))
+        assertEquals(Statusmarke("Rückläufer", Statusmarke.Ton.ROT), KontoLogik.statusmarke("ruecklaeufer", "2026-10-12"))
         assertEquals(Statusmarke("Zur Klärung", Statusmarke.Ton.ROT), KontoLogik.statusmarke("zur_klaerung", null))
         assertEquals(Statusmarke("Bezahlt", Statusmarke.Ton.GRAU), KontoLogik.statusmarke("bezahlt", null))
         assertEquals("läuft noch", KontoLogik.statusmarke("laufend", null).text)
@@ -90,15 +89,13 @@ class KontoLogikTest {
     fun arbeitsdienst() {
         val offen = ArbeitsdienstZeile(jahr = 2026, soll = 10.0, ist = 4.0, fehlend = 6.0, betragCent = 6000)
         assertEquals("4 / 10 h", KontoLogik.dienstWert(offen))
-        assertEquals(Arbeitsdienst.arbeitsdienstText(offen.stand).satz, KontoLogik.dienstText(offen))
-        assertTrue(KontoLogik.dienstText(offen).startsWith("Für 2026 fehlen noch 6 Stunden."))
         assertEquals(0.4, KontoLogik.dienstAnteil(offen), 0.0001)
-        assertEquals("4 von 10 Stunden geleistet", KontoLogik.dienstBedienText(offen))
+        assertEquals("4 von 10 Stunden bestätigt", KontoLogik.dienstBedienText(offen))
         val fertig = ArbeitsdienstZeile(jahr = 2026, soll = 10.0, ist = 12.0, fehlend = 0.0)
-        assertEquals("Du hast deinen Arbeitsdienst für 2026 erfüllt.", KontoLogik.dienstText(fertig))
         assertEquals(1.0, KontoLogik.dienstAnteil(fertig), 0.0)
         val ohne = ArbeitsdienstZeile(jahr = 2026, soll = 0.0, ist = 3.0, fehlend = 0.0)
         assertEquals("3 h", KontoLogik.dienstWert(ohne))
+        assertEquals("3 Stunden bestätigt", KontoLogik.dienstBedienText(ohne))
         assertEquals(0.0, KontoLogik.dienstAnteil(ohne), 0.0)
     }
 
@@ -108,7 +105,7 @@ class KontoLogikTest {
         val d = lies<List<ArbeitsdienstZeile>>("""[{"jahr":2026,"soll":"10","ist":4,"fehlend":null}]""")[0]
         assertEquals(ArbeitsdienstZeile(jahr = 2026, soll = 10.0, ist = 4.0, fehlend = null), d)
         assertEquals("4 / 10 h", KontoLogik.dienstWert(d))
-        assertEquals("4 von 10 Stunden geleistet", KontoLogik.dienstBedienText(d))
+        assertEquals("4 von 10 Stunden bestätigt", KontoLogik.dienstBedienText(d))
     }
 
     @Test
@@ -308,17 +305,9 @@ class KontoLogikTest {
     }
 
     @Test
-    fun kopfUndEinzug() {
+    fun initialenUndIban() {
         assertEquals("NB", KontoLogik.initialen("noah", "Brandt"))
         assertEquals("", KontoLogik.initialen("", ""))
-        val offen = listOf(
-            forderung("a", stand = "offen"),
-            forderung("b", stand = "angekuendigt", einzug = "2026-12-18"),
-            forderung("c", stand = "angekuendigt", einzug = "2026-12-20"),
-            forderung("d", stand = "bezahlt", einzug = "2026-12-01"),
-        )
-        assertEquals("18.12.", KontoLogik.naechsterEinzug(offen))
-        assertEquals(null, KontoLogik.naechsterEinzug(offen.take(1)))
         assertEquals("•••• •••• •••• 4321", KontoLogik.ibanMaskiert(einMandat()))
         assertEquals("–", KontoLogik.ibanMaskiert(MeinMandat()))
     }

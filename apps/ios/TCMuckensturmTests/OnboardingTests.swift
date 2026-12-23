@@ -100,8 +100,12 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(OnboardingLogik.aktuell(gewaehlt: nil, zustand: kind).key, .stammdaten)
         XCTAssertEqual(OnboardingLogik.aktuell(gewaehlt: nil, zustand: kind).index, 1)
         XCTAssertEqual(OnboardingLogik.aktuell(gewaehlt: .tennis, zustand: kind).index, 6)
-        XCTAssertEqual(OnboardingLogik.kopfKicker(index: 1, anzahl: kind.schritte.count), "Konto einrichten · Schritt 2 von 8")
-        XCTAssertEqual(Array(OnboardingLogik.fortschritt(kind.schritte, index: 1).prefix(3)), [.erledigt, .jetzt, .offen])
+        let einrichtung = OnboardingLogik.fortschritt(kind.schritte, index: 1)
+        XCTAssertEqual(einrichtung.titel, "Konto einrichten · Schritt 2 von 5")
+        XCTAssertEqual(einrichtung.anteil, 0.4)
+        let freiwillig = OnboardingLogik.fortschritt(kind.schritte, index: 5)
+        XCTAssertEqual(freiwillig.titel, "Freiwillige Angaben · Schritt 1 von 3")
+        XCTAssertEqual(freiwillig.anteil, 1.0 / 3)
         // Alles Pflichtige erledigt: der letzte Schritt vor der Freischaltung.
         let fertig = erledigt(kind, .stammdaten, .rechtliches, .notfallkontakt, .mandat)
         XCTAssertEqual(OnboardingLogik.aktuell(gewaehlt: nil, zustand: fertig).key, .mandat)
@@ -139,9 +143,6 @@ final class OnboardingTests: XCTestCase {
         var ohne = kind
         ohne.merkmale = []
         XCTAssertEqual(OnboardingLogik.freiwillige(ohne).first?.unterzeile, "Freiwillige Angaben")
-        XCTAssertEqual(OnboardingLogik.nochSchritte(1), "Noch ein kurzer Schritt")
-        XCTAssertEqual(OnboardingLogik.nochSchritte(3), "Noch drei kurze Schritte")
-        XCTAssertEqual(OnboardingLogik.nochSchritte(7), "Noch 7 kurze Schritte")
     }
 
     func testNotfallAusDemProfil() {
@@ -224,7 +225,7 @@ final class OnboardingTests: XCTestCase {
         // Ein alter Verweis auf "mandat" (etwa aus einer gemerkten Wahl) faellt auf den ersten Schritt zurueck.
         XCTAssertEqual(OnboardingLogik.aktuell(gewaehlt: .mandat, zustand: fertig).index, 0)
         XCTAssertEqual(OnboardingLogik.ersterErreichbarer(fertig.schritte, freigeschaltet: true), 4)
-        XCTAssertEqual(OnboardingLogik.fortschritt(fertig.schritte, index: 3).count, 7)
+        XCTAssertEqual(OnboardingLogik.fortschritt(fertig.schritte, index: 3).anteil, 1)
     }
 
     func testMailbenachrichtigung() {

@@ -5,6 +5,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -77,9 +79,12 @@ class MitgliederdatenServerTest : ServerTest() {
     }
 
     @Test
-    fun ladefehlerAlsMeldung() = runBlocking {
+    fun fehlendeBerechtigungIstEineEindeutigeAbsage() {
         server.rpc("pfand_hinweise", VERBOTEN)
-        assertEquals(KEIN_RECHT, meldung { daten.hinweise() })
+        val fehler = assertThrows(Meldung::class.java) { runBlocking { daten.hinweise() } }
+        assertEquals(KEIN_RECHT, fehler.text)
+        assertEquals("42501", fehler.code)
+        assertFalse(fehler.ohneAntwort)
     }
 
     @Test

@@ -117,14 +117,28 @@ export function minutesToTime(minutes: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
+// Der Platzplan prüft jeden möglichen Beginn auf jedem Platz. Die Formate
+// bleiben dabei gleich, der Berliner UTC-Versatz hängt vom Zeitpunkt ab.
+const berlinUhrzeit = new Intl.DateTimeFormat("de-DE", {
+  timeZone: "Europe/Berlin",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+const berlinDatumUndZeit = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Berlin",
+  hour12: false,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+
 /** Uhrzeit in Minuten seit Mitternacht, gerechnet in Europe/Berlin. */
 export function localMinutes(date: Date): number {
-  const parts = new Intl.DateTimeFormat("de-DE", {
-    timeZone: "Europe/Berlin",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  }).formatToParts(date);
+  const parts = berlinUhrzeit.formatToParts(date);
 
   const h = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
   const m = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
@@ -144,16 +158,7 @@ export function minutesOf(iso: string): number {
  * die Differenz ist der Versatz.
  */
 function berlinOffsetMinutes(at: Date): number {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Europe/Berlin",
-    hour12: false,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(at);
+  const parts = berlinDatumUndZeit.formatToParts(at);
 
   const teil = (name: string) => Number(parts.find((p) => p.type === name)?.value ?? "0");
   // 24 statt 0 kommt bei Mitternacht vor, je nach Laufzeitumgebung.

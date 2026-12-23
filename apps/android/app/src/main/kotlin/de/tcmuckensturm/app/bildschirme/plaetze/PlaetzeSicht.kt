@@ -20,12 +20,16 @@ enum class PlaetzeSicht(val label: String) {
     SPIELE("Meine & offene Spiele"),
 }
 
+/** Start kann auch nur den nächsten buchbaren Tag anfordern. */
+data class Platzwunsch(val tag: String, val platzId: String? = null, val minute: Int? = null)
+
 /** Wohin ein Sprung in den Tab fuehrt. */
 sealed interface PlaetzeZiel {
     data object Belegung : PlaetzeZiel
 
     /** `offeneZuerst`: wer ueber "Mitspielen" kommt, sucht die offenen Spiele (U75). */
-    data class Spiele(val offeneZuerst: Boolean) : PlaetzeZiel
+    data class Spiele(val offeneZuerst: Boolean, val spiel: String? = null) : PlaetzeZiel
+    data class Plan(val wunsch: Platzwunsch) : PlaetzeZiel
 }
 
 class PlaetzeZustand {
@@ -33,11 +37,20 @@ class PlaetzeZustand {
 
     /** Die offenen Spiele oben (U75). */
     var offeneZuerst by mutableStateOf(false)
+    var spiel by mutableStateOf<String?>(null)
+    var wunsch by mutableStateOf<Platzwunsch?>(null)
 
     fun oeffne(ziel: PlaetzeZiel) {
+        wunsch = null
+        spiel = null
         when (ziel) {
             PlaetzeZiel.Belegung -> sicht = PlaetzeSicht.BELEGUNG
+            is PlaetzeZiel.Plan -> {
+                wunsch = ziel.wunsch
+                sicht = PlaetzeSicht.BELEGUNG
+            }
             is PlaetzeZiel.Spiele -> {
+                spiel = ziel.spiel
                 offeneZuerst = ziel.offeneZuerst
                 sicht = PlaetzeSicht.SPIELE
             }
@@ -46,6 +59,8 @@ class PlaetzeZustand {
 
     /** Per Umschalter: die Spiele wieder in der gewohnten Reihenfolge. */
     fun wechsle(neu: PlaetzeSicht) {
+        wunsch = null
+        spiel = null
         if (neu == PlaetzeSicht.SPIELE) offeneZuerst = false
         sicht = neu
     }

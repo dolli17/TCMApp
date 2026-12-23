@@ -37,15 +37,15 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     await page.waitForURL(/\/verein\/arbeitsdienst$/);
     await expect(segment.getByRole("link", { name: "Arbeitsdienst" })).toHaveAttribute("aria-current", "page");
     const jahr = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date()).slice(0, 4);
-    // Board Arbeitsdienst: Dein Stand (nur mit Soll) → Geleistet → Kommende Einsätze
+    // Vom Stand zuerst zu den nächsten Einsätzen, dann zu den bestätigten Stunden.
     const reihe = await koepfe(page);
     const einsaetze = reihe.findIndex((k) => /^Kommende Einsätze/.test(k));
     expect(einsaetze, reihe.join(" | ")).toBeGreaterThanOrEqual(0);
     const geleistet = reihe.indexOf(`Geleistet ${jahr}`);
     expect(geleistet, reihe.join(" | ")).toBeGreaterThanOrEqual(0);
-    expect(geleistet, reihe.join(" | ")).toBeLessThan(einsaetze);
+    expect(geleistet, reihe.join(" | ")).toBeGreaterThan(einsaetze);
     const stand = reihe.findIndex((k) => /^Dein Stand/.test(k));
-    if (stand >= 0) expect(stand).toBeLessThan(geleistet);
+    if (stand >= 0) expect(stand).toBeLessThan(einsaetze);
 
     // Vergangene Einsätze stehen als Liste darunter, nicht hinter einem Link.
     const vergangen = reihe.indexOf("Vergangene Einsätze");
@@ -214,9 +214,9 @@ test.describe("Verein und Konto im iOS-Stil (TCM-42)", () => {
     await expect(page.getByRole("region", { name: "Abmelden" }).getByRole("button", { name: "Abmelden" })).toBeVisible();
     await expect(main.locator('a[href="/konto/loeschen"]').last()).toBeVisible();
 
-    // Abrechnung: „Offen · N Posten“ oder „Nichts offen“, und der Weg zur Übersicht
+    // Abrechnung: „Gesamt offen · N Posten“ oder „Nichts offen“, und der Weg zur Übersicht
     const abrechnung = page.getByRole("region", { name: "Abrechnung" });
-    await expect(abrechnung).toContainText(/Offen · \d+ Posten|Nichts offen/);
+    await expect(abrechnung).toContainText(/Gesamt offen · \d+ Posten|Nichts offen/);
     await abrechnung.getByRole("link", { name: "Abrechnung ansehen" }).click();
     await page.waitForURL(/\/konto\/abrechnung$/);
     await expect(page.getByRole("heading", { level: 1, name: "Abrechnung" })).toBeVisible();

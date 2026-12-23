@@ -184,6 +184,7 @@ object Veranstaltungen {
         teile += when {
             vorbei -> if (personen == 1) "1 Person war dabei" else "$personen Personen waren dabei"
             eventSchlussVorbei(e, now) -> "Anmeldung geschlossen"
+            frei == 0 && (e.meinStand == "angemeldet" || e.meinStand == "wartend") -> "ausgebucht"
             frei != null -> plaetzeFreiText(frei)
             schluss != null -> "Anmeldung bis ${Zeit.tagMonat(schluss)}"
             else -> "Anmeldung offen"
@@ -320,14 +321,19 @@ object Veranstaltungen {
         }
     }
 
+    fun eventPreisNurBeiZusage(e: MitgliedEvent, begleitpersonen: Int = 0): Boolean =
+        e.meinStand == "wartend" || (e.meinStand != "angemeldet" && e.mitAnmeldung == true &&
+            eventNurWarteliste(e, begleitpersonen))
+
     /**
      * Der Hinweis zur Gebuehr vor dem Anmelden. Die Gebuehr wird nach dem
      * Anmeldeschluss faellig; bis dahin ist Abmelden kostenlos, danach bleibt sie.
      */
-    fun eventGebuehrHinweis(e: MitgliedEvent): String? {
+    fun eventGebuehrHinweis(e: MitgliedEvent, begleitpersonen: Int = 0): String? {
         val fee = e.gebuehrCent?.takeIf { it != 0 } ?: return null
         val begleit = if (e.begleitpersonenErlaubt == true) " – auch für jede Begleitperson" else ""
-        return "${Geld.formatCents(fee)} pro Person$begleit. Die Gebühr wird nach dem Anmeldeschluss am " +
+        val vorbehalt = if (eventPreisNurBeiZusage(e, begleitpersonen)) "Du zahlst nur, wenn du nachrückst. " else ""
+        return "${Geld.formatCents(fee)} pro Person$begleit. ${vorbehalt}Die Gebühr wird nach dem Anmeldeschluss am " +
             "${eventTagKurz(eventSchluss(e))} fällig und per Lastschrift eingezogen. " +
             "Bis dahin kannst du dich kostenlos abmelden, danach bleibt die Gebühr."
     }

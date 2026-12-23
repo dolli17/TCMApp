@@ -59,13 +59,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -89,7 +87,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.tcmuckensturm.app.bildschirme.Entwurf
-import de.tcmuckensturm.app.bildschirme.Erledigt
 import de.tcmuckensturm.app.bildschirme.Erneut
 import de.tcmuckensturm.app.bildschirme.FehlerKarte
 import de.tcmuckensturm.app.bildschirme.FeldStil
@@ -127,7 +124,6 @@ import de.tcmuckensturm.kern.MeinProfil
 import de.tcmuckensturm.kern.Profil
 import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Was die Blaetter schreiben. */
@@ -226,9 +222,6 @@ fun KontoBlattFenster(
     }
 }
 
-/** Nach dem Speichern zeigt der Knopf unten kurz "Gespeichert", dann geht die Seite zu. */
-private val LocalFormErledigt = staticCompositionLocalOf { false }
-
 /** Der Inhalt eines Formulars als Seite (auch fuer die Screenshot-Tests). */
 @Composable
 fun KontoBlattInhalt(
@@ -243,101 +236,89 @@ fun KontoBlattInhalt(
     /** Von der Bankseite zum Formular des Mandats. */
     zuMandat: () -> Unit = {},
 ) {
-    val scope = rememberCoroutineScope()
-    var erledigt by remember { mutableStateOf(false) }
-    val mitHaken: (String) -> Unit = { text ->
-        scope.launch {
-            erledigt = true
-            delay(800)
-            gespeichert(text)
-            erledigt = false
-        }
-    }
     val titel = art.titel()
     val nochmal = Erneut(false, erneut)
-    CompositionLocalProvider(LocalFormErledigt provides erledigt) {
-        when (art) {
-            KontoBlatt.DATEN, KontoBlatt.NOTFALL -> {
-                val p = inhalt?.profil?.wert
-                if (p == null) {
-                    FormSeite(titel, zu = zu) {
-                        FehlerKarte(inhalt?.profil?.fehler ?: "Deine Daten konnten nicht geladen werden.", erneut = nochmal.aktion)
-                    }
-                } else if (art == KontoBlatt.DATEN) {
-                    val vorname = p.vorname
-                    val nachname = p.nachname
-                    Stammdatenformular(
-                        titel = titel,
-                        erklaerung = "Änderungen sind sofort für den Verein sichtbar.",
-                        kopf = { PersonKopf("$vorname $nachname", KontoLogik.initialen(vorname, nachname)) },
-                        reihen = stammdatenReihen,
-                        gesperrt = listOfNotNull(email?.takeIf { it.isNotEmpty() }?.let { "E-Mail" to it }),
-                        werte = p.formWerte,
-                        zu = zu,
-                        speichern = { neu -> aktionen.speichereProfil(neu, p.formWerte) },
-                        gespeichert = mitHaken,
-                    )
-                } else {
-                    Stammdatenformular(
-                        titel = titel,
-                        erklaerung = null,
-                        kopf = { FormEinleitung(Icons.Outlined.Phone, "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert?") },
-                        reihen = notfallReihen,
-                        gesperrt = emptyList(),
-                        werte = p.formWerte,
-                        zu = zu,
-                        speichern = { neu -> aktionen.speichereProfil(neu, p.formWerte) },
-                        gespeichert = mitHaken,
-                    )
+    when (art) {
+        KontoBlatt.DATEN, KontoBlatt.NOTFALL -> {
+            val p = inhalt?.profil?.wert
+            if (p == null) {
+                FormSeite(titel, zu = zu) {
+                    FehlerKarte(inhalt?.profil?.fehler ?: "Deine Daten konnten nicht geladen werden.", erneut = nochmal.aktion)
                 }
+            } else if (art == KontoBlatt.DATEN) {
+                val vorname = p.vorname
+                val nachname = p.nachname
+                Stammdatenformular(
+                    titel = titel,
+                    erklaerung = "Änderungen sind sofort für den Verein sichtbar.",
+                    kopf = { PersonKopf("$vorname $nachname", KontoLogik.initialen(vorname, nachname)) },
+                    reihen = stammdatenReihen,
+                    gesperrt = listOfNotNull(email?.takeIf { it.isNotEmpty() }?.let { "E-Mail" to it }),
+                    werte = p.formWerte,
+                    zu = zu,
+                    speichern = { neu -> aktionen.speichereProfil(neu, p.formWerte) },
+                    gespeichert = gespeichert,
+                )
+            } else {
+                Stammdatenformular(
+                    titel = titel,
+                    erklaerung = null,
+                    kopf = { FormEinleitung(Icons.Outlined.Phone, "Wen sollen wir anrufen, wenn auf der Anlage etwas passiert?") },
+                    reihen = notfallReihen,
+                    gesperrt = emptyList(),
+                    werte = p.formWerte,
+                    zu = zu,
+                    speichern = { neu -> aktionen.speichereProfil(neu, p.formWerte) },
+                    gespeichert = gespeichert,
+                )
             }
-            KontoBlatt.TENNIS -> {
-                val fehler = inhalt?.profil?.fehler
-                if (fehler != null) {
-                    FormSeite(titel, zu = zu) { FehlerKarte(fehler, erneut = nochmal.aktion) }
-                } else {
-                    TennisFormular(inhalt?.profil?.wert, aktionen, zu, mitHaken)
-                }
+        }
+        KontoBlatt.TENNIS -> {
+            val fehler = inhalt?.profil?.fehler
+            if (fehler != null) {
+                FormSeite(titel, zu = zu) { FehlerKarte(fehler, erneut = nochmal.aktion) }
+            } else {
+                TennisFormular(inhalt?.profil?.wert, aktionen, zu, gespeichert)
             }
-            KontoBlatt.EINWILLIGUNGEN -> FormSeite(titel, zu = zu) {
-                val fehler = inhalt?.merkmale?.fehler
+        }
+        KontoBlatt.EINWILLIGUNGEN -> FormSeite(titel, zu = zu) {
+            val fehler = inhalt?.merkmale?.fehler
+            if (fehler != null) {
+                FehlerKarte(fehler, erneut = nochmal.aktion)
+            } else {
+                Einwilligungen(KontoLogik.merkmale(inhalt?.merkmale?.wert.orEmpty()), aktionen, geaendert)
+            }
+        }
+        KontoBlatt.BANK -> {
+            val aktion = inhalt?.takeIf { it.mandat.fehler == null }?.let(KontoLogik::mandatAktion)
+            FormSeite(
+                titel,
+                grosserTitel = true,
+                speichern = zuMandat.takeIf { aktion?.knopf != null },
+                speichernText = aktion?.knopf ?: "",
+                zu = zu,
+            ) {
+                val fehler = inhalt?.mandat?.fehler
                 if (fehler != null) {
                     FehlerKarte(fehler, erneut = nochmal.aktion)
                 } else {
-                    Einwilligungen(KontoLogik.merkmale(inhalt?.merkmale?.wert.orEmpty()), aktionen, geaendert)
+                    Bank(inhalt?.mandat?.wert, aktion?.text)
                 }
             }
-            KontoBlatt.BANK -> {
-                val aktion = inhalt?.takeIf { it.mandat.fehler == null }?.let(KontoLogik::mandatAktion)
-                FormSeite(
-                    titel,
-                    grosserTitel = true,
-                    speichern = zuMandat.takeIf { aktion?.knopf != null },
-                    speichernText = aktion?.knopf ?: "",
-                    zu = zu,
-                ) {
-                    val fehler = inhalt?.mandat?.fehler
-                    if (fehler != null) {
-                        FehlerKarte(fehler, erneut = nochmal.aktion)
-                    } else {
-                        Bank(inhalt?.mandat?.wert, aktion?.text)
-                    }
-                }
-            }
-            KontoBlatt.MANDAT -> {
-                val vorschau = inhalt?.vorschau?.wert
-                val aktion = inhalt?.let(KontoLogik::mandatAktion)
-                val fehler = inhalt?.mandat?.fehler ?: inhalt?.vorschau?.fehler
-                when {
-                    fehler != null -> FormSeite(titel, zu = zu) { FehlerKarte(fehler, erneut = nochmal.aktion) }
-                    inhalt == null -> FormSeite(titel, zu = zu) {}
-                    aktion?.knopf == null || vorschau == null -> FormSeite(titel, zu = zu) { FormMeldung(aktion?.text ?: "") }
-                    else -> MandatFormular(aktion.knopf!!, vorschau, KontoLogik.mandatHinweise(inhalt), aktionen, zu, mitHaken)
-                }
-            }
-            KontoBlatt.PASSWORT -> PasswortAendern(email, aktionen, zu, mitHaken)
-            KontoBlatt.LOESCHEN -> EndeFormular(inhalt?.profil?.wert, aktionen, zu, geaendert)
         }
+        KontoBlatt.MANDAT -> {
+            val vorschau = inhalt?.vorschau?.wert
+            val aktion = inhalt?.let(KontoLogik::mandatAktion)
+            val fehler = inhalt?.mandat?.fehler ?: inhalt?.vorschau?.fehler
+            when {
+                fehler != null -> FormSeite(titel, zu = zu) { FehlerKarte(fehler, erneut = nochmal.aktion) }
+                inhalt == null -> FormSeite(titel, zu = zu) {}
+                aktion?.knopf == null || vorschau == null -> FormSeite(titel, zu = zu) { FormMeldung(aktion?.text ?: "") }
+                else -> MandatFormular(aktion.knopf!!, vorschau, KontoLogik.mandatHinweise(inhalt), aktionen, zu, gespeichert)
+            }
+        }
+        KontoBlatt.PASSWORT -> PasswortAendern(email, aktionen, zu, gespeichert)
+        KontoBlatt.LOESCHEN -> EndeFormular(inhalt?.profil?.wert, aktionen, zu, geaendert)
     }
 }
 
@@ -362,11 +343,10 @@ private fun FormSeite(
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
     val f = TcmTheme.farben
-    val erledigt = LocalFormErledigt.current
     var verwerfen by rememberSaveable { mutableStateOf(false) }
-    val zurueck: () -> Unit = { if (geaendert && !erledigt) verwerfen = true else zu() }
+    val zurueck: () -> Unit = { if (geaendert) verwerfen = true else zu() }
     // Die Zurueck-Geste geht denselben Weg wie der Knopf.
-    BackHandler(enabled = geaendert && !erledigt) { verwerfen = true }
+    BackHandler(enabled = geaendert) { verwerfen = true }
     Column(Modifier.fillMaxSize().background(f.bg).statusBarsPadding().imePadding()) {
         ZurueckKopf(if (grosserTitel) "" else titel, aktion = zurueck)
         Column(
@@ -394,7 +374,6 @@ private fun FormSeite(
                     speichernText,
                     laeuft = laeuft,
                     gesperrt = speichernGesperrt,
-                    erledigt = if (erledigt) Erledigt("Gespeichert") else null,
                     aktion = speichern,
                 )
             }

@@ -22,8 +22,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import de.tcmuckensturm.app.bildschirme.Vereinsbild
+import de.tcmuckensturm.app.bildschirme.veranstaltungsbild
+import de.tcmuckensturm.app.bildschirme.ruhig
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -91,7 +95,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.tcmuckensturm.app.bildschirme.AbschnittKopf
@@ -139,6 +145,7 @@ data class VeranstaltungStand(
 class VeranstaltungModell(private val daten: Vereinsdaten, private val id: String) : ViewModel() {
     var stand by mutableStateOf(VeranstaltungStand())
         private set
+    private var anfrage = 0
 
     init {
         laden(nachladen = false)
@@ -149,12 +156,18 @@ class VeranstaltungModell(private val daten: Vereinsdaten, private val id: Strin
     }
 
     private suspend fun ladenUndWarten(nachladen: Boolean) {
+        // Eine späte Antwort darf keine neuere Zusage oder Abmeldung überschreiben.
+        val nummer = ++anfrage
         if (nachladen) stand = stand.copy(aktualisiert = true)
         stand = try {
-            stand.copy(detail = daten.veranstaltung(id), fehler = null)
+            val neu = daten.veranstaltung(id)
+            if (nummer != anfrage) return
+            val nachgerueckt = stand.detail?.event?.meinStand == "wartend" && neu?.event?.meinStand == "angemeldet"
+            stand.copy(detail = neu, fehler = null, meldung = if (nachgerueckt) null else stand.meldung)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (nummer != anfrage) return
             stand.copy(fehler = Meldung.aus(e).text)
         }
         stand = stand.copy(laedt = false, aktualisiert = false)
@@ -227,6 +240,12 @@ fun VeranstaltungSeite(stand: VeranstaltungStand, jetzt: Instant, aktionen: Vera
     val e = stand.detail?.event
     var blatt by rememberSaveable { mutableStateOf<AnmeldeArt?>(null) }
     var frage by rememberSaveable { mutableStateOf(false) }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (e?.meinStand == "wartend" && e.stand != "abgesagt" && !stand.aktualisiert && !stand.laeuft && blatt == null) {
+            aktionen.nachladen()
+        }
+    }
 
     Column(Modifier.fillMaxSize().background(f.bg).statusBarsPadding()) {
         // Wie im Entwurf: rund zurueck, rechts rund Kalender und Teilen.
@@ -421,14 +440,27 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: Vereinsdaten
     val dabei = VereinLogik.dabei(e)
     val abgesagt = e.stand == "abgesagt"
     Kopf(e, jetzt)
-    Spacer(Modifier.height(22.dp))
+    Spacer(Modifier.height(16.dp))
+    if (!abgesagt) {
+        Vereinsbild(veranstaltungsbild(e), Modifier.clip(RoundedCornerShape(18.dp)), format = 3.2f, licht = !Veranstaltungen.eventVorbei(e, jetzt))
+        Spacer(Modifier.height(16.dp))
+    }
 
-    // Nach dem Anmelden klappt die gelbe Karte auf.
-    AnimatedVisibility(abgesagt || dabei || e.mitAnmeldung != true, enter = expandVertically() + fadeIn(), exit = fadeOut()) {
+    val still = ruhig()
+    AnimatedContent(
+        targetState = d,
+        contentKey = { it.event.stand to it.event.meinStand },
+        transitionSpec = {
+            val nachgerueckt = initialState.event.meinStand == "wartend" && targetState.event.meinStand == "angemeldet"
+            val dauer = if (still) 0 else if (nachgerueckt) 300 else 250
+            (fadeIn(tween(dauer)) togetherWith fadeOut(tween(dauer))).using(null)
+        },
+        label = "Deine Anmeldung",
+    ) { detail ->
         when {
-            abgesagt -> StatusKarte(Icons.Filled.Close, "Diese Veranstaltung ist abgesagt.", art = StatusArt.ROT)
-            dabei -> MeinStand(d)
-            else -> StatusKarte(Icons.Filled.Check, "Ohne Anmeldung – komm einfach vorbei.", art = StatusArt.BLAU)
+            detail.event.stand == "abgesagt" -> StatusKarte(Icons.Filled.Close, "Diese Veranstaltung ist abgesagt.", art = StatusArt.ROT)
+            VereinLogik.dabei(detail.event) -> MeinStand(detail, jetzt)
+            detail.event.mitAnmeldung != true -> StatusKarte(Icons.Filled.Check, "Ohne Anmeldung – komm einfach vorbei.", art = StatusArt.BLAU)
         }
     }
 
@@ -448,7 +480,7 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: Vereinsdaten
         }
     }
 
-    Eckdaten(e, Modifier.padding(top = 14.dp))
+    Eckdaten(e, jetzt, Modifier.padding(top = 14.dp))
 
     val text = e.beschreibung?.trim()
     if (!text.isNullOrEmpty()) {
@@ -459,7 +491,7 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: Vereinsdaten
     if (!abgesagt && !dabei && e.mitAnmeldung == true && !Veranstaltungen.eventAnmeldbar(e, jetzt)) {
         Spacer(Modifier.height(22.dp))
         GrauFlaeche { Text(VereinLogik.nichtsZuTun(e, jetzt), style = Entwurf.body, color = f.ink2) }
-    } else if (!dabei) {
+    } else if (Veranstaltungen.eventAnmeldbar(e, jetzt)) {
         Veranstaltungen.eventGebuehrHinweis(e)?.let {
             Text(it, style = Entwurf.footnote, color = f.ink2, modifier = Modifier.padding(top = 22.dp))
         }
@@ -551,7 +583,7 @@ private fun StatusKarte(symbol: ImageVector, titel: String, zeilen: List<String>
             .background(grund, form)
             .then(if (rand != null) Modifier.border(1.5.dp, rand, form) else Modifier)
             .padding(16.dp)
-            .semantics(mergeDescendants = true) {},
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = if (zeilen.isEmpty()) Alignment.CenterVertically else Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -567,22 +599,19 @@ private fun StatusKarte(symbol: ImageVector, titel: String, zeilen: List<String>
 }
 
 @Composable
-private fun MeinStand(d: VeranstaltungDetail) {
+private fun MeinStand(d: VeranstaltungDetail, jetzt: Instant) {
     val e = d.event
     val wartet = e.meinStand == "wartend"
     val zeilen = buildList {
-        // "Du + 1 Begleitperson · 36,00 € offen"
-        val personen = Veranstaltungen.eventPersonenText(e.meineBegleitpersonen ?: 0)
-        // Die Gebuehr gilt mit der Anmeldung; die Forderung entsteht erst nach dem Anmeldeschluss.
-        val cents = e.meineGebuehrCent?.takeIf { it > 0 }
-        add(
-            when {
-                wartet || cents == null -> personen
-                e.meineForderungStand != null -> "$personen · ${Geld.formatCents(cents)} ${VereinLogik.forderungText(e.meineForderungStand)}"
-                else -> "$personen · ${Geld.formatCents(cents)}"
-            },
-        )
-        if (wartet) add(Veranstaltungen.eventWartelisteText(d.wartePlatz, e.warteliste ?: 0))
+        add(Veranstaltungen.eventPersonenText(e.meineBegleitpersonen ?: 0))
+        if (wartet) {
+            add(
+                if (Veranstaltungen.eventSchlussVorbei(e, jetzt)) "Der Anmeldeschluss ist vorbei. Du bist nicht nachgerückt."
+                else Veranstaltungen.eventWartelisteText(d.wartePlatz, e.warteliste ?: 0),
+            )
+        } else {
+            VereinLogik.meineGebuehr(e)?.let { add(it) }
+        }
         e.meineBemerkung?.trim()?.takeIf { it.isNotEmpty() }?.let { add("Bemerkung: $it") }
     }
     StatusKarte(
@@ -597,7 +626,7 @@ private fun MeinStand(d: VeranstaltungDetail) {
 
 /** Die Eckdaten wie im Entwurf: Symbol, Text und grau der Zusatz, dazwischen eine feine Linie. */
 @Composable
-private fun Eckdaten(e: MitgliedEvent, modifier: Modifier) {
+private fun Eckdaten(e: MitgliedEvent, jetzt: Instant, modifier: Modifier) {
     val context = LocalContext.current
     val abgesagt = e.stand == "abgesagt"
     val (tag, uhr) = VereinLogik.tagUndUhr(e)
@@ -610,7 +639,7 @@ private fun Eckdaten(e: MitgliedEvent, modifier: Modifier) {
         val fee = e.gebuehrCent
         if (fee != null && fee != 0) {
             Trennlinie(38.dp)
-            Eckzeile(Symbol.euro, "${Geld.formatCents(fee)} pro Person", VereinLogik.preisHinweis(e))
+            Eckzeile(Symbol.euro, "${Geld.formatCents(fee)} pro Person", VereinLogik.preisHinweis(e, jetzt))
         }
         val h = e.stunden
         if (e.art == "arbeitseinsatz" && h != null) {
@@ -618,7 +647,7 @@ private fun Eckdaten(e: MitgliedEvent, modifier: Modifier) {
             Eckzeile(
                 Symbol.werkzeug,
                 "${Veranstaltungen.stundenText(h)} Stunden Arbeitsdienst",
-                "Werden nach dem Termin für alle Anwesenden gutgeschrieben.",
+                "Werden gutgeschrieben, sobald der Vorstand deine Teilnahme bestätigt.",
             )
         }
         if (e.mitAnmeldung == true) {
@@ -626,7 +655,7 @@ private fun Eckdaten(e: MitgliedEvent, modifier: Modifier) {
             Eckzeile(
                 Symbol.sanduhr,
                 "Anmeldeschluss ${VereinLogik.tagLang(Veranstaltungen.eventSchluss(e))}",
-                if ((e.gebuehrCent ?: 0) != 0) "Wer sich danach abmeldet, zahlt trotzdem." else null,
+                if (!abgesagt && (e.gebuehrCent ?: 0) != 0 && e.meinStand == "angemeldet") "Wer sich danach abmeldet, zahlt trotzdem." else null,
             )
             if (!abgesagt) {
                 Trennlinie(38.dp)
@@ -728,10 +757,11 @@ fun AnmeldeBlattInhalt(
     }
     // Mit Aenderungen schliesst Wischen das Blatt nicht; erst die Rueckfrage.
     LaunchedEffect(geaendert, laeuft, erledigt) { gesperrt(geaendert || laeuft || erledigt != null) }
+    val still = ruhig()
     LaunchedEffect(erledigt) {
         val r = ergebnis
         if (erledigt != null && r != null) {
-            delay(800)
+            if (!still) delay(250)
             fertig(r)
             schliessen()
         }
@@ -868,7 +898,7 @@ fun AnmeldeBlattInhalt(
                             color = f.ink,
                         )
                     }
-                    Veranstaltungen.eventGebuehrHinweis(e)?.let { Text(it, style = Entwurf.footnote, color = f.ink2) }
+                    Veranstaltungen.eventGebuehrHinweis(e, begleitung)?.let { Text(it, style = Entwurf.footnote, color = f.ink2) }
                 }
             } else if (arbeitsdienst && h != null && h > 0) {
                 Row(
@@ -910,7 +940,7 @@ fun AnmeldeBlattInhalt(
                         ergebnis = r
                         erledigt = when {
                             aendern -> Erledigt("Gespeichert")
-                            r.warteliste -> Erledigt("Auf der Warteliste", ErledigtStil.GRAU)
+                            r.warteliste -> Erledigt("Auf der Warteliste", ErledigtStil.WARTELISTE)
                             else -> Erledigt("Angemeldet", ErledigtStil.GELB)
                         }
                     } else {

@@ -51,7 +51,8 @@ enum PlaetzeZiel: Hashable, Sendable {
     /// Der Belegungsplan
     case belegung
     /// Meine & offene Spiele; offeneZuerst wie ?zeige=offen in der Expo-App
-    case spiele(offeneZuerst: Bool)
+    case spiele(offeneZuerst: Bool, spiel: String? = nil)
+    case plan(Platzwunsch)
 }
 
 private struct ZuPlaetzeSchluessel: EnvironmentKey {

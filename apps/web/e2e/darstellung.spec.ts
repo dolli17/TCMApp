@@ -155,14 +155,46 @@ test.describe("Layout", () => {
     });
 
     test("die Plätze zeigen am Telefon denselben Belegungsplan", async ({ page }) => {
-      // Eine Darstellung für alle Breiten (docs/design/stitch): das Raster mit
-      // acht schmalen Spalten, keine zweite Ansicht "Freie Zeiten".
+      // Das Raster ist auch auf dem Telefon die Startansicht. Die Liste ist optional.
       await anmelden(page);
       await page.goto(`/plan?tag=${morgen()}`);
 
       await expect(page.locator(".plan-raster .raster")).toBeVisible();
       await expect(page.locator(".raster .spalten-kopf")).toHaveCount(8);
-      await expect(page.getByRole("radio", { name: "Freie Zeiten" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Nur freie Zeiten" })).toHaveAttribute("aria-pressed", "false");
+    });
+
+    test("Der Tageswechsel verwirft die Auswahl ohne Warnung über einen belegten Platz", async ({ page }) => {
+      await anmelden(page);
+      await page.goto(`/plan?tag=${tagIn(2)}`);
+      await freieStunde(page, "Platz 8", "12:00").click();
+      const leiste = page.getByRole("region", { name: "Auswahl" });
+      await expect(leiste).toContainText("Platz 8 · 12:00");
+      // Morgen hat Platz 8 um 12 Uhr die feste fremde Buchung.
+      await page.locator(`.datums-kacheln a[href="/plan?tag=${morgen()}"]`).click();
+      await expect(page.locator(".datums-kacheln [aria-current=date]")).toHaveAttribute("href", `/plan?tag=${morgen()}`);
+      await expect(leiste).toHaveCount(0);
+      await expect(page.getByText("Diese Zeit ist nicht mehr verfügbar.", { exact: false })).toHaveCount(0);
+    });
+
+    test("die Buchungsleiste lässt die gewählte freie Zeit sichtbar", async ({ page }) => {
+      await anmelden(page);
+      await page.goto(`/plan?tag=${morgen()}`);
+      await page.getByRole("button", { name: "Nur freie Zeiten" }).click();
+      const wahl = page.getByRole("button", { name: "Platz 1 um 11:30 wählen" });
+      // Die Zeit liegt unmittelbar über der unteren Navigation.
+      await wahl.evaluate((el) => {
+        el.scrollIntoView({ block: "end", behavior: "instant" });
+        window.scrollBy({ top: 94, behavior: "instant" });
+      });
+      await wahl.click();
+      const leiste = page.getByRole("region", { name: "Auswahl" });
+      await expect(leiste).toContainText("Platz 1 · 11:30");
+      await expect(leiste.getByRole("button", { name: /buchen$/ })).toBeFocused();
+      await expect.poll(() => wahl.evaluate((el) => {
+        const oben = document.querySelector(".buchen-leiste")!.getBoundingClientRect().top;
+        return el.getBoundingClientRect().bottom <= oben;
+      })).toBe(true);
     });
 
     test("eine halbe Stunde ist am Telefon mindestens 44 Pixel hoch", async ({ page }) => {
@@ -347,6 +379,27 @@ test.describe("Layout", () => {
       await page.keyboard.press("Escape");
       await expect(fenster).toHaveCount(0);
       await expect(frei).toHaveAttribute("aria-pressed", "false");
+    });
+
+    test("Nur freie Zeiten öffnet genau die gewählte halbe Stunde", async ({ page }) => {
+      await anmelden(page);
+      await page.goto(`/plan?tag=${morgen()}`);
+      const filter = page.getByRole("button", { name: "Nur freie Zeiten" });
+      await filter.click();
+      const liste = page.getByRole("region", { name: "Freie Zeiten", exact: true });
+      await expect(liste.getByRole("button", { name: "Platz 8 um 12:00 wählen" })).toHaveCount(0);
+      const zeit = liste.getByRole("button", { name: "Platz 1 um 11:30 wählen" });
+      const blatt = await waehleUndBuche(page, zeit);
+      await expect(blatt.locator(".fenster-kopf")).toContainText("Platz 1");
+      await expect(blatt.locator(".fenster-kopf h2")).toContainText("11:30");
+
+      await zeit.click();
+      await expect(zeit).toHaveAttribute("aria-pressed", "false");
+      await expect(blatt).toHaveCount(0);
+      await zeit.click();
+      await expect(blatt).toBeVisible();
+      await filter.click();
+      await expect(blatt).toHaveCount(0);
     });
 
     test("„Jetzt frei“ öffnet das Blatt für genau diesen Platz (U68)", async ({ page }) => {
@@ -775,11 +828,14 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       expect(monat!.x).toBeGreaterThan(zweite!.x + zweite!.width);
       expect(zuletzt!.x).toBe(monat!.x);
       expect(zuletzt!.y).toBeGreaterThan(monat!.y);
-      // Dein Monat als blaue Fläche
-      await expect(page.locator(".getraenke-monat .gruppe")).toHaveCSS("background-color", "rgb(20, 102, 168)");
+      // Nur die Aktion im Korb trägt die kräftige Vereinsfarbe.
+      const monatKarte = page.locator(".monat-karte");
+      await expect(monatKarte).toBeVisible();
+      await expect(monatKarte).toHaveCSS("background-color", "rgb(232, 241, 248)");
+      await expect(page.locator(".korb-karte .knopf.haupt")).toBeVisible();
     });
 
-    test("Veranstaltungen: Deine Anmeldungen rechts, Arbeitsdienst mit Stand und Geleistet nebeneinander", async ({ page }) => {
+    test("Veranstaltungen: Deine Anmeldungen rechts, Arbeitsdienst mit kommenden Einsätzen vor dem Verlauf", async ({ page }) => {
       await anmelden(page);
       await page.goto("/verein/veranstaltungen");
       const seite = page.getByRole("complementary", { name: "Deine Anmeldungen" });
@@ -791,16 +847,14 @@ test.describe("Start und Plätze im iOS-Stil (TCM-40)", () => {
       expect(rechts!.x).toBeGreaterThan(liste!.x + liste!.width);
 
       await page.goto("/verein/arbeitsdienst");
-      // Board Arbeitsdienst: Stand und Geleistet oben nebeneinander, die
-      // Einsätze darunter über die volle Breite.
       const geleistet = await page.locator(".ad-geleistet").boundingBox();
       const einsaetze = await page.locator("section.ad-abschnitt", { has: page.locator("#h-kommend") }).boundingBox();
-      expect(geleistet!.y).toBeLessThan(einsaetze!.y);
-      expect(einsaetze!.width).toBeGreaterThan(geleistet!.width * 1.5);
+      expect(geleistet!.y).toBeGreaterThan(einsaetze!.y + einsaetze!.height);
       if (await page.locator(".ad-stand").count()) {
         const stand = await page.locator(".ad-stand").boundingBox();
-        expect(Math.abs(stand!.y - geleistet!.y)).toBeLessThan(4);
-        expect(geleistet!.x).toBeGreaterThan(stand!.x + stand!.width);
+        const motiv = await page.locator(".ad-oben .vereinsbild").boundingBox();
+        expect(motiv!.x).toBeGreaterThan(stand!.x + stand!.width);
+        expect(stand!.y + stand!.height).toBeLessThan(einsaetze!.y);
       }
     });
 

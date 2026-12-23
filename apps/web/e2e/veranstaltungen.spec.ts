@@ -244,7 +244,7 @@ test.describe("Veranstaltungen verwalten", () => {
 test.describe("Veranstaltungen für Mitglieder", () => {
   test.skip(!NUTZER.admin || !NUTZER.mitglied || !PASSWORT, "Testkonten fehlen in .env.local");
 
-  test("Start: wer auf der Warteliste steht, sieht „Warteliste“, nicht „Angemeldet“", async ({ page }) => {
+  test("Start: wer auf der Warteliste steht, sieht die Zusage erst nach dem Nachrücken", async ({ page }) => {
     const titel = testName("Warteliste");
     const admin = await alsKonto(NUTZER.admin);
     // In drei Stunden: so steht es sicher unter „Demnächst im Verein“.
@@ -252,25 +252,51 @@ test.describe("Veranstaltungen für Mitglieder", () => {
     const { data: id, error } = await admin.rpc("veranstaltung_speichern", speicherArgumente({
       titel, beginn, ende: new Date(beginn.getTime() + 2 * 3_600_000),
       anmeldeschluss: new Date(beginn.getTime() - 3_600_000),
-      plaetze: 1, begleitpersonen: false, gebuehrCent: null,
+      plaetze: 1, begleitpersonen: false, gebuehrCent: 1250,
     }));
     expect(error).toBeNull();
 
     try {
       // Der Vorstand vergibt den einen Platz an Clara, Anna landet auf der Warteliste.
-      const { error: ersterFehler } = await admin.rpc("anmeldung_anlegen", {
+      const { data: ersteAnmeldung, error: ersterFehler } = await admin.rpc("anmeldung_anlegen", {
         p_veranstaltung: id!, p_person: PERSON_ID.clara,
       });
       expect(ersterFehler).toBeNull();
-      const mitglied = await alsKonto(NUTZER.mitglied);
-      const { data: zweiter } = await mitglied.rpc("veranstaltung_anmelden", { p_veranstaltung: id!, p_begleitpersonen: 0 });
-      expect(zweiter).toBe("wartend");
-
       await anmelden(page, NUTZER.mitglied);
+      await page.goto(`/verein/veranstaltungen/${id}`);
+      const eckdaten = page.getByRole("region", { name: "Eckdaten" });
+      await expect(eckdaten).not.toContainText("zahlt trotzdem");
+      await expect(page.locator(".gebuehr-hinweis")).toContainText("nur, wenn du nachrückst");
+      await page.getByRole("button", { name: "Auf die Warteliste" }).click();
+      await expect(page.locator(".event-mein.wartet")).toBeVisible();
       await page.goto("/");
       const kachel = page.locator(".event-kachel", { hasText: titel });
       await expect(kachel.locator(".dabei-marke")).toHaveText("Warteliste");
       await expect(kachel.locator(".dabei-marke")).toHaveClass(/\bgelb\b/);
+      await page.goto(`/verein/veranstaltungen/${id}`);
+      await expect(page.locator(".event-mein.wartet")).toContainText("Platz 1 von 1 auf der Warteliste");
+      await expect(page.locator(".event-mein .betrag")).toHaveCount(0);
+      await expect(eckdaten).toContainText("nur, wenn du nachrückst");
+      await expect(page.locator(".veranstaltung-mitglied .vereinsbild img")).toBeVisible();
+
+      // Beim Aufwecken ist das Netz noch weg. Der bisherige Stand bleibt sichtbar.
+      const pfad = `**/verein/veranstaltungen/${id}**`;
+      await page.route(pfad, (route) => route.abort("internetdisconnected"));
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await expect(page.locator(".event-mein.wartet")).toContainText("Die Warteliste ließ sich nicht aktualisieren");
+      await page.unroute(pfad);
+
+      // Inzwischen wird Claras Platz frei. Beim Zurückkehren zur Detailseite
+      // sollen sowohl der neue Stand als auch der Preis ohne Neuladen stimmen.
+      const { error: abmeldung } = await admin.rpc("anmeldung_abmelden", { p_anmeldung: ersteAnmeldung! });
+      expect(abmeldung).toBeNull();
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      const zusage = page.locator(".event-mein.angemeldet");
+      await expect(zusage).toContainText("Du bist angemeldet");
+      await expect(zusage).not.toContainText("Die Warteliste ließ sich nicht aktualisieren");
+      await expect(zusage.locator(".betrag")).toContainText("12,50");
+      await expect(eckdaten).not.toContainText("nur, wenn du nachrückst");
+      await expect(eckdaten).toContainText("zahlt trotzdem");
     } finally {
       await admin.rpc("veranstaltung_absagen", { p_id: id! });
     }

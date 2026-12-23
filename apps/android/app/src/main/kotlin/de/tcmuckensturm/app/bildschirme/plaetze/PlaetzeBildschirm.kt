@@ -41,6 +41,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,7 +56,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -72,6 +79,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
@@ -97,6 +105,7 @@ import de.tcmuckensturm.app.ui.tokens.Abstand
 import de.tcmuckensturm.kern.Zeit
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun PlaetzeBildschirm() {
@@ -154,7 +163,24 @@ fun PlaetzeInhalt(
     val belegung = zustand.sicht == PlaetzeSicht.BELEGUNG || spiele == null
 
     // Erstes Laden und jeder Tageswechsel; der Kanal plan-<datum> wird je Tag neu aufgebaut.
-    LaunchedEffect(m.datum) { m.laden(still = m.geladenFuer == m.datum) }
+    LaunchedEffect(m.datum) {
+        val wunsch = zustand.wunsch
+        if (wunsch != null && wunsch.tag != m.datum) {
+            m.waehleTag(wunsch.tag)
+            return@LaunchedEffect
+        }
+        if (wunsch != null) m.auswahl = null
+        m.laden(still = m.geladenFuer == m.datum)
+        if (wunsch == null) return@LaunchedEffect
+        // Bei einem Ladefehler auf „Noch einmal“ oder eine neue Wahl warten.
+        if (m.ladeFehler != null) {
+            snapshotFlow { m.ladeFehler == null || zustand.wunsch != wunsch }.first { it }
+        }
+        if (zustand.wunsch == wunsch && wunsch.tag == m.datum && m.geladenFuer == m.datum) {
+            zustand.wunsch = null
+            if (m.auswahl == null && m.fenster == null) m.wunschOeffnen(wunsch)
+        }
+    }
     if (m.live) {
         LaunchedEffect(m.datum) { m.beobachte(m.datum) }
         ImVordergrund {
@@ -208,9 +234,12 @@ fun PlaetzeInhalt(
     var rasterOben by remember { mutableIntStateOf(-1) }
     var gerolltFuer by rememberSaveable { mutableStateOf<String?>(null) }
     val dichte = LocalDensity.current
-    LaunchedEffect(m.geladenFuer, rasterOben, belegung) {
+    LaunchedEffect(belegung, zustand.spiel, m.nurFrei) {
+        if (!belegung || m.nurFrei) rollen.scrollTo(0)
+    }
+    LaunchedEffect(m.geladenFuer, rasterOben, belegung, m.nurFrei) {
         val tag = m.geladenFuer ?: return@LaunchedEffect
-        if (!belegung || rasterOben < 0 || gerolltFuer == tag) return@LaunchedEffect
+        if (!belegung || m.nurFrei || rasterOben < 0 || gerolltFuer == tag) return@LaunchedEffect
         gerolltFuer = tag
         val jetzt = m.uhr()
         if (tag != Zeit.berlinDay(jetzt)) return@LaunchedEffect
@@ -233,7 +262,7 @@ fun PlaetzeInhalt(
                     .verticalScroll(rollen)
                     .statusBarsPadding()
                     .padding(horizontal = Entwurf.rand)
-                    .padding(bottom = Abstand.abschnitt * 2 + if (belegung && m.auswahl != null) 90.dp else 0.dp),
+                    .padding(bottom = Abstand.abschnitt * 2 + if (belegung && m.auswahl != null) platzFuerBuchungsleiste else 0.dp),
                 verticalArrangement = Arrangement.spacedBy(Abstand.m),
             ) {
                 // Wie im Entwurf: gross "Plätze" mit Unterzeile und Glocke, die Reiter als Kapseln, in der Belegung die Tage.
@@ -249,7 +278,7 @@ fun PlaetzeInhalt(
                             beschriftung = "Ansicht",
                         ) { zustand.wechsle(it) }
                     }
-                    if (belegung && !keinMitglied) Tagesleiste(m)
+                    if (belegung && !keinMitglied) Tagesleiste(m, zustand)
                 }
                 if (keinMitglied) {
                     nurMitglieder(NurMitglieder.BUCHEN)
@@ -260,8 +289,12 @@ fun PlaetzeInhalt(
                         SpieleAbschnitte(
                             spiele,
                             offeneZuerst = zustand.offeneZuerst,
+                            spiel = zustand.spiel,
                             zuBelegung = { zustand.wechsle(PlaetzeSicht.BELEGUNG) },
-                        ) { b -> karte.oeffneBuchung(b.belegungId, b.beginn) }
+                        ) { b ->
+                            if (zustand.spiel == b.belegungId) zustand.spiel = null
+                            karte.oeffneBuchung(b.belegungId, b.beginn)
+                        }
                     }
                 }
             }
@@ -295,6 +328,8 @@ fun PlaetzeInhalt(
     karte.fenster?.let { Buchungsblatt(karte, it) }
 }
 
+private val platzFuerBuchungsleiste = 90.dp
+
 /** Die Sicht Belegung: Datumsleiste, Kontingent, Legende und Raster mit stehendem Kopf. */
 @Composable
 private fun Belegung(m: PlaetzeModell, rollen: ScrollState, rasterOben: (Int) -> Unit) {
@@ -305,8 +340,16 @@ private fun Belegung(m: PlaetzeModell, rollen: ScrollState, rasterOben: (Int) ->
         Box(Modifier.fillMaxWidth().padding(top = 40.dp), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = f.muted)
         }
-    } else if (m.geladenFuer != null) {
+    } else if (m.geladenFuer == m.datum) {
         PlaetzeLogik.kontingentText(m.kontingent)?.let { Text(it, style = Entwurf.subheadline, color = f.ink2) }
+        ZeitenKnopf("Nur freie Zeiten", m.nurFrei) {
+            m.auswahl = null
+            m.nurFrei = !m.nurFrei
+        }
+        if (m.nurFrei) {
+            FreieZeiten(m)
+            return
+        }
         RasterLegende()
         Box(
             Modifier.onGloballyPositioned {
@@ -321,11 +364,60 @@ private fun Belegung(m: PlaetzeModell, rollen: ScrollState, rasterOben: (Int) ->
     }
 }
 
+@Composable
+private fun ZeitenKnopf(text: String, aktiv: Boolean, modifier: Modifier = Modifier, label: String = text, aktion: () -> Unit) {
+    val f = TcmTheme.farben
+    Text(
+        text,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(if (aktiv) f.blue else f.surf)
+            .border(1.dp, if (aktiv) f.blue else f.line2, CircleShape)
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = aktion)
+            .clearAndSetSemantics { contentDescription = label; selected = aktiv }
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
+        style = Entwurf.subheadline,
+        color = if (aktiv) f.onBrand else f.blueInk,
+    )
+}
+
+@Composable
+private fun FreieZeiten(m: PlaetzeModell) {
+    val jetzt = rememberJetzt(m)
+    // Wenn die Leiste über der Liste erscheint, bleibt die gewählte Zeit darüber sichtbar.
+    val wahl = remember { BringIntoViewRequester() }
+    var hoehe by remember { mutableIntStateOf(0) }
+    val abstand = with(LocalDensity.current) { platzFuerBuchungsleiste.toPx() }
+    LaunchedEffect(m.auswahl, hoehe, abstand) {
+        if (m.auswahl != null && hoehe > 0) wahl.bringIntoView(Rect(0f, 0f, 1f, hoehe + abstand))
+    }
+    val zeiten = remember(m.datum, m.belegung, m.plaetze, m.einstellungen, m.dauer, m.kontingent, jetzt) { m.freieZeiten(jetzt) }
+    if (zeiten.isEmpty() && !m.kontingentAus) {
+        Text("An diesem Tag ist keine Zeit mehr frei.", style = Entwurf.subheadline, color = TcmTheme.farben.ink2)
+    }
+    for ((minute, plaetze) in zeiten) {
+        val von = Zeit.minutesToTime(minute)
+        Text("$von – ${Zeit.minutesToTime(minute + m.dauer)}", style = Entwurf.headline, color = TcmTheme.farben.ink)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (p in plaetze) {
+                val name = m.platz(p.courtId)?.name ?: "Platz"
+                val aktiv = m.auswahl?.let { it.platzId == p.courtId && it.minute == minute } == true
+                val sichtbar = if (aktiv) Modifier.bringIntoViewRequester(wahl).onSizeChanged { hoehe = it.height } else Modifier
+                ZeitenKnopf(name, aktiv, sichtbar, "$name um $von wählen") {
+                    m.auswahl = if (aktiv) null else Auswahl(p.courtId, minute, p.until)
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().heightIn(min = 1.dp).background(TcmTheme.farben.line))
+    }
+}
+
 // ---- Datumsleiste -------------------------------------------------------------------------
 
 /** Die buchbaren Tage als Kreise - nur so viele, wie lead_days erlaubt. Der gewaehlte Tag ist blau. */
 @Composable
-private fun Tagesleiste(m: PlaetzeModell) {
+private fun Tagesleiste(m: PlaetzeModell, zustand: PlaetzeZustand) {
     val liste = rememberLazyListState()
     // Der gewaehlte Tag rutscht in die Mitte, wenn er sich aendert.
     LaunchedEffect(m.datum) {
@@ -340,7 +432,10 @@ private fun Tagesleiste(m: PlaetzeModell) {
             .semantics { contentDescription = "Tag wählen" },
     ) {
         items(m.tage) { t ->
-            TagKachel(t, heute = m.heute, aktiv = t == m.datum) { m.waehleTag(t) }
+            TagKachel(t, heute = m.heute, aktiv = t == m.datum) {
+                zustand.wunsch = null
+                m.waehleTag(t)
+            }
         }
     }
 }
@@ -386,7 +481,7 @@ private fun BuchenLeiste(platz: AktiverPlatz, auswahl: Auswahl, dauer: Int, tag:
                 .clip(CircleShape)
                 .background(f.blue)
                 .clickable(role = Role.Button, onClick = aktion)
-                .semantics { contentDescription = "${platz.name ?: ""} um ${Zeit.minutesToTime(auswahl.minute)} Uhr buchen" }
+                .clearAndSetSemantics { contentDescription = "${platz.name ?: ""} um ${Zeit.minutesToTime(auswahl.minute)} Uhr buchen" }
                 .padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center,
         ) {

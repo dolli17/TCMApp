@@ -18,7 +18,8 @@ import SwiftUI
 
 private struct GetraenkeInhalt: Sendable {
     let karte: [Getraenk]
-    let buchungen: [EigenesGetraenk]
+    /// nil bis zur erneuten Abfrage einer unbestätigten Entnahme.
+    var buchungen: [EigenesGetraenk]?
 }
 
 /// Was unter "Zuletzt" kurz hervorgehoben ist (U16).
@@ -44,6 +45,7 @@ struct GetraenkeAnsicht: View {
     @State private var fehler: String?
     @State private var laedt = true
     @State private var aktualisiert = false
+    @State private var anfrage = 0
     @State private var laeuft = false
     @State private var meldung: ToastMeldung?
     /// Nach dem Eintragen: acht Sekunden "Rückgängig" fuer genau diese Buchungen.
@@ -51,11 +53,12 @@ struct GetraenkeAnsicht: View {
     @State private var markiert: Hervorhebung?
     @State private var jetzt = Date()
     @State private var getippt = 0
+    @State private var fehlgeschlagen: Set<String> = []
+    @Environment(\.accessibilityReduceMotion) private var ruhig
 
     private var daten: Vereinsdaten { Vereinsdaten(sitzung.rpc) }
 
     var body: some View {
-        let buchungen = inhalt?.buchungen ?? []
         let summe = zustand.korbSumme
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -71,16 +74,19 @@ struct GetraenkeAnsicht: View {
                 if laedt && inhalt == nil {
                     ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
                 } else if let inhalt {
-                    NavigationLink {
-                        ZuletztSeite(
-                            buchungen: buchungen, stornoHinweis: VereinLogik.stornoHinweis(inhalt.karte), jetzt: jetzt,
-                            laeuft: laeuft, markiert: markiert
-                        ) { id in Task { await zuruecknehmen(id) } }
-                    } label: {
-                        Monatszeile(buchungen: buchungen, jetzt: jetzt)
+                    if let buchungen = inhalt.buchungen {
+                        NavigationLink {
+                            ZuletztSeite(
+                                buchungen: buchungen, stornoHinweis: VereinLogik.stornoHinweis(inhalt.karte), jetzt: jetzt,
+                                laeuft: laeuft, markiert: markiert
+                            ) { id in Task { await zuruecknehmen(id) } }
+                        } label: {
+                            Monatszeile(buchungen: buchungen, jetzt: jetzt)
+                        }
+                        .disabled(laeuft)
+                        .buttonStyle(.plain)
+                        .padding(.bottom, 20)
                     }
-                    .buttonStyle(.plain)
-                    .padding(.bottom, 20)
                     let gruppen = Self.abschnitte(inhalt.karte)
                     ForEach(Array(gruppen.enumerated()), id: \.element.titel) { i, g in
                         // Wie im Entwurf: graue Leiste mit dem Titel, rechts der Hinweis.
@@ -119,16 +125,17 @@ struct GetraenkeAnsicht: View {
                         .id(r.id)
                 }
                 if summe.stueck > 0 {
-                    Korbleiste(stueck: summe.stueck, betrag: summe.betrag, laeuft: laeuft) { Task { await eintragen() } }
+                    Korbleiste(stueck: summe.stueck, sorten: summe.sorten, betrag: summe.betrag, laeuft: laeuft) { Task { await eintragen() } }
                 }
             }
             .padding(.horizontal, Tokens.Abstand.m)
             .padding(.bottom, 8)
-            .animation(.snappy, value: meldung)
-            .animation(.snappy, value: rueckgaengig)
-            .animation(.snappy, value: summe.stueck > 0)
+            .animation(ruhig ? nil : .easeOut(duration: 0.22), value: meldung)
+            .animation(ruhig ? nil : .easeOut(duration: 0.22), value: rueckgaengig)
+            .animation(ruhig ? nil : .easeOut(duration: 0.22), value: summe.stueck > 0)
         }
         .sensoryFeedback(.impact(weight: .light), trigger: getippt)
+        .sensoryFeedback(.success, trigger: rueckgaengig) { _, neu in neu != nil }
         .sensoryFeedback(trigger: meldung) { _, neu in
             guard let neu else { return nil }
             return neu.ok ? .success : .error
@@ -196,6 +203,9 @@ struct GetraenkeAnsicht: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.system(size: 18, weight: .semibold)).foregroundStyle(Farbe.ink)
                 Text(VereinLogik.artikelZeile(a)).font(.subheadline).foregroundStyle(Farbe.ink2)
+                if fehlgeschlagen.contains(a.id) {
+                    Text("Nicht eingetragen").font(.footnote.weight(.semibold)).foregroundStyle(Farbe.redInk)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             // Wie im Entwurf: Minus, Zahl, Plus in einer umrandeten Kapsel; gewaehlt mit blauem Rand.
@@ -206,7 +216,8 @@ struct GetraenkeAnsicht: View {
                 Text("\(menge)")
                     .font(.system(size: 17, weight: .bold))
                     .monospacedDigit()
-                    .rollendeZahl(menge)
+                    .contentTransition(ruhig ? .identity : .numericText())
+                    .animation(ruhig ? nil : .easeOut(duration: 0.14), value: menge)
                     .foregroundStyle(menge > 0 ? Farbe.blueInk : Farbe.muted)
                     .frame(minWidth: 20)
                     .accessibilityLabel(menge > 0 ? "\(menge) gewählt, noch nicht eingetragen" : "keins gewählt")
@@ -218,7 +229,7 @@ struct GetraenkeAnsicht: View {
             .overlay(Capsule().strokeBorder(menge > 0 ? Farbe.blue : Farbe.line2, lineWidth: menge > 0 ? 2 : 1))
         }
         .padding(.vertical, 12)
-        .animation(.snappy(duration: 0.2), value: menge > 0)
+        .animation(ruhig ? nil : .easeOut(duration: 0.14), value: menge > 0)
     }
 
     private func mengenKnopf(_ symbol: String, _ label: String, aus: Bool, farbe: Color, aktion: @escaping () -> Void) -> some View {
@@ -241,38 +252,52 @@ struct GetraenkeAnsicht: View {
         guard !laeuft else { return }
         meldung = nil
         if um > 0 { getippt += 1 }
+        fehlgeschlagen.remove(id)
         zustand.korb = Getraenke.changeBasket(zustand.korb, itemId: id, delta: um)
     }
 
     private func eintragen() async {
         let vorher = Set((inhalt?.buchungen ?? []).map(\.id))
         let gewaehlt = Getraenke.basketSummary(zustand.karte, zustand.korb).lines
+        guard !laeuft, !gewaehlt.isEmpty else { return }
         laeuft = true
         var ergebnisse: [EintragErgebnis] = []
         var neue: [String] = []
+        var unklar = ""
         // Nacheinander, nicht parallel: die Meldung folgt der Reihenfolge der
         // Karte, und die Datenbank sieht keine gleichzeitigen Buchungen.
         for a in gewaehlt {
             let menge = zustand.korb[a.id] ?? 0
-            let (r, id) = await daten.bucheGetraenk(a.id, menge: menge)
+            let name = a.name ?? "Getränk"
+            if !unklar.isEmpty {
+                ergebnisse.append(EintragErgebnis(id: a.id, name: name, quantity: menge, ok: false, message: "Nicht gesendet"))
+                continue
+            }
+            guard let (r, id) = await daten.bucheGetraenk(a.id, menge: menge) else {
+                unklar = "Eintrag für \(menge)× \(name) nicht bestätigt. Prüfe deine Entnahmen im laufenden Monat."
+                continue
+            }
             if let id { neue.append(id) }
-            ergebnisse.append(EintragErgebnis(id: a.id, name: a.name ?? "", quantity: menge, ok: r.ok, message: r.ok ? nil : r.meldung))
+            ergebnisse.append(EintragErgebnis(id: a.id, name: name, quantity: menge, ok: r.ok, message: r.ok ? nil : r.meldung))
         }
         laeuft = false
         let bericht = Getraenke.drinkBatchReport(ergebnisse)
-        rueckgaengig = nil
-        meldung = ToastMeldung(ok: bericht.ok, text: bericht.text)
-        if ergebnisse.contains(where: \.ok) { markiert = .neu(vorher: vorher) }
-        // Was geklappt hat, verlaesst den Korb; was nicht, bleibt zum erneuten Versuch.
+        if !neue.isEmpty || !unklar.isEmpty { markiert = .neu(vorher: vorher) }
+        // Nur abgelehnte und noch nicht gesendete Positionen bleiben im Korb.
         zustand.korb = Getraenke.basketAfterBatch(ergebnisse)
-        await laden(.still)
-        // Alles eingetragen: statt der Meldung die Leiste mit "Rückgängig" fuer genau die
-        // Buchungen, die die Datenbank eben angelegt hat - nicht fuer alles, was beim
-        // Nachladen neu ist (etwa vom zweiten Geraet).
-        if bericht.ok, neue.count == ergebnisse.count, !neue.isEmpty {
+        fehlgeschlagen = Set(zustand.korb.keys)
+        if !unklar.isEmpty { inhalt?.buchungen = nil }
+        // „Rückgängig“ gilt nur für die bestätigten IDs dieser Bestellung.
+        if unklar.isEmpty, bericht.ok, neue.count == ergebnisse.count, !neue.isEmpty {
             meldung = nil
             rueckgaengig = Rueckgaengig(text: bericht.text, ids: neue)
+        } else {
+            rueckgaengig = nil
+            let text = ergebnisse.isEmpty ? unklar : "\(unklar) \(bericht.text)".trimmingCharacters(in: .whitespaces)
+            meldung = ToastMeldung(ok: unklar.isEmpty && bericht.ok, text: text)
         }
+        // Nach dem Nachladen kann bereits eine neue Rückmeldung sichtbar sein.
+        await laden(.still)
     }
 
     /// "Rückgängig": nimmt die eben eingetragenen Buchungen zurueck, eine nach der anderen.
@@ -305,17 +330,20 @@ struct GetraenkeAnsicht: View {
     private enum Art { case erstes, nachladen, still }
 
     private func laden(_ art: Art) async {
+        anfrage += 1
+        let nummer = anfrage
         if art == .nachladen { aktualisiert = true }
         let d = daten
         async let karte = d.getraenkekarte()
         async let buchungen = d.eigeneGetraenke()
         do {
             let neu = try await GetraenkeInhalt(karte: karte, buchungen: buchungen)
+            guard nummer == anfrage else { return }
             inhalt = neu
             zustand.karte = neu.karte
             fehler = nil
         } catch {
-            // Still nachgeladen bleibt der alte Stand stehen; der Fehler steht oben.
+            guard nummer == anfrage else { return }
             fehler = Meldung.aus(error).text
         }
         #if DEBUG
@@ -332,7 +360,7 @@ struct GetraenkeAnsicht: View {
 
 // MARK: - Der laufende Monat
 
-/// Wie im Entwurf: blaue Karte "Dein Monat", rechts gross die Summe; fuehrt zur Monatsseite.
+/// Der laufende Monat ist eine Zusammenfassung. Die Hauptaktion bleibt unten am Korb.
 private struct Monatszeile: View {
     let buchungen: [EigenesGetraenk]
     let jetzt: Date
@@ -351,19 +379,17 @@ private struct Monatszeile: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(summe)
-                .font(.system(size: 30, weight: .heavy))
-                .tracking(-0.6)
+                .font(.title2.bold())
+                .foregroundStyle(Farbe.blueInk)
                 .monospacedDigit()
-                .rollendeZahl(summe)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            Image(systemName: "chevron.right").font(.system(size: 15, weight: .bold)).opacity(0.85)
+            Image(systemName: "chevron.right").font(.subheadline.bold()).foregroundStyle(Farbe.blueInk)
         }
-        .foregroundStyle(Farbe.onBrand)
+        .foregroundStyle(Farbe.ink)
         .padding(.horizontal, 18)
-        .padding(.vertical, 18)
-        .background(Farbe.blue, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .shadow(color: Farbe.blue.opacity(0.25), radius: 10, y: 6)
+        .padding(.vertical, 12)
+        .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
         .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Summe diesen Monat: \(summe), \(VereinLogik.entnahmenText(aktive))")
@@ -471,27 +497,21 @@ private struct ZuletztSeite: View {
 /// Unten ueber dem Inhalt: was im Korb liegt und "Eintragen". Mit grosser Schrift zweizeilig.
 private struct Korbleiste: View {
     let stueck: Int
+    let sorten: Int
     let betrag: Int
     let laeuft: Bool
     let aktion: () -> Void
 
     var body: some View {
-        // Die eine Hauptaktion des Screens als blaue Leiste: Anzahl, "Jetzt eintragen", Summe, Pfeil.
         Button(action: aktion) {
-            HStack(spacing: 12) {
-                Text("\(stueck)")
-                    .font(.headline)
-                    .monospacedDigit()
-                    .rollendeZahl(stueck)
-                    .frame(minWidth: 32, minHeight: 32)
-                    .background(Farbe.onBrand.opacity(0.2), in: Circle())
-                Text(laeuft ? "Wird eingetragen …" : "Jetzt eintragen")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(Geld.formatCents(betrag))
-                    .font(.headline)
-                    .monospacedDigit()
-                    .rollendeZahl(betrag)
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(laeuft ? "Wird eingetragen …" : "Jetzt eintragen").font(.headline)
+                    Text(VereinLogik.korbMenge(stueck: stueck, sorten: sorten))
+                        .font(.footnote.weight(.medium)).monospacedDigit()
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(Geld.formatCents(betrag)).font(.headline).monospacedDigit().fixedSize()
                 if laeuft {
                     ProgressView().tint(Farbe.onBrand).frame(width: 40, height: 40)
                 } else {
@@ -504,7 +524,7 @@ private struct Korbleiste: View {
                 }
             }
             .foregroundStyle(Farbe.onBrand)
-            .padding(.leading, 12)
+            .padding(.leading, 20)
             .padding(.trailing, 8)
             .padding(.vertical, 8)
             .frame(minHeight: 60)
@@ -514,7 +534,7 @@ private struct Korbleiste: View {
         }
         .buttonStyle(.plain)
         .disabled(laeuft)
-        .accessibilityLabel("\(VereinLogik.korbZeile(stueck: stueck, betrag: betrag)), noch nicht eingetragen. Eintragen")
+        .accessibilityLabel("\(VereinLogik.korbZeile(stueck: stueck, sorten: sorten, betrag: betrag)), noch nicht eingetragen. Eintragen")
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }

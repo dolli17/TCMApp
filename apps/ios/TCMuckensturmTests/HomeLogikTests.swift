@@ -70,8 +70,22 @@ final class HomeLogikTests: XCTestCase {
         // 14:00 Berlin: Platz 2 frei bis Schluss, Platz 1 bis 16:00 (Belegung 16-17 Uhr)
         XCTAssertEqual(karten.map(\.name), ["Platz 2", "Platz 1"])
         XCTAssertEqual(karten.map(\.bis), ["21:00", "16:00"])
+        XCTAssertEqual(karten.first?.minute, 14 * 60)
+        let spaeter = HomeLogik.naechsteZeit(
+            FreiDaten(heute: d.heute, plaetze: [plaetze[0]], belegung: belegung, einstellungen: einstellungen, dauer: 60),
+            jetzt: Zeit.datum("2026-09-28T14:05:00Z")!
+        )
+        XCTAssertEqual(spaeter?.platzId, "c1")
+        XCTAssertEqual(spaeter?.minute, 17 * 60)
         XCTAssertEqual(HomeLogik.freiZaehler(karten.count), "2 Plätze")
         XCTAssertEqual(HomeLogik.freiZaehler(1), "1 Platz")
+    }
+
+    func testNachDemSpiel() throws {
+        let liste = [try buchung(players: nil)]
+        XCTAssertFalse(HomeLogik.nachSpiel(liste, jetzt: jetzt))
+        XCTAssertTrue(HomeLogik.nachSpiel(liste, jetzt: Zeit.datum("2026-09-28T16:05:00Z")!))
+        XCTAssertFalse(HomeLogik.nachSpiel(liste, jetzt: Zeit.datum("2026-09-28T17:30:00Z")!))
     }
 
     func testGlockeUndNachrichten() throws {
@@ -84,9 +98,6 @@ final class HomeLogikTests: XCTestCase {
         [{"id":"n1","art":"buchung_storniert","gruppe":"buchung","titel":"Storniert","text":"Platz 1 um 17 Uhr","angelegt_am":"2026-09-28T11:55:00Z","gelesen_am":null}]
         """.utf8))
         XCTAssertEqual(HomeLogik.nachrichtLabel(liste[0], neu: true, jetzt: jetzt), "Neu: Storniert. Platz 1 um 17 Uhr. vor 5 Min.")
-        XCTAssertTrue(HomeLogik.zeigeAlleGelesen(liste, alleGesehen: false))
-        XCTAssertFalse(HomeLogik.zeigeAlleGelesen(liste, alleGesehen: true))
-        XCTAssertFalse(HomeLogik.zeigeAlleGelesen(nil, alleGesehen: false))
     }
 
     func testInitialenUndJsZahl() {

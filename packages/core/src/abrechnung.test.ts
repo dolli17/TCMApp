@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  abrechnungKurz, eigeneMandatZeile, MANDAT_FEHLT, mandatZeile, forderungZeileLesen, istOffeneForderung, mandatVorschauLesen,
+  abrechnungsAnteile, abrechnungKurz, eigeneMandatZeile, MANDAT_FEHLT, mandatZeile, forderungZeileLesen, istOffeneForderung, mandatVorschauLesen,
   meinBeitragLesen, meineForderungenLesen, meineLastschriftenLesen, meinMandatLesen, ruecklastschriftText,
 } from "./abrechnung";
 import { FORDERUNGSSTAND } from "./forderungen";
@@ -102,6 +102,52 @@ describe("abrechnungKurz", () => {
     const liste = meineForderungenLesen(beispiel("meine_forderungen-bernd"));
     expect(abrechnungKurz({ fehler: false, forderungen: liste, getraenkeLaufendCents: 0 }))
       .toEqual({ art: "stand", posten: 2, summeCents: 2850, zurueck: 0 });
+  });
+});
+
+describe("abrechnungsAnteile", () => {
+  it("Einzug am selben Tag, Rückläufer mit altem Termin und laufende Getränke", () => {
+    expect(abrechnungsAnteile([
+      { stand: "ruecklaeufer", betrag_cent: 1350, einzugstag: "2026-10-12" },
+      { stand: "im_einzug", betrag_cent: 8000, einzugstag: "2026-12-18" },
+      { stand: "bezahlt", betrag_cent: 600, einzugstag: "2026-10-05" },
+      { stand: "angekuendigt", betrag_cent: 10000, einzugstag: "2026-12-18" },
+    ], 650)).toEqual([
+      { titel: "Einzug am 18.12.2026", cent: 18000 },
+      { titel: "Zurückgebucht", cent: 1350 },
+      { titel: "Getränke · läuft noch", cent: 650 },
+    ]);
+  });
+
+  it("Zwei Termine über den Jahreswechsel und ein offener Betrag ohne Termin", () => {
+    expect(abrechnungsAnteile([
+      { stand: "offen", betrag_cent: 500, einzugstag: null },
+      { stand: "angekuendigt", betrag_cent: 600, einzugstag: "2027-01-05" },
+      { stand: "angekuendigt", betrag_cent: 700, einzugstag: "2026-12-28" },
+    ], 0)).toEqual([
+      { titel: "Einzug am 28.12.2026", cent: 700 },
+      { titel: "Einzug am 05.01.2027", cent: 600 },
+      { titel: "Ohne Einzugstermin", cent: 500 },
+    ]);
+  });
+
+  it("Rückläufer und Beträge zur Klärung gehören zusammen, überholte Termine entfallen", () => {
+    expect(abrechnungsAnteile([
+      { stand: "zur_klaerung", betrag_cent: 900, einzugstag: "2026-10-20" },
+      { stand: "ruecklaeufer", betrag_cent: 200, einzugstag: null },
+      { stand: "offen", betrag_cent: 800, einzugstag: "2026-10-20" },
+      { stand: "im_einzug", betrag_cent: 400, einzugstag: null },
+    ], 0)).toEqual([
+      { titel: "Zurückgebucht", cent: 1100 },
+      { titel: "Ohne Einzugstermin", cent: 1200 },
+    ]);
+  });
+
+  it("Ohne offenen Betrag bleibt die Aufstellung leer", () => {
+    expect(abrechnungsAnteile([
+      { stand: "storniert", betrag_cent: 300, einzugstag: null },
+      { stand: "erlassen", betrag_cent: 500, einzugstag: null },
+    ], 0)).toEqual([]);
   });
 });
 

@@ -3,6 +3,7 @@ import {
   MANDATSSTAND,
   MANDAT_FEHLT,
   beschriftung,
+  datumDe,
   laufendeEinzuegeText,
   mandatAktion,
   mandatVorschauLesen,
@@ -10,7 +11,6 @@ import {
   translateDbError,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
-import { datumDe } from "@/lib/konto";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { KontoUnterseite } from "@/components/KontoUnterseite";
 import { MandatBlatt } from "@/components/MandatBlatt";

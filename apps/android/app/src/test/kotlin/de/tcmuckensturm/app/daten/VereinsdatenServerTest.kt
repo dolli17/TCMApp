@@ -1,5 +1,7 @@
 package de.tcmuckensturm.app.daten
 
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -7,7 +9,12 @@ import org.junit.Test
 
 /** Getraenke, Arbeitsdienst und Veranstaltungen gegen nachgebaute Antworten. */
 class VereinsdatenServerTest : ServerTest() {
-    private val daten by lazy { Vereinsdaten(client) }
+    private val daten by lazy {
+        // Auch ohne gespeichertes Konto braucht der SDK-Start den Robolectric-Hauptfaden.
+        val auth = client.auth
+        warteBis("Sitzung geladen") { auth.sessionStatus.value !is SessionStatus.Initializing }
+        Vereinsdaten(client)
+    }
 
     private val sommerfest =
         """{"id":"e1","art":"fest","stand":"veroeffentlicht","titel":"Sommerfest","beginn":"2026-07-04T16:00:00+00:00",
@@ -43,8 +50,12 @@ class VereinsdatenServerTest : ServerTest() {
 
         server.rpc("entnahme_stornieren", Antwort.dbFehler("Die Entnahme lässt sich nicht mehr zurücknehmen."))
         assertEquals(Vereinsdaten.Ergebnis(false, "Die Entnahme lässt sich nicht mehr zurücknehmen."), daten.storniereGetraenk("g7"))
-        server.ohneNetz = true
-        assertEquals(Vereinsdaten.Ergebnis(false, KEINE_VERBINDUNG), daten.bucheGetraenk("d1", 1))
+        server.rpc("entnahme_buchen", Antwort.dbFehler("Artikel nicht verfügbar.", code = "P0002", status = 500))
+        assertEquals(Vereinsdaten.Ergebnis(false, "Artikel nicht verfügbar."), daten.bucheGetraenk("d1", 1))
+        server.rpc("entnahme_buchen", Antwort(504, """{"message":"The upstream server is timing out"}"""))
+        assertNull(daten.bucheGetraenk("d1", 1))
+        server.rpc("entnahme_buchen", Antwort(200, ""))
+        assertNull("Die Bestätigung enthält keine Entnahme-ID", daten.bucheGetraenk("d1", 1))
     }
 
     /** meine_arbeitsstunden mit dem Jahr; Stunden kommen als numeric, also auch als Text. */

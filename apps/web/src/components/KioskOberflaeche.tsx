@@ -5,9 +5,10 @@ import Image from "next/image";
 import logo from "@tcm/ui/logo.png";
 import logoWeiss from "@tcm/ui/logo-weiss.png";
 import {
-  basketAfterBatch, basketSummary, changeBasket, drinkBatchReport, formatCents, MAX_DRINK_QUANTITY,
-  type DrinkBasket, type DrinkBatchResult, type GetraenkekartenZeile,
+  basketSummary, changeBasket, formatCents, MAX_DRINK_QUANTITY,
+  type DrinkBasket, type GetraenkekartenZeile,
 } from "@tcm/core";
+import { korbEintragen } from "@/lib/verein";
 import { kioskBuchen } from "@/app/kiosk/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
@@ -78,6 +79,8 @@ export function KioskOberflaeche({
   const [suche, setSuche] = useState("");
   const [gewaehlt, setGewaehlt] = useState<Mitglied | null>(null);
   const [korb, setKorb] = useState<DrinkBasket>({});
+  // Beim mobilen Zwischenschritt „Person ändern“ bleibt die bisherige Zuordnung erhalten.
+  const [zuordnung, setZuordnung] = useState<{ id: string; gewechselt: boolean } | null>(null);
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [zuletzt, setZuletzt] = useState<string[]>([]);
   // Eigener Zustand statt useTransition: die Transition bliebe bis nach der
@@ -156,7 +159,10 @@ export function KioskOberflaeche({
     .map((id) => mitglieder.find((m) => m.id === id))
     .filter((m): m is Mitglied => Boolean(m));
 
-  const { lines: positionen, totalCents: summe } = basketSummary(artikel, korb);
+  const { lines: positionen, count: anzahl, totalCents: summe } = basketSummary(artikel, korb);
+  const uebernommen = anzahl > 0 && gewaehlt && zuordnung?.gewechselt;
+  const hinweis = `Auswahl übernommen · ${anzahl}\u00a0Artikel · ${formatCents(summe)}`;
+  const uebernahme = uebernommen && <small className="uebernommen" aria-hidden="true">{hinweis}</small>;
 
   function bestaetigungAus() {
     if (bestaetigung.current) clearTimeout(bestaetigung.current);
@@ -167,6 +173,7 @@ export function KioskOberflaeche({
     bestaetigungAus();
     setKasseOffen(false);
     setGewaehlt(null);
+    setZuordnung(null);
     setKorb({});
     setSuche("");
     setMeldung(null);
@@ -178,6 +185,9 @@ export function KioskOberflaeche({
     if (laeuft) return;
     bestaetigungAus();
     setKasseOffen(false);
+    if (anzahl > 0 && zuordnung?.id !== m.id) {
+      setZuordnung({ id: m.id, gewechselt: zuordnung !== null });
+    }
     setGewaehlt(m);
     setMeldung(null);
   }
@@ -187,6 +197,7 @@ export function KioskOberflaeche({
     bestaetigungAus();
     setMeldung(null);
     setKasseOffen(false);
+    if (anzahl === 0) setZuordnung(gewaehlt && { id: gewaehlt.id, gewechselt: false });
     setKorb((k) => changeBasket(k, id, um));
   }
 
@@ -215,22 +226,11 @@ export function KioskOberflaeche({
     const fuer = gewaehlt;
     setLaeuft(true);
     void (async () => {
-      const ergebnisse: (DrinkBatchResult & { id: string })[] = [];
-      try {
-        for (const a of positionen) {
-          const menge = korb[a.id] ?? 0;
-          const r = await kioskBuchen(fuer.id, a.id, menge);
-          ergebnisse.push({ id: a.id, name: a.name, quantity: menge, ok: r.ok, message: r.meldung });
-        }
-      } catch {
-        // Netz weg o. ae.: was nicht mehr drankam, gilt als nicht eingetragen.
-        for (const a of positionen.slice(ergebnisse.length)) {
-          ergebnisse.push({ id: a.id, name: a.name, quantity: korb[a.id] ?? 0, ok: false, message: "Keine Verbindung" });
-        }
-      } finally {
-        setLaeuft(false);
-      }
-      const bericht = drinkBatchReport(ergebnisse);
+      const { bericht, rest } = await korbEintragen(
+        positionen, korb, (id, menge) => kioskBuchen(fuer.id, id, menge),
+        "Bitte vor dem erneuten Eintragen im Mitgliedskonto prüfen.",
+      );
+      setLaeuft(false);
       merkeZuletzt(fuer.id);
       setZuletzt(leseZuletzt());
       if (bericht.ok) {
@@ -238,6 +238,7 @@ export function KioskOberflaeche({
         // Naechste in den Korb des Vorgaengers (B8).
         setKasseOffen(false);
         setKorb({});
+        setZuordnung(null);
         setGewaehlt(null);
         setSuche("");
         setMeldung({ ok: true, text: `${bericht.text} Für ${fuer.vorname} ${fuer.nachname}.` });
@@ -246,7 +247,7 @@ export function KioskOberflaeche({
       } else {
         // Was nicht geklappt hat, bleibt fuer einen neuen Versuch gewaehlt.
         setMeldung(bericht);
-        setKorb(basketAfterBatch(ergebnisse));
+        setKorb(rest);
       }
     })();
   }
@@ -267,6 +268,9 @@ export function KioskOberflaeche({
         </button>
       </header>
 
+      <span className="sr-only" role="status">
+        {uebernommen && `Für ${gewaehlt.vorname} ${gewaehlt.nachname}. ${hinweis}`}
+      </span>
       <div className="kiosk-spalten">
         <section className="kiosk-wer" aria-labelledby="k1">
           <h2 id="k1"><span className="schritt">1</span>Wer nimmt etwas?</h2>
@@ -342,7 +346,7 @@ export function KioskOberflaeche({
         <section ref={getraenkeBereich} tabIndex={-1} className="kiosk-was" aria-labelledby="k2">
           {gewaehlt && (
             <button type="button" className="kiosk-knopf kiosk-mobil person-wechseln" disabled={laeuft} onClick={() => setGewaehlt(null)}>
-              <strong>{gewaehlt.vorname} {gewaehlt.nachname}</strong>{" "}
+              <strong>{gewaehlt.vorname} {gewaehlt.nachname}{uebernahme}</strong>{" "}
               <span>Person ändern</span>
             </button>
           )}
@@ -405,7 +409,7 @@ export function KioskOberflaeche({
                             <path d={MINUS} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
                           </svg>
                         </button>
-                        <output className="zahl" aria-hidden="true">{menge}</output>
+                        <output key={menge} className="zahl" aria-hidden="true">{menge}</output>
                         <svg className="plus" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                           <path d={PLUS} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
                         </svg>
@@ -441,8 +445,9 @@ export function KioskOberflaeche({
           ) : (
             <>
               <div className="fuer">für</div>
-              <div className={gewaehlt ? "wer" : "wer unbesetzt"}>{gewaehlt ? `${gewaehlt.vorname} ${gewaehlt.nachname}` : "Noch niemand gewählt"}</div>
+              <div key={gewaehlt?.id} className={gewaehlt ? "wer" : "wer unbesetzt"}>{gewaehlt ? `${gewaehlt.vorname} ${gewaehlt.nachname}` : "Noch niemand gewählt"}</div>
 
+              {uebernahme}
               {positionen.length === 0 ? (
                 <p className="leer-klein">Getränke antippen – jedes Tippen zählt eins dazu.</p>
               ) : (
@@ -459,7 +464,7 @@ export function KioskOberflaeche({
                 Getränke ändern
               </button>
               <div className="zusammen">
-                <span>Zusammen</span>
+                <span>{anzahl ? `${anzahl} Artikel` : "Zusammen"}</span>
                 <b className="tnum">{formatCents(summe)}</b>
               </div>
 

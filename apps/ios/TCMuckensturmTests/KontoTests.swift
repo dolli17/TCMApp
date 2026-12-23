@@ -208,7 +208,7 @@ final class KontoTests: XCTestCase {
         [{"id":"1","art":"beitrag","bezeichnung":"Beitrag","zeitraum":"2026","betrag_cent":12000,"faellig_ab":"2026-11-02",
           "einzugstag":"2026-12-18","stand":"angekuendigt","person":"Max","person_id":"p1"},
          {"id":"2","art":"getraenke","bezeichnung":"Getränke September 2026","betrag_cent":850,"faellig_ab":"2026-10-01",
-          "stand":"ruecklaeufer","person":"Max","person_id":"p1"},
+          "stand":"ruecklaeufer","einzugstag":"2026-10-12","person":"Max","person_id":"p1"},
          {"id":"3","art":"gastgebuehr","bezeichnung":"Gastgebühr","betrag_cent":500,"faellig_ab":"2026-10-01","stand":"eingezogen",
           "person":"Max","person_id":"p1"},
          {"id":"4","art":"neu","bezeichnung":"","betrag_cent":100,"faellig_ab":"2026-10-01","stand":"offen","person":"Max","person_id":"p1"}]
@@ -220,9 +220,8 @@ final class KontoTests: XCTestCase {
         XCTAssertEqual(KontoLogik.zurueck(offen), 1)
         XCTAssertEqual(KontoLogik.forderungTitel(f[0]), "Beitrag 2026")
         XCTAssertEqual(KontoLogik.forderungTitel(f[1]), "Getränke September 2026")
-        XCTAssertEqual(KontoLogik.naechsterEinzug(f), "18.12.")
         XCTAssertEqual(KontoLogik.statusmarke(stand: "angekuendigt", einzugstag: "2026-11-02"), Statusmarke(text: "Einzug am 02.11.2026", ton: .gold))
-        XCTAssertEqual(KontoLogik.statusmarke(stand: "ruecklaeufer", einzugstag: nil).ton, .rot)
+        XCTAssertEqual(KontoLogik.statusmarke(stand: f[1].stand, einzugstag: f[1].einzugstag), Statusmarke(text: "Rückläufer", ton: .rot))
         XCTAssertEqual(KontoLogik.statusmarke(stand: "laufend", einzugstag: nil).text, "läuft noch")
         XCTAssertNil(KontoLogik.zurueckText(0))
         XCTAssertNotNil(KontoLogik.zurueckText(1))
@@ -232,7 +231,6 @@ final class KontoTests: XCTestCase {
     func testArbeitsdienst() {
         let offen = Arbeitsdienst(jahr: 2026, soll: 10, ist: 4, fehlend: 6)
         XCTAssertEqual(KontoLogik.dienstWert(offen), "4 / 10 h")
-        XCTAssertEqual(KontoLogik.dienstText(offen), Arbeitsstunden.arbeitsdienstText(offen.stand).satz)
         XCTAssertEqual(KontoLogik.dienstAnteil(offen), 0.4, accuracy: 0.0001)
         let fertig = Arbeitsdienst(jahr: 2026, soll: 10, ist: 12, fehlend: 0)
         XCTAssertEqual(KontoLogik.dienstAnteil(fertig), 1)

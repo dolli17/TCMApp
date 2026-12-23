@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition, type CSSProperties, type RefObject, type UIEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  berlinTime, blockingLabel, canStartAt, courtStatusAt, freeCourtsNow, freeGaps, localMinutes, minutesOf,
+  berlinTime, blockingLabel, canStartAt, courtStatusAt, freeGaps, localMinutes, minutesOf,
   minutesToTime, namenVerborgen, NAMEN_VERBORGEN_TEXT, nextSlotMinute, occupancyKind, timeToMinutes, type BookingTypeRow, type Database, type PartnerFilter,
   type TimelineKind,
 } from "@tcm/core";
@@ -13,7 +13,7 @@ import {
 } from "@/app/plan/aktionen";
 import { BuchungsFenster, type SerieKurz } from "@/components/BuchungsFenster";
 import { gebuchtAus, type Gebucht } from "@/components/GebuchtAnsicht";
-import { naechsteLuecke } from "@/lib/freiePlaetze";
+import { buchungsWunsch } from "@/lib/freiePlaetze";
 import { Toast, type Meldung } from "@/components/Toast";
 
 type Belegungssorte = Database["public"]["Enums"]["belegungssorte"];
@@ -154,14 +154,21 @@ export function Belegungsplan(props: Props) {
   const [laeuft, starte] = useTransition();
   // Die gewaehlte freie Zeit (iOS-Stil, TCM-40): erst waehlen, dann unten in
   // der Buchen-Leiste buchen - wie PlaetzeBildschirm.swift.
-  const [auswahl, setAuswahl] = useState<{ courtId: string; minute: number } | null>(null);
+  const [wahl, setAuswahl] = useState<{ tag: string; courtId: string; minute: number } | null>(null);
+  const auswahl = wahl?.tag === props.datum ? wahl : null;
+  const [nurFrei, setNurFrei] = useState(false);
   const buchenKnopf = useRef<HTMLButtonElement>(null);
   // Nach einer erfolgreichen Aktion: Fokus auf den Block statt auf body.
   const fokusNachAktion = useRef(false);
   /** Nach dem Buchen: die Bestätigung im Blatt (iOS: GebuchtAnsicht). */
   const [gebucht, setGebucht] = useState<Gebucht | null>(null);
   const rasterRef = useRef<HTMLDivElement>(null);
-  useEffect(() => setAuswahl(null), [props.datum]);
+  useEffect(() => {
+    setAuswahl(null);
+    setFenster(null);
+    setFensterFehler(null);
+    setGebucht(null);
+  }, [props.datum]);
 
   // Der Kopf mit den Nummern steht ausserhalb des waagerechten Scrollers,
   // damit er beim senkrechten Scrollen stehen bleiben kann (sticky). Beim
@@ -214,26 +221,17 @@ export function Belegungsplan(props: Props) {
    * Kann auf diesem Platz um genau diese Minute eine Buchung beginnen? Die
    * Regel steht in @tcm/core und gilt in der App und auf der Startseite gleich.
    */
-  function startMoeglich(courtId: string, minute: number): boolean {
+  function startMoeglich(courtId: string, minute: number, dauer = props.dauerMinuten): boolean {
     return canStartAt({
       day: props.datum,
       courtId,
       minute,
-      durationMinutes: props.dauerMinuten,
+      durationMinutes: dauer,
       closingMinutes: schlussMin,
       occupied: props.belegungen,
       leadDays: props.vorlaufTage,
       now: jetzt,
     });
-  }
-
-  /** Die :00- und :30-Startzeiten, die in diesem Anzeigeblock noch frei sind. */
-  function startzeitenIn(courtId: string, stunde: number): number[] {
-    const out: number[] = [];
-    for (let m = stunde; m < stunde + props.anzeigeMinuten; m += props.rasterMinuten) {
-      if (startMoeglich(courtId, m)) out.push(m);
-    }
-    return out;
   }
 
   const blockVon = (minute: number) =>
@@ -289,6 +287,8 @@ export function Belegungsplan(props: Props) {
       const e = await buchen(fd);
       if (e.ok) {
         setFensterFehler(null);
+        setAuswahl(null);
+        setNurFrei(false);
         setGebucht(bestaetigung);
       } else {
         setFensterFehler(e.meldung);
@@ -301,7 +301,6 @@ export function Belegungsplan(props: Props) {
     const g = gebucht;
     setGebucht(null);
     setFenster(null);
-    setAuswahl(null);
     if (g) {
       setMarkiert({ courtId: g.courtId, startsAt: g.startsAt });
       fokusNachAktion.current = true;
@@ -407,29 +406,46 @@ export function Belegungsplan(props: Props) {
     setFenster({ modus: "buchen", courtId, stunde: blockVon(minute), start: minute });
   }
 
+  function auswahlAufheben() {
+    setAuswahl(null);
+    if (fenster?.modus === "buchen" && !gebucht) {
+      setFenster(null);
+      setFensterFehler(null);
+    }
+  }
+
   /**
    * Eine freie Zeit waehlen; der Fokus springt auf "Buchen" in der Leiste.
    * Ein zweiter Klick auf dieselbe Zeit hebt die Wahl wieder auf.
    */
   function waehle(courtId: string, minute: number) {
+    if (laeuft || gebucht) return;
     if (gewaehlt(courtId, minute)) {
-      setAuswahl(null);
+      auswahlAufheben();
       return;
     }
-    setAuswahl({ courtId, minute });
+    setAuswahl({ tag: props.datum, courtId, minute });
     // Board Plätze: am Rechner steht das Blatt rechts neben dem Plan und
     // öffnet sich mit der Wahl; die Leiste unten gibt es nur am Telefon.
     if (window.matchMedia("(min-width: 1024px)").matches) {
       oeffneBuchen(courtId, minute);
       return;
     }
-    requestAnimationFrame(() => buchenKnopf.current?.focus());
+    requestAnimationFrame(() => {
+      if (nurFrei) {
+        rasterRef.current?.closest(".plan-raster")?.querySelector(".zeit-liste [aria-pressed=true]")
+          ?.scrollIntoView({ block: "nearest", behavior: "instant" });
+      }
+      buchenKnopf.current?.focus({ preventScroll: true });
+    });
   }
 
   /** Die Wahl verwerfen; der Fokus geht zurueck auf die gewaehlte Zeit im Raster. */
   function verwerfen() {
     setAuswahl(null);
-    rasterRef.current?.querySelector<HTMLElement>(".frei-slot.gewaehlt")?.focus();
+    rasterRef.current?.closest(".plan-raster")?.querySelector<HTMLElement>(
+      nurFrei ? ".zeit-liste [aria-pressed=true]" : ".frei-slot.gewaehlt",
+    )?.focus();
   }
 
   const gewaehlt = (courtId: string, minute: number) =>
@@ -468,20 +484,16 @@ export function Belegungsplan(props: Props) {
     return b.bucher_name ?? "belegt";
   }
 
-  /**
-   * Kurzform im Raster: „Du“, der Nachname,
-   * „Becker · 1 gesucht“, der Titel einer Serie oder die Art der Sperrung.
-   */
+  /** Kurzform im Raster. Bei offenen Spielen steht die Zahl neben dem Personensymbol. */
   function kurz(b: Belegung): string {
     if (b.serie_id) return b.titel ?? b.art_name;
     if (b.sorte === "sperrung") return blockingLabel(b).kategorie;
     // Wie occupancyKind (#203): wer eingetragen ist, sieht sein Spiel als „Du“.
-    const name = b.ist_eigene || b.bin_dabei
+    return b.ist_eigene || b.bin_dabei
       ? "Du"
       : namenVerborgen(b)
         ? NAMEN_VERBORGEN_TEXT
         : (b.bucher_name?.trim().split(/\s+/).at(-1) ?? "belegt");
-    return b.sucht_mitspieler && b.frei > 0 ? `${name} · ${b.frei} gesucht` : name;
   }
 
   /** Gehoert diese Belegung zur letzten erfolgreichen Aktion? */
@@ -501,7 +513,7 @@ export function Belegungsplan(props: Props) {
   useEffect(() => {
     if (!markiert) return;
     const el = [...document.querySelectorAll<HTMLElement>(".markiert")].find((e) => e.offsetParent !== null);
-    el?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    el?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
     // Nach einer Aktion steht der Fokus auf dem betroffenen Block, sobald er
     // da ist - nicht auf body, wo das geschlossene Blatt ihn liesse.
     if (el && fokusNachAktion.current) {
@@ -520,18 +532,22 @@ export function Belegungsplan(props: Props) {
    * "Platz buchen" (Seitenleiste und Kachel auf Start) kommt mit
    * ?buchen=jetzt hierher, eine Karte unter "Jetzt frei" mit &platz= ihrem
    * Platz - wie in der App (U54). Das Blatt geht zur naechsten freien Zeit
-   * auf; ist der Wunschplatz inzwischen belegt, gilt der erste freie. Danach
+   * auf. Bei einer konkreten Wahl bleiben Platz und Zeit zusammen. Danach
    * verschwinden die Parameter aus der Adresse, damit Neuladen das Blatt
    * nicht wieder oeffnet.
    */
   const parameter = useSearchParams();
   const buchenJetzt = parameter.get("buchen") === "jetzt";
   const wunschPlatz = parameter.get("platz");
+  const wunschBeginn = parameter.get("ab");
+  const wunschTag = parameter.get("am");
   useEffect(() => {
     if (!buchenJetzt) return;
     const adresse = new URL(window.location.href);
     adresse.searchParams.delete("buchen");
     adresse.searchParams.delete("platz");
+    adresse.searchParams.delete("ab");
+    adresse.searchParams.delete("am");
     window.history.replaceState(null, "", adresse.pathname + adresse.search);
     if (!istHeute) return;
     if (kontingentAus) {
@@ -543,23 +559,50 @@ export function Belegungsplan(props: Props) {
       closingMinutes: schlussMin, slotMinutes: props.rasterMinuten, durationMinutes: props.dauerMinuten,
       occupied: props.belegungen, leadDays: props.vorlaufTage, now: jetzt,
     };
-    const freie = freeCourtsNow(plan);
-    const erster = freie.find((f) => f.courtId === wunschPlatz) ?? freie[0];
-    if (erster) {
-      oeffneBuchen(erster.courtId, erster.fromMinute);
-      return;
+    const wunsch = wunschTag && wunschTag !== heute ? undefined : buchungsWunsch(plan, wunschPlatz, wunschBeginn);
+    if (wunsch) {
+      oeffneBuchen(wunsch.courtId, wunsch.minute);
+    } else if (wunschPlatz) {
+      const name = props.plaetze.find((p) => p.id === wunschPlatz)?.name ?? "Der Platz";
+      setMeldung({ ok: false, text: `${name} ist zu dieser Zeit nicht mehr verfügbar. Wähle eine freie Zeit.` });
+      setNurFrei(true);
+    } else {
+      setMeldung({ ok: false, text: "Heute ist kein Platz mehr frei." });
     }
-    const spaeter = naechsteLuecke(plan);
-    if (spaeter) oeffneBuchen(spaeter.courtId, spaeter.from);
-    else setMeldung({ ok: false, text: "Heute ist kein Platz mehr frei." });
     // Nur beim Ankommen mit dem Parameter, nicht bei jeder neuen Belegung.
-  }, [buchenJetzt, wunschPlatz]);
+  }, [buchenJetzt, wunschPlatz, wunschBeginn, wunschTag]);
 
-  const legende = <Legende verwaltung={props.verwaltung} />;
+  // Nur geänderte Felder hervorheben. Beim Tageswechsel bleibt das ganze Raster ruhig.
+  const vorher = useRef({ tag: props.datum, daten: props.belegungen });
+  useEffect(() => {
+    const alt = vorher.current;
+    vorher.current = { tag: props.datum, daten: props.belegungen };
+    if (alt.tag !== props.datum || nurFrei || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const vorherBelegt = new Set(alt.daten.map((b) => b.belegung_id));
+    const belegt = new Set(props.belegungen.map((b) => b.belegung_id));
+    const raster = rasterRef.current;
+    for (const id of belegt) {
+      if (!vorherBelegt.has(id)) raster?.querySelector(`[data-belegung="${id}"]`)?.animate(
+        [{ opacity: 0.4 }, { opacity: 1 }], { duration: 200, easing: "ease-out" },
+      );
+    }
+    for (const b of alt.daten) {
+      if (!belegt.has(b.belegung_id)) raster?.querySelector(`[data-zeit="${b.platz_id}-${lokaleMinuten(b.beginn)}"]`)?.animate(
+        [{ backgroundColor: "var(--blue-soft)" }, { backgroundColor: "transparent" }], 250,
+      );
+    }
+  }, [props.belegungen, props.datum, nurFrei]);
 
   // Wird die Zeit inzwischen belegt oder ist sie vorbei, verschwindet die Leiste.
   const gueltigeAuswahl =
     auswahl && !kontingentAus && startMoeglich(auswahl.courtId, auswahl.minute) ? auswahl : null;
+
+  useEffect(() => {
+    if (auswahl && !gueltigeAuswahl && !fenster && !laeuft && !gebucht) {
+      setAuswahl(null);
+      setMeldung({ ok: false, text: "Diese Zeit ist nicht mehr verfügbar. Bitte wähle eine andere." });
+    }
+  }, [auswahl, gueltigeAuswahl, fenster, laeuft, gebucht]);
 
   /** Bis wann der Platz ab dieser Minute frei ist - dieselbe Rechnung wie die freie Fläche. */
   function freiBis(courtId: string, minute: number): number {
@@ -571,6 +614,14 @@ export function Belegungsplan(props: Props) {
     return luecke?.until ?? minute + props.dauerMinuten;
   }
 
+  // Dieselben Beginnzeiten und dasselbe Blatt wie im Raster, nur nach Uhrzeit gruppiert.
+  const zeiten: { minute: number; plaetze: Platz[] }[] = [];
+  if (nurFrei && !kontingentAus) {
+    for (let m = oeffnungMin; m + props.dauerMinuten <= schlussMin; m += props.rasterMinuten) {
+      const plaetze = props.plaetze.filter((p) => startMoeglich(p.id, m));
+      if (plaetze.length) zeiten.push({ minute: m, plaetze });
+    }
+  }
   return (
     <div className={`plan-buehne${fenster ? " mit-blatt" : ""}`}>
       <Toast meldung={meldung} />
@@ -583,12 +634,37 @@ export function Belegungsplan(props: Props) {
         }}
       >
         {/* Am Rechner steht die Legende rechts neben der Datumsleiste (Seite). */}
-        <div className="raster-oben">{legende}</div>
+        {!props.verwaltung && (
+          <button type="button" className="zeiten-filter" aria-pressed={nurFrei} disabled={laeuft || !!gebucht}
+            onClick={() => { setNurFrei(!nurFrei); auswahlAufheben(); }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              {nurFrei ? <path d="M4 13l5 5L20 6" /> : <path d="M3 5h18M6 12h12m-9 7h6" />}
+            </svg>
+            Nur freie Zeiten
+          </button>
+        )}
+        {nurFrei ? (
+          <section aria-label="Freie Zeiten" className="zeit-liste">
+            {!zeiten.length && <p>{kontingentAus ? "Dein Kontingent ist ausgeschöpft." : "An diesem Tag ist keine Zeit mehr frei."}</p>}
+            {zeiten.map(({ minute, plaetze }) => (
+              <div key={minute} className="freie-zeit">
+                <b className="tnum">{alsUhrzeit(minute)} – {alsUhrzeit(minute + props.dauerMinuten)}</b>
+                <div>
+                  {plaetze.map((p) => (
+                    <button key={p.id} type="button" aria-label={`${p.name} um ${alsUhrzeit(minute)} wählen`}
+                      aria-pressed={gewaehlt(p.id, minute)} onClick={() => waehle(p.id, minute)}>{p.name}</button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </section>
+        ) : <div className="raster-oben"><Legende verwaltung={props.verwaltung} /></div>}
 
         {/* Passen nicht alle Plätze, wischt man
             waagerecht; Zeitspalte und Kopf bleiben stehen (ios-stil.md, Abschnitt 6). */}
         <div
           ref={rasterRef}
+          hidden={nurFrei}
           className="raster"
           role="region"
           aria-label="Belegung nach Plätzen"
@@ -628,7 +704,7 @@ export function Belegungsplan(props: Props) {
                       <span className="verfuegbar-kurz" aria-hidden="true">{ganzGesperrt ? "×" : `${stunden}h`}</span>
                     </small>
                   ) : (
-                    <small className={`status-${st.art}`}>{st.text}</small>
+                    <small className={`status-${st.art}`}>{st.text.replace(" – ", "–")}</small>
                   )}
                 </div>
               );
@@ -707,6 +783,7 @@ export function Belegungsplan(props: Props) {
                       return (
                         <button
                           key={`f${e.minute}`}
+                          data-zeit={`${platz.id}-${e.minute}`}
                           type="button"
                           className={`frei-slot${gewaehlt(platz.id, e.minute) ? " gewaehlt" : ""}`}
                           style={{ top: hoehe(e.minute - oeffnungMin), height: hoehe(props.rasterMinuten) }}
@@ -724,7 +801,9 @@ export function Belegungsplan(props: Props) {
                     const b = e.b;
                     const von = Math.max(oeffnungMin, lokaleMinuten(b.beginn));
                     const bis = Math.min(schlussMin, lokaleMinuten(b.ende));
-                    const klasse = `beleg ${ART_KLASSE[occupancyKind(b)]}${istMarkiert(b) ? " markiert" : ""}`;
+                    const art = occupancyKind(b);
+                    const sucht = b.sucht_mitspieler && b.frei > 0;
+                    const klasse = `beleg ${ART_KLASSE[art]}${istMarkiert(b) ? " markiert" : ""}`;
                     const stil = { top: hoehe(von - oeffnungMin, 2), height: `max(${hoehe(bis - von, -4)}, 18px)` };
                     // Verwaltung (Board VwBelegung): Namen oder Titel fett, darunter Zeit und Art.
                     const nachname = (n: string) => n.trim().split(/\s+/).at(-1) ?? n;
@@ -744,13 +823,26 @@ export function Belegungsplan(props: Props) {
                       </>
                     ) : (
                       <>
-                        <span className="kurz" aria-hidden="true">{kurz(b)}</span>
+                        <span className={sucht ? "kurz mit-gesuch" : "kurz"} aria-hidden="true">
+                          {sucht ? (
+                            <>
+                              <span className="gesuch-name">{kurz(b)}</span>
+                              <span className="gesuch-zahl">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                                  <circle cx="9" cy="8" r="3.7" />
+                                  <path d="M2.5 20c0-7.5 13-7.5 13 0M19 7v6m-3-3h6" />
+                                </svg>
+                                {b.frei}
+                              </span>
+                            </>
+                          ) : kurz(b)}
+                        </span>
                         <span className="zeit tnum">
                           {alsUhrzeit(lokaleMinuten(b.beginn))}–{alsUhrzeit(lokaleMinuten(b.ende))}
                         </span>
                         <span className="wer">
                           {wer(b)}
-                          {b.sucht_mitspieler && b.frei > 0 && <span className="sucht-marke">sucht {b.frei}</span>}
+                          {sucht && <span className="sucht-marke">sucht {b.frei}</span>}
                         </span>
                         {b.spieler.length > 0 && <span className="mit">{b.spieler.join(", ")}</span>}
                         {namenVerborgen(b) && <span className="mit">{b.art_name}</span>}
@@ -766,6 +858,7 @@ export function Belegungsplan(props: Props) {
                       <button
                         key={b.belegung_id}
                         type="button"
+                        data-belegung={b.belegung_id}
                         className={klasse}
                         title={info}
                         style={stil}
@@ -780,7 +873,7 @@ export function Belegungsplan(props: Props) {
                         {inhalt}
                       </button>
                     ) : (
-                      <div key={b.belegung_id} className={klasse} title={info} style={stil}>
+                      <div key={b.belegung_id} data-belegung={b.belegung_id} className={klasse} title={info} style={stil}>
                         {inhalt}
                       </div>
                     );
@@ -826,11 +919,7 @@ export function Belegungsplan(props: Props) {
           jetzt={jetzt}
           oeffnungMinuten={oeffnungMin}
           schlussMinuten={schlussMin}
-          startzeiten={
-            fenster.modus === "buchen"
-              ? startzeitenIn(fenster.courtId, fenster.stunde)
-              : []
-          }
+          startMoeglich={startMoeglich}
           rasterMinuten={props.rasterMinuten}
           anzeigeMinuten={props.anzeigeMinuten}
           vorlaufTage={props.vorlaufTage}

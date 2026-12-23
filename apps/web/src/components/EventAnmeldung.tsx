@@ -1,13 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
   eventAbmeldbar, eventAbmeldenKnopf, eventAenderbar, eventAnmeldbar, eventAnmeldenKnopf, eventBegonnen,
   eventGebuehrCents, eventGebuehrHinweis, eventNurWarteliste, eventPersonenText, eventSchlussVorbei,
   eventIchDabei, eventMeineGebuehrText, eventVorbei, eventWartelisteText, formatCents, type MitgliedEvent,
 } from "@tcm/core";
-import { abmelden, anmelden, anmeldungAendern } from "@/app/verein/veranstaltungen/aktionen";
+import { abmelden, anmelden, anmeldungAendern, wartelisteAktualisieren } from "@/app/verein/veranstaltungen/aktionen";
 import { Rueckfrage } from "./Rueckfrage";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
@@ -28,7 +27,6 @@ export function EventAnmeldung({
   /** mein_wartelistenplatz() */
   wartePlatz: number | null;
 }) {
-  const router = useRouter();
   const jetzt = new Date(jetztIso);
   // Abgesagt ist abgesagt: dann zaehlt die Anmeldung nicht mehr, es gibt nur den Hinweis.
   const dabei = e.stand !== "abgesagt" && eventIchDabei(e);
@@ -37,20 +35,57 @@ export function EventAnmeldung({
   const [bearbeiten, setBearbeiten] = useState(false);
   const [abmeldenFrage, setAbmeldenFrage] = useState(false);
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  const [standVeraltet, setStandVeraltet] = useState(false);
   const [laeuft, starte] = useTransition();
+  const status = useRef<HTMLDivElement>(null);
+  const vorher = useRef(e.mein_stand);
+
+  // Während der Tab im Hintergrund war, kann jemand abgesagt haben.
+  useEffect(() => {
+    if (e.mein_stand !== "wartend" || e.stand === "abgesagt" || laeuft) return;
+    let aktiv = true;
+    async function beimZurueckkehren() {
+      if (document.visibilityState !== "visible") return;
+      setMeldung((m) => m?.ok ? null : m);
+      // Bei einem Netzfehler darf der Browser die offene Seite nicht ersetzen.
+      try {
+        await wartelisteAktualisieren(e.id);
+        if (aktiv) setStandVeraltet(false);
+      } catch {
+        if (aktiv) setStandVeraltet(true);
+      }
+    }
+    document.addEventListener("visibilitychange", beimZurueckkehren);
+    window.addEventListener("online", beimZurueckkehren);
+    return () => {
+      aktiv = false;
+      document.removeEventListener("visibilitychange", beimZurueckkehren);
+      window.removeEventListener("online", beimZurueckkehren);
+    };
+  }, [e.id, e.mein_stand, e.stand, laeuft]);
+
+  useEffect(() => {
+    if (vorher.current === e.mein_stand) return;
+    const nachgerueckt = vorher.current === "wartend" && e.mein_stand === "angemeldet";
+    vorher.current = e.mein_stand;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    status.current?.animate([{ opacity: 0.3 }, { opacity: 1 }], {
+      duration: nachgerueckt ? 300 : 250, easing: "ease-out",
+    });
+  }, [e.mein_stand]);
 
   function tue(aktion: () => Promise<{ ok: boolean; meldung: string }>, danach?: () => void) {
     starte(async () => {
       const r = await aktion();
       setMeldung({ ok: r.ok, text: r.meldung });
       if (r.ok) {
+        setStandVeraltet(false);
         danach?.();
-        router.refresh();
       }
     });
   }
 
-  const gebuehr = eventGebuehrHinweis(e);
+  const gebuehr = eventGebuehrHinweis(e, begleitung);
   const hinweis = meldung && (
     <Rueckmeldung meldung={meldung} />
   );
@@ -126,8 +161,14 @@ export function EventAnmeldung({
     const meineGebuehr = eventMeineGebuehrText(e);
     return (
       <section className={`karte event-mein ${wartet ? "wartet" : "angemeldet"}`} aria-labelledby="h-mein">
-        <div className="kopf">
-          {!wartet && (
+        <div className="kopf" ref={status} aria-live="polite">
+          {wartet ? (
+            <span className="haken" aria-hidden="true">
+              <svg viewBox="0 0 24 24" focusable="false">
+                <path d="M5 3h14M5 21h14M7 3v3l5 6-5 6v3m10-18v3l-5 6 5 6v3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            </span>
+          ) : (
             <span className="haken" aria-hidden="true">
               <svg viewBox="0 0 24 24" focusable="false">
                 <path d="m6 12.5 4 4 8-9" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
@@ -137,6 +178,9 @@ export function EventAnmeldung({
           <h2 id="h-mein" className="dpl">{wartet ? "Du stehst auf der Warteliste" : "Du bist angemeldet"}</h2>
         </div>
         {hinweis}
+        {wartet && standVeraltet && (
+          <p className="unterzeile" role="status">Die Warteliste ließ sich nicht aktualisieren. Du siehst den letzten Stand.</p>
+        )}
         {bearbeiten ? (
           formular(true)
         ) : (
@@ -145,7 +189,7 @@ export function EventAnmeldung({
               <b>{eventPersonenText(e.meine_begleitpersonen ?? 0)}</b>
             </p>
             {wartet ? (
-              <p className="unterzeile">{eventWartelisteText(wartePlatz, e.warteliste)}</p>
+              <p className="unterzeile">{eventSchlussVorbei(e, jetzt) ? "Der Anmeldeschluss ist vorbei. Du bist nicht nachgerückt." : eventWartelisteText(wartePlatz, e.warteliste)}</p>
             ) : meineGebuehr ? (
               <p className="betrag">{meineGebuehr}</p>
             ) : null}

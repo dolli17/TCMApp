@@ -20,12 +20,15 @@ export function Fehlerzustand({
   titel = "Das ließ sich nicht laden.",
   text = "Bitte versuche es gleich noch einmal.",
   erneut,
+  nachladen,
   kompakt = false,
 }: {
   titel?: string;
   text?: string;
   /** Ohne Angabe: die Seite neu vom Server holen. */
   erneut?: () => void;
+  /** Eigene Abfrage, wenn die Seite auch ohne Netz offen bleiben soll. */
+  nachladen?: () => Promise<void>;
   /** Innerhalb eines Abschnitts statt als ganze Seite. */
   kompakt?: boolean;
 }) {
@@ -34,6 +37,7 @@ export function Fehlerzustand({
 
   function nochmal() {
     starte(() => {
+      if (nachladen) return nachladen();
       router.refresh();
       erneut?.();
     });

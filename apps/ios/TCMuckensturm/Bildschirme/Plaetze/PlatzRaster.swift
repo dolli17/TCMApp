@@ -51,6 +51,7 @@ struct PlatzRasterKopf: View {
 }
 
 struct PlatzRaster: View {
+    @Environment(\.accessibilityReduceMotion) private var ruhig
     let modell: PlaetzeModell
     /// Breite des Rasters (vom Bildschirm gemessen)
     let breite: CGFloat
@@ -216,6 +217,7 @@ struct PlatzRaster: View {
                     Block(belegung: b, platz: platz, breite: innen, hoehe: max(Mass.px(bis - von) - 2 * Mass.rand, 10),
                           kannAuf: m.oeffnebar(b), markiert: m.markiert?.trifft(b) == true) { m.oeffne(b) }
                         .offset(x: Mass.rand, y: Mass.px(von - oeffnung) + Mass.rand)
+                        .transition(.opacity)
                 }
             }
             if let a = m.auswahl, a.courtId == platz.id {
@@ -236,6 +238,8 @@ struct PlatzRaster: View {
             }
         }
         .frame(width: breite, height: hoehe, alignment: .topLeading)
+        .animation(ruhig ? nil : .easeOut(duration: 0.22), value: hier.map(\.belegungId))
+        .animation(ruhig ? nil : .easeOut(duration: 0.18), value: m.auswahl)
     }
 }
 
@@ -267,7 +271,7 @@ private struct FreieFlaeche: View {
     }
 }
 
-/// Eine Belegung als Block. Die Spalten sind schmal: im Block steht nur "Du" oder "+", der Rest im Blatt.
+/// Die schmalen Spalten zeigen „Du“ oder das Mitspielersymbol. Details stehen im Blatt.
 private struct Block: View {
     let belegung: TagesBelegung
     let platz: AktiverPlatz
@@ -282,8 +286,12 @@ private struct Block: View {
         let stil = BelegungsStil(l.art)
         Button(action: aktion) {
             Group {
-                if hoehe >= 20, let zeichen = stil.zeichen {
-                    Text(zeichen).font(.system(size: zeichen == "+" ? 17 : 14, weight: .bold))
+                if hoehe >= 20, l.art == .sucht {
+                    Image(systemName: "person.badge.plus")
+                        .font(.system(size: 15, weight: .semibold))
+                        .accessibilityHidden(true)
+                } else if hoehe >= 20, l.art == .eigen {
+                    Text("Du").font(.system(size: 14, weight: .bold))
                 } else {
                     Color.clear
                 }
@@ -308,7 +316,7 @@ private struct Block: View {
 /**
  * Farben einer Belegung wie Termine in der Kalender-App: eine getoente
  * Flaeche mit kraeftigem Streifen links. Eigen gelb ("deins"), fremd
- * hellblau, Mitspieler gesucht hellblau mit gestricheltem Rand und "+",
+ * hellblau, Mitspieler gesucht mit gestricheltem Rand und Personensymbol,
  * Training grau, gesperrt schraffiert.
  */
 struct BelegungsStil {
@@ -321,16 +329,7 @@ struct BelegungsStil {
         case .eigen: Farbe.goldInk
         case .belegt, .sucht: Farbe.blueInk
         case .serie: Farbe.ink2
-        case .gesperrt: Farbe.muted
-        }
-    }
-
-    /// Was im Block steht
-    var zeichen: String? {
-        switch art {
-        case .eigen: "Du"
-        case .sucht: "+"
-        default: nil
+        case .gesperrt: Farbe.redInk
         }
     }
 
@@ -342,10 +341,13 @@ struct BelegungsStil {
         case .sucht:
             form.fill(Farbe.surf)
                 .overlay(form.strokeBorder(Farbe.blue, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
-        case .serie: form.fill(Farbe.surf3)
+        case .serie:
+            form.fill(Farbe.surf3)
+                .overlay(alignment: .leading) { Farbe.muted.frame(width: 3) }
+                .clipShape(form)
         case .gesperrt:
-            form.fill(Farbe.chip)
-                .overlay(Schraegstriche().stroke(Farbe.line2, lineWidth: 3).clipShape(form))
+            form.fill(Farbe.red.opacity(0.06))
+                .overlay(Schraegstriche().stroke(Farbe.red.opacity(0.22), lineWidth: 3).clipShape(form))
         }
     }
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { Vereinsbild } from "@/components/Vereinsbild";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   berlinTime, blockingLabel, bookingActions, bookingTypeInfo, checkPlayers, dayLabel, istEingeschraenkt, lkText,
@@ -38,8 +39,8 @@ interface Props {
   jetzt: Date;
   oeffnungMinuten: number;
   schlussMinuten: number;
-  /** Nur im Buchen-Modus: die in diesem Anzeigeblock noch freien Startzeiten. */
-  startzeiten: number[];
+  /** Gleiche Prüfung wie im Plan, jeweils für die Dauer der gewählten Spielart. */
+  startMoeglich: (courtId: string, minute: number, dauer: number) => boolean;
   rasterMinuten: number;
   anzeigeMinuten: number;
   /** Wie viele Tage im Voraus der Plan reicht - so weit geht die Tagesleiste beim Umsetzen. */
@@ -398,9 +399,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
   const haelften: number[] = [];
   for (let m = stunde; m < stunde + props.anzeigeMinuten; m += props.rasterMinuten) haelften.push(m);
 
-  const [start, setStart] = useState(
-    props.startzeiten.includes(props.fenster.start) ? props.fenster.start : (props.startzeiten[0] ?? stunde),
-  );
+  const [start, setStart] = useState(props.fenster.start);
   const [art, setArt] = useState(props.arten[0]?.schluessel ?? "einzel");
   const [mitglieder, setMitglieder] = useState<string[]>([]);
   const [gaeste, setGaeste] = useState<string[]>([]);
@@ -410,6 +409,8 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
 
   const gewaehlt = props.arten.find((a) => a.schluessel === art);
   const dauer = gewaehlt?.dauer_minuten ?? 60;
+  const startzeiten = haelften.filter((minute) => props.startMoeglich(props.fenster.courtId, minute, dauer));
+  const zeitFehlt = !startzeiten.includes(start);
   const maxWeitere = Math.max((gewaehlt?.max_spieler ?? 2) - 1, 0);
   const anzahl = mitglieder.length + gaeste.length;
   const nochPlatz = anzahl < maxWeitere;
@@ -432,7 +433,9 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
   // Der Grund steht ueber dem Knopf (HANDOFF: Meldungen ueber dem Knopf) und
   // sagt, was als Naechstes zu tun ist - nicht, gegen welche Regel man verstoesst.
   const filterPruefung = sucheMitspieler && nochPlatz ? partnerFilterAusEingabe(filter.von, filter.bis, filter.fuer) : null;
-  const sperrHinweis = fehlen > 0
+  const sperrHinweis = zeitFehlt
+    ? "Diese Zeit ist nicht mehr frei. Bitte wähle eine andere."
+    : fehlen > 0
     ? `Noch ${fehlen} Mitspieler wählen${nochPlatz ? " – oder „Mitspieler gesucht“ einschalten" : ""}.`
     : filterPruefung && !filterPruefung.ok ? filterPruefung.meldung : besetzungFehlt;
   const hinweisId = useId();
@@ -466,7 +469,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
         onSchliessen={props.onSchliessen}
       />
 
-      <form action={props.onBuchen} className="fenster-inhalt">
+      <form action={props.onBuchen} className="fenster-inhalt" onSubmit={(e) => { if (zeitFehlt) e.preventDefault(); }}>
         <input type="hidden" name="courtId" value={props.fenster.courtId} />
         <input type="hidden" name="startsAt" value={startZeitpunkt.toISOString()} />
         {mitglieder.map((id) => <input key={id} type="hidden" name="mitspieler" value={id} />)}
@@ -480,7 +483,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
             <legend className="blatt-abschnitt">Beginn</legend>
             <div className="wahl-raster">
               {haelften.map((m) => {
-                const frei = props.startzeiten.includes(m);
+                const frei = startzeiten.includes(m);
                 return (
                   <label key={m} className="wahl-kapsel" title={frei ? undefined : "Zu dieser Zeit ist der Platz nicht mehr frei"}>
                     <input
@@ -554,7 +557,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
 
         <div className="blatt-fuss">
           <Fehler text={props.fehler} />
-          {blockiert && <p className="hinweis besetzung" id={hinweisId}>{sperrHinweis}</p>}
+          {blockiert && <p className="hinweis besetzung" id={hinweisId} role="status">{sperrHinweis}</p>}
           {/* aria-disabled statt disabled: ein gesperrter Knopf nimmt dann noch
               Klicks an und fuehrt zur Mitspielersuche, statt stumm zu bleiben. */}
           <button
@@ -565,7 +568,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
             onClick={(e) => {
               if (sperrHinweis === null) return;
               e.preventDefault();
-              suche.current?.suchen();
+              if (!zeitFehlt) suche.current?.suchen();
             }}
           >
             <KnopfInhalt laedt={props.laeuft} ladetext="Wird gebucht…">
@@ -912,13 +915,14 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
         {laeuftGerade && (
           <p className="laeuft-marke"><span aria-hidden="true" />Läuft · noch {restMinuten} Min</p>
         )}
-        {!laeuftGerade && (
+        {(!laeuftGerade || nurStorno) && (
           <p className="blatt-art">
             <span aria-hidden="true">{istSerientermin ? <SerienSymbol /> : nurStorno ? <SperrSymbol /> : <BallSymbol />}</span>
             {artText}
           </p>
         )}
         {nurStorno && !istSerientermin && sperre.grund && <p className="blatt-notiz">{sperre.grund}</p>}
+        {nurStorno && !istSerientermin && b.art_schluessel === "platzpflege" && <Vereinsbild motiv="pflege" />}
         {props.darfPlaetze && !b.ist_eigene && !nurStorno && !istSerientermin && (
           <p className="blatt-notiz">Du bearbeitest eine fremde Buchung mit Platzrechten.</p>
         )}

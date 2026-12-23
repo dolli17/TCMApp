@@ -195,6 +195,7 @@ export default async function FinanzenSeite({
             <ForderungVonHand
               personen={personen}
               alsKnopf
+              nachrangig={typeof tag === "string" && (laufend !== null || einziehbar)}
               anfangsOffen={parameter.neu === "1"}
               vorwahl={parameter.person ?? parameter.mitglied}
             />
@@ -508,7 +509,7 @@ function StandKennzahlen({ summen, summenJahr, jahr }: {
       {karten.map((k) => {
         const b = FORDERUNGSSTAND[k.s];
         return (
-          <Link key={k.s} href={`/admin/finanzen?abschnitt=forderungen&stand=${k.s}`} className="stand-karte">
+          <Link key={k.s} href={`/admin/finanzen?abschnitt=forderungen&stand=${k.s}`} className={k.z.anzahl ? "stand-karte" : "stand-karte leer"}>
             <span className={`stand-label ${b.ton}`}>{b.bezeichnung}</span>
             <b className="tnum">{summe(k.z)}</b>
             <small>{k.info}</small>

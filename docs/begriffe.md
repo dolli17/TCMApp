@@ -1,6 +1,6 @@
 # Begriffe in der Oberfläche
 
-Stand: 22.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Ideen & Fehler, TCM-111, TCM-120, TCM-125, TCM-128, TCM-134). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
+Stand: 23.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Ideen & Fehler, TCM-111, TCM-120, TCM-125, TCM-128, TCM-134, Kontoübersicht). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
 
 ## Bereiche
 
@@ -42,7 +42,8 @@ Stand: 22.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Ideen & Fehler, TCM
 |---|---|---|
 | **Bankdatei** | Die Datei mit den Lastschriften, die im Onlinebanking hochgeladen wird. Knopf: „Bankdatei erzeugen“. | pain.008, Lastschriftdatei, SEPA-XML |
 | **Format der Bankdatei** | Die Einstellung `sepa.pain_version`. Zur Auswahl stehen die Fassungsnummern selbst (`pain.008.001.08`), wie im Board „Lastschrift & Bank“. | pain-Version |
-| **Forderung** | Was ein Mitglied dem Verein schuldet. Sie entsteht beim Abrechnen oder von Hand und wird mit einem Einzug bezahlt. Stände in der Oberfläche: offen, im Einzug, bezahlt, Rückläufer, erlassen. | Posten, Rechnung |
+| **Forderung** | Was ein Mitglied dem Verein schuldet. Sie entsteht beim Abrechnen oder von Hand und wird mit einem Einzug bezahlt. Mögliche Stände sind „Offen“, „Angekündigt“, „Im Einzug“, „Bezahlt“, „Rückläufer“, „Zur Klärung“, „Erlassen“ und „Storniert“. | Posten, Rechnung |
+| **Zurückgebucht** | Teilbetrag unter „Gesamt offen“ im Konto. Er fasst die offenen Forderungen mit den Ständen „Rückläufer“ und „Zur Klärung“ zusammen. Die Einzelposten behalten ihre jeweilige Bezeichnung. Ein früherer Einzugstag gilt für diesen Betrag nicht mehr. | Als Stand einer einzelnen Forderung |
 | **Abrechnen** | Aus einer Quelle (Getränkemonat, Jahresbeiträge, Arbeitsdienst) Forderungen erzeugen. Bucht noch nichts ab. | Forderungen erzeugen, Monat schließen |
 | **Einzug** | Ein Lauf mit Abbuchungstag, von „Angekündigt“ bis „Abgeschlossen“. Auch der Reiter und die Liste in den Finanzen heißen „Einzüge“. Die einzelne Abbuchung darin bleibt eine „Lastschrift“. | Batch, Lastschriftlauf, Lastschriften (als Name eines Reiters) |
 | **bisheriges Vereinsprogramm eBuSy** | Woher Gläubiger-ID und alte Mandate stammen. | eBuSy-Backend |

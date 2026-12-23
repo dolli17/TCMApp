@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -166,12 +165,11 @@ fun Rueckmeldung(text: String, ok: Boolean, modifier: Modifier = Modifier, schli
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Icon(
-            if (ok) Icons.Filled.CheckCircle else Icons.Filled.Warning,
-            contentDescription = null,
-            tint = tinte,
-            modifier = Modifier.size(18.dp),
-        )
+        if (ok) {
+            ZeichnenderHaken(tinte, 18.dp, dauer = 180, verzug = 0)
+        } else {
+            Icon(Icons.Filled.Warning, contentDescription = null, tint = tinte, modifier = Modifier.size(18.dp))
+        }
         Text(text, style = TcmSchrift.text(Schrift.gewichtHalbfett, 15.sp), color = tinte)
     }
 }

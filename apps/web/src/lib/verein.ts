@@ -7,6 +7,63 @@
  * wohin - ohne Umweg über eine leere Seite.
  */
 
+import {
+  basketAfterBatch, berlinDay, drinkBatchReport,
+  type DrinkBasket, type DrinkBatchResult, type GetraenkekartenZeile, type MitgliedEvent,
+} from "@tcm/core";
+
+/** SQLSTATE (auch P0002 mit HTTP 500) und konkrete PostgREST-Absagen sind eindeutig.
+ * Ohne Code oder bei einer Störung der Datenbankverbindung bleibt der Ausgang offen. */
+export function entnahmeAbgelehnt(code?: string) {
+  return /^([0-9A-Z]{5}|PGRST[1-3][0-9]{2})$/.test(code ?? "");
+}
+
+/** Pro Getränk eine Anfrage. Nach einem Verbindungsabbruch kann genau eine Antwort fehlen.
+ * Diese Position nicht erneut anbieten, bevor die Person den Eintrag geprüft hat. */
+export async function korbEintragen(
+  positionen: readonly Pick<GetraenkekartenZeile, "id" | "name">[],
+  korb: DrinkBasket,
+  buchen: (id: string, menge: number) => Promise<{ ok: boolean; meldung: string; id?: string } | null>,
+  pruefhinweis: string,
+) {
+  const ergebnisse: (DrinkBatchResult & { id: string })[] = [];
+  const neu: string[] = [];
+  let unklar = "";
+  for (const { id, name } of positionen) {
+    const quantity = korb[id] ?? 0;
+    if (unklar) {
+      ergebnisse.push({ id, name, quantity, ok: false, message: "Nicht gesendet" });
+      continue;
+    }
+    const antwort = await buchen(id, quantity).catch(() => null);
+    if (!antwort) {
+      unklar = `Eintrag für ${quantity}× ${name} nicht bestätigt. ${pruefhinweis}`;
+      continue;
+    }
+    if (antwort.ok && antwort.id) neu.push(antwort.id);
+    ergebnisse.push({ id, name, quantity, ok: antwort.ok, message: antwort.meldung });
+  }
+  const bekannt = drinkBatchReport(ergebnisse);
+  const bericht = unklar
+    ? { ok: false, text: unklar + (ergebnisse.length ? " " + bekannt.text : "") }
+    : bekannt;
+  return { bericht, neu, rest: basketAfterBatch(ergebnisse), unbestaetigt: Boolean(unklar) };
+}
+
+/** Ausblick, keine Gutschrift. Entscheidend für den Fortschritt bleibt mein_arbeitsdienst. */
+export function geplanteStunden(
+  termine: readonly Pick<MitgliedEvent, "art" | "stand" | "mein_stand" | "beginn" | "stunden">[],
+  jahr: number,
+  jetzt: Date,
+) {
+  return termine.reduce((summe, e) => {
+    const beginn = new Date(e.beginn);
+    return e.art === "arbeitseinsatz" && e.stand === "veroeffentlicht" && e.mein_stand === "angemeldet"
+      && beginn > jetzt && berlinDay(beginn).startsWith(`${jahr}-`)
+      ? summe + Number(e.stunden ?? 0) : summe;
+  }, 0);
+}
+
 export type VereinReiter = "getraenke" | "veranstaltungen" | "arbeitsdienst";
 
 export const VEREIN_REITER: readonly { reiter: VereinReiter; label: string }[] = [

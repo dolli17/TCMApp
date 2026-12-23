@@ -52,12 +52,18 @@ fun postgresFehler(fehler: Throwable): PostgresFehler = when {
 }
 
 /**
- * Ein Fehler mit dem Satz fuer die Anzeige. Die Datenzugriffe der Bildschirme
- * werfen ihn. `code` ist der SQLSTATE der Datenbank, soweit es einen gab (42501).
+ * Ein Fehler mit dem Satz fuer die Anzeige. `code` bewahrt den Fehlercode von
+ * Postgres (etwa 42501) oder PostgREST. Bei `ohneAntwort` ist offen, ob eine
+ * Buchung angekommen ist.
  */
-class Meldung(val text: String, val code: String? = null) : Exception(text) {
+class Meldung(val text: String, val code: String? = null, val ohneAntwort: Boolean = false) : Exception(text) {
     companion object {
-        fun aus(fehler: Throwable): Meldung =
-            fehler as? Meldung ?: postgresFehler(fehler).let { Meldung(DbFehler.translateDbError(it), it.code) }
+        fun aus(fehler: Throwable): Meldung {
+            if (fehler is Meldung) return fehler
+            val pg = postgresFehler(fehler)
+            // P0002 ist eine Absage, auch bei HTTP 500. Ein Gateway kann ohne Datenbankantwort ausfallen.
+            val abgelehnt = pg.code.orEmpty().matches(Regex("[0-9A-Z]{5}|PGRST[1-3][0-9]{2}"))
+            return Meldung(DbFehler.translateDbError(pg), code = pg.code, ohneAntwort = !abgelehnt)
+        }
     }
 }

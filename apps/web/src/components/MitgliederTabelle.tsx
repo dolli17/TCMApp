@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 
 export interface MitgliedZeile {
   id: string;
@@ -64,6 +64,7 @@ export function MitgliederTabelle({ zeilen, sortLink, absteigend }: {
   sortLink: string;
   absteigend: boolean;
 }) {
+  const alleFeld = useRef<HTMLInputElement>(null);
   const [wahl, setWahl] = useState<Set<string>>(new Set());
   const gewaehlt = useMemo(() => zeilen.filter((z) => wahl.has(z.id)), [zeilen, wahl]);
   const alle = zeilen.length > 0 && gewaehlt.length === zeilen.length;
@@ -81,16 +82,22 @@ export function MitgliederTabelle({ zeilen, sortLink, absteigend }: {
   return (
     <>
       <div className="mitglieder-tabelle" role="region" aria-label="Mitgliedertabelle">
-        <div className="tabellen-kopf" aria-hidden="true">
+        <div className="tabellen-kopf">
           <span>
             <input
               type="checkbox"
-              tabIndex={-1}
+              ref={(feld) => {
+                alleFeld.current = feld;
+                if (feld) feld.indeterminate = !alle && gewaehlt.length > 0;
+              }}
+              aria-label={`Alle ${zeilen.length} auf dieser Seite auswählen`}
               checked={alle}
               onChange={() => setWahl(alle ? new Set() : new Set(zeilen.map((z) => z.id)))}
             />
           </span>
-          <Link href={sortLink} tabIndex={-1}>Mitglied {absteigend ? "↓" : "↑"}</Link>
+          <Link href={sortLink} aria-label={`Mitglied, nach Nachname ${absteigend ? "absteigend" : "aufsteigend"} sortiert. ${absteigend ? "Aufsteigend" : "Absteigend"} sortieren`}>
+            Mitglied <span aria-hidden="true">{absteigend ? "↓" : "↑"}</span>
+          </Link>
           <span>Beitragsart</span>
           <span>Eintritt</span>
           <span>Mandat</span>
@@ -133,9 +140,9 @@ export function MitgliederTabelle({ zeilen, sortLink, absteigend }: {
 
       {gewaehlt.length > 0 && (
         <div className="sammel-leiste" role="region" aria-label="Auswahl">
-          <b>
+          <b role="status" aria-atomic="true">
             {gewaehlt.length} {gewaehlt.length === 1 ? "Mitglied" : "Mitglieder"}
-            {alle ? " in dieser Ansicht" : " gewählt"}
+            {alle ? " auf dieser Seite" : " gewählt"}
           </b>
           <a className="knopf leise klein" href={adressen ? `mailto:?bcc=${encodeURIComponent(adressen)}` : undefined} aria-disabled={!adressen || undefined}>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6h16v12H4zM4 7l8 6 8-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" /></svg>
@@ -145,7 +152,7 @@ export function MitgliederTabelle({ zeilen, sortLink, absteigend }: {
             <DownloadSymbol />
             Exportieren
           </button>
-          <button type="button" className="textknopf" onClick={() => setWahl(new Set())}>Auswahl aufheben</button>
+          <button type="button" className="textknopf" onClick={() => { setWahl(new Set()); alleFeld.current?.focus(); }}>Auswahl aufheben</button>
         </div>
       )}
     </>

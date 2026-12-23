@@ -295,7 +295,12 @@ function ListenBewegung() {
         const eltern = e.target;
         if (!(eltern instanceof Element) || !eltern.closest("main, dialog") || eltern.closest(OHNE_ZEILEN)) continue;
         e.addedNodes.forEach((n) => {
-          if (n instanceof HTMLElement && n.matches(ZEILE) && !n.classList.contains("zeile-geist")) neu.push(n);
+          if (!(n instanceof HTMLElement)) return;
+          // Nach „Erneut versuchen“ kommt nur der fehlende Abschnitt hinzu.
+          if (n.matches(".home-abschnitt") && !wenigBewegung()) {
+            n.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
+          }
+          if (n.matches(ZEILE) && !n.classList.contains("zeile-geist")) neu.push(n);
         });
         e.removedNodes.forEach((n) => {
           if (n instanceof HTMLLIElement && !n.classList.contains("zeile-geist")) weg.push({ el: n, eltern, danach: e.nextSibling });

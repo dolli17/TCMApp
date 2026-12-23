@@ -7,6 +7,54 @@ import { type GoldenEingabe } from "../hilfen";
 
 const FOTO = MERKMAL_AUSGANG.foto!;
 
+const anteileFaelle: GoldenEingabe[] = [
+  {
+    name: "Einzug am selben Tag, Rückläufer mit altem Termin und laufende Getränke",
+    input: {
+      forderungen: [
+        { stand: "ruecklaeufer", betrag_cent: 1350, einzugstag: "2026-10-12" },
+        { stand: "im_einzug", betrag_cent: 8000, einzugstag: "2026-12-18" },
+        { stand: "bezahlt", betrag_cent: 600, einzugstag: "2026-10-05" },
+        { stand: "angekuendigt", betrag_cent: 10000, einzugstag: "2026-12-18" },
+      ],
+      laufend: 650,
+    },
+  },
+  {
+    name: "Zwei Termine über den Jahreswechsel und ein offener Betrag ohne Termin",
+    input: {
+      forderungen: [
+        { stand: "offen", betrag_cent: 500, einzugstag: null },
+        { stand: "angekuendigt", betrag_cent: 600, einzugstag: "2027-01-05" },
+        { stand: "angekuendigt", betrag_cent: 700, einzugstag: "2026-12-28" },
+      ],
+      laufend: 0,
+    },
+  },
+  {
+    name: "Rückläufer und Beträge zur Klärung gehören zusammen, überholte Termine entfallen",
+    input: {
+      forderungen: [
+        { stand: "zur_klaerung", betrag_cent: 900, einzugstag: "2026-10-20" },
+        { stand: "ruecklaeufer", betrag_cent: 200, einzugstag: null },
+        { stand: "offen", betrag_cent: 800, einzugstag: "2026-10-20" },
+        { stand: "im_einzug", betrag_cent: 400, einzugstag: null },
+      ],
+      laufend: 0,
+    },
+  },
+  {
+    name: "Ohne offenen Betrag bleibt die Aufstellung leer",
+    input: {
+      forderungen: [
+        { stand: "storniert", betrag_cent: 300, einzugstag: null },
+        { stand: "erlassen", betrag_cent: 500, einzugstag: null },
+      ],
+      laufend: 0,
+    },
+  },
+];
+
 const merkmalBeschreibungFaelle: GoldenEingabe[] = [
   { name: "duzt das Mitglied im Konto", input: { code: "foto", beschreibung: FOTO, sicht: "mitglied" } },
   { name: "neutraler Text in der Verwaltung", input: { code: "foto", beschreibung: FOTO, sicht: "verwaltung" } },
@@ -42,6 +90,8 @@ const zeile = (z: Record<string, unknown>) => ({
 
 const arbeitsdienstTextFaelle: GoldenEingabe[] = [
   { name: "Stunden fehlen", input: { zeile: zeile({}) } },
+  { name: "Stunden fehlen ohne Ersatzbetrag", input: { zeile: zeile({ betrag_cent: 0 }) } },
+  { name: "Stunden fehlen ohne Ersatzbetrag nach Abrechnung", input: { zeile: zeile({ betrag_cent: 0, abgerechnet: true }) } },
   { name: "eine Stunde fehlt, halbe Stunden", input: { zeile: zeile({ soll: 1.5, ist: 0.5, fehlend: 1, betrag_cent: 1500 }) } },
   { name: "Soll erfuellt", input: { zeile: zeile({ ist: 10, fehlend: 0, betrag_cent: 0 }) } },
   { name: "kein Soll", input: { zeile: zeile({ soll: 0, ist: 0, fehlend: 0, betrag_cent: 0 }) } },
@@ -114,6 +164,7 @@ const laufendeEinzuegeTextFaelle: GoldenEingabe[] = [
 ];
 
 export const faelle: Record<string, GoldenEingabe[]> = {
+  abrechnungsAnteile: anteileFaelle,
   mandatZeile: mandatZeileFaelle,
   mandatHinweis: mandatHinweisFaelle,
   mandatAktion: mandatAktionFaelle,

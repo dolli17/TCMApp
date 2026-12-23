@@ -6,7 +6,7 @@
 export function BlattKopf({ titel, unterzeile, neben, onSchliessen }: {
   titel: string;
   unterzeile?: string;
-  /** Eine leise Aktion links neben dem ✕, etwa „Alle als gelesen“. */
+  /** Eine leise Aktion links neben dem ✕. */
   neben?: React.ReactNode;
   onSchliessen: () => void;
 }) {

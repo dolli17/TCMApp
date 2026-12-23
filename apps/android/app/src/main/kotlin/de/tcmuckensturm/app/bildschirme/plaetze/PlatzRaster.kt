@@ -8,7 +8,7 @@
  * Stunden; antippbar ist nur, was frei ist (hellblau ausgewaehlt). Gebucht
  * wird erst ueber die Leiste unten und das Blatt. Belegungen: eigen gelb mit
  * Rand und "Du", belegt hellblau, Mitspieler gesucht weiss gestrichelt mit
- * "+", Training grau, gesperrt schraffiert.
+ * Personensymbol, Training grau, gesperrt schraffiert.
  *
  * Eine Spalte ist mindestens 34 dp breit. Passen nicht alle Plaetze, wischt
  * man waagerecht; die Zeitspalte bleibt stehen. Der Kopf mit den Nummern
@@ -20,6 +20,7 @@
 package de.tcmuckensturm.app.bildschirme.plaetze
 
 import de.tcmuckensturm.app.bildschirme.Entwurf
+import de.tcmuckensturm.app.bildschirme.Symbol
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.background
@@ -39,8 +40,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import de.tcmuckensturm.app.bildschirme.ruhig
+import de.tcmuckensturm.app.bildschirme.schluckeTipps
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -152,12 +160,6 @@ fun PlatzRaster(m: PlaetzeModell, kopfVersatz: () -> Float = { 0f }) {
         }
     }
 }
-
-/**
- * Der stehende Kopf liegt ueber dem gerollten Raster: er faengt Tipps selbst ab,
- * sonst waehlte ein Tipp auf die Nummern unsichtbar die Zeit oder den Block darunter.
- */
-private fun Modifier.schluckeTipps(): Modifier = pointerInput(Unit) { detectTapGestures { } }
 
 /** Die Plaetze als Spaltenkoepfe: nur die Nummer, der Name steht fuer TalkBack dabei. */
 @Composable
@@ -286,7 +288,16 @@ private fun Spalte(m: PlaetzeModell, platz: AktiverPlatz, jetzt: Instant, breite
                 m.auswahl = Auswahl(platz.id, Platzplan.startInGap(l, minute, m.raster, m.dauer), l.until)
             }
         }
-        for (b in hier) {
+        // Beim Nachladen nur die betroffene Buchung ein- oder ausblenden.
+        val still = ruhig()
+        val wechsel = updateTransition(hier, label = "Platzbelegung")
+        val sichtbar = if (still || hier == wechsel.currentState) hier else (hier + wechsel.currentState).distinctBy { it.belegungId }
+        for (b in sichtbar) key(b.belegungId) {
+            val da = hier.any { it.belegungId == b.belegungId }
+            val deckung = wechsel.animateFloat(
+                transitionSpec = { tween(if (still) 0 else if (da) 200 else 250) },
+                label = "Belegung",
+            ) { liste -> if (liste.any { it.belegungId == b.belegungId }) 1f else 0f }
             val von = maxOf(oeffnung, Zeit.minutesOf(b.beginn))
             val bis = minOf(m.schluss, Zeit.minutesOf(b.ende))
             if (bis > von) {
@@ -295,20 +306,27 @@ private fun Spalte(m: PlaetzeModell, platz: AktiverPlatz, jetzt: Instant, breite
                     platz = platz,
                     breite = innen,
                     hoehe = maxOf(RasterMass.px(bis - von) - RasterMass.rand * 2, 10.dp),
-                    kannAuf = m.oeffnebar(b),
+                    kannAuf = da && m.oeffnebar(b),
                     markiert = m.markiert?.trifft(b) == true,
-                    modifier = Modifier.offset(x = RasterMass.rand, y = RasterMass.px(von - oeffnung) + RasterMass.rand),
+                    modifier = Modifier.offset(x = RasterMass.rand, y = RasterMass.px(von - oeffnung) + RasterMass.rand)
+                        .graphicsLayer { alpha = deckung.value }
+                        .then(if (da) Modifier else Modifier.clearAndSetSemantics {}),
                 ) { m.oeffne(b) }
             }
         }
-        val a = m.auswahl
-        if (a != null && a.platzId == platz.id) {
+        val auswahl = updateTransition(m.auswahl?.takeIf { it.platzId == platz.id }, label = "Platzwahl")
+        val a = auswahl.targetState
+        if (a != null) {
+            val deckung = auswahl.animateFloat(transitionSpec = { tween(if (still) 0 else 180) }, label = "Auswahl") {
+                if (it == a) 1f else 0f
+            }
             // Ausgewaehlt ist hellblau mit blauer Linie - Gelb bleibt dem eigenen Spiel.
             val ecke = RoundedCornerShape(RasterMass.ecke)
             Box(
                 Modifier
                     .offset(x = RasterMass.rand, y = RasterMass.px(a.minute - oeffnung) + RasterMass.rand)
                     .size(innen, RasterMass.px(m.dauer) - RasterMass.rand * 2)
+                    .graphicsLayer { alpha = deckung.value }
                     .background(f.blueSoft, ecke)
                     .border(2.dp, f.blue, ecke)
                     .clearAndSetSemantics {},
@@ -351,7 +369,7 @@ private fun FreieFlaeche(platz: AktiverPlatz, luecke: FreeGap, breite: Dp, modif
     )
 }
 
-/** Eine Belegung als Block. Die Spalten sind schmal: im Block steht nur "Du" oder "+", der Rest im Blatt. */
+/** Die schmalen Spalten zeigen „Du“ oder das Mitspielersymbol. Details stehen im Blatt. */
 @Composable
 private fun Block(
     belegung: TagesBelegung,
@@ -366,7 +384,6 @@ private fun Block(
     val f = TcmTheme.farben
     val l = Platzplan.occupancyLabel(belegung)
     val form = RoundedCornerShape(RasterMass.ecke)
-    val zeichen = belegungsZeichen(l.art)
     Box(
         modifier
             .size(breite, hoehe)
@@ -377,10 +394,12 @@ private fun Block(
             .semantics(mergeDescendants = true) { contentDescription = "${platz.name ?: ""}, ${l.spoken}" },
         contentAlignment = Alignment.Center,
     ) {
-        if (zeichen != null && hoehe >= 20.dp) {
+        if (hoehe >= 20.dp && l.art == TimelineKind.SUCHT) {
+            Icon(Symbol.personPlus, contentDescription = null, modifier = Modifier.size(18.dp), tint = f.blueInk)
+        } else if (hoehe >= 20.dp && l.art == TimelineKind.EIGEN) {
             Text(
-                zeichen,
-                style = Entwurf.schrift(with(LocalDensity.current) { (if (zeichen == "+") 17.dp else 14.dp).toSp() }, FontWeight.Bold),
+                "Du",
+                style = Entwurf.schrift(with(LocalDensity.current) { 14.dp.toSp() }, FontWeight.Bold),
                 color = belegungsText(l.art, f),
                 maxLines = 1,
                 softWrap = false,

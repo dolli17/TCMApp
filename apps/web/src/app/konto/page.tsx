@@ -4,8 +4,6 @@ import {
   KUENDIGUNG_TEXT,
   abrechnungKurz,
   arbeitsdienstText,
-  formatCents,
-  istOffeneForderung,
   kuendigungStand,
   meinProfilLesen,
   meineForderungenLesen,
@@ -17,12 +15,13 @@ import {
 import { redirect } from "next/navigation";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { KontoReiter } from "@/components/KontoReiter";
-import { dienstStand, laufendeEntnahmen, ohneMandatHinweis, postenText } from "@/lib/konto";
+import { dienstStand, laufendeEntnahmen, ohneMandatHinweis } from "@/lib/konto";
 import { AbmeldeKnopf } from "@/components/AbmeldeKnopf";
 import { DienstBalken } from "@/components/DienstBalken";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
 import { Gruppe, GruppenZeile, IconKachel, ZeilenPfeil } from "@/components/Gruppe";
 import { KontoSymbol } from "@/components/KontoSymbole";
+import { Abrechnungsstand } from "@/components/Abrechnungsstand";
 import { MandatFehlt } from "@/components/MandatFehlt";
 import { RueckmeldungBlatt } from "@/components/RueckmeldungBlatt";
 
@@ -32,10 +31,9 @@ export const dynamic = "force-dynamic";
  * Konto (docs/design/ios-stil.md, Abschnitt 4; Gegenstück zu
  * `KontoBildschirm` in iOS; TCM-42)
  *
- * Oben die Profilzeile. Sie führt zu den Einstellungen
- * (/konto/profil). Darunter die Abrechnung als eine Zeile „Offen · N Posten“
- * (führt zu den Posten), der Arbeitsdienst mit Balken (führt in den Reiter
- * im Verein), Rechtliches, Abmelden und abgesetzt Kündigen bzw. Löschen.
+ * Die Profilzeile führt zu den Einstellungen (/konto/profil). Darunter zeigt
+ * die Abrechnung den offenen Gesamtbetrag mit Teilbeträgen und verlinkt auf
+ * die Einzelposten. Der Arbeitsdienst führt zum entsprechenden Reiter im Verein.
  * Jede Quelle lädt für sich: schlägt eine fehl, zeigt nur ihr Abschnitt den
  * Fehler.
  */
@@ -56,11 +54,6 @@ export default async function KontoSeite() {
   ]);
 
   const forderungen = forderungenRes.error ? [] : meineForderungenLesen(forderungenRes.data);
-  const naechsterEinzug = forderungen
-    .filter((f) => istOffeneForderung(f) && f.einzugstag)
-    .map((f) => f.einzugstag as string)
-    .sort()[0];
-
   // Eine gescheiterte Abfrage ist nicht "Nichts offen" (B14) und auch keine
   // Teilsumme: dann steht nur der Fehler da.
   const forderungenFehler = forderungenRes.error ?? getraenkeRes.error;
@@ -90,9 +83,6 @@ export default async function KontoSeite() {
 
   // Ohne Mandat ist die ganze Karte rot (TCM-123); überwiesen wird nicht.
   const ohneMandat = forderungenFehler ? null : ohneMandatHinweis({ mandat: mandatRes, vorschau: vorschauRes, forderungen, getraenkeLaufendCents });
-  const einzugText = naechsterEinzug
-    ? `Einzug am ${naechsterEinzug.slice(8, 10)}.${naechsterEinzug.slice(5, 7)}. per Lastschrift`
-    : mandatDa ? "Per Lastschrift beim nächsten Einzug" : null;
 
   return (
     <div className="konto neu konto-uebersicht">
@@ -128,11 +118,8 @@ export default async function KontoSeite() {
         ) : kurz.art === "stand" ? (
           <>
             {zurueckText && <p className="geld-zurueck" role="status">{zurueckText}</p>}
-            <p className="geld-kicker">{kurz.posten === 0 ? "Nichts offen" : `Offen · ${postenText(kurz.posten)}`}</p>
-            <p className="geld-summe tnum">{formatCents(kurz.summeCents)}</p>
-            {ohneMandat
-              ? <MandatFehlt hinweis={ohneMandat} />
-              : kurz.posten > 0 && einzugText && <p className="geld-einzug">{einzugText}</p>}
+            <Abrechnungsstand forderungen={forderungen} laufend={getraenkeLaufendCents} posten={kurz.posten} summe={kurz.summeCents} />
+            {ohneMandat && <MandatFehlt hinweis={ohneMandat} />}
             <Link href="/konto/abrechnung" className="geld-knopf">Abrechnung ansehen</Link>
           </>
         ) : null}

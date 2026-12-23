@@ -66,9 +66,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -98,8 +96,6 @@ import de.tcmuckensturm.app.bildschirme.FehlerKarte
 import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.Karte
 import de.tcmuckensturm.app.bildschirme.KleinKopf
-import de.tcmuckensturm.app.bildschirme.Pille
-import de.tcmuckensturm.app.bildschirme.PillenTon
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
 import de.tcmuckensturm.app.bildschirme.Symbol
@@ -124,8 +120,9 @@ import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.Erscheinungsbild
 import de.tcmuckensturm.app.theme.ErscheinungsbildSpeicher
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.kern.Geld
+import de.tcmuckensturm.kern.Abrechnung
 import de.tcmuckensturm.kern.ForderungZeile
+import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.MandatHinweis
@@ -502,7 +499,7 @@ private fun Profilkopf(profil: Abschnitt<MeinProfil?>, erneut: Erneut, aktion: (
 
 /**
  * Im Konto nur der Stand: blau, was zusammen offen ist, und "Abrechnung ansehen"; ohne Offenes eine helle Karte.
- * Rot, wenn eine Lastschrift zurueckkam oder das Mandat fehlt (TCM-123).
+ * Rot ist die ganze Karte nur ohne Mandat (TCM-123).
  */
 @Composable
 private fun AbrechnungKurz(
@@ -548,12 +545,9 @@ private fun AbrechnungKurz(
                 }
             }
         }
-        if (posten > 0) {
+        if (fehler == null && posten > 0) {
             OffenKarte(
-                posten,
-                summe,
-                rot = zurueck > 0 || ohneMandat != null,
-                unterzeile = KontoLogik.naechsterEinzug(offen)?.let { "Einzug am $it per Lastschrift" },
+                posten, summe, anteile = Abrechnung.abrechnungsAnteile(offen, laufend),
                 ohneMandat = ohneMandat,
                 zuMandat = zuMandat,
                 zuAbrechnung = aktion,
@@ -593,8 +587,7 @@ private fun AbrechnungKurz(
 private fun OffenKarte(
     posten: Int,
     summe: Int,
-    rot: Boolean,
-    unterzeile: String?,
+    anteile: List<Abrechnung.Anteil>,
     ohneMandat: MandatHinweis?,
     zuMandat: () -> Unit,
     /** null auf der Abrechnung selbst. */
@@ -602,20 +595,21 @@ private fun OffenKarte(
 ) {
     val f = TcmTheme.farben
     val gross = RoundedCornerShape(24.dp)
+    val rot = ohneMandat != null
     val schatten = (if (rot) f.red else f.blue).copy(alpha = 0.25f)
     Column(
         Modifier
             .fillMaxWidth()
             .shadow(12.dp, gross, ambientColor = schatten, spotColor = schatten)
             .clip(gross)
-            .then(if (rot) Modifier.background(f.red) else Modifier.background(Entwurf.verlauf))
+            .background(if (rot) f.red else f.brand)
             .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 18.dp),
     ) {
         Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                if (posten == 1) "Offen · 1 Posten" else "Offen · $posten Posten",
+                "Gesamt offen · $posten Posten",
                 style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
-                color = f.onBrand.copy(alpha = if (rot) 1f else 0.9f),
+                color = f.onBrand,
             )
             Text(
                 Geld.formatCents(summe),
@@ -623,10 +617,14 @@ private fun OffenKarte(
                 color = f.onBrand,
                 maxLines = 1,
             )
+            for (anteil in anteile) {
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(anteil.titel, style = Entwurf.subheadline, color = f.onBrand, modifier = Modifier.weight(1f))
+                    Text(Geld.formatCents(anteil.cent), style = Entwurf.subheadline.copy(fontWeight = FontWeight.Bold, fontFeatureSettings = "tnum"), color = f.onBrand)
+                }
+            }
             if (ohneMandat != null) {
                 Text(ohneMandat.text, style = Entwurf.schrift(16.sp, FontWeight.SemiBold), color = f.onBrand)
-            } else if (unterzeile != null) {
-                Text(unterzeile, style = Entwurf.subheadline, color = f.onBrand.copy(alpha = 0.9f))
             }
         }
         if (ohneMandat?.knopf == true) KartenKnopf(Mandatregeln.HINZUFUEGEN, voll = true, aktion = zuMandat)
@@ -824,8 +822,7 @@ private fun androidx.compose.foundation.layout.RowScope.VorschauSeite(dunkel: Bo
 // ---- Abrechnung im Einzelnen ------------------------------------------------
 
 /**
- * Die Abrechnung wie im Entwurf: gross der Titel, eine Karte mit dem naechsten
- * Einzug und den Stufen Angekuendigt, Einzug, Bezahlt, darunter die Posten mit
+ * Teilbeträge pro Einzugstermin und Status, darunter die einzelnen Posten mit
  * Datumskachel. Der laufende Getraenkemonat steht als Normalfall da ("läuft
  * noch") und ist keine Schuld (U76).
  */
@@ -877,12 +874,8 @@ private fun Abrechnung(
                 modifier = Modifier.widthIn(max = 260.dp),
             )
         }
-    } else if (posten > 0) {
-        if (ohneMandat != null) {
-            OffenKarte(posten, summe, rot = true, unterzeile = null, ohneMandat = ohneMandat, zuMandat = zuMandat)
-        } else {
-            Einzugskarte(offen, summe, zurueck)
-        }
+    } else if (fehler == null && posten > 0) {
+        OffenKarte(posten, summe, Abrechnung.abrechnungsAnteile(offen, laufend), ohneMandat, zuMandat)
         if (zurueck) {
             KontoLogik.zurueckText(KontoLogik.zurueck(offen))?.let {
                 Text(it, style = Entwurf.subheadline, color = f.ink2, modifier = Modifier.padding(horizontal = 4.dp))
@@ -976,92 +969,5 @@ private fun PostenZeile(datum: String?, titel: String, marke: Statusmarke, betra
             }
         }
         Text(Geld.formatCents(betrag), style = Entwurf.schrift(17.sp, FontWeight.SemiBold).copy(fontFeatureSettings = "tnum"), color = f.ink)
-    }
-}
-
-/** Karte "Nächster Einzug": Summe, Marke und die drei Stufen. */
-@Composable
-private fun Einzugskarte(offen: List<ForderungZeile>, summe: Int, zurueck: Boolean) {
-    val f = TcmTheme.farben
-    val einzug = KontoLogik.naechsterEinzug(offen)
-    val angekuendigt = offen.any { it.stand in setOf("angekuendigt", "im_einzug", "ruecklaeufer", "zur_klaerung") }
-    val form = RoundedCornerShape(24.dp)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .shadow(1.dp, form)
-            .clip(form)
-            .background(f.surf)
-            .border(1.dp, f.line, form)
-            .padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(if (zurueck) "Wieder offen" else "Nächster Einzug", style = Entwurf.subheadline, color = f.ink2)
-        Text(
-            Geld.formatCents(summe),
-            style = Entwurf.schrift(38.sp, FontWeight.ExtraBold, (-1).sp).copy(fontFeatureSettings = "tnum"),
-            color = f.ink,
-        )
-        if (zurueck) {
-            Pille("Zurückgebucht", PillenTon.ROT)
-        } else if (einzug != null) {
-            Pille("Einzug am $einzug", PillenTon.BLAU)
-        }
-        val links = f.blue
-        val rechts = if (zurueck) f.red else f.line2
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp)
-                .drawBehind {
-                    // Die Linie hinter den Stufen: bis zur Mitte blau, danach grau (oder rot).
-                    val y = 14.dp.toPx()
-                    val rand = 46.dp.toPx()
-                    val mitte = size.width / 2
-                    val dicke = 2.dp.toPx()
-                    drawLine(links, Offset(rand, y), Offset(mitte, y), dicke)
-                    drawLine(rechts, Offset(mitte, y), Offset(size.width - rand, y), dicke)
-                },
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Stufe("Angekündigt", fertig = angekuendigt, jetzt = !angekuendigt)
-            Stufe("Einzug", unter = einzug, fertig = zurueck, jetzt = angekuendigt && !zurueck)
-            if (zurueck) {
-                Column(Modifier.width(92.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Box(Modifier.size(28.dp).background(f.red, CircleShape), contentAlignment = Alignment.Center) {
-                        Text("!", style = Entwurf.schrift(15.sp, FontWeight.ExtraBold), color = f.onBrand)
-                    }
-                    Text("Zurück", style = Entwurf.schrift(13.sp, FontWeight.SemiBold), color = f.redInk)
-                }
-            } else {
-                Stufe("Bezahlt", fertig = false, jetzt = false)
-            }
-        }
-    }
-}
-
-@Composable
-private fun Stufe(titel: String, unter: String? = null, fertig: Boolean, jetzt: Boolean) {
-    val f = TcmTheme.farben
-    Column(
-        Modifier.width(92.dp).semantics(mergeDescendants = true) {},
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-            when {
-                fertig -> {
-                    Box(Modifier.fillMaxSize().background(f.blue, CircleShape))
-                    Icon(Icons.Outlined.Check, contentDescription = null, tint = f.onBrand, modifier = Modifier.size(16.dp))
-                }
-                jetzt -> {
-                    Box(Modifier.fillMaxSize().background(f.surf, CircleShape).border(3.dp, f.blue, CircleShape))
-                    Box(Modifier.size(10.dp).background(f.blue, CircleShape))
-                }
-                else -> Box(Modifier.fillMaxSize().background(f.surf, CircleShape).border(2.dp, f.line2, CircleShape))
-            }
-        }
-        Text(titel, style = Entwurf.schrift(13.sp, FontWeight.SemiBold), color = if (fertig || jetzt) f.ink else f.ink2)
-        if (unter != null) Text(unter, style = Entwurf.caption, color = f.ink2)
     }
 }

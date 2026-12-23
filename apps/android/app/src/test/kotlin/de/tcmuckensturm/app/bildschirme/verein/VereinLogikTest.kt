@@ -121,8 +121,8 @@ class VereinLogikTest {
         assertEquals("Oktober · läuft noch", VereinLogik.monatKicker(vorher))
         assertEquals("1 Entnahme · wird mit der Monatsabrechnung eingezogen", VereinLogik.entnahmenText(1))
         assertEquals("0 Entnahmen · wird mit der Monatsabrechnung eingezogen", VereinLogik.entnahmenText(0))
-        assertEquals("1 Getränk · 2,50 €", VereinLogik.korbZeile(1, 250))
-        assertEquals("3 Getränke · 6,50 €", VereinLogik.korbZeile(3, 650))
+        assertEquals("1 Getränk · 1 Sorte · 2,50 €", VereinLogik.korbZeile(1, 1, 250))
+        assertEquals("3 Getränke · 2 Sorten · 6,50 €", VereinLogik.korbZeile(3, 2, 650))
         assertEquals(
             "2 Getränke (5,00 €) sind noch nicht eingetragen. Gebucht wird erst mit „Eintragen“ – die Auswahl bleibt gemerkt.",
             VereinLogik.erinnerung(2, 500),
@@ -164,11 +164,17 @@ class VereinLogikTest {
     }
 
     @Test
-    fun forderung() {
-        assertEquals("steht in deinem Konto unter „Offen“", VereinLogik.forderungText("offen"))
-        assertEquals("steht in deinem Konto unter „Offen“", VereinLogik.forderungText("ruecklaeufer"))
-        assertEquals("ist im Einzug", VereinLogik.forderungText("im_einzug"))
-        assertEquals("ist im Einzug", VereinLogik.forderungText(null))
+    fun gebuehrErstNachSchlussUndBeiTeilnahme() {
+        assertEquals("36,00 € · Offen", VereinLogik.meineGebuehr(event()))
+        assertEquals("36,00 € · Bezahlt", VereinLogik.meineGebuehr(event("meine_forderung_stand" to "bezahlt")))
+        assertEquals("36,00 € · Rückläufer", VereinLogik.meineGebuehr(event("meine_forderung_stand" to "ruecklaeufer")))
+        assertEquals("36,00 € · wird nach dem Anmeldeschluss am 30.10. fällig",
+            VereinLogik.meineGebuehr(event("meine_forderung_stand" to null)))
+        val wartet = event("mein_stand" to "wartend")
+        assertNull(VereinLogik.meineGebuehr(wartet))
+        assertTrue(VereinLogik.preisHinweis(wartet, vorher)?.contains("nur, wenn du nachrückst") == true)
+        assertNull(VereinLogik.preisHinweis(wartet, nachSchluss))
+        assertNull(VereinLogik.preisHinweis(event("personen" to 80, "mein_stand" to null), danach))
     }
 
     @Test
@@ -185,8 +191,8 @@ class VereinLogikTest {
         assertEquals("je 18,00 €", VereinLogik.begleitHinweis(e))
         assertEquals("Familie, Freunde", VereinLogik.begleitHinweis(event("gebuehr_cent" to null)))
         assertEquals(
-            "Auch für Begleitpersonen. Mit der Anmeldung steht der Betrag in deinem Konto und wird per Lastschrift eingezogen.",
-            VereinLogik.preisHinweis(e),
+            "Auch für Begleitpersonen. Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen.",
+            VereinLogik.preisHinweis(e, vorher),
         )
         assertTrue(VereinLogik.wartelisteVorab(2).startsWith("Für euch alle ist gerade kein Platz frei"))
         assertTrue(VereinLogik.wartelisteVorab(0).startsWith("Für dich ist gerade kein Platz frei"))
@@ -216,6 +222,9 @@ class VereinLogikTest {
 
     @Test
     fun kartenBeschreibung() {
+        val voll = event("personen" to 80)
+        assertFalse(Veranstaltungen.eventKartenZeile(voll, vorher).contains("Warteliste"))
+        assertTrue(Veranstaltungen.eventKartenZeile(voll, vorher).contains("ausgebucht"))
         assertEquals("Saisonabschlussfest, Fr 19–23:30 Uhr · Clubhaus, Angemeldet · 2", VereinLogik.kartenBeschreibung(event(), vorher))
         val offen = event("mein_stand" to null)
         assertEquals("Saisonabschlussfest, Fr 19–23:30 Uhr · Clubhaus", VereinLogik.kartenBeschreibung(offen, vorher))
@@ -274,6 +283,16 @@ class VereinLogikTest {
         assertNull("vorbei", VereinLogik.einsatzStunden(dienst, vorbei = true))
         assertNull("kein Arbeitsdienst", VereinLogik.einsatzStunden(event("stunden" to 2), vorbei = false))
         assertNull("ohne Stunden", VereinLogik.einsatzStunden(event("art" to "arbeitseinsatz"), vorbei = false))
+    }
+
+    @Test
+    fun geplanteStunden() {
+        val dienst = event("art" to "arbeitseinsatz", "stunden" to 3)
+        val liste = listOf(
+            dienst, dienst.copy(meinStand = "wartend"), dienst.copy(stand = "abgesagt"),
+            dienst.copy(beginn = "2026-10-19T12:00:00Z"), dienst.copy(beginn = "2026-12-31T23:30:00Z"),
+        )
+        assertEquals(3.0, VereinLogik.geplanteStunden(liste, 2026, vorher), 0.001)
     }
 
     @Test

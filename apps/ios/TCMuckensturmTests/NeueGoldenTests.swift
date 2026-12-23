@@ -34,6 +34,14 @@ final class NeueGoldenTests: XCTestCase {
 
     // MARK: - Konto
 
+    func testAbrechnungsAnteile() throws {
+        try pruefe("abrechnungsAnteile") { input in
+            let forderungen = Abrechnung.meineForderungenLesen(input["forderungen"])
+            let anteile = Abrechnung.abrechnungsAnteile(forderungen, laufend: Leser.ganz(input["laufend"]))
+            return .liste(anteile.map { .objekt(["titel": .text($0.titel), "cent": .zahl(Double($0.cent))]) })
+        }
+    }
+
     func testOnboardingSchritte() throws {
         try pruefe("onboardingSchritte") { input in
             .liste(Onboarding.meinOnboardingLesen(input["onboarding"]).schritte.map { s in
