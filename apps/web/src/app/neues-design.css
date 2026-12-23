@@ -2139,6 +2139,7 @@ dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked +
     position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
   }
   .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf b.kurz { display: block; }
+  .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf :is(b.kurz, small) { text-align: center; }
 }
 @container platzkopf (min-width: 78.02px) {
   .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf .lang {
