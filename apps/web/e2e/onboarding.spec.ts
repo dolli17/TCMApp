@@ -190,5 +190,7 @@ test.describe("Onboarding", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Beitragsordnung." })).toBeVisible();
     await page.goto("/datenschutz");
     await expect(page.getByText(/Fassung 1, gültig ab/)).toBeVisible();
+    // In den Testdaten liegt nur ein Platzhalter; dann steht der Entwurf aus dem Code da.
+    await expect(page.getByRole("heading", { name: "1. Verantwortlicher" })).toBeVisible();
   });
 });
