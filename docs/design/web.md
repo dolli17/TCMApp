@@ -205,11 +205,6 @@ global auf Elemente.
   Bei mehreren Ladefehlern gibt es einen gemeinsamen Knopf für den nächsten
   Versuch. Erfolgreich geladene Abschnitte bleiben benutzbar.
 
-- **23.12.2026 (Schrift)**
-  Die Systemschrift der Apps gibt es im Web nicht mehr. `--font-system` steht
-  hier für DM Sans (`neues-design.css`), damit auch die älteren Regeln aus
-  `ios-stil*.css` dieselbe Schrift zeigen. Ein E2E-Test prüft jeden sichtbaren Text.
-
 - **22.12.2026 (Vereinsmotive)**
   `Vereinsbild` nutzt dieselben zwölf Panoramen wie die Apps. Sie liegen
   in `packages/ui/assets/panoramen/drawable-nodpi`. Die Illustrationen
@@ -261,6 +256,11 @@ global auf Elemente.
   Nachrichten. Öffnen setzt sie auf gelesen. Ein Schalter blendet die
   Markierungen der neuen Zeilen gemeinsam aus oder wieder ein. Allein das
   Umschalten ändert den Lesestatus nicht.
+
+- **23.12.2026 (Schrift)**
+  Die Systemschrift der Apps gibt es im Web nicht mehr. `--font-system` steht
+  hier für DM Sans (`neues-design.css`), damit auch die älteren Regeln aus
+  `ios-stil*.css` dieselbe Schrift zeigen. Ein E2E-Test prüft jeden sichtbaren Text.
 
 - **22.12.2026 (Vereinsbilder und Bewegung)**
   Die [Anmeldung](bilder/anmeldung-desktop.png) zeigt ab 768 × 900 px den Sandplatz
