@@ -162,7 +162,8 @@ test.describe("Verwaltung bei wenig Platz", () => {
     await expect(segment.getByRole("link", { name: "Belegung" })).toHaveAttribute("aria-current", "page");
     // Statt der einzelnen Wechselknöpfe; die Hauptaktion bleibt im Kopf.
     await expect(page.locator(".verwaltung-kopf").getByRole("link", { name: "Serien" })).toBeHidden();
-    await expect(page.getByRole("button", { name: "Plätze sperren" })).toBeVisible();
+    // Am Telefon heißt der Knopf kurz „Sperren“ (knopfKurz).
+    await expect(page.locator(".verwaltung-kopf").getByRole("button", { name: /^(Plätze )?sperren$/i })).toBeVisible();
     await ohneUeberlauf(segment);
 
     await segment.getByRole("link", { name: "Sperrungen" }).click();
