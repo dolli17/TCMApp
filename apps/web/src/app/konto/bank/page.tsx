@@ -44,9 +44,9 @@ export default async function BankSeite({ searchParams }: { searchParams: Promis
       {error ? (
         <Fehlerzustand kompakt titel="Dein Mandat ließ sich nicht laden." text={translateDbError(error)} />
       ) : !mandat ? (
-        <div className="karte bank-ohne-mandat">
-          <p>{MANDAT_FEHLT}</p>
-        </div>
+        <dl className="gruppe angaben mandat">
+          <div className="kopf"><dt>SEPA-Lastschrift</dt><dd><span className="marke-klein grau">{MANDAT_FEHLT}</span></dd></div>
+        </dl>
       ) : (
         <dl className="gruppe angaben mandat">
           {/* Entwurf "Bank und Mandat": Kopfzeile mit dem Stand des Mandats */}

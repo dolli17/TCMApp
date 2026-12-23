@@ -1344,8 +1344,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .gruppe > .leer-zeile { padding: 14px 16px; color: var(--muted); }
 /* Abstand zwischen Kopf und Karte: Luft, damit die Karte nicht am Titel klebt (U56). */
 .konto-unterseite > .unterseite-kopf { margin-bottom: 22px; }
-.bank-ohne-mandat p { margin: 0; }
-.bank-ohne-mandat p + p { margin-top: 10px; }
 @media (min-width: 768px) {
   .eintragen-leiste {
     position: sticky; left: auto; right: auto; bottom: 24px; margin-top: 20px;
