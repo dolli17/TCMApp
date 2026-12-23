@@ -16,9 +16,10 @@ import { Rueckmeldung } from "@/components/Rueckmeldung";
  * im Knopf selbst, nicht in einem Browser-Dialog.
  */
 export function VeranstaltungsAktionen({
-  id, status, loeschbar,
+  id, status, loeschbar, liste,
 }: {
   id: string;
+  liste: string;
   status: EventStatus;
   /** Entwurf ohne Anmeldungen */
   loeschbar: boolean;
@@ -36,7 +37,7 @@ export function VeranstaltungsAktionen({
         : was === "absagen" ? await veranstaltungAbsagen(id) : await veranstaltungLoeschen(id);
       setFrage(null);
       setMeldung({ ok: e.ok, text: e.meldung });
-      if (e.ok && was === "loeschen") router.push("/admin/veranstaltungen");
+      if (e.ok && was === "loeschen") router.push(liste);
       else router.refresh();
     });
   }

@@ -1,3 +1,4 @@
+import { ansicht, veranstaltungsLink, type Ansicht } from "../../ansicht";
 import { notFound } from "next/navigation";
 import { centsZuPreisText, isoZuBerlinLokal, stundenText, type VerwaltungEvent } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -6,8 +7,13 @@ import { VeranstaltungsFormular } from "@/components/VeranstaltungsFormular";
 
 export const dynamic = "force-dynamic";
 
-export default async function VeranstaltungBearbeitenSeite({ params }: { params: Promise<{ id: string }> }) {
+export default async function VeranstaltungBearbeitenSeite({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Ansicht>;
+}) {
   const { id } = await params;
+  const filter = ansicht(await searchParams);
+  const detail = veranstaltungsLink(filter, id);
   const supabase = await createServerSupabase();
   const { data } = await supabase.rpc("veranstaltungen_uebersicht").eq("id", id).maybeSingle();
   if (!data) notFound();
@@ -17,13 +23,14 @@ export default async function VeranstaltungBearbeitenSeite({ params }: { params:
     <div className="verwaltung veranstaltung-bearbeiten">
       <VerwaltungsKopf
         titel={`${e.titel} bearbeiten`}
-        zurueck={{ href: `/admin/veranstaltungen/${id}`, text: e.titel }}
+        zurueck={{ href: detail, text: e.titel }}
       />
       {e.stand === "abgesagt" ? (
         <div className="hinweis fehler">Eine abgesagte Veranstaltung lässt sich nicht mehr bearbeiten.</div>
       ) : (
         <VeranstaltungsFormular
           id={id}
+          detail={detail}
           entwurf={e.stand === "entwurf"}
           angemeldet={e.personen}
           // Jede Anmeldung zählt, auch wartend oder abgemeldet (eventFormularPruefen).

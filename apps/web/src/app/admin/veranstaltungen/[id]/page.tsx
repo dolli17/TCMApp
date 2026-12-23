@@ -1,3 +1,4 @@
+import { ansicht, veranstaltungsLink, type Ansicht } from "../ansicht";
 import Link from "next/link";
 import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { notFound } from "next/navigation";
@@ -22,8 +23,13 @@ const UHR = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit
  * veranstaltungen_uebersicht, die Namen aus veranstaltung_teilnehmer, wer sich
  * nachtragen lässt aus personen_uebersicht – alles nur mit vollen Rechten.
  */
-export default async function VeranstaltungSeite({ params }: { params: Promise<{ id: string }> }) {
+export default async function VeranstaltungSeite({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Ansicht>;
+}) {
   const { id } = await params;
+  const filter = ansicht(await searchParams);
+  const detail = veranstaltungsLink(filter, id);
   const supabase = await createServerSupabase();
 
   const [eventRes, teilnehmerRes, mitgliederRes] = await Promise.all([
@@ -60,7 +66,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
       <header className="verwaltung-kopf">
         <div>
           <div className="titel-mit-zurueck">
-            <ZurueckKnopf href="/admin/veranstaltungen" label="Zurück zu den Veranstaltungen" />
+            <ZurueckKnopf href={veranstaltungsLink(filter)} label="Zurück zu den Veranstaltungen" />
             <h1 className="pagetitle">{e.titel}</h1>
           </div>
           <p className="unterzeile">
@@ -69,12 +75,12 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
             {e.stand === "veroeffentlicht" && <span className={`statusmarke ${marke.ton}`}>{marke.text}</span>} {unter}
           </p>
         </div>
-        <VeranstaltungsAktionen id={id} status={e.stand} loeschbar={e.stand === "entwurf" && teilnehmer.length === 0} />
+        <VeranstaltungsAktionen liste={veranstaltungsLink(filter)} id={id} status={e.stand} loeschbar={e.stand === "entwurf" && teilnehmer.length === 0} />
       </header>
 
       <nav className="va-reiter" aria-label="Ansicht">
-        <Link href={`/admin/veranstaltungen/${id}`} aria-current="page">Teilnehmer</Link>
-        {e.stand !== "abgesagt" && <Link href={`/admin/veranstaltungen/${id}/bearbeiten`}>Bearbeiten</Link>}
+        <Link href={detail} aria-current="page">Teilnehmer</Link>
+        {e.stand !== "abgesagt" && <Link href={veranstaltungsLink(filter, id, true)}>Bearbeiten</Link>}
       </nav>
 
       <div className="va-oben">

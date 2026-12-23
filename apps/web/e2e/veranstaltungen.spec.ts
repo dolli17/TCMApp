@@ -89,6 +89,7 @@ async function nachtragenBeiSchmalemFenster(page: Page) {
   await page.setViewportSize({ width: 1024, height: 800 });
   const karte = page.locator(".va-karte.teilnehmer");
   await expect(karte.getByLabel("Mitglied nachtragen")).toBeVisible();
+  await expect(karte.locator("#nachtragen .formraster")).toBeVisible();
   await expect.poll(() => karte.evaluate((el) => {
     const rand = el.getBoundingClientRect().right;
     return Array.from(el.querySelectorAll("input, button")).every((feld) => feld.getBoundingClientRect().right <= rand);
@@ -134,10 +135,20 @@ test.describe("Veranstaltungen verwalten", () => {
     // Der Vorstand korrigiert: keine Begleitperson.
     await zeile.getByLabel(/^Aktionen für/).click();
     await zeile.getByRole("menuitem", { name: /ändern$/ }).click();
+    const vorher = page.viewportSize();
+    await page.setViewportSize({ width: 1024, height: 800 });
+    for (const feld of [/^Begleitpersonen von/, /^Bemerkung von/]) {
+      const breite = await zeile.getByLabel(feld).evaluate((el) => {
+        const stil = getComputedStyle(el);
+        return el.clientWidth - parseFloat(stil.paddingLeft) - parseFloat(stil.paddingRight);
+      });
+      expect(breite).toBeGreaterThan(100);
+    }
     await zeile.getByLabel(/^Begleitpersonen von/).fill("0");
     await page.getByRole("button", { name: "Sichern" }).click();
     await expect(page.getByRole("status")).toContainText("Geändert");
     await expect(zeile).not.toContainText("+1 Begleitung");
+    if (vorher) await page.setViewportSize(vorher);
 
     // Die Liste zeigt das Fest unter Kommend.
     await page.goto("/admin/veranstaltungen");
@@ -169,6 +180,15 @@ test.describe("Veranstaltungen verwalten", () => {
       art: "Arbeitseinsatz", titel, beginn: inTagen(-1, "09:00"), ende: inTagen(-1, "13:00"), stunden: "3",
     });
     await expect(page.getByText("Teilnahme bestätigen").first()).toBeVisible();
+
+    const liste = "/admin/veranstaltungen?reiter=vergangen&art=arbeitseinsatz";
+    await page.goto(liste);
+    await page.locator(".va-tabelle").getByRole("link", { name: new RegExp(titel) }).click();
+    await page.getByRole("link", { name: "Bearbeiten", exact: true }).click();
+    await page.getByRole("link", { name: `Zurück zu ${titel}` }).click();
+    await page.getByRole("link", { name: "Zurück zu den Veranstaltungen" }).click();
+    await expect(page).toHaveURL(liste);
+    await page.locator(".va-tabelle").getByRole("link", { name: new RegExp(titel) }).click();
 
     // Spontan mitgeholfen: der Vorstand trägt nach.
     await page.getByLabel("Mitglied nachtragen").fill(ANNA.liste);
