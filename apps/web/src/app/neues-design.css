@@ -2140,6 +2140,14 @@ dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel input:checked +
   }
   .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf b.kurz { display: block; }
 }
+@container platzkopf (min-width: 78.02px) {
+  .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf .lang {
+    position: static; width: auto; height: auto; clip-path: none;
+    display: block; font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--ink);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf .kurz { display: none; }
+}
 .sperrformular .chipwahl { min-width: 0; }
 .sperrformular .chipwahl > div:not(.chipwahl-kopf) {
   grid-template-columns: repeat(auto-fit, minmax(calc(var(--size-zeile) + var(--space-gruppen-rand)), 1fr));
@@ -2201,12 +2209,6 @@ body .kasten-felder .serienformular .formraster { margin-bottom: 0; }
 
 /* Belegung: Köpfe mit Name und freien Stunden, Raster mit Linien statt Kacheln */
 @media (min-width: 1024px) {
-  .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf .lang {
-    position: static; width: auto; height: auto; overflow: visible; clip-path: none;
-    display: block; font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--ink);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  }
-  .belegung-seite.plaetze.neu .raster-kopf .spalten-kopf .kurz { display: none; }
   .belegung-seite.plaetze.neu .raster-kopf { column-gap: 0; border-bottom: 1px solid var(--line); }
   .belegung-seite.plaetze.neu .raster-koerper { column-gap: 0; }
   .belegung-seite.plaetze.neu .stunden-kachel { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; }
