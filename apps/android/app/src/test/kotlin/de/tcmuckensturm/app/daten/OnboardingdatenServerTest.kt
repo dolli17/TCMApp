@@ -126,11 +126,22 @@ class OnboardingdatenServerTest : ServerTest() {
     @Test
     fun dokumente() = runBlocking {
         server.rpc("rechtstexte_zustimmen", Antwort.LEER)
-        assertEquals(Ergebnis.erfolg("Zustimmung gespeichert."), daten.akzeptiereDokumente(listOf("satzung", "datenschutz")))
-        assertEquals("""{"p_codes":["satzung","datenschutz"]}""", server.rpcAnfrage("rechtstexte_zustimmen").parameter)
+        val texte = listOf(Zustimmung("satzung", "Satzung", 2), Zustimmung("datenschutz", "Datenschutz", 1))
+        assertEquals(Ergebnis.erfolg("Zustimmung gespeichert."), daten.akzeptiereDokumente(texte))
+        // Je Code die Fassung, die auf dem Bildschirm stand, in derselben Reihenfolge.
+        assertEquals("""{"p_codes":["satzung","datenschutz"],"p_fassungen":[2,1]}""", server.rpcAnfrage("rechtstexte_zustimmen").parameter)
         // Nichts anzukreuzen: kein Aufruf, kein Satz.
         assertEquals(Ergebnis.erfolg(""), daten.akzeptiereDokumente(emptyList()))
         assertEquals(1, server.anfragen.size)
+    }
+
+    /** Gilt inzwischen eine neue Fassung, lehnt die Datenbank ab (23514); der Satz kommt zurueck. */
+    @Test
+    fun dokumenteMitNeuerFassung() = runBlocking {
+        server.rpc("rechtstexte_zustimmen", Antwort.dbFehler("Inzwischen gilt eine neue Fassung. Bitte lies sie und stimme erneut zu.", code = "23514"))
+        val r = daten.akzeptiereDokumente(listOf(Zustimmung("satzung", "Satzung", 1)))
+        assertEquals(false, r.ok)
+        assertTrue(r.meldung.isNotBlank())
     }
 
     @Test
@@ -195,7 +206,7 @@ class OnboardingdatenServerTest : ServerTest() {
     fun schreibfehlerOhneNetz() = runBlocking {
         server.ohneNetz = true
         assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.speichereStammdaten(stammdaten))
-        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.akzeptiereDokumente(listOf("satzung")))
+        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.akzeptiereDokumente(listOf(Zustimmung("satzung", "Satzung", 1))))
         assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.erteileMandat("DE89370400440532013000", "", true))
         assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.speichereTennis("", ""))
     }

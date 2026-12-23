@@ -36,6 +36,7 @@
   },
   "rollen": [],
   "mitglied": true,
+  "pfand_cent": 5000,
   "mitgliedschaften": [
     {
       "id": "ce97b61f-86ae-4105-9291-bb91014ba72b",
@@ -43,6 +44,7 @@
       "beginn": "2021-04-01",
       "nummer": "7",
       "notizen": null,
+      "partner": null,
       "ebusy_id": null,
       "herkunft": "app",
       "person_id": "00000000-0000-4000-a000-000000000008",
@@ -52,6 +54,7 @@
       "geaendert_am": "2026-12-18T15:34:53.653033+00:00",
       "gekuendigt_am": null,
       "importiert_am": null,
+      "pfand_stand": null,
       "pfand_vor_app": false,
       "spielrecht_seit": null,
       "kuendigung_grund": null,

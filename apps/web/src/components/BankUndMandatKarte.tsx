@@ -5,11 +5,12 @@ import {
   beschriftung, berlinDay, formatCents, formatIban, isValidIban, isoDateLabel, LASTSCHRIFTSTAND, MANDAT_INHABER_HINWEIS, MANDATSSTAND,
   normalizeIban, type GeldTon, type PersonFinanzen,
 } from "@tcm/core";
-import { mandatErfassen, mandatWiderrufen } from "@/app/admin/mitglieder/[id]/finanz-aktionen";
+import { mandatEntsperren, mandatErfassen, mandatWiderrufen } from "@/app/admin/mitglieder/[id]/finanz-aktionen";
 import { Listenzeile, type HinweisTon } from "@/components/Listenzeile";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckfrage } from "@/components/Rueckfrage";
+import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
 
 /** Ton einer Beschriftung des Kerns für Listenzeile: gelb wird gold, grau wird leise. */
 function ton(t: GeldTon): HinweisTon {
@@ -41,6 +42,7 @@ export function BankUndMandatKarte({
   const [iban, setIban] = useState("");
   const [offen, setOffen] = useState(false);
   const [widerrufOffen, setWiderrufOffen] = useState<string | null>(null);
+  const [entsperren, setEntsperren] = useState<string | null>(null);
 
   const ibanHinweis = useId();
   const ibanRoh = normalizeIban(iban);
@@ -63,6 +65,14 @@ export function BankUndMandatKarte({
       const e = await mandatWiderrufen(personId, mandatId);
       setMeldung({ ok: e.ok, text: e.meldung });
       setWiderrufOffen(null);
+    });
+  }
+
+  function sperreAufheben(mandatId: string) {
+    starte(async () => {
+      const e = await mandatEntsperren(personId, mandatId);
+      setEntsperren(null);
+      meldungZeigen({ ok: e.ok, text: e.meldung });
     });
   }
 
@@ -134,6 +144,14 @@ export function BankUndMandatKarte({
                             onClick={laeuft ? undefined : () => setWiderrufOffen(m.id)}
                           />
                         ))}
+                      {m.stand === "gesperrt" && (
+                        <Listenzeile
+                          titel="Sperre aufheben"
+                          label="Sperre aufheben"
+                          pfeil={false}
+                          onClick={laeuft ? undefined : () => setEntsperren(m.id)}
+                        />
+                      )}
                     </li>
                   );
                 })}
@@ -142,6 +160,22 @@ export function BankUndMandatKarte({
           </div>
         );
       })}
+
+      {entsperren && (
+        <Rueckfrage name="Sperre aufheben?" onAbbrechen={() => setEntsperren(null)}>
+          <span>
+            <strong>Sperre aufheben?</strong> Danach zieht der Verein wieder über dieses Mandat ein.
+          </span>
+          <span className="knopfreihe">
+            <button data-laden type="button" className="knopf haupt klein" disabled={laeuft} onClick={() => sperreAufheben(entsperren)}>
+              Sperre aufheben
+            </button>
+            <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setEntsperren(null)}>
+              Abbrechen
+            </button>
+          </span>
+        </Rueckfrage>
+      )}
 
       {lastschriften.length > 0 && (
         <ul className="liste-gruppe" aria-label="Laufende Lastschriften">

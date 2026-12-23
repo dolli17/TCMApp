@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  forderungAkteLesen, translateDbError, type Enums, type ForderungAkte, type Json,
+  forderungAkteLesen, translateDbError, type Enums, type ForderungAkte, type Json, type StaffelZeile,
 } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 
@@ -27,6 +27,7 @@ function frisch() {
   // Mit allen Unterseiten: Zahlung, Erlass und Storno nehmen Posten aus Einzügen.
   revalidatePath("/admin/finanzen", "layout");
   revalidatePath("/admin/getraenke");
+  revalidatePath("/admin/einstellungen/beitraege");
   revalidatePath("/konto");
 }
 
@@ -89,6 +90,18 @@ export async function beitragspreisSetzen(daten: {
 
   frisch();
   return { ok: true, meldung: `Preis ab ${daten.jahr} gesetzt.` };
+}
+
+/** Der Anteil im Eintrittsjahr, die ganze Liste auf einmal (beitragsstaffel_setzen). Leer: voller Beitrag. */
+export async function beitragsstaffelSetzen(id: string, staffel: StaffelZeile[]): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("beitragsstaffel_setzen", {
+    p_beitragsart_id: id,
+    p_staffel: staffel.map(({ monat_von, monat_bis, anteil_prozent }) => ({ monat_von, monat_bis, anteil_prozent })),
+  });
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  frisch();
+  return { ok: true, meldung: "Anteil im Eintrittsjahr gespeichert." };
 }
 
 export async function beitragsartUmschalten(id: string, aktiv: boolean): Promise<AktionsErgebnis> {
@@ -222,6 +235,24 @@ export async function forderungErlassen(id: string, grund: string): Promise<Akti
   if (error) return { ok: false, meldung: translateDbError(error) };
   frisch();
   return { ok: true, meldung: "Die Forderung ist erlassen." };
+}
+
+/**
+ * Eine Zahlung oder einen Erlass von Hand zurücknehmen
+ * (zahlung_zuruecknehmen). Danach ist die Forderung wieder offen. `zahlung`
+ * ist die gezeigte Buchung: Gibt es inzwischen eine andere, lehnt die
+ * Datenbank ab, und die Seite zeigt den neuen Stand.
+ */
+export async function zahlungZuruecknehmen(
+  id: string, zahlung: string | null, grund: string, erlass: boolean,
+): Promise<AktionsErgebnis> {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.rpc("zahlung_zuruecknehmen", {
+    p_forderung: id, p_grund: grund, p_zahlung: zahlung ?? undefined,
+  });
+  frisch();
+  if (error) return { ok: false, meldung: translateDbError(error) };
+  return { ok: true, meldung: erlass ? "Erlass zurückgenommen." : "Zahlung zurückgenommen." };
 }
 
 /** Stornieren: die Forderung war ein Fehler und gilt nicht. */

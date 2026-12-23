@@ -1,6 +1,6 @@
 # Begriffe in der Oberfläche
 
-Stand: 22.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Ideen & Fehler, TCM-111, TCM-120, TCM-125, TCM-128, Kontoübersicht). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
+Stand: 23.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Ideen & Fehler, TCM-111, TCM-120, TCM-125, TCM-128, TCM-134, Kontoübersicht). Web und App nennen dieselbe Sache gleich. Wer einen neuen Text schreibt, nimmt den Begriff aus der linken Spalte.
 
 ## Bereiche
 
@@ -56,6 +56,12 @@ Stand: 22.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Ideen & Fehler, TCM
 | **Mandat hinzufügen**, **Mandat wechseln** | Knöpfe und Titel des Blatts unter „Bankverbindung & Mandat“: hinzufügen ohne aktives Mandat, wechseln mit einem. Das bisherige wird dabei widerrufen. | Mandat ändern, Bankverbindung ändern |
 | **Laufende Einzüge** | Was beim Wechsel des Mandats schon in einer Bankdatei steckt oder bei der Bank liegt: „Laufende Einzüge werden noch über dein bisheriges Mandat abgerechnet: …“ | Alte Lastschriften |
 | **Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand.** | Satz im Onboarding, wenn der Mandatstext fehlt (Gläubigerdaten unvollständig). | Die Gläubigerdaten des Vereins fehlen noch |
+| **Sperre aufheben** | Knopf an einem gesperrten Mandat in der Verwaltung. Danach zieht der Verein wieder ein. | Entsperren, Mandat aktivieren |
+| **Zahlung zurücknehmen**, **Erlass zurücknehmen** | Knopf im Detail einer Forderung, wenn jemand sie von Hand auf bezahlt oder erlassen gesetzt hat. Braucht einen Grund; danach ist die Forderung wieder offen. Ein Schlüsselpfand, dessen Schlüssel schon zurück ist oder dessen Mitgliedschaft beendet ist, wird stattdessen storniert, außer es war schon ausgezahlt. Eine Lastschrift nimmt nur die Rückgabe zurück. | Stornieren, rückgängig machen |
+| **Beitragsgemeinschaft** | Zwei Mitglieder mit einer Beitragsart für Paare. Knöpfe „Beitragsgemeinschaft bilden“ und „Beitragsgemeinschaft auflösen“; die andere Person heißt „Partner“. | Paar-Beitrag, Familie, Ehepaar |
+| **Anteil im Eintrittsjahr** | Was jemand im ersten Jahr zahlt, je nach Monat des Eintritts, in Prozent des Jahresbeitrags. Ohne Angabe der volle Beitrag. | Beitragsstaffel, Staffelung |
+| **Schlüssel ausgeben**, **Schlüssel zurücknehmen** | Knöpfe auf der Mitgliedschaft. Ausgeben fordert das Schlüsselpfand, außer es war „schon vor der App bezahlt“. | Schlüssel setzen |
+| **Hinweis zum Schlüsselpfand**, **Abhaken** | Was nach der Rückgabe oder dem Austritt noch zu tun ist: „Pfand zurückzahlen“ oder „Schlüssel zurückfordern“. Ist es getan, hakt die Verwaltung den Hinweis ab. | Pfand erledigen |
 | **Beträge in Euro** | Eingaben und Anzeigen immer in Euro („15,00“). Cent gibt es nur in der Datenbank. | Angaben in Cent |
 
 ## Ideen & Fehler
@@ -70,6 +76,15 @@ Stand: 22.12.2026 (U7, U11, TCM-65, Umbau W3, Umbau Teil 21, Ideen & Fehler, TCM
 | **Entfernen** | Einzige Aktion auf „Ideen & Fehler“: Der Eintrag verschwindet aus beiden Listen und steht im Protokoll. | Löschen, Archivieren |
 
 Im Kern und in der Datenbank heißt beides zusammen `rueckmeldung`; das Wort kommt in der Oberfläche nicht vor.
+
+## Rechtstexte
+
+| Begriff | Wofür | Nicht |
+|---|---|---|
+| **Rechtstexte** | Seite der Einstellungen für Satzung, Beitragsordnung und Datenschutz. | Dokumente, AGB |
+| **Fassung** | Ein Stand eines Rechtstexts („Fassung 2“). Genau eine gilt, die anderen stehen darunter mit der Marke „früher“. | Version, Revision |
+| **Neue Fassung** | Knopf und Formular: Der neue Text gilt sofort. Zustimmen muss ihm, wer das Onboarding noch vor sich hat; wer es abgeschlossen hat, wird nicht neu gefragt. | Aktualisieren, Neu anlegen |
+| **Text bearbeiten** | Knopf an der geltenden Fassung, solange niemand zugestimmt hat. Der geänderte Text bekommt die nächste Nummer. Danach geht nur eine neue Fassung. | Korrigieren |
 
 ## Einstellungen
 

@@ -30,7 +30,7 @@ import ts from "typescript";
 /** Bereiche der App, in denen eine RPC vorkommt. */
 export const BEREICHE = [
   "Start", "Onboarding", "Plätze", "Getränke", "Veranstaltungen", "Nachrichten", "Konto", "Verwaltung Plätze",
-  "Ideen & Fehler",
+  "Verwaltung Mitglieder", "Verwaltung Verein", "Ideen & Fehler",
 ] as const;
 export type Bereich = (typeof BEREICHE)[number];
 
@@ -40,6 +40,11 @@ export type Bereich = (typeof BEREICHE)[number];
  */
 export const RPCS: Record<string, Bereich[]> = {
   anmeldung_aendern: ["Veranstaltungen"],
+  beitragsarten_uebersicht: ["Verwaltung Mitglieder", "Verwaltung Verein"],
+  beitragsgemeinschaft_aufloesen: ["Verwaltung Mitglieder"],
+  beitragsgemeinschaft_bilden: ["Verwaltung Mitglieder"],
+  beitragsstaffel_setzen: ["Verwaltung Verein"],
+  beitragszuordnungen: ["Verwaltung Mitglieder"],
   benachrichtigungen_gelesen: ["Nachrichten"],
   buchung_anlegen: ["Plätze"],
   buchung_austragen: ["Plätze"],
@@ -51,6 +56,8 @@ export const RPCS: Record<string, Bereich[]> = {
   buchungsregeln: ["Plätze"],
   entnahme_buchen: ["Getränke"],
   entnahme_stornieren: ["Getränke"],
+  forderung_akte: ["Verwaltung Mitglieder"],
+  forderungen_uebersicht: ["Verwaltung Mitglieder"],
   getraenkekarte: ["Getränke"],
   idee_stimme_setzen: ["Ideen & Fehler"],
   ideen: ["Ideen & Fehler"],
@@ -58,6 +65,7 @@ export const RPCS: Record<string, Bereich[]> = {
   konto_loeschen_pruefen: ["Konto"],
   kuendigen: ["Konto"],
   kuendigung_zuruecknehmen: ["Konto"],
+  mandat_entsperren: ["Verwaltung Mitglieder"],
   mandat_erteilen: ["Onboarding", "Konto"],
   mandat_vorschau: ["Onboarding", "Konto"],
   mein_arbeitsdienst: ["Konto"],
@@ -78,11 +86,20 @@ export const RPCS: Record<string, Bereich[]> = {
   onboarding_abschliessen: ["Onboarding"],
   onboarding_stammdaten_speichern: ["Onboarding"],
   person_aendern: ["Onboarding", "Konto"],
+  person_akte: ["Verwaltung Mitglieder"],
+  person_finanzen: ["Verwaltung Mitglieder"],
+  personen_uebersicht: ["Verwaltung Mitglieder"],
+  pfand_erledigen: ["Verwaltung Mitglieder"],
+  pfand_hinweise: ["Verwaltung Mitglieder"],
   plaetze_uebersicht: ["Verwaltung Plätze"],
   push_geraet_abmelden: ["Konto"],
   push_geraet_anmelden: ["Start"],
+  rechtstext_aendern: ["Verwaltung Verein"],
+  rechtstext_anlegen: ["Verwaltung Verein"],
+  rechtstexte_uebersicht: ["Verwaltung Verein"],
   rechtstexte_zustimmen: ["Onboarding"],
   rueckmeldung_anlegen: ["Ideen & Fehler"],
+  schluessel_setzen: ["Verwaltung Mitglieder"],
   serie_aendern: ["Verwaltung Plätze"],
   serie_anlegen: ["Verwaltung Plätze"],
   serie_beenden: ["Verwaltung Plätze"],
@@ -97,6 +114,7 @@ export const RPCS: Record<string, Bereich[]> = {
   veranstaltung_anmelden: ["Veranstaltungen"],
   veranstaltungen_fuer_mich: ["Veranstaltungen"],
   verzeichnis: ["Plätze"],
+  zahlung_zuruecknehmen: ["Verwaltung Mitglieder"],
 };
 
 /**

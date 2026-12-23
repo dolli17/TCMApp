@@ -101,7 +101,7 @@ test.describe("Einstellungen der Verwaltung", () => {
     const spalte = page.locator("main").getByRole("navigation", { name: "Einstellungen" });
     // In dieser Reihenfolge; Thekengeräte stehen unter „Verein“ nach den Rollen.
     const namen = [
-      "Allgemein", "Rollen & Zugang", "Thekengeräte", "Mitgliederfelder", "Buchen & Plätze", "Beiträge & Preise",
+      "Allgemein", "Rollen & Zugang", "Thekengeräte", "Mitgliederfelder", "Rechtstexte", "Buchen & Plätze", "Beiträge & Preise",
       "Lastschrift & Bank", "Getränke", "Arbeitsdienst", "Benachrichtigungen", "Protokoll", "Ideen & Fehler",
     ];
     for (const name of namen) await expect(spalte.getByRole("link", { name, exact: true })).toBeVisible();

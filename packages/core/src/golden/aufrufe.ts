@@ -31,6 +31,8 @@ import { aufrufe as veranstaltungen } from "./aufrufe/veranstaltungen";
 import { aufrufe as konto } from "./aufrufe/konto";
 // Versand (Paket 3b)
 import { aufrufe as versand } from "./aufrufe/versand";
+// Oberflächen der Verwaltung (TCM-134)
+import { aufrufe as verwaltung } from "./aufrufe/verwaltung";
 
 /** Ein Fall, wie er in der JSON-Datei steht. */
 export interface GoldenFall {
@@ -48,6 +50,7 @@ export const aufrufe: Record<string, Aufruf> = {
   ...veranstaltungen,
   ...konto,
   ...versand,
+  ...verwaltung,
 };
 
 /** Das Ergebnis so, wie es in der Datei steht: nach JSON-Regeln. */

@@ -45,7 +45,7 @@ begin
       'merkmalsoptionen_setzen', 'mitgliedschaft_aendern', 'mitgliedschaft_beenden', 'mitgliedschaft_ende_aufheben', 'notiz_anlegen',
       'notiz_loeschen', 'notizen', 'onboarding_abschliessen', 'onboarding_stammdaten_speichern', 'person_aendern',
       'person_aendern_verwaltung', 'person_akte', 'person_anlegen', 'person_sperren', 'personen_uebersicht',
-      'pfand_erledigen', 'pfand_hinweise', 'rechtstext_aendern', 'rechtstext_anlegen', 'rechtstexte_zustimmen',
+      'pfand_erledigen', 'pfand_hinweise', 'rechtstext_aendern', 'rechtstext_anlegen', 'rechtstexte_uebersicht', 'rechtstexte_zustimmen',
       'rolle_setzen', 'schluessel_setzen', 'verzeichnis',
       'zugang_protokollieren',
       -- Paket 4

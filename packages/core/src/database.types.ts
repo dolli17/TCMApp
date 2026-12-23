@@ -1176,6 +1176,7 @@ export type Database = {
           id: string
           mitgliedschaft_id: string | null
           person_id: string
+          pfand_abgeschlossen_am: string | null
           storniert_am: string | null
           storniert_von: string | null
           storno_grund: string | null
@@ -1194,6 +1195,7 @@ export type Database = {
           id?: string
           mitgliedschaft_id?: string | null
           person_id: string
+          pfand_abgeschlossen_am?: string | null
           storniert_am?: string | null
           storniert_von?: string | null
           storno_grund?: string | null
@@ -1212,6 +1214,7 @@ export type Database = {
           id?: string
           mitgliedschaft_id?: string | null
           person_id?: string
+          pfand_abgeschlossen_am?: string | null
           storniert_am?: string | null
           storniert_von?: string | null
           storno_grund?: string | null
@@ -3724,7 +3727,7 @@ export type Database = {
         }[]
       }
       pfand_erledigen: {
-        Args: { p_mitgliedschaft_id: string }
+        Args: { p_art?: string; p_mitgliedschaft_id: string }
         Returns: undefined
       }
       pfand_hinweise: {
@@ -3736,6 +3739,7 @@ export type Database = {
           name: string
           nummer: string
           person_id: string
+          schluessel: boolean
           seit: string
         }[]
       }
@@ -3799,7 +3803,12 @@ export type Database = {
       }
       pushes_freigeben: { Args: { p_ids: string[] }; Returns: number }
       rechtstext_aendern: {
-        Args: { p_id: string; p_text_md: string; p_titel: string }
+        Args: {
+          p_fassung?: number
+          p_id: string
+          p_text_md: string
+          p_titel: string
+        }
         Returns: undefined
       }
       rechtstext_anlegen: {
@@ -3811,7 +3820,26 @@ export type Database = {
         }
         Returns: string
       }
-      rechtstexte_zustimmen: { Args: { p_codes: string[] }; Returns: undefined }
+      rechtstexte_uebersicht: {
+        Args: never
+        Returns: {
+          aenderbar: boolean
+          aktiv: boolean
+          angelegt_am: string
+          code: string
+          fassung: number
+          gilt_fuer: Database["public"]["Enums"]["rechtstext_kreis"]
+          gueltig_ab: string
+          id: string
+          text_md: string
+          titel: string
+          zustimmungen: number
+        }[]
+      }
+      rechtstexte_zustimmen: {
+        Args: { p_codes: string[]; p_fassungen?: number[] }
+        Returns: undefined
+      }
       rolle_setzen: {
         Args: {
           p_erteilt: boolean
@@ -4154,7 +4182,7 @@ export type Database = {
         Returns: undefined
       }
       zahlung_zuruecknehmen: {
-        Args: { p_forderung: string; p_grund: string }
+        Args: { p_forderung: string; p_grund: string; p_zahlung?: string }
         Returns: undefined
       }
       zahlungen_erfassen: {

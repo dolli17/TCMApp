@@ -98,6 +98,8 @@ describe("Leser der Finanzen", () => {
       ["rueckgabe", "erneut"],
       ["zahlung", "rueckgabe"],
     ]);
+    expect(a.zahlung_zuruecknehmbar).toBe(false);
+    expect(forderungAkteLesen({ zahlung_zuruecknehmbar: true }).zahlung_zuruecknehmbar).toBe(true);
     const gegen = a.verlauf[5]!;
     expect([gegen.betrag_cent, gegen.weg, gegen.gilt]).toEqual([-2500, "lastschrift", null]);
     expect(a.verlauf[1]!.gilt).toBe(false);
@@ -228,17 +230,18 @@ describe("Aufgaben des Geldwegs (kasseTodos)", () => {
     const t = kasseTodos({
       ...leer,
       pfand_hinweise: [
-        { mitgliedschaft_id: "m1", name: "Vera Vorstand", art: "zurueckzahlen", betrag_cent: 5000 },
-        { mitgliedschaft_id: "m2", name: "Otto Ausgetreten", art: "zurueckfordern", betrag_cent: 0 },
+        { mitgliedschaft_id: "m1", name: "Vera Vorstand", art: "zurueckzahlen", betrag_cent: 5000, schluessel: false },
+        { mitgliedschaft_id: "m2", name: "Otto Ausgetreten", art: "zurueckfordern", betrag_cent: 0, schluessel: true },
+        { mitgliedschaft_id: "m3", name: "Anna Aktiv", art: "zurueckzahlen", betrag_cent: 5000, schluessel: true },
       ],
     });
     expect(t).toEqual([{
       key: "pfand", marke: { text: "Pfand", ton: "grau" },
-      title: "2 Hinweise zum Schlüsselpfand",
-      text: "Vera Vorstand: Pfand zurückzahlen (50,00 €). Otto Ausgetreten: Schlüssel zurückfordern. Danach den Hinweis abhaken.",
-      action: "Hinweise ansehen", href: "/admin/mitglieder", urgent: false,
+      title: "3 Hinweise zum Schlüsselpfand",
+      text: "Vera Vorstand: Pfand zurückzahlen (50,00 €). Anna Aktiv: Schlüssel zurückfordern und Pfand zurückzahlen (50,00 €). Otto Ausgetreten: Schlüssel zurückfordern. Danach den Hinweis abhaken.",
+      action: "Hinweise ansehen", href: "/admin/mitglieder/pfand", urgent: false,
     }]);
-    expect(kasseTodos({ ...leer, pfand_hinweise: [{ mitgliedschaft_id: "m1", name: "Vera Vorstand", art: "zurueckzahlen", betrag_cent: 5000 }] })[0]!.title)
+    expect(kasseTodos({ ...leer, pfand_hinweise: [{ mitgliedschaft_id: "m1", name: "Vera Vorstand", art: "zurueckzahlen", betrag_cent: 5000, schluessel: false }] })[0]!.title)
       .toBe("1 Hinweis zum Schlüsselpfand");
   });
 
@@ -246,7 +249,7 @@ describe("Aufgaben des Geldwegs (kasseTodos)", () => {
     const t = kasseTodos({
       ...leer,
       einzug_automatisch: false,
-      pfand_hinweise: [{ mitgliedschaft_id: "m1", name: "V", art: "zurueckzahlen", betrag_cent: 5000 }],
+      pfand_hinweise: [{ mitgliedschaft_id: "m1", name: "V", art: "zurueckzahlen", betrag_cent: 5000, schluessel: false }],
       einzug_vorschau: [{ person_id: "a", summe_cent: 100, grund: null }],
       ohne_mandat: [{ person_id: "c", name: "C", summe_cent: 100 }],
       klaerungen: [{ id: "r", name: "B", betrag_cent: 100 }],

@@ -1,14 +1,15 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { formatCents, parseAmountToCents, type Database } from "@tcm/core";
+import { formatCents, parseAmountToCents, staffelLesen, staffelText, type Database } from "@tcm/core";
 import {
   beitragsartSpeichern, beitragsartUmschalten, beitragspreisSetzen,
 } from "@/app/admin/finanzen/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { StaffelEditor } from "@/components/StaffelEditor";
+import { meldungZeigen, Rueckmeldung, useNochOffen } from "@/components/Rueckmeldung";
 
 type Uebersicht = Database["public"]["Functions"]["beitragsarten_uebersicht"]["Returns"][number];
 
@@ -17,7 +18,7 @@ type Uebersicht = Database["public"]["Functions"]["beitragsarten_uebersicht"]["R
  * ohne geplante Änderung und ohne Regel zum Arbeitsdienst sind die Felder
  * leer, auch wenn der erzeugte Typ das nicht weiß.
  */
-export type BeitragsartZeile = Pick<Uebersicht, "id" | "code" | "name" | "aktiv" | "zuordnungen"> & {
+export type BeitragsartZeile = Pick<Uebersicht, "id" | "code" | "name" | "aktiv" | "zuordnungen" | "staffel"> & {
   beschreibung: string | null;
   preis_cent: number | null;
   preis_ab_jahr: number | null;
@@ -27,6 +28,8 @@ export type BeitragsartZeile = Pick<Uebersicht, "id" | "code" | "name" | "aktiv"
 };
 
 const LEER = { id: null as string | null, code: "", name: "", beschreibung: "" };
+
+type Abschnitt = "stamm" | "preis" | "staffel" | "aktiv";
 
 const KEIN_BETRAG = { ok: false, meldung: "Das ist kein gültiger Betrag, z. B. 120,00." };
 
@@ -52,25 +55,60 @@ export function BeitragsartenPflege({
   jahr: number;
 }) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  // Bei offenem Blatt steht die Meldung dort, unter dem Abschnitt, den sie betrifft.
+  const [imBlatt, setImBlatt] = useState<{ ok: boolean; text: string; abschnitt: Abschnitt } | null>(null);
   const [form, setForm] = useState(LEER);
   const [preisFuer, setPreisFuer] = useState<string | null>(null);
   const [preis, setPreis] = useState("");
   const [preisJahr, setPreisJahr] = useState(jahr + 1);
+  const [staffelGeaendert, setStaffelGeaendert] = useState(false);
   const [blattOffen, setBlattOffen] = useState(false);
+  // Der Stand, wenn die Antwort kommt: Das Blatt kann inzwischen zu sein.
+  const nochOffen = useNochOffen();
   const [laeuft, starte] = useTransition();
 
-  function melde(e: { ok: boolean; meldung: string }) {
-    setMeldung({ ok: e.ok, text: e.meldung });
-  }
+  const blattMeldung = (abschnitt: Abschnitt) =>
+    imBlatt?.abschnitt === abschnitt ? <Rueckmeldung bleibt meldung={imBlatt} /> : null;
 
   const neu = form.id === null;
   const bearbeitet = arten.find((a) => a.id === form.id) ?? null;
 
+  function blattSetzen(offen: boolean) {
+    nochOffen.current = offen;
+    setBlattOffen(offen);
+  }
+
   function oeffnen(a: BeitragsartZeile | null) {
+    // Die Antwort des vorigen Blatts schlösse sonst dieses.
+    if (laeuft) return;
     setForm(a ? { id: a.id, code: a.code, name: a.name, beschreibung: a.beschreibung ?? "" } : LEER);
     setPreisFuer(a?.id ?? null);
     setPreis("");
-    setBlattOffen(true);
+    setStaffelGeaendert(false);
+    setMeldung(null);
+    setImBlatt(null);
+    blattSetzen(true);
+  }
+
+  /**
+   * Ein Abschnitt ist gespeichert. Das Blatt schließt nur, wenn in den
+   * anderen nichts Ungespeichertes steht; sonst ginge es still verloren.
+   */
+  function gespeichert(e: { ok: boolean; meldung: string }, abschnitt: Abschnitt) {
+    if (!nochOffen.current) return meldungZeigen({ ok: e.ok, text: e.meldung });
+    if (!e.ok) return setImBlatt({ ok: false, text: e.meldung, abschnitt });
+    const stammGeaendert = bearbeitet !== null
+      && (form.name.trim() !== bearbeitet.name || form.beschreibung.trim() !== (bearbeitet.beschreibung ?? ""));
+    const offen = (abschnitt !== "stamm" && stammGeaendert)
+      || (abschnitt !== "preis" && preis.trim() !== "")
+      || (abschnitt !== "staffel" && staffelGeaendert);
+    if (!offen) {
+      setMeldung({ ok: true, text: e.meldung });
+      blattSetzen(false);
+      return;
+    }
+    if (abschnitt === "preis") setPreis("");
+    setImBlatt({ ok: true, text: e.meldung, abschnitt });
   }
 
   return (
@@ -97,6 +135,7 @@ export function BeitragsartenPflege({
                 a.naechster_preis_cent !== null
                   ? `${formatCents(a.naechster_preis_cent)} ab ${a.naechster_preis_ab_jahr}`
                   : null,
+                staffelLesen(a.staffel).length > 0 ? staffelText(staffelLesen(a.staffel)) : null,
               ].filter(Boolean).join(" · ")}
               neben={
                 <span className="neben">
@@ -119,7 +158,7 @@ export function BeitragsartenPflege({
           titel={bearbeitet ? bearbeitet.name : "Neue Beitragsart"}
           unterzeile={bearbeitet ? `Code ${bearbeitet.code}` : undefined}
           offen
-          onSchliessen={() => setBlattOffen(false)}
+          onSchliessen={() => blattSetzen(false)}
         >
           <div className="formraster">
             <label>
@@ -127,7 +166,7 @@ export function BeitragsartenPflege({
               <input
                 type="text"
                 value={form.code}
-                disabled={!neu}
+                disabled={!neu || laeuft}
                 placeholder="erwachsene"
                 onChange={(e) => setForm({ ...form, code: e.target.value })}
               />
@@ -137,6 +176,7 @@ export function BeitragsartenPflege({
               <input
                 type="text"
                 value={form.name}
+                disabled={laeuft}
                 placeholder="Erwachsene"
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
@@ -146,6 +186,7 @@ export function BeitragsartenPflege({
               <input
                 type="text"
                 value={form.beschreibung}
+                disabled={laeuft}
                 onChange={(e) => setForm({ ...form, beschreibung: e.target.value })}
               />
             </label>
@@ -156,9 +197,7 @@ export function BeitragsartenPflege({
             disabled={laeuft || form.name.trim() === "" || (neu && form.code.trim() === "")}
             onClick={() =>
               starte(async () => {
-                const e = await beitragsartSpeichern(form);
-                melde(e);
-                if (e.ok) setBlattOffen(false);
+                gespeichert(await beitragsartSpeichern(form), "stamm");
               })
             }
           >
@@ -169,6 +208,7 @@ export function BeitragsartenPflege({
               grund={neu && form.code.trim() === "" ? "Erst einen Code eingeben." : form.name.trim() === "" ? "Erst einen Namen eingeben." : null}
             />
           )}
+          {blattMeldung("stamm")}
 
           {preisFuer && (
             <>
@@ -181,6 +221,7 @@ export function BeitragsartenPflege({
                     min={jahr}
                     max={jahr + 5}
                     value={preisJahr}
+                    disabled={laeuft}
                     onChange={(e) => setPreisJahr(Number(e.target.value))}
                   />
                 </label>
@@ -190,6 +231,7 @@ export function BeitragsartenPflege({
                     type="text"
                     inputMode="decimal"
                     value={preis}
+                    disabled={laeuft}
                     placeholder="120,00"
                     onChange={(e) => setPreis(e.target.value)}
                   />
@@ -202,24 +244,35 @@ export function BeitragsartenPflege({
                 onClick={() => {
                   const cents = inCents(preis);
                   if (cents === null) {
-                    melde(KEIN_BETRAG);
+                    gespeichert(KEIN_BETRAG, "preis");
                     return;
                   }
                   starte(async () => {
-                    const e = await beitragspreisSetzen({
+                    gespeichert(await beitragspreisSetzen({
                       artId: preisFuer,
                       jahr: preisJahr,
                       betragCents: cents,
-                    });
-                    melde(e);
-                    if (e.ok) setBlattOffen(false);
+                    }), "preis");
                   });
                 }}
               >
                 Preis setzen
               </button>
+              {blattMeldung("preis")}
             </>
           )}
+
+          {bearbeitet && bearbeitet.code !== "schluesselpfand" && (
+            <StaffelEditor
+              beitragsartId={bearbeitet.id}
+              staffel={staffelLesen(bearbeitet.staffel)}
+              laeuft={laeuft}
+              starte={starte}
+              onGeaendert={(ja) => { setStaffelGeaendert(ja); setImBlatt(null); }}
+              onFertig={(e) => gespeichert(e, "staffel")}
+            />
+          )}
+          {blattMeldung("staffel")}
 
           {bearbeitet && (
             <div className="liste-gruppe">
@@ -229,13 +282,13 @@ export function BeitragsartenPflege({
                 pfeil={false}
                 onClick={laeuft ? undefined : () =>
                   starte(async () => {
-                    melde(await beitragsartUmschalten(bearbeitet.id, !bearbeitet.aktiv));
-                    setBlattOffen(false);
+                    gespeichert(await beitragsartUmschalten(bearbeitet.id, !bearbeitet.aktiv), "aktiv");
                   })
                 }
               />
             </div>
           )}
+          {blattMeldung("aktiv")}
         </FensterKnopf>
       )}
     </section>

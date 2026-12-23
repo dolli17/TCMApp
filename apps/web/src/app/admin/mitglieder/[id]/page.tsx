@@ -14,6 +14,8 @@ import {
   protokollHandelnde,
   protokollVorgang,
   rollenMarken,
+  schluesselStand,
+  type AkteMitgliedschaft,
   translateDbError,
 } from "@tcm/core";
 import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
@@ -24,6 +26,7 @@ import { RollenKarte } from "@/components/RollenKarte";
 import { LoginKarte } from "@/components/LoginKarte";
 import { ladeAnmeldungStand, ladeEinladungsstatus } from "@/lib/einladungen";
 import { MitgliedschaftsKarte } from "@/components/MitgliedschaftsKarte";
+import { SchluesselKarte } from "@/components/SchluesselKarte";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Stammdatenkarte, type Feld } from "@/components/Stammdatenkarte";
@@ -241,6 +244,12 @@ export default async function MitgliedSeite({
             mitgliedschaften={akte.mitgliedschaften}
           />
 
+          {ms && <SchluesselKarte personId={id} mitgliedschaft={ms} pfandCent={akte.pfand_cent} />}
+          {/* Nach einer Wiederaufnahme kann an der alten Mitgliedschaft noch ein Hinweis zum Pfand offen sein. */}
+          {akte.mitgliedschaften.filter((x) => x !== ms && schluesselStand(x, heute).hinweis).map((x) => (
+            <SchluesselKarte key={x.id} personId={id} mitgliedschaft={x} pfandCent={akte.pfand_cent} frueher />
+          ))}
+
           <RollenKarte
             mitgliedId={id}
             vorname={m.vorname}
@@ -279,7 +288,7 @@ export default async function MitgliedSeite({
       {teil === "bank" && <BankUndMandat id={id} />}
 
       {teil === "beitraege" && (
-        <Beitraege id={id} mitgliedschaftId={ms?.id ?? null} />
+        <Beitraege id={id} ms={ms} heute={heute} />
       )}
 
       {teil === "forderungen" && <Forderungen id={id} />}
@@ -329,22 +338,38 @@ async function BankUndMandat({ id }: { id: string }) {
   return <BankUndMandatKarte personId={id} finanzen={personFinanzenLesen(data)} />;
 }
 
-/** Die Beitragsarten der Mitgliedschaft mit Zeitraum (beitragszuordnungen). */
-async function Beitraege({ id, mitgliedschaftId }: { id: string; mitgliedschaftId: string | null }) {
+/** Die Beitragsarten der Mitgliedschaft mit Zeitraum (beitragszuordnungen) und die Beitragsgemeinschaft. */
+async function Beitraege({ id, ms, heute }: { id: string; ms: AkteMitgliedschaft | null; heute: string }) {
   const supabase = await createServerSupabase();
-  const [zuordnungen, beitragsarten] = await Promise.all([
-    mitgliedschaftId
-      ? supabase.rpc("beitragszuordnungen", { p_mitgliedschaft_id: mitgliedschaftId })
+  const besteht = ms?.beitragsgemeinschaft_id && ms.partner ? { id: ms.beitragsgemeinschaft_id, partner: ms.partner } : null;
+  const moeglich = ms !== null && !ms.beitragsgemeinschaft_id && !(ms.ende && ms.ende < heute);
+  const [zuordnungen, beitragsarten, paarArten, personen] = await Promise.all([
+    ms
+      ? supabase.rpc("beitragszuordnungen", { p_mitgliedschaft_id: ms.id })
       : Promise.resolve({ data: [], error: null }),
     ladeBeitragsarten(supabase),
+    moeglich ? ladeBeitragsarten(supabase, undefined, "paar") : Promise.resolve([]),
+    moeglich
+      ? supabase.rpc("personen_uebersicht", { p_filter: "mitglieder", p_limit: 5000 })
+      : Promise.resolve({ data: [], error: null }),
   ]);
+  if (personen.error) return <Fehlerzustand text={translateDbError(personen.error)} />;
   if (zuordnungen.error) return <Fehlerzustand text={translateDbError(zuordnungen.error)} />;
   return (
     <BeitragsartenKarte
       personId={id}
-      mitgliedschaftId={mitgliedschaftId}
+      mitgliedschaftId={ms?.id ?? null}
       zeilen={(zuordnungen.data ?? []).map((z) => ({ ...z, anteil_prozent: z.anteil_prozent as number | null }))}
       beitragsarten={beitragsarten}
+      gemeinschaft={{
+        besteht,
+        moeglich,
+        paarArten,
+        // Die Nummer unterscheidet zwei Mitglieder gleichen Namens.
+        personen: (personen.data ?? [])
+          .filter((p) => p.id !== id)
+          .map((p) => ({ id: p.id, name: `${p.vorname} ${p.nachname}${p.nummer ? ` (Nr. ${p.nummer})` : ""}` })),
+      }}
     />
   );
 }
@@ -369,6 +394,8 @@ async function Forderungen({ id }: { id: string }) {
             return (
               <li key={f.id}>
                 <Listenzeile
+                  // Verlauf und Handgriffe stehen bei den Finanzen (TCM-134).
+                  href={`/admin/finanzen?abschnitt=forderungen&forderung=${f.id}&von=${id}`}
                   titel={f.bezeichnung}
                   kontext={[
                     `fällig ab ${isoDateLabel(f.faellig_ab.slice(0, 10))}`,

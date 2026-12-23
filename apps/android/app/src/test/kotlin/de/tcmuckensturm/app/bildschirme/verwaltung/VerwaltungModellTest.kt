@@ -1,5 +1,6 @@
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
+import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -21,6 +22,37 @@ class VerwaltungModellTest {
         }
         runCurrent()
         return m
+    }
+
+    /** Ein Fehler von ich() nimmt das bekannte ich nicht weg; Ziehen und Rueckkehr fragen neu. */
+    @Test
+    fun ichBleibtBeiFehlerUndWirdNeuGefragt() = runTest {
+        val q = VerwaltungAttrappe(admin = true)
+        val m = geladen(q)
+        assertEquals(1, q.ichZaehler)
+        q.ichFehler = Meldung("Keine Verbindung zum Server.")
+        m.vonHand()
+        runCurrent()
+        assertEquals(2, q.ichZaehler)
+        assertEquals(true, m.ich?.volleRechte)
+        m.still()
+        runCurrent()
+        assertEquals(3, q.ichZaehler)
+        assertEquals(true, m.ich?.volleRechte)
+    }
+
+    /** Lehnt der Server ab (42501), gilt das bekannte ich nicht mehr. */
+    @Test
+    fun ichNachAblehnungWeg() = runTest {
+        val q = VerwaltungAttrappe(admin = true)
+        val m = geladen(q)
+        m.waehle(VerwaltungAnsicht.MITGLIEDER)
+        q.ichFehler = Meldung("Dafür fehlt dir die Berechtigung.", "42501")
+        m.vonHand()
+        runCurrent()
+        assertNull(m.ich)
+        // Ohne volle Rechte springt die Ansicht von "Mitglieder" zurueck auf die Plaetze.
+        assertEquals(VerwaltungAnsicht.PLAETZE, m.ansicht)
     }
 
     @Test

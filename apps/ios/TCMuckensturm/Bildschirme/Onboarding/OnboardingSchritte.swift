@@ -207,7 +207,11 @@ struct SchrittRechtliches: View {
     @Environment(Sitzung.self) private var sitzung
     let k: OnboardingKontext
 
+    /// Haken je Text und Fassung: Kommt nach einer Ablehnung eine neue Fassung,
+    /// ist sie nicht angehakt; nach einem Netzfehler bleiben die Haken stehen.
     @State private var haken: [String: Bool] = [:]
+
+    static func hakenSchluessel(_ d: Zustimmung) -> String { "\(d.code)#\(d.fassung.map(String.init) ?? "")" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -226,18 +230,23 @@ struct SchrittRechtliches: View {
                     wort: d.titel ?? d.code,
                     link: OnboardingLogik.rechtstextPfad(d.code).flatMap(sitzung.umgebung.webLink),
                     fassung: OnboardingLogik.fassung(d),
-                    an: Binding(get: { haken[d.code] ?? !d.offen }, set: { haken[d.code] = $0 }),
+                    // Eine gespeicherte Zustimmung geht vor einem lokalen Haken.
+                    an: Binding(get: { !d.offen || haken[Self.hakenSchluessel(d)] == true }, set: { haken[Self.hakenSchluessel(d)] = $0 }),
                     gesperrt: !d.offen
                 )
             }
         }
         .fuss(OnboardingAktionen(k: k) {
             let dokumente = k.zustand.dokumente
-            if dokumente.contains(where: { !(haken[$0.code] ?? !$0.offen) }) {
+            if dokumente.contains(where: { $0.offen && haken[Self.hakenSchluessel($0)] != true }) {
                 return .fehler(OnboardingLogik.alleZustimmen)
             }
-            let r = await k.daten.akzeptiereDokumente(dokumente.filter(\.offen).map(\.code))
-            return r.ok ? await k.weiter() : r
+            let r = await k.daten.akzeptiereDokumente(dokumente.filter(\.offen))
+            if r.ok { return await k.weiter() }
+            // Etwa eine neue Fassung seit dem Laden: Texte neu laden; eine neue
+            // Fassung steht dann ohne Haken da (hakenSchluessel).
+            await k.neuLaden()
+            return r
         })
     }
 }

@@ -87,7 +87,8 @@ struct OnboardingBildschirm: View {
                 schritt = schritte[index - 1].key
             } : nil,
             ueberspringen: info.pflicht ? nil : { await weiter(von: aktuell) },
-            letzter: index == schritte.count - 1
+            letzter: index == schritte.count - 1,
+            neuLaden: { await neuLaden() }
         )
 
         let fortschritt = OnboardingLogik.fortschritt(schritte, index: index)
@@ -150,6 +151,12 @@ struct OnboardingBildschirm: View {
         }
     }
 
+    /// Den Zustand neu lesen und im selben Schritt bleiben; ein Fehler aendert nichts.
+    private func neuLaden() async {
+        guard let neu = try? await daten.laden() else { return }
+        laden = .da(neu)
+    }
+
     /**
      * Nach dem Speichern eines Schritts: neu laden, beim Verlassen des Mandats
      * freischalten, dann zum naechsten Schritt. Der Zustand wird neu gelesen,
@@ -206,6 +213,8 @@ struct OnboardingKontext {
     let zurueck: (() -> Void)?
     let ueberspringen: (() async -> Ergebnis)?
     let letzter: Bool
+    /// Liest den Zustand neu, ohne weiterzugehen (etwa nach einer abgelehnten Zustimmung).
+    var neuLaden: () async -> Void = {}
 }
 
 // MARK: - Rahmen
