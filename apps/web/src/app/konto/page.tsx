@@ -31,10 +31,9 @@ export const dynamic = "force-dynamic";
  * Konto (docs/design/ios-stil.md, Abschnitt 4; Gegenstück zu
  * `KontoBildschirm` in iOS; TCM-42)
  *
- * Oben die Profilzeile. Sie führt zu den Einstellungen
- * (/konto/profil). Darunter die Abrechnung als eine Zeile „Offen · N Posten“
- * (führt zu den Posten), der Arbeitsdienst mit Balken (führt in den Reiter
- * im Verein), Rechtliches, Abmelden und abgesetzt Kündigen bzw. Löschen.
+ * Die Profilzeile führt zu den Einstellungen (/konto/profil). Darunter zeigt
+ * die Abrechnung den offenen Gesamtbetrag mit Teilbeträgen und verlinkt auf
+ * die Einzelposten. Der Arbeitsdienst führt zum entsprechenden Reiter im Verein.
  * Jede Quelle lädt für sich: schlägt eine fehl, zeigt nur ihr Abschnitt den
  * Fehler.
  */
