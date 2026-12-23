@@ -226,6 +226,7 @@ export default async function MitgliedSeite({
             felder={notfallfelder}
             versteckt={versteckt}
             aktion={stammdatenSpeichern}
+            zweitknopf
           />
           <Stammdatenkarte
             titel="Sport"
@@ -233,6 +234,7 @@ export default async function MitgliedSeite({
             felder={sportfelder}
             versteckt={versteckt}
             aktion={stammdatenSpeichern}
+            zweitknopf
           />
         </>
       )}

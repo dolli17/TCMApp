@@ -39,6 +39,8 @@ interface Props {
   ohneTitel?: boolean;
   /** Die eine Hauptaktion der Seite: "Speichern" kräftig blau über die volle Breite (Konto). */
   hauptaktion?: boolean;
+  /** Weitere Karte auf derselben Seite: "Speichern" als Zweitknopf (Akte: Notfallkontakt, Sport). */
+  zweitknopf?: boolean;
 }
 
 function eingabetyp(art: FeldArt): string {
@@ -155,7 +157,7 @@ export function Stammdatenkarte(props: Props) {
           <Rueckmeldung meldung={meldung} />
         )}
 
-        <button className={props.hauptaktion ? "knopf haupt gross block" : "knopf haupt"} disabled={laeuft}>
+        <button className={props.hauptaktion ? "knopf haupt gross block" : props.zweitknopf ? "knopf leise" : "knopf haupt"} disabled={laeuft}>
           <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt>
         </button>
       </form>
