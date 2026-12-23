@@ -65,7 +65,10 @@ body .kasten-felder .formraster.formraster > .feld > label > :is(input:not([type
   font-family: var(--font-text); font-size: 15px; color: var(--ink);
 }
 body .kasten-felder .formraster.formraster > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus,
-body .kasten-felder .formraster.formraster > .feld > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus { outline: none; box-shadow: none; }
+body .kasten-felder .formraster.formraster > .plz-ort label > :is(input, select):focus,
+body .kasten-felder .formraster.formraster > .feld > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus {
+  outline: none; box-shadow: none !important; /* gegen den Hof aus knoepfe-felder.css, den zeigt der Kasten */
+}
 body .kasten-felder .formraster.formraster > label > select:not([multiple]),
 body .kasten-felder .formraster.formraster > .feld > label > select:not([multiple]) {
   padding-right: 24px; color: var(--ink); background-position: right 0 center;
