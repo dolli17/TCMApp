@@ -885,7 +885,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
           </dl>
           <a className="knopf leise block serie-oeffnen" href="/admin/plaetze?ansicht=serien">
             <SerienSymbol />
-            Ganze Serie öffnen
+            Zur Serienliste
           </a>
           <div className="blatt-fuss">
             <Fehler text={props.fehler} />

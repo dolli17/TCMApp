@@ -50,7 +50,7 @@ export function SerienFormular({
   const [form, setForm] = useState({
     platzId: plaetze[0]?.id ?? "",
     artSchluessel: arten[0]?.schluessel ?? "training",
-    wochentag: 2,
+    wochentag: new Date(heute).getUTCDay(),
     beginn: "18:30",
     ende: "20:00",
     gueltigAb: heute,
@@ -80,6 +80,7 @@ export function SerienFormular({
     return () => { aktuell = false; clearTimeout(uhr); };
   }, [form, zeitenVollstaendig]);
 
+  const anzahl = vorschau?.length ?? 0;
   const kollisionen = (vorschau ?? []).filter((t) => t.belegung_id);
   const tag = TAGE.find((t) => t.wert === form.wochentag)!;
   const platz = plaetze.find((p) => p.id === form.platzId)?.name ?? "";
@@ -155,7 +156,10 @@ export function SerienFormular({
         {zeitenVollstaendig && (
           <>Jeden {tag.kurz} von {form.beginn} bis {form.ende} auf {platz}, vom {tagMonat(form.gueltigAb)} bis {tagMonat(form.gueltigBis)}.{" "}</>
         )}
-        {vorschau ? `Das sind ${vorschau.length} ${vorschau.length === 1 ? "Termin" : "Termine"}.` : prueft ? "Termine werden gezählt …" : ""}
+        {prueft ? "Termine werden gezählt …"
+          : !vorschau ? ""
+          : anzahl === 0 ? "Kein passender Termin. Ändere den Zeitraum oder den Wochentag."
+          : anzahl === 1 ? "Das ist 1 Termin." : `Das sind ${anzahl} Termine.`}
       </p>
 
       {kollisionen.length > 0 && (
@@ -180,8 +184,8 @@ export function SerienFormular({
 
       {meldung && <Rueckmeldung meldung={meldung} />}
 
-      <button type="button" className="knopf haupt block gross" disabled={laeuft || !vorschau || sperrgrund !== null} onClick={anlegen}>
-        <KnopfInhalt laedt={laeuft} ladetext="Wird angelegt…">{vorschau ? `${vorschau.length} ${vorschau.length === 1 ? "Termin" : "Termine"} anlegen` : "Serie anlegen"}</KnopfInhalt>
+      <button type="button" className="knopf haupt block gross" disabled={laeuft || anzahl === 0 || sperrgrund !== null} onClick={anlegen}>
+        <KnopfInhalt laedt={laeuft} ladetext="Wird angelegt…">{anzahl > 0 ? `${anzahl} ${anzahl === 1 ? "Termin" : "Termine"} anlegen` : "Serie anlegen"}</KnopfInhalt>
       </button>
       {sperrgrund && <p className="sf-grund">{sperrgrund}</p>}
     </div>

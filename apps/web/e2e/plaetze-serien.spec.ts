@@ -74,10 +74,13 @@ test.describe("Serien", () => {
     // rechnet beim Tippen mit und nennt die Zahl der Termine.
     await page.getByRole("link", { name: "Neue Serie" }).click();
     const formular = page.getByRole("complementary", { name: "Neue Serie" });
-    await expect(formular.getByRole("button", { name: "Serie anlegen" })).toBeDisabled();
+    await expect(formular.getByRole("button", { name: wochentag(tagIn(0)) })).toHaveAttribute("aria-pressed", "true");
+    await expect(formular.getByRole("button", { name: "1 Termin anlegen" })).toBeDisabled();
     await formular.getByLabel("Titel").fill(titel);
     await formular.getByRole("combobox", { name: "Platz", exact: true }).selectOption({ label: SERIE.platz });
     await formular.getByRole("button", { name: wochentag(erster), exact: true }).click();
+    await expect(formular.getByRole("status").first()).toContainText("Ändere den Zeitraum oder den Wochentag.");
+    await expect(formular.getByRole("button", { name: "Serie anlegen" })).toBeDisabled();
     await formular.getByLabel("Von").fill(SERIE.von);
     await formular.getByLabel("Bis", { exact: true }).fill(SERIE.bis);
     await formular.getByLabel("Ab").fill(erster);
