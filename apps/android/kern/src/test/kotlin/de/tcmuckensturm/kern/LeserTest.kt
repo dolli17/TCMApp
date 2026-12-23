@@ -105,8 +105,45 @@ class LeserTest {
     }
 
     @Test
+    fun `Verwaltung - Akte, Finanzen und Forderung (TCM-134)`() {
+        val akte = Akte.personAkteLesen(beispiel("person_akte"))
+        assertEquals("Kai Elternteil", akte.person.name)
+        assertTrue(akte.mitglied)
+        assertEquals(5000, akte.pfandCent)
+        val m = akte.mitgliedschaften.single()
+        assertEquals("7", m.nummer)
+        assertFalse(m.schluessel)
+        assertNull(m.partner)
+        assertNull(m.pfandStand)
+        assertEquals("Kein Schlüssel ausgegeben", Verwaltung.schluesselStand(m, "2026-12-22").text)
+
+        val finanzen = Akte.personFinanzenLesen(beispiel("person_finanzen"))
+        assertEquals("TCM-2026-00005", finanzen.mandate.single().referenz)
+        assertEquals("aktiv", finanzen.mandate.single().stand)
+        assertEquals("0005", finanzen.bankverbindungen.single().ibanEnde)
+        assertTrue(finanzen.brauchtMandat)
+
+        val f = Akte.forderungAkteLesen(beispiel("forderung_akte"))
+        assertEquals("Umlage Platzpflege", f.zeile.bezeichnung)
+        assertEquals(2500, f.zeile.betragCent)
+        assertEquals("Bernd Block", f.person)
+        assertFalse(f.zahlungZuruecknehmbar)
+        assertNull(f.ruecknehmbareZahlungId)
+        assertEquals(6, f.verlauf.size)
+        assertEquals("angelegt", f.verlauf.first().art)
+        assertEquals(false, f.verlauf[1].gilt)
+        assertEquals(2500, f.verlauf.first { it.art == "zahlung" }.betragCent)
+    }
+
+    @Test
     fun `kaputte Eingaben werfen nie`() {
         for (k in kaputt) {
+            Akte.personAkteLesen(k)
+            Akte.personFinanzenLesen(k)
+            Akte.forderungAkteLesen(k)
+            Akte.forderungenLesen(k)
+            Verwaltung.rechtstexteLesen(k)
+            Verwaltung.staffelLesen(k)
             IchLogik.ichLesen(k)
             Onboarding.meinOnboardingLesen(k)
             Onboarding.mandatVorschauLesen(k)
@@ -117,5 +154,11 @@ class LeserTest {
         assertEquals(Ich(), IchLogik.ichLesen(JsonPrimitive("x")))
         assertEquals(MeinOnboarding(), Onboarding.meinOnboardingLesen(null))
         assertEquals(emptyList<ForderungZeile>(), Abrechnung.meineForderungenLesen(JsonPrimitive(1)))
+        assertEquals("", Akte.personAkteLesen(null).person.id)
+        // Monate ausserhalb 1 bis 12 und verdrehte Zeilen fallen weg, der Rest ist nach Monat sortiert.
+        val staffel = Verwaltung.staffelLesen(
+            Leser.parse("""[{"monat_von":10,"monat_bis":12,"anteil_prozent":25},{"monat_von":0,"monat_bis":3},{"monat_von":9,"monat_bis":7},{"monat_von":7,"monat_bis":9,"anteil_prozent":50}]"""),
+        )
+        assertEquals(listOf(7, 10), staffel.map { it.monatVon })
     }
 }

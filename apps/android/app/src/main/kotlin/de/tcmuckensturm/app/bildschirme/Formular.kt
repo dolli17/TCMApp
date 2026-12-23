@@ -277,12 +277,13 @@ fun SuchFeld(
     bedienName: String = platzhalter,
     inGruppe: Boolean = false,
     erste: Boolean = true,
+    gesperrt: Boolean = false,
 ) {
     val f = TcmTheme.farben
     val zeile: @Composable (Modifier) -> Unit = { m ->
         Row(m, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Filled.Search, contentDescription = null, tint = f.muted, modifier = Modifier.size(20.dp))
-            Eingabefeld(wert, aendern, Modifier.weight(1f), platzhalter = platzhalter, bedienName = bedienName)
+            Eingabefeld(wert, aendern, Modifier.weight(1f), platzhalter = platzhalter, bedienName = bedienName, gesperrt = gesperrt)
         }
     }
     if (inGruppe) {

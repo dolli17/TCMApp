@@ -14,72 +14,76 @@
 
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
-import de.tcmuckensturm.app.bildschirme.ZurueckKopf
-import de.tcmuckensturm.app.bildschirme.ZeitFeld
-import de.tcmuckensturm.app.bildschirme.WahlKapseln
-import de.tcmuckensturm.app.bildschirme.Symbol
-import de.tcmuckensturm.app.bildschirme.RahmenFeld
-import de.tcmuckensturm.app.bildschirme.Karte
-import de.tcmuckensturm.app.bildschirme.GrossStil
-import de.tcmuckensturm.app.bildschirme.GrossKnopf
-import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
-import de.tcmuckensturm.app.bildschirme.FussLeiste
-import de.tcmuckensturm.app.bildschirme.FeldStil
-import de.tcmuckensturm.app.bildschirme.Entwurf
-import de.tcmuckensturm.app.bildschirme.DatumFeld
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.Alignment
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.tcmuckensturm.app.bildschirme.DatumFeld
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import de.tcmuckensturm.app.bildschirme.FeldStil
+import de.tcmuckensturm.app.bildschirme.FussLeiste
+import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
+import de.tcmuckensturm.app.bildschirme.GrossKnopf
+import de.tcmuckensturm.app.bildschirme.GrossStil
+import de.tcmuckensturm.app.bildschirme.Karte
+import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
+import de.tcmuckensturm.app.bildschirme.Symbol
+import de.tcmuckensturm.app.bildschirme.WahlKapseln
+import de.tcmuckensturm.app.bildschirme.ZeitFeld
+import de.tcmuckensturm.app.bildschirme.ZurueckKopf
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.daten.Serie
@@ -88,6 +92,7 @@ import de.tcmuckensturm.app.daten.VerwaltungsStand
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Radius
 import de.tcmuckensturm.kern.Zeit
+import java.util.UUID
 import kotlinx.coroutines.launch
 
 /** Das Blatt als Bottom Sheet, ganz aufgezogen; die Zurueck-Geste schliesst es. */
@@ -128,7 +133,7 @@ fun VerwaltungBlattInhalt(m: VerwaltungModell, blatt: VerwaltungBlatt, zu: () ->
  * der Inhalt rollt, unten fest der eine Knopf. Mit Aenderungen fragt ✕ erst nach.
  */
 @Composable
-private fun FormBlatt(
+internal fun FormBlatt(
     titel: String,
     geaendert: Boolean,
     laeuft: Boolean,
@@ -137,13 +142,29 @@ private fun FormBlatt(
     knopfStil: GrossStil = GrossStil.HAUPT,
     speichern: () -> Unit,
     fussHinweis: String? = null,
+    /**
+     * Mit Angabe schuetzt das Blatt Eingaben: Es meldet, ob Wischen es
+     * schliessen darf, und die Zurueck-Taste fragt wie das ✕ erst nach.
+     */
+    schutz: ((Boolean) -> Unit)? = null,
     zu: () -> Unit,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
     val f = TcmTheme.farben
     var verwerfen by remember { mutableStateOf(false) }
+    if (schutz != null) {
+        LaunchedEffect(geaendert, laeuft) { schutz(geaendert || laeuft) }
+        BackHandler(enabled = geaendert || laeuft) { if (!laeuft) verwerfen = true }
+    }
     Column(Modifier.fillMaxWidth().background(f.bg).imePadding().navigationBarsPadding()) {
-        ZurueckKopf(titel, symbol = Icons.Outlined.Close, label = "Schließen", aktion = { if (geaendert) verwerfen = true else zu() })
+        ZurueckKopf(
+            titel,
+            symbol = Icons.Outlined.Close,
+            label = "Schließen",
+            // Mit Schutz schliesst das Kreuz nicht, solange gespeichert wird: die Antwort gehoert zu diesem Blatt.
+            aktion = { if (schutz != null && laeuft) Unit else if (geaendert) verwerfen = true else zu() },
+            zeilen = 2,
+        )
         Column(
             Modifier
                 .fillMaxWidth()
@@ -181,9 +202,42 @@ private fun FormBlatt(
     }
 }
 
+/** Speichern eines Blatts: `laeuft` sperrt das Blatt, `senden` startet es. */
+internal class BlattSpeichern(val laeuft: Boolean, val senden: (aufruf: suspend () -> String?) -> Unit)
+
+/**
+ * Speichern aus einem Blatt (SeitenModell.blattSpeichern): Die Kennung
+ * uebersteht eine Drehung, so holt genau dieses Blatt die Antwort ab, auch
+ * wiederhergestellt. Ein anders geoeffnetes Blatt trifft sie nicht; kommt das
+ * Blatt nicht wieder, steht eine Ablehnung oben auf der Seite.
+ *
+ * Ein Erfolg bleibt liegen, bis das Blatt wirklich weg ist: Wird es beim
+ * Zuschieben wiederhergestellt (etwa eine Drehung vor schliessen()), bleibt
+ * es gesperrt und schliesst gleich wieder, statt ein zweites Speichern zu
+ * erlauben.
+ */
+@Composable
+internal fun rememberBlattSpeichern(m: SeitenModell<*>, fertig: (fehler: String?) -> Unit): BlattSpeichern {
+    val kennung = rememberSaveable { UUID.randomUUID().toString() }
+    DisposableEffect(m, kennung) {
+        m.blattZeigt(kennung)
+        onDispose { m.blattWeg(kennung) }
+    }
+    val nachher by rememberUpdatedState(fertig)
+    val antwort = m.blattAntwort?.takeIf { it.blatt == kennung }
+    LaunchedEffect(antwort) {
+        if (antwort != null) {
+            if (antwort.fehler != null) m.blattAntwortAbgeholt(antwort)
+            nachher(antwort.fehler)
+        }
+    }
+    val senden = remember(m, kennung) { { aufruf: suspend () -> String? -> m.blattSpeichern(kennung, aufruf) } }
+    return BlattSpeichern(laeuft = m.blattLaeuft || (antwort != null && antwort.fehler == null), senden = senden)
+}
+
 /** Fehler der Datenbank als rote Flaeche im Formular. */
 @Composable
-private fun BlattFehler(text: String) {
+internal fun BlattFehler(text: String) {
     val f = TcmTheme.farben
     Row(
         Modifier
@@ -200,7 +254,7 @@ private fun BlattFehler(text: String) {
 
 /** Ueberschrift eines Abschnitts im Blatt, rechts optional ein blauer Verweis. */
 @Composable
-private fun AbschnittTitel(titel: String, verweis: String? = null, verweisName: String? = null, aktion: (() -> Unit)? = null) {
+internal fun AbschnittTitel(titel: String, verweis: String? = null, verweisName: String? = null, aktion: (() -> Unit)? = null) {
     val f = TcmTheme.farben
     Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(titel, style = Entwurf.schrift(21.sp, FontWeight.Bold, (-0.3).sp), color = f.ink, modifier = Modifier.weight(1f).semantics { heading() })
@@ -221,7 +275,7 @@ private fun AbschnittTitel(titel: String, verweis: String? = null, verweisName: 
 
 /** Grauer Satz unter einem Abschnitt. */
 @Composable
-private fun BlattNotiz(text: String) {
+internal fun BlattNotiz(text: String) {
     Text(text, style = Entwurf.schrift(14.sp), color = TcmTheme.farben.ink2)
 }
 

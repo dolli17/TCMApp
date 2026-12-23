@@ -281,8 +281,9 @@ fun SchrittStammdaten(k: OnboardingKontext) {
 @Composable
 fun SchrittRechtliches(k: OnboardingKontext) {
     val f = TcmTheme.farben
-    val haken = remember { mutableStateMapOf<String, Boolean>() }
     val dokumente = k.zustand.dokumente
+    // Kommt eine neue Fassung herein, sind die Haken wieder leer.
+    val haken = remember(dokumente.map { "${it.code}${it.fassung}" }) { mutableStateMapOf<String, Boolean>() }
     Column {
         Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(68.dp).background(f.blueSoft, CircleShape), contentAlignment = Alignment.Center) {
@@ -307,8 +308,14 @@ fun SchrittRechtliches(k: OnboardingKontext) {
         if (dokumente.any { !(haken[it.code] ?: !it.offen) }) {
             Ergebnis.fehler(OnboardingLogik.ALLE_ZUSTIMMEN)
         } else {
-            val r = k.aktionen.akzeptiereDokumente(dokumente.filter { it.offen }.map { it.code })
-            if (r.ok) k.weiter() else r
+            val r = k.aktionen.akzeptiereDokumente(dokumente.filter { it.offen })
+            if (r.ok) {
+                k.weiter()
+            } else {
+                // Etwa eine neue Fassung inzwischen: neu lesen, die Haken sind dann leer.
+                k.neuLaden()
+                r
+            }
         }
     }
 }

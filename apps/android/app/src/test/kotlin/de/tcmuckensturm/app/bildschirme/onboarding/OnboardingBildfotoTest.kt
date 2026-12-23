@@ -137,7 +137,7 @@ object OnboardingBeispiel {
         override suspend fun laden(): OnboardingZustand? = kind
         override suspend fun schliesseAb() = Abschluss(Ergebnis.erfolg("Dein Konto ist freigeschaltet."))
         override suspend fun speichereStammdaten(werte: Map<String, String>) = Ergebnis.erfolg("")
-        override suspend fun akzeptiereDokumente(codes: List<String>) = Ergebnis.erfolg("")
+        override suspend fun akzeptiereDokumente(texte: List<Zustimmung>) = Ergebnis.erfolg("")
         override suspend fun speichereNotfallkontakt(name: String, telefon: String, beziehung: String) = Ergebnis.erfolg("")
         override suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean) = Ergebnis.erfolg("")
         override suspend fun speichereTennis(lk: String, nuligaId: String) = Ergebnis.erfolg("")
