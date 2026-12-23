@@ -158,7 +158,7 @@ export function SerienFormular({
         )}
         {prueft ? "Termine werden gezählt …"
           : !vorschau ? ""
-          : anzahl === 0 ? "Kein passender Termin. Ändere den Zeitraum oder den Wochentag."
+          : anzahl === 0 ? "Kein passender Termin. Ändere Zeitraum, Wochentag oder Uhrzeit."
           : anzahl === 1 ? "Das ist 1 Termin." : `Das sind ${anzahl} Termine.`}
       </p>
 

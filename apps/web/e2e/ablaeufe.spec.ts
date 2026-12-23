@@ -525,6 +525,9 @@ test.describe("Berechtigungen", () => {
     await page.getByRole("link", { name: "Neue Serie" }).click();
     // Die Vorschau rechnet beim Tippen mit; angelegt wird über den Knopf darunter.
     const blatt = page.getByRole("complementary", { name: "Neue Serie" });
+    // Eine Woche später: Abends ist die vorbelegte Uhrzeit für heute schon vorbei.
+    await blatt.getByLabel("Bis einschließlich").fill(tagIn(7));
+    await blatt.getByLabel("Ab").fill(tagIn(7));
     await expect(blatt.getByRole("status").first()).toContainText("Das ist 1 Termin.");
     await expect(blatt.getByRole("button", { name: "1 Termin anlegen" })).toBeVisible();
   });
