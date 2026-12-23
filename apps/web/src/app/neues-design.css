@@ -2563,6 +2563,10 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
   margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; --trenn-einzug: 22px;
 }
 .verwaltung-rahmen.neu .einstellungen-seite > .liste-abschnitt:not(.einstellungen) > .liste-gruppe .listenzeile { padding-left: 22px; padding-right: 18px; }
+/* Meldung und Leerzustand stehen als Zeile in der Karte, an derselben Kante wie Text und Liste. */
+.verwaltung-rahmen.neu .einstellungen-seite > .liste-abschnitt:not(.einstellungen) > :is(.hinweis, .leerzustand) { margin: 0; border-radius: 0; background: none; }
+.verwaltung-rahmen.neu .einstellungen-seite > .liste-abschnitt:not(.einstellungen) > .hinweis { min-height: 0; padding: 0 22px 14px; }
+.verwaltung-rahmen.neu .einstellungen-seite > .liste-abschnitt:not(.einstellungen) > .leerzustand { padding: 14px 22px; border-top: 1px solid var(--line); }
 
 /* --- Konto mit Reitern ----------------------------------------------------- */
 .profil-inhalt, .abr-rechts {
