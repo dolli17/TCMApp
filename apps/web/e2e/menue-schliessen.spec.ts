@@ -27,6 +27,25 @@ test.describe("Menüs schließen bei Klick daneben", () => {
     await expect(treffer).toBeHidden();
   });
 
+  test("Treffer und Mitgliedersuche lassen sich mit der Tastatur öffnen", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin");
+    const suche = page.getByRole("searchbox", { name: "Suchen oder springen" });
+    await expect(suche).toHaveAttribute("placeholder", "Suchen");
+    await suche.fill("pl");
+    await suche.press("Tab");
+    await expect(page.getByRole("button", { name: "Plätze", exact: true })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/admin\/plaetze$/);
+
+    await suche.fill("pl");
+    await suche.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(page.getByRole("button", { name: "Mitglieder: „pl“" })).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(page).toHaveURL(/\/admin\/mitglieder\?q=pl$/);
+  });
+
   test("Mehr am Mitglied schließt bei Klick daneben", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
     await page.goto(`/admin/mitglieder/${PERSON_ID.mitglied}`);
