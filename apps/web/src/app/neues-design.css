@@ -113,11 +113,12 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
 .neu .leerzustand p { font-size: 15px; color: var(--ink-2); }
 .neu .leerzustand .knopf { font-family: var(--font-text); font-size: 15px; font-weight: 600; }
 
-.neu .fehler-zeile {
-  display: flex; align-items: center; gap: 10px; padding: 14px 20px;
-  border-radius: var(--radius-karte); background: var(--surf-2); color: var(--red-ink); font-size: 15px;
+/* Ein Ladefehler im Abschnitt: dieselbe Fläche, Text und Knopf an einer Kante */
+.fehlerzustand.kompakt {
+  justify-items: start; padding: 14px 20px; border-radius: var(--radius-karte); background: var(--surf-2);
 }
-.neu .fehler-zeile svg { width: 20px; height: 20px; flex: 0 0 auto; }
+.fehlerzustand.kompakt .titel, .fehlerzustand.kompakt p:not(.titel) { font-size: 15px; }
+.fehlerzustand.kompakt .knopf { grid-column: 2; }
 
 .neu .dein-marker {
   min-height: 28px; padding: 0 12px; font-family: var(--font-display); font-size: 13px; font-weight: 600;

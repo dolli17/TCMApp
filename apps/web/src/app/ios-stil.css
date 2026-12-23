@@ -220,14 +220,6 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
   font-weight: var(--font-weight-rolle-wichtige-zeile); color: var(--red-ink);
 }
 .fehlerzustand.kompakt p:not(.titel) { margin: 2px 0 8px; font-size: var(--font-size-rolle-nebentext); color: var(--muted); }
-.fehlerzustand.kompakt .knopf {
-  grid-column: 1 / -1; justify-content: flex-start; margin: 0 calc(-1 * var(--space-gruppen-rand));
-  min-height: var(--size-zeile); padding: 0 var(--space-gruppen-rand); border: 0;
-  border-top: 1px solid var(--line-2); border-radius: 0 0 var(--radius-gruppe) var(--radius-gruppe);
-  background: transparent; font-family: var(--font-system); font-size: var(--font-size-rolle-zeile);
-  font-weight: 400; color: var(--blue-ink);
-}
-.fehlerzustand.kompakt .knopf:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
 .fehlerzustand .titel { font-family: var(--font-system); }
 
 /* Laden: Kreisel ohne Gruppe */
@@ -313,8 +305,6 @@ dialog.fenster.blatt { background: var(--gruppen-grund); border: 0; }
 .home .gruppe > a.gruppen-zeile:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
 .home .gruppen-zeile .titel { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
 .home .gruppen-zeile .titel > small { display: block; }
-.fehler-zeile { color: var(--red-ink); }
-.fehler-zeile svg { width: 20px; height: 20px; flex: 0 0 auto; }
 
 /* --- Start ---------------------------------------------------------------- */
 .home { max-width: 720px; }
