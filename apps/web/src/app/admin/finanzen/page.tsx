@@ -347,10 +347,13 @@ function Jahresbeitraege({
 
       {glaeubigerFehlt && (
         <div className="hinweis fehler">
-          Die Gläubigerdaten des Vereins sind unvollständig. Die Gläubiger-Identifikationsnummer steht im
-          bisherigen Vereinsprogramm eBuSy und muss unverändert übernommen werden. Ohne sie lässt sich
-          keine Bankdatei erzeugen.{" "}
-          <Link href="/admin/einstellungen/lastschrift">Jetzt eintragen</Link>
+          {/* Ein Satz: Ohne eigenen Block würde der Link zur zweiten Spalte des Hinweises. */}
+          <div>
+            Die Gläubigerdaten des Vereins sind unvollständig. Die Gläubiger-Identifikationsnummer steht im
+            bisherigen Vereinsprogramm eBuSy und muss unverändert übernommen werden. Ohne sie lässt sich
+            keine Bankdatei erzeugen.{" "}
+            <Link href="/admin/einstellungen/lastschrift">Jetzt eintragen</Link>
+          </div>
         </div>
       )}
 

@@ -212,15 +212,18 @@ function PersonAngaben({ person: p, kontakt, beitragsarten }: {
     <>
       {p.moegliches_duplikat && (
         <div className="hinweis">
-          Diese Person gibt es womöglich schon:{" "}
-          {p.dubletten.map((d, i) => (
-            <span key={d.person_id}>
-              {i > 0 ? ", " : ""}
-              <Link href={`/admin/mitglieder/${d.person_id}`} target="_blank">{d.vorname} {d.nachname}</Link>
-              {` (${DUBLETTE_STAND[d.stand] ?? d.stand})`}
-            </span>
-          ))}
-          . Bei der Aufnahme lässt sich die bestehende Person wählen.
+          {/* Ein Satz: Ohne eigenen Block würde jeder Name zu einer Spalte des Hinweises. */}
+          <div>
+            Diese Person gibt es womöglich schon:{" "}
+            {p.dubletten.map((d, i) => (
+              <span key={d.person_id}>
+                {i > 0 ? ", " : ""}
+                <Link href={`/admin/mitglieder/${d.person_id}`} target="_blank">{d.vorname} {d.nachname}</Link>
+                {` (${DUBLETTE_STAND[d.stand] ?? d.stand})`}
+              </span>
+            ))}
+            . Bei der Aufnahme lässt sich die bestehende Person wählen.
+          </div>
         </div>
       )}
       <dl className="antrag-angaben">

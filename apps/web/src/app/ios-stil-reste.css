@@ -115,6 +115,10 @@ table.liste th,
 .hinweis.erfolg:not(.toast, .kiosk-fertig, .zeilen-meldung *) {
   --hinweis-symbol: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.3 14.2-4.4-4.4 1.4-1.4 3 3 5.9-6 1.4 1.4z'/%3E%3C/svg%3E");
 }
+/* Knopf im Satz: so hoch wie die Zeile, damit er auch nach einem Umbruch und
+   mit Fokusrahmen keinen Text verdeckt. Die Tippfläche bleibt 44 px hoch. */
+.hinweis .textknopf { position: relative; min-height: 0; }
+.hinweis .textknopf::after { content: ""; position: absolute; inset: 50% 0 auto; height: 44px; transform: translateY(-50%); }
 /* --- Segment-Schalter als Kapsel (iOS-Foto) ------------------------------- */
 .segtoggle { border-radius: 999px; }
 .segtoggle :is(button, a) { border-radius: 999px; }
