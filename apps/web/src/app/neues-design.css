@@ -2511,7 +2511,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .ez-karte.ez-lastschriften { display: grid; gap: 12px; align-content: start; min-width: 0; }
 .ez-lastschriften .unterzeile { margin: 0; }
 .ez-lastschriften .liste-gruppe { margin-top: 8px; }
-.ez-lastschriften .kennung { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.ez-lastschriften .kennung { font-size: 12px; font-variant-numeric: tabular-nums; }
 .ez-lastschriften .leer-klein { padding: 0 20px 20px; }
 @media (max-width: 1100px) { .ez-raster { grid-template-columns: 1fr; } }
 
