@@ -722,7 +722,7 @@ body .neu .plan-segmente a[aria-current="page"] {
 }
 .veranstaltung-mitglied.neu .event-seite h2 { font-family: var(--font-display); }
 body .event-formular.kasten-felder .formraster.formraster { margin: 0; }
-.event-knoepfe .gefahr-link { text-align: left; }
+.event-knoepfe .gefahr-link { padding-inline: 0; text-align: left; }
 
 /* --- Konto -------------------------------------------------------------------
    Board Konto. Am Telefon wie KontoBildschirm.swift; am Rechner zwei Spalten:
