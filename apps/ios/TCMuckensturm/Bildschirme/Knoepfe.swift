@@ -172,7 +172,7 @@ struct BlaueMarke: View {
 extension View {
     /// Eine waehlbare Pille (Chip, Option): gewaehlt hellblau mit blauer Linie, sonst weiss mit Linie.
     func auswahlPille(_ gewaehlt: Bool, hoehe: CGFloat = 44, rand: CGFloat = 16) -> some View {
-        font(Schrift.display(.halbfett, 15))
+        font(.subheadline.weight(.semibold))
             .foregroundStyle(gewaehlt ? Farbe.blueInk : Farbe.ink)
             .padding(.horizontal, rand)
             .frame(minHeight: hoehe)
