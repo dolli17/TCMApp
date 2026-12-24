@@ -11,8 +11,11 @@ import { VEREIN_REITER, VEREIN_REITER_COOKIE, type VereinReiter } from "@/lib/ve
  *
  * Merkt sich den Reiter, auf dem man steht: /verein führt beim nächsten Mal
  * wieder hierher.
+ *
+ * Auf der Seite einer Veranstaltung (`detail`) ist deren Titel die Überschrift
+ * und „Verein“ nur der Bereich, wie „Konto“ über den Kontoseiten.
  */
-export function VereinSegmente({ aktiv, unter }: { aktiv: VereinReiter; unter?: string }) {
+export function VereinSegmente({ aktiv, unter, detail = false }: { aktiv: VereinReiter; unter?: string; detail?: boolean }) {
   useEffect(() => {
     document.cookie = `${VEREIN_REITER_COOKIE}=${aktiv}; path=/; max-age=31536000; samesite=lax`;
   }, [aktiv]);
@@ -22,7 +25,7 @@ export function VereinSegmente({ aktiv, unter }: { aktiv: VereinReiter; unter?: 
       {/* Neues Webdesign (Boards Verein): Titel links, Segment rechts daneben */}
       <header className="plan-kopf plaetze-kopf">
         <div className="kopf-text">
-          <h1 className="pagetitle">Verein</h1>
+          {detail ? <p className="pagetitle">Verein</p> : <h1 className="pagetitle">Verein</h1>}
           {unter && <p className="unterzeile">{unter}</p>}
         </div>
         <nav className="segtoggle plan-segmente verein-segmente" aria-label="Bereich">

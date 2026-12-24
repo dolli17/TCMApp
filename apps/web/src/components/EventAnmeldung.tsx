@@ -92,7 +92,7 @@ export function EventAnmeldung({
 
   const formular = (aendern: boolean) => (
     <form
-      className="event-formular"
+      className="event-formular kasten-felder"
       onSubmit={(ev) => {
         ev.preventDefault();
         tue(
@@ -124,13 +124,16 @@ export function EventAnmeldung({
           </div>
         </div>
       )}
-      <label className="event-bemerkung">
-        <span>Bemerkung</span>
-        <input
-          value={bemerkung} maxLength={500} placeholder="z. B. vegetarisch"
-          onChange={(ev) => setBemerkung(ev.target.value)}
-        />
-      </label>
+      <div className="formraster">
+        <label>
+          <span>Bemerkung</span>
+          <input
+            value={bemerkung} maxLength={500}
+            placeholder={e.art === "arbeitseinsatz" ? "z. B. ab 10 Uhr" : "z. B. vegetarisch"}
+            onChange={(ev) => setBemerkung(ev.target.value)}
+          />
+        </label>
+      </div>
       {!aendern && eventNurWarteliste(e, begleitung) && (
         <p className="unterzeile">
           Für {begleitung > 0 ? "euch alle" : "dich"} ist gerade kein Platz frei – du kommst auf die Warteliste

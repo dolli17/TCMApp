@@ -1930,7 +1930,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .eckdaten dd small { color: var(--muted); font-size: 13px; font-weight: 400; line-height: 1.45; }
 .eckdaten dd.balken { grid-column: 1 / -1; display: block; height: 6px; margin-top: 6px; border-radius: 3px; background: var(--surf-3); overflow: hidden; }
 .eckdaten .balken i { display: block; height: 100%; border-radius: 3px; background: var(--blue); }
-.event-text { padding: 2px 4px; }
 .event-text p { margin: 0; white-space: pre-line; line-height: 1.55; color: var(--ink-2); }
 .karte.beschreibung p { margin: 0; white-space: pre-line; line-height: 1.55; }
 
@@ -1957,7 +1956,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
 .event-begleitung { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .event-begleitung > span { display: grid; gap: 2px; }
 .event-begleitung small { color: var(--muted); font-size: 13px; }
-.event-bemerkung { margin: 0; }
 .gebuehr-hinweis { margin: 0; font-size: 13px; line-height: 1.5; }
 .event-mein .hinweis, .event-anmelden .hinweis { margin: 0 0 12px; }
 

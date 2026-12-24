@@ -66,7 +66,7 @@ export default async function VeranstaltungSeite({ params }: { params: Promise<{
   return (
     <div className="veranstaltung-mitglied neu verein">
       <div className="nur-rechner">
-        <VereinSegmente aktiv={e.art === "arbeitseinsatz" ? "arbeitsdienst" : "veranstaltungen"} unter={e.art === "arbeitseinsatz" ? "Arbeitsdienst" : "Veranstaltung"} />
+        <VereinSegmente detail aktiv={e.art === "arbeitseinsatz" ? "arbeitsdienst" : "veranstaltungen"} unter={e.art === "arbeitseinsatz" ? "Arbeitsdienst" : "Veranstaltung"} />
       </div>
       <header className="event-kopf">
         <ZurueckKnopf

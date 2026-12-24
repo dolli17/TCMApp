@@ -383,6 +383,8 @@ test.describe("Veranstaltungen für Mitglieder", () => {
       await expect(karte).toContainText("noch 10 Plätze frei");
       await karte.click();
       await expect(page.getByRole("heading", { level: 1, name: titel })).toBeVisible();
+      // Der Titel der Veranstaltung ist die einzige Überschrift der Seite, nicht auch „Verein“.
+      await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
       await expect(page.getByText("0 angemeldet · noch 10 frei")).toBeVisible();
       await expect(page.getByText(/danach bleibt die Gebühr/)).toBeVisible();
 
