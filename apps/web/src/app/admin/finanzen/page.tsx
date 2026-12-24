@@ -379,12 +379,18 @@ function Jahresbeitraege({
 
       {ohneMandat.length > 0 && (
         <div className="hinweis fehler">
-          <strong>
-            {ohneMandat.length} {ohneMandat.length === 1 ? "Person hat" : "Personen haben"} kein gültiges SEPA-Mandat.
-          </strong>{" "}
-          Ihre Beiträge entstehen trotzdem und warten, bis ein Mandat da ist:{" "}
-          {ohneMandat.slice(0, 8).map((z) => z.name).join(", ")}
-          {ohneMandat.length > 8 && ` und ${ohneMandat.length - 8} weitere`}.
+          {/* Ein Textblock: Überschrift und Erklärung untereinander, nicht als
+              zwei Spalten des Hinweises. */}
+          <div className="hinweis-text">
+            <strong>
+              {ohneMandat.length} {ohneMandat.length === 1 ? "Person hat" : "Personen haben"} kein gültiges SEPA-Mandat.
+            </strong>
+            <p>
+              Ihre Beiträge entstehen trotzdem und warten, bis ein Mandat da ist:{" "}
+              {ohneMandat.slice(0, 8).map((z) => z.name).join(", ")}
+              {ohneMandat.length > 8 && ` und ${ohneMandat.length - 8} weitere`}.
+            </p>
+          </div>
         </div>
       )}
 

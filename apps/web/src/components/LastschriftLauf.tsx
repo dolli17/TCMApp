@@ -165,7 +165,7 @@ export function LastschriftLauf({
             {" "}<span className={`statusmarke ${stand.ton}`}>{stand.label}</span>
           </p>
         </div>
-        <div className="knopfreihe">
+        <div className="aktionen">
           {einzug.datei_pfad && (
             <a className="knopf leise" href={`/admin/finanzen/einzuege/${einzug.id}/datei`}>Bankdatei herunterladen</a>
           )}
