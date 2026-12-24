@@ -623,7 +623,7 @@ function Artenliste({
                     onChange={(e) => setForm({ ...form, dauer: Number(e.target.value) })}
                   />
                 </label>
-                <label>
+                <label className="halb">
                   <span>Spieler mindestens</span>
                   <input
                     type="number"
@@ -632,7 +632,7 @@ function Artenliste({
                     onChange={(e) => setForm({ ...form, minSpieler: Number(e.target.value) })}
                   />
                 </label>
-                <label>
+                <label className="halb">
                   <span>Spieler höchstens</span>
                   <input
                     type="number"

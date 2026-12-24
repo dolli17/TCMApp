@@ -78,7 +78,7 @@ export function MerkmalsFormular({
       )}
 
       <div className="formraster">
-        <label>
+        <label className="halb">
           <span>Schlüssel</span>
           <input
             name="code"
@@ -93,12 +93,12 @@ export function MerkmalsFormular({
           </span>
         </label>
 
-        <label>
+        <label className="halb">
           <span>Name</span>
           <input name="name" defaultValue={vorhanden?.name} required />
         </label>
 
-        <label>
+        <label className="halb">
           <span>Art</span>
           <select
             name="wertart"
@@ -121,7 +121,7 @@ export function MerkmalsFormular({
           )}
         </label>
 
-        <label>
+        <label className="halb">
           <span>Reihenfolge</span>
           <input type="number" name="reihenfolge" defaultValue={vorhanden?.reihenfolge ?? 0} />
         </label>
@@ -157,47 +157,24 @@ export function MerkmalsFormular({
         )}
       </div>
 
-      <label>
-        <span>Einstellungen</span>
-        <span className="beschreibung">
-          <label style={{ display: "inline-flex", gap: 6, marginRight: 16, marginBottom: 0 }}>
-            <input
-              type="checkbox"
-              name="mehrfach"
-              defaultChecked={vorhanden?.mehrfach}
-              style={{ width: "auto" }}
-            />
-            Mehrere Werte gleichzeitig
-          </label>
-          <label style={{ display: "inline-flex", gap: 6, marginRight: 16, marginBottom: 0 }}>
-            <input
-              type="checkbox"
-              name="selbst_aenderbar"
-              defaultChecked={vorhanden?.selbst_aenderbar}
-              style={{ width: "auto" }}
-            />
-            Die Person darf es selbst setzen
-          </label>
-          <label style={{ display: "inline-flex", gap: 6, marginRight: 16, marginBottom: 0 }}>
-            <input
-              type="checkbox"
-              name="einwilligung"
-              defaultChecked={vorhanden?.einwilligung}
-              style={{ width: "auto" }}
-            />
-            Ist eine Einwilligung
-          </label>
-          <label style={{ display: "inline-flex", gap: 6, marginBottom: 0 }}>
-            <input
-              type="checkbox"
-              name="stillgelegt"
-              defaultChecked={vorhanden ? !vorhanden.aktiv : false}
-              style={{ width: "auto" }}
-            />
-            Stillgelegt
-          </label>
-        </span>
-      </label>
+      <div className="formraster" role="group" aria-label="Einstellungen">
+        <label className="schalter halb">
+          <input type="checkbox" role="switch" name="mehrfach" defaultChecked={vorhanden?.mehrfach} />
+          <span>Mehrere Werte gleichzeitig</span>
+        </label>
+        <label className="schalter halb">
+          <input type="checkbox" role="switch" name="selbst_aenderbar" defaultChecked={vorhanden?.selbst_aenderbar} />
+          <span>Die Person darf es selbst setzen</span>
+        </label>
+        <label className="schalter halb">
+          <input type="checkbox" role="switch" name="einwilligung" defaultChecked={vorhanden?.einwilligung} />
+          <span>Ist eine Einwilligung</span>
+        </label>
+        <label className="schalter halb">
+          <input type="checkbox" role="switch" name="stillgelegt" defaultChecked={vorhanden ? !vorhanden.aktiv : false} />
+          <span>Stillgelegt</span>
+        </label>
+      </div>
 
       <div className="detailkopf aktionen">
         {/* Haupt-Knopf über die ganze Breite, Löschen leise darunter (ios-stil.md, Abschnitt 6) */}
