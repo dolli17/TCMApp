@@ -60,6 +60,7 @@ struct AnmeldeSeite<Inhalt: View>: View {
         .frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
         .background(Farbe.bg.ignoresSafeArea())
+        .statusleisteFrei()
     }
 
     private var kopfMitte: some View {
