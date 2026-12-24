@@ -9,6 +9,7 @@ import { SerienFormular } from "@/components/SerienFormular";
 import { SerienListe, type SerienZeile } from "@/components/SerienListe";
 import { SperrungenListe, type SperrungGruppe } from "@/components/SperrungenListe";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
+import { PlaetzeSegmente } from "@/components/PlaetzeSegmente";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +62,7 @@ export default async function PlaetzeSeite({
             <p className="unterzeile">Wiederkehrende Belegung für Training, Medenspiele und Pflege</p>
           </div>
           <div className="aktionen">
-            <Link className="knopf leise" href="/admin/plaetze">
+            <Link className="knopf leise wechsel" href="/admin/plaetze">
               <Symbol d="M4 6h16v14H4zM4 10h16M9 3v4M15 3v4" />
               Belegung
             </Link>
@@ -71,6 +72,7 @@ export default async function PlaetzeSeite({
             </Link>
           </div>
         </header>
+        <PlaetzeSegmente aktiv="serien" />
 
         <div className={`serien-raster${neu ? " mit-blatt" : ""}`}>
           <div>
@@ -124,7 +126,7 @@ export default async function PlaetzeSeite({
           <p className="unterzeile">Alle Plätze an einem Tag. Klick auf einen Termin zeigt Details.</p>
         </div>
         <div className="aktionen">
-          <Link className="knopf leise" href="/admin/plaetze?ansicht=serien">
+          <Link className="knopf leise wechsel" href="/admin/plaetze?ansicht=serien">
             <Symbol d="M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4" />
             Serien
           </Link>
@@ -133,6 +135,7 @@ export default async function PlaetzeSeite({
           </FensterKnopf>
         </div>
       </header>
+      <PlaetzeSegmente aktiv="belegung" />
 
       <div className="belegung-leiste">
         <div className="tag-schieber">
@@ -220,7 +223,7 @@ async function Sperrungen({ zeit }: { zeit?: string }) {
           <p className="unterzeile">Was in nächster Zeit gesperrt ist. Serien stehen unter Serien.</p>
         </div>
         <div className="aktionen">
-          <Link className="knopf leise" href="/admin/plaetze">
+          <Link className="knopf leise wechsel" href="/admin/plaetze">
             <Symbol d="M4 6h16v14H4zM4 10h16M9 3v4M15 3v4" />
             Belegung
           </Link>
@@ -230,6 +233,7 @@ async function Sperrungen({ zeit }: { zeit?: string }) {
           </Link>
         </div>
       </header>
+      <PlaetzeSegmente aktiv="sperrungen" />
       <nav className="serien-reiter" aria-label="Zeitraum">
         {ZEITEN.map((z) => (
           <Link key={z.wert} href={`/admin/plaetze?ansicht=sperrungen&zeit=${z.wert}`} aria-current={z === wahl ? "page" : undefined}>

@@ -205,6 +205,13 @@ global auf Elemente.
   Bei mehreren Ladefehlern gibt es einen gemeinsamen Knopf für den nächsten
   Versuch. Erfolgreich geladene Abschnitte bleiben benutzbar.
 
+- **23.12.2026 (Plätze der Verwaltung am Telefon)**
+  Unter 768 px führt das Segment „Belegung | Serien | Sperrungen“
+  (`PlaetzeSegmente`, dieselben Ziele wie das Untermenü) statt der einzelnen
+  Wechselknöpfe; die Hauptaktion bleibt im Kopf. Schmale Kacheln zeigen den
+  Titel vom Wortanfang an. Ob der Platzkopf Name oder Nummer zeigt,
+  entscheidet die Breite der Spalte (wie bei den freien Stunden).
+
 - **22.12.2026 (Vereinsmotive)**
   `Vereinsbild` nutzt dieselben zwölf Panoramen wie die Apps. Sie liegen
   in `packages/ui/assets/panoramen/drawable-nodpi`. Die Illustrationen

@@ -35,6 +35,7 @@ import { MenueSchliessen } from "@/components/MenueSchliessen";
 import { Bewegung } from "@/components/Bewegung";
 import { ToastOrt } from "@/components/Rueckmeldung";
 import { Fussmenue, Seitenmenue, type NavEintrag } from "@/components/Navigation";
+import { PLAETZE_ANSICHTEN } from "@/components/PlaetzeSegmente";
 import { THEME_SKRIPT } from "@/components/ThemeUmschalter";
 
 export const metadata: Metadata = {
@@ -98,11 +99,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     const { data } = await supabase.rpc("antraege_uebersicht", { p_filter: "offen" });
     offeneAntraege = (data ?? []).filter(istOffenerAntrag).length;
   }
-  const plaetzeUnter = [
-    { href: "/admin/plaetze", label: "Belegung" },
-    { href: "/admin/plaetze?ansicht=serien", label: "Serien" },
-    { href: "/admin/plaetze?ansicht=sperrungen", label: "Sperrungen" },
-  ];
+  const plaetzeUnter = PLAETZE_ANSICHTEN.map(({ href, label }) => ({ href, label }));
   // Board „TCM Web – neues Design“, Verwaltung: fünf Bereiche, im aktiven
   // die Unterpunkte; Einstellungen stehen unten für sich.
   const verwaltung: NavEintrag[] = admin
