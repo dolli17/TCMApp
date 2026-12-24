@@ -499,7 +499,7 @@ private val stammdatenReihen = listOf(
 private val notfallReihen = listOf(
     listOf(Feld("notfall_name", "Name", ContentType.PersonFullName, gross = KeyboardCapitalization.Words)),
     listOf(Feld("notfall_telefon", "Telefon", ContentType.PhoneNumber, KeyboardType.Phone)),
-    listOf(Feld("notfall_beziehung", "Beziehung", platzhalter = "etwa Mutter, Partner")),
+    listOf(Feld("notfall_beziehung", "Verhältnis", platzhalter = "etwa Mutter, Partner")),
 )
 
 /** Ein Fehler mit Feld steht am Feld, nicht noch einmal oben. */

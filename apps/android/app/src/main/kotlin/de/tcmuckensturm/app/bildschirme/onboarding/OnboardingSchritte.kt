@@ -215,7 +215,7 @@ fun SchrittStammdaten(k: OnboardingKontext) {
             Feld("vorname", "Vorname", Modifier.weight(1f), inhalt = ContentType.PersonFirstName, gross = KeyboardCapitalization.Words)
             Feld("nachname", "Nachname", Modifier.weight(1f), inhalt = ContentType.PersonLastName, gross = KeyboardCapitalization.Words)
         }
-        Feld("titel", "Titel", platzhalter = "Optional", inhalt = ContentType.PersonNamePrefix)
+        Feld("titel", "Titel (freiwillig)", platzhalter = "", inhalt = ContentType.PersonNamePrefix)
         // Das Geburtsdatum (1900 bis heute); ohne Wert beginnt der Kalender 1970.
         DatumFeld(
             "Geburtsdatum",
@@ -407,7 +407,7 @@ fun SchrittNotfallkontakt(k: OnboardingKontext) {
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next))
         RahmenFeld("Telefon", telefon, { telefon = it }, inhaltsTyp = ContentType.PhoneNumber,
             tastatur = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next))
-        RahmenFeld("Beziehung", beziehung, { beziehung = it }, platzhalter = "etwa Mutter, Partner")
+        RahmenFeld("Verhältnis", beziehung, { beziehung = it }, platzhalter = "etwa Mutter, Partner")
     }
     OnboardingKnoepfe(k) {
         val r = k.aktionen.speichereNotfallkontakt(name, telefon, beziehung)
@@ -571,9 +571,9 @@ fun SchrittTennis(k: OnboardingKontext) {
     var fehler by remember { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        RahmenFeld("LK", lk, { fehler = null; lk = it }, platzhalter = "etwa 18,5", fehler = fehler, bedienName = Lk.FELD_LABEL,
+        RahmenFeld(Lk.FELD_LABEL, lk, { fehler = null; lk = it }, platzhalter = "etwa 18,5", fehler = fehler,
             tastatur = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next))
-        RahmenFeld("nuLiga-ID", nuliga, { fehler = null; nuliga = it }, platzhalter = "Optional",
+        RahmenFeld("nuLiga-ID", nuliga, { fehler = null; nuliga = it }, platzhalter = "freiwillig",
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.None))
         if (fehler == null) Fuss(Lk.FELD_HINWEIS)
     }
