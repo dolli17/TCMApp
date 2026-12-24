@@ -663,7 +663,7 @@ private struct AbrechnungSeite: View {
                         postenZeile(
                             datum: f.faelligAb,
                             titel: KontoLogik.forderungTitel(f),
-                            marke: KontoLogik.statusmarke(stand: f.stand, einzugstag: f.einzugstag),
+                            marke: KontoLogik.statusmarke(stand: f.stand, einzugstag: f.einzugstag, faelligAb: f.faelligAb),
                             betrag: f.betragCent
                         )
                     }
@@ -707,7 +707,7 @@ private struct AbrechnungSeite: View {
                 Text(titel).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
                     Circle().fill(punktFarbe(marke)).frame(width: 8, height: 8)
-                    Text(marke.text).font(.subheadline).foregroundStyle(Farbe.ink2)
+                    PostenStand(marke: marke)
                 }
                 if schrift.isAccessibilitySize { preis.frame(maxWidth: .infinity, alignment: .trailing) }
             }
@@ -725,6 +725,22 @@ private struct AbrechnungSeite: View {
         case .gold: Farbe.blue
         default: Farbe.line2
         }
+    }
+}
+
+/// Der Stand eines Postens. Die Kachel mit dem Tag waechst nicht mit und ist fuer VoiceOver stumm:
+/// Bei sehr grosser Schrift und beim Vorlesen steht der Tag deshalb hier.
+private struct PostenStand: View {
+    @Environment(\.dynamicTypeSize) private var schrift
+    let marke: Statusmarke
+
+    var body: some View {
+        Text(schrift.isAccessibilitySize ? marke.mitTag : marke.text)
+            .font(.subheadline)
+            .foregroundStyle(Farbe.ink2)
+            // Mehrzeilig bleibt der farbige Punkt an der ersten Zeile.
+            .alignmentGuide(VerticalAlignment.center) { schrift.isAccessibilitySize ? $0[.firstTextBaseline] * 0.63 : $0[VerticalAlignment.center] }
+            .accessibilityLabel(marke.mitTag)
     }
 }
 

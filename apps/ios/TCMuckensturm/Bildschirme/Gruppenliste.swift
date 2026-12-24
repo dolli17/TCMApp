@@ -65,6 +65,8 @@ struct DatumKachel: View {
             Text(tag).font((gross ? Font.largeTitle : .title3).weight(.heavy)).monospacedDigit().foregroundStyle(leise ? Farbe.muted : Farbe.ink)
         }
         .frame(width: groesse, height: groesse + 2)
+        // Die Kachel waechst nicht mit, groesser liefe das Datum heraus. Der Tag gehoert deshalb auch in den Text daneben.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .background(grund, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityHidden(true)
     }
