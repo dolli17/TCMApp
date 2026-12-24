@@ -262,6 +262,20 @@ a[class]:hover, .textknopf:hover, .kopf-verweis:hover, .leerzustand .knopf:hover
   .verwaltung.mitglied-detail .karte.einstellungen form > .knopf.haupt { align-self: flex-end; }
   .verwaltung.mitglied-detail .karte.einstellungen form > .hinweis { align-self: stretch; margin: 0; }
   .verwaltung.mitglied-detail > .karte.einstellungen + .karte.einstellungen { margin-top: 16px; }
+  /* Zweitknopf „Speichern“ (Notfallkontakt, Sport) steht wie der Hauptknopf rechts. */
+  .verwaltung.mitglied-detail .karte.einstellungen form > .knopf.leise { align-self: flex-end; }
+  /* Austritt eintragen: Datum samt Schnellwahl über die ganze Breite, „Grund“ darunter. */
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > .austritt-datum {
+    grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; padding: 0;
+  }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > .austritt-datum > label { display: grid; gap: 6px; margin: 0; padding: 0; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > .austritt-datum > .filterchips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has(> input[name="grund"]) { grid-column: 1 / -1; }
+  /* Zwischen Text und Knopf Luft, wie in den übrigen Karten. */
+  .verwaltung.mitglied-detail .karte.einstellungen > :is(.unterzeile, .beschreibung) + .knopf { margin-top: 14px; }
+  /* Rollen: der Schalter steht rechts, nicht mitten in der Zeile. */
+  .verwaltung.mitglied-detail .karte.einstellungen .einstellung:has(> .schalter-feld) { grid-template-columns: minmax(0, 1fr) auto; }
+  .verwaltung.mitglied-detail .karte.einstellungen .einstellung > .schalter-feld { justify-self: end; }
 }
 
 /* --- Fokus in Eingabefeldern: ein Rahmen, kein Hof im Hof ------------------ */

@@ -73,7 +73,8 @@ test.describe("Bewegung und Rückmeldung", () => {
     const feld = karte.getByLabel("Verhältnis");
     const alt = await feld.inputValue();
     await feld.fill(alt === "Mutter" ? "Vater" : "Mutter");
-    const knopf = karte.locator("button.knopf.haupt");
+    // Der einzige Knopf der Karte; sein Name wechselt beim Speichern.
+    const knopf = karte.getByRole("button");
     const breite = (await knopf.boundingBox())!.width;
     await knopf.click();
 
