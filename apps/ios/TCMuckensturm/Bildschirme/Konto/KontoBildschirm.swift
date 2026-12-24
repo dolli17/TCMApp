@@ -83,7 +83,7 @@ struct KontoBildschirm: View {
                             }
                             .buttonStyle(.plain)
                             // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
-                            Button((d.profil.wert ?? nil)?.mitglied == false ? KontoLoeschen.titel : Kuendigung.titel) { blatt = .loeschen }
+                            Button(KontoLogik.endeTitel(d.profil.wert ?? nil)) { blatt = .loeschen }
                                 .font(.subheadline)
                                 .foregroundStyle(Farbe.redInk)
                                 .buttonStyle(.plain)

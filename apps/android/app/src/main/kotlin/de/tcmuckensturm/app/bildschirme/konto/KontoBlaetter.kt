@@ -1042,7 +1042,7 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, zu: () ->
         }
     }
 
-    val titel = if (mitglied) Kuendigung.TITEL else KontoLoeschen.TITEL
+    val titel = if (mitglied) KontoLogik.kuendigungTitel(stand) else KontoLoeschen.TITEL
     val erklaerung = if (mitglied) Kuendigung.erklaerung else KontoLoeschen.erklaerung
     val aktion = when {
         !mitglied -> KontoLoeschen.ABSENDEN
@@ -1061,7 +1061,7 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, zu: () ->
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (mitglied) "KÜNDIGEN" else "LÖSCHEN", style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.6.sp), color = f.redInk)
+                    Text(if (mitglied) "MITGLIEDSCHAFT" else "LÖSCHEN", style = Entwurf.schrift(13.sp, FontWeight.Bold, 0.6.sp), color = f.redInk)
                     Text(
                         titel,
                         style = Entwurf.schrift(28.sp, FontWeight.ExtraBold, (-0.6).sp).copy(lineHeight = 32.sp),

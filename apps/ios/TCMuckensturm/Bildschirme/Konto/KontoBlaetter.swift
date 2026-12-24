@@ -58,7 +58,7 @@ struct KontoBlattInhalt: View {
         case .bank: "Bankverbindung & Mandat"
         case .mandat: "Mandat"
         case .passwort: "Passwort ändern"
-        case .loeschen: (inhalt?.profil.wert ?? nil)?.mitglied == false ? KontoLoeschen.titel : Kuendigung.titel
+        case .loeschen: KontoLogik.endeTitel(inhalt?.profil.wert ?? nil)
         }
     }
 
@@ -927,7 +927,7 @@ private struct EndeFormular: View {
     private var nurStand: Bool { mitglied && stand != nil && stand?.kuendbar == false && stand?.zuruecknehmbar == false }
     private var fertig: Bool { meldung?.ok == true }
 
-    private var titel: String { mitglied ? Kuendigung.titel : KontoLoeschen.titel }
+    private var titel: String { KontoLogik.endeTitel(profil) }
     private var erklaerung: [String] { mitglied ? Kuendigung.erklaerung : KontoLoeschen.erklaerung }
     private var aktion: String {
         if !mitglied { return KontoLoeschen.absenden }
@@ -948,7 +948,7 @@ private struct EndeFormular: View {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(alignment: .top, spacing: 12) {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(mitglied ? "Kündigen" : "Löschen")
+                            Text(mitglied ? "Mitgliedschaft" : "Löschen")
                                 .font(.footnote.weight(.bold))
                                 .tracking(0.6)
                                 .textCase(.uppercase)
