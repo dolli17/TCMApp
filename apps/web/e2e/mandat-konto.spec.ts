@@ -98,7 +98,7 @@ test.describe("Mandat im Konto", () => {
   test("wechseln: das alte wird widerrufen, der laufende Einzug geht noch darüber", async ({ page }) => {
     await anmelden(page, NUTZER.clara);
     await page.goto("/konto/bank");
-    await expect(page.locator(".bank-ohne-mandat")).toHaveText(MANDAT_FEHLT);
+    await expect(page.locator(".angaben.mandat dd")).toHaveText(MANDAT_FEHLT);
     await page.getByRole("button", { name: "Mandat hinzufügen" }).click();
     await erteilen(page, "Mandat hinzufügen", IBAN_1);
 
