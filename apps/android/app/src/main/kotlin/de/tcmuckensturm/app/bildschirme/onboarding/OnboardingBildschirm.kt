@@ -392,11 +392,13 @@ fun OnboardingAnsicht(
                 abmelden = abmelden,
                 zurueck = zurueckZu,
             ) {
-                Text(
-                    OnboardingLogik.einleitung(aktuell),
-                    style = Entwurf.schrift(16.sp).copy(lineHeight = 22.sp),
-                    color = TcmTheme.farben.ink2,
-                )
+                if (aktuell != OnboardingSchrittKey.PASSWORT || !zustand.erledigt(aktuell)) {
+                    Text(
+                        OnboardingLogik.einleitung(aktuell),
+                        style = Entwurf.schrift(16.sp).copy(lineHeight = 22.sp),
+                        color = TcmTheme.farben.ink2,
+                    )
+                }
                 stand.hinweis?.let { Hinweis(it.meldung, ok = it.ok) }
                 // Je Schritt ein frisches Formular.
                 key(aktuell) {

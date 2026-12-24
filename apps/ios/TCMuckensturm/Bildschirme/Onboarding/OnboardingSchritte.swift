@@ -101,7 +101,7 @@ struct SchrittStammdaten: View {
                     feld("vorname", "Vorname", inhalt: .givenName, gross: .words)
                     feld("nachname", "Nachname", inhalt: .familyName, gross: .words)
                 }
-                feld("titel", "Titel", platzhalter: "Optional", inhalt: .namePrefix)
+                feld("titel", "Titel (freiwillig)", platzhalter: "", inhalt: .namePrefix)
                 Geburtstag(text: wert("geburtsdatum"), fehler: fehlerText("geburtsdatum"))
                     .id("geburtsdatum")
                 Text("Geschlecht").font(.caption).foregroundStyle(Farbe.ink2).padding(.top, 4).accessibilityHidden(true)
@@ -279,7 +279,7 @@ struct SchrittNotfallkontakt: View {
                 fehler: fehler, inhaltsTyp: .name, gross: .words
             )
             FormFeld(label: "Telefon", text: $telefon, inhaltsTyp: .telephoneNumber, tastatur: .phonePad)
-            FormFeld(label: "Beziehung", text: $beziehung, platzhalter: "etwa Mutter, Partner")
+            FormFeld(label: "Verhältnis", text: $beziehung, platzhalter: "etwa Mutter, Partner")
         }
         .fuss(OnboardingAktionen(k: k) {
             let r = await k.daten.speichereNotfallkontakt(name: name, telefon: telefon, beziehung: beziehung)
@@ -414,9 +414,6 @@ struct SchrittEinwilligungen: View {
     var body: some View {
         let merkmale = k.zustand.merkmale
         Section {
-            Text("Freiwillig. Nichts ist vorausgewählt, und du kannst alles später im Konto ändern.")
-                .font(.system(size: 16)).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, 6)
             if merkmale.isEmpty {
                 Text("Der Verein fragt gerade keine Einwilligungen ab.").foregroundStyle(Farbe.ink2)
             }
@@ -454,10 +451,10 @@ struct SchrittTennis: View {
     var body: some View {
         Section {
             FormFeld(
-                label: "LK", text: Binding(get: { lk }, set: { fehler = nil; lk = $0 }), platzhalter: "etwa 18,5", fehler: fehler,
-                tastatur: .numbersAndPunctuation, gross: .characters, bedienName: LkEingabe.beschriftung
+                label: LkEingabe.beschriftung, text: Binding(get: { lk }, set: { fehler = nil; lk = $0 }), platzhalter: "etwa 18,5", fehler: fehler,
+                tastatur: .numbersAndPunctuation, gross: .characters
             )
-            FormFeld(label: "nuLiga-ID", text: Binding(get: { nuliga }, set: { fehler = nil; nuliga = $0 }), platzhalter: "Optional", gross: .never)
+            FormFeld(label: "nuLiga-ID", text: Binding(get: { nuliga }, set: { fehler = nil; nuliga = $0 }), platzhalter: "freiwillig", gross: .never)
         } footer: {
             if fehler == nil { Text(LkEingabe.hinweis).font(.footnote).foregroundStyle(Farbe.ink2) }
         }
@@ -549,7 +546,7 @@ private struct HakenZeile: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Button { if !gesperrt { an.toggle() } } label: {
-                Image(systemName: an ? "checkmark.square.fill" : "square")
+                Image(systemName: an ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 24))
                     .foregroundStyle(an ? Farbe.blue : Farbe.line2)
             }

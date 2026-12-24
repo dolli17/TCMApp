@@ -97,7 +97,7 @@ struct OnboardingBildschirm: View {
             titel: info.titel,
             fortschritt: fortschritt.anteil
         ) {
-            Section {
+            if aktuell != .passwort || !zustand.erledigt(.passwort) {
                 Text(OnboardingLogik.einleitung(aktuell))
                     .foregroundStyle(Farbe.ink2)
                     .fixedSize(horizontal: false, vertical: true)
