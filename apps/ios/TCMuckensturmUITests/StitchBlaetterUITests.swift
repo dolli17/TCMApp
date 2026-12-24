@@ -65,7 +65,7 @@ final class StitchBlaetterUITests: XCTestCase {
         fertig.tap()
         foto("plan-eigenes-spiel")
 
-        app.tabBars.buttons["Home"].tap()
+        app.tabBars.buttons["Start"].tap()
         foto("start-mit-termin")
         app.tabBars.buttons["Plätze"].tap()
         app.buttons["Meine & offene Spiele"].tap()

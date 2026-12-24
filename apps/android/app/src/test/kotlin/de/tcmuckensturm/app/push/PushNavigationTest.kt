@@ -58,7 +58,7 @@ class PushNavigationTest {
                 }
             }
         }
-        compose.bis("Start im Tab Home") { steht<HomeStart>() }
+        compose.bis("Start im Tab Start") { steht<HomeStart>() }
     }
 
     private inline fun <reified T : Any> steht() = nav.currentBackStackEntry?.destination?.hasRoute<T>() == true

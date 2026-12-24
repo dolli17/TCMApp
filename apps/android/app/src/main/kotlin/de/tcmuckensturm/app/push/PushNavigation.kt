@@ -6,7 +6,7 @@
  * Tabs stehen - auch beim Kaltstart, wenn das Tippen die App erst geoeffnet
  * hat und die Weiche noch laedt. Jedes Ziel wird nur einmal geoeffnet.
  *
- * Neuigkeiten oeffnen im Tab Home den Bildschirm "Neuigkeiten" (statt eines
+ * Neuigkeiten oeffnen im Tab Start den Bildschirm "Neuigkeiten" (statt eines
  * Blatts wie in iOS - so fuehrt die Zurueck-Geste dorthin zurueck, wo man war).
  * Eine Veranstaltung oeffnet im Tab Verein ihr Detail (LocalZuVerein).
  */

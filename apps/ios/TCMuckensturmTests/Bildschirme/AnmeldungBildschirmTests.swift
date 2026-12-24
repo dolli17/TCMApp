@@ -102,7 +102,7 @@ final class AnmeldungBildschirmTests: BildschirmTestfall {
     /// Vor dem ersten Ereignis: der Ladekreis auf dem Startgrund.
     func testStartLaedt() async {
         let a = Attrappe()
-        await pruefe("start-laedt", schemata: [.hell], erwartet: [], nicht: ["Anmelden", "Home"]) {
+        await pruefe("start-laedt", schemata: [.hell], erwartet: [], nicht: ["Anmelden", "Start"]) {
             StartAnsicht().environment(a.sitzung())
         }
     }
@@ -112,7 +112,7 @@ final class AnmeldungBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         let sitzung = a.sitzung()
         sitzung.starten()
-        await pruefe("tabs", erwartet: ["Hallo, Noah", "Home", "Plätze", "Verein", "Konto"], nicht: ["Verwaltung"]) {
+        await pruefe("tabs", erwartet: ["Hallo, Noah", "Start", "Plätze", "Verein", "Konto"], nicht: ["Verwaltung"]) {
             StartAnsicht().environment(sitzung)
         }
         XCTAssertEqual(sitzung.ziel, .tabs)
@@ -122,7 +122,7 @@ final class AnmeldungBildschirmTests: BildschirmTestfall {
     func testTabsMitVerwaltung() async {
         let a = Attrappe()
         a.setze("ich", json: Beispiel.text("ich-admin")!)
-        await pruefe("tabs-verwaltung", schemata: [.hell], erwartet: ["Home", "Plätze", "Verein", "Konto", "Verwaltung"]) {
+        await pruefe("tabs-verwaltung", schemata: [.hell], erwartet: ["Start", "Plätze", "Verein", "Konto", "Verwaltung"]) {
             HauptTabs().environment(a.sitzung())
         }
     }
