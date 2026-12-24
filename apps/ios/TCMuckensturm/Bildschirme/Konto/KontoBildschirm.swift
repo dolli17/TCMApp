@@ -542,6 +542,7 @@ private struct OffenKarte: View {
                 }
                 if let ohneMandat {
                     Text(ohneMandat.text).font(.callout.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 8)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -695,19 +696,23 @@ private struct AbrechnungSeite: View {
         }
     }
 
+    @Environment(\.dynamicTypeSize) private var schrift
+
     private func postenZeile(datum: String?, titel: String, marke: Statusmarke, betrag: Int) -> some View {
         let k = datum.map { HomeLogik.datumKachel(beginn: $0.count == 10 ? "\($0)T12:00:00Z" : $0) }
+        let preis = Text(Geld.formatCents(betrag)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Farbe.ink)
         return HStack(alignment: .center, spacing: 14) {
             DatumKachel(oben: k?.monat ?? "", tag: k?.tag ?? "", grund: Farbe.blueSoft)
             VStack(alignment: .leading, spacing: 4) {
-                Text(titel).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink).lineLimit(1)
+                Text(titel).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink).fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 6) {
                     Circle().fill(punktFarbe(marke)).frame(width: 8, height: 8)
                     Text(marke.text).font(.subheadline).foregroundStyle(Farbe.ink2)
                 }
+                if schrift.isAccessibilitySize { preis.frame(maxWidth: .infinity, alignment: .trailing) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Text(Geld.formatCents(betrag)).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(Farbe.ink)
+            if !schrift.isAccessibilitySize { preis.fixedSize() }
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 14)
