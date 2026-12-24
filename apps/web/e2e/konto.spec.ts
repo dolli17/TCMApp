@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { KUENDIGUNG_TEXT as K } from "@tcm/core";
+import { KONTO_LOESCHEN_LAEUFT_NOCH, KONTO_LOESCHEN_TEXT as L, KUENDIGUNG_TEXT as K } from "@tcm/core";
 import { anmelden, NUTZER, PASSWORT, testName, erfolgIn } from "./hilfen";
 
 /**
@@ -41,5 +41,21 @@ test.describe("Mitgliedschaft kündigen", () => {
     await karte.getByRole("button", { name: K.zuruecknehmenBestaetigen }).click();
     await expect(erfolgIn(karte)).toHaveText(K.zurueckgenommen, { timeout: 15_000 });
     await expect(karte.getByRole("button", { name: K.absenden })).toBeVisible();
+  });
+
+  test("Konto löschen: dass man erst kündigen muss, liest nur, wer Mitglied ist, und nur einmal", async ({ page }) => {
+    const erstKuendigen = L.erklaerung[2];
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto/loeschen");
+    const karte = page.locator(`section[aria-label="${L.titel}"]`);
+    await expect(karte.getByRole("listitem").filter({ hasText: erstKuendigen })).toHaveCount(1);
+    await expect(karte.getByText(erstKuendigen)).toHaveCount(1);
+    await expect(karte).not.toContainText(KONTO_LOESCHEN_LAEUFT_NOCH);
+
+    await page.context().clearCookies();
+    await anmelden(page, NUTZER.eltern);
+    await page.goto("/konto/loeschen");
+    await expect(karte.getByLabel(L.bestaetigungLabel)).toBeVisible();
+    await expect(karte).not.toContainText("Kündige sie zuerst");
   });
 });

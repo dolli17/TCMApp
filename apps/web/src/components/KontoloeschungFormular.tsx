@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
+  KONTO_LOESCHEN_LAEUFT_NOCH,
   KONTO_LOESCHEN_TEXT as L,
   KUENDIGUNG_GRUND_MAX,
   KUENDIGUNG_TEXT as K,
@@ -68,16 +69,18 @@ export function KuendigungKarte({ stand }: { stand: KuendigungStand }) {
 
       {stand.kuendbar && (
         <>
-          <label>
-            <span>{K.grundLabel}</span>
-            <textarea
-              value={grund}
-              onChange={(e) => setGrund(e.target.value)}
-              maxLength={KUENDIGUNG_GRUND_MAX}
-              rows={4}
-              disabled={laeuft}
-            />
-          </label>
+          <div className="formraster">
+            <label>
+              <span>{K.grundLabel}</span>
+              <textarea
+                value={grund}
+                onChange={(e) => setGrund(e.target.value)}
+                maxLength={KUENDIGUNG_GRUND_MAX}
+                rows={4}
+                disabled={laeuft}
+              />
+            </label>
+          </div>
 
           {rueckfrage ? (
             <Rueckfrage name="Rückfrage" gefahr onAbbrechen={() => setRueckfrage(false)}>
@@ -143,6 +146,10 @@ export function KuendigungKarte({ stand }: { stand: KuendigungStand }) {
  * (konto_loeschen_pruefen, fertige Sätze der Datenbank), stehen nur diese
  * Sätze da. Sonst die Erklärung, der Nachname zur Bestätigung und eine
  * Rückfrage. Nach dem Löschen geht es zur Anmeldung.
+ *
+ * Dass man erst kündigen muss, steht nur da, wenn die Datenbank die laufende
+ * Mitgliedschaft nennt, und dann einmal: der längere Satz aus dem Kern
+ * ersetzt den kurzen der Datenbank.
  */
 export function KontoLoeschenKarte({ hindernisse }: { hindernisse: string[] }) {
   const router = useRouter();
@@ -151,6 +158,7 @@ export function KontoLoeschenKarte({ hindernisse }: { hindernisse: string[] }) {
   const [meldung, setMeldung] = useState<Meldung>(null);
   const [laeuft, starte] = useTransition();
   const fertig = meldung?.ok === true;
+  const [anmeldung, aufbewahrung, erstKuendigen] = L.erklaerung;
 
   function loeschen() {
     const fd = new FormData();
@@ -166,16 +174,15 @@ export function KontoLoeschenKarte({ hindernisse }: { hindernisse: string[] }) {
   return (
     <section className="karte einstellungen kuendigen" aria-label={L.titel}>
       <div className="erklaerung">
-        {L.erklaerung.map((satz) => (
-          <p key={satz}>{satz}</p>
-        ))}
+        <p>{anmeldung}</p>
+        <p>{aufbewahrung}</p>
       </div>
 
       {hindernisse.length > 0 && (
         <div role="status">
           <ul className="loeschhindernisse">
             {hindernisse.map((h) => (
-              <li key={h}>{h}</li>
+              <li key={h}>{h === KONTO_LOESCHEN_LAEUFT_NOCH ? erstKuendigen : h}</li>
             ))}
           </ul>
         </div>
@@ -185,15 +192,17 @@ export function KontoLoeschenKarte({ hindernisse }: { hindernisse: string[] }) {
 
       {hindernisse.length === 0 && !fertig && (
         <>
-          <label>
-            <span>{L.bestaetigungLabel}</span>
-            <input
-              value={nachname}
-              onChange={(e) => setNachname(e.target.value)}
-              autoComplete="off"
-              disabled={laeuft}
-            />
-          </label>
+          <div className="formraster">
+            <label>
+              <span>{L.bestaetigungLabel}</span>
+              <input
+                value={nachname}
+                onChange={(e) => setNachname(e.target.value)}
+                autoComplete="off"
+                disabled={laeuft}
+              />
+            </label>
+          </div>
 
           {rueckfrage ? (
             <Rueckfrage name="Rückfrage" gefahr onAbbrechen={() => setRueckfrage(false)}>
