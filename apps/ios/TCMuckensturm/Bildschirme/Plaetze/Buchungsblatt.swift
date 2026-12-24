@@ -1015,6 +1015,7 @@ private struct VerwaltenInhalt: View {
     @State private var umsetzOffen = false
     @State private var sperreOffen = false
     @State private var stornoFragen = false
+    @State private var austragenFragen = false
     @State private var grundFragen = false
     @State private var verwerfenFragen = false
     @State private var grund = ""
@@ -1105,18 +1106,19 @@ private struct VerwaltenInhalt: View {
                 if !bearbeiten { aktionen(v) }
                 if !v.nurStorno && !v.namenVerborgen { spieler(v, kannBearbeiten: kannBearbeiten) }
                 if !v.nurStorno { details(v, gesuchtZeile: gesuchtZeile) }
-                if v.darfVerwalten && !bearbeiten {
+                if (v.darfVerwalten || v.kannAustragen) && !bearbeiten {
+                    let austragen = SpieleLogik.rueckfrage(.austragen)
                     Section {
                         Button(role: .destructive) {
                             m.fensterFehler = nil
-                            if v.grundNoetig || v.serientermin { grundFragen = true } else { stornoFragen = true }
+                            if v.kannAustragen { austragenFragen = true } else if v.grundNoetig || v.serientermin { grundFragen = true } else { stornoFragen = true }
                         } label: {
                             // Nach dem Stornieren ruhig grau mit Haken, bevor die Karte schliesst.
                             ZStack {
                                 if let e = m.erledigt, e.stil == .grau {
                                     ErledigtInhalt(erledigt: e, schrift: .headline)
                                 } else {
-                                    Text(v.stornoText(bestaetigen: false))
+                                    Text(v.kannAustragen ? SpieleLogik.aktionText(.austragen) : v.stornoText(bestaetigen: false))
                                         .font(.headline)
                                         .foregroundStyle(Farbe.redInk)
                                         .transition(.opacity)
@@ -1129,11 +1131,19 @@ private struct VerwaltenInhalt: View {
                         .background(m.erledigt?.stil == .grau ? Farbe.chip : Farbe.red.opacity(0.1), in: Capsule())
                         .animation(Bewegung.feder, value: m.erledigt)
                         .nachgeben(bei: m.erledigt)
+                        // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
+                        .confirmationDialog(austragen.titel, isPresented: $austragenFragen, titleVisibility: .visible) {
+                            Button(austragen.knopf, role: .destructive) { Task { await m.austragen(b.belegungId) } }
+                        } message: {
+                            Text(austragen.text)
+                        }
                         .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                     } footer: {
-                        if eigen && !v.nurStorno && !v.laeuftSchon {
+                        if v.kannAustragen {
+                            Text("Austragen geht bis Spielbeginn").foregroundStyle(Farbe.muted).frame(maxWidth: .infinity)
+                        } else if eigen && !v.nurStorno && !v.laeuftSchon {
                             Text("Stornieren geht bis Spielbeginn").foregroundStyle(Farbe.muted).frame(maxWidth: .infinity)
                         }
                     }

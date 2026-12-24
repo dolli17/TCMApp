@@ -260,9 +260,16 @@ class PlaetzeLogikTest {
         assertTrue(v.kannMitspielen)
         assertEquals("Doppel · gebucht von Eva Muster", v.untertitel)
         assertEquals("Hier werden noch 2 Mitspieler gesucht.", Verwalten.suchtText(b))
-        // Schon eingetragen: nicht noch einmal mitspielen.
+        assertFalse(v.kannAustragen)
+        // Schon eingetragen: nicht noch einmal mitspielen, aber austragen.
         val dabei = belegung("sucht_mitspieler" to true, "frei" to 1, "bin_dabei" to true)
-        assertFalse(Verwalten(dabei, darfPlaetze = false, jetzt = jetzt).kannMitspielen)
+        val d = Verwalten(dabei, darfPlaetze = false, jetzt = jetzt)
+        assertFalse(d.kannMitspielen)
+        assertTrue(d.kannAustragen)
+        assertEquals("Mich austragen", d.stornoText(bestaetigen = false))
+        assertEquals("Wirklich austragen", d.stornoText(bestaetigen = true))
+        // Mit Platzrechten storniert man die Buchung, statt sich auszutragen.
+        assertFalse(Verwalten(dabei, darfPlaetze = true, jetzt = jetzt).kannAustragen)
     }
 
     /** TCM-120: tagesplan verbirgt Bucher und Spieler - "Gebucht" statt eines Namens, keine Aktionen. */
@@ -331,6 +338,9 @@ class PlaetzeLogikTest {
         assertTrue(Verwalten(b, darfPlaetze = false, jetzt = jetzt).laeuftSchon)
         assertTrue(Verwalten(b, darfPlaetze = true, jetzt = jetzt).darfVerwalten)
         assertTrue(Verwalten(b, darfPlaetze = true, jetzt = jetzt).kannUmsetzen)
+        // Austragen geht nur bis Spielbeginn.
+        val dabei = belegung("bin_dabei" to true, "beginn" to "2026-10-29T13:30:00Z", "ende" to "2026-10-29T14:30:00Z")
+        assertFalse(Verwalten(dabei, darfPlaetze = false, jetzt = jetzt).kannAustragen)
     }
 
     @Test

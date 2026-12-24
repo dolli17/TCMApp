@@ -132,6 +132,9 @@ interface PlatzQuelle {
 
     suspend fun spieleMit(belegungId: String): PlatzErgebnis
 
+    /** Als Mitspieler austragen - das storniert die ganze Buchung, die Datenbank benachrichtigt alle. */
+    suspend fun verlasseBuchung(belegungId: String): PlatzErgebnis
+
     /** Suche an/aus; bei an gilt `filter` (auch zum Aendern eines bestehenden Filters). */
     suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean): PlatzErgebnis
 
@@ -292,6 +295,9 @@ class Platzdaten(private val client: SupabaseClient) : PlatzQuelle {
 
     override suspend fun storniereBuchung(belegungId: String, grund: String?) =
         schreibe("Buchung storniert.", "buchung_stornieren", mitGrund(belegungId, grund))
+
+    override suspend fun verlasseBuchung(belegungId: String) =
+        schreibe("Du bist ausgetragen, die Buchung ist storniert.", "buchung_austragen", mitGrund(belegungId, null))
 
     /** Ein Serientermin faellt aus, die Serie bleibt. */
     override suspend fun sageSerienterminAb(belegungId: String, grund: String?) =

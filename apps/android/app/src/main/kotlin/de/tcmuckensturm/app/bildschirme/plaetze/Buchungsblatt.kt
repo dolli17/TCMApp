@@ -858,7 +858,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
 
     val speichernOffen = !v.nurStorno && v.darfVerwalten && geaendert
     val fussnote = b.istEigene == true && !v.nurStorno && !v.laeuftSchon
-    val hatFuss = m.fensterFehler != null || v.kannSperreAendern || v.kannMitspielen || speichernOffen || v.darfVerwalten
+    val hatFuss = m.fensterFehler != null || v.kannSperreAendern || v.kannMitspielen || speichernOffen || v.darfVerwalten || v.kannAustragen
 
     Geruest(
         fuss = if (!hatFuss) {
@@ -878,11 +878,14 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                         m.speichern(b.belegungId, mitglieder, gaeste)
                     }
                 }
-                if (v.darfVerwalten) {
+                if (v.darfVerwalten || v.kannAustragen) {
                     if (!stornoOffen) {
                         // Erster Schritt: roter Text, noch keine rote Flaeche.
                         Gefahrverweis(v.stornoText(bestaetigen = false), gesperrt = m.laeuft) { stornoOffen = true }
                     } else {
+                        if (v.kannAustragen) {
+                            Fussnote("Wenn du dich austrägst, wird die ganze Buchung storniert. Alle Beteiligten werden benachrichtigt.")
+                        }
                         // Zweiter Schritt: rot gefuellt als Bestaetigung, daneben der neutrale Weg zurueck (U76).
                         NebeneinanderOderUntereinander { breite ->
                             Hauptknopf(
@@ -892,6 +895,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                                 gesperrt = m.laeuft || (v.grundNoetig && grund.isBlank()),
                             ) {
                                 when {
+                                    v.kannAustragen -> m.austragen(b.belegungId)
                                     v.serientermin -> m.terminAbsagen(b.belegungId, grund)
                                     v.nurStorno -> m.sperreAufheben(b.belegungId)
                                     else -> m.stornieren(b.belegungId, grund)
@@ -905,6 +909,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                     }
                 }
                 if (fussnote) Fussnote("Stornieren geht bis Spielbeginn")
+                if (v.kannAustragen && !stornoOffen) Fussnote("Austragen geht bis Spielbeginn")
             }
         },
     ) {
