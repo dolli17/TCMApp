@@ -734,7 +734,7 @@ private struct PostenStand: View {
             .font(.subheadline)
             .foregroundStyle(Farbe.ink2)
             // Mehrzeilig bleibt der farbige Punkt an der ersten Zeile.
-            .alignmentGuide(VerticalAlignment.center) { $0[.firstTextBaseline] * 0.63 }
+            .alignmentGuide(VerticalAlignment.center) { schrift.isAccessibilitySize ? $0[.firstTextBaseline] * 0.63 : $0[VerticalAlignment.center] }
             .accessibilityLabel(marke.mitTag)
     }
 }
