@@ -30,7 +30,7 @@ import { SchluesselKarte } from "@/components/SchluesselKarte";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Stammdatenkarte, type Feld } from "@/components/Stammdatenkarte";
-import { MITGLIED_HERKUNFT, MitgliedAkte, VERLAUF_REITER, type MitgliedTeil, type VerlaufReiter } from "@/components/MitgliedAkte";
+import { mitgliedHerkunft, MitgliedAkte, VERLAUF_REITER, type MitgliedTeil, type VerlaufReiter } from "@/components/MitgliedAkte";
 import { ladeBeitragsarten } from "@/lib/beitragsarten";
 import { stammdatenSpeichern } from "./aktionen";
 import { MerkmaleTeil } from "./MerkmaleTeil";
@@ -89,19 +89,19 @@ export default async function MitgliedSeite({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ abschnitt?: string; teil?: string; jahr?: string; von?: string; verlauf?: string }>;
+  searchParams: Promise<{ abschnitt?: string; teil?: string; jahr?: string; von?: string; forderung?: string; verlauf?: string }>;
 }) {
   const { id } = await params;
-  const { abschnitt: alt, teil: gewaehlt, jahr: jahrParam, von, verlauf } = await searchParams;
+  const { abschnitt: alt, teil: gewaehlt, jahr: jahrParam, von, forderung, verlauf } = await searchParams;
   if (alt && ALT[alt]) {
     redirect(`/admin/mitglieder/${id}?teil=${ALT[alt]}${jahrParam ? `&jahr=${jahrParam}` : ""}`);
   }
   const teil = gewaehlt && gewaehlt in TEILE ? (gewaehlt as MitgliedTeil) : null;
 
+  const herkunft = mitgliedHerkunft(id, von, forderung);
+
   // Ohne Unterseite: das Mitglied als Übersicht, aufgebaut wie das eigene Konto.
   if (!teil) {
-    // Kommt der Link von außen (?von=forderungen), führt Zurück dorthin.
-    const herkunft = (von && MITGLIED_HERKUNFT[von]) || { href: "/admin/mitglieder", text: "Mitglieder" };
     const reiter = (VERLAUF_REITER.find((r) => r.wert === verlauf)?.wert ?? "") as VerlaufReiter;
     return (
       <div className="verwaltung mitglied-detail akte">
@@ -193,7 +193,7 @@ export default async function MitgliedSeite({
     <div className={`verwaltung mitglied-detail${teil === "stammdaten" ? " kasten-felder" : ""}`}>
       <header className="unterseite-kopf">
         <div className="titel-mit-zurueck">
-          <ZurueckKnopf href={`/admin/mitglieder/${id}`} label={`Zurück zu ${m.vorname} ${m.nachname}`} />
+          <ZurueckKnopf href={`/admin/mitglieder/${id}${herkunft.parameter ? `?${herkunft.parameter}` : ""}`} label={`Zurück zu ${m.vorname} ${m.nachname}`} />
           <h1 className="pagetitle">{TEILE[teil]}</h1>
         </div>
         {teil === "stammdaten" && <p className="unterzeile">{m.vorname} {m.nachname}</p>}

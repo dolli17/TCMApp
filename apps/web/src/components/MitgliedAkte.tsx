@@ -19,9 +19,17 @@ export type MitgliedTeil =
   | "merkmale" | "zugang" | "protokoll" | "austritt";
 
 /** Woher ein Link auf das Mitglied kommt (?von=…): Ziel und Text des Zurück-Links. */
-export const MITGLIED_HERKUNFT: Record<string, { href: string; text: string }> = {
-  forderungen: { href: "/admin/finanzen?abschnitt=forderungen", text: "Forderungen" },
-};
+export function mitgliedHerkunft(id: string, von?: string, forderung?: string) {
+  if (von !== "forderungen") return { href: "/admin/mitglieder", text: "Mitglieder", parameter: "" };
+  const ziel = new URLSearchParams({ abschnitt: "forderungen" });
+  const parameter = new URLSearchParams({ von });
+  if (typeof forderung === "string" && forderung) {
+    ziel.set("forderung", forderung);
+    ziel.set("von", id);
+    parameter.set("forderung", forderung);
+  }
+  return { href: `/admin/finanzen?${ziel}`, text: "Forderungen", parameter: parameter.toString() };
+}
 
 /** Die Reiter des Verlaufs (?verlauf=…) */
 export const VERLAUF_REITER = [
@@ -91,7 +99,7 @@ function notizEintraege(notizen: { id: string; text: string; verfasser_name: str
  */
 export async function MitgliedAkte({ id, herkunft, reiter }: {
   id: string;
-  herkunft: { href: string; text: string };
+  herkunft: ReturnType<typeof mitgliedHerkunft>;
   reiter: VerlaufReiter;
 }) {
   const supabase = await createServerSupabase();
@@ -145,7 +153,7 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
   const einladung = hatLogin && !m.onboarding_abgeschlossen_am ? (await ladeEinladungsstatus([id])).get(id) ?? null : null;
   const name = `${m.vorname} ${m.nachname}`;
   const kurz = `${m.vorname.charAt(0)}${m.nachname.charAt(0)}`.toUpperCase();
-  const teil = (t: string) => `/admin/mitglieder/${id}?teil=${t}`;
+  const teil = (t: string) => `/admin/mitglieder/${id}?teil=${t}${herkunft.parameter ? `&${herkunft.parameter}` : ""}`;
   const telefon = m.mobil?.trim() || m.telefon?.trim() || null;
   const alter = m.geburtsdatum ? Math.floor((jetzt.getTime() - new Date(`${m.geburtsdatum}T12:00:00Z`).getTime()) / (365.2425 * 864e5)) : null;
   const rollen = rollenMarken(akte.rollen.map((r) => r.rolle));
@@ -243,9 +251,8 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
   const aufnahmeArten = ausgetreten ? await ladeBeitragsarten(supabase) : [];
 
   const reiterLink = (w: string) => {
-    const p = new URLSearchParams();
+    const p = new URLSearchParams(herkunft.parameter);
     if (w) p.set("verlauf", w);
-    if (herkunft.href !== "/admin/mitglieder") p.set("von", "forderungen");
     const q = p.toString();
     return `/admin/mitglieder/${id}${q ? `?${q}` : ""}`;
   };
