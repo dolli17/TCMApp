@@ -506,6 +506,7 @@ private struct Stammdatenformular: View {
     let titel: String
     let erklaerung: String?
     let kopf: Kopf
+    @Environment(\.dynamicTypeSize) private var schrift
     let reihen: [[Feld]]
     /// Was der Vorstand aendert: grau mit Schloss.
     let gesperrt: [(String, String)]
@@ -546,9 +547,12 @@ private struct Stammdatenformular: View {
                 FormMeldung(text: meldung.meldung, ok: meldung.ok)
             }
             ForEach(Array(reihen.enumerated()), id: \.offset) { _, reihe in
-                HStack(alignment: .top, spacing: 10) {
+                let layout = schrift.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+                layout {
                     ForEach(reihe, id: \.name) { f in
-                        if let b = f.breite { feld(f).frame(width: b) } else { feld(f) }
+                        feld(f).frame(width: schrift.isAccessibilitySize ? nil : f.breite)
                     }
                 }
             }
