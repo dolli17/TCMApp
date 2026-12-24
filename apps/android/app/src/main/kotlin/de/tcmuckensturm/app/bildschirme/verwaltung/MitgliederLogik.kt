@@ -254,10 +254,12 @@ object MitgliederLogik {
     /** staffelFehler aus dem Kern, vor dem Speichern. */
     fun staffelPruefen(eingaben: List<StaffelEingabe>): String? = Verwaltung.staffelFehler(staffel(eingaben))
 
-    /** Eine neue Zeile beginnt nach der letzten, bis Dezember. */
-    fun neueZeile(eingaben: List<StaffelEingabe>): StaffelEingabe {
-        val ab = ((eingaben.maxOfOrNull { it.bis } ?: 6) + 1).coerceAtMost(12)
-        return StaffelEingabe(ab, 12, "")
+    /** Erste freie Monatsfolge. Ohne Staffel bleibt das zweite Halbjahr der Vorschlag. */
+    fun neueZeile(eingaben: List<StaffelEingabe>): StaffelEingabe? {
+        val frei = (1..12).filter { monat -> eingaben.none { monat in it.von..it.bis } }
+        val von = if (eingaben.isEmpty()) 7 else frei.firstOrNull() ?: return null
+        val bis = (von..12).takeWhile { it in frei }.last()
+        return StaffelEingabe(von, bis, "")
     }
 
     // ---- Rechtstexte --------------------------------------------------------------
