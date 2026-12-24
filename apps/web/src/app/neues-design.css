@@ -387,16 +387,20 @@ body:has(.neu) { background: var(--bg); font-family: var(--font-text); }
   .neu .plaetze-kopf .plan-segmente { flex: 1 1 100%; }
 }
 
-/* Segment: graue Schiene, die Wahl als weiße Kapsel */
+/* Segment: graue Schiene, die Wahl als weiße Kapsel. Die Schriftgröße steht an
+   der Schiene, damit die Wahl nicht größer ist als ihre Nachbarn. */
 .neu .plan-segmente {
-  margin: 0; padding: 4px; border-radius: 99px; background: var(--chip);
+  margin: 0; padding: 4px; border-radius: 99px; background: var(--chip); font-size: 15px;
 }
 .neu .plan-segmente a {
   min-height: 40px; padding: 0 18px; border-radius: 99px;
-  font-family: var(--font-display); font-size: 15px; font-weight: 600; color: var(--ink-2);
+  font-family: var(--font-display); font-size: inherit; font-weight: 600; color: var(--ink-2);
   white-space: nowrap;
 }
-@media (max-width: 767px) { .neu .plan-segmente a { padding: 0 8px; font-size: 14px; } }
+@media (max-width: 767px) {
+  .neu .plan-segmente { font-size: 14px; }
+  .neu .plan-segmente a { padding: 0 8px; }
+}
 body .neu .plan-segmente a[aria-current="page"] {
   height: auto; border-radius: 99px; background: var(--surf); color: var(--ink);
   font-family: var(--font-display); font-size: inherit; font-weight: 600;
@@ -574,11 +578,14 @@ body .neu .plan-segmente a[aria-current="page"] {
 .verein.neu .verein-segmente a {
   flex: 1 0 auto;
   padding-inline: var(--space-s);
-  font-size: inherit;
   min-height: var(--size-zeile);
 }
 @media (width < 768px) {
   .verein.neu .verein-segmente a { padding-inline: var(--space-xs); }
+}
+/* Drei Reiter in einer Zeile auch auf schmalen Telefonen */
+@media (width < 390px) {
+  .verein.neu .verein-segmente { font-size: var(--font-size-rolle-nebentext-klein); }
 }
 @media (768px <= width < 1024px) {
   .inhalt:has(.verein.neu) { min-width: 0; }
@@ -1195,7 +1202,8 @@ body .event-formular.kasten-felder .formraster.formraster { margin: 0; }
 @media (max-width: 767px) {
   .mitglieder-plaetze.neu .terminliste > .karte { padding: var(--space-m); gap: var(--space-m); }
   .mitglieder-plaetze.neu .spiel-karte .zeit { font-size: var(--font-size-titel); }
-  .mitglieder-plaetze.neu .plan-segmente a { white-space: normal; }
+  /* Der lange Reiter bekommt mehr Platz als der kurze, dann passt er in eine Zeile. */
+  .mitglieder-plaetze.neu .plan-segmente a { flex: 1 1 auto; white-space: normal; }
 }
 
 /* --- Buchungsblätter (Board Buchungsblätter) ---------------------------------- */
