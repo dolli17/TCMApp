@@ -338,30 +338,47 @@ struct VerwaltungZeile: View {
     var body: some View {
         HStack(spacing: 12) {
             kachel
-            VStack(alignment: .leading, spacing: 1) {
-                Text(titel).font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.ink).lineLimit(1)
-                if let zeit {
-                    Text(zeit).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Farbe.ink)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    beschriftung.fixedSize(horizontal: true, vertical: true)
+                    Spacer(minLength: 0)
+                    marke
                 }
-                if let kontext, !kontext.isEmpty {
-                    Text(kontext).font(.system(size: 14)).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 6) {
+                    beschriftung
+                    marke
                 }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // Der Stand als Pille wie im Entwurf: frei gruen, Serie blau, gesperrt rot, sonst grau.
-            if let hinweis {
-                Text(hinweis)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(farbe)
-                    .lineLimit(1)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 26)
-                    .background(grund, in: Capsule())
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             if pfeil { ZeilenPfeil() }
         }
         .padding(.vertical, 2)
         .contentShape(Rectangle())
+    }
+
+    private var beschriftung: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(titel).font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.ink).fixedSize(horizontal: false, vertical: true)
+            if let zeit {
+                Text(zeit).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Farbe.ink).fixedSize(horizontal: false, vertical: true)
+            }
+            if let kontext, !kontext.isEmpty {
+                Text(kontext).font(.system(size: 14)).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var marke: some View {
+        // Der Stand als Pille wie im Entwurf: frei gruen, Serie blau, gesperrt rot, sonst grau.
+        if let hinweis {
+            Text(hinweis)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(farbe)
+                .fixedSize()
+                .padding(.horizontal, 10)
+                .frame(minHeight: 26)
+                .background(grund, in: Capsule())
+        }
     }
 
     @ViewBuilder private var kachel: some View {
