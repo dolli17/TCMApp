@@ -70,7 +70,7 @@ object PasswortRegeln {
         return null
     }
 
-    private val ADRESSE = Regex("[^\\s@]+@[^\\s@]+")
+    private val ADRESSE = Regex("[^\\s@]+@[\\p{L}0-9-]+(\\.[\\p{L}0-9-]+)*")
 
     /** null, wenn an die Adresse ein Link gehen kann. Prueft nur die Form; ob es das Konto gibt, verraet die App nicht. */
     fun adressePruefen(email: String): String? {

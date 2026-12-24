@@ -70,7 +70,7 @@ enum PasswortRegeln {
     static func adressePruefen(_ email: String) -> String? {
         let adresse = email.trimmingCharacters(in: .whitespacesAndNewlines)
         if adresse.isEmpty { return PasswortTexte.emailFehlt }
-        return adresse.wholeMatch(of: /[^\s@]+@[^\s@]+/) == nil ? PasswortTexte.emailUngueltig : nil
+        return adresse.wholeMatch(of: /[^\s@]+@[\p{L}0-9\-]+(\.[\p{L}0-9\-]+)*/) == nil ? PasswortTexte.emailUngueltig : nil
     }
 }
 

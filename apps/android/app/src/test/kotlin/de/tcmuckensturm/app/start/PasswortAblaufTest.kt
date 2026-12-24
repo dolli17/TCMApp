@@ -44,10 +44,11 @@ class PasswortAblaufTest {
     @Test
     fun adresseVorDemAnfordern() {
         assertEquals("Bitte gib deine E-Mail-Adresse ein.", PasswortRegeln.adressePruefen(" "))
-        for (falsch in listOf("abc", "abc@", "@tcm.local", "anna b@tcm.local", "anna@tcm@local")) {
+        for (falsch in listOf("abc", "abc@", "@tcm.local", "anna b@tcm.local", "anna@tcm@local", "anna@example.com,")) {
             assertEquals("Bitte gib eine gültige E-Mail-Adresse ein.", PasswortRegeln.adressePruefen(falsch))
         }
         assertNull(PasswortRegeln.adressePruefen(" anna@tcm.local "))
+        assertNull(PasswortRegeln.adressePruefen("a.b+tennis@müller-hof.example.com"))
     }
 
     @Test
