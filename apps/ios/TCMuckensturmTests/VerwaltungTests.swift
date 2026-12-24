@@ -100,7 +100,7 @@ final class VerwaltungTests: XCTestCase {
         """#)
         // 12:00 UTC ist 14:00 in Berlin (Sommerzeit)
         XCTAssertEqual(VerwaltungLogik.zustandJetzt(p, jetzt: zeit("2026-09-29T10:00:00Z")), [
-            "a": PlatzJetzt(art: .gesperrt, text: "gesperrt bis 14:00"),
+            "a": PlatzJetzt(art: .gesperrt, text: "gesperrt bis 14:00", sperreId: "1"),
             "b": PlatzJetzt(art: .serie, text: "Serie bis 13:00"),
         ])
     }
@@ -110,7 +110,7 @@ final class VerwaltungTests: XCTestCase {
         [{"belegung_id":"1","platz_id":"a","sorte":"sperrung","serie_id":null,"beginn":"2026-09-29T09:00:00Z","ende":"2026-09-29T10:00:00Z"}]
         """#)
         XCTAssertEqual(VerwaltungLogik.zustandJetzt(p, jetzt: zeit("2026-09-29T09:00:00Z")), [
-            "a": PlatzJetzt(art: .gesperrt, text: "gesperrt bis 12:00"),
+            "a": PlatzJetzt(art: .gesperrt, text: "gesperrt bis 12:00", sperreId: "1"),
         ])
         XCTAssertEqual(VerwaltungLogik.zustandJetzt(p, jetzt: zeit("2026-09-29T10:00:00Z")), [:])
     }

@@ -48,6 +48,7 @@ extension Abschnitt {
 /// Start kann auch nur den nächsten buchbaren Tag anfordern.
 struct Platzwunsch: Hashable, Sendable {
     let tag: String
+    var sperreId: String?
     var platzId: String?
     var minute: Int?
 }

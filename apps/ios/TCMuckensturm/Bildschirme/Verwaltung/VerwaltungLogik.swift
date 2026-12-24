@@ -18,6 +18,7 @@ struct PlatzJetzt: Equatable, Sendable {
     enum Art: String, Sendable { case gesperrt, serie }
     let art: Art
     let text: String
+    var sperreId: String?
 }
 
 /// Ton des Hinweises rechts in der Platzzeile (hinweisTon in Liste.tsx).
@@ -113,7 +114,7 @@ enum VerwaltungLogik {
      * Tagesplan, eingeordnet wie im Belegungsplan (occupancyKind). Je Platz
      * zaehlt der erste laufende Eintrag; der Beginn zaehlt mit, das Ende nicht.
      */
-    static func zustandJetzt<T: BelegterSlot & Belegungsmerkmale>(_ plan: [T], jetzt: Date = Date()) -> [String: PlatzJetzt] {
+    static func zustandJetzt(_ plan: [TagesBelegung], jetzt: Date = Date()) -> [String: PlatzJetzt] {
         var zustand: [String: PlatzJetzt] = [:]
         for b in plan {
             let art: PlatzJetzt.Art
@@ -126,7 +127,8 @@ enum VerwaltungLogik {
                   von <= jetzt, jetzt < bis
             else { continue }
             let ende = Zeit.minutesToTime(Zeit.minutesOf(b.ende))
-            zustand[b.platzId] = PlatzJetzt(art: art, text: art == .gesperrt ? "gesperrt bis \(ende)" : "Serie bis \(ende)")
+            zustand[b.platzId] = PlatzJetzt(art: art, text: art == .gesperrt ? "gesperrt bis \(ende)" : "Serie bis \(ende)",
+                                           sperreId: art == .gesperrt ? b.belegungId : nil)
         }
         return zustand
     }

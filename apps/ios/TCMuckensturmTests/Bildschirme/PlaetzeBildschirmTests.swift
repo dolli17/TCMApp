@@ -123,6 +123,21 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         XCTAssertNil(zustand.wunsch)
     }
 
+    func testSperreAusVerwaltungOeffnetGenauDieSperre() async throws {
+        let m = await modell(Attrappe(), platzrechte: true)
+        let sperre = try belegung(m, "0003")
+        m.nurFrei = true
+        m.wunschOeffnen(Platzwunsch(tag: m.datum, sperreId: sperre.belegungId))
+        guard case let .verwalten(b, _, tag) = m.fenster else { return XCTFail("Sperre fehlt") }
+        XCTAssertEqual(b.belegungId, sperre.belegungId)
+        XCTAssertEqual(tag, m.datum)
+        XCTAssertFalse(m.nurFrei)
+        m.schliesseFenster()
+        m.wunschOeffnen(Platzwunsch(tag: m.datum, sperreId: "aufgehoben"))
+        XCTAssertNil(m.fenster)
+        XCTAssertNotNil(m.meldung)
+    }
+
     func testWunschVonStart() async throws {
         let m = await modell(Attrappe())
         let belegt = try belegung(m, "0001")
