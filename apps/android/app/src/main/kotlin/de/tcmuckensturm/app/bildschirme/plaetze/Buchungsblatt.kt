@@ -128,6 +128,7 @@ import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -666,8 +667,21 @@ private fun SpielerKreis(art: KreisArt, text: String = "", name: String, label: 
             Box {
                 NamensKreis(text, art, groesse = 46.dp)
                 if (aktion != null && art == KreisArt.ANDERE) {
+                    // Der Haken bestaetigt kurz die Wahl, danach zeigt das X, dass ein Tipp entfernt.
+                    var hakenVorbei by remember { mutableStateOf(false) }
+                    LaunchedEffect(Unit) {
+                        delay(1_000)
+                        hakenVorbei = true
+                    }
                     Box(Modifier.align(Alignment.BottomEnd).background(f.surf, CircleShape)) {
-                        ZeichnenderHaken(f.greenInk, 18.dp, dauer = 220, verzug = 0)
+                        if (hakenVorbei) {
+                            Icon(
+                                Icons.Filled.Close, contentDescription = null, tint = f.ink2,
+                                modifier = Modifier.padding(1.dp).size(16.dp).background(f.chip, CircleShape).padding(2.dp),
+                            )
+                        } else {
+                            ZeichnenderHaken(f.greenInk, 18.dp, dauer = 220, verzug = 0)
+                        }
                     }
                 }
             }

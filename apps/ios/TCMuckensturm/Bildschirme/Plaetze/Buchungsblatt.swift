@@ -1872,6 +1872,9 @@ private struct SpielerKreis: View {
     let name: String
     var wegLabel: String?
     var aktion: (() -> Void)?
+    /// Der Haken bestaetigt kurz die Wahl, danach zeigt das Minus, dass ein Tipp entfernt.
+    @State private var hakenVorbei = false
+    @Environment(\.accessibilityReduceMotion) private var ruhig
 
     var body: some View {
         let kreis = Group {
@@ -1881,8 +1884,23 @@ private struct SpielerKreis: View {
                 NamensKreis(text: text, groesse: 46)
                     .overlay(alignment: .bottomTrailing) {
                         if wegLabel != nil {
-                            ZeichnenderHaken(farbe: Farbe.greenInk, groesse: 18, dauer: 0.22, verzug: 0)
-                                .background(Farbe.surf, in: Circle())
+                            Group {
+                                if hakenVorbei {
+                                    Image(systemName: "minus.circle.fill")
+                                        .font(.system(size: 17))
+                                        .symbolRenderingMode(.palette)
+                                        .foregroundStyle(.white, Farbe.red)
+                                } else {
+                                    ZeichnenderHaken(farbe: Farbe.greenInk, groesse: 18, dauer: 0.22, verzug: 0)
+                                }
+                            }
+                            .padding(1.5)
+                            .background(Farbe.surf, in: Circle())
+                            .offset(x: 4, y: 3)
+                            .task {
+                                try? await Task.sleep(for: .seconds(1))
+                                withAnimation(ruhig ? nil : .easeOut(duration: 0.18)) { hakenVorbei = true }
+                            }
                         }
                     }
             case .frei:
