@@ -212,7 +212,6 @@ private struct TerminZeile: View {
     let oeffnen: () -> Void
 
     var body: some View {
-        let laeuftSchon = SpieleLogik.aktion(b, jetzt: jetzt) == nil
         let kachel = DatumKachel.wochentag(b.beginn)
         let mit = (b.spieler ?? []).compactMap { Platzplan.nichtLeer($0) }.filter { $0 != b.bucherName || b.binBucher != true }
             .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
@@ -220,39 +219,35 @@ private struct TerminZeile: View {
             HStack(alignment: .top, spacing: 14) {
                 DatumKachel(oben: kachel.oben, tag: kachel.tag, groesse: 52, grund: Farbe.blueSoft)
                 VStack(alignment: .leading, spacing: 5) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(HomeLogik.zeitSpanne(b))
-                            .font(.system(size: 20, weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(Farbe.ink)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                        Spacer(minLength: 0)
-                        if laeuftSchon {
-                            Text("läuft").font(.subheadline).foregroundStyle(Farbe.muted)
-                        } else {
-                            // Gelb heisst "deins": das selbst gebuchte Spiel und das, bei dem man eingetragen ist.
-                            DeinMarker(SpieleLogik.terminMarker(b))
+                    // Passt der Marker nicht daneben (grosse Schrift), steht er unter der Zeit.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            zeit
+                            Spacer(minLength: 0)
+                            stand
+                        }
+                        VStack(alignment: .leading, spacing: 5) {
+                            zeit
+                            stand
                         }
                     }
                     Text("\(Startseite.dayLabel(beginn: b.beginn, now: jetzt)) · \(SpieleLogik.terminTitel(b))")
                         .font(.system(size: 15))
                         .foregroundStyle(Farbe.ink2)
-                    HStack(spacing: 6) {
-                        NamensKreis(art: .du, groesse: 28)
-                        ForEach(mit.prefix(3), id: \.self) { NamensKreis(text: SpieleLogik.initialen($0), groesse: 28) }
-                        Text(
-                            b.binBucher == true
-                                ? (mit.isEmpty ? "nur du" : "mit \(SpieleLogik.aufzaehlung(mit))")
-                                : "gebucht von \(b.bucherName ?? "")"
-                        )
-                            .font(.system(size: 15))
-                            .foregroundStyle(Farbe.ink2)
-                            .lineLimit(1)
-                            .padding(.leading, 2)
+                    // Passen die Namen nicht neben die Kreise, stehen sie ungekuerzt darunter.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) {
+                            kreise(mit)
+                            namen(mit).padding(.leading, 2)
+                        }
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(spacing: 6) { kreise(mit) }
+                            namen(mit)
+                        }
                     }
                     .padding(.top, 2)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(14)
             .background(Farbe.surf, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))
@@ -264,6 +259,40 @@ private struct TerminZeile: View {
         .accessibilityLabel(SpieleLogik.terminLabel(b, jetzt: jetzt))
         .accessibilityHint("Öffnet das Spiel")
         .accessibilityAddTraits(.isButton)
+    }
+
+    private var zeit: some View {
+        Text(HomeLogik.zeitSpanne(b))
+            .font(.system(size: 20, weight: .bold))
+            .monospacedDigit()
+            .foregroundStyle(Farbe.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+    }
+
+    @ViewBuilder private var stand: some View {
+        if SpieleLogik.aktion(b, jetzt: jetzt) == nil {
+            Text("läuft").font(.subheadline).foregroundStyle(Farbe.muted)
+        } else {
+            // Gelb heisst "deins": das selbst gebuchte Spiel und das, bei dem man eingetragen ist.
+            DeinMarker(SpieleLogik.terminMarker(b))
+        }
+    }
+
+    @ViewBuilder private func kreise(_ mit: [String]) -> some View {
+        NamensKreis(art: .du, groesse: 28)
+        ForEach(mit.prefix(3), id: \.self) { NamensKreis(text: SpieleLogik.initialen($0), groesse: 28) }
+    }
+
+    private func namen(_ mit: [String]) -> some View {
+        Text(
+            b.binBucher == true
+                ? (mit.isEmpty ? "nur du" : "mit \(SpieleLogik.aufzaehlung(mit))")
+                : "gebucht von \(b.bucherName ?? "")"
+        )
+        .font(.system(size: 15))
+        .foregroundStyle(Farbe.ink2)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -313,6 +342,7 @@ private struct OffeneSpieleListe: View {
 
 /// Ein offenes Spiel als Karte: wann, Platz und Spielform, die Spieler als Kreise mit freien Plaetzen, unten "Mitspielen".
 private struct OffeneSpielZeile: View {
+    @Environment(\.dynamicTypeSize) private var textgroesse
     let o: OffenesSpiel
     let eigene: Set<String>
     let marker: String?
@@ -359,7 +389,9 @@ private struct OffeneSpielZeile: View {
             .animation(Bewegung.feder, value: leute.count)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(SpieleLogik.besetzung(o) + (text.dabei.map { ", \($0)" } ?? ""))
-            HStack(spacing: 12) {
+            // Bei grosser Schrift steht der Marker unter der Suche, sonst fehlt ihm der Platz.
+            let unten = textgroesse >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+            unten {
                 Text(text.kopf)
                     .font(.system(size: 15))
                     .foregroundStyle(Farbe.ink2)

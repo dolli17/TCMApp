@@ -28,6 +28,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -57,7 +59,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -231,6 +232,7 @@ private fun DeineTermine(
 }
 
 /** Ein eigener Termin als Karte wie im Entwurf: Datumskachel, gross die Zeit, gelb der Marker, darunter die Spieler als Kreise. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TerminZeile(b: MeineBuchung, jetzt: Instant, oeffnen: () -> Unit) {
     val f = TcmTheme.farben
@@ -248,13 +250,19 @@ private fun TerminZeile(b: MeineBuchung, jetzt: Instant, oeffnen: () -> Unit) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
             DatumKachel(oben, tag, groesse = 52.dp, grund = f.blueSoft)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Passt der Marker nicht daneben (grosse Schrift), steht er unter der Zeit.
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         HomeLogik.zeitSpanne(b),
                         style = Entwurf.schrift(20.sp, FontWeight.Bold).copy(fontFeatureSettings = "tnum"),
                         color = f.ink,
                         maxLines = 1,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.padding(end = 8.dp),
                     )
                     if (SpieleLogik.laeuft(b, jetzt)) {
                         Text("läuft", style = Entwurf.subheadline, color = f.muted)
@@ -268,10 +276,12 @@ private fun TerminZeile(b: MeineBuchung, jetzt: Instant, oeffnen: () -> Unit) {
                     style = Entwurf.subheadline,
                     color = f.ink2,
                 )
-                Row(
+                // Passen die Namen nicht neben die Kreise, stehen sie ungekuerzt darunter.
+                FlowRow(
                     Modifier.padding(top = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     NamensKreis(art = KreisArt.DU, groesse = 28.dp)
                     for (n in mit.take(3)) NamensKreis(HomeLogik.initialen(n), groesse = 28.dp)
@@ -283,9 +293,6 @@ private fun TerminZeile(b: MeineBuchung, jetzt: Instant, oeffnen: () -> Unit) {
                         },
                         style = Entwurf.subheadline,
                         color = f.ink2,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 2.dp),
                     )
                 }
             }

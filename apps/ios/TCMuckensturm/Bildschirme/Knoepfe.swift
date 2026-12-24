@@ -146,6 +146,7 @@ struct DeinMarker: View {
             .font(Schrift.display(.halbfett, 12.5, relativeTo: .caption))
             .foregroundStyle(Farbe.onGold)
             .lineLimit(1)
+            .minimumScaleFactor(0.6)
             .padding(.horizontal, 10)
             .frame(minHeight: 24)
             .background(Farbe.gold, in: Capsule())
