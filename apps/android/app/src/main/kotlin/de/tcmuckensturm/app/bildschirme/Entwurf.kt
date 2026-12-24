@@ -71,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -81,11 +82,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
@@ -762,7 +765,8 @@ fun FehlerKarte(text: String, laeuft: Boolean = false, erneut: (() -> Unit)? = n
 /**
  * Reiter als Kapseln wie im Entwurf (ReiterWahl in iOS): graue Kapsel, die
  * Wahl als weisse Kapsel mit leichtem Schatten, die beim Wechsel hinueber
- * gleitet. Fuer TalkBack eine Gruppe von Reitern.
+ * gleitet. Alle Reiter sind gleich breit, solange jeder Text genug Luft hat
+ * (reiterBreiten). Fuer TalkBack eine Gruppe von Reitern.
  */
 @Composable
 fun <W> ReiterWahl(
@@ -772,6 +776,7 @@ fun <W> ReiterWahl(
     beschriftung: String? = null,
     wahl: (W) -> Unit,
 ) {
+    if (optionen.isEmpty()) return
     val f = TcmTheme.farben
     val haptik = LocalHapticFeedback.current
     val index = optionen.indexOfFirst { it.first == auswahl }.coerceAtLeast(0)
@@ -785,11 +790,18 @@ fun <W> ReiterWahl(
                 .background(f.chip, CircleShape)
                 .padding(4.dp),
         ) {
-            val breite = maxWidth / optionen.size.coerceAtLeast(1)
+            val schrift = Entwurf.schrift(15.sp, FontWeight.SemiBold)
+            val messer = rememberTextMeasurer()
+            val dichte = LocalDensity.current
+            val texte = optionen.map { (_, text) -> with(dichte) { messer.measure(text, schrift, maxLines = 1).size.width.toDp() } }
+            val breiten = reiterBreiten(texte, maxWidth)
+            val von = lage.toInt().coerceIn(0, breiten.lastIndex)
+            val nach = (von + 1).coerceAtMost(breiten.lastIndex)
+            val anteil = (lage - von).coerceIn(0f, 1f)
             Box(
                 Modifier
-                    .offset(x = breite * lage)
-                    .width(breite)
+                    .offset(x = breiten.take(von).summe() + if (nach > von) breiten[von] * anteil else 0.dp)
+                    .width(lerp(breiten[von], breiten[nach], anteil))
                     .height(40.dp)
                     .shadow(3.dp, CircleShape, ambientColor = schatten, spotColor = schatten)
                     .background(f.surf, CircleShape),
@@ -799,23 +811,23 @@ fun <W> ReiterWahl(
                     .selectableGroup()
                     .semantics { if (beschriftung != null) contentDescription = beschriftung },
             ) {
-                for ((wert, text) in optionen) {
+                optionen.forEachIndexed { i, (wert, text) ->
                     val an = wert == auswahl
                     Box(
                         Modifier
-                            .weight(1f)
+                            .width(breiten[i])
                             .heightIn(min = 40.dp)
                             .clip(CircleShape)
                             .selectable(selected = an, role = Role.Tab) {
                                 if (!an) haptik.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                 wahl(wert)
-                            }
-                            .padding(horizontal = 6.dp),
+                            },
+                        // Ohne Innenabstand: Die Luft steckt schon in der Breite, sonst fehlt sie dem Text, wenn es eng wird.
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
                             text,
-                            style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
+                            style = schrift,
                             color = f.ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -827,3 +839,14 @@ fun <W> ReiterWahl(
         }
     }
 }
+
+/** Gleich breite Reiter. Wird es einem Text dabei zu eng, bekommt jeder seine Textbreite und gleich viel Luft dazu (ReiterBreiten in iOS). */
+internal fun reiterBreiten(texte: List<Dp>, gesamt: Dp, luft: Dp = 12.dp): List<Dp> {
+    if (texte.isEmpty()) return emptyList()
+    val gleich = gesamt / texte.size
+    if (texte.all { it + luft * 2 <= gleich }) return texte.map { gleich }
+    val rest = (gesamt - texte.summe()) / texte.size
+    return texte.map { (it + rest).coerceAtLeast(0.dp) }
+}
+
+private fun List<Dp>.summe(): Dp = fold(0.dp) { a, b -> a + b }
