@@ -137,13 +137,14 @@ a[class]:hover, .textknopf:hover, .kopf-verweis:hover, .leerzustand .knopf:hover
 /* --- Einwilligungen: eine Gruppe, Zeilen wie in den Einstellungen ---------- */
 /* Titel und Erklärung links, rechts Schalter oder Auswahl (Revolut, KAYAK). */
 .karte.einstellungen.einwilligungs-karten {
-  display: block; padding: 0; overflow: hidden;
+  display: block; padding: 0; overflow: hidden; container-type: inline-size;
   border: 1px solid var(--line); border-radius: 20px; background: var(--surf); box-shadow: none;
 }
 .einwilligungs-karten > .einstellung {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px; row-gap: 3px; align-items: center;
   margin: 0; padding: 18px 22px; border: 0; border-radius: 0; background: none; box-shadow: none;
 }
+.karte.einwilligungs-karten > .einstellung:first-child { padding-top: 18px; }
 .einwilligungs-karten > .einstellung + .einstellung { border-top: 1px solid var(--chip); }
 .einwilligungs-karten > .einstellung > * { grid-column: 1; }
 .einwilligungs-karten > .einstellung > .titel { grid-row: 1; font-family: var(--font-system); font-size: 15px; font-weight: 600; color: var(--ink); }
@@ -153,7 +154,8 @@ a[class]:hover, .textknopf:hover, .kopf-verweis:hover, .leerzustand .knopf:hover
 .einwilligungs-karten > .einstellung > .wahl-feld { width: auto; min-width: 210px; min-height: 44px; }
 .einwilligungs-karten > .einstellung > .beschreibung.erteilt { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 .einwilligungs-karten > .einstellung > .zeilen-meldung:empty { display: none; }
-@media (max-width: 559px) {
+/* Es zählt die Breite der Karte: neben der Kontonavigation ist sie auch am Rechner schmal. */
+@container (max-width: 559px) {
   .einwilligungs-karten > .einstellung > .wahl-feld { grid-column: 1 / -1; grid-row: auto; justify-self: stretch; width: 100%; margin-top: 8px; }
 }
 
