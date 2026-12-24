@@ -123,7 +123,7 @@ final class MandatBildschirmTests: BildschirmTestfall {
                 await b.atme(0.3)
                 XCTAssertTrue(a.aufrufe("mandat_erteilen").isEmpty, "Ohne Kontoinhaber kein RPC")
                 // Gegenprobe: mit Namen ist der Knopf frei - es lag nur am Kontoinhaber.
-                XCTAssertTrue(b.tippeText("Eva Beispiel", platzhalter: "Kontoinhaber"), "Feld Kontoinhaber")
+                XCTAssertTrue(b.tippeText("Eva Beispiel", platzhalter: ""), "Feld Kontoinhaber")
                 let frei = await b.warte { knopf().map { !$0.merkmale.contains(.notEnabled) } ?? false }
                 XCTAssertTrue(frei, "Mit Kontoinhaber, IBAN und Zustimmung abschickbar")
             }

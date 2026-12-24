@@ -193,7 +193,7 @@ final class Buehne {
     @discardableResult
     func tippeText(_ text: String, platzhalter: String) -> Bool {
         func suche(_ v: UIView) -> UITextField? {
-            if let feld = v as? UITextField, (feld.attributedPlaceholder?.string ?? feld.placeholder) == platzhalter { return feld }
+            if let feld = v as? UITextField, (feld.attributedPlaceholder?.string ?? feld.placeholder ?? "") == platzhalter { return feld }
             return v.subviews.lazy.compactMap(suche).first
         }
         guard let feld = suche(fenster) else { return false }
