@@ -69,8 +69,11 @@ export default async function EinzugVorbereitenSeite({
       {/* Mit dem Weg direkt zu den Einstellungen (U50) */}
       {fehlend.length > 0 && (
         <div className={`hinweis ${fehlend.some((f) => f.schon_zum_ankuendigen) ? "fehler" : "gold"}`}>
-          {glaeubigerHinweis(fehlend)}{" "}
-          <Link href="/admin/einstellungen/lastschrift">Jetzt eintragen</Link>
+          {/* Ein Satz: Ohne eigenen Block würde der Link zur zweiten Spalte des Hinweises. */}
+          <div>
+            {glaeubigerHinweis(fehlend)}{" "}
+            <Link href="/admin/einstellungen/lastschrift">Jetzt eintragen</Link>
+          </div>
         </div>
       )}
       {ladefehler && <div className="hinweis fehler">Die Forderungen ließen sich nicht laden. {translateDbError(ladefehler)}</div>}

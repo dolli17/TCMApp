@@ -202,8 +202,10 @@ export function EinzugVorbereiten({
         </div>
         {vorschauFehler ? (
           <div className="hinweis fehler" role="alert">
-            {vorschauFehler}{" "}
-            <button type="button" className="textknopf" onClick={() => setVersuch((alt) => alt + 1)}>Erneut versuchen</button>
+            <div>
+              {vorschauFehler}{" "}
+              <button type="button" className="textknopf blau" onClick={() => setVersuch((alt) => alt + 1)}>Erneut versuchen</button>
+            </div>
           </div>
         ) : auswahl.length === 0 ? (
           <p className="leer-klein">Wähle oben aus, was eingezogen wird.</p>
