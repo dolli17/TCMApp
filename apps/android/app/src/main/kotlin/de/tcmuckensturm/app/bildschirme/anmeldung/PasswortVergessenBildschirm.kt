@@ -18,16 +18,20 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import de.tcmuckensturm.app.start.LocalSitzung
+import de.tcmuckensturm.app.start.PasswortRegeln
 import de.tcmuckensturm.app.start.PasswortTexte
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 @Composable
@@ -39,6 +43,11 @@ fun PasswortVergessenBildschirm(zurueck: () -> Unit) {
     var fehler by rememberSaveable { mutableStateOf<String?>(null) }
     var laeuft by rememberSaveable { mutableStateOf(false) }
 
+    // Wer weitertippt, korrigiert gerade. drop(1): nach dem Drehen bleibt der Fehler stehen.
+    LaunchedEffect(email) {
+        snapshotFlow { email.text.toString() }.drop(1).collect { fehler = null }
+    }
+
     PasswortVergessenInhalt(
         email = email,
         meldung = meldung,
@@ -49,12 +58,14 @@ fun PasswortVergessenBildschirm(zurueck: () -> Unit) {
         absenden = {
             if (!laeuft) {
                 meldung = null
-                fehler = null
-                laeuft = true
-                scope.launch {
-                    val stoerung = sitzung.passwortLinkAnfordern(email.text.toString())
-                    laeuft = false
-                    if (stoerung != null) fehler = stoerung else meldung = PasswortTexte.UNTERWEGS
+                fehler = PasswortRegeln.adressePruefen(email.text.toString())
+                if (fehler == null) {
+                    laeuft = true
+                    scope.launch {
+                        val stoerung = sitzung.passwortLinkAnfordern(email.text.toString())
+                        laeuft = false
+                        if (stoerung != null) fehler = stoerung else meldung = PasswortTexte.UNTERWEGS
+                    }
                 }
             }
         },

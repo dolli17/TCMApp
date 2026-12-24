@@ -157,6 +157,7 @@ final class KlicktestHoheBefundeTests: BildschirmTestfall {
         buehne.tippe("Neuen Link anfordern")
         fehlt = await buehne.warteAuf(["Link anfordern", PasswortTexte.vergessenTitel])
         XCTAssertEqual(fehlt, [])
+        buehne.tippeText("ida@example.com")
         await buehne.warte { self.buehne.tippe("Link anfordern") }
         fehlt = await buehne.warteAuf([PasswortTexte.postfachTitel])
         XCTAssertEqual(fehlt, [])
