@@ -68,6 +68,13 @@ struct Statusmarke: Equatable, Sendable {
     enum Ton: Equatable, Sendable { case gold, rot, grau }
     let text: String
     let ton: Ton
+    var faelligAb: String?
+
+    /// "Offen · fällig ab 26.12.": der Stand mit dem Tag aus der Kachel, fuer grosse Schrift und VoiceOver.
+    var mitTag: String {
+        guard let faelligAb, let tag = Zeit.datum(faelligAb.count == 10 ? "\(faelligAb)T12:00:00Z" : faelligAb) else { return text }
+        return "\(text) · fällig ab \(Zeit.tagMonat(tag))"
+    }
 }
 
 enum KontoLogik {
@@ -124,7 +131,7 @@ enum KontoLogik {
     }
 
     /// Die Marke einer Forderung: angekuendigt oder im Einzug mit Tag "Einzug am …", sonst der Forderungsstand.
-    static func statusmarke(stand: String, einzugstag: String?) -> Statusmarke {
+    static func statusmarke(stand: String, einzugstag: String?, faelligAb: String? = nil) -> Statusmarke {
         if stand == "laufend" { return Statusmarke(text: "läuft noch", ton: .grau) }
         let ton: Statusmarke.Ton
         switch stand {
@@ -133,9 +140,9 @@ enum KontoLogik {
         default: ton = .grau
         }
         if let e = einzugstag, !e.isEmpty, stand == "angekuendigt" || stand == "im_einzug" {
-            return Statusmarke(text: "Einzug am \(tagDatum(e))", ton: ton)
+            return Statusmarke(text: "Einzug am \(tagDatum(e))", ton: ton, faelligAb: faelligAb)
         }
-        return Statusmarke(text: Veranstaltungen.forderungsstand[stand] ?? stand, ton: ton)
+        return Statusmarke(text: Veranstaltungen.forderungsstand[stand] ?? stand, ton: ton, faelligAb: faelligAb)
     }
 
     /// "Getränke Oktober"

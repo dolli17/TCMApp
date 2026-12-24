@@ -223,6 +223,8 @@ final class KontoTests: XCTestCase {
         XCTAssertEqual(KontoLogik.statusmarke(stand: "angekuendigt", einzugstag: "2026-11-02"), Statusmarke(text: "Einzug am 02.11.2026", ton: .gold))
         XCTAssertEqual(KontoLogik.statusmarke(stand: f[1].stand, einzugstag: f[1].einzugstag), Statusmarke(text: "Rückläufer", ton: .rot))
         XCTAssertEqual(KontoLogik.statusmarke(stand: "laufend", einzugstag: nil).text, "läuft noch")
+        XCTAssertEqual(KontoLogik.statusmarke(stand: "ruecklaeufer", einzugstag: nil, faelligAb: "2026-10-01").mitTag, "Rückläufer · fällig ab 01.10.")
+        XCTAssertEqual(KontoLogik.statusmarke(stand: "laufend", einzugstag: nil).mitTag, "läuft noch")
         XCTAssertNil(KontoLogik.zurueckText(0))
         XCTAssertNotNil(KontoLogik.zurueckText(1))
     }
