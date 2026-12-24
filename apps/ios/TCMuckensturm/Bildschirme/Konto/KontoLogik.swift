@@ -77,6 +77,13 @@ enum KontoLogik {
         (String(vorname.prefix(1)) + String(nachname.prefix(1))).uppercased()
     }
 
+    static func endeTitel(_ profil: MeinProfil?) -> String {
+        if profil?.mitglied == false { return KontoLoeschen.titel }
+        let stand = Kuendigung.stand(profil?.mitgliedschaft)
+        if stand?.zuruecknehmbar == true { return Kuendigung.zuruecknehmen }
+        return stand?.kuendbar == false ? "Kündigungsstatus" : Kuendigung.titel
+    }
+
     /// "Mitglied seit 2019" und der Stand einer Kuendigung, wie im Web.
     static func marken(_ p: MeinProfil?, heute: String = Zeit.berlinDay(Date())) -> [String] {
         guard let p else { return [] }

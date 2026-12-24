@@ -419,7 +419,9 @@ fun KontoAnsicht(
                         }
                         // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
                         Text(
-                            if (istMitglied) Kuendigung.TITEL else KontoLoeschen.TITEL,
+                            if (istMitglied) {
+                                KontoLogik.kuendigungTitel(Kuendigung.stand(d.profil.wert?.mitgliedschaft, Zeit.berlinDay(Instant.now())))
+                            } else KontoLoeschen.TITEL,
                             style = Entwurf.subheadline,
                             color = f.redInk,
                             textAlign = TextAlign.Center,

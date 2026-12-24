@@ -21,6 +21,7 @@ import de.tcmuckensturm.kern.MandatHinweis
 import de.tcmuckensturm.kern.MandatVorschau
 import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.MeinMandat
+import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.MeinProfil
 import de.tcmuckensturm.kern.Merkmaltexte
 import de.tcmuckensturm.kern.Profil
@@ -98,6 +99,12 @@ object KontoLogik {
     /** "•••• •••• •••• 0284" gross auf der Bankkarte. */
     fun ibanMaskiert(m: MeinMandat): String =
         m.mandat?.ibanEnde?.takeIf { it.isNotEmpty() }?.let { "•••• •••• •••• $it" } ?: "–"
+
+    fun kuendigungTitel(stand: Kuendigung.Stand?): String = when {
+        stand?.zuruecknehmbar == true -> Kuendigung.ZURUECKNEHMEN
+        stand?.kuendbar == false -> "Kündigungsstatus"
+        else -> Kuendigung.TITEL
+    }
 
     /** "Mitglied seit 2019" und der Stand einer Kuendigung, wie im Web. */
     fun marken(p: MeinProfil?, heute: String = Zeit.berlinDay(Instant.now())): List<String> {
