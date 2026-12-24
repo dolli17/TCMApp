@@ -169,6 +169,13 @@ class PlaetzeModellTest {
     }
 
     @Test
+    fun sperreAusVerwaltungOeffnetGenauDieSperre() = runTest {
+        val m = geladen(PlatzAttrappe(platzrechte = true))
+        m.wunschOeffnen(Platzwunsch(m.datum, sperreId = PlatzAttrappe.SPERRE.belegungId))
+        assertEquals(PlatzAttrappe.SPERRE, (m.fenster as Fenster.Bestehend).belegung)
+    }
+
+    @Test
     fun sperrungNurMitPlatzrechtenOeffnen() = runTest {
         val ohne = geladen(PlatzAttrappe(platzrechte = false))
         ohne.oeffne(PlatzAttrappe.SPERRE)

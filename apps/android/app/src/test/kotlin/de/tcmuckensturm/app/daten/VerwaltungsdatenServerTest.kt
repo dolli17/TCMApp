@@ -58,7 +58,7 @@ class VerwaltungsdatenServerTest : ServerTest() {
         assertEquals("sperre", s.blockungsarten.single().schluessel)
         assertEquals(3, s.serien.single().kuenftige)
         // Nur was gerade laeuft, zaehlt: c1 ist bis 17 Uhr gesperrt, c3 erst spaeter.
-        assertEquals(mapOf("c1" to PlatzJetzt(PlatzJetzt.Art.GESPERRT, "gesperrt bis 17:00")), s.zustand)
+        assertEquals(mapOf("c1" to PlatzJetzt(PlatzJetzt.Art.GESPERRT, "gesperrt bis 17:00", "t1")), s.zustand)
         assertEquals("07:30", s.oeffnung)
         assertEquals("22:00", s.schluss)
 

@@ -244,7 +244,7 @@ private struct VerwaltungInhalt: View {
 
 /// Die Plaetze mit dem, was jetzt auf ihnen liegt; nur eine Sperrung ist tippbar.
 private struct PlatzListe: View {
-    @Environment(\.zuTab) private var zuTab
+    @Environment(\.zuPlaetze) private var zuPlaetze
     let plaetze: [VerwalteterPlatz]
     let zustand: [String: PlatzJetzt]
 
@@ -266,9 +266,11 @@ private struct PlatzListe: View {
                     )
                     if i > 0 { Trenner(einzug: 64) }
                     Group {
-                        if fuehrt {
+                        if fuehrt, let id = jetzt?.sperreId {
                             // Bearbeitet und aufgehoben wird eine Sperrung im Platzplan.
-                            Button { zuTab(.plaetze) } label: { zeile }
+                            Button {
+                                zuPlaetze(.plan(Platzwunsch(tag: Zeit.berlinDay(Date()), sperreId: id)))
+                            } label: { zeile }
                                 .buttonStyle(.plain)
                                 .accessibilityHint("Öffnet den Platzplan")
                         } else {

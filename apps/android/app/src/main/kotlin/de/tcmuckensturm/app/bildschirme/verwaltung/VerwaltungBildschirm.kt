@@ -85,8 +85,11 @@ import de.tcmuckensturm.app.daten.VerwaltungsStand
 import de.tcmuckensturm.app.daten.Verwaltungsdaten
 import de.tcmuckensturm.app.daten.Mitgliederdaten
 import de.tcmuckensturm.app.daten.name
-import de.tcmuckensturm.app.navigation.HauptTab
-import de.tcmuckensturm.app.navigation.LocalZuTab
+import de.tcmuckensturm.app.bildschirme.plaetze.LocalZuPlaetze
+import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeZiel
+import de.tcmuckensturm.app.bildschirme.plaetze.Platzwunsch
+import de.tcmuckensturm.kern.Zeit
+import java.time.Instant
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Groesse
@@ -136,7 +139,7 @@ fun VerwaltungInhalt(
     wege: VerwaltungWege = VerwaltungWege(),
 ) {
     val f = TcmTheme.farben
-    val zuTab = LocalZuTab.current
+    val zuPlaetze = LocalZuPlaetze.current
     val s = m.stand
     val serien = m.ansicht == VerwaltungAnsicht.SERIEN
     val segmente = VerwaltungAnsicht.fuer(m.ich?.volleRechte == true && mitglieder != null)
@@ -208,7 +211,9 @@ fun VerwaltungInhalt(
                     CircularProgressIndicator(color = f.muted)
                 }
             } else if (s != null) {
-                Inhalt(m, s, webLink, oeffnen, zuPlaetzen = { zuTab(HauptTab.PLAETZE) })
+                Inhalt(m, s, webLink, oeffnen) { id ->
+                    zuPlaetze(PlaetzeZiel.Plan(Platzwunsch(Zeit.berlinDay(Instant.now()), sperreId = id)))
+                }
             }
         }
     }
@@ -220,7 +225,7 @@ private fun Inhalt(
     s: VerwaltungsStand,
     webLink: (String) -> String?,
     oeffnen: (String) -> Unit,
-    zuPlaetzen: () -> Unit,
+    zuPlaetzen: (String) -> Unit,
 ) {
     val f = TcmTheme.farben
     m.meldung?.let {
@@ -258,7 +263,7 @@ private fun Inhalt(
 
 /** Die Plaetze mit dem, was jetzt auf ihnen liegt; nur eine Sperrung ist tippbar. */
 @Composable
-private fun PlatzListe(plaetze: List<VerwalteterPlatz>, zustand: Map<String, PlatzJetzt>, zuPlaetzen: () -> Unit) {
+private fun PlatzListe(plaetze: List<VerwalteterPlatz>, zustand: Map<String, PlatzJetzt>, zuPlaetzen: (String) -> Unit) {
     Karte {
         plaetze.forEachIndexed { i, p ->
             if (i > 0) Trennlinie(64.dp)
@@ -272,7 +277,7 @@ private fun PlatzListe(plaetze: List<VerwalteterPlatz>, zustand: Map<String, Pla
                 hinweis = hinweis,
                 ton = ton,
                 // Bearbeitet und aufgehoben wird eine Sperrung im Platzplan.
-                aktion = if (tippbar) zuPlaetzen else null,
+                aktion = if (tippbar) jetzt?.sperreId?.let { id -> { zuPlaetzen(id) } } else null,
                 aktionLabel = "Platzplan öffnen",
             )
         }

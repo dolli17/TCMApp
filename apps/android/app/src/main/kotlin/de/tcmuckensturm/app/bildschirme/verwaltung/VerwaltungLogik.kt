@@ -28,7 +28,7 @@ import java.time.Instant
 import java.time.LocalDate
 
 /** Was gerade auf einem Platz liegt: Sperrung oder Serie, mit Ende. */
-data class PlatzJetzt(val art: Art, val text: String) {
+data class PlatzJetzt(val art: Art, val text: String, val sperreId: String? = null) {
     enum class Art { GESPERRT, SERIE }
 }
 
@@ -141,7 +141,11 @@ object VerwaltungLogik {
             val bis = Zeit.datum(b.ende) ?: continue
             if (von > jetzt || jetzt >= bis) continue
             val ende = Zeit.minutesToTime(Zeit.minutesOf(b.ende))
-            zustand[b.platzId] = PlatzJetzt(art, if (art == PlatzJetzt.Art.GESPERRT) "gesperrt bis $ende" else "Serie bis $ende")
+            zustand[b.platzId] = if (art == PlatzJetzt.Art.GESPERRT) {
+                PlatzJetzt(art, "gesperrt bis $ende", b.belegungId)
+            } else {
+                PlatzJetzt(art, "Serie bis $ende")
+            }
         }
         return zustand
     }
