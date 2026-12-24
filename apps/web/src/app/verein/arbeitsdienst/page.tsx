@@ -3,13 +3,14 @@ import {
   arbeitsdienstText, berlinDay, eventKartenZeit, eventMonatsGruppen, eventSchluss, eventSchlussVorbei, eventTagKurz,
   formatCents, stundenText, translateDbError, type ArbeitsdienstZeile, type ArbeitsstundenZeile, type MitgliedEvent,
 } from "@tcm/core";
-import { createServerSupabase } from "@/lib/supabase/server";
+import { createServerSupabase, ichHolen } from "@/lib/supabase/server";
 import { Vereinsbild } from "@/components/Vereinsbild";
 import { geplanteStunden } from "@/lib/verein";
 import { DienstBalken } from "@/components/DienstBalken";
 import { DatumsKachel } from "@/components/EventZeile";
 import { VereinSegmente } from "@/components/VereinSegmente";
 import { Fehlerzustand } from "@/components/Fehlerzustand";
+import { Leerzustand } from "@/components/Leerzustand";
 
 export const dynamic = "force-dynamic";
 
@@ -25,14 +26,21 @@ export const dynamic = "force-dynamic";
  * Soll, Ist und Betrag rechnet die Datenbank (mein_arbeitsdienst), die Sätze
  * kommen aus arbeitsdienstText im Kern.
  * Jede Quelle lädt für sich: schlägt eine fehl, steht dort der Fehler.
+ *
+ * Einsätze sehen nur Mitglieder. Wer keines (mehr) ist, liest das hier; Stand
+ * und geleistete Stunden bleiben sichtbar, wenn es welche gibt.
  */
 export default async function ArbeitsdienstSeite() {
   const supabase = await createServerSupabase();
   const jahr = Number(berlinDay(new Date()).slice(0, 4));
 
+  // Ohne Person ist ich() gescheitert, dann steht unten der Ladefehler.
+  const ich = (await ichHolen())?.ich;
+  const mitglied = !ich?.person || ich.mitglied;
+
   const [standRes, eventsRes, eintraegeRes] = await Promise.all([
     supabase.rpc("mein_arbeitsdienst", { p_jahr: jahr }),
-    supabase.rpc("veranstaltungen_fuer_mich"),
+    mitglied ? supabase.rpc("veranstaltungen_fuer_mich") : { data: [], error: null },
     supabase.rpc("meine_arbeitsstunden", { p_jahr: jahr }),
   ]);
 
@@ -47,12 +55,21 @@ export default async function ArbeitsdienstSeite() {
   const kommende = eventMonatsGruppen(einsaetze, jetzt, false).flatMap((g) => g.events);
   const vergangene = eventMonatsGruppen(einsaetze, jetzt, true).flatMap((g) => g.events);
   const eintraege: ArbeitsstundenZeile[] = eintraegeRes.data ?? [];
+  const mitStand = mitglied || Boolean(standRes.error || eintraegeRes.error)
+    || eintraege.length > 0 || Boolean(dienst && (dienst.soll > 0 || dienst.abgerechnet));
 
   return (
     <div className="verein-arbeitsdienst verein neu">
-      <VereinSegmente aktiv="arbeitsdienst" unter={`Dein Stand ${jahr}`} />
+      <VereinSegmente aktiv="arbeitsdienst" unter={mitStand ? `Dein Stand ${jahr}` : "Arbeitsdienst"} />
 
-      <div className="ad-oben">
+      {!mitglied && (
+        <Leerzustand
+          text="Zum Arbeitsdienst anmelden können sich nur Mitglieder."
+          aktion={{ href: "/antrag", label: "Mitglied werden" }}
+        />
+      )}
+
+      {mitStand && <div className="ad-oben">
         {/* --- Dein Stand -------------------------------------------------- */}
         {standRes.error ? (
           <section className="ad-karte" aria-labelledby="h-stand">
@@ -79,10 +96,10 @@ export default async function ArbeitsdienstSeite() {
           </section>
         ) : null}
         {stand && !standRes.error && <Vereinsbild motiv={erledigt ? "danke" : "arbeit"} />}
-      </div>
+      </div>}
 
       {/* --- Kommende Einsätze --------------------------------------------- */}
-      <section className="ad-abschnitt" aria-labelledby="h-kommend">
+      {mitglied && <section className="ad-abschnitt" aria-labelledby="h-kommend">
         <h2 id="h-kommend">Kommende Einsätze</h2>
         {eventsRes.error ? (
           <Fehlerzustand kompakt titel="Die Einsätze ließen sich nicht laden." text={translateDbError(eventsRes.error)} />
@@ -122,10 +139,10 @@ export default async function ArbeitsdienstSeite() {
             })}
           </ul>
         )}
-      </section>
+      </section>}
 
       {/* --- Geleistet --------------------------------------------------- */}
-      <section className="ad-karte ad-geleistet" aria-labelledby="h-geleistet">
+      {mitStand && <section className="ad-karte ad-geleistet" aria-labelledby="h-geleistet">
         <h2 id="h-geleistet">Geleistet {jahr}</h2>
         {eintraegeRes.error ? (
           <Fehlerzustand kompakt titel="Die Einsätze ließen sich nicht laden." text={translateDbError(eintraegeRes.error)} />
@@ -144,7 +161,7 @@ export default async function ArbeitsdienstSeite() {
             ))}
           </ul>
         )}
-      </section>
+      </section>}
 
       {/* --- Vergangene Einsätze ------------------------------------------- */}
       {vergangene.length > 0 && (

@@ -477,15 +477,20 @@ test.describe("Berechtigungen", () => {
     await expect(nav.getByRole("link", { name: "Verwaltung" })).toHaveCount(0);
   });
 
-  test("wer kein Mitglied ist, sieht auf Start, Plätzen und Getränken den Weg zum Antrag", async ({ page }) => {
+  test("wer kein Mitglied ist, sieht auf Start, Plätzen und im Verein den Weg zum Antrag", async ({ page }) => {
     await anmelden(page, NUTZER.eltern);
     for (const [pfad, text] of [
       ["/", "Plätze buchen und Getränke eintragen können nur Mitglieder."],
       ["/plan", "Plätze buchen können nur Mitglieder."],
       ["/plan/spiele", "Plätze buchen können nur Mitglieder."],
       ["/verein/getraenke", "Getränke über die App gibt es für Mitglieder."],
+      ["/verein/veranstaltungen", "Veranstaltungen ansehen können nur Mitglieder."],
+      ["/verein/veranstaltungen/00000000-0000-4000-a000-000000000000", "Veranstaltungen ansehen können nur Mitglieder."],
+      ["/verein/arbeitsdienst", "Zum Arbeitsdienst anmelden können sich nur Mitglieder."],
     ] as const) {
       await page.goto(pfad);
+      // Dass etwas Mitgliedern vorbehalten ist, ist kein Ladefehler.
+      await expect(page.locator(".fehlerzustand")).toHaveCount(0);
       const leer = page.locator(".leerzustand").filter({ hasText: text });
       await expect(leer).toBeVisible();
       await expect(leer.getByRole("link", { name: "Mitglied werden" })).toHaveAttribute("href", "/antrag");
