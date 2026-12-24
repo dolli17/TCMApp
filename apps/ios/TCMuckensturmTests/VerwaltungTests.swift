@@ -213,7 +213,7 @@ final class VerwaltungTests: XCTestCase {
     func testSerienMeldungen() {
         XCTAssertEqual(
             VerwaltungLogik.serieAngelegtMeldung(angelegt: 5, verdraengt: 2),
-            "Serie angelegt: 5 Termine, 2 Belegungen verdrängt."
+            "Serie angelegt: 5 Termine, 2 bestehende Buchungen verdrängt und die Betroffenen benachrichtigt."
         )
         XCTAssertEqual(VerwaltungLogik.serieAngelegtMeldung(angelegt: 5, verdraengt: 0), "Serie angelegt: 5 Termine.")
         XCTAssertEqual(
@@ -245,9 +245,9 @@ final class VerwaltungTests: XCTestCase {
             VerwaltungLogik.vorschauText(termine: 5, kollisionen: 0),
             "5 Termine, nichts im Weg. Die Serie kann so angelegt werden."
         )
-        XCTAssertTrue(VerwaltungLogik.vorschauText(termine: 5, kollisionen: 2).hasPrefix("2 bestehende Belegungen werden abgesagt."))
+        XCTAssertTrue(VerwaltungLogik.vorschauText(termine: 5, kollisionen: 2).hasPrefix("2 Buchungen liegen im Weg."))
         XCTAssertEqual(VerwaltungLogik.anlegenText(termine: 5, kollisionen: 0), "Serie anlegen · 5 Termine")
-        XCTAssertEqual(VerwaltungLogik.anlegenText(termine: 5, kollisionen: 1), "Anlegen und verdrängen")
+        XCTAssertEqual(VerwaltungLogik.anlegenText(termine: 5, kollisionen: 1), "Anlegen und 1 Buchung verdrängen")
         // 16:30 UTC am 6.10. ist Dienstag 18:30 in Berlin
         XCTAssertEqual(
             VerwaltungLogik.kollisionsZeile(startsAt: "2026-10-06T16:30:00+00:00", mitglied: "Max Muster", art: "buchung"),

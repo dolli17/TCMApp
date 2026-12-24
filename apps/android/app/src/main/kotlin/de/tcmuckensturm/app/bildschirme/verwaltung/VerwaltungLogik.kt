@@ -14,8 +14,10 @@
 
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
+import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
 import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.app.daten.Meldung
+import de.tcmuckensturm.app.daten.SerienTermin
 import de.tcmuckensturm.app.daten.TagesBelegung
 import de.tcmuckensturm.app.daten.VerwalteterPlatz
 import de.tcmuckensturm.kern.Startseite
@@ -230,8 +232,8 @@ object VerwaltungLogik {
 
     fun serieAngelegtMeldung(angelegt: Int, verdraengt: Int): String {
         val anzahl = if (angelegt == 1) "1 Termin" else "$angelegt Termine"
-        val weg = if (verdraengt == 1) "1 Belegung" else "$verdraengt Belegungen"
-        return "Serie angelegt: $anzahl" + if (verdraengt > 0) ", $weg verdrängt." else "."
+        val weg = if (verdraengt == 1) "1 bestehende Buchung" else "$verdraengt bestehende Buchungen"
+        return "Serie angelegt: $anzahl" + if (verdraengt > 0) ", $weg verdrängt und die Betroffenen benachrichtigt." else "."
     }
 
     fun serieGeaendertMeldung(neu: Int, verdraengt: Int): String =
@@ -248,6 +250,16 @@ object VerwaltungLogik {
             "Serie beendet. Es standen keine Termine mehr aus."
         }
 
+    enum class SerienAktion { PRUEFEN, LEER, NACHFRAGEN, ANLEGEN }
+
+    /** Was der Knopf im Blatt "Serie anlegen" tut: Verdraengt wird nie ohne Rueckfrage (serienAktion in iOS). */
+    fun serienAktion(vorschau: List<SerienTermin>?): SerienAktion = when {
+        vorschau == null -> SerienAktion.PRUEFEN
+        vorschau.isEmpty() -> SerienAktion.LEER
+        vorschau.any { it.belegungId != null } -> SerienAktion.NACHFRAGEN
+        else -> SerienAktion.ANLEGEN
+    }
+
     /** Die Vorschau nach dem Pruefen: wie viele Termine und was im Weg liegt. */
     fun vorschauText(termine: Int, kollisionen: Int): String =
         if (termine == 0) {
@@ -257,16 +269,13 @@ object VerwaltungLogik {
         } else if (kollisionen == 0) {
             "$termine Termine, nichts im Weg. Die Serie kann so angelegt werden."
         } else {
-            verdraengung(kollisionen)
+            PlaetzeLogik.imWegText(kollisionen)
         }
-
-    fun verdraengung(anzahl: Int): String =
-        if (anzahl == 1) "1 bestehende Belegung wird abgesagt." else "$anzahl bestehende Belegungen werden abgesagt."
 
     /** Der gelbe Knopf nach der Vorschau. */
     fun anlegenText(termine: Int, kollisionen: Int): String =
         when {
-            kollisionen > 0 -> "Anlegen und verdrängen"
+            kollisionen > 0 -> "Anlegen und ${PlaetzeLogik.verdraengenText(kollisionen)}"
             termine == 1 -> "Serie anlegen · 1 Termin"
             else -> "Serie anlegen · $termine Termine"
         }

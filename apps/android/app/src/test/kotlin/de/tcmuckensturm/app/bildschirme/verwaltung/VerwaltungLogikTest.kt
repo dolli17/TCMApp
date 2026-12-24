@@ -245,7 +245,7 @@ class VerwaltungLogikTest {
     @Test
     fun serienMeldungen() {
         assertEquals(
-            "Serie angelegt: 5 Termine, 2 Belegungen verdrängt.",
+            "Serie angelegt: 5 Termine, 2 bestehende Buchungen verdrängt und die Betroffenen benachrichtigt.",
             VerwaltungLogik.serieAngelegtMeldung(angelegt = 5, verdraengt = 2),
         )
         assertEquals("Serie angelegt: 5 Termine.", VerwaltungLogik.serieAngelegtMeldung(angelegt = 5, verdraengt = 0))
@@ -264,6 +264,16 @@ class VerwaltungLogikTest {
         assertNull(VerwaltungLogik.terminKollisionen("Keine Berechtigung."))
     }
 
+    /** Der zweite Tipp verdraengte frueher ohne Rueckfrage und legte auch null Termine an. */
+    @Test
+    fun serieFragtVorDemVerdraengen() {
+        val frei = SerienTermin(beginn = "2026-12-24T17:30:00Z", ende = "2026-12-24T19:00:00Z")
+        assertEquals(VerwaltungLogik.SerienAktion.PRUEFEN, VerwaltungLogik.serienAktion(null))
+        assertEquals(VerwaltungLogik.SerienAktion.LEER, VerwaltungLogik.serienAktion(emptyList()))
+        assertEquals(VerwaltungLogik.SerienAktion.ANLEGEN, VerwaltungLogik.serienAktion(listOf(frei)))
+        assertEquals(VerwaltungLogik.SerienAktion.NACHFRAGEN, VerwaltungLogik.serienAktion(listOf(frei, frei.copy(belegungId = "1"))))
+    }
+
     @Test
     fun vorschauUndKnopf() {
         assertEquals("Kein passender Termin. Ändere Zeitraum, Wochentag oder Uhrzeit.", VerwaltungLogik.vorschauText(0, 0))
@@ -271,9 +281,9 @@ class VerwaltungLogikTest {
             "5 Termine, nichts im Weg. Die Serie kann so angelegt werden.",
             VerwaltungLogik.vorschauText(termine = 5, kollisionen = 0),
         )
-        assertTrue(VerwaltungLogik.vorschauText(termine = 5, kollisionen = 2).startsWith("2 bestehende Belegungen werden abgesagt."))
+        assertTrue(VerwaltungLogik.vorschauText(termine = 5, kollisionen = 2).startsWith("2 Buchungen liegen im Weg."))
         assertEquals("Serie anlegen · 5 Termine", VerwaltungLogik.anlegenText(termine = 5, kollisionen = 0))
-        assertEquals("Anlegen und verdrängen", VerwaltungLogik.anlegenText(termine = 5, kollisionen = 1))
+        assertEquals("Anlegen und 1 Buchung verdrängen", VerwaltungLogik.anlegenText(termine = 5, kollisionen = 1))
         // 16:30 UTC am 6.10. ist Dienstag 18:30 in Berlin
         assertEquals(
             "• Di, 06.10., 18:30 · Max Muster",

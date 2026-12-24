@@ -498,18 +498,19 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
     }
 
     val v = vorschau
+    val schritt = VerwaltungLogik.serienAktion(v)
     FormBlatt(
         titel = "Serie anlegen",
         geaendert = form.title.isNotEmpty(),
         laeuft = laeuft,
         knopf = if (v.isNullOrEmpty()) "Vorschau" else VerwaltungLogik.anlegenText(v.size, kollisionen.size),
-        knopfGesperrt = form.title.isBlank() || v?.isEmpty() == true,
+        knopfGesperrt = form.title.isBlank() || schritt == VerwaltungLogik.SerienAktion.LEER,
         speichern = {
-            when {
-                v == null -> pruefen()
-                v.isEmpty() -> Unit
-                kollisionen.isNotEmpty() -> nachfragen = true
-                else -> anlegen(verdraengen = false)
+            when (schritt) {
+                VerwaltungLogik.SerienAktion.PRUEFEN -> pruefen()
+                VerwaltungLogik.SerienAktion.LEER -> Unit
+                VerwaltungLogik.SerienAktion.NACHFRAGEN -> nachfragen = true
+                VerwaltungLogik.SerienAktion.ANLEGEN -> anlegen(verdraengen = false)
             }
         },
         fussHinweis = if (v == null) "Erst die Vorschau zeigt, was im Weg liegt." else null,
@@ -541,7 +542,7 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
                 AbschnittTitel("Vorschau")
                 Folgen(
                     VerwaltungLogik.vorschauText(v.size, kollisionen.size),
-                    ok = v.isNotEmpty() && kollisionen.isEmpty(),
+                    ok = schritt == VerwaltungLogik.SerienAktion.ANLEGEN,
                     zeilen = kollisionen.map { VerwaltungLogik.kollisionsZeile(it.beginn, it.belegtVon, it.sorte) },
                 )
             }
@@ -556,10 +557,10 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
             }
         }
     }
-    if (nachfragen && kollisionen.isNotEmpty()) {
+    if (nachfragen && schritt == VerwaltungLogik.SerienAktion.NACHFRAGEN) {
         Rueckfrage(
-            titel = VerwaltungLogik.verdraengung(kollisionen.size),
-            aktion = "Anlegen und verdrängen",
+            titel = PlaetzeLogik.imWegText(kollisionen.size),
+            aktion = PlaetzeLogik.verdraengenText(kollisionen.size),
             abbrechenText = "Doch nicht",
             abbrechen = { nachfragen = false },
             bestaetigen = {

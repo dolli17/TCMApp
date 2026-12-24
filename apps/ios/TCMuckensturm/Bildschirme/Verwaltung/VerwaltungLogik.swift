@@ -222,8 +222,8 @@ enum VerwaltungLogik {
 
     static func serieAngelegtMeldung(angelegt: Int, verdraengt: Int) -> String {
         let anzahl = angelegt == 1 ? "1 Termin" : "\(angelegt) Termine"
-        let weg = verdraengt == 1 ? "1 Belegung" : "\(verdraengt) Belegungen"
-        return "Serie angelegt: \(anzahl)" + (verdraengt > 0 ? ", \(weg) verdrängt." : ".")
+        let weg = verdraengt == 1 ? "1 bestehende Buchung" : "\(verdraengt) bestehende Buchungen"
+        return "Serie angelegt: \(anzahl)" + (verdraengt > 0 ? ", \(weg) verdrängt und die Betroffenen benachrichtigt." : ".")
     }
 
     static func serieGeaendertMeldung(neu: Int, verdraengt: Int) -> String {
@@ -252,18 +252,14 @@ enum VerwaltungLogik {
         if termine == 1 && kollisionen == 0 { return "1 Termin, nichts im Weg. Die Serie kann so angelegt werden." }
         return kollisionen == 0
             ? "\(termine) Termine, nichts im Weg. Die Serie kann so angelegt werden."
-            : verdraengung(kollisionen)
-    }
-
-    static func verdraengung(_ anzahl: Int) -> String {
-        anzahl == 1 ? "1 bestehende Belegung wird abgesagt." : "\(anzahl) bestehende Belegungen werden abgesagt."
+            : PlaetzeLogik.imWegText(kollisionen)
     }
 
     /// Der gelbe Knopf nach der Vorschau.
     static func anlegenText(termine: Int, kollisionen: Int) -> String {
         kollisionen == 0
             ? "Serie anlegen · \(termine) Termine"
-            : "Anlegen und verdrängen"
+            : "Anlegen und \(PlaetzeLogik.verdraengenText(kollisionen))"
     }
 
     /// Eine Zeile der Vorschau: "• Di, 06.10., 18:30 · Max Muster"

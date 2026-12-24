@@ -363,8 +363,8 @@ private struct SerieAnlegenBlatt: View {
                 .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
-        .confirmationDialog(VerwaltungLogik.verdraengung(kollisionen.count), isPresented: $nachfragen, titleVisibility: .visible) {
-            Button("Anlegen und verdrängen", role: .destructive) {
+        .confirmationDialog(PlaetzeLogik.imWegText(kollisionen.count), isPresented: $nachfragen, titleVisibility: .visible) {
+            Button(PlaetzeLogik.verdraengenText(kollisionen.count), role: .destructive) {
                 if aktion == .nachfragen { anlegen(verdraengen: true) }
             }
             Button("Doch nicht", role: .cancel) {}

@@ -205,7 +205,7 @@ class VerwaltungsdatenServerTest : ServerTest() {
 
         server.rpc("serie_anlegen", """[{"angelegt":4,"verdraengt":2}]""")
         assertEquals(
-            "Serie angelegt: 4 Termine, 2 Belegungen verdrängt.",
+            "Serie angelegt: 4 Termine, 2 bestehende Buchungen verdrängt und die Betroffenen benachrichtigt.",
             daten.legeSerieAn(serie, verdraengen = true).meldung,
         )
 
