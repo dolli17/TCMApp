@@ -14,7 +14,6 @@
 
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
-import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
 import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.TagesBelegung
@@ -229,9 +228,11 @@ object VerwaltungLogik {
     fun terminKollisionen(meldung: String): Int? =
         Regex("""^(\d+) Termine kollidieren""").find(meldung)?.groupValues?.get(1)?.toIntOrNull()
 
-    fun serieAngelegtMeldung(angelegt: Int, verdraengt: Int): String =
-        "Serie angelegt: $angelegt Termine" +
-            if (verdraengt > 0) ", $verdraengt bestehende Buchungen verdrängt und die Betroffenen benachrichtigt." else "."
+    fun serieAngelegtMeldung(angelegt: Int, verdraengt: Int): String {
+        val anzahl = if (angelegt == 1) "1 Termin" else "$angelegt Termine"
+        val weg = if (verdraengt == 1) "1 Belegung" else "$verdraengt Belegungen"
+        return "Serie angelegt: $anzahl" + if (verdraengt > 0) ", $weg verdrängt." else "."
+    }
 
     fun serieGeaendertMeldung(neu: Int, verdraengt: Int): String =
         if (verdraengt > 0) {
@@ -249,15 +250,26 @@ object VerwaltungLogik {
 
     /** Die Vorschau nach dem Pruefen: wie viele Termine und was im Weg liegt. */
     fun vorschauText(termine: Int, kollisionen: Int): String =
-        if (kollisionen == 0) {
+        if (termine == 0) {
+            "Kein passender Termin. Ändere Zeitraum, Wochentag oder Uhrzeit."
+        } else if (termine == 1 && kollisionen == 0) {
+            "1 Termin, nichts im Weg. Die Serie kann so angelegt werden."
+        } else if (kollisionen == 0) {
             "$termine Termine, nichts im Weg. Die Serie kann so angelegt werden."
         } else {
-            PlaetzeLogik.imWegText(kollisionen)
+            verdraengung(kollisionen)
         }
+
+    fun verdraengung(anzahl: Int): String =
+        if (anzahl == 1) "1 bestehende Belegung wird abgesagt." else "$anzahl bestehende Belegungen werden abgesagt."
 
     /** Der gelbe Knopf nach der Vorschau. */
     fun anlegenText(termine: Int, kollisionen: Int): String =
-        if (kollisionen == 0) "Serie anlegen · $termine Termine" else "Anlegen und ${PlaetzeLogik.verdraengenText(kollisionen)}"
+        when {
+            kollisionen > 0 -> "Anlegen und verdrängen"
+            termine == 1 -> "Serie anlegen · 1 Termin"
+            else -> "Serie anlegen · $termine Termine"
+        }
 
     /** Eine Zeile der Vorschau: "• Di, 06.10., 18:30 · Max Muster" */
     fun kollisionsZeile(beginn: String, mitglied: String?, art: String?): String {

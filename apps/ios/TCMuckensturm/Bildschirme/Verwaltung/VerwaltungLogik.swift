@@ -221,8 +221,9 @@ enum VerwaltungLogik {
     }
 
     static func serieAngelegtMeldung(angelegt: Int, verdraengt: Int) -> String {
-        "Serie angelegt: \(angelegt) Termine"
-            + (verdraengt > 0 ? ", \(verdraengt) bestehende Buchungen verdrängt und die Betroffenen benachrichtigt." : ".")
+        let anzahl = angelegt == 1 ? "1 Termin" : "\(angelegt) Termine"
+        let weg = verdraengt == 1 ? "1 Belegung" : "\(verdraengt) Belegungen"
+        return "Serie angelegt: \(anzahl)" + (verdraengt > 0 ? ", \(weg) verdrängt." : ".")
     }
 
     static func serieGeaendertMeldung(neu: Int, verdraengt: Int) -> String {
@@ -237,18 +238,32 @@ enum VerwaltungLogik {
             : "Serie beendet. Es standen keine Termine mehr aus."
     }
 
+    enum SerienAktion { case pruefen, leer, nachfragen, anlegen }
+
+    static func serienAktion(_ vorschau: [SerienTermin]?) -> SerienAktion {
+        guard let vorschau else { return .pruefen }
+        if vorschau.isEmpty { return .leer }
+        return vorschau.contains { $0.belegungId != nil } ? .nachfragen : .anlegen
+    }
+
     /// Die Vorschau nach dem Pruefen: wie viele Termine und was im Weg liegt.
     static func vorschauText(termine: Int, kollisionen: Int) -> String {
-        kollisionen == 0
+        guard termine > 0 else { return "Kein passender Termin. Ändere Zeitraum, Wochentag oder Uhrzeit." }
+        if termine == 1 && kollisionen == 0 { return "1 Termin, nichts im Weg. Die Serie kann so angelegt werden." }
+        return kollisionen == 0
             ? "\(termine) Termine, nichts im Weg. Die Serie kann so angelegt werden."
-            : PlaetzeLogik.imWegText(kollisionen)
+            : verdraengung(kollisionen)
+    }
+
+    static func verdraengung(_ anzahl: Int) -> String {
+        anzahl == 1 ? "1 bestehende Belegung wird abgesagt." : "\(anzahl) bestehende Belegungen werden abgesagt."
     }
 
     /// Der gelbe Knopf nach der Vorschau.
     static func anlegenText(termine: Int, kollisionen: Int) -> String {
         kollisionen == 0
             ? "Serie anlegen · \(termine) Termine"
-            : "Anlegen und \(PlaetzeLogik.verdraengenText(kollisionen))"
+            : "Anlegen und verdrängen"
     }
 
     /// Eine Zeile der Vorschau: "• Di, 06.10., 18:30 · Max Muster"

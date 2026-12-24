@@ -245,7 +245,7 @@ class VerwaltungLogikTest {
     @Test
     fun serienMeldungen() {
         assertEquals(
-            "Serie angelegt: 5 Termine, 2 bestehende Buchungen verdrängt und die Betroffenen benachrichtigt.",
+            "Serie angelegt: 5 Termine, 2 Belegungen verdrängt.",
             VerwaltungLogik.serieAngelegtMeldung(angelegt = 5, verdraengt = 2),
         )
         assertEquals("Serie angelegt: 5 Termine.", VerwaltungLogik.serieAngelegtMeldung(angelegt = 5, verdraengt = 0))
@@ -266,13 +266,14 @@ class VerwaltungLogikTest {
 
     @Test
     fun vorschauUndKnopf() {
+        assertEquals("Kein passender Termin. Ändere Zeitraum, Wochentag oder Uhrzeit.", VerwaltungLogik.vorschauText(0, 0))
         assertEquals(
             "5 Termine, nichts im Weg. Die Serie kann so angelegt werden.",
             VerwaltungLogik.vorschauText(termine = 5, kollisionen = 0),
         )
-        assertTrue(VerwaltungLogik.vorschauText(termine = 5, kollisionen = 2).startsWith("2 Buchungen liegen im Weg."))
+        assertTrue(VerwaltungLogik.vorschauText(termine = 5, kollisionen = 2).startsWith("2 bestehende Belegungen werden abgesagt."))
         assertEquals("Serie anlegen · 5 Termine", VerwaltungLogik.anlegenText(termine = 5, kollisionen = 0))
-        assertEquals("Anlegen und 1 Buchung verdrängen", VerwaltungLogik.anlegenText(termine = 5, kollisionen = 1))
+        assertEquals("Anlegen und verdrängen", VerwaltungLogik.anlegenText(termine = 5, kollisionen = 1))
         // 16:30 UTC am 6.10. ist Dienstag 18:30 in Berlin
         assertEquals(
             "• Di, 06.10., 18:30 · Max Muster",

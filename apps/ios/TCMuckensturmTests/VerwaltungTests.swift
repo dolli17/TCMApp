@@ -213,7 +213,7 @@ final class VerwaltungTests: XCTestCase {
     func testSerienMeldungen() {
         XCTAssertEqual(
             VerwaltungLogik.serieAngelegtMeldung(angelegt: 5, verdraengt: 2),
-            "Serie angelegt: 5 Termine, 2 bestehende Buchungen verdrängt und die Betroffenen benachrichtigt."
+            "Serie angelegt: 5 Termine, 2 Belegungen verdrängt."
         )
         XCTAssertEqual(VerwaltungLogik.serieAngelegtMeldung(angelegt: 5, verdraengt: 0), "Serie angelegt: 5 Termine.")
         XCTAssertEqual(
@@ -232,13 +232,22 @@ final class VerwaltungTests: XCTestCase {
     }
 
     func testVorschauUndKnopf() {
+        XCTAssertEqual(VerwaltungLogik.vorschauText(termine: 0, kollisionen: 0),
+                       "Kein passender Termin. Ändere Zeitraum, Wochentag oder Uhrzeit.")
+        XCTAssertEqual(VerwaltungLogik.serienAktion(nil), .pruefen)
+        XCTAssertEqual(VerwaltungLogik.serienAktion([]), .leer)
+        let frei = SerienTermin(beginn: "2026-12-24T17:30:00Z", ende: "2026-12-24T19:00:00Z")
+        XCTAssertEqual(VerwaltungLogik.serienAktion([frei]), .anlegen)
+        var belegt = frei
+        belegt.belegungId = "1"
+        XCTAssertEqual(VerwaltungLogik.serienAktion([frei, belegt]), .nachfragen)
         XCTAssertEqual(
             VerwaltungLogik.vorschauText(termine: 5, kollisionen: 0),
             "5 Termine, nichts im Weg. Die Serie kann so angelegt werden."
         )
-        XCTAssertTrue(VerwaltungLogik.vorschauText(termine: 5, kollisionen: 2).hasPrefix("2 Buchungen liegen im Weg."))
+        XCTAssertTrue(VerwaltungLogik.vorschauText(termine: 5, kollisionen: 2).hasPrefix("2 bestehende Belegungen werden abgesagt."))
         XCTAssertEqual(VerwaltungLogik.anlegenText(termine: 5, kollisionen: 0), "Serie anlegen · 5 Termine")
-        XCTAssertEqual(VerwaltungLogik.anlegenText(termine: 5, kollisionen: 1), "Anlegen und 1 Buchung verdrängen")
+        XCTAssertEqual(VerwaltungLogik.anlegenText(termine: 5, kollisionen: 1), "Anlegen und verdrängen")
         // 16:30 UTC am 6.10. ist Dienstag 18:30 in Berlin
         XCTAssertEqual(
             VerwaltungLogik.kollisionsZeile(startsAt: "2026-10-06T16:30:00+00:00", mitglied: "Max Muster", art: "buchung"),

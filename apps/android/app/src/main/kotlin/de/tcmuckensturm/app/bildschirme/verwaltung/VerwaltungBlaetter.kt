@@ -92,6 +92,8 @@ import de.tcmuckensturm.app.daten.VerwaltungsStand
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Radius
 import de.tcmuckensturm.kern.Zeit
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import java.util.UUID
 import kotlinx.coroutines.launch
 
@@ -435,16 +437,16 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
     val f = TcmTheme.farben
     val scope = rememberCoroutineScope()
     var form by remember {
-        val heute = heute(m)
+        val heute = m.jetzt.atZone(Zeit.berlinZone).toLocalDate()
         mutableStateOf(
             SerienEingabe(
                 courtId = stand.aktivePlaetze.firstOrNull()?.id ?: "",
                 bookingTypeCode = stand.blockungsarten.firstOrNull()?.schluessel ?: "training",
-                weekday = 2,
+                weekday = heute.dayOfWeek.value % 7,
                 startTime = "18:30",
                 endTime = "20:00",
-                validFrom = heute,
-                validTo = heute,
+                validFrom = VerwaltungLogik.isoZuDeutsch(heute.toString()),
+                validTo = VerwaltungLogik.isoZuDeutsch(heute.plusDays(7).toString()),
                 title = "",
             ),
         )
@@ -452,35 +454,46 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
     var vorschau by remember { mutableStateOf<List<SerienTermin>?>(null) }
     var fehler by remember { mutableStateOf<String?>(null) }
     var laeuft by remember { mutableStateOf(false) }
+    var nachfragen by remember { mutableStateOf(false) }
+    val ergebnis = remember { BringIntoViewRequester() }
     val kollisionen = vorschau.orEmpty().filter { it.belegungId != null }
 
     // Jede Aenderung macht die Vorschau ungueltig.
     fun setze(neu: SerienEingabe) {
         form = neu
         vorschau = null
+        nachfragen = false
+        fehler = null
     }
 
     fun pruefen() {
         if (laeuft) return
         laeuft = true
+        val eingabe = form
         scope.launch {
-            m.quelle.vorschau(form)
+            val antwort = m.quelle.vorschau(eingabe)
+            laeuft = false
+            if (form != eingabe) return@launch
+            antwort
                 .onSuccess {
                     vorschau = it
                     fehler = null
                 }
                 .onFailure { fehler = it.message }
-            laeuft = false
         }
     }
 
     fun anlegen(verdraengen: Boolean) {
         if (laeuft) return
         laeuft = true
+        val eingabe = form
         scope.launch {
-            val e = m.quelle.legeSerieAn(form, verdraengen)
+            val e = m.quelle.legeSerieAn(eingabe, verdraengen)
             laeuft = false
-            if (e.ok) m.erledigt(e) else fehler = e.meldung
+            if (e.ok) m.erledigt(e) else {
+                vorschau = null
+                fehler = e.meldung
+            }
         }
     }
 
@@ -489,9 +502,16 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
         titel = "Serie anlegen",
         geaendert = form.title.isNotEmpty(),
         laeuft = laeuft,
-        knopf = if (v == null) "Vorschau" else VerwaltungLogik.anlegenText(v.size, kollisionen.size),
-        knopfGesperrt = form.title.isBlank(),
-        speichern = { if (v == null) pruefen() else anlegen(verdraengen = kollisionen.isNotEmpty()) },
+        knopf = if (v.isNullOrEmpty()) "Vorschau" else VerwaltungLogik.anlegenText(v.size, kollisionen.size),
+        knopfGesperrt = form.title.isBlank() || v?.isEmpty() == true,
+        speichern = {
+            when {
+                v == null -> pruefen()
+                v.isEmpty() -> Unit
+                kollisionen.isNotEmpty() -> nachfragen = true
+                else -> anlegen(verdraengen = false)
+            }
+        },
         fussHinweis = if (v == null) "Erst die Vorschau zeigt, was im Weg liegt." else null,
         zu = zu,
     ) {
@@ -516,12 +536,15 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
             DatumFeld("Bis", form.validTo, { setze(form.copy(validTo = it)) }, Modifier.weight(1f))
         }
         if (v != null) {
-            AbschnittTitel("Vorschau")
-            Folgen(
-                VerwaltungLogik.vorschauText(v.size, kollisionen.size),
-                ok = kollisionen.isEmpty(),
-                zeilen = kollisionen.map { VerwaltungLogik.kollisionsZeile(it.beginn, it.belegtVon, it.sorte) },
-            )
+            LaunchedEffect(v) { ergebnis.bringIntoView() }
+            Column(Modifier.bringIntoViewRequester(ergebnis)) {
+                AbschnittTitel("Vorschau")
+                Folgen(
+                    VerwaltungLogik.vorschauText(v.size, kollisionen.size),
+                    ok = v.isNotEmpty() && kollisionen.isEmpty(),
+                    zeilen = kollisionen.map { VerwaltungLogik.kollisionsZeile(it.beginn, it.belegtVon, it.sorte) },
+                )
+            }
         } else {
             // Wie im Entwurf: in einem Satz, was angelegt wird.
             Row(
@@ -532,6 +555,18 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
                 Text(VerwaltungLogik.serienSatz(form, stand.aktivePlaetze), style = Entwurf.schrift(15.sp), color = f.ink)
             }
         }
+    }
+    if (nachfragen && kollisionen.isNotEmpty()) {
+        Rueckfrage(
+            titel = VerwaltungLogik.verdraengung(kollisionen.size),
+            aktion = "Anlegen und verdrängen",
+            abbrechenText = "Doch nicht",
+            abbrechen = { nachfragen = false },
+            bestaetigen = {
+                nachfragen = false
+                anlegen(verdraengen = true)
+            },
+        )
     }
 }
 
