@@ -381,7 +381,7 @@ struct RahmenFeld: View {
     }
 
     @ViewBuilder private var eingabe: some View {
-        let prompt = Text(platzhalter ?? (label.isEmpty ? "" : label)).foregroundStyle(Farbe.muted)
+        let prompt = Text(platzhalter ?? "").foregroundStyle(Farbe.muted)
         if geheim && !zeigen {
             SecureField("", text: $text, prompt: prompt)
         } else {
