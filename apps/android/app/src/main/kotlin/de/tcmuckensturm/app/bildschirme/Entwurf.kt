@@ -821,8 +821,8 @@ fun <W> ReiterWahl(
                             .selectable(selected = an, role = Role.Tab) {
                                 if (!an) haptik.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                 wahl(wert)
-                            }
-                            .padding(horizontal = 6.dp),
+                            },
+                        // Ohne Innenabstand: Die Luft steckt schon in der Breite, sonst fehlt sie dem Text, wenn es eng wird.
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
