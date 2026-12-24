@@ -100,19 +100,23 @@ struct ZurueckKopf<Rechts: View>: View {
     var label = "Zurück"
     var aktion: (() -> Void)?
     @ViewBuilder var rechts: Rechts
+    @State private var rechtsBreite: CGFloat = 0
 
     var body: some View {
         ZStack {
             Text(titel)
                 .font(.headline)
                 .foregroundStyle(Farbe.ink)
-                .lineLimit(1)
-                .padding(.horizontal, 96)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, max(40, rechtsBreite) + 8)
                 .accessibilityAddTraits(.isHeader)
             HStack {
                 RunderKnopf(symbol: symbol, label: label) { (aktion ?? { dismiss() })() }
                 Spacer()
                 rechts
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rechtsBreite = $0 }
             }
         }
         .frame(minHeight: 44)
