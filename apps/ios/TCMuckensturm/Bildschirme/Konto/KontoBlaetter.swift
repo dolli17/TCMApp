@@ -952,31 +952,34 @@ private struct EndeFormular: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(mitglied ? "Mitgliedschaft" : "Löschen")
+                        .font(.footnote.weight(.bold))
+                        .tracking(0.6)
+                        .textCase(.uppercase)
+                        .foregroundStyle(Farbe.redInk)
+                    Text(titel)
+                        .font(.system(size: 28, weight: .heavy))
+                        .tracking(-0.6)
+                        .foregroundStyle(Farbe.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                RunderKnopf(symbol: "xmark", label: "Schließen", groesse: 36, farbe: Farbe.ink2) {
+                    text.isEmpty || fertig ? zu() : (verwerfen = true)
+                }
+                .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfen, titleVisibility: .visible) {
+                    Button("Verwerfen", role: .destructive, action: zu)
+                    Button("Weiter bearbeiten", role: .cancel) {}
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 24)
+            .padding(.bottom, 12)
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack(alignment: .top, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(mitglied ? "Mitgliedschaft" : "Löschen")
-                                .font(.footnote.weight(.bold))
-                                .tracking(0.6)
-                                .textCase(.uppercase)
-                                .foregroundStyle(Farbe.redInk)
-                            Text(titel)
-                                .font(.system(size: 28, weight: .heavy))
-                                .tracking(-0.6)
-                                .foregroundStyle(Farbe.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityAddTraits(.isHeader)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        RunderKnopf(symbol: "xmark", label: "Schließen", groesse: 36, farbe: Farbe.ink2) {
-                            text.isEmpty || fertig ? zu() : (verwerfen = true)
-                        }
-                        .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfen, titleVisibility: .visible) {
-                            Button("Verwerfen", role: .destructive, action: zu)
-                            Button("Weiter bearbeiten", role: .cancel) {}
-                        }
-                    }
                     if let meldung {
                         FormMeldung(text: meldung.meldung, ok: meldung.ok)
                     }
@@ -1023,7 +1026,7 @@ private struct EndeFormular: View {
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 24)
+                .padding(.top, 4)
                 .padding(.bottom, 20)
             }
             .scrollDismissesKeyboard(.interactively)

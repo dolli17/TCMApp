@@ -27,50 +27,53 @@ struct VerwaltungsBlatt<Inhalt: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScrollViewReader { leser in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack(alignment: .top, spacing: 12) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(kicker)
-                                .font(.footnote.weight(.bold))
-                                .tracking(0.6)
-                                .textCase(.uppercase)
-                                .foregroundStyle(Farbe.blueInk)
-                                .lineLimit(1)
-                            Text(titel)
-                                .font(.system(size: 30, weight: .heavy))
-                                .tracking(-0.6)
-                                .foregroundStyle(Farbe.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .accessibilityAddTraits(.isHeader)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        RunderKnopf(symbol: "xmark", label: "Schließen", groesse: 36, farbe: Farbe.ink2) {
-                            geaendert ? (verwerfen = true) : schliessen()
-                        }
-                        .disabled(laeuft)
-                        .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfen, titleVisibility: .visible) {
-                            Button("Verwerfen", role: .destructive) { schliessen() }
-                            Button("Weiter bearbeiten", role: .cancel) {}
-                        }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 12) {
+                    Text(kicker)
+                        .font(.footnote.weight(.bold))
+                        .tracking(0.6)
+                        .textCase(.uppercase)
+                        .foregroundStyle(Farbe.blueInk)
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
+                    RunderKnopf(symbol: "xmark", label: "Schließen", groesse: 36, farbe: Farbe.ink2) {
+                        geaendert ? (verwerfen = true) : schliessen()
                     }
-                    .padding(.bottom, 8)
-                    .id("oben")
-                    if let fehler { BlattFehlerZeile(text: fehler) }
-                    // Waehrend die Aktion laeuft, ist die Eingabe gesperrt: Die RPC
-                    // nimmt den Stand vom Tippen, eine spaetere Aenderung ginge verloren.
-                    Group { inhalt }.disabled(laeuft)
+                    .disabled(laeuft)
+                    .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfen, titleVisibility: .visible) {
+                        Button("Verwerfen", role: .destructive) { schliessen() }
+                        Button("Weiter bearbeiten", role: .cancel) {}
+                    }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 28)
-                .padding(.bottom, 20)
+                Text(titel)
+                    .font(.system(size: 28, weight: .heavy))
+                    .tracking(-0.6)
+                    .foregroundStyle(Farbe.ink)
+                    .lineLimit(knopf == nil ? nil : 2)
+                    .minimumScaleFactor(0.8)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
             }
-            .scrollDismissesKeyboard(.interactively)
-            // Ein neuer Fehler steht oben; im langen Textblatt sonst ausser Sicht.
-            .onChange(of: fehler) { _, neu in
-                if neu != nil { withAnimation { leser.scrollTo("oben", anchor: .top) } }
-            }
+            .padding(.horizontal, 20)
+            .padding(.top, 20)
+            .padding(.bottom, 12)
+            ScrollViewReader { leser in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        if let fehler { BlattFehlerZeile(text: fehler) }
+                        // Die RPC nimmt den Stand vom Tippen, eine spaetere Aenderung ginge verloren.
+                        Group { inhalt }.disabled(laeuft)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 20)
+                    .id("oben")
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: fehler) { _, neu in
+                    if neu != nil { withAnimation { leser.scrollTo("oben", anchor: .top) } }
+                }
             }
             if let knopf, let aktion {
                 VStack {
