@@ -390,7 +390,7 @@ private struct OffeneSpielZeile: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(SpieleLogik.besetzung(o) + (text.dabei.map { ", \($0)" } ?? ""))
             // Bei grosser Schrift steht der Marker unter der Suche, sonst fehlt ihm der Platz.
-            let unten = textgroesse >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+            let unten = marker != nil && textgroesse >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
             unten {
                 Text(text.kopf)
                     .font(.system(size: 15))
