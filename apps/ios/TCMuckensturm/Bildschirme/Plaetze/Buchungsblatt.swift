@@ -169,7 +169,7 @@ private struct Segmente<Wert: Hashable>: View {
                         .frame(maxWidth: .infinity)
                     if o.aus {
                         text
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Farbe.muted.opacity(0.7))
                             .padding(.horizontal, 6)
                             .frame(minHeight: hoehe)
@@ -199,10 +199,10 @@ private struct NurFuer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Nur für …").font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.ink)
+                Text("Nur für …").font(.headline).foregroundStyle(Farbe.ink)
                 Spacer(minLength: 8)
                 Text(filter.zusammenfassung)
-                    .font(.system(size: 15))
+                    .font(.subheadline)
                     .foregroundStyle(filter.istEingeschraenkt ? Farbe.blueInk : Farbe.muted)
                     .lineLimit(1)
             }
@@ -223,7 +223,7 @@ private struct NurFuer: View {
                 .fixedSize(horizontal: false, vertical: true)
             if filter.istEingeschraenkt {
                 Button("Für alle öffnen") { filter = .offen }
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.subheadline.weight(.medium))
                     .foregroundStyle(Farbe.blueInk)
                     .buttonStyle(.borderless)
             }
@@ -245,7 +245,7 @@ private struct NurFuer: View {
                     }
                 } label: {
                     Text(wert % 10 == 0 ? "\(wert / 10)" : "\(wert / 10),\(wert % 10)")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.headline)
                         .monospacedDigit()
                         .foregroundStyle(Farbe.ink)
                         .lineLimit(1)
