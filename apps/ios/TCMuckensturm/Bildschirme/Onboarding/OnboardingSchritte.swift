@@ -89,6 +89,7 @@ struct SchrittPasswort: View {
 
 struct SchrittStammdaten: View {
     let k: OnboardingKontext
+    let zeigeFeld: (String) -> Void
 
     @State private var werte: [String: String] = [:]
     @State private var fehler: Profil.Fehler?
@@ -101,11 +102,12 @@ struct SchrittStammdaten: View {
                     feld("nachname", "Nachname", inhalt: .familyName, gross: .words)
                 }
                 feld("titel", "Titel", platzhalter: "Optional", inhalt: .namePrefix)
-                Geburtstag(text: wert("geburtsdatum"), fehler: fehlerText("geburtsdatum"))
+                Geburtstag(text: wert("geburtsdatum"), fehler: fehlerText("geburtsdatum")).id("geburtsdatum")
                 Text("Geschlecht").font(.caption).foregroundStyle(Farbe.ink2).padding(.top, 4).accessibilityHidden(true)
                 WahlFelder(optionen: OnboardingLogik.geschlechter.map { ($0.wert, $0.label) }, auswahl: wert("geschlecht"))
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Geschlecht")
+                    .id("geschlecht")
                 if let f = fehlerText("geschlecht") { FeldFehler(text: f) }
             } header: {
                 KleinKopf(titel: "Person").padding(.top, 6)
@@ -137,13 +139,18 @@ struct SchrittStammdaten: View {
             switch OnboardingLogik.pruefeStammdaten(werte) {
             case let .fehler(f):
                 fehler = f
+                zeigeFeld(f.feld)
                 return .erfolg("")
             case let .ok(geburtstag):
                 senden["geburtsdatum"] = geburtstag
             }
             let r = await k.daten.speichereStammdaten(senden)
             fehler = r.feld.map { Profil.Fehler(feld: $0, meldung: r.meldung) }
-            if !r.ok { return fehler == nil ? r : .erfolg("") }
+            if !r.ok {
+                guard let feld = r.feld, OnboardingLogik.stammdatenFelder.contains(feld) else { return r }
+                zeigeFeld(feld)
+                return .erfolg("")
+            }
             return await k.weiter()
         })
         .onAppear { if werte.isEmpty { werte = OnboardingLogik.stammdatenWerte(k.zustand.profil) } }
@@ -151,7 +158,7 @@ struct SchrittStammdaten: View {
 
     private func wert(_ name: String) -> Binding<String> {
         Binding(get: { werte[name] ?? "" }, set: {
-            if fehler?.feld == name { fehler = nil }
+            fehler = OnboardingLogik.restfehler(fehler, geaendert: name, wert: $0)
             werte[name] = $0
         })
     }
@@ -165,6 +172,7 @@ struct SchrittStammdaten: View {
         tastatur: UIKeyboardType = .default, gross: TextInputAutocapitalization = .sentences
     ) -> some View {
         FormFeld(label: label, text: wert(name), platzhalter: platzhalter, fehler: fehlerText(name), inhaltsTyp: inhalt, tastatur: tastatur, gross: gross)
+            .id(name)
     }
 }
 

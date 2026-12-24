@@ -139,6 +139,15 @@ enum OnboardingLogik {
         ("weiblich", "weiblich"), ("maennlich", "männlich"), ("divers", "divers"),
     ]
 
+    private static let kontaktFehlt = Profil.Fehler(feld: "telefon", meldung: "Bitte Telefon oder Mobil angeben.")
+
+    static func restfehler(_ fehler: Profil.Fehler?, geaendert: String, wert: String) -> Profil.Fehler? {
+        if fehler == kontaktFehlt, geaendert == "telefon" || geaendert == "mobil" {
+            return Profil.trim(wert).isEmpty ? fehler : nil
+        }
+        return fehler?.feld == geaendert ? nil : fehler
+    }
+
     /// Die Felder von onboarding_stammdaten_speichern.
     static let stammdatenFelder = ["vorname", "nachname", "titel", "geburtsdatum", "geschlecht", "strasse", "plz", "ort", "telefon", "mobil"]
 
@@ -181,7 +190,7 @@ enum OnboardingLogik {
         if leer("strasse") { return fehlt("strasse", "Straße fehlt.") }
         if leer("plz") { return fehlt("plz", "Postleitzahl fehlt.") }
         if leer("ort") { return fehlt("ort", "Ort fehlt.") }
-        if leer("telefon") && leer("mobil") { return fehlt("telefon", "Bitte Telefon oder Mobil angeben.") }
+        if leer("telefon") && leer("mobil") { return .fehler(kontaktFehlt) }
         return .ok(geburtstag)
     }
 

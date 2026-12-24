@@ -9,6 +9,9 @@
 
 package de.tcmuckensturm.app.bildschirme.onboarding
 
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.withFrameNanos
 import de.tcmuckensturm.app.bildschirme.WahlFelder
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.Symbol
@@ -183,8 +186,16 @@ fun SchrittStammdaten(k: OnboardingKontext) {
     val werte = remember { mutableStateMapOf<String, String>().apply { putAll(OnboardingLogik.stammdatenWerte(k.zustand.profil)) } }
     var fehler by remember { mutableStateOf<Profil.Fehler?>(null) }
 
+    val felder = remember { OnboardingLogik.stammdatenFelder.associateWith { BringIntoViewRequester() } }
+
+    suspend fun zeigeFehler(f: Profil.Fehler) {
+        fehler = f
+        withFrameNanos { }
+        felder.getValue(f.feld).bringIntoView()
+    }
+
     val setzen: (String, String) -> Unit = { name, wert ->
-        if (fehler?.feld == name) fehler = null
+        fehler = OnboardingLogik.restfehler(fehler, name, wert)
         werte[name] = wert
     }
     val fehlerText = { name: String -> fehler?.takeIf { it.feld == name }?.meldung }
@@ -202,7 +213,7 @@ fun SchrittStammdaten(k: OnboardingKontext) {
         label = label,
         wert = werte[name] ?: "",
         aendern = { setzen(name, it) },
-        modifier = modifier,
+        modifier = modifier.bringIntoViewRequester(felder.getValue(name)),
         platzhalter = platzhalter,
         fehler = fehlerText(name),
         inhaltsTyp = inhalt,
@@ -221,13 +232,14 @@ fun SchrittStammdaten(k: OnboardingKontext) {
             "Geburtsdatum",
             werte["geburtsdatum"] ?: "",
             { setzen("geburtsdatum", it) },
+            modifier = Modifier.bringIntoViewRequester(felder.getValue("geburtsdatum")),
             rahmen = true,
             fehler = fehlerText("geburtsdatum"),
             vorschlag = LocalDate.of(1970, 1, 1),
             von = LocalDate.of(1900, 1, 1),
             bis = LocalDate.now(ZoneOffset.UTC),
         )
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.bringIntoViewRequester(felder.getValue("geschlecht")), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 "Geschlecht",
                 style = Entwurf.caption,
@@ -260,17 +272,20 @@ fun SchrittStammdaten(k: OnboardingKontext) {
         // Erst am Feld zeigen, was fehlt; das Geburtsdatum geht als JJJJ-MM-TT.
         val geburtstag = when (val p = OnboardingLogik.pruefeStammdaten(werte.toMap())) {
             is OnboardingLogik.Pruefung.Fehler -> {
-                fehler = p.fehler
+                zeigeFehler(p.fehler)
                 return@knoepfe Ergebnis.erfolg("")
             }
             is OnboardingLogik.Pruefung.Ok -> p.geburtstag
         }
         val r = k.aktionen.speichereStammdaten(werte.toMap() + ("geburtsdatum" to geburtstag))
-        fehler = r.feld?.let { Profil.Fehler(it, r.meldung) }
+        fehler = null
+        val feld = r.feld
         when {
             r.ok -> k.weiter()
-            // Ein Fehler mit Feld steht am Feld, nicht noch einmal am Knopf.
-            fehler != null -> Ergebnis.erfolg("")
+            feld != null && feld in felder -> {
+                zeigeFehler(Profil.Fehler(feld, r.meldung))
+                Ergebnis.erfolg("")
+            }
             else -> r
         }
     }

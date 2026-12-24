@@ -7,6 +7,13 @@ import XCTest
  * (packages/core/src/beispiele/mein_onboarding-offen.json); die App ordnet nur ein.
  */
 final class OnboardingTests: XCTestCase {
+    func testMobilKorrigiertGemeinsamenKontaktfehler() {
+        let fehlt = Profil.Fehler(feld: "telefon", meldung: "Bitte Telefon oder Mobil angeben.")
+        XCTAssertNil(OnboardingLogik.restfehler(fehlt, geaendert: "mobil", wert: "0171"))
+        XCTAssertEqual(OnboardingLogik.restfehler(fehlt, geaendert: "mobil", wert: " "), fehlt)
+        XCTAssertEqual(OnboardingLogik.restfehler(fehlt, geaendert: "ort", wert: "Ort"), fehlt)
+    }
+
     /// Ein Kind mit offenem Onboarding: nur das Passwort ist erledigt.
     private var kind: OnboardingZustand {
         let onboarding = Onboarding.meinOnboardingLesen(Leser.parse(try! Beispiel.beispiel("mein_onboarding-offen")))

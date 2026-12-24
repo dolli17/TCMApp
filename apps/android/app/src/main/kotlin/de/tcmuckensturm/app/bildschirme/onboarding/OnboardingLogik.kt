@@ -137,6 +137,15 @@ object OnboardingLogik {
     /** Die Werte des Enums geschlecht mit ihrer Bezeichnung. */
     val geschlechter: List<Pair<String, String>> = listOf("weiblich" to "weiblich", "maennlich" to "männlich", "divers" to "divers")
 
+    private val kontaktFehlt = Profil.Fehler("telefon", "Bitte Telefon oder Mobil angeben.")
+
+    fun restfehler(fehler: Profil.Fehler?, geaendert: String, wert: String): Profil.Fehler? {
+        if (fehler == kontaktFehlt && (geaendert == "telefon" || geaendert == "mobil")) {
+            return fehler.takeIf { wert.isBlank() }
+        }
+        return fehler?.takeUnless { it.feld == geaendert }
+    }
+
     /** Die Felder von onboarding_stammdaten_speichern. */
     val stammdatenFelder = listOf("vorname", "nachname", "titel", "geburtsdatum", "geschlecht", "strasse", "plz", "ort", "telefon", "mobil")
 
@@ -175,7 +184,7 @@ object OnboardingLogik {
         if (leer("strasse")) return fehlt("strasse", "Straße fehlt.")
         if (leer("plz")) return fehlt("plz", "Postleitzahl fehlt.")
         if (leer("ort")) return fehlt("ort", "Ort fehlt.")
-        if (leer("telefon") && leer("mobil")) return fehlt("telefon", "Bitte Telefon oder Mobil angeben.")
+        if (leer("telefon") && leer("mobil")) return Pruefung.Fehler(kontaktFehlt)
         return Pruefung.Ok(geburtstag)
     }
 
