@@ -68,9 +68,6 @@ export default async function AntraegeSeite({ searchParams }: { searchParams: Pr
                 : `${offeneAntraege} Menschen möchten Mitglied werden`}
           </p>
         </div>
-        <div className="kopf-aktionen">
-          <Link className="knopf leise" href="/antrag" target="_blank">Formular ansehen</Link>
-        </div>
       </header>
 
       <nav className="ansichten" aria-label="Filter">

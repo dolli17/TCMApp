@@ -155,6 +155,9 @@ for (const [geraet, viewport] of [
         await page.goto("/antrag");
         await expect(page.getByRole("heading", { level: 1, name: "Mitglied werden" })).toBeVisible();
         await expect(page.getByText("Du bist bereits Mitglied.")).toBeVisible();
+        const zumKonto = page.getByRole("link", { name: "Zum Konto", exact: true });
+        await expect(zumKonto).toHaveAttribute("href", "/konto");
+        expect(await zumKonto.evaluate((link) => link.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
         await expect(page.getByRole("button", { name: "Antrag stellen" })).toHaveCount(0);
       });
     }
