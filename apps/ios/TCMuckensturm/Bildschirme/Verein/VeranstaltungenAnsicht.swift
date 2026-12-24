@@ -26,6 +26,10 @@ struct VeranstaltungenAnsicht: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VereinKopf().padding(.bottom, 26)
+                if sitzung.ich?.mitglied == false {
+                    // Nur Darstellung, die Datenbank prueft es (wie im Web).
+                    NurFuerMitglieder(text: NurMitglieder.veranstaltungen)
+                } else {
                 if let fehler {
                     FehlerZeile(text: fehler, erneut: Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } })
                         .padding(.bottom, 16)
@@ -62,6 +66,7 @@ struct VeranstaltungenAnsicht: View {
                     }
                     .buttonStyle(.plain)
                     .padding(.top, 6)
+                }
                 }
             }
             .padding(.horizontal, Entwurf.rand)

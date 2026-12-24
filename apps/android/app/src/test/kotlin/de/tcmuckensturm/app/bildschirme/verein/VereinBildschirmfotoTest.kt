@@ -30,6 +30,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import de.tcmuckensturm.app.bildschirme.NurMitglieder
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.MeinName
@@ -243,7 +244,44 @@ class VereinBildschirmfotoTest {
         compose.onNodeWithText("Vergangene Veranstaltungen").assertExists()
     }
 
+    /** Ohne Mitgliedschaft steht der Weg zum Antrag da, nicht die Ablehnung des Servers mit „Noch einmal“. */
+    @Test
+    fun veranstaltungenOhneMitgliedschaft() {
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                VeranstaltungenSeite(
+                    stand = VeranstaltungenStand(fehler = "Das geht nur für Mitglieder.", laedt = false),
+                    jetzt = Beispiele.jetzt, vergangen = false, kopf = {}, nachladen = {}, umschalten = {}, oeffne = {},
+                    mitglied = false,
+                )
+            }
+        }
+        compose.onNodeWithText(NurMitglieder.VERANSTALTUNGEN).assertExists()
+        compose.onNodeWithText("Das geht nur für Mitglieder.").assertDoesNotExist()
+    }
+
     // ---- Arbeitsdienst ----
+
+    @Test
+    fun arbeitsdienstOhneMitgliedschaft() {
+        val inhalt = ArbeitsdienstInhalt(
+            stand = Abschnitt.Wert(ArbeitsdienstZeile(jahr = 2026, soll = 0.0, ist = 0.0, fehlend = 0.0)),
+            einsaetze = Abschnitt.Fehler("Das geht nur für Mitglieder."),
+            eintraege = Abschnitt.Wert(emptyList()),
+        )
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                ArbeitsdienstSeite(
+                    stand = ArbeitsdienstStand(inhalt = inhalt),
+                    jetzt = Beispiele.jetzt, vergangen = false, kopf = {}, nachladen = {}, umschalten = {}, oeffne = {},
+                    mitglied = false,
+                )
+            }
+        }
+        compose.onNodeWithText(NurMitglieder.ARBEITSDIENST).assertExists()
+        compose.onNodeWithText("Das geht nur für Mitglieder.").assertDoesNotExist()
+        compose.onNodeWithText("Geleistet 2026").assertDoesNotExist()
+    }
 
     @Composable
     private fun Arbeitsdienst(inhalt: ArbeitsdienstInhalt = Beispiele.arbeitsdienst, vergangen: Boolean = false, oeffne: (String) -> Unit = {}) =

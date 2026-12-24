@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -52,6 +53,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tcmuckensturm.app.bildschirme.NurFuerMitglieder
+import de.tcmuckensturm.app.bildschirme.NurFuerMitgliederAnsicht
+import de.tcmuckensturm.app.bildschirme.NurMitglieder
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Vereinsdaten
 import de.tcmuckensturm.app.start.LocalSitzung
@@ -125,6 +129,7 @@ fun VeranstaltungenAnsicht(kopf: @Composable () -> Unit, oeffne: (String) -> Uni
         if (modell.stand.events != null) modell.laden(Ladeart.STILL)
     }
     var vergangen by rememberSaveable { mutableStateOf(false) }
+    val ich by sitzung.ich.collectAsState()
     VeranstaltungenSeite(
         stand = modell.stand,
         jetzt = Instant.now(),
@@ -133,6 +138,8 @@ fun VeranstaltungenAnsicht(kopf: @Composable () -> Unit, oeffne: (String) -> Uni
         nachladen = { modell.laden(Ladeart.NACHLADEN) },
         umschalten = { vergangen = !vergangen },
         oeffne = oeffne,
+        mitglied = ich?.mitglied,
+        nurMitglieder = { NurFuerMitglieder(it) },
     )
 }
 
@@ -145,6 +152,9 @@ fun VeranstaltungenSeite(
     nachladen: () -> Unit,
     umschalten: () -> Unit,
     oeffne: (String) -> Unit,
+    /** false: kein Mitglied, statt der Liste der Weg zum Antrag. */
+    mitglied: Boolean? = null,
+    nurMitglieder: @Composable (String) -> Unit = { NurFuerMitgliederAnsicht(it, null) {} },
 ) {
     val f = TcmTheme.farben
     // Arbeitsdienste haben ihren eigenen Reiter.
@@ -161,6 +171,10 @@ fun VeranstaltungenSeite(
         ) {
             kopf()
             Spacer(Modifier.height(22.dp))
+            if (mitglied == false) {
+                nurMitglieder(NurMitglieder.VERANSTALTUNGEN)
+                return@Column
+            }
             stand.fehler?.let {
                 FehlerKarte(it, stand.aktualisiert, nachladen)
                 Spacer(Modifier.height(16.dp))

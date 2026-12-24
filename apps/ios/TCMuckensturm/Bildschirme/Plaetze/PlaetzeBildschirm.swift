@@ -80,11 +80,12 @@ struct PlaetzeBildschirm: View {
         if sitzung.ich?.mitglied == false {
             NavigationStack {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: Tokens.Abstand.m) {
-                        PlaetzeKopf {}
+                    VStack(alignment: .leading, spacing: 22) {
+                        // Ohne Reiter, sie fuehrten hier nirgendwohin.
+                        SeitenKopf(titel: "Plätze") { Glocke() }.padding(.top, 2)
                         NurFuerMitglieder(text: NurMitglieder.buchen)
                     }
-                    .padding(.horizontal, Tokens.Abstand.rand)
+                    .padding(.horizontal, Entwurf.rand)
                 }
                 .plaetzeTitel()
             }

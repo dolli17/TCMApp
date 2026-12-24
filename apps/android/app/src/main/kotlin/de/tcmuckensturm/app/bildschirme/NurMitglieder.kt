@@ -1,8 +1,8 @@
 /*
  * Leerzustand fuer Menschen ohne Mitgliedschaft (Paket A2)
  *
- * Wer angemeldet, aber kein Mitglied ist, kommt in die App. Buchen und
- * Getraenke zeigen dann statt des Inhalts eine Karte mit dem Weg zum Antrag,
+ * Wer angemeldet, aber kein Mitglied ist, kommt in die App. Buchen, Getraenke,
+ * Veranstaltungen und Arbeitsdienst zeigen dann eine Karte mit dem Weg zum Antrag,
  * wie im Web (plan/page.tsx, verein/getraenke/page.tsx). Der Antrag selbst
  * oeffnet das Web (/antrag).
  */
@@ -16,6 +16,8 @@ import de.tcmuckensturm.app.start.LocalSitzung
 object NurMitglieder {
     const val BUCHEN = "Plätze buchen können nur Mitglieder."
     const val GETRAENKE = "Getränke über die App gibt es für Mitglieder."
+    const val VERANSTALTUNGEN = "Veranstaltungen ansehen können nur Mitglieder."
+    const val ARBEITSDIENST = "Zum Arbeitsdienst anmelden können sich nur Mitglieder."
 
     /** Auf Home statt Buchen, Jetzt frei und Offene Spiele (TCM-97), wie apps/web/src/app/page.tsx. */
     const val HOME = "Plätze buchen und Getränke eintragen können nur Mitglieder."

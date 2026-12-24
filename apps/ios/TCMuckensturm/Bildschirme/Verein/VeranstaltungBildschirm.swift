@@ -78,11 +78,17 @@ struct VeranstaltungBildschirm: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if let fehler {
+                    // Etwa aus einem geteilten Link.
+                    let keinMitglied = sitzung.ich?.mitglied == false
+                    if keinMitglied {
+                        NurFuerMitglieder(text: NurMitglieder.veranstaltungen)
+                    } else if let fehler {
                         FehlerZeile(text: fehler, erneut: Erneut(laeuft: aktualisiert) { Task { await laden(nachladen: true) } })
                             .padding(.bottom, 16)
                     }
-                    if laedt && detail == nil {
+                    if keinMitglied {
+                        EmptyView()
+                    } else if laedt && detail == nil {
                         ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
                     } else if let d = detail {
                         inhalt(d, jetzt: jetzt)
