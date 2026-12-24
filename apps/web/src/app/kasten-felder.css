@@ -296,6 +296,7 @@ body .auth-karte .anmelde-zeile input { min-height: 24px; padding: 0; font-size:
 .auth-karte .anmelde-hinweis { padding: 2px 4px; font-size: 14px; }
 /* Erfolg und Ablauf als getönte Fläche */
 .auth-karte .anmelde-gruppe > .anmelde-hinweis:only-child { padding: 14px 16px; border-radius: 16px; }
+.auth-karte .sheet > form > .hinweis { margin: 0; padding: 14px 16px; border-radius: 16px; background: var(--blue-soft); font-size: 14px; }
 .auth-karte .anmelde-gruppe > .anmelde-hinweis.fehler:only-child { background: color-mix(in srgb, var(--red) 10%, var(--surf)); }
 .auth-karte .anmelde-gruppe > .anmelde-hinweis.erfolg:only-child { background: color-mix(in srgb, var(--green) 12%, var(--surf)); }
 .auth-karte .sheet .anmelde-fuss { margin: -8px 0 0; padding: 0 4px; }
@@ -303,8 +304,11 @@ body .auth-karte .anmelde-zeile input { min-height: 24px; padding: 0; font-size:
 .auth-karte .knopf.haupt.gross { height: 52px; border-radius: 999px; font-size: 16px; }
 .auth-karte .sheet .anmelde-fusszeile { min-height: 36px; }
 .auth-karte .sheet .rechtliches { margin-top: auto; }
+/* Unten auf der Seite, nicht am Fensterrand: Bei niedrigem Fenster steht die
+   Zeile unter der Karte statt darauf. Den Platz dafür hält der Innenabstand. */
 @media (min-width: 640px) {
-  .auth-karte .sheet .rechtliches { position: fixed; left: 0; right: 0; bottom: 12px; margin: 0; }
+  .auth.auth-karte:not(.antragsseite) { position: relative; padding-bottom: 72px; }
+  .auth-karte .sheet .rechtliches { position: absolute; left: 0; right: 0; bottom: 12px; margin: 0; }
 }
 /* Buchungsarten: passt in die Karte; wird es doch zu eng, rollt die Tabelle in sich */
 .arten-rahmen { max-width: 100%; overflow-x: auto; }
