@@ -55,6 +55,8 @@ struct PlatzRaster: View {
     let modell: PlaetzeModell
     /// Breite des Rasters (vom Bildschirm gemessen)
     let breite: CGFloat
+    /// Meldet, ob jetzt und die naechste ganze Buchung im Bild sind.
+    var jetztSichtbar: (Bool) -> Void = { _ in }
 
     var body: some View {
         let m = modell
@@ -117,7 +119,21 @@ struct PlatzRaster: View {
                 .accessibilityLabel("Belegung nach Plätzen und Uhrzeit")
             }
             .frame(height: (fest ? 0 : Mass.kopf + 1) + hoehe, alignment: .top)
-            // Sprungmarke eine Stunde vor jetzt: dahin rollt die Belegung beim Oeffnen.
+            .overlay(alignment: .topLeading) {
+                if let jetztMin, jetztMin >= m.oeffnung, jetztMin < m.schluss {
+                    let bis = PlaetzeLogik.jetztBis(jetztMin: jetztMin, raster: m.raster, dauer: m.dauer, schluss: m.schluss)
+                    Color.clear
+                        .frame(width: 1, height: Mass.px(bis - jetztMin))
+                        .onGeometryChange(for: Bool.self) { g in
+                            guard let bild = g.bounds(of: .scrollView(axis: .vertical)) else { return false }
+                            return bild.minY <= 0 && bild.maxY >= g.size.height
+                        } action: { jetztSichtbar($0) }
+                        .offset(y: (fest ? 0 : Mass.kopf + 1) + Mass.px(jetztMin - m.oeffnung))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            // Sprungmarke eine Stunde vor jetzt: dahin rollt die Belegung, wenn jetzt beim Oeffnen nicht im Bild ist.
             .overlay(alignment: .topLeading) {
                 if let jetztMin, jetztMin - 60 > m.oeffnung {
                     VStack(spacing: 0) {

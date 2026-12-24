@@ -113,6 +113,11 @@ enum PlaetzeLogik {
         return oeffnung
     }
 
+    /// Bis wohin der Plan beim Oeffnen zu sehen sein soll: jetzt und die naechste ganze Buchung. Nur sonst rollt er zur Uhrzeit.
+    static func jetztBis(jetztMin: Int, raster: Int, dauer: Int, schluss: Int) -> Int {
+        min((jetztMin / max(raster, 1) + 1) * max(raster, 1) + dauer, schluss)
+    }
+
     /// Die Startzeiten im Anzeigeblock (bei 60 Minuten 17:00-18:00), die canStartAt bestehen.
     static func startzeiten(
         tag: String, courtId: String, stunde: Int, anzeige: Int, raster: Int, dauer: Int, schluss: Int,

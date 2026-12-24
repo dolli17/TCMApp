@@ -142,6 +142,14 @@ class PlaetzeLogikTest {
     }
 
     @Test
+    fun jetztBis() {
+        // 14:10 bei halben Stunden und 60 Minuten Spielzeit: die naechste Buchung geht von 14:30 bis 15:30.
+        assertEquals(930, PlaetzeLogik.jetztBis(850, 30, 60, 1260))
+        assertEquals(990, PlaetzeLogik.jetztBis(870, 30, 90, 1260))
+        assertEquals(1260, PlaetzeLogik.jetztBis(1230, 30, 60, 1260))
+    }
+
+    @Test
     fun startzeitenUndStunde() {
         // 17:30-18:30 belegt: um 16 Uhr gehen beide Haelften, um 17 Uhr keine, um 18 Uhr nur 18:30.
         val b = belegung("beginn" to "2026-10-29T16:30:00Z", "ende" to "2026-10-29T17:30:00Z")
