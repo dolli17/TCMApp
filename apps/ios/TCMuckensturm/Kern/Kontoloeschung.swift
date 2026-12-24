@@ -98,7 +98,6 @@ enum KontoLoeschen {
     static let erklaerung = [
         "Damit löschst du dein Konto und deine Anmeldung für App und Web. Danach kannst du dich nicht mehr anmelden.",
         "Was der Verein aufbewahren muss, etwa Beiträge und Lastschriften, bleibt so lange erhalten wie vorgeschrieben.",
-        "Solange deine Mitgliedschaft läuft, lässt sich das Konto nicht löschen. Kündige sie zuerst; löschen kannst du es, wenn sie zum Jahresende geendet hat.",
     ]
     static let bestaetigungLabel = "Zur Bestätigung deinen Nachnamen eingeben"
     static let absenden = "Konto löschen"

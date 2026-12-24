@@ -133,6 +133,27 @@ final class KontoBildschirmTests: BildschirmTestfall {
         await blatt(.passwort, Attrappe(), erwartet: ["Passwort ändern"])
     }
 
+    func testLoeschenOhneMitgliedschaftPrueftVorRueckfrage() async {
+        let a = Attrappe()
+        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") {
+            $0["mitglied"] = false
+            $0["mitgliedschaft"] = NSNull()
+        })
+        a.setze("konto_loeschen_pruefen", json: "[]")
+        let client = a.client()
+        let inhalt = await KontoBildschirm.lade(Kontodaten(client: client), Startdaten(client: client))
+        await pruefe("konto-loeschen", schemata: [.hell], erwartet: [KontoLoeschen.bestaetigungLabel],
+                     nicht: ["Kündige sie zuerst"], danach: { b in
+            XCTAssertTrue(b.tippe(KontoLoeschen.absenden))
+            let fehlt = await b.warteAuf([KontoLoeschen.bestaetigungFalsch])
+            XCTAssertEqual(fehlt, [])
+            XCTAssertFalse(b.texte().contains(KontoLoeschen.bestaetigungFrage))
+        }) {
+            KontoBlattInhalt(art: .loeschen, inhalt: inhalt, zu: {}, gespeichert: { _ in }, geaendert: {}, erneut: {})
+                .environment(a.sitzung())
+        }
+    }
+
     func testBlattKuendigung() async {
         await blatt(.loeschen, Attrappe(), erwartet: [Kuendigung.titel])
     }

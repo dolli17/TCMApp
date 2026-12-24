@@ -919,6 +919,7 @@ private struct EndeFormular: View {
     @State private var meldung: Ergebnis?
     @State private var verwerfen = false
     @State private var hindernisse: [String] = []
+    @State private var nachnameFehler: String?
 
     private var mitglied: Bool { profil?.mitglied ?? true }
     private var stand: Kuendigung.Stand? { Kuendigung.stand(profil?.mitgliedschaft) }
@@ -987,7 +988,7 @@ private struct EndeFormular: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
-                    if !fertig && !zuruecknehmen && !nurStand {
+                    if !fertig && !zuruecknehmen && !nurStand && hindernisse.isEmpty {
                         let label = mitglied ? Kuendigung.grundLabel : KontoLoeschen.bestaetigungLabel
                         VStack(alignment: .leading, spacing: 8) {
                             Text(label).font(.headline).foregroundStyle(Farbe.ink)
@@ -1005,6 +1006,10 @@ private struct EndeFormular: View {
                             .padding(14)
                             .frame(minHeight: mitglied ? 110 : 52, alignment: .topLeading)
                             .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .onChange(of: text) { nachnameFehler = nil }
+                            if let nachnameFehler {
+                                Text(nachnameFehler).font(.footnote).foregroundStyle(Farbe.redInk)
+                            }
                         }
                         .padding(.top, 4)
                     }
@@ -1016,7 +1021,12 @@ private struct EndeFormular: View {
             .scrollDismissesKeyboard(.interactively)
             if !fertig && !nurStand && (mitglied || hindernisse.isEmpty) {
                 VStack {
-                    GrossKnopf(titel: aktion, stil: .rot, laeuft: laeuft) { rueckfrage = true }
+                    GrossKnopf(titel: aktion, stil: .rot, laeuft: laeuft) {
+                        if !mitglied {
+                            nachnameFehler = KontoLoeschen.pruefen(text, nachname: profil?.nachname ?? "")
+                        }
+                        rueckfrage = nachnameFehler == nil
+                    }
                         .confirmationDialog(frage, isPresented: $rueckfrage, titleVisibility: .visible) {
                             Button(bestaetigen, role: .destructive, action: senden)
                             Button(Kuendigung.abbrechen, role: .cancel) {}
