@@ -1885,7 +1885,7 @@ private struct SpielerKreis: View {
                     .overlay(alignment: .bottomTrailing) {
                         if wegLabel != nil {
                             Group {
-                                if hakenVorbei {
+                                if hakenVorbei || ruhig {
                                     Image(systemName: "minus.circle.fill")
                                         .font(.system(size: 17))
                                         .symbolRenderingMode(.palette)
@@ -1899,7 +1899,7 @@ private struct SpielerKreis: View {
                             .offset(x: 4, y: 3)
                             .task {
                                 try? await Task.sleep(for: .seconds(1))
-                                withAnimation(ruhig ? nil : .easeOut(duration: 0.18)) { hakenVorbei = true }
+                                withAnimation(.easeOut(duration: 0.18)) { hakenVorbei = true }
                             }
                         }
                     }
