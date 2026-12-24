@@ -1,23 +1,11 @@
+import { ansicht, ARTEN, REITER, reiterVon, veranstaltungsLink, type Ansicht, type Reiter } from "./ansicht";
 import Link from "next/link";
-import { EVENT_KIND_LABEL, eventReiter, eventStatusMarke, type EventKind, type VerwaltungEvent } from "@tcm/core";
+import { EVENT_KIND_LABEL, eventStatusMarke, type EventKind, type VerwaltungEvent } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { Leerzustand } from "@/components/Leerzustand";
 
 export const dynamic = "force-dynamic";
 
-type Reiter = "kommend" | "entwuerfe" | "vergangen" | "abgesagt";
-const REITER: { wert: Reiter; label: string }[] = [
-  { wert: "kommend", label: "Kommend" },
-  { wert: "entwuerfe", label: "Entwürfe" },
-  { wert: "vergangen", label: "Vergangen" },
-  { wert: "abgesagt", label: "Abgesagt" },
-];
-const ARTEN: { wert: EventKind | ""; label: string }[] = [
-  { wert: "", label: "Alle Arten" },
-  { wert: "fest", label: "Feste" },
-  { wert: "termin", label: "Termine" },
-  { wert: "arbeitseinsatz", label: "Arbeitsdienst" },
-];
 const ART_MARKE: Record<EventKind, string> = { fest: "gelb", termin: "blau", arbeitseinsatz: "gruen" };
 
 const BERLIN = "Europe/Berlin";
@@ -34,29 +22,18 @@ const UHR = new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit
 export default async function VeranstaltungenSeite({
   searchParams,
 }: {
-  searchParams: Promise<{ reiter?: string; art?: string }>;
+  searchParams: Promise<Ansicht>;
 }) {
-  const p = await searchParams;
-  const reiter: Reiter = REITER.some((r) => r.wert === p.reiter) ? (p.reiter as Reiter) : "kommend";
-  const art = ARTEN.some((a) => a.wert === p.art) ? (p.art as EventKind | "") : "";
+  const { reiter, art } = ansicht(await searchParams);
 
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("veranstaltungen_uebersicht");
   const jetzt = new Date();
   const alle: VerwaltungEvent[] = data ?? [];
-  const reiterVon = (e: VerwaltungEvent): Reiter =>
-    e.stand === "abgesagt" ? "abgesagt" : eventReiter(e, jetzt);
 
-  const sichtbar = alle.filter((e) => reiterVon(e) === reiter && (art === "" || e.art === art));
+  const sichtbar = alle.filter((e) => reiterVon(e, jetzt) === reiter && (art === "" || e.art === art));
   if (reiter === "vergangen" || reiter === "abgesagt") sichtbar.reverse();
-  const anzahl = (r: Reiter) => alle.filter((e) => reiterVon(e) === r && (art === "" || e.art === art)).length;
-  const link = (r: Reiter, a: string) => {
-    const q = new URLSearchParams();
-    if (r !== "kommend") q.set("reiter", r);
-    if (a) q.set("art", a);
-    const s = q.toString();
-    return `/admin/veranstaltungen${s ? `?${s}` : ""}`;
-  };
+  const anzahl = (r: Reiter) => alle.filter((e) => reiterVon(e, jetzt) === r && (art === "" || e.art === art)).length;
 
   return (
     <div className="verwaltung veranstaltungen-liste">
@@ -80,14 +57,14 @@ export default async function VeranstaltungenSeite({
       <div className="va-leiste">
         <nav className="serien-reiter" aria-label="Stand">
           {REITER.map((r) => (
-            <Link key={r.wert} href={link(r.wert, art)} aria-current={reiter === r.wert ? "page" : undefined}>
+            <Link key={r.wert} href={veranstaltungsLink({ reiter: r.wert, art })} aria-current={reiter === r.wert ? "page" : undefined}>
               {r.label} <span>{anzahl(r.wert)}</span>
             </Link>
           ))}
         </nav>
         <nav className="va-arten" aria-label="Art">
           {ARTEN.map((a) => (
-            <Link key={a.wert} href={link(reiter, a.wert)} aria-current={art === a.wert ? "page" : undefined}>{a.label}</Link>
+            <Link key={a.wert} href={veranstaltungsLink({ reiter, art: a.wert })} aria-current={art === a.wert ? "page" : undefined}>{a.label}</Link>
           ))}
         </nav>
       </div>
@@ -111,7 +88,7 @@ export default async function VeranstaltungenSeite({
             const anteil = e.plaetze ? Math.min(1, e.personen / e.plaetze) : 0;
             return (
               <li key={e.id}>
-                <Link href={`/admin/veranstaltungen/${e.id}`}>
+                <Link href={veranstaltungsLink({ reiter, art }, e.id)}>
                   <span className="va-kachel" aria-hidden="true">
                     <small>{MONAT.format(d).replace(".", "").toUpperCase()}</small>
                     <b>{TAG.format(d)}</b>

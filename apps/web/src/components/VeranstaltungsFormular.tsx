@@ -19,6 +19,7 @@ import { KapselFeld } from "./KapselFeld";
  */
 export function VeranstaltungsFormular({
   id,
+  detail,
   anfang,
   entwurf,
   angemeldet = 0,
@@ -26,6 +27,7 @@ export function VeranstaltungsFormular({
 }: {
   /** null = neu */
   id: string | null;
+  detail?: string;
   anfang: EventFormular;
   /** Noch nicht veröffentlicht: dann gibt es "Als Entwurf speichern" und "Veröffentlichen" */
   entwurf: boolean;
@@ -56,7 +58,7 @@ export function VeranstaltungsFormular({
         setFehler(e.meldung);
         return;
       }
-      router.push(`/admin/veranstaltungen/${e.id ?? id}`);
+      router.push(detail ?? `/admin/veranstaltungen/${e.id ?? id}`);
       router.refresh();
     });
   }

@@ -2256,7 +2256,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .va-tabelle { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 22px; background: var(--surf); overflow: hidden; }
 .va-tabelle li + li { border-top: 1px solid var(--line); }
 .va-tabelle a {
-  display: grid; grid-template-columns: 60px minmax(0, 1fr) 120px minmax(180px, 280px) 120px 20px; align-items: center; gap: 20px;
+  display: grid; grid-template-columns: 60px minmax(0, 1.5fr) 120px minmax(0, 1fr) 120px 20px; align-items: center; gap: var(--space-m);
   padding: 14px 20px; color: inherit; text-decoration: none;
 }
 .va-tabelle a:hover { background: var(--surf-2); }
@@ -2264,7 +2264,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .va-kachel small { font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--muted); }
 .va-kachel b { font-family: var(--font-display); font-size: 24px; line-height: 1.05; color: var(--ink); }
 .va-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.va-text b { font-family: var(--font-display); font-size: 16px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.va-text b { font-family: var(--font-display); font-size: 16px; color: var(--ink); overflow-wrap: anywhere; }
 .va-text small { font-size: 14px; color: var(--muted); }
 .va-tabelle .art-marke { justify-self: start; }
 .art-marke.gelb { background: #FFF6D1; color: #7A5C00; }
@@ -2310,13 +2310,11 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .va-aktion small { font-size: 13px; color: var(--muted); }
 .va-karte.teilnehmer { padding: 0; overflow: visible; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .va-karte.teilnehmer .tn-liste { min-width: 0; }
-.va-karte.teilnehmer .tn-bearbeiten input:not([type]) { min-width: 0; max-width: 100%; }
 .va-karte.teilnehmer :is(.tn-name, .tn-mit) { overflow-wrap: anywhere; }
-.va-karte.teilnehmer :is(.tn-bearbeiten, .tn-da, .serien-reiter) { flex-wrap: wrap; }
-.va-karte.teilnehmer .teilnehmer-hinzu { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
-.va-karte.teilnehmer .teilnehmer-hinzu label.breit { grid-column: auto; }
-.va-karte.teilnehmer .teilnehmer-hinzu:has(> label:nth-of-type(3)) label.breit { grid-column: 1 / -1; }
-.va-karte.teilnehmer .teilnehmer-hinzu :is(label, input) { min-width: 0; width: 100%; }
+.va-karte.teilnehmer :is(.tn-da, .serien-reiter) { flex-wrap: wrap; }
+.va-karte.teilnehmer .teilnehmer-hinzu { grid-template-columns: minmax(0, 1fr) auto; }
+.va-karte.teilnehmer .kasten-felder .formraster { margin: 0; }
+.va-karte.teilnehmer .formraster :is(label, input) { min-width: 0; }
 .tn-kopf { display: flex; align-items: center; gap: 16px; padding: 16px 20px; flex-wrap: wrap; }
 .tn-kopf h2 { margin-right: 6px; }
 .tn-kopf .serien-reiter { margin: 0; }
@@ -2343,9 +2341,10 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .tn-liste .tn-name b { font-size: 15px; color: var(--ink); }
 .tn-liste .tn-name small { font-size: 13px; color: var(--muted); }
 .tn-liste .tn-mit { font-size: 14px; color: var(--ink-2); min-width: 0; }
-.tn-liste .tn-bearbeiten { display: flex; gap: 6px; }
-.tn-liste .tn-bearbeiten input { height: 34px; }
-.tn-liste .tn-bearbeiten .klein-zahl { width: 50px; }
+.tn-liste li:has(.tn-bearbeiten) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.tn-liste li:has(.tn-bearbeiten) .tn-mit { grid-area: 2 / 1 / 3 / -1; }
+.tn-liste li:has(.tn-bearbeiten) .zeilen-knoepfe { grid-area: 3 / 1 / 4 / -1; }
+.tn-liste li:has(.tn-bearbeiten) .zeilen-knoepfe .knopf { min-height: var(--size-zeile); }
 .tn-liste .tn-geld { display: flex; align-items: center; gap: 10px; }
 .tn-liste .tn-da { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; color: var(--ink-2); }
 .tn-liste .tn-da { gap: 6px; }

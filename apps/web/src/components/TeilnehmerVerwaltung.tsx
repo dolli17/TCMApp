@@ -183,21 +183,27 @@ export function TeilnehmerVerwaltung({
                   <b>{anzeigeName(z.name)}</b>
                   <small>{z.stand === "angemeldet" ? `angemeldet ${seit(z)}` : seit(z)}</small>
                 </span>
-                <span className="tn-mit">
+                <span className={imBearbeiten ? "tn-mit kasten-felder" : "tn-mit"}>
                   {imBearbeiten ? (
-                    <span className="tn-bearbeiten">
+                    <span className="tn-bearbeiten formraster">
                       {mitBegleitung && (
-                        <input
-                          className="klein-zahl" inputMode="numeric" value={bearbeiten.begleitung}
-                          aria-label={`Begleitpersonen von ${z.name}`}
-                          onChange={(e) => setBearbeiten({ ...bearbeiten, begleitung: e.target.value })}
-                        />
+                        <label className="halb">
+                          <span>Begleitpersonen</span>
+                          <input
+                            inputMode="numeric" value={bearbeiten.begleitung}
+                            aria-label={`Begleitpersonen von ${z.name}`}
+                            onChange={(e) => setBearbeiten({ ...bearbeiten, begleitung: e.target.value })}
+                          />
+                        </label>
                       )}
-                      <input
-                        value={bearbeiten.bemerkung} maxLength={500} placeholder="Bemerkung"
-                        aria-label={`Bemerkung von ${z.name}`}
-                        onChange={(e) => setBearbeiten({ ...bearbeiten, bemerkung: e.target.value })}
-                      />
+                      <label className={mitBegleitung ? "halb" : undefined}>
+                        <span>Bemerkung</span>
+                        <input
+                          value={bearbeiten.bemerkung} maxLength={500}
+                          aria-label={`Bemerkung von ${z.name}`}
+                          onChange={(e) => setBearbeiten({ ...bearbeiten, bemerkung: e.target.value })}
+                        />
+                      </label>
                     </span>
                   ) : (
                     [z.begleitpersonen > 0 ? `+${z.begleitpersonen} Begleitung` : null, z.bemerkung].filter(Boolean).join(" · ") || "–"
@@ -308,27 +314,29 @@ export function TeilnehmerVerwaltung({
       {!abgesagt && (
         <form
           id="nachtragen"
-          className="teilnehmer-hinzu"
+          className="teilnehmer-hinzu kasten-felder"
           onSubmit={(e) => { e.preventDefault(); hinzufuegen(); }}
           aria-label="Teilnehmer nachtragen"
         >
-          <label className="breit">
-            <span>Mitglied nachtragen</span>
-            <input list="event-mitglieder" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" />
-            <datalist id="event-mitglieder">
-              {waehlbar.map((m) => <option key={m.id} value={m.name} />)}
-            </datalist>
-          </label>
-          {mitBegleitung && (
-            <label>
-              <span>Begleitpersonen</span>
-              <input inputMode="numeric" value={begleitung} onChange={(e) => setBegleitung(e.target.value)} />
+          <div className="formraster">
+            <label className={mitBegleitung ? undefined : "halb"}>
+              <span>Mitglied nachtragen</span>
+              <input list="event-mitglieder" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" />
+              <datalist id="event-mitglieder">
+                {waehlbar.map((m) => <option key={m.id} value={m.name} />)}
+              </datalist>
             </label>
-          )}
-          <label>
-            <span>Bemerkung</span>
-            <input value={bemerkung} onChange={(e) => setBemerkung(e.target.value)} maxLength={500} />
-          </label>
+            {mitBegleitung && (
+              <label className="halb">
+                <span>Begleitpersonen</span>
+                <input inputMode="numeric" value={begleitung} onChange={(e) => setBegleitung(e.target.value)} />
+              </label>
+            )}
+            <label className="halb">
+              <span>Bemerkung</span>
+              <input value={bemerkung} onChange={(e) => setBemerkung(e.target.value)} maxLength={500} />
+            </label>
+          </div>
           <button data-laden type="submit" className="knopf haupt" disabled={laeuft}>Anmelden</button>
           <small className="unterzeile">
             Der Vorstand darf auch nach dem Anmeldeschluss und über die Plätze hinaus nachtragen.
