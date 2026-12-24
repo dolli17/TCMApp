@@ -2441,7 +2441,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 #getraenkemonate .neben { display: flex; align-items: center; gap: var(--space-m); flex-wrap: wrap; justify-content: flex-end; }
 .stand-kennzahlen { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-s); margin-bottom: var(--space-gruppen-rand); }
 .stand-kennzahlen .stand-karte { margin: 0; padding: var(--space-m); }
-.stand-kennzahlen .stand-karte.leer { background: transparent; border-style: dashed; }
+.stand-kennzahlen .stand-karte.leer { background: transparent; border-style: dashed; text-align: left; }
 .stand-kennzahlen .stand-karte.leer:hover { background: var(--surf-2); }
 .stand-kennzahlen .stand-karte.leer :is(.stand-label, b) { color: var(--ink-2); }
 .stand-kennzahlen .stand-karte.leer .stand-label::before { background: var(--muted); }
@@ -2465,6 +2465,8 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .fz-wahl select { height: 32px !important; padding: 0 22px 0 2px !important; border: 0 !important; background-color: transparent !important; box-shadow: none !important; font-weight: 600; font-size: 14px; min-width: 0; width: auto; }
 .fz-csv { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--surf-2); font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; }
 .fz-csv svg { width: 16px; height: 16px; }
+/* Suche und Auswahl sind Labels: ohne den alten Abstand darunter stehen sie auf einer Höhe mit „CSV“. */
+.fz-leiste > :is(.fz-suche, .fz-wahl) { margin: 0; }
 .fz-tabelle { width: 100%; border-collapse: collapse; }
 .fz-tabelle th { padding: 10px 18px; font-size: 12px; font-weight: 600; color: var(--muted); text-align: left; border-bottom: 1px solid var(--line); }
 .fz-tabelle td { padding: 12px 18px; border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -2472,6 +2474,8 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .fz-tabelle tbody tr { cursor: pointer; }
 .fz-tabelle tbody tr:hover, .fz-tabelle tbody tr[aria-selected="true"] { background: var(--blue-soft); }
 .fz-tabelle td > span, .fz-tabelle td b { display: block; font-size: 15px; color: var(--ink); }
+/* Die Stand-Marke bleibt eine Kapsel so breit wie ihr Text. */
+.fz-tabelle td > span.statusmarke { display: inline-block; }
 .fz-tabelle td small { display: block; font-size: 13px; color: var(--muted); }
 .fz-tabelle td small.ohne { color: var(--red-ink); }
 .fz-name { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
