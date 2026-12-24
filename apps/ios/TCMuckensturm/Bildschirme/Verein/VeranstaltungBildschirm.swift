@@ -654,6 +654,7 @@ struct AnmeldeKarte: View {
                     .padding(.horizontal, 14)
                     .frame(minHeight: 48)
                     .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .id("bemerkung")
                     .onChange(of: bemerkung) { _, neu in
                         if neu.count > 500 { bemerkung = String(neu.prefix(500)) }
                     }
@@ -695,6 +696,7 @@ struct AnmeldeKarte: View {
                 .padding(.bottom, 20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .aktivesFeldZeigen(feld ? "bemerkung" : nil)
             VStack {
                 GrossKnopf(
                     titel: art == .neu ? Veranstaltungen.eventAnmeldenKnopf(e, begleitpersonen: begleitung) : "Änderung speichern",

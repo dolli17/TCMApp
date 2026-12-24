@@ -515,6 +515,7 @@ private struct Stammdatenformular: View {
     let gespeichert: (String) -> Void
 
     @State private var entwurf: [String: String] = [:]
+    @FocusState private var aktivesFeld: String?
     @State private var fehlerFeld: String?
     @State private var meldung: Ergebnis?
     @State private var laeuft = false
@@ -562,6 +563,7 @@ private struct Stammdatenformular: View {
                 Text(erklaerung).font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4).padding(.top, 2)
             }
         }
+        .aktivesFeldZeigen(aktivesFeld)
         .sensoryFeedback(.error, trigger: meldung) { _, neu in neu?.ok == false }
         // Der Entwurf startet beim gespeicherten Stand.
         .onAppear {
@@ -587,6 +589,8 @@ private struct Stammdatenformular: View {
             tastatur: f.tastatur,
             gross: f.gross
         )
+        .focused($aktivesFeld, equals: f.name)
+        .id(f.name)
     }
 
     private func absenden() {
