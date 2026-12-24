@@ -97,7 +97,6 @@ object KontoLoeschen {
     val erklaerung = listOf(
         "Damit löschst du dein Konto und deine Anmeldung für App und Web. Danach kannst du dich nicht mehr anmelden.",
         "Was der Verein aufbewahren muss, etwa Beiträge und Lastschriften, bleibt so lange erhalten wie vorgeschrieben.",
-        "Solange deine Mitgliedschaft läuft, lässt sich das Konto nicht löschen. Kündige sie zuerst; löschen kannst du es, wenn sie zum Jahresende geendet hat.",
     )
     const val BESTAETIGUNG_LABEL = "Zur Bestätigung deinen Nachnamen eingeben"
     const val ABSENDEN = "Konto löschen"

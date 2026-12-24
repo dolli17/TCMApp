@@ -12,6 +12,7 @@
 package de.tcmuckensturm.app.bildschirme.plaetze
 
 import de.tcmuckensturm.app.bildschirme.randlos
+import de.tcmuckensturm.app.bildschirme.ruhig
 import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
@@ -128,6 +129,7 @@ import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -316,10 +318,12 @@ private fun Mitspieler(
                 SpielerKreis(KreisArt.DU, name = "bucht")
                 for (id in mitglieder) {
                     val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
-                    SpielerKreis(
-                        KreisArt.ANDERE, Initialen.von(mg.vorname, mg.nachname), mg.vorname ?: mg.name,
-                        label = "${mg.name} entfernen",
-                    ) { aendern(mitglieder - id, gaeste) }
+                    key(id) {
+                        SpielerKreis(
+                            KreisArt.ANDERE, Initialen.von(mg.vorname, mg.nachname), mg.vorname ?: mg.name,
+                            label = "${mg.name} entfernen",
+                        ) { aendern(mitglieder - id, gaeste) }
+                    }
                 }
                 gaeste.forEachIndexed { i, _ ->
                     SpielerKreis(KreisArt.ANDERE, "G", "Gast", label = "Gast ${i + 1} entfernen") {
@@ -666,8 +670,22 @@ private fun SpielerKreis(art: KreisArt, text: String = "", name: String, label: 
             Box {
                 NamensKreis(text, art, groesse = 46.dp)
                 if (aktion != null && art == KreisArt.ANDERE) {
+                    // Der Haken bestaetigt kurz die Wahl, danach zeigt das X, dass ein Tipp entfernt.
+                    val still = ruhig()
+                    var hakenVorbei by remember { mutableStateOf(still) }
+                    LaunchedEffect(Unit) {
+                        delay(1_000)
+                        hakenVorbei = true
+                    }
                     Box(Modifier.align(Alignment.BottomEnd).background(f.surf, CircleShape)) {
-                        ZeichnenderHaken(f.greenInk, 18.dp, dauer = 220, verzug = 0)
+                        if (hakenVorbei) {
+                            Icon(
+                                Icons.Filled.Close, contentDescription = null, tint = f.ink2,
+                                modifier = Modifier.padding(1.dp).size(16.dp).background(f.chip, CircleShape).padding(2.dp),
+                            )
+                        } else {
+                            ZeichnenderHaken(f.greenInk, 18.dp, dauer = 220, verzug = 0)
+                        }
                     }
                 }
             }
@@ -858,7 +876,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
 
     val speichernOffen = !v.nurStorno && v.darfVerwalten && geaendert
     val fussnote = b.istEigene == true && !v.nurStorno && !v.laeuftSchon
-    val hatFuss = m.fensterFehler != null || v.kannSperreAendern || v.kannMitspielen || speichernOffen || v.darfVerwalten
+    val hatFuss = m.fensterFehler != null || v.kannSperreAendern || v.kannMitspielen || speichernOffen || v.darfVerwalten || v.kannAustragen
 
     Geruest(
         fuss = if (!hatFuss) {
@@ -878,11 +896,14 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                         m.speichern(b.belegungId, mitglieder, gaeste)
                     }
                 }
-                if (v.darfVerwalten) {
+                if (v.darfVerwalten || v.kannAustragen) {
                     if (!stornoOffen) {
                         // Erster Schritt: roter Text, noch keine rote Flaeche.
                         Gefahrverweis(v.stornoText(bestaetigen = false), gesperrt = m.laeuft) { stornoOffen = true }
                     } else {
+                        if (v.kannAustragen) {
+                            Fussnote("Wenn du dich austrägst, wird die ganze Buchung storniert. Alle Beteiligten werden benachrichtigt.")
+                        }
                         // Zweiter Schritt: rot gefuellt als Bestaetigung, daneben der neutrale Weg zurueck (U76).
                         NebeneinanderOderUntereinander { breite ->
                             Hauptknopf(
@@ -892,6 +913,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                                 gesperrt = m.laeuft || (v.grundNoetig && grund.isBlank()),
                             ) {
                                 when {
+                                    v.kannAustragen -> m.austragen(b.belegungId)
                                     v.serientermin -> m.terminAbsagen(b.belegungId, grund)
                                     v.nurStorno -> m.sperreAufheben(b.belegungId)
                                     else -> m.stornieren(b.belegungId, grund)
@@ -905,6 +927,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                     }
                 }
                 if (fussnote) Fussnote("Stornieren geht bis Spielbeginn")
+                if (v.kannAustragen && !stornoOffen) Fussnote("Austragen geht bis Spielbeginn")
             }
         },
     ) {

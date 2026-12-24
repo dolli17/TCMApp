@@ -499,7 +499,7 @@ private val stammdatenReihen = listOf(
 private val notfallReihen = listOf(
     listOf(Feld("notfall_name", "Name", ContentType.PersonFullName, gross = KeyboardCapitalization.Words)),
     listOf(Feld("notfall_telefon", "Telefon", ContentType.PhoneNumber, KeyboardType.Phone)),
-    listOf(Feld("notfall_beziehung", "Beziehung", platzhalter = "etwa Mutter, Partner")),
+    listOf(Feld("notfall_beziehung", "Verhältnis", platzhalter = "etwa Mutter, Partner")),
 )
 
 /** Ein Fehler mit Feld steht am Feld, nicht noch einmal oben. */
@@ -1019,6 +1019,7 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, zu: () ->
     var verwerfen by rememberSaveable { mutableStateOf(false) }
     var laeuft by remember { mutableStateOf(false) }
     var meldung by remember { mutableStateOf<Ergebnis?>(null) }
+    var nachnameFehler by rememberSaveable { mutableStateOf<String?>(null) }
     var hindernisse by remember { mutableStateOf<List<String>>(emptyList()) }
     val fertig = meldung?.ok == true
 
@@ -1089,13 +1090,16 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, zu: () ->
                     Text(satz, style = Entwurf.subheadline, color = f.ink2)
                 }
             }
-            if (!fertig && !zuruecknehmen && !nurStand) {
+            if (!fertig && !zuruecknehmen && !nurStand && hindernisse.isEmpty()) {
                 val label = if (mitglied) Kuendigung.GRUND_LABEL else KontoLoeschen.BESTAETIGUNG_LABEL
                 Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(label, style = Entwurf.headline, color = f.ink)
                     BasicTextField(
                         value = text,
-                        onValueChange = { text = if (mitglied) it.take(Kuendigung.GRUND_MAX) else it },
+                        onValueChange = {
+                            text = if (mitglied) it.take(Kuendigung.GRUND_MAX) else it
+                            nachnameFehler = null
+                        },
                         enabled = !laeuft,
                         singleLine = !mitglied,
                         textStyle = Entwurf.body.copy(color = f.ink),
@@ -1111,12 +1115,16 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, zu: () ->
                             feld()
                         },
                     )
+                    nachnameFehler?.let { Text(it, style = Entwurf.footnote, color = f.redInk) }
                 }
             }
         }
         if (!fertig && !nurStand && (mitglied || hindernisse.isEmpty())) {
             FussLeiste {
-                GrossKnopf(aktion, stil = GrossStil.ROT, laeuft = laeuft) { rueckfrage = true }
+                GrossKnopf(aktion, stil = GrossStil.ROT, laeuft = laeuft) {
+                    if (!mitglied) nachnameFehler = KontoLoeschen.pruefen(text, profil?.nachname ?: "")
+                    rueckfrage = nachnameFehler == null
+                }
             }
         } else {
             Spacer(Modifier.navigationBarsPadding())

@@ -2,6 +2,7 @@ package de.tcmuckensturm.app.bildschirme.plaetze
 
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.home.Beispiele
+import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.kern.Zeit
@@ -19,6 +20,7 @@ class SpieleLogikTest {
     private val jetzt = Beispiele.jetzt
     private val termine = Beispiele.termine
     private val offen = Beispiele.offen
+    private val ich = MeinName("Max", "Muster")
 
     @Test
     fun reihenfolge() {
@@ -32,12 +34,15 @@ class SpieleLogikTest {
         assertEquals("1 Buchung", SpieleLogik.terminZaehler(1))
         assertEquals("2 Buchungen", SpieleLogik.terminZaehler(2))
         assertEquals("Platz 3 · Einzel", SpieleLogik.terminTitel(termine[0]))
-        assertEquals("mit Erika Muster", SpieleLogik.terminZeile(termine[0]))
-        assertEquals("nur du", SpieleLogik.terminZeile(termine[0].copy(spieler = listOf("Max Muster"))))
-        assertEquals("du bist eingetragen · gebucht von Jonas Weber", SpieleLogik.terminZeile(termine[1]))
+        assertEquals("mit Erika Muster", SpieleLogik.terminZeile(termine[0], ich))
+        assertEquals("nur du", SpieleLogik.terminZeile(termine[0].copy(spieler = emptyList()), ich))
+        assertEquals("du bist eingetragen · gebucht von Jonas Weber", SpieleLogik.terminZeile(termine[1], ich))
+        // TalkBack nennt dieselben Leute, die als Kreise auf der Karte stehen.
+        val zuDritt = termine[1].copy(spieler = listOf("Max Muster", "Erika Muster"))
+        assertEquals("du bist eingetragen · gebucht von Jonas Weber, mit Erika Muster", SpieleLogik.terminZeile(zuDritt, ich))
         assertEquals("Dein Spiel", SpieleLogik.terminMarker(termine[0]))
         assertEquals("Du bist dabei", SpieleLogik.terminMarker(termine[1]))
-        assertEquals("Heute, 17:00 – 18:00, Platz 3 · Einzel, mit Erika Muster", SpieleLogik.terminLabel(termine[0], jetzt))
+        assertEquals("Heute, 17:00 – 18:00, Platz 3 · Einzel, mit Erika Muster", SpieleLogik.terminLabel(termine[0], ich, jetzt))
     }
 
     @Test
@@ -45,7 +50,7 @@ class SpieleLogikTest {
         assertFalse(SpieleLogik.laeuft(termine[0], jetzt))
         val spaeter = Zeit.datum("2026-09-28T15:30:00Z")!!
         assertTrue(SpieleLogik.laeuft(termine[0], spaeter))
-        assertTrue(SpieleLogik.terminLabel(termine[0], spaeter).endsWith(", läuft"))
+        assertTrue(SpieleLogik.terminLabel(termine[0], ich, spaeter).endsWith(", läuft"))
     }
 
     @Test

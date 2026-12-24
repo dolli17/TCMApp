@@ -15,21 +15,27 @@ struct AnmeldenBildschirm: View {
     @State private var passwort = ""
     @State private var fehler: String?
     @State private var vergessenOffen = false
+    @FocusState private var feld: Feld?
+
+    private enum Feld { case email, passwort }
 
     var body: some View {
         NavigationStack {
             AnmeldeSeite(
                 titel: "Willkommen zurück auf dem Platz.",
                 unterzeile: "Melde dich mit deiner Vereins-E-Mail an.",
-                anmeldungLaeuft: sitzung.anmeldungLaeuft
+                anmeldungLaeuft: sitzung.anmeldungLaeuft,
+                kompakt: feld != nil
             ) {
                 Section {
                     AnmeldeFeld(
                         beschriftung: "E-Mail",
                         text: $email,
                         inhaltsTyp: .username,
-                        tastatur: .emailAddress
+                        tastatur: .emailAddress,
+                        beimAbsenden: { feld = .passwort }
                     )
+                    .focused($feld, equals: .email)
                     AnmeldeFeld(
                         beschriftung: "Passwort",
                         text: $passwort,
@@ -38,6 +44,7 @@ struct AnmeldenBildschirm: View {
                         absenden: .go,
                         beimAbsenden: absenden
                     )
+                    .focused($feld, equals: .passwort)
                     // Die Meldung verraet bewusst nicht, ob die Adresse existiert.
                     if let fehler {
                         AnmeldeHinweis(text: fehler)
@@ -55,6 +62,8 @@ struct AnmeldenBildschirm: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
+            // Wer korrigiert, braucht die alte Meldung nicht mehr; ohne sie bleibt der Knopf auch auf dem iPhone SE ueber der Tastatur.
+            .onChange(of: email + passwort) { fehler = nil }
             .sensoryFeedback(.error, trigger: fehler) { _, neu in neu != nil }
             .navigationDestination(isPresented: $vergessenOffen) {
                 PasswortVergessenBildschirm(email: email) { vergessenOffen = false }

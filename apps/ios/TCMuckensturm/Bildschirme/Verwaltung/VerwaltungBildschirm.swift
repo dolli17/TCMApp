@@ -244,7 +244,7 @@ private struct VerwaltungInhalt: View {
 
 /// Die Plaetze mit dem, was jetzt auf ihnen liegt; nur eine Sperrung ist tippbar.
 private struct PlatzListe: View {
-    @Environment(\.zuTab) private var zuTab
+    @Environment(\.zuPlaetze) private var zuPlaetze
     let plaetze: [VerwalteterPlatz]
     let zustand: [String: PlatzJetzt]
 
@@ -266,9 +266,11 @@ private struct PlatzListe: View {
                     )
                     if i > 0 { Trenner(einzug: 64) }
                     Group {
-                        if fuehrt {
+                        if fuehrt, let id = jetzt?.sperreId {
                             // Bearbeitet und aufgehoben wird eine Sperrung im Platzplan.
-                            Button { zuTab(.plaetze) } label: { zeile }
+                            Button {
+                                zuPlaetze(.plan(Platzwunsch(tag: Zeit.berlinDay(Date()), sperreId: id)))
+                            } label: { zeile }
                                 .buttonStyle(.plain)
                                 .accessibilityHint("Öffnet den Platzplan")
                         } else {
@@ -289,11 +291,21 @@ private struct SerienListe: View {
     let oeffnen: (Serie) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            KleinKopf(titel: "Laufend", zusatz: "\(serien.count) Serien")
-            if serien.isEmpty {
-                LeerKarte(symbol: "repeat", titel: "Noch keine Serien angelegt.")
-            } else {
+        if serien.isEmpty {
+            LeerKarte(symbol: "repeat", titel: "Noch keine Serien angelegt.")
+        } else {
+            VStack(alignment: .leading, spacing: 22) {
+                gruppe("Laufend", serien.filter { ($0.kuenftige ?? 0) > 0 })
+                gruppe("Keine weiteren Termine", serien.filter { ($0.kuenftige ?? 0) == 0 })
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func gruppe(_ titel: String, _ serien: [Serie]) -> some View {
+        if !serien.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                KleinKopf(titel: titel, zusatz: serien.count == 1 ? "1 Serie" : "\(serien.count) Serien")
                 Karte {
                     ForEach(Array(serien.enumerated()), id: \.element.id) { i, s in
                         if i > 0 { Trenner(einzug: 64) }
@@ -303,7 +315,7 @@ private struct SerienListe: View {
                                 titel: s.titel ?? "",
                                 zeit: VerwaltungLogik.serienZeit(weekday: s.wochentag, start: s.beginn, ende: s.ende),
                                 kontext: VerwaltungLogik.serienKontext(typ: s.artName, platz: s.platzName, bis: s.gueltigBis),
-                                hinweis: "\(s.kuenftige ?? 0) offen",
+                                hinweis: s.kuenftige.flatMap { $0 > 0 ? "\($0) offen" : nil },
                                 ton: .leise,
                                 pfeil: true
                             )
@@ -338,30 +350,47 @@ struct VerwaltungZeile: View {
     var body: some View {
         HStack(spacing: 12) {
             kachel
-            VStack(alignment: .leading, spacing: 1) {
-                Text(titel).font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.ink).lineLimit(1)
-                if let zeit {
-                    Text(zeit).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Farbe.ink)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    beschriftung.fixedSize(horizontal: true, vertical: true)
+                    Spacer(minLength: 0)
+                    marke
                 }
-                if let kontext, !kontext.isEmpty {
-                    Text(kontext).font(.system(size: 14)).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 6) {
+                    beschriftung
+                    marke
                 }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // Der Stand als Pille wie im Entwurf: frei gruen, Serie blau, gesperrt rot, sonst grau.
-            if let hinweis {
-                Text(hinweis)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(farbe)
-                    .lineLimit(1)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 26)
-                    .background(grund, in: Capsule())
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             if pfeil { ZeilenPfeil() }
         }
         .padding(.vertical, 2)
         .contentShape(Rectangle())
+    }
+
+    private var beschriftung: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(titel).font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.ink).fixedSize(horizontal: false, vertical: true)
+            if let zeit {
+                Text(zeit).font(.system(size: 15, weight: .semibold)).monospacedDigit().foregroundStyle(Farbe.ink).fixedSize(horizontal: false, vertical: true)
+            }
+            if let kontext, !kontext.isEmpty {
+                Text(kontext).font(.system(size: 14)).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var marke: some View {
+        // Der Stand als Pille wie im Entwurf: frei gruen, Serie blau, gesperrt rot, sonst grau.
+        if let hinweis {
+            Text(hinweis)
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(farbe)
+                .fixedSize()
+                .padding(.horizontal, 10)
+                .frame(minHeight: 26)
+                .background(grund, in: Capsule())
+        }
     }
 
     @ViewBuilder private var kachel: some View {

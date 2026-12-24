@@ -101,12 +101,11 @@ object HomeLogik {
     /** Der gelbe Marker am Termin, den man selbst gebucht hat. */
     const val GEBUCHT = "Du hast gebucht"
 
-    /** Zeile unten auf der Terminkarte: "mit A, B", "Du hast gebucht" oder "von X". */
-    fun mitText(t: MeineBuchung): String {
-        val mit = mitNamen(t)
+    /** Zeile unten auf der Terminkarte: "mit A, B", ohne Namen "Du hast gebucht" oder "Du spielst mit". */
+    fun mitText(t: MeineBuchung, ich: MeinName?): String {
+        val mit = mitNamen(t, ich)
         if (mit.isNotEmpty()) return "mit ${mit.joinToString(", ")}"
-        if (t.binBucher == true) return GEBUCHT
-        return "von ${t.bucherName ?: ""}"
+        return if (t.binBucher == true) GEBUCHT else "Du spielst mit"
     }
 
     /** Unter dem Titel: "Mittwoch, 18. November · TC Muckensturm" (Berliner Zeit). */
@@ -119,10 +118,10 @@ object HomeLogik {
     }
 
     /** "Platz 3 · mit Jonas Weber" */
-    fun terminOrt(t: MeineBuchung): String = "${t.platzName ?: ""} · ${mitText(t)}"
+    fun terminOrt(t: MeineBuchung, ich: MeinName?): String = "${t.platzName ?: ""} · ${mitText(t, ich)}"
 
-    fun terminLabel(t: MeineBuchung, jetzt: Instant): String =
-        "Dein Termin: ${Startseite.bookingKicker(t.beginn, t.ende, jetzt)}, ${zeitSpanne(t)}, ${terminOrt(t)}"
+    fun terminLabel(t: MeineBuchung, ich: MeinName?, jetzt: Instant): String =
+        "Dein Termin: ${Startseite.bookingKicker(t.beginn, t.ende, jetzt)}, ${zeitSpanne(t)}, ${terminOrt(t, ich)}"
 
     fun jetztFreiKarten(d: FreiDaten, jetzt: Instant): List<FreiKarte> {
         val auf = Zeit.timeToMinutes(d.einstellungen?.oeffnung ?: "08:00")
@@ -246,9 +245,20 @@ object HomeLogik {
     fun terminArt(t: MeineBuchung): String =
         listOf(t.platzName, t.artName ?: t.titel).mapNotNull { it?.trim() }.filter { it.isNotEmpty() }.joinToString(" · ")
 
-    /** Die Mitspieler ohne den, der gebucht hat - dieselben wie in mitText. */
-    fun mitNamen(t: MeineBuchung): List<String> =
-        t.spieler.orEmpty().filterNotNull().filter { it.isNotEmpty() && it != t.bucherName }
+    /**
+     * Mit wem man spielt, ohne einen selbst (wie mitspielerNamen im Web, lib/termin.ts).
+     *
+     * meine_buchungen nennt in `spieler` alle Mitspieler, auch einen selbst; wer
+     * gebucht hat, steht nur in `bucher_name`. Ohne eigenen Namen laesst sich der
+     * eigene Eintrag nicht finden, dann bleibt nur der Bucher.
+     */
+    fun mitNamen(t: MeineBuchung, ich: MeinName?): List<String> {
+        val spieler = t.spieler.orEmpty().mapNotNull { Platzplan.nichtLeer(it) }
+        if (t.binBucher == true) return spieler
+        val bucher = listOfNotNull(Platzplan.nichtLeer(t.bucherName))
+        // `minus` entfernt nur einen Eintrag: im Doppel kann noch jemand genauso heissen.
+        return if (ich == null) bucher else bucher + (spieler - ich.ganz)
+    }
 
     /** Initialen aus einem ganzen Namen: "Jonas Weber" -> "JW", "Cher" -> "C". */
     fun initialen(name: String): String {

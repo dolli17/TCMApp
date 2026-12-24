@@ -17,6 +17,7 @@ package de.tcmuckensturm.app.bildschirme.verwaltung
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
 import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.app.daten.Meldung
+import de.tcmuckensturm.app.daten.SerienTermin
 import de.tcmuckensturm.app.daten.TagesBelegung
 import de.tcmuckensturm.app.daten.VerwalteterPlatz
 import de.tcmuckensturm.kern.Startseite
@@ -28,7 +29,7 @@ import java.time.Instant
 import java.time.LocalDate
 
 /** Was gerade auf einem Platz liegt: Sperrung oder Serie, mit Ende. */
-data class PlatzJetzt(val art: Art, val text: String) {
+data class PlatzJetzt(val art: Art, val text: String, val sperreId: String? = null) {
     enum class Art { GESPERRT, SERIE }
 }
 
@@ -141,7 +142,11 @@ object VerwaltungLogik {
             val bis = Zeit.datum(b.ende) ?: continue
             if (von > jetzt || jetzt >= bis) continue
             val ende = Zeit.minutesToTime(Zeit.minutesOf(b.ende))
-            zustand[b.platzId] = PlatzJetzt(art, if (art == PlatzJetzt.Art.GESPERRT) "gesperrt bis $ende" else "Serie bis $ende")
+            zustand[b.platzId] = if (art == PlatzJetzt.Art.GESPERRT) {
+                PlatzJetzt(art, "gesperrt bis $ende", b.belegungId)
+            } else {
+                PlatzJetzt(art, "Serie bis $ende")
+            }
         }
         return zustand
     }
@@ -229,9 +234,11 @@ object VerwaltungLogik {
     fun terminKollisionen(meldung: String): Int? =
         Regex("""^(\d+) Termine kollidieren""").find(meldung)?.groupValues?.get(1)?.toIntOrNull()
 
-    fun serieAngelegtMeldung(angelegt: Int, verdraengt: Int): String =
-        "Serie angelegt: $angelegt Termine" +
-            if (verdraengt > 0) ", $verdraengt bestehende Buchungen verdrängt und die Betroffenen benachrichtigt." else "."
+    fun serieAngelegtMeldung(angelegt: Int, verdraengt: Int): String {
+        val anzahl = if (angelegt == 1) "1 Termin" else "$angelegt Termine"
+        val weg = if (verdraengt == 1) "1 bestehende Buchung" else "$verdraengt bestehende Buchungen"
+        return "Serie angelegt: $anzahl" + if (verdraengt > 0) ", $weg verdrängt und die Betroffenen benachrichtigt." else "."
+    }
 
     fun serieGeaendertMeldung(neu: Int, verdraengt: Int): String =
         if (verdraengt > 0) {
@@ -247,9 +254,23 @@ object VerwaltungLogik {
             "Serie beendet. Es standen keine Termine mehr aus."
         }
 
+    enum class SerienAktion { PRUEFEN, LEER, NACHFRAGEN, ANLEGEN }
+
+    /** Was der Knopf im Blatt "Serie anlegen" tut: Verdraengt wird nie ohne Rueckfrage (serienAktion in iOS). */
+    fun serienAktion(vorschau: List<SerienTermin>?): SerienAktion = when {
+        vorschau == null -> SerienAktion.PRUEFEN
+        vorschau.isEmpty() -> SerienAktion.LEER
+        vorschau.any { it.belegungId != null } -> SerienAktion.NACHFRAGEN
+        else -> SerienAktion.ANLEGEN
+    }
+
     /** Die Vorschau nach dem Pruefen: wie viele Termine und was im Weg liegt. */
     fun vorschauText(termine: Int, kollisionen: Int): String =
-        if (kollisionen == 0) {
+        if (termine == 0) {
+            "Kein passender Termin. Ändere Zeitraum, Wochentag oder Uhrzeit."
+        } else if (termine == 1 && kollisionen == 0) {
+            "1 Termin, nichts im Weg. Die Serie kann so angelegt werden."
+        } else if (kollisionen == 0) {
             "$termine Termine, nichts im Weg. Die Serie kann so angelegt werden."
         } else {
             PlaetzeLogik.imWegText(kollisionen)
@@ -257,7 +278,11 @@ object VerwaltungLogik {
 
     /** Der gelbe Knopf nach der Vorschau. */
     fun anlegenText(termine: Int, kollisionen: Int): String =
-        if (kollisionen == 0) "Serie anlegen · $termine Termine" else "Anlegen und ${PlaetzeLogik.verdraengenText(kollisionen)}"
+        when {
+            kollisionen > 0 -> "Anlegen und ${PlaetzeLogik.verdraengenText(kollisionen)}"
+            termine == 1 -> "Serie anlegen · 1 Termin"
+            else -> "Serie anlegen · $termine Termine"
+        }
 
     /** Eine Zeile der Vorschau: "• Di, 06.10., 18:30 · Max Muster" */
     fun kollisionsZeile(beginn: String, mitglied: String?, art: String?): String {

@@ -41,6 +41,7 @@ struct GetraenkeAnsicht: View {
     @Environment(Sitzung.self) private var sitzung
     @Environment(VereinZustand.self) private var zustand
     @Environment(\.dynamicTypeSize) private var textgroesse
+    @ScaledMetric(relativeTo: .body) private var namensgroesse: CGFloat = 18
     @State private var inhalt: GetraenkeInhalt?
     @State private var fehler: String?
     @State private var laedt = true
@@ -90,20 +91,23 @@ struct GetraenkeAnsicht: View {
                     let gruppen = Self.abschnitte(inhalt.karte)
                     ForEach(Array(gruppen.enumerated()), id: \.element.titel) { i, g in
                         // Wie im Entwurf: graue Leiste mit dem Titel, rechts der Hinweis.
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(g.titel).font(.system(size: 17, weight: .bold)).foregroundStyle(Farbe.ink)
+                        let stapeln = textgroesse >= .xLarge
+                        let kopf = stapeln ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                            : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                        kopf {
+                            Text(g.titel).font(.body.bold()).foregroundStyle(Farbe.ink)
                                 .accessibilityAddTraits(.isHeader)
-                            Spacer(minLength: 8)
+                            if !stapeln { Spacer(minLength: 8) }
                             if i == 0 {
                                 Text("Mit + auswählen, unten eintragen")
                                     .font(.subheadline)
                                     .foregroundStyle(Farbe.ink2)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .padding(.horizontal, 14)
-                        .frame(minHeight: 40)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
                         .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .padding(.bottom, 4)
                         ZeilenStapel(daten: g.artikel, einzug: 66) { zeile($0) }
@@ -193,28 +197,32 @@ struct GetraenkeAnsicht: View {
     private func zeile(_ a: Getraenk) -> some View {
         let menge = zustand.korb[a.id] ?? 0
         let name = a.name ?? ""
-        return HStack(spacing: 16) {
-            Image(systemName: VereinLogik.artikelSymbol(a))
-                .font(.system(size: 20))
-                .foregroundStyle(Farbe.blueInk)
-                .frame(width: 50, height: 50)
-                .background(Farbe.blueSoft, in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.system(size: 18, weight: .semibold)).foregroundStyle(Farbe.ink)
-                Text(VereinLogik.artikelZeile(a)).font(.subheadline).foregroundStyle(Farbe.ink2)
-                if fehlgeschlagen.contains(a.id) {
-                    Text("Nicht eingetragen").font(.footnote.weight(.semibold)).foregroundStyle(Farbe.redInk)
+        let layout = textgroesse >= .xxLarge ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 16))
+        return layout {
+            HStack(spacing: 16) {
+                Image(systemName: VereinLogik.artikelSymbol(a))
+                    .font(.system(size: 20))
+                    .foregroundStyle(Farbe.blueInk)
+                    .frame(width: 50, height: 50)
+                    .background(Farbe.blueSoft, in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(.system(size: namensgroesse, weight: .semibold)).foregroundStyle(Farbe.ink)
+                    Text(VereinLogik.artikelZeile(a)).font(.subheadline).foregroundStyle(Farbe.ink2)
+                    if fehlgeschlagen.contains(a.id) {
+                        Text("Nicht eingetragen").font(.footnote.weight(.semibold)).foregroundStyle(Farbe.redInk)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             // Wie im Entwurf: Minus, Zahl, Plus in einer umrandeten Kapsel; gewaehlt mit blauem Rand.
             HStack(spacing: 0) {
                 mengenKnopf("minus", "\(name): eins weniger", aus: laeuft || menge == 0, farbe: menge > 0 ? Farbe.blueInk : Farbe.line2) {
                     aendern(a.id, -1)
                 }
                 Text("\(menge)")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.body.bold())
                     .monospacedDigit()
                     .contentTransition(ruhig ? .identity : .numericText())
                     .animation(ruhig ? nil : .easeOut(duration: 0.14), value: menge)
@@ -225,7 +233,8 @@ struct GetraenkeAnsicht: View {
                     aendern(a.id, 1)
                 }
             }
-            .frame(height: 40)
+            .frame(minHeight: 40)
+            .fixedSize()
             .overlay(Capsule().strokeBorder(menge > 0 ? Farbe.blue : Farbe.line2, lineWidth: menge > 0 ? 2 : 1))
         }
         .padding(.vertical, 12)

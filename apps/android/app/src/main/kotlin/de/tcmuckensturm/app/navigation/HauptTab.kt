@@ -27,7 +27,7 @@ import de.tcmuckensturm.app.bildschirme.verein.VereinGraph
 import de.tcmuckensturm.app.bildschirme.verwaltung.VerwaltungGraph
 
 enum class HauptTab(val titel: String, val symbol: ImageVector, val graph: Any) {
-    HOME("Home", Icons.Outlined.Home, HomeGraph),
+    HOME("Start", Icons.Outlined.Home, HomeGraph),
     PLAETZE("Plätze", Tennisschlaeger, PlaetzeGraph),
     VEREIN("Verein", Symbol.personen3, VereinGraph),
     KONTO("Konto", Icons.Outlined.AccountCircle, KontoGraph),

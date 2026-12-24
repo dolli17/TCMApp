@@ -1,6 +1,8 @@
 package de.tcmuckensturm.app.bildschirme.verein
 
 import de.tcmuckensturm.app.daten.ArbeitsdienstEintrag
+import de.tcmuckensturm.app.bildschirme.home.Abschnitt
+import de.tcmuckensturm.app.daten.ArbeitsdienstZeile
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Getraenk
 import de.tcmuckensturm.kern.Arbeitsdienst
@@ -293,6 +295,19 @@ class VereinLogikTest {
             dienst.copy(beginn = "2026-10-19T12:00:00Z"), dienst.copy(beginn = "2026-12-31T23:30:00Z"),
         )
         assertEquals(3.0, VereinLogik.geplanteStunden(liste, 2026, vorher), 0.001)
+    }
+
+    /** Ohne Mitgliedschaft steht der eigene Stand nur da, wenn es einen gibt. */
+    @Test
+    fun standOhneMitgliedschaft() {
+        val leer = ArbeitsdienstZeile(jahr = 2026, soll = 0.0, ist = 0.0, fehlend = 0.0)
+        val ohne = Abschnitt.Wert(emptyList<ArbeitsdienstEintrag>())
+        assertFalse(VereinLogik.hatStand(Abschnitt.Wert(leer), ohne))
+        assertFalse(VereinLogik.hatStand(Abschnitt.Wert(null), ohne))
+        assertTrue(VereinLogik.hatStand(Abschnitt.Wert(leer.copy(soll = 8.0)), ohne))
+        assertTrue(VereinLogik.hatStand(Abschnitt.Wert(leer.copy(abgerechnet = true)), ohne))
+        assertTrue(VereinLogik.hatStand(Abschnitt.Wert(leer), Abschnitt.Wert(listOf(ArbeitsdienstEintrag(id = "a", stunden = 3.0)))))
+        assertTrue(VereinLogik.hatStand(Abschnitt.Fehler("Keine Verbindung."), ohne))
     }
 
     @Test

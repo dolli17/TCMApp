@@ -124,7 +124,7 @@ class VerwaltungLogikTest {
         // 12:00 UTC ist 14:00 in Berlin (Sommerzeit)
         assertEquals(
             mapOf(
-                "a" to PlatzJetzt(PlatzJetzt.Art.GESPERRT, "gesperrt bis 14:00"),
+                "a" to PlatzJetzt(PlatzJetzt.Art.GESPERRT, "gesperrt bis 14:00", "1"),
                 "b" to PlatzJetzt(PlatzJetzt.Art.SERIE, "Serie bis 13:00"),
             ),
             VerwaltungLogik.zustandJetzt(p, zeit("2026-09-29T10:00:00Z")),
@@ -137,7 +137,7 @@ class VerwaltungLogikTest {
             """[{"belegung_id":"1","platz_id":"a","sorte":"sperrung","serie_id":null,"beginn":"2026-09-29T09:00:00Z","ende":"2026-09-29T10:00:00Z"}]""",
         )
         assertEquals(
-            mapOf("a" to PlatzJetzt(PlatzJetzt.Art.GESPERRT, "gesperrt bis 12:00")),
+            mapOf("a" to PlatzJetzt(PlatzJetzt.Art.GESPERRT, "gesperrt bis 12:00", "1")),
             VerwaltungLogik.zustandJetzt(p, zeit("2026-09-29T09:00:00Z")),
         )
         assertEquals(emptyMap<String, PlatzJetzt>(), VerwaltungLogik.zustandJetzt(p, zeit("2026-09-29T10:00:00Z")))
@@ -264,8 +264,19 @@ class VerwaltungLogikTest {
         assertNull(VerwaltungLogik.terminKollisionen("Keine Berechtigung."))
     }
 
+    /** Der zweite Tipp verdraengte frueher ohne Rueckfrage und legte auch null Termine an. */
+    @Test
+    fun serieFragtVorDemVerdraengen() {
+        val frei = SerienTermin(beginn = "2026-12-24T17:30:00Z", ende = "2026-12-24T19:00:00Z")
+        assertEquals(VerwaltungLogik.SerienAktion.PRUEFEN, VerwaltungLogik.serienAktion(null))
+        assertEquals(VerwaltungLogik.SerienAktion.LEER, VerwaltungLogik.serienAktion(emptyList()))
+        assertEquals(VerwaltungLogik.SerienAktion.ANLEGEN, VerwaltungLogik.serienAktion(listOf(frei)))
+        assertEquals(VerwaltungLogik.SerienAktion.NACHFRAGEN, VerwaltungLogik.serienAktion(listOf(frei, frei.copy(belegungId = "1"))))
+    }
+
     @Test
     fun vorschauUndKnopf() {
+        assertEquals("Kein passender Termin. Ändere Zeitraum, Wochentag oder Uhrzeit.", VerwaltungLogik.vorschauText(0, 0))
         assertEquals(
             "5 Termine, nichts im Weg. Die Serie kann so angelegt werden.",
             VerwaltungLogik.vorschauText(termine = 5, kollisionen = 0),

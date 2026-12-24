@@ -189,9 +189,10 @@ class MitgliederLogikTest {
         assertTrue(L.staffelPruefen(listOf(StaffelEingabe(7, 12, "halb"))) != null)
         // Nur ganze Prozent, wie beitragsstaffel_setzen sie nimmt.
         assertTrue(L.staffelPruefen(listOf(StaffelEingabe(7, 12, "25,5"))) != null)
-        assertEquals(StaffelEingabe(10, 12, ""), L.neueZeile(listOf(StaffelEingabe(7, 9, "50"))))
+        assertEquals(StaffelEingabe(1, 6, ""), L.neueZeile(listOf(StaffelEingabe(7, 9, "50"))))
         assertEquals(StaffelEingabe(7, 12, ""), L.neueZeile(emptyList()))
-        assertEquals(StaffelEingabe(12, 12, ""), L.neueZeile(listOf(StaffelEingabe(1, 12, "50"))))
+        assertNull(L.neueZeile(listOf(StaffelEingabe(1, 12, "50"))))
+        assertEquals(StaffelEingabe(4, 6, ""), L.neueZeile(listOf(StaffelEingabe(7, 12, "50"), StaffelEingabe(1, 3, "75"))))
     }
 
     @Test

@@ -33,6 +33,16 @@ final class PasswortAblaufTests: XCTestCase {
         XCTAssertNil(PasswortRegeln.pruefen(passwort: "🎾🎾🎾🎾", wiederholung: "🎾🎾🎾🎾"))
     }
 
+    /// Ein leeres Feld oder "abc" fuehrte frueher auf "Schau in dein Postfach".
+    func testAdresseVorDemAnfordern() {
+        XCTAssertEqual(PasswortRegeln.adressePruefen(" "), "Bitte gib deine E-Mail-Adresse ein.")
+        for falsch in ["abc", "abc@", "@tcm.local", "anna b@tcm.local", "anna@tcm@local", "anna@example.com,"] {
+            XCTAssertEqual(PasswortRegeln.adressePruefen(falsch), "Bitte gib eine gültige E-Mail-Adresse ein.", falsch)
+        }
+        XCTAssertNil(PasswortRegeln.adressePruefen(" anna@tcm.local "))
+        XCTAssertNil(PasswortRegeln.adressePruefen("a.b+tennis@müller-hof.example.com"))
+    }
+
     func testTexteWieInDerExpoApp() {
         XCTAssertEqual(PasswortTexte.zuKurz, "Das Passwort braucht mindestens acht Zeichen.")
         XCTAssertEqual(PasswortTexte.ungleich, "Die beiden Eingaben stimmen nicht überein.")

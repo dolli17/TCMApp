@@ -85,6 +85,10 @@ import de.tcmuckensturm.kern.ArbeitsdienstFall
 import de.tcmuckensturm.kern.Geld
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.collectAsState
+import de.tcmuckensturm.app.bildschirme.NurFuerMitglieder
+import de.tcmuckensturm.app.bildschirme.NurFuerMitgliederAnsicht
+import de.tcmuckensturm.app.bildschirme.NurMitglieder
 import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -139,6 +143,7 @@ fun ArbeitsdienstAnsicht(kopf: @Composable () -> Unit, oeffne: (String) -> Unit)
         if (modell.stand.inhalt != null) modell.laden(Ladeart.STILL)
     }
     var vergangen by rememberSaveable { mutableStateOf(false) }
+    val ich by sitzung.ich.collectAsState()
     ArbeitsdienstSeite(
         stand = modell.stand,
         jetzt = Instant.now(),
@@ -147,6 +152,8 @@ fun ArbeitsdienstAnsicht(kopf: @Composable () -> Unit, oeffne: (String) -> Unit)
         nachladen = { modell.laden(Ladeart.NACHLADEN) },
         umschalten = { vergangen = !vergangen },
         oeffne = oeffne,
+        mitglied = ich?.mitglied,
+        nurMitglieder = { NurFuerMitglieder(it) },
     )
 }
 
@@ -159,6 +166,9 @@ fun ArbeitsdienstSeite(
     nachladen: () -> Unit,
     umschalten: () -> Unit,
     oeffne: (String) -> Unit,
+    /** false: kein Mitglied. Statt der Einsaetze der Weg zum Antrag, der eigene Stand nur, wenn es einen gibt. */
+    mitglied: Boolean? = null,
+    nurMitglieder: @Composable (String) -> Unit = { NurFuerMitgliederAnsicht(it, null) {} },
 ) {
     val f = TcmTheme.farben
     TennisAktualisieren(stand.aktualisiert, nachladen, Modifier.fillMaxSize().background(f.bg)) {
@@ -172,16 +182,23 @@ fun ArbeitsdienstSeite(
         ) {
             kopf()
             Spacer(Modifier.height(18.dp))
+            if (mitglied == false) {
+                nurMitglieder(NurMitglieder.ARBEITSDIENST)
+                Spacer(Modifier.height(26.dp))
+            }
             val d = stand.inhalt
             if (d == null) {
                 Ladekreis()
             } else {
                 val erneut = { nachladen() }
                 val geplant = VereinLogik.geplanteStunden(d.einsaetze.wert.orEmpty(), VereinLogik.jahr(jetzt), jetzt)
-                DeinStand(d.stand, geplant, stand.aktualisiert, erneut)
-                Einsaetze(d.einsaetze, jetzt, vergangen, stand.aktualisiert, erneut, umschalten, oeffne)
-                Spacer(Modifier.height(26.dp))
-                Geleistet(d.eintraege, jetzt, stand.aktualisiert, erneut)
+                val mitStand = mitglied != false || VereinLogik.hatStand(d.stand, d.eintraege)
+                if (mitStand) DeinStand(d.stand, geplant, stand.aktualisiert, erneut)
+                if (mitglied != false) {
+                    Einsaetze(d.einsaetze, jetzt, vergangen, stand.aktualisiert, erneut, umschalten, oeffne)
+                    Spacer(Modifier.height(26.dp))
+                }
+                if (mitStand) Geleistet(d.eintraege, jetzt, stand.aktualisiert, erneut)
             }
         }
     }

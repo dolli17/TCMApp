@@ -18,6 +18,7 @@ struct PlatzJetzt: Equatable, Sendable {
     enum Art: String, Sendable { case gesperrt, serie }
     let art: Art
     let text: String
+    var sperreId: String?
 }
 
 /// Ton des Hinweises rechts in der Platzzeile (hinweisTon in Liste.tsx).
@@ -113,7 +114,7 @@ enum VerwaltungLogik {
      * Tagesplan, eingeordnet wie im Belegungsplan (occupancyKind). Je Platz
      * zaehlt der erste laufende Eintrag; der Beginn zaehlt mit, das Ende nicht.
      */
-    static func zustandJetzt<T: BelegterSlot & Belegungsmerkmale>(_ plan: [T], jetzt: Date = Date()) -> [String: PlatzJetzt] {
+    static func zustandJetzt(_ plan: [TagesBelegung], jetzt: Date = Date()) -> [String: PlatzJetzt] {
         var zustand: [String: PlatzJetzt] = [:]
         for b in plan {
             let art: PlatzJetzt.Art
@@ -126,7 +127,8 @@ enum VerwaltungLogik {
                   von <= jetzt, jetzt < bis
             else { continue }
             let ende = Zeit.minutesToTime(Zeit.minutesOf(b.ende))
-            zustand[b.platzId] = PlatzJetzt(art: art, text: art == .gesperrt ? "gesperrt bis \(ende)" : "Serie bis \(ende)")
+            zustand[b.platzId] = PlatzJetzt(art: art, text: art == .gesperrt ? "gesperrt bis \(ende)" : "Serie bis \(ende)",
+                                           sperreId: art == .gesperrt ? b.belegungId : nil)
         }
         return zustand
     }
@@ -221,8 +223,9 @@ enum VerwaltungLogik {
     }
 
     static func serieAngelegtMeldung(angelegt: Int, verdraengt: Int) -> String {
-        "Serie angelegt: \(angelegt) Termine"
-            + (verdraengt > 0 ? ", \(verdraengt) bestehende Buchungen verdrängt und die Betroffenen benachrichtigt." : ".")
+        let anzahl = angelegt == 1 ? "1 Termin" : "\(angelegt) Termine"
+        let weg = verdraengt == 1 ? "1 bestehende Buchung" : "\(verdraengt) bestehende Buchungen"
+        return "Serie angelegt: \(anzahl)" + (verdraengt > 0 ? ", \(weg) verdrängt und die Betroffenen benachrichtigt." : ".")
     }
 
     static func serieGeaendertMeldung(neu: Int, verdraengt: Int) -> String {
@@ -237,9 +240,19 @@ enum VerwaltungLogik {
             : "Serie beendet. Es standen keine Termine mehr aus."
     }
 
+    enum SerienAktion { case pruefen, leer, nachfragen, anlegen }
+
+    static func serienAktion(_ vorschau: [SerienTermin]?) -> SerienAktion {
+        guard let vorschau else { return .pruefen }
+        if vorschau.isEmpty { return .leer }
+        return vorschau.contains { $0.belegungId != nil } ? .nachfragen : .anlegen
+    }
+
     /// Die Vorschau nach dem Pruefen: wie viele Termine und was im Weg liegt.
     static func vorschauText(termine: Int, kollisionen: Int) -> String {
-        kollisionen == 0
+        guard termine > 0 else { return "Kein passender Termin. Ändere Zeitraum, Wochentag oder Uhrzeit." }
+        if termine == 1 && kollisionen == 0 { return "1 Termin, nichts im Weg. Die Serie kann so angelegt werden." }
+        return kollisionen == 0
             ? "\(termine) Termine, nichts im Weg. Die Serie kann so angelegt werden."
             : PlaetzeLogik.imWegText(kollisionen)
     }

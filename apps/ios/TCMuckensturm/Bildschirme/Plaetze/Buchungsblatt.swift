@@ -169,7 +169,7 @@ private struct Segmente<Wert: Hashable>: View {
                         .frame(maxWidth: .infinity)
                     if o.aus {
                         text
-                            .font(Schrift.display(.halbfett, 15))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Farbe.muted.opacity(0.7))
                             .padding(.horizontal, 6)
                             .frame(minHeight: hoehe)
@@ -195,15 +195,14 @@ private struct Segmente<Wert: Hashable>: View {
  */
 private struct NurFuer: View {
     @Binding var filter: Suchfilter
-    var speichern: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Nur für …").font(Schrift.display(.halbfett, 15)).foregroundStyle(Farbe.ink)
+                Text("Nur für …").font(.headline).foregroundStyle(Farbe.ink)
                 Spacer(minLength: 8)
                 Text(filter.zusammenfassung)
-                    .font(Schrift.text(.halbfett, 14))
+                    .font(.subheadline)
                     .foregroundStyle(filter.istEingeschraenkt ? Farbe.blueInk : Farbe.muted)
                     .lineLimit(1)
             }
@@ -219,26 +218,25 @@ private struct NurFuer: View {
                 lkWahl("LK bis", wert: filter.bisZehntel) { filter = filter.mitBis($0) }
             }
             Text("1 ist die beste LK, 25 die schwächste. Wer keine LK eingetragen hat, sieht die Suche nur, wenn „bis“ auf 25 steht.")
-                .font(Schrift.text(.normal, 13))
+                .font(.footnote)
                 .foregroundStyle(Farbe.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if filter.istEingeschraenkt {
-                Knopf("Für alle öffnen", stufe: .leise, groesse: .klein) { filter = .offen }
-            }
-            if let speichern {
-                // Zweitaktion: die Hauptaktion des Blatts steht im Fuss.
-                Knopf("Filter speichern", breit: true, aktion: speichern)
+                Button("Für alle öffnen") { filter = .offen }
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Farbe.blueInk)
+                    .buttonStyle(.borderless)
             }
         }
-        .padding(18)
-        .background(Farbe.surf2, in: RoundedRectangle(cornerRadius: Tokens.Radius.karte))
-        .overlay(RoundedRectangle(cornerRadius: Tokens.Radius.karte).strokeBorder(Farbe.line, lineWidth: 1))
+        .padding(14)
+        .background(Farbe.surf2, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
     }
 
     private func lkWahl(_ name: String, wert: Int, setze: @escaping (Int) -> Void) -> some View {
         let (unten, oben) = (Suchfilter.stufen.first ?? wert, Suchfilter.stufen.last ?? wert)
         return VStack(alignment: .leading, spacing: 6) {
-            Text(name).font(Schrift.text(.halbfett, 13)).foregroundStyle(Farbe.ink2).accessibilityHidden(true)
+            Text(name).font(.footnote.weight(.semibold)).foregroundStyle(Farbe.ink2).accessibilityHidden(true)
             HStack(spacing: 2) {
                 schritt("minus", aus: wert <= unten, label: "\(name) verringern") { setze(max(unten, wert - 10)) }
                 Menu {
@@ -247,7 +245,7 @@ private struct NurFuer: View {
                     }
                 } label: {
                     Text(wert % 10 == 0 ? "\(wert / 10)" : "\(wert / 10),\(wert % 10)")
-                        .font(Schrift.display(.halbfett, 18))
+                        .font(.headline)
                         .monospacedDigit()
                         .foregroundStyle(Farbe.ink)
                         .lineLimit(1)
@@ -692,12 +690,14 @@ private struct BuchenInhalt: View {
                         // Schalter gleitet an, die Einstellungen "Nur für …" klappen weich auf.
                         SuchKarte(sucht: $sucht.animation(Bewegung.weich))
                             .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
+                            .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
                     }
                     if sucht {
                         Section {
-                            NurFuer(filter: $filter, speichern: nil)
+                            NurFuer(filter: $filter)
                                 .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
+                                .listRowSeparator(.hidden)
                                 .listRowBackground(Color.clear)
                         }
                     }
@@ -730,6 +730,7 @@ private struct BuchenInhalt: View {
                         }
                         .buttonStyle(.plain)
                         .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
+                        .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                     } header: {
                         GruppenKopf(titel: "Platzwart")
@@ -739,6 +740,7 @@ private struct BuchenInhalt: View {
             .gruppenListe()
             .listSectionSpacing(20)
             .scrollDismissesKeyboard(.interactively)
+            .modifier(SucheImBild(fokus: suchfokus, text: suche))
             // Die Hauptaktion fest unten: "Platz 5 buchen", darunter die Regel zum Stornieren.
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
@@ -797,6 +799,7 @@ private struct BuchenInhalt: View {
             .listRowInsets(EdgeInsets(top: 4, leading: Entwurf.rand, bottom: 8, trailing: Entwurf.rand))
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
+            .id(SucheImBild.marke)
             if maxWeitere > 0 && !voll {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Farbe.muted).accessibilityHidden(true)
@@ -858,6 +861,27 @@ private struct BuchenInhalt: View {
     }
 }
 
+/// Beim Suchen rueckt die Zeile mit der Marke nach oben: Feld und Treffer stehen dann ueber Knopf und Tastatur.
+private struct SucheImBild: ViewModifier {
+    static let marke = "mitspielersuche"
+
+    @Environment(\.accessibilityReduceMotion) private var ruhig
+    let fokus: Bool
+    let text: String
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { leser in
+            content.task(id: [fokus ? "an" : "aus", text]) {
+                guard fokus else { return }
+                // Erst wenn die Tastatur steht und die Treffer in der Liste sind, stimmt der Platz.
+                try? await Task.sleep(for: .milliseconds(text.isEmpty ? 400 : 50))
+                guard !Task.isCancelled else { return }
+                withAnimation(ruhig ? nil : .snappy) { leser.scrollTo(Self.marke, anchor: .top) }
+            }
+        }
+    }
+}
+
 /// Eine Person: Initialen im Kreis, Name; zum Entfernen links ein rotes ⊖ wie in Kontakte.
 private struct PersonZeile: View {
     let kuerzel: String
@@ -882,6 +906,8 @@ private struct PersonZeile: View {
             NamensKreis(text: kuerzel, art: kuerzel == "Du" ? .du : .andere, groesse: 38)
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
             Text(name).font(.system(size: 17)).foregroundStyle(Farbe.ink).lineLimit(1)
+                // Die Linie beginnt beim Namen, nicht an den Initialen.
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             if neu { ZeichnenderHaken(farbe: Farbe.greenInk, groesse: 18, dauer: 0.22, verzug: 0) }
             Spacer(minLength: 0)
             if let zusatz { Text(zusatz).font(.system(size: 15)).foregroundStyle(Farbe.ink2) }
@@ -1015,6 +1041,7 @@ private struct VerwaltenInhalt: View {
     @State private var umsetzOffen = false
     @State private var sperreOffen = false
     @State private var stornoFragen = false
+    @State private var austragenFragen = false
     @State private var grundFragen = false
     @State private var verwerfenFragen = false
     @State private var grund = ""
@@ -1105,18 +1132,19 @@ private struct VerwaltenInhalt: View {
                 if !bearbeiten { aktionen(v) }
                 if !v.nurStorno && !v.namenVerborgen { spieler(v, kannBearbeiten: kannBearbeiten) }
                 if !v.nurStorno { details(v, gesuchtZeile: gesuchtZeile) }
-                if v.darfVerwalten && !bearbeiten {
+                if (v.darfVerwalten || v.kannAustragen) && !bearbeiten {
+                    let austragen = SpieleLogik.rueckfrage(.austragen)
                     Section {
                         Button(role: .destructive) {
                             m.fensterFehler = nil
-                            if v.grundNoetig || v.serientermin { grundFragen = true } else { stornoFragen = true }
+                            if v.kannAustragen { austragenFragen = true } else if v.grundNoetig || v.serientermin { grundFragen = true } else { stornoFragen = true }
                         } label: {
                             // Nach dem Stornieren ruhig grau mit Haken, bevor die Karte schliesst.
                             ZStack {
                                 if let e = m.erledigt, e.stil == .grau {
                                     ErledigtInhalt(erledigt: e, schrift: .headline)
                                 } else {
-                                    Text(v.stornoText(bestaetigen: false))
+                                    Text(v.kannAustragen ? SpieleLogik.aktionText(.austragen) : v.stornoText(bestaetigen: false))
                                         .font(.headline)
                                         .foregroundStyle(Farbe.redInk)
                                         .transition(.opacity)
@@ -1125,15 +1153,29 @@ private struct VerwaltenInhalt: View {
                             .frame(maxWidth: .infinity, minHeight: 50)
                         }
                         .disabled(m.laeuft || m.erledigt != nil)
+                        // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
+                        .confirmationDialog(
+                            "\(v.stornoText(bestaetigen: false))?", isPresented: $stornoFragen, titleVisibility: .visible
+                        ) {
+                            Button(v.stornoText(bestaetigen: false), role: .destructive) { ausfuehren(v) }
+                        }
                         // Rot getoent wie im Entwurf: die Gefahr sieht man, bevor man liest.
                         .background(m.erledigt?.stil == .grau ? Farbe.chip : Farbe.red.opacity(0.1), in: Capsule())
                         .animation(Bewegung.feder, value: m.erledigt)
                         .nachgeben(bei: m.erledigt)
+                        // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
+                        .confirmationDialog(austragen.titel, isPresented: $austragenFragen, titleVisibility: .visible) {
+                            Button(austragen.knopf, role: .destructive) { Task { await m.austragen(b.belegungId) } }
+                        } message: {
+                            Text(austragen.text)
+                        }
                         .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                     } footer: {
-                        if eigen && !v.nurStorno && !v.laeuftSchon {
+                        if v.kannAustragen {
+                            Text("Austragen geht bis Spielbeginn").foregroundStyle(Farbe.muted).frame(maxWidth: .infinity)
+                        } else if eigen && !v.nurStorno && !v.laeuftSchon {
                             Text("Stornieren geht bis Spielbeginn").foregroundStyle(Farbe.muted).frame(maxWidth: .infinity)
                         }
                     }
@@ -1142,6 +1184,7 @@ private struct VerwaltenInhalt: View {
             .gruppenListe()
             .listSectionSpacing(20)
             .scrollDismissesKeyboard(.interactively)
+            .modifier(SucheImBild(fokus: suchfokus, text: suche))
             // Wie im Entwurf ohne Titel in der Leiste; die Zeit steht gross darunter.
             .navigationTitle(bearbeiten ? "Bearbeiten" : "")
             .navigationBarTitleDisplayMode(.inline)
@@ -1172,11 +1215,6 @@ private struct VerwaltenInhalt: View {
             }
             .zurueckWischen()
         }
-        .confirmationDialog(
-            "\(v.stornoText(bestaetigen: false))?", isPresented: $stornoFragen, titleVisibility: .visible
-        ) {
-            Button(v.stornoText(bestaetigen: false), role: .destructive) { ausfuehren(v) }
-        }
         .alert(v.stornoText(bestaetigen: false), isPresented: $grundFragen) {
             TextField(v.grundNoetig ? "Grund" : "Grund (freiwillig)", text: $grund)
             Button(v.stornoText(bestaetigen: false), role: .destructive) {
@@ -1189,10 +1227,6 @@ private struct VerwaltenInhalt: View {
             Button("Abbrechen", role: .cancel) { grund = "" }
         } message: {
             Text(v.serientermin ? "Zum Beispiel „Ferien“." : "Der Grund steht in der Nachricht an die Betroffenen.")
-        }
-        .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfenFragen, titleVisibility: .visible) {
-            Button("Änderungen verwerfen", role: .destructive) { verwerfen() }
-            Button("Weiter bearbeiten", role: .cancel) {}
         }
     }
 
@@ -1224,6 +1258,10 @@ private struct VerwaltenInhalt: View {
                 Image(systemName: "xmark")
             }
             .accessibilityLabel(bearbeiten ? "Abbrechen" : "Schließen")
+            .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfenFragen, titleVisibility: .visible) {
+                Button("Änderungen verwerfen", role: .destructive) { verwerfen() }
+                Button("Weiter bearbeiten", role: .cancel) {}
+            }
         }
         if bearbeiten {
             ToolbarItem(placement: .confirmationAction) {
@@ -1401,13 +1439,14 @@ private struct VerwaltenInhalt: View {
                 if !voll {
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass").foregroundStyle(Farbe.muted).accessibilityHidden(true)
-                        TextField("Mitspieler hinzufügen …", text: $suche)
+                        TextField("", text: $suche, prompt: Text("Mitspieler hinzufügen …").foregroundColor(Farbe.muted))
                             .textInputAutocapitalization(.words)
                             .autocorrectionDisabled()
                             .focused($suchfokus)
                             .accessibilityLabel("Mitspieler suchen")
                     }
                     .gruppenZeile()
+                    .id(SucheImBild.marke)
                     if !suche.trimmingCharacters(in: .whitespaces).isEmpty && gefunden.isEmpty {
                         Text("Niemand gefunden.").foregroundStyle(Farbe.muted).gruppenZeile()
                     }
@@ -1445,11 +1484,13 @@ private struct VerwaltenInhalt: View {
                         Image(systemName: "person.badge.plus")
                             .font(.footnote.weight(.medium))
                             .foregroundStyle(Farbe.muted)
-                            .frame(width: 32, height: 32)
+                            .frame(width: 38, height: 38)
                             .overlay(Circle().strokeBorder(Farbe.line2, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
                             .accessibilityHidden(true)
-                        Text("frei").italic().foregroundStyle(Farbe.muted)
+                        Text("frei").font(.system(size: 17)).foregroundStyle(Farbe.muted)
+                            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                     }
+                    .padding(.vertical, 2)
                     .gruppenZeile()
                 }
             }
@@ -1524,8 +1565,9 @@ private struct VerwaltenInhalt: View {
         }
         if bearbeiten && gesuchtZeile && sucht {
             Section {
-                NurFuer(filter: $filter, speichern: nil)
+                NurFuer(filter: $filter)
                     .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
+                    .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
             }
         }
@@ -1872,6 +1914,9 @@ private struct SpielerKreis: View {
     let name: String
     var wegLabel: String?
     var aktion: (() -> Void)?
+    /// Der Haken bestaetigt kurz die Wahl, danach zeigt das Minus, dass ein Tipp entfernt.
+    @State private var hakenVorbei = false
+    @Environment(\.accessibilityReduceMotion) private var ruhig
 
     var body: some View {
         let kreis = Group {
@@ -1881,8 +1926,23 @@ private struct SpielerKreis: View {
                 NamensKreis(text: text, groesse: 46)
                     .overlay(alignment: .bottomTrailing) {
                         if wegLabel != nil {
-                            ZeichnenderHaken(farbe: Farbe.greenInk, groesse: 18, dauer: 0.22, verzug: 0)
-                                .background(Farbe.surf, in: Circle())
+                            Group {
+                                if hakenVorbei || ruhig {
+                                    Image(systemName: "minus.circle.fill")
+                                        .font(.system(size: 17))
+                                        .symbolRenderingMode(.palette)
+                                        .foregroundStyle(.white, Farbe.red)
+                                } else {
+                                    ZeichnenderHaken(farbe: Farbe.greenInk, groesse: 18, dauer: 0.22, verzug: 0)
+                                }
+                            }
+                            .padding(1.5)
+                            .background(Farbe.surf, in: Circle())
+                            .offset(x: 4, y: 3)
+                            .task {
+                                try? await Task.sleep(for: .seconds(1))
+                                withAnimation(.easeOut(duration: 0.18)) { hakenVorbei = true }
+                            }
                         }
                     }
             case .frei:

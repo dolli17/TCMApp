@@ -249,7 +249,18 @@ final class PlaetzeModell {
     func wunschOeffnen(_ wunsch: Platzwunsch) {
         auswahl = nil
         nurFrei = false
-        guard let id = wunsch.platzId, let minute = wunsch.minute, ladeFehler == nil else { return }
+        guard ladeFehler == nil else { return }
+        if let id = wunsch.sperreId {
+            guard wunsch.tag == datum, let b = belegung.first(where: { $0.belegungId == id }),
+                  Startseite.occupancyKind(b) == .gesperrt, oeffnebar(b), platz(b.platzId) != nil else {
+                meldung = ToastMeldung(ok: false, text: "Diese Sperre ist nicht mehr verfügbar.")
+                return
+            }
+            meldung = nil
+            oeffne(b)
+            return
+        }
+        guard let id = wunsch.platzId, let minute = wunsch.minute else { return }
         guard wunsch.tag == datum, let p = platz(id), verfuegbar(id, minute) else {
             nurFrei = true
             meldung = ToastMeldung(ok: false, text: Self.nichtFrei)
@@ -396,6 +407,14 @@ final class PlaetzeModell {
         await ergebnis(
             await mitLauf { await daten.storniereBuchung(id, grund: grund) },
             erledigt: Erledigt(text: "Storniert", stil: .grau)
+        )
+    }
+
+    /// Als Mitspieler austragen - das storniert die ganze Buchung.
+    func austragen(_ id: String) async {
+        await ergebnis(
+            await mitLauf { await daten.verlasseBuchung(id) },
+            erledigt: Erledigt(text: "Ausgetragen", stil: .grau)
         )
     }
 

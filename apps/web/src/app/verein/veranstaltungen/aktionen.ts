@@ -38,7 +38,7 @@ export async function anmelden(veranstaltungId: string, begleitpersonen: number,
   frisch(veranstaltungId);
   return {
     ok: true,
-    meldung: data === "wartend" ? "Ausgebucht – du stehst auf der Warteliste." : "Du bist angemeldet.",
+    meldung: data === "wartend" ? "Du stehst auf der Warteliste." : "Du bist angemeldet.",
   };
 }
 

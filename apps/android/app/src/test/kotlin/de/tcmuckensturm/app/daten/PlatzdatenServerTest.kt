@@ -134,6 +134,8 @@ class PlatzdatenServerTest : ServerTest() {
         assertEquals(PlatzErgebnis(true, "Buchung storniert."), daten.storniereBuchung("b2", "  "))
         assertEquals(PlatzErgebnis(true, "Der Termin ist abgesagt."), daten.sageSerienterminAb("b3", null))
         assertEquals(PlatzErgebnis(true, "Die Sperrung ist aufgehoben."), daten.hebeSperreAuf("b4"))
+        assertEquals(PlatzErgebnis(true, "Du bist ausgetragen, die Buchung ist storniert."), daten.verlasseBuchung("b5"))
+        assertEquals("""{"p_id":"b5"}""", server.rpcAnfrage("buchung_austragen").parameter)
 
         // Leere Gastnamen fallen weg.
         assertEquals(

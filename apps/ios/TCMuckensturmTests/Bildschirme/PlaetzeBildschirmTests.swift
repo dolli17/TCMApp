@@ -58,7 +58,8 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     func testSpiele() async {
         let a = Attrappe()
         await pruefe("plaetze-spiele", erwartet: ["Plätze", "Platz 3", "Platz 5", "Julia Stein", "Mitspielen"]) { plaetze(a, .spiele) }
-        XCTAssertEqual(Set(a.rpcs), ["meine_buchungen", "offene_spiele", "meine_ungelesenen"])
+        // Plaetze und Regeln fuer die Unterzeile, dieselbe wie auf der Belegung.
+        XCTAssertEqual(Set(a.rpcs), ["meine_buchungen", "offene_spiele", "meine_ungelesenen", "plaetze_aktiv", "buchungsregeln"])
     }
 
     func testSpieleOffeneZuerst() async {
@@ -121,6 +122,21 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         XCTAssertEqual(platz, id)
         XCTAssertEqual(start, 630)
         XCTAssertNil(zustand.wunsch)
+    }
+
+    func testSperreAusVerwaltungOeffnetGenauDieSperre() async throws {
+        let m = await modell(Attrappe(), platzrechte: true)
+        let sperre = try belegung(m, "0003")
+        m.nurFrei = true
+        m.wunschOeffnen(Platzwunsch(tag: m.datum, sperreId: sperre.belegungId))
+        guard case let .verwalten(b, _, tag) = m.fenster else { return XCTFail("Sperre fehlt") }
+        XCTAssertEqual(b.belegungId, sperre.belegungId)
+        XCTAssertEqual(tag, m.datum)
+        XCTAssertFalse(m.nurFrei)
+        m.schliesseFenster()
+        m.wunschOeffnen(Platzwunsch(tag: m.datum, sperreId: "aufgehoben"))
+        XCTAssertNil(m.fenster)
+        XCTAssertNotNil(m.meldung)
     }
 
     func testWunschVonStart() async throws {
@@ -236,6 +252,28 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         let m = await modell(Attrappe())
         let b = try belegung(m, "0004")
         await blatt("plaetze-als-mitspieler", m, .verwalten(belegung: b, platzName: "Platz 4", tag: m.datum), erwartet: ["Platz 4", "Uwe Engel"], schemata: [.dunkel])
+    }
+
+    /// Wer mitspielt, traegt sich im Blatt wieder aus. Das storniert alles, deshalb erst nach der Rueckfrage.
+    func testBlattAustragen() async throws {
+        let a = Attrappe()
+        let m = await modell(a)
+        let b = try belegung(m, "0004")
+        m.fenster = .verwalten(belegung: b, platzName: "Platz 4", tag: m.datum)
+        let fenster = try XCTUnwrap(m.fenster)
+        await pruefe("plaetze-austragen", schemata: [.hell], erwartet: ["Platz 4", "Du bist dabei"], nicht: ["Buchung stornieren"], danach: { buehne in
+            await buehne.rolle()
+            let fehlt = await buehne.warteAuf(["Mich austragen"])
+            XCTAssertEqual(fehlt, [])
+            XCTAssertTrue(buehne.tippe("Mich austragen"))
+            await buehne.atme(0.8)
+            XCTAssertTrue(a.aufrufe("buchung_austragen").isEmpty, "Erst die Rueckfrage")
+            XCTAssertTrue(buehne.tippeImDialog("Austragen und stornieren"))
+            await buehne.warte { m.fenster == nil }
+        }) { Buchungsblatt(modell: m, fenster: fenster) }
+        XCTAssertEqual(a.letzte("buchung_austragen") as? [String: String], ["p_id": b.belegungId])
+        XCTAssertNil(m.fenster, "Danach schliesst das Blatt")
+        XCTAssertEqual(m.meldung?.text, "Du bist ausgetragen, die Buchung ist storniert.")
     }
 
     func testBlattSperrung() async throws {

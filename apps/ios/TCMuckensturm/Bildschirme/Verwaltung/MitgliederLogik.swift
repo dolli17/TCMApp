@@ -404,10 +404,14 @@ enum MitgliederLogik {
         }
     }
 
-    /// Die neue Zeile beginnt nach der letzten (bis Dezember), mit 50 %.
-    static func neueZeile(_ eingabe: [StaffelEingabe]) -> StaffelEingabe {
-        let von = min((eingabe.map(\.monatBis).max() ?? 6) + 1, 12)
-        return StaffelEingabe(monatVon: von, monatBis: 12, anteil: "50")
+    /// Erste freie Monatsfolge. Ohne Staffel bleibt das zweite Halbjahr der Vorschlag.
+    static func neueZeile(_ eingabe: [StaffelEingabe]) -> StaffelEingabe? {
+        let frei = (1...12).filter { monat in
+            !eingabe.contains { $0.monatVon <= monat && monat <= $0.monatBis }
+        }
+        guard let von = eingabe.isEmpty ? 7 : frei.first else { return nil }
+        let bis = (von...12).prefix(while: frei.contains).last ?? von
+        return StaffelEingabe(monatVon: von, monatBis: bis, anteil: "50")
     }
 
     static let staffelSatz = "Wer im Laufe des Jahres eintritt, zahlt im ersten Jahr nur diesen Anteil, gerundet auf volle Euro. "

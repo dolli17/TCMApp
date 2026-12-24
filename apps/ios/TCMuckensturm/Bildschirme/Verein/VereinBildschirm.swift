@@ -169,7 +169,7 @@ struct ReiterWahl<Wert: Hashable>: View {
     @Namespace private var raum
 
     var body: some View {
-        HStack(spacing: 0) {
+        ReiterBreiten {
             ForEach(optionen, id: \.0) { wert, text in
                 let an = wert == auswahl
                 Button {
@@ -198,5 +198,30 @@ struct ReiterWahl<Wert: Hashable>: View {
         .padding(4)
         .background(Farbe.chip, in: Capsule())
         .sensoryFeedback(.selection, trigger: auswahl)
+    }
+}
+
+/// Alle Reiter gleich breit. Wird es einem Text dabei zu eng, bekommt jeder seine Textbreite und gleich viel Luft dazu.
+private struct ReiterBreiten: Layout {
+    private static let luft: CGFloat = 12
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified) }
+        return CGSize(width: proposal.width ?? ideal.reduce(0) { $0 + $1.width }, height: ideal.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard !subviews.isEmpty else { return }
+        let anzahl = CGFloat(subviews.count)
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }
+        let gleich = bounds.width / anzahl
+        let passt = ideal.allSatisfy { $0 + 2 * Self.luft <= gleich }
+        let rest = (bounds.width - ideal.reduce(0, +)) / anzahl
+        var x = bounds.minX
+        for (reiter, text) in zip(subviews, ideal) {
+            let breite = passt ? gleich : max(text + rest, 0)
+            reiter.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: breite, height: bounds.height))
+            x += breite
+        }
     }
 }

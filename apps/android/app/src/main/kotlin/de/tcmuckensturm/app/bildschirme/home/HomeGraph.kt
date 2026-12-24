@@ -1,5 +1,5 @@
 /*
- * Tab Home: Navigationsgraph und Einstieg
+ * Tab Start: Navigationsgraph und Einstieg
  *
  * Start ist der Home-Bildschirm, dahinter "Neuigkeiten" (alle Nachrichten).
  * Andere Tabs fasst dieser Graph nicht an; Spruenge dorthin (Plaetze, Verein,

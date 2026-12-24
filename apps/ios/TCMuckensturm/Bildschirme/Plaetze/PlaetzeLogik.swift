@@ -113,6 +113,11 @@ enum PlaetzeLogik {
         return oeffnung
     }
 
+    /// Bis wohin der Plan beim Oeffnen zu sehen sein soll: jetzt und die naechste ganze Buchung. Nur sonst rollt er zur Uhrzeit.
+    static func jetztBis(jetztMin: Int, raster: Int, dauer: Int, schluss: Int) -> Int {
+        min((jetztMin / max(raster, 1) + 1) * max(raster, 1) + dauer, schluss)
+    }
+
     /// Die Startzeiten im Anzeigeblock (bei 60 Minuten 17:00-18:00), die canStartAt bestehen.
     static func startzeiten(
         tag: String, courtId: String, stunde: Int, anzeige: Int, raster: Int, dauer: Int, schluss: Int,
@@ -295,6 +300,8 @@ struct Verwalten: Equatable {
     /// Stornieren und Mitspieler aendern
     let darfVerwalten: Bool
     let kannMitspielen: Bool
+    /// Sich als Mitspieler austragen; wer die Buchung verwaltet, storniert stattdessen (wie im Web).
+    let kannAustragen: Bool
     let kannUmsetzen: Bool
     let kannSperreAendern: Bool
     /// Nur beim Storno einer fremden Buchung ist ein Grund Pflicht.
@@ -316,6 +323,7 @@ struct Verwalten: Equatable {
         )
         darfVerwalten = darf.cancel
         kannMitspielen = darf.join
+        kannAustragen = darf.leave && !darf.cancel
         kannUmsetzen = darfPlaetze && b.sorte == "buchung" && !serientermin && ende > jetzt
         kannSperreAendern = darfPlaetze && nurStorno && !serientermin
         grundNoetig = darfPlaetze && b.istEigene != true && b.sorte == "buchung"

@@ -32,6 +32,8 @@ import de.tcmuckensturm.kern.FreeGap
 import de.tcmuckensturm.kern.Platzplan
 import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.kern.Suchfilter
+import de.tcmuckensturm.kern.Startseite
+import de.tcmuckensturm.kern.TimelineKind
 import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
@@ -273,9 +275,20 @@ class PlaetzeModell(
     fun wunschOeffnen(wunsch: Platzwunsch) {
         auswahl = null
         nurFrei = false
+        if (ladeFehler != null) return
+        wunsch.sperreId?.let { id ->
+            val b = belegung.firstOrNull { it.belegungId == id }
+            if (wunsch.tag != datum || b == null || Startseite.occupancyKind(b) != TimelineKind.GESPERRT ||
+                !oeffnebar(b) || platz(b.platzId) == null) {
+                meldung = Hinweis(false, "Diese Sperre ist nicht mehr verfügbar.")
+                return
+            }
+            meldung = null
+            oeffne(b)
+            return
+        }
         val id = wunsch.platzId ?: return
         val minute = wunsch.minute ?: return
-        if (ladeFehler != null) return
         val p = platz(id)
         if (wunsch.tag != datum || p == null || !verfuegbar(id, minute)) {
             nurFrei = true
@@ -409,6 +422,9 @@ class PlaetzeModell(
         aktion(Markierung.Buchung(id)) { quelle.aendereMitspieler(id, mitglieder, gaeste) }
 
     fun stornieren(id: String, grund: String) = aktion { quelle.storniereBuchung(id, grund) }
+
+    /** Als Mitspieler austragen - das storniert die ganze Buchung. */
+    fun austragen(id: String) = aktion { quelle.verlasseBuchung(id) }
 
     fun terminAbsagen(id: String, grund: String) = aktion { quelle.sageSerienterminAb(id, grund) }
 

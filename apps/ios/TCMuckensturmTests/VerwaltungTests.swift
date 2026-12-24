@@ -100,7 +100,7 @@ final class VerwaltungTests: XCTestCase {
         """#)
         // 12:00 UTC ist 14:00 in Berlin (Sommerzeit)
         XCTAssertEqual(VerwaltungLogik.zustandJetzt(p, jetzt: zeit("2026-09-29T10:00:00Z")), [
-            "a": PlatzJetzt(art: .gesperrt, text: "gesperrt bis 14:00"),
+            "a": PlatzJetzt(art: .gesperrt, text: "gesperrt bis 14:00", sperreId: "1"),
             "b": PlatzJetzt(art: .serie, text: "Serie bis 13:00"),
         ])
     }
@@ -110,7 +110,7 @@ final class VerwaltungTests: XCTestCase {
         [{"belegung_id":"1","platz_id":"a","sorte":"sperrung","serie_id":null,"beginn":"2026-09-29T09:00:00Z","ende":"2026-09-29T10:00:00Z"}]
         """#)
         XCTAssertEqual(VerwaltungLogik.zustandJetzt(p, jetzt: zeit("2026-09-29T09:00:00Z")), [
-            "a": PlatzJetzt(art: .gesperrt, text: "gesperrt bis 12:00"),
+            "a": PlatzJetzt(art: .gesperrt, text: "gesperrt bis 12:00", sperreId: "1"),
         ])
         XCTAssertEqual(VerwaltungLogik.zustandJetzt(p, jetzt: zeit("2026-09-29T10:00:00Z")), [:])
     }
@@ -232,6 +232,15 @@ final class VerwaltungTests: XCTestCase {
     }
 
     func testVorschauUndKnopf() {
+        XCTAssertEqual(VerwaltungLogik.vorschauText(termine: 0, kollisionen: 0),
+                       "Kein passender Termin. Ändere Zeitraum, Wochentag oder Uhrzeit.")
+        XCTAssertEqual(VerwaltungLogik.serienAktion(nil), .pruefen)
+        XCTAssertEqual(VerwaltungLogik.serienAktion([]), .leer)
+        let frei = SerienTermin(beginn: "2026-12-24T17:30:00Z", ende: "2026-12-24T19:00:00Z")
+        XCTAssertEqual(VerwaltungLogik.serienAktion([frei]), .anlegen)
+        var belegt = frei
+        belegt.belegungId = "1"
+        XCTAssertEqual(VerwaltungLogik.serienAktion([frei, belegt]), .nachfragen)
         XCTAssertEqual(
             VerwaltungLogik.vorschauText(termine: 5, kollisionen: 0),
             "5 Termine, nichts im Weg. Die Serie kann so angelegt werden."

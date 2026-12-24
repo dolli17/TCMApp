@@ -9,6 +9,9 @@
 
 package de.tcmuckensturm.app.bildschirme.onboarding
 
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.runtime.withFrameNanos
 import de.tcmuckensturm.app.bildschirme.WahlFelder
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.Symbol
@@ -183,8 +186,16 @@ fun SchrittStammdaten(k: OnboardingKontext) {
     val werte = remember { mutableStateMapOf<String, String>().apply { putAll(OnboardingLogik.stammdatenWerte(k.zustand.profil)) } }
     var fehler by remember { mutableStateOf<Profil.Fehler?>(null) }
 
+    val felder = remember { OnboardingLogik.stammdatenFelder.associateWith { BringIntoViewRequester() } }
+
+    suspend fun zeigeFehler(f: Profil.Fehler) {
+        fehler = f
+        withFrameNanos { }
+        felder.getValue(f.feld).bringIntoView()
+    }
+
     val setzen: (String, String) -> Unit = { name, wert ->
-        if (fehler?.feld == name) fehler = null
+        fehler = OnboardingLogik.restfehler(fehler, name, wert)
         werte[name] = wert
     }
     val fehlerText = { name: String -> fehler?.takeIf { it.feld == name }?.meldung }
@@ -202,7 +213,7 @@ fun SchrittStammdaten(k: OnboardingKontext) {
         label = label,
         wert = werte[name] ?: "",
         aendern = { setzen(name, it) },
-        modifier = modifier,
+        modifier = modifier.bringIntoViewRequester(felder.getValue(name)),
         platzhalter = platzhalter,
         fehler = fehlerText(name),
         inhaltsTyp = inhalt,
@@ -215,19 +226,20 @@ fun SchrittStammdaten(k: OnboardingKontext) {
             Feld("vorname", "Vorname", Modifier.weight(1f), inhalt = ContentType.PersonFirstName, gross = KeyboardCapitalization.Words)
             Feld("nachname", "Nachname", Modifier.weight(1f), inhalt = ContentType.PersonLastName, gross = KeyboardCapitalization.Words)
         }
-        Feld("titel", "Titel", platzhalter = "Optional", inhalt = ContentType.PersonNamePrefix)
+        Feld("titel", "Titel (freiwillig)", platzhalter = "", inhalt = ContentType.PersonNamePrefix)
         // Das Geburtsdatum (1900 bis heute); ohne Wert beginnt der Kalender 1970.
         DatumFeld(
             "Geburtsdatum",
             werte["geburtsdatum"] ?: "",
             { setzen("geburtsdatum", it) },
+            modifier = Modifier.bringIntoViewRequester(felder.getValue("geburtsdatum")),
             rahmen = true,
             fehler = fehlerText("geburtsdatum"),
             vorschlag = LocalDate.of(1970, 1, 1),
             von = LocalDate.of(1900, 1, 1),
             bis = LocalDate.now(ZoneOffset.UTC),
         )
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.bringIntoViewRequester(felder.getValue("geschlecht")), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 "Geschlecht",
                 style = Entwurf.caption,
@@ -260,17 +272,20 @@ fun SchrittStammdaten(k: OnboardingKontext) {
         // Erst am Feld zeigen, was fehlt; das Geburtsdatum geht als JJJJ-MM-TT.
         val geburtstag = when (val p = OnboardingLogik.pruefeStammdaten(werte.toMap())) {
             is OnboardingLogik.Pruefung.Fehler -> {
-                fehler = p.fehler
+                zeigeFehler(p.fehler)
                 return@knoepfe Ergebnis.erfolg("")
             }
             is OnboardingLogik.Pruefung.Ok -> p.geburtstag
         }
         val r = k.aktionen.speichereStammdaten(werte.toMap() + ("geburtsdatum" to geburtstag))
-        fehler = r.feld?.let { Profil.Fehler(it, r.meldung) }
+        fehler = null
+        val feld = r.feld
         when {
             r.ok -> k.weiter()
-            // Ein Fehler mit Feld steht am Feld, nicht noch einmal am Knopf.
-            fehler != null -> Ergebnis.erfolg("")
+            feld != null && feld in felder -> {
+                zeigeFehler(Profil.Fehler(feld, r.meldung))
+                Ergebnis.erfolg("")
+            }
             else -> r
         }
     }
@@ -407,7 +422,7 @@ fun SchrittNotfallkontakt(k: OnboardingKontext) {
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next))
         RahmenFeld("Telefon", telefon, { telefon = it }, inhaltsTyp = ContentType.PhoneNumber,
             tastatur = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next))
-        RahmenFeld("Beziehung", beziehung, { beziehung = it }, platzhalter = "etwa Mutter, Partner")
+        RahmenFeld("Verhältnis", beziehung, { beziehung = it }, platzhalter = "etwa Mutter, Partner")
     }
     OnboardingKnoepfe(k) {
         val r = k.aktionen.speichereNotfallkontakt(name, telefon, beziehung)
@@ -571,9 +586,9 @@ fun SchrittTennis(k: OnboardingKontext) {
     var fehler by remember { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        RahmenFeld("LK", lk, { fehler = null; lk = it }, platzhalter = "etwa 18,5", fehler = fehler, bedienName = Lk.FELD_LABEL,
+        RahmenFeld(Lk.FELD_LABEL, lk, { fehler = null; lk = it }, platzhalter = "etwa 18,5", fehler = fehler,
             tastatur = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next))
-        RahmenFeld("nuLiga-ID", nuliga, { fehler = null; nuliga = it }, platzhalter = "Optional",
+        RahmenFeld("nuLiga-ID", nuliga, { fehler = null; nuliga = it }, platzhalter = "freiwillig",
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.None))
         if (fehler == null) Fuss(Lk.FELD_HINWEIS)
     }

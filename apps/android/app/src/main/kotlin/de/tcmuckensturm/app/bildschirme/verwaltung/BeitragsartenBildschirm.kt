@@ -10,9 +10,12 @@
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -94,6 +97,9 @@ fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> 
     // Anfang und Zeilen ueberstehen eine Drehung.
     val anfang by rememberSaveable(art.id, stateSaver = StaffelSpeicher) { mutableStateOf(MitgliederLogik.staffelEingaben(art.staffelZeilen)) }
     var zeilen by rememberSaveable(art.id, stateSaver = StaffelSpeicher) { mutableStateOf(anfang) }
+    val pruefung = MitgliederLogik.staffelPruefen(zeilen)
+    val ende = remember { BringIntoViewRequester() }
+    var hinzugefuegt by remember { mutableStateOf(false) }
     val monate = (1..12).map { it to Verwaltung.monatsnamen[it - 1] }
 
     fun setze(i: Int, neu: StaffelEingabe) {
@@ -106,14 +112,13 @@ fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> 
         geaendert = zeilen != anfang,
         laeuft = laeuft,
         knopf = "Speichern",
-        knopfGesperrt = zeilen == anfang,
+        knopfGesperrt = zeilen == anfang || pruefung != null,
         schutz = schutz,
         speichern = { senden { m.staffelSpeichern(art, zeilen) } },
         zu = zu,
     ) {
         BlattKicker(art.name ?: "")
         fehler?.let { BlattFehler(it) }
-        BlattNotiz(MitgliederLogik.STAFFEL_SATZ)
         zeilen.forEachIndexed { i, z ->
             Karte {
                 AuswahlZeile("von Monat", monate, z.von, { setze(i, z.copy(von = it)) }, erste = true, gesperrt = laeuft)
@@ -143,10 +148,28 @@ fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> 
                 }
             }
         }
-        Row(Modifier.fillMaxWidth()) {
-            Verweis("Zeile hinzufügen", gesperrt = laeuft) {
-                zeilen = zeilen + MitgliederLogik.neueZeile(zeilen)
-                fehler = null
+        Column(Modifier.fillMaxWidth().bringIntoViewRequester(ende), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            val neu = MitgliederLogik.neueZeile(zeilen)
+            if (neu != null) {
+                Verweis("Zeile hinzufügen", gesperrt = laeuft) {
+                    zeilen = zeilen + neu
+                    hinzugefuegt = true
+                    fehler = null
+                }
+            } else if (pruefung == null) {
+                BlattNotiz("Alle Monate sind vergeben. Kürze zuerst einen Zeitraum, um eine Zeile hinzuzufügen.")
+            }
+            BlattNotiz(MitgliederLogik.STAFFEL_SATZ)
+            if (pruefung != null) {
+                BlattNotiz(pruefung)
+            } else {
+                BlattNotiz(Verwaltung.staffelText(MitgliederLogik.staffel(zeilen)))
+            }
+            if (hinzugefuegt) {
+                LaunchedEffect(Unit) {
+                    ende.bringIntoView()
+                    hinzugefuegt = false
+                }
             }
         }
     }

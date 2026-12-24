@@ -180,6 +180,9 @@ class PlatzAttrappe(
     override suspend fun spieleMit(belegungId: String) = beitretenFehler?.let { PlatzErgebnis(ok = false, meldung = it) }
         ?: ok("join_booking", belegungId, "Du bist eingetragen. Viel Spaß!")
 
+    override suspend fun verlasseBuchung(belegungId: String) =
+        ok("leave_booking", belegungId, "Du bist ausgetragen, die Buchung ist storniert.")
+
     override suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean): PlatzErgebnis {
         letzterFilter = filter
         return ok("set_partner_wanted", belegungId, PlaetzeLogik.ausschreibText(gesucht, nurFilter))

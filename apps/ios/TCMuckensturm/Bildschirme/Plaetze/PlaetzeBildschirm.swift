@@ -51,6 +51,14 @@ final class PlaetzeZustand {
         m.wunschOeffnen(wunsch)
     }
 
+    /// Wer gleich bei den Spielen landet, sieht dieselbe Unterzeile, ohne vorher auf der Belegung gewesen zu sein.
+    func ladeKopfzeile(_ start: Startdaten) async {
+        guard kopfzeile == nil, let plaetze = try? await start.plaetze(), let regeln = try? await start.buchungsregeln() else { return }
+        kopfzeile = PlaetzeLogik.kopfzeile(
+            plaetze: plaetze.count, oeffnung: Zeit.timeToMinutes(regeln.oeffnung ?? "08:00"), schluss: Zeit.timeToMinutes(regeln.schluss ?? "21:00")
+        )
+    }
+
     /// Per Umschalter: die Spiele wieder in der gewohnten Reihenfolge.
     func wechsle(zu neu: PlaetzeSicht) {
         wunsch = nil
@@ -80,11 +88,12 @@ struct PlaetzeBildschirm: View {
         if sitzung.ich?.mitglied == false {
             NavigationStack {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: Tokens.Abstand.m) {
-                        PlaetzeKopf {}
+                    VStack(alignment: .leading, spacing: 22) {
+                        // Ohne Reiter, sie fuehrten hier nirgendwohin.
+                        SeitenKopf(titel: "Plätze") { Glocke() }.padding(.top, 2)
                         NurFuerMitglieder(text: NurMitglieder.buchen)
                     }
-                    .padding(.horizontal, Tokens.Abstand.rand)
+                    .padding(.horizontal, Entwurf.rand)
                 }
                 .plaetzeTitel()
             }
@@ -106,7 +115,7 @@ struct PlaetzeKopf<Tage: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            SeitenKopf(titel: "Plätze", unterzeile: unterzeile ?? zustand.kopfzeile) { Glocke() }
+            SeitenKopf(titel: "Plätze", unterzeile: unterzeile) { Glocke() }
             ReiterWahl(
                 optionen: PlaetzeSicht.allCases.map { ($0, $0.label) },
                 auswahl: Binding(get: { zustand.sicht }, set: { zustand.wechsle(zu: $0) })
@@ -133,6 +142,7 @@ private struct PlaetzeInhalt: View {
     @State private var breite: CGFloat = 0
     /// Fuer welchen Tag schon zur Uhrzeit gerollt wurde
     @State private var gerolltFuer: String?
+    @State private var jetztSichtbar = false
 
     var body: some View {
         let m = modell
@@ -142,6 +152,7 @@ private struct PlaetzeInhalt: View {
                 LazyVStack(alignment: .leading, spacing: Tokens.Abstand.m, pinnedViews: [.sectionHeaders]) {
                     PlaetzeKopf(
                         unterzeile: PlaetzeLogik.kopfzeile(plaetze: m.plaetze.count, oeffnung: m.oeffnung, schluss: m.schluss)
+                            ?? zustand.kopfzeile ?? " "
                     ) { Tagesleiste(modell: m) }
                     if let f = m.ladeFehler {
                         Fehlerzeile(text: f, laeuft: m.aktualisiert) { Task { await m.vonHand() } }
@@ -161,7 +172,7 @@ private struct PlaetzeInhalt: View {
                         } else {
                             RasterLegende()
                             Section {
-                                PlatzRaster(modell: m, breite: breite)
+                                PlatzRaster(modell: m, breite: breite) { jetztSichtbar = $0 }
                                     .padding(.top, PlatzRaster.kopfFest(breite: breite, anzahl: m.plaetze.count) ? -Tokens.Abstand.m : 0)
                             } header: {
                                 if PlatzRaster.kopfFest(breite: breite, anzahl: m.plaetze.count) {
@@ -172,7 +183,7 @@ private struct PlaetzeInhalt: View {
                     }
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { breite = $0 }
-                .padding(.horizontal, Tokens.Abstand.rand)
+                .padding(.horizontal, Entwurf.rand)
                 .padding(.bottom, Tokens.Abstand.abschnitt * 2)
             }
             // Die Buchungsleiste verkleinert die sichtbare Höhe der Liste.
@@ -181,13 +192,14 @@ private struct PlaetzeInhalt: View {
                 guard m.nurFrei, let neu else { return }
                 withAnimation(ruhig ? nil : .easeOut(duration: 0.18)) { leser.scrollTo(neu.minute) }
             }
-            // Heute beim ersten Laden zur Uhrzeit rollen statt vergangene Stunden zu zeigen.
+            // Heute beim ersten Laden zur Uhrzeit rollen, wenn sie sonst nicht im Bild waere. Sonst bleiben Titel, Reiter und Tage stehen.
             .task(id: m.geladenFuer) {
                 guard !m.nurFrei, let tag = m.geladenFuer, tag != gerolltFuer, tag == Zeit.berlinDay(Date()) else { return }
                 // Erst wenn das Raster steht, gibt es die Sprungmarke.
                 try? await Task.sleep(for: .milliseconds(400))
                 guard !Task.isCancelled, !m.nurFrei, m.fenster == nil else { return }
                 gerolltFuer = tag
+                guard !jetztSichtbar else { return }
                 withAnimation(ruhig ? nil : .snappy) { leser.scrollTo(PlatzRaster.jetztMarke, anchor: .top) }
             }
             }

@@ -8,7 +8,7 @@
  *   abonniert nichts (docs/native/app-api.md, Realtime).
  *
  * Beide bauen den Schnappschuss mit WidgetSchnappschuss.aus - aus denselben
- * RPCs wie Home: meine_buchungen, plaetze_aktiv, tagesplan, buchungsregeln,
+ * RPCs wie Home: ich, meine_buchungen, plaetze_aktiv, tagesplan, buchungsregeln,
  * belegungsarten_aktiv, veranstaltungen_fuer_mich.
  */
 
@@ -24,7 +24,7 @@ enum WidgetBruecke {
         // Home kann noch laden, waehrend schon ein Passwort-Link offen ist (TCM-115).
         guard !LinkSperre(ablage: SupabaseVerbindung.ablage(fuer: umgebung)).offen else { return }
         let neu = WidgetSchnappschuss.aus(
-            termine: inhalt.termine.wert, frei: inhalt.frei.wert, events: inhalt.events.wert, jetzt: jetzt
+            termine: inhalt.termine.wert, ich: inhalt.name, frei: inhalt.frei.wert, events: inhalt.events.wert, jetzt: jetzt
         )
         let alt = ablage.lesen()
         guard let gesamt = try? ablage.speichern(neu) else { return }
@@ -84,14 +84,16 @@ enum WidgetLaden {
 
         let d = Startdaten(client: client)
         let heute = Zeit.berlinDay(jetzt)
-        async let meine = try? d.meineBuchungen()
-        async let plaetze = try? d.plaetze()
-        async let plan = try? d.tagesplan(heute)
-        async let einstellungen = try? d.buchungsregeln()
-        async let arten = try? d.buchungsarten()
-        async let events = try? d.veranstaltungen()
-
-        let (m, p, t, e, a, v) = await (meine, plaetze, plan, einstellungen, arten, events)
+        // Ohne `async let`: mehrere davon brechen im optimierten Build ab (Daten/Gleichzeitig.swift, TCM-107).
+        let (ich, m, p, t, e, a, v) = await gleichzeitig(
+            { try? await d.ich() },
+            { try? await d.meineBuchungen() },
+            { try? await d.plaetze() },
+            { try? await d.tagesplan(heute) },
+            { try? await d.buchungsregeln() },
+            { try? await d.buchungsarten() },
+            { try? await d.veranstaltungen() }
+        )
         // Wie "Jetzt frei" auf Home: vier Quellen, fehlt eine, fehlt der Plan.
         var frei: FreiDaten?
         if let p, let t, let e, let a {
@@ -100,6 +102,6 @@ enum WidgetLaden {
         // Derweil einen Passwort-Link geoeffnet: was jetzt geladen ist, darf niemand sehen.
         if sperre.offen { return .linkOffen }
         guard m != nil || frei != nil || v != nil else { return .fehler }
-        return .geladen(WidgetSchnappschuss.aus(termine: m, frei: frei, events: v, jetzt: jetzt))
+        return .geladen(WidgetSchnappschuss.aus(termine: m, ich: ich?.name, frei: frei, events: v, jetzt: jetzt))
     }
 }

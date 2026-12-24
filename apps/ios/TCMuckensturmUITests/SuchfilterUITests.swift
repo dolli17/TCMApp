@@ -49,7 +49,7 @@ final class SuchfilterUITests: XCTestCase {
         let zusatz = app.staticTexts.matching(NSPredicate(format: "label == 'Nur für LK 10 bis 16 · Herren'")).firstMatch
         XCTAssertTrue(zusatz.waitForExistence(timeout: 10), "Zusatz fehlt bei den offenen Spielen")
         // In der Bildschirmmitte rollen: auf dem Zusatz selbst begaenne die Geste womoeglich
-        // auf der Tab-Leiste und tippte dort "Home".
+        // auf der Tab-Leiste und tippte dort "Start".
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
         foto("plaetze-spiele-suchfilter-\(suffix)")

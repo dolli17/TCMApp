@@ -78,11 +78,17 @@ struct VeranstaltungBildschirm: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    if let fehler {
+                    // Etwa aus einem geteilten Link.
+                    let keinMitglied = sitzung.ich?.mitglied == false
+                    if keinMitglied {
+                        NurFuerMitglieder(text: NurMitglieder.veranstaltungen)
+                    } else if let fehler {
                         FehlerZeile(text: fehler, erneut: Erneut(laeuft: aktualisiert) { Task { await laden(nachladen: true) } })
                             .padding(.bottom, 16)
                     }
-                    if laedt && detail == nil {
+                    if keinMitglied {
+                        EmptyView()
+                    } else if laedt && detail == nil {
                         ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
                     } else if let d = detail {
                         inhalt(d, jetzt: jetzt)
@@ -127,16 +133,6 @@ struct VeranstaltungBildschirm: View {
                 }
                 .ignoresSafeArea()
             }
-        }
-        .confirmationDialog(
-            detail.map { VereinLogik.abmeldenFrage($0.event, now: jetzt) } ?? "",
-            isPresented: $abmeldeFrage,
-            titleVisibility: .visible
-        ) {
-            if let e = detail?.event {
-                Button(Veranstaltungen.eventAbmeldenKnopf(e, now: jetzt), role: .destructive) { abmelden(e.id) }
-            }
-            Button("Abbrechen", role: .cancel) {}
         }
         .sensoryFeedback(trigger: meldung) { _, neu in
             guard let neu else { return nil }
@@ -188,6 +184,13 @@ struct VeranstaltungBildschirm: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(laeuft)
+                        // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
+                        .confirmationDialog(
+                            VereinLogik.abmeldenFrage(e, now: jetzt), isPresented: $abmeldeFrage, titleVisibility: .visible
+                        ) {
+                            Button(Veranstaltungen.eventAbmeldenKnopf(e, now: jetzt), role: .destructive) { self.abmelden(e.id) }
+                            Button("Abbrechen", role: .cancel) {}
+                        }
                     }
                 }
             }
@@ -654,6 +657,7 @@ struct AnmeldeKarte: View {
                     .padding(.horizontal, 14)
                     .frame(minHeight: 48)
                     .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .id("bemerkung")
                     .onChange(of: bemerkung) { _, neu in
                         if neu.count > 500 { bemerkung = String(neu.prefix(500)) }
                     }
@@ -695,6 +699,7 @@ struct AnmeldeKarte: View {
                 .padding(.bottom, 20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .aktivesFeldZeigen(feld ? "bemerkung" : nil)
             VStack {
                 GrossKnopf(
                     titel: art == .neu ? Veranstaltungen.eventAnmeldenKnopf(e, begleitpersonen: begleitung) : "Änderung speichern",

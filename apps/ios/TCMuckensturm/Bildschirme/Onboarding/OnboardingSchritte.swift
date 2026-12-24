@@ -89,6 +89,7 @@ struct SchrittPasswort: View {
 
 struct SchrittStammdaten: View {
     let k: OnboardingKontext
+    let zeigeFeld: (String) -> Void
 
     @State private var werte: [String: String] = [:]
     @State private var fehler: Profil.Fehler?
@@ -100,12 +101,14 @@ struct SchrittStammdaten: View {
                     feld("vorname", "Vorname", inhalt: .givenName, gross: .words)
                     feld("nachname", "Nachname", inhalt: .familyName, gross: .words)
                 }
-                feld("titel", "Titel", platzhalter: "Optional", inhalt: .namePrefix)
+                feld("titel", "Titel (freiwillig)", platzhalter: "", inhalt: .namePrefix)
                 Geburtstag(text: wert("geburtsdatum"), fehler: fehlerText("geburtsdatum"))
+                    .id("geburtsdatum")
                 Text("Geschlecht").font(.caption).foregroundStyle(Farbe.ink2).padding(.top, 4).accessibilityHidden(true)
                 WahlFelder(optionen: OnboardingLogik.geschlechter.map { ($0.wert, $0.label) }, auswahl: wert("geschlecht"))
                     .accessibilityElement(children: .contain)
                     .accessibilityLabel("Geschlecht")
+                    .id("geschlecht")
                 if let f = fehlerText("geschlecht") { FeldFehler(text: f) }
             } header: {
                 KleinKopf(titel: "Person").padding(.top, 6)
@@ -137,13 +140,18 @@ struct SchrittStammdaten: View {
             switch OnboardingLogik.pruefeStammdaten(werte) {
             case let .fehler(f):
                 fehler = f
+                zeigeFeld(f.feld)
                 return .erfolg("")
             case let .ok(geburtstag):
                 senden["geburtsdatum"] = geburtstag
             }
             let r = await k.daten.speichereStammdaten(senden)
             fehler = r.feld.map { Profil.Fehler(feld: $0, meldung: r.meldung) }
-            if !r.ok { return fehler == nil ? r : .erfolg("") }
+            if !r.ok {
+                guard let feld = r.feld, OnboardingLogik.stammdatenFelder.contains(feld) else { return r }
+                zeigeFeld(feld)
+                return .erfolg("")
+            }
             return await k.weiter()
         })
         .onAppear { if werte.isEmpty { werte = OnboardingLogik.stammdatenWerte(k.zustand.profil) } }
@@ -151,7 +159,7 @@ struct SchrittStammdaten: View {
 
     private func wert(_ name: String) -> Binding<String> {
         Binding(get: { werte[name] ?? "" }, set: {
-            if fehler?.feld == name { fehler = nil }
+            fehler = OnboardingLogik.restfehler(fehler, geaendert: name, wert: $0)
             werte[name] = $0
         })
     }
@@ -165,6 +173,7 @@ struct SchrittStammdaten: View {
         tastatur: UIKeyboardType = .default, gross: TextInputAutocapitalization = .sentences
     ) -> some View {
         FormFeld(label: label, text: wert(name), platzhalter: platzhalter, fehler: fehlerText(name), inhaltsTyp: inhalt, tastatur: tastatur, gross: gross)
+            .id(name)
     }
 }
 
@@ -270,7 +279,7 @@ struct SchrittNotfallkontakt: View {
                 fehler: fehler, inhaltsTyp: .name, gross: .words
             )
             FormFeld(label: "Telefon", text: $telefon, inhaltsTyp: .telephoneNumber, tastatur: .phonePad)
-            FormFeld(label: "Beziehung", text: $beziehung, platzhalter: "etwa Mutter, Partner")
+            FormFeld(label: "Verhältnis", text: $beziehung, platzhalter: "etwa Mutter, Partner")
         }
         .fuss(OnboardingAktionen(k: k) {
             let r = await k.daten.speichereNotfallkontakt(name: name, telefon: telefon, beziehung: beziehung)
@@ -405,9 +414,6 @@ struct SchrittEinwilligungen: View {
     var body: some View {
         let merkmale = k.zustand.merkmale
         Section {
-            Text("Freiwillig. Nichts ist vorausgewählt, und du kannst alles später im Konto ändern.")
-                .font(.system(size: 16)).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, 6)
             if merkmale.isEmpty {
                 Text("Der Verein fragt gerade keine Einwilligungen ab.").foregroundStyle(Farbe.ink2)
             }
@@ -445,10 +451,10 @@ struct SchrittTennis: View {
     var body: some View {
         Section {
             FormFeld(
-                label: "LK", text: Binding(get: { lk }, set: { fehler = nil; lk = $0 }), platzhalter: "etwa 18,5", fehler: fehler,
-                tastatur: .numbersAndPunctuation, gross: .characters, bedienName: LkEingabe.beschriftung
+                label: LkEingabe.beschriftung, text: Binding(get: { lk }, set: { fehler = nil; lk = $0 }), platzhalter: "etwa 18,5", fehler: fehler,
+                tastatur: .numbersAndPunctuation, gross: .characters
             )
-            FormFeld(label: "nuLiga-ID", text: Binding(get: { nuliga }, set: { fehler = nil; nuliga = $0 }), platzhalter: "Optional", gross: .never)
+            FormFeld(label: "nuLiga-ID", text: Binding(get: { nuliga }, set: { fehler = nil; nuliga = $0 }), platzhalter: "freiwillig", gross: .never)
         } footer: {
             if fehler == nil { Text(LkEingabe.hinweis).font(.footnote).foregroundStyle(Farbe.ink2) }
         }
@@ -540,7 +546,7 @@ private struct HakenZeile: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Button { if !gesperrt { an.toggle() } } label: {
-                Image(systemName: an ? "checkmark.square.fill" : "square")
+                Image(systemName: an ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 24))
                     .foregroundStyle(an ? Farbe.blue : Farbe.line2)
             }

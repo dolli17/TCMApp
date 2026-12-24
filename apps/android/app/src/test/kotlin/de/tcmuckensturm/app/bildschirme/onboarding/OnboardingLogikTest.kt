@@ -16,6 +16,14 @@ import org.junit.Test
  * aus mein_onboarding; die App ordnet nur ein.
  */
 class OnboardingLogikTest {
+    @Test
+    fun mobilKorrigiertGemeinsamenKontaktfehler() {
+        val fehlt = Profil.Fehler("telefon", "Bitte Telefon oder Mobil angeben.")
+        assertNull(OnboardingLogik.restfehler(fehlt, "mobil", "0171"))
+        assertEquals(fehlt, OnboardingLogik.restfehler(fehlt, "mobil", " "))
+        assertEquals(fehlt, OnboardingLogik.restfehler(fehlt, "ort", "Ort"))
+    }
+
     private val gueltig = mapOf(
         "vorname" to "Nora", "nachname" to "Neumitglied", "titel" to "", "geburtsdatum" to "19.09.1992", "geschlecht" to "weiblich",
         "strasse" to "Hauptstr. 1", "plz" to "70372", "ort" to "Stuttgart", "telefon" to "", "mobil" to "0170 1234567",

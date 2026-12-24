@@ -113,26 +113,37 @@ private struct VonBis: View {
 private struct KreisWahl<Wert: Hashable>: View {
     let optionen: [(wert: Wert, text: String, bedienName: String)]
     let gewaehlt: (Wert) -> Bool
+    var zweiReihen = false
     let tippen: (Wert) -> Void
 
     var body: some View {
-        FlussLayout(abstand: 8) {
-            ForEach(optionen, id: \.wert) { o in
-                let an = gewaehlt(o.wert)
-                Button { tippen(o.wert) } label: {
-                    Text(o.text)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(an ? Farbe.onBrand : Farbe.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(width: 40, height: 40)
-                        .background(an ? Farbe.blue : Farbe.surf, in: Circle())
-                        .overlay(Circle().strokeBorder(an ? Farbe.blue : Farbe.line2, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(o.bedienName)
-                .accessibilityAddTraits(an ? .isSelected : [])
+        if zweiReihen {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                kreise
             }
+        } else {
+            FlussLayout(abstand: 8) { kreise }
+        }
+    }
+
+    private var kreise: some View {
+        ForEach(optionen, id: \.wert) { o in
+            let an = gewaehlt(o.wert)
+            Button { tippen(o.wert) } label: {
+                Text(o.text)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(an ? Farbe.onBrand : Farbe.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: 40, height: 40)
+                    .background(an ? Farbe.blue : Farbe.surf, in: Circle())
+                    .overlay(Circle().strokeBorder(an ? Farbe.blue : Farbe.line2, lineWidth: 1))
+                    .frame(minWidth: zweiReihen ? 44 : 40, minHeight: zweiReihen ? 44 : 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(o.bedienName)
+            .accessibilityAddTraits(an ? .isSelected : [])
         }
     }
 }
@@ -207,7 +218,8 @@ private struct SperrenBlatt: View {
             }
             KreisWahl(
                 optionen: plaetze.map { ($0.id, VerwaltungLogik.platzChip($0.kurzname), "Plätze \(VerwaltungLogik.platzChip($0.kurzname))") },
-                gewaehlt: { gewaehlt.contains($0) }
+                gewaehlt: { gewaehlt.contains($0) },
+                zweiReihen: plaetze.count == 8
             ) { id in
                 kollisionen = nil
                 if gewaehlt.contains(id) { gewaehlt.removeAll { $0 == id } } else { gewaehlt.append(id) }
@@ -283,17 +295,35 @@ private struct SerieAnlegenBlatt: View {
     @State private var vorschau: [SerienTermin]?
     @State private var fehler: String?
     @State private var laeuft = false
+    @State private var nachfragen = false
 
     var body: some View {
+        ScrollViewReader { leser in
+            formular
+                .onChange(of: vorschau) { _, neu in
+                    if neu != nil { leser.scrollTo("vorschau", anchor: .top) }
+                }
+        }
+    }
+
+    private var formular: some View {
+        let aktion = VerwaltungLogik.serienAktion(vorschau)
         let kollisionen = (vorschau ?? []).filter { $0.belegungId != nil }
-        FormBlatt(
+        return FormBlatt(
             titel: "Serie anlegen",
             art: .blatt,
             geaendert: !form.title.isEmpty,
             laeuft: laeuft,
-            speichern: { vorschau == nil ? pruefen() : anlegen(verdraengen: !kollisionen.isEmpty) },
-            speichernLabel: vorschau == nil ? "Vorschau" : "Anlegen",
-            speichernGesperrt: form.title.trimmingCharacters(in: .whitespaces).isEmpty,
+            speichern: {
+                switch aktion {
+                case .pruefen: pruefen()
+                case .leer: break
+                case .nachfragen: nachfragen = true
+                case .anlegen: anlegen(verdraengen: false)
+                }
+            },
+            speichernLabel: aktion == .pruefen || aktion == .leer ? "Vorschau" : "Anlegen",
+            speichernGesperrt: aktion == .leer || form.title.trimmingCharacters(in: .whitespaces).isEmpty,
             fussHinweis: vorschau == nil ? "Erst die Vorschau zeigt, was im Weg liegt." : nil,
             zu: { modell.blatt = nil }
         ) {
@@ -304,7 +334,8 @@ private struct SerieAnlegenBlatt: View {
             AbschnittTitel(titel: "Platz")
             KreisWahl(
                 optionen: stand.aktivePlaetze.map { ($0.id, VerwaltungLogik.platzChip($0.kurzname), $0.name ?? VerwaltungLogik.platzChip($0.kurzname)) },
-                gewaehlt: { $0 == form.courtId }
+                gewaehlt: { $0 == form.courtId },
+                zweiReihen: stand.aktivePlaetze.count == 8
             ) { setze(\.courtId, $0) }
             AbschnittTitel(titel: "Wann")
             KreisWahl(
@@ -318,14 +349,14 @@ private struct SerieAnlegenBlatt: View {
                 ZeitFeld(label: "Bis", wert: form.validTo, datum: VerwaltungZeitwahl.tag(feld(\.validTo)), komponenten: .date)
             }
             if let vorschau {
-                AbschnittTitel(titel: "Vorschau")
+                AbschnittTitel(titel: "Vorschau").id("vorschau")
                 Label(
                     VerwaltungLogik.vorschauText(termine: vorschau.count, kollisionen: kollisionen.count),
-                    systemImage: kollisionen.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+                    systemImage: aktion == .anlegen ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
                 )
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(kollisionen.isEmpty ? Farbe.greenInk : Farbe.redInk)
-                ForEach(kollisionen, id: \.beginn) { k in
+                .foregroundStyle(aktion == .anlegen ? Farbe.greenInk : Farbe.redInk)
+                ForEach(Array(kollisionen.enumerated()), id: \.offset) { _, k in
                     Text(VerwaltungLogik.kollisionsZeile(startsAt: k.beginn, mitglied: k.belegtVon, art: k.sorte))
                         .font(.subheadline)
                         .monospacedDigit()
@@ -345,13 +376,20 @@ private struct SerieAnlegenBlatt: View {
                 .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
+        .confirmationDialog(PlaetzeLogik.imWegText(kollisionen.count), isPresented: $nachfragen, titleVisibility: .visible) {
+            Button(PlaetzeLogik.verdraengenText(kollisionen.count), role: .destructive) {
+                if aktion == .nachfragen { anlegen(verdraengen: true) }
+            }
+            Button("Doch nicht", role: .cancel) {}
+        }
         .onAppear {
             guard form.courtId.isEmpty else { return }
-            let heute = VerwaltungLogik.isoZuDeutsch(Zeit.berlinDay(Date()))
+            let heute = Date()
+            form.weekday = Zeit.berlin.component(.weekday, from: heute) - 1
             form.courtId = stand.aktivePlaetze.first?.id ?? ""
             form.bookingTypeCode = stand.blockungsarten.first?.schluessel ?? "training"
-            form.validFrom = heute
-            form.validTo = heute
+            form.validFrom = VerwaltungLogik.isoZuDeutsch(Zeit.berlinDay(heute))
+            form.validTo = VerwaltungLogik.isoZuDeutsch(PlaetzeLogik.verschiebe(Zeit.berlinDay(heute), um: 7))
         }
     }
 
@@ -359,6 +397,8 @@ private struct SerieAnlegenBlatt: View {
     private func setze<T>(_ pfad: WritableKeyPath<SerienEingabe, T>, _ wert: T) {
         form[keyPath: pfad] = wert
         vorschau = nil
+        nachfragen = false
+        fehler = nil
     }
 
     private func feld<T>(_ pfad: WritableKeyPath<SerienEingabe, T>) -> Binding<T> {
@@ -368,27 +408,32 @@ private struct SerieAnlegenBlatt: View {
     private func pruefen() {
         guard !laeuft else { return }
         laeuft = true
+        let eingabe = form
         Task {
-            switch await modell.daten.vorschau(form) {
+            let ergebnis = await modell.daten.vorschau(eingabe)
+            laeuft = false
+            guard eingabe == form else { return }
+            switch ergebnis {
             case let .success(termine):
                 vorschau = termine
                 fehler = nil
             case let .failure(m):
                 fehler = m.text
             }
-            laeuft = false
         }
     }
 
     private func anlegen(verdraengen: Bool) {
         guard !laeuft else { return }
         laeuft = true
+        let eingabe = form
         Task {
-            let e = await modell.daten.legeSerieAn(form, verdraengen: verdraengen)
+            let e = await modell.daten.legeSerieAn(eingabe, verdraengen: verdraengen)
             laeuft = false
             if e.ok {
                 await modell.erledigt(e)
             } else {
+                vorschau = nil
                 fehler = e.meldung
             }
         }
@@ -471,16 +516,20 @@ private struct SerieBlatt: View {
             }
             .buttonStyle(.plain)
             .disabled(laeuft)
-        }
-        .confirmationDialog(
-            "Serie beenden?",
-            isPresented: $beendenFrage,
-            titleVisibility: .visible
-        ) {
-            Button("\(serie.kuenftige ?? 0) Termine absagen", role: .destructive) { beenden() }
-            Button("Doch nicht", role: .cancel) {}
-        } message: {
-            Text("Vergangene Termine bleiben stehen, die künftigen werden abgesagt.")
+            .confirmationDialog(
+                "Serie beenden?",
+                isPresented: $beendenFrage,
+                titleVisibility: .visible
+            ) {
+                Button("Serie beenden", role: .destructive) { beenden() }
+                Button("Doch nicht", role: .cancel) {}
+            } message: {
+                if let anzahl = serie.kuenftige, anzahl > 0 {
+                    Text(anzahl == 1 ? "Ein künftiger Termin wird abgesagt." : "\(anzahl) künftige Termine werden abgesagt.")
+                } else {
+                    Text("Es gibt keine weiteren Termine. Vergangene Termine bleiben stehen.")
+                }
+            }
         }
         .confirmationDialog(
             kollisionen.map { PlaetzeLogik.imWegText($0) } ?? "",

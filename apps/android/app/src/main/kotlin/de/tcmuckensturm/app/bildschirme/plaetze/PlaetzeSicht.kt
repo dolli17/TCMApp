@@ -21,7 +21,7 @@ enum class PlaetzeSicht(val label: String) {
 }
 
 /** Start kann auch nur den nächsten buchbaren Tag anfordern. */
-data class Platzwunsch(val tag: String, val platzId: String? = null, val minute: Int? = null)
+data class Platzwunsch(val tag: String, val platzId: String? = null, val minute: Int? = null, val sperreId: String? = null)
 
 /** Wohin ein Sprung in den Tab fuehrt. */
 sealed interface PlaetzeZiel {

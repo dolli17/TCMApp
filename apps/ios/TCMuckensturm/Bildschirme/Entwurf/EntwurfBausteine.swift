@@ -100,19 +100,23 @@ struct ZurueckKopf<Rechts: View>: View {
     var label = "Zurück"
     var aktion: (() -> Void)?
     @ViewBuilder var rechts: Rechts
+    @State private var rechtsBreite: CGFloat = 0
 
     var body: some View {
         ZStack {
             Text(titel)
                 .font(.headline)
                 .foregroundStyle(Farbe.ink)
-                .lineLimit(1)
-                .padding(.horizontal, 96)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, max(40, rechtsBreite) + 8)
                 .accessibilityAddTraits(.isHeader)
             HStack {
                 RunderKnopf(symbol: symbol, label: label) { (aktion ?? { dismiss() })() }
                 Spacer()
                 rechts
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { rechtsBreite = $0 }
             }
         }
         .frame(minHeight: 44)
@@ -244,9 +248,25 @@ struct SymbolZeile: View {
                 .foregroundStyle(farbe)
                 .frame(width: 24)
                 .accessibilityHidden(true)
-            Text(titel).font(.body).foregroundStyle(farbe).frame(maxWidth: .infinity, alignment: .leading)
+            let name = Text(titel).font(.body).foregroundStyle(farbe)
             if let neben {
-                Text(neben).font(.subheadline).foregroundStyle(Farbe.ink2).lineLimit(1)
+                let wert = Text(neben).font(.subheadline).foregroundStyle(Farbe.ink2)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        name.fixedSize()
+                        Spacer(minLength: 12)
+                        wert.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        name
+                        wert
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 10)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                name.frame(maxWidth: .infinity, alignment: .leading)
             }
             switch ende {
             case .pfeil: Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Farbe.muted).accessibilityHidden(true)
@@ -304,6 +324,22 @@ struct Pille: View {
 }
 
 // MARK: - Eingaben
+
+// Nur fuer Formulare mit fester Aktionsleiste. Nach einem Wechsel der
+// Tastatur steht die tatsaechlich nutzbare Hoehe fest.
+extension View {
+    func aktivesFeldZeigen(_ feld: String?) -> some View {
+        ScrollViewReader { leser in
+            self
+                .onChange(of: feld) { _, neu in
+                    if let neu { leser.scrollTo(neu, anchor: .center) }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidChangeFrameNotification)) { _ in
+                    if let feld { leser.scrollTo(feld, anchor: .center) }
+                }
+        }
+    }
+}
 
 /// Feld mit dem Etikett oben: weiss mit Rand (Formulare) oder grau ohne Rand (Anmeldung). Gesperrt grau mit Schloss.
 struct RahmenFeld: View {
@@ -377,7 +413,7 @@ struct RahmenFeld: View {
     }
 
     @ViewBuilder private var eingabe: some View {
-        let prompt = Text(platzhalter ?? (label.isEmpty ? "" : label)).foregroundStyle(Farbe.muted)
+        let prompt = Text(platzhalter ?? "").foregroundStyle(Farbe.muted)
         if geheim && !zeigen {
             SecureField("", text: $text, prompt: prompt)
         } else {
@@ -541,7 +577,18 @@ extension View {
     /// Bildschirm im Entwurf: weisser Grund, ohne native Navigationsleiste.
     func entwurfSeite() -> some View {
         background(Farbe.bg.ignoresSafeArea())
+            .statusleisteFrei()
             .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+extension View {
+    /// Gescrollter Inhalt verschwindet am oberen Rand, statt unter Uhr und Akku durchzulaufen (das machte sonst die Navigationsleiste).
+    func statusleisteFrei() -> some View {
+        overlay(alignment: .top) {
+            Color.clear.frame(height: 0).background(Farbe.bg, ignoresSafeAreaEdges: .top)
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
 }
 

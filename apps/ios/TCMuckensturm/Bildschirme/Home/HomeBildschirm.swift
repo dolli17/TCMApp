@@ -201,7 +201,7 @@ private struct KleinerAvatar: View {
     var body: some View {
         Text(initialen)
             .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(dein ? Farbe.onGold : Farbe.blueInk)
+            .foregroundStyle(dein ? Farbe.goldInk : Farbe.blueInk)
             .frame(width: 32, height: 32)
             .background(dein ? Farbe.goldSoft : Farbe.surf, in: Circle())
             .overlay(Circle().strokeBorder(dein ? Farbe.gold : Farbe.line2, lineWidth: dein ? 2 : 1))
@@ -249,7 +249,7 @@ private struct AlsNaechstes: View {
         let gebucht = t.binBucher == true
         let kicker = HomeLogik.terminKicker(t, jetzt: jetzt)
         let kachel = HomeLogik.datumKachel(beginn: t.beginn)
-        let mit = HomeLogik.mitNamen(t)
+        let mit = HomeLogik.mitNamen(t, ich: ich)
         return Button { zuPlaetze(.spiele(offeneZuerst: false)) } label: {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 14) {
@@ -258,6 +258,7 @@ private struct AlsNaechstes: View {
                         Text(kachel.tag).font(.title.weight(.heavy)).monospacedDigit().foregroundStyle(Farbe.ink)
                     }
                     .frame(width: 60, height: 64)
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         if let wann = kicker.wann {
@@ -314,7 +315,7 @@ private struct AlsNaechstes: View {
                         }
                     }
                 } else {
-                    Text(HomeLogik.mitText(t)).font(.subheadline).foregroundStyle(Farbe.ink2)
+                    Text(HomeLogik.mitText(t, ich: ich)).font(.subheadline).foregroundStyle(Farbe.ink2)
                 }
             }
             .padding(16)
@@ -323,7 +324,7 @@ private struct AlsNaechstes: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(HomeLogik.terminLabel(t, jetzt: jetzt))
+        .accessibilityLabel(HomeLogik.terminLabel(t, ich: ich, jetzt: jetzt))
         .accessibilityAddTraits(.isButton)
     }
 
@@ -333,7 +334,8 @@ private struct AlsNaechstes: View {
             HStack(spacing: 10) {
                 HStack(spacing: -6) {
                     if let ich { KleinerAvatar(initialen: HomeLogik.initialen(ich), dein: true) }
-                    ForEach(mit.prefix(3), id: \.self) { KleinerAvatar(initialen: HomeLogik.initialen(name: $0)) }
+                    // Namen koennen doppelt sein, deshalb zaehlt die Stelle.
+                    ForEach(Array(mit.prefix(3).enumerated()), id: \.offset) { _, name in KleinerAvatar(initialen: HomeLogik.initialen(name: name)) }
                 }
                 Text("mit \(mit.joined(separator: ", "))")
                     .font(.subheadline)
@@ -388,6 +390,7 @@ private struct Schnellaktionen: View {
                 zuVerein(.getraenke)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func kachel(_ text: String, symbol: String, vorrang: Bool, hinweis: String, aktion: @escaping () -> Void) -> some View {
@@ -403,9 +406,12 @@ private struct Schnellaktionen: View {
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Farbe.ink)
                     .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxHeight: .infinity, alignment: .topLeading)
                 Text(hinweis).font(.subheadline).foregroundStyle(Farbe.ink2).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(14)
             .background(vorrang ? Farbe.blueSoft : Farbe.surf, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
@@ -570,6 +576,7 @@ private struct DemnaechstImVerein: View {
                             Text(kachel.tag).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Farbe.ink)
                         }
                         .frame(width: 50, height: 52)
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(streifen.titel).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink)

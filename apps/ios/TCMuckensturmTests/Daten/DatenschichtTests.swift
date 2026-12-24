@@ -358,7 +358,7 @@ final class DatenschichtTests: XCTestCase {
         XCTAssertEqual(a.letzte("veranstaltung_anmelden")?["p_bemerkung"] as? String, "Salat")
         a.setze("veranstaltung_anmelden", json: #""wartend""#)
         an = await d.meldeAn(id, begleitpersonen: 0, bemerkung: "")
-        XCTAssertEqual(an.ergebnis, .erfolg("Ausgebucht – du stehst auf der Warteliste."))
+        XCTAssertEqual(an.ergebnis, .erfolg("Du stehst auf der Warteliste."))
         XCTAssertTrue(an.warteliste)
         XCTAssertNil(a.letzte("veranstaltung_anmelden")?["p_bemerkung"], "Ohne Bemerkung fehlt der Parameter")
         a.setze("veranstaltung_anmelden", .fehler("P0002", "Diese Veranstaltung gibt es nicht.", status: 500))

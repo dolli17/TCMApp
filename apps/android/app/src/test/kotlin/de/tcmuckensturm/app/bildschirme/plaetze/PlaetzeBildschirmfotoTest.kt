@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -172,8 +173,19 @@ class PlaetzeBildschirmfotoTest {
         foto("plaetze-raster-wischen", dunkel = false) { Plan(m) }
     }
 
-    /** Heute rollt der Plan zur Uhrzeit; der Kopf mit den Nummern bleibt dabei oben stehen. */
+    /** Ist die Uhrzeit ohnehin im Bild, bleiben Titel, Reiter und Tage beim Oeffnen stehen. */
     @Test
+    @Config(qualifiers = "w412dp-h1300dp-xxhdpi")
+    fun rasterRolltNurBeiBedarf() {
+        val m = modell()
+        compose.setContent { TcmTheme(dunkel = false) { Plan(m) } }
+        compose.waitForIdle()
+        compose.onNodeWithText("Plätze").assertIsDisplayed()
+    }
+
+    /** Heute rollt der Plan zur Uhrzeit, wenn sie unter dem Rand liegt; der Kopf mit den Nummern bleibt dabei oben stehen. */
+    @Test
+    @Config(qualifiers = "w412dp-h640dp-xxhdpi")
     fun rasterKopfBleibtStehen() {
         val m = modell()
         compose.setContent { TcmTheme(dunkel = false) { Plan(m) } }
@@ -384,6 +396,21 @@ class PlaetzeBildschirmfotoTest {
         fotoNach("plaetze-stornieren-bestaetigen", dunkel = false, { Blatt(m, eigene) }) {
             compose.onNodeWithText("Buchung stornieren").performClick()
         }
+    }
+
+    /** Wer mitspielt, traegt sich im Blatt wieder aus. Das storniert alles, deshalb erst nach der Rueckfrage. */
+    @Test
+    fun austragen() {
+        val q = PlatzAttrappe()
+        val m = PlaetzeModell(quelle = q, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
+        val dabei = Fenster.Bestehend(PlatzAttrappe.FREMD.copy(binDabei = true), "Platz 3", PlatzAttrappe.TAG)
+        fotoNach("plaetze-austragen", dunkel = false, { Blatt(m, dabei) }) {
+            compose.onNodeWithText("Mich austragen").performClick()
+        }
+        assertTrue(q.geschrieben.isEmpty())
+        compose.onNodeWithText("Austragen und stornieren").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("leave_booking:fremd"), q.geschrieben)
     }
 
     @Test

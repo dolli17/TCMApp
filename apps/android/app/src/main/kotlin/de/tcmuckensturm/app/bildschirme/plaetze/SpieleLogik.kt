@@ -10,6 +10,7 @@
 package de.tcmuckensturm.app.bildschirme.plaetze
 
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
+import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.OffenesSpiel
 import de.tcmuckensturm.kern.OffeneSpiele
@@ -31,9 +32,8 @@ object SpieleLogik {
     fun leute(o: OffenesSpiel): List<String> =
         (listOf(o.bucherName ?: "") + o.spieler.orEmpty().filterNotNull()).filter { it.isNotEmpty() }.distinct()
 
-    /** Die Mitspieler eines eigenen Termins fuer die Kreise: ohne einen selbst als Bucher, ohne Doppelte. */
-    fun mitspieler(b: MeineBuchung): List<String> =
-        b.spieler.orEmpty().mapNotNull { Platzplan.nichtLeer(it) }.filter { it != b.bucherName || b.binBucher != true }.distinct()
+    /** Die anderen eines eigenen Termins fuer die Kreise: ohne einen selbst, ohne Doppelte. */
+    fun mitspieler(b: MeineBuchung, ich: MeinName?): List<String> = HomeLogik.mitNamen(b, ich).distinct()
 
     /** "2 von 4 dabei" */
     fun besetzungKurz(dabei: Int, frei: Int): String = "$dabei von ${dabei + maxOf(frei, 0)} dabei"
@@ -58,19 +58,19 @@ object SpieleLogik {
     /** "Platz 1 · Einzel" */
     fun terminTitel(b: MeineBuchung): String = listOfNotNull(Platzplan.nichtLeer(b.platzName), Platzplan.nichtLeer(b.artName)).joinToString(" · ")
 
-    /** "mit Erika, Jonas", "nur du" oder "du bist eingetragen · gebucht von Max" */
-    fun terminZeile(b: MeineBuchung): String {
-        if (b.binBucher == true) {
-            val mit = b.spieler.orEmpty().filterNotNull().filter { it.isNotEmpty() && it != b.bucherName }
-            return if (mit.isEmpty()) "nur du" else "mit ${mit.joinToString(", ")}"
-        }
-        return "du bist eingetragen · gebucht von ${b.bucherName ?: ""}"
+    /** "mit Erika, Jonas", "nur du" oder "du bist eingetragen · gebucht von Max, mit Jonas" */
+    fun terminZeile(b: MeineBuchung, ich: MeinName?): String {
+        val mit = HomeLogik.mitNamen(b, ich)
+        if (b.binBucher == true) return if (mit.isEmpty()) "nur du" else "mit ${mit.joinToString(", ")}"
+        // Der Bucher steht vorn und ist schon genannt.
+        val weitere = mit.drop(1).joinToString(", ")
+        return "du bist eingetragen · gebucht von ${b.bucherName ?: ""}" + if (weitere.isEmpty()) "" else ", mit $weitere"
     }
 
     /** Fuer TalkBack, die ganze Zeile in einem Satz. */
-    fun terminLabel(b: MeineBuchung, jetzt: Instant): String {
+    fun terminLabel(b: MeineBuchung, ich: MeinName?, jetzt: Instant): String {
         val laeuft = if (laeuft(b, jetzt)) ", läuft" else ""
-        return "${Startseite.dayLabel(b.beginn, jetzt)}, ${HomeLogik.zeitSpanne(b)}, ${terminTitel(b)}, ${terminZeile(b)}$laeuft"
+        return "${Startseite.dayLabel(b.beginn, jetzt)}, ${HomeLogik.zeitSpanne(b)}, ${terminTitel(b)}, ${terminZeile(b, ich)}$laeuft"
     }
 
     /**
