@@ -258,6 +258,7 @@ private struct AlsNaechstes: View {
                         Text(kachel.tag).font(.title.weight(.heavy)).monospacedDigit().foregroundStyle(Farbe.ink)
                     }
                     .frame(width: 60, height: 64)
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     VStack(alignment: .leading, spacing: 2) {
                         if let wann = kicker.wann {
@@ -570,6 +571,7 @@ private struct DemnaechstImVerein: View {
                             Text(kachel.tag).font(.title3.weight(.heavy)).monospacedDigit().foregroundStyle(Farbe.ink)
                         }
                         .frame(width: 50, height: 52)
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         VStack(alignment: .leading, spacing: 2) {
                             Text(streifen.titel).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink)
