@@ -64,7 +64,7 @@ struct OnboardingBildschirm: View {
                         ueberspringen: { sitzung.onboardingVerlassen() }
                     )
                 } else {
-                    assistent(zustand)
+                    ScrollViewReader { leser in assistent(zustand, leser: leser) }
                 }
             }
         }
@@ -73,7 +73,7 @@ struct OnboardingBildschirm: View {
 
     // MARK: - Der Assistent
 
-    private func assistent(_ zustand: OnboardingZustand) -> some View {
+    private func assistent(_ zustand: OnboardingZustand, leser: ScrollViewProxy) -> some View {
         let schritte = zustand.schritte
         let (aktuell, index) = OnboardingLogik.aktuell(gewaehlt: schritt, zustand: zustand)
         let info = schritte[index]
@@ -113,7 +113,7 @@ struct OnboardingBildschirm: View {
             Group {
                 switch aktuell {
                 case .passwort: SchrittPasswort(k: kontext)
-                case .stammdaten: SchrittStammdaten(k: kontext)
+                case .stammdaten: SchrittStammdaten(k: kontext) { leser.scrollTo($0, anchor: .center) }
                 case .rechtliches: SchrittRechtliches(k: kontext)
                 case .notfallkontakt: SchrittNotfallkontakt(k: kontext)
                 case .mandat: SchrittMandat(k: kontext)
