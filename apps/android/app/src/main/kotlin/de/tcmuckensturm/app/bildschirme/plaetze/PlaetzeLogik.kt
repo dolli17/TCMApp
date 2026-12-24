@@ -360,7 +360,7 @@ class Verwalten(
 
     /** Der rote Knopf, je nach Schritt: erst fragen, dann bestaetigen. */
     fun stornoText(bestaetigen: Boolean): String = when {
-        kannAustragen -> if (bestaetigen) "Wirklich austragen" else "Mich austragen"
+        kannAustragen -> if (bestaetigen) "Austragen und stornieren" else "Mich austragen"
         bestaetigen && serientermin -> "Termin wirklich absagen"
         bestaetigen && nurStorno -> "Wirklich aufheben"
         bestaetigen -> "Wirklich stornieren"

@@ -267,7 +267,7 @@ class PlaetzeLogikTest {
         assertFalse(d.kannMitspielen)
         assertTrue(d.kannAustragen)
         assertEquals("Mich austragen", d.stornoText(bestaetigen = false))
-        assertEquals("Wirklich austragen", d.stornoText(bestaetigen = true))
+        assertEquals("Austragen und stornieren", d.stornoText(bestaetigen = true))
         // Mit Platzrechten storniert man die Buchung, statt sich auszutragen.
         assertFalse(Verwalten(dabei, darfPlaetze = true, jetzt = jetzt).kannAustragen)
     }

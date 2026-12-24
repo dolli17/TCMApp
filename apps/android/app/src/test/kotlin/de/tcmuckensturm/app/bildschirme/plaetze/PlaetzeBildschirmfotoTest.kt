@@ -392,11 +392,11 @@ class PlaetzeBildschirmfotoTest {
         val q = PlatzAttrappe()
         val m = PlaetzeModell(quelle = q, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
         val dabei = Fenster.Bestehend(PlatzAttrappe.FREMD.copy(binDabei = true), "Platz 3", PlatzAttrappe.TAG)
-        compose.setContent { TcmTheme(dunkel = false) { Blatt(m, dabei) } }
-        compose.onNodeWithText("Mich austragen").performClick()
-        compose.waitForIdle()
+        fotoNach("plaetze-austragen", dunkel = false, { Blatt(m, dabei) }) {
+            compose.onNodeWithText("Mich austragen").performClick()
+        }
         assertTrue(q.geschrieben.isEmpty())
-        compose.onNodeWithText("Wirklich austragen").performClick()
+        compose.onNodeWithText("Austragen und stornieren").performClick()
         compose.waitForIdle()
         assertEquals(listOf("leave_booking:fremd"), q.geschrieben)
     }
