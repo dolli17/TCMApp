@@ -23,8 +23,9 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
-import de.tcmuckensturm.app.navigation.HauptTab
-import de.tcmuckensturm.app.navigation.LocalZuTab
+import de.tcmuckensturm.app.bildschirme.plaetze.LocalZuPlaetze
+import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeZiel
+import de.tcmuckensturm.app.bildschirme.plaetze.Platzwunsch
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Radius
 import kotlinx.coroutines.runBlocking
@@ -135,12 +136,12 @@ class VerwaltungBildschirmfotoTest {
 
     @Test
     fun sperrungFuehrtInDenTabPlaetze() {
-        var ziel: HauptTab? = null
+        var ziel: PlaetzeZiel? = null
         setze(dunkel = false) {
-            CompositionLocalProvider(LocalZuTab provides { ziel = it }) { Seite(modell()) }
+            CompositionLocalProvider(LocalZuPlaetze provides { ziel = it }) { Seite(modell()) }
         }
         compose.onNode(hasText("gesperrt bis 14:00")).performClick()
-        assertEquals(HauptTab.PLAETZE, ziel)
+        assertEquals(PlaetzeZiel.Plan(Platzwunsch("2026-10-29", sperreId = "b1")), ziel)
         // Eine laufende Serie ist nicht tippbar.
         ziel = null
         compose.onNode(hasText("Serie bis 13:00")).performClick()

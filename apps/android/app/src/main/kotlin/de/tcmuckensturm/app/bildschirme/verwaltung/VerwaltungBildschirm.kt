@@ -89,7 +89,6 @@ import de.tcmuckensturm.app.bildschirme.plaetze.LocalZuPlaetze
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeZiel
 import de.tcmuckensturm.app.bildschirme.plaetze.Platzwunsch
 import de.tcmuckensturm.kern.Zeit
-import java.time.Instant
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Groesse
@@ -212,7 +211,7 @@ fun VerwaltungInhalt(
                 }
             } else if (s != null) {
                 Inhalt(m, s, webLink, oeffnen) { id ->
-                    zuPlaetze(PlaetzeZiel.Plan(Platzwunsch(Zeit.berlinDay(Instant.now()), sperreId = id)))
+                    zuPlaetze(PlaetzeZiel.Plan(Platzwunsch(Zeit.berlinDay(m.jetzt), sperreId = id)))
                 }
             }
         }
