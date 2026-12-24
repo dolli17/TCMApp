@@ -139,7 +139,7 @@ class VereinsdatenServerTest : ServerTest() {
         // Ausgebucht: die Datenbank setzt auf die Warteliste, die Meldung sagt es.
         server.rpc("veranstaltung_anmelden", """"wartend"""")
         server.rpc("anmeldung_aendern", """"wartend"""")
-        assertEquals(Vereinsdaten.Ergebnis(true, "Ausgebucht – du stehst auf der Warteliste.", warteliste = true), daten.meldeAn("e1", 0, ""))
+        assertEquals(Vereinsdaten.Ergebnis(true, "Du stehst auf der Warteliste.", warteliste = true), daten.meldeAn("e1", 0, ""))
         assertEquals(
             Vereinsdaten.Ergebnis(true, "Geändert – du stehst weiter auf der Warteliste."),
             daten.aendereAnmeldung("e1", 1, ""),

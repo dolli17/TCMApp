@@ -178,7 +178,7 @@ struct Vereinsdaten: Sendable {
         do {
             let stand: String = try await rpc.wert("veranstaltung_anmelden", anmeldung(id, begleitpersonen, bemerkung))
             let warteliste = stand == "wartend"
-            let satz = warteliste ? "Ausgebucht – du stehst auf der Warteliste." : "Du bist angemeldet."
+            let satz = warteliste ? "Du stehst auf der Warteliste." : "Du bist angemeldet."
             return (.erfolg(satz), warteliste)
         } catch {
             return (.fehler(Meldung.aus(error).text), false)
