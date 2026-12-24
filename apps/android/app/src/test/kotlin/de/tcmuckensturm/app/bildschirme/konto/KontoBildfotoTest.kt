@@ -467,6 +467,17 @@ class KontoBildfotoTest {
     fun passwortDunkel() = foto("konto-passwort-dunkel", dunkel = true) { Blatt(KontoBlatt.PASSWORT) }
 
     @Test
+    fun loeschenPrueftVorRueckfrage() {
+        val profil = KontoBeispiel.profil.copy(mitglied = false, mitgliedschaft = null)
+        val inhalt = KontoBeispiel.inhalt.copy(profil = Abschnitt.Wert(profil))
+        compose.setContent { TcmTheme(dunkel = false) { Blatt(KontoBlatt.LOESCHEN, inhalt) } }
+        compose.onNodeWithText("Kündige sie zuerst", substring = true).assertDoesNotExist()
+        compose.onNode(hasText(KontoLoeschen.ABSENDEN) and hasClickAction()).performClick()
+        compose.onNodeWithText(KontoLoeschen.BESTAETIGUNG_FALSCH).assertExists()
+        compose.onNodeWithText(KontoLoeschen.BESTAETIGUNG_FRAGE).assertDoesNotExist()
+    }
+
+    @Test
     fun kuendigungHell() = foto("konto-kuendigung-hell", dunkel = false) { Blatt(KontoBlatt.LOESCHEN) }
 
     @Test
