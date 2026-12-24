@@ -78,7 +78,7 @@ export default async function PlaetzeSeite({
               <Link href={basis} aria-current={!zeigeBeendet ? "page" : undefined}>Laufend <span>{laufend.length}</span></Link>
               <Link href={`${basis}&stand=beendet`} aria-current={zeigeBeendet ? "page" : undefined}>Beendet <span>{beendet.length}</span></Link>
             </nav>
-            <SerienListe serien={zeigeBeendet ? beendet : laufend} />
+            <SerienListe beendet={zeigeBeendet} serien={zeigeBeendet ? beendet : laufend} />
           </div>
           {neu && (
             <SerienFormular

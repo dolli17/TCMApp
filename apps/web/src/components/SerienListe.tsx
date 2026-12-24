@@ -35,13 +35,13 @@ function artTon(art: string): string {
  * mitlöscht, kann hinterher nicht mehr belegen, wer wann auf dem Platz stand –
  * und genau das ist die Frage, die bei einem Streit gestellt wird.
  */
-export function SerienListe({ serien }: { serien: SerienZeile[] }) {
+export function SerienListe({ serien, beendet }: { serien: SerienZeile[]; beendet: boolean }) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [bearbeitet, setBearbeitet] = useState<SerienZeile | null>(null);
   const [laeuft, starte] = useTransition();
 
   if (serien.length === 0) {
-    return <Leerzustand text="Noch keine Serien angelegt." />;
+    return <Leerzustand text={beendet ? "Noch keine beendeten Serien." : "Keine laufenden Serien."} />;
   }
 
   return (

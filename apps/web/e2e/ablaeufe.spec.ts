@@ -543,10 +543,11 @@ test.describe("Berechtigungen", () => {
     await page.getByRole("link", { name: "Neue Serie" }).click();
     // Die Vorschau rechnet beim Tippen mit; angelegt wird über den Knopf darunter.
     const blatt = page.getByRole("complementary", { name: "Neue Serie" });
-    // Vorbelegt ist heute bis heute, am Dienstag. Dienstags ist das genau ein
-    // Termin, an allen anderen Tagen keiner: Einzahl und Mehrzahl gelten beide.
-    await expect(blatt.getByRole("status")).toContainText(/Das sind \d+ Termine?\./);
-    await expect(blatt.getByRole("button", { name: /Termine? anlegen/ })).toBeVisible();
+    // Eine Woche später: Abends ist die vorbelegte Uhrzeit für heute schon vorbei.
+    await blatt.getByLabel("Bis einschließlich").fill(tagIn(7));
+    await blatt.getByLabel("Ab").fill(tagIn(7));
+    await expect(blatt.getByRole("status").first()).toContainText("Das ist 1 Termin.");
+    await expect(blatt.getByRole("button", { name: "1 Termin anlegen" })).toBeVisible();
   });
 
   // Die fremde Buchung legt das globalSetup an (Bernd Block mit Clara Cross, testbestand-zuruecksetzen.ts).
