@@ -256,6 +256,11 @@ global auf Elemente.
   passende Ergebnis vorliegt. Die Auswahl im Kopf der Mitgliedertabelle
   gilt für die sichtbare Seite und zeigt auch eine Teilauswahl an.
 
+- **23.12.2026 (Mitgliederakte)**
+  Jede Unterseite der Akte nennt unter dem Titel den Namen der Person, die
+  Rückfrage beim Löschen den vollen Namen. „Rollen & Zugang“ führt mit
+  „Rollen“ zur Karte „Rollen“ unter Mitgliedschaft (`#rollen`).
+
 - **22.12.2026 (Rückmeldung)**
   Nach der Freischaltung beginnt ein eigener Abschnitt „Freiwillige Angaben“
   mit dem Ausstieg „Direkt zum Start“. Bei einer fehlerhaften Eingabe

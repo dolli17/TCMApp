@@ -196,7 +196,8 @@ export default async function MitgliedSeite({
           <ZurueckKnopf href={`/admin/mitglieder/${id}${herkunft.parameter ? `?${herkunft.parameter}` : ""}`} label={`Zurück zu ${m.vorname} ${m.nachname}`} />
           <h1 className="pagetitle">{TEILE[teil]}</h1>
         </div>
-        {teil === "stammdaten" && <p className="unterzeile">{m.vorname} {m.nachname}</p>}
+        {/* Auf jeder Unterseite: um wen es geht, besonders vor dem Löschen. */}
+        <p className="unterzeile">{m.vorname} {m.nachname}</p>
         <div className="marken-reihe">
           <span className={`statusmarke ${marke.laeuft ? "gruen" : ""}`}>{marke.text}</span>
           {m.gesperrt_am && <span className="statusmarke rot">gesperrt</span>}
@@ -282,7 +283,7 @@ export default async function MitgliedSeite({
       )}
 
       {teil === "austritt" && (
-        <GefahrenzoneKarte mitgliedId={id} nachname={m.nachname} selbst={istSelbst} geloescht={geloescht} />
+        <GefahrenzoneKarte mitgliedId={id} name={`${m.vorname} ${m.nachname}`} nachname={m.nachname} selbst={istSelbst} geloescht={geloescht} />
       )}
 
       {teil === "bank" && <BankUndMandat id={id} />}

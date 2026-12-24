@@ -8,9 +8,9 @@ export const dynamic = "force-dynamic";
 
 /**
  * Wer welche Rolle hat (Tabelle rollen, Beschreibung aus ROLLEN im Kern).
- * Vergeben und entzogen wird eine Rolle in der Akte der Person unter
- * „Zugang“ (rolle_setzen): Vorstand und App Admin brauchen einen Zugang, und
- * die Datenbank prüft das dort.
+ * Vergeben und entzogen wird eine Rolle in der Akte der Person, Karte
+ * „Rollen“ unter Mitgliedschaft (rolle_setzen): Vorstand und App Admin
+ * brauchen einen Zugang, und die Datenbank prüft das dort.
  */
 export default async function RollenSeite() {
   const supabase = await createServerSupabase();
@@ -21,7 +21,7 @@ export default async function RollenSeite() {
 
   return (
     <div className="verwaltung einstellungen-seite">
-      <EinstellungenKopf titel="Rollen & Zugang" unterzeile="Wer im Verein was verwalten darf. Vergeben wird eine Rolle bei der Person unter „Zugang“." />
+      <EinstellungenKopf titel="Rollen & Zugang" unterzeile="Wer im Verein was verwalten darf. Vergeben wird eine Rolle bei der Person unter „Rollen“." />
       {ROLLEN.map((r) => {
         const inhaber = (data ?? [])
           .filter((z) => z.rolle === r.rolle)
@@ -44,7 +44,7 @@ export default async function RollenSeite() {
                   <li key={i.id}>
                     <span className="avatar klein" aria-hidden="true">{i.name.split(" ").map((t) => t[0]).slice(0, 2).join("")}</span>
                     <span className="name">{i.name}</span>
-                    <Link className="knopf leise klein" href={`/admin/mitglieder/${i.id}?teil=zugang`}>Zugang</Link>
+                    <Link className="knopf leise klein" href={`/admin/mitglieder/${i.id}?teil=mitgliedschaft#rollen`}>Rollen</Link>
                   </li>
                 ))}
               </ul>
