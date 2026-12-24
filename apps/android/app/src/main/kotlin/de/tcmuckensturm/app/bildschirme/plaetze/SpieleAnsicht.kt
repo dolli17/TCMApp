@@ -248,7 +248,7 @@ private fun TerminZeile(b: MeineBuchung, ich: MeinName?, jetzt: Instant, oeffnen
     val mit = SpieleLogik.mitspieler(b, ich)
     Karte(
         Modifier.clearAndSetSemantics {
-            contentDescription = SpieleLogik.terminLabel(b, jetzt)
+            contentDescription = SpieleLogik.terminLabel(b, ich, jetzt)
             role = Role.Button
             onClick(label = "Öffnet das Spiel") { oeffnen(); true }
         },

@@ -106,13 +106,13 @@ enum SpieleLogik {
         [b.platzName, b.artName].compactMap { Platzplan.nichtLeer($0) }.joined(separator: " · ")
     }
 
-    /// "mit Erika, Jonas", "nur du" oder "du bist eingetragen · gebucht von Max"
-    static func terminZeile(_ b: MeineBuchung) -> String {
-        if b.binBucher == true {
-            let mit = HomeLogik.mitNamen(b, ich: nil)
-            return mit.isEmpty ? "nur du" : "mit \(mit.joined(separator: ", "))"
-        }
-        return "du bist eingetragen · gebucht von \(b.bucherName ?? "")"
+    /// "mit Erika, Jonas", "nur du" oder "du bist eingetragen · gebucht von Max, mit Jonas"
+    static func terminZeile(_ b: MeineBuchung, ich: MeinName?) -> String {
+        let mit = HomeLogik.mitNamen(b, ich: ich)
+        if b.binBucher == true { return mit.isEmpty ? "nur du" : "mit \(mit.joined(separator: ", "))" }
+        // Der Bucher steht vorn und ist schon genannt.
+        let weitere = mit.dropFirst().joined(separator: ", ")
+        return "du bist eingetragen · gebucht von \(b.bucherName ?? "")" + (weitere.isEmpty ? "" : ", mit \(weitere)")
     }
 
     /// Der Marker eines Termins: "Dein Spiel" oder "Du bist dabei".
@@ -121,10 +121,10 @@ enum SpieleLogik {
     }
 
     /// Fuer den Screenreader, die ganze Karte in einem Satz.
-    static func terminLabel(_ b: MeineBuchung, jetzt: Date) -> String {
+    static func terminLabel(_ b: MeineBuchung, ich: MeinName?, jetzt: Date) -> String {
         let laeuft = aktion(b, jetzt: jetzt) == nil ? ", läuft" : ""
         return "\(Startseite.dayLabel(beginn: b.beginn, now: jetzt)), \(HomeLogik.zeitSpanne(b)), "
-            + "\(terminTitel(b)), \(terminZeile(b))\(laeuft)"
+            + "\(terminTitel(b)), \(terminZeile(b, ich: ich))\(laeuft)"
     }
 
     /// Der Knopf rechts an der Karte

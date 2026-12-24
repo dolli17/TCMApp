@@ -58,19 +58,19 @@ object SpieleLogik {
     /** "Platz 1 · Einzel" */
     fun terminTitel(b: MeineBuchung): String = listOfNotNull(Platzplan.nichtLeer(b.platzName), Platzplan.nichtLeer(b.artName)).joinToString(" · ")
 
-    /** "mit Erika, Jonas", "nur du" oder "du bist eingetragen · gebucht von Max" */
-    fun terminZeile(b: MeineBuchung): String {
-        if (b.binBucher == true) {
-            val mit = HomeLogik.mitNamen(b, ich = null)
-            return if (mit.isEmpty()) "nur du" else "mit ${mit.joinToString(", ")}"
-        }
-        return "du bist eingetragen · gebucht von ${b.bucherName ?: ""}"
+    /** "mit Erika, Jonas", "nur du" oder "du bist eingetragen · gebucht von Max, mit Jonas" */
+    fun terminZeile(b: MeineBuchung, ich: MeinName?): String {
+        val mit = HomeLogik.mitNamen(b, ich)
+        if (b.binBucher == true) return if (mit.isEmpty()) "nur du" else "mit ${mit.joinToString(", ")}"
+        // Der Bucher steht vorn und ist schon genannt.
+        val weitere = mit.drop(1).joinToString(", ")
+        return "du bist eingetragen · gebucht von ${b.bucherName ?: ""}" + if (weitere.isEmpty()) "" else ", mit $weitere"
     }
 
     /** Fuer TalkBack, die ganze Zeile in einem Satz. */
-    fun terminLabel(b: MeineBuchung, jetzt: Instant): String {
+    fun terminLabel(b: MeineBuchung, ich: MeinName?, jetzt: Instant): String {
         val laeuft = if (laeuft(b, jetzt)) ", läuft" else ""
-        return "${Startseite.dayLabel(b.beginn, jetzt)}, ${HomeLogik.zeitSpanne(b)}, ${terminTitel(b)}, ${terminZeile(b)}$laeuft"
+        return "${Startseite.dayLabel(b.beginn, jetzt)}, ${HomeLogik.zeitSpanne(b)}, ${terminTitel(b)}, ${terminZeile(b, ich)}$laeuft"
     }
 
     /**

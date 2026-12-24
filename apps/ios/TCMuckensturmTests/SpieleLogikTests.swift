@@ -77,7 +77,7 @@ final class SpieleLogikTests: XCTestCase {
         XCTAssertNil(SpieleLogik.aktion(try buchung(start: "2026-09-28T12:00:00Z", bucher: false), jetzt: jetzt))
         XCTAssertEqual(SpieleLogik.aktion(try buchung(start: "2026-09-28T12:01:00Z", bucher: false), jetzt: jetzt), .austragen)
         XCTAssertEqual(
-            SpieleLogik.terminLabel(begonnen, jetzt: jetzt),
+            SpieleLogik.terminLabel(begonnen, ich: nil, jetzt: jetzt),
             "Heute, 13:30 – 14:30, Platz 3 · Einzel, nur du, läuft"
         )
     }
@@ -87,11 +87,12 @@ final class SpieleLogikTests: XCTestCase {
         XCTAssertEqual(SpieleLogik.kachelTag(heute, jetzt: jetzt), "HEUTE")
         XCTAssertEqual(SpieleLogik.uhrzeit(heute.beginn), "17:00")
         XCTAssertEqual(SpieleLogik.terminTitel(heute), "Platz 3 · Einzel")
-        XCTAssertEqual(SpieleLogik.terminZeile(heute), "mit Erika, Jonas")
-        XCTAssertEqual(SpieleLogik.terminZeile(try buchung(players: [])), "nur du")
+        XCTAssertEqual(SpieleLogik.terminZeile(heute, ich: nil), "mit Erika, Jonas")
+        XCTAssertEqual(SpieleLogik.terminZeile(try buchung(players: []), ich: nil), "nur du")
+        // Der Screenreader nennt dieselben Leute, die als Kreise auf der Karte stehen.
         XCTAssertEqual(
-            SpieleLogik.terminZeile(try buchung(players: ["Ich"], bucher: false)),
-            "du bist eingetragen · gebucht von Max Muster"
+            SpieleLogik.terminZeile(try buchung(players: ["Erika Muster", "Jonas"], bucher: false), ich: MeinName(vorname: "Erika", nachname: "Muster")),
+            "du bist eingetragen · gebucht von Max Muster, mit Jonas"
         )
         XCTAssertEqual(SpieleLogik.kachelTag(try buchung(start: "2026-09-29T15:00:00Z"), jetzt: jetzt), "MORGEN")
         // Mittwoch, 30.09.
@@ -99,7 +100,7 @@ final class SpieleLogikTests: XCTestCase {
         XCTAssertTrue(SpieleLogik.hervorgehoben(heute, index: 0, jetzt: jetzt))
         XCTAssertFalse(SpieleLogik.hervorgehoben(heute, index: 1, jetzt: jetzt))
         XCTAssertFalse(SpieleLogik.hervorgehoben(try buchung(start: "2026-09-29T15:00:00Z"), index: 0, jetzt: jetzt))
-        XCTAssertEqual(SpieleLogik.terminLabel(heute, jetzt: jetzt), "Heute, 17:00 – 18:00, Platz 3 · Einzel, mit Erika, Jonas")
+        XCTAssertEqual(SpieleLogik.terminLabel(heute, ich: nil, jetzt: jetzt), "Heute, 17:00 – 18:00, Platz 3 · Einzel, mit Erika, Jonas")
         XCTAssertEqual(SpieleLogik.optionenLabel(heute, jetzt: jetzt), "Optionen für Heute 17:00")
     }
 
@@ -206,9 +207,9 @@ final class SpieleLogikTests: XCTestCase {
             bucherName: "Kai Beispiel", binBucher: true, spieler: []
         )
         XCTAssertEqual(SpieleLogik.terminMarker(t), "Dein Spiel")
-        XCTAssertEqual(SpieleLogik.terminZeile(t), "nur du")
+        XCTAssertEqual(SpieleLogik.terminZeile(t, ich: nil), "nur du")
         t.binBucher = false
         XCTAssertEqual(SpieleLogik.terminMarker(t), "Du bist dabei")
-        XCTAssertEqual(SpieleLogik.terminZeile(t), "du bist eingetragen · gebucht von Kai Beispiel")
+        XCTAssertEqual(SpieleLogik.terminZeile(t, ich: nil), "du bist eingetragen · gebucht von Kai Beispiel")
     }
 }

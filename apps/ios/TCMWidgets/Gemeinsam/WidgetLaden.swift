@@ -84,15 +84,16 @@ enum WidgetLaden {
 
         let d = Startdaten(client: client)
         let heute = Zeit.berlinDay(jetzt)
-        async let ich = try? d.ich()
-        async let meine = try? d.meineBuchungen()
-        async let plaetze = try? d.plaetze()
-        async let plan = try? d.tagesplan(heute)
-        async let einstellungen = try? d.buchungsregeln()
-        async let arten = try? d.buchungsarten()
-        async let events = try? d.veranstaltungen()
-
-        let (i, m, p, t, e, a, v) = await (ich, meine, plaetze, plan, einstellungen, arten, events)
+        // Ohne `async let`: mehrere davon brechen im optimierten Build ab (Daten/Gleichzeitig.swift, TCM-107).
+        let (ich, m, p, t, e, a, v) = await gleichzeitig(
+            { try? await d.ich() },
+            { try? await d.meineBuchungen() },
+            { try? await d.plaetze() },
+            { try? await d.tagesplan(heute) },
+            { try? await d.buchungsregeln() },
+            { try? await d.buchungsarten() },
+            { try? await d.veranstaltungen() }
+        )
         // Wie "Jetzt frei" auf Home: vier Quellen, fehlt eine, fehlt der Plan.
         var frei: FreiDaten?
         if let p, let t, let e, let a {
@@ -101,6 +102,6 @@ enum WidgetLaden {
         // Derweil einen Passwort-Link geoeffnet: was jetzt geladen ist, darf niemand sehen.
         if sperre.offen { return .linkOffen }
         guard m != nil || frei != nil || v != nil else { return .fehler }
-        return .geladen(WidgetSchnappschuss.aus(termine: m, ich: i?.name, frei: frei, events: v, jetzt: jetzt))
+        return .geladen(WidgetSchnappschuss.aus(termine: m, ich: ich?.name, frei: frei, events: v, jetzt: jetzt))
     }
 }

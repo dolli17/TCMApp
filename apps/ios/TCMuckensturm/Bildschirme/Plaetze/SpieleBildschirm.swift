@@ -263,7 +263,7 @@ private struct TerminZeile: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(SpieleLogik.terminLabel(b, jetzt: jetzt))
+        .accessibilityLabel(SpieleLogik.terminLabel(b, ich: ich, jetzt: jetzt))
         .accessibilityHint("Öffnet das Spiel")
         .accessibilityAddTraits(.isButton)
     }
