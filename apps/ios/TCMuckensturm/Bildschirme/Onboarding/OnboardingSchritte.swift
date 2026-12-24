@@ -102,7 +102,8 @@ struct SchrittStammdaten: View {
                     feld("nachname", "Nachname", inhalt: .familyName, gross: .words)
                 }
                 feld("titel", "Titel", platzhalter: "Optional", inhalt: .namePrefix)
-                Geburtstag(text: wert("geburtsdatum"), fehler: fehlerText("geburtsdatum")).id("geburtsdatum")
+                Geburtstag(text: wert("geburtsdatum"), fehler: fehlerText("geburtsdatum"))
+                    .id("geburtsdatum")
                 Text("Geschlecht").font(.caption).foregroundStyle(Farbe.ink2).padding(.top, 4).accessibilityHidden(true)
                 WahlFelder(optionen: OnboardingLogik.geschlechter.map { ($0.wert, $0.label) }, auswahl: wert("geschlecht"))
                     .accessibilityElement(children: .contain)
