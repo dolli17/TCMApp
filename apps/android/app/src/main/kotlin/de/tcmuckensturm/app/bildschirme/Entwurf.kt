@@ -57,7 +57,6 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -794,8 +793,7 @@ fun <W> ReiterWahl(
             val schrift = Entwurf.schrift(15.sp, FontWeight.SemiBold)
             val messer = rememberTextMeasurer()
             val dichte = LocalDensity.current
-            val gemessen = LocalTextStyle.current.merge(schrift)
-            val texte = optionen.map { (_, text) -> with(dichte) { messer.measure(text, gemessen, maxLines = 1).size.width.toDp() } }
+            val texte = optionen.map { (_, text) -> with(dichte) { messer.measure(text, schrift, maxLines = 1).size.width.toDp() } }
             val breiten = reiterBreiten(texte, maxWidth)
             val von = lage.toInt().coerceIn(0, breiten.lastIndex)
             val nach = (von + 1).coerceAtMost(breiten.lastIndex)
