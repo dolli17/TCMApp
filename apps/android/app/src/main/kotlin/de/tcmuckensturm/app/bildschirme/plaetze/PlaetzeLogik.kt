@@ -148,6 +148,12 @@ object PlaetzeLogik {
         else -> oeffnung
     }
 
+    /** Bis wohin der Plan beim Oeffnen zu sehen sein soll: jetzt und die naechste ganze Buchung. Nur sonst rollt er zur Uhrzeit. */
+    fun jetztBis(jetztMin: Int, raster: Int, dauer: Int, schluss: Int): Int {
+        val schritt = maxOf(raster, 1)
+        return minOf((jetztMin / schritt + 1) * schritt + dauer, schluss)
+    }
+
     /** Die Startzeiten im Anzeigeblock (bei 60 Minuten 17:00-18:00), die canStartAt bestehen. */
     fun startzeiten(
         tag: String,

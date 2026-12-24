@@ -43,7 +43,7 @@ struct SpieleBildschirm: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    PlaetzeKopf().padding(.bottom, 26)
+                    PlaetzeKopf(unterzeile: zustand.kopfzeile ?? " ").padding(.bottom, 26)
                     if laedt && inhalt == nil {
                         ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
                     } else if let d = inhalt {
@@ -109,6 +109,7 @@ struct SpieleBildschirm: View {
             }
             #endif
         }
+        .task { await zustand.ladeKopfzeile(daten.start) }
         // Zurueck in den Vordergrund: still nachladen, ohne Ladekreis.
         .onChange(of: phase) { _, neu in
             if neu == .active && inhalt != nil { Task { await laden(.still) } }

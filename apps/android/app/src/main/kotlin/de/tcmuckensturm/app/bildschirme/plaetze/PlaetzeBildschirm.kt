@@ -49,10 +49,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -229,11 +231,13 @@ fun PlaetzeInhalt(
         if (spiele.meldung == h) spiele.meldung = null
     }
 
-    // Heute rollt der Plan einmal zur aktuellen Uhrzeit - morgens liegt sie sonst unter dem Rand.
+    // Heute rollt der Plan einmal zur aktuellen Uhrzeit, wenn sie sonst nicht im Bild waere.
     val rollen = rememberScrollState()
     var rasterOben by remember { mutableIntStateOf(-1) }
     var gerolltFuer by rememberSaveable { mutableStateOf<String?>(null) }
     val dichte = LocalDensity.current
+    val statusleiste = WindowInsets.statusBars.getTop(dichte)
+    val verdeckt = if (belegung && m.auswahl != null) platzFuerBuchungsleiste else 0.dp
     LaunchedEffect(belegung, zustand.spiel, m.nurFrei) {
         if (!belegung || m.nurFrei) rollen.scrollTo(0)
     }
@@ -243,7 +247,11 @@ fun PlaetzeInhalt(
         gerolltFuer = tag
         val jetzt = m.uhr()
         if (tag != Zeit.berlinDay(jetzt)) return@LaunchedEffect
-        val minuten = Zeit.localMinutes(jetzt).coerceIn(m.oeffnung, m.schluss) - m.oeffnung
+        val jetztMin = Zeit.localMinutes(jetzt).coerceIn(m.oeffnung, m.schluss)
+        val bis = PlaetzeLogik.jetztBis(jetztMin, m.raster, m.dauer, m.schluss) - m.oeffnung
+        val unten = statusleiste + rasterOben + with(dichte) { (RasterMass.kopf + RasterMass.px(bis) + verdeckt).roundToPx() }
+        if (rollen.value > 0 || unten <= rollen.viewportSize) return@LaunchedEffect
+        val minuten = jetztMin - m.oeffnung
         // Eine Stunde vor jetzt steht direkt unter dem stehenden Kopf. rasterOben zaehlt ab dem
         // Inhalt der Spalte, also schon unter der Statusleiste.
         val ziel = rasterOben + with(dichte) { RasterMass.px(minuten - 60).roundToPx() }
@@ -262,7 +270,7 @@ fun PlaetzeInhalt(
                     .verticalScroll(rollen)
                     .statusBarsPadding()
                     .padding(horizontal = Entwurf.rand)
-                    .padding(bottom = Abstand.abschnitt * 2 + if (belegung && m.auswahl != null) platzFuerBuchungsleiste else 0.dp),
+                    .padding(bottom = Abstand.abschnitt * 2 + verdeckt),
                 verticalArrangement = Arrangement.spacedBy(Abstand.m),
             ) {
                 // Wie im Entwurf: gross "Plätze" mit Unterzeile und Glocke, die Reiter als Kapseln, in der Belegung die Tage.
