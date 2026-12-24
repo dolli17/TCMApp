@@ -7,6 +7,7 @@ import { Leerzustand } from "@/components/Leerzustand";
 import { Rueckfrage } from "./Rueckfrage";
 import { Avatare, DatumKachel, LANGDATUM, UHR } from "./SpielKarteTeile";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { mitspielerNamen } from "@/lib/termin";
 
 /** Eine Zeile aus meine_buchungen; was dort leer sein kann, ist nullable. */
 interface MeineBuchung {
@@ -107,10 +108,7 @@ export function MeineBuchungen({ buchungen, jetzt, ich = null, gesucht = [] }: {
                   <Avatare
                     ich
                     eng
-                    namen={[
-                      ...(!b.bin_bucher && b.bucher_name ? [b.bucher_name] : []),
-                      ...b.spieler.filter((p) => p !== ich),
-                    ]}
+                    namen={mitspielerNamen(b, ich)}
                   />
                   <span className="mit-wem">
                     {b.bin_bucher
