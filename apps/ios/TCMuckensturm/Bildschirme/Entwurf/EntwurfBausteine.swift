@@ -309,6 +309,22 @@ struct Pille: View {
 
 // MARK: - Eingaben
 
+// Nur fuer Formulare mit fester Aktionsleiste. Nach einem Wechsel der
+// Tastatur steht die tatsaechlich nutzbare Hoehe fest.
+extension View {
+    func aktivesFeldZeigen(_ feld: String?) -> some View {
+        ScrollViewReader { leser in
+            self
+                .onChange(of: feld) { _, neu in
+                    if let neu { leser.scrollTo(neu, anchor: .center) }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidChangeFrameNotification)) { _ in
+                    if let feld { leser.scrollTo(feld, anchor: .center) }
+                }
+        }
+    }
+}
+
 /// Feld mit dem Etikett oben: weiss mit Rand (Formulare) oder grau ohne Rand (Anmeldung). Gesperrt grau mit Schloss.
 struct RahmenFeld: View {
     enum Stil { case rahmen, grau }
