@@ -423,6 +423,9 @@ class PlaetzeModell(
 
     fun stornieren(id: String, grund: String) = aktion { quelle.storniereBuchung(id, grund) }
 
+    /** Als Mitspieler austragen - das storniert die ganze Buchung. */
+    fun austragen(id: String) = aktion { quelle.verlasseBuchung(id) }
+
     fun terminAbsagen(id: String, grund: String) = aktion { quelle.sageSerienterminAb(id, grund) }
 
     fun sperreAufheben(id: String) = aktion { quelle.hebeSperreAuf(id) }

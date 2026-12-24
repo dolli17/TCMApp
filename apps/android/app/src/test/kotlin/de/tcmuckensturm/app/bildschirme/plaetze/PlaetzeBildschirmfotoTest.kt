@@ -398,6 +398,21 @@ class PlaetzeBildschirmfotoTest {
         }
     }
 
+    /** Wer mitspielt, traegt sich im Blatt wieder aus. Das storniert alles, deshalb erst nach der Rueckfrage. */
+    @Test
+    fun austragen() {
+        val q = PlatzAttrappe()
+        val m = PlaetzeModell(quelle = q, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
+        val dabei = Fenster.Bestehend(PlatzAttrappe.FREMD.copy(binDabei = true), "Platz 3", PlatzAttrappe.TAG)
+        fotoNach("plaetze-austragen", dunkel = false, { Blatt(m, dabei) }) {
+            compose.onNodeWithText("Mich austragen").performClick()
+        }
+        assertTrue(q.geschrieben.isEmpty())
+        compose.onNodeWithText("Austragen und stornieren").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("leave_booking:fremd"), q.geschrieben)
+    }
+
     @Test
     fun umsetzenHell() = modell(platzrechte = true).let { m ->
         fotoNach("plaetze-umsetzen-hell", dunkel = false, { Blatt(m, eigene) }) {

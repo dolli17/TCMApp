@@ -300,6 +300,8 @@ struct Verwalten: Equatable {
     /// Stornieren und Mitspieler aendern
     let darfVerwalten: Bool
     let kannMitspielen: Bool
+    /// Sich als Mitspieler austragen; wer die Buchung verwaltet, storniert stattdessen (wie im Web).
+    let kannAustragen: Bool
     let kannUmsetzen: Bool
     let kannSperreAendern: Bool
     /// Nur beim Storno einer fremden Buchung ist ein Grund Pflicht.
@@ -321,6 +323,7 @@ struct Verwalten: Equatable {
         )
         darfVerwalten = darf.cancel
         kannMitspielen = darf.join
+        kannAustragen = darf.leave && !darf.cancel
         kannUmsetzen = darfPlaetze && b.sorte == "buchung" && !serientermin && ende > jetzt
         kannSperreAendern = darfPlaetze && nurStorno && !serientermin
         grundNoetig = darfPlaetze && b.istEigene != true && b.sorte == "buchung"

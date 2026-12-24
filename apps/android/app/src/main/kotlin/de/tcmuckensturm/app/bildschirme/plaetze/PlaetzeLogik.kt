@@ -318,6 +318,9 @@ class Verwalten(
     /** Stornieren und Mitspieler aendern */
     val darfVerwalten: Boolean
     val kannMitspielen: Boolean
+
+    /** Sich als Mitspieler austragen; wer die Buchung verwaltet, storniert stattdessen (wie im Web). */
+    val kannAustragen: Boolean
     val kannUmsetzen: Boolean
     val kannSperreAendern: Boolean
 
@@ -349,6 +352,7 @@ class Verwalten(
         )
         darfVerwalten = darf.cancel
         kannMitspielen = darf.join
+        kannAustragen = darf.leave && !darf.cancel
         kannUmsetzen = darfPlaetze && b.sorte == "buchung" && !serientermin && ende > jetzt
         kannSperreAendern = darfPlaetze && nurStorno && !serientermin
         grundNoetig = darfPlaetze && b.istEigene != true && b.sorte == "buchung"
@@ -362,6 +366,7 @@ class Verwalten(
 
     /** Der rote Knopf, je nach Schritt: erst fragen, dann bestaetigen. */
     fun stornoText(bestaetigen: Boolean): String = when {
+        kannAustragen -> if (bestaetigen) "Austragen und stornieren" else "Mich austragen"
         bestaetigen && serientermin -> "Termin wirklich absagen"
         bestaetigen && nurStorno -> "Wirklich aufheben"
         bestaetigen -> "Wirklich stornieren"

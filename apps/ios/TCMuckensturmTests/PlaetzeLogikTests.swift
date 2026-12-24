@@ -216,8 +216,13 @@ final class PlaetzeLogikTests: XCTestCase {
         XCTAssertTrue(v.kannMitspielen)
         XCTAssertEqual(v.untertitel, "Doppel · gebucht von Eva Muster")
         XCTAssertEqual(Verwalten.suchtText(b), "Hier werden noch 2 Mitspieler gesucht.")
-        // Schon eingetragen: nicht noch einmal mitspielen.
-        XCTAssertFalse(Verwalten(try belegung(["sucht_mitspieler": true, "frei": 1, "bin_dabei": true]), darfPlaetze: false, jetzt: jetzt).kannMitspielen)
+        XCTAssertFalse(v.kannAustragen)
+        // Schon eingetragen: nicht noch einmal mitspielen, aber austragen.
+        let dabei = try belegung(["sucht_mitspieler": true, "frei": 1, "bin_dabei": true])
+        XCTAssertFalse(Verwalten(dabei, darfPlaetze: false, jetzt: jetzt).kannMitspielen)
+        XCTAssertTrue(Verwalten(dabei, darfPlaetze: false, jetzt: jetzt).kannAustragen)
+        // Mit Platzrechten storniert man die Buchung, statt sich auszutragen.
+        XCTAssertFalse(Verwalten(dabei, darfPlaetze: true, jetzt: jetzt).kannAustragen)
     }
 
     func testPlatzrechte() throws {
@@ -254,6 +259,9 @@ final class PlaetzeLogikTests: XCTestCase {
         XCTAssertTrue(Verwalten(b, darfPlaetze: false, jetzt: jetzt).laeuftSchon)
         XCTAssertTrue(Verwalten(b, darfPlaetze: true, jetzt: jetzt).darfVerwalten)
         XCTAssertTrue(Verwalten(b, darfPlaetze: true, jetzt: jetzt).kannUmsetzen)
+        // Austragen geht nur bis Spielbeginn.
+        let dabei = try belegung(["bin_dabei": true, "beginn": "2026-10-29T13:30:00Z", "ende": "2026-10-29T14:30:00Z"])
+        XCTAssertFalse(Verwalten(dabei, darfPlaetze: false, jetzt: jetzt).kannAustragen)
     }
 
     func testSperrZeit() throws {

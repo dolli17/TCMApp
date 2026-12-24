@@ -410,6 +410,14 @@ final class PlaetzeModell {
         )
     }
 
+    /// Als Mitspieler austragen - das storniert die ganze Buchung.
+    func austragen(_ id: String) async {
+        await ergebnis(
+            await mitLauf { await daten.verlasseBuchung(id) },
+            erledigt: Erledigt(text: "Ausgetragen", stil: .grau)
+        )
+    }
+
     func terminAbsagen(_ id: String, grund: String) async {
         await ergebnis(await mitLauf { await daten.sageSerienterminAb(id, grund: grund) })
     }
