@@ -637,7 +637,9 @@ body .neu .plan-segmente a[aria-current="page"] {
 .verein.neu .monats-zeile .summe { font-family: var(--font-display); font-weight: 700; }
 @media (min-width: 1024px) {
   .verein.neu .getraenke-spalten {
-    display: grid; grid-template-columns: minmax(0, 1fr) 360px;
+    /* Neben der Navigation wird zuerst die rechte Spalte schmaler, sonst brechen
+       die Namen der Getränke mitten im Wort um. */
+    display: grid; grid-template-columns: minmax(22rem, 1fr) minmax(0, 360px);
     /* Eine lange Getränkeliste darf den Korb nicht vom Monatsstand wegschieben. */
     grid-template-rows: min-content min-content 1fr;
     gap: var(--space-gruppe) var(--space-abschnitt); align-items: start;
@@ -645,6 +647,7 @@ body .neu .plan-segmente a[aria-current="page"] {
   .verein.neu .getraenke-haupt { grid-column: 1; grid-row: 1 / span 3; gap: 28px; }
   .verein.neu .getraenke-monat { grid-column: 2; grid-row: 1; }
   .verein.neu .getraenke-spalten #zuletzt { grid-column: 2; grid-row: 3; }
+  .verein.neu .getraenke-spalten #zuletzt > .gruppen-kopf { padding-left: 0; }
   .verein.neu .getraenke-spalten .eintragen-leiste { grid-column: 1; }
   .verein.neu .getraenke-monat .gruppe { background: var(--blue-soft); border-radius: var(--radius-karte); }
   .verein.neu .getraenke-monat .monats-zeile { padding: var(--space-m) var(--space-rand); color: var(--ink); }
