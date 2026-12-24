@@ -3,6 +3,7 @@ package de.tcmuckensturm.app.bildschirme.home
 import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.daten.Benachrichtigung
 import de.tcmuckensturm.app.daten.Buchungsregeln
+import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.TagesBelegung
@@ -36,16 +37,31 @@ class HomeLogikTest {
 
     @Test
     fun terminkarte() {
-        assertEquals("mit Erika, Jonas", HomeLogik.mitText(buchung(listOf("Max", "Erika", "Jonas"))))
-        assertEquals("Du hast gebucht", HomeLogik.mitText(buchung(listOf("Max"), bucher = true)))
-        assertEquals("von Max", HomeLogik.mitText(buchung(emptyList(), bucher = false)))
-        assertEquals("mit Erika", HomeLogik.mitText(buchung(listOf("Max", null, "", "Erika"))))
+        assertEquals("mit Erika, Jonas", HomeLogik.mitText(buchung(listOf("Erika", "Jonas"), bucher = true), ich = null))
+        assertEquals("Du hast gebucht", HomeLogik.mitText(buchung(emptyList(), bucher = true), ich = null))
+        assertEquals("Du spielst mit", HomeLogik.mitText(buchung(emptyList(), owner = null, bucher = false), ich = null))
         val t = buchung(null)
         assertEquals("17:00 – 18:00", HomeLogik.zeitSpanne(t))
-        assertEquals("Platz 3 · von Max", HomeLogik.terminOrt(t))
-        assertEquals("Dein Termin: Heute · in 3 Stunden, 17:00 – 18:00, Platz 3 · von Max", HomeLogik.terminLabel(t, jetzt))
+        assertEquals("Platz 3 · mit Max", HomeLogik.terminOrt(t, ich = null))
+        assertEquals("Dein Termin: Heute · in 3 Stunden, 17:00 – 18:00, Platz 3 · mit Max", HomeLogik.terminLabel(t, ich = null, jetzt))
         // Kopf der Gruppe und gelber Marker
         assertEquals("Heute" to "in 3 Stunden", HomeLogik.terminKicker(t, jetzt))
+    }
+
+    /** Wer mitspielt, sieht den Bucher und nicht sich selbst (TCM-140, wie termin.test.ts im Web). */
+    @Test
+    fun mitWemManSpielt() {
+        val ich = MeinName("Erika", "Muster")
+        // Selbst gebucht: alle anderen, auch wenn jemand genauso heisst wie man selbst.
+        assertEquals(listOf("Jonas", "Max"), HomeLogik.mitNamen(buchung(listOf("Jonas", "", null, "Max"), bucher = true), ich))
+        // Eingetragen: der Bucher zuerst, man selbst fehlt.
+        val eingetragen = buchung(listOf("Jonas", "Erika Muster"), bucher = false)
+        assertEquals(listOf("Max", "Jonas"), HomeLogik.mitNamen(eingetragen, ich))
+        assertEquals("mit Max, Jonas", HomeLogik.mitText(eingetragen, ich))
+        // Heisst noch jemand genauso, bleibt dieser Name stehen.
+        assertEquals(listOf("Max", "Erika Muster"), HomeLogik.mitNamen(buchung(listOf("Erika Muster", "Erika Muster"), bucher = false), ich))
+        // Eigener Name unbekannt: lieber nur der Bucher als man selbst.
+        assertEquals(listOf("Max"), HomeLogik.mitNamen(eingetragen, ich = null))
     }
 
     @Test

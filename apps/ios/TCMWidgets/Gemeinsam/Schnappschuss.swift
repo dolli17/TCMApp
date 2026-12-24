@@ -70,7 +70,7 @@ struct WidgetTermin: Codable, Equatable, Identifiable, Sendable, Zeitraum {
     let ende: String
     let platz: String
     let art: String
-    /// "mit A, B", "Du hast gebucht" oder "von X" (HomeLogik.mitText)
+    /// "mit A, B", "Du hast gebucht" oder "Du spielst mit" (HomeLogik.mitText)
     let mit: String
 }
 
@@ -125,10 +125,12 @@ struct WidgetVeranstaltung: Codable, Equatable, Identifiable, Sendable {
 extension WidgetSchnappschuss {
     /**
      * Baut den Schnappschuss aus dem, was Home (bzw. das Widget) geladen hat.
-     * nil heisst "konnte nicht geladen werden" und bleibt nil.
+     * nil heisst "konnte nicht geladen werden" und bleibt nil. Ohne eigenen Namen (ich)
+     * nennt ein Termin, bei dem man mitspielt, nur den Bucher.
      */
     static func aus(
         termine: [MeineBuchung]?,
+        ich: MeinName?,
         frei: FreiDaten?,
         events: [MitgliedEvent]?,
         jetzt: Date
@@ -145,7 +147,7 @@ extension WidgetSchnappschuss {
                             ende: b.ende,
                             platz: b.platzName ?? "",
                             art: b.artName ?? "",
-                            mit: HomeLogik.mitText(b)
+                            mit: HomeLogik.mitText(b, ich: ich)
                         )
                     }
             },

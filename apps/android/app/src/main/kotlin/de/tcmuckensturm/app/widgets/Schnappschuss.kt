@@ -18,6 +18,7 @@ package de.tcmuckensturm.app.widgets
 import android.content.Context
 import de.tcmuckensturm.app.bildschirme.home.FreiDaten
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
+import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.kern.BelegterSlot
 import de.tcmuckensturm.kern.Belegungsmerkmale
@@ -100,10 +101,12 @@ data class WidgetSchnappschuss(
 
         /**
          * Baut den Schnappschuss aus dem, was Home (bzw. die WidgetArbeit) geladen hat.
-         * null heisst "konnte nicht geladen werden" und bleibt null.
+         * null heisst "konnte nicht geladen werden" und bleibt null. Ohne eigenen Namen (ich)
+         * nennt ein Termin, bei dem man mitspielt, nur den Bucher.
          */
         fun aus(
             termine: List<MeineBuchung>?,
+            ich: MeinName?,
             frei: FreiDaten?,
             events: List<MitgliedEvent>?,
             jetzt: Instant,
@@ -117,7 +120,7 @@ data class WidgetSchnappschuss(
                         ende = b.ende,
                         platz = b.platzName ?: "",
                         art = b.artName ?: "",
-                        mit = HomeLogik.mitText(b),
+                        mit = HomeLogik.mitText(b, ich),
                     )
                 }
             },
@@ -170,7 +173,7 @@ data class WidgetTermin(
     override val ende: String,
     val platz: String,
     val art: String,
-    /** "mit A, B", "Du hast gebucht" oder "von X" (HomeLogik.mitText) */
+    /** "mit A, B", "Du hast gebucht" oder "Du spielst mit" (HomeLogik.mitText) */
     val mit: String,
 ) : Zeitraum
 

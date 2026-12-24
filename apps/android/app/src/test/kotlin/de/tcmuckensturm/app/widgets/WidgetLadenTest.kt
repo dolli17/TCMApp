@@ -3,6 +3,7 @@ package de.tcmuckensturm.app.widgets
 import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.daten.Buchungsart
 import de.tcmuckensturm.app.daten.Buchungsregeln
+import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.TagesBelegung
 import de.tcmuckensturm.app.start.StartZiel
@@ -48,9 +49,16 @@ class WidgetLadenTest {
 
         override suspend fun zugang() = wert("zugang", zugang)
 
+        override suspend fun meinName() = wert("meinName", MeinName("Erika", "Muster"))
+
         override suspend fun meineBuchungen() = wert(
             "meineBuchungen",
-            listOf(MeineBuchung("b1", "2026-09-28T16:00:00Z", "2026-09-28T17:00:00Z", platzName = "Platz 1", binBucher = true)),
+            listOf(
+                MeineBuchung(
+                    "b1", "2026-09-28T16:00:00Z", "2026-09-28T17:00:00Z", platzName = "Platz 1",
+                    bucherName = "Max Muster", binBucher = false, spieler = listOf("Erika Muster", "Jonas Weber"),
+                ),
+            ),
         )
 
         override suspend fun plaetze() = wert("plaetze", listOf(AktiverPlatz("c1", "Platz 1")))
@@ -103,6 +111,7 @@ class WidgetLadenTest {
         val s = (e as WidgetLaden.Ergebnis.Geladen).schnappschuss
         assertEquals(JETZT, s.stand)
         assertEquals(listOf("b1"), s.termine?.map { it.id })
+        assertEquals("mit Max Muster, Jonas Weber", s.termine?.first()?.mit)
         // Ohne booking_settings die Rueckfaelle von Home, Dauer der ersten Buchungsart
         assertEquals("2026-09-28", s.plan?.tag)
         assertEquals(480, s.plan?.oeffnung)

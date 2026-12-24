@@ -53,7 +53,7 @@ struct SpieleBildschirm: View {
                         ForEach(SpieleLogik.abschnitte(offeneZuerst: zustand.offeneZuerst), id: \.self) { a in
                             switch a {
                             case .meine:
-                                DeineTermine(termine: d.meine, jetzt: jetzt, erneut: erneut) { oeffneKarte($0) }
+                                DeineTermine(termine: d.meine, ich: sitzung.ich?.name, jetzt: jetzt, erneut: erneut) { oeffneKarte($0) }
                                     .padding(.bottom, 28)
                             case .offen:
                                 OffeneSpieleListe(offen: d.offen, eigene: eigene, termine: termine, jetzt: jetzt, laeuft: laeuft, erneut: erneut) { o in
@@ -180,6 +180,7 @@ struct SpieleBildschirm: View {
 private struct DeineTermine: View {
     @Environment(PlaetzeZustand.self) private var zustand
     let termine: Abschnitt<[MeineBuchung]>
+    let ich: MeinName?
     let jetzt: Date
     let erneut: Erneut
     let oeffnen: (MeineBuchung) -> Void
@@ -200,7 +201,7 @@ private struct DeineTermine: View {
                 ) { zustand.wechsle(zu: .belegung) }
             }
             ForEach(liste) { b in
-                TerminZeile(b: b, jetzt: jetzt) { oeffnen(b) }
+                TerminZeile(b: b, ich: ich, jetzt: jetzt) { oeffnen(b) }
             }
         }
     }
@@ -209,13 +210,14 @@ private struct DeineTermine: View {
 /// Ein eigener Termin als Karte wie im Entwurf: Datumskachel, gross die Zeit, gelb der Marker, darunter die Spieler als Kreise.
 private struct TerminZeile: View {
     let b: MeineBuchung
+    let ich: MeinName?
     let jetzt: Date
     let oeffnen: () -> Void
 
     var body: some View {
         let laeuftSchon = SpieleLogik.aktion(b, jetzt: jetzt) == nil
         let kachel = DatumKachel.wochentag(b.beginn)
-        let mit = (b.spieler ?? []).compactMap { Platzplan.nichtLeer($0) }.filter { $0 != b.bucherName || b.binBucher != true }
+        let mit = HomeLogik.mitNamen(b, ich: ich)
             .reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
         Button(action: oeffnen) {
             HStack(alignment: .top, spacing: 14) {
@@ -262,7 +264,7 @@ private struct TerminZeile: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(SpieleLogik.terminLabel(b, jetzt: jetzt))
+        .accessibilityLabel(SpieleLogik.terminLabel(b, ich: ich, jetzt: jetzt))
         .accessibilityHint("Öffnet das Spiel")
         .accessibilityAddTraits(.isButton)
     }

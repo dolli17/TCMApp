@@ -73,7 +73,7 @@ final class WidgetTests: XCTestCase {
         let buchungen = try JSONDecoder().decode([MeineBuchung].self, from: Data("""
         [{"belegung_id":"alt","beginn":"2026-09-28T08:00:00Z","ende":"2026-09-28T09:00:00Z","platz_name":"Platz 2"},
          {"belegung_id":"b2","beginn":"2026-09-29T08:00:00Z","ende":"2026-09-29T09:00:00Z","platz_name":"Platz 3",
-          "art_name":"Doppel","bucher_name":"Max","spieler":["Max","Erika"]},
+          "art_name":"Doppel","bucher_name":"Max","spieler":["Erika Muster","Jonas"]},
          {"belegung_id":"b1","beginn":"2026-09-28T16:00:00Z","ende":"2026-09-28T17:00:00Z","platz_name":"Platz 1",
           "art_name":"Einzel","bin_bucher":true,"spieler":[]}]
         """.utf8))
@@ -87,11 +87,13 @@ final class WidgetTests: XCTestCase {
         ))
         let frei = FreiDaten(heute: "2026-09-28", plaetze: plaetze, belegung: belegung, einstellungen: einstellungen, dauer: 60)
 
-        let s = WidgetSchnappschuss.aus(termine: buchungen, frei: frei, events: nil, jetzt: jetzt)
+        let s = WidgetSchnappschuss.aus(
+            termine: buchungen, ich: MeinName(vorname: "Erika", nachname: "Muster"), frei: frei, events: nil, jetzt: jetzt
+        )
         // Vorbei faellt weg, der naechste zuerst
         XCTAssertEqual(s.termine?.map(\.id), ["b1", "b2"])
         XCTAssertEqual(s.termine?.first?.mit, "Du hast gebucht")
-        XCTAssertEqual(s.termine?.last?.mit, "mit Erika")
+        XCTAssertEqual(s.termine?.last?.mit, "mit Max, Jonas")
         XCTAssertEqual(s.plan?.oeffnung, 480)
         XCTAssertEqual(s.plan?.schluss, 1260)
         XCTAssertEqual(s.plan?.vorlaufTage, 7)

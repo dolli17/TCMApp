@@ -99,8 +99,10 @@ import de.tcmuckensturm.app.bildschirme.Rueckmeldung
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
 import de.tcmuckensturm.app.bildschirme.randlos
 import de.tcmuckensturm.app.daten.AktiverPlatz
+import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.Platzdaten
 import de.tcmuckensturm.app.daten.Startdaten
+import de.tcmuckensturm.app.daten.name
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Abstand
@@ -121,6 +123,7 @@ fun PlaetzeBildschirm() {
         spiele,
         glocke = { Glocke() },
         mitglied = ich?.mitglied,
+        ich = ich?.name,
         nurMitglieder = { NurFuerMitglieder(it) },
     )
 }
@@ -157,6 +160,8 @@ fun PlaetzeInhalt(
     karteVonAussen: PlaetzeModell? = null,
     /** false: kein Mitglied, statt Belegung und Spielen der Weg zum Antrag. null: noch unbekannt. */
     mitglied: Boolean? = null,
+    /** Der eigene Name, um sich unter den Mitspielern nicht selbst zu zeigen. */
+    ich: MeinName? = null,
     nurMitglieder: @Composable (String) -> Unit = { NurFuerMitgliederAnsicht(it, null) {} },
 ) {
     val keinMitglied = mitglied == false
@@ -299,6 +304,7 @@ fun PlaetzeInhalt(
                             offeneZuerst = zustand.offeneZuerst,
                             spiel = zustand.spiel,
                             zuBelegung = { zustand.wechsle(PlaetzeSicht.BELEGUNG) },
+                            ich = ich,
                         ) { b ->
                             if (zustand.spiel == b.belegungId) zustand.spiel = null
                             karte.oeffneBuchung(b.belegungId, b.beginn)

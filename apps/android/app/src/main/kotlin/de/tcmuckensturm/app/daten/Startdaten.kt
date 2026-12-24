@@ -182,7 +182,10 @@ data class ArbeitsdienstZeile(
 }
 
 /** Vor- und Nachname aus ich(). */
-data class MeinName(val vorname: String, val nachname: String)
+data class MeinName(val vorname: String, val nachname: String) {
+    /** "Max Muster", so wie der Server Namen in meine_buchungen schreibt. */
+    val ganz: String get() = "$vorname $nachname".trim()
+}
 
 /** Ohne Person (Thekengeraet) kein Name. */
 val Ich.name: MeinName?
