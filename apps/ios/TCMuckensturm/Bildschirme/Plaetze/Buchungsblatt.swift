@@ -739,6 +739,7 @@ private struct BuchenInhalt: View {
             .gruppenListe()
             .listSectionSpacing(20)
             .scrollDismissesKeyboard(.interactively)
+            .modifier(SucheImBild(fokus: suchfokus, text: suche))
             // Die Hauptaktion fest unten: "Platz 5 buchen", darunter die Regel zum Stornieren.
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 8) {
@@ -797,6 +798,7 @@ private struct BuchenInhalt: View {
             .listRowInsets(EdgeInsets(top: 4, leading: Entwurf.rand, bottom: 8, trailing: Entwurf.rand))
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
+            .id(SucheImBild.marke)
             if maxWeitere > 0 && !voll {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Farbe.muted).accessibilityHidden(true)
@@ -855,6 +857,27 @@ private struct BuchenInhalt: View {
 
     private func personZeile(_ kuerzel: String, _ name: String, label: String, weg: @escaping () -> Void) -> some View {
         PersonZeile(kuerzel: kuerzel, name: name, weg: weg, wegLabel: label)
+    }
+}
+
+/// Beim Suchen rueckt die Zeile mit der Marke nach oben: Feld und Treffer stehen dann ueber Knopf und Tastatur.
+private struct SucheImBild: ViewModifier {
+    static let marke = "mitspielersuche"
+
+    @Environment(\.accessibilityReduceMotion) private var ruhig
+    let fokus: Bool
+    let text: String
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { leser in
+            content.task(id: [fokus ? "an" : "aus", text]) {
+                guard fokus else { return }
+                // Erst wenn die Tastatur steht und die Treffer in der Liste sind, stimmt der Platz.
+                try? await Task.sleep(for: .milliseconds(text.isEmpty ? 400 : 50))
+                guard !Task.isCancelled else { return }
+                withAnimation(ruhig ? nil : .snappy) { leser.scrollTo(Self.marke, anchor: .top) }
+            }
+        }
     }
 }
 
@@ -1142,6 +1165,7 @@ private struct VerwaltenInhalt: View {
             .gruppenListe()
             .listSectionSpacing(20)
             .scrollDismissesKeyboard(.interactively)
+            .modifier(SucheImBild(fokus: suchfokus, text: suche))
             // Wie im Entwurf ohne Titel in der Leiste; die Zeit steht gross darunter.
             .navigationTitle(bearbeiten ? "Bearbeiten" : "")
             .navigationBarTitleDisplayMode(.inline)
@@ -1408,6 +1432,7 @@ private struct VerwaltenInhalt: View {
                             .accessibilityLabel("Mitspieler suchen")
                     }
                     .gruppenZeile()
+                    .id(SucheImBild.marke)
                     if !suche.trimmingCharacters(in: .whitespaces).isEmpty && gefunden.isEmpty {
                         Text("Niemand gefunden.").foregroundStyle(Farbe.muted).gruppenZeile()
                     }
