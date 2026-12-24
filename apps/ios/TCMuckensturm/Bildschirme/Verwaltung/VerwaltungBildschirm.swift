@@ -289,11 +289,21 @@ private struct SerienListe: View {
     let oeffnen: (Serie) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            KleinKopf(titel: "Laufend", zusatz: "\(serien.count) Serien")
-            if serien.isEmpty {
-                LeerKarte(symbol: "repeat", titel: "Noch keine Serien angelegt.")
-            } else {
+        if serien.isEmpty {
+            LeerKarte(symbol: "repeat", titel: "Noch keine Serien angelegt.")
+        } else {
+            VStack(alignment: .leading, spacing: 22) {
+                gruppe("Laufend", serien.filter { ($0.kuenftige ?? 0) > 0 })
+                gruppe("Keine weiteren Termine", serien.filter { ($0.kuenftige ?? 0) == 0 })
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func gruppe(_ titel: String, _ serien: [Serie]) -> some View {
+        if !serien.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                KleinKopf(titel: titel, zusatz: serien.count == 1 ? "1 Serie" : "\(serien.count) Serien")
                 Karte {
                     ForEach(Array(serien.enumerated()), id: \.element.id) { i, s in
                         if i > 0 { Trenner(einzug: 64) }
@@ -303,7 +313,7 @@ private struct SerienListe: View {
                                 titel: s.titel ?? "",
                                 zeit: VerwaltungLogik.serienZeit(weekday: s.wochentag, start: s.beginn, ende: s.ende),
                                 kontext: VerwaltungLogik.serienKontext(typ: s.artName, platz: s.platzName, bis: s.gueltigBis),
-                                hinweis: "\(s.kuenftige ?? 0) offen",
+                                hinweis: s.kuenftige.flatMap { $0 > 0 ? "\($0) offen" : nil },
                                 ton: .leise,
                                 pfeil: true
                             )

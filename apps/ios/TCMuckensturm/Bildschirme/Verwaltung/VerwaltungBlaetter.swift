@@ -471,16 +471,20 @@ private struct SerieBlatt: View {
             }
             .buttonStyle(.plain)
             .disabled(laeuft)
-        }
-        .confirmationDialog(
-            "Serie beenden?",
-            isPresented: $beendenFrage,
-            titleVisibility: .visible
-        ) {
-            Button("\(serie.kuenftige ?? 0) Termine absagen", role: .destructive) { beenden() }
-            Button("Doch nicht", role: .cancel) {}
-        } message: {
-            Text("Vergangene Termine bleiben stehen, die künftigen werden abgesagt.")
+            .confirmationDialog(
+                "Serie beenden?",
+                isPresented: $beendenFrage,
+                titleVisibility: .visible
+            ) {
+                Button("Serie beenden", role: .destructive) { beenden() }
+                Button("Doch nicht", role: .cancel) {}
+            } message: {
+                if let anzahl = serie.kuenftige, anzahl > 0 {
+                    Text(anzahl == 1 ? "Ein künftiger Termin wird abgesagt." : "\(anzahl) künftige Termine werden abgesagt.")
+                } else {
+                    Text("Es gibt keine weiteren Termine. Vergangene Termine bleiben stehen.")
+                }
+            }
         }
         .confirmationDialog(
             kollisionen.map { PlaetzeLogik.imWegText($0) } ?? "",
