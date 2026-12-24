@@ -244,9 +244,25 @@ struct SymbolZeile: View {
                 .foregroundStyle(farbe)
                 .frame(width: 24)
                 .accessibilityHidden(true)
-            Text(titel).font(.body).foregroundStyle(farbe).frame(maxWidth: .infinity, alignment: .leading)
+            let name = Text(titel).font(.body).foregroundStyle(farbe)
             if let neben {
-                Text(neben).font(.subheadline).foregroundStyle(Farbe.ink2).lineLimit(1)
+                let wert = Text(neben).font(.subheadline).foregroundStyle(Farbe.ink2)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        name.fixedSize()
+                        Spacer(minLength: 12)
+                        wert.fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        name
+                        wert
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 10)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                name.frame(maxWidth: .infinity, alignment: .leading)
             }
             switch ende {
             case .pfeil: Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Farbe.muted).accessibilityHidden(true)
