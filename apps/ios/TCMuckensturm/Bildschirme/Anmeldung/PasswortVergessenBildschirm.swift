@@ -60,12 +60,15 @@ struct PasswortVergessenBildschirm: View {
         // Wie im Entwurf: der Knopf fest unten; zurueck fuehrt der runde Knopf oben.
         .fussLeiste { BreiterKnopf(text: "Link anfordern", laeuft: laeuft, aktion: absenden) }
         .toolbar(.hidden, for: .navigationBar)
+        .onChange(of: eingabe) { fehler = nil }
+        .sensoryFeedback(.error, trigger: fehler) { _, neu in neu != nil }
     }
 
     private func absenden() {
         guard !laeuft else { return }
         meldung = nil
-        fehler = nil
+        fehler = PasswortRegeln.adressePruefen(adresse.wrappedValue)
+        guard fehler == nil else { return }
         laeuft = true
         Task {
             let stoerung = await sitzung.passwortLinkAnfordern(email: adresse.wrappedValue)

@@ -27,6 +27,7 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import de.tcmuckensturm.app.start.LocalSitzung
+import de.tcmuckensturm.app.start.PasswortRegeln
 import de.tcmuckensturm.app.start.PasswortTexte
 import kotlinx.coroutines.launch
 
@@ -49,12 +50,14 @@ fun PasswortVergessenBildschirm(zurueck: () -> Unit) {
         absenden = {
             if (!laeuft) {
                 meldung = null
-                fehler = null
-                laeuft = true
-                scope.launch {
-                    val stoerung = sitzung.passwortLinkAnfordern(email.text.toString())
-                    laeuft = false
-                    if (stoerung != null) fehler = stoerung else meldung = PasswortTexte.UNTERWEGS
+                fehler = PasswortRegeln.adressePruefen(email.text.toString())
+                if (fehler == null) {
+                    laeuft = true
+                    scope.launch {
+                        val stoerung = sitzung.passwortLinkAnfordern(email.text.toString())
+                        laeuft = false
+                        if (stoerung != null) fehler = stoerung else meldung = PasswortTexte.UNTERWEGS
+                    }
                 }
             }
         },

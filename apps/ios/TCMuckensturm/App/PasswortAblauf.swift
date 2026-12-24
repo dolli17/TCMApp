@@ -23,6 +23,9 @@ enum PasswortTexte {
     static let unterwegs = "Wenn es zu dieser Adresse ein Konto gibt, ist die E-Mail unterwegs."
     /// Die Mail landet bei manchen Anbietern im Spam (U31).
     static let spam = "Schau auch im Spam-Ordner nach."
+    /// Vor dem Anfordern, dieselben Saetze wie im Web (AnmeldeFeld.tsx).
+    static let emailFehlt = "Bitte gib deine E-Mail-Adresse ein."
+    static let emailUngueltig = "Bitte gib eine gültige E-Mail-Adresse ein."
     /// Seite nach "Link anfordern" (Entwurf "Schau in dein Postfach")
     static let postfachTitel = "Schau in dein Postfach"
     static func postfachText(_ email: String) -> Text {
@@ -61,6 +64,13 @@ enum PasswortRegeln {
         if passwort.utf16.count < mindestlaenge { return PasswortTexte.zuKurz }
         if passwort != wiederholung { return PasswortTexte.ungleich }
         return nil
+    }
+
+    /// nil, wenn an die Adresse ein Link gehen kann. Prueft nur die Form; ob es das Konto gibt, verraet die App nicht.
+    static func adressePruefen(_ email: String) -> String? {
+        let adresse = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        if adresse.isEmpty { return PasswortTexte.emailFehlt }
+        return adresse.wholeMatch(of: /[^\s@]+@[^\s@]+/) == nil ? PasswortTexte.emailUngueltig : nil
     }
 }
 

@@ -100,7 +100,9 @@ struct AnmeldeSeite<Inhalt: View>: View {
     private var kopfLinks: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let zurueck {
-                RunderKnopf(symbol: "chevron.left", label: "Zurück", groesse: 36, aktion: zurueck)
+                // An derselben Stelle wie auf den Seiten mit Bild (MittelSeite), sonst springt er beim Wechsel.
+                RunderKnopf(symbol: "chevron.left", label: "Zurück", aktion: zurueck)
+                    .padding(.leading, -4)
                     .padding(.bottom, 16)
             } else {
                 VereinsLogo(breite: 130)
@@ -120,7 +122,7 @@ struct AnmeldeSeite<Inhalt: View>: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, 12)
+        .padding(.top, 8)
     }
 }
 

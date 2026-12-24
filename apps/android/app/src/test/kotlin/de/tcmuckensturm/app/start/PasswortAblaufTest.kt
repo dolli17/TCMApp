@@ -40,6 +40,16 @@ class PasswortAblaufTest {
         assertNull(PasswortRegeln.pruefen("🎾🎾🎾🎾", "🎾🎾🎾🎾"))
     }
 
+    /** Ein leeres Feld oder "abc" fuehrte frueher auf "Schau in dein Postfach". */
+    @Test
+    fun adresseVorDemAnfordern() {
+        assertEquals("Bitte gib deine E-Mail-Adresse ein.", PasswortRegeln.adressePruefen(" "))
+        for (falsch in listOf("abc", "abc@", "@tcm.local", "anna b@tcm.local", "anna@tcm@local")) {
+            assertEquals("Bitte gib eine gültige E-Mail-Adresse ein.", PasswortRegeln.adressePruefen(falsch))
+        }
+        assertNull(PasswortRegeln.adressePruefen(" anna@tcm.local "))
+    }
+
     @Test
     fun texteWieInDerExpoApp() {
         assertEquals("Passwort festlegen", PasswortTexte.SETZEN_TITEL)

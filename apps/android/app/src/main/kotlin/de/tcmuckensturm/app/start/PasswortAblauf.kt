@@ -31,6 +31,10 @@ object PasswortTexte {
     /** Die Mail landet bei manchen Anbietern im Spam (U31). */
     const val SPAM = "Schau auch im Spam-Ordner nach."
 
+    /** Vor dem Anfordern, dieselben Saetze wie im Web (AnmeldeFeld.tsx). */
+    const val EMAIL_FEHLT = "Bitte gib deine E-Mail-Adresse ein."
+    const val EMAIL_UNGUELTIG = "Bitte gib eine gültige E-Mail-Adresse ein."
+
     /** Seite nach "Link anfordern" (Entwurf "Schau in dein Postfach"). */
     const val POSTFACH_TITEL = "Schau in dein Postfach"
 
@@ -64,6 +68,15 @@ object PasswortRegeln {
         if (passwort.length < MINDESTLAENGE) return PasswortTexte.ZU_KURZ
         if (passwort != wiederholung) return PasswortTexte.UNGLEICH
         return null
+    }
+
+    private val ADRESSE = Regex("[^\\s@]+@[^\\s@]+")
+
+    /** null, wenn an die Adresse ein Link gehen kann. Prueft nur die Form; ob es das Konto gibt, verraet die App nicht. */
+    fun adressePruefen(email: String): String? {
+        val adresse = email.trim()
+        if (adresse.isEmpty()) return PasswortTexte.EMAIL_FEHLT
+        return if (ADRESSE.matches(adresse)) null else PasswortTexte.EMAIL_UNGUELTIG
     }
 }
 
