@@ -36,6 +36,14 @@ export function VerwaltungSuche({ eintraege }: { eintraege: NavEintrag[] }) {
   const t = text.trim().toLowerCase();
   const treffer = t && offen ? ziele.filter((z) => z.label.toLowerCase().includes(t)).slice(0, 6) : [];
 
+  const mitglieder = `/admin/mitglieder?q=${encodeURIComponent(text.trim())}`;
+  function oeffnen(ziel: string) {
+    setText("");
+    setOffen(false);
+    feld.current?.blur();
+    router.push(ziel);
+  }
+
   return (
     <form
       className="verwaltung-suche"
@@ -44,15 +52,12 @@ export function VerwaltungSuche({ eintraege }: { eintraege: NavEintrag[] }) {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOffen(false);
       }}
       onKeyDown={(e) => {
-        if (e.key === "Escape" && offen) { e.preventDefault(); setOffen(false); }
+        if (e.key === "Escape" && offen) { e.preventDefault(); feld.current?.focus(); setOffen(false); }
       }}
       onSubmit={(e) => {
         e.preventDefault();
         if (!t) return;
-        const ziel = treffer[0]?.href ?? `/admin/mitglieder?q=${encodeURIComponent(text.trim())}`;
-        setText("");
-        feld.current?.blur();
-        router.push(ziel);
+        oeffnen(treffer[0]?.href ?? mitglieder);
       }}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -65,25 +70,22 @@ export function VerwaltungSuche({ eintraege }: { eintraege: NavEintrag[] }) {
         onChange={(e) => { setText(e.target.value); setOffen(true); }}
         onFocus={() => setOffen(true)}
         onClick={() => setOffen(true)}
-        placeholder="Suchen oder springen"
+        placeholder="Suchen"
         aria-label="Suchen oder springen"
         aria-controls={treffer.length ? liste : undefined}
       />
       <kbd aria-hidden="true">⌘K</kbd>
       {treffer.length > 0 && (
-        <ul id={liste} className="verwaltung-suche-treffer">
+        <ul id={liste} className="verwaltung-suche-treffer" onMouseDown={(e) => e.preventDefault()}>
           {treffer.map((z) => (
             <li key={z.href}>
-              <button type="button" onMouseDown={(e) => { e.preventDefault(); setText(""); router.push(z.href); }}>
+              <button type="button" onClick={() => oeffnen(z.href)}>
                 {z.label}
               </button>
             </li>
           ))}
           <li>
-            <button
-              type="button"
-              onMouseDown={(e) => { e.preventDefault(); const q = text.trim(); setText(""); router.push(`/admin/mitglieder?q=${encodeURIComponent(q)}`); }}
-            >
+            <button type="button" onClick={() => oeffnen(mitglieder)}>
               Mitglieder: „{text.trim()}“
             </button>
           </li>
