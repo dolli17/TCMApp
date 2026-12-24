@@ -541,7 +541,18 @@ extension View {
     /// Bildschirm im Entwurf: weisser Grund, ohne native Navigationsleiste.
     func entwurfSeite() -> some View {
         background(Farbe.bg.ignoresSafeArea())
+            .statusleisteFrei()
             .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+extension View {
+    /// Gescrollter Inhalt verschwindet am oberen Rand, statt unter Uhr und Akku durchzulaufen (das machte sonst die Navigationsleiste).
+    func statusleisteFrei() -> some View {
+        overlay(alignment: .top) {
+            Color.clear.frame(height: 0).background(Farbe.bg, ignoresSafeAreaEdges: .top)
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
     }
 }
 
