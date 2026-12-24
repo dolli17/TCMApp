@@ -169,7 +169,7 @@ private struct Segmente<Wert: Hashable>: View {
                         .frame(maxWidth: .infinity)
                     if o.aus {
                         text
-                            .font(Schrift.display(.halbfett, 15))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(Farbe.muted.opacity(0.7))
                             .padding(.horizontal, 6)
                             .frame(minHeight: hoehe)
@@ -195,15 +195,14 @@ private struct Segmente<Wert: Hashable>: View {
  */
 private struct NurFuer: View {
     @Binding var filter: Suchfilter
-    var speichern: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("Nur für …").font(Schrift.display(.halbfett, 15)).foregroundStyle(Farbe.ink)
+                Text("Nur für …").font(.system(size: 17, weight: .semibold)).foregroundStyle(Farbe.ink)
                 Spacer(minLength: 8)
                 Text(filter.zusammenfassung)
-                    .font(Schrift.text(.halbfett, 14))
+                    .font(.system(size: 15))
                     .foregroundStyle(filter.istEingeschraenkt ? Farbe.blueInk : Farbe.muted)
                     .lineLimit(1)
             }
@@ -219,26 +218,25 @@ private struct NurFuer: View {
                 lkWahl("LK bis", wert: filter.bisZehntel) { filter = filter.mitBis($0) }
             }
             Text("1 ist die beste LK, 25 die schwächste. Wer keine LK eingetragen hat, sieht die Suche nur, wenn „bis“ auf 25 steht.")
-                .font(Schrift.text(.normal, 13))
+                .font(.footnote)
                 .foregroundStyle(Farbe.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if filter.istEingeschraenkt {
-                Knopf("Für alle öffnen", stufe: .leise, groesse: .klein) { filter = .offen }
-            }
-            if let speichern {
-                // Zweitaktion: die Hauptaktion des Blatts steht im Fuss.
-                Knopf("Filter speichern", breit: true, aktion: speichern)
+                Button("Für alle öffnen") { filter = .offen }
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Farbe.blueInk)
+                    .buttonStyle(.borderless)
             }
         }
-        .padding(18)
-        .background(Farbe.surf2, in: RoundedRectangle(cornerRadius: Tokens.Radius.karte))
-        .overlay(RoundedRectangle(cornerRadius: Tokens.Radius.karte).strokeBorder(Farbe.line, lineWidth: 1))
+        .padding(14)
+        .background(Farbe.surf2, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
     }
 
     private func lkWahl(_ name: String, wert: Int, setze: @escaping (Int) -> Void) -> some View {
         let (unten, oben) = (Suchfilter.stufen.first ?? wert, Suchfilter.stufen.last ?? wert)
         return VStack(alignment: .leading, spacing: 6) {
-            Text(name).font(Schrift.text(.halbfett, 13)).foregroundStyle(Farbe.ink2).accessibilityHidden(true)
+            Text(name).font(.footnote.weight(.semibold)).foregroundStyle(Farbe.ink2).accessibilityHidden(true)
             HStack(spacing: 2) {
                 schritt("minus", aus: wert <= unten, label: "\(name) verringern") { setze(max(unten, wert - 10)) }
                 Menu {
@@ -247,7 +245,7 @@ private struct NurFuer: View {
                     }
                 } label: {
                     Text(wert % 10 == 0 ? "\(wert / 10)" : "\(wert / 10),\(wert % 10)")
-                        .font(Schrift.display(.halbfett, 18))
+                        .font(.system(size: 17, weight: .semibold))
                         .monospacedDigit()
                         .foregroundStyle(Farbe.ink)
                         .lineLimit(1)
@@ -692,12 +690,14 @@ private struct BuchenInhalt: View {
                         // Schalter gleitet an, die Einstellungen "Nur für …" klappen weich auf.
                         SuchKarte(sucht: $sucht.animation(Bewegung.weich))
                             .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
+                            .listRowSeparator(.hidden)
                             .listRowBackground(Color.clear)
                     }
                     if sucht {
                         Section {
-                            NurFuer(filter: $filter, speichern: nil)
+                            NurFuer(filter: $filter)
                                 .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
+                                .listRowSeparator(.hidden)
                                 .listRowBackground(Color.clear)
                         }
                     }
@@ -730,6 +730,7 @@ private struct BuchenInhalt: View {
                         }
                         .buttonStyle(.plain)
                         .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
+                        .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
                     } header: {
                         GruppenKopf(titel: "Platzwart")
@@ -882,6 +883,8 @@ private struct PersonZeile: View {
             NamensKreis(text: kuerzel, art: kuerzel == "Du" ? .du : .andere, groesse: 38)
                 .dynamicTypeSize(...DynamicTypeSize.xLarge)
             Text(name).font(.system(size: 17)).foregroundStyle(Farbe.ink).lineLimit(1)
+                // Die Linie beginnt beim Namen, nicht an den Initialen.
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             if neu { ZeichnenderHaken(farbe: Farbe.greenInk, groesse: 18, dauer: 0.22, verzug: 0) }
             Spacer(minLength: 0)
             if let zusatz { Text(zusatz).font(.system(size: 15)).foregroundStyle(Farbe.ink2) }
@@ -1401,7 +1404,7 @@ private struct VerwaltenInhalt: View {
                 if !voll {
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass").foregroundStyle(Farbe.muted).accessibilityHidden(true)
-                        TextField("Mitspieler hinzufügen …", text: $suche)
+                        TextField("", text: $suche, prompt: Text("Mitspieler hinzufügen …").foregroundColor(Farbe.muted))
                             .textInputAutocapitalization(.words)
                             .autocorrectionDisabled()
                             .focused($suchfokus)
@@ -1445,11 +1448,13 @@ private struct VerwaltenInhalt: View {
                         Image(systemName: "person.badge.plus")
                             .font(.footnote.weight(.medium))
                             .foregroundStyle(Farbe.muted)
-                            .frame(width: 32, height: 32)
+                            .frame(width: 38, height: 38)
                             .overlay(Circle().strokeBorder(Farbe.line2, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
                             .accessibilityHidden(true)
-                        Text("frei").italic().foregroundStyle(Farbe.muted)
+                        Text("frei").font(.system(size: 17)).foregroundStyle(Farbe.muted)
+                            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                     }
+                    .padding(.vertical, 2)
                     .gruppenZeile()
                 }
             }
@@ -1524,8 +1529,9 @@ private struct VerwaltenInhalt: View {
         }
         if bearbeiten && gesuchtZeile && sucht {
             Section {
-                NurFuer(filter: $filter, speichern: nil)
+                NurFuer(filter: $filter)
                     .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
+                    .listRowSeparator(.hidden)
                     .listRowBackground(Color.clear)
             }
         }
