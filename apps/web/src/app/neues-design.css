@@ -11,6 +11,20 @@
    entfallen die alten Regeln in globals.css und ios-stil*.css.
    =========================================================================== */
 
+/* --- Schrift ----------------------------------------------------------------
+   Das Web kennt zwei Schriften (docs/design/web.md, Abschnitt 1). Die älteren
+   ios-stil-Regeln nennen noch die Systemschrift der Apps: Hier wird sie zur
+   Textschrift, damit Knöpfe, Listen, Felder und Beträge nicht je nach Gerät
+   anders aussehen als der Text daneben. */
+:root { --font-system: var(--font-text); }
+/* Titel und große Zahlen, die in den alten Regeln Systemschrift tragen. */
+.verwaltung .karte > h2,
+.verwaltung .karte .einzug-kopf h2,
+.verwaltung .naechster-schritt .titel,
+.verwaltung .einzug-wer .kachel b,
+.kalender-kachel b,
+.fehlerzustand:not(.kompakt) .titel { font-family: var(--font-display); }
+
 /* --- Rahmen: Seitenleiste --------------------------------------------------
    Board Start/Plätze: Marke „TC“, fünf Einträge, sonst nichts. In der
    Verwaltung (Board Verwaltung): Zur App, Marke, Suche, Bereiche mit
@@ -2497,7 +2511,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 .ez-karte.ez-lastschriften { display: grid; gap: 12px; align-content: start; min-width: 0; }
 .ez-lastschriften .unterzeile { margin: 0; }
 .ez-lastschriften .liste-gruppe { margin-top: 8px; }
-.ez-lastschriften .kennung { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.ez-lastschriften .kennung { font-size: 12px; font-variant-numeric: tabular-nums; }
 .ez-lastschriften .leer-klein { padding: 0 20px 20px; }
 @media (max-width: 1100px) { .ez-raster { grid-template-columns: 1fr; } }
 

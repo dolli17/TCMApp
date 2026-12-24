@@ -697,7 +697,7 @@ dialog.fenster.breit { width: min(760px, 100vw - 24px); }
 .protokoll .alt { text-decoration: line-through; color: var(--muted); }
 .protokoll .neu { font-weight: 600; }
 .protokoll .feld {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+  font-family: var(--font-text); font-size: 12px;
 }
 
 /* Datenschutz und Impressum: Fließtext auf dem Blatt. Die Blatt-Breite kommt

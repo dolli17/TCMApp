@@ -482,6 +482,26 @@ test.describe("Grundgerüst im iOS-Stil (TCM-35)", () => {
       }
     });
 
+    test("nirgends Systemschrift: Text in DM Sans, Titel und Zahlen in Space Grotesk", async ({ page }) => {
+      await anmelden(page);
+      for (const pfad of ["/", "/plan", "/verein/getraenke", "/verein/veranstaltungen", "/konto", "/konto/einwilligungen", "/konto/abrechnung"]) {
+        await page.goto(pfad);
+        const fremd = await page.evaluate(() => {
+          const funde: string[] = [];
+          const lauf = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+          while (lauf.nextNode()) {
+            const text = lauf.currentNode.textContent?.trim();
+            const e = lauf.currentNode.parentElement;
+            if (!text || !e?.checkVisibility()) continue;
+            const schrift = getComputedStyle(e).fontFamily;
+            if (!/^"?(DM Sans|Space Grotesk)/.test(schrift)) funde.push(`${text.slice(0, 40)}: ${schrift}`);
+          }
+          return funde;
+        });
+        expect(fremd, pfad).toEqual([]);
+      }
+    });
+
     test("Tab-Leiste über die volle Breite, aktiver Tab ohne Pille", async ({ page }) => {
       await anmelden(page);
       await page.goto("/plan");

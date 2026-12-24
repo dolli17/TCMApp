@@ -221,7 +221,7 @@ a[class]:hover, .textknopf:hover, .kopf-verweis:hover, .leerzustand .knopf:hover
     background: var(--surf) !important; box-shadow: none !important;
   }
   .verwaltung.mitglied-detail .karte.einstellungen > h2 {
-    margin: 0; font-family: var(--font-system); font-size: 17px; font-weight: 600; letter-spacing: normal;
+    margin: 0; font-family: var(--font-display); font-size: 17px; font-weight: 700; letter-spacing: normal;
   }
   .verwaltung.mitglied-detail .karte.einstellungen > .unterzeile { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
   .verwaltung.mitglied-detail .karte.einstellungen form { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
