@@ -23,9 +23,12 @@ struct AnmeldeSeite<Inhalt: View>: View {
     /// Links: rund "Zurueck" oben links; ohne Aktion klein das Logo.
     var zurueck: (() -> Void)?
     var anmeldungLaeuft = false
+    /// Mitte: solange die Tastatur offen ist, weichen Logo und Unterzeile, damit Felder und Knopf darueber passen.
+    var kompakt = false
     @ViewBuilder let inhalt: Inhalt
 
     @Environment(Sitzung.self) private var sitzung
+    @Environment(\.accessibilityReduceMotion) private var ruhig
 
     var body: some View {
         ScrollView {
@@ -53,6 +56,7 @@ struct AnmeldeSeite<Inhalt: View>: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .scrollBounceBehavior(.basedOnSize)
+        .animation(ruhig ? nil : .snappy(duration: 0.25), value: kompakt)
         .frame(maxWidth: 520)
         .frame(maxWidth: .infinity)
         .background(Farbe.bg.ignoresSafeArea())
@@ -74,7 +78,7 @@ struct AnmeldeSeite<Inhalt: View>: View {
                     .background(symbol.contains("badge.xmark") ? Farbe.chip : Farbe.blueSoft, in: Circle())
                     .padding(.bottom, 12)
                     .accessibilityHidden(true)
-            } else {
+            } else if !kompakt {
                 VereinsLogo(anmeldungLaeuft: anmeldungLaeuft)
                     .padding(.bottom, 18)
             }
@@ -84,7 +88,7 @@ struct AnmeldeSeite<Inhalt: View>: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            if let unterzeile {
+            if let unterzeile, !kompakt {
                 Text(unterzeile)
                     .font(.system(size: 16))
                     .foregroundStyle(Farbe.ink2)
@@ -93,7 +97,7 @@ struct AnmeldeSeite<Inhalt: View>: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.top, 70)
+        .padding(.top, kompakt ? 16 : 70)
         .padding(.bottom, 8)
     }
 
@@ -140,6 +144,7 @@ struct AnmeldeFeld: View {
     var etikett = false
 
     @State private var sichtbar = false
+    @FocusState private var imFeld: Bool
 
     var body: some View {
         HStack(spacing: 8) {
@@ -160,12 +165,18 @@ struct AnmeldeFeld: View {
             .autocorrectionDisabled()
             .submitLabel(absenden)
             .onSubmit(beimAbsenden)
+            .focused($imFeld)
             .foregroundStyle(Farbe.ink)
             .accessibilityLabel(bedienName ?? beschriftung)
             .frame(minHeight: 24)
           }
             if passwort {
-                PasswortSchalter(sichtbar: $sichtbar)
+                PasswortSchalter(sichtbar: Binding(get: { sichtbar }, set: { neu in
+                    // Das Feld wird dabei ausgetauscht; ohne neuen Fokus ginge die Tastatur mitten im Tippen zu.
+                    let schreibt = imFeld
+                    sichtbar = neu
+                    if schreibt { Task { imFeld = true } }
+                }))
             }
         }
         // Wie im Entwurf: graues Feld ohne Rand.

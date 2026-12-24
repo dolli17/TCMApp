@@ -21,6 +21,7 @@ struct PasswortSetzenBildschirm: View {
     @State private var fehler: String?
     @State private var laeuft = false
     @State private var vergessenOffen = false
+    @FocusState private var wiederholen: Bool
 
     var body: some View {
         NavigationStack {
@@ -81,6 +82,7 @@ struct PasswortSetzenBildschirm: View {
                     text: $passwort,
                     passwort: true,
                     inhaltsTyp: .newPassword,
+                    beimAbsenden: { wiederholen = true },
                     etikett: true
                 )
                 AnmeldeFeld(
@@ -93,6 +95,7 @@ struct PasswortSetzenBildschirm: View {
                     beimAbsenden: speichern,
                     etikett: true
                 )
+                .focused($wiederholen)
                 if let fehler {
                     AnmeldeHinweis(text: fehler)
                 }
