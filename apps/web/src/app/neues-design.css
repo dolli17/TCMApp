@@ -2602,7 +2602,7 @@ dialog.fenster.blatt-neu .serien-daten, .serien-daten { margin: 0 0 12px; displa
 @media (max-width: 1023px) { .profil-nav.profil-nav { display: none; } }
 .profil-nav { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 24px; }
 .profil-nav a { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 14px; border-radius: 12px; color: var(--ink); text-decoration: none; font-size: 15px; font-weight: 500; }
-.profil-nav a svg { width: 20px; height: 20px; color: var(--ink-2); flex: none; }
+.profil-nav a svg { width: 20px; height: 20px; color: var(--ink-2); stroke-width: 1.7; flex: none; }
 .profil-nav a:hover { background: var(--surf-2); }
 .profil-nav a[aria-current="page"] { background: var(--blue-soft); color: var(--blue-ink); font-weight: 600; }
 .profil-nav a[aria-current="page"] svg { color: var(--blue-ink); }
