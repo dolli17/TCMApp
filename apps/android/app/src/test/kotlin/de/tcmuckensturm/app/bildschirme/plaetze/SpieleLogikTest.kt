@@ -33,7 +33,7 @@ class SpieleLogikTest {
         assertEquals("2 Buchungen", SpieleLogik.terminZaehler(2))
         assertEquals("Platz 3 · Einzel", SpieleLogik.terminTitel(termine[0]))
         assertEquals("mit Erika Muster", SpieleLogik.terminZeile(termine[0]))
-        assertEquals("nur du", SpieleLogik.terminZeile(termine[0].copy(spieler = listOf("Max Muster"))))
+        assertEquals("nur du", SpieleLogik.terminZeile(termine[0].copy(spieler = emptyList())))
         assertEquals("du bist eingetragen · gebucht von Jonas Weber", SpieleLogik.terminZeile(termine[1]))
         assertEquals("Dein Spiel", SpieleLogik.terminMarker(termine[0]))
         assertEquals("Du bist dabei", SpieleLogik.terminMarker(termine[1]))

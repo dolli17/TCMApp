@@ -17,11 +17,11 @@ object Beispiele {
     val termine = listOf(
         MeineBuchung(
             "b1", "2026-09-28T15:00:00Z", "2026-09-28T16:00:00Z", platzName = "Platz 3", artName = "Einzel",
-            bucherName = "Max Muster", binBucher = true, spieler = listOf("Max Muster", "Erika Muster"),
+            bucherName = "Max Muster", binBucher = true, spieler = listOf("Erika Muster"),
         ),
         MeineBuchung(
             "b2", "2026-09-30T16:00:00Z", "2026-09-30T17:30:00Z", platzName = "Platz 1", artName = "Doppel",
-            bucherName = "Jonas Weber", binBucher = false, spieler = listOf("Jonas Weber"),
+            bucherName = "Jonas Weber", binBucher = false, spieler = listOf("Max Muster"),
         ),
     )
 

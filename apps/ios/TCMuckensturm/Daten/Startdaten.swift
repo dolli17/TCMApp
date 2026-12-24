@@ -303,6 +303,9 @@ struct Arbeitsdienst: Decodable, Equatable, Sendable {
 struct MeinName: Equatable, Sendable {
     let vorname: String
     let nachname: String
+
+    /// "Max Muster", so wie der Server Namen in meine_buchungen schreibt.
+    var ganz: String { "\(vorname) \(nachname)".trimmingCharacters(in: .whitespaces) }
 }
 
 extension Ich {

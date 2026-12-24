@@ -83,14 +83,14 @@ final class SpieleLogikTests: XCTestCase {
     }
 
     func testKarte() throws {
-        let heute = try buchung(players: ["Max Muster", "Erika", nil, "Jonas"])
+        let heute = try buchung(players: ["Erika", nil, "Jonas"])
         XCTAssertEqual(SpieleLogik.kachelTag(heute, jetzt: jetzt), "HEUTE")
         XCTAssertEqual(SpieleLogik.uhrzeit(heute.beginn), "17:00")
         XCTAssertEqual(SpieleLogik.terminTitel(heute), "Platz 3 · Einzel")
         XCTAssertEqual(SpieleLogik.terminZeile(heute), "mit Erika, Jonas")
-        XCTAssertEqual(SpieleLogik.terminZeile(try buchung(players: ["Max Muster"])), "nur du")
+        XCTAssertEqual(SpieleLogik.terminZeile(try buchung(players: [])), "nur du")
         XCTAssertEqual(
-            SpieleLogik.terminZeile(try buchung(players: ["Max Muster", "Ich"], bucher: false)),
+            SpieleLogik.terminZeile(try buchung(players: ["Ich"], bucher: false)),
             "du bist eingetragen · gebucht von Max Muster"
         )
         XCTAssertEqual(SpieleLogik.kachelTag(try buchung(start: "2026-09-29T15:00:00Z"), jetzt: jetzt), "MORGEN")

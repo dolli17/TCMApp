@@ -10,6 +10,7 @@
 package de.tcmuckensturm.app.bildschirme.plaetze
 
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
+import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.OffenesSpiel
 import de.tcmuckensturm.kern.OffeneSpiele
@@ -31,9 +32,8 @@ object SpieleLogik {
     fun leute(o: OffenesSpiel): List<String> =
         (listOf(o.bucherName ?: "") + o.spieler.orEmpty().filterNotNull()).filter { it.isNotEmpty() }.distinct()
 
-    /** Die Mitspieler eines eigenen Termins fuer die Kreise: ohne einen selbst als Bucher, ohne Doppelte. */
-    fun mitspieler(b: MeineBuchung): List<String> =
-        b.spieler.orEmpty().mapNotNull { Platzplan.nichtLeer(it) }.filter { it != b.bucherName || b.binBucher != true }.distinct()
+    /** Die anderen eines eigenen Termins fuer die Kreise: ohne einen selbst, ohne Doppelte. */
+    fun mitspieler(b: MeineBuchung, ich: MeinName?): List<String> = HomeLogik.mitNamen(b, ich).distinct()
 
     /** "2 von 4 dabei" */
     fun besetzungKurz(dabei: Int, frei: Int): String = "$dabei von ${dabei + maxOf(frei, 0)} dabei"
@@ -61,7 +61,7 @@ object SpieleLogik {
     /** "mit Erika, Jonas", "nur du" oder "du bist eingetragen · gebucht von Max" */
     fun terminZeile(b: MeineBuchung): String {
         if (b.binBucher == true) {
-            val mit = b.spieler.orEmpty().filterNotNull().filter { it.isNotEmpty() && it != b.bucherName }
+            val mit = HomeLogik.mitNamen(b, ich = null)
             return if (mit.isEmpty()) "nur du" else "mit ${mit.joinToString(", ")}"
         }
         return "du bist eingetragen · gebucht von ${b.bucherName ?: ""}"

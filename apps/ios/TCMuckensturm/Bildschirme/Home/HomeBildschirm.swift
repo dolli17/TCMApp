@@ -201,7 +201,7 @@ private struct KleinerAvatar: View {
     var body: some View {
         Text(initialen)
             .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(dein ? Farbe.onGold : Farbe.blueInk)
+            .foregroundStyle(dein ? Farbe.goldInk : Farbe.blueInk)
             .frame(width: 32, height: 32)
             .background(dein ? Farbe.goldSoft : Farbe.surf, in: Circle())
             .overlay(Circle().strokeBorder(dein ? Farbe.gold : Farbe.line2, lineWidth: dein ? 2 : 1))
@@ -249,7 +249,7 @@ private struct AlsNaechstes: View {
         let gebucht = t.binBucher == true
         let kicker = HomeLogik.terminKicker(t, jetzt: jetzt)
         let kachel = HomeLogik.datumKachel(beginn: t.beginn)
-        let mit = HomeLogik.mitNamen(t)
+        let mit = HomeLogik.mitNamen(t, ich: ich)
         return Button { zuPlaetze(.spiele(offeneZuerst: false)) } label: {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 14) {
@@ -314,7 +314,7 @@ private struct AlsNaechstes: View {
                         }
                     }
                 } else {
-                    Text(HomeLogik.mitText(t)).font(.subheadline).foregroundStyle(Farbe.ink2)
+                    Text(HomeLogik.mitText(t, ich: ich)).font(.subheadline).foregroundStyle(Farbe.ink2)
                 }
             }
             .padding(16)
@@ -323,7 +323,7 @@ private struct AlsNaechstes: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(HomeLogik.terminLabel(t, jetzt: jetzt))
+        .accessibilityLabel(HomeLogik.terminLabel(t, ich: ich, jetzt: jetzt))
         .accessibilityAddTraits(.isButton)
     }
 
@@ -333,7 +333,8 @@ private struct AlsNaechstes: View {
             HStack(spacing: 10) {
                 HStack(spacing: -6) {
                     if let ich { KleinerAvatar(initialen: HomeLogik.initialen(ich), dein: true) }
-                    ForEach(mit.prefix(3), id: \.self) { KleinerAvatar(initialen: HomeLogik.initialen(name: $0)) }
+                    // Namen koennen doppelt sein, deshalb zaehlt die Stelle.
+                    ForEach(Array(mit.prefix(3).enumerated()), id: \.offset) { _, name in KleinerAvatar(initialen: HomeLogik.initialen(name: name)) }
                 }
                 Text("mit \(mit.joined(separator: ", "))")
                     .font(.subheadline)

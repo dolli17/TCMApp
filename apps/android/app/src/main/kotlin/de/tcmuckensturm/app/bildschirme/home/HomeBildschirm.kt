@@ -109,6 +109,7 @@ import de.tcmuckensturm.app.bildschirme.tippbar
 import de.tcmuckensturm.app.bildschirme.verein.LocalZuVerein
 import de.tcmuckensturm.app.bildschirme.verein.VereinZiel
 import de.tcmuckensturm.app.daten.name
+import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.OffenesSpiel
 import de.tcmuckensturm.app.daten.Startdaten
@@ -396,7 +397,7 @@ private fun KleinerAvatar(initialen: String, dein: Boolean = false) {
             .border(if (dein) 2.dp else 1.dp, if (dein) f.gold else f.line2, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(initialen, style = Entwurf.schrift(11.sp, FontWeight.Bold), color = if (dein) f.onGold else f.blueInk, maxLines = 1)
+        Text(initialen, style = Entwurf.schrift(11.sp, FontWeight.Bold), color = if (dein) f.goldInk else f.blueInk, maxLines = 1)
     }
 }
 
@@ -425,7 +426,7 @@ private fun AlsNaechstes(d: HomeInhalt, erneut: Erneut, ziele: HomeZiele, jetzt:
         when {
             fehler != null -> FehlerKarte(fehler, erneut.laeuft, erneut.aktion)
             erster != null -> {
-                TerminKarte(erster, HomeLogik.initialen(d.name), jetzt, zuSpielen)
+                TerminKarte(erster, d.name, jetzt, zuSpielen)
                 if (weitere > 0) {
                     Text(
                         "${HomeLogik.weitereTermine(weitere)} ›",
@@ -444,11 +445,12 @@ private fun AlsNaechstes(d: HomeInhalt, erneut: Erneut, ziele: HomeZiele, jetzt:
 }
 
 @Composable
-private fun TerminKarte(t: MeineBuchung, initialen: String, jetzt: Instant, aktion: () -> Unit) {
+private fun TerminKarte(t: MeineBuchung, ich: MeinName?, jetzt: Instant, aktion: () -> Unit) {
     val f = TcmTheme.farben
     val (tag, wann) = HomeLogik.terminKicker(t, jetzt)
     val (monat, tagZahl) = HomeLogik.datumKachel(t.beginn)
-    val mit = HomeLogik.mitNamen(t)
+    val mit = HomeLogik.mitNamen(t, ich)
+    val initialen = HomeLogik.initialen(ich)
     val laeuft = HomeLogik.fortschritt(t, jetzt) != null
     Column(
         Modifier
@@ -456,7 +458,7 @@ private fun TerminKarte(t: MeineBuchung, initialen: String, jetzt: Instant, akti
             .clip(RoundedCornerShape(24.dp))
             .background(f.blueSoft)
             .clickable(role = Role.Button, onClick = aktion)
-            .clearAndSetSemantics { contentDescription = HomeLogik.terminLabel(t, jetzt) }
+            .clearAndSetSemantics { contentDescription = HomeLogik.terminLabel(t, ich, jetzt) }
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -532,7 +534,7 @@ private fun TerminKarte(t: MeineBuchung, initialen: String, jetzt: Instant, akti
                 }
             }
         } else {
-            Text(HomeLogik.mitText(t), style = Entwurf.subheadline, color = f.ink2)
+            Text(HomeLogik.mitText(t, ich), style = Entwurf.subheadline, color = f.ink2)
         }
     }
 }

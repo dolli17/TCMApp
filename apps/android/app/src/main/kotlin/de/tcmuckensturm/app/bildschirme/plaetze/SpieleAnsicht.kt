@@ -75,6 +75,7 @@ import de.tcmuckensturm.app.bildschirme.NamensKreis
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
+import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.OffenesSpiel
 import de.tcmuckensturm.app.daten.PlatzErgebnis
@@ -172,7 +173,15 @@ class SpieleModell(
  * `oeffnen` laedt den Tag des Termins und oeffnet dort die Karte.
  */
 @Composable
-fun SpieleAbschnitte(s: SpieleModell, offeneZuerst: Boolean, zuBelegung: () -> Unit, spiel: String? = null, oeffnen: (MeineBuchung) -> Unit) {
+fun SpieleAbschnitte(
+    s: SpieleModell,
+    offeneZuerst: Boolean,
+    zuBelegung: () -> Unit,
+    spiel: String? = null,
+    /** Der eigene Name, um sich unter den Mitspielern nicht selbst zu zeigen. */
+    ich: MeinName? = null,
+    oeffnen: (MeineBuchung) -> Unit,
+) {
     val f = TcmTheme.farben
     val d = s.inhalt
     if (d == null) {
@@ -198,7 +207,7 @@ fun SpieleAbschnitte(s: SpieleModell, offeneZuerst: Boolean, zuBelegung: () -> U
     Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(28.dp)) {
         for (a in SpieleLogik.abschnitte(offeneZuerst)) {
             when (a) {
-                SpieleAbschnitt.MEINE -> DeineTermine(d.meine, jetzt, s, zuBelegung, oeffnen)
+                SpieleAbschnitt.MEINE -> DeineTermine(d.meine, ich, jetzt, s, zuBelegung, oeffnen)
                 SpieleAbschnitt.OFFEN -> OffeneSpieleListe(d.offen, jetzt, s, zuBelegung, spiel)
             }
         }
@@ -208,6 +217,7 @@ fun SpieleAbschnitte(s: SpieleModell, offeneZuerst: Boolean, zuBelegung: () -> U
 @Composable
 private fun DeineTermine(
     termine: Abschnitt<List<MeineBuchung>>,
+    ich: MeinName?,
     jetzt: Instant,
     s: SpieleModell,
     zuBelegung: () -> Unit,
@@ -226,16 +236,16 @@ private fun DeineTermine(
                 aktion = zuBelegung,
             )
         }
-        for (b in liste) TerminZeile(b, jetzt) { oeffnen(b) }
+        for (b in liste) TerminZeile(b, ich, jetzt) { oeffnen(b) }
     }
 }
 
 /** Ein eigener Termin als Karte wie im Entwurf: Datumskachel, gross die Zeit, gelb der Marker, darunter die Spieler als Kreise. */
 @Composable
-private fun TerminZeile(b: MeineBuchung, jetzt: Instant, oeffnen: () -> Unit) {
+private fun TerminZeile(b: MeineBuchung, ich: MeinName?, jetzt: Instant, oeffnen: () -> Unit) {
     val f = TcmTheme.farben
     val (oben, tag) = HomeLogik.wochentagKachel(b.beginn)
-    val mit = SpieleLogik.mitspieler(b)
+    val mit = SpieleLogik.mitspieler(b, ich)
     Karte(
         Modifier.clearAndSetSemantics {
             contentDescription = SpieleLogik.terminLabel(b, jetzt)

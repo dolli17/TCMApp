@@ -16,12 +16,12 @@ final class StartdatenTests: XCTestCase {
         let b: [MeineBuchung] = try lies("""
         [{"belegung_id":"b1","beginn":"2026-10-29T15:00:00+00:00","ende":"2026-10-29T16:00:00+00:00",
           "platz_name":"Platz 1","sorte":"buchung","art_schluessel":"einzel","art_name":"Einzel","titel":null,
-          "bucher_name":"Max Muster","bin_bucher":true,"spieler":["Max Muster",null,"Erika"]},
+          "bucher_name":"Max Muster","bin_bucher":true,"spieler":[null,"Erika"]},
          {"belegung_id":"b2","beginn":"2026-10-30T15:00:00+00:00","ende":"2026-10-30T16:00:00+00:00"}]
         """)
         XCTAssertEqual(b.count, 2)
         XCTAssertEqual(b[0].platzName, "Platz 1")
-        XCTAssertEqual(HomeLogik.mitText(b[0]), "mit Erika")
+        XCTAssertEqual(HomeLogik.mitText(b[0], ich: nil), "mit Erika")
         XCTAssertNil(b[1].spieler)
         XCTAssertNil(b[1].binBucher)
         XCTAssertEqual(Zeit.minutesOf(b[0].beginn), 16 * 60)

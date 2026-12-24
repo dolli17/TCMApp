@@ -108,8 +108,8 @@ enum HomeLogik {
     }
 
     /// "Platz 3 · mit Jonas Weber"
-    static func terminOrt(_ t: MeineBuchung) -> String {
-        "\(t.platzName ?? "") · \(mitText(t))"
+    static func terminOrt(_ t: MeineBuchung, ich: MeinName?) -> String {
+        "\(t.platzName ?? "") · \(mitText(t, ich: ich))"
     }
 
     /// "und 1 weiterer Termin" unter der Terminkarte; nil ohne weitere.
@@ -127,16 +127,15 @@ enum HomeLogik {
         "\(Zeit.minutesToTime(Zeit.minutesOf(t.beginn))) – \(Zeit.minutesToTime(Zeit.minutesOf(t.ende)))"
     }
 
-    /// Zeile unten auf der Terminkarte: "mit A, B", "Du hast gebucht" oder "von X".
-    static func mitText(_ t: MeineBuchung) -> String {
-        let mit = mitNamen(t)
+    /// Zeile unten auf der Terminkarte: "mit A, B", ohne Namen "Du hast gebucht" oder "Du spielst mit".
+    static func mitText(_ t: MeineBuchung, ich: MeinName?) -> String {
+        let mit = mitNamen(t, ich: ich)
         if !mit.isEmpty { return "mit \(mit.joined(separator: ", "))" }
-        if t.binBucher == true { return "Du hast gebucht" }
-        return "von \(t.bucherName ?? "")"
+        return t.binBucher == true ? "Du hast gebucht" : "Du spielst mit"
     }
 
-    static func terminLabel(_ t: MeineBuchung, jetzt: Date) -> String {
-        "Dein Termin: \(Startseite.bookingKicker(beginn: t.beginn, ende: t.ende, now: jetzt)), \(zeitSpanne(t)), \(terminOrt(t))"
+    static func terminLabel(_ t: MeineBuchung, ich: MeinName?, jetzt: Date) -> String {
+        "Dein Termin: \(Startseite.bookingKicker(beginn: t.beginn, ende: t.ende, now: jetzt)), \(zeitSpanne(t)), \(terminOrt(t, ich: ich))"
     }
 
     static func jetztFreiKarten(_ d: FreiDaten, jetzt: Date) -> [FreiKarte] {
@@ -261,9 +260,21 @@ enum HomeLogik {
             .joined(separator: " · ")
     }
 
-    /// Die Mitspieler ohne den, der gebucht hat - dieselben wie in mitText.
-    static func mitNamen(_ t: MeineBuchung) -> [String] {
-        (t.spieler ?? []).compactMap { $0 }.filter { !$0.isEmpty && $0 != t.bucherName }
+    /**
+     * Mit wem man spielt, ohne einen selbst (wie mitspielerNamen im Web, lib/termin.ts).
+     *
+     * meine_buchungen nennt in `spieler` alle Mitspieler, auch einen selbst; wer
+     * gebucht hat, steht nur in `bucher_name`. Ohne eigenen Namen laesst sich der
+     * eigene Eintrag nicht finden, dann bleibt nur der Bucher.
+     */
+    static func mitNamen(_ t: MeineBuchung, ich: MeinName?) -> [String] {
+        var spieler = (t.spieler ?? []).compactMap { Platzplan.nichtLeer($0) }
+        if t.binBucher == true { return spieler }
+        let bucher = Platzplan.nichtLeer(t.bucherName).map { [$0] } ?? []
+        guard let ich else { return bucher }
+        // Nur einmal entfernen: im Doppel kann noch jemand genauso heissen.
+        if let selbst = spieler.firstIndex(of: ich.ganz) { spieler.remove(at: selbst) }
+        return bucher + spieler
     }
 
     /// Initialen aus einem ganzen Namen: "Jonas Weber" -> "JW", "Cher" -> "C".

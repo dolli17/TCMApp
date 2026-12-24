@@ -21,25 +21,39 @@ final class HomeLogikTests: XCTestCase {
     }
 
     func testTerminkarte() throws {
-        XCTAssertEqual(HomeLogik.mitText(try buchung(players: ["Max", "Erika", "Jonas"])), "mit Erika, Jonas")
-        XCTAssertEqual(HomeLogik.mitText(try buchung(players: ["Max"], bucher: true)), "Du hast gebucht")
-        XCTAssertEqual(HomeLogik.mitText(try buchung(players: [], bucher: false)), "von Max")
+        XCTAssertEqual(HomeLogik.mitText(try buchung(players: ["Erika", "Jonas"], bucher: true), ich: nil), "mit Erika, Jonas")
+        XCTAssertEqual(HomeLogik.mitText(try buchung(players: [], bucher: true), ich: nil), "Du hast gebucht")
+        XCTAssertEqual(HomeLogik.mitText(try buchung(players: [], owner: nil, bucher: false), ich: nil), "Du spielst mit")
         let t = try buchung(players: nil)
         XCTAssertEqual(HomeLogik.zeitSpanne(t), "17:00 – 18:00")
-        XCTAssertEqual(HomeLogik.terminLabel(t, jetzt: jetzt), "Dein Termin: Heute · in 3 Stunden, 17:00 – 18:00, Platz 3 · von Max")
+        XCTAssertEqual(HomeLogik.terminLabel(t, ich: nil, jetzt: jetzt), "Dein Termin: Heute · in 3 Stunden, 17:00 – 18:00, Platz 3 · mit Max")
         // Kicker links, gelber Marker rechts
         XCTAssertEqual(HomeLogik.terminKicker(t, jetzt: jetzt).tag, "Heute")
         XCTAssertEqual(HomeLogik.terminKicker(t, jetzt: jetzt).wann, "in 3 Stunden")
-        XCTAssertEqual(HomeLogik.terminOrt(try buchung(players: ["Max", "Erika"])), "Platz 3 · mit Erika")
+        XCTAssertEqual(HomeLogik.terminOrt(try buchung(players: ["Erika"], bucher: true), ich: nil), "Platz 3 · mit Erika")
         XCTAssertNil(HomeLogik.weitereTermine(0))
         XCTAssertEqual(HomeLogik.weitereTermine(1), "und 1 weiterer Termin")
         XCTAssertEqual(HomeLogik.weitereTermine(3), "und 3 weitere Termine")
         XCTAssertEqual(HomeLogik.eigeneBuchungen([try buchung(players: nil, bucher: true), try buchung(players: nil)]), ["b1"])
     }
 
+    /// Wer mitspielt, sieht den Bucher und nicht sich selbst (TCM-140, wie termin.test.ts im Web).
+    func testMitWemManSpielt() throws {
+        let ich = MeinName(vorname: "Erika", nachname: "Muster")
+        // Selbst gebucht: alle anderen, auch wenn jemand genauso heisst wie man selbst.
+        XCTAssertEqual(HomeLogik.mitNamen(try buchung(players: ["Jonas", "", nil, "Max"], bucher: true), ich: ich), ["Jonas", "Max"])
+        // Eingetragen: der Bucher zuerst, man selbst fehlt.
+        let eingetragen = try buchung(players: ["Jonas", "Erika Muster"], bucher: false)
+        XCTAssertEqual(HomeLogik.mitNamen(eingetragen, ich: ich), ["Max", "Jonas"])
+        XCTAssertEqual(HomeLogik.mitText(eingetragen, ich: ich), "mit Max, Jonas")
+        // Heisst noch jemand genauso, bleibt dieser Name stehen.
+        XCTAssertEqual(HomeLogik.mitNamen(try buchung(players: ["Erika Muster", "Erika Muster"], bucher: false), ich: ich), ["Max", "Erika Muster"])
+        // Eigener Name unbekannt: lieber nur der Bucher als man selbst.
+        XCTAssertEqual(HomeLogik.mitNamen(eingetragen, ich: nil), ["Max"])
+    }
+
     func testNeueTerminkarte() throws {
-        let t = try buchung(players: ["Max", "Erika Mustermann", "Jonas"], bucher: true)
-        XCTAssertEqual(HomeLogik.mitNamen(t), ["Erika Mustermann", "Jonas"])
+        let t = try buchung(players: ["Erika Mustermann", "Jonas"], bucher: true)
         XCTAssertEqual(HomeLogik.terminArt(t), "Platz 3")
         XCTAssertEqual(HomeLogik.initialen(name: "Erika Mustermann"), "EM")
         XCTAssertEqual(HomeLogik.initialen(name: "Jonas"), "J")

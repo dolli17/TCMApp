@@ -3,6 +3,7 @@ package de.tcmuckensturm.app.widgets
 import de.tcmuckensturm.app.bildschirme.home.FreiDaten
 import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.daten.Buchungsregeln
+import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.SupabaseVerbindung
 import de.tcmuckensturm.app.daten.TagesBelegung
@@ -71,7 +72,7 @@ class WidgetLogikTest {
             """
             [{"belegung_id":"alt","beginn":"2026-09-28T08:00:00Z","ende":"2026-09-28T09:00:00Z","platz_name":"Platz 2"},
              {"belegung_id":"b2","beginn":"2026-09-29T08:00:00Z","ende":"2026-09-29T09:00:00Z","platz_name":"Platz 3",
-              "art_name":"Doppel","bucher_name":"Max","spieler":["Max","Erika"]},
+              "art_name":"Doppel","bucher_name":"Max","spieler":["Erika Muster","Jonas"]},
              {"belegung_id":"b1","beginn":"2026-09-28T16:00:00Z","ende":"2026-09-28T17:00:00Z","platz_name":"Platz 1",
               "art_name":"Einzel","bin_bucher":true,"spieler":[]}]
             """,
@@ -88,11 +89,11 @@ class WidgetLogikTest {
         )
         val frei = FreiDaten("2026-09-28", plaetze, belegung, einstellungen, 60)
 
-        val s = WidgetSchnappschuss.aus(termine = buchungen, frei = frei, events = null, jetzt = JETZT)
+        val s = WidgetSchnappschuss.aus(buchungen, ich = MeinName("Erika", "Muster"), frei = frei, events = null, jetzt = JETZT)
         // Vorbei faellt weg, der naechste zuerst
         assertEquals(listOf("b1", "b2"), s.termine?.map { it.id })
         assertEquals("Du hast gebucht", s.termine?.first()?.mit)
-        assertEquals("mit Erika", s.termine?.last()?.mit)
+        assertEquals("mit Max, Jonas", s.termine?.last()?.mit)
         assertEquals(480, s.plan?.oeffnung)
         assertEquals(1260, s.plan?.schluss)
         assertEquals(7, s.plan?.vorlaufTage)
@@ -115,7 +116,7 @@ class WidgetLogikTest {
             ),
             MitgliedEvent(id = "entwurf", stand = "entwurf", titel = "Geheim", beginn = "2026-10-01T17:00:00Z"),
         )
-        val v = WidgetSchnappschuss.aus(termine = null, frei = null, events = events, jetzt = JETZT).veranstaltungen
+        val v = WidgetSchnappschuss.aus(termine = null, ich = null, frei = null, events = events, jetzt = JETZT).veranstaltungen
         assertEquals(listOf("e1"), v?.map { it.id })
         assertEquals("Fr 19–23 Uhr · Clubhaus", v?.first()?.zeit)
         assertEquals("Angemeldet", v?.first()?.marke)

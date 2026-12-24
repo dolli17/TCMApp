@@ -109,7 +109,7 @@ enum SpieleLogik {
     /// "mit Erika, Jonas", "nur du" oder "du bist eingetragen · gebucht von Max"
     static func terminZeile(_ b: MeineBuchung) -> String {
         if b.binBucher == true {
-            let mit = (b.spieler ?? []).compactMap { $0 }.filter { !$0.isEmpty && $0 != b.bucherName }
+            let mit = HomeLogik.mitNamen(b, ich: nil)
             return mit.isEmpty ? "nur du" : "mit \(mit.joined(separator: ", "))"
         }
         return "du bist eingetragen · gebucht von \(b.bucherName ?? "")"
