@@ -11,6 +11,8 @@
 package de.tcmuckensturm.app.bildschirme.verein
 
 import de.tcmuckensturm.app.daten.ArbeitsdienstEintrag
+import de.tcmuckensturm.app.bildschirme.home.Abschnitt
+import de.tcmuckensturm.app.daten.ArbeitsdienstZeile
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Getraenk
 import de.tcmuckensturm.kern.EventTon
@@ -134,6 +136,13 @@ object VereinLogik {
 
     /** Das laufende Jahr in Berliner Zeit. */
     fun jahr(jetzt: Instant): Int = Zeit.berlinDay(jetzt).take(4).toIntOrNull() ?: 0
+
+    /** Ohne Mitgliedschaft: Gibt es in diesem Jahr Stunden oder ein Soll zu zeigen? Ein Ladefehler bleibt sichtbar. */
+    fun hatStand(stand: Abschnitt<ArbeitsdienstZeile?>, eintraege: Abschnitt<List<ArbeitsdienstEintrag>>): Boolean {
+        if (stand.fehler != null || eintraege.fehler != null) return true
+        val dienst = stand.wert
+        return !eintraege.wert.isNullOrEmpty() || (dienst?.soll ?: 0.0) > 0 || dienst?.abgerechnet == true
+    }
 
     fun geplanteStunden(termine: List<MitgliedEvent>, jahr: Int, jetzt: Instant): Double =
         termine.sumOf { e ->

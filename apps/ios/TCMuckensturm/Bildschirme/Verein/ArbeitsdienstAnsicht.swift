@@ -9,6 +9,9 @@
  * hierher.
  *
  * Jede Quelle laedt fuer sich: schlaegt eine fehl, steht dort der Fehler.
+ *
+ * Einsaetze sehen nur Mitglieder. Wer keines (mehr) ist, liest das hier; Stand
+ * und geleistete Stunden bleiben sichtbar, wenn es welche gibt (wie im Web).
  */
 
 import SwiftUI
@@ -33,13 +36,18 @@ struct ArbeitsdienstAnsicht: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 VereinKopf().padding(.bottom, 22)
+                let mitglied = sitzung.ich?.mitglied != false
+                if !mitglied {
+                    NurFuerMitglieder(text: NurMitglieder.arbeitsdienst).padding(.bottom, 26)
+                }
                 if let d = inhalt {
                     let geplant = ArbeitsdienstLogik.geplanteStunden(
                         d.einsaetze.wert ?? [], jahr: ArbeitsdienstLogik.jahr(jetzt), jetzt: jetzt
                     )
-                    stand(d.stand, geplant: geplant, erneut: erneut).padding(.bottom, 26)
-                    einsaetze(d.einsaetze, jetzt: jetzt, erneut: erneut)
-                    eintraege(d.eintraege, erneut: erneut).padding(.top, 26)
+                    let mitStand = mitglied || ArbeitsdienstLogik.hatStand(d.stand, eintraege: d.eintraege)
+                    if mitStand { stand(d.stand, geplant: geplant, erneut: erneut).padding(.bottom, 26) }
+                    if mitglied { einsaetze(d.einsaetze, jetzt: jetzt, erneut: erneut).padding(.bottom, 26) }
+                    if mitStand { eintraege(d.eintraege, erneut: erneut) }
                 } else {
                     ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 24)
                 }
@@ -205,6 +213,12 @@ enum ArbeitsdienstLogik {
     /// Das laufende Jahr in Berliner Zeit.
     static func jahr(_ jetzt: Date) -> Int {
         Int(Zeit.berlinDay(jetzt).prefix(4)) ?? 0
+    }
+
+    /// Ohne Mitgliedschaft: Gibt es in diesem Jahr Stunden oder ein Soll zu zeigen? Ein Ladefehler bleibt sichtbar.
+    static func hatStand(_ stand: Abschnitt<Arbeitsdienst?>, eintraege: Abschnitt<[ArbeitsdienstEintrag]>) -> Bool {
+        guard let dienst = stand.wert, let liste = eintraege.wert else { return true }
+        return !liste.isEmpty || (dienst?.soll ?? 0) > 0 || dienst?.abgerechnet == true
     }
 
     static func geplanteStunden(_ termine: [MitgliedEvent], jahr: Int, jetzt: Date) -> Double {

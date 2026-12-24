@@ -232,6 +232,20 @@ final class VereinLogikTests: XCTestCase {
         XCTAssertEqual(ArbeitsdienstLogik.geplanteStunden(liste, jahr: 2026, jetzt: vorher), 3)
     }
 
+    /// Ohne Mitgliedschaft steht der eigene Stand nur da, wenn es einen gibt.
+    func testStandOhneMitgliedschaft() throws {
+        let leer = Abschnitt<Arbeitsdienst?>.wert(Arbeitsdienst(jahr: 2026, soll: 0, ist: 0, fehlend: 0))
+        let soll = Abschnitt<Arbeitsdienst?>.wert(Arbeitsdienst(jahr: 2026, soll: 8, ist: 0, fehlend: 8))
+        let abgerechnet = Abschnitt<Arbeitsdienst?>.wert(Arbeitsdienst(jahr: 2026, soll: 0, ist: 0, fehlend: 0, abgerechnet: true))
+        let eintrag: [ArbeitsdienstEintrag] = try lies(#"[{"id":"a","tag":"2026-03-15","stunden":3}]"#)
+        XCTAssertFalse(ArbeitsdienstLogik.hatStand(leer, eintraege: .wert([])))
+        XCTAssertFalse(ArbeitsdienstLogik.hatStand(.wert(nil), eintraege: .wert([])))
+        XCTAssertTrue(ArbeitsdienstLogik.hatStand(soll, eintraege: .wert([])))
+        XCTAssertTrue(ArbeitsdienstLogik.hatStand(abgerechnet, eintraege: .wert([])))
+        XCTAssertTrue(ArbeitsdienstLogik.hatStand(leer, eintraege: .wert(eintrag)))
+        XCTAssertTrue(ArbeitsdienstLogik.hatStand(.fehler("Keine Verbindung."), eintraege: .wert([])))
+    }
+
     // MARK: - Korb und Erinnerung
 
     @MainActor

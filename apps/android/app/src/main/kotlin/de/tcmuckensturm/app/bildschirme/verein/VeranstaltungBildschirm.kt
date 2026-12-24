@@ -66,6 +66,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -110,6 +111,9 @@ import de.tcmuckensturm.app.bildschirme.GrauFlaeche
 import de.tcmuckensturm.app.bildschirme.GrossKnopf
 import de.tcmuckensturm.app.bildschirme.KreisArt
 import de.tcmuckensturm.app.bildschirme.NamensKreis
+import de.tcmuckensturm.app.bildschirme.NurFuerMitglieder
+import de.tcmuckensturm.app.bildschirme.NurFuerMitgliederAnsicht
+import de.tcmuckensturm.app.bildschirme.NurMitglieder
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
 import de.tcmuckensturm.app.bildschirme.Symbol
@@ -216,6 +220,7 @@ class VeranstaltungAktionen(
 fun VeranstaltungBildschirm(id: String, zurueck: () -> Unit) {
     val sitzung = LocalSitzung.current
     val modell = viewModel(key = "veranstaltung-$id") { VeranstaltungModell(Vereinsdaten(sitzung.client), id) }
+    val ich by sitzung.ich.collectAsState()
     VeranstaltungSeite(
         stand = modell.stand,
         jetzt = Instant.now(),
@@ -227,6 +232,8 @@ fun VeranstaltungBildschirm(id: String, zurueck: () -> Unit) {
             fertig = modell::fertig,
             meldeAb = modell::meldeAb,
         ),
+        mitglied = ich?.mitglied,
+        nurMitglieder = { NurFuerMitglieder(it) },
     )
 }
 
@@ -234,7 +241,14 @@ fun VeranstaltungBildschirm(id: String, zurueck: () -> Unit) {
 enum class AnmeldeArt { NEU, AENDERN }
 
 @Composable
-fun VeranstaltungSeite(stand: VeranstaltungStand, jetzt: Instant, aktionen: VeranstaltungAktionen) {
+fun VeranstaltungSeite(
+    stand: VeranstaltungStand,
+    jetzt: Instant,
+    aktionen: VeranstaltungAktionen,
+    /** false: kein Mitglied, etwa aus einem geteilten Link. Dann der Weg zum Antrag. */
+    mitglied: Boolean? = null,
+    nurMitglieder: @Composable (String) -> Unit = { NurFuerMitgliederAnsicht(it, null) {} },
+) {
     val f = TcmTheme.farben
     val context = LocalContext.current
     val e = stand.detail?.event
@@ -264,14 +278,16 @@ fun VeranstaltungSeite(stand: VeranstaltungStand, jetzt: Instant, aktionen: Vera
                     .padding(top = 8.dp, bottom = 28.dp),
             ) {
                 val d = stand.detail
-                stand.fehler?.let {
+                val fehler = stand.fehler.takeIf { mitglied != false }
+                fehler?.let {
                     FehlerKarte(it, stand.aktualisiert, aktionen.nachladen)
                     Spacer(Modifier.height(16.dp))
                 }
                 when {
+                    mitglied == false -> nurMitglieder(NurMitglieder.VERANSTALTUNGEN)
                     stand.laedt && d == null -> Ladekreis()
                     d != null -> Inhalt(d, jetzt, stand.meldung)
-                    stand.fehler == null -> GrauFlaeche {
+                    fehler == null -> GrauFlaeche {
                         Text("Diese Veranstaltung gibt es nicht (mehr).", style = Entwurf.body, color = f.ink2)
                     }
                 }
