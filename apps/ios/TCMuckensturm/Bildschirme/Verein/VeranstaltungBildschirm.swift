@@ -128,16 +128,6 @@ struct VeranstaltungBildschirm: View {
                 .ignoresSafeArea()
             }
         }
-        .confirmationDialog(
-            detail.map { VereinLogik.abmeldenFrage($0.event, now: jetzt) } ?? "",
-            isPresented: $abmeldeFrage,
-            titleVisibility: .visible
-        ) {
-            if let e = detail?.event {
-                Button(Veranstaltungen.eventAbmeldenKnopf(e, now: jetzt), role: .destructive) { abmelden(e.id) }
-            }
-            Button("Abbrechen", role: .cancel) {}
-        }
         .sensoryFeedback(trigger: meldung) { _, neu in
             guard let neu else { return nil }
             return neu.ok ? .success : .error
@@ -188,6 +178,13 @@ struct VeranstaltungBildschirm: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(laeuft)
+                        // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
+                        .confirmationDialog(
+                            VereinLogik.abmeldenFrage(e, now: jetzt), isPresented: $abmeldeFrage, titleVisibility: .visible
+                        ) {
+                            Button(Veranstaltungen.eventAbmeldenKnopf(e, now: jetzt), role: .destructive) { self.abmelden(e.id) }
+                            Button("Abbrechen", role: .cancel) {}
+                        }
                     }
                 }
             }

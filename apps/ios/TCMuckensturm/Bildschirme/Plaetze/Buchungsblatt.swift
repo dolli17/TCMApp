@@ -1125,6 +1125,12 @@ private struct VerwaltenInhalt: View {
                             .frame(maxWidth: .infinity, minHeight: 50)
                         }
                         .disabled(m.laeuft || m.erledigt != nil)
+                        // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
+                        .confirmationDialog(
+                            "\(v.stornoText(bestaetigen: false))?", isPresented: $stornoFragen, titleVisibility: .visible
+                        ) {
+                            Button(v.stornoText(bestaetigen: false), role: .destructive) { ausfuehren(v) }
+                        }
                         // Rot getoent wie im Entwurf: die Gefahr sieht man, bevor man liest.
                         .background(m.erledigt?.stil == .grau ? Farbe.chip : Farbe.red.opacity(0.1), in: Capsule())
                         .animation(Bewegung.feder, value: m.erledigt)
@@ -1172,11 +1178,6 @@ private struct VerwaltenInhalt: View {
             }
             .zurueckWischen()
         }
-        .confirmationDialog(
-            "\(v.stornoText(bestaetigen: false))?", isPresented: $stornoFragen, titleVisibility: .visible
-        ) {
-            Button(v.stornoText(bestaetigen: false), role: .destructive) { ausfuehren(v) }
-        }
         .alert(v.stornoText(bestaetigen: false), isPresented: $grundFragen) {
             TextField(v.grundNoetig ? "Grund" : "Grund (freiwillig)", text: $grund)
             Button(v.stornoText(bestaetigen: false), role: .destructive) {
@@ -1189,10 +1190,6 @@ private struct VerwaltenInhalt: View {
             Button("Abbrechen", role: .cancel) { grund = "" }
         } message: {
             Text(v.serientermin ? "Zum Beispiel „Ferien“." : "Der Grund steht in der Nachricht an die Betroffenen.")
-        }
-        .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfenFragen, titleVisibility: .visible) {
-            Button("Änderungen verwerfen", role: .destructive) { verwerfen() }
-            Button("Weiter bearbeiten", role: .cancel) {}
         }
     }
 
@@ -1224,6 +1221,10 @@ private struct VerwaltenInhalt: View {
                 Image(systemName: "xmark")
             }
             .accessibilityLabel(bearbeiten ? "Abbrechen" : "Schließen")
+            .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfenFragen, titleVisibility: .visible) {
+                Button("Änderungen verwerfen", role: .destructive) { verwerfen() }
+                Button("Weiter bearbeiten", role: .cancel) {}
+            }
         }
         if bearbeiten {
             ToolbarItem(placement: .confirmationAction) {
