@@ -388,6 +388,7 @@ private struct Schnellaktionen: View {
                 zuVerein(.getraenke)
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func kachel(_ text: String, symbol: String, vorrang: Bool, hinweis: String, aktion: @escaping () -> Void) -> some View {
@@ -403,9 +404,12 @@ private struct Schnellaktionen: View {
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Farbe.ink)
                     .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxHeight: .infinity, alignment: .topLeading)
                 Text(hinweis).font(.subheadline).foregroundStyle(Farbe.ink2).multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .padding(14)
             .background(vorrang ? Farbe.blueSoft : Farbe.surf, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
