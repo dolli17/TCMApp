@@ -264,8 +264,19 @@ class VerwaltungLogikTest {
         assertNull(VerwaltungLogik.terminKollisionen("Keine Berechtigung."))
     }
 
+    /** Der zweite Tipp verdraengte frueher ohne Rueckfrage und legte auch null Termine an. */
+    @Test
+    fun serieFragtVorDemVerdraengen() {
+        val frei = SerienTermin(beginn = "2026-12-24T17:30:00Z", ende = "2026-12-24T19:00:00Z")
+        assertEquals(VerwaltungLogik.SerienAktion.PRUEFEN, VerwaltungLogik.serienAktion(null))
+        assertEquals(VerwaltungLogik.SerienAktion.LEER, VerwaltungLogik.serienAktion(emptyList()))
+        assertEquals(VerwaltungLogik.SerienAktion.ANLEGEN, VerwaltungLogik.serienAktion(listOf(frei)))
+        assertEquals(VerwaltungLogik.SerienAktion.NACHFRAGEN, VerwaltungLogik.serienAktion(listOf(frei, frei.copy(belegungId = "1"))))
+    }
+
     @Test
     fun vorschauUndKnopf() {
+        assertEquals("Kein passender Termin. Ändere Zeitraum, Wochentag oder Uhrzeit.", VerwaltungLogik.vorschauText(0, 0))
         assertEquals(
             "5 Termine, nichts im Weg. Die Serie kann so angelegt werden.",
             VerwaltungLogik.vorschauText(termine = 5, kollisionen = 0),

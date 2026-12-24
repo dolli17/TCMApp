@@ -232,6 +232,15 @@ final class VerwaltungTests: XCTestCase {
     }
 
     func testVorschauUndKnopf() {
+        XCTAssertEqual(VerwaltungLogik.vorschauText(termine: 0, kollisionen: 0),
+                       "Kein passender Termin. Ändere Zeitraum, Wochentag oder Uhrzeit.")
+        XCTAssertEqual(VerwaltungLogik.serienAktion(nil), .pruefen)
+        XCTAssertEqual(VerwaltungLogik.serienAktion([]), .leer)
+        let frei = SerienTermin(beginn: "2026-12-24T17:30:00Z", ende: "2026-12-24T19:00:00Z")
+        XCTAssertEqual(VerwaltungLogik.serienAktion([frei]), .anlegen)
+        var belegt = frei
+        belegt.belegungId = "1"
+        XCTAssertEqual(VerwaltungLogik.serienAktion([frei, belegt]), .nachfragen)
         XCTAssertEqual(
             VerwaltungLogik.vorschauText(termine: 5, kollisionen: 0),
             "5 Termine, nichts im Weg. Die Serie kann so angelegt werden."
