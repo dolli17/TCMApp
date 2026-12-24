@@ -248,6 +248,11 @@ global auf Elemente.
   Fehlende Stunden und ein möglicher Ersatzbetrag kommen aus dem Jahresstand.
   Bei erfülltem Soll zeigt die Karte das Dankeschön-Motiv.
 
+- **23.12.2026 (Einstellungslisten)**
+  Beiträge & Preise, Getränke, Rechtstexte und Thekengeräte zeigen ihre
+  Liste wie „Allgemein“: Kopf in Kartengröße, Zeilen in derselben Karte,
+  kein zweiter Rahmen.
+
 - **22.12.2026 (Konto und Verwaltung)**
   Die Abrechnung ordnet Beträge dem jeweiligen Einzugstermin zu und
   unterscheidet vorgemerkte, laufende und wieder offene Beträge.
