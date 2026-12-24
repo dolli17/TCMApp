@@ -113,26 +113,37 @@ private struct VonBis: View {
 private struct KreisWahl<Wert: Hashable>: View {
     let optionen: [(wert: Wert, text: String, bedienName: String)]
     let gewaehlt: (Wert) -> Bool
+    var zweiReihen = false
     let tippen: (Wert) -> Void
 
     var body: some View {
-        FlussLayout(abstand: 8) {
-            ForEach(optionen, id: \.wert) { o in
-                let an = gewaehlt(o.wert)
-                Button { tippen(o.wert) } label: {
-                    Text(o.text)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(an ? Farbe.onBrand : Farbe.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(width: 40, height: 40)
-                        .background(an ? Farbe.blue : Farbe.surf, in: Circle())
-                        .overlay(Circle().strokeBorder(an ? Farbe.blue : Farbe.line2, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(o.bedienName)
-                .accessibilityAddTraits(an ? .isSelected : [])
+        if zweiReihen {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
+                kreise
             }
+        } else {
+            FlussLayout(abstand: 8) { kreise }
+        }
+    }
+
+    private var kreise: some View {
+        ForEach(optionen, id: \.wert) { o in
+            let an = gewaehlt(o.wert)
+            Button { tippen(o.wert) } label: {
+                Text(o.text)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(an ? Farbe.onBrand : Farbe.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(width: 40, height: 40)
+                    .background(an ? Farbe.blue : Farbe.surf, in: Circle())
+                    .overlay(Circle().strokeBorder(an ? Farbe.blue : Farbe.line2, lineWidth: 1))
+                    .frame(minWidth: zweiReihen ? 44 : 40, minHeight: zweiReihen ? 44 : 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(o.bedienName)
+            .accessibilityAddTraits(an ? .isSelected : [])
         }
     }
 }
@@ -207,7 +218,8 @@ private struct SperrenBlatt: View {
             }
             KreisWahl(
                 optionen: plaetze.map { ($0.id, VerwaltungLogik.platzChip($0.kurzname), "Plätze \(VerwaltungLogik.platzChip($0.kurzname))") },
-                gewaehlt: { gewaehlt.contains($0) }
+                gewaehlt: { gewaehlt.contains($0) },
+                zweiReihen: plaetze.count == 8
             ) { id in
                 kollisionen = nil
                 if gewaehlt.contains(id) { gewaehlt.removeAll { $0 == id } } else { gewaehlt.append(id) }
@@ -322,7 +334,8 @@ private struct SerieAnlegenBlatt: View {
             AbschnittTitel(titel: "Platz")
             KreisWahl(
                 optionen: stand.aktivePlaetze.map { ($0.id, VerwaltungLogik.platzChip($0.kurzname), $0.name ?? VerwaltungLogik.platzChip($0.kurzname)) },
-                gewaehlt: { $0 == form.courtId }
+                gewaehlt: { $0 == form.courtId },
+                zweiReihen: stand.aktivePlaetze.count == 8
             ) { setze(\.courtId, $0) }
             AbschnittTitel(titel: "Wann")
             KreisWahl(
