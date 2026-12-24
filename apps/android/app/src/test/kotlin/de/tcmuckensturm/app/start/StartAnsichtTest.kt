@@ -75,10 +75,10 @@ class StartAnsichtTest {
         test.anmeldungGelingt()
         zeige()
         anmelden()
-        compose.bis("Tabs") { tabDa("Home") }
+        compose.bis("Tabs") { tabDa("Start") }
         assertEquals(StartZiel.Tabs, test.sitzung.ziel.value)
-        tab("Home").assertIsSelected()
-        for (titel in listOf("Plätze", "Verein", "Konto", "Home")) {
+        tab("Start").assertIsSelected()
+        for (titel in listOf("Plätze", "Verein", "Konto", "Start")) {
             tab(titel).performClick()
             compose.bis("Tab $titel gewählt") {
                 compose.onAllNodes(hasText(titel) and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
@@ -128,7 +128,7 @@ class StartAnsichtTest {
         zeige()
         anmelden()
         compose.bis("Onboarding") { test.sitzung.ziel.value == StartZiel.Onboarding && !compose.zeigt("Willkommen zurück auf dem Platz.") }
-        assertTrue(!tabDa("Home"))
+        assertTrue(!tabDa("Start"))
         // Das Onboarding liest seinen Stand selbst.
         compose.bis("Onboarding fragt den Server") { test.server.gefragt.any { it != "ich" } }
     }

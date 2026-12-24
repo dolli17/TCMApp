@@ -1,5 +1,5 @@
 /**
- * Die Tabs nach der Anmeldung: Home, Plaetze, Verein, Konto
+ * Die Tabs nach der Anmeldung: Start, Plaetze, Verein, Konto
  *
  * Frueher standen hier die Platzhalter; die Bildschirme stehen jetzt in
  * Bildschirme/. Der fuenfte Tab, die Verwaltung, erscheint nur mit
@@ -19,25 +19,23 @@ struct HauptTabs: View {
     var body: some View {
         TabView(selection: $tab) {
             HomeBildschirm()
-                .tabItem { Label("Home", systemImage: "house") }
+                .tabItem { tabName("Start", symbol: "house") }
                 .tag(HauptTab.home)
             PlaetzeBildschirm()
-                .tabItem { Label("Plätze", systemImage: "tennis.racket") }
+                .tabItem { tabName("Plätze", symbol: "tennis.racket") }
                 .tag(HauptTab.plaetze)
             VereinBildschirm()
-                .tabItem { Label("Verein", systemImage: "person.3") }
+                .tabItem { tabName("Verein", symbol: "person.3") }
                 .tag(HauptTab.verein)
             KontoBildschirm()
-                .tabItem { Label("Konto", systemImage: "person.crop.circle") }
+                .tabItem { tabName("Konto", symbol: "person.crop.circle") }
                 .tag(HauptTab.konto)
             if verwaltung.sichtbar {
                 VerwaltungBildschirm()
-                    .tabItem { Label("Verwaltung", systemImage: "wrench.and.screwdriver") }
+                    .tabItem { tabName("Verwaltung", symbol: "wrench.and.screwdriver") }
                     .tag(HauptTab.verwaltung)
             }
         }
-        // Umriss-Symbole wie im Entwurf; die Tab-Leiste fuellt sie sonst.
-        .environment(\.symbolVariants, .none)
         .environment(verwaltung)
         .task { await verwaltung.pruefen(sitzung.client) }
         .tint(Farbe.blue)
@@ -65,5 +63,14 @@ struct HauptTabs: View {
             }
         }
         #endif
+    }
+
+    /// Umriss-Symbole (ios-stil.md). Die Tab-Leiste fuellt sie sonst, deshalb steht die Variante direkt am Symbol.
+    private func tabName(_ text: String, symbol: String) -> some View {
+        Label {
+            Text(text)
+        } icon: {
+            Image(systemName: symbol).environment(\.symbolVariants, .none)
+        }
     }
 }
