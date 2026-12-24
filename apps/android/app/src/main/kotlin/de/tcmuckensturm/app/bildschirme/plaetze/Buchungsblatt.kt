@@ -12,6 +12,7 @@
 package de.tcmuckensturm.app.bildschirme.plaetze
 
 import de.tcmuckensturm.app.bildschirme.randlos
+import de.tcmuckensturm.app.bildschirme.ruhig
 import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
@@ -128,6 +129,7 @@ import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -316,10 +318,12 @@ private fun Mitspieler(
                 SpielerKreis(KreisArt.DU, name = "bucht")
                 for (id in mitglieder) {
                     val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
-                    SpielerKreis(
-                        KreisArt.ANDERE, Initialen.von(mg.vorname, mg.nachname), mg.vorname ?: mg.name,
-                        label = "${mg.name} entfernen",
-                    ) { aendern(mitglieder - id, gaeste) }
+                    key(id) {
+                        SpielerKreis(
+                            KreisArt.ANDERE, Initialen.von(mg.vorname, mg.nachname), mg.vorname ?: mg.name,
+                            label = "${mg.name} entfernen",
+                        ) { aendern(mitglieder - id, gaeste) }
+                    }
                 }
                 gaeste.forEachIndexed { i, _ ->
                     SpielerKreis(KreisArt.ANDERE, "G", "Gast", label = "Gast ${i + 1} entfernen") {
@@ -666,8 +670,22 @@ private fun SpielerKreis(art: KreisArt, text: String = "", name: String, label: 
             Box {
                 NamensKreis(text, art, groesse = 46.dp)
                 if (aktion != null && art == KreisArt.ANDERE) {
+                    // Der Haken bestaetigt kurz die Wahl, danach zeigt das X, dass ein Tipp entfernt.
+                    val still = ruhig()
+                    var hakenVorbei by remember { mutableStateOf(still) }
+                    LaunchedEffect(Unit) {
+                        delay(1_000)
+                        hakenVorbei = true
+                    }
                     Box(Modifier.align(Alignment.BottomEnd).background(f.surf, CircleShape)) {
-                        ZeichnenderHaken(f.greenInk, 18.dp, dauer = 220, verzug = 0)
+                        if (hakenVorbei) {
+                            Icon(
+                                Icons.Filled.Close, contentDescription = null, tint = f.ink2,
+                                modifier = Modifier.padding(1.dp).size(16.dp).background(f.chip, CircleShape).padding(2.dp),
+                            )
+                        } else {
+                            ZeichnenderHaken(f.greenInk, 18.dp, dauer = 220, verzug = 0)
+                        }
                     }
                 }
             }
