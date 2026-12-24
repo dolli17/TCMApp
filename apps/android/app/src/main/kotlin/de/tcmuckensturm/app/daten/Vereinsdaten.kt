@@ -158,7 +158,7 @@ class Vereinsdaten(private val client: SupabaseClient) {
         val r = schreiben {
             val stand = rpc.wert<String>("veranstaltung_anmelden", anmeldung(id, begleitpersonen, bemerkung))
             warteliste = stand == "wartend"
-            if (warteliste) "Ausgebucht – du stehst auf der Warteliste." else "Du bist angemeldet."
+            if (warteliste) "Du stehst auf der Warteliste." else "Du bist angemeldet."
         }
         return r.copy(warteliste = warteliste)
     }
