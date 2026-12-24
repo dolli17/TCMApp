@@ -140,20 +140,27 @@ private struct StaffelBlatt: View {
     }
 
     var body: some View {
+        ScrollViewReader { leser in
+            formular.onChange(of: zeilen.count) { alt, neu in
+                if neu > alt { leser.scrollTo("staffelende", anchor: .top) }
+            }
+        }
+    }
+
+    private var formular: some View {
         let staffel = MitgliederLogik.staffel(zeilen)
         let pruefung = Verwaltung.staffelFehler(staffel)
-        VerwaltungsBlatt(
+        return VerwaltungsBlatt(
             kicker: art.name ?? "", titel: "Anteil im Eintrittsjahr", knopf: "Speichern",
             gesperrt: pruefung != nil || staffel == anfang, geaendert: staffel != anfang, laeuft: laeuft, fehler: fehler,
             aktion: speichern
         ) {
-            BlattSatz(text: MitgliederLogik.staffelSatz)
             ForEach($zeilen) { $z in
                 StaffelZeileAnsicht(zeile: $z) { zeilen.removeAll { $0.id == z.id } }
             }
-            if zeilen.count < 12 {
+            if let neu = MitgliederLogik.neueZeile(zeilen) {
                 Button {
-                    zeilen.append(MitgliederLogik.neueZeile(zeilen))
+                    zeilen.append(neu)
                 } label: {
                     Label("Zeile hinzufügen", systemImage: "plus")
                         .font(.system(size: 15, weight: .semibold))
@@ -163,15 +170,20 @@ private struct StaffelBlatt: View {
                         .background(Farbe.blueSoft, in: Capsule())
                 }
                 .buttonStyle(.plain)
+            } else if pruefung == nil {
+                BlattSatz(text: "Alle Monate sind vergeben. Kürze zuerst einen Zeitraum, um eine Zeile hinzuzufügen.")
             }
             // Bei einem Fehler nur der Fehler: Eine Vorschau des alten Stands
             // laese sich wie das Ergebnis der Eingabe.
-            if let pruefung {
-                Text(pruefung).font(.footnote).foregroundStyle(Farbe.redInk)
-            } else {
-                BlattSatz(text: Verwaltung.staffelText(staffel))
-                    .padding(.top, 4)
+            VStack(alignment: .leading, spacing: 14) {
+                BlattSatz(text: MitgliederLogik.staffelSatz)
+                if let pruefung {
+                    Text(pruefung).font(.footnote).foregroundStyle(Farbe.redInk)
+                } else {
+                    BlattSatz(text: Verwaltung.staffelText(staffel))
+                }
             }
+            .id("staffelende")
         }
     }
 

@@ -313,22 +313,26 @@ final class MitgliederLogikTests: XCTestCase {
         )
     }
 
-    func testStaffelEingabe() {
+    func testStaffelEingabe() throws {
         let e = MitgliederLogik.eingabe([Verwaltung.StaffelZeile(monatVon: 7, monatBis: 9, anteilProzent: 50)])
         XCTAssertEqual(e.map(\.anteil), ["50"])
         var zeilen = e
-        zeilen.append(MitgliederLogik.neueZeile(zeilen))
-        XCTAssertEqual(zeilen[1].monatVon, 10)
-        XCTAssertEqual(zeilen[1].monatBis, 12)
+        zeilen.append(try XCTUnwrap(MitgliederLogik.neueZeile(zeilen)))
+        XCTAssertEqual(zeilen[1].monatVon, 1)
+        XCTAssertEqual(zeilen[1].monatBis, 6)
+        let rest = try XCTUnwrap(MitgliederLogik.neueZeile(zeilen))
+        XCTAssertEqual(rest.monatVon, 10)
+        XCTAssertEqual(rest.monatBis, 12)
+        XCTAssertNil(MitgliederLogik.neueZeile(zeilen + [rest]))
         XCTAssertNil(Verwaltung.staffelFehler(MitgliederLogik.staffel(zeilen)))
         zeilen[1].anteil = "12,5"
         XCTAssertEqual(Verwaltung.staffelFehler(MitgliederLogik.staffel(zeilen)), "Der Anteil ist eine ganze Zahl zwischen 0 und 100.")
         zeilen[1].anteil = ""
         XCTAssertEqual(Verwaltung.staffelFehler(MitgliederLogik.staffel(zeilen)), "Der Anteil ist eine ganze Zahl zwischen 0 und 100.")
         zeilen[1].anteil = "25"
-        zeilen[1].monatVon = 9
+        zeilen[1].monatBis = 9
         XCTAssertEqual(Verwaltung.staffelFehler(MitgliederLogik.staffel(zeilen)), "Jeder Monat darf nur einmal vorkommen.")
-        XCTAssertEqual(MitgliederLogik.neueZeile([]).monatVon, 7)
+        XCTAssertEqual(try XCTUnwrap(MitgliederLogik.neueZeile([])).monatVon, 7)
     }
 
     func testRechtstexte() {
