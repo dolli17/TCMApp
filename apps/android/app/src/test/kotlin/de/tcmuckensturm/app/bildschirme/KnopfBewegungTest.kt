@@ -1,0 +1,357 @@
+package de.tcmuckensturm.app.bildschirme
+
+import android.content.Context
+import android.provider.Settings
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.theme.TcmTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Der Knopf taucht ein, die Flaeche fuer Tipps bleibt stehen (docs/design/bewegung.md, Abschnitt 2 und 5). */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h800dp-xxhdpi")
+class KnopfBewegungTest {
+    @get:Rule val compose = createComposeRule()
+
+    private val impulse = mutableListOf<HapticFeedbackType>()
+    private var tipps = 0
+
+    private fun zeige(inhalt: @Composable () -> Unit) {
+        val fuehler = object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { impulse += hapticFeedbackType }
+        }
+        compose.setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides fuehler) { TcmTheme(dunkel = false) { Column { inhalt() } } }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+    }
+
+    /** Wo die Beschriftung gerade gezeichnet wird: Sie macht jede Bewegung des Knopfs mit. */
+    private fun text(name: String = "Speichern"): Rect = compose.onNodeWithText(name, useUnmergedTree = true).fetchSemanticsNode()
+        .layoutInfo.coordinates.let { it.findRootCoordinates().localBoundingBoxOf(it, clipBounds = false) }
+
+    private fun knopf(marke: String = KNOPF) = compose.onNodeWithTag(marke)
+
+    private fun warte(millis: Long) = compose.mainClock.advanceTimeBy(millis)
+
+    /** Wie tief der Knopf in jedem der naechsten Bilder steht, in dp. */
+    private fun tiefen(anzahl: Int, ruhe: Rect, name: String = "Speichern") = List(anzahl) {
+        compose.mainClock.advanceTimeByFrame()
+        (text(name).center.y - ruhe.center.y) / DICHTE
+    }
+
+    /** Ganz unten: `tief` dp tiefer und insgesamt 4 dp schmaler, egal wie breit der Knopf ist. */
+    private fun assertEingetaucht(ruhe: Rect, tief: Float = 2f, name: String = "Speichern", marke: String = KNOPF) {
+        val breite = knopf(marke).fetchSemanticsNode().size.width
+        assertEquals(tief, (text(name).center.y - ruhe.center.y) / DICHTE, 0.05f)
+        assertEquals("schmaler in dp", 4f, (1f - text(name).width / ruhe.width) * breite / DICHTE, 0.1f)
+    }
+
+    private fun druecken(marke: String = KNOPF) = knopf(marke).performTouchInput { down(center) }
+
+    @Test
+    fun drueckenTauchtEinUndLoslassenFedertZurueck() {
+        zeige { Hauptknopf("Speichern", Modifier.testTag(KNOPF)) { tipps++ } }
+        val ruhe = text()
+        val flaeche = knopf().fetchSemanticsNode().touchBoundsInRoot
+
+        druecken()
+        warte(EINTAUCHEN_MIT_ANLAUF)
+        assertEingetaucht(ruhe)
+        assertEquals("die Flaeche fuer Tipps bleibt", flaeche, knopf().fetchSemanticsNode().touchBoundsInRoot)
+        warte(1_000)
+        assertEingetaucht(ruhe)
+        assertEquals("erst beim Loslassen", 0, tipps)
+
+        knopf().performTouchInput { up() }
+        val zurueck = tiefen(30, ruhe)
+        assertEquals("rund 9 % ueber die Ruhelage hinaus", -0.18f, zurueck.min(), 0.03f)
+        assertTrue("nach 420 ms in Ruhe: $zurueck", zurueck.drop(28).all { it == 0f })
+        assertEquals(ruhe, text())
+        assertEquals(1, tipps)
+        assertEquals(listOf(HapticFeedbackType.ContextClick), impulse)
+    }
+
+    @Test
+    fun schmaleUndKleineKnoepfe() {
+        zeige {
+            Hauptknopf("Ok", Modifier.width(90.dp).testTag("schmal")) {}
+            Zweitknopf("Mitspielen", Modifier.testTag("klein"), klein = true) {}
+        }
+        for ((marke, name, tief) in listOf(Triple("schmal", "Ok", 2f), Triple("klein", "Mitspielen", 1f))) {
+            val ruhe = text(name)
+            druecken(marke)
+            warte(EINTAUCHEN_MIT_ANLAUF)
+            assertEingetaucht(ruhe, tief, name, marke)
+            knopf(marke).performTouchInput { up() }
+            warte(1_000)
+        }
+    }
+
+    /** Im Scrollbereich meldet Compose einen kurzen Tipp erst beim Loslassen. Er soll trotzdem ganz eintauchen. */
+    @Test
+    fun kurzerTippTauchtGanzEin() {
+        imScrollbereich()
+        val ruhe = text()
+        knopf().performTouchInput { down(center); advanceEventTime(20); up() }
+        val weg = tiefen(40, ruhe)
+        assertEquals(2f, weg.max(), 0.05f)
+        assertEquals(0f, weg.last())
+        assertEquals(1, tipps)
+        assertEquals(1, impulse.size)
+    }
+
+    @Test
+    fun wischenUeberDenKnopfLoestNichtsAus() {
+        imScrollbereich()
+        val oben = knopf().fetchSemanticsNode().positionInRoot.y
+        val abstand = text().center.y - oben
+        val lagen = mutableListOf<Float>()
+        knopf().performTouchInput { down(center) }
+        repeat(12) {
+            knopf().performTouchInput { moveBy(Offset(0f, -30f)) }
+            warte(16)
+            lagen += text().center.y - knopf().fetchSemanticsNode().positionInRoot.y
+        }
+        knopf().performTouchInput { up() }
+        repeat(20) {
+            warte(16)
+            lagen += text().center.y - knopf().fetchSemanticsNode().positionInRoot.y
+        }
+        assertTrue("es wurde gescrollt", knopf().fetchSemanticsNode().positionInRoot.y < oben - 100)
+        assertTrue("Knopf bleibt in Ruhe: $lagen", lagen.all { kotlin.math.abs(it - abstand) < 0.5f })
+        assertEquals(0, tipps)
+        assertEquals(emptyList<HapticFeedbackType>(), impulse)
+    }
+
+    @Test
+    fun wegziehenBrichtAbUndFedertSofortZurueck() {
+        zeige { Hauptknopf("Speichern", Modifier.testTag(KNOPF)) { tipps++ } }
+        val ruhe = text()
+        druecken()
+        warte(48)
+        val unterwegs = (text().center.y - ruhe.center.y) / DICHTE
+        assertTrue("noch auf dem Weg: $unterwegs", unterwegs > 0.2f && unterwegs < 1.95f)
+        knopf().performTouchInput { moveTo(Offset(centerX, bottom + 300f)) }
+        val weg = tiefen(40, ruhe)
+        assertTrue("nicht erst noch ganz hinunter: $weg", weg.max() < 1.95f)
+        knopf().performTouchInput { up() }
+        warte(100)
+        assertEquals(ruhe, text())
+        assertEquals(0, tipps)
+    }
+
+    /** Eingetaucht ist das Bild am Rand 2 dp schmaler. Der Tipp dort zaehlt trotzdem. */
+    @Test
+    fun tippAmRandZaehlt() {
+        zeige { Hauptknopf("Speichern", Modifier.testTag(KNOPF)) { tipps++ } }
+        for (ort in listOf<(androidx.compose.ui.test.TouchInjectionScope) -> Offset>({ it.centerLeft }, { it.centerRight - Offset(1f, 0f) }, { it.topCenter })) {
+            knopf().performTouchInput { down(ort(this)) }
+            warte(300)
+            knopf().performTouchInput { up() }
+            warte(1_000)
+        }
+        assertEquals(3, tipps)
+    }
+
+    @Test
+    fun erneutesDrueckenImRueckfedernTauchtWiederEin() {
+        zeige { Hauptknopf("Speichern", Modifier.testTag(KNOPF)) { tipps++ } }
+        val ruhe = text()
+        druecken()
+        warte(200)
+        knopf().performTouchInput { up() }
+        warte(64)
+        druecken()
+        warte(EINTAUCHEN_MIT_ANLAUF)
+        assertEingetaucht(ruhe)
+        knopf().performTouchInput { up() }
+        warte(1_000)
+        assertEquals(ruhe, text())
+        assertEquals(2, tipps)
+    }
+
+    @Test
+    fun gesperrtBewegtSichNicht() {
+        var hilfe = 0
+        zeige {
+            Hauptknopf("Speichern", Modifier.testTag("aus"), gesperrt = true) { tipps++ }
+            Hauptknopf("Weiter", Modifier.testTag("hilfe"), gesperrt = true, beiGesperrt = { hilfe++ }) { tipps++ }
+            GrossKnopf("Buchen", Modifier.testTag("gross"), gesperrt = true, beiGesperrt = { hilfe++ }) { tipps++ }
+        }
+        for ((marke, name) in listOf("aus" to "Speichern", "hilfe" to "Weiter", "gross" to "Buchen")) {
+            val ruhe = text(name)
+            druecken(marke)
+            assertEquals(marke, setOf(0f), tiefen(10, ruhe, name).toSet())
+            knopf(marke).performTouchInput { up() }
+            assertEquals(marke, setOf(0f), tiefen(10, ruhe, name).toSet())
+        }
+        assertEquals("der Hinweis am gesperrten Knopf bleibt", 2, hilfe)
+        assertEquals(0, tipps)
+        assertEquals(emptyList<HapticFeedbackType>(), impulse)
+    }
+
+    @Test
+    fun ladenLaesstDenKnopfZurueckUndHaeltIhnStill() {
+        var laeuft by mutableStateOf(false)
+        zeige { GrossKnopf("Speichern", Modifier.testTag(KNOPF), laeuft = laeuft) { tipps++; laeuft = true } }
+        val ruhe = text().center.y
+        fun tiefe() = (text().center.y - ruhe) / DICHTE
+
+        // Gesperrt wird mitten im Druck, etwa weil ein Nachladen beginnt.
+        druecken()
+        warte(200)
+        assertEquals(2f, tiefe(), 0.05f)
+        compose.runOnUiThread { laeuft = true }
+        compose.waitForIdle()
+        warte(1_000)
+        assertEquals(0f, tiefe(), 0.01f)
+        knopf().performTouchInput { up() }
+        druecken()
+        warte(200)
+        assertEquals("laedt schon", 0f, tiefe(), 0.01f)
+        knopf().performTouchInput { up() }
+        assertEquals(0, tipps)
+
+        // Nach dem Laden geht es wieder; ein Doppeltipp loest genau einmal aus.
+        compose.runOnUiThread { laeuft = false }
+        compose.waitForIdle()
+        warte(200)
+        repeat(2) {
+            knopf().performTouchInput { down(center); up() }
+            warte(100)
+        }
+        warte(1_000)
+        assertEquals(0f, tiefe(), 0.01f)
+        assertEquals(1, tipps)
+    }
+
+    /** Compose meldet den Druck im Scrollbereich verspaetet, und zwar auch noch, wenn der Knopf inzwischen gesperrt ist. */
+    @Test
+    fun sperreVorDemVerspaetetenDruckLaesstIhnNichtUntenStehen() {
+        var laeuft by mutableStateOf(false)
+        imScrollbereich { GrossKnopf("Speichern", Modifier.testTag(KNOPF), laeuft = laeuft) { tipps++ } }
+        druecken()
+        warte(32)
+        compose.runOnUiThread { laeuft = true }
+        compose.waitForIdle()
+        warte(32)
+        val ruhe = text()
+        assertEquals(setOf(0f), tiefen(20, ruhe).toSet())
+        knopf().performTouchInput { up() }
+        assertEquals(setOf(0f), tiefen(20, ruhe).toSet())
+        assertEquals(0, tipps)
+        assertEquals(emptyList<HapticFeedbackType>(), impulse)
+    }
+
+    @Test
+    fun nachbarnBewegenSichNicht() {
+        zeige {
+            Row {
+                Hauptknopf("Speichern", Modifier.weight(1f).testTag(KNOPF)) {}
+                Zweitknopf("Zurück", Modifier.weight(1f)) {}
+            }
+        }
+        val ruhe = text()
+        val daneben = text("Zurück")
+        druecken()
+        warte(EINTAUCHEN_MIT_ANLAUF)
+        assertEingetaucht(ruhe)
+        assertEquals(daneben, text("Zurück"))
+    }
+
+    /** "Animationen entfernen": nichts bewegt sich, nur der Schatten blendet ein. Tipp und Haptik bleiben. */
+    @Test
+    fun ohneAnimationenBlendetNurDerSchatten() {
+        Settings.Global.putFloat(
+            ApplicationProvider.getApplicationContext<Context>().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f,
+        )
+        zeige { Hauptknopf("Speichern", Modifier.testTag(KNOPF)) { tipps++ } }
+        val ruhe = text()
+        val hell = helligkeitOben()
+        druecken()
+        assertEquals(setOf(0f), tiefen(12, ruhe).toSet())
+        assertTrue("Schatten nach innen", helligkeitOben() < hell * 0.95f)
+        knopf().performTouchInput { up() }
+        assertEquals(setOf(0f), tiefen(12, ruhe).toSet())
+        assertEquals(1, tipps)
+        assertEquals(1, impulse.size)
+    }
+
+    /** Haupt- und Zweitknoepfe geben einen Impuls, Text- und Symbolknoepfe nicht. */
+    @Test
+    fun haptikNurBeiHauptUndZweitknoepfen() {
+        zeige {
+            Hauptknopf("Speichern", Modifier.testTag("haupt")) {}
+            Hauptknopf("Verdrängen", Modifier.testTag("rot"), rot = true) {}
+            Zweitknopf("Mitspielen", Modifier.testTag("zweit")) {}
+            GrossKnopf("Weiter", Modifier.testTag("gross")) {}
+            LeiserKnopf("Doch nicht", Modifier.testTag("leise")) {}
+            GrossKnopf("Später", Modifier.testTag("text"), stil = GrossStil.TEXT) {}
+        }
+        val mitImpuls = listOf("haupt", "rot", "zweit", "gross", "leise", "text").filter { marke ->
+            impulse.clear()
+            knopf(marke).performTouchInput { down(center); up() }
+            warte(1_000)
+            impulse.size == 1
+        }
+        assertEquals(listOf("haupt", "rot", "zweit", "gross"), mitImpuls)
+    }
+
+    /** Helligkeit knapp unter der Oberkante, neben dem Text. */
+    private fun helligkeitOben(): Float = knopf().captureToImage().toPixelMap().let { it[it.width / 4, (3 * DICHTE).toInt()].luminance() }
+
+    private fun imScrollbereich(
+        inhalt: @Composable () -> Unit = { Hauptknopf("Speichern", Modifier.testTag(KNOPF)) { tipps++ } },
+    ) = zeige {
+        Column(Modifier.height(300.dp).verticalScroll(rememberScrollState())) {
+            Spacer(Modifier.height(200.dp))
+            inhalt()
+            Spacer(Modifier.height(900.dp))
+        }
+    }
+
+    private companion object {
+        const val KNOPF = "knopf"
+        const val DICHTE = 3f
+
+        /** 80 ms und die Bilder, bis der Druck angekommen ist. */
+        const val EINTAUCHEN_MIT_ANLAUF = 128L
+    }
+}

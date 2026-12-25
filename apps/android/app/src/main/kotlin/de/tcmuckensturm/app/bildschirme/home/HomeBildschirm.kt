@@ -99,6 +99,7 @@ import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
 import de.tcmuckensturm.app.bildschirme.grosseSchrift
+import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
 import de.tcmuckensturm.app.bildschirme.plaetze.LocalZuPlaetze
@@ -694,9 +695,7 @@ private fun SpielZeile(o: OffenesSpiel, eigenes: Boolean, jetzt: Instant, mitspi
             Box(
                 Modifier
                     .heightIn(min = 44.dp)
-                    .clip(Kapsel)
-                    .background(f.blueSoft)
-                    .clickable(role = Role.Button, onClick = mitspielen)
+                    .knopf(Kapsel, f.blueSoft, klein = true, aktion = mitspielen)
                     .clearAndSetSemantics { contentDescription = "Mitspielen: ${o.artName ?: ""}, $wann" }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,

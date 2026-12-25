@@ -24,7 +24,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,7 +47,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -76,6 +74,7 @@ import de.tcmuckensturm.app.bildschirme.NamensKreis
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
+import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.OffenesSpiel
@@ -427,9 +426,7 @@ private fun MitspielenKnopf(laeuft: Boolean, beschreibung: String, aktion: () ->
     Box(
         Modifier
             .heightIn(min = 42.dp)
-            .clip(CircleShape)
-            .background(if (laeuft) f.blue.copy(alpha = 0.5f) else f.blue)
-            .clickable(enabled = !laeuft, role = Role.Button, onClick = aktion)
+            .knopf(CircleShape, if (laeuft) f.blue.copy(alpha = 0.5f) else f.blue, klein = true, gesperrt = laeuft, aktion = aktion)
             .clearAndSetSemantics { contentDescription = beschreibung }
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,

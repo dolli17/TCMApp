@@ -106,6 +106,7 @@ import de.tcmuckensturm.app.bildschirme.ZeilenEnde
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
+import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
 import de.tcmuckensturm.app.bildschirme.tippbar
 import de.tcmuckensturm.app.bildschirme.verein.Ladekreis
@@ -645,9 +646,8 @@ private fun KartenKnopf(titel: String, voll: Boolean, aktion: () -> Unit) {
         modifier = Modifier
             .padding(top = if (voll) 16.dp else 18.dp)
             .heightIn(min = 40.dp)
-            .clip(CircleShape)
-            .then(if (voll) Modifier.background(f.onBrand) else Modifier.border(1.5.dp, f.onBrand.copy(alpha = 0.85f), CircleShape))
-            .clickable(role = Role.Button, onClick = aktion)
+            .knopf(CircleShape, if (voll) f.onBrand else Color.Transparent, klein = true, aktion = aktion)
+            .then(if (voll) Modifier else Modifier.border(1.5.dp, f.onBrand.copy(alpha = 0.85f), CircleShape))
             .padding(horizontal = 18.dp, vertical = 10.dp),
     )
 }

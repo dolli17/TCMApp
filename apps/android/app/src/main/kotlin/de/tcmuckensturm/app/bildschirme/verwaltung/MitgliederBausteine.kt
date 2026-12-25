@@ -65,6 +65,7 @@ import de.tcmuckensturm.app.bildschirme.PillenTon
 import de.tcmuckensturm.app.bildschirme.SeitenKopf
 import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
 import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
+import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.bildschirme.verein.Ladekreis
 import de.tcmuckensturm.app.theme.TcmTheme
@@ -193,9 +194,7 @@ fun KartenKnopf(
     Box(
         Modifier
             .heightIn(min = 40.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(if (art == KnopfArt.ROT) f.red.copy(alpha = 0.1f) else f.blueSoft)
-            .clickable(enabled = !gesperrt, role = Role.Button, onClick = aktion)
+            .knopf(RoundedCornerShape(20.dp), if (art == KnopfArt.ROT) f.red.copy(alpha = 0.1f) else f.blueSoft, klein = true, gesperrt = gesperrt, aktion = aktion)
             .semantics { if (bedienName != null) contentDescription = bedienName }
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,

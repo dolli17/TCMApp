@@ -167,15 +167,16 @@ fun RunderKnopf(
     farbe: Color = TcmTheme.farben.ink,
     aktion: () -> Unit,
 ) {
+    val druck = rememberKnopfdruck(haptik = false)
     Box(
         Modifier
             .size(maxOf(groesse, 48.dp))
-            .clickable(role = Role.Button, onClickLabel = null, onClick = aktion)
+            .druckbar(druck, aktion = aktion)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(groesse).background(TcmTheme.farben.chip, CircleShape),
+            Modifier.size(groesse).eintauchen(druck, CircleShape, TcmTheme.farben.chip, klein = true),
             contentAlignment = Alignment.Center,
         ) {
             Icon(symbol, contentDescription = null, tint = farbe, modifier = Modifier.size(groesse * 0.5f))
@@ -611,18 +612,16 @@ fun GrossKnopf(
         GrossStil.ROT -> f.red
     }
     val grau = gesperrt && !laeuft
+    val druck = rememberKnopfdruck(ruht = gesperrt || laeuft || erledigt != null, haptik = stil != GrossStil.TEXT)
     Box(
         modifier
             .fillMaxWidth()
             .heightIn(min = 54.dp)
+            .druckbar(druck, gesperrt = laeuft || erledigt != null || (gesperrt && beiGesperrt == null)) {
+                if (gesperrt) beiGesperrt?.invoke() else aktion()
+            }
             .nachgeben(erledigt)
-            .clip(Kapsel)
-            .background(erledigt?.hinten() ?: if (grau) f.chip else hinten)
-            .clickable(
-                enabled = !laeuft && erledigt == null && (!gesperrt || beiGesperrt != null),
-                role = Role.Button,
-                onClick = { if (gesperrt) beiGesperrt?.invoke() else aktion() },
-            )
+            .eintauchen(druck, Kapsel, erledigt?.hinten() ?: if (grau) f.chip else hinten)
             .then(if (gesperrt) Modifier.semantics { disabled() } else Modifier)
             .then(if (beschreibung != null) Modifier.semantics { contentDescription = beschreibung } else Modifier)
             .padding(horizontal = 16.dp),
@@ -708,9 +707,7 @@ fun LeerKarte(symbol: ImageVector, titel: String, text: String? = null, knopf: S
                     Modifier
                         .padding(top = 6.dp)
                         .heightIn(min = 40.dp)
-                        .clip(Kapsel)
-                        .background(f.blueSoft)
-                        .clickable(role = Role.Button, onClick = aktion)
+                        .knopf(Kapsel, f.blueSoft, klein = true, aktion = aktion)
                         .padding(horizontal = 18.dp),
                     contentAlignment = Alignment.Center,
                 ) { Text(knopf, style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = f.blueInk) }

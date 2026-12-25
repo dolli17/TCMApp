@@ -84,6 +84,7 @@ import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.WahlKapseln
 import de.tcmuckensturm.app.bildschirme.ZeitFeld
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
+import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.daten.Serie
@@ -654,9 +655,7 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, zu: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 50.dp)
-                .clip(CircleShape)
-                .background(f.red.copy(alpha = 0.1f))
-                .clickable(enabled = !laeuft, role = Role.Button) { beendenFrage = true },
+                .knopf(CircleShape, f.red.copy(alpha = 0.1f), gesperrt = laeuft) { beendenFrage = true },
             contentAlignment = Alignment.Center,
         ) {
             Text("Serie beenden", style = Entwurf.headline, color = f.redInk)

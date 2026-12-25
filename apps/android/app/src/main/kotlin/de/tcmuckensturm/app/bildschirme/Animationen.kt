@@ -29,7 +29,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -57,7 +56,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -319,8 +317,7 @@ fun RueckgaengigLeiste(text: String, laeuft: Boolean, dauer: Int = 8000, modifie
                 Modifier
                     .heightIn(min = 48.dp)
                     .widthIn(min = 48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(enabled = !laeuft, onClick = rueckgaengig)
+                    .knopf(RoundedCornerShape(12.dp), Color.Transparent, klein = true, gesperrt = laeuft, haptik = false, aktion = rueckgaengig)
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {

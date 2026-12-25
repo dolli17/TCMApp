@@ -268,15 +268,15 @@ fun Knopf(
         stufe == Knopfstufe.GEFAHR_LEISE -> f.redInk
         else -> f.blueInk
     }
+    val druck = rememberKnopfdruck(ruht = gesperrt, haptik = gefuellt || getoent)
     Row(
         modifier
             .then(if (breit) Modifier.fillMaxWidth() else Modifier)
             .heightIn(min = groesse.hoehe)
-            .clip(Kapsel)
-            .background(flaeche)
-            .clickable(enabled = !gesperrt || beiGesperrt != null, role = Role.Button) {
+            .druckbar(druck, gesperrt = gesperrt && beiGesperrt == null) {
                 if (gesperrt) beiGesperrt?.invoke() else aktion()
             }
+            .eintauchen(druck, Kapsel, flaeche, klein = groesse == Knopfgroesse.KLEIN)
             .semantics {
                 if (gesperrt && grund != null) {
                     contentDescription = "${beschreibung ?: text}. $grund"

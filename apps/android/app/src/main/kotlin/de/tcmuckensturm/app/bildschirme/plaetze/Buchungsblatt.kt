@@ -92,6 +92,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -117,6 +118,7 @@ import de.tcmuckensturm.app.bildschirme.Leise
 import de.tcmuckensturm.app.bildschirme.MarkeKlein
 import de.tcmuckensturm.app.bildschirme.NebeneinanderOderUntereinander
 import de.tcmuckensturm.app.bildschirme.Zweitknopf
+import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.daten.Initialen
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Mitglied
@@ -474,8 +476,7 @@ private fun Spielerzeile(
                 Box(
                     Modifier
                         .size(44.dp)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button, onClick = weg)
+                        .knopf(CircleShape, Color.Transparent, klein = true, haptik = false, aktion = weg)
                         .semantics { contentDescription = wegLabel ?: "Entfernen" },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -1090,9 +1091,7 @@ private fun Gefahrverweis(text: String, gesperrt: Boolean, aktion: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = 50.dp)
             .alpha(if (gesperrt) 0.5f else 1f)
-            .clip(Kapsel)
-            .background(f.red.copy(alpha = 0.1f))
-            .clickable(enabled = !gesperrt, role = Role.Button, onClick = aktion),
+            .knopf(Kapsel, f.red.copy(alpha = 0.1f), gesperrt = gesperrt, aktion = aktion),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = Entwurf.headline, color = f.redInk)

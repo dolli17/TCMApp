@@ -42,13 +42,16 @@ import de.tcmuckensturm.app.bildschirme.KleinKopf
 import de.tcmuckensturm.app.bildschirme.GrauFlaeche
 import de.tcmuckensturm.app.bildschirme.FehlerKarte
 import de.tcmuckensturm.app.bildschirme.Entwurf
+import de.tcmuckensturm.app.bildschirme.druckbar
+import de.tcmuckensturm.app.bildschirme.eintauchen
+import de.tcmuckensturm.app.bildschirme.knopf
+import de.tcmuckensturm.app.bildschirme.rememberKnopfdruck
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.draw.clip
@@ -61,7 +64,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.clickable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -88,7 +90,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -726,9 +727,7 @@ private fun Entnahme(
                 style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
                 color = f.blueInk,
                 modifier = Modifier
-                    .clip(CircleShape)
-                    .background(f.blueSoft)
-                    .clickable(enabled = !laeuft, role = Role.Button) { zuruecknehmen(b.id) }
+                    .knopf(CircleShape, f.blueSoft, klein = true, gesperrt = laeuft) { zuruecknehmen(b.id) }
                     .semantics { contentDescription = "${b.getraenkName ?: ""} zurücknehmen" }
                     .heightIn(min = 32.dp)
                     .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -749,17 +748,13 @@ private fun Entnahme(
 private fun Korbleiste(stueck: Int, sorten: Int, betrag: Int, laeuft: Boolean, eintragen: (() -> Unit)?) {
     val f = TcmTheme.farben
     val schrift = Entwurf.headline.copy(fontFeatureSettings = "tnum")
+    val druck = rememberKnopfdruck(ruht = laeuft)
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
-            .shadow(12.dp, CircleShape, ambientColor = f.blue.copy(alpha = 0.3f), spotColor = f.blue.copy(alpha = 0.3f))
-            .clip(CircleShape)
-            .background(f.blue)
-            .then(
-                if (eintragen == null) Modifier.schluckeTipps()
-                else Modifier.clickable(enabled = !laeuft, role = Role.Button, onClick = eintragen),
-            )
+            .then(if (eintragen == null) Modifier.schluckeTipps() else Modifier.druckbar(druck, gesperrt = laeuft, aktion = eintragen))
+            .eintauchen(druck, CircleShape, f.blue, schwebt = 12.dp)
             .clearAndSetSemantics {
                 if (eintragen != null) {
                     val stand = if (laeuft) "Wird eingetragen …" else "Noch nicht eingetragen. Jetzt eintragen"

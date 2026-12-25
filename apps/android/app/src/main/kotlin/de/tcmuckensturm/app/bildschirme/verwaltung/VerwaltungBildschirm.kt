@@ -28,7 +28,6 @@ import de.tcmuckensturm.app.bildschirme.FehlerKarte
 import de.tcmuckensturm.app.bildschirme.Entwurf
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import android.content.ActivityNotFoundException
@@ -78,6 +77,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.ImVordergrund
 import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
+import de.tcmuckensturm.app.bildschirme.druckbar
+import de.tcmuckensturm.app.bildschirme.eintauchen
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
 import de.tcmuckensturm.app.daten.Serie
 import de.tcmuckensturm.app.daten.VerwalteterPlatz
@@ -88,6 +89,7 @@ import de.tcmuckensturm.app.daten.name
 import de.tcmuckensturm.app.bildschirme.plaetze.LocalZuPlaetze
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeZiel
 import de.tcmuckensturm.app.bildschirme.plaetze.Platzwunsch
+import de.tcmuckensturm.app.bildschirme.rememberKnopfdruck
 import de.tcmuckensturm.kern.Zeit
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmTheme
@@ -168,17 +170,17 @@ fun VerwaltungInhalt(
                     glocke()
                     if (s != null && mm == null) {
                         // Wie im Entwurf: blau und rund; auf "Plätze" sperrt er, auf "Serien" legt er an.
+                        val druck = rememberKnopfdruck(haptik = false)
                         Box(
                             Modifier
                                 .size(48.dp)
-                                .clip(CircleShape)
-                                .clickable(role = Role.Button) {
+                                .druckbar(druck) {
                                     m.blatt = if (serien) VerwaltungBlatt.SerieAnlegen else VerwaltungBlatt.Sperren
                                 }
                                 .semantics { contentDescription = if (serien) "Serie anlegen" else "Plätze sperren" },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Box(Modifier.size(44.dp).background(f.blue, CircleShape), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(44.dp).eintauchen(druck, CircleShape, f.blue, klein = true), contentAlignment = Alignment.Center) {
                                 Icon(Icons.Filled.Add, contentDescription = null, tint = f.onBrand, modifier = Modifier.size(24.dp))
                             }
                         }
