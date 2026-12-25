@@ -1,8 +1,10 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { anmelden, NUTZER, oeffneFreieStunde, tagIn } from "./hilfen";
 
 /**
  * Knöpfe tauchen beim Drücken ein und neigen sich zur Maus
- * (docs/design/bewegung.md, Abschnitt 2 und 5).
+ * (docs/design/bewegung.md, Abschnitt 2 und 5). Geprüft am Knopf „Anmelden“;
+ * die Regeln gelten für alle Knöpfe gemeinsam (bewegung.css, Abschnitt 1).
  */
 
 /** Zählt Klicks, die am Knopf ankommen, und hält ihre Aktion an. */
@@ -19,18 +21,31 @@ async function klicksZaehlen(knopf: Locator) {
 }
 const klicks = (page: Page) => page.evaluate(() => (window as unknown as { klicks: number }).klicks);
 
+interface Kasten { x: number; y: number; width: number; height: number }
+const kasten = async (k: Locator) => (await k.boundingBox())!;
+const mitte = (k: Kasten) => ({ x: k.x + k.width / 2, y: k.y + k.height / 2 });
+/** Bis auf Rundung derselbe Kasten. */
+const gleich = (a: Kasten, b: Kasten) =>
+  (["x", "y", "width", "height"] as const).every((f) => Math.abs(a[f] - b[f]) < 0.02);
+
+const anmeldeKnopf = async (page: Page) => {
+  await page.goto("/login");
+  await page.waitForLoadState("networkidle"); // die Zuhörer hängen
+  const knopf = page.getByRole("button", { name: "Anmelden" });
+  await klicksZaehlen(knopf);
+  return knopf;
+};
+
 test.describe("Knöpfe: Trefferfläche", () => {
   for (const breite of [390, 1280]) {
     test(`ein Klick am äußersten Rand kommt an (${breite} px)`, async ({ page }) => {
       await page.setViewportSize({ width: breite, height: 900 });
-      await page.goto("/login");
-      const knopf = page.getByRole("button", { name: "Anmelden" });
-      await klicksZaehlen(knopf);
-      const k = (await knopf.boundingBox())!;
-      const mitte = { x: k.x + k.width / 2, y: k.y + k.height / 2 };
+      const knopf = await anmeldeKnopf(page);
+      const k = await kasten(knopf);
+      const m = mitte(k);
       const raender = {
-        links: [k.x + 0.5, mitte.y], rechts: [k.x + k.width - 0.5, mitte.y],
-        oben: [mitte.x, k.y + 0.5], unten: [mitte.x, k.y + k.height - 0.5],
+        links: [k.x + 0.5, m.y], rechts: [k.x + k.width - 0.5, m.y],
+        oben: [m.x, k.y + 0.5], unten: [m.x, k.y + k.height - 0.5],
       };
       const verloren: string[] = [];
       for (const [rand, [x, y]] of Object.entries(raender) as [string, [number, number]][]) {
@@ -39,9 +54,134 @@ test.describe("Knöpfe: Trefferfläche", () => {
         await page.mouse.down();
         await page.waitForTimeout(150); // ganz eingetaucht
         await page.mouse.up();
-        if (await klicks(page) !== vorher + 1) verloren.push(rand);
+        await page.mouse.click(x, y); // während er zurückfedert
+        await page.mouse.dblclick(x, y);
+        if (await klicks(page) !== vorher + 4) verloren.push(rand);
       }
       expect(verloren).toEqual([]);
     });
   }
+});
+
+test.describe("Knöpfe: Drücken", () => {
+  test("taucht 2 px ein, wird 4 px schmaler und kommt genau zurück; nichts daneben bewegt sich", async ({ page }) => {
+    const knopf = await anmeldeKnopf(page);
+    const daneben = page.getByRole("link", { name: "Passwort vergessen?" });
+    const [ruhe, nachbar] = [await kasten(knopf), await kasten(daneben)];
+
+    await page.mouse.move(mitte(ruhe).x, mitte(ruhe).y);
+    await page.mouse.down();
+    await expect.poll(async () => ruhe.width - (await kasten(knopf)).width).toBeCloseTo(4, 1);
+    const unten = await kasten(knopf);
+    expect(mitte(unten).x).toBeCloseTo(mitte(ruhe).x, 1);
+    expect(mitte(unten).y - mitte(ruhe).y).toBeCloseTo(2, 1);
+    await expect(knopf).toHaveCSS("box-shadow", /inset/);
+    expect(gleich(await kasten(daneben), nachbar)).toBe(true);
+
+    await page.mouse.up();
+    await page.mouse.move(5, 5);
+    await expect.poll(async () => gleich(await kasten(knopf), ruhe)).toBe(true);
+    await expect(knopf).toHaveCSS("box-shadow", "none");
+    expect(await klicks(page)).toBe(1);
+  });
+
+  test("Wegziehen lässt den Knopf los und löst nichts aus", async ({ page }) => {
+    const knopf = await anmeldeKnopf(page);
+    const ruhe = await kasten(knopf);
+    await page.mouse.move(mitte(ruhe).x, mitte(ruhe).y);
+    await page.mouse.down();
+    await expect.poll(async () => ruhe.width - (await kasten(knopf)).width).toBeCloseTo(4, 1);
+    await page.mouse.move(5, 5);
+    await expect.poll(async () => gleich(await kasten(knopf), ruhe)).toBe(true);
+    await page.mouse.up();
+    expect(await klicks(page)).toBe(0);
+  });
+
+  test("ein gesperrter Knopf bewegt sich nicht", async ({ page }) => {
+    const knopf = await anmeldeKnopf(page);
+    await knopf.evaluate((k: HTMLButtonElement) => { k.disabled = true; });
+    const ruhe = await kasten(knopf);
+    await page.mouse.move(mitte(ruhe).x + 60, mitte(ruhe).y);
+    await page.mouse.down();
+    await page.waitForTimeout(200);
+    expect(gleich(await kasten(knopf), ruhe)).toBe(true);
+    await expect(knopf).toHaveCSS("box-shadow", "none");
+    await page.mouse.up();
+  });
+
+  test("Leertaste taucht ein und löst einmal aus", async ({ page }) => {
+    const knopf = await anmeldeKnopf(page);
+    const ruhe = await kasten(knopf);
+    await knopf.focus();
+    await page.keyboard.down("Space");
+    await expect.poll(async () => ruhe.width - (await kasten(knopf)).width).toBeCloseTo(4, 1);
+    await page.keyboard.up("Space");
+    await expect.poll(async () => gleich(await kasten(knopf), ruhe)).toBe(true);
+    expect(await klicks(page)).toBe(1);
+  });
+
+  test("Bewegung reduzieren: kein Eintauchen, nur der Schatten", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const knopf = await anmeldeKnopf(page);
+    const ruhe = await kasten(knopf);
+    await page.mouse.move(mitte(ruhe).x + 100, mitte(ruhe).y);
+    await page.mouse.down();
+    await expect(knopf).toHaveCSS("box-shadow", /inset 0px 2px 5px|2px 5px 0px inset/);
+    expect(gleich(await kasten(knopf), ruhe)).toBe(true);
+    await page.mouse.up();
+  });
+
+  test("entfernter Gast: der nächste behält seinen eigenen Knopf", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    const fenster = await oeffneFreieStunde(page, tagIn(5), "Platz 7", "12:00");
+    await fenster.getByRole("radio", { name: "Doppel" }).check();
+    for (let i = 0; i < 2; i++) await fenster.getByRole("button", { name: /Gast mitbringen/ }).click();
+    const zweiter = await fenster.getByRole("button", { name: "Gast 2 entfernen" }).elementHandle();
+    await fenster.getByRole("button", { name: "Gast 1 entfernen" }).click();
+    await expect(fenster.getByRole("button", { name: /^Gast \d entfernen$/ })).toHaveCount(1);
+    const uebrig = await fenster.getByRole("button", { name: "Gast 1 entfernen" }).elementHandle();
+    expect(await page.evaluate(([a, b]) => a === b, [zweiter, uebrig])).toBe(true);
+  });
+});
+
+test.describe("Knöpfe: Finger", () => {
+  test.use({ viewport: { width: 390, height: 500 }, hasTouch: true, isMobile: true });
+
+  /** Zeichnet auf, wie weit der Knopf je Bild eingetaucht ist. */
+  const tiefen = (knopf: Locator, ms: number) => knopf.evaluate((k, ms) => new Promise<number>((fertig) => {
+    let tief = 0;
+    const start = performance.now();
+    const bild = () => {
+      tief = Math.max(tief, parseFloat(getComputedStyle(k).translate.split(" ")[1] ?? "0"));
+      if (performance.now() - start < ms) requestAnimationFrame(bild); else fertig(tief);
+    };
+    bild();
+  }), ms);
+
+  test("auch ein sehr kurzer Tipp ist zu sehen und löst einmal aus", async ({ page }) => {
+    const knopf = await anmeldeKnopf(page);
+    const m = mitte(await kasten(knopf));
+    const tief = tiefen(knopf, 400);
+    await page.touchscreen.tap(m.x, m.y);
+    expect(await tief).toBeGreaterThan(1.8);
+    await expect(knopf).not.toHaveAttribute("data-druck");
+    await expect(knopf).toHaveCSS("translate", "none");
+    expect(await klicks(page)).toBe(1);
+  });
+
+  test("wer beim Scrollen einen Knopf streift, bewegt ihn nicht", async ({ page }) => {
+    const knopf = await anmeldeKnopf(page);
+    const m = mitte(await kasten(knopf));
+    const finger = await page.context().newCDPSession(page);
+    const setze = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
+      finger.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x: m.x, y }] });
+    const tief = tiefen(knopf, 500);
+    await setze("touchStart", m.y);
+    for (let weg = 8; weg <= 120; weg += 8) await setze("touchMove", m.y - weg);
+    await setze("touchEnd");
+    expect(await tief).toBe(0);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
+    await expect(knopf).not.toHaveAttribute("data-druck");
+    expect(await klicks(page)).toBe(0);
+  });
 });

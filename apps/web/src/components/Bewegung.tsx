@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { KnopfBewegung } from "./KnopfBewegung";
 
 /**
  * Bewegung zwischen den Seiten (Board „Animationen“, Paket 2). Hängt einmal
@@ -406,6 +407,7 @@ export function Bewegung() {
       <Ladebalken />
       <SeitenEinblendung />
       <ReiterGleiten />
+      <KnopfBewegung />
       <KnopfLaden />
       <ListenBewegung />
       <BlattGeist />
