@@ -103,6 +103,7 @@ struct RueckmeldungBlatt: View {
                 .padding(.bottom, 20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .platzUnterFeld()
             VStack {
                 GrossKnopf(
                     titel: IdeenLogik.sendenKnopf(art),

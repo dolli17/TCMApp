@@ -977,6 +977,7 @@ private struct SperrAnsicht: View {
         .gruppenListe()
         .listSectionSpacing(20)
         .scrollDismissesKeyboard(.interactively)
+        .platzUnterFeld()
         // Fehler unten statt oben in der Liste: die Aktion sitzt oben im ✓, gerollt ist oft weit nach unten.
         .bestaetigung(Binding(get: { m.fensterFehler }, set: { m.fensterFehler = $0 }), ok: false)
         .navigationTitle("Platz sperren")

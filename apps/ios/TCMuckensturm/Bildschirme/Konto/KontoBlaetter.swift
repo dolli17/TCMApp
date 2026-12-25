@@ -1019,6 +1019,7 @@ private struct EndeFormular: View {
                 .padding(.bottom, 20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .platzUnterFeld()
             if !fertig && !nurStand && (mitglied || hindernisse.isEmpty) {
                 VStack {
                     GrossKnopf(titel: aktion, stil: .rot, laeuft: laeuft) {

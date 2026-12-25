@@ -71,6 +71,7 @@ struct VerwaltungsBlatt<Inhalt: View>: View {
                     .id("oben")
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .platzUnterFeld()
                 .onChange(of: fehler) { _, neu in
                     if neu != nil { withAnimation { leser.scrollTo("oben", anchor: .top) } }
                 }
