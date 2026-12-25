@@ -112,6 +112,23 @@ final class KnopfBewegungTests: BildschirmTestfall {
         }
     }
 
+    /// Gesperrt halb durchscheinend wie bisher mit .plain, in Ruhe unveraendert.
+    func testGesperrtSiehtAusWieBisher() async throws {
+        for (gesperrt, blass, soll) in [(false, true, 0.0), (true, true, 0.5), (true, false, 0.0)] {
+            buehne.zeige(
+                Button {} label: { Capsule().fill(.black).frame(width: 200, height: 50) }
+                    .buttonStyle(.eintauchend(auf: .black, gesperrtBlass: blass))
+                    .disabled(gesperrt)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(.white)
+                    .ignoresSafeArea()
+            )
+            await buehne.atme()
+            let bild = try Pixel(buehne.bild())
+            XCTAssertEqual(bild.rot(bild.breite / 2, bild.hoehe / 2), soll, accuracy: 0.02, "gesperrt \(gesperrt), blass \(blass)")
+        }
+    }
+
     // MARK: Aktion
 
     /// VoiceOver, Schaltersteuerung und Tastatur aktivieren den Knopf ohne Druck.

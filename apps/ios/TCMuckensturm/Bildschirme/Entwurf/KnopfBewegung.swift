@@ -65,9 +65,10 @@ private struct EintauchenderKnopf<Form: Shape>: View {
             if !stil.ruht { druck.ausgeloest() }
             knopf.trigger()
         } label: {
-            knopf.label.opacity(stil.gesperrtBlass && !aktiv ? 0.5 : 1)
+            // Unveraendert weitergeben: iOS 18 wendet einen Modifier hier zweimal an.
+            knopf.label
         }
-        .buttonStyle(Druckbild(stil: stil, druck: druck))
+        .buttonStyle(Druckbild(stil: stil, druck: druck, blass: stil.gesperrtBlass && !aktiv))
     }
 }
 
@@ -75,9 +76,11 @@ private struct EintauchenderKnopf<Form: Shape>: View {
 private struct Druckbild<Form: Shape>: ButtonStyle {
     let stil: Eintauchend<Form>
     let druck: Knopfdruck
+    let blass: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .opacity(blass ? 0.5 : 1)
             .modifier(Eingetaucht(form: stil.form, grund: stil.grund, klein: stil.klein, unten: druck.unten))
             .contentShape(Tippflaeche(form: stil.grund == nil ? AnyShape(Rectangle()) : AnyShape(stil.form)))
             .onChange(of: configuration.isPressed) { _, gedrueckt in
