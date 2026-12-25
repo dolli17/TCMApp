@@ -70,7 +70,7 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Kennzahlen | `.kennzahlen` mit `.kennzahl` | Summen oben auf einer Übersicht, Zahl in Space Grotesk 32 |
 | Marke | `.statusmarke` mit `gelb`/`blau`/`rot`/`gruen`/`grau` | Stand einer Sache. Farben wie in `begriffe.md` |
 | Datumskachel | `.datums-kachel` (`.gross`) | Termine, Veranstaltungen, nächster Einzug |
-| Knopf | `.knopf` mit `haupt`, `klein`, `gefahr`, `gross`, `block` (`knoepfe-felder.css`) | Haupt blau gefüllt, Zweit weiß mit Rand, Klein grau getönt; alle Kapseln 15/600 |
+| Knopf | `.knopf` mit `haupt`, `klein`, `gefahr`, `gross`, `block` (`knoepfe-felder.css`) | Haupt blau gefüllt, Zweit weiß mit Rand, Klein grau getönt; alle Kapseln 15/600. Bewegung: „Drücken und Neigen“ unten |
 | Knopf mit Laden und Erfolg | `KnopfInhalt` | jeder Knopf, der etwas speichert |
 | Blatt | `FensterKnopf` + `BlattKopf`, Klasse `blatt-neu kasten-felder` | Anlegen und Bearbeiten. Titel groß links, rundes ✕ rechts, Hauptknopf unten, der sagt, was passiert („Speichern“, „Platz 2 buchen“) |
 | Rückfrage | `Rueckfrage`, `VerwerfenFrage` | vor Zerstörendem. Nie `window.confirm` |
@@ -100,7 +100,31 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Platzwahl | `Belegungsplan`, `.zeit-liste` | „Nur freie Zeiten“ gruppiert freie Plätze nach Beginn. Am Telefon bleibt die [gewählte Zeit](bilder/platzwahl-mobil.png) über „Buchen“ sichtbar. |
 | Vereinsmotiv | `Vereinsbild` | Dekoratives Panorama im Format 25∶9. `licht` aktiviert den einmaligen Lichtwechsel auf der Detailseite oder nach der Freischaltung. |
 | Kontostand | `Abrechnungsstand` | Gemeinsame Anzeige für Konto und Abrechnung. Die Teilbeträge stehen einzeln unter der offenen Gesamtsumme. |
-| Bewegung | `Bewegung`, `bewegung.css` | Blätter fahren ein, Listen blenden ein; `prefers-reduced-motion` schaltet ab |
+| Bewegung | `Bewegung`, `bewegung.css` | Knöpfe tauchen ein, Blätter fahren ein, Listen blenden ein; `prefers-reduced-motion` schaltet ab |
+
+### Drücken und Neigen
+
+Entschieden am 25.12.2026, Werte in [`bewegung.md`](bewegung.md) (Abschnitt 2). Die Regeln stehen
+einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfBewegung.tsx`.
+
+| Was | Drücken | Unter der Maus |
+|---|---|---|
+| Große Knöpfe mit Fläche: `.knopf`, Knöpfe der `Rueckfrage`, `.geld-knopf`, `.blatt-aktion`, `.kiosk-knopf` | 2 px tiefer | neigen sich |
+| Rote Knöpfe | wie ihre Größe | bleiben still |
+| `.knopf.klein`, Knöpfe in Tabellenzeilen und schmalen Leisten; runde Symbolknöpfe (Zurück, Glocke, ✕, Stift, Tagespfeile); Knopf im Toast | 1 px tiefer | bleiben still |
+| `.knopf` als Text (`.leerzustand`, `.onboarding-leiste`) | 1 px tiefer, kein Schatten | bleiben still |
+| Plus und Minus einer Menge | nur das Zeichen taucht ein | bleiben still |
+| Zeilen, Karten, Textverweise, Reiter, Auswahl, Platzraster | kurz blasser (0,82) | wie bisher |
+
+- Ein neuer Knopf ohne `.knopf` kommt in die Liste in `bewegung.css`. Keine eigene
+  `:active`-Bewegung und kein eigenes `transition` am Knopf.
+- **Die Trefferfläche bleibt stehen.** Solange Zeiger oder Finger am Knopf sind, hält sein
+  `::before` (durchsichtig) gegen die Bewegung. `::before` ist an diesen Knöpfen deshalb vergeben;
+  `transform`, `translate` und `scale` gehören der Bewegung.
+- Mit dem Finger taucht der Knopf nach 90 ms ein, damit Scrollen nichts auslöst. Ein kürzerer
+  Tipp zeigt sich nach dem Loslassen. Der Klick selbst wird nie verzögert.
+- Listen mit Knöpfen brauchen je Zeile einen festen Schlüssel, nie die Position. Sonst übernimmt
+  der nachrückende Knopf die Bewegung des entfernten.
 
 ### Gemeinsame Maße und Bedienung
 
