@@ -12,10 +12,8 @@ package de.tcmuckensturm.app.bildschirme
 
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.semantics.error
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -429,88 +427,83 @@ fun Pille(text: String, ton: PillenTon = PillenTon.GRAU, punkt: Boolean = false,
 
 enum class FeldStil { RAHMEN, GRAU }
 
-/** Feld mit dem Etikett oben: weiss mit Rand (Formulare) oder grau ohne Rand (Anmeldung). Gesperrt grau mit Schloss. */
+/**
+ * Eingabefeld: weiss mit Rand (Formulare) oder grau ohne Rand. Der Name steht
+ * im leeren Feld gross und gleitet beim Antippen klein nach oben ([FeldKasten]).
+ * Gesperrt grau mit Schloss.
+ */
 @Composable
 fun RahmenFeld(
     label: String,
     wert: String,
     aendern: (String) -> Unit,
     modifier: Modifier = Modifier,
-    platzhalter: String? = null,
+    /** Beispiel, Format oder "Freiwillig"; steht dauerhaft unter dem Feld. */
+    hinweis: String? = null,
     stil: FeldStil = FeldStil.RAHMEN,
     geheim: Boolean = false,
     gesperrt: Boolean = false,
     fehler: String? = null,
     tastatur: KeyboardOptions = KeyboardOptions.Default,
-    bedienName: String? = null,
+    /** Was TalkBack als Namen liest, wenn er vom Etikett abweicht. */
+    bedienName: String = label,
     /** Fuer Autofill (Name, Telefon, neues Passwort). */
     inhaltsTyp: ContentType? = null,
+    /** So viele Zeilen ist das Feld mindestens und hoechstens hoch; danach scrollt es. */
+    zeilen: IntRange = 1..1,
 ) {
     val f = TcmTheme.farben
+    val grau = stil == FeldStil.GRAU
     var zeigen by rememberSaveable { mutableStateOf(false) }
-    val form = RoundedCornerShape(14.dp)
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = if (stil == FeldStil.GRAU) 56.dp else 58.dp)
-                .background(if (gesperrt || stil == FeldStil.GRAU) f.chip else f.surf, form)
-                .then(
-                    if (stil == FeldStil.RAHMEN && !gesperrt) Modifier.border(1.dp, if (fehler == null) f.line2 else f.red, form) else Modifier,
-                )
-                .padding(start = if (stil == FeldStil.GRAU) 4.dp else 2.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Wie in iOS: das Etikett steht immer klein oben, darunter der Platzhalter, solange nichts drin ist.
-            BasicTextField(
-                value = wert,
-                onValueChange = aendern,
-                enabled = !gesperrt,
-                singleLine = true,
-                textStyle = Entwurf.body.copy(color = if (gesperrt) f.ink2 else f.ink),
-                visualTransformation = if (geheim && !zeigen) PasswordVisualTransformation() else VisualTransformation.None,
-                keyboardOptions = if (geheim) tastatur.copy(keyboardType = KeyboardType.Password) else tastatur,
-                cursorBrush = SolidColor(f.blue),
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics {
-                        if (bedienName != null) contentDescription = bedienName
-                        if (inhaltsTyp != null) contentType = inhaltsTyp
-                        if (fehler != null) error(fehler)
-                    },
-                decorationBox = { feld ->
-                    Column(
-                        Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
+    FeldKasten(
+        name = label,
+        leer = wert.isEmpty(),
+        modifier = modifier,
+        bedienName = bedienName,
+        inhaltsTyp = inhaltsTyp,
+        flaeche = if (gesperrt || grau) f.chip else f.surf,
+        rand = if (gesperrt || grau) null else f.rahmen,
+        hoehe = if (grau) 56.dp else 58.dp,
+        einzug = if (grau) 16.dp else 14.dp,
+        gesperrt = gesperrt,
+        hinweis = hinweis,
+        fehler = fehler,
+        rechts = when {
+            gesperrt -> {
+                { Icon(Icons.Outlined.Lock, contentDescription = null, tint = f.muted, modifier = Modifier.padding(end = 8.dp).size(16.dp)) }
+            }
+            geheim -> {
+                {
+                    Box(
+                        Modifier
+                            .padding(end = 4.dp)
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button) { zeigen = !zeigen }
+                            .semantics { contentDescription = if (zeigen) "Passwort verbergen" else "Passwort anzeigen" },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        if (label.isNotEmpty()) Text(label, style = Entwurf.caption, color = if (fehler != null) f.redInk else f.ink2)
-                        Box {
-                            // Ohne eigenen Platzhalter steht das Etikett darin, wie in iOS.
-                            val platz = platzhalter ?: label
-                            if (wert.isEmpty() && platz.isNotEmpty()) Text(platz, style = Entwurf.body, color = f.muted, maxLines = 1)
-                            feld()
-                        }
+                        Icon(if (zeigen) AugeZuSymbol else AugeSymbol, contentDescription = null, tint = f.ink2, modifier = Modifier.size(20.dp))
                     }
-                },
-            )
-            if (gesperrt) {
-                Icon(Icons.Outlined.Lock, contentDescription = null, tint = f.muted, modifier = Modifier.size(16.dp))
-            } else if (geheim) {
-                Box(
-                    Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button) { zeigen = !zeigen }
-                        .semantics { contentDescription = if (zeigen) "Passwort verbergen" else "Passwort anzeigen" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(if (zeigen) AugeZuSymbol else AugeSymbol, contentDescription = null, tint = f.ink2, modifier = Modifier.size(20.dp))
                 }
             }
-        }
-        if (fehler != null) {
-            Text(fehler, style = Entwurf.footnote, color = f.redInk, modifier = Modifier.padding(horizontal = 4.dp))
-        }
+            else -> null
+        },
+    ) { feld, dekoration ->
+        BasicTextField(
+            value = wert,
+            onValueChange = aendern,
+            modifier = feld,
+            enabled = !gesperrt,
+            singleLine = zeilen.last == 1,
+            minLines = zeilen.first,
+            maxLines = zeilen.last,
+            textStyle = Entwurf.body.copy(color = if (gesperrt) f.ink2 else f.ink),
+            visualTransformation = if (geheim && !zeigen) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = if (geheim) tastatur.copy(keyboardType = KeyboardType.Password) else tastatur,
+            cursorBrush = SolidColor(f.blue),
+            decorationBox = dekoration,
+        )
     }
 }
 

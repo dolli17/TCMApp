@@ -424,7 +424,7 @@ private fun SperrenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: () ->
         VonBis(von, bis, { geaendert { von = it } }, { geaendert { bis = it } })
         AbschnittTitel("Art")
         WahlKapseln(stand.blockungsarten.map { it.schluessel to (it.name ?: it.schluessel) }, art, { geaendert { art = it } })
-        RahmenFeld("Grund", grund, { grund = it }, platzhalter = "Freiwillig", stil = FeldStil.GRAU, bedienName = "Grund")
+        RahmenFeld("Grund", grund, { grund = it }, hinweis = "Freiwillig", stil = FeldStil.GRAU)
         BlattNotiz("Regen, Turnier, Platzpflege. Bestehende Buchungen werden erst nach Rückfrage verdrängt.")
     }
     kollisionen?.let { k -> VerdraengenFrage(k, ja = { absenden(verdraengen = true) }, nein = { kollisionen = null }) }
@@ -517,7 +517,7 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
         zu = zu,
     ) {
         fehler?.let { BlattFehler(it) }
-        RahmenFeld("Titel", form.title, { setze(form.copy(title = it)) }, platzhalter = "etwa Jugendtraining", stil = FeldStil.GRAU, bedienName = "Titel")
+        RahmenFeld("Titel", form.title, { setze(form.copy(title = it)) }, hinweis = "z. B. Jugendtraining", stil = FeldStil.GRAU)
         AbschnittTitel("Art")
         WahlKapseln(stand.blockungsarten.map { it.schluessel to (it.name ?: it.schluessel) }, form.bookingTypeCode, { setze(form.copy(bookingTypeCode = it)) })
         AbschnittTitel("Platz")
@@ -639,7 +639,7 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, zu: () -> Unit) {
             Text(VerwaltungLogik.serienUnterzeile(serie.platzName, serie.wochentag, serie.artName), style = Entwurf.schrift(16.sp), color = f.ink2)
         }
         fehler?.let { BlattFehler(it) }
-        RahmenFeld("Titel", titel, { titel = it }, stil = FeldStil.GRAU, bedienName = "Titel")
+        RahmenFeld("Titel", titel, { titel = it }, stil = FeldStil.GRAU)
         VonBis(von, bis, zuruecksetzend { von = it }, zuruecksetzend { bis = it })
         DatumFeld("Läuft bis", ende, zuruecksetzend { ende = it })
         BlattNotiz("Vergangene Termine bleiben stehen. Geändert wird ab heute: die künftigen werden abgesagt und in der neuen Lage neu angelegt.")

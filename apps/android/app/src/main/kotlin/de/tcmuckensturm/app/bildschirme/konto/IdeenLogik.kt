@@ -27,9 +27,9 @@ object IdeenLogik {
     /** Der Hauptknopf des Blatts. */
     fun knopf(art: RueckmeldungsArt): String = if (art == RueckmeldungsArt.IDEE) "Idee senden" else "Fehler senden"
 
-    fun platzhalterTitel(art: RueckmeldungsArt): String = if (art == RueckmeldungsArt.IDEE) "Kurz, worum es geht" else "Kurz, was nicht geht"
+    fun hinweisTitel(art: RueckmeldungsArt): String = if (art == RueckmeldungsArt.IDEE) "Kurz, worum es geht" else "Kurz, was nicht geht"
 
-    fun platzhalterBeschreibung(art: RueckmeldungsArt): String =
+    fun hinweisBeschreibung(art: RueckmeldungsArt): String =
         if (art == RueckmeldungsArt.IDEE) "Was wünschst du dir, und wobei würde es dir helfen?" else "Was hast du gemacht, und was ist passiert?"
 
     /** Die Bestaetigung nach dem Senden. */

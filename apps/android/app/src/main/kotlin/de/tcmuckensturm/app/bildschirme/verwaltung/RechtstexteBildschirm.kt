@@ -46,7 +46,6 @@ import de.tcmuckensturm.app.bildschirme.Karte
 import de.tcmuckensturm.app.bildschirme.KleinKopf
 import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
-import de.tcmuckensturm.app.bildschirme.TextZeile
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.WahlKapseln
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
@@ -247,13 +246,18 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, sch
             titel,
             { titel = it.take(MitgliederLogik.TITEL_HOECHSTENS) },
             stil = FeldStil.GRAU,
-            bedienName = "Titel",
             gesperrt = laeuft,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
-        Karte {
-            TextZeile("Text", text, { text = it }, erste = true, bedienName = "Text", gesperrt = laeuft)
-        }
+        RahmenFeld(
+            "Text",
+            text,
+            { text = it },
+            stil = FeldStil.GRAU,
+            gesperrt = laeuft,
+            tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            zeilen = 1..Int.MAX_VALUE,
+        )
         BlattNotiz(MitgliederLogik.MD_HILFE)
         if (neu) {
             AbschnittTitel("Gilt für")

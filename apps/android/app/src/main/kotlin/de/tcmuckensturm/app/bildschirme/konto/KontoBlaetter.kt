@@ -99,6 +99,7 @@ import de.tcmuckensturm.app.bildschirme.Karte
 import de.tcmuckensturm.app.bildschirme.KleinKopf
 import de.tcmuckensturm.app.bildschirme.Pille
 import de.tcmuckensturm.app.bildschirme.PillenTon
+import de.tcmuckensturm.app.bildschirme.FeldHinweis
 import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
@@ -474,7 +475,7 @@ private data class Feld(
     val inhalt: ContentType? = null,
     val tastatur: KeyboardType = KeyboardType.Text,
     val gross: KeyboardCapitalization = KeyboardCapitalization.Sentences,
-    val platzhalter: String? = null,
+    val hinweis: String? = null,
     /** Feste Breite in der Reihe (PLZ), sonst teilen sich die Felder die Reihe. */
     val breite: Dp? = null,
 )
@@ -499,7 +500,7 @@ private val stammdatenReihen = listOf(
 private val notfallReihen = listOf(
     listOf(Feld("notfall_name", "Name", ContentType.PersonFullName, gross = KeyboardCapitalization.Words)),
     listOf(Feld("notfall_telefon", "Telefon", ContentType.PhoneNumber, KeyboardType.Phone)),
-    listOf(Feld("notfall_beziehung", "Verhältnis", platzhalter = "etwa Mutter, Partner")),
+    listOf(Feld("notfall_beziehung", "Verhältnis", hinweis = "z. B. Mutter, Partner")),
 )
 
 /** Ein Fehler mit Feld steht am Feld, nicht noch einmal oben. */
@@ -554,7 +555,7 @@ private fun Stammdatenformular(
                             entwurf[feld.name] = it
                         },
                         modifier = if (feld.breite != null) Modifier.width(feld.breite) else Modifier.weight(1f),
-                        platzhalter = feld.platzhalter,
+                        hinweis = feld.hinweis,
                         fehler = if (fehlerFeld == feld.name) meldung?.meldung else null,
                         tastatur = KeyboardOptions(capitalization = feld.gross, keyboardType = feld.tastatur),
                         inhaltsTyp = feld.inhalt,
@@ -652,10 +653,9 @@ private fun TennisFormular(
                 if (fehlerFeld == "lk") fehlerFeld = null
                 lk = it
             },
-            platzhalter = "etwa 14,5",
+            hinweis = "z. B. 18,5",
             fehler = feldFehler("lk"),
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Decimal),
-            bedienName = Lk.FELD_LABEL,
         )
         RahmenFeld(
             label = KontoLogik.NULIGA_LABEL,
@@ -664,7 +664,7 @@ private fun TennisFormular(
                 if (fehlerFeld == "nuliga_id") fehlerFeld = null
                 nuliga = it
             },
-            platzhalter = "freiwillig",
+            hinweis = "Freiwillig",
             fehler = feldFehler("nuliga_id"),
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.None),
         )
@@ -723,9 +723,12 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, gea
             continue
         }
         Karte(innen = 16.dp) {
-            Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(m.name, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink)
-                if (m.beschreibung.isNotEmpty()) Text(m.beschreibung, style = Entwurf.subheadline, color = f.ink2)
+            // Bei einer Eingabe steht der Name im Feld und die Beschreibung darunter.
+            if (m.darstellung != Merkmal.Darstellung.EINGABE) {
+                Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(m.name, style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = f.ink)
+                    if (m.beschreibung.isNotEmpty()) Text(m.beschreibung, style = Entwurf.subheadline, color = f.ink2)
+                }
             }
             when (m.darstellung) {
                 Merkmal.Darstellung.NUR_LESEN -> Text(KontoLogik.nurLesenText(m), style = Entwurf.body, color = f.ink2)
@@ -747,14 +750,12 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, gea
                     val text = texte[m.code] ?: gespeichert
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         RahmenFeld(
-                            label = "",
+                            label = m.name,
                             wert = text,
                             aendern = { texte[m.code] = it },
                             modifier = Modifier.weight(1f),
-                            platzhalter = m.name,
                             stil = FeldStil.GRAU,
                             tastatur = KeyboardOptions(keyboardType = if (m.art == "number") KeyboardType.Decimal else KeyboardType.Text),
-                            bedienName = m.name,
                         )
                         if (texte[m.code] != null && text != gespeichert) {
                             Text(
@@ -768,6 +769,8 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, gea
                             )
                         }
                     }
+                    // Unter der ganzen Zeile, damit nichts umbricht, wenn "Sichern" erscheint.
+                    if (m.beschreibung.isNotEmpty()) FeldHinweis(m.beschreibung, Modifier.padding(top = 4.dp))
                 }
                 Merkmal.Darstellung.JA_NEIN -> {}
             }
@@ -986,7 +989,6 @@ private fun PasswortAendern(email: String?, aktionen: KontoAktionen, zu: () -> U
             label = "Passwort wiederholen",
             wert = wiederholung,
             aendern = { wiederholung = it },
-            platzhalter = "Erforderlich",
             geheim = true,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Go),
             inhaltsTyp = ContentType.NewPassword,
@@ -1091,31 +1093,22 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, zu: () ->
                 }
             }
             if (!fertig && !zuruecknehmen && !nurStand && hindernisse.isEmpty()) {
-                val label = if (mitglied) Kuendigung.GRUND_LABEL else KontoLoeschen.BESTAETIGUNG_LABEL
                 Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(label, style = Entwurf.headline, color = f.ink)
-                    BasicTextField(
-                        value = text,
-                        onValueChange = {
-                            text = if (mitglied) it.take(Kuendigung.GRUND_MAX) else it
-                            nachnameFehler = null
+                    if (!mitglied) Text(KontoLoeschen.BESTAETIGUNG_LABEL, style = Entwurf.headline, color = f.ink)
+                    RahmenFeld(
+                        if (mitglied) Kuendigung.GRUND_LABEL else "Nachname",
+                        text,
+                        {
+                            // Beim Senden steht der Text fest; gesperrt bekaeme das Feld kurz ein Schloss.
+                            if (!laeuft) {
+                                text = if (mitglied) it.take(Kuendigung.GRUND_MAX) else it
+                                nachnameFehler = null
+                            }
                         },
-                        enabled = !laeuft,
-                        singleLine = !mitglied,
-                        textStyle = Entwurf.body.copy(color = f.ink),
-                        cursorBrush = SolidColor(f.blue),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = if (mitglied) 110.dp else 52.dp)
-                            .background(f.chip, RoundedCornerShape(14.dp))
-                            .padding(14.dp)
-                            .semantics { contentDescription = label },
-                        decorationBox = { feld ->
-                            if (text.isEmpty()) Text(if (mitglied) "Freiwillig" else "Nachname", style = Entwurf.body, color = f.muted)
-                            feld()
-                        },
+                        stil = FeldStil.GRAU,
+                        fehler = nachnameFehler,
+                        zeilen = if (mitglied) 4..Int.MAX_VALUE else 1..1,
                     )
-                    nachnameFehler?.let { Text(it, style = Entwurf.footnote, color = f.redInk) }
                 }
             }
         }

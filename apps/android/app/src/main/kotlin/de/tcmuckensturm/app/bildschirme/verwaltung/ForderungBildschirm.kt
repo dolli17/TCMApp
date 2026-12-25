@@ -152,7 +152,6 @@ fun ZuruecknehmenBlatt(m: ForderungModell, schutz: (Boolean) -> Unit, zu: () -> 
             grund,
             { grund = it.take(MitgliederLogik.GRUND_HOECHSTENS) },
             stil = FeldStil.GRAU,
-            bedienName = "Grund",
             gesperrt = laeuft,
         )
         BlattNotiz(MitgliederLogik.zuruecknehmenSatz(m.stand?.zeile?.art))

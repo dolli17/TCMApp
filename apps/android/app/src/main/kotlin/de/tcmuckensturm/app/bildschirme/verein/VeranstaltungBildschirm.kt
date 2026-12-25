@@ -106,6 +106,7 @@ import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.Erledigt
 import de.tcmuckensturm.app.bildschirme.ErledigtStil
 import de.tcmuckensturm.app.bildschirme.FehlerKarte
+import de.tcmuckensturm.app.bildschirme.FeldStil
 import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.GrauFlaeche
 import de.tcmuckensturm.app.bildschirme.GrossKnopf
@@ -114,6 +115,7 @@ import de.tcmuckensturm.app.bildschirme.NamensKreis
 import de.tcmuckensturm.app.bildschirme.NurFuerMitglieder
 import de.tcmuckensturm.app.bildschirme.NurFuerMitgliederAnsicht
 import de.tcmuckensturm.app.bildschirme.NurMitglieder
+import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
 import de.tcmuckensturm.app.bildschirme.Symbol
@@ -867,26 +869,15 @@ fun AnmeldeBlattInhalt(
                 Text(VereinLogik.wartelisteVorab(begleitung), style = Entwurf.subheadline, color = f.ink2, modifier = Modifier.padding(top = 4.dp))
             }
 
-            AbschnittKopf("Bemerkung (freiwillig)", Modifier.padding(top = 22.dp, bottom = 10.dp))
-            BasicTextField(
-                value = bemerkung,
-                onValueChange = { bemerkung = it.take(MAX_BEMERKUNG) },
-                textStyle = Entwurf.body.copy(color = f.ink),
-                cursorBrush = SolidColor(f.blue),
-                maxLines = 4,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .background(f.chip, RoundedCornerShape(14.dp))
-                    .semantics { contentDescription = "Bemerkung" },
-                decorationBox = { feld ->
-                    Box(Modifier.padding(horizontal = 14.dp, vertical = 13.dp)) {
-                        if (bemerkung.isEmpty()) {
-                            Text(if (arbeitsdienst) "z. B. komme erst um 10 Uhr" else "z. B. vegetarisch", style = Entwurf.body, color = f.muted)
-                        }
-                        feld()
-                    }
-                },
+            RahmenFeld(
+                "Bemerkung (freiwillig)",
+                bemerkung,
+                { bemerkung = it.take(MAX_BEMERKUNG) },
+                Modifier.padding(top = 22.dp),
+                hinweis = if (arbeitsdienst) "z. B. komme erst um 10 Uhr" else "z. B. vegetarisch",
+                stil = FeldStil.GRAU,
+                bedienName = "Bemerkung",
+                zeilen = 1..4,
             )
 
             val fee = e.gebuehrCent

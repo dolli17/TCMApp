@@ -130,7 +130,6 @@ fun PasswortSetzenInhalt(
                 zustand = passwort,
                 inhaltsTyp = ContentType.NewPassword,
                 passwort = true,
-                etikett = true,
             )
             AnmeldeFeld(
                 beschriftung = "Noch einmal",
@@ -140,7 +139,6 @@ fun PasswortSetzenInhalt(
                 passwort = true,
                 absenden = ImeAction.Go,
                 beimAbsenden = speichern,
-                etikett = true,
             )
             if (fehler != null) AnmeldeHinweis(fehler)
             Text(PasswortTexte.SETZEN_UNTERZEILE, style = Entwurf.footnote, color = f.ink2)

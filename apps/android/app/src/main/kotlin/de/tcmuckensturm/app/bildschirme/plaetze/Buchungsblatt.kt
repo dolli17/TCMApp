@@ -91,6 +91,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -108,7 +109,9 @@ import de.tcmuckensturm.app.bildschirme.Gruppe
 import de.tcmuckensturm.app.bildschirme.GruppenFuss
 import de.tcmuckensturm.app.bildschirme.GruppenKopf
 import de.tcmuckensturm.app.bildschirme.HakenZeile
+import de.tcmuckensturm.app.bildschirme.Platzhalter
 import de.tcmuckensturm.app.bildschirme.SuchFeld
+import de.tcmuckensturm.app.bildschirme.feldRand
 import de.tcmuckensturm.app.bildschirme.Kapsel
 import de.tcmuckensturm.app.bildschirme.Leise
 import de.tcmuckensturm.app.bildschirme.MarkeKlein
@@ -703,18 +706,20 @@ private fun SpielerKreis(art: KreisArt, text: String = "", name: String, label: 
 @Composable
 private fun GrauesSuchfeld(wert: String, aendern: (String) -> Unit, modifier: Modifier = Modifier) {
     val f = TcmTheme.farben
+    var fokus by remember { mutableStateOf(false) }
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .background(f.chip, RoundedCornerShape(14.dp))
+            .onFocusChanged { fokus = it.hasFocus }
+            .feldRand(fokus, f.chip, 14.dp)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Icon(Icons.Filled.Search, contentDescription = null, tint = f.muted, modifier = Modifier.size(20.dp))
         Box(Modifier.weight(1f)) {
-            if (wert.isEmpty()) Text("Name suchen …", style = Entwurf.body, color = f.muted)
+            Platzhalter("Name suchen …", wert.isEmpty(), fokus, Entwurf.body, stumm = true)
             BasicTextField(
                 wert,
                 aendern,

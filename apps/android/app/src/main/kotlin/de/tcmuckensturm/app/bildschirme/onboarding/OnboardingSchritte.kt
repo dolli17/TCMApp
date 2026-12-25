@@ -170,7 +170,7 @@ fun SchrittPasswort(k: OnboardingKontext) {
         )
         RahmenFeld(
             "Passwort wiederholen", wiederholung, { if (fehler?.feld == "wiederholung") fehler = null; wiederholung = it },
-            geheim = true, bedienName = "Passwort wiederholen", inhaltsTyp = ContentType.NewPassword,
+            geheim = true, inhaltsTyp = ContentType.NewPassword,
             fehler = fehler?.takeIf { it.feld == "wiederholung" }?.meldung,
             tastatur = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
         )
@@ -205,7 +205,7 @@ fun SchrittStammdaten(k: OnboardingKontext) {
         name: String,
         label: String,
         modifier: Modifier = Modifier,
-        platzhalter: String? = null,
+        hinweis: String? = null,
         inhalt: ContentType? = null,
         tastatur: KeyboardType = KeyboardType.Text,
         gross: KeyboardCapitalization = KeyboardCapitalization.Sentences,
@@ -214,7 +214,7 @@ fun SchrittStammdaten(k: OnboardingKontext) {
         wert = werte[name] ?: "",
         aendern = { setzen(name, it) },
         modifier = modifier.bringIntoViewRequester(felder.getValue(name)),
-        platzhalter = platzhalter,
+        hinweis = hinweis,
         fehler = fehlerText(name),
         inhaltsTyp = inhalt,
         tastatur = KeyboardOptions(capitalization = gross, keyboardType = tastatur, imeAction = ImeAction.Next),
@@ -226,7 +226,7 @@ fun SchrittStammdaten(k: OnboardingKontext) {
             Feld("vorname", "Vorname", Modifier.weight(1f), inhalt = ContentType.PersonFirstName, gross = KeyboardCapitalization.Words)
             Feld("nachname", "Nachname", Modifier.weight(1f), inhalt = ContentType.PersonLastName, gross = KeyboardCapitalization.Words)
         }
-        Feld("titel", "Titel (freiwillig)", platzhalter = "", inhalt = ContentType.PersonNamePrefix)
+        Feld("titel", "Titel (freiwillig)", inhalt = ContentType.PersonNamePrefix)
         // Das Geburtsdatum (1900 bis heute); ohne Wert beginnt der Kalender 1970.
         DatumFeld(
             "Geburtsdatum",
@@ -263,7 +263,7 @@ fun SchrittStammdaten(k: OnboardingKontext) {
         }
 
         KleinKopf("Kontakt", Modifier.padding(top = 10.dp))
-        Feld("telefon", "Telefon", platzhalter = "Festnetz", inhalt = ContentType.PhoneNumber, tastatur = KeyboardType.Phone)
+        Feld("telefon", "Telefon", hinweis = "Festnetz", inhalt = ContentType.PhoneNumber, tastatur = KeyboardType.Phone)
         Feld("mobil", "Mobil", inhalt = ContentType.PhoneNumber, tastatur = KeyboardType.Phone)
         RahmenFeld("E-Mail", k.zustand.profil.email ?: "", {}, gesperrt = true)
         Fuss("Telefon oder Mobil genügt. Die E-Mail-Adresse ist dein Login; ändern kann sie der Vorstand.")
@@ -422,7 +422,7 @@ fun SchrittNotfallkontakt(k: OnboardingKontext) {
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next))
         RahmenFeld("Telefon", telefon, { telefon = it }, inhaltsTyp = ContentType.PhoneNumber,
             tastatur = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next))
-        RahmenFeld("Verhältnis", beziehung, { beziehung = it }, platzhalter = "etwa Mutter, Partner")
+        RahmenFeld("Verhältnis", beziehung, { beziehung = it }, hinweis = "z. B. Mutter, Partner")
     }
     OnboardingKnoepfe(k) {
         val r = k.aktionen.speichereNotfallkontakt(name, telefon, beziehung)
@@ -508,7 +508,7 @@ fun MandatFelder(
         RahmenFeld("Kontoinhaber", kontoinhaber, kontoinhaberAendern,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next))
         Fuss(Mandatregeln.INHABER_HINWEIS)
-        RahmenFeld("IBAN", iban, ibanAendern, platzhalter = "DE…",
+        RahmenFeld("IBAN", iban, ibanAendern,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii))
 
         KleinKopf("Mandat", Modifier.padding(top = 10.dp))
@@ -586,9 +586,9 @@ fun SchrittTennis(k: OnboardingKontext) {
     var fehler by remember { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        RahmenFeld(Lk.FELD_LABEL, lk, { fehler = null; lk = it }, platzhalter = "etwa 18,5", fehler = fehler,
+        RahmenFeld(Lk.FELD_LABEL, lk, { fehler = null; lk = it }, hinweis = "z. B. 18,5", fehler = fehler,
             tastatur = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next))
-        RahmenFeld("nuLiga-ID", nuliga, { fehler = null; nuliga = it }, platzhalter = "freiwillig",
+        RahmenFeld("nuLiga-ID", nuliga, { fehler = null; nuliga = it }, hinweis = "Freiwillig",
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.None))
         if (fehler == null) Fuss(Lk.FELD_HINWEIS)
     }
