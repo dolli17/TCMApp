@@ -19,13 +19,15 @@
      --knopf-schatten  Schatten nach innen beim Drücken
      --knopf-neigung   1: neigt sich zur Maus
    components/KnopfBewegung.tsx liefert --knopf-breite, für den Finger
-   data-druck und für die Maus data-maus mit --maus-x und --maus-y (−1 bis 1).
+   data-druck und für die Maus data-maus („neigt“ mit --maus-x und --maus-y,
+   −1 bis 1). Nur zusammen mit data-maus zählt :hover: Nach einem Tipp mit dem
+   Finger bliebe es stehen.
    Eingetaucht wird über translate und scale, geneigt über transform; in Ruhe
    sind alle drei none, der Knopf sieht aus wie ohne diese Regeln. */
 :is(
   .knopf:not(span), .rueck-kreis, .toast-aktion, .glocke, .blatt-zu, .blatt-bearbeiten, .blatt-aktion,
   .zeilen-stift, a.stift, .mehr-knopf, .fz-zu, .fz-csv, .entfernen, a.tag-pfeil, .onboarding-zurueck,
-  .geld-knopf, .kiosk-knopf, .kiosk-mehr button, .ungespeichert-leiste button
+  .tag-schieber a, .geld-knopf, .kiosk-knopf, .kiosk-mehr button, .ungespeichert-leiste button
 ) {
   --knopf: 1;
   -webkit-tap-highlight-color: transparent;
@@ -35,7 +37,7 @@
     scale var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder)), transform .485s var(--ease-nachlauf);
 
   /* Die Maus ist darüber: wandern, neigen und ein leichter Schatten. */
-  &[data-maus]:hover:not(:disabled, [aria-disabled="true"]) {
+  &[data-maus="neigt"]:hover:not(:disabled, [aria-disabled="true"]) {
     transform: perspective(500px) translate(calc(var(--maus-x) * 3px), calc(var(--maus-y) * 2px))
       rotateX(calc(var(--maus-y) * -6deg)) rotateY(calc(var(--maus-x) * 6deg * min(1, 150 / var(--knopf-breite))));
     box-shadow: 0 5px 14px color-mix(in srgb, var(--blue) 26%, transparent), inset 0 0 0 transparent;
@@ -50,7 +52,7 @@
      lässt los) oder mit dem Finger (data-druck). „tipp“ ist der Rest eines
      kurzen Tipps und bleibt sichtbar, auch wenn sich der Knopf sofort sperrt. */
   &:is(
-    :not(:disabled, [aria-disabled="true"]):is(:active:is(:hover, :focus-visible):not([data-druck]), [data-druck="tief"]),
+    :not(:disabled, [aria-disabled="true"]):is(:active:is([data-maus]:hover, :focus-visible):not([data-druck]), [data-druck="tief"]),
     [data-druck="tipp"]
   ) {
     box-shadow: 0 0 0 transparent, var(--knopf-schatten, inset 0 2px 5px rgba(10, 22, 36, .16));
@@ -68,9 +70,10 @@
      Finger macht ein durchsichtiges Abbild die Gegenbewegung, mit derselben
      Dauer und Kurve. will-change gibt ihm den Bezug, ohne position zu ändern;
      nur dann, sonst lägen Knöpfe in Ruhe über Leisten ohne z-index. */
-  &:is(:hover, :active, [data-druck]) { will-change: transform; }
-  &:is(:hover, :active, [data-druck])::before {
-    content: ""; position: absolute; inset: -1px; border-radius: inherit;
+  &:is([data-maus]:hover, [data-druck]) { will-change: transform; }
+  &:is([data-maus]:hover, [data-druck])::before {
+    content: ""; position: absolute; border-radius: inherit;
+    inset: -2px; /* bis an den Rand und 1 px darüber: Firefox rundet bei krummen Maßen sonst daneben */
     translate: 0 calc(var(--knopf-ein, 0px) / var(--knopf-mass, 1) * -1);
     scale: calc(1 / var(--knopf-mass, 1));
     transition: translate var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder)),
@@ -102,7 +105,7 @@
   -webkit-tap-highlight-color: transparent;
   &::before, & svg { transition: translate .42s var(--ease-feder), scale .42s var(--ease-feder); }
   @media (prefers-reduced-motion: no-preference) {
-    &:is(:not(:disabled):is(:active:is(:hover, :focus-visible):not([data-druck]), [data-druck="tief"]), [data-druck="tipp"]) {
+    &:is(:not(:disabled):is(:active:is([data-maus]:hover, :focus-visible):not([data-druck]), [data-druck="tief"]), [data-druck="tipp"]) {
       &::before, & svg { translate: 0 1px; scale: .86; transition: translate 80ms ease-out, scale 80ms ease-out; }
     }
   }
