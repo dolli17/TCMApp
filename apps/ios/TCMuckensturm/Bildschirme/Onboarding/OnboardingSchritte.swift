@@ -59,7 +59,6 @@ struct SchrittPasswort: View {
     @State private var passwort = ""
     @State private var wiederholung = ""
     @State private var fehler: Profil.Fehler?
-    @State private var versuche = 0
 
     var body: some View {
         if k.zustand.erledigt(.passwort) {
@@ -73,8 +72,6 @@ struct SchrittPasswort: View {
                          inhaltsTyp: .newPassword, gross: .never, geheim: true, bedienName: "Passwort wiederholen")
             } footer: {
                 Text(PasswortTexte.setzenUnterzeile).font(.footnote).foregroundStyle(Farbe.ink2)
-                    // An der Ansicht statt am Speichern: Die Antwort des Servers kann nach dem Abmelden kommen.
-                    .onChange(of: versuche) { if let fehler { FehlerAnsage.senden(fehler.meldung) } }
             }
             .fuss(OnboardingAktionen(k: k, speichern: speichern))
         }
@@ -83,14 +80,13 @@ struct SchrittPasswort: View {
     private func speichern() async -> Ergebnis {
         // Dieselben Regeln wie "Passwort festlegen".
         if let text = PasswortRegeln.pruefen(passwort: passwort, wiederholung: wiederholung) {
-            fehler = .init(feld: text == PasswortTexte.zuKurz ? "passwort" : "wiederholung", meldung: text)
-            versuche += 1
-            return .erfolg("")
+            let feld = text == PasswortTexte.zuKurz ? "passwort" : "wiederholung"
+            fehler = .init(feld: feld, meldung: text)
+            return .fehler(text, feld: feld)
         }
         if let text = await sitzung.passwortSpeichern(passwort) {
             fehler = .init(feld: "passwort", meldung: text)
-            versuche += 1
-            return .erfolg("")
+            return .fehler(text, feld: "passwort")
         }
         return await k.weiter()
     }
@@ -153,18 +149,16 @@ struct SchrittStammdaten: View {
             case let .fehler(f):
                 fehler = f
                 zeigeFeld(f.feld)
-                FehlerAnsage.senden(f.meldung)
-                return .erfolg("")
+                return .fehler(f.meldung, feld: f.feld)
             case let .ok(geburtstag):
                 senden["geburtsdatum"] = geburtstag
             }
             let r = await k.daten.speichereStammdaten(senden)
             fehler = r.feld.map { Profil.Fehler(feld: $0, meldung: r.meldung) }
             if !r.ok {
-                guard let feld = r.feld, OnboardingLogik.stammdatenFelder.contains(feld) else { return r }
+                guard let feld = r.feld, OnboardingLogik.stammdatenFelder.contains(feld) else { return .fehler(r.meldung) }
                 zeigeFeld(feld)
-                FehlerAnsage.senden(r.meldung)
-                return .erfolg("")
+                return r
             }
             return await k.weiter()
         })
@@ -306,10 +300,6 @@ struct SchrittNotfallkontakt: View {
         .fuss(OnboardingAktionen(k: k) {
             let r = await k.daten.speichereNotfallkontakt(name: name, telefon: telefon, beziehung: beziehung)
             fehler = r.feld.map { Profil.Fehler(feld: $0, meldung: r.meldung) }
-            if fehler != nil {
-                FehlerAnsage.senden(r.meldung)
-                return .erfolg("")
-            }
             return r.ok ? await k.weiter() : r
         })
         .onChange(of: [name, telefon]) {
@@ -495,10 +485,6 @@ struct SchrittTennis: View {
         .fuss(OnboardingAktionen(k: k) {
             let r = await k.daten.speichereTennis(lk: lk, nuligaId: nuliga)
             fehler = r.feld.map { Profil.Fehler(feld: $0, meldung: r.meldung) }
-            if fehler != nil {
-                FehlerAnsage.senden(r.meldung)
-                return .erfolg("")
-            }
             return r.ok ? await k.weiter() : r
         })
         .onAppear {

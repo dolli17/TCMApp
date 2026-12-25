@@ -116,6 +116,14 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
             b.aktivesFeld?.insertText("1")
             let beides = await b.warte { fehler() == 0 }
             XCTAssertTrue(beides, "Beide ausgefuellt: \(b.texte())")
+
+            // Abgemeldet, bevor die Pruefung fertig ist.
+            b.aktivesFeld?.deleteBackward()
+            await b.atme()
+            XCTAssertTrue(b.tippe("Weiter"))
+            b.zeige(Text("Anmelden"))
+            await b.atme(1)
+            XCTAssertEqual(self.angesagt.count, 3, "Nach dem Verlassen")
         }) { assistent(a) }
     }
 

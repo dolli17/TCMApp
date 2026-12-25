@@ -117,12 +117,12 @@ final class KontoBildschirmTests: BildschirmTestfall {
                 XCTAssertTrue(b.tippe("Speichern"))
                 await b.warte { self.angesagt.count == versuch }
             }
-            b.aktivesFeld?.insertText("8")
+            // iOS leert ein Passwortfeld beim erneuten Antippen.
+            await b.tippeText("12345678", feld: "Neues Passwort")
             await b.atme()
             XCTAssertTrue(b.tippe("Speichern"))
             await b.warte { self.angesagt.count == 3 }
-            XCTAssertEqual(self.angesagt.count, 3)
-            XCTAssertEqual(self.angesagt.prefix(2), [PasswortTexte.zuKurz, PasswortTexte.zuKurz])
+            XCTAssertEqual(self.angesagt, [PasswortTexte.zuKurz, PasswortTexte.zuKurz, PasswortTexte.ungleich])
         }
     }
 
@@ -154,6 +154,14 @@ final class KontoBildschirmTests: BildschirmTestfall {
             b.aktivesFeld?.insertText("1")
             let weg = await b.warte { fehler() == 0 }
             XCTAssertTrue(weg, "Nach der Korrektur: \(b.texte())")
+
+            // Seite zu, bevor die Pruefung fertig ist.
+            b.aktivesFeld?.deleteBackward()
+            await b.atme()
+            XCTAssertTrue(b.tippe("Speichern"))
+            b.zeige(Text("Konto"))
+            await b.atme(1)
+            XCTAssertEqual(self.angesagt.count, 2, "Nach dem Verlassen")
         }
     }
 

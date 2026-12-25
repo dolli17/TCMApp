@@ -651,7 +651,7 @@ struct AnmeldeKarte: View {
                     .id("bemerkung")
                     .padding(.top, 22)
                     .onChange(of: bemerkung) { _, neu in
-                        if neu.count > 500 { bemerkung = String(neu.prefix(500)) }
+                        if neu.utf16.count > 500 { bemerkung = neu.gekuerzt(auf: 500) }
                     }
 
                     if let fee = e.gebuehrCent, fee != 0 {

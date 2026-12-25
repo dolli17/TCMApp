@@ -522,6 +522,7 @@ private struct Stammdatenformular: View {
     @FocusState private var aktivesFeld: String?
     @State private var fehlerFeld: String?
     @State private var meldung: Ergebnis?
+    @State private var versuche = 0
     @State private var laeuft = false
     @State private var bereit = false
 
@@ -548,7 +549,7 @@ private struct Stammdatenformular: View {
                 FormEinleitung(symbol: symbol, text: text)
             }
             if let meldung, fehlerFeld == nil {
-                FormMeldung(text: meldung.meldung, ok: meldung.ok)
+                FormMeldung(text: meldung.meldung, ok: meldung.ok, versuch: versuche)
             }
             ForEach(Array(reihen.enumerated()), id: \.offset) { _, reihe in
                 FeldReihe {
@@ -568,6 +569,7 @@ private struct Stammdatenformular: View {
             }
         }
         .aktivesFeldZeigen(aktivesFeld)
+        .sagtFeldfehlerAn(fehlerFeld == nil ? nil : meldung?.meldung, versuch: versuche)
         .sensoryFeedback(.error, trigger: meldung) { _, neu in neu?.ok == false }
         // Der Entwurf startet beim gespeicherten Stand.
         .onAppear {
@@ -610,7 +612,7 @@ private struct Stammdatenformular: View {
             } else {
                 meldung = r
                 fehlerFeld = r.feld
-                if r.feld != nil { FehlerAnsage.senden(r.meldung) }
+                versuche += 1
             }
         }
     }
@@ -629,6 +631,7 @@ private struct TennisFormular: View {
     @State private var nuliga = ""
     @State private var bereit = false
     @State private var meldung: Ergebnis?
+    @State private var versuche = 0
     @State private var laeuft = false
 
     private var geaendert: Bool {
@@ -641,7 +644,7 @@ private struct TennisFormular: View {
         let gespeicherteLk = TennisLogik.entwurf(profil).lk
         FormBlatt(titel: TennisLogik.titel, geaendert: geaendert, laeuft: laeuft, speichern: absenden, zu: zu) {
             if let meldung, meldung.feld == nil {
-                FormMeldung(text: meldung.meldung, ok: meldung.ok)
+                FormMeldung(text: meldung.meldung, ok: meldung.ok, versuch: versuche)
             }
             // Der gespeicherte Stand gross auf der blauen Karte, wie im Entwurf.
             if !gespeicherteLk.isEmpty {
@@ -687,6 +690,7 @@ private struct TennisFormular: View {
             )
             Text("\(TennisLogik.lkWarum) \(LkEingabe.hinweis)").font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
         }
+        .sagtFeldfehlerAn(meldung?.feld == nil ? nil : meldung?.meldung, versuch: versuche)
         // Der Entwurf startet beim gespeicherten Stand.
         .onAppear {
             guard !bereit else { return }
@@ -713,7 +717,7 @@ private struct TennisFormular: View {
                 gespeichert(r.meldung)
             } else {
                 meldung = r
-                if r.feld != nil { FehlerAnsage.senden(r.meldung) }
+                versuche += 1
             }
         }
     }
@@ -1015,7 +1019,7 @@ private struct EndeFormular: View {
                                 label: mitglied ? Kuendigung.grundLabel : "Nachname",
                                 text: Binding(
                                     get: { text },
-                                    set: { text = mitglied && $0.count > Kuendigung.grundMax ? String($0.prefix(Kuendigung.grundMax)) : $0 }
+                                    set: { text = mitglied ? $0.gekuerzt(auf: Kuendigung.grundMax) : $0 }
                                 ),
                                 stil: .grau, fehler: nachnameFehler, zeilen: mitglied ? 4...8 : nil
                             )

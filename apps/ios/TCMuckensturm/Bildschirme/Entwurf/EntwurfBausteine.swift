@@ -361,6 +361,19 @@ extension View {
         onAppear { FehlerAnsage.senden(text) }
             .onChange(of: versuch) { FehlerAnsage.senden(text) }
     }
+
+    /// Fuer Formulare mit Fehlern an den Feldern: jeder Versuch wird angesagt, solange das Formular steht.
+    func sagtFeldfehlerAn(_ text: String?, versuch: Int) -> some View {
+        onChange(of: versuch) { if let text { FehlerAnsage.senden(text) } }
+    }
+}
+
+extension String {
+    /// Kuerzt auf UTF-16-Einheiten, wie die Pruefungen zaehlen. Fuer `count` ist ein Emoji nur ein Zeichen.
+    func gekuerzt(auf max: Int) -> String {
+        var rest = max
+        return String(prefix { rest -= $0.utf16.count; return rest >= 0 })
+    }
 }
 
 /// Bewegung der Eingabefelder (docs/design/bewegung.md, Abschnitt 1). Unter "Bewegung reduzieren" wird nur ueberblendet.

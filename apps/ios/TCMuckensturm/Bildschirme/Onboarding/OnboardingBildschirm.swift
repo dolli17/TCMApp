@@ -394,7 +394,8 @@ private struct OnboardingFusszeile: View {
 
 /**
  * Weiter, Ueberspringen, Zurueck. Ein Fehler beim Speichern bleibt hier
- * stehen; geht es weiter, verschwindet der Schritt ohnehin.
+ * stehen; geht es weiter, verschwindet der Schritt ohnehin. Einer mit `feld`
+ * steht schon am Feld und wird hier nur angesagt.
  */
 struct OnboardingAktionen: View {
     let k: OnboardingKontext
@@ -404,6 +405,7 @@ struct OnboardingAktionen: View {
 
     @State private var laeuft = false
     @State private var meldung: String?
+    @State private var feldfehler: String?
     @State private var versuche = 0
 
     var body: some View {
@@ -425,6 +427,7 @@ struct OnboardingAktionen: View {
                     .frame(minHeight: 44)
             }
         }
+        .sagtFeldfehlerAn(feldfehler, versuch: versuche)
         .sensoryFeedback(.error, trigger: meldung) { _, neu in neu != nil }
         .onAppear { zurueckOben.aktion = k.zurueck }
     }
@@ -439,7 +442,7 @@ struct OnboardingAktionen: View {
             let r = await tun()
             laeuft = false
             if !r.ok {
-                meldung = r.meldung
+                (meldung, feldfehler) = r.feld == nil ? (r.meldung, nil) : (nil, r.meldung)
                 versuche += 1
             }
         }
