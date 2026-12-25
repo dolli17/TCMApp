@@ -143,7 +143,8 @@ So setzt das Web Abschnitt 1 und 5 von [`bewegung.md`](bewegung.md) um:
   er blendet beim Antippen in 120 ms aus. Der Kiosk bleibt, wie er ist.
 - Ein Fehler steht unter dem Kasten, nicht darin: Der Kasten bekommt nur den roten Rand und bleibt
   gleich hoch. Beides bleibt, bis die Eingabe stimmt, auch beim Tippen. Die Zeile kommt erst mit dem
-  Fehler dazu, Platz dafür bleibt nicht frei. Die Vorlesefunktion sagt den Fehler an, sobald er erscheint.
+  Fehler dazu, Platz dafür bleibt nicht frei. `HinweisFeld` sagt ihn beim Erscheinen auch
+  der Vorlesefunktion an; deshalb erst nach dem Verlassen prüfen, nicht beim ersten Zeichen.
 - „Bewegung reduzieren“: Der Name gleitet nicht, er blendet in 120 ms über.
 - Auf Touch-Geräten ist die Eingabe 16 px groß, sonst vergrößert Safari beim Antippen die Seite.
 

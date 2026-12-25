@@ -862,6 +862,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
     ...(b.ist_eigene ? [] : [b.bucher_name ?? "Wer gebucht hat"]),
     ...b.spieler.filter((_, i) => b.spieler_ids?.[i] && b.spieler_ids[i] !== props.meineId),
   ];
+  const stornoSatz = !nurStorno && !istSerientermin && darfVerwalten && (b.spieler.length > 0 || benachrichtigt.length > 0);
 
   const serie = istSerientermin ? props.serien?.find((s) => s.id === b.serie_id) : undefined;
   const gefahrText = istSerientermin
@@ -1017,11 +1018,11 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
         {/* Zweiter Schritt im Blatt, kein eigenes Fenster (Board 13 und 14). */}
         {stornoOffen && (
           <div className="blatt-gruppe">
-            {!nurStorno && !istSerientermin && darfVerwalten && (b.spieler.length > 0 || benachrichtigt.length > 0) && (
-              <p className="blatt-satz">
+            {stornoSatz && (
+              <p id={`${grundHinweis}-satz`} className="blatt-satz">
                 {b.spieler.length > 0 && `Mit ${mitWem}. `}
                 {benachrichtigt.length > 0 &&
-                  `${new Intl.ListFormat("de").format(benachrichtigt)} ${benachrichtigt.length === 1 ? "bekommt" : "bekommen"} eine Nachricht${grundPflicht || grund.trim() ? " mit deinem Grund" : ""}.`}
+                  `${new Intl.ListFormat("de").format(benachrichtigt)} ${benachrichtigt.length === 1 ? "bekommt" : "bekommen"} eine Nachricht${grundPflicht ? " mit deinem Grund." : ". Wenn du einen Grund angibst, steht er darin."}`}
               </p>
             )}
             {!darfVerwalten && darf.leave && (
@@ -1033,7 +1034,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
                   type="text"
                   required={grundPflicht}
                   aria-invalid={grundFehlt || undefined}
-                  aria-describedby={grundFehlt ? grundHinweis : undefined}
+                  aria-describedby={[stornoSatz && `${grundHinweis}-satz`, grundFehlt && grundHinweis].filter(Boolean).join(" ") || undefined}
                   value={grund}
                   placeholder=" "
                   onChange={(e) => setGrund(e.target.value)}

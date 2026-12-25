@@ -679,6 +679,7 @@ test.describe("Mitgliederverwaltung", () => {
     // irgendetwas an die Datenbank geht.
     const feld = karte.getByLabel("IBAN");
     await feld.fill("DE89370400440532013001");
+    await feld.blur();
     await expect(karte.locator(".feldfehler")).toContainText("nicht gültig");
     await expect(feld).toHaveAccessibleDescription(/IBAN ist nicht gültig/);
     const erfassen = karte.locator("form").getByRole("button", { name: "Mandat erfassen" });

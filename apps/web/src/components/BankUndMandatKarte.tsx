@@ -41,6 +41,8 @@ export function BankUndMandatKarte({
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
   const [iban, setIban] = useState("");
+  /** Den Fehler erst nach dem ersten Verlassen zeigen, sonst meldet er sich beim ersten Zeichen. */
+  const [ibanVerlassen, setIbanVerlassen] = useState(false);
   const [offen, setOffen] = useState(false);
   const [widerrufOffen, setWiderrufOffen] = useState<string | null>(null);
   const [entsperren, setEntsperren] = useState<string | null>(null);
@@ -56,6 +58,7 @@ export function BankUndMandatKarte({
       if (e.ok) {
         setOffen(false);
         setIban("");
+        setIbanVerlassen(false);
       }
     });
   }
@@ -207,7 +210,7 @@ export function BankUndMandatKarte({
             <HinweisFeld
               className="breit"
               name="IBAN"
-              fehler={ibanGeprueft === false && "Diese IBAN ist nicht gültig – bitte die Ziffern prüfen."}
+              fehler={ibanVerlassen && ibanGeprueft === false && "Diese IBAN ist nicht gültig – bitte die Ziffern prüfen."}
               ergebnis={ibanGeprueft === true && `Prüfziffer stimmt: ${formatIban(ibanRoh)}`}
             >
               {(angaben) => (
@@ -218,7 +221,10 @@ export function BankUndMandatKarte({
                   autoComplete="off"
                   spellCheck={false}
                   onChange={(e) => setIban(e.target.value)}
-                  onBlur={() => ibanGeprueft && setIban(formatIban(ibanRoh))}
+                  onBlur={() => {
+                    setIbanVerlassen(true);
+                    if (ibanGeprueft) setIban(formatIban(ibanRoh));
+                  }}
                 />
               )}
             </HinweisFeld>
@@ -244,6 +250,7 @@ export function BankUndMandatKarte({
               onClick={() => {
                 setOffen(false);
                 setIban("");
+                setIbanVerlassen(false);
               }}
             >
               Abbrechen

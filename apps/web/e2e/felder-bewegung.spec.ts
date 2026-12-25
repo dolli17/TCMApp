@@ -191,7 +191,7 @@ test("Hinweis im Kasten, Fehler darunter, beides einmal vorgelesen", async ({ pa
   const hoehe = (await kasten(iban).boundingBox())!.height;
   await iban.fill("DE00");
   await iban.blur();
-  await expect(page.locator("form").getByRole("alert"), "der Fehler erscheint erst beim Verlassen").toHaveText(/^Diese IBAN ist nicht gültig\./);
+  await expect(page.locator("form").getByRole("alert")).toHaveText(/^Diese IBAN ist nicht gültig\./);
   await expect(iban).toHaveAccessibleName("IBAN");
   await expect(iban).toHaveAccessibleDescription("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.");
   expect((await kasten(iban).boundingBox())!.height, "der Fehler steht unter dem Kasten").toBe(hoehe);
