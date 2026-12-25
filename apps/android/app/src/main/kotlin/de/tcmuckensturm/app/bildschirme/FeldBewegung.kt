@@ -14,8 +14,6 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,7 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -110,22 +108,25 @@ private fun anteil(an: Boolean, dauer: Int, kurve: Easing, sofort: Boolean = fal
 @Composable
 internal fun Modifier.feldRand(fokus: Boolean, flaeche: Color, radius: Dp, ruhe: Color? = null, fehler: Boolean = false): Modifier {
     val f = TcmTheme.farben
-    val form = RoundedCornerShape(radius)
-    val rand by anteil(fokus, FAERBEN, Weich)
+    val rand = anteil(fokus, FAERBEN, Weich)
     val ring = anteil(fokus, GLEITEN, Weich)
-    return drawBehind {
-        val breite = 3.dp.toPx()
-        drawRoundRect(
-            f.blueSoft,
-            topLeft = Offset(-breite / 2, -breite / 2),
-            size = Size(size.width + breite, size.height + breite),
-            cornerRadius = CornerRadius(radius.toPx() + breite / 2),
-            style = Stroke(breite),
-            alpha = ring.value,
+    return drawWithContent {
+        // Ein Strich der Breite `b`, `aussen` neben der Kante (negativ: innen).
+        fun strich(farbe: Color, b: Float, aussen: Float, deckung: Float = 1f) = drawRoundRect(
+            farbe,
+            topLeft = Offset(-aussen, -aussen),
+            size = Size(size.width + 2 * aussen, size.height + 2 * aussen),
+            cornerRadius = CornerRadius(radius.toPx() + aussen),
+            style = Stroke(b),
+            alpha = deckung,
         )
+        val duenn = 1.dp.toPx()
+        val breit = 3.dp.toPx()
+        strich(f.blueSoft, breit, breit / 2, ring.value)
+        drawRoundRect(flaeche, cornerRadius = CornerRadius(radius.toPx()))
+        drawContent()
+        strich(if (fehler) f.red else lerp(ruhe ?: f.blue.copy(alpha = 0f), f.blue, rand.value), duenn, -duenn / 2)
     }
-        .background(flaeche, form)
-        .border(1.dp, if (fehler) f.red else lerp(ruhe ?: f.blue.copy(alpha = 0f), f.blue, rand), form)
 }
 
 /**
@@ -208,15 +209,9 @@ internal fun FeldKasten(
             }
             rechts?.invoke()
         }
-        if (hinweis != null) FeldHinweis(hinweis)
+        if (hinweis != null) Text(hinweis, style = Entwurf.footnote, color = f.ink2, modifier = Modifier.padding(horizontal = 4.dp))
         if (fehler != null) Text(fehler, style = Entwurf.footnote, color = f.redInk, modifier = Modifier.padding(horizontal = 4.dp))
     }
-}
-
-/** Dauerhafter Hinweis unter einem Feld: Beispiel, Format oder "Freiwillig". */
-@Composable
-internal fun FeldHinweis(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = Entwurf.footnote, color = TcmTheme.farben.ink2, modifier = modifier.padding(horizontal = 4.dp))
 }
 
 /**

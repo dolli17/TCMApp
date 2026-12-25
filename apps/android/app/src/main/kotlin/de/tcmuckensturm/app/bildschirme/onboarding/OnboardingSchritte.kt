@@ -164,7 +164,7 @@ fun SchrittPasswort(k: OnboardingKontext) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         RahmenFeld(
             "Neues Passwort", passwort, { if (fehler?.feld == "passwort") fehler = null; passwort = it },
-            geheim = true, bedienName = "Passwort", inhaltsTyp = ContentType.NewPassword,
+            geheim = true, inhaltsTyp = ContentType.NewPassword,
             fehler = fehler?.takeIf { it.feld == "passwort" }?.meldung,
             tastatur = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
         )

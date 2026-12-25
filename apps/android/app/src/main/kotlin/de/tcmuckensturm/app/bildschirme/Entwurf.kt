@@ -472,7 +472,7 @@ fun RahmenFeld(
         fehler = fehler,
         rechts = when {
             gesperrt -> {
-                { Icon(Icons.Outlined.Lock, contentDescription = null, tint = f.muted, modifier = Modifier.padding(end = 8.dp).size(16.dp)) }
+                { Icon(Icons.Outlined.Lock, contentDescription = null, tint = f.muted, modifier = Modifier.padding(horizontal = 8.dp).size(16.dp)) }
             }
             geheim -> {
                 {

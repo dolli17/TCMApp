@@ -96,7 +96,6 @@ import de.tcmuckensturm.app.bildschirme.Karte
 import de.tcmuckensturm.app.bildschirme.KleinKopf
 import de.tcmuckensturm.app.bildschirme.Pille
 import de.tcmuckensturm.app.bildschirme.PillenTon
-import de.tcmuckensturm.app.bildschirme.FeldHinweis
 import de.tcmuckensturm.app.bildschirme.FeldReihe
 import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
@@ -755,29 +754,27 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, gea
                 Merkmal.Darstellung.EINGABE -> {
                     val gespeichert = m.werte.firstOrNull()?.text ?: ""
                     val text = texte[m.code] ?: gespeichert
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        RahmenFeld(
-                            label = m.name,
-                            wert = text,
-                            aendern = { texte[m.code] = it },
-                            modifier = Modifier.weight(1f),
-                            stil = FeldStil.GRAU,
-                            tastatur = KeyboardOptions(keyboardType = if (m.art == "number") KeyboardType.Decimal else KeyboardType.Text),
+                    RahmenFeld(
+                        label = m.name,
+                        wert = text,
+                        aendern = { texte[m.code] = it },
+                        stil = FeldStil.GRAU,
+                        hinweis = m.beschreibung.ifEmpty { null },
+                        tastatur = KeyboardOptions(keyboardType = if (m.art == "number") KeyboardType.Decimal else KeyboardType.Text),
+                    )
+                    // Unter dem Feld wie in iOS; daneben naehme es dem Feld beim ersten Zeichen Breite.
+                    if (texte[m.code] != null && text != gespeichert) {
+                        Text(
+                            "Sichern",
+                            style = Entwurf.schrift(17.sp, FontWeight.SemiBold),
+                            color = if (laeuft) f.muted else f.blueInk,
+                            modifier = Modifier
+                                .align(Alignment.End)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = !laeuft, role = Role.Button) { ausfuehren { aktionen.setzeMerkmal(m.code, text = text) } }
+                                .padding(horizontal = 8.dp, vertical = 13.dp),
                         )
-                        if (texte[m.code] != null && text != gespeichert) {
-                            Text(
-                                "Sichern",
-                                style = Entwurf.schrift(17.sp, FontWeight.SemiBold),
-                                color = if (laeuft) f.muted else f.blueInk,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable(enabled = !laeuft, role = Role.Button) { ausfuehren { aktionen.setzeMerkmal(m.code, text = text) } }
-                                    .padding(8.dp),
-                            )
-                        }
                     }
-                    // Unter der ganzen Zeile, damit nichts umbricht, wenn "Sichern" erscheint.
-                    if (m.beschreibung.isNotEmpty()) FeldHinweis(m.beschreibung, Modifier.padding(top = 4.dp))
                 }
                 Merkmal.Darstellung.JA_NEIN -> {}
             }

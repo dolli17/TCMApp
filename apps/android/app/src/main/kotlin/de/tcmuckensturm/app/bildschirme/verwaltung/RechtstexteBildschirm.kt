@@ -254,7 +254,8 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, sch
             text,
             { text = it },
             stil = FeldStil.GRAU,
-            gesperrt = laeuft,
+            // Ein Schloss naehme dem Text Breite; er braeche beim Senden neu um.
+            bedienbar = !laeuft,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             zeilen = 1..Int.MAX_VALUE,
         )
