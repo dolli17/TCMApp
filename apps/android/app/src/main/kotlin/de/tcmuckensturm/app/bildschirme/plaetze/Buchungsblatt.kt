@@ -719,7 +719,7 @@ private fun GrauesSuchfeld(wert: String, aendern: (String) -> Unit, modifier: Mo
     ) {
         Icon(Icons.Filled.Search, contentDescription = null, tint = f.muted, modifier = Modifier.size(20.dp))
         Box(Modifier.weight(1f)) {
-            Platzhalter("Name suchen …", wert.isEmpty(), fokus, Entwurf.body, stumm = true)
+            Platzhalter("Name suchen …", wert.isEmpty(), fokus, Entwurf.body, zeilen = 2, stumm = true)
             BasicTextField(
                 wert,
                 aendern,

@@ -135,7 +135,7 @@ internal fun Modifier.feldRand(fokus: Boolean, flaeche: Color, radius: Dp, ruhe:
  * zurueck, wenn es leer verlassen wird. `stumm`, wenn das Feld selbst schon so heisst.
  */
 @Composable
-internal fun Platzhalter(text: String, leer: Boolean, fokus: Boolean, stil: TextStyle, zeilen: Int = 1, stumm: Boolean = false) {
+internal fun Platzhalter(text: String, leer: Boolean, fokus: Boolean, stil: TextStyle, zeilen: Int, stumm: Boolean = false) {
     val deckung = anteil(leer && !fokus, BLENDEN, LinearEasing)
     if (!leer) return
     Text(
