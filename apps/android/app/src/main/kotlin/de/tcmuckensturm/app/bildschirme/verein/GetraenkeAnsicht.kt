@@ -455,16 +455,20 @@ fun GetraenkeSeite(
                     }
                     val gruppen = VereinLogik.kartengruppen(inhalt.karte)
                     gruppen.forEachIndexed { i, g ->
-                        KartenLeiste(g.titel, if (i == 0) "Mit + auswählen, unten eintragen" else null)
-                        Spacer(Modifier.height(4.dp))
-                        g.artikel.forEachIndexed { j, a ->
-                            if (j > 0) Trennlinie(66.dp)
-                            Artikelzeile(a, korb[a.id] ?: 0, stand.laeuft, a.id in stand.fehlgeschlagen) { um ->
-                                if (um > 0) haptik.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                                aktionen.aendern(a.id, um)
+                        key(g.titel) {
+                            KartenLeiste(g.titel, if (i == 0) "Mit + auswählen, unten eintragen" else null)
+                            Spacer(Modifier.height(4.dp))
+                            g.artikel.forEachIndexed { j, a ->
+                                key(a.id) {
+                                    if (j > 0) Trennlinie(66.dp)
+                                    Artikelzeile(a, korb[a.id] ?: 0, stand.laeuft, a.id in stand.fehlgeschlagen) { um ->
+                                        if (um > 0) haptik.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                        aktionen.aendern(a.id, um)
+                                    }
+                                }
                             }
+                            Spacer(Modifier.height(16.dp))
                         }
-                        Spacer(Modifier.height(16.dp))
                     }
                 }
             }
@@ -666,12 +670,16 @@ fun ZuletztSeite(stand: GetraenkeStand, jetzt: Instant, zurueck: () -> Unit, akt
                             GrauFlaeche { Text("Noch nichts entnommen.", style = Entwurf.body, color = f.ink2) }
                         }
                         VereinLogik.nachTag(inhalt.buchungen, jetzt).forEach { (titel, buchungen) ->
-                            KleinKopf(titel, Modifier.padding(bottom = 2.dp))
-                            buchungen.forEachIndexed { i, b ->
-                                if (i > 0) Trennlinie(0.dp)
-                                Entnahme(b, jetzt, stand.laeuft, stand.markiert?.trifft(b.id) == true, aktionen.zuruecknehmen)
+                            key(titel) {
+                                KleinKopf(titel, Modifier.padding(bottom = 2.dp))
+                                buchungen.forEachIndexed { i, b ->
+                                    key(b.id) {
+                                        if (i > 0) Trennlinie(0.dp)
+                                        Entnahme(b, jetzt, stand.laeuft, stand.markiert?.trifft(b.id) == true, aktionen.zuruecknehmen)
+                                    }
+                                }
+                                Spacer(Modifier.height(18.dp))
                             }
-                            Spacer(Modifier.height(18.dp))
                         }
                         Text(VereinLogik.stornoHinweis(VereinLogik.stornoMinuten(inhalt.karte)), style = Entwurf.footnote, color = f.ink2)
                     }
@@ -748,12 +756,12 @@ private fun Entnahme(
 private fun Korbleiste(stueck: Int, sorten: Int, betrag: Int, laeuft: Boolean, eintragen: (() -> Unit)?) {
     val f = TcmTheme.farben
     val schrift = Entwurf.headline.copy(fontFeatureSettings = "tnum")
-    val druck = rememberKnopfdruck(ruht = laeuft)
+    val druck = rememberKnopfdruck(laeuft)
     Row(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 60.dp)
-            .then(if (eintragen == null) Modifier.schluckeTipps() else Modifier.druckbar(druck, gesperrt = laeuft, aktion = eintragen))
+            .then(if (eintragen == null) Modifier.schluckeTipps() else Modifier.druckbar(druck, eintragen))
             .eintauchen(druck, CircleShape, f.blue, schwebt = 12.dp)
             .clearAndSetSemantics {
                 if (eintragen != null) {

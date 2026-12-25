@@ -42,6 +42,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -337,7 +338,8 @@ private fun OffeneSpieleListe(
         }
         for (o in liste.orEmpty().sortedBy { it.belegungId != spiel }) {
             val rahmen = if (o.belegungId == spiel) Modifier.border(2.dp, TcmTheme.farben.blue, RoundedCornerShape(20.dp)) else Modifier
-            Box(rahmen) { OffeneSpielZeile(o, jetzt, s.laeuft) { s.mitspielen(o) } }
+            // Ist der letzte Platz belegt, rueckt das naechste Spiel nach. Es soll nicht die Bewegung des getippten Knopfs uebernehmen.
+            key(o.belegungId) { Box(rahmen) { OffeneSpielZeile(o, jetzt, s.laeuft) { s.mitspielen(o) } } }
         }
     }
 }

@@ -51,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -659,9 +660,11 @@ private fun OffeneSpiele(offen: Abschnitt<List<OffenesSpiel>>, eigene: Set<Strin
             GrauFlaeche { Text("Gerade sucht niemand Mitspieler.", style = Entwurf.subheadline, color = f.ink2) }
         }
         liste.forEachIndexed { i, o ->
-            if (i > 0) Trennlinie(if (grosseSchrift()) 0.dp else 70.dp)
-            SpielZeile(o, o.istEigene == true || eigene.contains(o.belegungId), jetzt) {
-                ziele.zuPlaetze(PlaetzeZiel.Spiele(offeneZuerst = true, spiel = o.belegungId))
+            key(o.belegungId) {
+                if (i > 0) Trennlinie(if (grosseSchrift()) 0.dp else 70.dp)
+                SpielZeile(o, o.istEigene == true || eigene.contains(o.belegungId), jetzt) {
+                    ziele.zuPlaetze(PlaetzeZiel.Spiele(offeneZuerst = true, spiel = o.belegungId))
+                }
             }
         }
     }

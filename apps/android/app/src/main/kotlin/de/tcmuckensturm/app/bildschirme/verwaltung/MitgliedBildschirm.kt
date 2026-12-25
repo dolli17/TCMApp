@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -180,7 +181,7 @@ private fun ColumnScope.Schluessel(m: MitgliedModell, oeffnen: (MitgliedBlatt) -
         }
     }
     // Eine fruehere Mitgliedschaft mit offenem Hinweis (etwa nach Austritt und Wiedereintritt).
-    for ((alt, s) in m.fruehereMitHinweis) {
+    for ((alt, s) in m.fruehereMitHinweis) key(alt.id) {
         val bis = MitgliederLogik.bisText(alt)
         Abschnitt("Schlüssel, $bis")
         Karte {
@@ -238,11 +239,13 @@ private fun ColumnScope.BankUndMandat(s: MitgliedStand, gesperrt: Boolean, frage
     }
     Karte {
         mandate.forEachIndexed { i, md ->
-            if (i > 0) Trennlinie(14.dp)
-            MandatZeile(md, s.finanzen.bankverbindungen.firstOrNull { it.id == md.bankverbindungId }?.ibanEnde)
-            if (md.stand == "gesperrt") {
-                md.sperrgrund?.let { KartenText(it, farbe = TcmTheme.farben.ink2) }
-                Knoepfe { KartenKnopf("Sperre aufheben", gesperrt = gesperrt) { fragen(MitgliedFrage.Entsperren(md.id)) } }
+            key(md.id) {
+                if (i > 0) Trennlinie(14.dp)
+                MandatZeile(md, s.finanzen.bankverbindungen.firstOrNull { it.id == md.bankverbindungId }?.ibanEnde)
+                if (md.stand == "gesperrt") {
+                    md.sperrgrund?.let { KartenText(it, farbe = TcmTheme.farben.ink2) }
+                    Knoepfe { KartenKnopf("Sperre aufheben", gesperrt = gesperrt) { fragen(MitgliedFrage.Entsperren(md.id)) } }
+                }
             }
         }
     }

@@ -2,7 +2,7 @@ package de.tcmuckensturm.app.bildschirme
 
 import android.content.Context
 import android.provider.Settings
-import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,23 +25,41 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.bildschirme.home.Beispiele
+import de.tcmuckensturm.app.bildschirme.plaetze.SpieleAbschnitte
+import de.tcmuckensturm.app.bildschirme.plaetze.SpieleModell
+import de.tcmuckensturm.app.bildschirme.plaetze.SpieleQuelle
+import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.theme.TcmTheme
 import kotlin.random.Random
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -100,6 +118,15 @@ class KnopfBewegungTest {
     }
 
     private fun druecken(marke: String = KNOPF) = knopf(marke).performTouchInput { down(center) }
+
+    /** Druecken, sperren, loslassen, freigeben - schneller, als Compose den Druck im Scrollbereich meldet. */
+    private fun kurzeSperre(nach: Long, setzen: (Boolean) -> Unit) {
+        druecken()
+        warte(nach)
+        sperren { setzen(true) }
+        knopf().performTouchInput { up() }
+        sperren { setzen(false) }
+    }
 
     @Test
     fun drueckenTauchtEinUndLoslassenFedertZurueck() {
@@ -275,17 +302,12 @@ class KnopfBewegungTest {
         assertEquals(emptyList<HapticFeedbackType>(), impulse)
     }
 
-    /** Was nicht zaehlt, darf das Zurueckfedern nicht anhalten: ein Tipp auf den inzwischen gesperrten Knopf, eine zweite Taste. */
+    /** Ein Tipp auf den inzwischen gesperrten Knopf darf das Zurueckfedern nicht anhalten. */
     @Test
-    fun andereDrueckeLassenDenKnopfNichtUntenStehen() {
+    fun hinweisImRueckfedernLaesstDenKnopfNichtUntenStehen() {
         var gesperrt by mutableStateOf(false)
         var hilfe = 0
-        lateinit var druck: Knopfdruck
-        zeige {
-            Hauptknopf("Speichern", Modifier.testTag(KNOPF), gesperrt = gesperrt, beiGesperrt = { hilfe++ }) { gesperrt = true }
-            druck = rememberKnopfdruck()
-            Box(Modifier.eintauchen(druck, Kapsel, TcmTheme.farben.blue)) { Text("Taste") }
-        }
+        zeige { Hauptknopf("Speichern", Modifier.testTag(KNOPF), gesperrt = gesperrt, beiGesperrt = { hilfe++ }) { gesperrt = true } }
         val ruhe = text()
         repeat(2) {
             knopf().performTouchInput { down(center); up() }
@@ -294,15 +316,6 @@ class KnopfBewegungTest {
         warte(1_000)
         assertEquals(1, hilfe)
         assertEquals(ruhe, text())
-
-        val taste = text("Taste")
-        val (enter, leer) = List(2) { PressInteraction.Press(Offset.Zero) }
-        for (i in listOf(enter, leer, PressInteraction.Release(leer), PressInteraction.Release(enter))) {
-            druck.quelle.tryEmit(i)
-            warte(112)
-        }
-        warte(1_000)
-        assertEquals(taste, text("Taste"))
     }
 
     @Test
@@ -358,45 +371,6 @@ class KnopfBewegungTest {
         assertEquals(emptyList<HapticFeedbackType>(), impulse)
     }
 
-    /**
-     * Losgelassen, waehrend der Knopf kurz gesperrt ist: Den verspaeteten Druck
-     * meldet Compose trotzdem noch, ein Loslassen dazu nie. `zweiter`: Gleich
-     * danach kommt an derselben Stelle der naechste Finger.
-     */
-    @Test
-    fun kurzeSperreLaesstDenKnopfNichtUntenStehen() {
-        var laeuft by mutableStateOf(false)
-        imScrollbereich {
-            GrossKnopf("Speichern", Modifier.testTag(KNOPF), laeuft = laeuft) { tipps++ }
-            Knopf("Mitspielen", Modifier.testTag("klein"), groesse = Knopfgroesse.KLEIN, gesperrt = laeuft) { tipps++ }
-        }
-        for ((marke, name) in listOf(KNOPF to "Speichern", "klein" to "Mitspielen")) for (dauer in listOf(16L, 48L)) for (zweiter in listOf("", "tippt", "haelt", "wischt")) {
-            val fall = "$name, $dauer ms gesperrt, zweiter Finger $zweiter"
-            val ruhe = text(name)
-            tipps = 0
-            impulse.clear()
-            druecken(marke)
-            warte(32)
-            sperren { laeuft = true }
-            knopf(marke).performTouchInput { up() }
-            warte(dauer - 16)
-            sperren { laeuft = false }
-            if (zweiter != "") druecken(marke)
-            if (zweiter == "tippt") knopf(marke).performTouchInput { up() }
-            // Der Druck des ersten Fingers kaeme jetzt, der des zweiten erst nach 100 ms.
-            val weg = tiefen(6, ruhe, name)
-            if (zweiter == "tippt") assertTrue(fall, weg.max() > 0.9f) else assertEquals(fall, setOf(0f), weg.toSet())
-            if (zweiter == "wischt") knopf(marke).performTouchInput { moveBy(Offset(0f, -90f)); moveBy(Offset(0f, 90f)) }
-            warte(300)
-            if (zweiter == "haelt") assertTrue(fall, (text(name).center.y - ruhe.center.y) / DICHTE > 0.9f)
-            if (zweiter == "haelt" || zweiter == "wischt") knopf(marke).performTouchInput { up() }
-            warte(1_000)
-            assertEquals(fall, ruhe, text(name))
-            assertEquals(fall, if (zweiter == "tippt" || zweiter == "haelt") 1 else 0, tipps)
-            assertEquals(fall, tipps, impulse.size)
-        }
-    }
-
     /** Gesperrt unter dem Finger: Der Knopf federt sofort zurueck, auch wenn er fuer den Hinweis noch Tipps annimmt. */
     @Test
     fun sperreUnterDemFingerLaesstDenKnopfLos() {
@@ -420,11 +394,25 @@ class KnopfBewegungTest {
         assertEquals("der Hinweis kommt trotzdem", 2, hilfe)
         assertEquals(0, tipps)
         assertEquals(2, impulse.size)
+
+        // Wieder frei, und der Finger liegt noch: Loslassen waere jetzt ein Tipp. Der Impuls dazu kam schon.
+        druecken()
+        warte(300)
+        sperren { gesperrt = true }
+        warte(1_000)
+        sperren { gesperrt = false }
+        warte(EINTAUCHEN_MIT_ANLAUF)
+        assertEingetaucht(ruhe)
+        knopf().performTouchInput { up() }
+        warte(1_000)
+        assertEquals(ruhe, text())
+        assertEquals(1, tipps)
+        assertEquals(3, impulse.size)
     }
 
-    /** Liegt der Finger nach der kurzen Sperre noch, zaehlt sein Tipp wie bisher. Bewegt wird aber nichts mehr. */
+    /** Liegt der Finger nach der kurzen Sperre noch, zaehlt sein Tipp. Eintauchen und Impuls kommen dann mit dem Loslassen. */
     @Test
-    fun kurzeSperreUnterDemFingerBewegtNichts() {
+    fun kurzeSperreUnterDemFingerZeigtDenTippBeimLoslassen() {
         var laeuft by mutableStateOf(false)
         imScrollbereich { GrossKnopf("Speichern", Modifier.testTag(KNOPF), laeuft = laeuft) { tipps++ } }
         val ruhe = text()
@@ -433,60 +421,248 @@ class KnopfBewegungTest {
         sperren { laeuft = true }
         sperren { laeuft = false }
         assertEquals(setOf(0f), tiefen(20, ruhe).toSet())
-        knopf().performTouchInput { up() }
-        assertEquals(setOf(0f), tiefen(20, ruhe).toSet())
-        assertEquals(1, tipps)
         assertEquals(emptyList<HapticFeedbackType>(), impulse)
+        knopf().performTouchInput { up() }
+        val weg = tiefen(40, ruhe)
+        assertEquals(2f, weg.max(), 0.05f)
+        assertEquals(0f, weg.last())
+        assertEquals(1, tipps)
+        assertEquals(1, impulse.size)
     }
 
-    /** Egal in welcher Folge gedrueckt, gewischt, gesperrt und getippt wird: Ohne Finger steht der Knopf in Ruhe. */
+    /** Nach einer kurzen Sperre zaehlt nur der neue Druck. Was Compose vom alten noch meldet, bewegt nichts und stoert ihn nicht. */
     @Test
-    fun ohneFingerStehtKeinKnopfUnten() {
-        var laeuft by mutableStateOf(false)
-        var frei by mutableStateOf(false)
-        lateinit var druck: Knopfdruck
+    fun naechsterDruckNachKurzerSperreTauchtGleichEin() {
+        var art by mutableStateOf("laedt")
+        var sperre by mutableStateOf(false)
+        var hilfe = 0
         zeige {
-            Column(Modifier.height(300.dp).then(if (frei) Modifier else Modifier.verticalScroll(rememberScrollState()))) {
-                druck = rememberKnopfdruck(ruht = laeuft)
-                Box(Modifier.size(200.dp, 100.dp).testTag(KNOPF).druckbar(druck, gesperrt = laeuft) { tipps++ }.eintauchen(druck, Kapsel, TcmTheme.farben.blue))
+            Column(Modifier.height(300.dp).then(if (art == "ohne Scrollen") Modifier else Modifier.verticalScroll(rememberScrollState()))) {
+                if (art == "mit Hinweis") {
+                    Hauptknopf("Speichern", Modifier.testTag(KNOPF), gesperrt = sperre, beiGesperrt = { hilfe++ }) { tipps++ }
+                } else {
+                    GrossKnopf("Speichern", Modifier.testTag(KNOPF), laeuft = sperre) { tipps++ }
+                }
+                Spacer(Modifier.height(900.dp))
+            }
+        }
+        // 80: Der alte Druck ist beim naechsten Aufsetzen schon gemeldet, bei 0 kommt er erst waehrenddessen.
+        for (bereich in listOf("laedt", "ohne Scrollen", "mit Hinweis")) for (pause in listOf(0L, 80L)) {
+            val fall = "$bereich, $pause ms"
+            sperren { art = bereich }
+            val ruhe = text()
+            tipps = 0
+            kurzeSperre(32) { sperre = it }
+            warte(pause)
+            impulse.clear()
+            knopf().performTouchInput { down(center + Offset(82f, 19f)) }
+            warte(300)
+            assertEingetaucht(ruhe)
+            knopf().performTouchInput { up() }
+            warte(1_000)
+            assertEquals(fall, ruhe, text())
+            assertEquals(fall, 1, tipps)
+            assertEquals(fall, 1, impulse.size)
+        }
+        assertEquals("der Hinweis kommt trotzdem", 2, hilfe)
+    }
+
+    /** Drei Finger kurz nacheinander, der erste durch die Sperre verfallen: je Tipp ein Impuls, beim Scrollen keiner. */
+    @Test
+    fun verspaeteterDruckGibtKeinenImpuls() {
+        var laeuft by mutableStateOf(false)
+        imScrollbereich { GrossKnopf("Speichern", Modifier.testTag(KNOPF), laeuft = laeuft) { tipps++ } }
+        for (scrollt in listOf(false, true)) {
+            tipps = 0
+            impulse.clear()
+            kurzeSperre(16) { laeuft = it }
+            knopf().performTouchInput { down(center + Offset(64f, 0f)); advanceEventTime(10); up() }
+            warte(16)
+            druecken()
+            warte(48)
+            if (scrollt) knopf().performTouchInput { moveBy(Offset(0f, -50f)); moveBy(Offset(0f, -70f)) }
+            warte(300)
+            knopf().performTouchInput { up() }
+            warte(1_000)
+            assertEquals("scrollt: $scrollt", if (scrollt) 1 else 2, tipps)
+            assertEquals("scrollt: $scrollt", tipps, impulse.size)
+        }
+    }
+
+    /** Enter und Leertaste tauchen beim Druecken ein, auch nach einer kurzen Sperre. Ueberlappen sie, zaehlen beide. */
+    @Test
+    fun tastenTauchenEin() {
+        var laeuft by mutableStateOf(false)
+        lateinit var eingabe: InputModeManager
+        imScrollbereich {
+            eingabe = LocalInputModeManager.current
+            GrossKnopf("Speichern", Modifier.testTag(KNOPF), laeuft = laeuft) { tipps++ }
+        }
+        val ruhe = text()
+        kurzeSperre(32) { laeuft = it }
+        warte(1_000)
+        assertEquals(emptyList<HapticFeedbackType>(), impulse)
+
+        val ohneFokus = helligkeitOben(KNOPF)
+        compose.runOnIdle { eingabe.requestInputMode(InputMode.Keyboard) }
+        knopf().performSemanticsAction(SemanticsActions.RequestFocus)
+        warte(1_000)
+        assertTrue("Fokus ist zu sehen", kotlin.math.abs(helligkeitOben(KNOPF) - ohneFokus) > 0.01f)
+        for (taste in listOf(Key.Spacebar, Key.Enter)) {
+            knopf().performKeyInput { keyDown(taste) }
+            warte(EINTAUCHEN_MIT_ANLAUF)
+            assertEingetaucht(ruhe)
+            knopf().performKeyInput { keyUp(taste) }
+            warte(1_000)
+            assertEquals(ruhe, text())
+        }
+        knopf().performKeyInput { keyDown(Key.Enter) }
+        warte(144)
+        knopf().performKeyInput { keyDown(Key.Spacebar) }
+        warte(144)
+        knopf().performKeyInput { keyUp(Key.Enter) }
+        warte(1_000)
+        assertEingetaucht(ruhe)
+        knopf().performKeyInput { keyUp(Key.Spacebar) }
+        warte(1_000)
+        assertEquals(ruhe, text())
+        knopf().assertIsFocused()
+        assertEquals(4, tipps)
+        assertEquals(4, impulse.size)
+    }
+
+    /** Nimmt der gesperrte Knopf fuer den Hinweis noch Tipps an, behaelt er Fokus, Fokusanzeige und die gehaltene Taste. */
+    @Test
+    fun sperreMitHinweisLaesstDenFokusStehen() {
+        var gesperrt by mutableStateOf(false)
+        lateinit var eingabe: InputModeManager
+        zeige {
+            eingabe = LocalInputModeManager.current
+            Hauptknopf("Speichern", Modifier.testTag(KNOPF), gesperrt = gesperrt, beiGesperrt = {}) { tipps++ }
+        }
+        val ohneFokus = helligkeitOben(KNOPF)
+        compose.runOnIdle { eingabe.requestInputMode(InputMode.Keyboard) }
+        knopf().performSemanticsAction(SemanticsActions.RequestFocus)
+        warte(1_000)
+        val mitFokus = helligkeitOben(KNOPF)
+        assertTrue("Fokus ist zu sehen: $ohneFokus, $mitFokus", kotlin.math.abs(mitFokus - ohneFokus) > 0.01f)
+        knopf().performKeyInput { keyDown(Key.Enter) }
+        sperren { gesperrt = true }
+        sperren { gesperrt = false }
+        knopf().performKeyInput { keyUp(Key.Enter) }
+        warte(1_000)
+        knopf().assertIsFocused()
+        assertEquals(mitFokus, helligkeitOben(KNOPF), 0.001f)
+        assertEquals(1, tipps)
+        assertEquals(1, impulse.size)
+    }
+
+    /** Der letzte freie Platz ist belegt, das naechste Spiel rueckt nach: Sein Knopf wurde nicht gedrueckt und steht still. */
+    @Test
+    fun nachrueckendesSpielBleibtInRuhe() {
+        val (a, b) = listOf("Einzel", "Doppel").mapIndexed { i, art -> Beispiele.offen[i].copy(artName = art, frei = 1, binDabei = false) }
+        val antwort = CompletableDeferred<Unit>()
+        val quelle = object : SpieleQuelle {
+            override suspend fun offeneSpiele() = if (antwort.isCompleted) listOf(b) else listOf(a, b)
+            override suspend fun meineBuchungen() = Beispiele.termine
+            override suspend fun spieleMit(bookingId: String): PlatzErgebnis {
+                antwort.await()
+                tipps++
+                return PlatzErgebnis(true, "Du spielst mit.")
+            }
+        }
+        val spiele = SpieleModell(quelle, uhr = { Beispiele.jetzt }, bereich = CoroutineScope(Dispatchers.Unconfined), live = false)
+        runBlocking { spiele.laden() }
+        zeige { Column(Modifier.height(780.dp).verticalScroll(rememberScrollState())) { SpieleAbschnitte(spiele, offeneZuerst = true, zuBelegung = {}) {} } }
+        fun eintrag(art: String) = compose.onNode(hasContentDescription("Mitspielen: $art", substring = true))
+        fun breite() = compose.onAllNodesWithText("Mitspielen", useUnmergedTree = true).onFirst().fetchSemanticsNode()
+            .layoutInfo.coordinates.let { it.findRootCoordinates().localBoundingBoxOf(it, clipBounds = false) }.width
+
+        val ruhe = breite()
+        eintrag("Einzel").performTouchInput { down(center); advanceEventTime(32); up() }
+        warte(96)
+        assertTrue("der getippte Knopf ist unterwegs", breite() < ruhe - 1f)
+        sperren { antwort.complete(Unit) }
+        eintrag("Einzel").assertDoesNotExist()
+        eintrag("Doppel").assertExists()
+        assertEquals(setOf(ruhe), List(12) { warte(16); breite() }.toSet())
+        assertEquals(1, tipps)
+    }
+
+    /**
+     * Egal in welcher Folge gedrueckt, gewischt, gesperrt und getippt wird: Danach
+     * steht der Knopf in Ruhe, niemand hat doppelt gespuert, und der naechste
+     * Druck taucht ganz normal ein.
+     */
+    @Test
+    fun nachJederFolgeStehtDerKnopfInRuhe() {
+        var laeuft by mutableStateOf(false)
+        var hinweis by mutableStateOf(false)
+        var frei by mutableStateOf(false)
+        val rolle = ScrollState(0)
+        lateinit var druck: Knopfdruck
+        lateinit var eingabe: InputModeManager
+        zeige {
+            eingabe = LocalInputModeManager.current
+            Column(Modifier.height(300.dp).then(if (frei) Modifier else Modifier.verticalScroll(rolle))) {
+                druck = rememberKnopfdruck(gesperrt = laeuft && !hinweis, ruht = laeuft)
+                Box(Modifier.size(200.dp, 100.dp).testTag(KNOPF).druckbar(druck) { tipps++ }.eintauchen(druck, Kapsel, TcmTheme.farben.blue))
                 Spacer(Modifier.height(900.dp))
             }
         }
         val zufall = Random(387)
         repeat(400) { lauf ->
-            frei = lauf % 4 == 0
-            warte(32)
+            sperren { frei = lauf % 4 == 0; hinweis = lauf % 3 == 0 }
+            impulse.clear()
             val folge = mutableListOf<String>()
             val finger = mutableSetOf<Int>()
-            var taste: PressInteraction.Press? = null
+            var taste = false
+            var gedrueckt = 0
             repeat(zufall.nextInt(3, 14)) {
                 val schritt = listOf("ab", "ab", "auf", "auf", "weg", "ruck", "zweiter", "sperren", "sperren", "taste", "abbruch").random(zufall)
                 folge += schritt
-                val flaeche = compose.onNodeWithTag(KNOPF)
                 when (schritt) {
-                    "ab" -> if (finger.isEmpty()) { flaeche.performTouchInput { down(0, Offset(50f + zufall.nextInt(3) * 40f, 60f)) }; finger += 0 }
-                    "zweiter" -> if (finger == setOf(0)) { flaeche.performTouchInput { down(1, Offset(200f, 100f)) }; finger += 1 }
-                    "auf" -> finger.firstOrNull()?.let { f -> flaeche.performTouchInput { up(f) }; finger -= f }
-                    "weg" -> finger.firstOrNull()?.let { f -> flaeche.performTouchInput { moveBy(f, Offset(0f, 900f)) } }
-                    "ruck" -> finger.firstOrNull()?.let { f -> flaeche.performTouchInput { moveBy(f, Offset(0f, 9f)) } }
-                    "abbruch" -> if (finger.isNotEmpty()) { flaeche.performTouchInput { cancel() }; finger.clear() }
+                    "ab" -> if (finger.isEmpty()) { knopf().performTouchInput { down(0, Offset(50f + zufall.nextInt(3) * 40f, 60f)) }; finger += 0; gedrueckt++ }
+                    "zweiter" -> if (finger == setOf(0)) { knopf().performTouchInput { down(1, Offset(200f, 100f)) }; finger += 1 }
+                    "auf" -> finger.firstOrNull()?.let { f -> knopf().performTouchInput { up(f) }; finger -= f }
+                    "weg" -> finger.firstOrNull()?.let { f -> knopf().performTouchInput { moveBy(f, Offset(0f, 900f)) } }
+                    "ruck" -> finger.firstOrNull()?.let { f -> knopf().performTouchInput { moveBy(f, Offset(0f, 9f)) } }
+                    "abbruch" -> if (finger.isNotEmpty()) { knopf().performTouchInput { cancel() }; finger.clear() }
                     "sperren" -> compose.runOnUiThread { laeuft = !laeuft }
-                    "taste" -> {
-                        val alt = taste
-                        taste = if (alt == null) PressInteraction.Press(Offset.Zero) else null
-                        druck.quelle.tryEmit(taste ?: PressInteraction.Release(alt!!))
+                    "taste" -> if (taste) {
+                        knopf().performKeyInput { keyUp(Key.Enter) }
+                        taste = false
+                    } else if (finger.isEmpty() && !laeuft) {
+                        sperren { eingabe.requestInputMode(InputMode.Keyboard) }
+                        knopf().performSemanticsAction(SemanticsActions.RequestFocus)
+                        knopf().performKeyInput { keyDown(Key.Enter) }
+                        taste = true
+                        gedrueckt++
                     }
                 }
                 val pause = listOf(0L, 16L, 32L, 48L, 112L).random(zufall)
                 folge += "$pause"
                 warte(pause)
             }
-            finger.toList().forEach { f -> compose.onNodeWithTag(KNOPF).performTouchInput { up(f) } }
-            taste?.let { druck.quelle.tryEmit(PressInteraction.Release(it)) }
-            if (zufall.nextBoolean()) laeuft = false
+            finger.toList().forEach { f -> knopf().performTouchInput { up(f) } }
+            if (taste) knopf().performKeyInput { keyUp(Key.Enter) }
+            val fall = "Lauf $lauf: $folge"
             warte(1_000)
-            assertEquals("Lauf $lauf: $folge", 0f, druck.tiefe.value)
-            laeuft = false
+            assertEquals(fall, 0f, druck.tiefe.value)
+            assertTrue("$fall: ${impulse.size} Impulse, $gedrueckt Druecke", impulse.size <= gedrueckt)
+
+            // Ein Schubs beim Loslassen kann den Knopf aus dem Bild gerollt haben.
+            sperren { laeuft = false; rolle.dispatchRawDelta(-10_000f) }
+            impulse.clear()
+            tipps = 0
+            druecken()
+            warte(250)
+            assertEquals(fall, 1f, druck.tiefe.value)
+            knopf().performTouchInput { up() }
+            warte(1_000)
+            assertEquals(fall, 0f, druck.tiefe.value)
+            assertEquals(fall, 1, tipps)
+            assertEquals(fall, 1, impulse.size)
         }
     }
 

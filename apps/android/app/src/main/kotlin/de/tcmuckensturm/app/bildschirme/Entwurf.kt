@@ -168,11 +168,11 @@ fun RunderKnopf(
     gesperrt: Boolean = false,
     aktion: () -> Unit,
 ) {
-    val druck = rememberKnopfdruck(ruht = gesperrt, haptik = false)
+    val druck = rememberKnopfdruck(gesperrt, haptik = false)
     Box(
         Modifier
             .size(maxOf(groesse, 48.dp))
-            .druckbar(druck, gesperrt, aktion)
+            .druckbar(druck, aktion)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
@@ -614,12 +614,13 @@ fun GrossKnopf(
         GrossStil.ROT -> f.red
     }
     val grau = gesperrt && !laeuft
-    val druck = rememberKnopfdruck(ruht = gesperrt || laeuft || erledigt != null, haptik = stil != GrossStil.TEXT)
+    val besetzt = laeuft || erledigt != null
+    val druck = rememberKnopfdruck(besetzt || (gesperrt && beiGesperrt == null), ruht = besetzt || gesperrt, haptik = stil != GrossStil.TEXT)
     Box(
         modifier
             .fillMaxWidth()
             .heightIn(min = 54.dp)
-            .druckbar(druck, gesperrt = laeuft || erledigt != null || (gesperrt && beiGesperrt == null)) {
+            .druckbar(druck) {
                 if (gesperrt) beiGesperrt?.invoke() else aktion()
             }
             .nachgeben(erledigt)

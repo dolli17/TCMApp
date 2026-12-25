@@ -306,6 +306,14 @@ private fun Mitspieler(
     val fokus = remember { FocusRequester() }
     val voll = mitglieder.size + gaeste.size >= maxWeitere
     val frei = maxOf(maxWeitere - mitglieder.size - gaeste.size, 0)
+    // Vorab gesucht: Mit einem continue in der Schleife hielte key() die Zeilen darunter nicht fest.
+    val personen = mitglieder.mapNotNull { id -> verzeichnis.firstOrNull { it.id == id } }
+    // Gaeste heissen oft gleich. Mit einer Nummer behaelt jeder seine Zeile, auch wenn davor einer geht.
+    var nummern by remember { mutableStateOf(gaeste.indices.toList()) }
+    fun gastWeg(i: Int) {
+        nummern = nummern.filterIndexed { j, _ -> j != i }
+        aendern(mitglieder, gaeste.filterIndexed { j, _ -> j != i })
+    }
 
     Column {
         if (kreise) {
@@ -324,19 +332,16 @@ private fun Mitspieler(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 SpielerKreis(KreisArt.DU, name = "bucht")
-                for (id in mitglieder) {
-                    val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
-                    key(id) {
+                for (mg in personen) {
+                    key(mg.id) {
                         SpielerKreis(
                             KreisArt.ANDERE, Initialen.von(mg.vorname, mg.nachname), mg.vorname ?: mg.name,
                             label = "${mg.name} entfernen",
-                        ) { aendern(mitglieder - id, gaeste) }
+                        ) { aendern(mitglieder - mg.id, gaeste) }
                     }
                 }
                 gaeste.forEachIndexed { i, _ ->
-                    SpielerKreis(KreisArt.ANDERE, "G", "Gast", label = "Gast ${i + 1} entfernen") {
-                        aendern(mitglieder, gaeste.filterIndexed { j, _ -> j != i })
-                    }
+                    key(nummern[i]) { SpielerKreis(KreisArt.ANDERE, "G", "Gast", label = "Gast ${i + 1} entfernen") { gastWeg(i) } }
                 }
                 repeat(frei) {
                     SpielerKreis(KreisArt.FREI, name = "frei", label = "Freier Platz, Mitspieler suchen") {
@@ -351,18 +356,18 @@ private fun Mitspieler(
         if (bucher != null) {
             Column {
                 Spielerzeile(bucher.kuerzel, bucher.name, du = bucher.gelb)
-                for (id in mitglieder) {
-                    val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
-                    Spielerzeile(
-                        Initialen.von(mg.vorname, mg.nachname), mg.name, neu = id !in vorher, besetzt = mitglieder.size + gaeste.size,
-                        weg = { aendern(mitglieder - id, gaeste) }, wegLabel = "${mg.name} entfernen",
-                    )
+                for (mg in personen) {
+                    key(mg.id) {
+                        Spielerzeile(
+                            Initialen.von(mg.vorname, mg.nachname), mg.name, neu = mg.id !in vorher,
+                            weg = { aendern(mitglieder - mg.id, gaeste) }, wegLabel = "${mg.name} entfernen",
+                        )
+                    }
                 }
                 gaeste.forEachIndexed { i, g ->
-                    Spielerzeile(
-                        "G", g, gast = true, neu = i >= gaesteVorher, besetzt = mitglieder.size + gaeste.size,
-                        weg = { aendern(mitglieder, gaeste.filterIndexed { j, _ -> j != i }) }, wegLabel = "Gast ${i + 1} entfernen",
-                    )
+                    key(nummern[i]) {
+                        Spielerzeile("G", g, gast = true, neu = nummern[i] >= gaesteVorher, weg = { gastWeg(i) }, wegLabel = "Gast ${i + 1} entfernen")
+                    }
                 }
             }
         }
@@ -416,7 +421,10 @@ private fun Mitspieler(
                     .padding(top = 4.dp)
                     .heightIn(min = 44.dp)
                     .clip(Kapsel)
-                    .clickable(role = Role.Button) { aendern(mitglieder, gaeste + GAST) }
+                    .clickable(role = Role.Button) {
+                        nummern = nummern.take(gaeste.size) + ((nummern.maxOrNull() ?: -1) + 1)
+                        aendern(mitglieder, gaeste + GAST)
+                    }
                     .semantics {
                         contentDescription = if (gastgebuehrCents > 0) {
                             "Gast hinzufügen, ${Geld.formatCents(gastgebuehrCents)}"
@@ -451,7 +459,6 @@ private fun Spielerzeile(
     du: Boolean = false,
     gast: Boolean = false,
     neu: Boolean = false,
-    besetzt: Int = 0,
     weg: (() -> Unit)? = null,
     wegLabel: String? = null,
 ) {
@@ -478,8 +485,6 @@ private fun Spielerzeile(
             if (du) Text("hat gebucht", style = Entwurf.subheadline, color = f.ink2)
             if (weg != null) {
                 val druck = rememberKnopfdruck(haptik = false)
-                // Geht jemand, rueckt die naechste Zeile hierher nach. Ihr X soll nicht zurueckfedern.
-                LaunchedEffect(besetzt) { druck.tiefe.snapTo(0f) }
                 Box(
                     Modifier
                         .size(44.dp)
