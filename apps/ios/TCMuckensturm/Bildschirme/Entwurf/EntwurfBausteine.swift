@@ -355,6 +355,14 @@ enum FehlerAnsage {
     static var senden: (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) }
 }
 
+extension View {
+    /// Fuer Hinweiszeilen: angesagt beim Erscheinen und bei jedem weiteren Versuch, solange die Zeile steht. Nach dem Verlassen der Seite bleibt es still.
+    func sagtAn(_ text: String, versuch: Int) -> some View {
+        onAppear { FehlerAnsage.senden(text) }
+            .onChange(of: versuch) { FehlerAnsage.senden(text) }
+    }
+}
+
 /// Bewegung der Eingabefelder (docs/design/bewegung.md, Abschnitt 1). Unter "Bewegung reduzieren" wird nur ueberblendet.
 private enum FeldBewegung {
     static func name(ruhig: Bool) -> Animation {

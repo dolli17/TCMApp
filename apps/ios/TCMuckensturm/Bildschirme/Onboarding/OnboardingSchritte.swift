@@ -59,6 +59,7 @@ struct SchrittPasswort: View {
     @State private var passwort = ""
     @State private var wiederholung = ""
     @State private var fehler: Profil.Fehler?
+    @State private var versuche = 0
 
     var body: some View {
         if k.zustand.erledigt(.passwort) {
@@ -72,6 +73,8 @@ struct SchrittPasswort: View {
                          inhaltsTyp: .newPassword, gross: .never, geheim: true, bedienName: "Passwort wiederholen")
             } footer: {
                 Text(PasswortTexte.setzenUnterzeile).font(.footnote).foregroundStyle(Farbe.ink2)
+                    // An der Ansicht statt am Speichern: Die Antwort des Servers kann nach dem Abmelden kommen.
+                    .onChange(of: versuche) { if let fehler { FehlerAnsage.senden(fehler.meldung) } }
             }
             .fuss(OnboardingAktionen(k: k, speichern: speichern))
         }
@@ -81,12 +84,12 @@ struct SchrittPasswort: View {
         // Dieselben Regeln wie "Passwort festlegen".
         if let text = PasswortRegeln.pruefen(passwort: passwort, wiederholung: wiederholung) {
             fehler = .init(feld: text == PasswortTexte.zuKurz ? "passwort" : "wiederholung", meldung: text)
-            FehlerAnsage.senden(text)
+            versuche += 1
             return .erfolg("")
         }
         if let text = await sitzung.passwortSpeichern(passwort) {
             fehler = .init(feld: "passwort", meldung: text)
-            FehlerAnsage.senden(text)
+            versuche += 1
             return .erfolg("")
         }
         return await k.weiter()

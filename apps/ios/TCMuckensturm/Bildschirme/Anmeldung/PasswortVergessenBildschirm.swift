@@ -18,6 +18,7 @@ struct PasswortVergessenBildschirm: View {
     @State private var eingabe: String?
     @State private var meldung: String?
     @State private var fehler: String?
+    @State private var versuche = 0
     @State private var laeuft = false
 
     private var adresse: Binding<String> {
@@ -52,7 +53,7 @@ struct PasswortVergessenBildschirm: View {
                     beimAbsenden: absenden
                 )
                 if let fehler {
-                    AnmeldeHinweis(text: fehler)
+                    AnmeldeHinweis(text: fehler, versuch: versuche)
                 }
             }
         }
@@ -67,14 +68,14 @@ struct PasswortVergessenBildschirm: View {
         guard !laeuft else { return }
         meldung = nil
         fehler = PasswortRegeln.adressePruefen(adresse.wrappedValue)
-        if let fehler { return FehlerAnsage.senden(fehler) }
+        versuche += 1
+        guard fehler == nil else { return }
         laeuft = true
         Task {
             let stoerung = await sitzung.passwortLinkAnfordern(email: adresse.wrappedValue)
             laeuft = false
             if let stoerung {
                 fehler = stoerung
-                FehlerAnsage.senden(stoerung)
             } else {
                 meldung = PasswortTexte.unterwegs
             }

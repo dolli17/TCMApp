@@ -45,6 +45,35 @@ final class AnmeldungBildschirmTests: BildschirmTestfall {
         }
     }
 
+    /// Jeder Fehlversuch wird einmal angesagt. Kommt die Antwort erst nach dem Verlassen der Seite, bleibt es still.
+    func testPasswortVergessenAnsage() async {
+        hoereMit()
+        let a = Attrappe()
+        let sitzung = a.sitzung(.keine)
+        buehne.zeige(NavigationStack { PasswortVergessenBildschirm(email: "keine Adresse") {} }.environment(sitzung))
+        await buehne.warteAuf(["Link anfordern"])
+        for versuch in 1...2 {
+            XCTAssertTrue(buehne.tippe("Link anfordern"))
+            await buehne.warte { self.angesagt.count == versuch }
+            await buehne.atme()
+        }
+        let fehler = PasswortRegeln.adressePruefen("keine Adresse") ?? ""
+        XCTAssertEqual(angesagt, [fehler, fehler])
+
+        a.setzeFuerAlle { _ in
+            Thread.sleep(forTimeInterval: 0.6)
+            return .netzfehler(.notConnectedToInternet)
+        }
+        buehne.zeige(NavigationStack { PasswortVergessenBildschirm(email: "noah.brandt@example.com") {} }.environment(sitzung))
+        await buehne.warteAuf(["Link anfordern"])
+        XCTAssertTrue(buehne.tippe("Link anfordern"))
+        await buehne.warte { !a.anfragen.isEmpty }
+        XCTAssertEqual(a.anfragen.last?.pfad, "/auth/v1/recover")
+        buehne.zeige(Text("Anmelden"))
+        await buehne.atme(1.5)
+        XCTAssertEqual(angesagt, [fehler, fehler], "Nach dem Verlassen")
+    }
+
     /// Nach "Link anfordern" die eigene Seite "Schau in dein Postfach" (Entwurf AnmeldenUnterwegs).
     func testPasswortVergessenPostfach() async {
         let a = Attrappe()

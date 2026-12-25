@@ -193,6 +193,7 @@ struct LeiserVerweis: View {
 /// Hinweis als Zeile: Fehler rot mit Warnsymbol, Erfolg gruen mit Haken.
 struct AnmeldeHinweis: View {
     let text: String
+    let versuch: Int
     var ok = false
 
     var body: some View {
@@ -203,6 +204,7 @@ struct AnmeldeHinweis: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background((ok ? Farbe.green : Farbe.red).opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .sagtAn(text, versuch: versuch)
     }
 }
 

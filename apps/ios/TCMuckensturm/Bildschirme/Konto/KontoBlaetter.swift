@@ -268,6 +268,7 @@ private struct MandatFormular: View {
     @State private var iban = ""
     @State private var bestaetigt = false
     @State private var fehler: String?
+    @State private var versuche = 0
     @State private var laeuft = false
 
     private func leer(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -278,7 +279,7 @@ private struct MandatFormular: View {
             speichern: absenden, speichernLabel: titel,
             speichernGesperrt: leer(iban) || leer(kontoinhaber) || !bestaetigt, zu: zu
         ) {
-            if let fehler { FormMeldung(text: fehler) }
+            if let fehler { FormMeldung(text: fehler, versuch: versuche) }
             ForEach(hinweise, id: \.self) { HinweisKasten(text: $0) }
             MandatFelder(
                 mandatstext: OnboardingLogik.mandatstext(vorschau) ?? "",
@@ -294,7 +295,9 @@ private struct MandatFormular: View {
         Task {
             let r = await daten.erteileMandat(iban: iban, kontoinhaber: kontoinhaber, bestaetigt: bestaetigt)
             laeuft = false
-            if r.ok { gespeichert(r.meldung) } else { fehler = r.meldung }
+            if r.ok { return gespeichert(r.meldung) }
+            fehler = r.meldung
+            versuche += 1
         }
     }
 }
@@ -425,6 +428,7 @@ struct FormFeld: View {
 private struct FormMeldung: View {
     let text: String
     var ok = false
+    var versuch = 0
 
     var body: some View {
         Label(text, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -433,7 +437,7 @@ private struct FormMeldung: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background((ok ? Farbe.green : Farbe.red).opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
+            .sagtAn(text, versuch: versuch)
     }
 }
 
@@ -866,6 +870,7 @@ private struct PasswortAendern: View {
     @State private var passwort = ""
     @State private var wiederholung = ""
     @State private var fehler: String?
+    @State private var versuche = 0
     @State private var laeuft = false
 
     var body: some View {
@@ -876,7 +881,7 @@ private struct PasswortAendern: View {
             if let email = sitzung.client.auth.currentUser?.email {
                 FormEinleitung(symbol: "lock", text: "Für \(email)")
             }
-            if let fehler { FormMeldung(text: fehler) }
+            if let fehler { FormMeldung(text: fehler, versuch: versuche) }
             FormFeld(label: "Neues Passwort", text: $passwort, inhaltsTyp: .newPassword, gross: .never, geheim: true)
             FormFeld(
                 label: "Passwort wiederholen", text: $wiederholung, inhaltsTyp: .newPassword, gross: .never, geheim: true
@@ -890,6 +895,7 @@ private struct PasswortAendern: View {
     private func speichern() {
         guard !laeuft else { return }
         fehler = PasswortRegeln.pruefen(passwort: passwort, wiederholung: wiederholung)
+        versuche += 1
         guard fehler == nil else { return }
         laeuft = true
         Task {

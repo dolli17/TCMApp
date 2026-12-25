@@ -32,6 +32,19 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
         await pruefe("onboarding-passwort", schemata: [.hell], erwartet: [titel(.passwort), "Abmelden"]) { assistent(a) }
     }
 
+    func testPasswortFehlerWirdAngesagt() async {
+        let a = Attrappe()
+        a.setze("mein_onboarding", json: zustand(bis: .passwort))
+        hoereMit()
+        await pruefe("onboarding-passwort-fehler", schemata: [.hell], erwartet: [titel(.passwort), "Weiter"], danach: { b in
+            for versuch in 1...2 {
+                XCTAssertTrue(b.tippe("Weiter"))
+                await b.warte { self.angesagt.count == versuch }
+            }
+            XCTAssertEqual(self.angesagt, [PasswortTexte.zuKurz, PasswortTexte.zuKurz])
+        }) { assistent(a) }
+    }
+
     func testStammdaten() async {
         let a = Attrappe()
         a.setze("mein_onboarding", json: zustand(bis: .stammdaten))

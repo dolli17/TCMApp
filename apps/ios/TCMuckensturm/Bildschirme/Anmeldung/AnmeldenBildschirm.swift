@@ -14,6 +14,7 @@ struct AnmeldenBildschirm: View {
     @State private var email = ""
     @State private var passwort = ""
     @State private var fehler: String?
+    @State private var versuche = 0
     @State private var vergessenOffen = false
     @FocusState private var feld: Feld?
 
@@ -47,7 +48,7 @@ struct AnmeldenBildschirm: View {
                     .focused($feld, equals: .passwort)
                     // Die Meldung verraet bewusst nicht, ob die Adresse existiert.
                     if let fehler {
-                        AnmeldeHinweis(text: fehler)
+                        AnmeldeHinweis(text: fehler, versuch: versuche)
                     }
                 }
                 KnopfZeile {
@@ -83,7 +84,7 @@ struct AnmeldenBildschirm: View {
         fehler = nil
         Task {
             fehler = await sitzung.anmelden(email: email, passwort: passwort)
-            if let fehler { FehlerAnsage.senden(fehler) }
+            versuche += 1
         }
     }
 }

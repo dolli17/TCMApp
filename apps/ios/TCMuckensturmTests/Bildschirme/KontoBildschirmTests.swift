@@ -104,6 +104,28 @@ final class KontoBildschirmTests: BildschirmTestfall {
         await blatt(.notfall, Attrappe(), erwartet: ["Notfallkontakt", "Erika Mustermann", "Mutter", "Speichern"], werte: ["Mutter"])
     }
 
+    /// Die Meldung bleibt zwischen den Versuchen stehen; angesagt wird trotzdem jeder, auch wenn sich der Grund aendert.
+    func testPasswortAendernSagtJedenVersuchAn() async {
+        hoereMit()
+        await blatt(.passwort, Attrappe(), erwartet: ["Passwort ändern", "Speichern"], schemata: [.hell]) { b in
+            for feld in ["Neues Passwort", "Passwort wiederholen"] {
+                let da = await b.tippeText("1234567", feld: feld)
+                XCTAssertTrue(da, feld)
+            }
+            await b.warte { !(b.knoten().last { $0.label == "Speichern" }?.merkmale.contains(.notEnabled) ?? true) }
+            for versuch in 1...2 {
+                XCTAssertTrue(b.tippe("Speichern"))
+                await b.warte { self.angesagt.count == versuch }
+            }
+            b.aktivesFeld?.insertText("8")
+            await b.atme()
+            XCTAssertTrue(b.tippe("Speichern"))
+            await b.warte { self.angesagt.count == 3 }
+            XCTAssertEqual(self.angesagt.count, 3)
+            XCTAssertEqual(self.angesagt.prefix(2), [PasswortTexte.zuKurz, PasswortTexte.zuKurz])
+        }
+    }
+
     /// Der Fehler steht am Feld, bis es sich aendert: Antippen allein nimmt ihn nicht weg, und er taucht danach nicht oben wieder auf.
     func testFeldfehlerBleibtBisZurKorrektur() async {
         let a = Attrappe()
