@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Erfolg und Fehler am Knopf</title>
+<style>
+:root {
+  --blue:#1466A8; --blue-ink:#1466A8; --blue-soft:#E8F1F8; --green:#1E9E6A; --green-ink:#126C48; --satt:#168259; --red:#C4433A; --red-ink:#A8352D;
+  --surf:#FFFFFF; --ink:#0A1624; --ink-2:#334155; --muted-t:#596A7D; --line-2:#CBD5E1; --chip:#F1F5F9; --on:#FFFFFF; --z:1;
+  --feder:linear(0, .18 4%, .62 11%, .93 18%, 1.07 26%, 1.09 32%, 1.05 42%, 1.005 54%, .992 64%, .998 78%, 1);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --blue:#2478BE; --blue-ink:#8CC6F0; --blue-soft:#17314A; --green:#3DD68C; --green-ink:#3DD68C; --red:#CF3F35; --red-ink:#FF6B61;
+    --surf:#0E1A29; --ink:#F3F7FB; --ink-2:#B3C2D2; --muted-t:#879AAE; --line-2:rgba(255,255,255,.16); --chip:#152538; }
+}
+@property --tief { syntax:"<length>"; inherits:true; initial-value:0px; }
+@property --mass { syntax:"<number>"; inherits:true; initial-value:1; }
+* { box-sizing:border-box; }
+body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); -webkit-font-smoothing:antialiased; }
+button { font:inherit; }
+.regler { display:flex; flex-wrap:wrap; gap:10px 18px; margin:0 0 16px; }
+.seg { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted-t); }
+.seg div { display:inline-flex; background:var(--chip); border-radius:999px; padding:3px; }
+.seg button { white-space:nowrap; border:0; background:none; color:var(--ink-2); font-size:13px; font-weight:600; padding:0 11px; min-height:30px; border-radius:999px; cursor:pointer; }
+.seg button[aria-pressed="true"] { background:var(--surf); color:var(--ink); box-shadow:0 1px 3px rgba(10,22,36,.16); }
+.seg button:focus-visible { outline:2px solid var(--blue); outline-offset:1px; }
+.raster { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr)); gap:16px; align-items:start; }
+.karte { background:var(--surf); border:1px solid var(--line-2); border-radius:22px; padding:20px; min-width:0; }
+.karte h2 { margin:0 0 4px; font-size:19px; font-weight:700; letter-spacing:-.01em; }
+.karte > p { margin:0; font-size:14px; line-height:1.45; color:var(--ink-2); }
+.gruppe { margin-top:18px; }
+.gruppe > small { display:block; margin:0 0 7px; font-size:13px; color:var(--muted-t); }
+.reihe { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-start; }
+
+.platz { position:relative; display:inline-grid; justify-items:center; }
+.platz.breit { display:grid; }
+.k { --tx:0px; --ty:0px; --rx:0deg; --ry:0deg; --track:color-mix(in srgb,var(--blue) 70%,#000); --voll:var(--blue);
+  position:relative; z-index:2; isolation:isolate; display:inline-flex; align-items:center; justify-content:center; width:100%; height:46px; padding:0 20px;
+  border:0; border-radius:23px; background:var(--blue); color:var(--on); font-size:15px; font-weight:600; cursor:pointer; white-space:nowrap;
+  -webkit-tap-highlight-color:transparent; touch-action:manipulation; user-select:none; -webkit-user-select:none;
+  transform:perspective(500px) translate(var(--tx),calc(var(--ty) + var(--tief))) rotateX(var(--rx)) rotateY(var(--ry)) scale(var(--mass));
+  transition:--tief calc(var(--z)*420ms) var(--feder), --mass calc(var(--z)*420ms) var(--feder), box-shadow calc(var(--z)*200ms) ease; }
+.k:focus-visible, .tafel button:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
+.k.zweit { background:var(--blue-soft); color:var(--blue-ink); --track:color-mix(in srgb,var(--blue-soft) 55%,var(--surf)); --voll:color-mix(in srgb,var(--blue) 24%,var(--surf)); }
+@media (hover:hover) and (pointer:fine) { .k:hover:not(.tief,.zu) { box-shadow:0 5px 14px color-mix(in srgb,var(--blue) 26%,transparent); } }
+.k.tief { --tief:2px; --mass:var(--rein,.97); box-shadow:inset 0 2px 5px rgba(0,0,0,.28);
+  transition:--tief calc(var(--z)*80ms) ease-out, --mass calc(var(--z)*80ms) ease-out, box-shadow calc(var(--z)*80ms) ease-out; }
+.k.tief::before { content:""; position:absolute; z-index:-2; inset:-8px; border-radius:inherit; }
+.k.laedt { --tief:1.5px; --mass:var(--halb,.98); }
+.k.zu { cursor:progress; }
+.innen { position:absolute; z-index:-1; inset:0; border-radius:inherit; overflow:hidden; pointer-events:none; }
+.innen > i { position:absolute; inset:0; opacity:0; }
+.grundton { background:var(--track); }
+.fuell { background:var(--voll); transform:scaleX(0); transform-origin:0 50%; }
+.rot { background:var(--red); transform-origin:0 50%; }
+.k.zweit .rot { background:color-mix(in srgb,var(--red) 32%,var(--surf)); }
+.gruen { background:var(--satt); }
+.worte { display:inline-grid; justify-items:center; align-items:center; overflow:clip; height:28px; }
+.wort { grid-area:1/1; display:inline-flex; align-items:center; gap:7px; }
+.wort svg, .lasche svg, .grund svg, .tafel svg { width:18px; height:18px; flex:none; }
+.hof { position:absolute; z-index:-2; inset:0; border-radius:inherit; pointer-events:none; opacity:0; }
+
+/* Grund des Fehlers: klappt unter dem Knopf auf, der Knopf bleibt stehen */
+.grund { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows calc(var(--z)*280ms) cubic-bezier(.2,.8,.2,1), opacity calc(var(--z)*200ms) ease; }
+.grund > div { overflow:hidden; }
+.grund p { margin:0; padding:10px 4px 0; display:flex; gap:7px; font-size:14px; line-height:1.4; font-weight:500; color:var(--red-ink); }
+.grund.da { grid-template-rows:1fr; opacity:1; }
+
+/* C: Lasche hinter dem Knopf */
+.lasche { position:relative; z-index:1; width:calc(100% - 20px); margin-top:-23px; height:23px; overflow:hidden; border-radius:0 0 16px 16px; font-size:14px; font-weight:600; line-height:1.35; }
+.lasche > div { position:absolute; left:0; right:0; bottom:0; display:flex; justify-content:center; gap:7px; padding:31px 12px 9px; }
+.lasche.ok { background:color-mix(in srgb,var(--green) 15%,var(--surf)); color:var(--green-ink); }
+.lasche.fehler { background:color-mix(in srgb,var(--red) 11%,var(--surf)); color:var(--red-ink); font-weight:500; }
+.platz:not(.breit) .lasche { width:calc(100% - 8px); font-size:13px; }
+.platz:not(.breit) .lasche > div { padding:29px 4px 7px; gap:4px; }
+.platz:not(.breit) .lasche svg { width:15px; height:15px; }
+
+/* B: Meldung gleitet aus der Oberkante; die Zeile dafür ist immer frei */
+[data-konzept="B"] .platz { padding-top:27px; }
+[data-konzept="B"] .platz.breit, [data-konzept="B"] .gruppe .platz { justify-items:start; }
+.oben { position:absolute; z-index:1; top:0; left:0; right:0; height:30px; overflow:hidden; font-size:14px; font-weight:600; white-space:nowrap; }
+.platz:not(.breit) .oben { right:auto; }
+.oben > div { display:flex; align-items:center; justify-content:center; gap:6px; height:25px; margin-bottom:5px; padding:0 4px; }
+.oben > div { height:30px; padding-bottom:7px; }
+.oben svg { width:18px; height:18px; flex:none; }
+.oben.ok { color:var(--green-ink); } .oben.fehler { color:var(--red-ink); }
+
+/* D: der Knopf öffnet sich als Tafel */
+.tafel { position:absolute; z-index:3; top:0; left:50%; overflow:hidden; background:color-mix(in srgb,var(--red) 11%,var(--surf)); color:var(--red-ink); }
+.tafel .inhalt { position:absolute; top:0; left:50%; transform:translateX(-50%); padding:13px 14px 14px; font-size:14px; line-height:1.4; font-weight:500; }
+.tafel p { margin:0 0 12px; display:flex; gap:8px; }
+.tafel button { width:100%; min-height:44px; border:0; border-radius:999px; background:var(--blue); color:var(--on); font-size:15px; font-weight:600; cursor:pointer; }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+[data-ruhig="ja"] .k, [data-ruhig="ja"] .k.tief { transform:none; }
+</style>
+</head>
+<body>
+<div id="alles" data-ruhig="nein">
+  <div class="regler">
+    <div class="seg"><span id="l3">Tempo</span><div role="group" aria-labelledby="l3" data-regler="tempo"><button data-wert="1" aria-pressed="true">normal</button><button data-wert="3">Zeitlupe</button></div></div>
+    <div class="seg"><span id="l4">Bewegung</span><div role="group" aria-labelledby="l4" data-regler="ruhig"><button data-wert="nein" aria-pressed="true">an</button><button data-wert="ja">reduziert</button></div></div>
+  </div>
+  <div class="raster" id="raster"></div>
+  <div class="sr" role="status" id="ansage"></div>
+</div>
+<script>
+const KONZEPTE = [
+  { art: "A", name: "A: Verwandelt sich", text: "Der Knopf selbst wird zur Meldung. Bei einem Fehler läuft der Balken rot zurück." },
+  { art: "B", name: "B: Aus der Oberkante", text: "Die Meldung gleitet oben aus dem Knopf heraus und bleibt bis zum nächsten Drücken stehen." },
+  { art: "C", name: "C: Lasche", text: "Hinter dem Knopf schiebt sich eine Lasche heraus. Bei einem Fehler bleibt sie offen." },
+  { art: "D", name: "D: Kapsel", text: "Der Knopf zieht sich zum Kreis zusammen und öffnet sich als Meldung." },
+];
+const GRUND = "Keine Verbindung. Deine Eingaben sind noch da.";
+const SVG = {
+  haken: '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="strich" d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  achtung: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.5v5.2M12 16.3v.2" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+  ruf: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v9M12 18.8v.2" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>',
+  neu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+const FEDER = "linear(0, .18 4%, .62 11%, .93 18%, 1.07 26%, 1.09 32%, 1.05 42%, 1.005 54%, .992 64%, .998 78%, 1)";
+const WEICH = "cubic-bezier(.2,.8,.2,1)", SCHWUNG = "cubic-bezier(.65,0,.25,1)";
+const knopf = (wort, erfolg, fehl, nochmal, extra = "") => `<div class="platz ${extra.includes("breit") ? "breit" : ""}"><button type="button" class="k ${extra.includes("zweit") ? "zweit" : ""}" data-wort="${wort}" data-erfolg="${erfolg}" data-nochmal="${nochmal}" ${fehl ? `data-fehl="${fehl}"` : ""}></button></div>`;
+const grund = '<div class="grund"><div><p></p></div></div>';
+document.getElementById("raster").innerHTML = KONZEPTE.map((c) => `<section class="karte" data-konzept="${c.art}"><h2>${c.name}</h2><p>${c.text}</p>
+  <div class="gruppe"><small>klappt</small>${knopf("Speichern", "Gespeichert", "", "", "breit")}${grund}</div>
+  <div class="gruppe"><small>klappt erst beim zweiten Mal</small>${knopf("Speichern", "Gespeichert", "Nicht gespeichert", "Erneut versuchen", "breit")}${grund}</div>
+  <div class="gruppe"><small>schmale Knöpfe: klappt, klappt nicht</small><div class="reihe">${knopf("Buchen", "Gebucht", "", "")}${knopf("Mitspielen", "Dabei", "Nicht dabei", "Noch einmal", "zweit")}</div>${grund}</div>
+</section>`).join("");
+
+const alles = document.getElementById("alles"), ansage = document.getElementById("ansage");
+const stand = { tempo: 1, ruhig: "nein" };
+const systemRuhig = matchMedia("(prefers-reduced-motion: reduce)");
+const ruhig = () => stand.ruhig === "ja" || systemRuhig.matches;
+const warte = (ms) => new Promise((r) => setTimeout(r, ms));
+const an = (el, bilder, dauer, kurve = WEICH, mehr = {}) => el.animate(bilder, { duration: ruhig() ? 1 : dauer * stand.tempo, delay: ruhig() ? 0 : (mehr.verzug || 0) * stand.tempo, easing: kurve, fill: "both" });
+function anwenden() { document.documentElement.style.setProperty("--z", stand.tempo); alles.dataset.ruhig = ruhig() ? "ja" : "nein"; }
+document.querySelectorAll("[data-regler]").forEach((g) => g.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  g.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  stand[g.dataset.regler] = g.dataset.regler === "tempo" ? Number(b.dataset.wert) : b.dataset.wert; anwenden();
+}));
+systemRuhig.addEventListener("change", anwenden); anwenden();
+
+document.querySelectorAll(".k").forEach((k) => {
+  const platz = k.parentElement, konzept = k.closest(".karte").dataset.konzept, breit = platz.classList.contains("breit");
+  const grundZeile = k.closest(".gruppe").querySelector(".grund");
+  k.innerHTML = `<span class="innen"><i class="grundton"></i><i class="fuell"></i><i class="rot"></i><i class="gruen"></i></span><span class="worte"><span class="wort">${k.dataset.wort}</span></span>`;
+  const [grundton, fuell, rot, gruen] = k.querySelectorAll(".innen > i"), worte = k.querySelector(".worte");
+  const hof = document.createElement("span"); hof.className = "hof"; k.append(hof);
+  let zu = false, versuche = 0, lasche = null, tafel = null, oben = null;
+  const messen = () => { if (zu) return; const w = k.offsetWidth || 120; k.style.setProperty("--rein", (1 - 4 / w).toFixed(4)); k.style.setProperty("--halb", (1 - 2.5 / w).toFixed(4)); };
+  messen(); new ResizeObserver(messen).observe(k);
+
+  // Neigung zur Maus
+  const ist = { tx: 0, ty: 0, rx: 0, ry: 0 }, soll = { ...ist }; let bild = 0, zuletzt = 0;
+  const schritt = (t) => {
+    const a = 1 - Math.exp(-Math.min(48, t - (zuletzt || t - 16)) / 70); zuletzt = t; let rest = 0;
+    for (const n in ist) { ist[n] += (soll[n] - ist[n]) * a; rest += Math.abs(soll[n] - ist[n]); k.style.setProperty("--" + n, ist[n].toFixed(3) + (n[0] === "t" ? "px" : "deg")); }
+    if (rest > .01) bild = requestAnimationFrame(schritt); else { bild = 0; zuletzt = 0; }
+  };
+  const los = () => { if (!bild) bild = requestAnimationFrame(schritt); };
+  const ruhe = () => { for (const n in soll) soll[n] = 0; los(); };
+  k.addEventListener("pointermove", (e) => {
+    if (e.pointerType !== "mouse" || ruhig() || zu) return;
+    const r = platz.getBoundingClientRect(), g = (v) => Math.max(-1, Math.min(1, v));
+    const x = g((e.clientX - r.left) / r.width * 2 - 1), y = g((e.clientY - r.top - (konzept === "B" ? 27 : 0)) / 46 * 2 - 1);
+    soll.tx = x * 3; soll.ty = y * 2; soll.ry = x * 6 * Math.min(1, 150 / r.width); soll.rx = -y * 6; los();
+  });
+  k.addEventListener("pointerleave", ruhe);
+  const runter = () => { if (!zu) k.classList.add("tief"); }, hoch = () => requestAnimationFrame(() => { if (!zu) k.classList.remove("tief"); });
+  k.addEventListener("pointerdown", (e) => { if (e.button === 0) runter(); });
+  ["pointerup", "pointerleave", "pointercancel", "blur", "keyup"].forEach((n) => k.addEventListener(n, hoch));
+  k.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) runter(); });
+
+  // Beschriftung rollt wie ein Zählwerk
+  function rolle(text, symbol, auf = 1, farbe = "") {
+    const alt = worte.lastElementChild, neu = document.createElement("span");
+    neu.className = "wort"; neu.innerHTML = (symbol ? SVG[symbol] : "") + "<span></span>"; neu.lastElementChild.textContent = text; neu.style.color = farbe;
+    worte.append(neu); const nachher = neu.offsetWidth;
+    if (!breit) {
+      const ist = k.offsetWidth, ziel = Math.max(ist, nachher + 20);
+      k.style.padding = "0"; platz.style.width = ist + "px";
+      if (ziel > ist) an(platz, [{ width: ist + "px" }, { width: ziel + "px" }], 340, WEICH);
+    }
+    an(alt, [{ transform: "none", opacity: 1 }, { transform: `translateY(${-110 * auf}%)`, opacity: 0 }], 260, SCHWUNG).finished.then(() => alt.remove());
+    const f = an(neu, [{ transform: `translateY(${110 * auf}%)`, opacity: 0 }, { transform: "none", opacity: 1 }], 360, WEICH, { verzug: 60 });
+    const strich = neu.querySelector(".strich");
+    if (strich) { strich.style.strokeDasharray = 24; an(strich, [{ strokeDashoffset: 24 }, { strokeDashoffset: 0 }], 260, "ease-out", { verzug: 200 }); }
+    return f.finished;
+  }
+  const setzeWort = (text) => { worte.getAnimations({ subtree: true }).forEach((a) => a.cancel()); worte.innerHTML = '<span class="wort"></span>'; worte.firstElementChild.textContent = text; };
+  const leeren = () => [grundton, fuell, rot, gruen, hof].forEach((e) => e.getAnimations().forEach((a) => a.cancel()));
+  const aufspringen = () => k.classList.remove("tief", "laedt");
+  const ring = () => an(hof, [{ boxShadow: "0 0 0 0 color-mix(in srgb,var(--green) 55%,transparent)", opacity: 1 }, { boxShadow: "0 0 0 11px color-mix(in srgb,var(--green) 0%,transparent)", opacity: 1 }], 620, "ease-out");
+  const grundAuf = () => { grundZeile.querySelector("p").innerHTML = SVG.achtung + "<span></span>"; grundZeile.querySelector("span").textContent = GRUND; grundZeile.classList.add("da"); };
+  const grundWeg = () => grundZeile.classList.remove("da");
+  const fertig = () => { zu = false; k.classList.remove("zu", "tief", "laedt"); k.removeAttribute("aria-disabled"); k.removeAttribute("aria-busy"); };
+
+  // Balken läuft rot zurück: so liest man, dass nichts angekommen ist
+  async function zuruecklaufen(jetzt) {
+    fuell.getAnimations().forEach((a) => a.cancel());
+    an(rot, [{ transform: jetzt, opacity: 1 }, { transform: jetzt, opacity: 1 }], 140);
+    await warte(ruhig() ? 0 : 140 * stand.tempo);
+    await an(rot, [{ transform: jetzt, opacity: 1 }, { transform: "scaleX(0)", opacity: 1 }], 420, SCHWUNG).finished;
+    an(grundton, [{ opacity: 1 }, { opacity: 0 }], 200);
+  }
+
+  const nach = {
+    A: {
+      async erfolg() {
+        an(gruen, [{ opacity: 1, clipPath: "circle(0% at 100% 50%)" }, { opacity: 1, clipPath: "circle(165% at 100% 50%)" }], 520, SCHWUNG);
+        rolle(k.dataset.erfolg, "haken", 1, "var(--on)"); await warte(ruhig() ? 0 : 400 * stand.tempo); aufspringen(); ring();
+        await warte(2100 * Math.max(1, stand.tempo * .8));
+        rolle(k.dataset.wort, "", -1); await an(gruen, [{ opacity: 1 }, { opacity: 0 }], 320, "ease").finished;
+      },
+      async fehler(jetzt) { zuruecklaufen(jetzt).then(aufspringen); await warte(ruhig() ? 0 : 260 * stand.tempo); grundAuf(); await rolle(k.dataset.nochmal, "neu", -1); await warte(ruhig() ? 0 : 260 * stand.tempo); },
+      async neu() { grundWeg(); rolle(k.dataset.wort, "", 1); },
+    },
+    B: {
+      async zeigen(klasse, symbol, text) {
+        oben = document.createElement("div"); oben.className = "oben " + klasse; oben.innerHTML = `<div>${SVG[symbol]}<span></span></div>`; oben.querySelector("span").textContent = text; platz.append(oben);
+        const strich = oben.querySelector(".strich"); if (strich) { strich.style.strokeDasharray = 24; an(strich, [{ strokeDashoffset: 24 }, { strokeDashoffset: 0 }], 240, "ease-out", { verzug: 120 }); }
+        await an(oben.firstElementChild, [{ transform: "translateY(100%)" }, { transform: "none" }], 300, WEICH).finished;
+      },
+      async weg() { if (!oben) return; const o = oben; oben = null; await an(o.firstElementChild, [{ transform: "none" }, { transform: "translateY(100%)" }], 180, SCHWUNG).finished; o.remove(); },
+      async erfolg() { await this.zeigen("ok", "haken", k.dataset.erfolg); await warte(ruhig() ? 0 : 60 * stand.tempo); aufspringen(); await warte(300); },
+      async fehler(jetzt) {
+        an(fuell, [{ transform: jetzt, opacity: 1 }, { transform: jetzt, opacity: 0 }], 200, "ease"); an(grundton, [{ opacity: 1 }, { opacity: 0 }], 200, "ease");
+        rolle(k.dataset.nochmal, "neu", -1); await this.zeigen("fehler", "achtung", breit ? k.dataset.fehl + ": keine Verbindung" : "Keine Verbindung"); aufspringen(); await warte(200);
+      },
+      async neu() { rolle(k.dataset.wort, "", 1); },
+    },
+    C: {
+      async auf(klasse, symbol, text) {
+        lasche = document.createElement("div"); lasche.className = "lasche " + klasse; lasche.innerHTML = `<div>${SVG[symbol]}<span></span></div>`; lasche.querySelector("span").textContent = text; platz.append(lasche);
+        const h = lasche.firstElementChild.offsetHeight;
+        const strich = lasche.querySelector(".strich"); if (strich) { strich.style.strokeDasharray = 24; an(strich, [{ strokeDashoffset: 24 }, { strokeDashoffset: 0 }], 260, "ease-out", { verzug: 180 }); }
+        await an(lasche, [{ height: "23px" }, { height: h + "px" }], 420, "cubic-bezier(.2,1.1,.3,1)").finished;
+      },
+      async ab() { if (!lasche) return; const l = lasche; lasche = null; await an(l, [{ height: l.offsetHeight + "px" }, { height: "23px" }], 260, SCHWUNG).finished; l.remove(); },
+      async erfolg() { this.auf("ok", "haken", k.dataset.erfolg); await warte(ruhig() ? 0 : 160 * stand.tempo); aufspringen(); await warte(2600 * Math.max(1, stand.tempo * .8)); await this.ab(); },
+      async fehler(jetzt) {
+        await zuruecklaufen(jetzt); aufspringen(); rolle(k.dataset.nochmal, "neu", -1);
+        if (breit) await this.auf("fehler", "achtung", GRUND); else { grundAuf(); await warte(300); }
+      },
+      async neu() { grundWeg(); this.ab(); rolle(k.dataset.wort, "", 1); },
+    },
+    D: {
+      // Kreis öffnet sich zur Kapsel; das Symbol wandert mit, statt zu springen
+      async oeffnen(text, w) {
+        const wort = worte.firstElementChild, t = document.createElement("span"); wort.style.gap = "0"; t.style.cssText = "overflow:hidden;padding-left:7px"; t.textContent = text; wort.append(t);
+        const tw = t.offsetWidth, ziel = 18 + tw + (breit ? 38 : 26);
+        an(t, [{ width: "0px", paddingLeft: "0px", opacity: 0 }, { opacity: .2, offset: .3 }, { width: tw + "px", paddingLeft: "7px", opacity: 1 }], 380, WEICH);
+        if (!breit && ziel > w) an(platz, [{ width: w + "px" }, { width: ziel + "px" }], 380, WEICH);
+        await an(k, [{ width: "46px" }, { width: ziel + "px" }], 440, "cubic-bezier(.2,1.15,.35,1)").finished;
+        return ziel;
+      },
+      async kreis(farbe, symbol) {
+        const w = k.offsetWidth; k.style.padding = "0"; if (!breit) platz.style.width = w + "px";
+        an(farbe, [{ opacity: 0, transform: "none" }, { opacity: 1, transform: "none" }], 260, "ease");
+        an(worte, [{ opacity: 1 }, { opacity: 0 }], 110, "ease");
+        await an(k, [{ width: w + "px" }, { width: "46px" }], 340, SCHWUNG).finished;
+        worte.getAnimations().forEach((a) => a.cancel());
+        worte.innerHTML = `<span class="wort" style="color:var(--on)">${SVG[symbol]}</span>`;
+        const s = worte.querySelector(".strich"); if (s) { s.style.strokeDasharray = 24; an(s, [{ strokeDashoffset: 24 }, { strokeDashoffset: 0 }], 240, "ease-out"); }
+        aufspringen(); await an(platz, [{ transform: "scale(.94)" }, { transform: "scale(1)" }], 380, FEDER).finished;
+        return w;
+      },
+      async erfolg() {
+        const w = await this.kreis(gruen, "haken"); ring();
+        const wort = worte.firstElementChild, ziel = await this.oeffnen(k.dataset.erfolg, w);
+        await warte(1500 * Math.max(1, stand.tempo * .8));
+        an(wort, [{ opacity: 1 }, { opacity: 0 }], 120, "ease"); an(gruen, [{ opacity: 1 }, { opacity: 0 }], 320, "ease", { verzug: 60 });
+        if (!breit && ziel > w) an(platz, [{ width: ziel + "px" }, { width: w + "px" }], 380, WEICH);
+        const a = an(k, [{ width: ziel + "px" }, { width: w + "px" }], 480, FEDER);
+        await warte(ruhig() ? 0 : 130 * stand.tempo); setzeWort(k.dataset.wort); an(worte, [{ opacity: 0 }, { opacity: 1 }], 180, "ease");
+        await a.finished; k.getAnimations().forEach((x) => x.effect?.target === k && x.cancel()); k.style.padding = ""; platz.style.width = "";
+      },
+      async fehler() {
+        fuell.getAnimations().forEach((a) => a.cancel());
+        const w = await this.kreis(rot, "ruf");
+        if (!breit) {
+          grundAuf(); an(worte, [{ opacity: 1 }, { opacity: 0 }], 90, "ease"); await warte(ruhig() ? 0 : 90 * stand.tempo); worte.getAnimations().forEach((a) => a.cancel());
+          worte.innerHTML = `<span class="wort">${SVG.neu}</span>`; an(rot, [{ opacity: 1 }, { opacity: 0 }], 260, "ease");
+          await this.oeffnen(k.dataset.nochmal, w); return;
+        }
+        tafel = document.createElement("div"); tafel.className = "tafel"; tafel.innerHTML = `<div class="inhalt" style="width:${w}px"><p>${SVG.achtung}<span></span></p><button type="button"></button></div>`;
+        tafel.querySelector("p span").textContent = GRUND; tafel.querySelector("button").textContent = k.dataset.nochmal; platz.append(tafel);
+        const h = tafel.firstElementChild.offsetHeight; k.style.visibility = "hidden";
+        an(tafel.firstElementChild, [{ opacity: 0 }, { opacity: 1 }], 220, "ease", { verzug: 160 });
+        an(platz, [{ height: "46px" }, { height: h + "px" }], 420, WEICH);
+        await an(tafel, [{ width: "46px", height: "46px", borderRadius: "23px", transform: "translateX(-50%)", backgroundColor: "var(--red)" }, { width: w + "px", height: h + "px", borderRadius: "20px", transform: "translateX(-50%)", backgroundColor: "color-mix(in srgb,var(--red) 11%,var(--surf))" }], 440, WEICH).finished;
+        const nochmal = tafel.querySelector("button"); if (k.matches(":focus") || k.dataset.tastatur) nochmal.focus({ preventScroll: true });
+        nochmal.addEventListener("click", () => { zu = false; k.click(); }, { once: true });
+      },
+      async neu() {
+        grundWeg();
+        if (tafel) {
+          const t = tafel; tafel = null; const w = t.offsetWidth, h = t.offsetHeight;
+          an(t.firstElementChild, [{ opacity: 1 }, { opacity: 0 }], 100, "ease"); an(platz, [{ height: h + "px" }, { height: "46px" }], 280, SCHWUNG);
+          await an(t, [{ width: w + "px", height: h + "px", borderRadius: "20px", transform: "translateX(-50%)" }, { width: w + "px", height: "46px", borderRadius: "23px", transform: "translateX(-50%)", backgroundColor: "color-mix(in srgb,var(--blue) 70%,#000)" }], 280, SCHWUNG).finished;
+          k.style.visibility = ""; t.remove(); k.focus({ preventScroll: true });
+        }
+        k.getAnimations().forEach((a) => a.effect?.target === k && a.constructor.name === "Animation" && a.cancel()); platz.getAnimations().forEach((a) => a.cancel()); k.style.padding = ""; leeren(); setzeWort(k.dataset.wort);
+      },
+    },
+  }[konzept];
+
+  let offen = false; // steht gerade ein Fehler?
+  k.addEventListener("click", async () => {
+    if (zu) return;
+    zu = true; ruhe();
+    k.setAttribute("aria-disabled", "true"); k.setAttribute("aria-busy", "true");
+    if (oben) nach.weg(); if (offen) { offen = false; await nach.neu(); } else leeren();
+    k.classList.add("zu", "tief", "laedt");
+    await warte(ruhig() ? 0 : 120);
+    ansage.textContent = "Wird gespeichert …";
+    an(grundton, [{ opacity: 1 }, { opacity: 1 }], 1);
+    const lauf = fuell.animate([{ transform: "scaleX(.04)", opacity: 1 }, { transform: "scaleX(.78)", opacity: 1, offset: .2 }, { transform: "scaleX(.93)", opacity: 1 }], { duration: 6500 * stand.tempo, easing: "cubic-bezier(.15,.6,.3,1)", fill: "forwards" });
+    await warte(1150 * stand.tempo);
+    const klappt = !k.dataset.fehl || versuche++ % 2 === 1, jetzt = getComputedStyle(fuell).transform;
+    lauf.cancel();
+    if (klappt) {
+      await an(fuell, [{ transform: jetzt, opacity: 1 }, { transform: "scaleX(1)", opacity: 1 }], 200, "ease-out").finished;
+      an(grundton, [{ opacity: 0 }, { opacity: 0 }], 1); an(fuell, [{ opacity: 0 }, { opacity: 0 }], 1);
+      ansage.textContent = k.dataset.erfolg;
+      await nach.erfolg(); fertig(); leeren(); if (!breit) { platz.getAnimations().forEach((a) => a.cancel()); platz.style.width = ""; k.style.padding = ""; }
+    } else {
+      ansage.textContent = k.dataset.fehl + ". " + GRUND;
+      an(fuell, [{ transform: jetzt, opacity: 1 }, { transform: jetzt, opacity: 1 }], 1);
+      await nach.fehler(jetzt); offen = true; fertig();
+    }
+  });
+});
+</script>
+</body>
+</html>

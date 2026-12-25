@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Vorschau Knöpfe und Eingabefelder</title>
+<style>
+/* Farben aus packages/ui/src/tokens.ts */
+:root {
+  --blue:#1466A8; --blue-ink:#1466A8; --blue-soft:#E8F1F8; --green-ink:#126C48; --red:#C4433A; --red-ink:#A8352D;
+  --surf:#FFFFFF; --surf-2:#F8FAFC; --ink:#0A1624; --ink-2:#334155; --muted-t:#596A7D; --line:#E2E8F0; --line-2:#CBD5E1;
+  --rahmen:#76869A; --chip:#F1F5F9; --on:#FFFFFF; --hof:0 6px 20px rgba(10,22,36,.16);
+  --z:1;
+  --feder: linear(0, .18 4%, .62 11%, .93 18%, 1.07 26%, 1.09 32%, 1.05 42%, 1.005 54%, .992 64%, .998 78%, 1);
+  --weich: cubic-bezier(.2,.8,.2,1);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --blue:#2478BE; --blue-ink:#8CC6F0; --blue-soft:#17314A; --green-ink:#3DD68C; --red:#CF3F35; --red-ink:#FF6B61;
+    --surf:#0E1A29; --surf-2:#152538; --ink:#F3F7FB; --ink-2:#B3C2D2; --muted-t:#879AAE; --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.16);
+    --rahmen:#677C93; --chip:#152538; --hof:0 6px 22px rgba(0,0,0,.55);
+  }
+}
+@property --tief { syntax:"<length>"; inherits:true; initial-value:0px; }
+@property --mass { syntax:"<number>"; inherits:true; initial-value:1; }
+
+* { box-sizing:border-box; }
+body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); -webkit-font-smoothing:antialiased; }
+button, input { font:inherit; }
+.regler { display:flex; flex-wrap:wrap; gap:10px 18px; margin:0 0 18px; }
+.seg { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--muted-t); }
+.seg div { display:inline-flex; background:var(--chip); border-radius:999px; padding:3px; }
+.seg button { white-space:nowrap; border:0; background:none; color:var(--ink-2); font-size:13px; font-weight:600; padding:0 11px; min-height:30px; border-radius:999px; cursor:pointer; }
+.seg button[aria-pressed="true"] { background:var(--surf); color:var(--ink); box-shadow:0 1px 3px rgba(10,22,36,.16); }
+.seg button:focus-visible { outline:2px solid var(--blue); outline-offset:1px; }
+.wahl { padding-top:16px; border-top:1px solid var(--line-2); }
+.wahl .seg > span { color:var(--ink); font-weight:600; }
+@media (max-width:640px) { .wahl .seg { flex-direction:column; align-items:flex-start; } }
+.raster { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; align-items:start; }
+@media (max-width:640px) { .raster { grid-template-columns:minmax(0,1fr); } }
+.karte { background:var(--surf); border:1px solid var(--line-2); border-radius:22px; padding:20px; min-width:0; }
+.karte h2 { margin:0 0 16px; font-size:19px; font-weight:700; letter-spacing:-.01em; }
+.karte .klein-text { margin:0; font-size:13px; line-height:1.45; color:var(--muted-t); }
+
+/* ---- Felder ---- */
+.feld { position:relative; display:block; height:58px; margin:0 0 12px; border:1px solid var(--rahmen); border-radius:14px; background:var(--surf); cursor:text;
+  transition:border-color calc(var(--z)*160ms) ease, box-shadow calc(var(--z)*200ms) var(--weich); }
+.feld:hover { border-color:var(--ink-2); }
+.feld:focus-within { border-color:var(--blue); box-shadow:0 0 0 3px var(--blue-soft); }
+.feld input { position:absolute; inset:0; width:100%; height:100%; padding:22px 14px 6px; border:0; background:none; outline:none; border-radius:14px; font-size:16px; color:var(--ink); caret-color:var(--blue); }
+.feld .name { position:absolute; z-index:1; left:14px; top:0; line-height:20px; font-size:16px; color:var(--muted-t); white-space:nowrap; pointer-events:none;
+  transform:translateY(18px); transform-origin:0 0;
+  transition:transform calc(var(--z)*200ms) var(--weich), opacity calc(var(--z)*160ms) ease, filter calc(var(--z)*160ms) ease, color calc(var(--z)*160ms) ease; }
+/* A: der Name gleitet klein nach oben */
+[data-feld="oben"] .feld:focus-within .name, [data-feld="oben"] .feld.voll .name { transform:translateY(7px) scale(.75); }
+[data-feld="oben"] .feld:focus-within .name { color:var(--blue-ink); }
+/* B: der Name verschwindet ganz, steht erst nach dem Tippen wieder klein da */
+[data-feld="weg"] .feld:focus-within .name { opacity:0; transform:translate(8px,18px); filter:blur(2px); }
+[data-feld="weg"] .feld.voll:not(:focus-within) .name { transform:translateY(7px) scale(.75); }
+[data-feld="weg"] .feld:focus-within input { padding:6px 14px; transition:none; }
+
+/* ---- Knöpfe ---- */
+.platz { position:relative; display:inline-grid; }
+.platz.breit { display:grid; }
+.k { --tx:0px; --ty:0px; --rx:0deg; --ry:0deg; --track:var(--chip); --voll:var(--blue-soft);
+  position:relative; isolation:isolate; display:inline-flex; align-items:center; justify-content:center; min-height:46px; padding:0 20px;
+  border:1px solid var(--line-2); border-radius:999px; background:var(--surf); color:var(--ink); font-size:15px; font-weight:600; cursor:pointer; white-space:nowrap;
+  -webkit-tap-highlight-color:transparent; touch-action:manipulation; user-select:none; -webkit-user-select:none;
+  transform:perspective(500px) translate(var(--tx),calc(var(--ty) + var(--tief))) rotateX(var(--rx)) rotateY(var(--ry)) scale(var(--mass));
+  transition:--tief calc(var(--z)*420ms) var(--feder), --mass calc(var(--z)*420ms) var(--feder), box-shadow calc(var(--z)*200ms) ease, background-color calc(var(--z)*160ms) ease; }
+.k:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
+.k.haupt { border-color:transparent; background:var(--blue); color:var(--on); --track:color-mix(in srgb,var(--blue) 70%,#000); --voll:var(--blue); }
+.k.zweit { border-color:transparent; background:var(--blue-soft); color:var(--blue-ink); --track:color-mix(in srgb,var(--blue-soft) 55%,var(--surf)); --voll:color-mix(in srgb,var(--blue) 24%,var(--surf)); }
+.k.klein { min-height:36px; padding:0 14px; border-color:transparent; background:var(--chip); font-size:14px; --track:var(--chip); --voll:color-mix(in srgb,var(--blue) 18%,var(--chip)); }
+.k.gefahr { border-color:transparent; background:color-mix(in srgb,var(--red) 10%,var(--surf)); color:var(--red-ink); --track:color-mix(in srgb,var(--red) 7%,var(--surf)); --voll:color-mix(in srgb,var(--red) 22%,var(--surf)); }
+@media (hover:hover) and (pointer:fine) {
+  .k.neigt:hover:not(.tief,.laedt) { box-shadow:0 5px 14px color-mix(in srgb,var(--blue) 26%,transparent); }
+  .k:not(.neigt):hover:not(.laedt) { background:color-mix(in srgb,currentColor 9%,var(--surf)); }
+}
+/* eintauchen */
+.k.tief { --tief:2px; --mass:var(--rein,.97); box-shadow:inset 0 2px 5px rgba(0,0,0,.28);
+  transition:--tief calc(var(--z)*80ms) ease-out, --mass calc(var(--z)*80ms) ease-out, box-shadow calc(var(--z)*80ms) ease-out, background-color calc(var(--z)*160ms) ease; }
+.k:not(.haupt).tief { box-shadow:inset 0 2px 4px rgba(10,22,36,.16); }
+.k.klein.tief { --tief:1px; }
+/* arbeitet: bleibt unten, der Balken füllt ihn wieder auf */
+.k.laedt { --tief:1.5px; --mass:var(--halb,.98); cursor:progress; }
+.k.balken { background:var(--track); }
+.innen { position:absolute; z-index:-1; inset:-1px; border-radius:inherit; overflow:hidden; pointer-events:none; }
+/* Beim Eintauchen schrumpft nur das Bild: die Trefferfläche bleibt groß, sonst geht ein Klick am Rand verloren */
+.k.tief::before { content:""; position:absolute; z-index:-2; inset:-8px; border-radius:inherit; }
+.fuell { position:absolute; inset:0; background:var(--voll); transform:scaleX(0); transform-origin:0 50%; opacity:0; }
+.lauf { position:absolute; left:18px; right:18px; bottom:6px; height:3px; border-radius:3px; overflow:hidden; background:color-mix(in srgb,currentColor 24%,transparent); opacity:0; transition:opacity .1s ease; }
+.lauf i { position:absolute; inset:0 auto 0 0; width:28%; border-radius:3px; background:currentColor; }
+.k.lauft .lauf { opacity:1; }
+.k.lauft .lauf i { animation:lauf 1.1s linear infinite; }
+@keyframes lauf { from { transform:translateX(-100%); } to { transform:translateX(360%); } }
+[data-ruhig="ja"] .lauf i { animation:none !important; width:100%; }
+
+.blase { position:absolute; z-index:5; left:50%; bottom:calc(100% + 9px); display:inline-flex; align-items:center; gap:7px; padding:8px 14px 8px 10px; border-radius:999px;
+  background:var(--surf-2); border:1px solid var(--line-2); box-shadow:var(--hof); color:var(--green-ink); font-size:14px; font-weight:600; white-space:nowrap; pointer-events:none; }
+.blase svg { width:18px; height:18px; flex:none; }
+.blase path { stroke-dasharray:24; stroke-dashoffset:24; }
+
+.reihe { display:flex; flex-wrap:wrap; gap:14px 12px; align-items:center; }
+.fehlerzeile { display:grid; grid-template-rows:0fr; transition:grid-template-rows calc(var(--z)*200ms) var(--weich); }
+.fehlerzeile.da { grid-template-rows:1fr; }
+.fehlerzeile span { overflow:hidden; font-size:14px; line-height:1.4; color:var(--red-ink); font-weight:500; }
+.fehlerzeile.da span { padding-bottom:12px; }
+.rand-oben { margin-top:20px; padding-top:20px; border-top:1px solid var(--line-2); }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+
+[data-ruhig="ja"] .k, [data-ruhig="ja"] .k.tief { transform:none; }
+[data-ruhig="ja"] .feld .name { transition:opacity .12s ease; }
+</style>
+</head>
+<body>
+<div id="alles" data-feld="oben" data-ruhig="nein">
+  <div class="regler">
+    <div class="seg"><span id="l1">Antwort nach</span><div role="group" aria-labelledby="l1" data-regler="dauer"><button data-wert="200">0,2 s</button><button data-wert="1400" aria-pressed="true">1,4 s</button><button data-wert="5000">5 s</button></div></div>
+    <div class="seg"><span id="l2">Ergebnis</span><div role="group" aria-labelledby="l2" data-regler="ergebnis"><button data-wert="ok" aria-pressed="true">klappt</button><button data-wert="fehler">Fehler</button></div></div>
+    <div class="seg"><span id="l3">Tempo</span><div role="group" aria-labelledby="l3" data-regler="tempo"><button data-wert="1" aria-pressed="true">normal</button><button data-wert="4">Zeitlupe</button></div></div>
+    <div class="seg"><span id="l4">Bewegung</span><div role="group" aria-labelledby="l4" data-regler="ruhig"><button data-wert="nein" aria-pressed="true">an</button><button data-wert="ja">reduziert</button></div></div>
+  </div>
+
+  <div class="regler wahl">
+    <div class="seg"><span id="l6">1. Neigung zur Maus</span><div role="group" aria-labelledby="l6" data-regler="neigung"><button data-wert="dezent">dezent</button><button data-wert="spuerbar" aria-pressed="true">spürbar</button></div></div>
+    <div class="seg"><span id="l7">2. Ladebalken</span><div role="group" aria-labelledby="l7" data-regler="balken"><button data-wert="fuellt" aria-pressed="true">füllt den Knopf</button><button data-wert="laeuft">läuft durch</button></div></div>
+    <div class="seg"><span id="l5">3. Feldname beim Antippen</span><div role="group" aria-labelledby="l5" data-regler="feld"><button data-wert="oben" aria-pressed="true">rutscht hoch</button><button data-wert="weg">verschwindet</button></div></div>
+  </div>
+
+  <div class="raster">
+    <section class="karte">
+      <h2>Kontakt</h2>
+      <label class="feld"><span class="name">E-Mail-Adresse</span><input type="email" autocomplete="off"></label>
+      <label class="feld"><span class="name">Telefonnummer</span><input type="tel" autocomplete="off"></label>
+      <label class="feld voll"><span class="name">Ort</span><input type="text" value="Stuttgart" autocomplete="off"></label>
+      <div class="fehlerzeile" role="alert"><span></span></div>
+      <div class="platz breit"><button type="button" class="k haupt neigt" data-erfolg="Gespeichert" data-ladetext="Wird gespeichert">Speichern</button></div>
+    </section>
+
+    <section class="karte">
+      <h2>Alle Knopfarten</h2>
+      <div class="fehlerzeile" role="alert"><span></span></div>
+      <div class="reihe">
+        <div class="platz"><button type="button" class="k haupt neigt" data-erfolg="Platz 2 gebucht" data-ladetext="Wird gebucht">Buchen</button></div>
+        <div class="platz"><button type="button" class="k zweit neigt" data-erfolg="Du bist dabei" data-ladetext="Wird eingetragen">Mitspielen</button></div>
+        <div class="platz"><button type="button" class="k neigt" data-erfolg="Kopiert" data-ladetext="Wird kopiert">Link kopieren</button></div>
+      </div>
+      <div class="rand-oben">
+        <p class="klein-text" style="margin-bottom:14px">Kleine und rote Knöpfe tauchen nur ein. Sie neigen sich nicht zur Maus.</p>
+        <div class="reihe">
+          <div class="platz"><button type="button" class="k klein" data-erfolg="Zugesagt" data-ladetext="Wird zugesagt">Zusagen</button></div>
+          <div class="platz"><button type="button" class="k klein" data-erfolg="Erledigt" data-ladetext="Wird abgehakt">Abhaken</button></div>
+          <div class="platz"><button type="button" class="k gefahr" data-erfolg="Storniert" data-ladetext="Wird storniert">Stornieren</button></div>
+        </div>
+      </div>
+    </section>
+  </div>
+  <div class="sr" role="status" id="ansage"></div>
+</div>
+
+<script>
+const alles = document.getElementById("alles");
+const stand = { dauer: 1400, ergebnis: "ok", tempo: 1, ruhig: "nein", feld: "oben", neigung: "spuerbar", balken: "fuellt" };
+const systemRuhig = matchMedia("(prefers-reduced-motion: reduce)");
+const ruhig = () => stand.ruhig === "ja" || systemRuhig.matches;
+const warte = (ms) => new Promise((r) => setTimeout(r, ms));
+const z = () => stand.tempo;
+const FEDER = "linear(0, .18 4%, .62 11%, .93 18%, 1.07 26%, 1.09 32%, 1.05 42%, 1.005 54%, .992 64%, .998 78%, 1)";
+
+function anwenden() {
+  document.documentElement.style.setProperty("--z", stand.tempo);
+  alles.dataset.ruhig = ruhig() ? "ja" : "nein";
+  alles.dataset.feld = stand.feld;
+}
+document.querySelectorAll("[data-regler]").forEach((g) => g.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  g.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  const w = b.dataset.wert, n = g.dataset.regler;
+  stand[n] = n === "dauer" || n === "tempo" ? Number(w) : w;
+  anwenden();
+}));
+systemRuhig.addEventListener("change", anwenden);
+anwenden();
+
+document.querySelectorAll(".feld input").forEach((i) => i.addEventListener("input", () => i.parentElement.classList.toggle("voll", i.value !== "")));
+
+document.querySelectorAll(".k").forEach((k) => {
+  const text = document.createElement("span"); text.textContent = k.textContent; k.textContent = "";
+  const fuell = document.createElement("span"); fuell.className = "fuell";
+  const lauf = document.createElement("span"); lauf.className = "lauf"; lauf.append(document.createElement("i"));
+  const innen = document.createElement("span"); innen.className = "innen"; innen.append(fuell, lauf);
+  k.append(innen, text);
+  const platz = k.parentElement;
+  let arbeitet = false;
+  // Jeder Knopf wird um gleich viele Pixel kleiner, egal wie breit er ist
+  const messen = () => { const w = k.offsetWidth || 120; k.style.setProperty("--rein", (1 - 4 / w).toFixed(4)); k.style.setProperty("--halb", (1 - 2.5 / w).toFixed(4)); };
+  messen(); new ResizeObserver(messen).observe(k);
+
+  // Neigung zur Maus: Ziel setzen, Wert läuft weich hinterher
+  if (k.classList.contains("neigt")) {
+    const ist = { tx: 0, ty: 0, rx: 0, ry: 0 }, soll = { tx: 0, ty: 0, rx: 0, ry: 0 };
+    let bild = 0, kasten = null, zuletzt = 0;
+    const schritt = (t) => {
+      const dt = Math.min(48, t - (zuletzt || t - 16)); zuletzt = t;
+      const a = 1 - Math.exp(-dt / (70 * z()));
+      let rest = 0;
+      for (const n in ist) { ist[n] += (soll[n] - ist[n]) * a; rest += Math.abs(soll[n] - ist[n]); }
+      k.style.setProperty("--tx", ist.tx.toFixed(3) + "px"); k.style.setProperty("--ty", ist.ty.toFixed(3) + "px");
+      k.style.setProperty("--rx", ist.rx.toFixed(3) + "deg"); k.style.setProperty("--ry", ist.ry.toFixed(3) + "deg");
+      if (rest > .01) bild = requestAnimationFrame(schritt); else { bild = 0; zuletzt = 0; }
+    };
+    const los = () => { if (!bild) bild = requestAnimationFrame(schritt); };
+    const null_ = () => { soll.tx = soll.ty = soll.rx = soll.ry = 0; los(); };
+    k.zurRuhe = null_;
+    k.addEventListener("pointerenter", () => { kasten = platz.getBoundingClientRect(); });
+    k.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse" || ruhig() || arbeitet) return;
+      kasten = platz.getBoundingClientRect();
+      const x = Math.max(-1, Math.min(1, ((e.clientX - kasten.left) / kasten.width) * 2 - 1));
+      const y = Math.max(-1, Math.min(1, ((e.clientY - kasten.top) / kasten.height) * 2 - 1));
+      const breit = Math.min(1, 150 / kasten.width); // breite Knöpfe neigen sich weniger
+      const d = stand.neigung === "dezent";
+      soll.tx = d ? 0 : x * 3; soll.ty = d ? 0 : y * 2; soll.ry = x * (d ? 1.2 : 6) * breit; soll.rx = -y * (d ? 1.2 : 6);
+      los();
+    });
+    k.addEventListener("pointerleave", null_);
+  }
+
+  const runter = () => { if (!arbeitet) k.classList.add("tief"); };
+  const hoch = () => { if (!arbeitet) k.classList.remove("tief"); };
+  k.addEventListener("pointerdown", (e) => { if (e.button === 0) runter(); });
+  ["pointerup", "pointerleave", "pointercancel", "blur"].forEach((n) => k.addEventListener(n, () => requestAnimationFrame(hoch)));
+  k.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) runter(); });
+  k.addEventListener("keyup", () => requestAnimationFrame(hoch));
+
+  k.addEventListener("click", async () => {
+    if (arbeitet) return;
+    arbeitet = true;
+    const zeile = k.closest(".karte").querySelector(".fehlerzeile");
+    zeile.classList.remove("da");
+    platz.querySelector(".blase")?.remove();
+    k.zurRuhe?.();
+    k.classList.add("tief", "laedt");
+    k.setAttribute("aria-disabled", "true");
+    k.setAttribute("aria-busy", "true");
+    let balken = null;
+    // Erst ab 300 ms zeigen: schnelle Antworten sollen nicht flackern
+    const uhr = setTimeout(() => {
+      document.getElementById("ansage").textContent = k.dataset.ladetext + " …";
+      if (stand.balken === "laeuft") { k.classList.add("lauft"); return; }
+      k.classList.add("balken");
+      balken = fuell.animate(
+        [{ transform: "scaleX(.04)", opacity: 1 }, { transform: "scaleX(.62)", opacity: 1, offset: .16 }, { transform: "scaleX(.92)", opacity: 1 }],
+        { duration: 9000, easing: "cubic-bezier(.15,.6,.3,1)", fill: "forwards" });
+    }, 300);
+    await warte(stand.dauer);
+    clearTimeout(uhr);
+    const ok = stand.ergebnis === "ok";
+    k.classList.remove("lauft");
+    if (balken) {
+      const jetzt = getComputedStyle(fuell).transform;
+      balken.cancel();
+      if (ok) await fuell.animate([{ transform: jetzt, opacity: 1 }, { transform: "scaleX(1)", opacity: 1 }], { duration: 180 * z(), easing: "ease-out" }).finished;
+      else fuell.animate([{ transform: jetzt, opacity: 1 }, { transform: jetzt, opacity: 0 }], { duration: 160 * z() });
+    }
+    k.classList.remove("balken");
+    if (ok) blaseZeigen(); else fehlerZeigen(zeile);
+    if (ok) await warte(ruhig() ? 0 : 90 * z());
+    k.classList.remove("tief", "laedt"); // springt zurück
+    k.removeAttribute("aria-disabled"); k.removeAttribute("aria-busy");
+    arbeitet = false;
+  });
+
+  function blaseZeigen() {
+    const b = document.createElement("span");
+    b.className = "blase"; b.setAttribute("aria-hidden", "true");
+    b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    b.append(k.dataset.erfolg);
+    platz.append(b);
+    document.getElementById("ansage").textContent = k.dataset.erfolg;
+    // Am Rand der Karte nicht abschneiden
+    const karte = k.closest(".karte").getBoundingClientRect(), p = platz.getBoundingClientRect(), br = b.offsetWidth;
+    const mitte = p.left + p.width / 2;
+    let versatz = 0;
+    if (mitte - br / 2 < karte.left + 8) versatz = karte.left + 8 - (mitte - br / 2);
+    if (mitte + br / 2 > karte.right - 8) versatz = karte.right - 8 - (mitte + br / 2);
+    const x = `calc(-50% + ${versatz}px)`;
+    if (ruhig()) b.animate([{ opacity: 0, transform: `translate(${x},0)` }, { opacity: 1, transform: `translate(${x},0)` }], { duration: 120, fill: "forwards" });
+    else {
+      b.animate([{ transform: `translate(${x},22px) scale(.7)` }, { transform: `translate(${x},0) scale(1)` }], { duration: 440 * z(), easing: FEDER, fill: "forwards" });
+      b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 110 * z(), fill: "forwards" });
+    }
+    b.querySelector("path").animate([{ strokeDashoffset: 24 }, { strokeDashoffset: 0 }], { duration: ruhig() ? 0 : 220 * z(), delay: ruhig() ? 0 : 110 * z(), easing: "ease-out", fill: "forwards" });
+    let zu = false;
+    const weg = async () => {
+      if (zu) return; zu = true;
+      document.removeEventListener("focusin", beiFeld); document.removeEventListener("input", weg);
+      await b.animate([{ opacity: 1, transform: `translate(${x},0)` }, { opacity: 0, transform: `translate(${x},${ruhig() ? 0 : -6}px)` }], { duration: 180 * z(), easing: "ease-in", fill: "forwards" }).finished;
+      b.remove();
+    };
+    const beiFeld = (e) => { if (e.target.matches("input")) weg(); };
+    document.addEventListener("focusin", beiFeld); document.addEventListener("input", weg);
+    setTimeout(weg, 4000);
+  }
+  function fehlerZeigen(zeile) {
+    zeile.firstElementChild.textContent = "Keine Verbindung. Bitte versuche es noch einmal.";
+    zeile.classList.add("da");
+  }
+});
+</script>
+</body>
+</html>
