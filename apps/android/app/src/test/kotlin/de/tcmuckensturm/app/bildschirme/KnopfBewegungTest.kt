@@ -124,10 +124,11 @@ class KnopfBewegungTest {
         }
     }
 
-    /** Im Scrollbereich meldet Compose einen kurzen Tipp erst beim Loslassen. Er soll trotzdem ganz eintauchen. */
+    /** Im Scrollbereich meldet Compose einen kurzen Tipp erst beim Loslassen, wenn der Knopf schon laedt. */
     @Test
     fun kurzerTippTauchtGanzEin() {
-        imScrollbereich()
+        var laeuft by mutableStateOf(false)
+        imScrollbereich { GrossKnopf("Speichern", Modifier.testTag(KNOPF), laeuft = laeuft) { tipps++; laeuft = true } }
         val ruhe = text()
         knopf().performTouchInput { down(center); advanceEventTime(20); up() }
         val weg = tiefen(40, ruhe)
