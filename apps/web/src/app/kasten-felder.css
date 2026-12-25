@@ -17,9 +17,10 @@
    :placeholder-shown ohne JavaScript, dass es leer ist, auch vor der
    Hydrierung. Ohne das Kennzeichen (Auswahl, Datum, Uhrzeit) bleibt der Name
    klein oben. Der Kasten nennt seine Maße: --feld-gross (Schrift der Eingabe
-   durch Schrift des Namens) und --feld-hub (halber Weg von der Mitte des Namens
-   zur Mitte des Kastens; em ist die Schrift des Namens, damit der Weg mit
-   vergrößertem Text mitwächst). Wo sie fehlen, bleibt der Name stehen. */
+   durch Schrift des Namens) und --feld-hub (Weg von der Mitte des kleinen Namens
+   zur Mitte aus Name und Eingabe: halber Abstand plus halbe Eingabehöhe; em ist
+   die Schrift des Namens, damit der Weg mit vergrößertem Text mitwächst). Wo sie
+   fehlen, bleibt der Name stehen. */
 :root {
   --feld-schrift: 15px; --feld-verhaeltnis: 1.25;
   --feld-mitte: calc((2px + max(24px, 1.74em)) / 2);

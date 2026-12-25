@@ -155,6 +155,32 @@ test("Fehler am Feld bleibt stehen, bis die Eingabe stimmt", async ({ page }) =>
   await expect(zeile).toHaveCSS("border-top-color", await farbe(page, "--blue"));
 });
 
+test("Neues Passwort: der Fehler bleibt stehen, bis die Eingabe stimmt", async ({ page }) => {
+  await anmelden(page, NUTZER.clara);
+  // Angemeldet und ohne Link ändert die Seite das eigene Passwort; gespeichert wird hier nichts.
+  await page.goto("/passwort-setzen");
+  const erstes = page.getByLabel("Neues Passwort");
+  const zweites = page.getByLabel("Noch einmal");
+  const fehler = page.locator("form").getByRole("alert");
+  await erstes.fill("kurz");
+  await page.getByRole("button", { name: "Passwort speichern" }).click();
+  await expect(erstes).toBeFocused();
+  await expect(fehler).toHaveText("Bitte mindestens acht Zeichen wählen.");
+  await erstes.pressSequentially("123");
+  await expect(fehler).toBeVisible();
+  await erstes.pressSequentially("4");
+  await expect(fehler).toHaveCount(0);
+
+  await zweites.fill("kurz");
+  await page.getByRole("button", { name: "Passwort speichern" }).click();
+  await expect(zweites).toBeFocused();
+  await expect(fehler).toHaveText("Die beiden Eingaben stimmen nicht überein.");
+  await zweites.pressSequentially("123");
+  await expect(fehler).toBeVisible();
+  await zweites.pressSequentially("4");
+  await expect(fehler).toHaveCount(0);
+});
+
 test("Hinweis und Fehler stehen unter dem Feld und werden einmal vorgelesen", async ({ page }) => {
   await anmelden(page, NUTZER.widerruf);
   await page.goto("/konto/bank?mandat=neu");
