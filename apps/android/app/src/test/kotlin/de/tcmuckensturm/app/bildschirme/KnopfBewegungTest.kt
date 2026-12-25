@@ -24,10 +24,14 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -313,6 +317,17 @@ class KnopfBewegungTest {
         assertEquals(setOf(0f), tiefen(12, ruhe).toSet())
         assertEquals(1, tipps)
         assertEquals(1, impulse.size)
+    }
+
+    /** TalkBack drueckt nicht, sondern ruft die Aktion direkt auf. */
+    @Test
+    fun talkBackLoestGenauEinmalAus() {
+        zeige { Hauptknopf("Speichern", Modifier.testTag(KNOPF)) { tipps++ } }
+        val ruhe = text()
+        assertEquals(Role.Button, knopf().fetchSemanticsNode().config[SemanticsProperties.Role])
+        knopf().performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(setOf(0f), tiefen(12, ruhe).toSet())
+        assertEquals(1, tipps)
     }
 
     /** Haupt- und Zweitknoepfe geben einen Impuls, Text- und Symbolknoepfe nicht. */
