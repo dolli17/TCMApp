@@ -83,12 +83,13 @@ final class KontoBildschirmTests: BildschirmTestfall {
     // MARK: - Blaetter
 
     /// `werte`: was in den Feldern steht. Ein Hinweis darunter ("Zum Beispiel 14,5") zaehlt dafuer nicht.
-    private func blatt(_ art: KontoBlatt, _ a: Attrappe, erwartet: [String], werte: [String] = [], schemata: [Schema] = Schema.allCases) async {
+    private func blatt(_ art: KontoBlatt, _ a: Attrappe, erwartet: [String], werte: [String] = [], schemata: [Schema] = Schema.allCases, danach: ((Buehne) async -> Void)? = nil) async {
         let client = a.client()
         let inhalt = await KontoBildschirm.lade(Kontodaten(client: client), Startdaten(client: client))
         await pruefe("konto-blatt-\(art.rawValue)", schemata: schemata, erwartet: erwartet, danach: { b in
             let vorhanden = b.knoten().map(\.wert)
             for wert in werte { XCTAssertTrue(vorhanden.contains(wert), "„\(wert)“ steht in keinem Feld: \(vorhanden)") }
+            await danach?(b)
         }) {
             KontoBlattInhalt(art: art, inhalt: inhalt, zu: {}, gespeichert: { _ in }, geaendert: {}, erneut: {})
                 .environment(a.sitzung())
@@ -101,6 +102,30 @@ final class KontoBildschirmTests: BildschirmTestfall {
 
     func testBlattNotfallkontakt() async {
         await blatt(.notfall, Attrappe(), erwartet: ["Notfallkontakt", "Erika Mustermann", "Mutter", "Speichern"], werte: ["Mutter"])
+    }
+
+    /// Der Fehler steht am Feld, bis es sich aendert: Antippen allein nimmt ihn nicht weg, und er taucht danach nicht oben wieder auf.
+    func testFeldfehlerBleibtBisZurKorrektur() async {
+        let a = Attrappe()
+        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") {
+            for feld in ["notfall_name", "notfall_telefon", "notfall_beziehung"] { $0[feld] = NSNull() }
+        })
+        await blatt(.notfall, a, erwartet: ["Notfallkontakt", "Speichern"], schemata: [.hell]) { b in
+            @MainActor func fehler() -> Int { b.knoten().filter { $0.label == Profil.notfallPaarText }.count }
+            let name = await b.tippeText("Eva", feld: "Name")
+            XCTAssertTrue(name, "Feld Name")
+            await b.warte { !(b.knoten().last { $0.label == "Speichern" }?.merkmale.contains(.notEnabled) ?? true) }
+            XCTAssertTrue(b.tippe("Speichern"))
+            await b.warte { fehler() > 0 }
+            XCTAssertEqual(fehler(), 1, "\(b.texte())")
+            let telefon = await b.tippeText("", feld: "Telefon")
+            XCTAssertTrue(telefon, "Feld Telefon")
+            await b.atme()
+            XCTAssertEqual(fehler(), 1, "Nach dem Antippen")
+            b.aktivesFeld?.insertText("1")
+            let weg = await b.warte { fehler() == 0 }
+            XCTAssertTrue(weg, "Nach der Korrektur: \(b.texte())")
+        }
     }
 
     func testBlattTennis() async {

@@ -579,7 +579,7 @@ private struct Stammdatenformular: View {
             text: Binding(
                 get: { entwurf[f.name] ?? "" },
                 set: {
-                    if fehlerFeld == f.name { fehlerFeld = nil }
+                    if fehlerFeld == f.name { (fehlerFeld, meldung) = (nil, nil) }
                     entwurf[f.name] = $0
                 }
             ),

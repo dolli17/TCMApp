@@ -544,14 +544,19 @@ struct RahmenFeld: View {
         .padding(.vertical, 8)
     }
 
+    /// SwiftUI schreibt schon beim Antippen denselben Text zurueck. Die Formulare nehmen beim Schreiben ihren Fehler weg; er soll aber bis zur Korrektur stehen.
+    private var geschrieben: Binding<String> {
+        Binding(get: { text }, set: { if $0 != text { text = $0 } })
+    }
+
     private var eingabe: some View {
         Group {
             if geheim && !zeigen {
-                SecureField("", text: $text)
+                SecureField("", text: geschrieben)
             } else if let zeilen {
-                TextField("", text: $text, axis: .vertical).lineLimit(zeilen)
+                TextField("", text: geschrieben, axis: .vertical).lineLimit(zeilen)
             } else {
-                TextField("", text: $text)
+                TextField("", text: geschrieben)
             }
         }
         .font(.body)
