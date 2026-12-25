@@ -156,7 +156,7 @@ test.describe("Knöpfe: Drücken", () => {
     await page.mouse.up();
   });
 
-  test("Bewegung reduzieren: kein Eintauchen und keine Neigung, nur Schatten und Blässe", async ({ page }) => {
+  test("Bewegung reduzieren: kein Eintauchen und keine Neigung, nur der Schatten", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const knopf = await anmeldeKnopf(page);
     const ruhe = await kasten(knopf);
@@ -165,7 +165,6 @@ test.describe("Knöpfe: Drücken", () => {
     await expect(knopf).toHaveCSS("box-shadow", /inset 0px 2px 5px|2px 5px 0px inset/);
     expect(gleich(await kasten(knopf), ruhe)).toBe(true);
     await expect(knopf).toHaveCSS("transform", "none");
-    await expect(knopf).toHaveCSS("opacity", "0.82");
     await page.mouse.up();
   });
 

@@ -57,7 +57,6 @@
       translate: 0 var(--knopf-ein);
       scale: var(--knopf-mass);
     }
-    @media (prefers-reduced-motion: reduce) { opacity: .82; }
   }
   &:active:not(:disabled) { opacity: 1; }
 
@@ -75,7 +74,7 @@
       scale var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder)), transform .485s var(--ease-nachlauf);
   }
 
-  @media (prefers-reduced-motion: reduce) { transition: box-shadow .12s ease-out, opacity .12s ease-out !important; }
+  @media (prefers-reduced-motion: reduce) { transition: box-shadow .12s ease-out !important; }
 }
 :is(.knopf:not(.klein), .rueckfrage-blatt .knopf, .geld-knopf, .kiosk-knopf, .blatt-aktion, .kiosk-mehr button) { --knopf-tiefe: 2px; }
 :is(.knopf.haupt:not(.wartet), .knopf.gefahr:not(.klein, .rand), .rueckfrage-blatt .knopf:not(.leise)) {
@@ -85,6 +84,9 @@
 :is(td, .sammel-leiste, .filter-knoepfe) .knopf:not(dialog *) { --knopf-tiefe: 1px; }
 /* Als Text gestaltet: keine Fläche, also auch kein Schatten. */
 :is(.leerzustand, .onboarding-leiste) .knopf:not(dialog *) { --knopf-tiefe: 1px; --knopf-schatten: inset 0 0 0 transparent; }
+@media (prefers-reduced-motion: reduce) { /* Ohne Eintauchen braucht der Druck hier ein anderes Zeichen: eine leichte Tönung. */
+  :is(.leerzustand, .onboarding-leiste) .knopf:not(dialog *) { --knopf-schatten: inset 0 0 0 44px color-mix(in srgb, currentColor 10%, transparent); }
+}
 
 /* Die Maus ist darüber: wandern, neigen und ein leichter Schatten. Nur große
    Knöpfe mit Fläche; rote (auch auf der roten Karte), kleine (auch ohne

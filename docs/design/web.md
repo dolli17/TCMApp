@@ -113,7 +113,7 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
 | Rote Knöpfe und Knöpfe auf der roten Karte „Offen“ | wie ihre Größe | bleiben still |
 | `.knopf.klein`, Knöpfe in Tabellenzeilen und schmalen Leisten; runde Symbolknöpfe (Zurück, Glocke, ✕, Stift, Tagespfeile); Plus und Minus der Begleitpersonen (`.zaehler`); Knopf im Toast und alle übrigen der Liste in `bewegung.css` | 1 px tiefer | bleiben still |
 | `.knopf` als Text (`.leerzustand`, `.onboarding-leiste`) | 1 px tiefer, kein Schatten | bleiben still |
-| Plus und Minus ohne eigene Fläche (`.stepper`, `.kiosk-stepper`) | nur das Zeichen taucht ein | bleiben still |
+| Plus und Minus ohne eigene Fläche (`.stepper`; im Kiosk nur das Minus, das Plus gehört zur Kachel) | nur das Zeichen taucht ein | bleiben still |
 | Zeilen, Karten, Textverweise, Reiter, Auswahl, Platzraster | wie bisher (`button` und `summary` kurz blasser) | wie bisher |
 
 - Ein neuer Knopf ohne `.knopf` kommt in die Liste in `bewegung.css`. Keine eigene
@@ -122,13 +122,14 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
   (durchsichtig) gegen die Bewegung. `::before` ist an diesen Knöpfen deshalb vergeben (auch für
   Trennlinien), und ein Knopf darf kein `overflow: hidden` haben; `transform`, `translate` und
   `scale` gehören der Bewegung.
-- „Bewegung reduzieren“: kein Eintauchen, keine Neigung. Gedrückt zeigt sich der Knopf mit dem
-  Schatten nach innen und etwas blasser (0,82), beides blendet in 120 ms über.
+- „Bewegung reduzieren“: kein Eintauchen, keine Neigung. Gedrückt blendet in 120 ms der Schatten
+  nach innen ein, am Text-Knopf eine leichte Tönung; Plus und Minus werden kurz blasser.
 - Der Schatten nach innen hat auf hellen Flächen 16 %, auf gefüllten und im dunklen Schema 28 %.
 - Mit dem Finger taucht der Knopf nach 90 ms ein, damit Scrollen nichts auslöst. Ein kürzerer
   Tipp zeigt sich nach dem Loslassen. Der Klick selbst wird nie verzögert.
-- Listen mit Knöpfen brauchen je Zeile einen festen Schlüssel, nie die Position. Sonst übernimmt
-  der nachrückende Knopf die Bewegung des entfernten.
+- Listen mit Knöpfen brauchen je Zeile einen festen Schlüssel, nie die Position. Dasselbe gilt,
+  wenn nach dem Klick andere Knöpfe an derselben Stelle stehen. Sonst übernimmt der neue Knopf
+  die Bewegung des alten.
 
 ### Gemeinsame Maße und Bedienung
 
