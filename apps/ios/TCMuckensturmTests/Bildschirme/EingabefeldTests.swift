@@ -71,6 +71,26 @@ final class EingabefeldTests: BildschirmTestfall {
         buehne.aktivesFeld?.insertText("1")
         let weiter = await buehne.warte { stand.text == "geheim1" }
         XCTAssertTrue(weiter, stand.text)
+
+        // Zweimal kurz hintereinander: das Feld bleibt trotzdem aktiv.
+        XCTAssertTrue(buehne.tippe("Passwort anzeigen"))
+        await buehne.atme(0.05)
+        XCTAssertTrue(buehne.tippe("Passwort anzeigen"))
+        await buehne.atme(0.5)
+        XCTAssertEqual((buehne.aktivesFeld as? UITextField)?.isSecureTextEntry, false, "Nach dem Doppeltipp ist kein sichtbares Feld aktiv")
+    }
+
+    /// Ein gesperrter Wert ist auch in der laengsten erlaubten Form (E-Mail, 254 Zeichen) bei groesster Schrift ganz zu sehen.
+    func testGesperrterWertBrichtUm() async {
+        let stand = Stand()
+        stand.text = String(repeating: "lange.adresse.", count: 17) + "@example.com.org"
+        XCTAssertEqual(stand.text.count, 254)
+        buehne.zeige(ScrollView { Probe(stand: stand, gesperrt: true) }, schrift: .accessibility5)
+        await buehne.atme(0.3)
+        func suche(_ v: UIView) -> UITextView? { v as? UITextView ?? v.subviews.lazy.compactMap(suche).first }
+        guard let feld = suche(buehne.fenster) else { return XCTFail("Kein mehrzeiliges Feld") }
+        XCTAssertGreaterThan(feld.bounds.height, 20 * 50)
+        XCTAssertLessThanOrEqual(feld.contentSize.height, feld.bounds.height + 1)
     }
 
     /// VoiceOver liest den Namen genau einmal, dazu Hinweis und Fehler - leer, ausgefuellt, gesperrt und mehrzeilig.

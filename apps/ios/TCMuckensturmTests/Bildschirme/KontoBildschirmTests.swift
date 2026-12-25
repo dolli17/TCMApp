@@ -110,6 +110,7 @@ final class KontoBildschirmTests: BildschirmTestfall {
         a.setze("mein_profil", json: Beispiel.objekt("mein_profil") {
             for feld in ["notfall_name", "notfall_telefon", "notfall_beziehung"] { $0[feld] = NSNull() }
         })
+        hoereMit()
         await blatt(.notfall, a, erwartet: ["Notfallkontakt", "Speichern"], schemata: [.hell]) { b in
             @MainActor func fehler() -> Int { b.knoten().filter { $0.label == Profil.notfallPaarText }.count }
             let name = await b.tippeText("Eva", feld: "Name")
@@ -118,6 +119,9 @@ final class KontoBildschirmTests: BildschirmTestfall {
             XCTAssertTrue(b.tippe("Speichern"))
             await b.warte { fehler() > 0 }
             XCTAssertEqual(fehler(), 1, "\(b.texte())")
+            XCTAssertTrue(b.tippe("Speichern"))
+            await b.warte { self.angesagt.count > 1 }
+            XCTAssertEqual(self.angesagt, [Profil.notfallPaarText, Profil.notfallPaarText], "Je Versuch einmal angesagt")
             let telefon = await b.tippeText("", feld: "Telefon")
             XCTAssertTrue(telefon, "Feld Telefon")
             await b.atme()

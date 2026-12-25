@@ -391,7 +391,7 @@ private struct FussKnopf: ViewModifier {
                 if let hinweis { Text(hinweis).font(.footnote).foregroundStyle(Farbe.ink2) }
             }
         } else {
-            content
+            content.platzUnterFeld()
         }
     }
 }
@@ -579,8 +579,10 @@ private struct Stammdatenformular: View {
             text: Binding(
                 get: { entwurf[f.name] ?? "" },
                 set: {
-                    if fehlerFeld == f.name { (fehlerFeld, meldung) = (nil, nil) }
                     entwurf[f.name] = $0
+                    // "Beides oder keins" behebt auch, wer das andere Feld leert.
+                    let paarStimmt = meldung?.meldung == Profil.notfallPaarText && Profil.notfallPaar(entwurf) == nil
+                    if fehlerFeld == f.name || paarStimmt { (fehlerFeld, meldung) = (nil, nil) }
                 }
             ),
             fehler: fehlerFeld == f.name ? meldung?.meldung : nil,
@@ -604,6 +606,7 @@ private struct Stammdatenformular: View {
             } else {
                 meldung = r
                 fehlerFeld = r.feld
+                if r.feld != nil { FehlerAnsage.senden(r.meldung) }
             }
         }
     }
@@ -706,6 +709,7 @@ private struct TennisFormular: View {
                 gespeichert(r.meldung)
             } else {
                 meldung = r
+                if r.feld != nil { FehlerAnsage.senden(r.meldung) }
             }
         }
     }
@@ -1025,6 +1029,7 @@ private struct EndeFormular: View {
                     GrossKnopf(titel: aktion, stil: .rot, laeuft: laeuft) {
                         if !mitglied {
                             nachnameFehler = KontoLoeschen.pruefen(text, nachname: profil?.nachname ?? "")
+                            if let nachnameFehler { FehlerAnsage.senden(nachnameFehler) }
                         }
                         rueckfrage = nachnameFehler == nil
                     }

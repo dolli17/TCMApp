@@ -33,7 +33,6 @@ private struct FeldFehler: View {
 
     var body: some View {
         Text(text).font(.footnote).foregroundStyle(Farbe.redInk)
-            .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
     }
 }
 
@@ -82,10 +81,12 @@ struct SchrittPasswort: View {
         // Dieselben Regeln wie "Passwort festlegen".
         if let text = PasswortRegeln.pruefen(passwort: passwort, wiederholung: wiederholung) {
             fehler = .init(feld: text == PasswortTexte.zuKurz ? "passwort" : "wiederholung", meldung: text)
+            FehlerAnsage.senden(text)
             return .erfolg("")
         }
         if let text = await sitzung.passwortSpeichern(passwort) {
             fehler = .init(feld: "passwort", meldung: text)
+            FehlerAnsage.senden(text)
             return .erfolg("")
         }
         return await k.weiter()
@@ -158,6 +159,7 @@ struct SchrittStammdaten: View {
             if !r.ok {
                 guard let feld = r.feld, OnboardingLogik.stammdatenFelder.contains(feld) else { return r }
                 zeigeFeld(feld)
+                FehlerAnsage.senden(r.meldung)
                 return .erfolg("")
             }
             return await k.weiter()
@@ -300,9 +302,16 @@ struct SchrittNotfallkontakt: View {
         .fuss(OnboardingAktionen(k: k) {
             let r = await k.daten.speichereNotfallkontakt(name: name, telefon: telefon, beziehung: beziehung)
             fehler = r.feld.map { Profil.Fehler(feld: $0, meldung: r.meldung) }
-            if fehler != nil { return .erfolg("") }
+            if fehler != nil {
+                FehlerAnsage.senden(r.meldung)
+                return .erfolg("")
+            }
             return r.ok ? await k.weiter() : r
         })
+        .onChange(of: [name, telefon]) {
+            // "Beides oder keins" behebt auch, wer das andere Feld leert.
+            if fehler?.meldung == Profil.notfallPaarText, Profil.notfallPaar(["notfall_name": name, "notfall_telefon": telefon]) == nil { fehler = nil }
+        }
         .onAppear {
             guard !bereit else { return }
             bereit = true
@@ -483,7 +492,10 @@ struct SchrittTennis: View {
         .fuss(OnboardingAktionen(k: k) {
             let r = await k.daten.speichereTennis(lk: lk, nuligaId: nuliga)
             fehler = r.feld.map { Profil.Fehler(feld: $0, meldung: r.meldung) }
-            if fehler != nil { return .erfolg("") }
+            if fehler != nil {
+                FehlerAnsage.senden(r.meldung)
+                return .erfolg("")
+            }
             return r.ok ? await k.weiter() : r
         })
         .onAppear {

@@ -300,6 +300,15 @@ class BildschirmTestfall: XCTestCase {
         UserDefaults.standard.removeObject(forKey: PushZentrale.markeSchluessel)
     }
 
+    /// Was VoiceOver an Feldfehlern ansagt, seit `hoereMit()`.
+    private(set) var angesagt: [String] = []
+
+    func hoereMit() {
+        let vorher = FehlerAnsage.senden
+        FehlerAnsage.senden = { [weak self] in self?.angesagt.append($0) }
+        addTeardownBlock { @MainActor in FehlerAnsage.senden = vorher }
+    }
+
     override func tearDown() async throws {
         buehne.raeumeAb()
         buehne = nil

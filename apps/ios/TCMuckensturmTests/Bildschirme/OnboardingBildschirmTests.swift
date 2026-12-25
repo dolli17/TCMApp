@@ -53,13 +53,14 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
         await pruefe("onboarding-notfall", schemata: [.dunkel], erwartet: [titel(.notfallkontakt)]) { assistent(a) }
     }
 
-    /// Fehlt zum Namen die Nummer, steht der Fehler am Telefon und geht weg, sobald sie da ist.
+    /// Fehlt zum Namen die Nummer, steht der Fehler am Telefon, wird je Versuch einmal angesagt und geht weg, sobald sie da ist oder der Name wieder leer.
     func testNotfallkontaktFehlerAmTelefon() async {
         let a = Attrappe()
         a.setze("mein_onboarding", json: zustand(bis: .notfallkontakt))
         a.setze("mein_profil", json: Beispiel.objekt("mein_profil") {
             for feld in ["notfall_name", "notfall_telefon", "notfall_beziehung"] { $0[feld] = NSNull() }
         })
+        hoereMit()
         await pruefe("onboarding-notfall-fehler", schemata: [.hell], erwartet: [titel(.notfallkontakt), "Weiter"], danach: { b in
             @MainActor func fehler() -> Int { b.knoten().filter { $0.label == Profil.notfallPaarText }.count }
             let name = await b.tippeText("Eva", feld: "Name")
@@ -67,10 +68,23 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
             XCTAssertTrue(b.tippe("Weiter"))
             await b.warte { fehler() > 0 }
             XCTAssertEqual(fehler(), 1, "\(b.texte())")
+
+            for _ in 1...3 { b.aktivesFeld?.deleteBackward() }
+            let keins = await b.warte { fehler() == 0 }
+            XCTAssertTrue(keins, "Beide leer: \(b.texte())")
+
+            b.aktivesFeld?.insertText("Eva")
+            await b.atme()
+            for versuch in 2...3 {
+                XCTAssertTrue(b.tippe("Weiter"))
+                await b.warte { self.angesagt.count == versuch }
+            }
+            XCTAssertEqual(self.angesagt, Array(repeating: Profil.notfallPaarText, count: 3), "Je Versuch einmal angesagt")
+            XCTAssertEqual(fehler(), 1, "\(b.texte())")
             let telefon = await b.tippeText("1", feld: "Telefon")
             XCTAssertTrue(telefon, "Feld Telefon")
-            let weg = await b.warte { fehler() == 0 }
-            XCTAssertTrue(weg, "Nach der Korrektur: \(b.texte())")
+            let beides = await b.warte { fehler() == 0 }
+            XCTAssertTrue(beides, "Beide ausgefuellt: \(b.texte())")
         }) { assistent(a) }
     }
 

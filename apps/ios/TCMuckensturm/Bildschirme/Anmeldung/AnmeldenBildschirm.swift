@@ -61,6 +61,7 @@ struct AnmeldenBildschirm: View {
                     }
                 }
             }
+            .platzUnterFeld()
             .toolbar(.hidden, for: .navigationBar)
             // Wer korrigiert, braucht die alte Meldung nicht mehr; ohne sie bleibt der Knopf auch auf dem iPhone SE ueber der Tastatur.
             .onChange(of: email + passwort) { fehler = nil }

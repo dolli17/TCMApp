@@ -348,6 +348,13 @@ extension View {
     }
 }
 
+/// Sagt einen Feldfehler an: einmal je Versuch, auch wenn derselbe Fehler schon am Feld steht.
+@MainActor
+enum FehlerAnsage {
+    /// Austauschbar, damit Tests mithoeren koennen.
+    static var senden: (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) }
+}
+
 /// Bewegung der Eingabefelder (docs/design/bewegung.md, Abschnitt 1). Unter "Bewegung reduzieren" wird nur ueberblendet.
 private enum FeldBewegung {
     static func name(ruhig: Bool) -> Animation {
@@ -475,12 +482,12 @@ struct RahmenFeld: View {
 
     @State private var zeigen = false
     /// Waehrend das Auge das Feld austauscht, ist kurz keins aktiv: Name und Rand bleiben stehen.
-    @State private var tauscht = false
+    @State private var tausch: Task<Void, Never>?
     @FocusState private var imFeld: Bool
     @Environment(\.accessibilityReduceMotion) private var ruhig
     @Environment(\.isEnabled) private var bedienbar
 
-    private var aktiv: Bool { (imFeld || tauscht) && !gesperrt }
+    private var aktiv: Bool { (imFeld || tausch != nil) && !gesperrt }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -503,6 +510,8 @@ struct RahmenFeld: View {
                     .accessibilityHidden(true)
             }
             .feldRand(aktiv: aktiv, ruhe: stil == .grau || gesperrt ? .clear : Farbe.rahmen, fehler: fehler != nil && !gesperrt)
+            // Rueckt die Seite beim Antippen mit (Anmeldung), wandern Name und Rand mit dem Kasten statt nach eigener Kurve.
+            .geometryGroup()
             if let hinweis {
                 Text(hinweis)
                     .font(.footnote)
@@ -518,15 +527,12 @@ struct RahmenFeld: View {
                     .padding(.horizontal, 4)
             }
         }
-        .onChange(of: fehler) { _, neu in
-            if let neu { UIAccessibility.post(notification: .announcement, argument: neu) }
-        }
     }
 
     private var rand: CGFloat { stil == .grau ? 16 : 14 }
 
     /// Ein gesperrter Wert laesst sich nicht im Feld verschieben; er bricht um, statt abgeschnitten zu werden.
-    private var umbruch: ClosedRange<Int>? { zeilen ?? (gesperrt ? 1...8 : nil) }
+    private var bricht: Bool { zeilen != nil || gesperrt }
 
     /// Beide Namen halten unsichtbar ihren Platz frei; darum ist der Kasten leer, aktiv und gefuellt gleich hoch.
     private var inhalt: some View {
@@ -534,7 +540,7 @@ struct RahmenFeld: View {
             Text(label).font(.body).hidden()
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).font(.caption).hidden()
-                if umbruch == nil {
+                if !bricht {
                     // Bei grosser Schrift wird das Systemfeld erst beim Schreiben ein, zwei Punkte hoeher. Die Zeile gibt darum die Hoehe vor.
                     Text(verbatim: " ").font(.body).padding(.vertical, 1)
                         .frame(maxWidth: .infinity)
@@ -566,8 +572,10 @@ struct RahmenFeld: View {
         Group {
             if geheim && !zeigen {
                 SecureField("", text: geschrieben)
-            } else if let umbruch {
-                TextField("", text: geschrieben, axis: .vertical).lineLimit(umbruch)
+            } else if let zeilen {
+                TextField("", text: geschrieben, axis: .vertical).lineLimit(zeilen)
+            } else if bricht {
+                TextField("", text: geschrieben, axis: .vertical)
             } else {
                 TextField("", text: geschrieben)
             }
@@ -585,13 +593,14 @@ struct RahmenFeld: View {
 
     /// Das Feld wird dabei ausgetauscht; ohne neuen Fokus ginge die Tastatur mitten im Tippen zu.
     private func umschalten(_ neu: Bool) {
-        tauscht = imFeld
+        let warAktiv = aktiv
+        tausch?.cancel()
         zeigen = neu
-        guard tauscht else { return }
-        Task {
+        guard warAktiv else { return }
+        tausch = Task {
             imFeld = true
             try? await Task.sleep(for: .milliseconds(300))
-            tauscht = false
+            if !Task.isCancelled { tausch = nil }
         }
     }
 }
@@ -633,6 +642,8 @@ struct SuchEingabe: View {
                 .focused($imFeld)
                 .accessibilityLabel(bedienName)
         }
+        // Auch ein Tipp neben die Textzeile, etwa auf den umbrochenen Platzhalter, setzt den Cursor.
+        .background { Color.clear.contentShape(Rectangle()).onTapGesture { imFeld = true }.accessibilityHidden(true) }
     }
 }
 
