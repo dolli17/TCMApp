@@ -31,7 +31,8 @@ Werte in CSS-Pixeln, iOS-Punkten und Android-dp. Kurven:
 - **Beispiele und Hinweise** stehen nicht mehr als Platzhalter im Feld. Wiederholt der alte
   Platzhalter nur den Namen, entfällt er. Trägt er etwas bei (Format, „freiwillig“, was bei
   leerem Feld passiert), wird er zum dauerhaften Hinweis unter dem Feld. Jede Stelle einzeln
-  entscheiden; Texte nach `docs/begriffe.md`.
+  entscheiden; Texte nach `docs/begriffe.md`. Beispiele beginnen mit „z. B.“ und lauten auf
+  allen Plattformen gleich (LK: „z. B. 18,5“, Verhältnis: „z. B. Mutter, Partner“).
 - **Ausnahmen:** Auswahl, Datum und Uhrzeit zeigen immer einen Wert, ihr Name bleibt klein
   oben. Suchfelder behalten Lupe und Platzhalter; er blendet beim Antippen in 120 ms aus.
   Formularzeilen mit Etikett links (iOS `FormFeld`, Android `FormZeile`) behalten es; nur ihr
