@@ -1963,7 +1963,9 @@ private struct SpielerKreis: View {
         VStack(spacing: 6) {
             if let aktion {
                 Button(action: aktion) { kreis }
-                    .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false))
+                    .buttonStyle(.eintauchend(
+                        auf: art == .frei ? Farbe.surf : Farbe.blueSoft, rand: art == .frei ? 1.5 : 0, klein: true, haptik: false
+                    ))
                     .accessibilityLabel(wegLabel ?? (art == .frei ? "Freier Platz, Mitspieler suchen" : name))
             } else {
                 kreis

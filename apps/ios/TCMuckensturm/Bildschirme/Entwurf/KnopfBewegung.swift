@@ -199,6 +199,8 @@ final class Knopfdruck {
     @ObservationIgnored private var getippt = false
     /// Den Druck hat die Aktion gezeigt, iOS 26 meldet ihn gleich noch einmal.
     @ObservationIgnored private var nachmeldung = false
+    /// Eine Sperre hat den Druck beendet. Wird der Knopf noch unter dem Finger frei, loest iOS 26 beim Loslassen aus.
+    @ObservationIgnored private var unterbrochen = false
     /// Laeuft, solange ein kurzer Tipp noch zu Ende eintaucht.
     @ObservationIgnored private var nachlauf: Task<Void, Never>?
 
@@ -210,6 +212,7 @@ final class Knopfdruck {
      */
     func gemeldet(_ gedrueckt: Bool, gesperrt: Bool) {
         if !gedrueckt {
+            if #available(iOS 26, *) { unterbrochen = gesperrt && seit != nil && !getippt }
             hinauf()
         } else if gesperrt && !nachmeldung {
             aufbau += 1
@@ -221,6 +224,7 @@ final class Knopfdruck {
     func hinunter(_ jetzt: ContinuousClock.Instant = .now) {
         if nachmeldung { getippt = true } else { zaehler += 1 }
         nachmeldung = false
+        unterbrochen = false
         nachlauf?.cancel()
         nachlauf = nil
         seit = jetzt
@@ -231,7 +235,8 @@ final class Knopfdruck {
         if seit != nil {
             getippt = true
         } else {
-            nachmeldung = false
+            // Der unterbrochene Druck hat seinen Impuls schon gegeben.
+            nachmeldung = unterbrochen
             hinunter(jetzt)
             getippt = true
             hinauf(jetzt)

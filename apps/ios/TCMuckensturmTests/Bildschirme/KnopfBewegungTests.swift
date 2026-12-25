@@ -181,6 +181,39 @@ final class KnopfBewegungTests: BildschirmTestfall {
         XCTAssertEqual(druck.zaehler - impulse, 1)
     }
 
+    /// Der Finger bleibt liegen, waehrend die Sperre kommt und geht: Das ist ein Druck, also ein Impuls.
+    func testGesperrtUndFreiOhneLoszulassen() async throws {
+        let druck = Knopfdruck(), sperre = Sperre()
+        var aktionen = 0
+        buehne.zeige(ScrollView { Sperrknopf(druck: druck, sperre: sperre) { aktionen += 1 } })
+        await buehne.atme(0.5)
+        let mitte = CGPoint(x: Buehne.groesse.width / 2, y: buehne.fenster.safeAreaInsets.top + 150)
+
+        let finger = try Finger(auf: mitte, in: buehne.fenster)
+        let taucht = await buehne.warte(hoechstens: 2) { druck.unten }
+        XCTAssertTrue(taucht)
+        sperre.an = true
+        await buehne.atme(0.2)
+        XCTAssertFalse(druck.unten)
+        sperre.an = false
+        await buehne.atme(0.2)
+        try finger.hoch()
+        await buehne.atme(0.4)
+        XCTAssertFalse(druck.unten)
+        XCTAssertEqual(druck.zaehler, 1)
+        // Ob das Loslassen dann noch ausloest, entscheidet SwiftUI wie bei jedem Knopf.
+        if #available(iOS 26, *) { XCTAssertEqual(aktionen, 1) } else { XCTAssertEqual(aktionen, 0) }
+
+        let bisher = aktionen
+        let tipp = try Finger(auf: mitte, in: buehne.fenster)
+        await buehne.atme(0.04)
+        try tipp.hoch()
+        let oben = await buehne.warte(hoechstens: 2) { aktionen > bisher && !druck.unten }
+        XCTAssertTrue(oben)
+        XCTAssertEqual(aktionen, bisher + 1)
+        XCTAssertEqual(druck.zaehler, 2, "Der naechste Tipp gibt wieder einen Impuls.")
+    }
+
     // MARK: Hilfen
 
     private func zeige(_ grund: Color, breite: CGFloat, klein: Bool = false, unten: Bool, ruhig: Bool = false) async {
