@@ -2,6 +2,8 @@ package de.tcmuckensturm.app.bildschirme
 
 import android.content.Context
 import android.provider.Settings
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -165,6 +168,37 @@ class KnopfBewegungTest {
         assertEquals(emptyList<HapticFeedbackType>(), impulse)
     }
 
+    /** Langsam gewischt ist der Finger nach 100 ms schon unterwegs, aber noch kein Wischen. Dann entscheidet das Loslassen. */
+    @Test
+    fun langsamesWischenLoestNichtsAusEinWackligerTippSchon() {
+        imScrollbereich()
+        // Rund 30 dp je Sekunde: nach 220 ms sind es 7 dp, gescrollt wird ab 8 dp.
+        fun langsam(ruhe: Rect) {
+            knopf().performTouchInput { down(center) }
+            repeat(7) {
+                knopf().performTouchInput { moveBy(Offset(0f, -3f)) }
+                assertEquals(0f, tiefen(1, ruhe).single(), 0.01f)
+            }
+        }
+        val oben = text()
+        langsam(oben)
+        repeat(12) { knopf().performTouchInput { moveBy(Offset(0f, -10f)) } }
+        knopf().performTouchInput { up() }
+        warte(1_000)
+        val ruhe = text()
+        assertTrue("es wurde gescrollt", ruhe.top < oben.top - 50)
+        assertEquals(0, tipps)
+        assertEquals(emptyList<HapticFeedbackType>(), impulse)
+
+        langsam(ruhe)
+        knopf().performTouchInput { up() }
+        val weg = tiefen(40, ruhe)
+        assertEquals(2f, weg.max(), 0.05f)
+        assertEquals(0f, weg.last())
+        assertEquals(1, tipps)
+        assertEquals(1, impulse.size)
+    }
+
     @Test
     fun wegziehenBrichtAbUndFedertSofortZurueck() {
         zeige { Hauptknopf("Speichern", Modifier.testTag(KNOPF)) { tipps++ } }
@@ -230,6 +264,36 @@ class KnopfBewegungTest {
         assertEquals("der Hinweis am gesperrten Knopf bleibt", 2, hilfe)
         assertEquals(0, tipps)
         assertEquals(emptyList<HapticFeedbackType>(), impulse)
+    }
+
+    /** Was nicht zaehlt, darf das Zurueckfedern nicht anhalten: ein Tipp auf den inzwischen gesperrten Knopf, eine zweite Taste. */
+    @Test
+    fun andereDrueckeLassenDenKnopfNichtUntenStehen() {
+        var gesperrt by mutableStateOf(false)
+        var hilfe = 0
+        lateinit var druck: Knopfdruck
+        zeige {
+            Hauptknopf("Speichern", Modifier.testTag(KNOPF), gesperrt = gesperrt, beiGesperrt = { hilfe++ }) { gesperrt = true }
+            druck = rememberKnopfdruck()
+            Box(Modifier.eintauchen(druck, Kapsel, TcmTheme.farben.blue)) { Text("Taste") }
+        }
+        val ruhe = text()
+        repeat(2) {
+            knopf().performTouchInput { down(center); up() }
+            warte(112)
+        }
+        warte(1_000)
+        assertEquals(1, hilfe)
+        assertEquals(ruhe, text())
+
+        val taste = text("Taste")
+        val (enter, leer) = List(2) { PressInteraction.Press(Offset.Zero) }
+        for (i in listOf(enter, leer, PressInteraction.Release(leer), PressInteraction.Release(enter))) {
+            druck.quelle.tryEmit(i)
+            warte(112)
+        }
+        warte(1_000)
+        assertEquals(taste, text("Taste"))
     }
 
     @Test
@@ -341,13 +405,13 @@ class KnopfBewegungTest {
             LeiserKnopf("Doch nicht", Modifier.testTag("leise")) {}
             GrossKnopf("Später", Modifier.testTag("text"), stil = GrossStil.TEXT) {}
         }
-        val mitImpuls = listOf("haupt", "rot", "zweit", "gross", "leise", "text").filter { marke ->
+        val anzahl = listOf("haupt", "rot", "zweit", "gross", "leise", "text").associateWith { marke ->
             impulse.clear()
             knopf(marke).performTouchInput { down(center); up() }
             warte(1_000)
-            impulse.size == 1
+            impulse.size
         }
-        assertEquals(listOf("haupt", "rot", "zweit", "gross"), mitImpuls)
+        assertEquals(mapOf("haupt" to 1, "rot" to 1, "zweit" to 1, "gross" to 1, "leise" to 0, "text" to 0), anzahl)
     }
 
     /** Helligkeit knapp unter der Oberkante, neben dem Text. */

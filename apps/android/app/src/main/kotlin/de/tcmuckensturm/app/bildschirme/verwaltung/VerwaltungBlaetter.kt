@@ -165,7 +165,8 @@ internal fun FormBlatt(
             symbol = Icons.Outlined.Close,
             label = "Schließen",
             // Mit Schutz schliesst das Kreuz nicht, solange gespeichert wird: die Antwort gehoert zu diesem Blatt.
-            aktion = { if (schutz != null && laeuft) Unit else if (geaendert) verwerfen = true else zu() },
+            gesperrt = schutz != null && laeuft,
+            aktion = { if (geaendert) verwerfen = true else zu() },
             zeilen = 2,
         )
         Column(

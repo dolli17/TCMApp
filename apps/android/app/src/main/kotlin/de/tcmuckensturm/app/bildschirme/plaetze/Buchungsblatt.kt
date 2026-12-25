@@ -350,16 +350,21 @@ private fun Mitspieler(
                 Spielerzeile(bucher.kuerzel, bucher.name, du = bucher.gelb)
                 for (id in mitglieder) {
                     val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
-                    Spielerzeile(
-                        Initialen.von(mg.vorname, mg.nachname), mg.name, neu = id !in vorher,
-                        weg = { aendern(mitglieder - id, gaeste) }, wegLabel = "${mg.name} entfernen",
-                    )
+                    // Sonst federte nach dem Entfernen das X der Zeile zurueck, die nachrueckt.
+                    key(id) {
+                        Spielerzeile(
+                            Initialen.von(mg.vorname, mg.nachname), mg.name, neu = id !in vorher,
+                            weg = { aendern(mitglieder - id, gaeste) }, wegLabel = "${mg.name} entfernen",
+                        )
+                    }
                 }
                 gaeste.forEachIndexed { i, g ->
-                    Spielerzeile(
-                        "G", g, gast = true, neu = i >= gaesteVorher,
-                        weg = { aendern(mitglieder, gaeste.filterIndexed { j, _ -> j != i }) }, wegLabel = "Gast ${i + 1} entfernen",
-                    )
+                    key(g, gaeste.take(i).count { it == g }) {
+                        Spielerzeile(
+                            "G", g, gast = true, neu = i >= gaesteVorher,
+                            weg = { aendern(mitglieder, gaeste.filterIndexed { j, _ -> j != i }) }, wegLabel = "Gast ${i + 1} entfernen",
+                        )
+                    }
                 }
             }
         }

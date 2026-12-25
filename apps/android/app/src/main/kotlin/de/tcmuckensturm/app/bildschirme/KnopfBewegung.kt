@@ -18,7 +18,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.Composable
@@ -40,6 +43,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
@@ -48,7 +54,8 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import de.tcmuckensturm.app.theme.TcmTheme
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withContext
 
 private const val EINTAUCHEN = 80
@@ -63,6 +70,9 @@ private val SCHMALER = 4.dp
 private val TIEFER = 2.dp
 private val TIEFER_KLEIN = 1.dp
 
+/** Weiter wackelt ein ruhender Finger nicht. */
+private val WANDERT = 2.dp
+
 /** Mit "Animationen entfernen" setzt Compose jede Dauer auf 0; erlaubt ist dort aber ein kurzes Ueberblenden. */
 private val EIGENE_DAUER = object : MotionDurationScale {
     override val scaleFactor = 1f
@@ -72,6 +82,14 @@ private val EIGENE_DAUER = object : MotionDurationScale {
 @Stable
 class Knopfdruck internal constructor() {
     internal val quelle = MutableInteractionSource()
+
+    /** Fuer Knoepfe mit Schatten: Fokus wie gewohnt, aber keine Welle beim Druecken. */
+    internal val ohneDruck = object : InteractionSource {
+        override val interactions = quelle.interactions.filter { it !is PressInteraction }
+    }
+
+    /** Der Finger hat sich seit dem Aufsetzen bewegt: Es kann noch ein Wischen werden. */
+    internal var wandert = false
 
     /** 0 in Ruhe, 1 ganz unten; beim Zurueckfedern kurz unter 0. */
     internal val tiefe = Animatable(0f)
@@ -93,20 +111,36 @@ fun rememberKnopfdruck(ruht: Boolean = false, haptik: Boolean = true): Knopfdruc
     val impuls = LocalHapticFeedback.current
     val context = LocalContext.current
     LaunchedEffect(druck, impuls, context) {
-        var unten = false
-        // In Scrollbereichen meldet Compose den Druck erst nach 100 ms oder beim Loslassen. Wischen loest so nichts aus.
-        druck.quelle.interactions.filterIsInstance<PressInteraction>().collectLatest { i ->
+        var gilt: PressInteraction.Press? = null
+        var wartet = false
+        fun beginnen() {
+            // Frisch gelesen: ruhig() merkt sich die Einstellung, solange der Bildschirm steht.
+            druck.ohneBewegung = animationenAus(context)
+            if (spuerbar) impuls.performHapticFeedback(HapticFeedbackType.ContextClick)
+        }
+        // Was nicht zaehlt, faellt vor collectLatest heraus. Sonst hielte es das Zurueckfedern auf halbem Weg an.
+        druck.quelle.interactions.mapNotNull { i ->
+            when (i) {
+                is PressInteraction.Press -> i.takeUnless { still }?.also { gilt = it }
+                is PressInteraction.Release -> i.takeIf { it.press == gilt }
+                is PressInteraction.Cancel -> i.takeIf { it.press == gilt }
+                else -> null
+            }
+        }.collectLatest { i ->
             if (i is PressInteraction.Press) {
-                if (still) return@collectLatest
-                unten = true
-                // Frisch gelesen: ruhig() merkt sich die Einstellung, solange der Bildschirm steht.
-                druck.ohneBewegung = animationenAus(context)
-                if (spuerbar) impuls.performHapticFeedback(HapticFeedbackType.ContextClick)
+                // In Scrollbereichen meldet Compose den Druck erst nach 100 ms oder beim Loslassen. Wandert der
+                // Finger dann schon, entscheidet erst das Loslassen, ob es ein Tipp war.
+                wartet = druck.wandert
+                if (wartet) return@collectLatest druck.hinauf()
+                beginnen()
                 druck.hinunter()
-            } else if (unten) {
-                unten = false
+            } else {
+                gilt = null
                 // Ein sehr kurzer Tipp taucht trotzdem ganz ein; wer wegzieht, laesst sofort los.
-                if (i is PressInteraction.Release) druck.hinunter()
+                if (i is PressInteraction.Release) {
+                    if (wartet) beginnen()
+                    druck.hinunter()
+                }
                 druck.hinauf()
             }
         }
@@ -131,7 +165,19 @@ private fun animationenAus(context: Context): Boolean =
 
 /** Nimmt die Tipps an. Steht vor [eintauchen] und bewegt sich nie mit. */
 fun Modifier.druckbar(druck: Knopfdruck, gesperrt: Boolean = false, aktion: () -> Unit): Modifier =
-    clickable(druck.quelle, indication = null, enabled = !gesperrt, role = Role.Button, onClick = aktion)
+    pointerInput(druck) { wandernMerken(druck) }
+        .clickable(druck.quelle, indication = null, enabled = !gesperrt, role = Role.Button, onClick = aktion)
+
+/** Liest nur mit und verbraucht nichts. */
+private suspend fun PointerInputScope.wandernMerken(druck: Knopfdruck) = awaitEachGesture {
+    val start = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    druck.wandert = false
+    do {
+        val finger = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == start.id }
+        if (finger != null && (finger.position - start.position).getDistance() > WANDERT.toPx()) druck.wandert = true
+    } while (finger?.pressed == true)
+    druck.wandert = false
+}
 
 /** Alles danach taucht mit ein. Allein nur, wo etwas ueber die Form hinausragt (Glocke), sonst [eintauchen]. */
 fun Modifier.mitbewegt(druck: Knopfdruck, klein: Boolean = false): Modifier = graphicsLayer { tauche(druck, klein) }
@@ -147,9 +193,9 @@ private fun GraphicsLayerScope.tauche(druck: Knopfdruck, klein: Boolean) {
 
 /**
  * Das Bild des Knopfs, statt clip und background: Form und Grund, beim Druecken
- * eingetaucht mit Schatten nach innen und der gewohnten Welle. Ohne Grund
- * (Textknopf) bleibt der Schatten weg. `schwebt` ist die Hoehe ueber der Seite,
- * mit Schatten in der Farbe des Grunds.
+ * eingetaucht mit Schatten nach innen. Ohne Grund (Textknopf) gibt es statt des
+ * Schattens die gewohnte Welle. `schwebt` ist die Hoehe ueber der Seite, mit
+ * Schatten in der Farbe des Grunds.
  */
 @Composable
 fun Modifier.eintauchen(druck: Knopfdruck, form: Shape, grund: Color, klein: Boolean = false, schwebt: Dp = 0.dp): Modifier =
@@ -167,10 +213,11 @@ fun Modifier.eintauchen(druck: Knopfdruck, form: Shape, grund: Color, klein: Boo
         .background(grund)
         .druckbild(druck, form, grund)
 
-/** Schatten nach innen und Welle auf der Form. */
+/** Schatten nach innen auf der Form, bei Textknoepfen die Welle. */
 @Composable
 internal fun Modifier.druckbild(druck: Knopfdruck, form: Shape, grund: Color): Modifier {
     val hell = grund.compositeOver(TcmTheme.farben.surf).luminance() > 0.5f
+    val mitSchatten = grund != Color.Transparent
     return this
         .drawWithCache {
             // Der Schatten selbst bleibt immer gleich, nur seine Deckkraft folgt dem Druck. Modifier.innerShadow mit
@@ -179,10 +226,11 @@ internal fun Modifier.druckbild(druck: Knopfdruck, form: Shape, grund: Color): M
             val innen = obtainShadowContext().createInnerShadowPainter(form, schatten)
             onDrawBehind {
                 val sichtbar = druck.tiefe.value.coerceIn(0f, 1f)
-                if (sichtbar > 0f && grund != Color.Transparent) with(innen) { draw(size, sichtbar) }
+                if (sichtbar > 0f && mitSchatten) with(innen) { draw(size, sichtbar) }
             }
         }
-        .indication(druck.quelle, LocalIndication.current)
+        // Schatten und Welle zusammen naehmen der Schrift im Dunklen den Kontrast (4,0 statt 4,5 : 1).
+        .indication(if (mitSchatten) druck.ohneDruck else druck.quelle, LocalIndication.current)
 }
 
 /** Der Normalfall fuer einen Knopf ohne eigenen Baustein: ersetzt clip, background und clickable. */

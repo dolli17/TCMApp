@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -120,7 +121,7 @@ class IdeenBlattSchliessenTest {
         compose.onNodeWithContentDescription("Titel").performTextInput("Flutlicht")
         compose.onNodeWithText("Idee senden").performClick()
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Schließen").performClick()
+        compose.onNodeWithContentDescription("Schließen").assertIsNotEnabled().performClick()
         compose.waitForIdle()
         assertEquals(0, zu)
         compose.onNodeWithText(rueckfrage).assertDoesNotExist()

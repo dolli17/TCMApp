@@ -165,13 +165,14 @@ fun RunderKnopf(
     label: String,
     groesse: Dp = 40.dp,
     farbe: Color = TcmTheme.farben.ink,
+    gesperrt: Boolean = false,
     aktion: () -> Unit,
 ) {
-    val druck = rememberKnopfdruck(haptik = false)
+    val druck = rememberKnopfdruck(ruht = gesperrt, haptik = false)
     Box(
         Modifier
             .size(maxOf(groesse, 48.dp))
-            .druckbar(druck, aktion = aktion)
+            .druckbar(druck, gesperrt, aktion)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
@@ -190,6 +191,7 @@ fun ZurueckKopf(
     titel: String = "",
     symbol: ImageVector = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
     label: String = "Zurück",
+    gesperrt: Boolean = false,
     aktion: () -> Unit,
     /** Lange Titel (etwa in Blaettern) duerfen umbrechen. */
     zeilen: Int = 1,
@@ -213,7 +215,7 @@ fun ZurueckKopf(
             modifier = Modifier.padding(horizontal = 96.dp).semantics { heading() },
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RunderKnopf(symbol, label, aktion = aktion)
+            RunderKnopf(symbol, label, gesperrt = gesperrt, aktion = aktion)
             Spacer(Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, content = rechts)
         }
