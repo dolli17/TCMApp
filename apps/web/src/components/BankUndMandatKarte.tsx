@@ -208,6 +208,7 @@ export function BankUndMandatKarte({
               className="breit"
               name="IBAN"
               fehler={ibanGeprueft === false && "Diese IBAN ist nicht gültig – bitte die Ziffern prüfen."}
+              ergebnis={ibanGeprueft === true && `Prüfziffer stimmt: ${formatIban(ibanRoh)}`}
             >
               {(angaben) => (
                 <input
@@ -221,7 +222,6 @@ export function BankUndMandatKarte({
                 />
               )}
             </HinweisFeld>
-            {ibanGeprueft === true && <span className="feldhinweis">Prüfziffer stimmt: {formatIban(ibanRoh)}</span>}
             <HinweisFeld name="Kontoinhaber" hinweis={MANDAT_INHABER_HINWEIS}>
               {(angaben) => <input {...angaben} name="inhaber" required autoComplete="off" />}
             </HinweisFeld>

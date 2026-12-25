@@ -75,7 +75,7 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Blatt | `FensterKnopf` + `BlattKopf`, Klasse `blatt-neu kasten-felder` | Anlegen und Bearbeiten. Titel groß links, rundes ✕ rechts, Hauptknopf unten, der sagt, was passiert („Speichern“, „Platz 2 buchen“) |
 | Rückfrage | `Rueckfrage`, `VerwerfenFrage` | vor Zerstörendem. Nie `window.confirm` |
 | Formularfelder | Kästen: `.kasten-felder .formraster`, je Feld ein Kasten, `halb` für zwei nebeneinander (`kasten-felder.css`) | jedes Formular, im Blatt und auf der Seite. Regeln unter „Textfeld im Kasten“ |
-| Hinweis am Feld | `HinweisFeld` | Format, Beispiel oder was bei leerem Feld passiert: dauerhaft unter dem Wert im Kasten. Ein Fehler steht rot unter dem Kasten. Name, Hinweis und Fehler werden je einmal vorgelesen |
+| Hinweis am Feld | `HinweisFeld` | Format, Beispiel oder was bei leerem Feld passiert: dauerhaft unter dem Wert im Kasten. Ein Fehler (`fehler`) steht rot unter dem Kasten, ein Prüfergebnis (`ergebnis`) grau. Name, Hinweis und Fehler werden je einmal vorgelesen |
 | Datum und Zeit | `KapselFeld` | statt eines nackten `type="date"`/`"time"`. `datetime-local` zeigt wie iOS zwei Kapseln, Datum und Uhrzeit, jede mit eigenem Feld (Safari wählt sonst keine Uhrzeit, TCM-90) |
 | Ja/Nein | `label.schalter > input[type=checkbox]` | Schalter, auch für Einwilligungen; keine eckigen Häkchen |
 | Rückmeldung | `meldungZeigen` (Toast über `ToastOrt`); im Blatt `Rueckmeldung` inline | nach jeder Aktion; kein Banner über der Seite |
@@ -142,7 +142,8 @@ So setzt das Web Abschnitt 1 und 5 von [`bewegung.md`](bewegung.md) um:
   Suchfelder und Zeilen mit Etikett links (`EinstellungsGruppe`) behalten ihren Platzhalter,
   er blendet beim Antippen in 120 ms aus. Der Kiosk bleibt, wie er ist.
 - Ein Fehler steht unter dem Kasten, nicht darin: Der Kasten bekommt nur den roten Rand und bleibt
-  gleich hoch. Beides bleibt, bis die Eingabe stimmt, auch beim Tippen.
+  gleich hoch. Beides bleibt, bis die Eingabe stimmt, auch beim Tippen. Die Zeile kommt erst mit dem
+  Fehler dazu, Platz dafür bleibt nicht frei. Die Vorlesefunktion sagt den Fehler an, sobald er erscheint.
 - „Bewegung reduzieren“: Der Name gleitet nicht, er blendet in 120 ms über.
 - Auf Touch-Geräten ist die Eingabe 16 px groß, sonst vergrößert Safari beim Antippen die Seite.
 

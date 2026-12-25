@@ -685,7 +685,7 @@ test.describe("Mitgliederverwaltung", () => {
     await expect(erfassen).toBeDisabled();
 
     await feld.fill("DE89370400440532013000");
-    await expect(karte).toContainText("Prüfziffer stimmt: DE89 3704 0044 0532 0130 00");
+    await expect(feld).toHaveAccessibleDescription("Prüfziffer stimmt: DE89 3704 0044 0532 0130 00");
     await erfassen.click();
     await expect(erfolgIn(karte)).toContainText("Mandat erfasst");
 

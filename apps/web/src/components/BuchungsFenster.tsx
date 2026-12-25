@@ -856,7 +856,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
   const gesamt = kreise.length + b.frei;
   const mitWem = b.spieler.join(", ");
   // Wer beim Storno die Nachricht mit dem Grund bekommt, wie private.belegung_stornieren:
-  // wer gebucht hat und Mitspieler mit Konto, keine Gäste und nicht man selbst.
+  // wer gebucht hat und Mitspieler aus dem Verein, keine Gäste und nicht man selbst.
   // spieler_ids[i] gehört zu spieler[i], Gäste stehen ohne Kennung am Ende.
   const benachrichtigt = [
     ...(b.ist_eigene ? [] : [b.bucher_name ?? "Wer gebucht hat"]),
@@ -1021,7 +1021,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
               <p className="blatt-satz">
                 {b.spieler.length > 0 && `Mit ${mitWem}. `}
                 {benachrichtigt.length > 0 &&
-                  `${new Intl.ListFormat("de").format(benachrichtigt)} ${benachrichtigt.length === 1 ? "bekommt" : "bekommen"} eine Nachricht mit deinem Grund.`}
+                  `${new Intl.ListFormat("de").format(benachrichtigt)} ${benachrichtigt.length === 1 ? "bekommt" : "bekommen"} eine Nachricht${grundPflicht || grund.trim() ? " mit deinem Grund" : ""}.`}
               </p>
             )}
             {!darfVerwalten && darf.leave && (

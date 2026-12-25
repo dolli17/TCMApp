@@ -1639,7 +1639,7 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
   flex: 1 1 140px; min-width: 0; margin: 6px 0; padding: 7px 12px; min-height: 40px;
   border: 1.5px solid var(--rahmen); border-radius: var(--radius-feld); background: var(--surf); box-shadow: none; font-size: 16px;
 }
-.blatt .formraster > label > .feldfehler, .blatt .formraster > label > .beschreibung { flex-basis: 100%; margin: -6px 0 10px; }
+.blatt .formraster > label > .beschreibung { flex-basis: 100%; margin: -6px 0 10px; }
 .blatt .formraster > label > .beschreibung { font-size: 14px; font-weight: 500; color: var(--muted); }
 /* Fokus am Feld wie überall (U47) */
 .blatt .formraster > label > :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus {
