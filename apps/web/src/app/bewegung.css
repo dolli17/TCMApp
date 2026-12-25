@@ -18,7 +18,7 @@
      --knopf-tiefe     so weit taucht er ein
      --knopf-schatten  Schatten nach innen beim Drücken
    components/KnopfBewegung.tsx liefert --knopf-breite und drei Attribute:
-     data-druck    der Finger: wartet, tief oder tipp
+     data-druck    Finger und Leertaste: wartet, tief oder tipp
      data-zeiger   maus oder stift ist darüber, bei der Maus mit --maus-x und
                    --maus-y (−1 bis 1). Nur damit zählt :hover: Nach einem Tipp
                    mit dem Finger bliebe es stehen.
@@ -42,11 +42,11 @@
     translate var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder)),
     scale var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder)), transform .485s var(--ease-nachlauf);
 
-  /* Gedrückt: mit Maus, Stift oder Leertaste (:active; wer die Maus wegzieht,
-     lässt los) oder mit dem Finger (data-druck). „tipp“ ist der Rest eines
-     kurzen Tipps und bleibt sichtbar, auch wenn sich der Knopf sofort sperrt. */
+  /* Gedrückt: mit Maus oder Stift (:active; wer wegzieht, lässt los) oder mit
+     Finger und Leertaste (data-druck). „tipp“ ist der Rest eines kurzen Tipps
+     und bleibt sichtbar, auch wenn sich der Knopf durch ihn sofort sperrt. */
   &:is(
-    :not(:disabled, [aria-disabled="true"]):is(:active:is([data-zeiger]:hover, :focus-visible):not([data-druck]), [data-druck="tief"]),
+    :not(:disabled, [aria-disabled="true"]):is(:active[data-zeiger]:hover:not([data-druck]), [data-druck="tief"]),
     [data-druck="tipp"]
   ) {
     box-shadow: 0 0 0 transparent, var(--knopf-schatten, var(--knopf-innen));
@@ -67,7 +67,7 @@
   &[data-abbild] { will-change: transform; }
   &[data-abbild]::before {
     content: ""; position: absolute; border-radius: inherit;
-    inset: -2px; /* bis an den Rand und 1 px darüber: Firefox rundet bei krummen Maßen sonst daneben */
+    inset: -2px; /* über den Rand, je nach Rahmen 1 bis 2 px: Firefox rundet bei krummen Maßen sonst daneben */
     translate: 0 calc(var(--knopf-ein, 0px) / var(--knopf-mass, 1) * -1);
     scale: calc(1 / var(--knopf-mass, 1));
     transition: translate var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder)),
@@ -86,11 +86,12 @@
 :is(.leerzustand, .onboarding-leiste) .knopf:not(dialog *) { --knopf-tiefe: 1px; --knopf-schatten: inset 0 0 0 transparent; }
 
 /* Die Maus ist darüber: wandern, neigen und ein leichter Schatten. Nur große
-   Knöpfe mit Fläche; rote, kleine (auch ohne .klein) und Text-Knöpfe nicht. */
+   Knöpfe mit Fläche; rote (auch auf der roten Karte), kleine (auch ohne
+   .klein) und Text-Knöpfe nicht. */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   :where(
     .knopf:not(.klein, .gefahr, .gefahr-leise, .gefahr-sanft, .gefahr-text), .rueckfrage-blatt .knopf:not(.gefahr),
-    .geld-knopf:not(.voll), .kiosk-knopf, .kiosk-mehr button, .blatt-aktion
+    .geld-knopf:not(.ohne-mandat *), .kiosk-knopf, .kiosk-mehr button, .blatt-aktion
   ):where(:not(:is(td, .sammel-leiste, .filter-knoepfe, .leerzustand, .onboarding-leiste) .knopf:not(dialog *))) {
     &[data-zeiger="maus"]:hover:not(:disabled, [aria-disabled="true"]) {
       transform: perspective(500px) translate(calc(var(--maus-x) * 3px), calc(var(--maus-y) * 2px))
@@ -110,17 +111,18 @@
 :is(.stepper, .kiosk-stepper) button {
   --knopf: 1;
   -webkit-tap-highlight-color: transparent;
+  &:active:not(:disabled) { opacity: 1; }
   & > span { display: inline-block; }
   &::before, & > :is(svg, span) { transition: translate .42s var(--ease-feder), scale .42s var(--ease-feder); }
   @media (prefers-reduced-motion: no-preference) {
-    &:is(:not(:disabled):is(:active:is([data-zeiger]:hover, :focus-visible):not([data-druck]), [data-druck="tief"]), [data-druck="tipp"]) {
+    &:is(:not(:disabled):is(:active[data-zeiger]:hover:not([data-druck]), [data-druck="tief"]), [data-druck="tipp"]) {
       &::before, & > :is(svg, span) { translate: 0 1px; scale: .86; transition: translate 80ms ease-out, scale 80ms ease-out; }
     }
   }
 }
 
-/* Alles andere, was man drückt, wird kurz etwas blasser (wie iOS, 0.82) */
-:where(button, summary, [role="button"], a.akte-aktion):not(.knopf, .rueck-kreis, .toast-aktion, :disabled):active { opacity: .82; }
+/* Alles andere, was man drückt (und in älteren Browsern jeder Knopf), wird kurz etwas blasser (wie iOS, 0.82) */
+:where(button, summary, [role="button"], a.akte-aktion):not(:disabled):active { opacity: .82; }
 
 /* --- 2. Laden und Erfolg im Knopf (components/KnopfInhalt.tsx) ------------- */
 .knopf-inhalt { display: inline-grid; place-items: center; vertical-align: middle; }

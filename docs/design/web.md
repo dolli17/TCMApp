@@ -110,7 +110,7 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
 | Was | Drücken | Unter der Maus |
 |---|---|---|
 | Große Knöpfe mit Fläche: `.knopf`, Knöpfe der `Rueckfrage`, `.geld-knopf`, `.blatt-aktion`, `.kiosk-knopf`, `.kiosk-mehr button` | 2 px tiefer | neigen sich |
-| Rote Knöpfe | wie ihre Größe | bleiben still |
+| Rote Knöpfe und Knöpfe auf der roten Karte „Offen“ | wie ihre Größe | bleiben still |
 | `.knopf.klein`, Knöpfe in Tabellenzeilen und schmalen Leisten; runde Symbolknöpfe (Zurück, Glocke, ✕, Stift, Tagespfeile); Plus und Minus der Begleitpersonen (`.zaehler`); Knopf im Toast | 1 px tiefer | bleiben still |
 | `.knopf` als Text (`.leerzustand`, `.onboarding-leiste`) | 1 px tiefer, kein Schatten | bleiben still |
 | Plus und Minus ohne eigene Fläche (`.stepper`, `.kiosk-stepper`) | nur das Zeichen taucht ein | bleiben still |

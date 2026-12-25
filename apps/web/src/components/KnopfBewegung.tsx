@@ -85,25 +85,42 @@ function finger(k: HTMLElement, start: PointerEvent): () => void {
   return weg;
 }
 
+/** Die Leertaste auf einem Knopf, bis sie hochgeht oder der Knopf den Fokus verliert. Gibt zurück, wie man abbricht. */
+function leertaste(k: HTMLElement): () => void {
+  const hoerer = new AbortController();
+  const weg = () => {
+    hoerer.abort();
+    delete k.dataset.druck;
+    void ruhen(k);
+  };
+  document.addEventListener("keyup", (e) => { if (e.key === " ") weg(); }, { capture: true, signal: hoerer.signal });
+  k.addEventListener("blur", weg, { signal: hoerer.signal });
+  k.dataset.abbild = "";
+  k.dataset.druck = "tief";
+  return weg;
+}
+
 /** Merkt am Knopf, wo die Maus steht (−1 bis 1). Er läuft ihr in CSS nach. */
 function neigen(k: HTMLElement, x: number, y: number) {
   // Gemessen wird von der Ruhelage aus, sonst liefe der Knopf seiner eigenen Bewegung nach.
   const r = k.getBoundingClientRect();
   const jetzt = new DOMMatrix(getComputedStyle(k).transform);
   const seite = (abstand: number, groesse: number) => Math.max(-1, Math.min(1, abstand / (groesse / 2))).toFixed(3);
-  k.style.setProperty("--maus-x", seite(x - (r.left + r.width / 2 - jetzt.m41), k.offsetWidth));
-  k.style.setProperty("--maus-y", seite(y - (r.top + r.height / 2 - jetzt.m42), k.offsetHeight));
+  const waagerecht = seite(x - (r.left + r.width / 2 - jetzt.m41), k.offsetWidth);
+  const senkrecht = seite(y - (r.top + r.height / 2 - jetzt.m42), k.offsetHeight);
   breiteMerken(k);
+  k.style.setProperty("--maus-x", waagerecht);
+  k.style.setProperty("--maus-y", senkrecht);
 }
 
 /**
  * Knöpfe tauchen ein und neigen sich zur Maus (docs/design/bewegung.md,
  * Abschnitt 2). Aussehen und Bewegung stehen in bewegung.css; von hier kommt
- * nur, was CSS nicht weiß: die Breite, der Finger und die Maus. Ein Satz
+ * nur, was CSS nicht weiß: die Breite, Finger, Leertaste und Maus. Ein Satz
  * Zuhörer am Dokument reicht für alle Knöpfe.
  */
 function zuhoeren(): () => void {
-  /** Es gibt höchstens einen laufenden Druck, den des ersten Fingers. */
+  /** Es gibt höchstens einen laufenden Druck: der erste Finger oder die Leertaste. */
   let beenden = () => {};
   /** Der Knopf unter der Maus. Sein :hover zählt; das eines Fingers bliebe nach dem Tipp stehen. */
   let knopf: HTMLElement | null = null;
@@ -126,53 +143,52 @@ function zuhoeren(): () => void {
   };
 
   const runter = (e: PointerEvent) => {
-    if (e.pointerType !== "touch") {
-      beenden();
-      darueber(e);
-    } else if (e.isPrimary) {
-      beenden();
-      const k = knopfAn(e.target);
-      if (!k || k.matches(":disabled, [aria-disabled=true]")) return;
-      breiteMerken(k);
-      beenden = finger(k, e);
-    }
+    if (!e.isPrimary) return;
+    beenden();
+    darueber(e);
+    if (e.pointerType !== "touch") return;
+    const k = knopfAn(e.target);
+    if (!k || k.matches(":disabled, [aria-disabled=true]")) return;
+    breiteMerken(k);
+    beenden = finger(k, e);
   };
   const taste = (e: KeyboardEvent) => {
-    const k = knopfAn(e.target);
-    if (!k) return;
-    breiteMerken(k);
     if (e.key !== " " || e.repeat) return;
-    k.dataset.abbild = "";
-    // Ein Bild später hat der Browser den Knopf losgelassen, und er federt zurück.
-    document.addEventListener("keyup", () => requestAnimationFrame(() => ruhen(k)), { capture: true, once: true });
+    const k = knopfAn(e.target);
+    if (!(k instanceof HTMLButtonElement)) return;
+    beenden();
+    breiteMerken(k);
+    beenden = leertaste(k);
   };
   /** Höchstens einmal je Bild. */
   const wandert = (e: PointerEvent) => {
     cancelAnimationFrame(bild);
     bild = requestAnimationFrame(() => darueber(e));
   };
-  /** Auch ohne Mausbewegung: Die Seite scrollt unter ihr weg, oder die Maus verlässt das Fenster. */
-  const hinaus = (e: PointerEvent) => {
-    if (e.relatedTarget instanceof Node && knopf?.contains(e.relatedTarget)) return;
+  const ohneMaus = () => {
     cancelAnimationFrame(bild);
     wechsel(null);
   };
-  const ende = () => beenden();
-
-  document.addEventListener("pointerdown", runter, true);
-  document.addEventListener("keydown", taste, true);
-  document.addEventListener("pointermove", wandert, { passive: true });
-  document.addEventListener("pointerout", hinaus);
-  window.addEventListener("blur", ende);
-  return () => {
+  /** Die Maus ist nicht mehr am Knopf, auch wenn nur die Seite sich bewegt hat. */
+  const hinaus = (e: PointerEvent) => {
+    if (!(e.relatedTarget instanceof Node && knopf?.contains(e.relatedTarget))) ohneMaus();
+  };
+  const ende = () => {
     beenden();
-    cancelAnimationFrame(bild);
-    wechsel(null);
-    document.removeEventListener("pointerdown", runter, true);
-    document.removeEventListener("keydown", taste, true);
-    document.removeEventListener("pointermove", wandert);
-    document.removeEventListener("pointerout", hinaus);
-    window.removeEventListener("blur", ende);
+    ohneMaus();
+  };
+
+  const hoerer = new AbortController();
+  const { signal } = hoerer;
+  document.addEventListener("pointerdown", runter, { capture: true, signal });
+  document.addEventListener("keydown", taste, { capture: true, signal });
+  document.addEventListener("pointermove", wandert, { passive: true, signal });
+  document.addEventListener("pointerout", hinaus, { signal });
+  document.addEventListener("scroll", ohneMaus, { capture: true, passive: true, signal });
+  window.addEventListener("blur", ende, { signal });
+  return () => {
+    hoerer.abort();
+    ende();
   };
 }
 

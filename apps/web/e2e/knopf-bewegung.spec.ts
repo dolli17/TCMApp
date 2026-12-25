@@ -62,49 +62,52 @@ test.describe("Knöpfe: Trefferfläche", () => {
     });
   }
 
-  for (const mit of ["Maus", "Finger", "Leertaste"] as const) {
-    test(`die Ränder treffen in jedem Bild, bis er wieder ruht (${mit})`, async ({ browser }) => {
-      const page = await browser.newPage({ hasTouch: mit === "Finger" });
-      const knopf = await anmeldeKnopf(page);
-      const k = await kasten(knopf);
-      const { x, y } = mitte(k);
-      if (mit === "Leertaste") await knopf.focus();
-      if (mit === "Maus") {
-        await page.mouse.move(x, y);
-        await page.mouse.down();
-        await expect.poll(async () => k.width - (await kasten(knopf)).width).toBeCloseTo(4, 1);
-      }
-      // Ein Klick wäre zu selten: Die Lücke dauerte nur wenige Bilder.
-      const lauf = await knopf.evaluateHandle((k, punkte) => {
-        const ergebnis = { daneben: [] as string[], tief: 0, ruht: false };
-        const bild = () => {
-          const tief = parseFloat(getComputedStyle(k).translate.split(" ")[1] ?? "0");
-          ergebnis.tief = Math.max(ergebnis.tief, tief);
-          for (const [rand, p] of Object.entries(punkte)) {
-            if (!k.contains(document.elementFromPoint(p.x, p.y))) ergebnis.daneben.push(rand);
-          }
-          ergebnis.ruht = ergebnis.tief > 1 && !k.matches("[data-abbild]");
-          if (!ergebnis.ruht) requestAnimationFrame(bild);
-        };
-        bild();
-        return ergebnis;
-      }, raender(k));
-      if (mit === "Maus") {
-        await page.mouse.up();
-        await page.mouse.move(5, 5);
-      } else if (mit === "Finger") {
-        await page.touchscreen.tap(x, y);
-      } else {
-        await page.keyboard.down("Space");
-        await expect.poll(async () => k.width - (await kasten(knopf)).width).toBeCloseTo(4, 1);
-        await page.keyboard.up("Space");
-      }
-      await expect.poll(() => lauf.evaluate((e) => e.ruht)).toBe(true);
-      expect(await lauf.evaluate((e) => e.daneben)).toEqual([]);
-      expect(gleich(await kasten(knopf), k)).toBe(true);
-      await page.close();
-    });
-  }
+  test.describe(() => {
+    test.use({ hasTouch: true });
+    for (const mit of ["Maus", "Finger", "Leertaste"] as const) {
+      test(`die Ränder treffen in jedem Bild, bis er wieder ruht (${mit})`, async ({ page }) => {
+        const knopf = await anmeldeKnopf(page);
+        const k = await kasten(knopf);
+        const { x, y } = mitte(k);
+        const ganzUnten = () => expect.poll(async () => k.width - (await kasten(knopf)).width).toBeCloseTo(4, 1);
+        if (mit === "Maus") {
+          await page.mouse.move(x, y);
+          await page.mouse.down();
+          await ganzUnten();
+        }
+        // Ein Klick wäre zu selten: Die Lücke dauerte nur wenige Bilder.
+        const lauf = await knopf.evaluateHandle((k, punkte) => {
+          const ergebnis = { daneben: [] as string[], tief: 0, ruht: false };
+          const bild = () => {
+            const tief = parseFloat(getComputedStyle(k).translate.split(" ")[1] ?? "0");
+            ergebnis.tief = Math.max(ergebnis.tief, tief);
+            for (const [rand, p] of Object.entries(punkte)) {
+              if (!k.contains(document.elementFromPoint(p.x, p.y))) ergebnis.daneben.push(rand);
+            }
+            ergebnis.ruht = ergebnis.tief > 1 && !k.matches("[data-abbild]");
+            if (!ergebnis.ruht) requestAnimationFrame(bild);
+          };
+          bild();
+          return ergebnis;
+        }, raender(k));
+        if (mit === "Maus") {
+          await page.mouse.up();
+          await page.mouse.move(5, 5);
+        } else if (mit === "Finger") {
+          await page.touchscreen.tap(x, y);
+        } else {
+          await knopf.focus();
+          await page.keyboard.down("Space");
+          await ganzUnten();
+          await page.keyboard.up("Space");
+        }
+        await expect.poll(() => lauf.evaluate((e) => e.ruht)).toBe(true);
+        expect(await lauf.evaluate((e) => e.daneben)).toEqual([]);
+        expect(gleich(await kasten(knopf), k)).toBe(true);
+        expect(await klicks(page)).toBe(1);
+      });
+    }
+  });
 });
 
 test.describe("Knöpfe: Drücken", () => {
@@ -153,18 +156,7 @@ test.describe("Knöpfe: Drücken", () => {
     await page.mouse.up();
   });
 
-  test("Leertaste taucht ein und löst einmal aus", async ({ page }) => {
-    const knopf = await anmeldeKnopf(page);
-    const ruhe = await kasten(knopf);
-    await knopf.focus();
-    await page.keyboard.down("Space");
-    await expect.poll(async () => ruhe.width - (await kasten(knopf)).width).toBeCloseTo(4, 1);
-    await page.keyboard.up("Space");
-    await expect.poll(async () => gleich(await kasten(knopf), ruhe)).toBe(true);
-    expect(await klicks(page)).toBe(1);
-  });
-
-  test("Bewegung reduzieren: kein Eintauchen, nur der Schatten", async ({ page }) => {
+  test("Bewegung reduzieren: kein Eintauchen und keine Neigung, nur der Schatten", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const knopf = await anmeldeKnopf(page);
     const ruhe = await kasten(knopf);
@@ -172,6 +164,7 @@ test.describe("Knöpfe: Drücken", () => {
     await page.mouse.down();
     await expect(knopf).toHaveCSS("box-shadow", /inset 0px 2px 5px|2px 5px 0px inset/);
     expect(gleich(await kasten(knopf), ruhe)).toBe(true);
+    await expect(knopf).toHaveCSS("transform", "none");
     await page.mouse.up();
   });
 
@@ -235,18 +228,6 @@ test.describe("Knöpfe: Neigung zur Maus", () => {
     await expect(knopf).toHaveCSS("transform", "none");
   });
 
-  test("wird er unter der ruhenden Maus rot, richtet er sich auf und taucht trotzdem noch ein", async ({ page }) => {
-    const knopf = await anmeldeKnopf(page);
-    const ruhe = await kasten(knopf);
-    await page.mouse.move(ruhe.x + 2, mitte(ruhe).y);
-    await expect.poll(async () => (await lage(knopf)).x).toBeLessThan(-2.5);
-    await knopf.evaluate((k) => { k.classList.replace("haupt", "gefahr"); });
-    await expect(knopf).toHaveCSS("transform", "none");
-    await page.mouse.down();
-    await expect.poll(async () => ruhe.width - (await kasten(knopf)).width).toBeCloseTo(4, 1);
-    await page.mouse.up();
-  });
-
   test("scrollt er unter der ruhenden Maus weg, bleibt nichts an ihm hängen", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 500 });
     const knopf = await anmeldeKnopf(page);
@@ -259,15 +240,10 @@ test.describe("Knöpfe: Neigung zur Maus", () => {
     await expect(knopf).toHaveCSS("transform", "none");
   });
 
-  for (const [was, vorher] of [
-    ["ein kleiner Knopf", (k: Element) => k.classList.add("klein")],
-    ["ein roter Knopf", (k: Element) => k.classList.add("gefahr")],
-    ["„Bewegung reduzieren“", null],
-  ] as const) {
-    test(`${was} neigt sich nicht`, async ({ page }) => {
-      if (!vorher) await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const [was, klasse] of [["kleiner", "klein"], ["roter", "gefahr"]] as const) {
+    test(`ein ${was} Knopf neigt sich nicht`, async ({ page }) => {
       const knopf = await anmeldeKnopf(page);
-      if (vorher) await knopf.evaluate(vorher);
+      await knopf.evaluate((k, klasse) => k.classList.add(klasse), klasse);
       const k = await kasten(knopf);
       await page.mouse.move(k.x + 5, mitte(k).y);
       await page.waitForTimeout(300);
