@@ -92,6 +92,13 @@ class KnopfBewegungTest {
         assertEquals("schmaler in dp", 4f, (1f - text(name).width / ruhe.width) * breite / DICHTE, 0.1f)
     }
 
+    /** Sperren oder Freigeben, bis es im naechsten Bild steht. */
+    private fun sperren(aendern: () -> Unit) {
+        compose.runOnUiThread(aendern)
+        compose.waitForIdle()
+        warte(16)
+    }
+
     private fun druecken(marke: String = KNOPF) = knopf(marke).performTouchInput { down(center) }
 
     @Test
@@ -353,8 +360,8 @@ class KnopfBewegungTest {
 
     /**
      * Losgelassen, waehrend der Knopf kurz gesperrt ist: Den verspaeteten Druck
-     * meldet Compose trotzdem noch, ein Loslassen dazu nie. `zweiter`: Danach
-     * tippt oder wischt schon der naechste Finger.
+     * meldet Compose trotzdem noch, ein Loslassen dazu nie. `zweiter`: Gleich
+     * danach kommt an derselben Stelle der naechste Finger.
      */
     @Test
     fun kurzeSperreLaesstDenKnopfNichtUntenStehen() {
@@ -363,33 +370,56 @@ class KnopfBewegungTest {
             GrossKnopf("Speichern", Modifier.testTag(KNOPF), laeuft = laeuft) { tipps++ }
             Knopf("Mitspielen", Modifier.testTag("klein"), groesse = Knopfgroesse.KLEIN, gesperrt = laeuft) { tipps++ }
         }
-        fun sperren(an: Boolean) {
-            compose.runOnUiThread { laeuft = an }
-            compose.waitForIdle()
-            warte(16)
-        }
-        for ((marke, name) in listOf(KNOPF to "Speichern", "klein" to "Mitspielen")) for (dauer in listOf(16L, 48L)) for (zweiter in listOf("", "tippt", "wischt")) {
+        for ((marke, name) in listOf(KNOPF to "Speichern", "klein" to "Mitspielen")) for (dauer in listOf(16L, 48L)) for (zweiter in listOf("", "tippt", "haelt", "wischt")) {
             val fall = "$name, $dauer ms gesperrt, zweiter Finger $zweiter"
             val ruhe = text(name)
             tipps = 0
             impulse.clear()
             druecken(marke)
             warte(32)
-            sperren(true)
+            sperren { laeuft = true }
             knopf(marke).performTouchInput { up() }
-            warte(dauer)
-            sperren(false)
-            if (zweiter != "") knopf(marke).performTouchInput { down(centerLeft + Offset(60f, 0f)) }
+            warte(dauer - 16)
+            sperren { laeuft = false }
+            if (zweiter != "") druecken(marke)
             if (zweiter == "tippt") knopf(marke).performTouchInput { up() }
+            // Der Druck des ersten Fingers kaeme jetzt, der des zweiten erst nach 100 ms.
+            val weg = tiefen(6, ruhe, name)
+            if (zweiter == "tippt") assertTrue(fall, weg.max() > 0.9f) else assertEquals(fall, setOf(0f), weg.toSet())
             if (zweiter == "wischt") knopf(marke).performTouchInput { moveBy(Offset(0f, -90f)); moveBy(Offset(0f, 90f)) }
-            val weg = tiefen(30, ruhe, name)
-            if (zweiter != "tippt") assertEquals(fall, setOf(0f), weg.toSet())
-            if (zweiter == "wischt") knopf(marke).performTouchInput { up() }
+            warte(300)
+            if (zweiter == "haelt") assertTrue(fall, (text(name).center.y - ruhe.center.y) / DICHTE > 0.9f)
+            if (zweiter == "haelt" || zweiter == "wischt") knopf(marke).performTouchInput { up() }
             warte(1_000)
             assertEquals(fall, ruhe, text(name))
-            assertEquals(fall, if (zweiter == "tippt") 1 else 0, tipps)
+            assertEquals(fall, if (zweiter == "tippt" || zweiter == "haelt") 1 else 0, tipps)
             assertEquals(fall, tipps, impulse.size)
         }
+    }
+
+    /** Gesperrt unter dem Finger: Der Knopf federt sofort zurueck, auch wenn er fuer den Hinweis noch Tipps annimmt. */
+    @Test
+    fun sperreUnterDemFingerLaesstDenKnopfLos() {
+        var gesperrt by mutableStateOf(false)
+        var hilfe = 0
+        zeige { GrossKnopf("Speichern", Modifier.testTag(KNOPF), gesperrt = gesperrt, beiGesperrt = { hilfe++ }) { tipps++ } }
+        val ruhe = text()
+        for (gehalten in listOf(48L, 300L)) {
+            druecken()
+            warte(gehalten)
+            val vorher = (text().center.y - ruhe.center.y) / DICHTE
+            assertTrue("eingetaucht: $vorher", vorher > 0.2f)
+            sperren { gesperrt = true }
+            val weg = tiefen(40, ruhe)
+            assertTrue("geht nicht weiter hinunter: $weg", weg.max() <= vorher + 0.6f && weg.max() == weg.first())
+            assertEquals(0f, weg.last())
+            knopf().performTouchInput { up() }
+            assertEquals(setOf(0f), tiefen(20, ruhe).toSet())
+            sperren { gesperrt = false }
+        }
+        assertEquals("der Hinweis kommt trotzdem", 2, hilfe)
+        assertEquals(0, tipps)
+        assertEquals(2, impulse.size)
     }
 
     /** Liegt der Finger nach der kurzen Sperre noch, zaehlt sein Tipp wie bisher. Bewegt wird aber nichts mehr. */
@@ -400,11 +430,8 @@ class KnopfBewegungTest {
         val ruhe = text()
         druecken()
         warte(32)
-        for (an in listOf(true, false)) {
-            compose.runOnUiThread { laeuft = an }
-            compose.waitForIdle()
-            warte(16)
-        }
+        sperren { laeuft = true }
+        sperren { laeuft = false }
         assertEquals(setOf(0f), tiefen(20, ruhe).toSet())
         knopf().performTouchInput { up() }
         assertEquals(setOf(0f), tiefen(20, ruhe).toSet())

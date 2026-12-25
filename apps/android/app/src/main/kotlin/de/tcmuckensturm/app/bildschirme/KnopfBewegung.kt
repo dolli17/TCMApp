@@ -11,6 +11,7 @@ package de.tcmuckensturm.app.bildschirme
 
 import android.content.Context
 import android.provider.Settings
+import android.view.ViewConfiguration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.spring
@@ -97,15 +98,28 @@ class Knopfdruck internal constructor() {
     /** Der letzte Finger auf dem Knopf, auch wenn er schon wieder weg ist. */
     internal var finger: Finger? = null
 
+    /** Der Druck, dessen Ende noch aussteht. */
+    internal var gilt: PressInteraction.Press? = null
+
     /** 0 in Ruhe, 1 ganz unten; beim Zurueckfedern kurz unter 0. */
     internal val tiefe = Animatable(0f)
 
     /** Animationen aus: nur der Schatten blendet, die Form bleibt stehen. */
     internal var ohneBewegung by mutableStateOf(false)
+
+    /** Gesperrt: Wer gerade drueckt, dessen Druck zaehlt nicht mehr, auch wenn Compose ihn erst noch meldet. */
+    internal fun verwerfen() {
+        gilt?.let { quelle.tryEmit(PressInteraction.Cancel(it)) }
+        finger?.takeIf { it.liegt.isActive }?.verfallen = true
+    }
 }
 
-/** Ein Finger vom Aufsetzen bis zum Abheben, selbst gemerkt: Compose meldet das Ende eines Drucks nicht immer. */
-internal class Finger(private val ort: Offset) {
+/**
+ * Ein Finger vom Aufsetzen bis zum Abheben, selbst gemerkt. Compose meldet das
+ * Ende eines Drucks nicht immer: Wird der Knopf im Scrollbereich gesperrt, bevor
+ * der Druck nach 100 ms ankommt, kommt er trotzdem noch, sein Ende aber nie.
+ */
+internal class Finger(private val ort: Offset, val seit: Long, vorher: Finger?) {
     /** Endet, sobald kein Finger mehr liegt. */
     val liegt = Job()
 
@@ -114,6 +128,9 @@ internal class Finger(private val ort: Offset) {
 
     /** Der Knopf wurde gesperrt, waehrend er lag. */
     var verfallen = false
+
+    /** Der naechste Druck kann noch der des vorigen Fingers sein. */
+    var nachzuegler = vorher != null && vorher.verfallen && seit - vorher.seit < 2 * ViewConfiguration.getTapTimeout()
 
     /** Gehoert dieser Druck zu diesem Finger, oder zu einer Taste oder einem frueheren? */
     fun gab(press: PressInteraction.Press) = press.pressPosition == ort
@@ -131,11 +148,9 @@ fun rememberKnopfdruck(ruht: Boolean = false, haptik: Boolean = true): Knopfdruc
     val spuerbar by rememberUpdatedState(haptik)
     val impuls by rememberUpdatedState(LocalHapticFeedback.current)
     val context by rememberUpdatedState(LocalContext.current)
-    SideEffect { if (ruht) druck.finger?.takeIf { it.liegt.isActive }?.verfallen = true }
+    SideEffect { if (ruht) druck.verwerfen() }
     LaunchedEffect(druck) {
-        var gilt: PressInteraction.Press? = null
         var begonnen = false
-        fun zaehlt(press: PressInteraction.Press) = !still && druck.finger?.let { it.verfallen && it.gab(press) } != true
         fun beginnen() {
             begonnen = true
             // Frisch gelesen: ruhig() merkt sich die Einstellung, solange der Bildschirm steht.
@@ -145,16 +160,19 @@ fun rememberKnopfdruck(ruht: Boolean = false, haptik: Boolean = true): Knopfdruc
         // Was nichts bewegt, faellt vor collectLatest heraus. Sonst hielte es das Zurueckfedern auf halbem Weg an.
         druck.quelle.interactions.mapNotNull { i ->
             when (i) {
-                is PressInteraction.Press -> if (!zaehlt(i)) null else {
-                    gilt = i
+                is PressInteraction.Press -> {
+                    val finger = druck.finger
+                    if (still || finger?.run { verfallen && gab(i) } == true) return@mapNotNull null
+                    druck.gilt = i
                     begonnen = false
                     // In Scrollbereichen meldet Compose den Druck erst nach 100 ms oder beim Loslassen. Unten bleibt der
-                    // Knopf nur unter einem ruhenden Finger. Sonst entscheidet das Loslassen, ob es ein Tipp war: Wurde
-                    // der Knopf vor der Meldung kurz gesperrt, kommt es nie.
-                    i.takeIf { druck.finger?.run { liegt.isActive && !wandert && gab(i) } == true }
+                    // Knopf nur unter einem ruhenden Finger, sonst entscheidet das Loslassen, ob es ein Tipp war.
+                    val ruhig = finger?.run { liegt.isActive && !wandert && !nachzuegler && gab(i) } == true
+                    finger?.nachzuegler = false
+                    i.takeIf { ruhig }
                 }
-                is PressInteraction.Release -> i.takeIf { it.press == gilt && (begonnen || zaehlt(it.press)) }
-                is PressInteraction.Cancel -> i.takeIf { it.press == gilt && begonnen }
+                is PressInteraction.Release -> i.takeIf { it.press == druck.gilt }?.also { druck.gilt = null }
+                is PressInteraction.Cancel -> i.takeIf { it.press == druck.gilt }?.also { druck.gilt = null }?.takeIf { begonnen }
                 else -> null
             }
         }.collectLatest { i ->
@@ -199,7 +217,7 @@ fun Modifier.druckbar(druck: Knopfdruck, gesperrt: Boolean = false, aktion: () -
 /** Liest nur mit und verbraucht nichts. Mit einem zweiten Finger ist ebenso offen, ob es ein Tipp wird. */
 private suspend fun PointerInputScope.fingerMerken(druck: Knopfdruck) = awaitEachGesture {
     val start = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-    val finger = Finger(start.position)
+    val finger = Finger(start.position, start.uptimeMillis, druck.finger)
     druck.finger = finger
     try {
         do {
