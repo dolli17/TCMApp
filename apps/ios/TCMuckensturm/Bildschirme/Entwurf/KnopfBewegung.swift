@@ -85,6 +85,7 @@ private struct Druckbild<Form: Shape>: ButtonStyle {
             .opacity(stil.gesperrtBlass && !aktiv ? 0.5 : 1)
             .modifier(Eingetaucht(form: stil.form, grund: stil.grund, rand: stil.rand, klein: stil.klein, unten: druck.unten))
             .contentShape(Tippflaeche())
+            // Das `false` kommt auch, wenn Tab, Seite oder Blatt unter dem Finger wechseln (iOS 18 und 26): kein onDisappear noetig.
             .onChange(of: configuration.isPressed) { _, gedrueckt in
                 druck.gemeldet(gedrueckt, gesperrt: !aktiv)
             }
