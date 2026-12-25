@@ -139,16 +139,21 @@ function zuhoeren(): () => void {
   };
   const taste = (e: KeyboardEvent) => {
     const k = knopfAn(e.target);
-    if (k) breiteMerken(k);
+    if (!k) return;
+    breiteMerken(k);
+    if (e.key !== " " || e.repeat) return;
+    k.dataset.abbild = "";
+    // Ein Bild später hat der Browser den Knopf losgelassen, und er federt zurück.
+    document.addEventListener("keyup", () => requestAnimationFrame(() => ruhen(k)), { capture: true, once: true });
   };
   /** Höchstens einmal je Bild. */
   const wandert = (e: PointerEvent) => {
     cancelAnimationFrame(bild);
     bild = requestAnimationFrame(() => darueber(e));
   };
-  /** Die Maus verlässt das Fenster. */
+  /** Auch ohne Mausbewegung: Die Seite scrollt unter ihr weg, oder die Maus verlässt das Fenster. */
   const hinaus = (e: PointerEvent) => {
-    if (e.relatedTarget) return;
+    if (e.relatedTarget instanceof Node && knopf?.contains(e.relatedTarget)) return;
     cancelAnimationFrame(bild);
     wechsel(null);
   };

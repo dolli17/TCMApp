@@ -62,12 +62,13 @@ test.describe("Knöpfe: Trefferfläche", () => {
     });
   }
 
-  for (const mit of ["Maus", "Finger"] as const) {
-    test(`die Ränder treffen in jedem Bild, bis er wieder ruht, auch ohne ${mit} darüber`, async ({ browser }) => {
+  for (const mit of ["Maus", "Finger", "Leertaste"] as const) {
+    test(`die Ränder treffen in jedem Bild, bis er wieder ruht (${mit})`, async ({ browser }) => {
       const page = await browser.newPage({ hasTouch: mit === "Finger" });
       const knopf = await anmeldeKnopf(page);
       const k = await kasten(knopf);
       const { x, y } = mitte(k);
+      if (mit === "Leertaste") await knopf.focus();
       if (mit === "Maus") {
         await page.mouse.move(x, y);
         await page.mouse.down();
@@ -91,8 +92,12 @@ test.describe("Knöpfe: Trefferfläche", () => {
       if (mit === "Maus") {
         await page.mouse.up();
         await page.mouse.move(5, 5);
-      } else {
+      } else if (mit === "Finger") {
         await page.touchscreen.tap(x, y);
+      } else {
+        await page.keyboard.down("Space");
+        await expect.poll(async () => k.width - (await kasten(knopf)).width).toBeCloseTo(4, 1);
+        await page.keyboard.up("Space");
       }
       await expect.poll(() => lauf.evaluate((e) => e.ruht)).toBe(true);
       expect(await lauf.evaluate((e) => e.daneben)).toEqual([]);
@@ -240,6 +245,18 @@ test.describe("Knöpfe: Neigung zur Maus", () => {
     await page.mouse.down();
     await expect.poll(async () => ruhe.width - (await kasten(knopf)).width).toBeCloseTo(4, 1);
     await page.mouse.up();
+  });
+
+  test("scrollt er unter der ruhenden Maus weg, bleibt nichts an ihm hängen", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 500 });
+    const knopf = await anmeldeKnopf(page);
+    await knopf.scrollIntoViewIfNeeded();
+    const m = mitte(await kasten(knopf));
+    await page.mouse.move(m.x + 100, m.y);
+    await expect(knopf).toHaveAttribute("data-zeiger", "maus");
+    await page.evaluate(() => scrollBy(0, 100));
+    await expect(knopf).not.toHaveAttribute("data-abbild");
+    await expect(knopf).toHaveCSS("transform", "none");
   });
 
   for (const [was, vorher] of [

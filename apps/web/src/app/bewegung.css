@@ -80,10 +80,10 @@
 :is(.knopf.haupt:not(.wartet), .knopf.gefahr:not(.klein, .rand), .rueckfrage-blatt .knopf:not(.leise)) {
   --knopf-schatten: inset 0 2px 5px rgba(0, 0, 0, .28);
 }
-/* Klein, auch ohne .klein: Knöpfe in Tabellenzeilen und schmalen Leisten. */
-:is(td, .sammel-leiste, .filter-knoepfe) .knopf { --knopf-tiefe: 1px; }
+/* Klein, auch ohne .klein: Knöpfe in Tabellenzeilen und schmalen Leisten. Ein Blatt darin zählt für sich. */
+:is(td, .sammel-leiste, .filter-knoepfe) .knopf:not(dialog *) { --knopf-tiefe: 1px; }
 /* Als Text gestaltet: keine Fläche, also auch kein Schatten. */
-:is(.leerzustand, .onboarding-leiste) .knopf { --knopf-tiefe: 1px; --knopf-schatten: inset 0 0 0 transparent; }
+:is(.leerzustand, .onboarding-leiste) .knopf:not(dialog *) { --knopf-tiefe: 1px; --knopf-schatten: inset 0 0 0 transparent; }
 
 /* Die Maus ist darüber: wandern, neigen und ein leichter Schatten. Nur große
    Knöpfe mit Fläche; rote, kleine (auch ohne .klein) und Text-Knöpfe nicht. */
@@ -91,7 +91,7 @@
   :where(
     .knopf:not(.klein, .gefahr, .gefahr-leise, .gefahr-sanft, .gefahr-text), .rueckfrage-blatt .knopf:not(.gefahr),
     .geld-knopf:not(.voll), .kiosk-knopf, .kiosk-mehr button, .blatt-aktion
-  ):where(:not(:is(td, .sammel-leiste, .filter-knoepfe, .leerzustand, .onboarding-leiste) .knopf)) {
+  ):where(:not(:is(td, .sammel-leiste, .filter-knoepfe, .leerzustand, .onboarding-leiste) .knopf:not(dialog *))) {
     &[data-zeiger="maus"]:hover:not(:disabled, [aria-disabled="true"]) {
       transform: perspective(500px) translate(calc(var(--maus-x) * 3px), calc(var(--maus-y) * 2px))
         rotateX(calc(var(--maus-y) * -6deg)) rotateY(calc(var(--maus-x) * 6deg * min(1, 150 / var(--knopf-breite))));
