@@ -15,6 +15,7 @@ import { ZurueckKnopf } from "@/components/ZurueckKnopf";
 import { ArtMarken } from "@/components/ArtMarke";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { Geldweg } from "@/components/Geldweg";
+import { HinweisFeld } from "@/components/HinweisFeld";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { KapselFeld } from "./KapselFeld";
 import { Rueckfrage } from "./Rueckfrage";
@@ -454,7 +455,7 @@ function GrundBlatt({
         <div className="formraster">
           <label>
             <span>Grund (freiwillig)</span>
-            <input type="text" value={grund} onChange={(e) => setGrund(e.target.value)} placeholder={abgelehnt ? "z. B. Datei abgewiesen" : "z. B. falscher Tag"} />
+            <input type="text" value={grund} onChange={(e) => setGrund(e.target.value)} placeholder=" " />
           </label>
         </div>
       </div>
@@ -528,14 +529,12 @@ function RueckgabeBlatt({
             <span>Zurück am</span>
             <KapselFeld type="date" value={datum} max={heute} onChange={(e) => setDatum(e.target.value)} />
           </label>
-          <label className="halb">
-            <span>Bankgebühr in Euro</span>
-            <input inputMode="decimal" value={gebuehr} placeholder="0,00" onChange={(e) => setGebuehr(e.target.value)} />
-          </label>
-          <label>
-            <span>Grund der Rückgabe</span>
-            <input type="text" value={grund} placeholder="z. B. MD06 Rückgabe auf Verlangen des Zahlers" onChange={(e) => setGrund(e.target.value)} />
-          </label>
+          <HinweisFeld className="halb" name="Bankgebühr in Euro" hinweis="Leer: keine Gebühr.">
+            {(angaben) => <input {...angaben} inputMode="decimal" value={gebuehr} onChange={(e) => setGebuehr(e.target.value)} />}
+          </HinweisFeld>
+          <HinweisFeld name="Grund der Rückgabe" hinweis="z. B. MD06 Rückgabe auf Verlangen des Zahlers">
+            {(angaben) => <input {...angaben} type="text" value={grund} onChange={(e) => setGrund(e.target.value)} />}
+          </HinweisFeld>
           {folge === "bezahlt" && (
             <label>
               <span>Wie bezahlt</span>

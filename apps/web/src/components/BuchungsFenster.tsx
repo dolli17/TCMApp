@@ -629,7 +629,7 @@ function SperrenAnsicht(props: Props & { start: { platzIds: string[]; von: numbe
         </div>
         <KategorieWahl arten={props.blockungsarten} wert={art} onWert={neu(setArt)} />
         <BlattFeld name="Grund (freiwillig)">
-          <input type="text" value={grund} placeholder="z. B. nach Regen" onChange={(e) => setGrund(e.target.value)} />
+          <input type="text" value={grund} placeholder=" " onChange={(e) => setGrund(e.target.value)} />
         </BlattFeld>
         {kollisionen !== null && <Verdraengt anzahl={kollisionen} />}
         <div className="blatt-fuss">
@@ -1021,7 +1021,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
                 <input
                   type="text"
                   value={grund}
-                  placeholder={istSerientermin ? "z. B. Ferien" : "Steht in der Nachricht an die Betroffenen"}
+                  placeholder=" "
                   onChange={(e) => setGrund(e.target.value)}
                 />
               </BlattFeld>
@@ -1191,7 +1191,7 @@ function SperreBearbeiten(props: Props & { sperre: Belegung; onZu: () => void })
         </div>
         <KategorieWahl arten={arten} wert={art} onWert={neu(setArt)} />
         <BlattFeld name="Grund (freiwillig)">
-          <input type="text" value={grund} placeholder="z. B. nach Regen" onChange={(e) => setGrund(e.target.value)} />
+          <input type="text" value={grund} placeholder=" " onChange={(e) => setGrund(e.target.value)} />
         </BlattFeld>
 
         {kollisionen !== null && <Verdraengt anzahl={kollisionen} />}
@@ -1411,7 +1411,7 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
           <input
             type="text"
             value={grund}
-            placeholder="z. B. Platz 3 steht unter Wasser"
+            placeholder=" "
             onChange={(e) => setGrund(e.target.value)}
           />
         </BlattFeld>

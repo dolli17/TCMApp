@@ -189,7 +189,7 @@ export function BeitragsartenKarte({
               )}
               <label className="breit">
                 <span>Hinweis <small className="freiwillig">(freiwillig)</small></span>
-                <input type="text" name="hinweis" placeholder="z. B. Ehrenmitglied seit 2020" />
+                <input type="text" name="hinweis" placeholder=" " />
               </label>
               {laufend && (
                 <label className="breit schalter-zeile">

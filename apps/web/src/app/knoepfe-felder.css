@@ -234,22 +234,23 @@ a[class]:hover, .textknopf:hover, .kopf-verweis:hover, .leerzustand .knopf:hover
   .verwaltung.mitglied-detail .karte.einstellungen .formraster > label {
     grid-column: span 3; display: flex !important; flex-direction: column; justify-content: center; align-items: stretch; gap: 2px; text-align: left !important;
     min-height: 56px !important; margin: 0 !important; padding: 8px 14px !important;
-    border: 1px solid var(--line-2) !important; border-radius: 14px !important; background: var(--surf) !important;
-    transition: border-color .15s ease, box-shadow .15s ease;
+    border: 1px solid var(--rahmen) !important; border-radius: 14px !important; background: var(--surf) !important;
+    transition: var(--feld-uebergang); --feld-gross: var(--feld-verhaeltnis); --feld-hub: var(--feld-mitte);
   }
   .verwaltung.mitglied-detail .karte.einstellungen .formraster > label::before { content: none !important; }
-  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:hover { border-color: var(--rahmen) !important; }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:hover { border-color: var(--ink-2) !important; }
   .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:focus-within {
     border-color: var(--blue) !important; box-shadow: 0 0 0 3px var(--blue-soft);
   }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([aria-invalid="true"]) { border-color: var(--red) !important; }
   .verwaltung.mitglied-detail .karte.einstellungen .formraster > label > span:first-child {
-    width: auto !important; margin: 0 !important; text-align: left !important; align-self: flex-start; font-size: 12px !important; font-weight: 500; color: var(--muted) !important;
+    width: auto !important; margin: 0 !important; text-align: left !important; align-self: flex-start; font-size: 12px !important; font-weight: 500; color: var(--feld-name, var(--muted)) !important;
   }
   .verwaltung.mitglied-detail .karte.einstellungen .formraster > label :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select) {
-    width: 100% !important; height: 24px !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important;
+    width: 100% !important; height: auto !important; min-height: 24px !important; padding: 0 !important; margin: 0 !important;
     border: 0 !important; border-radius: 0 !important; background-color: transparent !important; box-shadow: none !important;
     outline: none !important; text-align: left !important; text-align-last: left !important;
-    font-size: 15px !important; color: var(--ink) !important; justify-self: stretch !important;
+    font-size: var(--feld-schrift) !important; color: var(--ink) !important; justify-self: stretch !important;
   }
   .verwaltung.mitglied-detail .karte.einstellungen .formraster > label > select { padding-right: 24px !important; background-position: right 0 center !important; }
   .verwaltung.mitglied-detail .karte.einstellungen .formraster > label > .beschreibung { margin: 2px 0 0 !important; text-align: left !important; align-self: flex-start; font-size: 12px; line-height: 1.35; color: var(--muted); }
@@ -302,6 +303,18 @@ body :is(.notiz-feld, .suchfeld, .verwaltung-suche, .blatt-feld, .antrag-feld, .
   .profil-inhalt .karte.einstellungen .formraster > label:not(.schalter-zeile):focus-within {
     border-color: var(--blue) !important; box-shadow: 0 0 0 3px var(--blue-soft) !important;
   }
+  .profil-inhalt .karte.einstellungen .formraster > label:not(.schalter-zeile):has([aria-invalid="true"]) { border-color: var(--red) !important; }
+}
+/* Der rote Rand bleibt auch beim Tippen, bis die Eingabe stimmt. */
+body .blatt-feld.fehler:focus-within { border-color: var(--red) !important; }
+
+/* --- Platzhalter: blendet beim Antippen aus -------------------------------- */
+/* Suchfelder und Zeilen mit Etikett links. In den Kästen steht statt eines
+   Platzhalters der Feldname (kasten-felder.css). Der Kiosk bleibt, wie er ist. */
+:is(input, textarea):not(:where(.kiosk) *)::placeholder { transition: opacity .12s linear; }
+:is(input, textarea):not(:where(.kiosk) *):focus::placeholder { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  :is(input, textarea):not(:where(.kiosk) *)::placeholder { transition: opacity .12s linear !important; }
 }
 
 /* --- Datum und Uhrzeit als zwei Kapseln (KapselFeld, datetime-local) ------- */

@@ -6,19 +6,20 @@ import { RUECKMELDUNG_GRENZEN, type Rueckmeldungsart } from "@tcm/core";
 import { rueckmeldungAnlegen } from "@/app/konto/ideen/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import { GruppenZeile, IconKachel } from "@/components/Gruppe";
+import { HinweisFeld } from "@/components/HinweisFeld";
 import { KontoSymbol } from "@/components/KontoSymbole";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { meldungZeigen, Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
 
-// Die Platzhalter lauten in iOS und Android gleich (IdeenLogik dort).
-const TEXT: Record<Rueckmeldungsart, { titel: string; senden: string; titelPlatzhalter: string; platzhalter: string }> = {
+// Die Hinweise lauten wie in iOS und Android (IdeenLogik dort).
+const TEXT: Record<Rueckmeldungsart, { titel: string; senden: string; titelHinweis: string; hinweis: string }> = {
   idee: {
     titel: "Idee vorschlagen", senden: "Idee senden",
-    titelPlatzhalter: "Kurz, worum es geht", platzhalter: "Was wünschst du dir, und wobei würde es dir helfen?",
+    titelHinweis: "Kurz, worum es geht", hinweis: "Was wünschst du dir, und wobei würde es dir helfen?",
   },
   fehler: {
     titel: "Fehler melden", senden: "Fehler senden",
-    titelPlatzhalter: "Kurz, was nicht geht", platzhalter: "Was hast du gemacht, und was ist passiert?",
+    titelHinweis: "Kurz, was nicht geht", hinweis: "Was hast du gemacht, und was ist passiert?",
   },
 };
 
@@ -95,21 +96,21 @@ export function RueckmeldungBlatt({
             </div>
             {meldung && <Rueckmeldung meldung={meldung} />}
             <div className="formraster">
-              <label className="breit">
-                <span>Titel</span>
-                <input
-                  name="titel"
-                  required
-                  minLength={RUECKMELDUNG_GRENZEN.titelMin}
-                  maxLength={RUECKMELDUNG_GRENZEN.titelMax}
-                  placeholder={text.titelPlatzhalter}
-                  autoComplete="off"
-                />
-              </label>
-              <label className="breit">
-                <span>Beschreibung <small className="freiwillig">(freiwillig)</small></span>
-                <textarea name="beschreibung" rows={5} maxLength={RUECKMELDUNG_GRENZEN.beschreibungMax} placeholder={text.platzhalter} />
-              </label>
+              <HinweisFeld className="breit" name="Titel" hinweis={text.titelHinweis}>
+                {(angaben) => (
+                  <input
+                    {...angaben}
+                    name="titel"
+                    required
+                    minLength={RUECKMELDUNG_GRENZEN.titelMin}
+                    maxLength={RUECKMELDUNG_GRENZEN.titelMax}
+                    autoComplete="off"
+                  />
+                )}
+              </HinweisFeld>
+              <HinweisFeld className="breit" name={<>Beschreibung <small className="freiwillig">(freiwillig)</small></>} hinweis={text.hinweis}>
+                {(angaben) => <textarea {...angaben} name="beschreibung" rows={5} maxLength={RUECKMELDUNG_GRENZEN.beschreibungMax} />}
+              </HinweisFeld>
             </div>
             <p className="gruppen-fuss rueckmeldung-hinweis">
               Ideen sehen alle Mitglieder, ohne deinen Namen. Fehler sieht nur der Vorstand.

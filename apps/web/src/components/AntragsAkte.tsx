@@ -9,6 +9,7 @@ import {
 } from "@tcm/core";
 import { antragAlsSpam, antragspersonAblehnen, antragspersonAnnehmen } from "@/app/admin/mitglieder/antraege/aktionen";
 import type { Beitragsart } from "@/lib/beitragsarten";
+import { HinweisFeld } from "@/components/HinweisFeld";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { KapselFeld } from "@/components/KapselFeld";
 import { Leerzustand } from "@/components/Leerzustand";
@@ -347,10 +348,9 @@ function Entscheidung({ person: p, beitragsarten, laeuftAussen }: {
               </select>
             </label>
           )}
-          <label className="antrag-feld">
-            <span>Mitgliedsnummer</span>
-            <input name="nummer" placeholder="automatisch" />
-          </label>
+          <HinweisFeld className="antrag-feld" name="Mitgliedsnummer" hinweis="Leer: automatisch vergeben.">
+            {(angaben) => <input {...angaben} name="nummer" />}
+          </HinweisFeld>
           <label className="antrag-feld">
             <span>Mitglied ab</span>
             <KapselFeld type="date" name="beginn" defaultValue={berlinDay(new Date())} />
@@ -382,7 +382,7 @@ function Entscheidung({ person: p, beitragsarten, laeuftAussen }: {
           <h2>{name} ablehnen</h2>
           <label className="antrag-feld">
             <span>Grund (nur für die Akte)</span>
-            <input value={grund} onChange={(e) => setGrund(e.target.value)} />
+            <input placeholder=" " value={grund} onChange={(e) => setGrund(e.target.value)} />
           </label>
           <p className="beschreibung klein">Es geht keine automatische Absage raus – die schreibt der Vorstand persönlich.</p>
           <div className="antrag-knoepfe">

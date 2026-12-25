@@ -75,7 +75,7 @@ export function ForderungAnlegen({ personen, vorwahl }: { personen: PersonWahl[]
         <label>
           {/* „Person“: Forderungen gehen an jede Person, auch ohne Mitgliedschaft (Teil 21, W6). */}
           <span>Person</span>
-          <input list="forderung-personen" value={name} onChange={(e) => setName(e.target.value)} />
+          <input placeholder=" " list="forderung-personen" value={name} onChange={(e) => setName(e.target.value)} />
           <datalist id="forderung-personen">
             {personen.map((p) => (
               <option key={p.id} value={p.name} />
@@ -92,11 +92,11 @@ export function ForderungAnlegen({ personen, vorwahl }: { personen: PersonWahl[]
         </label>
         <label>
           <span>Betrag in Euro</span>
-          <input inputMode="decimal" value={betrag} placeholder="25,00" onChange={(e) => setBetrag(e.target.value)} />
+          <input inputMode="decimal" value={betrag} placeholder=" " onChange={(e) => setBetrag(e.target.value)} />
         </label>
         <label>
           <span>Beschreibung</span>
-          <input value={bezeichnung} placeholder="z. B. Ersatzschlüssel Clubhaus" onChange={(e) => setBezeichnung(e.target.value)} />
+          <input value={bezeichnung} placeholder=" " onChange={(e) => setBezeichnung(e.target.value)} />
         </label>
       </div>
 

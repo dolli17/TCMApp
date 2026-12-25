@@ -96,12 +96,12 @@ export function DienstMitglied({ zeile, vorname, eintraege, jahr }: {
             </label>
             <label className="dienst-feld">
               <span>Stunden</span>
-              <input type="number" min={1} max={24} step={1} inputMode="numeric" value={stunden} onChange={(e) => setStunden(e.target.value)} />
+              <input placeholder=" " type="number" min={1} max={24} step={1} inputMode="numeric" value={stunden} onChange={(e) => setStunden(e.target.value)} />
             </label>
           </div>
           <label className="dienst-feld">
-            <span>Was</span>
-            <input aria-label="Was wurde gemacht" value={was} placeholder="z. B. Laub rechen" onChange={(e) => setWas(e.target.value)} />
+            <span>Was wurde gemacht</span>
+            <input value={was} placeholder=" " onChange={(e) => setWas(e.target.value)} />
           </label>
           <button className="knopf haupt breit" disabled={laeuft || amTag === "" || Number(stunden) <= 0}>
             <KnopfInhalt laedt={laeuft} ladetext="Wird eingetragen…" erfolg={meldung?.ok} erfolgtext="Eingetragen">Eintragen</KnopfInhalt>

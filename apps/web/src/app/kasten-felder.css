@@ -2,10 +2,64 @@
    Neues Design für Formulare (Vorlage: Stammdaten am Mitglied, Meine Daten)
 
    Jedes Feld ist ein eigener Kasten: die Beschriftung klein oben im Kasten,
-   der Wert darunter, beim Tippen ein blauer Ring um den Kasten. Gilt in
-   allen Blättern (.kasten-felder) und auf Formularseiten, die diese Klasse
-   tragen. Ersetzt dort die Gruppe mit Zeilen aus dem iOS-Stil.
+   der Wert darunter, beim Tippen ein blauer Ring um den Kasten. Im leeren
+   Feld steht die Beschriftung groß in der Mitte und gleitet beim Antippen
+   nach oben. Gilt in allen Blättern (.kasten-felder) und auf Formularseiten,
+   die diese Klasse tragen. Ersetzt dort die Gruppe mit Zeilen aus dem iOS-Stil.
    =========================================================================== */
+
+/* --- Der Feldname: groß im leeren Feld, klein oben beim Tippen ------------- */
+/* Das Layout ist immer das mit kleinem Namen. Im leeren Feld verschiebt und
+   vergrößert `transform` nur die Darstellung, deshalb bleibt der Kasten gleich
+   hoch und nichts daneben bewegt sich.
+
+   Ein Textfeld macht mit, wenn es `placeholder=" "` trägt: Daran erkennt
+   :placeholder-shown ohne JavaScript, dass es leer ist, auch vor der
+   Hydrierung. Ohne das Kennzeichen (Auswahl, Datum, Uhrzeit) bleibt der Name
+   klein oben. Der Kasten nennt seine Maße: --feld-gross (Schrift der Eingabe
+   durch Schrift des Namens) und --feld-hub (halber Weg von der Mitte des Namens
+   zur Mitte des Kastens; em ist die Schrift des Namens, damit der Weg mit
+   vergrößertem Text mitwächst). Wo sie fehlen, bleibt der Name stehen. */
+:root {
+  --feld-schrift: 15px; --feld-verhaeltnis: 1.25;
+  --feld-mitte: calc((2px + max(24px, 1.74em)) / 2);
+  --feld-uebergang: border-color .16s ease, box-shadow .2s var(--ease-weich);
+}
+/* Unter 16 px vergrößert Safari auf dem iPhone beim Antippen die ganze Seite. */
+@media (any-pointer: coarse) { :root { --feld-schrift: 16px; --feld-verhaeltnis: 1.3333; } }
+/* 0 = groß in der Mitte, 1 = klein oben; nur für „Bewegung reduzieren“ */
+@property --feld-blende { syntax: "<number>"; inherits: false; initial-value: 1; }
+
+label:focus-within { --feld-name: var(--blue-ink); }
+label:has(> :is(input, textarea)[placeholder=" "]) > span:first-child {
+  max-width: calc(100% / var(--feld-gross, 1)); overflow-wrap: anywhere;
+  transform-origin: 0 50%; transition: color .16s ease;
+}
+/* Nur wer antippt oder leer verlässt, sieht die Bewegung. Ein gefülltes Feld
+   ohne Fokus hat keinen Übergang: Vorbelegte Werte, Autofill und nachgeladene
+   Angaben zeigen den kleinen Namen sofort. */
+label:has(> :is(input, textarea)[placeholder=" "]:is(:focus, :placeholder-shown)) > span:first-child {
+  transition: transform .2s var(--ease-weich), color .16s ease;
+}
+label:has(> :is(input, textarea)[placeholder=" "]:placeholder-shown:not(:is(:focus, :autofill, :-webkit-autofill))) > span:first-child {
+  transform: translateY(var(--feld-hub, 0px)) scale(var(--feld-gross, 1)); pointer-events: none;
+}
+/* Bewegung reduzieren: kein Gleiten, der Name blendet in 120 ms über. Ort,
+   Größe und Deckkraft hängen an derselben Zahl; gewechselt wird, wenn er
+   gerade unsichtbar ist. !important gegen die Regel für alles in globals.css. */
+@media (prefers-reduced-motion: reduce) {
+  label:has(> :is(input, textarea)[placeholder=" "]) > span:first-child {
+    --feld-klein: clamp(0, (var(--feld-blende) - .5) * 1000, 1);
+    opacity: max(1 - 2 * var(--feld-blende), 2 * var(--feld-blende) - 1);
+    transform: translateY(calc(var(--feld-hub, 0px) * (1 - var(--feld-klein)))) scale(calc(1 + (var(--feld-gross, 1) - 1) * (1 - var(--feld-klein))));
+  }
+  label:has(> :is(input, textarea)[placeholder=" "]:is(:focus, :placeholder-shown)) > span:first-child {
+    transition: --feld-blende .12s linear, color 0s .06s !important;
+  }
+  label:has(> :is(input, textarea)[placeholder=" "]:placeholder-shown:not(:is(:focus, :autofill, :-webkit-autofill))) > span:first-child {
+    --feld-blende: 0;
+  }
+}
 
 /* Die Trennlinien von .gruppe und .liste-gruppe setzen ihre Zeilen auf
    position: relative. Modale Blätter bleiben auch dort am Bildschirm verankert. */
@@ -44,7 +98,8 @@ body .kasten-felder .formraster > .feld > label {
   display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 2px;
   min-height: 58px; margin: 0; padding: 8px 14px;
   border: 1px solid var(--rahmen); border-radius: 14px; background: var(--surf);
-  text-align: left; transition: border-color .15s ease, box-shadow .15s ease;
+  text-align: left; transition: var(--feld-uebergang);
+  --feld-gross: var(--feld-verhaeltnis); --feld-hub: var(--feld-mitte);
 }
 body .kasten-felder .formraster > label:not(.schalter, .schalter-zeile):hover,
 body .kasten-felder .formraster > .feld > label:hover { border-color: var(--ink-2); }
@@ -55,14 +110,14 @@ body .kasten-felder .formraster > .feld > label:focus-within {
 body .kasten-felder .formraster.formraster > label:not(.schalter, .schalter-zeile) > span:first-child,
 body .kasten-felder .formraster.formraster > .feld > label > span:first-child {
   min-width: 0; width: auto; margin: 0; text-align: left; align-self: flex-start;
-  font-family: var(--font-text); font-size: 12px; font-weight: 500; color: var(--muted); hyphens: manual;
+  font-family: var(--font-text); font-size: 12px; font-weight: 500; color: var(--feld-name, var(--muted)); hyphens: manual;
 }
 body .kasten-felder .formraster.formraster > label > :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea),
 body .kasten-felder .formraster.formraster > .feld > label > :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea) {
   width: 100%; height: auto; min-height: 24px; margin: 0; padding: 0;
   border: 0; border-radius: 0; background-color: transparent; box-shadow: none; outline: none;
   justify-self: stretch; text-align: left; text-align-last: left;
-  font-family: var(--font-text); font-size: 15px; color: var(--ink);
+  font-family: var(--font-text); font-size: var(--feld-schrift); color: var(--ink);
 }
 body .kasten-felder .formraster.formraster > label > :is(input:not([type="checkbox"], [type="radio"]), select, textarea):focus,
 body .kasten-felder .formraster.formraster > .plz-ort label > :is(input, select):focus,
@@ -86,9 +141,11 @@ body .kasten-felder .formraster > .feld > :is(.feldhinweis, .feldfehler, small) 
 /* „(freiwillig)“ hinter der Beschriftung: Kästen nebeneinander bleiben gleich hoch. */
 body .kasten-felder .formraster .freiwillig { display: inline; font-size: inherit; font-weight: inherit; }
 body .kasten-felder .formraster > .feld > :is(.feldhinweis, .feldfehler) { padding: 0 4px; }
+body .kasten-felder .formraster.formraster > label > .fehlertext, body .kasten-felder .formraster.formraster > label > .feldfehler,
 body .kasten-felder .formraster > .feld > .feldfehler { color: var(--red-ink); }
-body .kasten-felder .formraster > label:has([aria-invalid="true"]),
-body .kasten-felder .formraster > .feld > label:has([aria-invalid="true"]) { border-color: var(--red); }
+/* Der rote Rand bleibt auch beim Tippen, bis die Eingabe stimmt. */
+body .kasten-felder .formraster.formraster > label:has([aria-invalid="true"]),
+body .kasten-felder .formraster.formraster > .feld > label:has([aria-invalid="true"]) { border-color: var(--red); }
 /* Datum und Uhrzeit (Kapsel) und Feldpaare stehen links im Kasten */
 body .kasten-felder .formraster > label > .kapsel-feld,
 body .kasten-felder .formraster > .feld > label > .kapsel-feld { justify-self: start; align-self: flex-start; margin: 2px 0 0; }
@@ -96,12 +153,13 @@ body .kasten-felder .formraster > .feld > label > .kapsel-feld { justify-self: s
 body .kasten-felder .formraster > .plz-ort { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
 body .kasten-felder .formraster > .plz-ort > label {
   display: flex; flex-direction: column; gap: 2px; min-height: 58px; padding: 8px 14px;
-  border: 1px solid var(--rahmen); border-radius: 14px; background: var(--surf);
+  border: 1px solid var(--rahmen); border-radius: 14px; background: var(--surf); transition: var(--feld-uebergang);
+  --feld-gross: var(--feld-verhaeltnis); --feld-hub: var(--feld-mitte);
 }
 body .kasten-felder .formraster > .plz-ort > label:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
-body .kasten-felder .formraster > .plz-ort > label > span:first-child { font-size: 12px; color: var(--muted); }
+body .kasten-felder .formraster > .plz-ort > label > span:first-child { font-size: 12px; color: var(--feld-name, var(--muted)); }
 body .kasten-felder .formraster > .plz-ort > label > :is(input, select) {
-  width: 100%; min-height: 24px; padding: 0; border: 0; background: transparent; box-shadow: none; outline: none; font-size: 15px; color: var(--ink);
+  width: 100%; min-height: 24px; padding: 0; border: 0; background: transparent; box-shadow: none; outline: none; font-size: var(--feld-schrift); color: var(--ink);
 }
 
 /* Ja/Nein: Kasten mit Text links, Schalter rechts */
@@ -144,7 +202,7 @@ dialog.fenster.blatt-neu.kasten-felder .knopf.haupt:not(.klein) { width: 100%; h
 /* Datum/Uhrzeit im Kasten: der Wert schlicht, ohne Kapsel */
 body .kasten-felder .formraster label > .kapsel-feld {
   display: flex; width: 100%; height: auto; min-height: 24px; margin: 0; padding: 0;
-  border: 0; border-radius: 0; background: none; color: var(--ink); font-size: 15px; justify-content: flex-start;
+  border: 0; border-radius: 0; background: none; color: var(--ink); font-size: var(--feld-schrift); justify-content: flex-start;
 }
 body .kasten-felder .formraster label > .kapsel-feld[data-leer] { color: var(--muted); }
 body .kasten-felder .formraster label > .kapsel-feld:has(> input:focus-visible) { outline: none; }
@@ -281,16 +339,20 @@ body .protokoll-filter .filter-knoepfe .knopf { height: 38px; border-radius: 999
 .auth-karte .anmelde-gruppe > * { padding: 0; }
 .auth-karte .anmelde-gruppe > * + *::before { content: none; }
 .auth-karte .anmelde-zeile {
-  min-height: 60px; padding: 0 6px 0 16px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--surf);
-  transition: border-color .15s ease, box-shadow .15s ease;
+  min-height: 60px; padding: 0 6px 0 16px; border: 1px solid var(--rahmen); border-radius: 16px; background: var(--surf);
+  transition: var(--feld-uebergang);
 }
-.auth-karte .anmelde-zeile:hover { border-color: var(--rahmen); }
+.auth-karte .anmelde-zeile:hover { border-color: var(--ink-2); }
 .auth-karte .anmelde-zeile:focus-within,
 .auth-karte .anmelde-gruppe > .anmelde-zeile:first-child:focus-within {
   border-color: var(--blue); border-radius: 16px; box-shadow: 0 0 0 3px var(--blue-soft);
 }
-.auth-karte .anmelde-zeile > label { display: flex; flex-direction: column; gap: 2px; padding: 9px 0; }
-.auth-karte .anmelde-etikett { font-size: 12px; font-weight: 500; color: var(--muted); }
+/* Unter dem Namen liegen hier 8 px (Zeilenabstand und Außenabstand des Etiketts), die Eingabe ist immer 16 px groß. */
+.auth-karte .anmelde-zeile > label {
+  display: flex; flex-direction: column; gap: 2px; padding: 9px 0;
+  --feld-gross: 1.3333; --feld-hub: calc((8px + max(24px, 1.74em)) / 2);
+}
+.auth-karte .anmelde-etikett { align-self: flex-start; font-size: 12px; font-weight: 500; color: var(--feld-name, var(--muted)); }
 body .auth-karte .anmelde-zeile input { min-height: 24px; padding: 0; font-size: 16px; }
 .auth-karte .passwort-auge { margin-right: 0; }
 .auth-karte .anmelde-hinweis { padding: 2px 4px; font-size: 14px; }
@@ -333,7 +395,7 @@ dialog.fenster.blatt-neu .blatt-kopf-neben + .blatt-zu { margin-left: 0; }
 body .kasten-felder .formraster label > .kapsel-paar { display: flex; gap: var(--space-s) var(--space-m); width: 100%; margin: 0; flex: 0 0 auto; }
 body .kasten-felder .formraster label > .kapsel-paar > .kapsel-feld {
   display: flex; width: auto; height: auto; min-height: var(--size-zeile); margin: 0; padding: 0;
-  border: 0; border-radius: 0; background: none; color: var(--ink); font-size: 15px; justify-content: flex-start;
+  border: 0; border-radius: 0; background: none; color: var(--ink); font-size: var(--feld-schrift); justify-content: flex-start;
 }
 body .kasten-felder .formraster label > .kapsel-paar > .kapsel-feld[data-leer] { color: var(--muted); }
 body .kasten-felder .formraster label > .kapsel-paar > .kapsel-feld:has(> input:focus-visible) { outline: none; text-decoration: underline; text-underline-offset: 3px; }
@@ -353,8 +415,26 @@ dialog.fenster.blatt-neu .rueckmeldung-hinweis { margin: 12px 2px 0; }
 
 /* Anteil im Eintrittsjahr (StaffelEditor): Monat, Monat, Anteil und ✕ in einer Zeile */
 body .kasten-felder .formraster.formraster.staffel-zeile {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 96px 44px; gap: 8px; align-items: center; margin: 10px 0 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 112px 44px; gap: 8px; align-items: center; margin: 10px 0 0;
 }
 body .kasten-felder .formraster.staffel-zeile > * { grid-column: auto; }
 .staffel-zeile .zeilen-stift { width: 44px; height: 44px; }
 .staffel-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 20px; }
+
+/* Ein einzelner Kasten außerhalb eines Formulars (Grund an einer Forderung) */
+body .feld-kasten {
+  box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 2px;
+  min-width: 0; min-height: 58px; margin: 0; padding: 8px 14px; cursor: auto;
+  border: 1px solid var(--rahmen); border-radius: 14px; background: var(--surf); transition: var(--feld-uebergang);
+  --feld-gross: var(--feld-verhaeltnis); --feld-hub: var(--feld-mitte);
+}
+body .feld-kasten:hover { border-color: var(--ink-2); }
+body .feld-kasten:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
+body .feld-kasten > span:first-child {
+  align-self: flex-start; margin: 0; font-family: var(--font-text); font-size: 12px; font-weight: 500; color: var(--feld-name, var(--muted));
+}
+body .feld-kasten > input, body .feld-kasten > input:focus {
+  flex: none; width: 100%; height: auto; min-height: 24px; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: none; box-shadow: none !important; outline: none;
+  font-family: var(--font-text); font-size: var(--feld-schrift); color: var(--ink);
+}

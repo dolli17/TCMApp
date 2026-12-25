@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { Database } from "@tcm/core";
 import { merkmalLoeschen, merkmalSpeichern } from "@/app/admin/einstellungen/mitgliederfelder/aktionen";
+import { HinweisFeld } from "@/components/HinweisFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
@@ -78,24 +79,25 @@ export function MerkmalsFormular({
       )}
 
       <div className="formraster">
-        <label className="halb">
-          <span>Schlüssel</span>
-          <input
-            name="code"
-            defaultValue={vorhanden?.code}
-            readOnly={Boolean(vorhanden)}
-            placeholder="z. B. fotoeinwilligung"
-            pattern="[a-z0-9_]+"
-            required
-          />
-          <span className="beschreibung">
-            Kleinbuchstaben, Ziffern und Unterstriche. Bleibt unveränderlich.
-          </span>
-        </label>
+        <HinweisFeld
+          className="halb" name="Schlüssel"
+          hinweis="Kleinbuchstaben, Ziffern und Unterstriche. Bleibt unveränderlich."
+        >
+          {(angaben) => (
+            <input
+              {...angaben}
+              name="code"
+              defaultValue={vorhanden?.code}
+              readOnly={Boolean(vorhanden)}
+              pattern="[a-z0-9_]+"
+              required
+            />
+          )}
+        </HinweisFeld>
 
         <label className="halb">
           <span>Name</span>
-          <input name="name" defaultValue={vorhanden?.name} required />
+          <input placeholder=" " name="name" defaultValue={vorhanden?.name} required />
         </label>
 
         <label className="halb">
@@ -123,37 +125,23 @@ export function MerkmalsFormular({
 
         <label className="halb">
           <span>Reihenfolge</span>
-          <input type="number" name="reihenfolge" defaultValue={vorhanden?.reihenfolge ?? 0} />
+          <input placeholder=" " type="number" name="reihenfolge" defaultValue={vorhanden?.reihenfolge ?? 0} />
         </label>
 
-        <label className="breit">
-          <span>Wofür wird das gebraucht?</span>
-          <input
-            name="beschreibung"
-            defaultValue={vorhanden?.beschreibung}
-            required
-            placeholder="Ein Satz zum Zweck – Pflichtangabe"
-          />
-          <span className="beschreibung">
-            Bitte keine Angaben zu Gesundheit, Herkunft, Religion oder politischer Haltung
-            erfassen. Solche Daten dürfen nur unter engen Voraussetzungen verarbeitet werden.
-          </span>
-        </label>
+        <HinweisFeld
+          className="breit" name="Wofür wird das gebraucht?"
+          hinweis="Pflichtangabe, ein Satz zum Zweck. Bitte keine Angaben zu Gesundheit, Herkunft, Religion oder politischer Haltung erfassen. Solche Daten dürfen nur unter engen Voraussetzungen verarbeitet werden."
+        >
+          {(angaben) => <input {...angaben} name="beschreibung" defaultValue={vorhanden?.beschreibung} required />}
+        </HinweisFeld>
 
         {art === "liste" && (
-          <label className="breit">
-            <span>Mögliche Werte</span>
-            <textarea
-              name="optionen"
-              rows={5}
-              defaultValue={optionenText}
-              placeholder={"silberne_nadel = Silberne Ehrennadel\ngoldene_nadel = Goldene Ehrennadel"}
-            />
-            <span className="beschreibung">
-              Eine Zeile je Wert. Optional mit Anzeigetext nach dem Gleichheitszeichen. Werte, die
-              bereits jemandem zugeordnet sind, werden beim Entfernen stillgelegt statt gelöscht.
-            </span>
-          </label>
+          <HinweisFeld
+            className="breit" name="Mögliche Werte"
+            hinweis="Eine Zeile je Wert, auf Wunsch mit Anzeigetext nach dem Gleichheitszeichen: silberne_nadel = Silberne Ehrennadel. Werte, die bereits jemandem zugeordnet sind, werden beim Entfernen stillgelegt statt gelöscht."
+          >
+            {(angaben) => <textarea {...angaben} name="optionen" rows={5} defaultValue={optionenText} />}
+          </HinweisFeld>
         )}
       </div>
 
