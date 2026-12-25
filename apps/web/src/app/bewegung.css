@@ -1,24 +1,27 @@
 /* ==========================================================================
-   Bewegung und Rückmeldung (Pakete 1 und 2): Knöpfe tauchen ein, laden mit
-   Kreisel und zeigen ein Häkchen; Toasts gleiten rein und raus; Ladebalken,
-   Einblenden der Seite und gleitende Reiter (components/Bewegung.tsx).
-   Kurz (80–420 ms), am Ende weich. „Bewegung reduzieren“ lässt nur das
-   Überblenden übrig. Wird ganz zuletzt geladen.
+   Bewegung und Rückmeldung (Pakete 1 und 2): Knöpfe tauchen ein und neigen
+   sich zur Maus, laden mit Kreisel und zeigen ein Häkchen; Toasts gleiten
+   rein und raus; Ladebalken, Einblenden der Seite und gleitende Reiter
+   (components/Bewegung.tsx). Kurz (80–480 ms), am Ende weich. „Bewegung
+   reduzieren“ lässt nur das Überblenden übrig. Wird ganz zuletzt geladen.
    ========================================================================== */
 
 :root {
   --ease-weich: cubic-bezier(.2, .8, .2, 1);
   --ease-feder: cubic-bezier(.32, 1.68, .1, .9); /* rund 9 % Überschwingen, für 420 ms */
+  --ease-nachlauf: cubic-bezier(.16, 1, .3, 1); /* für 485 ms: bis auf 1 % wie 1 − e^(−t / 70 ms) */
 }
 
-/* --- 1. Knöpfe tauchen ein (docs/design/bewegung.md, Abschnitt 2) ---------- */
+/* --- 1. Knöpfe tauchen ein und neigen sich (docs/design/bewegung.md, 2) ---- */
 /* Alle Knöpfe mit eigener Fläche. Ein neuer Knopf ohne .knopf kommt in diese
    Liste. Stellschrauben (Vorgabe: kleiner Knopf auf heller Fläche):
      --knopf-tiefe     so weit taucht er ein
      --knopf-schatten  Schatten nach innen beim Drücken
-   components/KnopfBewegung.tsx liefert --knopf-breite und für den Finger
-   data-druck. Eingetaucht wird über translate und scale; in Ruhe sind beide
-   none, der Knopf sieht aus wie ohne diese Regeln. */
+     --knopf-neigung   1: neigt sich zur Maus
+   components/KnopfBewegung.tsx liefert --knopf-breite, für den Finger
+   data-druck und für die Maus data-maus mit --maus-x und --maus-y (−1 bis 1).
+   Eingetaucht wird über translate und scale, geneigt über transform; in Ruhe
+   sind alle drei none, der Knopf sieht aus wie ohne diese Regeln. */
 :is(
   .knopf:not(span), .rueck-kreis, .toast-aktion, .glocke, .blatt-zu, .blatt-bearbeiten, .blatt-aktion,
   .zeilen-stift, a.stift, .mehr-knopf, .fz-zu, .fz-csv, .entfernen, a.tag-pfeil, .onboarding-zurueck,
@@ -29,7 +32,19 @@
   transition: background-color var(--knopf-farbzeit, .15s) ease, border-color var(--knopf-farbzeit, .15s) ease,
     color var(--knopf-farbzeit, .15s) ease, opacity .1s ease-out, box-shadow var(--knopf-zeit, .2s) ease-out,
     translate var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder)),
-    scale var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder));
+    scale var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder)), transform .485s var(--ease-nachlauf);
+
+  /* Die Maus ist darüber: wandern, neigen und ein leichter Schatten. */
+  &[data-maus]:hover:not(:disabled, [aria-disabled="true"]) {
+    transform: perspective(500px) translate(calc(var(--maus-x) * 3px), calc(var(--maus-y) * 2px))
+      rotateX(calc(var(--maus-y) * -6deg)) rotateY(calc(var(--maus-x) * 6deg * min(1, 150 / var(--knopf-breite))));
+    box-shadow: 0 5px 14px color-mix(in srgb, var(--blue) 26%, transparent), inset 0 0 0 transparent;
+    /* Das Abbild (unten) hält dagegen. Geneigt ist die Seite unter dem Zeiger rund 1 % schmaler. */
+    &::before {
+      transform: translate(calc(var(--maus-x) * (.8% * min(1, var(--knopf-breite) / 150) - 3px)), calc(var(--maus-y) * -2px))
+        scale(1.01, 1.03);
+    }
+  }
 
   /* Gedrückt: mit Maus, Stift oder Leertaste (:active; wer die Maus wegzieht,
      lässt los) oder mit dem Finger (data-druck). „tipp“ ist der Rest eines
@@ -59,7 +74,7 @@
     translate: 0 calc(var(--knopf-ein, 0px) / var(--knopf-mass, 1) * -1);
     scale: calc(1 / var(--knopf-mass, 1));
     transition: translate var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder)),
-      scale var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder));
+      scale var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder)), transform .485s var(--ease-nachlauf);
   }
 
   @media (prefers-reduced-motion: reduce) { transition: box-shadow .12s ease-out !important; }
@@ -68,10 +83,17 @@
 :is(.knopf.haupt:not(.wartet), .knopf.gefahr:not(.klein, .rand), .rueckfrage-blatt .knopf:not(.leise)) {
   --knopf-schatten: inset 0 2px 5px rgba(0, 0, 0, .28);
 }
+/* Zur Maus neigen sich nur große Knöpfe mit Fläche, rote nicht. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :is(
+    .knopf:not(.klein, .gefahr, .gefahr-leise, .gefahr-sanft, .gefahr-text), .rueckfrage-blatt .knopf:not(.gefahr),
+    .geld-knopf:not(.voll), .kiosk-knopf, .blatt-aktion
+  ) { --knopf-neigung: 1; }
+}
 /* Klein, auch ohne .klein: Knöpfe in Tabellenzeilen und schmalen Leisten. */
-:is(td, .sammel-leiste, .filter-knoepfe) .knopf { --knopf-tiefe: 1px; }
+:is(td, .sammel-leiste, .filter-knoepfe) .knopf { --knopf-tiefe: 1px; --knopf-neigung: 0; }
 /* Als Text gestaltet: keine Fläche, also auch kein Schatten. */
-:is(.leerzustand, .onboarding-leiste) .knopf { --knopf-tiefe: 1px; --knopf-schatten: inset 0 0 0 transparent; }
+:is(.leerzustand, .onboarding-leiste) .knopf { --knopf-tiefe: 1px; --knopf-neigung: 0; --knopf-schatten: inset 0 0 0 transparent; }
 
 /* Plus und Minus einer Menge haben keine eigene Fläche, und das Plus dehnt
    seinen Klick am Rechner auf die ganze Kachel. Hier taucht nur das Zeichen ein. */

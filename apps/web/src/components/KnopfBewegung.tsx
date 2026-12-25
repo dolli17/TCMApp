@@ -64,11 +64,7 @@ function finger(k: HTMLElement, start: PointerEvent): () => void {
   return weg;
 }
 
-/**
- * Knöpfe tauchen ein (docs/design/bewegung.md, Abschnitt 2). Aussehen und
- * Bewegung stehen in bewegung.css; hier kommt nur dazu, was CSS nicht weiß:
- * die Breite, damit jeder Knopf um dieselben 4 px schmaler wird, und der Finger.
- */
+/** Drücken: die Breite, damit jeder Knopf um dieselben 4 px schmaler wird, und der Finger. */
 function druecken(): () => void {
   /** Es gibt höchstens einen laufenden Druck, den des ersten Fingers. */
   let beenden = () => {};
@@ -94,7 +90,56 @@ function druecken(): () => void {
   };
 }
 
+/**
+ * Neigen: ein Zuhörer für alle Knöpfe, höchstens eine Messung je Bild. Er
+ * sagt nur dem Knopf unter der Maus, wo sie steht; das Nachlaufen und den Weg
+ * zurück macht CSS. Verlässt die Maus den Knopf oder sperrt er sich, gilt die
+ * Regel dort von selbst nicht mehr.
+ */
+function neigen(): () => void {
+  let knopf: HTMLElement | null = null;
+  let bild = 0;
+
+  const wechsel = (neu: HTMLElement | null) => {
+    if (knopf && knopf !== neu) delete knopf.dataset.maus;
+    knopf = neu;
+  };
+  const messen = ({ pointerType, target, clientX, clientY }: PointerEvent) => {
+    const k = pointerType === "mouse" ? knopfAn(target) : null;
+    wechsel(k && stellschraube(k, "--knopf-neigung") === "1" ? k : null);
+    if (!knopf) return;
+    // Gemessen wird von der Ruhelage aus, sonst liefe der Knopf seiner eigenen Bewegung nach.
+    const r = knopf.getBoundingClientRect();
+    const jetzt = new DOMMatrix(getComputedStyle(knopf).transform);
+    const seite = (abstand: number, groesse: number) => Math.max(-1, Math.min(1, abstand / (groesse / 2))).toFixed(3);
+    knopf.style.setProperty("--knopf-breite", String(knopf.offsetWidth));
+    knopf.style.setProperty("--maus-x", seite(clientX - (r.left + r.width / 2 - jetzt.m41), knopf.offsetWidth));
+    knopf.style.setProperty("--maus-y", seite(clientY - (r.top + r.height / 2 - jetzt.m42), knopf.offsetHeight));
+    knopf.dataset.maus = "";
+  };
+  const wandert = (e: PointerEvent) => {
+    cancelAnimationFrame(bild);
+    bild = requestAnimationFrame(() => messen(e));
+  };
+  const hinaus = (e: PointerEvent) => { if (!e.relatedTarget) wechsel(null); };
+
+  document.addEventListener("pointermove", wandert, { passive: true });
+  document.addEventListener("pointerout", hinaus);
+  return () => {
+    cancelAnimationFrame(bild);
+    wechsel(null);
+    document.removeEventListener("pointermove", wandert);
+    document.removeEventListener("pointerout", hinaus);
+  };
+}
+
+/**
+ * Knöpfe tauchen ein und neigen sich zur Maus (docs/design/bewegung.md,
+ * Abschnitt 2). Aussehen und Bewegung stehen in bewegung.css; von hier kommt
+ * nur, was CSS nicht weiß.
+ */
 export function KnopfBewegung() {
   useEffect(druecken, []);
+  useEffect(neigen, []);
   return null;
 }

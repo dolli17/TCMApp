@@ -144,6 +144,67 @@ test.describe("Knöpfe: Drücken", () => {
   });
 });
 
+test.describe("Knöpfe: Neigung zur Maus", () => {
+  /** Wohin der Knopf gerade gewandert ist (px) und ob er sich dreht. */
+  const lage = (knopf: Locator) => knopf.evaluate((k) => {
+    const m = new DOMMatrix(getComputedStyle(k).transform);
+    return { x: m.m41, y: m.m42, gedreht: !m.is2D };
+  });
+
+  test("folgt dem Zeiger bis 3 und 2 px, neigt sich und ist danach vollständig in Ruhe", async ({ page }) => {
+    const knopf = await anmeldeKnopf(page);
+    const ruhe = await kasten(knopf);
+    const m = mitte(ruhe);
+
+    await page.mouse.move(ruhe.x + ruhe.width - 1, m.y);
+    await expect.poll(async () => (await lage(knopf)).x).toBeGreaterThan(2.9);
+    expect((await lage(knopf)).gedreht).toBe(true);
+    await expect(knopf).toHaveCSS("box-shadow", /5px 14px/);
+
+    // Auf die andere Seite und in die Mitte: Bezug ist die Ruhelage, nicht der gewanderte Knopf.
+    await page.mouse.move(ruhe.x + 1, m.y);
+    await expect.poll(async () => (await lage(knopf)).x).toBeLessThan(-2.9);
+    await page.mouse.move(m.x, m.y);
+    await expect.poll(async () => Math.abs((await lage(knopf)).x)).toBeLessThan(0.1);
+    await page.mouse.move(m.x, ruhe.y + ruhe.height - 1);
+    await expect.poll(async () => (await lage(knopf)).y).toBeGreaterThan(1.8);
+
+    await page.mouse.move(5, 5);
+    await expect(knopf).toHaveCSS("transform", "none");
+    await expect(knopf).toHaveCSS("box-shadow", "none");
+    await expect(knopf).not.toHaveAttribute("data-maus");
+    expect(gleich(await kasten(knopf), ruhe)).toBe(true);
+  });
+
+  test("sperrt er sich unter der Maus, bleibt er nicht schief", async ({ page }) => {
+    const knopf = await anmeldeKnopf(page);
+    const ruhe = await kasten(knopf);
+    await page.mouse.move(ruhe.x + 2, mitte(ruhe).y);
+    await expect.poll(async () => (await lage(knopf)).x).toBeLessThan(-2.5);
+    await knopf.evaluate((k: HTMLButtonElement) => { k.disabled = true; });
+    await expect(knopf).toHaveCSS("transform", "none");
+    await page.mouse.move(ruhe.x + 9, mitte(ruhe).y);
+    await page.waitForTimeout(200);
+    await expect(knopf).toHaveCSS("transform", "none");
+  });
+
+  for (const [was, vorher] of [
+    ["ein kleiner Knopf", (k: Element) => k.classList.add("klein")],
+    ["ein roter Knopf", (k: Element) => k.classList.add("gefahr")],
+    ["„Bewegung reduzieren“", null],
+  ] as const) {
+    test(`${was} neigt sich nicht`, async ({ page }) => {
+      if (!vorher) await page.emulateMedia({ reducedMotion: "reduce" });
+      const knopf = await anmeldeKnopf(page);
+      if (vorher) await knopf.evaluate(vorher);
+      const k = await kasten(knopf);
+      await page.mouse.move(k.x + 5, mitte(k).y);
+      await page.waitForTimeout(300);
+      await expect(knopf).toHaveCSS("transform", "none");
+    });
+  }
+});
+
 test.describe("Knöpfe: Finger", () => {
   test.use({ viewport: { width: 390, height: 500 }, hasTouch: true, isMobile: true });
 
@@ -166,6 +227,7 @@ test.describe("Knöpfe: Finger", () => {
     expect(await tief).toBeGreaterThan(1.8);
     await expect(knopf).not.toHaveAttribute("data-druck");
     await expect(knopf).toHaveCSS("translate", "none");
+    await expect(knopf).toHaveCSS("transform", "none"); // geneigt wird nur mit der Maus
     expect(await klicks(page)).toBe(1);
   });
 
