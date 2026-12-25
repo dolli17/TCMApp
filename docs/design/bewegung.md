@@ -55,33 +55,90 @@ Werte in CSS-Pixeln, iOS-Punkten und Android-dp. Kurven:
 
 ## 3. Laden und Ergebnis
 
-**Laden.** Der Knopf bleibt unten (1,5 tief) und ist sofort gegen einen zweiten Tipp gesperrt.
-Ab 300 ms wird sein Grund dunkler (`blue` mit 30 % Schwarz), und die normale Knopffarbe füllt
-ihn von links: Anteil `0,04 + 0,88 · (1 − e^(−t / 1,4 s))`. Die Beschriftung bleibt stehen.
-Kommt die Antwort vorher, erscheint kein Balken. Keine Prozentzahl, denn der Fortschritt ist
-geschätzt. Ist die Antwort da, läuft der Balken in 180 ms voll.
+**Laden.** Nur der ausgelöste Knopf bleibt unten (1,5 tief) und ist sofort gegen einen zweiten Tipp
+gesperrt. Die Beschriftung bleibt stehen. Ab 300 ms füllt ihn seine normale Farbe von links:
+Anteil `0,04 + 0,88 · (1 − e^(−t / 1,4 s))`, `t` seit Erscheinen des Balkens. Keine Prozentzahl,
+denn der Fortschritt ist geschätzt.
 
-**Erfolg.** Nur wenn man auf der Seite bleibt:
+- Gefüllte Knöpfe bekommen als Grund ihre Farbe mit 30 % Schwarz. Bei getönten Knöpfen läuft eine
+  Füllung mit 8 % der Schriftfarbe über den bisherigen Grund (sonst reicht der Kontrast nicht).
+  Reine Text- und Symbolknöpfe behalten ihren Ladehinweis.
+- Kommt die Antwort vorher, entfällt der Balken. Nur bei Erfolg läuft ein sichtbarer Balken in
+  180 ms voll.
+- Die alte Beschriftung blendet in 80 ms aus. Die neue blendet in 120 ms ein, sobald sie ganz
+  hineinpasst; Wortteile sind nie zu sehen.
 
-1. Der Knopf zieht sich in 340 ms (schwung) zum Kreis zusammen und wird `greenSatt`.
+**Erfolg.** Bleibt derselbe Knopf mit derselben Aufgabe stehen:
+
+1. In 340 ms (schwung) zum Kreis in `greenSatt`.
 2. Der Haken zeichnet sich in 240 ms, der Kreis federt kurz (0,94 → 1).
-3. Der Kreis öffnet sich in 440 ms zur Kapsel mit kurzem Text („Gespeichert“, „Gebucht“).
-4. Sie steht 1,5 s. Ab hier nimmt der Knopf wieder Tipps an.
-5. In 480 ms (feder) zurück in die Ausgangsform mit der alten Beschriftung.
+3. In 440 ms (weich) zur Kapsel mit kurzem Text („Gespeichert“, „Gebucht“).
+4. Sie steht 1,5 s. Ab hier nimmt der Knopf wieder Tipps an, sofern die Aktion noch möglich ist.
+   Ein neuer Tipp beendet die Bewegung sofort.
+5. In 480 ms (feder) zurück zur Ausgangsform. Rote Aktionen ohne Nachfedern (weich).
 
-**Fehler.** Der Balken bleibt stehen, der Knopf zieht sich zum roten Kreis mit „!“ zusammen und
-öffnet sich zur Karte (`red` 11 % auf `surf`, Radius 20) mit Grund in `redInk` und „Erneut
-versuchen“. Sie bleibt, bis man es erneut versucht oder die Seite verlässt. Kein Schütteln.
+**Fehler.** Der Balken hält an. In 220 ms (schwung) zum roten Kreis mit „!“, dann ohne Pause in
+320 ms (weich) zurück zum Knopf. Gleichzeitig klappt der Grund in `redInk` auf. Kein Schütteln.
 
-- **Genau eine Rückmeldung je Aktion.** Schließt sich das Blatt, wechselt die Seite, hat der
-  Ablauf eine eigene Bestätigung oder gibt es „Rückgängig“, bleibt es beim vorhandenen Toast
-  bzw. dieser Ansicht, sofort und ohne Kapsel. Die Bewegung hält die App nie auf.
-- Fehler an einem bestimmten Feld stehen am Feld, nicht in der Karte.
-- Rote Aktionen zeigen dieselbe Kapsel, aber ohne Nachfedern.
+- Wo man sicher wiederholen kann, heißt der Knopf „Erneut versuchen“, schmal „Noch einmal“. Bei
+  gefährlichen Aktionen (löschen, kündigen, verdrängen, einziehen) bleibt der konkrete Name. Fehlt
+  nur die Antwort, kann die Aktion trotzdem angekommen sein: Dann sagt die App, was zuerst zu
+  prüfen ist, und lädt nicht zum Wiederholen ein.
+- Bei einem neuen Versuch bleibt der Platz des Grundes erhalten. Ein weiterer Fehler ersetzt den
+  bisherigen. Bei Erfolg, einer zugehörigen Änderung oder beim Verlassen verschwindet er.
+- Feldfehler stehen am Feld. Eine bestehende Fehlerzeile wird aktualisiert, keine zweite Karte.
+
+**Genau eine Rückmeldung je Ergebnis.** Wechselt die Ansicht, schließt sich das Blatt, verschwindet
+der Knopf (etwa zugunsten von „Du bist dabei“), gibt es eine eigene Bestätigung, einen Teilfehler
+oder „Rückgängig“, bleibt es beim jeweiligen Ablauf, sofort und ohne zusätzliche Kapsel. Die
+Bewegung hält die App nie auf.
+
+Die Antwort gehört zum ausgelösten Vorgang. Eine gemeinsame Sperre ist kein Ergebnis. Neuaufbau,
+Drehen und erneutes Anzeigen spielen weder Bewegung noch Ansage noch Haptik ein zweites Mal ab.
+Jeder neue Versuch zählt für sich.
 
 ## 4. Nichts springt: Platz im Layout
 
-Wird nach der Abnahme an nachgebauten Seiten ergänzt, bevor Abschnitt 3 umgesetzt wird.
+Vorlage: `designpruefung/bewegung/seiten.html` auf `chore/bewegung-vorschau`.
+
+**Der Knopf behält seinen Platz im eigenen Block.** Breite, Höhe und Trefferfläche bleiben während
+der Bewegung erhalten. Nur seine sichtbare Form verändert sich. Erfolg braucht keinen zusätzlichen
+Platz, nur der Fehlergrund.
+
+| Wo der Knopf sitzt | Grund | Was sich verschiebt |
+|---|---|---|
+| Formular, Detailspalte oder mitscrollendes Blatt | darunter | Nur der folgende Inhalt desselben Bereichs gleitet nach unten. |
+| Feste oder haftende Leiste unten | darüber | Die Leiste wächst nach oben. Der Scrollbereich wird entsprechend kürzer. |
+| Mehrere Knöpfe neben- oder untereinander | einmal über die Breite der Gruppe | Wie Formular oder Leiste. Nur der ausgelöste Knopf bewegt sich. |
+| Listenzeile oder Eingabe mit Knopf daneben | unten über die ganze Zeile, ohne zusätzliche Karte | Die folgenden Zeilen gleiten nach unten. |
+| Kleine Tabellen-, Kopf-, Menü- und Symbolknöpfe | vorhandene Meldung der aktiven Ansicht, ohne Karte | Nichts. |
+| Rückfrage | im offenen Dialog über der Knopfgruppe | Der Dialog darf als Ganzes mitwachsen. |
+
+Es zählt die tatsächliche Anordnung: Sitzt ein Knopf nur auf schmalen Fenstern in einer haftenden
+Leiste, gilt dort die Leiste und sonst das Formular.
+
+- In Listen zur rechten Kante zusammenziehen, sonst zur Mitte. Reicht die Breite nicht, entfällt
+  zuerst das Wiederholsymbol, dann bleibt der ursprüngliche Knopfname. Für einen schmalen Erfolg
+  genügt der Haken.
+- Die Karte (`red` 11 % auf `surf`) liegt hinter der Gruppe und nimmt selbst keinen Platz ein. Sie
+  ragt höchstens 8 in den freien Abstand hinein (Radius = Knopfradius + Überstand) und verdeckt
+  weder Nachbarn noch Fokusring.
+- Aufklappen in 320 ms (weich), Zuklappen in 200 ms (schwung). Karte, Grund und folgender Inhalt
+  bewegen sich gemeinsam. Ein anderer Grund gleitet direkt zur neuen Höhe.
+- Maßgeblich ist der sichtbare Bereich über Tastatur und Systemleisten. Das aktive Feld und die
+  letzte Zeile bleiben erreichbar. Reicht der Platz neben der Leiste nicht mehr für ein Feld,
+  scrollt die Leiste mit. Ein Fehler wechselt keine Größenstufe des Blatts.
+- War man am Ende, bleibt das Ende sichtbar. Sonst nur bei noch sichtbarem Knopf den eigenen
+  Scrollbereich einmal so wenig wie nötig nachführen. Wer selbst weitergescrollt hat, wird nicht
+  zurückgeholt; den Fehler meldet dann die aktive Ansicht.
+- Kurze Blätter und zentrierte Dialoge dürfen durch den Grund als Ganzes wachsen. Dabei wird nichts
+  künstlich gegengeschoben.
+- Beim Drehen und bei Schrift- oder Größenwechseln endet die Formbewegung. Der aktuelle Zustand
+  bleibt erhalten und wird neu ausgelegt. Drei Zeilen sind das Schreibziel für den Grund. Nichts
+  wird gekürzt.
+- Der Knopf behält immer einen zugänglichen Namen. Verborgene Texte und Schmuckzeichen werden nicht
+  vorgelesen. Die Rückmeldung nimmt weder einem aktiven Feld noch einem inzwischen gewählten anderen
+  Ziel den Fokus.
 
 ## 5. Zugänglichkeit
 
@@ -89,5 +146,4 @@ Wird nach der Abnahme an nachgebauten Seiten ergänzt, bevor Abschnitt 3 umgeset
   Zustände wechseln mit Überblenden (120 ms), der Balken wächst ohne Übergang weiter.
 - **Große Schrift:** Kasten, Knopf und Karte wachsen mit, nichts wird abgeschnitten.
 - Kontrast mindestens 4,5 : 1 für Text und 3 : 1 für Ränder; Tippziel mindestens 44, Android 48.
-- Laden, Erfolg und Fehler werden je einmal vorgelesen. Der Fokus bleibt am Knopf bzw. geht auf
-  „Erneut versuchen“, das an derselben Stelle sitzt.
+- Laden, Erfolg und Fehler werden je Vorgang einmal vorgelesen. Der Fokus bleibt am Knopf.
