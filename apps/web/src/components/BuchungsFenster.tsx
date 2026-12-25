@@ -667,6 +667,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
   const [ansicht, setAnsicht] = useState<"haupt" | "spieler" | "umsetzen" | "sperre">("haupt");
   const [stornoOffen, setStornoOffen] = useState(false);
   const [grund, setGrund] = useState("");
+  const grundHinweis = useId();
   const [geteilt, setGeteilt] = useState(false);
   const gespeicherterFilter = partnerFilterAusZeile({
     lk_von: b.suche_lk_von, lk_bis: b.suche_lk_bis, fuer: b.suche_fuer,
@@ -713,6 +714,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
     props.darfPlaetze && b.sorte === "buchung" && !istSerientermin && ende > props.jetzt.getTime();
   const grundNoetig = props.darfPlaetze && !b.ist_eigene && b.sorte === "buchung";
   const grundPflicht = grundNoetig || (istSerientermin && darfVerwalten);
+  const grundFehlt = grundPflicht && grund.trim() === "";
   // Eine Sperrung aendert, wer sperren darf (sperrung_aendern). Serientermine
   // gehoeren zur Serie und werden dort geaendert.
   const kannSperreAendern = props.darfPlaetze && nurStorno && !istSerientermin;
@@ -853,6 +855,13 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
   ];
   const gesamt = kreise.length + b.frei;
   const mitWem = b.spieler.join(", ");
+  // Wer beim Storno die Nachricht mit dem Grund bekommt, wie private.belegung_stornieren:
+  // wer gebucht hat und Mitspieler mit Konto, keine Gäste und nicht man selbst.
+  // spieler_ids[i] gehört zu spieler[i], Gäste stehen ohne Kennung am Ende.
+  const benachrichtigt = [
+    ...(b.ist_eigene ? [] : [b.bucher_name ?? "Wer gebucht hat"]),
+    ...b.spieler.filter((_, i) => b.spieler_ids?.[i] && b.spieler_ids[i] !== props.meineId),
+  ];
 
   const serie = istSerientermin ? props.serien?.find((s) => s.id === b.serie_id) : undefined;
   const gefahrText = istSerientermin
@@ -1008,28 +1017,30 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
         {/* Zweiter Schritt im Blatt, kein eigenes Fenster (Board 13 und 14). */}
         {stornoOffen && (
           <div className="blatt-gruppe">
-            {/* Wer die Nachricht bekommt: Mitspieler und bei einer fremden Buchung auch, wer gebucht hat. */}
-            {!nurStorno && !istSerientermin && darfVerwalten && (b.spieler.length > 0 || !b.ist_eigene) && (
+            {!nurStorno && !istSerientermin && darfVerwalten && (b.spieler.length > 0 || benachrichtigt.length > 0) && (
               <p className="blatt-satz">
                 {b.spieler.length > 0 && `Mit ${mitWem}. `}
-                {b.spieler.length === 0 ? "Wer gebucht hat, bekommt"
-                  : b.spieler.length === 1 && b.ist_eigene ? `${b.spieler[0]} bekommt` : "Alle bekommen"} eine Nachricht mit deinem Grund.
+                {benachrichtigt.length > 0 &&
+                  `${new Intl.ListFormat("de").format(benachrichtigt)} ${benachrichtigt.length === 1 ? "bekommt" : "bekommen"} eine Nachricht mit deinem Grund.`}
               </p>
             )}
             {!darfVerwalten && darf.leave && (
               <p className="blatt-satz">Wenn du dich austrägst, ist die ganze Buchung storniert. Alle bekommen Bescheid.</p>
             )}
             {darfVerwalten && !(nurStorno && !istSerientermin) && (
-              <BlattFeld name={`Grund${grundPflicht ? "" : " (freiwillig)"}`} fehler={grundPflicht && grund.trim() === ""}>
+              <BlattFeld name={`Grund${grundPflicht ? "" : " (freiwillig)"}`} fehler={grundFehlt}>
                 <input
                   type="text"
+                  required={grundPflicht}
+                  aria-invalid={grundFehlt || undefined}
+                  aria-describedby={grundFehlt ? grundHinweis : undefined}
                   value={grund}
                   placeholder=" "
                   onChange={(e) => setGrund(e.target.value)}
                 />
               </BlattFeld>
             )}
-            {grundPflicht && grund.trim() === "" && !props.laeuft && <SperrGrund grund="Erst einen Grund eingeben." />}
+            {grundFehlt && !props.laeuft && <SperrGrund id={grundHinweis} grund="Erst einen Grund eingeben." />}
           </div>
         )}
 
@@ -1044,7 +1055,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
               <button data-laden
                 type="button"
                 className={`knopf gefahr${istSerientermin ? " rand" : ""}`}
-                disabled={props.laeuft || (grundPflicht && grund.trim() === "")}
+                disabled={props.laeuft || grundFehlt}
                 onClick={() =>
                   !darfVerwalten
                     ? props.onAustragen(b.belegung_id)

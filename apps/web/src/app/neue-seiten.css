@@ -210,7 +210,6 @@ body .onboarding-inhalt .formraster > .feldhinweis {
   color: var(--ink-2); font-size: var(--font-size-rolle-nebentext);
 }
 .onboarding-inhalt .formraster > label > .beschreibung { line-height: var(--line-height); }
-.onboarding-inhalt .formraster > label > .beschreibung.fehlertext { color: var(--red-ink); }
 /* Geschlecht als Kasten mit Segmenten */
 body .onboarding-inhalt .formraster > fieldset.geschlecht {
   display: block; min-height: 58px; margin: 0; padding: 8px 8px 8px 14px;

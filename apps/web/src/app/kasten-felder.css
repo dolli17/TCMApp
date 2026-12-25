@@ -52,7 +52,7 @@ label:has(> :is(input, textarea)[placeholder=" "]:is(:focus, :placeholder-shown)
    gerade unsichtbar ist. !important gegen die Regel für alles in globals.css. */
 @media (prefers-reduced-motion: reduce) {
   label:has(> :is(input, textarea)[placeholder=" "]) > span:first-child {
-    --feld-klein: clamp(0, (var(--feld-blende) - .5) * 1000, 1);
+    --feld-klein: clamp(0, (var(--feld-blende) - .5) * 1000000, 1);
     opacity: max(1 - 2 * var(--feld-blende), 2 * var(--feld-blende) - 1);
     transform: translateY(calc(var(--feld-hub, 0px) * (1 - var(--feld-klein)))) scale(calc(1 + (var(--feld-gross, 1) - 1) * (1 - var(--feld-klein))));
   }
@@ -98,7 +98,7 @@ body .kasten-felder .formraster > *::before { content: none; }
 /* Ein Feld: label (oder .feld > label) als Kasten */
 body .kasten-felder .formraster > label:not(.schalter, .schalter-zeile),
 body .kasten-felder .formraster > .feld > label {
-  /* Neben einem Kasten mit Hinweis oder Fehler wächst dieser mit: Der Name bleibt trotzdem oben auf gleicher Höhe. */
+  /* Neben einem Kasten mit Hinweis wächst dieser mit: Der Name bleibt trotzdem oben auf gleicher Höhe. */
   display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 2px;
   min-height: 58px; margin: 0; padding: 8px 14px;
   border: 1px solid var(--rahmen); border-radius: 14px; background: var(--surf);
@@ -145,8 +145,11 @@ body .kasten-felder .formraster > .feld > :is(.feldhinweis, .feldfehler, small) 
 /* „(freiwillig)“ hinter der Beschriftung: Kästen nebeneinander bleiben gleich hoch. */
 body .kasten-felder .formraster .freiwillig { display: inline; font-size: inherit; font-weight: inherit; }
 body .kasten-felder .formraster > .feld > :is(.feldhinweis, .feldfehler) { padding: 0 4px; }
-body .kasten-felder .formraster.formraster > label > .fehlertext, body .kasten-felder .formraster.formraster > label > .feldfehler,
 body .kasten-felder .formraster > .feld > .feldfehler { color: var(--red-ink); }
+/* Fehler und Prüfergebnis unter dem Kasten (HinweisFeld): Er bleibt gleich hoch. */
+body :is(.kasten-felder, .mitglied-detail) .formraster > :is(.feldhinweis, .feldfehler) {
+  grid-column: 1 / -1; margin: -8px 4px 0; font-size: 13px; line-height: 1.35;
+}
 /* Der rote Rand bleibt auch beim Tippen, bis die Eingabe stimmt. */
 body .kasten-felder .formraster.formraster > label:has([aria-invalid="true"]),
 body .kasten-felder .formraster.formraster > .feld > label:has([aria-invalid="true"]) { border-color: var(--red); }
@@ -419,7 +422,7 @@ dialog.fenster.blatt-neu .rueckmeldung-hinweis { margin: 12px 2px 0; }
 
 /* Anteil im Eintrittsjahr (StaffelEditor): Monat, Monat, Anteil und ✕ in einer Zeile */
 body .kasten-felder .formraster.formraster.staffel-zeile {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 112px 44px; gap: 8px; align-items: center; margin: 10px 0 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 124px 44px; gap: 8px; align-items: center; margin: 10px 0 0;
 }
 body .kasten-felder .formraster.staffel-zeile > * { grid-column: auto; }
 .staffel-zeile .zeilen-stift { width: 44px; height: 44px; }

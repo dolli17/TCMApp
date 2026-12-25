@@ -1766,7 +1766,6 @@ dl.angaben dd { margin: 0; font-weight: 600; text-align: right; }
   margin: 0; padding: 14px 16px; border-radius: var(--radius-feld);
   background: var(--surf-2); border: 1px solid var(--line); color: var(--ink-2);
 }
-.fehlertext { color: var(--red-ink); }
 
 /* ---------------------------------------------------------------------------
    Kasse: Einzug vorbereiten, Stand eines Einzugs, Start (Entwurf „Kasse neu“)

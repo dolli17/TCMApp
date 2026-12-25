@@ -59,12 +59,13 @@ async function farbe(page: Page, token: string): Promise<string> {
   }, token);
 }
 
-for (const [geraet, viewport] of [
-  ["Telefon", { width: 390, height: 844 }],
-  ["Schreibtisch", { width: 1280, height: 900 }],
-] as const) {
+for (const { geraet, faktor, ...rahmen } of [
+  // Mit Touch ist die Eingabe 16 px groß (Safari), sonst 15 px.
+  { geraet: "Telefon", viewport: { width: 390, height: 844 }, hasTouch: true, faktor: 4 / 3 },
+  { geraet: "Schreibtisch", viewport: { width: 1280, height: 900 }, hasTouch: false, faktor: 1.25 },
+]) {
   test.describe(`Eingabefelder – ${geraet}`, () => {
-    test.use({ viewport });
+    test.use(rahmen);
 
     test("der Name gleitet beim Antippen hoch, das Feld ist sofort beschreibbar, nichts daneben bewegt sich", async ({ page }) => {
       await uebergaengeMerken(page);
@@ -108,7 +109,7 @@ for (const [geraet, viewport] of [
       await expect(passwort).toBeFocused();
       await erwarteGross(email, 4 / 3);
       await erwarteKlein(passwort);
-      expect(await uebergaenge(page)).toContain("transform");
+      expect((await uebergaenge(page)).filter((n) => n === "transform"), "ein Name zurück, einer hoch").toHaveLength(2);
 
       // Mit Inhalt verlassen: der Name bleibt klein und wird wieder leise.
       await passwort.fill("geheim");
@@ -133,7 +134,7 @@ for (const [geraet, viewport] of [
 
       // Ein Passwortmanager trägt ein, ohne das Feld anzutippen: ebenfalls ohne Gleiten.
       const telefon = page.getByLabel("Telefon", { exact: true });
-      await erwarteGross(telefon);
+      await erwarteGross(telefon, faktor);
       await telefon.evaluate((el: HTMLInputElement) => { el.value = "07777 1234"; });
       await erwarteKlein(telefon);
       expect(await uebergaenge(page)).not.toContain("transform");
@@ -181,16 +182,18 @@ test("Neues Passwort: der Fehler bleibt stehen, bis die Eingabe stimmt", async (
   await expect(fehler).toHaveCount(0);
 });
 
-test("Hinweis und Fehler stehen unter dem Feld und werden einmal vorgelesen", async ({ page }) => {
+test("Hinweis im Kasten, Fehler darunter, beides einmal vorgelesen", async ({ page }) => {
   await anmelden(page, NUTZER.widerruf);
   await page.goto("/konto/bank?mandat=neu");
   const iban = page.getByRole("textbox", { name: "IBAN", exact: true });
   await expect(page.getByRole("textbox", { name: "Kontoinhaber", exact: true })).toHaveAccessibleDescription(/^So, wie er bei der Bank steht\./);
   await expect(iban).toHaveAccessibleDescription("");
+  const hoehe = (await kasten(iban).boundingBox())!.height;
   await iban.fill("DE00");
   await iban.blur();
   await expect(iban).toHaveAccessibleName("IBAN");
   await expect(iban).toHaveAccessibleDescription("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.");
+  expect((await kasten(iban).boundingBox())!.height, "der Fehler steht unter dem Kasten").toBe(hoehe);
   // Der rote Rand gewinnt auch, während man korrigiert.
   await iban.focus();
   await expect(kasten(iban)).toHaveCSS("border-top-color", await farbe(page, "--red"));
