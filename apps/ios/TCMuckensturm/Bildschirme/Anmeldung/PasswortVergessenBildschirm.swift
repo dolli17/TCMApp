@@ -49,8 +49,7 @@ struct PasswortVergessenBildschirm: View {
                     inhaltsTyp: .emailAddress,
                     tastatur: .emailAddress,
                     absenden: .send,
-                    beimAbsenden: absenden,
-                    etikett: true
+                    beimAbsenden: absenden
                 )
                 if let fehler {
                     AnmeldeHinweis(text: fehler)

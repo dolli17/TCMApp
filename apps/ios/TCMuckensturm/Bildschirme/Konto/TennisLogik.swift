@@ -14,6 +14,7 @@ import Foundation
 enum TennisLogik {
     static let titel = "Tennis"
     static let lkWarum = Profil.lkWichtigText
+    static let lkBeispiel = "Zum Beispiel 14,5"
     static let nuligaLabel = "nuLiga-ID"
     static let keineAngaben = "Noch keine Angaben"
     static let gespeichert = "Gespeichert."

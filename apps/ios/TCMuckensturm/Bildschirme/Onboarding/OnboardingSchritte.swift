@@ -90,6 +90,7 @@ struct SchrittPasswort: View {
 struct SchrittStammdaten: View {
     let k: OnboardingKontext
     let zeigeFeld: (String) -> Void
+    @Environment(\.dynamicTypeSize) private var schrift
 
     @State private var werte: [String: String] = [:]
     @State private var fehler: Profil.Fehler?
@@ -97,11 +98,11 @@ struct SchrittStammdaten: View {
     var body: some View {
         Group {
             Section {
-                HStack(alignment: .top, spacing: 10) {
+                FeldReihe {
                     feld("vorname", "Vorname", inhalt: .givenName, gross: .words)
                     feld("nachname", "Nachname", inhalt: .familyName, gross: .words)
                 }
-                feld("titel", "Titel (freiwillig)", platzhalter: "", inhalt: .namePrefix)
+                feld("titel", "Titel (freiwillig)", inhalt: .namePrefix)
                 Geburtstag(text: wert("geburtsdatum"), fehler: fehlerText("geburtsdatum"))
                     .id("geburtsdatum")
                 Text("Geschlecht").font(.caption).foregroundStyle(Farbe.ink2).padding(.top, 4).accessibilityHidden(true)
@@ -115,15 +116,15 @@ struct SchrittStammdaten: View {
             }
             Section {
                 feld("strasse", "Straße", inhalt: .streetAddressLine1, gross: .words)
-                HStack(alignment: .top, spacing: 10) {
-                    feld("plz", "PLZ", inhalt: .postalCode, tastatur: .numberPad).frame(width: 110)
+                FeldReihe {
+                    feld("plz", "PLZ", inhalt: .postalCode, tastatur: .numberPad).frame(width: schrift.isAccessibilitySize ? nil : 110)
                     feld("ort", "Ort", inhalt: .addressCity, gross: .words)
                 }
             } header: {
                 KleinKopf(titel: "Adresse").padding(.top, 10)
             }
             Section {
-                feld("telefon", "Telefon", platzhalter: "Festnetz", inhalt: .telephoneNumber, tastatur: .phonePad)
+                feld("telefon", "Telefon", hinweis: "Festnetz", inhalt: .telephoneNumber, tastatur: .phonePad)
                 feld("mobil", "Mobil", inhalt: .telephoneNumber, tastatur: .phonePad)
                 RahmenFeld(label: "E-Mail", text: .constant(k.zustand.profil.email ?? ""), gesperrt: true)
             } header: {
@@ -169,10 +170,10 @@ struct SchrittStammdaten: View {
     }
 
     private func feld(
-        _ name: String, _ label: String, platzhalter: String? = nil, inhalt: UITextContentType? = nil,
+        _ name: String, _ label: String, hinweis: String? = nil, inhalt: UITextContentType? = nil,
         tastatur: UIKeyboardType = .default, gross: TextInputAutocapitalization = .sentences
     ) -> some View {
-        FormFeld(label: label, text: wert(name), platzhalter: platzhalter, fehler: fehlerText(name), inhaltsTyp: inhalt, tastatur: tastatur, gross: gross)
+        FormFeld(label: label, text: wert(name), fehler: fehlerText(name), inhaltsTyp: inhalt, tastatur: tastatur, gross: gross, hinweis: hinweis)
             .id(name)
     }
 }
@@ -204,7 +205,7 @@ private struct Geburtstag: View {
             .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
             .padding(.horizontal, 12)
             .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(fehler != nil ? Farbe.red : Farbe.line2, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(fehler != nil ? Farbe.red : Farbe.rahmen, lineWidth: 1))
         }
         if let fehler { FeldFehler(text: fehler) }
     }
@@ -279,7 +280,7 @@ struct SchrittNotfallkontakt: View {
                 fehler: fehler, inhaltsTyp: .name, gross: .words
             )
             FormFeld(label: "Telefon", text: $telefon, inhaltsTyp: .telephoneNumber, tastatur: .phonePad)
-            FormFeld(label: "Verhältnis", text: $beziehung, platzhalter: "etwa Mutter, Partner")
+            FormFeld(label: "Verhältnis", text: $beziehung, hinweis: "Zum Beispiel Mutter oder Partner")
         }
         .fuss(OnboardingAktionen(k: k) {
             let r = await k.daten.speichereNotfallkontakt(name: name, telefon: telefon, beziehung: beziehung)
@@ -362,7 +363,7 @@ struct MandatFelder: View {
                     // Keine Autokorrektur: ein ungewoehnlicher Nachname bliebe sonst nicht, wie getippt.
                     ohneAutokorrektur: true
                 )
-                FormFeld(label: "IBAN", text: $iban, platzhalter: "DE…", tastatur: .asciiCapable, gross: .characters)
+                FormFeld(label: "IBAN", text: $iban, tastatur: .asciiCapable, gross: .characters)
             }
             Section {
                 Text(mandatstext)
@@ -451,10 +452,10 @@ struct SchrittTennis: View {
     var body: some View {
         Section {
             FormFeld(
-                label: LkEingabe.beschriftung, text: Binding(get: { lk }, set: { fehler = nil; lk = $0 }), platzhalter: "etwa 18,5", fehler: fehler,
-                tastatur: .numbersAndPunctuation, gross: .characters
+                label: LkEingabe.beschriftung, text: Binding(get: { lk }, set: { fehler = nil; lk = $0 }), fehler: fehler,
+                tastatur: .numbersAndPunctuation, gross: .characters, hinweis: TennisLogik.lkBeispiel
             )
-            FormFeld(label: "nuLiga-ID", text: Binding(get: { nuliga }, set: { fehler = nil; nuliga = $0 }), platzhalter: "freiwillig", gross: .never)
+            FormFeld(label: "nuLiga-ID", text: Binding(get: { nuliga }, set: { fehler = nil; nuliga = $0 }), gross: .never, hinweis: "Freiwillig")
         } footer: {
             if fehler == nil { Text(LkEingabe.hinweis).font(.footnote).foregroundStyle(Farbe.ink2) }
         }

@@ -191,8 +191,7 @@ private struct ZuruecknehmenBlatt: View {
             gesperrt: !MitgliederLogik.grundGueltig(grund), geaendert: !grund.isEmpty, laeuft: laeuft,
             fehler: fehler, aktion: absenden
         ) {
-            AbschnittKopf(titel: "Grund")
-            MehrzeilenFeld(label: "Grund", text: $grund, zeilen: 3...8)
+            RahmenFeld(label: "Grund", text: $grund, zeilen: 3...8)
                 .onChange(of: grund) { _, neu in
                     let g = MitgliederLogik.gekuerzt(neu, auf: MitgliederLogik.grundGrenze)
                     if g != neu { grund = g }

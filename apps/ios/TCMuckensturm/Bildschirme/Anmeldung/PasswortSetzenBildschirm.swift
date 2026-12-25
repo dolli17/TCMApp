@@ -82,8 +82,7 @@ struct PasswortSetzenBildschirm: View {
                     text: $passwort,
                     passwort: true,
                     inhaltsTyp: .newPassword,
-                    beimAbsenden: { wiederholen = true },
-                    etikett: true
+                    beimAbsenden: { wiederholen = true }
                 )
                 AnmeldeFeld(
                     beschriftung: "Noch einmal",
@@ -92,8 +91,7 @@ struct PasswortSetzenBildschirm: View {
                     passwort: true,
                     inhaltsTyp: .newPassword,
                     absenden: .go,
-                    beimAbsenden: speichern,
-                    etikett: true
+                    beimAbsenden: speichern
                 )
                 .focused($wiederholen)
                 if let fehler {

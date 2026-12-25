@@ -95,7 +95,7 @@ struct KontoBlattInhalt: View {
                     reihen: [
                         [.init(name: "notfall_name", label: "Name", inhalt: .name, gross: .words)],
                         [.init(name: "notfall_telefon", label: "Telefon", inhalt: .telephoneNumber, tastatur: .phonePad)],
-                        [.init(name: "notfall_beziehung", label: "Verhältnis", platzhalter: "etwa Mutter, Partner")],
+                        [.init(name: "notfall_beziehung", label: "Verhältnis", hinweis: "Zum Beispiel Mutter oder Partner")],
                     ],
                     gesperrt: [],
                     werte: p.formWerte,
@@ -396,11 +396,10 @@ private struct FussKnopf: ViewModifier {
     }
 }
 
-/// Ein Formularfeld wie im Entwurf: Etikett oben, weiss mit Rand, darunter rot ein Fehler.
+/// Ein Formularfeld wie im Entwurf: weiss mit Rand, der Name darin, darunter Hinweis und Fehler.
 struct FormFeld: View {
     let label: String
     @Binding var text: String
-    var platzhalter: String?
     var fehler: String?
     var inhaltsTyp: UITextContentType?
     var tastatur: UIKeyboardType = .default
@@ -415,7 +414,7 @@ struct FormFeld: View {
 
     var body: some View {
         RahmenFeld(
-            label: label, text: $text, platzhalter: platzhalter, geheim: geheim, fehler: fehler,
+            label: label, text: $text, geheim: geheim, fehler: fehler,
             inhaltsTyp: inhaltsTyp, tastatur: tastatur, gross: gross, bedienName: bedienName, hinweis: hinweis,
             ohneAutokorrektur: ohneAutokorrektur
         )
@@ -493,7 +492,7 @@ private struct Stammdatenformular: View {
         var inhalt: UITextContentType?
         var tastatur: UIKeyboardType = .default
         var gross: TextInputAutocapitalization = .sentences
-        var platzhalter: String?
+        var hinweis: String?
         /// Feste Breite in der Reihe (PLZ), sonst teilen sich die Felder die Reihe.
         var breite: CGFloat?
     }
@@ -548,10 +547,7 @@ private struct Stammdatenformular: View {
                 FormMeldung(text: meldung.meldung, ok: meldung.ok)
             }
             ForEach(Array(reihen.enumerated()), id: \.offset) { _, reihe in
-                let layout = schrift.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                    : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
-                layout {
+                FeldReihe {
                     ForEach(reihe, id: \.name) { f in
                         feld(f).frame(width: schrift.isAccessibilitySize ? nil : f.breite)
                     }
@@ -587,11 +583,11 @@ private struct Stammdatenformular: View {
                     entwurf[f.name] = $0
                 }
             ),
-            platzhalter: f.platzhalter,
             fehler: fehlerFeld == f.name ? meldung?.meldung : nil,
             inhaltsTyp: f.inhalt,
             tastatur: f.tastatur,
-            gross: f.gross
+            gross: f.gross,
+            hinweis: f.hinweis
         )
         .focused($aktivesFeld, equals: f.name)
         .id(f.name)
@@ -668,20 +664,19 @@ private struct TennisFormular: View {
             }
             KleinKopf(titel: "Spielstärke").padding(.top, 8)
             FormFeld(
-                label: "LK oder geschätzte LK",
+                label: LkEingabe.beschriftung,
                 text: Binding(get: { lk }, set: { lk = $0; feldGeaendert(TennisLogik.feldLk) }),
-                platzhalter: "etwa 14,5",
                 fehler: fehler(TennisLogik.feldLk),
                 tastatur: .numbersAndPunctuation,
                 gross: .characters,
-                bedienName: LkEingabe.beschriftung
+                hinweis: TennisLogik.lkBeispiel
             )
             FormFeld(
                 label: TennisLogik.nuligaLabel,
                 text: Binding(get: { nuliga }, set: { nuliga = $0; feldGeaendert(TennisLogik.feldNuliga) }),
-                platzhalter: "freiwillig",
                 fehler: fehler(TennisLogik.feldNuliga),
-                gross: .never
+                gross: .never,
+                hinweis: "Freiwillig"
             )
             Text("\(TennisLogik.lkWarum) \(LkEingabe.hinweis)").font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
         }
@@ -751,13 +746,16 @@ private struct Einwilligungen: View {
                 )
             } else {
                 Karte(innen: 16) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(m.name).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink)
-                        if !m.beschreibung.isEmpty {
-                            Text(m.beschreibung).font(.subheadline).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
+                    // Bei einer Texteingabe stehen Name und Beschreibung schon am Feld.
+                    if m.darstellung != .eingabe {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(m.name).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink)
+                            if !m.beschreibung.isEmpty {
+                                Text(m.beschreibung).font(.subheadline).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
+                            }
                         }
+                        .padding(.bottom, 6)
                     }
-                    .padding(.bottom, 6)
                     bedienung(m)
                 }
             }
@@ -795,21 +793,21 @@ private struct Einwilligungen: View {
                 }
             }
         case .eingabe:
-            HStack {
-                TextField(
-                    "", text: Binding(get: { texte[m.code] ?? m.werte.first?.text ?? "" }, set: { texte[m.code] = $0 }),
-                    prompt: Text(m.name).foregroundStyle(Farbe.muted)
+            VStack(alignment: .trailing, spacing: 8) {
+                RahmenFeld(
+                    label: m.name,
+                    text: Binding(get: { texte[m.code] ?? m.werte.first?.text ?? "" }, set: { texte[m.code] = $0 }),
+                    tastatur: m.art == "zahl" ? .decimalPad : .default,
+                    hinweis: m.beschreibung.isEmpty ? nil : m.beschreibung
                 )
-                .keyboardType(m.art == "zahl" ? .decimalPad : .default)
-                .accessibilityLabel(m.name)
                 if let t = texte[m.code], t != (m.werte.first?.text ?? "") {
                     Button("Sichern") { ausfuehren { await daten.setzeMerkmal(code: m.code, text: t) } }
                         .buttonStyle(.borderless)
                         .font(.body.weight(.semibold))
+                        .frame(minHeight: 44)
                         .disabled(laeuft)
                 }
             }
-            .padding(.vertical, 8)
         }
     }
 
@@ -876,7 +874,7 @@ private struct PasswortAendern: View {
             if let fehler { FormMeldung(text: fehler) }
             FormFeld(label: "Neues Passwort", text: $passwort, inhaltsTyp: .newPassword, gross: .never, geheim: true)
             FormFeld(
-                label: "Passwort wiederholen", text: $wiederholung, platzhalter: "Erforderlich", inhaltsTyp: .newPassword, gross: .never, geheim: true
+                label: "Passwort wiederholen", text: $wiederholung, inhaltsTyp: .newPassword, gross: .never, geheim: true
             )
                 .onSubmit(speichern)
             Text(PasswortTexte.setzenUnterzeile).font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
@@ -1000,27 +998,18 @@ private struct EndeFormular: View {
                         .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
                     if !fertig && !zuruecknehmen && !nurStand && hindernisse.isEmpty {
-                        let label = mitglied ? Kuendigung.grundLabel : KontoLoeschen.bestaetigungLabel
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(label).font(.headline).foregroundStyle(Farbe.ink)
-                            TextField(
-                                "", text: Binding(
+                            if !mitglied { Text(KontoLoeschen.bestaetigungLabel).font(.headline).foregroundStyle(Farbe.ink) }
+                            RahmenFeld(
+                                label: mitglied ? Kuendigung.grundLabel : "Nachname",
+                                text: Binding(
                                     get: { text },
                                     set: { text = mitglied && $0.count > Kuendigung.grundMax ? String($0.prefix(Kuendigung.grundMax)) : $0 }
                                 ),
-                                prompt: Text(mitglied ? "Freiwillig" : "Nachname").foregroundStyle(Farbe.muted),
-                                axis: mitglied ? .vertical : .horizontal
+                                stil: .grau, fehler: nachnameFehler, zeilen: mitglied ? 4...8 : nil
                             )
-                            .lineLimit(mitglied ? 4...8 : 1...1)
                             .disabled(laeuft)
-                            .accessibilityLabel(label)
-                            .padding(14)
-                            .frame(minHeight: mitglied ? 110 : 52, alignment: .topLeading)
-                            .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .onChange(of: text) { nachnameFehler = nil }
-                            if let nachnameFehler {
-                                Text(nachnameFehler).font(.footnote).foregroundStyle(Farbe.redInk)
-                            }
                         }
                         .padding(.top, 4)
                     }

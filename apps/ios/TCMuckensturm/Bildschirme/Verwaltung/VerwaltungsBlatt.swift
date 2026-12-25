@@ -134,26 +134,6 @@ struct SchalterZeile: View {
     }
 }
 
-/// Mehrzeiliges Feld wie die Beschreibung im Blatt "Idee vorschlagen".
-struct MehrzeilenFeld: View {
-    let label: String
-    @Binding var text: String
-    var zeilen: ClosedRange<Int> = 6...16
-
-    var body: some View {
-        TextField("", text: $text, prompt: Text(label).foregroundStyle(Farbe.muted), axis: .vertical)
-            .lineLimit(zeilen)
-            .font(.body)
-            .foregroundStyle(Farbe.ink)
-            .accessibilityLabel(label)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .frame(minHeight: 48)
-            .background(Farbe.surf, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Farbe.line2, lineWidth: 1))
-    }
-}
-
 /// Kleiner Knopf in einer Karte (hellblau; rot nur fuer Zerstoerendes).
 struct KartenKnopf: View {
     let text: String

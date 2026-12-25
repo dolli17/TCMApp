@@ -131,8 +131,7 @@ struct AnmeldeSeite<Inhalt: View>: View {
     }
 }
 
-/// Eingabezeile der Anmeldeseiten: die Beschriftung steht als Platzhalter im Feld.
-/// Mit `passwort` verdeckt es die Eingabe und traegt rechts ein Auge zum Anzeigen.
+/// Eingabefeld der Anmeldeseiten: grau, ohne Autokorrektur, mit der Aktion der Eingabetaste.
 struct AnmeldeFeld: View {
     let beschriftung: String
     /// Fuer VoiceOver, wenn die Beschriftung allein nicht reicht ("Noch einmal").
@@ -143,50 +142,14 @@ struct AnmeldeFeld: View {
     var tastatur: UIKeyboardType = .default
     var absenden: SubmitLabel = .next
     var beimAbsenden: () -> Void = {}
-    /// Das Etikett klein ueber dem Wert (Passwort vergessen, Neues Passwort).
-    var etikett = false
-
-    @State private var sichtbar = false
-    @FocusState private var imFeld: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
-          VStack(alignment: .leading, spacing: 2) {
-            if etikett && !text.isEmpty {
-                Text(beschriftung).font(.caption).foregroundStyle(Farbe.ink2).accessibilityHidden(true)
-            }
-            Group {
-                if passwort && !sichtbar {
-                    SecureField("", text: $text, prompt: Text(beschriftung).foregroundStyle(Farbe.muted))
-                } else {
-                    TextField("", text: $text, prompt: Text(beschriftung).foregroundStyle(Farbe.muted))
-                }
-            }
-            .textContentType(inhaltsTyp)
-            .keyboardType(tastatur)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .submitLabel(absenden)
-            .onSubmit(beimAbsenden)
-            .focused($imFeld)
-            .foregroundStyle(Farbe.ink)
-            .accessibilityLabel(bedienName ?? beschriftung)
-            .frame(minHeight: 24)
-          }
-            if passwort {
-                PasswortSchalter(sichtbar: Binding(get: { sichtbar }, set: { neu in
-                    // Das Feld wird dabei ausgetauscht; ohne neuen Fokus ginge die Tastatur mitten im Tippen zu.
-                    let schreibt = imFeld
-                    sichtbar = neu
-                    if schreibt { Task { imFeld = true } }
-                }))
-            }
-        }
-        // Wie im Entwurf: graues Feld ohne Rand.
-        .padding(.leading, 16)
-        .padding(.trailing, passwort ? 4 : 16)
-        .frame(minHeight: 56)
-        .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        RahmenFeld(
+            label: beschriftung, text: $text, stil: .grau, geheim: passwort, inhaltsTyp: inhaltsTyp, tastatur: tastatur,
+            gross: .never, bedienName: bedienName, ohneAutokorrektur: true
+        )
+        .submitLabel(absenden)
+        .onSubmit(beimAbsenden)
     }
 }
 
