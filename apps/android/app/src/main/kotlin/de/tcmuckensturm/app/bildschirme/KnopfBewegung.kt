@@ -70,6 +70,9 @@ private val SCHMALER = 4.dp
 private val TIEFER = 2.dp
 private val TIEFER_KLEIN = 1.dp
 
+/** Beim Druecken hinter der Schrift von Textknoepfen; Grau hebt sich auf hellem wie dunklem Grund ab. */
+private val TOENUNG = Color.Gray.copy(alpha = 0.16f)
+
 /** Weiter wackelt ein ruhender Finger nicht. */
 private val WANDERT = 2.dp
 
@@ -83,7 +86,7 @@ private val EIGENE_DAUER = object : MotionDurationScale {
 class Knopfdruck internal constructor() {
     internal val quelle = MutableInteractionSource()
 
-    /** Fuer Knoepfe mit Schatten: Fokus wie gewohnt, aber keine Welle beim Druecken. */
+    /** Fokus und Maus zeigt der Knopf wie gewohnt, aber keine Welle beim Druecken: Das macht [druckbild]. */
     internal val ohneDruck = object : InteractionSource {
         override val interactions = quelle.interactions.filter { it !is PressInteraction }
     }
@@ -193,9 +196,9 @@ private fun GraphicsLayerScope.tauche(druck: Knopfdruck, klein: Boolean) {
 
 /**
  * Das Bild des Knopfs, statt clip und background: Form und Grund, beim Druecken
- * eingetaucht mit Schatten nach innen. Ohne Grund (Textknopf) gibt es statt des
- * Schattens die gewohnte Welle. `schwebt` ist die Hoehe ueber der Seite, mit
- * Schatten in der Farbe des Grunds.
+ * eingetaucht mit Schatten nach innen. Ohne Grund (Textknopf) toent sich
+ * stattdessen die Flaeche. `schwebt` ist die Hoehe ueber der Seite, mit Schatten
+ * in der Farbe des Grunds.
  */
 @Composable
 fun Modifier.eintauchen(druck: Knopfdruck, form: Shape, grund: Color, klein: Boolean = false, schwebt: Dp = 0.dp): Modifier =
@@ -213,11 +216,13 @@ fun Modifier.eintauchen(druck: Knopfdruck, form: Shape, grund: Color, klein: Boo
         .background(grund)
         .druckbild(druck, form, grund)
 
-/** Schatten nach innen auf der Form, bei Textknoepfen die Welle. */
+/**
+ * Schatten nach innen auf der Form, bei Textknoepfen eine Toenung. Eine Welle
+ * dazu naehme der Schrift im Dunklen den Kontrast (4,2 statt 4,5 : 1).
+ */
 @Composable
 internal fun Modifier.druckbild(druck: Knopfdruck, form: Shape, grund: Color): Modifier {
     val hell = grund.compositeOver(TcmTheme.farben.surf).luminance() > 0.5f
-    val mitSchatten = grund != Color.Transparent
     return this
         .drawWithCache {
             // Der Schatten selbst bleibt immer gleich, nur seine Deckkraft folgt dem Druck. Modifier.innerShadow mit
@@ -226,11 +231,14 @@ internal fun Modifier.druckbild(druck: Knopfdruck, form: Shape, grund: Color): M
             val innen = obtainShadowContext().createInnerShadowPainter(form, schatten)
             onDrawBehind {
                 val sichtbar = druck.tiefe.value.coerceIn(0f, 1f)
-                if (sichtbar > 0f && mitSchatten) with(innen) { draw(size, sichtbar) }
+                when {
+                    sichtbar == 0f -> Unit
+                    grund == Color.Transparent -> drawRect(TOENUNG, alpha = sichtbar)
+                    else -> with(innen) { draw(size, sichtbar) }
+                }
             }
         }
-        // Schatten und Welle zusammen naehmen der Schrift im Dunklen den Kontrast (4,0 statt 4,5 : 1).
-        .indication(if (mitSchatten) druck.ohneDruck else druck.quelle, LocalIndication.current)
+        .indication(druck.ohneDruck, LocalIndication.current)
 }
 
 /** Der Normalfall fuer einen Knopf ohne eigenen Baustein: ersetzt clip, background und clickable. */

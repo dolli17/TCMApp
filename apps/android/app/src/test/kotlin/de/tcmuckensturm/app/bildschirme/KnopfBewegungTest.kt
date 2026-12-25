@@ -365,21 +365,26 @@ class KnopfBewegungTest {
         assertEquals(daneben, text("Zurück"))
     }
 
-    /** "Animationen entfernen": nichts bewegt sich, nur der Schatten blendet ein. Tipp und Haptik bleiben. */
+    /** "Animationen entfernen": nichts bewegt sich, nur Schatten oder Toenung blenden ein. Tipp und Haptik bleiben. */
     @Test
-    fun ohneAnimationenBlendetNurDerSchatten() {
+    fun ohneAnimationenBlendetNurDieFlaeche() {
         Settings.Global.putFloat(
             ApplicationProvider.getApplicationContext<Context>().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f,
         )
-        zeige { Hauptknopf("Speichern", Modifier.testTag(KNOPF)) { tipps++ } }
-        val ruhe = text()
-        val hell = helligkeitOben()
-        druecken()
-        assertEquals(setOf(0f), tiefen(12, ruhe).toSet())
-        assertTrue("Schatten nach innen", helligkeitOben() < hell * 0.95f)
-        knopf().performTouchInput { up() }
-        assertEquals(setOf(0f), tiefen(12, ruhe).toSet())
-        assertEquals(1, tipps)
+        zeige {
+            Hauptknopf("Speichern", Modifier.testTag("schatten")) { tipps++ }
+            LeiserKnopf("Doch nicht", Modifier.testTag("toenung")) { tipps++ }
+        }
+        for ((marke, name) in listOf("schatten" to "Speichern", "toenung" to "Doch nicht")) {
+            val ruhe = text(name)
+            val hell = helligkeitOben(marke)
+            druecken(marke)
+            assertEquals(setOf(0f), tiefen(12, ruhe, name).toSet())
+            assertTrue(marke, helligkeitOben(marke) < hell * 0.95f)
+            knopf(marke).performTouchInput { up() }
+            assertEquals(setOf(0f), tiefen(12, ruhe, name).toSet())
+        }
+        assertEquals(2, tipps)
         assertEquals(1, impulse.size)
     }
 
@@ -415,7 +420,7 @@ class KnopfBewegungTest {
     }
 
     /** Helligkeit knapp unter der Oberkante, neben dem Text. */
-    private fun helligkeitOben(): Float = knopf().captureToImage().toPixelMap().let { it[it.width / 4, (3 * DICHTE).toInt()].luminance() }
+    private fun helligkeitOben(marke: String): Float = knopf(marke).captureToImage().toPixelMap().let { it[it.width / 4, (3 * DICHTE).toInt()].luminance() }
 
     private fun imScrollbereich(
         inhalt: @Composable () -> Unit = { Hauptknopf("Speichern", Modifier.testTag(KNOPF)) { tipps++ } },

@@ -350,21 +350,16 @@ private fun Mitspieler(
                 Spielerzeile(bucher.kuerzel, bucher.name, du = bucher.gelb)
                 for (id in mitglieder) {
                     val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
-                    // Sonst federte nach dem Entfernen das X der Zeile zurueck, die nachrueckt.
-                    key(id) {
-                        Spielerzeile(
-                            Initialen.von(mg.vorname, mg.nachname), mg.name, neu = id !in vorher,
-                            weg = { aendern(mitglieder - id, gaeste) }, wegLabel = "${mg.name} entfernen",
-                        )
-                    }
+                    Spielerzeile(
+                        Initialen.von(mg.vorname, mg.nachname), mg.name, neu = id !in vorher, besetzt = mitglieder.size + gaeste.size,
+                        weg = { aendern(mitglieder - id, gaeste) }, wegLabel = "${mg.name} entfernen",
+                    )
                 }
                 gaeste.forEachIndexed { i, g ->
-                    key(g, gaeste.take(i).count { it == g }) {
-                        Spielerzeile(
-                            "G", g, gast = true, neu = i >= gaesteVorher,
-                            weg = { aendern(mitglieder, gaeste.filterIndexed { j, _ -> j != i }) }, wegLabel = "Gast ${i + 1} entfernen",
-                        )
-                    }
+                    Spielerzeile(
+                        "G", g, gast = true, neu = i >= gaesteVorher, besetzt = mitglieder.size + gaeste.size,
+                        weg = { aendern(mitglieder, gaeste.filterIndexed { j, _ -> j != i }) }, wegLabel = "Gast ${i + 1} entfernen",
+                    )
                 }
             }
         }
@@ -453,6 +448,7 @@ private fun Spielerzeile(
     du: Boolean = false,
     gast: Boolean = false,
     neu: Boolean = false,
+    besetzt: Int = 0,
     weg: (() -> Unit)? = null,
     wegLabel: String? = null,
 ) {
@@ -477,7 +473,8 @@ private fun Spielerzeile(
             )
             if (neu) ZeichnenderHaken(f.greenInk, 18.dp, dauer = 220, verzug = 0)
             if (du) Text("hat gebucht", style = Entwurf.subheadline, color = f.ink2)
-            if (weg != null) {
+            // Neu, sobald jemand geht: Sonst federte das X der Zeile zurueck, die nachrueckt.
+            if (weg != null) key(besetzt) {
                 Box(
                     Modifier
                         .size(44.dp)
