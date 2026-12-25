@@ -248,6 +248,10 @@ class KontoLogikTest {
         assertEquals(Merkmal.Darstellung.EINZELWAHL, merkmal("liste", optionen = 4).darstellung)
         assertEquals(Merkmal.Darstellung.EINGABE, merkmal("datum").darstellung)
         assertEquals(Merkmal.Darstellung.EINGABE, merkmal("zahl").darstellung)
+        // Die Zahlentastatur haengt an der Wertart der Datenbank; "number" gibt es dort nicht.
+        assertTrue(merkmal("zahl").istZahl)
+        assertFalse(merkmal("text").istZahl)
+        assertFalse(merkmal("datum").istZahl)
         assertEquals("nicht gesetzt · nur der Verein kann das ändern", KontoLogik.nurLesenText(merkmal("text", darfIch = false)))
     }
 

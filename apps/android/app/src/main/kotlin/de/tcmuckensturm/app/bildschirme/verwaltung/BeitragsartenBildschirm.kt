@@ -133,7 +133,6 @@ fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> 
                         z.anteil,
                         { setze(i, z.copy(anteil = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(5))) },
                         modifier = Modifier.weight(1f),
-                        platzhalter = "50",
                         stil = FeldStil.GRAU,
                         tastatur = KeyboardOptions(keyboardType = KeyboardType.Number),
                         bedienName = "Anteil in Prozent, Zeile ${i + 1}",

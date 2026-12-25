@@ -114,7 +114,7 @@ class AnmeldungTest {
         compose.onNodeWithContentDescription("Passwort anzeigen").assert(zustand("Ein"))
         compose.onNodeWithContentDescription("Passwort anzeigen").performClick()
         compose.onNodeWithContentDescription("Passwort anzeigen").assert(zustand("Aus"))
-        // Die Beschriftung steht nur noch als Platzhalter im Feld, nicht als Kicker darueber.
+        // Die Beschriftung steht im Feld, nicht als Kicker darueber.
         compose.onNodeWithText("PASSWORT").assertDoesNotExist()
         // Ohne Webadresse (lokal) gibt es keine Zeile zum Mitgliedsantrag.
         compose.onNodeWithText("Antrag stellen").assertDoesNotExist()

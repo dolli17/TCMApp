@@ -126,12 +126,13 @@ class IdeenBildfotoTest {
         assertEquals(2, vorschlagen)
     }
 
-    /** Wie iOS und Web: sichtbar "Beschreibung (freiwillig)", der Vorleser sagt "Beschreibung" (wie "Bemerkung" im Anmeldeblatt). */
+    /** TalkBack sagt genau einmal "Beschreibung (freiwillig)", wie es im Feld steht; das Beispiel steht als Hinweis darunter. */
     @Test
     fun beschreibungIstFreiwillig() {
         compose.setContent { TcmTheme(dunkel = false) { EinreichenBlattInhalt(RueckmeldungsArt.IDEE, nichtsSenden, {}, {}) } }
-        compose.onNodeWithText("Beschreibung (freiwillig)", useUnmergedTree = true).assertExists()
-        compose.onNodeWithContentDescription("Beschreibung").assertExists()
+        compose.onNodeWithContentDescription("Beschreibung (freiwillig)").assertExists()
+        compose.onNodeWithText("Beschreibung (freiwillig)", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText(IdeenLogik.hinweisBeschreibung(RueckmeldungsArt.IDEE)).assertExists()
     }
 
     /** Titel und Knopf folgen dem Segment; ohne Titel ist der Knopf gesperrt; ein Fehler der Datenbank bleibt im Blatt. */
@@ -164,7 +165,7 @@ class IdeenBildfotoTest {
         compose.onNodeWithText("Fehler").performClick()
         compose.onNodeWithText("Fehler melden").assertExists()
         antwort = Schreibergebnis.Ok("neu")
-        compose.onNodeWithContentDescription("Beschreibung").performTextInput("Beim Buchen")
+        compose.onNodeWithContentDescription("Beschreibung (freiwillig)").performTextInput("Beim Buchen")
         compose.onNodeWithText("Fehler senden").performClick()
         compose.waitForIdle()
         assertEquals(

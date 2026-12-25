@@ -25,11 +25,12 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * Die Formularzeilen auf einen Blick (docs/design/ios-stil.md, Abschnitt 2):
  * Feldzeile mit und ohne Fehler, Anmeldefeld mit Auge, Datum und Uhrzeit als
- * Kapsel, Menuezeile, Segment, Haken, Schalter und Suche.
+ * Kapsel, Menuezeile, Segment, Haken, Schalter, Suche und das Eingabefeld leer,
+ * gefuellt, mit Fehler, gesperrt und mehrzeilig.
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w412dp-h1400dp-xxhdpi")
+@Config(qualifiers = "w412dp-h1700dp-xxhdpi")
 class FormularBildfotoTest {
     @get:Rule val compose = createComposeRule()
 
@@ -80,7 +81,11 @@ class FormularBildfotoTest {
                 SchalterZeile("Mitspieler gesucht", true, {}, erste = true, beschreibung = "Dein Spiel erscheint unter „Offene Spiele“.")
                 SchalterZeile("Erinnerung am Vortag", false, {})
             }
-            Gruppe { TextZeile("Bemerkung", "", {}, erste = true) }
+            RahmenFeld("Straße und Hausnummer", "", {})
+            RahmenFeld("Verhältnis", "Mutter", {}, hinweis = "z. B. Mutter, Partner")
+            RahmenFeld("PLZ", "7037", {}, fehler = "Die PLZ hat fünf Ziffern.")
+            RahmenFeld("Mitgliedsnummer", "", {}, gesperrt = true)
+            RahmenFeld("Beschreibung (freiwillig)", "", {}, stil = FeldStil.GRAU, zeilen = 4..8)
         }
     }
 

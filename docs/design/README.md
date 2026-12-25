@@ -10,6 +10,7 @@ Wer eine Oberfläche baut oder ändert, liest zuerst diese Übersicht und dann d
 | Web am Telefon | Gliederung/Bedienung wie iOS, Aussehen wie `web.md` | [`ios-stil.md`](ios-stil.md) und [`web.md`](web.md) |
 | iOS | die App selbst | [`ios-stil.md`](ios-stil.md) |
 | Android | wie iOS, mit Android-Bedienung | [`ios-stil.md`](ios-stil.md) |
+| Bewegung von Knöpfen und Eingabefeldern (Web, iOS, Android) | überall dieselben Werte | [`bewegung.md`](bewegung.md) |
 | Texte der Oberfläche | überall dieselben | [`../begriffe.md`](../begriffe.md) |
 | Farben, Schriften, Radien | eine Quelle für alle | `packages/ui/src/tokens.ts` |
 

@@ -311,7 +311,7 @@ class OnboardingBildfotoTest {
     fun kindRichtetSeinKontoSelbstEin() {
         compose.setContent { TcmTheme(dunkel = false) { Assistent(OnboardingBeispiel.kind, null) } }
         compose.onNode(hasText("Deine Daten") and isHeading()).assertExists()
-        compose.onNodeWithText("Vorname").assertExists()
+        compose.onNodeWithContentDescription("Vorname").assertExists()
         compose.onNodeWithText("Weiter").assertHasClickAction()
     }
 
@@ -322,7 +322,7 @@ class OnboardingBildfotoTest {
     @Test
     fun kontoinhaberOhneVorschlag() {
         compose.setContent { TcmTheme(dunkel = false) { Assistent(OnboardingBeispiel.erwachsen, OnboardingSchrittKey.MANDAT) } }
-        compose.onNodeWithText("Kontoinhaber").assertExists()
+        compose.onNodeWithContentDescription("Kontoinhaber").assertExists()
         compose.onNodeWithText("Nora Neumitglied").assertDoesNotExist()
         compose.onNodeWithText(Mandatregeln.INHABER_HINWEIS).assertExists()
         // Ohne Kontoinhaber bleibt der Knopf gesperrt.
