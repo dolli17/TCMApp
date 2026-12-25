@@ -428,7 +428,7 @@ struct OnboardingAktionen: View {
             }
         }
         .sagtFeldfehlerAn(feldfehler, versuch: versuche)
-        .sensoryFeedback(.error, trigger: meldung) { _, neu in neu != nil }
+        .sensoryFeedback(.error, trigger: versuche)
         .onAppear { zurueckOben.aktion = k.zurueck }
     }
 
