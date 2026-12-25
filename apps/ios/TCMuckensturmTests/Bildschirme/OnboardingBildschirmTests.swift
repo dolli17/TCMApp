@@ -53,6 +53,27 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
         await pruefe("onboarding-notfall", schemata: [.dunkel], erwartet: [titel(.notfallkontakt)]) { assistent(a) }
     }
 
+    /// Fehlt zum Namen die Nummer, steht der Fehler am Telefon und geht weg, sobald sie da ist.
+    func testNotfallkontaktFehlerAmTelefon() async {
+        let a = Attrappe()
+        a.setze("mein_onboarding", json: zustand(bis: .notfallkontakt))
+        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") {
+            for feld in ["notfall_name", "notfall_telefon", "notfall_beziehung"] { $0[feld] = NSNull() }
+        })
+        await pruefe("onboarding-notfall-fehler", schemata: [.hell], erwartet: [titel(.notfallkontakt), "Weiter"], danach: { b in
+            @MainActor func fehler() -> Int { b.knoten().filter { $0.label == Profil.notfallPaarText }.count }
+            let name = await b.tippeText("Eva", feld: "Name")
+            XCTAssertTrue(name, "Feld Name")
+            XCTAssertTrue(b.tippe("Weiter"))
+            await b.warte { fehler() > 0 }
+            XCTAssertEqual(fehler(), 1, "\(b.texte())")
+            let telefon = await b.tippeText("1", feld: "Telefon")
+            XCTAssertTrue(telefon, "Feld Telefon")
+            let weg = await b.warte { fehler() == 0 }
+            XCTAssertTrue(weg, "Nach der Korrektur: \(b.texte())")
+        }) { assistent(a) }
+    }
+
     /// Der Mandatstext kommt aus mandat_vorschau. Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer, ohne Vorschlag (Entscheidung
     /// Lucas, 19.12.2026): kein vorbelegter Name, der Hinweis darunter, und ohne Namen bleibt
     /// "Mandat erteilen" gesperrt.

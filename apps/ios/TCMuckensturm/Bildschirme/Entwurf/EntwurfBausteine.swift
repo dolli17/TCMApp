@@ -518,9 +518,15 @@ struct RahmenFeld: View {
                     .padding(.horizontal, 4)
             }
         }
+        .onChange(of: fehler) { _, neu in
+            if let neu { UIAccessibility.post(notification: .announcement, argument: neu) }
+        }
     }
 
     private var rand: CGFloat { stil == .grau ? 16 : 14 }
+
+    /// Ein gesperrter Wert laesst sich nicht im Feld verschieben; er bricht um, statt abgeschnitten zu werden.
+    private var umbruch: ClosedRange<Int>? { zeilen ?? (gesperrt ? 1...8 : nil) }
 
     /// Beide Namen halten unsichtbar ihren Platz frei; darum ist der Kasten leer, aktiv und gefuellt gleich hoch.
     private var inhalt: some View {
@@ -528,7 +534,7 @@ struct RahmenFeld: View {
             Text(label).font(.body).hidden()
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).font(.caption).hidden()
-                if zeilen == nil {
+                if umbruch == nil {
                     // Bei grosser Schrift wird das Systemfeld erst beim Schreiben ein, zwei Punkte hoeher. Die Zeile gibt darum die Hoehe vor.
                     Text(verbatim: " ").font(.body).padding(.vertical, 1)
                         .frame(maxWidth: .infinity)
@@ -560,8 +566,8 @@ struct RahmenFeld: View {
         Group {
             if geheim && !zeigen {
                 SecureField("", text: geschrieben)
-            } else if let zeilen {
-                TextField("", text: geschrieben, axis: .vertical).lineLimit(zeilen)
+            } else if let umbruch {
+                TextField("", text: geschrieben, axis: .vertical).lineLimit(umbruch)
             } else {
                 TextField("", text: geschrieben)
             }
@@ -610,20 +616,23 @@ struct SuchEingabe: View {
     let bedienName: String
 
     @FocusState private var imFeld: Bool
+    @Environment(\.dynamicTypeSize) private var schrift
 
     var body: some View {
-        TextField("", text: $text)
-            .autocorrectionDisabled()
-            .focused($imFeld)
-            .accessibilityLabel(bedienName)
-            .background(alignment: .leading) {
-                Text(platzhalter)
-                    .foregroundStyle(Farbe.muted)
-                    .lineLimit(1)
-                    .opacity(text.isEmpty && !imFeld ? 1 : 0)
-                    .animation(FeldBewegung.platzhalter, value: imFeld)
-                    .accessibilityHidden(true)
-            }
+        // Der Platzhalter haelt seinen Platz auch unsichtbar, damit das Feld gleich hoch bleibt.
+        ZStack(alignment: .leading) {
+            Text(platzhalter)
+                .foregroundStyle(Farbe.muted)
+                .lineLimit(schrift.isAccessibilitySize ? nil : 1)
+                .opacity(text.isEmpty && !imFeld ? 1 : 0)
+                .animation(FeldBewegung.platzhalter, value: imFeld)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            TextField("", text: $text)
+                .autocorrectionDisabled()
+                .focused($imFeld)
+                .accessibilityLabel(bedienName)
+        }
     }
 }
 

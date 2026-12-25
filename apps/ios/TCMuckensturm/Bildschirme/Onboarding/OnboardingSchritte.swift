@@ -33,6 +33,21 @@ private struct FeldFehler: View {
 
     var body: some View {
         Text(text).font(.footnote).foregroundStyle(Farbe.redInk)
+            .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
+    }
+}
+
+/// Der Fehler steht an seinem Feld, bis genau dieses geaendert wird.
+private extension Profil.Fehler? {
+    func an(_ feld: String) -> String? { self?.feld == feld ? self?.meldung : nil }
+}
+
+private extension Binding where Value == String {
+    func nimmt(_ fehler: Binding<Profil.Fehler?>, an feld: String) -> Binding<String> {
+        Binding(get: { wrappedValue }, set: {
+            if fehler.wrappedValue?.feld == feld { fehler.wrappedValue = nil }
+            wrappedValue = $0
+        })
     }
 }
 
@@ -52,23 +67,15 @@ struct SchrittPasswort: View {
                 .fuss(OnboardingAktionen(k: k, speichern: k.weiter))
         } else {
             Section {
-                FormFeld(label: "Neues Passwort", text: feld("passwort", $passwort), fehler: fehler?.feld == "passwort" ? fehler?.meldung : nil,
+                FormFeld(label: "Neues Passwort", text: $passwort.nimmt($fehler, an: "passwort"), fehler: fehler.an("passwort"),
                          inhaltsTyp: .newPassword, gross: .never, geheim: true, bedienName: "Passwort")
-                FormFeld(label: "Passwort wiederholen", text: feld("wiederholung", $wiederholung),
-                         fehler: fehler?.feld == "wiederholung" ? fehler?.meldung : nil,
+                FormFeld(label: "Passwort wiederholen", text: $wiederholung.nimmt($fehler, an: "wiederholung"), fehler: fehler.an("wiederholung"),
                          inhaltsTyp: .newPassword, gross: .never, geheim: true, bedienName: "Passwort wiederholen")
             } footer: {
                 Text(PasswortTexte.setzenUnterzeile).font(.footnote).foregroundStyle(Farbe.ink2)
             }
             .fuss(OnboardingAktionen(k: k, speichern: speichern))
         }
-    }
-
-    private func feld(_ name: String, _ wert: Binding<String>) -> Binding<String> {
-        Binding(get: { wert.wrappedValue }, set: {
-            if fehler?.feld == name { fehler = nil }
-            wert.wrappedValue = $0
-        })
     }
 
     private func speichern() async -> Ergebnis {
@@ -166,7 +173,7 @@ struct SchrittStammdaten: View {
     }
 
     private func fehlerText(_ name: String) -> String? {
-        fehler?.feld == name ? fehler?.meldung : nil
+        fehler.an(name)
     }
 
     private func feld(
@@ -269,22 +276,31 @@ struct SchrittNotfallkontakt: View {
     @State private var name = ""
     @State private var telefon = ""
     @State private var beziehung = ""
-    @State private var fehler: String?
+    @State private var fehler: Profil.Fehler?
     @State private var bereit = false
 
     var body: some View {
         Section {
             FormFeld(
                 label: "Name",
-                text: Binding(get: { name }, set: { fehler = nil; name = $0 }),
-                fehler: fehler, inhaltsTyp: .name, gross: .words
+                text: $name.nimmt($fehler, an: "notfall_name"),
+                fehler: fehler.an("notfall_name"), inhaltsTyp: .name, gross: .words
             )
-            FormFeld(label: "Telefon", text: $telefon, inhaltsTyp: .telephoneNumber, tastatur: .phonePad)
-            FormFeld(label: "Verhältnis", text: $beziehung, hinweis: "Zum Beispiel Mutter oder Partner")
+            FormFeld(
+                label: "Telefon",
+                text: $telefon.nimmt($fehler, an: "notfall_telefon"),
+                fehler: fehler.an("notfall_telefon"), inhaltsTyp: .telephoneNumber, tastatur: .phonePad
+            )
+            FormFeld(
+                label: "Verhältnis",
+                text: $beziehung.nimmt($fehler, an: "notfall_beziehung"),
+                fehler: fehler.an("notfall_beziehung"), hinweis: "Zum Beispiel Mutter oder Partner"
+            )
         }
         .fuss(OnboardingAktionen(k: k) {
             let r = await k.daten.speichereNotfallkontakt(name: name, telefon: telefon, beziehung: beziehung)
-            if r.feld != nil { fehler = r.meldung; return .erfolg("") }
+            fehler = r.feld.map { Profil.Fehler(feld: $0, meldung: r.meldung) }
+            if fehler != nil { return .erfolg("") }
             return r.ok ? await k.weiter() : r
         })
         .onAppear {
@@ -447,27 +463,28 @@ struct SchrittTennis: View {
     @State private var lk = ""
     @State private var nuliga = ""
     @State private var bereit = false
-    @State private var fehler: String?
+    @State private var fehler: Profil.Fehler?
 
     var body: some View {
         Section {
             FormFeld(
-                label: LkEingabe.beschriftung, text: Binding(get: { lk }, set: { fehler = nil; lk = $0 }), fehler: fehler,
+                label: LkEingabe.beschriftung,
+                text: $lk.nimmt($fehler, an: TennisLogik.feldLk), fehler: fehler.an(TennisLogik.feldLk),
                 tastatur: .numbersAndPunctuation, gross: .characters, hinweis: TennisLogik.lkBeispiel
             )
-            FormFeld(label: "nuLiga-ID", text: Binding(get: { nuliga }, set: { fehler = nil; nuliga = $0 }), gross: .never, hinweis: "Freiwillig")
+            FormFeld(
+                label: TennisLogik.nuligaLabel,
+                text: $nuliga.nimmt($fehler, an: TennisLogik.feldNuliga), fehler: fehler.an(TennisLogik.feldNuliga),
+                gross: .never, hinweis: "Freiwillig"
+            )
         } footer: {
             if fehler == nil { Text(LkEingabe.hinweis).font(.footnote).foregroundStyle(Farbe.ink2) }
         }
         .fuss(OnboardingAktionen(k: k) {
-            switch Profil.tennisEingabePruefen(lk: lk, nuligaId: nuliga) {
-            case let .fehler(m):
-                fehler = m
-                return .fehler(m)
-            case let .ok(l, n):
-                let r = await k.daten.speichereTennis(lk: l ?? "", nuligaId: n ?? "")
-                return r.ok ? await k.weiter() : r
-            }
+            let r = await k.daten.speichereTennis(lk: lk, nuligaId: nuliga)
+            fehler = r.feld.map { Profil.Fehler(feld: $0, meldung: r.meldung) }
+            if fehler != nil { return .erfolg("") }
+            return r.ok ? await k.weiter() : r
         })
         .onAppear {
             guard !bereit else { return }
