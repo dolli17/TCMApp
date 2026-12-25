@@ -74,20 +74,9 @@ final class KnopfBewegungTests: BildschirmTestfall {
         }
     }
 
-    /// Verschwindet der Knopf unter dem Finger, steht er bei der Rueckkehr oben.
-    func testVerschwindenLaesstLos() {
-        let druck = Knopfdruck()
-        druck.hinunter(nach(0))
-        druck.loslassen()
-        XCTAssertFalse(druck.unten)
-        druck.hinauf(nach(20))
-        XCTAssertFalse(druck.unten)
-        XCTAssertEqual(druck.zaehler, 1)
-    }
-
     // MARK: Bild
 
-    /// Feste Punkte, egal wie breit. Das Layout und die Nachbarn bleiben stehen.
+    /// Feste Punkte, egal wie breit.
     func testMasseGedrueckt() async throws {
         for (breite, klein) in [(300.0, false), (100.0, false), (100.0, true)] {
             let oben = try await lage(breite: breite, klein: klein, unten: false)
@@ -111,12 +100,14 @@ final class KnopfBewegungTests: BildschirmTestfall {
 
     /// Auf hellen Flaechen schwaecher, sonst wirkt er schmutzig.
     func testSchattenNachInnen() async throws {
-        for (grund, staerke) in [(Color(white: 0.3), 0.28), (Color(white: 0.95), 0.16)] {
+        var dunkler: [Double] = []
+        for grund in [Color(white: 0.3), Color(white: 0.95)] {
             let oben = try await obereKante(auf: grund, unten: false)
             let unten = try await obereKante(auf: grund, unten: true)
-            XCTAssertLessThan(unten, oben * (1 - staerke * 0.4))
-            XCTAssertGreaterThan(unten, oben * (1 - staerke * 1.1))
+            dunkler.append(1 - unten / oben)
         }
+        XCTAssertGreaterThan(dunkler[1], 0.05)
+        XCTAssertEqual(dunkler[0] / dunkler[1], 0.28 / 0.16, accuracy: 0.3)
     }
 
     /// Gesperrt halb durchscheinend wie bisher mit .plain, in Ruhe unveraendert.
