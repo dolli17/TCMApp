@@ -19,13 +19,13 @@ import SwiftUI
 enum KnopfStufe: Sendable {
     case haupt, zweit, leise, gefahr, gefahrLeise
 
-    var grund: Color? {
+    var grund: Color {
         switch self {
         case .haupt: Farbe.blue
         case .zweit: Farbe.blueSoft
         case .leise: Farbe.surf
         case .gefahr: Farbe.red
-        case .gefahrLeise: nil
+        case .gefahrLeise: .clear
         }
     }
 }
@@ -67,7 +67,7 @@ struct KnopfFlaeche<Inhalt: View>: View {
             .minimumScaleFactor(0.75)
             .padding(.horizontal, eng ? 10 : groesse.rand)
             .frame(maxWidth: breit ? .infinity : nil, minHeight: groesse.hoehe)
-            .background(neutral ? Farbe.surf3 : stufe.grund ?? .clear, in: Capsule())
+            .background(neutral ? Farbe.surf3 : stufe.grund, in: Capsule())
             .overlay(Capsule().strokeBorder(linie, lineWidth: 1))
             .opacity(!aktiv && !neutral ? 0.5 : 1)
     }

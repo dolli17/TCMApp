@@ -57,13 +57,21 @@ final class KnopfBewegungTests: BildschirmTestfall {
         }
     }
 
+    /// Auch wenn der naechste Tipp kommt, bevor der vorige zu Ende eingetaucht ist.
     func testJederTippZaehlt() async {
-        let druck = Knopfdruck()
-        for _ in 0..<3 {
-            druck.ausgeloest()
-            await buehne.warte(hoechstens: 2) { !druck.unten }
+        for nachgemeldet in [false, true] {
+            let druck = Knopfdruck()
+            for ms in [0, 60, 120] {
+                druck.ausgeloest(nach(ms))
+                if nachgemeldet {
+                    druck.hinunter(nach(ms + 1))
+                    druck.hinauf(nach(ms + 1))
+                }
+            }
+            XCTAssertEqual(druck.zaehler, 3, "nachgemeldet: \(nachgemeldet)")
+            let oben = await buehne.warte(hoechstens: 2) { !druck.unten }
+            XCTAssertTrue(oben)
         }
-        XCTAssertEqual(druck.zaehler, 3)
     }
 
     /// Verschwindet der Knopf unter dem Finger, steht er bei der Rueckkehr oben.

@@ -114,7 +114,8 @@ struct Eingetaucht<Form: Shape>: ViewModifier {
                 .accessibilityHidden(true)
             }
             // Die Animation gilt nur hier drin. Was sich im Label gleichzeitig aendert, springt nicht mit.
-            .animation(blende) { $0.opacity(unten && grund == nil ? 0.8 : 1) }
+            // Nicht blasser, sonst faellt blaue Schrift auf Weiss unter 4,5 : 1.
+            .animation(blende) { $0.opacity(unten && grund == nil ? 0.9 : 1) }
             .animation(unten ? .easeOut(duration: Knopfdruck.eintauchen) : Knopfdruck.feder) { bild in
                 bild.visualEffect { knopf, lage in
                     // Feste Punkte statt Prozent, sonst schrumpfen breite Knoepfe zu stark.
@@ -193,27 +194,29 @@ final class Knopfdruck {
 
     @ObservationIgnored private var seit: ContinuousClock.Instant?
     @ObservationIgnored private var getippt = false
+    /// Den Druck hat die Aktion gezeigt, iOS 26 meldet ihn gleich noch einmal.
+    @ObservationIgnored private var nachmeldung = false
     /// Laeuft, solange ein kurzer Tipp noch zu Ende eintaucht.
     @ObservationIgnored private var nachlauf: Task<Void, Never>?
 
     func hinunter(_ jetzt: ContinuousClock.Instant = .now) {
-        if nachlauf == nil {
-            zaehler += 1
-        } else {
-            // Derselbe Tipp, von iOS 26 nachgemeldet.
-            getippt = true
-            nachlauf?.cancel()
-            nachlauf = nil
-        }
+        if nachmeldung { getippt = true } else { zaehler += 1 }
+        nachmeldung = false
+        nachlauf?.cancel()
+        nachlauf = nil
         seit = jetzt
         unten = true
     }
 
     func ausgeloest(_ jetzt: ContinuousClock.Instant = .now) {
-        getippt = true
-        if seit == nil {
+        if seit != nil {
+            getippt = true
+        } else {
+            nachmeldung = false
             hinunter(jetzt)
+            getippt = true
             hinauf(jetzt)
+            nachmeldung = true
         }
     }
 
@@ -235,6 +238,7 @@ final class Knopfdruck {
         nachlauf = nil
         seit = nil
         getippt = false
+        nachmeldung = false
         unten = false
     }
 }
