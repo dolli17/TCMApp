@@ -44,7 +44,7 @@ struct Glocke: View {
                     }
                 }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.eintauchend(auf: schlicht ? nil : Farbe.chip, klein: true, haptik: false))
         .accessibilityLabel(HomeLogik.glockenLabel(ungelesen))
         .onAppear { Task { await zaehlen() } }
     }

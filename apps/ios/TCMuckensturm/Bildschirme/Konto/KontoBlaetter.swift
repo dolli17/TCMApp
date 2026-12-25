@@ -803,8 +803,8 @@ private struct Einwilligungen: View {
                 .keyboardType(m.art == "zahl" ? .decimalPad : .default)
                 .accessibilityLabel(m.name)
                 if let t = texte[m.code], t != (m.werte.first?.text ?? "") {
-                    Button("Sichern") { ausfuehren { await daten.setzeMerkmal(code: m.code, text: t) } }
-                        .buttonStyle(.borderless)
+                    Button { ausfuehren { await daten.setzeMerkmal(code: m.code, text: t) } } label: { KnopfText("Sichern") }
+                        .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false, gesperrtBlass: false))
                         .font(.body.weight(.semibold))
                         .disabled(laeuft)
                 }

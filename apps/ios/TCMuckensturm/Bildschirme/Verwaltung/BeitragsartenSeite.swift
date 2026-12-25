@@ -169,7 +169,7 @@ private struct StaffelBlatt: View {
                         .frame(minHeight: 40)
                         .background(Farbe.blueSoft, in: Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.eintauchend(auf: Farbe.blueSoft, klein: true))
             } else if pruefung == nil {
                 BlattSatz(text: "Alle Monate sind vergeben. Kürze zuerst einen Zeitraum, um eine Zeile hinzuzufügen.")
             }
@@ -228,7 +228,7 @@ private struct StaffelZeileAnsicht: View {
                             .frame(width: 48, height: 48)
                             .background(Farbe.red.opacity(0.1), in: Circle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.eintauchend(auf: Farbe.red.opacity(0.1), klein: true, haptik: false))
                     .accessibilityLabel("Zeile entfernen")
                 }
             }

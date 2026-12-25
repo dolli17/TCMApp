@@ -428,7 +428,7 @@ private struct OffeneSpielZeile: View {
                 .frame(minHeight: 42)
                 .background(Farbe.blue, in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.eintauchend(auf: Farbe.blue, klein: true))
         .disabled(laeuft)
         .accessibilityLabel(SpieleLogik.mitspielenLabel(o, jetzt: jetzt))
     }

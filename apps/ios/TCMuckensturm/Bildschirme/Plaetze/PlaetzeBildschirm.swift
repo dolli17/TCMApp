@@ -435,7 +435,7 @@ private struct BuchenLeiste: View {
                     .frame(minHeight: 50)
                     .background(Farbe.blue, in: Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.eintauchend(auf: Farbe.blue))
             .accessibilityLabel("\(platz.name ?? "") um \(Zeit.minutesToTime(auswahl.minute)) Uhr buchen")
         }
         .padding(.leading, 18)

@@ -85,9 +85,8 @@ struct RunderKnopf: View {
                 .foregroundStyle(farbe)
                 .frame(width: groesse, height: groesse)
                 .background(Farbe.chip, in: Circle())
-                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.eintauchend(auf: Farbe.chip, klein: true, haptik: false))
         .accessibilityLabel(label)
     }
 }
@@ -535,11 +534,10 @@ struct GrossKnopf: View {
             }
             .frame(maxWidth: .infinity, minHeight: 54)
             .background(erledigt?.hinten ?? (gesperrt && !laeuft ? Farbe.chip : hinten), in: Capsule())
-            .contentShape(Capsule())
             .animation(ruhig ? nil : .easeOut(duration: 0.25), value: erledigt)
             .nachgeben(bei: erledigt)
         }
-        .buttonStyle(GrossKnopfStil())
+        .buttonStyle(.eintauchend(auf: stil == .text ? nil : hinten, haptik: stil != .text, gesperrtBlass: false))
         .disabled(gesperrt || laeuft || erledigt != nil)
         .sensoryFeedback(.success, trigger: erledigt) { _, neu in neu?.stil == .gruen || neu?.stil == .gelb }
     }
@@ -656,7 +654,7 @@ struct LeerKarte: View {
                         .frame(minHeight: 40)
                         .background(Farbe.blueSoft, in: Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.eintauchend(auf: Farbe.blueSoft, klein: true))
                 .padding(.top, 6)
             }
         }
@@ -665,13 +663,6 @@ struct LeerKarte: View {
         .frame(maxWidth: .infinity)
         .background(Farbe.surf, in: RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Entwurf.karte, style: .continuous).strokeBorder(Farbe.line, lineWidth: 1))
-    }
-}
-
-/// Ohne das Abblenden von .plain; nur beim Druecken etwas heller.
-private struct GrossKnopfStil: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.8 : 1)
     }
 }
 

@@ -571,9 +571,8 @@ private struct OffenKarte: View {
                 .frame(minHeight: 40)
                 .background { if voll { Capsule().fill(Farbe.onBrand) } }
                 .overlay { if !voll { Capsule().strokeBorder(Farbe.onBrand.opacity(0.85), lineWidth: 1.5) } }
-                .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.eintauchend(auf: voll ? Farbe.onBrand : nil, klein: true))
         .padding(.top, voll ? 12 : 10)
     }
 }

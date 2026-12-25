@@ -71,7 +71,7 @@ struct VeranstaltungBildschirm: View {
                                 .frame(width: 40, height: 40)
                                 .background(Farbe.chip, in: Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.eintauchend(auf: Farbe.chip, klein: true, haptik: false))
                         .accessibilityLabel("Teilen")
                     }
                 }
@@ -171,7 +171,7 @@ struct VeranstaltungBildschirm: View {
                                 .frame(maxWidth: .infinity, minHeight: 52)
                                 .background(Farbe.blueSoft, in: Capsule())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.eintauchend(auf: Farbe.blueSoft))
                     }
                     if abmelden {
                         Button { abmeldeFrage = true } label: {
@@ -182,7 +182,7 @@ struct VeranstaltungBildschirm: View {
                             .frame(maxWidth: .infinity, minHeight: 52)
                             .background(Farbe.red.opacity(0.1), in: Capsule())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.eintauchend(auf: Farbe.red.opacity(0.1)))
                         .disabled(laeuft)
                         // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
                         .confirmationDialog(
@@ -219,7 +219,7 @@ struct VeranstaltungBildschirm: View {
                             .frame(minHeight: 52)
                             .background(Farbe.blue, in: Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.eintauchend(auf: Farbe.blue))
                 }
             }
         }
@@ -733,9 +733,9 @@ struct AnmeldeKarte: View {
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(aus ? Farbe.line2 : Farbe.blueInk)
                 .frame(width: 38, height: 40)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
+        // Die Zahl gibt schon selbst einen Impuls (begleitung).
+        .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false, gesperrtBlass: false))
         .disabled(aus)
         .accessibilityLabel(label)
     }

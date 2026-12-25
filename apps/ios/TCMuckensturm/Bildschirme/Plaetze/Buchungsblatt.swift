@@ -272,9 +272,8 @@ private struct NurFuer: View {
                 .frame(width: 40, height: 40)
                 .background(Farbe.surf, in: Circle())
                 .overlay(Circle().strokeBorder(Farbe.line2, lineWidth: 1))
-                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.eintauchend(auf: Farbe.surf, klein: true, haptik: false))
         .disabled(aus)
         .opacity(aus ? 0.4 : 1)
         .accessibilityLabel(label)
@@ -299,9 +298,8 @@ private struct Chip: View {
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Farbe.muted)
                         .frame(width: 34, height: 40)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false))
                 .accessibilityLabel(wegLabel ?? "Entfernen")
             }
         }
@@ -351,9 +349,8 @@ private struct SpielerZeile: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Farbe.muted)
                         .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false))
                 .accessibilityLabel(wegLabel ?? "Entfernen")
             }
         }
@@ -900,7 +897,7 @@ private struct PersonZeile: View {
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, Farbe.red)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false))
                 .accessibilityLabel(wegLabel ?? "\(name) entfernen")
             }
             NamensKreis(text: kuerzel, art: kuerzel == "Du" ? .du : .andere, groesse: 38)
@@ -1151,7 +1148,10 @@ private struct VerwaltenInhalt: View {
                                 }
                             }
                             .frame(maxWidth: .infinity, minHeight: 50)
+                            // Rot getoent wie im Entwurf: die Gefahr sieht man, bevor man liest.
+                            .background(m.erledigt?.stil == .grau ? Farbe.chip : Farbe.red.opacity(0.1), in: Capsule())
                         }
+                        .buttonStyle(.eintauchend(auf: Farbe.red.opacity(0.1), gesperrtBlass: false))
                         .disabled(m.laeuft || m.erledigt != nil)
                         // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
                         .confirmationDialog(
@@ -1159,8 +1159,6 @@ private struct VerwaltenInhalt: View {
                         ) {
                             Button(v.stornoText(bestaetigen: false), role: .destructive) { ausfuehren(v) }
                         }
-                        // Rot getoent wie im Entwurf: die Gefahr sieht man, bevor man liest.
-                        .background(m.erledigt?.stil == .grau ? Farbe.chip : Farbe.red.opacity(0.1), in: Capsule())
                         .animation(Bewegung.feder, value: m.erledigt)
                         .nachgeben(bei: m.erledigt)
                         // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
@@ -1374,13 +1372,15 @@ private struct VerwaltenInhalt: View {
                         }
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(Eintauchend(form: aktionsForm, grund: Farbe.blueSoft))
                 .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
             }
         }
     }
+
+    private let aktionsForm = RoundedRectangle(cornerRadius: 16, style: .continuous)
 
     private func aktionsKnopf(_ text: String, symbol: String) -> some View {
         VStack(spacing: 4) {
@@ -1389,8 +1389,7 @@ private struct VerwaltenInhalt: View {
         }
         .foregroundStyle(Farbe.blueInk)
         .frame(maxWidth: .infinity, minHeight: 64)
-        .background(Farbe.blueSoft, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .contentShape(Rectangle())
+        .background(Farbe.blueSoft, in: aktionsForm)
     }
 
     // MARK: Spieler

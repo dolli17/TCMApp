@@ -416,7 +416,8 @@ struct OnboardingAktionen: View {
             BreiterKnopf(text: weiterText, laeuft: laeuft, gesperrt: gesperrt) { los(speichern) }
             // "Zurück" steht wie im Entwurf rund oben links (OnboardingKopfzeile).
             if let ueberspringen = k.ueberspringen {
-                Button("Überspringen") { los(ueberspringen) }
+                Button { los(ueberspringen) } label: { KnopfText("Überspringen") }
+                    .buttonStyle(.eintauchend(auf: nil, haptik: false, gesperrtBlass: false))
                     .disabled(laeuft)
                     .font(.system(size: 17, weight: .semibold))
                     .tint(Farbe.blueInk)
