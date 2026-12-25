@@ -12,12 +12,9 @@ import SwiftUI
 extension PrimitiveButtonStyle where Self == Eintauchend<Capsule> {
     /// Kapsel oder Kreis, siehe `Eintauchend`.
     static func eintauchend(
-        auf grund: Color?, rand: CGFloat = 0, klein: Bool = false, haptik: Bool = true, ruht: Bool = false,
-        gesperrtBlass: Bool = true
+        auf grund: Color?, rand: CGFloat = 0, klein: Bool = false, haptik: Bool = true, gesperrtBlass: Bool = true
     ) -> Self {
-        Eintauchend(
-            form: Capsule(), grund: grund, rand: rand, klein: klein, haptik: haptik, ruht: ruht, gesperrtBlass: gesperrtBlass
-        )
+        Eintauchend(form: Capsule(), grund: grund, rand: rand, klein: klein, haptik: haptik, gesperrtBlass: gesperrtBlass)
     }
 }
 
@@ -37,8 +34,6 @@ struct Eintauchend<Form: Shape>: PrimitiveButtonStyle {
     var klein = false
     /// Nur Haupt- und Zweitknoepfe, und nicht, wo die Aktion selbst schon einen Impuls gibt.
     var haptik = true
-    /// Gesperrt, ohne `disabled` zu sein.
-    var ruht = false
     /// Gesperrt halb durchscheinend wie bei `.plain`. Aus, wo das Label den Zustand selbst zeigt.
     var gesperrtBlass = true
 
@@ -67,7 +62,7 @@ private struct EintauchenderKnopf<Form: Shape>: View {
 
     var body: some View {
         Button(role: knopf.role) {
-            if !stil.ruht { druck.ausgeloest() }
+            druck.ausgeloest()
             knopf.trigger()
         } label: {
             // Unveraendert weitergeben: iOS 18 wendet einen Modifier hier zweimal an.
@@ -87,9 +82,9 @@ private struct Druckbild<Form: Shape>: ButtonStyle {
         configuration.label
             .opacity(blass ? 0.5 : 1)
             .modifier(Eingetaucht(form: stil.form, grund: stil.grund, rand: stil.rand, klein: stil.klein, unten: druck.unten))
-            .contentShape(Tippflaeche(form: stil.grund == nil ? AnyShape(Rectangle()) : AnyShape(stil.form)))
+            .contentShape(Tippflaeche())
             .onChange(of: configuration.isPressed) { _, gedrueckt in
-                if gedrueckt { if !stil.ruht { druck.hinunter() } } else { druck.hinauf() }
+                if gedrueckt { druck.hinunter() } else { druck.hinauf() }
             }
             .onDisappear { druck.loslassen() }
             .sensoryFeedback(.impact(weight: .light), trigger: druck.zaehler) { _, _ in stil.haptik }
@@ -156,12 +151,10 @@ private struct Innenschatten<Form: Shape>: View {
     }
 }
 
-/// Flaeche fuer Tipps: die Form in Ruhe, auch bei kleineren Knoepfen mindestens 44 x 44.
+/// Flaeche fuer Tipps: das ganze Rechteck in Ruhe, auch bei kleineren Knoepfen mindestens 44 x 44.
 private struct Tippflaeche: Shape {
-    let form: AnyShape
-
     func path(in lage: CGRect) -> Path {
-        form.path(in: lage.insetBy(dx: min(0, (lage.width - 44) / 2), dy: min(0, (lage.height - 44) / 2)))
+        Path(lage.insetBy(dx: min(0, (lage.width - 44) / 2), dy: min(0, (lage.height - 44) / 2)))
     }
 }
 

@@ -207,9 +207,9 @@ struct HerzKapsel: View {
             .padding(.trailing, 15)
             .frame(minWidth: 44, minHeight: 44)
             .background(dafuer ? Farbe.blueSoft : Farbe.chip, in: Capsule())
+            .contentShape(Capsule())
         }
-        // Die Haptik kommt nur beim Geben, nicht bei jedem Druecken.
-        .buttonStyle(.eintauchend(auf: dafuer ? Farbe.blueSoft : Farbe.chip, klein: true, haptik: false, ruht: gesperrt))
+        .buttonStyle(.plain)
         .sensoryFeedback(.impact(weight: .light), trigger: hoch)
         .accessibilityLabel(IdeenLogik.herzLabel(dafuer: dafuer, zahl: zahl))
         .accessibilityAddTraits(dafuer ? [.isSelected] : [])

@@ -438,9 +438,8 @@ private struct Mitspieler: View {
                         .font(Schrift.display(.halbfett, 15))
                         .foregroundStyle(Farbe.blueInk)
                         .frame(minHeight: 44)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false))
                 .padding(.top, 2)
                 .accessibilityLabel(gastgebuehrCents > 0 ? "Gast hinzufügen, \(Geld.formatCents(gastgebuehrCents))" : "Gast hinzufügen")
             }
@@ -835,7 +834,7 @@ private struct BuchenInhalt: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Farbe.blueInk)
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
                 .accessibilityLabel(m.gastgebuehr > 0 ? "Gast hinzufügen, \(Geld.formatCents(m.gastgebuehr))" : "Gast hinzufügen")
@@ -1468,7 +1467,7 @@ private struct VerwaltenInhalt: View {
                         Label(PlaetzeLogik.gastText(gebuehrCents: m.gastgebuehr), systemImage: "plus.circle.fill")
                             .foregroundStyle(Farbe.blueInk)
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false))
                     .gruppenZeile()
                 }
             } else if !eigen && b.binDabei != true {
@@ -1954,7 +1953,8 @@ private struct SpielerKreis: View {
         }
         VStack(spacing: 6) {
             if let aktion {
-                Button(action: aktion) { kreis }.buttonStyle(.plain)
+                Button(action: aktion) { kreis }
+                    .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false))
                     .accessibilityLabel(wegLabel ?? (art == .frei ? "Freier Platz, Mitspieler suchen" : name))
             } else {
                 kreis
