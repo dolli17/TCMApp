@@ -82,10 +82,14 @@ final class KontoBildschirmTests: BildschirmTestfall {
 
     // MARK: - Blaetter
 
-    private func blatt(_ art: KontoBlatt, _ a: Attrappe, erwartet: [String], schemata: [Schema] = Schema.allCases) async {
+    /// `werte`: was in den Feldern steht. Ein Hinweis darunter ("Zum Beispiel 14,5") zaehlt dafuer nicht.
+    private func blatt(_ art: KontoBlatt, _ a: Attrappe, erwartet: [String], werte: [String] = [], schemata: [Schema] = Schema.allCases) async {
         let client = a.client()
         let inhalt = await KontoBildschirm.lade(Kontodaten(client: client), Startdaten(client: client))
-        await pruefe("konto-blatt-\(art.rawValue)", schemata: schemata, erwartet: erwartet) {
+        await pruefe("konto-blatt-\(art.rawValue)", schemata: schemata, erwartet: erwartet, danach: { b in
+            let vorhanden = b.knoten().map(\.wert)
+            for wert in werte { XCTAssertTrue(vorhanden.contains(wert), "„\(wert)“ steht in keinem Feld: \(vorhanden)") }
+        }) {
             KontoBlattInhalt(art: art, inhalt: inhalt, zu: {}, gespeichert: { _ in }, geaendert: {}, erneut: {})
                 .environment(a.sitzung())
         }
@@ -96,7 +100,7 @@ final class KontoBildschirmTests: BildschirmTestfall {
     }
 
     func testBlattNotfallkontakt() async {
-        await blatt(.notfall, Attrappe(), erwartet: ["Notfallkontakt", "Erika Mustermann", "Mutter", "Speichern"])
+        await blatt(.notfall, Attrappe(), erwartet: ["Notfallkontakt", "Erika Mustermann", "Mutter", "Speichern"], werte: ["Mutter"])
     }
 
     func testBlattTennis() async {
@@ -110,7 +114,7 @@ final class KontoBildschirmTests: BildschirmTestfall {
             $0["lk"] = "LK14,5"
             $0["nuliga_id"] = "12345678"
         })
-        await blatt(.tennis, a, erwartet: ["Tennis", "14,5", "12345678"], schemata: [.hell])
+        await blatt(.tennis, a, erwartet: ["Tennis", "14,5", "12345678"], werte: ["LK14,5", "12345678"], schemata: [.hell])
     }
 
     func testBlattEinwilligungen() async {

@@ -521,16 +521,15 @@ struct RahmenFeld: View {
             Text(label).font(.body).hidden()
             VStack(alignment: .leading, spacing: 2) {
                 Text(label).font(.caption).hidden()
-                eingabe
-                    .font(.body)
-                    .foregroundStyle(gesperrt ? Farbe.ink2 : Farbe.ink)
-                    .disabled(gesperrt)
-                    .textContentType(inhaltsTyp)
-                    .keyboardType(tastatur)
-                    .textInputAutocapitalization(gross)
-                    .autocorrectionDisabled(ohneAutokorrektur || inhaltsTyp != nil || geheim)
-                    .focused($imFeld)
-                    .accessibilityLabel(bedienName ?? label)
+                if zeilen == nil {
+                    // Bei grosser Schrift wird das Systemfeld erst beim Schreiben ein, zwei Punkte hoeher. Die Zeile gibt darum die Hoehe vor.
+                    Text(verbatim: " ").font(.body).padding(.vertical, 1)
+                        .frame(maxWidth: .infinity)
+                        .hidden()
+                        .overlay { eingabe }
+                } else {
+                    eingabe
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -545,14 +544,25 @@ struct RahmenFeld: View {
         .padding(.vertical, 8)
     }
 
-    @ViewBuilder private var eingabe: some View {
-        if geheim && !zeigen {
-            SecureField("", text: $text)
-        } else if let zeilen {
-            TextField("", text: $text, axis: .vertical).lineLimit(zeilen)
-        } else {
-            TextField("", text: $text)
+    private var eingabe: some View {
+        Group {
+            if geheim && !zeigen {
+                SecureField("", text: $text)
+            } else if let zeilen {
+                TextField("", text: $text, axis: .vertical).lineLimit(zeilen)
+            } else {
+                TextField("", text: $text)
+            }
         }
+        .font(.body)
+        .foregroundStyle(gesperrt ? Farbe.ink2 : Farbe.ink)
+        .disabled(gesperrt)
+        .textContentType(inhaltsTyp)
+        .keyboardType(tastatur)
+        .textInputAutocapitalization(gross)
+        .autocorrectionDisabled(ohneAutokorrektur || inhaltsTyp != nil || geheim)
+        .focused($imFeld)
+        .accessibilityLabel(bedienName ?? label)
     }
 
     /// Das Feld wird dabei ausgetauscht; ohne neuen Fokus ginge die Tastatur mitten im Tippen zu.
