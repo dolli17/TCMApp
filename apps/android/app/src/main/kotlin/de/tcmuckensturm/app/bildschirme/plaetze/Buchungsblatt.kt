@@ -477,8 +477,9 @@ private fun Spielerzeile(
             if (neu) ZeichnenderHaken(f.greenInk, 18.dp, dauer = 220, verzug = 0)
             if (du) Text("hat gebucht", style = Entwurf.subheadline, color = f.ink2)
             if (weg != null) {
-                // Neu, sobald jemand geht: Sonst federte das X der Zeile zurueck, die nachrueckt.
-                val druck = key(besetzt) { rememberKnopfdruck(haptik = false) }
+                val druck = rememberKnopfdruck(haptik = false)
+                // Geht jemand, rueckt die naechste Zeile hierher nach. Ihr X soll nicht zurueckfedern.
+                LaunchedEffect(besetzt) { druck.tiefe.snapTo(0f) }
                 Box(
                     Modifier
                         .size(44.dp)
