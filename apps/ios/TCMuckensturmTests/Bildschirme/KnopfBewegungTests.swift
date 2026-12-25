@@ -1,0 +1,189 @@
+import SwiftUI
+import XCTest
+@testable import TCMuckensturm
+
+/// Knoepfe beim Druecken (docs/design/bewegung.md, Abschnitt 2 und 5).
+final class KnopfBewegungTests: BildschirmTestfall {
+    private let start = ContinuousClock.now
+
+    private func nach(_ ms: Int) -> ContinuousClock.Instant { start + .milliseconds(ms) }
+
+    // MARK: Wann der Knopf unten ist
+
+    func testLangerDruck() {
+        let druck = Knopfdruck()
+        druck.hinunter(nach(0))
+        XCTAssertTrue(druck.unten)
+        druck.ausgeloest(nach(600))
+        druck.hinauf(nach(600))
+        XCTAssertFalse(druck.unten, "Lang genug unten: Loslassen gilt sofort.")
+        XCTAssertEqual(druck.zaehler, 1)
+    }
+
+    /// Ein schneller Tipp soll zu sehen sein: Er taucht erst zu Ende ein.
+    func testKurzerTippTauchtGanzEin() async {
+        let druck = Knopfdruck()
+        druck.hinunter(nach(0))
+        druck.ausgeloest(nach(20))
+        druck.hinauf(nach(20))
+        XCTAssertTrue(druck.unten)
+        let oben = await buehne.warte(hoechstens: 2) { !druck.unten }
+        XCTAssertTrue(oben)
+        XCTAssertEqual(druck.zaehler, 1)
+    }
+
+    func testWegziehenLaesstSofortLos() {
+        let druck = Knopfdruck()
+        druck.hinunter(nach(0))
+        druck.hinauf(nach(20))
+        XCTAssertFalse(druck.unten)
+        XCTAssertEqual(druck.zaehler, 1)
+    }
+
+    /// Kurzer Tipp in einem Scrollbereich: iOS 18 meldet nur die Aktion, iOS 26 danach noch den Druck.
+    func testKurzerTippImScrollbereich() async {
+        for nachgemeldet in [false, true] {
+            let druck = Knopfdruck()
+            druck.ausgeloest(nach(0))
+            XCTAssertTrue(druck.unten)
+            if nachgemeldet {
+                druck.hinunter(nach(1))
+                druck.hinauf(nach(1))
+                XCTAssertTrue(druck.unten)
+            }
+            let oben = await buehne.warte(hoechstens: 2) { !druck.unten }
+            XCTAssertTrue(oben)
+            XCTAssertEqual(druck.zaehler, 1, "Ein Tipp, ein Impuls (nachgemeldet: \(nachgemeldet)).")
+        }
+    }
+
+    func testJederTippZaehlt() async {
+        let druck = Knopfdruck()
+        for _ in 0..<3 {
+            druck.ausgeloest()
+            await buehne.warte(hoechstens: 2) { !druck.unten }
+        }
+        XCTAssertEqual(druck.zaehler, 3)
+    }
+
+    /// Verschwindet der Knopf unter dem Finger, steht er bei der Rueckkehr oben.
+    func testVerschwindenLaesstLos() async {
+        let druck = Knopfdruck()
+        druck.hinunter(nach(0))
+        druck.loslassen()
+        XCTAssertFalse(druck.unten)
+        druck.hinauf(nach(20))
+        await buehne.atme(0.15)
+        XCTAssertFalse(druck.unten)
+        XCTAssertEqual(druck.zaehler, 1)
+    }
+
+    // MARK: Bild
+
+    /// Feste Punkte, egal wie breit. Das Layout und die Nachbarn bleiben stehen.
+    func testMasseGedrueckt() async throws {
+        for (breite, klein) in [(300.0, false), (100.0, false), (100.0, true)] {
+            let oben = try await lage(breite: breite, klein: klein, unten: false)
+            let unten = try await lage(breite: breite, klein: klein, unten: true)
+            XCTAssertEqual(oben.width, breite, accuracy: 0.6)
+            XCTAssertEqual(unten.width, breite - 4, accuracy: 0.6)
+            XCTAssertEqual(unten.midX, oben.midX, accuracy: 0.6)
+            XCTAssertEqual(unten.midY - oben.midY, klein ? 1 : 2, accuracy: 0.6)
+        }
+    }
+
+    func testBewegungReduzierenHaeltDenKnopfStill() async throws {
+        let oben = try await lage(breite: 300, unten: false, ruhig: true)
+        let unten = try await lage(breite: 300, unten: true, ruhig: true)
+        XCTAssertEqual(oben, unten)
+        // Dass der Druck ankommt, zeigt dann allein der Schatten.
+        let hell = try await obereKante(auf: .red, unten: false, ruhig: true)
+        let dunkler = try await obereKante(auf: .red, unten: true, ruhig: true)
+        XCTAssertLessThan(dunkler, hell - 0.05)
+    }
+
+    /// Auf hellen Flaechen schwaecher, sonst wirkt er schmutzig.
+    func testSchattenNachInnen() async throws {
+        for (grund, staerke) in [(Color(white: 0.3), 0.28), (Color(white: 0.95), 0.16)] {
+            let oben = try await obereKante(auf: grund, unten: false)
+            let unten = try await obereKante(auf: grund, unten: true)
+            XCTAssertLessThan(unten, oben * (1 - staerke * 0.4))
+            XCTAssertGreaterThan(unten, oben * (1 - staerke * 1.1))
+        }
+    }
+
+    // MARK: Aktion
+
+    /// VoiceOver, Schaltersteuerung und Tastatur aktivieren den Knopf ohne Druck.
+    func testAktionGenauEinmal() async {
+        var gross = 0, klein = 0, gesperrt = 0
+        buehne.zeige(VStack {
+            GrossKnopf(titel: "Speichern") { gross += 1 }
+            Knopf("Klein", groesse: .klein) { klein += 1 }
+            GrossKnopf(titel: "Gesperrt", gesperrt: true) { gesperrt += 1 }
+        })
+        let fehlt = await buehne.warteAuf(["Speichern", "Klein", "Gesperrt"])
+        XCTAssertEqual(fehlt, [])
+        XCTAssertTrue(buehne.tippe("Speichern"))
+        XCTAssertTrue(buehne.tippe("Klein"))
+        buehne.tippe("Gesperrt")
+        await buehne.atme(0.3)
+        XCTAssertEqual([gross, klein, gesperrt], [1, 1, 0])
+        let sperre = buehne.knoten().first { $0.label == "Gesperrt" }
+        XCTAssertEqual(sperre?.merkmale.contains(.notEnabled), true)
+    }
+
+    // MARK: Hilfen
+
+    private func zeige(_ grund: Color, breite: CGFloat, klein: Bool = false, unten: Bool, ruhig: Bool = false) async {
+        buehne.zeige(
+            Capsule().fill(grund).frame(width: breite, height: 50)
+                .modifier(Eingetaucht(form: Capsule(), grund: grund, klein: klein, unten: unten))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(.white)
+                .ignoresSafeArea()
+                .environment(\._accessibilityReduceMotion, ruhig)
+        )
+        await buehne.atme(0.1)
+    }
+
+    /// Umriss des Knopfs im Bild, in Punkten.
+    private func lage(breite: CGFloat, klein: Bool = false, unten: Bool, ruhig: Bool = false) async throws -> CGRect {
+        await zeige(.red, breite: breite, klein: klein, unten: unten, ruhig: ruhig)
+        let bild = try Pixel(buehne.bild())
+        let mitte = bild.hoehe / 2
+        let spalten = (0..<bild.breite).filter { bild.gruen($0, mitte) < 0.5 }
+        let zeilen = (0..<bild.hoehe).filter { bild.gruen(bild.breite / 2, $0) < 0.5 }
+        let (links, rechts) = (try XCTUnwrap(spalten.first), try XCTUnwrap(spalten.last))
+        let (oben, tief) = (try XCTUnwrap(zeilen.first), try XCTUnwrap(zeilen.last))
+        return CGRect(x: links, y: oben, width: rechts - links + 1, height: tief - oben + 1).applying(.init(scaleX: 0.5, y: 0.5))
+    }
+
+    /// Helligkeit (Rot) knapp innerhalb der oberen Kante.
+    private func obereKante(auf grund: Color, unten: Bool, ruhig: Bool = false) async throws -> Double {
+        await zeige(grund, breite: 300, unten: unten, ruhig: ruhig)
+        let bild = try Pixel(buehne.bild())
+        let kante = bild.hoehe / 2 - 50 + (unten && !ruhig ? 5 : 0)
+        return bild.rot(bild.breite / 2, kante + 2)
+    }
+}
+
+/// Bildpunkte zum Nachmessen, 2 je Punkt.
+private struct Pixel {
+    let breite: Int, hoehe: Int
+    private var werte: [UInt8]
+
+    init(_ bild: UIImage) throws {
+        let cg = try XCTUnwrap(bild.cgImage)
+        (breite, hoehe) = (cg.width, cg.height)
+        werte = [UInt8](repeating: 0, count: breite * hoehe * 4)
+        let kontext = try XCTUnwrap(CGContext(
+            data: &werte, width: breite, height: hoehe, bitsPerComponent: 8, bytesPerRow: breite * 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        kontext.draw(cg, in: CGRect(x: 0, y: 0, width: breite, height: hoehe))
+    }
+
+    func rot(_ x: Int, _ y: Int) -> Double { Double(werte[(y * breite + x) * 4]) / 255 }
+    func gruen(_ x: Int, _ y: Int) -> Double { Double(werte[(y * breite + x) * 4 + 1]) / 255 }
+}
