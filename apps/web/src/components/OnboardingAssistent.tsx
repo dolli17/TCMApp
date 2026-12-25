@@ -599,7 +599,7 @@ function Tennis({
     }}>
       <p className="unterzeile">Hilft dem Sportwart bei Mannschaften und Turnieren und bei der Suche nach Mitspielern.</p>
       <div className="formraster">
-      <HinweisFeld name={LK_FELD_LABEL} hinweis={`z. B. 18,4. ${LK_FELD_HINWEIS}`} fehler={lkGeprueft && !lkOk && LK_FELD_FEHLER}>
+      <HinweisFeld name={LK_FELD_LABEL} hinweis={`z. B. 18,5. ${LK_FELD_HINWEIS}`} fehler={lkGeprueft && !lkOk && LK_FELD_FEHLER}>
         {(angaben) => (
           <input
             {...angaben}
