@@ -125,6 +125,8 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 
 ### Textfeld im Kasten
 
+So setzt das Web Abschnitt 1 und 5 von [`bewegung.md`](bewegung.md) um:
+
 - Im leeren Feld steht der Name groß (Schrift der Eingabe) in `muted` in der Mitte. Beim
   Antippen gleitet er in 200 ms (`--ease-weich`) klein nach oben und wird `blueInk`; der Rand
   wird in 160 ms `blue`, der Ring in 200 ms sichtbar. Leer verlassen gleitet er zurück.
