@@ -138,7 +138,7 @@ export function MerkmalsFormular({
         {art === "liste" && (
           <HinweisFeld
             className="breit" name="Mögliche Werte"
-            hinweis="Eine Zeile je Wert, auf Wunsch mit Anzeigetext nach dem Gleichheitszeichen: silberne_nadel = Silberne Ehrennadel. Werte, die bereits jemandem zugeordnet sind, werden beim Entfernen stillgelegt statt gelöscht."
+            hinweis="Eine Zeile je Wert, auf Wunsch mit Anzeigetext nach dem Gleichheitszeichen, z. B. silberne_nadel = Silberne Ehrennadel. Werte, die bereits jemandem zugeordnet sind, werden beim Entfernen stillgelegt statt gelöscht."
           >
             {(angaben) => <textarea {...angaben} name="optionen" rows={5} defaultValue={optionenText} />}
           </HinweisFeld>

@@ -1008,9 +1008,12 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
         {/* Zweiter Schritt im Blatt, kein eigenes Fenster (Board 13 und 14). */}
         {stornoOffen && (
           <div className="blatt-gruppe">
-            {!nurStorno && !istSerientermin && b.spieler.length > 0 && darfVerwalten && (
+            {/* Wer die Nachricht bekommt: Mitspieler und bei einer fremden Buchung auch, wer gebucht hat. */}
+            {!nurStorno && !istSerientermin && darfVerwalten && (b.spieler.length > 0 || !b.ist_eigene) && (
               <p className="blatt-satz">
-                Mit {mitWem}. {b.spieler.length === 1 ? `${b.spieler[0]} bekommt` : "Alle bekommen"} eine Nachricht mit deinem Grund.
+                {b.spieler.length > 0 && `Mit ${mitWem}. `}
+                {b.spieler.length === 0 ? "Wer gebucht hat, bekommt"
+                  : b.spieler.length === 1 && b.ist_eigene ? `${b.spieler[0]} bekommt` : "Alle bekommen"} eine Nachricht mit deinem Grund.
               </p>
             )}
             {!darfVerwalten && darf.leave && (

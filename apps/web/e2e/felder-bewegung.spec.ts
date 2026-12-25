@@ -224,6 +224,12 @@ test("Bewegung reduzieren: der Name blendet über und gleitet nicht", async ({ p
   expect(gelaufen).toContain("--feld-blende");
   expect(gelaufen).not.toContain("transform");
   expect(await page.evaluate(() => [...new Set((window as unknown as { groessen: number[] }).groessen)])).toEqual([1.33, 1]);
+  // Zurück genauso: Beim Verlassen steht der Name noch klein da und wechselt erst, wenn er ausgeblendet ist.
+  expect(await kasten(email).locator(NAME).evaluate((el) => {
+    (document.activeElement as HTMLElement).blur();
+    return new DOMMatrix(getComputedStyle(el).transform).a;
+  })).toBe(1);
+  await erwarteGross(email, 4 / 3);
 });
 
 test("Suche: Lupe und Platzhalter bleiben, der Platzhalter blendet beim Antippen aus", async ({ page }) => {

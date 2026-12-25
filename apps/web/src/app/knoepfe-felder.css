@@ -254,6 +254,7 @@ a[class]:hover, .textknopf:hover, .kopf-verweis:hover, .leerzustand .knopf:hover
   }
   .verwaltung.mitglied-detail .karte.einstellungen .formraster > label > select { padding-right: 24px !important; background-position: right 0 center !important; }
   .verwaltung.mitglied-detail .karte.einstellungen .formraster > label > .beschreibung { margin: 2px 0 0 !important; text-align: left !important; align-self: flex-start; font-size: 12px; line-height: 1.35; color: var(--muted); }
+  .verwaltung.mitglied-detail .karte.einstellungen .formraster > label > .beschreibung.fehlertext { color: var(--red-ink); }
   .verwaltung.mitglied-detail .karte.einstellungen .formraster > label.breit { grid-column: span 6; }
   .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has(:is([name="wert:titel"], [name="wert:anrede"], [name="wert:geschlecht"])) { grid-column: span 2; }
   .verwaltung.mitglied-detail .karte.einstellungen .formraster > label:has([name="wert:plz"]) { grid-column: span 2; }

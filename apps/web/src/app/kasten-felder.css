@@ -34,7 +34,7 @@
 label:focus-within { --feld-name: var(--blue-ink); }
 label:has(> :is(input, textarea)[placeholder=" "]) > span:first-child {
   max-width: calc(100% / var(--feld-gross, 1)); overflow-wrap: anywhere;
-  transform-origin: 0 50%; transition: color .16s ease;
+  transform-origin: 0 50%; transition: color .16s ease; pointer-events: none;
 }
 /* Nur wer antippt oder leer verlässt, sieht die Bewegung. Ein gefülltes Feld
    ohne Fokus hat keinen Übergang: Vorbelegte Werte, Autofill und nachgeladene
@@ -42,8 +42,10 @@ label:has(> :is(input, textarea)[placeholder=" "]) > span:first-child {
 label:has(> :is(input, textarea)[placeholder=" "]:is(:focus, :placeholder-shown)) > span:first-child {
   transition: transform .2s var(--ease-weich), color .16s ease;
 }
-label:has(> :is(input, textarea)[placeholder=" "]:placeholder-shown:not(:is(:focus, :autofill))) > span:first-child {
-  transform: translateY(var(--feld-hub, 0px)) scale(var(--feld-gross, 1)); pointer-events: none;
+@media (prefers-reduced-motion: no-preference) {
+  label:has(> :is(input, textarea)[placeholder=" "]:placeholder-shown:not(:is(:focus, :autofill))) > span:first-child {
+    transform: translateY(var(--feld-hub, 0px)) scale(var(--feld-gross, 1));
+  }
 }
 /* Bewegung reduzieren: kein Gleiten, der Name blendet in 120 ms über. Ort,
    Größe und Deckkraft hängen an derselben Zahl; gewechselt wird, wenn er
