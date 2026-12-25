@@ -162,6 +162,8 @@ struct PasswortSchalter: View {
             sichtbar.toggle()
         } label: {
             Image(systemName: sichtbar ? "eye.slash" : "eye")
+                // Waechst nicht unbegrenzt mit, sonst braeche der Feldname daneben mitten im Wort.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .foregroundStyle(Farbe.muted)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())

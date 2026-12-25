@@ -264,6 +264,7 @@ struct OnboardingRahmen<Inhalt: View>: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaPadding(.bottom, fussHoehe)
+            .platzUnterFeld()
             .background(Farbe.bg.ignoresSafeArea())
             .navigationTitle(kicker.components(separatedBy: " · ").last ?? kicker)
             .toolbar(.hidden, for: .navigationBar)
