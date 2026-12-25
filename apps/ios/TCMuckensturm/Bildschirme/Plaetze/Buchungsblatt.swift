@@ -21,6 +21,12 @@ import SwiftUI
  */
 private let gast = "Gast"
 
+/// Alle heissen gleich. An der Kennung haengt, wen ein ✕ entfernt, auch wenn zwei im selben Moment getippt werden.
+private struct Gast: Identifiable {
+    let id = UUID()
+    var name = gast
+}
+
 struct Buchungsblatt: View {
     @Environment(\.dismiss) private var schliessen
     let modell: PlaetzeModell
@@ -298,8 +304,9 @@ private struct Chip: View {
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(Farbe.muted)
                         .frame(width: 34, height: 40)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false))
+                .buttonStyle(.plain)
                 .accessibilityLabel(wegLabel ?? "Entfernen")
             }
         }
@@ -349,8 +356,9 @@ private struct SpielerZeile: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Farbe.muted)
                         .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false))
+                .buttonStyle(.plain)
                 .accessibilityLabel(wegLabel ?? "Entfernen")
             }
         }
@@ -438,8 +446,9 @@ private struct Mitspieler: View {
                         .font(Schrift.display(.halbfett, 15))
                         .foregroundStyle(Farbe.blueInk)
                         .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false))
+                .buttonStyle(.plain)
                 .padding(.top, 2)
                 .accessibilityLabel(gastgebuehrCents > 0 ? "Gast hinzufügen, \(Geld.formatCents(gastgebuehrCents))" : "Gast hinzufügen")
             }
@@ -527,7 +536,7 @@ private struct BuchenInhalt: View {
     @State private var start: Int
     @State private var art: String
     @State private var mitglieder: [String] = []
-    @State private var gaeste: [String] = []
+    @State private var gaeste: [Gast] = []
     @State private var sucht = false
     @State private var filter = Suchfilter.offen
     @State private var suchen = false
@@ -597,7 +606,7 @@ private struct BuchenInhalt: View {
                     frei: frei > 0
                 )
                 await m.buchen(
-                    courtId: courtId, tag: tag, start: start, typ: art, mitglieder: mitglieder, gaeste: gaeste,
+                    courtId: courtId, tag: tag, start: start, typ: art, mitglieder: mitglieder, gaeste: gaeste.map(\.name),
                     sucht: sucht, filter: filter, bestaetigung: bestaetigung
                 )
             }
@@ -783,8 +792,8 @@ private struct BuchenInhalt: View {
                                          wegLabel: "\(mg.name) entfernen") { mitglieder.removeAll { $0 == id } }
                         }
                     }
-                    ForEach(Array(gaeste.enumerated()), id: \.offset) { i, _ in
-                        SpielerKreis(text: "G", name: "Gast", wegLabel: "Gast \(i + 1) entfernen") { gaeste.remove(at: i) }
+                    ForEach(Array(gaeste.enumerated()), id: \.element.id) { i, g in
+                        SpielerKreis(text: "G", name: "Gast", wegLabel: "Gast \(i + 1) entfernen") { gaeste.removeAll { $0.id == g.id } }
                     }
                     ForEach(0..<frei, id: \.self) { _ in
                         SpielerKreis(art: .frei, name: "frei") { suchfokus = true }
@@ -829,7 +838,7 @@ private struct BuchenInhalt: View {
                     .buttonStyle(.plain)
                     .gruppenZeile()
                 }
-                Button { gaeste.append(gast) } label: {
+                Button { gaeste.append(Gast()) } label: {
                     Label(PlaetzeLogik.gastMitbringen(gebuehrCents: m.gastgebuehr), systemImage: "plus")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Farbe.blueInk)
@@ -1029,7 +1038,7 @@ private struct VerwaltenInhalt: View {
     let kicker: String
 
     @State private var mitglieder: [String]
-    @State private var gaeste: [String]
+    @State private var gaeste: [Gast]
     @State private var sucht: Bool
     /// "Nur für …" der Suche, beim Oeffnen aus tagesplan
     @State private var filter: Suchfilter
@@ -1053,7 +1062,7 @@ private struct VerwaltenInhalt: View {
         self.tag = tag
         self.kicker = kicker
         _mitglieder = State(initialValue: (b.spielerIds ?? []).compactMap { $0 })
-        _gaeste = State(initialValue: (b.gaeste ?? []).compactMap { $0 })
+        _gaeste = State(initialValue: (b.gaeste ?? []).compactMap { $0 }.map { Gast(name: $0) })
         _sucht = State(initialValue: b.suchtMitspieler == true)
         _filter = State(initialValue: b.suchfilter)
     }
@@ -1091,7 +1100,7 @@ private struct VerwaltenInhalt: View {
 
     private var spielerGeaendert: Bool {
         let (m, g) = vorher()
-        return mitglieder.sorted() != m.sorted() || gaeste.sorted() != g.sorted()
+        return mitglieder.sorted() != m.sorted() || gaeste.map(\.name).sorted() != g.sorted()
     }
 
     private var sucheGeaendert: Bool {
@@ -1101,7 +1110,7 @@ private struct VerwaltenInhalt: View {
     private func verwerfen() {
         let (m, g) = vorher()
         mitglieder = m
-        gaeste = g
+        gaeste = g.map { Gast(name: $0) }
         sucht = b.suchtMitspieler == true
         filter = b.suchfilter
         suche = ""
@@ -1263,7 +1272,7 @@ private struct VerwaltenInhalt: View {
         if bearbeiten {
             ToolbarItem(placement: .confirmationAction) {
                 Button {
-                    let mitspieler = spielerGeaendert ? (mitglieder, gaeste) : nil
+                    let mitspieler = spielerGeaendert ? (mitglieder, gaeste.map(\.name)) : nil
                     let neueSuche = gesuchtZeile && sucheGeaendert ? (sucht, filter) : nil
                     if mitspieler == nil && neueSuche == nil {
                         bearbeiten = false
@@ -1431,8 +1440,8 @@ private struct VerwaltenInhalt: View {
                     let name = verzeichnis.first(where: { $0.id == id })?.name ?? "Mitglied"
                     PersonZeile(kuerzel: PlaetzeLogik.initialen(name: name), name: name, neu: !vorher().mitglieder.contains(id), weg: { mitglieder.removeAll { $0 == id } })
                 }
-                ForEach(Array(gaeste.enumerated()), id: \.offset) { i, g in
-                    PersonZeile(kuerzel: "G", name: g, neu: i >= vorher().gaeste.count, weg: { gaeste.remove(at: i) })
+                ForEach(Array(gaeste.enumerated()), id: \.element.id) { i, g in
+                    PersonZeile(kuerzel: "G", name: g.name, neu: i >= vorher().gaeste.count, weg: { gaeste.removeAll { $0.id == g.id } })
                 }
                 if !voll {
                     HStack(spacing: 10) {
@@ -1463,7 +1472,7 @@ private struct VerwaltenInhalt: View {
                         .buttonStyle(.plain)
                         .gruppenZeile()
                     }
-                    Button { gaeste.append(gast) } label: {
+                    Button { gaeste.append(Gast()) } label: {
                         Label(PlaetzeLogik.gastText(gebuehrCents: m.gastgebuehr), systemImage: "plus.circle.fill")
                             .foregroundStyle(Farbe.blueInk)
                     }

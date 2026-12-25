@@ -193,6 +193,39 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
             nicht: ["Noah Brandt"])
     }
 
+    /// Zwei Finger auf zwei ✕: Der zweite Tipp kommt, bevor das Blatt neu gezeichnet ist (TCM-161).
+    func testZweiGaesteImSelbenMomentEntfernen() async throws {
+        let a = Attrappe()
+        a.setze("tagesplan") { anfrage in
+            let text = Beispiel.veraendert("tagesplan") { zeilen in
+                zeilen.map { z in
+                    guard (z["belegung_id"] as? String)?.hasSuffix("0001") == true else { return z }
+                    return z.merging(["spieler_ids": [String](), "gaeste": ["Gast A", "Gast B", "Gast C"]]) { _, neu in neu }
+                }
+            }
+            return .json(anfrage.text("p_tag").map { text.replacingOccurrences(of: Beispiel.tag(0), with: $0) } ?? text)
+        }
+        let m = await modell(a)
+        let b = try belegung(m, "0001")
+        buehne.zeige(Buchungsblatt(modell: m, fenster: .verwalten(belegung: b, platzName: "Platz 1", tag: m.datum)))
+        var fehlt = await buehne.warteAuf(["Bearbeiten"])
+        XCTAssertEqual(fehlt, [])
+        XCTAssertTrue(buehne.tippe("Bearbeiten"))
+        fehlt = await buehne.warteAuf(["Gast A entfernen", "Gast B entfernen", "Gast C entfernen"])
+        XCTAssertEqual(fehlt, [])
+
+        let knoten = buehne.knoten()
+        for name in ["Gast A entfernen", "Gast B entfernen"] {
+            let kreuz = try XCTUnwrap(knoten.first { $0.label == name })
+            XCTAssertTrue(kreuz.objekt.accessibilityActivate())
+        }
+        await buehne.atme()
+        XCTAssertTrue(buehne.tippe("Fertig"))
+        let gespeichert = await buehne.warte { a.letzte("buchung_mitspieler_setzen") != nil }
+        XCTAssertTrue(gespeichert)
+        XCTAssertEqual(a.letzte("buchung_mitspieler_setzen")?["p_gaeste"] as? [String], ["Gast C"])
+    }
+
     /// Fremdes Spiel, das Mitspieler sucht.
     func testBlattMitspielen() async throws {
         let m = await modell(Attrappe())
