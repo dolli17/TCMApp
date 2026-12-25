@@ -573,7 +573,7 @@ private struct OffenKarte: View {
                 .background { if voll { Capsule().fill(Farbe.onBrand) } }
                 .overlay { if !voll { Capsule().strokeBorder(Farbe.onBrand.opacity(0.85), lineWidth: 1.5) } }
         }
-        .buttonStyle(.eintauchend(auf: voll ? Farbe.onBrand : karte, klein: true))
+        .buttonStyle(.eintauchend(auf: voll ? Farbe.onBrand : karte, rand: voll ? 0 : 1.5, klein: true))
         .padding(.top, voll ? 12 : 10)
     }
 }

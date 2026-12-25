@@ -12,9 +12,12 @@ import SwiftUI
 extension PrimitiveButtonStyle where Self == Eintauchend<Capsule> {
     /// Kapsel oder Kreis, siehe `Eintauchend`.
     static func eintauchend(
-        auf grund: Color?, klein: Bool = false, haptik: Bool = true, ruht: Bool = false, gesperrtBlass: Bool = true
+        auf grund: Color?, rand: CGFloat = 0, klein: Bool = false, haptik: Bool = true, ruht: Bool = false,
+        gesperrtBlass: Bool = true
     ) -> Self {
-        Eintauchend(form: Capsule(), grund: grund, klein: klein, haptik: haptik, ruht: ruht, gesperrtBlass: gesperrtBlass)
+        Eintauchend(
+            form: Capsule(), grund: grund, rand: rand, klein: klein, haptik: haptik, ruht: ruht, gesperrtBlass: gesperrtBlass
+        )
     }
 }
 
@@ -29,6 +32,8 @@ struct Eintauchend<Form: Shape>: PrimitiveButtonStyle {
     let form: Form
     /// Darauf liegt der Schatten. Ohne Grund (nur Text oder Symbol) wird stattdessen der Inhalt etwas blasser.
     let grund: Color?
+    /// Breite einer Linie, die den Knopf erst erkennbar macht: Der Schatten laesst sie frei.
+    var rand: CGFloat = 0
     var klein = false
     /// Nur Haupt- und Zweitknoepfe, und nicht, wo die Aktion selbst schon einen Impuls gibt.
     var haptik = true
@@ -81,7 +86,7 @@ private struct Druckbild<Form: Shape>: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .opacity(blass ? 0.5 : 1)
-            .modifier(Eingetaucht(form: stil.form, grund: stil.grund, klein: stil.klein, unten: druck.unten))
+            .modifier(Eingetaucht(form: stil.form, grund: stil.grund, rand: stil.rand, klein: stil.klein, unten: druck.unten))
             .contentShape(Tippflaeche(form: stil.grund == nil ? AnyShape(Rectangle()) : AnyShape(stil.form)))
             .onChange(of: configuration.isPressed) { _, gedrueckt in
                 if gedrueckt { if !stil.ruht { druck.hinunter() } } else { druck.hinauf() }
@@ -95,6 +100,7 @@ private struct Druckbild<Form: Shape>: ButtonStyle {
 struct Eingetaucht<Form: Shape>: ViewModifier {
     let form: Form
     let grund: Color?
+    var rand: CGFloat = 0
     var klein = false
     let unten: Bool
     @Environment(\.accessibilityReduceMotion) private var ruhig
@@ -107,7 +113,7 @@ struct Eingetaucht<Form: Shape>: ViewModifier {
             .overlay {
                 // Steht nur beim Druecken da und wird einmal gezeichnet; bewegt wird allein die Deckkraft.
                 ZStack {
-                    if unten, let grund { Innenschatten(form: form, grund: grund).transition(.opacity) }
+                    if unten, let grund { Innenschatten(form: form, grund: grund).padding(rand).transition(.opacity) }
                 }
                 .animation(blende, value: unten)
                 .allowsHitTesting(false)

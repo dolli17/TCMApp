@@ -148,6 +148,9 @@ Reihenfolge der Abschnitte. Die Texte stehen in `docs/begriffe.md`.
 - **Knöpfe:** Maßstab sind die System-Knöpfe der iOS-Bildschirme, nicht
   `Knoepfe.swift`. Systemschrift, drei Stufen (Haupt gefüllt, Zweit getönt
   ohne Rand, Leise als Text). Space Grotesk nur noch für „Buchen“.
+  Beim Drücken tauchen sie ein ([`bewegung.md`](bewegung.md), Abschnitt 2), in
+  iOS mit `.buttonStyle(.eintauchend(auf: <Grund>))` aus `Entwurf/KnopfBewegung.swift`.
+  Zeilen, Karten, Verweise und Auswahl bleiben bei `.plain`.
 - **Abschnittsköpfe:** Normale Schreibung wie in iOS, keine Versalien. Keine
   Kicker-Etiketten über Feldern; das Etikett steht in der Formularzeile.
 - **Raster am Telefon:** Spalten mindestens 34 breit; passen nicht alle Plätze,

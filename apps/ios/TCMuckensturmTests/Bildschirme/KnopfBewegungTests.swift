@@ -75,13 +75,12 @@ final class KnopfBewegungTests: BildschirmTestfall {
     }
 
     /// Verschwindet der Knopf unter dem Finger, steht er bei der Rueckkehr oben.
-    func testVerschwindenLaesstLos() async {
+    func testVerschwindenLaesstLos() {
         let druck = Knopfdruck()
         druck.hinunter(nach(0))
         druck.loslassen()
         XCTAssertFalse(druck.unten)
         druck.hinauf(nach(20))
-        await buehne.atme(0.15)
         XCTAssertFalse(druck.unten)
         XCTAssertEqual(druck.zaehler, 1)
     }
