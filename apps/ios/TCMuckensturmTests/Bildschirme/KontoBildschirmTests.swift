@@ -82,7 +82,7 @@ final class KontoBildschirmTests: BildschirmTestfall {
 
     // MARK: - Blaetter
 
-    /// `werte`: was in den Feldern steht. Ein Hinweis darunter ("Zum Beispiel 14,5") zaehlt dafuer nicht.
+    /// `werte`: was in den Feldern steht. Ein Hinweis darunter ("z. B. 18,5") zaehlt dafuer nicht.
     private func blatt(_ art: KontoBlatt, _ a: Attrappe, erwartet: [String], werte: [String] = [], schemata: [Schema] = Schema.allCases, danach: ((Buehne) async -> Void)? = nil) async {
         let client = a.client()
         let inhalt = await KontoBildschirm.lade(Kontodaten(client: client), Startdaten(client: client))
@@ -126,6 +126,9 @@ final class KontoBildschirmTests: BildschirmTestfall {
             XCTAssertTrue(telefon, "Feld Telefon")
             await b.atme()
             XCTAssertEqual(fehler(), 1, "Nach dem Antippen")
+            b.aktivesFeld?.insertText(" ")
+            await b.atme()
+            XCTAssertEqual(fehler(), 1, "Ein Leerzeichen ist keine Nummer")
             b.aktivesFeld?.insertText("1")
             let weg = await b.warte { fehler() == 0 }
             XCTAssertTrue(weg, "Nach der Korrektur: \(b.texte())")

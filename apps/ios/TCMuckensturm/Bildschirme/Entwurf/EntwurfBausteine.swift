@@ -517,6 +517,7 @@ struct RahmenFeld: View {
                     .font(.footnote)
                     .foregroundStyle(Farbe.ink2)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(hinweis.replacingOccurrences(of: "z. B.", with: "zum Beispiel"))
                     .padding(.horizontal, 4)
             }
             if let fehler {

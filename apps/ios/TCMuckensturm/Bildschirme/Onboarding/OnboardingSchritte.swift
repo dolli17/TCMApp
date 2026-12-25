@@ -36,7 +36,7 @@ private struct FeldFehler: View {
     }
 }
 
-/// Der Fehler steht an seinem Feld, bis genau dieses geaendert wird.
+/// Der Fehler steht an seinem Feld, bis genau dieses geaendert wird. "Beides oder keins" haengt an zwei Feldern und wird im Schritt geprueft.
 private extension Profil.Fehler? {
     func an(_ feld: String) -> String? { self?.feld == feld ? self?.meldung : nil }
 }
@@ -44,7 +44,7 @@ private extension Profil.Fehler? {
 private extension Binding where Value == String {
     func nimmt(_ fehler: Binding<Profil.Fehler?>, an feld: String) -> Binding<String> {
         Binding(get: { wrappedValue }, set: {
-            if fehler.wrappedValue?.feld == feld { fehler.wrappedValue = nil }
+            if let f = fehler.wrappedValue, f.feld == feld, f.meldung != Profil.notfallPaarText { fehler.wrappedValue = nil }
             wrappedValue = $0
         })
     }
@@ -150,6 +150,7 @@ struct SchrittStammdaten: View {
             case let .fehler(f):
                 fehler = f
                 zeigeFeld(f.feld)
+                FehlerAnsage.senden(f.meldung)
                 return .erfolg("")
             case let .ok(geburtstag):
                 senden["geburtsdatum"] = geburtstag
@@ -296,7 +297,7 @@ struct SchrittNotfallkontakt: View {
             FormFeld(
                 label: "Verhältnis",
                 text: $beziehung.nimmt($fehler, an: "notfall_beziehung"),
-                fehler: fehler.an("notfall_beziehung"), hinweis: "Zum Beispiel Mutter oder Partner"
+                fehler: fehler.an("notfall_beziehung"), hinweis: "z. B. Mutter, Partner"
             )
         }
         .fuss(OnboardingAktionen(k: k) {
@@ -309,7 +310,6 @@ struct SchrittNotfallkontakt: View {
             return r.ok ? await k.weiter() : r
         })
         .onChange(of: [name, telefon]) {
-            // "Beides oder keins" behebt auch, wer das andere Feld leert.
             if fehler?.meldung == Profil.notfallPaarText, Profil.notfallPaar(["notfall_name": name, "notfall_telefon": telefon]) == nil { fehler = nil }
         }
         .onAppear {

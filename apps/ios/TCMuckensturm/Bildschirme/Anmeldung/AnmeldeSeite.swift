@@ -203,7 +203,6 @@ struct AnmeldeHinweis: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background((ok ? Farbe.green : Farbe.red).opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
     }
 }
 

@@ -67,13 +67,14 @@ struct PasswortVergessenBildschirm: View {
         guard !laeuft else { return }
         meldung = nil
         fehler = PasswortRegeln.adressePruefen(adresse.wrappedValue)
-        guard fehler == nil else { return }
+        if let fehler { return FehlerAnsage.senden(fehler) }
         laeuft = true
         Task {
             let stoerung = await sitzung.passwortLinkAnfordern(email: adresse.wrappedValue)
             laeuft = false
             if let stoerung {
                 fehler = stoerung
+                FehlerAnsage.senden(stoerung)
             } else {
                 meldung = PasswortTexte.unterwegs
             }

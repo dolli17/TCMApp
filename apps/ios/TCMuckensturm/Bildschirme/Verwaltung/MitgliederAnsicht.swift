@@ -256,13 +256,13 @@ struct AlleMitgliederSeite: View {
 /// Graues Suchfeld mit Lupe.
 struct Suchfeld: View {
     @Binding var text: String
-    var platzhalter = "Suchen"
+    let platzhalter: String
     @FocusState private var imFeld: Bool
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Farbe.muted).accessibilityHidden(true)
-            SuchEingabe(text: $text, platzhalter: platzhalter, bedienName: "Suche")
+            SuchEingabe(text: $text, platzhalter: platzhalter, bedienName: "\(platzhalter) suchen")
                 .font(.body)
                 .foregroundStyle(Farbe.ink)
                 .textInputAutocapitalization(.never)

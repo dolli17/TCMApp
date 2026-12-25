@@ -328,7 +328,7 @@ private struct SerieAnlegenBlatt: View {
             zu: { modell.blatt = nil }
         ) {
             if let fehler { BlattFehler(text: fehler) }
-            RahmenFeld(label: "Titel", text: feld(\.title), stil: .grau, hinweis: "Zum Beispiel Jugendtraining")
+            RahmenFeld(label: "Titel", text: feld(\.title), stil: .grau, hinweis: "z. B. Jugendtraining")
             AbschnittTitel(titel: "Art")
             WahlKapseln(optionen: stand.blockungsarten.map { ($0.schluessel, $0.name ?? $0.schluessel) }, auswahl: feld(\.bookingTypeCode))
             AbschnittTitel(titel: "Platz")

@@ -967,7 +967,7 @@ private struct SperrAnsicht: View {
                 }
                 .pickerStyle(.menu)
                 .gruppenZeile()
-                RahmenFeld(label: "Grund", text: $grund, bedienName: "Grund der Sperrung", hinweis: "Freiwillig, zum Beispiel nach Regen")
+                RahmenFeld(label: "Grund", text: $grund, bedienName: "Grund der Sperrung", hinweis: "Freiwillig, z. B. nach Regen")
                     .feldZeile()
             } footer: {
                 Text("Gesperrt wird \(Zeit.minutesToTime(stunde))–\(Zeit.minutesToTime(bis)) Uhr auf \(platzName).")
@@ -1225,7 +1225,7 @@ private struct VerwaltenInhalt: View {
             }
             Button("Abbrechen", role: .cancel) { grund = "" }
         } message: {
-            Text(v.serientermin ? "Zum Beispiel „Ferien“." : "Der Grund steht in der Nachricht an die Betroffenen.")
+            Text(v.serientermin ? "z. B. Ferien" : "Der Grund steht in der Nachricht an die Betroffenen.")
         }
     }
 
@@ -1658,7 +1658,7 @@ private struct SperreBearbeiten: View {
                 }
                 .pickerStyle(.menu)
                 .gruppenZeile()
-                RahmenFeld(label: "Grund", text: $grund, bedienName: "Grund der Sperrung", hinweis: "Freiwillig, zum Beispiel nach Regen")
+                RahmenFeld(label: "Grund", text: $grund, bedienName: "Grund der Sperrung", hinweis: "Freiwillig, z. B. nach Regen")
                     .feldZeile()
             } header: {
                 GruppenKopf(titel: "Art")
@@ -1854,7 +1854,7 @@ private struct UmsetzAnsicht: View {
                 RahmenFeld(
                     label: grundNoetig ? "Grund" : "Grund (freiwillig)", text: $grund, zeilen: 1...3,
                     bedienName: grundNoetig ? "Grund fürs Umsetzen" : "Grund fürs Umsetzen, freiwillig",
-                    hinweis: "Zum Beispiel: Platz 3 steht unter Wasser"
+                    hinweis: "z. B. Platz 3 steht unter Wasser"
                 )
                 .focused($grundFokus)
                 .feldZeile()

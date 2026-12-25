@@ -645,7 +645,7 @@ struct AnmeldeKarte: View {
 
                     RahmenFeld(
                         label: "Bemerkung (freiwillig)", text: $bemerkung, stil: .grau, zeilen: 1...4,
-                        hinweis: arbeitsdienst ? "Zum Beispiel: Komme erst um 10 Uhr" : "Zum Beispiel vegetarisch"
+                        hinweis: arbeitsdienst ? "z. B. komme erst um 10 Uhr" : "z. B. vegetarisch"
                     )
                     .focused($feld)
                     .id("bemerkung")

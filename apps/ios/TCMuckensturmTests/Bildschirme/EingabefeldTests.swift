@@ -83,7 +83,7 @@ final class EingabefeldTests: BildschirmTestfall {
     /// Ein gesperrter Wert ist auch in der laengsten erlaubten Form (E-Mail, 254 Zeichen) bei groesster Schrift ganz zu sehen.
     func testGesperrterWertBrichtUm() async {
         let stand = Stand()
-        stand.text = String(repeating: "lange.adresse.", count: 17) + "@example.com.org"
+        stand.text = String(repeating: "lange.adresse.", count: 17) + "test@example.com"
         XCTAssertEqual(stand.text.count, 254)
         buehne.zeige(ScrollView { Probe(stand: stand, gesperrt: true) }, schrift: .accessibility5)
         await buehne.atme(0.3)

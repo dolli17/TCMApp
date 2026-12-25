@@ -81,6 +81,9 @@ struct AnmeldenBildschirm: View {
 
     private func absenden() {
         fehler = nil
-        Task { fehler = await sitzung.anmelden(email: email, passwort: passwort) }
+        Task {
+            fehler = await sitzung.anmelden(email: email, passwort: passwort)
+            if let fehler { FehlerAnsage.senden(fehler) }
+        }
     }
 }

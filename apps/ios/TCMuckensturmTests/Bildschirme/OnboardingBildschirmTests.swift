@@ -41,6 +41,21 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
         XCTAssertEqual(Set(a.rpcs), ["mein_onboarding", "mein_profil", "meine_zustimmungen", "meine_merkmale"])
     }
 
+    /// Was die App selbst prueft, wird genauso je Versuch einmal angesagt.
+    func testStammdatenFehlerWirdAngesagt() async {
+        let a = Attrappe()
+        a.setze("mein_onboarding", json: zustand(bis: .stammdaten))
+        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { $0["strasse"] = NSNull() })
+        hoereMit()
+        await pruefe("onboarding-stammdaten-fehler", schemata: [.hell], erwartet: [titel(.stammdaten), "Brandt", "Weiter"], danach: { b in
+            for versuch in 1...2 {
+                XCTAssertTrue(b.tippe("Weiter"))
+                await b.warte { self.angesagt.count == versuch }
+            }
+            XCTAssertEqual(self.angesagt, ["Straße fehlt.", "Straße fehlt."])
+        }) { assistent(a) }
+    }
+
     func testRechtliches() async {
         let a = Attrappe()
         a.setze("mein_onboarding", json: zustand(bis: .rechtliches))
@@ -81,8 +96,11 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
             }
             XCTAssertEqual(self.angesagt, Array(repeating: Profil.notfallPaarText, count: 3), "Je Versuch einmal angesagt")
             XCTAssertEqual(fehler(), 1, "\(b.texte())")
-            let telefon = await b.tippeText("1", feld: "Telefon")
+            let telefon = await b.tippeText(" ", feld: "Telefon")
             XCTAssertTrue(telefon, "Feld Telefon")
+            await b.atme()
+            XCTAssertEqual(fehler(), 1, "Ein Leerzeichen ist keine Nummer")
+            b.aktivesFeld?.insertText("1")
             let beides = await b.warte { fehler() == 0 }
             XCTAssertTrue(beides, "Beide ausgefuellt: \(b.texte())")
         }) { assistent(a) }

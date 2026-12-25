@@ -128,7 +128,7 @@ struct PasswortSetzenBildschirm: View {
     private func speichern() {
         guard !laeuft else { return }
         fehler = PasswortRegeln.pruefen(passwort: passwort, wiederholung: wiederholung)
-        guard fehler == nil else { return }
+        if let fehler { return FehlerAnsage.senden(fehler) }
         laeuft = true
         let runde = sitzung.linkRunde
         Task {
@@ -138,6 +138,7 @@ struct PasswortSetzenBildschirm: View {
             guard runde == sitzung.linkRunde else { return }
             if let meldung {
                 fehler = meldung
+                FehlerAnsage.senden(meldung)
             } else {
                 // In die Weiche: sie kennt das offene Onboarding und "Kein Zugang".
                 sitzung.passwortSchliessen()

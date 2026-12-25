@@ -95,7 +95,7 @@ struct KontoBlattInhalt: View {
                     reihen: [
                         [.init(name: "notfall_name", label: "Name", inhalt: .name, gross: .words)],
                         [.init(name: "notfall_telefon", label: "Telefon", inhalt: .telephoneNumber, tastatur: .phonePad)],
-                        [.init(name: "notfall_beziehung", label: "Verhältnis", hinweis: "Zum Beispiel Mutter oder Partner")],
+                        [.init(name: "notfall_beziehung", label: "Verhältnis", hinweis: "z. B. Mutter, Partner")],
                     ],
                     gesperrt: [],
                     werte: p.formWerte,
@@ -580,9 +580,9 @@ private struct Stammdatenformular: View {
                 get: { entwurf[f.name] ?? "" },
                 set: {
                     entwurf[f.name] = $0
-                    // "Beides oder keins" behebt auch, wer das andere Feld leert.
-                    let paarStimmt = meldung?.meldung == Profil.notfallPaarText && Profil.notfallPaar(entwurf) == nil
-                    if fehlerFeld == f.name || paarStimmt { (fehlerFeld, meldung) = (nil, nil) }
+                    // "Beides oder keins" haengt an zwei Feldern: es behebt auch, wer das andere leert.
+                    let behoben = meldung?.meldung == Profil.notfallPaarText ? Profil.notfallPaar(entwurf) == nil : fehlerFeld == f.name
+                    if behoben { (fehlerFeld, meldung) = (nil, nil) }
                 }
             ),
             fehler: fehlerFeld == f.name ? meldung?.meldung : nil,
@@ -797,20 +797,21 @@ private struct Einwilligungen: View {
                 }
             }
         case .eingabe:
+            let gespeichert = m.werte.first?.text ?? ""
+            let text = texte[m.code] ?? gespeichert
             VStack(alignment: .trailing, spacing: 8) {
                 RahmenFeld(
                     label: m.name,
-                    text: Binding(get: { texte[m.code] ?? m.werte.first?.text ?? "" }, set: { texte[m.code] = $0 }),
+                    text: Binding(get: { text }, set: { texte[m.code] = $0 }),
                     tastatur: m.art == "zahl" ? .decimalPad : .default,
                     hinweis: m.beschreibung.isEmpty ? nil : m.beschreibung
                 )
-                if let t = texte[m.code], t != (m.werte.first?.text ?? "") {
-                    Button("Sichern") { ausfuehren { await daten.setzeMerkmal(code: m.code, text: t) } }
-                        .buttonStyle(.borderless)
-                        .font(.body.weight(.semibold))
-                        .frame(minHeight: 44)
-                        .disabled(laeuft)
-                }
+                // Steht immer da, sonst rueckte beim ersten Buchstaben alles darunter weg.
+                Button("Sichern") { ausfuehren { await daten.setzeMerkmal(code: m.code, text: text) } }
+                    .buttonStyle(.borderless)
+                    .font(.body.weight(.semibold))
+                    .frame(minHeight: 44)
+                    .disabled(laeuft || text == gespeichert)
             }
         }
     }
