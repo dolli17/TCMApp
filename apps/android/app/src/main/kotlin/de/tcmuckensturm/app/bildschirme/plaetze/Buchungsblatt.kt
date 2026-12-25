@@ -118,10 +118,7 @@ import de.tcmuckensturm.app.bildschirme.Leise
 import de.tcmuckensturm.app.bildschirme.MarkeKlein
 import de.tcmuckensturm.app.bildschirme.NebeneinanderOderUntereinander
 import de.tcmuckensturm.app.bildschirme.Zweitknopf
-import de.tcmuckensturm.app.bildschirme.druckbar
-import de.tcmuckensturm.app.bildschirme.eintauchen
 import de.tcmuckensturm.app.bildschirme.knopf
-import de.tcmuckensturm.app.bildschirme.rememberKnopfdruck
 import de.tcmuckensturm.app.daten.Initialen
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Mitglied
@@ -296,7 +293,8 @@ private fun Mitspieler(
     gastgebuehrCents: Int,
     /** Zaehlt hoch, wenn der gesperrte Buchen-Knopf zur Suche schickt. */
     fokusAnfrage: Int = 0,
-    aendern: (mitglieder: List<String>, gaeste: List<String>) -> Unit,
+    /** Rechnet vom aktuellen Stand aus, nicht vom gezeichneten: Zwei Tipps koennen in dasselbe Bild fallen. */
+    aendern: ((Besetzung) -> Besetzung) -> Unit,
 ) {
     val f = TcmTheme.farben
     val kreise = bucher == null
@@ -310,10 +308,14 @@ private fun Mitspieler(
     val personen = mitglieder.mapNotNull { id -> verzeichnis.firstOrNull { it.id == id } }
     // Gaeste heissen oft gleich. Mit einer Nummer behaelt jeder seine Zeile, auch wenn davor einer geht.
     var nummern by remember { mutableStateOf(gaeste.indices.toList()) }
-    fun gastWeg(i: Int) {
-        nummern = nummern.filterIndexed { j, _ -> j != i }
-        aendern(mitglieder, gaeste.filterIndexed { j, _ -> j != i })
+    var naechste by remember { mutableIntStateOf(gaeste.size) }
+    fun mitgliedWeg(id: String) = aendern { it.copy(mitglieder = it.mitglieder - id) }
+    fun gastWeg(nummer: Int) = aendern { b ->
+        val weg = nummern.indexOf(nummer)
+        nummern -= nummer
+        b.copy(gaeste = b.gaeste.filterIndexed { i, _ -> i != weg })
     }
+    fun dazu(neu: (Besetzung) -> Besetzung) = aendern { if (it.mitglieder.size + it.gaeste.size < maxWeitere) neu(it) else it }
 
     Column {
         if (kreise) {
@@ -337,11 +339,12 @@ private fun Mitspieler(
                         SpielerKreis(
                             KreisArt.ANDERE, Initialen.von(mg.vorname, mg.nachname), mg.vorname ?: mg.name,
                             label = "${mg.name} entfernen",
-                        ) { aendern(mitglieder - mg.id, gaeste) }
+                        ) { mitgliedWeg(mg.id) }
                     }
                 }
                 gaeste.forEachIndexed { i, _ ->
-                    key(nummern[i]) { SpielerKreis(KreisArt.ANDERE, "G", "Gast", label = "Gast ${i + 1} entfernen") { gastWeg(i) } }
+                    val nummer = nummern[i]
+                    key(nummer) { SpielerKreis(KreisArt.ANDERE, "G", "Gast", label = "Gast ${i + 1} entfernen") { gastWeg(nummer) } }
                 }
                 repeat(frei) {
                     SpielerKreis(KreisArt.FREI, name = "frei", label = "Freier Platz, Mitspieler suchen") {
@@ -360,13 +363,14 @@ private fun Mitspieler(
                     key(mg.id) {
                         Spielerzeile(
                             Initialen.von(mg.vorname, mg.nachname), mg.name, neu = mg.id !in vorher,
-                            weg = { aendern(mitglieder - mg.id, gaeste) }, wegLabel = "${mg.name} entfernen",
+                            weg = { mitgliedWeg(mg.id) }, wegLabel = "${mg.name} entfernen",
                         )
                     }
                 }
                 gaeste.forEachIndexed { i, g ->
-                    key(nummern[i]) {
-                        Spielerzeile("G", g, gast = true, neu = nummern[i] >= gaesteVorher, weg = { gastWeg(i) }, wegLabel = "Gast ${i + 1} entfernen")
+                    val nummer = nummern[i]
+                    key(nummer) {
+                        Spielerzeile("G", g, gast = true, neu = nummer >= gaesteVorher, weg = { gastWeg(nummer) }, wegLabel = "Gast ${i + 1} entfernen")
                     }
                 }
             }
@@ -399,7 +403,7 @@ private fun Mitspieler(
                                     .clip(RoundedCornerShape(Radius.feld))
                                     .background(f.surf2)
                                     .clickable(role = Role.Button) {
-                                        aendern(mitglieder + t.id, gaeste)
+                                        dazu { it.copy(mitglieder = (it.mitglieder + t.id).distinct()) }
                                         suche = ""
                                     }
                                     .padding(horizontal = 20.dp),
@@ -422,8 +426,10 @@ private fun Mitspieler(
                     .heightIn(min = 44.dp)
                     .clip(Kapsel)
                     .clickable(role = Role.Button) {
-                        nummern = nummern.take(gaeste.size) + ((nummern.maxOrNull() ?: -1) + 1)
-                        aendern(mitglieder, gaeste + GAST)
+                        dazu {
+                            nummern = nummern.take(it.gaeste.size) + naechste++
+                            it.copy(gaeste = it.gaeste + GAST)
+                        }
                     }
                     .semantics {
                         contentDescription = if (gastgebuehrCents > 0) {
@@ -484,12 +490,10 @@ private fun Spielerzeile(
             if (neu) ZeichnenderHaken(f.greenInk, 18.dp, dauer = 220, verzug = 0)
             if (du) Text("hat gebucht", style = Entwurf.subheadline, color = f.ink2)
             if (weg != null) {
-                val druck = rememberKnopfdruck(haptik = false)
                 Box(
                     Modifier
                         .size(44.dp)
-                        .druckbar(druck, aktion = weg)
-                        .eintauchen(druck, CircleShape, Color.Transparent, klein = true)
+                        .knopf(CircleShape, Color.Transparent, klein = true, haptik = false, aktion = weg)
                         .semantics { contentDescription = wegLabel ?: "Entfernen" },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -588,9 +592,10 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
             umfang = info?.let(Platzplan::otherPlayersLabel) ?: "",
             gastgebuehrCents = m.gastgebuehr,
             fokusAnfrage = fokusAnfrage,
-            aendern = { neueMitglieder, neueGaeste ->
-                mitglieder = neueMitglieder
-                gaeste = neueGaeste
+            aendern = { tun ->
+                val neu = tun(Besetzung(mitglieder, gaeste))
+                mitglieder = neu.mitglieder
+                gaeste = neu.gaeste
             },
         )
 
@@ -980,9 +985,10 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                 maxWeitere = maxWeitere,
                 umfang = art?.let { Platzplan.otherPlayersLabel(it.info) } ?: "",
                 gastgebuehrCents = m.gastgebuehr,
-                aendern = { neueMitglieder, neueGaeste ->
-                    mitglieder = neueMitglieder
-                    gaeste = neueGaeste
+                aendern = { tun ->
+                    val neu = tun(Besetzung(mitglieder, gaeste))
+                    mitglieder = neu.mitglieder
+                    gaeste = neu.gaeste
                 },
             )
         }

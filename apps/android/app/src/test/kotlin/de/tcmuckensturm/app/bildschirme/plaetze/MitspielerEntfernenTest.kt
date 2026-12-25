@@ -104,4 +104,35 @@ class MitspielerEntfernenTest {
             compose.mainClock.advanceTimeByFrame()
         }
     }
+
+    /** Beide Finger gehen im selben Bild hoch: Zwischen den zwei Tipps zeichnet die App nicht neu. */
+    private fun zugleich(erster: Offset, zweiter: Offset) {
+        compose.onRoot().performTouchInput { down(1, erster); down(2, zweiter); advanceEventTime(60); up(1); up(2) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun imSelbenBildGehenBeide() {
+        zeige(spieler = listOf("m1"), gaeste = listOf("Gast Rot", "Gast Blau"))
+        zugleich(ort("Gast 1"), ort("Eva Muster"))
+        kreuz("Eva Muster").assertDoesNotExist()
+        compose.onNodeWithText("Gast Rot").assertDoesNotExist()
+        compose.onNodeWithText("Gast Blau").assertExists()
+        repeat(2) { compose.onNodeWithContentDescription("Gast hinzufügen", substring = true).performClick() }
+        zugleich(ort("Gast 3"), ort("Gast 1"))
+        kreuz("Gast 1").assertExists()
+        kreuz("Gast 2").assertDoesNotExist()
+        compose.onNodeWithText("Gast Blau").assertDoesNotExist()
+    }
+
+    /** Ein Platz ist frei: Zwei Treffer im selben Bild duerfen ihn nicht doppelt vergeben. */
+    @Test
+    fun imSelbenBildKommtNurEinerDazu() {
+        zeige(spieler = listOf("m3"), gaeste = listOf("Gast"))
+        compose.onNodeWithContentDescription("Mitspieler suchen").performTextInput("Muster")
+        fun treffer(name: String) = compose.onNodeWithText(name).fetchSemanticsNode().boundsInRoot.center
+        zugleich(treffer("Muster, Eva"), treffer("Mustermann, Max"))
+        kreuz("Eva Muster").assertExists()
+        kreuz("Max Mustermann").assertDoesNotExist()
+    }
 }

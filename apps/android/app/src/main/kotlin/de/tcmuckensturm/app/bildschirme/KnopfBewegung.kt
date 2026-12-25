@@ -155,7 +155,8 @@ fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, hapt
 
 private suspend fun Knopfdruck.hinunter() {
     val rest = 1f - tiefe.value
-    if (rest <= 0f) return
+    // Auch ganz unten: Das Zurueckfedern kann schon begonnen haben und muss dann enden.
+    if (rest <= 0f) return tiefe.snapTo(1f)
     if (ohneBewegung) withContext(EIGENE_DAUER) { tiefe.animateTo(1f, tween(BLENDEN)) }
     else tiefe.animateTo(1f, tween((EINTAUCHEN * rest).toInt(), easing = AUSLAUFEND))
 }

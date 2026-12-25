@@ -282,6 +282,31 @@ class KnopfBewegungTest {
         assertEquals(2, tipps)
     }
 
+    /** Kommt der naechste Druck, bevor die Feder den Knopf sichtbar bewegt hat, loest er sie trotzdem ab. */
+    @Test
+    fun sofortWiederGedruecktBleibtDerKnopfUnten() {
+        var ruht by mutableStateOf(false)
+        zeige { Hauptknopf("Speichern", Modifier.testTag(KNOPF), gesperrt = ruht, beiGesperrt = {}) { tipps++ } }
+        val ruhe = text()
+        for (pause in listOf(0L, 16L, 32L)) {
+            druecken()
+            warte(300)
+            knopf().performTouchInput { up() }
+            warte(pause)
+            druecken()
+            warte(300)
+            assertEquals("nach $pause ms", 2f, (text().center.y - ruhe.center.y) / DICHTE, 0.05f)
+            // Ebenso, wenn der Knopf unter dem Finger nur ein Bild lang ruht.
+            sperren { ruht = true }
+            sperren { ruht = false }
+            warte(300)
+            assertEquals("nach kurzer Sperre", 2f, (text().center.y - ruhe.center.y) / DICHTE, 0.05f)
+            knopf().performTouchInput { up() }
+            warte(1_000)
+            assertEquals(ruhe, text())
+        }
+    }
+
     @Test
     fun gesperrtBewegtSichNicht() {
         var hilfe = 0
