@@ -17,6 +17,8 @@ function knopfAn(ziel: EventTarget | null): HTMLElement | null {
   return k && getComputedStyle(k).getPropertyValue("--knopf").trim() === "1" ? k : null;
 }
 
+const gesperrt = (k: HTMLElement) => k.matches(":disabled, [aria-disabled=true]");
+
 /** Mit der Breite wird jeder Knopf um dieselben 4 px schmaler. */
 const breiteMerken = (k: HTMLElement) => k.style.setProperty("--knopf-breite", String(k.offsetWidth));
 
@@ -136,6 +138,7 @@ function zuhoeren(): () => void {
     if (knopf) knopf.dataset.abbild = "";
   };
   const darueber = (e: PointerEvent) => {
+    cancelAnimationFrame(bild);
     wechsel(e.pointerType === "touch" ? null : knopfAn(e.target));
     if (!knopf) return;
     neigen(knopf, e.clientX, e.clientY);
@@ -148,20 +151,21 @@ function zuhoeren(): () => void {
     darueber(e);
     if (e.pointerType !== "touch") return;
     const k = knopfAn(e.target);
-    if (!k || k.matches(":disabled, [aria-disabled=true]")) return;
+    if (!k || gesperrt(k)) return;
     breiteMerken(k);
     beenden = finger(k, e);
   };
   const taste = (e: KeyboardEvent) => {
     if (e.key !== " " || e.repeat) return;
     const k = knopfAn(e.target);
-    if (!(k instanceof HTMLButtonElement)) return;
+    if (!(k instanceof HTMLButtonElement) || gesperrt(k)) return;
     beenden();
     breiteMerken(k);
     beenden = leertaste(k);
   };
   /** Höchstens einmal je Bild. */
   const wandert = (e: PointerEvent) => {
+    if (e.pointerType === "touch") return;
     cancelAnimationFrame(bild);
     bild = requestAnimationFrame(() => darueber(e));
   };

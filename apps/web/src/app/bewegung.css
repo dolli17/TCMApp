@@ -57,6 +57,7 @@
       translate: 0 var(--knopf-ein);
       scale: var(--knopf-mass);
     }
+    @media (prefers-reduced-motion: reduce) { opacity: .82; }
   }
   &:active:not(:disabled) { opacity: 1; }
 
@@ -66,7 +67,7 @@
      nur so lange, sonst lägen Knöpfe in Ruhe über Leisten ohne z-index. */
   &[data-abbild] { will-change: transform; }
   &[data-abbild]::before {
-    content: ""; position: absolute; border-radius: inherit;
+    content: ""; position: absolute; border: 0; border-radius: inherit; pointer-events: auto; /* auch wo ::before sonst Trennlinie ist */
     inset: -2px; /* über den Rand, je nach Rahmen 1 bis 2 px: Firefox rundet bei krummen Maßen sonst daneben */
     translate: 0 calc(var(--knopf-ein, 0px) / var(--knopf-mass, 1) * -1);
     scale: calc(1 / var(--knopf-mass, 1));
@@ -74,7 +75,7 @@
       scale var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder)), transform .485s var(--ease-nachlauf);
   }
 
-  @media (prefers-reduced-motion: reduce) { transition: box-shadow .12s ease-out !important; }
+  @media (prefers-reduced-motion: reduce) { transition: box-shadow .12s ease-out, opacity .12s ease-out !important; }
 }
 :is(.knopf:not(.klein), .rueckfrage-blatt .knopf, .geld-knopf, .kiosk-knopf, .blatt-aktion, .kiosk-mehr button) { --knopf-tiefe: 2px; }
 :is(.knopf.haupt:not(.wartet), .knopf.gefahr:not(.klein, .rand), .rueckfrage-blatt .knopf:not(.leise)) {
@@ -114,11 +115,13 @@
   &:active:not(:disabled) { opacity: 1; }
   & > span { display: inline-block; }
   &::before, & > :is(svg, span) { transition: translate .42s var(--ease-feder), scale .42s var(--ease-feder); }
-  @media (prefers-reduced-motion: no-preference) {
-    &:is(:not(:disabled):is(:active[data-zeiger]:hover:not([data-druck]), [data-druck="tief"]), [data-druck="tipp"]) {
+  &:is(:not(:disabled):is(:active[data-zeiger]:hover:not([data-druck]), [data-druck="tief"]), [data-druck="tipp"]) {
+    @media (prefers-reduced-motion: no-preference) {
       &::before, & > :is(svg, span) { translate: 0 1px; scale: .86; transition: translate 80ms ease-out, scale 80ms ease-out; }
     }
+    @media (prefers-reduced-motion: reduce) { opacity: .82; }
   }
+  @media (prefers-reduced-motion: reduce) { transition: opacity .12s ease-out !important; }
 }
 
 /* Alles andere, was man drückt (und in älteren Browsern jeder Knopf), wird kurz etwas blasser (wie iOS, 0.82) */
