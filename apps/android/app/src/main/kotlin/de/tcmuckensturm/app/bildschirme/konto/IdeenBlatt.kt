@@ -149,9 +149,14 @@ fun EinreichenBlattInhalt(
                         modifier = Modifier.semantics { heading() },
                     )
                 }
-                // Waehrend des Sendens gesperrt: Schliessen braeche die Anfrage ab, ohne Bestaetigung.
                 RunderKnopf(Icons.Filled.Close, "Schließen", groesse = 36.dp, farbe = f.ink2, gesperrt = laeuft) {
-                    if (geaendert) verwerfen = true else schliessen()
+                    // Waehrend des Sendens nicht: Schliessen braeche die Anfrage ab, ohne Bestaetigung. `gesperrt`
+                    // allein reicht nicht, es greift erst mit dem naechsten Bild.
+                    when {
+                        laeuft -> Unit
+                        geaendert -> verwerfen = true
+                        else -> schliessen()
+                    }
                 }
             }
             Spacer(Modifier.height(20.dp))

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -40,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.theme.TcmTheme
+import kotlin.random.Random
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -347,6 +349,118 @@ class KnopfBewegungTest {
         assertEquals(setOf(0f), tiefen(20, ruhe).toSet())
         assertEquals(0, tipps)
         assertEquals(emptyList<HapticFeedbackType>(), impulse)
+    }
+
+    /**
+     * Losgelassen, waehrend der Knopf kurz gesperrt ist: Den verspaeteten Druck
+     * meldet Compose trotzdem noch, ein Loslassen dazu nie. `zweiter`: Danach
+     * tippt oder wischt schon der naechste Finger.
+     */
+    @Test
+    fun kurzeSperreLaesstDenKnopfNichtUntenStehen() {
+        var laeuft by mutableStateOf(false)
+        imScrollbereich {
+            GrossKnopf("Speichern", Modifier.testTag(KNOPF), laeuft = laeuft) { tipps++ }
+            Knopf("Mitspielen", Modifier.testTag("klein"), groesse = Knopfgroesse.KLEIN, gesperrt = laeuft) { tipps++ }
+        }
+        fun sperren(an: Boolean) {
+            compose.runOnUiThread { laeuft = an }
+            compose.waitForIdle()
+            warte(16)
+        }
+        for ((marke, name) in listOf(KNOPF to "Speichern", "klein" to "Mitspielen")) for (dauer in listOf(16L, 48L)) for (zweiter in listOf("", "tippt", "wischt")) {
+            val fall = "$name, $dauer ms gesperrt, zweiter Finger $zweiter"
+            val ruhe = text(name)
+            tipps = 0
+            impulse.clear()
+            druecken(marke)
+            warte(32)
+            sperren(true)
+            knopf(marke).performTouchInput { up() }
+            warte(dauer)
+            sperren(false)
+            if (zweiter != "") knopf(marke).performTouchInput { down(centerLeft + Offset(60f, 0f)) }
+            if (zweiter == "tippt") knopf(marke).performTouchInput { up() }
+            if (zweiter == "wischt") knopf(marke).performTouchInput { moveBy(Offset(0f, -90f)); moveBy(Offset(0f, 90f)) }
+            val weg = tiefen(30, ruhe, name)
+            if (zweiter != "tippt") assertEquals(fall, setOf(0f), weg.toSet())
+            if (zweiter == "wischt") knopf(marke).performTouchInput { up() }
+            warte(1_000)
+            assertEquals(fall, ruhe, text(name))
+            assertEquals(fall, if (zweiter == "tippt") 1 else 0, tipps)
+            assertEquals(fall, tipps, impulse.size)
+        }
+    }
+
+    /** Liegt der Finger nach der kurzen Sperre noch, zaehlt sein Tipp wie bisher. Bewegt wird aber nichts mehr. */
+    @Test
+    fun kurzeSperreUnterDemFingerBewegtNichts() {
+        var laeuft by mutableStateOf(false)
+        imScrollbereich { GrossKnopf("Speichern", Modifier.testTag(KNOPF), laeuft = laeuft) { tipps++ } }
+        val ruhe = text()
+        druecken()
+        warte(32)
+        for (an in listOf(true, false)) {
+            compose.runOnUiThread { laeuft = an }
+            compose.waitForIdle()
+            warte(16)
+        }
+        assertEquals(setOf(0f), tiefen(20, ruhe).toSet())
+        knopf().performTouchInput { up() }
+        assertEquals(setOf(0f), tiefen(20, ruhe).toSet())
+        assertEquals(1, tipps)
+        assertEquals(emptyList<HapticFeedbackType>(), impulse)
+    }
+
+    /** Egal in welcher Folge gedrueckt, gewischt, gesperrt und getippt wird: Ohne Finger steht der Knopf in Ruhe. */
+    @Test
+    fun ohneFingerStehtKeinKnopfUnten() {
+        var laeuft by mutableStateOf(false)
+        var frei by mutableStateOf(false)
+        lateinit var druck: Knopfdruck
+        zeige {
+            Column(Modifier.height(300.dp).then(if (frei) Modifier else Modifier.verticalScroll(rememberScrollState()))) {
+                druck = rememberKnopfdruck(ruht = laeuft)
+                Box(Modifier.size(200.dp, 100.dp).testTag(KNOPF).druckbar(druck, gesperrt = laeuft) { tipps++ }.eintauchen(druck, Kapsel, TcmTheme.farben.blue))
+                Spacer(Modifier.height(900.dp))
+            }
+        }
+        val zufall = Random(387)
+        repeat(400) { lauf ->
+            frei = lauf % 4 == 0
+            warte(32)
+            val folge = mutableListOf<String>()
+            val finger = mutableSetOf<Int>()
+            var taste: PressInteraction.Press? = null
+            repeat(zufall.nextInt(3, 14)) {
+                val schritt = listOf("ab", "ab", "auf", "auf", "weg", "ruck", "zweiter", "sperren", "sperren", "taste", "abbruch").random(zufall)
+                folge += schritt
+                val flaeche = compose.onNodeWithTag(KNOPF)
+                when (schritt) {
+                    "ab" -> if (finger.isEmpty()) { flaeche.performTouchInput { down(0, Offset(50f + zufall.nextInt(3) * 40f, 60f)) }; finger += 0 }
+                    "zweiter" -> if (finger == setOf(0)) { flaeche.performTouchInput { down(1, Offset(200f, 100f)) }; finger += 1 }
+                    "auf" -> finger.firstOrNull()?.let { f -> flaeche.performTouchInput { up(f) }; finger -= f }
+                    "weg" -> finger.firstOrNull()?.let { f -> flaeche.performTouchInput { moveBy(f, Offset(0f, 900f)) } }
+                    "ruck" -> finger.firstOrNull()?.let { f -> flaeche.performTouchInput { moveBy(f, Offset(0f, 9f)) } }
+                    "abbruch" -> if (finger.isNotEmpty()) { flaeche.performTouchInput { cancel() }; finger.clear() }
+                    "sperren" -> compose.runOnUiThread { laeuft = !laeuft }
+                    "taste" -> {
+                        val alt = taste
+                        taste = if (alt == null) PressInteraction.Press(Offset.Zero) else null
+                        druck.quelle.tryEmit(taste ?: PressInteraction.Release(alt!!))
+                    }
+                }
+                val pause = listOf(0L, 16L, 32L, 48L, 112L).random(zufall)
+                folge += "$pause"
+                warte(pause)
+            }
+            finger.toList().forEach { f -> compose.onNodeWithTag(KNOPF).performTouchInput { up(f) } }
+            taste?.let { druck.quelle.tryEmit(PressInteraction.Release(it)) }
+            if (zufall.nextBoolean()) laeuft = false
+            warte(1_000)
+            assertEquals("Lauf $lauf: $folge", 0f, druck.tiefe.value)
+            laeuft = false
+        }
     }
 
     @Test

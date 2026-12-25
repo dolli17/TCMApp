@@ -9,13 +9,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
@@ -125,6 +130,33 @@ class IdeenBlattSchliessenTest {
         compose.waitForIdle()
         assertEquals(0, zu)
         compose.onNodeWithText(rueckfrage).assertDoesNotExist()
+        antwort.complete(Schreibergebnis.Ok("neu"))
+        compose.waitForIdle()
+        assertEquals(1, zu)
+    }
+
+    /** Mit zwei Fingern kommt das ✕ noch im selben Bild wie "Idee senden" - bevor es gesperrt gezeichnet ist. */
+    @Test
+    fun kreuzGleichNachDemSendenTutNichts() {
+        var zu = 0
+        val antwort = CompletableDeferred<Schreibergebnis<String>>()
+        blatt({ _, _, _ -> antwort.await() }) { zu++ }
+        compose.onNodeWithContentDescription("Titel").performTextInput("Flutlicht")
+        compose.waitForIdle()
+        fun mitte(knoten: SemanticsNodeInteraction) = knoten.fetchSemanticsNode().boundsInRoot.center
+        val senden = mitte(compose.onNodeWithText("Idee senden"))
+        val kreuz = mitte(compose.onNodeWithContentDescription("Schließen"))
+        compose.onNode(isRoot() and hasAnyDescendant(hasText("Idee senden"))).performTouchInput {
+            down(0, senden)
+            down(1, kreuz)
+            advanceEventTime(200)
+            up(0)
+            advanceEventTime(2)
+            up(1)
+        }
+        compose.waitForIdle()
+        compose.onNodeWithText(rueckfrage).assertDoesNotExist()
+        assertEquals(0, zu)
         antwort.complete(Schreibergebnis.Ok("neu"))
         compose.waitForIdle()
         assertEquals(1, zu)

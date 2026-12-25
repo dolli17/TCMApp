@@ -166,7 +166,7 @@ internal fun FormBlatt(
             label = "Schließen",
             // Mit Schutz schliesst das Kreuz nicht, solange gespeichert wird: die Antwort gehoert zu diesem Blatt.
             gesperrt = schutz != null && laeuft,
-            aktion = { if (geaendert) verwerfen = true else zu() },
+            aktion = { if (schutz != null && laeuft) Unit else if (geaendert) verwerfen = true else zu() },
             zeilen = 2,
         )
         Column(

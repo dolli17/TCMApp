@@ -26,6 +26,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
@@ -53,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import de.tcmuckensturm.app.theme.TcmTheme
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.mapNotNull
@@ -91,14 +94,29 @@ class Knopfdruck internal constructor() {
         override val interactions = quelle.interactions.filter { it !is PressInteraction }
     }
 
-    /** Der Finger hat sich seit dem Aufsetzen bewegt: Es kann noch ein Wischen werden. */
-    internal var wandert = false
+    /** Der letzte Finger auf dem Knopf, auch wenn er schon wieder weg ist. */
+    internal var finger: Finger? = null
 
     /** 0 in Ruhe, 1 ganz unten; beim Zurueckfedern kurz unter 0. */
     internal val tiefe = Animatable(0f)
 
     /** Animationen aus: nur der Schatten blendet, die Form bleibt stehen. */
     internal var ohneBewegung by mutableStateOf(false)
+}
+
+/** Ein Finger vom Aufsetzen bis zum Abheben, selbst gemerkt: Compose meldet das Ende eines Drucks nicht immer. */
+internal class Finger(private val ort: Offset) {
+    /** Endet, sobald kein Finger mehr liegt. */
+    val liegt = Job()
+
+    /** Er hat sich seit dem Aufsetzen bewegt: Es kann noch ein Wischen werden. */
+    var wandert = false
+
+    /** Der Knopf wurde gesperrt, waehrend er lag. */
+    var verfallen = false
+
+    /** Gehoert dieser Druck zu diesem Finger, oder zu einer Taste oder einem frueheren? */
+    fun gab(press: PressInteraction.Press) = press.pressPosition == ort
 }
 
 /**
@@ -111,41 +129,48 @@ fun rememberKnopfdruck(ruht: Boolean = false, haptik: Boolean = true): Knopfdruc
     val druck = remember { Knopfdruck() }
     val still by rememberUpdatedState(ruht)
     val spuerbar by rememberUpdatedState(haptik)
-    val impuls = LocalHapticFeedback.current
-    val context = LocalContext.current
-    LaunchedEffect(druck, impuls, context) {
+    val impuls by rememberUpdatedState(LocalHapticFeedback.current)
+    val context by rememberUpdatedState(LocalContext.current)
+    SideEffect { if (ruht) druck.finger?.takeIf { it.liegt.isActive }?.verfallen = true }
+    LaunchedEffect(druck) {
         var gilt: PressInteraction.Press? = null
-        var wartet = false
+        var begonnen = false
+        fun zaehlt(press: PressInteraction.Press) = !still && druck.finger?.let { it.verfallen && it.gab(press) } != true
         fun beginnen() {
+            begonnen = true
             // Frisch gelesen: ruhig() merkt sich die Einstellung, solange der Bildschirm steht.
             druck.ohneBewegung = animationenAus(context)
             if (spuerbar) impuls.performHapticFeedback(HapticFeedbackType.ContextClick)
         }
-        // Was nicht zaehlt, faellt vor collectLatest heraus. Sonst hielte es das Zurueckfedern auf halbem Weg an.
+        // Was nichts bewegt, faellt vor collectLatest heraus. Sonst hielte es das Zurueckfedern auf halbem Weg an.
         druck.quelle.interactions.mapNotNull { i ->
             when (i) {
-                is PressInteraction.Press -> i.takeUnless { still }?.also { gilt = it }
-                is PressInteraction.Release -> i.takeIf { it.press == gilt }
-                is PressInteraction.Cancel -> i.takeIf { it.press == gilt }
+                is PressInteraction.Press -> if (!zaehlt(i)) null else {
+                    gilt = i
+                    begonnen = false
+                    // In Scrollbereichen meldet Compose den Druck erst nach 100 ms oder beim Loslassen. Unten bleibt der
+                    // Knopf nur unter einem ruhenden Finger. Sonst entscheidet das Loslassen, ob es ein Tipp war: Wurde
+                    // der Knopf vor der Meldung kurz gesperrt, kommt es nie.
+                    i.takeIf { druck.finger?.run { liegt.isActive && !wandert && gab(i) } == true }
+                }
+                is PressInteraction.Release -> i.takeIf { it.press == gilt && (begonnen || zaehlt(it.press)) }
+                is PressInteraction.Cancel -> i.takeIf { it.press == gilt && begonnen }
                 else -> null
             }
         }.collectLatest { i ->
-            if (i is PressInteraction.Press) {
-                // In Scrollbereichen meldet Compose den Druck erst nach 100 ms oder beim Loslassen. Wandert der
-                // Finger dann schon, entscheidet erst das Loslassen, ob es ein Tipp war.
-                wartet = druck.wandert
-                if (wartet) return@collectLatest druck.hinauf()
-                beginnen()
-                druck.hinunter()
-            } else {
-                gilt = null
+            when (i) {
+                is PressInteraction.Press -> {
+                    beginnen()
+                    druck.hinunter()
+                    druck.finger?.liegt?.join()
+                }
                 // Ein sehr kurzer Tipp taucht trotzdem ganz ein; wer wegzieht, laesst sofort los.
-                if (i is PressInteraction.Release) {
-                    if (wartet) beginnen()
+                is PressInteraction.Release -> {
+                    if (!begonnen) beginnen()
                     druck.hinunter()
                 }
-                druck.hinauf()
             }
+            druck.hinauf()
         }
     }
     return druck
@@ -168,18 +193,22 @@ private fun animationenAus(context: Context): Boolean =
 
 /** Nimmt die Tipps an. Steht vor [eintauchen] und bewegt sich nie mit. */
 fun Modifier.druckbar(druck: Knopfdruck, gesperrt: Boolean = false, aktion: () -> Unit): Modifier =
-    pointerInput(druck) { wandernMerken(druck) }
+    pointerInput(druck) { fingerMerken(druck) }
         .clickable(druck.quelle, indication = null, enabled = !gesperrt, role = Role.Button, onClick = aktion)
 
 /** Liest nur mit und verbraucht nichts. Mit einem zweiten Finger ist ebenso offen, ob es ein Tipp wird. */
-private suspend fun PointerInputScope.wandernMerken(druck: Knopfdruck) = awaitEachGesture {
+private suspend fun PointerInputScope.fingerMerken(druck: Knopfdruck) = awaitEachGesture {
     val start = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-    druck.wandert = false
-    do {
-        val finger = awaitPointerEvent(PointerEventPass.Initial).changes
-        if (finger.any { it.id != start.id || (it.position - start.position).getDistance() > WANDERT.toPx() }) druck.wandert = true
-    } while (finger.any { it.pressed })
-    druck.wandert = false
+    val finger = Finger(start.position)
+    druck.finger = finger
+    try {
+        do {
+            val alle = awaitPointerEvent(PointerEventPass.Initial).changes
+            if (alle.any { it.id != start.id || (it.position - start.position).getDistance() > WANDERT.toPx() }) finger.wandert = true
+        } while (alle.any { it.pressed })
+    } finally {
+        finger.liegt.complete()
+    }
 }
 
 /** Alles danach taucht mit ein. Allein nur, wo etwas ueber die Form hinausragt (Glocke), sonst [eintauchen]. */
