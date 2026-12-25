@@ -118,7 +118,10 @@ import de.tcmuckensturm.app.bildschirme.Leise
 import de.tcmuckensturm.app.bildschirme.MarkeKlein
 import de.tcmuckensturm.app.bildschirme.NebeneinanderOderUntereinander
 import de.tcmuckensturm.app.bildschirme.Zweitknopf
+import de.tcmuckensturm.app.bildschirme.druckbar
+import de.tcmuckensturm.app.bildschirme.eintauchen
 import de.tcmuckensturm.app.bildschirme.knopf
+import de.tcmuckensturm.app.bildschirme.rememberKnopfdruck
 import de.tcmuckensturm.app.daten.Initialen
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Mitglied
@@ -473,12 +476,14 @@ private fun Spielerzeile(
             )
             if (neu) ZeichnenderHaken(f.greenInk, 18.dp, dauer = 220, verzug = 0)
             if (du) Text("hat gebucht", style = Entwurf.subheadline, color = f.ink2)
-            // Neu, sobald jemand geht: Sonst federte das X der Zeile zurueck, die nachrueckt.
-            if (weg != null) key(besetzt) {
+            if (weg != null) {
+                // Neu, sobald jemand geht: Sonst federte das X der Zeile zurueck, die nachrueckt.
+                val druck = key(besetzt) { rememberKnopfdruck(haptik = false) }
                 Box(
                     Modifier
                         .size(44.dp)
-                        .knopf(CircleShape, Color.Transparent, klein = true, haptik = false, aktion = weg)
+                        .druckbar(druck, aktion = weg)
+                        .eintauchen(druck, CircleShape, Color.Transparent, klein = true)
                         .semantics { contentDescription = wegLabel ?: "Entfernen" },
                     contentAlignment = Alignment.Center,
                 ) {

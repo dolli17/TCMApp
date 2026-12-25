@@ -171,14 +171,14 @@ fun Modifier.druckbar(druck: Knopfdruck, gesperrt: Boolean = false, aktion: () -
     pointerInput(druck) { wandernMerken(druck) }
         .clickable(druck.quelle, indication = null, enabled = !gesperrt, role = Role.Button, onClick = aktion)
 
-/** Liest nur mit und verbraucht nichts. */
+/** Liest nur mit und verbraucht nichts. Mit einem zweiten Finger ist ebenso offen, ob es ein Tipp wird. */
 private suspend fun PointerInputScope.wandernMerken(druck: Knopfdruck) = awaitEachGesture {
     val start = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
     druck.wandert = false
     do {
-        val finger = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == start.id }
-        if (finger != null && (finger.position - start.position).getDistance() > WANDERT.toPx()) druck.wandert = true
-    } while (finger?.pressed == true)
+        val finger = awaitPointerEvent(PointerEventPass.Initial).changes
+        if (finger.any { it.id != start.id || (it.position - start.position).getDistance() > WANDERT.toPx() }) druck.wandert = true
+    } while (finger.any { it.pressed })
     druck.wandert = false
 }
 
