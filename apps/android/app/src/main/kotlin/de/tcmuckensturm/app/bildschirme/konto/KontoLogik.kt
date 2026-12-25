@@ -75,6 +75,9 @@ data class Merkmal(
 
     val gesetzt: Boolean get() = werte.isNotEmpty()
 
+    /** Wertart "zahl" (merkmale.art): das Feld oeffnet die Zahlentastatur. */
+    val istZahl: Boolean get() = art == "zahl"
+
     val darstellung: Darstellung
         get() = when {
             !darfIch -> Darstellung.NUR_LESEN

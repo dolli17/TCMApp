@@ -760,7 +760,7 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, gea
                         aendern = { texte[m.code] = it },
                         stil = FeldStil.GRAU,
                         hinweis = m.beschreibung.ifEmpty { null },
-                        tastatur = KeyboardOptions(keyboardType = if (m.art == "zahl") KeyboardType.Decimal else KeyboardType.Text),
+                        tastatur = KeyboardOptions(keyboardType = if (m.istZahl) KeyboardType.Decimal else KeyboardType.Text),
                     )
                     // Steht immer da: Kaeme es erst beim Tippen, schoebe es die Karten darunter weg.
                     val offen = text != gespeichert && !laeuft
