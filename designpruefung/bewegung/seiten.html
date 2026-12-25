@@ -22,10 +22,14 @@ h2 { margin:0 0 8px; font-size:15px; font-weight:650; }
 .karte-f { position:absolute; inset:-8px; border-radius:31px; background:color-mix(in srgb,var(--red) 11%,var(--surf)); opacity:0; pointer-events:none; }
 .grund { overflow:hidden; height:0; position:relative; color:var(--red-ink); font-size:14px; line-height:1.4; font-weight:500; }
 .grund p { margin:0; padding:10px 8px 4px; display:flex; gap:8px; } .anker.unten .grund p { padding:4px 8px 10px; } .grund svg { width:18px; height:18px; flex:none; }
-.k { position:relative; display:flex; align-items:center; justify-content:center; width:100%; height:46px; margin:0 auto; border:0; border-radius:23px; background:var(--blue); color:var(--on); font-size:15px; font-weight:600; cursor:pointer; overflow:hidden; white-space:nowrap; isolation:isolate; }
-.k.klein { width:auto; height:36px; padding:0 14px; font-size:14px; background:var(--blue-soft); color:var(--blue-ink); } .k.leise { background:var(--surf); color:var(--ink); border:1px solid var(--line-2); }
-.k i { position:absolute; inset:0; z-index:-1; opacity:0; } .k .dunkel { background:color-mix(in srgb,var(--blue) 70%,#000); } .k .fuell { background:var(--blue); transform-origin:0 50%; } .k .gruen { background:var(--satt); } .k .rot { background:var(--red); }
-.k .w { display:inline-flex; align-items:center; gap:7px; } .k svg { width:18px; height:18px; flex:none; }
+/* Der Knopf selbst bleibt immer gleich groß (Platz und Trefferfläche). Nur .form ändert ihre sichtbare Form über clip-path. */
+.k { position:relative; display:block; width:100%; height:46px; margin:0; padding:0; border:0; border-radius:23px; background:none; color:var(--on); font-size:15px; font-weight:600; cursor:pointer; white-space:nowrap; -webkit-tap-highlight-color:transparent; }
+.form { position:relative; display:flex; align-items:center; justify-content:center; width:100%; height:100%; padding:0 14px; border-radius:inherit; background:var(--blue); isolation:isolate; overflow:hidden; transition:transform .08s; }
+.k:active .form { transform:translateY(2px); }
+.k.klein { width:auto; height:36px; border-radius:18px; font-size:14px; color:var(--blue-ink); } .k.klein .form { background:var(--blue-soft); } .k.klein::before { content:""; position:absolute; inset:-4px 0; }
+.k.leise { color:var(--ink); } .k.leise .form { background:var(--surf); border:1px solid var(--line-2); }
+.form i { position:absolute; inset:0; z-index:-1; opacity:0; } .dunkel { background:color-mix(in srgb,var(--blue) 70%,#000); } .fuell { background:var(--blue); transform-origin:0 50%; } .klein .dunkel { background:none; } .klein .fuell { background:color-mix(in srgb,var(--blue-ink) 8%,transparent); } .gruen { background:var(--satt); } .rot { background:var(--red); }
+.w { display:inline-flex; align-items:center; gap:7px; flex:none; } .w svg { width:18px; height:18px; flex:none; }
 .k:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
 </style>
 </head>
@@ -37,11 +41,11 @@ h2 { margin:0 0 8px; font-size:15px; font-weight:650; }
   <div><h2>Blatt mit Knopf unten: Grund klappt nach oben</h2><div class="geraet fest"><div class="scroll"><p class="titel">Platz 2 buchen</p><div class="feld"><small>Tag</small>Sa., 9. Mai</div><div class="feld"><small>Beginn</small>10:00</div><div class="feld"><small>Mitspieler</small>Clara Beispiel</div><div class="feld"><small>Hinweis</small>Bringe Bälle mit</div></div>
     <div class="fuss"><div class="anker unten"><button class="k" data-ok="Gebucht">Platz 2 buchen</button></div></div></div></div>
   <div><h2>Liste: Grund steht in der Zeile</h2><div class="geraet"><div class="scroll"><p class="titel">Offene Spiele</p>
-    <div class="zeile"><div class="kopf"><div class="t">Doppel, 18:00<small>Noch 1 Platz frei</small></div><div class="anker schmal"><button class="k klein" data-ok="Dabei" data-nochmal="Noch einmal">Mitspielen</button></div></div></div>
-    <div class="zeile"><div class="kopf"><div class="t">Einzel, 19:00<small>Noch 1 Platz frei</small></div><div class="anker schmal"><button class="k klein" data-ok="Dabei" data-nochmal="Noch einmal">Mitspielen</button></div></div></div>
-    <div class="zeile"><div class="kopf"><div class="t">Doppel, 20:00<small>Noch 2 Plätze frei</small></div><div class="anker schmal"><button class="k klein" data-ok="Dabei" data-nochmal="Noch einmal">Mitspielen</button></div></div></div></div></div></div>
+    <div class="zeile"><div class="kopf"><div class="t">Doppel, 18:00<small>Noch 1 Platz frei</small></div><div class="anker schmal"><button class="k klein" data-ok="Dabei" data-nochmal="Noch einmal" data-rechts>Mitspielen</button></div></div></div>
+    <div class="zeile"><div class="kopf"><div class="t">Einzel, 19:00<small>Noch 1 Platz frei</small></div><div class="anker schmal"><button class="k klein" data-ok="Dabei" data-nochmal="Noch einmal" data-rechts>Mitspielen</button></div></div></div>
+    <div class="zeile"><div class="kopf"><div class="t">Doppel, 20:00<small>Noch 2 Plätze frei</small></div><div class="anker schmal"><button class="k klein" data-ok="Dabei" data-nochmal="Noch einmal" data-rechts>Mitspielen</button></div></div></div></div></div></div>
   <div><h2>Zwei Knöpfe nebeneinander: Karte um beide</h2><div class="geraet"><div class="scroll"><p class="titel">Spiel absagen</p><div class="feld"><small>Grund</small>Regen</div>
-    <div class="anker"><div class="reihe"><button class="k leise" data-tot>Zurück</button><button class="k" data-ok="Abgesagt" data-nochmal="Noch einmal">Absagen</button></div></div>
+    <div class="anker"><div class="reihe"><button class="k leise" data-tot><span class="form"><span class="w">Zurück</span></span></button><button class="k" data-ok="Abgesagt" data-nochmal="Noch einmal">Absagen</button></div></div>
     <div class="block"><b>Mitspieler</b><span>Clara, Kai</span></div></div></div></div>
 </div>
 <script>
@@ -49,40 +53,48 @@ const S = { ok:'<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="
   ruf:'<svg viewBox="0 0 24 24"><path d="M12 5v9M12 18.8v.2" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>',
   neu:'<svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   warn:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.5v5.2M12 16.3v.2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>' };
-const W = "cubic-bezier(.2,.8,.2,1)", SW = "cubic-bezier(.65,0,.25,1)";
-const an = (e, b, d, k = W) => e.animate(b, { duration: d, easing: k, fill: "both" }).finished;
+const W = "cubic-bezier(.2,.8,.2,1)", SW = "cubic-bezier(.65,0,.25,1)", ruhig = matchMedia("(prefers-reduced-motion: reduce)");
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
 document.querySelectorAll(".k:not([data-tot])").forEach((k) => {
-  const wort = k.textContent, anker = k.closest(".anker"), zeile = k.closest(".zeile"), schmal = anker.classList.contains("schmal"), unten = anker.classList.contains("unten");
-  k.innerHTML = '<i class="dunkel"></i><i class="fuell"></i><i class="gruen"></i><i class="rot"></i><span class="w"></span>';
-  const [dunkel, fuell, gruen, rot] = k.querySelectorAll("i"), w = k.querySelector(".w"); w.textContent = wort;
+  const wort = k.textContent.trim(), anker = k.closest(".anker"), zeile = k.closest(".zeile"), schmal = anker.classList.contains("schmal"), unten = anker.classList.contains("unten"), rechts = "rechts" in k.dataset;
+  k.innerHTML = '<span class="form"><i class="dunkel"></i><i class="fuell"></i><i class="gruen"></i><i class="rot"></i><span class="w" aria-hidden="true"></span></span>';
+  const form = k.firstElementChild, [dunkel, fuell, gruen, rot] = k.querySelectorAll("i"), w = k.querySelector(".w"); w.textContent = wort; k.setAttribute("aria-label", wort);
   const karte = document.createElement("div"); karte.className = "karte-f"; if (!schmal) anker.prepend(karte);
-  const g = document.createElement("div"); g.className = "grund"; g.innerHTML = `<p>${S.warn}<span>Keine Verbindung. Deine Eingaben sind noch da.</span></p>`; g.setAttribute("role", "alert");
+  const g = document.createElement("div"); g.className = "grund"; g.setAttribute("role", "alert");
   if (schmal) zeile.append(g); else if (unten) anker.insertBefore(g, anker.querySelector(".k, .reihe")); else anker.append(g);
-  let zu = false, offen = false, n = 0; const h = k.offsetHeight;
+  const an = (e, bilder, ms, kurve = W) => { const a = e.animate(bilder, { duration: ruhig.matches ? 1 : ms, easing: kurve, fill: "both" }); return a.finished.catch(() => {}); };
+  const auf = (e, ms) => an(e, [{ opacity: getComputedStyle(e).opacity }, { opacity: 1 }], ms), ab = (e, ms) => an(e, [{ opacity: getComputedStyle(e).opacity }, { opacity: 0 }], ms);
+  // sichtbare Breite b; in Listen bleibt die rechte Kante stehen, sonst die Mitte
+  const clip = (b) => { const r = k.offsetWidth - b, h = k.offsetHeight; return `inset(0 ${rechts ? 0 : r / 2}px 0 ${rechts ? r : r / 2}px round ${h / 2}px)`; };
+  const schub = (b, mehr = 0) => `translateX(${(rechts ? (k.offsetWidth - b) / 2 : 0) + mehr}px)`;
+  const breite = (von, bis, ms, kurve, mehr = 0) => { an(w, [{ transform: schub(von, mehr) }, { transform: schub(bis) }], ms, kurve); return an(form, [{ clipPath: clip(von) }, { clipPath: clip(bis) }], ms, kurve); };
+  const hoehe = (ziel, ms, kurve) => { const s = anker.closest(".geraet").querySelector(".scroll"), amEnde = unten && s.scrollHeight - s.clientHeight - s.scrollTop < 2, start = performance.now();
+    if (amEnde) (function mit() { s.scrollTop = s.scrollHeight; if (performance.now() - start < ms + 60) requestAnimationFrame(mit); })();
+    return an(g, [{ height: g.offsetHeight + "px" }, { height: ziel + "px" }], ms, kurve); };
+  const zeig = (html) => { w.innerHTML = html; };
+  let sperre = false, lauf = 0, offen = false, n = 0, name = wort;
   k.addEventListener("click", async () => {
-    if (zu) return; zu = true; const breite = k.offsetWidth;
-    if (offen) { offen = false; an(karte, [{ opacity: 1 }, { opacity: 0 }], 200); an(g, [{ height: g.offsetHeight + "px" }, { height: "0px" }], 280, SW); w.textContent = wort; }
-    if (schmal) k.parentElement.style.width = breite + "px";
-    an(dunkel, [{ opacity: schmal ? .12 : 1 }, { opacity: schmal ? .12 : 1 }], 1);
-    const l = fuell.animate([{ transform: "scaleX(.04)", opacity: schmal ? .3 : 1 }, { transform: "scaleX(.8)", opacity: schmal ? .3 : 1 }], { duration: 1100, easing: "ease-out", fill: "forwards" });
-    await warte(1100); const ok = n++ % 2 === 1; l.cancel();
-    const farbe = ok ? gruen : rot; k.style.padding = "0"; w.style.opacity = 0; an(farbe, [{ opacity: 0 }, { opacity: 1 }], 220);
-    await an(k, [{ width: breite + "px" }, { width: h + "px" }], 340, SW); dunkel.getAnimations().forEach((a) => a.cancel());
-    w.innerHTML = ok ? S.ok : S.ruf; w.style.color = "var(--on)"; w.style.opacity = 1; await warte(260);
+    if (sperre) return; sperre = true; const ich = ++lauf, W0 = k.offsetWidth, H = k.offsetHeight; if (schmal) k.style.width = W0 + "px";
+    [form, w, gruen, rot, dunkel, fuell].forEach((e) => e.getAnimations().forEach((a) => a.cancel())); w.style.color = ""; w.textContent = name; k.setAttribute("aria-label", name); k.setAttribute("aria-busy", "true");
+    // Laden: erst ab 300 ms sichtbar
+    await warte(300); auf(dunkel, 120); auf(fuell, 120); const f = fuell.animate(Array.from({ length: 21 }, (_, i) => ({ transform: `scaleX(${.04 + .88 * (1 - Math.exp(-i * .06 / 1.4))})` })), { duration: 1200, fill: "both" });
+    await warte(1200); const ok = n++ % 2 === 1; k.removeAttribute("aria-busy");
     if (ok) {
-      const t = document.createElement("span"); t.textContent = k.dataset.ok; w.append(t); const ziel = Math.min(breite, w.offsetWidth + 30);
-      await an(k, [{ width: h + "px" }, { width: ziel + "px" }], 440); await warte(1500);
-      w.style.opacity = 0; an(gruen, [{ opacity: 1 }, { opacity: 0 }], 300); await an(k, [{ width: ziel + "px" }, { width: breite + "px" }], 380); w.textContent = wort;
+      f.cancel(); await an(fuell, [{ transform: "scaleX(.55)" }, { transform: "scaleX(1)" }], 180);
+      if (offen) { offen = false; ab(karte, 200); ab(g.firstElementChild, 120); hoehe(0, 200, SW).then(() => { g.textContent = ""; }); }
+      auf(gruen, 260); ab(w, 80).then(() => { zeig(S.ok); w.style.color = "var(--on)"; }); if (!ruhig.matches) await breite(W0, H, 340, SW);
+      ab(dunkel, 1); ab(fuell, 1); auf(w, 60); const p = w.querySelector("path"); if (p && !ruhig.matches) { p.setAttribute("pathLength", 1); p.style.strokeDasharray = 1; an(p, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], 240); }
+      an(form, [{ transform: "scale(.94)" }, { transform: "scale(1)" }], 240); await warte(ruhig.matches ? 0 : 260);
+      const t = document.createElement("span"); t.textContent = k.dataset.ok; w.append(t); const ziel = Math.min(W0, w.offsetWidth + 30); an(t, [{ opacity: 0 }, { opacity: 0, offset: .55 }, { opacity: 1 }], 360); k.setAttribute("aria-label", k.dataset.ok);
+      if (!ruhig.matches) await breite(H, ziel, 440, W, (w.offsetWidth - 18) / 2); name = wort; sperre = false; await warte(1500); if (lauf !== ich) return;
+      await ab(w, 80); if (lauf !== ich) return; w.style.color = ""; w.textContent = wort; k.setAttribute("aria-label", wort); ab(gruen, 260); auf(w, 200); if (!ruhig.matches) await breite(ziel, W0, 480); if (lauf !== ich) return;
+      if (schmal) k.style.width = "";
     } else {
-      w.style.opacity = 0; an(rot, [{ opacity: 1 }, { opacity: 0 }], 260); an(karte, [{ opacity: 0 }, { opacity: 1 }], 260);
-      const gh = g.firstElementChild.offsetHeight; an(g, [{ height: "0px" }, { height: gh + "px" }], 420);
-      w.innerHTML = S.neu; w.append(k.dataset.nochmal || "Erneut versuchen"); w.style.color = ""; an(w, [{ opacity: 0 }, { opacity: 1 }], 220);
-      const ziel = schmal ? Math.max(breite, w.offsetWidth + 24) : breite; if (schmal) k.parentElement.style.width = ziel + "px";
-      await an(k, [{ width: h + "px" }, { width: ziel + "px" }], 420); offen = true;
+      f.pause(); auf(rot, 160); ab(w, 80).then(() => { zeig(S.ruf); w.style.color = "var(--on)"; auf(w, 60); }); if (!ruhig.matches) await breite(W0, H, 220, SW); else await warte(90);
+      ab(dunkel, 1); ab(fuell, 1); f.cancel(); name = k.dataset.nochmal || "Erneut versuchen"; g.innerHTML = `<p>${S.warn}<span>Keine Verbindung. Deine Eingaben sind noch da.</span></p>`; auf(karte, 200); hoehe(g.firstElementChild.offsetHeight, 320, W); offen = true;
+      ab(rot, 200); ab(w, 60).then(async () => { w.style.color = ""; zeig(S.neu + `<span>${name}</span>`); if (w.offsetWidth > W0 - 20) w.textContent = name; if (w.offsetWidth > W0 - 16) { name = wort; w.textContent = wort; } k.setAttribute("aria-label", name); await warte(ruhig.matches ? 0 : 90); auf(w, 120); });
+      if (!ruhig.matches) await breite(H, W0, 320); sperre = false;
     }
-    w.style.color = ""; w.style.opacity = 1; k.getAnimations().forEach((a) => a.cancel()); if (!offen) { k.style.padding = ""; if (schmal) k.parentElement.style.width = ""; } else if (schmal) k.style.width = "100%"; if (!offen) k.style.width = "";
-    zu = false;
   });
 });
 </script>
