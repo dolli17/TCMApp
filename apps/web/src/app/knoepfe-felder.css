@@ -232,7 +232,7 @@ a[class]:hover, .textknopf:hover, .kopf-verweis:hover, .leerzustand .knopf:hover
     margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important;
   }
   .verwaltung.mitglied-detail .karte.einstellungen .formraster > label {
-    grid-column: span 3; display: flex !important; flex-direction: column; justify-content: center; align-items: stretch; gap: 2px; text-align: left !important;
+    grid-column: span 3; display: flex !important; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 2px; text-align: left !important;
     min-height: 56px !important; margin: 0 !important; padding: 8px 14px !important;
     border: 1px solid var(--rahmen) !important; border-radius: 14px !important; background: var(--surf) !important;
     transition: var(--feld-uebergang); --feld-gross: var(--feld-verhaeltnis); --feld-hub: var(--feld-mitte);

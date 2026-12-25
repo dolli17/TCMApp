@@ -41,7 +41,7 @@ label:has(> :is(input, textarea)[placeholder=" "]) > span:first-child {
 label:has(> :is(input, textarea)[placeholder=" "]:is(:focus, :placeholder-shown)) > span:first-child {
   transition: transform .2s var(--ease-weich), color .16s ease;
 }
-label:has(> :is(input, textarea)[placeholder=" "]:placeholder-shown:not(:is(:focus, :autofill, :-webkit-autofill))) > span:first-child {
+label:has(> :is(input, textarea)[placeholder=" "]:placeholder-shown:not(:is(:focus, :autofill))) > span:first-child {
   transform: translateY(var(--feld-hub, 0px)) scale(var(--feld-gross, 1)); pointer-events: none;
 }
 /* Bewegung reduzieren: kein Gleiten, der Name blendet in 120 ms über. Ort,
@@ -56,7 +56,7 @@ label:has(> :is(input, textarea)[placeholder=" "]:placeholder-shown:not(:is(:foc
   label:has(> :is(input, textarea)[placeholder=" "]:is(:focus, :placeholder-shown)) > span:first-child {
     transition: --feld-blende .12s linear, color 0s .06s !important;
   }
-  label:has(> :is(input, textarea)[placeholder=" "]:placeholder-shown:not(:is(:focus, :autofill, :-webkit-autofill))) > span:first-child {
+  label:has(> :is(input, textarea)[placeholder=" "]:placeholder-shown:not(:is(:focus, :autofill))) > span:first-child {
     --feld-blende: 0;
   }
 }
@@ -95,7 +95,8 @@ body .kasten-felder .formraster > *::before { content: none; }
 /* Ein Feld: label (oder .feld > label) als Kasten */
 body .kasten-felder .formraster > label:not(.schalter, .schalter-zeile),
 body .kasten-felder .formraster > .feld > label {
-  display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 2px;
+  /* Neben einem Kasten mit Hinweis oder Fehler wächst dieser mit: Der Name bleibt trotzdem oben auf gleicher Höhe. */
+  display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 2px;
   min-height: 58px; margin: 0; padding: 8px 14px;
   border: 1px solid var(--rahmen); border-radius: 14px; background: var(--surf);
   text-align: left; transition: var(--feld-uebergang);
