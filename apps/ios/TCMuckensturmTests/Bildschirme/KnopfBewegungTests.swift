@@ -148,6 +148,39 @@ final class KnopfBewegungTests: BildschirmTestfall {
         XCTAssertEqual(sperre?.merkmale.contains(.notEnabled), true)
     }
 
+    /**
+     * Ein Scrollbereich haelt den Druck 150 ms zurueck. Wird der Knopf in dieser
+     * Zeit gesperrt, meldet SwiftUI den Druck trotzdem, sein Ende aber nie.
+     */
+    func testUnterDemFingerGesperrtUndWiederFrei() async throws {
+        let druck = Knopfdruck(), sperre = Sperre()
+        var aktionen = 0
+        buehne.zeige(ScrollView { Sperrknopf(druck: druck, sperre: sperre) { aktionen += 1 } })
+        await buehne.atme(0.5)
+        let mitte = CGPoint(x: Buehne.groesse.width / 2, y: buehne.fenster.safeAreaInsets.top + 150)
+
+        let erster = try Finger(auf: mitte, in: buehne.fenster)
+        await buehne.atme(0.05)
+        sperre.an = true
+        await buehne.atme(0.4)
+        try erster.hoch()
+        await buehne.atme(0.3)
+        XCTAssertFalse(druck.unten, "Gesperrt und losgelassen: Der Knopf steht in Ruhe.")
+        XCTAssertEqual(aktionen, 0)
+
+        sperre.an = false
+        await buehne.atme(0.1)
+        let impulse = druck.zaehler
+        let zweiter = try Finger(auf: mitte, in: buehne.fenster)
+        let taucht = await buehne.warte(hoechstens: 2) { druck.unten }
+        XCTAssertTrue(taucht, "Der naechste Druck ist schon beim Halten zu sehen.")
+        try zweiter.hoch()
+        let oben = await buehne.warte(hoechstens: 2) { aktionen > 0 && !druck.unten }
+        XCTAssertTrue(oben)
+        XCTAssertEqual(aktionen, 1)
+        XCTAssertEqual(druck.zaehler - impulse, 1)
+    }
+
     // MARK: Hilfen
 
     private func zeige(_ grund: Color, breite: CGFloat, klein: Bool = false, unten: Bool, ruhig: Bool = false) async {
@@ -180,6 +213,30 @@ final class KnopfBewegungTests: BildschirmTestfall {
         let bild = try Pixel(buehne.bild())
         let kante = bild.hoehe / 2 - 50 + (unten && !ruhig ? 5 : 0)
         return bild.rot(bild.breite / 2, kante + 2)
+    }
+}
+
+@MainActor @Observable
+private final class Sperre { var an = false }
+
+private struct Sperrknopf: View {
+    let druck: Knopfdruck
+    let sperre: Sperre
+    let aktion: () -> Void
+
+    var body: some View {
+        Button(action: aktion) { Color.blue.frame(height: 300) }
+            .buttonStyle(Mitgelesen(druck: druck))
+            .disabled(sperre.an)
+    }
+}
+
+/// Wie `.eintauchend`, nur mit einem Druck, den der Test sieht.
+private struct Mitgelesen: PrimitiveButtonStyle {
+    let druck: Knopfdruck
+
+    func makeBody(configuration: Configuration) -> some View {
+        EintauchenderKnopf(stil: Eintauchend(form: Capsule(), grund: .blue), knopf: configuration, druck: druck)
     }
 }
 

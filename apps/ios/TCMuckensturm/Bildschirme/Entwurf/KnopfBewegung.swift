@@ -54,10 +54,11 @@ struct KnopfText: View {
     }
 }
 
-private struct EintauchenderKnopf<Form: Shape>: View {
+/// `druck` geben nur die Tests vor.
+struct EintauchenderKnopf<Form: Shape>: View {
     let stil: Eintauchend<Form>
     let knopf: PrimitiveButtonStyleConfiguration
-    @State private var druck = Knopfdruck()
+    @State var druck = Knopfdruck()
     @Environment(\.isEnabled) private var aktiv
 
     var body: some View {
@@ -68,7 +69,8 @@ private struct EintauchenderKnopf<Form: Shape>: View {
             // Unveraendert weitergeben: iOS 18 wendet einen Modifier hier zweimal an.
             knopf.label
         }
-        .buttonStyle(Druckbild(stil: stil, druck: druck, blass: stil.gesperrtBlass && !aktiv))
+        .buttonStyle(Druckbild(stil: stil, druck: druck, aktiv: aktiv))
+        .id(druck.aufbau)
     }
 }
 
@@ -76,17 +78,16 @@ private struct EintauchenderKnopf<Form: Shape>: View {
 private struct Druckbild<Form: Shape>: ButtonStyle {
     let stil: Eintauchend<Form>
     let druck: Knopfdruck
-    let blass: Bool
+    let aktiv: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .opacity(blass ? 0.5 : 1)
+            .opacity(stil.gesperrtBlass && !aktiv ? 0.5 : 1)
             .modifier(Eingetaucht(form: stil.form, grund: stil.grund, rand: stil.rand, klein: stil.klein, unten: druck.unten))
             .contentShape(Tippflaeche())
             .onChange(of: configuration.isPressed) { _, gedrueckt in
-                if gedrueckt { druck.hinunter() } else { druck.hinauf() }
+                druck.gemeldet(gedrueckt, gesperrt: !aktiv)
             }
-            .onDisappear { druck.loslassen() }
             .sensoryFeedback(.impact(weight: .light), trigger: druck.zaehler) { _, _ in stil.haptik }
     }
 }
@@ -190,6 +191,8 @@ final class Knopfdruck {
     private(set) var unten = false
     /// Zaehlt jedes Druecken, fuer die Haptik.
     private(set) var zaehler = 0
+    /// Aendert sich, wenn der Knopf einen neuen Button braucht, siehe `gemeldet`.
+    private(set) var aufbau = 0
 
     @ObservationIgnored private var seit: ContinuousClock.Instant?
     @ObservationIgnored private var getippt = false
@@ -197,6 +200,22 @@ final class Knopfdruck {
     @ObservationIgnored private var nachmeldung = false
     /// Laeuft, solange ein kurzer Tipp noch zu Ende eintaucht.
     @ObservationIgnored private var nachlauf: Task<Void, Never>?
+
+    /**
+     * Was SwiftUI als `isPressed` meldet. Wird der Knopf im Scrollbereich
+     * gesperrt, waehrend der Finger noch keine 150 ms liegt, kommt der Druck
+     * danach trotzdem, sein Ende aber nie, und auch der naechste Druck bliebe
+     * aus. Deshalb zaehlt er nicht, und ein neuer Button faengt von vorn an.
+     */
+    func gemeldet(_ gedrueckt: Bool, gesperrt: Bool) {
+        if !gedrueckt {
+            hinauf()
+        } else if gesperrt && !nachmeldung {
+            aufbau += 1
+        } else {
+            hinunter()
+        }
+    }
 
     func hinunter(_ jetzt: ContinuousClock.Instant = .now) {
         if nachmeldung { getippt = true } else { zaehler += 1 }
@@ -231,8 +250,7 @@ final class Knopfdruck {
         }
     }
 
-    /// Auch beim Verschwinden, sonst stuende der Knopf bei der Rueckkehr noch unten.
-    func loslassen() {
+    private func loslassen() {
         nachlauf?.cancel()
         nachlauf = nil
         seit = nil
