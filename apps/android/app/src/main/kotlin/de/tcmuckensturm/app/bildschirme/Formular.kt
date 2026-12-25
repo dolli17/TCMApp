@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -182,7 +183,7 @@ fun FeldZeile(
         EtikettUndInhalt(label, gesperrt) { breite ->
             Eingabefeld(
                 wert, aendern, breite,
-                platzhalter = platzhalter ?: label,
+                platzhalter = platzhalter.orEmpty(),
                 bedienName = bedienName,
                 fehler = fehler,
                 inhaltsTyp = inhaltsTyp,
@@ -195,34 +196,7 @@ fun FeldZeile(
     }
 }
 
-/** Mehrzeiliges Feld ohne Etikett (TextField axis: .vertical): nur Platzhalter, waechst mit dem Text. */
-@Composable
-fun TextZeile(
-    platzhalter: String,
-    wert: String,
-    aendern: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    erste: Boolean = false,
-    bedienName: String = platzhalter,
-    fehler: String? = null,
-    mehrzeilig: Boolean = true,
-    tastatur: KeyboardType = KeyboardType.Text,
-    gesperrt: Boolean = false,
-) {
-    FormZeile(erste, fehler, modifier) {
-        Eingabefeld(
-            wert, aendern, Modifier.fillMaxWidth(),
-            platzhalter = platzhalter,
-            bedienName = bedienName,
-            fehler = fehler,
-            tastatur = tastatur,
-            mehrzeilig = mehrzeilig,
-            gesperrt = gesperrt,
-        )
-    }
-}
-
-/** Das reine Textfeld einer Zeile: Systemschrift 17 in ink, Platzhalter in muted, Cursor in blue. */
+/** Das reine Textfeld einer Zeile: Systemschrift 17 in ink, Cursor in blue; der [Platzhalter] blendet beim Antippen aus. */
 @Composable
 private fun Eingabefeld(
     wert: String,
@@ -239,6 +213,7 @@ private fun Eingabefeld(
 ) {
     val f = TcmTheme.farben
     val stil = TcmSchrift.rolle(Schrift.Rolle.zeile)
+    var fokus by remember { mutableStateOf(false) }
     BasicTextField(
         value = wert,
         onValueChange = aendern,
@@ -250,6 +225,7 @@ private fun Eingabefeld(
         keyboardOptions = KeyboardOptions(capitalization = gross, keyboardType = tastatur),
         modifier = modifier
             .heightIn(min = 24.dp)
+            .onFocusChanged { fokus = it.isFocused }
             .semantics {
                 contentDescription = bedienName
                 if (inhaltsTyp != null) contentType = inhaltsTyp
@@ -257,7 +233,7 @@ private fun Eingabefeld(
             },
         decorationBox = { feld ->
             Box(contentAlignment = Alignment.CenterStart) {
-                if (wert.isEmpty()) Text(platzhalter, style = stil, color = f.muted, maxLines = if (mehrzeilig) 3 else 1)
+                Platzhalter(platzhalter, wert.isEmpty(), fokus, stil, zeilen = if (mehrzeilig) 3 else 1, stumm = platzhalter == bedienName)
                 feld()
             }
         },
@@ -280,6 +256,7 @@ fun SuchFeld(
     gesperrt: Boolean = false,
 ) {
     val f = TcmTheme.farben
+    var fokus by remember { mutableStateOf(false) }
     val zeile: @Composable (Modifier) -> Unit = { m ->
         Row(m, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Filled.Search, contentDescription = null, tint = f.muted, modifier = Modifier.size(20.dp))
@@ -293,8 +270,8 @@ fun SuchFeld(
             modifier
                 .fillMaxWidth()
                 .heightIn(min = 40.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(f.surf2)
+                .onFocusChanged { fokus = it.hasFocus }
+                .feldRand(fokus, f.surf2, 10.dp)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
         )
     }
@@ -520,7 +497,7 @@ private fun GrauesFeld(
             .heightIn(min = 56.dp)
             .clip(form)
             .background(if (rahmen) f.surf else f.chip)
-            .then(if (rahmen) Modifier.border(1.dp, if (fehler != null) f.red else f.line2, form) else Modifier)
+            .then(if (rahmen) Modifier.border(1.dp, if (fehler != null) f.red else f.rahmen, form) else Modifier)
             .clickable(role = Role.Button, onClick = oeffnen)
             .clearAndSetSemantics {
                 contentDescription = "$label, $ansage"

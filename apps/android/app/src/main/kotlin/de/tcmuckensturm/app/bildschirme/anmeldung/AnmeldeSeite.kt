@@ -18,6 +18,7 @@ import de.tcmuckensturm.app.bildschirme.Vereinsbild
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
 import de.tcmuckensturm.app.bildschirme.FussLeiste
 import de.tcmuckensturm.app.bildschirme.Entwurf
+import de.tcmuckensturm.app.bildschirme.FeldKasten
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.AnnotatedString
@@ -69,7 +70,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -80,12 +80,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.tcmuckensturm.app.bildschirme.AugeSymbol
 import de.tcmuckensturm.app.bildschirme.AugeZuSymbol
-import de.tcmuckensturm.app.bildschirme.FeldFehler
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.semantics.error
 import de.tcmuckensturm.app.theme.TcmTheme
 import kotlin.math.max
 
@@ -196,11 +194,9 @@ private fun KopfLinks(titel: String, unterzeile: String?, zurueck: (() -> Unit)?
 }
 
 /**
- * Anmeldefeld wie AnmeldeFeld in iOS: graues Feld, die Beschriftung als
- * Platzhalter; mit `etikett` steht sie klein darueber, sobald etwas
- * eingetragen ist. Mit `passwort` verdeckt es die Eingabe und traegt rechts
- * das Auge. `inhaltsTyp` sagt dem Autofill-Dienst, was hier hingehoert.
- * Ein Fehler steht rot unter dem Feld.
+ * Graues Feld der Anmeldeseiten; der Name gleitet wie in jedem Eingabefeld
+ * ([FeldKasten]). Mit `passwort` verdeckt es die Eingabe und traegt rechts das
+ * Auge. `inhaltsTyp` sagt dem Autofill-Dienst, was hier hingehoert.
  */
 @Composable
 fun AnmeldeFeld(
@@ -214,73 +210,52 @@ fun AnmeldeFeld(
     tastatur: KeyboardType = if (passwort) KeyboardType.Password else KeyboardType.Text,
     absenden: ImeAction = ImeAction.Next,
     beimAbsenden: (() -> Unit)? = null,
-    etikett: Boolean = false,
-    fehler: String? = null,
 ) {
     val f = TcmTheme.farben
     var sichtbar by rememberSaveable { mutableStateOf(false) }
     val stil = Entwurf.body.copy(color = f.ink)
-    val feldModifier = Modifier
-        .heightIn(min = 24.dp)
-        .semantics {
-            contentType = inhaltsTyp
-            contentDescription = bedienName
-            if (fehler != null) error(fehler)
-        }
     val tasten = KeyboardOptions(
         capitalization = KeyboardCapitalization.None,
         autoCorrectEnabled = false,
         keyboardType = tastatur,
         imeAction = absenden,
     )
-    val platzhalter: @Composable (@Composable () -> Unit) -> Unit = { feld ->
-        Box(contentAlignment = Alignment.CenterStart) {
-            if (zustand.text.isEmpty()) Text(beschriftung, style = stil, color = f.muted, maxLines = 1)
-            feld()
+    FeldKasten(
+        name = beschriftung,
+        leer = zustand.text.isEmpty(),
+        modifier = modifier,
+        bedienName = bedienName,
+        inhaltsTyp = inhaltsTyp,
+        hoehe = if (passwort) 60.dp else 56.dp,
+        rechts = if (passwort) {
+            { PasswortSchalter(sichtbar, { sichtbar = !sichtbar }, Modifier.padding(end = 4.dp)) }
+        } else {
+            null
+        },
+    ) { feld, dekoration ->
+        if (passwort) {
+            BasicSecureTextField(
+                state = zustand,
+                modifier = feld,
+                textStyle = stil,
+                cursorBrush = SolidColor(f.blue),
+                textObfuscationMode = if (sichtbar) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
+                keyboardOptions = tasten,
+                onKeyboardAction = beimAbsenden?.let { aktion -> { aktion() } },
+                decorator = { dekoration(it) },
+            )
+        } else {
+            BasicTextField(
+                state = zustand,
+                modifier = feld,
+                textStyle = stil,
+                cursorBrush = SolidColor(f.blue),
+                lineLimits = TextFieldLineLimits.SingleLine,
+                keyboardOptions = tasten,
+                onKeyboardAction = beimAbsenden?.let { aktion -> { aktion() } },
+                decorator = { dekoration(it) },
+            )
         }
-    }
-
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .background(f.chip, RoundedCornerShape(14.dp))
-                .padding(start = 16.dp, end = if (passwort) 4.dp else 16.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (etikett && zustand.text.isNotEmpty()) {
-                    Text(beschriftung, style = Entwurf.caption, color = f.ink2, modifier = Modifier.clearAndSetSemantics {})
-                }
-                if (passwort) {
-                    BasicSecureTextField(
-                        state = zustand,
-                        modifier = Modifier.fillMaxWidth().then(feldModifier),
-                        textStyle = stil,
-                        cursorBrush = SolidColor(f.blue),
-                        textObfuscationMode = if (sichtbar) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
-                        keyboardOptions = tasten,
-                        onKeyboardAction = beimAbsenden?.let { aktion -> { aktion() } },
-                        decorator = { feld -> platzhalter(feld) },
-                    )
-                } else {
-                    BasicTextField(
-                        state = zustand,
-                        modifier = Modifier.fillMaxWidth().then(feldModifier),
-                        textStyle = stil,
-                        cursorBrush = SolidColor(f.blue),
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        keyboardOptions = tasten,
-                        onKeyboardAction = beimAbsenden?.let { aktion -> { aktion() } },
-                        decorator = { feld -> platzhalter(feld) },
-                    )
-                }
-            }
-            if (passwort) PasswortSchalter(sichtbar, { sichtbar = !sichtbar })
-        }
-        if (fehler != null) FeldFehler(fehler, Modifier.padding(horizontal = 4.dp))
     }
 }
 

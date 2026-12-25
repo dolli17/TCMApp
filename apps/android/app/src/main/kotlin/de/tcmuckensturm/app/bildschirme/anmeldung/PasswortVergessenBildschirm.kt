@@ -119,7 +119,6 @@ fun PasswortVergessenInhalt(
             tastatur = KeyboardType.Email,
             absenden = ImeAction.Send,
             beimAbsenden = absenden,
-            etikett = true,
         )
         if (fehler != null) AnmeldeHinweis(fehler)
     }
