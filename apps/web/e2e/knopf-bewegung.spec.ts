@@ -24,6 +24,11 @@ const klicks = (page: Page) => page.evaluate(() => (window as unknown as { klick
 interface Kasten { x: number; y: number; width: number; height: number }
 const kasten = async (k: Locator) => (await k.boundingBox())!;
 const mitte = (k: Kasten) => ({ x: k.x + k.width / 2, y: k.y + k.height / 2 });
+/** Je ein Punkt knapp innerhalb der vier Ränder. */
+const raender = (k: Kasten) => ({
+  links: { x: k.x + 0.5, y: mitte(k).y }, rechts: { x: k.x + k.width - 0.5, y: mitte(k).y },
+  oben: { x: mitte(k).x, y: k.y + 0.5 }, unten: { x: mitte(k).x, y: k.y + k.height - 0.5 },
+});
 /** Bis auf Rundung derselbe Kasten. */
 const gleich = (a: Kasten, b: Kasten) =>
   (["x", "y", "width", "height"] as const).every((f) => Math.abs(a[f] - b[f]) < 0.02);
@@ -42,13 +47,8 @@ test.describe("Knöpfe: Trefferfläche", () => {
       await page.setViewportSize({ width: breite, height: 900 });
       const knopf = await anmeldeKnopf(page);
       const k = await kasten(knopf);
-      const m = mitte(k);
-      const raender = {
-        links: [k.x + 0.5, m.y], rechts: [k.x + k.width - 0.5, m.y],
-        oben: [m.x, k.y + 0.5], unten: [m.x, k.y + k.height - 0.5],
-      };
       const verloren: string[] = [];
-      for (const [rand, [x, y]] of Object.entries(raender) as [string, [number, number]][]) {
+      for (const [rand, { x, y }] of Object.entries(raender(k))) {
         const vorher = await klicks(page);
         await page.mouse.move(x, y);
         await page.mouse.down();
@@ -59,6 +59,45 @@ test.describe("Knöpfe: Trefferfläche", () => {
         if (await klicks(page) !== vorher + 4) verloren.push(rand);
       }
       expect(verloren).toEqual([]);
+    });
+  }
+
+  for (const mit of ["Maus", "Finger"] as const) {
+    test(`die Ränder treffen in jedem Bild, bis er wieder ruht, auch ohne ${mit} darüber`, async ({ browser }) => {
+      const page = await browser.newPage({ hasTouch: mit === "Finger" });
+      const knopf = await anmeldeKnopf(page);
+      const k = await kasten(knopf);
+      const { x, y } = mitte(k);
+      if (mit === "Maus") {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await expect.poll(async () => k.width - (await kasten(knopf)).width).toBeCloseTo(4, 1);
+      }
+      // Ein Klick wäre zu selten: Die Lücke dauerte nur wenige Bilder.
+      const lauf = await knopf.evaluateHandle((k, punkte) => {
+        const ergebnis = { daneben: [] as string[], tief: 0, ruht: false };
+        const bild = () => {
+          const tief = parseFloat(getComputedStyle(k).translate.split(" ")[1] ?? "0");
+          ergebnis.tief = Math.max(ergebnis.tief, tief);
+          for (const [rand, p] of Object.entries(punkte)) {
+            if (!k.contains(document.elementFromPoint(p.x, p.y))) ergebnis.daneben.push(rand);
+          }
+          ergebnis.ruht = ergebnis.tief > 1 && !k.matches("[data-abbild]");
+          if (!ergebnis.ruht) requestAnimationFrame(bild);
+        };
+        bild();
+        return ergebnis;
+      }, raender(k));
+      if (mit === "Maus") {
+        await page.mouse.up();
+        await page.mouse.move(5, 5);
+      } else {
+        await page.touchscreen.tap(x, y);
+      }
+      await expect.poll(() => lauf.evaluate((e) => e.ruht)).toBe(true);
+      expect(await lauf.evaluate((e) => e.daneben)).toEqual([]);
+      expect(gleich(await kasten(knopf), k)).toBe(true);
+      await page.close();
     });
   }
 });
@@ -145,10 +184,11 @@ test.describe("Knöpfe: Drücken", () => {
 });
 
 test.describe("Knöpfe: Neigung zur Maus", () => {
-  /** Wohin der Knopf gerade gewandert ist (px) und ob er sich dreht. */
+  /** Wohin der Knopf gerade gewandert ist (px) und wie weit er gedreht ist (Grad, ohne Richtung). */
   const lage = (knopf: Locator) => knopf.evaluate((k) => {
     const m = new DOMMatrix(getComputedStyle(k).transform);
-    return { x: m.m41, y: m.m42, gedreht: !m.is2D };
+    const grad = (sinus: number) => Math.abs(Math.asin(sinus) * 180 / Math.PI);
+    return { x: m.m41, y: m.m42, hochachse: grad(m.m13), querachse: grad(m.m23) };
   });
 
   test("folgt dem Zeiger bis 3 und 2 px, neigt sich und ist danach vollständig in Ruhe", async ({ page }) => {
@@ -158,7 +198,8 @@ test.describe("Knöpfe: Neigung zur Maus", () => {
 
     await page.mouse.move(ruhe.x + ruhe.width - 1, m.y);
     await expect.poll(async () => (await lage(knopf)).x).toBeGreaterThan(2.9);
-    expect((await lage(knopf)).gedreht).toBe(true);
+    // Bis 6°, breite Knöpfe um die Hochachse entsprechend weniger.
+    await expect.poll(async () => (await lage(knopf)).hochachse).toBeCloseTo(6 * Math.min(1, 150 / ruhe.width), 1);
     await expect(knopf).toHaveCSS("box-shadow", /5px 14px/);
 
     // Auf die andere Seite und in die Mitte: Bezug ist die Ruhelage, nicht der gewanderte Knopf.
@@ -168,11 +209,12 @@ test.describe("Knöpfe: Neigung zur Maus", () => {
     await expect.poll(async () => Math.abs((await lage(knopf)).x)).toBeLessThan(0.1);
     await page.mouse.move(m.x, ruhe.y + ruhe.height - 1);
     await expect.poll(async () => (await lage(knopf)).y).toBeGreaterThan(1.8);
+    await expect.poll(async () => (await lage(knopf)).querachse).toBeGreaterThan(5.5);
 
     await page.mouse.move(5, 5);
     await expect(knopf).toHaveCSS("transform", "none");
     await expect(knopf).toHaveCSS("box-shadow", "none");
-    await expect(knopf).not.toHaveAttribute("data-maus");
+    await expect(knopf).not.toHaveAttribute("data-zeiger");
     expect(gleich(await kasten(knopf), ruhe)).toBe(true);
   });
 
@@ -186,6 +228,18 @@ test.describe("Knöpfe: Neigung zur Maus", () => {
     await page.mouse.move(ruhe.x + 9, mitte(ruhe).y);
     await page.waitForTimeout(200);
     await expect(knopf).toHaveCSS("transform", "none");
+  });
+
+  test("wird er unter der ruhenden Maus rot, richtet er sich auf und taucht trotzdem noch ein", async ({ page }) => {
+    const knopf = await anmeldeKnopf(page);
+    const ruhe = await kasten(knopf);
+    await page.mouse.move(ruhe.x + 2, mitte(ruhe).y);
+    await expect.poll(async () => (await lage(knopf)).x).toBeLessThan(-2.5);
+    await knopf.evaluate((k) => { k.classList.replace("haupt", "gefahr"); });
+    await expect(knopf).toHaveCSS("transform", "none");
+    await page.mouse.down();
+    await expect.poll(async () => ruhe.width - (await kasten(knopf)).width).toBeCloseTo(4, 1);
+    await page.mouse.up();
   });
 
   for (const [was, vorher] of [
@@ -228,6 +282,7 @@ test.describe("Knöpfe: Finger", () => {
     await expect(knopf).not.toHaveAttribute("data-druck");
     await expect(knopf).toHaveCSS("translate", "none");
     await expect(knopf).toHaveCSS("transform", "none"); // geneigt wird nur mit der Maus
+    await expect(knopf).not.toHaveAttribute("data-abbild");
     expect(await klicks(page)).toBe(1);
   });
 

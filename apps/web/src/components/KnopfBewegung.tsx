@@ -11,16 +11,23 @@ const STILL = 5;
 /** So weit (px) darf der Finger neben den Knopf geraten. */
 const SPIELRAUM = 8;
 
-const stellschraube = (el: Element, name: string) => getComputedStyle(el).getPropertyValue(name).trim();
-
 /** Der Knopf unter dem Ziel, wenn er in bewegung.css (Abschnitt 1) eintaucht. */
 function knopfAn(ziel: EventTarget | null): HTMLElement | null {
   const k = ziel instanceof Element ? ziel.closest<HTMLElement>("button, a") : null;
-  return k && stellschraube(k, "--knopf") === "1" ? k : null;
+  return k && getComputedStyle(k).getPropertyValue("--knopf").trim() === "1" ? k : null;
 }
 
 /** Mit der Breite wird jeder Knopf um dieselben 4 px schmaler. */
 const breiteMerken = (k: HTMLElement) => k.style.setProperty("--knopf-breite", String(k.offsetWidth));
+
+/** Nimmt das Abbild weg (es hält die Trefferfläche), sobald der Knopf wieder ruht. */
+async function ruhen(k: HTMLElement) {
+  while (!k.matches("[data-druck], [data-zeiger]")) {
+    const laufend = k.getAnimations().filter((a) => a instanceof CSSTransition && a.playState === "running");
+    if (!laufend.length) return void delete k.dataset.abbild;
+    await Promise.allSettled(laufend.map((a) => a.finished)); // abgebrochen oder ersetzt: noch einmal nachsehen
+  }
+}
 
 /**
  * Ein Finger auf einem Knopf, vom Aufsetzen bis zum Ende. `:active` taugt
@@ -41,6 +48,7 @@ function finger(k: HTMLElement, start: PointerEvent): () => void {
     cancelAnimationFrame(bild);
     hoerer.abort();
     delete k.dataset.druck;
+    void ruhen(k);
   };
   const eintauchen = () => {
     unten = true;
@@ -71,6 +79,7 @@ function finger(k: HTMLElement, start: PointerEvent): () => void {
     if (!unten && Math.hypot(x - ort.x, y - ort.y) > STILL) { ort = { x, y }; warten(); }
   });
 
+  k.dataset.abbild = "";
   k.dataset.druck = "wartet";
   warten();
   return weg;
@@ -101,19 +110,32 @@ function zuhoeren(): () => void {
   let bild = 0;
 
   const wechsel = (neu: HTMLElement | null) => {
-    if (knopf !== neu) delete knopf?.dataset.maus;
+    if (knopf === neu) return;
+    if (knopf) {
+      delete knopf.dataset.zeiger;
+      void ruhen(knopf);
+    }
     knopf = neu;
-    if (knopf) knopf.dataset.maus ??= "";
+    if (knopf) knopf.dataset.abbild = "";
+  };
+  const darueber = (e: PointerEvent) => {
+    wechsel(e.pointerType === "touch" ? null : knopfAn(e.target));
+    if (!knopf) return;
+    neigen(knopf, e.clientX, e.clientY);
+    knopf.dataset.zeiger = e.pointerType === "mouse" ? "maus" : "stift";
   };
 
   const runter = (e: PointerEvent) => {
-    const mitFinger = e.pointerType === "touch";
-    if (mitFinger && !e.isPrimary) return;
-    beenden();
-    const k = knopfAn(e.target);
-    if (k) breiteMerken(k);
-    if (!mitFinger) wechsel(k);
-    else if (k && !k.matches(":disabled, [aria-disabled=true]")) beenden = finger(k, e);
+    if (e.pointerType !== "touch") {
+      beenden();
+      darueber(e);
+    } else if (e.isPrimary) {
+      beenden();
+      const k = knopfAn(e.target);
+      if (!k || k.matches(":disabled, [aria-disabled=true]")) return;
+      breiteMerken(k);
+      beenden = finger(k, e);
+    }
   };
   const taste = (e: KeyboardEvent) => {
     const k = knopfAn(e.target);
@@ -122,15 +144,14 @@ function zuhoeren(): () => void {
   /** Höchstens einmal je Bild. */
   const wandert = (e: PointerEvent) => {
     cancelAnimationFrame(bild);
-    bild = requestAnimationFrame(() => {
-      wechsel(e.pointerType === "touch" ? null : knopfAn(e.target));
-      if (!knopf) return;
-      const neigt = e.pointerType === "mouse" && stellschraube(knopf, "--knopf-neigung") === "1";
-      if (neigt) neigen(knopf, e.clientX, e.clientY);
-      knopf.dataset.maus = neigt ? "neigt" : "";
-    });
+    bild = requestAnimationFrame(() => darueber(e));
   };
-  const hinaus = (e: PointerEvent) => { if (!e.relatedTarget) wechsel(null); };
+  /** Die Maus verlässt das Fenster. */
+  const hinaus = (e: PointerEvent) => {
+    if (e.relatedTarget) return;
+    cancelAnimationFrame(bild);
+    wechsel(null);
+  };
   const ende = () => beenden();
 
   document.addEventListener("pointerdown", runter, true);

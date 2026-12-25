@@ -59,9 +59,9 @@ export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: str
 
   const zahl = (feld: "vorlauf" | "offen", label: string, max: number) => (
     <span className="stepper">
-      <button type="button" aria-label={`${label} verringern`} onClick={() => setV({ ...v, [feld]: Math.max(0, v[feld] - 1) })}>–</button>
+      <button type="button" aria-label={`${label} verringern`} onClick={() => setV({ ...v, [feld]: Math.max(0, v[feld] - 1) })}><span>–</span></button>
       <input type="number" min={0} max={max} aria-label={label} value={v[feld]} onChange={(e) => setV({ ...v, [feld]: Number(e.target.value) })} />
-      <button type="button" aria-label={`${label} erhöhen`} onClick={() => setV({ ...v, [feld]: Math.min(max, v[feld] + 1) })}>+</button>
+      <button type="button" aria-label={`${label} erhöhen`} onClick={() => setV({ ...v, [feld]: Math.min(max, v[feld] + 1) })}><span>+</span></button>
     </span>
   );
   const auswahl = (feld: "raster" | "anzeige", label: string) => (
