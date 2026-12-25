@@ -34,13 +34,11 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -69,7 +67,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -100,6 +97,7 @@ import de.tcmuckensturm.app.bildschirme.KleinKopf
 import de.tcmuckensturm.app.bildschirme.Pille
 import de.tcmuckensturm.app.bildschirme.PillenTon
 import de.tcmuckensturm.app.bildschirme.FeldHinweis
+import de.tcmuckensturm.app.bildschirme.FeldReihe
 import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
@@ -545,16 +543,19 @@ private fun Stammdatenformular(
         val m = meldung
         if (m != null && fehlerFeld == null) FormMeldung(m.meldung, m.ok)
         for (reihe in reihen) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+            FeldReihe { breite ->
                 for (feld in reihe) {
                     RahmenFeld(
                         label = feld.label,
                         wert = entwurf[feld.name] ?: "",
                         aendern = {
-                            if (fehlerFeld == feld.name) fehlerFeld = null
+                            if (fehlerFeld == feld.name) {
+                                fehlerFeld = null
+                                meldung = null
+                            }
                             entwurf[feld.name] = it
                         },
-                        modifier = if (feld.breite != null) Modifier.width(feld.breite) else Modifier.weight(1f),
+                        modifier = breite(feld.breite),
                         hinweis = feld.hinweis,
                         fehler = if (fehlerFeld == feld.name) meldung?.meldung else null,
                         tastatur = KeyboardOptions(capitalization = feld.gross, keyboardType = feld.tastatur),
@@ -650,7 +651,10 @@ private fun TennisFormular(
             label = Lk.FELD_LABEL,
             wert = lk,
             aendern = {
-                if (fehlerFeld == "lk") fehlerFeld = null
+                if (fehlerFeld == "lk") {
+                    fehlerFeld = null
+                    meldung = null
+                }
                 lk = it
             },
             hinweis = "z. B. 18,5",
@@ -661,7 +665,10 @@ private fun TennisFormular(
             label = KontoLogik.NULIGA_LABEL,
             wert = nuliga,
             aendern = {
-                if (fehlerFeld == "nuliga_id") fehlerFeld = null
+                if (fehlerFeld == "nuliga_id") {
+                    fehlerFeld = null
+                    meldung = null
+                }
                 nuliga = it
             },
             hinweis = "Freiwillig",
@@ -1099,13 +1106,11 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, zu: () ->
                         if (mitglied) Kuendigung.GRUND_LABEL else "Nachname",
                         text,
                         {
-                            // Beim Senden steht der Text fest; gesperrt bekaeme das Feld kurz ein Schloss.
-                            if (!laeuft) {
-                                text = if (mitglied) it.take(Kuendigung.GRUND_MAX) else it
-                                nachnameFehler = null
-                            }
+                            text = if (mitglied) it.take(Kuendigung.GRUND_MAX) else it
+                            nachnameFehler = null
                         },
                         stil = FeldStil.GRAU,
+                        bedienbar = !laeuft,
                         fehler = nachnameFehler,
                         zeilen = if (mitglied) 4..Int.MAX_VALUE else 1..1,
                     )

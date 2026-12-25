@@ -126,11 +126,11 @@ class IdeenBildfotoTest {
         assertEquals(2, vorschlagen)
     }
 
-    /** Sichtbar "Beschreibung (freiwillig)", TalkBack sagt genau einmal "Beschreibung"; das Beispiel steht als Hinweis darunter. */
+    /** TalkBack sagt genau einmal "Beschreibung (freiwillig)", wie es im Feld steht; das Beispiel steht als Hinweis darunter. */
     @Test
     fun beschreibungIstFreiwillig() {
         compose.setContent { TcmTheme(dunkel = false) { EinreichenBlattInhalt(RueckmeldungsArt.IDEE, nichtsSenden, {}, {}) } }
-        compose.onNodeWithContentDescription("Beschreibung").assertExists()
+        compose.onNodeWithContentDescription("Beschreibung (freiwillig)").assertExists()
         compose.onNodeWithText("Beschreibung (freiwillig)", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText(IdeenLogik.hinweisBeschreibung(RueckmeldungsArt.IDEE)).assertExists()
     }
@@ -165,7 +165,7 @@ class IdeenBildfotoTest {
         compose.onNodeWithText("Fehler").performClick()
         compose.onNodeWithText("Fehler melden").assertExists()
         antwort = Schreibergebnis.Ok("neu")
-        compose.onNodeWithContentDescription("Beschreibung").performTextInput("Beim Buchen")
+        compose.onNodeWithContentDescription("Beschreibung (freiwillig)").performTextInput("Beim Buchen")
         compose.onNodeWithText("Fehler senden").performClick()
         compose.waitForIdle()
         assertEquals(

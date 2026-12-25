@@ -15,6 +15,7 @@ import androidx.compose.runtime.withFrameNanos
 import de.tcmuckensturm.app.bildschirme.WahlFelder
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.Symbol
+import de.tcmuckensturm.app.bildschirme.FeldReihe
 import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.KleinKopf
 import de.tcmuckensturm.app.bildschirme.Karte
@@ -48,7 +49,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.border
@@ -222,9 +222,9 @@ fun SchrittStammdaten(k: OnboardingKontext) {
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         KleinKopf("Person", Modifier.padding(top = 6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Feld("vorname", "Vorname", Modifier.weight(1f), inhalt = ContentType.PersonFirstName, gross = KeyboardCapitalization.Words)
-            Feld("nachname", "Nachname", Modifier.weight(1f), inhalt = ContentType.PersonLastName, gross = KeyboardCapitalization.Words)
+        FeldReihe { breite ->
+            Feld("vorname", "Vorname", breite(null), inhalt = ContentType.PersonFirstName, gross = KeyboardCapitalization.Words)
+            Feld("nachname", "Nachname", breite(null), inhalt = ContentType.PersonLastName, gross = KeyboardCapitalization.Words)
         }
         Feld("titel", "Titel (freiwillig)", inhalt = ContentType.PersonNamePrefix)
         // Das Geburtsdatum (1900 bis heute); ohne Wert beginnt der Kalender 1970.
@@ -257,9 +257,9 @@ fun SchrittStammdaten(k: OnboardingKontext) {
 
         KleinKopf("Adresse", Modifier.padding(top = 10.dp))
         Feld("strasse", "Straße", inhalt = ContentType.AddressStreet, gross = KeyboardCapitalization.Words)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Feld("plz", "PLZ", Modifier.width(110.dp), inhalt = ContentType.PostalCode, tastatur = KeyboardType.Number)
-            Feld("ort", "Ort", Modifier.weight(1f), inhalt = ContentType.AddressLocality, gross = KeyboardCapitalization.Words)
+        FeldReihe { breite ->
+            Feld("plz", "PLZ", breite(110.dp), inhalt = ContentType.PostalCode, tastatur = KeyboardType.Number)
+            Feld("ort", "Ort", breite(null), inhalt = ContentType.AddressLocality, gross = KeyboardCapitalization.Words)
         }
 
         KleinKopf("Kontakt", Modifier.padding(top = 10.dp))

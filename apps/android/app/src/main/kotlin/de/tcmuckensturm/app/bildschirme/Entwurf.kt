@@ -443,6 +443,8 @@ fun RahmenFeld(
     stil: FeldStil = FeldStil.RAHMEN,
     geheim: Boolean = false,
     gesperrt: Boolean = false,
+    /** Aus, solange gesendet wird: Das Feld sieht aus wie vorher, nimmt aber nichts an. */
+    bedienbar: Boolean = true,
     fehler: String? = null,
     tastatur: KeyboardOptions = KeyboardOptions.Default,
     /** Was TalkBack als Namen liest, wenn er vom Etikett abweicht. */
@@ -494,7 +496,7 @@ fun RahmenFeld(
             value = wert,
             onValueChange = aendern,
             modifier = feld,
-            enabled = !gesperrt,
+            enabled = bedienbar && !gesperrt,
             singleLine = zeilen.last == 1,
             minLines = zeilen.first,
             maxLines = zeilen.last,
@@ -504,6 +506,22 @@ fun RahmenFeld(
             cursorBrush = SolidColor(f.blue),
             decorationBox = dekoration,
         )
+    }
+}
+
+/**
+ * Felder nebeneinander, bei grosser Schrift untereinander: Eine Telefonnummer
+ * passt dann nicht mehr in die halbe Breite. `breite` gibt jedem Feld seinen
+ * Teil der Reihe, mit einem Wert fest (PLZ). Gehoert in eine Spalte.
+ */
+@Composable
+fun FeldReihe(inhalt: @Composable (breite: (Dp?) -> Modifier) -> Unit) {
+    if (grosseSchrift()) {
+        inhalt { Modifier }
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            inhalt { fest -> if (fest != null) Modifier.width(fest) else Modifier.weight(1f) }
+        }
     }
 }
 

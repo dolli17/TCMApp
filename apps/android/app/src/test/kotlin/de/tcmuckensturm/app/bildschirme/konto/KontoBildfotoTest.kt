@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.background
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -35,6 +36,7 @@ import de.tcmuckensturm.kern.ForderungZeile
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.LaufendeLastschrift
+import de.tcmuckensturm.kern.Lk
 import de.tcmuckensturm.kern.Mandat
 import de.tcmuckensturm.kern.MandatVorschau
 import de.tcmuckensturm.kern.Mandatregeln
@@ -42,6 +44,7 @@ import de.tcmuckensturm.kern.MeinMandat
 import de.tcmuckensturm.kern.MeineMitgliedschaft
 import de.tcmuckensturm.kern.MeinProfil
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -204,8 +207,13 @@ class KontoBildfotoTest {
         )
 
     @Composable
-    private fun Blatt(art: KontoBlatt, inhalt: KontoInhalt = KontoBeispiel.inhalt, zu: () -> Unit = {}, zuMandat: () -> Unit = {}) =
-        KontoBlattInhalt(art, inhalt, "anna.meier@example.com", KontoBeispiel.aktionen, zu, {}, {}, {}, zuMandat)
+    private fun Blatt(
+        art: KontoBlatt,
+        inhalt: KontoInhalt = KontoBeispiel.inhalt,
+        zu: () -> Unit = {},
+        aktionen: KontoAktionen = KontoBeispiel.aktionen,
+        zuMandat: () -> Unit = {},
+    ) = KontoBlattInhalt(art, inhalt, "anna.meier@example.com", aktionen, zu, {}, {}, {}, zuMandat)
 
     @Test
     fun kontoHell() = foto("konto-hell", dunkel = false) { Seite() }
@@ -418,6 +426,58 @@ class KontoBildfotoTest {
         compose.onNode(hasText("Jonas Meier")).performTextReplacement("Max Mustermann")
         compose.onNode(hasContentDescription("Zurück")).performClick()
         assertEquals(1, zu)
+    }
+
+    /** Der Grund steht am Feld und ist beim Korrigieren weg; er springt nicht als Karte nach oben. */
+    @Test
+    fun fehlerIstBeimKorrigierenWeg() {
+        val fehler = "Bitte die Telefonnummer prüfen."
+        val aktionen = object : KontoAktionen by KontoBeispiel.aktionen {
+            override suspend fun speichereProfil(neu: Map<String, String>, alt: Map<String, String>) = Ergebnis.fehler(fehler, "notfall_telefon")
+        }
+        compose.setContent { TcmTheme(dunkel = false) { Blatt(KontoBlatt.NOTFALL, aktionen = aktionen) } }
+        compose.onNode(hasContentDescription("Telefon")).performTextReplacement("12")
+        compose.onNode(hasText("Speichern") and hasClickAction()).performClick()
+        compose.onNodeWithText(fehler).assertExists()
+        compose.onNode(hasContentDescription("Telefon")).performTextReplacement("0170 1234567")
+        compose.onNodeWithText(fehler).assertDoesNotExist()
+    }
+
+    @Test
+    fun tennisFehlerIstBeimKorrigierenWeg() {
+        compose.setContent { TcmTheme(dunkel = false) { Blatt(KontoBlatt.TENNIS) } }
+        compose.onNode(hasContentDescription(Lk.FELD_LABEL)).performTextReplacement("99")
+        compose.onNode(hasText("Speichern") and hasClickAction()).performClick()
+        compose.onNodeWithText(Lk.TEXT_BEREICH).assertExists()
+        compose.onNode(hasContentDescription(Lk.FELD_LABEL)).performTextReplacement("18,5")
+        compose.onNodeWithText(Lk.TEXT_BEREICH).assertDoesNotExist()
+    }
+
+    /** Schrift 200 %: Neben "Telefon" haette die Nummer keinen Platz. */
+    @Test
+    @Config(qualifiers = "w412dp-h2200dp-xxhdpi", fontScale = 2f)
+    fun grosseSchriftStelltFelderUntereinander() {
+        compose.setContent { TcmTheme(dunkel = false) { Blatt(KontoBlatt.DATEN) } }
+        val telefon = compose.onNode(hasContentDescription("Telefon")).fetchSemanticsNode().boundsInRoot
+        val mobil = compose.onNode(hasContentDescription("Mobil")).fetchSemanticsNode().boundsInRoot
+        assertTrue("$mobil unter $telefon", mobil.top >= telefon.bottom)
+        assertEquals(telefon.width, mobil.width, 1f)
+    }
+
+    /** Beim Senden steht der Grund fest: nicht bedienbar statt still verworfen. */
+    @Test
+    fun beimSendenIstDerGrundNichtBedienbar() {
+        val antwort = CompletableDeferred<Ergebnis>()
+        val aktionen = object : KontoAktionen by KontoBeispiel.aktionen {
+            override suspend fun kuendigen(grund: String?) = antwort.await()
+        }
+        compose.setContent { TcmTheme(dunkel = false) { Blatt(KontoBlatt.LOESCHEN, aktionen = aktionen) } }
+        compose.onNode(hasContentDescription(Kuendigung.GRUND_LABEL)).performTextReplacement("Umzug")
+        compose.onNode(hasText(Kuendigung.ABSENDEN) and hasClickAction()).performClick()
+        compose.onNode(hasText(Kuendigung.BESTAETIGEN) and hasClickAction()).performClick()
+        compose.onNode(hasContentDescription(Kuendigung.GRUND_LABEL)).assertIsNotEnabled()
+        antwort.complete(Ergebnis.fehler("Keine Verbindung zum Server."))
+        compose.onNode(hasContentDescription(Kuendigung.GRUND_LABEL)).assertIsEnabled()
     }
 
     private fun oben(text: String) = compose.onNode(hasText(text, substring = true)).fetchSemanticsNode().boundsInRoot.top
