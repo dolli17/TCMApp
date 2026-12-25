@@ -760,20 +760,20 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, gea
                         aendern = { texte[m.code] = it },
                         stil = FeldStil.GRAU,
                         hinweis = m.beschreibung.ifEmpty { null },
-                        tastatur = KeyboardOptions(keyboardType = if (m.art == "number") KeyboardType.Decimal else KeyboardType.Text),
+                        tastatur = KeyboardOptions(keyboardType = if (m.art == "zahl") KeyboardType.Decimal else KeyboardType.Text),
                     )
-                    // Unter dem Feld wie in iOS; daneben naehme es dem Feld beim ersten Zeichen Breite.
-                    if (texte[m.code] != null && text != gespeichert) {
-                        Text(
-                            "Sichern",
-                            style = Entwurf.schrift(17.sp, FontWeight.SemiBold),
-                            color = if (laeuft) f.muted else f.blueInk,
-                            modifier = Modifier
-                                .align(Alignment.End)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(enabled = !laeuft, role = Role.Button) { ausfuehren { aktionen.setzeMerkmal(m.code, text = text) } }
-                                .padding(horizontal = 8.dp, vertical = 13.dp),
-                        )
+                    // Steht immer da: Kaeme es erst beim Tippen, schoebe es die Karten darunter weg.
+                    val offen = text != gespeichert && !laeuft
+                    Box(
+                        Modifier
+                            .align(Alignment.End)
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = offen, role = Role.Button) { ausfuehren { aktionen.setzeMerkmal(m.code, text = text) } }
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Sichern", style = Entwurf.schrift(17.sp, FontWeight.SemiBold), color = if (offen) f.blueInk else f.muted)
                     }
                 }
                 Merkmal.Darstellung.JA_NEIN -> {}

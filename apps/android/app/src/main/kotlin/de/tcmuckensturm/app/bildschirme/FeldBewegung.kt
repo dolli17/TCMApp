@@ -61,6 +61,7 @@ import androidx.compose.ui.util.lerp
 import de.tcmuckensturm.app.theme.TcmTheme
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -120,7 +121,7 @@ internal fun Modifier.feldRand(fokus: Boolean, flaeche: Color, radius: Dp, ruhe:
             style = Stroke(b),
             alpha = deckung,
         )
-        val duenn = 1.dp.toPx()
+        val duenn = ceil(1.dp.toPx())
         val breit = 3.dp.toPx()
         strich(f.blueSoft, breit, breit / 2, ring.value)
         drawRoundRect(flaeche, cornerRadius = CornerRadius(radius.toPx()))

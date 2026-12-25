@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -65,7 +66,10 @@ class FeldBewegungTest {
         }
     }
 
-    private fun name(): Rect = compose.onAllNodesWithTag(FELDNAME, useUnmergedTree = true)[0].fetchSemanticsNode().boundsInRoot
+    /** Wo der Name gezeichnet wird, auch wo ihn der Kasten abschneiden wuerde. */
+    private fun name(): Rect = compose.onAllNodesWithTag(FELDNAME, useUnmergedTree = true)[0].fetchSemanticsNode()
+        .layoutInfo.coordinates.let { it.findRootCoordinates().localBoundingBoxOf(it, clipBounds = false) }
+
     private fun kasten(): Rect = compose.onNodeWithTag("kasten").fetchSemanticsNode().boundsInRoot
 
     private fun haltAn() {

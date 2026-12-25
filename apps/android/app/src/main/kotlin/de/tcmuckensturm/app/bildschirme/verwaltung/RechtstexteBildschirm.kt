@@ -246,7 +246,7 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, sch
             titel,
             { titel = it.take(MitgliederLogik.TITEL_HOECHSTENS) },
             stil = FeldStil.GRAU,
-            gesperrt = laeuft,
+            bedienbar = !laeuft,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
         RahmenFeld(
@@ -254,7 +254,6 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, sch
             text,
             { text = it },
             stil = FeldStil.GRAU,
-            // Ein Schloss naehme dem Text Breite; er braeche beim Senden neu um.
             bedienbar = !laeuft,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             zeilen = 1..Int.MAX_VALUE,
