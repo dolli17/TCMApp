@@ -22,7 +22,7 @@ export default async function NotfallkontaktSeite() {
           label: "Verhältnis",
           art: "text",
           wert: ich.notfall_beziehung,
-          hinweis: "z. B. Mutter, Ehepartner",
+          hinweis: "z. B. Mutter, Partner",
         },
       ]
     : [];

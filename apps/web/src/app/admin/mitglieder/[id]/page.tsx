@@ -160,7 +160,7 @@ export default async function MitgliedSeite({
       label: "Verhältnis",
       art: "text",
       wert: m.notfall_beziehung,
-      hinweis: "z. B. Mutter, Ehepartner",
+      hinweis: "z. B. Mutter, Partner",
     },
   ];
 
