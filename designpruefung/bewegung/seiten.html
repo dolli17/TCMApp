@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Kapsel in typischen Seiten</title>
+<style>
+:root { --blue:#1466A8; --blue-ink:#1466A8; --blue-soft:#E8F1F8; --satt:#168259; --red:#C4433A; --red-ink:#A8352D; --surf:#FFFFFF; --ink:#0A1624; --ink-2:#334155; --muted-t:#596A7D;
+  --line:#E2E8F0; --line-2:#CBD5E1; --rahmen:#76869A; --chip:#F1F5F9; --on:#FFFFFF; --z:1; }
+@media (prefers-color-scheme: dark) { :root { --blue:#2478BE; --blue-ink:#8CC6F0; --blue-soft:#17314A; --red:#CF3F35; --red-ink:#FF6B61; --surf:#0E1A29; --ink:#F3F7FB; --ink-2:#B3C2D2; --muted-t:#879AAE; --line:rgba(255,255,255,.08); --line-2:rgba(255,255,255,.16); --rahmen:#677C93; --chip:#152538; } }
+* { box-sizing:border-box; } body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); } button { font:inherit; }
+.raster { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr)); gap:20px 16px; align-items:start; }
+h2 { margin:0 0 8px; font-size:15px; font-weight:650; }
+.geraet { border:1px solid var(--line-2); border-radius:24px; background:var(--surf); overflow:hidden; }
+.scroll { padding:18px 16px; } .fest { height:430px; display:flex; flex-direction:column; } .fest .scroll { flex:1; overflow:auto; min-height:0; } .fuss { border-top:1px solid var(--line); padding:12px 16px 14px; background:var(--surf); }
+.titel { font-size:20px; font-weight:700; margin:0 0 14px; } .feld { border:1px solid var(--rahmen); border-radius:14px; padding:8px 14px; height:58px; margin:0 0 12px; font-size:16px; } .feld small { display:block; font-size:12px; color:var(--muted-t); margin-bottom:2px; }
+.block { border:1px solid var(--line-2); border-radius:18px; padding:14px 16px; margin-top:16px; font-size:15px; } .block b { display:block; } .block span { color:var(--muted-t); font-size:14px; }
+.zeile { padding:12px 0; border-bottom:1px solid var(--line); } .zeile:last-child { border:0; } .zeile > .kopf { display:flex; align-items:center; gap:10px; } .zeile .t { flex:1; min-width:0; font-size:15px; } .zeile .t small { display:block; color:var(--muted-t); font-size:13px; }
+.reihe { display:grid; grid-template-columns:1fr 1fr; gap:10px; } .reihe > * { min-width:0; }
+
+/* Karte liegt 8 größer um den Knopf: der Knopf selbst bleibt auf den Punkt genau stehen */
+.anker { position:relative; }
+.karte-f { position:absolute; inset:-8px; border-radius:31px; background:color-mix(in srgb,var(--red) 11%,var(--surf)); opacity:0; pointer-events:none; }
+.grund { overflow:hidden; height:0; position:relative; color:var(--red-ink); font-size:14px; line-height:1.4; font-weight:500; }
+.grund p { margin:0; padding:10px 8px 4px; display:flex; gap:8px; } .anker.unten .grund p { padding:4px 8px 10px; } .grund svg { width:18px; height:18px; flex:none; }
+.k { position:relative; display:flex; align-items:center; justify-content:center; width:100%; height:46px; margin:0 auto; border:0; border-radius:23px; background:var(--blue); color:var(--on); font-size:15px; font-weight:600; cursor:pointer; overflow:hidden; white-space:nowrap; isolation:isolate; }
+.k.klein { width:auto; height:36px; padding:0 14px; font-size:14px; background:var(--blue-soft); color:var(--blue-ink); } .k.leise { background:var(--surf); color:var(--ink); border:1px solid var(--line-2); }
+.k i { position:absolute; inset:0; z-index:-1; opacity:0; } .k .dunkel { background:color-mix(in srgb,var(--blue) 70%,#000); } .k .fuell { background:var(--blue); transform-origin:0 50%; } .k .gruen { background:var(--satt); } .k .rot { background:var(--red); }
+.k .w { display:inline-flex; align-items:center; gap:7px; } .k svg { width:18px; height:18px; flex:none; }
+.k:focus-visible { outline:2px solid var(--blue); outline-offset:3px; }
+</style>
+</head>
+<body>
+<div class="raster">
+  <div><h2>Formular auf der Seite: Grund klappt nach unten</h2><div class="geraet"><div class="scroll"><p class="titel">Kontakt</p><div class="feld"><small>E-Mail-Adresse</small>anna@example.com</div><div class="feld"><small>Telefonnummer</small>0711 000000</div>
+    <div class="anker"><button class="k" data-ok="Gespeichert">Speichern</button></div>
+    <div class="block"><b>Notfallkontakt</b><span>Bernd Beispiel, Vater</span></div><div class="block"><b>Benachrichtigungen</b><span>E-Mail und App</span></div></div></div></div>
+  <div><h2>Blatt mit Knopf unten: Grund klappt nach oben</h2><div class="geraet fest"><div class="scroll"><p class="titel">Platz 2 buchen</p><div class="feld"><small>Tag</small>Sa., 9. Mai</div><div class="feld"><small>Beginn</small>10:00</div><div class="feld"><small>Mitspieler</small>Clara Beispiel</div><div class="feld"><small>Hinweis</small>Bringe Bälle mit</div></div>
+    <div class="fuss"><div class="anker unten"><button class="k" data-ok="Gebucht">Platz 2 buchen</button></div></div></div></div>
+  <div><h2>Liste: Grund steht in der Zeile</h2><div class="geraet"><div class="scroll"><p class="titel">Offene Spiele</p>
+    <div class="zeile"><div class="kopf"><div class="t">Doppel, 18:00<small>Noch 1 Platz frei</small></div><div class="anker schmal"><button class="k klein" data-ok="Dabei" data-nochmal="Noch einmal">Mitspielen</button></div></div></div>
+    <div class="zeile"><div class="kopf"><div class="t">Einzel, 19:00<small>Noch 1 Platz frei</small></div><div class="anker schmal"><button class="k klein" data-ok="Dabei" data-nochmal="Noch einmal">Mitspielen</button></div></div></div>
+    <div class="zeile"><div class="kopf"><div class="t">Doppel, 20:00<small>Noch 2 Plätze frei</small></div><div class="anker schmal"><button class="k klein" data-ok="Dabei" data-nochmal="Noch einmal">Mitspielen</button></div></div></div></div></div></div>
+  <div><h2>Zwei Knöpfe nebeneinander: Karte um beide</h2><div class="geraet"><div class="scroll"><p class="titel">Spiel absagen</p><div class="feld"><small>Grund</small>Regen</div>
+    <div class="anker"><div class="reihe"><button class="k leise" data-tot>Zurück</button><button class="k" data-ok="Abgesagt" data-nochmal="Noch einmal">Absagen</button></div></div>
+    <div class="block"><b>Mitspieler</b><span>Clara, Kai</span></div></div></div></div>
+</div>
+<script>
+const S = { ok:'<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  ruf:'<svg viewBox="0 0 24 24"><path d="M12 5v9M12 18.8v.2" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>',
+  neu:'<svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  warn:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 7.5v5.2M12 16.3v.2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>' };
+const W = "cubic-bezier(.2,.8,.2,1)", SW = "cubic-bezier(.65,0,.25,1)";
+const an = (e, b, d, k = W) => e.animate(b, { duration: d, easing: k, fill: "both" }).finished;
+const warte = (ms) => new Promise((r) => setTimeout(r, ms));
+document.querySelectorAll(".k:not([data-tot])").forEach((k) => {
+  const wort = k.textContent, anker = k.closest(".anker"), zeile = k.closest(".zeile"), schmal = anker.classList.contains("schmal"), unten = anker.classList.contains("unten");
+  k.innerHTML = '<i class="dunkel"></i><i class="fuell"></i><i class="gruen"></i><i class="rot"></i><span class="w"></span>';
+  const [dunkel, fuell, gruen, rot] = k.querySelectorAll("i"), w = k.querySelector(".w"); w.textContent = wort;
+  const karte = document.createElement("div"); karte.className = "karte-f"; if (!schmal) anker.prepend(karte);
+  const g = document.createElement("div"); g.className = "grund"; g.innerHTML = `<p>${S.warn}<span>Keine Verbindung. Deine Eingaben sind noch da.</span></p>`; g.setAttribute("role", "alert");
+  if (schmal) zeile.append(g); else if (unten) anker.insertBefore(g, anker.querySelector(".k, .reihe")); else anker.append(g);
+  let zu = false, offen = false, n = 0; const h = k.offsetHeight;
+  k.addEventListener("click", async () => {
+    if (zu) return; zu = true; const breite = k.offsetWidth;
+    if (offen) { offen = false; an(karte, [{ opacity: 1 }, { opacity: 0 }], 200); an(g, [{ height: g.offsetHeight + "px" }, { height: "0px" }], 280, SW); w.textContent = wort; }
+    if (schmal) k.parentElement.style.width = breite + "px";
+    an(dunkel, [{ opacity: schmal ? .12 : 1 }, { opacity: schmal ? .12 : 1 }], 1);
+    const l = fuell.animate([{ transform: "scaleX(.04)", opacity: schmal ? .3 : 1 }, { transform: "scaleX(.8)", opacity: schmal ? .3 : 1 }], { duration: 1100, easing: "ease-out", fill: "forwards" });
+    await warte(1100); const ok = n++ % 2 === 1; l.cancel();
+    const farbe = ok ? gruen : rot; k.style.padding = "0"; w.style.opacity = 0; an(farbe, [{ opacity: 0 }, { opacity: 1 }], 220);
+    await an(k, [{ width: breite + "px" }, { width: h + "px" }], 340, SW); dunkel.getAnimations().forEach((a) => a.cancel());
+    w.innerHTML = ok ? S.ok : S.ruf; w.style.color = "var(--on)"; w.style.opacity = 1; await warte(260);
+    if (ok) {
+      const t = document.createElement("span"); t.textContent = k.dataset.ok; w.append(t); const ziel = Math.min(breite, w.offsetWidth + 30);
+      await an(k, [{ width: h + "px" }, { width: ziel + "px" }], 440); await warte(1500);
+      w.style.opacity = 0; an(gruen, [{ opacity: 1 }, { opacity: 0 }], 300); await an(k, [{ width: ziel + "px" }, { width: breite + "px" }], 380); w.textContent = wort;
+    } else {
+      w.style.opacity = 0; an(rot, [{ opacity: 1 }, { opacity: 0 }], 260); an(karte, [{ opacity: 0 }, { opacity: 1 }], 260);
+      const gh = g.firstElementChild.offsetHeight; an(g, [{ height: "0px" }, { height: gh + "px" }], 420);
+      w.innerHTML = S.neu; w.append(k.dataset.nochmal || "Erneut versuchen"); w.style.color = ""; an(w, [{ opacity: 0 }, { opacity: 1 }], 220);
+      const ziel = schmal ? Math.max(breite, w.offsetWidth + 24) : breite; if (schmal) k.parentElement.style.width = ziel + "px";
+      await an(k, [{ width: h + "px" }, { width: ziel + "px" }], 420); offen = true;
+    }
+    w.style.color = ""; w.style.opacity = 1; k.getAnimations().forEach((a) => a.cancel()); if (!offen) { k.style.padding = ""; if (schmal) k.parentElement.style.width = ""; } else if (schmal) k.style.width = "100%"; if (!offen) k.style.width = "";
+    zu = false;
+  });
+});
+</script>
+</body>
+</html>
