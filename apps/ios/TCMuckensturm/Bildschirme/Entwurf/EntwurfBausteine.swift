@@ -341,6 +341,13 @@ extension View {
     }
 }
 
+extension View {
+    /// Mit Tastatur rollt iOS nur die Textzeile ins Bild; der Abstand holt den ganzen Kasten samt Ring mit.
+    func platzUnterFeld() -> some View {
+        safeAreaPadding(.bottom, 12)
+    }
+}
+
 /// Bewegung der Eingabefelder (docs/design/bewegung.md, Abschnitt 1). Unter "Bewegung reduzieren" wird nur ueberblendet.
 private enum FeldBewegung {
     static func name(ruhig: Bool) -> Animation {
@@ -765,7 +772,7 @@ extension View {
             .frame(maxWidth: .infinity)
             .background(Farbe.bg)
             .overlay(alignment: .top) { Rectangle().fill(Farbe.line).frame(height: 1) }
-        return safeAreaInset(edge: .bottom, spacing: 0) { leiste }
+        return platzUnterFeld().safeAreaInset(edge: .bottom, spacing: 0) { leiste }
     }
 
     /// Bildschirm im Entwurf: weisser Grund, ohne native Navigationsleiste.

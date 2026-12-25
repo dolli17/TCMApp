@@ -1666,6 +1666,7 @@ private struct SperreBearbeiten: View {
         .gruppenListe()
         .listSectionSpacing(20)
         .scrollDismissesKeyboard(.interactively)
+        .platzUnterFeld()
         // Fehler unten statt oben in der Liste: die Aktion sitzt oben im ✓, gerollt ist oft weit nach unten.
         .bestaetigung(Binding(get: { m.fensterFehler }, set: { m.fensterFehler = $0 }), ok: false)
         .navigationTitle("Sperrung bearbeiten")
@@ -1856,6 +1857,7 @@ private struct UmsetzAnsicht: View {
                 )
                 .focused($grundFokus)
                 .feldZeile()
+                .id("grund")
             } footer: {
                 if grundNoetig { Text("Bei fremden Buchungen erfährt der Bucher den Grund.").foregroundStyle(Farbe.muted) }
             }
@@ -1863,6 +1865,7 @@ private struct UmsetzAnsicht: View {
         .gruppenListe()
         .listSectionSpacing(20)
         .scrollDismissesKeyboard(.interactively)
+        .aktivesFeldZeigen(grundFokus ? "grund" : nil)
         // Fehler unten statt oben in der Liste: die Aktion sitzt oben im ✓, gerollt ist oft weit nach unten.
         .bestaetigung(Binding(get: { m.fensterFehler }, set: { m.fensterFehler = $0 }), ok: false)
         .navigationTitle("Umsetzen")

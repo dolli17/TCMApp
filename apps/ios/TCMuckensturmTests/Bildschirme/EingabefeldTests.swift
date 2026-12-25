@@ -73,16 +73,19 @@ final class EingabefeldTests: BildschirmTestfall {
         XCTAssertTrue(weiter, stand.text)
     }
 
-    /// VoiceOver liest den Namen genau einmal, dazu Hinweis und Fehler - auch wenn das Feld gesperrt ist.
+    /// VoiceOver liest den Namen genau einmal, dazu Hinweis und Fehler - leer, ausgefuellt, gesperrt und mehrzeilig.
     func testNameNurEinmalImBaum() async {
-        for gesperrt in [false, true] {
+        let faelle: [(text: String, gesperrt: Bool, zeilen: ClosedRange<Int>?)] = [
+            ("", false, nil), ("0711 123", false, nil), ("0711 123", true, nil), ("", false, 1...3), ("0711 123", false, 1...3),
+        ]
+        for fall in faelle {
             let stand = Stand()
-            stand.text = "0711 123"
-            buehne.zeige(Probe(stand: stand, gesperrt: gesperrt, hinweis: "Festnetz", fehler: "Bitte prüfen."))
-            let fehlt = await buehne.warteAuf(["Telefon", "0711 123", "Festnetz", "Bitte prüfen."])
-            XCTAssertEqual(fehlt, [])
+            stand.text = fall.text
+            buehne.zeige(Probe(stand: stand, gesperrt: fall.gesperrt, zeilen: fall.zeilen, hinweis: "Festnetz", fehler: "Bitte prüfen."))
+            let fehlt = await buehne.warteAuf(["Telefon", fall.text, "Festnetz", "Bitte prüfen."].filter { !$0.isEmpty })
+            XCTAssertEqual(fehlt, [], "\(fall)")
             for text in ["Telefon", "Festnetz", "Bitte prüfen."] {
-                XCTAssertEqual(buehne.knoten().filter { $0.label == text }.count, 1, "\(text): \(buehne.texte())")
+                XCTAssertEqual(buehne.knoten().filter { $0.label == text }.count, 1, "\(text), \(fall): \(buehne.texte())")
             }
             buehne.raeumeAb()
         }
