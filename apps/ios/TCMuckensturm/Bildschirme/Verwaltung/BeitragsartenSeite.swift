@@ -181,7 +181,7 @@ private struct StaffelBlatt: View {
             }
             .id("staffelende")
         }
-        .onChange(of: staffel) { vorgang.eingabeGeaendert() }
+        .onChange(of: zeilen) { vorgang.eingabeGeaendert() }
     }
 
     private func speichern() {

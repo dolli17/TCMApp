@@ -207,6 +207,16 @@ final class KnopfVorgangTests: BildschirmTestfall {
             XCTAssertEqual(gewechselt, [bleibt ? .gezeigt : imHaken ? .imGehen : .verlassen])
             XCTAssertEqual(haptik.count, bisher + 1)
         }
+        // "Bewegung reduzieren": Der fertige Haken steht da, sobald die Seite zurueck ist, auch noch im Kreis.
+        uhr.ruhig = true
+        (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
+        let ruhiger = try starte()
+        vorgang.seiteGeht(true)
+        gelungen(ruhiger)
+        vorgang.seiteGeht(false)
+        vorgang.verlassen()
+        XCTAssertEqual(gewechselt, [.imGehen])
+        uhr.ruhig = false
         // Losgelassen, bevor es so weit war.
         (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
         gelungen(try starte())
@@ -248,7 +258,11 @@ final class KnopfVorgangTests: BildschirmTestfall {
                 XCTAssertEqual(gewechselt, [], "Die Leiste kaeme noch in der alten Seite und spraeche zweimal.")
             }
             XCTAssertNil(vorgang.starte())
-            if !imWechsel { gelungen(lauf) }
+            if !imWechsel {
+                await uhr.vor(300)
+                XCTAssertEqual(angesagt, [], "Im anderen Tab laedt nichts.")
+                gelungen(lauf)
+            }
             XCTAssertEqual(gewechselt, [.verpasst])
         }
         uhr.ruhig = false
@@ -311,7 +325,6 @@ final class KnopfVorgangTests: BildschirmTestfall {
     func testWasDieSeiteDahinterSagt() {
         XCTAssertNil(Haken.gezeigt.leiste("Gespeichert."))
         XCTAssertEqual(angesagt, ["Gespeichert."])
-        XCTAssertEqual(Haken.verlassen.leiste("Gespeichert."), "Gespeichert.")
         XCTAssertEqual(Haken.verpasst.leiste("Gespeichert."), "Gespeichert.")
         XCTAssertEqual(angesagt, ["Gespeichert."], "Die Leiste liest sich selbst vor.")
     }

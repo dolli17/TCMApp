@@ -152,7 +152,7 @@ final class Vorgang {
         nach(Self.balkenAb) {
             $0.balkenSeit = $0.uhr.jetzt()
             $0.phase = .laden
-            if !$0.ruht { FehlerAnsage.senden("Wird geladen") }
+            if !$0.ruht, !$0.verdeckt { FehlerAnsage.senden("Wird geladen") }
         }
         return lauf
     }
@@ -184,11 +184,10 @@ final class Vorgang {
         faellig = false
         phase = .kreis
         if verdeckt, !zieht { return wechsle() }
-        // Geht die Seite gerade, zaehlt der Haken erst, wenn sie doch bleibt.
-        if uhr.ruhig(), !zieht { spuere() }
+        hakenBeginnt()
         nach(Self.gruenerKreis) {
             $0.phase = .haken
-            if !$0.zieht { $0.spuere() }
+            $0.hakenBeginnt()
             // Ab dem Erfolg gerechnet, sonst kaeme dazu, was der Kreis zu spaet fertig war.
             $0.nach(Self.bisZumWechsel - seit.duration(to: $0.uhr.jetzt())) {
                 $0.faellig = true
@@ -284,7 +283,7 @@ final class Vorgang {
         if an { return }
         if ungesagt, let fehler { FehlerAnsage.senden(fehler.text) }
         ungesagt = false
-        if phase == .haken { spuere() }
+        hakenBeginnt()
         if faellig { wechsle() }
     }
 
@@ -309,10 +308,15 @@ final class Vorgang {
         guard let dann = wechsel else { return }
         wechsel = nil
         danach?.cancel()
-        // Mit dem Haken ist es zu spueren, auch wenn er bei "Bewegung reduzieren" schon im Kreis steht.
         let haken = Haken(gesehen: gespuert && knopfImBild, schliesst: schliesst)
         spuere()
         dann(haken)
+    }
+
+    /// Mit dem Haken ist es zu spueren, und er zaehlt als gesehen. Bei "Bewegung reduzieren" steht er schon im Kreis.
+    /// Geht die Seite gerade, gilt das erst, wenn sie doch bleibt.
+    private func hakenBeginnt() {
+        if !zieht, phase == .haken || phase == .kreis && uhr.ruhig() { spuere() }
     }
 
     private func spuere() {

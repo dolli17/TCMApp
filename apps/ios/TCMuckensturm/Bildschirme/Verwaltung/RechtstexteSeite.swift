@@ -101,9 +101,11 @@ struct RechtstexteSeite: View {
                 // Rueckfrage und Vergleich mit der Fassung, die jetzt gilt: Nach einem
                 // Fehler hat die Seite neu geladen, vielleicht gilt eine fremde Fassung.
                 NeueFassungBlatt(gruppe: g, pruefen: { e in await vorVeroeffentlichen(g, e) }) { e in
+                    // Beim Absenden gemerkt: Bis klar ist, dass die Antwort fehlt, kann die Seite die neue schon geladen haben.
+                    let vorher = aktiveFassung(g)
                     // Ist der Entwurf doch gespeichert, schliesst das Blatt: ein zweites
                     // Veroeffentlichen legte ihn doppelt an.
-                    weg("Die neue Fassung gilt jetzt.") { f in await nachFehler(f, code: g.code, vorher: aktiveFassung(g), entwurf: e) }
+                    return weg("Die neue Fassung gilt jetzt.") { f in await nachFehler(f, code: g.code, vorher: vorher, entwurf: e) }
                 }
             case let .bearbeiten(z, name):
                 TextBearbeitenBlatt(zeile: z, name: name) { e in
