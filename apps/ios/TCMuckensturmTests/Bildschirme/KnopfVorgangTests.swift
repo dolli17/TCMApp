@@ -285,7 +285,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [.success, .success, .success, .success, .success])
     }
 
-    /// Eine Absage gehoert auch hinter dem anderen Tab zur Seite. Ein alter Grund ist beim Wiederkommen weg.
+    /// Eine Absage gehoert auch hinter dem anderen Tab zur Seite. Der Grund bleibt dort stehen, vorgelesen wird er einmal.
     func testAbsageHinterDemAnderenTab() async throws {
         for imWechsel in [false, true] {
             let (lauf, bisher) = (try starte(), angesagt.count)
@@ -296,8 +296,9 @@ final class KnopfVorgangTests: BildschirmTestfall {
             XCTAssertEqual(vorgang.fehler, nein)
             XCTAssertEqual(angesagt.count, bisher + 1)
             andererTab()
-            XCTAssertNil(vorgang.fehler)
             vorgang.seiteGeht(false)
+            XCTAssertEqual(vorgang.fehler, nein)
+            XCTAssertEqual(angesagt.count, bisher + 1)
         }
 
         // Im roten Kreis gegangen: vorgelesen ist der Grund schon, gelesen noch nicht.

@@ -75,6 +75,8 @@ struct Ergebnis: Equatable, Sendable {
     var feld: String?
     /// Der Server hat nicht geantwortet: Vielleicht hat es trotzdem geklappt.
     var ohneAntwort = false
+    /// Angaben zur Person, die jetzt sicher gespeichert sind (Feld -> Wert, nil geleert).
+    var gespeichert: [String: String?] = [:]
 
     static func erfolg(_ meldung: String) -> Ergebnis { Ergebnis(ok: true, meldung: meldung) }
     static func fehler(_ meldung: String, feld: String? = nil) -> Ergebnis { Ergebnis(ok: false, meldung: meldung, feld: feld) }
@@ -134,9 +136,13 @@ struct Kontodaten: Sendable {
         try await rpc.liste("meine_merkmale")
     }
 
-    /// Das Objekt fuer person_aendern: Feld -> Wert, nil leert.
-    private func aenderung(_ werte: [String: String?]) -> RpcParameter {
-        ["p_aenderung": .object(werte.mapValues { $0.map { AnyJSON.string($0) } ?? .null })]
+    /// person_aendern: Feld -> Wert, nil leert.
+    private func aendere(_ werte: [String: String?]) async -> Ergebnis {
+        var r = await schreiben("Gespeichert.", "person_aendern", [
+            "p_aenderung": .object(werte.mapValues { $0.map { AnyJSON.string($0) } ?? .null }),
+        ])
+        if r.ok { r.gespeichert = werte }
+        return r
     }
 
     /**
@@ -151,7 +157,7 @@ struct Kontodaten: Sendable {
         case let .fehler(f):
             return .fehler(f.meldung, feld: neu.keys.contains(f.feld) ? f.feld : nil)
         case let .senden(werte):
-            return await schreiben("Gespeichert.", "person_aendern", aenderung(werte))
+            return await aendere(werte)
         }
     }
 
@@ -165,7 +171,7 @@ struct Kontodaten: Sendable {
             if lk != bisher?.lk { werte.updateValue(neueLk, forKey: TennisLogik.feldLk) }
             if nuligaId != bisher?.nuliga { werte.updateValue(neueId, forKey: TennisLogik.feldNuliga) }
             if werte.isEmpty { return .fehler("Nichts geändert.") }
-            return await schreiben("Gespeichert.", "person_aendern", aenderung(werte))
+            return await aendere(werte)
         }
     }
 

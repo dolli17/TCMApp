@@ -268,7 +268,7 @@ final class HakenTests: BildschirmTestfall {
             await buehne.tippeText(dann.text, feld: dann.feld)
             func nachgeladen() -> Bool { buehne.knoten().contains { $0.wert == gespeichert.wert } }
             XCTAssertFalse(nachgeladen(), "\(blatt), noch keine Antwort: \(buehne.knoten().map(\.wert))")
-            a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { ($0["notfall_telefon"], $0[gespeichert.feld]) = ("0711 1", gespeichert.wert) })
+            a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { ($0["notfall_telefon"], $0["lk"], $0[gespeichert.feld]) = ("0711 1", NSNull(), gespeichert.wert) })
             antwort.leave()
             let neu = await buehne.warte { nachgeladen() }
             XCTAssertTrue(neu, "\(blatt): \(buehne.knoten().map(\.wert))")
@@ -284,9 +284,62 @@ final class HakenTests: BildschirmTestfall {
         zustand.pfad = [.blatt(.tennis)]
         await buehne.warteAuf([LkEingabe.beschriftung])
         await buehne.atme(0.6)
-        await buehne.tippeText("0", feld: LkEingabe.beschriftung)
+        await buehne.tippeText("13", feld: LkEingabe.beschriftung)
         let tennis = await nochEinmal(.tennis, gespeichert: ("lk", "LK13"), dann: (TennisLogik.nuligaLabel, "123"))
         XCTAssertEqual(tennis, ["nuliga_id"])
+    }
+
+    /// Bestaetigt, aber das Nachladen dauert. Name und Telefon gehen immer zusammen hinaus, also gilt schon der neue Name.
+    func testNotfallkontaktVorDemNachladen() async {
+        let a = Attrappe()
+        await meineDaten(a)
+        func aendere(_ feld: String, _ text: String) async -> [String: Any]? {
+            zustand.pfad = []
+            await buehne.atme(0.7)
+            zustand.pfad = [.blatt(.notfall)]
+            await buehne.warteAuf(["Verhältnis"])
+            await buehne.atme(0.6)
+            await buehne.tippeText(text, feld: feld)
+            a.setze("person_aendern", .leer)
+            a.setze("mein_profil", .haengt)
+            await sende("Speichern", "person_aendern", a)
+            await bisZumWechsel()
+            XCTAssertEqual(zustand.pfad, [])
+            return a.letzte("person_aendern")?["p_aenderung"] as? [String: Any]
+        }
+        let name = await aendere("Name", "Bea")?["notfall_name"] as? String
+        XCTAssertEqual(name?.contains("Bea"), true)
+        let danach = await aendere("Telefon", "2")
+        XCTAssertEqual(danach?["notfall_name"] as? String, name)
+    }
+
+    /// Scheitert ein Nachladen, waehrend etwas offen ist, bleibt es stehen: mit der Eingabe und mit derselben Aktion.
+    func testLadefehlerLaesstOffenesStehen() async {
+        let (a, tabs) = (Attrappe(), TabWahl())
+        await meineDaten(a, tabs: tabs)
+        a.setze("mein_profil", .fehler("P0001", "Das geht nicht."))
+        let bisher = a.aufrufe("mein_profil").count
+        await tabs.zu(1, buehne)
+        await tabs.zu(0, buehne)
+        XCTAssertGreaterThan(a.aufrufe("mein_profil").count, bisher)
+        XCTAssertTrue(buehne.knoten().map(\.wert).contains("0711 123"), "\(buehne.texte())")
+
+        gekuendigt(a)
+        zustand.pfad = []
+        await tabs.zu(1, buehne)
+        await tabs.zu(0, buehne)
+        let antwort = DispatchGroup()
+        antwort.enter()
+        a.setze("mein_profil", .sobald(antwort, #"{"code":"P0001","message":"Das geht nicht."}"#, status: 400))
+        await tabs.zu(1, buehne)
+        await tabs.zu(0, buehne)
+        await buehne.rolle()
+        XCTAssertTrue(buehne.tippe(Kuendigung.zuruecknehmen), "\(buehne.texte())")
+        await buehne.atme(1)
+        antwort.leave()
+        await buehne.atme(1)
+        XCTAssertFalse(buehne.enthaelt(Kuendigung.absenden), "\(buehne.texte())")
+        XCTAssertTrue(buehne.enthaelt("Schließen"))
     }
 
     /// Dem Notfallkontakt fehlt die Nummer. Hier gibt es das Feld nicht, also steht der Grund am Knopf.
@@ -385,11 +438,7 @@ final class HakenTests: BildschirmTestfall {
     /// Weder Ruecknahme noch Nachladen kommen durch: „Mitgliedschaft kündigen“ hiesse dort, die Ruecknahme habe geklappt.
     func testZuruecknehmenOhneNetz() async {
         let a = Attrappe()
-        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") {
-            var m = $0["mitgliedschaft"] as? [String: Any] ?? [:]
-            (m["ende"], m["gekuendigt_am"]) = ("2099-12-31", "2026-12-01T10:00:00+00:00")
-            $0["mitgliedschaft"] = m
-        })
+        gekuendigt(a)
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
         await buehne.warteAuf(["Noah Brandt"])
         await buehne.rolle()
@@ -412,6 +461,14 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertTrue(buehne.enthaelt("Noch einmal"))
     }
 
+    private func gekuendigt(_ a: Attrappe) {
+        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") {
+            var m = $0["mitgliedschaft"] as? [String: Any] ?? [:]
+            (m["ende"], m["gekuendigt_am"]) = ("2099-12-31", "2026-12-01T10:00:00+00:00")
+            $0["mitgliedschaft"] = m
+        })
+    }
+
     private func kuendige(_ a: Attrappe) async {
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
         await buehne.warteAuf(["Noah Brandt"])
@@ -431,7 +488,7 @@ final class HakenTests: BildschirmTestfall {
     func testMeldungNachDemHakenImBild() async {
         let a = Attrappe()
         buehne.zeige(KontoBlattInhalt(
-            art: .loeschen, inhalt: nil, zu: {}, gespeichert: { _, _ in }, gescheitert: { _ in }, geaendert: {}, erneut: {}
+            art: .loeschen, inhalt: nil, zu: {}, gespeichert: { _, _ in }, gescheitert: { _ in }, geaendert: { _ in }, erneut: {}
         ).environment(a.sitzung()), schrift: .accessibility5)
         await buehne.warteAuf([Kuendigung.absenden])
         await buehne.rolle()
@@ -533,7 +590,7 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [.error, .error])
     }
 
-    /// Der Grund an einem Feld bleibt stehen, wenn ein anderes gelingt.
+    /// Der Grund an einem Feld bleibt stehen, wenn ein anderes gelingt, auch wenn das Nachladen danach erst scheitert.
     func testSichernGelingtNebenEinemFehler() async {
         let a = Attrappe()
         a.setze("meine_merkmale", json: merkmale([:]))
@@ -552,8 +609,12 @@ final class HakenTests: BildschirmTestfall {
         let fehlt = await buehne.warteAuf(["Das ist zu lang."])
         XCTAssertEqual(fehlt, [])
         a.setze("merkmal_setzen", .leer)
-        a.setze("meine_merkmale", json: merkmale(["allergien": "Birke"]))
+        a.setze("meine_merkmale", .fehler("P0001", "Das geht nicht."))
         await sichere("Birke", "Allergien")
+        let scheitert = await buehne.warteAuf(["Noch einmal"])
+        XCTAssertEqual(scheitert, [])
+        a.setze("meine_merkmale", json: merkmale(["allergien": "Birke"]))
+        XCTAssertTrue(buehne.tippe("Noch einmal"))
         // Danach laesst sich nur noch der Beruf sichern.
         let fertig = await buehne.warte { self.buehne.knoten().filter { $0.label == "Sichern" }.map { $0.merkmale.contains(.notEnabled) } == [true, false] }
         XCTAssertTrue(fertig)

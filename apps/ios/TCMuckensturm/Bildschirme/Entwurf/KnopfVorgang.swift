@@ -278,7 +278,6 @@ final class Vorgang {
     func verdecke() {
         (zieht, verdeckt) = (false, true)
         wechsle()
-        if !laeuft, !ungesagt { fehler = nil }
     }
 
     /// `an`: Die Seite beginnt zu verschwinden, vielleicht nur hinter einem anderen Tab. Bleibt sie doch, folgt der

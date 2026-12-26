@@ -124,7 +124,7 @@ struct KontoBildschirm: View {
                     } gescheitert: {
                         (meldung, fehlerMeldung) = (nil, $0)
                     } geaendert: {
-                        await laden(.still)
+                        await uebernimm($0)
                     } erneut: {
                         Task { await laden(.nachladen) }
                     }
@@ -163,7 +163,7 @@ struct KontoBildschirm: View {
             } gescheitert: {
                 (meldung, fehlerMeldung) = (nil, $0)
             } geaendert: {
-                await laden(.still)
+                await uebernimm($0)
             } erneut: {}
             .environment(sitzung)
         }
@@ -322,6 +322,17 @@ struct KontoBildschirm: View {
     // MARK: - Laden
 
     private enum Art { case erstes, nachladen, still }
+
+    /// Was sicher gespeichert ist, steht sofort da: Wer das Formular gleich wieder oeffnet, schriebe sonst den alten Stand
+    /// zurueck. Ein Abruf von davor gilt nicht mehr.
+    private func uebernimm(_ gespeichert: [String: String?]) async {
+        geladen.gezeigt = geladen.gestartet
+        if case var .wert(p?) = inhalt?.profil {
+            p.uebernimm(gespeichert)
+            inhalt?.profil = .wert(p)
+        }
+        await laden(.still)
+    }
 
     private func laden(_ art: Art) async {
         if art == .nachladen {

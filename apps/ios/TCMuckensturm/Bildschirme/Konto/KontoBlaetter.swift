@@ -28,17 +28,30 @@ struct KontoBlattInhalt: View {
     let gespeichert: (String, Haken) -> Void
     /// Nicht geklappt, und das Blatt war da schon zu.
     let gescheitert: (String) -> Void
-    /// Etwas hat sich geaendert: neu laden. Kommt zurueck, sobald der neue Stand da ist.
-    let geaendert: () async -> Void
+    /// Etwas hat sich geaendert: neu laden. Kommt zurueck, sobald der neue Stand da ist. Dazu die Angaben, die sicher
+    /// gespeichert sind (Feld -> Wert).
+    let geaendert: ([String: String?]) async -> Void
     let erneut: () -> Void
 
     @State private var vorgang = Vorgang()
     /// Was beim Absenden dastand. Das Nachladen soll unter dem Haken weder Inhalt noch Knopf austauschen.
     @State private var fest: KontoInhalt?
-    /// Freitexte der Einwilligungen, noch nicht gesichert. Hier, damit sie auch einen Fehler beim Laden ueberstehen.
+    /// Der letzte Stand ohne Ladefehler. Scheitert das Nachladen, bleibt das Formular damit offen, sonst waere die Eingabe weg.
+    @State private var letzter: KontoInhalt?
+    /// Freitexte der Einwilligungen, noch nicht gesichert, und der Grund je Merkmal. Hier, damit beides auch einen Fehler
+    /// beim Laden uebersteht.
     @State private var texte: [String: String] = [:]
+    @State private var gruende: [String: String] = [:]
 
-    private var stand: KontoInhalt? { fest ?? inhalt }
+    private var stand: KontoInhalt? { fest ?? (ladefehler == nil ? inhalt : letzter ?? inhalt) }
+    /// Was dieses Formular braucht, liess sich nicht laden.
+    private var ladefehler: String? {
+        switch art {
+        case .daten, .notfall, .tennis, .loeschen: inhalt?.profil.fehler
+        case .mandat: inhalt?.mandat.fehler ?? inhalt?.vorschau.fehler
+        case .einwilligungen, .bank, .passwort: nil
+        }
+    }
     private var daten: Kontodaten { Kontodaten(sitzung.rpc) }
 
     var body: some View {
@@ -57,6 +70,7 @@ struct KontoBlattInhalt: View {
             }
         }
         .presentationDragIndicator(.visible)
+        .onChange(of: inhalt, initial: true) { if ladefehler == nil { letzter = inhalt } }
     }
 
     private var titel: String {
@@ -85,11 +99,11 @@ struct KontoBlattInhalt: View {
             let r = await tun()
             if r.ok {
                 vorgang.gelungen(lauf) { (fertig ?? gespeichert)(r.meldung, $0) }
-                return await geaendert()
+                return await geaendert(r.gespeichert)
             }
             let zuerst = r.ohneAntwort ? ohneAntwort : nil
             // Der Grund schickt ins Konto: Dann steht dort schon, was vielleicht doch angekommen ist. Vom Passwort steht dort nichts.
-            if zuerst != nil, art != .passwort { await geaendert() }
+            if zuerst != nil, art != .passwort { await geaendert([:]) }
             let text = zuerst ?? r.meldung
             let gezeigt = vorgang.gescheitert(lauf, Fehlschlag(
                 text: text, feld: r.feld, wiederholbar: r.ohneAntwort && zuerst == nil, ohneAntwort: r.ohneAntwort
@@ -100,7 +114,7 @@ struct KontoBlattInhalt: View {
                 gescheitert(text)
             }
             // Ohne Antwort bleibt der Stand hier, sonst hiesse der zweite Versuch "Nichts geändert.".
-            if !r.ohneAntwort { fest = vorher } else if zuerst == nil { await geaendert() }
+            if !r.ohneAntwort { fest = vorher } else if zuerst == nil { await geaendert([:]) }
         }
     }
 
@@ -191,7 +205,10 @@ struct KontoBlattInhalt: View {
         if let f = inhalt?.merkmale.fehler {
             FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
         } else {
-            Einwilligungen(merkmale: KontoLogik.merkmale(inhalt?.merkmale.wert ?? []), daten: daten, gescheitert: gescheitert, geaendert: geaendert, texte: $texte)
+            Einwilligungen(
+                merkmale: KontoLogik.merkmale(inhalt?.merkmale.wert ?? []), daten: daten,
+                gescheitert: gescheitert, geaendert: { await geaendert([:]) }, texte: $texte, fehler: $gruende
+            )
         }
     }
 
@@ -761,10 +778,10 @@ private struct Einwilligungen: View {
     let geaendert: () async -> Void
     /// Entwuerfe der Freitexte je Merkmal.
     @Binding var texte: [String: String]
+    /// Der Grund je Merkmal. Gelingt ein anderes, bleibt er stehen.
+    @Binding var fehler: [String: String]
 
     @State private var laeuft = false
-    /// Der Grund je Merkmal. Gelingt ein anderes, bleibt er stehen.
-    @State private var fehler: [String: String] = [:]
     @State private var verlassen = false
 
     var body: some View {
@@ -967,6 +984,28 @@ private struct PasswortAendern: View {
 extension MeinProfil {
     /// Die Werte fuer die Formulare; aus nil wird der leere Text.
     var formWerte: [String: String] { felder.mapValues { $0 ?? "" } }
+
+    /// Uebernimmt, was gerade gespeichert wurde: die Felder der drei Formulare, nil leert.
+    mutating func uebernimm(_ gespeichert: [String: String?]) {
+        for (feld, wert) in gespeichert {
+            switch feld {
+            case "vorname": vorname = wert ?? ""
+            case "nachname": nachname = wert ?? ""
+            case "titel": titel = wert
+            case "telefon": telefon = wert
+            case "mobil": mobil = wert
+            case "strasse": strasse = wert
+            case "plz": plz = wert
+            case "ort": ort = wert
+            case "notfall_name": notfallName = wert
+            case "notfall_telefon": notfallTelefon = wert
+            case "notfall_beziehung": notfallBeziehung = wert
+            case TennisLogik.feldLk: lk = wert
+            case TennisLogik.feldNuliga: nuligaId = wert
+            default: break
+            }
+        }
+    }
 }
 
 /**
