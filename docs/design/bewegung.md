@@ -78,6 +78,25 @@ denn der Fortschritt ist geschätzt.
    Ein neuer Tipp beendet die Bewegung sofort.
 5. In 480 ms (feder) zurück zur Ausgangsform. Rote Aktionen ohne Nachfedern (weich).
 
+**Erfolg, und danach geht es weiter** (entschieden von Lucas am 26.12.2026). Schließt sich das
+Blatt, wechselt die Ansicht oder weicht der Knopf einer Marke oder einer anderen Aktion, zeigt er
+nur den grünen Kreis mit Haken (Schritte 1 und 2), ohne Kapsel und Text. Rote Aktionen ohne Federn.
+
+- 580 ms vom bestätigten Erfolg bis zum Beginn des Wechsels. Nur ein schon sichtbarer Balken läuft
+  in den ersten 180 ms davon voll. Bei „Bewegung reduzieren“ in 120 ms zum fertigen Kreis mit Haken
+  überblenden und bis zum Wechsel stehen lassen.
+- Sofort nachladen. Inhalt, Knopfname und Platz bleiben bis zum Wechsel erhalten, Eingaben und
+  weitere Aktionen sind gesperrt. Schließen, Wegwischen und Zurück gehen sofort, ohne Rückfrage.
+  Damit entfällt der geplante Wechsel, auch wenn dasselbe Blatt erneut aufgeht.
+- Nach Drehen, Neuaufbau oder Rückkehr den noch offenen Wechsel sofort abschließen. Nach Prozessende
+  den Stand neu laden, nie erneut senden.
+- Im Onboarding nur bei „Mandat erteilen“ samt Freischaltung und beim letzten Speichern. Ohne Haken
+  geht es weiter bei Zwischenschritten, reiner Navigation, Anmeldung am Konto, kleinen Knöpfen in
+  Zeilen und im Kopf, Textknöpfen und am Kiosk.
+- Die Seite dahinter meldet nur, was der Haken nicht sagt (Platz und Zeit), oder ersetzt einen
+  verpassten Haken. Eine reine Wiederholung („Gespeichert.“) entfällt. Vorgelesen wird das Ergebnis
+  einmal, von der Seite dahinter. Haptik einmal mit dem Haken, sonst wie bisher.
+
 **Fehler.** Der Balken hält an. In 220 ms (schwung) zum roten Kreis mit „!“, dann ohne Pause in
 320 ms (weich) zurück zum Knopf. Gleichzeitig klappt der Grund in `redInk` auf. Kein Schütteln.
 
@@ -89,10 +108,8 @@ denn der Fortschritt ist geschätzt.
   bisherigen. Bei Erfolg, einer zugehörigen Änderung oder beim Verlassen verschwindet er.
 - Feldfehler stehen am Feld. Eine bestehende Fehlerzeile wird aktualisiert, keine zweite Karte.
 
-**Genau eine Rückmeldung je Ergebnis.** Wechselt die Ansicht, schließt sich das Blatt, verschwindet
-der Knopf (etwa zugunsten von „Du bist dabei“), gibt es eine eigene Bestätigung, einen Teilfehler
-oder „Rückgängig“, bleibt es beim jeweiligen Ablauf, sofort und ohne zusätzliche Kapsel. Die
-Bewegung hält die App nie auf.
+**Genau eine Rückmeldung je Ergebnis.** Eigene Bestätigungsseiten, Teilfehler, „Rückgängig“,
+Rückfragen und abweichende Ergebnisse (Warteliste statt Zusage) kommen sofort, ohne Kreis oder Kapsel.
 
 Die Antwort gehört zum ausgelösten Vorgang. Eine gemeinsame Sperre ist kein Ergebnis. Neuaufbau,
 Drehen und erneutes Anzeigen spielen weder Bewegung noch Ansage noch Haptik ein zweites Mal ab.
