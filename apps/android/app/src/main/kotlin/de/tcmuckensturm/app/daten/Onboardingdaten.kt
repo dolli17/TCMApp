@@ -90,7 +90,7 @@ data class Abschluss(val ergebnis: Ergebnis)
 
 class Onboardingdaten(client: SupabaseClient) {
     private val rpc = Rpc(client)
-    private val konto = Kontodaten(client)
+    private val konto = Kontodaten(client, geprueft = false)
 
     private suspend fun schreiben(erfolg: String, name: String, parameter: JsonObject = JsonObject(emptyMap())): Ergebnis =
         when (val e = rpc.schreiben(name, parameter)) {

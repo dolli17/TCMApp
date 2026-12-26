@@ -64,11 +64,15 @@ class Rpc(private val client: SupabaseClient) {
 
     /**
      * Wie [schreiben], glaubt aber nur der Datenbank: Eine Seite von dem, was davor steht, bestaetigt auch mit Status
-     * 200 nichts.
+     * 200 nichts. `gibtWert`: Die RPC gibt immer etwas zurueck, eine leere Antwort ist dann keine.
      */
-    suspend fun schreibenGeprueft(name: String, parameter: JsonObject = JsonObject(emptyMap())): Schreibergebnis<Unit> = try {
+    suspend fun schreibenGeprueft(
+        name: String,
+        parameter: JsonObject = JsonObject(emptyMap()),
+        gibtWert: Boolean = false,
+    ): Schreibergebnis<Unit> = try {
         val text = aufruf(name, parameter).data
-        dekodiert(name) { if (text.isNotBlank()) Json.parseToJsonElement(text) }
+        dekodiert(name) { if (gibtWert || text.isNotBlank()) Json.parseToJsonElement(text) }
         Schreibergebnis.Ok(Unit)
     } catch (e: Meldung) {
         Schreibergebnis.Fehler(e.text, e.ohneAntwort)

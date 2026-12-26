@@ -100,6 +100,7 @@ import de.tcmuckensturm.app.bildschirme.Karte
 import de.tcmuckensturm.app.bildschirme.KleinKopf
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
+import de.tcmuckensturm.app.bildschirme.RueckmeldungVisuals
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.SymbolZeile
 import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
@@ -115,6 +116,7 @@ import de.tcmuckensturm.app.bildschirme.rememberBlatt
 import de.tcmuckensturm.app.bildschirme.tippbar
 import de.tcmuckensturm.app.bildschirme.verein.Ladekreis
 import de.tcmuckensturm.app.daten.EigenesGetraenk
+import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Kontodaten
 import de.tcmuckensturm.app.daten.Ideendaten
 import de.tcmuckensturm.app.daten.RueckmeldungsArt
@@ -137,6 +139,7 @@ import de.tcmuckensturm.kern.Startseite
 import de.tcmuckensturm.kern.Zeit
 import io.github.jan.supabase.auth.auth
 import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -183,6 +186,29 @@ class KontoModell(
 
     fun gemeldet() {
         _meldung.value = null
+    }
+
+    /**
+     * Einwilligungen gelten sofort und halten niemanden auf ihrer Seite: Wer geht, waehrend eine speichert, erfaehrt
+     * auf der Seite dahinter, wenn es nicht ging.
+     */
+    fun mitMeldungDahinter(direkt: KontoAktionen): KontoAktionen = object : KontoAktionen by direkt {
+        override suspend fun setzeMerkmal(code: String, option: String?, text: String?) = zuEnde { direkt.setzeMerkmal(code, option, text) }
+        override suspend fun entferneMerkmal(code: String, option: String?) = zuEnde { direkt.entferneMerkmal(code, option) }
+    }
+
+    /** Laeuft weiter, auch wenn die Formularseite weg ist. */
+    private suspend fun zuEnde(tun: suspend () -> Ergebnis): Ergebnis {
+        val lauf = viewModelScope.async { tun() }
+        try {
+            return lauf.await()
+        } catch (e: CancellationException) {
+            viewModelScope.launch {
+                val r = lauf.await()
+                if (r.ok) laden(Art.STILL) else melden(Hinweis(ok = false, r.meldung))
+            }
+            throw e
+        }
     }
 
     /** Beim Erscheinen: erst laden, danach still nachladen - etwa nach einem Getraenk (B19). */
@@ -271,7 +297,7 @@ fun KontoBildschirm(
     var kuendigen by rememberSaveable { mutableStateOf(false) }
     var abmeldenFragen by rememberSaveable { mutableStateOf(false) }
     var fehlerMelden by rememberSaveable { mutableStateOf(false) }
-    val aktionen = remember(sitzung) { SitzungsAktionen(kontodaten, sitzung) }
+    val aktionen = remember(sitzung, modell) { modell.mitMeldungDahinter(SitzungsAktionen(kontodaten, sitzung)) }
     val oeffnen: (KontoBlatt) -> Unit = { if (it == KontoBlatt.LOESCHEN) kuendigen = true else wege.zuFormular(it) }
 
     // Zurueck auf den Tab, etwa nach einem Getraenk: die Forderungen stimmen sonst nicht mehr (B19).
@@ -710,7 +736,7 @@ internal fun MeldungZeigen(meldung: Hinweis?, aktiv: Boolean, snackbar: Snackbar
     LaunchedEffect(jetzt) {
         if (jetzt == null || jetzt.still) return@LaunchedEffect
         gemeldet()
-        scope.launch { snackbar.showSnackbar(jetzt.text) }
+        scope.launch { snackbar.showSnackbar(RueckmeldungVisuals(jetzt.text, jetzt.ok)) }
     }
     Ansage(jetzt?.takeIf { it.still }?.text, warten = BLATT_ZU, gesagt = gemeldet)
 }

@@ -655,7 +655,7 @@ fun GrossKnopf(
                 if (gesperrt) beiGesperrt?.invoke() else aktion()
             }
             .nachgeben(erledigt)
-            .eintauchen(druck, Kapsel, erledigt?.hinten() ?: if (grau) f.chip else hinten, bild = bild, getoent = vorne.takeIf { stil == GrossStil.ZWEIT })
+            .eintauchen(druck, Kapsel, erledigt?.hinten() ?: if (grau) f.chip else hinten, bild = bild)
             .then(if (bild != null) Modifier.ladezustand(bild) else Modifier)
             .then(if (gesperrt) Modifier.semantics { disabled() } else Modifier)
             .then(if (beschreibung != null) Modifier.semantics { contentDescription = beschreibung } else Modifier)

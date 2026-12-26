@@ -116,8 +116,8 @@ fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, blatt: Blatt) {
         BlattKicker(art.name ?: "")
         zeilen.forEachIndexed { i, z ->
             Karte {
-                AuswahlZeile("von Monat", monate, z.von, setze(i) { copy(von = it) }, erste = true)
-                AuswahlZeile("bis Monat", monate, z.bis, setze(i) { copy(bis = it) })
+                AuswahlZeile("von Monat", monate, z.von, setze(i) { copy(von = it) }, erste = true, vorgang = v)
+                AuswahlZeile("bis Monat", monate, z.bis, setze(i) { copy(bis = it) }, vorgang = v)
                 Trennlinie(16.dp)
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),

@@ -147,7 +147,7 @@ interface OnboardingAktionen {
 /** Im Betrieb: Onboardingdaten, Merkmale ueber Kontodaten, das Passwort ueber die Sitzung. */
 class SitzungsOnboarding(private val sitzung: Sitzung) : OnboardingAktionen {
     private val daten = Onboardingdaten(sitzung.client)
-    private val konto = Kontodaten(sitzung.client)
+    private val konto = Kontodaten(sitzung.client, geprueft = false)
 
     override suspend fun laden() = daten.laden()
     override suspend fun schliesseAb() = daten.schliesseAb()
