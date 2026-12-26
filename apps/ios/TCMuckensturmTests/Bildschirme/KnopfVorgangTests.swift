@@ -363,6 +363,42 @@ final class KnopfVorgangTests: BildschirmTestfall {
         XCTAssertLessThan(rollen.contentSize.height, vorher + 60)
     }
 
+    /// Nach einem Fehler auf eine andere Seite und zurueck: Der Grund ist weg, sonst steht alles wie zuvor.
+    func testRueckkehrAufDieSeite() async throws {
+        struct Huelle: View {
+            let weg: Weg
+            let vorgang: Vorgang
+            var body: some View {
+                @Bindable var weg = weg
+                NavigationStack {
+                    VorgangSeite(vorgang: vorgang, fuss: EmptyView?.none) {
+                        Color.clear.frame(height: 1200)
+                        MitGrund(vorgang: vorgang) { GrossKnopf(titel: "Speichern", vorgang: vorgang) {} }
+                    }
+                    .navigationDestination(isPresented: $weg.offen) { Text("Andere Seite") }
+                }
+            }
+        }
+        let weg = Weg()
+        buehne.zeige(Huelle(weg: weg, vorgang: vorgang))
+        await buehne.atme(0.3)
+        await buehne.rolle()
+        let rollen = try rollflaeche()
+        let vorher = (rollen.contentOffset.y, rollen.contentSize.height)
+        for imKreis in [true, false] {
+            vorgang.gescheitert(try starte(), nein)
+            if !imKreis { await uhr.vor(220) }
+            await buehne.atme(0.6)
+            weg.offen = true
+            await buehne.atme(1)
+            weg.offen = false
+            await buehne.atme(1)
+            XCTAssertFalse(buehne.enthaelt(nein.text))
+            XCTAssertEqual(rollen.contentOffset.y, vorher.0, accuracy: 1, "Im roten Kreis: \(imKreis)")
+            XCTAssertEqual(rollen.contentSize.height, vorher.1, accuracy: 1, "Im roten Kreis: \(imKreis)")
+        }
+    }
+
     /// Auch derselbe Feldfehler kommt nach jedem Versuch wieder ins Bild.
     func testFeldfehlerKommtJedesMalInsBild() async throws {
         let rollen = try await zeigeLangeSeite()
@@ -477,6 +513,10 @@ final class KnopfVorgangTests: BildschirmTestfall {
         })
         await buehne.atme(0.3)
         if dazwischen > 1000 { await buehne.rolle() }
+        return try rollflaeche()
+    }
+
+    private func rollflaeche() throws -> UIScrollView {
         func suche(_ v: UIView) -> UIScrollView? { v as? UIScrollView ?? v.subviews.lazy.compactMap(suche).first }
         return try XCTUnwrap(suche(buehne.fenster))
     }
@@ -492,4 +532,9 @@ final class KnopfVorgangTests: BildschirmTestfall {
         let knoten = try XCTUnwrap(buehne.knoten().last { $0.label == name }, "\(name) fehlt in \(buehne.texte())")
         return knoten.objekt.accessibilityFrame.integral
     }
+}
+
+@MainActor @Observable
+private final class Weg {
+    var offen = false
 }

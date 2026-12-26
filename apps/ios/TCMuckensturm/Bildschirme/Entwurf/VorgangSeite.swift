@@ -17,6 +17,8 @@ private final class Sicht {
     /// Hoehe von Knopf und Grund zusammen.
     var gruppe: CGFloat = 0
     var gleiten: Task<Void, Never>?
+    /// Eine andere Seite liegt darueber. Dann nicht rollen: iOS 26 stuende danach am Anfang.
+    var verlassen = false
 }
 
 /// Wo der Knopf steht. Gesetzt von `VorgangSeite`.
@@ -159,7 +161,11 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
                 if neu == nil { nachfuehren(leser, nil) }
             }
         }
-        .onDisappear { vorgang.vergiss() }
+        .onAppear { sicht.verlassen = false }
+        .onDisappear {
+            sicht.verlassen = true
+            vorgang.vergiss()
+        }
     }
 
     private var takt: Animation? {
@@ -175,7 +181,7 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
     private func nachfuehren(_ leser: ScrollViewProxy, _ fehler: Fehlschlag?) {
         // Was bis eben zu sehen war. Erst nach dem Layout ist bekannt, wie hoch der Grund ist.
         let (amEnde, knopf) = (sicht.amEnde, sicht.knopf)
-        luft = amEnde || fehler != nil
+        luft = !sicht.verlassen && (amEnde || fehler != nil)
         guard luft else { return }
         sicht.gleiten?.cancel()
         sicht.gleiten = Task {
