@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type MouseEvent } from "react";
 import { sperrungenAufheben } from "@/app/admin/plaetze/aktionen";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
@@ -62,9 +62,16 @@ export function SperrungenListe({ gruppen }: { gruppen: SperrungGruppe[] }) {
 
 function SperrungEintrag({ z }: { z: SperrungZeile }) {
   const [gefragt, setGefragt] = useState(false);
+  /** Mit der Tastatur umgeschaltet: Der Fokus geht mit, statt mit dem Knopf zu verschwinden. */
+  const [tastatur, setTastatur] = useState(false);
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
   const tag = SCHLUESSEL.format(new Date(z.von));
+
+  function fragen(e: MouseEvent, an: boolean) {
+    setTastatur(e.detail === 0);
+    setGefragt(an);
+  }
 
   return (
     <li className="sperr-zeile">
@@ -76,14 +83,16 @@ function SperrungEintrag({ z }: { z: SperrungZeile }) {
       <div className="sperr-knoepfe">
         {gefragt ? (
           <>
-            <button type="button" className="knopf leise klein" onClick={() => setGefragt(false)}>Behalten</button>
-            <button data-laden
+            <button type="button" className="knopf leise klein" onClick={(e) => fragen(e, false)}>Behalten</button>
+            {/* Eigener Schlüssel: Sonst zeigte er noch den Druck auf „Aufheben“. */}
+            <button key="wirklich" data-laden autoFocus={tastatur}
               type="button"
               className="knopf gefahr klein"
               disabled={laeuft}
               onClick={() => starte(async () => {
                 const r = await sperrungenAufheben(z.ids);
                 setMeldung({ ok: r.ok, text: r.meldung });
+                setTastatur(false);
                 setGefragt(false);
               })}
             >
@@ -93,7 +102,7 @@ function SperrungEintrag({ z }: { z: SperrungZeile }) {
         ) : (
           <>
             <Link className="knopf leise klein" href={`/admin/plaetze?tag=${tag}`}>Im Plan</Link>
-            <button type="button" className="knopf leise klein" aria-label={`${z.titel} aufheben`} onClick={() => setGefragt(true)}>Aufheben</button>
+            <button autoFocus={tastatur} type="button" className="knopf leise klein" aria-label={`${z.titel} aufheben`} onClick={(e) => fragen(e, true)}>Aufheben</button>
           </>
         )}
       </div>
