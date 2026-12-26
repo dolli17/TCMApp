@@ -505,17 +505,17 @@ function StapelLeiste({ zeilen, onExport, onFertig }: {
         )}
       </p>
       {meldung && <Rueckmeldung meldung={meldung} />}
-      {/* Eigene Schlüssel: Sonst zeigte „N erlassen“ noch den Druck auf „Erlassen …“. */}
       {erlassen ? (
-        <div key="erlassen" className="fz-stapel-knoepfe">
+        <div className="fz-stapel-knoepfe">
           <input className="fz-grund" value={grund} onChange={(e) => setGrund(e.target.value)} placeholder="Grund für alle, z. B. Austritt" aria-label="Grund für alle" />
           <button type="button" className="knopf leise" onClick={() => setErlassen(false)}>Zurück</button>
-          <button data-laden type="button" className="knopf gefahr" disabled={laeuft || grund.trim() === "" || ids.length === 0} onClick={() => ausfuehren("erlassen")}>
+          {/* Eigener Schlüssel: Sonst zeigte er noch den Druck auf „Erlassen …“. „Zurück“ behält so den Fokus. */}
+          <button key="erlassen" data-laden type="button" className="knopf gefahr" disabled={laeuft || grund.trim() === "" || ids.length === 0} onClick={() => ausfuehren("erlassen")}>
             {ids.length} erlassen
           </button>
         </div>
       ) : (
-        <div key="auswahl" className="fz-stapel-knoepfe">
+        <div className="fz-stapel-knoepfe">
           <select className="fz-grund" value={zahlweg} onChange={(e) => setZahlweg(e.target.value as HandWeg)} aria-label="Wie bezahlt">
             <option value="ueberweisung">{ZAHLUNGSWEG.ueberweisung.bezeichnung}</option>
             <option value="bar">{ZAHLUNGSWEG.bar.bezeichnung}</option>

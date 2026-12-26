@@ -125,11 +125,12 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
 - „Bewegung reduzieren“: kein Eintauchen, keine Neigung. Gedrückt blendet in 120 ms der Schatten
   nach innen ein, am Text-Knopf eine leichte Tönung; Plus und Minus werden kurz blasser.
 - Der Schatten nach innen hat auf hellen Flächen 16 %, auf gefüllten und im dunklen Schema 28 %.
-- Mit dem Finger taucht der Knopf nach 90 ms ein, damit Scrollen nichts auslöst. Ein kürzerer
+- Mit Finger oder Stift taucht der Knopf nach 90 ms ein, damit Scrollen nichts auslöst. Ein kürzerer
   Tipp zeigt sich nach dem Loslassen. Der Klick selbst wird nie verzögert.
-- Listen mit Knöpfen brauchen je Zeile einen festen Schlüssel, nie die Position. Dasselbe gilt,
-  wenn nach dem Klick andere Knöpfe an derselben Stelle stehen. Sonst übernimmt der neue Knopf
-  die Bewegung des alten.
+- Listen mit Knöpfen brauchen je Zeile einen festen Schlüssel, nie die Position. Sonst übernimmt
+  der nachrückende Knopf die Bewegung des entfernten. Steht nach dem Klick ein anderer Knopf an
+  derselben Stelle, bekommt auch er einen `key`, außer der Fokus soll auf ihm bleiben
+  („Zugang sperren“ und „Sperre aufheben“).
 
 ### Gemeinsame Maße und Bedienung
 

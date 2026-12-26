@@ -212,7 +212,7 @@ test.describe("Knöpfe: Neigung zur Maus", () => {
     await page.mouse.move(5, 5);
     await expect(knopf).toHaveCSS("transform", "none");
     await expect(knopf).toHaveCSS("box-shadow", "none");
-    await expect(knopf).not.toHaveAttribute("data-zeiger");
+    await expect(knopf).not.toHaveAttribute("data-maus");
     expect(gleich(await kasten(knopf), ruhe)).toBe(true);
   });
 
@@ -234,7 +234,7 @@ test.describe("Knöpfe: Neigung zur Maus", () => {
     await knopf.scrollIntoViewIfNeeded();
     const m = mitte(await kasten(knopf));
     await page.mouse.move(m.x + 100, m.y);
-    await expect(knopf).toHaveAttribute("data-zeiger", "maus");
+    await expect(knopf).toHaveAttribute("data-maus");
     await page.evaluate(() => scrollBy(0, 100));
     await expect(knopf).not.toHaveAttribute("data-abbild");
     await expect(knopf).toHaveCSS("transform", "none");

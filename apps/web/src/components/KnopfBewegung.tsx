@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-/** So lange liegt ein Finger still, bis der Knopf eintaucht: Wer scrollt, ist bis dahin unterwegs. */
+/** So lange liegt ein Finger (oder Stift) still, bis der Knopf eintaucht: Wer scrollt, ist bis dahin unterwegs. */
 const WARTEN_MS = 90;
 /** So lange ist ein eingetauchter Knopf mindestens zu sehen, auch nach einem sehr kurzen Tipp. */
 const MINDESTENS_MS = 90;
@@ -24,7 +24,7 @@ const breiteMerken = (k: HTMLElement) => k.style.setProperty("--knopf-breite", S
 
 /** Nimmt das Abbild weg (es hält die Trefferfläche), sobald der Knopf wieder ruht. */
 async function ruhen(k: HTMLElement) {
-  while (!k.matches("[data-druck], [data-zeiger]")) {
+  while (!k.matches("[data-druck], [data-maus]")) {
     const laufend = k.getAnimations().filter((a) => a instanceof CSSTransition && a.playState === "running");
     if (!laufend.length) return void delete k.dataset.abbild;
     await Promise.allSettled(laufend.map((a) => a.finished)); // abgebrochen oder ersetzt: noch einmal nachsehen
@@ -32,7 +32,7 @@ async function ruhen(k: HTMLElement) {
 }
 
 /**
- * Ein Finger auf einem Knopf, vom Aufsetzen bis zum Ende. `:active` taugt
+ * Ein Finger oder Stift auf einem Knopf, vom Aufsetzen bis zum Ende. `:active` taugt
  * dafür nicht: Safari auf dem iPhone setzt es sofort und auch beim Scrollen.
  * Deshalb taucht der Knopf erst nach 90 ms ein. Beginnt vorher das Scrollen,
  * war nichts zu sehen; ist der Tipp kürzer, zeigt er sich nach dem Loslassen.
@@ -68,7 +68,7 @@ function finger(k: HTMLElement, start: PointerEvent): () => void {
     document.addEventListener(typ, (e) => { if (e.pointerId === start.pointerId) tu(e); }, { capture: true, signal: hoerer.signal });
 
   auf("pointerup", () => {
-    if (gezeigt) return weg();
+    if (gezeigt || gesperrt(k)) return weg(); // zu sehen war er schon, oder er hat sich inzwischen gesperrt
     losgelassen = true;
     hoerer.abort();
     if (!unten) { clearTimeout(uhr); eintauchen(); }
@@ -131,7 +131,7 @@ function zuhoeren(): () => void {
   const wechsel = (neu: HTMLElement | null) => {
     if (knopf === neu) return;
     if (knopf) {
-      delete knopf.dataset.zeiger;
+      delete knopf.dataset.maus;
       void ruhen(knopf);
     }
     knopf = neu;
@@ -139,17 +139,17 @@ function zuhoeren(): () => void {
   };
   const darueber = (e: PointerEvent) => {
     cancelAnimationFrame(bild);
-    wechsel(e.pointerType === "touch" ? null : knopfAn(e.target));
+    wechsel(e.pointerType === "mouse" ? knopfAn(e.target) : null);
     if (!knopf) return;
     neigen(knopf, e.clientX, e.clientY);
-    knopf.dataset.zeiger = e.pointerType === "mouse" ? "maus" : "stift";
+    knopf.dataset.maus = "";
   };
 
   const runter = (e: PointerEvent) => {
     if (!e.isPrimary) return;
     beenden();
     darueber(e);
-    if (e.pointerType !== "touch") return;
+    if (e.pointerType === "mouse") return;
     const k = knopfAn(e.target);
     if (!k || gesperrt(k)) return;
     breiteMerken(k);
@@ -165,7 +165,7 @@ function zuhoeren(): () => void {
   };
   /** Höchstens einmal je Bild. */
   const wandert = (e: PointerEvent) => {
-    if (e.pointerType === "touch") return;
+    if (e.pointerType !== "mouse") return;
     cancelAnimationFrame(bild);
     bild = requestAnimationFrame(() => darueber(e));
   };
