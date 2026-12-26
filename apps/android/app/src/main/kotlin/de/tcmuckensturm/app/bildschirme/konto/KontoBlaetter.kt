@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
@@ -105,7 +106,6 @@ import de.tcmuckensturm.app.bildschirme.SeiteMitLeiste
 import de.tcmuckensturm.app.bildschirme.eingabenStehen
 import de.tcmuckensturm.app.bildschirme.schalterFarben
 import de.tcmuckensturm.app.bildschirme.zeigtFehler
-import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
 import de.tcmuckensturm.app.bildschirme.knopf
@@ -430,7 +430,7 @@ private fun FormMeldung(text: String, ok: Boolean = false) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (ok) Icons.Outlined.CheckCircle else Symbol.achtung, contentDescription = null, tint = if (ok) f.greenInk else f.redInk, modifier = Modifier.size(20.dp))
+        Icon(if (ok) Icons.Outlined.CheckCircle else Icons.Filled.Warning, contentDescription = null, tint = if (ok) f.greenInk else f.redInk, modifier = Modifier.size(20.dp))
         Text(text, style = Entwurf.subheadline, color = if (ok) f.greenInk else f.redInk)
     }
 }
@@ -798,7 +798,7 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
 private fun GrundZeile(text: String) {
     val f = TcmTheme.farben
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(Symbol.achtung, contentDescription = null, tint = f.redInk, modifier = Modifier.size(18.dp))
+        Icon(Icons.Filled.Warning, contentDescription = null, tint = f.redInk, modifier = Modifier.size(18.dp))
         Text(text, style = Entwurf.schrift(15.sp, FontWeight.Medium), color = f.redInk)
     }
 }
