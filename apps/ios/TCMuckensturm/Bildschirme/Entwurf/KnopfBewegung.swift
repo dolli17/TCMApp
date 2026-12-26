@@ -123,7 +123,10 @@ struct Eingetaucht<Form: Shape>: ViewModifier {
                 ZStack {
                     if gedrueckt, let grund { Innenschatten(form: form, grund: grund).padding(rand).transition(.opacity) }
                 }
-                .animation(grund == nil ? nil : blende, value: gedrueckt)
+                .animation(blende, value: gedrueckt)
+                // Faellt der Grund weg, zieht sich der Knopf gerade zusammen: Dann darf auch kein Rest ausblenden.
+                .opacity(grund == nil ? 0 : 1)
+                .animation(nil, value: grund == nil)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
