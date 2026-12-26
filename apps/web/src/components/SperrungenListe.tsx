@@ -77,8 +77,7 @@ function SperrungEintrag({ z }: { z: SperrungZeile }) {
         {gefragt ? (
           <>
             <button type="button" className="knopf leise klein" onClick={() => setGefragt(false)}>Behalten</button>
-            {/* Eigener Schlüssel: Sonst zeigte er noch den Druck auf „Aufheben“. Der Fokus geht mit und hält ihn im Bild. */}
-            <button key="wirklich" data-laden autoFocus
+            <button data-laden
               type="button"
               className="knopf gefahr klein"
               disabled={laeuft}

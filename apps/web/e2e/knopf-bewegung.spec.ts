@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, NUTZER, oeffneFreieStunde, tagIn } from "./hilfen";
+import { anmelden, NUTZER, oeffneFreieStunde, tagIn, wechseltOhneDruck } from "./hilfen";
 
 /**
  * Knöpfe tauchen beim Drücken ein und neigen sich zur Maus
@@ -213,47 +213,19 @@ test.describe("Knöpfe: Drücken", () => {
   });
 });
 
-test.describe("Knöpfe: Ein anderer Knopf an derselben Stelle", () => {
-  test.use({ hasTouch: true });
-
-  /** Forderungen in der Verwaltung: „Erlassen …“ tauscht die Knöpfe der Leiste aus. */
-  const auswahlLeiste = async (page: Page) => {
-    await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=offen");
-    await page.waitForLoadState("networkidle");
-    await page.locator("tbody .fz-haken input").first().check();
-    const leiste = page.getByRole("region", { name: "Auswahl" });
-    return { erlassen: leiste.getByRole("button", { name: "Erlassen …" }), zurueck: leiste.getByRole("button", { name: "Zurück" }), grund: leiste.getByLabel("Grund für alle") };
-  };
-
-  test("zeigt nicht den Druck des vorigen", async ({ page }) => {
-    const { erlassen, zurueck } = await auswahlLeiste(page);
-    const gedrueckt = await page.evaluateHandle(() => {
-      const namen: string[] = [];
-      const bild = () => {
-        for (const k of document.querySelectorAll(".fz-stapel [data-druck]")) namen.push(k.textContent!);
-        requestAnimationFrame(bild);
-      };
-      bild();
-      return namen;
-    });
-    await erlassen.tap();
-    await page.waitForTimeout(200);
-    await zurueck.tap();
-    await page.waitForTimeout(200);
-    expect((await gedrueckt.jsonValue()).filter((n) => n !== "Erlassen …" && n !== "Zurück")).toEqual([]);
-  });
-
-  test("lässt der Tastatur ihren Platz", async ({ page }) => {
-    const { erlassen, zurueck, grund } = await auswahlLeiste(page);
-    await erlassen.press("Enter");
-    await expect(grund).toBeFocused();
-    await grund.fill("Austritt");
-    await zurueck.press("Enter");
-    await expect(erlassen).toBeFocused();
-    await erlassen.press("Enter");
-    await expect(grund).toBeFocused();
-  });
+test("Knöpfe: Tauscht der Klick die Aufschrift, zeigt der neue Knopf nicht den Druck des vorigen", async ({ page }) => {
+  // Ebenso geprüft: Sperrungen (sperrungen.spec.ts) und Beitragslauf (kasse-geld.spec.ts).
+  await anmelden(page, NUTZER.admin);
+  await page.goto("/admin/finanzen?abschnitt=forderungen&stand=offen");
+  await page.waitForLoadState("networkidle");
+  await page.locator("tbody .fz-haken input").first().check();
+  const leiste = page.getByRole("region", { name: "Auswahl" });
+  for (const mit of ["Maus", "Finger"] as const) {
+    await wechseltOhneDruck(page, leiste.getByRole("button", { name: "Erlassen …" }), mit);
+    await expect(leiste.getByLabel("Grund für alle")).toBeVisible();
+    await wechseltOhneDruck(page, leiste.getByRole("button", { name: "Zurück" }), mit);
+    await expect(leiste.getByRole("button", { name: "Als bezahlt vermerken" })).toBeVisible();
+  }
 });
 
 test.describe("Knöpfe: Neigung zur Maus", () => {

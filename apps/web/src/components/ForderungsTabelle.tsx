@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, useTransition, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   CHARGE_KIND_LABEL, CHARGE_KINDS, FORDERUNGSSTAND, LASTSCHRIFTSTAND, RUECKGABEFOLGE, ZAHLUNGSWEG,
   beschriftung, formatCents, formatCentsZahl, isoDateLabel,
@@ -479,8 +479,6 @@ function StapelLeiste({ zeilen, onExport, onFertig }: {
   onFertig: (meldung: string) => void;
 }) {
   const [erlassen, setErlassen] = useState(false);
-  /** Mit der Tastatur umgeschaltet: Der Fokus geht mit, statt mit dem Knopf zu verschwinden. */
-  const [tastatur, setTastatur] = useState(false);
   const [grund, setGrund] = useState("");
   const [zahlweg, setZahlweg] = useState<HandWeg>("ueberweisung");
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
@@ -490,16 +488,11 @@ function StapelLeiste({ zeilen, onExport, onFertig }: {
   const summe = zeilen.reduce((s, f) => s + f.betrag_cent, 0);
   const ids = moeglich.map((f) => f.id);
 
-  function umschalten(e: MouseEvent, auf: boolean) {
-    setTastatur(e.detail === 0);
-    setErlassen(auf);
-  }
-
   function ausfuehren(was: "bezahlt" | "erlassen") {
     starte(async () => {
       const r = was === "bezahlt" ? await zahlungenErfassen(ids, zahlweg) : await forderungenErlassen(ids, grund);
       setMeldung({ ok: r.ok, text: r.meldung });
-      if (r.ok) { setTastatur(false); setErlassen(false); setGrund(""); onFertig(r.meldung); }
+      if (r.ok) { setErlassen(false); setGrund(""); onFertig(r.meldung); }
     });
   }
 
@@ -512,12 +505,11 @@ function StapelLeiste({ zeilen, onExport, onFertig }: {
         )}
       </p>
       {meldung && <Rueckmeldung meldung={meldung} />}
-      {/* Eigene Schlüssel: Sonst zeigten „N erlassen“ und „Als bezahlt vermerken“ den Druck auf „Erlassen …“ und „Zurück“. */}
       {erlassen ? (
         <div className="fz-stapel-knoepfe">
-          <input autoFocus={tastatur} className="fz-grund" value={grund} onChange={(e) => setGrund(e.target.value)} placeholder="Grund für alle, z. B. Austritt" aria-label="Grund für alle" />
-          <button key="zurueck" type="button" className="knopf leise" onClick={(e) => umschalten(e, false)}>Zurück</button>
-          <button key="erlassen" data-laden type="button" className="knopf gefahr" disabled={laeuft || grund.trim() === "" || ids.length === 0} onClick={() => ausfuehren("erlassen")}>
+          <input className="fz-grund" value={grund} onChange={(e) => setGrund(e.target.value)} placeholder="Grund für alle, z. B. Austritt" aria-label="Grund für alle" />
+          <button type="button" className="knopf leise" onClick={() => setErlassen(false)}>Zurück</button>
+          <button data-laden type="button" className="knopf gefahr" disabled={laeuft || grund.trim() === "" || ids.length === 0} onClick={() => ausfuehren("erlassen")}>
             {ids.length} erlassen
           </button>
         </div>
@@ -530,7 +522,7 @@ function StapelLeiste({ zeilen, onExport, onFertig }: {
           <button data-laden type="button" className="knopf leise" disabled={laeuft || ids.length === 0} onClick={() => ausfuehren("bezahlt")}>
             Als bezahlt vermerken
           </button>
-          <button autoFocus={tastatur} type="button" className="knopf leise" disabled={laeuft || ids.length === 0} onClick={(e) => { setMeldung(null); umschalten(e, true); }}>
+          <button type="button" className="knopf leise" disabled={laeuft || ids.length === 0} onClick={() => { setMeldung(null); setErlassen(true); }}>
             Erlassen …
           </button>
           <button type="button" className="knopf leise" onClick={onExport}>Exportieren</button>
