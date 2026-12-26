@@ -253,12 +253,18 @@ final class HakenTests: BildschirmTestfall {
         await buehne.rolle()
         let zustimmung = "Ich erteile dieses Mandat. Als Kontoinhaber oder mit dessen Einverständnis."
         XCTAssertTrue(buehne.tippe(zustimmung))
+        a.setze("mein_mandat", .spaeter(try Beispiel.beispiel("mein_mandat-ohne"), nach: 1))
         await sende(Mandatregeln.hinzufuegen, "mandat_erteilen", a)
         // Mit VoiceOver, an jeder Flaeche davor vorbei.
         buehne.tippe(zustimmung)
         await buehne.atme()
         XCTAssertEqual(buehne.knoten().first { $0.label == zustimmung }?.merkmale.contains(.selected), true, "Ab dem Absenden gesperrt.")
         await buehne.atme(1.5)
+        await uhr.vor(220)
+        await buehne.atme(0.2)
+        XCTAssertFalse(buehne.enthaelt(KontoLogik.mandatOhneAntwort), "Wohin der Grund schickt, steht noch der alte Stand.")
+        XCTAssertFalse(frei(Mandatregeln.hinzufuegen))
+        await buehne.warte { self.haptik.count == 2 }
         await uhr.vor(220)
         await buehne.atme(0.6)
         XCTAssertTrue(buehne.enthaelt(KontoLogik.mandatOhneAntwort), "\(buehne.texte())")

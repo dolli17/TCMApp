@@ -87,17 +87,20 @@ struct KontoBlattInhalt: View {
                 vorgang.gelungen(lauf) { (fertig ?? gespeichert)(r.meldung, $0) }
                 return await geaendert()
             }
-            let text = r.ohneAntwort ? ohneAntwort ?? r.meldung : r.meldung
+            // Der Grund schickt zum Nachsehen: Dann steht dort schon, was vielleicht doch angekommen ist.
+            let zuerst = r.ohneAntwort ? ohneAntwort : nil
+            if zuerst != nil { await geaendert() }
+            let text = zuerst ?? r.meldung
             let gezeigt = vorgang.gescheitert(lauf, Fehlschlag(
-                text: text, feld: r.feld, wiederholbar: r.ohneAntwort && ohneAntwort == nil, ohneAntwort: r.ohneAntwort
+                text: text, feld: r.feld, wiederholbar: r.ohneAntwort && zuerst == nil, ohneAntwort: r.ohneAntwort
             ), dahinter: true)
             // Was nur ein Feld betraf, ist mit der Seite erledigt.
             if !gezeigt, r.feld == nil {
                 ErgebnisHaptik.senden(.error)
                 gescheitert(text)
             }
-            // Vielleicht doch angekommen: Die Seite dahinter zeigt es. Hier bleibt der Stand, sonst hiesse der zweite Versuch "Nichts geändert.".
-            if r.ohneAntwort { await geaendert() } else { fest = vorher }
+            // Ohne Antwort bleibt der Stand hier, sonst hiesse der zweite Versuch "Nichts geändert.".
+            if !r.ohneAntwort { fest = vorher } else if zuerst == nil { await geaendert() }
         }
     }
 
