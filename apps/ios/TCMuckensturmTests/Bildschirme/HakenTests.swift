@@ -270,7 +270,7 @@ final class HakenTests: BildschirmTestfall {
         await buehne.atme(0.4)
         await bisZumWechsel()
         let oben = buehne.knoten().first { $0.label.contains(Kuendigung.eingereicht) }?.objekt.accessibilityFrame.minY ?? -1
-        XCTAssertTrue((0..<874).contains(oben), "\(oben)")
+        XCTAssertTrue((0..<Buehne.groesse.height).contains(oben), "\(oben)")
         haengeAn(buehne.bild(), name: "haken-gekuendigt-gross")
     }
 
@@ -430,6 +430,8 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertTrue(sitzung.linkOeffnen(URL(string: "tcmlokal://passwort-setzen?token_hash=neuer&type=recovery")!))
         await uhr.vor(240)
         XCTAssertNotNil(sitzung.passwort)
+        XCTAssertEqual(angesagt, ["Passwort gespeichert."], "Das erste gilt trotzdem.")
+        XCTAssertEqual(haptik, [.success])
     }
 
     /// Gespeichert, waehrend man etwa in der Mail nachsieht: Der Haken folgt beim Wiederkommen, und es geht weiter.

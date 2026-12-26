@@ -129,7 +129,8 @@ final class KnopfVorgangTests: BildschirmTestfall {
     /// Im Hintergrund sieht, spuert und hoert niemand etwas. Haken oder Grund folgen beim Wiederkommen, ganz wie sonst.
     /// Hatte der Haken davor schon begonnen, geht es dann gleich weiter.
     func testErgebnisImHintergrund() async throws {
-        for weg in ["vor der Antwort", "im Kreis", "im Haken"] {
+        for weg in ["vor der Antwort", "im Kreis", "im Kreis ohne Bewegung", "im Haken"] {
+            uhr.ruhig = weg == "im Kreis ohne Bewegung"
             (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
             let lauf = try starte()
             if weg == "vor der Antwort" { vorgang.appRuht(true) }
@@ -148,7 +149,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
             }
             XCTAssertEqual(gewechselt, [weg == "im Kreis" ? .verdeckt : .gesehen], weg)
         }
-        XCTAssertEqual(haptik, [.success, .success, .success])
+        XCTAssertEqual(haptik, [.success, .success, .success, .success])
 
         vorgang = Vorgang(uhr: uhr.uhr)
         let lauf = try starte()
@@ -157,13 +158,13 @@ final class KnopfVorgangTests: BildschirmTestfall {
         await uhr.vor(60_000)
         XCTAssertNil(vorgang.fehler)
         XCTAssertEqual(angesagt, [])
-        XCTAssertEqual(haptik.count, 3)
+        XCTAssertEqual(haptik.count, 4)
         for _ in 1...2 { vorgang.appRuht(false) }
         XCTAssertFalse(vorgang.zeigtBalken, "Die Antwort war schnell da.")
         await uhr.vor(220)
         XCTAssertEqual(vorgang.fehler, nein)
         XCTAssertEqual(angesagt, [nein.text])
-        XCTAssertEqual(haptik, [.success, .success, .success, .error])
+        XCTAssertEqual(haptik, [.success, .success, .success, .success, .error])
     }
 
     /// Bei grosser Schrift rollt der Knopf mit. Wer inzwischen weiter oben liest, sieht den Haken nicht.
@@ -196,6 +197,17 @@ final class KnopfVorgangTests: BildschirmTestfall {
         await uhr.vor(340)
         await uhr.vor(240)
         XCTAssertEqual(gewechselt, [.gesehen])
+    }
+
+    /// Eine Absage, waehrend die Seite hinausgleitet, ginge mit ihr verloren: Sie gehoert auf die Seite dahinter.
+    func testAbsageWaehrendDieSeiteGeht() async throws {
+        let lauf = try starte()
+        vorgang.seiteGeht(true)
+        XCTAssertFalse(vorgang.gescheitert(lauf, nein))
+        XCTAssertEqual(haptik, [], "Das macht die Seite dahinter.")
+        vorgang.seiteGeht(false)
+        XCTAssertEqual(vorgang.fehler, nein, "Bleibt sie doch, steht der Grund auch am Knopf.")
+        XCTAssertFalse(vorgang.gesperrt)
     }
 
     /// Ein anderer Tab liegt davor: Der Versuch gehoert weiter zur Seite und bleibt gesperrt. Den Haken saehe niemand, also ohne ihn weiter.

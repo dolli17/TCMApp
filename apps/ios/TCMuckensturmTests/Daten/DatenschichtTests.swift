@@ -297,6 +297,10 @@ final class DatenschichtTests: XCTestCase {
         a.setze("kuendigen", .json("<html>Wartung</html>"))
         r = await d.kuendigen(nil)
         XCTAssertEqual(r, .fehler(Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true)))
+        // Eine neue Fassung bestaetigt die Datenbank mit ihrer Kennung.
+        a.setze("rechtstext_anlegen", .leer)
+        let fassung = await Mitgliederdaten(client: client).rechtstextAnlegen(code: "satzung", titel: "Satzung", text: "§ 1", giltFuer: "alle")
+        XCTAssertEqual(fassung, Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true))
         a.setze("kuendigen", .json("null"))
         r = await d.kuendigen(nil)
         XCTAssertTrue(r.ok)

@@ -71,11 +71,12 @@ struct Rpc: Sendable {
     }
 
     /// Wie `schreiben`, unterscheidet aber ein Nein von einer fehlenden Antwort. Ein Gateway kann auch mit 200 eine
-    /// HTML-Seite schicken: Dann hat die Datenbank nichts bestaetigt.
-    func versuche(_ name: String, _ parameter: RpcParameter = [:]) async -> Meldung? {
+    /// HTML-Seite schicken: Dann hat die Datenbank nichts bestaetigt. `gibtWert`: Sie antwortet nie leer.
+    func versuche(_ name: String, _ parameter: RpcParameter = [:], gibtWert: Bool = false) async -> Meldung? {
         do {
             let daten = try await antwort(name, parameter).data
-            if daten.isEmpty || (try? JSONSerialization.jsonObject(with: daten, options: .fragmentsAllowed)) != nil { return nil }
+            if daten.isEmpty, !gibtWert { return nil }
+            if (try? JSONSerialization.jsonObject(with: daten, options: .fragmentsAllowed)) != nil { return nil }
             return Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true)
         } catch {
             return Meldung.aus(error)

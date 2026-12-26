@@ -267,7 +267,7 @@ struct Mitgliederdaten: Sendable {
             "p_mitgliedschaft_a": .string(a), "p_mitgliedschaft_b": .string(b), "p_beitragsart_id": .string(beitragsart),
         ]
         if korrektur { p["p_angaben"] = .object(["korrektur": .bool(true)]) }
-        return await rpc.versuche("beitragsgemeinschaft_bilden", p)
+        return await rpc.versuche("beitragsgemeinschaft_bilden", p, gibtWert: true)
     }
 
     func gemeinschaftAufloesen(_ id: String) async -> String? {
@@ -287,7 +287,7 @@ struct Mitgliederdaten: Sendable {
     func rechtstextAnlegen(code: String, titel: String, text: String, giltFuer: String) async -> Meldung? {
         await rpc.versuche("rechtstext_anlegen", [
             "p_code": .string(code), "p_titel": .string(titel), "p_text_md": .string(text), "p_gilt_fuer": .string(giltFuer),
-        ])
+        ], gibtWert: true)
     }
 
     /// `fassung` ist die Nummer beim Oeffnen des Blatts: Hat inzwischen jemand anderes

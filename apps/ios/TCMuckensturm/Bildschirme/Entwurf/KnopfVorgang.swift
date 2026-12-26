@@ -233,6 +233,12 @@ final class Vorgang {
             return true
         }
         fehlerfeld = neu.feld
+        // Die Seite geht gerade, und der Grund ginge mit ihr. Hinter einem anderen Tab bleibt sie.
+        if zieht, !verdeckt {
+            fehler = neu
+            ruhe()
+            return false
+        }
         ErgebnisHaptik.senden(.error)
         // Den Kreis saehe niemand, und vorgelesen wird der Grund erst, wo er steht.
         if verdeckt {
@@ -293,7 +299,8 @@ final class Vorgang {
         if an {
             if bestaetigt { danach?.cancel() }
         } else if bestaetigt {
-            phase == .haken ? wechsleNachHaken() : wechsle(.verdeckt)
+            // Mit dem Haken ist es zu spueren, auch wenn er bei "Bewegung reduzieren" schon im Kreis steht.
+            gespuert ? wechsleNachHaken() : wechsle(.verdeckt)
         } else if wechsel != nil {
             zeigeHaken()
         } else if let (lauf, fehler) = spaeter {
