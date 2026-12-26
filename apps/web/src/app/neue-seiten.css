@@ -50,13 +50,15 @@ body .auth-karte .kasten-felder .formraster .feldfehler { display: block; margin
 body .auth-karte .kasten-felder .formraster > .plz-ort { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 body .auth-karte .kasten-felder .formraster > .plz-ort > .feld > label {
   display: flex; flex-direction: column; gap: 2px; min-height: 58px; padding: 8px 14px;
-  border: 1px solid var(--line-2); border-radius: 14px; background: var(--surf); transition: border-color .15s ease, box-shadow .15s ease;
+  border: 1px solid var(--rahmen); border-radius: 14px; background: var(--surf); transition: var(--feld-uebergang);
+  --feld-gross: var(--feld-verhaeltnis); --feld-hub: var(--feld-mitte);
 }
+body .auth-karte .kasten-felder .formraster > .plz-ort > .feld > label:hover { border-color: var(--ink-2); }
 body .auth-karte .kasten-felder .formraster > .plz-ort > .feld > label:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
-body .auth-karte .kasten-felder .formraster > .plz-ort > .feld > label > span:first-child { font-size: 12px; font-weight: 500; color: var(--muted); }
+body .auth-karte .kasten-felder .formraster > .plz-ort > .feld > label > span:first-child { align-self: flex-start; font-size: 12px; font-weight: 500; color: var(--feld-name, var(--muted)); }
 body .auth-karte .kasten-felder .formraster > .plz-ort > .feld > label > input {
   width: 100%; min-height: 24px; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none;
-  font-size: 15px; color: var(--ink);
+  font-size: var(--feld-schrift); color: var(--ink);
 }
 body .auth-karte .kasten-felder .formraster > .plz-ort > .feld > label:has([aria-invalid="true"]) { border-color: var(--red); }
 /* Geschlecht: ein Kasten, das Etikett oben, darunter die Segmente */
@@ -70,7 +72,6 @@ body .auth-karte .kasten-felder .formraster fieldset.geschlecht > legend {
 }
 body .auth-karte .kasten-felder fieldset.geschlecht > .segment-leiste { clear: both; display: flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--chip); }
 body .auth-karte .kasten-felder fieldset.geschlecht .segment { flex: 1 1 0; height: 30px; border-radius: 999px; font-family: var(--font-text); font-size: 14px; }
-body .auth-karte .kasten-felder .formraster > label:has(> textarea) > span:first-child { color: var(--muted); }
 
 /* Der Antrag hat keine Profilnavigation, die am Schreibtisch den Titel übernimmt. */
 .konto-unterseite.neu.antrag-konto { max-width: 760px; }
@@ -209,7 +210,6 @@ body .onboarding-inhalt .formraster > .feldhinweis {
   color: var(--ink-2); font-size: var(--font-size-rolle-nebentext);
 }
 .onboarding-inhalt .formraster > label > .beschreibung { line-height: var(--line-height); }
-.onboarding-inhalt .formraster > label > .beschreibung.fehlertext { color: var(--red-ink); }
 /* Geschlecht als Kasten mit Segmenten */
 body .onboarding-inhalt .formraster > fieldset.geschlecht {
   display: block; min-height: 58px; margin: 0; padding: 8px 8px 8px 14px;

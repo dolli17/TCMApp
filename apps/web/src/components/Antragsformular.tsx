@@ -147,13 +147,13 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
     });
   }
 
-  /** Was jedes Pflichtfeld braucht: Fehlerzustand und Verweis auf den Text. */
-  function pflicht(name: string) {
+  /** Was jedes Pflichtfeld braucht: Fehlerzustand und Verweis auf Hinweis und Fehler. */
+  function pflicht(name: string, hinweis: string | false = false) {
     return {
       name,
       required: true,
       "aria-invalid": fehler[name] ? (true as const) : undefined,
-      "aria-describedby": fehler[name] ? `antrag-${name}-fehler` : undefined,
+      "aria-describedby": [hinweis, fehler[name] && `antrag-${name}-fehler`].filter(Boolean).join(" ") || undefined,
     };
   }
 
@@ -183,14 +183,14 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
         <div className="feld halb">
           <label>
             <span>Vorname</span>
-            <input {...pflicht("vorname")} autoComplete="given-name" />
+            <input placeholder=" " {...pflicht("vorname")} autoComplete="given-name" />
           </label>
           {fehlerText("vorname")}
         </div>
         <div className="feld halb">
           <label>
             <span>Nachname</span>
-            <input {...pflicht("nachname")} autoComplete="family-name" />
+            <input placeholder=" " {...pflicht("nachname")} autoComplete="family-name" />
           </label>
           {fehlerText("nachname")}
         </div>
@@ -229,7 +229,7 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
             <div className="feld">
               <label>
                 <span>Name</span>
-                <input {...pflicht("erziehungsberechtigt_name")} autoComplete="off" />
+                <input placeholder=" " {...pflicht("erziehungsberechtigt_name")} autoComplete="off" />
               </label>
               {fehlerText("erziehungsberechtigt_name")}
             </div>
@@ -253,10 +253,10 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
         <div className="feld">
           <label>
             <span>{minderjaehrig ? "E-Mail für Rückfragen" : "E-Mail"}</span>
-            <input type="email" {...pflicht("email")} autoComplete="email" />
+            <input placeholder=" " type="email" {...pflicht("email", minderjaehrig && "antrag-email-hinweis")} autoComplete="email" />
           </label>
           {minderjaehrig && (
-            <span className="feldhinweis">Gern die Adresse der Eltern. Dorthin geht der Bestätigungslink.</span>
+            <span className="feldhinweis" id="antrag-email-hinweis">Gern die Adresse der Eltern. Dorthin geht der Bestätigungslink.</span>
           )}
           {fehlerText("email")}
         </div>
@@ -265,28 +265,29 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
             <label>
               <span>Eigene E-Mail (freiwillig)</span>
               <input
+                placeholder=" "
                 type="email"
                 name="eigene_email"
                 autoComplete="off"
                 aria-invalid={fehler.eigene_email ? true : undefined}
-                aria-describedby={fehler.eigene_email ? "antrag-eigene_email-fehler" : undefined}
+                aria-describedby={`antrag-eigene_email-hinweis${fehler.eigene_email ? " antrag-eigene_email-fehler" : ""}`}
               />
             </label>
-            <span className="feldhinweis">Mit eigener Adresse bekommt die Person nach der Aufnahme einen eigenen Zugang zur App.</span>
+            <span className="feldhinweis" id="antrag-eigene_email-hinweis">Mit eigener Adresse bekommt die Person nach der Aufnahme einen eigenen Zugang zur App.</span>
             {fehlerText("eigene_email")}
           </div>
         )}
         <div className="feld">
           <label>
             <span>Telefon</span>
-            <input type="tel" {...pflicht("mobil")} autoComplete="tel" />
+            <input placeholder=" " type="tel" {...pflicht("mobil")} autoComplete="tel" />
           </label>
           {fehlerText("mobil")}
         </div>
         <div className="feld">
           <label>
             <span>Straße und Hausnummer</span>
-            <input {...pflicht("strasse")} autoComplete="street-address" />
+            <input placeholder=" " {...pflicht("strasse")} autoComplete="street-address" />
           </label>
           {fehlerText("strasse")}
         </div>
@@ -296,14 +297,14 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
           <div className="feld">
             <label>
               <span>PLZ</span>
-              <input {...pflicht("plz")} autoComplete="postal-code" inputMode="numeric" />
+              <input placeholder=" " {...pflicht("plz")} autoComplete="postal-code" inputMode="numeric" />
             </label>
             {fehlerText("plz")}
           </div>
           <div className="feld">
             <label>
               <span>Ort</span>
-              <input {...pflicht("ort")} autoComplete="address-level2" />
+              <input placeholder=" " {...pflicht("ort")} autoComplete="address-level2" />
             </label>
             {fehlerText("ort")}
           </div>
@@ -338,7 +339,7 @@ export function Antragsformular({ optionen }: { optionen: FormularOption[] }) {
       <div className="formraster">
         <label>
           <span>Nachricht an den Vorstand (freiwillig)</span>
-          <textarea name="nachricht" rows={3} maxLength={2000} />
+          <textarea placeholder=" " name="nachricht" rows={3} maxLength={2000} />
         </label>
       </div>
 
@@ -396,7 +397,7 @@ export function AntragAusKonto({ minderjaehrig }: { minderjaehrig: boolean }) {
         <div className="formraster">
           <label>
             <span>Name der erziehungsberechtigten Person</span>
-            <input value={erziehungsberechtigt} onChange={(e) => setErziehungsberechtigt(e.target.value)} required />
+            <input placeholder=" " value={erziehungsberechtigt} onChange={(e) => setErziehungsberechtigt(e.target.value)} required />
           </label>
           <label className="schalter">
             <input type="checkbox" checked={zustimmung} onChange={(e) => setZustimmung(e.target.checked)} />
@@ -407,7 +408,7 @@ export function AntragAusKonto({ minderjaehrig }: { minderjaehrig: boolean }) {
       <div className="formraster">
         <label>
           <span>Nachricht an den Vorstand (freiwillig)</span>
-          <textarea rows={3} maxLength={2000} value={nachricht} onChange={(e) => setNachricht(e.target.value)} />
+          <textarea placeholder=" " rows={3} maxLength={2000} value={nachricht} onChange={(e) => setNachricht(e.target.value)} />
         </label>
       </div>
 

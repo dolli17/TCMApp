@@ -355,8 +355,7 @@ private struct NeueFassungBlatt: View {
             geaendert: geaendert, laeuft: laeuft, fehler: fehler, aktion: vorFragen
         ) {
             RahmenFeld(label: "Titel", text: $titel, fehler: titel.isEmpty ? nil : titelFehler)
-            AbschnittKopf(titel: "Text").padding(.top, 6)
-            MehrzeilenFeld(label: "Text", text: $text, zeilen: 10...30)
+            RahmenFeld(label: "Text", text: $text, zeilen: 10...30)
             BlattSatz(text: MitgliederLogik.textHilfe)
             AbschnittKopf(titel: "Gilt für").padding(.top, 6)
             WahlFelder(optionen: [("mitglieder", "Mitglieder"), ("alle", "Alle mit Zugang")], auswahl: $giltFuer)
@@ -440,8 +439,7 @@ private struct TextBearbeitenBlatt: View {
             geaendert: geaendert, laeuft: laeuft, fehler: fehler, aktion: speichern
         ) {
             RahmenFeld(label: "Titel", text: $titel, fehler: titel.isEmpty ? nil : titelFehler)
-            AbschnittKopf(titel: "Text").padding(.top, 6)
-            MehrzeilenFeld(label: "Text", text: $text, zeilen: 10...30)
+            RahmenFeld(label: "Text", text: $text, zeilen: 10...30)
             BlattSatz(text: MitgliederLogik.textHilfe)
             BlattSatz(text: MitgliederLogik.textBearbeitenSatz).padding(.top, 4)
         }

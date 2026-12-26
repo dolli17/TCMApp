@@ -96,6 +96,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.tcmuckensturm.app.bildschirme.ImVordergrund
 import de.tcmuckensturm.app.bildschirme.Rueckmeldung
+import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
 import de.tcmuckensturm.app.bildschirme.randlos
 import de.tcmuckensturm.app.daten.AktiverPlatz
@@ -492,9 +493,7 @@ private fun BuchenLeiste(platz: AktiverPlatz, auswahl: Auswahl, dauer: Int, tag:
         Box(
             Modifier
                 .heightIn(min = 50.dp)
-                .clip(CircleShape)
-                .background(f.blue)
-                .clickable(role = Role.Button, onClick = aktion)
+                .knopf(CircleShape, f.blue, aktion = aktion)
                 .clearAndSetSemantics { contentDescription = "${platz.name ?: ""} um ${Zeit.minutesToTime(auswahl.minute)} Uhr buchen" }
                 .padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center,

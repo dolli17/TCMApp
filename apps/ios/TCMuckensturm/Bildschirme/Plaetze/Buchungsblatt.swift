@@ -808,15 +808,14 @@ private struct BuchenInhalt: View {
             if maxWeitere > 0 && !voll {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Farbe.muted).accessibilityHidden(true)
-                    TextField("", text: $suche, prompt: Text("Name suchen …").foregroundColor(Farbe.muted))
+                    SuchEingabe(text: $suche, platzhalter: "Name suchen …", bedienName: "Mitspieler suchen")
                         .textInputAutocapitalization(.words)
-                        .autocorrectionDisabled()
                         .focused($suchfokus)
-                        .accessibilityLabel("Mitspieler suchen")
                 }
                 .padding(.horizontal, 14)
                 .frame(minHeight: 48)
                 .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .feldRand(aktiv: suchfokus)
                 .listRowInsets(EdgeInsets(top: 4, leading: Entwurf.rand, bottom: 4, trailing: Entwurf.rand))
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
@@ -973,9 +972,8 @@ private struct SperrAnsicht: View {
                 }
                 .pickerStyle(.menu)
                 .gruppenZeile()
-                TextField("", text: $grund, prompt: Text("Grund, etwa nach Regen").foregroundStyle(Farbe.muted))
-                    .accessibilityLabel("Grund der Sperrung, freiwillig")
-                    .gruppenZeile()
+                RahmenFeld(label: "Grund", text: $grund, bedienName: "Grund der Sperrung", hinweis: "Freiwillig, z. B. nach Regen")
+                    .feldZeile()
             } footer: {
                 Text("Gesperrt wird \(Zeit.minutesToTime(stunde))–\(Zeit.minutesToTime(bis)) Uhr auf \(platzName).")
                     .foregroundStyle(Farbe.muted)
@@ -984,6 +982,7 @@ private struct SperrAnsicht: View {
         .gruppenListe()
         .listSectionSpacing(20)
         .scrollDismissesKeyboard(.interactively)
+        .platzUnterFeld()
         // Fehler unten statt oben in der Liste: die Aktion sitzt oben im ✓, gerollt ist oft weit nach unten.
         .bestaetigung(Binding(get: { m.fensterFehler }, set: { m.fensterFehler = $0 }), ok: false)
         .navigationTitle("Platz sperren")
@@ -1232,7 +1231,7 @@ private struct VerwaltenInhalt: View {
             }
             Button("Abbrechen", role: .cancel) { grund = "" }
         } message: {
-            Text(v.serientermin ? "Zum Beispiel „Ferien“." : "Der Grund steht in der Nachricht an die Betroffenen.")
+            Text(v.serientermin ? "z. B. Ferien" : "Der Grund steht in der Nachricht an die Betroffenen.")
         }
     }
 
@@ -1446,11 +1445,9 @@ private struct VerwaltenInhalt: View {
                 if !voll {
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass").foregroundStyle(Farbe.muted).accessibilityHidden(true)
-                        TextField("", text: $suche, prompt: Text("Mitspieler hinzufügen …").foregroundColor(Farbe.muted))
+                        SuchEingabe(text: $suche, platzhalter: "Mitspieler hinzufügen …", bedienName: "Mitspieler suchen")
                             .textInputAutocapitalization(.words)
-                            .autocorrectionDisabled()
                             .focused($suchfokus)
-                            .accessibilityLabel("Mitspieler suchen")
                     }
                     .gruppenZeile()
                     .id(SucheImBild.marke)
@@ -1668,9 +1665,8 @@ private struct SperreBearbeiten: View {
                 }
                 .pickerStyle(.menu)
                 .gruppenZeile()
-                TextField("", text: $grund, prompt: Text("Grund, etwa nach Regen").foregroundStyle(Farbe.muted))
-                    .accessibilityLabel("Grund der Sperrung, freiwillig")
-                    .gruppenZeile()
+                RahmenFeld(label: "Grund", text: $grund, bedienName: "Grund der Sperrung", hinweis: "Freiwillig, z. B. nach Regen")
+                    .feldZeile()
             } header: {
                 GruppenKopf(titel: "Art")
             }
@@ -1678,6 +1674,7 @@ private struct SperreBearbeiten: View {
         .gruppenListe()
         .listSectionSpacing(20)
         .scrollDismissesKeyboard(.interactively)
+        .platzUnterFeld()
         // Fehler unten statt oben in der Liste: die Aktion sitzt oben im ✓, gerollt ist oft weit nach unten.
         .bestaetigung(Binding(get: { m.fensterFehler }, set: { m.fensterFehler = $0 }), ok: false)
         .navigationTitle("Sperrung bearbeiten")
@@ -1861,13 +1858,14 @@ private struct UmsetzAnsicht: View {
             }
 
             Section {
-                TextField("", text: $grund, prompt: Text("z. B. Platz 3 steht unter Wasser").foregroundStyle(Farbe.muted), axis: .vertical)
-                    .lineLimit(1...3)
-                    .focused($grundFokus)
-                    .accessibilityLabel("Grund fürs Umsetzen")
-                    .gruppenZeile()
-            } header: {
-                GruppenKopf(titel: grundNoetig ? "Grund" : "Grund (freiwillig)")
+                RahmenFeld(
+                    label: grundNoetig ? "Grund" : "Grund (freiwillig)", text: $grund, zeilen: 1...3,
+                    bedienName: grundNoetig ? "Grund fürs Umsetzen" : "Grund fürs Umsetzen, freiwillig",
+                    hinweis: "z. B. Platz 3 steht unter Wasser"
+                )
+                .focused($grundFokus)
+                .feldZeile()
+                .id("grund")
             } footer: {
                 if grundNoetig { Text("Bei fremden Buchungen erfährt der Bucher den Grund.").foregroundStyle(Farbe.muted) }
             }
@@ -1875,6 +1873,7 @@ private struct UmsetzAnsicht: View {
         .gruppenListe()
         .listSectionSpacing(20)
         .scrollDismissesKeyboard(.interactively)
+        .aktivesFeldZeigen(grundFokus ? "grund" : nil)
         // Fehler unten statt oben in der Liste: die Aktion sitzt oben im ✓, gerollt ist oft weit nach unten.
         .bestaetigung(Binding(get: { m.fensterFehler }, set: { m.fensterFehler = $0 }), ok: false)
         .navigationTitle("Umsetzen")

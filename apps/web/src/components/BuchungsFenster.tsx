@@ -629,7 +629,7 @@ function SperrenAnsicht(props: Props & { start: { platzIds: string[]; von: numbe
         </div>
         <KategorieWahl arten={props.blockungsarten} wert={art} onWert={neu(setArt)} />
         <BlattFeld name="Grund (freiwillig)">
-          <input type="text" value={grund} placeholder="z. B. nach Regen" onChange={(e) => setGrund(e.target.value)} />
+          <input type="text" value={grund} placeholder=" " onChange={(e) => setGrund(e.target.value)} />
         </BlattFeld>
         {kollisionen !== null && <Verdraengt anzahl={kollisionen} />}
         <div className="blatt-fuss">
@@ -667,6 +667,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
   const [ansicht, setAnsicht] = useState<"haupt" | "spieler" | "umsetzen" | "sperre">("haupt");
   const [stornoOffen, setStornoOffen] = useState(false);
   const [grund, setGrund] = useState("");
+  const grundHinweis = useId();
   const [geteilt, setGeteilt] = useState(false);
   const gespeicherterFilter = partnerFilterAusZeile({
     lk_von: b.suche_lk_von, lk_bis: b.suche_lk_bis, fuer: b.suche_fuer,
@@ -713,6 +714,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
     props.darfPlaetze && b.sorte === "buchung" && !istSerientermin && ende > props.jetzt.getTime();
   const grundNoetig = props.darfPlaetze && !b.ist_eigene && b.sorte === "buchung";
   const grundPflicht = grundNoetig || (istSerientermin && darfVerwalten);
+  const grundFehlt = grundPflicht && grund.trim() === "";
   // Eine Sperrung aendert, wer sperren darf (sperrung_aendern). Serientermine
   // gehoeren zur Serie und werden dort geaendert.
   const kannSperreAendern = props.darfPlaetze && nurStorno && !istSerientermin;
@@ -853,6 +855,14 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
   ];
   const gesamt = kreise.length + b.frei;
   const mitWem = b.spieler.join(", ");
+  // Wer beim Storno die Nachricht mit dem Grund bekommt, wie private.belegung_stornieren:
+  // wer gebucht hat und Mitspieler aus dem Verein, keine Gäste und nicht man selbst.
+  // spieler_ids[i] gehört zu spieler[i], Gäste stehen ohne Kennung am Ende.
+  const benachrichtigt = [
+    ...(b.ist_eigene ? [] : [b.bucher_name ?? "Wer gebucht hat"]),
+    ...b.spieler.filter((_, i) => b.spieler_ids?.[i] && b.spieler_ids[i] !== props.meineId),
+  ];
+  const stornoSatz = !nurStorno && !istSerientermin && darfVerwalten && (b.spieler.length > 0 || benachrichtigt.length > 0);
 
   const serie = istSerientermin ? props.serien?.find((s) => s.id === b.serie_id) : undefined;
   const gefahrText = istSerientermin
@@ -1008,25 +1018,30 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
         {/* Zweiter Schritt im Blatt, kein eigenes Fenster (Board 13 und 14). */}
         {stornoOffen && (
           <div className="blatt-gruppe">
-            {!nurStorno && !istSerientermin && b.spieler.length > 0 && darfVerwalten && (
-              <p className="blatt-satz">
-                Mit {mitWem}. {b.spieler.length === 1 ? `${b.spieler[0]} bekommt` : "Alle bekommen"} eine Nachricht mit deinem Grund.
+            {stornoSatz && (
+              <p id={`${grundHinweis}-satz`} className="blatt-satz">
+                {b.spieler.length > 0 && `Mit ${mitWem}. `}
+                {benachrichtigt.length > 0 &&
+                  `${new Intl.ListFormat("de").format(benachrichtigt)} ${benachrichtigt.length === 1 ? "bekommt" : "bekommen"} eine Nachricht${grundPflicht ? " mit deinem Grund." : ". Wenn du einen Grund angibst, steht er darin."}`}
               </p>
             )}
             {!darfVerwalten && darf.leave && (
               <p className="blatt-satz">Wenn du dich austrägst, ist die ganze Buchung storniert. Alle bekommen Bescheid.</p>
             )}
             {darfVerwalten && !(nurStorno && !istSerientermin) && (
-              <BlattFeld name={`Grund${grundPflicht ? "" : " (freiwillig)"}`} fehler={grundPflicht && grund.trim() === ""}>
+              <BlattFeld name={`Grund${grundPflicht ? "" : " (freiwillig)"}`} fehler={grundFehlt}>
                 <input
                   type="text"
+                  required={grundPflicht}
+                  aria-invalid={grundFehlt || undefined}
+                  aria-describedby={[stornoSatz && `${grundHinweis}-satz`, grundFehlt && grundHinweis].filter(Boolean).join(" ") || undefined}
                   value={grund}
-                  placeholder={istSerientermin ? "z. B. Ferien" : "Steht in der Nachricht an die Betroffenen"}
+                  placeholder=" "
                   onChange={(e) => setGrund(e.target.value)}
                 />
               </BlattFeld>
             )}
-            {grundPflicht && grund.trim() === "" && !props.laeuft && <SperrGrund grund="Erst einen Grund eingeben." />}
+            {grundFehlt && !props.laeuft && <SperrGrund id={grundHinweis} grund="Erst einen Grund eingeben." />}
           </div>
         )}
 
@@ -1041,7 +1056,7 @@ function VerwaltenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "ve
               <button data-laden
                 type="button"
                 className={`knopf gefahr${istSerientermin ? " rand" : ""}`}
-                disabled={props.laeuft || (grundPflicht && grund.trim() === "")}
+                disabled={props.laeuft || grundFehlt}
                 onClick={() =>
                   !darfVerwalten
                     ? props.onAustragen(b.belegung_id)
@@ -1191,7 +1206,7 @@ function SperreBearbeiten(props: Props & { sperre: Belegung; onZu: () => void })
         </div>
         <KategorieWahl arten={arten} wert={art} onWert={neu(setArt)} />
         <BlattFeld name="Grund (freiwillig)">
-          <input type="text" value={grund} placeholder="z. B. nach Regen" onChange={(e) => setGrund(e.target.value)} />
+          <input type="text" value={grund} placeholder=" " onChange={(e) => setGrund(e.target.value)} />
         </BlattFeld>
 
         {kollisionen !== null && <Verdraengt anzahl={kollisionen} />}
@@ -1411,7 +1426,7 @@ function UmsetzBereich(props: Props & { belegung: Belegung; onZu: () => void }) 
           <input
             type="text"
             value={grund}
-            placeholder="z. B. Platz 3 steht unter Wasser"
+            placeholder=" "
             onChange={(e) => setGrund(e.target.value)}
           />
         </BlattFeld>

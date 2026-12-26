@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Switch
@@ -117,6 +118,7 @@ import de.tcmuckensturm.app.bildschirme.Leise
 import de.tcmuckensturm.app.bildschirme.MarkeKlein
 import de.tcmuckensturm.app.bildschirme.NebeneinanderOderUntereinander
 import de.tcmuckensturm.app.bildschirme.Zweitknopf
+import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.daten.Initialen
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Mitglied
@@ -291,7 +293,8 @@ private fun Mitspieler(
     gastgebuehrCents: Int,
     /** Zaehlt hoch, wenn der gesperrte Buchen-Knopf zur Suche schickt. */
     fokusAnfrage: Int = 0,
-    aendern: (mitglieder: List<String>, gaeste: List<String>) -> Unit,
+    /** Rechnet vom aktuellen Stand aus, nicht vom gezeichneten: Zwei Tipps koennen in dasselbe Bild fallen. */
+    aendern: ((Besetzung) -> Besetzung) -> Unit,
 ) {
     val f = TcmTheme.farben
     val kreise = bucher == null
@@ -301,6 +304,18 @@ private fun Mitspieler(
     val fokus = remember { FocusRequester() }
     val voll = mitglieder.size + gaeste.size >= maxWeitere
     val frei = maxOf(maxWeitere - mitglieder.size - gaeste.size, 0)
+    // Vorab gesucht: Mit einem continue in der Schleife hielte key() die Zeilen darunter nicht fest.
+    val personen = mitglieder.mapNotNull { id -> verzeichnis.firstOrNull { it.id == id } }
+    // Gaeste heissen oft gleich. Mit einer Nummer behaelt jeder seine Zeile, auch wenn davor einer geht.
+    var nummern by remember { mutableStateOf(gaeste.indices.toList()) }
+    var naechste by remember { mutableIntStateOf(gaeste.size) }
+    fun mitgliedWeg(id: String) = aendern { it.copy(mitglieder = it.mitglieder - id) }
+    fun gastWeg(nummer: Int) = aendern { b ->
+        val weg = nummern.indexOf(nummer)
+        nummern -= nummer
+        b.copy(gaeste = b.gaeste.filterIndexed { i, _ -> i != weg })
+    }
+    fun dazu(neu: (Besetzung) -> Besetzung) = aendern { if (it.mitglieder.size + it.gaeste.size < maxWeitere) neu(it) else it }
 
     Column {
         if (kreise) {
@@ -319,19 +334,17 @@ private fun Mitspieler(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 SpielerKreis(KreisArt.DU, name = "bucht")
-                for (id in mitglieder) {
-                    val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
-                    key(id) {
+                for (mg in personen) {
+                    key(mg.id) {
                         SpielerKreis(
                             KreisArt.ANDERE, Initialen.von(mg.vorname, mg.nachname), mg.vorname ?: mg.name,
                             label = "${mg.name} entfernen",
-                        ) { aendern(mitglieder - id, gaeste) }
+                        ) { mitgliedWeg(mg.id) }
                     }
                 }
                 gaeste.forEachIndexed { i, _ ->
-                    SpielerKreis(KreisArt.ANDERE, "G", "Gast", label = "Gast ${i + 1} entfernen") {
-                        aendern(mitglieder, gaeste.filterIndexed { j, _ -> j != i })
-                    }
+                    val nummer = nummern[i]
+                    key(nummer) { SpielerKreis(KreisArt.ANDERE, "G", "Gast", label = "Gast ${i + 1} entfernen") { gastWeg(nummer) } }
                 }
                 repeat(frei) {
                     SpielerKreis(KreisArt.FREI, name = "frei", label = "Freier Platz, Mitspieler suchen") {
@@ -346,18 +359,19 @@ private fun Mitspieler(
         if (bucher != null) {
             Column {
                 Spielerzeile(bucher.kuerzel, bucher.name, du = bucher.gelb)
-                for (id in mitglieder) {
-                    val mg = verzeichnis.firstOrNull { it.id == id } ?: continue
-                    Spielerzeile(
-                        Initialen.von(mg.vorname, mg.nachname), mg.name, neu = id !in vorher,
-                        weg = { aendern(mitglieder - id, gaeste) }, wegLabel = "${mg.name} entfernen",
-                    )
+                for (mg in personen) {
+                    key(mg.id) {
+                        Spielerzeile(
+                            Initialen.von(mg.vorname, mg.nachname), mg.name, neu = mg.id !in vorher,
+                            weg = { mitgliedWeg(mg.id) }, wegLabel = "${mg.name} entfernen",
+                        )
+                    }
                 }
                 gaeste.forEachIndexed { i, g ->
-                    Spielerzeile(
-                        "G", g, gast = true, neu = i >= gaesteVorher,
-                        weg = { aendern(mitglieder, gaeste.filterIndexed { j, _ -> j != i }) }, wegLabel = "Gast ${i + 1} entfernen",
-                    )
+                    val nummer = nummern[i]
+                    key(nummer) {
+                        Spielerzeile("G", g, gast = true, neu = nummer >= gaesteVorher, weg = { gastWeg(nummer) }, wegLabel = "Gast ${i + 1} entfernen")
+                    }
                 }
             }
         }
@@ -389,7 +403,7 @@ private fun Mitspieler(
                                     .clip(RoundedCornerShape(Radius.feld))
                                     .background(f.surf2)
                                     .clickable(role = Role.Button) {
-                                        aendern(mitglieder + t.id, gaeste)
+                                        dazu { it.copy(mitglieder = (it.mitglieder + t.id).distinct()) }
                                         suche = ""
                                     }
                                     .padding(horizontal = 20.dp),
@@ -411,7 +425,12 @@ private fun Mitspieler(
                     .padding(top = 4.dp)
                     .heightIn(min = 44.dp)
                     .clip(Kapsel)
-                    .clickable(role = Role.Button) { aendern(mitglieder, gaeste + GAST) }
+                    .clickable(role = Role.Button) {
+                        dazu {
+                            nummern = nummern.take(it.gaeste.size) + naechste++
+                            it.copy(gaeste = it.gaeste + GAST)
+                        }
+                    }
                     .semantics {
                         contentDescription = if (gastgebuehrCents > 0) {
                             "Gast hinzufügen, ${Geld.formatCents(gastgebuehrCents)}"
@@ -474,8 +493,7 @@ private fun Spielerzeile(
                 Box(
                     Modifier
                         .size(44.dp)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button, onClick = weg)
+                        .knopf(CircleShape, Color.Transparent, klein = true, haptik = false, aktion = weg)
                         .semantics { contentDescription = wegLabel ?: "Entfernen" },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -574,9 +592,10 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
             umfang = info?.let(Platzplan::otherPlayersLabel) ?: "",
             gastgebuehrCents = m.gastgebuehr,
             fokusAnfrage = fokusAnfrage,
-            aendern = { neueMitglieder, neueGaeste ->
-                mitglieder = neueMitglieder
-                gaeste = neueGaeste
+            aendern = { tun ->
+                val neu = tun(Besetzung(mitglieder, gaeste))
+                mitglieder = neu.mitglieder
+                gaeste = neu.gaeste
             },
         )
 
@@ -966,9 +985,10 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                 maxWeitere = maxWeitere,
                 umfang = art?.let { Platzplan.otherPlayersLabel(it.info) } ?: "",
                 gastgebuehrCents = m.gastgebuehr,
-                aendern = { neueMitglieder, neueGaeste ->
-                    mitglieder = neueMitglieder
-                    gaeste = neueGaeste
+                aendern = { tun ->
+                    val neu = tun(Besetzung(mitglieder, gaeste))
+                    mitglieder = neu.mitglieder
+                    gaeste = neu.gaeste
                 },
             )
         }
@@ -1090,9 +1110,7 @@ private fun Gefahrverweis(text: String, gesperrt: Boolean, aktion: () -> Unit) {
             .fillMaxWidth()
             .heightIn(min = 50.dp)
             .alpha(if (gesperrt) 0.5f else 1f)
-            .clip(Kapsel)
-            .background(f.red.copy(alpha = 0.1f))
-            .clickable(enabled = !gesperrt, role = Role.Button, onClick = aktion),
+            .knopf(Kapsel, f.red.copy(alpha = 0.1f), gesperrt = gesperrt, aktion = aktion),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = Entwurf.headline, color = f.redInk)

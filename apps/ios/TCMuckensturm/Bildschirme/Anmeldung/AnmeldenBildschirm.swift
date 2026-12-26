@@ -14,6 +14,7 @@ struct AnmeldenBildschirm: View {
     @State private var email = ""
     @State private var passwort = ""
     @State private var fehler: String?
+    @State private var versuche = 0
     @State private var vergessenOffen = false
     @FocusState private var feld: Feld?
 
@@ -47,12 +48,16 @@ struct AnmeldenBildschirm: View {
                     .focused($feld, equals: .passwort)
                     // Die Meldung verraet bewusst nicht, ob die Adresse existiert.
                     if let fehler {
-                        AnmeldeHinweis(text: fehler)
+                        AnmeldeHinweis(text: fehler, versuch: versuche)
                     }
                 }
                 KnopfZeile {
                     // Wie im Entwurf: der Verweis steht zwischen Feldern und Knopf.
-                    LeiserVerweis(text: "Passwort vergessen?") { vergessenOffen = true }
+                    LeiserVerweis(text: "Passwort vergessen?") {
+                        // Sonst wuerde der alte Fehler nach dem Zurueck noch einmal angesagt.
+                        fehler = nil
+                        vergessenOffen = true
+                    }
                     BreiterKnopf(text: "Anmelden", laeuft: sitzung.anmeldungLaeuft, aktion: absenden)
                     // Der Mitgliedsantrag liegt im Web; ohne Adresse (lokal) bleibt die Zeile weg.
                     if let antrag = sitzung.umgebung.webLink("/antrag") {
@@ -61,6 +66,7 @@ struct AnmeldenBildschirm: View {
                     }
                 }
             }
+            .platzUnterFeld()
             .toolbar(.hidden, for: .navigationBar)
             // Wer korrigiert, braucht die alte Meldung nicht mehr; ohne sie bleibt der Knopf auch auf dem iPhone SE ueber der Tastatur.
             .onChange(of: email + passwort) { fehler = nil }
@@ -80,6 +86,9 @@ struct AnmeldenBildschirm: View {
 
     private func absenden() {
         fehler = nil
-        Task { fehler = await sitzung.anmelden(email: email, passwort: passwort) }
+        Task {
+            fehler = await sitzung.anmelden(email: email, passwort: passwort)
+            versuche += 1
+        }
     }
 }

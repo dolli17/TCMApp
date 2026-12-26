@@ -6,6 +6,7 @@ import {
   buchungsartSpeichern, platzSpeichern, platzUmschalten, plaetzeSortieren, sperren,
 } from "@/app/admin/plaetze/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
+import { HinweisFeld } from "@/components/HinweisFeld";
 import { Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
@@ -227,7 +228,7 @@ function Sperrformular({
           <input
             type="text"
             value={grund}
-            placeholder="z. B. nach Regen"
+            placeholder=" "
             onChange={(e) => setGrund(e.target.value)}
           />
         </label>
@@ -403,6 +404,7 @@ function Platzliste({
             <label>
               <span>Name</span>
               <input
+                placeholder=" "
                 type="text"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -411,20 +413,22 @@ function Platzliste({
             <label>
               <span>Kurzname</span>
               <input
+                placeholder=" "
                 type="text"
                 value={form.kurzname}
                 onChange={(e) => setForm({ ...form, kurzname: e.target.value })}
               />
             </label>
-            <label>
-              <span>Zusatz</span>
-              <input
-                type="text"
-                value={form.zusatz}
-                placeholder="z. B. Sandplatz"
-                onChange={(e) => setForm({ ...form, zusatz: e.target.value })}
-              />
-            </label>
+            <HinweisFeld name="Zusatz" hinweis="z. B. Sandplatz">
+              {(angaben) => (
+                <input
+                  {...angaben}
+                  type="text"
+                  value={form.zusatz}
+                  onChange={(e) => setForm({ ...form, zusatz: e.target.value })}
+                />
+              )}
+            </HinweisFeld>
           </div>
           <button data-laden
             type="button"
@@ -585,6 +589,7 @@ function Artenliste({
             <label>
               <span>Code</span>
               <input
+                placeholder=" "
                 type="text"
                 value={form.schluessel}
                 disabled={vorhanden}
@@ -594,6 +599,7 @@ function Artenliste({
             <label>
               <span>Name</span>
               <input
+                placeholder=" "
                 type="text"
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -616,6 +622,7 @@ function Artenliste({
                 <label>
                   <span>Dauer in Minuten</span>
                   <input
+                    placeholder=" "
                     type="number"
                     min={15}
                     max={1440}
@@ -626,6 +633,7 @@ function Artenliste({
                 <label className="halb">
                   <span>Spieler mindestens</span>
                   <input
+                    placeholder=" "
                     type="number"
                     min={0}
                     value={form.minSpieler}
@@ -635,6 +643,7 @@ function Artenliste({
                 <label className="halb">
                   <span>Spieler höchstens</span>
                   <input
+                    placeholder=" "
                     type="number"
                     min={0}
                     value={form.maxSpieler}

@@ -84,30 +84,13 @@ struct RueckmeldungBlatt: View {
                             .padding(.bottom, 16)
                     }
 
-                    AbschnittKopf(titel: "Titel").padding(.bottom, 10)
-                    TextField("", text: $titel, prompt: Text(IdeenLogik.titelPlatzhalter(art)).foregroundStyle(Farbe.muted))
+                    RahmenFeld(label: "Titel", text: $titel, stil: .grau, hinweis: IdeenLogik.titelHinweis(art))
                         .focused($feld)
-                        .font(.body)
-                        .foregroundStyle(Farbe.ink)
-                        .accessibilityLabel("Titel")
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 48)
-                        .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-                    AbschnittKopf(titel: "Beschreibung (freiwillig)").padding(.top, 22).padding(.bottom, 10)
-                    TextField(
-                        "", text: $beschreibung,
-                        prompt: Text(IdeenLogik.beschreibungPlatzhalter(art)).foregroundStyle(Farbe.muted),
-                        axis: .vertical
+                        .padding(.bottom, 14)
+                    RahmenFeld(
+                        label: "Beschreibung (freiwillig)", text: $beschreibung, stil: .grau, zeilen: 4...10,
+                        hinweis: IdeenLogik.beschreibungHinweis(art)
                     )
-                    .lineLimit(4...10)
-                    .font(.body)
-                    .foregroundStyle(Farbe.ink)
-                    .accessibilityLabel("Beschreibung")
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
-                    .frame(minHeight: 48)
-                    .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
                     Text(IdeenLogik.hinweis)
                         .font(.subheadline)
@@ -120,6 +103,7 @@ struct RueckmeldungBlatt: View {
                 .padding(.bottom, 20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .platzUnterFeld()
             VStack {
                 GrossKnopf(
                     titel: IdeenLogik.sendenKnopf(art),

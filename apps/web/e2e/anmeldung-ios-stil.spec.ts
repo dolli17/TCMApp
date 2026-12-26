@@ -8,7 +8,7 @@ import { anmelden, NUTZER } from "./hilfen";
  *
  * Neues Design: alle Seiten in derselben weißen Karte wie die Anmeldung,
  * oben das Logo oder ein Zustandsbild, Titel fett und mittig, kein Kicker. Jedes Feld ein Kasten
- * mit Beschriftung oben, Passwort mit Auge. Breiter Haupt-Knopf, leise
+ * mit Beschriftung im Kasten (leer groß, sonst klein oben), Passwort mit Auge. Breiter Haupt-Knopf, leise
  * Verweise als Text, Datenschutz · Impressum unten. Der Antrag ist eine
  * breitere Karte mit Abschnitten.
  */
@@ -78,9 +78,10 @@ for (const [geraet, viewport] of [
       const gruppe = page.locator(".anmelde-gruppe");
       const email = gruppe.getByLabel("E-Mail");
       const passwort = gruppe.getByLabel("Passwort", { exact: true });
-      // Die Beschriftung steht sichtbar oben im Kasten, nicht als Platzhalter.
+      // Die Beschriftung steht sichtbar im Kasten, nicht als Platzhalter. Das Leerzeichen
+      // ist nur das Kennzeichen für den großen Namen (felder-bewegung.spec.ts).
       await expect(gruppe.getByText("E-Mail", { exact: true })).toBeVisible();
-      await expect(email).not.toHaveAttribute("placeholder");
+      await expect(email).toHaveAttribute("placeholder", " ");
       // Das Feld selbst ohne Rand, der Kasten (Zeile) trägt Fläche und Rand.
       await expect(email).toHaveCSS("border-top-width", "0px");
       const kasten = gruppe.locator(".anmelde-zeile").first();
@@ -183,7 +184,7 @@ for (const [geraet, viewport] of [
       await page.goto("/antrag");
       await expect(page.locator(".auth.auth-karte")).toBeVisible();
       await expect(page.getByRole("link", { name: "Im Konto beantragen" })).toHaveAttribute("href", "/login?weiter=/antrag");
-      // Jedes Feld ein Kasten mit Rand, die Beschriftung klein und leise oben im Kasten.
+      // Jedes Feld ein Kasten mit Rand, die Beschriftung leise im Kasten (12 px, im leeren Feld vergrößert).
       const kasten = page.locator(".antrag-formular .formraster label", { has: page.getByLabel("Vorname") });
       await expect(kasten).toHaveCSS("background-color", await token(page, "--surf"));
       await expect(kasten).toHaveCSS("border-top-width", "1px");

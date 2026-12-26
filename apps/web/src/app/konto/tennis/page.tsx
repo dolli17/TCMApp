@@ -26,7 +26,7 @@ export default async function TennisSeite() {
 
   const felder: Feld[] = tennis
     ? [
-        { name: "lk", halb: true, label: LK_FELD_LABEL, art: "text", wert: tennis.lk, hinweis: LK_FELD_HINWEIS },
+        { name: "lk", halb: true, label: LK_FELD_LABEL, art: "text", wert: tennis.lk, hinweis: `z. B. 18,5. ${LK_FELD_HINWEIS}` },
         { name: "nuliga_id", halb: true, label: "nuLiga-ID", art: "text", wert: tennis.nuliga_id },
       ]
     : [];

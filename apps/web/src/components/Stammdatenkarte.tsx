@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
@@ -74,6 +74,7 @@ function alsText(wert: string | boolean | null): string {
 export function Stammdatenkarte(props: Props) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
+  const id = useId();
 
   // Über onSubmit statt <form action>: React setzt ein Formular mit action
   // nach jedem Aufruf zurück, auch wenn die Datenbank abgelehnt hat. Dann
@@ -100,6 +101,10 @@ export function Stammdatenkarte(props: Props) {
         <div className="formraster">
           {props.felder.map((f) => {
             const wert = alsText(f.wert);
+            // Der Hinweis steht im label, gehört aber nicht zum Namen (wie HinweisFeld).
+            const verweise = f.hinweis
+              ? { "aria-labelledby": `${id}-${f.name}`, "aria-describedby": `${id}-${f.name}-hinweis` }
+              : {};
             return (
               f.art === "schalter" ? (
                 /* Ja/Nein ist ein Schalter: Text links, Schalter rechts (docs/design/stitch) */
@@ -122,10 +127,10 @@ export function Stammdatenkarte(props: Props) {
                 </label>
               ) : (
               <label key={f.name} className={f.breit ? "breit" : f.halb ? "halb" : undefined}>
-                <span>{f.label}</span>
+                <span id={`${id}-${f.name}`}>{f.label}</span>
 
                 {f.art === "auswahl" ? (
-                  <select name={`wert:${f.name}`} defaultValue={wert}>
+                  <select {...verweise} name={`wert:${f.name}`} defaultValue={wert}>
                     {(f.optionen ?? []).map((o) => (
                       <option key={o.wert} value={o.wert}>
                         {o.label}
@@ -133,9 +138,11 @@ export function Stammdatenkarte(props: Props) {
                     ))}
                   </select>
                 ) : f.art === "datum" ? (
-                  <KapselFeld type="date" name={`wert:${f.name}`} defaultValue={wert} />
+                  <KapselFeld {...verweise} type="date" name={`wert:${f.name}`} defaultValue={wert} />
                 ) : (
                   <input
+                    {...verweise}
+                    placeholder=" "
                     type={eingabetyp(f.art)}
                     name={`wert:${f.name}`}
                     defaultValue={wert}
@@ -143,7 +150,7 @@ export function Stammdatenkarte(props: Props) {
                   />
                 )}
 
-                {f.hinweis && <span className="beschreibung">{f.hinweis}</span>}
+                {f.hinweis && <span id={`${id}-${f.name}-hinweis`} className="beschreibung">{f.hinweis}</span>}
                 <input type="hidden" name={`alt:${f.name}`} value={wert} />
               </label>
               )

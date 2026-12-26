@@ -6,6 +6,7 @@ import {
   thekeAktivSetzen, thekeAnlegen, thekePasswortSetzen, thekeSpeichern,
 } from "@/app/admin/einstellungs-aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
+import { HinweisFeld } from "@/components/HinweisFeld";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Leerzustand } from "@/components/Leerzustand";
@@ -44,21 +45,21 @@ export function ThekeAnlegen() {
       <div className="formraster">
         <label>
           <span>Name</span>
-          <input type="text" value={form.name} placeholder="Theke Clubheim" onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <input type="text" value={form.name} placeholder=" " onChange={(e) => setForm({ ...form, name: e.target.value })} />
         </label>
         <label>
           <span>Ort</span>
-          <input type="text" value={form.ort} placeholder="Clubheim, Tresen" onChange={(e) => setForm({ ...form, ort: e.target.value })} />
+          <input type="text" value={form.ort} placeholder=" " onChange={(e) => setForm({ ...form, ort: e.target.value })} />
         </label>
         <label className="breit">
           <span>E-Mail-Adresse zum Anmelden</span>
-          <input type="email" autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+          <input placeholder=" " type="email" autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
         </label>
-        <label className="breit">
-          <span>Passwort</span>
-          <input type="password" autoComplete="new-password" value={form.passwort} onChange={(e) => setForm({ ...form, passwort: e.target.value })} />
-          <span className="beschreibung">Mindestens {THEKE_PASSWORT_MIN} Zeichen. Es wird nirgends angezeigt; bitte gut aufheben.</span>
-        </label>
+        <HinweisFeld className="breit" name="Passwort" hinweis={`Mindestens ${THEKE_PASSWORT_MIN} Zeichen. Es wird nirgends angezeigt; bitte gut aufheben.`}>
+          {(angaben) => (
+            <input {...angaben} type="password" autoComplete="new-password" value={form.passwort} onChange={(e) => setForm({ ...form, passwort: e.target.value })} />
+          )}
+        </HinweisFeld>
       </div>
       <button
         type="button"
@@ -131,11 +132,11 @@ export function ThekenGeraete({ geraete }: { geraete: ThekenZeile[] }) {
           <div className="formraster">
             <label>
               <span>Name</span>
-              <input type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              <input placeholder=" " type="text" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             </label>
             <label>
               <span>Ort</span>
-              <input type="text" value={form.ort} onChange={(e) => setForm({ ...form, ort: e.target.value })} />
+              <input placeholder=" " type="text" value={form.ort} onChange={(e) => setForm({ ...form, ort: e.target.value })} />
             </label>
           </div>
           <button
@@ -155,11 +156,11 @@ export function ThekenGeraete({ geraete }: { geraete: ThekenZeile[] }) {
 
           <h3 className="dpl">Neues Passwort</h3>
           <div className="formraster">
-            <label className="breit">
-              <span>Passwort</span>
-              <input type="password" autoComplete="new-password" value={form.passwort} onChange={(e) => setForm({ ...form, passwort: e.target.value })} />
-              <span className="beschreibung">Mindestens {THEKE_PASSWORT_MIN} Zeichen.</span>
-            </label>
+            <HinweisFeld className="breit" name="Passwort" hinweis={`Mindestens ${THEKE_PASSWORT_MIN} Zeichen.`}>
+              {(angaben) => (
+                <input {...angaben} type="password" autoComplete="new-password" value={form.passwort} onChange={(e) => setForm({ ...form, passwort: e.target.value })} />
+              )}
+            </HinweisFeld>
           </div>
           <button
             type="button"

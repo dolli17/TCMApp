@@ -643,21 +643,13 @@ struct AnmeldeKarte: View {
                             .padding(.top, 4)
                     }
 
-                    AbschnittKopf(titel: "Bemerkung (freiwillig)").padding(.top, 22).padding(.bottom, 10)
-                    TextField(
-                        "", text: $bemerkung,
-                        prompt: Text(arbeitsdienst ? "z. B. komme erst um 10 Uhr" : "z. B. vegetarisch").foregroundStyle(Farbe.muted),
-                        axis: .vertical
+                    RahmenFeld(
+                        label: "Bemerkung (freiwillig)", text: $bemerkung, stil: .grau, zeilen: 1...4,
+                        hinweis: arbeitsdienst ? "z. B. komme erst um 10 Uhr" : "z. B. vegetarisch"
                     )
-                    .lineLimit(1...4)
                     .focused($feld)
-                    .font(.system(size: 17))
-                    .foregroundStyle(Farbe.ink)
-                    .accessibilityLabel("Bemerkung")
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 48)
-                    .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .id("bemerkung")
+                    .padding(.top, 22)
                     .onChange(of: bemerkung) { _, neu in
                         if neu.count > 500 { bemerkung = String(neu.prefix(500)) }
                     }

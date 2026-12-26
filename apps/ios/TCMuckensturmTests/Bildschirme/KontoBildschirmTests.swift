@@ -82,10 +82,15 @@ final class KontoBildschirmTests: BildschirmTestfall {
 
     // MARK: - Blaetter
 
-    private func blatt(_ art: KontoBlatt, _ a: Attrappe, erwartet: [String], schemata: [Schema] = Schema.allCases) async {
+    /// `werte`: was in den Feldern steht. Ein Hinweis darunter ("z. B. 18,5") zaehlt dafuer nicht.
+    private func blatt(_ art: KontoBlatt, _ a: Attrappe, erwartet: [String], werte: [String] = [], schemata: [Schema] = Schema.allCases, danach: ((Buehne) async -> Void)? = nil) async {
         let client = a.client()
         let inhalt = await KontoBildschirm.lade(Kontodaten(client: client), Startdaten(client: client))
-        await pruefe("konto-blatt-\(art.rawValue)", schemata: schemata, erwartet: erwartet) {
+        await pruefe("konto-blatt-\(art.rawValue)", schemata: schemata, erwartet: erwartet, danach: { b in
+            let vorhanden = b.knoten().map(\.wert)
+            for wert in werte { XCTAssertTrue(vorhanden.contains(wert), "„\(wert)“ steht in keinem Feld: \(vorhanden)") }
+            await danach?(b)
+        }) {
             KontoBlattInhalt(art: art, inhalt: inhalt, zu: {}, gespeichert: { _ in }, geaendert: {}, erneut: {})
                 .environment(a.sitzung())
         }
@@ -96,7 +101,68 @@ final class KontoBildschirmTests: BildschirmTestfall {
     }
 
     func testBlattNotfallkontakt() async {
-        await blatt(.notfall, Attrappe(), erwartet: ["Notfallkontakt", "Erika Mustermann", "Mutter", "Speichern"])
+        await blatt(.notfall, Attrappe(), erwartet: ["Notfallkontakt", "Erika Mustermann", "Mutter", "Speichern"], werte: ["Mutter"])
+    }
+
+    /// Die Meldung bleibt zwischen den Versuchen stehen; angesagt wird trotzdem jeder, auch wenn sich der Grund aendert.
+    func testPasswortAendernSagtJedenVersuchAn() async {
+        hoereMit()
+        await blatt(.passwort, Attrappe(), erwartet: ["Passwort ändern", "Speichern"], schemata: [.hell]) { b in
+            for feld in ["Neues Passwort", "Passwort wiederholen"] {
+                let da = await b.tippeText("1234567", feld: feld)
+                XCTAssertTrue(da, feld)
+            }
+            await b.warte { !(b.knoten().last { $0.label == "Speichern" }?.merkmale.contains(.notEnabled) ?? true) }
+            for versuch in 1...2 {
+                XCTAssertTrue(b.tippe("Speichern"))
+                await b.warte { self.angesagt.count == versuch }
+            }
+            // iOS leert ein Passwortfeld beim erneuten Antippen.
+            await b.tippeText("12345678", feld: "Neues Passwort")
+            await b.atme()
+            XCTAssertTrue(b.tippe("Speichern"))
+            await b.warte { self.angesagt.count == 3 }
+            XCTAssertEqual(self.angesagt, [PasswortTexte.zuKurz, PasswortTexte.zuKurz, PasswortTexte.ungleich])
+        }
+    }
+
+    /// Der Fehler steht am Feld, bis es sich aendert: Antippen allein nimmt ihn nicht weg, und er taucht danach nicht oben wieder auf.
+    func testFeldfehlerBleibtBisZurKorrektur() async {
+        let a = Attrappe()
+        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") {
+            for feld in ["notfall_name", "notfall_telefon", "notfall_beziehung"] { $0[feld] = NSNull() }
+        })
+        hoereMit()
+        await blatt(.notfall, a, erwartet: ["Notfallkontakt", "Speichern"], schemata: [.hell]) { b in
+            @MainActor func fehler() -> Int { b.knoten().filter { $0.label == Profil.notfallPaarText }.count }
+            let name = await b.tippeText("Eva", feld: "Name")
+            XCTAssertTrue(name, "Feld Name")
+            await b.warte { !(b.knoten().last { $0.label == "Speichern" }?.merkmale.contains(.notEnabled) ?? true) }
+            XCTAssertTrue(b.tippe("Speichern"))
+            await b.warte { fehler() > 0 }
+            XCTAssertEqual(fehler(), 1, "\(b.texte())")
+            XCTAssertTrue(b.tippe("Speichern"))
+            await b.warte { self.angesagt.count > 1 }
+            XCTAssertEqual(self.angesagt, [Profil.notfallPaarText, Profil.notfallPaarText], "Je Versuch einmal angesagt")
+            let telefon = await b.tippeText("", feld: "Telefon")
+            XCTAssertTrue(telefon, "Feld Telefon")
+            await b.atme()
+            XCTAssertEqual(fehler(), 1, "Nach dem Antippen")
+            b.aktivesFeld?.insertText(" ")
+            await b.atme()
+            XCTAssertEqual(fehler(), 1, "Ein Leerzeichen ist keine Nummer")
+            b.aktivesFeld?.insertText("1")
+            let weg = await b.warte { fehler() == 0 }
+            XCTAssertTrue(weg, "Nach der Korrektur: \(b.texte())")
+
+            // Seite zu, bevor die Pruefung fertig ist.
+            b.aktivesFeld?.deleteBackward()
+            await b.atme()
+            XCTAssertTrue(b.tippe("Speichern"))
+            b.zeige(Text("Konto"))
+            await b.atme(1)
+            XCTAssertEqual(self.angesagt.count, 2, "Nach dem Verlassen")
+        }
     }
 
     func testBlattTennis() async {
@@ -110,7 +176,7 @@ final class KontoBildschirmTests: BildschirmTestfall {
             $0["lk"] = "LK14,5"
             $0["nuliga_id"] = "12345678"
         })
-        await blatt(.tennis, a, erwartet: ["Tennis", "14,5", "12345678"], schemata: [.hell])
+        await blatt(.tennis, a, erwartet: ["Tennis", "14,5", "12345678"], werte: ["LK14,5", "12345678"], schemata: [.hell])
     }
 
     func testBlattEinwilligungen() async {

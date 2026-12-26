@@ -4,7 +4,7 @@
  * Die Bildschirme stehen auf Weiss, ohne native Navigationsleiste: der Kopf
  * (gross der Titel, rechts runde Knoepfe) gehoert zum Inhalt. Nur die
  * Tab-Leiste unten bleibt die native von iOS. Gruppen sind weisse Karten mit
- * duennem Rand, Eingaben Felder mit dem Etikett oben, die Hauptaktion ein
+ * duennem Rand, Eingaben Felder mit dem Namen darin, die Hauptaktion ein
  * grosser runder Knopf unten.
  */
 
@@ -340,12 +340,150 @@ extension View {
     }
 }
 
-/// Feld mit dem Etikett oben: weiss mit Rand (Formulare) oder grau ohne Rand (Anmeldung). Gesperrt grau mit Schloss.
+extension View {
+    /// Mit Tastatur rollt iOS nur die Textzeile ins Bild; der Abstand holt den ganzen Kasten samt Ring mit.
+    func platzUnterFeld() -> some View {
+        safeAreaPadding(.bottom, 12)
+    }
+}
+
+/// Sagt einen Feldfehler an: einmal je Versuch, auch wenn derselbe Fehler schon am Feld steht.
+@MainActor
+enum FehlerAnsage {
+    /// Austauschbar, damit Tests mithoeren koennen.
+    static var senden: (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) }
+}
+
+extension View {
+    /// Fuer Hinweiszeilen: angesagt beim Erscheinen und bei jedem weiteren Versuch, solange die Zeile steht. Nach dem Verlassen der Seite bleibt es still.
+    func sagtAn(_ text: String, versuch: Int) -> some View {
+        onAppear { FehlerAnsage.senden(text) }
+            .onChange(of: versuch) { FehlerAnsage.senden(text) }
+    }
+
+    /// Fuer Formulare mit Fehlern an den Feldern: jeder Versuch wird angesagt, solange das Formular steht.
+    func sagtFeldfehlerAn(_ text: String?, versuch: Int) -> some View {
+        onChange(of: versuch) { if let text { FehlerAnsage.senden(text) } }
+    }
+}
+
+extension String {
+    /// Kuerzt auf UTF-16-Einheiten, wie die Pruefungen zaehlen. Fuer `count` ist ein Emoji nur ein Zeichen.
+    func gekuerzt(auf max: Int) -> String {
+        var rest = max
+        return String(prefix { rest -= $0.utf16.count; return rest >= 0 })
+    }
+}
+
+/// Bewegung der Eingabefelder (docs/design/bewegung.md, Abschnitt 1). Unter "Bewegung reduzieren" wird nur ueberblendet.
+private enum FeldBewegung {
+    static func name(ruhig: Bool) -> Animation {
+        ruhig ? .linear(duration: 0.12) : .timingCurve(0.2, 0.8, 0.2, 1, duration: 0.2)
+    }
+
+    static func rand(ruhig: Bool) -> Animation {
+        ruhig ? .linear(duration: 0.12) : .easeOut(duration: 0.16)
+    }
+
+    static let platzhalter = Animation.easeOut(duration: 0.12)
+}
+
+/// Rand eines Eingabefelds: aktiv blau mit Ring, bei einem Fehler rot. Der Ring liegt aussen und braucht keinen Platz.
+private struct FeldRand: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var ruhig
+    let aktiv: Bool
+    let ruhe: Color
+    let fehler: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(fehler ? Farbe.red : aktiv ? Farbe.blue : ruhe, lineWidth: 1)
+                    .animation(FeldBewegung.rand(ruhig: ruhig), value: aktiv)
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                    .strokeBorder(Farbe.blueSoft, lineWidth: 3)
+                    .padding(-3)
+                    .opacity(aktiv ? 1 : 0)
+                    .animation(FeldBewegung.name(ruhig: ruhig), value: aktiv)
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
+extension View {
+    func feldRand(aktiv: Bool, ruhe: Color = .clear, fehler: Bool = false) -> some View {
+        modifier(FeldRand(aktiv: aktiv, ruhe: ruhe, fehler: fehler))
+    }
+}
+
+/// Der Name im Feld: 0 gross in der Mitte, 1 klein oben. Groesse und Lage haengen an derselben Zahl und laufen deshalb gemeinsam.
+private struct GleitName: View, Animatable {
+    let text: String
+    let ruhig: Bool
+    nonisolated var oben: CGFloat
+    @ScaledMetric(relativeTo: .body) private var gross: CGFloat = 17
+    @ScaledMetric(relativeTo: .caption) private var klein: CGFloat = 12
+
+    init(text: String, oben: Bool, ruhig: Bool) {
+        self.text = text
+        self.ruhig = ruhig
+        self.oben = oben ? 1 : 0
+    }
+
+    nonisolated var animatableData: CGFloat {
+        get { oben }
+        set { oben = newValue }
+    }
+
+    var body: some View {
+        if ruhig {
+            ZStack {
+                name(bei: 0).opacity(1 - oben)
+                name(bei: 1).opacity(oben)
+            }
+        } else {
+            name(bei: oben)
+        }
+    }
+
+    private func name(bei anteil: CGFloat) -> some View {
+        NameLage(oben: anteil) {
+            Text(text).font(.system(size: gross + (klein - gross) * anteil))
+        }
+    }
+}
+
+private struct NameLage: Layout {
+    let oben: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let platz = ProposedViewSize(width: bounds.width, height: nil)
+        for s in subviews {
+            let mitte = (bounds.height - s.sizeThatFits(platz).height) / 2
+            s.place(at: CGPoint(x: bounds.minX, y: bounds.minY + mitte * (1 - oben)), proposal: platz)
+        }
+    }
+}
+
+/**
+ * Das Eingabefeld der App: weiss mit Rand (Formulare) oder grau ohne Rand
+ * (Anmeldung, Blaetter). Leer steht der Name gross im Feld; beim Antippen
+ * gleitet er klein nach oben, leer verlassen wieder zurueck. Der Kasten ist
+ * dabei immer gleich hoch. Beispiele stehen als `hinweis` unter dem Feld,
+ * nicht als Platzhalter darin. Gesperrt grau mit Schloss.
+ */
 struct RahmenFeld: View {
     enum Stil { case rahmen, grau }
     let label: String
     @Binding var text: String
-    var platzhalter: String?
     var stil: Stil = .rahmen
     var geheim = false
     var gesperrt = false
@@ -353,6 +491,9 @@ struct RahmenFeld: View {
     var inhaltsTyp: UITextContentType?
     var tastatur: UIKeyboardType = .default
     var gross: TextInputAutocapitalization = .sentences
+    /// Mehrzeilig: so viele Zeilen hoch, waechst mit dem Text.
+    var zeilen: ClosedRange<Int>?
+    /// Was VoiceOver als Namen liest, wenn der sichtbare allein nicht reicht.
     var bedienName: String?
     /// Ein Satz direkt unter dem Feld, wie die Beschreibung am Feld im Web.
     var hinweis: String?
@@ -360,68 +501,170 @@ struct RahmenFeld: View {
     var ohneAutokorrektur = false
 
     @State private var zeigen = false
+    /// Waehrend das Auge das Feld austauscht, ist kurz keins aktiv: Name und Rand bleiben stehen.
+    @State private var tausch: Task<Void, Never>?
+    @FocusState private var imFeld: Bool
+    @Environment(\.accessibilityReduceMotion) private var ruhig
+    @Environment(\.isEnabled) private var bedienbar
+
+    private var aktiv: Bool { (imFeld || tausch != nil) && !gesperrt }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    if !label.isEmpty {
-                        Text(label).font(.caption).foregroundStyle(Farbe.ink2).accessibilityHidden(true)
-                    }
-                    eingabe
-                        .font(.body)
-                        .foregroundStyle(gesperrt ? Farbe.ink2 : Farbe.ink)
-                        .disabled(gesperrt)
-                        .textContentType(inhaltsTyp)
-                        .keyboardType(tastatur)
-                        .textInputAutocapitalization(gross)
-                        .autocorrectionDisabled(ohneAutokorrektur || inhaltsTyp != nil || geheim)
-                        .accessibilityLabel(bedienName ?? label)
-                }
+                inhalt
                 if gesperrt {
                     Image(systemName: "lock").font(.footnote).foregroundStyle(Farbe.muted).accessibilityHidden(true)
                 } else if geheim {
-                    Button { zeigen.toggle() } label: {
-                        Image(systemName: zeigen ? "eye.slash" : "eye").foregroundStyle(Farbe.ink2)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(zeigen ? "Passwort verbergen" : "Passwort anzeigen")
+                    PasswortSchalter(sichtbar: Binding(get: { zeigen }, set: { umschalten($0) }))
                 }
             }
-            .padding(.horizontal, stil == .grau ? 16 : 14)
-            .padding(.vertical, 8)
+            .padding(.leading, rand)
+            .padding(.trailing, geheim && !gesperrt ? 4 : rand)
             .frame(minHeight: stil == .grau ? 56 : 58)
-            .background(hintergrund, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay {
-                if stil == .rahmen && !gesperrt {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(fehler == nil ? Farbe.line2 : Farbe.red, lineWidth: 1)
-                }
+            .background {
+                // Ein Tipp irgendwo in den Kasten setzt den Cursor, auch auf den grossen Namen.
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(gesperrt || stil == .grau ? Farbe.chip : Farbe.surf)
+                    .onTapGesture { if bedienbar && !gesperrt { imFeld = true } }
+                    .accessibilityHidden(true)
             }
+            .feldRand(aktiv: aktiv, ruhe: stil == .grau || gesperrt ? .clear : Farbe.rahmen, fehler: fehler != nil && !gesperrt)
+            // Rueckt die Seite beim Antippen mit (Anmeldung), wandern Name und Rand mit dem Kasten statt nach eigener Kurve.
+            .geometryGroup()
             if let hinweis {
                 Text(hinweis)
                     .font(.footnote)
                     .foregroundStyle(Farbe.ink2)
                     .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(hinweis.replacingOccurrences(of: "z. B.", with: "zum Beispiel"))
                     .padding(.horizontal, 4)
             }
             if let fehler {
-                Text(fehler).font(.footnote).foregroundStyle(Farbe.redInk).padding(.horizontal, 4)
+                Text(fehler)
+                    .font(.footnote)
+                    .foregroundStyle(Farbe.redInk)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
             }
         }
     }
 
-    @ViewBuilder private var eingabe: some View {
-        let prompt = Text(platzhalter ?? "").foregroundStyle(Farbe.muted)
-        if geheim && !zeigen {
-            SecureField("", text: $text, prompt: prompt)
-        } else {
-            TextField("", text: $text, prompt: prompt)
+    private var rand: CGFloat { stil == .grau ? 16 : 14 }
+
+    /// Ein gesperrter Wert laesst sich nicht im Feld verschieben; er bricht um, statt abgeschnitten zu werden.
+    private var bricht: Bool { zeilen != nil || gesperrt }
+
+    /// Beide Namen halten unsichtbar ihren Platz frei; darum ist der Kasten leer, aktiv und gefuellt gleich hoch.
+    private var inhalt: some View {
+        ZStack(alignment: .topLeading) {
+            Text(label).font(.body).hidden()
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.caption).hidden()
+                if !bricht {
+                    // Bei grosser Schrift wird das Systemfeld erst beim Schreiben ein, zwei Punkte hoeher. Die Zeile gibt darum die Hoehe vor.
+                    Text(verbatim: " ").font(.body).padding(.vertical, 1)
+                        .frame(maxWidth: .infinity)
+                        .hidden()
+                        .overlay { eingabe }
+                } else {
+                    eingabe
+                }
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay {
+            // Nur der Wechsel des Fokus bewegt den Namen: vorbelegt oder automatisch ausgefuellt steht er sofort oben.
+            GleitName(text: label, oben: aktiv || gesperrt || !text.isEmpty, ruhig: ruhig)
+                .foregroundStyle(aktiv ? Farbe.blueInk : text.isEmpty && !gesperrt ? Farbe.muted : Farbe.ink2)
+                .animation(FeldBewegung.name(ruhig: ruhig), value: aktiv)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 8)
     }
 
-    private var hintergrund: Color {
-        gesperrt || stil == .grau ? Farbe.chip : Farbe.surf
+    /// SwiftUI schreibt schon beim Antippen denselben Text zurueck. Die Formulare nehmen beim Schreiben ihren Fehler weg; er soll aber bis zur Korrektur stehen.
+    private var geschrieben: Binding<String> {
+        Binding(get: { text }, set: { if $0 != text { text = $0 } })
+    }
+
+    private var eingabe: some View {
+        Group {
+            if geheim && !zeigen {
+                SecureField("", text: geschrieben)
+            } else if let zeilen {
+                TextField("", text: geschrieben, axis: .vertical).lineLimit(zeilen)
+            } else if bricht {
+                TextField("", text: geschrieben, axis: .vertical)
+            } else {
+                TextField("", text: geschrieben)
+            }
+        }
+        .font(.body)
+        .foregroundStyle(gesperrt ? Farbe.ink2 : Farbe.ink)
+        .disabled(gesperrt)
+        .textContentType(inhaltsTyp)
+        .keyboardType(tastatur)
+        .textInputAutocapitalization(gross)
+        .autocorrectionDisabled(ohneAutokorrektur || inhaltsTyp != nil || geheim)
+        .focused($imFeld)
+        .accessibilityLabel(bedienName ?? label)
+    }
+
+    /// Das Feld wird dabei ausgetauscht; ohne neuen Fokus ginge die Tastatur mitten im Tippen zu.
+    private func umschalten(_ neu: Bool) {
+        let warAktiv = aktiv
+        tausch?.cancel()
+        zeigen = neu
+        guard warAktiv else { return }
+        tausch = Task {
+            imFeld = true
+            try? await Task.sleep(for: .milliseconds(300))
+            if !Task.isCancelled { tausch = nil }
+        }
+    }
+}
+
+/// Kurze Felder nebeneinander (PLZ und Ort); bei den grossen Schriften untereinander, sonst braeche der Name mitten im Wort.
+struct FeldReihe<Inhalt: View>: View {
+    @Environment(\.dynamicTypeSize) private var schrift
+    @ViewBuilder var inhalt: Inhalt
+
+    var body: some View {
+        let layout = schrift.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+        layout { inhalt }
+    }
+}
+
+/// Die Eingabe eines Suchfelds: der Platzhalter bleibt und blendet beim Antippen aus, statt hochzugleiten.
+struct SuchEingabe: View {
+    @Binding var text: String
+    let platzhalter: String
+    let bedienName: String
+
+    @FocusState private var imFeld: Bool
+    @Environment(\.dynamicTypeSize) private var schrift
+
+    var body: some View {
+        // Der Platzhalter haelt seinen Platz auch unsichtbar, damit das Feld gleich hoch bleibt.
+        ZStack(alignment: .leading) {
+            Text(platzhalter)
+                .foregroundStyle(Farbe.muted)
+                .lineLimit(schrift.isAccessibilitySize ? nil : 1)
+                .opacity(text.isEmpty && !imFeld ? 1 : 0)
+                .animation(FeldBewegung.platzhalter, value: imFeld)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            TextField("", text: $text)
+                .autocorrectionDisabled()
+                .focused($imFeld)
+                .accessibilityLabel(bedienName)
+        }
+        // Auch ein Tipp neben die Textzeile, etwa auf den umbrochenen Platzhalter, setzt den Cursor.
+        .background { Color.clear.contentShape(Rectangle()).onTapGesture { imFeld = true }.accessibilityHidden(true) }
     }
 }
 
@@ -569,7 +812,7 @@ extension View {
             .frame(maxWidth: .infinity)
             .background(Farbe.bg)
             .overlay(alignment: .top) { Rectangle().fill(Farbe.line).frame(height: 1) }
-        return safeAreaInset(edge: .bottom, spacing: 0) { leiste }
+        return platzUnterFeld().safeAreaInset(edge: .bottom, spacing: 0) { leiste }
     }
 
     /// Bildschirm im Entwurf: weisser Grund, ohne native Navigationsleiste.
