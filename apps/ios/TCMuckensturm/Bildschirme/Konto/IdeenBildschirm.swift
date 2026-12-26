@@ -76,10 +76,9 @@ struct IdeenBildschirm: View {
         // Beim Oeffnen und bei jedem Wechsel der Sortierung.
         .task(id: sortierung) { await laden(ideen == nil ? .erstes : .still) }
         .sheet(item: $blatt) { art in
-            RueckmeldungBlatt(art: art) { gesendet, text in
-                meldung = text
+            RueckmeldungBlatt(art: art) { gesendet in
                 if gesendet == .idee { Task { await laden(.still) } }
-            }
+            } fertig: { meldung = $0 }
             .environment(sitzung)
         }
         .bestaetigung($meldung)
