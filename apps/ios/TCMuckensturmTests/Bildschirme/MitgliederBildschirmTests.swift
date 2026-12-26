@@ -310,7 +310,7 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
         XCTAssertTrue(buehne.enthaelt("Schon ausgegeben."), "\(buehne.texte())")
         await bisZumWechsel()
         XCTAssertEqual(angesagt, ["Das geht gerade nicht.", MitgliederLogik.schluesselOhneAntwort, "Schon ausgegeben."])
-        XCTAssertEqual(haptik, [.error, .error])
+        XCTAssertEqual(haptik, [.error, .error, .error])
     }
 
     func testErlassZuruecknehmenMitHaken() async {

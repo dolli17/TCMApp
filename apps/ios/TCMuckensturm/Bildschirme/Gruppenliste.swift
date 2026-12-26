@@ -204,10 +204,12 @@ private struct BestaetigungsLeiste: ViewModifier {
                     .padding(.bottom, 12)
                     .onTapGesture { self.text = nil }
                     .transition(ruhig ? .identity : .opacity)
-                    .onAppear { FehlerAnsage.senden(text) }
+                    // Entsteht sie hinter einem anderen Tab, ist die Aufgabe schon abgebrochen: Dann wartet sie, bis man zurueck ist.
+                    .task { if !Task.isCancelled { FehlerAnsage.senden(text) } }
                     .task(id: text) {
+                        let gesehen = ok && !Task.isCancelled
                         try? await Task.sleep(for: .seconds(ok ? 4 : 8))
-                        if !Task.isCancelled && self.text == text { self.text = nil }
+                        if gesehen || !Task.isCancelled, self.text == text { self.text = nil }
                     }
             }
         }

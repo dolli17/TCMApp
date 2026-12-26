@@ -25,13 +25,13 @@ struct Fehlschlag: Equatable {
 enum Haken {
     /// Kreis und Haken standen bis zum Wechsel da.
     case gesehen
-    /// Waehrend des Hakens verlassen.
-    case abgebrochen
-    /// Schon vor der Antwort verlassen. Dieselbe Seite kann inzwischen neu offen sein.
-    case verpasst
+    /// Die Seite ist noch offen, aber ein anderer Tab liegt davor.
+    case verdeckt
+    /// Die Seite ist schon zu. Dieselbe kann inzwischen neu offen sein.
+    case verlassen
 
-    /// Ob die Seite dahinter das Blatt schliessen darf, falls es noch offen ist.
-    var schliesst: Bool { self != .verpasst }
+    /// Ob noch etwas zu schliessen ist.
+    var schliesst: Bool { self != .verlassen }
 
     /// Was die Leiste auf der Seite dahinter zeigt. Hat der Haken es schon gesagt, wird es nur vorgelesen.
     @MainActor func leiste(_ text: String) -> String? {
@@ -120,6 +120,8 @@ final class Vorgang {
     /// Der Finger zieht die Seite gerade weg. Ob sie geht, steht erst danach fest; so lange wechselt nichts.
     @ObservationIgnored private var zieht = false
     @ObservationIgnored private var faellig = false
+    /// Ein anderer Tab liegt vor der Seite.
+    @ObservationIgnored private var verdeckt = false
     @ObservationIgnored private var danach: Task<Void, Never>?
     @ObservationIgnored private let uhr: Uhr
 
@@ -157,13 +159,13 @@ final class Vorgang {
 
     /**
      * Bestaetigt. `dann` laeuft genau einmal: nach Kreis und Haken, beim
-     * Verlassen davor oder sofort, wenn schon vor der Antwort niemand mehr da war.
+     * Verlassen davor oder sofort, wenn den Haken ohnehin niemand saehe.
      */
     func gelungen(_ lauf: Int, dann: @escaping (Haken) -> Void) {
         guard gilt(lauf) else {
             if lauf < self.lauf {
                 ErgebnisHaptik.senden(.success)
-                dann(.verpasst)
+                dann(.verlassen)
             }
             return
         }
@@ -173,6 +175,7 @@ final class Vorgang {
         wechsel = dann
         faellig = false
         phase = .kreis
+        if verdeckt { return wechsle(.verdeckt) }
         if uhr.ruhig() { spuere() }
         nach(Self.gruenerKreis) {
             $0.phase = .haken
@@ -237,12 +240,22 @@ final class Vorgang {
     }
 
     /// Schliessen, waehrend der Haken steht: Der geplante Wechsel entfaellt. Erst schliessen, dann rufen.
-    func verlassen() { wechsle(.abgebrochen) }
+    func verlassen() { wechsle(.verlassen) }
+
+    /// Ein anderer Tab liegt davor. Die Seite bleibt offen, und was unterwegs ist, gehoert weiter zu ihr: Kaeme der Knopf
+    /// jetzt frei, ginge dasselbe zweimal hinaus.
+    func verdecke() {
+        verdeckt = true
+        wechsle(.verdeckt)
+        if !laeuft { fehler = nil }
+    }
 
     /// `an`: Die Seite beginnt zu verschwinden. Bleibt sie doch, folgt der Wechsel sofort, wenn er inzwischen dran war.
     func seiteGeht(_ an: Bool) {
         zieht = an
-        if !an, faellig { wechsle(.gesehen) }
+        if an { return }
+        verdeckt = false
+        if faellig { wechsle(.gesehen) }
     }
 
     private func wechsle(_ haken: Haken) {

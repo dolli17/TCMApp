@@ -63,7 +63,7 @@ struct VerwaltungsBlatt<Inhalt: View>: View {
                 VStack(alignment: .leading, spacing: 14) { inhalt }
                     // Die RPC nimmt den Stand vom Tippen, eine spaetere Aenderung ginge verloren.
                     .disabled(vorgang.laeuft)
-                    .eingabenStehen(nach: vorgang)
+                    .eingabenStehen(vorgang.bestaetigt)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
@@ -117,7 +117,7 @@ extension Vorgang {
             case .passt:
                 gescheitert(lauf, Fehlschlag(text: fehler.ohneAntwort ? ohneAntwort : fehler.text, ohneAntwort: fehler.ohneAntwort))
             case .gespeichert: gelungen(lauf, dann: weg.fertig)
-            case .geschlossen: break
+            case .geschlossen: ErgebnisHaptik.senden(.error)
             }
         }
     }

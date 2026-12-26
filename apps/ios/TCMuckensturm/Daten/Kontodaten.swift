@@ -85,13 +85,16 @@ struct Ergebnis: Equatable, Sendable {
 
 struct Kontodaten: Sendable {
     let rpc: Rpc
+    /// Das Onboarding prueft den Inhalt der Antwort erst mit seinem Umbau.
+    private let prueft: Bool
 
-    init(_ rpc: Rpc) { self.rpc = rpc }
+    init(_ rpc: Rpc, prueft: Bool = true) { (self.rpc, self.prueft) = (rpc, prueft) }
 
-    init(client: SupabaseClient) { self.rpc = Rpc(client: client) }
+    init(client: SupabaseClient) { self.init(Rpc(client: client)) }
 
     /// Schreibt und macht aus jedem Fehler die Meldung fuer das Formular.
     private func schreiben(_ erfolg: String, _ name: String, _ p: RpcParameter = [:]) async -> Ergebnis {
+        if !prueft { return await rpc.schreiben(name, p).map { .fehler($0) } ?? .erfolg(erfolg) }
         if let fehler = await rpc.versuche(name, p) { return .fehler(fehler) }
         return .erfolg(erfolg)
     }

@@ -102,7 +102,7 @@ struct Onboardingdaten: Sendable {
 
     init(client: SupabaseClient) { self.rpc = Rpc(client: client) }
 
-    private var konto: Kontodaten { Kontodaten(rpc) }
+    private var konto: Kontodaten { Kontodaten(rpc, prueft: false) }
 
     private func schreiben(_ erfolg: String, _ name: String, _ p: RpcParameter = [:]) async -> Ergebnis {
         if let fehler = await rpc.schreiben(name, p) { return .fehler(fehler) }

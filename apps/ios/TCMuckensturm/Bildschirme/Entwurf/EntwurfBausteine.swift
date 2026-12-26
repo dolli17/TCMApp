@@ -513,6 +513,8 @@ struct RahmenFeld: View {
     @Environment(\.accessibilityReduceMotion) private var ruhig
     @Environment(\.isEnabled) private var bedienbar
     @Environment(\.eingabeSteht) private var steht
+    /// Gesperrt Getipptes, fuer einen Augenblick. Nur ein neuer Wert schreibt das Feld neu, sonst bliebe es darin stehen.
+    @State private var verworfen: String?
 
     private var aktiv: Bool { (imFeld || tausch != nil) && !gesperrt }
 
@@ -593,7 +595,12 @@ struct RahmenFeld: View {
 
     /// SwiftUI schreibt schon beim Antippen denselben Text zurueck. Die Formulare nehmen beim Schreiben ihren Fehler weg; er soll aber bis zur Korrektur stehen.
     private var geschrieben: Binding<String> {
-        Binding(get: { text }, set: { if $0 != text, !steht { text = $0 } })
+        Binding(get: { verworfen ?? text }, set: {
+            if $0 == text { return }
+            guard steht else { return text = $0 }
+            verworfen = $0
+            Task { verworfen = nil }
+        })
     }
 
     private var eingabe: some View {

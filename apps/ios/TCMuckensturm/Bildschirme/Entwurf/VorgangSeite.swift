@@ -19,6 +19,8 @@ private final class Sicht {
     var gleiten: Task<Void, Never>?
     /// Eine andere Seite liegt darueber. Dann nicht rollen: iOS 26 stuende danach am Anfang.
     var verlassen = false
+    /// Nur der Tab hat gewechselt, die Seite steht in ihrem noch offen.
+    var andererTab = false
 }
 
 /// Wo der Knopf steht. Gesetzt von `VorgangSeite`.
@@ -41,8 +43,8 @@ private struct EingabeSteht: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Gespeichert, gleich schliesst sich die Seite: Felder nehmen nichts mehr an. Nicht `disabled`, sonst ginge die
-    /// Tastatur zu, und der Knopf fuehre mit dem Haken nach unten.
+    /// Abgeschickt oder gespeichert: Felder nehmen nichts mehr an. Nicht `disabled`, sonst ginge die Tastatur zu, und
+    /// der Knopf fuehre nach unten.
     var eingabeSteht: Bool {
         get { self[EingabeSteht.self] }
         set { self[EingabeSteht.self] = newValue }
@@ -51,8 +53,10 @@ extension EnvironmentValues {
 
 extension View {
     /// Fuer die Eingaben neben dem Knopf, nicht fuer Schliessen und Zurueck.
-    func eingabenStehen(nach vorgang: Vorgang?) -> some View {
-        environment(\.eingabeSteht, vorgang?.bestaetigt == true).allowsHitTesting(vorgang?.bestaetigt != true)
+    func eingabenStehen(_ an: Bool) -> some View {
+        environment(\.eingabeSteht, an)
+            // Faengt die Tipps ab. Mit `allowsHitTesting` ginge die Tastatur zu.
+            .overlay { if an { Color.clear.contentShape(Rectangle()).accessibilityHidden(true) } }
     }
 }
 
@@ -182,11 +186,17 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
                 if neu == nil, vorgang.phase != .gescheitert { nachfuehren(leser, nil) }
             }
         }
-        .background { Seitenwechsel { vorgang.seiteGeht($0) }.frame(width: 0, height: 0).accessibilityHidden(true) }
+        .background {
+            Seitenwechsel { geht, tab in
+                sicht.andererTab = tab
+                vorgang.seiteGeht(geht)
+            }
+            .frame(width: 0, height: 0).accessibilityHidden(true)
+        }
         .onAppear { sicht.verlassen = false }
         .onDisappear {
             sicht.verlassen = true
-            vorgang.vergiss()
+            sicht.andererTab ? vorgang.verdecke() : vorgang.vergiss()
         }
     }
 
@@ -238,24 +248,26 @@ private struct ImBild: ViewModifier {
 }
 
 /// Meldet, wann die Seite zu verschwinden beginnt (`true`) und wann sie wieder ganz da ist. Beim Wegwischen liegt
-/// dazwischen der Finger: `onDisappear` kommt erst, wenn sie weg ist.
+/// dazwischen der Finger: `onDisappear` kommt erst, wenn sie weg ist. Dazu, ob sie nur hinter einem anderen Tab
+/// verschwindet: Wer sofort zurueckwechselt, hat bei `onDisappear` schon wieder denselben vorn.
 private struct Seitenwechsel: UIViewControllerRepresentable {
-    let melde: (Bool) -> Void
+    let melde: (_ geht: Bool, _ andererTab: Bool) -> Void
 
     func makeUIViewController(context: Context) -> Waechter { Waechter() }
     func updateUIViewController(_ waechter: Waechter, context: Context) { waechter.melde = melde }
 
     final class Waechter: UIViewController {
-        var melde: (Bool) -> Void = { _ in }
+        var melde: (Bool, Bool) -> Void = { _, _ in }
 
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
-            melde(true)
+            let vorn = tabBarController?.selectedViewController
+            melde(true, vorn != nil && !sequence(first: self, next: \.parent).contains { $0 === vorn })
         }
 
         override func viewDidAppear(_ animated: Bool) {
             super.viewDidAppear(animated)
-            melde(false)
+            melde(false, false)
         }
     }
 }

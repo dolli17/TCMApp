@@ -115,9 +115,9 @@ struct KontoBildschirm: View {
                 case let .blatt(art):
                     KontoBlattInhalt(art: art, inhalt: inhalt, zuMandat: zuMandat, zu: { zurueck(von: art) }) { text, haken in
                         if haken.schliesst { zurueck(von: art) }
-                        meldung = haken.leiste(text)
+                        (meldung, fehlerMeldung) = (haken.leiste(text), nil)
                     } gescheitert: {
-                        fehlerMeldung = $0
+                        (meldung, fehlerMeldung) = (nil, $0)
                     } geaendert: {
                         await laden(.still)
                     } erneut: {
@@ -154,9 +154,9 @@ struct KontoBildschirm: View {
         .sheet(item: $blatt) { art in
             KontoBlattInhalt(art: art, inhalt: inhalt, zu: { blatt = nil }) { text, haken in
                 if haken.schliesst { blatt = nil }
-                meldung = haken.leiste(text)
+                (meldung, fehlerMeldung) = (haken.leiste(text), nil)
             } gescheitert: {
-                fehlerMeldung = $0
+                (meldung, fehlerMeldung) = (nil, $0)
             } geaendert: {
                 await laden(.still)
             } erneut: {}
@@ -319,8 +319,10 @@ struct KontoBildschirm: View {
     private enum Art { case erstes, nachladen, still }
 
     private func laden(_ art: Art) async {
-        if art == .nachladen { aktualisiert = true }
-        if art != .still { (meldung, fehlerMeldung) = (nil, nil) }
+        if art == .nachladen {
+            aktualisiert = true
+            (meldung, fehlerMeldung) = (nil, nil)
+        }
         geladen.gestartet += 1
         let nummer = geladen.gestartet
         let neu = await Self.lade(Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc))

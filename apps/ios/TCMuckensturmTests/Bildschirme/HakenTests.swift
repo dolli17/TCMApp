@@ -38,7 +38,7 @@ final class HakenTests: BildschirmTestfall {
     // MARK: Konto als Seite
 
     /// "Meine Daten" im echten Konto. Die Datenbank merkt sich das Telefon.
-    private func meineDaten(_ a: Attrappe) async {
+    private func meineDaten(_ a: Attrappe, tabs: TabWahl? = nil) async {
         // Im Beispiel fehlt zum Notfallkontakt die Nummer; damit liesse sich nichts speichern.
         a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { $0["notfall_telefon"] = "0711 1" })
         a.setze("person_aendern") { [unowned a] anfrage in
@@ -46,7 +46,8 @@ final class HakenTests: BildschirmTestfall {
             a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { ($0["telefon"], $0["vorname"], $0["notfall_telefon"]) = (neu, "Nora", "0711 1") })
             return .leer
         }
-        buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+        let konto = KontoBildschirm().environment(zustand).environment(a.sitzung())
+        if let tabs { buehne.zeige(ZweiTabs(wahl: tabs, konto: konto)) } else { buehne.zeige(konto) }
         await buehne.warteAuf(["Noah Brandt"])
         zustand.pfad = [.blatt(.daten)]
         await buehne.warteAuf(["Speichern"])
@@ -68,10 +69,8 @@ final class HakenTests: BildschirmTestfall {
 
         await uhr.vor(340)
         buehne.tippe("Speichern")
-        buehne.aktivesFeld?.insertText("9")
-        await buehne.atme(0.4)
+        await tippeVergeblich()
         haengeAn(buehne.bild(), name: "haken-daten")
-        XCTAssertFalse(buehne.texte().contains("0711 1239"), "Eingaben sind gesperrt.")
         XCTAssertEqual(zustand.pfad, [.blatt(.daten)])
 
         await uhr.vor(240)
@@ -80,6 +79,65 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertTrue(buehne.enthaelt("Nora Brandt"))
         XCTAssertFalse(buehne.enthaelt("Gespeichert."), "Das hat schon der Haken gesagt.")
         XCTAssertEqual(a.aufrufe("person_aendern").count, 1)
+        XCTAssertEqual(angesagt, ["Gespeichert."])
+        XCTAssertEqual(haptik, [.success])
+    }
+
+    /// Eingaben sind gesperrt, aber die Tastatur bleibt offen: Sonst fuehre der Knopf nach unten.
+    private func tippeVergeblich() async {
+        XCTAssertNotNil(buehne.aktivesFeld)
+        buehne.aktivesFeld?.insertText("9")
+        await buehne.atme(0.4)
+        let werte = buehne.knoten().map(\.wert)
+        XCTAssertTrue(werte.contains("0711 123"), "\(werte)")
+    }
+
+    /// Was nach dem Absenden dazukaeme, waere nicht gespeichert und mit der Seite weg.
+    func testEingabenSindAbDemAbsendenGesperrt() async {
+        let a = Attrappe()
+        await meineDaten(a)
+        a.setze("person_aendern", .spaeter("", status: 204, nach: 2))
+        await sende("Speichern", "person_aendern", a)
+        await tippeVergeblich()
+        await buehne.atme(2)
+        XCTAssertEqual(haptik, [])
+        await bisZumWechsel()
+        XCTAssertEqual(zustand.pfad, [])
+    }
+
+    /// Ein anderer Tab liegt davor, die Seite bleibt. Kaeme ihr Knopf frei, ginge dasselbe zweimal hinaus.
+    func testTabWechselVorDerAntwort() async {
+        for klappt in [true, false] {
+            let (a, tabs) = (Attrappe(), TabWahl())
+            await meineDaten(a, tabs: tabs)
+            a.setze("person_aendern", klappt ? .spaeter("", status: 204, nach: 5) : .spaeter(#"{"code":"P0001","message":"Das geht nicht."}"#, status: 400, nach: 5))
+            XCTAssertTrue(buehne.tippe("Speichern"))
+            await tabs.zu(1, buehne)
+            await tabs.zu(0, buehne)
+            XCTAssertTrue(buehne.enthaelt("Speichern"))
+            XCTAssertFalse(frei("Speichern"), "Die Anfrage laeuft noch.")
+            await tabs.zu(1, buehne)
+            await buehne.atme(2)
+            await uhr.vor(220)
+            await tabs.zu(0, buehne)
+            XCTAssertEqual(zustand.pfad, klappt ? [] : [.blatt(.daten)])
+            XCTAssertTrue(buehne.enthaelt(klappt ? "Gespeichert." : "Das geht nicht."), "\(buehne.texte())")
+            XCTAssertEqual(a.aufrufe("person_aendern").count, 1)
+            zustand.pfad = []
+        }
+        XCTAssertEqual(angesagt, ["Gespeichert.", "Das geht nicht."])
+        XCTAssertEqual(haptik, [.success, .error])
+    }
+
+    /// Den Haken sieht im anderen Tab niemand: Die Seite schliesst sofort und sagt es selbst.
+    func testTabWechselWaehrendDesHakens() async {
+        let (a, tabs) = (Attrappe(), TabWahl())
+        await meineDaten(a, tabs: tabs)
+        await sende("Speichern", "person_aendern", a)
+        await tabs.zu(1, buehne)
+        XCTAssertEqual(zustand.pfad, [])
+        await tabs.zu(0, buehne)
+        XCTAssertTrue(buehne.enthaelt("Gespeichert."), "\(buehne.texte())")
         XCTAssertEqual(angesagt, ["Gespeichert."])
         XCTAssertEqual(haptik, [.success])
     }
@@ -162,17 +220,11 @@ final class HakenTests: BildschirmTestfall {
 
     // MARK: Kuendigen und loeschen
 
-    private func ende(_ a: Attrappe) async -> UIViewController? {
-        let sitzung = a.sitzung()
-        buehne.zeige(KontoBildschirm().environment(zustand).environment(sitzung))
-        await buehne.warteAuf(["Noah Brandt"])
-        return buehne.fenster.rootViewController
-    }
-
     /// Der Haken steht am Knopf, danach die Meldung im selben Blatt. Sie bleibt, bis man es schliesst.
     func testKuendigen() async {
         let a = Attrappe()
-        _ = await ende(a)
+        buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+        await buehne.warteAuf(["Noah Brandt"])
         await buehne.rolle()
         XCTAssertTrue(buehne.tippe(Kuendigung.titel))
         await buehne.warteAuf([Kuendigung.absenden])
@@ -313,5 +365,28 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(a.anfragen.filter { $0.pfad == "/auth/v1/user" && $0.methode == "PUT" }.count, 1)
         XCTAssertEqual(angesagt, ["Passwort gespeichert."])
         XCTAssertEqual(haptik, [.success])
+    }
+}
+
+@MainActor @Observable
+private final class TabWahl {
+    var tab = 0
+
+    /// Der Wechsel blendet; vorher ist die alte Seite noch da.
+    func zu(_ neu: Int, _ buehne: Buehne) async {
+        tab = neu
+        await buehne.atme(1.5)
+    }
+}
+
+private struct ZweiTabs<Konto: View>: View {
+    @Bindable var wahl: TabWahl
+    let konto: Konto
+
+    var body: some View {
+        TabView(selection: $wahl.tab) {
+            konto.tabItem { Text("Konto") }.tag(0)
+            Text("Plan").tabItem { Text("Plätze") }.tag(1)
+        }
     }
 }

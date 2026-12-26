@@ -91,7 +91,10 @@ struct KontoBlattInhalt: View {
                 text: text, feld: r.feld, wiederholbar: r.ohneAntwort && ohneAntwort == nil, ohneAntwort: r.ohneAntwort
             ))
             // Was nur ein Feld betraf, ist mit der Seite erledigt.
-            if !gezeigt, r.feld == nil { gescheitert(text) }
+            if !gezeigt, r.feld == nil {
+                ErgebnisHaptik.senden(.error)
+                gescheitert(text)
+            }
             // Vielleicht doch angekommen: Die Seite dahinter zeigt es. Hier bleibt der Stand, sonst hiesse der zweite Versuch "Nichts geändert.".
             if r.ohneAntwort { await geaendert() } else { fest = nil }
         }
@@ -387,7 +390,10 @@ struct FormBlatt<Inhalt: View>: View {
                 if let vorgang {
                     VorgangSeite(vorgang: vorgang, fuss: speichern.map {
                         GrossKnopf(titel: speichernLabel, gesperrt: speichernGesperrt, vorgang: vorgang, aktion: $0)
-                    }) { spalte.eingabenStehen(nach: vorgang) }
+                    }) {
+                        // Die Anfrage traegt den Stand vom Tippen. Was danach kaeme, waere mit der Seite weg.
+                        spalte.eingabenStehen(vorgang.gesperrt)
+                    }
                 } else {
                     ScrollView { spalte }
                 }
@@ -802,11 +808,6 @@ private struct Einwilligungen: View {
             }
         }
         Text("Was du hier setzt, kannst du jederzeit wieder zurücknehmen.").font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
-            // Am einen Text statt an den Karten: dort kaeme sie fuer jede einmal.
-            .sensoryFeedback(trigger: meldung) { _, neu in
-                guard let neu else { return nil }
-                return neu.ok ? .success : .error
-            }
     }
 
     @ViewBuilder private func bedienung(_ m: Merkmal) -> some View {
@@ -889,6 +890,7 @@ private struct Einwilligungen: View {
         Task {
             let r = await tun()
             (wo, meldung) = (m.code, r)
+            ErgebnisHaptik.senden(r.ok ? .success : .error)
             if r.ok {
                 await geaendert()
                 // Erst jetzt steht der neue Wert da. Andere Entwuerfe und was seither getippt wurde, bleiben.
@@ -1083,7 +1085,7 @@ private struct EndeFormular: View {
                             .id(feld)
                         }
                         .padding(.top, 4)
-                        .eingabenStehen(nach: vorgang)
+                        .eingabenStehen(vorgang.bestaetigt)
                     }
                 }
                 .padding(.horizontal, 20)

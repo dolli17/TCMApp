@@ -87,11 +87,11 @@ final class KnopfVorgangTests: BildschirmTestfall {
             gelungen(try starte())
             for ms in wartet { await uhr.vor(ms) }
             vorgang.verlassen()
-            XCTAssertEqual(gewechselt, [.abgebrochen])
+            XCTAssertEqual(gewechselt, [.verlassen])
             XCTAssertTrue(vorgang.bestaetigt, "Im Weggehen steht der Haken weiter da.")
             vorgang.vergiss()
             await uhr.vor(1000)
-            XCTAssertEqual(gewechselt, [.abgebrochen])
+            XCTAssertEqual(gewechselt, [.verlassen])
             XCTAssertEqual(haptik.count, bisher + 1)
         }
     }
@@ -102,14 +102,14 @@ final class KnopfVorgangTests: BildschirmTestfall {
         vorgang.vergiss()
         let neu = try starte()
         gelungen(alt)
-        XCTAssertEqual(gewechselt, [.verpasst])
+        XCTAssertEqual(gewechselt, [.verlassen])
         XCTAssertTrue(vorgang.gilt(neu), "Der neue Versuch laeuft weiter.")
         XCTAssertEqual(haptik, [.success])
         gelungen(neu)
         gelungen(neu)
         await uhr.vor(340)
         await uhr.vor(240)
-        XCTAssertEqual(gewechselt, [.verpasst, .gesehen], "Ein Versuch, ein Ergebnis.")
+        XCTAssertEqual(gewechselt, [.verlassen, .gesehen], "Ein Versuch, ein Ergebnis.")
         XCTAssertEqual(haptik, [.success, .success])
     }
 
@@ -144,7 +144,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
             await uhr.vor(2000)
             XCTAssertEqual(gewechselt, [])
             if bleibt { vorgang.seiteGeht(false) } else { vorgang.vergiss() }
-            XCTAssertEqual(gewechselt, [bleibt ? .gesehen : .abgebrochen])
+            XCTAssertEqual(gewechselt, [bleibt ? .gesehen : .verlassen])
         }
         // Losgelassen, bevor es so weit war.
         (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
@@ -155,6 +155,46 @@ final class KnopfVorgangTests: BildschirmTestfall {
         await uhr.vor(340)
         await uhr.vor(240)
         XCTAssertEqual(gewechselt, [.gesehen])
+    }
+
+    /// Ein anderer Tab liegt davor: Der Versuch gehoert weiter zur Seite und bleibt gesperrt. Den Haken saehe niemand, also ohne ihn weiter.
+    func testAndererTabDavor() async throws {
+        let lauf = try starte()
+        vorgang.seiteGeht(true)
+        vorgang.verdecke()
+        XCTAssertNil(vorgang.starte())
+        gelungen(lauf)
+        XCTAssertEqual(gewechselt, [.verdeckt])
+        XCTAssertEqual(haptik, [.success])
+
+        // Rechtzeitig zurueck: wie sonst. Und noch einmal weg, solange der Haken steht.
+        for wieder in [false, true] {
+            (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
+            let lauf = try starte()
+            vorgang.seiteGeht(true)
+            vorgang.verdecke()
+            vorgang.seiteGeht(false)
+            gelungen(lauf)
+            await uhr.vor(340)
+            XCTAssertEqual(gewechselt, [])
+            if wieder { vorgang.verdecke() }
+            await uhr.vor(240)
+            XCTAssertEqual(gewechselt, [wieder ? .verdeckt : .gesehen])
+        }
+        XCTAssertEqual(haptik, [.success, .success, .success])
+    }
+
+    /// Eine Absage gehoert auch hinter dem anderen Tab zur Seite. Ein alter Grund ist beim Wiederkommen weg.
+    func testAbsageHinterDemAnderenTab() async throws {
+        let lauf = try starte()
+        vorgang.verdecke()
+        XCTAssertTrue(vorgang.gescheitert(lauf, Fehlschlag(text: "Das geht nicht.")))
+        await uhr.vor(220)
+        vorgang.seiteGeht(false)
+        XCTAssertEqual(vorgang.fehler?.text, "Das geht nicht.")
+        vorgang.verdecke()
+        XCTAssertNil(vorgang.fehler)
+        XCTAssertEqual(haptik, [.error])
     }
 
     /// Eigene Bestaetigungsseite: weiter ohne Kreis.
@@ -172,8 +212,8 @@ final class KnopfVorgangTests: BildschirmTestfall {
     func testWasDieSeiteDahinterSagt() {
         XCTAssertNil(Haken.gesehen.leiste("Gespeichert."))
         XCTAssertEqual(angesagt, ["Gespeichert."])
-        XCTAssertEqual(Haken.abgebrochen.leiste("Gespeichert."), "Gespeichert.")
-        XCTAssertEqual(Haken.verpasst.leiste("Gespeichert."), "Gespeichert.")
+        XCTAssertEqual(Haken.verlassen.leiste("Gespeichert."), "Gespeichert.")
+        XCTAssertEqual(Haken.verdeckt.leiste("Gespeichert."), "Gespeichert.")
         XCTAssertEqual(angesagt, ["Gespeichert."], "Die Leiste liest sich selbst vor.")
     }
 
@@ -434,6 +474,8 @@ final class KnopfVorgangTests: BildschirmTestfall {
         buehne.zeige(PasswortSetzenBildschirm(zustand: .bereit(konto: nil)).environment(a.sitzung()), schrift: .accessibility5)
         await buehne.warteAuf(["Passwort festlegen"])
         buehne.tippeText("geheim123")
+        // Im Testfenster rollt nichts hinter der Tastatur hervor; ob sie da ist, haengt am Simulator.
+        buehne.fenster.endEditing(true)
         await buehne.atme(0.5)
         XCTAssertTrue(buehne.tippe("Passwort festlegen"))
         let fehlt = await buehne.warteAuf([PasswortTexte.setzenOhneAntwort])

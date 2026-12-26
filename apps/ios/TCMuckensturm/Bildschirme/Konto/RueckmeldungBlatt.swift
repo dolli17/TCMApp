@@ -86,7 +86,7 @@ struct RueckmeldungBlatt: View {
                     )
                 }
                 .disabled(vorgang.laeuft)
-                .eingabenStehen(nach: vorgang)
+                .eingabenStehen(vorgang.bestaetigt)
 
                 Text(IdeenLogik.hinweis)
                     .font(.subheadline)
