@@ -492,7 +492,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
         XCTAssertFalse(buehne.enthaelt("Erneut versuchen"))
     }
 
-    /// Hat nicht Auth geantwortet, ging keine Mail raus. Sagt Auth nein, verraet die App es nicht: Das Nein gibt es nur zu bekannten Adressen.
+    /// Hat nicht Auth geantwortet, ist offen, ob eine Mail rausging. Sagt Auth nein, verraet die App es nicht: Das Nein gibt es nur zu bekannten Adressen.
     func testPostfachSeiteNurNachAuth() async {
         let a = Attrappe()
         for (antwort, erwartet) in [
@@ -512,14 +512,14 @@ final class KnopfVorgangTests: BildschirmTestfall {
     }
 
     /// "Zu kurz" haengt nicht an der Wiederholung: Wer sie noch im roten Kreis aendert, sieht den Grund trotzdem.
-    func testZuKurzBleibtBeiGeaenderterWiederholung() async {
+    func testZuKurzBleibtBeiGeaenderterWiederholung() async throws {
         buehne.zeige(PasswortSetzenBildschirm(zustand: .bereit(konto: nil)).environment(Attrappe().sitzung()))
         await buehne.warteAuf(["Passwort festlegen"])
         buehne.tippeText("kurz")
         await buehne.atme(0.3)
         XCTAssertTrue(buehne.tippe("Passwort festlegen"))
         XCTAssertFalse(buehne.enthaelt(PasswortTexte.zuKurz), "Noch im roten Kreis.")
-        buehne.aktivesFeld?.insertText("x")
+        try XCTUnwrap(buehne.aktivesFeld).insertText("x")
         await buehne.atme(0.8)
         XCTAssertTrue(buehne.enthaelt(PasswortTexte.zuKurz), "\(buehne.texte())")
     }

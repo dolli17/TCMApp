@@ -152,7 +152,7 @@ final class AnmeldefehlerTests: XCTestCase {
     /// Was supabase-swift nicht lesen kann, nennt es `unexpected_failure`. So heisst aber auch ein Fehler von Auth selbst.
     func testNurJsonKommtVonAuth() {
         for status in [403, 500] {
-            for inhalt in ["<html><body>Forbidden</body></html>", "", "null", "\"Forbidden\""] {
+            for inhalt in ["<html><body>Forbidden</body></html>", "", "null", "[]", "\"Forbidden\""] {
                 XCTAssertTrue(absage(status: status, .unexpectedFailure, inhalt).ohneAntwort, "\(status) \(inhalt)")
             }
             for inhalt in [#"{"code":"unexpected_failure","message":"x"}"#, #"{"code":\#(status),"msg":"x"}"#] {
