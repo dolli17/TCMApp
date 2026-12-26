@@ -34,8 +34,10 @@ enum TennisLogik {
         return Profil.tennisKurzfassung(lk: lk.isEmpty ? nil : (LkEingabe.normalisiert(lk) ?? lk), nuligaId: p.nuligaId)
     }
 
+    typealias Angaben = (lk: String, nuliga: String)
+
     /// Der Entwurf beim Oeffnen des Blatts: der gespeicherte Stand, leer ohne Angaben.
-    static func entwurf(_ p: MeinProfil?) -> (lk: String, nuliga: String) {
+    static func entwurf(_ p: MeinProfil?) -> Angaben {
         (p?.lk ?? "", p?.nuligaId ?? "")
     }
 }

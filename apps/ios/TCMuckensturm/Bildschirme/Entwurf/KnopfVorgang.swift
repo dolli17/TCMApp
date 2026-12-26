@@ -97,6 +97,8 @@ final class Vorgang {
     private(set) var fehler: Fehlschlag?
     /// Das Feld des letzten Fehlers. Steht schon im roten Kreis fest, bevor der Grund dort erscheint.
     @ObservationIgnored private(set) var fehlerfeld: String?
+    /// Der bestaetigte Versuch war eine Wiederholung.
+    @ObservationIgnored private var wiederholt = false
     /// Zaehlt die Versuche. Eine Antwort gehoert zu genau einem.
     private(set) var lauf = 0
 
@@ -138,6 +140,8 @@ final class Vorgang {
     /// Gelungen. Der Wechsel folgt oder ist im Gang: Eingaben sind gesperrt, Schliessen fragt nicht mehr nach.
     var bestaetigt: Bool { phase == .kreis || phase == .haken }
     var gesperrt: Bool { laeuft || bestaetigt }
+    /// Der Knopf heisst "Erneut versuchen". Gelingt es, behaelt er den Namen bis zum Wechsel.
+    var wiederholen: Bool { bestaetigt ? wiederholt : fehler?.wiederholbar == true }
 
     /// Beginnt einen Versuch; nil, solange noch einer laeuft oder gerade gelungen ist.
     func starte() -> Int? {
@@ -178,6 +182,7 @@ final class Vorgang {
     }
 
     private func zeigeHaken() {
+        wiederholt = wiederholen
         fehler = nil
         let seit = uhr.jetzt()
         balkenBis = seit
@@ -385,7 +390,7 @@ struct VorgangKnopf: View {
     var body: some View {
         Button(action: aktion) {
             VorgangBild(
-                titel: titel, wiederholen: vorgang.fehler?.wiederholbar == true,
+                titel: titel, wiederholen: vorgang.wiederholen,
                 vorne: gesperrt ? Farbe.muted : vorne, hinten: gesperrt ? Farbe.chip : hinten,
                 getoent: getoent, federt: federt, vorgang: vorgang
             )

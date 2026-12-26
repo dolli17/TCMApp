@@ -523,9 +523,11 @@ final class KnopfVorgangTests: BildschirmTestfall {
         await uhr.vor(220)
         await buehne.atme()
         XCTAssertEqual(name(), ["Erneut versuchen"])
-        _ = try starte()
+        gelungen(try starte())
         await buehne.atme()
-        XCTAssertEqual(name(), ["Erneut versuchen"], "Der Name wechselt nicht unter dem Finger.")
+        XCTAssertEqual(name(), ["Erneut versuchen"], "Der Name wechselt nicht unter dem Finger, auch nicht im Kreis.")
+        await uhr.vor(340)
+        await uhr.vor(240)
     }
 
     /// Wird die Ansicht neu gebaut, spielt nichts ein zweites Mal.

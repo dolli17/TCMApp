@@ -264,12 +264,20 @@ final class DatenschichtTests: XCTestCase {
         let tennis = a.letzte("person_aendern")?["p_aenderung"] as? [String: Any]
         XCTAssertEqual(tennis?["lk"] as? String, "LK14,5")
         XCTAssertTrue(tennis?["nuliga_id"] is NSNull)
+        // Mit dem bisherigen Stand geht nur die Aenderung mit.
+        r = await d.speichereTennis(lk: "14,5", nuligaId: "", bisher: ("14,5", "123"))
+        XCTAssertEqual(r, .erfolg("Gespeichert."))
+        let nur = a.letzte("person_aendern")?["p_aenderung"] as? [String: Any]
+        XCTAssertEqual(nur?.count, 1)
+        XCTAssertTrue(nur?["nuliga_id"] is NSNull)
+        r = await d.speichereTennis(lk: "14,5", nuligaId: "123", bisher: ("14,5", "123"))
+        XCTAssertEqual(r, .fehler("Nichts geändert."))
         // Der Fehler nennt sein Feld, auch bei der nuLiga-ID.
         r = await d.speichereTennis(lk: "99", nuligaId: "")
         XCTAssertEqual(r.feld, TennisLogik.feldLk)
         r = await d.speichereTennis(lk: "", nuligaId: String(repeating: "1", count: 41))
         XCTAssertEqual(r, .fehler(Profil.nuligaIdFehler, feld: TennisLogik.feldNuliga))
-        XCTAssertEqual(a.aufrufe("person_aendern").count, 1)
+        XCTAssertEqual(a.aufrufe("person_aendern").count, 2)
 
         // Optionale Parameter fehlen, statt null zu sein.
         r = await d.setzeMerkmal(code: "mailbenachrichtigung", option: "alle")

@@ -180,7 +180,7 @@ struct KontoBlattInhalt: View {
                 profil: stand?.profil.wert ?? nil,
                 vorgang: vorgang,
                 zu: zu,
-                speichern: { lk, nuliga in sende { await daten.speichereTennis(lk: lk, nuligaId: nuliga) } }
+                speichern: { lk, nuliga, bisher in sende { await daten.speichereTennis(lk: lk, nuligaId: nuliga, bisher: bisher) } }
             )
         }
     }
@@ -601,17 +601,17 @@ private struct Stammdatenformular: View {
     let zu: () -> Void
     let speichern: ([String: String]) -> Void
 
-    /// Alle Werte vom Oeffnen, auch die der anderen Formulare.
+    /// Nur, was vom gespeicherten Stand abweicht: Laedt der neu, waehrend das Formular offen ist, ziehen die anderen Felder mit.
     @State private var entwurf: [String: String] = [:]
     @FocusState private var aktivesFeld: String?
-    @State private var bereit = false
 
-    private var felder: Set<String> { Set(reihen.joined().map(\.name)) }
-    private var geaendert: Bool {
-        bereit && felder.contains { (entwurf[$0] ?? "") != (werte[$0] ?? "") }
+    private var geaendert: Bool { entwurf.contains { $0.value != werte[$0.key] ?? "" } }
+    private var alle: [String: String] { werte.merging(entwurf) { _, neu in neu } }
+    /// Nur, was hier zu sehen ist: Ein Fehler an einem anderen Feld gehoert an den Knopf.
+    private var eingabe: [String: String] {
+        let felder = Set(reihen.joined().map(\.name))
+        return alle.filter { felder.contains($0.key) }
     }
-    /// Nur, was hier zu sehen ist: Ein anderes Feld kann inzwischen neu gespeichert sein.
-    private var eingabe: [String: String] { entwurf.filter { felder.contains($0.key) } }
 
     var body: some View {
         FormBlatt(titel: titel, geaendert: geaendert, vorgang: vorgang, speichern: { speichern(eingabe) }, zu: zu) {
@@ -649,25 +649,19 @@ private struct Stammdatenformular: View {
             }
         }
         .aktivesFeldZeigen(aktivesFeld)
-        // Der Entwurf startet beim gespeicherten Stand.
-        .onAppear {
-            guard !bereit else { return }
-            entwurf = werte
-            bereit = true
-        }
     }
 
     private func feld(_ f: Feld) -> some View {
         FormFeld(
             label: f.label,
             text: Binding(
-                get: { entwurf[f.name] ?? "" },
+                get: { alle[f.name] ?? "" },
                 set: {
-                    entwurf[f.name] = $0
+                    entwurf[f.name] = $0 == werte[f.name] ?? "" ? nil : $0
                     // "Beides oder keins" haengt an zwei Feldern: Behoben ist es erst, wenn sie zueinander passen.
                     if vorgang.fehler?.text != Profil.notfallPaarText {
                         vorgang.eingabeGeaendert(f.name)
-                    } else if Profil.notfallPaar(entwurf) == nil {
+                    } else if Profil.notfallPaar(alle) == nil {
                         vorgang.eingabeGeaendert()
                     }
                 }
@@ -690,23 +684,21 @@ private struct TennisFormular: View {
     let profil: MeinProfil?
     let vorgang: Vorgang
     let zu: () -> Void
-    let speichern: (String, String) -> Void
+    let speichern: (_ lk: String, _ nuliga: String, _ bisher: TennisLogik.Angaben) -> Void
 
-    @State private var lk = ""
-    @State private var nuliga = ""
-    @State private var bereit = false
-
-    private var geaendert: Bool {
-        guard bereit else { return false }
-        let (l, n) = TennisLogik.entwurf(profil)
-        return lk != l || nuliga != n
-    }
+    /// Nur, was vom gespeicherten Stand abweicht, wie bei den Stammdaten.
+    @State private var neueLk: String?
+    @State private var neueNuliga: String?
 
     var body: some View {
-        let gespeicherteLk = TennisLogik.entwurf(profil).lk
-        FormBlatt(titel: TennisLogik.titel, geaendert: geaendert, vorgang: vorgang, speichern: { speichern(lk, nuliga) }, zu: zu) {
+        let bisher = TennisLogik.entwurf(profil)
+        let (lk, nuliga) = (neueLk ?? bisher.lk, neueNuliga ?? bisher.nuliga)
+        FormBlatt(
+            titel: TennisLogik.titel, geaendert: (lk, nuliga) != bisher, vorgang: vorgang,
+            speichern: { speichern(lk, nuliga, bisher) }, zu: zu
+        ) {
             // Der gespeicherte Stand gross auf der blauen Karte, wie im Entwurf.
-            if !gespeicherteLk.isEmpty {
+            if !bisher.lk.isEmpty {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Aktuell").font(.subheadline.weight(.semibold))
@@ -714,7 +706,7 @@ private struct TennisFormular: View {
                     }
                     .opacity(0.9)
                     Spacer()
-                    Text(gespeicherteLk.uppercased().hasPrefix("LK") ? gespeicherteLk : "LK \(gespeicherteLk)")
+                    Text(bisher.lk.uppercased().hasPrefix("LK") ? bisher.lk : "LK \(bisher.lk)")
                         .font(.system(size: 44, weight: .heavy))
                         .tracking(-1)
                         .monospacedDigit()
@@ -734,7 +726,7 @@ private struct TennisFormular: View {
             KleinKopf(titel: "Spielstärke").padding(.top, 8)
             FormFeld(
                 label: LkEingabe.beschriftung,
-                text: Binding(get: { lk }, set: { lk = $0; vorgang.eingabeGeaendert(TennisLogik.feldLk) }),
+                text: Binding(get: { lk }, set: { neueLk = $0 == bisher.lk ? nil : $0; vorgang.eingabeGeaendert(TennisLogik.feldLk) }),
                 fehler: vorgang.feldfehler(TennisLogik.feldLk),
                 tastatur: .numbersAndPunctuation,
                 gross: .characters,
@@ -743,19 +735,13 @@ private struct TennisFormular: View {
             .id(TennisLogik.feldLk)
             FormFeld(
                 label: TennisLogik.nuligaLabel,
-                text: Binding(get: { nuliga }, set: { nuliga = $0; vorgang.eingabeGeaendert(TennisLogik.feldNuliga) }),
+                text: Binding(get: { nuliga }, set: { neueNuliga = $0 == bisher.nuliga ? nil : $0; vorgang.eingabeGeaendert(TennisLogik.feldNuliga) }),
                 fehler: vorgang.feldfehler(TennisLogik.feldNuliga),
                 gross: .never,
                 hinweis: "Freiwillig"
             )
             .id(TennisLogik.feldNuliga)
             Text("\(TennisLogik.lkWarum) \(LkEingabe.hinweis)").font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
-        }
-        // Der Entwurf startet beim gespeicherten Stand.
-        .onAppear {
-            guard !bereit else { return }
-            (lk, nuliga) = TennisLogik.entwurf(profil)
-            bereit = true
         }
     }
 }
@@ -777,12 +763,9 @@ private struct Einwilligungen: View {
     @Binding var texte: [String: String]
 
     @State private var laeuft = false
-    @State private var meldung: Ergebnis?
-    /// Zu welchem Merkmal `meldung` gehoert.
-    @State private var wo: String?
+    /// Der Grund je Merkmal. Gelingt ein anderes, bleibt er stehen.
+    @State private var fehler: [String: String] = [:]
     @State private var verlassen = false
-
-    private func fehler(_ m: Merkmal) -> String? { wo == m.code && meldung?.ok == false ? meldung?.meldung : nil }
 
     var body: some View {
         // Wie im Entwurf: jede Einwilligung als eigene Karte.
@@ -797,7 +780,7 @@ private struct Einwilligungen: View {
                         ausfuehren(m) { ja ? await daten.setzeMerkmal(code: m.code, option: "true") : await daten.entferneMerkmal(code: m.code) }
                     }),
                     gesperrt: laeuft,
-                    fehler: fehler(m)
+                    fehler: fehler[m.code]
                 )
             } else {
                 Karte(innen: 16) {
@@ -812,7 +795,7 @@ private struct Einwilligungen: View {
                         .padding(.bottom, 6)
                     }
                     bedienung(m)
-                    if m.darstellung != .eingabe, let f = fehler(m) { GrundZeile(text: f) }
+                    if m.darstellung != .eingabe, let f = fehler[m.code] { GrundZeile(text: f) }
                 }
             }
         }
@@ -854,9 +837,9 @@ private struct Einwilligungen: View {
                     label: m.name,
                     text: Binding(get: { text }, set: {
                         texte[m.code] = $0
-                        if wo == m.code { (wo, meldung) = (nil, nil) }
+                        fehler[m.code] = nil
                     }),
-                    fehler: fehler(m),
+                    fehler: fehler[m.code],
                     tastatur: m.art == "zahl" ? .decimalPad : .default,
                     hinweis: m.beschreibung.isEmpty ? nil : m.beschreibung
                 )
@@ -902,7 +885,7 @@ private struct Einwilligungen: View {
             let r = await tun()
             // Die Absage gilt einem Text, der nicht mehr dasteht.
             if !r.ok, !r.ohneAntwort, !verlassen, texte[m.code] != entwurf { return laeuft = false }
-            (wo, meldung) = (m.code, r)
+            fehler[m.code] = r.ok ? nil : r.meldung
             ErgebnisHaptik.senden(r.ok ? .success : .error)
             // Die Leiste dahinter liest sich selbst vor.
             if verlassen, !r.ok { gescheitert(r.meldung) } else { FehlerAnsage.senden(r.meldung) }

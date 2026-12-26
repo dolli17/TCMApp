@@ -155,13 +155,17 @@ struct Kontodaten: Sendable {
         }
     }
 
-    /// LK und nuLiga-ID (person_aendern); es gehen immer beide mit, nil loescht.
-    func speichereTennis(lk: String, nuligaId: String) async -> Ergebnis {
+    /// LK und nuLiga-ID (person_aendern); nil loescht. Mit `bisher` geht wie bei den Stammdaten nur mit, was sich geaendert hat.
+    func speichereTennis(lk: String, nuligaId: String, bisher: TennisLogik.Angaben? = nil) async -> Ergebnis {
         switch Profil.tennisEingabePruefen(lk: lk, nuligaId: nuligaId) {
         case let .fehler(m):
             return .fehler(m, feld: m == Profil.nuligaIdFehler ? TennisLogik.feldNuliga : TennisLogik.feldLk)
-        case let .ok(lk, nuligaId):
-            return await schreiben("Gespeichert.", "person_aendern", aenderung(["lk": lk, "nuliga_id": nuligaId]))
+        case let .ok(neueLk, neueId):
+            var werte: [String: String?] = [:]
+            if lk != bisher?.lk { werte.updateValue(neueLk, forKey: TennisLogik.feldLk) }
+            if nuligaId != bisher?.nuliga { werte.updateValue(neueId, forKey: TennisLogik.feldNuliga) }
+            if werte.isEmpty { return .fehler("Nichts geändert.") }
+            return await schreiben("Gespeichert.", "person_aendern", aenderung(werte))
         }
     }
 

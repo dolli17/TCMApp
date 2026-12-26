@@ -250,6 +250,45 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(zustand.pfad, [])
     }
 
+    /// Vor der Antwort dasselbe Formular noch einmal: Was dort niemand anfasst, zieht mit dem Nachladen mit und geht
+    /// nicht noch einmal hinaus.
+    func testDasselbeFormularGleichNochEinmal() async {
+        let a = Attrappe()
+        await meineDaten(a)
+        func nochEinmal(_ blatt: KontoBlatt, gespeichert: (feld: String, wert: String), dann: (feld: String, text: String)) async -> [String]? {
+            let antwort = DispatchGroup()
+            antwort.enter()
+            a.setze("person_aendern", .sobald(antwort, "", status: 204))
+            await sende("Speichern", "person_aendern", a)
+            zustand.pfad = []
+            await buehne.atme(0.7)
+            zustand.pfad = [.blatt(blatt)]
+            await buehne.warteAuf([dann.feld])
+            await buehne.atme(0.4)
+            await buehne.tippeText(dann.text, feld: dann.feld)
+            func nachgeladen() -> Bool { buehne.knoten().contains { $0.wert == gespeichert.wert } }
+            XCTAssertFalse(nachgeladen(), "\(blatt), noch keine Antwort: \(buehne.knoten().map(\.wert))")
+            a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { ($0["notfall_telefon"], $0[gespeichert.feld]) = ("0711 1", gespeichert.wert) })
+            antwort.leave()
+            let neu = await buehne.warte { nachgeladen() }
+            XCTAssertTrue(neu, "\(blatt): \(buehne.knoten().map(\.wert))")
+            a.setze("person_aendern", .leer)
+            await sende("Speichern", "person_aendern", a)
+            await bisZumWechsel()
+            XCTAssertEqual(zustand.pfad, [])
+            return (a.letzte("person_aendern")?["p_aenderung"] as? [String: Any]).map { Array($0.keys) }
+        }
+        let daten = await nochEinmal(.daten, gespeichert: ("telefon", "0711 123"), dann: ("Ort", " Nord"))
+        XCTAssertEqual(daten, ["ort"])
+
+        zustand.pfad = [.blatt(.tennis)]
+        await buehne.warteAuf([LkEingabe.beschriftung])
+        await buehne.atme(0.6)
+        await buehne.tippeText("0", feld: LkEingabe.beschriftung)
+        let tennis = await nochEinmal(.tennis, gespeichert: ("lk", "LK13"), dann: (TennisLogik.nuligaLabel, "123"))
+        XCTAssertEqual(tennis, ["nuliga_id"])
+    }
+
     /// Dem Notfallkontakt fehlt die Nummer. Hier gibt es das Feld nicht, also steht der Grund am Knopf.
     func testFehlerEinesFeldsVonAnderswo() async {
         let a = Attrappe()
@@ -468,7 +507,8 @@ final class HakenTests: BildschirmTestfall {
         await buehne.tippeText("Köchin", feld: "Beruf")
         await buehne.atme()
         XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
-        await buehne.warteAuf(["Das ist zu lang."])
+        let fehlt = await buehne.warteAuf(["Das ist zu lang."])
+        XCTAssertEqual(fehlt, [])
         await buehne.atme(0.4)
         XCTAssertTrue(buehne.knoten().map(\.wert).contains("Köchin"))
         XCTAssertEqual(angesagt, ["Das ist zu lang."])
@@ -491,6 +531,35 @@ final class HakenTests: BildschirmTestfall {
         await buehne.warteAuf(["Immer noch zu lang."])
         XCTAssertEqual(angesagt, ["Das ist zu lang.", "Immer noch zu lang."])
         XCTAssertEqual(haptik, [.error, .error])
+    }
+
+    /// Der Grund an einem Feld bleibt stehen, wenn ein anderes gelingt.
+    func testSichernGelingtNebenEinemFehler() async {
+        let a = Attrappe()
+        a.setze("meine_merkmale", json: merkmale([:]))
+        a.setze("merkmal_setzen", .fehler("P0001", "Das ist zu lang."))
+        buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+        await buehne.warteAuf(["Noah Brandt"])
+        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
+        await buehne.warteAuf(["Allergien", "Beruf"])
+        await buehne.atme(0.6)
+        func sichere(_ text: String, _ feld: String) async {
+            await buehne.tippeText(text, feld: feld)
+            await buehne.atme()
+            XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
+        }
+        await sichere("Köchin", "Beruf")
+        let fehlt = await buehne.warteAuf(["Das ist zu lang."])
+        XCTAssertEqual(fehlt, [])
+        a.setze("merkmal_setzen", .leer)
+        a.setze("meine_merkmale", json: merkmale(["allergien": "Birke"]))
+        await sichere("Birke", "Allergien")
+        // Danach laesst sich nur noch der Beruf sichern.
+        let fertig = await buehne.warte { self.buehne.knoten().filter { $0.label == "Sichern" }.map { $0.merkmale.contains(.notEnabled) } == [true, false] }
+        XCTAssertTrue(fertig)
+        XCTAssertEqual(angesagt, ["Das ist zu lang.", "Gespeichert."])
+        XCTAssertTrue(buehne.enthaelt("Das ist zu lang."), "\(buehne.texte())")
+        XCTAssertTrue(buehne.knoten().map(\.wert).contains("Köchin"))
     }
 
     /// Hinter einem anderen Tab ist die Seite noch offen: Der Grund steht nur am Feld, nicht noch einmal in der Leiste.
