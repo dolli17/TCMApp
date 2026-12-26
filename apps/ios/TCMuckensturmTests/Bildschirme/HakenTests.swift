@@ -253,7 +253,7 @@ final class HakenTests: BildschirmTestfall {
         await buehne.rolle()
         let zustimmung = "Ich erteile dieses Mandat. Als Kontoinhaber oder mit dessen Einverständnis."
         XCTAssertTrue(buehne.tippe(zustimmung))
-        a.setze("mein_mandat", .spaeter(try Beispiel.beispiel("mein_mandat-ohne"), nach: 1))
+        a.setze("mein_mandat", .spaeter(try Beispiel.beispiel("mein_mandat"), nach: 1))
         await sende(Mandatregeln.hinzufuegen, "mandat_erteilen", a)
         // Mit VoiceOver, an jeder Flaeche davor vorbei.
         buehne.tippe(zustimmung)
@@ -264,13 +264,18 @@ final class HakenTests: BildschirmTestfall {
         await buehne.atme(0.2)
         XCTAssertFalse(buehne.enthaelt(KontoLogik.mandatOhneAntwort), "Wohin der Grund schickt, steht noch der alte Stand.")
         XCTAssertFalse(frei(Mandatregeln.hinzufuegen))
-        await buehne.warte { self.haptik.count == 2 }
+        await buehne.atme(1.2)
         await uhr.vor(220)
         await buehne.atme(0.6)
         XCTAssertTrue(buehne.enthaelt(KontoLogik.mandatOhneAntwort), "\(buehne.texte())")
         XCTAssertFalse(buehne.enthaelt("Erneut versuchen"))
         XCTAssertTrue(frei(Mandatregeln.hinzufuegen))
         haengeAn(buehne.bild(), name: "haken-mandat-ohne-antwort")
+        konto.pfad = []
+        await buehne.atme(0.8)
+        konto.pfad = [.blatt(.bank)]
+        let fehlt = await buehne.warteAuf(["TCM-2026-00006"])
+        XCTAssertEqual(fehlt, [], "Doch angekommen: \(buehne.texte())")
     }
 
     // MARK: Kuendigen und loeschen
@@ -445,8 +450,7 @@ final class HakenTests: BildschirmTestfall {
 
     // MARK: Rueckmeldung
 
-    func testIdeeSenden() async {
-        let a = Attrappe()
+    private func schreibeIdee(_ a: Attrappe) async {
         buehne.zeige(NavigationStack { IdeenBildschirm() }.environment(a.sitzung()))
         await buehne.warteAuf([IdeenLogik.vorschlagen])
         XCTAssertTrue(buehne.tippe(IdeenLogik.vorschlagen))
@@ -454,6 +458,30 @@ final class HakenTests: BildschirmTestfall {
         await buehne.atme(0.8)
         await buehne.tippeText("Flutlicht", feld: "Titel")
         await buehne.atme()
+    }
+
+    /// Der Grund schickt zu den Ideen: Er kommt erst, wenn dort der neue Stand steht.
+    func testIdeeOhneAntwort() async {
+        let a = Attrappe()
+        await schreibeIdee(a)
+        a.setze("rueckmeldung_anlegen", .spaeter("<html>Bad gateway</html>", status: 502, nach: 0))
+        a.setze("ideen", .spaeter("[]", nach: 1))
+        await sende("Idee senden", "rueckmeldung_anlegen", a)
+        await uhr.vor(220)
+        await buehne.atme(0.2)
+        XCTAssertFalse(buehne.enthaelt(IdeenLogik.ohneAntwort(.idee)))
+        XCTAssertFalse(frei("Idee senden"))
+        await buehne.atme(1.2)
+        await uhr.vor(220)
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.enthaelt(IdeenLogik.ohneAntwort(.idee)), "\(buehne.texte())")
+        XCTAssertTrue(frei("Idee senden"))
+        XCTAssertEqual(haptik, [.error])
+    }
+
+    func testIdeeSenden() async {
+        let a = Attrappe()
+        await schreibeIdee(a)
         let geladen = a.aufrufe("ideen").count
         a.setze("rueckmeldung_anlegen", json: #""c0000000-0000-4000-8000-000000000009""#)
         await sende("Idee senden", "rueckmeldung_anlegen", a)

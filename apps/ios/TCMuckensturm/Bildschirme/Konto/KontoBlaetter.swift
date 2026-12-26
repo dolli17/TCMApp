@@ -87,9 +87,9 @@ struct KontoBlattInhalt: View {
                 vorgang.gelungen(lauf) { (fertig ?? gespeichert)(r.meldung, $0) }
                 return await geaendert()
             }
-            // Der Grund schickt zum Nachsehen: Dann steht dort schon, was vielleicht doch angekommen ist.
             let zuerst = r.ohneAntwort ? ohneAntwort : nil
-            if zuerst != nil { await geaendert() }
+            // Der Grund schickt ins Konto: Dann steht dort schon, was vielleicht doch angekommen ist. Vom Passwort steht dort nichts.
+            if zuerst != nil, art != .passwort { await geaendert() }
             let text = zuerst ?? r.meldung
             let gezeigt = vorgang.gescheitert(lauf, Fehlschlag(
                 text: text, feld: r.feld, wiederholbar: r.ohneAntwort && zuerst == nil, ohneAntwort: r.ohneAntwort

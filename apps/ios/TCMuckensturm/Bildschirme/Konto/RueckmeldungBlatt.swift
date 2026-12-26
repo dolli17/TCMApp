@@ -18,7 +18,7 @@ struct RueckmeldungBlatt: View {
     @Environment(Sitzung.self) private var sitzung
     @Environment(\.dismiss) private var schliessen
     /// Es kann etwas Neues in der Liste stehen: gleich neu laden.
-    let geaendert: (RueckmeldungsArt) -> Void
+    let geaendert: (RueckmeldungsArt) async -> Void
     /// Der Dank fuer die Bestaetigung auf der Seite dahinter.
     let fertig: (String) -> Void
 
@@ -30,7 +30,7 @@ struct RueckmeldungBlatt: View {
 
     /// - Parameter art: womit das Blatt aufgeht: „Idee“ aus der Liste, „Fehler“ aus dem Konto.
     init(
-        art: RueckmeldungsArt, geaendert: @escaping (RueckmeldungsArt) -> Void = { _ in }, fertig: @escaping (String) -> Void
+        art: RueckmeldungsArt, geaendert: @escaping (RueckmeldungsArt) async -> Void = { _ in }, fertig: @escaping (String) -> Void
     ) {
         _art = State(initialValue: art)
         self.geaendert = geaendert
@@ -116,8 +116,9 @@ struct RueckmeldungBlatt: View {
         let (art, titel, beschreibung) = (art, titel, beschreibung)
         Task {
             let r = await daten.anlegen(art: art, titel: titel, beschreibung: beschreibung)
-            if r.ok || r.ohneAntwort { geaendert(art) }
             guard r.ok else {
+                // Der Grund schickt zu den Ideen: Dann steht dort schon, was vielleicht doch angekommen ist.
+                if r.ohneAntwort { await geaendert(art) }
                 let text = r.ohneAntwort ? IdeenLogik.ohneAntwort(art) : r.meldung
                 vorgang.gescheitert(lauf, Fehlschlag(text: text, ohneAntwort: r.ohneAntwort))
                 return
@@ -127,6 +128,7 @@ struct RueckmeldungBlatt: View {
                 // Der Dank sagt mehr als der Haken und bleibt darum immer.
                 fertig(r.meldung)
             }
+            await geaendert(art)
         }
     }
 }

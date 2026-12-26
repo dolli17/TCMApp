@@ -77,7 +77,7 @@ struct IdeenBildschirm: View {
         .task(id: sortierung) { await laden(ideen == nil ? .erstes : .still) }
         .sheet(item: $blatt) { art in
             RueckmeldungBlatt(art: art) { gesendet in
-                if gesendet == .idee { Task { await laden(.still) } }
+                if gesendet == .idee { await laden(.still) }
             } fertig: { (meldung, fehlerMeldung) = ($0, nil) }
             .environment(sitzung)
         }

@@ -88,9 +88,9 @@ enum KontoLogik {
     static let mandatOhneAntwort =
         "Keine Antwort erhalten. Dein Mandat ist vielleicht schon erteilt. Sieh zuerst unter „Bankverbindung & Mandat“ nach."
     static let kuendigenOhneAntwort =
-        "Keine Antwort erhalten. Lade zuerst das Konto neu: Steht unten „\(Kuendigung.zuruecknehmen)“, ist sie schon eingereicht."
+        "Keine Antwort erhalten. Schließe das Blatt und sieh nach: Steht unten „\(Kuendigung.zuruecknehmen)“, ist sie schon eingereicht."
     static let zuruecknehmenOhneAntwort =
-        "Keine Antwort erhalten. Lade zuerst das Konto neu: Steht unten „\(Kuendigung.titel)“, ist sie schon zurückgenommen."
+        "Keine Antwort erhalten. Schließe das Blatt und sieh nach: Steht unten „\(Kuendigung.titel)“, ist sie schon zurückgenommen."
     static let loeschenOhneAntwort =
         "Keine Antwort erhalten. Dein Konto ist vielleicht schon gelöscht. Melde dich ab und prüfe, ob du dich noch anmelden kannst."
 
