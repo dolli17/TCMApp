@@ -19,7 +19,6 @@ import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import java.io.IOException
-import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Keine Antwort vom Server: kein Netz, Zeitueberschreitung, Verbindung abgerissen. */
@@ -48,9 +47,7 @@ fun authFehlerForm(fehler: Throwable): AuthFehlerForm = when {
     // Ohne Sitzung gar nicht erst gefragt (etwa updateUser): wie session_not_found von Auth
     fehler is SessionRequiredException -> AuthFehlerForm(code = "session_not_found")
     fehler is RestException -> AuthFehlerForm(status = fehler.statusCode, nachricht = fehler.description)
-    // SerializationException: ein Erfolg, der keiner von Auth ist
-    istVerbindungsfehler(fehler) || fehler is SerializationException ->
-        AuthFehlerForm(nachricht = fehler.message, ohneAntwort = true)
+    istVerbindungsfehler(fehler) -> AuthFehlerForm(nachricht = fehler.message, ohneAntwort = true)
     else -> AuthFehlerForm(nachricht = fehler.message)
 }
 

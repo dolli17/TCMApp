@@ -12,6 +12,7 @@ package de.tcmuckensturm.app.daten
 
 import de.tcmuckensturm.app.start.Umgebung
 import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.annotations.SupabaseInternal
 import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.auth.FlowType
 import io.github.jan.supabase.auth.SessionManager
@@ -22,6 +23,12 @@ import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.serializer.KotlinXSerializer
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpResponseValidator
+import io.ktor.client.statement.request
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import java.io.IOException
 import kotlinx.serialization.json.Json
 
 object SupabaseVerbindung {
@@ -40,6 +47,8 @@ object SupabaseVerbindung {
      * @param engine womit der Client ins Netz geht; die Tests reichen eine Attrappe mit
      *   nachgebauten Serverantworten herein (daten/Serverattrappe.kt), sonst OkHttp.
      */
+    // httpConfig ist der vorgesehene Weg zu Ktor, gilt der Bibliothek aber als intern. SitzungTest faellt auf, wenn es wegfaellt.
+    @OptIn(SupabaseInternal::class)
     fun client(
         umgebung: Umgebung,
         sitzungen: SessionManager,
@@ -49,6 +58,18 @@ object SupabaseVerbindung {
         createSupabaseClient(umgebung.supabaseUrl, umgebung.supabaseKey) {
             defaultSerializer = KotlinXSerializer(json)
             httpEngine = engine
+            // Ein Erfolg kommt nur von Auth selbst, nicht als HTML-Seite von dem, was davor steht. Beim Passwortlink
+            // liest supabase-kt die Antwort nicht. Seiten mit einem Fehlerstatus ordnet authFehlerForm zu.
+            httpConfig {
+                HttpResponseValidator {
+                    validateResponse { antwort ->
+                        val seite = antwort.contentType()?.match(ContentType.Text.Html) == true
+                        if (seite && antwort.status.isSuccess() && "/auth/v1/" in antwort.request.url.encodedPath) {
+                            throw IOException("HTML statt einer Antwort von Auth")
+                        }
+                    }
+                }
+            }
             install(Auth) {
                 sessionManager = sitzungen
                 flowType = FlowType.IMPLICIT

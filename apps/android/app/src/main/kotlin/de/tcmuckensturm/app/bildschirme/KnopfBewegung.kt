@@ -174,6 +174,8 @@ fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, hapt
             }
         }
     }
+    // Was vor einem Versuch drueckte, zaehlt danach nicht mehr und haelt den Knopf auch nicht unten.
+    LaunchedEffect(druck.versuch) { offen.clear() }
     LaunchedEffect(druck.haelt) {
         if (druck.tiefe.targetValue == druck.ruhe) return@LaunchedEffect
         druck.ohneBewegung = animationenAus(context)

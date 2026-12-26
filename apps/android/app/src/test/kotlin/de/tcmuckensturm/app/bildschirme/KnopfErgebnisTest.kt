@@ -547,6 +547,7 @@ class KnopfErgebnisTest {
         scheitern()
 
         // Die Taste liegt schon, dann startet ein Finger den Versuch.
+        val inRuhe = schriftOben()
         knopf().performKeyInput { keyDown(Key.Enter) }
         compose.runOnUiThread { vorgang.starten { neueAntwort().await() } }
         warte(32)
@@ -554,6 +555,7 @@ class KnopfErgebnisTest {
         knopf().performKeyInput { keyUp(Key.Enter) }
         compose.waitForIdle()
         assertEquals(3, antworten.size)
+        assertEquals("und der Knopf steht wieder oben", inRuhe, schriftOben(), 0.01f)
         knopf().performKeyInput { pressKey(Key.Enter) }
         compose.waitForIdle()
         assertEquals("die naechste zaehlt", 4, antworten.size)

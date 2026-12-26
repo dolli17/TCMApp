@@ -415,9 +415,9 @@ class SitzungTest {
             }
             assertEquals(if (status < 500) Anmeldefehler.VERBINDUNG else Anmeldefehler.SERVER, s.anmelden("max@tcm.local", "geheim123")?.text)
         }
-        // Auch nicht, wenn sie sich als Erfolg ausgibt. Beim Link liest supabase-kt sie gar nicht.
+        // Und kein Erfolg: Beim Link hiesse es sonst "Schau in dein Postfach", obwohl nichts verschickt wurde.
         antworten(Antwort(200, "<html>Willkommen im WLAN</html>", "text/html"))
-        assertEquals(listOf(true, null, true), offen())
+        assertEquals(listOf(true, true, true), offen())
         server.ohneNetz = true
         assertEquals(listOf(true, true, true), offen())
     }
