@@ -1,0 +1,276 @@
+package de.tcmuckensturm.app.bildschirme.verwaltung
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.bildschirme.Blatt
+import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
+import de.tcmuckensturm.app.bildschirme.rememberBlatt
+import de.tcmuckensturm.app.daten.Meldung
+import de.tcmuckensturm.app.daten.PlatzErgebnis
+import de.tcmuckensturm.app.daten.SerienTermin
+import de.tcmuckensturm.app.daten.VerwaltungsQuelle
+import de.tcmuckensturm.app.theme.TcmTheme
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Was die Blaetter der Verwaltung nach dem Absenden tun, mit gestellter Uhr. Den Haken selbst prueft BlattTest. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h1600dp-xxhdpi")
+class VerwaltungAblaufTest {
+    @get:Rule val compose = createComposeRule()
+
+    /** Haelt jedes Schreiben an, bis der Test antwortet. */
+    private class Gehalten(val innen: VerwaltungAttrappe) : VerwaltungsQuelle by innen {
+        val antworten = mutableListOf<CompletableDeferred<PlatzErgebnis?>>()
+        var vorschau: Result<List<SerienTermin>>? = null
+
+        /** null: antworten wie die Attrappe. */
+        private suspend fun oder(sonst: suspend () -> PlatzErgebnis): PlatzErgebnis {
+            val r = sonst()
+            return CompletableDeferred<PlatzErgebnis?>().also { antworten += it }.await() ?: r
+        }
+
+        override suspend fun sperre(platzIds: List<String>, tag: String, von: String, bis: String, artCode: String, grund: String, verdraengen: Boolean) =
+            oder { innen.sperre(platzIds, tag, von, bis, artCode, grund, verdraengen) }
+        override suspend fun vorschau(f: SerienEingabe) = innen.vorschau(f).let { vorschau ?: it }
+        override suspend fun legeSerieAn(f: SerienEingabe, verdraengen: Boolean) = oder { innen.legeSerieAn(f, verdraengen) }
+        override suspend fun aendereSerie(id: String, startTime: String, endTime: String, titel: String, validTo: String, verdraengen: Boolean) =
+            oder { innen.aendereSerie(id, startTime, endTime, titel, validTo, verdraengen) }
+        override suspend fun beendeSerie(id: String) = oder { innen.beendeSerie(id) }
+    }
+
+    private var offen by mutableStateOf(true)
+    private var zu = 0
+
+    private fun warte(millis: Long) = compose.mainClock.advanceTimeBy(millis)
+    private fun knopf(name: String): SemanticsNodeInteraction = compose.onNode(hasText(name) and hasClickAction())
+
+    private fun zeige(melden: (String, Boolean) -> Unit, inhalt: @Composable (Blatt) -> Unit) {
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                if (offen) {
+                    inhalt(
+                        rememberBlatt(melden) {
+                            zu++
+                            offen = false
+                        },
+                    )
+                } else {
+                    Text("Dahinter")
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+    }
+
+    private fun zeige(q: Gehalten, blatt: VerwaltungBlatt): VerwaltungModell {
+        val m = VerwaltungModell(q, uhr = { VerwaltungAttrappe.JETZT })
+        runBlocking {
+            m.ladeIch()
+            m.laden()
+        }
+        zeige({ text, _ -> m.melden(text) }) { VerwaltungBlattInhalt(m, blatt, it) }
+        return m
+    }
+
+    private fun tippe(knoten: SemanticsNodeInteraction) {
+        knoten.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun tippe(name: String) = tippe(knopf(name))
+
+    private fun schreibe(feld: String, text: String) {
+        compose.onNode(hasContentDescription(feld)).performTextReplacement(text)
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun Gehalten.antworte(r: PlatzErgebnis? = null) {
+        compose.runOnUiThread { antworten.last().complete(r) }
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    // ---- Sperren ---------------------------------------------------------------------
+
+    /** Im Weg liegt etwas: Das ist kein Fehler und kein Erfolg, sondern sofort eine Frage. */
+    @Test
+    fun sperrenMitBuchungenImWegFragtSofort() {
+        val q = Gehalten(VerwaltungAttrappe(sperrKollisionen = 3))
+        val m = zeige(q, VerwaltungBlatt.Sperren)
+        tippe(compose.onNode(hasContentDescription("Alle Plätze wählen")))
+        tippe("Platz 1, 2, 3 und 4 sperren")
+        q.antworte()
+        compose.onNodeWithText("Doch nicht").assertExists()
+        knopf("Platz 1, 2, 3 und 4 sperren").assertIsEnabled()
+        tippe(compose.onAllNodes(hasText("3 Buchungen verdrängen") and hasClickAction()).onLast())
+        // Die Frage ist zu, bevor gesendet ist.
+        compose.onNodeWithText("Doch nicht").assertDoesNotExist()
+        assertEquals(2, q.antworten.size)
+        assertTrue(q.innen.aufrufe.last().endsWith("verdraengen=true"))
+        q.antworte()
+        warte(400)
+        assertEquals(0, zu)
+        assertNull("erst mit dem Wechsel", m.meldung)
+        warte(200)
+        assertEquals(1, zu)
+        assertEquals("wer verdraengt ist, sagt der Haken nicht", VerwaltungLogik.gesperrtMeldung(4, 3), m.meldung?.meldung)
+    }
+
+    // ---- Serie anlegen --------------------------------------------------------------------
+
+    /** Nach einem Fehler gilt die Vorschau nicht mehr: Vielleicht liegt die eigene Serie schon da. */
+    @Test
+    fun serieAnlegenOhneAntwortBeginntWiederMitDerVorschau() {
+        val q = Gehalten(VerwaltungAttrappe())
+        q.vorschau = Result.success(VerwaltungAttrappe.TERMINE.filter { it.belegungId == null })
+        zeige(q, VerwaltungBlatt.SerieAnlegen)
+        schreibe("Titel", "Jugendtraining")
+        tippe("Vorschau")
+        val name = VerwaltungLogik.anlegenText(2, 0)
+        tippe(name)
+        assertEquals(1, q.antworten.size)
+        q.antworte(PlatzErgebnis(false, KEIN_NETZ, ohneAntwort = true))
+        warte(1_500)
+        compose.onNodeWithText("Die Serie ist vielleicht schon angelegt.", substring = true).assertExists()
+        compose.onNodeWithText(ERNEUT_VERSUCHEN).assertDoesNotExist()
+        compose.onNodeWithText(name).assertDoesNotExist()
+        knopf("Vorschau").assertIsEnabled()
+        tippe("Vorschau")
+        assertEquals("nur geprueft", 1, q.antworten.size)
+        knopf(name).assertIsEnabled()
+    }
+
+    /** Die Vorschau aendert nichts und darf beliebig oft kommen. */
+    @Test
+    fun vorschauOhneAntwortDarfManWiederholen() {
+        val q = Gehalten(VerwaltungAttrappe())
+        q.vorschau = Result.failure(Meldung(KEIN_NETZ, ohneAntwort = true))
+        zeige(q, VerwaltungBlatt.SerieAnlegen)
+        schreibe("Titel", "Jugendtraining")
+        tippe("Vorschau")
+        warte(1_500)
+        compose.onNodeWithText(KEIN_NETZ).assertExists()
+        q.vorschau = Result.success(VerwaltungAttrappe.TERMINE.filter { it.belegungId == null })
+        tippe(ERNEUT_VERSUCHEN)
+        warte(500)
+        knopf(VerwaltungLogik.anlegenText(2, 0)).assertIsEnabled()
+        assertEquals(0, zu)
+    }
+
+    // ---- Serie aendern und beenden -----------------------------------------------------------
+
+    /** Zwei Knoepfe, ein Vorgang: Der rote zeigt sein Ergebnis selbst, der andere wartet. */
+    @Test
+    fun serieBeendenZeigtDasErgebnisAmRotenKnopf() {
+        val q = Gehalten(VerwaltungAttrappe())
+        val m = zeige(q, VerwaltungBlatt.SerieAendern(VerwaltungAttrappe.SERIEN.first()))
+        schreibe("Titel", "Training Herren 50")
+        tippe("Serie beenden")
+        tippe("7 Termine absagen")
+        assertEquals(1, q.antworten.size)
+        knopf("Serie beenden").assertIsNotEnabled()
+        knopf("Änderung speichern").assertIsNotEnabled()
+        tippe(knopf("Änderung speichern"))
+        assertEquals(1, q.antworten.size)
+
+        q.antworte(PlatzErgebnis(false, KEIN_NETZ, ohneAntwort = true))
+        warte(1_500)
+        val satz = "Die Serie ist vielleicht schon beendet."
+        compose.onNodeWithText(satz, substring = true).assertExists()
+        knopf("Serie beenden").assertIsEnabled()
+        // Sein Grund gilt nicht fuer den anderen Knopf.
+        tippe("Änderung speichern")
+        compose.onNodeWithText(satz, substring = true).assertDoesNotExist()
+        assertEquals(2, q.antworten.size)
+        knopf("Serie beenden").assertIsNotEnabled()
+        q.antworte()
+        warte(600)
+        assertEquals(1, zu)
+        assertEquals(VerwaltungLogik.serieGeaendertMeldung(3, 0), m.meldung?.meldung)
+    }
+
+    // ---- Neue Fassung -----------------------------------------------------------------------
+
+    private fun fassung(q: MitgliederAttrappe): RechtstexteModell {
+        val m = RechtstexteModell(q)
+        runBlocking { m.laden() }
+        zeige(m::melden) { b -> FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, b) }
+        schreibe("Titel", "Satzung 2027")
+        veroeffentliche()
+        return m
+    }
+
+    private fun veroeffentliche() {
+        tippe("Veröffentlichen")
+        tippe(compose.onAllNodes(hasText("Veröffentlichen") and hasClickAction()).onLast())
+        warte(1_500)
+    }
+
+    /** Eine zweite Fassung mit demselben Text darf nicht entstehen: Der naechste Versuch sieht zuerst nach. */
+    @Test
+    fun neueFassungOhneAntwortSiehtZuerstNach() {
+        val q = MitgliederAttrappe(schreibfehler = KEIN_NETZ)
+        q.ohneAntwort = true
+        val m = fassung(q)
+        assertEquals(1, q.aufrufe.size)
+        compose.onNodeWithText(MitgliederLogik.FASSUNG_OFFEN).assertExists()
+        assertEquals(0, zu)
+
+        // Sie war doch angekommen.
+        val vorher = q.fassungen.first { it.code == "satzung" }
+        q.fassungen = q.fassungen + vorher.copy(id = "r-neu", titel = "Satzung 2027", fassung = vorher.fassung + 1)
+        tippe("Veröffentlichen")
+        compose.onNodeWithText("Neue Fassung veröffentlichen?").assertDoesNotExist()
+        warte(700)
+        assertEquals("nichts noch einmal gesendet", 1, q.aufrufe.size)
+        assertEquals(1, zu)
+        compose.waitForIdle()
+        assertTrue(m.stand!!.first { it.code == "satzung" }.aktiv?.titel == "Satzung 2027")
+    }
+
+    /** Sie steht nicht da: Dann wird wieder gefragt und erst danach gesendet. */
+    @Test
+    fun neueFassungNichtAngekommenFragtWieder() {
+        val q = MitgliederAttrappe(schreibfehler = KEIN_NETZ)
+        q.ohneAntwort = true
+        fassung(q)
+        tippe("Veröffentlichen")
+        warte(300)
+        compose.onNodeWithText("Neue Fassung veröffentlichen?").assertExists()
+        assertEquals(1, q.aufrufe.size)
+        assertEquals(0, zu)
+    }
+
+    private companion object {
+        const val KEIN_NETZ = "Keine Verbindung zum Server."
+    }
+}

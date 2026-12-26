@@ -1,0 +1,374 @@
+package de.tcmuckensturm.app.bildschirme.konto
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.bildschirme.Blatt
+import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
+import de.tcmuckensturm.app.bildschirme.home.Abschnitt
+import de.tcmuckensturm.app.bildschirme.rememberBlatt
+import de.tcmuckensturm.app.daten.Ergebnis
+import de.tcmuckensturm.app.daten.MerkmalZeile
+import de.tcmuckensturm.app.start.PasswortTexte
+import de.tcmuckensturm.app.theme.TcmTheme
+import de.tcmuckensturm.kern.KontoLoeschen
+import de.tcmuckensturm.kern.Kuendigung
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Was die Formulare des Kontos nach dem Absenden tun, mit gestellter Uhr. Den Haken selbst prueft BlattTest. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h1400dp-xxhdpi")
+class KontoAblaufTest {
+    @get:Rule val compose = createComposeRule()
+
+    private var inhalt by mutableStateOf(KontoBeispiel.inhalt)
+    private var offen by mutableStateOf(true)
+    private val antworten = mutableListOf<Pair<String, CompletableDeferred<Ergebnis>>>()
+    private val gemeldet = mutableListOf<Pair<String, Boolean>>()
+    private var nachgeladen = 0
+    private var geloescht = 0
+    private var zu = 0
+    private lateinit var blatt: Blatt
+
+    private val aktionen = object : KontoAktionen {
+        private suspend fun frage(was: String) = CompletableDeferred<Ergebnis>().also { antworten += was to it }.await()
+        override suspend fun speichereProfil(neu: Map<String, String>, alt: Map<String, String>) = frage("profil ${neu["notfall_name"]}")
+        override suspend fun speichereTennis(lk: String, nuligaId: String) = frage("tennis")
+        override suspend fun setzeMerkmal(code: String, option: String?, text: String?) = frage("$code=$text")
+        override suspend fun entferneMerkmal(code: String, option: String?) = frage("$code weg")
+        override suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean) = frage("mandat")
+        override suspend fun passwortSpeichern(neu: String) = frage("passwort")
+        override suspend fun kuendigen(grund: String?) = frage("kuendigen")
+        override suspend fun kuendigungZuruecknehmen() = frage("zuruecknehmen")
+        override suspend fun loeschHindernisse(): List<String> = emptyList()
+        override suspend fun kontoLoeschen(bestaetigung: String, nachname: String) = frage("loeschen")
+    }
+
+    private fun zeige(art: KontoBlatt, mit: KontoInhalt = KontoBeispiel.inhalt) {
+        inhalt = mit
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                if (offen) {
+                    blatt = rememberBlatt({ text, gesehen -> gemeldet += text to gesehen }) {
+                        zu++
+                        offen = false
+                    }
+                    KontoBlattInhalt(
+                        art, inhalt, "anna.meier@example.com", aktionen, blatt,
+                        nachladen = {
+                            nachgeladen++
+                            null
+                        },
+                        erneut = {},
+                        geloescht = { geloescht++ },
+                    )
+                } else {
+                    Text("Dahinter")
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+    }
+
+    private fun warte(millis: Long) = compose.mainClock.advanceTimeBy(millis)
+    private fun knopf(name: String): SemanticsNodeInteraction = compose.onNode(hasText(name) and hasClickAction())
+    private fun feld(name: String): SemanticsNodeInteraction = compose.onNode(hasContentDescription(name))
+
+    private fun tippe(name: String) {
+        knopf(name).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun schreibe(feld: String, text: String) {
+        feld(feld).performTextReplacement(text)
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun antworte(r: Ergebnis) {
+        compose.runOnUiThread { antworten.last().second.complete(r) }
+        compose.waitForIdle()
+        warte(32)
+    }
+
+    /** Bis der Grund nach dem roten Kreis am Knopf steht. */
+    private fun ohneAntwort() {
+        antworte(Ergebnis.fehler(KEIN_NETZ, ohneAntwort = true))
+        warte(1_500)
+    }
+
+    // ---- Speichern -------------------------------------------------------------------
+
+    @Test
+    fun speichernLaedtGleichNeuUndBehaeltDasFormular() {
+        zeige(KontoBlatt.NOTFALL)
+        schreibe("Name", "Jule Meier")
+        tippe("Speichern")
+        antworte(Ergebnis.erfolg("Gespeichert."))
+        assertEquals("nicht erst nach dem Haken", 1, nachgeladen)
+        // Dahinter ist der neue Stand schon da; hier steht noch, was abgeschickt ist.
+        inhalt = KontoBeispiel.inhalt.copy(profil = Abschnitt.Wert(KontoBeispiel.profil.copy(notfallName = "Vom Server")))
+        warte(200)
+        feld("Name").assertTextContains("Jule Meier")
+        assertEquals(0, zu)
+        warte(500)
+        assertEquals(1, zu)
+        assertEquals(listOf("Gespeichert." to true), gemeldet)
+        assertEquals(1, nachgeladen)
+    }
+
+    /** Dahinter ist nach der fehlenden Antwort neu geladen. Der zweite Versuch schickt trotzdem dasselbe noch einmal. */
+    @Test
+    fun speichernOhneAntwortDarfManWiederholen() {
+        zeige(KontoBlatt.NOTFALL)
+        schreibe("Name", "Jule Meier")
+        tippe("Speichern")
+        ohneAntwort()
+        assertEquals(1, nachgeladen)
+        inhalt = KontoBeispiel.inhalt.copy(profil = Abschnitt.Wert(KontoBeispiel.profil.copy(notfallName = "Jule Meier")))
+        compose.onNodeWithText(KEIN_NETZ).assertExists()
+        tippe(ERNEUT_VERSUCHEN)
+        assertEquals(listOf("profil Jule Meier", "profil Jule Meier"), antworten.map { it.first })
+        antworte(Ergebnis.erfolg("Gespeichert."))
+        warte(700)
+        assertEquals(1, zu)
+    }
+
+    @Test
+    fun ablehnungLaedtNichtNeu() {
+        zeige(KontoBlatt.NOTFALL)
+        schreibe("Name", "Jule Meier")
+        tippe("Speichern")
+        antworte(Ergebnis.fehler("Dazu fehlt dir die Berechtigung."))
+        warte(1_500)
+        assertEquals(0, nachgeladen)
+        compose.onNodeWithText("Dazu fehlt dir die Berechtigung.").assertExists()
+        knopf("Speichern").assertIsEnabled()
+    }
+
+    // ---- Wo Wiederholen etwas doppelt taete ------------------------------------------------
+
+    private fun bleibtBeimNamen(name: String, satz: String) {
+        ohneAntwort()
+        assertEquals(1, antworten.size)
+        compose.onNodeWithText(satz).assertExists()
+        compose.onNodeWithText(ERNEUT_VERSUCHEN).assertDoesNotExist()
+        knopf(name).assertIsEnabled()
+        assertEquals(0, zu)
+        assertTrue(gemeldet.isEmpty())
+    }
+
+    @Test
+    fun mandatOhneAntwort() {
+        zeige(KontoBlatt.MANDAT, KontoBeispiel.ohneMandat)
+        schreibe("Kontoinhaber", "Anna Meier")
+        schreibe("IBAN", "DE89 3704 0044 0532 0130 00")
+        compose.onNode(isToggleable()).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+        val name = KontoLogik.mandatAktion(KontoBeispiel.ohneMandat).knopf!!
+        tippe(name)
+        bleibtBeimNamen(name, KontoLogik.MANDAT_OFFEN)
+        assertEquals("ob es schon steht, zeigt die Bankseite", 1, nachgeladen)
+    }
+
+    @Test
+    fun passwortOhneAntwort() {
+        zeige(KontoBlatt.PASSWORT)
+        schreibe("Neues Passwort", "tennis-2026")
+        schreibe("Passwort wiederholen", "tennis-2026")
+        tippe("Speichern")
+        bleibtBeimNamen("Speichern", PasswortTexte.PASSWORT_OFFEN)
+    }
+
+    /** Was schon hier auffaellt, geht nicht ins Netz und steht am Feld. */
+    @Test
+    fun passwortRegelnStehenAmFeld() {
+        zeige(KontoBlatt.PASSWORT)
+        schreibe("Neues Passwort", "tennis-2026")
+        schreibe("Passwort wiederholen", "tennis-2027")
+        tippe("Speichern")
+        warte(1_500)
+        assertEquals(0, antworten.size)
+        compose.onNodeWithText(PasswortTexte.UNGLEICH).assertExists()
+        schreibe("Passwort wiederholen", "tennis-2026")
+        warte(300)
+        compose.onNodeWithText(PasswortTexte.UNGLEICH).assertDoesNotExist()
+    }
+
+    @Test
+    fun kuendigenOhneAntwort() {
+        zeige(KontoBlatt.LOESCHEN)
+        tippe(Kuendigung.ABSENDEN)
+        tippe(Kuendigung.BESTAETIGEN)
+        bleibtBeimNamen(Kuendigung.ABSENDEN, KontoLogik.KUENDIGEN_OFFEN)
+    }
+
+    @Test
+    fun zuruecknehmenOhneAntwort() {
+        zeige(KontoBlatt.LOESCHEN, EINGEREICHT)
+        tippe(Kuendigung.ZURUECKNEHMEN)
+        tippe(Kuendigung.ZURUECKNEHMEN_BESTAETIGEN)
+        bleibtBeimNamen(Kuendigung.ZURUECKNEHMEN, KontoLogik.ZURUECKNEHMEN_OFFEN)
+    }
+
+    @Test
+    fun loeschenOhneAntwort() {
+        zeige(KontoBlatt.LOESCHEN, OHNE_MITGLIEDSCHAFT)
+        schreibe("Nachname", "Meier")
+        tippe(KontoLoeschen.ABSENDEN)
+        tippe(KontoLoeschen.BESTAETIGEN)
+        bleibtBeimNamen(KontoLoeschen.ABSENDEN, KontoLogik.LOESCHEN_OFFEN)
+        assertEquals("angemeldet bleibt man", 0, geloescht)
+    }
+
+    // ---- Kuendigung und Loeschen -------------------------------------------------------------
+
+    /** Das Blatt bleibt und sagt, was gilt. Dass dahinter schon "eingereicht" steht, macht aus dem Knopf keinen anderen. */
+    @Test
+    fun nachDerKuendigungStehtDasErgebnisImBlatt() {
+        zeige(KontoBlatt.LOESCHEN)
+        tippe(Kuendigung.ABSENDEN)
+        tippe(Kuendigung.BESTAETIGEN)
+        antworte(Ergebnis.erfolg(Kuendigung.EINGEREICHT))
+        inhalt = EINGEREICHT
+        warte(300)
+        knopf(Kuendigung.ABSENDEN).assertIsNotEnabled()
+        compose.onNodeWithText(Kuendigung.ZURUECKNEHMEN).assertDoesNotExist()
+        warte(400)
+        compose.onNodeWithText(Kuendigung.EINGEREICHT).assertExists()
+        compose.onNode(hasText(Kuendigung.ABSENDEN) and hasClickAction()).assertDoesNotExist()
+        compose.onNode(hasText(Kuendigung.ZURUECKNEHMEN) and hasClickAction()).assertDoesNotExist()
+        assertEquals(1, nachgeladen)
+        assertEquals(0, zu)
+        assertTrue(gemeldet.isEmpty())
+    }
+
+    /** Abgemeldet wird erst, wenn der Knopf es gezeigt hat: Sonst verschwaende die Seite unter dem Haken. */
+    @Test
+    fun geloeschtMeldetErstNachDemHakenAb() {
+        zeige(KontoBlatt.LOESCHEN, OHNE_MITGLIEDSCHAFT)
+        schreibe("Nachname", "Meier")
+        tippe(KontoLoeschen.ABSENDEN)
+        tippe(KontoLoeschen.BESTAETIGEN)
+        antworte(Ergebnis.erfolg(KontoLoeschen.GELOESCHT))
+        warte(450)
+        assertEquals(0, geloescht)
+        warte(200)
+        assertEquals(1, geloescht)
+        compose.onNodeWithText(KontoLoeschen.GELOESCHT).assertExists()
+        warte(2_000)
+        assertEquals(1, geloescht)
+    }
+
+    @Test
+    fun geloeschtMeldetAuchAbWennJemandVorherSchliesst() {
+        zeige(KontoBlatt.LOESCHEN, OHNE_MITGLIEDSCHAFT)
+        schreibe("Nachname", "Meier")
+        tippe(KontoLoeschen.ABSENDEN)
+        tippe(KontoLoeschen.BESTAETIGEN)
+        antworte(Ergebnis.erfolg(KontoLoeschen.GELOESCHT))
+        warte(100)
+        compose.runOnUiThread { blatt.zurueck() }
+        compose.waitForIdle()
+        warte(64)
+        assertEquals(1, zu)
+        assertEquals(1, geloescht)
+        assertEquals(listOf(KontoLoeschen.GELOESCHT to false), gemeldet)
+    }
+
+    // ---- Einwilligungen (TCM-172) -----------------------------------------------------------------
+
+    @Test
+    fun sichernBehaeltAndereEingaben() {
+        zeige(KontoBlatt.EINWILLIGUNGEN, mitTexten("alt", "alt"))
+        schreibe("Trikotname", "MEIER")
+        schreibe("Allergien", "Nüsse")
+        compose.onAllNodesWithText("Sichern")[0].performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+        assertEquals("trikot=MEIER", antworten.single().first)
+        // Auch waehrenddessen darf man weitertippen.
+        schreibe("Allergien", "Nüsse, Bienen")
+        inhalt = mitTexten("MEIER", "alt")
+        antworte(Ergebnis.erfolg("Gespeichert."))
+        warte(200)
+        feld("Trikotname").assertTextContains("MEIER")
+        feld("Allergien").assertTextContains("Nüsse, Bienen")
+        assertEquals(1, nachgeladen)
+        compose.onAllNodesWithText("Sichern")[0].assertIsNotEnabled()
+        compose.onAllNodesWithText("Sichern")[1].assertIsEnabled()
+    }
+
+    @Test
+    fun sichernFehlerStehtAmFeldUndBehaeltAlles() {
+        zeige(KontoBlatt.EINWILLIGUNGEN, mitTexten("alt", "alt"))
+        schreibe("Trikotname", "MEIER")
+        schreibe("Allergien", "Nüsse")
+        compose.onAllNodesWithText("Sichern")[0].performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+        antworte(Ergebnis.fehler("Das ist zu lang."))
+        warte(200)
+        compose.onNodeWithText("Das ist zu lang.").assertExists()
+        feld("Trikotname").assertTextContains("MEIER")
+        feld("Allergien").assertTextContains("Nüsse")
+        // Der andere Text hat damit nichts zu tun.
+        schreibe("Allergien", "Pollen")
+        compose.onNodeWithText("Das ist zu lang.").assertExists()
+        schreibe("Trikotname", "MEI")
+        warte(200)
+        compose.onNodeWithText("Das ist zu lang.").assertDoesNotExist()
+    }
+
+    private fun mitTexten(trikot: String, allergien: String) = KontoBeispiel.inhalt.copy(
+        merkmale = Abschnitt.Wert(
+            listOf("trikot" to ("Trikotname" to trikot), "allergien" to ("Allergien" to allergien)).map { (code, wert) ->
+                MerkmalZeile(
+                    code = code, name = wert.first, wertart = "text", textwert = wert.second, gesetztAm = "2026-05-01T10:00:00+00:00",
+                    selbstAenderbar = true, darfIch = true,
+                )
+            },
+        ),
+    )
+
+    private companion object {
+        const val KEIN_NETZ = "Keine Verbindung zum Server."
+        val EINGEREICHT = KontoBeispiel.inhalt.copy(
+            profil = Abschnitt.Wert(
+                KontoBeispiel.profil.copy(
+                    mitgliedschaft = KontoBeispiel.profil.mitgliedschaft!!.copy(gekuendigtAm = "2026-10-01", ende = "2099-12-31"),
+                ),
+            ),
+        )
+        val OHNE_MITGLIEDSCHAFT = KontoBeispiel.inhalt.copy(
+            profil = Abschnitt.Wert(KontoBeispiel.profil.copy(mitglied = false, mitgliedschaft = null)),
+        )
+    }
+}
