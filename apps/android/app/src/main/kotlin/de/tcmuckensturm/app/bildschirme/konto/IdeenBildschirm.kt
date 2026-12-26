@@ -125,8 +125,9 @@ fun IdeenBildschirm(zurueck: () -> Unit) {
         EinreichenBlatt(
             art = RueckmeldungsArt.IDEE,
             senden = modell::einreichen,
-            fertig = {},
-            schliessen = { blatt = false },
+            // Der Dank sagt mehr als der Haken und steht immer da.
+            melden = { text, _ -> modell.melden(Hinweis(ok = true, text)) },
+            weg = { blatt = false },
         )
     }
 }

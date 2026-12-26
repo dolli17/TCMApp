@@ -16,7 +16,6 @@ package de.tcmuckensturm.app.bildschirme.konto
 
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -47,19 +46,13 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Phone
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +61,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -83,24 +78,33 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.tcmuckensturm.app.bildschirme.Ansage
+import de.tcmuckensturm.app.bildschirme.Blatt
+import de.tcmuckensturm.app.bildschirme.BlattFenster
+import de.tcmuckensturm.app.bildschirme.BlattSchutz
 import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.Erneut
 import de.tcmuckensturm.app.bildschirme.FehlerKarte
 import de.tcmuckensturm.app.bildschirme.FeldStil
-import de.tcmuckensturm.app.bildschirme.FussLeiste
 import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.GrauFlaeche
 import de.tcmuckensturm.app.bildschirme.GrossKnopf
 import de.tcmuckensturm.app.bildschirme.GrossStil
 import de.tcmuckensturm.app.bildschirme.Karte
 import de.tcmuckensturm.app.bildschirme.KleinKopf
+import de.tcmuckensturm.app.bildschirme.KnopfGruppe
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.Knopfstand
 import de.tcmuckensturm.app.bildschirme.Pille
 import de.tcmuckensturm.app.bildschirme.PillenTon
 import de.tcmuckensturm.app.bildschirme.FeldReihe
 import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
+import de.tcmuckensturm.app.bildschirme.SeiteMitLeiste
+import de.tcmuckensturm.app.bildschirme.eingabenStehen
 import de.tcmuckensturm.app.bildschirme.schalterFarben
+import de.tcmuckensturm.app.bildschirme.zeigtFehler
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
@@ -112,7 +116,6 @@ import de.tcmuckensturm.app.start.PasswortRegeln
 import de.tcmuckensturm.app.start.PasswortTexte
 import de.tcmuckensturm.app.start.Sitzung
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Radius
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.Lk
@@ -123,7 +126,7 @@ import de.tcmuckensturm.kern.MeinProfil
 import de.tcmuckensturm.kern.Profil
 import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
 
 /** Was die Blaetter schreiben. */
 interface KontoAktionen {
@@ -138,8 +141,7 @@ interface KontoAktionen {
     /** Das eigene SEPA-Mandat hinzufuegen oder wechseln (mandat_erteilen). */
     suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean): Ergebnis
 
-    /** null bei Erfolg, sonst der Satz fuer die Anzeige. */
-    suspend fun passwortSpeichern(neu: String): String?
+    suspend fun passwortSpeichern(neu: String): Ergebnis
 
     /** Kuendigung zum Jahresende (kuendigen). */
     suspend fun kuendigen(grund: String?): Ergebnis
@@ -150,7 +152,7 @@ interface KontoAktionen {
     /** Saetze, die gegen das Loeschen sprechen (konto_loeschen_pruefen); leer heisst: es geht. */
     suspend fun loeschHindernisse(): List<String>
 
-    /** Konto loeschen (konto_loeschen); danach meldet die Sitzung ab. */
+    /** Konto loeschen (konto_loeschen). Abgemeldet wird erst, wenn der Knopf es gezeigt hat. */
     suspend fun kontoLoeschen(bestaetigung: String, nachname: String): Ergebnis
 }
 
@@ -167,15 +169,14 @@ class SitzungsAktionen(
     override suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean) = daten.erteileMandat(iban, kontoinhaber, bestaetigt)
 
     // imKonto: ist die Sitzung weg (401, session_not_found), heisst es "neu anmelden" statt "Link abgelaufen".
-    override suspend fun passwortSpeichern(neu: String) = sitzung.passwortSpeichern(neu, imKonto = true)?.text
+    override suspend fun passwortSpeichern(neu: String) =
+        sitzung.passwortSpeichern(neu, imKonto = true)?.let { Ergebnis.fehler(it.text, ohneAntwort = it.ohneAntwort) }
+            ?: Ergebnis.erfolg(PasswortTexte.GESPEICHERT)
+
     override suspend fun kuendigen(grund: String?) = daten.kuendigen(grund)
     override suspend fun kuendigungZuruecknehmen() = daten.kuendigungZuruecknehmen()
     override suspend fun loeschHindernisse() = daten.loeschHindernisse()
-    override suspend fun kontoLoeschen(bestaetigung: String, nachname: String): Ergebnis {
-        val r = daten.kontoLoeschen(bestaetigung, nachname)
-        if (r.ok) sitzung.abmelden()
-        return r
-    }
+    override suspend fun kontoLoeschen(bestaetigung: String, nachname: String) = daten.kontoLoeschen(bestaetigung, nachname)
 }
 
 /** Die Werte des Profils fuer die Formulare: Feld -> Text, leer statt null. */
@@ -192,32 +193,50 @@ fun KontoBlatt.titel(): String = when (this) {
     KontoBlatt.LOESCHEN -> Kuendigung.TITEL
 }
 
-/** Nur noch die Kuendigung: als Bottom Sheet, ganz aufgezogen; die Zurueck-Geste schliesst es. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Schickt ab und laedt dahinter gleich neu, auch ohne Antwort: Dort zeigt sich, ob es doch geklappt hat. `offen`: was
+ * dann zuerst zu pruefen ist; ohne Angabe darf man es einfach noch einmal versuchen. `felder` stehen im Formular, ein
+ * Grund zu einem anderen steht am Knopf. Mit `danach` bleibt das Blatt offen und zeigt die Meldung selbst.
+ */
+private fun Blatt.senden(
+    offen: String?,
+    nachladen: () -> Unit,
+    felder: Set<String> = emptySet(),
+    danach: (() -> Unit)? = null,
+    tun: suspend () -> Ergebnis,
+) = vorgang.senden {
+    val r = tun()
+    if (r.ok || r.ohneAntwort) nachladen()
+    if (r.ok) {
+        Knopfstand.Geschafft(r.meldung, bleibt = danach != null, danach = danach ?: {})
+    } else {
+        Knopfstand.Gescheitert(
+            Knopffehler(
+                offen.takeIf { r.ohneAntwort } ?: r.meldung,
+                erneut = r.ohneAntwort && offen == null,
+                feld = r.feld?.takeIf { it in felder },
+                ohneAntwort = r.ohneAntwort,
+            ),
+        )
+    }
+}
+
+/** Nur noch die Kuendigung ist ein Blatt; Wegwischen und die Zurueck-Geste fragen dort nicht nach. */
 @Composable
-fun KontoBlattFenster(
-    art: KontoBlatt,
+fun KuendigungsBlatt(
     inhalt: KontoInhalt?,
-    email: String?,
     aktionen: KontoAktionen,
-    zu: () -> Unit,
-    gespeichert: (String) -> Unit,
-    geaendert: () -> Unit,
-    erneut: () -> Unit,
+    melden: (text: String, gesehen: Boolean) -> Unit,
+    weg: () -> Unit,
+    nachladen: () -> Unit,
+    geloescht: () -> Unit,
 ) {
-    val f = TcmTheme.farben
-    val zustand = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    // Erst zuschieben, dann entfernen - sonst springt das Blatt weg.
-    val schliessen: () -> Unit = { scope.launch { zustand.hide() }.invokeOnCompletion { zu() } }
-    ModalBottomSheet(
-        onDismissRequest = zu,
-        sheetState = zustand,
-        containerColor = f.bg,
-        shape = RoundedCornerShape(topStart = Radius.blatt, topEnd = Radius.blatt),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = f.line2) },
-    ) {
-        KontoBlattInhalt(art, inhalt, email, aktionen, schliessen, gespeichert, geaendert, erneut)
+    BlattFenster(melden, weg, schuetzt = false) { blatt ->
+        val laden = {
+            nachladen()
+            null
+        }
+        KontoBlattInhalt(KontoBlatt.LOESCHEN, inhalt, email = null, aktionen, blatt, laden, erneut = {}, geloescht = geloescht)
     }
 }
 
@@ -225,23 +244,29 @@ fun KontoBlattFenster(
 @Composable
 fun KontoBlattInhalt(
     art: KontoBlatt,
+    /** Der geladene Stand; das Formular haelt ihn vom Absenden bis zum Wechsel fest. */
     inhalt: KontoInhalt?,
     email: String?,
     aktionen: KontoAktionen,
-    zu: () -> Unit,
-    gespeichert: (String) -> Unit,
-    geaendert: () -> Unit,
+    blatt: Blatt,
+    /** Laedt im Hintergrund neu; null, wenn es schon laedt. */
+    nachladen: () -> Job?,
     erneut: () -> Unit,
     /** Von der Bankseite zum Formular des Mandats. */
     zuMandat: () -> Unit = {},
+    /** Das Konto ist weg: abmelden. */
+    geloescht: () -> Unit = {},
 ) {
     val titel = art.titel()
     val nochmal = Erneut(false, erneut)
+    @Suppress("NAME_SHADOWING")
+    val inhalt = if (art == KontoBlatt.EINWILLIGUNGEN) inhalt else blatt.fest(inhalt)
+    val senden: Senden = { offen, felder, tun -> blatt.senden(offen, { nachladen() }, felder, tun = tun) }
     when (art) {
         KontoBlatt.DATEN, KontoBlatt.NOTFALL -> {
             val p = inhalt?.profil?.wert
             if (p == null) {
-                FormSeite(titel, zu = zu) {
+                FormSeite(titel, blatt) {
                     FehlerKarte(inhalt?.profil?.fehler ?: "Deine Daten konnten nicht geladen werden.", erneut = nochmal.aktion)
                 }
             } else if (art == KontoBlatt.DATEN) {
@@ -254,9 +279,8 @@ fun KontoBlattInhalt(
                     reihen = stammdatenReihen,
                     gesperrt = listOfNotNull(email?.takeIf { it.isNotEmpty() }?.let { "E-Mail" to it }),
                     werte = p.formWerte,
-                    zu = zu,
-                    speichern = { neu -> aktionen.speichereProfil(neu, p.formWerte) },
-                    gespeichert = gespeichert,
+                    blatt = blatt,
+                    speichern = { neu, felder -> senden(null, felder) { aktionen.speichereProfil(neu, p.formWerte) } },
                 )
             } else {
                 Stammdatenformular(
@@ -266,36 +290,36 @@ fun KontoBlattInhalt(
                     reihen = notfallReihen,
                     gesperrt = emptyList(),
                     werte = p.formWerte,
-                    zu = zu,
-                    speichern = { neu -> aktionen.speichereProfil(neu, p.formWerte) },
-                    gespeichert = gespeichert,
+                    blatt = blatt,
+                    speichern = { neu, felder -> senden(null, felder) { aktionen.speichereProfil(neu, p.formWerte) } },
                 )
             }
         }
         KontoBlatt.TENNIS -> {
             val fehler = inhalt?.profil?.fehler
             if (fehler != null) {
-                FormSeite(titel, zu = zu) { FehlerKarte(fehler, erneut = nochmal.aktion) }
+                FormSeite(titel, blatt) { FehlerKarte(fehler, erneut = nochmal.aktion) }
             } else {
-                TennisFormular(inhalt?.profil?.wert, aktionen, zu, gespeichert)
+                TennisFormular(inhalt?.profil?.wert, aktionen, blatt, senden)
             }
         }
-        KontoBlatt.EINWILLIGUNGEN -> FormSeite(titel, zu = zu) {
+        // Jede Aenderung gilt fuer sich: Zurueck geht immer, ohne Rueckfrage.
+        KontoBlatt.EINWILLIGUNGEN -> FormSeite(titel, blatt) {
             val fehler = inhalt?.merkmale?.fehler
             if (fehler != null) {
                 FehlerKarte(fehler, erneut = nochmal.aktion)
             } else {
-                Einwilligungen(KontoLogik.merkmale(inhalt?.merkmale?.wert.orEmpty()), aktionen, geaendert)
+                Einwilligungen(KontoLogik.merkmale(inhalt?.merkmale?.wert.orEmpty()), aktionen, blatt, nachladen)
             }
         }
         KontoBlatt.BANK -> {
             val aktion = inhalt?.takeIf { it.mandat.fehler == null }?.let(KontoLogik::mandatAktion)
             FormSeite(
                 titel,
+                blatt,
                 grosserTitel = true,
                 speichern = zuMandat.takeIf { aktion?.knopf != null },
                 speichernText = aktion?.knopf ?: "",
-                zu = zu,
             ) {
                 val fehler = inhalt?.mandat?.fehler
                 if (fehler != null) {
@@ -310,49 +334,48 @@ fun KontoBlattInhalt(
             val aktion = inhalt?.let(KontoLogik::mandatAktion)
             val fehler = inhalt?.mandat?.fehler ?: inhalt?.vorschau?.fehler
             when {
-                fehler != null -> FormSeite(titel, zu = zu) { FehlerKarte(fehler, erneut = nochmal.aktion) }
-                inhalt == null -> FormSeite(titel, zu = zu) {}
-                aktion?.knopf == null || vorschau == null -> FormSeite(titel, zu = zu) { FormMeldung(aktion?.text ?: "") }
-                else -> MandatFormular(aktion.knopf!!, vorschau, KontoLogik.mandatHinweise(inhalt), aktionen, zu, gespeichert)
+                fehler != null -> FormSeite(titel, blatt) { FehlerKarte(fehler, erneut = nochmal.aktion) }
+                inhalt == null -> FormSeite(titel, blatt) {}
+                aktion?.knopf == null || vorschau == null -> FormSeite(titel, blatt) { FormMeldung(aktion?.text ?: "") }
+                else -> MandatFormular(aktion.knopf!!, vorschau, KontoLogik.mandatHinweise(inhalt), aktionen, blatt, senden)
             }
         }
-        KontoBlatt.PASSWORT -> PasswortAendern(email, aktionen, zu, gespeichert)
-        KontoBlatt.LOESCHEN -> EndeFormular(inhalt?.profil?.wert, aktionen, zu, geaendert)
+        KontoBlatt.PASSWORT -> PasswortAendern(email, aktionen, blatt, senden)
+        KontoBlatt.LOESCHEN -> EndeFormular(inhalt?.profil?.wert, aktionen, blatt, { nachladen() }, geloescht)
     }
 }
+
+/** [Blatt.senden] mit dem Nachladen der Seite. */
+private typealias Senden = (offen: String?, felder: Set<String>, tun: suspend () -> Ergebnis) -> Unit
 
 // ---- Geruest der Formulare --------------------------------------------------
 
 /**
  * Seite eines Formulars wie im Entwurf: oben rund Zurueck und mittig der
- * Titel, darunter der Inhalt, unten fest der grosse Knopf ("Speichern").
- * Mit Aenderungen fragt Zurueck erst nach.
+ * Titel, darunter der Inhalt, unten fest der grosse Knopf ("Speichern"), der
+ * Laden, Fehler und Haken selbst zeigt. Mit Aenderungen fragt Zurueck erst nach.
  */
 @Composable
 private fun FormSeite(
     titel: String,
+    blatt: Blatt,
     grosserTitel: Boolean = false,
+    /** Eingaben, die beim Verlassen verloren gingen. */
     geaendert: Boolean = false,
-    laeuft: Boolean = false,
     /** null: nichts zu speichern, kein Knopf unten. */
     speichern: (() -> Unit)? = null,
     speichernGesperrt: Boolean = false,
     speichernText: String = "Speichern",
-    zu: () -> Unit,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
     val f = TcmTheme.farben
-    var verwerfen by rememberSaveable { mutableStateOf(false) }
-    val zurueck: () -> Unit = { if (geaendert) verwerfen = true else zu() }
     // Die Zurueck-Geste geht denselben Weg wie der Knopf.
-    BackHandler(enabled = geaendert) { verwerfen = true }
-    Column(Modifier.fillMaxSize().background(f.bg).statusBarsPadding().imePadding()) {
-        ZurueckKopf(if (grosserTitel) "" else titel, aktion = zurueck)
+    if (speichern != null) BlattSchutz(blatt, ungesichert = geaendert)
+    val spalte: @Composable ColumnScope.() -> Unit = {
         Column(
             Modifier
-                .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
+                .then(if (speichern != null) Modifier.eingabenStehen(blatt.vorgang) else Modifier)
                 .padding(horizontal = 20.dp)
                 .padding(top = 10.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -367,28 +390,22 @@ private fun FormSeite(
             }
             inhalt()
         }
-        if (speichern != null) {
-            FussLeiste {
-                GrossKnopf(
-                    speichernText,
-                    laeuft = laeuft,
-                    gesperrt = speichernGesperrt,
-                    aktion = speichern,
-                )
-            }
-        }
     }
-    if (verwerfen) {
-        Rueckfrage(
-            titel = "Änderungen verwerfen?",
-            aktion = "Verwerfen",
-            abbrechenText = "Weiter bearbeiten",
-            abbrechen = { verwerfen = false },
-            bestaetigen = {
-                verwerfen = false
-                zu()
-            },
-        )
+    Column(Modifier.fillMaxSize().background(f.bg).statusBarsPadding().imePadding()) {
+        ZurueckKopf(if (grosserTitel) "" else titel, gesperrt = speichern != null && blatt.laeuft, aktion = { if (speichern != null) blatt.zurueck() else blatt.weg() })
+        if (speichern == null) {
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), content = spalte)
+        } else {
+            SeiteMitLeiste(
+                leiste = {
+                    KnopfGruppe(blatt.vorgang, inLeiste = true) {
+                        GrossKnopf(speichernText, gesperrt = speichernGesperrt, bild = it, aktion = speichern)
+                    }
+                },
+                modifier = Modifier.weight(1f),
+                inhalt = spalte,
+            )
+        }
     }
 }
 
@@ -444,9 +461,17 @@ private fun PersonKopf(name: String, initialen: String) {
 
 /** Weisse Karte mit Titel, grauem Text darunter und rechts einem Schalter. */
 @Composable
-private fun SchalterKarte(titel: String, text: String? = null, an: Boolean, gesperrt: Boolean = false, umschalten: (Boolean) -> Unit) {
+private fun SchalterKarte(
+    titel: String,
+    text: String?,
+    an: Boolean,
+    gesperrt: Boolean,
+    modifier: Modifier,
+    fehler: String?,
+    umschalten: (Boolean) -> Unit,
+) {
     val f = TcmTheme.farben
-    Karte {
+    Karte(modifier) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -462,6 +487,7 @@ private fun SchalterKarte(titel: String, text: String? = null, an: Boolean, gesp
             // Das Tippen nimmt die ganze Karte (toggleable).
             Switch(checked = an, onCheckedChange = null, enabled = !gesperrt, colors = schalterFarben())
         }
+        if (fehler != null) Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp)) { GrundZeile(fehler) }
     }
 }
 
@@ -501,7 +527,7 @@ private val notfallReihen = listOf(
     listOf(Feld("notfall_beziehung", "Verhältnis", hinweis = "z. B. Mutter, Partner")),
 )
 
-/** Ein Fehler mit Feld steht am Feld, nicht noch einmal oben. */
+/** Ein Fehler mit Feld steht am Feld, sonst am Knopf. */
 @Composable
 private fun Stammdatenformular(
     titel: String,
@@ -511,53 +537,39 @@ private fun Stammdatenformular(
     /** Was der Vorstand aendert: grau mit Schloss. */
     gesperrt: List<Pair<String, String>>,
     werte: Map<String, String>,
-    zu: () -> Unit,
-    speichern: suspend (Map<String, String>) -> Ergebnis,
-    gespeichert: (String) -> Unit,
+    blatt: Blatt,
+    speichern: (neu: Map<String, String>, felder: Set<String>) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    // Der Entwurf startet beim gespeicherten Stand.
-    val entwurf = remember { mutableStateMapOf<String, String>().apply { putAll(werte) } }
-    var fehlerFeld by remember { mutableStateOf<String?>(null) }
-    var meldung by remember { mutableStateOf<Ergebnis?>(null) }
-    var laeuft by remember { mutableStateOf(false) }
-    val geaendert = reihen.flatten().any { (entwurf[it.name] ?: "") != (werte[it.name] ?: "") }
+    val vorgang = blatt.vorgang
+    val felder = reihen.flatten().map { it.name }.toSet()
+    // Nur, was jemand hier geschrieben hat; darunter liegt der gespeicherte Stand.
+    var entwurf by blatt.merken("entwurf") { emptyMap<String, String>() }
+    val neu = werte + entwurf
+    val geaendert = felder.any { (neu[it] ?: "") != (werte[it] ?: "") }
 
-    val absenden: () -> Unit = absenden@{
-        if (laeuft) return@absenden
-        laeuft = true
-        scope.launch {
-            val r = speichern(entwurf.toMap())
-            laeuft = false
-            if (r.ok) {
-                gespeichert(r.meldung)
-            } else {
-                meldung = r
-                fehlerFeld = r.feld
-            }
+    fun aendern(feld: String, wert: String) {
+        if (vorgang.gesperrt) return
+        entwurf = entwurf + (feld to wert)
+        // "Beides oder keins" haengt an zwei Feldern: Behoben ist es erst, wenn sie zueinander passen.
+        if (vorgang.feldfehler("notfall_name") != Profil.NOTFALL_PAAR_TEXT && vorgang.feldfehler("notfall_telefon") != Profil.NOTFALL_PAAR_TEXT) {
+            vorgang.fehlerVerwerfen(feld)
+        } else if (Profil.pruefen(werte + entwurf)?.meldung != Profil.NOTFALL_PAAR_TEXT) {
+            vorgang.fehlerVerwerfen()
         }
     }
 
-    FormSeite(titel, geaendert = geaendert, laeuft = laeuft, speichern = absenden, zu = zu) {
+    FormSeite(titel, blatt, geaendert = geaendert, speichern = { speichern(neu, felder) }) {
         kopf()
-        val m = meldung
-        if (m != null && fehlerFeld == null) FormMeldung(m.meldung, m.ok)
         for (reihe in reihen) {
             FeldReihe { breite ->
                 for (feld in reihe) {
                     RahmenFeld(
                         label = feld.label,
-                        wert = entwurf[feld.name] ?: "",
-                        aendern = {
-                            if (fehlerFeld == feld.name) {
-                                fehlerFeld = null
-                                meldung = null
-                            }
-                            entwurf[feld.name] = it
-                        },
-                        modifier = breite(feld.breite),
+                        wert = neu[feld.name] ?: "",
+                        aendern = { aendern(feld.name, it) },
+                        modifier = breite(feld.breite).zeigtFehler(vorgang, feld.name),
                         hinweis = feld.hinweis,
-                        fehler = if (fehlerFeld == feld.name) meldung?.meldung else null,
+                        fehler = vorgang.feldfehler(feld.name),
                         tastatur = KeyboardOptions(capitalization = feld.gross, keyboardType = feld.tastatur),
                         inhaltsTyp = feld.inhalt,
                     )
@@ -585,48 +597,26 @@ private fun Stammdatenformular(
 private fun TennisFormular(
     profil: MeinProfil?,
     aktionen: KontoAktionen,
-    zu: () -> Unit,
-    gespeichert: (String) -> Unit,
+    blatt: Blatt,
+    senden: Senden,
 ) {
     val f = TcmTheme.farben
-    val scope = rememberCoroutineScope()
+    val vorgang = blatt.vorgang
     val lkVorher = profil?.lk ?: ""
     val nuligaVorher = profil?.nuligaId ?: ""
     var lk by rememberSaveable { mutableStateOf(lkVorher) }
     var nuliga by rememberSaveable { mutableStateOf(nuligaVorher) }
-    var fehlerFeld by remember { mutableStateOf<String?>(null) }
-    var meldung by remember { mutableStateOf<Ergebnis?>(null) }
-    var laeuft by remember { mutableStateOf(false) }
-    val geaendert = lk != lkVorher || nuliga != nuligaVorher
 
-    val absenden: () -> Unit = absenden@{
-        if (laeuft) return@absenden
-        when (val e = Profil.tennisEingabePruefen(lk, nuliga)) {
-            is Profil.Tennis.Fehler -> {
-                val feld = if (e.meldung == Profil.NULIGA_ID_FEHLER) "nuliga_id" else "lk"
-                meldung = Ergebnis.fehler(e.meldung, feld)
-                fehlerFeld = feld
-            }
-            is Profil.Tennis.Ok -> {
-                laeuft = true
-                scope.launch {
-                    val r = aktionen.speichereTennis(e.lk ?: "", e.nuligaId ?: "")
-                    laeuft = false
-                    if (r.ok) {
-                        gespeichert(r.meldung)
-                    } else {
-                        meldung = r
-                        fehlerFeld = r.feld
-                    }
-                }
+    val absenden: () -> Unit = {
+        senden(null, setOf("lk", "nuliga_id")) {
+            when (val e = Profil.tennisEingabePruefen(lk, nuliga)) {
+                is Profil.Tennis.Fehler -> Ergebnis.fehler(e.meldung, if (e.meldung == Profil.NULIGA_ID_FEHLER) "nuliga_id" else "lk")
+                is Profil.Tennis.Ok -> aktionen.speichereTennis(e.lk ?: "", e.nuligaId ?: "")
             }
         }
     }
-    val feldFehler = { feld: String -> if (fehlerFeld == feld) meldung?.meldung else null }
 
-    FormSeite("Tennis", geaendert = geaendert, laeuft = laeuft, speichern = absenden, zu = zu) {
-        val m = meldung
-        if (m != null && fehlerFeld == null) FormMeldung(m.meldung, m.ok)
+    FormSeite("Tennis", blatt, geaendert = lk != lkVorher || nuliga != nuligaVorher, speichern = absenden) {
         // Der gespeicherte Stand gross auf der blauen Karte, wie im Entwurf.
         profil?.lk?.removePrefix("LK")?.trim()?.takeIf { it.isNotEmpty() }?.let { stand ->
             Row(
@@ -650,29 +640,19 @@ private fun TennisFormular(
         RahmenFeld(
             label = Lk.FELD_LABEL,
             wert = lk,
-            aendern = {
-                if (fehlerFeld == "lk") {
-                    fehlerFeld = null
-                    meldung = null
-                }
-                lk = it
-            },
+            aendern = vorgang.eingabe("lk") { lk = it },
+            modifier = Modifier.zeigtFehler(vorgang, "lk"),
             hinweis = "z. B. 18,5",
-            fehler = feldFehler("lk"),
+            fehler = vorgang.feldfehler("lk"),
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Decimal),
         )
         RahmenFeld(
             label = KontoLogik.NULIGA_LABEL,
             wert = nuliga,
-            aendern = {
-                if (fehlerFeld == "nuliga_id") {
-                    fehlerFeld = null
-                    meldung = null
-                }
-                nuliga = it
-            },
+            aendern = vorgang.eingabe("nuliga_id") { nuliga = it },
+            modifier = Modifier.zeigtFehler(vorgang, "nuliga_id"),
             hinweis = "Freiwillig",
-            fehler = feldFehler("nuliga_id"),
+            fehler = vorgang.feldfehler("nuliga_id"),
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.None),
         )
         Text(
@@ -692,28 +672,33 @@ private fun TennisFormular(
  * Aenderung gilt sofort, wie ein Schalter in den Einstellungen.
  */
 @Composable
-private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, geaendert: () -> Unit) {
+private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, blatt: Blatt, nachladen: () -> Job?) {
     val f = TcmTheme.farben
-    val scope = rememberCoroutineScope()
-    var laeuft by remember { mutableStateOf(false) }
-    var meldung by remember { mutableStateOf<Ergebnis?>(null) }
-    val texte = remember { mutableStateMapOf<String, String>() }
+    val haptik = LocalHapticFeedback.current
+    val vorgang = blatt.vorgang
+    val laeuft = vorgang.laeuft
+    // Noch nicht gesicherte Texte. Am Blatt, damit sie auch einen Fehler beim Laden ueberstehen.
+    var texte by blatt.merken("texte") { emptyMap<String, String>() }
+    var gemeldet by blatt.merken<Ergebnis?>("gemeldet") { null }
 
-    fun ausfuehren(tun: suspend () -> Ergebnis) {
-        if (laeuft) return
-        laeuft = true
-        scope.launch {
+    fun ausfuehren(m: Merkmal, tun: suspend () -> Ergebnis) {
+        val entwurf = texte[m.code]
+        vorgang.senden {
             val r = tun()
-            laeuft = false
-            meldung = r
-            if (r.ok) {
-                texte.clear()
-                geaendert()
-            }
+            // Die Absage gilt einem Text, der nicht mehr dasteht.
+            if (!r.ok && !r.ohneAntwort && texte[m.code] != entwurf) return@senden Knopfstand.Ruhe
+            gemeldet = r
+            if (r.ok || r.ohneAntwort) nachladen()?.join()
+            if (!r.ok) return@senden Knopfstand.Gescheitert(Knopffehler(r.meldung, feld = m.code, ohneAntwort = r.ohneAntwort))
+            // Erst jetzt steht der neue Wert da. Andere Entwuerfe und was seither getippt wurde, bleiben (TCM-172).
+            if (texte[m.code] == entwurf) texte = texte - m.code
+            Knopfstand.Ruhe
         }
     }
 
-    meldung?.takeIf { !it.ok }?.let { FormMeldung(it.meldung) }
+    LaunchedEffect(gemeldet) {
+        gemeldet?.let { haptik.performHapticFeedback(if (it.ok) HapticFeedbackType.Confirm else HapticFeedbackType.Reject) }
+    }
     // Wie im Entwurf: jede Einwilligung als eigene Karte.
     for (m in merkmale) {
         if (m.darstellung == Merkmal.Darstellung.JA_NEIN) {
@@ -722,14 +707,14 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, gea
                 m.beschreibung.takeIf { it.isNotEmpty() },
                 if (m.gesetzt && seit != null) "Erteilt am ${KontoLogik.tagDatum(seit)}." else null,
             ).joinToString(" ")
-            SchalterKarte(m.name, text, an = m.gesetzt, gesperrt = laeuft) { ja ->
+            SchalterKarte(m.name, text, an = m.gesetzt, gesperrt = laeuft, Modifier.zeigtFehler(vorgang, m.code), vorgang.feldfehler(m.code)) { ja ->
                 if (ja != m.gesetzt) {
-                    ausfuehren { if (ja) aktionen.setzeMerkmal(m.code, option = "true") else aktionen.entferneMerkmal(m.code) }
+                    ausfuehren(m) { if (ja) aktionen.setzeMerkmal(m.code, option = "true") else aktionen.entferneMerkmal(m.code) }
                 }
             }
             continue
         }
-        Karte(innen = 16.dp) {
+        Karte(Modifier.zeigtFehler(vorgang, m.code), innen = 16.dp) {
             // Bei einer Eingabe steht der Name im Feld und die Beschreibung darunter.
             if (m.darstellung != Merkmal.Darstellung.EINGABE) {
                 Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -742,14 +727,14 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, gea
                 Merkmal.Darstellung.EINZELWAHL -> m.optionen.forEachIndexed { i, o ->
                     if (i > 0) Trennlinie(0.dp)
                     WahlZeile(o.bezeichnung ?: o.wert, an = m.werte.firstOrNull()?.option == o.wert, gesperrt = laeuft, einzeln = true) {
-                        if (o.wert != m.werte.firstOrNull()?.option) ausfuehren { aktionen.setzeMerkmal(m.code, option = o.wert) }
+                        if (o.wert != m.werte.firstOrNull()?.option) ausfuehren(m) { aktionen.setzeMerkmal(m.code, option = o.wert) }
                     }
                 }
                 Merkmal.Darstellung.LISTE -> m.optionen.forEachIndexed { i, o ->
                     val an = m.werte.any { it.option == o.wert }
                     if (i > 0) Trennlinie(0.dp)
                     WahlZeile(o.bezeichnung ?: o.wert, an = an, gesperrt = laeuft, einzeln = false) {
-                        ausfuehren { if (an) aktionen.entferneMerkmal(m.code, option = o.wert) else aktionen.setzeMerkmal(m.code, option = o.wert) }
+                        ausfuehren(m) { if (an) aktionen.entferneMerkmal(m.code, option = o.wert) else aktionen.setzeMerkmal(m.code, option = o.wert) }
                     }
                 }
                 Merkmal.Darstellung.EINGABE -> {
@@ -758,8 +743,12 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, gea
                     RahmenFeld(
                         label = m.name,
                         wert = text,
-                        aendern = { texte[m.code] = it },
+                        aendern = {
+                            texte = texte + (m.code to it)
+                            vorgang.fehlerVerwerfen(m.code)
+                        },
                         stil = FeldStil.GRAU,
+                        fehler = vorgang.feldfehler(m.code),
                         hinweis = m.beschreibung.ifEmpty { null },
                         tastatur = KeyboardOptions(keyboardType = if (m.istZahl) KeyboardType.Decimal else KeyboardType.Text),
                     )
@@ -770,7 +759,7 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, gea
                             .align(Alignment.End)
                             .heightIn(min = 48.dp)
                             .knopf(RoundedCornerShape(8.dp), Color.Transparent, klein = true, gesperrt = !offen, haptik = false) {
-                                ausfuehren { aktionen.setzeMerkmal(m.code, text = text) }
+                                ausfuehren(m) { aktionen.setzeMerkmal(m.code, text = text) }
                             }
                             .padding(horizontal = 8.dp),
                         contentAlignment = Alignment.Center,
@@ -780,14 +769,28 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, gea
                 }
                 Merkmal.Darstellung.JA_NEIN -> {}
             }
+            if (m.darstellung != Merkmal.Darstellung.EINGABE) vorgang.feldfehler(m.code)?.let { GrundZeile(it) }
         }
     }
-    Text(
-        "Was du hier setzt, kannst du jederzeit wieder zurücknehmen.",
-        style = Entwurf.footnote,
-        color = f.ink2,
-        modifier = Modifier.padding(horizontal = 4.dp),
-    )
+    Box {
+        Text(
+            "Was du hier setzt, kannst du jederzeit wieder zurücknehmen.",
+            style = Entwurf.footnote,
+            color = f.ink2,
+            modifier = Modifier.padding(horizontal = 4.dp),
+        )
+        Ansage(gemeldet?.meldung) { gemeldet = null }
+    }
+}
+
+/** Warum es nicht geklappt hat, unten in der Karte, zu der es gehoert. */
+@Composable
+private fun GrundZeile(text: String) {
+    val f = TcmTheme.farben
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(Symbol.achtung, contentDescription = null, tint = f.redInk, modifier = Modifier.size(18.dp))
+        Text(text, style = Entwurf.schrift(15.sp, FontWeight.Medium), color = f.redInk)
+    }
 }
 
 /** Wie im Entwurf: rechts ein runder Haken, gewaehlt blau gefuellt. */
@@ -915,37 +918,34 @@ private fun MandatFormular(
     vorschau: MandatVorschau,
     hinweise: List<String>,
     aktionen: KontoAktionen,
-    zu: () -> Unit,
-    gespeichert: (String) -> Unit,
+    blatt: Blatt,
+    senden: Senden,
 ) {
-    val scope = rememberCoroutineScope()
-    // Die IBAN nicht im Saveable: Sie laege sonst im gespeicherten Zustand der App.
-    var kontoinhaber by remember { mutableStateOf("") }
-    var iban by remember { mutableStateOf("") }
-    var bestaetigt by remember { mutableStateOf(false) }
-    var fehler by remember { mutableStateOf<String?>(null) }
-    var laeuft by remember { mutableStateOf(false) }
+    val vorgang = blatt.vorgang
+    // Am Blatt und nicht im Saveable: Die IBAN laege sonst im gespeicherten Zustand der App.
+    var kontoinhaber by blatt.merken("kontoinhaber") { "" }
+    var iban by blatt.merken("iban") { "" }
+    var bestaetigt by blatt.merken("bestaetigt") { false }
     FormSeite(
         titel,
+        blatt,
         geaendert = iban.isNotBlank() || kontoinhaber.isNotBlank() || bestaetigt,
-        laeuft = laeuft,
         speichernText = titel,
         speichernGesperrt = iban.isBlank() || kontoinhaber.isBlank() || !bestaetigt,
-        speichern = {
-            if (!laeuft) {
-                laeuft = true
-                scope.launch {
-                    val r = aktionen.erteileMandat(iban, kontoinhaber, bestaetigt)
-                    laeuft = false
-                    if (r.ok) gespeichert(r.meldung) else fehler = r.meldung
-                }
-            }
-        },
-        zu = zu,
+        speichern = { senden(KontoLogik.MANDAT_OFFEN, setOf("iban")) { aktionen.erteileMandat(iban, kontoinhaber, bestaetigt) } },
     ) {
-        fehler?.let { FormMeldung(it) }
         hinweise.forEach { HinweisKasten(it) }
-        MandatFelder(vorschau, kontoinhaber, { kontoinhaber = it }, iban, { iban = it; fehler = null }, bestaetigt, { bestaetigt = it })
+        MandatFelder(
+            vorschau,
+            kontoinhaber,
+            vorgang.eingabe("kontoinhaber") { kontoinhaber = it },
+            iban,
+            vorgang.eingabe("iban") { iban = it },
+            bestaetigt,
+            vorgang.eingabe("bestaetigt") { bestaetigt = it },
+            ibanFehler = vorgang.feldfehler("iban"),
+            ibanModifier = Modifier.zeigtFehler(vorgang, "iban"),
+        )
     }
 }
 
@@ -953,49 +953,49 @@ private fun MandatFormular(
 
 /** Neues Passwort fuer das angemeldete Konto, ohne Link aus der E-Mail. */
 @Composable
-private fun PasswortAendern(email: String?, aktionen: KontoAktionen, zu: () -> Unit, gespeichert: (String) -> Unit) {
+private fun PasswortAendern(email: String?, aktionen: KontoAktionen, blatt: Blatt, senden: Senden) {
     val f = TcmTheme.farben
-    val scope = rememberCoroutineScope()
+    val vorgang = blatt.vorgang
     var passwort by rememberSaveable { mutableStateOf("") }
     var wiederholung by rememberSaveable { mutableStateOf("") }
-    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    var laeuft by remember { mutableStateOf(false) }
 
-    val speichern: () -> Unit = speichern@{
-        if (laeuft) return@speichern
-        fehler = PasswortRegeln.pruefen(passwort, wiederholung)
-        if (fehler != null) return@speichern
-        laeuft = true
-        scope.launch {
-            val meldung = aktionen.passwortSpeichern(passwort)
-            laeuft = false
-            if (meldung != null) fehler = meldung else gespeichert("Passwort gespeichert.")
+    val speichern: () -> Unit = {
+        senden(PasswortTexte.PASSWORT_OFFEN, setOf("passwort", "wiederholung")) {
+            val absage = PasswortRegeln.pruefen(passwort, wiederholung)
+            if (absage == null) {
+                aktionen.passwortSpeichern(passwort)
+            } else {
+                Ergebnis.fehler(absage, if (absage == PasswortTexte.ZU_KURZ) "passwort" else "wiederholung")
+            }
         }
     }
 
     FormSeite(
         "Passwort ändern",
+        blatt,
         geaendert = passwort.isNotEmpty() || wiederholung.isNotEmpty(),
-        laeuft = laeuft,
         speichern = speichern,
         speichernGesperrt = passwort.isEmpty() || wiederholung.isEmpty(),
-        zu = zu,
     ) {
         if (email != null) FormEinleitung(Icons.Outlined.Lock, "Für $email")
-        fehler?.let { FormMeldung(it) }
         RahmenFeld(
             label = "Neues Passwort",
             wert = passwort,
-            aendern = { passwort = it },
+            aendern = vorgang.eingabe { passwort = it },
+            modifier = Modifier.zeigtFehler(vorgang, "passwort"),
             geheim = true,
+            fehler = vorgang.feldfehler("passwort"),
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Next),
             inhaltsTyp = ContentType.NewPassword,
         )
         RahmenFeld(
             label = "Passwort wiederholen",
             wert = wiederholung,
-            aendern = { wiederholung = it },
+            // "Zu kurz" haengt nicht an der Wiederholung.
+            aendern = vorgang.eingabe("wiederholung") { wiederholung = it },
+            modifier = Modifier.zeigtFehler(vorgang, "wiederholung"),
             geheim = true,
+            fehler = vorgang.feldfehler("wiederholung"),
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.None, imeAction = ImeAction.Go),
             inhaltsTyp = ContentType.NewPassword,
         )
@@ -1015,39 +1015,30 @@ private fun PasswortAendern(email: String?, aktionen: KontoAktionen, zu: () -> U
  * - ohne Mitgliedschaft: Konto loeschen, bestaetigt mit dem Nachnamen
  */
 @Composable
-private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, zu: () -> Unit, geaendert: () -> Unit) {
+private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, blatt: Blatt, nachladen: () -> Unit, geloescht: () -> Unit) {
     val f = TcmTheme.farben
-    val scope = rememberCoroutineScope()
+    val vorgang = blatt.vorgang
     val mitglied = profil?.mitglied ?: true
     val stand = Kuendigung.stand(profil?.mitgliedschaft, Zeit.berlinDay(Instant.now()))
     val zuruecknehmen = mitglied && stand?.zuruecknehmbar == true
     val nurStand = mitglied && stand != null && !stand.kuendbar && !stand.zuruecknehmbar
+    val feld = if (mitglied) "grund" else "bestaetigung"
+    val nachname = profil?.nachname ?: ""
     var text by rememberSaveable { mutableStateOf("") }
     var rueckfrage by rememberSaveable { mutableStateOf(false) }
-    var verwerfen by rememberSaveable { mutableStateOf(false) }
-    var laeuft by remember { mutableStateOf(false) }
-    var meldung by remember { mutableStateOf<Ergebnis?>(null) }
-    var nachnameFehler by rememberSaveable { mutableStateOf<String?>(null) }
     var hindernisse by remember { mutableStateOf<List<String>>(emptyList()) }
-    val fertig = meldung?.ok == true
+    val fertig = blatt.ergebnis != null
 
     if (!mitglied) {
         LaunchedEffect(Unit) { hindernisse = runCatching { aktionen.loeschHindernisse() }.getOrDefault(emptyList()) }
     }
+    BlattSchutz(blatt, ungesichert = text.isNotEmpty() && !fertig, auchTaste = false)
 
-    fun senden() {
-        if (laeuft) return
-        laeuft = true
-        scope.launch {
-            val r = when {
-                !mitglied -> aktionen.kontoLoeschen(text, profil?.nachname ?: "")
-                zuruecknehmen -> aktionen.kuendigungZuruecknehmen()
-                else -> aktionen.kuendigen(text.ifBlank { null })
-            }
-            laeuft = false
-            meldung = r
-            if (r.ok) geaendert()
-        }
+    // Der Knopf weicht der Meldung im Blatt.
+    fun senden() = when {
+        !mitglied -> blatt.senden(KontoLogik.LOESCHEN_OFFEN, {}, setOf(feld), geloescht) { aktionen.kontoLoeschen(text, nachname) }
+        zuruecknehmen -> blatt.senden(KontoLogik.ZURUECKNEHMEN_OFFEN, nachladen, danach = {}) { aktionen.kuendigungZuruecknehmen() }
+        else -> blatt.senden(KontoLogik.KUENDIGEN_OFFEN, nachladen, setOf(feld), danach = {}) { aktionen.kuendigen(text.ifBlank { null }) }
     }
 
     val titel = if (mitglied) KontoLogik.kuendigungTitel(stand) else KontoLoeschen.TITEL
@@ -1058,11 +1049,10 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, zu: () ->
         else -> Kuendigung.ABSENDEN
     }
 
-    Column(Modifier.fillMaxWidth().background(f.bg).imePadding()) {
+    val spalte: @Composable ColumnScope.() -> Unit = {
         Column(
             Modifier
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
+                .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .padding(top = 8.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -1077,11 +1067,9 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, zu: () ->
                         modifier = Modifier.semantics { heading() },
                     )
                 }
-                RunderKnopf(Icons.Outlined.Close, "Schließen", groesse = 36.dp, farbe = f.ink2) {
-                    if (text.isEmpty() || fertig) zu() else verwerfen = true
-                }
+                RunderKnopf(Icons.Outlined.Close, "Schließen", groesse = 36.dp, farbe = f.ink2, gesperrt = blatt.laeuft, aktion = blatt::zurueck)
             }
-            meldung?.let { FormMeldung(it.meldung, it.ok) }
+            blatt.ergebnis?.let { FormMeldung(it, ok = true) }
             if (mitglied && stand != null && stand.stand != Kuendigung.StandArt.LAEUFT && !fertig) {
                 Text(stand.text, style = Entwurf.headline, color = f.ink)
             }
@@ -1104,28 +1092,34 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, zu: () ->
                     RahmenFeld(
                         if (mitglied) Kuendigung.GRUND_LABEL else "Nachname",
                         text,
-                        {
-                            text = if (mitglied) it.take(Kuendigung.GRUND_MAX) else it
-                            nachnameFehler = null
-                        },
+                        vorgang.eingabe { text = if (mitglied) it.take(Kuendigung.GRUND_MAX) else it },
+                        Modifier.eingabenStehen(vorgang).zeigtFehler(vorgang, feld),
                         stil = FeldStil.GRAU,
-                        bedienbar = !laeuft,
-                        fehler = nachnameFehler,
+                        fehler = vorgang.feldfehler(feld),
                         zeilen = if (mitglied) 4..Int.MAX_VALUE else 1..1,
                     )
                 }
             }
         }
-        if (!fertig && !nurStand && (mitglied || hindernisse.isEmpty())) {
-            FussLeiste {
-                GrossKnopf(aktion, stil = GrossStil.ROT, laeuft = laeuft) {
-                    if (!mitglied) nachnameFehler = KontoLoeschen.pruefen(text, profil?.nachname ?: "")
-                    rueckfrage = nachnameFehler == null
+    }
+    val aussen = Modifier.fillMaxWidth().background(f.bg).imePadding()
+    if (!fertig && !nurStand && (mitglied || hindernisse.isEmpty())) {
+        SeiteMitLeiste(
+            leiste = {
+                KnopfGruppe(vorgang, inLeiste = true, rot = true) { bild ->
+                    GrossKnopf(aktion, stil = GrossStil.ROT, bild = bild) {
+                        val absage = if (mitglied) null else KontoLoeschen.pruefen(text, nachname)
+                        if (absage == null) rueckfrage = true else vorgang.senden { Knopfstand.Gescheitert(Knopffehler(absage, feld = feld)) }
+                    }
                 }
-            }
-        } else {
-            Spacer(Modifier.navigationBarsPadding())
-        }
+            },
+            modifier = aussen,
+            fuellt = false,
+            inhalt = spalte,
+        )
+    } else {
+        // Beginnt oben, wo die Meldung steht.
+        Column(aussen.verticalScroll(rememberScrollState()).navigationBarsPadding(), content = spalte)
     }
     if (rueckfrage) {
         Rueckfrage(
@@ -1144,18 +1138,6 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, zu: () ->
             bestaetigen = {
                 rueckfrage = false
                 senden()
-            },
-        )
-    }
-    if (verwerfen) {
-        Rueckfrage(
-            titel = "Änderungen verwerfen?",
-            aktion = "Verwerfen",
-            abbrechenText = "Weiter bearbeiten",
-            abbrechen = { verwerfen = false },
-            bestaetigen = {
-                verwerfen = false
-                zu()
             },
         )
     }

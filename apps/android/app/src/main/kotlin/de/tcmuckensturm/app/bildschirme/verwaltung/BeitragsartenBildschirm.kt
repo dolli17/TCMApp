@@ -30,6 +30,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.tcmuckensturm.app.bildschirme.AuswahlZeile
+import de.tcmuckensturm.app.bildschirme.Blatt
+import de.tcmuckensturm.app.bildschirme.BlattFenster
 import de.tcmuckensturm.app.bildschirme.FeldStil
 import de.tcmuckensturm.app.bildschirme.Karte
 import de.tcmuckensturm.app.bildschirme.LeerKarte
@@ -51,7 +53,7 @@ fun BeitragsartenBildschirm(wege: VerwaltungWege) {
     LaunchedEffect(Unit) { m.erscheinen() }
     BeitragsartenAnsicht(m, wege, glocke = { Glocke() }) { gewaehlt = it.id }
     if (blattErlaubt(m) { gewaehlt = null }) m.stand?.firstOrNull { it.id == gewaehlt }?.let { art ->
-        VerwaltungFormFenster(schliessen = { gewaehlt = null }) { schutz, zu -> StaffelBlatt(m, art, schutz, zu) }
+        BlattFenster(m::melden, weg = { gewaehlt = null }) { StaffelBlatt(m, art, it) }
     }
 }
 
@@ -89,11 +91,8 @@ private val StaffelSpeicher = Saver<List<StaffelEingabe>, String>(
 )
 
 @Composable
-fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    val speichern = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
-    val senden = speichern.senden
-    val laeuft = speichern.laeuft
+fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, blatt: Blatt) {
+    val v = blatt.vorgang
     // Anfang und Zeilen ueberstehen eine Drehung.
     val anfang by rememberSaveable(art.id, stateSaver = StaffelSpeicher) { mutableStateOf(MitgliederLogik.staffelEingaben(art.staffelZeilen)) }
     var zeilen by rememberSaveable(art.id, stateSaver = StaffelSpeicher) { mutableStateOf(anfang) }
@@ -102,27 +101,23 @@ fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> 
     var hinzugefuegt by remember { mutableStateOf(false) }
     val monate = (1..12).map { it to Verwaltung.monatsnamen[it - 1] }
 
-    fun setze(i: Int, neu: StaffelEingabe) {
-        zeilen = zeilen.toMutableList().also { it[i] = neu }
-        fehler = null
+    fun <W> setze(i: Int, neu: StaffelEingabe.(W) -> StaffelEingabe): (W) -> Unit = v.eingabe { wert ->
+        zeilen = zeilen.toMutableList().also { it[i] = it[i].neu(wert) }
     }
 
     FormBlatt(
         titel = "Anteil im Eintrittsjahr",
+        blatt = blatt,
         geaendert = zeilen != anfang,
-        laeuft = laeuft,
         knopf = "Speichern",
         knopfGesperrt = zeilen == anfang || pruefung != null,
-        schutz = schutz,
-        speichern = { senden { m.staffelSpeichern(art, zeilen) } },
-        zu = zu,
+        speichern = { v.senden { m.staffelSpeichern(art, zeilen) } },
     ) {
         BlattKicker(art.name ?: "")
-        fehler?.let { BlattFehler(it) }
         zeilen.forEachIndexed { i, z ->
             Karte {
-                AuswahlZeile("von Monat", monate, z.von, { setze(i, z.copy(von = it)) }, erste = true, gesperrt = laeuft)
-                AuswahlZeile("bis Monat", monate, z.bis, { setze(i, z.copy(bis = it)) }, gesperrt = laeuft)
+                AuswahlZeile("von Monat", monate, z.von, setze(i) { copy(von = it) }, erste = true)
+                AuswahlZeile("bis Monat", monate, z.bis, setze(i) { copy(bis = it) })
                 Trennlinie(16.dp)
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -131,30 +126,26 @@ fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, schutz: (Boolean) -> 
                     RahmenFeld(
                         "Anteil in %",
                         z.anteil,
-                        { setze(i, z.copy(anteil = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(5))) },
+                        setze(i) { copy(anteil = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(5)) },
                         modifier = Modifier.weight(1f),
                         stil = FeldStil.GRAU,
                         tastatur = KeyboardOptions(keyboardType = KeyboardType.Number),
                         bedienName = "Anteil in Prozent, Zeile ${i + 1}",
-                        gesperrt = laeuft,
                     )
                 }
                 Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 8.dp)) {
-                    Verweis("Zeile entfernen", gesperrt = laeuft, bedienName = "Zeile ${i + 1} entfernen") {
-                        zeilen = zeilen.filterIndexed { j, _ -> j != i }
-                        fehler = null
-                    }
+                    Verweis("Zeile entfernen", bedienName = "Zeile ${i + 1} entfernen", aktion = v.tipp { zeilen = zeilen.filterIndexed { j, _ -> j != i } })
                 }
             }
         }
         Column(Modifier.fillMaxWidth().bringIntoViewRequester(ende), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val neu = MitgliederLogik.neueZeile(zeilen)
             if (neu != null) {
-                Verweis("Zeile hinzufügen", gesperrt = laeuft) {
+                val hinzufuegen = v.tipp {
                     zeilen = zeilen + neu
                     hinzugefuegt = true
-                    fehler = null
                 }
+                Verweis("Zeile hinzufügen", aktion = hinzufuegen)
             } else if (pruefung == null) {
                 BlattNotiz("Alle Monate sind vergeben. Kürze zuerst einen Zeitraum, um eine Zeile hinzuzufügen.")
             }

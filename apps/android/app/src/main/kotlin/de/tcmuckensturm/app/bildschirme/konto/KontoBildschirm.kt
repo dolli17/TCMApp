@@ -89,6 +89,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.tcmuckensturm.app.BuildConfig
 import de.tcmuckensturm.app.bildschirme.AbschnittKopf
+import de.tcmuckensturm.app.bildschirme.Ansage
+import de.tcmuckensturm.app.bildschirme.BLATT_ZU
 import de.tcmuckensturm.app.bildschirme.DatumKachel
 import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.Erneut
@@ -108,6 +110,8 @@ import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
 import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
+import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
+import de.tcmuckensturm.app.bildschirme.rememberBlatt
 import de.tcmuckensturm.app.bildschirme.tippbar
 import de.tcmuckensturm.app.bildschirme.verein.Ladekreis
 import de.tcmuckensturm.app.daten.EigenesGetraenk
@@ -133,6 +137,7 @@ import de.tcmuckensturm.kern.Startseite
 import de.tcmuckensturm.kern.Zeit
 import io.github.jan.supabase.auth.auth
 import java.time.Instant
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -162,14 +167,19 @@ class KontoModell(
 
     enum class Art { ERSTES, NACHLADEN, STILL }
 
-    private val _meldung = MutableStateFlow<String?>(null)
+    private val _meldung = MutableStateFlow<Hinweis?>(null)
 
     /** "Gespeichert." aus einer Formularseite: zeigt die Seite darunter, wenn die Formularseite zu ist. */
-    val meldung: StateFlow<String?> = _meldung.asStateFlow()
+    val meldung: StateFlow<Hinweis?> = _meldung.asStateFlow()
 
-    fun melden(text: String) {
-        _meldung.value = text
+    fun melden(hinweis: Hinweis) {
+        _meldung.value = hinweis
     }
+
+    /** Beim Laden gezaehlt: Eine aeltere Antwort ueberschreibt keine juengere. */
+    private var gefragt = 0
+    private var gezeigt = 0
+    private var gezogen = 0
 
     fun gemeldet() {
         _meldung.value = null
@@ -178,11 +188,17 @@ class KontoModell(
     /** Beim Erscheinen: erst laden, danach still nachladen - etwa nach einem Getraenk (B19). */
     fun erscheinen() = laden(if (_zustand.value.inhalt == null) Art.ERSTES else Art.STILL)
 
-    fun laden(art: Art) {
-        if (art == Art.NACHLADEN) _zustand.update { it.copy(aktualisiert = true) }
-        viewModelScope.launch {
+    fun laden(art: Art): Job {
+        val nr = ++gefragt
+        if (art == Art.NACHLADEN) {
+            gezogen = nr
+            _zustand.update { it.copy(aktualisiert = true) }
+        }
+        return viewModelScope.launch {
             val neu = lade(konto, start)
-            _zustand.update { KontoZustand(inhalt = neu, laedt = false, aktualisiert = false) }
+            if (nr < gezeigt) return@launch
+            gezeigt = nr
+            _zustand.update { KontoZustand(inhalt = neu, laedt = false, aktualisiert = it.aktualisiert && nr < gezogen) }
         }
     }
 
@@ -261,8 +277,7 @@ fun KontoBildschirm(
     // Zurueck auf den Tab, etwa nach einem Getraenk: die Forderungen stimmen sonst nicht mehr (B19).
     // Auf jeder Seite, auch den Unterseiten. Mit Inhalt laedt das still nach.
     LaunchedEffect(Unit) { modell.erscheinen() }
-    // "Gespeichert." zeigt die Seite unter dem Formular, nicht das Formular selbst. Unter dem Mandat liegt die Bankseite.
-    MeldungZeigen(meldung, aktiv = seite != KontoSeite.FORMULAR || formular == KontoBlatt.BANK, snackbar = snackbar, gemeldet = modell::gemeldet)
+    val erfolg: (String, Boolean) -> Unit = { text, gesehen -> modell.melden(Hinweis(ok = true, text, still = gesehen)) }
 
     Box(Modifier.fillMaxSize().background(TcmTheme.farben.bg)) {
         if (seite == KontoSeite.FORMULAR && formular != null) {
@@ -271,13 +286,8 @@ fun KontoBildschirm(
                 inhalt = zustand.inhalt,
                 email = sitzung.client.auth.currentUserOrNull()?.email,
                 aktionen = aktionen,
-                zu = wege.zurueck,
-                gespeichert = { text ->
-                    modell.melden(text)
-                    modell.laden(KontoModell.Art.STILL)
-                    wege.zurueck()
-                },
-                geaendert = { modell.laden(KontoModell.Art.STILL) },
+                blatt = rememberBlatt(melden = erfolg, weg = wege.zurueck),
+                nachladen = { modell.laden(KontoModell.Art.STILL) },
                 erneut = { modell.laden(KontoModell.Art.NACHLADEN) },
                 zuMandat = wege.zuMandat,
             )
@@ -306,20 +316,21 @@ fun KontoBildschirm(
                 )
             }
         }
+        // "Gespeichert." zeigt die Seite unter dem Formular, nicht das Formular selbst. Unter dem Mandat liegt die Bankseite.
+        MeldungZeigen(meldung, aktiv = seite != KontoSeite.FORMULAR || formular == KontoBlatt.BANK, snackbar = snackbar, gemeldet = modell::gemeldet)
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(Entwurf.rand)) { RueckmeldungAusSnackbar(it) }
     }
 
     // Die Kuendigung bleibt ein Blatt (Entwurf).
     if (kuendigen) {
-        KontoBlattFenster(
-            art = KontoBlatt.LOESCHEN,
+        KuendigungsBlatt(
             inhalt = zustand.inhalt,
-            email = null,
             aktionen = aktionen,
-            zu = { kuendigen = false },
-            gespeichert = { kuendigen = false },
-            geaendert = {},
-            erneut = {},
+            melden = erfolg,
+            weg = { kuendigen = false },
+            nachladen = { modell.laden(KontoModell.Art.STILL) },
+            // Im Modell: Es gilt auch, wenn jemand das Blatt vorher schliesst.
+            geloescht = { modell.viewModelScope.launch { sitzung.abmelden() } },
         )
     }
 
@@ -329,8 +340,9 @@ fun KontoBildschirm(
         EinreichenBlatt(
             art = RueckmeldungsArt.FEHLER,
             senden = ideendaten::einreichen,
-            fertig = { modell.melden(IdeenLogik.danke(it)) },
-            schliessen = { fehlerMelden = false },
+            // Der Dank sagt mehr als der Haken und steht immer da.
+            melden = { text, _ -> modell.melden(Hinweis(ok = true, text)) },
+            weg = { fehlerMelden = false },
         )
     }
 
@@ -685,20 +697,22 @@ private fun Persoenlich(d: KontoInhalt, oeffnen: (KontoBlatt) -> Unit, zuEinstel
 
 /**
  * Zeigt eine Meldung des Modells ("Gespeichert.", "Danke, dein Fehler …") als
- * Kapsel unten, sobald die Seite [aktiv] ist. Abgehakt wird vor dem Zeigen,
- * damit dieselbe Meldung nicht zweimal kommt. Gezeigt wird deshalb im eigenen
- * Scope: Das Abhaken leert den Schluessel des Effekts, und der Effekt braeche
- * seine eigene Snackbar sofort wieder ab (im Emulator gefunden, TCM-103).
+ * Kapsel unten, sobald die Seite [aktiv] ist. Hat der Haken am Knopf sie schon
+ * gezeigt ([Hinweis.still]), wird sie nur vorgelesen. Abgehakt wird vor dem
+ * Zeigen, damit dieselbe Meldung nicht zweimal kommt. Gezeigt wird deshalb im
+ * eigenen Scope: Das Abhaken leert den Schluessel des Effekts, und der Effekt
+ * braeche seine eigene Snackbar sofort wieder ab (im Emulator gefunden, TCM-103).
  */
 @Composable
-internal fun MeldungZeigen(meldung: String?, aktiv: Boolean, snackbar: SnackbarHostState, gemeldet: () -> Unit) {
+internal fun MeldungZeigen(meldung: Hinweis?, aktiv: Boolean, snackbar: SnackbarHostState, gemeldet: () -> Unit) {
     val scope = rememberCoroutineScope()
-    LaunchedEffect(meldung, aktiv) {
-        val text = meldung ?: return@LaunchedEffect
-        if (!aktiv) return@LaunchedEffect
+    val jetzt = meldung?.takeIf { aktiv }
+    LaunchedEffect(jetzt) {
+        if (jetzt == null || jetzt.still) return@LaunchedEffect
         gemeldet()
-        scope.launch { snackbar.showSnackbar(text) }
+        scope.launch { snackbar.showSnackbar(jetzt.text) }
     }
+    Ansage(jetzt?.takeIf { it.still }?.text, warten = BLATT_ZU, gesagt = gemeldet)
 }
 
 // ---- App ---------------------------------------------------------------------

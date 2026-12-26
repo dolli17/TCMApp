@@ -106,14 +106,20 @@ class IdeenModell(
         }
     }
 
-    /** Fuer das Blatt: senden und das Ergebnis zurueckgeben; nach einer Idee laedt die Liste neu. */
+    /**
+     * Fuer das Blatt: senden und das Ergebnis zurueckgeben. Die Liste laedt gleich neu, auch ohne Antwort: Dort
+     * zeigt sich, ob die Idee doch angekommen ist.
+     */
     suspend fun einreichen(art: RueckmeldungsArt, titel: String, beschreibung: String?): Schreibergebnis<String> {
         val r = quelle.einreichen(art, titel, beschreibung)
-        if (r is Schreibergebnis.Ok) {
-            _zustand.update { it.copy(meldung = Hinweis(true, IdeenLogik.danke(art))) }
-            if (art == RueckmeldungsArt.IDEE) laden(vonHand = false)
-        }
+        val vielleicht = r is Schreibergebnis.Ok || (r is Schreibergebnis.Fehler && r.ohneAntwort)
+        if (vielleicht && art == RueckmeldungsArt.IDEE) laden(vonHand = false)
         return r
+    }
+
+    /** Der Dank, wenn das Blatt zugeht. */
+    fun melden(h: Hinweis) {
+        _zustand.update { it.copy(meldung = h) }
     }
 
     fun gemeldet(h: Hinweis) {

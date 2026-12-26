@@ -78,8 +78,17 @@ sealed interface Markierung {
     }
 }
 
-/** Rueckmeldung nach einer Aktion; `nr` macht zwei gleiche Meldungen hintereinander unterscheidbar. */
-data class Hinweis(val ok: Boolean, val text: String, val nr: Long = System.nanoTime(), val buchung: Buchungsinfo? = null)
+/**
+ * Rueckmeldung nach einer Aktion; `nr` macht zwei gleiche Meldungen hintereinander unterscheidbar. `still`: Der Haken
+ * am Knopf hat es schon gezeigt, sie wird nur noch vorgelesen.
+ */
+data class Hinweis(
+    val ok: Boolean,
+    val text: String,
+    val nr: Long = System.nanoTime(),
+    val buchung: Buchungsinfo? = null,
+    val still: Boolean = false,
+)
 
 data class Buchungsinfo(val titel: String, val zeile: String)
 

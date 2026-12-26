@@ -481,6 +481,8 @@ fun MandatFelder(
     ibanAendern: (String) -> Unit,
     bestaetigt: Boolean,
     bestaetigen: (Boolean) -> Unit,
+    ibanFehler: String? = null,
+    ibanModifier: Modifier = Modifier,
 ) {
     val f = TcmTheme.farben
     val haptik = LocalHapticFeedback.current
@@ -508,7 +510,7 @@ fun MandatFelder(
         RahmenFeld("Kontoinhaber", kontoinhaber, kontoinhaberAendern,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next))
         Fuss(Mandatregeln.INHABER_HINWEIS)
-        RahmenFeld("IBAN", iban, ibanAendern,
+        RahmenFeld("IBAN", iban, ibanAendern, modifier = ibanModifier, fehler = ibanFehler,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, keyboardType = KeyboardType.Ascii))
 
         KleinKopf("Mandat", Modifier.padding(top = 10.dp))

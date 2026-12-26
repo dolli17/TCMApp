@@ -32,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tcmuckensturm.app.bildschirme.Blatt
+import de.tcmuckensturm.app.bildschirme.BlattFenster
 import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.FeldStil
 import de.tcmuckensturm.app.bildschirme.GrossKnopf
@@ -54,7 +56,7 @@ fun ForderungBildschirm(id: String, wege: VerwaltungWege) {
     LaunchedEffect(Unit) { m.erscheinen() }
     ForderungAnsicht(m, wege, glocke = { Glocke() }, zuruecknehmen = { blatt = true })
     if (blattErlaubt(m) { blatt = false } && blatt) {
-        VerwaltungFormFenster(schliessen = { blatt = false }) { schutz, zu -> ZuruecknehmenBlatt(m, schutz, zu) }
+        BlattFenster(m::melden, weg = { blatt = false }) { ZuruecknehmenBlatt(m, it) }
     }
 }
 
@@ -124,11 +126,7 @@ private fun VerlaufZeile(titel: String, text: String, ton: Ton) {
 
 /** Grund ist Pflicht, hoechstens 500 Zeichen; danach ist die Forderung wieder offen (ein Pfand ohne Schluessel storniert). */
 @Composable
-fun ZuruecknehmenBlatt(m: ForderungModell, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    val speichern = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
-    val senden = speichern.senden
-    val laeuft = speichern.laeuft
+fun ZuruecknehmenBlatt(m: ForderungModell, blatt: Blatt) {
     // Zahlung und Stand beim Oeffnen: Laedt die Seite nach einer Ablehnung eine
     // andere Buchung, nimmt ein zweiter Versuch trotzdem nur die gesehene zurueck.
     val zahlungBeimOeffnen by rememberSaveable { mutableStateOf(m.stand?.ruecknehmbareZahlungId) }
@@ -137,23 +135,14 @@ fun ZuruecknehmenBlatt(m: ForderungModell, schutz: (Boolean) -> Unit, zu: () -> 
     val titel = MitgliederLogik.zuruecknehmenKnopf(stand)
     FormBlatt(
         titel = titel,
+        blatt = blatt,
         geaendert = grund.isNotEmpty(),
-        laeuft = laeuft,
         knopf = titel,
         knopfGesperrt = grund.isBlank(),
-        schutz = schutz,
-        speichern = { senden { m.zuruecknehmen(grund, zahlungBeimOeffnen, stand) } },
-        zu = zu,
+        speichern = { blatt.vorgang.senden { m.zuruecknehmen(grund, zahlungBeimOeffnen, stand) } },
     ) {
         BlattKicker(m.stand?.zeile?.bezeichnung ?: "")
-        fehler?.let { BlattFehler(it) }
-        RahmenFeld(
-            "Grund",
-            grund,
-            { grund = it.take(MitgliederLogik.GRUND_HOECHSTENS) },
-            stil = FeldStil.GRAU,
-            gesperrt = laeuft,
-        )
+        RahmenFeld("Grund", grund, blatt.vorgang.eingabe { grund = it.take(MitgliederLogik.GRUND_HOECHSTENS) }, stil = FeldStil.GRAU)
         BlattNotiz(MitgliederLogik.zuruecknehmenSatz(m.stand?.zeile?.art))
     }
 }

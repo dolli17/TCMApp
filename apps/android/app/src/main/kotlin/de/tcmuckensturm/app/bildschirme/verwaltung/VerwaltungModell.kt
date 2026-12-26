@@ -2,9 +2,10 @@
  * Zustand des Tabs Verwaltung (VerwaltungModell in VerwaltungBildschirm.swift)
  *
  * Laedt Plaetze, Serien, Arten und den Zustand von jetzt auf einmal, merkt
- * sich Segment und offenes Blatt. Klappt eine Aktion im Blatt, schliesst es,
- * die Meldung steht unter dem gelben Knopf und die Seite laedt neu. Ein
- * ViewModel je Tab-Eintrag: Beim Wechsel zwischen den Tabs bleibt alles stehen.
+ * sich Segment und offenes Blatt. Klappt eine Aktion im Blatt, laedt die Seite
+ * neu, das Blatt schliesst nach dem Haken und die Meldung mit den Zahlen steht
+ * unter dem gelben Knopf. Ein ViewModel je Tab-Eintrag: Beim Wechsel zwischen
+ * den Tabs bleibt alles stehen.
  */
 
 package de.tcmuckensturm.app.bildschirme.verwaltung
@@ -14,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.Knopfstand
 import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.PlatzErgebnis
@@ -88,14 +91,21 @@ class VerwaltungModell(
         ansicht = neu
     }
 
+    /** Nur die Antwort auf das juengste Laden zaehlt: Nach einer Aktion ist noch ein aelteres unterwegs. */
+    private var ladeNummer = 0
+
     suspend fun laden(nachladen: Boolean = false) {
+        val nr = ++ladeNummer
         if (nachladen) aktualisiert = true
         try {
-            stand = quelle.laden(uhr())
+            val neu = quelle.laden(uhr())
+            if (nr != ladeNummer) return
+            stand = neu
             fehler = null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (nr != ladeNummer) return
             fehler = Meldung.aus(e).text
         }
         laedt = false
@@ -137,12 +147,24 @@ class VerwaltungModell(
     }
 
     /**
-     * Nach einer Aktion im Blatt: Meldung zeigen, Blatt zu, neu laden. Das
-     * Laden laeuft im ViewModel, denn mit dem Blatt endet auch dessen Scope.
+     * Wie eine Aktion aus einem Blatt am Knopf ausgeht. `vielleicht` steht dort, wenn die Antwort fehlt; liegen noch
+     * Buchungen im Weg, fragt das Blatt (`kollision`). Geladen wird gleich, nicht erst nach dem Haken.
      */
-    fun erledigt(e: PlatzErgebnis) {
-        blatt = null
-        meldung = e
-        still()
+    fun ausgang(e: PlatzErgebnis, vielleicht: String, kollision: (Int) -> Unit = {}): Knopfstand {
+        if (e.ok || e.ohneAntwort) still()
+        return when {
+            e.ok -> Knopfstand.Geschafft(e.meldung)
+            e.ohneAntwort -> Knopfstand.Gescheitert(Knopffehler(MitgliederLogik.ohneAntwort(vielleicht), ohneAntwort = true))
+            e.kollisionen != null -> {
+                kollision(e.kollisionen)
+                Knopfstand.Ruhe
+            }
+            else -> Knopfstand.Gescheitert(Knopffehler(e.meldung))
+        }
+    }
+
+    /** Der Erfolg aus einem Blatt. Er sagt mehr als der Haken (wie viele Plaetze, wer verdraengt ist) und steht deshalb immer da. */
+    fun melden(text: String) {
+        meldung = PlatzErgebnis(ok = true, meldung = text)
     }
 }

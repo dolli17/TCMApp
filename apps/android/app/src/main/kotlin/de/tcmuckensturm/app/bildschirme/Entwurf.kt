@@ -253,25 +253,21 @@ fun AbschnittKopf(
             Text(zusatz, style = Entwurf.schrift(15.sp), color = f.ink2, maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
         }
         if (verweis != null && aktion != null) {
-            Verweis(verweis, aktion)
+            Verweis(verweis, aktion = aktion)
         }
     }
 }
 
 /** Blauer Verweis rechts in einem Kopf ("Alle anzeigen"). */
 @Composable
-fun Verweis(text: String, aktion: () -> Unit) = Verweis(text, gesperrt = false, aktion = aktion)
-
-/** Ein Verweis, der waehrend des Speicherns grau und nicht antippbar ist. */
-@Composable
-fun Verweis(text: String, gesperrt: Boolean, bedienName: String? = null, aktion: () -> Unit) {
+fun Verweis(text: String, bedienName: String? = null, aktion: () -> Unit) {
     Text(
         text,
         style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
-        color = if (gesperrt) TcmTheme.farben.muted else TcmTheme.farben.blueInk,
+        color = TcmTheme.farben.blueInk,
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = !gesperrt, role = Role.Button, onClick = aktion)
+            .clickable(role = Role.Button, onClick = aktion)
             .semantics { if (bedienName != null) contentDescription = bedienName }
             .padding(horizontal = 4.dp, vertical = 2.dp),
     )
@@ -294,7 +290,7 @@ fun KleinKopf(titel: String, modifier: Modifier = Modifier, zusatz: String? = nu
         )
         if (zusatz != null) Text("· $zusatz", style = Entwurf.footnote, color = f.ink2)
         Spacer(Modifier.weight(1f))
-        if (rechts != null && aktion != null) Verweis(rechts, aktion)
+        if (rechts != null && aktion != null) Verweis(rechts, aktion = aktion)
     }
 }
 
@@ -446,8 +442,6 @@ fun RahmenFeld(
     stil: FeldStil = FeldStil.RAHMEN,
     geheim: Boolean = false,
     gesperrt: Boolean = false,
-    /** Aus, solange gesendet wird: Das Feld sieht aus wie vorher, nimmt aber nichts an. */
-    bedienbar: Boolean = true,
     fehler: String? = null,
     tastatur: KeyboardOptions = KeyboardOptions.Default,
     /** Was TalkBack als Namen liest, wenn er vom Etikett abweicht. */
@@ -499,7 +493,7 @@ fun RahmenFeld(
             value = wert,
             onValueChange = aendern,
             modifier = feld,
-            enabled = bedienbar && !gesperrt,
+            enabled = !gesperrt,
             singleLine = zeilen.last == 1,
             minLines = zeilen.first,
             maxLines = zeilen.last,
@@ -562,7 +556,7 @@ fun <W> WahlFelder(
 /** Auswahl als runde Kapseln (Kategorie, Art): gewaehlt hellblau mit blauem Rand. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun <W> WahlKapseln(optionen: List<Pair<W, String>>, auswahl: W?, waehlen: (W) -> Unit, modifier: Modifier = Modifier, gesperrt: Boolean = false) {
+fun <W> WahlKapseln(optionen: List<Pair<W, String>>, auswahl: W?, waehlen: (W) -> Unit, modifier: Modifier = Modifier) {
     val f = TcmTheme.farben
     FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((wert, text) in optionen) {
@@ -573,12 +567,12 @@ fun <W> WahlKapseln(optionen: List<Pair<W, String>>, auswahl: W?, waehlen: (W) -
                     .clip(Kapsel)
                     .background(if (an) f.blueSoft else f.surf)
                     .border(if (an) 2.dp else 1.dp, if (an) f.blue else f.line2, Kapsel)
-                    .clickable(enabled = !gesperrt, role = Role.RadioButton) { waehlen(wert) }
+                    .clickable(role = Role.RadioButton) { waehlen(wert) }
                     .semantics { selected = an }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(text, style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = if (gesperrt) f.muted else if (an) f.blueInk else f.ink)
+                Text(text, style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = if (an) f.blueInk else f.ink)
             }
         }
     }

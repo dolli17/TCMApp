@@ -55,7 +55,9 @@ fun NavGraphBuilder.kontoGraph(nav: NavHostController) {
         composable<KontoFormular> {
             val start = remember(it) { nav.getBackStackEntry<KontoStart>() }
             val art = KontoBlatt.valueOf(it.toRoute<KontoFormular>().art)
-            KontoBildschirm(KontoSeite.FORMULAR, wege(nav), modellOwner = start, formular = art)
+            // Nur das eigene Formular: Ein zweites Zurueck traefe sonst die Seite dahinter.
+            val zurueck: () -> Unit = { if (nav.currentBackStackEntry?.id == it.id) nav.popBackStack() }
+            KontoBildschirm(KontoSeite.FORMULAR, wege(nav, zurueck), modellOwner = start, formular = art)
         }
         composable<KontoAbrechnung> {
             val start = remember(it) { nav.getBackStackEntry<KontoStart>() }
@@ -67,12 +69,12 @@ fun NavGraphBuilder.kontoGraph(nav: NavHostController) {
 }
 
 @Composable
-private fun wege(nav: NavHostController): KontoWege {
+private fun wege(nav: NavHostController, zurueck: () -> Unit = { nav.popBackStack() }): KontoWege {
     return KontoWege(
         zuEinstellungen = { nav.navigate(KontoEinstellungen) { launchSingleTop = true } },
         zuFormular = { nav.navigate(KontoFormular(it.name)) { launchSingleTop = true } },
         zuAbrechnung = { nav.navigate(KontoAbrechnung) { launchSingleTop = true } },
-        zurueck = { nav.popBackStack() },
+        zurueck = zurueck,
         zuMandat = { nav.navigate(KontoFormular(KontoBlatt.MANDAT.name)) { launchSingleTop = true } },
         zuIdeen = { nav.navigate(KontoIdeen) { launchSingleTop = true } },
     )

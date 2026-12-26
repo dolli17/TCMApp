@@ -39,6 +39,22 @@ data class StaffelEingabe(val von: Int, val bis: Int, val anteil: String)
 object MitgliederLogik {
     const val ZU_ERLEDIGEN = "Zu erledigen"
 
+    // ---- Keine Antwort --------------------------------------------------------------
+
+    /** Ein zweiter Versuch koennte doppelt wirken: erst nachsehen. */
+    fun ohneAntwort(vielleicht: String) = "Keine Antwort erhalten. $vielleicht Schließe das Blatt, lade neu und sieh zuerst nach."
+
+    const val AUSGEBEN_OFFEN = "Der Schlüssel ist vielleicht schon ausgegeben."
+    const val BILDEN_OFFEN = "Die Beitragsgemeinschaft besteht vielleicht schon."
+    const val STAFFEL_OFFEN = "Der Anteil ist vielleicht schon gespeichert."
+
+    fun zuruecknehmenOffen(stand: String): String =
+        if (stand == "erlassen") "Der Erlass ist vielleicht schon zurückgenommen." else "Die Zahlung ist vielleicht schon zurückgenommen."
+
+    const val FASSUNG_OFFEN =
+        "Keine Antwort erhalten. Die neue Fassung gilt vielleicht schon. Die App sieht nach, bevor sie noch einmal veröffentlicht."
+    const val TEXT_OFFEN = "Keine Antwort erhalten. Der Text ist vielleicht schon gespeichert. Ein zweiter Versuch legt ihn nicht doppelt an."
+
     // ---- Datum --------------------------------------------------------------------
 
     /** "2026-12-20" (auch mit Uhrzeit) -> "20.12.2026"; leer bleibt leer. */
@@ -272,6 +288,17 @@ object MitgliederLogik {
         "Wer es abgeschlossen hat, wird nicht neu gefragt."
 
     /** Unter dem Formular "Text bearbeiten": rechtstext_aendern vergibt die naechste Nummer, die id bleibt. */
+    /**
+     * Ob jetzt genau dieser Entwurf gilt, obwohl die Antwort auf das Speichern verloren ging: die geltende Fassung
+     * nach `vorher` mit demselben Titel (den trimmt die Datenbank) und Text. "Text bearbeiten" behaelt die Zeile
+     * (`id`), eine neue Fassung muss auch fuer denselben Kreis gelten.
+     */
+    fun entwurfGilt(aktiv: RechtstextFassung?, vorher: Int?, id: String?, titel: String, text: String, giltFuer: String): Boolean = when {
+        aktiv == null || aktiv.fassung <= (vorher ?: 0) -> false
+        aktiv.titel != titel.trim() || aktiv.textMd != text -> false
+        else -> if (id != null) aktiv.id == id else aktiv.giltFuer == giltFuer
+    }
+
     const val BEARBEITEN_SATZ = "Der geänderte Text bekommt die nächste Fassungsnummer und gilt ab heute."
 
     const val MD_HILFE = "Überschriften mit ##, Aufzählungen mit -, fett mit **Sternchen**."

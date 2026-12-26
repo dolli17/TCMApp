@@ -25,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -40,10 +39,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tcmuckensturm.app.bildschirme.Blatt
+import de.tcmuckensturm.app.bildschirme.BlattFenster
 import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.FeldStil
 import de.tcmuckensturm.app.bildschirme.Karte
 import de.tcmuckensturm.app.bildschirme.KleinKopf
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.Knopfstand
 import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.Trennlinie
@@ -69,7 +72,7 @@ fun RechtstexteBildschirm(wege: VerwaltungWege) {
     if (blattErlaubt(m) { formular = null }) formular?.let { wert ->
         val (code, art) = wert.split("|")
         m.stand?.firstOrNull { it.code == code }?.let { g ->
-            VerwaltungFormFenster(schliessen = { formular = null }) { schutz, zu -> FassungBlatt(m, g, FassungArt.valueOf(art), schutz, zu) }
+            BlattFenster(m::melden, weg = { formular = null }) { FassungBlatt(m, g, FassungArt.valueOf(art), it) }
         }
     }
 }
@@ -204,11 +207,8 @@ private fun fettText(text: String) = buildAnnotatedString {
  * weder mit ✕ noch mit Wischen oder Zurueck verloren.
  */
 @Composable
-fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    val speichern = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
-    val senden = speichern.senden
-    val laeuft = speichern.laeuft
+fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, blatt: Blatt) {
+    val v = blatt.vorgang
     val aktiv = g.aktiv
     // Stand und Fassung beim Oeffnen, gespeichert: Nach einer Drehung zaehlt weiter der Stand, auf dem
     // die Eingaben beruhen. Hat inzwischen jemand anderes den Text geaendert, lehnt rechtstext_aendern ab.
@@ -221,40 +221,56 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, sch
     var titel by rememberSaveable(g.code, art) { mutableStateOf(anfang.first) }
     var text by rememberSaveable(g.code, art) { mutableStateOf(anfang.second) }
     var kreis by rememberSaveable(g.code, art) { mutableStateOf(anfang.third) }
-    var frage by remember { mutableStateOf(false) }
+    var frage by blatt.merken("frage") { false }
+    // Auf ein Veroeffentlichen fehlt die Antwort. Eine zweite Fassung entstuende sonst mit demselben Text, deshalb
+    // sieht jeder weitere Versuch aus diesem Blatt zuerst nach.
+    var offen by blatt.merken("offen") { false }
     val neu = art == FassungArt.NEU
     val geaendert = Triple(titel, text, kreis) != anfang
+    val entwurf = Fassungsentwurf(g.code, fassungBeimOeffnen, idBeimOeffnen.takeIf { !neu }, titel, text, kreis)
 
-    fun absenden() {
-        senden { if (neu) m.anlegen(g.code, titel, text, kreis) else m.aendern(idBeimOeffnen ?: "", fassungBeimOeffnen, titel, text) }
+    fun absenden() = v.senden {
+        m.speichern(entwurf).also { if (neu && it is Knopfstand.Gescheitert && it.fehler.ohneAntwort) offen = true }
+    }
+
+    fun nachsehen() = v.senden {
+        when (m.gilt(entwurf)) {
+            true -> m.gespeichert(entwurf)
+            false -> {
+                frage = true
+                Knopfstand.Ruhe
+            }
+            null -> Knopfstand.Gescheitert(Knopffehler(MitgliederLogik.FASSUNG_OFFEN, ohneAntwort = true))
+        }
     }
 
     FormBlatt(
         titel = if (neu) "Neue Fassung" else "Text bearbeiten",
+        blatt = blatt,
         geaendert = geaendert,
-        laeuft = laeuft,
         knopf = if (neu) "Veröffentlichen" else "Speichern",
-        knopfGesperrt = titel.isBlank() || text.isBlank() || (aktiv != null && !geaendert),
-        schutz = schutz,
-        speichern = { if (neu) frage = true else absenden() },
-        zu = zu,
+        knopfGesperrt = titel.isBlank() || text.isBlank() || (fassungBeimOeffnen != null && !geaendert),
+        speichern = {
+            when {
+                !neu -> absenden()
+                offen -> nachsehen()
+                else -> frage = true
+            }
+        },
     ) {
         BlattKicker(g.name)
-        fehler?.let { BlattFehler(it) }
         RahmenFeld(
             "Titel",
             titel,
-            { titel = it.take(MitgliederLogik.TITEL_HOECHSTENS) },
+            v.eingabe { titel = it.take(MitgliederLogik.TITEL_HOECHSTENS) },
             stil = FeldStil.GRAU,
-            bedienbar = !laeuft,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         )
         RahmenFeld(
             "Text",
             text,
-            { text = it },
+            v.eingabe { text = it },
             stil = FeldStil.GRAU,
-            bedienbar = !laeuft,
             tastatur = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             zeilen = 1..Int.MAX_VALUE,
         )
@@ -262,7 +278,7 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, sch
         if (neu) {
             AbschnittTitel("Gilt für")
             // Kapseln brechen bei grosser Schrift um (WahlFelder schneidet ab).
-            WahlKapseln(Verwaltung.kreisText.toList(), kreis, { kreis = it }, gesperrt = laeuft)
+            WahlKapseln(Verwaltung.kreisText.toList(), kreis, v.eingabe { kreis = it })
             BlattNotiz(MitgliederLogik.FASSUNG_SATZ)
         } else {
             BlattNotiz(MitgliederLogik.BEARBEITEN_SATZ)
