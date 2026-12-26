@@ -128,23 +128,26 @@ final class KnopfVorgangTests: BildschirmTestfall {
 
     /// Im Hintergrund sieht, spuert und hoert niemand etwas. Haken oder Grund folgen beim Wiederkommen, ganz wie sonst.
     func testErgebnisImHintergrund() async throws {
-        for mitten in [false, true] {
+        for weg in ["vor der Antwort", "im Kreis", "im Haken"] {
             (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
             let lauf = try starte()
-            if !mitten { vorgang.appRuht(true) }
+            if weg == "vor der Antwort" { vorgang.appRuht(true) }
             gelungen(lauf)
-            if mitten { vorgang.appRuht(true) }
+            if weg == "im Haken" { await uhr.vor(340) }
+            vorgang.appRuht(true)
             await uhr.vor(60_000)
             XCTAssertTrue(vorgang.bestaetigt)
             XCTAssertEqual(gewechselt, [])
             XCTAssertNil(vorgang.starte())
             vorgang.appRuht(false)
-            XCTAssertEqual(vorgang.phase, .kreis)
-            await uhr.vor(340)
-            await uhr.vor(240)
-            XCTAssertEqual(gewechselt, [.gesehen])
+            if weg != "im Haken" {
+                XCTAssertEqual(vorgang.phase, .kreis)
+                await uhr.vor(340)
+                await uhr.vor(240)
+            }
+            XCTAssertEqual(gewechselt, [.gesehen], weg)
         }
-        XCTAssertEqual(haptik, [.success, .success])
+        XCTAssertEqual(haptik, [.success, .success, .success])
 
         vorgang = Vorgang(uhr: uhr.uhr)
         let lauf = try starte()
@@ -153,12 +156,12 @@ final class KnopfVorgangTests: BildschirmTestfall {
         await uhr.vor(60_000)
         XCTAssertNil(vorgang.fehler)
         XCTAssertEqual(angesagt.filter { $0 == nein.text }, [])
-        XCTAssertEqual(haptik.count, 2)
+        XCTAssertEqual(haptik.count, 3)
         for _ in 1...2 { vorgang.appRuht(false) }
         await uhr.vor(220)
         XCTAssertEqual(vorgang.fehler, nein)
         XCTAssertEqual(angesagt.filter { $0 == nein.text }, [nein.text])
-        XCTAssertEqual(haptik, [.success, .success, .error])
+        XCTAssertEqual(haptik, [.success, .success, .success, .error])
     }
 
     /// Bei grosser Schrift rollt der Knopf mit. Wer inzwischen weiter oben liest, sieht den Haken nicht.

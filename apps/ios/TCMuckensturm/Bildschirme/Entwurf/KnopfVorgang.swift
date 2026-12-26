@@ -291,7 +291,9 @@ final class Vorgang {
         ruht = an
         if an {
             if bestaetigt { danach?.cancel() }
-        } else if wechsel != nil {
+        } else if phase == .haken {
+            wechsleNachHaken()
+        } else if phase == .kreis {
             zeigeHaken()
         } else if let (lauf, fehler) = spaeter {
             spaeter = nil
