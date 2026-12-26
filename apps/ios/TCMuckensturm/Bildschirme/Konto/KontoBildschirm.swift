@@ -49,6 +49,8 @@ struct KontoBildschirm: View {
     @State private var fehlerMeldung: String?
     /// Zaehlt das Laden und merkt sich, welches zuletzt zu sehen war: Eine aeltere Antwort ersetzt keine neuere.
     @State private var geladen = (gestartet: 0, gezeigt: 0)
+    /// Aenderungen unterwegs oder noch nicht nachgeladen (KontoBlattInhalt).
+    @State private var ausstehend = 0
     @State private var abmeldenFragen = false
     /// „Fehler melden“ aus der Gruppe „App“: das Blatt zum Einreichen.
     @State private var melden: RueckmeldungsArt?
@@ -118,13 +120,16 @@ struct KontoBildschirm: View {
                 case .abrechnung: abrechnungSeite
                 case .ideen: IdeenBildschirm()
                 case let .blatt(art):
-                    KontoBlattInhalt(art: art, inhalt: inhalt, zuMandat: zuMandat, zu: { zurueck(von: art) }) { text, haken in
+                    KontoBlattInhalt(
+                        art: art, inhalt: inhalt, ausstehend: ausstehend, zaehle: { ausstehend += $0 },
+                        zuMandat: zuMandat, zu: { zurueck(von: art) }
+                    ) { text, haken in
                         if haken.schliesst { zurueck(von: art) }
                         (meldung, fehlerMeldung) = (haken.leiste(text), nil)
                     } gescheitert: {
                         (meldung, fehlerMeldung) = (nil, $0)
                     } geaendert: {
-                        await uebernimm($0)
+                        await laden(.still)
                     } erneut: {
                         Task { await laden(.nachladen) }
                     }
@@ -157,13 +162,13 @@ struct KontoBildschirm: View {
         .onAppear { if inhalt != nil { Task { await laden(.still) } } }
         // Die Kuendigung bleibt ein Blatt (Entwurf).
         .sheet(item: $blatt) { art in
-            KontoBlattInhalt(art: art, inhalt: inhalt, zu: { blatt = nil }) { text, haken in
+            KontoBlattInhalt(art: art, inhalt: inhalt, ausstehend: ausstehend, zaehle: { ausstehend += $0 }, zu: { blatt = nil }) { text, haken in
                 if haken.schliesst { blatt = nil }
                 (meldung, fehlerMeldung) = (haken.leiste(text), nil)
             } gescheitert: {
                 (meldung, fehlerMeldung) = (nil, $0)
             } geaendert: {
-                await uebernimm($0)
+                await laden(.still)
             } erneut: {}
             .environment(sitzung)
         }
@@ -322,17 +327,6 @@ struct KontoBildschirm: View {
     // MARK: - Laden
 
     private enum Art { case erstes, nachladen, still }
-
-    /// Was sicher gespeichert ist, steht sofort da: Wer das Formular gleich wieder oeffnet, schriebe sonst den alten Stand
-    /// zurueck. Ein Abruf von davor gilt nicht mehr.
-    private func uebernimm(_ gespeichert: [String: String?]) async {
-        geladen.gezeigt = geladen.gestartet
-        if case var .wert(p?) = inhalt?.profil {
-            p.uebernimm(gespeichert)
-            inhalt?.profil = .wert(p)
-        }
-        await laden(.still)
-    }
 
     private func laden(_ art: Art) async {
         if art == .nachladen {

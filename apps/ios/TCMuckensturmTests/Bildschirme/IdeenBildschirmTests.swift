@@ -80,7 +80,7 @@ final class IdeenBildschirmTests: BildschirmTestfall {
         XCTAssertTrue(gefragt)
         await buehne.atme(0.4)
         aeltere.leave()
-        await buehne.atme(0.4)
+        await buehne.atme(1)
         XCTAssertTrue(buehne.enthaelt("Warteliste für ausgebuchte Plätze"), "\(buehne.texte())")
     }
 

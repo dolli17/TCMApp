@@ -238,7 +238,7 @@ final class DatenschichtTests: XCTestCase {
         neu["ort"] = "Fellbach"
         neu["mobil"] = ""
         r = await d.speichereProfil(neu: neu, alt: alt)
-        XCTAssertEqual(r, Ergebnis(ok: true, meldung: "Gespeichert.", gespeichert: ["ort": "Fellbach", "mobil": nil]))
+        XCTAssertEqual(r, .erfolg("Gespeichert."))
         let aenderung = a.letzte("person_aendern")?["p_aenderung"] as? [String: Any]
         XCTAssertEqual(aenderung?["ort"] as? String, "Fellbach")
         XCTAssertTrue(aenderung?["mobil"] is NSNull)
@@ -256,41 +256,20 @@ final class DatenschichtTests: XCTestCase {
         XCTAssertEqual(r, .fehler("Die Postleitzahl hat fünf Ziffern."))
     }
 
-    /// Was gespeichert ist, uebernimmt das Konto ohne Abruf. Kein Feld der drei Formulare darf dabei fehlen.
-    func testGespeichertesImProfil() {
-        let formulare = [
-            "vorname", "nachname", "titel", "telefon", "mobil", "strasse", "plz", "ort", "notfall_name", "notfall_telefon", "notfall_beziehung",
-        ]
-        var p = MeinProfil()
-        p.uebernimm(Dictionary(uniqueKeysWithValues: (formulare + ["lk", "nuliga_id"]).map { ($0, "neu \($0)") }))
-        for feld in formulare { XCTAssertEqual(p.felder[feld], "neu \(feld)") }
-        XCTAssertEqual([p.lk, p.nuligaId], ["neu lk", "neu nuliga_id"])
-        p.uebernimm(["ort": nil])
-        XCTAssertEqual([p.ort, p.plz], [nil, "neu plz"])
-    }
-
     func testTennisMerkmaleKuendigung() async {
         let d = Kontodaten(client: client)
         // Tennis: LK und nuLiga-ID gehen immer beide hinaus, leer als null.
         var r = await d.speichereTennis(lk: " lk 14.5 ", nuligaId: "")
-        XCTAssertEqual(r, Ergebnis(ok: true, meldung: "Gespeichert.", gespeichert: ["lk": "LK14,5", "nuliga_id": nil]))
+        XCTAssertEqual(r, .erfolg("Gespeichert."))
         let tennis = a.letzte("person_aendern")?["p_aenderung"] as? [String: Any]
         XCTAssertEqual(tennis?["lk"] as? String, "LK14,5")
         XCTAssertTrue(tennis?["nuliga_id"] is NSNull)
-        // Mit dem bisherigen Stand geht nur die Aenderung mit.
-        r = await d.speichereTennis(lk: "14,5", nuligaId: "", bisher: ("14,5", "123"))
-        XCTAssertEqual(r, Ergebnis(ok: true, meldung: "Gespeichert.", gespeichert: ["nuliga_id": nil]))
-        let nur = a.letzte("person_aendern")?["p_aenderung"] as? [String: Any]
-        XCTAssertEqual(nur?.count, 1)
-        XCTAssertTrue(nur?["nuliga_id"] is NSNull)
-        r = await d.speichereTennis(lk: "14,5", nuligaId: "123", bisher: ("14,5", "123"))
-        XCTAssertEqual(r, .fehler("Nichts geändert."))
         // Der Fehler nennt sein Feld, auch bei der nuLiga-ID.
         r = await d.speichereTennis(lk: "99", nuligaId: "")
         XCTAssertEqual(r.feld, TennisLogik.feldLk)
         r = await d.speichereTennis(lk: "", nuligaId: String(repeating: "1", count: 41))
         XCTAssertEqual(r, .fehler(Profil.nuligaIdFehler, feld: TennisLogik.feldNuliga))
-        XCTAssertEqual(a.aufrufe("person_aendern").count, 2)
+        XCTAssertEqual(a.aufrufe("person_aendern").count, 1)
 
         // Optionale Parameter fehlen, statt null zu sein.
         r = await d.setzeMerkmal(code: "mailbenachrichtigung", option: "alle")

@@ -75,8 +75,6 @@ struct Ergebnis: Equatable, Sendable {
     var feld: String?
     /// Der Server hat nicht geantwortet: Vielleicht hat es trotzdem geklappt.
     var ohneAntwort = false
-    /// Angaben zur Person, die jetzt sicher gespeichert sind (Feld -> Wert, nil geleert).
-    var gespeichert: [String: String?] = [:]
 
     static func erfolg(_ meldung: String) -> Ergebnis { Ergebnis(ok: true, meldung: meldung) }
     static func fehler(_ meldung: String, feld: String? = nil) -> Ergebnis { Ergebnis(ok: false, meldung: meldung, feld: feld) }
@@ -136,13 +134,9 @@ struct Kontodaten: Sendable {
         try await rpc.liste("meine_merkmale")
     }
 
-    /// person_aendern: Feld -> Wert, nil leert.
-    private func aendere(_ werte: [String: String?]) async -> Ergebnis {
-        var r = await schreiben("Gespeichert.", "person_aendern", [
-            "p_aenderung": .object(werte.mapValues { $0.map { AnyJSON.string($0) } ?? .null }),
-        ])
-        if r.ok { r.gespeichert = werte }
-        return r
+    /// Das Objekt fuer person_aendern: Feld -> Wert, nil leert.
+    private func aenderung(_ werte: [String: String?]) -> RpcParameter {
+        ["p_aenderung": .object(werte.mapValues { $0.map { AnyJSON.string($0) } ?? .null })]
     }
 
     /**
@@ -157,21 +151,17 @@ struct Kontodaten: Sendable {
         case let .fehler(f):
             return .fehler(f.meldung, feld: neu.keys.contains(f.feld) ? f.feld : nil)
         case let .senden(werte):
-            return await aendere(werte)
+            return await schreiben("Gespeichert.", "person_aendern", aenderung(werte))
         }
     }
 
-    /// LK und nuLiga-ID (person_aendern); nil loescht. Mit `bisher` geht wie bei den Stammdaten nur mit, was sich geaendert hat.
-    func speichereTennis(lk: String, nuligaId: String, bisher: TennisLogik.Angaben? = nil) async -> Ergebnis {
+    /// LK und nuLiga-ID (person_aendern); es gehen immer beide mit, nil loescht.
+    func speichereTennis(lk: String, nuligaId: String) async -> Ergebnis {
         switch Profil.tennisEingabePruefen(lk: lk, nuligaId: nuligaId) {
         case let .fehler(m):
             return .fehler(m, feld: m == Profil.nuligaIdFehler ? TennisLogik.feldNuliga : TennisLogik.feldLk)
-        case let .ok(neueLk, neueId):
-            var werte: [String: String?] = [:]
-            if lk != bisher?.lk { werte.updateValue(neueLk, forKey: TennisLogik.feldLk) }
-            if nuligaId != bisher?.nuliga { werte.updateValue(neueId, forKey: TennisLogik.feldNuliga) }
-            if werte.isEmpty { return .fehler("Nichts geändert.") }
-            return await aendere(werte)
+        case let .ok(lk, nuligaId):
+            return await schreiben("Gespeichert.", "person_aendern", aenderung(["lk": lk, "nuliga_id": nuligaId]))
         }
     }
 

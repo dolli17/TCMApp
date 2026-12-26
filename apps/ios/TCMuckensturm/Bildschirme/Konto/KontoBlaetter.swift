@@ -21,6 +21,11 @@ struct KontoBlattInhalt: View {
     @Environment(Sitzung.self) private var sitzung
     let art: KontoBlatt
     let inhalt: KontoInhalt?
+    /// Wie viele Aenderungen aus diesen Formularen unterwegs oder noch nicht nachgeladen sind. So lange wartet ein neu
+    /// geoeffnetes: Aus dem alten Stand schriebe es Altes zurueck oder boete dieselbe Aktion noch einmal an.
+    /// Als Wert neben `inhalt`: Ein Binding waere einen Durchlauf eher da als der neue Stand.
+    var ausstehend = 0
+    var zaehle: (Int) -> Void = { _ in }
     /// Von der Bankseite zum Formular des Mandats; nil, wo es das nicht gibt.
     var zuMandat: (() -> Void)?
     let zu: () -> Void
@@ -28,39 +33,39 @@ struct KontoBlattInhalt: View {
     let gespeichert: (String, Haken) -> Void
     /// Nicht geklappt, und das Blatt war da schon zu.
     let gescheitert: (String) -> Void
-    /// Etwas hat sich geaendert: neu laden. Kommt zurueck, sobald der neue Stand da ist. Dazu die Angaben, die sicher
-    /// gespeichert sind (Feld -> Wert).
-    let geaendert: ([String: String?]) async -> Void
+    /// Etwas hat sich geaendert: neu laden. Kommt zurueck, sobald der neue Stand da ist.
+    let geaendert: () async -> Void
     let erneut: () -> Void
 
     @State private var vorgang = Vorgang()
     /// Was beim Absenden dastand. Das Nachladen soll unter dem Haken weder Inhalt noch Knopf austauschen.
     @State private var fest: KontoInhalt?
-    /// Der letzte Stand ohne Ladefehler. Scheitert das Nachladen, bleibt das Formular damit offen, sonst waere die Eingabe weg.
+    /// Der letzte Stand ohne Ladefehler; nil, solange noch gewartet wird. Scheitert das Nachladen, bleibt ein offenes
+    /// Formular damit stehen, sonst waere die Eingabe weg.
     @State private var letzter: KontoInhalt?
-    /// Freitexte der Einwilligungen, noch nicht gesichert, und der Grund je Merkmal. Hier, damit beides auch einen Fehler
-    /// beim Laden uebersteht.
-    @State private var texte: [String: String] = [:]
-    @State private var gruende: [String: String] = [:]
+    @State private var merkmale = OffeneMerkmale()
 
     private var stand: KontoInhalt? { fest ?? (ladefehler == nil ? inhalt : letzter ?? inhalt) }
-    /// Was dieses Formular braucht, liess sich nicht laden.
+    /// Dieses Formular aendert, was geladen ist.
+    private var brauchtStand: Bool { [.daten, .notfall, .tennis, .mandat, .loeschen].contains(art) }
+    private var wartet: Bool { brauchtStand && letzter == nil && ausstehend > 0 }
     private var ladefehler: String? {
-        switch art {
-        case .daten, .notfall, .tennis, .loeschen: inhalt?.profil.fehler
-        case .mandat: inhalt?.mandat.fehler ?? inhalt?.vorschau.fehler
-        case .einwilligungen, .bank, .passwort: nil
-        }
+        guard brauchtStand else { return nil }
+        return art == .mandat ? inhalt?.mandat.fehler ?? inhalt?.vorschau.fehler : inhalt?.profil.fehler
     }
     private var daten: Kontodaten { Kontodaten(sitzung.rpc) }
 
     var body: some View {
         Group {
             switch art {
+            case _ where wartet:
+                FormBlatt(titel: titel, art: art == .loeschen ? .blatt : .seite, zu: zu) { ladekreis }
             case .daten, .notfall: formular
             case .tennis: tennis
             case .einwilligungen:
                 FormBlatt(titel: titel, zu: zu) { einwilligungen }
+                    // Hinter einem anderen Tab ist die Seite noch offen: Dort steht der Grund am Feld.
+                    .beimSeitenwechsel { geht, andererTab in merkmale.verlassen = geht && !andererTab }
             case .bank:
                 let knopf = stand?.mandat.fehler == nil ? mandatAktion?.knopf : nil
                 FormBlatt(titel: titel, grosserTitel: true, speichern: knopf == nil ? nil : zuMandat, speichernLabel: knopf ?? "", zu: zu) { bank }
@@ -70,7 +75,13 @@ struct KontoBlattInhalt: View {
             }
         }
         .presentationDragIndicator(.visible)
-        .onChange(of: inhalt, initial: true) { if ladefehler == nil { letzter = inhalt } }
+        .onChange(of: ausstehend > 0 ? nil : inhalt, initial: true) { _, neu in
+            if let neu, ladefehler == nil { letzter = neu }
+        }
+    }
+
+    private var ladekreis: some View {
+        ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
     }
 
     private var titel: String {
@@ -95,15 +106,17 @@ struct KontoBlattInhalt: View {
         guard let lauf = vorgang.starte() else { return }
         let vorher = fest
         fest = stand
+        if brauchtStand { zaehle(1) }
         Task {
+            defer { if brauchtStand { zaehle(-1) } }
             let r = await tun()
             if r.ok {
                 vorgang.gelungen(lauf) { (fertig ?? gespeichert)(r.meldung, $0) }
-                return await geaendert(r.gespeichert)
+                return await geaendert()
             }
             let zuerst = r.ohneAntwort ? ohneAntwort : nil
             // Der Grund schickt ins Konto: Dann steht dort schon, was vielleicht doch angekommen ist. Vom Passwort steht dort nichts.
-            if zuerst != nil, art != .passwort { await geaendert([:]) }
+            if zuerst != nil, art != .passwort { await geaendert() }
             let text = zuerst ?? r.meldung
             let gezeigt = vorgang.gescheitert(lauf, Fehlschlag(
                 text: text, feld: r.feld, wiederholbar: r.ohneAntwort && zuerst == nil, ohneAntwort: r.ohneAntwort
@@ -114,7 +127,7 @@ struct KontoBlattInhalt: View {
                 gescheitert(text)
             }
             // Ohne Antwort bleibt der Stand hier, sonst hiesse der zweite Versuch "Nichts geändert.".
-            if !r.ohneAntwort { fest = vorher } else if zuerst == nil { await geaendert([:]) }
+            if !r.ohneAntwort { fest = vorher } else if zuerst == nil { await geaendert() }
         }
     }
 
@@ -194,7 +207,7 @@ struct KontoBlattInhalt: View {
                 profil: stand?.profil.wert ?? nil,
                 vorgang: vorgang,
                 zu: zu,
-                speichern: { lk, nuliga, bisher in sende { await daten.speichereTennis(lk: lk, nuligaId: nuliga, bisher: bisher) } }
+                speichern: { lk, nuliga in sende { await daten.speichereTennis(lk: lk, nuligaId: nuliga) } }
             )
         }
     }
@@ -206,8 +219,8 @@ struct KontoBlattInhalt: View {
             FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
         } else {
             Einwilligungen(
-                merkmale: KontoLogik.merkmale(inhalt?.merkmale.wert ?? []), daten: daten,
-                gescheitert: gescheitert, geaendert: { await geaendert([:]) }, texte: $texte, fehler: $gruende
+                merkmale: KontoLogik.merkmale(inhalt?.merkmale.wert ?? []), daten: daten, offen: merkmale,
+                gescheitert: gescheitert, geaendert: geaendert
             )
         }
     }
@@ -232,7 +245,7 @@ struct KontoBlattInhalt: View {
                 if let f = stand?.mandat.fehler ?? stand?.vorschau.fehler {
                     FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
                 } else {
-                    ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
+                    ladekreis
                 }
             }
         }
@@ -674,12 +687,13 @@ private struct Stammdatenformular: View {
             text: Binding(
                 get: { alle[f.name] ?? "" },
                 set: {
+                    let paarfehler = Profil.notfallPaar(alle) != nil
                     entwurf[f.name] = $0 == werte[f.name] ?? "" ? nil : $0
                     // "Beides oder keins" haengt an zwei Feldern: Behoben ist es erst, wenn sie zueinander passen.
-                    if vorgang.fehler?.text != Profil.notfallPaarText {
-                        vorgang.eingabeGeaendert(f.name)
-                    } else if Profil.notfallPaar(alle) == nil {
+                    if paarfehler, Profil.notfallPaar(alle) == nil {
                         vorgang.eingabeGeaendert()
+                    } else if vorgang.fehler?.text != Profil.notfallPaarText {
+                        vorgang.eingabeGeaendert(f.name)
                     }
                 }
             ),
@@ -701,7 +715,7 @@ private struct TennisFormular: View {
     let profil: MeinProfil?
     let vorgang: Vorgang
     let zu: () -> Void
-    let speichern: (_ lk: String, _ nuliga: String, _ bisher: TennisLogik.Angaben) -> Void
+    let speichern: (String, String) -> Void
 
     /// Nur, was vom gespeicherten Stand abweicht, wie bei den Stammdaten.
     @State private var neueLk: String?
@@ -712,7 +726,7 @@ private struct TennisFormular: View {
         let (lk, nuliga) = (neueLk ?? bisher.lk, neueNuliga ?? bisher.nuliga)
         FormBlatt(
             titel: TennisLogik.titel, geaendert: (lk, nuliga) != bisher, vorgang: vorgang,
-            speichern: { speichern(lk, nuliga, bisher) }, zu: zu
+            speichern: { speichern(lk, nuliga) }, zu: zu
         ) {
             // Der gespeicherte Stand gross auf der blauen Karte, wie im Entwurf.
             if !bisher.lk.isEmpty {
@@ -765,6 +779,17 @@ private struct TennisFormular: View {
 
 // MARK: - Einwilligungen
 
+/// Was in den Einwilligungen offen ist. Gehoert dem Blatt, damit es einen Ladefehler uebersteht, der die Karten ersetzt.
+@MainActor @Observable
+private final class OffeneMerkmale {
+    /// Freitexte, noch nicht gesichert.
+    var texte: [String: String] = [:]
+    /// Der Grund je Merkmal. Gelingt ein anderes, bleibt er stehen.
+    var fehler: [String: String] = [:]
+    var laeuft = false
+    @ObservationIgnored var verlassen = false
+}
+
 /**
  * Nur Merkmale, die das Mitglied selbst setzen darf. Ob es sie aendern darf,
  * entscheidet die Datenbank - darf_ich kommt fertig aus der RPC. Jede
@@ -773,16 +798,10 @@ private struct TennisFormular: View {
 private struct Einwilligungen: View {
     let merkmale: [Merkmal]
     let daten: Kontodaten
+    let offen: OffeneMerkmale
     /// Nicht geklappt, und die Seite war da schon zu.
     let gescheitert: (String) -> Void
     let geaendert: () async -> Void
-    /// Entwuerfe der Freitexte je Merkmal.
-    @Binding var texte: [String: String]
-    /// Der Grund je Merkmal. Gelingt ein anderes, bleibt er stehen.
-    @Binding var fehler: [String: String]
-
-    @State private var laeuft = false
-    @State private var verlassen = false
 
     var body: some View {
         // Wie im Entwurf: jede Einwilligung als eigene Karte.
@@ -796,8 +815,8 @@ private struct Einwilligungen: View {
                         guard ja != m.gesetzt else { return }
                         ausfuehren(m) { ja ? await daten.setzeMerkmal(code: m.code, option: "true") : await daten.entferneMerkmal(code: m.code) }
                     }),
-                    gesperrt: laeuft,
-                    fehler: fehler[m.code]
+                    gesperrt: offen.laeuft,
+                    fehler: offen.fehler[m.code]
                 )
             } else {
                 Karte(innen: 16) {
@@ -812,13 +831,11 @@ private struct Einwilligungen: View {
                         .padding(.bottom, 6)
                     }
                     bedienung(m)
-                    if m.darstellung != .eingabe, let f = fehler[m.code] { GrundZeile(text: f) }
+                    if m.darstellung != .eingabe, let f = offen.fehler[m.code] { GrundZeile(text: f) }
                 }
             }
         }
         Text("Was du hier setzt, kannst du jederzeit wieder zurücknehmen.").font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
-            // Hinter einem anderen Tab ist die Seite noch offen: Dort steht der Grund am Feld.
-            .beimSeitenwechsel { geht, andererTab in verlassen = geht && !andererTab }
     }
 
     @ViewBuilder private func bedienung(_ m: Merkmal) -> some View {
@@ -848,15 +865,15 @@ private struct Einwilligungen: View {
             }
         case .eingabe:
             let gespeichert = m.werte.first?.text ?? ""
-            let text = texte[m.code] ?? gespeichert
+            let text = offen.texte[m.code] ?? gespeichert
             VStack(alignment: .trailing, spacing: 8) {
                 RahmenFeld(
                     label: m.name,
                     text: Binding(get: { text }, set: {
-                        texte[m.code] = $0
-                        fehler[m.code] = nil
+                        offen.texte[m.code] = $0
+                        offen.fehler[m.code] = nil
                     }),
-                    fehler: fehler[m.code],
+                    fehler: offen.fehler[m.code],
                     tastatur: m.art == "zahl" ? .decimalPad : .default,
                     hinweis: m.beschreibung.isEmpty ? nil : m.beschreibung
                 )
@@ -865,7 +882,7 @@ private struct Einwilligungen: View {
                     .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false, gesperrtBlass: false))
                     .font(.body.weight(.semibold))
                     .frame(minHeight: 44)
-                    .disabled(laeuft || text == gespeichert)
+                    .disabled(offen.laeuft || text == gespeichert)
             }
         }
     }
@@ -890,28 +907,28 @@ private struct Einwilligungen: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(laeuft)
+        .disabled(offen.laeuft)
         .accessibilityAddTraits(an ? .isSelected : [])
     }
 
     private func ausfuehren(_ m: Merkmal, _ tun: @escaping () async -> Ergebnis) {
-        guard !laeuft else { return }
-        laeuft = true
-        let entwurf = texte[m.code]
+        guard !offen.laeuft else { return }
+        offen.laeuft = true
+        let entwurf = offen.texte[m.code]
         Task {
             let r = await tun()
             // Die Absage gilt einem Text, der nicht mehr dasteht.
-            if !r.ok, !r.ohneAntwort, !verlassen, texte[m.code] != entwurf { return laeuft = false }
-            fehler[m.code] = r.ok ? nil : r.meldung
+            if !r.ok, !r.ohneAntwort, !offen.verlassen, offen.texte[m.code] != entwurf { return offen.laeuft = false }
+            offen.fehler[m.code] = r.ok ? nil : r.meldung
             ErgebnisHaptik.senden(r.ok ? .success : .error)
             // Die Leiste dahinter liest sich selbst vor.
-            if verlassen, !r.ok { gescheitert(r.meldung) } else { FehlerAnsage.senden(r.meldung) }
+            if offen.verlassen, !r.ok { gescheitert(r.meldung) } else { FehlerAnsage.senden(r.meldung) }
             if r.ok {
                 await geaendert()
                 // Erst jetzt steht der neue Wert da. Andere Entwuerfe und was seither getippt wurde, bleiben.
-                if texte[m.code] == entwurf { texte[m.code] = nil }
+                if offen.texte[m.code] == entwurf { offen.texte[m.code] = nil }
             }
-            laeuft = false
+            offen.laeuft = false
         }
     }
 }
@@ -984,28 +1001,6 @@ private struct PasswortAendern: View {
 extension MeinProfil {
     /// Die Werte fuer die Formulare; aus nil wird der leere Text.
     var formWerte: [String: String] { felder.mapValues { $0 ?? "" } }
-
-    /// Uebernimmt, was gerade gespeichert wurde: die Felder der drei Formulare, nil leert.
-    mutating func uebernimm(_ gespeichert: [String: String?]) {
-        for (feld, wert) in gespeichert {
-            switch feld {
-            case "vorname": vorname = wert ?? ""
-            case "nachname": nachname = wert ?? ""
-            case "titel": titel = wert
-            case "telefon": telefon = wert
-            case "mobil": mobil = wert
-            case "strasse": strasse = wert
-            case "plz": plz = wert
-            case "ort": ort = wert
-            case "notfall_name": notfallName = wert
-            case "notfall_telefon": notfallTelefon = wert
-            case "notfall_beziehung": notfallBeziehung = wert
-            case TennisLogik.feldLk: lk = wert
-            case TennisLogik.feldNuliga: nuligaId = wert
-            default: break
-            }
-        }
-    }
 }
 
 /**

@@ -10,7 +10,7 @@ import Foundation
 
 /// Alles, was der Konto-Tab laedt; jede Quelle fuer sich.
 struct KontoInhalt: Equatable, Sendable {
-    var profil: Abschnitt<MeinProfil?>
+    let profil: Abschnitt<MeinProfil?>
     /// meine_forderungen: nur die eigenen; jede Person zahlt selbst (TCM-129).
     let forderungen: Abschnitt<[ForderungZeile]>
     let getraenke: Abschnitt<[EigenesGetraenk]>
