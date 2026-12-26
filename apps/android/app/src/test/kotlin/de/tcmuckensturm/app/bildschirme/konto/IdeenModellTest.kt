@@ -147,15 +147,15 @@ class IdeenModellTest {
         assertEquals(1, q.sortierungen.size)
     }
 
-    /** Vielleicht ist sie doch angekommen: Dann steht sie dahinter in der Liste. */
+    /** Vielleicht ist sie doch angekommen: Dann steht sie schon in der Liste, wenn der Grund dorthin schickt. */
     @Test
-    fun ohneAntwortLaedtDieListeNeu() = runTest {
+    fun ohneAntwortLaedtErstDieListeNeu() = runTest {
         val q = Quelle()
         q.einreichenAntwort = Schreibergebnis.Fehler("Keine Verbindung zum Server.", ohneAntwort = true)
         val m = modell(q)
+        q.liste = q.liste.take(1)
         m.einreichen(RueckmeldungsArt.IDEE, "Flutlicht", null)
-        advanceUntilIdle()
-        assertEquals(2, q.sortierungen.size)
+        assertEquals(1, m.zustand.value.ideen?.size)
     }
 
     @Test

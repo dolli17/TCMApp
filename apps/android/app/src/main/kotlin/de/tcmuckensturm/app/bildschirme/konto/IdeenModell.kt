@@ -107,13 +107,16 @@ class IdeenModell(
     }
 
     /**
-     * Fuer das Blatt: senden und das Ergebnis zurueckgeben. Die Liste laedt gleich neu, auch ohne Antwort: Dort
-     * zeigt sich, ob die Idee doch angekommen ist.
+     * Fuer das Blatt: senden und das Ergebnis zurueckgeben. Die Liste laedt gleich neu, auch ohne Antwort: Der Grund
+     * schickt dorthin, und dann steht schon da, was vielleicht doch angekommen ist.
      */
     suspend fun einreichen(art: RueckmeldungsArt, titel: String, beschreibung: String?): Schreibergebnis<String> {
         val r = quelle.einreichen(art, titel, beschreibung)
-        val vielleicht = r is Schreibergebnis.Ok || (r is Schreibergebnis.Fehler && r.ohneAntwort)
-        if (vielleicht && art == RueckmeldungsArt.IDEE) laden(vonHand = false)
+        val ohneAntwort = r is Schreibergebnis.Fehler && r.ohneAntwort
+        if (art == RueckmeldungsArt.IDEE && (ohneAntwort || r is Schreibergebnis.Ok)) {
+            laden(vonHand = false)
+            if (ohneAntwort) laden?.join()
+        }
         return r
     }
 

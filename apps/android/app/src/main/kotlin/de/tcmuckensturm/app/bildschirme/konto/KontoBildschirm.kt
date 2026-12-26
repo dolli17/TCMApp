@@ -456,21 +456,27 @@ fun KontoAnsicht(
                         Karte {
                             SymbolZeile(Symbol.abmelden, "Abmelden", farbe = f.redInk, ende = ZeilenEnde.KEINS, aktion = abmelden)
                         }
-                        // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
-                        Text(
-                            if (istMitglied) {
-                                KontoLogik.kuendigungTitel(Kuendigung.stand(d.profil.wert?.mitgliedschaft, Zeit.berlinDay(Instant.now())))
-                            } else KontoLoeschen.TITEL,
-                            style = Entwurf.subheadline,
-                            color = f.redInk,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 4.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(role = Role.Button) { oeffnen(KontoBlatt.LOESCHEN) }
-                                .padding(vertical = 8.dp),
-                        )
+                        val profilFehler = d.profil.fehler
+                        if (profilFehler != null) {
+                            // Ohne Profil ist offen, ob eine Kuendigung laeuft. "Kündigen" saehe aus wie eine Antwort.
+                            FehlerKarte(profilFehler, nochmal.laeuft, nochmal.aktion)
+                        } else {
+                            // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
+                            Text(
+                                if (istMitglied) {
+                                    KontoLogik.kuendigungTitel(Kuendigung.stand(d.profil.wert?.mitgliedschaft, Zeit.berlinDay(Instant.now())))
+                                } else KontoLoeschen.TITEL,
+                                style = Entwurf.subheadline,
+                                color = f.redInk,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable(role = Role.Button) { oeffnen(KontoBlatt.LOESCHEN) }
+                                    .padding(vertical = 8.dp),
+                            )
+                        }
                     }
                 }
                 KontoSeite.EINSTELLUNGEN -> Einstellungen(d, erscheinungsbild, oeffnen, erscheinungsbildWaehlen, push)

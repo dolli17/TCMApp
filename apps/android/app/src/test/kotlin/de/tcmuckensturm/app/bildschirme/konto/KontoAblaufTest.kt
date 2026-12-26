@@ -39,6 +39,7 @@ import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.Lk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -61,6 +62,7 @@ class KontoAblaufTest {
     private val antworten = mutableListOf<Pair<String, CompletableDeferred<Ergebnis>>>()
     private val gemeldet = mutableListOf<Pair<String, Boolean>>()
     private var nachgeladen = 0
+    private var ladung: Job? = null
     private var geloescht = 0
     private var zu = 0
     private lateinit var blatt: Blatt
@@ -93,7 +95,7 @@ class KontoAblaufTest {
                             art, inhalt, "anna.meier@example.com", aktionen, blatt,
                             nachladen = {
                                 nachgeladen++
-                                null
+                                ladung
                             },
                             erneut = {},
                             geloescht = { geloescht++ },
@@ -233,6 +235,7 @@ class KontoAblaufTest {
         schreibe("Passwort wiederholen", "tennis-2026")
         tippe("Speichern")
         bleibtBeimNamen("Speichern", PasswortTexte.PASSWORT_OFFEN)
+        assertEquals("dahinter steht nichts dazu", 0, nachgeladen)
     }
 
     /** Was schon hier auffaellt, geht nicht ins Netz und steht am Feld. */
@@ -267,6 +270,24 @@ class KontoAblaufTest {
         tippe(Kuendigung.ABSENDEN)
         tippe(Kuendigung.BESTAETIGEN)
         bleibtBeimNamen(Kuendigung.ABSENDEN, KontoLogik.KUENDIGEN_OFFEN)
+    }
+
+    /** Der Grund schickt zum Nachsehen: Er kommt erst, wenn dort der neue Stand steht. */
+    @Test
+    fun ohneAntwortKommtDerGrundErstNachDemNeuenStand() {
+        val laeuft = Job()
+        ladung = laeuft
+        zeige(KontoBlatt.LOESCHEN)
+        tippe(Kuendigung.ABSENDEN)
+        tippe(Kuendigung.BESTAETIGEN)
+        ohneAntwort()
+        assertEquals(1, nachgeladen)
+        compose.onNodeWithText(KontoLogik.KUENDIGEN_OFFEN).assertDoesNotExist()
+        knopf(Kuendigung.ABSENDEN).assertIsNotEnabled()
+        compose.runOnUiThread { laeuft.complete() }
+        compose.waitForIdle()
+        warte(1_500)
+        compose.onNodeWithText(KontoLogik.KUENDIGEN_OFFEN).assertExists()
     }
 
     @Test
