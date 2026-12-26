@@ -127,6 +127,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
     }
 
     /// Im Hintergrund sieht, spuert und hoert niemand etwas. Haken oder Grund folgen beim Wiederkommen, ganz wie sonst.
+    /// Hatte der Haken davor schon begonnen, geht es dann gleich weiter.
     func testErgebnisImHintergrund() async throws {
         for weg in ["vor der Antwort", "im Kreis", "im Haken"] {
             (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
@@ -136,16 +137,16 @@ final class KnopfVorgangTests: BildschirmTestfall {
             if weg == "im Haken" { await uhr.vor(340) }
             vorgang.appRuht(true)
             await uhr.vor(60_000)
-            XCTAssertTrue(vorgang.bestaetigt)
+            XCTAssertEqual(vorgang.bestaetigt, weg != "vor der Antwort", "Der Kreis zieht sich erst zusammen, wenn man es sieht.")
             XCTAssertEqual(gewechselt, [])
             XCTAssertNil(vorgang.starte())
             vorgang.appRuht(false)
-            if weg != "im Haken" {
+            if weg == "vor der Antwort" {
                 XCTAssertEqual(vorgang.phase, .kreis)
                 await uhr.vor(340)
                 await uhr.vor(240)
             }
-            XCTAssertEqual(gewechselt, [.gesehen], weg)
+            XCTAssertEqual(gewechselt, [weg == "im Kreis" ? .verdeckt : .gesehen], weg)
         }
         XCTAssertEqual(haptik, [.success, .success, .success])
 
@@ -155,12 +156,13 @@ final class KnopfVorgangTests: BildschirmTestfall {
         XCTAssertTrue(vorgang.gescheitert(lauf, nein))
         await uhr.vor(60_000)
         XCTAssertNil(vorgang.fehler)
-        XCTAssertEqual(angesagt.filter { $0 == nein.text }, [])
+        XCTAssertEqual(angesagt, [])
         XCTAssertEqual(haptik.count, 3)
         for _ in 1...2 { vorgang.appRuht(false) }
+        XCTAssertFalse(vorgang.zeigtBalken, "Die Antwort war schnell da.")
         await uhr.vor(220)
         XCTAssertEqual(vorgang.fehler, nein)
-        XCTAssertEqual(angesagt.filter { $0 == nein.text }, [nein.text])
+        XCTAssertEqual(angesagt, [nein.text])
         XCTAssertEqual(haptik, [.success, .success, .success, .error])
     }
 

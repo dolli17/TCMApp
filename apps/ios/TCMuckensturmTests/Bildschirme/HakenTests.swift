@@ -255,6 +255,25 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(angesagt, [Kuendigung.eingereicht], "Beim Schliessen kommt nichts mehr nach.")
     }
 
+    /// Bei grosser Schrift ist man fuer den Knopf nach unten gerollt. Die Meldung danach steht trotzdem im Bild.
+    func testMeldungNachDemHakenImBild() async {
+        let a = Attrappe()
+        buehne.zeige(KontoBlattInhalt(
+            art: .loeschen, inhalt: nil, zu: {}, gespeichert: { _, _ in }, gescheitert: { _ in }, geaendert: {}, erneut: {}
+        ).environment(a.sitzung()), schrift: .accessibility5)
+        await buehne.warteAuf([Kuendigung.absenden])
+        await buehne.rolle()
+        XCTAssertTrue(buehne.tippe(Kuendigung.absenden))
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.tippeImDialog(Kuendigung.bestaetigen))
+        await buehne.warte { a.aufrufe("kuendigen").count == 1 }
+        await buehne.atme(0.4)
+        await bisZumWechsel()
+        let oben = buehne.knoten().first { $0.label.contains(Kuendigung.eingereicht) }?.objekt.accessibilityFrame.minY ?? -1
+        XCTAssertTrue((0..<874).contains(oben), "\(oben)")
+        haengeAn(buehne.bild(), name: "haken-gekuendigt-gross")
+    }
+
     // MARK: Einwilligungen (TCM-167)
 
     private func merkmale(_ werte: [String: String]) -> String {
@@ -321,6 +340,16 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertTrue(buehne.knoten().map(\.wert).contains("Köchin"))
         XCTAssertEqual(angesagt, ["Das ist zu lang."])
         haengeAn(buehne.bild(), name: "haken-einwilligung-fehler")
+
+        // Inzwischen korrigiert: Die Absage gilt einem Text, der nicht mehr dasteht.
+        a.setze("merkmal_setzen", .spaeter(#"{"code":"P0001","message":"Viel zu lang."}"#, status: 400, nach: 0.8))
+        XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
+        await buehne.atme()
+        await buehne.tippeText("nen", feld: "Beruf")
+        let wiederFrei = await buehne.warte { buehne.knoten().contains { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) } }
+        XCTAssertTrue(wiederFrei)
+        XCTAssertFalse(buehne.enthaelt("zu lang."), "\(buehne.texte())")
+        XCTAssertEqual(haptik, [.error])
 
         // Schon zurueckgegangen: Der Grund steht in der Leiste.
         a.setze("merkmal_setzen", .spaeter(#"{"code":"P0001","message":"Immer noch zu lang."}"#, status: 400, nach: 1.5))
@@ -392,6 +421,15 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(a.anfragen.filter { $0.pfad == "/auth/v1/user" && $0.methode == "PUT" }.count, 1)
         XCTAssertEqual(angesagt, ["Passwort gespeichert."])
         XCTAssertEqual(haptik, [.success])
+    }
+
+    /// Waehrend des Hakens kommt ein neuer Link: Der geplante Wechsel schliesst ihn nicht.
+    func testNeuerLinkWaehrendDesHakens() async {
+        let sitzung = await legePasswortFest(Attrappe(), StartAnsicht())
+        await uhr.vor(340)
+        XCTAssertTrue(sitzung.linkOeffnen(URL(string: "tcmlokal://passwort-setzen?token_hash=neuer&type=recovery")!))
+        await uhr.vor(240)
+        XCTAssertNotNil(sitzung.passwort)
     }
 
     /// Gespeichert, waehrend man etwa in der Mail nachsieht: Der Haken folgt beim Wiederkommen, und es geht weiter.

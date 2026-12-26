@@ -333,7 +333,8 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
 
     // MARK: Neue Fassung
 
-    /// Antwort und Nachladen scheitern, beim naechsten Tipp gilt der Entwurf schon: Haken, ohne ihn doppelt anzulegen.
+    /// Ohne Antwort, beim naechsten Tipp gilt der Entwurf schon: Haken, ohne ihn doppelt anzulegen. Auch nach einem Umweg
+    /// ueber einen anderen Text und die Rueckfrage dazu.
     func testNeueFassungDochGespeichert() async {
         let a = attrappe()
         await oeffne(a, .rechtstexte, "Neue Fassung", "Veröffentlichen")
@@ -354,6 +355,16 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
         haengeAn(buehne.bild(), name: "haken-fassung-ohne-antwort")
 
         a.setze("rechtstexte_uebersicht", json: neu)
+        await buehne.tippeText("x", feld: "Titel")
+        await buehne.atme(0.3)
+        XCTAssertTrue(buehne.tippe("Veröffentlichen"))
+        await buehne.atme(0.8)
+        XCTAssertTrue(buehne.enthaelt("Sie ersetzt sofort Fassung 3."), "\(buehne.texte())")
+        XCTAssertTrue(buehne.tippeImDialog("Doch nicht"))
+        await buehne.atme(0.8)
+        await buehne.tippeText("", feld: "Titel")
+        buehne.aktivesFeld?.deleteBackward()
+        await buehne.atme(0.3)
         XCTAssertTrue(buehne.tippe("Veröffentlichen"))
         await buehne.atme(0.8)
         XCTAssertFalse(buehne.enthaelt("Neue Fassung veröffentlichen?"))

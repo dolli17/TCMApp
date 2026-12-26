@@ -463,15 +463,6 @@ enum MitgliederLogik {
         a.unicodeScalars.elementsEqual(b.unicodeScalars)
     }
 
-    /// Ob im Blatt noch genau der gesendete Entwurf steht (Titel getrimmt).
-    static func gleicherEntwurf(
-        gesendet: (titel: String, text: String, giltFuer: String), jetzt: (titel: String, text: String, giltFuer: String)
-    ) -> Bool {
-        let t = { (s: String) in s.trimmingCharacters(in: .whitespacesAndNewlines) }
-        return genauGleich(t(gesendet.titel), t(jetzt.titel)) && genauGleich(gesendet.text, jetzt.text)
-            && gesendet.giltFuer == jetzt.giltFuer
-    }
-
     /// Nach einem Fehler beim Speichern: Gilt jetzt genau der Entwurf (die Antwort
     /// ging verloren, die Datenbank hat gespeichert)? Nur dann schliesst das Blatt;
     /// sonst bleibt es mit Fehler und Entwurf offen. Verglichen wird die geltende

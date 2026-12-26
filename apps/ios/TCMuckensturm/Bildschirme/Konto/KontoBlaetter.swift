@@ -891,6 +891,8 @@ private struct Einwilligungen: View {
         let entwurf = texte[m.code]
         Task {
             let r = await tun()
+            // Die Absage gilt einem Text, der nicht mehr dasteht.
+            if !r.ok, !r.ohneAntwort, !verlassen, texte[m.code] != entwurf { return laeuft = false }
             (wo, meldung) = (m.code, r)
             ErgebnisHaptik.senden(r.ok ? .success : .error)
             // Die Leiste dahinter liest sich selbst vor.
@@ -1094,6 +1096,8 @@ private struct EndeFormular: View {
                 .padding(.bottom, 20)
             }
             .scrollDismissesKeyboard(.interactively)
+            // Bei grosser Schrift ist man fuer den Knopf nach unten gerollt. Die Meldung steht oben, also dort beginnen.
+            .id(fertig)
         }
         .background(Farbe.bg.ignoresSafeArea())
         .interactiveDismissDisabled(offen || vorgang.laeuft)

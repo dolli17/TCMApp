@@ -157,7 +157,7 @@ final class Vorgang {
         nach(Self.balkenAb) {
             $0.balkenSeit = $0.uhr.jetzt()
             $0.phase = .laden
-            FehlerAnsage.senden("Wird geladen")
+            if !$0.ruht { FehlerAnsage.senden("Wird geladen") }
         }
         return lauf
     }
@@ -177,18 +177,17 @@ final class Vorgang {
             }
             return
         }
-        fehler = nil
         wechsel = dann
-        zeigeHaken()
+        // Bis zum Wiederkommen bleibt der Knopf, wie er ist: Niemand saehe, wie er zum Kreis wird.
+        if ruht { danach?.cancel() } else { zeigeHaken() }
     }
 
     private func zeigeHaken() {
+        fehler = nil
         let seit = uhr.jetzt()
         balkenBis = seit
         faellig = false
-        danach?.cancel()
         phase = .kreis
-        if ruht { return }
         if verdeckt { return wechsle(.verdeckt) }
         if uhr.ruhig() { spuere() }
         nach(Self.gruenerKreis) {
@@ -223,6 +222,7 @@ final class Vorgang {
     func gescheitert(_ lauf: Int, _ neu: Fehlschlag) -> Bool {
         guard gilt(lauf) else { return false }
         if ruht {
+            danach?.cancel()
             spaeter = (lauf, neu)
             return true
         }
@@ -285,15 +285,16 @@ final class Vorgang {
         if faellig { wechsleNachHaken() }
     }
 
-    /// `an`: Die App liegt im Hintergrund. Dort saehe und spuerte niemand etwas, also folgt das Ergebnis erst beim Wiederkommen.
+    /// `an`: Die App liegt im Hintergrund. Dort saehe und spuerte niemand etwas, also folgt das Ergebnis erst beim
+    /// Wiederkommen. Hatte der Haken davor schon begonnen, geht es dann gleich weiter.
     func appRuht(_ an: Bool) {
         guard an != ruht else { return }
         ruht = an
         if an {
             if bestaetigt { danach?.cancel() }
-        } else if phase == .haken {
-            wechsleNachHaken()
-        } else if phase == .kreis {
+        } else if bestaetigt {
+            phase == .haken ? wechsleNachHaken() : wechsle(.verdeckt)
+        } else if wechsel != nil {
             zeigeHaken()
         } else if let (lauf, fehler) = spaeter {
             spaeter = nil

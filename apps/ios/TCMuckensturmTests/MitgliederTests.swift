@@ -375,14 +375,9 @@ final class MitgliederLogikTests: XCTestCase {
         fremde.titelWert = "Satzung neu"
         fremde.textMd = "## § 9"
         XCTAssertFalse(gilt(fremde))
-        // Vor einem erneuten Veroeffentlichen: schliessen nur, wenn im Blatt noch der gesendete Entwurf steht.
-        XCTAssertTrue(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "## § 1\n", "alle"), jetzt: (" Satzung", "## § 1\n", "alle")))
-        XCTAssertFalse(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "## § 1\n", "alle"), jetzt: ("Satzung", "## § 1 neu\n", "alle")))
-        XCTAssertFalse(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "## § 1\n", "alle"), jetzt: ("Satzung", "## § 1\n", "mitglieder")))
-        XCTAssertFalse(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "## § 1\n", "alle"), jetzt: ("Satzung 2", "## § 1\n", "alle")))
+        XCTAssertFalse(gilt(eigene, titel: "Satzung 2"))
         // Zeichen fuer Zeichen wie PostgreSQL, nicht kanonisch gleich wie Swifts ==.
         XCTAssertEqual("\u{FA19}", "\u{795E}")
-        XCTAssertFalse(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "\u{FA19}", "alle"), jetzt: ("Satzung", "\u{795E}", "alle")))
         var cjk = eigene
         cjk.textMd = "\u{FA19}"
         XCTAssertFalse(gilt(cjk, text: "\u{795E}"))
