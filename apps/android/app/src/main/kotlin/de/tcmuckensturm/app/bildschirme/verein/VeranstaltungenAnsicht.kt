@@ -24,14 +24,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +53,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import de.tcmuckensturm.app.bildschirme.NurFuerMitglieder
 import de.tcmuckensturm.app.bildschirme.NurFuerMitgliederAnsicht
 import de.tcmuckensturm.app.bildschirme.NurMitglieder
+import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Vereinsdaten
 import de.tcmuckensturm.app.start.LocalSitzung
@@ -210,9 +208,7 @@ fun VeranstaltungenSeite(
                         .padding(top = 6.dp)
                         .fillMaxWidth()
                         .heightIn(min = 50.dp)
-                        .clip(CircleShape)
-                        .background(f.chip)
-                        .clickable(role = Role.Button, onClick = umschalten),
+                        .knopf(CircleShape, f.chip, aktion = umschalten),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

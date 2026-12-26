@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -64,8 +65,10 @@ fun MitgliederSegment(m: MitgliederStartModell, wege: VerwaltungWege) {
             KleinKopf(MitgliederLogik.ZU_ERLEDIGEN, zusatz = "${hinweise.size}")
             Karte {
                 hinweise.forEachIndexed { i, h ->
-                    if (i > 0) Trennlinie(14.dp)
-                    HinweisZeile(h, gesperrt = m.arbeitet, abhaken = { frage = h }, oeffnen = weiter { wege.zuMitglied(h.personId) })
+                    key(h.mitgliedschaftId) {
+                        if (i > 0) Trennlinie(14.dp)
+                        HinweisZeile(h, gesperrt = m.arbeitet, abhaken = { frage = h }, oeffnen = weiter { wege.zuMitglied(h.personId) })
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))

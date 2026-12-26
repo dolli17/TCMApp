@@ -28,7 +28,6 @@ import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.AbschnittKopf
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.draw.clip
@@ -37,7 +36,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -89,6 +87,7 @@ import androidx.compose.runtime.collectAsState
 import de.tcmuckensturm.app.bildschirme.NurFuerMitglieder
 import de.tcmuckensturm.app.bildschirme.NurFuerMitgliederAnsicht
 import de.tcmuckensturm.app.bildschirme.NurMitglieder
+import de.tcmuckensturm.app.bildschirme.knopf
 import java.time.Instant
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -316,9 +315,7 @@ private fun Einsaetze(
             .padding(top = 12.dp)
             .fillMaxWidth()
             .heightIn(min = 50.dp)
-            .clip(CircleShape)
-            .background(f.chip)
-            .clickable(role = Role.Button, onClick = umschalten),
+            .knopf(CircleShape, f.chip, aktion = umschalten),
         contentAlignment = Alignment.Center,
     ) {
         Text(if (vergangen) "Kommende Einsätze" else "Vergangene Einsätze", style = Entwurf.headline, color = f.blueInk)

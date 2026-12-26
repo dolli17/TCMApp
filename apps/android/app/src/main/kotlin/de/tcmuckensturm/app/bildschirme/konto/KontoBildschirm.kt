@@ -106,6 +106,7 @@ import de.tcmuckensturm.app.bildschirme.ZeilenEnde
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
+import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
 import de.tcmuckensturm.app.bildschirme.tippbar
 import de.tcmuckensturm.app.bildschirme.verein.Ladekreis
@@ -599,12 +600,13 @@ private fun OffenKarte(
     val gross = RoundedCornerShape(24.dp)
     val rot = ohneMandat != null
     val schatten = (if (rot) f.red else f.blue).copy(alpha = 0.25f)
+    val grund = if (rot) f.red else f.brand
     Column(
         Modifier
             .fillMaxWidth()
             .shadow(12.dp, gross, ambientColor = schatten, spotColor = schatten)
             .clip(gross)
-            .background(if (rot) f.red else f.brand)
+            .background(grund)
             .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 18.dp),
     ) {
         Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -629,14 +631,14 @@ private fun OffenKarte(
                 Text(ohneMandat.text, style = Entwurf.schrift(16.sp, FontWeight.SemiBold), color = f.onBrand)
             }
         }
-        if (ohneMandat?.knopf == true) KartenKnopf(Mandatregeln.HINZUFUEGEN, voll = true, aktion = zuMandat)
-        if (zuAbrechnung != null) KartenKnopf("Abrechnung ansehen", voll = false, aktion = zuAbrechnung)
+        if (ohneMandat?.knopf == true) KartenKnopf(Mandatregeln.HINZUFUEGEN, voll = true, karte = grund, aktion = zuMandat)
+        if (zuAbrechnung != null) KartenKnopf("Abrechnung ansehen", voll = false, karte = grund, aktion = zuAbrechnung)
     }
 }
 
 /** Knopf auf der farbigen Karte: weiss gefuellt oder nur mit Rand. */
 @Composable
-private fun KartenKnopf(titel: String, voll: Boolean, aktion: () -> Unit) {
+private fun KartenKnopf(titel: String, voll: Boolean, karte: Color, aktion: () -> Unit) {
     val f = TcmTheme.farben
     Text(
         titel,
@@ -645,9 +647,8 @@ private fun KartenKnopf(titel: String, voll: Boolean, aktion: () -> Unit) {
         modifier = Modifier
             .padding(top = if (voll) 16.dp else 18.dp)
             .heightIn(min = 40.dp)
-            .clip(CircleShape)
-            .then(if (voll) Modifier.background(f.onBrand) else Modifier.border(1.5.dp, f.onBrand.copy(alpha = 0.85f), CircleShape))
-            .clickable(role = Role.Button, onClick = aktion)
+            .knopf(CircleShape, if (voll) f.onBrand else karte, klein = true, aktion = aktion)
+            .then(if (voll) Modifier else Modifier.border(1.5.dp, f.onBrand.copy(alpha = 0.85f), CircleShape))
             .padding(horizontal = 18.dp, vertical = 10.dp),
     )
 }

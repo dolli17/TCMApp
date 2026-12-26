@@ -70,6 +70,7 @@ import de.tcmuckensturm.app.bildschirme.SchalterZeile
 import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.Kapsel
 import de.tcmuckensturm.app.bildschirme.LeiserKnopf
+import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Palette
@@ -270,9 +271,7 @@ fun Rundknopf(
         Modifier
             .size(groesse)
             .alpha(if (aus) 0.4f else 1f)
-            .clip(CircleShape)
-            .background(hintergrund)
-            .clickable(enabled = !aus, role = Role.Button, onClick = aktion)
+            .knopf(CircleShape, hintergrund, klein = true, gesperrt = aus, haptik = false, aktion = aktion)
             .semantics { contentDescription = beschriftung },
         contentAlignment = Alignment.Center,
     ) { symbol() }

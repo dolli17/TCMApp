@@ -120,6 +120,7 @@ import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
+import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.bildschirme.mitTrennung
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.VeranstaltungDetail
@@ -433,9 +434,7 @@ private fun KapselKnopf(
     Box(
         modifier
             .heightIn(min = 52.dp)
-            .clip(CircleShape)
-            .background(hinten)
-            .clickable(enabled = !laeuft, role = Role.Button, onClick = aktion)
+            .knopf(CircleShape, hinten, gesperrt = laeuft, aktion = aktion)
             .padding(horizontal = breit),
         contentAlignment = Alignment.Center,
     ) {

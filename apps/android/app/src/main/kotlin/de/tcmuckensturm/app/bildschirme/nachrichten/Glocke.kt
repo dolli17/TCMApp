@@ -15,7 +15,6 @@ package de.tcmuckensturm.app.bildschirme.nachrichten
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.offset
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,7 +42,11 @@ import androidx.compose.ui.unit.sp
 import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.Kapsel
 import de.tcmuckensturm.app.bildschirme.Symbol
+import de.tcmuckensturm.app.bildschirme.druckbar
+import de.tcmuckensturm.app.bildschirme.druckbild
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
+import de.tcmuckensturm.app.bildschirme.mitbewegt
+import de.tcmuckensturm.app.bildschirme.rememberKnopfdruck
 import de.tcmuckensturm.app.daten.Startdaten
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.theme.TcmSchrift
@@ -73,18 +75,23 @@ fun Glocke() {
 @Composable
 fun GlockeKnopf(ungelesen: Int, aktion: () -> Unit) {
     val f = TcmTheme.farben
+    val druck = rememberKnopfdruck(haptik = false)
     Box(
         Modifier
             .size(44.dp)
-            // Runder Druck- und Fokuszustand, ohne die überstehende Zahl abzuschneiden.
-            .clickable(interactionSource = null, indication = ripple(bounded = false, radius = 22.dp), role = Role.Button, onClick = aktion)
+            .druckbar(druck, aktion = aktion)
             .clearAndSetSemantics {
                 contentDescription = HomeLogik.glockenLabel(ungelesen)
                 role = Role.Button
-            },
+            }
+            // Kreis und Zahl tauchen zusammen ein; nur der Kreis schneidet ab, die Zahl steht ueber.
+            .mitbewegt(druck, klein = true),
     ) {
         // Wie im Entwurf: grauer Kreis, oben rechts die Zahl blau mit weissem Ring.
-        Box(Modifier.size(44.dp).background(f.chip, CircleShape), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).background(f.chip).druckbild(druck, CircleShape, f.chip),
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(Symbol.glocke, contentDescription = null, tint = f.ink, modifier = Modifier.size(22.dp))
         }
         if (ungelesen > 0) {

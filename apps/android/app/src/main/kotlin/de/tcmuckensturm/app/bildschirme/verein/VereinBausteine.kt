@@ -14,10 +14,8 @@ import androidx.compose.runtime.getValue
 import de.tcmuckensturm.app.bildschirme.RollendeZahl
 import de.tcmuckensturm.app.bildschirme.Entwurf
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.clickable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import de.tcmuckensturm.app.bildschirme.ReiterWahl
 import de.tcmuckensturm.app.bildschirme.SeitenKopf
 import de.tcmuckensturm.app.bildschirme.Rueckmeldung
+import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.theme.TcmSchrift
 import de.tcmuckensturm.app.theme.TcmTheme
@@ -163,8 +162,8 @@ private fun MengenKnopf(plus: Boolean, beschriftung: String, aus: Boolean, aktio
     Box(
         Modifier
             .size(width = 38.dp, height = 40.dp)
-            .clip(CircleShape)
-            .clickable(enabled = !aus, role = Role.Button, onClick = aktion)
+            // Die Getraenke geben beim Plus schon selbst einen Impuls.
+            .knopf(CircleShape, Color.Transparent, klein = true, gesperrt = aus, haptik = false, aktion = aktion)
             .semantics { contentDescription = beschriftung },
         contentAlignment = Alignment.Center,
     ) {

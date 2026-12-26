@@ -51,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -99,6 +100,7 @@ import de.tcmuckensturm.app.bildschirme.TennisAktualisieren
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.ZeilenPfeil
 import de.tcmuckensturm.app.bildschirme.grosseSchrift
+import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
 import de.tcmuckensturm.app.bildschirme.plaetze.LocalZuPlaetze
@@ -658,9 +660,11 @@ private fun OffeneSpiele(offen: Abschnitt<List<OffenesSpiel>>, eigene: Set<Strin
             GrauFlaeche { Text("Gerade sucht niemand Mitspieler.", style = Entwurf.subheadline, color = f.ink2) }
         }
         liste.forEachIndexed { i, o ->
-            if (i > 0) Trennlinie(if (grosseSchrift()) 0.dp else 70.dp)
-            SpielZeile(o, o.istEigene == true || eigene.contains(o.belegungId), jetzt) {
-                ziele.zuPlaetze(PlaetzeZiel.Spiele(offeneZuerst = true, spiel = o.belegungId))
+            key(o.belegungId) {
+                if (i > 0) Trennlinie(if (grosseSchrift()) 0.dp else 70.dp)
+                SpielZeile(o, o.istEigene == true || eigene.contains(o.belegungId), jetzt) {
+                    ziele.zuPlaetze(PlaetzeZiel.Spiele(offeneZuerst = true, spiel = o.belegungId))
+                }
             }
         }
     }
@@ -694,9 +698,7 @@ private fun SpielZeile(o: OffenesSpiel, eigenes: Boolean, jetzt: Instant, mitspi
             Box(
                 Modifier
                     .heightIn(min = 44.dp)
-                    .clip(Kapsel)
-                    .background(f.blueSoft)
-                    .clickable(role = Role.Button, onClick = mitspielen)
+                    .knopf(Kapsel, f.blueSoft, klein = true, aktion = mitspielen)
                     .clearAndSetSemantics { contentDescription = "Mitspielen: ${o.artName ?: ""}, $wann" }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,

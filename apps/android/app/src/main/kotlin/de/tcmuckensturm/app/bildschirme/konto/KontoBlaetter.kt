@@ -19,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -104,6 +104,7 @@ import de.tcmuckensturm.app.bildschirme.schalterFarben
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
+import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.bildschirme.onboarding.MandatFelder
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Kontodaten
@@ -768,8 +769,9 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, gea
                         Modifier
                             .align(Alignment.End)
                             .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = offen, role = Role.Button) { ausfuehren { aktionen.setzeMerkmal(m.code, text = text) } }
+                            .knopf(RoundedCornerShape(8.dp), Color.Transparent, klein = true, gesperrt = !offen, haptik = false) {
+                                ausfuehren { aktionen.setzeMerkmal(m.code, text = text) }
+                            }
                             .padding(horizontal = 8.dp),
                         contentAlignment = Alignment.Center,
                     ) {
