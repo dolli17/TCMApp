@@ -20,6 +20,7 @@ import de.tcmuckensturm.app.daten.IdeenSortierung
 import de.tcmuckensturm.app.daten.RueckmeldungsArt
 import de.tcmuckensturm.app.daten.Schreibergebnis
 import de.tcmuckensturm.app.theme.Erscheinungsbild
+import de.tcmuckensturm.app.bildschirme.rememberBlatt
 import de.tcmuckensturm.app.theme.TcmTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -95,11 +96,11 @@ class IdeenBildfotoTest {
     }
 
     @Test
-    fun blattIdeeHell() = foto("ideen-blatt-hell", dunkel = false) { EinreichenBlattInhalt(RueckmeldungsArt.IDEE, nichtsSenden, {}, {}) }
+    fun blattIdeeHell() = foto("ideen-blatt-hell", dunkel = false) { EinreichenBlattInhalt(RueckmeldungsArt.IDEE, nichtsSenden, rememberBlatt({ _, _ -> }, {})) }
 
     @Test
     fun blattFehlerDunkel() = foto("ideen-blatt-fehler-dunkel", dunkel = true) {
-        EinreichenBlattInhalt(RueckmeldungsArt.FEHLER, nichtsSenden, {}, {})
+        EinreichenBlattInhalt(RueckmeldungsArt.FEHLER, nichtsSenden, rememberBlatt({ _, _ -> }, {}))
     }
 
     /** Die Herz-Kapsel ist umschaltbar, nennt Zustand und Zahl und meldet den Tipp mit der Kennung. */
@@ -129,7 +130,7 @@ class IdeenBildfotoTest {
     /** TalkBack sagt genau einmal "Beschreibung (freiwillig)", wie es im Feld steht; das Beispiel steht als Hinweis darunter. */
     @Test
     fun beschreibungIstFreiwillig() {
-        compose.setContent { TcmTheme(dunkel = false) { EinreichenBlattInhalt(RueckmeldungsArt.IDEE, nichtsSenden, {}, {}) } }
+        compose.setContent { TcmTheme(dunkel = false) { EinreichenBlattInhalt(RueckmeldungsArt.IDEE, nichtsSenden, rememberBlatt({ _, _ -> }, {})) } }
         compose.onNodeWithContentDescription("Beschreibung (freiwillig)").assertExists()
         compose.onNodeWithText("Beschreibung (freiwillig)", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithText(IdeenLogik.hinweisBeschreibung(RueckmeldungsArt.IDEE)).assertExists()
@@ -139,7 +140,7 @@ class IdeenBildfotoTest {
     @Test
     fun blattBedienen() {
         val gesendet = mutableListOf<Triple<RueckmeldungsArt, String, String?>>()
-        val fertig = mutableListOf<RueckmeldungsArt>()
+        val dank = mutableListOf<String>()
         var zu = 0
         var antwort: Schreibergebnis<String> = Schreibergebnis.Fehler("Der Titel braucht mindestens 3 Zeichen.")
         compose.setContent {
@@ -150,8 +151,7 @@ class IdeenBildfotoTest {
                         gesendet += Triple(art, titel, beschreibung)
                         antwort
                     },
-                    { fertig += it },
-                    { zu++ },
+                    rememberBlatt({ text, gesehen -> if (gesehen) dank += text }) { zu++ },
                 )
             }
         }
@@ -168,6 +168,7 @@ class IdeenBildfotoTest {
         compose.onNodeWithContentDescription("Beschreibung (freiwillig)").performTextInput("Beim Buchen")
         compose.onNodeWithText("Fehler senden").performClick()
         compose.waitForIdle()
+        compose.waitUntil(5_000) { zu > 0 }
         assertEquals(
             listOf(
                 Triple(RueckmeldungsArt.IDEE, "ab", null),
@@ -175,7 +176,7 @@ class IdeenBildfotoTest {
             ),
             gesendet,
         )
-        assertEquals(listOf(RueckmeldungsArt.FEHLER), fertig)
+        assertEquals(listOf(IdeenLogik.danke(RueckmeldungsArt.FEHLER)), dank)
         assertEquals(1, zu)
     }
 

@@ -126,14 +126,14 @@ class IdeenModellTest {
     }
 
     @Test
-    fun ideeEinreichenDanktUndLaedtNeu() = runTest {
+    fun ideeEinreichenLaedtNeuUndDanktErstNachDemHaken() = runTest {
         val q = Quelle()
         val m = modell(q)
         val r = m.einreichen(RueckmeldungsArt.IDEE, "Flutlicht", null)
         advanceUntilIdle()
         assertEquals(Schreibergebnis.Ok("neu"), r)
         assertEquals(listOf(Triple(RueckmeldungsArt.IDEE, "Flutlicht", null as String?)), q.eingereicht)
-        assertEquals("Danke, deine Idee steht jetzt in der Liste.", m.zustand.value.meldung?.text)
+        assertNull(m.zustand.value.meldung)
         assertEquals(2, q.sortierungen.size)
     }
 
@@ -144,8 +144,18 @@ class IdeenModellTest {
         m.einreichen(RueckmeldungsArt.FEHLER, "Absturz", "Beim Buchen")
         advanceUntilIdle()
         assertEquals(RueckmeldungsArt.FEHLER, q.eingereicht.single().first)
-        assertEquals("Danke, dein Fehler ist beim Vorstand angekommen.", m.zustand.value.meldung?.text)
         assertEquals(1, q.sortierungen.size)
+    }
+
+    /** Vielleicht ist sie doch angekommen: Dann steht sie dahinter in der Liste. */
+    @Test
+    fun ohneAntwortLaedtDieListeNeu() = runTest {
+        val q = Quelle()
+        q.einreichenAntwort = Schreibergebnis.Fehler("Keine Verbindung zum Server.", ohneAntwort = true)
+        val m = modell(q)
+        m.einreichen(RueckmeldungsArt.IDEE, "Flutlicht", null)
+        advanceUntilIdle()
+        assertEquals(2, q.sortierungen.size)
     }
 
     @Test

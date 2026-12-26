@@ -1,6 +1,8 @@
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
+import de.tcmuckensturm.app.bildschirme.Knopfstand
 import de.tcmuckensturm.app.daten.PersonZeile
+import de.tcmuckensturm.kern.RechtstextFassung
 import de.tcmuckensturm.kern.SchluesselAktion
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -254,22 +256,44 @@ class MitgliederModellTest {
         val q = MitgliederAttrappe(schlicht = true)
         val m = mitglied(q)
         assertEquals(listOf(SchluesselAktion.AUSGEBEN), m.schluessel?.aktionen)
-        assertNull(m.ausgeben("ms-clara", ohneForderung = false))
-        assertNull(m.ausgeben("ms-clara", ohneForderung = true))
+        assertEquals("Schlüssel ausgegeben.", geschafft(m.ausgeben("ms-clara", ohneForderung = false)))
+        geschafft(m.ausgeben("ms-clara", ohneForderung = true))
         runCurrent()
         assertEquals(
             listOf("schluessel ms-clara true ohneForderung=false", "schluessel ms-clara true ohneForderung=true"),
             q.aufrufe,
         )
-        assertEquals("Schlüssel ausgegeben.", m.meldung?.text)
+        assertNull("gemeldet wird erst nach dem Haken", m.meldung)
         assertEquals(3, q.ladeZaehler)
+    }
+
+    /** Fehlt die Antwort, waere ein zweiter Versuch vielleicht doppelt: Der Knopf laedt nicht dazu ein, sondern sagt, was zu pruefen ist. */
+    @Test
+    fun ohneAntwortSagtDerKnopfWasZuPruefenIst() = runTest {
+        val q = MitgliederAttrappe(schlicht = true, schreibfehler = "Keine Verbindung.").also { it.ohneAntwort = true }
+        val m = mitglied(q)
+        val fehler = (m.ausgeben("ms-clara", ohneForderung = false) as Knopfstand.Gescheitert).fehler
+        assertEquals("Keine Antwort erhalten. Der Schlüssel ist vielleicht schon ausgegeben. Schließe das Blatt, lade neu und sieh zuerst nach.", fehler.text)
+        assertTrue(fehler.ohneAntwort)
+        assertFalse(fehler.erneut)
+        runCurrent()
+        assertEquals(2, q.ladeZaehler)
+    }
+
+    @Test
+    fun derErfolgAusDemBlattIstStillWennDerHakenZuSehenWar() = runTest {
+        val m = mitglied(MitgliederAttrappe())
+        m.melden("Schlüssel ausgegeben.", gesehen = true)
+        assertTrue(m.meldung!!.still)
+        m.melden("Schlüssel ausgegeben.", gesehen = false)
+        assertFalse(m.meldung!!.still)
     }
 
     @Test
     fun ausgebenFehlerBleibtImBlatt() = runTest {
         val q = MitgliederAttrappe(schlicht = true, schreibfehler = "Die Mitgliedschaft ist beendet.")
         val m = mitglied(q)
-        assertEquals("Die Mitgliedschaft ist beendet.", m.ausgeben("ms-clara", ohneForderung = false))
+        assertEquals("Die Mitgliedschaft ist beendet.", grund(m.ausgeben("ms-clara", ohneForderung = false)))
         runCurrent()
         assertNull(m.meldung)
         // Nach einer Ablehnung laedt die Seite hinter dem Blatt neu.
@@ -285,8 +309,8 @@ class MitgliederModellTest {
         m.vonHand()
         runCurrent()
         assertTrue(m.veraltet("ms-clara"))
-        assertEquals(MitgliederLogik.MITGLIEDSCHAFT_NEU, m.ausgeben("ms-clara", ohneForderung = false))
-        assertEquals(MitgliederLogik.MITGLIEDSCHAFT_NEU, m.bilden("ms-clara", PersonZeile("kai", "Kai", "Beispiel"), "a-paar", korrektur = false))
+        assertEquals(MitgliederLogik.MITGLIEDSCHAFT_NEU, grund(m.ausgeben("ms-clara", ohneForderung = false)))
+        assertEquals(MitgliederLogik.MITGLIEDSCHAFT_NEU, grund(m.bilden("ms-clara", PersonZeile("kai", "Kai", "Beispiel"), "a-paar", korrektur = false)))
         assertEquals(emptyList<String>(), q.aufrufe)
     }
 
@@ -344,20 +368,19 @@ class MitgliederModellTest {
         val q = MitgliederAttrappe(schlicht = true)
         val m = mitglied(q)
         val kai = PersonZeile("kai", "Kai", "Beispiel", "1043", "mitglied")
-        assertNull(m.bilden("ms-clara", kai, "a-paar", korrektur = false))
-        assertNull(m.bilden("ms-clara", kai, "a-paar", korrektur = true))
+        assertEquals("Beitragsgemeinschaft gebildet.", geschafft(m.bilden("ms-clara", kai, "a-paar", korrektur = false)))
+        geschafft(m.bilden("ms-clara", kai, "a-paar", korrektur = true))
         assertEquals(
             listOf("bilden ms-clara ms-kai a-paar korrektur=false", "bilden ms-clara ms-kai a-paar korrektur=true"),
             q.aufrufe,
         )
-        assertEquals("Beitragsgemeinschaft gebildet.", m.meldung?.text)
     }
 
     @Test
     fun bildenMitPartnerOhneMitgliedschaft() = runTest {
         val q = MitgliederAttrappe(schlicht = true)
         val m = mitglied(q)
-        assertEquals("Olga Ohne hat keine Mitgliedschaft.", m.bilden("ms-clara", PersonZeile("ohne", "Olga", "Ohne"), "a-paar", korrektur = false))
+        assertEquals("Olga Ohne hat keine Mitgliedschaft.", grund(m.bilden("ms-clara", PersonZeile("ohne", "Olga", "Ohne"), "a-paar", korrektur = false)))
         assertEquals(emptyList<String>(), q.aufrufe)
     }
 
@@ -371,7 +394,7 @@ class MitgliederModellTest {
         q.ladefehlerCode = "42501"
         assertEquals(
             "Dafür fehlt dir die Berechtigung.",
-            m.bilden("ms-clara", PersonZeile("kai", "Kai", "Beispiel"), "a-paar", korrektur = false),
+            grund(m.bilden("ms-clara", PersonZeile("kai", "Kai", "Beispiel"), "a-paar", korrektur = false)),
         )
         runCurrent()
         assertEquals(emptyList<String>(), q.aufrufe)
@@ -384,7 +407,7 @@ class MitgliederModellTest {
         val m = mitglied(q)
         assertEquals(
             "Beide brauchen schon eine Beitragsart.",
-            m.bilden("ms-clara", PersonZeile("kai", "Kai", "Beispiel"), "a-paar", korrektur = true),
+            grund(m.bilden("ms-clara", PersonZeile("kai", "Kai", "Beispiel"), "a-paar", korrektur = true)),
         )
         assertNull(m.meldung)
         runCurrent()
@@ -432,12 +455,10 @@ class MitgliederModellTest {
         val bezahlt = ForderungModell(q, "f-1", backgroundScope).also { it.erscheinen() }
         val erlassen = ForderungModell(q, "f-2", backgroundScope).also { it.erscheinen() }
         runCurrent()
-        assertNull(bezahlt.zuruecknehmenWieBeimOeffnen("Doppelt gebucht"))
-        assertNull(erlassen.zuruecknehmenWieBeimOeffnen("Versehen"))
+        assertEquals("Zahlung zurückgenommen.", geschafft(bezahlt.zuruecknehmenWieBeimOeffnen("Doppelt gebucht")))
+        assertEquals("Erlass zurückgenommen.", geschafft(erlassen.zuruecknehmenWieBeimOeffnen("Versehen")))
         // Genau die Zahlung, die auf der Seite stand (ruecknehmbare_zahlung_id).
         assertEquals(listOf("zuruecknehmen f-1 z-f-1 Doppelt gebucht", "zuruecknehmen f-2 z-f-2 Versehen"), q.aufrufe)
-        assertEquals("Zahlung zurückgenommen.", bezahlt.meldung?.text)
-        assertEquals("Erlass zurückgenommen.", erlassen.meldung?.text)
     }
 
     @Test
@@ -445,7 +466,7 @@ class MitgliederModellTest {
         val q = MitgliederAttrappe(schreibfehler = "Bitte gib einen Grund an.")
         val m = ForderungModell(q, "f-1", backgroundScope).also { it.erscheinen() }
         runCurrent()
-        assertEquals("Bitte gib einen Grund an.", m.zuruecknehmenWieBeimOeffnen(""))
+        assertEquals("Bitte gib einen Grund an.", grund(m.zuruecknehmenWieBeimOeffnen("")))
         assertNull(m.meldung)
     }
 
@@ -456,7 +477,7 @@ class MitgliederModellTest {
         val m = ForderungModell(q, "f-1", backgroundScope).also { it.erscheinen() }
         runCurrent()
         assertEquals(1, q.ladeZaehler)
-        assertEquals("Zu dieser Forderung gibt es inzwischen eine andere Buchung. Bitte lade die Seite neu.", m.zuruecknehmenWieBeimOeffnen("Doppelt"))
+        assertEquals("Zu dieser Forderung gibt es inzwischen eine andere Buchung. Bitte lade die Seite neu.", grund(m.zuruecknehmenWieBeimOeffnen("Doppelt")))
         runCurrent()
         assertEquals(2, q.ladeZaehler)
     }
@@ -489,11 +510,10 @@ class MitgliederModellTest {
         val art = m.stand!!.first()
         // Ueberlappende Monate: Der Kern meldet es, die Datenbank sieht nichts.
         val falsch = listOf(StaffelEingabe(7, 12, "50"), StaffelEingabe(10, 12, "25"))
-        assertTrue(m.staffelSpeichern(art, falsch) != null)
+        grund(m.staffelSpeichern(art, falsch))
         assertEquals(listOf("beitragsarten 2026"), q.aufrufe)
-        assertNull(m.staffelSpeichern(art, listOf(StaffelEingabe(7, 9, "50"), StaffelEingabe(10, 12, "25"))))
+        assertEquals("Anteil im Eintrittsjahr gespeichert.", geschafft(m.staffelSpeichern(art, listOf(StaffelEingabe(7, 9, "50"), StaffelEingabe(10, 12, "25")))))
         assertEquals("staffel a-einzel 7-9:50.0,10-12:25.0", q.aufrufe[1])
-        assertEquals("Anteil im Eintrittsjahr gespeichert.", m.meldung?.text)
     }
 
     @Test
@@ -502,7 +522,7 @@ class MitgliederModellTest {
         val m = BeitragsartenModell(q, uhr = { MitgliederAttrappe.JETZT }, bereich = backgroundScope)
         m.erscheinen()
         runCurrent()
-        assertNull(m.staffelSpeichern(m.stand!!.first(), emptyList()))
+        geschafft(m.staffelSpeichern(m.stand!!.first(), emptyList()))
         assertEquals("staffel a-einzel ", q.aufrufe.last())
     }
 
@@ -515,10 +535,8 @@ class MitgliederModellTest {
         m.erscheinen()
         runCurrent()
         assertEquals("Satzung", m.fassung("r-satzung-1")?.titel)
-        assertNull(m.anlegen("satzung", "Satzung 2027", "Neu.", "mitglieder"))
-        assertEquals("Die neue Fassung gilt jetzt.", m.meldung?.text)
-        assertNull(m.aendern("r-datenschutz-1", 1, "Datenschutz", "Neu."))
-        assertEquals("Text gespeichert.", m.meldung?.text)
+        assertEquals("Die neue Fassung gilt jetzt.", geschafft(m.speichern(SATZUNG_NEU)))
+        assertEquals("Text gespeichert.", geschafft(m.speichern(DATENSCHUTZ_NEU)))
         assertEquals(listOf("anlegen satzung Satzung 2027 mitglieder", "aendern r-datenschutz-1 1 Datenschutz"), q.aufrufe)
     }
 
@@ -529,13 +547,67 @@ class MitgliederModellTest {
         m.erscheinen()
         runCurrent()
         assertEquals(1, q.ladeZaehler)
-        assertEquals("Dieser Text hat schon Zustimmungen.", m.aendern("r-satzung-2", 2, "Satzung", "x"))
+        assertEquals("Dieser Text hat schon Zustimmungen.", grund(m.speichern(DATENSCHUTZ_NEU)))
         assertNull(m.meldung)
-        // Abgelehnt (23514, inzwischen geaendert): Die Liste hinter dem offenen Blatt laedt neu.
-        runCurrent()
+        // Abgelehnt (23514, inzwischen geaendert): Die Liste hinter dem offenen Blatt ist neu geladen.
         assertEquals(2, q.ladeZaehler)
     }
+
+    private fun gespeichertAls(e: Fassungsentwurf, id: String, fassung: Int) =
+        RechtstextFassung(id, e.code, fassung, e.titel.trim(), e.giltFuer, true, e.text, "2026-12-22")
+
+    /** Ging nur die Antwort verloren, sieht die App nach und meldet den Erfolg, statt zu einer zweiten Fassung einzuladen. */
+    @Test
+    fun rechtstextOhneAntwortGiltWennErDasteht() = runTest {
+        for (entwurf in listOf(SATZUNG_NEU, DATENSCHUTZ_NEU)) {
+            val q = MitgliederAttrappe(schreibfehler = "Keine Verbindung.").also { it.ohneAntwort = true }
+            val m = RechtstexteModell(q, backgroundScope)
+            m.erscheinen()
+            runCurrent()
+            q.fassungen = MitgliederAttrappe.FASSUNGEN.filter { it.code != entwurf.code } + gespeichertAls(entwurf, entwurf.id ?: "r-neu", entwurf.vorher!! + 1)
+            geschafft(m.speichern(entwurf))
+            assertEquals(1, q.aufrufe.size)
+        }
+    }
+
+    @Test
+    fun rechtstextOhneAntwortBleibtOffenWennErNichtDasteht() = runTest {
+        val q = MitgliederAttrappe(schreibfehler = "Keine Verbindung.").also { it.ohneAntwort = true }
+        val m = RechtstexteModell(q, backgroundScope)
+        m.erscheinen()
+        runCurrent()
+        assertEquals(MitgliederLogik.FASSUNG_OFFEN, grund(m.speichern(SATZUNG_NEU)))
+        assertEquals(MitgliederLogik.TEXT_OFFEN, grund(m.speichern(DATENSCHUTZ_NEU)))
+        assertEquals(false, m.gilt(SATZUNG_NEU))
+        q.ladefehler = "Keine Verbindung."
+        assertNull("nicht nachgesehen ist nicht nein", m.gilt(SATZUNG_NEU))
+    }
+
+    /** Derselbe Text von frueher, mit anderem Titel oder fuer einen anderen Kreis ist nicht der eigene Entwurf. */
+    @Test
+    fun entwurfGiltNurGenauSo() {
+        val e = SATZUNG_NEU
+        fun gilt(da: RechtstextFassung?, id: String? = null) = MitgliederLogik.entwurfGilt(da, e.vorher, id, " ${e.titel} ", e.text, e.giltFuer)
+        val da = gespeichertAls(e, "r-neu", 3)
+        assertTrue(gilt(da))
+        assertFalse(gilt(null))
+        assertFalse(gilt(da.copy(fassung = 2)))
+        assertFalse(gilt(da.copy(titel = "Satzung")))
+        assertFalse(gilt(da.copy(textMd = e.text + " ")))
+        assertFalse(gilt(da.copy(giltFuer = "alle")))
+        assertTrue("beim Bearbeiten zaehlt die Zeile", gilt(da.copy(giltFuer = "alle"), id = "r-neu"))
+        assertFalse(gilt(da, id = "r-satzung-2"))
+    }
+
+    private companion object {
+        val SATZUNG_NEU = Fassungsentwurf("satzung", vorher = 2, id = null, titel = "Satzung 2027", text = "Neu.", giltFuer = "mitglieder")
+        val DATENSCHUTZ_NEU = Fassungsentwurf("datenschutz", vorher = 1, id = "r-datenschutz-1", titel = "Datenschutz", text = "Neu.", giltFuer = "alle")
+    }
 }
+
+private fun geschafft(stand: Knopfstand): String = (stand as Knopfstand.Geschafft).text
+
+private fun grund(stand: Knopfstand): String = (stand as Knopfstand.Gescheitert).fehler.text
 
 /** Wie das Blatt: Zahlung und Stand, die beim Oeffnen auf der Seite standen. */
 private suspend fun ForderungModell.zuruecknehmenWieBeimOeffnen(grund: String) =

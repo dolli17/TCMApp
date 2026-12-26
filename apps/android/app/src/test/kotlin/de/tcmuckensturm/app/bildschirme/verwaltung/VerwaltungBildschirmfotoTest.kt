@@ -26,6 +26,7 @@ import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
 import de.tcmuckensturm.app.bildschirme.plaetze.LocalZuPlaetze
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeZiel
 import de.tcmuckensturm.app.bildschirme.plaetze.Platzwunsch
+import de.tcmuckensturm.app.bildschirme.rememberBlatt
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Radius
 import kotlinx.coroutines.runBlocking
@@ -87,7 +88,7 @@ class VerwaltungBildschirmfotoTest {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.padding(vertical = 14.dp).size(32.dp, 4.dp).background(f.line2, RoundedCornerShape(2.dp)))
-                Box(Modifier.fillMaxWidth()) { VerwaltungBlattInhalt(m, blatt) {} }
+                Box(Modifier.fillMaxWidth()) { VerwaltungBlattInhalt(m, blatt, rememberBlatt({ text, _ -> m.melden(text) }, {})) }
             }
         }
     }

@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -37,6 +38,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
 import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
+import de.tcmuckensturm.app.bildschirme.BlattFenster
+import de.tcmuckensturm.app.bildschirme.rememberBlatt
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Radius
 import kotlinx.coroutines.runBlocking
@@ -87,6 +90,10 @@ class MitgliederBildschirmfotoTest {
 
     private fun mitglied(q: MitgliederAttrappe = MitgliederAttrappe()) =
         MitgliedModell(q, "clara", uhr = { MitgliederAttrappe.JETZT }).geladen()
+
+    /** Der Vorgang des Blatts, wie ihn sonst BlattFenster mitgibt. */
+    @Composable
+    private fun blatt(m: SeitenModell<*>, zu: () -> Unit = {}) = rememberBlatt(m::melden, zu)
 
     /** Das Blatt, wie es ueber der Seite liegt (ohne eigenes Fenster). */
     @Composable
@@ -401,7 +408,7 @@ class MitgliederBildschirmfotoTest {
 
     private fun schluessel(dunkel: Boolean) {
         val m = mitglied(MitgliederAttrappe(schlicht = true))
-        setze(dunkel) { Blatt { SchluesselBlatt(m, {}, {}) } }
+        setze(dunkel) { Blatt { SchluesselBlatt(m, blatt(m)) } }
         compose.onNodeWithText("Der Verein fordert 50,00\u00a0€ Schlüsselpfand, fällig heute.").assertExists()
         compose.onNodeWithText("Pfand schon vor der App bezahlt").performClick()
         compose.waitForIdle()
@@ -418,34 +425,12 @@ class MitgliederBildschirmfotoTest {
         val q = MitgliederAttrappe(schlicht = true)
         val m = mitglied(q)
         var zu = 0
-        setze(dunkel = false) { Blatt { SchluesselBlatt(m, {}, { zu++ }) } }
+        setze(dunkel = false) { Blatt { SchluesselBlatt(m, blatt(m) { zu++ }) } }
         compose.onNodeWithText("Pfand schon vor der App bezahlt").performClick()
         compose.onNodeWithText("Ausgeben").performClick()
         compose.waitForIdle()
         assertEquals(1, zu)
         assertEquals(listOf("schluessel ms-clara true ohneForderung=true"), q.aufrufe)
-    }
-
-    /** Ist das Blatt bei der Antwort nicht mehr da (Seite verlassen), steht die Ablehnung oben auf der Seite. */
-    @Test
-    fun spaeteAblehnungNachGeschlossenemBlattStehtOben() {
-        val q = MitgliederAttrappe(schlicht = true, schreibfehler = "Dieses Pfand ist abgeschlossen. Die Buchung bleibt stehen.")
-        val halten = kotlinx.coroutines.CompletableDeferred<Unit>()
-        q.schreibenHalten = halten
-        val m = mitglied(q)
-        var zeigen by mutableStateOf(true)
-        var zu = 0
-        setze(dunkel = false) { if (zeigen) Blatt { SchluesselBlatt(m, {}, { zu++ }) } }
-        compose.onNodeWithText("Ausgeben").performClick()
-        compose.waitUntil { q.aufrufe.isNotEmpty() }
-        // Das Blatt verschwindet, das Speichern laeuft im Modell weiter.
-        zeigen = false
-        compose.waitForIdle()
-        halten.complete(Unit)
-        compose.waitUntil { m.meldung != null }
-        assertEquals(false, m.meldung?.ok)
-        assertEquals("Dieses Pfand ist abgeschlossen. Die Buchung bleibt stehen.", m.meldung?.text)
-        assertEquals(0, zu)
     }
 
     /**
@@ -458,7 +443,7 @@ class MitgliederBildschirmfotoTest {
         val q = MitgliederAttrappe(schlicht = true)
         val m = mitglied(q)
         var zu = 0
-        setze(dunkel = false) { Blatt { SchluesselBlatt(m, {}, { zu++ }) } }
+        setze(dunkel = false) { Blatt { SchluesselBlatt(m, blatt(m) { zu++ }) } }
         q.neuerStand = true
         runBlocking { m.laden() }
         compose.waitForIdle()
@@ -474,7 +459,7 @@ class MitgliederBildschirmfotoTest {
         val q = MitgliederAttrappe(schlicht = true)
         val m = mitglied(q)
         var zu = 0
-        setze(dunkel = false) { Blatt { GemeinschaftBlatt(m, {}, { zu++ }) } }
+        setze(dunkel = false) { Blatt { GemeinschaftBlatt(m, blatt(m) { zu++ }) } }
         partnerWaehlen()
         compose.waitForIdle()
         q.neuerStand = true
@@ -493,7 +478,7 @@ class MitgliederBildschirmfotoTest {
         val q = MitgliederAttrappe(schlicht = true)
         val m = mitglied(q)
         var zu = 0
-        setze(dunkel = false) { Blatt { SchluesselBlatt(m, {}, { zu++ }) } }
+        setze(dunkel = false) { Blatt { SchluesselBlatt(m, blatt(m) { zu++ }) } }
         q.neuerStand = true
         compose.onNodeWithText("Ausgeben").performClick()
         compose.waitUntil { m.veraltet("ms-clara") }
@@ -515,10 +500,10 @@ class MitgliederBildschirmfotoTest {
         setze(dunkel = false) {
             MitgliedAnsicht(m, VerwaltungWege()) { blatt = it }
             if (blattErlaubt(m) { blatt = null }) blatt?.let { b ->
-                VerwaltungFormFenster(schliessen = { blatt = null }) { schutz, zu ->
+                BlattFenster(m::melden, weg = { blatt = null }) {
                     when (b) {
-                        MitgliedBlatt.SCHLUESSEL -> SchluesselBlatt(m, schutz, zu)
-                        MitgliedBlatt.GEMEINSCHAFT -> GemeinschaftBlatt(m, schutz, zu)
+                        MitgliedBlatt.SCHLUESSEL -> SchluesselBlatt(m, it)
+                        MitgliedBlatt.GEMEINSCHAFT -> GemeinschaftBlatt(m, it)
                     }
                 }
             }
@@ -560,7 +545,7 @@ class MitgliederBildschirmfotoTest {
         val g = m.stand!!.first { it.code == "satzung" }
         var zu = 0
         val wieder = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
-        wieder.setContent { TcmTheme(dunkel = false) { Blatt { FassungBlatt(m, g, FassungArt.NEU, {}, { zu++ }) } } }
+        wieder.setContent { TcmTheme(dunkel = false) { Blatt { FassungBlatt(m, g, FassungArt.NEU, blatt(m) { zu++ }) } } }
         compose.onNodeWithContentDescription("Titel").performTextReplacement("Satzung 2027")
         compose.onNodeWithText("Veröffentlichen").performClick()
         compose.waitForIdle()
@@ -583,7 +568,7 @@ class MitgliederBildschirmfotoTest {
         q.schreibenHalten = halten
         val m = mitglied(q)
         var zu = 0
-        setze(dunkel = false) { Blatt { SchluesselBlatt(m, {}, { zu++ }) } }
+        setze(dunkel = false) { Blatt { SchluesselBlatt(m, blatt(m) { zu++ }) } }
         compose.onNodeWithText("Ausgeben").performClick()
         compose.waitUntil { q.aufrufe.isNotEmpty() }
         compose.onNodeWithContentDescription("Schließen").performClick()
@@ -605,7 +590,7 @@ class MitgliederBildschirmfotoTest {
 
     private fun gemeinschaft(dunkel: Boolean) {
         val m = mitglied(MitgliederAttrappe(schlicht = true))
-        setze(dunkel) { Blatt { GemeinschaftBlatt(m, {}, {}) } }
+        setze(dunkel) { Blatt { GemeinschaftBlatt(m, blatt(m)) } }
         partnerWaehlen()
         compose.waitForIdle()
         compose.onNodeWithText("Der Beitrag wechselt für beide zum 01.01.2027. Wer noch keine Beitragsart hat, bekommt sie ab dem Beginn der Mitgliedschaft.").assertExists()
@@ -621,7 +606,7 @@ class MitgliederBildschirmfotoTest {
         val q = MitgliederAttrappe(schlicht = true)
         val m = mitglied(q)
         var zu = 0
-        setze(dunkel = false) { Blatt { GemeinschaftBlatt(m, {}, { zu++ }) } }
+        setze(dunkel = false) { Blatt { GemeinschaftBlatt(m, blatt(m) { zu++ }) } }
         partnerWaehlen()
         compose.waitForIdle()
         compose.onNodeWithText("Schon ab diesem Jahr").performClick()
@@ -633,20 +618,25 @@ class MitgliederBildschirmfotoTest {
         assertEquals("bilden ms-clara ms-kai a-paar korrektur=true", q.aufrufe.last())
     }
 
-    /** Waehrend des Speicherns ist im Partnerblatt alles gesperrt. */
+    /** Waehrend des Speicherns nimmt das Partnerblatt nichts an, sieht aber aus wie vorher. */
     @Test
     fun partnerblattSperrtBeimSpeichern() {
         val q = MitgliederAttrappe(schlicht = true)
         q.schreibenHalten = kotlinx.coroutines.CompletableDeferred()
         val m = mitglied(q)
-        setze(dunkel = false) { Blatt { GemeinschaftBlatt(m, {}, {}) } }
+        setze(dunkel = false) { Blatt { GemeinschaftBlatt(m, blatt(m)) } }
         partnerWaehlen()
         compose.waitForIdle()
         compose.onNodeWithText("Bilden").performClick()
         compose.waitUntil { q.aufrufe.isNotEmpty() }
-        compose.onNodeWithText("Ändern").assertDoesNotExist()
-        compose.onNodeWithText("Paare").assertIsNotEnabled()
-        compose.onNodeWithText("Schon ab diesem Jahr").assertIsNotEnabled()
+        compose.onNodeWithText("Ändern").performClick()
+        compose.onNodeWithText("Schon ab diesem Jahr").performClick()
+        // Auch TalkBack, das keinen Finger schickt.
+        compose.onNodeWithText("Ändern").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText("Schon ab diesem Jahr").performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithText("Kai Beispiel").assertExists()
+        compose.onNodeWithText("Schon ab diesem Jahr").assertIsOff()
         compose.onNodeWithText("Bilden").assertIsNotEnabled()
     }
 
@@ -654,7 +644,7 @@ class MitgliederBildschirmfotoTest {
     @Test
     fun partnersucheMitVielenTreffern() {
         val m = mitglied(MitgliederAttrappe(schlicht = true))
-        setze(dunkel = false) { Blatt { GemeinschaftBlatt(m, {}, {}) } }
+        setze(dunkel = false) { Blatt { GemeinschaftBlatt(m, blatt(m)) } }
         compose.onNodeWithContentDescription("Partner suchen").performTextInput("viele")
         compose.waitUntil(3_000) { compose.onAllNodes(hasText(MitgliederLogik.MEHR_TREFFER)).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(8, compose.onAllNodes(hasText("Person", substring = true)).fetchSemanticsNodes().size)
@@ -665,7 +655,7 @@ class MitgliederBildschirmfotoTest {
     fun partnersucheOhneTrefferUndLeeresFeld() {
         val q = MitgliederAttrappe(schlicht = true)
         val m = mitglied(q)
-        setze(dunkel = false) { Blatt { GemeinschaftBlatt(m, {}, {}) } }
+        setze(dunkel = false) { Blatt { GemeinschaftBlatt(m, blatt(m)) } }
         compose.onNodeWithContentDescription("Partner suchen").performTextInput("Zzz")
         compose.waitUntil(3_000) { compose.onAllNodes(hasText("Niemand gefunden.")).fetchSemanticsNodes().isNotEmpty() }
         q.ladefehler = "Keine Verbindung."
@@ -679,7 +669,7 @@ class MitgliederBildschirmfotoTest {
 
     private fun zuruecknehmen(dunkel: Boolean) {
         val m = ForderungModell(MitgliederAttrappe(), "f-2").geladen()
-        setze(dunkel) { Blatt { ZuruecknehmenBlatt(m, {}, {}) } }
+        setze(dunkel) { Blatt { ZuruecknehmenBlatt(m, blatt(m)) } }
         compose.onNodeWithText("Danach ist die Forderung wieder offen.").assertExists()
         foto("verwaltung-zuruecknehmen-${hd(dunkel)}")
     }
@@ -695,7 +685,7 @@ class MitgliederBildschirmfotoTest {
     fun zweiterTippNimmtDieZahlungBeimOeffnen() {
         val q = MitgliederAttrappe(schreibfehler = "Inzwischen gibt es eine andere Buchung.")
         val m = ForderungModell(q, "f-1").geladen()
-        setze(dunkel = false) { Blatt { ZuruecknehmenBlatt(m, {}, {}) } }
+        setze(dunkel = false) { Blatt { ZuruecknehmenBlatt(m, blatt(m)) } }
         q.zahlungsNachtrag = "-neu"
         compose.onNodeWithContentDescription("Grund").performTextReplacement("Doppelt")
         compose.onAllNodes(hasText("Zahlung zurücknehmen"))[1].performClick()
@@ -710,7 +700,7 @@ class MitgliederBildschirmfotoTest {
 
     private fun staffel(dunkel: Boolean) {
         val m = BeitragsartenModell(MitgliederAttrappe(), uhr = { MitgliederAttrappe.JETZT }).geladen()
-        setze(dunkel) { Blatt { StaffelBlatt(m, m.stand!!.first(), {}, {}) } }
+        setze(dunkel) { Blatt { StaffelBlatt(m, m.stand!!.first(), blatt(m)) } }
         compose.onNodeWithText(MitgliederLogik.STAFFEL_SATZ).assertExists()
         compose.onNodeWithContentDescription("Zeile 1 entfernen").assertExists()
         foto("verwaltung-staffel-${hd(dunkel)}")
@@ -723,7 +713,7 @@ class MitgliederBildschirmfotoTest {
     fun leereStaffelUeberstehtDrehung() {
         val m = BeitragsartenModell(MitgliederAttrappe(), uhr = { MitgliederAttrappe.JETZT }).geladen()
         val wieder = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
-        wieder.setContent { TcmTheme(dunkel = false) { Blatt { StaffelBlatt(m, m.stand!!.first(), {}, {}) } } }
+        wieder.setContent { TcmTheme(dunkel = false) { Blatt { StaffelBlatt(m, m.stand!!.first(), blatt(m)) } } }
         compose.onNodeWithText("Zeile entfernen").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Zeile entfernen").assertDoesNotExist()
@@ -737,15 +727,15 @@ class MitgliederBildschirmfotoTest {
     @Test
     fun staffelHinzufuegenUndEntfernenIstKeineAenderung() {
         val m = BeitragsartenModell(MitgliederAttrappe(), uhr = { MitgliederAttrappe.JETZT }).geladen()
-        var geschuetzt = false
-        setze(dunkel = false) { Blatt { StaffelBlatt(m, m.stand!!.first(), { geschuetzt = it }, {}) } }
+        lateinit var offen: de.tcmuckensturm.app.bildschirme.Blatt
+        setze(dunkel = false) { Blatt { StaffelBlatt(m, m.stand!!.first(), blatt(m).also { offen = it }) } }
         val vorher = compose.onAllNodes(hasText("Zeile entfernen")).fetchSemanticsNodes().size
         compose.onNodeWithText("Zeile hinzufügen").performClick()
         compose.waitForIdle()
-        assertTrue(geschuetzt)
+        assertTrue(offen.ungesichert)
         compose.onAllNodes(hasText("Zeile entfernen"))[vorher].performClick()
         compose.waitForIdle()
-        assertEquals(false, geschuetzt)
+        assertEquals(false, offen.ungesichert)
     }
 
     /** Waehrend des Speicherns sind die Eingaben gesperrt; scheitert es, bleibt das Blatt mit den Eingaben offen. */
@@ -757,12 +747,12 @@ class MitgliederBildschirmfotoTest {
         val m = RechtstexteModell(q).geladen()
         var zu = 0
         setze(dunkel = false) {
-            Blatt { FassungBlatt(m, m.stand!!.first { it.code == "datenschutz" }, FassungArt.BEARBEITEN, {}, { zu++ }) }
+            Blatt { FassungBlatt(m, m.stand!!.first { it.code == "datenschutz" }, FassungArt.BEARBEITEN, blatt(m) { zu++ }) }
         }
         compose.onNodeWithContentDescription("Titel").performTextReplacement("Datenschutz neu")
         compose.onNodeWithText("Speichern").performClick()
         compose.waitUntil { q.aufrufe.isNotEmpty() }
-        compose.onNodeWithContentDescription("Titel").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Titel").performTextReplacement("Zu spät")
         halten.complete(Unit)
         compose.waitUntil { compose.onAllNodes(hasText("Inzwischen hat jemand anderes den Text geändert.")).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(0, zu)
@@ -786,7 +776,7 @@ class MitgliederBildschirmfotoTest {
         val g = m.stand!!.first { it.code == "satzung" }
         var zu = 0
         val wieder = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
-        wieder.setContent { TcmTheme(dunkel = false) { Blatt { FassungBlatt(m, g, FassungArt.NEU, {}, { zu++ }) } } }
+        wieder.setContent { TcmTheme(dunkel = false) { Blatt { FassungBlatt(m, g, FassungArt.NEU, blatt(m) { zu++ }) } } }
         compose.onNodeWithContentDescription("Titel").performTextReplacement("Satzung 2027")
         compose.onNodeWithText("Veröffentlichen").performClick()
         compose.waitForIdle()
@@ -818,7 +808,7 @@ class MitgliederBildschirmfotoTest {
             TcmTheme(dunkel = false) {
                 Blatt {
                     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { halten.complete(Unit) } }
-                    FassungBlatt(m, g, FassungArt.NEU, {}, { zu++ })
+                    FassungBlatt(m, g, FassungArt.NEU, blatt(m) { zu++ })
                 }
             }
         }
@@ -846,7 +836,7 @@ class MitgliederBildschirmfotoTest {
             TcmTheme(dunkel = false) {
                 Blatt {
                     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { halten.complete(Unit) } }
-                    FassungBlatt(m, g, FassungArt.BEARBEITEN, {}, {})
+                    FassungBlatt(m, g, FassungArt.BEARBEITEN, blatt(m))
                 }
             }
         }
@@ -868,7 +858,7 @@ class MitgliederBildschirmfotoTest {
         val m = RechtstexteModell(q).geladen()
         val g = m.stand!!.first { it.code == "datenschutz" }
         val wieder = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
-        wieder.setContent { TcmTheme(dunkel = false) { Blatt { FassungBlatt(m, g, FassungArt.BEARBEITEN, {}, {}) } } }
+        wieder.setContent { TcmTheme(dunkel = false) { Blatt { FassungBlatt(m, g, FassungArt.BEARBEITEN, blatt(m)) } } }
         compose.onNodeWithContentDescription("Titel").performTextReplacement("Datenschutz neu")
         compose.onNodeWithText("Speichern").performClick()
         compose.waitUntil { q.aufrufe.isNotEmpty() }
@@ -890,7 +880,7 @@ class MitgliederBildschirmfotoTest {
         val alt = m.stand!!.first { it.code == "datenschutz" }
         var g by mutableStateOf(alt)
         val wieder = androidx.compose.ui.test.junit4.StateRestorationTester(compose)
-        wieder.setContent { TcmTheme(dunkel = false) { Blatt { FassungBlatt(m, g, FassungArt.BEARBEITEN, {}, {}) } } }
+        wieder.setContent { TcmTheme(dunkel = false) { Blatt { FassungBlatt(m, g, FassungArt.BEARBEITEN, blatt(m)) } } }
         compose.onNodeWithContentDescription("Titel").performTextReplacement("Datenschutz neu")
         // Inzwischen hat jemand anderes Fassung 2 gespeichert, und die Seite hat neu geladen.
         g = alt.copy(aktiv = alt.aktiv!!.copy(id = "r-datenschutz-2", fassung = 2, titel = "Vom PC"))
@@ -906,7 +896,7 @@ class MitgliederBildschirmfotoTest {
 
     private fun fassung(dunkel: Boolean) {
         val m = RechtstexteModell(MitgliederAttrappe()).geladen()
-        setze(dunkel) { Blatt { FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, {}, {}) } }
+        setze(dunkel) { Blatt { FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, blatt(m)) } }
         compose.onNodeWithText(MitgliederLogik.MD_HILFE).assertExists()
         foto("verwaltung-fassung-${hd(dunkel)}")
     }
@@ -924,7 +914,7 @@ class MitgliederBildschirmfotoTest {
     @Config(fontScale = 2.0f)
     fun fassungGrosseSchrift() {
         val m = RechtstexteModell(MitgliederAttrappe()).geladen()
-        setze(dunkel = false) { Blatt { FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, {}, {}) } }
+        setze(dunkel = false) { Blatt { FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, blatt(m)) } }
         compose.onNodeWithText(MitgliederLogik.FASSUNG_SATZ).performScrollTo()
         compose.onNodeWithText("Mitglieder").assertIsDisplayed()
         compose.onNodeWithText("Alle mit Zugang").assertIsDisplayed()
@@ -936,7 +926,7 @@ class MitgliederBildschirmfotoTest {
         val q = MitgliederAttrappe()
         val m = RechtstexteModell(q).geladen()
         var zu = 0
-        setze(dunkel = false) { Blatt { FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, {}, { zu++ }) } }
+        setze(dunkel = false) { Blatt { FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, blatt(m) { zu++ }) } }
         compose.onNodeWithContentDescription("Titel").performTextReplacement("Satzung 2027")
         compose.onNodeWithText("Veröffentlichen").performClick()
         compose.waitForIdle()
@@ -957,11 +947,11 @@ class MitgliederBildschirmfotoTest {
         compose.setContent {
             TcmTheme(dunkel = false) {
                 if (offen) {
-                    VerwaltungFormFenster(schliessen = {
+                    BlattFenster(m::melden, weg = {
                         zu()
                         offen = false
-                    }) { schutz, schliessen ->
-                        FassungBlatt(m, m.stand!!.first { it.code == "datenschutz" }, FassungArt.BEARBEITEN, schutz, schliessen)
+                    }) { blatt ->
+                        FassungBlatt(m, m.stand!!.first { it.code == "datenschutz" }, FassungArt.BEARBEITEN, blatt)
                     }
                 }
             }

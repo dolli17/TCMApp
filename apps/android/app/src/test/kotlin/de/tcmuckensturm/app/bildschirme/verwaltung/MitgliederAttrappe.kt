@@ -224,8 +224,14 @@ class MitgliederAttrappe(
 
     override suspend fun rechtstexte(): List<RechtstextFassung> {
         pruefeLaden()
-        return FASSUNGEN
+        return fassungen
     }
+
+    /** Der Fehler ist keine Ablehnung, sondern eine fehlende Antwort. */
+    var ohneAntwort = false
+
+    /** Was die Uebersicht liefert. Ein Test stellt hier nach, dass ein Schreiben trotz fehlender Antwort ankam. */
+    var fassungen = FASSUNGEN
 
     /** Gesetzt: jedes Schreiben wartet, bis der Test es freigibt (etwa um "laeuft" zu sehen). */
     var schreibenHalten: CompletableDeferred<Unit>? = null
@@ -233,7 +239,7 @@ class MitgliederAttrappe(
     private suspend fun schreib(zeile: String): Schreibergebnis<Unit> {
         aufrufe += zeile
         schreibenHalten?.await()
-        return schreibfehler?.let { Schreibergebnis.Fehler(it) } ?: Schreibergebnis.Ok(Unit)
+        return schreibfehler?.let { Schreibergebnis.Fehler(it, ohneAntwort) } ?: Schreibergebnis.Ok(Unit)
     }
 
     override suspend fun schluesselSetzen(mitgliedschaftId: String, schluessel: Boolean, ohneForderung: Boolean) =

@@ -10,6 +10,7 @@
 
 package de.tcmuckensturm.app.bildschirme
 
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.SolidColor
@@ -58,6 +59,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +81,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -489,9 +492,10 @@ fun RahmenFeld(
             else -> null
         },
     ) { feld, dekoration ->
+        val (stand, tippen) = rememberFeldstand(wert, aendern)
         BasicTextField(
-            value = wert,
-            onValueChange = aendern,
+            value = stand,
+            onValueChange = tippen,
             modifier = feld,
             enabled = !gesperrt,
             singleLine = zeilen.last == 1,
@@ -503,6 +507,28 @@ fun RahmenFeld(
             cursorBrush = SolidColor(f.blue),
             decorationBox = dekoration,
         )
+    }
+}
+
+/**
+ * Text und Schreibmarke eines Felds. BasicTextField kann das auch selbst, merkt sich dabei aber eine Eingabe, die
+ * `aendern` nicht angenommen hat ([Knopfvorgang.eingabe]), und verschluckt sie beim naechsten Mal.
+ */
+@Composable
+internal fun rememberFeldstand(wert: String, aendern: (String) -> Unit): Pair<TextFieldValue, (TextFieldValue) -> Unit> {
+    var stand by remember { mutableStateOf(TextFieldValue(wert)) }
+    val zuletzt = remember { arrayOf(wert) }
+    val jetzt = stand.copy(text = wert)
+    SideEffect {
+        zuletzt[0] = wert
+        if (jetzt != stand) stand = jetzt
+    }
+    return jetzt to {
+        stand = it
+        // Gegen die letzte Eingabe, nicht gegen `wert`: Zwei schnelle kommen vor dem naechsten Bild.
+        val anders = zuletzt[0] != it.text
+        zuletzt[0] = it.text
+        if (anders) aendern(it.text)
     }
 }
 
