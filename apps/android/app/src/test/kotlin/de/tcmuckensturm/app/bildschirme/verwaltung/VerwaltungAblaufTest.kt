@@ -317,8 +317,18 @@ class VerwaltungAblaufTest {
 
     private fun veroeffentliche() {
         tippe("Veröffentlichen")
+        bestaetige()
+    }
+
+    /** In der Rueckfrage, die denselben Namen hat wie der Knopf. */
+    private fun bestaetige() {
         tippe(compose.onAllNodes(hasText("Veröffentlichen") and hasClickAction()).onLast())
         warte(1_500)
+    }
+
+    private fun ankommen(q: MitgliederAttrappe) {
+        val vorher = q.fassungen.first { it.code == "satzung" }
+        q.fassungen = q.fassungen + vorher.copy(id = "r-neu", titel = "Satzung 2027", fassung = vorher.fassung + 1)
     }
 
     /** Eine zweite Fassung mit demselben Text darf nicht entstehen: Der naechste Versuch sieht zuerst nach. */
@@ -332,11 +342,8 @@ class VerwaltungAblaufTest {
         assertEquals(0, zu)
 
         // Sie war doch angekommen.
-        val vorher = q.fassungen.first { it.code == "satzung" }
-        q.fassungen = q.fassungen + vorher.copy(id = "r-neu", titel = "Satzung 2027", fassung = vorher.fassung + 1)
-        tippe("Veröffentlichen")
-        compose.onNodeWithText("Neue Fassung veröffentlichen?").assertDoesNotExist()
-        warte(700)
+        ankommen(q)
+        veroeffentliche()
         assertEquals("nichts noch einmal gesendet", 1, q.aufrufe.size)
         assertEquals(1, zu)
         compose.waitForIdle()
@@ -368,17 +375,14 @@ class VerwaltungAblaufTest {
         veroeffentliche()
         assertEquals(1, q.aufrufe.size)
 
-        val vorher = q.fassungen.first { it.code == "satzung" }
-        q.fassungen = q.fassungen + vorher.copy(id = "r-neu", titel = "Satzung 2027", fassung = vorher.fassung + 1)
+        ankommen(q)
         compose.mainClock.autoAdvance = true
         halter = Halter()
         neustart.emulateSavedInstanceStateRestore()
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
         compose.onNode(hasContentDescription("Titel")).assertTextContains("Satzung 2027")
-        tippe("Veröffentlichen")
-        compose.onNodeWithText("Neue Fassung veröffentlichen?").assertDoesNotExist()
-        warte(700)
+        veroeffentliche()
         assertEquals(1, q.aufrufe.size)
         assertEquals(1, zu)
     }
@@ -387,17 +391,32 @@ class VerwaltungAblaufTest {
         override val viewModelStore = ViewModelStore()
     }
 
-    /** Sie steht nicht da: Dann wird wieder gefragt und erst danach gesendet. */
+    /** Sie steht nicht da: Dann geht sie nach der Rueckfrage noch einmal hinaus. */
     @Test
-    fun neueFassungNichtAngekommenFragtWieder() {
+    fun neueFassungNichtAngekommenGehtNochEinmalHinaus() {
         val q = MitgliederAttrappe(schreibfehler = KEIN_NETZ)
         q.ohneAntwort = true
         fassung(q)
         tippe("Veröffentlichen")
-        warte(300)
         compose.onNodeWithText("Neue Fassung veröffentlichen?").assertExists()
         assertEquals(1, q.aufrufe.size)
+        bestaetige()
+        assertEquals(2, q.aufrufe.size)
         assertEquals(0, zu)
+    }
+
+    /** Der erste Versuch kommt erst an, waehrend die Rueckfrage zum zweiten offen ist: Nachgesehen wird danach. */
+    @Test
+    fun neueFassungKommtWaehrendDerRueckfrageAn() {
+        val q = MitgliederAttrappe(schreibfehler = KEIN_NETZ)
+        q.ohneAntwort = true
+        fassung(q)
+        tippe("Veröffentlichen")
+        compose.onNodeWithText("Neue Fassung veröffentlichen?").assertExists()
+        ankommen(q)
+        bestaetige()
+        assertEquals("keine zweite Fassung", 1, q.aufrufe.size)
+        assertEquals(1, zu)
     }
 
     /** Weder Antwort noch neuer Stand, das Blatt geht zu und wieder auf: Auch dann sieht der naechste Versuch zuerst nach. */
@@ -409,11 +428,14 @@ class VerwaltungAblaufTest {
         runBlocking { m.laden() }
         zeige(m::melden) { b -> FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, b) }
         schreibe("Titel", "Satzung 2027")
-        tippe("Veröffentlichen")
+        val halten = CompletableDeferred<Unit>().also { q.schreibenHalten = it }
+        veroeffentliche()
         q.ladefehler = KEIN_NETZ
-        tippe(compose.onAllNodes(hasText("Veröffentlichen") and hasClickAction()).onLast())
+        halten.complete(Unit)
+        compose.waitForIdle()
         warte(1_500)
         compose.onNodeWithText(MitgliederLogik.FASSUNG_OFFEN).assertExists()
+        assertEquals(1, q.aufrufe.size)
         tippe(compose.onNode(hasContentDescription("Schließen")))
         tippe("Verwerfen")
         warte(500)
@@ -423,17 +445,14 @@ class VerwaltungAblaufTest {
         compose.waitForIdle()
         warte(64)
         schreibe("Titel", "Satzung 2027")
-        tippe("Veröffentlichen")
-        warte(1_500)
-        // Der Stand ist unbekannt: Es wird nichts gefragt und nichts gesendet.
+        veroeffentliche()
+        // Der Stand ist unbekannt: Es wird nichts gesendet.
         compose.onNodeWithText(KEIN_NETZ).assertExists()
-        compose.onNodeWithText("Neue Fassung veröffentlichen?").assertDoesNotExist()
+        assertEquals(1, q.aufrufe.size)
 
         q.ladefehler = null
-        val vorher = q.fassungen.first { it.code == "satzung" }
-        q.fassungen = q.fassungen + vorher.copy(id = "r-neu", titel = "Satzung 2027", fassung = vorher.fassung + 1)
-        tippe("Veröffentlichen")
-        warte(700)
+        ankommen(q)
+        veroeffentliche()
         assertEquals("keine zweite Fassung", 1, q.aufrufe.size)
         assertEquals(2, zu)
     }

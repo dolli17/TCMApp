@@ -4,6 +4,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -19,8 +20,12 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.Blatt
@@ -67,6 +72,9 @@ class KontoAblaufTest {
     private var zu = 0
     private lateinit var blatt: Blatt
 
+    /** Gesetzt: Die Absagen der Einwilligungen gehen wie in der App ueber dieses Modell. */
+    private var modell: KontoModell? = null
+
     private var aktionen: KontoAktionen = object : KontoAktionen {
         private suspend fun frage(was: String) = CompletableDeferred<Ergebnis>().also { antworten += was to it }.await()
         override suspend fun speichereProfil(neu: Map<String, String>, alt: Map<String, String>) = frage("profil ${neu["notfall_name"]}")
@@ -84,7 +92,10 @@ class KontoAblaufTest {
     private fun zeige(art: KontoBlatt, mit: KontoInhalt = KontoBeispiel.inhalt, halter: ViewModelStoreOwner? = null) {
         inhalt = mit
         compose.setContent {
-            CompositionLocalProvider(LocalViewModelStoreOwner provides (halter ?: LocalViewModelStoreOwner.current!!)) {
+            CompositionLocalProvider(
+                LocalViewModelStoreOwner provides (halter ?: LocalViewModelStoreOwner.current!!),
+                LocalLifecycleOwner provides (halter as? LifecycleOwner ?: LocalLifecycleOwner.current),
+            ) {
                 TcmTheme(dunkel = false) {
                     if (offen) {
                         blatt = rememberBlatt({ text, gesehen -> gemeldet += text to gesehen }) {
@@ -92,7 +103,8 @@ class KontoAblaufTest {
                             offen = false
                         }
                         KontoBlattInhalt(
-                            art, inhalt, "anna.meier@example.com", aktionen, blatt,
+                            art, inhalt, "anna.meier@example.com",
+                            remember(blatt) { modell?.mitMeldungDahinter(aktionen, blatt.vorgang) ?: aktionen }, blatt,
                             nachladen = {
                                 nachgeladen++
                                 ladung
@@ -428,8 +440,7 @@ class KontoAblaufTest {
     fun absageNachDemZurueckgehenStehtDahinter() {
         val server = Serverattrappe()
         val client = server.client()
-        val modell = KontoModell(Kontodaten(client), Startdaten(client))
-        aktionen = modell.mitMeldungDahinter(aktionen)
+        val modell = KontoModell(Kontodaten(client), Startdaten(client)).also { this.modell = it }
         val halter = object : ViewModelStoreOwner {
             override val viewModelStore = ViewModelStore()
         }
@@ -460,6 +471,52 @@ class KontoAblaufTest {
         assertEquals(2, antworten.size)
         assertNull(modell.meldung.value)
         compose.waitUntil { server.anfragen.isNotEmpty() }
+        runBlocking { client.close() }
+    }
+
+    /** Die Seite blendet schon aus, da kommt die Absage: Dort laese sie niemand mehr. */
+    @Test
+    fun absageBeimAusblendenStehtDahinter() = beimAusblenden { modell, halter, _ ->
+        compose.runOnUiThread {
+            offen = false
+            halter.viewModelStore.clear()
+        }
+        compose.waitForIdle()
+        warte(64)
+        assertEquals(false to "Das ist zu lang.", modell.meldung.value?.let { it.ok to it.text })
+    }
+
+    /** Nur ein anderer Tab: Kommt die Seite wieder, steht die Absage am Feld und nirgends sonst. */
+    @Test
+    fun absageImAnderenTabStehtNachDerRueckkehrAmFeld() = beimAusblenden { modell, _, leben ->
+        compose.runOnUiThread { leben.currentState = Lifecycle.State.RESUMED }
+        compose.waitForIdle()
+        warte(200)
+        compose.onNodeWithText("Das ist zu lang.").assertExists()
+        feld("Trikotname").assertTextContains("MEIER")
+        assertNull(modell.meldung.value)
+    }
+
+    private fun beimAusblenden(weiter: (KontoModell, ViewModelStoreOwner, LifecycleRegistry) -> Unit) {
+        val client = Serverattrappe().client()
+        val modell = KontoModell(Kontodaten(client), Startdaten(client)).also { this.modell = it }
+        val halter = object : ViewModelStoreOwner, LifecycleOwner {
+            override val viewModelStore = ViewModelStore()
+            override val lifecycle = LifecycleRegistry(this)
+        }
+        compose.runOnUiThread { halter.lifecycle.currentState = Lifecycle.State.RESUMED }
+        zeige(KontoBlatt.EINWILLIGUNGEN, mitTexten("alt", "alt"), halter)
+        schreibe("Trikotname", "MEIER")
+        compose.onAllNodesWithText("Sichern")[0].performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+        compose.runOnUiThread { halter.lifecycle.currentState = Lifecycle.State.STARTED }
+        compose.waitForIdle()
+        antworte(Ergebnis.fehler("Das ist zu lang."))
+        compose.onNodeWithText("Das ist zu lang.").assertDoesNotExist()
+        assertNull(modell.meldung.value)
+        weiter(modell, halter, halter.lifecycle)
+        assertEquals(1, antworten.size)
         runBlocking { client.close() }
     }
 

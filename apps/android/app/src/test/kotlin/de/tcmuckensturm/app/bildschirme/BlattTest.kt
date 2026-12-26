@@ -320,6 +320,21 @@ class BlattTest {
         assertEquals("die Seite dahinter zeigt es", listOf("Gespeichert." to false), gemeldet)
     }
 
+    /** Der Haken steht schon, da scrollt jemand weiter: Ganz gesehen hat ihn niemand. */
+    @Test
+    fun waehrendDesHakensAusDemBildGescrolltGiltAlsVerpasst() {
+        zeige { Seite() }
+        ausloesen()
+        antworte()
+        warte(200)
+        compose.runOnUiThread { scroll.dispatchRawDelta(10_000f) }
+        compose.waitForIdle()
+        warte(500)
+        assertEquals(1, zu)
+        assertEquals(listOf("Gespeichert." to false), gemeldet)
+        assertEquals(1, haken())
+    }
+
     /** Kuendigung: Das Blatt bleibt und zeigt das Ergebnis selbst. */
     @Test
     fun bleibtDasBlattStehtDasErgebnisDarin() {
@@ -447,6 +462,18 @@ class BlattTest {
         assertEquals(listOf("Gespeichert." to true), gemeldet)
     }
 
+    /** Ein Tipp trifft den Knopf noch, waehrend das Blatt schon nach unten gleitet: Es bliebe sonst unsichtbar liegen. */
+    @Test
+    fun beimZugleitenSendetEinTippNichtsMehr() {
+        zeige { Fenster() }
+        wische()
+        warte(48)
+        compose.runOnUiThread { blatt.vorgang.senden { neueAntwort().await() } }
+        warte(1_000)
+        assertEquals(0, antworten.size)
+        assertEquals(1, zu)
+    }
+
     // ---- Gedreht, im Hintergrund ----------------------------------------------------------
 
     @Test
@@ -532,6 +559,20 @@ class BlattTest {
         tippe("A")
         warte(500)
         compose.onNodeWithText("Der Name fehlt.").assertDoesNotExist()
+    }
+
+    /** Lokal geprueft, kommt derselbe Grund ohne ein Bild dazwischen: Jeder Versuch zaehlt trotzdem fuer sich. */
+    @Test
+    fun derselbeFeldfehlerWirdJeVersuchVorgelesen() {
+        zeige { Seite() }
+        repeat(2) {
+            compose.runOnUiThread { blatt.vorgang.senden { Knopfstand.Gescheitert(Knopffehler("Der Name fehlt.", feld = "name")) } }
+            compose.waitForIdle()
+            warte(100)
+            compose.onNodeWithContentDescription("Der Name fehlt.").assertExists()
+            warte(3_200)
+            compose.onNodeWithContentDescription("Der Name fehlt.").assertDoesNotExist()
+        }
     }
 
     /** Das Feld merkt sich sonst die abgewiesene Eingabe und verschluckt danach denselben Buchstaben. */
