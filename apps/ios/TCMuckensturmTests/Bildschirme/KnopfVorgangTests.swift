@@ -314,7 +314,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
         }
     }
 
-    /// War das Ende zu sehen, bleibt es zu sehen. Wer waehrend des roten Kreises wegrollt, wird nicht zurueckgeholt.
+    /// Am Ende bleibt das Ende zu sehen, und nichts springt, auch wenn der Grund verschwindet. Wer waehrend des roten Kreises wegrollt, wird nicht zurueckgeholt.
     func testNachfuehrenNurOhneEigenesRollen() async throws {
         for gerollt in [false, true] {
             vorgang = Vorgang(uhr: uhr.uhr)
@@ -331,6 +331,13 @@ final class KnopfVorgangTests: BildschirmTestfall {
             let mehr = rollen.contentSize.height - ende
             XCTAssertGreaterThan(mehr, 20, "Der Grund ist aufgeklappt.")
             XCTAssertEqual(rollen.contentOffset.y, gerollt ? vorher : vorher + mehr, accuracy: 1, "Selbst gerollt: \(gerollt)")
+            if gerollt { continue }
+            vorgang.eingabeGeaendert()
+            await buehne.atme(0.03)
+            XCTAssertGreaterThan(rollen.contentOffset.y, vorher + mehr / 2, "Gleitet zurueck, statt zu springen.")
+            await buehne.atme(0.8)
+            XCTAssertEqual(rollen.contentOffset.y, vorher, accuracy: 1)
+            XCTAssertEqual(rollen.contentSize.height, ende, accuracy: 1, "Die Luft unten ist wieder weg.")
         }
     }
 
