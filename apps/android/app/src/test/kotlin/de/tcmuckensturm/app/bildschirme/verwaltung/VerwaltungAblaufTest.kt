@@ -2,31 +2,42 @@ package de.tcmuckensturm.app.bildschirme.verwaltung
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.Blatt
 import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
 import de.tcmuckensturm.app.bildschirme.rememberBlatt
 import de.tcmuckensturm.app.daten.Meldung
+import de.tcmuckensturm.app.daten.MitgliederQuelle
 import de.tcmuckensturm.app.daten.PlatzErgebnis
+import de.tcmuckensturm.app.daten.Schreibergebnis
 import de.tcmuckensturm.app.daten.SerienTermin
 import de.tcmuckensturm.app.daten.VerwaltungsQuelle
 import de.tcmuckensturm.app.theme.TcmTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -68,6 +79,7 @@ class VerwaltungAblaufTest {
     private var zu = 0
 
     private fun warte(millis: Long) = compose.mainClock.advanceTimeBy(millis)
+    private fun farbe(knopf: String) = knopf(knopf).captureToImage().toPixelMap().let { it[it.width / 2, it.height / 6] }
     private fun knopf(name: String): SemanticsNodeInteraction = compose.onNode(hasText(name) and hasClickAction())
 
     private fun zeige(melden: (String, Boolean) -> Unit, inhalt: @Composable (Blatt) -> Unit) {
@@ -194,9 +206,12 @@ class VerwaltungAblaufTest {
         val q = Gehalten(VerwaltungAttrappe())
         val m = zeige(q, VerwaltungBlatt.SerieAendern(VerwaltungAttrappe.SERIEN.first()))
         schreibe("Titel", "Training Herren 50")
+        val blau = farbe("Änderung speichern")
         tippe("Serie beenden")
         tippe("7 Termine absagen")
+        warte(300)
         assertEquals(1, q.antworten.size)
+        assertEquals("er wartet, ist aber nicht abgeschaltet", blau, farbe("Änderung speichern"))
         knopf("Serie beenden").assertIsNotEnabled()
         knopf("Änderung speichern").assertIsNotEnabled()
         tippe(knopf("Änderung speichern"))
@@ -216,6 +231,24 @@ class VerwaltungAblaufTest {
         warte(600)
         assertEquals(1, zu)
         assertEquals(VerwaltungLogik.serieGeaendertMeldung(3, 0), m.meldung?.meldung)
+    }
+
+    /** Auch nicht ueber TalkBack oder die Tastatur, an der Sperre fuer Finger vorbei. */
+    @Test
+    fun beimSendenOeffnetSichKeinKalender() {
+        val q = Gehalten(VerwaltungAttrappe())
+        zeige(q, VerwaltungBlatt.SerieAendern(VerwaltungAttrappe.SERIEN.first()))
+        schreibe("Titel", "Training Herren 50")
+        tippe("Änderung speichern")
+        val felder = listOf("Läuft bis", "Von").map { compose.onNode(hasContentDescription("$it, ", substring = true)) }
+        for (feld in felder) {
+            tippe(feld)
+            compose.onNodeWithText("Übernehmen").assertDoesNotExist()
+        }
+        q.antworte(PlatzErgebnis(false, "Dazu fehlt dir die Berechtigung."))
+        warte(1_500)
+        tippe(felder.first())
+        compose.onNodeWithText("Übernehmen").assertExists()
     }
 
     // ---- Neue Fassung -----------------------------------------------------------------------
@@ -255,6 +288,50 @@ class VerwaltungAblaufTest {
         assertEquals(1, zu)
         compose.waitForIdle()
         assertTrue(m.stand!!.first { it.code == "satzung" }.aktiv?.titel == "Satzung 2027")
+    }
+
+    /** Android beendet die App, waehrend die Antwort aussteht. Die Eingaben kommen wieder, also auch das Wissen um den Versuch. */
+    @Test
+    fun neueFassungSiehtAuchNachDemProzessendeZuerstNach() {
+        val q = MitgliederAttrappe()
+        val m = RechtstexteModell(object : MitgliederQuelle by q {
+            override suspend fun rechtstextAnlegen(code: String, titel: String, text: String, giltFuer: String): Schreibergebnis<Unit> {
+                q.rechtstextAnlegen(code, titel, text, giltFuer)
+                awaitCancellation()
+            }
+        })
+        runBlocking { m.laden() }
+        val gruppe = m.stand!!.first { it.code == "satzung" }
+        val neustart = StateRestorationTester(compose)
+        var halter by mutableStateOf(Halter())
+        neustart.setContent {
+            CompositionLocalProvider(LocalViewModelStoreOwner provides halter) {
+                TcmTheme(dunkel = false) { FassungBlatt(m, gruppe, FassungArt.NEU, rememberBlatt(m::melden) { zu++ }) }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        schreibe("Titel", "Satzung 2027")
+        veroeffentliche()
+        assertEquals(1, q.aufrufe.size)
+
+        val vorher = q.fassungen.first { it.code == "satzung" }
+        q.fassungen = q.fassungen + vorher.copy(id = "r-neu", titel = "Satzung 2027", fassung = vorher.fassung + 1)
+        compose.mainClock.autoAdvance = true
+        halter = Halter()
+        neustart.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNode(hasContentDescription("Titel")).assertTextContains("Satzung 2027")
+        tippe("Veröffentlichen")
+        compose.onNodeWithText("Neue Fassung veröffentlichen?").assertDoesNotExist()
+        warte(700)
+        assertEquals(1, q.aufrufe.size)
+        assertEquals(1, zu)
+    }
+
+    private class Halter : ViewModelStoreOwner {
+        override val viewModelStore = ViewModelStore()
     }
 
     /** Sie steht nicht da: Dann wird wieder gefragt und erst danach gesendet. */

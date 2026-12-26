@@ -146,7 +146,9 @@ internal fun FormBlatt(
         SeiteMitLeiste(
             leiste = {
                 KnopfGruppe(vorgang, inLeiste = true) {
-                    GrossKnopf(knopf, gesperrt = knopfGesperrt, bild = it, aktion = speichern)
+                    // Sendet der andere Knopf, nimmt dieser nichts an, sieht aber aus wie vorher.
+                    val wartet = vorgang !== blatt.vorgang && blatt.vorgang.gesperrt
+                    GrossKnopf(knopf, gesperrt = knopfGesperrt, laeuft = wartet && !knopfGesperrt, bild = it, aktion = speichern)
                 }
                 if (fussHinweis != null) {
                     Text(
@@ -220,10 +222,10 @@ internal fun BlattNotiz(text: String) {
 
 /** Von und Bis als zwei graue Felder nebeneinander. */
 @Composable
-private fun VonBis(von: String, bis: String, vonSetzen: (String) -> Unit, bisSetzen: (String) -> Unit) {
+private fun VonBis(von: String, bis: String, vorgang: Knopfvorgang, vonSetzen: (String) -> Unit, bisSetzen: (String) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        ZeitFeld("Von", von, vonSetzen, Modifier.weight(1f))
-        ZeitFeld("Bis", bis, bisSetzen, Modifier.weight(1f))
+        ZeitFeld("Von", von, vonSetzen, Modifier.weight(1f), vorgang)
+        ZeitFeld("Bis", bis, bisSetzen, Modifier.weight(1f), vorgang)
     }
 }
 
@@ -340,8 +342,8 @@ private fun SperrenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, blatt: Bl
             tippen = v.eingabe { id -> gewaehlt = if (id in gewaehlt) gewaehlt - id else gewaehlt + id },
         )
         AbschnittTitel("Zeit")
-        DatumFeld("Tag", tag, v.eingabe { tag = it }, anzeige = { d -> VerwaltungLogik.deutschZuIso(d)?.let(PlaetzeLogik::tagLang) ?: d })
-        VonBis(von, bis, v.eingabe { von = it }, v.eingabe { bis = it })
+        DatumFeld("Tag", tag, v.eingabe { tag = it }, anzeige = { d -> VerwaltungLogik.deutschZuIso(d)?.let(PlaetzeLogik::tagLang) ?: d }, vorgang = v)
+        VonBis(von, bis, v, v.eingabe { von = it }, v.eingabe { bis = it })
         AbschnittTitel("Art")
         WahlKapseln(stand.blockungsarten.map { it.schluessel to (it.name ?: it.schluessel) }, art, v.eingabe { art = it })
         RahmenFeld("Grund", grund, v.eingabe { grund = it }, hinweis = "Freiwillig", stil = FeldStil.GRAU)
@@ -441,11 +443,11 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, blat
             gewaehlt = { it == form.weekday },
             tippen = setze { form.copy(weekday = it) },
         )
-        VonBis(form.startTime, form.endTime, setze { form.copy(startTime = it) }, setze { form.copy(endTime = it) })
+        VonBis(form.startTime, form.endTime, vorgang, setze { form.copy(startTime = it) }, setze { form.copy(endTime = it) })
         AbschnittTitel("Zeitraum")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DatumFeld("Ab", form.validFrom, setze { form.copy(validFrom = it) }, Modifier.weight(1f))
-            DatumFeld("Bis", form.validTo, setze { form.copy(validTo = it) }, Modifier.weight(1f))
+            DatumFeld("Ab", form.validFrom, setze { form.copy(validFrom = it) }, Modifier.weight(1f), vorgang = vorgang)
+            DatumFeld("Bis", form.validTo, setze { form.copy(validTo = it) }, Modifier.weight(1f), vorgang = vorgang)
         }
         if (v != null) {
             LaunchedEffect(v) { ergebnis.bringIntoView() }
@@ -500,7 +502,7 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
     var titel by rememberSaveable(serie.id) { mutableStateOf(anfang[2]) }
     var ende by rememberSaveable(serie.id) { mutableStateOf(anfang[3]) }
     var kollisionen by blatt.merken<Int?>("kollisionen") { null }
-    var beendenFrage by remember { mutableStateOf(false) }
+    var beendenFrage by blatt.merken("beendenFrage") { false }
     // Zwei Knoepfe, ein Vorgang: Er gehoert dem, der zuletzt gesendet hat.
     var beendet by blatt.merken("beendet") { false }
     val ruht = remember { Knopfvorgang() }
@@ -522,7 +524,7 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
         blatt = blatt,
         geaendert = geaendert,
         knopf = "Änderung speichern",
-        knopfGesperrt = !geaendert || titel.isBlank() || (beendet && v.gesperrt),
+        knopfGesperrt = !geaendert || titel.isBlank(),
         speichern = { speichern(verdraengen = false) },
         auchTaste = false,
         vorgang = if (beendet) ruht else v,
@@ -537,8 +539,8 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
             Text(VerwaltungLogik.serienUnterzeile(serie.platzName, serie.wochentag, serie.artName), style = Entwurf.schrift(16.sp), color = f.ink2)
         }
         RahmenFeld("Titel", titel, v.eingabe { titel = it }, stil = FeldStil.GRAU)
-        VonBis(von, bis, v.eingabe { von = it }, v.eingabe { bis = it })
-        DatumFeld("Läuft bis", ende, v.eingabe { ende = it })
+        VonBis(von, bis, v, v.eingabe { von = it }, v.eingabe { bis = it })
+        DatumFeld("Läuft bis", ende, v.eingabe { ende = it }, vorgang = v)
         BlattNotiz("Vergangene Termine bleiben stehen. Geändert wird ab heute: die künftigen werden abgesagt und in der neuen Lage neu angelegt.")
         Karte {
             Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(14.dp)) {

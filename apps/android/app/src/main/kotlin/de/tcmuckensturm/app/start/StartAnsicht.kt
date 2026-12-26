@@ -20,8 +20,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -31,12 +34,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import de.tcmuckensturm.app.bildschirme.Ansage
+import de.tcmuckensturm.app.bildschirme.Entwurf
+import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
 import de.tcmuckensturm.app.bildschirme.anmeldung.AnmeldenBildschirm
 import de.tcmuckensturm.app.bildschirme.anmeldung.PasswortSetzenBildschirm
 import de.tcmuckensturm.app.bildschirme.keinzugang.KeinZugangBildschirm
+import de.tcmuckensturm.app.bildschirme.konto.MeldungZeigen
 import de.tcmuckensturm.app.bildschirme.onboarding.OnboardingBildschirm
 import de.tcmuckensturm.app.navigation.HauptTabs
 import de.tcmuckensturm.app.theme.Erscheinungsbild
@@ -57,7 +63,8 @@ fun StartAnsicht(sitzung: Sitzung) {
     val ziel by sitzung.ziel.collectAsStateWithLifecycle()
     val passwort by sitzung.passwort.collectAsState()
     val linkRunde by sitzung.linkRunde.collectAsState()
-    val ansage by sitzung.ansage.collectAsState()
+    val meldung by sitzung.meldung.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
 
     val rechtliches = remember(sitzung) {
         val datenschutz = sitzung.umgebung.webLink("/datenschutz")
@@ -89,7 +96,11 @@ fun StartAnsicht(sitzung: Sitzung) {
                     }
                 }
             }
-            Ansage(ansage, gesagt = sitzung::angesagt)
+            // Ueber den Tabs, damit es auf jeder Seite passt, auf der es nach dem Passwort weitergeht.
+            Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 72.dp), contentAlignment = Alignment.BottomCenter) {
+                MeldungZeigen(meldung, aktiv = true, snackbar = snackbar, gemeldet = sitzung::gemeldet)
+                SnackbarHost(snackbar, Modifier.padding(Entwurf.rand)) { RueckmeldungAusSnackbar(it) }
+            }
         }
     }
 }

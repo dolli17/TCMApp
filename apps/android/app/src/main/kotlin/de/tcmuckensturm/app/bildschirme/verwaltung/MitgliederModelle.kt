@@ -164,7 +164,7 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
                         laden()
                     }
                     is Schreibergebnis.Fehler -> {
-                        meldung = Hinweis(false, e.meldung)
+                        meldung = Hinweis(false, if (e.ohneAntwort) MitgliederLogik.SEITE_OFFEN else e.meldung)
                         laden()
                     }
                 }

@@ -150,7 +150,7 @@ class VerwaltungsdatenServerTest : ServerTest() {
         )
         server.ohneNetz = true
         assertEquals(
-            PlatzErgebnis(false, KEINE_VERBINDUNG),
+            PlatzErgebnis(false, KEINE_VERBINDUNG, ohneAntwort = true),
             daten.sperre(listOf("c1"), "29.10.2026", "08:00", "10:00", "sperre", "", false),
         )
     }

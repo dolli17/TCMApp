@@ -249,7 +249,7 @@ fun KontoBlattInhalt(
     email: String?,
     aktionen: KontoAktionen,
     blatt: Blatt,
-    /** Laedt im Hintergrund neu; null, wenn es schon laedt. */
+    /** Laedt im Hintergrund neu; null, wenn niemand darauf warten kann. */
     nachladen: () -> Job?,
     erneut: () -> Unit,
     /** Von der Bankseite zum Formular des Mandats. */
@@ -260,7 +260,12 @@ fun KontoBlattInhalt(
     val titel = art.titel()
     val nochmal = Erneut(false, erneut)
     @Suppress("NAME_SHADOWING")
-    val inhalt = if (art == KontoBlatt.EINWILLIGUNGEN) inhalt else blatt.fest(inhalt)
+    val inhalt = when (art) {
+        // Zeigen immer den neuesten Stand.
+        KontoBlatt.EINWILLIGUNGEN, KontoBlatt.BANK -> inhalt
+        KontoBlatt.MANDAT -> blatt.fest(blatt.geladen(inhalt) { it?.mandatFehler != null })
+        else -> blatt.fest(blatt.geladen(inhalt) { it?.profil?.fehler != null })
+    }
     val senden: Senden = { offen, felder, tun -> blatt.senden(offen, { nachladen() }, felder, tun = tun) }
     when (art) {
         KontoBlatt.DATEN, KontoBlatt.NOTFALL -> {
@@ -332,7 +337,7 @@ fun KontoBlattInhalt(
         KontoBlatt.MANDAT -> {
             val vorschau = inhalt?.vorschau?.wert
             val aktion = inhalt?.let(KontoLogik::mandatAktion)
-            val fehler = inhalt?.mandat?.fehler ?: inhalt?.vorschau?.fehler
+            val fehler = inhalt?.mandatFehler
             when {
                 fehler != null -> FormSeite(titel, blatt) { FehlerKarte(fehler, erneut = nochmal.aktion) }
                 inhalt == null -> FormSeite(titel, blatt) {}
@@ -344,6 +349,9 @@ fun KontoBlattInhalt(
         KontoBlatt.LOESCHEN -> EndeFormular(inhalt?.profil?.wert, aktionen, blatt, { nachladen() }, geloescht)
     }
 }
+
+/** Warum sich das Formular des Mandats nicht zeigen laesst. */
+private val KontoInhalt.mandatFehler: String? get() = mandat.fehler ?: vorschau.fehler
 
 /** [Blatt.senden] mit dem Nachladen der Seite. */
 private typealias Senden = (offen: String?, felder: Set<String>, tun: suspend () -> Ergebnis) -> Unit
@@ -688,7 +696,9 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
             // Die Absage gilt einem Text, der nicht mehr dasteht.
             if (!r.ok && !r.ohneAntwort && texte[m.code] != entwurf) return@senden Knopfstand.Ruhe
             gemeldet = r
-            if (r.ok || r.ohneAntwort) nachladen()?.join()
+            // Nur dann: Ohne Netz scheiterte auch das Laden, und statt des Grunds stuende eine leere Seite da. Noch
+            // einmal umzuschalten schadet nie.
+            if (r.ok) nachladen()?.join()
             if (!r.ok) return@senden Knopfstand.Gescheitert(Knopffehler(r.meldung, feld = m.code, ohneAntwort = r.ohneAntwort))
             // Erst jetzt steht der neue Wert da. Andere Entwuerfe und was seither getippt wurde, bleiben (TCM-172).
             if (texte[m.code] == entwurf) texte = texte - m.code

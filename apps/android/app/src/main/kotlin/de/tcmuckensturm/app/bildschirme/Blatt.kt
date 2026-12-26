@@ -75,6 +75,7 @@ class Blatt internal constructor(val vorgang: Knopfvorgang = Knopfvorgang()) {
 
     private val gemerkt = mutableMapOf<String, MutableState<*>>()
     private var festgehalten: Any? = null
+    private var geladener: Any? = null
 
     /** Solange gesendet wird, bleibt das Blatt: Die Antwort gehoert zu ihm. */
     val laeuft: Boolean get() = vorgang.laeuft
@@ -114,6 +115,13 @@ class Blatt internal constructor(val vorgang: Knopfvorgang = Knopfvorgang()) {
     fun <T> fest(wert: T): T {
         if (!vorgang.haelt) festgehalten = wert
         return festgehalten as T
+    }
+
+    /** Der letzte Stand, der sich laden liess: Scheitert das Nachladen, bleibt das Formular mit seinem Grund stehen. */
+    @Suppress("UNCHECKED_CAST")
+    fun <T> geladen(wert: T, gescheitert: (T) -> Boolean): T {
+        if (!gescheitert(wert) || geladener == null || gescheitert(geladener as T)) geladener = wert
+        return geladener as T
     }
 }
 
@@ -237,19 +245,19 @@ fun BlattFenster(
         shape = RoundedCornerShape(topStart = Radius.blatt, topEnd = Radius.blatt),
         dragHandle = { BottomSheetDefaults.DragHandle(color = griff) },
     ) {
-        BackHandler(enabled = blatt.vorgang.bestaetigt, onBack = blatt::schliessen)
         inhalt(blatt)
     }
 }
 
 /**
- * Gehoert in jedes Formular: Solange gesendet wird, tut Zurueck nichts; mit Eingaben fragt es wie ✕ erst nach. Die
- * Zurueck-Taste prueft Material bei `confirmValueChange` nicht (1.4), deshalb faengt sie der BackHandler ab.
+ * Gehoert in jedes Formular: Solange gesendet wird, tut Zurueck nichts; mit Eingaben fragt es wie ✕ erst nach, und
+ * steht der Haken, geht es sofort. Die Zurueck-Taste prueft Material bei `confirmValueChange` nicht (1.4), deshalb
+ * faengt sie der BackHandler ab.
  */
 @Composable
 fun BlattSchutz(blatt: Blatt, ungesichert: Boolean, titel: String = "Änderungen verwerfen?", auchTaste: Boolean = true) {
     SideEffect { blatt.ungesichert = ungesichert }
-    BackHandler(enabled = blatt.laeuft || (auchTaste && ungesichert && !blatt.vorgang.bestaetigt), onBack = blatt::zurueck)
+    BackHandler(enabled = blatt.vorgang.gesperrt || (auchTaste && ungesichert), onBack = blatt::zurueck)
     if (blatt.fragt) {
         Rueckfrage(
             titel = titel,
@@ -308,7 +316,8 @@ fun Ansage(text: String?, warten: Long = 0, gesagt: () -> Unit) {
             delay(warten)
             jetzt = text
             fertig()
-        } else if (jetzt.isNotEmpty()) {
+        }
+        if (jetzt.isNotEmpty()) {
             delay(ANSAGE_STEHT)
             jetzt = ""
         }

@@ -186,7 +186,7 @@ class OnboardingdatenServerTest : ServerTest() {
             daten.erteileMandat("DE89370400440532013000", "", bestaetigt = false),
         )
         assertEquals(
-            Ergebnis.fehler("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen."),
+            Ergebnis.fehler("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.", "iban"),
             daten.erteileMandat("DE89370400440532013001", "", bestaetigt = true),
         )
         assertEquals(1, server.anfragen.size)
@@ -207,7 +207,7 @@ class OnboardingdatenServerTest : ServerTest() {
         server.ohneNetz = true
         assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.speichereStammdaten(stammdaten))
         assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.akzeptiereDokumente(listOf(Zustimmung("satzung", "Satzung", 1))))
-        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.erteileMandat("DE89370400440532013000", "", true))
-        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.speichereTennis("", ""))
+        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG, ohneAntwort = true), daten.erteileMandat("DE89370400440532013000", "", true))
+        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG, ohneAntwort = true), daten.speichereTennis("", ""))
     }
 }

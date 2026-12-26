@@ -110,7 +110,7 @@ class KontodatenServerTest : ServerTest() {
         server.rpc("person_aendern", Antwort.SITZUNG_ABGELAUFEN)
         assertEquals(Ergebnis.fehler(ALLGEMEIN), daten.speichereProfil(neu, alt))
         server.ohneNetz = true
-        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.speichereProfil(neu, alt))
+        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG, ohneAntwort = true), daten.speichereProfil(neu, alt))
     }
 
     /** LK und nuLiga-ID gehen immer beide mit; leer wird null. */

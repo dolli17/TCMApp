@@ -267,6 +267,19 @@ class MitgliederModellTest {
         assertEquals(3, q.ladeZaehler)
     }
 
+    /** Nach einer Rueckfrage steht der Grund auf der Seite, und die ist dann schon neu geladen. */
+    @Test
+    fun ohneAntwortSagtDieSeiteWasZuPruefenIst() = runTest {
+        val q = MitgliederAttrappe(schreibfehler = "Keine Verbindung.").also { it.ohneAntwort = true }
+        val m = MitgliederStartModell(q, backgroundScope)
+        m.erscheinen()
+        runCurrent()
+        m.abhaken(m.stand!!.first())
+        runCurrent()
+        assertEquals("Keine Antwort erhalten. Sieh hier nach, ob es trotzdem geklappt hat.", m.meldung?.text)
+        assertEquals(2, q.ladeZaehler)
+    }
+
     /** Fehlt die Antwort, waere ein zweiter Versuch vielleicht doppelt: Der Knopf laedt nicht dazu ein, sondern sagt, was zu pruefen ist. */
     @Test
     fun ohneAntwortSagtDerKnopfWasZuPruefenIst() = runTest {

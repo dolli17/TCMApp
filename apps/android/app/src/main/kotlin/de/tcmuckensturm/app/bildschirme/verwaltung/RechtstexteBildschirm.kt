@@ -222,15 +222,20 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, bla
     var text by rememberSaveable(g.code, art) { mutableStateOf(anfang.second) }
     var kreis by rememberSaveable(g.code, art) { mutableStateOf(anfang.third) }
     var frage by blatt.merken("frage") { false }
-    // Auf ein Veroeffentlichen fehlt die Antwort. Eine zweite Fassung entstuende sonst mit demselben Text, deshalb
-    // sieht jeder weitere Versuch aus diesem Blatt zuerst nach.
-    var offen by blatt.merken("offen") { false }
+    // Ob ein Veroeffentlichen angekommen ist, steht nicht fest. Eine zweite Fassung entstuende sonst mit demselben
+    // Text, deshalb sieht jeder weitere Versuch zuerst nach. Gespeichert schon beim Absenden: Android kann die App
+    // beenden, waehrend die Antwort noch aussteht, und die Eingaben kommen danach wieder.
+    var offen by rememberSaveable(g.code, art) { mutableStateOf(false) }
     val neu = art == FassungArt.NEU
     val geaendert = Triple(titel, text, kreis) != anfang
     val entwurf = Fassungsentwurf(g.code, fassungBeimOeffnen, idBeimOeffnen.takeIf { !neu }, titel, text, kreis)
 
-    fun absenden() = v.senden {
-        m.speichern(entwurf).also { if (neu && it is Knopfstand.Gescheitert && it.fehler.ohneAntwort) offen = true }
+    fun absenden() {
+        val schonOffen = offen
+        offen = neu
+        v.senden {
+            m.speichern(entwurf).also { if (it is Knopfstand.Gescheitert && !it.fehler.ohneAntwort) offen = schonOffen }
+        }
     }
 
     fun nachsehen() = v.senden {

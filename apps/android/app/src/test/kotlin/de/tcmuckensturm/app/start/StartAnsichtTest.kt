@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.daten.Antwort
 import de.tcmuckensturm.app.theme.TcmTheme
@@ -304,6 +306,37 @@ class StartAnsichtTest {
         assertTrue(test.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=abc123&type=recovery"))
         compose.bis("Passwort setzen") { felderDa() }
         compose.onNodeWithContentDescription("Passwort wiederholen").assertIsDisplayed()
+    }
+
+    /** Wer beim Speichern zum Passwortmanager wechselt, sieht den Haken nicht. Dann sagt es die Seite, auf der es weitergeht. */
+    @Test
+    fun imHintergrundGespeichertesPasswort() {
+        val tor = CountDownLatch(1)
+        test.anmeldungGelingt()
+        test.server.auth("verify") { Antwort.sitzung("at-link", "erika@tcm.local") }
+        test.server.auth("user") {
+            if (it.methode == "PUT") tor.await()
+            Antwort(200, Antwort.nutzer("erika@tcm.local"))
+        }
+        zeige()
+        compose.bisText("Willkommen zurück auf dem Platz.")
+        test.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=abc123&type=recovery")
+        compose.bis("Felder") { felderDa() }
+        compose.onNodeWithContentDescription("Neues Passwort").performTextInput("neues-passwort")
+        compose.onNodeWithContentDescription("Passwort wiederholen").performTextInput("neues-passwort")
+        compose.onNode(hasText("Passwort festlegen") and hasClickAction()).performClick()
+        compose.bis("Speichern unterwegs") { test.server.auths("user").any { it.methode == "PUT" } }
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        assertTrue("Zurück wartet auf die Antwort", felderDa())
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        tor.countDown()
+        compose.bis("gespeichert") { test.sitzung.meldung.value != null }
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.bisText(PasswortTexte.GESPEICHERT)
+        compose.bis("Tabs") { tabDa("Start") }
+        compose.bis("die Meldung geht wieder") { !compose.zeigt(PasswortTexte.GESPEICHERT) }
     }
 
     /** Ein neuer Link raeumt auf: weder die Seite "Passwort vergessen" noch die Eingaben des alten bleiben stehen. */

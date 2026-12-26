@@ -44,6 +44,9 @@ object MitgliederLogik {
     /** Ein zweiter Versuch koennte doppelt wirken: erst nachsehen. */
     fun ohneAntwort(vielleicht: String) = "Keine Antwort erhalten. $vielleicht Schließe das Blatt, lade neu und sieh zuerst nach."
 
+    /** Nach einer Rueckfrage auf der Seite selbst: Sie ist dann schon frisch geladen. */
+    const val SEITE_OFFEN = "Keine Antwort erhalten. Sieh hier nach, ob es trotzdem geklappt hat."
+
     const val AUSGEBEN_OFFEN = "Der Schlüssel ist vielleicht schon ausgegeben."
     const val BILDEN_OFFEN = "Die Beitragsgemeinschaft besteht vielleicht schon."
     const val STAFFEL_OFFEN = "Der Anteil ist vielleicht schon gespeichert."
@@ -287,7 +290,6 @@ object MitgliederLogik {
     const val FASSUNG_SATZ = "Der neue Text gilt sofort. Zustimmen muss ihm, wer das Onboarding noch vor sich hat. " +
         "Wer es abgeschlossen hat, wird nicht neu gefragt."
 
-    /** Unter dem Formular "Text bearbeiten": rechtstext_aendern vergibt die naechste Nummer, die id bleibt. */
     /**
      * Ob jetzt genau dieser Entwurf gilt, obwohl die Antwort auf das Speichern verloren ging: die geltende Fassung
      * nach `vorher` mit demselben Titel (den trimmt die Datenbank) und Text. "Text bearbeiten" behaelt die Zeile
@@ -299,6 +301,7 @@ object MitgliederLogik {
         else -> if (id != null) aktiv.id == id else aktiv.giltFuer == giltFuer
     }
 
+    /** Unter dem Formular "Text bearbeiten": rechtstext_aendern vergibt die naechste Nummer, die id bleibt. */
     const val BEARBEITEN_SATZ = "Der geänderte Text bekommt die nächste Fassungsnummer und gilt ab heute."
 
     const val MD_HILFE = "Überschriften mit ##, Aufzählungen mit -, fett mit **Sternchen**."
