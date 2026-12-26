@@ -11,11 +11,11 @@ import SwiftUI
 /// Was gerade zu sehen ist. Ohne Beobachtung: Das Scrollen soll nichts neu zeichnen.
 @MainActor
 private final class Sicht {
-    var ende = true, knopf = true
+    var knopf = true
+    /// Bis ans Ende gescrollt. Passt alles auf den Bildschirm, zaehlt das nicht.
+    var amEnde = false
     /// Hoehe von Knopf und Grund zusammen.
     var gruppe: CGFloat = 0
-    /// Stand, als der Fehler kam.
-    var beimFehler: (ende: Bool, knopf: Bool) = (true, true)
 }
 
 /// Wo der Knopf steht. Gesetzt von `VorgangSeite`.
@@ -59,7 +59,8 @@ struct MitGrund<Knoepfe: View>: View {
         // Beim Aufklappen steht der Text schon ganz da. Sichtbar wird er nur, soweit die Karte reicht.
         .clipShape(karte)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { platz.sicht?.gruppe = $0 }
-        .padding(.top, platz.fest && grund != nil ? 6 : 0)
+        // Fuer die Karte. Fest und mitrollend gleich viel, sonst waere die Leiste je nach Lage anders hoch (`rolltMit`).
+        .padding(platz.fest ? .top : .bottom, grund == nil ? 0 : 6)
         .id(VorgangOrt.knopf)
     }
 
@@ -120,27 +121,35 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
                     inhalt
                     if let fuss, rolltMit { gemessen(fuss) }
                     Color.clear.frame(height: 0).id(VorgangOrt.ende)
-                        .modifier(ImBild { sicht.ende = $0 })
                 }
+                .onGeometryChange(for: Bool.self) { lage in
+                    guard let sicht = lage.bounds(of: .scrollView) else { return false }
+                    return sicht.minY > 1 && sicht.maxY > lage.size.height - 1
+                } action: { sicht.amEnde = $0 }
+                // Grund, Karte, folgender Inhalt und Leiste gleiten im selben Takt. Nur die Scrollflaeche selbst waechst
+                // sofort: Sonst waere man fuer `nachfuehren` am Ende schon da und es bliebe stehen.
+                .animation(takt, value: vorgang.fehler)
             }
             .environment(\.knopfplatz, Knopfplatz(sicht: sicht))
             .platzUnterFeld()
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if let fuss, !rolltMit { gemessen(fuss).environment(\.knopfplatz, Knopfplatz(fest: true)) }
+                if let fuss, !rolltMit {
+                    gemessen(fuss)
+                        .environment(\.knopfplatz, Knopfplatz(fest: true, sicht: sicht))
+                        .animation(takt, value: vorgang.fehler)
+                }
             }
             .background { Color.clear.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { hoehe = $0 } }
-            // Hier und nicht am Knopf: Grund, Karte, Leiste und folgender Inhalt gleiten im selben Takt.
-            .animation(takt, value: vorgang.fehler)
             // Mit der Tastatur abgeschickt, und der Knopf steht ausserhalb. Ein Finger kann dann nicht auf ihm liegen.
             .onChange(of: vorgang.lauf) {
                 if vorgang.laeuft, !sicht.knopf { withAnimation(takt) { leser.scrollTo(VorgangOrt.knopf) } }
             }
-            .onChange(of: vorgang.phase) { _, neu in
-                if neu == .gescheitert { sicht.beimFehler = (sicht.ende, sicht.knopf) }
-            }
-            .onChange(of: vorgang.fehler) { _, neu in
-                // Erst nach dem Layout ist bekannt, wie hoch der Grund ist.
-                Task { if let neu, neu == vorgang.fehler { nachfuehren(leser, neu) } }
+            // Am Ende des roten Kreises, auch wenn derselbe Grund schon dasteht.
+            .onChange(of: vorgang.phase) { alt, neu in
+                guard alt == .gescheitert, neu == .ruhe, let fehler = vorgang.fehler else { return }
+                // Was bis eben zu sehen war. Erst nach dem Layout ist bekannt, wie hoch der Grund ist.
+                let (amEnde, knopf) = (sicht.amEnde, sicht.knopf)
+                Task { if fehler == vorgang.fehler { nachfuehren(leser, fehler, amEnde: amEnde, knopf: knopf) } }
             }
         }
         .onDisappear { vorgang.vergiss() }
@@ -156,16 +165,16 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
     }
 
     /// Einmal und so wenig wie noetig. Wer weitergescrollt hat, wird nicht zurueckgeholt.
-    private func nachfuehren(_ leser: ScrollViewProxy, _ fehler: Fehlschlag) {
+    private func nachfuehren(_ leser: ScrollViewProxy, _ fehler: Fehlschlag, amEnde: Bool, knopf: Bool) {
         withAnimation(takt) {
             if let feld = fehler.feld {
                 leser.scrollTo(feld)
-            } else if sicht.gruppe > hoehe, sicht.beimFehler.ende || sicht.beimFehler.knopf {
+            } else if sicht.gruppe > hoehe, amEnde || knopf {
                 // Zu gross fuer den Bildschirm: oben anfangen zu lesen, nicht am Ende.
                 leser.scrollTo(VorgangOrt.knopf, anchor: .top)
-            } else if sicht.beimFehler.ende {
+            } else if amEnde {
                 leser.scrollTo(VorgangOrt.ende, anchor: .bottom)
-            } else if sicht.beimFehler.knopf {
+            } else if knopf {
                 leser.scrollTo(VorgangOrt.knopf)
             }
         }
@@ -179,8 +188,7 @@ private struct ImBild: ViewModifier {
     func body(content: Content) -> some View {
         content.onGeometryChange(for: Bool.self) { lage in
             guard let sicht = lage.bounds(of: .scrollView) else { return true }
-            // Ein Punkt Spiel: Das Ende selbst hat keine Hoehe.
-            return sicht.maxY > -1 && sicht.minY < lage.size.height + 1
+            return sicht.maxY > 0 && sicht.minY < lage.size.height
         } action: { melde($0) }
     }
 }

@@ -108,6 +108,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
         lauf = try starte()
         await uhr.vor(200)
         XCTAssertEqual(vorgang.phase, .gestartet, "Der rote Kreis ist mit dem neuen Versuch zu Ende.")
+        XCTAssertEqual(vorgang.bild, 1, "Auch seine Bewegung.")
         XCTAssertNil(vorgang.fehler, "Und sein Grund kommt nicht nach.")
 
         await uhr.vor(100)
@@ -118,6 +119,17 @@ final class KnopfVorgangTests: BildschirmTestfall {
         await uhr.vor(100)
         XCTAssertEqual(vorgang.phase, .gestartet)
         XCTAssertFalse(vorgang.zeigtBalken)
+    }
+
+    /// Ein frisches Bild zeigte bei einem Feldfehler sofort den Kreis. Es braucht nur, wer in die Bewegung tippt.
+    func testAusDerRuheDasselbeBild() async throws {
+        vorgang.gescheitert(try starte(), nein)
+        await uhr.vor(539)
+        vorgang.gescheitert(try starte(), nein)
+        XCTAssertEqual(vorgang.bild, 1, "Noch auf dem Weg zurueck.")
+        await uhr.vor(540)
+        vorgang.gescheitert(try starte(), nein)
+        XCTAssertEqual(vorgang.bild, 1)
     }
 
     func testAlteAntwortZaehltNicht() async throws {
@@ -279,9 +291,97 @@ final class KnopfVorgangTests: BildschirmTestfall {
         haengeAn(buehne.bild(), name: "vorgang-groesste-schrift")
     }
 
+    /// Passt neben Leiste und Grund kein Feld mehr, rollt sie mit. Fest und mitrollend ist sie gleich hoch, sonst widerspraeche sich das.
+    func testLeisteRolltMitWennKeinFeldMehrPasst() async throws {
+        func zeige(_ hoehe: CGFloat) async throws {
+            vorgang = Vorgang(uhr: uhr.uhr)
+            buehne.zeige(
+                VorgangSeite(vorgang: vorgang, fuss: GrossKnopf(titel: "Speichern", vorgang: vorgang) {}) { Color.clear.frame(height: 300) }
+                    .frame(height: hoehe)
+            )
+            await buehne.atme()
+            vorgang.gescheitert(try starte(), nein)
+            await uhr.vor(220)
+            await buehne.atme(0.5)
+        }
+        try await zeige(600)
+        // Leiste (54 + 20), Grund mit Abstand (14 + 6) und ein Feld (72).
+        let grenze = try lage(nein.text).height + 54 + 20 + 14 + 6 + 72
+        for abstand in [-6, -4, -2, 1, 3] as [CGFloat] {
+            try await zeige(grenze + abstand)
+            let (knopf, grund) = (try lage("Speichern"), try lage(nein.text))
+            XCTAssertEqual(grund.minY > knopf.minY, abstand < 0, "Der Grund steht unter dem Knopf, wenn sie mitrollt (\(abstand)).")
+        }
+    }
+
+    /// War das Ende zu sehen, bleibt es zu sehen. Wer waehrend des roten Kreises wegrollt, wird nicht zurueckgeholt.
+    func testNachfuehrenNurOhneEigenesRollen() async throws {
+        for gerollt in [false, true] {
+            vorgang = Vorgang(uhr: uhr.uhr)
+            let rollen = try await zeigeLangeSeite()
+            vorgang.gescheitert(try starte(), nein)
+            await buehne.atme()
+            if gerollt {
+                rollen.contentOffset.y -= 300
+                await buehne.atme()
+            }
+            let vorher = rollen.contentOffset.y, ende = rollen.contentSize.height
+            await uhr.vor(220)
+            await buehne.atme(0.6)
+            let mehr = rollen.contentSize.height - ende
+            XCTAssertGreaterThan(mehr, 20, "Der Grund ist aufgeklappt.")
+            XCTAssertEqual(rollen.contentOffset.y, gerollt ? vorher : vorher + mehr, accuracy: 1, "Selbst gerollt: \(gerollt)")
+        }
+    }
+
+    /// Auch derselbe Feldfehler kommt nach jedem Versuch wieder ins Bild.
+    func testFeldfehlerKommtJedesMalInsBild() async throws {
+        let rollen = try await zeigeLangeSeite()
+        for versuch in 1...2 {
+            await buehne.rolle()
+            XCTAssertGreaterThan(rollen.contentOffset.y, 300)
+            vorgang.gescheitert(try starte(), Fehlschlag(text: "Zu kurz.", feld: "feld"))
+            await uhr.vor(220)
+            await buehne.atme(0.6)
+            XCTAssertLessThan(rollen.contentOffset.y, 100, "Versuch \(versuch)")
+        }
+    }
+
+    /// Wird es schmal, entfaellt erst das Symbol, dann der lange Name. Hoeher wird der Knopf dadurch nie.
+    func testNameZumWiederholenPasstInDenKnopf() async throws {
+        vorgang.gescheitert(try starte(), stille)
+        await uhr.vor(220)
+        for (breite, schrift, name) in [
+            (240, .large, "Erneut versuchen"), (150, .large, "Noch einmal"), (110, .large, "Sichern"),
+            (350, .accessibility5, "Noch einmal"), (250, .accessibility5, "Sichern"),
+        ] as [(CGFloat, DynamicTypeSize, String)] {
+            buehne.zeige(GrossKnopf(titel: "Sichern", vorgang: vorgang) {}.frame(width: breite), schrift: schrift)
+            await buehne.atme(0.3)
+            XCTAssertEqual(buehne.texte(), [name], "\(breite) breit, \(schrift)")
+            let hoehe = try lage(name).height
+            buehne.zeige(GrossKnopf(titel: "Sichern", vorgang: Vorgang()) {}.frame(width: breite), schrift: schrift)
+            await buehne.atme(0.3)
+            XCTAssertEqual(try lage("Sichern").height, hoehe, "\(breite) breit, \(schrift)")
+        }
+    }
+
     // MARK: Aktion
 
-    /// Doppeltipp, Nachtippen und die Taste der Tastatur loesen zusammen eine Anfrage aus.
+    /// Die Bestaetigung nennt die Adresse, an die der Link ging, auch wenn im Feld inzwischen eine andere steht.
+    func testBestaetigungNenntDieAbgeschickteAdresse() async throws {
+        let a = Attrappe()
+        a.setze("/auth/v1/recover", .spaeter("{}", nach: 0.5))
+        buehne.zeige(PasswortVergessenBildschirm(email: "mitglied@tcm.local") {}.environment(a.sitzung(.keine)))
+        await buehne.warteAuf(["Link anfordern"])
+        XCTAssertTrue(buehne.tippe("Link anfordern"))
+        buehne.tippeText("x")
+        let fehlt = await buehne.warteAuf([PasswortTexte.postfachTitel])
+        XCTAssertEqual(fehlt, [])
+        XCTAssertEqual(a.anfragen.last?.text("email"), "mitglied@tcm.local")
+        XCTAssertTrue(buehne.enthaelt("Wenn es zu mitglied@tcm.local ein Konto gibt"), "\(buehne.texte())")
+    }
+
+    /// Doppeltipp, Nachtippen und Ausloesen mit VoiceOver ergeben zusammen eine Anfrage.
     func testEineAnfrageJeVersuch() async throws {
         let a = Attrappe()
         a.setze("/auth/v1/token", .spaeter(#"{"code":"invalid_credentials","message":"Invalid login credentials"}"#, status: 400, nach: 0.6))
@@ -337,6 +437,19 @@ final class KnopfVorgangTests: BildschirmTestfall {
                 .environment(\._accessibilityReduceMotion, ruhig)
         )
         await buehne.atme(0.2)
+    }
+
+    /// Feld ganz oben, Knopf ganz unten, dazwischen mehr als ein Bildschirm. Steht am Ende.
+    private func zeigeLangeSeite() async throws -> UIScrollView {
+        buehne.zeige(VorgangSeite(vorgang: vorgang, fuss: EmptyView?.none) {
+            Text("Feld").id("feld")
+            Color.clear.frame(height: 1200)
+            MitGrund(vorgang: vorgang) { GrossKnopf(titel: "Speichern", vorgang: vorgang) {} }
+        })
+        await buehne.atme(0.3)
+        await buehne.rolle()
+        func suche(_ v: UIView) -> UIScrollView? { v as? UIScrollView ?? v.subviews.lazy.compactMap(suche).first }
+        return try XCTUnwrap(suche(buehne.fenster))
     }
 
     /// Rotanteil links und rechts im Knopf und ueber dem Text in der Mitte.

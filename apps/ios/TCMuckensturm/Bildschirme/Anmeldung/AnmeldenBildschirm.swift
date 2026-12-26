@@ -85,7 +85,7 @@ struct AnmeldenBildschirm: View {
 
     private func absenden() {
         guard !sitzung.anmeldungLaeuft, let lauf = vorgang.starte() else { return }
-        Task {
+        Task { [email, passwort] in
             if let absage = await sitzung.anmelden(email: email, passwort: passwort) {
                 // Der Text verraet bewusst nicht, ob die Adresse existiert.
                 vorgang.gescheitert(lauf, Fehlschlag(

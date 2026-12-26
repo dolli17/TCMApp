@@ -58,7 +58,9 @@ struct PasswortSetzenBildschirm: View {
             wiederholung = ""
             vorgang.vergiss()
         }
-        .onChange(of: [passwort, wiederholung]) { vorgang.eingabeGeaendert() }
+        .onChange(of: passwort) { vorgang.eingabeGeaendert() }
+        // "Zu kurz" haengt nicht an der Wiederholung.
+        .onChange(of: wiederholung) { if vorgang.feldfehler("passwort") == nil { vorgang.eingabeGeaendert() } }
         .alert(PasswortTexte.rueckfrageTitel, isPresented: rueckfrageOffen) {
             Button("Abbrechen", role: .cancel) { sitzung.passwortSchliessen() }
             Button("Fortfahren", role: .destructive) { sitzung.linkBestaetigen() }
@@ -136,9 +138,9 @@ struct PasswortSetzenBildschirm: View {
             let feld = fehler == PasswortTexte.zuKurz ? "passwort" : "wiederholung"
             return vorgang.gescheitert(lauf, Fehlschlag(text: fehler, feld: feld))
         }
-        let runde = sitzung.linkRunde
+        let (neu, runde) = (passwort, sitzung.linkRunde)
         Task {
-            let absage = await sitzung.passwortSpeichern(passwort)
+            let absage = await sitzung.passwortSpeichern(neu)
             // Inzwischen kam ein neuer Link: seine Rueckfrage bleibt stehen, dieses Ergebnis zaehlt nicht mehr.
             guard runde == sitzung.linkRunde else { return }
             if let absage {

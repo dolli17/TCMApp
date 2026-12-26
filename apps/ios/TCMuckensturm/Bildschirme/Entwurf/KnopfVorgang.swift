@@ -63,6 +63,8 @@ final class Vorgang {
 
     nonisolated static let balkenAb = Duration.milliseconds(300)
     nonisolated static let kreis = Duration.milliseconds(220)
+    /// Vom roten Kreis zurueck zum Knopf.
+    nonisolated static let zurueck = Duration.milliseconds(320)
     nonisolated static let voll = Duration.milliseconds(180)
 
     private(set) var phase = Phase.ruhe
@@ -71,6 +73,10 @@ final class Vorgang {
     /// Zaehlt die Versuche. Eine Antwort gehoert zu genau einem.
     private(set) var lauf = 0
 
+    /// Das Bild des Knopfs. Beginnt ein Versuch, waehrend es sich noch bewegt, ist es ein neues: So endet die Bewegung sofort.
+    private(set) var bild = 0
+
+    @ObservationIgnored private var bewegtBis: ContinuousClock.Instant?
     @ObservationIgnored private var balkenSeit: ContinuousClock.Instant?
     /// Seit wann der Balken steht oder voll laeuft.
     @ObservationIgnored private var balkenBis: ContinuousClock.Instant?
@@ -88,6 +94,7 @@ final class Vorgang {
     func starte() -> Int? {
         guard !laeuft else { return nil }
         lauf += 1
+        if let bewegtBis, uhr.jetzt() < bewegtBis { bild += 1 }
         ueberholt = false
         (balkenSeit, balkenBis) = (nil, nil)
         phase = .gestartet
@@ -126,6 +133,7 @@ final class Vorgang {
             return ruhe()
         }
         balkenBis = uhr.jetzt()
+        bewegtBis = uhr.jetzt() + Self.kreis + Self.zurueck
         phase = .gescheitert
         nach(Self.kreis) {
             $0.phase = .ruhe
@@ -197,28 +205,23 @@ struct VorgangKnopf: View {
     let aktion: () -> Void
 
     var body: some View {
-        let wiederholen = vorgang.fehler?.wiederholbar == true
-        let name = wiederholen ? "Erneut versuchen" : titel
         Button(action: aktion) {
             VorgangBild(
-                name: name, wiederholen: wiederholen,
+                titel: titel, wiederholen: vorgang.fehler?.wiederholbar == true,
                 vorne: gesperrt ? Farbe.muted : vorne, hinten: gesperrt ? Farbe.chip : hinten,
                 getoent: getoent, vorgang: vorgang
             )
-            // Jeder Versuch beginnt mit einem frischen Bild. So endet eine Bewegung sofort, wenn man wieder tippt.
-            .id(vorgang.lauf)
+            .id(vorgang.bild)
             .transition(.identity)
         }
         // Der Schatten hat die Form der ganzen Kapsel und gehoert deshalb nicht um den Kreis.
         .buttonStyle(.eintauchend(auf: vorgang.phase == .gescheitert ? nil : hinten, gesperrtBlass: false, gehalten: vorgang.laeuft))
         .disabled(gesperrt || vorgang.laeuft)
-        // Im roten Kreis steht kein Text, der Knopf behaelt trotzdem seinen Namen.
-        .accessibilityLabel(name)
     }
 }
 
 private struct VorgangBild: View {
-    let name: String
+    let titel: String
     let wiederholen: Bool
     let vorne: Color
     let hinten: Color
@@ -230,23 +233,28 @@ private struct VorgangBild: View {
 
     var body: some View {
         ZStack {
-            // Reicht die Breite nicht, entfaellt das Symbol, bevor der Text umbricht.
+            // Nur die Einladung zum Wiederholen richtet sich nach der Breite. Umbrechen darf allein der eigene Name.
             ViewThatFits(in: .horizontal) {
-                if wiederholen { HStack(spacing: 8) { Image(systemName: "arrow.clockwise"); Text(name) } }
-                Text(name).multilineTextAlignment(.center)
+                if wiederholen {
+                    HStack(spacing: 8) { Image(systemName: "arrow.clockwise").accessibilityHidden(true); Text("Erneut versuchen") }
+                    Text("Erneut versuchen")
+                    Text("Noch einmal")
+                }
+                Text(titel).multilineTextAlignment(.center)
             }
-            .id(name)
+            .id(wiederholen ? nil : titel)
             .transition(.asymmetric(
                 insertion: .opacity.animation(.easeOut(duration: 0.12).delay(0.08)),
                 removal: .opacity.animation(.easeOut(duration: 0.08))
             ))
-            .foregroundStyle(vorne)
-            .opacity(rot ? 0 : 1)
+            // Durchsichtig statt ausgeblendet: So behaelt der Knopf auch im roten Kreis seinen Namen.
+            .foregroundStyle(rot ? .clear : vorne)
             // Zurueck erst, wenn die Form breit genug und wieder blau ist: nie Wortteile, nie Schrift auf Rot.
             .animation(rot ? .easeOut(duration: 0.08) : .easeOut(duration: 0.12).delay(ruhig ? 0 : 0.16), value: rot)
             Image(systemName: "exclamationmark")
                 .font(.title2.weight(.bold))
                 .foregroundStyle(Farbe.onBrand)
+                .accessibilityHidden(true)
                 .opacity(rot ? 1 : 0)
                 .animation(.easeOut(duration: 0.06).delay(rot ? 0.08 : 0), value: rot)
         }

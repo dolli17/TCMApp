@@ -16,7 +16,8 @@ struct PasswortVergessenBildschirm: View {
     let zurueck: () -> Void
 
     @State private var eingabe: String?
-    @State private var unterwegs = false
+    /// Adresse, an die der Link ging. Im Feld kann inzwischen eine andere stehen.
+    @State private var gesendetAn: String?
     @State private var vorgang = Vorgang()
 
     private var adresse: Binding<String> {
@@ -24,13 +25,13 @@ struct PasswortVergessenBildschirm: View {
     }
 
     var body: some View {
-        if unterwegs {
+        if let gesendetAn {
             // Wie im Entwurf eine eigene Seite: der Link ist unterwegs.
-            MittelSeite(titel: PasswortTexte.postfachTitel, text: PasswortTexte.postfachText(adresse.wrappedValue), zurueck: zurueck) {
+            MittelSeite(titel: PasswortTexte.postfachTitel, text: PasswortTexte.postfachText(gesendetAn), zurueck: zurueck) {
                 MittelBild.postfach
             } unten: {
                 BreiterKnopf(text: "Zurück zur Anmeldung", aktion: zurueck)
-                LeiserVerweis(text: "Noch einmal") { unterwegs = false }
+                LeiserVerweis(text: "Noch einmal") { self.gesendetAn = nil }
             }
             .toolbar(.hidden, for: .navigationBar)
         } else {
@@ -63,17 +64,18 @@ struct PasswortVergessenBildschirm: View {
 
     private func absenden() {
         guard let lauf = vorgang.starte() else { return }
-        if let fehler = PasswortRegeln.adressePruefen(adresse.wrappedValue) {
+        let ziel = adresse.wrappedValue
+        if let fehler = PasswortRegeln.adressePruefen(ziel) {
             return vorgang.gescheitert(lauf, Fehlschlag(text: fehler, feld: "email"))
         }
         Task {
-            if let absage = await sitzung.passwortLinkAnfordern(email: adresse.wrappedValue) {
+            if let absage = await sitzung.passwortLinkAnfordern(email: ziel) {
                 // Die Mail kann trotzdem unterwegs sein, und ein neuer Link macht den alten ungueltig.
                 vorgang.gescheitert(lauf, Fehlschlag(
                     text: absage.ohneAntwort ? PasswortTexte.linkOhneAntwort : absage.text, ohneAntwort: absage.ohneAntwort
                 ))
             } else if vorgang.gelungen(lauf, meldung: PasswortTexte.unterwegs) {
-                unterwegs = true
+                gesendetAn = ziel
             }
         }
     }
