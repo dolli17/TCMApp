@@ -309,12 +309,16 @@ class AnmeldungTest {
             tor.await()
             Antwort(200, """{"zugang":true,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
         }
+        val laedt = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lädt")
         try {
+            compose.bis("Anmeldung steht") { t.sitzung.anmeldungBereit.value }
+            // Die Uhr steht: Fuer den Knopf ist die Anmeldung sofort durch, lange vor dem Balken.
+            compose.mainClock.autoAdvance = false
             anmelden("max@tcm.local", "geheim123")
-            compose.bis("Rechte angefragt") { t.server.rpcs("ich").isNotEmpty() }
-            val knopf = hasText("Anmelden") and SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lädt")
-            compose.bis("Knopf laedt") { compose.onAllNodes(knopf).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("Anmelden").assertIsNotEnabled()
+            compose.bis("angemeldet, Rechte angefragt") { !t.sitzung.anmeldungBereit.value && t.server.rpcs("ich").isNotEmpty() }
+            compose.onNodeWithText("Anmelden").assert(laedt.not())
+            compose.mainClock.advanceTimeBy(400)
+            compose.onNodeWithText("Anmelden").assert(laedt).assertIsNotEnabled()
         } finally {
             tor.countDown()
         }

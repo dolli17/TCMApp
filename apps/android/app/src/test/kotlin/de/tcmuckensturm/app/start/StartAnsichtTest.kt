@@ -159,6 +159,19 @@ class StartAnsichtTest {
         compose.mainClock.autoAdvance = true
         compose.bis("Anmelden ist frei") { anmeldenIstFrei() }
         assertTrue(!compose.zeigt("Zur Anmeldung"))
+
+        // Auf derselben Seite noch einmal: Der Balken kommt wieder.
+        val tor = CountDownLatch(1)
+        test.server.auth("token") {
+            tor.await()
+            Antwort.sitzung()
+        }
+        try {
+            compose.onNodeWithText("Anmelden").performClick()
+            compose.bis("Knopf laedt") { knopfLaedt() }
+        } finally {
+            tor.countDown()
+        }
     }
 
     /**
