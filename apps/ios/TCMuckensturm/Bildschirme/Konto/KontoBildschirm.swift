@@ -515,6 +515,7 @@ private struct OffenKarte: View {
     let summe: Int
     let anteile: [Abrechnung.Anteil]
     private var rot: Bool { ohneMandat != nil }
+    private var karte: Color { rot ? Farbe.red : Farbe.brand }
     let ohneMandat: MandatHinweis?
     let zuMandat: () -> Void
     /// nil auf der Abrechnung selbst.
@@ -556,7 +557,7 @@ private struct OffenKarte: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             let form = RoundedRectangle(cornerRadius: 24, style: .continuous)
-            form.fill(rot ? Farbe.red : Farbe.brand)
+            form.fill(karte)
         }
         .shadow(color: (rot ? Farbe.red : Farbe.blue).opacity(0.25), radius: 12, y: 10)
     }
@@ -571,9 +572,8 @@ private struct OffenKarte: View {
                 .frame(minHeight: 40)
                 .background { if voll { Capsule().fill(Farbe.onBrand) } }
                 .overlay { if !voll { Capsule().strokeBorder(Farbe.onBrand.opacity(0.85), lineWidth: 1.5) } }
-                .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.eintauchend(auf: voll ? Farbe.onBrand : karte, rand: voll ? 0 : 1.5, klein: true))
         .padding(.top, voll ? 12 : 10)
     }
 }

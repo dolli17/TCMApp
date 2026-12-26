@@ -247,9 +247,9 @@ struct GetraenkeAnsicht: View {
                 .font(.system(size: 15, weight: .bold))
                 .foregroundStyle(farbe)
                 .frame(width: 38, height: 40)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.borderless)
+        // Das Plus gibt schon selbst einen Impuls (getippt).
+        .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false, gesperrtBlass: false))
         .disabled(aus)
         .accessibilityLabel(label)
     }
@@ -480,15 +480,18 @@ private struct ZuletztSeite: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if stornierbar {
-                Button("Zurücknehmen") { zuruecknehmen(b.id) }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Farbe.blueInk)
-                    .padding(.horizontal, 12)
-                    .frame(minHeight: 32)
-                    .background(Farbe.blueSoft, in: Capsule())
-                    .disabled(laeuft)
-                    .accessibilityLabel("\(b.getraenkName ?? "") zurücknehmen")
+                Button { zuruecknehmen(b.id) } label: {
+                    Text("Zurücknehmen")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Farbe.blueInk)
+                        .opacity(laeuft ? 0.5 : 1)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: 32)
+                        .background(Farbe.blueSoft, in: Capsule())
+                }
+                .buttonStyle(.eintauchend(auf: Farbe.blueSoft, klein: true, gesperrtBlass: false))
+                .disabled(laeuft)
+                .accessibilityLabel("\(b.getraenkName ?? "") zurücknehmen")
             }
             Text(Geld.formatCents(b.summeCent ?? 0))
                 .font(.system(size: 18, weight: .bold))
@@ -539,9 +542,8 @@ private struct Korbleiste: View {
             .frame(minHeight: 60)
             .background(Farbe.blue, in: Capsule())
             .shadow(color: Farbe.blue.opacity(0.3), radius: 12, y: 6)
-            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.eintauchend(auf: Farbe.blue))
         .disabled(laeuft)
         .accessibilityLabel("\(VereinLogik.korbZeile(stueck: stueck, sorten: sorten, betrag: betrag)), noch nicht eingetragen. Eintragen")
         .transition(.move(edge: .bottom).combined(with: .opacity))

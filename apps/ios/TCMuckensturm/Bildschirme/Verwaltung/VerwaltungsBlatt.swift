@@ -150,7 +150,7 @@ struct KartenKnopf: View {
                 .frame(minHeight: 40)
                 .background(rot ? Farbe.red.opacity(0.1) : Farbe.blueSoft, in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.eintauchend(auf: rot ? Farbe.red.opacity(0.1) : Farbe.blueSoft, klein: true))
     }
 }
 

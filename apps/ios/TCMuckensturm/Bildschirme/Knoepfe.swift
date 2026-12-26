@@ -18,6 +18,16 @@ import SwiftUI
 
 enum KnopfStufe: Sendable {
     case haupt, zweit, leise, gefahr, gefahrLeise
+
+    var grund: Color {
+        switch self {
+        case .haupt: Farbe.blue
+        case .zweit: Farbe.blueSoft
+        case .leise: Farbe.surf
+        case .gefahr: Farbe.red
+        case .gefahrLeise: .clear
+        }
+    }
 }
 
 enum KnopfGroesse: Sendable {
@@ -35,44 +45,21 @@ enum KnopfGroesse: Sendable {
     var rand: CGFloat { self == .klein ? 14 : 20 }
 }
 
-/// Das Aussehen eines Knopfs; als ButtonStyle auch fuer Link und Menu-Label nutzbar.
-struct KnopfStil: ButtonStyle {
+/// Die Pille selbst - auch fuer Stellen, die kein Button sind (Link).
+struct KnopfFlaeche<Inhalt: View>: View {
+    @Environment(\.isEnabled) private var aktiv
     var stufe: KnopfStufe = .zweit
     var groesse: KnopfGroesse = .normal
     /// Volle Breite (im Fuss eines Blatts)
     var breit = false
     /// Schmalerer Innenrand, wenn zwei Knoepfe nebeneinander stehen
     var eng = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        KnopfFlaeche(stufe: stufe, groesse: groesse, breit: breit, eng: eng, gedrueckt: configuration.isPressed) {
-            configuration.label
-        }
-    }
-}
-
-extension ButtonStyle where Self == KnopfStil {
-    static func knopf(
-        _ stufe: KnopfStufe = .zweit, _ groesse: KnopfGroesse = .normal, breit: Bool = false, eng: Bool = false
-    ) -> KnopfStil {
-        KnopfStil(stufe: stufe, groesse: groesse, breit: breit, eng: eng)
-    }
-}
-
-/// Die Pille selbst - auch fuer Stellen, die kein Button sind (Link).
-struct KnopfFlaeche<Inhalt: View>: View {
-    @Environment(\.isEnabled) private var aktiv
-    var stufe: KnopfStufe = .zweit
-    var groesse: KnopfGroesse = .normal
-    var breit = false
-    var eng = false
-    var gedrueckt = false
     @ViewBuilder let inhalt: Inhalt
 
     var body: some View {
         // Gesperrt ist die Hauptaktion neutral statt blassblau (U26): der Grund steht daneben.
         let neutral = !aktiv && (stufe == .haupt || stufe == .gefahr)
-        let (grund, tinte, linie) = farben(neutral: neutral)
+        let (tinte, linie) = farben(neutral: neutral)
         HStack(spacing: eng ? 6 : 8) { inhalt }
             .font(Schrift.display(.halbfett, eng ? groesse.schrift - 1 : groesse.schrift))
             .foregroundStyle(tinte)
@@ -80,20 +67,18 @@ struct KnopfFlaeche<Inhalt: View>: View {
             .minimumScaleFactor(0.75)
             .padding(.horizontal, eng ? 10 : groesse.rand)
             .frame(maxWidth: breit ? .infinity : nil, minHeight: groesse.hoehe)
-            .background(grund, in: Capsule())
+            .background(neutral ? Farbe.surf3 : stufe.grund, in: Capsule())
             .overlay(Capsule().strokeBorder(linie, lineWidth: 1))
-            .contentShape(Capsule())
-            .opacity(gedrueckt ? 0.82 : (!aktiv && !neutral ? 0.5 : 1))
+            .opacity(!aktiv && !neutral ? 0.5 : 1)
     }
 
-    private func farben(neutral: Bool) -> (Color, Color, Color) {
-        if neutral { return (Farbe.surf3, Farbe.muted, .clear) }
+    private func farben(neutral: Bool) -> (Color, Color) {
+        if neutral { return (Farbe.muted, .clear) }
         switch stufe {
-        case .haupt: return (Farbe.blue, Farbe.onBrand, .clear)
-        case .zweit: return (Farbe.blueSoft, Farbe.blueInk, Farbe.blue.opacity(0.22))
-        case .leise: return (Farbe.surf, Farbe.ink, Farbe.line2)
-        case .gefahr: return (Farbe.red, Farbe.onBrand, .clear)
-        case .gefahrLeise: return (.clear, Farbe.redInk, Farbe.red.opacity(0.4))
+        case .haupt, .gefahr: return (Farbe.onBrand, .clear)
+        case .zweit: return (Farbe.blueInk, Farbe.blue.opacity(0.22))
+        case .leise: return (Farbe.ink, Farbe.line2)
+        case .gefahrLeise: return (Farbe.redInk, Farbe.red.opacity(0.4))
         }
     }
 }
@@ -125,12 +110,16 @@ struct Knopf: View {
 
     var body: some View {
         Button(action: aktion) {
-            if let symbol {
-                Image(systemName: symbol).font(.system(size: groesse.schrift + (eng ? 0 : 2), weight: .medium)).accessibilityHidden(true)
+            KnopfFlaeche(stufe: stufe, groesse: groesse, breit: breit, eng: eng) {
+                if let symbol {
+                    Image(systemName: symbol).font(.system(size: groesse.schrift + (eng ? 0 : 2), weight: .medium)).accessibilityHidden(true)
+                }
+                Text(text)
             }
-            Text(text)
         }
-        .buttonStyle(.knopf(stufe, groesse, breit: breit, eng: eng))
+        .buttonStyle(.eintauchend(
+            auf: stufe.grund, klein: groesse == .klein, haptik: stufe != .leise && stufe != .gefahrLeise, gesperrtBlass: false
+        ))
         .disabled(gesperrt)
     }
 }
@@ -195,7 +184,7 @@ struct SchliessenKnopf: View {
                 .frame(width: 44, height: 44)
                 .background(Farbe.chip, in: Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.eintauchend(auf: Farbe.chip, klein: true, haptik: false))
         .accessibilityLabel("Schließen")
     }
 }

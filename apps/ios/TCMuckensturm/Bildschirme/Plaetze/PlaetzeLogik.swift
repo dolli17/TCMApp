@@ -208,7 +208,7 @@ enum PlaetzeLogik {
     }
 
     /// Wer von Doppel auf Einzel wechselt, hat womoeglich zu viele eingetragen: die ueberzaehligen fallen hinten weg.
-    static func kuerze(mitglieder: [String], gaeste: [String], maxPlayers: Int) -> (mitglieder: [String], gaeste: [String]) {
+    static func kuerze<Gast>(mitglieder: [String], gaeste: [Gast], maxPlayers: Int) -> (mitglieder: [String], gaeste: [Gast]) {
         let max = Swift.max(maxPlayers - 1, 0)
         let m = Array(mitglieder.prefix(max))
         return (m, Array(gaeste.prefix(Swift.max(0, max - m.count))))

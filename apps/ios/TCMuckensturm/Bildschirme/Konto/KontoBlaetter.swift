@@ -815,8 +815,8 @@ private struct Einwilligungen: View {
                     hinweis: m.beschreibung.isEmpty ? nil : m.beschreibung
                 )
                 // Steht immer da, sonst rueckte beim ersten Buchstaben alles darunter weg.
-                Button("Sichern") { ausfuehren { await daten.setzeMerkmal(code: m.code, text: text) } }
-                    .buttonStyle(.borderless)
+                Button { ausfuehren { await daten.setzeMerkmal(code: m.code, text: text) } } label: { KnopfText("Sichern") }
+                    .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false, gesperrtBlass: false))
                     .font(.body.weight(.semibold))
                     .frame(minHeight: 44)
                     .disabled(laeuft || text == gespeichert)

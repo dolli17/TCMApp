@@ -36,6 +36,7 @@ struct KeinZugangBildschirm: View {
                         .frame(maxWidth: .infinity, minHeight: 54)
                         .background(Farbe.blue, in: Capsule())
                 }
+                .buttonStyle(.eintauchend(auf: Farbe.blue))
                 LeiserVerweis(text: "Mit einem anderen Konto anmelden") { sitzung.zurAnmeldung() }
             } else {
                 BreiterKnopf(text: "Zur Anmeldung") { sitzung.zurAnmeldung() }

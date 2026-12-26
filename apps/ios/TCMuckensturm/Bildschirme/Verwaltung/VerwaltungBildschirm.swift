@@ -158,7 +158,7 @@ private struct VerwaltungInhalt: View {
                                         .frame(width: 44, height: 44)
                                         .background(Farbe.blue, in: Circle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.eintauchend(auf: Farbe.blue, klein: true, haptik: false))
                                 .accessibilityLabel(serien ? "Serie anlegen" : "Plätze sperren")
                             }
                         }
