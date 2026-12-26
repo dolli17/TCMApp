@@ -7,6 +7,7 @@ import {
   preisSetzen,
 } from "@/app/admin/getraenke/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
+import { HinweisFeld } from "@/components/HinweisFeld";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
@@ -231,6 +232,7 @@ export function GetraenkFormular({
         <label>
           <span>Name</span>
           <input
+            placeholder=" "
             type="text"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -256,20 +258,21 @@ export function GetraenkFormular({
               type="text"
               inputMode="decimal"
               value={form.preis}
-              placeholder="2,50"
+              placeholder=" "
               onChange={(e) => setForm({ ...form, preis: e.target.value })}
             />
           </label>
         )}
-        <label className="breit">
-          <span>Beschreibung</span>
-          <input
-            type="text"
-            value={form.beschreibung}
-            placeholder="z. B. 0,5 Liter"
-            onChange={(e) => setForm({ ...form, beschreibung: e.target.value })}
-          />
-        </label>
+        <HinweisFeld className="breit" name="Beschreibung" hinweis="z. B. 0,5 Liter">
+          {(angaben) => (
+            <input
+              {...angaben}
+              type="text"
+              value={form.beschreibung}
+              onChange={(e) => setForm({ ...form, beschreibung: e.target.value })}
+            />
+          )}
+        </HinweisFeld>
       </div>
       {neu && (
         <p className="mit">
@@ -319,7 +322,7 @@ function PreisImBlatt({ getraenk: g }: { getraenk: GetraenkZeile }) {
       <div className="formraster">
         <label className="halb">
           <span>Neuer Preis in €</span>
-          <input type="text" inputMode="decimal" value={preis} placeholder="2,50" onChange={(e) => setPreis(e.target.value)} />
+          <input type="text" inputMode="decimal" value={preis} placeholder=" " onChange={(e) => setPreis(e.target.value)} />
         </label>
         <label className="halb">
           <span>Gültig ab</span>

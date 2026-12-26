@@ -160,7 +160,7 @@ export default async function MitgliedSeite({
       label: "Verhältnis",
       art: "text",
       wert: m.notfall_beziehung,
-      hinweis: "z. B. Mutter, Ehepartner",
+      hinweis: "z. B. Mutter, Partner",
     },
   ];
 
@@ -170,7 +170,7 @@ export default async function MitgliedSeite({
       label: LK_FELD_LABEL,
       art: "text",
       wert: m.lk,
-      hinweis: "Zahl von 1 (beste) bis 25, z. B. 14,5. Ohne offizielle LK eine Schätzung.",
+      hinweis: "Zahl von 1 (beste) bis 25, z. B. 18,5. Ohne offizielle LK eine Schätzung.",
     },
     { name: "nuliga_id", label: "nuLiga-Id", art: "text", wert: m.nuliga_id },
     ...(ms

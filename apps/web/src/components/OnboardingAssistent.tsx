@@ -30,6 +30,7 @@ import {
   type StammdatenEingabe,
 } from "@/app/onboarding/aktionen";
 import { AbmeldeKnopf } from "@/components/AbmeldeKnopf";
+import { HinweisFeld } from "@/components/HinweisFeld";
 import { KapselFeld } from "@/components/KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { MandatFelder, useMandatEingabe } from "@/components/MandatFelder";
@@ -290,12 +291,20 @@ function Formular({ onSubmit, children }: { onSubmit: () => void; children: Reac
 function Feld({
   label,
   halb = false,
+  hinweis,
   ...rest
-}: { label: string; halb?: boolean } & React.InputHTMLAttributes<HTMLInputElement>) {
+}: { label: string; halb?: boolean; hinweis?: string } & Omit<React.InputHTMLAttributes<HTMLInputElement>, "placeholder">) {
+  if (hinweis) {
+    return (
+      <HinweisFeld className={halb ? "halb" : undefined} name={label} hinweis={hinweis}>
+        {(angaben) => <input {...rest} {...angaben} />}
+      </HinweisFeld>
+    );
+  }
   return (
     <label className={halb ? "halb" : undefined}>
       <span>{label}</span>
-      <input {...rest} />
+      <input placeholder=" " {...rest} />
     </label>
   );
 }
@@ -474,7 +483,7 @@ function Notfallkontakt({
       <div className="formraster">
       <Feld label="Name" value={d.notfall_name} onChange={(x) => setD({ ...d, notfall_name: x.target.value })} />
       <Feld label="Telefon" type="tel" value={d.notfall_telefon} onChange={(x) => setD({ ...d, notfall_telefon: x.target.value })} />
-      <Feld label="Beziehung" value={d.notfall_beziehung} onChange={(x) => setD({ ...d, notfall_beziehung: x.target.value })} placeholder="z. B. Mutter, Partner" />
+      <Feld label="Beziehung" value={d.notfall_beziehung} onChange={(x) => setD({ ...d, notfall_beziehung: x.target.value })} hinweis="z. B. Mutter, Partner" />
       </div>
       <Knoepfe laeuft={laeuft} text="Speichern und weiter" ueberspringen={ueberspringen} />
     </Formular>
@@ -590,26 +599,19 @@ function Tennis({
     }}>
       <p className="unterzeile">Hilft dem Sportwart bei Mannschaften und Turnieren und bei der Suche nach Mitspielern.</p>
       <div className="formraster">
-      <label>
-        <span id="onb-lk">{LK_FELD_LABEL}</span>
-        <input
-          ref={lkFeld}
-          inputMode="decimal"
-          maxLength={10}
-          value={d.lk}
-          onChange={(e) => setD({ ...d, lk: e.target.value })}
-          onBlur={() => setLkGeprueft(true)}
-          placeholder="z. B. 18,4"
-          aria-labelledby="onb-lk"
-          aria-describedby="onb-lk-hinweis"
-          aria-invalid={lkGeprueft && !lkOk}
-        />
-        {lkGeprueft && !lkOk ? (
-          <span id="onb-lk-hinweis" className="beschreibung fehlertext">{LK_FELD_FEHLER}</span>
-        ) : (
-          <span id="onb-lk-hinweis" className="beschreibung">{LK_FELD_HINWEIS}</span>
+      <HinweisFeld name={LK_FELD_LABEL} hinweis={`z. B. 18,5. ${LK_FELD_HINWEIS}`} fehler={lkGeprueft && !lkOk && LK_FELD_FEHLER}>
+        {(angaben) => (
+          <input
+            {...angaben}
+            ref={lkFeld}
+            inputMode="decimal"
+            maxLength={10}
+            value={d.lk}
+            onChange={(e) => setD({ ...d, lk: e.target.value })}
+            onBlur={() => setLkGeprueft(true)}
+          />
         )}
-      </label>
+      </HinweisFeld>
       <Feld label="nuLiga-ID" maxLength={NULIGA_ID_MAX} value={d.nuliga_id} onChange={(e) => setD({ ...d, nuliga_id: e.target.value })} />
       </div>
       <Knoepfe laeuft={laeuft} text="Speichern und weiter" ueberspringen={ueberspringen} />

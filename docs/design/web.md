@@ -74,7 +74,8 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Knopf mit Laden und Erfolg | `KnopfInhalt` | jeder Knopf, der etwas speichert |
 | Blatt | `FensterKnopf` + `BlattKopf`, Klasse `blatt-neu kasten-felder` | Anlegen und Bearbeiten. Titel groß links, rundes ✕ rechts, Hauptknopf unten, der sagt, was passiert („Speichern“, „Platz 2 buchen“) |
 | Rückfrage | `Rueckfrage`, `VerwerfenFrage` | vor Zerstörendem. Nie `window.confirm` |
-| Formularfelder | Kästen: `.kasten-felder .formraster`, je Feld ein Kasten, `halb` für zwei nebeneinander (`kasten-felder.css`) | jedes Formular, im Blatt und auf der Seite. Beschriftung klein oben im Kasten, blauer Ring beim Tippen |
+| Formularfelder | Kästen: `.kasten-felder .formraster`, je Feld ein Kasten, `halb` für zwei nebeneinander (`kasten-felder.css`) | jedes Formular, im Blatt und auf der Seite. Regeln unter „Textfeld im Kasten“ |
+| Hinweis am Feld | `HinweisFeld` | Format, Beispiel oder was bei leerem Feld passiert: dauerhaft unter dem Wert im Kasten. Ein Fehler (`fehler`) steht rot unter dem Kasten, ein Prüfergebnis (`ergebnis`) grau. Name, Hinweis und Fehler werden je einmal vorgelesen |
 | Datum und Zeit | `KapselFeld` | statt eines nackten `type="date"`/`"time"`. `datetime-local` zeigt wie iOS zwei Kapseln, Datum und Uhrzeit, jede mit eigenem Feld (Safari wählt sonst keine Uhrzeit, TCM-90) |
 | Ja/Nein | `label.schalter > input[type=checkbox]` | Schalter, auch für Einwilligungen; keine eckigen Häkchen |
 | Rückmeldung | `meldungZeigen` (Toast über `ToastOrt`); im Blatt `Rueckmeldung` inline | nach jeder Aktion; kein Banner über der Seite |
@@ -158,6 +159,31 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
   bleibt das native Zeitfeld für Safari sichtbar, mit Platz für AM/PM bei
   englischer Systemsprache. Im Ruhezustand steht dort wieder „18:30“.
   Bei wenig Platz rutscht die Uhrzeit vollständig unter das Datum.
+
+### Textfeld im Kasten
+
+So setzt das Web Abschnitt 1 und 5 von [`bewegung.md`](bewegung.md) um:
+
+- Im leeren Feld steht der Name groß (Schrift der Eingabe) in `muted` in der Mitte. Beim
+  Antippen gleitet er in 200 ms (`--ease-weich`) klein nach oben und wird `blueInk`; der Rand
+  wird in 160 ms `blue`, der Ring in 200 ms sichtbar. Leer verlassen gleitet er zurück.
+  Mit Wert steht er klein oben, beim Laden, bei Autofill und beim Passwortmanager ohne Bewegung.
+- Das Feld trägt dafür `placeholder=" "`. Den Rest macht `kasten-felder.css`, ohne JavaScript.
+  Ohne das Kennzeichen bleibt der Name klein oben: Auswahl, Datum, Uhrzeit, dauerhaft gesperrte Felder.
+- Das Layout ist immer das mit kleinem Namen, nur die Darstellung wird verschoben. Der Kasten
+  ändert seine Höhe nie. Eine neue Kastenart nennt ihre Maße mit `--feld-gross` und `--feld-hub`.
+- Im mehrzeiligen Feld und im Kasten mit Hinweis steht der große Name so weit unter dem oberen
+  Rand wie im einzeiligen, nicht in der Mitte des hohen Kastens. So stehen Namen nebeneinander auf einer Höhe.
+- **Kein Beispiel als Platzhalter.** Wiederholt es nur den Namen, entfällt es. Hilft es
+  (Format, was bei leerem Feld passiert), steht es als `HinweisFeld` dauerhaft darunter.
+  Suchfelder und Zeilen mit Etikett links (`EinstellungsGruppe`) behalten ihren Platzhalter,
+  er blendet beim Antippen in 120 ms aus. Der Kiosk bleibt, wie er ist.
+- Ein Fehler steht unter dem Kasten, nicht darin: Der Kasten bekommt nur den roten Rand und bleibt
+  gleich hoch. Beides bleibt, bis die Eingabe stimmt, auch beim Tippen. Die Zeile kommt erst mit dem
+  Fehler dazu, Platz dafür bleibt nicht frei. `HinweisFeld` sagt ihn beim Erscheinen auch
+  der Vorlesefunktion an; deshalb erst nach dem Verlassen prüfen, nicht beim ersten Zeichen.
+- „Bewegung reduzieren“: Der Name gleitet nicht, er blendet in 120 ms über.
+- Auf Touch-Geräten ist die Eingabe 16 px groß, sonst vergrößert Safari beim Antippen die Seite.
 
 ## 4. Seitentypen
 
@@ -476,3 +502,13 @@ global auf Elemente.
   (`?forderung=<id>`), damit Verlauf und Handgriffe nur an einer Stelle
   stehen. Ein Blatt aus einer Karte der Mitgliedsseite steht im Code neben
   der Karte, nicht darin; sonst gelten für seine Felder die Regeln der Karte.
+- **25.12.2026 (Bewegung der Eingabefelder):** Lucas hat an einer anklickbaren
+  Vorschau „rutscht hoch“ gewählt (Regeln unter „Textfeld im Kasten“,
+  Abschnitt 3). Mitgezogen: Alle Kästen mit Textfeld haben den Rand
+  `--rahmen` (vorher Anmeldung, PLZ/Ort im Antrag, Akte, Buchungsblatt,
+  Anträge, Arbeitsdienst und Notiz heller), der kleine Name im Buchungsblatt
+  ist 500 statt 600. Der Grund an einer Forderung und die Notiz für den
+  Vorstand sind jetzt Kästen mit Namen statt Zeilen mit Platzhalter. Kästen
+  neben einem höheren Nachbarn (mit Hinweis) stehen oben bündig, damit die
+  Namen auf einer Höhe bleiben. Der Fehler zu IBAN und LK steht unter dem
+  Kasten statt darin.

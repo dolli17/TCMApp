@@ -79,7 +79,7 @@ export function GefahrenzoneKarte(props: Props) {
           </span>
           <label>
             <span>Grund (für das Protokoll)</span>
-            <input type="text" value={grund} onChange={(e) => setGrund(e.target.value)} placeholder="z. B. Wunsch per E-Mail" />
+            <input type="text" value={grund} onChange={(e) => setGrund(e.target.value)} />
           </label>
           <label>
             <span>Zur Bestätigung den Nachnamen tippen: {props.nachname}</span>

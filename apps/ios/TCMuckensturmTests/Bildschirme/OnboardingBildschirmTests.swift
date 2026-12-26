@@ -32,6 +32,19 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
         await pruefe("onboarding-passwort", schemata: [.hell], erwartet: [titel(.passwort), "Abmelden"]) { assistent(a) }
     }
 
+    func testPasswortFehlerWirdAngesagt() async {
+        let a = Attrappe()
+        a.setze("mein_onboarding", json: zustand(bis: .passwort))
+        hoereMit()
+        await pruefe("onboarding-passwort-fehler", schemata: [.hell], erwartet: [titel(.passwort), "Weiter"], danach: { b in
+            for versuch in 1...2 {
+                XCTAssertTrue(b.tippe("Weiter"))
+                await b.warte { self.angesagt.count == versuch }
+            }
+            XCTAssertEqual(self.angesagt, [PasswortTexte.zuKurz, PasswortTexte.zuKurz])
+        }) { assistent(a) }
+    }
+
     func testStammdaten() async {
         let a = Attrappe()
         a.setze("mein_onboarding", json: zustand(bis: .stammdaten))
@@ -39,6 +52,21 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
             assistent(a)
         }
         XCTAssertEqual(Set(a.rpcs), ["mein_onboarding", "mein_profil", "meine_zustimmungen", "meine_merkmale"])
+    }
+
+    /// Was die App selbst prueft, wird genauso je Versuch einmal angesagt.
+    func testStammdatenFehlerWirdAngesagt() async {
+        let a = Attrappe()
+        a.setze("mein_onboarding", json: zustand(bis: .stammdaten))
+        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { $0["strasse"] = NSNull() })
+        hoereMit()
+        await pruefe("onboarding-stammdaten-fehler", schemata: [.hell], erwartet: [titel(.stammdaten), "Brandt", "Weiter"], danach: { b in
+            for versuch in 1...2 {
+                XCTAssertTrue(b.tippe("Weiter"))
+                await b.warte { self.angesagt.count == versuch }
+            }
+            XCTAssertEqual(self.angesagt, ["Straße fehlt.", "Straße fehlt."])
+        }) { assistent(a) }
     }
 
     func testRechtliches() async {
@@ -51,6 +79,52 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
         let a = Attrappe()
         a.setze("mein_onboarding", json: zustand(bis: .notfallkontakt))
         await pruefe("onboarding-notfall", schemata: [.dunkel], erwartet: [titel(.notfallkontakt)]) { assistent(a) }
+    }
+
+    /// Fehlt zum Namen die Nummer, steht der Fehler am Telefon, wird je Versuch einmal angesagt und geht weg, sobald sie da ist oder der Name wieder leer.
+    func testNotfallkontaktFehlerAmTelefon() async {
+        let a = Attrappe()
+        a.setze("mein_onboarding", json: zustand(bis: .notfallkontakt))
+        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") {
+            for feld in ["notfall_name", "notfall_telefon", "notfall_beziehung"] { $0[feld] = NSNull() }
+        })
+        hoereMit()
+        await pruefe("onboarding-notfall-fehler", schemata: [.hell], erwartet: [titel(.notfallkontakt), "Weiter"], danach: { b in
+            @MainActor func fehler() -> Int { b.knoten().filter { $0.label == Profil.notfallPaarText }.count }
+            let name = await b.tippeText("Eva", feld: "Name")
+            XCTAssertTrue(name, "Feld Name")
+            XCTAssertTrue(b.tippe("Weiter"))
+            await b.warte { fehler() > 0 }
+            XCTAssertEqual(fehler(), 1, "\(b.texte())")
+
+            for _ in 1...3 { b.aktivesFeld?.deleteBackward() }
+            let keins = await b.warte { fehler() == 0 }
+            XCTAssertTrue(keins, "Beide leer: \(b.texte())")
+
+            b.aktivesFeld?.insertText("Eva")
+            await b.atme()
+            for versuch in 2...3 {
+                XCTAssertTrue(b.tippe("Weiter"))
+                await b.warte { self.angesagt.count == versuch }
+            }
+            XCTAssertEqual(self.angesagt, Array(repeating: Profil.notfallPaarText, count: 3), "Je Versuch einmal angesagt")
+            XCTAssertEqual(fehler(), 1, "\(b.texte())")
+            let telefon = await b.tippeText(" ", feld: "Telefon")
+            XCTAssertTrue(telefon, "Feld Telefon")
+            await b.atme()
+            XCTAssertEqual(fehler(), 1, "Ein Leerzeichen ist keine Nummer")
+            b.aktivesFeld?.insertText("1")
+            let beides = await b.warte { fehler() == 0 }
+            XCTAssertTrue(beides, "Beide ausgefuellt: \(b.texte())")
+
+            // Abgemeldet, bevor die Pruefung fertig ist.
+            b.aktivesFeld?.deleteBackward()
+            await b.atme()
+            XCTAssertTrue(b.tippe("Weiter"))
+            b.zeige(Text("Anmelden"))
+            await b.atme(1)
+            XCTAssertEqual(self.angesagt.count, 3, "Nach dem Verlassen")
+        }) { assistent(a) }
     }
 
     /// Der Mandatstext kommt aus mandat_vorschau. Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer, ohne Vorschlag (Entscheidung

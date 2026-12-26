@@ -73,6 +73,7 @@ export function KuendigungKarte({ stand }: { stand: KuendigungStand }) {
             <label>
               <span>{K.grundLabel}</span>
               <textarea
+                placeholder=" "
                 value={grund}
                 onChange={(e) => setGrund(e.target.value)}
                 maxLength={KUENDIGUNG_GRUND_MAX}
@@ -196,6 +197,7 @@ export function KontoLoeschenKarte({ hindernisse }: { hindernisse: string[] }) {
             <label>
               <span>{L.bestaetigungLabel}</span>
               <input
+                placeholder=" "
                 value={nachname}
                 onChange={(e) => setNachname(e.target.value)}
                 autoComplete="off"

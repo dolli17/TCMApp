@@ -90,6 +90,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -103,6 +104,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.tcmuckensturm.app.bildschirme.Hinweis
 import de.tcmuckensturm.app.bildschirme.Kapsel
+import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.daten.Abschluss
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Kontodaten
@@ -583,7 +585,7 @@ fun OnboardingKnoepfe(
                 Box(
                     Modifier
                         .heightIn(min = 48.dp)
-                        .clickable(enabled = !laeuft, role = Role.Button) { los(ueberspringen) }
+                        .knopf(Kapsel, Color.Transparent, gesperrt = laeuft, haptik = false) { los(ueberspringen) }
                         .padding(horizontal = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {

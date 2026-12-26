@@ -6,6 +6,7 @@ import { CHARGE_KIND_LABEL, chargeKindsText, formatCents, isoDateLabel, type For
 import {
   einzugVorbereiten, einzugVorschau,
 } from "@/app/admin/finanzen/einzuege/aktionen";
+import { HinweisFeld } from "@/components/HinweisFeld";
 import { Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
@@ -172,16 +173,17 @@ export function EinzugVorbereiten({
               onChange={(e) => { zuruecksetzen(); setAbbuchung(e.target.value); }}
             />
           </label>
-          <label className="halb">
-            <span>Bezeichnung</span>
-            <input
-              type="text"
-              disabled={sendet}
-              value={bezeichnung}
-              placeholder="leer: die App benennt den Einzug selbst"
-              onChange={(e) => setBezeichnung(e.target.value)}
-            />
-          </label>
+          <HinweisFeld className="halb" name="Bezeichnung" hinweis="Leer: Die App benennt den Einzug selbst.">
+            {(angaben) => (
+              <input
+                {...angaben}
+                type="text"
+                disabled={sendet}
+                value={bezeichnung}
+                onChange={(e) => setBezeichnung(e.target.value)}
+              />
+            )}
+          </HinweisFeld>
         </div>
         <p className="unterzeile">
           Frühestens am <b>{isoDateLabel(frueheste)}</b>: Zwischen Ankündigung und Abbuchung müssen{" "}

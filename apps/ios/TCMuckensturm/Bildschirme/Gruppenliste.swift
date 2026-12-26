@@ -111,6 +111,13 @@ extension View {
         listRowBackground(Farbe.bg).listRowSeparatorTint(Farbe.line)
     }
 
+    /// Ein RahmenFeld in einer Liste: eigener Kasten statt Zeile, mit Platz fuer den Ring des aktiven Felds.
+    func feldZeile() -> some View {
+        listRowInsets(EdgeInsets(top: 6, leading: Entwurf.rand, bottom: 6, trailing: Entwurf.rand))
+            .listRowSeparator(.hidden)
+            .listRowBackground(Color.clear)
+    }
+
     /// Die gemeinsame Gestalt der Listen: eingerueckt gruppiert auf dem Vereinsgrund.
     func gruppenListe() -> some View {
         listStyle(.insetGrouped)

@@ -1,11 +1,12 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
   beschriftung, berlinDay, formatCents, formatIban, isValidIban, isoDateLabel, LASTSCHRIFTSTAND, MANDAT_INHABER_HINWEIS, MANDATSSTAND,
   normalizeIban, type GeldTon, type PersonFinanzen,
 } from "@tcm/core";
 import { mandatEntsperren, mandatErfassen, mandatWiderrufen } from "@/app/admin/mitglieder/[id]/finanz-aktionen";
+import { HinweisFeld } from "@/components/HinweisFeld";
 import { Listenzeile, type HinweisTon } from "@/components/Listenzeile";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
@@ -40,11 +41,12 @@ export function BankUndMandatKarte({
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
   const [iban, setIban] = useState("");
+  /** Den Fehler erst nach dem ersten Verlassen zeigen, sonst meldet er sich beim ersten Zeichen. */
+  const [ibanVerlassen, setIbanVerlassen] = useState(false);
   const [offen, setOffen] = useState(false);
   const [widerrufOffen, setWiderrufOffen] = useState<string | null>(null);
   const [entsperren, setEntsperren] = useState<string | null>(null);
 
-  const ibanHinweis = useId();
   const ibanRoh = normalizeIban(iban);
   const ibanGeprueft = ibanRoh.length === 0 ? null : isValidIban(ibanRoh);
   const heute = berlinDay(new Date());
@@ -56,6 +58,7 @@ export function BankUndMandatKarte({
       if (e.ok) {
         setOffen(false);
         setIban("");
+        setIbanVerlassen(false);
       }
     });
   }
@@ -204,29 +207,30 @@ export function BankUndMandatKarte({
         <form action={erfassen}>
           <input type="hidden" name="person" value={personId} />
           <div className="formraster">
-            <label className="breit">
-              <span>IBAN</span>
-              <input
-                name="iban"
-                value={iban}
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={ibanGeprueft === false}
-                aria-describedby={ibanGeprueft === false ? ibanHinweis : undefined}
-                placeholder="DE00 0000 0000 0000 0000 00"
-                onChange={(e) => setIban(e.target.value)}
-                onBlur={() => ibanGeprueft && setIban(formatIban(ibanRoh))}
-              />
-              {ibanGeprueft === false && (
-                <span id={ibanHinweis} className="feldfehler">Diese IBAN ist nicht gültig – bitte die Ziffern prüfen.</span>
+            <HinweisFeld
+              className="breit"
+              name="IBAN"
+              fehler={ibanVerlassen && ibanGeprueft === false && "Diese IBAN ist nicht gültig – bitte die Ziffern prüfen."}
+              ergebnis={ibanGeprueft === true && `Prüfziffer stimmt: ${formatIban(ibanRoh)}`}
+            >
+              {(angaben) => (
+                <input
+                  {...angaben}
+                  name="iban"
+                  value={iban}
+                  autoComplete="off"
+                  spellCheck={false}
+                  onChange={(e) => setIban(e.target.value)}
+                  onBlur={() => {
+                    setIbanVerlassen(true);
+                    if (ibanGeprueft) setIban(formatIban(ibanRoh));
+                  }}
+                />
               )}
-              {ibanGeprueft === true && <span className="beschreibung">Prüfziffer stimmt: {formatIban(ibanRoh)}</span>}
-            </label>
-            <label>
-              <span>Kontoinhaber</span>
-              <input name="inhaber" required autoComplete="off" />
-              <span className="beschreibung">{MANDAT_INHABER_HINWEIS}</span>
-            </label>
+            </HinweisFeld>
+            <HinweisFeld name="Kontoinhaber" hinweis={MANDAT_INHABER_HINWEIS}>
+              {(angaben) => <input {...angaben} name="inhaber" required autoComplete="off" />}
+            </HinweisFeld>
             <label>
               <span>Unterschrieben am</span>
               <KapselFeld type="date" name="erteilt_am" required defaultValue={heute} max={heute} />
@@ -246,6 +250,7 @@ export function BankUndMandatKarte({
               onClick={() => {
                 setOffen(false);
                 setIban("");
+                setIbanVerlassen(false);
               }}
             >
               Abbrechen

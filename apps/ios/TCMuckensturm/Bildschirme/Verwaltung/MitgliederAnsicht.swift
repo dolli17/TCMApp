@@ -256,18 +256,18 @@ struct AlleMitgliederSeite: View {
 /// Graues Suchfeld mit Lupe.
 struct Suchfeld: View {
     @Binding var text: String
-    var platzhalter = "Suchen"
+    let platzhalter: String
+    @FocusState private var imFeld: Bool
 
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(Farbe.muted).accessibilityHidden(true)
-            TextField("", text: $text, prompt: Text(platzhalter).foregroundStyle(Farbe.muted))
+            SuchEingabe(text: $text, platzhalter: platzhalter, bedienName: "\(platzhalter) suchen")
                 .font(.body)
                 .foregroundStyle(Farbe.ink)
-                .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
                 .submitLabel(.search)
-                .accessibilityLabel("Suche")
+                .focused($imFeld)
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Farbe.muted)
@@ -279,5 +279,6 @@ struct Suchfeld: View {
         .padding(.horizontal, 14)
         .frame(minHeight: 46)
         .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .feldRand(aktiv: imFeld)
     }
 }

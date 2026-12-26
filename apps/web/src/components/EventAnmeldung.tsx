@@ -7,6 +7,7 @@ import {
   eventIchDabei, eventMeineGebuehrText, eventVorbei, eventWartelisteText, formatCents, type MitgliedEvent,
 } from "@tcm/core";
 import { abmelden, anmelden, anmeldungAendern, wartelisteAktualisieren } from "@/app/verein/veranstaltungen/aktionen";
+import { HinweisFeld } from "@/components/HinweisFeld";
 import { Rueckfrage } from "./Rueckfrage";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 
@@ -125,14 +126,11 @@ export function EventAnmeldung({
         </div>
       )}
       <div className="formraster">
-        <label>
-          <span>Bemerkung</span>
-          <input
-            value={bemerkung} maxLength={500}
-            placeholder={e.art === "arbeitseinsatz" ? "z. B. ab 10 Uhr" : "z. B. vegetarisch"}
-            onChange={(ev) => setBemerkung(ev.target.value)}
-          />
-        </label>
+        <HinweisFeld name="Bemerkung" hinweis={e.art === "arbeitseinsatz" ? "z. B. ab 10 Uhr" : "z. B. vegetarisch"}>
+          {(angaben) => (
+            <input {...angaben} value={bemerkung} maxLength={500} onChange={(ev) => setBemerkung(ev.target.value)} />
+          )}
+        </HinweisFeld>
       </div>
       {!aendern && eventNurWarteliste(e, begleitung) && (
         <p className="unterzeile">

@@ -235,7 +235,7 @@ private struct SperrenBlatt: View {
                 optionen: stand.blockungsarten.map { ($0.schluessel, $0.name ?? $0.schluessel) },
                 auswahl: geaendert($art)
             )
-            RahmenFeld(label: "Grund", text: $grund, platzhalter: "Freiwillig", stil: .grau)
+            RahmenFeld(label: "Grund", text: $grund, stil: .grau, hinweis: "Freiwillig")
             BlattNotiz(text: "Regen, Turnier, Platzpflege. Bestehende Buchungen werden erst nach Rückfrage verdrängt.")
         }
         .confirmationDialog(
@@ -328,7 +328,7 @@ private struct SerieAnlegenBlatt: View {
             zu: { modell.blatt = nil }
         ) {
             if let fehler { BlattFehler(text: fehler) }
-            RahmenFeld(label: "Titel", text: feld(\.title), platzhalter: "etwa Jugendtraining", stil: .grau)
+            RahmenFeld(label: "Titel", text: feld(\.title), stil: .grau, hinweis: "z. B. Jugendtraining")
             AbschnittTitel(titel: "Art")
             WahlKapseln(optionen: stand.blockungsarten.map { ($0.schluessel, $0.name ?? $0.schluessel) }, auswahl: feld(\.bookingTypeCode))
             AbschnittTitel(titel: "Platz")

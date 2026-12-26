@@ -95,7 +95,7 @@ export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaend
           <label>
             <span>Anteil in %</span>
             <input
-              type="text" inputMode="numeric" value={z.anteil} placeholder="50" disabled={laeuft}
+              type="text" inputMode="numeric" value={z.anteil} placeholder=" " disabled={laeuft}
               onChange={(e) => aendern(z.schluessel, { anteil: e.target.value })}
             />
           </label>
