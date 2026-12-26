@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.pointerInput
@@ -186,7 +187,13 @@ fun BlattAblauf(blatt: Blatt, melden: (text: String, gesehen: Boolean) -> Unit, 
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BlattFenster(melden: (text: String, gesehen: Boolean) -> Unit, weg: () -> Unit, schuetzt: Boolean = true, inhalt: @Composable (Blatt) -> Unit) {
+fun BlattFenster(
+    melden: (text: String, gesehen: Boolean) -> Unit,
+    weg: () -> Unit,
+    schuetzt: Boolean = true,
+    griff: Color = TcmTheme.farben.line2,
+    inhalt: @Composable (Blatt) -> Unit,
+) {
     val f = TcmTheme.farben
     val scope = rememberCoroutineScope()
     val blatt = rememberOffenesBlatt()
@@ -222,7 +229,7 @@ fun BlattFenster(melden: (text: String, gesehen: Boolean) -> Unit, weg: () -> Un
         containerColor = f.bg,
         contentColor = f.ink,
         shape = RoundedCornerShape(topStart = Radius.blatt, topEnd = Radius.blatt),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = f.line2) },
+        dragHandle = { BottomSheetDefaults.DragHandle(color = griff) },
     ) {
         inhalt(blatt)
     }

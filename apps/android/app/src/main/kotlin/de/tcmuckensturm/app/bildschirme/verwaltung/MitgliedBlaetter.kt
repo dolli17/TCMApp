@@ -3,8 +3,8 @@
  * "Beitragsgemeinschaft bilden" (TCM-134)
  *
  * Gestaltet wie "Plätze sperren" (FormBlatt). Scheitert die Datenbank, bleibt
- * das Blatt offen und zeigt ihren Satz; klappt es, schliesst es und die
- * Meldung steht oben auf der Seite des Mitglieds.
+ * das Blatt offen und ihr Satz steht am Knopf; klappt es, schliesst es nach dem
+ * Haken.
  */
 
 package de.tcmuckensturm.app.bildschirme.verwaltung
@@ -19,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -27,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.tcmuckensturm.app.bildschirme.Blatt
 import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.Karte
 import de.tcmuckensturm.app.bildschirme.SchalterZeile
@@ -56,18 +56,18 @@ internal fun BlattKicker(text: String) {
  * Die Mitgliedschaft beim Oeffnen des Blatts (uebersteht Drehung und
  * Prozessende). Gibt es nach einem Neuladen eine neuere, gehoeren Saetze und
  * Schalter nicht mehr zu ihr: Das Blatt schliesst mit einem Satz oben. Nicht,
- * solange es speichert oder sein Erfolg vorliegt (`laeuft`): Dann schliesst es
- * ohnehin, und der Satz ueberschriebe die Erfolgsmeldung.
+ * solange es speichert oder der Haken steht: Dann schliesst es ohnehin, und der
+ * Satz ueberschriebe die Erfolgsmeldung.
  */
 @Composable
-private fun rememberMitgliedschaftBeimOeffnen(m: MitgliedModell, laeuft: Boolean, zu: () -> Unit): String {
+private fun rememberMitgliedschaftBeimOeffnen(m: MitgliedModell, blatt: Blatt): String {
     val id = rememberSaveable { m.mitgliedschaft?.id ?: "" }
     val veraltet = m.veraltet(id)
-    val schliessen by rememberUpdatedState(zu)
-    LaunchedEffect(veraltet, laeuft) {
-        if (veraltet && !laeuft) {
+    val gesperrt = blatt.vorgang.gesperrt
+    LaunchedEffect(veraltet, gesperrt) {
+        if (veraltet && !gesperrt) {
             m.blattVeraltet()
-            schliessen()
+            blatt.schliessen()
         }
     }
     return id
@@ -76,33 +76,27 @@ private fun rememberMitgliedschaftBeimOeffnen(m: MitgliedModell, laeuft: Boolean
 // ---- Schluessel ausgeben ------------------------------------------------------------
 
 @Composable
-fun SchluesselBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    val speichern = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
-    val senden = speichern.senden
-    val laeuft = speichern.laeuft
-    val mitgliedschaftId = rememberMitgliedschaftBeimOeffnen(m, laeuft, zu)
-    val stand = m.schluessel ?: return
+fun SchluesselBlatt(m: MitgliedModell, blatt: Blatt) {
+    val v = blatt.vorgang
+    val mitgliedschaftId = rememberMitgliedschaftBeimOeffnen(m, blatt)
+    val stand = blatt.fest(m.schluessel) ?: return
     val pfandCent = m.stand?.akte?.pfandCent ?: 0
     var ohneForderung by rememberSaveable { mutableStateOf(false) }
     val schalter = MitgliederLogik.pfandSchalter(stand, pfandCent)
 
     FormBlatt(
         titel = "Schlüssel ausgeben",
+        blatt = blatt,
         geaendert = false,
-        laeuft = laeuft,
         knopf = "Ausgeben",
         knopfGesperrt = false,
-        schutz = schutz,
-        speichern = { senden { m.ausgeben(mitgliedschaftId, ohneForderung = schalter && ohneForderung) } },
-        zu = zu,
+        speichern = { v.senden { m.ausgeben(mitgliedschaftId, ohneForderung = schalter && ohneForderung) } },
     ) {
         BlattKicker(m.stand?.akte?.person?.name ?: "")
-        fehler?.let { BlattFehler(it) }
         BlattNotiz(MitgliederLogik.pfandSatz(stand, pfandCent, schalter && ohneForderung))
         if (schalter) {
             Karte {
-                SchalterZeile("Pfand schon vor der App bezahlt", ohneForderung, { ohneForderung = it }, erste = true, laeuft = laeuft)
+                SchalterZeile("Pfand schon vor der App bezahlt", ohneForderung, v.eingabe { ohneForderung = it }, erste = true)
             }
         }
     }
@@ -122,12 +116,9 @@ private val PartnerSpeicher = listSaver<PersonZeile?, String?>(
  * Jahr": an heisst p_angaben {korrektur: true}, aus faellt p_angaben weg.
  */
 @Composable
-fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Unit) {
-    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    val speichern = rememberBlattSpeichern(m) { f -> if (f == null) zu() else fehler = f }
-    val senden = speichern.senden
-    val laeuft = speichern.laeuft
-    val mitgliedschaftId = rememberMitgliedschaftBeimOeffnen(m, laeuft, zu)
+fun GemeinschaftBlatt(m: MitgliedModell, blatt: Blatt) {
+    val v = blatt.vorgang
+    val mitgliedschaftId = rememberMitgliedschaftBeimOeffnen(m, blatt)
     // Die Eingaben ueberstehen eine Drehung; Treffer und Arten laedt das Blatt neu.
     var suche by rememberSaveable { mutableStateOf("") }
     // null: noch keine Antwort auf die Suche.
@@ -173,29 +164,23 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
 
     FormBlatt(
         titel = "Beitragsgemeinschaft bilden",
+        blatt = blatt,
         geaendert = partner != null || suche.isNotEmpty() || korrektur,
-        laeuft = laeuft,
         knopf = "Bilden",
         knopfGesperrt = partner == null || art == null,
-        schutz = schutz,
         speichern = {
             val p = partner
             val a = art
-            if (p != null && a != null) senden { m.bilden(mitgliedschaftId, p, a, korrektur) }
+            if (p != null && a != null) v.senden { m.bilden(mitgliedschaftId, p, a, korrektur) }
         },
-        zu = zu,
     ) {
         BlattKicker(m.stand?.akte?.person?.name ?: "")
-        fehler?.let { BlattFehler(it) }
-        // Waehrend des Speicherns ist alles gesperrt.
-        AbschnittTitel("Partner", verweis = if (partner != null && !laeuft) "Ändern" else null, verweisName = "Partner ändern") {
-            partner = null
-        }
+        AbschnittTitel("Partner", verweis = if (partner != null) "Ändern" else null, verweisName = "Partner ändern", aktion = v.tipp { partner = null })
         val p = partner
         if (p != null) {
             Karte { KartenZeile(p.name, unterzeile = p.nummer?.let { "Nr. $it" }) }
         } else {
-            SuchFeld("Name oder E-Mail", suche, { suche = it }, bedienName = "Partner suchen", gesperrt = laeuft)
+            SuchFeld("Name oder E-Mail", suche, v.eingabe { suche = it }, bedienName = "Partner suchen")
             suchFehler?.let { BlattFehler(it) }
             val liste = treffer.orEmpty()
             if (treffer?.isEmpty() == true && suchFehler == null) BlattNotiz("Niemand gefunden.")
@@ -203,10 +188,11 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
                 Karte {
                     liste.take(8).forEachIndexed { i, t ->
                         if (i > 0) Trennlinie(14.dp)
-                        KartenZeile(t.name, unterzeile = t.nummer?.let { "Nr. $it" }, aktionLabel = "Als Partner wählen") {
+                        val waehlen = v.tipp {
                             partner = t
                             suche = ""
                         }
+                        KartenZeile(t.name, unterzeile = t.nummer?.let { "Nr. $it" }, aktionLabel = "Als Partner wählen", aktion = waehlen)
                     }
                 }
                 if (liste.size > 8) BlattNotiz(MitgliederLogik.MEHR_TREFFER)
@@ -217,14 +203,14 @@ fun GemeinschaftBlatt(m: MitgliedModell, schutz: (Boolean) -> Unit, zu: () -> Un
         when {
             artenFehler != null -> {
                 BlattFehler(artenFehler ?: "")
-                Row(Modifier.fillMaxWidth()) { Verweis("Noch einmal", gesperrt = laeuft) { artenVersuch++ } }
+                Row(Modifier.fillMaxWidth()) { Verweis("Noch einmal") { artenVersuch++ } }
             }
             a == null -> BlattNotiz("Lädt …")
             a.isEmpty() -> BlattNotiz("Es gibt keine aktive Beitragsart für Paare.")
-            else -> WahlKapseln(a.map { it.id to (it.name ?: "") }, art, { art = it }, gesperrt = laeuft)
+            else -> WahlKapseln(a.map { it.id to (it.name ?: "") }, art, v.eingabe { art = it })
         }
         Karte(Modifier.padding(top = 6.dp)) {
-            SchalterZeile("Schon ab diesem Jahr", korrektur, { korrektur = it }, erste = true, laeuft = laeuft)
+            SchalterZeile("Schon ab diesem Jahr", korrektur, v.eingabe { korrektur = it }, erste = true)
         }
         BlattNotiz(MitgliederLogik.gemeinschaftSatz(korrektur, m.heute))
     }

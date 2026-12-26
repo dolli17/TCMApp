@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tcmuckensturm.app.bildschirme.BlattFenster
 import de.tcmuckensturm.app.bildschirme.Karte
 import de.tcmuckensturm.app.bildschirme.KleinKopf
 import de.tcmuckensturm.app.bildschirme.LeerKarte
@@ -73,10 +74,10 @@ fun MitgliedBildschirm(personId: String, wege: VerwaltungWege) {
     LaunchedEffect(Unit) { m.erscheinen() }
     MitgliedAnsicht(m, wege, glocke = { Glocke() }, oeffnen = { blatt = it })
     if (blattErlaubt(m) { blatt = null }) blatt?.let { b ->
-        VerwaltungFormFenster(schliessen = { blatt = null }) { schutz, zu ->
+        BlattFenster(m::melden, weg = { blatt = null }) {
             when (b) {
-                MitgliedBlatt.SCHLUESSEL -> SchluesselBlatt(m, schutz, zu)
-                MitgliedBlatt.GEMEINSCHAFT -> GemeinschaftBlatt(m, schutz, zu)
+                MitgliedBlatt.SCHLUESSEL -> SchluesselBlatt(m, it)
+                MitgliedBlatt.GEMEINSCHAFT -> GemeinschaftBlatt(m, it)
             }
         }
     }

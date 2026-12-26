@@ -9,133 +9,96 @@
  *
  * Die App prueft nur, dass der Titel nicht leer ist. Lehnt die Datenbank ab
  * (zu kurz, zu lang, 5 Meldungen in 24 Stunden …), bleibt das Blatt offen und
- * zeigt ihren Satz. Klappt es, schliesst das Blatt und `fertig` meldet die Art;
- * die Bestaetigung zeigt der Bildschirm darunter.
+ * zeigt ihren Satz am Knopf. Klappt es, zeigt der Knopf den Haken, das Blatt
+ * schliesst, und der Bildschirm darunter sagt Danke.
  */
 
 package de.tcmuckensturm.app.bildschirme.konto
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.tcmuckensturm.app.bildschirme.Blatt
+import de.tcmuckensturm.app.bildschirme.BlattFenster
+import de.tcmuckensturm.app.bildschirme.BlattSchutz
 import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.FeldStil
 import de.tcmuckensturm.app.bildschirme.GrossKnopf
+import de.tcmuckensturm.app.bildschirme.KnopfGruppe
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.Knopfstand
 import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.ReiterWahl
-import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
+import de.tcmuckensturm.app.bildschirme.SeiteMitLeiste
+import de.tcmuckensturm.app.bildschirme.eingabenStehen
 import de.tcmuckensturm.app.bildschirme.mitTrennung
 import de.tcmuckensturm.app.daten.RueckmeldungsArt
 import de.tcmuckensturm.app.daten.Schreibergebnis
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Radius
-import kotlinx.coroutines.launch
 
 /** Was das Blatt zum Senden aufruft: Art, Titel, Beschreibung (leer heisst keine). */
 typealias Einreichen = suspend (RueckmeldungsArt, String, String?) -> Schreibergebnis<String>
 
-/**
- * Das Blatt als ModalBottomSheet. Mit Eingaben und waehrend des Sendens
- * springt es beim Wischen zurueck; die Zurueck-Taste zeigt mit Eingaben die
- * Rueckfrage wie das ✕ und tut waehrend des Sendens nichts.
- * Material 3 (1.4) fragt bei der Zurueck-Taste `confirmValueChange` nicht;
- * die faengt deshalb der BackHandler in [EinreichenBlattInhalt] ab.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Mit Eingaben fragen Wischen, Zurueck und ✕ erst nach. */
 @Composable
-fun EinreichenBlatt(
-    art: RueckmeldungsArt,
-    senden: Einreichen,
-    fertig: (RueckmeldungsArt) -> Unit,
-    schliessen: () -> Unit,
-) {
-    val f = TcmTheme.farben
-    var sperre by remember { mutableStateOf(false) }
-    val sperrt by rememberUpdatedState(sperre)
-    val zustand = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !sperrt })
-    ModalBottomSheet(
-        onDismissRequest = schliessen,
-        sheetState = zustand,
-        containerColor = f.bg,
-        contentColor = f.ink,
-        shape = RoundedCornerShape(topStart = Radius.blatt, topEnd = Radius.blatt),
-    ) {
-        EinreichenBlattInhalt(art, senden, fertig, schliessen, gesperrt = { sperre = it })
-    }
+fun EinreichenBlatt(art: RueckmeldungsArt, senden: Einreichen, melden: (text: String, gesehen: Boolean) -> Unit, weg: () -> Unit) {
+    BlattFenster(melden, weg, griff = TcmTheme.farben.ink2) { EinreichenBlattInhalt(art, senden, it) }
 }
 
 /** Der Inhalt des Blatts, ohne das Blatt selbst - so zeichnen ihn auch die Bildschirmfotos. */
 @Composable
-fun EinreichenBlattInhalt(
-    start: RueckmeldungsArt,
-    senden: Einreichen,
-    fertig: (RueckmeldungsArt) -> Unit,
-    schliessen: () -> Unit,
-    gesperrt: (Boolean) -> Unit = {},
-) {
+fun EinreichenBlattInhalt(start: RueckmeldungsArt, senden: Einreichen, blatt: Blatt) {
     val f = TcmTheme.farben
-    val scope = rememberCoroutineScope()
+    val vorgang = blatt.vorgang
     var art by rememberSaveable { mutableStateOf(start) }
     var titel by rememberSaveable { mutableStateOf("") }
     var beschreibung by rememberSaveable { mutableStateOf("") }
-    var fehler by remember { mutableStateOf<String?>(null) }
-    var laeuft by remember { mutableStateOf(false) }
-    var verwerfen by remember { mutableStateOf(false) }
-    val geaendert = titel.isNotEmpty() || beschreibung.isNotEmpty()
-    // Mit Eingaben schliesst Wischen das Blatt nicht; erst die Rueckfrage.
-    LaunchedEffect(geaendert, laeuft) { gesperrt(geaendert || laeuft) }
-    // Dasselbe fuer die Zurueck-Taste: mit Eingaben die Rueckfrage, beim Senden nichts.
-    BackHandler(enabled = geaendert || laeuft) { if (!laeuft) verwerfen = true }
+    BlattSchutz(blatt, ungesichert = titel.isNotEmpty() || beschreibung.isNotEmpty(), titel = "Eingaben verwerfen?")
 
-    Column(Modifier.fillMaxWidth().imePadding()) {
+    val absenden: () -> Unit = {
+        val gesendet = art
+        vorgang.senden {
+            when (val r = senden(gesendet, titel.trim(), beschreibung.trim().ifEmpty { null })) {
+                is Schreibergebnis.Ok -> Knopfstand.Geschafft(IdeenLogik.danke(gesendet))
+                is Schreibergebnis.Fehler ->
+                    Knopfstand.Gescheitert(Knopffehler(if (r.ohneAntwort) IdeenLogik.offen(gesendet) else r.meldung, ohneAntwort = r.ohneAntwort))
+            }
+        }
+    }
+
+    SeiteMitLeiste(
+        leiste = {
+            KnopfGruppe(vorgang, inLeiste = true) {
+                GrossKnopf(IdeenLogik.knopf(art), gesperrt = !IdeenLogik.kannSenden(titel), bild = it, aktion = absenden)
+            }
+        },
+        modifier = Modifier.imePadding(),
+        fuellt = false,
+    ) {
         Column(
             Modifier
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(top = 12.dp, bottom = 20.dp),
         ) {
@@ -149,47 +112,23 @@ fun EinreichenBlattInhalt(
                         modifier = Modifier.semantics { heading() },
                     )
                 }
-                RunderKnopf(Icons.Filled.Close, "Schließen", groesse = 36.dp, farbe = f.ink2, gesperrt = laeuft) {
-                    // Waehrend des Sendens nicht: Schliessen braeche die Anfrage ab, ohne Bestaetigung. `gesperrt`
-                    // allein reicht nicht, es greift erst mit dem naechsten Bild.
-                    when {
-                        laeuft -> Unit
-                        geaendert -> verwerfen = true
-                        else -> schliessen()
-                    }
-                }
+                // Waehrend des Sendens nicht: Es saehe aus, als sei damit alles abgebrochen.
+                RunderKnopf(Icons.Filled.Close, "Schließen", groesse = 36.dp, farbe = f.ink2, gesperrt = blatt.laeuft, aktion = blatt::zurueck)
             }
             Spacer(Modifier.height(20.dp))
-            ReiterWahl(RueckmeldungsArt.entries.map { it to it.label }, art, beschriftung = "Art") {
-                art = it
-                fehler = null
-            }
-            Spacer(Modifier.height(16.dp))
-
-            fehler?.let {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(f.red.copy(alpha = 0.1f), RoundedCornerShape(16.dp))
-                        .padding(14.dp)
-                        .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive },
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(Icons.Filled.Warning, contentDescription = null, tint = f.redInk, modifier = Modifier.size(18.dp))
-                    Text(it, style = Entwurf.subheadline, color = f.redInk)
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.eingabenStehen(vorgang), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                ReiterWahl(
+                    RueckmeldungsArt.entries.map { it to it.label },
+                    art,
+                    Modifier.padding(bottom = 6.dp),
+                    beschriftung = "Art",
+                    wahl = vorgang.eingabe { art = it },
+                )
                 val gross = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences)
                 RahmenFeld(
                     "Titel",
                     titel,
-                    {
-                        titel = it
-                        fehler = null
-                    },
+                    vorgang.eingabe { titel = it },
                     hinweis = IdeenLogik.hinweisTitel(art),
                     stil = FeldStil.GRAU,
                     tastatur = gross,
@@ -197,10 +136,7 @@ fun EinreichenBlattInhalt(
                 RahmenFeld(
                     "Beschreibung (freiwillig)",
                     beschreibung,
-                    {
-                        beschreibung = it
-                        fehler = null
-                    },
+                    vorgang.eingabe { beschreibung = it },
                     hinweis = IdeenLogik.hinweisBeschreibung(art),
                     stil = FeldStil.GRAU,
                     tastatur = gross,
@@ -214,43 +150,5 @@ fun EinreichenBlattInhalt(
                 modifier = Modifier.padding(top = 12.dp, start = 2.dp, end = 2.dp),
             )
         }
-        Column(Modifier.fillMaxWidth()) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(f.line))
-            GrossKnopf(
-                IdeenLogik.knopf(art),
-                Modifier.navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 12.dp, bottom = 8.dp),
-                laeuft = laeuft,
-                gesperrt = !IdeenLogik.kannSenden(titel),
-            ) {
-                if (laeuft || !IdeenLogik.kannSenden(titel)) return@GrossKnopf
-                laeuft = true
-                fehler = null
-                val gesendet = art
-                scope.launch {
-                    val r = senden(gesendet, titel.trim(), beschreibung.trim().ifEmpty { null })
-                    laeuft = false
-                    when (r) {
-                        is Schreibergebnis.Ok -> {
-                            fertig(gesendet)
-                            schliessen()
-                        }
-                        is Schreibergebnis.Fehler -> fehler = r.meldung
-                    }
-                }
-            }
-        }
-    }
-
-    if (verwerfen) {
-        Rueckfrage(
-            titel = "Eingaben verwerfen?",
-            aktion = "Verwerfen",
-            abbrechenText = "Weiter bearbeiten",
-            abbrechen = { verwerfen = false },
-            bestaetigen = {
-                verwerfen = false
-                schliessen()
-            },
-        )
     }
 }

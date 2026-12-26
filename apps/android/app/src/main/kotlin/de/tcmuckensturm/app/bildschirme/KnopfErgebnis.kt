@@ -317,15 +317,26 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
      * Um jede Eingabe, die zum Knopf gehoert: Wer etwas aendert, hat den Fehler gelesen. Nach dem Absenden aendert
      * sich nichts mehr, gleich ob Finger, Tastatur oder TalkBack; das Feld behaelt dabei Fokus und Aussehen.
      */
-    fun <T> eingabe(setzen: (T) -> Unit): (T) -> Unit = {
+    fun <T> eingabe(feld: String? = null, setzen: (T) -> Unit): (T) -> Unit = {
         if (!gesperrt) {
-            fehlerVerwerfen()
+            fehlerVerwerfen(feld)
             setzen(it)
         }
     }
 
-    /** Wer etwas aendert, was zum Knopf gehoert, hat den Fehler gelesen. Laeuft schon ein neuer Versuch, geht nur der alte Grund. */
-    fun fehlerVerwerfen() {
+    /** Wie [eingabe], fuer einen Tipp ohne Wert ("Zeile entfernen"). */
+    fun tipp(tun: () -> Unit): () -> Unit {
+        val nehmen = eingabe<Unit> { tun() }
+        return { nehmen(Unit) }
+    }
+
+    /**
+     * Wer etwas aendert, was zum Knopf gehoert, hat den Fehler gelesen. Mit `feld` bleibt der Grund an einem anderen
+     * Feld stehen. Laeuft schon ein neuer Versuch, geht nur der alte Grund.
+     */
+    fun fehlerVerwerfen(feld: String? = null) {
+        val an = grund?.feld
+        if (feld != null && an != null && an != feld) return
         grund = null
         if (stand is Knopfstand.Gescheitert) stand = Knopfstand.Ruhe
     }
