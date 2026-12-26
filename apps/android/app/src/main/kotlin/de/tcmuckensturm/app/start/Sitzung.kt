@@ -70,6 +70,15 @@ class Sitzung(
     private val _ziel = MutableStateFlow<StartZiel>(StartZiel.Laden)
     val ziel: StateFlow<StartZiel> = _ziel.asStateFlow()
 
+    private val _anmeldungBereit = MutableStateFlow(false)
+
+    /**
+     * Entschieden ist, dass es bei der Anmeldung bleibt: Auf einen Wechsel wartet dort nichts mehr. Haengt
+     * nicht am Wechsel von [ziel], denn eine verspaetete Abmeldung kann eine neue Sitzung beenden, waehrend
+     * die Anmeldung laengst wieder dasteht.
+     */
+    val anmeldungBereit: StateFlow<Boolean> = _anmeldungBereit.asStateFlow()
+
     /** Der offene Link aus der E-Mail; null, solange keiner offen ist. */
     private val _passwort = MutableStateFlow<PasswortZustand?>(null)
     val passwort: StateFlow<PasswortZustand?> = _passwort.asStateFlow()
@@ -100,7 +109,9 @@ class Sitzung(
                         entscheiden()
                     } else {
                         runde += 1
-                        _ziel.value = StartLogik.nachAbmelden(_ziel.value)
+                        val neu = StartLogik.nachAbmelden(_ziel.value)
+                        _ziel.value = neu
+                        _anmeldungBereit.value = neu == StartZiel.Anmelden
                         _ich.value = null
                         nachAbmelden()
                     }
@@ -138,6 +149,8 @@ class Sitzung(
             this.email = email.trim()
             this.password = passwort
         }
+        // Ist die Sitzung schon wieder beendet, kommt auch kein Wechsel.
+        if (client.auth.currentSessionOrNull() != null) _anmeldungBereit.value = false
         null
     } catch (e: CancellationException) {
         throw e
@@ -316,6 +329,7 @@ class Sitzung(
     fun zurAnmeldung() {
         runde += 1
         _ziel.value = StartZiel.Anmelden
+        _anmeldungBereit.value = true
     }
 
     companion object {

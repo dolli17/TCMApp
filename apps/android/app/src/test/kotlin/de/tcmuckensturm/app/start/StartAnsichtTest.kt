@@ -1,5 +1,7 @@
 package de.tcmuckensturm.app.start
 
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.runtime.getValue
@@ -10,7 +12,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -18,6 +20,12 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.daten.Antwort
 import de.tcmuckensturm.app.theme.TcmTheme
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,7 +44,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h1200dp-xxhdpi")
 class StartAnsichtTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val test by lazy { Testsitzung() }
 
@@ -45,7 +53,15 @@ class StartAnsichtTest {
 
     private fun zeige() {
         test.sonstLeer()
-        compose.setContent { StartAnsicht(test.sitzung) }
+        setzeInhalt()
+    }
+
+    private fun setzeInhalt() = compose.runOnUiThread { compose.activity.setContent { StartAnsicht(test.sitzung) } }
+
+    private fun drehen() {
+        compose.activityRule.scenario.recreate()
+        setzeInhalt()
+        compose.waitForIdle()
     }
 
     private fun anmelden() {
@@ -139,8 +155,64 @@ class StartAnsichtTest {
         compose.onNodeWithText("Zur Anmeldung").performClick()
         compose.bis("Weiche") { test.sitzung.ziel.value == StartZiel.Anmelden }
         compose.mainClock.autoAdvance = true
-        compose.bis("Anmelden ist frei") { compose.onAllNodes(hasText("Anmelden") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        compose.bis("Anmelden ist frei") { anmeldenIstFrei() }
         assertTrue(!compose.zeigt("Zur Anmeldung"))
+    }
+
+    private fun anmeldenIstFrei() = compose.onAllNodes(hasText("Anmelden") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+
+    /** Die Abmeldung des Kontos ohne Zugang haengt noch. Inzwischen meldet sich ein anderes an, und sie beendet dessen Sitzung mit. */
+    private fun spaeteAbmeldung(drehen: Boolean) {
+        val tor = CountDownLatch(1)
+        test.anmeldungGelingt("""{"zugang":false,"grund":"gesperrt","onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        test.server.auth("logout") {
+            tor.await()
+            Antwort.LEER
+        }
+        zeige()
+        anmelden()
+        compose.bisText("Kein Zugang mehr")
+        compose.bis("Abmeldung unterwegs") { test.server.auths("logout").isNotEmpty() }
+        compose.onNodeWithText("Zur Anmeldung").performClick()
+        compose.bis("nur noch die Anmeldung") { !compose.zeigt("Zur Anmeldung") }
+
+        test.anmeldungGelingt()
+        test.server.auth("token") { Antwort.sitzung("at-2") }
+        anmelden()
+        compose.bis("das andere Konto ist angemeldet") { test.client.auth.currentAccessTokenOrNull() == "at-2" }
+        if (drehen) drehen()
+        compose.waitForIdle()
+        assertTrue("wartet auf den Wechsel", !anmeldenIstFrei())
+        tor.countDown()
+        compose.bis("Anmelden ist wieder frei") { anmeldenIstFrei() }
+        assertEquals(StartZiel.Anmelden, test.sitzung.ziel.value)
+
+        compose.onNodeWithText("Anmelden").performClick()
+        compose.bis("Tabs") { tabDa("Start") }
+    }
+
+    @Test
+    fun nachSpaeterAbmeldungLaesstSichDerKnopfBenutzen() = spaeteAbmeldung(drehen = false)
+
+    @Test
+    fun auchNachDemDrehen() = spaeteAbmeldung(drehen = true)
+
+    /** Die Sitzung ist schon wieder weg, bevor der Knopf vom Erfolg erfaehrt. */
+    @Test
+    fun abmeldungVorDemErfolg() {
+        test.anmeldungGelingt()
+        test.server.auth("token") { Antwort.sitzung("at-weg") }
+        zeige()
+        compose.bisText("Willkommen zurück auf dem Platz.")
+        // Unverzoegert: laeuft noch innerhalb von signInWith.
+        val beendet = test.scope.launch(Dispatchers.Unconfined) {
+            test.client.auth.sessionStatus.first { it is SessionStatus.Authenticated }
+            test.client.auth.clearSession()
+        }
+        anmelden()
+        compose.bis("Sitzung beendet") { beendet.isCompleted }
+        compose.bis("Anmelden ist wieder frei") { anmeldenIstFrei() }
+        assertEquals(StartZiel.Anmelden, test.sitzung.ziel.value)
     }
 
     @Test

@@ -155,7 +155,7 @@ fun AnmeldeSeite(
             SeiteMitLeiste(fuss, verdeckt = WindowInsets.statusBars.getTop(LocalDensity.current), inhalt = seite)
         }
         if (meldungen != null) {
-            SnackbarHost(meldungen, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) { RueckmeldungAusSnackbar(it) }
+            SnackbarHost(meldungen, Modifier.align(Alignment.BottomCenter).statusBarsPadding().navigationBarsPadding().padding(12.dp)) { RueckmeldungAusSnackbar(it) }
         }
     }
 }

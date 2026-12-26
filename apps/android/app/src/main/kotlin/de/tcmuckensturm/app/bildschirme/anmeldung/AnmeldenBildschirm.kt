@@ -35,25 +35,28 @@ import androidx.compose.ui.text.input.KeyboardType
 import de.tcmuckensturm.app.bildschirme.GrossKnopf
 import de.tcmuckensturm.app.bildschirme.KnopfGruppe
 import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.Knopfstand
 import de.tcmuckensturm.app.bildschirme.Knopfvorgang
 import de.tcmuckensturm.app.bildschirme.rememberKnopfvorgang
 import de.tcmuckensturm.app.start.LocalSitzung
-import de.tcmuckensturm.app.start.StartZiel
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun AnmeldenBildschirm() {
     val sitzung = LocalSitzung.current
     val email = rememberTextFieldState()
     val passwort = rememberTextFieldState()
-    // Nach dem Erfolg bleibt der Knopf gesperrt: Gleich wechselt die Weiche den Bildschirm.
     val vorgang = rememberKnopfvorgang()
     var vergessenOffen by rememberSaveable { mutableStateOf(false) }
 
-    // Von "Kein Zugang" sofort zurueck: Die Weiche blendet noch, und dieselbe Seite wird wieder gebraucht.
-    LaunchedEffect(vorgang) {
-        sitzung.ziel.drop(1).filter { it == StartZiel.Anmelden }.collect { vorgang.freigeben() }
+    // Nach dem Erfolg bleibt der Knopf gesperrt, bis die Weiche wechselt. Frei wird er, wenn es doch bei der Anmeldung
+    // bleibt: von "Kein Zugang" sofort zurueck, oder eine verspaetete Abmeldung hat die Sitzung gleich wieder beendet.
+    LaunchedEffect(vorgang, vorgang.stand) {
+        if (vorgang.stand == Knopfstand.Erfolg) {
+            sitzung.anmeldungBereit.first { it }
+            vorgang.freigeben()
+        }
     }
 
     // Wer weitertippt, korrigiert gerade. drop(1): nach dem Drehen bleibt der Fehler stehen.
