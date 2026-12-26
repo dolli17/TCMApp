@@ -136,7 +136,8 @@ struct PasswortSetzenBildschirm: View {
         guard let lauf = vorgang.starte() else { return }
         if let fehler = PasswortRegeln.pruefen(passwort: passwort, wiederholung: wiederholung) {
             let feld = fehler == PasswortTexte.zuKurz ? "passwort" : "wiederholung"
-            return vorgang.gescheitert(lauf, Fehlschlag(text: fehler, feld: feld))
+            vorgang.gescheitert(lauf, Fehlschlag(text: fehler, feld: feld))
+            return
         }
         let (neu, runde) = (passwort, sitzung.linkRunde)
         Task {
@@ -147,9 +148,12 @@ struct PasswortSetzenBildschirm: View {
                 vorgang.gescheitert(lauf, Fehlschlag(
                     text: absage.ohneAntwort ? PasswortTexte.setzenOhneAntwort : absage.text, ohneAntwort: absage.ohneAntwort
                 ))
-            } else if vorgang.gelungen(lauf, meldung: "Passwort gespeichert.") {
-                // In die Weiche: sie kennt das offene Onboarding und "Kein Zugang".
-                sitzung.passwortSchliessen()
+            } else {
+                vorgang.gelungen(lauf) { haken in
+                    // In die Weiche: sie kennt das offene Onboarding und "Kein Zugang". Nach Zurueck oder einem neuen Link nicht noch einmal.
+                    if haken == .gesehen { sitzung.passwortSchliessen() }
+                    FehlerAnsage.beimWechsel("Passwort gespeichert.")
+                }
             }
         }
     }

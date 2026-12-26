@@ -204,7 +204,7 @@ private struct BestaetigungsLeiste: ViewModifier {
                     .padding(.bottom, 12)
                     .onTapGesture { self.text = nil }
                     .transition(ruhig ? .identity : .opacity)
-                    .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
+                    .onAppear { FehlerAnsage.senden(text) }
                     .task(id: text) {
                         try? await Task.sleep(for: .seconds(ok ? 4 : 8))
                         if !Task.isCancelled && self.text == text { self.text = nil }

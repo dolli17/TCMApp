@@ -352,6 +352,12 @@ extension View {
 enum FehlerAnsage {
     /// Austauschbar, damit Tests mithoeren koennen.
     static var senden: (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) }
+    /// Waehrend ein Blatt schliesst: Mit Vorrang, sonst redet VoiceOver mit der neuen Seite darueber hinweg.
+    static var beimWechsel: (String) -> Void = {
+        UIAccessibility.post(notification: .announcement, argument: NSAttributedString(
+            string: $0, attributes: [.accessibilitySpeechAnnouncementPriority: UIAccessibilityPriority.high]
+        ))
+    }
 }
 
 extension View {
@@ -506,6 +512,7 @@ struct RahmenFeld: View {
     @FocusState private var imFeld: Bool
     @Environment(\.accessibilityReduceMotion) private var ruhig
     @Environment(\.isEnabled) private var bedienbar
+    @Environment(\.eingabeSteht) private var steht
 
     private var aktiv: Bool { (imFeld || tausch != nil) && !gesperrt }
 
@@ -586,7 +593,7 @@ struct RahmenFeld: View {
 
     /// SwiftUI schreibt schon beim Antippen denselben Text zurueck. Die Formulare nehmen beim Schreiben ihren Fehler weg; er soll aber bis zur Korrektur stehen.
     private var geschrieben: Binding<String> {
-        Binding(get: { text }, set: { if $0 != text { text = $0 } })
+        Binding(get: { text }, set: { if $0 != text, !steht { text = $0 } })
     }
 
     private var eingabe: some View {
@@ -765,7 +772,8 @@ struct GrossKnopf: View {
     var body: some View {
         if let vorgang {
             VorgangKnopf(
-                titel: titel, vorne: vorne, hinten: hinten, getoent: stil == .zweit, gesperrt: gesperrt, vorgang: vorgang, aktion: aktion
+                titel: titel, vorne: vorne, hinten: hinten, getoent: stil == .zweit, gesperrt: gesperrt, federt: stil != .rot,
+                vorgang: vorgang, aktion: aktion
             )
         } else {
             schlicht

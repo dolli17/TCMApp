@@ -300,13 +300,24 @@ class BildschirmTestfall: XCTestCase {
         UserDefaults.standard.removeObject(forKey: PushZentrale.markeSchluessel)
     }
 
-    /// Was VoiceOver an Feldfehlern ansagt, seit `hoereMit()`.
+    /// Was VoiceOver an Fehlern und Ergebnissen ansagt und was man dabei spuert, seit `hoereMit()`.
     private(set) var angesagt: [String] = []
+    private(set) var haptik: [UINotificationFeedbackGenerator.FeedbackType] = []
 
     func hoereMit() {
-        let vorher = FehlerAnsage.senden
+        let vorher = (FehlerAnsage.senden, FehlerAnsage.beimWechsel, ErgebnisHaptik.senden)
         FehlerAnsage.senden = { [weak self] in self?.angesagt.append($0) }
-        addTeardownBlock { @MainActor in FehlerAnsage.senden = vorher }
+        FehlerAnsage.beimWechsel = { [weak self] in self?.angesagt.append($0) }
+        ErgebnisHaptik.senden = { [weak self] in self?.haptik.append($0) }
+        addTeardownBlock { @MainActor in (FehlerAnsage.senden, FehlerAnsage.beimWechsel, ErgebnisHaptik.senden) = vorher }
+    }
+
+    /// Alle Knoepfe mit Vorgang gehen ab jetzt nach dieser Uhr.
+    func stelleUhr() -> Stelluhr {
+        let uhr = Stelluhr()
+        Vorgang.uhr = uhr.uhr
+        addTeardownBlock { @MainActor in Vorgang.uhr = Vorgang.Uhr() }
+        return uhr
     }
 
     override func tearDown() async throws {

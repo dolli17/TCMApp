@@ -5,12 +5,15 @@ import Foundation
 @MainActor
 final class Stelluhr {
     private(set) var jetzt = ContinuousClock.now
+    /// "Bewegung reduzieren"
+    var ruhig = false
     private var wartende: [(bis: ContinuousClock.Instant, weiter: UnsafeContinuation<Void, Never>)] = []
 
     var uhr: Vorgang.Uhr {
         Vorgang.Uhr(
             jetzt: { MainActor.assumeIsolated { self.jetzt } },
-            warte: { dauer in await self.warte(dauer) }
+            warte: { dauer in await self.warte(dauer) },
+            ruhig: { self.ruhig }
         )
     }
 

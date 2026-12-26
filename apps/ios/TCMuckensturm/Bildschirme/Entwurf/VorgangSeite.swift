@@ -36,6 +36,26 @@ extension EnvironmentValues {
     }
 }
 
+private struct EingabeSteht: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Gespeichert, gleich schliesst sich die Seite: Felder nehmen nichts mehr an. Nicht `disabled`, sonst ginge die
+    /// Tastatur zu, und der Knopf fuehre mit dem Haken nach unten.
+    var eingabeSteht: Bool {
+        get { self[EingabeSteht.self] }
+        set { self[EingabeSteht.self] = newValue }
+    }
+}
+
+extension View {
+    /// Fuer die Eingaben neben dem Knopf, nicht fuer Schliessen und Zurueck.
+    func eingabenStehen(nach vorgang: Vorgang?) -> some View {
+        environment(\.eingabeSteht, vorgang?.bestaetigt == true).allowsHitTesting(vorgang?.bestaetigt != true)
+    }
+}
+
 /// Ein Knopf oder eine Gruppe mit dem Grund des letzten Fehlers. Gehoert in eine `VorgangSeite`.
 struct MitGrund<Knoepfe: View>: View {
     let vorgang: Vorgang
@@ -162,6 +182,7 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
                 if neu == nil, vorgang.phase != .gescheitert { nachfuehren(leser, nil) }
             }
         }
+        .background { Seitenwechsel { vorgang.seiteGeht($0) }.frame(width: 0, height: 0).accessibilityHidden(true) }
         .onAppear { sicht.verlassen = false }
         .onDisappear {
             sicht.verlassen = true
@@ -213,5 +234,28 @@ private struct ImBild: ViewModifier {
             guard let sicht = lage.bounds(of: .scrollView) else { return true }
             return sicht.maxY > 0 && sicht.minY < lage.size.height
         } action: { melde($0) }
+    }
+}
+
+/// Meldet, wann die Seite zu verschwinden beginnt (`true`) und wann sie wieder ganz da ist. Beim Wegwischen liegt
+/// dazwischen der Finger: `onDisappear` kommt erst, wenn sie weg ist.
+private struct Seitenwechsel: UIViewControllerRepresentable {
+    let melde: (Bool) -> Void
+
+    func makeUIViewController(context: Context) -> Waechter { Waechter() }
+    func updateUIViewController(_ waechter: Waechter, context: Context) { waechter.melde = melde }
+
+    final class Waechter: UIViewController {
+        var melde: (Bool) -> Void = { _ in }
+
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            melde(true)
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            melde(false)
+        }
     }
 }

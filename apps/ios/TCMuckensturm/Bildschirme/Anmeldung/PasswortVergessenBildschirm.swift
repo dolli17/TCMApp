@@ -66,7 +66,8 @@ struct PasswortVergessenBildschirm: View {
         guard let lauf = vorgang.starte() else { return }
         let ziel = adresse.wrappedValue
         if let fehler = PasswortRegeln.adressePruefen(ziel) {
-            return vorgang.gescheitert(lauf, Fehlschlag(text: fehler, feld: "email"))
+            vorgang.gescheitert(lauf, Fehlschlag(text: fehler, feld: "email"))
+            return
         }
         Task {
             if let absage = await sitzung.passwortLinkAnfordern(email: ziel) {
@@ -74,7 +75,7 @@ struct PasswortVergessenBildschirm: View {
                 vorgang.gescheitert(lauf, Fehlschlag(
                     text: absage.ohneAntwort ? PasswortTexte.linkOhneAntwort : absage.text, ohneAntwort: absage.ohneAntwort
                 ))
-            } else if vorgang.gelungen(lauf, meldung: PasswortTexte.unterwegs) {
+            } else if vorgang.sofortGelungen(lauf, meldung: PasswortTexte.unterwegs) {
                 gesendetAn = ziel
             }
         }
