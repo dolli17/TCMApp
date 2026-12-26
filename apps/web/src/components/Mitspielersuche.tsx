@@ -57,6 +57,10 @@ export const initialen = (vor?: string | null, nach?: string | null) =>
 export function Mitspielersuche(props: Props) {
   const [neu, setNeu] = useState<string>();
   const [suche, setSuche] = useState("");
+  /** Fester Schlüssel je Gast: Mit der Position als Schlüssel übernähme der
+      nachrückende Gast den Knopf des entfernten samt seiner Bewegung. */
+  const [gastSchluessel, setGastSchluessel] = useState(() => props.gaeste.map((_, i) => `g${i}`));
+  const naechsterGast = useRef(props.gaeste.length);
   const feldId = useId();
   const titelId = useId();
   const feld = useRef<HTMLInputElement>(null);
@@ -97,8 +101,18 @@ export function Mitspielersuche(props: Props) {
 
   function gastHinzu() {
     if (voll) return;
-    setNeu(`g${props.gaeste.length}`);
+    const schluessel = `g${naechsterGast.current++}`;
+    setNeu(schluessel);
+    // Beim Wechsel der Buchungsart kürzt das Blatt die Liste hinten.
+    setGastSchluessel([...gastSchluessel.slice(0, props.gaeste.length), schluessel]);
     props.onGaeste([...props.gaeste, GAST]);
+  }
+
+  function gastWeg(i: number, knopf: HTMLElement) {
+    // Der nachrückende Gast übernimmt den Fokus, sonst ginge er mit dem Knopf verloren.
+    if (document.activeElement === knopf) knopf.closest("li")?.nextElementSibling?.querySelector("button")?.focus({ preventScroll: true });
+    setGastSchluessel(gastSchluessel.filter((_, k) => k !== i));
+    props.onGaeste(props.gaeste.filter((_, k) => k !== i));
   }
 
   const gebuehr = props.gastgebuehrCents > 0 ? formatCents(props.gastgebuehrCents) : null;
@@ -186,7 +200,7 @@ export function Mitspielersuche(props: Props) {
             </li>
           ))}
           {props.gaeste.map((g, i) => (
-            <li key={`g${i}`} data-neu={neu === `g${i}`} className="gast">
+            <li key={gastSchluessel[i]} data-neu={neu === gastSchluessel[i]} className="gast">
               <span className="avatar gast" aria-hidden="true">G</span>
               <span className="wer">
                 <b>{g}</b>
@@ -196,7 +210,7 @@ export function Mitspielersuche(props: Props) {
                 type="button"
                 className="entfernen"
                 aria-label={`Gast ${i + 1} entfernen`}
-                onClick={() => props.onGaeste(props.gaeste.filter((_, k) => k !== i))}
+                onClick={(e) => gastWeg(i, e.currentTarget)}
               >
                 <Minus />
               </button>
@@ -236,13 +250,13 @@ export function Mitspielersuche(props: Props) {
           </li>
         ))}
         {props.gaeste.map((g, i) => (
-          <li key={`g${i}`} data-neu={neu === `g${i}`} className="kreis gewaehlt">
+          <li key={gastSchluessel[i]} data-neu={neu === gastSchluessel[i]} className="kreis gewaehlt">
             <button
               type="button"
               className="avatar gast"
               aria-label={`Gast ${i + 1} entfernen`}
               title={`Gast ${i + 1} entfernen`}
-              onClick={() => props.onGaeste(props.gaeste.filter((_, k) => k !== i))}
+              onClick={(e) => gastWeg(i, e.currentTarget)}
             >
               G
             </button>

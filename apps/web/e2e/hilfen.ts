@@ -204,3 +204,41 @@ export async function gebuchtFertig(page: Page) {
   await fenster.getByRole("button", { name: "Fertig", exact: true }).click();
   await expect(fenster).toHaveCount(0);
 }
+
+/**
+ * Drückt einen Knopf, den React durch den Klick für einen anderen weiterbenutzt
+ * („Zurück“ wird „Als bezahlt vermerken“): Schon das erste Bild mit der neuen
+ * Aufschrift zeigt ihn in Ruhe, ohne den Druck des vorigen.
+ */
+export async function wechseltOhneDruck(page: Page, knopf: Locator, mit: "Maus" | "Finger"): Promise<void> {
+  await knopf.scrollIntoViewIfNeeded();
+  await page.mouse.move(1, 1);
+  const lage = await knopf.evaluateHandle((k) => {
+    const vorher = k.textContent;
+    return { danach: new Promise((fertig) => {
+      const bild = () => {
+        if (k.textContent === vorher) return void requestAnimationFrame(bild);
+        setTimeout(() => { // gleich nach dem Zeichnen
+          const { translate, scale, transform } = getComputedStyle(k);
+          fertig({ derselbe: k.isConnected, druck: k.getAttribute("data-druck"), translate, scale, transform,
+            breite: (k as HTMLElement).style.getPropertyValue("--knopf-breite") === String((k as HTMLElement).offsetWidth) });
+        });
+      };
+      requestAnimationFrame(bild);
+    }) };
+  });
+  const k = (await knopf.boundingBox())!;
+  const [x, y] = [k.x + k.width / 2 + 5, k.y + k.height / 2];
+  if (mit === "Maus") {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.waitForTimeout(150); // ganz eingetaucht
+    await page.mouse.up();
+  } else {
+    const finger = await page.context().newCDPSession(page);
+    await finger.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    await finger.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await finger.detach();
+  }
+  expect(await lage.evaluate((l) => l.danach), mit).toEqual({ derselbe: true, druck: null, translate: "none", scale: "none", transform: "none", breite: true });
+}

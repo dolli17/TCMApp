@@ -370,8 +370,9 @@ body .auth-karte .anmelde-zeile input { min-height: 24px; padding: 0; font-size:
   .auth.auth-karte:not(.antragsseite) { position: relative; padding-bottom: 72px; }
   .auth-karte .sheet .rechtliches { position: absolute; left: 0; right: 0; bottom: 12px; margin: 0; }
 }
-/* Buchungsarten: passt in die Karte; wird es doch zu eng, rollt die Tabelle in sich */
-.arten-rahmen { max-width: 100%; overflow-x: auto; }
+/* Buchungsarten: passt in die Karte; wird es doch zu eng, rollt die Tabelle in sich.
+   Rechts 2 px Luft für das ::before des Stifts (bewegung.css), sonst erschiene beim Drüberfahren ein Rollbalken. */
+.arten-rahmen { margin-right: -2px; padding-right: 2px; overflow-x: auto; }
 .einstellungen-karte .arten-tabelle :is(thead th, tbody td) { white-space: normal; padding-right: 10px; font-size: 14px; }
 .einstellungen-karte .arten-tabelle tbody th { min-width: 96px; font-size: 15px !important; }
 .einstellungen-karte .arten-tabelle td:nth-child(3) { white-space: nowrap; }

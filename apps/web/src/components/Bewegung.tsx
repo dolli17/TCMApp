@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { KnopfBewegung } from "./KnopfBewegung";
 
 /**
  * Bewegung zwischen den Seiten (Board „Animationen“, Paket 2). Hängt einmal
@@ -303,7 +304,9 @@ function ListenBewegung() {
           if (n.matches(ZEILE) && !n.classList.contains("zeile-geist")) neu.push(n);
         });
         e.removedNodes.forEach((n) => {
-          if (n instanceof HTMLLIElement && !n.classList.contains("zeile-geist")) weg.push({ el: n, eltern, danach: e.nextSibling });
+          if (!(n instanceof HTMLLIElement) || n.classList.contains("zeile-geist")) return;
+          // Gäste sehen alle gleich aus: Zuklappen darf die letzte Zeile, dann liegt unter dem Zeiger sofort der nächste.
+          weg.push({ el: n, eltern, danach: n.matches(".gast") ? null : e.nextSibling });
         });
       }
       if (neu.length > 0 && neu.length <= 2 && weg.length === 0) neu.forEach(leuchten);
@@ -406,6 +409,7 @@ export function Bewegung() {
       <Ladebalken />
       <SeitenEinblendung />
       <ReiterGleiten />
+      <KnopfBewegung />
       <KnopfLaden />
       <ListenBewegung />
       <BlattGeist />

@@ -1,20 +1,139 @@
 /* ==========================================================================
-   Bewegung und Rückmeldung (Pakete 1 und 2): Knöpfe geben nach, laden mit
-   Kreisel und zeigen ein Häkchen; Toasts gleiten rein und raus; Ladebalken,
-   Einblenden der Seite und gleitende Reiter (components/Bewegung.tsx).
-   Kurz (100–260 ms), am Ende weich. „Bewegung reduzieren“ lässt nur das
-   Überblenden übrig. Wird ganz zuletzt geladen.
+   Bewegung und Rückmeldung (Pakete 1 und 2): Knöpfe tauchen ein und neigen
+   sich zur Maus, laden mit Kreisel und zeigen ein Häkchen; Toasts gleiten
+   rein und raus; Ladebalken, Einblenden der Seite und gleitende Reiter
+   (components/Bewegung.tsx). Kurz (80–480 ms), am Ende weich. „Bewegung
+   reduzieren“ lässt nur das Überblenden übrig. Wird ganz zuletzt geladen.
    ========================================================================== */
 
-:root { --ease-weich: cubic-bezier(.2, .8, .2, 1); }
-
-/* --- 1. Knöpfe geben nach ------------------------------------------------- */
-.knopf, .rueck-kreis, .toast-aktion {
-  transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .1s ease-out, opacity .1s ease-out;
+:root {
+  --ease-weich: cubic-bezier(.2, .8, .2, 1);
+  --ease-feder: cubic-bezier(.32, 1.68, .1, .9); /* rund 9 % Überschwingen, für 420 ms */
+  --ease-nachlauf: cubic-bezier(.16, 1, .3, 1); /* für 485 ms: bis auf 1 % wie 1 − e^(−t / 70 ms) */
 }
-:is(.knopf, .rueck-kreis, .toast-aktion):not(:disabled, [aria-disabled="true"]):active { transform: scale(.97); }
-/* Alles andere, was man drückt, wird kurz etwas blasser (wie iOS, 0.82) */
-:where(button, summary, [role="button"], a.akte-aktion):not(.knopf, .rueck-kreis, .toast-aktion, :disabled):active { opacity: .82; }
+
+/* --- 1. Knöpfe tauchen ein und neigen sich (docs/design/bewegung.md, 2) ---- */
+/* Alle Knöpfe mit eigener Fläche. Ein neuer Knopf ohne .knopf kommt in diese
+   Liste. Stellschrauben (Vorgabe: kleiner Knopf auf ruhiger Fläche):
+     --knopf-tiefe     so weit taucht er ein
+     --knopf-schatten  Schatten nach innen beim Drücken
+   components/KnopfBewegung.tsx liefert --knopf-breite und drei Attribute:
+     data-druck    Finger, Stift und Leertaste: wartet, tief oder tipp
+     data-maus     die Maus ist darüber, bei --maus-x und --maus-y (−1 bis 1).
+                   Nur damit zählt :hover: Nach einem Tipp mit dem Finger
+                   bliebe es stehen.
+     data-abbild   ab dem ersten von beiden, bis der Knopf wieder ruht
+   Eingetaucht wird über translate und scale, geneigt über transform; in Ruhe
+   sind alle drei none, der Knopf sieht aus wie ohne diese Regeln. */
+:root { --knopf-innen: inset 0 2px 5px rgba(10, 22, 36, .16); }
+:root[data-theme="dunkel"] { --knopf-innen: inset 0 2px 5px rgba(0, 0, 0, .28); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="hell"]) { --knopf-innen: inset 0 2px 5px rgba(0, 0, 0, .28); }
+}
+:is(
+  .knopf:not(span), .rueck-kreis, .toast-aktion, .glocke, .blatt-zu, .blatt-bearbeiten, .blatt-aktion,
+  .zeilen-stift, a.stift, .mehr-knopf, .fz-zu, .fz-csv, .entfernen, a.tag-pfeil, .onboarding-zurueck,
+  .tag-schieber a, .zaehler button, .geld-knopf, .kiosk-knopf, .kiosk-mehr button, .ungespeichert-leiste button
+) {
+  --knopf: 1;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--knopf-farbzeit, .15s) ease, border-color var(--knopf-farbzeit, .15s) ease,
+    color var(--knopf-farbzeit, .15s) ease, opacity .1s ease-out, box-shadow var(--knopf-zeit, .2s) ease-out,
+    translate var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder)),
+    scale var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder)), transform .485s var(--ease-nachlauf);
+
+  /* Gedrückt: mit der Maus (:active; wer wegzieht, lässt los) oder mit Finger,
+     Stift und Leertaste (data-druck). „tipp“ ist der Rest eines kurzen Tipps
+     und bleibt sichtbar, auch wenn sich der Knopf durch ihn sofort sperrt. */
+  &:is(
+    :not(:disabled, [aria-disabled="true"]):is(:active[data-maus]:hover:not([data-druck]), [data-druck="tief"]),
+    [data-druck="tipp"]
+  ) {
+    box-shadow: 0 0 0 transparent, var(--knopf-schatten, var(--knopf-innen));
+    @media (prefers-reduced-motion: reduce) and (forced-colors: active) { opacity: .82; } /* der Kontrastmodus streicht Schatten */
+    @media (prefers-reduced-motion: no-preference) {
+      --knopf-zeit: 80ms; --knopf-kurve: ease-out;
+      --knopf-ein: var(--knopf-tiefe, 1px);
+      --knopf-mass: calc(1 - 4 / var(--knopf-breite, 134)); /* insgesamt 4 schmaler, egal wie breit */
+      translate: 0 var(--knopf-ein);
+      scale: var(--knopf-mass);
+    }
+  }
+  &:active:not(:disabled) { opacity: 1; }
+
+  /* Die Trefferfläche bleibt, wo der Knopf in Ruhe steht: Ein durchsichtiges
+     Abbild macht die Gegenbewegung, mit derselben Dauer und Kurve, bis der
+     Knopf wieder ruht. will-change gibt ihm den Bezug, ohne position zu ändern;
+     nur so lange, sonst lägen Knöpfe in Ruhe über Leisten ohne z-index. */
+  &[data-abbild] { will-change: transform; }
+  &[data-abbild]::before {
+    content: ""; position: absolute; border: 0; border-radius: inherit; pointer-events: auto; /* auch wo ::before sonst Trennlinie ist */
+    inset: -2px; /* über den Rand, je nach Rahmen 1 bis 2 px: Firefox rundet bei krummen Maßen sonst daneben */
+    translate: 0 calc(var(--knopf-ein, 0px) / var(--knopf-mass, 1) * -1);
+    scale: calc(1 / var(--knopf-mass, 1));
+    transition: translate var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder)),
+      scale var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder)), transform .485s var(--ease-nachlauf);
+  }
+
+  @media (prefers-reduced-motion: reduce) { transition: box-shadow .12s ease-out !important; }
+}
+/* Firefox richtet die Seite am obersten sichtbaren Element aus. Wäre das der gedrückte Knopf, rutschte sie um 3 px. */
+[data-abbild] { overflow-anchor: none; }
+/* Die Zahl an der Glocke ragt oben rechts über den Kreis: Dort reicht auch das Abbild um sie herum. */
+.glocke[data-abbild]:has(.glocke-zahl)::before { inset: -4px -4px -2px -2px; border-top-right-radius: 10px; }
+:is(.knopf:not(.klein), .rueckfrage-blatt .knopf, .geld-knopf, .kiosk-knopf, .blatt-aktion, .kiosk-mehr button) { --knopf-tiefe: 2px; }
+:is(.knopf.haupt:not(.wartet), .knopf.gefahr:not(.klein, .rand), .rueckfrage-blatt .knopf:not(.leise)) {
+  --knopf-schatten: inset 0 2px 5px rgba(0, 0, 0, .28);
+}
+/* Klein, auch ohne .klein: Knöpfe in Tabellenzeilen und schmalen Leisten. Ein Blatt darin zählt für sich. */
+:is(td, .sammel-leiste, .filter-knoepfe) .knopf:not(dialog *) { --knopf-tiefe: 1px; }
+/* Als Text gestaltet: keine Fläche, also auch kein Schatten. */
+:is(.leerzustand, .onboarding-leiste) .knopf:not(dialog *) { --knopf-tiefe: 1px; --knopf-schatten: inset 0 0 0 transparent; }
+@media (prefers-reduced-motion: reduce) { /* Ohne Eintauchen braucht der Druck hier ein anderes Zeichen: eine leichte Tönung. */
+  :is(.leerzustand, .onboarding-leiste) .knopf:not(dialog *) { --knopf-schatten: inset 0 0 0 999px color-mix(in srgb, currentColor 10%, transparent); }
+}
+
+/* Die Maus ist darüber: wandern, neigen und ein leichter Schatten. Nur große
+   Knöpfe mit Fläche; rote (auch auf der roten Karte), kleine (auch ohne
+   .klein) und Text-Knöpfe nicht. Auch nicht die der schmalen Kasse: Ihre
+   Spalte rollt und bekäme davon Rollbalken. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :where(
+    .knopf:not(.klein, .gefahr, .gefahr-leise, .gefahr-sanft, .gefahr-text), .rueckfrage-blatt .knopf:not(.gefahr),
+    .geld-knopf:not(.ohne-mandat *), .kiosk-knopf, .kiosk-mehr button, .blatt-aktion
+  ):where(:not(.kiosk-mobil, :is(td, .sammel-leiste, .filter-knoepfe, .leerzustand, .onboarding-leiste) .knopf:not(dialog *))) {
+    &[data-maus]:hover:not(:disabled, [aria-disabled="true"]) {
+      transform: perspective(500px) translate(calc(var(--maus-x) * 3px), calc(var(--maus-y) * 2px))
+        rotateX(calc(var(--maus-y) * -6deg)) rotateY(calc(var(--maus-x) * 6deg * min(1, 150 / var(--knopf-breite))));
+      box-shadow: 0 5px 14px color-mix(in srgb, var(--blue) 26%, transparent), inset 0 0 0 transparent;
+      /* Das Abbild hält dagegen. Geneigt ist die Seite unter dem Zeiger rund 1 % schmaler. */
+      &::before {
+        transform: translate(calc(var(--maus-x) * (.8% * min(1, var(--knopf-breite) / 150) - 3px)), calc(var(--maus-y) * -2px))
+          scale(1.01, 1.03);
+      }
+    }
+  }
+}
+
+/* Plus und Minus einer Menge haben keine eigene Fläche, und das Plus dehnt
+   seinen Klick am Rechner auf die ganze Kachel. Hier taucht nur das Zeichen ein. */
+:is(.stepper, .kiosk-stepper) button {
+  --knopf: 1;
+  -webkit-tap-highlight-color: transparent;
+  &:active:not(:disabled) { opacity: 1; }
+  & > span { display: inline-block; }
+  &::before, & > :is(svg, span) { transition: translate .42s var(--ease-feder), scale .42s var(--ease-feder); }
+  &:is(:not(:disabled):is(:active[data-maus]:hover:not([data-druck]), [data-druck="tief"]), [data-druck="tipp"]) {
+    @media (prefers-reduced-motion: no-preference) {
+      &::before, & > :is(svg, span) { translate: 0 1px; scale: .86; transition: translate 80ms ease-out, scale 80ms ease-out; }
+    }
+    @media (prefers-reduced-motion: reduce) { opacity: .82; }
+  }
+  @media (prefers-reduced-motion: reduce) { transition: opacity .12s ease-out !important; }
+}
+
+/* Alles andere, was man drückt (und in älteren Browsern jeder Knopf), wird kurz etwas blasser (wie iOS, 0.82) */
+:where(button, summary, [role="button"], a.akte-aktion):not(:disabled):active { opacity: .82; }
 
 /* --- 2. Laden und Erfolg im Knopf (components/KnopfInhalt.tsx) ------------- */
 .knopf-inhalt { display: inline-grid; place-items: center; vertical-align: middle; }
@@ -82,7 +201,6 @@ button:disabled:has(> .knopf-inhalt[data-zustand="laedt"]) { cursor: progress; }
 
 /* --- Bewegung reduzieren --------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
-  :is(.knopf, .rueck-kreis, .toast-aktion):not(:disabled):active { transform: none; }
   .hinweis.toast, .hinweis.toast.geht, .hinweis.fehler.einblenden, .knopf-inhalt[data-zustand="fertig"] > .knopf-fertig { animation-name: nur-blenden; }
   .ladebalken[data-stand="laeuft"] { animation: none; width: 60%; }
   .knopf-inhalt[data-zustand="laedt"] > .knopf-kreisel { animation-duration: 1.4s; }

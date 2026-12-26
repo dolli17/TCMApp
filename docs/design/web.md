@@ -70,7 +70,7 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Kennzahlen | `.kennzahlen` mit `.kennzahl` | Summen oben auf einer Übersicht, Zahl in Space Grotesk 32 |
 | Marke | `.statusmarke` mit `gelb`/`blau`/`rot`/`gruen`/`grau` | Stand einer Sache. Farben wie in `begriffe.md` |
 | Datumskachel | `.datums-kachel` (`.gross`) | Termine, Veranstaltungen, nächster Einzug |
-| Knopf | `.knopf` mit `haupt`, `klein`, `gefahr`, `gross`, `block` (`knoepfe-felder.css`) | Haupt blau gefüllt, Zweit weiß mit Rand, Klein grau getönt; alle Kapseln 15/600 |
+| Knopf | `.knopf` mit `haupt`, `klein`, `gefahr`, `gross`, `block` (`knoepfe-felder.css`) | Haupt blau gefüllt, Zweit weiß mit Rand, Klein grau getönt; alle Kapseln 15/600. Bewegung: „Drücken und Neigen“ unten |
 | Knopf mit Laden und Erfolg | `KnopfInhalt` | jeder Knopf, der etwas speichert |
 | Blatt | `FensterKnopf` + `BlattKopf`, Klasse `blatt-neu kasten-felder` | Anlegen und Bearbeiten. Titel groß links, rundes ✕ rechts, Hauptknopf unten, der sagt, was passiert („Speichern“, „Platz 2 buchen“) |
 | Rückfrage | `Rueckfrage`, `VerwerfenFrage` | vor Zerstörendem. Nie `window.confirm` |
@@ -101,7 +101,48 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Platzwahl | `Belegungsplan`, `.zeit-liste` | „Nur freie Zeiten“ gruppiert freie Plätze nach Beginn. Am Telefon bleibt die [gewählte Zeit](bilder/platzwahl-mobil.png) über „Buchen“ sichtbar. |
 | Vereinsmotiv | `Vereinsbild` | Dekoratives Panorama im Format 25∶9. `licht` aktiviert den einmaligen Lichtwechsel auf der Detailseite oder nach der Freischaltung. |
 | Kontostand | `Abrechnungsstand` | Gemeinsame Anzeige für Konto und Abrechnung. Die Teilbeträge stehen einzeln unter der offenen Gesamtsumme. |
-| Bewegung | `Bewegung`, `bewegung.css` | Blätter fahren ein, Listen blenden ein; `prefers-reduced-motion` schaltet ab |
+| Bewegung | `Bewegung`, `bewegung.css` | Knöpfe tauchen ein, Blätter fahren ein, Listen blenden ein; `prefers-reduced-motion` schaltet ab |
+
+### Drücken und Neigen
+
+Entschieden am 25.12.2026, Werte in [`bewegung.md`](bewegung.md) (Abschnitt 2). Die Regeln stehen
+einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfBewegung.tsx`.
+
+| Was | Drücken | Unter der Maus |
+|---|---|---|
+| Große Knöpfe mit Fläche: `.knopf`, Knöpfe der `Rueckfrage`, `.geld-knopf`, `.blatt-aktion`, `.kiosk-knopf`, `.kiosk-mehr button` | 2 px tiefer | neigen sich |
+| Rote Knöpfe und Knöpfe auf der roten Karte „Offen“; Knöpfe der schmalen Kasse (`.kiosk-mobil`, ihre Spalte rollt) | wie ihre Größe | bleiben still |
+| `.knopf.klein`, Knöpfe in Tabellenzeilen und schmalen Leisten; runde Symbolknöpfe (Zurück, Glocke, ✕, Stift, Tagespfeile); Plus und Minus der Begleitpersonen (`.zaehler`); Knopf im Toast und alle übrigen der Liste in `bewegung.css` | 1 px tiefer | bleiben still |
+| `.knopf` als Text (`.leerzustand`, `.onboarding-leiste`) | 1 px tiefer, kein Schatten | bleiben still |
+| Plus und Minus ohne eigene Fläche (`.stepper`; im Kiosk nur das Minus, das Plus gehört zur Kachel) | nur das Zeichen taucht ein | bleiben still |
+| Zeilen, Karten, Textverweise, Reiter, Auswahl, Platzraster | wie bisher (`button` und `summary` kurz blasser) | wie bisher |
+
+- Ein neuer Knopf ohne `.knopf` kommt in die Liste in `bewegung.css`. Keine eigene
+  `:active`-Bewegung und kein eigenes `transition` am Knopf.
+- **Die Trefferfläche bleibt stehen.** Bis der Knopf wieder ruht, hält sein `::before`
+  (durchsichtig) gegen die Bewegung. `::before` ist an diesen Knöpfen deshalb vergeben (auch für
+  Trennlinien), und ein Knopf darf kein `overflow: hidden` haben; `transform`, `translate` und
+  `scale` gehören der Bewegung.
+  Das `::before` reicht bis zu 2 px über den Knopf: Knöpfe brauchen mindestens 2 px Abstand.
+  In einem rollenden Rahmen (`overflow`) gilt das auch zur Kante, für geneigte sind es 8 px. Sonst
+  erscheint ein Rollbalken, sobald die Maus darüber ist. Playwright blendet Rollbalken aus: dort
+  `scrollWidth` und `clientWidth` vergleichen.
+  Ragt etwas über seine Form hinaus wie die Zahl an der Glocke, muss es dort mitreichen.
+- „Bewegung reduzieren“: kein Eintauchen, keine Neigung. Gedrückt blendet in 120 ms der Schatten
+  nach innen ein, am Text-Knopf eine leichte Tönung; Plus und Minus werden kurz blasser, im
+  Kontrastmodus (keine Schatten) jeder Knopf.
+- Der Schatten nach innen hat auf hellen Flächen 16 %, auf gefüllten und im dunklen Schema 28 %.
+- Mit Finger oder Stift taucht der Knopf nach 90 ms ein, damit Scrollen nichts auslöst. Ein kürzerer
+  Tipp zeigt sich nach dem Loslassen. Der Klick selbst wird nie verzögert.
+- Listen mit Knöpfen brauchen je Zeile einen festen Schlüssel, nie die Position. Sonst übernimmt
+  der nachrückende Knopf die Bewegung des entfernten. Sehen die Zeilen gleich aus wie bei den
+  Gästen, klappt trotzdem die letzte zu (`ListenBewegung`): Der zweite von zwei schnellen Klicks
+  trifft dann den nächsten Gast und nicht das zuklappende Abbild.
+- Heißt ein Knopf durch den Klick anders („Zurück“ wird „Als bezahlt vermerken“), zählt er als neuer
+  Knopf und ruht schon im nächsten Bild. Das macht `KnopfBewegung.tsx` für alle; dafür kein eigener
+  `key` und kein `autoFocus`: Beide verschieben Fokus und Scrollposition, und der zweite Klick eines
+  Doppelklicks trifft dann etwas anderes. Verglichen wird das `aria-label`, sonst der Text;
+  Kreisel und Häkchen aus `KnopfInhalt` ändern den Namen nicht.
 
 ### Gemeinsame Maße und Bedienung
 

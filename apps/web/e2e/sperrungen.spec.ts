@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { anmelden, NUTZER, erfolgIn } from "./hilfen";
+import { anmelden, NUTZER, erfolgIn, wechseltOhneDruck } from "./hilfen";
 import { alsKonto } from "./verwaltung-hilfen";
 
 /**
@@ -52,6 +52,11 @@ test.describe("Sperrungen", () => {
       await zeile.getByRole("button", { name: "Behalten" }).click();
       await expect(zeile.getByRole("button", { name: `${titel} aufheben` })).toBeVisible();
       if (vorher) await page.setViewportSize(vorher);
+
+      for (const mit of ["Maus", "Finger"] as const) {
+        await wechseltOhneDruck(page, zeile.getByRole("button", { name: `${titel} aufheben` }), mit);
+        await zeile.getByRole("button", { name: "Behalten" }).click();
+      }
 
       await zeile.getByRole("button", { name: `${titel} aufheben` }).click();
       await zeile.getByRole("button", { name: "Wirklich aufheben" }).click();
