@@ -1,14 +1,20 @@
 package de.tcmuckensturm.app.start
 
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -16,6 +22,12 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.daten.Antwort
 import de.tcmuckensturm.app.theme.TcmTheme
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -34,7 +46,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h1200dp-xxhdpi")
 class StartAnsichtTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val test by lazy { Testsitzung() }
 
@@ -43,7 +55,15 @@ class StartAnsichtTest {
 
     private fun zeige() {
         test.sonstLeer()
-        compose.setContent { StartAnsicht(test.sitzung) }
+        setzeInhalt()
+    }
+
+    private fun setzeInhalt() = compose.runOnUiThread { compose.activity.setContent { StartAnsicht(test.sitzung) } }
+
+    private fun drehen() {
+        compose.activityRule.scenario.recreate()
+        setzeInhalt()
+        compose.waitForIdle()
     }
 
     private fun anmelden() {
@@ -120,6 +140,146 @@ class StartAnsichtTest {
         assertEquals(StartZiel.Anmelden, test.sitzung.ziel.value)
     }
 
+    /** Zurueck, waehrend die Weiche noch blendet: Dieselbe Anmeldung steht wieder da und laesst sich benutzen. */
+    @Test
+    fun vonKeinZugangSofortZurueck() {
+        test.anmeldungGelingt("""{"zugang":false,"grund":"gesperrt","onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        zeige()
+        compose.bisText("Willkommen zurück auf dem Platz.")
+        compose.mainClock.autoAdvance = false
+        anmelden()
+        compose.bis("Kein Zugang") { test.sitzung.ziel.value is StartZiel.KeinZugang }
+        compose.bis("blendet noch") {
+            compose.mainClock.advanceTimeByFrame()
+            compose.zeigt("Zur Anmeldung")
+        }
+        assertTrue("die Anmeldung ist noch da", compose.zeigt("Willkommen zurück auf dem Platz."))
+        compose.onNodeWithText("Zur Anmeldung").performClick()
+        compose.bis("Weiche") { test.sitzung.ziel.value == StartZiel.Anmelden }
+        compose.mainClock.autoAdvance = true
+        compose.bis("Anmelden ist frei") { anmeldenIstFrei() }
+        assertTrue(!compose.zeigt("Zur Anmeldung"))
+
+        // Auf derselben Seite noch einmal: Der Balken kommt wieder.
+        val tor = CountDownLatch(1)
+        test.server.auth("token") {
+            tor.await()
+            Antwort.sitzung()
+        }
+        try {
+            compose.onNodeWithText("Anmelden").performClick()
+            compose.bis("Knopf laedt") { knopfLaedt() }
+        } finally {
+            tor.countDown()
+        }
+    }
+
+    /**
+     * Die Rechte kommen kurz vor dem Balken: Er erscheint auch auf der Anmeldung nicht mehr, waehrend sie ausblendet.
+     * Mit Balken bleibt er dagegen, bis die Seite weg ist.
+     */
+    private fun wechselNach(millis: Long, mitBalken: Boolean) {
+        val tor = CountDownLatch(1)
+        test.anmeldungGelingt()
+        test.server.rpc("ich") {
+            tor.await()
+            Antwort(200, """{"zugang":true,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        }
+        try {
+            zeige()
+            compose.bisText("Willkommen zurück auf dem Platz.")
+            compose.mainClock.autoAdvance = false
+            anmelden()
+            val tipp = compose.mainClock.currentTime
+            compose.bis("Rechte angefragt") { test.server.rpcs("ich").isNotEmpty() }
+            compose.mainClock.advanceTimeBy(millis)
+            assertEquals(mitBalken, knopfLaedt())
+            tor.countDown()
+            compose.bis("Weiche") { test.sitzung.ziel.value == StartZiel.Tabs }
+            var spaeteBilder = 0
+            compose.bis("nur noch die Tabs") {
+                compose.mainClock.advanceTimeByFrame()
+                val seite = compose.zeigt("Willkommen zurück auf dem Platz.")
+                if (seite) {
+                    assertEquals("${compose.mainClock.currentTime - tipp} ms nach dem Tipp", mitBalken, knopfLaedt())
+                    if (compose.mainClock.currentTime - tipp > 350) spaeteBilder++
+                }
+                !seite
+            }
+            assertTrue("die Seite blendete noch, als der Balken faellig war", spaeteBilder > 3)
+        } finally {
+            tor.countDown()
+        }
+    }
+
+    @Test
+    fun wechseltDieAnsichtVorDemBalkenErscheintErNicht() = wechselNach(200, mitBalken = false)
+
+    @Test
+    fun derBalkenBleibtBisDieAnsichtWechselt() = wechselNach(1_000, mitBalken = true)
+
+    private fun knopfLaedt() = compose.onAllNodes(hasText("Anmelden") and SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lädt"))
+        .fetchSemanticsNodes().isNotEmpty()
+
+    private fun anmeldenIstFrei() = compose.onAllNodes(hasText("Anmelden") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+
+    /** Die Abmeldung des Kontos ohne Zugang haengt noch. Inzwischen meldet sich ein anderes an, und sie beendet dessen Sitzung mit. */
+    private fun spaeteAbmeldung(drehen: Boolean) {
+        val tor = CountDownLatch(1)
+        test.anmeldungGelingt("""{"zugang":false,"grund":"gesperrt","onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        test.server.auth("logout") {
+            tor.await()
+            Antwort.LEER
+        }
+        try {
+            zeige()
+            anmelden()
+            compose.bisText("Kein Zugang mehr")
+            compose.bis("Abmeldung unterwegs") { test.server.auths("logout").isNotEmpty() }
+            compose.onNodeWithText("Zur Anmeldung").performClick()
+            compose.bis("nur noch die Anmeldung") { !compose.zeigt("Zur Anmeldung") }
+
+            test.anmeldungGelingt()
+            test.server.auth("token") { Antwort.sitzung("at-2") }
+            anmelden()
+            compose.bis("das andere Konto ist angemeldet") { test.client.auth.currentAccessTokenOrNull() == "at-2" }
+            if (drehen) drehen()
+            compose.waitForIdle()
+            assertTrue("wartet auf den Wechsel", !anmeldenIstFrei())
+            tor.countDown()
+            compose.bis("Anmelden ist wieder frei") { anmeldenIstFrei() }
+            assertEquals(StartZiel.Anmelden, test.sitzung.ziel.value)
+
+            compose.onNodeWithText("Anmelden").performClick()
+            compose.bis("Tabs") { tabDa("Start") }
+        } finally {
+            tor.countDown()
+        }
+    }
+
+    @Test
+    fun nachSpaeterAbmeldungLaesstSichDerKnopfBenutzen() = spaeteAbmeldung(drehen = false)
+
+    @Test
+    fun auchNachDemDrehen() = spaeteAbmeldung(drehen = true)
+
+    /** Die Sitzung ist schon wieder weg, bevor der Knopf vom Erfolg erfaehrt. */
+    @Test
+    fun abmeldungVorDemErfolg() {
+        test.anmeldungGelingt()
+        test.server.auth("token") { Antwort.sitzung("at-weg") }
+        zeige()
+        compose.bisText("Willkommen zurück auf dem Platz.")
+        // Unverzoegert: laeuft noch innerhalb von signInWith.
+        val beendet = test.scope.launch(Dispatchers.Unconfined) {
+            test.client.auth.sessionStatus.first { it is SessionStatus.Authenticated }
+            test.client.auth.clearSession()
+        }
+        anmelden()
+        compose.bis("Sitzung beendet") { beendet.isCompleted }
+        compose.bis("Anmelden ist wieder frei") { test.sitzung.ziel.value == StartZiel.Anmelden && anmeldenIstFrei() }
+    }
+
     @Test
     fun offenesOnboarding() {
         test.anmeldungGelingt("""{"zugang":true,"grund":null,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
@@ -142,11 +302,87 @@ class StartAnsichtTest {
         zeige()
         compose.bisText("Willkommen zurück auf dem Platz.")
         assertTrue(test.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=abc123&type=recovery"))
-        compose.bis("Passwort setzen") {
-            compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Neues Passwort")).fetchSemanticsNodes().isNotEmpty()
-        }
+        compose.bis("Passwort setzen") { felderDa() }
         compose.onNodeWithContentDescription("Passwort wiederholen").assertIsDisplayed()
     }
+
+    /** Ein neuer Link raeumt auf: weder die Seite "Passwort vergessen" noch die Eingaben des alten bleiben stehen. */
+    @Test
+    fun neuerLinkBeginntVonVorn() {
+        test.anmeldungGelingt()
+        test.server.auth("verify") { Antwort.authFehler(403, "otp_expired", "Email link is invalid or has expired") }
+        zeige()
+        compose.bisText("Willkommen zurück auf dem Platz.")
+        test.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=alt&type=recovery")
+        compose.bisText("Neuen Link anfordern")
+        compose.onNodeWithText("Neuen Link anfordern").performClick()
+        compose.bisText(PasswortTexte.VERGESSEN_TITEL)
+
+        test.server.auth("verify") { Antwort.sitzung("at-link", "erika@tcm.local") }
+        test.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=neu&type=recovery")
+        compose.bis("Felder") { felderDa() }
+        compose.onNodeWithContentDescription("Neues Passwort").performTextInput("neues-passwort")
+
+        // Derselbe Link noch einmal: Jetzt ist jemand angemeldet, und die App fragt erst.
+        test.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=neu&type=recovery")
+        compose.bisText("Fortfahren")
+        compose.onNodeWithText("Fortfahren").performClick()
+        compose.bis("Felder") { felderDa() }
+        assertEquals("", neuesPasswort())
+    }
+
+    /** Beim Lesen der E-Mail beendet Android die App. Der neue Link trifft auf ihren gespeicherten Zustand, aber auf eine neue Sitzung. */
+    @Test
+    fun neuerLinkBeginntAuchNachProzessendeVonVorn() {
+        var prozess = test
+        val wieder = StateRestorationTester(compose)
+        test.server.auth("verify") { Antwort.authFehler(403, "otp_expired", "Email link is invalid or has expired") }
+        test.server.auth("recover") { Antwort(200, "{}") }
+        wieder.setContent { StartAnsicht(remember { prozess.sitzung }) }
+        compose.bisText("Willkommen zurück auf dem Platz.")
+        test.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=alt&type=recovery")
+        compose.bisText("Neuen Link anfordern")
+        compose.onNodeWithText("Neuen Link anfordern").performClick()
+        compose.bisText(PasswortTexte.VERGESSEN_TITEL)
+        compose.onNodeWithContentDescription("E-Mail").performTextInput("erika@tcm.local")
+        compose.onNodeWithText("Link anfordern").performClick()
+        compose.bisText(PasswortTexte.POSTFACH_TITEL)
+
+        prozess = Testsitzung()
+        try {
+            prozess.server.auth("verify") { Antwort.sitzung("at-link", "erika@tcm.local") }
+            prozess.server.rpc("ich", """{"zugang":true,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+            wieder.emulateSavedInstanceStateRestore()
+            prozess.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=neu&type=recovery")
+            compose.bis("eingelöst") { prozess.sitzung.passwort.value is PasswortZustand.Bereit }
+            compose.waitForIdle()
+            assertTrue("die alte Postfach-Seite ist weg", !compose.zeigt(PasswortTexte.POSTFACH_TITEL))
+            compose.bis("Felder") { felderDa() }
+            assertEquals("", neuesPasswort())
+        } finally {
+            prozess.schliessen()
+        }
+    }
+
+    /** Dieselbe Sitzung, derselbe Link: Die Eingaben bleiben. */
+    @Test
+    fun drehenBehaeltDieEingabenZumLink() {
+        test.anmeldungGelingt()
+        test.server.auth("verify") { Antwort.sitzung("at-link", "erika@tcm.local") }
+        zeige()
+        test.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=abc123&type=recovery")
+        compose.bis("Felder") { felderDa() }
+        compose.onNodeWithContentDescription("Neues Passwort").performTextInput("neues-passwort")
+        val vorher = neuesPasswort()
+        drehen()
+        compose.bis("Felder") { felderDa() }
+        assertEquals(vorher, neuesPasswort())
+        assertEquals("neues-passwort".length, vorher.length)
+    }
+
+    private fun neuesPasswort() = compose.onNodeWithContentDescription("Neues Passwort").fetchSemanticsNode().config[SemanticsProperties.InputText].text
+
+    private fun felderDa() = compose.onAllNodes(hasContentDescription("Neues Passwort")).fetchSemanticsNodes().isNotEmpty()
 
     @Test
     fun konfigurationFehlt() {

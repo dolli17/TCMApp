@@ -1,0 +1,643 @@
+/*
+ * Was ein Knopf beim Laden zeigt und wie er einen Fehler meldet
+ * (docs/design/bewegung.md, Abschnitte 3 bis 5)
+ *
+ * [Knopfvorgang] weiss, was gerade geschieht: ein Zustand je Versuch, vom
+ * Tipp bis zum Ergebnis. Er ueberlebt Drehen und Schriftwechsel und endet mit
+ * der Seite. [Knopfbild] macht daraus die Bewegung, [KnopfGruppe] setzt den
+ * Grund des Fehlers an den Knopf.
+ *
+ * Der Knopf haelt nichts auf: Gesperrt ist er, solange der Vorgang laeuft, nicht
+ * solange sich etwas bewegt.
+ */
+
+package de.tcmuckensturm.app.bildschirme
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.retain.RetainObserver
+import androidx.compose.runtime.retain.retain
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
+import de.tcmuckensturm.app.theme.TcmTheme
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlin.math.exp
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Auf dem Knopf, wo Wiederholen sicher ist; auf schmalen Knoepfen der kuerzere Satz. */
+const val ERNEUT_VERSUCHEN = "Erneut versuchen"
+const val NOCH_EINMAL = "Noch einmal"
+
+/** Die Kurve "schwung" aus bewegung.md. */
+private val SCHWUNG = CubicBezierEasing(0.65f, 0f, 0.25f, 1f)
+
+private const val ZUSAMMEN = 220
+private const val ZURUECK = 320
+private const val AUF = 320
+private const val ZU = 200
+private const val SCHRIFT_AUS = 80
+private const val UEBERBLENDEN = 120
+
+/** Zeilenhoehe des Grunds. */
+private val ZEILE = 20.sp
+
+/** So weit ragt die Karte ueber die Knopfgruppe hinaus. */
+private val UEBERSTAND = 8.dp
+
+// ---- Vorgang ---------------------------------------------------------------------
+
+/**
+ * Warum ein Versuch gescheitert ist. `erneut`: Der Knopf darf zum Wiederholen
+ * einladen, weil es nichts doppelt tut. Keine data class: Derselbe Text beim
+ * naechsten Versuch ist ein neuer Fehler.
+ */
+@Immutable
+class Knopffehler(val text: String, val erneut: Boolean = false)
+
+@Immutable
+sealed interface Knopfstand {
+    data object Ruhe : Knopfstand
+
+    data object Laedt : Knopfstand
+
+    /** Bleibt gesperrt, bis die Seite wechselt oder [Knopfvorgang.freigeben] kommt. */
+    data object Erfolg : Knopfstand
+
+    data class Gescheitert(val fehler: Knopffehler) : Knopfstand
+}
+
+/** Der Vorgang hinter einem Knopf. Auf Seiten ueber [rememberKnopfvorgang]; `anfang` nur fuer Vorschau und Tests. */
+@Stable
+class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
+    private val arbeitet = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    var stand: Knopfstand by mutableStateOf(anfang)
+        private set
+
+    val gesperrt: Boolean get() = stand == Knopfstand.Laedt || stand == Knopfstand.Erfolg
+
+    /** Jeder Versuch zaehlt fuer sich, auch wenn er genauso endet wie der vorige. */
+    internal var nummer by mutableIntStateOf(0)
+        private set
+
+    /** Der Fehler, dem der Platz am Knopf gehoert. Beim naechsten Versuch bleibt er, bis das Ergebnis da ist. */
+    internal var grund: Knopffehler? by mutableStateOf((anfang as? Knopfstand.Gescheitert)?.fehler)
+        private set
+
+    // Was der Knopf davon schon gezeigt hat. Steht hier, damit nach dem Drehen nichts ein zweites Mal kommt.
+
+    /** Der Grund, der wirklich am Knopf steht; ein neuer kommt erst nach dem roten Kreis. */
+    internal var steht: Knopffehler? = null
+
+    /** Der Versuch, dessen Fehler schon zu spueren war oder dessen Erfolg schon weitergegeben ist. */
+    internal var gemeldet = 0
+
+    /** Der Versuch, dessen Grund schon vorgelesen oder von der Seite gemeldet ist. */
+    internal var angesagt = 0
+
+    /** Zeit des ersten Bilds nach dem Tipp. */
+    internal var beginn: Long? = null
+
+    /** So weit ist der Balken; 0, solange es keinen gibt. */
+    internal var anteil by mutableFloatStateOf(0f)
+
+    /** Abgeleitet, damit TalkBack nicht mit jedem Bild des Balkens neu liest. */
+    internal val mitBalken: Boolean by derivedStateOf { anteil > 0f }
+
+    /**
+     * Der Balken stand schon da, als der Erfolg kam, und laeuft voll. Sonst erscheint er zu seiner Zeit, falls der
+     * Knopf dann noch auf die naechste Seite wartet.
+     */
+    internal var laeuftVoll = false
+        private set
+
+    /** Die Seite blendet schon aus: Ein Balken, der noch nicht da ist, kommt nicht mehr. */
+    internal var seiteGeht = false
+
+    /** Sperrt sofort, nicht erst mit dem naechsten Bild: Ein zweiter Tipp startet nichts. `arbeit` gibt bei Erfolg null zurueck. */
+    fun starten(arbeit: suspend () -> Knopffehler?) {
+        if (gesperrt) return
+        nummer++
+        beginn = null
+        anteil = 0f
+        // Platz behaelt nur, was schon dastand. Sonst klappte mitten im Laden noch ein Grund auf.
+        grund = grund?.let { steht }
+        stand = Knopfstand.Laedt
+        arbeitet.launch {
+            var ergebnis: Knopfstand = Knopfstand.Ruhe
+            try {
+                ergebnis = arbeit()?.let(Knopfstand::Gescheitert) ?: Knopfstand.Erfolg
+            } finally {
+                laeuftVoll = anteil > 0f
+                stand = ergebnis
+                grund = (ergebnis as? Knopfstand.Gescheitert)?.fehler
+            }
+        }
+    }
+
+    /** Wer etwas aendert, was zum Knopf gehoert, hat den Fehler gelesen. Laeuft schon ein neuer Versuch, geht nur der alte Grund. */
+    fun fehlerVerwerfen() {
+        grund = null
+        if (stand is Knopfstand.Gescheitert) stand = Knopfstand.Ruhe
+    }
+
+    /** Nach einem Erfolg, wenn derselbe Knopf noch einmal gebraucht wird. */
+    fun freigeben() {
+        if (stand == Knopfstand.Erfolg) stand = Knopfstand.Ruhe
+    }
+
+    override fun onRetired() = arbeitet.cancel()
+    override fun onUnused() = arbeitet.cancel()
+    override fun onRetained() = Unit
+    override fun onEnteredComposition() = Unit
+    override fun onExitedComposition() = Unit
+}
+
+/**
+ * Haelt den Vorgang ueber Drehen und Schriftwechsel; beim Verlassen der Seite
+ * bricht er ab. `beiErfolg` laeuft je Versuch einmal und nur, solange die Seite
+ * steht.
+ */
+@Composable
+fun rememberKnopfvorgang(beiErfolg: () -> Unit = {}): Knopfvorgang {
+    val vorgang = retain { Knopfvorgang() }
+    val weiter by rememberUpdatedState(beiErfolg)
+    LaunchedEffect(vorgang, vorgang.nummer, vorgang.stand) {
+        if (vorgang.stand == Knopfstand.Erfolg && vorgang.gemeldet != vorgang.nummer) {
+            vorgang.gemeldet = vorgang.nummer
+            weiter()
+        }
+    }
+    return vorgang
+}
+
+// ---- Bild ------------------------------------------------------------------------
+
+/** Was vom Vorgang gerade zu sehen ist. Neu mit jedem Aufbau der Seite und dann sofort am Ziel. */
+@Stable
+class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
+    /**
+     * Der Grund, der gerade am Knopf steht. Folgt [Knopfvorgang.grund], bei einem neuen Fehler aber erst nach dem
+     * roten Kreis. Kam der Fehler, als der Knopf nicht zu sehen war, steht der Kreis noch aus.
+     */
+    internal var amKnopf: Knopffehler? by mutableStateOf(
+        vorgang.grund.takeIf { vorgang.stand !is Knopfstand.Gescheitert || vorgang.gemeldet == vorgang.nummer },
+    )
+        private set
+
+    init {
+        vorgang.steht = amKnopf
+    }
+
+    /** Dunkler Grund mit Balken. */
+    internal val balken = Animatable(if (vorgang.gesperrt && vorgang.anteil > 0f) 1f else 0f)
+
+    /** 0 der ganze Knopf, 1 ein Kreis. */
+    internal val kreis = Animatable(0f)
+    internal val rot = Animatable(0f)
+    internal val ausruf = Animatable(0f)
+    internal val schrift = Animatable(1f)
+    internal var ohneBewegung = false
+
+    /** Der Balken ist hier erschienen und nicht schon vor einem Neuaufbau: TalkBack sagt "Laedt" nur einmal an. */
+    internal var sagtLadenAn by mutableStateOf(false)
+        private set
+
+    // Aus der Anordnung
+    internal var groesse by mutableStateOf(IntSize.Zero)
+    internal var schriftBreite by mutableIntStateOf(0)
+
+    /** Was auf dem Knopf steht. Gilt auch, solange der Kreis die Schrift verdeckt. */
+    internal var name by mutableStateOf("")
+
+    internal val sichtbareBreite: Float get() = lerp(groesse.width.toFloat(), groesse.height.toFloat(), kreis.value)
+    internal val schriftPasst: Boolean get() = schriftBreite <= sichtbareBreite
+
+    /** Spielt, was seit dem letzten Mal geschehen ist. Ein neuer Stand loest den alten ab, wo er gerade ist. */
+    internal suspend fun zeigen(beiFehler: () -> Unit) = coroutineScope {
+        val stand = vorgang.stand
+        if (stand is Knopfstand.Gescheitert) {
+            if (vorgang.gemeldet == vorgang.nummer) return@coroutineScope
+            vorgang.gemeldet = vorgang.nummer
+            beiFehler()
+            return@coroutineScope scheitern(stand.fehler)
+        }
+        // Eine Fehlerbewegung, die noch laeuft, endet mit jedem anderen Stand.
+        launch { formLoesen() }
+        launch { benennen(vorgang.grund) }
+        when {
+            stand == Knopfstand.Ruhe -> blenden(balken, 0f)
+            stand == Knopfstand.Erfolg && vorgang.laeuftVoll -> {
+                // Kam der Erfolg, waehrend der Balken gerade erschien.
+                launch { blenden(balken, 1f) }
+                animate(vorgang.anteil, 1f, animationSpec = tween(180)) { wert, _ -> vorgang.anteil = wert }
+            }
+            else -> laden()
+        }
+    }
+
+    private suspend fun laden() = coroutineScope {
+        val beginn = vorgang.beginn ?: withFrameNanos { it }.also { vorgang.beginn = it }
+        if (vorgang.anteil == 0f) balken.snapTo(0f)
+        var erscheint = false
+        do {
+            val seit = (withFrameNanos { it } - beginn) / 1_000_000_000f - BALKEN_AB
+            if (seit < 0f || vorgang.anteil == 0f && vorgang.seiteGeht) continue
+            if (!erscheint) launch { blenden(balken, 1f) }
+            erscheint = true
+            if (vorgang.anteil == 0f) sagtLadenAn = true
+            vorgang.anteil = balkenAnteil(seit)
+            // Danach ist kein Unterschied mehr zu sehen; der Balken steht.
+        } while (seit < BALKEN_STEHT)
+    }
+
+    private suspend fun scheitern(fehler: Knopffehler) {
+        if (ohneBewegung) {
+            coroutineScope {
+                launch { formLoesen() }
+                launch { blenden(balken, 0f) }
+                benennen(fehler)
+            }
+            return
+        }
+        coroutineScope {
+            launch { schrift.animateTo(0f, tween(SCHRIFT_AUS)) }
+            launch { rot.animateTo(1f, tween(160)) }
+            launch { ausruf.animateTo(1f, tween(60, delayMillis = ZUSAMMEN - 60)) }
+            kreis.animateTo(1f, tween(ZUSAMMEN, easing = SCHWUNG))
+        }
+        hinstellen(fehler)
+        coroutineScope {
+            balken.snapTo(0f)
+            launch { ausruf.animateTo(0f, tween(SCHRIFT_AUS)) }
+            launch { rot.animateTo(0f, tween(200)) }
+            launch { schriftZeigen() }
+            kreis.animateTo(0f, tween(ZURUECK, easing = Weich))
+        }
+    }
+
+    /** Bricht eine Fehlerbewegung ab, die noch laeuft. */
+    private suspend fun formLoesen() = coroutineScope {
+        launch { blenden(ausruf, 0f) }
+        launch { blenden(rot, 0f) }
+        launch { kreis.animateTo(0f, tween(UEBERBLENDEN, easing = Weich)) }
+    }
+
+    /** Setzt den Fehler an den Knopf oder nimmt ihn weg; heisst der Knopf danach anders, wechselt die Schrift. */
+    private suspend fun benennen(fehler: Knopffehler?) {
+        if ((fehler?.erneut == true) != (amKnopf?.erneut == true)) blenden(schrift, 0f, SCHRIFT_AUS)
+        hinstellen(fehler)
+        schriftZeigen()
+    }
+
+    private fun hinstellen(fehler: Knopffehler?) {
+        amKnopf = fehler
+        vorgang.steht = fehler
+    }
+
+    private suspend fun schriftZeigen() {
+        snapshotFlow { schriftPasst }.first { it }
+        blenden(schrift, 1f)
+    }
+
+    /** Ueberblenden bleibt auch mit "Animationen entfernen" erlaubt. */
+    private suspend fun blenden(wert: Animatable<Float, *>, ziel: Float, dauer: Int = UEBERBLENDEN) {
+        if (wert.value == ziel) return wert.snapTo(ziel)
+        withContext(if (ohneBewegung) EIGENE_DAUER else EmptyCoroutineContext) { wert.animateTo(ziel, tween(dauer)) }
+    }
+
+    internal companion object {
+        /** Geht es vorher weiter oder scheitert der Versuch, gibt es keinen Balken. In Sekunden. */
+        const val BALKEN_AB = 0.3f
+        const val BALKEN_STEHT = 10f
+
+        /** Geschaetzt, denn der Server sagt nicht, wie weit er ist; ganz voll wird der Balken nur bei Erfolg. */
+        fun balkenAnteil(seit: Float): Float = 0.04f + 0.88f * (1f - exp(-seit / 1.4f))
+    }
+}
+
+/** Der Umriss des Knopfs auf dem Weg zum Kreis, zur Mitte hin. */
+private data class Zusammengezogen(val kreis: Float) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val breite = lerp(size.width, size.height, kreis)
+        val links = (size.width - breite) / 2f
+        return Outline.Rounded(RoundRect(links, 0f, links + breite, size.height, CornerRadius(size.height / 2f)))
+    }
+}
+
+internal fun Knopfbild.umriss(form: Shape): Shape = if (kreis.value == 0f) form else Zusammengezogen(kreis.value)
+
+/** Ueber dem Grund des Knopfs: der Balken in seiner Farbe auf dunklerem Grund, beim Fehler Rot mit Ausrufezeichen. */
+internal fun Modifier.ladebild(bild: Knopfbild, farbe: Color, rot: Color, zeichen: Color): Modifier = onSizeChanged { bild.groesse = it }.drawBehind {
+    val balken = bild.balken.value
+    if (balken > 0f) {
+        drawRect(Color.Black, alpha = 0.3f * balken)
+        drawRect(farbe, size = Size(size.width * bild.vorgang.anteil, size.height), alpha = balken)
+    }
+    if (bild.rot.value > 0f) drawRect(rot, alpha = bild.rot.value)
+    if (bild.ausruf.value > 0f) {
+        val h = 26.dp.toPx()
+        val dick = 3.5.dp.toPx()
+        val oben = center.y - h / 2f + dick / 2f
+        val punkt = center.y + h / 2f - dick / 2f
+        drawLine(zeichen, Offset(center.x, oben), Offset(center.x, punkt - 2.3f * dick), dick, StrokeCap.Round, alpha = bild.ausruf.value)
+        drawCircle(zeichen, dick * 0.62f, Offset(center.x, punkt), alpha = bild.ausruf.value)
+    }
+}
+
+/** Der Ladezustand fuer TalkBack, auch wenn der Fokus nach dem Absenden ueber die Tastatur noch im Feld steht. */
+internal fun Modifier.ladezustand(bild: Knopfbild): Modifier = semantics {
+    if (bild.vorgang.gesperrt && bild.vorgang.mitBalken) {
+        stateDescription = "Lädt"
+        if (bild.sagtLadenAn) liveRegion = LiveRegionMode.Polite
+    }
+}
+
+/**
+ * Die Aufschrift. `titel` bestimmt immer den Platz, damit der Knopf seine
+ * Groesse behaelt. Laedt er zum Wiederholen ein, steht dort die laengste
+ * Fassung, die in eine Zeile passt; passt keine, bleibt der Titel.
+ */
+@Composable
+internal fun Knopfaufschrift(titel: String, farbe: Color, bild: Knopfbild) {
+    val stil = Entwurf.schrift(17.sp, FontWeight.Bold)
+    val erneut = bild.amKnopf?.erneut == true
+    Layout(
+        content = {
+            Text(titel, style = stil, color = farbe, textAlign = TextAlign.Center)
+            if (erneut) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, tint = farbe, modifier = Modifier.size(20.dp))
+                    Text(ERNEUT_VERSUCHEN, style = stil, color = farbe, maxLines = 1)
+                }
+                Text(ERNEUT_VERSUCHEN, style = stil, color = farbe, maxLines = 1)
+                Text(NOCH_EINMAL, style = stil, color = farbe, maxLines = 1)
+            }
+        },
+        modifier = Modifier
+            // Vor der Durchsichtigkeit: Der Knopf behaelt seinen Namen, auch wenn die Schrift gerade fehlt.
+            .clearAndSetSemantics { text = AnnotatedString(bild.name.ifEmpty { titel }) }
+            // Nie nur ein Stueck der Schrift: Ist der Knopf schon schmaler, fehlt sie ganz.
+            .graphicsLayer { alpha = if (bild.schriftPasst) bild.schrift.value else 0f },
+    ) { teile, grenzen ->
+        val frei = grenzen.copy(minWidth = 0, minHeight = 0)
+        val eigen = teile[0].measure(frei)
+        val wahl = (1..teile.lastIndex).firstOrNull { teile[it].maxIntrinsicWidth(grenzen.maxHeight) <= grenzen.maxWidth }
+        val steht = wahl?.let { teile[it].measure(frei) } ?: eigen
+        bild.name = when (wahl) {
+            null -> titel
+            teile.lastIndex -> NOCH_EINMAL
+            else -> ERNEUT_VERSUCHEN
+        }
+        bild.schriftBreite = steht.width
+        val breite = maxOf(eigen.width, steht.width)
+        layout(breite, eigen.height) { steht.place((breite - steht.width) / 2, (eigen.height - steht.height) / 2) }
+    }
+}
+
+// ---- Gruppe ----------------------------------------------------------------------
+
+/**
+ * Der Knopf mit dem Platz fuer den Grund, wenn es nicht geklappt hat. In einer
+ * Leiste unten steht er darueber (`inLeiste`), sonst darunter. Dahinter liegt
+ * eine Karte, die selbst keinen Platz braucht.
+ *
+ * `meldungen`: Ist der Knopf gerade aus dem Bild gescrollt, steht der Fehler
+ * dort, statt dass die Seite zurueckspringt.
+ */
+@Composable
+fun KnopfGruppe(
+    vorgang: Knopfvorgang,
+    modifier: Modifier = Modifier,
+    inLeiste: Boolean = false,
+    meldungen: SnackbarHostState? = null,
+    knopf: @Composable (Knopfbild) -> Unit,
+) {
+    val f = TcmTheme.farben
+    val context = LocalContext.current
+    val haptik = LocalHapticFeedback.current
+    val bild = remember(vorgang) { Knopfbild(vorgang) }
+    val grund = remember(bild) { Grundbild(offen = bild.amKnopf != null) }
+    val gruppeZeigen = remember { BringIntoViewRequester() }
+    val knopfZeigen = remember { BringIntoViewRequester() }
+    val ort = remember { arrayOfNulls<LayoutCoordinates>(1) }
+
+    LaunchedEffect(bild, vorgang.nummer, vorgang.stand, vorgang.grund) {
+        bild.ohneBewegung = animationenAus(context)
+        grund.ohneBewegung = bild.ohneBewegung
+        // Ueber die Tastatur abgeschickt, liegt der Knopf vielleicht darunter.
+        if (vorgang.stand == Knopfstand.Laedt && vorgang.beginn == null) launch { knopfZeigen.bringIntoView() }
+        bild.zeigen(beiFehler = { haptik.performHapticFeedback(HapticFeedbackType.Reject) })
+    }
+
+    // Der Grund, der am Knopf steht und noch gilt: Beim naechsten Versuch gilt er nicht mehr, auch wenn sein Platz bleibt.
+    val gilt = bild.amKnopf?.takeIf { it === (vorgang.stand as? Knopfstand.Gescheitert)?.fehler }
+    // Gemeldet wird er je Versuch einmal, gleich ob er nach dem roten Kreis dasteht oder nach einem Neuaufbau.
+    LaunchedEffect(bild, gilt) {
+        val versuch = vorgang.nummer
+        if (gilt == null || vorgang.angesagt == versuch) return@LaunchedEffect
+        // Erst mit dem naechsten Bild steht fest, ob der Knopf zu sehen ist.
+        withFrameNanos {}
+        vorgang.angesagt = versuch
+        if (ort[0].istZuSehen()) {
+            grund.vorlesen = gilt
+            // Folgt dem Grund beim Aufklappen. Scrollt jemand selbst, bricht das ab.
+            do {
+                withFrameNanos {}
+                gruppeZeigen.bringIntoView()
+            } while (grund.aufgeklappt !== gilt)
+        } else {
+            // Beim naechsten Versuch und beim Weitertippen gilt der Grund nicht mehr, dann geht auch die Meldung.
+            meldungen?.showSnackbar(RueckmeldungVisuals(gilt.text, ok = false))
+        }
+    }
+
+    Box(modifier.fillMaxWidth()) {
+        Box(
+            Modifier
+                .matchParentSize()
+                .ueberstehend()
+                .bringIntoViewRequester(gruppeZeigen)
+                .graphicsLayer { alpha = grund.sicht.value }
+                .drawBehind {
+                    drawRoundRect(
+                        f.red.copy(alpha = 0.11f).compositeOver(f.surf),
+                        cornerRadius = CornerRadius(bild.groesse.height / 2f + UEBERSTAND.toPx()),
+                    )
+                },
+        )
+        Column {
+            if (inLeiste) Grund(bild.amKnopf, gilt != null, grund, inLeiste = true)
+            Box(Modifier.bringIntoViewRequester(knopfZeigen).onPlaced { ort[0] = it }) { knopf(bild) }
+            if (!inLeiste) Grund(bild.amKnopf, gilt != null, grund, inLeiste = false)
+        }
+    }
+}
+
+/** Ragt ringsum in den freien Abstand hinein, ohne selbst Platz zu brauchen. */
+private fun Modifier.ueberstehend(): Modifier = layout { messbar, grenzen ->
+    val rand = UEBERSTAND.roundToPx()
+    val p = messbar.measure(Constraints.fixed(grenzen.maxWidth + 2 * rand, grenzen.maxHeight + 2 * rand))
+    layout(grenzen.maxWidth, grenzen.maxHeight) { p.place(-rand, -rand) }
+}
+
+/** Mindestens die halbe Hoehe liegt im sichtbaren Teil der Seite. */
+private fun LayoutCoordinates?.istZuSehen(): Boolean =
+    this != null && isAttached && boundsInRoot().height >= size.height / 2f
+
+/** Wie weit der Grund aufgeklappt ist. */
+@Stable
+private class Grundbild(offen: Boolean) {
+    val sicht = Animatable(if (offen) 1f else 0f)
+
+    /** In Pixeln; unter 0 heisst: noch nie bewegt, der Grund steht so da, wie er ist. */
+    val hoehe = Animatable(-1f)
+    var voll by mutableIntStateOf(0)
+    var ohneBewegung = false
+
+    /** Diesen Fehler liest TalkBack vor: nicht noch einmal nach dem Drehen und nicht, wenn ihn die Seite meldet. */
+    var vorlesen: Knopffehler? by mutableStateOf(null)
+
+    var aufgeklappt: Knopffehler? = null
+        private set
+
+    suspend fun klappen(fehler: Knopffehler?) {
+        aufgeklappt = null
+        // Erst mit dem naechsten Bild ist der neue Text gemessen.
+        withFrameNanos {}
+        val offen = fehler != null
+        val ziel = if (offen) voll.toFloat() else 0f
+        when {
+            hoehe.value < 0f -> hoehe.snapTo(ziel)
+            ohneBewegung -> withContext(EIGENE_DAUER) {
+                if (offen) hoehe.snapTo(ziel)
+                sicht.animateTo(if (offen) 1f else 0f, tween(UEBERBLENDEN))
+                hoehe.snapTo(ziel)
+            }
+            else -> coroutineScope {
+                launch { sicht.animateTo(if (offen) 1f else 0f, tween(200)) }
+                hoehe.animateTo(ziel, if (offen) tween(AUF, easing = Weich) else tween(ZU, easing = SCHWUNG))
+            }
+        }
+        aufgeklappt = fehler
+    }
+}
+
+@Composable
+private fun Grund(fehler: Knopffehler?, gilt: Boolean, bild: Grundbild, inLeiste: Boolean) {
+    // Beim Zuklappen steht der letzte Text noch da.
+    val letzter = remember { arrayOfNulls<Knopffehler>(1) }
+    if (fehler != null) letzter[0] = fehler
+    LaunchedEffect(bild, fehler, bild.voll) { bild.klappen(fehler) }
+
+    val f = TcmTheme.farben
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clipToBounds()
+            .layout { messbar, grenzen ->
+                val p = messbar.measure(grenzen.copy(minHeight = 0))
+                bild.voll = p.height
+                val h = if (bild.hoehe.value < 0f) (if (fehler != null) p.height else 0) else bild.hoehe.value.roundToInt()
+                // Am Knopf fest: Der Text bleibt stehen und wird freigelegt.
+                layout(p.width, h) { p.place(0, if (inLeiste) h - p.height else 0) }
+            }
+            .graphicsLayer { alpha = bild.sicht.value }
+            .then(
+                // Gilt er beim naechsten Versuch nicht mehr, liest TalkBack denselben Text danach wieder als neuen vor.
+                if (gilt) Modifier.semantics(mergeDescendants = true) { if (bild.vorlesen === fehler) liveRegion = LiveRegionMode.Polite }
+                else Modifier.clearAndSetSemantics {},
+            ),
+    ) {
+        letzter[0]?.let {
+            Row(
+                Modifier.padding(start = 8.dp, end = 8.dp, top = if (inLeiste) 4.dp else 10.dp, bottom = if (inLeiste) 10.dp else 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // Mittig zur ersten Zeile, auch bei grosser Schrift
+                Box(Modifier.height(with(LocalDensity.current) { ZEILE.toDp() }), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Warning, contentDescription = null, tint = f.redInk, modifier = Modifier.size(18.dp))
+                }
+                Text(it.text, style = Entwurf.schrift(14.sp, FontWeight.Medium).copy(lineHeight = ZEILE), color = f.redInk)
+            }
+        }
+    }
+}

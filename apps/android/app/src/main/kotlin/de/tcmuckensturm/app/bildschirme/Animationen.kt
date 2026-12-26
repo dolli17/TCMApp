@@ -244,9 +244,13 @@ fun VereinsLogo(
     val s = breite.value / 630f
     val still = ruhig()
     val sprung = remember { Animatable(0f) }
+    // Laeuft die Anmeldung schon beim Aufbau, etwa nach dem Drehen, ist der Ball schon gesprungen.
+    val lief = remember { booleanArrayOf(anmeldungLaeuft) }
     LaunchedEffect(anmeldungLaeuft, still) {
         sprung.snapTo(0f)
-        if (anmeldungLaeuft && !still) {
+        val neu = anmeldungLaeuft && !lief[0]
+        lief[0] = anmeldungLaeuft
+        if (neu && !still) {
             sprung.animateTo(0f, keyframes {
                 durationMillis = 366
                 0f at 0 using FastOutSlowInEasing

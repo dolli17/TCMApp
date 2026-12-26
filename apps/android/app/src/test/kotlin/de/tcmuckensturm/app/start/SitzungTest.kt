@@ -285,16 +285,20 @@ class SitzungTest {
         s.wartetAuf(StartZiel.Anmelden)
         suspend fun text(antwort: Antwort): String? {
             server.auth("token") { antwort }
-            return s.anmelden("max@tcm.local", "falsch")
+            return s.anmelden("max@tcm.local", "falsch")?.text
         }
 
         assertEquals(Anmeldefehler.ANMELDEDATEN_FALSCH, text(Antwort.authFehler(400, "invalid_credentials", "Invalid login credentials")))
         assertEquals(Anmeldefehler.GESPERRT, text(Antwort.authFehler(400, "user_banned", "User is banned")))
         assertEquals(Anmeldefehler.NICHT_BESTAETIGT, text(Antwort.authFehler(400, "email_not_confirmed", "Email not confirmed")))
         assertEquals(Anmeldefehler.ZU_VIELE_VERSUCHE, text(Antwort.authFehler(429, "over_request_rate_limit", "Too many requests")))
+        // Auch von dem, was vor Auth steht: Wer warten soll, wird nicht zum Wiederholen eingeladen.
+        server.auth("token") { Antwort(429, "<html>Too many requests</html>", "text/html") }
+        val gebremst = s.anmelden("max@tcm.local", "geheim123")
+        assertEquals(Anmeldefehler.ZU_VIELE_VERSUCHE to false, gebremst?.text to gebremst?.ohneAntwort)
         assertEquals(Anmeldefehler.SERVER, text(Antwort(503, "Service Unavailable")))
         server.ohneNetz = true
-        assertEquals(Anmeldefehler.VERBINDUNG, s.anmelden("max@tcm.local", "geheim123"))
+        assertEquals(Anmeldefehler.VERBINDUNG, s.anmelden("max@tcm.local", "geheim123")?.text)
         // Nichts davon wechselt den Bildschirm.
         assertEquals(StartZiel.Anmelden, s.ziel.value)
     }
@@ -375,12 +379,53 @@ class SitzungTest {
         server.auth("recover") { Antwort.authFehler(429, "over_email_send_rate_limit", "Email rate limit exceeded") }
         assertNull(s.passwortLinkAnfordern("max@tcm.local"))
         server.auth("recover") { Antwort(500, "Internal Server Error") }
-        assertEquals(Anmeldefehler.SERVER, s.passwortLinkAnfordern("max@tcm.local"))
+        assertEquals(Anmeldefehler.SERVER, s.passwortLinkAnfordern("max@tcm.local")?.text)
         // Eine Absage in der Sache (unbekannte Adresse o. Ae.) bleibt stumm.
         server.auth("recover") { Antwort.authFehler(400, "validation_failed", "Unable to validate email address") }
         assertNull(s.passwortLinkAnfordern("max@tcm.local"))
         server.ohneNetz = true
-        assertEquals(Anmeldefehler.VERBINDUNG, s.passwortLinkAnfordern("max@tcm.local"))
+        assertEquals(Anmeldefehler.VERBINDUNG, s.passwortLinkAnfordern("max@tcm.local")?.text)
+    }
+
+    /** Sagt der Server nein, ist nichts geschehen. Ohne Antwort (auch: nur das Gateway meldet sich) ist es offen. */
+    @Test
+    fun ohneAntwortIstKeineAbsage() = runBlocking<Unit> {
+        zugang()
+        anmeldungGelingt()
+        val s = sitzung()
+        s.anmelden("max@tcm.local", "geheim123")
+        s.wartetAuf(StartZiel.Tabs)
+        suspend fun offen() = listOf(
+            s.anmelden("max@tcm.local", "geheim123"),
+            s.passwortLinkAnfordern("max@tcm.local"),
+            s.passwortSpeichern("neues-passwort"),
+        ).map { it?.ohneAntwort }
+        fun antworten(antwort: Antwort) = listOf("token", "recover", "user").forEach { pfad -> server.auth(pfad) { antwort } }
+
+        antworten(Antwort.authFehler(500, "unexpected_failure", "Unexpected failure"))
+        assertEquals(listOf(false, false, false), offen())
+        // Eine Absage in der Sache; beim Link bleibt sie stumm.
+        antworten(Antwort.authFehler(403, "validation_failed", "Not allowed"))
+        assertEquals(listOf(false, null, false), offen())
+        for (gateway in listOf(408, 503, 522, 544)) {
+            antworten(Antwort(gateway, """{"message":"Gateway"}"""))
+            assertEquals("$gateway", listOf(true, true, true), offen())
+        }
+        // Eine Seite von dem, was vor Auth steht, ist keine Absage, gleich mit welchem Status.
+        for (status in listOf(401, 403, 404, 500)) {
+            for (seite in listOf("<html>Zugriff verweigert</html>", "Forbidden", "")) {
+                antworten(Antwort(status, seite, "text/html"))
+                assertEquals("$status mit '$seite'", listOf(true, true, true), offen())
+            }
+            assertEquals(if (status < 500) Anmeldefehler.VERBINDUNG else Anmeldefehler.SERVER, s.anmelden("max@tcm.local", "geheim123")?.text)
+        }
+        // Und kein Erfolg: Beim Link hiesse es sonst "Schau in dein Postfach", obwohl nichts verschickt wurde.
+        for (typ in listOf("text/html", "text/plain", null)) {
+            antworten(Antwort(200, "<html>Willkommen im WLAN</html>", typ))
+            assertEquals("$typ", listOf(true, true, true), offen())
+        }
+        server.ohneNetz = true
+        assertEquals(listOf(true, true, true), offen())
     }
 
     // ---- Der Link aus der E-Mail --------------------------------------------------
@@ -502,24 +547,31 @@ class SitzungTest {
         s.anmelden("max@tcm.local", "geheim123")
         s.wartetAuf(StartZiel.Tabs)
         server.auth("user") { Antwort.authFehler(422, "same_password", "New password should be different from the old password.") }
-        assertEquals("Das neue Passwort muss sich vom bisherigen unterscheiden.", s.passwortSpeichern("geheim123"))
+        assertEquals("Das neue Passwort muss sich vom bisherigen unterscheiden.", s.passwortSpeichern("geheim123")?.text)
         server.auth("user") { Antwort.authFehler(422, "weak_password", "Password should be at least 8 characters.") }
-        assertEquals("Das Passwort ist zu schwach. Bitte wähle ein längeres.", s.passwortSpeichern("kurz"))
+        assertEquals("Das Passwort ist zu schwach. Bitte wähle ein längeres.", s.passwortSpeichern("kurz")?.text)
         server.auth("user") { Antwort(500, "Internal Server Error") }
-        assertEquals(Anmeldefehler.SERVER, s.passwortSpeichern("neues-passwort"))
+        assertEquals(Anmeldefehler.SERVER, s.passwortSpeichern("neues-passwort")?.text)
         server.ohneNetz = true
-        assertEquals(Anmeldefehler.VERBINDUNG, s.passwortSpeichern("neues-passwort", imKonto = true))
+        assertEquals(Anmeldefehler.VERBINDUNG, s.passwortSpeichern("neues-passwort", imKonto = true)?.text)
         server.ohneNetz = false
         // Die Sitzung gibt es beim Server nicht mehr (woanders abgemeldet). supabase-kt
         // verwirft sie danach auch auf dem Geraet; der zweite Versuch fragt gar nicht mehr.
         server.auth("user") { Antwort.authFehler(403, "session_not_found", "Session from session_id claim in JWT does not exist") }
-        assertEquals("Der Link ist abgelaufen. Bitte fordere einen neuen an.", s.passwortSpeichern("neues-passwort"))
-        assertEquals(Anmeldefehler.NEU_ANMELDEN, s.passwortSpeichern("neues-passwort", imKonto = true))
-        // Das Token gehoert zu keiner Sitzung: Auth sagt bad_jwt - gleiche Folge.
+        assertEquals("Der Link ist abgelaufen. Bitte fordere einen neuen an.", s.passwortSpeichern("neues-passwort")?.text)
+        assertEquals(Anmeldefehler.NEU_ANMELDEN, s.passwortSpeichern("neues-passwort", imKonto = true)?.text)
+    }
+
+    /** Das Token gehoert zu keiner Sitzung. Eigener Test: supabase-kt verwirft die alte Sitzung nebenher und traefe sonst auch eine neue. */
+    @Test
+    fun passwortSpeichernMitFremdemToken() = runBlocking<Unit> {
+        zugang()
+        anmeldungGelingt()
+        val s = sitzung()
         s.anmelden("max@tcm.local", "geheim123")
         s.wartetAuf(StartZiel.Tabs)
         server.auth("user") { Antwort.authFehler(403, "bad_jwt", "invalid claim: missing sub claim") }
-        assertEquals(Anmeldefehler.NEU_ANMELDEN, s.passwortSpeichern("neues-passwort", imKonto = true))
+        assertEquals(Anmeldefehler.NEU_ANMELDEN, s.passwortSpeichern("neues-passwort", imKonto = true)?.text)
     }
 
     /**
@@ -533,7 +585,7 @@ class SitzungTest {
         server.auth("user") { Antwort.authFehler(403, "bad_jwt", "invalid claim: missing sub claim") }
         val s = sitzung()
         s.wartetAuf(StartZiel.Anmelden)
-        assertEquals("Der Link ist abgelaufen. Bitte fordere einen neuen an.", s.passwortSpeichern("neues-passwort"))
-        assertEquals(Anmeldefehler.NEU_ANMELDEN, s.passwortSpeichern("neues-passwort", imKonto = true))
+        assertEquals("Der Link ist abgelaufen. Bitte fordere einen neuen an.", s.passwortSpeichern("neues-passwort")?.text)
+        assertEquals(Anmeldefehler.NEU_ANMELDEN, s.passwortSpeichern("neues-passwort", imKonto = true)?.text)
     }
 }

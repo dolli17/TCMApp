@@ -11,17 +11,22 @@ package de.tcmuckensturm.app.bildschirme.anmeldung
 
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.bildschirme.GrossKnopf
+import de.tcmuckensturm.app.bildschirme.KnopfGruppe
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.Knopfvorgang
+import de.tcmuckensturm.app.bildschirme.rememberKnopfvorgang
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -32,39 +37,46 @@ import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.start.PasswortRegeln
 import de.tcmuckensturm.app.start.PasswortTexte
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.launch
 
 @Composable
 fun PasswortVergessenBildschirm(zurueck: () -> Unit) {
     val sitzung = LocalSitzung.current
-    val scope = rememberCoroutineScope()
     val email = rememberTextFieldState()
-    var meldung by rememberSaveable { mutableStateOf<String?>(null) }
-    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    var laeuft by rememberSaveable { mutableStateOf(false) }
+    // Wohin der Link geht. Das Feld kann schon etwas anderes sagen, wenn die Antwort kommt.
+    var adresse by rememberSaveable { mutableStateOf("") }
+    // Gespeichert, denn zum Lesen der E-Mail wechselt man die App.
+    var unterwegs by rememberSaveable { mutableStateOf(false) }
+    var feldfehler by rememberSaveable { mutableStateOf<String?>(null) }
+    val vorgang = rememberKnopfvorgang(beiErfolg = { unterwegs = true })
 
     // Wer weitertippt, korrigiert gerade. drop(1): nach dem Drehen bleibt der Fehler stehen.
-    LaunchedEffect(email) {
-        snapshotFlow { email.text.toString() }.drop(1).collect { fehler = null }
+    LaunchedEffect(vorgang) {
+        snapshotFlow { email.text.toString() }.drop(1).collect {
+            feldfehler = null
+            vorgang.fehlerVerwerfen()
+        }
     }
 
     PasswortVergessenInhalt(
         email = email,
-        meldung = meldung,
-        fehler = fehler,
-        laeuft = laeuft,
+        gesendetAn = adresse.takeIf { unterwegs },
+        feldfehler = feldfehler,
+        vorgang = vorgang,
         zurueck = zurueck,
-        nochmal = { meldung = null },
+        nochmal = {
+            unterwegs = false
+            vorgang.freigeben()
+        },
         absenden = {
-            if (!laeuft) {
-                meldung = null
-                fehler = PasswortRegeln.adressePruefen(email.text.toString())
-                if (fehler == null) {
-                    laeuft = true
-                    scope.launch {
-                        val stoerung = sitzung.passwortLinkAnfordern(email.text.toString())
-                        laeuft = false
-                        if (stoerung != null) fehler = stoerung else meldung = PasswortTexte.UNTERWEGS
+            if (!vorgang.gesperrt) {
+                val eingabe = email.text.toString().trim()
+                feldfehler = PasswortRegeln.adressePruefen(eingabe)
+                if (feldfehler != null) {
+                    vorgang.fehlerVerwerfen()
+                } else {
+                    adresse = eingabe
+                    vorgang.starten {
+                        sitzung.passwortLinkAnfordern(eingabe)?.let { Knopffehler(if (it.ohneAntwort) PasswortTexte.LINK_OFFEN else it.text) }
                     }
                 }
             }
@@ -75,27 +87,24 @@ fun PasswortVergessenBildschirm(zurueck: () -> Unit) {
 @Composable
 fun PasswortVergessenInhalt(
     email: TextFieldState,
-    meldung: String?,
-    fehler: String?,
-    laeuft: Boolean,
+    /** Nach dem Absenden die Adresse, sonst null. */
+    gesendetAn: String?,
+    /** Was an der Adresse nicht stimmt; steht am Feld. */
+    feldfehler: String?,
+    vorgang: Knopfvorgang,
     zurueck: () -> Unit,
     absenden: () -> Unit,
     nochmal: () -> Unit = {},
 ) {
     val f = TcmTheme.farben
-    if (meldung != null) {
+    if (gesendetAn != null) {
         // Dieselbe Seite, ob es die Adresse gibt oder nicht.
-        val adresse = email.text.toString().trim()
         MittelSeite(
             titel = PasswortTexte.POSTFACH_TITEL,
             text = buildAnnotatedString {
-                if (adresse.isEmpty()) {
-                    append("${PasswortTexte.UNTERWEGS} ${PasswortTexte.SPAM}")
-                } else {
-                    append("Wenn es zu ")
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = f.ink)) { append(adresse) }
-                    append(" ein Konto gibt, ist die E-Mail unterwegs. ${PasswortTexte.SPAM}")
-                }
+                append("Wenn es zu ")
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = f.ink)) { append(gesendetAn) }
+                append(" ein Konto gibt, ist die E-Mail unterwegs. ${PasswortTexte.SPAM}")
             },
             zurueck = zurueck,
             bild = { MittelBild.Postfach() },
@@ -105,12 +114,14 @@ fun PasswortVergessenInhalt(
         }
         return
     }
+    val meldungen = remember { SnackbarHostState() }
     AnmeldeSeite(
         titel = PasswortTexte.VERGESSEN_TITEL,
         unterzeile = PasswortTexte.VERGESSEN_UNTERZEILE,
         stil = AnmeldeStil.LINKS,
         zurueck = zurueck,
-        fuss = { GrossKnopf("Link anfordern", laeuft = laeuft, aktion = absenden) },
+        fuss = { KnopfGruppe(vorgang, inLeiste = true, meldungen = meldungen) { GrossKnopf("Link anfordern", bild = it, aktion = absenden) } },
+        meldungen = meldungen,
     ) {
         AnmeldeFeld(
             beschriftung = "E-Mail",
@@ -120,6 +131,6 @@ fun PasswortVergessenInhalt(
             absenden = ImeAction.Send,
             beimAbsenden = absenden,
         )
-        if (fehler != null) AnmeldeHinweis(fehler)
+        if (feldfehler != null) AnmeldeHinweis(feldfehler)
     }
 }

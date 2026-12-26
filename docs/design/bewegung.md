@@ -64,8 +64,9 @@ denn der Fortschritt ist geschätzt.
 - Gefüllte Knöpfe bekommen als Grund ihre Farbe mit 30 % Schwarz. Bei getönten Knöpfen läuft eine
   Füllung mit 8 % der Schriftfarbe über den bisherigen Grund (sonst reicht der Kontrast nicht).
   Reine Text- und Symbolknöpfe behalten ihren Ladehinweis.
-- Kommt die Antwort vorher, entfällt der Balken. Nur bei Erfolg läuft ein sichtbarer Balken in
-  180 ms voll.
+- Kommt die Antwort vorher, entfällt der Balken. Wartet der Knopf danach noch auf die nächste
+  Ansicht (Anmelden, bis die Rechte da sind), erscheint er trotzdem ab 300 ms und bleibt bis zum
+  Wechsel. Nur bei Erfolg läuft ein schon sichtbarer Balken in 180 ms voll.
 - Die alte Beschriftung blendet in 80 ms aus. Die neue blendet in 120 ms ein, sobald sie ganz
   hineinpasst; Wortteile sind nie zu sehen.
 
@@ -104,6 +105,15 @@ nur den grünen Kreis mit Haken (Schritte 1 und 2), ohne Kapsel und Text. Rote A
   gefährlichen Aktionen (löschen, kündigen, verdrängen, einziehen) bleibt der konkrete Name. Fehlt
   nur die Antwort, kann die Aktion trotzdem angekommen sein: Dann sagt die App, was zuerst zu
   prüfen ist, und lädt nicht zum Wiederholen ein.
+- **Ohne Antwort vom Server entscheidet die Folge einer Wiederholung.** Ob die Anfrage noch
+  ankam, weiß die App nicht. Dasselbe gilt, wenn nur antwortet, was vor dem Server steht: ein
+  Gateway (408, 502–504, 520–530, 544) oder eine Seite statt JSON, gleich mit welchem Status.
+  „Erneut versuchen“ heißt der Knopf, wenn danach derselbe Stand gilt: Anmelden, Profil
+  speichern, Suche ändern, Mitspieler speichern, Veranstaltungsanmeldung ändern,
+  Serienvorschau. Sonst bleibt der Name, und der Grund sagt, was zuerst zu prüfen ist:
+  beim Passwortlink das Postfach, beim neuen Passwort die Anmeldung damit. Bei zu vielen
+  Versuchen (429) heißt es beim Anmelden erst warten, auch von einem Gateway: Der Name bleibt.
+- Sagt der Server ausdrücklich nein, bleiben Name und Text des Ablaufs.
 - Bei einem neuen Versuch bleibt der Platz des Grundes erhalten. Ein weiterer Fehler ersetzt den
   bisherigen. Bei Erfolg, einer zugehörigen Änderung oder beim Verlassen verschwindet er.
 - Feldfehler stehen am Feld. Eine bestehende Fehlerzeile wird aktualisiert, keine zweite Karte.

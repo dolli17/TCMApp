@@ -12,6 +12,7 @@ import de.tcmuckensturm.app.bildschirme.anmeldung.Rechtliches
 import de.tcmuckensturm.app.bildschirme.anmeldung.LocalRechtliches
 import de.tcmuckensturm.app.bildschirme.VereinsLogo
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -54,6 +55,7 @@ fun StartAnsicht(sitzung: Sitzung) {
     val erscheinungsbild by speicher.wahl.collectAsStateWithLifecycle(Erscheinungsbild.SYSTEM)
     val ziel by sitzung.ziel.collectAsStateWithLifecycle()
     val passwort by sitzung.passwort.collectAsState()
+    val linkRunde by sitzung.linkRunde.collectAsState()
 
     val rechtliches = remember(sitzung) {
         val datenschutz = sitzung.umgebung.webLink("/datenschutz")
@@ -65,7 +67,8 @@ fun StartAnsicht(sitzung: Sitzung) {
         TcmTheme(dunkel = erscheinungsbild.dunkel(isSystemInDarkTheme())) {
             val offen = passwort
             if (offen != null) {
-                PasswortSetzenBildschirm(offen)
+                // Ein neuer Link beginnt von vorn, ohne Eingaben und Antworten des alten.
+                key(linkRunde) { PasswortSetzenBildschirm(offen) }
             } else {
                 Crossfade(targetState = ziel, label = "Weiche") { aktuell ->
                     when (aktuell) {

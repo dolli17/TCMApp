@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -149,9 +152,10 @@ private fun Aktionszeile(text: String, farbe: androidx.compose.ui.graphics.Color
  * liest sie vor.
  */
 @Composable
-fun Rueckmeldung(text: String, ok: Boolean, modifier: Modifier = Modifier, schliessen: () -> Unit = {}) {
+fun Rueckmeldung(text: String, ok: Boolean, modifier: Modifier = Modifier, textModifier: Modifier = Modifier, schliessen: () -> Unit = {}) {
     val f = TcmTheme.farben
-    val form = Kapsel
+    // Einzeilig eine Kapsel. Mehr Zeilen behalten etwa diese Rundung, sonst schnitten die Ecken in den Text.
+    val form = RoundedCornerShape(with(LocalDensity.current) { 12.dp + 15.sp.toDp() })
     val schatten = TcmTheme.schatten.schwebend
     val tinte = if (ok) f.greenInk else f.redInk
     Row(
@@ -170,18 +174,19 @@ fun Rueckmeldung(text: String, ok: Boolean, modifier: Modifier = Modifier, schli
         } else {
             Icon(Icons.Filled.Warning, contentDescription = null, tint = tinte, modifier = Modifier.size(18.dp))
         }
-        Text(text, style = TcmSchrift.text(Schrift.gewichtHalbfett, 15.sp), color = tinte)
+        Text(text, textModifier, style = TcmSchrift.text(Schrift.gewichtHalbfett, 15.sp), color = tinte)
     }
 }
 
 /**
  * Inhalt eines SnackbarHost als Rueckmeldung. Material-Snackbars gelten als
  * Erfolg, ausser die Visuals sagen ueber [RueckmeldungVisuals] etwas anderes.
+ * Passt der Text nicht ins Fenster (grosse Schrift, Tastatur), scrollt er.
  */
 @Composable
 fun RueckmeldungAusSnackbar(daten: SnackbarData) {
     val ok = (daten.visuals as? RueckmeldungVisuals)?.ok ?: true
-    Rueckmeldung(daten.visuals.message, ok) { daten.dismiss() }
+    Rueckmeldung(daten.visuals.message, ok, textModifier = Modifier.verticalScroll(rememberScrollState())) { daten.dismiss() }
 }
 
 /** Snackbar-Daten mit der Angabe, ob es ein Erfolg oder ein Fehler ist. */

@@ -44,12 +44,21 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -70,6 +79,9 @@ private val SCHMALER = 4.dp
 private val TIEFER = 2.dp
 private val TIEFER_KLEIN = 1.dp
 
+/** Solange der eigene Vorgang laeuft: 1,5 von 2 dp. */
+private const val TIEFE_LADEN = 0.75f
+
 /** Beim Druecken hinter der Schrift von Textknoepfen; Grau hebt sich auf hellem wie dunklem Grund ab. */
 private val TOENUNG = Color.Gray.copy(alpha = 0.16f)
 
@@ -77,15 +89,25 @@ private val TOENUNG = Color.Gray.copy(alpha = 0.16f)
 private val WANDERT = 2.dp
 
 /** Mit "Animationen entfernen" setzt Compose jede Dauer auf 0; erlaubt ist dort aber ein kurzes Ueberblenden. */
-private val EIGENE_DAUER = object : MotionDurationScale {
+internal val EIGENE_DAUER = object : MotionDurationScale {
     override val scaleFactor = 1f
 }
 
 /** Wie weit ein Knopf eingetaucht ist. Verbindet die Flaeche fuer Tipps ([druckbar]) mit dem Bild ([eintauchen]). */
 @Stable
-class Knopfdruck internal constructor() {
-    /** Nimmt keine Tipps an. */
-    internal var gesperrt by mutableStateOf(false)
+class Knopfdruck internal constructor(private val vorgang: Knopfvorgang?, ohneBewegung: Boolean) {
+    /** Die Seite sperrt den Knopf. */
+    internal var zu by mutableStateOf(false)
+
+    /** Gesperrt, weil der eigene Vorgang laeuft: Dabei behaelt er den Fokus der Tastatur. */
+    internal val haelt: Boolean get() = vorgang?.gesperrt == true
+
+    /** Nimmt keine Tipps an. Der eigene Vorgang sperrt sofort, nicht erst mit dem naechsten Bild. */
+    internal val gesperrt: Boolean get() = zu || haelt
+
+    /** Ein Druck gilt nur fuer den Versuch, in dem er begann. */
+    internal val versuch: Int get() = vorgang?.nummer ?: 0
+    internal val tastenSeit = mutableMapOf<Key, Int>()
 
     /** Meldet, was Finger und Tasten auf dem Knopf tun. Bei jedem Sperren und Freigeben eine neue. */
     internal var quelle by mutableStateOf(MutableInteractionSource())
@@ -93,30 +115,36 @@ class Knopfdruck internal constructor() {
     /** Der Finger hat sich seit dem Aufsetzen bewegt, oder ein zweiter liegt daneben: Es kann noch ein Wischen werden. */
     internal var wandert = false
 
+    /** So tief steht der Knopf, wenn ihn niemand drueckt. */
+    internal val ruhe: Float get() = if (haelt) TIEFE_LADEN else 0f
+
     /** 0 in Ruhe, 1 ganz unten; beim Zurueckfedern kurz unter 0. */
-    internal val tiefe = Animatable(0f)
+    internal val tiefe = Animatable(ruhe)
 
     /** Animationen aus: nur der Schatten blendet, die Form bleibt stehen. */
-    internal var ohneBewegung by mutableStateOf(false)
+    internal var ohneBewegung by mutableStateOf(ohneBewegung)
 }
 
 /**
  * `gesperrt`: nimmt keine Tipps an. `ruht`: taucht nicht ein, auch wenn er fuer
  * einen Hinweis noch Tipps annimmt. `haptik` nur fuer Haupt- und Zweitknoepfe,
- * und nicht, wo die Aktion selbst schon einen Impuls gibt.
+ * und nicht, wo die Aktion selbst schon einen Impuls gibt. `vorgang`: Solange er
+ * laeuft, bleibt der Knopf unten und gesperrt, auch wenn ihn die Tastatur ausgeloest hat.
  */
 @Composable
-fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, haptik: Boolean = true): Knopfdruck {
-    val druck = remember { Knopfdruck() }
-    druck.gesperrt = gesperrt
+fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, haptik: Boolean = true, vorgang: Knopfvorgang? = null): Knopfdruck {
+    val context = LocalContext.current
+    val druck = remember(vorgang) { Knopfdruck(vorgang, animationenAus(context)) }
+    druck.zu = gesperrt
     // Im Scrollbereich meldet Compose einen Druck erst nach 100 ms, auch wenn der Knopf inzwischen gesperrt wurde, und
     // sein Ende dann nie. Er landet in der alten Quelle, der niemand mehr zuhoert. Wo der Knopf gesperrt noch Tipps
-    // annimmt, passen Druck und Ende zusammen; dort kostete eine neue Quelle nur Fokusanzeige und gehaltene Tasten.
-    druck.quelle = remember(gesperrt) { MutableInteractionSource() }
+    // annimmt oder nur der eigene Vorgang laeuft, passen Druck und Ende zusammen; dort kostete eine neue Quelle nur
+    // Fokusanzeige und gehaltene Tasten.
+    druck.quelle = remember(druck, gesperrt) { MutableInteractionSource() }
 
     val impulse = LocalHapticFeedback.current
-    val context = LocalContext.current
-    val still by rememberUpdatedState(ruht)
+    val stehtStill = ruht || druck.haelt
+    val still by rememberUpdatedState(stehtStill)
     val beginnen by rememberUpdatedState {
         // Frisch gelesen: ruhig() merkt sich die Einstellung, solange der Bildschirm steht.
         druck.ohneBewegung = animationenAus(context)
@@ -147,8 +175,18 @@ fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, hapt
             }
         }
     }
-    LaunchedEffect(ruht) {
-        if (offen.isNotEmpty()) bewegung.launch { if (ruht) druck.hinauf() else druck.hinunter() }
+    // Was vor einem Versuch drueckte, zaehlt danach nicht mehr und haelt den Knopf auch nicht unten.
+    LaunchedEffect(druck.versuch) {
+        if (offen.isNotEmpty()) bewegung.launch { druck.hinauf() }
+        offen.clear()
+    }
+    LaunchedEffect(druck.haelt) {
+        if (druck.tiefe.targetValue == druck.ruhe) return@LaunchedEffect
+        druck.ohneBewegung = animationenAus(context)
+        bewegung.launch { druck.hinauf() }
+    }
+    LaunchedEffect(stehtStill) {
+        if (offen.isNotEmpty()) bewegung.launch { if (stehtStill) druck.hinauf() else druck.hinunter() }
     }
     return druck
 }
@@ -162,24 +200,48 @@ private suspend fun Knopfdruck.hinunter() {
 }
 
 private suspend fun Knopfdruck.hinauf() {
-    if (ohneBewegung) withContext(EIGENE_DAUER) { tiefe.animateTo(0f, tween(BLENDEN)) }
-    else tiefe.animateTo(0f, FEDER)
+    if (ohneBewegung) withContext(EIGENE_DAUER) { tiefe.animateTo(ruhe, tween(BLENDEN)) }
+    else tiefe.animateTo(ruhe, FEDER)
 }
 
-private fun animationenAus(context: Context): Boolean =
+internal fun animationenAus(context: Context): Boolean =
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
-/** Nimmt die Tipps an. Steht vor [eintauchen] und bewegt sich nie mit. */
+/**
+ * Nimmt die Tipps an. Steht vor [eintauchen] und bewegt sich nie mit. Was
+ * aufsetzt, solange der Knopf gesperrt ist, zaehlt auch beim Loslassen nicht,
+ * und was vor einem Versuch aufsetzt, danach nicht mehr.
+ */
 fun Modifier.druckbar(druck: Knopfdruck, aktion: () -> Unit): Modifier =
-    pointerInput(druck) { wandernMerken(druck) }
-        .clickable(druck.quelle, indication = null, enabled = !druck.gesperrt, role = Role.Button, onClick = aktion)
+    pointerInput(druck) { fingerLesen(druck) }
+        .onPreviewKeyEvent { it.key in AUSLOESER && druck.schluckt(it) }
+        .semantics { if (druck.gesperrt) disabled() }
+        // Ganz abgeschaltet gaebe clickable den Fokus ab.
+        .clickable(druck.quelle, indication = null, enabled = !druck.gesperrt || druck.haelt, role = Role.Button) {
+            if (!druck.gesperrt) aktion()
+        }
 
-/** Liest nur mit und verbraucht nichts. */
-private suspend fun PointerInputScope.wandernMerken(druck: Knopfdruck) = awaitEachGesture {
+/** Die Tasten, die clickable als Tipp nimmt. */
+private val AUSLOESER = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar)
+
+/** Die Wiederholung einer gehaltenen Taste. Fuer clickable und Textfelder ist sie sonst ein neuer Druck. */
+internal val KeyEvent.wiederholt: Boolean get() = type == KeyEventType.KeyDown && nativeKeyEvent.repeatCount > 0
+
+private fun Knopfdruck.schluckt(taste: KeyEvent): Boolean = when (taste.type) {
+    KeyEventType.KeyDown -> (gesperrt || taste.wiederholt).also { if (!it) tastenSeit[taste.key] = versuch }
+    KeyEventType.KeyUp -> (tastenSeit[taste.key] ?: 0) != versuch
+    else -> false
+}
+
+private suspend fun PointerInputScope.fingerLesen(druck: Knopfdruck) = awaitEachGesture {
     val start = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    val versuch = druck.versuch
+    // clickable merkt sich den Finger sonst auch abgeschaltet. Scrollen geht trotzdem.
+    if (druck.gesperrt) start.consume()
     try {
         do {
             val alle = awaitPointerEvent(PointerEventPass.Initial).changes
+            if (druck.versuch != versuch) alle.forEach { if (it.changedToUp()) it.consume() }
             if (alle.any { it.id != start.id || (it.position - start.position).getDistance() > WANDERT.toPx() }) druck.wandert = true
         } while (alle.any { it.pressed })
     } finally {
@@ -203,14 +265,22 @@ private fun GraphicsLayerScope.tauche(druck: Knopfdruck, klein: Boolean) {
  * Das Bild des Knopfs, statt clip und background: Form und Grund, beim Druecken
  * eingetaucht mit Schatten nach innen. Ohne Grund (Textknopf) toent sich
  * stattdessen die Flaeche. `schwebt` ist die Hoehe ueber der Seite, mit Schatten
- * in der Farbe des Grunds.
+ * in der Farbe des Grunds. `bild` zeigt Laden und Ergebnis auf dem Grund und
+ * zieht die Form zum Kreis zusammen.
  */
 @Composable
-fun Modifier.eintauchen(druck: Knopfdruck, form: Shape, grund: Color, klein: Boolean = false, schwebt: Dp = 0.dp): Modifier =
+fun Modifier.eintauchen(
+    druck: Knopfdruck,
+    form: Shape,
+    grund: Color,
+    klein: Boolean = false,
+    schwebt: Dp = 0.dp,
+    bild: Knopfbild? = null,
+): Modifier =
     this
         .graphicsLayer {
             tauche(druck, klein)
-            shape = form
+            shape = bild?.umriss(form) ?: form
             clip = true
             if (schwebt > 0.dp) {
                 shadowElevation = schwebt.toPx()
@@ -219,6 +289,7 @@ fun Modifier.eintauchen(druck: Knopfdruck, form: Shape, grund: Color, klein: Boo
             }
         }
         .background(grund)
+        .then(if (bild != null) Modifier.ladebild(bild, grund, TcmTheme.farben.red, TcmTheme.farben.onBrand) else Modifier)
         .druckbild(druck, form, grund)
 
 /**

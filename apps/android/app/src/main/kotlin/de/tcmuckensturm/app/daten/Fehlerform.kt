@@ -16,6 +16,8 @@ import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.auth.exception.SessionRequiredException
 import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.exception.PostgrestRestException
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import java.io.IOException
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -23,8 +25,20 @@ import kotlinx.serialization.json.JsonPrimitive
 fun istVerbindungsfehler(fehler: Throwable): Boolean =
     fehler is IOException || fehler is Zeitueberschreitung || fehler.cause?.let(::istVerbindungsfehler) == true
 
+/**
+ * Hier antwortet nicht Auth, sondern was davor steht: am Status zu erkennen (wie auth-js, dazu die Codes von
+ * Cloudflare und 544 von Supabase) oder an einer Seite statt JSON. supabase-kt macht auch daraus eine Absage.
+ */
+private fun nurGateway(fehler: RestException): Boolean {
+    val status = fehler.statusCode
+    return status == 408 || status in 502..504 || status in 520..530 || status == 544 ||
+        fehler.response.contentType()?.match(ContentType.Application.Json) != true
+}
+
 /** Was supabase-kt wirft, in die Form von auth-js gebracht. */
 fun authFehlerForm(fehler: Throwable): AuthFehlerForm = when {
+    fehler is RestException && nurGateway(fehler) ->
+        AuthFehlerForm(status = fehler.statusCode, nachricht = fehler.description, ohneAntwort = true)
     // bad_jwt: das Token gehoert zu keiner Sitzung (mehr) - fuer die Anzeige wie session_not_found
     fehler is AuthRestException && fehler.error == "bad_jwt" ->
         AuthFehlerForm(code = "session_not_found", status = fehler.statusCode, nachricht = fehler.errorDescription)
@@ -58,6 +72,9 @@ fun postgresFehler(fehler: Throwable): PostgresFehler = when {
  */
 class Meldung(val text: String, val code: String? = null, val ohneAntwort: Boolean = false) : Exception(text) {
     companion object {
+        /** Fuer Auth: `text` ist der Satz aus kern/Anmeldefehler.kt zu dieser Form. */
+        fun ausAuth(text: String, form: AuthFehlerForm) = Meldung(text, code = form.code, ohneAntwort = form.ohneAntwort)
+
         fun aus(fehler: Throwable): Meldung {
             if (fehler is Meldung) return fehler
             val pg = postgresFehler(fehler)

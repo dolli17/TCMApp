@@ -14,6 +14,7 @@
 
 package de.tcmuckensturm.app.start
 
+import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Pushdaten
 import de.tcmuckensturm.app.daten.Zugangsdaten
 import de.tcmuckensturm.app.daten.authFehlerForm
@@ -28,6 +29,7 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -69,6 +71,15 @@ class Sitzung(
     private val _ziel = MutableStateFlow<StartZiel>(StartZiel.Laden)
     val ziel: StateFlow<StartZiel> = _ziel.asStateFlow()
 
+    private val _anmeldungBereit = MutableStateFlow(false)
+
+    /**
+     * Entschieden ist, dass es bei der Anmeldung bleibt: Auf einen Wechsel wartet dort nichts mehr. Haengt
+     * nicht am Wechsel von [ziel], denn eine verspaetete Abmeldung kann eine neue Sitzung beenden, waehrend
+     * die Anmeldung laengst wieder dasteht.
+     */
+    val anmeldungBereit: StateFlow<Boolean> = _anmeldungBereit.asStateFlow()
+
     /** Der offene Link aus der E-Mail; null, solange keiner offen ist. */
     private val _passwort = MutableStateFlow<PasswortZustand?>(null)
     val passwort: StateFlow<PasswortZustand?> = _passwort.asStateFlow()
@@ -81,8 +92,11 @@ class Sitzung(
     /** Der Link, ueber den noch die Rueckfrage entscheidet. */
     private var offenerLink: LinkInhalt? = null
 
-    /** Wie `runde`, fuer Links: oeffnet jemand einen neuen, verfaellt das Ergebnis des alten. */
-    private var linkRunde = 0
+    // Zufaelliger Anfang: Ab 0 traefe der erste Link nach einem Prozessende auf den gespeicherten Bildschirm des alten.
+    private val _linkRunde = MutableStateFlow(Random.nextInt())
+
+    /** Wie `runde`, fuer Links: oeffnet jemand einen neuen, verfaellt alles vom alten, auch die Eingaben. */
+    val linkRunde: StateFlow<Int> = _linkRunde.asStateFlow()
 
     /** Startet die Beobachtung. Der erste Stand nach dem Laden meldet die gespeicherte Sitzung. */
     fun starten() {
@@ -97,7 +111,9 @@ class Sitzung(
                         entscheiden()
                     } else {
                         runde += 1
-                        _ziel.value = StartLogik.nachAbmelden(_ziel.value)
+                        val neu = StartLogik.nachAbmelden(_ziel.value)
+                        _ziel.value = neu
+                        _anmeldungBereit.value = neu == StartZiel.Anmelden
                         _ich.value = null
                         nachAbmelden()
                     }
@@ -127,19 +143,23 @@ class Sitzung(
     // ---- An- und Abmelden ---------------------------------------------------
 
     /**
-     * Meldet an. Gibt bei Erfolg null zurueck, sonst den Text fuer die Anzeige.
+     * Meldet an. Gibt bei Erfolg null zurueck, sonst die Meldung fuer die Anzeige.
      * Den Bildschirm wechselt danach die Weiche (sessionStatus).
      */
-    suspend fun anmelden(email: String, passwort: String): String? = try {
+    suspend fun anmelden(email: String, passwort: String): Meldung? = try {
         client.auth.signInWith(Email) {
             this.email = email.trim()
             this.password = passwort
         }
+        // Ist die Sitzung schon wieder beendet, kommt auch kein Wechsel.
+        if (client.auth.currentSessionOrNull() != null) _anmeldungBereit.value = false
         null
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Anmeldefehler.anmeldeFehlerText(authFehlerForm(e))
+        // Zu viele Versuche: Auch wenn das nur ein Proxy sagt, heisst es warten und nicht "Erneut versuchen".
+        val form = authFehlerForm(e).let { if (it.status == 429) it.copy(ohneAntwort = false) else it }
+        Meldung.ausAuth(Anmeldefehler.anmeldeFehlerText(form), form)
     }
 
     /** Die eine Stelle zum Abmelden. */
@@ -161,11 +181,11 @@ class Sitzung(
     // ---- Passwort vergessen und setzen --------------------------------------
 
     /**
-     * Fordert den Link zum Neusetzen an. Gibt bei Erfolg null zurueck, sonst den
-     * Text fuer die Anzeige. Erfolg heisst nur "abgeschickt": ob es die Adresse
-     * gibt, verraet die Antwort nicht (PasswortTexte.UNTERWEGS).
+     * Fordert den Link zum Neusetzen an. Gibt bei Erfolg null zurueck, sonst die
+     * Meldung fuer die Anzeige. Erfolg heisst nur "abgeschickt": ob es die Adresse
+     * gibt, verraet die Antwort nicht.
      */
-    suspend fun passwortLinkAnfordern(email: String): String? = try {
+    suspend fun passwortLinkAnfordern(email: String): Meldung? = try {
         client.auth.resetPasswordForEmail(email.trim(), redirectUrl = umgebung.passwortRueckleitung)
         null
     } catch (e: CancellationException) {
@@ -174,8 +194,10 @@ class Sitzung(
         // Kein Netz oder Server gestoert: sonst wartet jemand auf eine Mail, die
         // nie verschickt wurde (U19). "Zu viele Versuche" dagegen nicht - das
         // meldet Auth nur fuer Adressen, die es gibt.
-        val stoerung = Anmeldefehler.stoerungText(authFehlerForm(e))
-        if (stoerung == Anmeldefehler.ZU_VIELE_VERSUCHE) null else stoerung
+        val form = authFehlerForm(e)
+        Anmeldefehler.stoerungText(form)
+            ?.takeIf { it != Anmeldefehler.ZU_VIELE_VERSUCHE }
+            ?.let { Meldung.ausAuth(it, form) }
     }
 
     /**
@@ -184,7 +206,7 @@ class Sitzung(
      */
     fun linkOeffnen(adresse: String): Boolean {
         val link = Passwortlink.auswerten(adresse) ?: return false
-        linkRunde += 1
+        _linkRunde.value += 1
         offenerLink = link
         ausfuehren(PasswortAblauf.beimOeffnen(link, angemeldetesKonto()))
         return true
@@ -198,21 +220,22 @@ class Sitzung(
 
     /** "Abbrechen" in der Rueckfrage, "Zurueck" oder fertig: den Link verwerfen, zurueck in die Weiche. */
     fun passwortSchliessen() {
-        linkRunde += 1
+        _linkRunde.value += 1
         offenerLink = null
         _passwort.value = null
     }
 
     /**
-     * Speichert das neue Passwort. Gibt bei Erfolg null zurueck, sonst den Text fuer die Anzeige.
+     * Speichert das neue Passwort. Gibt bei Erfolg null zurueck, sonst die Meldung fuer die Anzeige.
      * `imKonto`: aus dem Konto statt aus einem Mail-Link (andere Meldung ohne Sitzung).
      */
-    suspend fun passwortSpeichern(neu: String, imKonto: Boolean = false): String? = try {
+    suspend fun passwortSpeichern(neu: String, imKonto: Boolean = false): Meldung? = try {
         // Ohne Sitzung fragt supabase-kt mit dem oeffentlichen Schluessel und Auth
         // antwortet 403 bad_jwt - also gar nicht erst fragen, sondern sagen, was
         // fehlt: ein neuer Link bzw. neu anmelden (wie session_not_found).
         if (client.auth.currentSessionOrNull() == null) {
-            Anmeldefehler.passwortFehlerText(AuthFehlerForm(code = "session_not_found"), imKonto)
+            val form = AuthFehlerForm(code = "session_not_found")
+            Meldung.ausAuth(Anmeldefehler.passwortFehlerText(form, imKonto), form)
         } else {
             client.auth.updateUser { password = neu }
             null
@@ -220,7 +243,8 @@ class Sitzung(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Anmeldefehler.passwortFehlerText(authFehlerForm(e), imKonto)
+        val form = authFehlerForm(e)
+        Meldung.ausAuth(Anmeldefehler.passwortFehlerText(form, imKonto), form)
     }
 
     private fun angemeldetesKonto(): AngemeldetesKonto? {
@@ -243,7 +267,7 @@ class Sitzung(
                 val link = offenerLink ?: return
                 offenerLink = null
                 _passwort.value = PasswortZustand.Laden
-                val meine = linkRunde
+                val meine = _linkRunde.value
                 scope.launch { einloesen(link, schritt.abmelden, meine) }
             }
         }
@@ -269,15 +293,15 @@ class Sitzung(
                     LinkInhalt.Ungueltig, LinkInhalt.Ohne -> error("Kein Link zum Einloesen")
                 }
             }
-            if (meine != linkRunde) return
+            if (meine != _linkRunde.value) return
             _passwort.value = PasswortZustand.Bereit(konto)
         } catch (e: Zeitueberschreitung) {
-            if (meine != linkRunde) return
+            if (meine != _linkRunde.value) return
             _passwort.value = PasswortZustand.Fehler(PasswortAblauf.einloeseFehlerText(null, zeitUeberschritten = true))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (meine != linkRunde) return
+            if (meine != _linkRunde.value) return
             _passwort.value = PasswortZustand.Fehler(PasswortAblauf.einloeseFehlerText(authFehlerForm(e)))
         }
     }
@@ -307,6 +331,7 @@ class Sitzung(
     fun zurAnmeldung() {
         runde += 1
         _ziel.value = StartZiel.Anmelden
+        _anmeldungBereit.value = true
     }
 
     companion object {

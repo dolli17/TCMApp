@@ -160,7 +160,7 @@ class SitzungsOnboarding(private val sitzung: Sitzung) : OnboardingAktionen {
     override suspend fun speichereTennis(lk: String, nuligaId: String) = daten.speichereTennis(lk, nuligaId)
     override suspend fun setzeMerkmal(code: String, option: String) = konto.setzeMerkmal(code, option = option)
     override suspend fun entferneMerkmal(code: String) = konto.entferneMerkmal(code)
-    override suspend fun passwortSpeichern(neu: String) = sitzung.passwortSpeichern(neu)
+    override suspend fun passwortSpeichern(neu: String) = sitzung.passwortSpeichern(neu)?.text
 }
 
 // ---- Stand und Ablauf -------------------------------------------------------
