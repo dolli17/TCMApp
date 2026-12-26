@@ -521,14 +521,13 @@ struct RahmenFeld: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                inhalt
+                inhalt.environment(\.isEnabled, bedienbar || steht && imFeld)
                 if gesperrt {
                     Image(systemName: "lock").font(.footnote).foregroundStyle(Farbe.muted).accessibilityHidden(true)
                 } else if geheim {
                     PasswortSchalter(sichtbar: Binding(get: { zeigen }, set: { umschalten($0) }))
                 }
             }
-            .environment(\.isEnabled, bedienbar || steht)
             .padding(.leading, rand)
             .padding(.trailing, geheim && !gesperrt ? 4 : rand)
             .frame(minHeight: stil == .grau ? 56 : 58)
@@ -624,14 +623,11 @@ struct RahmenFeld: View {
         .textInputAutocapitalization(gross)
         .autocorrectionDisabled(ohneAutokorrektur || inhaltsTyp != nil || geheim)
         .focused($imFeld)
-        // Das aktive Feld nicht, sonst ginge die Tastatur zu.
-        .allowsHitTesting(!steht || imFeld)
         .accessibilityLabel(bedienName ?? label)
     }
 
     /// Das Feld wird dabei ausgetauscht; ohne neuen Fokus ginge die Tastatur mitten im Tippen zu.
     private func umschalten(_ neu: Bool) {
-        if steht { return }
         let warAktiv = aktiv
         tausch?.cancel()
         zeigen = neu

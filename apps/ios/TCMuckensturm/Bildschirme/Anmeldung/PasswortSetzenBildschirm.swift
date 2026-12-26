@@ -152,7 +152,7 @@ struct PasswortSetzenBildschirm: View {
             } else {
                 vorgang.gelungen(lauf) { haken in
                     // In die Weiche: sie kennt das offene Onboarding und "Kein Zugang". Nach Zurueck oder einem neuen Link nicht noch einmal.
-                    if haken == .gesehen { sitzung.passwortSchliessen() }
+                    if haken.schliesst { sitzung.passwortSchliessen() }
                     FehlerAnsage.beimWechsel("Passwort gespeichert.")
                 }
             }

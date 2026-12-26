@@ -25,7 +25,7 @@ struct Fehlschlag: Equatable {
 enum Haken {
     /// Kreis und Haken standen bis zum Wechsel da.
     case gesehen
-    /// Die Seite ist noch offen, aber ein anderer Tab liegt davor.
+    /// Die Seite ist noch offen, der Haken war aber nicht zu sehen: ein anderer Tab davor oder der Knopf weggerollt.
     case verdeckt
     /// Die Seite ist schon zu. Dieselbe kann inzwischen neu offen sein.
     case verlassen
@@ -124,6 +124,12 @@ final class Vorgang {
     @ObservationIgnored private var verdeckt = false
     /// Die Absage kam dahinter und ist noch nicht vorgelesen.
     @ObservationIgnored private var ungesagt = false
+    /// Die App liegt im Hintergrund.
+    @ObservationIgnored private var ruht = false
+    /// Dort gescheitert. Gezeigt wird es beim Wiederkommen.
+    @ObservationIgnored private var spaeter: (lauf: Int, fehler: Fehlschlag)?
+    /// Meldet `MitGrund`.
+    @ObservationIgnored var knopfImBild = true
     @ObservationIgnored private var danach: Task<Void, Never>?
     @ObservationIgnored private let uhr: Uhr
 
@@ -172,11 +178,17 @@ final class Vorgang {
             return
         }
         fehler = nil
+        wechsel = dann
+        zeigeHaken()
+    }
+
+    private func zeigeHaken() {
         let seit = uhr.jetzt()
         balkenBis = seit
-        wechsel = dann
         faellig = false
+        danach?.cancel()
         phase = .kreis
+        if ruht { return }
         if verdeckt { return wechsle(.verdeckt) }
         if uhr.ruhig() { spuere() }
         nach(Self.gruenerKreis) {
@@ -185,7 +197,7 @@ final class Vorgang {
             // Ab dem Erfolg gerechnet, sonst kaeme dazu, was der Kreis zu spaet fertig war.
             $0.nach(Self.bisZumWechsel - seit.duration(to: $0.uhr.jetzt())) {
                 $0.faellig = true
-                if !$0.zieht { $0.wechsle(.gesehen) }
+                if !$0.zieht { $0.wechsleNachHaken() }
             }
         }
     }
@@ -210,6 +222,10 @@ final class Vorgang {
     @discardableResult
     func gescheitert(_ lauf: Int, _ neu: Fehlschlag) -> Bool {
         guard gilt(lauf) else { return false }
+        if ruht {
+            spaeter = (lauf, neu)
+            return true
+        }
         // Die Absage gilt einer Eingabe, die nicht mehr dasteht.
         if ueberholt(neu) {
             fehler = nil
@@ -266,14 +282,24 @@ final class Vorgang {
         verdeckt = false
         if ungesagt, let fehler { FehlerAnsage.senden(fehler.text) }
         ungesagt = false
-        if faellig { wechsle(.gesehen) }
+        if faellig { wechsleNachHaken() }
     }
 
-    /// `an`: Die App liegt im Hintergrund. Was dort gelingt, sieht niemand: Es wartet und schliesst beim Wiederkommen gleich ab.
+    /// `an`: Die App liegt im Hintergrund. Dort saehe und spuerte niemand etwas, also folgt das Ergebnis erst beim Wiederkommen.
     func appRuht(_ an: Bool) {
-        zieht = an
-        if !an { wechsle(.verdeckt) }
+        guard an != ruht else { return }
+        ruht = an
+        if an {
+            if bestaetigt { danach?.cancel() }
+        } else if wechsel != nil {
+            zeigeHaken()
+        } else if let (lauf, fehler) = spaeter {
+            spaeter = nil
+            gescheitert(lauf, fehler)
+        }
     }
+
+    private func wechsleNachHaken() { wechsle(knopfImBild ? .gesehen : .verdeckt) }
 
     private func wechsle(_ haken: Haken) {
         guard let dann = wechsel else { return }

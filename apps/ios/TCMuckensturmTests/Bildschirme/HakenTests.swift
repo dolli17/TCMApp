@@ -331,6 +331,26 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [.error, .error])
     }
 
+    /// Hinter einem anderen Tab ist die Seite noch offen: Der Grund steht nur am Feld, nicht noch einmal in der Leiste.
+    func testSichernScheitertHinterDemAnderenTab() async {
+        let (a, tabs) = (Attrappe(), TabWahl())
+        a.setze("meine_merkmale", json: merkmale([:]))
+        a.setze("merkmal_setzen", .spaeter(#"{"code":"P0001","message":"Das ist zu lang."}"#, status: 400, nach: 1))
+        buehne.zeige(ZweiTabs(wahl: tabs, konto: KontoBildschirm().environment(zustand).environment(a.sitzung())))
+        await buehne.warteAuf(["Noah Brandt"])
+        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
+        await buehne.warteAuf(["Allergien", "Beruf"])
+        await buehne.atme(0.6)
+        await buehne.tippeText("Köchin", feld: "Beruf")
+        await buehne.atme()
+        XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
+        await tabs.zu(1, buehne)
+        await tabs.zu(0, buehne)
+        XCTAssertEqual(buehne.knoten().filter { $0.label.contains("Das ist zu lang.") }.count, 1, "\(buehne.texte())")
+        XCTAssertEqual(angesagt, ["Das ist zu lang."])
+        XCTAssertEqual(haptik, [.error])
+    }
+
     // MARK: Rueckmeldung
 
     func testIdeeSenden() async {
@@ -359,17 +379,7 @@ final class HakenTests: BildschirmTestfall {
     /// Erst der Haken, dann die App. Bis dahin ist der Knopf gesperrt.
     func testPasswortFestlegen() async throws {
         let a = Attrappe()
-        let sitzung = a.sitzung(.keine)
-        sitzung.starten()
-        buehne.zeige(StartAnsicht().environment(sitzung))
-        XCTAssertTrue(sitzung.linkOeffnen(URL(string: "tcmlokal://passwort-setzen?token_hash=neu&type=recovery")!))
-        await buehne.warteAuf(["Passwort festlegen", "Passwort wiederholen"])
-        await buehne.atme(0.5)
-        buehne.tippeText("geheim123")
-        await buehne.atme(0.3)
-        XCTAssertTrue(buehne.tippe("Passwort festlegen"))
-        await buehne.warte { a.anfragen.contains { $0.pfad == "/auth/v1/user" && $0.methode == "PUT" } }
-        await buehne.atme(0.4)
+        let sitzung = await legePasswortFest(a, StartAnsicht())
         XCTAssertNotNil(sitzung.passwort)
         await uhr.vor(340)
         buehne.tippe("Passwort festlegen")
@@ -383,6 +393,52 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(angesagt, ["Passwort gespeichert."])
         XCTAssertEqual(haptik, [.success])
     }
+
+    /// Gespeichert, waehrend man etwa in der Mail nachsieht: Der Haken folgt beim Wiederkommen, und es geht weiter.
+    func testPasswortImHintergrund() async throws {
+        let lage = Lage()
+        let sitzung = await legePasswortFest(Attrappe(), MitLage(lage: lage) { StartAnsicht() }) { lage.szene = .background }
+        await uhr.vor(60_000)
+        XCTAssertNotNil(sitzung.passwort)
+        XCTAssertEqual(haptik, [])
+        for szene in [ScenePhase.inactive, .active] {
+            lage.szene = szene
+            await buehne.atme()
+        }
+        await bisZumWechsel()
+        XCTAssertNil(sitzung.passwort)
+        XCTAssertEqual(angesagt, ["Passwort gespeichert."])
+        XCTAssertEqual(haptik, [.success])
+    }
+
+    private func legePasswortFest(_ a: Attrappe, _ ansicht: some View, vorher: () -> Void = {}) async -> Sitzung {
+        let sitzung = a.sitzung(.keine)
+        sitzung.starten()
+        buehne.zeige(ansicht.environment(sitzung))
+        XCTAssertTrue(sitzung.linkOeffnen(URL(string: "tcmlokal://passwort-setzen?token_hash=neu&type=recovery")!))
+        await buehne.warteAuf(["Passwort festlegen", "Passwort wiederholen"])
+        await buehne.atme(0.5)
+        buehne.tippeText("geheim123")
+        await buehne.atme(0.3)
+        vorher()
+        await buehne.atme()
+        XCTAssertTrue(buehne.tippe("Passwort festlegen"))
+        await buehne.warte { a.anfragen.contains { $0.pfad == "/auth/v1/user" && $0.methode == "PUT" } }
+        await buehne.atme(0.4)
+        return sitzung
+    }
+}
+
+@MainActor @Observable
+private final class Lage {
+    var szene = ScenePhase.active
+}
+
+private struct MitLage<Inhalt: View>: View {
+    let lage: Lage
+    @ViewBuilder let inhalt: Inhalt
+
+    var body: some View { inhalt.environment(\.scenePhase, lage.szene) }
 }
 
 @MainActor @Observable

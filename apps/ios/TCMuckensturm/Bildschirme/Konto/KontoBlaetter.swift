@@ -103,7 +103,7 @@ struct KontoBlattInhalt: View {
     /// Kuendigen, zuruecknehmen, loeschen: Nach dem Haken weicht der Knopf der Meldung im Blatt.
     private func beende(ohneAntwort: String, zeige: @escaping (String) -> Void, _ tun: @escaping () async -> Ergebnis) {
         sende(ohneAntwort: ohneAntwort, fertig: { text, haken in
-            guard haken == .gesehen else { return gespeichert(text, haken) }
+            guard haken.schliesst else { return gespeichert(text, haken) }
             // `fest` bleibt: Nach dem Loeschen gibt es kein Profil mehr, das Blatt hielte die Person sonst fuer ein Mitglied.
             zeige(text)
             vorgang.vergiss()
@@ -808,8 +808,8 @@ private struct Einwilligungen: View {
             }
         }
         Text("Was du hier setzt, kannst du jederzeit wieder zurücknehmen.").font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
-            .onAppear { verlassen = false }
-            .onDisappear { verlassen = true }
+            // Hinter einem anderen Tab ist die Seite noch offen: Dort steht der Grund am Feld.
+            .beimSeitenwechsel { geht, andererTab in verlassen = geht && !andererTab }
     }
 
     @ViewBuilder private func bedienung(_ m: Merkmal) -> some View {

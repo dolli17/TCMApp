@@ -126,27 +126,48 @@ final class KnopfVorgangTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [.success])
     }
 
-    /// Im Hintergrund sieht niemand den Haken. Der Wechsel wartet und folgt beim Wiederkommen sofort, mit der Meldung dahinter.
-    func testErfolgImHintergrund() async throws {
+    /// Im Hintergrund sieht, spuert und hoert niemand etwas. Haken oder Grund folgen beim Wiederkommen, ganz wie sonst.
+    func testErgebnisImHintergrund() async throws {
+        for mitten in [false, true] {
+            (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
+            let lauf = try starte()
+            if !mitten { vorgang.appRuht(true) }
+            gelungen(lauf)
+            if mitten { vorgang.appRuht(true) }
+            await uhr.vor(60_000)
+            XCTAssertTrue(vorgang.bestaetigt)
+            XCTAssertEqual(gewechselt, [])
+            XCTAssertNil(vorgang.starte())
+            vorgang.appRuht(false)
+            XCTAssertEqual(vorgang.phase, .kreis)
+            await uhr.vor(340)
+            await uhr.vor(240)
+            XCTAssertEqual(gewechselt, [.gesehen])
+        }
+        XCTAssertEqual(haptik, [.success, .success])
+
+        vorgang = Vorgang(uhr: uhr.uhr)
         let lauf = try starte()
         vorgang.appRuht(true)
-        gelungen(lauf)
-        await uhr.vor(340)
+        XCTAssertTrue(vorgang.gescheitert(lauf, nein))
         await uhr.vor(60_000)
-        XCTAssertEqual(gewechselt, [])
-        vorgang.appRuht(false)
-        XCTAssertEqual(gewechselt, [.verdeckt])
+        XCTAssertNil(vorgang.fehler)
+        XCTAssertEqual(angesagt.filter { $0 == nein.text }, [])
+        XCTAssertEqual(haptik.count, 2)
+        for _ in 1...2 { vorgang.appRuht(false) }
+        await uhr.vor(220)
+        XCTAssertEqual(vorgang.fehler, nein)
+        XCTAssertEqual(angesagt.filter { $0 == nein.text }, [nein.text])
+        XCTAssertEqual(haptik, [.success, .success, .error])
+    }
 
-        // Zurueck vor der Antwort: wie sonst.
-        (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
-        let neu = try starte()
-        vorgang.appRuht(true)
-        vorgang.appRuht(false)
-        gelungen(neu)
+    /// Bei grosser Schrift rollt der Knopf mit. Wer inzwischen weiter oben liest, sieht den Haken nicht.
+    func testHakenWeggerollt() async throws {
+        gelungen(try starte())
         await uhr.vor(340)
+        vorgang.knopfImBild = false
         await uhr.vor(240)
-        XCTAssertEqual(gewechselt, [.gesehen])
-        XCTAssertEqual(haptik, [.success, .success])
+        XCTAssertEqual(gewechselt, [.verdeckt])
     }
 
     /// Haelt der Finger die Seite fest, wechselt nichts unter ihm. Laesst er sie zurueckgleiten, folgt der Wechsel sofort.

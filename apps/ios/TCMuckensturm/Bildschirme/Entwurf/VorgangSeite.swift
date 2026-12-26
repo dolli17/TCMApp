@@ -11,7 +11,6 @@ import SwiftUI
 /// Was gerade zu sehen ist. Ohne Beobachtung: Das Scrollen soll nichts neu zeichnen.
 @MainActor
 private final class Sicht {
-    var knopf = true
     /// Bis ans Ende gescrollt. Passt alles auf den Bildschirm, zaehlt das nicht.
     var amEnde = false
     /// Hoehe von Knopf und Grund zusammen.
@@ -43,8 +42,8 @@ private struct EingabeSteht: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Abgeschickt oder gespeichert: `RahmenFeld` nimmt nichts mehr an, bleibt aber aktiv. Sonst ginge die Tastatur zu,
-    /// und der Knopf fuehre nach unten.
+    /// Abgeschickt oder gespeichert: Ein `RahmenFeld` mit Cursor nimmt nichts mehr an, bleibt aber aktiv. Sonst ginge
+    /// die Tastatur zu, und der Knopf fuehre nach unten.
     var eingabeSteht: Bool {
         get { self[EingabeSteht.self] }
         set { self[EingabeSteht.self] = newValue }
@@ -72,7 +71,7 @@ struct MitGrund<Knoepfe: View>: View {
         let karte = Grundflaeche(ueberstand: Self.ueberstand)
         VStack(spacing: 0) {
             if platz.fest, let grund { zeile(grund) }
-            knoepfe.modifier(ImBild { platz.sicht?.knopf = $0 })
+            knoepfe.modifier(ImBild { vorgang.knopfImBild = $0 })
             if !platz.fest, let grund { zeile(grund) }
         }
         .background {
@@ -168,7 +167,7 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
             .animation(takt, value: vorgang.fehler)
             // Mit der Tastatur abgeschickt, und der Knopf steht ausserhalb. Ein Finger kann dann nicht auf ihm liegen.
             .onChange(of: vorgang.lauf) {
-                if vorgang.laeuft, !sicht.knopf { withAnimation(takt) { leser.scrollTo(VorgangOrt.knopf) } }
+                if vorgang.laeuft, !vorgang.knopfImBild { withAnimation(takt) { leser.scrollTo(VorgangOrt.knopf) } }
             }
             // Am Ende des roten Kreises, auch wenn derselbe Grund schon dasteht. Die Luft muss dann schon da sein.
             .onChange(of: vorgang.phase) { alt, neu in
@@ -184,16 +183,12 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
                 if neu == nil, vorgang.phase != .gescheitert { nachfuehren(leser, nil) }
             }
         }
-        .background {
-            Seitenwechsel { geht, tab in
-                sicht.andererTab = tab
-                vorgang.seiteGeht(geht)
-            }
-            .frame(width: 0, height: 0).accessibilityHidden(true)
+        .beimSeitenwechsel { geht, tab in
+            sicht.andererTab = tab
+            vorgang.seiteGeht(geht)
         }
-        .onChange(of: szene) { alt, neu in
-            if neu == .background { vorgang.appRuht(true) } else if alt == .background { vorgang.appRuht(false) }
-        }
+        // Dazwischen liegt `inactive`: Beim Wiederkommen fliegt die App da noch herein.
+        .onChange(of: szene) { if szene != .inactive { vorgang.appRuht(szene == .background) } }
         .onAppear { sicht.verlassen = false }
         .onDisappear {
             sicht.verlassen = true
@@ -212,7 +207,7 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
     /// Einmal und so wenig wie noetig. Wer weitergescrollt hat, wird nicht zurueckgeholt.
     private func nachfuehren(_ leser: ScrollViewProxy, _ fehler: Fehlschlag?) {
         // Was bis eben zu sehen war. Erst nach dem Layout ist bekannt, wie hoch der Grund ist.
-        let (amEnde, knopf) = (sicht.amEnde, sicht.knopf)
+        let (amEnde, knopf) = (sicht.amEnde, vorgang.knopfImBild)
         sicht.gleiten?.cancel()
         luft = !sicht.verlassen && (amEnde || fehler != nil)
         guard luft else { return }
@@ -248,9 +243,15 @@ private struct ImBild: ViewModifier {
     }
 }
 
-/// Meldet, wann die Seite zu verschwinden beginnt (`true`) und wann sie wieder ganz da ist. Beim Wegwischen liegt
-/// dazwischen der Finger: `onDisappear` kommt erst, wenn sie weg ist. Dazu, ob sie nur hinter einem anderen Tab
-/// verschwindet: Wer sofort zurueckwechselt, hat bei `onDisappear` schon wieder denselben vorn.
+extension View {
+    /// Meldet, wann die Seite zu verschwinden beginnt (`true`) und wann sie wieder ganz da ist. Beim Wegwischen liegt
+    /// dazwischen der Finger: `onDisappear` kommt erst, wenn sie weg ist. Dazu, ob sie nur hinter einem anderen Tab
+    /// verschwindet: Wer sofort zurueckwechselt, hat bei `onDisappear` schon wieder denselben vorn.
+    func beimSeitenwechsel(_ melde: @escaping (_ geht: Bool, _ andererTab: Bool) -> Void) -> some View {
+        background { Seitenwechsel(melde: melde).frame(width: 0, height: 0).accessibilityHidden(true) }
+    }
+}
+
 private struct Seitenwechsel: UIViewControllerRepresentable {
     let melde: (_ geht: Bool, _ andererTab: Bool) -> Void
 

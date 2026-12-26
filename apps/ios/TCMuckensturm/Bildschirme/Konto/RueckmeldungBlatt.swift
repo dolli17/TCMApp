@@ -27,7 +27,6 @@ struct RueckmeldungBlatt: View {
     @State private var beschreibung = ""
     @State private var vorgang = Vorgang()
     @State private var verwerfen = false
-    @FocusState private var feld: Bool
 
     /// - Parameter art: womit das Blatt aufgeht: „Idee“ aus der Liste, „Fehler“ aus dem Konto.
     init(
@@ -78,7 +77,6 @@ struct RueckmeldungBlatt: View {
                     .padding(.bottom, 22)
 
                     RahmenFeld(label: "Titel", text: $titel, stil: .grau, hinweis: IdeenLogik.titelHinweis(art))
-                        .focused($feld)
                         .padding(.bottom, 14)
                     RahmenFeld(
                         label: "Beschreibung (freiwillig)", text: $beschreibung, stil: .grau, zeilen: 4...10,
@@ -116,7 +114,6 @@ struct RueckmeldungBlatt: View {
         guard IdeenLogik.kannSenden(titel: titel), let lauf = vorgang.starte() else { return }
         let daten = Ideendaten(client: sitzung.client)
         let (art, titel, beschreibung) = (art, titel, beschreibung)
-        feld = false
         Task {
             let r = await daten.anlegen(art: art, titel: titel, beschreibung: beschreibung)
             if r.ok || r.ohneAntwort { geaendert(art) }
