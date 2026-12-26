@@ -38,8 +38,10 @@ struct MitGrund<Knoepfe: View>: View {
     let vorgang: Vorgang
     @ViewBuilder let knoepfe: Knoepfe
     @Environment(\.knopfplatz) private var platz
+    @Environment(\.accessibilityReduceMotion) private var ruhig
     /// So weit ragt die Karte in den freien Abstand. Platz braucht sie keinen.
     private static var ueberstand: CGFloat { 8 }
+    private static var blende: Animation { .easeOut(duration: Knopfdruck.blenden) }
 
     var body: some View {
         let grund = vorgang.fehler?.feld == nil ? vorgang.fehler?.text : nil
@@ -52,7 +54,7 @@ struct MitGrund<Knoepfe: View>: View {
         .background {
             karte.fill(Farbe.red.opacity(0.11))
                 .background(Farbe.surf, in: karte)
-                .opacity(grund == nil ? 0 : 1)
+                .animation(ruhig ? Self.blende : KnopfErgebnis.klappen(auf: grund != nil)) { $0.opacity(grund == nil ? 0 : 1) }
         }
         // Beim Aufklappen steht der Text schon ganz da. Sichtbar wird er nur, soweit die Karte reicht.
         .clipShape(karte)
@@ -72,7 +74,7 @@ struct MitGrund<Knoepfe: View>: View {
         .padding(.horizontal, 8)
         .padding(.top, platz.fest ? 4 : 10)
         .padding(.bottom, platz.fest ? 10 : 4)
-        .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.12))))
+        .transition(.asymmetric(insertion: ruhig ? .opacity.animation(Self.blende) : .opacity, removal: .opacity.animation(Self.blende)))
     }
 }
 
@@ -145,7 +147,7 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
     }
 
     private var takt: Animation? {
-        ruhig ? nil : vorgang.fehler == nil ? KnopfErgebnis.schwung(0.2) : KnopfErgebnis.weich(0.32)
+        ruhig ? nil : KnopfErgebnis.klappen(auf: vorgang.fehler != nil)
     }
 
     private func gemessen(_ fuss: Fuss) -> some View {

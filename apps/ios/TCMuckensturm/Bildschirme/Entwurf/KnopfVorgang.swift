@@ -230,8 +230,9 @@ private struct VorgangBild: View {
 
     var body: some View {
         ZStack {
-            HStack(spacing: 8) {
-                if wiederholen { Image(systemName: "arrow.clockwise") }
+            // Reicht die Breite nicht, entfaellt das Symbol, bevor der Text umbricht.
+            ViewThatFits(in: .horizontal) {
+                if wiederholen { HStack(spacing: 8) { Image(systemName: "arrow.clockwise"); Text(name) } }
                 Text(name).multilineTextAlignment(.center)
             }
             .id(name)
@@ -300,4 +301,5 @@ struct Zusammengezogen: Shape {
 enum KnopfErgebnis {
     static func weich(_ dauer: Double) -> Animation { .timingCurve(0.2, 0.8, 0.2, 1, duration: dauer) }
     static func schwung(_ dauer: Double) -> Animation { .timingCurve(0.65, 0, 0.25, 1, duration: dauer) }
+    static func klappen(auf: Bool) -> Animation { auf ? weich(0.32) : schwung(0.2) }
 }
