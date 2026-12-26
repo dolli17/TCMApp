@@ -254,14 +254,13 @@ fun SuchFeld(
     bedienName: String = platzhalter,
     inGruppe: Boolean = false,
     erste: Boolean = true,
-    gesperrt: Boolean = false,
 ) {
     val f = TcmTheme.farben
     var fokus by remember { mutableStateOf(false) }
     val zeile: @Composable (Modifier) -> Unit = { m ->
         Row(m, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Filled.Search, contentDescription = null, tint = f.muted, modifier = Modifier.size(20.dp))
-            Eingabefeld(wert, aendern, Modifier.weight(1f), platzhalter = platzhalter, bedienName = bedienName, gesperrt = gesperrt)
+            Eingabefeld(wert, aendern, Modifier.weight(1f), platzhalter = platzhalter, bedienName = bedienName)
         }
     }
     if (inGruppe) {
@@ -520,7 +519,7 @@ private fun GrauesFeld(
 /**
  * Auswahl als Menuezeile (Picker .menu in iOS): Etikett links, rechts der Wert in
  * muted und das Doppel-Chevron. Antippen oeffnet ein Menue. Fuer zwei bis drei
- * Werte lieber [Segment].
+ * Werte lieber [Segment]. Solange `vorgang` gesperrt ist, bleibt das Menue zu.
  */
 @Composable
 fun <W> AuswahlZeile(
@@ -532,7 +531,7 @@ fun <W> AuswahlZeile(
     erste: Boolean = false,
     fehler: String? = null,
     leerText: String = "Wählen",
-    gesperrt: Boolean = false,
+    vorgang: Knopfvorgang? = null,
 ) {
     val f = TcmTheme.farben
     var offen by remember { mutableStateOf(false) }
@@ -543,7 +542,7 @@ fun <W> AuswahlZeile(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = !gesperrt, role = Role.DropdownList, onClickLabel = "Auswahl öffnen") { offen = true }
+                    .clickable(role = Role.DropdownList, onClickLabel = "Auswahl öffnen") { if (vorgang?.gesperrt != true) offen = true }
                     .semantics {
                         contentDescription = label
                         stateDescription = wertText ?: leerText
@@ -554,7 +553,7 @@ fun <W> AuswahlZeile(
                 verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Etikett(label, gesperrt, Modifier.weight(1f))
+                    Etikett(label, modifier = Modifier.weight(1f))
                     Text(
                         wertText ?: leerText,
                         style = TcmSchrift.rolle(Schrift.Rolle.zeile),

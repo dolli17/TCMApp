@@ -76,12 +76,18 @@ data class Ergebnis(
 
 // ---- Laden und Speichern ----------------------------------------------------
 
-class Kontodaten(client: SupabaseClient) {
+/** `geprueft`: Schreiben gilt nur mit einer Antwort der Datenbank ([Rpc.schreibenGeprueft]). Das Onboarding prueft nicht. */
+class Kontodaten(client: SupabaseClient, private val geprueft: Boolean = true) {
     private val rpc = Rpc(client)
 
     /** Schreibt und macht aus jedem Fehler die Meldung fuer das Formular. */
-    private suspend fun schreiben(erfolg: String, name: String, parameter: JsonObject = JsonObject(emptyMap())): Ergebnis =
-        when (val e = rpc.schreibenGeprueft(name, parameter)) {
+    private suspend fun schreiben(
+        erfolg: String,
+        name: String,
+        parameter: JsonObject = JsonObject(emptyMap()),
+        gibtWert: Boolean = false,
+    ): Ergebnis =
+        when (val e = if (geprueft) rpc.schreibenGeprueft(name, parameter, gibtWert) else rpc.schreiben(name, parameter)) {
             is Schreibergebnis.Ok -> Ergebnis.erfolg(erfolg)
             is Schreibergebnis.Fehler -> Ergebnis.fehler(e.meldung, ohneAntwort = e.ohneAntwort)
         }
@@ -110,6 +116,7 @@ class Kontodaten(client: SupabaseClient) {
                 put("p_inhaber", kontoinhaber.trim())
                 put("p_zustimmung", true)
             },
+            gibtWert = true,
         )
     }
 

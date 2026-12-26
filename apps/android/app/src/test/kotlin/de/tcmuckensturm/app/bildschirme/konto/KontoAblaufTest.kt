@@ -1,6 +1,7 @@
 package de.tcmuckensturm.app.bildschirme.konto
 
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,20 +19,29 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.Blatt
 import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.rememberBlatt
 import de.tcmuckensturm.app.daten.Ergebnis
+import de.tcmuckensturm.app.daten.Kontodaten
 import de.tcmuckensturm.app.daten.MerkmalZeile
+import de.tcmuckensturm.app.daten.Serverattrappe
+import de.tcmuckensturm.app.daten.Startdaten
+import de.tcmuckensturm.app.daten.client
 import de.tcmuckensturm.app.start.PasswortTexte
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.Lk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -55,7 +65,7 @@ class KontoAblaufTest {
     private var zu = 0
     private lateinit var blatt: Blatt
 
-    private val aktionen = object : KontoAktionen {
+    private var aktionen: KontoAktionen = object : KontoAktionen {
         private suspend fun frage(was: String) = CompletableDeferred<Ergebnis>().also { antworten += was to it }.await()
         override suspend fun speichereProfil(neu: Map<String, String>, alt: Map<String, String>) = frage("profil ${neu["notfall_name"]}")
         override suspend fun speichereTennis(lk: String, nuligaId: String) = frage("tennis")
@@ -69,26 +79,28 @@ class KontoAblaufTest {
         override suspend fun kontoLoeschen(bestaetigung: String, nachname: String) = frage("loeschen")
     }
 
-    private fun zeige(art: KontoBlatt, mit: KontoInhalt = KontoBeispiel.inhalt) {
+    private fun zeige(art: KontoBlatt, mit: KontoInhalt = KontoBeispiel.inhalt, halter: ViewModelStoreOwner? = null) {
         inhalt = mit
         compose.setContent {
-            TcmTheme(dunkel = false) {
-                if (offen) {
-                    blatt = rememberBlatt({ text, gesehen -> gemeldet += text to gesehen }) {
-                        zu++
-                        offen = false
+            CompositionLocalProvider(LocalViewModelStoreOwner provides (halter ?: LocalViewModelStoreOwner.current!!)) {
+                TcmTheme(dunkel = false) {
+                    if (offen) {
+                        blatt = rememberBlatt({ text, gesehen -> gemeldet += text to gesehen }) {
+                            zu++
+                            offen = false
+                        }
+                        KontoBlattInhalt(
+                            art, inhalt, "anna.meier@example.com", aktionen, blatt,
+                            nachladen = {
+                                nachgeladen++
+                                null
+                            },
+                            erneut = {},
+                            geloescht = { geloescht++ },
+                        )
+                    } else {
+                        Text("Dahinter")
                     }
-                    KontoBlattInhalt(
-                        art, inhalt, "anna.meier@example.com", aktionen, blatt,
-                        nachladen = {
-                            nachgeladen++
-                            null
-                        },
-                        erneut = {},
-                        geloescht = { geloescht++ },
-                    )
-                } else {
-                    Text("Dahinter")
                 }
             }
         }
@@ -377,6 +389,46 @@ class KontoAblaufTest {
         feld("Trikotname").assertTextContains("MEIER")
         assertEquals(0, nachgeladen)
         compose.onAllNodesWithText("Sichern")[0].assertIsEnabled()
+    }
+
+    /** Zurueck geht auch waehrend des Speicherns. Die Absage steht dann auf der Seite dahinter, ein Erfolg braucht keinen Satz. */
+    @Test
+    fun absageNachDemZurueckgehenStehtDahinter() {
+        val server = Serverattrappe()
+        val client = server.client()
+        val modell = KontoModell(Kontodaten(client), Startdaten(client))
+        aktionen = modell.mitMeldungDahinter(aktionen)
+        val halter = object : ViewModelStoreOwner {
+            override val viewModelStore = ViewModelStore()
+        }
+        fun sichernUndGehen() {
+            offen = true
+            compose.waitForIdle()
+            warte(64)
+            schreibe("Trikotname", "MEIER")
+            compose.onAllNodesWithText("Sichern")[0].performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+            warte(64)
+            feld("Zurück").performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+            warte(64)
+            compose.onNodeWithText("Dahinter").assertExists()
+            compose.runOnUiThread { halter.viewModelStore.clear() }
+        }
+        zeige(KontoBlatt.EINWILLIGUNGEN, mitTexten("alt", "alt"), halter)
+        sichernUndGehen()
+        assertNull(modell.meldung.value)
+        antworte(Ergebnis.fehler("Das ist zu lang."))
+        assertEquals(false to "Das ist zu lang.", modell.meldung.value?.let { it.ok to it.text })
+        assertEquals(1, antworten.size)
+
+        modell.gemeldet()
+        sichernUndGehen()
+        antworte(Ergebnis.erfolg("Gespeichert."))
+        assertEquals(2, antworten.size)
+        assertNull(modell.meldung.value)
+        compose.waitUntil { server.anfragen.isNotEmpty() }
+        runBlocking { client.close() }
     }
 
     private fun mitTexten(trikot: String, allergien: String) = KontoBeispiel.inhalt.copy(

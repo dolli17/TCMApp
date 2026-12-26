@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
+import de.tcmuckensturm.app.bildschirme.RueckmeldungVisuals
 import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.theme.TcmTheme
 import org.junit.Assert.assertEquals
@@ -59,6 +60,16 @@ class MeldungZeigenTest {
         assertEquals(1, abgehakt)
         assertNull(meldung)
         compose.onNodeWithText(dank).assertIsDisplayed()
+    }
+
+    @Test
+    fun fehlerStehtRotDa() {
+        val snackbar = SnackbarHostState()
+        compose.setContent {
+            TcmTheme { Box(Modifier.fillMaxSize()) { MeldungZeigen(Hinweis(false, "Das ist zu lang."), aktiv = true, snackbar = snackbar) {} } }
+        }
+        compose.waitForIdle()
+        assertEquals(false, (snackbar.currentSnackbarData?.visuals as RueckmeldungVisuals).ok)
     }
 
     @Test

@@ -149,6 +149,24 @@ class KontodatenServerTest : ServerTest() {
         assertEquals(Ergebnis.fehler(KEIN_RECHT), daten.setzeMerkmal("trikot", option = "l"))
     }
 
+    /** Nur die Datenbank bestaetigt: mandat_erteilen gibt immer eine Kennung zurueck, eine leere Antwort ist keine. */
+    @Test
+    fun mandatBrauchtDieKennung() = runBlocking {
+        suspend fun erteile(d: Kontodaten) = d.erteileMandat("DE89370400440532013000", "Max Muster", bestaetigt = true)
+        val onboarding = Kontodaten(client, geprueft = false)
+        val erteilt = Ergebnis.erfolg("Das Mandat ist erteilt.")
+        server.rpc("mandat_erteilen", "\"6e0f8f3a-0000-4000-a000-000000000001\"")
+        assertEquals(erteilt, erteile(daten))
+        for (keine in listOf(Antwort(200, ""), Antwort(200, "<html>Anmelden im WLAN</html>", typ = "text/html"))) {
+            server.rpc("mandat_erteilen", keine)
+            assertTrue(erteile(daten).let { !it.ok && it.ohneAntwort })
+            assertEquals("das Onboarding bleibt, wie es war", erteilt, erteile(onboarding))
+        }
+        // Wo die RPC nichts zurueckgibt, ist nichts die richtige Antwort.
+        server.rpc("person_aendern", Antwort(200, ""))
+        assertEquals(Ergebnis.erfolg("Gespeichert."), daten.speichereTennis("", ""))
+    }
+
     @Test
     fun kuendigen() = runBlocking {
         server.rpc("kuendigen", Antwort.LEER)

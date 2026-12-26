@@ -222,22 +222,14 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, bla
     var text by rememberSaveable(g.code, art) { mutableStateOf(anfang.second) }
     var kreis by rememberSaveable(g.code, art) { mutableStateOf(anfang.third) }
     var frage by blatt.merken("frage") { false }
-    // Ob ein Veroeffentlichen angekommen ist, steht nicht fest. Eine zweite Fassung entstuende sonst mit demselben
-    // Text, deshalb sieht jeder weitere Versuch zuerst nach. Gespeichert schon beim Absenden: Android kann die App
-    // beenden, waehrend die Antwort noch aussteht, und die Eingaben kommen danach wieder.
-    var offen by rememberSaveable(g.code, art) { mutableStateOf(false) }
     val neu = art == FassungArt.NEU
     val geaendert = Triple(titel, text, kreis) != anfang
     val entwurf = Fassungsentwurf(g.code, fassungBeimOeffnen, idBeimOeffnen.takeIf { !neu }, titel, text, kreis)
 
-    fun absenden() {
-        val schonOffen = offen
-        offen = neu
-        v.senden {
-            m.speichern(entwurf).also { if (it is Knopfstand.Gescheitert && !it.fehler.ohneAntwort) offen = schonOffen }
-        }
-    }
+    fun absenden() = v.senden { m.speichern(entwurf) }
 
+    // Vor jeder neuen Fassung: Sie entstuende sonst mit demselben Text ein zweites Mal, wenn ein Versuch davor ohne
+    // Antwort blieb - auch einer aus einem Blatt, das inzwischen zu war, oder vor dem Ende der App.
     fun nachsehen() = v.senden {
         when (m.gilt(entwurf)) {
             true -> m.gespeichert(entwurf)
@@ -245,7 +237,7 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, bla
                 frage = true
                 Knopfstand.Ruhe
             }
-            null -> Knopfstand.Gescheitert(Knopffehler(MitgliederLogik.FASSUNG_OFFEN, ohneAntwort = true))
+            null -> Knopfstand.Gescheitert(Knopffehler(m.fehler ?: MitgliederLogik.FASSUNG_OFFEN, ohneAntwort = true))
         }
     }
 
@@ -255,13 +247,7 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, bla
         geaendert = geaendert,
         knopf = if (neu) "Veröffentlichen" else "Speichern",
         knopfGesperrt = titel.isBlank() || text.isBlank() || (fassungBeimOeffnen != null && !geaendert),
-        speichern = {
-            when {
-                !neu -> absenden()
-                offen -> nachsehen()
-                else -> frage = true
-            }
-        },
+        speichern = { if (neu) nachsehen() else absenden() },
     ) {
         BlattKicker(g.name)
         RahmenFeld(

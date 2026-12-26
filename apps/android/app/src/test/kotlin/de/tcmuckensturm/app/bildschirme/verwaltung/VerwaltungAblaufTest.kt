@@ -251,6 +251,26 @@ class VerwaltungAblaufTest {
         compose.onNodeWithText("Übernehmen").assertExists()
     }
 
+    @Test
+    fun beimSendenOeffnetSichKeinMonat() {
+        val q = MitgliederAttrappe(schreibfehler = "Dazu fehlt dir die Berechtigung.")
+        val m = BeitragsartenModell(q)
+        runBlocking { m.laden() }
+        zeige(m::melden) { StaffelBlatt(m, m.stand!!.first(), it) }
+        schreibe("Anteil in Prozent, Zeile 1", "40")
+        val halten = CompletableDeferred<Unit>()
+        q.schreibenHalten = halten
+        tippe("Speichern")
+        val monat = compose.onNode(hasContentDescription("bis Monat"))
+        tippe(monat)
+        compose.onNodeWithText("März").assertDoesNotExist()
+        halten.complete(Unit)
+        compose.waitForIdle()
+        warte(1_500)
+        tippe(monat)
+        compose.onNodeWithText("März").assertExists()
+    }
+
     // ---- Neue Fassung -----------------------------------------------------------------------
 
     private fun fassung(q: MitgliederAttrappe): RechtstexteModell {
@@ -345,6 +365,44 @@ class VerwaltungAblaufTest {
         compose.onNodeWithText("Neue Fassung veröffentlichen?").assertExists()
         assertEquals(1, q.aufrufe.size)
         assertEquals(0, zu)
+    }
+
+    /** Weder Antwort noch neuer Stand, das Blatt geht zu und wieder auf: Auch dann sieht der naechste Versuch zuerst nach. */
+    @Test
+    fun neueFassungSiehtAuchImNeuenBlattZuerstNach() {
+        val q = MitgliederAttrappe(schreibfehler = KEIN_NETZ)
+        q.ohneAntwort = true
+        val m = RechtstexteModell(q)
+        runBlocking { m.laden() }
+        zeige(m::melden) { b -> FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, b) }
+        schreibe("Titel", "Satzung 2027")
+        tippe("Veröffentlichen")
+        q.ladefehler = KEIN_NETZ
+        tippe(compose.onAllNodes(hasText("Veröffentlichen") and hasClickAction()).onLast())
+        warte(1_500)
+        compose.onNodeWithText(MitgliederLogik.FASSUNG_OFFEN).assertExists()
+        tippe(compose.onNode(hasContentDescription("Schließen")))
+        tippe("Verwerfen")
+        warte(500)
+        assertEquals(1, zu)
+
+        offen = true
+        compose.waitForIdle()
+        warte(64)
+        schreibe("Titel", "Satzung 2027")
+        tippe("Veröffentlichen")
+        warte(1_500)
+        // Der Stand ist unbekannt: Es wird nichts gefragt und nichts gesendet.
+        compose.onNodeWithText(KEIN_NETZ).assertExists()
+        compose.onNodeWithText("Neue Fassung veröffentlichen?").assertDoesNotExist()
+
+        q.ladefehler = null
+        val vorher = q.fassungen.first { it.code == "satzung" }
+        q.fassungen = q.fassungen + vorher.copy(id = "r-neu", titel = "Satzung 2027", fassung = vorher.fassung + 1)
+        tippe("Veröffentlichen")
+        warte(700)
+        assertEquals("keine zweite Fassung", 1, q.aufrufe.size)
+        assertEquals(2, zu)
     }
 
     private companion object {
