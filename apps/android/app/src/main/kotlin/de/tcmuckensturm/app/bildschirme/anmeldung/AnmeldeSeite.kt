@@ -21,6 +21,10 @@ import de.tcmuckensturm.app.bildschirme.ScrollSeite
 import de.tcmuckensturm.app.bildschirme.SeiteMitLeiste
 import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.FeldKasten
+import de.tcmuckensturm.app.bildschirme.wiederholt
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.AnnotatedString
@@ -243,7 +247,9 @@ fun AnmeldeFeld(
         } else {
             null
         },
-    ) { feld, dekoration ->
+    ) { rahmen, dekoration ->
+        // Ein gehaltenes Enter schickt einmal ab, nicht nach jedem Fehler wieder.
+        val feld = rahmen.onPreviewKeyEvent { it.wiederholt && (it.key == Key.Enter || it.key == Key.NumPadEnter) }
         if (passwort) {
             BasicSecureTextField(
                 state = zustand,

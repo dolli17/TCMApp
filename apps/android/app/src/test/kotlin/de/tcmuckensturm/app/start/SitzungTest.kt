@@ -400,10 +400,24 @@ class SitzungTest {
 
         antworten(Antwort.authFehler(500, "unexpected_failure", "Unexpected failure"))
         assertEquals(listOf(false, false, false), offen())
-        for (gateway in listOf(408, 503, 522)) {
-            antworten(Antwort(gateway, "<html>Gateway</html>"))
+        // Eine Absage in der Sache; beim Link bleibt sie stumm.
+        antworten(Antwort.authFehler(403, "validation_failed", "Not allowed"))
+        assertEquals(listOf(false, null, false), offen())
+        for (gateway in listOf(408, 503, 522, 544)) {
+            antworten(Antwort(gateway, """{"message":"Gateway"}"""))
             assertEquals("$gateway", listOf(true, true, true), offen())
         }
+        // Eine Seite von dem, was vor Auth steht, ist keine Absage, gleich mit welchem Status.
+        for (status in listOf(401, 403, 404, 500)) {
+            for (seite in listOf("<html>Zugriff verweigert</html>", "Forbidden", "")) {
+                antworten(Antwort(status, seite, "text/html"))
+                assertEquals("$status mit '$seite'", listOf(true, true, true), offen())
+            }
+            assertEquals(if (status < 500) Anmeldefehler.VERBINDUNG else Anmeldefehler.SERVER, s.anmelden("max@tcm.local", "geheim123")?.text)
+        }
+        // Auch nicht, wenn sie sich als Erfolg ausgibt. Beim Link liest supabase-kt sie gar nicht.
+        antworten(Antwort(200, "<html>Willkommen im WLAN</html>", "text/html"))
+        assertEquals(listOf(true, null, true), offen())
         server.ohneNetz = true
         assertEquals(listOf(true, true, true), offen())
     }

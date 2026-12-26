@@ -157,17 +157,17 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
     internal var nummer by mutableIntStateOf(0)
         private set
 
+    /** Der Fehler, dem der Platz am Knopf gehoert. Beim naechsten Versuch bleibt er, bis das Ergebnis da ist. */
+    internal var grund: Knopffehler? by mutableStateOf((anfang as? Knopfstand.Gescheitert)?.fehler)
+        private set
+
     // Was der Knopf davon schon gezeigt hat. Steht hier, damit nach dem Drehen nichts ein zweites Mal kommt.
 
-    /** Der Versuch, dessen Fehler schon gemeldet oder dessen Erfolg schon weitergegeben ist. */
+    /** Der Versuch, dessen Fehler schon zu spueren war oder dessen Erfolg schon weitergegeben ist. */
     internal var gemeldet = 0
 
-    /** Der Fehler, der am Knopf steht; beim naechsten Versuch bleibt er stehen, bis das Ergebnis da ist. */
-    internal var amKnopf: Knopffehler? by mutableStateOf((anfang as? Knopfstand.Gescheitert)?.fehler)
-
-    /** Waehrend des Ladens verworfen: Der alte Grund geht, der Versuch laeuft weiter. */
-    internal var verworfen by mutableStateOf(false)
-        private set
+    /** Der Versuch, dessen Grund schon vorgelesen oder von der Seite gemeldet ist. */
+    internal var angesagt = 0
 
     /** Zeit des ersten Bilds nach dem Tipp. */
     internal var beginn: Long? = null
@@ -181,7 +181,6 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
         nummer++
         beginn = null
         anteil = 0f
-        verworfen = false
         stand = Knopfstand.Laedt
         arbeitet.launch {
             var ergebnis: Knopfstand = Knopfstand.Ruhe
@@ -189,13 +188,14 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
                 ergebnis = arbeit()?.let(Knopfstand::Gescheitert) ?: Knopfstand.Erfolg
             } finally {
                 stand = ergebnis
+                grund = (ergebnis as? Knopfstand.Gescheitert)?.fehler
             }
         }
     }
 
-    /** Wer etwas aendert, was zum Knopf gehoert, hat den Fehler gelesen. */
+    /** Wer etwas aendert, was zum Knopf gehoert, hat den Fehler gelesen. Laeuft schon ein neuer Versuch, geht nur der alte Grund. */
     fun fehlerVerwerfen() {
-        verworfen = true
+        grund = null
         if (stand is Knopfstand.Gescheitert) stand = Knopfstand.Ruhe
     }
 
@@ -234,20 +234,14 @@ fun rememberKnopfvorgang(beiErfolg: () -> Unit = {}): Knopfvorgang {
 /** Was vom Vorgang gerade zu sehen ist. Neu mit jedem Aufbau der Seite und dann sofort am Ziel. */
 @Stable
 class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
-    /** Neu aufgebaut, bevor der Grund zu lesen war: Seine Ansage fehlt noch. */
-    internal val ansageFehlt: Boolean
-
-    init {
-        val stand = vorgang.stand
-        // Mitten in der Fehlerbewegung gedreht: Der Grund steht gleich da.
-        val gemeldet = (stand as? Knopfstand.Gescheitert)?.fehler?.takeIf { vorgang.gemeldet == vorgang.nummer }
-        ansageFehlt = gemeldet != null && gemeldet !== vorgang.amKnopf
-        when {
-            gemeldet != null -> vorgang.amKnopf = gemeldet
-            // Verworfen, waehrend der Knopf nicht zu sehen war: Er klappt nicht erst jetzt zu.
-            stand == Knopfstand.Ruhe || (stand == Knopfstand.Laedt && vorgang.verworfen) -> vorgang.amKnopf = null
-        }
-    }
+    /**
+     * Der Grund, der gerade am Knopf steht. Folgt [Knopfvorgang.grund], bei einem neuen Fehler aber erst nach dem
+     * roten Kreis. Kam der Fehler, als der Knopf nicht zu sehen war, steht der Kreis noch aus.
+     */
+    internal var amKnopf: Knopffehler? by mutableStateOf(
+        vorgang.grund.takeIf { vorgang.stand !is Knopfstand.Gescheitert || vorgang.gemeldet == vorgang.nummer },
+    )
+        private set
 
     /** Dunkler Grund mit Balken. */
     internal val balken = Animatable(if (vorgang.gesperrt && vorgang.anteil > 0f) 1f else 0f)
@@ -270,40 +264,33 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
     internal val schriftPasst: Boolean get() = schriftBreite <= sichtbareBreite
 
     /** Spielt, was seit dem letzten Mal geschehen ist. Ein neuer Stand loest den alten ab, wo er gerade ist. */
-    internal suspend fun zeigen(beiFehler: (Knopffehler) -> Unit) = coroutineScope {
+    internal suspend fun zeigen(beiFehler: () -> Unit) = coroutineScope {
         val stand = vorgang.stand
-        // Eine Fehlerbewegung, die noch laeuft, endet mit jedem neuen Stand.
-        if (stand !is Knopfstand.Gescheitert) launch { formLoesen() }
-        when (stand) {
-            Knopfstand.Ruhe -> {
-                launch { blenden(balken, 0f) }
-                benennen(null)
-            }
-            Knopfstand.Laedt -> laden()
-            Knopfstand.Erfolg -> {
-                launch { benennen(null) }
-                if (balken.value > 0f) animate(vorgang.anteil, 1f, animationSpec = tween(180)) { wert, _ -> vorgang.anteil = wert }
-            }
-            is Knopfstand.Gescheitert -> if (vorgang.gemeldet != vorgang.nummer) {
-                vorgang.gemeldet = vorgang.nummer
-                beiFehler(stand.fehler)
-                scheitern(stand.fehler)
-            }
+        if (stand is Knopfstand.Gescheitert) {
+            if (vorgang.gemeldet == vorgang.nummer) return@coroutineScope
+            vorgang.gemeldet = vorgang.nummer
+            beiFehler()
+            return@coroutineScope scheitern(stand.fehler)
+        }
+        // Eine Fehlerbewegung, die noch laeuft, endet mit jedem anderen Stand.
+        launch { formLoesen() }
+        launch { benennen(vorgang.grund) }
+        when {
+            stand == Knopfstand.Laedt -> laden()
+            stand == Knopfstand.Ruhe -> blenden(balken, 0f)
+            balken.value > 0f -> animate(vorgang.anteil, 1f, animationSpec = tween(180)) { wert, _ -> vorgang.anteil = wert }
         }
     }
 
     private suspend fun laden() = coroutineScope {
-        launch { schriftZeigen() }
-        launch {
-            snapshotFlow { vorgang.verworfen }.first { it }
-            benennen(null)
-        }
         val beginn = vorgang.beginn ?: withFrameNanos { it }.also { vorgang.beginn = it }
         if (vorgang.anteil == 0f) balken.snapTo(0f)
+        var erscheint = false
         do {
             val seit = (withFrameNanos { it } - beginn) / 1_000_000_000f - BALKEN_AB
             if (seit < 0f) continue
-            if (vorgang.anteil == 0f) launch { blenden(balken, 1f) }
+            if (!erscheint) launch { blenden(balken, 1f) }
+            erscheint = true
             vorgang.anteil = balkenAnteil(seit)
             // Danach ist kein Unterschied mehr zu sehen; der Balken steht.
         } while (seit < BALKEN_STEHT)
@@ -324,7 +311,7 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
             launch { ausruf.animateTo(1f, tween(60, delayMillis = ZUSAMMEN - 60)) }
             kreis.animateTo(1f, tween(ZUSAMMEN, easing = SCHWUNG))
         }
-        vorgang.amKnopf = fehler
+        amKnopf = fehler
         coroutineScope {
             balken.snapTo(0f)
             launch { ausruf.animateTo(0f, tween(SCHRIFT_AUS)) }
@@ -343,8 +330,8 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
 
     /** Setzt den Fehler an den Knopf oder nimmt ihn weg; heisst der Knopf danach anders, wechselt die Schrift. */
     private suspend fun benennen(fehler: Knopffehler?) {
-        if ((fehler?.erneut == true) != (vorgang.amKnopf?.erneut == true)) blenden(schrift, 0f, SCHRIFT_AUS)
-        vorgang.amKnopf = fehler
+        if ((fehler?.erneut == true) != (amKnopf?.erneut == true)) blenden(schrift, 0f, SCHRIFT_AUS)
+        amKnopf = fehler
         schriftZeigen()
     }
 
@@ -411,7 +398,7 @@ internal fun Modifier.ladezustand(bild: Knopfbild): Modifier = semantics {
 @Composable
 internal fun Knopfaufschrift(titel: String, farbe: Color, bild: Knopfbild) {
     val stil = Entwurf.schrift(17.sp, FontWeight.Bold)
-    val erneut = bild.vorgang.amKnopf?.erneut == true
+    val erneut = bild.amKnopf?.erneut == true
     Layout(
         content = {
             Text(titel, style = stil, color = farbe, textAlign = TextAlign.Center)
@@ -467,37 +454,39 @@ fun KnopfGruppe(
     val context = LocalContext.current
     val haptik = LocalHapticFeedback.current
     val bild = remember(vorgang) { Knopfbild(vorgang) }
-    val grund = remember(vorgang) { Grundbild(offen = vorgang.amKnopf != null) }
+    val grund = remember(bild) { Grundbild(offen = bild.amKnopf != null) }
     val gruppeZeigen = remember { BringIntoViewRequester() }
     val knopfZeigen = remember { BringIntoViewRequester() }
     val ort = remember { arrayOfNulls<LayoutCoordinates>(1) }
 
-    LaunchedEffect(bild) {
-        if (!bild.ansageFehlt) return@LaunchedEffect
-        withFrameNanos {}
-        grund.vorlesen = ort[0].istZuSehen()
-    }
-    LaunchedEffect(bild, vorgang.nummer, vorgang.stand) {
+    LaunchedEffect(bild, vorgang.nummer, vorgang.stand, vorgang.grund) {
         bild.ohneBewegung = animationenAus(context)
         grund.ohneBewegung = bild.ohneBewegung
         // Ueber die Tastatur abgeschickt, liegt der Knopf vielleicht darunter.
         if (vorgang.stand == Knopfstand.Laedt && vorgang.beginn == null) launch { knopfZeigen.bringIntoView() }
-        bild.zeigen(beiFehler = { fehler ->
-            haptik.performHapticFeedback(HapticFeedbackType.Reject)
-            grund.vorlesen = ort[0].istZuSehen()
-            if (grund.vorlesen) {
-                // Folgt dem Grund beim Aufklappen. Scrollt jemand selbst, bricht das ab.
-                launch {
-                    do {
-                        withFrameNanos {}
-                        gruppeZeigen.bringIntoView()
-                    } while (grund.steht !== fehler)
-                }
-            } else {
-                // Endet mit diesem Stand: Beim naechsten Versuch und beim Weitertippen ist die Meldung weg.
-                launch { meldungen?.showSnackbar(RueckmeldungVisuals(fehler.text, ok = false)) }
-            }
-        })
+        bild.zeigen(beiFehler = { haptik.performHapticFeedback(HapticFeedbackType.Reject) })
+    }
+
+    // Der Grund, der am Knopf steht und noch gilt: Beim naechsten Versuch gilt er nicht mehr, auch wenn sein Platz bleibt.
+    val gilt = bild.amKnopf?.takeIf { it === (vorgang.stand as? Knopfstand.Gescheitert)?.fehler }
+    // Gemeldet wird er je Versuch einmal, gleich ob er nach dem roten Kreis dasteht oder nach einem Neuaufbau.
+    LaunchedEffect(bild, gilt) {
+        val versuch = vorgang.nummer
+        if (gilt == null || vorgang.angesagt == versuch) return@LaunchedEffect
+        // Erst mit dem naechsten Bild steht fest, ob der Knopf zu sehen ist.
+        withFrameNanos {}
+        vorgang.angesagt = versuch
+        if (ort[0].istZuSehen()) {
+            grund.vorlesen = gilt
+            // Folgt dem Grund beim Aufklappen. Scrollt jemand selbst, bricht das ab.
+            do {
+                withFrameNanos {}
+                gruppeZeigen.bringIntoView()
+            } while (grund.steht !== gilt)
+        } else {
+            // Beim naechsten Versuch und beim Weitertippen gilt der Grund nicht mehr, dann geht auch die Meldung.
+            meldungen?.showSnackbar(RueckmeldungVisuals(gilt.text, ok = false))
+        }
     }
 
     Box(modifier.fillMaxWidth()) {
@@ -515,9 +504,9 @@ fun KnopfGruppe(
                 },
         )
         Column {
-            if (inLeiste) Grund(vorgang, grund, inLeiste = true)
+            if (inLeiste) Grund(bild.amKnopf, gilt != null, grund, inLeiste = true)
             Box(Modifier.bringIntoViewRequester(knopfZeigen).onPlaced { ort[0] = it }) { knopf(bild) }
-            if (!inLeiste) Grund(vorgang, grund, inLeiste = false)
+            if (!inLeiste) Grund(bild.amKnopf, gilt != null, grund, inLeiste = false)
         }
     }
 }
@@ -543,8 +532,8 @@ private class Grundbild(offen: Boolean) {
     var voll by mutableIntStateOf(0)
     var ohneBewegung = false
 
-    /** Nur ein Fehler, der hier ankam: nicht nach dem Drehen und nicht, wenn ihn die Seite meldet. */
-    var vorlesen by mutableStateOf(false)
+    /** Diesen Fehler liest TalkBack vor: nicht noch einmal nach dem Drehen und nicht, wenn ihn die Seite meldet. */
+    var vorlesen: Knopffehler? by mutableStateOf(null)
 
     /** Dieser Fehler ist ganz aufgeklappt. */
     var steht: Knopffehler? = null
@@ -573,17 +562,13 @@ private class Grundbild(offen: Boolean) {
 }
 
 @Composable
-private fun Grund(vorgang: Knopfvorgang, bild: Grundbild, inLeiste: Boolean) {
-    val fehler = vorgang.amKnopf
+private fun Grund(fehler: Knopffehler?, gilt: Boolean, bild: Grundbild, inLeiste: Boolean) {
     // Beim Zuklappen steht der letzte Text noch da.
     val letzter = remember { arrayOfNulls<Knopffehler>(1) }
     if (fehler != null) letzter[0] = fehler
-    LaunchedEffect(bild, vorgang.nummer, fehler, bild.voll) { bild.klappen(fehler) }
+    LaunchedEffect(bild, fehler, bild.voll) { bild.klappen(fehler) }
 
     val f = TcmTheme.farben
-    // Waehrend eines neuen Versuchs gilt der alte Grund nicht mehr, auch wenn er noch dasteht. Kommt derselbe wieder,
-    // ist er fuer TalkBack neu und wird noch einmal vorgelesen.
-    val gilt = fehler != null && (vorgang.stand as? Knopfstand.Gescheitert)?.fehler === fehler
     Box(
         Modifier
             .fillMaxWidth()
@@ -597,7 +582,8 @@ private fun Grund(vorgang: Knopfvorgang, bild: Grundbild, inLeiste: Boolean) {
             }
             .graphicsLayer { alpha = bild.sicht.value }
             .then(
-                if (gilt) Modifier.semantics(mergeDescendants = true) { if (bild.vorlesen) liveRegion = LiveRegionMode.Polite }
+                // Gilt er beim naechsten Versuch nicht mehr, liest TalkBack denselben Text danach wieder als neuen vor.
+                if (gilt) Modifier.semantics(mergeDescendants = true) { if (bild.vorlesen === fehler) liveRegion = LiveRegionMode.Polite }
                 else Modifier.clearAndSetSemantics {},
             ),
     ) {

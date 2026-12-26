@@ -619,12 +619,12 @@ fun GrossKnopf(
         GrossStil.ROT -> f.red
     }
     val grau = gesperrt && !laeuft
-    val besetzt = laeuft || erledigt != null || bild?.vorgang?.gesperrt == true
+    val besetzt = laeuft || erledigt != null
     val druck = rememberKnopfdruck(
         besetzt || (gesperrt && beiGesperrt == null),
-        ruht = besetzt || gesperrt,
+        ruht = besetzt || gesperrt || bild?.vorgang?.gesperrt == true,
         haptik = stil != GrossStil.TEXT,
-        haelt = bild?.vorgang?.gesperrt == true,
+        vorgang = bild?.vorgang,
     )
     Box(
         modifier

@@ -45,12 +45,14 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -93,12 +95,19 @@ internal val EIGENE_DAUER = object : MotionDurationScale {
 
 /** Wie weit ein Knopf eingetaucht ist. Verbindet die Flaeche fuer Tipps ([druckbar]) mit dem Bild ([eintauchen]). */
 @Stable
-class Knopfdruck internal constructor(haelt: Boolean, ohneBewegung: Boolean) {
-    /** Nimmt keine Tipps an. */
-    internal var gesperrt by mutableStateOf(false)
+class Knopfdruck internal constructor(private val vorgang: Knopfvorgang?, ohneBewegung: Boolean) {
+    /** Die Seite sperrt den Knopf. */
+    internal var zu by mutableStateOf(false)
 
     /** Gesperrt, weil der eigene Vorgang laeuft: Dabei behaelt er den Fokus der Tastatur. */
-    internal var haelt by mutableStateOf(haelt)
+    internal val haelt: Boolean get() = vorgang?.gesperrt == true
+
+    /** Nimmt keine Tipps an. Der eigene Vorgang sperrt sofort, nicht erst mit dem naechsten Bild. */
+    internal val gesperrt: Boolean get() = zu || haelt
+
+    /** Ein Druck gilt nur fuer den Versuch, in dem er begann. */
+    internal val versuch: Int get() = vorgang?.nummer ?: 0
+    internal var tasteSeit = 0
 
     /** Meldet, was Finger und Tasten auf dem Knopf tun. Bei jedem Sperren und Freigeben eine neue. */
     internal var quelle by mutableStateOf(MutableInteractionSource())
@@ -107,7 +116,7 @@ class Knopfdruck internal constructor(haelt: Boolean, ohneBewegung: Boolean) {
     internal var wandert = false
 
     /** So tief steht der Knopf, wenn ihn niemand drueckt. */
-    internal var ruhe = if (haelt) TIEFE_LADEN else 0f
+    internal val ruhe: Float get() = if (haelt) TIEFE_LADEN else 0f
 
     /** 0 in Ruhe, 1 ganz unten; beim Zurueckfedern kurz unter 0. */
     internal val tiefe = Animatable(ruhe)
@@ -119,20 +128,19 @@ class Knopfdruck internal constructor(haelt: Boolean, ohneBewegung: Boolean) {
 /**
  * `gesperrt`: nimmt keine Tipps an. `ruht`: taucht nicht ein, auch wenn er fuer
  * einen Hinweis noch Tipps annimmt. `haptik` nur fuer Haupt- und Zweitknoepfe,
- * und nicht, wo die Aktion selbst schon einen Impuls gibt. `haelt`: bleibt
- * unten, solange der eigene Vorgang laeuft, auch wenn ihn die Tastatur ausgeloest hat.
+ * und nicht, wo die Aktion selbst schon einen Impuls gibt. `vorgang`: Solange er
+ * laeuft, bleibt der Knopf unten und gesperrt, auch wenn ihn die Tastatur ausgeloest hat.
  */
 @Composable
-fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, haptik: Boolean = true, haelt: Boolean = false): Knopfdruck {
+fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, haptik: Boolean = true, vorgang: Knopfvorgang? = null): Knopfdruck {
     val context = LocalContext.current
-    val druck = remember { Knopfdruck(haelt, animationenAus(context)) }
-    druck.gesperrt = gesperrt
-    druck.haelt = haelt
+    val druck = remember(vorgang) { Knopfdruck(vorgang, animationenAus(context)) }
+    druck.zu = gesperrt
     // Im Scrollbereich meldet Compose einen Druck erst nach 100 ms, auch wenn der Knopf inzwischen gesperrt wurde, und
     // sein Ende dann nie. Er landet in der alten Quelle, der niemand mehr zuhoert. Wo der Knopf gesperrt noch Tipps
-    // annimmt oder den Fokus behaelt, passen Druck und Ende zusammen; dort kostete eine neue Quelle nur Fokusanzeige
-    // und gehaltene Tasten.
-    druck.quelle = remember(gesperrt && !haelt) { MutableInteractionSource() }
+    // annimmt oder nur der eigene Vorgang laeuft, passen Druck und Ende zusammen; dort kostete eine neue Quelle nur
+    // Fokusanzeige und gehaltene Tasten.
+    druck.quelle = remember(druck, gesperrt) { MutableInteractionSource() }
 
     val impulse = LocalHapticFeedback.current
     val still by rememberUpdatedState(ruht)
@@ -166,8 +174,7 @@ fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, hapt
             }
         }
     }
-    LaunchedEffect(haelt) {
-        druck.ruhe = if (haelt) TIEFE_LADEN else 0f
+    LaunchedEffect(druck.haelt) {
         if (druck.tiefe.targetValue == druck.ruhe) return@LaunchedEffect
         druck.ohneBewegung = animationenAus(context)
         bewegung.launch { druck.hinauf() }
@@ -196,14 +203,12 @@ internal fun animationenAus(context: Context): Boolean =
 
 /**
  * Nimmt die Tipps an. Steht vor [eintauchen] und bewegt sich nie mit. Was
- * aufsetzt, solange der Knopf gesperrt ist, zaehlt auch beim Loslassen nicht.
+ * aufsetzt, solange der Knopf gesperrt ist, zaehlt auch beim Loslassen nicht,
+ * und was vor einem Versuch aufsetzt, danach nicht mehr.
  */
 fun Modifier.druckbar(druck: Knopfdruck, aktion: () -> Unit): Modifier =
     pointerInput(druck) { fingerLesen(druck) }
-        // Auch die Wiederholungen einer gehaltenen Taste: clickable nimmt sonst die erste nach der Sperre fuer einen Druck.
-        .onPreviewKeyEvent {
-            it.type == KeyEventType.KeyDown && it.key in AUSLOESER && (druck.gesperrt || it.nativeKeyEvent.repeatCount > 0)
-        }
+        .onPreviewKeyEvent { it.key in AUSLOESER && druck.schluckt(it) }
         .semantics { if (druck.gesperrt) disabled() }
         // Ganz abgeschaltet gaebe clickable den Fokus ab.
         .clickable(druck.quelle, indication = null, enabled = !druck.gesperrt || druck.haelt, role = Role.Button) {
@@ -213,13 +218,24 @@ fun Modifier.druckbar(druck: Knopfdruck, aktion: () -> Unit): Modifier =
 /** Die Tasten, die clickable als Tipp nimmt. */
 private val AUSLOESER = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar)
 
+/** Die Wiederholung einer gehaltenen Taste. Fuer clickable und Textfelder ist sie sonst ein neuer Druck. */
+internal val KeyEvent.wiederholt: Boolean get() = type == KeyEventType.KeyDown && nativeKeyEvent.repeatCount > 0
+
+private fun Knopfdruck.schluckt(taste: KeyEvent): Boolean = when (taste.type) {
+    KeyEventType.KeyDown -> (gesperrt || taste.wiederholt).also { if (!it) tasteSeit = versuch }
+    KeyEventType.KeyUp -> tasteSeit != versuch
+    else -> false
+}
+
 private suspend fun PointerInputScope.fingerLesen(druck: Knopfdruck) = awaitEachGesture {
     val start = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    val versuch = druck.versuch
     // clickable merkt sich den Finger sonst auch abgeschaltet. Scrollen geht trotzdem.
     if (druck.gesperrt) start.consume()
     try {
         do {
             val alle = awaitPointerEvent(PointerEventPass.Initial).changes
+            if (druck.versuch != versuch) alle.forEach { if (it.changedToUp()) it.consume() }
             if (alle.any { it.id != start.id || (it.position - start.position).getDistance() > WANDERT.toPx() }) druck.wandert = true
         } while (alle.any { it.pressed })
     } finally {

@@ -16,19 +16,29 @@ import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.auth.exception.SessionRequiredException
 import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.exception.PostgrestRestException
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import java.io.IOException
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Keine Antwort vom Server: kein Netz, Zeitueberschreitung, Verbindung abgerissen. */
 fun istVerbindungsfehler(fehler: Throwable): Boolean =
     fehler is IOException || fehler is Zeitueberschreitung || fehler.cause?.let(::istVerbindungsfehler) == true
 
-/** Hier antwortet nicht der Server, sondern was davor steht. Wie auth-js, dazu die Codes von Cloudflare. */
-private fun nurGateway(status: Int): Boolean = status == 408 || status in 502..504 || status in 520..530
+/**
+ * Hier antwortet nicht Auth, sondern was davor steht: am Status zu erkennen (wie auth-js, dazu die Codes von
+ * Cloudflare und 544 von Supabase) oder an einer Seite statt JSON. supabase-kt macht auch daraus eine Absage.
+ */
+private fun nurGateway(fehler: RestException): Boolean {
+    val status = fehler.statusCode
+    return status == 408 || status in 502..504 || status in 520..530 || status == 544 ||
+        fehler.response.contentType()?.match(ContentType.Application.Json) != true
+}
 
 /** Was supabase-kt wirft, in die Form von auth-js gebracht. */
 fun authFehlerForm(fehler: Throwable): AuthFehlerForm = when {
-    fehler is RestException && nurGateway(fehler.statusCode) ->
+    fehler is RestException && nurGateway(fehler) ->
         AuthFehlerForm(status = fehler.statusCode, nachricht = fehler.description, ohneAntwort = true)
     // bad_jwt: das Token gehoert zu keiner Sitzung (mehr) - fuer die Anzeige wie session_not_found
     fehler is AuthRestException && fehler.error == "bad_jwt" ->
@@ -38,7 +48,9 @@ fun authFehlerForm(fehler: Throwable): AuthFehlerForm = when {
     // Ohne Sitzung gar nicht erst gefragt (etwa updateUser): wie session_not_found von Auth
     fehler is SessionRequiredException -> AuthFehlerForm(code = "session_not_found")
     fehler is RestException -> AuthFehlerForm(status = fehler.statusCode, nachricht = fehler.description)
-    istVerbindungsfehler(fehler) -> AuthFehlerForm(nachricht = fehler.message, ohneAntwort = true)
+    // SerializationException: ein Erfolg, der keiner von Auth ist
+    istVerbindungsfehler(fehler) || fehler is SerializationException ->
+        AuthFehlerForm(nachricht = fehler.message, ohneAntwort = true)
     else -> AuthFehlerForm(nachricht = fehler.message)
 }
 

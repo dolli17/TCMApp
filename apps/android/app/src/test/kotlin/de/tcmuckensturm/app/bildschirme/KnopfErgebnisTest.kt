@@ -339,6 +339,33 @@ class KnopfErgebnisTest {
         compose.onNodeWithText("Kurz.").assertDoesNotExist()
     }
 
+    /** Weitergetippt und sofort wieder abgeschickt, bevor die Schrift gewechselt hat: Der alte Grund geht trotzdem. */
+    @Test
+    fun schnelleKorrekturNimmtDenAltenGrundMit() {
+        zeige { Column { Gruppe(); Text("Darunter", Modifier.testTag("darunter")) } }
+        val ohne = oben("darunter")
+        ausloesen()
+        scheitern(OHNE_ANTWORT)
+        compose.runOnUiThread { vorgang.fehlerVerwerfen() }
+        compose.waitForIdle()
+        warte(32)
+        ausloesen()
+        bisMillis(600)
+        assertEquals("Anmelden", name())
+        assertEquals(ohne, oben("darunter"), 0f)
+        scheitern(OHNE_ANTWORT)
+
+        // Weitergetippt, waehrend der Balken gerade erscheint: Er wird trotzdem ganz sichtbar.
+        ausloesen()
+        bisMillis(350)
+        compose.runOnUiThread { vorgang.fehlerVerwerfen() }
+        compose.waitForIdle()
+        warte(400)
+        assertEquals(1f, bild.balken.value, 0f)
+        assertEquals("Anmelden", name())
+        assertEquals(ohne, oben("darunter"), 0f)
+    }
+
     // ---- Name ----------------------------------------------------------------------
 
     @Test
@@ -441,6 +468,28 @@ class KnopfErgebnisTest {
         assertEquals(1, antworten.size)
     }
 
+    /** Der Versuch beginnt ueber die Tastatur. Ein Finger direkt danach oder schon davor zaehlt auch nach dem Fehler nicht. */
+    @Test
+    fun fingerUmDenBeginnHerumLoestNichtsAus() {
+        zeige { Gruppe() }
+        val ueberDieTastatur = { compose.runOnUiThread { vorgang.starten { neueAntwort().await() } } }
+        for ((i, fingerZuerst) in listOf(false, true).withIndex()) {
+            if (fingerZuerst) knopf().performTouchInput { down(center) }
+            // Ohne neues Bild dazwischen: Die Sperre gilt trotzdem schon.
+            ueberDieTastatur()
+            if (!fingerZuerst) knopf().performTouchInput { down(center) }
+            warte(400)
+            scheitern()
+            knopf().performTouchInput { up() }
+            compose.waitForIdle()
+            warte(100)
+            assertEquals("Finger zuerst: $fingerZuerst", i + 1, antworten.size)
+        }
+        knopf().performClick()
+        compose.waitForIdle()
+        assertEquals("der naechste Tipp zaehlt", 3, antworten.size)
+    }
+
     /** Solange so ein Finger noch liegt, loest TalkBack trotzdem aus. */
     @Test
     fun fingerVonVorherHaeltTalkBackNichtAuf() {
@@ -495,6 +544,19 @@ class KnopfErgebnisTest {
         compose.waitForIdle()
         warte(32)
         assertEquals(2, antworten.size)
+        scheitern()
+
+        // Die Taste liegt schon, dann startet ein Finger den Versuch.
+        knopf().performKeyInput { keyDown(Key.Enter) }
+        compose.runOnUiThread { vorgang.starten { neueAntwort().await() } }
+        warte(32)
+        scheitern()
+        knopf().performKeyInput { keyUp(Key.Enter) }
+        compose.waitForIdle()
+        assertEquals(3, antworten.size)
+        knopf().performKeyInput { pressKey(Key.Enter) }
+        compose.waitForIdle()
+        assertEquals("die naechste zaehlt", 4, antworten.size)
     }
 
     // ---- Seite wechselt, dreht, ruht --------------------------------------------------
@@ -630,6 +692,46 @@ class KnopfErgebnisTest {
         drehen(seite)
         warte(100)
         assertNull("und nur einmal", ansage())
+    }
+
+    /** Den Fehler melden entweder der Knopf oder die Seite, auch wenn der Knopf nach dem Drehen anders liegt. */
+    @Test
+    fun drehenMeldetWederDoppeltNochGarNicht() {
+        var davor by mutableStateOf(100.dp)
+        val seite: @Composable () -> Unit = {
+            Column(Modifier.height(400.dp).verticalScroll(rememberScrollState())) {
+                Spacer(Modifier.height(davor))
+                Gruppe()
+            }
+        }
+        fun ansage() = compose.onNodeWithText(FALSCH.text).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion)
+        fun verschiebe(hoehe: Dp) {
+            compose.runOnUiThread { davor = hoehe }
+            compose.waitForIdle()
+            warte(32)
+        }
+        zeige(seite)
+        ausloesen()
+        verschiebe(900.dp)
+        antworte(FALSCH)
+        warte(260)
+        assertEquals("der Knopf ist verdeckt, die Seite meldet", FALSCH.text, meldungen.currentSnackbarData?.visuals?.message)
+        compose.runOnUiThread { davor = 100.dp }
+        drehen(seite)
+        warte(500)
+        assertNull("gemeldet ist gemeldet", ansage())
+
+        // Umgekehrt: im roten Kreis gedreht, danach ist der Knopf verdeckt.
+        ausloesen()
+        antworte(Knopffehler(FALSCH.text))
+        warte(100)
+        assertNull(meldungen.currentSnackbarData)
+        compose.runOnUiThread { davor = 900.dp }
+        drehen(seite)
+        warte(500)
+        assertEquals(FALSCH.text, meldungen.currentSnackbarData?.visuals?.message)
+        assertNull(ansage())
+        assertEquals(2, fehlerImpulse())
     }
 
     // ---- Zugaenglichkeit -----------------------------------------------------------
