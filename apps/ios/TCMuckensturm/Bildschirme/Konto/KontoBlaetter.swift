@@ -186,7 +186,7 @@ struct KontoBlattInhalt: View {
         if let f = inhalt?.merkmale.fehler {
             FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
         } else {
-            Einwilligungen(merkmale: KontoLogik.merkmale(inhalt?.merkmale.wert ?? []), daten: daten, geaendert: geaendert, texte: $texte)
+            Einwilligungen(merkmale: KontoLogik.merkmale(inhalt?.merkmale.wert ?? []), daten: daten, gescheitert: gescheitert, geaendert: geaendert, texte: $texte)
         }
     }
 
@@ -390,10 +390,7 @@ struct FormBlatt<Inhalt: View>: View {
                 if let vorgang {
                     VorgangSeite(vorgang: vorgang, fuss: speichern.map {
                         GrossKnopf(titel: speichernLabel, gesperrt: speichernGesperrt, vorgang: vorgang, aktion: $0)
-                    }) {
-                        // Die Anfrage traegt den Stand vom Tippen. Was danach kaeme, waere mit der Seite weg.
-                        spalte.eingabenStehen(vorgang.gesperrt)
-                    }
+                    }) { spalte.eingabenStehen(vorgang.gesperrt) }
                 } else {
                     ScrollView { spalte }
                 }
@@ -764,6 +761,8 @@ private struct TennisFormular: View {
 private struct Einwilligungen: View {
     let merkmale: [Merkmal]
     let daten: Kontodaten
+    /// Nicht geklappt, und die Seite war da schon zu.
+    let gescheitert: (String) -> Void
     let geaendert: () async -> Void
     /// Entwuerfe der Freitexte je Merkmal.
     @Binding var texte: [String: String]
@@ -772,6 +771,7 @@ private struct Einwilligungen: View {
     @State private var meldung: Ergebnis?
     /// Zu welchem Merkmal `meldung` gehoert.
     @State private var wo: String?
+    @State private var verlassen = false
 
     private func fehler(_ m: Merkmal) -> String? { wo == m.code && meldung?.ok == false ? meldung?.meldung : nil }
 
@@ -808,6 +808,8 @@ private struct Einwilligungen: View {
             }
         }
         Text("Was du hier setzt, kannst du jederzeit wieder zurücknehmen.").font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
+            .onAppear { verlassen = false }
+            .onDisappear { verlassen = true }
     }
 
     @ViewBuilder private func bedienung(_ m: Merkmal) -> some View {
@@ -891,12 +893,12 @@ private struct Einwilligungen: View {
             let r = await tun()
             (wo, meldung) = (m.code, r)
             ErgebnisHaptik.senden(r.ok ? .success : .error)
+            // Die Leiste dahinter liest sich selbst vor.
+            if verlassen, !r.ok { gescheitert(r.meldung) } else { FehlerAnsage.senden(r.meldung) }
             if r.ok {
                 await geaendert()
                 // Erst jetzt steht der neue Wert da. Andere Entwuerfe und was seither getippt wurde, bleiben.
                 if texte[m.code] == entwurf { texte[m.code] = nil }
-            } else {
-                FehlerAnsage.senden(r.meldung)
             }
             laeuft = false
         }
@@ -1080,12 +1082,11 @@ private struct EndeFormular: View {
                                 ),
                                 stil: .grau, fehler: vorgang.feldfehler(feld), zeilen: mitglied ? 4...8 : nil
                             )
-                            .disabled(vorgang.laeuft)
                             .onChange(of: text) { vorgang.eingabeGeaendert() }
                             .id(feld)
                         }
                         .padding(.top, 4)
-                        .eingabenStehen(vorgang.bestaetigt)
+                        .eingabenStehen(vorgang.gesperrt)
                     }
                 }
                 .padding(.horizontal, 20)

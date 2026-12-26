@@ -78,7 +78,7 @@ struct IdeenBildschirm: View {
         .sheet(item: $blatt) { art in
             RueckmeldungBlatt(art: art) { gesendet in
                 if gesendet == .idee { Task { await laden(.still) } }
-            } fertig: { meldung = $0 }
+            } fertig: { (meldung, fehlerMeldung) = ($0, nil) }
             .environment(sitzung)
         }
         .bestaetigung($meldung)
@@ -120,7 +120,7 @@ struct IdeenBildschirm: View {
                 ideen = ideen.map { IdeenLogik.zahlSetzen($0, id: idee.id, zahl: n, dafuer: dafuer) }
             case let .fehler(satz):
                 ideen = ideen.map { IdeenLogik.zuruecksetzen($0, alt: idee) }
-                fehlerMeldung = satz
+                (meldung, fehlerMeldung) = (nil, satz)
             }
         }
     }

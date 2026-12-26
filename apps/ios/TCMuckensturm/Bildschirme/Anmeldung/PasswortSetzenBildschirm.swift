@@ -106,7 +106,6 @@ struct PasswortSetzenBildschirm: View {
                 .id("wiederholung")
                 Text(PasswortTexte.setzenUnterzeile).font(.footnote).foregroundStyle(Farbe.ink2)
             }
-            // Was nach dem Absenden dazukommt, gehoert nicht mehr zum Passwort.
             .eingabenStehen(vorgang.gesperrt)
         }
     }

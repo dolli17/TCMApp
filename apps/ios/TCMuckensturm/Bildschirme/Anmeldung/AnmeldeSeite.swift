@@ -40,7 +40,6 @@ struct AnmeldeSeite<Inhalt: View>: View {
                 VStack(alignment: .leading, spacing: 12) { inhalt }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 10)
-                    .eingabenStehen(vorgang.bestaetigt)
                 // Unten leise Datenschutz und Impressum (liegen im Web; lokal ohne Adresse fehlen sie).
                 if let datenschutz = sitzung.umgebung.webLink("/datenschutz"), let impressum = sitzung.umgebung.webLink("/impressum") {
                     HStack(spacing: 8) {

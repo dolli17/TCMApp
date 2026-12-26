@@ -85,8 +85,7 @@ struct RueckmeldungBlatt: View {
                         hinweis: IdeenLogik.beschreibungHinweis(art)
                     )
                 }
-                .disabled(vorgang.laeuft)
-                .eingabenStehen(vorgang.bestaetigt)
+                .eingabenStehen(vorgang.gesperrt)
 
                 Text(IdeenLogik.hinweis)
                     .font(.subheadline)

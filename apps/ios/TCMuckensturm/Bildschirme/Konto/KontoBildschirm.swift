@@ -163,7 +163,7 @@ struct KontoBildschirm: View {
             .environment(sitzung)
         }
         .sheet(item: $melden) { art in
-            RueckmeldungBlatt(art: art) { meldung = $0 }
+            RueckmeldungBlatt(art: art) { (meldung, fehlerMeldung) = ($0, nil) }
                 .environment(sitzung)
         }
         // Ein Fehltipp am Ende der Liste meldete sofort ab (U28).

@@ -182,6 +182,7 @@ final class HakenTests: BildschirmTestfall {
             zustand.pfad = []
         }
         XCTAssertEqual(angesagt, ["Gespeichert.", "Das geht nicht."])
+        XCTAssertEqual(haptik, [.success, .error])
     }
 
     /// Ohne Antwort laedt nur das zum Wiederholen ein, was danach denselben Stand hat.
@@ -198,7 +199,7 @@ final class HakenTests: BildschirmTestfall {
 
         a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat-ohne"))
         a.setze("mandat_vorschau", json: Beispiel.roh("mandat_vorschau")!)
-        a.setze("mandat_erteilen", .netzfehler(.timedOut))
+        a.setze("mandat_erteilen", .spaeter("<html>Bad gateway</html>", status: 502, nach: 1.5))
         let konto = KontoZustand()
         buehne.zeige(KontoBildschirm().environment(konto).environment(a.sitzung()))
         await buehne.warteAuf([Mandatregeln.hinzufuegen])
@@ -208,8 +209,14 @@ final class HakenTests: BildschirmTestfall {
         await buehne.tippeText("DE89370400440532013000", feld: "IBAN")
         await buehne.tippeText("Eva Beispiel", feld: "Kontoinhaber")
         await buehne.rolle()
-        XCTAssertTrue(buehne.tippe("Ich erteile dieses Mandat. Als Kontoinhaber oder mit dessen Einverständnis."))
+        let zustimmung = "Ich erteile dieses Mandat. Als Kontoinhaber oder mit dessen Einverständnis."
+        XCTAssertTrue(buehne.tippe(zustimmung))
         await sende(Mandatregeln.hinzufuegen, "mandat_erteilen", a)
+        // Mit VoiceOver, an jeder Flaeche davor vorbei.
+        buehne.tippe(zustimmung)
+        await buehne.atme()
+        XCTAssertEqual(buehne.knoten().first { $0.label == zustimmung }?.merkmale.contains(.selected), true, "Ab dem Absenden gesperrt.")
+        await buehne.atme(1.5)
         await uhr.vor(220)
         await buehne.atme(0.6)
         XCTAssertTrue(buehne.enthaelt(KontoLogik.mandatOhneAntwort), "\(buehne.texte())")
@@ -292,6 +299,8 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertTrue(werte().contains("Birke und Hasel"))
         XCTAssertTrue(werte().contains("Kochin"))
         XCTAssertEqual(buehne.knoten().filter { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }.count, 1, "Nur „Beruf“ ist noch offen.")
+        XCTAssertEqual(angesagt, ["Gespeichert."])
+        XCTAssertEqual(haptik, [.success])
     }
 
     /// Ein Fehler steht am Feld, zu dem er gehoert, und nimmt die Eingabe nicht mit.
@@ -312,6 +321,14 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertTrue(buehne.knoten().map(\.wert).contains("Köchin"))
         XCTAssertEqual(angesagt, ["Das ist zu lang."])
         haengeAn(buehne.bild(), name: "haken-einwilligung-fehler")
+
+        // Schon zurueckgegangen: Der Grund steht in der Leiste.
+        a.setze("merkmal_setzen", .spaeter(#"{"code":"P0001","message":"Immer noch zu lang."}"#, status: 400, nach: 1.5))
+        XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
+        zustand.pfad = [.einstellungen]
+        await buehne.warteAuf(["Immer noch zu lang."])
+        XCTAssertEqual(angesagt, ["Das ist zu lang.", "Immer noch zu lang."])
+        XCTAssertEqual(haptik, [.error, .error])
     }
 
     // MARK: Rueckmeldung

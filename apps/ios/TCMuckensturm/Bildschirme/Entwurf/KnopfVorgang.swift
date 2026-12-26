@@ -122,6 +122,8 @@ final class Vorgang {
     @ObservationIgnored private var faellig = false
     /// Ein anderer Tab liegt vor der Seite.
     @ObservationIgnored private var verdeckt = false
+    /// Die Absage kam dahinter und ist noch nicht vorgelesen.
+    @ObservationIgnored private var ungesagt = false
     @ObservationIgnored private var danach: Task<Void, Never>?
     @ObservationIgnored private let uhr: Uhr
 
@@ -180,7 +182,7 @@ final class Vorgang {
         nach(Self.gruenerKreis) {
             $0.phase = .haken
             $0.spuere()
-            // Ab dem Erfolg gerechnet: Wer in die App zurueckkommt, wartet nicht noch einmal.
+            // Ab dem Erfolg gerechnet, sonst kaeme dazu, was der Kreis zu spaet fertig war.
             $0.nach(Self.bisZumWechsel - seit.duration(to: $0.uhr.jetzt())) {
                 $0.faellig = true
                 if !$0.zieht { $0.wechsle(.gesehen) }
@@ -215,6 +217,14 @@ final class Vorgang {
             return true
         }
         fehlerfeld = neu.feld
+        ErgebnisHaptik.senden(.error)
+        // Den Kreis saehe niemand, und vorgelesen wird der Grund erst, wo er steht.
+        if verdeckt {
+            fehler = neu
+            ungesagt = true
+            ruhe()
+            return true
+        }
         balkenBis = uhr.jetzt()
         bewegtBis = uhr.jetzt() + Self.roterKreis + Self.zurueck
         phase = .gescheitert
@@ -222,7 +232,6 @@ final class Vorgang {
             $0.phase = .ruhe
             $0.fehler = $0.ueberholt(neu) ? nil : neu
         }
-        ErgebnisHaptik.senden(.error)
         FehlerAnsage.senden(neu.text)
         return true
     }
@@ -255,7 +264,15 @@ final class Vorgang {
         zieht = an
         if an { return }
         verdeckt = false
+        if ungesagt, let fehler { FehlerAnsage.senden(fehler.text) }
+        ungesagt = false
         if faellig { wechsle(.gesehen) }
+    }
+
+    /// `an`: Die App liegt im Hintergrund. Was dort gelingt, sieht niemand: Es wartet und schliesst beim Wiederkommen gleich ab.
+    func appRuht(_ an: Bool) {
+        zieht = an
+        if !an { wechsle(.verdeckt) }
     }
 
     private func wechsle(_ haken: Haken) {

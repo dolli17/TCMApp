@@ -43,8 +43,8 @@ private struct EingabeSteht: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Abgeschickt oder gespeichert: Felder nehmen nichts mehr an. Nicht `disabled`, sonst ginge die Tastatur zu, und
-    /// der Knopf fuehre nach unten.
+    /// Abgeschickt oder gespeichert: `RahmenFeld` nimmt nichts mehr an, bleibt aber aktiv. Sonst ginge die Tastatur zu,
+    /// und der Knopf fuehre nach unten.
     var eingabeSteht: Bool {
         get { self[EingabeSteht.self] }
         set { self[EingabeSteht.self] = newValue }
@@ -52,12 +52,9 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Fuer die Eingaben neben dem Knopf, nicht fuer Schliessen und Zurueck.
-    func eingabenStehen(_ an: Bool) -> some View {
-        environment(\.eingabeSteht, an)
-            // Faengt die Tipps ab. Mit `allowsHitTesting` ginge die Tastatur zu.
-            .overlay { if an { Color.clear.contentShape(Rectangle()).accessibilityHidden(true) } }
-    }
+    /// Fuer die Eingaben neben dem Knopf, nicht fuer Schliessen und Zurueck. Die Anfrage traegt den Stand vom Tippen;
+    /// was danach kaeme, waere mit der Seite weg.
+    func eingabenStehen(_ an: Bool) -> some View { environment(\.eingabeSteht, an).disabled(an) }
 }
 
 /// Ein Knopf oder eine Gruppe mit dem Grund des letzten Fehlers. Gehoert in eine `VorgangSeite`.
@@ -130,6 +127,7 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
 
     @Environment(\.accessibilityReduceMotion) private var ruhig
     @Environment(\.dynamicTypeSize) private var schrift
+    @Environment(\.scenePhase) private var szene
     /// Platz fuer die Leiste mit fuenf Zeilen Grund und fuer ein Feld.
     @ScaledMetric(relativeTo: .body) private var mindesthoehe: CGFloat = 260
     @State private var hoehe: CGFloat = 0
@@ -192,6 +190,9 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
                 vorgang.seiteGeht(geht)
             }
             .frame(width: 0, height: 0).accessibilityHidden(true)
+        }
+        .onChange(of: szene) { alt, neu in
+            if neu == .background { vorgang.appRuht(true) } else if alt == .background { vorgang.appRuht(false) }
         }
         .onAppear { sicht.verlassen = false }
         .onDisappear {

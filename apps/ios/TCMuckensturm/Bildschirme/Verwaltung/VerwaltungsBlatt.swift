@@ -61,9 +61,7 @@ struct VerwaltungsBlatt<Inhalt: View>: View {
                 GrossKnopf(titel: knopf ?? "", stil: knopfStil, gesperrt: gesperrt, vorgang: vorgang, aktion: $0)
             }) {
                 VStack(alignment: .leading, spacing: 14) { inhalt }
-                    // Die RPC nimmt den Stand vom Tippen, eine spaetere Aenderung ginge verloren.
-                    .disabled(vorgang.laeuft)
-                    .eingabenStehen(vorgang.bestaetigt)
+                    .eingabenStehen(vorgang.gesperrt)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20)
                     .padding(.top, 8)

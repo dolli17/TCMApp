@@ -126,12 +126,27 @@ final class KnopfVorgangTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [.success])
     }
 
-    /// Wer in die App zurueckkommt, wartet nicht noch einmal auf den Wechsel.
-    func testRueckkehrSchliesstDenWechselAb() async throws {
-        gelungen(try starte())
+    /// Im Hintergrund sieht niemand den Haken. Der Wechsel wartet und folgt beim Wiederkommen sofort, mit der Meldung dahinter.
+    func testErfolgImHintergrund() async throws {
+        let lauf = try starte()
+        vorgang.appRuht(true)
+        gelungen(lauf)
+        await uhr.vor(340)
         await uhr.vor(60_000)
-        await uhr.vor(0)
+        XCTAssertEqual(gewechselt, [])
+        vorgang.appRuht(false)
+        XCTAssertEqual(gewechselt, [.verdeckt])
+
+        // Zurueck vor der Antwort: wie sonst.
+        (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
+        let neu = try starte()
+        vorgang.appRuht(true)
+        vorgang.appRuht(false)
+        gelungen(neu)
+        await uhr.vor(340)
+        await uhr.vor(240)
         XCTAssertEqual(gewechselt, [.gesehen])
+        XCTAssertEqual(haptik, [.success, .success])
     }
 
     /// Haelt der Finger die Seite fest, wechselt nichts unter ihm. Laesst er sie zurueckgleiten, folgt der Wechsel sofort.
@@ -188,13 +203,23 @@ final class KnopfVorgangTests: BildschirmTestfall {
     func testAbsageHinterDemAnderenTab() async throws {
         let lauf = try starte()
         vorgang.verdecke()
-        XCTAssertTrue(vorgang.gescheitert(lauf, Fehlschlag(text: "Das geht nicht.")))
-        await uhr.vor(220)
-        vorgang.seiteGeht(false)
-        XCTAssertEqual(vorgang.fehler?.text, "Das geht nicht.")
+        XCTAssertTrue(vorgang.gescheitert(lauf, nein))
+        XCTAssertEqual(angesagt, [], "Im anderen Tab steht davon nichts.")
+        for _ in 1...2 { vorgang.seiteGeht(false) }
+        XCTAssertEqual(vorgang.fehler, nein)
+        XCTAssertEqual(angesagt, [nein.text])
         vorgang.verdecke()
         XCTAssertNil(vorgang.fehler)
-        XCTAssertEqual(haptik, [.error])
+
+        // Im roten Kreis gegangen: vorgelesen ist der Grund schon, gelesen noch nicht.
+        vorgang.seiteGeht(false)
+        XCTAssertTrue(vorgang.gescheitert(try starte(), nein))
+        vorgang.verdecke()
+        await uhr.vor(220)
+        vorgang.seiteGeht(false)
+        XCTAssertEqual(vorgang.fehler, nein)
+        XCTAssertEqual(angesagt, [nein.text, nein.text])
+        XCTAssertEqual(haptik, [.error, .error])
     }
 
     /// Eigene Bestaetigungsseite: weiter ohne Kreis.
