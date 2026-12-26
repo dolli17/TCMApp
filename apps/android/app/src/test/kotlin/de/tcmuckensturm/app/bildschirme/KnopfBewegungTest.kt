@@ -204,6 +204,21 @@ class KnopfBewegungTest {
         assertEquals(emptyList<HapticFeedbackType>(), impulse)
     }
 
+    @Test
+    fun auchVomGesperrtenKnopfAusLaesstSichScrollen() {
+        imScrollbereich { Hauptknopf("Speichern", Modifier.testTag(KNOPF), gesperrt = true) { tipps++ } }
+        val oben = knopf().fetchSemanticsNode().positionInRoot.y
+        knopf().performTouchInput { down(center) }
+        repeat(12) {
+            knopf().performTouchInput { moveBy(Offset(0f, -30f)) }
+            warte(16)
+        }
+        knopf().performTouchInput { up() }
+        warte(500)
+        assertTrue(knopf().fetchSemanticsNode().positionInRoot.y < oben - 100)
+        assertEquals(0, tipps)
+    }
+
     /** Langsam gewischt ist der Finger nach 100 ms schon unterwegs, aber noch kein Wischen. Dann entscheidet das Loslassen. */
     @Test
     fun langsamesWischenLoestNichtsAusEinWackligerTippSchon() {
