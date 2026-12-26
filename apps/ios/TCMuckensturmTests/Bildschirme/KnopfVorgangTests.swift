@@ -291,26 +291,28 @@ final class KnopfVorgangTests: BildschirmTestfall {
         haengeAn(buehne.bild(), name: "vorgang-groesste-schrift")
     }
 
-    /// Passt neben Leiste und Grund kein Feld mehr, rollt sie mit. Fest und mitrollend ist sie gleich hoch, sonst widerspraeche sich das.
-    func testLeisteRolltMitWennKeinFeldMehrPasst() async throws {
-        func zeige(_ hoehe: CGFloat) async throws {
+    /// Ist wenig Platz, steht der Knopf von Anfang an im Inhalt. Ein Fehler aendert daran nichts, und der Grund ist ganz zu lesen.
+    func testLeisteRolltMitBeiWenigPlatz() async throws {
+        let lang = Fehlschlag(text: String(repeating: "Das hat leider nicht geklappt. ", count: 5) + "Ende.")
+        for (hoehe, fest) in [(300, true), (220, false)] as [(CGFloat, Bool)] {
             vorgang = Vorgang(uhr: uhr.uhr)
             buehne.zeige(
-                VorgangSeite(vorgang: vorgang, fuss: GrossKnopf(titel: "Speichern", vorgang: vorgang) {}) { Color.clear.frame(height: 300) }
+                VorgangSeite(vorgang: vorgang, fuss: GrossKnopf(titel: "Speichern", vorgang: vorgang) {}) { Color.clear.frame(height: 180) }
                     .frame(height: hoehe)
             )
-            await buehne.atme()
-            vorgang.gescheitert(try starte(), nein)
+            await buehne.atme(0.3)
+            let rollen = try rollflaeche(), sicht = rollen.convert(rollen.bounds, to: nil)
+            let vorher = try lage("Speichern")
+            XCTAssertEqual(vorher.maxY < sicht.maxY, fest)
+            vorgang.gescheitert(try starte(), lang)
             await uhr.vor(220)
-            await buehne.atme(0.5)
-        }
-        try await zeige(600)
-        // Leiste (54 + 20), Grund mit Abstand (14 + 6) und ein Feld (72).
-        let grenze = try lage(nein.text).height + 54 + 20 + 14 + 6 + 72
-        for abstand in [-6, -4, -2, 1, 3] as [CGFloat] {
-            try await zeige(grenze + abstand)
-            let (knopf, grund) = (try lage("Speichern"), try lage(nein.text))
-            XCTAssertEqual(grund.minY > knopf.minY, abstand < 0, "Der Grund steht unter dem Knopf, wenn sie mitrollt (\(abstand)).")
+            await buehne.atme(0.8)
+            let (knopf, grund) = (try lage("Speichern"), try lage(lang.text))
+            XCTAssertEqual(grund.maxY <= knopf.minY, fest, "Fest steht der Grund ueber dem Knopf.")
+            if fest { XCTAssertEqual(knopf, vorher) }
+            XCTAssertLessThanOrEqual(max(grund.maxY, knopf.maxY), sicht.maxY)
+            XCTAssertGreaterThanOrEqual(min(grund.minY, knopf.minY), sicht.minY)
+            haengeAn(buehne.bild(), name: "vorgang-platz-\(Int(hoehe))")
         }
     }
 
