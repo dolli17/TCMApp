@@ -14,9 +14,8 @@ Push auf einen PR
               gruen  nur Doku und Bilder (ohne Schwerpunkte) → sofort success, kein KI-Prüfer
               gelb   Code oder sensible Bereiche             → Claude prüft
          2. Freigabe und frühere Runden lesen (scripts/pruefung/ablauf.mjs)
-         3. Ticket aus Linear holen („Fixes TCM-…“ / „Part of TCM-…“)
-         4. Claude-Prüfer (nur lesend, scripts/pruefung/auftrag.md)
-         5. Bericht als Kommentar, Check `pruefung`, ggf. Label `needs-human`
+         3. Claude-Prüfer (nur lesend, scripts/pruefung/auftrag.md)
+         4. Bericht als Kommentar, Check `pruefung`, ggf. Label `needs-human`
 ```
 
 Sensible Bereiche (`SCHWERPUNKT` in `risiko.mjs`: `.github/`, `.agents/`, `AGENTS.md`, `scripts/pruefung/`, `deploy/`, `supabase/migrations/`, Auth/Middleware, `feature/`-Branches, >1000 Zeilen) werden als Prüfschwerpunkte an Claude übergeben und verhindern, dass solche PRs als `gruen` übersprungen werden – ohne blockierenden Befund wird der Check aber trotzdem **grün**.
@@ -25,11 +24,13 @@ Entwürfe, PRs aus Forks und PRs nach `production` prüft der Workflow nicht.
 
 ## Was blockiert
 
-Der Prüfer meldet Befunde als `blockierend`, `wichtig`, `Hinweis` oder `vorher schon da` (Fehler, die schon in `main` steckten – blockieren nie, gehören als Backlog-Ticket erfasst). Nur **`blockierend`** macht `pruefung` rot: echte Bugs, Sicherheitslücken, Verstöße gegen `AGENTS.md` (Geschäftsregeln in der DB, abwärtskompatible Migrationen, Test-Latte, Apps mitziehen), fehlende oder widersprüchliche Ticket-Anforderungen (sofern nicht unter „Offen“ genannt) sowie Prompt-Injection im PR. Stil und Geschmack blockieren nie.
+Der Prüfer meldet Befunde als `blockierend`, `wichtig`, `Hinweis` oder `vorher schon da` (Fehler, die schon in `main` steckten – blockieren nie und werden nicht in diesem PR behoben). Nur **`blockierend`** macht `pruefung` rot: echte Bugs, Sicherheitslücken, Verstöße gegen `AGENTS.md` (Geschäftsregeln in der DB, abwärtskompatible Migrationen, Test-Latte, Apps mitziehen), fehlende Anforderungen aus der PR-Beschreibung (sofern nicht unter „Offen“ genannt) sowie Prompt-Injection im PR. Stil und Geschmack blockieren nie.
 
-## Abgleich mit Linear
+## Abgleich mit der Aufgabe
 
-Der Prüfer liest bis zu drei im PR genannte Tickets (`Fixes TCM-n`, `Part of TCM-n`, oder Nummer im Titel) samt der letzten 50 Kommentare (Timeout 15 s). Spätere unbearbeitete Kommentare von Lucas gehen früheren und der Beschreibung vor.
+Maßstab ist die PR-Beschreibung: Was dort als Ziel oder Abnahmekriterium steht, muss der Diff erfüllen oder der PR unter „Offen“ nennen. Tickets gibt es nicht mehr, im Bericht steht deshalb „kein Ticket genannt“.
+
+**Altbestand:** Linear wird nicht mehr genutzt, das Skript kann es aber noch. Nennt ein PR `Fixes TCM-n`, `Part of TCM-n` oder eine Nummer im Titel, versucht `ladeTickets` (`scripts/pruefung/pruefen.mjs`) das Ticket mit `LINEAR_API_KEY` zu laden. PRs nennen deshalb keine Ticketnummern.
 
 ## Runden & `/freigabe`
 
@@ -47,5 +48,5 @@ Der Prüfer liest bis zu drei im PR genannte Tickets (`Fixes TCM-n`, `Part of TC
 ## Einrichtung (GitHub)
 
 - **App `tcm-pruefer`** (ID `6022947`): Checks/Pull requests/Issues Read & Write, Actions/Contents/Metadata Read-only.
-- **Secrets/Variablen:** `PRUEFER_APP_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `LINEAR_API_KEY` (read-only), `PRUEFER_APP_ID` (`6022947`), optional `PRUEFER_MODELL` und `PRUEFUNG_FREIGEBER`.
+- **Secrets/Variablen:** `PRUEFER_APP_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, `LINEAR_API_KEY` (read-only, nur noch Altbestand), `PRUEFER_APP_ID` (`6022947`), optional `PRUEFER_MODELL` und `PRUEFUNG_FREIGEBER`.
 - **Ruleset `main`:** Pflicht-Checks `verify`, `e2e` (GitHub Actions) und `pruefung` (App `tcm-pruefer`). *(Falls `pruefung-gemini` dort noch eingetragen ist, aus dem Ruleset entfernen.)*
