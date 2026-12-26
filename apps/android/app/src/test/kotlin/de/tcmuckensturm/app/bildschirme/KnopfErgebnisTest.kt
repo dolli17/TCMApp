@@ -326,7 +326,7 @@ class KnopfErgebnisTest {
     fun kommtDerErfolgMitDemBalkenErscheintErTrotzdemGanz() {
         zeige { Gruppe() }
         ausloesen()
-        while (vorgang.anteil == 0f) compose.mainClock.advanceTimeByFrame()
+        compose.mainClock.advanceTimeUntil(1_000) { vorgang.anteil > 0f }
         antworte(null)
         assertTrue("erst ein Hauch", bild.balken.value < 0.3f)
         warte(200)
