@@ -200,7 +200,10 @@ internal fun animationenAus(context: Context): Boolean =
  */
 fun Modifier.druckbar(druck: Knopfdruck, aktion: () -> Unit): Modifier =
     pointerInput(druck) { fingerLesen(druck) }
-        .onPreviewKeyEvent { druck.gesperrt && it.type == KeyEventType.KeyDown && it.key in AUSLOESER }
+        // Auch die Wiederholungen einer gehaltenen Taste: clickable nimmt sonst die erste nach der Sperre fuer einen Druck.
+        .onPreviewKeyEvent {
+            it.type == KeyEventType.KeyDown && it.key in AUSLOESER && (druck.gesperrt || it.nativeKeyEvent.repeatCount > 0)
+        }
         .semantics { if (druck.gesperrt) disabled() }
         // Ganz abgeschaltet gaebe clickable den Fokus ab.
         .clickable(druck.quelle, indication = null, enabled = !druck.gesperrt || druck.haelt, role = Role.Button) {

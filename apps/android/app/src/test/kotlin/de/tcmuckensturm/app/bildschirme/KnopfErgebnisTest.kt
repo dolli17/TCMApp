@@ -316,6 +316,16 @@ class KnopfErgebnisTest {
         assertEquals(LiveRegionMode.Polite, compose.onNodeWithText(FALSCH.text).fetchSemanticsNode().config[SemanticsProperties.LiveRegion])
         assertEquals("jeder Versuch zaehlt fuer sich", 2, fehlerImpulse())
 
+        // Wer beim naechsten Versuch weitertippt, hat ihn gelesen; gesperrt bleibt der Knopf trotzdem.
+        ausloesen()
+        compose.runOnUiThread { vorgang.fehlerVerwerfen() }
+        compose.waitForIdle()
+        warte(400)
+        assertEquals("der alte Grund geht", ohne, oben("darunter"), 0f)
+        knopf().assertIsNotEnabled()
+        scheitern(Knopffehler(FALSCH.text))
+        assertEquals("der neue kommt", mit, oben("darunter"), 0f)
+
         ausloesen()
         scheitern(Knopffehler("Kurz."))
         compose.onNodeWithText(FALSCH.text).assertDoesNotExist()
@@ -395,6 +405,27 @@ class KnopfErgebnisTest {
         }
     }
 
+    /** Noch waehrend des roten Kreises neu versucht und sofort gelungen: Vom Fehler bleibt kein Rest. */
+    @Test
+    fun schnellerErfolgRaeumtDasFehlerbildAuf() {
+        zeige { Gruppe() }
+        for (nach in listOf(60L, 200L, 300L)) {
+            ausloesen()
+            antworte(OHNE_ANTWORT)
+            warte(nach)
+            ausloesen()
+            antworte(null)
+            warte(400)
+            assertEquals("nach $nach ms: ganzer Knopf", 0f, bild.kreis.value, 0f)
+            assertEquals("kein Rot", 0f, bild.rot.value + bild.ausruf.value, 0f)
+            assertEquals("Schrift ist da", 1f, bild.schrift.value, 0f)
+            assertEquals("Anmelden", name())
+            compose.runOnUiThread { vorgang.freigeben() }
+            compose.waitForIdle()
+            warte(400)
+        }
+    }
+
     /** Aufgesetzt, als der Knopf noch gesperrt war: Das Loslassen gehoert zu keinem Tipp. */
     @Test
     fun fingerVonVorherLoestNichtsAus() {
@@ -449,7 +480,11 @@ class KnopfErgebnisTest {
         knopf().performKeyInput { keyDown(Key.Enter) }
         antworte(FALSCH)
         warte(1_000)
-        knopf().performKeyInput { keyUp(Key.Enter) }
+        // Gehalten wiederholt sich die Taste, auch noch nach der Sperre.
+        knopf().performKeyInput {
+            advanceEventTime(1_500)
+            keyUp(Key.Enter)
+        }
         compose.waitForIdle()
         warte(1_000)
         assertEquals("die Taste lag schon vorher", 1, antworten.size)
@@ -561,9 +596,9 @@ class KnopfErgebnisTest {
         val seite: @Composable () -> Unit = { Gruppe() }
         zeige(seite)
         ausloesen()
-        // Mitten in der Bewegung, der Grund ist noch nicht aufgeklappt.
+        // Mitten in der Bewegung, der Grund klappt gerade auf.
         antworte(OHNE_ANTWORT)
-        warte(100)
+        warte(300)
         drehen(seite)
         compose.onNodeWithText(OHNE_ANTWORT.text).assertIsDisplayed()
         assertEquals("Erneut versuchen", name())
@@ -576,6 +611,25 @@ class KnopfErgebnisTest {
         )
         ausloesen()
         assertEquals("der Knopf geht weiter", 2, antworten.size)
+    }
+
+    /** Vor dem Aufklappen neu aufgebaut, hat noch niemand den Grund gehoert: Die eine Ansage kommt danach. */
+    @Test
+    fun drehenVorDemGrundHoltDieAnsageNach() {
+        val seite: @Composable () -> Unit = { Gruppe() }
+        zeige(seite)
+        ausloesen()
+        antworte(FALSCH)
+        warte(100)
+        fun ansage() = compose.onNodeWithText(FALSCH.text).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion)
+        drehen(seite)
+        warte(100)
+        assertEquals(LiveRegionMode.Polite, ansage())
+        assertEquals("sonst nichts noch einmal", 1, fehlerImpulse())
+        assertEquals(0f, bild.kreis.value, 0f)
+        drehen(seite)
+        warte(100)
+        assertNull("und nur einmal", ansage())
     }
 
     // ---- Zugaenglichkeit -----------------------------------------------------------

@@ -165,6 +165,10 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
     /** Der Fehler, der am Knopf steht; beim naechsten Versuch bleibt er stehen, bis das Ergebnis da ist. */
     internal var amKnopf: Knopffehler? by mutableStateOf((anfang as? Knopfstand.Gescheitert)?.fehler)
 
+    /** Waehrend des Ladens verworfen: Der alte Grund geht, der Versuch laeuft weiter. */
+    internal var verworfen by mutableStateOf(false)
+        private set
+
     /** Zeit des ersten Bilds nach dem Tipp. */
     internal var beginn: Long? = null
 
@@ -177,6 +181,7 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
         nummer++
         beginn = null
         anteil = 0f
+        verworfen = false
         stand = Knopfstand.Laedt
         arbeitet.launch {
             var ergebnis: Knopfstand = Knopfstand.Ruhe
@@ -190,6 +195,7 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
 
     /** Wer etwas aendert, was zum Knopf gehoert, hat den Fehler gelesen. */
     fun fehlerVerwerfen() {
+        verworfen = true
         if (stand is Knopfstand.Gescheitert) stand = Knopfstand.Ruhe
     }
 
@@ -228,13 +234,18 @@ fun rememberKnopfvorgang(beiErfolg: () -> Unit = {}): Knopfvorgang {
 /** Was vom Vorgang gerade zu sehen ist. Neu mit jedem Aufbau der Seite und dann sofort am Ziel. */
 @Stable
 class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
+    /** Neu aufgebaut, bevor der Grund zu lesen war: Seine Ansage fehlt noch. */
+    internal val ansageFehlt: Boolean
+
     init {
         val stand = vorgang.stand
+        // Mitten in der Fehlerbewegung gedreht: Der Grund steht gleich da.
+        val gemeldet = (stand as? Knopfstand.Gescheitert)?.fehler?.takeIf { vorgang.gemeldet == vorgang.nummer }
+        ansageFehlt = gemeldet != null && gemeldet !== vorgang.amKnopf
         when {
-            // Mitten in der Fehlerbewegung gedreht: Der Grund steht gleich da.
-            stand is Knopfstand.Gescheitert && vorgang.gemeldet == vorgang.nummer -> vorgang.amKnopf = stand.fehler
+            gemeldet != null -> vorgang.amKnopf = gemeldet
             // Verworfen, waehrend der Knopf nicht zu sehen war: Er klappt nicht erst jetzt zu.
-            stand == Knopfstand.Ruhe -> vorgang.amKnopf = null
+            stand == Knopfstand.Ruhe || (stand == Knopfstand.Laedt && vorgang.verworfen) -> vorgang.amKnopf = null
         }
     }
 
@@ -259,11 +270,20 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
     internal val schriftPasst: Boolean get() = schriftBreite <= sichtbareBreite
 
     /** Spielt, was seit dem letzten Mal geschehen ist. Ein neuer Stand loest den alten ab, wo er gerade ist. */
-    internal suspend fun zeigen(beiFehler: (Knopffehler) -> Unit) {
-        when (val stand = vorgang.stand) {
-            Knopfstand.Ruhe -> ruhen()
+    internal suspend fun zeigen(beiFehler: (Knopffehler) -> Unit) = coroutineScope {
+        val stand = vorgang.stand
+        // Eine Fehlerbewegung, die noch laeuft, endet mit jedem neuen Stand.
+        if (stand !is Knopfstand.Gescheitert) launch { formLoesen() }
+        when (stand) {
+            Knopfstand.Ruhe -> {
+                launch { blenden(balken, 0f) }
+                benennen(null)
+            }
             Knopfstand.Laedt -> laden()
-            Knopfstand.Erfolg -> gelingen()
+            Knopfstand.Erfolg -> {
+                launch { benennen(null) }
+                if (balken.value > 0f) animate(vorgang.anteil, 1f, animationSpec = tween(180)) { wert, _ -> vorgang.anteil = wert }
+            }
             is Knopfstand.Gescheitert -> if (vorgang.gemeldet != vorgang.nummer) {
                 vorgang.gemeldet = vorgang.nummer
                 beiFehler(stand.fehler)
@@ -272,15 +292,12 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
         }
     }
 
-    private suspend fun ruhen() = coroutineScope {
-        launch { formLoesen() }
-        launch { blenden(balken, 0f) }
-        benennen(null)
-    }
-
     private suspend fun laden() = coroutineScope {
-        launch { formLoesen() }
         launch { schriftZeigen() }
+        launch {
+            snapshotFlow { vorgang.verworfen }.first { it }
+            benennen(null)
+        }
         val beginn = vorgang.beginn ?: withFrameNanos { it }.also { vorgang.beginn = it }
         if (vorgang.anteil == 0f) balken.snapTo(0f)
         do {
@@ -290,11 +307,6 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
             vorgang.anteil = balkenAnteil(seit)
             // Danach ist kein Unterschied mehr zu sehen; der Balken steht.
         } while (seit < BALKEN_STEHT)
-    }
-
-    private suspend fun gelingen() {
-        vorgang.amKnopf = null
-        if (balken.value > 0f) animate(vorgang.anteil, 1f, animationSpec = tween(180)) { wert, _ -> vorgang.anteil = wert }
     }
 
     private suspend fun scheitern(fehler: Knopffehler) {
@@ -460,6 +472,11 @@ fun KnopfGruppe(
     val knopfZeigen = remember { BringIntoViewRequester() }
     val ort = remember { arrayOfNulls<LayoutCoordinates>(1) }
 
+    LaunchedEffect(bild) {
+        if (!bild.ansageFehlt) return@LaunchedEffect
+        withFrameNanos {}
+        grund.vorlesen = ort[0].istZuSehen()
+    }
     LaunchedEffect(bild, vorgang.nummer, vorgang.stand) {
         bild.ohneBewegung = animationenAus(context)
         grund.ohneBewegung = bild.ohneBewegung
