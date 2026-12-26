@@ -230,12 +230,12 @@ test.describe("Knöpfe: Drücken", () => {
       await new Promise((fertig) => requestAnimationFrame(() => requestAnimationFrame(fertig)));
       return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("button")?.getAttribute("aria-label");
     });
-    expect(darunter).toBe("Gast 1 entfernen");
-    // Aufräumen, damit der nächste Lauf die Stunde wieder frei findet
+    // Erst aufräumen, damit der nächste Lauf die Stunde auch nach einem Fehlschlag frei findet
     await fenster.getByRole("button", { name: "Zurück" }).click();
     await fenster.getByRole("button", { name: "Buchung stornieren" }).click();
     await fenster.getByRole("button", { name: "Wirklich stornieren" }).click();
     await expect(buchung).toHaveCount(0, { timeout: 15_000 });
+    expect(darunter).toBe("Gast 1 entfernen");
   });
 });
 
