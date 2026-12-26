@@ -161,6 +161,53 @@ class StartAnsichtTest {
         assertTrue(!compose.zeigt("Zur Anmeldung"))
     }
 
+    /**
+     * Die Rechte kommen kurz vor dem Balken: Er erscheint auch auf der Anmeldung nicht mehr, waehrend sie ausblendet.
+     * Mit Balken bleibt er dagegen, bis die Seite weg ist.
+     */
+    private fun wechselNach(millis: Long, mitBalken: Boolean) {
+        val tor = CountDownLatch(1)
+        test.anmeldungGelingt()
+        test.server.rpc("ich") {
+            tor.await()
+            Antwort(200, """{"zugang":true,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        }
+        try {
+            zeige()
+            compose.bisText("Willkommen zurück auf dem Platz.")
+            compose.mainClock.autoAdvance = false
+            anmelden()
+            val tipp = compose.mainClock.currentTime
+            compose.bis("Rechte angefragt") { test.server.rpcs("ich").isNotEmpty() }
+            compose.mainClock.advanceTimeBy(millis)
+            assertEquals(mitBalken, knopfLaedt())
+            tor.countDown()
+            compose.bis("Weiche") { test.sitzung.ziel.value == StartZiel.Tabs }
+            var spaeteBilder = 0
+            compose.bis("nur noch die Tabs") {
+                compose.mainClock.advanceTimeByFrame()
+                val seite = compose.zeigt("Willkommen zurück auf dem Platz.")
+                if (seite) {
+                    assertEquals("${compose.mainClock.currentTime - tipp} ms nach dem Tipp", mitBalken, knopfLaedt())
+                    if (compose.mainClock.currentTime - tipp > 350) spaeteBilder++
+                }
+                !seite
+            }
+            assertTrue("die Seite blendete noch, als der Balken faellig war", spaeteBilder > 3)
+        } finally {
+            tor.countDown()
+        }
+    }
+
+    @Test
+    fun wechseltDieAnsichtVorDemBalkenErscheintErNicht() = wechselNach(200, mitBalken = false)
+
+    @Test
+    fun derBalkenBleibtBisDieAnsichtWechselt() = wechselNach(1_000, mitBalken = true)
+
+    private fun knopfLaedt() = compose.onAllNodes(hasText("Anmelden") and SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lädt"))
+        .fetchSemanticsNodes().isNotEmpty()
+
     private fun anmeldenIstFrei() = compose.onAllNodes(hasText("Anmelden") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
 
     /** Die Abmeldung des Kontos ohne Zugang haengt noch. Inzwischen meldet sich ein anderes an, und sie beendet dessen Sitzung mit. */

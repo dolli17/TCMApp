@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -48,6 +49,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -86,7 +88,7 @@ class KnopfErgebnisTest {
     private val impulse = mutableListOf<HapticFeedbackType>()
     private val antworten = mutableListOf<CompletableDeferred<Knopffehler?>>()
     private val meldungen = SnackbarHostState()
-    private var erfolge = 0
+    private var erfolge by mutableIntStateOf(0)
     private var schrift by mutableStateOf(1f)
     private lateinit var vorgang: Knopfvorgang
     private lateinit var bild: Knopfbild
@@ -173,19 +175,105 @@ class KnopfErgebnisTest {
 
     // ---- Laden ---------------------------------------------------------------------
 
+    /** Antwort und naechste Seite kommen vor dem Balken: Es blitzt nichts auf. */
     @Test
     fun schnelleAntwortKommtOhneBalkenAus() {
-        zeige { Gruppe() }
+        var steht by mutableStateOf(true)
+        zeige { if (steht) Gruppe() }
         ausloesen()
         knopf().assertIsNotEnabled()
-        bisMillis(280)
-        assertEquals("kein Balken", 0f, bild.balken.value, 0f)
-        assertNull("Laden wird erst mit dem Balken angesagt", zustand())
+        bisMillis(200)
         antworte(null)
         assertEquals(1, erfolge)
+        bisMillis(280)
+        knopf().assertIsNotEnabled()
+        assertEquals("kein Balken", 0f, bild.balken.value, 0f)
+        assertNull("Laden wird erst mit dem Balken angesagt", zustand())
+        assertEquals("Anmelden", name())
+        steht = false
+        compose.waitForIdle()
         warte(1_000)
         assertEquals("auch danach nicht", 0f, bild.balken.value, 0f)
-        assertEquals("Anmelden", name())
+        assertEquals(0f, vorgang.anteil, 0f)
+    }
+
+    /** "Link anfordern" und "Passwort festlegen" wechseln mit dem Erfolg die Seite, auch wenn er genau zum Balken kommt. */
+    @Test
+    fun wechseltDieSeiteMitDemErfolgErscheintNichts() {
+        zeige { if (erfolge == 0) Gruppe() }
+        for (millis in 250L..320L step 8) {
+            compose.runOnUiThread { erfolge = 0 }
+            compose.waitForIdle()
+            warte(32)
+            ausloesen()
+            bisMillis(millis)
+            val vorher = vorgang.anteil > 0f
+            compose.runOnUiThread { antworten.last().complete(null) }
+            repeat(30) {
+                compose.waitForIdle()
+                val knopf = compose.onAllNodesWithTag(KNOPF).fetchSemanticsNodes()
+                assertTrue("nach $millis ms, Bild $it", vorher || knopf.none { k -> SemanticsProperties.StateDescription in k.config })
+                warte(16)
+            }
+            assertEquals(1, erfolge)
+            assertEquals(0, compose.onAllNodesWithTag(KNOPF).fetchSemanticsNodes().size)
+        }
+    }
+
+    /** Die Anmeldung ist durch, aber die naechste Seite laedt noch: Der gesperrte Knopf sagt, dass etwas geschieht. */
+    @Test
+    fun nachSchnellerAntwortErscheintDerBalkenWennDieSeiteNochLaedt() {
+        zeige { Gruppe() }
+        ausloesen()
+        bisMillis(100)
+        antworte(null)
+        bisMillis(280)
+        assertEquals(0f, bild.balken.value, 0f)
+        assertNull(zustand())
+        bisMillis(350)
+        assertTrue("300 ms nach dem Tipp, nicht nach der Antwort", bild.balken.value > 0f)
+        assertEquals("Lädt", zustand())
+        assertEquals(LiveRegionMode.Polite, ansage(knopf()))
+        for (seit in listOf(500L, 5_000L)) {
+            bisMillis(300 + seit)
+            assertEquals("er laeuft wie sonst", Knopfbild.balkenAnteil(seit / 1_000f), vorgang.anteil, 0.01f)
+        }
+        warte(60_000)
+        assertTrue("und bleibt vor dem Ende stehen", vorgang.anteil < 0.93f)
+        knopf().assertIsNotEnabled()
+        assertEquals("weitergegeben ist er einmal", 1, erfolge)
+        assertTrue("kein Kreis, kein Impuls", impulse.isEmpty() && bild.kreis.value == 0f)
+
+        // Bleibt es doch bei dieser Seite, geht er wieder.
+        compose.runOnUiThread { vorgang.freigeben() }
+        compose.waitForIdle()
+        warte(300)
+        assertEquals(0f, bild.balken.value, 0f)
+        knopf().assertIsEnabled()
+    }
+
+    @Test
+    fun nachSchnellerAntwortGedreht() {
+        val seite: @Composable () -> Unit = { Gruppe() }
+        zeige(seite)
+        ausloesen()
+        bisMillis(100)
+        antworte(null)
+        drehen(seite)
+        assertNull("noch vor dem Balken", zustand())
+        bisMillis(1_000)
+        assertEquals("er zaehlt ab dem Tipp", Knopfbild.balkenAnteil(0.7f), vorgang.anteil, 0.02f)
+        assertEquals("zum ersten Mal zu sehen, also angesagt", LiveRegionMode.Polite, ansage(knopf()))
+
+        drehen(seite)
+        assertEquals("der Balken steht gleich wieder da", 1f, bild.balken.value, 0f)
+        assertEquals("Lädt", zustand())
+        assertNull("aber nicht noch einmal angesagt", ansage(knopf()))
+        bisMillis(2_300)
+        assertEquals("und laeuft weiter statt voll", Knopfbild.balkenAnteil(2f), vorgang.anteil, 0.02f)
+        knopf().assertIsNotEnabled()
+        assertEquals(1, erfolge)
+        assertEquals(1, antworten.size)
     }
 
     @Test
@@ -232,6 +320,19 @@ class KnopfErgebnisTest {
         knopf().assertIsEnabled()
         assertNull(zustand())
         assertEquals(0f, bild.balken.value, 0f)
+    }
+
+    @Test
+    fun kommtDerErfolgMitDemBalkenErscheintErTrotzdemGanz() {
+        zeige { Gruppe() }
+        ausloesen()
+        while (vorgang.anteil == 0f) compose.mainClock.advanceTimeByFrame()
+        antworte(null)
+        assertTrue("erst ein Hauch", bild.balken.value < 0.3f)
+        warte(200)
+        assertEquals(1f, bild.balken.value, 0f)
+        assertEquals(1f, vorgang.anteil, 0f)
+        assertEquals("Lädt", zustand())
     }
 
     @Test
@@ -785,6 +886,29 @@ class KnopfErgebnisTest {
             assertEquals("Erneut versuchen", name())
             compose.onNodeWithText(OHNE_ANTWORT.text).assertIsDisplayed()
             assertEquals(1, fehlerImpulse())
+        } finally {
+            animationen(1f)
+        }
+    }
+
+    @Test
+    fun ohneAnimationenLaedtErNachSchnellerAntwortWeiter() {
+        animationen(0f)
+        try {
+            zeige { Gruppe() }
+            ausloesen()
+            bisMillis(100)
+            antworte(null)
+            bisMillis(280)
+            assertEquals(0f, bild.balken.value, 0f)
+            assertNull(zustand())
+            bisMillis(350)
+            assertTrue("er blendet ein", bild.balken.value in 0.1f..0.9f)
+            assertEquals(LiveRegionMode.Polite, ansage(knopf()))
+            bisMillis(1_700)
+            assertEquals("und waechst", Knopfbild.balkenAnteil(1.4f), vorgang.anteil, 0.02f)
+            assertEquals("Lädt", zustand())
+            knopf().assertIsNotEnabled()
         } finally {
             animationen(1f)
         }

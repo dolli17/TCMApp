@@ -64,8 +64,9 @@ denn der Fortschritt ist geschätzt.
 - Gefüllte Knöpfe bekommen als Grund ihre Farbe mit 30 % Schwarz. Bei getönten Knöpfen läuft eine
   Füllung mit 8 % der Schriftfarbe über den bisherigen Grund (sonst reicht der Kontrast nicht).
   Reine Text- und Symbolknöpfe behalten ihren Ladehinweis.
-- Kommt die Antwort vorher, entfällt der Balken. Nur bei Erfolg läuft ein sichtbarer Balken in
-  180 ms voll.
+- Kommt die Antwort vorher, entfällt der Balken. Wartet der Knopf danach noch auf die nächste
+  Ansicht (Anmelden, bis die Rechte da sind), erscheint er trotzdem ab 300 ms und bleibt bis zum
+  Wechsel. Nur bei Erfolg läuft ein schon sichtbarer Balken in 180 ms voll.
 - Die alte Beschriftung blendet in 80 ms aus. Die neue blendet in 120 ms ein, sobald sie ganz
   hineinpasst; Wortteile sind nie zu sehen.
 

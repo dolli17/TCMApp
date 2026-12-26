@@ -182,6 +182,16 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
     /** Abgeleitet, damit TalkBack nicht mit jedem Bild des Balkens neu liest. */
     internal val mitBalken: Boolean by derivedStateOf { anteil > 0f }
 
+    /**
+     * Der Balken stand schon da, als der Erfolg kam, und laeuft voll. Sonst erscheint er zu seiner Zeit, falls der
+     * Knopf dann noch auf die naechste Seite wartet.
+     */
+    internal var laeuftVoll = false
+        private set
+
+    /** Die Seite blendet schon aus: Ein Balken, der noch nicht da ist, kommt nicht mehr. */
+    internal var seiteGeht = false
+
     /** Sperrt sofort, nicht erst mit dem naechsten Bild: Ein zweiter Tipp startet nichts. `arbeit` gibt bei Erfolg null zurueck. */
     fun starten(arbeit: suspend () -> Knopffehler?) {
         if (gesperrt) return
@@ -196,6 +206,7 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
             try {
                 ergebnis = arbeit()?.let(Knopfstand::Gescheitert) ?: Knopfstand.Erfolg
             } finally {
+                laeuftVoll = anteil > 0f
                 stand = ergebnis
                 grund = (ergebnis as? Knopfstand.Gescheitert)?.fehler
             }
@@ -293,9 +304,13 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
         launch { formLoesen() }
         launch { benennen(vorgang.grund) }
         when {
-            stand == Knopfstand.Laedt -> laden()
             stand == Knopfstand.Ruhe -> blenden(balken, 0f)
-            balken.value > 0f -> animate(vorgang.anteil, 1f, animationSpec = tween(180)) { wert, _ -> vorgang.anteil = wert }
+            stand == Knopfstand.Erfolg && vorgang.laeuftVoll -> {
+                // Kam der Erfolg, waehrend der Balken gerade erschien.
+                launch { blenden(balken, 1f) }
+                animate(vorgang.anteil, 1f, animationSpec = tween(180)) { wert, _ -> vorgang.anteil = wert }
+            }
+            else -> laden()
         }
     }
 
@@ -305,7 +320,7 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
         var erscheint = false
         do {
             val seit = (withFrameNanos { it } - beginn) / 1_000_000_000f - BALKEN_AB
-            if (seit < 0f) continue
+            if (seit < 0f || vorgang.anteil == 0f && vorgang.seiteGeht) continue
             if (!erscheint) launch { blenden(balken, 1f) }
             erscheint = true
             if (vorgang.anteil == 0f) sagtLadenAn = true
@@ -370,7 +385,7 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
     }
 
     internal companion object {
-        /** Kommt die Antwort vorher, gibt es keinen Balken. In Sekunden. */
+        /** Geht es vorher weiter oder scheitert der Versuch, gibt es keinen Balken. In Sekunden. */
         const val BALKEN_AB = 0.3f
         const val BALKEN_STEHT = 10f
 

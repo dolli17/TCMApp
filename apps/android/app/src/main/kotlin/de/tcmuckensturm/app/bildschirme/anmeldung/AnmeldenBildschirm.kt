@@ -39,6 +39,7 @@ import de.tcmuckensturm.app.bildschirme.Knopfstand
 import de.tcmuckensturm.app.bildschirme.Knopfvorgang
 import de.tcmuckensturm.app.bildschirme.rememberKnopfvorgang
 import de.tcmuckensturm.app.start.LocalSitzung
+import de.tcmuckensturm.app.start.StartZiel
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 
@@ -58,6 +59,9 @@ fun AnmeldenBildschirm() {
             vorgang.freigeben()
         }
     }
+
+    // Die Weiche blendet ueber, der Knopf ist dabei noch zu sehen.
+    LaunchedEffect(vorgang) { sitzung.ziel.collect { vorgang.seiteGeht = it != StartZiel.Anmelden } }
 
     // Wer weitertippt, korrigiert gerade. drop(1): nach dem Drehen bleibt der Fehler stehen.
     LaunchedEffect(vorgang) {

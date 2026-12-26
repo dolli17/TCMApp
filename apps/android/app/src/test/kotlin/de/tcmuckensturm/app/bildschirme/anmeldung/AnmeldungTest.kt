@@ -18,6 +18,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -296,6 +297,27 @@ class AnmeldungTest {
         compose.bis("angemeldet") { t.server.rpcs("ich").isNotEmpty() }
         compose.bis("Knopf wieder frei") { compose.onAllNodes(hasText("Anmelden")).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(Anmeldefehler.ANMELDEDATEN_FALSCH).assertDoesNotExist()
+    }
+
+    /** Auth hat sofort geantwortet, ich() noch nicht: Der gesperrte Knopf zeigt trotzdem, dass etwas laeuft. */
+    @Test
+    fun nachDerAnmeldungLaedtDerKnopfBisDieRechteDaSind() {
+        val t = bildschirm()
+        t.anmeldungGelingt()
+        val tor = CountDownLatch(1)
+        t.server.rpc("ich") {
+            tor.await()
+            Antwort(200, """{"zugang":true,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        }
+        try {
+            anmelden("max@tcm.local", "geheim123")
+            compose.bis("Rechte angefragt") { t.server.rpcs("ich").isNotEmpty() }
+            val knopf = hasText("Anmelden") and SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lädt")
+            compose.bis("Knopf laedt") { compose.onAllNodes(knopf).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Anmelden").assertIsNotEnabled()
+        } finally {
+            tor.countDown()
+        }
     }
 
     /** Scheitert die Anmeldung, waehrend "Passwort vergessen?" offen ist, meldet sie sich nach der Rueckkehr nicht mehr. */
