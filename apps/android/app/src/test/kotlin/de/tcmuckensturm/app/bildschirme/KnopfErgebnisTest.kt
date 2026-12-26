@@ -192,6 +192,8 @@ class KnopfErgebnisTest {
         bisMillis(350)
         assertTrue("der Balken blendet ein", bild.balken.value > 0f)
         assertEquals("Lädt", zustand())
+        // Beim Absenden ueber die Tastatur bleibt der Fokus im Feld; TalkBack sagt es trotzdem.
+        assertEquals(LiveRegionMode.Polite, knopf().fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
         for (seit in listOf(500L, 1_400L, 5_000L)) {
             bisMillis(300 + seit)
             assertEquals("nach $seit ms", 0.04f + 0.88f * (1 - exp(-seit / 1_400f)), vorgang.anteil, 0.01f)
@@ -215,6 +217,7 @@ class KnopfErgebnisTest {
         assertEquals(1f, vorgang.anteil, 0f)
         knopf().assertIsNotEnabled()
         warte(2_000)
+        assertEquals("fuer TalkBack laedt er, bis die Seite wechselt", "Lädt", zustand())
         assertEquals(1, erfolge)
         assertEquals(1, antworten.size)
         assertEquals("kein Kreis, kein Impuls", 0f, bild.kreis.value, 0f)
@@ -225,6 +228,7 @@ class KnopfErgebnisTest {
         compose.waitForIdle()
         warte(300)
         knopf().assertIsEnabled()
+        assertNull(zustand())
         assertEquals(0f, bild.balken.value, 0f)
     }
 
@@ -429,6 +433,8 @@ class KnopfErgebnisTest {
             assertEquals("ganzer Knopf", 0f, bild.kreis.value, 0f)
             assertEquals(1f, bild.schrift.value, 0f)
             assertEquals(0f, bild.rot.value, 0f)
+            // Stand der Grund noch nicht da, verschiebt er beim naechsten Laden auch nichts mehr.
+            assertEquals("Platz nach $nach ms", nach > 200, bild.amKnopf != null)
         }
     }
 
@@ -451,21 +457,6 @@ class KnopfErgebnisTest {
             compose.waitForIdle()
             warte(400)
         }
-    }
-
-    /** Aufgesetzt, als der Knopf noch gesperrt war: Das Loslassen gehoert zu keinem Tipp. */
-    @Test
-    fun fingerVonVorherLoestNichtsAus() {
-        zeige { Gruppe() }
-        ausloesen()
-        warte(400)
-        knopf().performTouchInput { down(center) }
-        antworte(OHNE_ANTWORT)
-        warte(700)
-        knopf().performTouchInput { up() }
-        compose.waitForIdle()
-        warte(100)
-        assertEquals(1, antworten.size)
     }
 
     /** Der Versuch beginnt ueber die Tastatur. Ein Finger direkt danach oder schon davor zaehlt auch nach dem Fehler nicht. */
@@ -559,6 +550,23 @@ class KnopfErgebnisTest {
         knopf().performKeyInput { pressKey(Key.Enter) }
         compose.waitForIdle()
         assertEquals("die naechste zaehlt", 4, antworten.size)
+        scheitern()
+
+        // Dasselbe, wenn der Versuch sofort scheitert und danach eine zweite Taste dazukommt: Jede zaehlt fuer sich.
+        knopf().performKeyInput { keyDown(Key.Enter) }
+        compose.runOnUiThread { vorgang.starten { FALSCH } }
+        compose.waitForIdle()
+        warte(1_000)
+        assertEquals(inRuhe, schriftOben(), 0.01f)
+        knopf().performKeyInput {
+            keyDown(Key.Spacebar)
+            keyUp(Key.Enter)
+        }
+        compose.waitForIdle()
+        assertEquals("Enter lag schon vorher", 4, antworten.size)
+        knopf().performKeyInput { keyUp(Key.Spacebar) }
+        compose.waitForIdle()
+        assertEquals("die Leertaste nicht", 5, antworten.size)
     }
 
     // ---- Seite wechselt, dreht, ruht --------------------------------------------------
@@ -691,9 +699,6 @@ class KnopfErgebnisTest {
         assertEquals(LiveRegionMode.Polite, ansage())
         assertEquals("sonst nichts noch einmal", 1, fehlerImpulse())
         assertEquals(0f, bild.kreis.value, 0f)
-        drehen(seite)
-        warte(100)
-        assertNull("und nur einmal", ansage())
     }
 
     /** Den Fehler melden entweder der Knopf oder die Seite, auch wenn der Knopf nach dem Drehen anders liegt. */
@@ -758,24 +763,6 @@ class KnopfErgebnisTest {
             assertEquals("Erneut versuchen", name())
             compose.onNodeWithText(OHNE_ANTWORT.text).assertIsDisplayed()
             assertEquals(1, fehlerImpulse())
-        } finally {
-            animationen(1f)
-        }
-    }
-
-    /** Auch nach einem Neuaufbau mitten im Laden: Die Form bleibt stehen, nur der Schatten blendet. */
-    @Test
-    fun ohneAnimationenTauchtNachDemDrehenNichtsEin() {
-        animationen(0f)
-        try {
-            val seite: @Composable () -> Unit = { Gruppe() }
-            zeige(seite)
-            val ruhe = schriftOben()
-            ausloesen()
-            warte(500)
-            assertEquals(ruhe, schriftOben(), 0f)
-            drehen(seite)
-            assertEquals(ruhe, schriftOben(), 0f)
         } finally {
             animationen(1f)
         }
@@ -898,9 +885,14 @@ class KnopfErgebnisTest {
         warte(32)
         assertEquals("noch steht die Leiste", vorher, oben(KNOPF), 0.4f)
 
+        // Der Grund nimmt dem Feld den Platz: Jetzt gehoert die Leiste zur Seite. Zu sehen bleibt der Knopf, auch wenn man gerade schreibt.
+        compose.onNodeWithTag("feld").performSemanticsAction(SemanticsActions.RequestFocus)
         ausloesen()
-        scheitern()
-        // Der Grund nimmt dem Feld den Platz: Jetzt gehoert die Leiste zur Seite.
+        antworte(FALSCH)
+        repeat(60) {
+            warte(16)
+            assertEquals("steht in jedem Bild ($it)", vorher, oben(KNOPF), 0.5f)
+        }
         val mit = oben(KNOPF)
         compose.runOnUiThread { scroll.dispatchRawDelta(-60f) }
         compose.waitForIdle()

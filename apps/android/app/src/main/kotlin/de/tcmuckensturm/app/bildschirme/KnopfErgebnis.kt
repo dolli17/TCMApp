@@ -274,7 +274,8 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
         }
         // Eine Fehlerbewegung, die noch laeuft, endet mit jedem anderen Stand.
         launch { formLoesen() }
-        launch { benennen(vorgang.grund) }
+        // Ein Grund, der noch gar nicht dastand, kommt mitten im neuen Versuch nicht mehr.
+        launch { benennen(vorgang.grund.takeIf { amKnopf != null }) }
         when {
             stand == Knopfstand.Laedt -> laden()
             stand == Knopfstand.Ruhe -> blenden(balken, 0f)
@@ -385,9 +386,12 @@ internal fun Modifier.ladebild(bild: Knopfbild, farbe: Color, rot: Color, zeiche
     }
 }
 
-/** Der Ladezustand fuer TalkBack. */
+/** Der Ladezustand fuer TalkBack, auch wenn der Fokus nach dem Absenden ueber die Tastatur noch im Feld steht. */
 internal fun Modifier.ladezustand(bild: Knopfbild): Modifier = semantics {
-    if (bild.vorgang.stand == Knopfstand.Laedt && bild.vorgang.anteil > 0f) stateDescription = "Lädt"
+    if (bild.vorgang.gesperrt && bild.vorgang.anteil > 0f) {
+        stateDescription = "Lädt"
+        liveRegion = LiveRegionMode.Polite
+    }
 }
 
 /**

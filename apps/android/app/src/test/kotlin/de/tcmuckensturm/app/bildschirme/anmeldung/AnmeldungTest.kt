@@ -10,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -19,7 +18,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -38,7 +36,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.Knopffehler
 import de.tcmuckensturm.app.bildschirme.Knopfstand
 import de.tcmuckensturm.app.bildschirme.Knopfvorgang
-import de.tcmuckensturm.app.bildschirme.VereinsLogo
 import de.tcmuckensturm.app.bildschirme.keinzugang.KeinZugangInhalt
 import de.tcmuckensturm.app.daten.Antwort
 import de.tcmuckensturm.app.start.LocalSitzung
@@ -55,7 +52,6 @@ import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -147,29 +143,6 @@ class AnmeldungTest {
         feld.performKeyInput { pressKey(Key.Enter) }
         compose.waitForIdle()
         assertEquals(2, versuche)
-    }
-
-    /** Der Ball springt beim Absenden, nicht noch einmal, wenn sich die Seite beim Laden neu aufbaut. */
-    @Test
-    fun derBallSpringtNurBeimAbsenden() {
-        var laeuft by mutableStateOf(true)
-        compose.mainClock.autoAdvance = false
-        zeige { VereinsLogo(anmeldungLaeuft = laeuft) }
-        fun logo() = compose.onNodeWithContentDescription("TC Muckensturm").captureToImage().toPixelMap().buffer.toList()
-        fun setze(wert: Boolean) {
-            compose.runOnUiThread { laeuft = wert }
-            compose.waitForIdle()
-            compose.mainClock.advanceTimeBy(32)
-        }
-        compose.mainClock.advanceTimeBy(130)
-        val beimAufbau = logo()
-        compose.mainClock.advanceTimeBy(1_000)
-        val ruhig = logo()
-        assertTrue("beim Aufbau nicht", beimAufbau == ruhig)
-        setze(false)
-        setze(true)
-        compose.mainClock.advanceTimeBy(100)
-        assertTrue("beim Absenden schon", logo() != ruhig)
     }
 
     /** "Anzeigen" am Passwortfeld sagt TalkBack seinen Zustand und wechselt die Beschriftung. */

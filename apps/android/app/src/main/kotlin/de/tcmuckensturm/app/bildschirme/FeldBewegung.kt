@@ -32,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -76,10 +75,6 @@ private const val BLENDEN = 120
 /** Die Kurve "weich" aus bewegung.md. */
 internal val Weich = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
-private object VolleDauer : MotionDurationScale {
-    override val scaleFactor = 1f
-}
-
 /**
  * Laeuft nach 1, solange `an` gilt, sonst nach 0. Beginnt am Ziel: Beim Laden
  * bewegt sich nichts. Mit "Animationen entfernen" setzt Compose jede Dauer auf
@@ -94,7 +89,7 @@ private fun anteil(an: Boolean, dauer: Int, kurve: Easing, sofort: Boolean = fal
         if (sofort) {
             wert.snapTo(ziel)
         } else if (still) {
-            withContext(VolleDauer) { wert.animateTo(ziel, tween(BLENDEN, easing = LinearEasing)) }
+            withContext(EIGENE_DAUER) { wert.animateTo(ziel, tween(BLENDEN, easing = LinearEasing)) }
         } else {
             wert.animateTo(ziel, tween(dauer, easing = kurve))
         }

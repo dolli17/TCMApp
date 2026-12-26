@@ -107,7 +107,7 @@ class Knopfdruck internal constructor(private val vorgang: Knopfvorgang?, ohneBe
 
     /** Ein Druck gilt nur fuer den Versuch, in dem er begann. */
     internal val versuch: Int get() = vorgang?.nummer ?: 0
-    internal var tasteSeit = 0
+    internal val tastenSeit = mutableMapOf<Key, Int>()
 
     /** Meldet, was Finger und Tasten auf dem Knopf tun. Bei jedem Sperren und Freigeben eine neue. */
     internal var quelle by mutableStateOf(MutableInteractionSource())
@@ -175,7 +175,10 @@ fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, hapt
         }
     }
     // Was vor einem Versuch drueckte, zaehlt danach nicht mehr und haelt den Knopf auch nicht unten.
-    LaunchedEffect(druck.versuch) { offen.clear() }
+    LaunchedEffect(druck.versuch) {
+        if (offen.isNotEmpty()) bewegung.launch { druck.hinauf() }
+        offen.clear()
+    }
     LaunchedEffect(druck.haelt) {
         if (druck.tiefe.targetValue == druck.ruhe) return@LaunchedEffect
         druck.ohneBewegung = animationenAus(context)
@@ -224,8 +227,8 @@ private val AUSLOESER = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter, K
 internal val KeyEvent.wiederholt: Boolean get() = type == KeyEventType.KeyDown && nativeKeyEvent.repeatCount > 0
 
 private fun Knopfdruck.schluckt(taste: KeyEvent): Boolean = when (taste.type) {
-    KeyEventType.KeyDown -> (gesperrt || taste.wiederholt).also { if (!it) tasteSeit = versuch }
-    KeyEventType.KeyUp -> tasteSeit != versuch
+    KeyEventType.KeyDown -> (gesperrt || taste.wiederholt).also { if (!it) tastenSeit[taste.key] = versuch }
+    KeyEventType.KeyUp -> (tastenSeit[taste.key] ?: 0) != versuch
     else -> false
 }
 

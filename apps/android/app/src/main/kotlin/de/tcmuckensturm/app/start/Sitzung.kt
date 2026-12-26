@@ -142,7 +142,8 @@ class Sitzung(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        val form = authFehlerForm(e)
+        // Zu viele Versuche: Auch wenn das nur ein Proxy sagt, heisst es warten und nicht "Erneut versuchen".
+        val form = authFehlerForm(e).let { if (it.status == 429) it.copy(ohneAntwort = false) else it }
         Meldung.ausAuth(Anmeldefehler.anmeldeFehlerText(form), form)
     }
 

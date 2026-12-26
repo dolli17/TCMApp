@@ -292,6 +292,10 @@ class SitzungTest {
         assertEquals(Anmeldefehler.GESPERRT, text(Antwort.authFehler(400, "user_banned", "User is banned")))
         assertEquals(Anmeldefehler.NICHT_BESTAETIGT, text(Antwort.authFehler(400, "email_not_confirmed", "Email not confirmed")))
         assertEquals(Anmeldefehler.ZU_VIELE_VERSUCHE, text(Antwort.authFehler(429, "over_request_rate_limit", "Too many requests")))
+        // Auch von dem, was vor Auth steht: Wer warten soll, wird nicht zum Wiederholen eingeladen.
+        server.auth("token") { Antwort(429, "<html>Too many requests</html>", "text/html") }
+        val gebremst = s.anmelden("max@tcm.local", "geheim123")
+        assertEquals(Anmeldefehler.ZU_VIELE_VERSUCHE to false, gebremst?.text to gebremst?.ohneAntwort)
         assertEquals(Anmeldefehler.SERVER, text(Antwort(503, "Service Unavailable")))
         server.ohneNetz = true
         assertEquals(Anmeldefehler.VERBINDUNG, s.anmelden("max@tcm.local", "geheim123")?.text)
@@ -554,7 +558,14 @@ class SitzungTest {
         server.auth("user") { Antwort.authFehler(403, "session_not_found", "Session from session_id claim in JWT does not exist") }
         assertEquals("Der Link ist abgelaufen. Bitte fordere einen neuen an.", s.passwortSpeichern("neues-passwort")?.text)
         assertEquals(Anmeldefehler.NEU_ANMELDEN, s.passwortSpeichern("neues-passwort", imKonto = true)?.text)
-        // Das Token gehoert zu keiner Sitzung: Auth sagt bad_jwt - gleiche Folge.
+    }
+
+    /** Das Token gehoert zu keiner Sitzung. Eigener Test: supabase-kt verwirft die alte Sitzung nebenher und traefe sonst auch eine neue. */
+    @Test
+    fun passwortSpeichernMitFremdemToken() = runBlocking<Unit> {
+        zugang()
+        anmeldungGelingt()
+        val s = sitzung()
         s.anmelden("max@tcm.local", "geheim123")
         s.wartetAuf(StartZiel.Tabs)
         server.auth("user") { Antwort.authFehler(403, "bad_jwt", "invalid claim: missing sub claim") }
