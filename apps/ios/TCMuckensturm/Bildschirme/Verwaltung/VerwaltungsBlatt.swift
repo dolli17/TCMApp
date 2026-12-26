@@ -5,7 +5,8 @@
  * gross der Titel, rund ✕; darunter der Inhalt, unten fest der grosse
  * Knopf. Mit Eingaben fragt ✕ erst "Änderungen verwerfen?", und Wegwischen
  * geht nicht - so geht nichts Ungespeichertes verloren. Scheitert die
- * Aktion, steht der Satz der Datenbank oben im Blatt, und es bleibt offen.
+ * Aktion, steht der Grund am Knopf, und das Blatt bleibt offen. Klappt sie,
+ * wird der Knopf zum Haken, dann schliesst es (KnopfVorgang).
  */
 
 import SwiftUI
@@ -17,13 +18,15 @@ struct VerwaltungsBlatt<Inhalt: View>: View {
     var knopfStil: GrossKnopf.Stil = .haupt
     var gesperrt = false
     var geaendert = false
-    var laeuft = false
-    var fehler: String?
+    let vorgang: Vorgang
     var aktion: (() -> Void)?
     @ViewBuilder var inhalt: Inhalt
 
     @Environment(\.dismiss) private var schliessen
     @State private var verwerfen = false
+
+    /// Ungespeichert: Schliessen fragt erst nach.
+    private var offen: Bool { geaendert && !vorgang.bestaetigt }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -37,13 +40,10 @@ struct VerwaltungsBlatt<Inhalt: View>: View {
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     RunderKnopf(symbol: "xmark", label: "Schließen", groesse: 36, farbe: Farbe.ink2) {
-                        geaendert ? (verwerfen = true) : schliessen()
+                        offen ? (verwerfen = true) : schliesse()
                     }
-                    .disabled(laeuft)
-                    .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfen, titleVisibility: .visible) {
-                        Button("Verwerfen", role: .destructive) { schliessen() }
-                        Button("Weiter bearbeiten", role: .cancel) {}
-                    }
+                    .disabled(vorgang.laeuft)
+                    .verwerfenFragen($verwerfen, vorgang: vorgang, verwerfen: schliesse)
                 }
                 Text(titel)
                     .font(.system(size: 28, weight: .heavy))
@@ -57,55 +57,69 @@ struct VerwaltungsBlatt<Inhalt: View>: View {
             .padding(.horizontal, 20)
             .padding(.top, 20)
             .padding(.bottom, 12)
-            ScrollViewReader { leser in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        if let fehler { BlattFehlerZeile(text: fehler) }
-                        // Die RPC nimmt den Stand vom Tippen, eine spaetere Aenderung ginge verloren.
-                        Group { inhalt }.disabled(laeuft)
-                    }
+            VorgangSeite(vorgang: vorgang, fuss: aktion.map {
+                GrossKnopf(titel: knopf ?? "", stil: knopfStil, gesperrt: gesperrt, vorgang: vorgang, aktion: $0)
+            }) {
+                VStack(alignment: .leading, spacing: 14) { inhalt }
+                    // Die RPC nimmt den Stand vom Tippen, eine spaetere Aenderung ginge verloren.
+                    .disabled(vorgang.laeuft)
+                    .eingabenStehen(nach: vorgang)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
                     .padding(.bottom, 20)
-                    .id("oben")
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .platzUnterFeld()
-                .onChange(of: fehler) { _, neu in
-                    if neu != nil { withAnimation { leser.scrollTo("oben", anchor: .top) } }
-                }
             }
-            if let knopf, let aktion {
-                VStack {
-                    GrossKnopf(titel: knopf, stil: knopfStil, laeuft: laeuft, gesperrt: gesperrt, aktion: aktion)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 8)
-                .overlay(alignment: .top) { Rectangle().fill(Farbe.line).frame(height: 1) }
-            }
+            .scrollDismissesKeyboard(.interactively)
         }
         .background(Farbe.bg.ignoresSafeArea())
         .tint(Farbe.blue)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
-        .interactiveDismissDisabled(geaendert || laeuft)
+        .interactiveDismissDisabled(offen || vorgang.laeuft)
+    }
+
+    private func schliesse() {
+        schliessen()
+        vorgang.verlassen()
     }
 }
 
-/// Fehler der Datenbank als rote Zeile im Blatt.
-struct BlattFehlerZeile: View {
-    let text: String
+/// Was die Seite hinter dem Blatt vorfindet, wenn sie nach einem Fehler neu geladen hat.
+enum Nachgesehen {
+    /// Das Blatt passt noch: Der Grund steht am Knopf.
+    case passt
+    /// Es ist doch gespeichert, nur die Antwort fehlte.
+    case gespeichert
+    /// Hier geht es nicht weiter. Die Seite hat das Blatt geschlossen und sagt, warum.
+    case geschlossen
+}
 
-    var body: some View {
-        Label(text, systemImage: "exclamationmark.triangle.fill")
-            .font(.subheadline)
-            .foregroundStyle(Farbe.redInk)
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Farbe.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
+/// Was die Seite hinter dem Blatt tut.
+struct Blattweg {
+    /// Gespeichert: gleich neu laden, schon unter dem Haken.
+    let gespeichert: () -> Void
+    /// Nicht geklappt: still neu laden, denn die Antwort kann nach dem Speichern verloren gegangen sein.
+    let nachsehen: (Meldung) async -> Nachgesehen
+    /// Nach dem Haken: Blatt zu.
+    let fertig: (Haken) -> Void
+}
+
+extension Vorgang {
+    /// Sendet aus einem Blatt der Verwaltung. `ohneAntwort`: was dann zuerst zu pruefen ist.
+    func sende(_ weg: Blattweg, ohneAntwort: String, _ tun: @escaping () async -> Meldung?) {
+        guard let lauf = starte() else { return }
+        Task {
+            guard let fehler = await tun() else {
+                weg.gespeichert()
+                return gelungen(lauf, dann: weg.fertig)
+            }
+            switch await weg.nachsehen(fehler) {
+            case .passt:
+                gescheitert(lauf, Fehlschlag(text: fehler.ohneAntwort ? ohneAntwort : fehler.text, ohneAntwort: fehler.ohneAntwort))
+            case .gespeichert: gelungen(lauf, dann: weg.fertig)
+            case .geschlossen: break
+            }
+        }
     }
 }
 

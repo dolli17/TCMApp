@@ -230,10 +230,10 @@ struct Mitgliederdaten: Sendable {
 
     // MARK: Schreiben
 
-    func schluesselAusgeben(mitgliedschaftId: String, ohneForderung: Bool) async -> String? {
+    func schluesselAusgeben(mitgliedschaftId: String, ohneForderung: Bool) async -> Meldung? {
         var p: RpcParameter = ["p_mitgliedschaft_id": .string(mitgliedschaftId), "p_schluessel": .bool(true)]
         if ohneForderung { p["p_ohne_forderung"] = .bool(true) }
-        return await rpc.schreiben("schluessel_setzen", p)
+        return await rpc.versuche("schluessel_setzen", p)
     }
 
     func schluesselZuruecknehmen(mitgliedschaftId: String) async -> String? {
@@ -255,55 +255,45 @@ struct Mitgliederdaten: Sendable {
 
     /// `zahlung` ist ruecknehmbare_zahlung_id aus forderung_akte: Gibt es inzwischen
     /// eine andere Buchung, lehnt die Datenbank ab (23514), und die Seite laedt neu.
-    func zahlungZuruecknehmen(forderung: String, zahlung: String?, grund: String) async -> String? {
+    func zahlungZuruecknehmen(forderung: String, zahlung: String?, grund: String) async -> Meldung? {
         var p: RpcParameter = ["p_forderung": .string(forderung), "p_grund": .string(grund)]
         if let zahlung { p["p_zahlung"] = .string(zahlung) }
-        return await rpc.schreiben("zahlung_zuruecknehmen", p)
+        return await rpc.versuche("zahlung_zuruecknehmen", p)
     }
 
     /// Ohne `korrektur` faellt p_angaben weg: Der Beitrag wechselt zum naechsten 01.01.
-    func gemeinschaftBilden(a: String, b: String, beitragsart: String, korrektur: Bool) async -> String? {
+    func gemeinschaftBilden(a: String, b: String, beitragsart: String, korrektur: Bool) async -> Meldung? {
         var p: RpcParameter = [
             "p_mitgliedschaft_a": .string(a), "p_mitgliedschaft_b": .string(b), "p_beitragsart_id": .string(beitragsart),
         ]
         if korrektur { p["p_angaben"] = .object(["korrektur": .bool(true)]) }
-        do {
-            let _: String = try await rpc.wert("beitragsgemeinschaft_bilden", p)
-            return nil
-        } catch {
-            return Meldung.aus(error).text
-        }
+        return await rpc.versuche("beitragsgemeinschaft_bilden", p)
     }
 
     func gemeinschaftAufloesen(_ id: String) async -> String? {
         await rpc.schreiben("beitragsgemeinschaft_aufloesen", ["p_id": .string(id)])
     }
 
-    func staffelSetzen(beitragsart: String, staffel: [Verwaltung.StaffelZeile]) async -> String? {
+    func staffelSetzen(beitragsart: String, staffel: [Verwaltung.StaffelZeile]) async -> Meldung? {
         let zeilen: [AnyJSON] = staffel.map {
             .object([
                 "monat_von": .integer($0.monatVon), "monat_bis": .integer($0.monatBis),
                 "anteil_prozent": .integer(Int($0.anteilProzent)),
             ])
         }
-        return await rpc.schreiben("beitragsstaffel_setzen", ["p_beitragsart_id": .string(beitragsart), "p_staffel": .array(zeilen)])
+        return await rpc.versuche("beitragsstaffel_setzen", ["p_beitragsart_id": .string(beitragsart), "p_staffel": .array(zeilen)])
     }
 
-    func rechtstextAnlegen(code: String, titel: String, text: String, giltFuer: String) async -> String? {
-        do {
-            let _: String = try await rpc.wert("rechtstext_anlegen", [
-                "p_code": .string(code), "p_titel": .string(titel), "p_text_md": .string(text), "p_gilt_fuer": .string(giltFuer),
-            ])
-            return nil
-        } catch {
-            return Meldung.aus(error).text
-        }
+    func rechtstextAnlegen(code: String, titel: String, text: String, giltFuer: String) async -> Meldung? {
+        await rpc.versuche("rechtstext_anlegen", [
+            "p_code": .string(code), "p_titel": .string(titel), "p_text_md": .string(text), "p_gilt_fuer": .string(giltFuer),
+        ])
     }
 
     /// `fassung` ist die Nummer beim Oeffnen des Blatts: Hat inzwischen jemand anderes
     /// den Text geaendert (neue Nummer), lehnt die Datenbank ab (23514).
-    func rechtstextAendern(id: String, fassung: Int, titel: String, text: String) async -> String? {
-        await rpc.schreiben("rechtstext_aendern", [
+    func rechtstextAendern(id: String, fassung: Int, titel: String, text: String) async -> Meldung? {
+        await rpc.versuche("rechtstext_aendern", [
             "p_id": .string(id), "p_fassung": .integer(fassung), "p_titel": .string(titel), "p_text_md": .string(text),
         ])
     }

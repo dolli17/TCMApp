@@ -75,20 +75,22 @@ struct BeitragsartenSeite: View {
         .bestaetigung($fehlerMeldung, ok: false)
         .task { await laden() }
         .sheet(item: $blatt) { a in
-            StaffelBlatt(art: a, fertig: {
-                blatt = nil
-                veraltet = true
+            StaffelBlatt(art: a, weg: Blattweg(gespeichert: {
                 fehlerMeldung = nil
-                meldung = "Anteil im Eintrittsjahr gespeichert."
+                veraltet = true
                 Task { await laden() }
-            }) { _ in
+            }, nachsehen: { _ in
                 // Die Antwort kann nach dem Speichern verloren sein: sperren und still
                 // neu laden. Das Blatt bleibt offen; ein zweites Speichern setzt
                 // dieselbe Staffel noch einmal.
                 veraltet = true
                 await laden(still: true)
-                return false
-            }
+                return .passt
+            }, fertig: { haken in
+                if haken.schliesst { blatt = nil }
+                meldung = haken.leiste("Anteil im Eintrittsjahr gespeichert.")
+                if meldung != nil { fehlerMeldung = nil }
+            }))
         }
     }
 
@@ -121,20 +123,15 @@ struct BeitragsartenSeite: View {
 private struct StaffelBlatt: View {
     @Environment(Sitzung.self) private var sitzung
     let art: Beitragsart
-    let fertig: () -> Void
-    /// Bekommt den Fehler; die Seite laedt still neu (die Antwort kann nach dem
-    /// Speichern verloren gegangen sein) und sagt, ob das Blatt zugeht.
-    let fehlgeschlagen: (String) async -> Bool
+    let weg: Blattweg
 
     @State private var zeilen: [MitgliederLogik.StaffelEingabe]
-    @State private var laeuft = false
-    @State private var fehler: String?
+    @State private var vorgang = Vorgang()
     private let anfang: [Verwaltung.StaffelZeile]
 
-    init(art: Beitragsart, fertig: @escaping () -> Void, fehlgeschlagen: @escaping (String) async -> Bool) {
+    init(art: Beitragsart, weg: Blattweg) {
         self.art = art
-        self.fertig = fertig
-        self.fehlgeschlagen = fehlgeschlagen
+        self.weg = weg
         anfang = art.staffel
         _zeilen = State(initialValue: MitgliederLogik.eingabe(art.staffel))
     }
@@ -152,8 +149,7 @@ private struct StaffelBlatt: View {
         let pruefung = Verwaltung.staffelFehler(staffel)
         return VerwaltungsBlatt(
             kicker: art.name ?? "", titel: "Anteil im Eintrittsjahr", knopf: "Speichern",
-            gesperrt: pruefung != nil || staffel == anfang, geaendert: staffel != anfang, laeuft: laeuft, fehler: fehler,
-            aktion: speichern
+            gesperrt: pruefung != nil || staffel == anfang, geaendert: staffel != anfang, vorgang: vorgang, aktion: speichern
         ) {
             ForEach($zeilen) { $z in
                 StaffelZeileAnsicht(zeile: $z) { zeilen.removeAll { $0.id == z.id } }
@@ -185,25 +181,15 @@ private struct StaffelBlatt: View {
             }
             .id("staffelende")
         }
+        .onChange(of: staffel) { vorgang.eingabeGeaendert() }
     }
 
     private func speichern() {
         let staffel = MitgliederLogik.staffel(zeilen)
-        guard !laeuft, Verwaltung.staffelFehler(staffel) == nil else { return }
-        laeuft = true
-        fehler = nil
+        guard Verwaltung.staffelFehler(staffel) == nil else { return }
         let d = Mitgliederdaten(sitzung.rpc)
         let id = art.id
-        Task {
-            let f = await d.staffelSetzen(beitragsart: id, staffel: staffel)
-            if let f {
-                let zu = await fehlgeschlagen(f)
-                if !zu { fehler = f }
-            } else {
-                fertig()
-            }
-            laeuft = false
-        }
+        vorgang.sende(weg, ohneAntwort: MitgliederLogik.staffelOhneAntwort) { await d.staffelSetzen(beitragsart: id, staffel: staffel) }
     }
 }
 

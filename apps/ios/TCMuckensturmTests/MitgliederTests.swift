@@ -433,11 +433,11 @@ final class MitgliederdatenTests: XCTestCase {
         XCTAssertNil(a.letzte("schluessel_setzen")?["p_ohne_forderung"])
         f = await d.schluesselAusgeben(mitgliedschaftId: "m1", ohneForderung: true)
         XCTAssertEqual(a.letzte("schluessel_setzen")?["p_ohne_forderung"] as? Bool, true)
-        f = await d.schluesselZuruecknehmen(mitgliedschaftId: "m1")
+        _ = await d.schluesselZuruecknehmen(mitgliedschaftId: "m1")
         XCTAssertEqual(a.letzte("schluessel_setzen")?["p_schluessel"] as? Bool, false)
         a.setze("schluessel_setzen", .fehler("23514", "Die Mitgliedschaft hat schon einen Schlüssel."))
         f = await d.schluesselAusgeben(mitgliedschaftId: "m1", ohneForderung: false)
-        XCTAssertEqual(f, "Die Mitgliedschaft hat schon einen Schlüssel.")
+        XCTAssertEqual(f, Meldung(text: "Die Mitgliedschaft hat schon einen Schlüssel."))
     }
 
     func testPfandErledigenUndMandatEntsperren() async {

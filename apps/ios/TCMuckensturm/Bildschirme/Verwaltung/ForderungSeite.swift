@@ -59,23 +59,23 @@ struct ForderungSeite: View {
         .bestaetigung($fehlerMeldung, ok: false)
         .task { await laden() }
         .sheet(item: $blatt) { b in
-            ZuruecknehmenBlatt(akte: b.akte, knopf: b.knopf) { fehler in
-                guard let fehler else {
-                    blatt = nil
-                    fehlerMeldung = nil
-                    meldung = MitgliederLogik.zuruecknehmenErfolg(b.akte.zeile.stand)
-                    wartet = true
-                    Task { await laden() }
-                    return true
-                }
+            ZuruecknehmenBlatt(akte: b.akte, knopf: b.knopf, weg: Blattweg(gespeichert: {
+                fehlerMeldung = nil
+                wartet = true
+                Task { await laden() }
+            }, nachsehen: { fehler in
                 // Still: Den Fehler zeigt das Blatt, oder er kommt gleich als Meldung.
                 await laden(still: true)
-                if MitgliederLogik.gleicheBuchung(b.akte, akte?.wert) { return false }
+                if MitgliederLogik.gleicheBuchung(b.akte, akte?.wert) { return .passt }
                 blatt = nil
                 meldung = nil
-                fehlerMeldung = fehler
-                return true
-            }
+                fehlerMeldung = MitgliederLogik.aufDerSeite(fehler)
+                return .geschlossen
+            }, fertig: { haken in
+                if haken.schliesst { blatt = nil }
+                meldung = haken.leiste(MitgliederLogik.zuruecknehmenErfolg(b.akte.zeile.stand))
+                if meldung != nil { fehlerMeldung = nil }
+            }))
         }
     }
 
@@ -178,23 +178,21 @@ private struct ZuruecknehmenBlatt: View {
     @Environment(Sitzung.self) private var sitzung
     let akte: ForderungAkte
     let knopf: String
-    /// Bekommt nil bei Erfolg, sonst die Meldung der Datenbank; sagt, ob das Blatt zugeht.
-    let fertig: (String?) async -> Bool
+    let weg: Blattweg
 
     @State private var grund = ""
-    @State private var laeuft = false
-    @State private var fehler: String?
+    @State private var vorgang = Vorgang()
 
     var body: some View {
         VerwaltungsBlatt(
             kicker: akte.zeile.bezeichnung, titel: knopf, knopf: knopf,
-            gesperrt: !MitgliederLogik.grundGueltig(grund), geaendert: !grund.isEmpty, laeuft: laeuft,
-            fehler: fehler, aktion: absenden
+            gesperrt: !MitgliederLogik.grundGueltig(grund), geaendert: !grund.isEmpty, vorgang: vorgang, aktion: absenden
         ) {
             RahmenFeld(label: "Grund", text: $grund, zeilen: 3...8)
                 .onChange(of: grund) { _, neu in
                     let g = MitgliederLogik.gekuerzt(neu, auf: MitgliederLogik.grundGrenze)
                     if g != neu { grund = g }
+                    vorgang.eingabeGeaendert()
                 }
             Text("\(MitgliederLogik.zeichen(grund)) / \(MitgliederLogik.grundGrenze)")
                 .font(.caption).foregroundStyle(Farbe.ink2).frame(maxWidth: .infinity, alignment: .trailing)
@@ -203,16 +201,11 @@ private struct ZuruecknehmenBlatt: View {
     }
 
     private func absenden() {
-        guard !laeuft, MitgliederLogik.grundGueltig(grund) else { return }
-        laeuft = true
-        fehler = nil
+        guard MitgliederLogik.grundGueltig(grund) else { return }
         let d = Mitgliederdaten(sitzung.rpc)
         let (id, zahlung, g) = (akte.zeile.id, akte.ruecknehmbareZahlungId, grund.trimmingCharacters(in: .whitespacesAndNewlines))
-        Task {
-            let f = await d.zahlungZuruecknehmen(forderung: id, zahlung: zahlung, grund: g)
-            let zu = await fertig(f)
-            laeuft = false
-            if !zu { fehler = f }
+        vorgang.sende(weg, ohneAntwort: MitgliederLogik.zuruecknehmenOhneAntwort(akte.zeile.stand)) {
+            await d.zahlungZuruecknehmen(forderung: id, zahlung: zahlung, grund: g)
         }
     }
 }

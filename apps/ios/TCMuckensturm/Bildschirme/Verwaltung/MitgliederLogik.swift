@@ -283,6 +283,30 @@ enum MitgliederLogik {
         stand == "erlassen" ? "Erlass zurückgenommen." : "Zahlung zurückgenommen."
     }
 
+    // MARK: Ohne Antwort
+
+    // Es kann trotzdem geklappt haben: was zuerst zu pruefen ist. Der Knopf behaelt seinen Namen.
+
+    private static func ohneAntwort(_ vielleicht: String) -> String {
+        "Keine Antwort erhalten. \(vielleicht) Schließe das Blatt, lade neu und sieh zuerst nach."
+    }
+
+    static let schluesselOhneAntwort = ohneAntwort("Der Schlüssel ist vielleicht schon ausgegeben.")
+    static let gemeinschaftOhneAntwort = ohneAntwort("Die Beitragsgemeinschaft besteht vielleicht schon.")
+    static let staffelOhneAntwort = ohneAntwort("Der Anteil ist vielleicht schon gespeichert.")
+    static func zuruecknehmenOhneAntwort(_ stand: String) -> String {
+        ohneAntwort(stand == "erlassen" ? "Der Erlass ist vielleicht schon zurückgenommen." : "Die Zahlung ist vielleicht schon zurückgenommen.")
+    }
+    // Hier hilft Schliessen nicht: Der Entwurf waere weg. Nachgesehen wird ohnehin (RechtstexteSeite).
+    static let neueFassungOhneAntwort =
+        "Keine Antwort erhalten. Die neue Fassung gilt vielleicht schon. Die App sieht nach, bevor sie noch einmal veröffentlicht."
+    static let textOhneAntwort =
+        "Keine Antwort erhalten. Der Text ist vielleicht schon gespeichert. Ein zweiter Versuch legt ihn nicht doppelt an."
+    /// Das Blatt ist zu, die Seite darunter frisch geladen.
+    static func aufDerSeite(_ fehler: Meldung) -> String {
+        fehler.ohneAntwort ? "Keine Antwort erhalten. Sieh hier nach, ob es trotzdem geklappt hat." : fehler.text
+    }
+
     static let grundGrenze = 500
 
     /// Der Grund ist Pflicht, hoechstens 500 Zeichen (zahlung_zuruecknehmen).
