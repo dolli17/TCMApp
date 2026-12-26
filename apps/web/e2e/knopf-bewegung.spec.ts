@@ -168,16 +168,16 @@ test.describe("Knöpfe: Drücken", () => {
     await page.mouse.up();
   });
 
-  test("entfernter Gast: der nächste behält seinen eigenen Knopf", async ({ page }) => {
+  test("entfernter Gast: der nächste behält seinen eigenen Knopf und bekommt den Fokus", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
     const fenster = await oeffneFreieStunde(page, tagIn(5), "Platz 7", "12:00");
     await fenster.getByRole("radio", { name: "Doppel" }).check();
     for (let i = 0; i < 2; i++) await fenster.getByRole("button", { name: /Gast mitbringen/ }).click();
     const zweiter = await fenster.getByRole("button", { name: "Gast 2 entfernen" }).elementHandle();
-    await fenster.getByRole("button", { name: "Gast 1 entfernen" }).click();
+    await fenster.getByRole("button", { name: "Gast 1 entfernen" }).press("Enter");
     await expect(fenster.getByRole("button", { name: /^Gast \d entfernen$/ })).toHaveCount(1);
     const uebrig = await fenster.getByRole("button", { name: "Gast 1 entfernen" }).elementHandle();
-    expect(await page.evaluate(([a, b]) => a === b, [zweiter, uebrig])).toBe(true);
+    expect(await page.evaluate(([a, b]) => a === b && a === document.activeElement, [zweiter, uebrig])).toBe(true);
   });
 });
 

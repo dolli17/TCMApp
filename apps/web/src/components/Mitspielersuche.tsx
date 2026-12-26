@@ -108,7 +108,9 @@ export function Mitspielersuche(props: Props) {
     props.onGaeste([...props.gaeste, GAST]);
   }
 
-  function gastWeg(i: number) {
+  function gastWeg(i: number, knopf: HTMLElement) {
+    // Der nachrückende Gast übernimmt den Fokus, sonst ginge er mit dem Knopf verloren.
+    if (document.activeElement === knopf) knopf.closest("li")?.nextElementSibling?.querySelector("button")?.focus();
     setGastSchluessel(gastSchluessel.filter((_, k) => k !== i));
     props.onGaeste(props.gaeste.filter((_, k) => k !== i));
   }
@@ -208,7 +210,7 @@ export function Mitspielersuche(props: Props) {
                 type="button"
                 className="entfernen"
                 aria-label={`Gast ${i + 1} entfernen`}
-                onClick={() => gastWeg(i)}
+                onClick={(e) => gastWeg(i, e.currentTarget)}
               >
                 <Minus />
               </button>
@@ -254,7 +256,7 @@ export function Mitspielersuche(props: Props) {
               className="avatar gast"
               aria-label={`Gast ${i + 1} entfernen`}
               title={`Gast ${i + 1} entfernen`}
-              onClick={() => gastWeg(i)}
+              onClick={(e) => gastWeg(i, e.currentTarget)}
             >
               G
             </button>

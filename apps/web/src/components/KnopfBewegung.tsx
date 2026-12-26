@@ -95,7 +95,7 @@ function leertaste(k: HTMLElement): () => void {
     delete k.dataset.druck;
     void ruhen(k);
   };
-  document.addEventListener("keyup", (e) => { if (e.key === " ") weg(); }, { capture: true, signal: hoerer.signal });
+  document.addEventListener("keyup", (e) => { if (e.key === " " || e.code === "Space") weg(); }, { capture: true, signal: hoerer.signal });
   k.addEventListener("blur", weg, { signal: hoerer.signal });
   k.dataset.abbild = "";
   k.dataset.druck = "tief";
@@ -149,7 +149,7 @@ function zuhoeren(): () => void {
     if (!e.isPrimary) return;
     beenden();
     darueber(e);
-    if (e.pointerType === "mouse") return;
+    if (e.pointerType === "mouse" || e.button !== 0) return;
     const k = knopfAn(e.target);
     if (!k || gesperrt(k)) return;
     breiteMerken(k);
