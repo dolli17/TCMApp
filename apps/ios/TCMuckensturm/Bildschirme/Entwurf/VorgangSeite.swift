@@ -109,7 +109,7 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
     @State private var hoehe: CGFloat = 0
     @State private var leiste: CGFloat = 0
     @State private var sicht = Sicht()
-    /// Am Ende gescrollt und der Grund aendert sich: Solange das gleitet, ist unten Luft. Sonst stiesse die Seite an und spraenge.
+    /// Vom roten Kreis an, bis `nachfuehren` fertig ist, ist unten Luft. Sonst stiesse die Seite an ihr Ende, bliebe stehen oder spraenge.
     @State private var luft = false
 
     /// Bei sehr grosser Schrift nimmt schon der Grund den ganzen Bildschirm ein. Dann steht der Knopf am Ende des Inhalts.
@@ -146,9 +146,14 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
             .onChange(of: vorgang.lauf) {
                 if vorgang.laeuft, !sicht.knopf { withAnimation(takt) { leser.scrollTo(VorgangOrt.knopf) } }
             }
-            // Am Ende des roten Kreises, auch wenn derselbe Grund schon dasteht.
+            // Am Ende des roten Kreises, auch wenn derselbe Grund schon dasteht. Die Luft muss dann schon da sein.
             .onChange(of: vorgang.phase) { alt, neu in
-                if alt == .gescheitert, neu == .ruhe, let fehler = vorgang.fehler { nachfuehren(leser, fehler) }
+                if neu == .gescheitert {
+                    sicht.gleiten?.cancel()
+                    luft = true
+                } else if alt == .gescheitert {
+                    nachfuehren(leser, neu == .ruhe ? vorgang.fehler : nil)
+                }
             }
             .onChange(of: vorgang.fehler) { _, neu in
                 if neu == nil { nachfuehren(leser, nil) }
@@ -170,8 +175,8 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
     private func nachfuehren(_ leser: ScrollViewProxy, _ fehler: Fehlschlag?) {
         // Was bis eben zu sehen war. Erst nach dem Layout ist bekannt, wie hoch der Grund ist.
         let (amEnde, knopf) = (sicht.amEnde, sicht.knopf)
-        guard amEnde || fehler != nil else { return }
-        luft = amEnde
+        luft = amEnde || fehler != nil
+        guard luft else { return }
         sicht.gleiten?.cancel()
         sicht.gleiten = Task {
             withAnimation(takt) {

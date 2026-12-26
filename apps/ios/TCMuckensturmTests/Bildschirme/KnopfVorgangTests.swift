@@ -319,13 +319,14 @@ final class KnopfVorgangTests: BildschirmTestfall {
         for gerollt in [false, true] {
             vorgang = Vorgang(uhr: uhr.uhr)
             let rollen = try await zeigeLangeSeite()
+            let ende = rollen.contentSize.height
             vorgang.gescheitert(try starte(), nein)
             await buehne.atme()
             if gerollt {
                 rollen.contentOffset.y -= 300
                 await buehne.atme()
             }
-            let vorher = rollen.contentOffset.y, ende = rollen.contentSize.height
+            let vorher = rollen.contentOffset.y
             await uhr.vor(220)
             await buehne.atme(0.6)
             let mehr = rollen.contentSize.height - ende
@@ -339,6 +340,27 @@ final class KnopfVorgangTests: BildschirmTestfall {
             XCTAssertEqual(rollen.contentOffset.y, vorher, accuracy: 1)
             XCTAssertEqual(rollen.contentSize.height, ende, accuracy: 1, "Die Luft unten ist wieder weg.")
         }
+    }
+
+    /// Die Seite passt ganz auf den Bildschirm. Zum Nachfuehren braucht sie schon beim roten Kreis Platz, sonst bleibt
+    /// der Grund verdeckt (so gesehen auf iOS 26 mit offener Tastatur).
+    func testGrundKommtGanzInsBild() async throws {
+        let kurz = try await zeigeLangeSeite(dazwischen: 100)
+        let unten = kurz.bounds.height - kurz.adjustedContentInset.bottom
+        let rollen = try await zeigeLangeSeite(dazwischen: 100 + unten - 10 - (try lage("Speichern").maxY))
+        let vorher = rollen.contentSize.height
+        vorgang.gescheitert(try starte(), nein)
+        await buehne.atme()
+        XCTAssertGreaterThan(rollen.contentSize.height, vorher + 300)
+        // Wer noch im roten Kreis tippt, faengt von vorn an.
+        let lauf = try starte()
+        await buehne.atme()
+        XCTAssertEqual(rollen.contentSize.height, vorher, accuracy: 1)
+        vorgang.gescheitert(lauf, nein)
+        await uhr.vor(220)
+        await buehne.atme(0.8)
+        XCTAssertLessThanOrEqual(try lage(nein.text).maxY, unten)
+        XCTAssertLessThan(rollen.contentSize.height, vorher + 60)
     }
 
     /// Auch derselbe Feldfehler kommt nach jedem Versuch wieder ins Bild.
@@ -446,15 +468,15 @@ final class KnopfVorgangTests: BildschirmTestfall {
         await buehne.atme(0.2)
     }
 
-    /// Feld ganz oben, Knopf ganz unten, dazwischen mehr als ein Bildschirm. Steht am Ende.
-    private func zeigeLangeSeite() async throws -> UIScrollView {
+    /// Feld ganz oben, Knopf ganz unten, dazwischen sonst mehr als ein Bildschirm. Steht dann am Ende.
+    private func zeigeLangeSeite(dazwischen: CGFloat = 1200) async throws -> UIScrollView {
         buehne.zeige(VorgangSeite(vorgang: vorgang, fuss: EmptyView?.none) {
             Text("Feld").id("feld")
-            Color.clear.frame(height: 1200)
+            Color.clear.frame(height: dazwischen)
             MitGrund(vorgang: vorgang) { GrossKnopf(titel: "Speichern", vorgang: vorgang) {} }
         })
         await buehne.atme(0.3)
-        await buehne.rolle()
+        if dazwischen > 1000 { await buehne.rolle() }
         func suche(_ v: UIView) -> UIScrollView? { v as? UIScrollView ?? v.subviews.lazy.compactMap(suche).first }
         return try XCTUnwrap(suche(buehne.fenster))
     }
