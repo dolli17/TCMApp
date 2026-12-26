@@ -1,6 +1,7 @@
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
 import de.tcmuckensturm.app.daten.Meldung
+import de.tcmuckensturm.app.bildschirme.Knopfstand
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -87,10 +88,7 @@ class VerwaltungModellTest {
     @Test
     fun segmentWechselNimmtDieMeldungMit() = runTest {
         val m = geladen()
-        m.blatt = VerwaltungBlatt.Sperren
-        m.erledigt(PlatzErgebnis(true, "1 Platz gesperrt."))
-        runCurrent()
-        assertNull(m.blatt)
+        m.melden("1 Platz gesperrt.")
         assertEquals("1 Platz gesperrt.", m.meldung?.meldung)
         // Gleiches Segment: Meldung bleibt.
         m.waehle(VerwaltungAnsicht.PLAETZE)
@@ -100,12 +98,34 @@ class VerwaltungModellTest {
         assertNull(m.meldung)
     }
 
+    /** Auch ohne Antwort: Dahinter zeigt sich, ob es doch geklappt hat. */
     @Test
-    fun erledigtLaedtNeu() = runTest {
+    fun erfolgUndFehlendeAntwortLadenNeu() = runTest {
         val q = VerwaltungAttrappe()
         val m = geladen(q)
-        m.erledigt(PlatzErgebnis(true, "Serie beendet. Es standen keine Termine mehr aus."))
+        val gut = m.ausgang(PlatzErgebnis(true, "Serie beendet. Es standen keine Termine mehr aus."), "Die Serie ist vielleicht schon beendet.")
         runCurrent()
+        assertEquals("Serie beendet. Es standen keine Termine mehr aus.", (gut as Knopfstand.Geschafft).text)
         assertEquals(2, q.ladeZaehler)
+        assertNull("gemeldet wird erst nach dem Haken", m.meldung)
+
+        val offen = m.ausgang(PlatzErgebnis(false, "Keine Verbindung.", ohneAntwort = true), "Die Serie ist vielleicht schon beendet.")
+        runCurrent()
+        assertEquals(
+            "Keine Antwort erhalten. Die Serie ist vielleicht schon beendet. Schließe das Blatt, lade neu und sieh zuerst nach.",
+            (offen as Knopfstand.Gescheitert).fehler.text,
+        )
+        assertFalse(offen.fehler.erneut)
+        assertEquals(3, q.ladeZaehler)
+    }
+
+    @Test
+    fun kollisionenFragenUndAblehnungenStehenAmKnopf() = runTest {
+        val m = geladen()
+        var kollisionen = 0
+        assertEquals(Knopfstand.Ruhe, m.ausgang(PlatzErgebnis(false, "3 Buchungen im Weg", kollisionen = 3), "") { kollisionen = it })
+        assertEquals(3, kollisionen)
+        val nein = m.ausgang(PlatzErgebnis(false, "Bitte wähle einen Platz."), "")
+        assertEquals("Bitte wähle einen Platz.", (nein as Knopfstand.Gescheitert).fehler.text)
     }
 }

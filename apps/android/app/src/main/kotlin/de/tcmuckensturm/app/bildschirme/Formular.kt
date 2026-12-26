@@ -214,9 +214,10 @@ private fun Eingabefeld(
     val f = TcmTheme.farben
     val stil = TcmSchrift.rolle(Schrift.Rolle.zeile)
     var fokus by remember { mutableStateOf(false) }
+    val (stand, tippen) = rememberFeldstand(wert, aendern)
     BasicTextField(
-        value = wert,
-        onValueChange = aendern,
+        value = stand,
+        onValueChange = tippen,
         enabled = !gesperrt,
         singleLine = !mehrzeilig,
         minLines = 1,

@@ -91,10 +91,13 @@ class Blatt internal constructor(val vorgang: Knopfvorgang = Knopfvorgang()) {
     fun schliessen() {
         when {
             laeuft -> Unit
-            vorgang.bestaetigt && vorgang.abschluss == null -> vorgang.abschliessen(Abschluss.VERLASSEN)
+            vorgang.bestaetigt && vorgang.abschluss == null -> verlassen()
             else -> weg()
         }
     }
+
+    /** Jemand geht, bevor der Haken fertig ist. */
+    internal fun verlassen() = vorgang.abschliessen(Abschluss.VERLASSEN)
 
     /**
      * Ein Wert, der so lange lebt wie das Blatt, auch wenn die Antwort erst nach dem Drehen kommt. Anders als mit
@@ -202,7 +205,10 @@ fun BlattFenster(
         skipPartiallyExpanded = true,
         confirmValueChange = {
             val gehalten = blatt.laeuft || (schuetzt && blatt.ungesichert && !blatt.vorgang.bestaetigt)
-            it != SheetValue.Hidden || schliesst || !gehalten
+            val darf = it != SheetValue.Hidden || schliesst || !gehalten
+            // Weggewischt zaehlt mit dem Loslassen: Bis das Blatt unten ist, waere der Haken schon fertig.
+            if (darf && it == SheetValue.Hidden && !schliesst) blatt.verlassen()
+            darf
         },
     )
     // Gedreht, als der Wechsel schon dran war: Das Blatt geht nicht noch einmal auf, nur um wieder zuzugehen.
@@ -231,6 +237,7 @@ fun BlattFenster(
         shape = RoundedCornerShape(topStart = Radius.blatt, topEnd = Radius.blatt),
         dragHandle = { BottomSheetDefaults.DragHandle(color = griff) },
     ) {
+        BackHandler(enabled = blatt.vorgang.bestaetigt, onBack = blatt::schliessen)
         inhalt(blatt)
     }
 }

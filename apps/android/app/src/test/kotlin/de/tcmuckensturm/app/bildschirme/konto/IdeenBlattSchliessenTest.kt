@@ -27,6 +27,7 @@ import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
 import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.daten.RueckmeldungsArt
 import de.tcmuckensturm.app.daten.Schreibergebnis
+import de.tcmuckensturm.app.bildschirme.rememberBlatt
 import de.tcmuckensturm.app.theme.TcmTheme
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
@@ -55,7 +56,7 @@ class IdeenBlattSchliessenTest {
         compose.setContent {
             TcmTheme(dunkel = false) {
                 if (offen) {
-                    EinreichenBlatt(RueckmeldungsArt.IDEE, senden, {}) {
+                    EinreichenBlatt(RueckmeldungsArt.IDEE, senden, { _, _ -> }) {
                         zu()
                         offen = false
                     }
@@ -111,6 +112,7 @@ class IdeenBlattSchliessenTest {
         // Die Antwort kommt an und schliesst das Blatt wie gewohnt.
         antwort.complete(Schreibergebnis.Ok("neu"))
         compose.waitForIdle()
+        compose.waitUntil(5_000) { zu > 0 }
         assertEquals(1, zu)
     }
 
@@ -120,7 +122,7 @@ class IdeenBlattSchliessenTest {
         val antwort = CompletableDeferred<Schreibergebnis<String>>()
         compose.setContent {
             TcmTheme(dunkel = false) {
-                EinreichenBlattInhalt(RueckmeldungsArt.IDEE, { _, _, _ -> antwort.await() }, {}, { zu++ })
+                EinreichenBlattInhalt(RueckmeldungsArt.IDEE, { _, _, _ -> antwort.await() }, rememberBlatt({ _, _ -> }) { zu++ })
             }
         }
         compose.onNodeWithContentDescription("Titel").performTextInput("Flutlicht")
@@ -132,6 +134,7 @@ class IdeenBlattSchliessenTest {
         compose.onNodeWithText(rueckfrage).assertDoesNotExist()
         antwort.complete(Schreibergebnis.Ok("neu"))
         compose.waitForIdle()
+        compose.waitUntil(5_000) { zu > 0 }
         assertEquals(1, zu)
     }
 
@@ -159,6 +162,7 @@ class IdeenBlattSchliessenTest {
         assertEquals(0, zu)
         antwort.complete(Schreibergebnis.Ok("neu"))
         compose.waitForIdle()
+        compose.waitUntil(5_000) { zu > 0 }
         assertEquals(1, zu)
     }
 

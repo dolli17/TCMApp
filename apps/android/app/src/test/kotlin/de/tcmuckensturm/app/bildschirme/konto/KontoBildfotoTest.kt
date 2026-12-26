@@ -31,6 +31,7 @@ import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.MerkmalZeile
 import de.tcmuckensturm.app.push.PushSchalterAnsicht
 import de.tcmuckensturm.app.theme.Erscheinungsbild
+import de.tcmuckensturm.app.bildschirme.rememberBlatt
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.ForderungZeile
 import de.tcmuckensturm.kern.KontoLoeschen
@@ -125,7 +126,7 @@ object KontoBeispiel {
         override suspend fun setzeMerkmal(code: String, option: String?, text: String?) = Ergebnis.erfolg("Gespeichert.")
         override suspend fun entferneMerkmal(code: String, option: String?) = Ergebnis.erfolg("Entfernt.")
         override suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean) = Ergebnis.erfolg("Das Mandat ist erteilt.")
-        override suspend fun passwortSpeichern(neu: String): String? = null
+        override suspend fun passwortSpeichern(neu: String) = Ergebnis.erfolg("Passwort gespeichert.")
         override suspend fun kuendigen(grund: String?) = Ergebnis.erfolg(Kuendigung.EINGEREICHT)
         override suspend fun kuendigungZuruecknehmen() = Ergebnis.erfolg(Kuendigung.ZURUECKGENOMMEN)
         override suspend fun loeschHindernisse(): List<String> = emptyList()
@@ -213,7 +214,7 @@ class KontoBildfotoTest {
         zu: () -> Unit = {},
         aktionen: KontoAktionen = KontoBeispiel.aktionen,
         zuMandat: () -> Unit = {},
-    ) = KontoBlattInhalt(art, inhalt, "anna.meier@example.com", aktionen, zu, {}, {}, {}, zuMandat)
+    ) = KontoBlattInhalt(art, inhalt, "anna.meier@example.com", aktionen, rememberBlatt({ _, _ -> }, zu), { null }, {}, zuMandat)
 
     @Test
     fun kontoHell() = foto("konto-hell", dunkel = false) { Seite() }
@@ -464,9 +465,9 @@ class KontoBildfotoTest {
         assertEquals(telefon.width, mobil.width, 1f)
     }
 
-    /** Beim Senden steht der Grund fest: nicht bedienbar statt still verworfen. */
+    /** Beim Senden steht der Grund fest; das Feld sieht aus wie vorher und behaelt den Fokus. */
     @Test
-    fun beimSendenIstDerGrundNichtBedienbar() {
+    fun beimSendenStehtDerGrundFest() {
         val antwort = CompletableDeferred<Ergebnis>()
         val aktionen = object : KontoAktionen by KontoBeispiel.aktionen {
             override suspend fun kuendigen(grund: String?) = antwort.await()
@@ -475,9 +476,12 @@ class KontoBildfotoTest {
         compose.onNode(hasContentDescription(Kuendigung.GRUND_LABEL)).performTextReplacement("Umzug")
         compose.onNode(hasText(Kuendigung.ABSENDEN) and hasClickAction()).performClick()
         compose.onNode(hasText(Kuendigung.BESTAETIGEN) and hasClickAction()).performClick()
-        compose.onNode(hasContentDescription(Kuendigung.GRUND_LABEL)).assertIsNotEnabled()
+        compose.onNode(hasContentDescription(Kuendigung.GRUND_LABEL)).performTextReplacement("Zu spät")
+        compose.onNodeWithText("Umzug").assertExists()
         antwort.complete(Ergebnis.fehler("Keine Verbindung zum Server."))
-        compose.onNode(hasContentDescription(Kuendigung.GRUND_LABEL)).assertIsEnabled()
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription(Kuendigung.GRUND_LABEL)).performTextReplacement("Umzug nach Köln")
+        compose.onNodeWithText("Umzug nach Köln").assertExists()
     }
 
     private fun oben(text: String) = compose.onNode(hasText(text, substring = true)).fetchSemanticsNode().boundsInRoot.top
