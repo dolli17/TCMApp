@@ -373,6 +373,27 @@ class BlattTest {
         assertEquals(2, antworten.size)
     }
 
+    /** Die Geste geht denselben Weg wie der Pfeil: Liefe sie an ihm vorbei, fehlte der Impuls. */
+    @Test
+    fun aufDerSeiteGehtDieGesteErstMitDemHaken() {
+        zeige { Seite() }
+        ausloesen()
+        geste()
+        assertEquals("beim Laden tut sie nichts", 0, zu)
+        antworte()
+        warte(100)
+        geste()
+        assertEquals(1, zu)
+        assertEquals(listOf("Gespeichert." to false), gemeldet)
+        assertEquals(1, haken())
+    }
+
+    private fun geste() {
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitForIdle()
+        warte(32)
+    }
+
     @Test
     fun imFensterGehtZurueckErstMitDemHaken() {
         zeige { Fenster() }
@@ -545,6 +566,16 @@ class BlattTest {
         warte(200)
         assertEquals(1, zu)
         assertEquals(listOf(HapticFeedbackType.Reject, HapticFeedbackType.Confirm), impulse)
+    }
+
+    /** Sonst faende TalkBack den Grund beim Wischen ein zweites Mal, neben dem am Feld. */
+    @Test
+    fun eineAnsageRaeumtSichAb() {
+        zeige { Ansage("Das ist zu lang.") {} }
+        warte(100)
+        compose.onNodeWithContentDescription("Das ist zu lang.").assertExists()
+        warte(3_100)
+        compose.onNodeWithContentDescription("Das ist zu lang.").assertDoesNotExist()
     }
 
     private fun geschafft() = Knopfstand.Geschafft("Gespeichert.") { danach++ }

@@ -29,6 +29,7 @@ import de.tcmuckensturm.app.start.PasswortTexte
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
+import de.tcmuckensturm.kern.Lk
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -170,6 +171,21 @@ class KontoAblaufTest {
         assertEquals(0, nachgeladen)
         compose.onNodeWithText("Dazu fehlt dir die Berechtigung.").assertExists()
         knopf("Speichern").assertIsEnabled()
+    }
+
+    /** Ohne Netz scheitert auch das Nachladen. Das Formular bleibt trotzdem stehen, sonst waeren Grund und Eingaben weg. */
+    @Test
+    fun gescheitertesNachladenNimmtDasFormularNicht() {
+        zeige(KontoBlatt.TENNIS)
+        schreibe(Lk.FELD_LABEL, "11,5")
+        tippe("Speichern")
+        ohneAntwort()
+        inhalt = KontoBeispiel.inhalt.copy(profil = Abschnitt.Fehler(KEIN_NETZ))
+        tippe(ERNEUT_VERSUCHEN)
+        antworte(Ergebnis.fehler("Dazu fehlt dir die Berechtigung."))
+        warte(1_500)
+        compose.onNodeWithText("Dazu fehlt dir die Berechtigung.").assertExists()
+        feld(Lk.FELD_LABEL).assertTextContains("11,5")
     }
 
     // ---- Wo Wiederholen etwas doppelt taete ------------------------------------------------
@@ -345,6 +361,22 @@ class KontoAblaufTest {
         schreibe("Trikotname", "MEI")
         warte(200)
         compose.onNodeWithText("Das ist zu lang.").assertDoesNotExist()
+    }
+
+    /** Umschalten darf man noch einmal. Neu geladen wird nicht: Ohne Netz stuende sonst nur noch der Ladefehler da. */
+    @Test
+    fun sichernOhneAntwortBehaeltAlles() {
+        zeige(KontoBlatt.EINWILLIGUNGEN, mitTexten("alt", "alt"))
+        schreibe("Trikotname", "MEIER")
+        compose.onAllNodesWithText("Sichern")[0].performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+        antworte(Ergebnis.fehler(KEIN_NETZ, ohneAntwort = true))
+        warte(200)
+        compose.onNodeWithText(KEIN_NETZ).assertExists()
+        feld("Trikotname").assertTextContains("MEIER")
+        assertEquals(0, nachgeladen)
+        compose.onAllNodesWithText("Sichern")[0].assertIsEnabled()
     }
 
     private fun mitTexten(trikot: String, allergien: String) = KontoBeispiel.inhalt.copy(

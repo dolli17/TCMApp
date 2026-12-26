@@ -14,6 +14,7 @@
 
 package de.tcmuckensturm.app.start
 
+import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Pushdaten
 import de.tcmuckensturm.app.daten.Zugangsdaten
@@ -84,16 +85,16 @@ class Sitzung(
     private val _passwort = MutableStateFlow<PasswortZustand?>(null)
     val passwort: StateFlow<PasswortZustand?> = _passwort.asStateFlow()
 
-    /** Ein Ergebnis, dessen Seite schon weg ist. Gesehen hat man den Haken; TalkBack liest es danach noch vor. */
-    private val _ansage = MutableStateFlow<String?>(null)
-    val ansage: StateFlow<String?> = _ansage.asStateFlow()
+    /** Ein Ergebnis, dessen Seite schon weg ist. Mit gesehenem Haken liest es TalkBack nur noch vor. */
+    private val _meldung = MutableStateFlow<Hinweis?>(null)
+    val meldung: StateFlow<Hinweis?> = _meldung.asStateFlow()
 
-    fun ansagen(text: String) {
-        _ansage.value = text
+    fun melden(hinweis: Hinweis) {
+        _meldung.value = hinweis
     }
 
-    fun angesagt() {
-        _ansage.value = null
+    fun gemeldet() {
+        _meldung.value = null
     }
 
     private var beobachter: Job? = null

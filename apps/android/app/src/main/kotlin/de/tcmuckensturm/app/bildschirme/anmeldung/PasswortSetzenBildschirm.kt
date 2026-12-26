@@ -45,6 +45,7 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
+import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.start.PasswortRegeln
 import de.tcmuckensturm.app.start.PasswortTexte
@@ -63,7 +64,9 @@ fun PasswortSetzenBildschirm(zustand: PasswortZustand) {
     val runde = remember { sitzung.linkRunde.value }
     // Nach dem Haken in die Weiche: sie kennt das offene Onboarding und "Kein Zugang". Ein inzwischen geoeffneter
     // neuer Link bleibt offen.
-    BlattAblauf(blatt, melden = { text, _ -> sitzung.ansagen(text) }) { if (sitzung.linkRunde.value == runde) sitzung.passwortSchliessen() }
+    BlattAblauf(blatt, melden = { text, gesehen -> sitzung.melden(Hinweis(ok = true, text, still = gesehen)) }) {
+        if (sitzung.linkRunde.value == runde) sitzung.passwortSchliessen()
+    }
     var vergessenOffen by rememberSaveable { mutableStateOf(false) }
 
     // Wer weitertippt, korrigiert gerade. drop(1): nach dem Drehen bleibt der Fehler stehen.
@@ -79,7 +82,8 @@ fun PasswortSetzenBildschirm(zustand: PasswortZustand) {
         PasswortVergessenBildschirm(zurueck = sitzung::passwortSchliessen)
         return
     }
-    BackHandler { if (vorgang.bestaetigt) blatt.schliessen() else sitzung.passwortSchliessen() }
+    // Solange gespeichert wird, bleibt die Seite: Sonst waere offen, welches Passwort gilt.
+    BackHandler { if (vorgang.gesperrt) blatt.schliessen() else sitzung.passwortSchliessen() }
 
     PasswortSetzenInhalt(
         zustand = zustand,
