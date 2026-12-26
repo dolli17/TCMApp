@@ -66,6 +66,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -79,6 +80,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -215,6 +217,12 @@ fun rememberKnopfvorgang(gegenstand: Any? = null, beiErfolg: () -> Unit = {}): K
 /** Was vom Vorgang gerade zu sehen ist. Neu mit jedem Aufbau der Seite und dann sofort am Ziel. */
 @Stable
 class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
+    init {
+        // Mitten in der Fehlerbewegung gedreht: Der Grund steht gleich da.
+        val stand = vorgang.stand
+        if (stand is Knopfstand.Gescheitert && vorgang.gemeldet == vorgang.nummer) vorgang.amKnopf = stand.fehler
+    }
+
     /** Dunkler Grund mit Balken. */
     internal val balken = Animatable(if (vorgang.gesperrt && vorgang.anteil > 0f) 1f else 0f)
 
@@ -226,13 +234,13 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
     internal var ohneBewegung = false
 
     // Aus der Anordnung
-    internal var groesse by mutableStateOf(Size.Zero)
+    internal var groesse by mutableStateOf(IntSize.Zero)
     internal var schriftBreite by mutableIntStateOf(0)
 
     /** Was auf dem Knopf steht. Gilt auch, solange der Kreis die Schrift verdeckt. */
     internal var name by mutableStateOf("")
 
-    internal val sichtbareBreite: Float get() = lerp(groesse.width, groesse.height, kreis.value)
+    internal val sichtbareBreite: Float get() = lerp(groesse.width.toFloat(), groesse.height.toFloat(), kreis.value)
     internal val schriftPasst: Boolean get() = schriftBreite <= sichtbareBreite
 
     /** Spielt, was seit dem letzten Mal geschehen ist. Ein neuer Stand loest den alten ab, wo er gerade ist. */
@@ -241,14 +249,10 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
             Knopfstand.Ruhe -> ruhen()
             Knopfstand.Laedt -> laden()
             Knopfstand.Erfolg -> gelingen()
-            is Knopfstand.Gescheitert -> when {
-                vorgang.gemeldet != vorgang.nummer -> {
-                    vorgang.gemeldet = vorgang.nummer
-                    beiFehler(stand.fehler)
-                    scheitern(stand.fehler)
-                }
-                // Mitten in der Bewegung gedreht: Der Fehler steht gleich da.
-                else -> vorgang.amKnopf = stand.fehler
+            is Knopfstand.Gescheitert -> if (vorgang.gemeldet != vorgang.nummer) {
+                vorgang.gemeldet = vorgang.nummer
+                beiFehler(stand.fehler)
+                scheitern(stand.fehler)
             }
         }
     }
@@ -350,8 +354,7 @@ private data class Zusammengezogen(val kreis: Float) : Shape {
 internal fun Knopfbild.umriss(form: Shape): Shape = if (kreis.value == 0f) form else Zusammengezogen(kreis.value)
 
 /** Ueber dem Grund des Knopfs: der Balken in seiner Farbe auf dunklerem Grund, beim Fehler Rot mit Ausrufezeichen. */
-internal fun Modifier.ladebild(bild: Knopfbild, farbe: Color, rot: Color, zeichen: Color): Modifier = drawBehind {
-    bild.groesse = size
+internal fun Modifier.ladebild(bild: Knopfbild, farbe: Color, rot: Color, zeichen: Color): Modifier = onSizeChanged { bild.groesse = it }.drawBehind {
     val balken = bild.balken.value
     if (balken > 0f) {
         drawRect(Color.Black, alpha = 0.3f * balken)

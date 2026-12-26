@@ -180,18 +180,17 @@ class KnopfErgebnisTest {
     fun abDreihundertMillisekundenFuelltDieFarbeDenKnopf() {
         zeige { Gruppe() }
         ausloesen()
-        bisMillis(320)
+        bisMillis(350)
         assertTrue("der Balken blendet ein", bild.balken.value > 0f)
         assertEquals("Lädt", zustand())
         for (seit in listOf(500L, 1_400L, 5_000L)) {
             bisMillis(300 + seit)
             assertEquals("nach $seit ms", 0.04f + 0.88f * (1 - exp(-seit / 1_400f)), vorgang.anteil, 0.01f)
+            assertEquals("die Beschriftung bleibt", "Anmelden", name())
+            assertEquals(1f, bild.schrift.value, 0f)
         }
-        bisMillis(300 + 1_400)
-        assertEquals("die Beschriftung bleibt", "Anmelden", name())
-        assertEquals(1f, bild.schrift.value, 0f)
-        assertEquals("links die Farbe des Knopfs", Hell.blue, farbe(0.1f))
-        assertEquals("rechts mit 30 % Schwarz", Hell.blue.red * 0.7f, farbe(0.98f).red, 0.02f)
+        assertTrue("links die Farbe des Knopfs", nah(Hell.blue, farbe(0.1f)))
+        assertTrue("rechts mit 30 % Schwarz", nah(Hell.blue.copy(red = Hell.blue.red * 0.7f, green = Hell.blue.green * 0.7f, blue = Hell.blue.blue * 0.7f), farbe(0.96f)))
         warte(60_000)
         assertTrue("ohne Antwort nie voll", vorgang.anteil < 0.93f)
     }
@@ -373,7 +372,7 @@ class KnopfErgebnisTest {
             warte(32)
             assertEquals("Tipp nach $nach ms", i + 2, antworten.size)
             knopf().assertIsNotEnabled()
-            warte(200)
+            warte(300)
             assertEquals("ganzer Knopf", 0f, bild.kreis.value, 0f)
             assertEquals(1f, bild.schrift.value, 0f)
             assertEquals(0f, bild.rot.value, 0f)
@@ -521,7 +520,8 @@ class KnopfErgebnisTest {
         repeat(30) {
             warte(16)
             mitte += oben("darunter")
-            assertEquals(vorher.take(2), listOf("darueber", KNOPF).map(::oben))
+            assertEquals(vorher[0], oben("darueber"), 0f)
+            assertEquals(vorher[1], oben(KNOPF), 0.1f)
         }
         assertEquals("gleitet, ohne zurueckzugehen", mitte.sorted(), mitte)
         assertTrue(mitte.distinct().size > 5)

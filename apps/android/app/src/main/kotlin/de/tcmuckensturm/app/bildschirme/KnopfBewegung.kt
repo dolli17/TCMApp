@@ -96,6 +96,9 @@ class Knopfdruck internal constructor(haelt: Boolean) {
     /** Der Finger hat sich seit dem Aufsetzen bewegt, oder ein zweiter liegt daneben: Es kann noch ein Wischen werden. */
     internal var wandert = false
 
+    /** Der Finger lag schon da, als der Knopf noch gesperrt war. Compose zaehlte sein Loslassen sonst als Tipp. */
+    internal var zuFrueh = false
+
     /** So tief steht der Knopf, wenn ihn niemand drueckt. */
     internal var ruhe = if (haelt) TIEFE_LADEN else 0f
 
@@ -185,18 +188,23 @@ internal fun animationenAus(context: Context): Boolean =
 /** Nimmt die Tipps an. Steht vor [eintauchen] und bewegt sich nie mit. */
 fun Modifier.druckbar(druck: Knopfdruck, aktion: () -> Unit): Modifier =
     pointerInput(druck) { wandernMerken(druck) }
-        .clickable(druck.quelle, indication = null, enabled = !druck.gesperrt, role = Role.Button, onClick = aktion)
+        .clickable(druck.quelle, indication = null, enabled = !druck.gesperrt, role = Role.Button) { if (!druck.zuFrueh) aktion() }
 
 /** Liest nur mit und verbraucht nichts. */
 private suspend fun PointerInputScope.wandernMerken(druck: Knopfdruck) = awaitEachGesture {
     val start = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+    druck.zuFrueh = druck.gesperrt
     try {
         do {
             val alle = awaitPointerEvent(PointerEventPass.Initial).changes
             if (alle.any { it.id != start.id || (it.position - start.position).getDistance() > WANDERT.toPx() }) druck.wandert = true
         } while (alle.any { it.pressed })
+        druck.wandert = false
+        // Erst nach dem Tipp, den dieses Loslassen ausloest.
+        awaitPointerEvent(PointerEventPass.Final)
     } finally {
         druck.wandert = false
+        druck.zuFrueh = false
     }
 }
 
