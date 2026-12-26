@@ -40,26 +40,37 @@ struct KontoBlattInhalt: View {
     @State private var vorgang = Vorgang()
     /// Was beim Absenden dastand. Das Nachladen soll unter dem Haken weder Inhalt noch Knopf austauschen.
     @State private var fest: KontoInhalt?
-    /// Der letzte Stand ohne Ladefehler; nil, solange noch gewartet wird. Scheitert das Nachladen, bleibt ein offenes
-    /// Formular damit stehen, sonst waere die Eingabe weg.
+    /// Der letzte Stand ohne Ladefehler; nil, solange noch keiner zu sehen war. Scheitert das Nachladen, bleibt ein
+    /// offenes Formular damit stehen, sonst waere die Eingabe weg.
     @State private var letzter: KontoInhalt?
     @State private var merkmale = OffeneMerkmale()
 
-    private var stand: KontoInhalt? { fest ?? (ladefehler == nil ? inhalt : letzter ?? inhalt) }
+    private var stand: KontoInhalt? { fest ?? (ladefehler == nil ? inhalt : letzter) }
     /// Dieses Formular aendert, was geladen ist.
-    private var brauchtStand: Bool { [.daten, .notfall, .tennis, .mandat, .loeschen].contains(art) }
-    private var wartet: Bool { brauchtStand && letzter == nil && ausstehend > 0 }
+    private var brauchtStand: Bool { art != .bank && art != .passwort }
     private var ladefehler: String? {
-        guard brauchtStand else { return nil }
-        return art == .mandat ? inhalt?.mandat.fehler ?? inhalt?.vorschau.fehler : inhalt?.profil.fehler
+        switch art {
+        case .bank, .passwort: nil
+        case .mandat: inhalt?.mandat.fehler ?? inhalt?.vorschau.fehler
+        case .einwilligungen: inhalt?.merkmale.fehler
+        case .daten, .notfall, .tennis, .loeschen: inhalt?.profil.fehler
+        }
     }
+    /// Noch nichts da, was sich aendern liesse.
+    private var ohneStand: Bool { brauchtStand && letzter == nil && (inhalt == nil || ausstehend > 0 || ladefehler != nil) }
     private var daten: Kontodaten { Kontodaten(sitzung.rpc) }
 
     var body: some View {
         Group {
             switch art {
-            case _ where wartet:
-                FormBlatt(titel: titel, art: art == .loeschen ? .blatt : .seite, zu: zu) { ladekreis }
+            case _ where ohneStand:
+                FormBlatt(titel: titel, art: art == .loeschen ? .blatt : .seite, zu: zu) {
+                    if ausstehend == 0, let ladefehler {
+                        FehlerZeile(text: ladefehler, erneut: Erneut(laeuft: false, aktion: erneut))
+                    } else {
+                        ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
+                    }
+                }
             case .daten, .notfall: formular
             case .tennis: tennis
             case .einwilligungen:
@@ -80,10 +91,6 @@ struct KontoBlattInhalt: View {
         }
     }
 
-    private var ladekreis: some View {
-        ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
-    }
-
     private var titel: String {
         switch art {
         case .daten: "Meine Daten"
@@ -93,7 +100,8 @@ struct KontoBlattInhalt: View {
         case .bank: "Bankverbindung & Mandat"
         case .mandat: "Mandat"
         case .passwort: "Passwort ändern"
-        case .loeschen: KontoLogik.endeTitel(stand?.profil.wert ?? nil)
+        // Ohne Profil ist offen, was hier zu beenden oder zurueckzunehmen waere.
+        case .loeschen: ladefehler == nil ? KontoLogik.endeTitel(stand?.profil.wert ?? nil) : "Konto"
         }
     }
 
@@ -184,32 +192,18 @@ struct KontoBlattInhalt: View {
                     speichern: { neu in sende { await daten.speichereProfil(neu: neu.mapValues { Optional($0) }, alt: p.felder) } }
                 )
             }
-        } else {
-            FormBlatt(titel: titel, zu: zu) {
-                FehlerZeile(
-                    text: inhalt?.profil.fehler ?? "Deine Daten konnten nicht geladen werden.",
-                    erneut: Erneut(laeuft: false, aktion: erneut)
-                )
-            }
         }
     }
 
     // MARK: - Tennis
 
-    /// Erst wenn mein_profil() geladen ist; sonst wuerde Speichern Leeres schicken.
-    @ViewBuilder private var tennis: some View {
-        if let f = stand?.profil.fehler {
-            FormBlatt(titel: TennisLogik.titel, zu: zu) {
-                FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
-            }
-        } else {
-            TennisFormular(
-                profil: stand?.profil.wert ?? nil,
-                vorgang: vorgang,
-                zu: zu,
-                speichern: { lk, nuliga in sende { await daten.speichereTennis(lk: lk, nuligaId: nuliga) } }
-            )
-        }
+    private var tennis: some View {
+        TennisFormular(
+            profil: stand?.profil.wert ?? nil,
+            vorgang: vorgang,
+            zu: zu,
+            speichern: { lk, nuliga in sende { await daten.speichereTennis(lk: lk, nuligaId: nuliga) } }
+        )
     }
 
     // MARK: - Einwilligungen
@@ -219,7 +213,7 @@ struct KontoBlattInhalt: View {
             FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
         } else {
             Einwilligungen(
-                merkmale: KontoLogik.merkmale(inhalt?.merkmale.wert ?? []), daten: daten, offen: merkmale,
+                merkmale: KontoLogik.merkmale(inhalt?.merkmale.wert ?? []), daten: daten, offen: merkmale, zaehle: zaehle,
                 gescheitert: gescheitert, geaendert: geaendert
             )
         }
@@ -231,23 +225,13 @@ struct KontoBlattInhalt: View {
 
     /// Das eigene Mandat hinzufuegen oder wechseln; geht es nicht, steht hier, warum.
     @ViewBuilder private var mandat: some View {
-        if let stand, stand.mandat.fehler == nil, stand.vorschau.fehler == nil {
-            if let knopf = mandatAktion?.knopf, let vorschau = stand.vorschau.wert ?? nil {
-                MandatFormular(
-                    titel: knopf, vorschau: vorschau, hinweise: KontoLogik.mandatHinweise(stand),
-                    daten: daten, vorgang: vorgang, zu: zu
-                ) { sende(ohneAntwort: KontoLogik.mandatOhneAntwort, $0) }
-            } else {
-                FormBlatt(titel: titel, zu: zu) { FormMeldung(text: mandatAktion?.text ?? "") }
-            }
+        if let stand, let knopf = mandatAktion?.knopf, let vorschau = stand.vorschau.wert ?? nil {
+            MandatFormular(
+                titel: knopf, vorschau: vorschau, hinweise: KontoLogik.mandatHinweise(stand),
+                daten: daten, vorgang: vorgang, zu: zu
+            ) { sende(ohneAntwort: KontoLogik.mandatOhneAntwort, $0) }
         } else {
-            FormBlatt(titel: titel, zu: zu) {
-                if let f = stand?.mandat.fehler ?? stand?.vorschau.fehler {
-                    FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
-                } else {
-                    ladekreis
-                }
-            }
+            FormBlatt(titel: titel, zu: zu) { FormMeldung(text: mandatAktion?.text ?? "") }
         }
     }
 
@@ -691,7 +675,7 @@ private struct Stammdatenformular: View {
                     entwurf[f.name] = $0 == werte[f.name] ?? "" ? nil : $0
                     // "Beides oder keins" haengt an zwei Feldern: Behoben ist es erst, wenn sie zueinander passen.
                     if paarfehler, Profil.notfallPaar(alle) == nil {
-                        vorgang.eingabeGeaendert()
+                        ["notfall_name", "notfall_telefon"].forEach(vorgang.eingabeGeaendert)
                     } else if vorgang.fehler?.text != Profil.notfallPaarText {
                         vorgang.eingabeGeaendert(f.name)
                     }
@@ -799,6 +783,7 @@ private struct Einwilligungen: View {
     let merkmale: [Merkmal]
     let daten: Kontodaten
     let offen: OffeneMerkmale
+    let zaehle: (Int) -> Void
     /// Nicht geklappt, und die Seite war da schon zu.
     let gescheitert: (String) -> Void
     let geaendert: () async -> Void
@@ -914,11 +899,16 @@ private struct Einwilligungen: View {
     private func ausfuehren(_ m: Merkmal, _ tun: @escaping () async -> Ergebnis) {
         guard !offen.laeuft else { return }
         offen.laeuft = true
+        zaehle(1)
         let entwurf = offen.texte[m.code]
         Task {
+            defer {
+                offen.laeuft = false
+                zaehle(-1)
+            }
             let r = await tun()
             // Die Absage gilt einem Text, der nicht mehr dasteht.
-            if !r.ok, !r.ohneAntwort, !offen.verlassen, offen.texte[m.code] != entwurf { return offen.laeuft = false }
+            if !r.ok, !r.ohneAntwort, !offen.verlassen, offen.texte[m.code] != entwurf { return }
             offen.fehler[m.code] = r.ok ? nil : r.meldung
             ErgebnisHaptik.senden(r.ok ? .success : .error)
             // Die Leiste dahinter liest sich selbst vor.
@@ -928,7 +918,6 @@ private struct Einwilligungen: View {
                 // Erst jetzt steht der neue Wert da. Andere Entwuerfe und was seither getippt wurde, bleiben.
                 if offen.texte[m.code] == entwurf { offen.texte[m.code] = nil }
             }
-            offen.laeuft = false
         }
     }
 }

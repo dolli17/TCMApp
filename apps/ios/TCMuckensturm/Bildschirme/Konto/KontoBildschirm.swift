@@ -169,7 +169,9 @@ struct KontoBildschirm: View {
                 (meldung, fehlerMeldung) = (nil, $0)
             } geaendert: {
                 await laden(.still)
-            } erneut: {}
+            } erneut: {
+                Task { await laden(.nachladen) }
+            }
             .environment(sitzung)
         }
         .sheet(item: $melden) { art in
