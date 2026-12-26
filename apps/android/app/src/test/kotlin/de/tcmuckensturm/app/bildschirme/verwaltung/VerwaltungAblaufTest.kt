@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -59,6 +61,7 @@ class VerwaltungAblaufTest {
     private class Gehalten(val innen: VerwaltungAttrappe) : VerwaltungsQuelle by innen {
         val antworten = mutableListOf<CompletableDeferred<PlatzErgebnis?>>()
         var vorschau: Result<List<SerienTermin>>? = null
+        var vorschauWartet: CompletableDeferred<Unit>? = null
 
         /** null: antworten wie die Attrappe. */
         private suspend fun oder(sonst: suspend () -> PlatzErgebnis): PlatzErgebnis {
@@ -68,7 +71,11 @@ class VerwaltungAblaufTest {
 
         override suspend fun sperre(platzIds: List<String>, tag: String, von: String, bis: String, artCode: String, grund: String, verdraengen: Boolean) =
             oder { innen.sperre(platzIds, tag, von, bis, artCode, grund, verdraengen) }
-        override suspend fun vorschau(f: SerienEingabe) = innen.vorschau(f).let { vorschau ?: it }
+        override suspend fun vorschau(f: SerienEingabe): Result<List<SerienTermin>> {
+            val r = innen.vorschau(f)
+            vorschauWartet?.await()
+            return vorschau ?: r
+        }
         override suspend fun legeSerieAn(f: SerienEingabe, verdraengen: Boolean) = oder { innen.legeSerieAn(f, verdraengen) }
         override suspend fun aendereSerie(id: String, startTime: String, endTime: String, titel: String, validTo: String, verdraengen: Boolean) =
             oder { innen.aendereSerie(id, startTime, endTime, titel, validTo, verdraengen) }
@@ -196,6 +203,32 @@ class VerwaltungAblaufTest {
         warte(500)
         knopf(VerwaltungLogik.anlegenText(2, 0)).assertIsEnabled()
         assertEquals(0, zu)
+    }
+
+    /** TCM-157: Wer schon drueckt, solange die Vorschau laedt, hat sie noch nicht gesehen. */
+    @Test
+    fun druckWaehrendDerVorschauLegtNichtsAn() {
+        val q = Gehalten(VerwaltungAttrappe())
+        val wartet = CompletableDeferred<Unit>()
+        q.vorschau = Result.success(VerwaltungAttrappe.TERMINE.filter { it.belegungId == null })
+        q.vorschauWartet = wartet
+        zeige(q, VerwaltungBlatt.SerieAnlegen)
+        schreibe("Titel", "Jugendtraining")
+        tippe("Vorschau")
+        knopf("Vorschau").performTouchInput { down(center) }
+        compose.waitForIdle()
+        compose.runOnUiThread { wartet.complete(Unit) }
+        compose.waitForIdle()
+        warte(500)
+        val anlegen = knopf(VerwaltungLogik.anlegenText(2, 0)).assertIsEnabled()
+        anlegen.performTouchInput { up() }
+        compose.waitForIdle()
+        warte(100)
+        assertEquals("nichts angelegt", 0, q.antworten.size)
+        anlegen.performTouchInput { click() }
+        compose.waitForIdle()
+        warte(100)
+        assertEquals("der naechste Tipp zaehlt", 1, q.antworten.size)
     }
 
     // ---- Serie aendern und beenden -----------------------------------------------------------
