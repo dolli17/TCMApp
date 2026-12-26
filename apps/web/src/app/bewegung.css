@@ -95,12 +95,13 @@
 
 /* Die Maus ist darüber: wandern, neigen und ein leichter Schatten. Nur große
    Knöpfe mit Fläche; rote (auch auf der roten Karte), kleine (auch ohne
-   .klein) und Text-Knöpfe nicht. */
+   .klein) und Text-Knöpfe nicht. Auch nicht die der schmalen Kasse: Ihre
+   Spalte rollt und bekäme davon Rollbalken. */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   :where(
     .knopf:not(.klein, .gefahr, .gefahr-leise, .gefahr-sanft, .gefahr-text), .rueckfrage-blatt .knopf:not(.gefahr),
     .geld-knopf:not(.ohne-mandat *), .kiosk-knopf, .kiosk-mehr button, .blatt-aktion
-  ):where(:not(:is(td, .sammel-leiste, .filter-knoepfe, .leerzustand, .onboarding-leiste) .knopf:not(dialog *))) {
+  ):where(:not(.kiosk-mobil, :is(td, .sammel-leiste, .filter-knoepfe, .leerzustand, .onboarding-leiste) .knopf:not(dialog *))) {
     &[data-maus]:hover:not(:disabled, [aria-disabled="true"]) {
       transform: perspective(500px) translate(calc(var(--maus-x) * 3px), calc(var(--maus-y) * 2px))
         rotateX(calc(var(--maus-y) * -6deg)) rotateY(calc(var(--maus-x) * 6deg * min(1, 150 / var(--knopf-breite))));

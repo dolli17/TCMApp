@@ -111,7 +111,7 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
 | Was | Drücken | Unter der Maus |
 |---|---|---|
 | Große Knöpfe mit Fläche: `.knopf`, Knöpfe der `Rueckfrage`, `.geld-knopf`, `.blatt-aktion`, `.kiosk-knopf`, `.kiosk-mehr button` | 2 px tiefer | neigen sich |
-| Rote Knöpfe und Knöpfe auf der roten Karte „Offen“ | wie ihre Größe | bleiben still |
+| Rote Knöpfe und Knöpfe auf der roten Karte „Offen“; Knöpfe der schmalen Kasse (`.kiosk-mobil`, ihre Spalte rollt) | wie ihre Größe | bleiben still |
 | `.knopf.klein`, Knöpfe in Tabellenzeilen und schmalen Leisten; runde Symbolknöpfe (Zurück, Glocke, ✕, Stift, Tagespfeile); Plus und Minus der Begleitpersonen (`.zaehler`); Knopf im Toast und alle übrigen der Liste in `bewegung.css` | 1 px tiefer | bleiben still |
 | `.knopf` als Text (`.leerzustand`, `.onboarding-leiste`) | 1 px tiefer, kein Schatten | bleiben still |
 | Plus und Minus ohne eigene Fläche (`.stepper`; im Kiosk nur das Minus, das Plus gehört zur Kachel) | nur das Zeichen taucht ein | bleiben still |
@@ -124,6 +124,9 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
   Trennlinien), und ein Knopf darf kein `overflow: hidden` haben; `transform`, `translate` und
   `scale` gehören der Bewegung.
   Das `::before` reicht bis zu 2 px über den Knopf: Knöpfe brauchen mindestens 2 px Abstand.
+  In einem rollenden Rahmen (`overflow`) gilt das auch zur Kante, für geneigte sind es 8 px. Sonst
+  erscheint ein Rollbalken, sobald die Maus darüber ist. Playwright blendet Rollbalken aus: dort
+  `scrollWidth` und `clientWidth` vergleichen.
   Ragt etwas über seine Form hinaus wie die Zahl an der Glocke, muss es dort mitreichen.
 - „Bewegung reduzieren“: kein Eintauchen, keine Neigung. Gedrückt blendet in 120 ms der Schatten
   nach innen ein, am Text-Knopf eine leichte Tönung; Plus und Minus werden kurz blasser, im
