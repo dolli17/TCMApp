@@ -122,15 +122,20 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
   (durchsichtig) gegen die Bewegung. `::before` ist an diesen Knöpfen deshalb vergeben (auch für
   Trennlinien), und ein Knopf darf kein `overflow: hidden` haben; `transform`, `translate` und
   `scale` gehören der Bewegung.
+  Das `::before` reicht bis zu 2 px über den Knopf: Knöpfe brauchen mindestens 2 px Abstand.
+  Ragt etwas über seine Form hinaus wie die Zahl an der Glocke, muss es dort mitreichen.
 - „Bewegung reduzieren“: kein Eintauchen, keine Neigung. Gedrückt blendet in 120 ms der Schatten
   nach innen ein, am Text-Knopf eine leichte Tönung; Plus und Minus werden kurz blasser.
 - Der Schatten nach innen hat auf hellen Flächen 16 %, auf gefüllten und im dunklen Schema 28 %.
 - Mit Finger oder Stift taucht der Knopf nach 90 ms ein, damit Scrollen nichts auslöst. Ein kürzerer
   Tipp zeigt sich nach dem Loslassen. Der Klick selbst wird nie verzögert.
 - Listen mit Knöpfen brauchen je Zeile einen festen Schlüssel, nie die Position. Sonst übernimmt
-  der nachrückende Knopf die Bewegung des entfernten. Steht nach dem Klick ein anderer Knopf an
-  derselben Stelle, bekommt auch er einen `key`, außer der Fokus soll auf ihm bleiben
-  („Zugang sperren“ und „Sperre aufheben“).
+  der nachrückende Knopf die Bewegung des entfernten.
+- Tauscht ein Klick den Knopf sofort gegen einen anderen aus („Zurück“ gegen „Als bezahlt
+  vermerken“), bekommt der neue einen eigenen `key`, sonst zeigt er den Druck des vorigen. Der Fokus
+  geht ausdrücklich mit (`autoFocus`; in ein Textfeld nur mit der Tastatur, `e.detail === 0`).
+  Wechselt die Aufschrift erst nach der Antwort des Servers („Sperren“ zu „2 Buchungen
+  verdrängen“), ist die Bewegung vorbei, und es bleibt derselbe Knopf.
 
 ### Gemeinsame Maße und Bedienung
 

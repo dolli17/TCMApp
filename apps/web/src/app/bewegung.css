@@ -76,8 +76,8 @@
 
   @media (prefers-reduced-motion: reduce) { transition: box-shadow .12s ease-out !important; }
 }
-/* Die Zahl an der Glocke ragt oben rechts über den Kreis, dort reicht auch das Abbild weiter in die Ecke. */
-.glocke[data-abbild]:has(.glocke-zahl)::before { border-top-right-radius: 8px; }
+/* Die Zahl an der Glocke ragt oben rechts über den Kreis: Dort reicht auch das Abbild um sie herum. */
+.glocke[data-abbild]:has(.glocke-zahl)::before { inset: -4px -4px -2px -2px; border-top-right-radius: 10px; }
 :is(.knopf:not(.klein), .rueckfrage-blatt .knopf, .geld-knopf, .kiosk-knopf, .blatt-aktion, .kiosk-mehr button) { --knopf-tiefe: 2px; }
 :is(.knopf.haupt:not(.wartet), .knopf.gefahr:not(.klein, .rand), .rueckfrage-blatt .knopf:not(.leise)) {
   --knopf-schatten: inset 0 2px 5px rgba(0, 0, 0, .28);
