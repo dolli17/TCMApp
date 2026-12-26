@@ -46,6 +46,7 @@ import { alsKonto } from "./verwaltung-hilfen";
  *           Platz 5 11:00  Sperrung fragt vor dem Verdrängen (sperrt den Tag)
  *   Tag +5  Platz 2 11:30  angebrochene Stunden (11:30 und 12:30)
  *           Platz 7 11:00  einzelne Stunde sperren
+ *           Platz 7 12:00  Gäste entfernen (knopf-bewegung.spec.ts)
  *           Platz 6 12:00  Umsetzen auf belegtes Ziel
  *           Platz 8 13:00  Bestätigung nach dem Buchen (bewegung.spec.ts)
  *   Tag +6  Platz 3 11:00  Meine Buchungen und Glocke

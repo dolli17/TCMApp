@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, NUTZER, oeffneFreieStunde, tagIn, wechseltOhneDruck } from "./hilfen";
+import { anmelden, gebuchtFertig, NUTZER, oeffneFreieStunde, tagIn, wechseltOhneDruck } from "./hilfen";
 
 /**
  * Knöpfe tauchen beim Drücken ein und neigen sich zur Maus
@@ -210,6 +210,32 @@ test.describe("Knöpfe: Drücken", () => {
     await expect(fenster.getByRole("button", { name: /^Gast \d entfernen$/ })).toHaveCount(1);
     const uebrig = await fenster.getByRole("button", { name: "Gast 1 entfernen" }).elementHandle();
     expect(await page.evaluate(([a, b]) => a === b && a === document.activeElement, [zweiter, uebrig])).toBe(true);
+  });
+
+  test("entfernter Gast im Blatt „Wer spielt mit?“: unter dem Zeiger liegt sofort der nächste", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    const fenster = await oeffneFreieStunde(page, tagIn(5), "Platz 7", "12:00");
+    await fenster.getByRole("radio", { name: "Doppel" }).check();
+    await fenster.getByLabel("Mitspieler gesucht").check();
+    await fenster.getByRole("button", { name: /buchen/i }).click();
+    await gebuchtFertig(page);
+    const buchung = page.getByRole("button", { name: "Buchung 12:00 auf Platz 7 verwalten" });
+    await buchung.click();
+    await fenster.getByRole("button", { name: "Bearbeiten" }).click();
+    for (let i = 0; i < 2; i++) await fenster.getByRole("button", { name: /Gast mitbringen/ }).click();
+    // Träfe der zweite Klick das zuklappende Abbild der Zeile, ginge er verloren.
+    const darunter = await fenster.getByRole("button", { name: "Gast 1 entfernen" }).evaluate(async (k: HTMLElement) => {
+      const r = k.getBoundingClientRect();
+      k.click();
+      await new Promise((fertig) => requestAnimationFrame(() => requestAnimationFrame(fertig)));
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("button")?.getAttribute("aria-label");
+    });
+    expect(darunter).toBe("Gast 1 entfernen");
+    // Aufräumen, damit der nächste Lauf die Stunde wieder frei findet
+    await fenster.getByRole("button", { name: "Zurück" }).click();
+    await fenster.getByRole("button", { name: "Buchung stornieren" }).click();
+    await fenster.getByRole("button", { name: "Wirklich stornieren" }).click();
+    await expect(buchung).toHaveCount(0, { timeout: 15_000 });
   });
 });
 
