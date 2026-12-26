@@ -143,7 +143,8 @@ fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, hapt
     druck.quelle = remember(druck, gesperrt) { MutableInteractionSource() }
 
     val impulse = LocalHapticFeedback.current
-    val still by rememberUpdatedState(ruht)
+    val stehtStill = ruht || druck.haelt
+    val still by rememberUpdatedState(stehtStill)
     val beginnen by rememberUpdatedState {
         // Frisch gelesen: ruhig() merkt sich die Einstellung, solange der Bildschirm steht.
         druck.ohneBewegung = animationenAus(context)
@@ -184,8 +185,8 @@ fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, hapt
         druck.ohneBewegung = animationenAus(context)
         bewegung.launch { druck.hinauf() }
     }
-    LaunchedEffect(ruht) {
-        if (offen.isNotEmpty()) bewegung.launch { if (ruht) druck.hinauf() else druck.hinunter() }
+    LaunchedEffect(stehtStill) {
+        if (offen.isNotEmpty()) bewegung.launch { if (stehtStill) druck.hinauf() else druck.hinunter() }
     }
     return druck
 }

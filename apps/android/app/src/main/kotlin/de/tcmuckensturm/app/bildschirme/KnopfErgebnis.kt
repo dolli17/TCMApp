@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -163,6 +164,9 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
 
     // Was der Knopf davon schon gezeigt hat. Steht hier, damit nach dem Drehen nichts ein zweites Mal kommt.
 
+    /** Der Grund, der wirklich am Knopf steht; ein neuer kommt erst nach dem roten Kreis. */
+    internal var steht: Knopffehler? = null
+
     /** Der Versuch, dessen Fehler schon zu spueren war oder dessen Erfolg schon weitergegeben ist. */
     internal var gemeldet = 0
 
@@ -175,12 +179,17 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
     /** So weit ist der Balken; 0, solange es keinen gibt. */
     internal var anteil by mutableFloatStateOf(0f)
 
+    /** Abgeleitet, damit TalkBack nicht mit jedem Bild des Balkens neu liest. */
+    internal val mitBalken: Boolean by derivedStateOf { anteil > 0f }
+
     /** Sperrt sofort, nicht erst mit dem naechsten Bild: Ein zweiter Tipp startet nichts. `arbeit` gibt bei Erfolg null zurueck. */
     fun starten(arbeit: suspend () -> Knopffehler?) {
         if (gesperrt) return
         nummer++
         beginn = null
         anteil = 0f
+        // Platz behaelt nur, was schon dastand. Sonst klappte mitten im Laden noch ein Grund auf.
+        grund = grund?.let { steht }
         stand = Knopfstand.Laedt
         arbeitet.launch {
             var ergebnis: Knopfstand = Knopfstand.Ruhe
@@ -243,6 +252,10 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
     )
         private set
 
+    init {
+        vorgang.steht = amKnopf
+    }
+
     /** Dunkler Grund mit Balken. */
     internal val balken = Animatable(if (vorgang.gesperrt && vorgang.anteil > 0f) 1f else 0f)
 
@@ -252,6 +265,10 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
     internal val ausruf = Animatable(0f)
     internal val schrift = Animatable(1f)
     internal var ohneBewegung = false
+
+    /** Der Balken ist hier erschienen und nicht schon vor einem Neuaufbau: TalkBack sagt "Laedt" nur einmal an. */
+    internal var sagtLadenAn by mutableStateOf(false)
+        private set
 
     // Aus der Anordnung
     internal var groesse by mutableStateOf(IntSize.Zero)
@@ -274,8 +291,7 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
         }
         // Eine Fehlerbewegung, die noch laeuft, endet mit jedem anderen Stand.
         launch { formLoesen() }
-        // Ein Grund, der noch gar nicht dastand, kommt mitten im neuen Versuch nicht mehr.
-        launch { benennen(vorgang.grund.takeIf { amKnopf != null }) }
+        launch { benennen(vorgang.grund) }
         when {
             stand == Knopfstand.Laedt -> laden()
             stand == Knopfstand.Ruhe -> blenden(balken, 0f)
@@ -292,6 +308,7 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
             if (seit < 0f) continue
             if (!erscheint) launch { blenden(balken, 1f) }
             erscheint = true
+            if (vorgang.anteil == 0f) sagtLadenAn = true
             vorgang.anteil = balkenAnteil(seit)
             // Danach ist kein Unterschied mehr zu sehen; der Balken steht.
         } while (seit < BALKEN_STEHT)
@@ -312,7 +329,7 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
             launch { ausruf.animateTo(1f, tween(60, delayMillis = ZUSAMMEN - 60)) }
             kreis.animateTo(1f, tween(ZUSAMMEN, easing = SCHWUNG))
         }
-        amKnopf = fehler
+        hinstellen(fehler)
         coroutineScope {
             balken.snapTo(0f)
             launch { ausruf.animateTo(0f, tween(SCHRIFT_AUS)) }
@@ -332,8 +349,13 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
     /** Setzt den Fehler an den Knopf oder nimmt ihn weg; heisst der Knopf danach anders, wechselt die Schrift. */
     private suspend fun benennen(fehler: Knopffehler?) {
         if ((fehler?.erneut == true) != (amKnopf?.erneut == true)) blenden(schrift, 0f, SCHRIFT_AUS)
-        amKnopf = fehler
+        hinstellen(fehler)
         schriftZeigen()
+    }
+
+    private fun hinstellen(fehler: Knopffehler?) {
+        amKnopf = fehler
+        vorgang.steht = fehler
     }
 
     private suspend fun schriftZeigen() {
@@ -388,9 +410,9 @@ internal fun Modifier.ladebild(bild: Knopfbild, farbe: Color, rot: Color, zeiche
 
 /** Der Ladezustand fuer TalkBack, auch wenn der Fokus nach dem Absenden ueber die Tastatur noch im Feld steht. */
 internal fun Modifier.ladezustand(bild: Knopfbild): Modifier = semantics {
-    if (bild.vorgang.gesperrt && bild.vorgang.anteil > 0f) {
+    if (bild.vorgang.gesperrt && bild.vorgang.mitBalken) {
         stateDescription = "Lädt"
-        liveRegion = LiveRegionMode.Polite
+        if (bild.sagtLadenAn) liveRegion = LiveRegionMode.Polite
     }
 }
 

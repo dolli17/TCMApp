@@ -622,7 +622,7 @@ fun GrossKnopf(
     val besetzt = laeuft || erledigt != null
     val druck = rememberKnopfdruck(
         besetzt || (gesperrt && beiGesperrt == null),
-        ruht = besetzt || gesperrt || bild?.vorgang?.gesperrt == true,
+        ruht = besetzt || gesperrt,
         haptik = stil != GrossStil.TEXT,
         vorgang = bild?.vorgang,
     )

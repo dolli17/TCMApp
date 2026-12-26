@@ -91,7 +91,8 @@ denn der Fortschritt ist geschätzt.
   „Erneut versuchen“ heißt der Knopf, wenn danach derselbe Stand gilt: Anmelden, Profil
   speichern, Suche ändern, Mitspieler speichern, Veranstaltungsanmeldung ändern,
   Serienvorschau. Sonst bleibt der Name, und der Grund sagt, was zuerst zu prüfen ist:
-  beim Passwortlink das Postfach, beim neuen Passwort die Anmeldung damit.
+  beim Passwortlink das Postfach, beim neuen Passwort die Anmeldung damit. Bei zu vielen
+  Versuchen (429) heißt es beim Anmelden erst warten, auch von einem Gateway: Der Name bleibt.
 - Sagt der Server ausdrücklich nein, bleiben Name und Text des Ablaufs.
 - Bei einem neuen Versuch bleibt der Platz des Grundes erhalten. Ein weiterer Fehler ersetzt den
   bisherigen. Bei Erfolg, einer zugehörigen Änderung oder beim Verlassen verschwindet er.

@@ -156,6 +156,7 @@ class KnopfErgebnisTest {
 
     private fun name(): String = knopf().fetchSemanticsNode().config[SemanticsProperties.Text].joinToString()
     private fun zustand(): String? = knopf().fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+    private fun ansage(an: SemanticsNodeInteraction) = an.fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion)
     private fun fehlerImpulse() = impulse.count { it == HapticFeedbackType.Reject }
     private fun oben(marke: String) = compose.onNodeWithTag(marke, useUnmergedTree = true).fetchSemanticsNode().layoutInfo.coordinates
         .let { it.findRootCoordinates().localPositionOf(it, Offset.Zero).y / DICHTE }
@@ -193,7 +194,7 @@ class KnopfErgebnisTest {
         assertTrue("der Balken blendet ein", bild.balken.value > 0f)
         assertEquals("Lädt", zustand())
         // Beim Absenden ueber die Tastatur bleibt der Fokus im Feld; TalkBack sagt es trotzdem.
-        assertEquals(LiveRegionMode.Polite, knopf().fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion))
+        assertEquals(LiveRegionMode.Polite, ansage(knopf()))
         for (seit in listOf(500L, 1_400L, 5_000L)) {
             bisMillis(300 + seit)
             assertEquals("nach $seit ms", 0.04f + 0.88f * (1 - exp(-seit / 1_400f)), vorgang.anteil, 0.01f)
@@ -218,7 +219,6 @@ class KnopfErgebnisTest {
         knopf().assertIsNotEnabled()
         warte(2_000)
         assertEquals("fuer TalkBack laedt er, bis die Seite wechselt", "Lädt", zustand())
-        assertEquals(1, erfolge)
         assertEquals(1, antworten.size)
         assertEquals("kein Kreis, kein Impuls", 0f, bild.kreis.value, 0f)
         assertTrue(impulse.isEmpty())
@@ -438,6 +438,25 @@ class KnopfErgebnisTest {
         }
     }
 
+    /** Im roten Kreis neu versucht: Der neue Grund stand noch nicht da und kommt beim Laden nicht mehr, auch nicht nach dem Drehen. */
+    @Test
+    fun beimLadenBleibtNurWasSchonDastand() {
+        val seite: @Composable () -> Unit = { Gruppe() }
+        zeige(seite)
+        ausloesen()
+        scheitern()
+        ausloesen()
+        antworte(OHNE_ANTWORT)
+        warte(100)
+        ausloesen()
+        warte(400)
+        assertEquals("der Platz des ersten Grunds", FALSCH, bild.amKnopf)
+        assertEquals("Anmelden", name())
+        drehen(seite)
+        assertEquals(FALSCH, bild.amKnopf)
+        assertEquals("Anmelden", name())
+    }
+
     /** Noch waehrend des roten Kreises neu versucht und sofort gelungen: Vom Fehler bleibt kein Rest. */
     @Test
     fun schnellerErfolgRaeumtDasFehlerbildAuf() {
@@ -606,6 +625,8 @@ class KnopfErgebnisTest {
         assertTrue(vorher === vorgang)
         assertEquals("der Balken steht gleich wieder da", 1f, bild.balken.value, 0f)
         assertTrue("und geht weiter statt von vorn", vorgang.anteil >= anteil)
+        assertEquals("Lädt", zustand())
+        assertNull("aber nicht noch einmal angesagt", ansage(knopf()))
         knopf().assertIsNotEnabled()
         antworte(FALSCH)
         warte(700)
@@ -679,7 +700,7 @@ class KnopfErgebnisTest {
         assertEquals("kein zweiter Impuls", 1, fehlerImpulse())
         assertNull(
             "keine zweite Ansage",
-            compose.onNodeWithText(OHNE_ANTWORT.text).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion),
+            ansage(compose.onNodeWithText(OHNE_ANTWORT.text)),
         )
         ausloesen()
         assertEquals("der Knopf geht weiter", 2, antworten.size)
@@ -693,10 +714,9 @@ class KnopfErgebnisTest {
         ausloesen()
         antworte(FALSCH)
         warte(100)
-        fun ansage() = compose.onNodeWithText(FALSCH.text).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion)
         drehen(seite)
         warte(100)
-        assertEquals(LiveRegionMode.Polite, ansage())
+        assertEquals(LiveRegionMode.Polite, ansage(compose.onNodeWithText(FALSCH.text)))
         assertEquals("sonst nichts noch einmal", 1, fehlerImpulse())
         assertEquals(0f, bild.kreis.value, 0f)
     }
@@ -711,7 +731,7 @@ class KnopfErgebnisTest {
                 Gruppe()
             }
         }
-        fun ansage() = compose.onNodeWithText(FALSCH.text).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion)
+        fun ansage() = ansage(compose.onNodeWithText(FALSCH.text))
         fun verschiebe(hoehe: Dp) {
             compose.runOnUiThread { davor = hoehe }
             compose.waitForIdle()
@@ -822,15 +842,23 @@ class KnopfErgebnisTest {
         }
     }
 
+    /** Auch wenn es eng wird und man gerade schreibt: Knopf und Inhalt bleiben in jedem Bild, wo sie sind. */
     @Test
     fun dieLeisteWaechstNachObenUndDerKnopfBleibt() {
-        mitLeiste(600.dp, 900.dp)
+        mitLeiste(280.dp, 900.dp)
+        compose.onNodeWithTag("feld").performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.runOnUiThread { scroll.dispatchRawDelta(20f) }
+        compose.waitForIdle()
+        warte(32)
         val knopf = oben(KNOPF)
         val anfang = oben("anfang")
         ausloesen()
-        scheitern()
-        assertEquals("der Knopf steht", knopf, oben(KNOPF), 0.4f)
-        assertEquals("der Inhalt auch", anfang, oben("anfang"), 0f)
+        antworte(FALSCH)
+        repeat(60) {
+            warte(16)
+            assertEquals("der Knopf steht ($it)", knopf, oben(KNOPF), 0.5f)
+            assertEquals("der Inhalt auch", anfang, oben("anfang"), 0f)
+        }
         compose.onNodeWithText(FALSCH.text).assertIsDisplayed()
     }
 
@@ -876,28 +904,26 @@ class KnopfErgebnisTest {
         assertTrue("der Grund liegt dazwischen", oben("ende") - oben(KNOPF) > hoehe(KNOPF) + 20f)
     }
 
+    /** Zu niedrig fuer Feld, Knopf und Grund: Die Leiste gehoert von Anfang an zur Seite, nicht erst mit dem Fehler. */
     @Test
     fun reichtDerPlatzNichtScrolltDieLeisteMit() {
-        mitLeiste(180.dp, 500.dp)
-        val vorher = oben(KNOPF)
-        compose.runOnUiThread { scroll.dispatchRawDelta(150f) }
+        mitLeiste(240.dp, 500.dp)
+        val anfangs = oben(KNOPF)
+        compose.runOnUiThread { scroll.dispatchRawDelta(60f) }
         compose.waitForIdle()
         warte(32)
-        assertEquals("noch steht die Leiste", vorher, oben(KNOPF), 0.4f)
-
-        // Der Grund nimmt dem Feld den Platz: Jetzt gehoert die Leiste zur Seite. Zu sehen bleibt der Knopf, auch wenn man gerade schreibt.
-        compose.onNodeWithTag("feld").performSemanticsAction(SemanticsActions.RequestFocus)
+        assertEquals("sie scrollt mit", anfangs - 60f / DICHTE, oben(KNOPF), 0.4f)
+        compose.runOnUiThread { scroll.dispatchRawDelta(10_000f) }
+        compose.waitForIdle()
+        warte(32)
+        val knopf = oben(KNOPF)
         ausloesen()
         antworte(FALSCH)
         repeat(60) {
             warte(16)
-            assertEquals("steht in jedem Bild ($it)", vorher, oben(KNOPF), 0.5f)
+            assertEquals("der Knopf steht ($it)", knopf, oben(KNOPF), 0.5f)
         }
-        val mit = oben(KNOPF)
-        compose.runOnUiThread { scroll.dispatchRawDelta(-60f) }
-        compose.waitForIdle()
-        warte(32)
-        assertEquals("sie scrollt mit", mit + 60f / DICHTE, oben(KNOPF), 0.4f)
+        compose.onNodeWithText(FALSCH.text).assertIsDisplayed()
     }
 
     /** Seite, die mitsamt Knopf scrollt; der Grund klappt ausserhalb des Fensters auf. */

@@ -1,10 +1,11 @@
 /*
  * Seite mit fester Leiste unten (docs/design/bewegung.md, Abschnitt 4)
  *
- * Der Inhalt scrollt, die Leiste mit der Hauptaktion steht. Bleibt daneben
- * kein Platz mehr fuer ein Feld (grosse Schrift, offene Tastatur, Querformat),
- * scrollt sie als letztes Stueck der Seite mit. [ScrollSeite] ist dieselbe
- * Seite ohne Leiste.
+ * Der Inhalt scrollt, die Leiste mit der Hauptaktion steht. Ist das Fenster zu
+ * niedrig fuer ein Feld und die Leiste samt Fehler (grosse Schrift, offene
+ * Tastatur, geteilter Bildschirm), scrollt sie als letztes Stueck der Seite
+ * mit. Das steht vorher fest: Ein Fehler wechselt nie von einem zum anderen,
+ * sonst spraenge die Seite. [ScrollSeite] ist dieselbe Seite ohne Leiste.
  */
 
 package de.tcmuckensturm.app.bildschirme
@@ -45,8 +46,7 @@ import androidx.compose.ui.unit.sp
  * `verdeckt`: so viel verdeckt die Statusleiste oben, in Pixeln. Beide Formen
  * scrollen dieselben Kinder um denselben Weg; beim Wechsel bleiben Eingaben,
  * Fokus und Scrollstand. Der Inhalt bewegt sich nur, wenn sonst das Feld
- * verdeckt waere, in dem man gerade schreibt. Waechst die Leiste selbst zu
- * hoch, weil an ihrem Knopf ein Fehler aufklappt, bleibt sie im Bild.
+ * verdeckt waere, in dem man gerade schreibt.
  */
 @Composable
 fun SeiteMitLeiste(
@@ -58,10 +58,10 @@ fun SeiteMitLeiste(
 ) {
     val ende = remember(scroll) { EndeHalten(scroll) }
     var hoehe by remember { mutableIntStateOf(0) }
-    var hoeheLeiste by remember { mutableIntStateOf(0) }
-    val feld = with(LocalDensity.current) { (24.dp + 44.sp.toDp()).roundToPx() }
-    val scrolltMit = hoehe > 0 && hoehe - verdeckt - hoeheLeiste < feld
-    val bereich = Modifier.bereich(ende, scrolltMit)
+    // Ein Feld, der Knopf und fuenf Zeilen Grund, samt Abstaenden
+    val noetig = with(LocalDensity.current) { (130.dp + 20.sp.toDp() * 7).roundToPx() }
+    val scrolltMit = hoehe > 0 && hoehe - verdeckt < noetig
+    val bereich = Modifier.bereich(ende)
 
     // Sonst haelt der Scrollbereich das Feld ueber der Tastatur; der neue weiss davon noch nichts.
     val view = LocalView.current
@@ -70,10 +70,6 @@ fun SeiteMitLeiste(
     var schreibt by remember { mutableStateOf(false) }
     LaunchedEffect(scrolltMit) {
         withFrameNanos {}
-        if (ende.leisteBleibt) {
-            ende.leisteBleibt = false
-            return@LaunchedEffect
-        }
         val seite = ort[0]?.takeIf { it.isAttached }
         if (!schreibt || seite == null) return@LaunchedEffect
         val feld = Rect().also(view::getFocusedRect).toComposeRect()
@@ -92,11 +88,7 @@ fun SeiteMitLeiste(
             content = inhalt,
         )
         FussLeiste(
-            Modifier.onSizeChanged {
-                if (!scrolltMit && hoeheLeiste > 0 && hoehe - verdeckt - it.height < feld) ende.leisteBleibt = true
-                hoeheLeiste = it.height
-                ende.gemessen(it.height)
-            },
+            Modifier.onSizeChanged { ende.gemessen(it.height) },
             inhalt = leiste,
         )
     }
@@ -109,10 +101,10 @@ fun ScrollSeite(modifier: Modifier = Modifier, scroll: ScrollState = rememberScr
     Column(modifier.fillMaxSize().bereich(ende).onSizeChanged { ende.gemessen(it.height) }, content = inhalt)
 }
 
-private fun Modifier.bereich(ende: EndeHalten, mitLeiste: Boolean = false): Modifier = this
+private fun Modifier.bereich(ende: EndeHalten): Modifier = this
     .layout { messbar, grenzen ->
         val p = messbar.measure(grenzen)
-        ende.nachfuehren(mitLeiste)
+        ende.nachfuehren()
         layout(p.width, p.height) { p.place(0, 0) }
     }
     .verticalScroll(ende.scroll)
@@ -122,9 +114,6 @@ private class EndeHalten(val scroll: ScrollState) {
     private var vorher = 0
     private var weg = 0
 
-    /** Die Leiste scrollt gleich mit, soll dabei aber stehen bleiben. Gilt fuer das Bild des Wechsels. */
-    var leisteBleibt = false
-
     /** Kommt vor dem neuen Scrollbereich: [ScrollState.maxValue] gilt hier noch fuer die alte Hoehe. */
     fun gemessen(hoehe: Int) {
         val mehr = hoehe - vorher
@@ -132,8 +121,7 @@ private class EndeHalten(val scroll: ScrollState) {
         vorher = hoehe
     }
 
-    fun nachfuehren(mitLeiste: Boolean) {
-        if (leisteBleibt && mitLeiste) weg = Snapshot.withoutReadObservation { scroll.maxValue }
+    fun nachfuehren() {
         if (weg == 0) return
         val um = weg.toFloat()
         weg = 0
