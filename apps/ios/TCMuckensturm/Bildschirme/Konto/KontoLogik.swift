@@ -84,6 +84,16 @@ enum KontoLogik {
         (String(vorname.prefix(1)) + String(nachname.prefix(1))).uppercased()
     }
 
+    // Ohne Antwort kann es trotzdem geklappt haben: was dann zuerst zu pruefen ist. Der Knopf laedt nicht zum Wiederholen ein.
+    static let mandatOhneAntwort =
+        "Keine Antwort erhalten. Dein Mandat ist vielleicht schon erteilt. Sieh zuerst unter „Bankverbindung & Mandat“ nach."
+    static let kuendigenOhneAntwort =
+        "Keine Antwort erhalten. Lade zuerst das Konto neu: Steht unten „\(Kuendigung.zuruecknehmen)“, ist sie schon eingereicht."
+    static let zuruecknehmenOhneAntwort =
+        "Keine Antwort erhalten. Lade zuerst das Konto neu: Steht unten „\(Kuendigung.titel)“, ist sie schon zurückgenommen."
+    static let loeschenOhneAntwort =
+        "Keine Antwort erhalten. Dein Konto ist vielleicht schon gelöscht. Melde dich ab und prüfe, ob du dich noch anmelden kannst."
+
     static func endeTitel(_ profil: MeinProfil?) -> String {
         if profil?.mitglied == false { return KontoLoeschen.titel }
         let stand = Kuendigung.stand(profil?.mitgliedschaft)

@@ -46,6 +46,9 @@ struct KontoBildschirm: View {
     @State private var aktualisiert = false
     @State private var blatt: KontoBlatt?
     @State private var meldung: String?
+    @State private var fehlerMeldung: String?
+    /// Zaehlt das Laden und merkt sich, welches zuletzt zu sehen war: Eine aeltere Antwort ersetzt keine neuere.
+    @State private var geladen = (gestartet: 0, gezeigt: 0)
     @State private var abmeldenFragen = false
     /// „Fehler melden“ aus der Gruppe „App“: das Blatt zum Einreichen.
     @State private var melden: RueckmeldungsArt?
@@ -110,12 +113,13 @@ struct KontoBildschirm: View {
                 case .abrechnung: abrechnungSeite
                 case .ideen: IdeenBildschirm()
                 case let .blatt(art):
-                    KontoBlattInhalt(art: art, inhalt: inhalt, zuMandat: zuMandat, zu: { zurueck() }) { text in
-                        zurueck()
-                        meldung = text
-                        Task { await laden(.still) }
+                    KontoBlattInhalt(art: art, inhalt: inhalt, zuMandat: zuMandat, zu: { zurueck(von: art) }) { text, haken in
+                        if haken.schliesst { zurueck(von: art) }
+                        meldung = haken.leiste(text)
+                    } gescheitert: {
+                        fehlerMeldung = $0
                     } geaendert: {
-                        Task { await laden(.still) }
+                        await laden(.still)
                     } erneut: {
                         Task { await laden(.nachladen) }
                     }
@@ -143,20 +147,23 @@ struct KontoBildschirm: View {
         }
         // Ueber jeder Unterseite: gespeichert wird meist aus einer Formularseite heraus.
         .bestaetigung($meldung)
+        .bestaetigung($fehlerMeldung, ok: false)
         // Zurueck auf den Tab, etwa nach einem Getraenk: die Forderungen stimmen sonst nicht mehr (B19).
         .onAppear { if inhalt != nil { Task { await laden(.still) } } }
         // Die Kuendigung bleibt ein Blatt (Entwurf).
         .sheet(item: $blatt) { art in
-            KontoBlattInhalt(art: art, inhalt: inhalt, zu: { blatt = nil }) { text in
-                blatt = nil
-                meldung = text
+            KontoBlattInhalt(art: art, inhalt: inhalt, zu: { blatt = nil }) { text, haken in
+                if haken.schliesst { blatt = nil }
+                meldung = haken.leiste(text)
+            } gescheitert: {
+                fehlerMeldung = $0
             } geaendert: {
-                Task { await laden(.still) }
+                await laden(.still)
             } erneut: {}
             .environment(sitzung)
         }
         .sheet(item: $melden) { art in
-            RueckmeldungBlatt(art: art) { _, text in meldung = text }
+            RueckmeldungBlatt(art: art) { meldung = $0 }
                 .environment(sitzung)
         }
         // Ein Fehltipp am Ende der Liste meldete sofort ab (U28).
@@ -167,8 +174,9 @@ struct KontoBildschirm: View {
         }
     }
 
-    private func zurueck() {
-        if !zustand.pfad.isEmpty { zustand.pfad.removeLast() }
+    /// Nur diese Seite schliessen: Ist sie schon weg, bleibt die davor stehen.
+    private func zurueck(von art: KontoBlatt) {
+        if zustand.pfad.last == .blatt(art) { zustand.pfad.removeLast() }
     }
 
     /// Eine Unterseite oeffnen.
@@ -312,8 +320,13 @@ struct KontoBildschirm: View {
 
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
-        if art != .still { meldung = nil }
-        inhalt = await Self.lade(Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc))
+        if art != .still { (meldung, fehlerMeldung) = (nil, nil) }
+        geladen.gestartet += 1
+        let nummer = geladen.gestartet
+        let neu = await Self.lade(Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc))
+        guard nummer > geladen.gezeigt else { return }
+        geladen.gezeigt = nummer
+        inhalt = neu
         laedt = false
         aktualisiert = false
     }

@@ -353,6 +353,8 @@ struct MandatFelder: View {
     @Binding var kontoinhaber: String
     @Binding var iban: String
     @Binding var bestaetigt: Bool
+    /// Im Konto steht der Fehler am Feld, im Onboarding unten.
+    var ibanFehler: String?
 
     var body: some View {
         Group {
@@ -381,7 +383,7 @@ struct MandatFelder: View {
                     // Keine Autokorrektur: ein ungewoehnlicher Nachname bliebe sonst nicht, wie getippt.
                     ohneAutokorrektur: true
                 )
-                FormFeld(label: "IBAN", text: $iban, tastatur: .asciiCapable, gross: .characters)
+                FormFeld(label: "IBAN", text: $iban, fehler: ibanFehler, tastatur: .asciiCapable, gross: .characters).id("iban")
             }
             Section {
                 Text(mandatstext)

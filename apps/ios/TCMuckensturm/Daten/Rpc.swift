@@ -69,6 +69,18 @@ struct Rpc: Sendable {
             return Meldung.aus(error).text
         }
     }
+
+    /// Wie `schreiben`, unterscheidet aber ein Nein von einer fehlenden Antwort. Ein Gateway kann auch mit 200 eine
+    /// HTML-Seite schicken: Dann hat die Datenbank nichts bestaetigt.
+    func versuche(_ name: String, _ parameter: RpcParameter = [:]) async -> Meldung? {
+        do {
+            let daten = try await antwort(name, parameter).data
+            if daten.isEmpty || (try? JSONSerialization.jsonObject(with: daten, options: .fragmentsAllowed)) != nil { return nil }
+            return Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true)
+        } catch {
+            return Meldung.aus(error)
+        }
+    }
 }
 
 extension RpcParameter {

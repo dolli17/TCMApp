@@ -73,9 +73,12 @@ struct Ergebnis: Equatable, Sendable {
     let meldung: String
     /// Bei Pruefungsfehlern: welches Feld gemeint ist, damit das Formular es markiert.
     var feld: String?
+    /// Der Server hat nicht geantwortet: Vielleicht hat es trotzdem geklappt.
+    var ohneAntwort = false
 
     static func erfolg(_ meldung: String) -> Ergebnis { Ergebnis(ok: true, meldung: meldung) }
     static func fehler(_ meldung: String, feld: String? = nil) -> Ergebnis { Ergebnis(ok: false, meldung: meldung, feld: feld) }
+    static func fehler(_ meldung: Meldung) -> Ergebnis { Ergebnis(ok: false, meldung: meldung.text, ohneAntwort: meldung.ohneAntwort) }
 }
 
 // MARK: - Laden und Speichern
@@ -89,7 +92,7 @@ struct Kontodaten: Sendable {
 
     /// Schreibt und macht aus jedem Fehler die Meldung fuer das Formular.
     private func schreiben(_ erfolg: String, _ name: String, _ p: RpcParameter = [:]) async -> Ergebnis {
-        if let fehler = await rpc.schreiben(name, p) { return .fehler(fehler) }
+        if let fehler = await rpc.versuche(name, p) { return .fehler(fehler) }
         return .erfolg(erfolg)
     }
 

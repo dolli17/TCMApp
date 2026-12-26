@@ -1,0 +1,317 @@
+import SwiftUI
+import XCTest
+@testable import TCMuckensturm
+
+/// Gelungen, und danach schliesst sich die Seite (docs/design/bewegung.md, Abschnitt 3): Passwort, Konto und Rueckmeldung.
+final class HakenTests: BildschirmTestfall {
+    private lazy var uhr = stelleUhr()
+    private let zustand = KontoZustand()
+
+    override func setUp() async throws {
+        try await super.setUp()
+        hoereMit()
+        _ = uhr
+    }
+
+    /// Kreis und Haken ganz ablaufen lassen.
+    private func bisZumWechsel() async {
+        await uhr.vor(340)
+        await uhr.vor(240)
+        await buehne.atme(0.8)
+    }
+
+    private func frei(_ knopf: String) -> Bool {
+        buehne.knoten().last { $0.label == knopf }.map { !$0.merkmale.contains(.notEnabled) } ?? false
+    }
+
+    /// Tippt und wartet, bis die Antwort da ist.
+    private func sende(_ knopf: String, _ rpc: String, _ a: Attrappe) async {
+        let da = await buehne.warte { self.frei(knopf) }
+        XCTAssertTrue(da, "\(knopf): \(buehne.texte())")
+        let bisher = a.aufrufe(rpc).count
+        XCTAssertTrue(buehne.tippe(knopf))
+        let gesendet = await buehne.warte { a.aufrufe(rpc).count > bisher }
+        XCTAssertTrue(gesendet, rpc)
+        await buehne.atme(0.3)
+    }
+
+    // MARK: Konto als Seite
+
+    /// "Meine Daten" im echten Konto. Die Datenbank merkt sich das Telefon.
+    private func meineDaten(_ a: Attrappe) async {
+        // Im Beispiel fehlt zum Notfallkontakt die Nummer; damit liesse sich nichts speichern.
+        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { $0["notfall_telefon"] = "0711 1" })
+        a.setze("person_aendern") { [unowned a] anfrage in
+            let neu = (anfrage.werte["p_aenderung"] as? [String: Any])?["telefon"] as? String
+            a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { ($0["telefon"], $0["vorname"], $0["notfall_telefon"]) = (neu, "Nora", "0711 1") })
+            return .leer
+        }
+        buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+        await buehne.warteAuf(["Noah Brandt"])
+        zustand.pfad = [.blatt(.daten)]
+        await buehne.warteAuf(["Speichern"])
+        await buehne.atme(0.6)
+        let da = await buehne.tippeText("0711 123", feld: "Telefon")
+        XCTAssertTrue(da)
+    }
+
+    func testSpeichernSchliesstNachDemHaken() async {
+        let a = Attrappe()
+        await meineDaten(a)
+        let geladen = a.aufrufe("mein_profil").count
+        await sende("Speichern", "person_aendern", a)
+        XCTAssertEqual(a.aufrufe("mein_profil").count, geladen + 1, "Laedt sofort neu.")
+        XCTAssertEqual(zustand.pfad, [.blatt(.daten)])
+        XCTAssertTrue(buehne.enthaelt("Noah Brandt"), "Das Formular behaelt seinen Inhalt: \(buehne.texte())")
+        XCTAssertFalse(frei("Speichern"))
+        haengeAn(buehne.bild(), name: "haken-daten-kreis")
+
+        await uhr.vor(340)
+        buehne.tippe("Speichern")
+        buehne.aktivesFeld?.insertText("9")
+        await buehne.atme(0.4)
+        haengeAn(buehne.bild(), name: "haken-daten")
+        XCTAssertFalse(buehne.texte().contains("0711 1239"), "Eingaben sind gesperrt.")
+        XCTAssertEqual(zustand.pfad, [.blatt(.daten)])
+
+        await uhr.vor(240)
+        await buehne.atme(0.8)
+        XCTAssertEqual(zustand.pfad, [])
+        XCTAssertTrue(buehne.enthaelt("Nora Brandt"))
+        XCTAssertFalse(buehne.enthaelt("Gespeichert."), "Das hat schon der Haken gesagt.")
+        XCTAssertEqual(a.aufrufe("person_aendern").count, 1)
+        XCTAssertEqual(angesagt, ["Gespeichert."])
+        XCTAssertEqual(haptik, [.success])
+    }
+
+    /// Zurueck, solange der Haken steht: sofort und ohne Rueckfrage. Der geplante Wechsel schliesst danach auch dieselbe, neu geoeffnete Seite nicht.
+    func testZurueckWaehrendDesHakens() async {
+        let a = Attrappe()
+        await meineDaten(a)
+        await sende("Speichern", "person_aendern", a)
+        XCTAssertTrue(buehne.tippe("Zurück"))
+        await buehne.atme(0.8)
+        XCTAssertFalse(buehne.enthaelt("Änderungen verwerfen?"))
+        XCTAssertEqual(zustand.pfad, [])
+        XCTAssertTrue(buehne.enthaelt("Gespeichert."), "Den Haken hat niemand zu Ende gesehen: \(buehne.texte())")
+
+        zustand.pfad = [.blatt(.daten)]
+        await buehne.warteAuf(["Speichern"])
+        await buehne.atme(0.6)
+        await bisZumWechsel()
+        XCTAssertEqual(zustand.pfad, [.blatt(.daten)])
+        XCTAssertTrue(frei("Speichern"))
+        XCTAssertEqual(angesagt, ["Gespeichert."])
+        XCTAssertEqual(haptik, [.success])
+    }
+
+    /// Schon vor der Antwort gegangen und dieselbe Seite wieder geoeffnet: Sie bleibt offen, das Ergebnis steht in der Leiste.
+    func testAntwortNachDemZurueck() async {
+        for klappt in [true, false] {
+            let a = Attrappe()
+            await meineDaten(a)
+            a.setze("person_aendern", klappt ? .spaeter("", status: 204, nach: 2) : .spaeter(#"{"code":"P0001","message":"Das geht nicht."}"#, status: 400, nach: 2))
+            XCTAssertTrue(buehne.tippe("Speichern"))
+            zustand.pfad = []
+            await buehne.atme(0.7)
+            zustand.pfad = [.blatt(.daten)]
+            await buehne.warteAuf(["Speichern"])
+            let da = await buehne.warte { self.buehne.enthaelt(klappt ? "Gespeichert." : "Das geht nicht.") }
+            XCTAssertTrue(da, "\(buehne.texte())")
+            await bisZumWechsel()
+            XCTAssertEqual(zustand.pfad, [.blatt(.daten)])
+            XCTAssertTrue(frei("Speichern"))
+            zustand.pfad = []
+        }
+        XCTAssertEqual(angesagt, ["Gespeichert.", "Das geht nicht."])
+    }
+
+    /// Ohne Antwort laedt nur das zum Wiederholen ein, was danach denselben Stand hat.
+    func testOhneAntwort() async throws {
+        let a = Attrappe()
+        await meineDaten(a)
+        a.setze("person_aendern", .json("<html>Bad gateway</html>"))
+        await sende("Speichern", "person_aendern", a)
+        await uhr.vor(220)
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.enthaelt("Erneut versuchen"), "HTML mit 200 ist keine Bestaetigung: \(buehne.texte())")
+        XCTAssertEqual(zustand.pfad, [.blatt(.daten)])
+        XCTAssertEqual(haptik, [.error])
+
+        a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat-ohne"))
+        a.setze("mandat_vorschau", json: Beispiel.roh("mandat_vorschau")!)
+        a.setze("mandat_erteilen", .netzfehler(.timedOut))
+        let konto = KontoZustand()
+        buehne.zeige(KontoBildschirm().environment(konto).environment(a.sitzung()))
+        await buehne.warteAuf([Mandatregeln.hinzufuegen])
+        konto.pfad = [.blatt(.mandat)]
+        await buehne.warteAuf(["IBAN"])
+        await buehne.atme(0.6)
+        await buehne.tippeText("DE89370400440532013000", feld: "IBAN")
+        await buehne.tippeText("Eva Beispiel", feld: "Kontoinhaber")
+        await buehne.rolle()
+        XCTAssertTrue(buehne.tippe("Ich erteile dieses Mandat. Als Kontoinhaber oder mit dessen Einverständnis."))
+        await sende(Mandatregeln.hinzufuegen, "mandat_erteilen", a)
+        await uhr.vor(220)
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.enthaelt(KontoLogik.mandatOhneAntwort), "\(buehne.texte())")
+        XCTAssertFalse(buehne.enthaelt("Erneut versuchen"))
+        XCTAssertTrue(frei(Mandatregeln.hinzufuegen))
+        haengeAn(buehne.bild(), name: "haken-mandat-ohne-antwort")
+    }
+
+    // MARK: Kuendigen und loeschen
+
+    private func ende(_ a: Attrappe) async -> UIViewController? {
+        let sitzung = a.sitzung()
+        buehne.zeige(KontoBildschirm().environment(zustand).environment(sitzung))
+        await buehne.warteAuf(["Noah Brandt"])
+        return buehne.fenster.rootViewController
+    }
+
+    /// Der Haken steht am Knopf, danach die Meldung im selben Blatt. Sie bleibt, bis man es schliesst.
+    func testKuendigen() async {
+        let a = Attrappe()
+        _ = await ende(a)
+        await buehne.rolle()
+        XCTAssertTrue(buehne.tippe(Kuendigung.titel))
+        await buehne.warteAuf([Kuendigung.absenden])
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.tippe(Kuendigung.absenden))
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.tippeImDialog(Kuendigung.bestaetigen))
+        let gesendet = await buehne.warte { a.aufrufe("kuendigen").count == 1 }
+        XCTAssertTrue(gesendet)
+        await buehne.atme(0.4)
+        XCTAssertTrue(buehne.enthaelt(Kuendigung.absenden), "Der Knopf behaelt seinen Namen.")
+        XCTAssertFalse(buehne.enthaelt(Kuendigung.eingereicht))
+        await bisZumWechsel()
+        XCTAssertTrue(buehne.enthaelt(Kuendigung.eingereicht))
+        XCTAssertFalse(buehne.enthaelt(Kuendigung.absenden))
+        XCTAssertEqual(angesagt, [Kuendigung.eingereicht])
+        XCTAssertEqual(haptik, [.success])
+        haengeAn(buehne.bild(), name: "haken-gekuendigt")
+        XCTAssertTrue(buehne.tippe("Schließen"))
+        await buehne.atme(0.8)
+        XCTAssertEqual(angesagt, [Kuendigung.eingereicht], "Beim Schliessen kommt nichts mehr nach.")
+    }
+
+    // MARK: Einwilligungen (TCM-167)
+
+    private func merkmale(_ werte: [String: String]) -> String {
+        Beispiel.veraendert("meine_merkmale") { zeilen in
+            ["allergien", "beruf"].map { code in
+                var z = zeilen[0]
+                (z["code"], z["name"], z["beschreibung"], z["wertart"]) = (code, code.capitalized, "", "text")
+                (z["textwert"], z["einwilligung"]) = (werte[code] ?? "", false)
+                return z
+            } + zeilen
+        }
+    }
+
+    /// Nach "Sichern" steht nie wieder der alte Wert da, und ungesicherte Eingaben an anderer Stelle bleiben.
+    func testSichernBehaeltEingaben() async {
+        let a = Attrappe()
+        a.setze("meine_merkmale", json: merkmale(["allergien": "Birke", "beruf": "Koch"]))
+        buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+        await buehne.warteAuf(["Noah Brandt"])
+        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
+        await buehne.warteAuf(["Allergien", "Beruf"])
+        await buehne.atme(0.6)
+        func werte() -> [String] { buehne.knoten().map(\.wert) }
+        await buehne.tippeText(" und Hasel", feld: "Allergien")
+        await buehne.tippeText("in", feld: "Beruf")
+        await buehne.atme()
+        XCTAssertTrue(werte().contains("Birke und Hasel"), "\(werte())")
+
+        // Das Nachladen dauert: Bis dahin darf der alte Wert nicht aufblitzen.
+        a.setze("merkmal_setzen") { [unowned a, neu = merkmale(["allergien": "Birke und Hasel", "beruf": "Koch"])] _ in
+            a.setze("meine_merkmale", .spaeter(neu, nach: 0.8))
+            return .leer
+        }
+        let sichern = buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }
+        XCTAssertEqual(sichern?.objekt.accessibilityActivate(), true)
+        await buehne.warte { a.aufrufe("merkmal_setzen").count == 1 }
+        XCTAssertEqual(a.letzte("merkmal_setzen")?["p_textwert"] as? String, "Birke und Hasel")
+        var gesehen = Set<String>()
+        await buehne.warte(hoechstens: 1.6) { gesehen.formUnion(werte()); return false }
+        XCTAssertFalse(gesehen.contains("Birke"), "Der alte Wert war zu sehen.")
+        XCTAssertFalse(gesehen.contains("Koch"), "Die andere Eingabe war weg.")
+        XCTAssertTrue(werte().contains("Birke und Hasel"))
+        XCTAssertTrue(werte().contains("Kochin"))
+        XCTAssertEqual(buehne.knoten().filter { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }.count, 1, "Nur „Beruf“ ist noch offen.")
+    }
+
+    /// Ein Fehler steht am Feld, zu dem er gehoert, und nimmt die Eingabe nicht mit.
+    func testSichernScheitertAmFeld() async {
+        let a = Attrappe()
+        a.setze("meine_merkmale", json: merkmale([:]))
+        a.setze("merkmal_setzen", .fehler("P0001", "Das ist zu lang."))
+        buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+        await buehne.warteAuf(["Noah Brandt"])
+        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
+        await buehne.warteAuf(["Allergien", "Beruf"])
+        await buehne.atme(0.6)
+        await buehne.tippeText("Köchin", feld: "Beruf")
+        await buehne.atme()
+        XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
+        await buehne.warteAuf(["Das ist zu lang."])
+        await buehne.atme(0.4)
+        XCTAssertTrue(buehne.knoten().map(\.wert).contains("Köchin"))
+        XCTAssertEqual(angesagt, ["Das ist zu lang."])
+        haengeAn(buehne.bild(), name: "haken-einwilligung-fehler")
+    }
+
+    // MARK: Rueckmeldung
+
+    func testIdeeSenden() async {
+        let a = Attrappe()
+        buehne.zeige(NavigationStack { IdeenBildschirm() }.environment(a.sitzung()))
+        await buehne.warteAuf([IdeenLogik.vorschlagen])
+        XCTAssertTrue(buehne.tippe(IdeenLogik.vorschlagen))
+        await buehne.warteAuf(["Idee senden"])
+        await buehne.atme(0.8)
+        await buehne.tippeText("Flutlicht", feld: "Titel")
+        await buehne.atme()
+        let geladen = a.aufrufe("ideen").count
+        await sende("Idee senden", "rueckmeldung_anlegen", a)
+        XCTAssertEqual(a.aufrufe("ideen").count, geladen + 1, "Die Liste laedt schon unter dem Haken.")
+        XCTAssertTrue(buehne.enthaelt("Idee senden"))
+        haengeAn(buehne.bild(), name: "haken-idee")
+        await bisZumWechsel()
+        XCTAssertFalse(buehne.enthaelt("Idee senden"))
+        XCTAssertTrue(buehne.enthaelt(IdeenLogik.danke(.idee)), "Der Dank sagt mehr als der Haken.")
+        XCTAssertEqual(angesagt, [IdeenLogik.danke(.idee)])
+        XCTAssertEqual(haptik, [.success])
+    }
+
+    // MARK: Passwort festlegen
+
+    /// Erst der Haken, dann die App. Bis dahin ist der Knopf gesperrt.
+    func testPasswortFestlegen() async throws {
+        let a = Attrappe()
+        let sitzung = a.sitzung(.keine)
+        sitzung.starten()
+        buehne.zeige(StartAnsicht().environment(sitzung))
+        XCTAssertTrue(sitzung.linkOeffnen(URL(string: "tcmlokal://passwort-setzen?token_hash=neu&type=recovery")!))
+        await buehne.warteAuf(["Passwort festlegen", "Passwort wiederholen"])
+        await buehne.atme(0.5)
+        buehne.tippeText("geheim123")
+        await buehne.atme(0.3)
+        XCTAssertTrue(buehne.tippe("Passwort festlegen"))
+        await buehne.warte { a.anfragen.contains { $0.pfad == "/auth/v1/user" && $0.methode == "PUT" } }
+        await buehne.atme(0.4)
+        XCTAssertNotNil(sitzung.passwort)
+        await uhr.vor(340)
+        buehne.tippe("Passwort festlegen")
+        await buehne.atme(0.4)
+        haengeAn(buehne.bild(), name: "haken-passwort")
+        XCTAssertNotNil(sitzung.passwort, "Der Wechsel kommt erst nach dem Haken.")
+        await uhr.vor(240)
+        let weg = await buehne.warte { sitzung.passwort == nil }
+        XCTAssertTrue(weg)
+        XCTAssertEqual(a.anfragen.filter { $0.pfad == "/auth/v1/user" && $0.methode == "PUT" }.count, 1)
+        XCTAssertEqual(angesagt, ["Passwort gespeichert."])
+        XCTAssertEqual(haptik, [.success])
+    }
+}

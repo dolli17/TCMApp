@@ -292,7 +292,14 @@ final class DatenschichtTests: XCTestCase {
         XCTAssertEqual(r, .erfolg(Kuendigung.zurueckgenommen))
         a.setze("kuendigen", .netzfehler(.notConnectedToInternet))
         r = await d.kuendigen(nil)
-        XCTAssertEqual(r, .fehler(DbFehler.verbindungsfehlerText))
+        XCTAssertEqual(r, .fehler(Meldung(text: DbFehler.verbindungsfehlerText, ohneAntwort: true)))
+        // Eine HTML-Seite kommt nicht von der Datenbank, auch nicht mit 200.
+        a.setze("kuendigen", .json("<html>Wartung</html>"))
+        r = await d.kuendigen(nil)
+        XCTAssertEqual(r, .fehler(Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true)))
+        a.setze("kuendigen", .json("null"))
+        r = await d.kuendigen(nil)
+        XCTAssertTrue(r.ok)
     }
 
     // MARK: - Vereinsdaten
