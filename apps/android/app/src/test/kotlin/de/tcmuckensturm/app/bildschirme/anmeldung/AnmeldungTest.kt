@@ -1,5 +1,7 @@
 package de.tcmuckensturm.app.bildschirme.anmeldung
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -7,22 +9,26 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.Knopffehler
 import de.tcmuckensturm.app.bildschirme.Knopfstand
@@ -31,6 +37,7 @@ import de.tcmuckensturm.app.bildschirme.keinzugang.KeinZugangInhalt
 import de.tcmuckensturm.app.daten.Antwort
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.start.PasswortTexte
+import de.tcmuckensturm.app.start.PasswortZustand
 import de.tcmuckensturm.app.start.Testsitzung
 import de.tcmuckensturm.app.start.bis
 import de.tcmuckensturm.app.start.bisText
@@ -38,6 +45,7 @@ import de.tcmuckensturm.app.start.zeigt
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.Anmeldefehler
 import de.tcmuckensturm.kern.ZugangsGrund
+import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -145,12 +153,12 @@ class AnmeldungTest {
     @Test
     fun passwortVergessenAnsicht() {
         val email = TextFieldState()
-        var meldung by mutableStateOf<String?>(null)
+        var gesendetAn by mutableStateOf<String?>(null)
         var feldfehler by mutableStateOf<String?>(null)
         val vorgang = Knopfvorgang()
         var abgesendet = 0
         var zurueck = 0
-        zeige { PasswortVergessenInhalt(email, meldung, feldfehler, vorgang, zurueck = { zurueck++ }, absenden = { abgesendet++ }) }
+        zeige { PasswortVergessenInhalt(email, gesendetAn, feldfehler, vorgang, zurueck = { zurueck++ }, absenden = { abgesendet++ }) }
 
         compose.onNodeWithText(PasswortTexte.VERGESSEN_TITEL).assertIsDisplayed()
         compose.onNodeWithText(PasswortTexte.VERGESSEN_UNTERZEILE).assertIsDisplayed()
@@ -163,18 +171,43 @@ class AnmeldungTest {
         assertEquals(1, zurueck)
 
         // Danach die Seite "Schau in dein Postfach" - dieselbe, ob es die Adresse gibt oder nicht.
-        meldung = PasswortTexte.UNTERWEGS
+        gesendetAn = "max@tcm.local"
         compose.onNodeWithText(PasswortTexte.POSTFACH_TITEL).assertIsDisplayed()
         compose.onNodeWithText("max@tcm.local", substring = true).assertIsDisplayed()
         compose.onNodeWithText(PasswortTexte.SPAM, substring = true).assertIsDisplayed()
         compose.onNodeWithText("Zurück zur Anmeldung").performClick()
         assertEquals(2, zurueck)
-        meldung = null
+        gesendetAn = null
         feldfehler = PasswortTexte.EMAIL_UNGUELTIG
         compose.onNodeWithText(PasswortTexte.EMAIL_UNGUELTIG).assertIsDisplayed()
         compose.runOnUiThread { vorgang.starten { awaitCancellation() } }
         compose.onNodeWithText("Link anfordern").assertIsDisplayed().performClick()
         assertEquals(2, abgesendet)
+    }
+
+    /** Scrollt die Leiste mit und ist der Knopf nicht zu sehen, steht der Fehler unten auf der Seite, bis man es noch einmal versucht. */
+    @Test
+    fun fehlerAmVerdecktenKnopfMeldetDieSeite() {
+        val vorgaenge = listOf(Knopfvorgang(), Knopfvorgang())
+        var festlegen by mutableStateOf(false)
+        zeige {
+            Box(Modifier.height(130.dp)) {
+                if (festlegen) {
+                    PasswortSetzenInhalt(PasswortZustand.Bereit("max@tcm.local"), TextFieldState(), TextFieldState(), null, vorgaenge[1], {}, {}, {}, {})
+                } else {
+                    PasswortVergessenInhalt(TextFieldState(), null, null, vorgaenge[0], zurueck = {}, absenden = {})
+                }
+            }
+        }
+        fun zuSehen() = compose.onAllNodesWithText(PasswortTexte.LINK_OFFEN).fetchSemanticsNodes().count { it.boundsInRoot.height > 0f }
+        for ((i, vorgang) in vorgaenge.withIndex()) {
+            festlegen = i == 1
+            compose.waitForIdle()
+            compose.runOnUiThread { vorgang.starten { Knopffehler(PasswortTexte.LINK_OFFEN) } }
+            compose.bis("Meldung auf Seite $i") { zuSehen() == 1 }
+            compose.runOnUiThread { vorgang.starten { awaitCancellation() } }
+            compose.bis("Meldung ist weg") { zuSehen() == 0 }
+        }
     }
 
     // ---- Kein Zugang ------------------------------------------------------------------
@@ -238,6 +271,50 @@ class AnmeldungTest {
         compose.onNodeWithText(Anmeldefehler.ANMELDEDATEN_FALSCH).assertDoesNotExist()
     }
 
+    /** Scheitert die Anmeldung, waehrend "Passwort vergessen?" offen ist, meldet sie sich nach der Rueckkehr nicht mehr. */
+    @Test
+    fun verlasseneAnmeldungMeldetSichNichtMehr() {
+        val t = bildschirm()
+        val tor = CountDownLatch(1)
+        t.server.auth("token") {
+            tor.await()
+            Antwort.authFehler(400, "invalid_credentials", "Invalid login credentials")
+        }
+        anmelden("max@tcm.local", "falsch")
+        compose.onNodeWithText("Passwort vergessen?").performClick()
+        // Danach geht noch eine ganze Anfrage hin und her; bis dahin ist die Antwort auf die Anmeldung da.
+        tor.countDown()
+        t.server.auth("recover") { Antwort(200, "{}") }
+        compose.onNodeWithContentDescription("E-Mail").performTextInput("max@tcm.local")
+        compose.onNodeWithText("Link anfordern").performClick()
+        compose.bisText(PasswortTexte.POSTFACH_TITEL)
+        compose.onNodeWithText("Zurück zur Anmeldung").performClick()
+        compose.onNodeWithText("Anmelden").assertIsEnabled()
+        compose.onNodeWithText(Anmeldefehler.ANMELDEDATEN_FALSCH).assertDoesNotExist()
+    }
+
+    /** Das Postfach nennt die Adresse, an die der Link ging, nicht was inzwischen im Feld steht. */
+    @Test
+    fun postfachNenntDieAdresseDesVersuchs() {
+        val t = bildschirm()
+        val tor = CountDownLatch(1)
+        t.server.auth("recover") {
+            tor.await()
+            Antwort(200, "{}")
+        }
+        compose.onNodeWithText("Passwort vergessen?").performClick()
+        compose.onNodeWithContentDescription("E-Mail").performTextInput("max@tcm.local")
+        compose.onNodeWithText("Link anfordern").performClick()
+        compose.onNodeWithContentDescription("E-Mail").performTextReplacement("erika@tcm.local")
+        tor.countDown()
+        compose.bisText(PasswortTexte.POSTFACH_TITEL)
+        compose.onNodeWithText("max@tcm.local", substring = true).assertIsDisplayed()
+        assertEquals("\"max@tcm.local\"", t.server.auths("recover").single().json["email"].toString())
+        // Zurueck im Formular steht, was zuletzt getippt wurde.
+        compose.onNodeWithText("Noch einmal").performClick()
+        compose.onNodeWithText("erika@tcm.local").assertIsDisplayed()
+    }
+
     /** "Passwort vergessen?" liegt ueber der Anmeldung: Link anfordern, Meldung lesen, zurueck. */
     @Test
     fun passwortVergessenMitSitzung() {
@@ -266,6 +343,7 @@ class AnmeldungTest {
         compose.onNodeWithText("Zurück zur Anmeldung").performClick()
         compose.onNodeWithText("Willkommen zurück auf dem Platz.").assertIsDisplayed()
     }
+
     /** Ohne Antwort ist offen, ob das Passwort schon gilt. Wer weitertippt, hat den Grund gelesen. */
     @Test
     fun passwortFestlegenMitSitzung() {

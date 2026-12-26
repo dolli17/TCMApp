@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -158,7 +159,7 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
 
     // Was der Knopf davon schon gezeigt hat. Steht hier, damit nach dem Drehen nichts ein zweites Mal kommt.
 
-    /** Der Versuch, dessen Fehler schon gemeldet ist. */
+    /** Der Versuch, dessen Fehler schon gemeldet oder dessen Erfolg schon weitergegeben ist. */
     internal var gemeldet = 0
 
     /** Der Fehler, der am Knopf steht; beim naechsten Versuch bleibt er stehen, bis das Ergebnis da ist. */
@@ -206,14 +207,19 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
 
 /**
  * Haelt den Vorgang ueber Drehen und Schriftwechsel; beim Verlassen der Seite
- * und bei einem neuen `gegenstand` bricht er ab. `beiErfolg` laeuft nur,
- * solange die Seite steht.
+ * bricht er ab. `beiErfolg` laeuft je Versuch einmal und nur, solange die Seite
+ * steht.
  */
 @Composable
-fun rememberKnopfvorgang(gegenstand: Any? = null, beiErfolg: () -> Unit = {}): Knopfvorgang {
-    val vorgang = retain(gegenstand) { Knopfvorgang() }
+fun rememberKnopfvorgang(beiErfolg: () -> Unit = {}): Knopfvorgang {
+    val vorgang = retain { Knopfvorgang() }
     val weiter by rememberUpdatedState(beiErfolg)
-    LaunchedEffect(vorgang, vorgang.stand) { if (vorgang.stand == Knopfstand.Erfolg) weiter() }
+    LaunchedEffect(vorgang, vorgang.nummer, vorgang.stand) {
+        if (vorgang.stand == Knopfstand.Erfolg && vorgang.gemeldet != vorgang.nummer) {
+            vorgang.gemeldet = vorgang.nummer
+            weiter()
+        }
+    }
     return vorgang
 }
 
@@ -223,9 +229,13 @@ fun rememberKnopfvorgang(gegenstand: Any? = null, beiErfolg: () -> Unit = {}): K
 @Stable
 class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
     init {
-        // Mitten in der Fehlerbewegung gedreht: Der Grund steht gleich da.
         val stand = vorgang.stand
-        if (stand is Knopfstand.Gescheitert && vorgang.gemeldet == vorgang.nummer) vorgang.amKnopf = stand.fehler
+        when {
+            // Mitten in der Fehlerbewegung gedreht: Der Grund steht gleich da.
+            stand is Knopfstand.Gescheitert && vorgang.gemeldet == vorgang.nummer -> vorgang.amKnopf = stand.fehler
+            // Verworfen, waehrend der Knopf nicht zu sehen war: Er klappt nicht erst jetzt zu.
+            stand == Knopfstand.Ruhe -> vorgang.amKnopf = null
+        }
     }
 
     /** Dunkler Grund mit Balken. */
@@ -430,15 +440,15 @@ internal fun Knopfaufschrift(titel: String, farbe: Color, bild: Knopfbild) {
  * Leiste unten steht er darueber (`inLeiste`), sonst darunter. Dahinter liegt
  * eine Karte, die selbst keinen Platz braucht.
  *
- * `beiVerdeckt`: Der Knopf ist gerade aus dem Bild gescrollt. Die Seite meldet
- * den Fehler dann selbst, statt zurueckzuspringen.
+ * `meldungen`: Ist der Knopf gerade aus dem Bild gescrollt, steht der Fehler
+ * dort, statt dass die Seite zurueckspringt.
  */
 @Composable
 fun KnopfGruppe(
     vorgang: Knopfvorgang,
     modifier: Modifier = Modifier,
     inLeiste: Boolean = false,
-    beiVerdeckt: ((String) -> Unit)? = null,
+    meldungen: SnackbarHostState? = null,
     knopf: @Composable (Knopfbild) -> Unit,
 ) {
     val f = TcmTheme.farben
@@ -449,7 +459,6 @@ fun KnopfGruppe(
     val gruppeZeigen = remember { BringIntoViewRequester() }
     val knopfZeigen = remember { BringIntoViewRequester() }
     val ort = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    val verdeckt by rememberUpdatedState(beiVerdeckt)
 
     LaunchedEffect(bild, vorgang.nummer, vorgang.stand) {
         bild.ohneBewegung = animationenAus(context)
@@ -468,7 +477,8 @@ fun KnopfGruppe(
                     } while (grund.steht !== fehler)
                 }
             } else {
-                verdeckt?.invoke(fehler.text)
+                // Endet mit diesem Stand: Beim naechsten Versuch und beim Weitertippen ist die Meldung weg.
+                launch { meldungen?.showSnackbar(RueckmeldungVisuals(fehler.text, ok = false)) }
             }
         })
     }

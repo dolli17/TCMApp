@@ -26,11 +26,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -53,9 +55,8 @@ fun PasswortSetzenBildschirm(zustand: PasswortZustand) {
     val passwort = rememberTextFieldState()
     val wiederholung = rememberTextFieldState()
     var feldfehler by rememberSaveable { mutableStateOf<String?>(null) }
-    // Bei Erfolg in die Weiche: sie kennt das offene Onboarding und "Kein Zugang". Oeffnet jemand waehrenddessen einen
-    // anderen Link, gehoert die Antwort nicht mehr hierher.
-    val vorgang = rememberKnopfvorgang(zustand, beiErfolg = sitzung::passwortSchliessen)
+    // Bei Erfolg in die Weiche: sie kennt das offene Onboarding und "Kein Zugang".
+    val vorgang = rememberKnopfvorgang(beiErfolg = sitzung::passwortSchliessen)
     var vergessenOffen by rememberSaveable { mutableStateOf(false) }
 
     // Wer weitertippt, korrigiert gerade. drop(1): nach dem Drehen bleibt der Fehler stehen.
@@ -124,15 +125,17 @@ fun PasswortSetzenInhalt(
         return
     }
     val bereit = zustand as? PasswortZustand.Bereit
+    val meldungen = remember { SnackbarHostState() }
     AnmeldeSeite(
         titel = PasswortTexte.SETZEN_TITEL,
         unterzeile = bereit?.konto?.let { "Für $it" } ?: PasswortTexte.SETZEN_UNTERZEILE,
         stil = AnmeldeStil.LINKS,
         fuss = if (bereit != null) {
-            { KnopfGruppe(vorgang, inLeiste = true) { GrossKnopf("Passwort festlegen", bild = it, aktion = speichern) } }
+            { KnopfGruppe(vorgang, inLeiste = true, meldungen = meldungen) { GrossKnopf("Passwort festlegen", bild = it, aktion = speichern) } }
         } else {
             null
         },
+        meldungen = meldungen,
     ) {
         if (bereit == null) {
             Box(Modifier.fillMaxWidth().heightIn(min = 80.dp), contentAlignment = Alignment.Center) {

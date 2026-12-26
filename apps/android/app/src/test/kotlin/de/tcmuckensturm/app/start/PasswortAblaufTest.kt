@@ -54,7 +54,6 @@ class PasswortAblaufTest {
     @Test
     fun texteWieInDerExpoApp() {
         assertEquals("Passwort festlegen", PasswortTexte.SETZEN_TITEL)
-        assertEquals("Wenn es zu dieser Adresse ein Konto gibt, ist die E-Mail unterwegs.", PasswortTexte.UNTERWEGS)
         assertEquals("Dieser Link ist abgelaufen oder wurde schon benutzt.", PasswortTexte.ABGELAUFEN)
     }
 

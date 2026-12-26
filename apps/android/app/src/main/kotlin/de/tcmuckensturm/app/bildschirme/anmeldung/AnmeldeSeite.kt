@@ -17,6 +17,7 @@ import de.tcmuckensturm.app.R
 import de.tcmuckensturm.app.bildschirme.Vereinsbild
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
 import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
+import de.tcmuckensturm.app.bildschirme.ScrollSeite
 import de.tcmuckensturm.app.bildschirme.SeiteMitLeiste
 import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.FeldKasten
@@ -109,7 +110,7 @@ fun AnmeldeSeite(
     zurueck: (() -> Unit)? = null,
     /** Unten fest, etwa der eine Knopf ("Link anfordern"). */
     fuss: (@Composable ColumnScope.() -> Unit)? = null,
-    /** Meldungen der ganzen Seite, unten ueber der Tastatur. */
+    /** Fuer Fehler, deren Knopf gerade weggescrollt ist; unten ueber der Tastatur. */
     meldungen: SnackbarHostState? = null,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
@@ -145,7 +146,7 @@ fun AnmeldeSeite(
     }
     Box(Modifier.fillMaxSize().background(f.bg).imePadding()) {
         if (fuss == null) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), content = seite)
+            ScrollSeite(inhalt = seite)
         } else {
             SeiteMitLeiste(fuss, verdeckt = WindowInsets.statusBars.getTop(LocalDensity.current), inhalt = seite)
         }

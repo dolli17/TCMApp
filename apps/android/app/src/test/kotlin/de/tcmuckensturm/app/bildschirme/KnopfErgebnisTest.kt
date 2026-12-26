@@ -14,6 +14,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -23,10 +24,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
@@ -37,12 +43,15 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
@@ -74,7 +83,7 @@ class KnopfErgebnisTest {
 
     private val impulse = mutableListOf<HapticFeedbackType>()
     private val antworten = mutableListOf<CompletableDeferred<Knopffehler?>>()
-    private val gemeldet = mutableListOf<String>()
+    private val meldungen = SnackbarHostState()
     private var erfolge = 0
     private var schrift by mutableStateOf(1f)
     private lateinit var vorgang: Knopfvorgang
@@ -87,7 +96,7 @@ class KnopfErgebnisTest {
     private fun Gruppe(titel: String = "Anmelden", inLeiste: Boolean = false, breite: Dp? = null) {
         val eigener = rememberKnopfvorgang(beiErfolg = { erfolge++ })
         vorgang = eigener
-        KnopfGruppe(eigener, if (breite != null) Modifier.width(breite) else Modifier, inLeiste, beiVerdeckt = { gemeldet += it }) {
+        KnopfGruppe(eigener, if (breite != null) Modifier.width(breite) else Modifier, inLeiste, meldungen) {
             bild = it
             GrossKnopf(titel, Modifier.testTag(KNOPF), bild = it) { eigener.starten { neueAntwort().await() } }
         }
@@ -269,16 +278,23 @@ class KnopfErgebnisTest {
         assertEquals(1, fehlerImpulse())
     }
 
+    /** Helle Schrift am Rand des Kreises waere ein Wortteil. Der Rand selbst ist rot oder blau, nie weiss. */
     @Test
     fun schriftIstNieAngeschnitten() {
         zeige { Gruppe("Passwort festlegen", breite = 220.dp) }
+        fun hellAmRand(): Boolean {
+            val pixel = knopf().captureToImage().toPixelMap()
+            val rand = ((pixel.width - bild.sichtbareBreite) / 2).toInt()
+            val mitte = pixel.height * 2 / 5..pixel.height * 3 / 5
+            return listOf(rand + 9, pixel.width - rand - 10).any { x -> mitte.any { y -> pixel[x, y].luminance() > 0.5f } }
+        }
         ausloesen()
         antworte(OHNE_ANTWORT)
-        repeat(60) {
+        repeat(40) {
             warte(16)
-            val sichtbar = if (bild.schriftPasst) bild.schrift.value else 0f
-            assertTrue("Bild $it", sichtbar == 0f || bild.schriftBreite <= bild.sichtbareBreite)
+            assertFalse("Bild $it, Kreis ${bild.kreis.value}", hellAmRand())
         }
+        assertEquals("Erneut versuchen", name())
         assertEquals(1f, bild.schrift.value, 0f)
     }
 
@@ -394,6 +410,58 @@ class KnopfErgebnisTest {
         assertEquals(1, antworten.size)
     }
 
+    /** Solange so ein Finger noch liegt, loest TalkBack trotzdem aus. */
+    @Test
+    fun fingerVonVorherHaeltTalkBackNichtAuf() {
+        zeige { Gruppe() }
+        ausloesen()
+        warte(400)
+        knopf().performTouchInput { down(center) }
+        antworte(FALSCH)
+        warte(700)
+        ausloesen()
+        assertEquals(2, antworten.size)
+        scheitern()
+        knopf().performTouchInput { up() }
+        compose.waitForIdle()
+        warte(100)
+        assertEquals("und das Loslassen zaehlt weiter nicht", 2, antworten.size)
+    }
+
+    /** Der Fokus der Tastatur bleibt samt Anzeige am Knopf. Eine Taste von vor dem Ergebnis loest nichts aus. */
+    @Test
+    fun derFokusBleibtBeimLadenAmKnopf() {
+        lateinit var eingabe: InputModeManager
+        zeige {
+            eingabe = LocalInputModeManager.current
+            Gruppe()
+        }
+        compose.runOnIdle { eingabe.requestInputMode(InputMode.Keyboard) }
+        knopf().performSemanticsAction(SemanticsActions.RequestFocus)
+        warte(1_000)
+        val mitFokus = farbe(0.1f)
+        knopf().performKeyInput { pressKey(Key.Enter) }
+        compose.waitForIdle()
+        warte(32)
+        assertEquals(1, antworten.size)
+        knopf().assertIsNotEnabled().assertIsFocused()
+        warte(400)
+        knopf().performKeyInput { keyDown(Key.Enter) }
+        antworte(FALSCH)
+        warte(1_000)
+        knopf().performKeyInput { keyUp(Key.Enter) }
+        compose.waitForIdle()
+        warte(1_000)
+        assertEquals("die Taste lag schon vorher", 1, antworten.size)
+        knopf().assertIsEnabled().assertIsFocused()
+        assertTrue("die Anzeige auch", nah(mitFokus, farbe(0.1f)))
+        assertEquals("ein Impuls vom Druecken, einer vom Fehler", listOf(HapticFeedbackType.ContextClick, HapticFeedbackType.Reject), impulse)
+        knopf().performKeyInput { pressKey(Key.Enter) }
+        compose.waitForIdle()
+        warte(32)
+        assertEquals(2, antworten.size)
+    }
+
     // ---- Seite wechselt, dreht, ruht --------------------------------------------------
 
     @Test
@@ -440,6 +508,55 @@ class KnopfErgebnisTest {
     }
 
     @Test
+    fun drehenNachDemErfolgGibtIhnNichtNochEinmalWeiter() {
+        val seite: @Composable () -> Unit = { Gruppe() }
+        zeige(seite)
+        ausloesen()
+        antworte(null)
+        assertEquals(1, erfolge)
+        drehen(seite)
+        assertEquals(1, erfolge)
+        knopf().assertIsNotEnabled()
+        // Ein weiterer Versuch zaehlt wieder.
+        compose.runOnUiThread { vorgang.freigeben() }
+        compose.waitForIdle()
+        warte(32)
+        ausloesen()
+        antworte(null)
+        assertEquals(2, erfolge)
+    }
+
+    /** Verworfen, waehrend der Knopf weg war: Der alte Grund klappt nicht noch sichtbar zu. */
+    @Test
+    fun verworfenerFehlerIstNachDerRueckkehrGleichWeg() {
+        var da by mutableStateOf(true)
+        zeige {
+            Column {
+                val eigener = rememberKnopfvorgang()
+                vorgang = eigener
+                if (da) KnopfGruppe(eigener) { GrossKnopf("Anmelden", Modifier.testTag(KNOPF), bild = it) { eigener.starten { neueAntwort().await() } } }
+                Text("Darunter", Modifier.testTag("darunter"))
+            }
+        }
+        val ohne = oben("darunter")
+        ausloesen()
+        scheitern()
+        compose.runOnUiThread {
+            vorgang.fehlerVerwerfen()
+            da = false
+        }
+        compose.waitForIdle()
+        warte(500)
+        compose.runOnUiThread { da = true }
+        compose.waitForIdle()
+        repeat(5) {
+            warte(16)
+            assertEquals(ohne, oben("darunter"), 0f)
+        }
+        compose.onNodeWithText(FALSCH.text).assertDoesNotExist()
+    }
+
+    @Test
     fun drehenNachDemFehlerWiederholtNichts() {
         val seite: @Composable () -> Unit = { Gruppe() }
         zeige(seite)
@@ -483,6 +600,24 @@ class KnopfErgebnisTest {
             assertEquals("Erneut versuchen", name())
             compose.onNodeWithText(OHNE_ANTWORT.text).assertIsDisplayed()
             assertEquals(1, fehlerImpulse())
+        } finally {
+            animationen(1f)
+        }
+    }
+
+    /** Auch nach einem Neuaufbau mitten im Laden: Die Form bleibt stehen, nur der Schatten blendet. */
+    @Test
+    fun ohneAnimationenTauchtNachDemDrehenNichtsEin() {
+        animationen(0f)
+        try {
+            val seite: @Composable () -> Unit = { Gruppe() }
+            zeige(seite)
+            val ruhe = schriftOben()
+            ausloesen()
+            warte(500)
+            assertEquals(ruhe, schriftOben(), 0f)
+            drehen(seite)
+            assertEquals(ruhe, schriftOben(), 0f)
         } finally {
             animationen(1f)
         }
@@ -570,6 +705,32 @@ class KnopfErgebnisTest {
         assertTrue("der Grund liegt dazwischen", oben(KNOPF) - oben("ende") > abstand + 20f)
     }
 
+    /** Steht der Knopf im Inhalt, waechst die Seite selbst. */
+    @Test
+    fun auchOhneLeisteBleibtDasEndeSichtbar() {
+        zeige {
+            Column(Modifier.height(400.dp)) {
+                ScrollSeite(scroll = rememberScrollState().also { scroll = it }) {
+                    Spacer(Modifier.height(500.dp))
+                    Gruppe()
+                    Text("Ende", Modifier.testTag("ende"))
+                }
+            }
+        }
+        compose.runOnUiThread { scroll.dispatchRawDelta(10_000f) }
+        compose.waitForIdle()
+        warte(32)
+        val ende = oben("ende")
+        ausloesen()
+        antworte(FALSCH)
+        repeat(60) {
+            warte(16)
+            assertEquals("in jedem Bild am Ende", scroll.maxValue, scroll.value)
+        }
+        assertEquals(ende, oben("ende"), 0.4f)
+        assertTrue("der Grund liegt dazwischen", oben("ende") - oben(KNOPF) > hoehe(KNOPF) + 20f)
+    }
+
     @Test
     fun reichtDerPlatzNichtScrolltDieLeisteMit() {
         mitLeiste(180.dp, 500.dp)
@@ -608,7 +769,7 @@ class KnopfErgebnisTest {
         val grund = compose.onNodeWithText(FALSCH.text).fetchSemanticsNode().boundsInRoot
         assertTrue("der ganze Grund ist zu sehen", grund.bottom / DICHTE <= 400.5f)
         assertTrue("und nur so weit wie noetig", scroll.value / DICHTE < 60f)
-        assertTrue(gemeldet.isEmpty())
+        assertNull(meldungen.currentSnackbarData)
     }
 
     @Test
@@ -622,8 +783,12 @@ class KnopfErgebnisTest {
         val stand = scroll.value
         scheitern()
         assertTrue("nur der wachsende Inhalt", abs(scroll.value - stand) <= 1)
-        assertEquals("die Seite meldet ihn", listOf(FALSCH.text), gemeldet)
+        assertEquals("die Seite meldet ihn", FALSCH.text, meldungen.currentSnackbarData?.visuals?.message)
         assertEquals(1, fehlerImpulse())
+        compose.runOnUiThread { vorgang.fehlerVerwerfen() }
+        compose.waitForIdle()
+        warte(32)
+        assertNull("bis man weitertippt", meldungen.currentSnackbarData)
     }
 
     private fun nah(a: Color, b: Color) = abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue) < 0.08f

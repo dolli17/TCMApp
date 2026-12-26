@@ -88,7 +88,7 @@ class BildschirmfotoTest {
     fun passwortVergessen() = foto("passwort-vergessen", dunkel = false) {
         PasswortVergessenInhalt(
             email = TextFieldState(),
-            meldung = null,
+            gesendetAn = null,
             feldfehler = null,
             vorgang = Knopfvorgang(),
             zurueck = {},
@@ -100,8 +100,8 @@ class BildschirmfotoTest {
     @Test
     fun passwortPostfach() = foto("passwort-postfach", dunkel = false) {
         PasswortVergessenInhalt(
-            email = TextFieldState("noah.brandt@example.com"),
-            meldung = PasswortTexte.UNTERWEGS,
+            email = TextFieldState(),
+            gesendetAn = "noah.brandt@example.com",
             feldfehler = null,
             vorgang = Knopfvorgang(),
             zurueck = {},

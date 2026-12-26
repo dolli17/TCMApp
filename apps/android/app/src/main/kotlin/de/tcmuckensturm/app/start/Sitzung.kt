@@ -82,8 +82,10 @@ class Sitzung(
     /** Der Link, ueber den noch die Rueckfrage entscheidet. */
     private var offenerLink: LinkInhalt? = null
 
-    /** Wie `runde`, fuer Links: oeffnet jemand einen neuen, verfaellt das Ergebnis des alten. */
-    private var linkRunde = 0
+    private val _linkRunde = MutableStateFlow(0)
+
+    /** Wie `runde`, fuer Links: oeffnet jemand einen neuen, verfaellt alles vom alten, auch die Eingaben. */
+    val linkRunde: StateFlow<Int> = _linkRunde.asStateFlow()
 
     /** Startet die Beobachtung. Der erste Stand nach dem Laden meldet die gespeicherte Sitzung. */
     fun starten() {
@@ -165,7 +167,7 @@ class Sitzung(
     /**
      * Fordert den Link zum Neusetzen an. Gibt bei Erfolg null zurueck, sonst die
      * Meldung fuer die Anzeige. Erfolg heisst nur "abgeschickt": ob es die Adresse
-     * gibt, verraet die Antwort nicht (PasswortTexte.UNTERWEGS).
+     * gibt, verraet die Antwort nicht.
      */
     suspend fun passwortLinkAnfordern(email: String): Meldung? = try {
         client.auth.resetPasswordForEmail(email.trim(), redirectUrl = umgebung.passwortRueckleitung)
@@ -188,7 +190,7 @@ class Sitzung(
      */
     fun linkOeffnen(adresse: String): Boolean {
         val link = Passwortlink.auswerten(adresse) ?: return false
-        linkRunde += 1
+        _linkRunde.value += 1
         offenerLink = link
         ausfuehren(PasswortAblauf.beimOeffnen(link, angemeldetesKonto()))
         return true
@@ -202,7 +204,7 @@ class Sitzung(
 
     /** "Abbrechen" in der Rueckfrage, "Zurueck" oder fertig: den Link verwerfen, zurueck in die Weiche. */
     fun passwortSchliessen() {
-        linkRunde += 1
+        _linkRunde.value += 1
         offenerLink = null
         _passwort.value = null
     }
@@ -249,7 +251,7 @@ class Sitzung(
                 val link = offenerLink ?: return
                 offenerLink = null
                 _passwort.value = PasswortZustand.Laden
-                val meine = linkRunde
+                val meine = _linkRunde.value
                 scope.launch { einloesen(link, schritt.abmelden, meine) }
             }
         }
@@ -275,15 +277,15 @@ class Sitzung(
                     LinkInhalt.Ungueltig, LinkInhalt.Ohne -> error("Kein Link zum Einloesen")
                 }
             }
-            if (meine != linkRunde) return
+            if (meine != _linkRunde.value) return
             _passwort.value = PasswortZustand.Bereit(konto)
         } catch (e: Zeitueberschreitung) {
-            if (meine != linkRunde) return
+            if (meine != _linkRunde.value) return
             _passwort.value = PasswortZustand.Fehler(PasswortAblauf.einloeseFehlerText(null, zeitUeberschritten = true))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (meine != linkRunde) return
+            if (meine != _linkRunde.value) return
             _passwort.value = PasswortZustand.Fehler(PasswortAblauf.einloeseFehlerText(authFehlerForm(e)))
         }
     }

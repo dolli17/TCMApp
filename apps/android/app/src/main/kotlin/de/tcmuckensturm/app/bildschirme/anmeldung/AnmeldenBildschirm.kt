@@ -25,7 +25,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -36,13 +35,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import de.tcmuckensturm.app.bildschirme.GrossKnopf
 import de.tcmuckensturm.app.bildschirme.KnopfGruppe
 import de.tcmuckensturm.app.bildschirme.Knopffehler
-import de.tcmuckensturm.app.bildschirme.Knopfstand
 import de.tcmuckensturm.app.bildschirme.Knopfvorgang
-import de.tcmuckensturm.app.bildschirme.RueckmeldungVisuals
 import de.tcmuckensturm.app.bildschirme.rememberKnopfvorgang
 import de.tcmuckensturm.app.start.LocalSitzung
+import de.tcmuckensturm.app.start.StartZiel
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.filter
 
 @Composable
 fun AnmeldenBildschirm() {
@@ -53,14 +51,24 @@ fun AnmeldenBildschirm() {
     val vorgang = rememberKnopfvorgang()
     var vergessenOffen by rememberSaveable { mutableStateOf(false) }
 
+    // Von "Kein Zugang" sofort zurueck: Die Weiche blendet noch, und dieselbe Seite wird wieder gebraucht.
+    LaunchedEffect(vorgang) {
+        sitzung.ziel.drop(1).filter { it == StartZiel.Anmelden }.collect { vorgang.freigeben() }
+    }
+
     // Wer weitertippt, korrigiert gerade. drop(1): nach dem Drehen bleibt der Fehler stehen.
     LaunchedEffect(vorgang) {
         snapshotFlow { email.text.toString() to passwort.text.toString() }.drop(1).collect { vorgang.fehlerVerwerfen() }
     }
 
     if (vergessenOffen) {
-        BackHandler { vergessenOffen = false }
-        PasswortVergessenBildschirm(zurueck = { vergessenOffen = false })
+        val zurueck = {
+            // Lief die Anmeldung noch und ist inzwischen gescheitert: Der Fehler gehoert zu einer verlassenen Seite.
+            vorgang.fehlerVerwerfen()
+            vergessenOffen = false
+        }
+        BackHandler(onBack = zurueck)
+        PasswortVergessenBildschirm(zurueck)
         return
     }
 
@@ -93,10 +101,7 @@ fun AnmeldenInhalt(
     beimVergessen: () -> Unit,
     beimAnmelden: () -> Unit,
 ) {
-    // Wer waehrend des Anmeldens weggescrollt hat, liest den Fehler unten auf der Seite.
     val meldungen = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
-    LaunchedEffect(vorgang.stand) { if (vorgang.stand !is Knopfstand.Gescheitert) meldungen.currentSnackbarData?.dismiss() }
     AnmeldeSeite(
         titel = "Willkommen zurück auf dem Platz.",
         unterzeile = "Melde dich mit deiner Vereins-E-Mail an.",
@@ -121,9 +126,7 @@ fun AnmeldenInhalt(
         Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             LeiserVerweis("Passwort vergessen?", aktion = beimVergessen)
             // Der Grund verraet bewusst nicht, ob die Adresse existiert.
-            KnopfGruppe(vorgang, beiVerdeckt = { scope.launch { meldungen.showSnackbar(RueckmeldungVisuals(it, ok = false)) } }) { bild ->
-                GrossKnopf("Anmelden", bild = bild, aktion = beimAnmelden)
-            }
+            KnopfGruppe(vorgang, meldungen = meldungen) { GrossKnopf("Anmelden", bild = it, aktion = beimAnmelden) }
             if (antrag != null) AnmeldeFusszeile("Noch kein Mitglied?", "Antrag stellen", antrag, Modifier.padding(top = 40.dp))
         }
     }

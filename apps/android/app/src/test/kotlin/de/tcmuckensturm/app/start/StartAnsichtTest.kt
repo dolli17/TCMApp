@@ -7,7 +7,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -120,6 +122,27 @@ class StartAnsichtTest {
         assertEquals(StartZiel.Anmelden, test.sitzung.ziel.value)
     }
 
+    /** Zurueck, waehrend die Weiche noch blendet: Dieselbe Anmeldung steht wieder da und laesst sich benutzen. */
+    @Test
+    fun vonKeinZugangSofortZurueck() {
+        test.anmeldungGelingt("""{"zugang":false,"grund":"gesperrt","onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        zeige()
+        compose.bisText("Willkommen zurück auf dem Platz.")
+        compose.mainClock.autoAdvance = false
+        anmelden()
+        compose.bis("Kein Zugang") { test.sitzung.ziel.value is StartZiel.KeinZugang }
+        compose.bis("blendet noch") {
+            compose.mainClock.advanceTimeByFrame()
+            compose.zeigt("Zur Anmeldung")
+        }
+        assertTrue("die Anmeldung ist noch da", compose.zeigt("Willkommen zurück auf dem Platz."))
+        compose.onNodeWithText("Zur Anmeldung").performClick()
+        compose.bis("Weiche") { test.sitzung.ziel.value == StartZiel.Anmelden }
+        compose.mainClock.autoAdvance = true
+        compose.bis("Anmelden ist frei") { compose.onAllNodes(hasText("Anmelden") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(!compose.zeigt("Zur Anmeldung"))
+    }
+
     @Test
     fun offenesOnboarding() {
         test.anmeldungGelingt("""{"zugang":true,"grund":null,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
@@ -142,11 +165,36 @@ class StartAnsichtTest {
         zeige()
         compose.bisText("Willkommen zurück auf dem Platz.")
         assertTrue(test.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=abc123&type=recovery"))
-        compose.bis("Passwort setzen") {
-            compose.onAllNodes(androidx.compose.ui.test.hasContentDescription("Neues Passwort")).fetchSemanticsNodes().isNotEmpty()
-        }
+        compose.bis("Passwort setzen") { felderDa() }
         compose.onNodeWithContentDescription("Passwort wiederholen").assertIsDisplayed()
     }
+
+    /** Ein neuer Link raeumt auf: weder die Seite "Passwort vergessen" noch die Eingaben des alten bleiben stehen. */
+    @Test
+    fun neuerLinkBeginntVonVorn() {
+        test.anmeldungGelingt()
+        test.server.auth("verify") { Antwort.authFehler(403, "otp_expired", "Email link is invalid or has expired") }
+        zeige()
+        compose.bisText("Willkommen zurück auf dem Platz.")
+        test.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=alt&type=recovery")
+        compose.bisText("Neuen Link anfordern")
+        compose.onNodeWithText("Neuen Link anfordern").performClick()
+        compose.bisText(PasswortTexte.VERGESSEN_TITEL)
+
+        test.server.auth("verify") { Antwort.sitzung("at-link", "erika@tcm.local") }
+        test.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=neu&type=recovery")
+        compose.bis("Felder") { felderDa() }
+        compose.onNodeWithContentDescription("Neues Passwort").performTextInput("neues-passwort")
+
+        // Derselbe Link noch einmal: Jetzt ist jemand angemeldet, und die App fragt erst.
+        test.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=neu&type=recovery")
+        compose.bisText("Fortfahren")
+        compose.onNodeWithText("Fortfahren").performClick()
+        compose.bis("Felder") { felderDa() }
+        assertEquals("", compose.onNodeWithContentDescription("Neues Passwort").fetchSemanticsNode().config[SemanticsProperties.InputText].text)
+    }
+
+    private fun felderDa() = compose.onAllNodes(hasContentDescription("Neues Passwort")).fetchSemanticsNodes().isNotEmpty()
 
     @Test
     fun konfigurationFehlt() {

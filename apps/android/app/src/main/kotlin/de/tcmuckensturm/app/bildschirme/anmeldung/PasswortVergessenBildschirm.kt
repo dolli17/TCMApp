@@ -21,10 +21,12 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -40,10 +42,12 @@ import kotlinx.coroutines.flow.drop
 fun PasswortVergessenBildschirm(zurueck: () -> Unit) {
     val sitzung = LocalSitzung.current
     val email = rememberTextFieldState()
-    var meldung by rememberSaveable { mutableStateOf<String?>(null) }
-    var feldfehler by rememberSaveable { mutableStateOf<String?>(null) }
+    // Wohin der Link geht. Das Feld kann schon etwas anderes sagen, wenn die Antwort kommt.
+    var adresse by rememberSaveable { mutableStateOf("") }
     // Gespeichert, denn zum Lesen der E-Mail wechselt man die App.
-    val vorgang = rememberKnopfvorgang(beiErfolg = { meldung = PasswortTexte.UNTERWEGS })
+    var unterwegs by rememberSaveable { mutableStateOf(false) }
+    var feldfehler by rememberSaveable { mutableStateOf<String?>(null) }
+    val vorgang = rememberKnopfvorgang(beiErfolg = { unterwegs = true })
 
     // Wer weitertippt, korrigiert gerade. drop(1): nach dem Drehen bleibt der Fehler stehen.
     LaunchedEffect(vorgang) {
@@ -55,23 +59,24 @@ fun PasswortVergessenBildschirm(zurueck: () -> Unit) {
 
     PasswortVergessenInhalt(
         email = email,
-        meldung = meldung,
+        gesendetAn = adresse.takeIf { unterwegs },
         feldfehler = feldfehler,
         vorgang = vorgang,
         zurueck = zurueck,
         nochmal = {
-            meldung = null
+            unterwegs = false
             vorgang.freigeben()
         },
         absenden = {
             if (!vorgang.gesperrt) {
-                val adresse = email.text.toString()
-                feldfehler = PasswortRegeln.adressePruefen(adresse)
+                val eingabe = email.text.toString().trim()
+                feldfehler = PasswortRegeln.adressePruefen(eingabe)
                 if (feldfehler != null) {
                     vorgang.fehlerVerwerfen()
                 } else {
+                    adresse = eingabe
                     vorgang.starten {
-                        sitzung.passwortLinkAnfordern(adresse)?.let { Knopffehler(if (it.ohneAntwort) PasswortTexte.LINK_OFFEN else it.text) }
+                        sitzung.passwortLinkAnfordern(eingabe)?.let { Knopffehler(if (it.ohneAntwort) PasswortTexte.LINK_OFFEN else it.text) }
                     }
                 }
             }
@@ -82,7 +87,8 @@ fun PasswortVergessenBildschirm(zurueck: () -> Unit) {
 @Composable
 fun PasswortVergessenInhalt(
     email: TextFieldState,
-    meldung: String?,
+    /** Nach dem Absenden die Adresse, sonst null. */
+    gesendetAn: String?,
     /** Was an der Adresse nicht stimmt; steht am Feld. */
     feldfehler: String?,
     vorgang: Knopfvorgang,
@@ -91,19 +97,14 @@ fun PasswortVergessenInhalt(
     nochmal: () -> Unit = {},
 ) {
     val f = TcmTheme.farben
-    if (meldung != null) {
+    if (gesendetAn != null) {
         // Dieselbe Seite, ob es die Adresse gibt oder nicht.
-        val adresse = email.text.toString().trim()
         MittelSeite(
             titel = PasswortTexte.POSTFACH_TITEL,
             text = buildAnnotatedString {
-                if (adresse.isEmpty()) {
-                    append("${PasswortTexte.UNTERWEGS} ${PasswortTexte.SPAM}")
-                } else {
-                    append("Wenn es zu ")
-                    withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = f.ink)) { append(adresse) }
-                    append(" ein Konto gibt, ist die E-Mail unterwegs. ${PasswortTexte.SPAM}")
-                }
+                append("Wenn es zu ")
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = f.ink)) { append(gesendetAn) }
+                append(" ein Konto gibt, ist die E-Mail unterwegs. ${PasswortTexte.SPAM}")
             },
             zurueck = zurueck,
             bild = { MittelBild.Postfach() },
@@ -113,12 +114,14 @@ fun PasswortVergessenInhalt(
         }
         return
     }
+    val meldungen = remember { SnackbarHostState() }
     AnmeldeSeite(
         titel = PasswortTexte.VERGESSEN_TITEL,
         unterzeile = PasswortTexte.VERGESSEN_UNTERZEILE,
         stil = AnmeldeStil.LINKS,
         zurueck = zurueck,
-        fuss = { KnopfGruppe(vorgang, inLeiste = true) { GrossKnopf("Link anfordern", bild = it, aktion = absenden) } },
+        fuss = { KnopfGruppe(vorgang, inLeiste = true, meldungen = meldungen) { GrossKnopf("Link anfordern", bild = it, aktion = absenden) } },
+        meldungen = meldungen,
     ) {
         AnmeldeFeld(
             beschriftung = "E-Mail",

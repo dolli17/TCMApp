@@ -44,12 +44,19 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -86,18 +93,18 @@ internal val EIGENE_DAUER = object : MotionDurationScale {
 
 /** Wie weit ein Knopf eingetaucht ist. Verbindet die Flaeche fuer Tipps ([druckbar]) mit dem Bild ([eintauchen]). */
 @Stable
-class Knopfdruck internal constructor(haelt: Boolean) {
+class Knopfdruck internal constructor(haelt: Boolean, ohneBewegung: Boolean) {
     /** Nimmt keine Tipps an. */
     internal var gesperrt by mutableStateOf(false)
+
+    /** Gesperrt, weil der eigene Vorgang laeuft: Dabei behaelt er den Fokus der Tastatur. */
+    internal var haelt by mutableStateOf(haelt)
 
     /** Meldet, was Finger und Tasten auf dem Knopf tun. Bei jedem Sperren und Freigeben eine neue. */
     internal var quelle by mutableStateOf(MutableInteractionSource())
 
     /** Der Finger hat sich seit dem Aufsetzen bewegt, oder ein zweiter liegt daneben: Es kann noch ein Wischen werden. */
     internal var wandert = false
-
-    /** Der Finger lag schon da, als der Knopf noch gesperrt war. Compose zaehlte sein Loslassen sonst als Tipp. */
-    internal var zuFrueh = false
 
     /** So tief steht der Knopf, wenn ihn niemand drueckt. */
     internal var ruhe = if (haelt) TIEFE_LADEN else 0f
@@ -106,7 +113,7 @@ class Knopfdruck internal constructor(haelt: Boolean) {
     internal val tiefe = Animatable(ruhe)
 
     /** Animationen aus: nur der Schatten blendet, die Form bleibt stehen. */
-    internal var ohneBewegung by mutableStateOf(false)
+    internal var ohneBewegung by mutableStateOf(ohneBewegung)
 }
 
 /**
@@ -117,15 +124,17 @@ class Knopfdruck internal constructor(haelt: Boolean) {
  */
 @Composable
 fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, haptik: Boolean = true, haelt: Boolean = false): Knopfdruck {
-    val druck = remember { Knopfdruck(haelt) }
+    val context = LocalContext.current
+    val druck = remember { Knopfdruck(haelt, animationenAus(context)) }
     druck.gesperrt = gesperrt
+    druck.haelt = haelt
     // Im Scrollbereich meldet Compose einen Druck erst nach 100 ms, auch wenn der Knopf inzwischen gesperrt wurde, und
     // sein Ende dann nie. Er landet in der alten Quelle, der niemand mehr zuhoert. Wo der Knopf gesperrt noch Tipps
-    // annimmt, passen Druck und Ende zusammen; dort kostete eine neue Quelle nur Fokusanzeige und gehaltene Tasten.
-    druck.quelle = remember(gesperrt) { MutableInteractionSource() }
+    // annimmt oder den Fokus behaelt, passen Druck und Ende zusammen; dort kostete eine neue Quelle nur Fokusanzeige
+    // und gehaltene Tasten.
+    druck.quelle = remember(gesperrt && !haelt) { MutableInteractionSource() }
 
     val impulse = LocalHapticFeedback.current
-    val context = LocalContext.current
     val still by rememberUpdatedState(ruht)
     val beginnen by rememberUpdatedState {
         // Frisch gelesen: ruhig() merkt sich die Einstellung, solange der Bildschirm steht.
@@ -185,26 +194,33 @@ private suspend fun Knopfdruck.hinauf() {
 internal fun animationenAus(context: Context): Boolean =
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
-/** Nimmt die Tipps an. Steht vor [eintauchen] und bewegt sich nie mit. */
+/**
+ * Nimmt die Tipps an. Steht vor [eintauchen] und bewegt sich nie mit. Was
+ * aufsetzt, solange der Knopf gesperrt ist, zaehlt auch beim Loslassen nicht.
+ */
 fun Modifier.druckbar(druck: Knopfdruck, aktion: () -> Unit): Modifier =
-    pointerInput(druck) { wandernMerken(druck) }
-        .clickable(druck.quelle, indication = null, enabled = !druck.gesperrt, role = Role.Button) { if (!druck.zuFrueh) aktion() }
+    pointerInput(druck) { fingerLesen(druck) }
+        .onPreviewKeyEvent { druck.gesperrt && it.type == KeyEventType.KeyDown && it.key in AUSLOESER }
+        .semantics { if (druck.gesperrt) disabled() }
+        // Ganz abgeschaltet gaebe clickable den Fokus ab.
+        .clickable(druck.quelle, indication = null, enabled = !druck.gesperrt || druck.haelt, role = Role.Button) {
+            if (!druck.gesperrt) aktion()
+        }
 
-/** Liest nur mit und verbraucht nichts. */
-private suspend fun PointerInputScope.wandernMerken(druck: Knopfdruck) = awaitEachGesture {
+/** Die Tasten, die clickable als Tipp nimmt. */
+private val AUSLOESER = setOf(Key.Enter, Key.NumPadEnter, Key.DirectionCenter, Key.Spacebar)
+
+private suspend fun PointerInputScope.fingerLesen(druck: Knopfdruck) = awaitEachGesture {
     val start = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-    druck.zuFrueh = druck.gesperrt
+    // clickable merkt sich den Finger sonst auch abgeschaltet. Scrollen geht trotzdem.
+    if (druck.gesperrt) start.consume()
     try {
         do {
             val alle = awaitPointerEvent(PointerEventPass.Initial).changes
             if (alle.any { it.id != start.id || (it.position - start.position).getDistance() > WANDERT.toPx() }) druck.wandert = true
         } while (alle.any { it.pressed })
-        druck.wandert = false
-        // Erst nach dem Tipp, den dieses Loslassen ausloest.
-        awaitPointerEvent(PointerEventPass.Final)
     } finally {
         druck.wandert = false
-        druck.zuFrueh = false
     }
 }
 

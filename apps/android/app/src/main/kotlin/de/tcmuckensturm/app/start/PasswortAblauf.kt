@@ -25,9 +25,6 @@ object PasswortTexte {
     const val VERGESSEN_TITEL = "Passwort vergessen"
     const val VERGESSEN_UNTERZEILE = "Wir schicken dir einen Link zum Neusetzen."
 
-    /** Dieselbe Meldung, ob es die Adresse gibt oder nicht (passwortLinkAnfordern in daten.ts). */
-    const val UNTERWEGS = "Wenn es zu dieser Adresse ein Konto gibt, ist die E-Mail unterwegs."
-
     /** Die Mail landet bei manchen Anbietern im Spam (U31). */
     const val SPAM = "Schau auch im Spam-Ordner nach."
 

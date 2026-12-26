@@ -3,7 +3,8 @@
  *
  * Der Inhalt scrollt, die Leiste mit der Hauptaktion steht. Bleibt daneben
  * kein Platz mehr fuer ein Feld (grosse Schrift, offene Tastatur, Querformat),
- * scrollt sie als letztes Stueck der Seite mit.
+ * scrollt sie als letztes Stueck der Seite mit. [ScrollSeite] ist dieselbe
+ * Seite ohne Leiste.
  */
 
 package de.tcmuckensturm.app.bildschirme
@@ -59,13 +60,7 @@ fun SeiteMitLeiste(
     var hoeheLeiste by remember { mutableIntStateOf(0) }
     val feld = with(LocalDensity.current) { (24.dp + 44.sp.toDp()).roundToPx() }
     val scrolltMit = hoehe > 0 && hoehe - verdeckt - hoeheLeiste < feld
-    val bereich = Modifier
-        .layout { messbar, grenzen ->
-            val p = messbar.measure(grenzen)
-            ende.nachfuehren()
-            layout(p.width, p.height) { p.place(0, 0) }
-        }
-        .verticalScroll(scroll)
+    val bereich = Modifier.bereich(ende)
 
     // Sonst haelt der Scrollbereich das Feld ueber der Tastatur; der neue weiss davon noch nichts.
     val view = LocalView.current
@@ -94,20 +89,35 @@ fun SeiteMitLeiste(
         FussLeiste(
             Modifier.onSizeChanged {
                 hoeheLeiste = it.height
-                ende.leisteGemessen(it.height)
+                ende.gemessen(it.height)
             },
             inhalt = leiste,
         )
     }
 }
 
-/** War man am Ende der Seite, bleibt das Ende sichtbar, wenn die Leiste waechst. */
-private class EndeHalten(private val scroll: ScrollState) {
+/** Der Knopf steht im Inhalt und scrollt mit. */
+@Composable
+fun ScrollSeite(modifier: Modifier = Modifier, scroll: ScrollState = rememberScrollState(), inhalt: @Composable ColumnScope.() -> Unit) {
+    val ende = remember(scroll) { EndeHalten(scroll) }
+    Column(modifier.fillMaxSize().bereich(ende).onSizeChanged { ende.gemessen(it.height) }, content = inhalt)
+}
+
+private fun Modifier.bereich(ende: EndeHalten): Modifier = this
+    .layout { messbar, grenzen ->
+        val p = messbar.measure(grenzen)
+        ende.nachfuehren()
+        layout(p.width, p.height) { p.place(0, 0) }
+    }
+    .verticalScroll(ende.scroll)
+
+/** War man am Ende der Seite, bleibt das Ende sichtbar, wenn die Leiste oder der Inhalt waechst. */
+private class EndeHalten(val scroll: ScrollState) {
     private var vorher = 0
     private var weg = 0
 
-    /** Kommt vor dem neuen Scrollbereich: [ScrollState.maxValue] gilt hier noch fuer die alte Leiste. */
-    fun leisteGemessen(hoehe: Int) {
+    /** Kommt vor dem neuen Scrollbereich: [ScrollState.maxValue] gilt hier noch fuer die alte Hoehe. */
+    fun gemessen(hoehe: Int) {
         val mehr = hoehe - vorher
         if (vorher > 0 && mehr > 0 && Snapshot.withoutReadObservation { scroll.value >= scroll.maxValue }) weg += mehr
         vorher = hoehe
