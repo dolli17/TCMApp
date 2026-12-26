@@ -6,6 +6,7 @@ import XCTest
 final class HakenTests: BildschirmTestfall {
     private lazy var uhr = stelleUhr()
     private let zustand = KontoZustand()
+    private var gezeigt: [Bool] = []
 
     override func setUp() async throws {
         try await super.setUp()
@@ -129,6 +130,25 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [.success, .error])
     }
 
+    /// Die Absage kommt, waehrend der Tab noch ueberblendet: Auch dann bleibt die Seite offen, und der Grund steht beim Wiederkommen da.
+    func testAbsageWaehrendDerTabWechselt() async throws {
+        let (vorgang, tabs, nein) = (Vorgang(), TabWahl(), Fehlschlag(text: "Das geht nicht."))
+        let lauf = try XCTUnwrap(vorgang.starte())
+        buehne.zeige(ZweiTabs(wahl: tabs, konto: VorgangSeite(
+            vorgang: vorgang, fuss: GrossKnopf(titel: "Speichern", vorgang: vorgang) {}
+        ) { Text("Seite") }.beimSeitenwechsel { [unowned self] geht, _ in
+            if geht, gezeigt.isEmpty { Task { self.gezeigt.append(vorgang.gescheitert(lauf, nein, dahinter: true)) } }
+        }))
+        await buehne.atme(0.5)
+        await tabs.zu(1, buehne)
+        XCTAssertEqual(gezeigt, [true])
+        XCTAssertEqual(angesagt, [])
+        await tabs.zu(0, buehne)
+        XCTAssertTrue(buehne.enthaelt(nein.text), "\(buehne.texte())")
+        XCTAssertEqual(angesagt, [nein.text])
+        XCTAssertEqual(haptik, [.error])
+    }
+
     /// Den Haken sieht im anderen Tab niemand: Die Seite schliesst sofort und sagt es selbst.
     func testTabWechselWaehrendDesHakens() async {
         let (a, tabs) = (Attrappe(), TabWahl())
@@ -142,25 +162,30 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [.success])
     }
 
-    /// Zurueck, solange der Haken steht: sofort und ohne Rueckfrage. Der geplante Wechsel schliesst danach auch dieselbe, neu geoeffnete Seite nicht.
+    /// Zurueck nach dem Erfolg: sofort und ohne Rueckfrage. Der geplante Wechsel schliesst danach auch dieselbe, neu geoeffnete Seite nicht.
+    /// Im Kreis fehlt der Haken noch, also sagt es die Seite dahinter. Danach wiederholt sie ihn nicht.
     func testZurueckWaehrendDesHakens() async {
-        let a = Attrappe()
-        await meineDaten(a)
-        await sende("Speichern", "person_aendern", a)
-        XCTAssertTrue(buehne.tippe("Zurück"))
-        await buehne.atme(0.8)
-        XCTAssertFalse(buehne.enthaelt("Änderungen verwerfen?"))
-        XCTAssertEqual(zustand.pfad, [])
-        XCTAssertTrue(buehne.enthaelt("Gespeichert."), "Den Haken hat niemand zu Ende gesehen: \(buehne.texte())")
+        for imKreis in [true, false] {
+            let a = Attrappe()
+            await meineDaten(a)
+            await sende("Speichern", "person_aendern", a)
+            if !imKreis { await uhr.vor(340) }
+            XCTAssertTrue(buehne.tippe("Zurück"))
+            await buehne.atme(0.8)
+            XCTAssertFalse(buehne.enthaelt("Änderungen verwerfen?"))
+            XCTAssertEqual(zustand.pfad, [])
+            XCTAssertEqual(buehne.enthaelt("Gespeichert."), imKreis, "\(buehne.texte())")
 
-        zustand.pfad = [.blatt(.daten)]
-        await buehne.warteAuf(["Speichern"])
-        await buehne.atme(0.6)
-        await bisZumWechsel()
-        XCTAssertEqual(zustand.pfad, [.blatt(.daten)])
-        XCTAssertTrue(frei("Speichern"))
-        XCTAssertEqual(angesagt, ["Gespeichert."])
-        XCTAssertEqual(haptik, [.success])
+            zustand.pfad = [.blatt(.daten)]
+            await buehne.warteAuf(["Speichern"])
+            await buehne.atme(0.6)
+            await bisZumWechsel()
+            XCTAssertEqual(zustand.pfad, [.blatt(.daten)])
+            XCTAssertTrue(frei("Speichern"))
+            zustand.pfad = []
+        }
+        XCTAssertEqual(angesagt, ["Gespeichert.", "Gespeichert."])
+        XCTAssertEqual(haptik, [.success, .success])
     }
 
     /// Schon vor der Antwort gegangen und dieselbe Seite wieder geoeffnet: Sie bleibt offen, das Ergebnis steht in der Leiste.
@@ -392,6 +417,7 @@ final class HakenTests: BildschirmTestfall {
         await buehne.tippeText("Flutlicht", feld: "Titel")
         await buehne.atme()
         let geladen = a.aufrufe("ideen").count
+        a.setze("rueckmeldung_anlegen", json: #""c0000000-0000-4000-8000-000000000009""#)
         await sende("Idee senden", "rueckmeldung_anlegen", a)
         XCTAssertEqual(a.aufrufe("ideen").count, geladen + 1, "Die Liste laedt schon unter dem Haken.")
         XCTAssertTrue(buehne.enthaelt("Idee senden"))

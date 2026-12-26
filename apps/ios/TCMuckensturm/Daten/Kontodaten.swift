@@ -93,9 +93,9 @@ struct Kontodaten: Sendable {
     init(client: SupabaseClient) { self.init(Rpc(client: client)) }
 
     /// Schreibt und macht aus jedem Fehler die Meldung fuer das Formular.
-    private func schreiben(_ erfolg: String, _ name: String, _ p: RpcParameter = [:]) async -> Ergebnis {
+    private func schreiben(_ erfolg: String, _ name: String, _ p: RpcParameter = [:], gibtWert: Bool = false) async -> Ergebnis {
         if !prueft { return await rpc.schreiben(name, p).map { .fehler($0) } ?? .erfolg(erfolg) }
-        if let fehler = await rpc.versuche(name, p) { return .fehler(fehler) }
+        if let fehler = await rpc.versuche(name, p, gibtWert: gibtWert) { return .fehler(fehler) }
         return .erfolg(erfolg)
     }
 
@@ -127,7 +127,7 @@ struct Kontodaten: Sendable {
             "p_iban": .string(Iban.normalisiert(iban)),
             "p_inhaber": .string(kontoinhaber.trimmingCharacters(in: .whitespacesAndNewlines)),
             "p_zustimmung": .bool(true),
-        ])
+        ], gibtWert: true)
     }
 
     func merkmale() async throws -> [MerkmalZeile] {

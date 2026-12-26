@@ -55,6 +55,7 @@ final class IdeendatenTests: XCTestCase {
 
     /// Ohne Beschreibung und ohne Version fehlen die Parameter, statt null zu sein.
     func testAnlegenFehlerOhneOptionale() async {
+        a.setze("rueckmeldung_anlegen", json: #""c0000000-0000-4000-8000-000000000009""#)
         let r = await Ideendaten(client: a.client()).anlegen(art: .fehler, titel: "Absturz", beschreibung: "  ", version: nil)
         XCTAssertEqual(r, .erfolg("Danke, dein Fehler ist beim Vorstand angekommen."))
         XCTAssertEqual(a.letzte("rueckmeldung_anlegen") as? [String: String], ["p_art": "fehler", "p_titel": "Absturz", "p_plattform": "ios"])

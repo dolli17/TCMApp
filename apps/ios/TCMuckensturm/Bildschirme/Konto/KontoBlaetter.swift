@@ -89,7 +89,7 @@ struct KontoBlattInhalt: View {
             let text = r.ohneAntwort ? ohneAntwort ?? r.meldung : r.meldung
             let gezeigt = vorgang.gescheitert(lauf, Fehlschlag(
                 text: text, feld: r.feld, wiederholbar: r.ohneAntwort && ohneAntwort == nil, ohneAntwort: r.ohneAntwort
-            ))
+            ), dahinter: true)
             // Was nur ein Feld betraf, ist mit der Seite erledigt.
             if !gezeigt, r.feld == nil {
                 ErgebnisHaptik.senden(.error)

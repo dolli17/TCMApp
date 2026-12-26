@@ -269,7 +269,7 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
         await buehne.atme(0.8)
         XCTAssertFalse(buehne.enthaelt("Änderungen verwerfen?"))
         XCTAssertFalse(buehne.enthaelt("Speichern"))
-        XCTAssertTrue(buehne.enthaelt("Anteil im Eintrittsjahr gespeichert."), "Den Haken hat niemand zu Ende gesehen: \(buehne.texte())")
+        XCTAssertFalse(buehne.enthaelt("Anteil im Eintrittsjahr gespeichert."), "Den Haken sieht man noch im Zugehen: \(buehne.texte())")
         await oeffne(zeile, "Speichern")
         await bisZumWechsel()
         XCTAssertTrue(buehne.enthaelt("Speichern"))

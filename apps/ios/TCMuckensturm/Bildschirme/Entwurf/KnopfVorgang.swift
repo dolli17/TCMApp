@@ -22,20 +22,15 @@ struct Fehlschlag: Equatable {
 }
 
 /// Wie ein bestaetigter Erfolg auf der Seite dahinter ankommt.
-enum Haken {
-    /// Kreis und Haken standen bis zum Wechsel da.
-    case gesehen
-    /// Die Seite ist noch offen, der Haken war aber nicht zu sehen: ein anderer Tab davor oder der Knopf weggerollt.
-    case verdeckt
-    /// Die Seite ist schon zu. Dieselbe kann inzwischen neu offen sein.
-    case verlassen
-
-    /// Ob noch etwas zu schliessen ist.
-    var schliesst: Bool { self != .verlassen }
+struct Haken: Equatable {
+    /// Er stand im Bild. Wer schon im Kreis geht oder den Knopf wegrollt, hat ihn verpasst.
+    let gesehen: Bool
+    /// Die Seite ist noch offen. Sonst kann inzwischen dieselbe neu offen sein, und die bleibt.
+    let schliesst: Bool
 
     /// Was die Leiste auf der Seite dahinter zeigt. Hat der Haken es schon gesagt, wird es nur vorgelesen.
     @MainActor func leiste(_ text: String) -> String? {
-        guard self == .gesehen else { return text }
+        guard gesehen else { return text }
         FehlerAnsage.beimWechsel(text)
         return nil
     }
@@ -117,10 +112,10 @@ final class Vorgang {
     /// Bestaetigt, aber noch nicht gewechselt.
     @ObservationIgnored private var wechsel: ((Haken) -> Void)?
     @ObservationIgnored private var gespuert = false
-    /// Der Finger zieht die Seite gerade weg. Ob sie geht, steht erst danach fest; so lange wechselt nichts.
+    /// Die Seite ist im Gehen. Ob sie wirklich geht, entscheidet beim Wegwischen erst der Finger; so lange wechselt nichts.
     @ObservationIgnored private var zieht = false
     @ObservationIgnored private var faellig = false
-    /// Ein anderer Tab liegt vor der Seite.
+    /// Ein anderer Tab kommt oder liegt schon vor der Seite.
     @ObservationIgnored private var verdeckt = false
     /// Die Absage kam dahinter und ist noch nicht vorgelesen.
     @ObservationIgnored private var ungesagt = false
@@ -173,7 +168,7 @@ final class Vorgang {
         guard gilt(lauf) else {
             if lauf < self.lauf {
                 ErgebnisHaptik.senden(.success)
-                dann(.verlassen)
+                dann(Haken(gesehen: false, schliesst: false))
             }
             return
         }
@@ -188,7 +183,7 @@ final class Vorgang {
         balkenBis = seit
         faellig = false
         phase = .kreis
-        if verdeckt { return wechsle(.verdeckt) }
+        if verdeckt, !zieht { return wechsle() }
         if uhr.ruhig() { spuere() }
         nach(Self.gruenerKreis) {
             $0.phase = .haken
@@ -196,7 +191,7 @@ final class Vorgang {
             // Ab dem Erfolg gerechnet, sonst kaeme dazu, was der Kreis zu spaet fertig war.
             $0.nach(Self.bisZumWechsel - seit.duration(to: $0.uhr.jetzt())) {
                 $0.faellig = true
-                if !$0.zieht { $0.wechsleNachHaken() }
+                if !$0.zieht { $0.wechsle() }
             }
         }
     }
@@ -217,9 +212,10 @@ final class Vorgang {
         if gilt(lauf) { ruhe() }
     }
 
-    /// false: Niemand ist mehr da, der Grund steht dann auf der Seite dahinter.
+    /// false: Niemand ist mehr da, der Grund steht dann auf der Seite dahinter. `dahinter`: Dort ist Platz fuer ihn,
+    /// also gilt das schon, waehrend die Seite geht.
     @discardableResult
-    func gescheitert(_ lauf: Int, _ neu: Fehlschlag) -> Bool {
+    func gescheitert(_ lauf: Int, _ neu: Fehlschlag, dahinter: Bool = false) -> Bool {
         guard gilt(lauf) else { return false }
         if ruht {
             danach?.cancel()
@@ -233,8 +229,7 @@ final class Vorgang {
             return true
         }
         fehlerfeld = neu.feld
-        // Die Seite geht gerade, und der Grund ginge mit ihr. Hinter einem anderen Tab bleibt sie.
-        if zieht, !verdeckt {
+        if zieht, !verdeckt, dahinter {
             fehler = neu
             ruhe()
             return false
@@ -271,24 +266,24 @@ final class Vorgang {
     }
 
     /// Schliessen, waehrend der Haken steht: Der geplante Wechsel entfaellt. Erst schliessen, dann rufen.
-    func verlassen() { wechsle(.verlassen) }
+    func verlassen() { wechsle(schliesst: false) }
 
     /// Ein anderer Tab liegt davor. Die Seite bleibt offen, und was unterwegs ist, gehoert weiter zu ihr: Kaeme der Knopf
     /// jetzt frei, ginge dasselbe zweimal hinaus.
     func verdecke() {
-        verdeckt = true
-        wechsle(.verdeckt)
-        if !laeuft { fehler = nil }
+        (zieht, verdeckt) = (false, true)
+        wechsle()
+        if !laeuft, !ungesagt { fehler = nil }
     }
 
-    /// `an`: Die Seite beginnt zu verschwinden. Bleibt sie doch, folgt der Wechsel sofort, wenn er inzwischen dran war.
-    func seiteGeht(_ an: Bool) {
-        zieht = an
+    /// `an`: Die Seite beginnt zu verschwinden, vielleicht nur hinter einem anderen Tab. Bleibt sie doch, folgt der
+    /// Wechsel sofort, wenn er inzwischen dran war.
+    func seiteGeht(_ an: Bool, andererTab: Bool = false) {
+        (zieht, verdeckt) = (an, andererTab)
         if an { return }
-        verdeckt = false
         if ungesagt, let fehler { FehlerAnsage.senden(fehler.text) }
         ungesagt = false
-        if faellig { wechsleNachHaken() }
+        if faellig { wechsle() }
     }
 
     /// `an`: Die App liegt im Hintergrund. Dort saehe und spuerte niemand etwas, also folgt das Ergebnis erst beim
@@ -299,8 +294,7 @@ final class Vorgang {
         if an {
             if bestaetigt { danach?.cancel() }
         } else if bestaetigt {
-            // Mit dem Haken ist es zu spueren, auch wenn er bei "Bewegung reduzieren" schon im Kreis steht.
-            gespuert ? wechsleNachHaken() : wechsle(.verdeckt)
+            wechsle()
         } else if wechsel != nil {
             zeigeHaken()
         } else if let (lauf, fehler) = spaeter {
@@ -309,12 +303,12 @@ final class Vorgang {
         }
     }
 
-    private func wechsleNachHaken() { wechsle(knopfImBild ? .gesehen : .verdeckt) }
-
-    private func wechsle(_ haken: Haken) {
+    private func wechsle(schliesst: Bool = true) {
         guard let dann = wechsel else { return }
         wechsel = nil
         danach?.cancel()
+        // Mit dem Haken ist es zu spueren, auch wenn er bei "Bewegung reduzieren" schon im Kreis steht.
+        let haken = Haken(gesehen: gespuert && knopfImBild, schliesst: schliesst)
         spuere()
         dann(haken)
     }

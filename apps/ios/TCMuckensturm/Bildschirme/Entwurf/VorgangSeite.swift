@@ -185,7 +185,7 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
         }
         .beimSeitenwechsel { geht, tab in
             sicht.andererTab = tab
-            vorgang.seiteGeht(geht)
+            vorgang.seiteGeht(geht, andererTab: tab)
         }
         // Dazwischen liegt `inactive`: Beim Wiederkommen fliegt die App da noch herein.
         .onChange(of: szene) { if szene != .inactive { vorgang.appRuht(szene == .background) } }

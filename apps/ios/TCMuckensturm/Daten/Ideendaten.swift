@@ -112,7 +112,7 @@ struct Ideendaten: Sendable {
     func anlegen(art: RueckmeldungsArt, titel: String, beschreibung: String, version: String? = Ideendaten.appVersion) async -> Ergebnis {
         // Die Kennung der neuen Zeile braucht die App nicht.
         let p = Self.anlegenParameter(art: art, titel: titel, beschreibung: beschreibung, version: version)
-        if let fehler = await rpc.versuche("rueckmeldung_anlegen", p) { return .fehler(fehler) }
+        if let fehler = await rpc.versuche("rueckmeldung_anlegen", p, gibtWert: true) { return .fehler(fehler) }
         return .erfolg(IdeenLogik.danke(art))
     }
 }

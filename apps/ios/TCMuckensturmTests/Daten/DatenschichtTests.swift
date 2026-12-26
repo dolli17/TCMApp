@@ -297,13 +297,24 @@ final class DatenschichtTests: XCTestCase {
         a.setze("kuendigen", .json("<html>Wartung</html>"))
         r = await d.kuendigen(nil)
         XCTAssertEqual(r, .fehler(Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true)))
-        // Eine neue Fassung bestaetigt die Datenbank mit ihrer Kennung.
-        a.setze("rechtstext_anlegen", .leer)
-        let fassung = await Mitgliederdaten(client: client).rechtstextAnlegen(code: "satzung", titel: "Satzung", text: "§ 1", giltFuer: "alle")
-        XCTAssertEqual(fassung, Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true))
         a.setze("kuendigen", .json("null"))
         r = await d.kuendigen(nil)
         XCTAssertTrue(r.ok)
+    }
+
+    /// Was die Datenbank mit einer Kennung bestaetigt, bestaetigt eine leere Antwort nicht.
+    func testLeereAntwortStattKennung() async {
+        let keine = Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true)
+        for rpc in ["rechtstext_anlegen", "beitragsgemeinschaft_bilden", "mandat_erteilen", "rueckmeldung_anlegen"] { a.setze(rpc, .leer) }
+        let v = Mitgliederdaten(client: client)
+        var absage = await v.rechtstextAnlegen(code: "satzung", titel: "Satzung", text: "§ 1", giltFuer: "alle")
+        XCTAssertEqual(absage, keine)
+        absage = await v.gemeinschaftBilden(a: "m1", b: "m2", beitragsart: "b1", korrektur: false)
+        XCTAssertEqual(absage, keine)
+        var r = await Kontodaten(client: client).erteileMandat(iban: "DE89370400440532013000", kontoinhaber: "Eva Beispiel", bestaetigt: true)
+        XCTAssertEqual(r, .fehler(keine))
+        r = await Ideendaten(client: client).anlegen(art: .idee, titel: "Flutlicht", beschreibung: "")
+        XCTAssertEqual(r, .fehler(keine))
     }
 
     // MARK: - Vereinsdaten
