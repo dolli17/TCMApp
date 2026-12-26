@@ -22,6 +22,9 @@ const gesperrt = (k: HTMLElement) => k.matches(":disabled, [aria-disabled=true]"
 /** Mit der Breite wird jeder Knopf um dieselben 4 px schmaler. */
 const breiteMerken = (k: HTMLElement) => k.style.setProperty("--knopf-breite", String(k.offsetWidth));
 
+/** Wie der Knopf heißt. Kreisel und Häkchen (KnopfInhalt) ändern daran nichts. */
+const aufschrift = (k: HTMLElement) => k.getAttribute("aria-label") ?? (k.querySelector(".knopf-label") ?? k).textContent;
+
 /** Nimmt das Abbild weg (es hält die Trefferfläche), sobald der Knopf wieder ruht. */
 async function ruhen(k: HTMLElement) {
   while (!k.matches("[data-druck], [data-maus]")) {
@@ -181,11 +184,27 @@ function zuhoeren(): () => void {
     beenden();
     ohneMaus();
   };
+  /**
+   * Heißt der Knopf durch den Klick anders, hat React ihn für einen anderen weiterbenutzt („Zurück“
+   * wird „Als bezahlt vermerken“). Den hat niemand gedrückt: Er ruht schon im nächsten Bild.
+   */
+  const klick = (e: MouseEvent) => {
+    const k = knopfAn(e.target);
+    if (!k) return;
+    const vorher = aufschrift(k);
+    requestAnimationFrame(() => {
+      if (aufschrift(k) === vorher) return;
+      ende();
+      breiteMerken(k);
+      for (const a of k.getAnimations({ subtree: true })) if (a instanceof CSSTransition) a.finish();
+    });
+  };
 
   const hoerer = new AbortController();
   const { signal } = hoerer;
   document.addEventListener("pointerdown", runter, { capture: true, signal });
   document.addEventListener("keydown", taste, { capture: true, signal });
+  document.addEventListener("click", klick, { capture: true, signal });
   document.addEventListener("pointermove", wandert, { passive: true, signal });
   document.addEventListener("pointerout", hinaus, { signal });
   document.addEventListener("scroll", ohneMaus, { capture: true, passive: true, signal });

@@ -110,7 +110,7 @@ export function Mitspielersuche(props: Props) {
 
   function gastWeg(i: number, knopf: HTMLElement) {
     // Der nachrückende Gast übernimmt den Fokus, sonst ginge er mit dem Knopf verloren.
-    if (document.activeElement === knopf) knopf.closest("li")?.nextElementSibling?.querySelector("button")?.focus();
+    if (document.activeElement === knopf) knopf.closest("li")?.nextElementSibling?.querySelector("button")?.focus({ preventScroll: true });
     setGastSchluessel(gastSchluessel.filter((_, k) => k !== i));
     props.onGaeste(props.gaeste.filter((_, k) => k !== i));
   }

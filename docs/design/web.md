@@ -131,11 +131,11 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
   Tipp zeigt sich nach dem Loslassen. Der Klick selbst wird nie verzögert.
 - Listen mit Knöpfen brauchen je Zeile einen festen Schlüssel, nie die Position. Sonst übernimmt
   der nachrückende Knopf die Bewegung des entfernten.
-- Tauscht ein Klick den Knopf sofort gegen einen anderen aus („Zurück“ gegen „Als bezahlt
-  vermerken“), bekommt der neue einen eigenen `key`, sonst zeigt er den Druck des vorigen. Der Fokus
-  geht ausdrücklich mit (`autoFocus`; in ein Textfeld nur mit der Tastatur, `e.detail === 0`).
-  Wechselt die Aufschrift erst nach der Antwort des Servers („Sperren“ zu „2 Buchungen
-  verdrängen“), ist die Bewegung vorbei, und es bleibt derselbe Knopf.
+- Heißt ein Knopf durch den Klick anders („Zurück“ wird „Als bezahlt vermerken“), zählt er als neuer
+  Knopf und ruht schon im nächsten Bild. Das macht `KnopfBewegung.tsx` für alle; dafür kein eigener
+  `key` und kein `autoFocus`: Beide verschieben Fokus und Scrollposition, und der zweite Klick eines
+  Doppelklicks trifft dann etwas anderes. Verglichen wird das `aria-label`, sonst der Text;
+  Kreisel und Häkchen aus `KnopfInhalt` ändern den Namen nicht.
 
 ### Gemeinsame Maße und Bedienung
 
