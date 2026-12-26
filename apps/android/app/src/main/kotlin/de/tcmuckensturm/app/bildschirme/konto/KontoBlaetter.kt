@@ -195,18 +195,20 @@ fun KontoBlatt.titel(): String = when (this) {
 
 /**
  * Schickt ab und laedt dahinter gleich neu, auch ohne Antwort: Dort zeigt sich, ob es doch geklappt hat. `offen`: was
- * dann zuerst zu pruefen ist; ohne Angabe darf man es einfach noch einmal versuchen. `felder` stehen im Formular, ein
- * Grund zu einem anderen steht am Knopf. Mit `danach` bleibt das Blatt offen und zeigt die Meldung selbst.
+ * dann zuerst zu pruefen ist, sobald der neue Stand da ist; ohne Angabe darf man es einfach noch einmal versuchen.
+ * `felder` stehen im Formular, ein Grund zu einem anderen steht am Knopf. Mit `danach` bleibt das Blatt offen und zeigt
+ * die Meldung selbst.
  */
 private fun Blatt.senden(
     offen: String?,
-    nachladen: () -> Unit,
+    nachladen: () -> Job?,
     felder: Set<String> = emptySet(),
     danach: (() -> Unit)? = null,
     tun: suspend () -> Ergebnis,
 ) = vorgang.senden {
     val r = tun()
-    if (r.ok || r.ohneAntwort) nachladen()
+    val neuerStand = if (r.ok || r.ohneAntwort) nachladen() else null
+    if (r.ohneAntwort && offen != null) neuerStand?.join()
     if (r.ok) {
         Knopfstand.Geschafft(r.meldung, bleibt = danach != null, danach = danach ?: {})
     } else {
@@ -228,15 +230,11 @@ fun KuendigungsBlatt(
     aktionen: KontoAktionen,
     melden: (text: String, gesehen: Boolean) -> Unit,
     weg: () -> Unit,
-    nachladen: () -> Unit,
+    nachladen: () -> Job?,
     geloescht: () -> Unit,
 ) {
     BlattFenster(melden, weg, schuetzt = false) { blatt ->
-        val laden = {
-            nachladen()
-            null
-        }
-        KontoBlattInhalt(KontoBlatt.LOESCHEN, inhalt, email = null, aktionen, blatt, laden, erneut = {}, geloescht = geloescht)
+        KontoBlattInhalt(KontoBlatt.LOESCHEN, inhalt, email = null, aktionen, blatt, nachladen, erneut = {}, geloescht = geloescht)
     }
 }
 
@@ -266,7 +264,7 @@ fun KontoBlattInhalt(
         KontoBlatt.MANDAT -> blatt.fest(blatt.geladen(inhalt) { it?.mandatFehler != null })
         else -> blatt.fest(blatt.geladen(inhalt) { it?.profil?.fehler != null })
     }
-    val senden: Senden = { offen, felder, tun -> blatt.senden(offen, { nachladen() }, felder, tun = tun) }
+    val senden: Senden = { offen, felder, tun -> blatt.senden(offen, nachladen, felder, tun = tun) }
     when (art) {
         KontoBlatt.DATEN, KontoBlatt.NOTFALL -> {
             val p = inhalt?.profil?.wert
@@ -345,8 +343,9 @@ fun KontoBlattInhalt(
                 else -> MandatFormular(aktion.knopf!!, vorschau, KontoLogik.mandatHinweise(inhalt), aktionen, blatt, senden)
             }
         }
-        KontoBlatt.PASSWORT -> PasswortAendern(email, aktionen, blatt, senden)
-        KontoBlatt.LOESCHEN -> EndeFormular(inhalt?.profil?.wert, aktionen, blatt, { nachladen() }, geloescht)
+        // Vom Passwort steht dahinter nichts.
+        KontoBlatt.PASSWORT -> PasswortAendern(email, aktionen, blatt) { offen, felder, tun -> blatt.senden(offen, { null }, felder, tun = tun) }
+        KontoBlatt.LOESCHEN -> EndeFormular(inhalt?.profil?.wert, aktionen, blatt, nachladen, geloescht)
     }
 }
 
@@ -1025,7 +1024,7 @@ private fun PasswortAendern(email: String?, aktionen: KontoAktionen, blatt: Blat
  * - ohne Mitgliedschaft: Konto loeschen, bestaetigt mit dem Nachnamen
  */
 @Composable
-private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, blatt: Blatt, nachladen: () -> Unit, geloescht: () -> Unit) {
+private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, blatt: Blatt, nachladen: () -> Job?, geloescht: () -> Unit) {
     val f = TcmTheme.farben
     val vorgang = blatt.vorgang
     val mitglied = profil?.mitglied ?: true
@@ -1046,7 +1045,7 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, blatt: Bl
 
     // Der Knopf weicht der Meldung im Blatt.
     fun senden() = when {
-        !mitglied -> blatt.senden(KontoLogik.LOESCHEN_OFFEN, {}, setOf(feld), geloescht) { aktionen.kontoLoeschen(text, nachname) }
+        !mitglied -> blatt.senden(KontoLogik.LOESCHEN_OFFEN, { null }, setOf(feld), geloescht) { aktionen.kontoLoeschen(text, nachname) }
         zuruecknehmen -> blatt.senden(KontoLogik.ZURUECKNEHMEN_OFFEN, nachladen, danach = {}) { aktionen.kuendigungZuruecknehmen() }
         else -> blatt.senden(KontoLogik.KUENDIGEN_OFFEN, nachladen, setOf(feld), danach = {}) { aktionen.kuendigen(text.ifBlank { null }) }
     }

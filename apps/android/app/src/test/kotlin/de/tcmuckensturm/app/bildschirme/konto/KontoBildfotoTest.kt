@@ -238,6 +238,16 @@ class KontoBildfotoTest {
     @Test
     fun kontoMitFehlern() = foto("konto-fehler", dunkel = false) { Seite(KontoBeispiel.mitFehlern) }
 
+    /** Ob eine Kuendigung laeuft, ist dann offen. "Mitgliedschaft kündigen" hiesse, es laeuft keine. */
+    @Test
+    @Config(qualifiers = "w412dp-h2200dp-xxhdpi")
+    fun ohneProfilKeineKuendigungszeile() {
+        val ohneProfil = KontoBeispiel.inhalt.copy(profil = Abschnitt.Fehler("Keine Verbindung zum Server."))
+        compose.setContent { TcmTheme(dunkel = false) { Seite(ohneProfil) } }
+        compose.onNodeWithText("Abmelden").assertExists()
+        compose.onNodeWithText(Kuendigung.TITEL).assertDoesNotExist()
+    }
+
     // ---- iOS-Stil (TCM-43): Unterseiten ----
 
     @Test

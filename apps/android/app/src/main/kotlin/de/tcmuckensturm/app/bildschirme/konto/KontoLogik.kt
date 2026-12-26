@@ -98,9 +98,9 @@ object KontoLogik {
 
     const val MANDAT_OFFEN = "Keine Antwort erhalten. Dein Mandat ist vielleicht schon erteilt. Sieh zuerst unter „Bankverbindung & Mandat“ nach."
     const val KUENDIGEN_OFFEN =
-        "Keine Antwort erhalten. Lade zuerst das Konto neu: Steht unten „${Kuendigung.ZURUECKNEHMEN}“, ist sie schon eingereicht."
+        "Keine Antwort erhalten. Schließe das Blatt und sieh nach: Steht unten „${Kuendigung.ZURUECKNEHMEN}“, ist sie schon eingereicht."
     const val ZURUECKNEHMEN_OFFEN =
-        "Keine Antwort erhalten. Lade zuerst das Konto neu: Steht unten „${Kuendigung.TITEL}“, ist sie schon zurückgenommen."
+        "Keine Antwort erhalten. Schließe das Blatt und sieh nach: Steht unten „${Kuendigung.TITEL}“, ist sie schon zurückgenommen."
     const val LOESCHEN_OFFEN =
         "Keine Antwort erhalten. Dein Konto ist vielleicht schon gelöscht. Melde dich ab und prüfe, ob du dich noch anmelden kannst."
 
