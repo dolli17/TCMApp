@@ -68,6 +68,8 @@ test.describe("Knöpfe: Trefferfläche", () => {
     const glocke = page.locator(".seitenkopf .glocke");
     await klicksZaehlen(glocke);
     for (const text of ["3", "9+"]) {
+      await page.mouse.move(5, 400);
+      await expect(glocke).not.toHaveAttribute("data-abbild"); // gemessen wird die Ruhelage
       // Ohne ungelesene Nachricht fehlt die Zahl; ihre Lage kommt allein aus dem CSS.
       const punkte = await glocke.evaluate((k, text) => {
         const zahl = k.querySelector(".glocke-zahl") ?? k.appendChild(Object.assign(document.createElement("span"), { className: "glocke-zahl tnum" }));
