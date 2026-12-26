@@ -18,9 +18,7 @@ struct PasswortSetzenBildschirm: View {
 
     @State private var passwort = ""
     @State private var wiederholung = ""
-    @State private var fehler: String?
-    @State private var versuche = 0
-    @State private var laeuft = false
+    @State private var vorgang = Vorgang()
     @State private var vergessenOffen = false
     @FocusState private var wiederholen: Bool
 
@@ -36,10 +34,14 @@ struct PasswortSetzenBildschirm: View {
                         LeiserVerweis(text: "Zur Anmeldung", aktion: sitzung.passwortSchliessen)
                     }
                 } else {
-                    AnmeldeSeite(titel: PasswortTexte.setzenTitel, unterzeile: unterzeile, stil: .links, zurueck: istBereit ? { zurueck() } : nil) {
+                    AnmeldeSeite(
+                        titel: PasswortTexte.setzenTitel, unterzeile: unterzeile, stil: .links, zurueck: istBereit ? { zurueck() } : nil,
+                        vorgang: vorgang,
+                        // Der Knopf fest unten, sobald die Felder da sind.
+                        fuss: istBereit ? BreiterKnopf(text: "Passwort festlegen", vorgang: vorgang, aktion: speichern) : nil
+                    ) {
                         inhalt
                     }
-                    .modifier(SetzenFuss(aktiv: istBereit, laeuft: laeuft, speichern: speichern))
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
@@ -54,8 +56,11 @@ struct PasswortSetzenBildschirm: View {
             vergessenOffen = false
             passwort = ""
             wiederholung = ""
-            fehler = nil
+            vorgang.vergiss()
         }
+        .onChange(of: passwort) { vorgang.eingabeGeaendert() }
+        // "Zu kurz" haengt nicht an der Wiederholung.
+        .onChange(of: wiederholung) { if vorgang.fehlerfeld != "passwort" { vorgang.eingabeGeaendert() } }
         .alert(PasswortTexte.rueckfrageTitel, isPresented: rueckfrageOffen) {
             Button("Abbrechen", role: .cancel) { sitzung.passwortSchliessen() }
             Button("Fortfahren", role: .destructive) { sitzung.linkBestaetigen() }
@@ -82,22 +87,23 @@ struct PasswortSetzenBildschirm: View {
                     beschriftung: "Neues Passwort",
                     text: $passwort,
                     passwort: true,
+                    fehler: vorgang.feldfehler("passwort"),
                     inhaltsTyp: .newPassword,
                     beimAbsenden: { wiederholen = true }
                 )
+                .id("passwort")
                 AnmeldeFeld(
                     beschriftung: "Noch einmal",
                     bedienName: "Passwort wiederholen",
                     text: $wiederholung,
                     passwort: true,
+                    fehler: vorgang.feldfehler("wiederholung"),
                     inhaltsTyp: .newPassword,
                     absenden: .go,
                     beimAbsenden: speichern
                 )
                 .focused($wiederholen)
-                if let fehler {
-                    AnmeldeHinweis(text: fehler, versuch: versuche)
-                }
+                .id("wiederholung")
                 Text(PasswortTexte.setzenUnterzeile).font(.footnote).foregroundStyle(Farbe.ink2)
             }
         }
@@ -115,7 +121,7 @@ struct PasswortSetzenBildschirm: View {
 
     /// Nicht waehrend des Speicherns: die Antwort legte die gerade beendete Sitzung wieder ab.
     private func zurueck() {
-        if !laeuft { sitzung.passwortSchliessen() }
+        if !vorgang.laeuft { sitzung.passwortSchliessen() }
     }
 
     private var rueckfrageOffen: Binding<Bool> {
@@ -127,38 +133,24 @@ struct PasswortSetzenBildschirm: View {
     }
 
     private func speichern() {
-        guard !laeuft else { return }
-        fehler = PasswortRegeln.pruefen(passwort: passwort, wiederholung: wiederholung)
-        versuche += 1
-        guard fehler == nil else { return }
-        laeuft = true
-        let runde = sitzung.linkRunde
+        guard let lauf = vorgang.starte() else { return }
+        if let fehler = PasswortRegeln.pruefen(passwort: passwort, wiederholung: wiederholung) {
+            let feld = fehler == PasswortTexte.zuKurz ? "passwort" : "wiederholung"
+            return vorgang.gescheitert(lauf, Fehlschlag(text: fehler, feld: feld))
+        }
+        let (neu, runde) = (passwort, sitzung.linkRunde)
         Task {
-            let meldung = await sitzung.passwortSpeichern(passwort)
-            laeuft = false
+            let absage = await sitzung.passwortSpeichern(neu)
             // Inzwischen kam ein neuer Link: seine Rueckfrage bleibt stehen, dieses Ergebnis zaehlt nicht mehr.
             guard runde == sitzung.linkRunde else { return }
-            if let meldung {
-                fehler = meldung
-            } else {
+            if let absage {
+                vorgang.gescheitert(lauf, Fehlschlag(
+                    text: absage.ohneAntwort ? PasswortTexte.setzenOhneAntwort : absage.text, ohneAntwort: absage.ohneAntwort
+                ))
+            } else if vorgang.gelungen(lauf, meldung: "Passwort gespeichert.") {
                 // In die Weiche: sie kennt das offene Onboarding und "Kein Zugang".
                 sitzung.passwortSchliessen()
             }
-        }
-    }
-}
-
-/// Der Knopf fest unten, sobald die Felder da sind.
-private struct SetzenFuss: ViewModifier {
-    let aktiv: Bool
-    let laeuft: Bool
-    let speichern: () -> Void
-
-    func body(content: Content) -> some View {
-        if aktiv {
-            content.fussLeiste { BreiterKnopf(text: "Passwort festlegen", laeuft: laeuft, aktion: speichern) }
-        } else {
-            content
         }
     }
 }

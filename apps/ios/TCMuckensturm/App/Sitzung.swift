@@ -154,9 +154,9 @@ final class Sitzung {
 
     // MARK: - An- und Abmelden
 
-    /// Meldet an. Gibt bei Erfolg nil zurueck, sonst den Text fuer die Anzeige.
+    /// Meldet an. Gibt bei Erfolg nil zurueck, sonst den Grund fuer die Anzeige.
     /// Den Bildschirm wechselt danach die Weiche (Ereignis signedIn).
-    func anmelden(email: String, passwort: String) async -> String? {
+    func anmelden(email: String, passwort: String) async -> Absage? {
         guard !anmeldungLaeuft else { return nil }
         anmeldungLaeuft = true
         // Mit Passwort angemeldet: ein frueherer Link zaehlt nicht mehr.
@@ -169,7 +169,7 @@ final class Sitzung {
             return nil
         } catch {
             anmeldungLaeuft = false
-            return Anmeldefehler.anmeldeFehlerText(AuthFehlerForm.aus(error))
+            return Absage(error) { Anmeldefehler.anmeldeFehlerText($0) }
         }
     }
 
@@ -207,10 +207,10 @@ final class Sitzung {
 
     /**
      * Fordert den Link zum Neusetzen an. Gibt bei Erfolg nil zurueck, sonst den
-     * Text fuer die Anzeige. Erfolg heisst nur "abgeschickt": ob es die Adresse
+     * Grund fuer die Anzeige. Erfolg heisst nur "abgeschickt": ob es die Adresse
      * gibt, verraet die Antwort nicht (PasswortTexte.unterwegs).
      */
-    func passwortLinkAnfordern(email: String) async -> String? {
+    func passwortLinkAnfordern(email: String) async -> Absage? {
         do {
             try await client.auth.resetPasswordForEmail(
                 email.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -218,12 +218,12 @@ final class Sitzung {
             )
             return nil
         } catch {
-            let form = AuthFehlerForm.aus(error)
             // Kein Netz oder Server gestoert: sonst wartet jemand auf eine Mail, die
-            // nie verschickt wurde (U19). "Zu viele Versuche" dagegen nicht - das
-            // meldet Auth nur fuer Adressen, die es gibt.
-            let zuViele = Anmeldefehler.stoerungText(form) == Anmeldefehler.zuVieleVersuche
-            return zuViele ? nil : Anmeldefehler.stoerungText(form)
+            // nie verschickt wurde (U19). "Zu viele Versuche" und jedes andere Nein
+            // dagegen nicht - das meldet Auth nur fuer Adressen, die es gibt.
+            let absage = Absage(error) { Anmeldefehler.stoerungText($0) ?? "" }
+            if absage.ohneAntwort { return absage }
+            return absage.text.isEmpty || absage.text == Anmeldefehler.zuVieleVersuche ? nil : absage
         }
     }
 
@@ -278,7 +278,7 @@ final class Sitzung {
     }
 
     /**
-     * Speichert das neue Passwort. Gibt bei Erfolg nil zurueck, sonst den Text
+     * Speichert das neue Passwort. Gibt bei Erfolg nil zurueck, sonst den Grund
      * fuer die Anzeige. `imKonto`: aus dem Konto statt aus einem Mail-Link
      * (andere Meldung ohne Sitzung).
      *
@@ -286,7 +286,7 @@ final class Sitzung {
      * gehoert der Sitzung, deren Passwort jetzt steht. Der neue Link setzt
      * seine eigene erst danach (`nacheinander`).
      */
-    func passwortSpeichern(_ neu: String, imKonto: Bool = false) async -> String? {
+    func passwortSpeichern(_ neu: String, imKonto: Bool = false) async -> Absage? {
         await nacheinander { [self] in
             speichert = true
             defer { speichert = false }
@@ -299,9 +299,9 @@ final class Sitzung {
                 }
                 return nil
             } catch is Zeitueberschreitung {
-                return Anmeldefehler.verbindung
+                return Absage(text: Anmeldefehler.verbindung, ohneAntwort: true)
             } catch {
-                return Anmeldefehler.passwortFehlerText(AuthFehlerForm.aus(error), imKonto: imKonto)
+                return Absage(error) { Anmeldefehler.passwortFehlerText($0, imKonto: imKonto) }
             }
         }.value
     }

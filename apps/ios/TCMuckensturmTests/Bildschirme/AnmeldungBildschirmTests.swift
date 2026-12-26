@@ -65,9 +65,9 @@ final class AnmeldungBildschirmTests: BildschirmTestfall {
         await buehne.warteAuf(["Link anfordern"])
         XCTAssertTrue(buehne.tippe("Link anfordern"))
         let beginn = Date()
-        await buehne.warte(hoechstens: 15) { self.angesagt.count == 3 }
+        await buehne.warte(hoechstens: 15) { self.angesagt.count == 4 }
         let dauer = Date().timeIntervalSince(beginn)
-        XCTAssertEqual(angesagt, [fehler, fehler, Anmeldefehler.server], "Seite steht noch")
+        XCTAssertEqual(angesagt, [fehler, fehler, "Wird geladen", Anmeldefehler.server], "Seite steht noch")
 
         // Zurueck, bevor die Antwort da ist: der Hinweis gehoert nicht mehr auf die naechste Seite.
         let vorher = a.anfragen.count
@@ -75,7 +75,7 @@ final class AnmeldungBildschirmTests: BildschirmTestfall {
         await buehne.warte { a.anfragen.count > vorher }
         buehne.zeige(Text("Anmelden"))
         await buehne.atme(dauer + 1)
-        XCTAssertEqual(angesagt.count, 3, "Nach dem Verlassen")
+        XCTAssertEqual(angesagt.count, 4, "Nach dem Verlassen")
     }
 
     /// Nach "Link anfordern" die eigene Seite "Schau in dein Postfach" (Entwurf AnmeldenUnterwegs).

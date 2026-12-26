@@ -12,9 +12,12 @@ import SwiftUI
 extension PrimitiveButtonStyle where Self == Eintauchend<Capsule> {
     /// Kapsel oder Kreis, siehe `Eintauchend`.
     static func eintauchend(
-        auf grund: Color?, rand: CGFloat = 0, klein: Bool = false, haptik: Bool = true, gesperrtBlass: Bool = true
+        auf grund: Color?, rand: CGFloat = 0, klein: Bool = false, haptik: Bool = true, gesperrtBlass: Bool = true,
+        gehalten: Bool = false
     ) -> Self {
-        Eintauchend(form: Capsule(), grund: grund, rand: rand, klein: klein, haptik: haptik, gesperrtBlass: gesperrtBlass)
+        Eintauchend(
+            form: Capsule(), grund: grund, rand: rand, klein: klein, haptik: haptik, gesperrtBlass: gesperrtBlass, gehalten: gehalten
+        )
     }
 }
 
@@ -36,6 +39,8 @@ struct Eintauchend<Form: Shape>: PrimitiveButtonStyle {
     var haptik = true
     /// Gesperrt halb durchscheinend wie bei `.plain`. Aus, wo das Label den Zustand selbst zeigt.
     var gesperrtBlass = true
+    /// Bleibt nach dem Loslassen fast ganz unten, solange die Aktion laeuft (KnopfVorgang).
+    var gehalten = false
 
     func makeBody(configuration: Configuration) -> some View {
         EintauchenderKnopf(stil: self, knopf: configuration)
@@ -83,7 +88,9 @@ private struct Druckbild<Form: Shape>: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .opacity(stil.gesperrtBlass && !aktiv ? 0.5 : 1)
-            .modifier(Eingetaucht(form: stil.form, grund: stil.grund, rand: stil.rand, klein: stil.klein, unten: druck.unten))
+            .modifier(Eingetaucht(
+                form: stil.form, grund: stil.grund, rand: stil.rand, klein: stil.klein, unten: druck.unten, gehalten: stil.gehalten
+            ))
             .contentShape(Tippflaeche())
             // Das `false` kommt auch, wenn Tab, Seite oder Blatt unter dem Finger wechseln (iOS 18 und 26): kein onDisappear noetig.
             .onChange(of: configuration.isPressed) { _, gedrueckt in
@@ -93,33 +100,40 @@ private struct Druckbild<Form: Shape>: ButtonStyle {
     }
 }
 
-/// Bild eines Knopfs, `unten` oder in Ruhe.
+/// Bild eines Knopfs: `unten`, nach dem Loslassen noch `gehalten` oder in Ruhe.
 struct Eingetaucht<Form: Shape>: ViewModifier {
     let form: Form
     let grund: Color?
     var rand: CGFloat = 0
     var klein = false
     let unten: Bool
+    var gehalten = false
     @Environment(\.accessibilityReduceMotion) private var ruhig
+
+    private var gedrueckt: Bool { unten || gehalten }
 
     func body(content: Content) -> some View {
         // Nur Zahlen in die Closure: Sie laeuft nicht auf dem MainActor.
-        let schmaler = unten && !ruhig ? Knopfdruck.schmaler : 0
-        let tiefer = unten && !ruhig ? (klein ? Knopfdruck.tieferKlein : Knopfdruck.tiefer) : 0
+        let tiefe = ruhig ? 0 : unten ? 1 : gehalten ? Knopfdruck.gehalten : 0
+        let schmaler = tiefe * Knopfdruck.schmaler
+        let tiefer = tiefe * (klein ? Knopfdruck.tieferKlein : Knopfdruck.tiefer)
         content
             .overlay {
                 // Steht nur beim Druecken da und wird einmal gezeichnet; bewegt wird allein die Deckkraft.
                 ZStack {
-                    if unten, let grund { Innenschatten(form: form, grund: grund).padding(rand).transition(.opacity) }
+                    if gedrueckt, let grund { Innenschatten(form: form, grund: grund).padding(rand).transition(.opacity) }
                 }
-                .animation(blende, value: unten)
+                .animation(blende, value: gedrueckt)
+                // Faellt der Grund weg, zieht sich der Knopf gerade zusammen: Dann darf auch kein Rest ausblenden.
+                .opacity(grund == nil ? 0 : 1)
+                .animation(nil, value: grund == nil)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
             }
             // Die Animation gilt nur hier drin. Was sich im Label gleichzeitig aendert, springt nicht mit.
             // Nicht blasser, sonst faellt blaue Schrift auf Weiss unter 4,5 : 1.
-            .animation(blende) { $0.opacity(unten && grund == nil ? 0.9 : 1) }
-            .animation(unten ? .easeOut(duration: Knopfdruck.eintauchen) : Knopfdruck.feder) { bild in
+            .animation(blende) { $0.opacity(gedrueckt && grund == nil ? 0.9 : 1) }
+            .animation(gedrueckt ? .easeOut(duration: Knopfdruck.eintauchen) : Knopfdruck.feder) { bild in
                 bild.visualEffect { knopf, lage in
                     // Feste Punkte statt Prozent, sonst schrumpfen breite Knoepfe zu stark.
                     knopf
@@ -130,7 +144,7 @@ struct Eingetaucht<Form: Shape>: ViewModifier {
     }
 
     private var blende: Animation {
-        .easeOut(duration: ruhig ? Knopfdruck.blenden : unten ? Knopfdruck.eintauchen : 0.2)
+        .easeOut(duration: ruhig ? Knopfdruck.blenden : gedrueckt ? Knopfdruck.eintauchen : 0.2)
     }
 }
 
@@ -185,6 +199,8 @@ final class Knopfdruck {
     nonisolated static let schmaler: CGFloat = 4
     nonisolated static let tiefer: CGFloat = 2
     nonisolated static let tieferKlein: CGFloat = 1
+    /// Solange die Aktion laeuft: drei Viertel der Tiefe, bei grossen Knoepfen also 1,5 Punkt.
+    nonisolated static let gehalten: CGFloat = 0.75
     nonisolated static let eintauchen = 0.08
     nonisolated static let blenden = 0.12
     nonisolated static let feder = Animation.spring(duration: 0.42, bounce: 0.3)

@@ -758,9 +758,21 @@ struct GrossKnopf: View {
     var gesperrt = false
     /// Nach der Aktion: der Knopf wird zur Bestaetigung (Haken und Text, Animationen).
     var erledigt: Erledigt?
+    /// Laedt mit Balken und meldet Fehler am Knopf (KnopfVorgang), statt des Ladekreises von `laeuft`.
+    var vorgang: Vorgang?
     let aktion: () -> Void
 
     var body: some View {
+        if let vorgang {
+            VorgangKnopf(
+                titel: titel, vorne: vorne, hinten: hinten, getoent: stil == .zweit, gesperrt: gesperrt, vorgang: vorgang, aktion: aktion
+            )
+        } else {
+            schlicht
+        }
+    }
+
+    private var schlicht: some View {
         Button(action: aktion) {
             ZStack {
                 if let erledigt {
@@ -803,16 +815,9 @@ struct GrossKnopf: View {
 }
 
 extension View {
-    /// Unten fest eine weisse Leiste mit Linie oben, darin die Hauptaktion.
+    /// Unten fest eine weisse Leiste mit Linie oben, darin die Hauptaktion. Mit Vorgang: `VorgangSeite`.
     func fussLeiste<Inhalt: View>(@ViewBuilder _ inhalt: () -> Inhalt) -> some View {
-        let leiste = VStack(spacing: 6) { inhalt() }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
-            .frame(maxWidth: .infinity)
-            .background(Farbe.bg)
-            .overlay(alignment: .top) { Rectangle().fill(Farbe.line).frame(height: 1) }
-        return platzUnterFeld().safeAreaInset(edge: .bottom, spacing: 0) { leiste }
+        platzUnterFeld().safeAreaInset(edge: .bottom, spacing: 0) { FussFlaeche(inhalt: inhalt) }
     }
 
     /// Bildschirm im Entwurf: weisser Grund, ohne native Navigationsleiste.
@@ -820,6 +825,21 @@ extension View {
         background(Farbe.bg.ignoresSafeArea())
             .statusleisteFrei()
             .toolbar(.hidden, for: .navigationBar)
+    }
+}
+
+/// Die weisse Leiste selbst.
+struct FussFlaeche<Inhalt: View>: View {
+    @ViewBuilder let inhalt: Inhalt
+
+    var body: some View {
+        VStack(spacing: 6) { inhalt }
+            .padding(.horizontal, 20)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity)
+            .background(Farbe.bg)
+            .overlay(alignment: .top) { Rectangle().fill(Farbe.line).frame(height: 1) }
     }
 }
 

@@ -84,7 +84,7 @@ struct SchrittPasswort: View {
             fehler = .init(feld: feld, meldung: text)
             return .fehler(text, feld: feld)
         }
-        if let text = await sitzung.passwortSpeichern(passwort) {
+        if let text = await sitzung.passwortSpeichern(passwort)?.text {
             fehler = .init(feld: "passwort", meldung: text)
             return .fehler(text, feld: "passwort")
         }

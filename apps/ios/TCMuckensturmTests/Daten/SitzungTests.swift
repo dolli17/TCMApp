@@ -170,15 +170,14 @@ final class SitzungTests: XCTestCase {
         // Aufgezeichnet: falsches Passwort.
         a.setze("/auth/v1/token", .authFehler("invalid_credentials", "Invalid login credentials", status: 400))
         var fehler = await s.anmelden(email: "noah@example.org", passwort: "falsch")
-        XCTAssertEqual(fehler, Anmeldefehler.anmeldedatenFalsch)
+        XCTAssertEqual(fehler, Absage(text: Anmeldefehler.anmeldedatenFalsch, ohneAntwort: false))
         XCTAssertFalse(s.anmeldungLaeuft)
         a.setze("/auth/v1/token", .netzfehler(.notConnectedToInternet))
         fehler = await s.anmelden(email: "noah@example.org", passwort: "geheim123")
-        XCTAssertEqual(fehler, Anmeldefehler.stoerungText(AuthFehlerForm.aus(URLError(.notConnectedToInternet))))
-        XCTAssertNotEqual(fehler, Anmeldefehler.anmeldedatenFalsch)
+        XCTAssertEqual(fehler, Absage(text: Anmeldefehler.verbindung, ohneAntwort: true))
         a.setze("/auth/v1/token", .authFehler("over_request_rate_limit", "Too many requests", status: 429))
         fehler = await s.anmelden(email: "noah@example.org", passwort: "geheim123")
-        XCTAssertEqual(fehler, Anmeldefehler.zuVieleVersuche)
+        XCTAssertEqual(fehler, Absage(text: Anmeldefehler.zuVieleVersuche, ohneAntwort: false))
         XCTAssertEqual(s.ziel, .anmelden)
         XCTAssertTrue(a.speicher.istLeer)
     }
@@ -229,6 +228,32 @@ final class SitzungTests: XCTestCase {
         XCTAssertNil(fehler)
     }
 
+    /// Ein Proxy sperrt oder stolpert und schickt HTML: Auth hat nicht geantwortet. Dieselben Codes als JSON sind sein Nein.
+    func testHtmlStattAuth() async {
+        let (ohne, s) = (a.sitzung(.keine), a.sitzung())
+        func alle(_ antwort: Attrappe.Antwort) async -> [Absage?] {
+            for pfad in ["token", "recover", "user"] { a.setze("/auth/v1/\(pfad)", antwort) }
+            return await [
+                ohne.anmelden(email: "noah@example.org", passwort: "geheim123"),
+                ohne.passwortLinkAnfordern(email: "noah@example.org"),
+                s.passwortSpeichern("neuesPasswort1"),
+            ]
+        }
+        let html = "<html><body><h1>Forbidden</h1></body></html>"
+        for (status, text) in [(403, Anmeldefehler.verbindung), (500, Anmeldefehler.server)] {
+            let offen = await alle(.json(html, status: status))
+            XCTAssertEqual(offen, Array(repeating: Absage(text: text, ohneAntwort: true), count: 3), "HTML \(status)")
+        }
+        var nein = await alle(.authFehler("unexpected_failure", "x", status: 403))
+        XCTAssertEqual(nein, [
+            Absage(text: Anmeldefehler.anmeldedatenFalsch, ohneAntwort: false),
+            nil, // Verraet nicht, dass es die Adresse gibt.
+            Absage(text: "Das Passwort ließ sich nicht speichern. Bitte versuche es erneut.", ohneAntwort: false),
+        ])
+        nein = await alle(.authFehler("unexpected_failure", "x", status: 500))
+        XCTAssertEqual(nein, Array(repeating: Absage(text: Anmeldefehler.server, ohneAntwort: false), count: 3))
+    }
+
     private let link = URL(string: "tcmlokal://passwort-setzen?token_hash=abc123&type=recovery")!
 
     func testFremderLink() {
@@ -255,7 +280,7 @@ final class SitzungTests: XCTestCase {
         a.setze("/auth/v1/user", .authFehler("same_password", "New password should be different from the old password.", status: 422))
         fehler = await s.passwortSpeichern("neuesPasswort1")
         XCTAssertNotNil(fehler)
-        XCTAssertFalse(fehler?.contains("should be") ?? true, "Kein englischer Rohtext: \(fehler ?? "")")
+        XCTAssertFalse(fehler?.text.contains("should be") ?? true, "Kein englischer Rohtext: \(fehler?.text ?? "")")
 
         s.passwortSchliessen()
         XCTAssertNil(s.passwort)
@@ -593,7 +618,7 @@ final class SitzungTests: XCTestCase {
         await warte { self.bereit(s) }
         a.setze("/auth/v1/user", .authFehler("session_not_found", "Session from session_id claim in JWT does not exist", status: 403))
         let fehler = await s.passwortSpeichern("neuesPasswort1")
-        XCTAssertEqual(fehler, "Der Link ist abgelaufen. Bitte fordere einen neuen an.")
+        XCTAssertEqual(fehler, Absage(text: "Der Link ist abgelaufen. Bitte fordere einen neuen an.", ohneAntwort: false))
         await warte(hoechstens: 0.5) { false }
         XCTAssertTrue(bereit(s), "Zustand: \(String(describing: s.passwort))")
         s.passwortSchliessen()

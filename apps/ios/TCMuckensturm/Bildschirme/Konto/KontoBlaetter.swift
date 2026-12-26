@@ -903,7 +903,7 @@ private struct PasswortAendern: View {
         guard fehler == nil else { return }
         laeuft = true
         Task {
-            let meldung = await sitzung.passwortSpeichern(passwort, imKonto: true)
+            let meldung = await sitzung.passwortSpeichern(passwort, imKonto: true)?.text
             laeuft = false
             if let meldung {
                 fehler = meldung

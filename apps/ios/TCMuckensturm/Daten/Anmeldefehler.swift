@@ -116,6 +116,36 @@ extension AuthFehlerForm {
     }
 }
 
+/// Warum ein Aufruf der Anmeldung nicht geklappt hat.
+struct Absage: Equatable, Sendable {
+    let text: String
+    /// Der Server hat nicht nein gesagt, es fehlt nur seine Antwort: Die Aktion kann trotzdem angekommen sein.
+    let ohneAntwort: Bool
+}
+
+extension Absage {
+    /// `text` gilt, wenn der Server geantwortet hat.
+    init(_ fehler: any Error, text: (AuthFehlerForm) -> String) {
+        let form = AuthFehlerForm.aus(fehler)
+        let offen = Self.ohneAntwort(fehler)
+        self.init(text: offen ? Anmeldefehler.stoerungText(form) ?? Anmeldefehler.verbindung : text(form), ohneAntwort: offen)
+    }
+
+    /**
+     * Nur eine Antwort von Auth selbst sagt, was passiert ist. Alles andere
+     * laesst es offen, auch "kein Netz": supabase-swift versucht jede Anfrage
+     * zweimal und meldet nur den zweiten Fehler. Und ein Gateway antwortet fuer
+     * einen Server, der die Anfrage vielleicht noch bearbeitet hat. Schickt es
+     * HTML, meldet supabase-swift `unexpectedFailure` - Auth antwortet mit JSON.
+     */
+    private static func ohneAntwort(_ fehler: any Error) -> Bool {
+        guard let auth = fehler as? AuthError else { return true }
+        guard case let .api(_, code, inhalt, antwort) = auth else { return false }
+        if code == .unexpectedFailure, !((try? JSONSerialization.jsonObject(with: inhalt)) is [String: Any]) { return true }
+        return [408, 502, 503, 504, 544].contains(antwort.statusCode) || (520...530).contains(antwort.statusCode)
+    }
+}
+
 private extension URLError {
     var istVerbindungsfehler: Bool {
         switch code {
