@@ -109,14 +109,14 @@ test.describe("Knöpfe: Trefferfläche", () => {
         }
         // Ein Klick wäre zu selten: Die Lücke dauerte nur wenige Bilder.
         const lauf = await knopf.evaluateHandle((k, punkte) => {
-          const ergebnis = { daneben: [] as string[], tief: 0, ruht: false };
+          const ergebnis = { daneben: [] as string[], bewegt: false, ruht: false };
           const bild = () => {
-            const tief = parseFloat(getComputedStyle(k).translate.split(" ")[1] ?? "0");
-            ergebnis.tief = Math.max(ergebnis.tief, tief);
+            const inBewegung = k.matches("[data-abbild]");
+            ergebnis.bewegt ||= inBewegung;
             for (const [rand, p] of Object.entries(punkte)) {
               if (!k.contains(document.elementFromPoint(p.x, p.y))) ergebnis.daneben.push(rand);
             }
-            ergebnis.ruht = ergebnis.tief > 1 && !k.matches("[data-abbild]");
+            ergebnis.ruht = ergebnis.bewegt && !inBewegung;
             if (!ergebnis.ruht) requestAnimationFrame(bild);
           };
           bild();
@@ -342,9 +342,21 @@ test.describe("Knöpfe: Finger", () => {
   test("auch ein sehr kurzer Tipp ist zu sehen und löst einmal aus", async ({ page }) => {
     const knopf = await anmeldeKnopf(page);
     const m = mitte(await kasten(knopf));
-    const tief = tiefen(knopf, 400);
+    // Am Druck gemessen, nicht an einzelnen Bildern: Unter Last fällt keines in die tiefste Stelle.
+    const druck = await knopf.evaluateHandle((k) => {
+      const ergebnis = { ziel: "", dauer: 0 };
+      let seit = 0;
+      new MutationObserver(() => {
+        if (k.dataset.druck !== "tipp") { if (seit) ergebnis.dauer ||= performance.now() - seit; return; }
+        seit = performance.now();
+        const lauf = k.getAnimations().find((a) => a instanceof CSSTransition && a.transitionProperty === "translate");
+        ergebnis.ziel = String((lauf?.effect as KeyframeEffect).getKeyframes().at(-1)?.translate);
+      }).observe(k, { attributeFilter: ["data-druck"] });
+      return ergebnis;
+    });
     await page.touchscreen.tap(m.x, m.y);
-    expect(await tief).toBeGreaterThan(1.8);
+    await expect.poll(() => druck.evaluate((e) => e.dauer)).toBeGreaterThanOrEqual(90);
+    expect(await druck.evaluate((e) => e.ziel)).toBe("0px 2px");
     await expect(knopf).not.toHaveAttribute("data-druck");
     await expect(knopf).toHaveCSS("translate", "none");
     await expect(knopf).toHaveCSS("transform", "none"); // geneigt wird nur mit der Maus
@@ -359,9 +371,10 @@ test.describe("Knöpfe: Finger", () => {
     const setze = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
       finger.send("Input.dispatchTouchEvent", { type, touchPoints: y === undefined ? [] : [{ x: m.x, y }] });
     const tief = tiefen(knopf, 500);
-    await setze("touchStart", m.y);
-    for (let weg = 8; weg <= 120; weg += 8) await setze("touchMove", m.y - weg);
-    await setze("touchEnd");
+    // Ohne auf jede Antwort zu warten: Unter Last läge der Finger sonst 90 ms still.
+    const zug = [setze("touchStart", m.y)];
+    for (let weg = 8; weg <= 120; weg += 8) zug.push(setze("touchMove", m.y - weg));
+    await Promise.all([...zug, setze("touchEnd")]);
     expect(await tief).toBe(0);
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(20);
     await expect(knopf).not.toHaveAttribute("data-druck");
