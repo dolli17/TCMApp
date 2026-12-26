@@ -248,6 +248,17 @@ class KontoAblaufTest {
         schreibe("Passwort wiederholen", "tennis-2026")
         warte(300)
         compose.onNodeWithText(PasswortTexte.UNGLEICH).assertDoesNotExist()
+
+        // "Zu kurz" haengt nicht an der Wiederholung.
+        schreibe("Neues Passwort", "kurz")
+        tippe("Speichern")
+        warte(1_500)
+        schreibe("Passwort wiederholen", "kurz")
+        warte(300)
+        compose.onNodeWithText(PasswortTexte.ZU_KURZ).assertExists()
+        schreibe("Neues Passwort", "tennis-2026")
+        warte(300)
+        compose.onNodeWithText(PasswortTexte.ZU_KURZ).assertDoesNotExist()
     }
 
     @Test

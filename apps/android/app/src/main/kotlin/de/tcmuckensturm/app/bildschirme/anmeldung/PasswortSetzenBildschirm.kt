@@ -71,8 +71,11 @@ fun PasswortSetzenBildschirm(zustand: PasswortZustand) {
 
     // Wer weitertippt, korrigiert gerade. drop(1): nach dem Drehen bleibt der Fehler stehen.
     LaunchedEffect(vorgang) {
-        snapshotFlow { passwort.text.toString() to wiederholung.text.toString() }.drop(1).collect {
-            feldfehler = null
+        var bisher = passwort.text.toString()
+        snapshotFlow { passwort.text.toString() to wiederholung.text.toString() }.drop(1).collect { (neu, _) ->
+            // "Zu kurz" haengt nicht an der Wiederholung.
+            if (neu != bisher || feldfehler != PasswortTexte.ZU_KURZ) feldfehler = null
+            bisher = neu
             vorgang.fehlerVerwerfen()
         }
     }

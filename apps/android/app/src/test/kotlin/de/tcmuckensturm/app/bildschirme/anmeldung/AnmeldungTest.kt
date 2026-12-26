@@ -397,9 +397,8 @@ class AnmeldungTest {
         compose.onNodeWithText("Willkommen zurück auf dem Platz.").assertIsDisplayed()
     }
 
-    /** Ohne Antwort ist offen, ob das Passwort schon gilt. Wer weitertippt, hat den Grund gelesen. */
-    @Test
-    fun passwortFestlegenMitSitzung() {
+    /** Ein Link aus der E-Mail ist geoeffnet, die Felder sind da. */
+    private fun passwortFestlegen(): Testsitzung {
         val t = Testsitzung().also { test = it }
         t.anmeldungGelingt()
         t.server.auth("verify") { Antwort.sitzung("at-link", "erika@tcm.local") }
@@ -409,6 +408,37 @@ class AnmeldungTest {
         }
         t.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=abc123&type=recovery")
         compose.bis("Felder") { compose.onAllNodes(hasContentDescription("Neues Passwort")).fetchSemanticsNodes().isNotEmpty() }
+        return t
+    }
+
+    /** "Zu kurz" gilt weiter, wenn sich nur die Wiederholung aendert. "Stimmt nicht ueberein" haengt an beiden Feldern. */
+    @Test
+    fun feldfehlerGehtErstMitSeinemFeld() {
+        passwortFestlegen()
+        val erstes = compose.onNodeWithContentDescription("Neues Passwort")
+        val zweites = compose.onNodeWithContentDescription("Passwort wiederholen")
+        val knopf = compose.onNode(hasText("Passwort festlegen") and hasClickAction())
+        erstes.performTextInput("kurz")
+        knopf.performClick()
+        compose.bisText(PasswortTexte.ZU_KURZ)
+        zweites.performTextInput("kurz")
+        compose.waitForIdle()
+        compose.onNodeWithText(PasswortTexte.ZU_KURZ).assertExists()
+        erstes.performTextReplacement("neues-passwort")
+        compose.bis("zu kurz ist weg") { !compose.zeigt(PasswortTexte.ZU_KURZ) }
+
+        for ((feld, text) in listOf(zweites to "neues-passwor", erstes to "neues-passwort-2")) {
+            knopf.performClick()
+            compose.bisText(PasswortTexte.UNGLEICH)
+            feld.performTextReplacement(text)
+            compose.bis("ungleich ist weg") { !compose.zeigt(PasswortTexte.UNGLEICH) }
+        }
+    }
+
+    /** Ohne Antwort ist offen, ob das Passwort schon gilt. Wer weitertippt, hat den Grund gelesen. */
+    @Test
+    fun passwortFestlegenMitSitzung() {
+        val t = passwortFestlegen()
         val knopf = compose.onNode(hasText("Passwort festlegen") and hasClickAction())
         compose.onNodeWithContentDescription("Neues Passwort").performTextInput("neues-passwort")
         compose.onNodeWithContentDescription("Passwort wiederholen").performTextInput("neues-passwort")
