@@ -181,7 +181,8 @@ fun BlattAblauf(blatt: Blatt, melden: (text: String, gesehen: Boolean) -> Unit, 
             !vorgang.bestaetigt -> Unit
             vorgang.abschluss == null -> {
                 delay(HAKEN_STEHT)
-                vorgang.abschliessen(Abschluss.GESEHEN)
+                // Inzwischen weggescrollt: Den Haken hat niemand ganz gesehen.
+                vorgang.abschliessen(if (vorgang.imBild()) Abschluss.GESEHEN else Abschluss.VERPASST)
             }
             // Nur im Vordergrund und auch nach der Rueckkehr: Sonst traefe es den Tab, zu dem jemand gerade wechselt.
             else -> lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -219,6 +220,8 @@ fun BlattFenster(
             darf
         },
     )
+    // Sonst bliebe es unten liegen, samt der Antwort.
+    SideEffect { blatt.vorgang.gehtZu = { zustand.targetValue == SheetValue.Hidden } }
     // Gedreht, als der Wechsel schon dran war: Das Blatt geht nicht noch einmal auf, nur um wieder zuzugehen.
     val gleich = remember(blatt) { blatt.vorgang.sollWeg }
     BlattAblauf(blatt, melden) {
@@ -302,13 +305,13 @@ fun Modifier.zeigtFehler(vorgang: Knopfvorgang, feld: String): Modifier {
 /**
  * Liest `text` vor, ohne etwas zu zeigen: fuer ein Ergebnis, das man schon gesehen hat. `gesagt` hakt ihn ab. Braucht
  * keinen Platz; gehoert in eine Box ueber oder hinter den Inhalt. `warten`: Solange ein Blatt noch zugeht, laese
- * TalkBack darueber hinweg.
+ * TalkBack darueber hinweg. `versuch`: Derselbe Text zu einem neuen Versuch ist eine neue Ansage.
  */
 @Composable
-fun Ansage(text: String?, warten: Long = 0, gesagt: () -> Unit) {
+fun Ansage(text: String?, warten: Long = 0, versuch: Int = 0, gesagt: () -> Unit) {
     var jetzt by remember { mutableStateOf("") }
     val fertig by rememberUpdatedState(gesagt)
-    LaunchedEffect(text) {
+    LaunchedEffect(text, versuch) {
         if (text != null) {
             // Auch derselbe Text ist eine neue Ansage.
             jetzt = ""

@@ -63,6 +63,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -98,6 +99,7 @@ import de.tcmuckensturm.app.bildschirme.FehlerKarte
 import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.Karte
 import de.tcmuckensturm.app.bildschirme.KleinKopf
+import de.tcmuckensturm.app.bildschirme.Knopfvorgang
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
 import de.tcmuckensturm.app.bildschirme.RueckmeldungVisuals
@@ -146,6 +148,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -192,16 +195,19 @@ class KontoModell(
      * Einwilligungen gelten sofort und halten niemanden auf ihrer Seite: Wer geht, waehrend eine speichert, erfaehrt
      * auf der Seite dahinter, wenn es nicht ging.
      */
-    fun mitMeldungDahinter(direkt: KontoAktionen): KontoAktionen = object : KontoAktionen by direkt {
-        override suspend fun setzeMerkmal(code: String, option: String?, text: String?) = zuEnde { direkt.setzeMerkmal(code, option, text) }
-        override suspend fun entferneMerkmal(code: String, option: String?) = zuEnde { direkt.entferneMerkmal(code, option) }
+    fun mitMeldungDahinter(direkt: KontoAktionen, vorgang: Knopfvorgang): KontoAktionen = object : KontoAktionen by direkt {
+        override suspend fun setzeMerkmal(code: String, option: String?, text: String?) = zuEnde(vorgang) { direkt.setzeMerkmal(code, option, text) }
+        override suspend fun entferneMerkmal(code: String, option: String?) = zuEnde(vorgang) { direkt.entferneMerkmal(code, option) }
     }
 
     /** Laeuft weiter, auch wenn die Formularseite weg ist. */
-    private suspend fun zuEnde(tun: suspend () -> Ergebnis): Ergebnis {
+    private suspend fun zuEnde(vorgang: Knopfvorgang, tun: suspend () -> Ergebnis): Ergebnis {
         val lauf = viewModelScope.async { tun() }
         try {
-            return lauf.await()
+            val r = lauf.await()
+            // Blendet die Seite gerade aus, laese die Absage dort niemand mehr. Kommt sie wieder (anderer Tab), steht sie dort.
+            if (!r.ok) snapshotFlow { vorgang.zuSehen }.first { it }
+            return r
         } catch (e: CancellationException) {
             viewModelScope.launch {
                 val r = lauf.await()
@@ -297,7 +303,7 @@ fun KontoBildschirm(
     var kuendigen by rememberSaveable { mutableStateOf(false) }
     var abmeldenFragen by rememberSaveable { mutableStateOf(false) }
     var fehlerMelden by rememberSaveable { mutableStateOf(false) }
-    val aktionen = remember(sitzung, modell) { modell.mitMeldungDahinter(SitzungsAktionen(kontodaten, sitzung)) }
+    val aktionen = remember(sitzung) { SitzungsAktionen(kontodaten, sitzung) }
     val oeffnen: (KontoBlatt) -> Unit = { if (it == KontoBlatt.LOESCHEN) kuendigen = true else wege.zuFormular(it) }
 
     // Zurueck auf den Tab, etwa nach einem Getraenk: die Forderungen stimmen sonst nicht mehr (B19).
@@ -307,12 +313,13 @@ fun KontoBildschirm(
 
     Box(Modifier.fillMaxSize().background(TcmTheme.farben.bg)) {
         if (seite == KontoSeite.FORMULAR && formular != null) {
+            val blatt = rememberBlatt(melden = erfolg, weg = wege.zurueck)
             KontoBlattInhalt(
                 art = formular,
                 inhalt = zustand.inhalt,
                 email = sitzung.client.auth.currentUserOrNull()?.email,
-                aktionen = aktionen,
-                blatt = rememberBlatt(melden = erfolg, weg = wege.zurueck),
+                aktionen = remember(aktionen, modell, blatt) { modell.mitMeldungDahinter(aktionen, blatt.vorgang) },
+                blatt = blatt,
                 nachladen = { modell.laden(KontoModell.Art.STILL) },
                 erneut = { modell.laden(KontoModell.Art.NACHLADEN) },
                 zuMandat = wege.zuMandat,

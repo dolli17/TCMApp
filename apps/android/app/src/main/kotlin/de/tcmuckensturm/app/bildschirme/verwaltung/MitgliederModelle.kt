@@ -163,8 +163,12 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
                         if (nr == vergessen) meldung = Hinweis(true, erfolg)
                         laden()
                     }
-                    is Schreibergebnis.Fehler -> {
-                        meldung = Hinweis(false, if (e.ohneAntwort) MitgliederLogik.SEITE_OFFEN else e.meldung)
+                    is Schreibergebnis.Fehler -> if (e.ohneAntwort) {
+                        // Der Satz schickt auf den neuen Stand, also steht der zuerst da.
+                        laden()
+                        if (!ohneStand) meldung = Hinweis(false, MitgliederLogik.SEITE_OFFEN)
+                    } else {
+                        meldung = Hinweis(false, e.meldung)
                         laden()
                     }
                 }
@@ -397,20 +401,29 @@ class RechtstexteModell(
     fun fassung(id: String): RechtstextFassung? =
         stand.orEmpty().flatMap { listOfNotNull(it.aktiv) + it.fruehere }.firstOrNull { it.id == id }
 
-    /** Ob `e` nach einem unklaren Versuch schon gilt. Null: Auch das Nachsehen scheiterte. */
-    suspend fun gilt(e: Fassungsentwurf): Boolean? {
+    /** Ob `e` schon gilt. Null: Das Nachsehen scheiterte. Verschwinden kann ein Text nicht, dann war die Antwort keine. */
+    private suspend fun gilt(e: Fassungsentwurf): Boolean? {
         if (!laden()) return null
-        return MitgliederLogik.entwurfGilt(stand?.firstOrNull { it.code == e.code }?.aktiv, e.vorher, e.id, e.titel, e.text, e.giltFuer)
+        val aktiv = stand?.firstOrNull { it.code == e.code }?.aktiv
+        if (aktiv == null && e.vorher != null) return null
+        return MitgliederLogik.entwurfGilt(aktiv, e.vorher, e.id, e.titel, e.text, e.giltFuer)
     }
 
-    fun gespeichert(e: Fassungsentwurf) = Knopfstand.Geschafft(if (e.id == null) "Die neue Fassung gilt jetzt." else "Text gespeichert.")
+    private fun gespeichert(e: Fassungsentwurf) = Knopfstand.Geschafft(if (e.id == null) "Die neue Fassung gilt jetzt." else "Text gespeichert.")
 
     /**
      * Legt eine neue Fassung an oder aendert die geltende (`id`). Nach jedem Fehler sieht die App nach: Gilt genau
      * dieser Entwurf, hat es doch geklappt, jetzt oder beim Versuch davor. Hat inzwischen jemand anderes den Text
      * geaendert, lehnt die Datenbank ab (23514), und das Blatt bleibt mit den Eingaben offen.
+     *
+     * Vor einer neuen Fassung sieht sie immer nach: Sonst entstuende derselbe Text ein zweites Mal, wenn ein Versuch
+     * davor ohne Antwort blieb - auch einer aus einem Blatt, das inzwischen zu war, oder vor dem Ende der App.
      */
     suspend fun speichern(e: Fassungsentwurf): Knopfstand {
+        if (e.id == null) {
+            val gilt = gilt(e) ?: return abgelehnt(fehler ?: MitgliederLogik.FASSUNG_OFFEN, ohneAntwort = true)
+            if (gilt) return gespeichert(e)
+        }
         val r = if (e.id == null) quelle.rechtstextAnlegen(e.code, e.titel, e.text, e.giltFuer) else quelle.rechtstextAendern(e.id, e.vorher, e.titel, e.text)
         return when {
             r !is Schreibergebnis.Fehler -> gespeichert(e).also { neuLaden() }

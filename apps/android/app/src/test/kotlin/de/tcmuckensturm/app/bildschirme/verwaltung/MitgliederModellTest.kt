@@ -1,7 +1,9 @@
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
 import de.tcmuckensturm.app.bildschirme.Knopfstand
+import de.tcmuckensturm.app.daten.MitgliederQuelle
 import de.tcmuckensturm.app.daten.PersonZeile
+import de.tcmuckensturm.app.daten.Schreibergebnis
 import de.tcmuckensturm.kern.RechtstextFassung
 import de.tcmuckensturm.kern.SchluesselAktion
 import kotlinx.coroutines.test.TestScope
@@ -28,6 +30,7 @@ class MitgliederModellTest {
     private class Gestaffelt(bereich: kotlinx.coroutines.CoroutineScope) : SeitenModell<String>(bereich) {
         val antworten = ArrayDeque<kotlinx.coroutines.CompletableDeferred<String>>()
         override suspend fun holen(): String = kotlinx.coroutines.CompletableDeferred<String>().also { antworten.addLast(it) }.await()
+        fun tun(aufruf: suspend () -> Schreibergebnis<Unit>) = aktion("Erledigt.", aufruf)
     }
 
     /** Wie in der Suche: Eine aeltere Antwort ueberschreibt eine neuere nicht. */
@@ -265,6 +268,30 @@ class MitgliederModellTest {
         )
         assertNull("gemeldet wird erst nach dem Haken", m.meldung)
         assertEquals(3, q.ladeZaehler)
+    }
+
+    /** Der Satz schickt auf den neuen Stand: Vorher steht er nicht da. Kommt eine Ablehnung, steht nur sie. */
+    @Test
+    fun ohneAntwortKommtDerSatzErstNachDemNeuenStand() = runTest {
+        for (abgelehnt in listOf(false, true)) {
+            val m = Gestaffelt(backgroundScope)
+            m.erscheinen()
+            runCurrent()
+            m.antworten.last().complete("alt")
+            runCurrent()
+            m.tun { Schreibergebnis.Fehler("Keine Verbindung.", ohneAntwort = true) }
+            runCurrent()
+            assertNull(m.meldung)
+            assertTrue(m.arbeitet)
+            if (abgelehnt) {
+                m.antworten.last().completeExceptionally(de.tcmuckensturm.app.daten.Meldung("Dazu fehlt dir die Berechtigung.", code = "42501"))
+            } else {
+                m.antworten.last().complete("neu")
+            }
+            runCurrent()
+            assertEquals(MitgliederLogik.SEITE_OFFEN.takeIf { !abgelehnt }, m.meldung?.text)
+            assertFalse(m.arbeitet)
+        }
     }
 
     /** Nach einer Rueckfrage steht der Grund auf der Seite, und die ist dann schon neu geladen. */
@@ -574,14 +601,38 @@ class MitgliederModellTest {
     fun rechtstextOhneAntwortGiltWennErDasteht() = runTest {
         for (entwurf in listOf(SATZUNG_NEU, DATENSCHUTZ_NEU)) {
             val q = MitgliederAttrappe(schreibfehler = "Keine Verbindung.").also { it.ohneAntwort = true }
-            val m = RechtstexteModell(q, backgroundScope)
+            fun ankommen() { q.fassungen = mit(entwurf) }
+            val m = RechtstexteModell(
+                object : MitgliederQuelle by q {
+                    override suspend fun rechtstextAnlegen(code: String, titel: String, text: String, giltFuer: String) =
+                        q.rechtstextAnlegen(code, titel, text, giltFuer).also { ankommen() }
+                    override suspend fun rechtstextAendern(id: String, fassung: Int?, titel: String, text: String) =
+                        q.rechtstextAendern(id, fassung, titel, text).also { ankommen() }
+                },
+                backgroundScope,
+            )
             m.erscheinen()
             runCurrent()
-            q.fassungen = MitgliederAttrappe.FASSUNGEN.filter { it.code != entwurf.code } + gespeichertAls(entwurf, entwurf.id ?: "r-neu", entwurf.vorher!! + 1)
             geschafft(m.speichern(entwurf))
             assertEquals(1, q.aufrufe.size)
         }
     }
+
+    /** Der Versuch davor kam doch noch an: Dieselbe Fassung entsteht kein zweites Mal. */
+    @Test
+    fun neueFassungDieSchonGiltGehtNichtNochEinmalHinaus() = runTest {
+        val q = MitgliederAttrappe()
+        val m = RechtstexteModell(q, backgroundScope)
+        m.erscheinen()
+        runCurrent()
+        q.fassungen = mit(SATZUNG_NEU)
+        assertEquals("Die neue Fassung gilt jetzt.", geschafft(m.speichern(SATZUNG_NEU)))
+        assertEquals(emptyList<String>(), q.aufrufe)
+        assertEquals("Satzung 2027", m.stand!!.first { it.code == "satzung" }.aktiv?.titel)
+    }
+
+    private fun mit(e: Fassungsentwurf) =
+        MitgliederAttrappe.FASSUNGEN.filter { it.code != e.code } + gespeichertAls(e, e.id ?: "r-neu", e.vorher!! + 1)
 
     @Test
     fun rechtstextOhneAntwortBleibtOffenWennErNichtDasteht() = runTest {
@@ -591,9 +642,14 @@ class MitgliederModellTest {
         runCurrent()
         assertEquals(MitgliederLogik.FASSUNG_OFFEN, grund(m.speichern(SATZUNG_NEU)))
         assertEquals(MitgliederLogik.TEXT_OFFEN, grund(m.speichern(DATENSCHUTZ_NEU)))
-        assertEquals(false, m.gilt(SATZUNG_NEU))
-        q.ladefehler = "Keine Verbindung."
-        assertNull("nicht nachgesehen ist nicht nein", m.gilt(SATZUNG_NEU))
+        assertEquals(2, q.aufrufe.size)
+        q.ladefehler = "Kein Netz."
+        assertEquals("Kein Netz.", grund(m.speichern(SATZUNG_NEU)))
+        assertEquals("nicht nachgesehen ist nicht nein", 2, q.aufrufe.size)
+        q.ladefehler = null
+        q.fassungen = emptyList()
+        assertEquals(MitgliederLogik.FASSUNG_OFFEN, grund(m.speichern(SATZUNG_NEU)))
+        assertEquals("eine leere Liste auch nicht", 2, q.aufrufe.size)
     }
 
     /** Derselbe Text von frueher, mit anderem Titel oder fuer einen anderen Kreis ist nicht der eigene Entwurf. */

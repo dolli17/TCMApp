@@ -61,7 +61,7 @@ import de.tcmuckensturm.app.theme.TcmTheme
 /** Was das Blatt zum Senden aufruft: Art, Titel, Beschreibung (leer heisst keine). */
 typealias Einreichen = suspend (RueckmeldungsArt, String, String?) -> Schreibergebnis<String>
 
-/** Mit Eingaben fragen Wischen, Zurueck und ✕ erst nach. */
+/** Mit Eingaben fragen Zurueck und ✕ erst nach, beim Wischen springt es zurueck. */
 @Composable
 fun EinreichenBlatt(art: RueckmeldungsArt, senden: Einreichen, melden: (text: String, gesehen: Boolean) -> Unit, weg: () -> Unit) {
     BlattFenster(melden, weg, griff = TcmTheme.farben.ink2) { EinreichenBlattInhalt(art, senden, it) }

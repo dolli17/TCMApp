@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -229,11 +230,19 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
     internal var melden: (text: String, gesehen: Boolean) -> Unit = { _, _ -> }
 
     /** Ob die Seite gerade da ist. Geht sie, bevor der Wechsel dran war, hat niemand den Haken ganz gesehen. */
-    internal var zuSehen = true
+    internal var zuSehen: Boolean
+        get() = da
         set(wert) {
-            field = wert
+            da = wert
             if (!wert) abschliessen(Abschluss.VERPASST)
         }
+    private var da by mutableStateOf(true)
+
+    /** Das Blatt gleitet schon nach unten: Ein Tipp sendet dann nichts mehr. Setzt [BlattFenster]. */
+    internal var gehtZu: () -> Boolean = { false }
+
+    /** Ob der Knopf im sichtbaren Teil der Seite liegt. Setzt [KnopfGruppe]. */
+    internal var imBild: () -> Boolean = { true }
 
     /**
      * Vom Absenden bis zum Wechsel zeigt das Blatt den Stand, auf dem die Eingaben beruhen, auch wenn dahinter schon
@@ -270,7 +279,7 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
      * es ausging; [Knopfstand.Ruhe] heisst, dass am Knopf nichts zu melden ist (etwa weil eine Rueckfrage folgt).
      */
     fun senden(arbeit: suspend () -> Knopfstand) {
-        if (gesperrt) return
+        if (gesperrt || gehtZu()) return
         nummer++
         beginn = null
         anteil = 0f
@@ -692,6 +701,7 @@ fun KnopfGruppe(
     val gruppeZeigen = remember { BringIntoViewRequester() }
     val knopfZeigen = remember { BringIntoViewRequester() }
     val ort = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    SideEffect { vorgang.imBild = { ort[0] == null || ort[0].istZuSehen() } }
 
     LaunchedEffect(bild, vorgang.nummer, vorgang.stand, vorgang.grund) {
         bild.ohneBewegung = animationenAus(context)
@@ -701,7 +711,7 @@ fun KnopfGruppe(
         if (vorgang.bestaetigt) {
             launch { grund.verblassen() }
             // Aus dem Bild gescrollt: Den Haken saehe niemand, also geht es gleich weiter.
-            if (ort[0] != null && !ort[0].istZuSehen()) vorgang.abschliessen(Abschluss.VERPASST)
+            if (!vorgang.imBild()) vorgang.abschliessen(Abschluss.VERPASST)
         }
         bild.zeigen(
             beiFehler = { haptik.performHapticFeedback(HapticFeedbackType.Reject) },
@@ -752,7 +762,7 @@ fun KnopfGruppe(
             if (!inLeiste) Grund(bild.amKnopf, gilt != null, grund, inLeiste = false)
         }
         // Den Grund an einem Feld liest TalkBack dort nicht von selbst vor.
-        Ansage(amFeld?.text) { vorgang.angesagt = vorgang.nummer }
+        Ansage(amFeld?.text, versuch = vorgang.nummer) { vorgang.angesagt = vorgang.nummer }
     }
 }
 

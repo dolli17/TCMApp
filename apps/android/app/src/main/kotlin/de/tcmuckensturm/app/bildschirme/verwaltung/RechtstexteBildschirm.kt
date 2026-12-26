@@ -45,8 +45,6 @@ import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.FeldStil
 import de.tcmuckensturm.app.bildschirme.Karte
 import de.tcmuckensturm.app.bildschirme.KleinKopf
-import de.tcmuckensturm.app.bildschirme.Knopffehler
-import de.tcmuckensturm.app.bildschirme.Knopfstand
 import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.bildschirme.Trennlinie
@@ -228,26 +226,13 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, bla
 
     fun absenden() = v.senden { m.speichern(entwurf) }
 
-    // Vor jeder neuen Fassung: Sie entstuende sonst mit demselben Text ein zweites Mal, wenn ein Versuch davor ohne
-    // Antwort blieb - auch einer aus einem Blatt, das inzwischen zu war, oder vor dem Ende der App.
-    fun nachsehen() = v.senden {
-        when (m.gilt(entwurf)) {
-            true -> m.gespeichert(entwurf)
-            false -> {
-                frage = true
-                Knopfstand.Ruhe
-            }
-            null -> Knopfstand.Gescheitert(Knopffehler(m.fehler ?: MitgliederLogik.FASSUNG_OFFEN, ohneAntwort = true))
-        }
-    }
-
     FormBlatt(
         titel = if (neu) "Neue Fassung" else "Text bearbeiten",
         blatt = blatt,
         geaendert = geaendert,
         knopf = if (neu) "Veröffentlichen" else "Speichern",
         knopfGesperrt = titel.isBlank() || text.isBlank() || (fassungBeimOeffnen != null && !geaendert),
-        speichern = { if (neu) nachsehen() else absenden() },
+        speichern = { if (neu) frage = true else absenden() },
     ) {
         BlattKicker(g.name)
         RahmenFeld(
