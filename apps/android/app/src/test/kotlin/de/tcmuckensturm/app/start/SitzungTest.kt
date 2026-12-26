@@ -420,8 +420,10 @@ class SitzungTest {
             assertEquals(if (status < 500) Anmeldefehler.VERBINDUNG else Anmeldefehler.SERVER, s.anmelden("max@tcm.local", "geheim123")?.text)
         }
         // Und kein Erfolg: Beim Link hiesse es sonst "Schau in dein Postfach", obwohl nichts verschickt wurde.
-        antworten(Antwort(200, "<html>Willkommen im WLAN</html>", "text/html"))
-        assertEquals(listOf(true, true, true), offen())
+        for (typ in listOf("text/html", "text/plain")) {
+            antworten(Antwort(200, "<html>Willkommen im WLAN</html>", typ))
+            assertEquals(typ, listOf(true, true, true), offen())
+        }
         server.ohneNetz = true
         assertEquals(listOf(true, true, true), offen())
     }

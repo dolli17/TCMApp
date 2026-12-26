@@ -23,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,6 +38,8 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -57,10 +58,13 @@ fun SeiteMitLeiste(
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
     val ende = remember(scroll) { EndeHalten(scroll) }
-    var hoehe by remember { mutableIntStateOf(0) }
-    // Ein Feld, der Knopf und fuenf Zeilen Grund, samt Abstaenden
-    val noetig = with(LocalDensity.current) { (130.dp + 20.sp.toDp() * 7).roundToPx() }
-    val scrolltMit = hoehe > 0 && hoehe - verdeckt < noetig
+    var fenster by remember { mutableStateOf(IntSize.Zero) }
+    // Ein Feld, der Knopf und der laengste Grund (PASSWORT_OFFEN), samt Abstaenden. In einer Zeile waere
+    // er rund 64-mal so breit wie seine Schriftgroesse; neben ihm sind 82 dp belegt.
+    val scrolltMit = fenster != IntSize.Zero && with(LocalDensity.current) {
+        val zeilen = 14.sp.toDp() * 64 / (fenster.width.toDp() - 82.dp).coerceAtLeast(1.dp)
+        (fenster.height - verdeckt).toDp() < 130.dp + 20.sp.toDp() * (4 + zeilen)
+    }
     val bereich = Modifier.bereich(ende)
 
     // Sonst haelt der Scrollbereich das Feld ueber der Tastatur; der neue weiss davon noch nichts.
@@ -77,7 +81,7 @@ fun SeiteMitLeiste(
         zeigen.bringIntoView(feld.translate(-oben))
     }
 
-    Column(modifier.fillMaxSize().onSizeChanged { hoehe = it.height }.then(if (scrolltMit) bereich else Modifier)) {
+    Column(modifier.fillMaxSize().onSizeChanged { fenster = it }.then(if (scrolltMit) bereich else Modifier)) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -109,7 +113,10 @@ private fun Modifier.bereich(ende: EndeHalten): Modifier = this
     }
     .verticalScroll(ende.scroll)
 
-/** War man am Ende der Seite, bleibt das Ende sichtbar, wenn die Leiste oder der Inhalt waechst. */
+/**
+ * War man am Ende der Seite, bleibt das Ende sichtbar, wenn die Leiste oder der Inhalt waechst. Passte sie
+ * bisher ganz ins Fenster, bleibt sie oben stehen.
+ */
 private class EndeHalten(val scroll: ScrollState) {
     private var vorher = 0
     private var weg = 0
@@ -117,7 +124,8 @@ private class EndeHalten(val scroll: ScrollState) {
     /** Kommt vor dem neuen Scrollbereich: [ScrollState.maxValue] gilt hier noch fuer die alte Hoehe. */
     fun gemessen(hoehe: Int) {
         val mehr = hoehe - vorher
-        if (vorher > 0 && mehr > 0 && Snapshot.withoutReadObservation { scroll.value >= scroll.maxValue }) weg += mehr
+        val amEnde = Snapshot.withoutReadObservation { scroll.maxValue > 0 && scroll.value >= scroll.maxValue }
+        if (vorher > 0 && mehr > 0 && amEnde) weg += mehr
         vorher = hoehe
     }
 

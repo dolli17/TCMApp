@@ -508,7 +508,7 @@ fun KnopfGruppe(
             do {
                 withFrameNanos {}
                 gruppeZeigen.bringIntoView()
-            } while (grund.steht !== gilt)
+            } while (grund.aufgeklappt !== gilt)
         } else {
             // Beim naechsten Versuch und beim Weitertippen gilt der Grund nicht mehr, dann geht auch die Meldung.
             meldungen?.showSnackbar(RueckmeldungVisuals(gilt.text, ok = false))
@@ -561,12 +561,11 @@ private class Grundbild(offen: Boolean) {
     /** Diesen Fehler liest TalkBack vor: nicht noch einmal nach dem Drehen und nicht, wenn ihn die Seite meldet. */
     var vorlesen: Knopffehler? by mutableStateOf(null)
 
-    /** Dieser Fehler ist ganz aufgeklappt. */
-    var steht: Knopffehler? = null
+    var aufgeklappt: Knopffehler? = null
         private set
 
     suspend fun klappen(fehler: Knopffehler?) {
-        steht = null
+        aufgeklappt = null
         // Erst mit dem naechsten Bild ist der neue Text gemessen.
         withFrameNanos {}
         val offen = fehler != null
@@ -583,7 +582,7 @@ private class Grundbild(offen: Boolean) {
                 hoehe.animateTo(ziel, if (offen) tween(AUF, easing = Weich) else tween(ZU, easing = SCHWUNG))
             }
         }
-        steht = fehler
+        aufgeklappt = fehler
     }
 }
 

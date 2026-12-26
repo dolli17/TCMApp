@@ -58,14 +58,14 @@ object SupabaseVerbindung {
         createSupabaseClient(umgebung.supabaseUrl, umgebung.supabaseKey) {
             defaultSerializer = KotlinXSerializer(json)
             httpEngine = engine
-            // Ein Erfolg kommt nur von Auth selbst, nicht als HTML-Seite von dem, was davor steht. Beim Passwortlink
-            // liest supabase-kt die Antwort nicht. Seiten mit einem Fehlerstatus ordnet authFehlerForm zu.
+            // Ein Erfolg kommt nur von Auth selbst (JSON oder ohne Rumpf), nicht als Seite von dem, was davor steht. Beim
+            // Passwortlink liest supabase-kt die Antwort nicht. Seiten mit einem Fehlerstatus ordnet authFehlerForm zu.
             httpConfig {
                 HttpResponseValidator {
                     validateResponse { antwort ->
-                        val seite = antwort.contentType()?.match(ContentType.Text.Html) == true
+                        val seite = antwort.contentType()?.match(ContentType.Application.Json) == false
                         if (seite && antwort.status.isSuccess() && "/auth/v1/" in antwort.request.url.encodedPath) {
-                            throw IOException("HTML statt einer Antwort von Auth")
+                            throw IOException("Eine Seite statt einer Antwort von Auth")
                         }
                     }
                 }

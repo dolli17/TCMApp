@@ -87,7 +87,7 @@ denn der Fortschritt ist geschätzt.
   prüfen ist, und lädt nicht zum Wiederholen ein.
 - **Ohne Antwort vom Server entscheidet die Folge einer Wiederholung.** Ob die Anfrage noch
   ankam, weiß die App nicht. Dasselbe gilt, wenn nur antwortet, was vor dem Server steht: ein
-  Gateway (408, 502–504, 520–530, 544) oder eine HTML-Seite, gleich mit welchem Status.
+  Gateway (408, 502–504, 520–530, 544) oder eine Seite statt JSON, gleich mit welchem Status.
   „Erneut versuchen“ heißt der Knopf, wenn danach derselbe Stand gilt: Anmelden, Profil
   speichern, Suche ändern, Mitspieler speichern, Veranstaltungsanmeldung ändern,
   Serienvorschau. Sonst bleibt der Name, und der Grund sagt, was zuerst zu prüfen ist:

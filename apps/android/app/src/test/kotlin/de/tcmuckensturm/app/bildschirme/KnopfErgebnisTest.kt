@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ScrollState
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.start.PasswortTexte
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Hell
 import kotlin.math.abs
@@ -830,9 +832,9 @@ class KnopfErgebnisTest {
     private lateinit var scroll: ScrollState
     private val eingabe = TextFieldState()
 
-    /** Seite mit fester Leiste, `inhalt` dp hoch, in einem Fenster von `fenster` dp. */
-    private fun mitLeiste(fenster: Dp, inhalt: Dp) = zeige {
-        Column(Modifier.height(fenster)) {
+    /** Seite mit fester Leiste, `inhalt` dp hoch, in einem Fenster von `fenster` dp Hoehe. */
+    private fun mitLeiste(fenster: Dp, inhalt: Dp, breite: Dp = 412.dp) = zeige {
+        Column(Modifier.size(breite, fenster)) {
             SeiteMitLeiste(leiste = { Gruppe("Link anfordern", inLeiste = true) }, scroll = rememberScrollState().also { scroll = it }) {
                 Text("Anfang", Modifier.testTag("anfang"))
                 BasicTextField(eingabe, Modifier.testTag("feld").fillMaxWidth().height(56.dp))
@@ -904,6 +906,34 @@ class KnopfErgebnisTest {
         assertTrue("der Grund liegt dazwischen", oben("ende") - oben(KNOPF) > hoehe(KNOPF) + 20f)
     }
 
+    /** Passte die Seite bisher ganz ins Fenster, war man nicht an ihrem Ende. */
+    @Test
+    fun eineSeiteOhneScrollwegBleibtOben() {
+        mitLeiste(400.dp, 300.dp)
+        ausloesen()
+        scheitern()
+        assertTrue("jetzt gibt es einen Scrollweg", scroll.maxValue > 0)
+        assertEquals("sie bleibt trotzdem oben", 0, scroll.value)
+    }
+
+    @Test
+    fun auchOhneLeisteBleibtDerKnopfSolangeDerGrundPasst() {
+        zeige {
+            Column(Modifier.height(400.dp)) {
+                ScrollSeite(scroll = rememberScrollState().also { scroll = it }) {
+                    Spacer(Modifier.height(200.dp))
+                    Gruppe()
+                    Spacer(Modifier.height(130.dp))
+                }
+            }
+        }
+        val knopf = oben(KNOPF)
+        ausloesen()
+        scheitern()
+        assertTrue("jetzt gibt es einen Scrollweg", scroll.maxValue > 0)
+        assertEquals("der Knopf bleibt, wo er war", knopf, oben(KNOPF), 0.5f)
+    }
+
     /** Zu niedrig fuer Feld, Knopf und Grund: Die Leiste gehoert von Anfang an zur Seite, nicht erst mit dem Fehler. */
     @Test
     fun reichtDerPlatzNichtScrolltDieLeisteMit() {
@@ -924,6 +954,19 @@ class KnopfErgebnisTest {
             assertEquals("der Knopf steht ($it)", knopf, oben(KNOPF), 0.5f)
         }
         compose.onNodeWithText(FALSCH.text).assertIsDisplayed()
+    }
+
+    /** Schmal und mit grosser Schrift braucht der laengste Grund mehr Zeilen als sonst. */
+    @Test
+    fun auchDerLaengsteGrundVerdecktDasFeldNicht() {
+        schrift = 2f
+        mitLeiste(440.dp, 500.dp, breite = 240.dp)
+        ausloesen()
+        scheitern(Knopffehler(PasswortTexte.PASSWORT_OFFEN))
+        compose.runOnUiThread { scroll.dispatchRawDelta(-10_000f) }
+        compose.waitForIdle()
+        warte(32)
+        assertEquals("das Feld ist ganz zu sehen", 56f, compose.onNodeWithTag("feld").fetchSemanticsNode().boundsInRoot.height / DICHTE, 0.5f)
     }
 
     /** Seite, die mitsamt Knopf scrollt; der Grund klappt ausserhalb des Fensters auf. */
