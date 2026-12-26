@@ -159,10 +159,14 @@ enum Profil {
                 if let max = grenzen[feld], laenge > max { return Fehler(feld: feld, meldung: "Höchstens \(max) Zeichen.") }
             }
         }
+        return notfallPaar(werte)
+    }
+
+    /// Name und Telefonnummer des Notfallkontakts: beides oder keins.
+    static func notfallPaar(_ werte: [String: String?]) -> Fehler? {
         let name = !trim((werte["notfall_name"] ?? nil) ?? "").isEmpty
         let telefon = !trim((werte["notfall_telefon"] ?? nil) ?? "").isEmpty
-        if name != telefon { return Fehler(feld: name ? "notfall_telefon" : "notfall_name", meldung: notfallPaarText) }
-        return nil
+        return name == telefon ? nil : Fehler(feld: name ? "notfall_telefon" : "notfall_name", meldung: notfallPaarText)
     }
 
     private static func wert(_ feld: String, _ roh: String?) -> String? {

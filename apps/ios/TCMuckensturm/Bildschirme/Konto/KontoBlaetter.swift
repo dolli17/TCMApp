@@ -95,7 +95,7 @@ struct KontoBlattInhalt: View {
                     reihen: [
                         [.init(name: "notfall_name", label: "Name", inhalt: .name, gross: .words)],
                         [.init(name: "notfall_telefon", label: "Telefon", inhalt: .telephoneNumber, tastatur: .phonePad)],
-                        [.init(name: "notfall_beziehung", label: "Verhältnis", platzhalter: "etwa Mutter, Partner")],
+                        [.init(name: "notfall_beziehung", label: "Verhältnis", hinweis: "z. B. Mutter, Partner")],
                     ],
                     gesperrt: [],
                     werte: p.formWerte,
@@ -268,6 +268,7 @@ private struct MandatFormular: View {
     @State private var iban = ""
     @State private var bestaetigt = false
     @State private var fehler: String?
+    @State private var versuche = 0
     @State private var laeuft = false
 
     private func leer(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -278,7 +279,7 @@ private struct MandatFormular: View {
             speichern: absenden, speichernLabel: titel,
             speichernGesperrt: leer(iban) || leer(kontoinhaber) || !bestaetigt, zu: zu
         ) {
-            if let fehler { FormMeldung(text: fehler) }
+            if let fehler { FormMeldung(text: fehler, versuch: versuche) }
             ForEach(hinweise, id: \.self) { HinweisKasten(text: $0) }
             MandatFelder(
                 mandatstext: OnboardingLogik.mandatstext(vorschau) ?? "",
@@ -294,7 +295,9 @@ private struct MandatFormular: View {
         Task {
             let r = await daten.erteileMandat(iban: iban, kontoinhaber: kontoinhaber, bestaetigt: bestaetigt)
             laeuft = false
-            if r.ok { gespeichert(r.meldung) } else { fehler = r.meldung }
+            if r.ok { return gespeichert(r.meldung) }
+            fehler = r.meldung
+            versuche += 1
         }
     }
 }
@@ -391,16 +394,15 @@ private struct FussKnopf: ViewModifier {
                 if let hinweis { Text(hinweis).font(.footnote).foregroundStyle(Farbe.ink2) }
             }
         } else {
-            content
+            content.platzUnterFeld()
         }
     }
 }
 
-/// Ein Formularfeld wie im Entwurf: Etikett oben, weiss mit Rand, darunter rot ein Fehler.
+/// Ein Formularfeld wie im Entwurf: weiss mit Rand, der Name darin, darunter Hinweis und Fehler.
 struct FormFeld: View {
     let label: String
     @Binding var text: String
-    var platzhalter: String?
     var fehler: String?
     var inhaltsTyp: UITextContentType?
     var tastatur: UIKeyboardType = .default
@@ -415,7 +417,7 @@ struct FormFeld: View {
 
     var body: some View {
         RahmenFeld(
-            label: label, text: $text, platzhalter: platzhalter, geheim: geheim, fehler: fehler,
+            label: label, text: $text, geheim: geheim, fehler: fehler,
             inhaltsTyp: inhaltsTyp, tastatur: tastatur, gross: gross, bedienName: bedienName, hinweis: hinweis,
             ohneAutokorrektur: ohneAutokorrektur
         )
@@ -426,6 +428,7 @@ struct FormFeld: View {
 private struct FormMeldung: View {
     let text: String
     var ok = false
+    var versuch = 0
 
     var body: some View {
         Label(text, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -434,7 +437,7 @@ private struct FormMeldung: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background((ok ? Farbe.green : Farbe.red).opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .onAppear { UIAccessibility.post(notification: .announcement, argument: text) }
+            .sagtAn(text, versuch: versuch)
     }
 }
 
@@ -493,7 +496,7 @@ private struct Stammdatenformular: View {
         var inhalt: UITextContentType?
         var tastatur: UIKeyboardType = .default
         var gross: TextInputAutocapitalization = .sentences
-        var platzhalter: String?
+        var hinweis: String?
         /// Feste Breite in der Reihe (PLZ), sonst teilen sich die Felder die Reihe.
         var breite: CGFloat?
     }
@@ -519,6 +522,7 @@ private struct Stammdatenformular: View {
     @FocusState private var aktivesFeld: String?
     @State private var fehlerFeld: String?
     @State private var meldung: Ergebnis?
+    @State private var versuche = 0
     @State private var laeuft = false
     @State private var bereit = false
 
@@ -545,13 +549,10 @@ private struct Stammdatenformular: View {
                 FormEinleitung(symbol: symbol, text: text)
             }
             if let meldung, fehlerFeld == nil {
-                FormMeldung(text: meldung.meldung, ok: meldung.ok)
+                FormMeldung(text: meldung.meldung, ok: meldung.ok, versuch: versuche)
             }
             ForEach(Array(reihen.enumerated()), id: \.offset) { _, reihe in
-                let layout = schrift.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-                    : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
-                layout {
+                FeldReihe {
                     ForEach(reihe, id: \.name) { f in
                         feld(f).frame(width: schrift.isAccessibilitySize ? nil : f.breite)
                     }
@@ -568,6 +569,7 @@ private struct Stammdatenformular: View {
             }
         }
         .aktivesFeldZeigen(aktivesFeld)
+        .sagtFeldfehlerAn(fehlerFeld == nil ? nil : meldung?.meldung, versuch: versuche)
         .sensoryFeedback(.error, trigger: meldung) { _, neu in neu?.ok == false }
         // Der Entwurf startet beim gespeicherten Stand.
         .onAppear {
@@ -583,15 +585,17 @@ private struct Stammdatenformular: View {
             text: Binding(
                 get: { entwurf[f.name] ?? "" },
                 set: {
-                    if fehlerFeld == f.name { fehlerFeld = nil }
                     entwurf[f.name] = $0
+                    // "Beides oder keins" haengt an zwei Feldern: es behebt auch, wer das andere leert.
+                    let behoben = meldung?.meldung == Profil.notfallPaarText ? Profil.notfallPaar(entwurf) == nil : fehlerFeld == f.name
+                    if behoben { (fehlerFeld, meldung) = (nil, nil) }
                 }
             ),
-            platzhalter: f.platzhalter,
             fehler: fehlerFeld == f.name ? meldung?.meldung : nil,
             inhaltsTyp: f.inhalt,
             tastatur: f.tastatur,
-            gross: f.gross
+            gross: f.gross,
+            hinweis: f.hinweis
         )
         .focused($aktivesFeld, equals: f.name)
         .id(f.name)
@@ -608,6 +612,7 @@ private struct Stammdatenformular: View {
             } else {
                 meldung = r
                 fehlerFeld = r.feld
+                versuche += 1
             }
         }
     }
@@ -626,6 +631,7 @@ private struct TennisFormular: View {
     @State private var nuliga = ""
     @State private var bereit = false
     @State private var meldung: Ergebnis?
+    @State private var versuche = 0
     @State private var laeuft = false
 
     private var geaendert: Bool {
@@ -638,7 +644,7 @@ private struct TennisFormular: View {
         let gespeicherteLk = TennisLogik.entwurf(profil).lk
         FormBlatt(titel: TennisLogik.titel, geaendert: geaendert, laeuft: laeuft, speichern: absenden, zu: zu) {
             if let meldung, meldung.feld == nil {
-                FormMeldung(text: meldung.meldung, ok: meldung.ok)
+                FormMeldung(text: meldung.meldung, ok: meldung.ok, versuch: versuche)
             }
             // Der gespeicherte Stand gross auf der blauen Karte, wie im Entwurf.
             if !gespeicherteLk.isEmpty {
@@ -668,23 +674,23 @@ private struct TennisFormular: View {
             }
             KleinKopf(titel: "Spielstärke").padding(.top, 8)
             FormFeld(
-                label: "LK oder geschätzte LK",
+                label: LkEingabe.beschriftung,
                 text: Binding(get: { lk }, set: { lk = $0; feldGeaendert(TennisLogik.feldLk) }),
-                platzhalter: "etwa 14,5",
                 fehler: fehler(TennisLogik.feldLk),
                 tastatur: .numbersAndPunctuation,
                 gross: .characters,
-                bedienName: LkEingabe.beschriftung
+                hinweis: TennisLogik.lkBeispiel
             )
             FormFeld(
                 label: TennisLogik.nuligaLabel,
                 text: Binding(get: { nuliga }, set: { nuliga = $0; feldGeaendert(TennisLogik.feldNuliga) }),
-                platzhalter: "freiwillig",
                 fehler: fehler(TennisLogik.feldNuliga),
-                gross: .never
+                gross: .never,
+                hinweis: "Freiwillig"
             )
             Text("\(TennisLogik.lkWarum) \(LkEingabe.hinweis)").font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
         }
+        .sagtFeldfehlerAn(meldung?.feld == nil ? nil : meldung?.meldung, versuch: versuche)
         // Der Entwurf startet beim gespeicherten Stand.
         .onAppear {
             guard !bereit else { return }
@@ -711,6 +717,7 @@ private struct TennisFormular: View {
                 gespeichert(r.meldung)
             } else {
                 meldung = r
+                versuche += 1
             }
         }
     }
@@ -751,13 +758,16 @@ private struct Einwilligungen: View {
                 )
             } else {
                 Karte(innen: 16) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(m.name).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink)
-                        if !m.beschreibung.isEmpty {
-                            Text(m.beschreibung).font(.subheadline).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
+                    // Bei einer Texteingabe stehen Name und Beschreibung schon am Feld.
+                    if m.darstellung != .eingabe {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(m.name).font(.body.weight(.semibold)).foregroundStyle(Farbe.ink)
+                            if !m.beschreibung.isEmpty {
+                                Text(m.beschreibung).font(.subheadline).foregroundStyle(Farbe.ink2).fixedSize(horizontal: false, vertical: true)
+                            }
                         }
+                        .padding(.bottom, 6)
                     }
-                    .padding(.bottom, 6)
                     bedienung(m)
                 }
             }
@@ -795,21 +805,22 @@ private struct Einwilligungen: View {
                 }
             }
         case .eingabe:
-            HStack {
-                TextField(
-                    "", text: Binding(get: { texte[m.code] ?? m.werte.first?.text ?? "" }, set: { texte[m.code] = $0 }),
-                    prompt: Text(m.name).foregroundStyle(Farbe.muted)
+            let gespeichert = m.werte.first?.text ?? ""
+            let text = texte[m.code] ?? gespeichert
+            VStack(alignment: .trailing, spacing: 8) {
+                RahmenFeld(
+                    label: m.name,
+                    text: Binding(get: { text }, set: { texte[m.code] = $0 }),
+                    tastatur: m.art == "zahl" ? .decimalPad : .default,
+                    hinweis: m.beschreibung.isEmpty ? nil : m.beschreibung
                 )
-                .keyboardType(m.art == "zahl" ? .decimalPad : .default)
-                .accessibilityLabel(m.name)
-                if let t = texte[m.code], t != (m.werte.first?.text ?? "") {
-                    Button("Sichern") { ausfuehren { await daten.setzeMerkmal(code: m.code, text: t) } }
-                        .buttonStyle(.borderless)
-                        .font(.body.weight(.semibold))
-                        .disabled(laeuft)
-                }
+                // Steht immer da, sonst rueckte beim ersten Buchstaben alles darunter weg.
+                Button("Sichern") { ausfuehren { await daten.setzeMerkmal(code: m.code, text: text) } }
+                    .buttonStyle(.borderless)
+                    .font(.body.weight(.semibold))
+                    .frame(minHeight: 44)
+                    .disabled(laeuft || text == gespeichert)
             }
-            .padding(.vertical, 8)
         }
     }
 
@@ -863,6 +874,7 @@ private struct PasswortAendern: View {
     @State private var passwort = ""
     @State private var wiederholung = ""
     @State private var fehler: String?
+    @State private var versuche = 0
     @State private var laeuft = false
 
     var body: some View {
@@ -873,10 +885,10 @@ private struct PasswortAendern: View {
             if let email = sitzung.client.auth.currentUser?.email {
                 FormEinleitung(symbol: "lock", text: "Für \(email)")
             }
-            if let fehler { FormMeldung(text: fehler) }
+            if let fehler { FormMeldung(text: fehler, versuch: versuche) }
             FormFeld(label: "Neues Passwort", text: $passwort, inhaltsTyp: .newPassword, gross: .never, geheim: true)
             FormFeld(
-                label: "Passwort wiederholen", text: $wiederholung, platzhalter: "Erforderlich", inhaltsTyp: .newPassword, gross: .never, geheim: true
+                label: "Passwort wiederholen", text: $wiederholung, inhaltsTyp: .newPassword, gross: .never, geheim: true
             )
                 .onSubmit(speichern)
             Text(PasswortTexte.setzenUnterzeile).font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
@@ -887,6 +899,7 @@ private struct PasswortAendern: View {
     private func speichern() {
         guard !laeuft else { return }
         fehler = PasswortRegeln.pruefen(passwort: passwort, wiederholung: wiederholung)
+        versuche += 1
         guard fehler == nil else { return }
         laeuft = true
         Task {
@@ -1000,27 +1013,18 @@ private struct EndeFormular: View {
                         .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                     }
                     if !fertig && !zuruecknehmen && !nurStand && hindernisse.isEmpty {
-                        let label = mitglied ? Kuendigung.grundLabel : KontoLoeschen.bestaetigungLabel
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(label).font(.headline).foregroundStyle(Farbe.ink)
-                            TextField(
-                                "", text: Binding(
+                            if !mitglied { Text(KontoLoeschen.bestaetigungLabel).font(.headline).foregroundStyle(Farbe.ink) }
+                            RahmenFeld(
+                                label: mitglied ? Kuendigung.grundLabel : "Nachname",
+                                text: Binding(
                                     get: { text },
-                                    set: { text = mitglied && $0.count > Kuendigung.grundMax ? String($0.prefix(Kuendigung.grundMax)) : $0 }
+                                    set: { text = mitglied ? $0.gekuerzt(auf: Kuendigung.grundMax) : $0 }
                                 ),
-                                prompt: Text(mitglied ? "Freiwillig" : "Nachname").foregroundStyle(Farbe.muted),
-                                axis: mitglied ? .vertical : .horizontal
+                                stil: .grau, fehler: nachnameFehler, zeilen: mitglied ? 4...8 : nil
                             )
-                            .lineLimit(mitglied ? 4...8 : 1...1)
                             .disabled(laeuft)
-                            .accessibilityLabel(label)
-                            .padding(14)
-                            .frame(minHeight: mitglied ? 110 : 52, alignment: .topLeading)
-                            .background(Farbe.chip, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                             .onChange(of: text) { nachnameFehler = nil }
-                            if let nachnameFehler {
-                                Text(nachnameFehler).font(.footnote).foregroundStyle(Farbe.redInk)
-                            }
                         }
                         .padding(.top, 4)
                     }
@@ -1030,11 +1034,13 @@ private struct EndeFormular: View {
                 .padding(.bottom, 20)
             }
             .scrollDismissesKeyboard(.interactively)
+            .platzUnterFeld()
             if !fertig && !nurStand && (mitglied || hindernisse.isEmpty) {
                 VStack {
                     GrossKnopf(titel: aktion, stil: .rot, laeuft: laeuft) {
                         if !mitglied {
                             nachnameFehler = KontoLoeschen.pruefen(text, nachname: profil?.nachname ?? "")
+                            if let nachnameFehler { FehlerAnsage.senden(nachnameFehler) }
                         }
                         rueckfrage = nachnameFehler == nil
                     }

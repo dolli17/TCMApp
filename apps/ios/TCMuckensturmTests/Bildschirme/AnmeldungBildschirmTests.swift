@@ -45,6 +45,39 @@ final class AnmeldungBildschirmTests: BildschirmTestfall {
         }
     }
 
+    /// Jeder Fehlversuch wird einmal angesagt. Kommt die Antwort erst nach dem Verlassen der Seite, bleibt es still.
+    func testPasswortVergessenAnsage() async {
+        hoereMit()
+        let a = Attrappe()
+        let sitzung = a.sitzung(.keine)
+        buehne.zeige(NavigationStack { PasswortVergessenBildschirm(email: "keine Adresse") {} }.environment(sitzung))
+        await buehne.warteAuf(["Link anfordern"])
+        for versuch in 1...2 {
+            XCTAssertTrue(buehne.tippe("Link anfordern"))
+            await buehne.warte { self.angesagt.count == versuch }
+            await buehne.atme()
+        }
+        let fehler = PasswortRegeln.adressePruefen("keine Adresse") ?? ""
+        XCTAssertEqual(angesagt, [fehler, fehler])
+
+        a.setzeFuerAlle { _ in .spaeter(#"{"code":"unexpected_failure","message":"Fehler"}"#, status: 500, nach: 0.5) }
+        buehne.zeige(NavigationStack { PasswortVergessenBildschirm(email: "noah.brandt@example.com") {} }.environment(sitzung))
+        await buehne.warteAuf(["Link anfordern"])
+        XCTAssertTrue(buehne.tippe("Link anfordern"))
+        let beginn = Date()
+        await buehne.warte(hoechstens: 15) { self.angesagt.count == 3 }
+        let dauer = Date().timeIntervalSince(beginn)
+        XCTAssertEqual(angesagt, [fehler, fehler, Anmeldefehler.server], "Seite steht noch")
+
+        // Zurueck, bevor die Antwort da ist: der Hinweis gehoert nicht mehr auf die naechste Seite.
+        let vorher = a.anfragen.count
+        XCTAssertTrue(buehne.tippe("Link anfordern"))
+        await buehne.warte { a.anfragen.count > vorher }
+        buehne.zeige(Text("Anmelden"))
+        await buehne.atme(dauer + 1)
+        XCTAssertEqual(angesagt.count, 3, "Nach dem Verlassen")
+    }
+
     /// Nach "Link anfordern" die eigene Seite "Schau in dein Postfach" (Entwurf AnmeldenUnterwegs).
     func testPasswortVergessenPostfach() async {
         let a = Attrappe()

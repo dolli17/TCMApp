@@ -189,16 +189,29 @@ final class Buehne {
         suche(fenster)
     }
 
-    /// Schreibt Text in das eine Eingabefeld mit diesem Platzhalter. false, wenn es keins gibt.
-    @discardableResult
-    func tippeText(_ text: String, platzhalter: String) -> Bool {
-        func suche(_ v: UIView) -> UITextField? {
-            if let feld = v as? UITextField, (feld.attributedPlaceholder?.string ?? feld.placeholder ?? "") == platzhalter { return feld }
+    /// Das Eingabefeld, in dem gerade der Cursor steht.
+    var aktivesFeld: (UIView & UITextInput)? {
+        func suche(_ v: UIView) -> (UIView & UITextInput)? {
+            if v.isFirstResponder, let feld = v as? (UIView & UITextInput) { return feld }
             return v.subviews.lazy.compactMap(suche).first
         }
-        guard let feld = suche(fenster) else { return false }
-        feld.becomeFirstResponder()
-        feld.insertText(text)
+        return suche(fenster)
+    }
+
+    /// Schreibt in das Eingabefeld, das VoiceOver mit diesem Namen vorliest. false, wenn es keins gibt.
+    @discardableResult
+    func tippeText(_ text: String, feld name: String) async -> Bool {
+        let rahmen = knoten().filter { $0.label == name }.map(\.objekt.accessibilityFrame)
+        func suche(_ v: UIView) -> (UIView & UITextInput)? {
+            if let feld = v as? (UIView & UITextInput) {
+                let mitte = feld.convert(CGPoint(x: feld.bounds.midX, y: feld.bounds.midY), to: nil)
+                if rahmen.contains(where: { $0.contains(mitte) }) { return feld }
+            }
+            return v.subviews.lazy.compactMap(suche).first
+        }
+        guard let feld = suche(fenster), feld.becomeFirstResponder() else { return false }
+        await atme()
+        aktivesFeld?.insertText(text)
         return true
     }
 
@@ -285,6 +298,15 @@ class BildschirmTestfall: XCTestCase {
         UserDefaults.standard.removeObject(forKey: VereinZustand.reiterSchluessel)
         UserDefaults.standard.removeObject(forKey: Erscheinungsbild.schluessel)
         UserDefaults.standard.removeObject(forKey: PushZentrale.markeSchluessel)
+    }
+
+    /// Was VoiceOver an Feldfehlern ansagt, seit `hoereMit()`.
+    private(set) var angesagt: [String] = []
+
+    func hoereMit() {
+        let vorher = FehlerAnsage.senden
+        FehlerAnsage.senden = { [weak self] in self?.angesagt.append($0) }
+        addTeardownBlock { @MainActor in FehlerAnsage.senden = vorher }
     }
 
     override func tearDown() async throws {

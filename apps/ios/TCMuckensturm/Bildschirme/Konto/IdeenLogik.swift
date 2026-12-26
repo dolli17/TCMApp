@@ -31,12 +31,12 @@ enum IdeenLogik {
         art == .idee ? "Idee senden" : "Fehler senden"
     }
 
-    /// Platzhalter der Felder, gleich in iOS, Android und Web.
-    static func titelPlatzhalter(_ art: RueckmeldungsArt) -> String {
+    /// Saetze unter den Feldern; Wortlaut gleich in iOS, Android und Web.
+    static func titelHinweis(_ art: RueckmeldungsArt) -> String {
         art == .idee ? "Kurz, worum es geht" : "Kurz, was nicht geht"
     }
 
-    static func beschreibungPlatzhalter(_ art: RueckmeldungsArt) -> String {
+    static func beschreibungHinweis(_ art: RueckmeldungsArt) -> String {
         art == .idee ? "Was wünschst du dir, und wobei würde es dir helfen?" : "Was hast du gemacht, und was ist passiert?"
     }
 

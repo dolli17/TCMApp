@@ -112,6 +112,11 @@ final class KontoTests: XCTestCase {
         XCTAssertEqual(Kuendigung.pruefen("  Ich ziehe weg. "), .ok(grund: "Ich ziehe weg."))
         XCTAssertEqual(Kuendigung.pruefen(String(repeating: "a", count: 500)), .ok(grund: String(repeating: "a", count: 500)))
         XCTAssertEqual(Kuendigung.pruefen(String(repeating: "a", count: 501)), .fehler(Kuendigung.grundZuLang))
+        // Das Feld kuerzt so, wie hier gezaehlt wird: ein Emoji sind zwei Einheiten und faellt ganz weg.
+        let a499 = String(repeating: "a", count: 499)
+        XCTAssertEqual(Kuendigung.pruefen(a499 + "🎾"), .fehler(Kuendigung.grundZuLang))
+        XCTAssertEqual((a499 + "🎾b").gekuerzt(auf: Kuendigung.grundMax), a499)
+        XCTAssertEqual("Umzug 🎾".gekuerzt(auf: Kuendigung.grundMax), "Umzug 🎾")
     }
 
     func testKontoLoeschenBestaetigung() {

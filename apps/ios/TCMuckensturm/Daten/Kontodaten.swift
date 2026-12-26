@@ -152,7 +152,7 @@ struct Kontodaten: Sendable {
     func speichereTennis(lk: String, nuligaId: String) async -> Ergebnis {
         switch Profil.tennisEingabePruefen(lk: lk, nuligaId: nuligaId) {
         case let .fehler(m):
-            return .fehler(m, feld: "lk")
+            return .fehler(m, feld: m == Profil.nuligaIdFehler ? TennisLogik.feldNuliga : TennisLogik.feldLk)
         case let .ok(lk, nuligaId):
             return await schreiben("Gespeichert.", "person_aendern", aenderung(["lk": lk, "nuliga_id": nuligaId]))
         }
