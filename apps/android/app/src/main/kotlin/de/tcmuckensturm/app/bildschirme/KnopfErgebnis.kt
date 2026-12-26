@@ -5,7 +5,8 @@
  * [Knopfvorgang] weiss, was gerade geschieht: ein Zustand je Versuch, vom
  * Tipp bis zum Ergebnis. Er ueberlebt Drehen und Schriftwechsel und endet mit
  * der Seite. [Knopfbild] macht daraus die Bewegung, [KnopfGruppe] setzt den
- * Grund des Fehlers an den Knopf.
+ * Grund des Fehlers an den Knopf. Was nach dem gruenen Haken kommt, steht in
+ * [Blatt].
  *
  * Der Knopf haelt nichts auf: Gesperrt ist er, solange der Vorgang laeuft, nicht
  * solange sich etwas bewegt.
@@ -15,7 +16,9 @@ package de.tcmuckensturm.app.bildschirme
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +58,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -62,7 +66,9 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -80,6 +86,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
@@ -111,10 +118,15 @@ private val SCHWUNG = CubicBezierEasing(0.65f, 0f, 0.25f, 1f)
 
 private const val ZUSAMMEN = 220
 private const val ZURUECK = 320
+private const val ZUM_HAKEN = 340
+private const val HAKEN = 240
 private const val AUF = 320
 private const val ZU = 200
 private const val SCHRIFT_AUS = 80
 private const val UEBERBLENDEN = 120
+
+/** So lange bleibt der Knopf nach dem bestaetigten Erfolg stehen: Kreis und Haken. In Millisekunden. */
+internal const val HAKEN_STEHT = (ZUM_HAKEN + HAKEN).toLong()
 
 /** Zeilenhoehe des Grunds. */
 private val ZEILE = 20.sp
@@ -126,11 +138,13 @@ private val UEBERSTAND = 8.dp
 
 /**
  * Warum ein Versuch gescheitert ist. `erneut`: Der Knopf darf zum Wiederholen
- * einladen, weil es nichts doppelt tut. Keine data class: Derselbe Text beim
- * naechsten Versuch ist ein neuer Fehler.
+ * einladen, weil es nichts doppelt tut. `feld`: Der Grund steht an diesem Feld
+ * ([Knopfvorgang.feldfehler]) statt am Knopf. `ohneAntwort`: Vielleicht hat es
+ * trotzdem geklappt. Keine data class: Derselbe Text beim naechsten Versuch ist
+ * ein neuer Fehler.
  */
 @Immutable
-class Knopffehler(val text: String, val erneut: Boolean = false)
+class Knopffehler(val text: String, val erneut: Boolean = false, val feld: String? = null, val ohneAntwort: Boolean = false)
 
 @Immutable
 sealed interface Knopfstand {
@@ -138,10 +152,29 @@ sealed interface Knopfstand {
 
     data object Laedt : Knopfstand
 
-    /** Bleibt gesperrt, bis die Seite wechselt oder [Knopfvorgang.freigeben] kommt. */
+    /** Ohne Haken. Bleibt gesperrt, bis die Seite wechselt oder [Knopfvorgang.freigeben] kommt. */
     data object Erfolg : Knopfstand
 
+    /**
+     * Bestaetigt: Der Knopf zeigt Kreis und Haken, dann geht es weiter ([Blatt]). `text` ist die Meldung dazu.
+     * `bleibt`: Das Blatt schliesst nicht, es zeigt den Text danach selbst. `danach` laeuft einmal mit dem Wechsel,
+     * auch wenn jemand vorher geht.
+     */
+    class Geschafft(val text: String, val bleibt: Boolean = false, val danach: () -> Unit = {}) : Knopfstand
+
     data class Gescheitert(val fehler: Knopffehler) : Knopfstand
+}
+
+/** Wie der Wechsel nach dem Haken zustande kam. */
+internal enum class Abschluss {
+    /** Der Haken stand bis zum Schluss da. */
+    GESEHEN,
+
+    /** Die Seite war gerade nicht zu sehen, oder der Knopf nicht. */
+    VERPASST,
+
+    /** Jemand ist vorher gegangen. */
+    VERLASSEN,
 }
 
 /** Der Vorgang hinter einem Knopf. Auf Seiten ueber [rememberKnopfvorgang]; `anfang` nur fuer Vorschau und Tests. */
@@ -152,7 +185,12 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
     var stand: Knopfstand by mutableStateOf(anfang)
         private set
 
-    val gesperrt: Boolean get() = stand == Knopfstand.Laedt || stand == Knopfstand.Erfolg
+    /** Unterwegs, oder am Ziel, ohne dass der Knopf es zeigt. */
+    val laeuft: Boolean get() = stand == Knopfstand.Laedt || stand == Knopfstand.Erfolg
+
+    /** Der Haken steht am Knopf, der Wechsel folgt. */
+    val bestaetigt: Boolean get() = stand is Knopfstand.Geschafft
+    val gesperrt: Boolean get() = laeuft || bestaetigt
 
     /** Jeder Versuch zaehlt fuer sich, auch wenn er genauso endet wie der vorige. */
     internal var nummer by mutableIntStateOf(0)
@@ -173,6 +211,37 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
     /** Der Versuch, dessen Grund schon vorgelesen oder von der Seite gemeldet ist. */
     internal var angesagt = 0
 
+    /** Der Versuch, dessen Haken schon zu spueren war. */
+    private var gespuert = 0
+
+    /** Null, solange der Wechsel nach dem Haken noch aussteht. */
+    internal var abschluss: Abschluss? by mutableStateOf(null)
+        private set
+
+    /** Was nach dem Haken im Blatt selbst steht ([Knopfstand.Geschafft.bleibt]). */
+    internal val ergebnis: String?
+        get() = (stand as? Knopfstand.Geschafft)?.takeIf { it.bleibt && abschluss != null && abschluss != Abschluss.VERLASSEN }?.text
+
+    /** Der Wechsel ist dran oder schon vorbei: Das Blatt gehoert zu. */
+    internal val sollWeg: Boolean get() = bestaetigt && abschluss != null && ergebnis == null
+
+    /** Nimmt die Meldung eines Erfolgs an, je Versuch hoechstens einmal. Setzt [rememberBlatt]. */
+    internal var melden: (text: String, gesehen: Boolean) -> Unit = { _, _ -> }
+
+    /** Ob die Seite gerade da ist. Geht sie, bevor der Wechsel dran war, hat niemand den Haken ganz gesehen. */
+    internal var zuSehen = true
+        set(wert) {
+            field = wert
+            if (!wert) abschliessen(Abschluss.VERPASST)
+        }
+
+    /**
+     * Vom Absenden bis zum Wechsel zeigt das Blatt den Stand, auf dem die Eingaben beruhen, auch wenn dahinter schon
+     * neu geladen ist ([Blatt.fest]). Fehlt die Antwort, bleibt er fuer den naechsten Versuch stehen.
+     */
+    internal var haelt by mutableStateOf(false)
+        private set
+
     /** Zeit des ersten Bilds nach dem Tipp. */
     internal var beginn: Long? = null
 
@@ -192,24 +261,66 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
     /** Die Seite blendet schon aus: Ein Balken, der noch nicht da ist, kommt nicht mehr. */
     internal var seiteGeht = false
 
-    /** Sperrt sofort, nicht erst mit dem naechsten Bild: Ein zweiter Tipp startet nichts. `arbeit` gibt bei Erfolg null zurueck. */
-    fun starten(arbeit: suspend () -> Knopffehler?) {
+    /** Fuer Knoepfe ohne Haken: `arbeit` gibt bei Erfolg null zurueck. */
+    fun starten(arbeit: suspend () -> Knopffehler?) =
+        senden { arbeit()?.let(Knopfstand::Gescheitert) ?: Knopfstand.Erfolg }
+
+    /**
+     * Sperrt sofort, nicht erst mit dem naechsten Bild: Ein zweiter Tipp startet nichts. `arbeit` gibt zurueck, wie
+     * es ausging; [Knopfstand.Ruhe] heisst, dass am Knopf nichts zu melden ist (etwa weil eine Rueckfrage folgt).
+     */
+    fun senden(arbeit: suspend () -> Knopfstand) {
         if (gesperrt) return
         nummer++
         beginn = null
         anteil = 0f
+        abschluss = null
         // Platz behaelt nur, was schon dastand. Sonst klappte mitten im Laden noch ein Grund auf.
-        grund = grund?.let { steht }
+        grund = grund?.let { if (it.feld != null) it else steht }
         stand = Knopfstand.Laedt
+        haelt = true
         arbeitet.launch {
             var ergebnis: Knopfstand = Knopfstand.Ruhe
             try {
-                ergebnis = arbeit()?.let(Knopfstand::Gescheitert) ?: Knopfstand.Erfolg
+                ergebnis = arbeit()
             } finally {
                 laeuftVoll = anteil > 0f
                 stand = ergebnis
-                grund = (ergebnis as? Knopfstand.Gescheitert)?.fehler
+                if (ergebnis !is Knopfstand.Geschafft) haelt = (ergebnis as? Knopfstand.Gescheitert)?.fehler?.ohneAntwort == true
+                // Unter dem Haken bleibt der Platz des alten Grunds stehen, sonst rueckte der Inhalt noch einmal.
+                if (ergebnis !is Knopfstand.Geschafft) grund = (ergebnis as? Knopfstand.Gescheitert)?.fehler
+                if (!zuSehen) abschliessen(Abschluss.VERPASST)
             }
+        }
+    }
+
+    /** Der Wechsel nach dem Haken ist dran, je Versuch einmal. */
+    internal fun abschliessen(wie: Abschluss) {
+        val erfolg = stand as? Knopfstand.Geschafft ?: return
+        if (abschluss != null) return
+        abschluss = wie
+        // Bleibt das Blatt, steht der Text dort.
+        if (!erfolg.bleibt || wie == Abschluss.VERLASSEN) melden(erfolg.text, wie == Abschluss.GESEHEN)
+        erfolg.danach()
+    }
+
+    internal fun spueren(haptik: HapticFeedback) {
+        if (gespuert == nummer) return
+        gespuert = nummer
+        haptik.performHapticFeedback(HapticFeedbackType.Confirm)
+    }
+
+    /** Der Grund, der an diesem Feld steht. */
+    fun feldfehler(feld: String): String? = grund?.takeIf { it.feld == feld && !bestaetigt }?.text
+
+    /**
+     * Um jede Eingabe, die zum Knopf gehoert: Wer etwas aendert, hat den Fehler gelesen. Nach dem Absenden aendert
+     * sich nichts mehr, gleich ob Finger, Tastatur oder TalkBack; das Feld behaelt dabei Fokus und Aussehen.
+     */
+    fun <T> eingabe(setzen: (T) -> Unit): (T) -> Unit = {
+        if (!gesperrt) {
+            fehlerVerwerfen()
+            setzen(it)
         }
     }
 
@@ -224,8 +335,10 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
         if (stand == Knopfstand.Erfolg) stand = Knopfstand.Ruhe
     }
 
-    override fun onRetired() = arbeitet.cancel()
-    override fun onUnused() = arbeitet.cancel()
+    internal fun beenden() = arbeitet.cancel()
+
+    override fun onRetired() = beenden()
+    override fun onUnused() = beenden()
     override fun onRetained() = Unit
     override fun onEnteredComposition() = Unit
     override fun onExitedComposition() = Unit
@@ -259,7 +372,9 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
      * roten Kreis. Kam der Fehler, als der Knopf nicht zu sehen war, steht der Kreis noch aus.
      */
     internal var amKnopf: Knopffehler? by mutableStateOf(
-        vorgang.grund.takeIf { vorgang.stand !is Knopfstand.Gescheitert || vorgang.gemeldet == vorgang.nummer },
+        vorgang.grund.ohneFeld().takeIf {
+            !vorgang.bestaetigt && (vorgang.stand !is Knopfstand.Gescheitert || vorgang.gemeldet == vorgang.nummer)
+        },
     )
         private set
 
@@ -270,11 +385,24 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
     /** Dunkler Grund mit Balken. */
     internal val balken = Animatable(if (vorgang.gesperrt && vorgang.anteil > 0f) 1f else 0f)
 
+    private val geschafft = if (vorgang.bestaetigt) 1f else 0f
+
     /** 0 der ganze Knopf, 1 ein Kreis. */
-    internal val kreis = Animatable(0f)
+    internal val kreis = Animatable(geschafft)
     internal val rot = Animatable(0f)
     internal val ausruf = Animatable(0f)
-    internal val schrift = Animatable(1f)
+    internal val gruen = Animatable(geschafft)
+
+    /** So viel vom Haken ist gezeichnet. */
+    internal val haken = Animatable(geschafft)
+
+    /** Der Kreis kommt etwas kleiner an und federt mit dem Haken auf; rote Knoepfe nicht. */
+    internal val mass = Animatable(1f)
+    internal var federt = true
+
+    /** Animationen aus: Der fertige Kreis mit Haken loest den Knopf ab, nichts zieht sich zusammen. */
+    internal val fertig = Animatable(0f)
+    internal val schrift = Animatable(1f - geschafft)
     internal var ohneBewegung = false
 
     /** Der Balken ist hier erschienen und nicht schon vor einem Neuaufbau: TalkBack sagt "Laedt" nur einmal an. */
@@ -292,8 +420,9 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
     internal val schriftPasst: Boolean get() = schriftBreite <= sichtbareBreite
 
     /** Spielt, was seit dem letzten Mal geschehen ist. Ein neuer Stand loest den alten ab, wo er gerade ist. */
-    internal suspend fun zeigen(beiFehler: () -> Unit) = coroutineScope {
+    internal suspend fun zeigen(beiFehler: () -> Unit, beiHaken: () -> Unit) = coroutineScope {
         val stand = vorgang.stand
+        if (stand is Knopfstand.Geschafft) return@coroutineScope gelingen(beiHaken)
         if (stand is Knopfstand.Gescheitert) {
             if (vorgang.gemeldet == vorgang.nummer) return@coroutineScope
             vorgang.gemeldet = vorgang.nummer
@@ -302,16 +431,37 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
         }
         // Eine Fehlerbewegung, die noch laeuft, endet mit jedem anderen Stand.
         launch { formLoesen() }
-        launch { benennen(vorgang.grund) }
+        launch { benennen(vorgang.grund.ohneFeld()) }
         when {
             stand == Knopfstand.Ruhe -> blenden(balken, 0f)
-            stand == Knopfstand.Erfolg && vorgang.laeuftVoll -> {
-                // Kam der Erfolg, waehrend der Balken gerade erschien.
-                launch { blenden(balken, 1f) }
-                animate(vorgang.anteil, 1f, animationSpec = tween(180)) { wert, _ -> vorgang.anteil = wert }
-            }
+            stand == Knopfstand.Erfolg && vorgang.laeuftVoll -> fuellen()
             else -> laden()
         }
+    }
+
+    /** Der Balken stand beim Erfolg schon da und laeuft voll. Erschien er gerade erst, blendet er noch ganz ein. */
+    private suspend fun fuellen() = coroutineScope {
+        if (!vorgang.laeuftVoll) return@coroutineScope
+        launch { blenden(balken, 1f) }
+        animate(vorgang.anteil, 1f, animationSpec = tween(180)) { wert, _ -> vorgang.anteil = wert }
+    }
+
+    /** Kreis, dann Haken. Der Knopf bleibt so stehen, bis die Seite wechselt. */
+    private suspend fun gelingen(beiHaken: () -> Unit): Unit = coroutineScope {
+        launch { blenden(ausruf, 0f) }
+        launch { blenden(rot, 0f) }
+        if (ohneBewegung) {
+            beiHaken()
+            return@coroutineScope blenden(fertig, 1f)
+        }
+        launch { fuellen() }
+        launch { schrift.animateTo(0f, tween(SCHRIFT_AUS)) }
+        launch { gruen.animateTo(1f, tween(260)) }
+        if (federt) launch { mass.animateTo(0.94f, tween(ZUM_HAKEN, easing = SCHWUNG)) }
+        kreis.animateTo(1f, tween(ZUM_HAKEN, easing = SCHWUNG))
+        beiHaken()
+        launch { mass.animateTo(1f, spring(dampingRatio = 0.61f, stiffness = 2600f)) }
+        haken.animateTo(1f, tween(HAKEN, easing = LinearOutSlowInEasing))
     }
 
     private suspend fun laden() = coroutineScope {
@@ -369,8 +519,8 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
     }
 
     private fun hinstellen(fehler: Knopffehler?) {
-        amKnopf = fehler
-        vorgang.steht = fehler
+        amKnopf = fehler.ohneFeld()
+        vorgang.steht = amKnopf
     }
 
     private suspend fun schriftZeigen() {
@@ -394,6 +544,9 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
     }
 }
 
+/** Was am Knopf steht; der Grund an einem Feld gehoert dorthin. */
+private fun Knopffehler?.ohneFeld(): Knopffehler? = this?.takeIf { it.feld == null }
+
 /** Der Umriss des Knopfs auf dem Weg zum Kreis, zur Mitte hin. */
 private data class Zusammengezogen(val kreis: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
@@ -405,12 +558,23 @@ private data class Zusammengezogen(val kreis: Float) : Shape {
 
 internal fun Knopfbild.umriss(form: Shape): Shape = if (kreis.value == 0f) form else Zusammengezogen(kreis.value)
 
-/** Ueber dem Grund des Knopfs: der Balken in seiner Farbe auf dunklerem Grund, beim Fehler Rot mit Ausrufezeichen. */
-internal fun Modifier.ladebild(bild: Knopfbild, farbe: Color, rot: Color, zeichen: Color): Modifier = onSizeChanged { bild.groesse = it }.drawBehind {
+/**
+ * Ueber dem Grund des Knopfs: der Balken in seiner Farbe auf dunklerem Grund, beim Fehler Rot mit Ausrufezeichen,
+ * beim Erfolg Gruen mit Haken. `getoent` ist die Schriftfarbe eines Knopfs mit hellem Grund: Dort toent der Balken nur.
+ */
+internal fun Modifier.ladebild(
+    bild: Knopfbild,
+    farbe: Color,
+    rot: Color,
+    gruen: Color,
+    zeichen: Color,
+    getoent: Color? = null,
+): Modifier = onSizeChanged { bild.groesse = it }.drawBehind {
     val balken = bild.balken.value
     if (balken > 0f) {
-        drawRect(Color.Black, alpha = 0.3f * balken)
-        drawRect(farbe, size = Size(size.width * bild.vorgang.anteil, size.height), alpha = balken)
+        val gefuellt = Size(size.width * bild.vorgang.anteil, size.height)
+        if (getoent == null) drawRect(Color.Black, alpha = 0.3f * balken)
+        drawRect(getoent ?: farbe, size = gefuellt, alpha = if (getoent == null) balken else 0.08f * balken)
     }
     if (bild.rot.value > 0f) drawRect(rot, alpha = bild.rot.value)
     if (bild.ausruf.value > 0f) {
@@ -421,11 +585,27 @@ internal fun Modifier.ladebild(bild: Knopfbild, farbe: Color, rot: Color, zeiche
         drawLine(zeichen, Offset(center.x, oben), Offset(center.x, punkt - 2.3f * dick), dick, StrokeCap.Round, alpha = bild.ausruf.value)
         drawCircle(zeichen, dick * 0.62f, Offset(center.x, punkt), alpha = bild.ausruf.value)
     }
+    if (bild.gruen.value > 0f) drawRect(gruen, alpha = bild.gruen.value)
+    if (bild.haken.value > 0f) hakenImKreis(zeichen, bild.haken.value)
+}
+
+/** Ohne Bewegung blendet der Knopf aus und der fertige Kreis mit Haken ein. */
+internal fun Modifier.fertigbild(bild: Knopfbild, gruen: Color, zeichen: Color): Modifier = drawBehind {
+    val da = bild.fertig.value
+    if (da == 0f) return@drawBehind
+    drawCircle(gruen, size.height / 2f, alpha = da)
+    hakenImKreis(zeichen, 1f, deckung = da)
+}.graphicsLayer { alpha = 1f - bild.fertig.value }
+
+/** So gross wie das Ausrufezeichen, waechst aber mit dem Kreis. */
+private fun DrawScope.hakenImKreis(farbe: Color, anteil: Float, deckung: Float = 1f) {
+    val seite = size.height / 2f
+    haken(farbe, anteil, Rect(center, seite / 2f), strich = size.height * 0.052f, deckung = deckung)
 }
 
 /** Der Ladezustand fuer TalkBack, auch wenn der Fokus nach dem Absenden ueber die Tastatur noch im Feld steht. */
 internal fun Modifier.ladezustand(bild: Knopfbild): Modifier = semantics {
-    if (bild.vorgang.gesperrt && bild.vorgang.mitBalken) {
+    if (bild.vorgang.laeuft && bild.vorgang.mitBalken) {
         stateDescription = "Lädt"
         if (bild.sagtLadenAn) liveRegion = LiveRegionMode.Polite
     }
@@ -437,8 +617,7 @@ internal fun Modifier.ladezustand(bild: Knopfbild): Modifier = semantics {
  * Fassung, die in eine Zeile passt; passt keine, bleibt der Titel.
  */
 @Composable
-internal fun Knopfaufschrift(titel: String, farbe: Color, bild: Knopfbild) {
-    val stil = Entwurf.schrift(17.sp, FontWeight.Bold)
+internal fun Knopfaufschrift(titel: String, farbe: Color, bild: Knopfbild, stil: TextStyle = Entwurf.schrift(17.sp, FontWeight.Bold)) {
     val erneut = bild.amKnopf?.erneut == true
     Layout(
         content = {
@@ -481,7 +660,8 @@ internal fun Knopfaufschrift(titel: String, farbe: Color, bild: Knopfbild) {
  * eine Karte, die selbst keinen Platz braucht.
  *
  * `meldungen`: Ist der Knopf gerade aus dem Bild gescrollt, steht der Fehler
- * dort, statt dass die Seite zurueckspringt.
+ * dort, statt dass die Seite zurueckspringt. Ohne Angabe kommt der Knopf ins
+ * Bild. `rot`: Eine gefaehrliche Aktion gelingt ohne Nachfedern.
  */
 @Composable
 fun KnopfGruppe(
@@ -489,12 +669,14 @@ fun KnopfGruppe(
     modifier: Modifier = Modifier,
     inLeiste: Boolean = false,
     meldungen: SnackbarHostState? = null,
+    rot: Boolean = false,
     knopf: @Composable (Knopfbild) -> Unit,
 ) {
     val f = TcmTheme.farben
     val context = LocalContext.current
     val haptik = LocalHapticFeedback.current
     val bild = remember(vorgang) { Knopfbild(vorgang) }
+    bild.federt = !rot
     val grund = remember(bild) { Grundbild(offen = bild.amKnopf != null) }
     val gruppeZeigen = remember { BringIntoViewRequester() }
     val knopfZeigen = remember { BringIntoViewRequester() }
@@ -505,7 +687,15 @@ fun KnopfGruppe(
         grund.ohneBewegung = bild.ohneBewegung
         // Ueber die Tastatur abgeschickt, liegt der Knopf vielleicht darunter.
         if (vorgang.stand == Knopfstand.Laedt && vorgang.beginn == null) launch { knopfZeigen.bringIntoView() }
-        bild.zeigen(beiFehler = { haptik.performHapticFeedback(HapticFeedbackType.Reject) })
+        if (vorgang.bestaetigt) {
+            launch { grund.verblassen() }
+            // Aus dem Bild gescrollt: Den Haken saehe niemand, also geht es gleich weiter.
+            if (ort[0] != null && !ort[0].istZuSehen()) vorgang.abschliessen(Abschluss.VERPASST)
+        }
+        bild.zeigen(
+            beiFehler = { haptik.performHapticFeedback(HapticFeedbackType.Reject) },
+            beiHaken = { vorgang.spueren(haptik) },
+        )
     }
 
     // Der Grund, der am Knopf steht und noch gilt: Beim naechsten Versuch gilt er nicht mehr, auch wenn sein Platz bleibt.
@@ -517,7 +707,7 @@ fun KnopfGruppe(
         // Erst mit dem naechsten Bild steht fest, ob der Knopf zu sehen ist.
         withFrameNanos {}
         vorgang.angesagt = versuch
-        if (ort[0].istZuSehen()) {
+        if (meldungen == null || ort[0].istZuSehen()) {
             grund.vorlesen = gilt
             // Folgt dem Grund beim Aufklappen. Scrollt jemand selbst, bricht das ab.
             do {
@@ -526,9 +716,10 @@ fun KnopfGruppe(
             } while (grund.aufgeklappt !== gilt)
         } else {
             // Beim naechsten Versuch und beim Weitertippen gilt der Grund nicht mehr, dann geht auch die Meldung.
-            meldungen?.showSnackbar(RueckmeldungVisuals(gilt.text, ok = false))
+            meldungen.showSnackbar(RueckmeldungVisuals(gilt.text, ok = false))
         }
     }
+    val amFeld = (vorgang.stand as? Knopfstand.Gescheitert)?.fehler?.takeIf { it.feld != null && vorgang.angesagt != vorgang.nummer }
 
     Box(modifier.fillMaxWidth()) {
         Box(
@@ -549,6 +740,8 @@ fun KnopfGruppe(
             Box(Modifier.bringIntoViewRequester(knopfZeigen).onPlaced { ort[0] = it }) { knopf(bild) }
             if (!inLeiste) Grund(bild.amKnopf, gilt != null, grund, inLeiste = false)
         }
+        // Den Grund an einem Feld liest TalkBack dort nicht von selbst vor.
+        Ansage(amFeld?.text) { vorgang.angesagt = vorgang.nummer }
     }
 }
 
@@ -598,6 +791,11 @@ private class Grundbild(offen: Boolean) {
             }
         }
         aufgeklappt = fehler
+    }
+
+    /** Beim Erfolg geht der alte Grund, sein Platz bleibt bis zum Wechsel. */
+    suspend fun verblassen() = withContext(if (ohneBewegung) EIGENE_DAUER else EmptyCoroutineContext) {
+        sicht.animateTo(0f, tween(UEBERBLENDEN))
     }
 }
 

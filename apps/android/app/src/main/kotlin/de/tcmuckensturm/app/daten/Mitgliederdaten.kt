@@ -193,7 +193,7 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
 
     // ---- Schreiben ------------------------------------------------------------------
 
-    override suspend fun schluesselSetzen(mitgliedschaftId: String, schluessel: Boolean, ohneForderung: Boolean) = rpc.schreiben(
+    override suspend fun schluesselSetzen(mitgliedschaftId: String, schluessel: Boolean, ohneForderung: Boolean) = rpc.schreibenGeprueft(
         "schluessel_setzen",
         buildJsonObject {
             put("p_mitgliedschaft_id", mitgliedschaftId)
@@ -202,7 +202,7 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
         },
     )
 
-    override suspend fun pfandErledigen(mitgliedschaftId: String, art: String?) = rpc.schreiben(
+    override suspend fun pfandErledigen(mitgliedschaftId: String, art: String?) = rpc.schreibenGeprueft(
         "pfand_erledigen",
         buildJsonObject {
             put("p_mitgliedschaft_id", mitgliedschaftId)
@@ -228,11 +228,11 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
         }
 
     override suspend fun gemeinschaftAufloesen(id: String) =
-        rpc.schreiben("beitragsgemeinschaft_aufloesen", buildJsonObject { put("p_id", id) })
+        rpc.schreibenGeprueft("beitragsgemeinschaft_aufloesen", buildJsonObject { put("p_id", id) })
 
-    override suspend fun mandatEntsperren(id: String) = rpc.schreiben("mandat_entsperren", buildJsonObject { put("p_id", id) })
+    override suspend fun mandatEntsperren(id: String) = rpc.schreibenGeprueft("mandat_entsperren", buildJsonObject { put("p_id", id) })
 
-    override suspend fun zahlungZuruecknehmen(forderungId: String, zahlungId: String?, grund: String) = rpc.schreiben(
+    override suspend fun zahlungZuruecknehmen(forderungId: String, zahlungId: String?, grund: String) = rpc.schreibenGeprueft(
         "zahlung_zuruecknehmen",
         buildJsonObject {
             put("p_forderung", forderungId)
@@ -242,7 +242,7 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
     )
 
     /** Ersetzt die ganze Staffel; leer heisst voller Beitrag. */
-    override suspend fun staffelSetzen(beitragsartId: String, staffel: List<StaffelZeile>) = rpc.schreiben(
+    override suspend fun staffelSetzen(beitragsartId: String, staffel: List<StaffelZeile>) = rpc.schreibenGeprueft(
         "beitragsstaffel_setzen",
         buildJsonObject {
             put("p_beitragsart_id", beitragsartId)
@@ -275,7 +275,7 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
             is Schreibergebnis.Fehler -> e
         }
 
-    override suspend fun rechtstextAendern(id: String, fassung: Int?, titel: String, text: String) = rpc.schreiben(
+    override suspend fun rechtstextAendern(id: String, fassung: Int?, titel: String, text: String) = rpc.schreibenGeprueft(
         "rechtstext_aendern",
         buildJsonObject {
             put("p_id", id)

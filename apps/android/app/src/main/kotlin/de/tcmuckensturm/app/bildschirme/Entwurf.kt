@@ -618,7 +618,8 @@ fun GrossKnopf(
         GrossStil.TEXT -> Color.Transparent
         GrossStil.ROT -> f.red
     }
-    val grau = gesperrt && !laeuft
+    // Laeuft der eigene Vorgang oder steht sein Haken, behaelt der Knopf seine Farbe.
+    val grau = gesperrt && !laeuft && bild?.vorgang?.gesperrt != true
     val besetzt = laeuft || erledigt != null
     val druck = rememberKnopfdruck(
         besetzt || (gesperrt && beiGesperrt == null),
@@ -634,7 +635,7 @@ fun GrossKnopf(
                 if (gesperrt) beiGesperrt?.invoke() else aktion()
             }
             .nachgeben(erledigt)
-            .eintauchen(druck, Kapsel, erledigt?.hinten() ?: if (grau) f.chip else hinten, bild = bild)
+            .eintauchen(druck, Kapsel, erledigt?.hinten() ?: if (grau) f.chip else hinten, bild = bild, getoent = vorne.takeIf { stil == GrossStil.ZWEIT })
             .then(if (bild != null) Modifier.ladezustand(bild) else Modifier)
             .then(if (gesperrt) Modifier.semantics { disabled() } else Modifier)
             .then(if (beschreibung != null) Modifier.semantics { contentDescription = beschreibung } else Modifier)

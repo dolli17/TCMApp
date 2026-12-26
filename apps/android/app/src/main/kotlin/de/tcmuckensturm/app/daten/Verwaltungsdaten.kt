@@ -211,7 +211,7 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
         val zeiten = VerwaltungLogik.pruefeSperre(tag, von, bis)
             .getOrElse { return PlatzErgebnis(ok = false, meldung = it.message ?: VerwaltungLogik.KEINE_ZEIT) }
         return try {
-            val zeilen = rpc(
+            val zeilen = rpcs.liste<Anzahlen>(
                 "sperrung_anlegen",
                 buildJsonObject {
                     putJsonArray("p_plaetze") { platzIds.forEach { add(it) } }
@@ -221,7 +221,7 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
                     grund.trim().takeIf { it.isNotEmpty() }?.let { put("p_titel", it) }
                     put("p_verdraengen", verdraengen)
                 },
-            ).decodeList<Anzahlen>()
+            )
             PlatzErgebnis(
                 ok = true,
                 meldung = VerwaltungLogik.gesperrtMeldung(
@@ -230,7 +230,7 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
                 ),
             )
         } catch (e: Meldung) {
-            PlatzErgebnis(ok = false, meldung = e.text, kollisionen = PlaetzeLogik.kollisionen(e.text))
+            PlatzErgebnis(ok = false, meldung = e.text, kollisionen = PlaetzeLogik.kollisionen(e.text), ohneAntwort = e.ohneAntwort)
         }
     }
 
@@ -264,7 +264,7 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
         val w = VerwaltungLogik.pruefeSerie(f)
             .getOrElse { return PlatzErgebnis(ok = false, meldung = it.message ?: "Die Angaben stimmen nicht.") }
         return try {
-            val zeilen = rpc(
+            val zeilen = rpcs.liste<Anzahlen>(
                 "serie_anlegen",
                 buildJsonObject {
                     put("p_platz", w.courtId)
@@ -277,7 +277,7 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
                     put("p_titel", w.title)
                     put("p_verdraengen", verdraengen)
                 },
-            ).decodeList<Anzahlen>()
+            )
             PlatzErgebnis(
                 ok = true,
                 meldung = VerwaltungLogik.serieAngelegtMeldung(
@@ -286,7 +286,7 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
                 ),
             )
         } catch (e: Meldung) {
-            PlatzErgebnis(ok = false, meldung = e.text)
+            PlatzErgebnis(ok = false, meldung = e.text, ohneAntwort = e.ohneAntwort)
         }
     }
 
@@ -311,7 +311,7 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
             ende = VerwaltungLogik.deutschZuIso(validTo) ?: return PlatzErgebnis(ok = false, meldung = VerwaltungLogik.KEIN_DATUM)
         }
         return try {
-            val zeilen = rpc(
+            val zeilen = rpcs.liste<Anzahlen>(
                 "serie_aendern",
                 buildJsonObject {
                     put("p_id", id)
@@ -321,7 +321,7 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
                     ende?.let { put("p_gueltig_bis", it) }
                     put("p_verdraengen", verdraengen)
                 },
-            ).decodeList<Anzahlen>()
+            )
             PlatzErgebnis(
                 ok = true,
                 meldung = VerwaltungLogik.serieGeaendertMeldung(
@@ -330,15 +330,15 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
                 ),
             )
         } catch (e: Meldung) {
-            PlatzErgebnis(ok = false, meldung = e.text, kollisionen = VerwaltungLogik.terminKollisionen(e.text))
+            PlatzErgebnis(ok = false, meldung = e.text, kollisionen = VerwaltungLogik.terminKollisionen(e.text), ohneAntwort = e.ohneAntwort)
         }
     }
 
     /** Beenden statt Loeschen: vergangene Termine bleiben als Beleg stehen. */
     override suspend fun beendeSerie(id: String): PlatzErgebnis = try {
-        val weg = rpc("serie_beenden", buildJsonObject { put("p_id", id) }).decodeAs<Int>()
+        val weg = rpcs.wert<Int>("serie_beenden", buildJsonObject { put("p_id", id) })
         PlatzErgebnis(ok = true, meldung = VerwaltungLogik.serieBeendetMeldung(weg))
     } catch (e: Meldung) {
-        PlatzErgebnis(ok = false, meldung = e.text)
+        PlatzErgebnis(ok = false, meldung = e.text, ohneAntwort = e.ohneAntwort)
     }
 }

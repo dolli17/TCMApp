@@ -12,6 +12,7 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.result.PostgrestResult
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
@@ -19,7 +20,8 @@ import kotlinx.serialization.json.JsonObject
 sealed interface Schreibergebnis<out T> {
     data class Ok<T>(val wert: T) : Schreibergebnis<T>
 
-    data class Fehler(val meldung: String) : Schreibergebnis<Nothing>
+    /** `ohneAntwort`: Ob der Aufruf trotzdem ankam, ist offen ([Meldung.ohneAntwort]). */
+    data class Fehler(val meldung: String, val ohneAntwort: Boolean = false) : Schreibergebnis<Nothing>
 
     val ok: Boolean get() = this is Ok
 }
@@ -57,7 +59,19 @@ class Rpc(private val client: SupabaseClient) {
         aufruf(name, parameter)
         Schreibergebnis.Ok(Unit)
     } catch (e: Meldung) {
-        Schreibergebnis.Fehler(e.text)
+        Schreibergebnis.Fehler(e.text, e.ohneAntwort)
+    }
+
+    /**
+     * Wie [schreiben], glaubt aber nur der Datenbank: Eine Seite von dem, was davor steht, bestaetigt auch mit Status
+     * 200 nichts.
+     */
+    suspend fun schreibenGeprueft(name: String, parameter: JsonObject = JsonObject(emptyMap())): Schreibergebnis<Unit> = try {
+        val text = aufruf(name, parameter).data
+        dekodiert(name) { if (text.isNotBlank()) Json.parseToJsonElement(text) }
+        Schreibergebnis.Ok(Unit)
+    } catch (e: Meldung) {
+        Schreibergebnis.Fehler(e.text, e.ohneAntwort)
     }
 
     /** Ein schreibender Aufruf mit Rueckgabe (etwa die neue Kennung). */
@@ -65,7 +79,7 @@ class Rpc(private val client: SupabaseClient) {
         try {
             Schreibergebnis.Ok(wert<T>(name, parameter))
         } catch (e: Meldung) {
-            Schreibergebnis.Fehler(e.text)
+            Schreibergebnis.Fehler(e.text, e.ohneAntwort)
         }
 
     /** Eine Antwort, die nicht zum Modell passt, wird zum allgemeinen Satz. */
