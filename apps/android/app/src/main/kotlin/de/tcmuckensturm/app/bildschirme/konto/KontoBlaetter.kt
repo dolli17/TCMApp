@@ -167,7 +167,7 @@ class SitzungsAktionen(
     override suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean) = daten.erteileMandat(iban, kontoinhaber, bestaetigt)
 
     // imKonto: ist die Sitzung weg (401, session_not_found), heisst es "neu anmelden" statt "Link abgelaufen".
-    override suspend fun passwortSpeichern(neu: String) = sitzung.passwortSpeichern(neu, imKonto = true)
+    override suspend fun passwortSpeichern(neu: String) = sitzung.passwortSpeichern(neu, imKonto = true)?.text
     override suspend fun kuendigen(grund: String?) = daten.kuendigen(grund)
     override suspend fun kuendigungZuruecknehmen() = daten.kuendigungZuruecknehmen()
     override suspend fun loeschHindernisse() = daten.loeschHindernisse()

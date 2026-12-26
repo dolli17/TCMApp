@@ -13,6 +13,10 @@
 package de.tcmuckensturm.app.bildschirme.anmeldung
 
 import de.tcmuckensturm.app.bildschirme.GrossKnopf
+import de.tcmuckensturm.app.bildschirme.KnopfGruppe
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.Knopfvorgang
+import de.tcmuckensturm.app.bildschirme.rememberKnopfvorgang
 import de.tcmuckensturm.app.bildschirme.Entwurf
 import androidx.compose.ui.text.AnnotatedString
 import androidx.activity.compose.BackHandler
@@ -24,11 +28,12 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
@@ -40,17 +45,26 @@ import de.tcmuckensturm.app.start.PasswortRegeln
 import de.tcmuckensturm.app.start.PasswortTexte
 import de.tcmuckensturm.app.start.PasswortZustand
 import de.tcmuckensturm.app.theme.TcmTheme
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.drop
 
 @Composable
 fun PasswortSetzenBildschirm(zustand: PasswortZustand) {
     val sitzung = LocalSitzung.current
-    val scope = rememberCoroutineScope()
     val passwort = rememberTextFieldState()
     val wiederholung = rememberTextFieldState()
-    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    var laeuft by rememberSaveable { mutableStateOf(false) }
+    var feldfehler by rememberSaveable { mutableStateOf<String?>(null) }
+    // Bei Erfolg in die Weiche: sie kennt das offene Onboarding und "Kein Zugang". Oeffnet jemand waehrenddessen einen
+    // anderen Link, gehoert die Antwort nicht mehr hierher.
+    val vorgang = rememberKnopfvorgang(zustand, beiErfolg = sitzung::passwortSchliessen)
     var vergessenOffen by rememberSaveable { mutableStateOf(false) }
+
+    // Wer weitertippt, korrigiert gerade. drop(1): nach dem Drehen bleibt der Fehler stehen.
+    LaunchedEffect(vorgang) {
+        snapshotFlow { passwort.text.toString() to wiederholung.text.toString() }.drop(1).collect {
+            feldfehler = null
+            vorgang.fehlerVerwerfen()
+        }
+    }
 
     if (vergessenOffen) {
         BackHandler { vergessenOffen = false }
@@ -63,21 +77,20 @@ fun PasswortSetzenBildschirm(zustand: PasswortZustand) {
         zustand = zustand,
         passwort = passwort,
         wiederholung = wiederholung,
-        fehler = fehler,
-        laeuft = laeuft,
+        feldfehler = feldfehler,
+        vorgang = vorgang,
         neuerLink = { vergessenOffen = true },
         schliessen = sitzung::passwortSchliessen,
         fortfahren = sitzung::linkBestaetigen,
         speichern = {
-            if (!laeuft) {
-                fehler = PasswortRegeln.pruefen(passwort.text.toString(), wiederholung.text.toString())
-                if (fehler == null) {
-                    laeuft = true
-                    scope.launch {
-                        val meldung = sitzung.passwortSpeichern(passwort.text.toString())
-                        laeuft = false
-                        // Ohne Fehler in die Weiche: sie kennt das offene Onboarding und "Kein Zugang".
-                        if (meldung != null) fehler = meldung else sitzung.passwortSchliessen()
+            if (!vorgang.gesperrt) {
+                val neu = passwort.text.toString()
+                feldfehler = PasswortRegeln.pruefen(neu, wiederholung.text.toString())
+                if (feldfehler != null) {
+                    vorgang.fehlerVerwerfen()
+                } else {
+                    vorgang.starten {
+                        sitzung.passwortSpeichern(neu)?.let { Knopffehler(if (it.ohneAntwort) PasswortTexte.PASSWORT_OFFEN else it.text) }
                     }
                 }
             }
@@ -90,8 +103,9 @@ fun PasswortSetzenInhalt(
     zustand: PasswortZustand,
     passwort: TextFieldState,
     wiederholung: TextFieldState,
-    fehler: String?,
-    laeuft: Boolean,
+    /** Was an den Eingaben nicht stimmt; steht an den Feldern. */
+    feldfehler: String?,
+    vorgang: Knopfvorgang,
     neuerLink: () -> Unit,
     schliessen: () -> Unit,
     fortfahren: () -> Unit,
@@ -115,7 +129,7 @@ fun PasswortSetzenInhalt(
         unterzeile = bereit?.konto?.let { "Für $it" } ?: PasswortTexte.SETZEN_UNTERZEILE,
         stil = AnmeldeStil.LINKS,
         fuss = if (bereit != null) {
-            { GrossKnopf("Passwort festlegen", laeuft = laeuft, aktion = speichern) }
+            { KnopfGruppe(vorgang, inLeiste = true) { GrossKnopf("Passwort festlegen", bild = it, aktion = speichern) } }
         } else {
             null
         },
@@ -140,7 +154,7 @@ fun PasswortSetzenInhalt(
                 absenden = ImeAction.Go,
                 beimAbsenden = speichern,
             )
-            if (fehler != null) AnmeldeHinweis(fehler)
+            if (feldfehler != null) AnmeldeHinweis(feldfehler)
             Text(PasswortTexte.SETZEN_UNTERZEILE, style = Entwurf.footnote, color = f.ink2)
         }
     }

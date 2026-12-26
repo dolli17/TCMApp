@@ -588,7 +588,11 @@ fun <W> WahlKapseln(optionen: List<Pair<W, String>>, auswahl: W?, waehlen: (W) -
 
 enum class GrossStil { HAUPT, ZWEIT, TEXT, ROT }
 
-/** Grosser runder Knopf, 54 hoch: blau (haupt), hellblau (zweit), nur Text, rot. Nach der Aktion Haken und Text. */
+/**
+ * Grosser runder Knopf, 54 hoch: blau (haupt), hellblau (zweit), nur Text, rot.
+ * Nach der Aktion Haken und Text. In einer [KnopfGruppe] kommt mit `bild` der
+ * Vorgang dazu; dann zeigt der Knopf Laden und Fehler selbst.
+ */
 @Composable
 fun GrossKnopf(
     titel: String,
@@ -600,6 +604,7 @@ fun GrossKnopf(
     beschreibung: String? = null,
     /** Gesperrt antippbar: etwa zur Suche, wenn noch ein Mitspieler fehlt. */
     beiGesperrt: (() -> Unit)? = null,
+    bild: Knopfbild? = null,
     aktion: () -> Unit,
 ) {
     val f = TcmTheme.farben
@@ -614,8 +619,13 @@ fun GrossKnopf(
         GrossStil.ROT -> f.red
     }
     val grau = gesperrt && !laeuft
-    val besetzt = laeuft || erledigt != null
-    val druck = rememberKnopfdruck(besetzt || (gesperrt && beiGesperrt == null), ruht = besetzt || gesperrt, haptik = stil != GrossStil.TEXT)
+    val besetzt = laeuft || erledigt != null || bild?.vorgang?.gesperrt == true
+    val druck = rememberKnopfdruck(
+        besetzt || (gesperrt && beiGesperrt == null),
+        ruht = besetzt || gesperrt,
+        haptik = stil != GrossStil.TEXT,
+        haelt = bild?.vorgang?.gesperrt == true,
+    )
     Box(
         modifier
             .fillMaxWidth()
@@ -624,7 +634,8 @@ fun GrossKnopf(
                 if (gesperrt) beiGesperrt?.invoke() else aktion()
             }
             .nachgeben(erledigt)
-            .eintauchen(druck, Kapsel, erledigt?.hinten() ?: if (grau) f.chip else hinten)
+            .eintauchen(druck, Kapsel, erledigt?.hinten() ?: if (grau) f.chip else hinten, bild = bild)
+            .then(if (bild != null) Modifier.knopfname(bild, titel) else Modifier)
             .then(if (gesperrt) Modifier.semantics { disabled() } else Modifier)
             .then(if (beschreibung != null) Modifier.semantics { contentDescription = beschreibung } else Modifier)
             .padding(horizontal = 16.dp),
@@ -632,6 +643,8 @@ fun GrossKnopf(
     ) {
         if (erledigt != null) {
             ErledigtInhalt(erledigt)
+        } else if (bild != null) {
+            Knopfaufschrift(titel, if (grau) f.muted else vorne, bild)
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (laeuft) CircularProgressIndicator(color = vorne, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))

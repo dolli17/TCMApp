@@ -55,8 +55,7 @@ class BildschirmfotoTest {
     private fun Anmelden() = AnmeldenInhalt(
         email = TextFieldState("mitglied@tcm.local"),
         passwort = TextFieldState("geheim123"),
-        fehler = null,
-        laeuft = false,
+        vorgang = Knopfvorgang(),
         antrag = "https://dev.tennisclub-muckensturm.de/antrag",
         beimVergessen = {},
         beimAnmelden = {},
@@ -73,8 +72,7 @@ class BildschirmfotoTest {
         AnmeldenInhalt(
             email = TextFieldState("mitglied@tcm.local"),
             passwort = TextFieldState("falsch"),
-            fehler = Anmeldefehler.ANMELDEDATEN_FALSCH,
-            laeuft = false,
+            vorgang = Knopfvorgang(Knopfstand.Gescheitert(Knopffehler(Anmeldefehler.ANMELDEDATEN_FALSCH))),
             antrag = null,
             beimVergessen = {},
             beimAnmelden = {},
@@ -91,8 +89,8 @@ class BildschirmfotoTest {
         PasswortVergessenInhalt(
             email = TextFieldState(),
             meldung = null,
-            fehler = null,
-            laeuft = false,
+            feldfehler = null,
+            vorgang = Knopfvorgang(),
             zurueck = {},
             absenden = {},
         )
@@ -104,8 +102,8 @@ class BildschirmfotoTest {
         PasswortVergessenInhalt(
             email = TextFieldState("noah.brandt@example.com"),
             meldung = PasswortTexte.UNTERWEGS,
-            fehler = null,
-            laeuft = false,
+            feldfehler = null,
+            vorgang = Knopfvorgang(),
             zurueck = {},
             absenden = {},
         )
@@ -117,8 +115,8 @@ class BildschirmfotoTest {
             zustand = PasswortZustand.Bereit("mitglied@tcm.local"),
             passwort = TextFieldState("neues-passwort"),
             wiederholung = TextFieldState("neues-passwort"),
-            fehler = null,
-            laeuft = false,
+            feldfehler = null,
+            vorgang = Knopfvorgang(),
             neuerLink = {},
             schliessen = {},
             fortfahren = {},
@@ -132,8 +130,8 @@ class BildschirmfotoTest {
             zustand = PasswortZustand.Fehler(PasswortTexte.ABGELAUFEN),
             passwort = TextFieldState(),
             wiederholung = TextFieldState(),
-            fehler = null,
-            laeuft = false,
+            feldfehler = null,
+            vorgang = Knopfvorgang(),
             neuerLink = {},
             schliessen = {},
             fortfahren = {},

@@ -14,6 +14,7 @@
 
 package de.tcmuckensturm.app.start
 
+import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Pushdaten
 import de.tcmuckensturm.app.daten.Zugangsdaten
 import de.tcmuckensturm.app.daten.authFehlerForm
@@ -127,10 +128,10 @@ class Sitzung(
     // ---- An- und Abmelden ---------------------------------------------------
 
     /**
-     * Meldet an. Gibt bei Erfolg null zurueck, sonst den Text fuer die Anzeige.
+     * Meldet an. Gibt bei Erfolg null zurueck, sonst die Meldung fuer die Anzeige.
      * Den Bildschirm wechselt danach die Weiche (sessionStatus).
      */
-    suspend fun anmelden(email: String, passwort: String): String? = try {
+    suspend fun anmelden(email: String, passwort: String): Meldung? = try {
         client.auth.signInWith(Email) {
             this.email = email.trim()
             this.password = passwort
@@ -139,7 +140,8 @@ class Sitzung(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Anmeldefehler.anmeldeFehlerText(authFehlerForm(e))
+        val form = authFehlerForm(e)
+        Meldung.ausAuth(Anmeldefehler.anmeldeFehlerText(form), form)
     }
 
     /** Die eine Stelle zum Abmelden. */
@@ -161,11 +163,11 @@ class Sitzung(
     // ---- Passwort vergessen und setzen --------------------------------------
 
     /**
-     * Fordert den Link zum Neusetzen an. Gibt bei Erfolg null zurueck, sonst den
-     * Text fuer die Anzeige. Erfolg heisst nur "abgeschickt": ob es die Adresse
+     * Fordert den Link zum Neusetzen an. Gibt bei Erfolg null zurueck, sonst die
+     * Meldung fuer die Anzeige. Erfolg heisst nur "abgeschickt": ob es die Adresse
      * gibt, verraet die Antwort nicht (PasswortTexte.UNTERWEGS).
      */
-    suspend fun passwortLinkAnfordern(email: String): String? = try {
+    suspend fun passwortLinkAnfordern(email: String): Meldung? = try {
         client.auth.resetPasswordForEmail(email.trim(), redirectUrl = umgebung.passwortRueckleitung)
         null
     } catch (e: CancellationException) {
@@ -174,8 +176,10 @@ class Sitzung(
         // Kein Netz oder Server gestoert: sonst wartet jemand auf eine Mail, die
         // nie verschickt wurde (U19). "Zu viele Versuche" dagegen nicht - das
         // meldet Auth nur fuer Adressen, die es gibt.
-        val stoerung = Anmeldefehler.stoerungText(authFehlerForm(e))
-        if (stoerung == Anmeldefehler.ZU_VIELE_VERSUCHE) null else stoerung
+        val form = authFehlerForm(e)
+        Anmeldefehler.stoerungText(form)
+            ?.takeIf { it != Anmeldefehler.ZU_VIELE_VERSUCHE }
+            ?.let { Meldung.ausAuth(it, form) }
     }
 
     /**
@@ -204,15 +208,16 @@ class Sitzung(
     }
 
     /**
-     * Speichert das neue Passwort. Gibt bei Erfolg null zurueck, sonst den Text fuer die Anzeige.
+     * Speichert das neue Passwort. Gibt bei Erfolg null zurueck, sonst die Meldung fuer die Anzeige.
      * `imKonto`: aus dem Konto statt aus einem Mail-Link (andere Meldung ohne Sitzung).
      */
-    suspend fun passwortSpeichern(neu: String, imKonto: Boolean = false): String? = try {
+    suspend fun passwortSpeichern(neu: String, imKonto: Boolean = false): Meldung? = try {
         // Ohne Sitzung fragt supabase-kt mit dem oeffentlichen Schluessel und Auth
         // antwortet 403 bad_jwt - also gar nicht erst fragen, sondern sagen, was
         // fehlt: ein neuer Link bzw. neu anmelden (wie session_not_found).
         if (client.auth.currentSessionOrNull() == null) {
-            Anmeldefehler.passwortFehlerText(AuthFehlerForm(code = "session_not_found"), imKonto)
+            val form = AuthFehlerForm(code = "session_not_found")
+            Meldung.ausAuth(Anmeldefehler.passwortFehlerText(form, imKonto), form)
         } else {
             client.auth.updateUser { password = neu }
             null
@@ -220,7 +225,8 @@ class Sitzung(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Anmeldefehler.passwortFehlerText(authFehlerForm(e), imKonto)
+        val form = authFehlerForm(e)
+        Meldung.ausAuth(Anmeldefehler.passwortFehlerText(form, imKonto), form)
     }
 
     private fun angemeldetesKonto(): AngemeldetesKonto? {

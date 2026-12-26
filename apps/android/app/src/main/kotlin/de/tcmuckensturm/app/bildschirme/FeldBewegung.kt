@@ -74,7 +74,7 @@ private const val FAERBEN = 160
 private const val BLENDEN = 120
 
 /** Die Kurve "weich" aus bewegung.md. */
-private val Weich = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
+internal val Weich = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
 private object VolleDauer : MotionDurationScale {
     override val scaleFactor = 1f

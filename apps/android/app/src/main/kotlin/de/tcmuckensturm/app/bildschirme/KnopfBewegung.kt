@@ -70,6 +70,9 @@ private val SCHMALER = 4.dp
 private val TIEFER = 2.dp
 private val TIEFER_KLEIN = 1.dp
 
+/** Solange der eigene Vorgang laeuft: 1,5 von 2 dp. */
+private const val TIEFE_LADEN = 0.75f
+
 /** Beim Druecken hinter der Schrift von Textknoepfen; Grau hebt sich auf hellem wie dunklem Grund ab. */
 private val TOENUNG = Color.Gray.copy(alpha = 0.16f)
 
@@ -77,13 +80,13 @@ private val TOENUNG = Color.Gray.copy(alpha = 0.16f)
 private val WANDERT = 2.dp
 
 /** Mit "Animationen entfernen" setzt Compose jede Dauer auf 0; erlaubt ist dort aber ein kurzes Ueberblenden. */
-private val EIGENE_DAUER = object : MotionDurationScale {
+internal val EIGENE_DAUER = object : MotionDurationScale {
     override val scaleFactor = 1f
 }
 
 /** Wie weit ein Knopf eingetaucht ist. Verbindet die Flaeche fuer Tipps ([druckbar]) mit dem Bild ([eintauchen]). */
 @Stable
-class Knopfdruck internal constructor() {
+class Knopfdruck internal constructor(haelt: Boolean) {
     /** Nimmt keine Tipps an. */
     internal var gesperrt by mutableStateOf(false)
 
@@ -93,8 +96,11 @@ class Knopfdruck internal constructor() {
     /** Der Finger hat sich seit dem Aufsetzen bewegt, oder ein zweiter liegt daneben: Es kann noch ein Wischen werden. */
     internal var wandert = false
 
+    /** So tief steht der Knopf, wenn ihn niemand drueckt. */
+    internal var ruhe = if (haelt) TIEFE_LADEN else 0f
+
     /** 0 in Ruhe, 1 ganz unten; beim Zurueckfedern kurz unter 0. */
-    internal val tiefe = Animatable(0f)
+    internal val tiefe = Animatable(ruhe)
 
     /** Animationen aus: nur der Schatten blendet, die Form bleibt stehen. */
     internal var ohneBewegung by mutableStateOf(false)
@@ -103,11 +109,12 @@ class Knopfdruck internal constructor() {
 /**
  * `gesperrt`: nimmt keine Tipps an. `ruht`: taucht nicht ein, auch wenn er fuer
  * einen Hinweis noch Tipps annimmt. `haptik` nur fuer Haupt- und Zweitknoepfe,
- * und nicht, wo die Aktion selbst schon einen Impuls gibt.
+ * und nicht, wo die Aktion selbst schon einen Impuls gibt. `haelt`: bleibt
+ * unten, solange der eigene Vorgang laeuft, auch wenn ihn die Tastatur ausgeloest hat.
  */
 @Composable
-fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, haptik: Boolean = true): Knopfdruck {
-    val druck = remember { Knopfdruck() }
+fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, haptik: Boolean = true, haelt: Boolean = false): Knopfdruck {
+    val druck = remember { Knopfdruck(haelt) }
     druck.gesperrt = gesperrt
     // Im Scrollbereich meldet Compose einen Druck erst nach 100 ms, auch wenn der Knopf inzwischen gesperrt wurde, und
     // sein Ende dann nie. Er landet in der alten Quelle, der niemand mehr zuhoert. Wo der Knopf gesperrt noch Tipps
@@ -147,6 +154,12 @@ fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, hapt
             }
         }
     }
+    LaunchedEffect(haelt) {
+        druck.ruhe = if (haelt) TIEFE_LADEN else 0f
+        if (druck.tiefe.targetValue == druck.ruhe) return@LaunchedEffect
+        druck.ohneBewegung = animationenAus(context)
+        bewegung.launch { druck.hinauf() }
+    }
     LaunchedEffect(ruht) {
         if (offen.isNotEmpty()) bewegung.launch { if (ruht) druck.hinauf() else druck.hinunter() }
     }
@@ -162,11 +175,11 @@ private suspend fun Knopfdruck.hinunter() {
 }
 
 private suspend fun Knopfdruck.hinauf() {
-    if (ohneBewegung) withContext(EIGENE_DAUER) { tiefe.animateTo(0f, tween(BLENDEN)) }
-    else tiefe.animateTo(0f, FEDER)
+    if (ohneBewegung) withContext(EIGENE_DAUER) { tiefe.animateTo(ruhe, tween(BLENDEN)) }
+    else tiefe.animateTo(ruhe, FEDER)
 }
 
-private fun animationenAus(context: Context): Boolean =
+internal fun animationenAus(context: Context): Boolean =
     Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
 
 /** Nimmt die Tipps an. Steht vor [eintauchen] und bewegt sich nie mit. */
@@ -203,14 +216,22 @@ private fun GraphicsLayerScope.tauche(druck: Knopfdruck, klein: Boolean) {
  * Das Bild des Knopfs, statt clip und background: Form und Grund, beim Druecken
  * eingetaucht mit Schatten nach innen. Ohne Grund (Textknopf) toent sich
  * stattdessen die Flaeche. `schwebt` ist die Hoehe ueber der Seite, mit Schatten
- * in der Farbe des Grunds.
+ * in der Farbe des Grunds. `bild` zeigt Laden und Ergebnis auf dem Grund und
+ * zieht die Form zum Kreis zusammen.
  */
 @Composable
-fun Modifier.eintauchen(druck: Knopfdruck, form: Shape, grund: Color, klein: Boolean = false, schwebt: Dp = 0.dp): Modifier =
+fun Modifier.eintauchen(
+    druck: Knopfdruck,
+    form: Shape,
+    grund: Color,
+    klein: Boolean = false,
+    schwebt: Dp = 0.dp,
+    bild: Knopfbild? = null,
+): Modifier =
     this
         .graphicsLayer {
             tauche(druck, klein)
-            shape = form
+            shape = bild?.umriss(form) ?: form
             clip = true
             if (schwebt > 0.dp) {
                 shadowElevation = schwebt.toPx()
@@ -219,6 +240,7 @@ fun Modifier.eintauchen(druck: Knopfdruck, form: Shape, grund: Color, klein: Boo
             }
         }
         .background(grund)
+        .then(if (bild != null) Modifier.ladebild(bild, grund, TcmTheme.farben.red, TcmTheme.farben.onBrand) else Modifier)
         .druckbild(druck, form, grund)
 
 /**

@@ -20,6 +20,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.Knopfstand
+import de.tcmuckensturm.app.bildschirme.Knopfvorgang
 import de.tcmuckensturm.app.bildschirme.keinzugang.KeinZugangInhalt
 import de.tcmuckensturm.app.daten.Antwort
 import de.tcmuckensturm.app.start.LocalSitzung
@@ -30,6 +33,7 @@ import de.tcmuckensturm.app.start.bisText
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.Anmeldefehler
 import de.tcmuckensturm.kern.ZugangsGrund
+import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -77,7 +81,7 @@ class AnmeldungTest {
         var angemeldet = 0
         var vergessen = 0
         zeige {
-            AnmeldenInhalt(email, passwort, fehler = null, laeuft = false, antrag = "https://tcm.test/antrag",
+            AnmeldenInhalt(email, passwort, Knopfvorgang(), antrag = "https://tcm.test/antrag",
                 beimVergessen = { vergessen++ }, beimAnmelden = { angemeldet++ })
         }
         compose.onNodeWithContentDescription("TC Muckensturm").assertIsDisplayed()
@@ -105,7 +109,7 @@ class AnmeldungTest {
     @Test
     fun passwortAnzeigen() {
         zeige {
-            AnmeldenInhalt(TextFieldState(), TextFieldState("geheim123"), null, false, antrag = null, beimVergessen = {}, beimAnmelden = {})
+            AnmeldenInhalt(TextFieldState(), TextFieldState("geheim123"), Knopfvorgang(), antrag = null, beimVergessen = {}, beimAnmelden = {})
         }
         fun zustand(wert: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, wert)
         // Das Auge rechts im Feld (wie in iOS); TalkBack hoert Name und Zustand.
@@ -122,13 +126,11 @@ class AnmeldungTest {
 
     @Test
     fun anmeldenFehlerUndLaufend() {
-        var laeuft by mutableStateOf(false)
+        val vorgang = Knopfvorgang(Knopfstand.Gescheitert(Knopffehler(Anmeldefehler.ANMELDEDATEN_FALSCH)))
         var angemeldet = 0
-        zeige {
-            AnmeldenInhalt(TextFieldState(), TextFieldState(), Anmeldefehler.ANMELDEDATEN_FALSCH, laeuft, null, {}, { angemeldet++ })
-        }
+        zeige { AnmeldenInhalt(TextFieldState(), TextFieldState(), vorgang, null, {}, { angemeldet++ }) }
         compose.onNodeWithText(Anmeldefehler.ANMELDEDATEN_FALSCH).assertIsDisplayed()
-        laeuft = true
+        compose.runOnUiThread { vorgang.starten { awaitCancellation() } }
         compose.onNodeWithText("Anmelden").assertIsDisplayed().performClick()
         assertEquals(0, angemeldet)
     }
@@ -139,11 +141,11 @@ class AnmeldungTest {
     fun passwortVergessenAnsicht() {
         val email = TextFieldState()
         var meldung by mutableStateOf<String?>(null)
-        var fehler by mutableStateOf<String?>(null)
-        var laeuft by mutableStateOf(false)
+        var feldfehler by mutableStateOf<String?>(null)
+        val vorgang = Knopfvorgang()
         var abgesendet = 0
         var zurueck = 0
-        zeige { PasswortVergessenInhalt(email, meldung, fehler, laeuft, zurueck = { zurueck++ }, absenden = { abgesendet++ }) }
+        zeige { PasswortVergessenInhalt(email, meldung, feldfehler, vorgang, zurueck = { zurueck++ }, absenden = { abgesendet++ }) }
 
         compose.onNodeWithText(PasswortTexte.VERGESSEN_TITEL).assertIsDisplayed()
         compose.onNodeWithText(PasswortTexte.VERGESSEN_UNTERZEILE).assertIsDisplayed()
@@ -163,9 +165,9 @@ class AnmeldungTest {
         compose.onNodeWithText("Zurück zur Anmeldung").performClick()
         assertEquals(2, zurueck)
         meldung = null
-        fehler = Anmeldefehler.VERBINDUNG
-        compose.onNodeWithText(Anmeldefehler.VERBINDUNG).assertIsDisplayed()
-        laeuft = true
+        feldfehler = PasswortTexte.EMAIL_UNGUELTIG
+        compose.onNodeWithText(PasswortTexte.EMAIL_UNGUELTIG).assertIsDisplayed()
+        compose.runOnUiThread { vorgang.starten { awaitCancellation() } }
         compose.onNodeWithText("Link anfordern").assertIsDisplayed().performClick()
         assertEquals(2, abgesendet)
     }
@@ -250,7 +252,7 @@ class AnmeldungTest {
         compose.onNodeWithText("Noch einmal").performClick()
         t.server.ohneNetz = true
         compose.onNodeWithText("Link anfordern").performClick()
-        compose.bisText(Anmeldefehler.VERBINDUNG)
+        compose.bisText(PasswortTexte.LINK_OFFEN)
         compose.onNodeWithText(PasswortTexte.POSTFACH_TITEL).assertDoesNotExist()
         t.server.ohneNetz = false
         compose.onNodeWithText("Link anfordern").performClick()

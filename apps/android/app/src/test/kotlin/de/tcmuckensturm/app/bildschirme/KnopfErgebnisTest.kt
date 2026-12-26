@@ -1,0 +1,637 @@
+package de.tcmuckensturm.app.bildschirme
+
+import android.content.Context
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.theme.TcmTheme
+import de.tcmuckensturm.app.ui.tokens.Hell
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Laden und Fehler am Knopf (docs/design/bewegung.md, Abschnitte 3 bis 5), mit gestellter Uhr. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h800dp-xxhdpi")
+class KnopfErgebnisTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val impulse = mutableListOf<HapticFeedbackType>()
+    private val antworten = mutableListOf<CompletableDeferred<Knopffehler?>>()
+    private val gemeldet = mutableListOf<String>()
+    private var erfolge = 0
+    private var schrift by mutableStateOf(1f)
+    private lateinit var vorgang: Knopfvorgang
+    private lateinit var bild: Knopfbild
+
+    // ---- Aufbau --------------------------------------------------------------------
+
+    /** Wie die Seiten der Anmeldung: Vorgang ueber [rememberKnopfvorgang], Knopf in der Gruppe. */
+    @Composable
+    private fun Gruppe(titel: String = "Anmelden", inLeiste: Boolean = false, breite: Dp? = null) {
+        val eigener = rememberKnopfvorgang(beiErfolg = { erfolge++ })
+        vorgang = eigener
+        KnopfGruppe(eigener, if (breite != null) Modifier.width(breite) else Modifier, inLeiste, beiVerdeckt = { gemeldet += it }) {
+            bild = it
+            GrossKnopf(titel, Modifier.testTag(KNOPF), bild = it) { eigener.starten { neueAntwort().await() } }
+        }
+    }
+
+    private fun neueAntwort() = CompletableDeferred<Knopffehler?>().also { antworten += it }
+
+    private fun zeige(inhalt: @Composable () -> Unit) {
+        setzeInhalt(inhalt)
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+    }
+
+    private fun setzeInhalt(inhalt: @Composable () -> Unit) = compose.runOnUiThread {
+        val fuehler = object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { impulse += hapticFeedbackType }
+        }
+        compose.activity.setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides fuehler, LocalDensity provides Density(LocalDensity.current.density, schrift)) {
+                TcmTheme(dunkel = false) { inhalt() }
+            }
+        }
+    }
+
+    /** Baut die Seite neu auf wie beim Drehen oder bei einer anderen Schriftgroesse. */
+    private fun drehen(inhalt: @Composable () -> Unit) {
+        compose.activityRule.scenario.recreate()
+        setzeInhalt(inhalt)
+        compose.waitForIdle()
+        warte(32)
+    }
+
+    private fun warte(millis: Long) = compose.mainClock.advanceTimeBy(millis)
+
+    private fun knopf(): SemanticsNodeInteraction = compose.onNodeWithTag(KNOPF)
+
+    /** Ohne Finger, damit nur die Bewegung des Vorgangs zu sehen ist. */
+    private fun ausloesen() {
+        knopf().performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(32)
+    }
+
+    /** Bis so viele Millisekunden seit dem Beginn des Versuchs vergangen sind. */
+    private fun bisMillis(seitBeginn: Long) = warte(vorgang.beginn!! / 1_000_000 + seitBeginn - compose.mainClock.currentTime)
+
+    private fun antworte(fehler: Knopffehler?) {
+        compose.runOnUiThread { antworten.last().complete(fehler) }
+        compose.waitForIdle()
+        warte(16)
+    }
+
+    private fun scheitern(fehler: Knopffehler = FALSCH) {
+        antworte(fehler)
+        warte(1_000)
+    }
+
+    private fun name(): String = knopf().fetchSemanticsNode().config[SemanticsProperties.Text].joinToString()
+    private fun zustand(): String? = knopf().fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+    private fun fehlerImpulse() = impulse.count { it == HapticFeedbackType.Reject }
+    private fun oben(marke: String) = compose.onNodeWithTag(marke, useUnmergedTree = true).fetchSemanticsNode().layoutInfo.coordinates
+        .let { it.findRootCoordinates().localPositionOf(it, Offset.Zero).y / DICHTE }
+
+    private fun hoehe(marke: String) = compose.onNodeWithTag(marke).fetchSemanticsNode().size.height / DICHTE
+
+    /** Farbe auf halber Hoehe des Knopfs, `bei` 0 links bis 1 rechts. */
+    private fun farbe(bei: Float): Color = knopf().captureToImage().toPixelMap().let { it[((it.width - 1) * bei).toInt(), it.height / 4] }
+
+    private fun animationen(faktor: Float) =
+        Settings.Global.putFloat(ApplicationProvider.getApplicationContext<Context>().contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, faktor)
+
+    // ---- Laden ---------------------------------------------------------------------
+
+    @Test
+    fun schnelleAntwortKommtOhneBalkenAus() {
+        zeige { Gruppe() }
+        ausloesen()
+        knopf().assertIsNotEnabled()
+        bisMillis(280)
+        assertEquals("kein Balken", 0f, bild.balken.value, 0f)
+        assertNull("Laden wird erst mit dem Balken angesagt", zustand())
+        antworte(null)
+        assertEquals(1, erfolge)
+        warte(1_000)
+        assertEquals("auch danach nicht", 0f, bild.balken.value, 0f)
+        assertEquals("Anmelden", name())
+    }
+
+    @Test
+    fun abDreihundertMillisekundenFuelltDieFarbeDenKnopf() {
+        zeige { Gruppe() }
+        ausloesen()
+        bisMillis(320)
+        assertTrue("der Balken blendet ein", bild.balken.value > 0f)
+        assertEquals("Lädt", zustand())
+        for (seit in listOf(500L, 1_400L, 5_000L)) {
+            bisMillis(300 + seit)
+            assertEquals("nach $seit ms", 0.04f + 0.88f * (1 - exp(-seit / 1_400f)), vorgang.anteil, 0.01f)
+        }
+        bisMillis(300 + 1_400)
+        assertEquals("die Beschriftung bleibt", "Anmelden", name())
+        assertEquals(1f, bild.schrift.value, 0f)
+        assertEquals("links die Farbe des Knopfs", Hell.blue, farbe(0.1f))
+        assertEquals("rechts mit 30 % Schwarz", Hell.blue.red * 0.7f, farbe(0.98f).red, 0.02f)
+        warte(60_000)
+        assertTrue("ohne Antwort nie voll", vorgang.anteil < 0.93f)
+    }
+
+    @Test
+    fun beiErfolgLaeuftDerBalkenVollUndDerKnopfBleibtGesperrt() {
+        zeige { Gruppe() }
+        ausloesen()
+        bisMillis(1_000)
+        antworte(null)
+        assertEquals("die Seite macht sofort weiter", 1, erfolge)
+        warte(200)
+        assertEquals(1f, vorgang.anteil, 0f)
+        knopf().assertIsNotEnabled()
+        warte(2_000)
+        assertEquals(1, erfolge)
+        assertEquals(1, antworten.size)
+        assertEquals("kein Kreis, kein Impuls", 0f, bild.kreis.value, 0f)
+        assertTrue(impulse.isEmpty())
+
+        // Dieselbe Seite braucht ihn wieder.
+        compose.runOnUiThread { vorgang.freigeben() }
+        compose.waitForIdle()
+        warte(300)
+        knopf().assertIsEnabled()
+        assertEquals(0f, bild.balken.value, 0f)
+    }
+
+    @Test
+    fun derKnopfBleibtWaehrendDesLadensUnten() {
+        zeige { Gruppe() }
+        val ruhe = schriftOben()
+        knopf().performTouchInput { down(center) }
+        warte(300)
+        knopf().performTouchInput { up() }
+        compose.waitForIdle()
+        warte(600)
+        assertEquals("1,5 dp tief", 1.5f, schriftOben() - ruhe, 0.3f)
+        assertEquals("ein Impuls beim Druecken", listOf(HapticFeedbackType.ContextClick), impulse)
+        scheitern()
+        assertEquals("wieder oben", ruhe, schriftOben(), 0.05f)
+    }
+
+    /** Oberkante der gezeichneten Schrift, in dp. */
+    private fun schriftOben(): Float = compose.onNodeWithTag(KNOPF, useUnmergedTree = true).fetchSemanticsNode().children.first()
+        .layoutInfo.coordinates.let { it.findRootCoordinates().localBoundingBoxOf(it, clipBounds = false).top / DICHTE }
+
+    // ---- Fehler --------------------------------------------------------------------
+
+    @Test
+    fun derFehlerKommtAlsKreisUndSetztDenGrundAnDenKnopf() {
+        zeige { Gruppe() }
+        val vorher = hoehe(KNOPF)
+        ausloesen()
+        bisMillis(1_000)
+        antworte(FALSCH)
+        val anteil = vorgang.anteil
+        knopf().assertIsEnabled()
+        assertEquals("sofort ein Impuls", 1, fehlerImpulse())
+        warte(100)
+        assertEquals("der Balken haelt an", anteil, vorgang.anteil, 0f)
+        assertEquals("die Schrift ist weg, bevor es eng wird", 0f, bild.schrift.value, 0f)
+        warte(120)
+        assertEquals("nach 220 ms ein Kreis", 1f, bild.kreis.value, 0.02f)
+        assertEquals(1f, bild.ausruf.value, 0.2f)
+        assertTrue("in der Mitte rot", nah(Hell.red, farbe(0.47f)))
+        assertFalse("daneben kein Knopf mehr", nah(Hell.red, farbe(0.2f)) || nah(Hell.blue, farbe(0.2f)))
+        assertEquals("einen Namen hat er immer", "Anmelden", name())
+        assertEquals("Trefferflaeche bleibt", vorher, hoehe(KNOPF), 0f)
+        warte(370)
+        assertEquals("nach weiteren 320 ms der ganze Knopf", 0f, bild.kreis.value, 0f)
+        compose.onNodeWithText(FALSCH.text).assertIsDisplayed()
+        warte(500)
+        assertEquals(1f, bild.schrift.value, 0f)
+        assertEquals("Der Server hat nein gesagt: Der Name bleibt", "Anmelden", name())
+        assertEquals(1, fehlerImpulse())
+    }
+
+    @Test
+    fun schriftIstNieAngeschnitten() {
+        zeige { Gruppe("Passwort festlegen", breite = 220.dp) }
+        ausloesen()
+        antworte(OHNE_ANTWORT)
+        repeat(60) {
+            warte(16)
+            val sichtbar = if (bild.schriftPasst) bild.schrift.value else 0f
+            assertTrue("Bild $it", sichtbar == 0f || bild.schriftBreite <= bild.sichtbareBreite)
+        }
+        assertEquals(1f, bild.schrift.value, 0f)
+    }
+
+    @Test
+    fun beimNaechstenVersuchBleibtDerPlatzUndEinWeitererFehlerErsetztDenGrund() {
+        zeige { Column { Gruppe(); Text("Darunter", Modifier.testTag("darunter")) } }
+        val ohne = oben("darunter")
+        ausloesen()
+        scheitern()
+        val mit = oben("darunter")
+        assertTrue("der Inhalt darunter rueckt", mit > ohne + 20f)
+
+        ausloesen()
+        warte(600)
+        assertEquals("der Platz bleibt", mit, oben("darunter"), 0f)
+        // Fuer TalkBack gilt der alte Grund nicht mehr; sonst bliebe derselbe Fehler beim zweiten Mal stumm.
+        compose.onNodeWithText(FALSCH.text).assertDoesNotExist()
+        scheitern(Knopffehler(FALSCH.text))
+        assertEquals(LiveRegionMode.Polite, compose.onNodeWithText(FALSCH.text).fetchSemanticsNode().config[SemanticsProperties.LiveRegion])
+        assertEquals("jeder Versuch zaehlt fuer sich", 2, fehlerImpulse())
+
+        ausloesen()
+        scheitern(Knopffehler("Kurz."))
+        compose.onNodeWithText(FALSCH.text).assertDoesNotExist()
+        compose.onNodeWithText("Kurz.").assertIsDisplayed()
+        assertTrue("ein kuerzerer Grund braucht weniger Platz", oben("darunter") < mit)
+
+        compose.runOnUiThread { vorgang.fehlerVerwerfen() }
+        compose.waitForIdle()
+        warte(400)
+        assertEquals("nach einer Aenderung ist er weg", ohne, oben("darunter"), 0f)
+        compose.onNodeWithText("Kurz.").assertDoesNotExist()
+    }
+
+    // ---- Name ----------------------------------------------------------------------
+
+    @Test
+    fun nurOhneAntwortHeisstDerKnopfErneutVersuchen() {
+        zeige { Gruppe() }
+        ausloesen()
+        scheitern(OHNE_ANTWORT)
+        assertEquals("Erneut versuchen", name())
+        ausloesen()
+        warte(500)
+        assertEquals("beim Laden bleibt die Beschriftung stehen", "Erneut versuchen", name())
+        scheitern(FALSCH)
+        assertEquals("Anmelden", name())
+        ausloesen()
+        scheitern(OHNE_ANTWORT)
+        compose.runOnUiThread { vorgang.fehlerVerwerfen() }
+        compose.waitForIdle()
+        warte(400)
+        assertEquals("Anmelden", name())
+        assertEquals(1f, bild.schrift.value, 0f)
+    }
+
+    @Test
+    fun aufSchmalenKnoepfenStehtDerKuerzereSatz() {
+        fun nameBei(breite: Dp, titel: String = "Anmelden"): String {
+            compose.mainClock.autoAdvance = true
+            zeige { Gruppe(titel, breite = breite) }
+            ausloesen()
+            scheitern(OHNE_ANTWORT)
+            return name()
+        }
+        assertEquals("Erneut versuchen", nameBei(240.dp))
+        assertEquals("Noch einmal", nameBei(150.dp))
+        assertEquals("passt nichts davon, bleibt der eigene Name", "Los", nameBei(80.dp, "Los"))
+    }
+
+    // ---- Genau eine Aktion ---------------------------------------------------------
+
+    @Test
+    fun einTippZaehltInJederPhaseGenauEinmal() {
+        zeige { Gruppe() }
+        // Zwei Tipps im selben Bild, dann waehrend des Ladens vor und mit dem Balken.
+        compose.runOnUiThread { repeat(2) { vorgang.starten { neueAntwort().await() } } }
+        compose.waitForIdle()
+        warte(32)
+        knopf().performClick()
+        bisMillis(900)
+        knopf().performClick()
+        assertEquals("solange er laeuft, startet nichts", 1, antworten.size)
+
+        // Nach dem Ergebnis nimmt er in jeder Phase der Bewegung genau einen Tipp an.
+        for ((i, nach) in listOf(0L, 60L, 150L, 230L, 330L, 500L, 900L).withIndex()) {
+            antworte(FALSCH)
+            warte(nach)
+            knopf().performClick()
+            compose.waitForIdle()
+            warte(32)
+            assertEquals("Tipp nach $nach ms", i + 2, antworten.size)
+            knopf().assertIsNotEnabled()
+            warte(200)
+            assertEquals("ganzer Knopf", 0f, bild.kreis.value, 0f)
+            assertEquals(1f, bild.schrift.value, 0f)
+            assertEquals(0f, bild.rot.value, 0f)
+        }
+    }
+
+    /** Aufgesetzt, als der Knopf noch gesperrt war: Das Loslassen gehoert zu keinem Tipp. */
+    @Test
+    fun fingerVonVorherLoestNichtsAus() {
+        zeige { Gruppe() }
+        ausloesen()
+        warte(400)
+        knopf().performTouchInput { down(center) }
+        antworte(OHNE_ANTWORT)
+        warte(700)
+        knopf().performTouchInput { up() }
+        compose.waitForIdle()
+        warte(100)
+        assertEquals(1, antworten.size)
+    }
+
+    // ---- Seite wechselt, dreht, ruht --------------------------------------------------
+
+    @Test
+    fun nachDemVerlassenKommtNichtsMehr() {
+        var da by mutableStateOf(true)
+        zeige { if (da) Gruppe() }
+        ausloesen()
+        warte(500)
+        val alter = vorgang
+        compose.runOnUiThread { da = false }
+        compose.waitForIdle()
+        warte(32)
+        compose.runOnUiThread { antworten.last().complete(null) }
+        compose.waitForIdle()
+        warte(500)
+        assertEquals("die Seite ist weg, ihr Erfolg auch", 0, erfolge)
+        assertTrue(antworten.last().isCompleted)
+        compose.runOnUiThread { da = true }
+        compose.waitForIdle()
+        warte(32)
+        assertFalse("ein neuer Aufbau faengt neu an", alter === vorgang)
+        knopf().assertIsEnabled()
+        assertTrue(impulse.isEmpty())
+    }
+
+    @Test
+    fun drehenBeimLadenBehaeltVorgangUndBalken() {
+        val seite: @Composable () -> Unit = { Gruppe() }
+        zeige(seite)
+        ausloesen()
+        bisMillis(1_000)
+        val anteil = vorgang.anteil
+        val vorher = vorgang
+        drehen(seite)
+        assertTrue(vorher === vorgang)
+        assertEquals("der Balken steht gleich wieder da", 1f, bild.balken.value, 0f)
+        assertTrue("und geht weiter statt von vorn", vorgang.anteil >= anteil)
+        knopf().assertIsNotEnabled()
+        antworte(FALSCH)
+        warte(700)
+        compose.onNodeWithText(FALSCH.text).assertIsDisplayed()
+        assertEquals(1, fehlerImpulse())
+        assertEquals(1, antworten.size)
+    }
+
+    @Test
+    fun drehenNachDemFehlerWiederholtNichts() {
+        val seite: @Composable () -> Unit = { Gruppe() }
+        zeige(seite)
+        ausloesen()
+        // Mitten in der Bewegung, der Grund ist noch nicht aufgeklappt.
+        antworte(OHNE_ANTWORT)
+        warte(100)
+        drehen(seite)
+        compose.onNodeWithText(OHNE_ANTWORT.text).assertIsDisplayed()
+        assertEquals("Erneut versuchen", name())
+        assertEquals("keine zweite Bewegung", 0f, bild.kreis.value, 0f)
+        assertEquals(1f, bild.schrift.value, 0f)
+        assertEquals("kein zweiter Impuls", 1, fehlerImpulse())
+        assertNull(
+            "keine zweite Ansage",
+            compose.onNodeWithText(OHNE_ANTWORT.text).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+        ausloesen()
+        assertEquals("der Knopf geht weiter", 2, antworten.size)
+    }
+
+    // ---- Zugaenglichkeit -----------------------------------------------------------
+
+    @Test
+    fun ohneAnimationenBlendetNurDieSchrift() {
+        animationen(0f)
+        try {
+            zeige { Gruppe() }
+            ausloesen()
+            bisMillis(1_700)
+            assertEquals("der Balken waechst weiter", Knopfbild.balkenAnteil(1.4f), vorgang.anteil, 0.02f)
+            antworte(OHNE_ANTWORT)
+            var blendet = false
+            repeat(40) {
+                warte(16)
+                assertEquals("kein Kreis", 0f, bild.kreis.value, 0f)
+                assertEquals(0f, bild.rot.value, 0f)
+                blendet = blendet || bild.schrift.value in 0.1f..0.9f
+            }
+            assertTrue(blendet)
+            assertEquals("Erneut versuchen", name())
+            compose.onNodeWithText(OHNE_ANTWORT.text).assertIsDisplayed()
+            assertEquals(1, fehlerImpulse())
+        } finally {
+            animationen(1f)
+        }
+    }
+
+    @Test
+    fun grosseSchriftSchneidetNichtsAb() {
+        schrift = 2f
+        zeige { Gruppe("Passwort festlegen und danach anmelden", breite = 300.dp) }
+        val vorher = hoehe(KNOPF)
+        assertTrue("der Name braucht zwei Zeilen", vorher > 60f)
+        ausloesen()
+        scheitern(OHNE_ANTWORT)
+        assertEquals("der Knopf bleibt so gross", vorher, hoehe(KNOPF), 0f)
+        compose.onNodeWithText(OHNE_ANTWORT.text).assertIsDisplayed()
+        assertEquals(1f, bild.schrift.value, 0f)
+    }
+
+    // ---- Platz ---------------------------------------------------------------------
+
+    @Test
+    fun imFormularRuecktNurWasDarunterSteht() {
+        zeige {
+            Column {
+                Text("Darueber", Modifier.testTag("darueber"))
+                Gruppe()
+                Text("Darunter", Modifier.testTag("darunter"))
+            }
+        }
+        val vorher = listOf("darueber", KNOPF, "darunter").map(::oben)
+        ausloesen()
+        antworte(FALSCH)
+        warte(220)
+        val mitte = mutableListOf<Float>()
+        repeat(30) {
+            warte(16)
+            mitte += oben("darunter")
+            assertEquals(vorher.take(2), listOf("darueber", KNOPF).map(::oben))
+        }
+        assertEquals("gleitet, ohne zurueckzugehen", mitte.sorted(), mitte)
+        assertTrue(mitte.distinct().size > 5)
+    }
+
+    private lateinit var scroll: ScrollState
+    private val eingabe = TextFieldState()
+
+    /** Seite mit fester Leiste, `inhalt` dp hoch, in einem Fenster von `fenster` dp. */
+    private fun mitLeiste(fenster: Dp, inhalt: Dp) = zeige {
+        Column(Modifier.height(fenster)) {
+            SeiteMitLeiste(leiste = { Gruppe("Link anfordern", inLeiste = true) }, scroll = rememberScrollState().also { scroll = it }) {
+                Text("Anfang", Modifier.testTag("anfang"))
+                BasicTextField(eingabe, Modifier.testTag("feld").fillMaxWidth().height(56.dp))
+                Spacer(Modifier.height(inhalt - 100.dp))
+                Text("Ende", Modifier.testTag("ende"))
+            }
+        }
+    }
+
+    @Test
+    fun dieLeisteWaechstNachObenUndDerKnopfBleibt() {
+        mitLeiste(600.dp, 900.dp)
+        val knopf = oben(KNOPF)
+        val anfang = oben("anfang")
+        ausloesen()
+        scheitern()
+        assertEquals("der Knopf steht", knopf, oben(KNOPF), 0.4f)
+        assertEquals("der Inhalt auch", anfang, oben("anfang"), 0f)
+        compose.onNodeWithText(FALSCH.text).assertIsDisplayed()
+    }
+
+    @Test
+    fun warManAmEndeBleibtDasEndeSichtbar() {
+        mitLeiste(600.dp, 900.dp)
+        compose.runOnUiThread { scroll.dispatchRawDelta(10_000f) }
+        compose.waitForIdle()
+        warte(32)
+        val abstand = oben(KNOPF) - oben("ende")
+        ausloesen()
+        antworte(FALSCH)
+        repeat(60) {
+            warte(16)
+            assertEquals("in jedem Bild am Ende", scroll.maxValue, scroll.value)
+        }
+        assertTrue("der Grund liegt dazwischen", oben(KNOPF) - oben("ende") > abstand + 20f)
+    }
+
+    @Test
+    fun reichtDerPlatzNichtScrolltDieLeisteMit() {
+        mitLeiste(180.dp, 500.dp)
+        val vorher = oben(KNOPF)
+        compose.runOnUiThread { scroll.dispatchRawDelta(150f) }
+        compose.waitForIdle()
+        warte(32)
+        assertEquals("noch steht die Leiste", vorher, oben(KNOPF), 0.4f)
+
+        ausloesen()
+        scheitern()
+        // Der Grund nimmt dem Feld den Platz: Jetzt gehoert die Leiste zur Seite.
+        val mit = oben(KNOPF)
+        compose.runOnUiThread { scroll.dispatchRawDelta(-60f) }
+        compose.waitForIdle()
+        warte(32)
+        assertEquals("sie scrollt mit", mit + 60f / DICHTE, oben(KNOPF), 0.4f)
+    }
+
+    /** Seite, die mitsamt Knopf scrollt; der Grund klappt ausserhalb des Fensters auf. */
+    private fun formular(davor: Dp) = zeige {
+        Column(Modifier.height(400.dp).verticalScroll(rememberScrollState().also { scroll = it })) {
+            Spacer(Modifier.height(davor))
+            Gruppe()
+            Spacer(Modifier.height(600.dp))
+        }
+    }
+
+    @Test
+    fun istDerKnopfZuSehenFolgtDieSeiteDemGrund() {
+        formular(davor = 340.dp)
+        ausloesen()
+        assertEquals("zum Laden reicht der Platz", 0, scroll.value)
+        scheitern()
+        warte(1_000)
+        val grund = compose.onNodeWithText(FALSCH.text).fetchSemanticsNode().boundsInRoot
+        assertTrue("der ganze Grund ist zu sehen", grund.bottom / DICHTE <= 400.5f)
+        assertTrue("und nur so weit wie noetig", scroll.value / DICHTE < 60f)
+        assertTrue(gemeldet.isEmpty())
+    }
+
+    @Test
+    fun werWeggescrolltHatWirdNichtZurueckgeholt() {
+        formular(davor = 100.dp)
+        ausloesen()
+        warte(400)
+        compose.runOnUiThread { scroll.dispatchRawDelta(10_000f) }
+        compose.waitForIdle()
+        warte(32)
+        val stand = scroll.value
+        scheitern()
+        assertTrue("nur der wachsende Inhalt", abs(scroll.value - stand) <= 1)
+        assertEquals("die Seite meldet ihn", listOf(FALSCH.text), gemeldet)
+        assertEquals(1, fehlerImpulse())
+    }
+
+    private fun nah(a: Color, b: Color) = abs(a.red - b.red) + abs(a.green - b.green) + abs(a.blue - b.blue) < 0.08f
+
+    private companion object {
+        const val KNOPF = "knopf"
+        const val DICHTE = 3f
+        val FALSCH = Knopffehler("E-Mail-Adresse oder Passwort stimmt nicht. Bitte prüfe beides und melde dich dann noch einmal an.")
+        val OHNE_ANTWORT = Knopffehler("Keine Verbindung zum Server.", erneut = true)
+    }
+}

@@ -35,6 +35,9 @@ object PasswortTexte {
     const val EMAIL_FEHLT = "Bitte gib deine E-Mail-Adresse ein."
     const val EMAIL_UNGUELTIG = "Bitte gib eine gültige E-Mail-Adresse ein."
 
+    /** Ohne Antwort kann der Link schon unterwegs sein; ein zweiter macht den ersten ungueltig. */
+    const val LINK_OFFEN = "Keine Antwort erhalten. Sieh zuerst in dein Postfach, bevor du einen neuen Link anforderst."
+
     /** Seite nach "Link anfordern" (Entwurf "Schau in dein Postfach"). */
     const val POSTFACH_TITEL = "Schau in dein Postfach"
 
@@ -46,6 +49,10 @@ object PasswortTexte {
     const val KEIN_NETZ = "Keine Verbindung zum Server. Prüfe dein Internet und öffne den Link noch einmal."
     const val ZU_KURZ = "Das Passwort braucht mindestens acht Zeichen."
     const val UNGLEICH = "Die beiden Eingaben stimmen nicht überein."
+
+    /** Ohne Antwort ist offen, ob das neue Passwort schon gespeichert ist. */
+    const val PASSWORT_OFFEN =
+        "Keine Antwort erhalten. Dein neues Passwort gilt vielleicht schon. Melde dich damit an, bevor du es noch einmal festlegst."
 
     /** Titel der Fehlerseite: "Link abgelaufen", sonst allgemein. */
     fun fehlerTitel(text: String): String = if (text == ABGELAUFEN) "Link abgelaufen" else "Link funktioniert nicht"

@@ -16,7 +16,8 @@ import androidx.compose.ui.res.painterResource
 import de.tcmuckensturm.app.R
 import de.tcmuckensturm.app.bildschirme.Vereinsbild
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
-import de.tcmuckensturm.app.bildschirme.FussLeiste
+import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
+import de.tcmuckensturm.app.bildschirme.SeiteMitLeiste
 import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.FeldKasten
 import androidx.compose.ui.text.style.TextAlign
@@ -39,12 +40,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -56,6 +59,8 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,6 +72,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -103,45 +109,49 @@ fun AnmeldeSeite(
     zurueck: (() -> Unit)? = null,
     /** Unten fest, etwa der eine Knopf ("Link anfordern"). */
     fuss: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Meldungen der ganzen Seite, unten ueber der Tastatur. */
+    meldungen: SnackbarHostState? = null,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
     val f = TcmTheme.farben
     val links = LocalUriHandler.current
     val rechtliches = LocalRechtliches.current
-    Column(Modifier.fillMaxSize().background(f.bg).imePadding()) {
+    val seite: @Composable ColumnScope.() -> Unit = {
         Column(
             Modifier
-                .weight(1f)
+                .align(Alignment.CenterHorizontally)
+                .widthIn(max = 520.dp)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .statusBarsPadding()
+                .then(if (fuss == null) Modifier.navigationBarsPadding() else Modifier)
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = if (stil == AnmeldeStil.MITTE) Alignment.CenterHorizontally else Alignment.Start,
         ) {
-            Column(
-                Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .widthIn(max = 520.dp)
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .then(if (fuss == null) Modifier.navigationBarsPadding() else Modifier)
-                    .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = if (stil == AnmeldeStil.MITTE) Alignment.CenterHorizontally else Alignment.Start,
-            ) {
-                if (stil == AnmeldeStil.MITTE) KopfMitte(titel, unterzeile, anmeldungLaeuft) else KopfLinks(titel, unterzeile, zurueck)
-                Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = inhalt)
-                if (rechtliches != null) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RechtsVerweis("Datenschutz") { links.openUri(rechtliches.datenschutz) }
-                        Text("·", style = Entwurf.footnote, color = f.muted, modifier = Modifier.clearAndSetSemantics {})
-                        RechtsVerweis("Impressum") { links.openUri(rechtliches.impressum) }
-                    }
+            if (stil == AnmeldeStil.MITTE) KopfMitte(titel, unterzeile, anmeldungLaeuft) else KopfLinks(titel, unterzeile, zurueck)
+            Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = inhalt)
+            if (rechtliches != null) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RechtsVerweis("Datenschutz") { links.openUri(rechtliches.datenschutz) }
+                    Text("·", style = Entwurf.footnote, color = f.muted, modifier = Modifier.clearAndSetSemantics {})
+                    RechtsVerweis("Impressum") { links.openUri(rechtliches.impressum) }
                 }
             }
         }
-        if (fuss != null) FussLeiste(inhalt = fuss)
+    }
+    Box(Modifier.fillMaxSize().background(f.bg).imePadding()) {
+        if (fuss == null) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), content = seite)
+        } else {
+            SeiteMitLeiste(fuss, verdeckt = WindowInsets.statusBars.getTop(LocalDensity.current), inhalt = seite)
+        }
+        if (meldungen != null) {
+            SnackbarHost(meldungen, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) { RueckmeldungAusSnackbar(it) }
+        }
     }
 }
 

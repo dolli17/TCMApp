@@ -19,30 +19,44 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import de.tcmuckensturm.app.bildschirme.GrossKnopf
+import de.tcmuckensturm.app.bildschirme.KnopfGruppe
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.Knopfstand
+import de.tcmuckensturm.app.bildschirme.Knopfvorgang
+import de.tcmuckensturm.app.bildschirme.RueckmeldungVisuals
+import de.tcmuckensturm.app.bildschirme.rememberKnopfvorgang
 import de.tcmuckensturm.app.start.LocalSitzung
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 @Composable
 fun AnmeldenBildschirm() {
     val sitzung = LocalSitzung.current
-    val scope = rememberCoroutineScope()
     val email = rememberTextFieldState()
     val passwort = rememberTextFieldState()
-    var fehler by rememberSaveable { mutableStateOf<String?>(null) }
-    var laeuft by remember { mutableStateOf(false) }
+    // Nach dem Erfolg bleibt der Knopf gesperrt: Gleich wechselt die Weiche den Bildschirm.
+    val vorgang = rememberKnopfvorgang()
     var vergessenOffen by rememberSaveable { mutableStateOf(false) }
+
+    // Wer weitertippt, korrigiert gerade. drop(1): nach dem Drehen bleibt der Fehler stehen.
+    LaunchedEffect(vorgang) {
+        snapshotFlow { email.text.toString() to passwort.text.toString() }.drop(1).collect { vorgang.fehlerVerwerfen() }
+    }
 
     if (vergessenOffen) {
         BackHandler { vergessenOffen = false }
@@ -53,19 +67,17 @@ fun AnmeldenBildschirm() {
     AnmeldenInhalt(
         email = email,
         passwort = passwort,
-        fehler = fehler,
-        laeuft = laeuft,
+        vorgang = vorgang,
         antrag = sitzung.umgebung.webLink("/antrag"),
-        beimVergessen = { vergessenOffen = true },
+        beimVergessen = {
+            vorgang.fehlerVerwerfen()
+            vergessenOffen = true
+        },
         beimAnmelden = {
-            if (!laeuft) {
-                fehler = null
-                laeuft = true
-                scope.launch {
-                    fehler = sitzung.anmelden(email.text.toString(), passwort.text.toString())
-                    if (fehler != null) laeuft = false
-                }
-            }
+            val adresse = email.text.toString()
+            val geheim = passwort.text.toString()
+            // Zweimal anmelden tut nichts doppelt.
+            vorgang.starten { sitzung.anmelden(adresse, geheim)?.let { Knopffehler(it.text, erneut = it.ohneAntwort) } }
         },
     )
 }
@@ -75,17 +87,21 @@ fun AnmeldenBildschirm() {
 fun AnmeldenInhalt(
     email: TextFieldState,
     passwort: TextFieldState,
-    fehler: String?,
-    laeuft: Boolean,
+    vorgang: Knopfvorgang,
     /** Der Mitgliedsantrag im Web; ohne Adresse (lokal) bleibt die Zeile weg. */
     antrag: String?,
     beimVergessen: () -> Unit,
     beimAnmelden: () -> Unit,
 ) {
+    // Wer waehrend des Anmeldens weggescrollt hat, liest den Fehler unten auf der Seite.
+    val meldungen = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(vorgang.stand) { if (vorgang.stand !is Knopfstand.Gescheitert) meldungen.currentSnackbarData?.dismiss() }
     AnmeldeSeite(
         titel = "Willkommen zurück auf dem Platz.",
         unterzeile = "Melde dich mit deiner Vereins-E-Mail an.",
-        anmeldungLaeuft = laeuft,
+        anmeldungLaeuft = vorgang.gesperrt,
+        meldungen = meldungen,
     ) {
         AnmeldeFeld(
             beschriftung = "E-Mail",
@@ -101,12 +117,13 @@ fun AnmeldenInhalt(
             absenden = ImeAction.Go,
             beimAbsenden = beimAnmelden,
         )
-        // Die Meldung verraet bewusst nicht, ob die Adresse existiert.
-        if (fehler != null) AnmeldeHinweis(fehler)
 
         Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             LeiserVerweis("Passwort vergessen?", aktion = beimVergessen)
-            GrossKnopf("Anmelden", laeuft = laeuft, aktion = beimAnmelden)
+            // Der Grund verraet bewusst nicht, ob die Adresse existiert.
+            KnopfGruppe(vorgang, beiVerdeckt = { scope.launch { meldungen.showSnackbar(RueckmeldungVisuals(it, ok = false)) } }) { bild ->
+                GrossKnopf("Anmelden", bild = bild, aktion = beimAnmelden)
+            }
             if (antrag != null) AnmeldeFusszeile("Noch kein Mitglied?", "Antrag stellen", antrag, Modifier.padding(top = 40.dp))
         }
     }

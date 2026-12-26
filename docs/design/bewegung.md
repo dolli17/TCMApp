@@ -85,6 +85,13 @@ denn der Fortschritt ist geschätzt.
   gefährlichen Aktionen (löschen, kündigen, verdrängen, einziehen) bleibt der konkrete Name. Fehlt
   nur die Antwort, kann die Aktion trotzdem angekommen sein: Dann sagt die App, was zuerst zu
   prüfen ist, und lädt nicht zum Wiederholen ein.
+- **Ohne Antwort vom Server entscheidet die Folge einer Wiederholung.** Ob die Anfrage noch
+  ankam, weiß die App nicht; meldet sich nur ein Gateway (502–504, 520–530), gilt das genauso.
+  „Erneut versuchen“ heißt der Knopf, wenn danach derselbe Stand gilt: Anmelden, Profil
+  speichern, Suche ändern, Mitspieler speichern, Veranstaltungsanmeldung ändern,
+  Serienvorschau. Sonst bleibt der Name, und der Grund sagt, was zuerst zu prüfen ist:
+  beim Passwortlink das Postfach, beim neuen Passwort die Anmeldung damit.
+- Sagt der Server ausdrücklich nein, bleiben Name und Text des Ablaufs.
 - Bei einem neuen Versuch bleibt der Platz des Grundes erhalten. Ein weiterer Fehler ersetzt den
   bisherigen. Bei Erfolg, einer zugehörigen Änderung oder beim Verlassen verschwindet er.
 - Feldfehler stehen am Feld. Eine bestehende Fehlerzeile wird aktualisiert, keine zweite Karte.

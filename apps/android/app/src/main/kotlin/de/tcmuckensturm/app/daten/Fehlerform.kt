@@ -23,8 +23,13 @@ import kotlinx.serialization.json.JsonPrimitive
 fun istVerbindungsfehler(fehler: Throwable): Boolean =
     fehler is IOException || fehler is Zeitueberschreitung || fehler.cause?.let(::istVerbindungsfehler) == true
 
+/** Hier antwortet nicht der Server, sondern was davor steht. Wie auth-js, dazu die Codes von Cloudflare. */
+private fun nurGateway(status: Int): Boolean = status in 502..504 || status in 520..530
+
 /** Was supabase-kt wirft, in die Form von auth-js gebracht. */
 fun authFehlerForm(fehler: Throwable): AuthFehlerForm = when {
+    fehler is RestException && nurGateway(fehler.statusCode) ->
+        AuthFehlerForm(status = fehler.statusCode, nachricht = fehler.description, ohneAntwort = true)
     // bad_jwt: das Token gehoert zu keiner Sitzung (mehr) - fuer die Anzeige wie session_not_found
     fehler is AuthRestException && fehler.error == "bad_jwt" ->
         AuthFehlerForm(code = "session_not_found", status = fehler.statusCode, nachricht = fehler.errorDescription)
@@ -58,6 +63,9 @@ fun postgresFehler(fehler: Throwable): PostgresFehler = when {
  */
 class Meldung(val text: String, val code: String? = null, val ohneAntwort: Boolean = false) : Exception(text) {
     companion object {
+        /** Fuer Auth: `text` ist der Satz aus kern/Anmeldefehler.kt zu dieser Form. */
+        fun ausAuth(text: String, form: AuthFehlerForm) = Meldung(text, code = form.code, ohneAntwort = form.ohneAntwort)
+
         fun aus(fehler: Throwable): Meldung {
             if (fehler is Meldung) return fehler
             val pg = postgresFehler(fehler)
