@@ -514,7 +514,7 @@ private struct SerieBlatt: View {
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .background(Farbe.red.opacity(0.1), in: Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.eintauchend(auf: Farbe.red.opacity(0.1)))
             .disabled(laeuft)
             .confirmationDialog(
                 "Serie beenden?",

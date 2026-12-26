@@ -536,14 +536,16 @@ private struct OffeneSpiele: View {
                 // Gelb heisst "deins".
                 DeinMarker("Du bist dabei")
             } else {
-                Button("Mitspielen") { zuPlaetze(.spiele(offeneZuerst: true, spiel: o.belegungId)) }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Farbe.blueInk)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: 44)
-                    .background(Farbe.blueSoft, in: Capsule())
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Mitspielen: \(o.artName ?? ""), \(wann)")
+                Button { zuPlaetze(.spiele(offeneZuerst: true, spiel: o.belegungId)) } label: {
+                    Text("Mitspielen")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Farbe.blueInk)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 44)
+                        .background(Farbe.blueSoft, in: Capsule())
+                }
+                .buttonStyle(.eintauchend(auf: Farbe.blueSoft, klein: true))
+                .accessibilityLabel("Mitspielen: \(o.artName ?? ""), \(wann)")
             }
         }
         .padding(.vertical, 10)

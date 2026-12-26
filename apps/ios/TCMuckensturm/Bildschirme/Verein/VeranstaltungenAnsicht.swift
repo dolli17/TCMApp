@@ -62,9 +62,8 @@ struct VeranstaltungenAnsicht: View {
                             .foregroundStyle(Farbe.blueInk)
                             .frame(maxWidth: .infinity, minHeight: 50)
                             .background(Farbe.chip, in: Capsule())
-                            .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.eintauchend(auf: Farbe.chip))
                     .padding(.top, 6)
                 }
                 }

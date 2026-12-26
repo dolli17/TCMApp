@@ -265,7 +265,7 @@ struct RueckgaengigLeiste: View {
                         Text("Rückgängig").font(.system(size: 15, weight: .bold)).foregroundStyle(Farbe.gold)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false))
                 .frame(minWidth: 44, minHeight: 44)
                 .disabled(laeuft)
             }
