@@ -197,6 +197,9 @@ test.describe("Knöpfe: Drücken", () => {
     await expect(knopf).toHaveCSS("box-shadow", /inset 0px 2px 5px|2px 5px 0px inset/);
     expect(gleich(await kasten(knopf), ruhe)).toBe(true);
     await expect(knopf).toHaveCSS("transform", "none");
+    // Im Kontrastmodus gibt es keine Schatten.
+    await page.emulateMedia({ reducedMotion: "reduce", forcedColors: "active" });
+    await expect(knopf).toHaveCSS("opacity", "0.82");
     await page.mouse.up();
   });
 

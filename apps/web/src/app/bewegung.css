@@ -50,6 +50,7 @@
     [data-druck="tipp"]
   ) {
     box-shadow: 0 0 0 transparent, var(--knopf-schatten, var(--knopf-innen));
+    @media (prefers-reduced-motion: reduce) and (forced-colors: active) { opacity: .82; } /* der Kontrastmodus streicht Schatten */
     @media (prefers-reduced-motion: no-preference) {
       --knopf-zeit: 80ms; --knopf-kurve: ease-out;
       --knopf-ein: var(--knopf-tiefe, 1px);

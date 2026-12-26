@@ -126,7 +126,8 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
   Das `::before` reicht bis zu 2 px über den Knopf: Knöpfe brauchen mindestens 2 px Abstand.
   Ragt etwas über seine Form hinaus wie die Zahl an der Glocke, muss es dort mitreichen.
 - „Bewegung reduzieren“: kein Eintauchen, keine Neigung. Gedrückt blendet in 120 ms der Schatten
-  nach innen ein, am Text-Knopf eine leichte Tönung; Plus und Minus werden kurz blasser.
+  nach innen ein, am Text-Knopf eine leichte Tönung; Plus und Minus werden kurz blasser, im
+  Kontrastmodus (keine Schatten) jeder Knopf.
 - Der Schatten nach innen hat auf hellen Flächen 16 %, auf gefüllten und im dunklen Schema 28 %.
 - Mit Finger oder Stift taucht der Knopf nach 90 ms ein, damit Scrollen nichts auslöst. Ein kürzerer
   Tipp zeigt sich nach dem Loslassen. Der Klick selbst wird nie verzögert.
