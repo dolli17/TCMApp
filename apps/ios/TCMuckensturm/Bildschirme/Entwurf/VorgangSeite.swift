@@ -1,0 +1,172 @@
+/**
+ * Der Grund eines Fehlers am Knopf (docs/design/bewegung.md, Abschnitt 4)
+ *
+ * Steht der Knopf im Inhalt, klappt der Grund darunter auf, und nur was folgt,
+ * gleitet nach unten. In der festen Leiste klappt er darueber auf: Der Knopf
+ * bleibt stehen, die Leiste waechst nach oben.
+ */
+
+import SwiftUI
+
+/// Was gerade zu sehen ist. Ohne Beobachtung: Das Scrollen soll nichts neu zeichnen.
+@MainActor
+private final class Sicht {
+    var ende = true, knopf = true
+    /// Stand, als der Fehler kam.
+    var beimFehler: (ende: Bool, knopf: Bool) = (true, true)
+}
+
+/// Wo der Knopf steht. Gesetzt von `VorgangSeite`.
+private struct Knopfplatz: EnvironmentKey {
+    static let defaultValue = Knopfplatz()
+    /// In der festen Leiste steht der Grund ueber dem Knopf, sonst darunter.
+    var fest = false
+    var sicht: Sicht?
+}
+
+extension EnvironmentValues {
+    fileprivate var knopfplatz: Knopfplatz {
+        get { self[Knopfplatz.self] }
+        set { self[Knopfplatz.self] = newValue }
+    }
+}
+
+/// Ein Knopf oder eine Gruppe mit dem Grund des letzten Fehlers. Gehoert in eine `VorgangSeite`.
+struct MitGrund<Knoepfe: View>: View {
+    let vorgang: Vorgang
+    @ViewBuilder let knoepfe: Knoepfe
+    @Environment(\.knopfplatz) private var platz
+    /// So weit ragt die Karte in den freien Abstand. Platz braucht sie keinen.
+    private static var ueberstand: CGFloat { 8 }
+
+    var body: some View {
+        let grund = vorgang.fehler?.feld == nil ? vorgang.fehler?.text : nil
+        let karte = Grundflaeche(ueberstand: Self.ueberstand)
+        VStack(spacing: 0) {
+            if platz.fest, let grund { zeile(grund) }
+            knoepfe.modifier(ImBild { platz.sicht?.knopf = $0 })
+            if !platz.fest, let grund { zeile(grund) }
+        }
+        .background {
+            karte.fill(Farbe.red.opacity(0.11))
+                .background(Farbe.surf, in: karte)
+                .opacity(grund == nil ? 0 : 1)
+        }
+        // Beim Aufklappen steht der Text schon ganz da. Sichtbar wird er nur, soweit die Karte reicht.
+        .clipShape(karte)
+        .padding(.top, platz.fest && grund != nil ? 6 : 0)
+        .id(VorgangOrt.knopf)
+    }
+
+    private func zeile(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.circle").accessibilityHidden(true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(Farbe.redInk)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 8)
+        .padding(.top, platz.fest ? 4 : 10)
+        .padding(.bottom, platz.fest ? 10 : 4)
+        .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.12))))
+    }
+}
+
+/// Ragt ringsum in den freien Abstand, die Ecken laufen parallel zu denen des Knopfs.
+private struct Grundflaeche: Shape {
+    let ueberstand: CGFloat
+
+    func path(in lage: CGRect) -> Path {
+        RoundedRectangle(cornerRadius: 27 + ueberstand, style: .continuous).path(in: lage.insetBy(dx: -ueberstand, dy: -ueberstand))
+    }
+}
+
+private enum VorgangOrt { case knopf, ende }
+
+/**
+ * Seite zum Scrollen, auf der ein Vorgang laeuft: mit fester Leiste unten
+ * (`fuss`) oder mit dem Knopf im Inhalt (`MitGrund`). Sie ist das gemeinsame
+ * Elternteil von allem, was der Grund verschiebt, und bewegt es deshalb
+ * zusammen.
+ */
+struct VorgangSeite<Inhalt: View, Fuss: View>: View {
+    let vorgang: Vorgang
+    var fuss: Fuss?
+    @ViewBuilder let inhalt: Inhalt
+
+    @Environment(\.accessibilityReduceMotion) private var ruhig
+    @Environment(\.dynamicTypeSize) private var schrift
+    /// Ein Feld mit etwas Luft: So viel muss neben der Leiste frei bleiben.
+    @ScaledMetric(relativeTo: .body) private var feldhoehe: CGFloat = 72
+    @State private var hoehe: CGFloat = 0
+    @State private var leiste: CGFloat = 0
+    @State private var sicht = Sicht()
+
+    /// Bei sehr grosser Schrift nimmt schon der Grund den ganzen Bildschirm ein. Dann steht der Knopf am Ende des Inhalts.
+    private var rolltMit: Bool {
+        schrift.isAccessibilitySize || (leiste > 0 && hoehe - leiste < feldhoehe)
+    }
+
+    var body: some View {
+        ScrollViewReader { leser in
+            ScrollView {
+                VStack(spacing: 0) {
+                    inhalt
+                    if let fuss, rolltMit { gemessen(fuss) }
+                    Color.clear.frame(height: 0).id(VorgangOrt.ende)
+                        .modifier(ImBild { sicht.ende = $0 })
+                }
+            }
+            .environment(\.knopfplatz, Knopfplatz(sicht: sicht))
+            .platzUnterFeld()
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let fuss, !rolltMit { gemessen(fuss).environment(\.knopfplatz, Knopfplatz(fest: true)) }
+            }
+            .background { Color.clear.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { hoehe = $0 } }
+            // Hier und nicht am Knopf: Grund, Karte, Leiste und folgender Inhalt gleiten im selben Takt.
+            .animation(takt, value: vorgang.fehler)
+            .onChange(of: vorgang.phase) { _, neu in
+                if neu == .gescheitert { sicht.beimFehler = (sicht.ende, sicht.knopf) }
+            }
+            .onChange(of: vorgang.fehler) { _, neu in
+                if let neu { nachfuehren(leser, neu) }
+            }
+        }
+        .onDisappear { vorgang.vergiss() }
+    }
+
+    private var takt: Animation? {
+        ruhig ? nil : vorgang.fehler == nil ? KnopfErgebnis.schwung(0.2) : KnopfErgebnis.weich(0.32)
+    }
+
+    private func gemessen(_ fuss: Fuss) -> some View {
+        FussFlaeche { MitGrund(vorgang: vorgang) { fuss } }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { leiste = $0 }
+    }
+
+    /// Einmal und so wenig wie noetig. Wer weitergescrollt hat, wird nicht zurueckgeholt.
+    private func nachfuehren(_ leser: ScrollViewProxy, _ fehler: Fehlschlag) {
+        withAnimation(takt) {
+            if let feld = fehler.feld {
+                leser.scrollTo(feld)
+            } else if sicht.beimFehler.ende {
+                leser.scrollTo(VorgangOrt.ende, anchor: .bottom)
+            } else if sicht.beimFehler.knopf {
+                leser.scrollTo(VorgangOrt.knopf)
+            }
+        }
+    }
+}
+
+/// Meldet, ob die Unterkante im sichtbaren Teil des Scrollbereichs liegt.
+private struct ImBild: ViewModifier {
+    let melde: (Bool) -> Void
+
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: Bool.self) { lage in
+            guard let sicht = lage.bounds(of: .scrollView) else { return true }
+            return sicht.maxY >= lage.size.height - 1 && sicht.minY <= lage.size.height
+        } action: { melde($0) }
+    }
+}

@@ -23,6 +23,10 @@ enum PasswortTexte {
     static let unterwegs = "Wenn es zu dieser Adresse ein Konto gibt, ist die E-Mail unterwegs."
     /// Die Mail landet bei manchen Anbietern im Spam (U31).
     static let spam = "Schau auch im Spam-Ordner nach."
+    /// Ohne Antwort kann die Aktion trotzdem angekommen sein: erst nachsehen, dann wiederholen.
+    static let linkOhneAntwort = "Keine Antwort erhalten. Sieh zuerst in dein Postfach, bevor du einen neuen Link anforderst."
+    static let setzenOhneAntwort =
+        "Keine Antwort erhalten. Dein neues Passwort gilt vielleicht schon. Melde dich damit an, bevor du es noch einmal festlegst."
     /// Vor dem Anfordern, dieselben Saetze wie im Web (AnmeldeFeld.tsx).
     static let emailFehlt = "Bitte gib deine E-Mail-Adresse ein."
     static let emailUngueltig = "Bitte gib eine gültige E-Mail-Adresse ein."

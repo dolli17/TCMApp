@@ -6,8 +6,8 @@
  * gruppierte Liste, die eine Hauptaktion als breiter Knopf und leise Verweise.
  * Hell oder dunkel folgt dem Erscheinungsbild.
  *
- * Dazu die Bausteine aller Anmeldeseiten: Eingabezeile, Hinweiszeile, breiter
- * Knopf. Der Inhalt besteht aus Sections.
+ * Dazu die Bausteine aller Anmeldeseiten: Eingabezeile, breiter Knopf. Der
+ * Inhalt besteht aus Sections.
  */
 
 import SwiftUI
@@ -25,13 +25,16 @@ struct AnmeldeSeite<Inhalt: View>: View {
     var anmeldungLaeuft = false
     /// Mitte: solange die Tastatur offen ist, weichen Logo und Unterzeile, damit Felder und Knopf darueber passen.
     var kompakt = false
+    let vorgang: Vorgang
+    /// Der Knopf fest unten. Ohne ihn steht er im Inhalt.
+    var fuss: BreiterKnopf?
     @ViewBuilder let inhalt: Inhalt
 
     @Environment(Sitzung.self) private var sitzung
     @Environment(\.accessibilityReduceMotion) private var ruhig
 
     var body: some View {
-        ScrollView {
+        VorgangSeite(vorgang: vorgang, fuss: fuss) {
             VStack(alignment: stil == .mitte ? .center : .leading, spacing: 12) {
                 if stil == .mitte { kopfMitte } else { kopfLinks }
                 VStack(alignment: .leading, spacing: 12) { inhalt }
@@ -138,6 +141,7 @@ struct AnmeldeFeld: View {
     var bedienName: String?
     @Binding var text: String
     var passwort = false
+    var fehler: String?
     var inhaltsTyp: UITextContentType?
     var tastatur: UIKeyboardType = .default
     var absenden: SubmitLabel = .next
@@ -145,7 +149,7 @@ struct AnmeldeFeld: View {
 
     var body: some View {
         RahmenFeld(
-            label: beschriftung, text: $text, stil: .grau, geheim: passwort, inhaltsTyp: inhaltsTyp, tastatur: tastatur,
+            label: beschriftung, text: $text, stil: .grau, geheim: passwort, fehler: fehler, inhaltsTyp: inhaltsTyp, tastatur: tastatur,
             gross: .never, bedienName: bedienName, ohneAutokorrektur: true
         )
         .submitLabel(absenden)
@@ -190,34 +194,19 @@ struct LeiserVerweis: View {
     }
 }
 
-/// Hinweis als Zeile: Fehler rot mit Warnsymbol, Erfolg gruen mit Haken.
-struct AnmeldeHinweis: View {
-    let text: String
-    let versuch: Int
-    var ok = false
-
-    var body: some View {
-        Label(text, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-            .foregroundStyle(ok ? Farbe.greenInk : Farbe.redInk)
-            .font(.subheadline.weight(.semibold))
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background((ok ? Farbe.green : Farbe.red).opacity(0.1), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .sagtAn(text, versuch: versuch)
-    }
-}
-
 /// Die eine Hauptaktion: breit, gefuellt, Kapsel - wie "Anmelden" im Event.
 struct BreiterKnopf: View {
     let text: String
     var laeuft = false
     var gesperrt = false
     var rolle: ButtonRole?
+    var vorgang: Vorgang?
     let aktion: () -> Void
 
     var body: some View {
-        GrossKnopf(titel: text, stil: rolle == .destructive ? .rot : .haupt, laeuft: laeuft, gesperrt: gesperrt, aktion: aktion)
+        GrossKnopf(
+            titel: text, stil: rolle == .destructive ? .rot : .haupt, laeuft: laeuft, gesperrt: gesperrt, vorgang: vorgang, aktion: aktion
+        )
     }
 }
 
