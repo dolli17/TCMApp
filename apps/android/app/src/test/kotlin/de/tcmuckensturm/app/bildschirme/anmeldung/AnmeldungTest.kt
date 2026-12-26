@@ -3,6 +3,7 @@ package de.tcmuckensturm.app.bildschirme.anmeldung
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,6 +13,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -19,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.Knopffehler
 import de.tcmuckensturm.app.bildschirme.Knopfstand
@@ -30,6 +34,7 @@ import de.tcmuckensturm.app.start.PasswortTexte
 import de.tcmuckensturm.app.start.Testsitzung
 import de.tcmuckensturm.app.start.bis
 import de.tcmuckensturm.app.start.bisText
+import de.tcmuckensturm.app.start.zeigt
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.Anmeldefehler
 import de.tcmuckensturm.kern.ZugangsGrund
@@ -260,5 +265,34 @@ class AnmeldungTest {
 
         compose.onNodeWithText("Zurück zur Anmeldung").performClick()
         compose.onNodeWithText("Willkommen zurück auf dem Platz.").assertIsDisplayed()
+    }
+    /** Ohne Antwort ist offen, ob das Passwort schon gilt. Wer weitertippt, hat den Grund gelesen. */
+    @Test
+    fun passwortFestlegenMitSitzung() {
+        val t = Testsitzung().also { test = it }
+        t.anmeldungGelingt()
+        t.server.auth("verify") { Antwort.sitzung("at-link", "erika@tcm.local") }
+        zeige {
+            val zustand by t.sitzung.passwort.collectAsState()
+            CompositionLocalProvider(LocalSitzung provides t.sitzung) { zustand?.let { PasswortSetzenBildschirm(it) } }
+        }
+        t.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=abc123&type=recovery")
+        compose.bis("Felder") { compose.onAllNodes(hasContentDescription("Neues Passwort")).fetchSemanticsNodes().isNotEmpty() }
+        val knopf = compose.onNode(hasText("Passwort festlegen") and hasClickAction())
+        compose.onNodeWithContentDescription("Neues Passwort").performTextInput("neues-passwort")
+        compose.onNodeWithContentDescription("Passwort wiederholen").performTextInput("neues-passwort")
+
+        t.server.auth("user") { Antwort(503, "Service Unavailable") }
+        knopf.performClick()
+        compose.bisText(PasswortTexte.PASSWORT_OFFEN)
+        knopf.assertIsDisplayed()
+        compose.onNodeWithContentDescription("Passwort wiederholen").performTextInput("x")
+        compose.bis("Grund ist weg") { !compose.zeigt(PasswortTexte.PASSWORT_OFFEN) }
+        compose.onNodeWithContentDescription("Passwort wiederholen").performTextReplacement("neues-passwort")
+
+        t.server.auth("user") { Antwort(200, Antwort.nutzer("erika@tcm.local")) }
+        knopf.performClick()
+        compose.bis("Seite schliesst") { t.sitzung.passwort.value == null }
+        assertEquals(2, t.server.auths("user").count { it.methode == "PUT" })
     }
 }

@@ -400,8 +400,10 @@ class SitzungTest {
 
         antworten(Antwort.authFehler(500, "unexpected_failure", "Unexpected failure"))
         assertEquals(listOf(false, false, false), offen())
-        antworten(Antwort(503, "Service Unavailable"))
-        assertEquals(listOf(true, true, true), offen())
+        for (gateway in listOf(408, 503, 522)) {
+            antworten(Antwort(gateway, "<html>Gateway</html>"))
+            assertEquals("$gateway", listOf(true, true, true), offen())
+        }
         server.ohneNetz = true
         assertEquals(listOf(true, true, true), offen())
     }

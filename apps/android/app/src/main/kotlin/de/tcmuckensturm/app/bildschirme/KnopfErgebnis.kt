@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -68,6 +69,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -111,6 +113,9 @@ private const val AUF = 320
 private const val ZU = 200
 private const val SCHRIFT_AUS = 80
 private const val UEBERBLENDEN = 120
+
+/** Zeilenhoehe des Grunds. */
+private val ZEILE = 20.sp
 
 /** So weit ragt die Karte ueber die Knopfgruppe hinaus. */
 private val UEBERSTAND = 8.dp
@@ -371,9 +376,8 @@ internal fun Modifier.ladebild(bild: Knopfbild, farbe: Color, rot: Color, zeiche
     }
 }
 
-/** Name und Ladezustand fuer TalkBack; was gerade zu sehen ist, spielt dafuer keine Rolle. */
-internal fun Modifier.knopfname(bild: Knopfbild, titel: String): Modifier = semantics {
-    text = AnnotatedString(bild.name.ifEmpty { titel })
+/** Der Ladezustand fuer TalkBack. */
+internal fun Modifier.ladezustand(bild: Knopfbild): Modifier = semantics {
     if (bild.vorgang.stand == Knopfstand.Laedt && bild.vorgang.anteil > 0f) stateDescription = "Lädt"
 }
 
@@ -399,9 +403,10 @@ internal fun Knopfaufschrift(titel: String, farbe: Color, bild: Knopfbild) {
             }
         },
         modifier = Modifier
+            // Vor der Durchsichtigkeit: Der Knopf behaelt seinen Namen, auch wenn die Schrift gerade fehlt.
+            .clearAndSetSemantics { text = AnnotatedString(bild.name.ifEmpty { titel }) }
             // Nie nur ein Stueck der Schrift: Ist der Knopf schon schmaler, fehlt sie ganz.
-            .graphicsLayer { alpha = if (bild.schriftPasst) bild.schrift.value else 0f }
-            .clearAndSetSemantics {},
+            .graphicsLayer { alpha = if (bild.schriftPasst) bild.schrift.value else 0f },
     ) { teile, grenzen ->
         val frei = grenzen.copy(minWidth = 0, minHeight = 0)
         val eigen = teile[0].measure(frei)
@@ -574,8 +579,11 @@ private fun Grund(vorgang: Knopfvorgang, bild: Grundbild, inLeiste: Boolean) {
                 Modifier.padding(start = 8.dp, end = 8.dp, top = if (inLeiste) 4.dp else 10.dp, bottom = if (inLeiste) 10.dp else 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Filled.Warning, contentDescription = null, tint = f.redInk, modifier = Modifier.size(18.dp))
-                Text(it.text, style = Entwurf.schrift(14.sp, FontWeight.Medium).copy(lineHeight = 20.sp), color = f.redInk)
+                // Mittig zur ersten Zeile, auch bei grosser Schrift
+                Box(Modifier.height(with(LocalDensity.current) { ZEILE.toDp() }), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Warning, contentDescription = null, tint = f.redInk, modifier = Modifier.size(18.dp))
+                }
+                Text(it.text, style = Entwurf.schrift(14.sp, FontWeight.Medium).copy(lineHeight = ZEILE), color = f.redInk)
             }
         }
     }

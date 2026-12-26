@@ -24,7 +24,7 @@ fun istVerbindungsfehler(fehler: Throwable): Boolean =
     fehler is IOException || fehler is Zeitueberschreitung || fehler.cause?.let(::istVerbindungsfehler) == true
 
 /** Hier antwortet nicht der Server, sondern was davor steht. Wie auth-js, dazu die Codes von Cloudflare. */
-private fun nurGateway(status: Int): Boolean = status in 502..504 || status in 520..530
+private fun nurGateway(status: Int): Boolean = status == 408 || status in 502..504 || status in 520..530
 
 /** Was supabase-kt wirft, in die Form von auth-js gebracht. */
 fun authFehlerForm(fehler: Throwable): AuthFehlerForm = when {

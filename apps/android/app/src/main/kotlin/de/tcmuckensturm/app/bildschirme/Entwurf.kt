@@ -635,7 +635,7 @@ fun GrossKnopf(
             }
             .nachgeben(erledigt)
             .eintauchen(druck, Kapsel, erledigt?.hinten() ?: if (grau) f.chip else hinten, bild = bild)
-            .then(if (bild != null) Modifier.knopfname(bild, titel) else Modifier)
+            .then(if (bild != null) Modifier.ladezustand(bild) else Modifier)
             .then(if (gesperrt) Modifier.semantics { disabled() } else Modifier)
             .then(if (beschreibung != null) Modifier.semantics { contentDescription = beschreibung } else Modifier)
             .padding(horizontal = 16.dp),
