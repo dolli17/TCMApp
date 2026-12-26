@@ -62,6 +62,36 @@ test.describe("Knöpfe: Trefferfläche", () => {
     });
   }
 
+  test("die Zahl an der Glocke ragt über den Kreis und trifft auch gedrückt überall", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    await page.waitForLoadState("networkidle");
+    const glocke = page.locator(".seitenkopf .glocke");
+    await klicksZaehlen(glocke);
+    for (const text of ["3", "9+"]) {
+      // Ohne ungelesene Nachricht fehlt die Zahl; ihre Lage kommt allein aus dem CSS.
+      const punkte = await glocke.evaluate((k, text) => {
+        const zahl = k.querySelector(".glocke-zahl") ?? k.appendChild(Object.assign(document.createElement("span"), { className: "glocke-zahl tnum" }));
+        zahl.textContent = text;
+        const { left, right, top, bottom } = zahl.getBoundingClientRect();
+        const treffer: { x: number; y: number }[] = [];
+        for (let x = left + 0.5; x < right; x++) for (let y = top + 0.5; y < bottom; y++) {
+          if (k.contains(document.elementFromPoint(x, y))) treffer.push({ x, y });
+        }
+        return treffer;
+      }, text);
+      expect(punkte.length).toBeGreaterThan(200);
+      const oben = punkte.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x > a.x) ? b : a)); // oberste Reihe, ganz rechts
+      const vorher = await klicks(page);
+      await page.mouse.move(oben.x, oben.y);
+      await page.mouse.down();
+      await page.waitForTimeout(200); // ganz eingetaucht
+      const daneben = await glocke.evaluate((k, punkte) => punkte.filter((p) => !k.contains(document.elementFromPoint(p.x, p.y))).length, punkte);
+      await page.mouse.up();
+      expect(daneben).toBe(0);
+      expect(await klicks(page)).toBe(vorher + 1);
+    }
+  });
+
   test.describe(() => {
     test.use({ hasTouch: true });
     for (const mit of ["Maus", "Finger", "Leertaste"] as const) {
@@ -178,6 +208,49 @@ test.describe("Knöpfe: Drücken", () => {
     await expect(fenster.getByRole("button", { name: /^Gast \d entfernen$/ })).toHaveCount(1);
     const uebrig = await fenster.getByRole("button", { name: "Gast 1 entfernen" }).elementHandle();
     expect(await page.evaluate(([a, b]) => a === b && a === document.activeElement, [zweiter, uebrig])).toBe(true);
+  });
+});
+
+test.describe("Knöpfe: Ein anderer Knopf an derselben Stelle", () => {
+  test.use({ hasTouch: true });
+
+  /** Forderungen in der Verwaltung: „Erlassen …“ tauscht die Knöpfe der Leiste aus. */
+  const auswahlLeiste = async (page: Page) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/finanzen?abschnitt=forderungen&stand=offen");
+    await page.waitForLoadState("networkidle");
+    await page.locator("tbody .fz-haken input").first().check();
+    const leiste = page.getByRole("region", { name: "Auswahl" });
+    return { erlassen: leiste.getByRole("button", { name: "Erlassen …" }), zurueck: leiste.getByRole("button", { name: "Zurück" }), grund: leiste.getByLabel("Grund für alle") };
+  };
+
+  test("zeigt nicht den Druck des vorigen", async ({ page }) => {
+    const { erlassen, zurueck } = await auswahlLeiste(page);
+    const gedrueckt = await page.evaluateHandle(() => {
+      const namen: string[] = [];
+      const bild = () => {
+        for (const k of document.querySelectorAll(".fz-stapel [data-druck]")) namen.push(k.textContent!);
+        requestAnimationFrame(bild);
+      };
+      bild();
+      return namen;
+    });
+    await erlassen.tap();
+    await page.waitForTimeout(200);
+    await zurueck.tap();
+    await page.waitForTimeout(200);
+    expect((await gedrueckt.jsonValue()).filter((n) => n !== "Erlassen …" && n !== "Zurück")).toEqual([]);
+  });
+
+  test("lässt der Tastatur ihren Platz", async ({ page }) => {
+    const { erlassen, zurueck, grund } = await auswahlLeiste(page);
+    await erlassen.press("Enter");
+    await expect(grund).toBeFocused();
+    await grund.fill("Austritt");
+    await zurueck.press("Enter");
+    await expect(erlassen).toBeFocused();
+    await erlassen.press("Enter");
+    await expect(grund).toBeFocused();
   });
 });
 
