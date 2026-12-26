@@ -47,7 +47,8 @@ import androidx.compose.ui.unit.sp
  * `verdeckt`: so viel verdeckt die Statusleiste oben, in Pixeln. Beide Formen
  * scrollen dieselben Kinder um denselben Weg; beim Wechsel bleiben Eingaben,
  * Fokus und Scrollstand. Der Inhalt bewegt sich nur, wenn sonst das Feld
- * verdeckt waere, in dem man gerade schreibt.
+ * verdeckt waere, in dem man gerade schreibt. `fuellt` aus: Ein Blatt ist nur
+ * so hoch wie sein Inhalt.
  */
 @Composable
 fun SeiteMitLeiste(
@@ -55,6 +56,7 @@ fun SeiteMitLeiste(
     modifier: Modifier = Modifier,
     verdeckt: Int = 0,
     scroll: ScrollState = rememberScrollState(),
+    fuellt: Boolean = true,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
     val ende = remember(scroll) { EndeHalten(scroll) }
@@ -81,11 +83,17 @@ fun SeiteMitLeiste(
         zeigen.bringIntoView(feld.translate(-oben))
     }
 
-    Column(modifier.fillMaxSize().onSizeChanged { fenster = it }.then(if (scrolltMit) bereich else Modifier)) {
+    // Der Platz, den es gibt, nicht der, den ein Blatt gerade braucht.
+    val messen = Modifier.layout { messbar, grenzen ->
+        fenster = IntSize(grenzen.maxWidth, grenzen.maxHeight)
+        val p = messbar.measure(grenzen)
+        layout(p.width, p.height) { p.place(0, 0) }
+    }
+    Column(modifier.then(messen).then(if (fuellt) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).then(if (scrolltMit) bereich else Modifier)) {
         Column(
             Modifier
                 .fillMaxWidth()
-                .then(if (scrolltMit) Modifier else Modifier.weight(1f).then(bereich))
+                .then(if (scrolltMit) Modifier else Modifier.weight(1f, fill = fuellt).then(bereich))
                 .bringIntoViewRequester(zeigen)
                 .onPlaced { ort[0] = it }
                 .onFocusChanged { schreibt = it.hasFocus },

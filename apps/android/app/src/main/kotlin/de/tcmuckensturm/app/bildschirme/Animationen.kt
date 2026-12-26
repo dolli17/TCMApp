@@ -59,11 +59,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -126,26 +128,29 @@ fun ZeichnenderHaken(farbe: Color, groesse: Dp = 20.dp, strich: Dp = 2.6.dp, dau
             anteil.animateTo(1f, tween(dauer, easing = FastOutSlowInEasing))
         }
     }
-    Canvas(Modifier.size(groesse)) {
-        val w = size.width
-        val h = size.height
-        val punkte = listOf(Offset(w * 0.2f, h * 0.52f), Offset(w * 0.4f, h * 0.72f), Offset(w * 0.8f, h * 0.3f))
-        val l1 = (punkte[1] - punkte[0]).getDistance()
-        val l2 = (punkte[2] - punkte[1]).getDistance()
-        val bis = anteil.value * (l1 + l2)
-        val p = Path().apply {
-            moveTo(punkte[0].x, punkte[0].y)
-            if (bis <= l1) {
-                val t = bis / l1
-                lineTo(punkte[0].x + (punkte[1].x - punkte[0].x) * t, punkte[0].y + (punkte[1].y - punkte[0].y) * t)
-            } else {
-                lineTo(punkte[1].x, punkte[1].y)
-                val t = (bis - l1) / l2
-                lineTo(punkte[1].x + (punkte[2].x - punkte[1].x) * t, punkte[1].y + (punkte[2].y - punkte[1].y) * t)
-            }
+    Canvas(Modifier.size(groesse)) { haken(farbe, anteil.value, Rect(Offset.Zero, size), strich.toPx()) }
+}
+
+/** Der Haken im Feld `feld`, gezeichnet bis `anteil`. */
+internal fun DrawScope.haken(farbe: Color, anteil: Float, feld: Rect, strich: Float, deckung: Float = 1f) {
+    val w = feld.width
+    val h = feld.height
+    val punkte = listOf(Offset(w * 0.2f, h * 0.52f), Offset(w * 0.4f, h * 0.72f), Offset(w * 0.8f, h * 0.3f)).map { it + feld.topLeft }
+    val l1 = (punkte[1] - punkte[0]).getDistance()
+    val l2 = (punkte[2] - punkte[1]).getDistance()
+    val bis = anteil * (l1 + l2)
+    val p = Path().apply {
+        moveTo(punkte[0].x, punkte[0].y)
+        if (bis <= l1) {
+            val t = bis / l1
+            lineTo(punkte[0].x + (punkte[1].x - punkte[0].x) * t, punkte[0].y + (punkte[1].y - punkte[0].y) * t)
+        } else {
+            lineTo(punkte[1].x, punkte[1].y)
+            val t = (bis - l1) / l2
+            lineTo(punkte[1].x + (punkte[2].x - punkte[1].x) * t, punkte[1].y + (punkte[2].y - punkte[1].y) * t)
         }
-        drawPath(p, farbe, style = Stroke(strich.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
+    drawPath(p, farbe, alpha = deckung, style = Stroke(strich, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 /** Die Sanduhr kennzeichnet eine Warteliste. Erst bei Zusage erscheint der Haken. */

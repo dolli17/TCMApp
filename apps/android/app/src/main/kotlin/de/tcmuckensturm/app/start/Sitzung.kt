@@ -84,6 +84,18 @@ class Sitzung(
     private val _passwort = MutableStateFlow<PasswortZustand?>(null)
     val passwort: StateFlow<PasswortZustand?> = _passwort.asStateFlow()
 
+    /** Ein Ergebnis, dessen Seite schon weg ist. Gesehen hat man den Haken; TalkBack liest es danach noch vor. */
+    private val _ansage = MutableStateFlow<String?>(null)
+    val ansage: StateFlow<String?> = _ansage.asStateFlow()
+
+    fun ansagen(text: String) {
+        _ansage.value = text
+    }
+
+    fun angesagt() {
+        _ansage.value = null
+    }
+
     private var beobachter: Job? = null
 
     /** Zaehlt Entscheidungen mit; eine aeltere, die spaeter fertig wird, verfaellt. */

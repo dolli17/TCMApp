@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.tcmuckensturm.app.bildschirme.Ansage
 import de.tcmuckensturm.app.bildschirme.anmeldung.AnmeldenBildschirm
 import de.tcmuckensturm.app.bildschirme.anmeldung.PasswortSetzenBildschirm
 import de.tcmuckensturm.app.bildschirme.keinzugang.KeinZugangBildschirm
@@ -56,6 +57,7 @@ fun StartAnsicht(sitzung: Sitzung) {
     val ziel by sitzung.ziel.collectAsStateWithLifecycle()
     val passwort by sitzung.passwort.collectAsState()
     val linkRunde by sitzung.linkRunde.collectAsState()
+    val ansage by sitzung.ansage.collectAsState()
 
     val rechtliches = remember(sitzung) {
         val datenschutz = sitzung.umgebung.webLink("/datenschutz")
@@ -87,6 +89,7 @@ fun StartAnsicht(sitzung: Sitzung) {
                     }
                 }
             }
+            Ansage(ansage, gesagt = sitzung::angesagt)
         }
     }
 }

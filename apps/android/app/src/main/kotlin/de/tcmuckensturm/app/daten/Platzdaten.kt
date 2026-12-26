@@ -82,8 +82,9 @@ private data class SperrErgebnis(
 /**
  * Ausgang einer schreibenden Aktion. Bei einer Sperrung, der Buchungen im
  * Weg liegen, steht deren Zahl in `kollisionen` - dann fragt das Blatt nach.
+ * `ohneAntwort`: Ob es trotzdem geklappt hat, ist offen.
  */
-data class PlatzErgebnis(val ok: Boolean, val meldung: String, val kollisionen: Int? = null)
+data class PlatzErgebnis(val ok: Boolean, val meldung: String, val kollisionen: Int? = null, val ohneAntwort: Boolean = false)
 
 // ---- Quelle -----------------------------------------------------------------------
 

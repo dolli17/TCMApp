@@ -99,7 +99,7 @@ class Knopfdruck internal constructor(private val vorgang: Knopfvorgang?, ohneBe
     /** Die Seite sperrt den Knopf. */
     internal var zu by mutableStateOf(false)
 
-    /** Gesperrt, weil der eigene Vorgang laeuft: Dabei behaelt er den Fokus der Tastatur. */
+    /** Gesperrt, weil der eigene Vorgang laeuft oder sein Haken steht: Dabei behaelt er den Fokus der Tastatur. */
     internal val haelt: Boolean get() = vorgang?.gesperrt == true
 
     /** Nimmt keine Tipps an. Der eigene Vorgang sperrt sofort, nicht erst mit dem naechsten Bild. */
@@ -116,7 +116,7 @@ class Knopfdruck internal constructor(private val vorgang: Knopfvorgang?, ohneBe
     internal var wandert = false
 
     /** So tief steht der Knopf, wenn ihn niemand drueckt. */
-    internal val ruhe: Float get() = if (haelt) TIEFE_LADEN else 0f
+    internal val ruhe: Float get() = if (vorgang?.laeuft == true) TIEFE_LADEN else 0f
 
     /** 0 in Ruhe, 1 ganz unten; beim Zurueckfedern kurz unter 0. */
     internal val tiefe = Animatable(ruhe)
@@ -180,7 +180,7 @@ fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, hapt
         if (offen.isNotEmpty()) bewegung.launch { druck.hinauf() }
         offen.clear()
     }
-    LaunchedEffect(druck.haelt) {
+    LaunchedEffect(druck.ruhe) {
         if (druck.tiefe.targetValue == druck.ruhe) return@LaunchedEffect
         druck.ohneBewegung = animationenAus(context)
         bewegung.launch { druck.hinauf() }
@@ -266,7 +266,7 @@ private fun GraphicsLayerScope.tauche(druck: Knopfdruck, klein: Boolean) {
  * eingetaucht mit Schatten nach innen. Ohne Grund (Textknopf) toent sich
  * stattdessen die Flaeche. `schwebt` ist die Hoehe ueber der Seite, mit Schatten
  * in der Farbe des Grunds. `bild` zeigt Laden und Ergebnis auf dem Grund und
- * zieht die Form zum Kreis zusammen.
+ * zieht die Form zum Kreis zusammen; `getoent` wie in [ladebild].
  */
 @Composable
 fun Modifier.eintauchen(
@@ -276,10 +276,16 @@ fun Modifier.eintauchen(
     klein: Boolean = false,
     schwebt: Dp = 0.dp,
     bild: Knopfbild? = null,
+    getoent: Color? = null,
 ): Modifier =
     this
+        .then(if (bild != null) Modifier.fertigbild(bild, TcmTheme.farben.greenSatt, TcmTheme.farben.onBrand) else Modifier)
         .graphicsLayer {
             tauche(druck, klein)
+            if (bild != null) {
+                scaleX *= bild.mass.value
+                scaleY *= bild.mass.value
+            }
             shape = bild?.umriss(form) ?: form
             clip = true
             if (schwebt > 0.dp) {
@@ -289,7 +295,7 @@ fun Modifier.eintauchen(
             }
         }
         .background(grund)
-        .then(if (bild != null) Modifier.ladebild(bild, grund, TcmTheme.farben.red, TcmTheme.farben.onBrand) else Modifier)
+        .then(if (bild != null) Modifier.ladebild(bild, grund, TcmTheme.farben.red, TcmTheme.farben.greenSatt, TcmTheme.farben.onBrand, getoent) else Modifier)
         .druckbild(druck, form, grund)
 
 /**

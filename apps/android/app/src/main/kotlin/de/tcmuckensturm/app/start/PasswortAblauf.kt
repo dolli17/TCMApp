@@ -47,6 +47,8 @@ object PasswortTexte {
     const val ZU_KURZ = "Das Passwort braucht mindestens acht Zeichen."
     const val UNGLEICH = "Die beiden Eingaben stimmen nicht überein."
 
+    const val GESPEICHERT = "Passwort gespeichert."
+
     /** Ohne Antwort ist offen, ob das neue Passwort schon gespeichert ist. */
     const val PASSWORT_OFFEN =
         "Keine Antwort erhalten. Dein neues Passwort gilt vielleicht schon. Melde dich damit an, bevor du es noch einmal festlegst."

@@ -21,6 +21,7 @@ import de.tcmuckensturm.app.bildschirme.ScrollSeite
 import de.tcmuckensturm.app.bildschirme.SeiteMitLeiste
 import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.FeldKasten
+import de.tcmuckensturm.app.bildschirme.Knopfvorgang
 import de.tcmuckensturm.app.bildschirme.wiederholt
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
@@ -60,6 +61,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
@@ -225,10 +227,13 @@ fun AnmeldeFeld(
     tastatur: KeyboardType = if (passwort) KeyboardType.Password else KeyboardType.Text,
     absenden: ImeAction = ImeAction.Next,
     beimAbsenden: (() -> Unit)? = null,
+    /** Solange der Vorgang laeuft oder sein Haken steht, aendert sich nichts mehr. Fokus und Tastatur bleiben. */
+    vorgang: Knopfvorgang? = null,
 ) {
     val f = TcmTheme.farben
     var sichtbar by rememberSaveable { mutableStateOf(false) }
     val stil = Entwurf.body.copy(color = f.ink)
+    val steht = vorgang?.let { InputTransformation { if (it.gesperrt) revertAllChanges() } }
     val tasten = KeyboardOptions(
         capitalization = KeyboardCapitalization.None,
         autoCorrectEnabled = false,
@@ -254,6 +259,7 @@ fun AnmeldeFeld(
             BasicSecureTextField(
                 state = zustand,
                 modifier = feld,
+                inputTransformation = steht,
                 textStyle = stil,
                 cursorBrush = SolidColor(f.blue),
                 textObfuscationMode = if (sichtbar) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
@@ -265,6 +271,7 @@ fun AnmeldeFeld(
             BasicTextField(
                 state = zustand,
                 modifier = feld,
+                inputTransformation = steht,
                 textStyle = stil,
                 cursorBrush = SolidColor(f.blue),
                 lineLimits = TextFieldLineLimits.SingleLine,

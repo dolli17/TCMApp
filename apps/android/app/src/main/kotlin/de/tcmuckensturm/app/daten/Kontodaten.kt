@@ -64,10 +64,13 @@ data class Ergebnis(
     val meldung: String,
     /** Bei Pruefungsfehlern: welches Feld gemeint ist, damit das Formular es markiert. */
     val feld: String? = null,
+    /** Ob es trotzdem geklappt hat, ist offen ([Meldung.ohneAntwort]). */
+    val ohneAntwort: Boolean = false,
 ) {
     companion object {
         fun erfolg(meldung: String) = Ergebnis(ok = true, meldung = meldung)
-        fun fehler(meldung: String, feld: String? = null) = Ergebnis(ok = false, meldung = meldung, feld = feld)
+        fun fehler(meldung: String, feld: String? = null, ohneAntwort: Boolean = false) =
+            Ergebnis(ok = false, meldung = meldung, feld = feld, ohneAntwort = ohneAntwort)
     }
 }
 
@@ -78,9 +81,9 @@ class Kontodaten(client: SupabaseClient) {
 
     /** Schreibt und macht aus jedem Fehler die Meldung fuer das Formular. */
     private suspend fun schreiben(erfolg: String, name: String, parameter: JsonObject = JsonObject(emptyMap())): Ergebnis =
-        when (val e = rpc.schreiben(name, parameter)) {
+        when (val e = rpc.schreibenGeprueft(name, parameter)) {
             is Schreibergebnis.Ok -> Ergebnis.erfolg(erfolg)
-            is Schreibergebnis.Fehler -> Ergebnis.fehler(e.meldung)
+            is Schreibergebnis.Fehler -> Ergebnis.fehler(e.meldung, ohneAntwort = e.ohneAntwort)
         }
 
     suspend fun profil(): MeinProfil = Profil.meinProfilLesen(rpc.json("mein_profil"))
@@ -98,7 +101,7 @@ class Kontodaten(client: SupabaseClient) {
      */
     suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean): Ergebnis {
         if (!bestaetigt) return Ergebnis.fehler("Bitte bestätige das Mandat ausdrücklich.")
-        if (!Iban.istGueltig(iban)) return Ergebnis.fehler("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.")
+        if (!Iban.istGueltig(iban)) return Ergebnis.fehler("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.", "iban")
         return schreiben(
             "Das Mandat ist erteilt.",
             "mandat_erteilen",
