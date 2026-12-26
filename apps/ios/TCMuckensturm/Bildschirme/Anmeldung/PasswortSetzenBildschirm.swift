@@ -60,7 +60,7 @@ struct PasswortSetzenBildschirm: View {
         }
         .onChange(of: passwort) { vorgang.eingabeGeaendert() }
         // "Zu kurz" haengt nicht an der Wiederholung.
-        .onChange(of: wiederholung) { if vorgang.feldfehler("passwort") == nil { vorgang.eingabeGeaendert() } }
+        .onChange(of: wiederholung) { if vorgang.fehlerfeld != "passwort" { vorgang.eingabeGeaendert() } }
         .alert(PasswortTexte.rueckfrageTitel, isPresented: rueckfrageOffen) {
             Button("Abbrechen", role: .cancel) { sitzung.passwortSchliessen() }
             Button("Fortfahren", role: .destructive) { sitzung.linkBestaetigen() }

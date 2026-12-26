@@ -222,6 +222,7 @@ final class Sitzung {
             // nie verschickt wurde (U19). "Zu viele Versuche" und jedes andere Nein
             // dagegen nicht - das meldet Auth nur fuer Adressen, die es gibt.
             let absage = Absage(error) { Anmeldefehler.stoerungText($0) ?? "" }
+            if absage.ohneAntwort { return absage }
             return absage.text.isEmpty || absage.text == Anmeldefehler.zuVieleVersuche ? nil : absage
         }
     }

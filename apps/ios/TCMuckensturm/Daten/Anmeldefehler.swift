@@ -135,12 +135,14 @@ extension Absage {
      * Nur eine Antwort von Auth selbst sagt, was passiert ist. Alles andere
      * laesst es offen, auch "kein Netz": supabase-swift versucht jede Anfrage
      * zweimal und meldet nur den zweiten Fehler. Und ein Gateway antwortet fuer
-     * einen Server, der die Anfrage vielleicht noch bearbeitet hat.
+     * einen Server, der die Anfrage vielleicht noch bearbeitet hat. Schickt es
+     * HTML, meldet supabase-swift `unexpectedFailure` - Auth antwortet mit JSON.
      */
     private static func ohneAntwort(_ fehler: any Error) -> Bool {
         guard let auth = fehler as? AuthError else { return true }
-        guard case let .api(_, _, _, antwort) = auth else { return false }
-        return [408, 502, 503, 504].contains(antwort.statusCode) || (520...530).contains(antwort.statusCode)
+        guard case let .api(_, code, inhalt, antwort) = auth else { return false }
+        if code == .unexpectedFailure, !((try? JSONSerialization.jsonObject(with: inhalt)) is [String: Any]) { return true }
+        return [408, 502, 503, 504, 544].contains(antwort.statusCode) || (520...530).contains(antwort.statusCode)
     }
 }
 

@@ -228,6 +228,32 @@ final class SitzungTests: XCTestCase {
         XCTAssertNil(fehler)
     }
 
+    /// Ein Proxy sperrt oder stolpert und schickt HTML: Auth hat nicht geantwortet. Dieselben Codes als JSON sind sein Nein.
+    func testHtmlStattAuth() async {
+        let (ohne, s) = (a.sitzung(.keine), a.sitzung())
+        func alle(_ antwort: Attrappe.Antwort) async -> [Absage?] {
+            for pfad in ["token", "recover", "user"] { a.setze("/auth/v1/\(pfad)", antwort) }
+            return await [
+                ohne.anmelden(email: "noah@example.org", passwort: "geheim123"),
+                ohne.passwortLinkAnfordern(email: "noah@example.org"),
+                s.passwortSpeichern("neuesPasswort1"),
+            ]
+        }
+        let html = "<html><body><h1>Forbidden</h1></body></html>"
+        for (status, text) in [(403, Anmeldefehler.verbindung), (500, Anmeldefehler.server)] {
+            let offen = await alle(.json(html, status: status))
+            XCTAssertEqual(offen, Array(repeating: Absage(text: text, ohneAntwort: true), count: 3), "HTML \(status)")
+        }
+        var nein = await alle(.authFehler("unexpected_failure", "x", status: 403))
+        XCTAssertEqual(nein, [
+            Absage(text: Anmeldefehler.anmeldedatenFalsch, ohneAntwort: false),
+            nil, // Verraet nicht, dass es die Adresse gibt.
+            Absage(text: "Das Passwort ließ sich nicht speichern. Bitte versuche es erneut.", ohneAntwort: false),
+        ])
+        nein = await alle(.authFehler("unexpected_failure", "x", status: 500))
+        XCTAssertEqual(nein, Array(repeating: Absage(text: Anmeldefehler.server, ohneAntwort: false), count: 3))
+    }
+
     private let link = URL(string: "tcmlokal://passwort-setzen?token_hash=abc123&type=recovery")!
 
     func testFremderLink() {

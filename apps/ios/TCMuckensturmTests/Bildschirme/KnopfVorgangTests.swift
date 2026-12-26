@@ -492,6 +492,38 @@ final class KnopfVorgangTests: BildschirmTestfall {
         XCTAssertFalse(buehne.enthaelt("Erneut versuchen"))
     }
 
+    /// Hat nicht Auth geantwortet, ging keine Mail raus. Sagt Auth nein, verraet die App es nicht: Das Nein gibt es nur zu bekannten Adressen.
+    func testPostfachSeiteNurNachAuth() async {
+        let a = Attrappe()
+        for (antwort, erwartet) in [
+            (.json("<html>Forbidden</html>", status: 403), PasswortTexte.linkOhneAntwort),
+            (.json("<html>Too many requests</html>", status: 429), PasswortTexte.linkOhneAntwort),
+            (.authFehler("over_email_send_rate_limit", "Email rate limit exceeded", status: 429), PasswortTexte.postfachTitel),
+            (.authFehler("user_not_found", "User not found", status: 404), PasswortTexte.postfachTitel),
+        ] as [(Attrappe.Antwort, String)] {
+            a.setze("/auth/v1/recover", antwort)
+            buehne.zeige(PasswortVergessenBildschirm(email: "mitglied@tcm.local") {}.environment(a.sitzung(.keine)))
+            await buehne.warteAuf(["Link anfordern"])
+            XCTAssertTrue(buehne.tippe("Link anfordern"))
+            let fehlt = await buehne.warteAuf([erwartet])
+            XCTAssertEqual(fehlt, [], "\(antwort)")
+            XCTAssertEqual(buehne.enthaelt(PasswortTexte.postfachTitel), erwartet == PasswortTexte.postfachTitel, "\(antwort)")
+        }
+    }
+
+    /// "Zu kurz" haengt nicht an der Wiederholung: Wer sie noch im roten Kreis aendert, sieht den Grund trotzdem.
+    func testZuKurzBleibtBeiGeaenderterWiederholung() async {
+        buehne.zeige(PasswortSetzenBildschirm(zustand: .bereit(konto: nil)).environment(Attrappe().sitzung()))
+        await buehne.warteAuf(["Passwort festlegen"])
+        buehne.tippeText("kurz")
+        await buehne.atme(0.3)
+        XCTAssertTrue(buehne.tippe("Passwort festlegen"))
+        XCTAssertFalse(buehne.enthaelt(PasswortTexte.zuKurz), "Noch im roten Kreis.")
+        buehne.aktivesFeld?.insertText("x")
+        await buehne.atme(0.8)
+        XCTAssertTrue(buehne.enthaelt(PasswortTexte.zuKurz), "\(buehne.texte())")
+    }
+
     // MARK: Hilfen
 
     private func zeigeKnopf(ruhig: Bool = false) async {

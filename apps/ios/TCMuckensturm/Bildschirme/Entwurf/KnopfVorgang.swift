@@ -70,6 +70,8 @@ final class Vorgang {
     private(set) var phase = Phase.ruhe
     /// Steht am Knopf oder am Feld: bis zum Erfolg, zur Korrektur, zum Verlassen oder zum naechsten Fehler.
     private(set) var fehler: Fehlschlag?
+    /// Das Feld des letzten Fehlers. Steht schon im roten Kreis fest, bevor der Grund dort erscheint.
+    @ObservationIgnored private(set) var fehlerfeld: String?
     /// Zaehlt die Versuche. Eine Antwort gehoert zu genau einem.
     private(set) var lauf = 0
 
@@ -96,6 +98,7 @@ final class Vorgang {
         lauf += 1
         if let bewegtBis, uhr.jetzt() < bewegtBis { bild += 1 }
         ueberholt = false
+        fehlerfeld = nil
         (balkenSeit, balkenBis) = (nil, nil)
         phase = .gestartet
         nach(Self.balkenAb) {
@@ -132,6 +135,7 @@ final class Vorgang {
             fehler = nil
             return ruhe()
         }
+        fehlerfeld = neu.feld
         balkenBis = uhr.jetzt()
         bewegtBis = uhr.jetzt() + Self.kreis + Self.zurueck
         phase = .gescheitert
