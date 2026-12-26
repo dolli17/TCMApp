@@ -5,6 +5,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -266,8 +268,59 @@ class StartAnsichtTest {
         compose.bisText("Fortfahren")
         compose.onNodeWithText("Fortfahren").performClick()
         compose.bis("Felder") { felderDa() }
-        assertEquals("", compose.onNodeWithContentDescription("Neues Passwort").fetchSemanticsNode().config[SemanticsProperties.InputText].text)
+        assertEquals("", neuesPasswort())
     }
+
+    /** Beim Lesen der E-Mail beendet Android die App. Der neue Link trifft auf ihren gespeicherten Zustand, aber auf eine neue Sitzung. */
+    @Test
+    fun neuerLinkBeginntAuchNachProzessendeVonVorn() {
+        var prozess = test
+        val wieder = StateRestorationTester(compose)
+        test.server.auth("verify") { Antwort.authFehler(403, "otp_expired", "Email link is invalid or has expired") }
+        test.server.auth("recover") { Antwort(200, "{}") }
+        wieder.setContent { StartAnsicht(remember { prozess.sitzung }) }
+        compose.bisText("Willkommen zurück auf dem Platz.")
+        test.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=alt&type=recovery")
+        compose.bisText("Neuen Link anfordern")
+        compose.onNodeWithText("Neuen Link anfordern").performClick()
+        compose.bisText(PasswortTexte.VERGESSEN_TITEL)
+        compose.onNodeWithContentDescription("E-Mail").performTextInput("erika@tcm.local")
+        compose.onNodeWithText("Link anfordern").performClick()
+        compose.bisText(PasswortTexte.POSTFACH_TITEL)
+
+        prozess = Testsitzung()
+        try {
+            prozess.server.auth("verify") { Antwort.sitzung("at-link", "erika@tcm.local") }
+            prozess.server.rpc("ich", """{"zugang":true,"grund":null,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+            wieder.emulateSavedInstanceStateRestore()
+            prozess.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=neu&type=recovery")
+            compose.bis("eingelöst") { prozess.sitzung.passwort.value is PasswortZustand.Bereit }
+            compose.waitForIdle()
+            assertTrue("die alte Postfach-Seite ist weg", !compose.zeigt(PasswortTexte.POSTFACH_TITEL))
+            compose.bis("Felder") { felderDa() }
+            assertEquals("", neuesPasswort())
+        } finally {
+            prozess.schliessen()
+        }
+    }
+
+    /** Dieselbe Sitzung, derselbe Link: Die Eingaben bleiben. */
+    @Test
+    fun drehenBehaeltDieEingabenZumLink() {
+        test.anmeldungGelingt()
+        test.server.auth("verify") { Antwort.sitzung("at-link", "erika@tcm.local") }
+        zeige()
+        test.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=abc123&type=recovery")
+        compose.bis("Felder") { felderDa() }
+        compose.onNodeWithContentDescription("Neues Passwort").performTextInput("neues-passwort")
+        val vorher = neuesPasswort()
+        drehen()
+        compose.bis("Felder") { felderDa() }
+        assertEquals(vorher, neuesPasswort())
+        assertEquals("neues-passwort".length, vorher.length)
+    }
+
+    private fun neuesPasswort() = compose.onNodeWithContentDescription("Neues Passwort").fetchSemanticsNode().config[SemanticsProperties.InputText].text
 
     private fun felderDa() = compose.onAllNodes(hasContentDescription("Neues Passwort")).fetchSemanticsNodes().isNotEmpty()
 

@@ -29,6 +29,7 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -91,7 +92,8 @@ class Sitzung(
     /** Der Link, ueber den noch die Rueckfrage entscheidet. */
     private var offenerLink: LinkInhalt? = null
 
-    private val _linkRunde = MutableStateFlow(0)
+    // Zufaelliger Anfang: Ab 0 traefe der erste Link nach einem Prozessende auf den gespeicherten Bildschirm des alten.
+    private val _linkRunde = MutableStateFlow(Random.nextInt())
 
     /** Wie `runde`, fuer Links: oeffnet jemand einen neuen, verfaellt alles vom alten, auch die Eingaben. */
     val linkRunde: StateFlow<Int> = _linkRunde.asStateFlow()
