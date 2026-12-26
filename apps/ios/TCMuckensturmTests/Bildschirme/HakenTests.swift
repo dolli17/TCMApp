@@ -210,6 +210,23 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [.success, .error])
     }
 
+    /// Schlechtes Netz: Weder Speichern noch Nachladen kommen durch. Auch eine Absage danach laesst das Formular stehen.
+    func testAbsageNachFehlenderAntwort() async {
+        let a = Attrappe()
+        await meineDaten(a)
+        a.setze("person_aendern", .netzfehler(.timedOut))
+        a.setze("mein_profil", .netzfehler(.timedOut))
+        await sende("Speichern", "person_aendern", a)
+        await uhr.vor(220)
+        await buehne.atme(0.6)
+        a.setze("person_aendern", .fehler("P0001", "Das geht nicht."))
+        await sende("Erneut versuchen", "person_aendern", a)
+        await uhr.vor(220)
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.enthaelt("Das geht nicht."), "\(buehne.texte())")
+        XCTAssertTrue(buehne.knoten().map(\.wert).contains("0711 123"), "Die Eingabe ist noch da.")
+    }
+
     /// Ohne Antwort laedt nur das zum Wiederholen ein, was danach denselben Stand hat.
     func testOhneAntwort() async throws {
         let a = Attrappe()
@@ -254,7 +271,33 @@ final class HakenTests: BildschirmTestfall {
 
     /// Der Haken steht am Knopf, danach die Meldung im selben Blatt. Sie bleibt, bis man es schliesst.
     func testKuendigen() async {
-        let a = Attrappe()
+        await kuendige(Attrappe())
+        XCTAssertTrue(buehne.enthaelt(Kuendigung.absenden), "Der Knopf behaelt seinen Namen.")
+        XCTAssertFalse(buehne.enthaelt(Kuendigung.eingereicht))
+        await bisZumWechsel()
+        XCTAssertTrue(buehne.enthaelt(Kuendigung.eingereicht))
+        XCTAssertFalse(buehne.enthaelt(Kuendigung.absenden))
+        XCTAssertEqual(angesagt, [Kuendigung.eingereicht])
+        XCTAssertEqual(haptik, [.success])
+        haengeAn(buehne.bild(), name: "haken-gekuendigt")
+        XCTAssertTrue(buehne.tippe("Schließen"))
+        await buehne.atme(0.8)
+        XCTAssertEqual(angesagt, [Kuendigung.eingereicht], "Beim Schliessen kommt nichts mehr nach.")
+    }
+
+    /// Die Meldung sagt mehr als der Haken: Wer das Blatt mit ihm schliesst, liest sie dahinter.
+    func testKuendigenUndGleichSchliessen() async {
+        await kuendige(Attrappe())
+        await uhr.vor(340)
+        XCTAssertTrue(buehne.tippe("Schließen"))
+        await buehne.atme(0.8)
+        XCTAssertFalse(buehne.enthaelt(Kuendigung.absenden))
+        XCTAssertTrue(buehne.enthaelt(Kuendigung.eingereicht), "\(buehne.texte())")
+        XCTAssertEqual(angesagt, [Kuendigung.eingereicht])
+        XCTAssertEqual(haptik, [.success])
+    }
+
+    private func kuendige(_ a: Attrappe) async {
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
         await buehne.warteAuf(["Noah Brandt"])
         await buehne.rolle()
@@ -267,17 +310,6 @@ final class HakenTests: BildschirmTestfall {
         let gesendet = await buehne.warte { a.aufrufe("kuendigen").count == 1 }
         XCTAssertTrue(gesendet)
         await buehne.atme(0.4)
-        XCTAssertTrue(buehne.enthaelt(Kuendigung.absenden), "Der Knopf behaelt seinen Namen.")
-        XCTAssertFalse(buehne.enthaelt(Kuendigung.eingereicht))
-        await bisZumWechsel()
-        XCTAssertTrue(buehne.enthaelt(Kuendigung.eingereicht))
-        XCTAssertFalse(buehne.enthaelt(Kuendigung.absenden))
-        XCTAssertEqual(angesagt, [Kuendigung.eingereicht])
-        XCTAssertEqual(haptik, [.success])
-        haengeAn(buehne.bild(), name: "haken-gekuendigt")
-        XCTAssertTrue(buehne.tippe("Schließen"))
-        await buehne.atme(0.8)
-        XCTAssertEqual(angesagt, [Kuendigung.eingereicht], "Beim Schliessen kommt nichts mehr nach.")
     }
 
     /// Bei grosser Schrift ist man fuer den Knopf nach unten gerollt. Die Meldung danach steht trotzdem im Bild.

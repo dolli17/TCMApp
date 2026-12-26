@@ -79,6 +79,7 @@ struct KontoBlattInhalt: View {
         ohneAntwort: String? = nil, fertig: ((String, Haken) -> Void)? = nil, _ tun: @escaping () async -> Ergebnis
     ) {
         guard let lauf = vorgang.starte() else { return }
+        let vorher = fest
         fest = stand
         Task {
             let r = await tun()
@@ -96,14 +97,15 @@ struct KontoBlattInhalt: View {
                 gescheitert(text)
             }
             // Vielleicht doch angekommen: Die Seite dahinter zeigt es. Hier bleibt der Stand, sonst hiesse der zweite Versuch "Nichts geändert.".
-            if r.ohneAntwort { await geaendert() } else { fest = nil }
+            if r.ohneAntwort { await geaendert() } else { fest = vorher }
         }
     }
 
     /// Kuendigen, zuruecknehmen, loeschen: Nach dem Haken weicht der Knopf der Meldung im Blatt.
     private func beende(ohneAntwort: String, zeige: @escaping (String) -> Void, _ tun: @escaping () async -> Ergebnis) {
         sende(ohneAntwort: ohneAntwort, fertig: { text, haken in
-            guard haken.schliesst else { return gespeichert(text, haken) }
+            // Schon zu: Dann steht sie dahinter, auch wenn der Haken zu sehen war. Sie sagt mehr als er.
+            guard haken.schliesst else { return gespeichert(text, Haken(gesehen: false, schliesst: false)) }
             // `fest` bleibt: Nach dem Loeschen gibt es kein Profil mehr, das Blatt hielte die Person sonst fuer ein Mitglied.
             zeige(text)
             vorgang.vergiss()

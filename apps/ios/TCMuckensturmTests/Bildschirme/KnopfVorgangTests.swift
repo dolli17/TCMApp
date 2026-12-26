@@ -193,15 +193,19 @@ final class KnopfVorgangTests: BildschirmTestfall {
 
     /// Haelt der Finger die Seite fest, wechselt nichts unter ihm. Laesst er sie zurueckgleiten, folgt der Wechsel sofort.
     func testWechselWartetAufDenFinger() async throws {
-        for bleibt in [true, false] {
+        for (imHaken, bleibt) in [(false, true), (false, false), (true, true), (true, false)] {
             (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
+            let bisher = haptik.count
             gelungen(try starte())
+            if imHaken { await uhr.vor(340) }
             vorgang.seiteGeht(true)
-            await uhr.vor(340)
+            if !imHaken { await uhr.vor(340) }
             await uhr.vor(2000)
             XCTAssertEqual(gewechselt, [])
             if bleibt { vorgang.seiteGeht(false) } else { vorgang.vergiss() }
-            XCTAssertEqual(gewechselt, [bleibt ? .gezeigt : .imGehen])
+            // Der Finger kann die Seite schon fast hinausgezogen haben, wenn der Haken erst beginnt.
+            XCTAssertEqual(gewechselt, [bleibt ? .gezeigt : imHaken ? .imGehen : .verlassen])
+            XCTAssertEqual(haptik.count, bisher + 1)
         }
         // Losgelassen, bevor es so weit war.
         (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
@@ -235,7 +239,8 @@ final class KnopfVorgangTests: BildschirmTestfall {
 
     /// Ein anderer Tab liegt davor: Der Versuch gehoert weiter zur Seite und bleibt gesperrt. Den Haken saehe niemand, also ohne ihn weiter.
     func testAndererTabDavor() async throws {
-        for imWechsel in [false, true] {
+        for (imWechsel, ruhig) in [(false, false), (true, false), (true, true)] {
+            uhr.ruhig = ruhig
             (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
             let lauf = try starte()
             andererTab {
@@ -246,7 +251,8 @@ final class KnopfVorgangTests: BildschirmTestfall {
             if !imWechsel { gelungen(lauf) }
             XCTAssertEqual(gewechselt, [.verpasst])
         }
-        XCTAssertEqual(haptik, [.success, .success])
+        uhr.ruhig = false
+        XCTAssertEqual(haptik, [.success, .success, .success])
 
         // Rechtzeitig zurueck: wie sonst. Und noch einmal weg, solange der Haken steht.
         for wieder in [false, true] {
@@ -262,7 +268,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
             await uhr.vor(240)
             XCTAssertEqual(gewechselt, [.gezeigt])
         }
-        XCTAssertEqual(haptik, [.success, .success, .success, .success])
+        XCTAssertEqual(haptik, [.success, .success, .success, .success, .success])
     }
 
     /// Eine Absage gehoert auch hinter dem anderen Tab zur Seite. Ein alter Grund ist beim Wiederkommen weg.

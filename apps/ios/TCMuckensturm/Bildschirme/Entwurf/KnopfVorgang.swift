@@ -184,10 +184,11 @@ final class Vorgang {
         faellig = false
         phase = .kreis
         if verdeckt, !zieht { return wechsle() }
-        if uhr.ruhig() { spuere() }
+        // Geht die Seite gerade, zaehlt der Haken erst, wenn sie doch bleibt.
+        if uhr.ruhig(), !zieht { spuere() }
         nach(Self.gruenerKreis) {
             $0.phase = .haken
-            $0.spuere()
+            if !$0.zieht { $0.spuere() }
             // Ab dem Erfolg gerechnet, sonst kaeme dazu, was der Kreis zu spaet fertig war.
             $0.nach(Self.bisZumWechsel - seit.duration(to: $0.uhr.jetzt())) {
                 $0.faellig = true
@@ -283,6 +284,7 @@ final class Vorgang {
         if an { return }
         if ungesagt, let fehler { FehlerAnsage.senden(fehler.text) }
         ungesagt = false
+        if phase == .haken { spuere() }
         if faellig { wechsle() }
     }
 
