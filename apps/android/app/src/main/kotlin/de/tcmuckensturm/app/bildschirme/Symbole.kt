@@ -279,13 +279,6 @@ object Symbol {
         }
     }
 
-    /** Ausrufezeichen im Kreis, gefuellt (exclamationmark.circle.fill) */
-    val achtung: ImageVector by lazy {
-        flaeche("Achtung") {
-            kreis(12f, 12f, 10f)
-        }
-    }
-
     /** hourglass */
     val sanduhr: ImageVector by lazy {
         linie("Sanduhr") {
