@@ -169,26 +169,30 @@ class StartAnsichtTest {
             tor.await()
             Antwort.LEER
         }
-        zeige()
-        anmelden()
-        compose.bisText("Kein Zugang mehr")
-        compose.bis("Abmeldung unterwegs") { test.server.auths("logout").isNotEmpty() }
-        compose.onNodeWithText("Zur Anmeldung").performClick()
-        compose.bis("nur noch die Anmeldung") { !compose.zeigt("Zur Anmeldung") }
+        try {
+            zeige()
+            anmelden()
+            compose.bisText("Kein Zugang mehr")
+            compose.bis("Abmeldung unterwegs") { test.server.auths("logout").isNotEmpty() }
+            compose.onNodeWithText("Zur Anmeldung").performClick()
+            compose.bis("nur noch die Anmeldung") { !compose.zeigt("Zur Anmeldung") }
 
-        test.anmeldungGelingt()
-        test.server.auth("token") { Antwort.sitzung("at-2") }
-        anmelden()
-        compose.bis("das andere Konto ist angemeldet") { test.client.auth.currentAccessTokenOrNull() == "at-2" }
-        if (drehen) drehen()
-        compose.waitForIdle()
-        assertTrue("wartet auf den Wechsel", !anmeldenIstFrei())
-        tor.countDown()
-        compose.bis("Anmelden ist wieder frei") { anmeldenIstFrei() }
-        assertEquals(StartZiel.Anmelden, test.sitzung.ziel.value)
+            test.anmeldungGelingt()
+            test.server.auth("token") { Antwort.sitzung("at-2") }
+            anmelden()
+            compose.bis("das andere Konto ist angemeldet") { test.client.auth.currentAccessTokenOrNull() == "at-2" }
+            if (drehen) drehen()
+            compose.waitForIdle()
+            assertTrue("wartet auf den Wechsel", !anmeldenIstFrei())
+            tor.countDown()
+            compose.bis("Anmelden ist wieder frei") { anmeldenIstFrei() }
+            assertEquals(StartZiel.Anmelden, test.sitzung.ziel.value)
 
-        compose.onNodeWithText("Anmelden").performClick()
-        compose.bis("Tabs") { tabDa("Start") }
+            compose.onNodeWithText("Anmelden").performClick()
+            compose.bis("Tabs") { tabDa("Start") }
+        } finally {
+            tor.countDown()
+        }
     }
 
     @Test
@@ -211,8 +215,7 @@ class StartAnsichtTest {
         }
         anmelden()
         compose.bis("Sitzung beendet") { beendet.isCompleted }
-        compose.bis("Anmelden ist wieder frei") { anmeldenIstFrei() }
-        assertEquals(StartZiel.Anmelden, test.sitzung.ziel.value)
+        compose.bis("Anmelden ist wieder frei") { test.sitzung.ziel.value == StartZiel.Anmelden && anmeldenIstFrei() }
     }
 
     @Test
