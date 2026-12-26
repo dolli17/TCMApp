@@ -55,7 +55,7 @@ data class Anfrage(
     val parameter: String get() = JsonObject(json.toSortedMap()).toString()
 }
 
-data class Antwort(val status: Int = 200, val text: String = "", val typ: String = "application/json; charset=utf-8") {
+data class Antwort(val status: Int = 200, val text: String = "", val typ: String? = "application/json; charset=utf-8") {
     companion object {
         /** Eine RPC ohne Rueckgabe (void): PostgREST antwortet mit 204 ohne Rumpf. */
         val LEER = Antwort(204)
@@ -169,7 +169,7 @@ class Serverattrappe : HttpClientEngineBase("serverattrappe") {
         return HttpResponseData(
             statusCode = HttpStatusCode.fromValue(antwort.status),
             requestTime = GMTDate(),
-            headers = headersOf(HttpHeaders.ContentType, antwort.typ),
+            headers = antwort.typ?.let { headersOf(HttpHeaders.ContentType, it) } ?: headersOf(),
             version = HttpProtocolVersion.HTTP_1_1,
             body = ByteReadChannel(antwort.text.toByteArray(Charsets.UTF_8)),
             callContext = kontext,

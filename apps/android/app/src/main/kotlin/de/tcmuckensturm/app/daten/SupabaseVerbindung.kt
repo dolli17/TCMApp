@@ -26,6 +26,7 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpResponseValidator
 import io.ktor.client.statement.request
 import io.ktor.http.ContentType
+import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import java.io.IOException
@@ -58,13 +59,14 @@ object SupabaseVerbindung {
         createSupabaseClient(umgebung.supabaseUrl, umgebung.supabaseKey) {
             defaultSerializer = KotlinXSerializer(json)
             httpEngine = engine
-            // Ein Erfolg kommt nur von Auth selbst (JSON oder ohne Rumpf), nicht als Seite von dem, was davor steht. Beim
+            // Ein Erfolg kommt nur von Auth selbst (JSON oder 204), nicht als Seite von dem, was davor steht. Beim
             // Passwortlink liest supabase-kt die Antwort nicht. Seiten mit einem Fehlerstatus ordnet authFehlerForm zu.
             httpConfig {
                 HttpResponseValidator {
                     validateResponse { antwort ->
-                        val seite = antwort.contentType()?.match(ContentType.Application.Json) == false
-                        if (seite && antwort.status.isSuccess() && "/auth/v1/" in antwort.request.url.encodedPath) {
+                        val erfolg = "/auth/v1/" in antwort.request.url.encodedPath &&
+                            antwort.status.isSuccess() && antwort.status != HttpStatusCode.NoContent
+                        if (erfolg && antwort.contentType()?.match(ContentType.Application.Json) != true) {
                             throw IOException("Eine Seite statt einer Antwort von Auth")
                         }
                     }
