@@ -119,4 +119,33 @@ final class AnmeldefehlerTests: XCTestCase {
         )
         XCTAssertFalse(text.contains("Something"))
     }
+
+    // MARK: - Absage: nein oder keine Antwort
+
+    private func absage(status: Int) -> Absage {
+        Absage(AuthError.api(
+            message: "x", errorCode: .init("x"), underlyingData: Data(),
+            underlyingResponse: HTTPURLResponse(url: URL(string: "http://127.0.0.1")!, statusCode: status, httpVersion: nil, headerFields: nil)!
+        )) { _ in "Nein" }
+    }
+
+    /// Auth hat geantwortet: Es gilt sein Grund.
+    func testServerSagtNein() {
+        for status in [400, 401, 403, 422, 429, 500, 501] {
+            XCTAssertEqual(absage(status: status), Absage(text: "Nein", ohneAntwort: false), "\(status)")
+        }
+        XCTAssertFalse(Absage(AuthError.sessionMissing) { _ in "Nein" }.ohneAntwort)
+    }
+
+    /// Die Aktion kann trotzdem angekommen sein, auch wenn nur ein Gateway antwortet oder die Antwort nicht zu lesen ist.
+    func testAntwortFehlt() {
+        struct Unlesbar: Error {}
+        for fehler: any Error in [URLError(.timedOut), URLError(.notConnectedToInternet), URLError(.badServerResponse), Unlesbar()] {
+            XCTAssertEqual(Absage(fehler) { _ in "Nein" }, Absage(text: Anmeldefehler.verbindung, ohneAntwort: true), "\(fehler)")
+        }
+        for status in [502, 503, 504, 520, 522, 530] {
+            XCTAssertEqual(absage(status: status), Absage(text: Anmeldefehler.server, ohneAntwort: true), "\(status)")
+        }
+        XCTAssertTrue(absage(status: 408).ohneAntwort)
+    }
 }

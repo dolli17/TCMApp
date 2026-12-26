@@ -12,6 +12,8 @@ import SwiftUI
 @MainActor
 private final class Sicht {
     var ende = true, knopf = true
+    /// Hoehe von Knopf und Grund zusammen.
+    var gruppe: CGFloat = 0
     /// Stand, als der Fehler kam.
     var beimFehler: (ende: Bool, knopf: Bool) = (true, true)
 }
@@ -54,6 +56,7 @@ struct MitGrund<Knoepfe: View>: View {
         }
         // Beim Aufklappen steht der Text schon ganz da. Sichtbar wird er nur, soweit die Karte reicht.
         .clipShape(karte)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { platz.sicht?.gruppe = $0 }
         .padding(.top, platz.fest && grund != nil ? 6 : 0)
         .id(VorgangOrt.knopf)
     }
@@ -126,11 +129,16 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
             .background { Color.clear.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { hoehe = $0 } }
             // Hier und nicht am Knopf: Grund, Karte, Leiste und folgender Inhalt gleiten im selben Takt.
             .animation(takt, value: vorgang.fehler)
+            // Mit der Tastatur abgeschickt, und der Knopf steht ausserhalb. Ein Finger kann dann nicht auf ihm liegen.
+            .onChange(of: vorgang.lauf) {
+                if vorgang.laeuft, !sicht.knopf { withAnimation(takt) { leser.scrollTo(VorgangOrt.knopf) } }
+            }
             .onChange(of: vorgang.phase) { _, neu in
                 if neu == .gescheitert { sicht.beimFehler = (sicht.ende, sicht.knopf) }
             }
             .onChange(of: vorgang.fehler) { _, neu in
-                if let neu { nachfuehren(leser, neu) }
+                // Erst nach dem Layout ist bekannt, wie hoch der Grund ist.
+                Task { if let neu, neu == vorgang.fehler { nachfuehren(leser, neu) } }
             }
         }
         .onDisappear { vorgang.vergiss() }
@@ -150,6 +158,9 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
         withAnimation(takt) {
             if let feld = fehler.feld {
                 leser.scrollTo(feld)
+            } else if sicht.gruppe > hoehe, sicht.beimFehler.ende || sicht.beimFehler.knopf {
+                // Zu gross fuer den Bildschirm: oben anfangen zu lesen, nicht am Ende.
+                leser.scrollTo(VorgangOrt.knopf, anchor: .top)
             } else if sicht.beimFehler.ende {
                 leser.scrollTo(VorgangOrt.ende, anchor: .bottom)
             } else if sicht.beimFehler.knopf {
@@ -159,14 +170,15 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
     }
 }
 
-/// Meldet, ob die Unterkante im sichtbaren Teil des Scrollbereichs liegt.
+/// Meldet, ob etwas davon im sichtbaren Teil des Scrollbereichs liegt.
 private struct ImBild: ViewModifier {
     let melde: (Bool) -> Void
 
     func body(content: Content) -> some View {
         content.onGeometryChange(for: Bool.self) { lage in
             guard let sicht = lage.bounds(of: .scrollView) else { return true }
-            return sicht.maxY >= lage.size.height - 1 && sicht.minY <= lage.size.height
+            // Ein Punkt Spiel: Das Ende selbst hat keine Hoehe.
+            return sicht.maxY > -1 && sicht.minY < lage.size.height + 1
         } action: { melde($0) }
     }
 }
