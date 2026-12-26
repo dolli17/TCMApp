@@ -39,9 +39,9 @@ final class HakenTests: BildschirmTestfall {
     // MARK: Konto als Seite
 
     /// "Meine Daten" im echten Konto. Die Datenbank merkt sich das Telefon.
-    private func meineDaten(_ a: Attrappe, tabs: TabWahl? = nil) async {
+    private func meineDaten(_ a: Attrappe, tabs: TabWahl? = nil, notfall: Any = "0711 1") async {
         // Im Beispiel fehlt zum Notfallkontakt die Nummer; damit liesse sich nichts speichern.
-        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { $0["notfall_telefon"] = "0711 1" })
+        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { $0["notfall_telefon"] = notfall })
         a.setze("person_aendern") { [unowned a] anfrage in
             let neu = (anfrage.werte["p_aenderung"] as? [String: Any])?["telefon"] as? String
             a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { ($0["telefon"], $0["vorname"], $0["notfall_telefon"]) = (neu, "Nora", "0711 1") })
@@ -227,6 +227,41 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertTrue(buehne.knoten().map(\.wert).contains("0711 123"), "Die Eingabe ist noch da.")
     }
 
+    /// Vor der Antwort weiter zum Notfallkontakt: Er kennt noch das alte Telefon und darf es nicht zurueckschreiben.
+    func testFolgeformularSchicktNurSeineFelder() async {
+        let a = Attrappe()
+        await meineDaten(a)
+        a.setze("person_aendern") { [unowned a] _ in
+            a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { ($0["telefon"], $0["notfall_telefon"]) = ("0711 123", "0711 1") })
+            return .spaeter("", status: 204, nach: 2)
+        }
+        XCTAssertTrue(buehne.tippe("Speichern"))
+        zustand.pfad = []
+        await buehne.atme(0.7)
+        zustand.pfad = [.blatt(.notfall)]
+        let da = await buehne.warte { self.buehne.enthaelt("Gespeichert.") }
+        XCTAssertTrue(da, "\(buehne.texte())")
+        a.setze("person_aendern", .leer)
+        await buehne.tippeText("Tante", feld: "Verhältnis")
+        await sende("Speichern", "person_aendern", a)
+        let aenderung = a.letzte("person_aendern")?["p_aenderung"] as? [String: Any]
+        XCTAssertEqual(aenderung.map { Array($0.keys) }, ["notfall_beziehung"])
+        await bisZumWechsel()
+        XCTAssertEqual(zustand.pfad, [])
+    }
+
+    /// Dem Notfallkontakt fehlt die Nummer. Hier gibt es das Feld nicht, also steht der Grund am Knopf.
+    func testFehlerEinesFeldsVonAnderswo() async {
+        let a = Attrappe()
+        await meineDaten(a, notfall: NSNull())
+        XCTAssertTrue(buehne.tippe("Speichern"))
+        await buehne.atme(0.4)
+        await uhr.vor(220)
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.enthaelt(Profil.notfallPaarText), "\(buehne.texte())")
+        XCTAssertEqual(a.aufrufe("person_aendern").count, 0)
+    }
+
     /// Ohne Antwort laedt nur das zum Wiederholen ein, was danach denselben Stand hat.
     func testOhneAntwort() async throws {
         let a = Attrappe()
@@ -306,6 +341,36 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertTrue(buehne.enthaelt(Kuendigung.eingereicht), "\(buehne.texte())")
         XCTAssertEqual(angesagt, [Kuendigung.eingereicht])
         XCTAssertEqual(haptik, [.success])
+    }
+
+    /// Weder Ruecknahme noch Nachladen kommen durch: „Mitgliedschaft kündigen“ hiesse dort, die Ruecknahme habe geklappt.
+    func testZuruecknehmenOhneNetz() async {
+        let a = Attrappe()
+        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") {
+            var m = $0["mitgliedschaft"] as? [String: Any] ?? [:]
+            (m["ende"], m["gekuendigt_am"]) = ("2099-12-31", "2026-12-01T10:00:00+00:00")
+            $0["mitgliedschaft"] = m
+        })
+        buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+        await buehne.warteAuf(["Noah Brandt"])
+        await buehne.rolle()
+        XCTAssertTrue(buehne.tippe(Kuendigung.zuruecknehmen))
+        await buehne.atme(1)
+        a.setze("kuendigung_zuruecknehmen", .netzfehler(.networkConnectionLost))
+        a.setze("mein_profil", .netzfehler(.networkConnectionLost))
+        XCTAssertTrue(buehne.tippe(Kuendigung.zuruecknehmen))
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.tippeImDialog(Kuendigung.zuruecknehmenBestaetigen))
+        await buehne.warte { a.aufrufe("kuendigung_zuruecknehmen").count == 1 }
+        await buehne.atme(0.6)
+        await uhr.vor(220)
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.enthaelt(KontoLogik.zuruecknehmenOhneAntwort), "\(buehne.texte())")
+        XCTAssertTrue(buehne.tippe("Schließen"))
+        await buehne.atme(0.8)
+        XCTAssertFalse(buehne.enthaelt(KontoLogik.zuruecknehmenOhneAntwort))
+        XCTAssertFalse(buehne.enthaelt(Kuendigung.titel), "\(buehne.texte())")
+        XCTAssertTrue(buehne.enthaelt("Noch einmal"))
     }
 
     private func kuendige(_ a: Attrappe) async {

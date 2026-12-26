@@ -142,13 +142,14 @@ struct Kontodaten: Sendable {
     /**
      * Stammdaten oder Notfallkontakt speichern (person_aendern). Erst pruefen
      * (Profil.speichern), dann nur die geaenderten Felder schicken; leer wird nil.
+     * `neu` hat nur die Felder des Formulars: Ein Fehler an einem anderen gehoert an den Knopf.
      */
     func speichereProfil(neu: [String: String?], alt: [String: String?]) async -> Ergebnis {
         switch Profil.speichern(eingabe: neu, bisher: alt) {
         case .nichtsGeaendert:
             return .fehler("Nichts geändert.")
         case let .fehler(f):
-            return .fehler(f.meldung, feld: f.feld)
+            return .fehler(f.meldung, feld: neu.keys.contains(f.feld) ? f.feld : nil)
         case let .senden(werte):
             return await schreiben("Gespeichert.", "person_aendern", aenderung(werte))
         }

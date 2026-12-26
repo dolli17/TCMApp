@@ -19,4 +19,5 @@ struct Pixel {
 
     func rot(_ x: Int, _ y: Int) -> Double { Double(werte[(y * breite + x) * 4]) / 255 }
     func gruen(_ x: Int, _ y: Int) -> Double { Double(werte[(y * breite + x) * 4 + 1]) / 255 }
+    func blau(_ x: Int, _ y: Int) -> Double { Double(werte[(y * breite + x) * 4 + 2]) / 255 }
 }

@@ -601,16 +601,20 @@ private struct Stammdatenformular: View {
     let zu: () -> Void
     let speichern: ([String: String]) -> Void
 
+    /// Alle Werte vom Oeffnen, auch die der anderen Formulare.
     @State private var entwurf: [String: String] = [:]
     @FocusState private var aktivesFeld: String?
     @State private var bereit = false
 
+    private var felder: Set<String> { Set(reihen.joined().map(\.name)) }
     private var geaendert: Bool {
-        bereit && reihen.flatMap { $0 }.contains { (entwurf[$0.name] ?? "") != (werte[$0.name] ?? "") }
+        bereit && felder.contains { (entwurf[$0] ?? "") != (werte[$0] ?? "") }
     }
+    /// Nur, was hier zu sehen ist: Ein anderes Feld kann inzwischen neu gespeichert sein.
+    private var eingabe: [String: String] { entwurf.filter { felder.contains($0.key) } }
 
     var body: some View {
-        FormBlatt(titel: titel, geaendert: geaendert, vorgang: vorgang, speichern: { speichern(entwurf) }, zu: zu) {
+        FormBlatt(titel: titel, geaendert: geaendert, vorgang: vorgang, speichern: { speichern(eingabe) }, zu: zu) {
             switch kopf {
             case let .person(name, initialen):
                 VStack(spacing: 10) {

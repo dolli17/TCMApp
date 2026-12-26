@@ -499,7 +499,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
             await buehne.atme(0.6)
             let kreis = try hakenbild()
             XCTAssertGreaterThan(kreis.aussen, 0.97, "Links und rechts ist nur noch der Hintergrund.")
-            XCTAssertLessThan(kreis.rand, 0.4, "Gruen, nicht blau oder rot.")
+            XCTAssertTrue(kreis.gruen, "Nicht blau oder rot.")
             XCTAssertEqual(kreis.haken > 40, ruhig, "Der Haken kommt nach dem Kreis.")
             await uhr.vor(340)
             await buehne.atme(0.5)
@@ -876,12 +876,13 @@ final class KnopfVorgangTests: BildschirmTestfall {
         return (bild.rot(110, mitte), bild.rot(bild.breite / 2, mitte - 40), bild.rot(bild.breite - 110, mitte))
     }
 
-    /// Aussen neben dem Kreis, Rotanteil am Rand des Kreises und wie viele weisse Punkte darin liegen.
-    private func hakenbild() throws -> (aussen: Double, rand: Double, haken: Int) {
+    /// Aussen neben dem Kreis, ob sein Rand gruen ist und wie viele weisse Punkte darin liegen.
+    private func hakenbild() throws -> (aussen: Double, gruen: Bool, haken: Int) {
         let bild = try Pixel(buehne.bild())
         let (x, y) = (bild.breite / 2, bild.hoehe / 2)
         let weiss = (-24...24).flatMap { dx in (-24...24).filter { bild.rot(x + dx, y + $0) > 0.9 } }.count
-        return (min(bild.rot(110, y), bild.rot(bild.breite - 110, y)), bild.rot(x, y - 44), weiss)
+        let gruen = bild.gruen(x, y - 44) > max(bild.rot(x, y - 44), bild.blau(x, y - 44)) + 0.1
+        return (min(bild.rot(110, y), bild.rot(bild.breite - 110, y)), gruen, weiss)
     }
 
     private func lage(_ name: String) throws -> CGRect {

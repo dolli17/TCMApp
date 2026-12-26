@@ -85,14 +85,19 @@ struct KontoBildschirm: View {
                                 Karte { SymbolZeile(symbol: "rectangle.portrait.and.arrow.right", titel: "Abmelden", farbe: Farbe.redInk, ende: .keins) }
                             }
                             .buttonStyle(.plain)
-                            // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
-                            Button(KontoLogik.endeTitel(d.profil.wert ?? nil)) { blatt = .loeschen }
-                                .font(.subheadline)
-                                .foregroundStyle(Farbe.redInk)
-                                .buttonStyle(.plain)
-                                .frame(maxWidth: .infinity)
-                                .padding(.top, 4)
-                                .id("kuendigen")
+                            if let f = d.profil.fehler {
+                                // Ohne Profil ist offen, ob eine Kuendigung laeuft. „Kündigen“ saehe aus wie eine Antwort.
+                                FehlerZeile(text: f, erneut: erneut)
+                            } else {
+                                // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
+                                Button(KontoLogik.endeTitel(d.profil.wert ?? nil)) { blatt = .loeschen }
+                                    .font(.subheadline)
+                                    .foregroundStyle(Farbe.redInk)
+                                    .buttonStyle(.plain)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.top, 4)
+                                    .id("kuendigen")
+                            }
                         }
                     }
                     .padding(.horizontal, Entwurf.rand)

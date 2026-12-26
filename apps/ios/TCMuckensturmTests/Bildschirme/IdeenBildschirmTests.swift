@@ -60,6 +60,24 @@ final class IdeenBildschirmTests: BildschirmTestfall {
         XCTAssertFalse(dreht(buehne))
     }
 
+    /// Eine aeltere Antwort derselben Sortierung ersetzt die neuere Liste nicht.
+    func testAeltereListeKommtSpaeter() async {
+        let a = Attrappe()
+        a.setze("ideen", .fehler("P0001", "Das geht nicht."))
+        buehne.zeige(ideen(a))
+        await buehne.warteAuf(["Noch einmal"])
+        a.setze("ideen", .spaeter("[]", nach: 2.5))
+        XCTAssertTrue(buehne.tippe("Noch einmal"))
+        await buehne.warte { a.aufrufe("ideen").count == 2 }
+        a.setze("ideen", json: Beispiel.text("ideen") ?? "[]")
+        XCTAssertTrue(buehne.tippe("Neu"))
+        await buehne.warteAuf(["Warteliste für ausgebuchte Plätze"])
+        XCTAssertTrue(buehne.tippe("Beliebt"))
+        await buehne.warte { a.aufrufe("ideen").count == 4 }
+        await buehne.atme(2.8)
+        XCTAssertTrue(buehne.enthaelt("Warteliste für ausgebuchte Plätze"), "\(buehne.texte())")
+    }
+
     /// Ob irgendwo ein Ladekreis (ProgressView) im Fenster steht.
     private func dreht(_ b: Buehne) -> Bool {
         func kreise(_ v: UIView) -> Int { (v is UIActivityIndicatorView ? 1 : 0) + v.subviews.map(kreise).reduce(0, +) }
