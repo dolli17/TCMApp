@@ -130,7 +130,9 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
 - Mit Finger oder Stift taucht der Knopf nach 90 ms ein, damit Scrollen nichts auslöst. Ein kürzerer
   Tipp zeigt sich nach dem Loslassen. Der Klick selbst wird nie verzögert.
 - Listen mit Knöpfen brauchen je Zeile einen festen Schlüssel, nie die Position. Sonst übernimmt
-  der nachrückende Knopf die Bewegung des entfernten.
+  der nachrückende Knopf die Bewegung des entfernten. Sehen die Zeilen gleich aus wie bei den
+  Gästen, klappt trotzdem die letzte zu (`ListenBewegung`): Der zweite von zwei schnellen Klicks
+  trifft dann den nächsten Gast und nicht das zuklappende Abbild.
 - Heißt ein Knopf durch den Klick anders („Zurück“ wird „Als bezahlt vermerken“), zählt er als neuer
   Knopf und ruht schon im nächsten Bild. Das macht `KnopfBewegung.tsx` für alle; dafür kein eigener
   `key` und kein `autoFocus`: Beide verschieben Fokus und Scrollposition, und der zweite Klick eines
