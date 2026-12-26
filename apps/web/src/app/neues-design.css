@@ -1427,11 +1427,12 @@ dialog.fenster.blatt-neu .blatt-satz { margin: 0; font-size: 15px; line-height: 
 
 /* Felder mit Namen im Rahmen */
 dialog.fenster.blatt-neu .blatt-feld {
-  display: grid; gap: 2px; margin: 0; padding: 10px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surf);
+  display: grid; gap: 2px; margin: 0; padding: 10px 16px; border: 1px solid var(--rahmen); border-radius: 16px; background: var(--surf);
+  transition: var(--feld-uebergang); --feld-gross: 1.3333; --feld-hub: calc((8px + max(26px, 1.74em)) / 2);
 }
-dialog.fenster.blatt-neu .blatt-feld > span { font-size: 12px; font-weight: 600; color: var(--muted); }
+dialog.fenster.blatt-neu .blatt-feld > span:first-child { justify-self: start; font-size: 12px; font-weight: 500; color: var(--feld-name, var(--muted)); }
 dialog.fenster.blatt-neu .blatt-feld input {
-  width: 100%; border: 0; padding: 0; height: 26px; background: none; font: inherit; font-size: 16px; color: var(--ink); box-shadow: none;
+  width: 100%; border: 0; padding: 0; height: auto; min-height: 26px; background: none; font: inherit; font-size: 16px; color: var(--ink); box-shadow: none;
 }
 dialog.fenster.blatt-neu .blatt-feld input:focus { outline: none; }
 dialog.fenster.blatt-neu .blatt-feld:focus-within { border-color: #1466A8; box-shadow: 0 0 0 3px var(--blue-soft); }
@@ -1703,8 +1704,13 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .verlauf-reiter { display: flex; flex-wrap: wrap; gap: 0 var(--space-gruppen-rand); border-bottom: 1px solid var(--line); margin: 0 -24px; padding: 0 24px; }
 .verlauf-reiter a { display: inline-flex; align-items: center; min-height: var(--size-zeile); padding: var(--space-s) 0; font-size: 15px; font-weight: 600; color: var(--ink-2); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .verlauf-reiter a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--blue); }
-.notiz-feld { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 18px 0 8px; padding: 6px 6px 6px 18px; border: 1px solid var(--line-2, #CBD5E1); border-radius: 16px; }
-.notiz-feld input { flex: 1 1 200px; min-width: 0; height: 44px; border: 0; outline: 0; background: none; font: inherit; font-size: 15px; color: var(--ink); }
+.notiz-feld { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 18px 0 8px; padding: 6px 6px 6px 18px; border: 1px solid var(--rahmen); border-radius: 16px; transition: var(--feld-uebergang); }
+.notiz-feld > label {
+  display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; min-height: 44px; margin: 0;
+  --feld-gross: var(--feld-verhaeltnis); --feld-hub: var(--feld-mitte);
+}
+.notiz-feld > label > span:first-child { align-self: flex-start; margin: 0; font-family: var(--font-text); font-size: 12px; font-weight: 500; color: var(--feld-name, var(--muted)); }
+body .notiz-feld input { width: 100%; min-width: 0; min-height: 24px; padding: 0; border: 0; border-radius: 0; outline: 0; background: none; font: inherit; font-size: var(--feld-schrift); color: var(--ink); }
 .notiz-feld:focus-within { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
 .notiz-meldung { flex-basis: 100%; margin: 0 0 4px; font-size: 13px; color: var(--green-ink); }
 .notiz-meldung.fehler { color: var(--red-ink); }
@@ -1791,10 +1797,7 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .antrag-entscheidung h2 { margin: 0; font-family: var(--font-display); font-size: 20px; font-weight: 700; color: var(--ink); }
 .antrag-entscheidung .beschreibung { margin: 0; font-size: 14px; color: var(--ink-2); }
 .antrag-entscheidung .beschreibung.klein { font-size: 13px; color: var(--muted); }
-.antrag-entscheidung .antrag-feld { display: grid; gap: 2px; padding: 8px 14px; border: 1px solid var(--line-2, #CBD5E1); border-radius: 14px; }
 .antrag-entscheidung .antrag-feld:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px var(--blue-soft); }
-.antrag-entscheidung .antrag-feld > span:first-child { font-size: 12px; color: var(--ink-2); }
-.antrag-entscheidung .antrag-feld input, .antrag-entscheidung .antrag-feld select { border: 0; outline: 0; padding: 0; min-height: 26px; background: none; font: inherit; font-size: 16px; color: var(--ink); }
 .antrag-knoepfe { display: grid !important; grid-template-columns: 1fr auto; gap: 10px !important; }
 .antrag-knoepfe .gefahr-text { color: var(--red-ink); }
 .antrag-knoepfe > :only-child { grid-column: 1 / -1; }
@@ -1813,11 +1816,13 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 @container antraege (width >= 1140px) {
   .antrag-raster { grid-template-columns: 280px minmax(0, 1fr) 320px; }
 }
-.antrag-entscheidung label.antrag-feld { display: grid; width: 100%; box-sizing: border-box; height: auto; min-height: 0; margin: 0; padding: 8px 14px; background: var(--surf); border: 1px solid var(--line-2, #CBD5E1); border-radius: 14px; }
-.antrag-entscheidung label.antrag-feld > :is(input, select) { width: 100%; height: 28px; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font-size: 16px; color: var(--ink); appearance: auto; }
+.antrag-entscheidung label.antrag-feld { display: grid; width: 100%; box-sizing: border-box; height: auto; min-height: 0; margin: 0; padding: 8px 14px; background: var(--surf); border: 1px solid var(--rahmen); border-radius: 14px; gap: 2px; transition: var(--feld-uebergang); --feld-gross: 1.3333; --feld-hub: calc((8px + max(28px, 1.74em)) / 2); }
+.antrag-entscheidung label.antrag-feld > :is(input, select) { width: 100%; height: auto; min-height: 28px; padding: 0; margin: 0; border: 0; border-radius: 0; outline: 0; background: none; box-shadow: none; font: inherit; font-size: 16px; color: var(--ink); appearance: auto; }
 .antrag-entscheidung, .antrag-entscheidung form > *, .antrag-entscheidung > div > * { min-width: 0; }
 .antrag-entscheidung .beschreibung { overflow-wrap: anywhere; }
-.antrag-entscheidung label.antrag-feld > span:first-child { position: static; transform: none; opacity: 1; }
+.antrag-entscheidung label.antrag-feld > span:first-child { justify-self: start; font-size: 12px; color: var(--feld-name, var(--ink-2)); }
+.antrag-entscheidung label.antrag-feld:has(> [placeholder=" "]:placeholder-shown:not(:focus)) { --feld-name: var(--muted); }
+.antrag-entscheidung label.antrag-feld > .beschreibung { margin: 0; font-size: 12px; line-height: 1.35; color: var(--muted); }
 
 /* --- Verwaltung: Arbeitsdienst (Board VwArbeitsdienst) ------------------------ */
 .arbeitsdienst-neu { display: grid; gap: 20px; }
@@ -1872,13 +1877,14 @@ dialog.fenster.blatt-neu .textknopf.zurueck { justify-self: center; font-size: 1
 .dienst-mitglied .gross small { font-family: var(--font-text); font-size: 15px; font-weight: 400; color: var(--ink-2); }
 .dienst-eintragen { display: grid; gap: 10px; padding: 16px; border-radius: 16px; background: var(--surf-2); }
 .dienst-eintragen h3 { margin: 0 0 4px; font-size: 16px; font-weight: 700; color: var(--ink); }
-.dienst-eintragen .zwei { display: grid; grid-template-columns: minmax(0, 1fr) 90px; gap: 8px; }
-label.dienst-feld { display: grid; gap: 2px; margin: 0; padding: 7px 12px; border: 1px solid var(--line-2, #CBD5E1); border-radius: 12px; background: var(--surf); min-width: 0; }
-label.dienst-feld > span:first-child { font-size: 12px; color: var(--ink-2); position: static; transform: none; }
+.dienst-eintragen .zwei { display: grid; grid-template-columns: minmax(0, 1fr) 104px; gap: 8px; }
+label.dienst-feld { display: grid; gap: 2px; margin: 0; padding: 7px 12px; border: 1px solid var(--rahmen); border-radius: 12px; background: var(--surf); min-width: 0; transition: var(--feld-uebergang); --feld-gross: var(--feld-verhaeltnis); --feld-hub: calc((8px + max(26px, 1.74em)) / 2); }
+label.dienst-feld > span:first-child { justify-self: start; font-size: 12px; color: var(--feld-name, var(--ink-2)); }
+label.dienst-feld:has(> [placeholder=" "]:placeholder-shown:not(:focus)) { --feld-name: var(--muted); }
 label.dienst-feld > .kapsel-feld {
   min-height: 0; padding: 0; background: none; font-size: var(--font-size-rolle-nebentext); font-family: var(--font-text);
 }
-label.dienst-feld > input { width: 100%; min-width: 0; height: 26px; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: inherit; font-size: 15px; color: var(--ink); outline: 0; }
+label.dienst-feld > input { width: 100%; min-width: 0; height: auto; min-height: 26px; padding: 0; margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; font: inherit; font-size: var(--feld-schrift); color: var(--ink); outline: 0; }
 label.dienst-feld:focus-within { border-color: var(--blue); }
 .dienst-abgerechnet { margin: 0; font-size: 14px; color: var(--ink-2); }
 .dienst-einsaetze { list-style: none; margin: 6px 0 0; padding: 0; }
@@ -2091,7 +2097,7 @@ label.dienst-feld:focus-within { border-color: var(--blue); }
 
 /* Blatt: Von/Bis schlicht im Rahmen, Kategorie weiß mit Rand (Board Buchungsblätter 10/11) */
 dialog.fenster.blatt-neu .blatt-feld .kapsel-feld {
-  display: flex; width: 100%; height: 26px; min-height: 0; padding: 0; margin: 0;
+  display: flex; width: 100%; height: auto; min-height: 26px; padding: 0; margin: 0;
   background: none; border: 0; border-radius: 0; font-size: 16px; font-weight: 400; color: var(--ink); justify-content: flex-start;
 }
 dialog.fenster.blatt-neu .kapsel-wahl[role="radiogroup"] .kapsel > span:not(.x) {
@@ -3021,6 +3027,7 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
 .fz-stapel .hinweis { flex-basis: 100%; margin: 0; }
 .fz-stapel-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fz-stapel-knoepfe .fz-grund { min-width: 240px; height: 40px; }
+.fz-stapel-knoepfe .feld-kasten { flex: 1 1 240px; }
 
 /* Plätze › Sperrungen */
 .sperr-gruppen { display: grid; gap: 22px; max-width: 860px; }

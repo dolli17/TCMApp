@@ -403,10 +403,10 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
             Danach ist die Forderung wieder offen.
             {f.art === "schluesselpfand" && " Ist der Schlüssel schon zurück oder die Mitgliedschaft beendet, wird sie storniert, außer das Pfand war schon ausgezahlt."}
           </p>
-          <input
-            className="fz-grund" value={grund} maxLength={500} disabled={laeuft} onChange={(e) => setGrund(e.target.value)}
-            placeholder="Grund, z. B. falsche Person" aria-label="Grund"
-          />
+          <label className="feld-kasten">
+            <span>Grund</span>
+            <input placeholder=" " value={grund} maxLength={500} disabled={laeuft} onChange={(e) => setGrund(e.target.value)} />
+          </label>
           <button data-laden type="button" className="knopf leise breit" disabled={laeuft || grund.trim() === ""} onClick={zuruecknehmen}>
             {jetzt === "erlassen" ? "Erlass zurücknehmen" : "Zahlung zurücknehmen"}
           </button>
@@ -450,10 +450,10 @@ function ForderungDetail({ f, onSchliessen }: { f: ForderungUebersichtZeile; onS
             </select>
           )}
           {braucheGrund && (
-            <input
-              className="fz-grund" value={grund} onChange={(e) => setGrund(e.target.value)}
-              placeholder={weg === "erlassen" ? "Grund, z. B. Austritt" : "Grund, z. B. doppelt angelegt"} aria-label="Grund"
-            />
+            <label className="feld-kasten">
+              <span>Grund</span>
+              <input placeholder=" " value={grund} onChange={(e) => setGrund(e.target.value)} />
+            </label>
           )}
           <button data-laden
             type="button" className="knopf haupt breit"
@@ -507,7 +507,10 @@ function StapelLeiste({ zeilen, onExport, onFertig }: {
       {meldung && <Rueckmeldung meldung={meldung} />}
       {erlassen ? (
         <div className="fz-stapel-knoepfe">
-          <input className="fz-grund" value={grund} onChange={(e) => setGrund(e.target.value)} placeholder="Grund für alle, z. B. Austritt" aria-label="Grund für alle" />
+          <label className="feld-kasten">
+            <span>Grund für alle</span>
+            <input placeholder=" " value={grund} onChange={(e) => setGrund(e.target.value)} />
+          </label>
           <button type="button" className="knopf leise" onClick={() => setErlassen(false)}>Zurück</button>
           <button data-laden type="button" className="knopf gefahr" disabled={laeuft || grund.trim() === "" || ids.length === 0} onClick={() => ausfuehren("erlassen")}>
             {ids.length} erlassen

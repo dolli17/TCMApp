@@ -5,6 +5,7 @@ import { berlinDay, formatCents, isoDateLabel } from "@tcm/core";
 import { beitragsgemeinschaftBilden } from "@/app/admin/mitglieder/[id]/finanz-aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import type { PersonWahl } from "@/components/ForderungAnlegen";
+import { HinweisFeld } from "@/components/HinweisFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { meldungZeigen, mitAntwort, Rueckmeldung, useNochOffen } from "@/components/Rueckmeldung";
 import { SperrGrund } from "@/components/SperrGrund";
@@ -61,16 +62,20 @@ export function BeitragsgemeinschaftBlatt({
     <FensterKnopf titel="Beitragsgemeinschaft bilden" offen onSchliessen={onSchliessen}>
       {fehler && <Rueckmeldung meldung={{ ok: false, text: fehler }} />}
       <div className="formraster">
-        <label className="breit">
-          <span>Partner</span>
-          <input
-            list="gemeinschaft-personen" value={name} disabled={laeuft} autoComplete="off" placeholder="Name suchen"
-            onChange={(e) => setName(e.target.value)}
-          />
-          <datalist id="gemeinschaft-personen">
-            {personen.map((p) => <option key={p.id} value={p.name} />)}
-          </datalist>
-        </label>
+        <HinweisFeld className="breit" name="Partner" hinweis="Namen tippen und in der Liste wählen.">
+          {(angaben) => (
+            <>
+              <input
+                {...angaben}
+                list="gemeinschaft-personen" value={name} disabled={laeuft} autoComplete="off"
+                onChange={(e) => setName(e.target.value)}
+              />
+              <datalist id="gemeinschaft-personen">
+                {personen.map((p) => <option key={p.id} value={p.name} />)}
+              </datalist>
+            </>
+          )}
+        </HinweisFeld>
         <label className="breit">
           <span>Beitragsart</span>
           <select value={art} disabled={laeuft} onChange={(e) => setArt(e.target.value)}>
@@ -87,7 +92,7 @@ export function BeitragsgemeinschaftBlatt({
         </label>
         <label className="breit">
           <span>Hinweis (freiwillig)</span>
-          <input type="text" value={hinweis} disabled={laeuft} maxLength={500} onChange={(e) => setHinweis(e.target.value)} />
+          <input placeholder=" " type="text" value={hinweis} disabled={laeuft} maxLength={500} onChange={(e) => setHinweis(e.target.value)} />
         </label>
       </div>
       <p className="blatt-erklaerung">

@@ -6,6 +6,7 @@ import {
   beitragsartSpeichern, beitragsartUmschalten, beitragspreisSetzen,
 } from "@/app/admin/finanzen/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
+import { HinweisFeld } from "@/components/HinweisFeld";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { StaffelEditor } from "@/components/StaffelEditor";
@@ -161,29 +162,31 @@ export function BeitragsartenPflege({
           onSchliessen={() => blattSetzen(false)}
         >
           <div className="formraster">
-            <label>
-              <span>Code</span>
-              <input
-                type="text"
-                value={form.code}
-                disabled={!neu || laeuft}
-                placeholder="erwachsene"
-                onChange={(e) => setForm({ ...form, code: e.target.value })}
-              />
-            </label>
+            <HinweisFeld name="Code" hinweis={neu && "z. B. erwachsene. Bleibt unveränderlich."}>
+              {(angaben) => (
+                <input
+                  {...angaben}
+                  type="text"
+                  value={form.code}
+                  disabled={!neu || laeuft}
+                  onChange={(e) => setForm({ ...form, code: e.target.value })}
+                />
+              )}
+            </HinweisFeld>
             <label>
               <span>Name</span>
               <input
                 type="text"
                 value={form.name}
                 disabled={laeuft}
-                placeholder="Erwachsene"
+                placeholder=" "
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
               />
             </label>
             <label className="breit">
               <span>Beschreibung</span>
               <input
+                placeholder=" "
                 type="text"
                 value={form.beschreibung}
                 disabled={laeuft}
@@ -217,6 +220,7 @@ export function BeitragsartenPflege({
                 <label>
                   <span>Gilt ab Jahr</span>
                   <input
+                    placeholder=" "
                     type="number"
                     min={jahr}
                     max={jahr + 5}
@@ -226,13 +230,13 @@ export function BeitragsartenPflege({
                   />
                 </label>
                 <label>
-                  <span>Jahresbeitrag</span>
+                  <span>Jahresbeitrag in Euro</span>
                   <input
                     type="text"
                     inputMode="decimal"
                     value={preis}
                     disabled={laeuft}
-                    placeholder="120,00"
+                    placeholder=" "
                     onChange={(e) => setPreis(e.target.value)}
                   />
                 </label>

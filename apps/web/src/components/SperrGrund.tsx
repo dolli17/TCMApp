@@ -6,7 +6,7 @@
  * wählen“. Ohne Grund (null) erscheint nichts – auch nicht, während etwas
  * läuft; dann sagt der Knopf selbst „Wird gespeichert…“.
  */
-export function SperrGrund({ grund }: { grund: string | null }) {
+export function SperrGrund({ grund, id }: { grund: string | null; id?: string }) {
   if (!grund) return null;
-  return <p className="sperrgrund">{grund}</p>;
+  return <p className="sperrgrund" id={id}>{grund}</p>;
 }

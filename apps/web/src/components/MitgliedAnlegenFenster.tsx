@@ -7,6 +7,7 @@ import { berlinDay, formatCents } from "@tcm/core";
 import { mitgliedAnlegen } from "@/app/admin/mitglieder/aktionen";
 import type { Beitragsart } from "@/lib/beitragsarten";
 import { useVerwerfenFrage } from "@/components/VerwerfenFrage";
+import { HinweisFeld } from "@/components/HinweisFeld";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
@@ -65,7 +66,7 @@ export function MitgliedAnlegenFenster({
       <span className="griff" aria-hidden="true" />
       <BlattKopf titel="Mitglied anlegen" onSchliessen={() => dialog.current?.close()} />
       {/* Kurz, damit die Beitragsart am Desktop ohne Rollen sichtbar bleibt (U61).
-          Nummer und Eintritt erklären sich über "freiwillig" und den Platzhalter. */}
+          Die Nummer erklärt sich über ihren Hinweis, der Eintritt über "freiwillig". */}
       <p className="gruppen-fuss blatt-einleitung">
         Mit E-Mail-Adresse geht sofort die Einladung zur App raus. Ohne Adresse entsteht
         die Person ohne Zugang; einladen geht später in der Akte.
@@ -81,11 +82,11 @@ export function MitgliedAnlegenFenster({
           <div className="formraster">
             <label className="halb">
               <span>Vorname</span>
-              <input name="vorname" required autoComplete="off" />
+              <input placeholder=" " name="vorname" required autoComplete="off" />
             </label>
             <label className="halb">
               <span>Nachname</span>
-              <input name="nachname" required autoComplete="off" />
+              <input placeholder=" " name="nachname" required autoComplete="off" />
             </label>
             <label className="halb">
               <span>Geschlecht</span>
@@ -105,6 +106,7 @@ export function MitgliedAnlegenFenster({
             <label className="halb">
               <span>E-Mail <small className="freiwillig">(für den Zugang)</small></span>
               <input
+                placeholder=" "
                 type="email"
                 name="email"
                 autoComplete="off"
@@ -114,24 +116,23 @@ export function MitgliedAnlegenFenster({
             </label>
             <label className="halb">
               <span>Telefon</span>
-              <input type="tel" name="mobil" required autoComplete="off" />
+              <input placeholder=" " type="tel" name="mobil" required autoComplete="off" />
             </label>
             <label className="breit">
               <span>Straße und Hausnummer</span>
-              <input name="strasse" required autoComplete="off" />
+              <input placeholder=" " name="strasse" required autoComplete="off" />
             </label>
             <label className="halb">
               <span>PLZ</span>
-              <input name="plz" required autoComplete="off" inputMode="numeric" />
+              <input placeholder=" " name="plz" required autoComplete="off" inputMode="numeric" />
             </label>
             <label className="halb">
               <span>Ort</span>
-              <input name="ort" required autoComplete="off" />
+              <input placeholder=" " name="ort" required autoComplete="off" />
             </label>
-            <label className="halb">
-              <span>Mitgliedsnummer <small className="freiwillig">(freiwillig)</small></span>
-              <input name="nummer" placeholder="automatisch" autoComplete="off" />
-            </label>
+            <HinweisFeld className="halb" name="Mitgliedsnummer" hinweis="Leer: automatisch vergeben.">
+              {(angaben) => <input {...angaben} name="nummer" autoComplete="off" />}
+            </HinweisFeld>
             <label className="halb">
               <span>Eintritt <small className="freiwillig">(freiwillig)</small></span>
               <KapselFeld type="date" name="beginn" defaultValue={heute} />

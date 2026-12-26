@@ -108,7 +108,7 @@ export function SerienFormular({
       <div className="formraster">
         <label>
           <span>Titel</span>
-          <input value={form.titel} onChange={(e) => neu({ titel: e.target.value })} placeholder="z. B. Training Damen 40" />
+          <input value={form.titel} onChange={(e) => neu({ titel: e.target.value })} placeholder=" " />
         </label>
         <label className="halb">
           <span>Art</span>

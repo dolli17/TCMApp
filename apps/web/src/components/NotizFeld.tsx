@@ -24,15 +24,10 @@ export function NotizFeld({ mitglied }: { mitglied: string }) {
         });
       }}
     >
-      <input
-        ref={feld}
-        id="notiz"
-        name="notiz"
-        aria-label="Notiz für den Vorstand"
-        placeholder="Notiz für den Vorstand schreiben …"
-        maxLength={2000}
-        autoComplete="off"
-      />
+      <label>
+        <span>Notiz für den Vorstand</span>
+        <input ref={feld} id="notiz" name="notiz" placeholder=" " maxLength={2000} autoComplete="off" />
+      </label>
       <button type="submit" className="knopf klein" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Speichert …" erfolg={meldung?.ok}>Speichern</KnopfInhalt></button>
       {meldung && !meldung.ok && <p className="notiz-meldung fehler einblenden" role="alert">{meldung.text}</p>}
       <Rueckmeldung meldung={meldung?.ok ? meldung : null} />

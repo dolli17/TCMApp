@@ -168,6 +168,15 @@ export default function PasswortSetzenSeite() {
     };
   }, []);
 
+  // Ein angezeigter Fehler bleibt stehen, bis die Eingabe stimmt.
+  function nachpruefen() {
+    const a = erstes.current?.value ?? "", b = zweites.current?.value ?? "";
+    if (ungueltig && (ungueltig === "erstes" ? a.length >= 8 : a === b)) {
+      setUngueltig(null);
+      setFehler(null);
+    }
+  }
+
   async function speichern(e: React.FormEvent) {
     e.preventDefault();
     setFehler(null);
@@ -228,9 +237,7 @@ export default function PasswortSetzenSeite() {
           </AnmeldeHinweis>
         </div>
       ) : (
-        <form noValidate onSubmit={speichern} onInput={() => {
-          if (ungueltig) { setUngueltig(null); setFehler(null); }
-        }}>
+        <form noValidate onSubmit={speichern} onInput={nachpruefen}>
           {konto && (
             <p className="anmelde-kopf">
               Für das Konto <strong>{konto}</strong>
@@ -241,6 +248,7 @@ export default function PasswortSetzenSeite() {
               <label>
                 <span className="anmelde-etikett">Neues Passwort</span>
                 <input
+                  placeholder=" "
                   type={zeigen ? "text" : "password"}
                   value={passwort}
                   onChange={(e) => setPasswort(e.target.value)}
@@ -259,6 +267,7 @@ export default function PasswortSetzenSeite() {
               <label>
                 <span className="anmelde-etikett">Noch einmal</span>
                 <input
+                  placeholder=" "
                   type={zeigen ? "text" : "password"}
                   ref={zweites}
                   aria-invalid={ungueltig === "zweites" || undefined}

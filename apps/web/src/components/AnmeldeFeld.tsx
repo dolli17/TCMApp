@@ -7,20 +7,21 @@ export function useAnmeldePruefung() {
   const id = useId();
   const [fehler, setFehler] = useState<{ feld: string; text: string } | null>(null);
 
-  function pruefen(form: HTMLFormElement) {
-    const feld = form.querySelector<HTMLInputElement>("input:invalid");
-    if (!feld) {
-      setFehler(null);
-      return true;
-    }
+  function grund(feld: HTMLInputElement) {
+    if (feld.validity.valid) return null;
     const text = feld.dataset.feld === "passwort"
       ? "Bitte gib dein Passwort ein."
       : feld.validity.valueMissing
         ? "Bitte gib deine E-Mail-Adresse ein."
         : "Bitte gib eine gültige E-Mail-Adresse ein.";
-    setFehler({ feld: feld.dataset.feld ?? "", text });
-    feld.focus();
-    return false;
+    return { feld: feld.dataset.feld ?? "", text };
+  }
+
+  function pruefen(form: HTMLFormElement) {
+    const feld = form.querySelector<HTMLInputElement>("input:invalid");
+    setFehler(feld && grund(feld));
+    feld?.focus();
+    return !feld;
   }
 
   function eingabe(name: "email" | "passwort") {
@@ -28,7 +29,8 @@ export function useAnmeldePruefung() {
       "data-feld": name,
       "aria-invalid": fehler?.feld === name || undefined,
       "aria-describedby": fehler?.feld === name ? id : undefined,
-      onInput: () => { if (fehler?.feld === name) setFehler(null); },
+      // Der Grund bleibt stehen, bis die Eingabe stimmt.
+      onInput: (e: React.FormEvent<HTMLInputElement>) => { if (fehler?.feld === name) setFehler(grund(e.currentTarget)); },
     };
   }
 
@@ -39,9 +41,9 @@ export function useAnmeldePruefung() {
  * Eingabezeile der Anmeldeseiten (TCM-56, Vorlage AnmeldeFeld in
  * apps/ios/…/Anmeldung/AnmeldeSeite.swift)
  *
- * Steht in einer .anmelde-gruppe als eigener Kasten: die Beschriftung klein
- * oben im Kasten, darunter die Eingabe (wie die Felder der übrigen Seiten im
- * neuen Design). Mit `passwort` verdeckt das Feld die Eingabe und trägt
+ * Steht in einer .anmelde-gruppe als eigener Kasten: die Beschriftung im
+ * leeren Feld groß, sonst klein oben, darunter die Eingabe (wie die Felder
+ * der übrigen Seiten im neuen Design, kasten-felder.css). Mit `passwort` verdeckt das Feld die Eingabe und trägt
  * rechts ein Auge zum Anzeigen.
  */
 export function AnmeldeFeld({
@@ -59,7 +61,7 @@ export function AnmeldeFeld({
     <div className="anmelde-zeile">
       <label>
         <span className="anmelde-etikett">{beschriftung}</span>
-        <input {...rest} type={typ} />
+        <input placeholder=" " {...rest} type={typ} />
       </label>
       {passwort && <PasswortAuge sichtbar={sichtbar} umschalten={() => setSichtbar((s) => !s)} />}
     </div>

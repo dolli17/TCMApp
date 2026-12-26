@@ -139,7 +139,7 @@ function RechtstextBlatt({ gruppe, bearbeitet, onSchliessen }: {
         <div className="formraster">
           <label className="breit">
             <span>Titel</span>
-            <input type="text" required maxLength={200} disabled={laeuft} value={titel} onChange={(e) => setTitel(e.target.value)} />
+            <input placeholder=" " type="text" required maxLength={200} disabled={laeuft} value={titel} onChange={(e) => setTitel(e.target.value)} />
           </label>
           {!bearbeitet && (
             <label className="breit">
@@ -153,7 +153,7 @@ function RechtstextBlatt({ gruppe, bearbeitet, onSchliessen }: {
           )}
           <label className="breit">
             <span>Text</span>
-            <textarea required rows={16} disabled={laeuft} aria-describedby="h-textregeln" value={text} onChange={(e) => setText(e.target.value)} />
+            <textarea placeholder=" " required rows={16} disabled={laeuft} aria-describedby="h-textregeln" value={text} onChange={(e) => setText(e.target.value)} />
           </label>
         </div>
         <p className="blatt-erklaerung" id="h-textregeln">

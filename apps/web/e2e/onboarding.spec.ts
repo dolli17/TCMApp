@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
   LK_FELD_FEHLER,
+  LK_FELD_HINWEIS,
   LK_FELD_LABEL,
   MANDAT_INHABER_HINWEIS,
   ONBOARDING_SCHRITT_TITEL as TITEL,
@@ -127,7 +128,7 @@ test.describe("Onboarding", () => {
     await page.getByRole("button", { name: "Speichern und weiter" }).click();
     await expect(page.getByText(LK_FELD_FEHLER)).toBeVisible();
     await expect(page.getByLabel(LK_FELD_LABEL)).toBeFocused();
-    await expect(page.getByLabel(LK_FELD_LABEL)).toHaveAccessibleDescription(LK_FELD_FEHLER);
+    await expect(page.getByLabel(LK_FELD_LABEL)).toHaveAccessibleDescription(`z. B. 18,5. ${LK_FELD_HINWEIS} ${LK_FELD_FEHLER}`);
     await page.getByLabel(LK_FELD_LABEL).fill("18,4");
     await page.getByLabel("nuLiga-ID").fill("e2e-onboarding");
     await page.getByRole("button", { name: "Speichern und weiter" }).click();

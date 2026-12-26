@@ -6,6 +6,7 @@ import {
   EVENT_KINDS, EVENT_KIND_LABEL, eventFormularPruefen, type EventFormular, type EventKind,
 } from "@tcm/core";
 import { veranstaltungSpeichern } from "@/app/admin/veranstaltungen/aktionen";
+import { HinweisFeld } from "@/components/HinweisFeld";
 import { KapselFeld } from "./KapselFeld";
 
 /**
@@ -96,11 +97,11 @@ export function VeranstaltungsFormular({
         <div className="formraster">
           <label>
             <span>Titel</span>
-            <input value={f.title} onChange={(e) => setze("title", e.target.value)} required maxLength={120} />
+            <input placeholder=" " value={f.title} onChange={(e) => setze("title", e.target.value)} required maxLength={120} />
           </label>
           <label>
             <span>Beschreibung</span>
-            <textarea rows={3} value={f.description} onChange={(e) => setze("description", e.target.value)} />
+            <textarea placeholder=" " rows={3} value={f.description} onChange={(e) => setze("description", e.target.value)} />
           </label>
           <label className="halb">
             <span>Beginn</span>
@@ -112,7 +113,7 @@ export function VeranstaltungsFormular({
           </label>
           <label>
             <span>Ort</span>
-            <input value={f.location} onChange={(e) => setze("location", e.target.value)} />
+            <input placeholder=" " value={f.location} onChange={(e) => setze("location", e.target.value)} />
           </label>
         </div>
       </section>
@@ -127,18 +128,19 @@ export function VeranstaltungsFormular({
           <>
             <div className="formraster">
               <label className="halb">
-                <span>Anmeldeschluss</span>
-                <KapselFeld type="datetime-local" value={f.schluss} onChange={(e) => setze("schluss", e.target.value)} zeitLabel="Uhrzeit Schluss" />
-                <small>Leer: bis zum Beginn.</small>
+                <span id="anmeldeschluss">Anmeldeschluss</span>
+                <KapselFeld
+                  type="datetime-local" value={f.schluss} onChange={(e) => setze("schluss", e.target.value)} zeitLabel="Uhrzeit Schluss"
+                  aria-labelledby="anmeldeschluss" aria-describedby="anmeldeschluss-hinweis"
+                />
+                <small id="anmeldeschluss-hinweis">Leer: bis zum Beginn.</small>
               </label>
-              <label className="halb">
-                <span>Plätze höchstens</span>
-                <input inputMode="numeric" value={f.plaetze} onChange={(e) => setze("plaetze", e.target.value)} />
-                <small>
-                  Personen, Begleitpersonen eingerechnet. Leer: unbegrenzt.
-                  {angemeldet > 0 ? ` Schon angemeldet: ${angemeldet}.` : ""}
-                </small>
-              </label>
+              <HinweisFeld
+                className="halb" name="Plätze höchstens"
+                hinweis={`Personen, Begleitpersonen eingerechnet. Leer: unbegrenzt.${angemeldet > 0 ? ` Schon angemeldet: ${angemeldet}.` : ""}`}
+              >
+                {(angaben) => <input {...angaben} inputMode="numeric" value={f.plaetze} onChange={(e) => setze("plaetze", e.target.value)} />}
+              </HinweisFeld>
             </div>
             <label className="schalter">
               <input type="checkbox" role="switch" className="schalter-feld" checked={f.begleitung} onChange={(e) => setze("begleitung", e.target.checked)} />
@@ -158,7 +160,7 @@ export function VeranstaltungsFormular({
           <div className="formraster">
             <label>
               <span>Stunden je Teilnahme</span>
-              <input type="number" min={1} max={24} step={1} inputMode="numeric" value={f.stunden} onChange={(e) => setze("stunden", e.target.value)} />
+              <input placeholder=" " type="number" min={1} max={24} step={1} inputMode="numeric" value={f.stunden} onChange={(e) => setze("stunden", e.target.value)} />
             </label>
           </div>
           <p className="hinweis">
@@ -181,7 +183,7 @@ export function VeranstaltungsFormular({
                 <div className="formraster">
                   <label>
                     <span>Preis pro Person (€)</span>
-                    <input inputMode="decimal" value={f.preis} onChange={(e) => setze("preis", e.target.value)} placeholder="18,00" />
+                    <input inputMode="decimal" value={f.preis} onChange={(e) => setze("preis", e.target.value)} placeholder=" " />
                   </label>
                 </div>
                 <p className="hinweis">

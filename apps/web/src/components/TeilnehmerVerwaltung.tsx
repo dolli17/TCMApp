@@ -190,6 +190,7 @@ export function TeilnehmerVerwaltung({
                         <label className="halb">
                           <span>Begleitpersonen</span>
                           <input
+                            placeholder=" "
                             inputMode="numeric" value={bearbeiten.begleitung}
                             aria-label={`Begleitpersonen von ${z.name}`}
                             onChange={(e) => setBearbeiten({ ...bearbeiten, begleitung: e.target.value })}
@@ -199,6 +200,7 @@ export function TeilnehmerVerwaltung({
                       <label className={mitBegleitung ? "halb" : undefined}>
                         <span>Bemerkung</span>
                         <input
+                          placeholder=" "
                           value={bearbeiten.bemerkung} maxLength={500}
                           aria-label={`Bemerkung von ${z.name}`}
                           onChange={(e) => setBearbeiten({ ...bearbeiten, bemerkung: e.target.value })}
@@ -321,7 +323,7 @@ export function TeilnehmerVerwaltung({
           <div className="formraster">
             <label className={mitBegleitung ? undefined : "halb"}>
               <span>Mitglied nachtragen</span>
-              <input list="event-mitglieder" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" />
+              <input list="event-mitglieder" value={name} onChange={(e) => setName(e.target.value)} placeholder=" " />
               <datalist id="event-mitglieder">
                 {waehlbar.map((m) => <option key={m.id} value={m.name} />)}
               </datalist>
@@ -329,12 +331,12 @@ export function TeilnehmerVerwaltung({
             {mitBegleitung && (
               <label className="halb">
                 <span>Begleitpersonen</span>
-                <input inputMode="numeric" value={begleitung} onChange={(e) => setBegleitung(e.target.value)} />
+                <input placeholder=" " inputMode="numeric" value={begleitung} onChange={(e) => setBegleitung(e.target.value)} />
               </label>
             )}
             <label className="halb">
               <span>Bemerkung</span>
-              <input value={bemerkung} onChange={(e) => setBemerkung(e.target.value)} maxLength={500} />
+              <input placeholder=" " value={bemerkung} onChange={(e) => setBemerkung(e.target.value)} maxLength={500} />
             </label>
           </div>
           <button data-laden type="submit" className="knopf haupt" disabled={laeuft}>Anmelden</button>

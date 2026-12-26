@@ -679,13 +679,14 @@ test.describe("Mitgliederverwaltung", () => {
     // irgendetwas an die Datenbank geht.
     const feld = karte.getByLabel("IBAN");
     await feld.fill("DE89370400440532013001");
+    await feld.blur();
     await expect(karte.locator(".feldfehler")).toContainText("nicht gültig");
     await expect(feld).toHaveAccessibleDescription(/IBAN ist nicht gültig/);
     const erfassen = karte.locator("form").getByRole("button", { name: "Mandat erfassen" });
     await expect(erfassen).toBeDisabled();
 
     await feld.fill("DE89370400440532013000");
-    await expect(karte).toContainText("Prüfziffer stimmt: DE89 3704 0044 0532 0130 00");
+    await expect(feld).toHaveAccessibleDescription("Prüfziffer stimmt: DE89 3704 0044 0532 0130 00");
     await erfassen.click();
     await expect(erfolgIn(karte)).toContainText("Mandat erfasst");
 

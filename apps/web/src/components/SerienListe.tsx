@@ -203,7 +203,7 @@ function SerienFenster({
           </label>
           <label className="breit">
             <span>Titel</span>
-            <input type="text" value={titel} onChange={(e) => setTitel(e.target.value)} />
+            <input placeholder=" " type="text" value={titel} onChange={(e) => setTitel(e.target.value)} />
           </label>
         </div>
 

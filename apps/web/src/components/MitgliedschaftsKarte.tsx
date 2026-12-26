@@ -136,7 +136,7 @@ export function MitgliedschaftsKarte(props: Props) {
               </div>
               <label>
                 <span>Grund</span>
-                <input type="text" name="grund" placeholder="z. B. Umzug" />
+                <input type="text" name="grund" placeholder=" " />
               </label>
             </div>
             <p className="hinweis">Offene Forderungen bleiben bestehen – ein Austritt löscht keine Schulden.</p>
