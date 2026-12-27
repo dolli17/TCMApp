@@ -28,6 +28,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
 import de.tcmuckensturm.app.bildschirme.home.Beispiele
 import de.tcmuckensturm.app.daten.MeineBuchung
+import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.OffenesSpiel
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.daten.PlatzQuelle
@@ -70,6 +71,7 @@ class PlaetzeAblaufTest {
         override suspend fun spieleMit(belegungId: String) = warte()
         override suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean) = warte()
         override suspend fun setzeUm(belegungId: String, platzId: String, tag: String, minute: Int, grund: String?) = warte()
+        override suspend fun sperre(platzId: String, von: Instant, bis: Instant, typCode: String, grund: String, verdraengen: Boolean) = warte()
     }
 
     private class Spiele : SpieleQuelle {
@@ -77,13 +79,14 @@ class PlaetzeAblaufTest {
         var offen = listOf(Beispiele.offen[0].copy(frei = 1))
         var meine: List<MeineBuchung> = emptyList()
         var kommtAn = true
+        var meineKommenAn = true
         var geladen = 0
 
         fun dabei() {
             offen = offen.map { it.copy(binDabei = true, frei = 0) }
         }
 
-        override suspend fun meineBuchungen() = meine
+        override suspend fun meineBuchungen() = if (meineKommenAn) meine else throw Meldung("Keine Verbindung zum Server.")
         override suspend fun offeneSpiele(): List<OffenesSpiel> {
             geladen++
             return if (kommtAn) offen else awaitCancellation()
@@ -220,6 +223,50 @@ class PlaetzeAblaufTest {
         assertEquals(1, q.antworten.size)
         assertNull(m.fenster)
         zaehle("Platz 2 ist gebucht").assertCountEquals(1)
+        drehen()
+        zaehle("Platz 2 ist gebucht").assertCountEquals(0)
+    }
+
+    // ---- Sperren --------------------------------------------------------------------
+
+    private val imWeg = PlatzErgebnis(false, "1 Buchung liegt in diesem Zeitraum.", kollisionen = 1)
+
+    private fun zeigeSperren(q: Gehalten): PlaetzeModell {
+        val m = zeige(q) { buchenAuf(platz("p2")!!, 17 * 60) }
+        tippe(compose.onNode(hasText("Stattdessen sperren", substring = true) and hasClickAction()))
+        tippe("Sperren")
+        q.antworten.antworte(imWeg)
+        return m
+    }
+
+    /** Die Rueckfrage schuetzt nur ihren eigenen Knopf vor dem schnellen zweiten Tipp. */
+    @Test
+    fun nachDochNichtGehtDerNaechsteKnopfSofort() {
+        val q = Gehalten(PlatzAttrappe(platzrechte = true))
+        zeigeSperren(q)
+        tippe("1 Buchung verdrängen")
+        assertEquals("die Rueckfrage hat noch niemand gelesen", 1, q.antworten.size)
+        tippe("Doch nicht")
+        compose.onNodeWithContentDescription("Mitspieler suchen").performTextInput("Eva")
+        compose.waitForIdle()
+        warte(64)
+        tippe("Muster, Eva")
+        tippe(buchen)
+        assertEquals(2, q.antworten.size)
+    }
+
+    /** Was der Knopf tut, bleibt gleich, also auch sein Name. */
+    @Test
+    fun scheitertDasVerdraengenBleibtDerNameDesKnopfs() {
+        val q = Gehalten(PlatzAttrappe(platzrechte = true))
+        zeigeSperren(q)
+        warte(1_500)
+        tippe("1 Buchung verdrängen")
+        q.antworten.antworte(PlatzErgebnis(false, "Das geht gerade nicht."))
+        warte(1_500)
+        zaehle("Das geht gerade nicht.").assertCountEquals(1)
+        knopf("1 Buchung verdrängen").assertIsEnabled()
+        knopf("Sperren").assertDoesNotExist()
     }
 
     // ---- Stornieren -----------------------------------------------------------------
@@ -412,6 +459,33 @@ class PlaetzeAblaufTest {
         zaehle("Keine Antwort erhalten.").assertCountEquals(0)
         assertEquals(1, haken)
         zaehle("Hat doch geklappt.").assertCountEquals(1)
+    }
+
+    /** Eine der beiden Listen genuegt als Beleg, und die andere bleibt stehen. */
+    @Test
+    fun mitspielenOhneAntwortEineListeGenuegt() {
+        val q = Spiele()
+        val s = zeigeSpiele(q)
+        tippe(mitspielen)
+        q.dabei()
+        q.meineKommenAn = false
+        q.antworten.antworte(ohneAntwort)
+        warte(1_000)
+        zaehle("Du bist dabei").assertCountEquals(1)
+        zaehle("Hat doch geklappt.").assertCountEquals(1)
+        assertNotNull(s.inhalt?.meine?.wert)
+    }
+
+    /** Die Datenbank hat ja gesagt. Das steht gleich da, auch wenn die Liste noch laedt. */
+    @Test
+    fun mitspielenMeldetVorDemNachladen() {
+        val q = Spiele()
+        zeigeSpiele(q)
+        q.kommtAn = false
+        tippe(mitspielen)
+        q.antworten.antworte(PlatzErgebnis(true, "Du bist eingetragen."))
+        warte(500)
+        zaehle("Du bist eingetragen.").assertCountEquals(1)
     }
 
     /** Laedt auch die Liste nicht, bleibt sie stehen, und mit ihr der Grund. */

@@ -211,8 +211,8 @@ class PlaetzeModellTest {
 
     private val ohneAntwort = PlatzErgebnis(false, "Keine Verbindung.", ohneAntwort = true, erfolg = "Hat geklappt.")
 
-    private suspend fun PlaetzeModell.bucheP2(mitspieler: String = "m1") =
-        buchen("p2", PlatzAttrappe.TAG, 17 * 60, "einzel", listOf(mitspieler), emptyList(), sucht = false)
+    private suspend fun PlaetzeModell.bucheP2(mitspieler: String = "m1", art: String = "einzel") =
+        buchen("p2", PlatzAttrappe.TAG, 17 * 60, art, listOf(mitspieler), emptyList(), sucht = false)
 
     private val gebucht = PlatzAttrappe.EIGENE.copy(
         belegungId = "neu", platzId = "p2", beginn = PlatzAttrappe.zeit(17 * 60), ende = PlatzAttrappe.zeit(18 * 60), spielerIds = listOf("m1"),
@@ -249,12 +249,14 @@ class PlaetzeModellTest {
         assertEquals("gebucht von jemand anderem", "Der Platz ist belegt.", m.bucheP2().grund.text)
         quelle.belegung = quelle.belegung.dropLast(1) + gebucht
         assertEquals("dort steht noch ein anderer Mitspieler", "Der Platz ist belegt.", m.bucheP2("m2").grund.text)
+        assertEquals("dort steht noch die andere Spielform", "Der Platz ist belegt.", m.bucheP2(art = "doppel").grund.text)
         assertNull(m.meldung)
         assertEquals(Knopfstand.Erfolg, m.bucheP2())
     }
 
+    /** Im Plan zu fehlen beweist nichts: Vielleicht liegt die Buchung inzwischen an einem anderen Tag. */
     @Test
-    fun stornierenOhneAntwortSiehtImPlanNach() = runTest {
+    fun stornierenOhneAntwortBleibtOffen() = runTest {
         val quelle = PlatzAttrappe().apply { stornoAntwort = ohneAntwort }
         val m = geladen(quelle)
         m.oeffne(PlatzAttrappe.EIGENE)
@@ -264,10 +266,9 @@ class PlaetzeModellTest {
         )
         assertFalse(offen.erneut)
         quelle.belegung -= PlatzAttrappe.EIGENE
-        assertEquals("Hat geklappt.", (m.stornieren("eigen", "") as Knopfstand.Geschafft).text)
-        // Laedt auch der Plan nicht, ist nichts bewiesen.
-        quelle.fehler = "Keine Verbindung zum Server."
         assertTrue(m.stornieren("eigen", "").grund.ohneAntwort)
+        runCurrent()
+        assertTrue("der Plan zeigt, was jetzt gilt", m.belegung.none { it.belegungId == "eigen" })
     }
 
     /** Zweimal gespeichert gilt derselbe Stand. */

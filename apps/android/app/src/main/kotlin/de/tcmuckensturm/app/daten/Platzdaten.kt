@@ -75,8 +75,8 @@ data class Mitglied(
 /** Was sperrung_anlegen und sperrung_aendern zurueckgeben. */
 @Serializable
 private data class SperrErgebnis(
-    val angelegt: Int? = null,
-    val verdraengt: Int? = null,
+    val angelegt: Int,
+    val verdraengt: Int,
 )
 
 /**
@@ -396,7 +396,7 @@ class Platzdaten(private val client: SupabaseClient) : PlatzQuelle {
         verdraengen: Boolean,
     ): PlatzErgebnis = try {
         val e = gesperrt("sperrung_aendern", sperrParameter(belegungId, platzIds, von, bis, typCode, grund, verdraengen))
-        PlatzErgebnis(ok = true, meldung = PlaetzeLogik.sperreGeaendert(e.verdraengt ?: 0))
+        PlatzErgebnis(ok = true, meldung = PlaetzeLogik.sperreGeaendert(e.verdraengt))
     } catch (e: Meldung) {
         sperrFehler(e)
     }

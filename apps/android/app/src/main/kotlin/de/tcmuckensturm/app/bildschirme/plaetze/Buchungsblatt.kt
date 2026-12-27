@@ -185,8 +185,12 @@ private class Knoepfe(val blatt: Blatt) {
     fun offen(knopf: String): Boolean = von(knopf).haelt
 
     fun senden(knopf: String, arbeit: suspend () -> Knopfstand) {
-        if (vorgang.knopfZu) return
-        if (wer != knopf) vorgang.fehlerVerwerfen()
+        if (vorgang.gesperrt) return
+        if (wer != knopf) {
+            // Was noch niemand lesen konnte, schuetzt nur den Knopf, an dem es steht.
+            vorgang.ungelesen = false
+            vorgang.fehlerVerwerfen()
+        }
         wer = knopf
         vorgang.senden(arbeit)
     }

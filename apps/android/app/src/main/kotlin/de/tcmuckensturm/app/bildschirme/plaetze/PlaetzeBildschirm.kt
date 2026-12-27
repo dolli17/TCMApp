@@ -79,6 +79,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -112,8 +113,10 @@ import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Abstand
 import de.tcmuckensturm.kern.Zeit
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 @Composable
 fun PlaetzeBildschirm() {
@@ -331,13 +334,19 @@ fun PlaetzeInhalt(
     }
 }
 
-/** Zeigt eine Rueckmeldung in der Leiste. Stand der Haken schon am Knopf, wird sie nur vorgelesen. */
+/**
+ * Zeigt eine Rueckmeldung in der Leiste. Stand der Haken schon am Knopf, wird sie nur vorgelesen. Abgehakt wird vor dem
+ * Zeigen und gezeigt im eigenen Scope wie bei `MeldungZeigen` im Konto: Nach Tabwechsel oder Hell/Dunkel kommt nichts noch einmal.
+ */
 @Composable
 private fun Melden(h: Hinweis?, snackbar: SnackbarHostState, weg: (Hinweis) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val zuletzt = remember { arrayOf<Job?>(null) }
     LaunchedEffect(h) {
         if (h == null || h.still) return@LaunchedEffect
-        snackbar.showSnackbar(HinweisSnackbar(h))
         weg(h)
+        zuletzt[0]?.cancel()
+        zuletzt[0] = scope.launch { snackbar.showSnackbar(HinweisSnackbar(h)) }
     }
     Ansage(h?.takeIf { it.still }?.text, warten = BLATT_ZU) { h?.let(weg) }
 }

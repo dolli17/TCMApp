@@ -433,6 +433,8 @@ class PlaetzeModell(
     }
 
     private fun offen(vielleicht: String): Knopfstand {
+        // Sonst hiesse es nach dem Schliessen "nicht mehr frei", obwohl dort vielleicht die eigene Buchung steht.
+        auswahl = null
         nachladen()
         return Knopfstand.Gescheitert(Knopffehler(MitgliederLogik.ohneAntwort(vielleicht), ohneAntwort = true))
     }
@@ -467,15 +469,13 @@ class PlaetzeModell(
         // Aber nur, wenn dort steht, was das Blatt zeigt, nicht noch die Mitspieler von davor.
         if (!r.ok && !imPlan(tag) { plan ->
                 plan.any {
-                    stelle.trifft(it) && it.istEigene == true && it.spielerIds.orEmpty().toSet() == mitglieder.toSet() &&
-                        it.gaeste.orEmpty().size == gaeste.size && (it.suchtMitspieler == true) == sucht && it.suchfilter == filter
+                    stelle.trifft(it) && it.istEigene == true && it.artSchluessel == typ &&
+                        it.spielerIds.orEmpty().toSet() == mitglieder.toSet() && it.gaeste.orEmpty().size == gaeste.size &&
+                        (it.suchtMitspieler == true) == sucht && it.suchfilter == filter
                 }
             }
         ) {
-            if (!r.ohneAntwort) return Knopfstand.Gescheitert(Knopffehler(r.meldung))
-            // Sonst hiesse es nach dem Schliessen "nicht mehr frei", obwohl dort vielleicht die eigene Buchung steht.
-            auswahl = null
-            return offen("Der Platz ist vielleicht schon gebucht.")
+            return if (r.ohneAntwort) offen("Der Platz ist vielleicht schon gebucht.") else Knopfstand.Gescheitert(Knopffehler(r.meldung))
         }
         nurFrei = false
         meldung = Hinweis(
@@ -513,22 +513,20 @@ class PlaetzeModell(
             plan.any { it.belegungId == id && it.binDabei == true }
         }
 
+    // Beim Absagen beweist der Plan nichts: Fehlt die Buchung dort, liegt sie vielleicht nur an einem anderen Tag.
+
     suspend fun stornieren(id: String, grund: String): Knopfstand =
-        entfernt(id, quelle.storniereBuchung(id, grund), "Die Buchung ist vielleicht schon storniert.")
+        ausgang(quelle.storniereBuchung(id, grund), "Die Buchung ist vielleicht schon storniert.")
 
     /** Als Mitspieler austragen - das storniert die ganze Buchung. */
     suspend fun austragen(id: String): Knopfstand =
-        entfernt(id, quelle.verlasseBuchung(id), "Die Buchung ist vielleicht schon storniert.")
+        ausgang(quelle.verlasseBuchung(id), "Die Buchung ist vielleicht schon storniert.")
 
     suspend fun terminAbsagen(id: String, grund: String): Knopfstand =
-        entfernt(id, quelle.sageSerienterminAb(id, grund), "Der Termin ist vielleicht schon abgesagt.")
+        ausgang(quelle.sageSerienterminAb(id, grund), "Der Termin ist vielleicht schon abgesagt.")
 
     suspend fun sperreAufheben(id: String): Knopfstand =
-        entfernt(id, quelle.hebeSperreAuf(id), "Die Sperrung ist vielleicht schon aufgehoben.")
-
-    /** Das Blatt ging aus dem Plan auf. Fehlt die Belegung dort jetzt, ist sie weg. */
-    private suspend fun entfernt(id: String, r: PlatzErgebnis, vielleicht: String): Knopfstand =
-        ausgang(r, vielleicht) { plan -> plan.none { it.belegungId == id } }
+        ausgang(quelle.hebeSperreAuf(id), "Die Sperrung ist vielleicht schon aufgehoben.")
 
     suspend fun umsetzen(id: String, courtId: String, tag: String, minute: Int, grund: String): Knopfstand {
         val dort = Markierung.Stelle(courtId, Zeit.berlinTime(tag, minute))
@@ -539,7 +537,7 @@ class PlaetzeModell(
 
     /**
      * Sperren. Liegen Buchungen im Weg, kommt deren Zahl ueber `kollision`
-     * zurueck, und der Knopf fragt nach ("1 Buchung verdraengen") - nach einem anderen Nein null.
+     * zurueck, und der Knopf fragt nach ("1 Buchung verdraengen"). So heisst er dann, bis man zurueckgeht.
      */
     suspend fun sperren(
         courtId: String,
@@ -549,7 +547,7 @@ class PlaetzeModell(
         typ: String,
         grund: String,
         verdraengen: Boolean,
-        kollision: (Int?) -> Unit,
+        kollision: (Int) -> Unit,
     ): Knopfstand {
         val beginn = Zeit.berlinTime(tag, von)
         val r = quelle.sperre(courtId, beginn, Zeit.berlinTime(tag, bis), typ, grund, verdraengen)
@@ -565,16 +563,16 @@ class PlaetzeModell(
         typ: String,
         grund: String,
         verdraengen: Boolean,
-        kollision: (Int?) -> Unit,
+        kollision: (Int) -> Unit,
     ): Knopfstand {
         val r = quelle.aendereSperre(id, platzIds, Zeit.berlinTime(tag, von), Zeit.berlinTime(tag, bis), typ, grund, verdraengen)
         return kollisionOder(r, kollision) { ausgang(r, "Die Änderung ist vielleicht schon gespeichert.", Markierung.Buchung(id)) }
     }
 
-    /** Nach dem Erfolg bleibt der Name des Knopfs bis zum Wechsel stehen. */
-    private suspend fun kollisionOder(r: PlatzErgebnis, kollision: (Int?) -> Unit, sonst: suspend () -> Knopfstand): Knopfstand {
-        if (!r.ok) kollision(r.kollisionen)
-        return if (!r.ok && r.kollisionen != null) Knopfstand.Umbenannt else sonst()
+    private suspend fun kollisionOder(r: PlatzErgebnis, kollision: (Int) -> Unit, sonst: suspend () -> Knopfstand): Knopfstand {
+        val n = r.kollisionen?.takeIf { !r.ok } ?: return sonst()
+        kollision(n)
+        return Knopfstand.Umbenannt
     }
 
     /** Belegung eines anderen Tages, fuer das Umsetzen dorthin. */

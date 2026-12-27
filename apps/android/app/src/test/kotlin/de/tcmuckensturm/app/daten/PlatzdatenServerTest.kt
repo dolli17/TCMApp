@@ -290,6 +290,8 @@ class PlatzdatenServerTest : ServerTest() {
                 assertTrue("$name bei $fremd: $r", !r.ok && r.ohneAntwort)
             }
         }
+        server.sonst = { Antwort(200, "[{}]") }
+        for (name in listOf("sperren", "sperre aendern")) assertTrue(name, aktionen.getValue(name)().ohneAntwort)
     }
 
     /**

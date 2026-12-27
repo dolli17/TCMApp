@@ -144,21 +144,23 @@ class SpieleModell(
 
     override fun onCleared() = vorgaenge.values.forEach { it.beenden() }
 
-    /** `behalten`: Laedt es nicht, bleibt die Liste stehen und mit ihr der Grund am Knopf. */
+    /** `behalten`: Laedt eine Liste nicht, bleibt sie stehen und mit ihr der Grund am Knopf. */
     suspend fun laden(behalten: Boolean = false) {
         val nr = ++angefragt
-        val neu = coroutineScope {
+        val (meine, offen) = coroutineScope {
             val meine = async { Abschnitt.von { quelle.meineBuchungen() } }
             val offen = async { Abschnitt.von { quelle.offeneSpiele() } }
-            val m = meine.await()
-            SpieleInhalt(m, offen.await().let { o -> o.wert?.let { Abschnitt.Wert(SpieleLogik.abgleich(it, m.wert.orEmpty())) } ?: o })
+            meine.await() to offen.await()
         }
-        if (nr < gezeigt || behalten && (neu.meine.wert == null || neu.offen.wert == null)) return
+        if (nr < gezeigt) return
         gezeigt = nr
-        inhalt = neu
+        val alt = inhalt?.takeIf { behalten }
+        val m = alt?.meine?.takeIf { meine.wert == null } ?: meine
+        val o = alt?.offen?.takeIf { offen.wert == null } ?: offen
+        inhalt = SpieleInhalt(m, o.wert?.let { Abschnitt.Wert(SpieleLogik.abgleich(it, m.wert.orEmpty())) } ?: o)
         laedt = false
         // "Du bist vielleicht schon eingetragen" hat sich damit beantwortet.
-        neu.offen.wert.orEmpty().forEach { if (it.binDabei == true) vorgaenge[it.belegungId]?.fehlerVerwerfen() }
+        inhalt?.offen?.wert.orEmpty().forEach { if (it.binDabei == true) vorgaenge[it.belegungId]?.fehlerVerwerfen() }
     }
 
     /** Herunterziehen und "Erneut versuchen": mit Kreis. */
@@ -188,13 +190,18 @@ class SpieleModell(
         val v = vorgang(id)
         v.senden {
             val r = quelle.spieleMit(id)
-            if (r.ok) laden() else withTimeoutOrNull(NACHSEHEN) { laden(behalten = true) }
+            if (r.ok) {
+                meldung = Hinweis(true, r.meldung)
+                laden()
+            } else {
+                withTimeoutOrNull(NACHSEHEN) { laden(behalten = true) }
+            }
             val zeile = inhalt?.offen?.wert?.firstOrNull { it.belegungId == id }
-            val dabei = r.ok || inhalt?.meine?.wert?.any { it.belegungId == id } == true
+            val dabei = r.ok || zeile?.binDabei == true || inhalt?.meine?.wert?.any { it.belegungId == id } == true
             val text = if (r.ohneAntwort) "Keine Antwort erhalten. Du bist vielleicht schon eingetragen. Lade neu und sieh zuerst nach." else r.meldung
             when {
                 dabei -> {
-                    meldung = Hinweis(true, r.erfolg ?: r.meldung)
+                    if (!r.ok) meldung = Hinweis(true, r.erfolg ?: r.meldung)
                     if (zeile?.binDabei == true) Knopfstand.Erfolg else Knopfstand.Ruhe
                 }
                 zeile == null -> {
