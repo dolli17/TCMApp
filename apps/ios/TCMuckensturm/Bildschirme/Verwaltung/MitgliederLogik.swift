@@ -283,6 +283,34 @@ enum MitgliederLogik {
         stand == "erlassen" ? "Erlass zurückgenommen." : "Zahlung zurückgenommen."
     }
 
+    // MARK: Ohne Antwort
+
+    // Es kann trotzdem geklappt haben: was zuerst zu pruefen ist. Der Knopf behaelt seinen Namen.
+
+    private static func ohneAntwort(_ vielleicht: String) -> String {
+        "Keine Antwort erhalten. \(vielleicht) Schließe das Blatt, lade neu und sieh zuerst nach."
+    }
+
+    static let schluesselOhneAntwort = ohneAntwort("Der Schlüssel ist vielleicht schon ausgegeben.")
+    static let gemeinschaftOhneAntwort = ohneAntwort("Die Beitragsgemeinschaft besteht vielleicht schon.")
+    static let staffelOhneAntwort = ohneAntwort("Der Anteil ist vielleicht schon gespeichert.")
+    static func zuruecknehmenOhneAntwort(_ stand: String) -> String {
+        ohneAntwort(stand == "erlassen" ? "Der Erlass ist vielleicht schon zurückgenommen." : "Die Zahlung ist vielleicht schon zurückgenommen.")
+    }
+    // Hier hilft Schliessen nicht: Der Entwurf waere weg. Nachgesehen wird ohnehin (RechtstexteSeite).
+    static let neueFassungOhneAntwort =
+        "Keine Antwort erhalten. Die neue Fassung gilt vielleicht schon. Die App sieht nach, bevor sie noch einmal veröffentlicht."
+    /// Seit der Rueckfrage hat jemand anderes veroeffentlicht. Die naechste nennt dann diese Fassung.
+    static func neuereFassung(_ fassung: Int) -> String {
+        "Inzwischen gilt Fassung \(fassung). Sieh sie dir an, bevor du sie ersetzt."
+    }
+    static let textOhneAntwort =
+        "Keine Antwort erhalten. Der Text ist vielleicht schon gespeichert. Ein zweiter Versuch legt ihn nicht doppelt an."
+    /// Das Blatt ist zu, die Seite darunter frisch geladen.
+    static func aufDerSeite(_ fehler: Meldung) -> String {
+        fehler.ohneAntwort ? "Keine Antwort erhalten. Sieh hier nach, ob es trotzdem geklappt hat." : fehler.text
+    }
+
     static let grundGrenze = 500
 
     /// Der Grund ist Pflicht, hoechstens 500 Zeichen (zahlung_zuruecknehmen).
@@ -437,15 +465,6 @@ enum MitgliederLogik {
     /// kanonisch gleich wie Swifts `==` (U+FA19 und U+795E sind dort gleich).
     static func genauGleich(_ a: String, _ b: String) -> Bool {
         a.unicodeScalars.elementsEqual(b.unicodeScalars)
-    }
-
-    /// Ob im Blatt noch genau der gesendete Entwurf steht (Titel getrimmt).
-    static func gleicherEntwurf(
-        gesendet: (titel: String, text: String, giltFuer: String), jetzt: (titel: String, text: String, giltFuer: String)
-    ) -> Bool {
-        let t = { (s: String) in s.trimmingCharacters(in: .whitespacesAndNewlines) }
-        return genauGleich(t(gesendet.titel), t(jetzt.titel)) && genauGleich(gesendet.text, jetzt.text)
-            && gesendet.giltFuer == jetzt.giltFuer
     }
 
     /// Nach einem Fehler beim Speichern: Gilt jetzt genau der Entwurf (die Antwort

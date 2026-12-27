@@ -352,6 +352,12 @@ extension View {
 enum FehlerAnsage {
     /// Austauschbar, damit Tests mithoeren koennen.
     static var senden: (String) -> Void = { UIAccessibility.post(notification: .announcement, argument: $0) }
+    /// Waehrend ein Blatt schliesst: Mit Vorrang, sonst redet VoiceOver mit der neuen Seite darueber hinweg.
+    static var beimWechsel: (String) -> Void = {
+        UIAccessibility.post(notification: .announcement, argument: NSAttributedString(
+            string: $0, attributes: [.accessibilitySpeechAnnouncementPriority: UIAccessibilityPriority.high]
+        ))
+    }
 }
 
 extension View {
@@ -506,13 +512,16 @@ struct RahmenFeld: View {
     @FocusState private var imFeld: Bool
     @Environment(\.accessibilityReduceMotion) private var ruhig
     @Environment(\.isEnabled) private var bedienbar
+    @Environment(\.eingabeSteht) private var steht
+    /// Gesperrt Getipptes, fuer einen Augenblick. Nur ein neuer Wert schreibt das Feld neu, sonst bliebe es darin stehen.
+    @State private var verworfen: String?
 
     private var aktiv: Bool { (imFeld || tausch != nil) && !gesperrt }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                inhalt
+                inhalt.environment(\.isEnabled, bedienbar || steht && imFeld)
                 if gesperrt {
                     Image(systemName: "lock").font(.footnote).foregroundStyle(Farbe.muted).accessibilityHidden(true)
                 } else if geheim {
@@ -586,7 +595,12 @@ struct RahmenFeld: View {
 
     /// SwiftUI schreibt schon beim Antippen denselben Text zurueck. Die Formulare nehmen beim Schreiben ihren Fehler weg; er soll aber bis zur Korrektur stehen.
     private var geschrieben: Binding<String> {
-        Binding(get: { text }, set: { if $0 != text { text = $0 } })
+        Binding(get: { verworfen ?? text }, set: {
+            if $0 == text { return }
+            guard steht else { return text = $0 }
+            verworfen = $0
+            Task { verworfen = nil }
+        })
     }
 
     private var eingabe: some View {
@@ -765,7 +779,8 @@ struct GrossKnopf: View {
     var body: some View {
         if let vorgang {
             VorgangKnopf(
-                titel: titel, vorne: vorne, hinten: hinten, getoent: stil == .zweit, gesperrt: gesperrt, vorgang: vorgang, aktion: aktion
+                titel: titel, vorne: vorne, hinten: hinten, getoent: stil == .zweit, gesperrt: gesperrt, federt: stil != .rot,
+                vorgang: vorgang, aktion: aktion
             )
         } else {
             schlicht

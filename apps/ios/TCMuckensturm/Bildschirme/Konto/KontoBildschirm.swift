@@ -46,6 +46,15 @@ struct KontoBildschirm: View {
     @State private var aktualisiert = false
     @State private var blatt: KontoBlatt?
     @State private var meldung: String?
+    @State private var fehlerMeldung: String?
+    /// Zaehlt das Laden und merkt sich, welches zuletzt zu sehen war: Eine aeltere Antwort ersetzt keine neuere.
+    /// `noetig`: ab welchem der Stand enthaelt, was ein Formular geaendert hat.
+    @State private var geladen = (gestartet: 0, gezeigt: 0, noetig: 0)
+    /// Was davon noch laeuft.
+    @State private var laeufe: [Int: Task<KontoInhalt, Never>] = [:]
+    /// Aenderungen aus Formularen, deren Antwort noch aussteht.
+    @State private var unterwegs = 0
+    @State private var offenesMandat: OffenesMandat?
     @State private var abmeldenFragen = false
     /// „Fehler melden“ aus der Gruppe „App“: das Blatt zum Einreichen.
     @State private var melden: RueckmeldungsArt?
@@ -67,7 +76,6 @@ struct KontoBildschirm: View {
                         if laedt && inhalt == nil {
                             ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
                         } else if let d = inhalt {
-                            let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
                             Profilkopf(profil: d.profil, erneut: erneut) { gehe(.blatt(.daten)) }
                             AbrechnungKurzKarte(
                                 forderungen: d.forderungen, getraenke: d.getraenke, erneut: erneut,
@@ -82,14 +90,19 @@ struct KontoBildschirm: View {
                                 Karte { SymbolZeile(symbol: "rectangle.portrait.and.arrow.right", titel: "Abmelden", farbe: Farbe.redInk, ende: .keins) }
                             }
                             .buttonStyle(.plain)
-                            // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
-                            Button(KontoLogik.endeTitel(d.profil.wert ?? nil)) { blatt = .loeschen }
-                                .font(.subheadline)
-                                .foregroundStyle(Farbe.redInk)
-                                .buttonStyle(.plain)
-                                .frame(maxWidth: .infinity)
-                                .padding(.top, 4)
-                                .id("kuendigen")
+                            if let f = d.profil.fehler {
+                                // Ohne Profil ist offen, ob eine Kuendigung laeuft. „Kündigen“ saehe aus wie eine Antwort.
+                                FehlerZeile(text: f, erneut: erneut)
+                            } else {
+                                // Abgesetzt, damit niemand sie beim Abmelden streift (U44).
+                                Button(KontoLogik.endeTitel(d.profil.wert ?? nil)) { blatt = .loeschen }
+                                    .font(.subheadline)
+                                    .foregroundStyle(Farbe.redInk)
+                                    .buttonStyle(.plain)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.top, 4)
+                                    .id("kuendigen")
+                            }
                         }
                     }
                     .padding(.horizontal, Entwurf.rand)
@@ -109,16 +122,7 @@ struct KontoBildschirm: View {
                 case .profil, .einstellungen: einstellungenSeite
                 case .abrechnung: abrechnungSeite
                 case .ideen: IdeenBildschirm()
-                case let .blatt(art):
-                    KontoBlattInhalt(art: art, inhalt: inhalt, zuMandat: zuMandat, zu: { zurueck() }) { text in
-                        zurueck()
-                        meldung = text
-                        Task { await laden(.still) }
-                    } geaendert: {
-                        Task { await laden(.still) }
-                    } erneut: {
-                        Task { await laden(.nachladen) }
-                    }
+                case let .blatt(art): formular(art, zuMandat: zuMandat) { zurueck(von: art) }
                 }
             }
             .zurueckWischen()
@@ -143,20 +147,15 @@ struct KontoBildschirm: View {
         }
         // Ueber jeder Unterseite: gespeichert wird meist aus einer Formularseite heraus.
         .bestaetigung($meldung)
+        .bestaetigung($fehlerMeldung, ok: false)
         // Zurueck auf den Tab, etwa nach einem Getraenk: die Forderungen stimmen sonst nicht mehr (B19).
         .onAppear { if inhalt != nil { Task { await laden(.still) } } }
         // Die Kuendigung bleibt ein Blatt (Entwurf).
         .sheet(item: $blatt) { art in
-            KontoBlattInhalt(art: art, inhalt: inhalt, zu: { blatt = nil }) { text in
-                blatt = nil
-                meldung = text
-            } geaendert: {
-                Task { await laden(.still) }
-            } erneut: {}
-            .environment(sitzung)
+            formular(art) { blatt = nil }.environment(sitzung)
         }
         .sheet(item: $melden) { art in
-            RueckmeldungBlatt(art: art) { _, text in meldung = text }
+            RueckmeldungBlatt(art: art) { (meldung, fehlerMeldung) = ($0, nil) }
                 .environment(sitzung)
         }
         // Ein Fehltipp am Ende der Liste meldete sofort ab (U28).
@@ -167,8 +166,27 @@ struct KontoBildschirm: View {
         }
     }
 
-    private func zurueck() {
-        if !zustand.pfad.isEmpty { zustand.pfad.removeLast() }
+    private func formular(_ art: KontoBlatt, zuMandat: (() -> Void)? = nil, zu: @escaping () -> Void) -> some View {
+        KontoBlattInhalt(
+            art: art, inhalt: inhalt, veraltet: unterwegs > 0 || geladen.gezeigt < geladen.noetig, zaehle: { unterwegs += $0 },
+            zuMandat: zuMandat, erneut: erneut, zu: zu, offenesMandat: $offenesMandat
+        ) { text, haken in
+            if haken.schliesst { zu() }
+            (meldung, fehlerMeldung) = (haken.leiste(text), nil)
+        } gescheitert: {
+            (meldung, fehlerMeldung) = (nil, $0)
+        } geaendert: {
+            geladen.noetig = geladen.gestartet + 1
+            return Task {
+                await laden(.still)
+                return inhalt
+            }
+        }
+    }
+
+    /// Nur diese Seite schliessen: Ist sie schon weg, bleibt die davor stehen.
+    private func zurueck(von art: KontoBlatt) {
+        if zustand.pfad.last == .blatt(art) { zustand.pfad.removeLast() }
     }
 
     /// Eine Unterseite oeffnen.
@@ -205,7 +223,8 @@ struct KontoBildschirm: View {
                             .padding(.vertical, 6)
                     }
                     Karte {
-                        if let d = inhalt, KontoLogik.zeigeEinwilligungen(d.merkmale.wert) {
+                        // Nicht geladen heisst nicht, dass es keine gibt: Dort steht dann der Ladefehler.
+                        if let d = inhalt, d.merkmale.fehler != nil || KontoLogik.zeigeEinwilligungen(d.merkmale.wert) {
                             Button { gehe(.blatt(.einwilligungen)) } label: {
                                 SymbolZeile(symbol: "checkmark", titel: "Einwilligungen")
                             }
@@ -235,7 +254,6 @@ struct KontoBildschirm: View {
             ZurueckKopf()
             ScrollView {
                 if let d = inhalt {
-                    let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
                     AbrechnungSeite(
                         forderungen: d.forderungen, getraenke: d.getraenke,
                         sepa: KontoLogik.abrechnungSepa(mandat: d.mandat),
@@ -310,12 +328,28 @@ struct KontoBildschirm: View {
 
     private enum Art { case erstes, nachladen, still }
 
+    private var erneut: Erneut { Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } } }
+
     private func laden(_ art: Art) async {
-        if art == .nachladen { aktualisiert = true }
-        if art != .still { meldung = nil }
-        inhalt = await Self.lade(Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc))
+        if art == .nachladen {
+            aktualisiert = true
+            (meldung, fehlerMeldung) = (nil, nil)
+        }
+        geladen.gestartet += 1
+        let nummer = geladen.gestartet
+        let (konto, start) = (Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc))
+        let lauf = Task { await Self.lade(konto, start) }
+        laeufe[nummer] = lauf
+        let neu = await lauf.value
+        laeufe[nummer] = nil
+        guard nummer > geladen.gezeigt else { return }
+        geladen.gezeigt = nummer
+        inhalt = neu
         laedt = false
-        aktualisiert = false
+        // Ein juengeres Laden laeuft vielleicht noch.
+        if nummer == geladen.gestartet { aktualisiert = false }
+        // Auf ein aelteres, das haengt, warteten sonst Knopf und Einwilligungen weiter.
+        for (aelter, lauf) in laeufe where aelter < nummer { lauf.cancel() }
     }
 
     nonisolated static func lade(_ k: Kontodaten, _ s: Startdaten) async -> KontoInhalt {

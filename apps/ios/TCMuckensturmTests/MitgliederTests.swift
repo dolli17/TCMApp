@@ -375,14 +375,9 @@ final class MitgliederLogikTests: XCTestCase {
         fremde.titelWert = "Satzung neu"
         fremde.textMd = "## § 9"
         XCTAssertFalse(gilt(fremde))
-        // Vor einem erneuten Veroeffentlichen: schliessen nur, wenn im Blatt noch der gesendete Entwurf steht.
-        XCTAssertTrue(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "## § 1\n", "alle"), jetzt: (" Satzung", "## § 1\n", "alle")))
-        XCTAssertFalse(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "## § 1\n", "alle"), jetzt: ("Satzung", "## § 1 neu\n", "alle")))
-        XCTAssertFalse(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "## § 1\n", "alle"), jetzt: ("Satzung", "## § 1\n", "mitglieder")))
-        XCTAssertFalse(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "## § 1\n", "alle"), jetzt: ("Satzung 2", "## § 1\n", "alle")))
+        XCTAssertFalse(gilt(eigene, titel: "Satzung 2"))
         // Zeichen fuer Zeichen wie PostgreSQL, nicht kanonisch gleich wie Swifts ==.
         XCTAssertEqual("\u{FA19}", "\u{795E}")
-        XCTAssertFalse(MitgliederLogik.gleicherEntwurf(gesendet: ("Satzung", "\u{FA19}", "alle"), jetzt: ("Satzung", "\u{795E}", "alle")))
         var cjk = eigene
         cjk.textMd = "\u{FA19}"
         XCTAssertFalse(gilt(cjk, text: "\u{795E}"))
@@ -433,11 +428,11 @@ final class MitgliederdatenTests: XCTestCase {
         XCTAssertNil(a.letzte("schluessel_setzen")?["p_ohne_forderung"])
         f = await d.schluesselAusgeben(mitgliedschaftId: "m1", ohneForderung: true)
         XCTAssertEqual(a.letzte("schluessel_setzen")?["p_ohne_forderung"] as? Bool, true)
-        f = await d.schluesselZuruecknehmen(mitgliedschaftId: "m1")
+        _ = await d.schluesselZuruecknehmen(mitgliedschaftId: "m1")
         XCTAssertEqual(a.letzte("schluessel_setzen")?["p_schluessel"] as? Bool, false)
         a.setze("schluessel_setzen", .fehler("23514", "Die Mitgliedschaft hat schon einen Schlüssel."))
         f = await d.schluesselAusgeben(mitgliedschaftId: "m1", ohneForderung: false)
-        XCTAssertEqual(f, "Die Mitgliedschaft hat schon einen Schlüssel.")
+        XCTAssertEqual(f, Meldung(text: "Die Mitgliedschaft hat schon einen Schlüssel."))
     }
 
     func testPfandErledigenUndMandatEntsperren() async {
@@ -464,7 +459,7 @@ final class MitgliederdatenTests: XCTestCase {
     }
 
     func testBeitragsgemeinschaft() async {
-        a.setze("beitragsgemeinschaft_bilden", json: #""g1""#)
+        a.setze("beitragsgemeinschaft_bilden", json: #""c0000000-0000-4000-8000-000000000001""#)
         var f = await d.gemeinschaftBilden(a: "m1", b: "m2", beitragsart: "art", korrektur: false)
         XCTAssertNil(f)
         let p = a.letzte("beitragsgemeinschaft_bilden")
@@ -488,7 +483,7 @@ final class MitgliederdatenTests: XCTestCase {
     }
 
     func testRechtstexte() async {
-        a.setze("rechtstext_anlegen", json: #""r2""#)
+        a.setze("rechtstext_anlegen", json: #""c0000000-0000-4000-8000-000000000002""#)
         var f = await d.rechtstextAnlegen(code: "satzung", titel: "Satzung", text: "## § 1", giltFuer: "mitglieder")
         XCTAssertNil(f)
         XCTAssertEqual(

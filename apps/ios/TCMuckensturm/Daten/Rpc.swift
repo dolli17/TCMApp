@@ -55,6 +55,17 @@ struct Rpc: Sendable {
         Leser.parse(try await antwort(name, parameter).data)
     }
 
+    /// Wie `json`, glaubt aber nur der Datenbank: Sie nennt alle `felder`, auch die leeren. Aus einer Seite von davor
+    /// machte der Leser sonst "gibt es nicht".
+    func json(_ name: String, felder: [String]) async throws -> JSONWert {
+        let antwort = try await json(name)
+        guard felder.allSatisfy({ antwort[$0] != nil }) else { throw Self.fremdeAntwort }
+        return antwort
+    }
+
+    /// Status 200, aber nicht von der Datenbank.
+    static let fremdeAntwort = Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true)
+
     /// Ein Aufruf ohne Rueckgabe, der wirft.
     func ausfuehren(_ name: String, _ parameter: RpcParameter = [:]) async throws {
         _ = try await antwort(name, parameter)
@@ -67,6 +78,20 @@ struct Rpc: Sendable {
             return nil
         } catch {
             return Meldung.aus(error).text
+        }
+    }
+
+    /// Wie `schreiben`, unterscheidet aber ein Nein von einer fehlenden Antwort und glaubt nur der Datenbank: Auch was
+    /// davor steht, antwortet mit 200. `gibtKennung`: Sie schickt die Kennung des Neuen, sonst nichts oder `null`.
+    func versuche(_ name: String, _ parameter: RpcParameter = [:], gibtKennung: Bool = false) async -> Meldung? {
+        do {
+            let daten = try await antwort(name, parameter).data
+            let bestaetigt = gibtKennung
+                ? (try? JSONDecoder().decode(UUID.self, from: daten)) != nil
+                : daten.isEmpty || daten == Data("null".utf8)
+            return bestaetigt ? nil : Self.fremdeAntwort
+        } catch {
+            return Meldung.aus(error)
         }
     }
 }

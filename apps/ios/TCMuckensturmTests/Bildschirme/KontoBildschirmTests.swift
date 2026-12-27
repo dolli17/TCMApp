@@ -91,7 +91,7 @@ final class KontoBildschirmTests: BildschirmTestfall {
             for wert in werte { XCTAssertTrue(vorhanden.contains(wert), "„\(wert)“ steht in keinem Feld: \(vorhanden)") }
             await danach?(b)
         }) {
-            KontoBlattInhalt(art: art, inhalt: inhalt, zu: {}, gespeichert: { _ in }, geaendert: {}, erneut: {})
+            KontoBlattInhalt(art: art, inhalt: inhalt, erneut: Erneut(laeuft: false) {}, zu: {}, gespeichert: { _, _ in }, gescheitert: { _ in }, geaendert: { Task { nil } })
                 .environment(a.sitzung())
         }
     }
@@ -189,9 +189,9 @@ final class KontoBildschirmTests: BildschirmTestfall {
         await blatt(.bank, Attrappe(), erwartet: ["Bankverbindung & Mandat", "TCM-2026-00006", "Eva Elternteil", "0007"])
     }
 
-    func testBlattBankOhneMandat() async {
+    func testBlattBankOhneMandat() async throws {
         let a = Attrappe()
-        a.setze("mein_mandat", json: #"{"mandat":null,"braucht_mandat":true}"#)
+        a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat-ohne"))
         await blatt(.bank, a, erwartet: ["Bankverbindung & Mandat"], schemata: [.hell])
     }
 
@@ -215,7 +215,7 @@ final class KontoBildschirmTests: BildschirmTestfall {
             XCTAssertEqual(fehlt, [])
             XCTAssertFalse(b.texte().contains(KontoLoeschen.bestaetigungFrage))
         }) {
-            KontoBlattInhalt(art: .loeschen, inhalt: inhalt, zu: {}, gespeichert: { _ in }, geaendert: {}, erneut: {})
+            KontoBlattInhalt(art: .loeschen, inhalt: inhalt, erneut: Erneut(laeuft: false) {}, zu: {}, gespeichert: { _, _ in }, gescheitert: { _ in }, geaendert: { Task { nil } })
                 .environment(a.sitzung())
         }
     }

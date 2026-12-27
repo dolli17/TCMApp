@@ -106,6 +106,7 @@ struct PasswortSetzenBildschirm: View {
                 .id("wiederholung")
                 Text(PasswortTexte.setzenUnterzeile).font(.footnote).foregroundStyle(Farbe.ink2)
             }
+            .eingabenStehen(vorgang.gesperrt)
         }
     }
 
@@ -121,7 +122,10 @@ struct PasswortSetzenBildschirm: View {
 
     /// Nicht waehrend des Speicherns: die Antwort legte die gerade beendete Sitzung wieder ab.
     private func zurueck() {
-        if !vorgang.laeuft { sitzung.passwortSchliessen() }
+        guard !vorgang.laeuft else { return }
+        // Vor dem Schliessen, solange die Runde noch gilt: Steht der Haken schon, wird das Ergebnis dabei noch vorgelesen.
+        vorgang.vergiss()
+        sitzung.passwortSchliessen()
     }
 
     private var rueckfrageOffen: Binding<Bool> {
@@ -136,7 +140,8 @@ struct PasswortSetzenBildschirm: View {
         guard let lauf = vorgang.starte() else { return }
         if let fehler = PasswortRegeln.pruefen(passwort: passwort, wiederholung: wiederholung) {
             let feld = fehler == PasswortTexte.zuKurz ? "passwort" : "wiederholung"
-            return vorgang.gescheitert(lauf, Fehlschlag(text: fehler, feld: feld))
+            vorgang.gescheitert(lauf, Fehlschlag(text: fehler, feld: feld))
+            return
         }
         let (neu, runde) = (passwort, sitzung.linkRunde)
         Task {
@@ -147,9 +152,14 @@ struct PasswortSetzenBildschirm: View {
                 vorgang.gescheitert(lauf, Fehlschlag(
                     text: absage.ohneAntwort ? PasswortTexte.setzenOhneAntwort : absage.text, ohneAntwort: absage.ohneAntwort
                 ))
-            } else if vorgang.gelungen(lauf, meldung: "Passwort gespeichert.") {
-                // In die Weiche: sie kennt das offene Onboarding und "Kein Zugang".
-                sitzung.passwortSchliessen()
+            } else {
+                vorgang.gelungen(lauf) { haken in
+                    // Ueber der Rueckfrage zu einem neuen Link gehoert das nicht mehr dazu.
+                    guard runde == sitzung.linkRunde else { return }
+                    // In die Weiche: sie kennt das offene Onboarding und "Kein Zugang". Nach Zurueck nicht noch einmal.
+                    if haken.schliesst { sitzung.passwortSchliessen() }
+                    FehlerAnsage.beimWechsel("Passwort gespeichert.")
+                }
             }
         }
     }

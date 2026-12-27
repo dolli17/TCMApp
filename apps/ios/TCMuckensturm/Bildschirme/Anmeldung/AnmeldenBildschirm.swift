@@ -89,9 +89,11 @@ struct AnmeldenBildschirm: View {
             let absage = await sitzung.anmelden(email: email, passwort: passwort)
             guard vorgang.gilt(lauf) else { return }
             if let absage {
+                // "Zu viele Versuche" kann auch ein Proxy schicken: Dann soll man warten, nicht wiederholen.
+                let warten = absage.text == Anmeldefehler.zuVieleVersuche
                 // Der Text verraet bewusst nicht, ob die Adresse existiert.
                 vorgang.gescheitert(lauf, Fehlschlag(
-                    text: absage.text, wiederholbar: absage.ohneAntwort, ohneAntwort: absage.ohneAntwort
+                    text: absage.text, wiederholbar: absage.ohneAntwort && !warten, ohneAntwort: absage.ohneAntwort
                 ))
             } else if sitzung.anmeldungLaeuft {
                 angemeldet = true
