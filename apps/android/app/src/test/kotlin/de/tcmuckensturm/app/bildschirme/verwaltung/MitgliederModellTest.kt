@@ -256,6 +256,16 @@ class MitgliederModellTest {
 
     // ---- Schluessel ---------------------------------------------------------------------
 
+    /** Der Erfolg von vorhin stuende sonst auf der Seite, wenn das Blatt nach einem Fehler zugeht. */
+    @Test
+    fun gescheiterterVersuchNimmtDenErfolgDavorMit() = runTest {
+        val q = MitgliederAttrappe(schlicht = true, schreibfehler = "Dafür fehlt dir die Berechtigung.")
+        val m = mitglied(q)
+        m.melden("Schlüssel ausgegeben.", gesehen = false)
+        assertEquals("Dafür fehlt dir die Berechtigung.", grund(m.ausgeben("ms-clara", ohneForderung = false)))
+        assertNull(m.meldung)
+    }
+
     @Test
     fun schluesselAusgebenMitUndOhneForderung() = runTest {
         val q = MitgliederAttrappe(schlicht = true)
@@ -647,6 +657,10 @@ class MitgliederModellTest {
         assertEquals(emptyList<String>(), q.aufrufe)
         geschafft(m.speichern(SATZUNG_NEU.copy(ersetzt = 3)))
         assertEquals(1, q.aufrufe.size)
+        // Ein Text verschwindet nicht: Kommt er nicht mit, war das keine Antwort.
+        q.fassungen = emptyList()
+        assertEquals(MitgliederLogik.FASSUNG_OFFEN, grund(m.speichern(SATZUNG_NEU.copy(vorher = null, ersetzt = 1))))
+        assertEquals(1, q.aufrufe.size)
     }
 
     private fun mit(e: Fassungsentwurf) =
@@ -687,8 +701,8 @@ class MitgliederModellTest {
     }
 
     private companion object {
-        val SATZUNG_NEU = Fassungsentwurf("satzung", vorher = 2, id = null, titel = "Satzung 2027", text = "Neu.", giltFuer = "mitglieder")
-        val DATENSCHUTZ_NEU = Fassungsentwurf("datenschutz", vorher = 1, id = "r-datenschutz-1", titel = "Datenschutz", text = "Neu.", giltFuer = "alle")
+        val SATZUNG_NEU = Fassungsentwurf("satzung", vorher = 2, id = null, titel = "Satzung 2027", text = "Neu.", giltFuer = "mitglieder", ersetzt = 2)
+        val DATENSCHUTZ_NEU = Fassungsentwurf("datenschutz", vorher = 1, id = "r-datenschutz-1", titel = "Datenschutz", text = "Neu.", giltFuer = "alle", ersetzt = 1)
     }
 }
 

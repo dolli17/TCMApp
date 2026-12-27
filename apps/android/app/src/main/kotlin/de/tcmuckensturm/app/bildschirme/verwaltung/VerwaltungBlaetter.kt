@@ -359,8 +359,11 @@ private fun SperrenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, blatt: Bl
         VerdraengenFrage(
             k,
             ja = {
-                kollisionen = null
-                absenden(verdraengen = true)
+                // Null: Eine Eingabe hat die Frage schon zurueckgenommen, sie steht nur noch da.
+                if (kollisionen != null) {
+                    kollisionen = null
+                    absenden(verdraengen = true)
+                }
             },
             nein = { kollisionen = null },
         )
@@ -391,10 +394,11 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, blat
     val ergebnis = remember { BringIntoViewRequester() }
     val kollisionen = vorschau.orEmpty().filter { it.belegungId != null }
 
-    // Jede Aenderung macht die Vorschau ungueltig.
+    // Jede Aenderung macht die Vorschau ungueltig, und mit ihr die Rueckfrage dazu.
     fun <W> setze(neu: (W) -> SerienEingabe): (W) -> Unit = vorgang.eingabe {
         form = neu(it)
         vorschau = null
+        nachfragen = false
     }
 
     // Die Vorschau aendert nichts und darf beliebig oft kommen.
@@ -424,8 +428,9 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, blat
         knopf = if (v.isNullOrEmpty()) "Vorschau" else VerwaltungLogik.anlegenText(v.size, kollisionen.size),
         knopfGesperrt = form.title.isBlank() || schritt == VerwaltungLogik.SerienAktion.LEER,
         speichern = {
-            // Jetzt gelesen: Eine Eingabe, die noch nicht gezeichnet ist, macht die Vorschau schon ungueltig.
-            when (VerwaltungLogik.serienAktion(vorschau)) {
+            // Angelegt wird nur, was gerade zu sehen ist. Kam vor dem naechsten Bild noch eine Eingabe oder erst die
+            // Vorschau selbst, wird geprueft.
+            when (if (vorschau === v) schritt else VerwaltungLogik.SerienAktion.PRUEFEN) {
                 VerwaltungLogik.SerienAktion.PRUEFEN -> pruefen()
                 VerwaltungLogik.SerienAktion.LEER -> Unit
                 VerwaltungLogik.SerienAktion.NACHFRAGEN -> nachfragen = true
@@ -484,8 +489,10 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, blat
             abbrechenText = "Doch nicht",
             abbrechen = { nachfragen = false },
             bestaetigen = {
-                nachfragen = false
-                anlegen(verdraengen = true)
+                if (nachfragen) {
+                    nachfragen = false
+                    anlegen(verdraengen = true)
+                }
             },
         )
     }
@@ -594,8 +601,10 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
         VerdraengenFrage(
             k,
             ja = {
-                kollisionen = null
-                speichern(verdraengen = true)
+                if (kollisionen != null) {
+                    kollisionen = null
+                    speichern(verdraengen = true)
+                }
             },
             nein = { kollisionen = null },
         )

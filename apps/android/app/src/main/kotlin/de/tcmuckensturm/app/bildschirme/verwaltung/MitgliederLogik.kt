@@ -61,7 +61,7 @@ object MitgliederLogik {
         "Keine Antwort erhalten. Die neue Fassung gilt vielleicht schon. Die App sieht nach, bevor sie noch einmal veröffentlicht."
 
     /** Seit der Rueckfrage hat jemand anderes veroeffentlicht. Die naechste nennt dann diese Fassung. */
-    fun fassungNeuer(fassung: Int?) = "Inzwischen gilt Fassung $fassung. Sieh sie dir an, bevor du sie ersetzt."
+    fun fassungNeuer(fassung: Int) = "Inzwischen gilt Fassung $fassung. Sieh sie dir an, bevor du sie ersetzt."
     const val TEXT_OFFEN = "Keine Antwort erhalten. Der Text ist vielleicht schon gespeichert. Ein zweiter Versuch legt ihn nicht doppelt an."
 
     // ---- Datum --------------------------------------------------------------------

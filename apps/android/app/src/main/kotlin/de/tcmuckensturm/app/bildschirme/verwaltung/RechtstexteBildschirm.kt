@@ -198,6 +198,9 @@ private fun fettText(text: String) = buildAnnotatedString {
 
 // ---- Neue Fassung / Text bearbeiten -------------------------------------------------
 
+/** Die offene Rueckfrage vor "Neue Fassung": welche Fassung sie ersetzt, null ohne bisherige. */
+private data class Ersatzfrage(val fassung: Int?)
+
 /**
  * "Neue Fassung": Titel, Text und "Gilt für", vorbelegt mit der geltenden
  * Fassung; "Veröffentlichen" fragt erst nach. "Text bearbeiten": Titel und
@@ -219,13 +222,14 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, bla
     var titel by rememberSaveable(g.code, art) { mutableStateOf(anfang.first) }
     var text by rememberSaveable(g.code, art) { mutableStateOf(anfang.second) }
     var kreis by rememberSaveable(g.code, art) { mutableStateOf(anfang.third) }
-    var frage by blatt.merken("frage") { false }
+    // Die Rueckfrage gilt der Fassung, die sie nennt, auch wenn dahinter neu geladen wird.
+    var frage by blatt.merken<Ersatzfrage?>("frage") { null }
     val neu = art == FassungArt.NEU
     val geaendert = Triple(titel, text, kreis) != anfang
 
     // Beim Absenden gelesen: Der letzte Buchstabe ist vielleicht noch nicht gezeichnet.
-    fun absenden() = v.senden {
-        m.speichern(Fassungsentwurf(g.code, fassungBeimOeffnen, idBeimOeffnen.takeIf { !neu }, titel, text, kreis, ersetzt = aktiv?.fassung))
+    fun absenden(ersetzt: Int?) = v.senden {
+        m.speichern(Fassungsentwurf(g.code, fassungBeimOeffnen, idBeimOeffnen.takeIf { !neu }, titel, text, kreis, ersetzt))
     }
 
     FormBlatt(
@@ -234,7 +238,7 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, bla
         geaendert = geaendert,
         knopf = if (neu) "Veröffentlichen" else "Speichern",
         knopfGesperrt = titel.isBlank() || text.isBlank() || (fassungBeimOeffnen != null && !geaendert),
-        speichern = { if (neu) frage = true else absenden() },
+        speichern = { if (neu) frage = Ersatzfrage(aktiv?.fassung) else absenden(ersetzt = fassungBeimOeffnen) },
     ) {
         BlattKicker(g.name)
         RahmenFeld(
@@ -262,16 +266,16 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, bla
             BlattNotiz(MitgliederLogik.BEARBEITEN_SATZ)
         }
     }
-    if (frage) {
+    frage?.let { (ersetzt) ->
         Rueckfrage(
             titel = "Neue Fassung veröffentlichen?",
-            nachricht = MitgliederLogik.fassungFrage(aktiv?.fassung),
+            nachricht = MitgliederLogik.fassungFrage(ersetzt),
             aktion = "Veröffentlichen",
             gefahr = false,
-            abbrechen = { frage = false },
+            abbrechen = { frage = null },
             bestaetigen = {
-                frage = false
-                absenden()
+                frage = null
+                absenden(ersetzt)
             },
         )
     }

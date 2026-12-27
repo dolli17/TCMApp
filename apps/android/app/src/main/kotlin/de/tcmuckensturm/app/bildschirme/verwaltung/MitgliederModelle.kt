@@ -145,7 +145,11 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
         scope.launch { laden() }
     }
 
-    protected fun abgelehnt(grund: String, ohneAntwort: Boolean = false) = Knopfstand.Gescheitert(Knopffehler(grund, ohneAntwort = ohneAntwort))
+    /** Der Grund steht am Knopf. Der Erfolg eines Versuchs davor stuende sonst weiter auf der Seite dahinter. */
+    protected fun abgelehnt(grund: String, ohneAntwort: Boolean = false): Knopfstand {
+        meldung = null
+        return Knopfstand.Gescheitert(Knopffehler(grund, ohneAntwort = ohneAntwort))
+    }
 
     /**
      * Eine Aktion nach einer Rueckfrage: Erfolg und Fehler stehen oben auf der
@@ -400,7 +404,7 @@ data class Fassungsentwurf(
     val titel: String,
     val text: String,
     val giltFuer: String,
-    val ersetzt: Int? = vorher,
+    val ersetzt: Int?,
 )
 
 class RechtstexteModell(
@@ -419,7 +423,7 @@ class RechtstexteModell(
     private suspend fun gilt(e: Fassungsentwurf): Boolean? {
         if (!laden()) return null
         val aktiv = aktiv(e.code)
-        if (aktiv == null && e.vorher != null) return null
+        if (aktiv == null && (e.vorher != null || e.ersetzt != null)) return null
         return MitgliederLogik.entwurfGilt(aktiv, e.vorher, e.id, e.titel, e.text, e.giltFuer)
     }
 
@@ -439,7 +443,7 @@ class RechtstexteModell(
             val gilt = gilt(e) ?: return abgelehnt(fehler ?: MitgliederLogik.FASSUNG_OFFEN, ohneAntwort = true)
             if (gilt) return gespeichert(e)
             val jetzt = aktiv(e.code)?.fassung
-            if (jetzt != e.ersetzt) return abgelehnt(MitgliederLogik.fassungNeuer(jetzt))
+            if (jetzt != null && jetzt != e.ersetzt) return abgelehnt(MitgliederLogik.fassungNeuer(jetzt))
         }
         val r = if (e.id == null) quelle.rechtstextAnlegen(e.code, e.titel, e.text, e.giltFuer) else quelle.rechtstextAendern(e.id, e.vorher, e.titel, e.text)
         return when {

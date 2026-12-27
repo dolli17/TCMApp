@@ -9,12 +9,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -80,6 +84,7 @@ class KontoAblaufTest {
     private var geloescht = 0
     private var zu = 0
     private lateinit var blatt: Blatt
+    private var hindernisse = CompletableDeferred(emptyList<String>())
 
     /** Gesetzt: Die Absagen der Einwilligungen gehen wie in der App ueber dieses Modell. */
     private var modell: KontoModell? = null
@@ -94,7 +99,7 @@ class KontoAblaufTest {
         override suspend fun passwortSpeichern(neu: String) = frage("passwort")
         override suspend fun kuendigen(grund: String?) = frage("kuendigen")
         override suspend fun kuendigungZuruecknehmen() = frage("zuruecknehmen")
-        override suspend fun loeschHindernisse(): List<String> = emptyList()
+        override suspend fun loeschHindernisse(): List<String> = hindernisse.await()
         override suspend fun kontoLoeschen(bestaetigung: String, nachname: String) = frage("loeschen")
     }
 
@@ -136,8 +141,10 @@ class KontoAblaufTest {
     private fun knopf(name: String): SemanticsNodeInteraction = compose.onNode(hasText(name) and hasClickAction())
     private fun feld(name: String): SemanticsNodeInteraction = compose.onNode(hasContentDescription(name))
 
-    private fun tippe(name: String) {
-        knopf(name).performSemanticsAction(SemanticsActions.OnClick)
+    private fun tippe(name: String) = tippe(knopf(name))
+
+    private fun tippe(knoten: SemanticsNodeInteraction) {
+        knoten.performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         warte(64)
     }
@@ -338,6 +345,25 @@ class KontoAblaufTest {
         assertEquals("trikot=MEIER", antworten.single().first)
     }
 
+    /** Scrollt die Leiste mit und hat jemand weitergescrollt, meldet die Seite den Fehler, statt zurueckzuspringen. */
+    @Test
+    @Config(qualifiers = "w360dp-h300dp-xxhdpi")
+    fun weitergescrolltMeldetDieSeite() {
+        zeige(KontoBlatt.NOTFALL)
+        schreibe("Name", "Oma Meier")
+        tippe("Speichern")
+        warte(500)
+        knopf("Speichern").assertIsDisplayed()
+        compose.onNode(hasScrollAction()).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -10_000f) }
+        warte(1_000)
+        knopf("Speichern").assertIsNotDisplayed()
+        antworte(Ergebnis.fehler("Das geht gerade nicht."))
+        warte(1_500)
+        knopf("Speichern").assertIsNotDisplayed()
+        val orte = compose.onAllNodesWithText("Das geht gerade nicht.")
+        assertTrue(orte.fetchSemanticsNodes().indices.any { orte[it].isDisplayed() })
+    }
+
     // ---- Wo Wiederholen etwas doppelt taete ------------------------------------------------
 
     private fun bleibtBeimNamen(name: String, satz: String) {
@@ -446,6 +472,38 @@ class KontoAblaufTest {
 
     // ---- Kuendigung und Loeschen -------------------------------------------------------------
 
+    private fun hindernisseKommen() {
+        compose.runOnUiThread { hindernisse.complete(listOf(HINDERNIS)) }
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    /** Die Vorpruefung nimmt den Knopf weg. Nach dem Absenden braucht ihn der Grund der Datenbank. */
+    @Test
+    fun spaeteHindernisseNehmenDenGrundNicht() {
+        hindernisse = CompletableDeferred()
+        zeige(KontoBlatt.LOESCHEN, OHNE_MITGLIEDSCHAFT)
+        schreibe("Nachname", "Meier")
+        tippe(KontoLoeschen.ABSENDEN)
+        tippe(KontoLoeschen.BESTAETIGEN)
+        hindernisseKommen()
+        bleibtBeimNamen(KontoLoeschen.ABSENDEN, KontoLogik.LOESCHEN_OFFEN)
+    }
+
+    @Test
+    fun hindernisseNehmenDieRueckfrageWeg() {
+        hindernisse = CompletableDeferred()
+        zeige(KontoBlatt.LOESCHEN, OHNE_MITGLIEDSCHAFT)
+        schreibe("Nachname", "Meier")
+        tippe(KontoLoeschen.ABSENDEN)
+        val ja = knopf(KontoLoeschen.BESTAETIGEN)
+        compose.runOnUiThread { hindernisse.complete(listOf(HINDERNIS)) }
+        tippe(ja)
+        compose.onNodeWithText(KontoLoeschen.BESTAETIGEN).assertDoesNotExist()
+        compose.onNodeWithText(HINDERNIS).assertExists()
+        assertEquals(0, antworten.size)
+    }
+
     /** Das Blatt bleibt und sagt, was gilt. Dass dahinter schon "eingereicht" steht, macht aus dem Knopf keinen anderen. */
     @Test
     fun nachDerKuendigungStehtDasErgebnisImBlatt() {
@@ -497,6 +555,19 @@ class KontoAblaufTest {
         assertEquals(1, zu)
         assertEquals(1, geloescht)
         assertEquals(listOf(KontoLoeschen.GELOESCHT to false), gemeldet)
+    }
+
+    /** Laedt es dahinter neu, wird aus der offenen Frage keine andere. */
+    @Test
+    fun dieRueckfrageBleibtBeiDemWasSieFragt() {
+        zeige(KontoBlatt.LOESCHEN)
+        tippe(Kuendigung.ABSENDEN)
+        inhalt = EINGEREICHT
+        compose.waitForIdle()
+        warte(64)
+        compose.onNodeWithText(Kuendigung.ZURUECKNEHMEN_BESTAETIGEN).assertDoesNotExist()
+        tippe(Kuendigung.BESTAETIGEN)
+        assertEquals("kuendigen", antworten.single().first)
     }
 
     /** Ohne Stand weiss niemand, ob schon gekuendigt ist: Das Blatt bietet nichts an, bis er da ist. */
@@ -840,6 +911,7 @@ class KontoAblaufTest {
     )
 
     private companion object {
+        const val HINDERNIS = "Du hast noch offene Getränke."
         const val KEIN_NETZ = "Keine Verbindung zum Server."
         val EINGEREICHT = KontoBeispiel.inhalt.copy(
             profil = Abschnitt.Wert(

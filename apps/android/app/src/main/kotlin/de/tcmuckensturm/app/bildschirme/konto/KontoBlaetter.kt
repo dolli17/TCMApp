@@ -48,6 +48,8 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -101,6 +103,7 @@ import de.tcmuckensturm.app.bildschirme.PillenTon
 import de.tcmuckensturm.app.bildschirme.FeldReihe
 import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
+import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
 import de.tcmuckensturm.app.bildschirme.RunderKnopf
 import de.tcmuckensturm.app.bildschirme.SeiteMitLeiste
 import de.tcmuckensturm.app.bildschirme.eingabenStehen
@@ -417,21 +420,26 @@ private fun FormSeite(
             inhalt()
         }
     }
-    Column(Modifier.fillMaxSize().background(f.bg).statusBarsPadding().imePadding()) {
-        ZurueckKopf(if (grosserTitel) "" else titel, gesperrt = speichern != null && blatt.laeuft, aktion = { if (speichern != null) blatt.zurueck() else blatt.weg() })
-        if (speichern == null) {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), content = spalte)
-        } else {
-            SeiteMitLeiste(
-                leiste = {
-                    KnopfGruppe(blatt.vorgang, inLeiste = true) {
-                        GrossKnopf(speichernText, gesperrt = speichernGesperrt, bild = it, aktion = speichern)
-                    }
-                },
-                modifier = Modifier.weight(1f),
-                inhalt = spalte,
-            )
+    // Fuer den Fehler, wenn die Leiste mitscrollt und der Knopf gerade nicht zu sehen ist.
+    val meldungen = remember { SnackbarHostState() }
+    Box(Modifier.fillMaxSize().background(f.bg).statusBarsPadding().imePadding()) {
+        Column(Modifier.fillMaxSize()) {
+            ZurueckKopf(if (grosserTitel) "" else titel, gesperrt = speichern != null && blatt.laeuft, aktion = { if (speichern != null) blatt.zurueck() else blatt.weg() })
+            if (speichern == null) {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), content = spalte)
+            } else {
+                SeiteMitLeiste(
+                    leiste = {
+                        KnopfGruppe(blatt.vorgang, inLeiste = true, meldungen = meldungen) {
+                            GrossKnopf(speichernText, gesperrt = speichernGesperrt, bild = it, aktion = speichern)
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    inhalt = spalte,
+                )
+            }
         }
+        SnackbarHost(meldungen, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp)) { RueckmeldungAusSnackbar(it) }
     }
 }
 
@@ -831,12 +839,12 @@ private fun Blatt.gemeldet() = merken<Ergebnis?>("gemeldet") { null }
 private fun MitAnsage(blatt: Blatt, inhalt: @Composable () -> Unit) {
     val haptik = LocalHapticFeedback.current
     var gemeldet by blatt.gemeldet()
-    LaunchedEffect(gemeldet) {
-        gemeldet?.let { haptik.performHapticFeedback(if (it.ok) HapticFeedbackType.Confirm else HapticFeedbackType.Reject) }
-    }
     Box {
         inhalt()
-        Ansage(gemeldet?.meldung) { gemeldet = null }
+        Ansage(gemeldet?.meldung) {
+            gemeldet?.let { haptik.performHapticFeedback(if (it.ok) HapticFeedbackType.Confirm else HapticFeedbackType.Reject) }
+            gemeldet = null
+        }
     }
 }
 
@@ -1073,6 +1081,8 @@ private fun EndeOhneStand(blatt: Blatt, inhalt: @Composable () -> Unit) {
     }
 }
 
+private enum class Endeart { KUENDIGEN, ZURUECKNEHMEN, LOESCHEN }
+
 /**
  * Wie im Entwurf: Blatt mit rotem Kicker, grossem Titel, Erklaerung, Hinweis
  * und unten rot die Aktion; die Rueckfrage kommt als Blatt. Was es zeigt,
@@ -1088,33 +1098,45 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, blatt: Bl
     val vorgang = blatt.vorgang
     val mitglied = profil?.mitglied ?: true
     val stand = Kuendigung.stand(profil?.mitgliedschaft, Zeit.berlinDay(Instant.now()))
-    val zuruecknehmen = mitglied && stand?.zuruecknehmbar == true
+    val art = when {
+        !mitglied -> Endeart.LOESCHEN
+        stand?.zuruecknehmbar == true -> Endeart.ZURUECKNEHMEN
+        else -> Endeart.KUENDIGEN
+    }
     val nurStand = mitglied && stand != null && !stand.kuendbar && !stand.zuruecknehmbar
     val feld = if (mitglied) "grund" else "bestaetigung"
     val nachname = profil?.nachname ?: ""
     var text by rememberSaveable { mutableStateOf("") }
-    var rueckfrage by rememberSaveable { mutableStateOf(false) }
+    // Sie gilt dem, wonach sie fragt, auch wenn dahinter neu geladen wird.
+    var rueckfrage by rememberSaveable { mutableStateOf<Endeart?>(null) }
     var hindernisse by remember { mutableStateOf<List<String>>(emptyList()) }
     val fertig = blatt.ergebnis != null
 
     if (!mitglied) {
-        LaunchedEffect(Unit) { hindernisse = runCatching { aktionen.loeschHindernisse() }.getOrDefault(emptyList()) }
+        LaunchedEffect(Unit) {
+            val gefunden = runCatching { aktionen.loeschHindernisse() }.getOrDefault(emptyList())
+            // Nach dem Absenden antwortet die Datenbank selbst, und ihr Grund braucht den Knopf.
+            if (vorgang.nummer == 0 && gefunden.isNotEmpty()) {
+                hindernisse = gefunden
+                rueckfrage = null
+            }
+        }
     }
     BlattSchutz(blatt, ungesichert = text.isNotEmpty() && !fertig, auchTaste = false)
 
     // Der Knopf weicht der Meldung im Blatt.
-    fun senden() = when {
-        !mitglied -> blatt.senden(KontoLogik.LOESCHEN_OFFEN, { null }, setOf(feld), geloescht) { aktionen.kontoLoeschen(text, nachname) }
-        zuruecknehmen -> blatt.senden(KontoLogik.ZURUECKNEHMEN_OFFEN, nachladen, danach = {}) { aktionen.kuendigungZuruecknehmen() }
-        else -> blatt.senden(KontoLogik.KUENDIGEN_OFFEN, nachladen, setOf(feld), danach = {}) { aktionen.kuendigen(text.ifBlank { null }) }
+    fun senden(was: Endeart) = when (was) {
+        Endeart.LOESCHEN -> blatt.senden(KontoLogik.LOESCHEN_OFFEN, { null }, setOf(feld), geloescht) { aktionen.kontoLoeschen(text, nachname) }
+        Endeart.ZURUECKNEHMEN -> blatt.senden(KontoLogik.ZURUECKNEHMEN_OFFEN, nachladen, danach = {}) { aktionen.kuendigungZuruecknehmen() }
+        Endeart.KUENDIGEN -> blatt.senden(KontoLogik.KUENDIGEN_OFFEN, nachladen, setOf(feld), danach = {}) { aktionen.kuendigen(text.ifBlank { null }) }
     }
 
     val titel = if (mitglied) KontoLogik.kuendigungTitel(stand) else KontoLoeschen.TITEL
     val erklaerung = if (mitglied) Kuendigung.erklaerung else KontoLoeschen.erklaerung
-    val aktion = when {
-        !mitglied -> KontoLoeschen.ABSENDEN
-        zuruecknehmen -> Kuendigung.ZURUECKNEHMEN
-        else -> Kuendigung.ABSENDEN
+    val aktion = when (art) {
+        Endeart.LOESCHEN -> KontoLoeschen.ABSENDEN
+        Endeart.ZURUECKNEHMEN -> Kuendigung.ZURUECKNEHMEN
+        Endeart.KUENDIGEN -> Kuendigung.ABSENDEN
     }
 
     val spalte: @Composable ColumnScope.() -> Unit = {
@@ -1154,7 +1176,7 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, blatt: Bl
                     Text(satz, style = Entwurf.subheadline, color = f.ink2)
                 }
             }
-            if (!fertig && !zuruecknehmen && !nurStand && hindernisse.isEmpty()) {
+            if (!fertig && art != Endeart.ZURUECKNEHMEN && !nurStand && hindernisse.isEmpty()) {
                 Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!mitglied) Text(KontoLoeschen.BESTAETIGUNG_LABEL, style = Entwurf.headline, color = f.ink)
                     RahmenFeld(
@@ -1177,7 +1199,7 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, blatt: Bl
                 KnopfGruppe(vorgang, inLeiste = true, rot = true) { bild ->
                     GrossKnopf(aktion, stil = GrossStil.ROT, bild = bild) {
                         val absage = if (mitglied) null else KontoLoeschen.pruefen(text, nachname)
-                        if (absage == null) rueckfrage = true else vorgang.senden { Knopfstand.Gescheitert(Knopffehler(absage, feld = feld)) }
+                        if (absage == null) rueckfrage = art else vorgang.senden { Knopfstand.Gescheitert(Knopffehler(absage, feld = feld)) }
                     }
                 }
             },
@@ -1189,23 +1211,25 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, blatt: Bl
         // Beginnt oben, wo die Meldung steht.
         Column(aussen.verticalScroll(rememberScrollState()).navigationBarsPadding(), content = spalte)
     }
-    if (rueckfrage) {
+    rueckfrage?.let { was ->
         Rueckfrage(
-            titel = when {
-                !mitglied -> KontoLoeschen.BESTAETIGUNG_FRAGE
-                zuruecknehmen -> Kuendigung.ZURUECKNEHMEN_FRAGE
-                else -> Kuendigung.BESTAETIGUNG_FRAGE
+            titel = when (was) {
+                Endeart.LOESCHEN -> KontoLoeschen.BESTAETIGUNG_FRAGE
+                Endeart.ZURUECKNEHMEN -> Kuendigung.ZURUECKNEHMEN_FRAGE
+                Endeart.KUENDIGEN -> Kuendigung.BESTAETIGUNG_FRAGE
             },
-            aktion = when {
-                !mitglied -> KontoLoeschen.BESTAETIGEN
-                zuruecknehmen -> Kuendigung.ZURUECKNEHMEN_BESTAETIGEN
-                else -> Kuendigung.BESTAETIGEN
+            aktion = when (was) {
+                Endeart.LOESCHEN -> KontoLoeschen.BESTAETIGEN
+                Endeart.ZURUECKNEHMEN -> Kuendigung.ZURUECKNEHMEN_BESTAETIGEN
+                Endeart.KUENDIGEN -> Kuendigung.BESTAETIGEN
             },
             abbrechenText = Kuendigung.ABBRECHEN,
-            abbrechen = { rueckfrage = false },
+            abbrechen = { rueckfrage = null },
             bestaetigen = {
-                rueckfrage = false
-                senden()
+                if (rueckfrage != null) {
+                    rueckfrage = null
+                    senden(was)
+                }
             },
         )
     }

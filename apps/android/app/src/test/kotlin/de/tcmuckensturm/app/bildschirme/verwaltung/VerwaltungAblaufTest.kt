@@ -30,6 +30,7 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.Blatt
 import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
+import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
 import de.tcmuckensturm.app.bildschirme.rememberBlatt
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.MitgliederQuelle
@@ -140,6 +141,8 @@ class VerwaltungAblaufTest {
 
     // ---- Sperren ---------------------------------------------------------------------
 
+    private fun verdraengen(n: Int) = compose.onAllNodes(hasText(PlaetzeLogik.verdraengenText(n)) and hasClickAction()).onLast().assertExists()
+
     /** Im Weg liegt etwas: Das ist kein Fehler und kein Erfolg, sondern sofort eine Frage. */
     @Test
     fun sperrenMitBuchungenImWegFragtSofort() {
@@ -150,7 +153,7 @@ class VerwaltungAblaufTest {
         q.antworte()
         compose.onNodeWithText("Doch nicht").assertExists()
         knopf("Platz 1, 2, 3 und 4 sperren").assertIsEnabled()
-        tippe(compose.onAllNodes(hasText("3 Buchungen verdrängen") and hasClickAction()).onLast())
+        tippe(verdraengen(3))
         // Die Frage ist zu, bevor gesendet ist.
         compose.onNodeWithText("Doch nicht").assertDoesNotExist()
         assertEquals(2, q.antworten.size)
@@ -180,8 +183,12 @@ class VerwaltungAblaufTest {
         compose.onNodeWithText("Doch nicht").assertDoesNotExist()
         tippe("Platz 1, 2, 3 und 4 sperren")
         q.antworte()
-        compose.onNodeWithText("Doch nicht").assertExists()
-        assertTrue(q.innen.aufrufe.none { it.endsWith("verdraengen=true") })
+        // Auch die Frage, die noch dasteht, gilt nicht mehr.
+        val ja = verdraengen(3)
+        platz1.performSemanticsAction(SemanticsActions.OnClick)
+        tippe(ja)
+        compose.onNodeWithText("Doch nicht").assertDoesNotExist()
+        assertEquals(2, q.antworten.size)
     }
 
     // ---- Serie anlegen --------------------------------------------------------------------
@@ -223,6 +230,26 @@ class VerwaltungAblaufTest {
         warte(500)
         knopf(VerwaltungLogik.anlegenText(2, 0)).assertIsEnabled()
         assertEquals(0, zu)
+    }
+
+    /** Der Knopf heisst noch "Vorschau", die Antwort ist aber schon da: Auch dann legt ein zweiter Tipp nichts an. */
+    @Test
+    fun zweiterTippAufVorschauLegtNichtsAn() {
+        val q = Gehalten(VerwaltungAttrappe())
+        val wartet = CompletableDeferred<Unit>()
+        q.vorschau = Result.success(VerwaltungAttrappe.TERMINE.filter { it.belegungId == null })
+        q.vorschauWartet = wartet
+        zeige(q, VerwaltungBlatt.SerieAnlegen)
+        schreibe("Titel", "Jugendtraining")
+        tippe("Vorschau")
+        val nochVorschau = knopf("Vorschau")
+        compose.runOnUiThread { wartet.complete(Unit) }
+        tippe(nochVorschau)
+        warte(500)
+        assertEquals("nichts angelegt", 0, q.antworten.size)
+        assertEquals("noch einmal geprueft", 2, q.innen.aufrufe.count { it.startsWith("vorschau") })
+        tippe(VerwaltungLogik.anlegenText(2, 0))
+        assertEquals(1, q.antworten.size)
     }
 
     /** TCM-157: Wer schon drueckt, solange die Vorschau laedt, hat sie noch nicht gesehen. */
@@ -302,7 +329,10 @@ class VerwaltungAblaufTest {
         compose.onNodeWithText("Doch nicht").assertDoesNotExist()
         tippe("Änderung speichern")
         q.antworte(belegt)
-        compose.onNodeWithText("Doch nicht").assertExists()
+        val ja = verdraengen(2)
+        titel.performTextReplacement("Training Herren 70")
+        tippe(ja)
+        compose.onNodeWithText("Doch nicht").assertDoesNotExist()
         assertEquals(2, q.antworten.size)
     }
 
@@ -510,6 +540,10 @@ class VerwaltungAblaufTest {
         compose.onNodeWithText("Sie ersetzt sofort Fassung $vorher.").assertExists()
         ankommen(q)
         q.fassungen = q.fassungen.map { if (it.id == "r-neu") it.copy(titel = "Von jemand anderem") else it }
+        // Auch wenn dahinter neu geladen wird, gilt die Frage weiter dem, was sie nennt.
+        runBlocking { m.laden() }
+        warte(64)
+        compose.onNodeWithText("Sie ersetzt sofort Fassung $vorher.").assertExists()
         bestaetige()
         compose.onNodeWithText(MitgliederLogik.fassungNeuer(vorher + 1)).assertExists()
         assertEquals(0, q.aufrufe.size)
@@ -546,6 +580,30 @@ class VerwaltungAblaufTest {
         tippe(anlegen)
         assertEquals(0, q.antworten.size)
         knopf(VerwaltungLogik.anlegenText(2, 0)).assertIsEnabled()
+    }
+
+    /** Die Rueckfrage zur Serie gilt ihrer Vorschau: Eine spaete Eingabe nimmt beide weg, auch fuer die naechste Vorschau. */
+    @Test
+    fun eineSpaeteEingabeNimmtDieRueckfrageZurSerieWeg() {
+        val q = Gehalten(VerwaltungAttrappe())
+        zeige(q, VerwaltungBlatt.SerieAnlegen)
+        schreibe("Titel", "Jugendtraining")
+        val titel = compose.onNode(hasContentDescription("Titel"))
+        val im = VerwaltungAttrappe.TERMINE.count { it.belegungId != null }
+        val anlegen = VerwaltungLogik.anlegenText(VerwaltungAttrappe.TERMINE.size, im)
+        tippe("Vorschau")
+        knopf(anlegen).performSemanticsAction(SemanticsActions.OnClick)
+        titel.performTextReplacement("Training")
+        compose.waitForIdle()
+        warte(64)
+        tippe("Vorschau")
+        compose.onNodeWithText("Doch nicht").assertDoesNotExist()
+        tippe(anlegen)
+        val ja = verdraengen(im)
+        titel.performTextReplacement("Training Jugend")
+        tippe(ja)
+        compose.onNodeWithText("Doch nicht").assertDoesNotExist()
+        assertEquals(0, q.antworten.size)
     }
 
     private companion object {
