@@ -34,10 +34,13 @@ import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 
@@ -71,6 +74,12 @@ class Sitzung(
 
     private val _ziel = MutableStateFlow<StartZiel>(StartZiel.Laden)
     val ziel: StateFlow<StartZiel> = _ziel.asStateFlow()
+
+    /** Wessen Sitzung gerade gilt: die Nutzer-ID, abgemeldet null. Scheitert nur das Erneuern, bleibt es dabei. */
+    internal val konto: Flow<String?> = client.auth.sessionStatus
+        .filter { it is SessionStatus.NotAuthenticated || (it is SessionStatus.Authenticated && it.session.user != null) }
+        .map { (it as? SessionStatus.Authenticated)?.session?.user?.id }
+        .distinctUntilChanged()
 
     private val _anmeldungBereit = MutableStateFlow(false)
 

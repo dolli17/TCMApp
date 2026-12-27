@@ -93,7 +93,7 @@ fun StartAnsicht(sitzung: Sitzung) {
                         StartZiel.Anmelden -> AnmeldenBildschirm()
                         is StartZiel.KeinZugang -> KeinZugangBildschirm(aktuell.grund)
                         StartZiel.Onboarding -> OnboardingBildschirm()
-                        StartZiel.Tabs -> HauptTabs()
+                        StartZiel.Tabs -> ImKonto(sitzung) { HauptTabs() }
                     }
                 }
             }

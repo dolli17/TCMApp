@@ -31,7 +31,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -163,6 +166,7 @@ class SitzungTest {
         val s = sitzung(gespeichert(abgelaufen = true))
         s.wartetAuf(StartZiel.Tabs)
         assertEquals(0, abgemeldet)
+        assertNull("gilt nicht als Abmelden", withTimeoutOrNull(200) { s.konto.map { it ?: "niemand" }.first() })
     }
 
     // ---- Anmelden und die Weiche ----------------------------------------------
