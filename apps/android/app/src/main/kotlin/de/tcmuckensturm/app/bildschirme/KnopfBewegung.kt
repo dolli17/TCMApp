@@ -99,7 +99,10 @@ class Knopfdruck internal constructor(private val vorgang: Knopfvorgang?, ohneBe
     /** Die Seite sperrt den Knopf. */
     internal var zu by mutableStateOf(false)
 
-    /** Der Knopf ist grau: Ein Tipp gilt hoechstens dem Hinweis. */
+    /**
+     * Der Knopf ist grau: Ein Tipp gilt hoechstens dem Hinweis. Ein einfaches var genuegt: Niemand zeichnet danach, und
+     * was ein Tipp ausloest, wechselt mit demselben Bild ([rememberKnopfdruck] setzt es, wo auch die Aktion neu ankommt).
+     */
     internal var ruht = false
 
     /** Gesperrt durch den eigenen Vorgang, etwa solange er laeuft: Dabei behaelt er den Fokus der Tastatur. */
@@ -215,7 +218,8 @@ internal fun animationenAus(context: Context): Boolean =
  * Nimmt die Tipps an. Steht vor [eintauchen] und bewegt sich nie mit. Was
  * aufsetzt, solange der Knopf gesperrt ist, zaehlt auch beim Loslassen nicht,
  * und was vor einem Versuch aufsetzt, danach nicht mehr. Wird ein grauer Knopf
- * unter dem Finger frei, galt der Tipp noch dem Hinweis.
+ * unter dem Finger frei, entfaellt der Tipp ganz: Der Hinweis gilt nicht mehr,
+ * und die Aktion hat niemand gemeint.
  */
 fun Modifier.druckbar(druck: Knopfdruck, aktion: () -> Unit): Modifier =
     pointerInput(druck) { fingerLesen(druck) }

@@ -140,6 +140,10 @@ class SpieleModell(
     /** Je Spiel ein Vorgang. Hier, damit er Drehen und Tabwechsel uebersteht. */
     private val vorgaenge = mutableMapOf<String, Knopfvorgang>()
 
+    /** Fuer dieses Spiel steht die Antwort aus. Die anderen warten, sonst verdeckte eine Meldung die andere. */
+    var unterwegs by mutableStateOf<String?>(null)
+        private set
+
     /** Eine aeltere Antwort, die spaeter kommt, zeigt nicht wieder den alten Stand. */
     private var angefragt = 0
     private var gezeigt = 0
@@ -199,7 +203,9 @@ class SpieleModell(
     fun mitspielen(o: OffenesSpiel) {
         val id = o.belegungId
         val v = vorgang(id)
+        if (unterwegs != null) return
         v.senden {
+            unterwegs = id
             val r = quelle.spieleMit(id)
             if (r.ok) {
                 meldung = Hinweis(true, r.meldung)
@@ -207,6 +213,7 @@ class SpieleModell(
             } else {
                 withTimeoutOrNull(NACHSEHEN) { laden(behalten = true) }
             }
+            unterwegs = null
             val zeile = inhalt?.offen?.wert?.firstOrNull { it.belegungId == id }
             val dabei = r.ok || zeile?.binDabei == true || inhalt?.meine?.wert?.any { it.belegungId == id } == true
             val text = if (r.ohneAntwort) "Keine Antwort erhalten. Du bist vielleicht schon eingetragen. Lade neu und sieh zuerst nach." else r.meldung
@@ -405,7 +412,8 @@ private fun OffeneSpieleListe(
         for (o in liste.orEmpty().sortedBy { it.belegungId != spiel }) {
             val rahmen = if (o.belegungId == spiel) Modifier.border(2.dp, TcmTheme.farben.blue, RoundedCornerShape(20.dp)) else Modifier
             // Ist der letzte Platz belegt, rueckt das naechste Spiel nach. Es soll nicht die Bewegung des getippten Knopfs uebernehmen.
-            key(o.belegungId) { Box(rahmen) { OffeneSpielZeile(o, jetzt, s.vorgang(o.belegungId), meldungen) { s.mitspielen(o) } } }
+            val wartet = s.unterwegs != null && s.unterwegs != o.belegungId
+            key(o.belegungId) { Box(rahmen) { OffeneSpielZeile(o, jetzt, s.vorgang(o.belegungId), wartet, meldungen) { s.mitspielen(o) } } }
         }
     }
 }
@@ -416,6 +424,7 @@ private fun OffeneSpielZeile(
     o: OffenesSpiel,
     jetzt: Instant,
     vorgang: Knopfvorgang,
+    wartet: Boolean,
     meldungen: SnackbarHostState?,
     mitspielen: () -> Unit,
 ) {
@@ -481,7 +490,7 @@ private fun OffeneSpielZeile(
                     ) { stand ->
                         when (stand) {
                             null -> Box(Modifier)
-                            "" -> MitspielenKnopf(bild, SpieleLogik.mitspielenLabel(o, jetzt), mitspielen)
+                            "" -> MitspielenKnopf(bild, SpieleLogik.mitspielenLabel(o, jetzt), wartet, mitspielen)
                             else -> DeinMarker(stand)
                         }
                     }
@@ -493,14 +502,14 @@ private fun OffeneSpielZeile(
 
 /** Der blaue Knopf "Mitspielen". */
 @Composable
-private fun MitspielenKnopf(bild: Knopfbild, beschreibung: String, aktion: () -> Unit) {
+private fun MitspielenKnopf(bild: Knopfbild, beschreibung: String, gesperrt: Boolean, aktion: () -> Unit) {
     val f = TcmTheme.farben
-    val druck = rememberKnopfdruck(vorgang = bild.vorgang)
+    val druck = rememberKnopfdruck(gesperrt, vorgang = bild.vorgang)
     Box(
         Modifier
             .heightIn(min = 42.dp)
             .druckbar(druck, aktion)
-            .eintauchen(druck, CircleShape, f.blue, klein = true, bild = bild)
+            .eintauchen(druck, CircleShape, if (gesperrt) f.blue.copy(alpha = 0.5f) else f.blue, klein = true, bild = bild)
             .ladezustand(bild)
             .semantics { contentDescription = beschreibung }
             .padding(horizontal = 18.dp),

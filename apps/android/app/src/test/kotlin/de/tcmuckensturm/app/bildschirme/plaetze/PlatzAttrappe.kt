@@ -117,8 +117,12 @@ class PlatzAttrappe(
     /** Antwort der naechsten Sperrung; null heisst ok. */
     var sperrAntwort: PlatzErgebnis? = null
 
-    /** Dasselbe fuer das Buchen und die Mitspieler. */
+    /** Dasselbe mit dem Ja zum Verdraengen. */
+    var verdraengAntwort: PlatzErgebnis? = null
+
+    /** Dasselbe fuer das Buchen, das Mitspielen und die Mitspieler. */
     var buchAntwort: PlatzErgebnis? = null
+    var beitretenAntwort: PlatzErgebnis? = null
     var speicherAntwort: PlatzErgebnis? = null
 
     /** Das Stornieren scheitert: die Spielzeit hat begonnen. */
@@ -188,7 +192,8 @@ class PlatzAttrappe(
 
     override suspend fun hebeSperreAuf(belegungId: String) = ok("cancel_booking", belegungId, "Die Sperrung ist aufgehoben.")
 
-    override suspend fun spieleMit(belegungId: String) = beitretenFehler?.let { PlatzErgebnis(ok = false, meldung = it, erfolg = "Hat geklappt.") }
+    override suspend fun spieleMit(belegungId: String) = beitretenAntwort
+        ?: beitretenFehler?.let { PlatzErgebnis(ok = false, meldung = it, erfolg = "Hat geklappt.") }
         ?: ok("join_booking", belegungId, "Du bist eingetragen. Viel Spaß!")
 
     override suspend fun verlasseBuchung(belegungId: String) =
@@ -210,8 +215,8 @@ class PlatzAttrappe(
         grund: String,
         verdraengen: Boolean,
     ): PlatzErgebnis {
-        val antwort = sperrAntwort
-        if (antwort != null && !verdraengen) return antwort
+        val antwort = if (verdraengen) verdraengAntwort else sperrAntwort
+        if (antwort != null) return antwort
         return ok("create_blocking", platzId, "Gesperrt.")
     }
 
