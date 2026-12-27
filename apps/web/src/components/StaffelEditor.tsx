@@ -30,7 +30,6 @@ export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaend
 }) {
   const [zeilen, setZeilen] = useState<Eingabe[]>(() => alsEingaben(staffel));
   const [fehler, setFehler] = useState<string | null>(null);
-  const [speichert, setSpeichert] = useState(false);
 
   function uebernehmen(neu: Eingabe[]) {
     setFehler(null);
@@ -62,10 +61,8 @@ export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaend
     }));
     const falsch = staffelFehler(neu);
     if (falsch) return setFehler(falsch);
-    setSpeichert(true);
     starte(async () => {
       const e = await mitAntwort(beitragsstaffelSetzen(beitragsartId, neu));
-      setSpeichert(false);
       if (e.ok) onGeaendert(false);
       onFertig(e);
     });
@@ -116,7 +113,7 @@ export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaend
         </button>
         {(zeilen.length > 0 || staffel.length > 0) && (
           <button type="button" className="knopf" disabled={laeuft} onClick={speichern}>
-            <KnopfInhalt laedt={speichert} ladetext="Wird gespeichert…">Anteil speichern</KnopfInhalt>
+            <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Anteil speichern</KnopfInhalt>
           </button>
         )}
       </div>

@@ -20,8 +20,8 @@ describe("nurVonAuth", () => {
   });
 
   it("nimmt ein gespeichertes Passwort erst an, wenn das Konto dabei ist", async () => {
-    expect((await nurVonAuth(new Response("{}"), true)).status).toBe(503);
-    expect((await nurVonAuth(new Response('{"id":"1"}'), true)).status).toBe(200);
+    for (const inhalt of ["{}", '{"id":null}', '{"id":"1","user":{}}']) expect((await nurVonAuth(new Response(inhalt), true)).status, inhalt).toBe(503);
+    for (const inhalt of ['{"id":"1"}', '{"user":{"id":"1"}}']) expect((await nurVonAuth(new Response(inhalt), true)).status, inhalt).toBe(200);
     expect((await nurVonAuth(new Response('{"code":"same_password"}', { status: 422 }), true)).status).toBe(422);
   });
 

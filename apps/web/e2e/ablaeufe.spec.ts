@@ -115,7 +115,7 @@ test.describe("Anmeldung", () => {
     await page.getByLabel("Passwort", { exact: true }).fill("definitiv-falsch");
     await page.getByRole("button", { name: "Anmelden" }).click();
 
-    const meldung = page.locator(".anmelde-gruppe").getByRole("alert");
+    const meldung = page.locator(".knopf-mit-grund").getByRole("alert");
     await expect(meldung).toBeVisible();
     await expect(meldung).toContainText("stimmt nicht");
     await expect(page).toHaveURL(/\/login/);

@@ -157,10 +157,13 @@ test.describe("Knopf: Fehler beim Anmelden", () => {
     await expect.poll(hoehe).toBe(ruhe);
 
     // Eine Absage zu einer inzwischen geänderten Eingabe sagt nichts mehr, eine fehlende Antwort schon.
-    for (const [wie, gruende] of [[nein, 0], ["verloren", 1]] as const) {
-      await knopf(page, "Anmelden").click();
-      await expect.poll(() => stand(knopf(page, "Anmelden"))).toBe("laedt");
+    // Solange er lädt, behält der Knopf seinen Namen, auch wenn der alte Grund beim Tippen geht.
+    for (const [name, wie, gruende] of [["Anmelden", nein, 0], ["Anmelden", "verloren", 1], ["Erneut versuchen", nein, 0]] as const) {
+      await knopf(page, name).click();
+      await expect.poll(() => stand(knopf(page, name))).toBe("laedt");
       await page.getByLabel("Passwort", { exact: true }).press("y");
+      await expect(grund(page)).toHaveCount(0);
+      expect(await stand(knopf(page, name))).toBe("laedt");
       await antwort.antworte(wie);
       await expect(huelle.getByRole("button")).toBeEnabled();
       await expect(grund(page)).toHaveCount(gruende);
@@ -223,7 +226,6 @@ test.describe("Knopf: Fehler bei Link und Passwort", () => {
       await antwort.antworte(wie);
       await expect(grund(page)).toHaveText("Keine Antwort erhalten. Sieh zuerst in dein Postfach, bevor du einen neuen Link anforderst.");
       await expect(k).toBeEnabled();
-      await page.getByLabel("E-Mail").press("End");
       await page.getByLabel("E-Mail").pressSequentially("x");
       await expect(grund(page)).toHaveCount(0);
     }

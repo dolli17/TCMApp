@@ -125,10 +125,10 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
   bewege(balken, { opacity: [0, 1] }, 120, BALKEN_AB);
 
   const ort = ansageOrt(k);
-  let gesagt = "";
-  const sage = (text: string) => { ort.textContent = gesagt = text; };
+  let gesagt: Text | undefined;
+  const sage = (text: string) => ort.replaceChildren(gesagt = document.createTextNode(text));
   /** Nur die eigene Ansage: Am selben Ort kann inzwischen die eines anderen Knopfs stehen. */
-  const verstumme = () => { if (ort.textContent === gesagt) ort.textContent = ""; };
+  const verstumme = () => gesagt?.remove();
   nach(BALKEN_AB, () => sage(ladetext));
 
   let oeffnen = () => {};

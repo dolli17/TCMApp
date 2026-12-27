@@ -13,9 +13,15 @@
 export async function nurVonAuth(antwort: Response, konto = false): Promise<Response> {
   if (antwort.status === 204) return antwort;
   const inhalt: unknown = await antwort.clone().json().catch(() => null);
-  if (typeof inhalt === "object" && inhalt !== null && (!konto || !antwort.ok || "id" in inhalt)) return antwort;
+  if (typeof inhalt === "object" && inhalt !== null && (!konto || !antwort.ok || hatKonto(inhalt))) return antwort;
   if (antwort.status === 429) return new Response('{"code":"over_request_rate_limit"}', { status: 429 });
   return new Response(null, { status: 503 });
+}
+
+/** auth-js nimmt `user`, wenn es das gibt, sonst die ganze Antwort. */
+function hatKonto(inhalt: { user?: unknown }): boolean {
+  const { id } = (inhalt.user ?? inhalt) as { id?: unknown };
+  return typeof id === "string" && id !== "";
 }
 
 /** `fetch` für den Supabase-Client im Browser. */

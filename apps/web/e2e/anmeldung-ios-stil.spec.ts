@@ -163,12 +163,12 @@ for (const [geraet, viewport] of [
       });
     }
 
-    test("Anmelden: Fehler als Zeile der Gruppe", async ({ page }) => {
+    test("Anmelden: Fehler am Knopf", async ({ page }) => {
       await page.goto("/login");
       await page.getByLabel("E-Mail").fill("niemand@tcm.local");
       await page.getByLabel("Passwort", { exact: true }).fill("falsch-falsch");
       await page.getByRole("button", { name: "Anmelden" }).click();
-      const fehler = page.locator(".anmelde-gruppe").getByRole("alert");
+      const fehler = page.locator(".knopf-mit-grund").getByRole("alert");
       await expect(fehler).toBeVisible({ timeout: 15_000 });
       await expect(fehler).toHaveCSS("color", await token(page, "--red-ink"));
     });

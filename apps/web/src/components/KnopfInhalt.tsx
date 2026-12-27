@@ -42,6 +42,9 @@ export function KnopfInhalt({ laedt, ladetext, erfolg, fehler, children }: {
   const ort = useRef<HTMLSpanElement>(null);
   const vorgang = useRef<KnopfVorgang | null>(null);
   const bekannt = useRef(fehler);
+  // Was beim Klick auf dem Knopf stand, bleibt bis zum Ergebnis, auch wenn jemand derweil tippt.
+  const beschriftung = useRef<ReactNode>(null);
+  if (!laedt || !beschriftung.current) beschriftung.current = fehler?.erneut ? <Erneut>{children}</Erneut> : children;
 
   // Vor dem nächsten Bild: Sonst wäre der Knopf kurz grau und der Fokus weg.
   useLayoutEffect(() => {
@@ -63,7 +66,7 @@ export function KnopfInhalt({ laedt, ladetext, erfolg, fehler, children }: {
 
   return (
     <span ref={ort} className="knopf-inhalt">
-      <span className="knopf-label">{fehler?.erneut ? <Erneut>{children}</Erneut> : children}</span>
+      <span className="knopf-label">{beschriftung.current}</span>
     </span>
   );
 }

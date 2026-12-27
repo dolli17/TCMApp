@@ -159,7 +159,7 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe ist er unveränd
 
 | Fall | Was man sieht |
 |---|---|
-| `KnopfInhalt laedt` | Beschriftung bleibt, Knopf bleibt unten, ab 300 ms der Balken. Gefüllte Knöpfe mit dunklem Grund, alle anderen mit Fläche getönt (`--knopf-balken` in `bewegung.css`) |
+| `KnopfInhalt laedt` | Beschriftung bleibt bis zum Ergebnis (auch wenn man derweil tippt), Knopf bleibt unten, ab 300 ms der Balken. Gefüllte Knöpfe mit dunklem Grund, alle anderen mit Fläche getönt (`--knopf-balken` in `bewegung.css`) |
 | Knöpfe als Text, `.gruppen-zeile`; Knöpfe mit `data-laden` statt `KnopfInhalt` | Kreisel wie bisher |
 | `erfolg` | grüner Kreis, Haken, Kapsel. Passt der Text nicht, bleibt es beim Haken |
 | neuer `fehler` | roter Kreis mit „!“, dann klappt `KnopfMitGrund` den Grund auf |

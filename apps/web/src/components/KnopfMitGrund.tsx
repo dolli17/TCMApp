@@ -28,7 +28,7 @@ export function KnopfMitGrund({ fehler, children }: { fehler: Fehlschlag | null;
     const g = grund.current, k = karte.current;
     if (!g || !k || !steht.fehler) return;
     const unterwegs = klappt.current[0]?.playState === "running";
-    const von = unterwegs ? g.offsetHeight : hoehe.current, deckt = Number(getComputedStyle(k).opacity), soll = fehler ? 1 : 0;
+    const von = unterwegs || !fehler ? g.offsetHeight : hoehe.current, deckt = Number(getComputedStyle(k).opacity), soll = fehler ? 1 : 0;
     klappt.current.forEach((a) => a.cancel());
     const nach = hoehe.current = fehler ? g.offsetHeight : 0;
     const still = wenigBewegung();
