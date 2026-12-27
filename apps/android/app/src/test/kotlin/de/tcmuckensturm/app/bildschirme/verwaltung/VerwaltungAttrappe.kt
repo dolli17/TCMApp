@@ -13,6 +13,7 @@ import de.tcmuckensturm.app.daten.VerwalteterPlatz
 import de.tcmuckensturm.app.daten.VerwaltungsQuelle
 import de.tcmuckensturm.app.daten.VerwaltungsStand
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 
 /**
  * Beispieldaten der Verwaltung ohne Netz: fuenf Plaetze, einer stillgelegt,
@@ -21,7 +22,7 @@ import java.time.Instant
  */
 class VerwaltungAttrappe(
     private val admin: Boolean = false,
-    private val fehler: String? = null,
+    var fehler: String? = null,
     /** Ohne `verdraengen` weist sperre so viele Kollisionen zurueck. */
     private val sperrKollisionen: Int = 0,
 ) : VerwaltungsQuelle {
@@ -95,10 +96,22 @@ class VerwaltungAttrappe(
         return testIch(vorname = "Paula", nachname = "Platzwart", platzRechte = true, volleRechte = admin)
     }
 
+    /** Was gerade in der Datenbank steht. */
+    var stand = STAND
+
+    /** Gesetzt: Jedes Laden wartet, bis der Test es freigibt, und liest erst dann. */
+    var ladenHalten: CompletableDeferred<Unit>? = null
+
+    /** Als haette jemand die erste Serie so geaendert. */
+    fun ersteSerie(neu: Serie.() -> Serie) {
+        stand = stand.copy(serien = listOf(stand.serien.first().neu()) + stand.serien.drop(1))
+    }
+
     override suspend fun laden(jetzt: Instant): VerwaltungsStand {
         ladeZaehler++
+        ladenHalten?.await()
         fehler?.let { throw Meldung(it) }
-        return STAND
+        return stand
     }
 
     override suspend fun sperre(

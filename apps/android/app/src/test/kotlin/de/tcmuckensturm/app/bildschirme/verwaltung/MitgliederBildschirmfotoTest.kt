@@ -684,7 +684,7 @@ class MitgliederBildschirmfotoTest {
 
     private fun zuruecknehmen(dunkel: Boolean) {
         val m = ForderungModell(MitgliederAttrappe(), "f-2").geladen()
-        setze(dunkel) { Blatt { ZuruecknehmenBlatt(m, blatt(m)) } }
+        setze(dunkel) { Blatt { ZuruecknehmenBlatt(m, Ruecknahme("z-f-2", "erlassen"), blatt(m)) } }
         compose.onNodeWithText("Danach ist die Forderung wieder offen.").assertExists()
         foto("verwaltung-zuruecknehmen-${hd(dunkel)}")
     }
@@ -700,7 +700,7 @@ class MitgliederBildschirmfotoTest {
     fun zweiterTippNimmtDieZahlungBeimOeffnen() {
         val q = MitgliederAttrappe(schreibfehler = "Inzwischen gibt es eine andere Buchung.")
         val m = ForderungModell(q, "f-1").geladen()
-        setze(dunkel = false) { Blatt { ZuruecknehmenBlatt(m, blatt(m)) } }
+        setze(dunkel = false) { Blatt { ZuruecknehmenBlatt(m, Ruecknahme("z-f-1", "bezahlt"), blatt(m)) } }
         q.zahlungsNachtrag = "-neu"
         compose.onNodeWithContentDescription("Grund").performTextReplacement("Doppelt")
         compose.onAllNodes(hasText("Zahlung zurücknehmen"))[1].performClick()

@@ -1,10 +1,13 @@
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.toPixelMap
@@ -437,10 +440,146 @@ class VerwaltungAblaufTest {
         compose.onNodeWithText("Doch nicht").assertDoesNotExist()
     }
 
-    private fun neuesEnde() {
+    private fun neuesEnde(tag: Int = 10) {
         tippe(compose.onNode(hasContentDescription("Läuft bis, ", substring = true)))
-        tippe(compose.onNode(hasText("December 10", substring = true) and hasClickAction()))
+        tippe(compose.onNode(hasText("December $tag", substring = true) and hasClickAction()))
         tippe("Übernehmen")
+    }
+
+    /** Ein neues Ende geht hinaus, und die Antwort fehlt. */
+    private fun endeOhneAntwort(a: VerwaltungAttrappe): Gehalten {
+        val q = Gehalten(a)
+        zeige(q, VerwaltungBlatt.SerieAendern(VerwaltungAttrappe.SERIEN.first()))
+        neuesEnde()
+        tippe("Änderung speichern")
+        q.antworte(PlatzErgebnis(false, KEIN_NETZ, ohneAntwort = true))
+        warte(1_500)
+        assertEquals("aendern s1 18:30-20:00 bis 10.12.2026", a.aufrufe.last())
+        return q
+    }
+
+    /** Vielleicht gilt das neue Ende schon. Ohne Angabe bliebe es dabei, und der Haken stuende trotzdem da. */
+    @Test
+    fun nachFehlenderAntwortGehtDasAlteEndeAusdruecklichMit() {
+        val a = VerwaltungAttrappe()
+        val q = endeOhneAntwort(a)
+        a.ersteSerie { copy(gueltigBis = "2026-12-10") }
+        neuesEnde(15)
+        schreibe("Titel", "Training Herren 50")
+        tippe("Änderung speichern")
+        assertEquals("aendern s1 18:30-20:00 bis 15.12.2026", a.aufrufe.last())
+        q.antworte()
+        warte(600)
+        assertEquals(1, zu)
+    }
+
+    /** Alles steht wieder wie beim Oeffnen, aber vielleicht nicht in der Datenbank: Auch das laesst sich speichern. */
+    @Test
+    fun nachFehlenderAntwortLaesstSichAuchDasAlteSpeichern() {
+        val a = VerwaltungAttrappe()
+        val q = endeOhneAntwort(a)
+        neuesEnde(15)
+        tippe("Änderung speichern")
+        assertEquals("aendern s1 18:30-20:00 bis 15.12.2026", a.aufrufe.last())
+        assertEquals(2, q.antworten.size)
+    }
+
+    /** Dabei lebt eine Serie nicht wieder auf, die inzwischen jemand anderes beendet hat. */
+    @Test
+    fun hatJemandAnderesDieSerieBeendetKommtDasAlteEndeNichtZurueck() {
+        val a = VerwaltungAttrappe()
+        val q = endeOhneAntwort(a)
+        neuesEnde(15)
+        // Ohne den Stand von jetzt laesst sich das nicht sagen.
+        a.fehler = KEIN_NETZ
+        tippe("Änderung speichern")
+        warte(1_500)
+        compose.onNodeWithText("Die Änderung ist vielleicht schon gespeichert.", substring = true).assertExists()
+        a.fehler = null
+        a.ersteSerie { copy(gueltigBis = "2026-10-28", kuenftige = 0) }
+        tippe("Änderung speichern")
+        warte(1_500)
+        compose.onNodeWithText(VerwaltungLogik.SERIE_ANDERES_ENDE).assertExists()
+        assertEquals(1, q.antworten.size)
+        assertEquals(0, zu)
+    }
+
+    /** Oeffnet, was `m.blatt` nennt, wie die Seite. */
+    private fun zeigeSerien(q: Gehalten): VerwaltungModell {
+        val m = VerwaltungModell(q, uhr = { VerwaltungAttrappe.JETZT })
+        runBlocking { m.laden() }
+        compose.setContent {
+            TcmTheme(dunkel = false) {
+                m.blatt?.let { b -> key(b) { VerwaltungBlattInhalt(m, b, rememberBlatt({ text, _ -> m.melden(text) }) { m.blatt = null }) } }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        return m
+    }
+
+    private fun VerwaltungModell.oeffneErsteSerie() {
+        compose.runOnUiThread { blatt = VerwaltungBlatt.SerieAendern(stand!!.serien.first()) }
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    /** Die Liste laedt nach dem Haken noch: Auf ihrem alten Stand schriebe das naechste Speichern den alten Titel zurueck. */
+    @Test
+    fun gleichWiederGeoeffnetWartetDieSerieAufDenNeuenStand() {
+        val a = VerwaltungAttrappe()
+        val q = Gehalten(a)
+        val m = zeigeSerien(q)
+        m.oeffneErsteSerie()
+        schreibe("Titel", "Training Herren 50")
+        val halten = CompletableDeferred<Unit>().also { a.ladenHalten = it }
+        a.ersteSerie { copy(titel = "Training Herren 50") }
+        tippe("Änderung speichern")
+        q.antworte()
+        warte(700)
+        assertEquals(null, m.blatt)
+
+        m.oeffneErsteSerie()
+        compose.onNode(hasContentDescription("Titel")).assertDoesNotExist()
+        knopf("Änderung speichern").assertIsNotEnabled()
+
+        // Ohne neuen Stand beginnt das Formular auch dann nicht, wenn das Laden scheitert.
+        a.fehler = KEIN_NETZ
+        halten.complete(Unit)
+        compose.waitForIdle()
+        warte(64)
+        compose.onNodeWithText(KEIN_NETZ).assertExists()
+        compose.onNode(hasContentDescription("Titel")).assertDoesNotExist()
+        a.fehler = null
+        tippe("Noch einmal")
+        compose.onNode(hasContentDescription("Titel")).assertTextContains("Training Herren 50")
+        // Steht es einmal da, bleibt es auch, wenn dahinter neu geladen wird.
+        schreibe("Titel", "Training Herren 60")
+        runBlocking { m.laden() }
+        warte(64)
+        compose.onNode(hasContentDescription("Titel")).assertTextContains("Training Herren 60")
+    }
+
+    @Test
+    fun gleichWiederGeoeffnetWartetDieStaffelAufDenNeuenStand() {
+        val q = MitgliederAttrappe()
+        val m = BeitragsartenModell(q)
+        runBlocking { m.laden() }
+        zeige(m::melden) { StaffelBlatt(m, m.stand!!.first(), it) }
+        schreibe("Anteil in Prozent, Zeile 1", "40")
+        val halten = CompletableDeferred<Unit>().also { q.ladenHalten = it }
+        q.arten = q.arten.map { a -> if (a.id != m.stand!!.first().id) a else a.copy(staffel = MitgliederAttrappe.staffel(40)) }
+        tippe("Speichern")
+        warte(700)
+        assertEquals(1, zu)
+
+        offen = true
+        compose.waitForIdle()
+        warte(64)
+        compose.onNode(hasContentDescription("Anteil in Prozent, Zeile 1")).assertDoesNotExist()
+        halten.complete(Unit)
+        compose.waitForIdle()
+        warte(64)
+        compose.onNode(hasContentDescription("Anteil in Prozent, Zeile 1")).assertTextContains("40")
     }
 
     /** Wie beim Sperren: Die Zahl gilt der geprueften Eingabe. */
@@ -502,6 +641,50 @@ class VerwaltungAblaufTest {
         warte(1_500)
         tippe(monat)
         compose.onNodeWithText("März").assertExists()
+    }
+
+    // ---- Zahlung zuruecknehmen --------------------------------------------------------------
+
+    private fun zeigeForderung(quelle: MitgliederQuelle): ForderungModell {
+        val m = ForderungModell(quelle, "f-1")
+        runBlocking { m.laden() }
+        compose.setContent {
+            var gemeint by remember { mutableStateOf<Ruecknahme?>(null) }
+            TcmTheme(dunkel = false) {
+                Column {
+                    ForderungAnsicht(m, VerwaltungWege()) { gemeint = it }
+                    gemeint?.let { ZuruecknehmenBlatt(m, it, rememberBlatt(m::melden) { zu++ }) }
+                }
+            }
+        }
+        compose.mainClock.autoAdvance = false
+        return m
+    }
+
+    /** Zwischen dem Tipp und dem ersten Bild des Blatts kommt eine andere Buchung an: Gemeint war die, die dastand. */
+    @Test
+    fun zurueckGehtDieZahlungDieBeimTippDastand() {
+        val q = MitgliederAttrappe()
+        val m = zeigeForderung(q)
+        knopf("Zahlung zurücknehmen").performSemanticsAction(SemanticsActions.OnClick)
+        q.zahlungsNachtrag = "-neu"
+        compose.runOnUiThread { runBlocking { m.laden() } }
+        assertEquals("z-f-1-neu", m.stand?.ruecknehmbareZahlungId)
+        compose.waitForIdle()
+        warte(64)
+        schreibe("Grund", "Doppelt")
+        tippe(compose.onAllNodes(hasText("Zahlung zurücknehmen") and hasClickAction()).onLast())
+        assertEquals(listOf("zuruecknehmen f-1 z-f-1 Doppelt"), q.aufrufe)
+    }
+
+    /** Ohne Kennung naehme die Datenbank irgendeine Zahlung zurueck. */
+    @Test
+    fun ohneKennungLaesstSichNichtsZuruecknehmen() {
+        val q = MitgliederAttrappe()
+        zeigeForderung(object : MitgliederQuelle by q {
+            override suspend fun forderung(id: String) = q.forderung(id).copy(ruecknehmbareZahlungId = null)
+        })
+        knopf("Zahlung zurücknehmen").assertDoesNotExist()
     }
 
     // ---- Neue Fassung -----------------------------------------------------------------------

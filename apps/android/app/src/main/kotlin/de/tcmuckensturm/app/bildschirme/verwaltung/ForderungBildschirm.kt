@@ -52,16 +52,16 @@ import de.tcmuckensturm.kern.Geld
 fun ForderungBildschirm(id: String, wege: VerwaltungWege) {
     val sitzung = LocalSitzung.current
     val m = viewModel { ForderungModell(Mitgliederdaten(sitzung.client), id) }
-    var blatt by rememberSaveable { mutableStateOf(false) }
+    var gemeint by rememberSaveable { mutableStateOf<Ruecknahme?>(null) }
     LaunchedEffect(Unit) { m.erscheinen() }
-    ForderungAnsicht(m, wege, glocke = { Glocke() }, zuruecknehmen = { blatt = true })
-    if (blattErlaubt(m) { blatt = false } && blatt) {
-        BlattFenster(m::melden, weg = { blatt = false }) { ZuruecknehmenBlatt(m, it) }
+    ForderungAnsicht(m, wege, glocke = { Glocke() }, zuruecknehmen = { gemeint = it })
+    if (blattErlaubt(m) { gemeint = null }) gemeint?.let { was ->
+        BlattFenster(m::melden, weg = { gemeint = null }) { ZuruecknehmenBlatt(m, was, it) }
     }
 }
 
 @Composable
-fun ForderungAnsicht(m: ForderungModell, wege: VerwaltungWege, glocke: @Composable () -> Unit = {}, zuruecknehmen: () -> Unit) {
+fun ForderungAnsicht(m: ForderungModell, wege: VerwaltungWege, glocke: @Composable () -> Unit = {}, zuruecknehmen: (Ruecknahme) -> Unit) {
     val f = TcmTheme.farben
     val a = m.stand
     VerwaltungUnterseite(
@@ -86,9 +86,13 @@ fun ForderungAnsicht(m: ForderungModell, wege: VerwaltungWege, glocke: @Composab
                 KartenText("Storniert: $it", farbe = f.ink2)
             }
         }
-        // Schlug das Nachladen fehl, ist die Akte womoeglich alt: dann kein Knopf.
-        if (akte.zahlungZuruecknehmbar && m.fehler == null) {
-            GrossKnopf(MitgliederLogik.zuruecknehmenKnopf(z.stand), stil = GrossStil.ZWEIT, gesperrt = m.arbeitet, aktion = zuruecknehmen)
+        // Schlug das Nachladen fehl, ist die Akte womoeglich alt: dann kein Knopf. Ohne Kennung auch nicht, sonst traefe
+        // es irgendeine Zahlung; ruecknehmbare_zahlung_id gibt es immer dazu, auch beim Erlass.
+        val zahlung = akte.ruecknehmbareZahlungId
+        if (akte.zahlungZuruecknehmbar && zahlung != null && m.fehler == null) {
+            GrossKnopf(MitgliederLogik.zuruecknehmenKnopf(z.stand), stil = GrossStil.ZWEIT, gesperrt = m.arbeitet) {
+                zuruecknehmen(Ruecknahme(zahlung, z.stand))
+            }
         }
         Box(Modifier.padding(top = 10.dp)) { KleinKopf("Verlauf") }
         Karte {
@@ -126,20 +130,18 @@ private fun VerlaufZeile(titel: String, text: String, ton: Ton) {
 
 /** Grund ist Pflicht, hoechstens 500 Zeichen; danach ist die Forderung wieder offen (ein Pfand ohne Schluessel storniert). */
 @Composable
-fun ZuruecknehmenBlatt(m: ForderungModell, blatt: Blatt) {
-    // Zahlung und Stand beim Oeffnen: Laedt die Seite nach einer Ablehnung eine
-    // andere Buchung, nimmt ein zweiter Versuch trotzdem nur die gesehene zurueck.
-    val zahlungBeimOeffnen by rememberSaveable { mutableStateOf(m.stand?.ruecknehmbareZahlungId) }
-    val stand by rememberSaveable { mutableStateOf(m.stand?.zeile?.stand ?: "") }
+fun ZuruecknehmenBlatt(m: ForderungModell, gemeint: Ruecknahme, blatt: Blatt) {
+    // `gemeint` stand beim Tipp da: Laedt die Seite danach eine andere Buchung, auch noch vor dem ersten Bild oder nach
+    // einer Ablehnung, geht es weiter nur um die gesehene.
     var grund by rememberSaveable { mutableStateOf("") }
-    val titel = MitgliederLogik.zuruecknehmenKnopf(stand)
+    val titel = MitgliederLogik.zuruecknehmenKnopf(gemeint.stand)
     FormBlatt(
         titel = titel,
         blatt = blatt,
         geaendert = grund.isNotEmpty(),
         knopf = titel,
         knopfGesperrt = grund.isBlank(),
-        speichern = { blatt.vorgang.senden { m.zuruecknehmen(grund, zahlungBeimOeffnen, stand) } },
+        speichern = { blatt.vorgang.senden { m.zuruecknehmen(grund, gemeint) } },
     ) {
         val zeile = blatt.fest(m.stand?.zeile)
         BlattKicker(zeile?.bezeichnung ?: "")

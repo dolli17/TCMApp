@@ -541,8 +541,8 @@ class MitgliederModellTest {
         val bezahlt = ForderungModell(q, "f-1", backgroundScope).also { it.erscheinen() }
         val erlassen = ForderungModell(q, "f-2", backgroundScope).also { it.erscheinen() }
         runCurrent()
-        assertEquals("Zahlung zurückgenommen.", geschafft(bezahlt.zuruecknehmenWieBeimOeffnen("Doppelt gebucht")))
-        assertEquals("Erlass zurückgenommen.", geschafft(erlassen.zuruecknehmenWieBeimOeffnen("Versehen")))
+        assertEquals("Zahlung zurückgenommen.", geschafft(bezahlt.zuruecknehmenWieBeimTipp("Doppelt gebucht")))
+        assertEquals("Erlass zurückgenommen.", geschafft(erlassen.zuruecknehmenWieBeimTipp("Versehen")))
         // Genau die Zahlung, die auf der Seite stand (ruecknehmbare_zahlung_id).
         assertEquals(listOf("zuruecknehmen f-1 z-f-1 Doppelt gebucht", "zuruecknehmen f-2 z-f-2 Versehen"), q.aufrufe)
     }
@@ -552,7 +552,7 @@ class MitgliederModellTest {
         val q = MitgliederAttrappe(schreibfehler = "Bitte gib einen Grund an.")
         val m = ForderungModell(q, "f-1", backgroundScope).also { it.erscheinen() }
         runCurrent()
-        assertEquals("Bitte gib einen Grund an.", grund(m.zuruecknehmenWieBeimOeffnen("")))
+        assertEquals("Bitte gib einen Grund an.", grund(m.zuruecknehmenWieBeimTipp("")))
         assertNull(m.meldung)
     }
 
@@ -563,7 +563,7 @@ class MitgliederModellTest {
         val m = ForderungModell(q, "f-1", backgroundScope).also { it.erscheinen() }
         runCurrent()
         assertEquals(1, q.ladeZaehler)
-        assertEquals("Zu dieser Forderung gibt es inzwischen eine andere Buchung. Bitte lade die Seite neu.", grund(m.zuruecknehmenWieBeimOeffnen("Doppelt")))
+        assertEquals("Zu dieser Forderung gibt es inzwischen eine andere Buchung. Bitte lade die Seite neu.", grund(m.zuruecknehmenWieBeimTipp("Doppelt")))
         runCurrent()
         assertEquals(2, q.ladeZaehler)
     }
@@ -742,6 +742,6 @@ private fun geschafft(stand: Knopfstand): String = (stand as Knopfstand.Geschaff
 
 private fun grund(stand: Knopfstand): String = (stand as Knopfstand.Gescheitert).fehler.text
 
-/** Wie das Blatt: Zahlung und Stand, die beim Oeffnen auf der Seite standen. */
-private suspend fun ForderungModell.zuruecknehmenWieBeimOeffnen(grund: String) =
-    zuruecknehmen(grund, stand?.ruecknehmbareZahlungId, stand?.zeile?.stand ?: "")
+/** Wie das Blatt: Zahlung und Stand, die beim Tipp auf der Seite standen. */
+private suspend fun ForderungModell.zuruecknehmenWieBeimTipp(grund: String) =
+    zuruecknehmen(grund, stand!!.let { Ruecknahme(it.ruecknehmbareZahlungId!!, it.zeile.stand!!) })

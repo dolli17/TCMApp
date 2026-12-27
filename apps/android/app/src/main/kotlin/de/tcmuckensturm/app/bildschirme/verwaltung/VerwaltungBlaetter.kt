@@ -65,6 +65,7 @@ import de.tcmuckensturm.app.bildschirme.BlattFenster
 import de.tcmuckensturm.app.bildschirme.BlattSchutz
 import de.tcmuckensturm.app.bildschirme.DatumFeld
 import de.tcmuckensturm.app.bildschirme.Entwurf
+import de.tcmuckensturm.app.bildschirme.FehlerKarte
 import de.tcmuckensturm.app.bildschirme.FeldStil
 import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.GrossKnopf
@@ -87,6 +88,7 @@ import de.tcmuckensturm.app.bildschirme.eintauchen
 import de.tcmuckensturm.app.bildschirme.ladezustand
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
 import de.tcmuckensturm.app.bildschirme.rememberKnopfdruck
+import de.tcmuckensturm.app.bildschirme.verein.Ladekreis
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.daten.Serie
@@ -112,7 +114,13 @@ fun VerwaltungBlattInhalt(m: VerwaltungModell, offen: VerwaltungBlatt, blatt: Bl
     when (offen) {
         VerwaltungBlatt.Sperren -> SperrenBlatt(m, s, blatt)
         VerwaltungBlatt.SerieAnlegen -> SerieAnlegenBlatt(m, s, blatt)
-        is VerwaltungBlatt.SerieAendern -> SerieBlatt(m, offen.serie, blatt)
+        is VerwaltungBlatt.SerieAendern -> if (m.veraltet && !blatt.hatStand) {
+            BlattOhneStand("Serie", "Änderung speichern", blatt, m.fehler, m.aktualisiert, m::vonHand)
+        } else {
+            // Angetippt war vielleicht noch der alte Stand. Ab hier bleibt sie, wie sie beim Oeffnen war.
+            val serie by blatt.merken("serie") { s.serien.firstOrNull { it.id == offen.serie.id } ?: offen.serie }
+            SerieBlatt(m, blatt.geladen(serie) { false }, blatt)
+        }
     }
 }
 
@@ -175,6 +183,16 @@ internal fun FormBlatt(
         }
     }
 }
+
+/**
+ * Statt eines Formulars, das den alten Stand zurueckschriebe: Seit ihm hat ein Blatt davor etwas geaendert, und der
+ * neue ist noch nicht da.
+ */
+@Composable
+internal fun BlattOhneStand(titel: String, knopf: String, blatt: Blatt, fehler: String?, laeuft: Boolean, erneut: () -> Unit) =
+    FormBlatt(titel, blatt, geaendert = false, knopf = knopf, knopfGesperrt = true, speichern = {}) {
+        if (fehler != null) FehlerKarte(fehler, laeuft, erneut) else Ladekreis()
+    }
 
 /** Etwas im Formular liess sich nicht laden. */
 @Composable
@@ -521,6 +539,8 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
     var beendet by blatt.merken("beendet") { false }
     // Beim Beenden fehlte einmal die Antwort: Ein Ende, das hier schon gewaehlt war, legte die Termine wieder an.
     var vielleichtZuEnde by blatt.merken("vielleichtZuEnde") { false }
+    // Enden, die ohne Antwort hinausgingen: Eines davon gilt vielleicht schon. Leer hiess, es bleibt, wie es ist.
+    var unbeantwortet by blatt.merken("unbeantwortet") { emptySet<String>() }
     val ruht = remember { Knopfvorgang() }
     val geaendert = listOf(von, bis, titel, ende) != anfang
 
@@ -548,7 +568,14 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
 
     fun speichern(verdraengen: Boolean) = senden(beenden = false, "Die Änderung ist vielleicht schon gespeichert.") {
         // Leer bleibt das Ende, wie es ist. Hat jemand anderes die Serie beendet, legte das alte ihre Termine neu an.
-        m.quelle.aendereSerie(serie.id, von, bis, titel, if (ende == anfang[3]) "" else ende, verdraengen)
+        // Ging schon ein neues ohne Antwort hinaus, kommt das alte nur ausdruecklich zurueck.
+        val neue = unbeantwortet - ""
+        val wieVorher = ende == anfang[3]
+        val fremd = if (wieVorher && neue.isNotEmpty()) m.fremdesEnde(serie.id, neue + anfang[3]) else null
+        val gueltigBis = if (wieVorher && neue.isEmpty()) "" else ende
+        fremd ?: m.quelle.aendereSerie(serie.id, von, bis, titel, gueltigBis, verdraengen).also {
+            if (it.ohneAntwort) unbeantwortet += gueltigBis
+        }
     }
 
     FormBlatt(
@@ -556,7 +583,7 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
         blatt = blatt,
         geaendert = geaendert,
         knopf = "Änderung speichern",
-        knopfGesperrt = !geaendert || titel.isBlank() || vielleichtZuEnde,
+        knopfGesperrt = (!geaendert && unbeantwortet.isEmpty()) || titel.isBlank() || vielleichtZuEnde,
         speichern = { speichern(verdraengen = false) },
         auchTaste = false,
         vorgang = if (beendet) ruht else v,

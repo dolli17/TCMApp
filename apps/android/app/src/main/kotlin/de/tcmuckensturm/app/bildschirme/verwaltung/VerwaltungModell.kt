@@ -26,6 +26,8 @@ import de.tcmuckensturm.app.daten.VerwaltungsStand
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 enum class VerwaltungAnsicht(val label: String) {
@@ -91,8 +93,13 @@ class VerwaltungModell(
         ansicht = neu
     }
 
+    /** Seit diesem Stand hat ein Blatt etwas geaendert, und der neue ist noch nicht da. */
+    var veraltet by mutableStateOf(false)
+        private set
+
     /** Nur die Antwort auf das juengste Laden zaehlt: Nach einer Aktion ist noch ein aelteres unterwegs. */
     private var ladeNummer = 0
+    private val geladen = MutableStateFlow(0)
 
     suspend fun laden(nachladen: Boolean = false) {
         val nr = ++ladeNummer
@@ -101,6 +108,7 @@ class VerwaltungModell(
             val neu = quelle.laden(uhr())
             if (nr != ladeNummer) return
             stand = neu
+            veraltet = false
             fehler = null
         } catch (e: CancellationException) {
             throw e
@@ -110,6 +118,25 @@ class VerwaltungModell(
         }
         laedt = false
         aktualisiert = false
+        geladen.value = nr
+    }
+
+    /** Laedt neu und wartet, bis dieser Stand oder ein juengerer da ist. Null, wenn das nicht ging. */
+    private suspend fun neuerStand(): VerwaltungsStand? {
+        val ab = ladeNummer + 1
+        scope.launch { laden() }
+        geladen.first { it >= ab }
+        return stand.takeIf { fehler == null }
+    }
+
+    /**
+     * Darf ein frueheres Ende der Serie zurueckkommen? Nur, solange eines aus `eigene` gilt: Sonst hat sie inzwischen
+     * jemand anderes beendet, und ihre abgesagten Termine entstuenden neu. Null heisst ja.
+     */
+    suspend fun fremdesEnde(id: String, eigene: Set<String>): PlatzErgebnis? {
+        val jetzt = neuerStand() ?: return PlatzErgebnis(ok = false, meldung = fehler.orEmpty(), ohneAntwort = true)
+        val ende = VerwaltungLogik.isoZuDeutsch(jetzt.serien.firstOrNull { it.id == id }?.gueltigBis)
+        return if (ende in eigene) null else PlatzErgebnis(ok = false, meldung = VerwaltungLogik.SERIE_ANDERES_ENDE)
     }
 
     /**
@@ -153,7 +180,10 @@ class VerwaltungModell(
     fun ausgang(e: PlatzErgebnis, vielleicht: String, kollision: (Int) -> Unit = {}): Knopfstand {
         // Was vom Versuch davor noch dasteht, gilt diesem nicht.
         meldung = null
-        if (e.ok || e.ohneAntwort) still()
+        if (e.ok || e.ohneAntwort) {
+            veraltet = true
+            still()
+        }
         return when {
             e.ok -> Knopfstand.Geschafft(e.meldung)
             e.ohneAntwort -> Knopfstand.Gescheitert(Knopffehler(MitgliederLogik.ohneAntwort(vielleicht), ohneAntwort = true))

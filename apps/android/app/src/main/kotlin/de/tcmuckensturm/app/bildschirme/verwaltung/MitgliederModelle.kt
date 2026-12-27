@@ -31,6 +31,7 @@ import de.tcmuckensturm.kern.RechtstextGruppe
 import de.tcmuckensturm.kern.SchluesselStand
 import de.tcmuckensturm.kern.Verwaltung
 import de.tcmuckensturm.kern.Zeit
+import java.io.Serializable
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -67,6 +68,10 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
 
     protected abstract suspend fun holen(): T
 
+    /** Seit diesem Stand hat ein Blatt etwas geaendert, und der neue ist noch nicht da. */
+    var veraltet by mutableStateOf(false)
+        private set
+
     /** Wie in der Suche: Nur die Antwort auf das juengste Laden zaehlt. */
     private var ladeNummer = 0
     private val geladen = MutableStateFlow(0)
@@ -79,6 +84,7 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
             val neu = holen()
             if (nr != ladeNummer) return false
             stand = neu
+            veraltet = false
             fehler = null
         } catch (e: CancellationException) {
             throw e
@@ -146,6 +152,7 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
      */
     protected suspend fun schreibe(erfolg: String, vielleicht: String, aufruf: suspend () -> Schreibergebnis<Unit>): Knopfstand {
         val e = aufruf()
+        veraltet = true
         // Fehlt die Antwort, gilt ein zweiter Versuch dem neuen Stand: Der steht da, bevor der Knopf wieder frei ist.
         if (e is Schreibergebnis.Fehler && e.ohneAntwort) neuGeladen() else neuLaden()
         return when (e) {
@@ -367,6 +374,9 @@ class MitgliedModell(
 
 // ---- Eine Forderung ---------------------------------------------------------------
 
+/** Die Zahlung, die jemand zuruecknehmen will (ruecknehmbare_zahlung_id), und der Stand der Forderung dazu. */
+data class Ruecknahme(val zahlungId: String, val stand: String) : Serializable
+
 class ForderungModell(
     val quelle: MitgliederQuelle,
     val forderungId: String,
@@ -375,15 +385,14 @@ class ForderungModell(
     override suspend fun holen() = quelle.forderung(forderungId)
 
     /**
-     * Nimmt genau die Zahlung zurueck, die beim Oeffnen des Blatts zu sehen war
-     * (`zahlungId` aus ruecknehmbare_zahlung_id, `standBeimOeffnen` fuer die
-     * Meldung). Lehnt die Datenbank ab, etwa weil es inzwischen eine andere
-     * Buchung gibt, steht ihr Satz im Blatt und die Seite laedt den neuen Stand;
-     * ein zweiter Versuch nimmt trotzdem nicht die neue, ungesehene Buchung.
+     * Nimmt genau die Zahlung zurueck, die beim Tipp auf der Seite stand. Lehnt
+     * die Datenbank ab, etwa weil es inzwischen eine andere Buchung gibt, steht
+     * ihr Satz im Blatt und die Seite laedt den neuen Stand; ein zweiter Versuch
+     * nimmt trotzdem nicht die neue, ungesehene Buchung.
      */
-    suspend fun zuruecknehmen(grund: String, zahlungId: String?, standBeimOeffnen: String): Knopfstand =
-        schreibe(MitgliederLogik.zurueckgenommenMeldung(standBeimOeffnen), MitgliederLogik.zuruecknehmenOffen(standBeimOeffnen)) {
-            quelle.zahlungZuruecknehmen(forderungId, zahlungId, grund)
+    suspend fun zuruecknehmen(grund: String, gemeint: Ruecknahme): Knopfstand =
+        schreibe(MitgliederLogik.zurueckgenommenMeldung(gemeint.stand), MitgliederLogik.zuruecknehmenOffen(gemeint.stand)) {
+            quelle.zahlungZuruecknehmen(forderungId, gemeint.zahlungId, grund)
         }
 }
 

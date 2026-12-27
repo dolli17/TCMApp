@@ -92,6 +92,11 @@ private val StaffelSpeicher = Saver<List<StaffelEingabe>, String>(
 
 @Composable
 fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, blatt: Blatt) {
+    if (m.veraltet && !blatt.hatStand) {
+        BlattOhneStand("Anteil im Eintrittsjahr", "Speichern", blatt, m.fehler, m.aktualisiert, m::vonHand)
+        return
+    }
+    blatt.geladen(art) { false }
     val v = blatt.vorgang
     // Anfang und Zeilen ueberstehen eine Drehung.
     val anfang by rememberSaveable(art.id, stateSaver = StaffelSpeicher) { mutableStateOf(MitgliederLogik.staffelEingaben(art.staffelZeilen)) }

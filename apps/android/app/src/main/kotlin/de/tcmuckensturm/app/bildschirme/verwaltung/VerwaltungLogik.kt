@@ -70,6 +70,7 @@ data class Sperrzeit(val von: Instant, val bis: Instant)
 object VerwaltungLogik {
     const val KEINE_ZEIT = "Uhrzeit als HH:MM angeben."
     const val KEIN_DATUM = "Das Datum bitte als TT.MM.JJJJ angeben."
+    const val SERIE_ANDERES_ENDE = "Das Ende dieser Serie hat inzwischen jemand anderes geändert. Bitte öffne sie noch einmal."
 
     // ---- Sichtbarkeit -----------------------------------------------------------
 

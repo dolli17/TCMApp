@@ -83,12 +83,12 @@ class MitgliederAttrappe(
         )
 
         val ARTEN = listOf(
-            Beitragsart("a-einzel", "Erwachsene", "erwachsene", "einzeln", true, 12000, staffel("""[{"monat_von":7,"monat_bis":12,"anteil_prozent":50}]""")),
+            Beitragsart("a-einzel", "Erwachsene", "erwachsene", "einzeln", true, 12000, staffel(50)),
             Beitragsart("a-paar", "Paare", "paare", "paar", true, 20000, null),
             Beitragsart("a-alt", "Paare (alt)", "paare_alt", "paar", false, 18000, null),
         )
 
-        private fun staffel(json: String): JsonElement = Json.parseToJsonElement(json)
+        fun staffel(prozent: Int): JsonElement = Json.parseToJsonElement("""[{"monat_von":7,"monat_bis":12,"anteil_prozent":$prozent}]""")
 
         val FASSUNGEN = listOf(
             RechtstextFassung(
@@ -221,8 +221,15 @@ class MitgliederAttrappe(
     override suspend fun beitragsarten(jahr: Int): List<Beitragsart> {
         pruefeLaden()
         aufrufe += "beitragsarten $jahr"
-        return ARTEN
+        ladenHalten?.await()
+        return arten
     }
+
+    /** Was die Uebersicht liefert. */
+    var arten = ARTEN
+
+    /** Gesetzt: Die Arten kommen erst, wenn der Test es freigibt. */
+    var ladenHalten: CompletableDeferred<Unit>? = null
 
     override suspend fun rechtstexte(): List<RechtstextFassung> {
         pruefeLaden()
