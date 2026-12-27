@@ -649,14 +649,15 @@ class PlaetzeAblaufTest {
 
     /** Der erste Versuch kam an, nur der Plan war da noch nicht zu laden. */
     @Test
-    fun beimZweitenTippStehtEsSchonImPlan() {
+    fun nachDemNeinStehtEsSchonImPlan() {
         val (q, m) = ohneAnnaGespeichert(danach = null)
         q.innen.fehler = null
         q.innen.belegung = listOf(eigenesDoppel.copy(spielerIds = emptyList()))
         tippe("Mitspieler speichern")
+        q.antworten.antworte(PlatzErgebnis(false, "Die Spielzeit hat schon begonnen.", erfolg = "Mitspieler aktualisiert."))
         warte(1_500)
-        assertEquals(1, q.antworten.size)
         assertNull(m.fenster)
+        ansage("Mitspieler aktualisiert.").assertCountEquals(1)
     }
 
     /** Beim Filter gilt zweimal gesendet derselbe Stand. */

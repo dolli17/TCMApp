@@ -528,7 +528,7 @@ class PlaetzeModell(
         return Knopfstand.Erfolg
     }
 
-    /** Fehlte schon eine Antwort: das Blatt und die Besetzungen, die von ihm stammen oder vorher galten. */
+    /** Fehlte schon eine Antwort: das Blatt und was es da gesendet hat. */
     private var ungewiss: Pair<Fenster?, Set<Any>>? = null
 
     /**
@@ -538,17 +538,14 @@ class PlaetzeModell(
     suspend fun speichern(id: String, mitglieder: List<String>, gaeste: List<String>): Knopfstand {
         val blatt = fenster
         val neu = besetzung(mitglieder, gaeste)
-        val offen = ungewiss?.takeIf { it.first === blatt }?.second
-        val vorher = (blatt as? Fenster.Bestehend)?.belegung?.besetzung
-        val bekannt = (offen ?: setOfNotNull(vorher)) + neu
-        if (offen != null) imPlan(id)?.besetzung.let {
-            if (it == null || it !in bekannt) return besetzungOffen(it)
-            // Blieb noch eine andere Liste offen, kommt sie vielleicht erst nachher an. Dann geht diese noch einmal hinaus.
-            if (it == neu && neu != vorher && offen == setOfNotNull(vorher, neu)) return geschafft("Mitspieler aktualisiert.", Markierung.Buchung(id))
-        }
+        val offen = ungewiss?.takeIf { it.first === blatt }?.second.orEmpty()
+        val bekannt = offen + setOfNotNull((blatt as? Fenster.Bestehend)?.belegung?.besetzung, neu)
+        val davor = if (offen.isEmpty()) neu else imPlan(id)?.besetzung
+        if (davor == null || davor !in bekannt) return besetzungOffen(davor)
         val r = quelle.aendereMitspieler(id, mitglieder, gaeste)
-        if (!r.ohneAntwort) return gespeichert(r, id, doch = false)
-        ungewiss = blatt to bekannt
+        // Nach einem Nein gilt der Plan nur, wenn genau diese Liste schon einmal ohne Antwort blieb.
+        if (!r.ohneAntwort) return gespeichert(r, id, doch = neu in offen && davor == neu)
+        ungewiss = blatt to offen + neu
         val jetzt = imPlan(id)?.besetzung
         return if (jetzt == null || jetzt !in bekannt) besetzungOffen(jetzt) else gespeichert(r, id, doch = jetzt == neu)
     }
