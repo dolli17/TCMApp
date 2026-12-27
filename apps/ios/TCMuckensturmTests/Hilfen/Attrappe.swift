@@ -242,7 +242,17 @@ final class Sitzungsspeicher: AuthLocalStorage, @unchecked Sendable {
     private let schloss = NSLock()
     private var werte: [String: Data] = [:]
 
-    func store(key: String, value: Data) throws { schloss.withLock { werte[key] = value } }
+    /// Laeuft, wenn der Client eine Sitzung bekommen hat, aber noch nicht abgelegt.
+    var vorDemAblegen: (@Sendable () -> Void)? {
+        get { schloss.withLock { ablegen } }
+        set { schloss.withLock { ablegen = newValue } }
+    }
+    private var ablegen: (@Sendable () -> Void)?
+
+    func store(key: String, value: Data) throws {
+        if key == Attrappe.speicherSchluessel { vorDemAblegen?() }
+        schloss.withLock { werte[key] = value }
+    }
     func retrieve(key: String) throws -> Data? { schloss.withLock { werte[key] } }
     func remove(key: String) throws { schloss.withLock { werte[key] = nil } }
 

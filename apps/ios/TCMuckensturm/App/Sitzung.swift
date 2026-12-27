@@ -35,6 +35,8 @@ final class Sitzung {
     private(set) var ziel: StartZiel = .laden
     /// Der offene Link aus der E-Mail; nil, solange keiner offen ist.
     private(set) var passwort: PasswortZustand?
+    /// Die Kennung zu `.bereit`: Nur bei diesem Konto darf das neue Passwort landen.
+    @ObservationIgnored private var genannt: UUID?
     /// Beim Abmelden: die Seite blendet nach Weiss aus, bevor die Anmeldung einglitt.
     private(set) var abmeldenBlende = false
     /// Deckt auch die Zeit zwischen dem Anmelden und der Antwort von ich() ab.
@@ -50,7 +52,9 @@ final class Sitzung {
     private(set) var linkRunde = 0
 
     /// Das laufende verifyOTP/setSession; ein neuer Link bricht es ab.
-    @ObservationIgnored private var einloesung: Task<String?, any Error>?
+    @ObservationIgnored private var einloesung: Task<User, any Error>?
+    /// Die Anmeldung, die laeuft oder wartet; auch sie bricht ein Link ab.
+    @ObservationIgnored private var anmeldung: Task<Absage?, Never>?
     /// Der letzte Schritt der Reihe und wie viele noch laufen (siehe `nacheinander`).
     @ObservationIgnored private var letzterSchritt: Task<Void, Never>?
     @ObservationIgnored private var schritte = 0
@@ -59,13 +63,18 @@ final class Sitzung {
 
     /// Laenger wartet niemand vor einem Ladekreis (wie FRIST_MS in passwort-setzen.tsx).
     static let frist = Duration.seconds(15)
+    @ObservationIgnored private let frist: Duration
     /// Abmelden beim Server: kuerzer, weil ein neuer Link darauf wartet. Lokal ist man da schon abgemeldet.
     static let abmeldeFrist = Duration.seconds(5)
 
     /// - Parameter client: nur fuer Tests - ein Client, der nicht ins Netz geht (TCMuckensturmTests/Hilfen).
     /// - Parameter ablage: wo dieser Client seine Sitzung ablegt; daneben steht die Sperre des Passwort-Links.
-    init(umgebung: Umgebung, client: SupabaseClient? = nil, ablage: (any AuthLocalStorage)? = nil) {
+    /// - Parameter frist: nur fuer Tests.
+    init(
+        umgebung: Umgebung, client: SupabaseClient? = nil, ablage: (any AuthLocalStorage)? = nil, frist: Duration = Sitzung.frist
+    ) {
         self.umgebung = umgebung
+        self.frist = frist
         self.sperre = LinkSperre(ablage: ablage ?? SupabaseVerbindung.ablage(fuer: umgebung))
         self.client = client ?? SupabaseVerbindung.client(fuer: umgebung)
     }
@@ -112,7 +121,7 @@ final class Sitzung {
             return
         }
         // Neustart, bevor das Passwort stand: wieder danach fragen (TCM-115).
-        if sperre.offen && passwort == nil { passwort = .bereit(konto: client.auth.currentUser?.email) }
+        if sperre.offen && passwort == nil { festlegen(fuer: client.auth.currentUser) }
         let ich = await ladeIch()
         guard meine == runde else { return }
         let neu = StartLogik.ziel(angemeldet: true, ich: ich)
@@ -129,6 +138,11 @@ final class Sitzung {
                 await abmeldenJetzt(uebergang: false)
             }.value
         }
+    }
+
+    private func festlegen(fuer nutzer: User?) {
+        genannt = nutzer?.id
+        passwort = .bereit(konto: nutzer?.email)
     }
 
     /// Nimmt "Passwort festlegen" weg. Rueckfrage, Ladekreis und Fehler gehoeren einem Link und bleiben.
@@ -154,23 +168,34 @@ final class Sitzung {
 
     // MARK: - An- und Abmelden
 
-    /// Meldet an. Gibt bei Erfolg nil zurueck, sonst den Grund fuer die Anzeige.
+    /// Meldet an. Gibt bei Erfolg nil zurueck, sonst den Grund fuer die Anzeige - auch nil, wenn ein Link sie abbrach.
     /// Den Bildschirm wechselt danach die Weiche (Ereignis signedIn).
     func anmelden(email: String, passwort: String) async -> Absage? {
         guard !anmeldungLaeuft else { return nil }
         anmeldungLaeuft = true
-        // Mit Passwort angemeldet: ein frueherer Link zaehlt nicht mehr.
-        sperre.loesen()
-        do {
-            try await client.auth.signIn(
-                email: email.trimmingCharacters(in: .whitespacesAndNewlines),
-                password: passwort
-            )
-            return nil
-        } catch {
-            anmeldungLaeuft = false
-            return Absage(error) { Anmeldefehler.anmeldeFehlerText($0) }
+        // Ab dem Tippen: Laeuft noch ein Abmelden, dreht der Ladekreis schon.
+        let ende = ContinuousClock.now + frist
+        let aufgabe = nacheinander { [self] () -> Absage? in
+            let auth = client.auth
+            do {
+                try Task.checkCancellation()
+                let rest = ContinuousClock.now.duration(to: ende)
+                guard rest > .zero else { throw Zeitueberschreitung() }
+                // Mit Passwort angemeldet: ein frueherer Link zaehlt nicht mehr.
+                sperre.loesen()
+                _ = try await mitFrist(rest) {
+                    try await auth.signIn(email: email.trimmingCharacters(in: .whitespacesAndNewlines), password: passwort)
+                }
+                return nil
+            } catch {
+                anmeldungLaeuft = false
+                if Task.isCancelled { return nil }
+                if error is Zeitueberschreitung { return Absage(text: Anmeldefehler.verbindung, ohneAntwort: true) }
+                return Absage(error) { Anmeldefehler.anmeldeFehlerText($0) }
+            }
         }
+        anmeldung = aufgabe
+        return await aufgabe.value
     }
 
     /// Die eine Stelle zum Abmelden.
@@ -189,7 +214,7 @@ final class Sitzung {
         // Erst das Geraet abmelden, solange die Sitzung noch gilt - sonst bekommt es
         // weiter die Nachrichten des Vorbesitzers (wie meldeGeraetAb in push.ts).
         // Die laengere Frist: bricht sie ab, versucht es niemand noch einmal.
-        _ = try? await mitFrist(Self.frist) { await PushZentrale.shared.abmelden(Pushdaten(client: client)) }
+        _ = try? await mitFrist(frist) { await PushZentrale.shared.abmelden(Pushdaten(client: client)) }
         ich = nil
         // signOut entfernt die Sitzung zuerst lokal und meldet dann den Server;
         // faellt der aus (kein Netz), ist man trotzdem abgemeldet.
@@ -236,6 +261,7 @@ final class Sitzung {
         guard let link = Passwortlink.auswerten(url) else { return false }
         linkRunde += 1
         einloesung?.cancel()
+        anmeldung?.cancel()
         offenerLink = link
         ausfuehren(PasswortAblauf.beimOeffnen(link, angemeldet: angemeldetesKonto))
         return true
@@ -287,12 +313,16 @@ final class Sitzung {
      * seine eigene erst danach (`nacheinander`).
      */
     func passwortSpeichern(_ neu: String, imKonto: Bool = false) async -> Absage? {
-        await nacheinander { [self] in
+        // Das Konto, das der Schirm nennt: beim Link das eingeloeste, sonst das angemeldete.
+        let gemeint = if case .bereit = passwort { genannt } else { client.auth.currentSession?.user.id }
+        return await nacheinander { [self] in
             speichert = true
             defer { speichert = false }
             let auth = client.auth
             do {
-                _ = try await mitFrist(Self.frist) { try await auth.update(user: UserAttributes(password: neu)) }
+                // Erst hier: Bis der Schritt dran ist, kann ein anderes Konto angemeldet sein.
+                guard auth.currentSession?.user.id == gemeint else { throw AuthError.sessionMissing }
+                _ = try await mitFrist(frist) { try await auth.update(user: UserAttributes(password: neu)) }
                 if sperre.offen {
                     sperre.loesen()
                     WidgetBruecke.neuLaden()
@@ -307,8 +337,8 @@ final class Sitzung {
     }
 
     /**
-     * Einloesen, Speichern und Abmelden schreiben alle die Sitzung, und
-     * supabase-swift legt sie erst mit der Antwort ab. Liefen sie gleichzeitig,
+     * Anmelden, Einloesen, Speichern und Abmelden schreiben alle die Sitzung,
+     * und supabase-swift legt sie erst mit der Antwort ab. Liefen sie gleichzeitig,
      * gewaenne die spaetere Antwort statt des neueren Links - das neue Passwort
      * gaelte dann fuer das falsche Konto. Deshalb strikt der Reihe nach,
      * und jeder Schritt hat eine Frist, damit keiner die naechsten aufhaelt.
@@ -338,7 +368,7 @@ final class Sitzung {
             passwort = .rueckfrage(email: email)
         case .eigenesKonto:
             offenerLink = nil
-            passwort = .bereit(konto: client.auth.currentUser?.email)
+            festlegen(fuer: client.auth.currentUser)
         case let .fehler(text):
             offenerLink = nil
             passwort = .fehler(text)
@@ -354,7 +384,8 @@ final class Sitzung {
     private func einloesen(_ link: LinkInhalt, vorherAbmelden: Bool, runde meine: Int) async {
         guard meine == linkRunde else { return }
         // Nie zwei Konten zugleich. Abgemeldet wird nur ueber die eine Stelle.
-        if vorherAbmelden { await abmeldenJetzt() }
+        // Auch wer angemeldet wurde, bevor dieser Link die Anmeldung abbrechen konnte.
+        if vorherAbmelden || client.auth.currentSession != nil { await abmeldenJetzt(uebergang: vorherAbmelden) }
         // Waehrend des Wartens kam ein neuer Link oder "Abbrechen": dieser verfaellt uneingeloest.
         guard meine == linkRunde else { return }
         let auth = client.auth
@@ -362,22 +393,22 @@ final class Sitzung {
             // Vor dem Einloesen: danach ist man angemeldet, auch wenn die App jetzt endet.
             try sperre.setzen()
             WidgetBruecke.vergessen(umgebung: umgebung)
-            let aufgabe = Task<String?, any Error> { try await mitFrist(Self.frist) {
+            let aufgabe = Task<User, any Error> { try await mitFrist(frist) {
                 switch link {
                 case let .token(tokenHash, typ):
                     let art: EmailOTPType = typ == .invite ? .invite : .recovery
-                    return try await auth.verifyOTP(tokenHash: tokenHash, type: art).user.email
+                    return try await auth.verifyOTP(tokenHash: tokenHash, type: art).user
                 case let .fragment(accessToken, refreshToken):
                     // Uebergang, bis die Cloud-Vorlagen token_hash schicken (S20).
-                    return try await auth.setSession(accessToken: accessToken, refreshToken: refreshToken).user.email
+                    return try await auth.setSession(accessToken: accessToken, refreshToken: refreshToken).user
                 case .ungueltig, .ohne:
                     throw AuthError.sessionMissing
                 }
             } }
             einloesung = aufgabe
-            let konto = try await aufgabe.value
+            let nutzer = try await aufgabe.value
             guard meine == linkRunde else { return }
-            passwort = .bereit(konto: konto)
+            festlegen(fuer: nutzer)
         } catch {
             // Laeuft schon ein neuerer Link, gehoert die Sperre ihm.
             guard meine == linkRunde else { return }

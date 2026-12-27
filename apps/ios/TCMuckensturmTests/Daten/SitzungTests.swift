@@ -374,6 +374,8 @@ final class SitzungTests: XCTestCase {
         let neu = await gestartet()
         await warte { neu.passwort != nil }
         XCTAssertEqual(neu.passwort, .bereit(konto: Beispiel.sitzung().user.email))
+        let fehler = await neu.passwortSpeichern("neuesPasswort1")
+        XCTAssertNil(fehler)
     }
 
     /// Nach einer Anmeldung mit Passwort ist der alte Link vergessen.
@@ -635,6 +637,156 @@ final class SitzungTests: XCTestCase {
         await warte(hoechstens: 2) { s.passwort == nil }
         XCTAssertNil(s.passwort)
         XCTAssertEqual(s.ziel, .anmelden)
+    }
+
+    // MARK: - Das neue Passwort landet beim genannten Konto
+
+    /// Eine Sitzung, wie Auth sie schickt: <name>@example.org mit eigener Kennung, der Name ist das Token.
+    private func konto(_ name: String) -> String {
+        Beispiel.objekt("auth-token") {
+            var nutzer = $0["user"] as! [String: Any]
+            (nutzer["id"], nutzer["email"]) = (UUID().uuidString, "\(name)@example.org")
+            ($0["user"], $0["access_token"], $0["refresh_token"]) = (nutzer, name, name)
+        }
+    }
+
+    /// Mit wessen Sitzung ein neues Passwort hinausging.
+    private var gespeichertBei: [String?] {
+        a.anfragen.filter { $0.pfad == "/auth/v1/user" && $0.methode == "PUT" }.map { $0.kopf["Authorization"] }
+    }
+
+    /// Clara meldet sich an, da kommt der Link fuer das Elternkonto. Claras Antwort trifft erst danach ein und zaehlt nicht mehr.
+    func testLinkWaehrendDesAnmeldens() async {
+        let s = await gestartet(.keine)
+        let antwort = DispatchGroup()
+        antwort.enter()
+        a.setze("/auth/v1/token", .sobald(antwort, konto("clara")))
+        a.setze("/auth/v1/verify", .json(konto("eltern")))
+        let anmelden = Task { await s.anmelden(email: "clara@example.org", passwort: "geheim123") }
+        await warte { self.a.anfragen.contains { $0.pfad == "/auth/v1/token" } }
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        XCTAssertEqual(s.passwort, .bereit(konto: "eltern@example.org"), "Der Link wartet nicht auf die Anmeldung")
+        antwort.leave()
+        let absage = await anmelden.value
+        XCTAssertNil(absage, "Abgebrochen hat die Person selbst")
+        XCTAssertFalse(s.anmeldungLaeuft)
+        let fehler = await s.passwortSpeichern("neuesPasswort1")
+        XCTAssertNil(fehler)
+        XCTAssertEqual(gespeichertBei, ["Bearer eltern"])
+        XCTAssertEqual(s.passwort, .bereit(konto: "eltern@example.org"))
+    }
+
+    /// Claras Antwort war schon da, als der Link kam: Dann wird Clara abgemeldet, auch wenn der Link selbst nicht mehr gilt.
+    func testLinkNachDerAntwortAufDieAnmeldung() async {
+        let s = await gestartet(.keine)
+        a.setze("/auth/v1/verify", .authFehler("otp_expired", "Email link is invalid or has expired", status: 403))
+        let (angekommen, weiter) = (DispatchGroup(), DispatchSemaphore(value: 0))
+        angekommen.enter()
+        a.speicher.vorDemAblegen = { angekommen.leave(); weiter.wait() }
+        let anmelden = Task { await s.anmelden(email: "clara@example.org", passwort: "geheim123") }
+        await withCheckedContinuation { f in angekommen.notify(queue: .main) { f.resume() } }
+        s.linkOeffnen(link)
+        weiter.signal()
+        _ = await anmelden.value
+        await warte { if case .fehler = s.passwort { true } else { false } }
+        XCTAssertTrue(a.speicher.istLeer)
+        XCTAssertFalse(a.speicher.linkOffen)
+        s.passwortSchliessen()
+        await warte { s.ziel == .anmelden && !s.anmeldungLaeuft }
+        XCTAssertNil(s.passwort)
+        XCTAssertEqual(s.ziel, .anmelden)
+        XCTAssertFalse(s.anmeldungLaeuft)
+    }
+
+    /// Gilt trotzdem eine andere Sitzung als die genannte, wird nichts gespeichert. Es zaehlt die Kennung: Die Adresse ist hier dieselbe.
+    func testNeuesPasswortNurFuerDasGenannteKonto() async throws {
+        let s = await gestartet(.keine)
+        a.setze("/auth/v1/verify", .json(konto("eltern")))
+        a.setze("/auth/v1/token", .json(konto("eltern")))
+        s.linkOeffnen(link)
+        await warte { self.bereit(s) }
+        // An der Sitzung vorbei; auf ihren eigenen Wegen kommt es nicht dazu.
+        try await s.client.auth.signIn(email: "eltern@example.org", password: "geheim123")
+        let fehler = await s.passwortSpeichern("neuesPasswort1")
+        XCTAssertEqual(fehler, Absage(text: "Der Link ist abgelaufen. Bitte fordere einen neuen an.", ohneAntwort: false))
+        XCTAssertEqual(gespeichertBei, [])
+    }
+
+    /// Im Konto getippt, aber ein Kontowechsel ist noch dran: Es zaehlt, wer beim Senden angemeldet ist, nicht wer es beim Tippen war.
+    func testPasswortImKontoNichtBeimNaechstenKonto() async {
+        let s = await gestartet()
+        a.setze("/auth/v1/verify", .json(konto("neu")))
+        s.linkOeffnen(neu)
+        s.linkBestaetigen()
+        var fehler = await s.passwortSpeichern("neuesPasswort1", imKonto: true)
+        XCTAssertEqual(fehler, Absage(text: Anmeldefehler.neuAnmelden, ohneAntwort: false))
+        XCTAssertEqual(gespeichertBei, [])
+        // Fuer das neue Konto geht es, erst ueber den Link, dann im Konto.
+        XCTAssertEqual(s.passwort, .bereit(konto: "neu@example.org"))
+        fehler = await s.passwortSpeichern("neuesPasswort1")
+        XCTAssertNil(fehler)
+        s.passwortSchliessen()
+        fehler = await s.passwortSpeichern("neuesPasswort2", imKonto: true)
+        XCTAssertNil(fehler)
+        XCTAssertEqual(gespeichertBei, ["Bearer neu", "Bearer neu"])
+    }
+
+    /// Links mit fertiger Sitzung (S20) nennen das Konto und speichern dort.
+    func testLinkImAltenFormat() async {
+        let s = await gestartet(.keine)
+        let token = Beispiel.sitzung().accessToken
+        s.linkOeffnen(URL(string: "tcmlokal://passwort-setzen#access_token=\(token)&refresh_token=alt&type=recovery")!)
+        await warte { self.bereit(s) }
+        XCTAssertEqual(s.passwort, .bereit(konto: Beispiel.sitzung().user.email))
+        let fehler = await s.passwortSpeichern("neuesPasswort1")
+        XCTAssertNil(fehler)
+        XCTAssertEqual(gespeichertBei, ["Bearer \(token)"])
+    }
+
+    /// Gleich nach dem Abmelden wieder angemeldet: Was der Server zum Abmelden noch sagt, beendet die neue Sitzung nicht.
+    func testAnmeldenWaehrendDesAbmeldens() async {
+        let s = await gestartet()
+        let antwort = DispatchGroup()
+        antwort.enter()
+        a.setze("/auth/v1/logout", .sobald(antwort, #"{"code":"session_not_found","message":"Session not found"}"#, status: 403))
+        let abmelden = Task { await s.abmelden(uebergang: false) }
+        await warte { s.ziel == .anmelden }
+        let anmelden = Task { await s.anmelden(email: "noah@example.org", passwort: "geheim123") }
+        // Ohne die Reihe waere man hier schon angemeldet.
+        await warte(hoechstens: 0.5) { !self.a.speicher.istLeer }
+        antwort.leave()
+        await abmelden.value
+        let absage = await anmelden.value
+        XCTAssertNil(absage)
+        XCTAssertFalse(a.speicher.istLeer)
+        let da = await warte { s.ziel == .tabs }
+        XCTAssertTrue(da, "Ziel: \(s.ziel)")
+    }
+
+    /// Antwortet der Server nicht, endet die Anmeldung mit einem Grund. Auf ein Abmelden davor wartet sie nicht zusaetzlich.
+    func testAnmeldungHatEineFrist() async {
+        let frist = Duration.milliseconds(300)
+        let s = Sitzung(umgebung: Attrappe.umgebung, client: a.client(), ablage: a.speicher, frist: frist)
+        s.starten()
+        await warte { s.ziel == .tabs }
+        let antwort = DispatchGroup()
+        antwort.enter()
+        a.setze("/auth/v1/logout", .sobald(antwort, "", status: 204))
+        a.setze("/auth/v1/token", .haengt)
+        let abmelden = Task { await s.abmelden(uebergang: false) }
+        await warte { s.ziel == .anmelden }
+        let wartend = Task { await s.anmelden(email: "noah@example.org", passwort: "geheim123") }
+        await warte { s.anmeldungLaeuft }
+        try? await Task.sleep(for: frist)
+        antwort.leave()
+        await abmelden.value
+        var absage = await wartend.value
+        XCTAssertEqual(absage, Absage(text: Anmeldefehler.verbindung, ohneAntwort: true))
+        XCTAssertFalse(a.anfragen.contains { $0.pfad == "/auth/v1/token" }, "Die Frist war schon vorbei")
+        absage = await s.anmelden(email: "noah@example.org", passwort: "geheim123")
+        XCTAssertEqual(absage, Absage(text: Anmeldefehler.verbindung, ohneAntwort: true))
+        XCTAssertFalse(s.anmeldungLaeuft)
     }
 }
 
