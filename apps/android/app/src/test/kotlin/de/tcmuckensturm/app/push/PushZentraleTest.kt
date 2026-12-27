@@ -20,6 +20,7 @@ class PushZentraleTest {
         override suspend fun marke() = marke
         override suspend fun verwerfen() {
             verworfen++
+            marke = "fcm-neu-$verworfen"
         }
     }
 
@@ -39,6 +40,25 @@ class PushZentraleTest {
             return Ergebnis.erfolg("Benachrichtigungen sind ausgeschaltet.")
         }
         override suspend fun aktiv(marke: String) = marke in aktiv
+    }
+
+    /** Die Marken wie in der Datenbank: Eine gehoert einer Person, eine fremde weist sie ab. */
+    private class Marken {
+        val besitzer = mutableMapOf<String, String>()
+        /** Der Server fuehrt das Anmelden aus, die Antwort kommt nicht an. */
+        var antwortFehlt = false
+
+        fun konto(person: String) = object : Pushkonto {
+            override suspend fun anmelden(marke: String, geraet: String?): Ergebnis {
+                if (besitzer.getOrPut(marke) { person } != person) return Ergebnis.fehler("Dieses Gerät ist noch für ein anderes Mitglied angemeldet.")
+                return if (antwortFehlt) Ergebnis.fehler("Keine Verbindung zum Server.", ohneAntwort = true) else Ergebnis.erfolg("")
+            }
+            override suspend fun abmelden(marke: String): Ergebnis {
+                besitzer.remove(marke, person)
+                return Ergebnis.erfolg("")
+            }
+            override suspend fun aktiv(marke: String) = besitzer[marke] == person
+        }
     }
 
     private fun zentrale(scope: CoroutineScope, quelle: Markenquelle?, erlaubt: () -> Boolean = { true }): PushZentrale {
@@ -90,6 +110,50 @@ class PushZentraleTest {
         assertFalse(z.anmelden(konto).ok)
         konto.ok = true
         assertFalse(z.istAngemeldet(konto))
+    }
+
+    /** Sonst bekaeme das Geraet nach dem Abmelden weiter Annas Nachrichten, und Ben koennte Push nicht einschalten. */
+    @Test
+    fun fehlendeAntwortBeimEinschalten() = runTest {
+        val marken = Marken()
+        val z = zentrale(backgroundScope, Quelle("fcm-1"))
+        marken.antwortFehlt = true
+        assertFalse(z.anmelden(marken.konto("anna")).ok)
+        assertTrue(z.istAngemeldet(marken.konto("anna")))
+
+        marken.antwortFehlt = false
+        z.abmelden(marken.konto("anna"))
+        assertTrue(marken.besitzer.isEmpty())
+        assertTrue(z.anmelden(marken.konto("ben")).ok)
+    }
+
+    /** Hier bleibt die alte Marke gemerkt. Das reicht: Das Abmelden verwirft bei FCM die neue. */
+    @Test
+    fun fehlendeAntwortBeiNeuerMarke() = runTest {
+        val marken = Marken()
+        val quelle = Quelle("fcm-1")
+        val z = zentrale(backgroundScope, quelle)
+        z.anmelden(marken.konto("anna"))
+        quelle.marke = "fcm-2"
+        marken.antwortFehlt = true
+        z.auffrischen(marken.konto("anna"))
+
+        marken.antwortFehlt = false
+        z.abmelden(marken.konto("anna"))
+        assertTrue(z.anmelden(marken.konto("ben")).ok)
+    }
+
+    /** Eine Absage aendert nichts: Was vorher angemeldet war, bleibt es. */
+    @Test
+    fun absageLaesstDieAlteMarkeStehen() = runTest {
+        val marken = Marken()
+        val quelle = Quelle("fcm-1")
+        val z = zentrale(backgroundScope, quelle)
+        z.anmelden(marken.konto("anna"))
+        quelle.marke = "fcm-2"
+        marken.besitzer["fcm-2"] = "ben"
+        assertFalse(z.anmelden(marken.konto("anna")).ok)
+        assertTrue(z.istAngemeldet(marken.konto("anna")))
     }
 
     /** Erlaubnis spaeter in den Einstellungen entzogen: der Schalter steht aus. */

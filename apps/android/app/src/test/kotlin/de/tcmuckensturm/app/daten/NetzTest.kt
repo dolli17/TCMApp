@@ -1,6 +1,7 @@
 package de.tcmuckensturm.app.daten
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.bildschirme.verwaltung.VerwaltungLogik
 import de.tcmuckensturm.app.start.Umgebung
 import io.github.jan.supabase.auth.MemorySessionManager
 import io.github.jan.supabase.auth.auth
@@ -11,6 +12,7 @@ import java.io.InputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -59,13 +61,13 @@ class NetzTest {
         (engine as OkHttpEngine).config.dns = Dns { ip.map(InetAddress::getByName) }
     }
 
-    /** Laedt dreimal gleichzeitig: danach liegen drei benutzte Verbindungen im Vorrat. */
+    /** Laedt fuenfmal gleichzeitig: danach liegen fuenf benutzte Verbindungen im Vorrat, mehr nutzt der Client nicht. */
     private fun seiteLaden() = runBlocking {
         val rpc = rpc // Der Client entsteht auf dem Hauptfaden.
-        val alleDa = CountDownLatch(3)
+        val alleDa = CountDownLatch(5)
         server.antwort = { alleDa.countDown(); alleDa.await(5, TimeUnit.SECONDS); JSON }
-        List(3) { async(Dispatchers.IO) { rpc.aufruf("plaetze_aktiv") } }.awaitAll()
-        assertEquals(3, server.angekommen("rpc/plaetze_aktiv"))
+        List(5) { async(Dispatchers.IO) { rpc.aufruf("plaetze_aktiv") } }.awaitAll()
+        assertEquals(5, server.angekommen("rpc/plaetze_aktiv"))
         server.angekommen.clear()
     }
 
@@ -90,17 +92,29 @@ class NetzTest {
         }
     }
 
-    /** Hier ist die Wiederholung gewollt, sonst bliebe die Sitzung liegen oder der Start naehme die falsche Abzweigung. */
+    /** Ohne Wiederholung waere die Sitzung nach einem Funkloch weg. */
     @Test
-    fun sitzungUndZugangWerdenWiederholt() {
+    fun sitzungWirdWiederholt() {
         seiteLaden()
         server.antwort = { if (server.angekommen("token") == 1) null else ok(Antwort.sitzung("at-2").text) }
         assertEquals("at-2", runBlocking { client.auth.refreshSession("rt-1") }.accessToken)
         assertEquals(2, server.angekommen("token"))
+    }
 
-        server.antwort = { if (server.angekommen("rpc/ich") == 1) null else JSON }
-        runBlocking { rpc.aufruf("ich") }
-        assertEquals(2, server.angekommen("rpc/ich"))
+    /** Die Verwaltung meldet einen fehlenden Tagesplan nicht, der gesperrte Platz stuende dann als frei da. */
+    @Test
+    fun ladenWirdWiederholt() {
+        seiteLaden()
+        server.antwort = { pfad ->
+            when (pfad.substringAfterLast('/')) {
+                "plaetze_uebersicht" -> ok("""[{"id":"c1","name":"Platz 1","aktiv":true}]""")
+                "tagesplan" -> if (server.angekommen("rpc/tagesplan") == 1) null else ok(SPERRUNG)
+                else -> ok("[]")
+            }
+        }
+        val stand = runBlocking { Verwaltungsdaten(client).laden(Instant.parse("2026-10-29T15:30:00Z")) }
+        assertEquals("gesperrt bis 17:00", VerwaltungLogik.platzHinweis(aktiv = true, stand.zustand["c1"]).first)
+        assertEquals(2, server.angekommen("rpc/tagesplan"))
     }
 
     /** OkHttp prueft eine Verbindung, die zehn Sekunden lag, vor dem Senden. Kuerzer geht dieser Test deshalb nicht. */
@@ -127,6 +141,8 @@ class NetzTest {
             "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${text.toByteArray().size}\r\n\r\n$text"
 
         val JSON = ok("{}")
+        const val SPERRUNG =
+            """[{"belegung_id":"b1","platz_id":"c1","beginn":"2026-10-29T15:00:00Z","ende":"2026-10-29T16:00:00Z","sorte":"sperrung"}]"""
     }
 }
 
@@ -139,8 +155,8 @@ private class Testserver : AutoCloseable {
     /** Die Pfade aller Anfragen, die ganz angekommen sind. */
     val angekommen = CopyOnWriteArrayList<String>()
 
-    /** Die rohe Antwort; null legt ohne Antwort auf. */
-    @Volatile var antwort: () -> String? = { null }
+    /** Die rohe Antwort zum Pfad; null legt ohne Antwort auf. */
+    @Volatile var antwort: (String) -> String? = { null }
 
     init {
         thread(isDaemon = true) {
@@ -164,16 +180,27 @@ private class Testserver : AutoCloseable {
     private fun bedienen(verbindung: Socket) {
         val ein = BufferedInputStream(verbindung.getInputStream())
         while (true) {
-            val pfad = ein.zeile().split(' ').getOrNull(1) ?: return
-            val kopf = generateSequence { ein.zeile().ifEmpty { null } }.toList()
-            val laenge = kopf.firstOrNull { it.startsWith("Content-Length:", ignoreCase = true) }
-            repeat(laenge?.substringAfter(':')?.trim()?.toInt() ?: 0) { ein.read() }
-            angekommen += pfad.substringBefore('?')
-            val text = antwort() ?: return
+            val pfad = ein.zeile()?.split(' ')?.get(1)?.substringBefore('?') ?: return
+            var laenge = 0
+            while (true) {
+                val kopf = ein.zeile() ?: return
+                if (kopf.isEmpty()) break
+                if (kopf.startsWith("Content-Length:", ignoreCase = true)) laenge = kopf.substringAfter(':').trim().toInt()
+            }
+            if (ein.readNBytes(laenge).size < laenge) return
+            angekommen += pfad
+            val text = antwort(pfad) ?: return
             verbindung.getOutputStream().run { write(text.toByteArray()); flush() }
         }
     }
 
-    private fun InputStream.zeile(): String =
-        generateSequence { read().takeIf { it != -1 && it != '\n'.code } }.map { it.toChar() }.joinToString("").trimEnd('\r')
+    /** null: Die Verbindung endet mitten in der Zeile. */
+    private fun InputStream.zeile(): String? = buildString {
+        while (true) {
+            val zeichen = read()
+            if (zeichen == -1) return null
+            if (zeichen == '\n'.code) break
+            append(zeichen.toChar())
+        }
+    }.trimEnd('\r')
 }

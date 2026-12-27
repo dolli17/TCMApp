@@ -40,7 +40,7 @@ class Pushdaten(private val client: SupabaseClient) : Pushkonto {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Ergebnis.fehler(Meldung.aus(e).text)
+        Meldung.aus(e).let { Ergebnis.fehler(it.text, ohneAntwort = it.ohneAntwort) }
     }
 
     override suspend fun abmelden(marke: String): Ergebnis = try {
@@ -49,7 +49,7 @@ class Pushdaten(private val client: SupabaseClient) : Pushkonto {
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        Ergebnis.fehler(Meldung.aus(e).text)
+        Meldung.aus(e).let { Ergebnis.fehler(it.text, ohneAntwort = it.ohneAntwort) }
     }
 
     override suspend fun aktiv(marke: String): Boolean = try {

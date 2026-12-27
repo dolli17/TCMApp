@@ -92,9 +92,6 @@ object SupabaseVerbindung {
      * OkHttp sendet nach einem Abbruch von selbst noch einmal, auch wenn der Server die Anfrage schon hat: ein Tipp,
      * mehrere Buchungen. Einen einmaligen Rumpf wiederholt es nur, solange noch nichts gesendet ist. Der Schalter
      * retryOnConnectionFailure(false) reicht nicht, er laesst die Wiederholung nach einem 503 zu.
-     *
-     * Eine RPC ist immer ein POST, der Anfrage sieht man das Lesen nicht an. Also gilt es auch fuers Laden, siehe
-     * [darfZweimal].
      */
     internal fun netz(): HttpClientEngine = OkHttp.create {
         addInterceptor { kette ->
@@ -108,15 +105,58 @@ object SupabaseVerbindung {
         }
     }
 
-    /** Was nichts doppelt anlegt und ohne Wiederholung mehr kostet als einen Ladefehler. */
-    private fun darfZweimal(url: HttpUrl): Boolean = when (url.encodedPath) {
-        // Auth erkennt das schon benutzte Token wieder und gibt dieselbe Folge heraus.
-        "/auth/v1/token" -> url.queryParameter("grant_type") == "refresh_token"
-        // Liest nur. Faellt es aus, geht der Start ohne Meldung in die Tabs, am offenen Onboarding vorbei.
-        "/rest/v1/rpc/ich" -> true
-        else -> false
-    }
+    /** Nur was nachweislich nichts doppelt anlegt. Alles Unbekannte geht hoechstens einmal hinaus. */
+    private fun darfZweimal(url: HttpUrl): Boolean =
+        url.encodedPath.substringAfterLast("/rest/v1/rpc/", "") in LESENDE_RPCS ||
+            // Auth erkennt das schon benutzte Token wieder und gibt dieselbe Folge heraus.
+            url.encodedPath.endsWith("/auth/v1/token") && url.queryParameter("grant_type") == "refresh_token"
 }
+
+/**
+ * Eine RPC ist immer ein POST, der Anfrage sieht man das Lesen nicht an. Diese hier sind in der Datenbank `stable`,
+ * PostgREST fuehrt sie nur lesend aus. packages/core/src/app-api.test.ts vergleicht die Liste mit den Migrationen.
+ */
+private val LESENDE_RPCS = setOf(
+    "beitragsarten_uebersicht",
+    "beitragszuordnungen",
+    "belegungsarten_aktiv",
+    "buchungsregeln",
+    "forderung_akte",
+    "forderungen_uebersicht",
+    "getraenkekarte",
+    "ich",
+    "ideen",
+    "konto_loeschen_pruefen",
+    "mandat_vorschau",
+    "mein_arbeitsdienst",
+    "mein_kontingent",
+    "mein_mandat",
+    "mein_onboarding",
+    "mein_profil",
+    "mein_wartelistenplatz",
+    "meine_arbeitsstunden",
+    "meine_benachrichtigungen",
+    "meine_buchungen",
+    "meine_entnahmen",
+    "meine_forderungen",
+    "meine_merkmale",
+    "meine_ungelesenen",
+    "meine_zustimmungen",
+    "offene_spiele",
+    "person_akte",
+    "person_finanzen",
+    "personen_uebersicht",
+    "pfand_hinweise",
+    "plaetze_aktiv",
+    "plaetze_uebersicht",
+    "push_geraet_aktiv",
+    "rechtstexte_uebersicht",
+    "serie_vorschau",
+    "serien_uebersicht",
+    "tagesplan",
+    "veranstaltungen_fuer_mich",
+    "verzeichnis",
+)
 
 private class EinmaligerRumpf(private val rumpf: RequestBody) : RequestBody() {
     override fun isOneShot() = true
