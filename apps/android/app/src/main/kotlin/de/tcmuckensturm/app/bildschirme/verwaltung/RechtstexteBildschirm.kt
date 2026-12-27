@@ -222,9 +222,11 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, bla
     var frage by blatt.merken("frage") { false }
     val neu = art == FassungArt.NEU
     val geaendert = Triple(titel, text, kreis) != anfang
-    val entwurf = Fassungsentwurf(g.code, fassungBeimOeffnen, idBeimOeffnen.takeIf { !neu }, titel, text, kreis)
 
-    fun absenden() = v.senden { m.speichern(entwurf) }
+    // Beim Absenden gelesen: Der letzte Buchstabe ist vielleicht noch nicht gezeichnet.
+    fun absenden() = v.senden {
+        m.speichern(Fassungsentwurf(g.code, fassungBeimOeffnen, idBeimOeffnen.takeIf { !neu }, titel, text, kreis, ersetzt = aktiv?.fassung))
+    }
 
     FormBlatt(
         titel = if (neu) "Neue Fassung" else "Text bearbeiten",
@@ -263,7 +265,7 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, bla
     if (frage) {
         Rueckfrage(
             titel = "Neue Fassung veröffentlichen?",
-            nachricht = MitgliederLogik.FASSUNG_SATZ,
+            nachricht = MitgliederLogik.fassungFrage(aktiv?.fassung),
             aktion = "Veröffentlichen",
             gefahr = false,
             abbrechen = { frage = false },

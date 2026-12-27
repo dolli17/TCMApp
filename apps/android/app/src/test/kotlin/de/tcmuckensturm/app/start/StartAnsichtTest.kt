@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.daten.Antwort
 import de.tcmuckensturm.app.theme.TcmTheme
 import io.github.jan.supabase.auth.auth
@@ -337,6 +338,19 @@ class StartAnsichtTest {
         compose.bisText(PasswortTexte.GESPEICHERT)
         compose.bis("Tabs") { tabDa("Start") }
         compose.bis("die Meldung geht wieder") { !compose.zeigt(PasswortTexte.GESPEICHERT) }
+    }
+
+    /** Auch was schon dasteht, gehoert nicht ueber den neuen Link. */
+    @Test
+    fun neuerLinkNimmtDieLeisteMit() {
+        zeige()
+        compose.bisText("Willkommen zurück auf dem Platz.")
+        test.sitzung.melden(Hinweis(ok = true, PasswortTexte.GESPEICHERT))
+        compose.bisText(PasswortTexte.GESPEICHERT)
+        test.server.auth("verify") { Antwort.sitzung("at-link", "erika@tcm.local") }
+        test.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=neu&type=recovery")
+        compose.bis("Felder") { felderDa() }
+        compose.onNodeWithText(PasswortTexte.GESPEICHERT).assertDoesNotExist()
     }
 
     /** Ein neuer Link raeumt auf: weder die Seite "Passwort vergessen" noch die Eingaben des alten bleiben stehen. */

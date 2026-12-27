@@ -164,6 +164,26 @@ class VerwaltungAblaufTest {
         assertEquals("wer verdraengt ist, sagt der Haken nicht", VerwaltungLogik.gesperrtMeldung(4, 3), m.meldung?.meldung)
     }
 
+    /** Die Zahl gilt der geprueften Eingabe. Aendert sich noch etwas, bevor die Rueckfrage dasteht, wird neu geprueft. */
+    @Test
+    fun eineSpaeteEingabeNimmtDieRueckfrageWeg() {
+        val q = Gehalten(VerwaltungAttrappe(sperrKollisionen = 3))
+        zeige(q, VerwaltungBlatt.Sperren)
+        tippe(compose.onNode(hasContentDescription("Alle Plätze wählen")))
+        tippe(compose.onNode(hasContentDescription("Platz 1")))
+        tippe("Platz 2, 3 und 4 sperren")
+        val platz1 = compose.onNode(hasContentDescription("Platz 1"))
+        compose.runOnUiThread { q.antworten.last().complete(null) }
+        platz1.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(200)
+        compose.onNodeWithText("Doch nicht").assertDoesNotExist()
+        tippe("Platz 1, 2, 3 und 4 sperren")
+        q.antworte()
+        compose.onNodeWithText("Doch nicht").assertExists()
+        assertTrue(q.innen.aufrufe.none { it.endsWith("verdraengen=true") })
+    }
+
     // ---- Serie anlegen --------------------------------------------------------------------
 
     /** Nach einem Fehler gilt die Vorschau nicht mehr: Vielleicht liegt die eigene Serie schon da. */
@@ -264,6 +284,26 @@ class VerwaltungAblaufTest {
         warte(600)
         assertEquals(1, zu)
         assertEquals(VerwaltungLogik.serieGeaendertMeldung(3, 0), m.meldung?.meldung)
+    }
+
+    /** Wie beim Sperren: Die Zahl gilt der geprueften Eingabe. */
+    @Test
+    fun eineSpaeteEingabeNimmtAuchBeiDerSerieDieRueckfrageWeg() {
+        val q = Gehalten(VerwaltungAttrappe())
+        zeige(q, VerwaltungBlatt.SerieAendern(VerwaltungAttrappe.SERIEN.first()))
+        schreibe("Titel", "Training Herren 50")
+        tippe("Änderung speichern")
+        val titel = compose.onNode(hasContentDescription("Titel"))
+        val belegt = PlatzErgebnis(false, "2 Buchungen liegen im gewählten Zeitraum.", kollisionen = 2)
+        compose.runOnUiThread { q.antworten.last().complete(belegt) }
+        titel.performTextReplacement("Training Herren 60")
+        compose.waitForIdle()
+        warte(200)
+        compose.onNodeWithText("Doch nicht").assertDoesNotExist()
+        tippe("Änderung speichern")
+        q.antworte(belegt)
+        compose.onNodeWithText("Doch nicht").assertExists()
+        assertEquals(2, q.antworten.size)
     }
 
     /** Auch nicht ueber TalkBack oder die Tastatur, an der Sperre fuer Finger vorbei. */
@@ -455,6 +495,57 @@ class VerwaltungAblaufTest {
         veroeffentliche()
         assertEquals("keine zweite Fassung", 1, q.aufrufe.size)
         assertEquals(2, zu)
+    }
+
+    /** Zwischen Rueckfrage und Senden gilt eine andere Fassung: Erst die naechste Rueckfrage nennt sie, dann geht es. */
+    @Test
+    fun neueFassungNenntWasSieErsetzt() {
+        val q = MitgliederAttrappe()
+        val m = RechtstexteModell(q)
+        runBlocking { m.laden() }
+        zeige(m::melden) { b -> FassungBlatt(m, m.stand!!.first { it.code == "satzung" }, FassungArt.NEU, b) }
+        val vorher = q.fassungen.filter { it.code == "satzung" }.maxOf { it.fassung }
+        schreibe("Titel", "Satzung 2027")
+        tippe("Veröffentlichen")
+        compose.onNodeWithText("Sie ersetzt sofort Fassung $vorher.").assertExists()
+        ankommen(q)
+        q.fassungen = q.fassungen.map { if (it.id == "r-neu") it.copy(titel = "Von jemand anderem") else it }
+        bestaetige()
+        compose.onNodeWithText(MitgliederLogik.fassungNeuer(vorher + 1)).assertExists()
+        assertEquals(0, q.aufrufe.size)
+        tippe("Veröffentlichen")
+        compose.onNodeWithText("Sie ersetzt sofort Fassung ${vorher + 1}.").assertExists()
+        bestaetige()
+        assertEquals(1, q.aufrufe.size)
+        assertEquals(1, zu)
+    }
+
+    /** Der Tipp auf den Knopf kommt vor dem naechsten Bild: Abgeschickt wird trotzdem, was im Feld steht. */
+    @Test
+    fun derLetzteBuchstabeKommtMitBeimBearbeiten() {
+        val q = MitgliederAttrappe()
+        val m = RechtstexteModell(q)
+        runBlocking { m.laden() }
+        zeige(m::melden) { b -> FassungBlatt(m, m.stand!!.first { it.code == "datenschutz" }, FassungArt.BEARBEITEN, b) }
+        schreibe("Titel", "Datenschut")
+        compose.onNode(hasContentDescription("Titel")).performTextReplacement("Datenschutz neu")
+        tippe("Speichern")
+        assertEquals("aendern r-datenschutz-1 1 Datenschutz neu", q.aufrufe.single())
+    }
+
+    /** Dasselbe bei der Serie: Eine Eingabe nach der Vorschau macht sie sofort ungueltig, nicht erst mit dem naechsten Bild. */
+    @Test
+    fun eineSpaeteEingabeLegtOhneVorschauNichtsAn() {
+        val q = Gehalten(VerwaltungAttrappe())
+        q.vorschau = Result.success(VerwaltungAttrappe.TERMINE.filter { it.belegungId == null })
+        zeige(q, VerwaltungBlatt.SerieAnlegen)
+        schreibe("Titel", "Jugendtraining")
+        tippe("Vorschau")
+        val anlegen = knopf(VerwaltungLogik.anlegenText(2, 0)).assertIsEnabled()
+        compose.onNode(hasContentDescription("Titel")).performTextReplacement("Training")
+        tippe(anlegen)
+        assertEquals(0, q.antworten.size)
+        knopf(VerwaltungLogik.anlegenText(2, 0)).assertIsEnabled()
     }
 
     private companion object {

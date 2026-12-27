@@ -389,8 +389,19 @@ class BeitragsartenModell(
 
 // ---- Rechtstexte ------------------------------------------------------------------
 
-/** Was ein Blatt veroeffentlichen oder speichern will. `vorher` ist die Fassung beim Oeffnen, `id` gibt es nur beim Bearbeiten. */
-data class Fassungsentwurf(val code: String, val vorher: Int?, val id: String?, val titel: String, val text: String, val giltFuer: String)
+/**
+ * Was ein Blatt veroeffentlichen oder speichern will. `vorher` ist die Fassung beim Oeffnen, `id` gibt es nur beim
+ * Bearbeiten. `ersetzt`: die Fassung, die in der Rueckfrage stand.
+ */
+data class Fassungsentwurf(
+    val code: String,
+    val vorher: Int?,
+    val id: String?,
+    val titel: String,
+    val text: String,
+    val giltFuer: String,
+    val ersetzt: Int? = vorher,
+)
 
 class RechtstexteModell(
     val quelle: MitgliederQuelle,
@@ -402,10 +413,12 @@ class RechtstexteModell(
     fun fassung(id: String): RechtstextFassung? =
         stand.orEmpty().flatMap { listOfNotNull(it.aktiv) + it.fruehere }.firstOrNull { it.id == id }
 
+    private fun aktiv(code: String): RechtstextFassung? = stand?.firstOrNull { it.code == code }?.aktiv
+
     /** Ob `e` schon gilt. Null: Das Nachsehen scheiterte. Verschwinden kann ein Text nicht, dann war die Antwort keine. */
     private suspend fun gilt(e: Fassungsentwurf): Boolean? {
         if (!laden()) return null
-        val aktiv = stand?.firstOrNull { it.code == e.code }?.aktiv
+        val aktiv = aktiv(e.code)
         if (aktiv == null && e.vorher != null) return null
         return MitgliederLogik.entwurfGilt(aktiv, e.vorher, e.id, e.titel, e.text, e.giltFuer)
     }
@@ -419,11 +432,14 @@ class RechtstexteModell(
      *
      * Vor einer neuen Fassung sieht sie immer nach: Sonst entstuende derselbe Text ein zweites Mal, wenn ein Versuch
      * davor ohne Antwort blieb - auch einer aus einem Blatt, das inzwischen zu war, oder vor dem Ende der App.
+     * Und sie ersetzt nur die Fassung, die in der Rueckfrage stand (ganz dicht macht das erst die Datenbank, TCM-138).
      */
     suspend fun speichern(e: Fassungsentwurf): Knopfstand {
         if (e.id == null) {
             val gilt = gilt(e) ?: return abgelehnt(fehler ?: MitgliederLogik.FASSUNG_OFFEN, ohneAntwort = true)
             if (gilt) return gespeichert(e)
+            val jetzt = aktiv(e.code)?.fassung
+            if (jetzt != e.ersetzt) return abgelehnt(MitgliederLogik.fassungNeuer(jetzt))
         }
         val r = if (e.id == null) quelle.rechtstextAnlegen(e.code, e.titel, e.text, e.giltFuer) else quelle.rechtstextAendern(e.id, e.vorher, e.titel, e.text)
         return when {

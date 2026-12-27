@@ -635,6 +635,20 @@ class MitgliederModellTest {
         assertEquals("Satzung 2027", m.stand!!.first { it.code == "satzung" }.aktiv?.titel)
     }
 
+    /** Jemand anderes war schneller: Ersetzt wird nur, was die Rueckfrage genannt hat. */
+    @Test
+    fun neueFassungErsetztNurDieGenannte() = runTest {
+        val q = MitgliederAttrappe()
+        val m = RechtstexteModell(q, backgroundScope)
+        m.erscheinen()
+        runCurrent()
+        q.fassungen = mit(SATZUNG_NEU.copy(text = "Von jemand anderem."))
+        assertEquals(MitgliederLogik.fassungNeuer(3), grund(m.speichern(SATZUNG_NEU)))
+        assertEquals(emptyList<String>(), q.aufrufe)
+        geschafft(m.speichern(SATZUNG_NEU.copy(ersetzt = 3)))
+        assertEquals(1, q.aufrufe.size)
+    }
+
     private fun mit(e: Fassungsentwurf) =
         MitgliederAttrappe.FASSUNGEN.filter { it.code != e.code } + gespeichertAls(e, e.id ?: "r-neu", e.vorher!! + 1)
 

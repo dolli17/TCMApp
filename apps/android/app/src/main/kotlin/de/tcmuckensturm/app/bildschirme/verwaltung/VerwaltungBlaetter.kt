@@ -312,14 +312,20 @@ private fun SperrenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, blatt: Bl
     var bis by rememberSaveable { mutableStateOf(stand.schluss) }
     var art by rememberSaveable { mutableStateOf(stand.blockungsarten.firstOrNull()?.schluessel ?: "platzpflege") }
     var grund by rememberSaveable { mutableStateOf("") }
-    // Solange gefragt wird, liegt der Dialog ueber den Eingaben: Die Zahl kann nicht veralten.
     var kollisionen by blatt.merken<Int?>("kollisionen") { null }
     val alleGewaehlt = plaetze.isNotEmpty() && gewaehlt.size == plaetze.size
+
+    // Eine Eingabe, bevor die Rueckfrage zu sehen ist, macht deren Zahl falsch. Dann wird neu geprueft.
+    fun <W> setze(neu: (W) -> Unit): (W) -> Unit = v.eingabe {
+        kollisionen = null
+        neu(it)
+    }
 
     fun absenden(verdraengen: Boolean) = v.senden {
         m.ausgang(m.quelle.sperre(gewaehlt, tag, von, bis, art, grund, verdraengen), "Die Plätze sind vielleicht schon gesperrt.") { kollisionen = it }
     }
 
+    val alleSetzen = setze<Unit> { gewaehlt = if (alleGewaehlt) emptyList() else plaetze.map { it.id } }
     FormBlatt(
         titel = "Plätze sperren",
         blatt = blatt,
@@ -333,20 +339,20 @@ private fun SperrenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, blatt: Bl
             "Plätze",
             verweis = if (alleGewaehlt) "Keinen" else "Alle",
             verweisName = if (alleGewaehlt) "Keinen Platz wählen" else "Alle Plätze wählen",
-            aktion = v.tipp { gewaehlt = if (alleGewaehlt) emptyList() else plaetze.map { it.id } },
+            aktion = { alleSetzen(Unit) },
         )
         KreisWahl(
             plaetze.map { Triple(it.id, VerwaltungLogik.platzChip(it.kurzname), it.name ?: "Platz ${VerwaltungLogik.platzChip(it.kurzname)}") },
             gewaehlt = { it in gewaehlt },
             mehrfach = true,
-            tippen = v.eingabe { id -> gewaehlt = if (id in gewaehlt) gewaehlt - id else gewaehlt + id },
+            tippen = setze { id -> gewaehlt = if (id in gewaehlt) gewaehlt - id else gewaehlt + id },
         )
         AbschnittTitel("Zeit")
-        DatumFeld("Tag", tag, v.eingabe { tag = it }, anzeige = { d -> VerwaltungLogik.deutschZuIso(d)?.let(PlaetzeLogik::tagLang) ?: d }, vorgang = v)
-        VonBis(von, bis, v, v.eingabe { von = it }, v.eingabe { bis = it })
+        DatumFeld("Tag", tag, setze { tag = it }, anzeige = { d -> VerwaltungLogik.deutschZuIso(d)?.let(PlaetzeLogik::tagLang) ?: d }, vorgang = v)
+        VonBis(von, bis, v, setze { von = it }, setze { bis = it })
         AbschnittTitel("Art")
-        WahlKapseln(stand.blockungsarten.map { it.schluessel to (it.name ?: it.schluessel) }, art, v.eingabe { art = it })
-        RahmenFeld("Grund", grund, v.eingabe { grund = it }, hinweis = "Freiwillig", stil = FeldStil.GRAU)
+        WahlKapseln(stand.blockungsarten.map { it.schluessel to (it.name ?: it.schluessel) }, art, setze { art = it })
+        RahmenFeld("Grund", grund, setze { grund = it }, hinweis = "Freiwillig", stil = FeldStil.GRAU)
         BlattNotiz("Regen, Turnier, Platzpflege. Bestehende Buchungen werden erst nach Rückfrage verdrängt.")
     }
     kollisionen?.let { k ->
@@ -418,7 +424,8 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, blat
         knopf = if (v.isNullOrEmpty()) "Vorschau" else VerwaltungLogik.anlegenText(v.size, kollisionen.size),
         knopfGesperrt = form.title.isBlank() || schritt == VerwaltungLogik.SerienAktion.LEER,
         speichern = {
-            when (schritt) {
+            // Jetzt gelesen: Eine Eingabe, die noch nicht gezeichnet ist, macht die Vorschau schon ungueltig.
+            when (VerwaltungLogik.serienAktion(vorschau)) {
                 VerwaltungLogik.SerienAktion.PRUEFEN -> pruefen()
                 VerwaltungLogik.SerienAktion.LEER -> Unit
                 VerwaltungLogik.SerienAktion.NACHFRAGEN -> nachfragen = true
@@ -508,6 +515,12 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
     val ruht = remember { Knopfvorgang() }
     val geaendert = listOf(von, bis, titel, ende) != anfang
 
+    // Wie beim Sperren.
+    fun <W> setze(neu: (W) -> Unit): (W) -> Unit = v.eingabe {
+        kollisionen = null
+        neu(it)
+    }
+
     fun senden(beenden: Boolean, vielleicht: String, aufruf: suspend () -> PlatzErgebnis) {
         if (v.gesperrt) return
         if (beenden != beendet) v.fehlerVerwerfen()
@@ -538,9 +551,9 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
             )
             Text(VerwaltungLogik.serienUnterzeile(serie.platzName, serie.wochentag, serie.artName), style = Entwurf.schrift(16.sp), color = f.ink2)
         }
-        RahmenFeld("Titel", titel, v.eingabe { titel = it }, stil = FeldStil.GRAU)
-        VonBis(von, bis, v, v.eingabe { von = it }, v.eingabe { bis = it })
-        DatumFeld("Läuft bis", ende, v.eingabe { ende = it }, vorgang = v)
+        RahmenFeld("Titel", titel, setze { titel = it }, stil = FeldStil.GRAU)
+        VonBis(von, bis, v, setze { von = it }, setze { bis = it })
+        DatumFeld("Läuft bis", ende, setze { ende = it }, vorgang = v)
         BlattNotiz("Vergangene Termine bleiben stehen. Geändert wird ab heute: die künftigen werden abgesagt und in der neuen Lage neu angelegt.")
         Karte {
             Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(14.dp)) {

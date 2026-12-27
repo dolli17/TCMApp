@@ -31,6 +31,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -96,6 +97,8 @@ fun StartAnsicht(sitzung: Sitzung) {
                     }
                 }
             }
+            // Was gerade noch dasteht, gehoert nicht ueber einen neuen Link.
+            LaunchedEffect(linkRunde, offen != null) { if (offen != null) snackbar.currentSnackbarData?.dismiss() }
             // Ueber den Tabs, damit es auf jeder Seite passt, auf der es nach dem Passwort weitergeht.
             Box(Modifier.fillMaxSize().navigationBarsPadding().padding(bottom = 72.dp), contentAlignment = Alignment.BottomCenter) {
                 MeldungZeigen(meldung, aktiv = true, snackbar = snackbar, gemeldet = sitzung::gemeldet)

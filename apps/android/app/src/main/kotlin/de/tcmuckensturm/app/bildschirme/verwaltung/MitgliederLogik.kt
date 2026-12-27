@@ -59,6 +59,9 @@ object MitgliederLogik {
 
     const val FASSUNG_OFFEN =
         "Keine Antwort erhalten. Die neue Fassung gilt vielleicht schon. Die App sieht nach, bevor sie noch einmal veröffentlicht."
+
+    /** Seit der Rueckfrage hat jemand anderes veroeffentlicht. Die naechste nennt dann diese Fassung. */
+    fun fassungNeuer(fassung: Int?) = "Inzwischen gilt Fassung $fassung. Sieh sie dir an, bevor du sie ersetzt."
     const val TEXT_OFFEN = "Keine Antwort erhalten. Der Text ist vielleicht schon gespeichert. Ein zweiter Versuch legt ihn nicht doppelt an."
 
     // ---- Datum --------------------------------------------------------------------
@@ -303,6 +306,9 @@ object MitgliederLogik {
         aktiv.titel != titel.trim() || aktiv.textMd != text -> false
         else -> if (id != null) aktiv.id == id else aktiv.giltFuer == giltFuer
     }
+
+    /** Die Rueckfrage vor dem Veroeffentlichen nennt die Folge, wie im Web und in iOS. */
+    fun fassungFrage(aktiv: Int?): String = if (aktiv == null) "Sie ist danach sofort öffentlich lesbar." else "Sie ersetzt sofort Fassung $aktiv."
 
     /** Unter dem Formular "Text bearbeiten": rechtstext_aendern vergibt die naechste Nummer, die id bleibt. */
     const val BEARBEITEN_SATZ = "Der geänderte Text bekommt die nächste Fassungsnummer und gilt ab heute."
