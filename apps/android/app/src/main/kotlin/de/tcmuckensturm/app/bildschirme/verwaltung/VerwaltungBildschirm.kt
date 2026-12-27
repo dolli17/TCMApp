@@ -264,12 +264,12 @@ private fun Inhalt(
 
 /** Die Plaetze mit dem, was jetzt auf ihnen liegt; nur eine Sperrung ist tippbar. */
 @Composable
-private fun PlatzListe(plaetze: List<VerwalteterPlatz>, zustand: Map<String, PlatzJetzt>, zuPlaetzen: (String) -> Unit) {
+private fun PlatzListe(plaetze: List<VerwalteterPlatz>, zustand: Map<String, PlatzJetzt>?, zuPlaetzen: (String) -> Unit) {
     Karte {
         plaetze.forEachIndexed { i, p ->
             if (i > 0) Trennlinie(64.dp)
-            val jetzt = if (p.aktiv) zustand[p.id] else null
-            val (hinweis, ton) = VerwaltungLogik.platzHinweis(p.aktiv, jetzt)
+            val jetzt = if (p.aktiv) zustand?.get(p.id) else null
+            val (hinweis, ton) = VerwaltungLogik.platzHinweis(p.aktiv, bekannt = zustand != null, jetzt)
             val tippbar = VerwaltungLogik.fuehrtZuPlaetzen(jetzt)
             VerwaltungZeile(
                 kachel = Kachel.Platz(p.kurzname ?: p.name ?: "", gesperrt = ton == HinweisTon.ROT, aktiv = p.aktiv),

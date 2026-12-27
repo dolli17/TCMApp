@@ -127,6 +127,23 @@ class WidgetLadenTest {
         assertNotNull(s.veranstaltungen)
     }
 
+    /** Der alte Plan bleibt stehen, aber nicht als frisch: Er nennt weiter, wann er geladen wurde. */
+    @Test
+    fun ohneTagesplanBleibtDerPlanMitSeinemStand() = runTest {
+        val ablage = WidgetAblage(datei)
+        val alt = ablage.speichern(WidgetBeispiel.schnappschuss())
+        // Zweimal hintereinander, dazwischen startet die App neu
+        for (minuten in listOf(60L, 120L)) {
+            val jetzt = JETZT.plusSeconds(minuten * 60)
+            val s = WidgetLaden.lauf(WidgetAblage(datei), Attrappe(kaputt = setOf("tagesplan")), jetzt).schnappschuss!!
+            assertEquals(jetzt, s.stand)
+            assertEquals(alt.plan, s.plan)
+            assertEquals(JETZT, s.planStand)
+        }
+        val wieder = WidgetLaden.lauf(WidgetAblage(datei), Attrappe(), JETZT.plusSeconds(180 * 60)).schnappschuss!!
+        assertNull("frisch geladen gilt wieder `stand`", wieder.planStand)
+    }
+
     @Test
     fun ohneSitzungOderZugangAbgemeldet() = runTest {
         assertEquals(WidgetLaden.Ergebnis.Abgemeldet, WidgetLaden.laden(Attrappe(angemeldet = false), JETZT))

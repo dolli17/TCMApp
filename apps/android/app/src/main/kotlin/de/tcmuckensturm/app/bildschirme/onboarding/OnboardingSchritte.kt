@@ -5,6 +5,9 @@
  * Jeder Schritt haelt sein Formular selbst und ruft beim Weiter erst seine
  * RPC, dann `k.weiter`. Ein Fehler mit Feld steht rot am Feld; sobald man
  * dort tippt, verschwindet er (useFeldfehler).
+ *
+ * Eingaben mit `retain`: Sie ueberstehen eine neu gebaute Activity, kommen aber
+ * nie in deren gespeicherten Zustand - den koennte schon das naechste Konto lesen.
  */
 
 package de.tcmuckensturm.app.bildschirme.onboarding
@@ -67,6 +70,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -144,8 +148,8 @@ fun SchrittPasswort(k: OnboardingKontext) {
         OnboardingKnoepfe(k, speichern = k.weiter)
         return
     }
-    var passwort by remember { mutableStateOf("") }
-    var wiederholung by remember { mutableStateOf("") }
+    var passwort by retain { mutableStateOf("") }
+    var wiederholung by retain { mutableStateOf("") }
     var fehler by remember { mutableStateOf<Profil.Fehler?>(null) }
 
     val speichern: suspend () -> Ergebnis = speichern@{
@@ -183,7 +187,7 @@ fun SchrittPasswort(k: OnboardingKontext) {
 
 @Composable
 fun SchrittStammdaten(k: OnboardingKontext) {
-    val werte = remember { mutableStateMapOf<String, String>().apply { putAll(OnboardingLogik.stammdatenWerte(k.zustand.profil)) } }
+    val werte = retain { mutableStateMapOf<String, String>().apply { putAll(OnboardingLogik.stammdatenWerte(k.zustand.profil)) } }
     var fehler by remember { mutableStateOf<Profil.Fehler?>(null) }
 
     val felder = remember { OnboardingLogik.stammdatenFelder.associateWith { BringIntoViewRequester() } }
@@ -298,7 +302,7 @@ fun SchrittRechtliches(k: OnboardingKontext) {
     val f = TcmTheme.farben
     val dokumente = k.zustand.dokumente
     // Kommt eine neue Fassung herein, sind die Haken wieder leer.
-    val haken = remember(dokumente.map { "${it.code}${it.fassung}" }) { mutableStateMapOf<String, Boolean>() }
+    val haken = retain(dokumente.map { "${it.code}${it.fassung}" }) { mutableStateMapOf<String, Boolean>() }
     Column {
         Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.size(68.dp).background(f.blueSoft, CircleShape), contentAlignment = Alignment.Center) {
@@ -412,9 +416,9 @@ private fun HakenZeile(
 @Composable
 fun SchrittNotfallkontakt(k: OnboardingKontext) {
     val vorbelegt = remember { OnboardingLogik.notfall(k.zustand.profil) }
-    var name by remember { mutableStateOf(vorbelegt.name) }
-    var telefon by remember { mutableStateOf(vorbelegt.telefon) }
-    var beziehung by remember { mutableStateOf(vorbelegt.beziehung) }
+    var name by retain { mutableStateOf(vorbelegt.name) }
+    var telefon by retain { mutableStateOf(vorbelegt.telefon) }
+    var beziehung by retain { mutableStateOf(vorbelegt.beziehung) }
     var fehler by remember { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -459,9 +463,9 @@ fun SchrittMandat(k: OnboardingKontext) {
 @Composable
 private fun SepaFormular(k: OnboardingKontext) {
     val m = k.zustand.mandat
-    var kontoinhaber by remember { mutableStateOf("") }
-    var iban by remember { mutableStateOf("") }
-    var bestaetigt by remember { mutableStateOf(false) }
+    var kontoinhaber by retain { mutableStateOf("") }
+    var iban by retain { mutableStateOf("") }
+    var bestaetigt by retain { mutableStateOf(false) }
 
     MandatFelder(m, kontoinhaber, { kontoinhaber = it }, iban, { iban = it }, bestaetigt, { bestaetigt = it })
     // Der Kontoinhaber ist fuer jede Person Pflicht und beginnt leer.
@@ -552,7 +556,7 @@ fun MandatFelder(
 @Composable
 fun SchrittEinwilligungen(k: OnboardingKontext) {
     val merkmale = k.zustand.merkmale
-    val wahl = remember { mutableStateMapOf<String, Boolean>() }
+    val wahl = retain { mutableStateMapOf<String, Boolean>() }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (merkmale.isEmpty()) {
             Text("Der Verein fragt gerade keine Einwilligungen ab.", style = Entwurf.body, color = TcmTheme.farben.ink2)
@@ -583,8 +587,8 @@ fun SchrittEinwilligungen(k: OnboardingKontext) {
 @Composable
 fun SchrittTennis(k: OnboardingKontext) {
     val p = k.zustand.profil
-    var lk by remember { mutableStateOf(p.lk ?: "") }
-    var nuliga by remember { mutableStateOf(p.nuligaId ?: "") }
+    var lk by retain { mutableStateOf(p.lk ?: "") }
+    var nuliga by retain { mutableStateOf(p.nuligaId ?: "") }
     var fehler by remember { mutableStateOf<String?>(null) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -615,7 +619,7 @@ fun SchrittEinstellungen(k: OnboardingKontext) {
     val f = TcmTheme.farben
     val gespeichert = k.zustand.mail
     val optionen = k.zustand.mailOptionen
-    var mails by remember { mutableStateOf(OnboardingLogik.mailWert(gespeichert, optionen.map { it.wert })) }
+    var mails by retain { mutableStateOf(OnboardingLogik.mailWert(gespeichert, optionen.map { it.wert })) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Einfachauswahl: eine Zeile je Wahl, die gewaehlte mit blauem Kreis.

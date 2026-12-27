@@ -78,7 +78,8 @@ data class VerwaltungsStand(
     /** Aktive Sperrarten fuer Sperren und Serien, nach position */
     val blockungsarten: List<Buchungsart>,
     val serien: List<Serie>,
-    val zustand: Map<String, PlatzJetzt>,
+    /** Was jetzt auf den Plaetzen liegt; null, wenn der Tagesplan nicht geladen werden konnte. */
+    val zustand: Map<String, PlatzJetzt>?,
     /** "HH:MM" */
     val oeffnung: String,
     val schluss: String,
@@ -146,8 +147,8 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
 
     /**
      * Plaetze, Arten, Serien, Einstellungen und der Tagesplan von heute.
-     * Die Plaetze tragen die Seite; faellt nur der Tagesplan aus, fehlt bloss
-     * der Zustand "gesperrt bis ...".
+     * Die Plaetze tragen die Seite; faellt nur der Tagesplan aus, ist ihr
+     * Zustand unbekannt.
      */
     override suspend fun laden(jetzt: Instant): VerwaltungsStand = coroutineScope {
         val plaetze = async { plaetze() }
@@ -159,7 +160,7 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                emptyList()
+                null
             }
         }
         val einstellungen = async { start.buchungsregeln() }
@@ -170,7 +171,7 @@ class Verwaltungsdaten(private val client: SupabaseClient) : VerwaltungsQuelle {
             plaetze = p,
             blockungsarten = arten.await(),
             serien = serien.await(),
-            zustand = VerwaltungLogik.zustandJetzt(plan.await(), jetzt),
+            zustand = plan.await()?.let { VerwaltungLogik.zustandJetzt(it, jetzt) },
             oeffnung = VerwaltungLogik.uhrzeit(e?.oeffnung, ersatz = "08:00"),
             schluss = VerwaltungLogik.uhrzeit(e?.schluss, ersatz = "21:00"),
         )

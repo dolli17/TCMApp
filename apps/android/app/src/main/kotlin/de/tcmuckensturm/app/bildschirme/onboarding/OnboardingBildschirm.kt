@@ -310,20 +310,23 @@ fun OnboardingBildschirm() {
 
     LaunchedEffect(Unit) { modell.starten() }
 
-    OnboardingAnsicht(
-        stand = stand,
-        aktionen = aktionen,
-        weiter = modell::weiter,
-        zurueck = modell::zurueck,
-        erneut = modell::erstesLaden,
-        webLink = sitzung.umgebung::webLink,
-        // Sitzung.abmelden meldet vorher das Geraet fuer Push ab - wie im Konto.
-        abmelden = { scope.launch { sitzung.abmelden() } },
-        pushSchalter = { PushSchalter(symbol = true, beschreibung = it) },
-        gefeiert = modell::gefeiert,
-        verlassen = sitzung::onboardingVerlassen,
-        neuLaden = modell::neuLaden,
-    )
+    // Die Eingaben der Schritte ueberstehen einen Neuaufbau (retain) - aber nur beim selben Konto.
+    key(modell) {
+        OnboardingAnsicht(
+            stand = stand,
+            aktionen = aktionen,
+            weiter = modell::weiter,
+            zurueck = modell::zurueck,
+            erneut = modell::erstesLaden,
+            webLink = sitzung.umgebung::webLink,
+            // Sitzung.abmelden meldet vorher das Geraet fuer Push ab - wie im Konto.
+            abmelden = { scope.launch { sitzung.abmelden() } },
+            pushSchalter = { PushSchalter(symbol = true, beschreibung = it) },
+            gefeiert = modell::gefeiert,
+            verlassen = sitzung::onboardingVerlassen,
+            neuLaden = modell::neuLaden,
+        )
+    }
 }
 
 /** Der Assistent ohne Sitzung und Netz - so zeichnen ihn auch die Screenshot-Tests. */

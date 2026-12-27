@@ -2,6 +2,9 @@ package de.tcmuckensturm.app.start
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -32,6 +35,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,9 +74,9 @@ class KontowechselTest {
 
     private val angemeldet get() = test.client.auth.currentUserOrNull()?.email
 
-    private fun alsA(rechte: String = "") {
+    private fun alsA(rechte: String = "", onboarding: Boolean = false) {
         test.sonstLeer()
-        test.anmeldungGelingt("""{"zugang":true,"onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster","mitglied":false}$rechte}""")
+        test.anmeldungGelingt("""{"zugang":true,"onboarding_offen":$onboarding,"person":{"id":"m1","vorname":"Max","nachname":"Muster","mitglied":false}$rechte}""")
         server.auth("verify") { Antwort.sitzung("zugang-b", "erika@tcm.local", "22222222-2222-4333-8444-555555555555") }
         compose.runOnUiThread { compose.activity.setContent { StartAnsicht(test.sitzung) } }
         compose.bisText("Willkommen zurück auf dem Platz.")
@@ -217,6 +222,53 @@ class KontowechselTest {
         compose.bis("abgemeldet") { angemeldet == null }
     }
 
+    private val stammdatenOffen =
+        """{"person_id":"m1","schritte":[{"schluessel":"stammdaten","pflicht":true,"erledigt":false},{"schluessel":"tennis","pflicht":false,"erledigt":false}]}"""
+
+    /** A und B haben beide ihr Onboarding vor sich, A meldet sich an. Jede Antwort gehoert dem Konto, das fragt. */
+    private fun alsAImOnboarding() {
+        server.rpc("mein_onboarding", stammdatenOffen)
+        server.rpc("mein_profil") {
+            val vorname = if (it.kopf["Authorization"] == "Bearer zugang-b") "Erika" else "Max"
+            Antwort(200, """{"id":"m1","vorname":"$vorname","nachname":"Muster","geburtsdatum":"1990-01-15","geschlecht":"divers","mobil":"0170 1234567","strasse":"Testweg 1","plz":"70372","ort":"Stuttgart"}""")
+        }
+        server.rpc("onboarding_stammdaten_speichern", Antwort.LEER)
+        server.rpc("onboarding_abschliessen", Antwort.LEER)
+        alsA(onboarding = true)
+        compose.bisText("Max")
+    }
+
+    /** Zwei Einladungen nacheinander auf demselben Handy, etwa Elternteil und Kind. */
+    @Test
+    fun dasOnboardingBeginntMitDenDatenDesNaechstenKontos() {
+        alsAImOnboarding()
+        bUebernimmt()
+        compose.runOnUiThread { test.sitzung.passwortSchliessen() }
+        tippe("Weiter")
+        compose.bis("gespeichert") { server.rpcs("onboarding_stammdaten_speichern").isNotEmpty() }
+        val anfrage = server.rpcAnfrage("onboarding_stammdaten_speichern")
+        assertEquals("Bearer zugang-b", anfrage.kopf["Authorization"])
+        assertEquals("Erika", anfrage.json["p_daten"]!!.jsonObject["vorname"]!!.jsonPrimitive.content)
+    }
+
+    /** Nach dem Speichern liest der Assistent neu und schaltet dann frei. Kaeme das erst unter B an, waere Bs Konto freigeschaltet. */
+    @Test
+    fun derSchrittImOnboardingLaeuftNichtBeimNaechstenKontoWeiter() {
+        alsAImOnboarding()
+        server.rpc("mein_onboarding") {
+            if (it.kopf["Authorization"] == "Bearer at-1") haengt()
+            Antwort(200, stammdatenOffen)
+        }
+        tippe("Weiter")
+        compose.bis("liest neu") { server.rpcs("mein_onboarding").size == 2 }
+
+        bUebernimmt()
+        compose.runOnUiThread { test.sitzung.passwortSchliessen() }
+        antwortAnA()
+        assertEquals(emptyList<String>(), zugaenge("onboarding_abschliessen"))
+        assertTrue("B beginnt von vorn", compose.zeigt("Erika"))
+    }
+
     /** Waehrend die Seiten nach dem Abmelden ausblenden, stehen ihre Modelle noch. */
     @Test
     fun modelleHaltenBisIhrKontoSichAbmeldet() {
@@ -261,7 +313,7 @@ class KontowechselTest {
     fun kommtDasNaechsteKontoSchonBeimAusblendenFaengtAllesNeuAn() {
         val konto = MutableStateFlow<String?>("a")
         lateinit var gezeigt: Seite
-        compose.runOnUiThread { compose.activity.setContent { ImKonto(konto) { gezeigt = viewModel { Seite() } } } }
+        compose.runOnUiThread { compose.activity.setContent { ImKonto("tabs", konto) { gezeigt = viewModel { Seite() } } } }
         compose.waitForIdle()
         val vonA = gezeigt
         konto.value = null
@@ -271,6 +323,26 @@ class KontowechselTest {
         compose.waitForIdle()
         assertFalse("A laeuft unter B weiter", vonA.viewModelScope.isActive)
         assertTrue("B sieht As Stand", gezeigt !== vonA && gezeigt.viewModelScope.isActive)
+    }
+
+    /** Vom Onboarding in die Tabs blenden beide ineinander. Ist das Onboarding weg, blenden die Tabs beim Abmelden trotzdem in Ruhe aus. */
+    @Test
+    fun dasEndeDesOnboardingsLaesstDieTabsStehen() {
+        val konto = MutableStateFlow<String?>("a")
+        var onboarding by mutableStateOf(true)
+        lateinit var tabs: Seite
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                if (onboarding) ImKonto("onboarding", konto) {}
+                ImKonto("tabs", konto) { tabs = viewModel { Seite() } }
+            }
+        }
+        compose.waitForIdle()
+        onboarding = false
+        compose.waitForIdle()
+        konto.value = null
+        compose.waitForIdle()
+        assertTrue(tabs.viewModelScope.isActive)
     }
 
     /** Ein Vorgang wartet auf das Laden eines anderen Modells: Dessen Ende ist kein Zeichen zum Weitermachen. */

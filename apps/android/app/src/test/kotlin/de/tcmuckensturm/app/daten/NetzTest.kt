@@ -101,7 +101,7 @@ class NetzTest {
         assertEquals(2, server.angekommen("token"))
     }
 
-    /** Die Verwaltung meldet einen fehlenden Tagesplan nicht, der gesperrte Platz stuende dann als frei da. */
+    /** Die Verwaltung meldet einen fehlenden Tagesplan nicht, der gesperrte Platz stuende dann als unbekannt da. */
     @Test
     fun ladenWirdWiederholt() {
         seiteLaden()
@@ -113,7 +113,7 @@ class NetzTest {
             }
         }
         val stand = runBlocking { Verwaltungsdaten(client).laden(Instant.parse("2026-10-29T15:30:00Z")) }
-        assertEquals("gesperrt bis 17:00", VerwaltungLogik.platzHinweis(aktiv = true, stand.zustand["c1"]).first)
+        assertEquals("gesperrt bis 17:00", VerwaltungLogik.platzHinweis(aktiv = true, bekannt = true, stand.zustand?.get("c1")).first)
         assertEquals(2, server.angekommen("rpc/tagesplan"))
     }
 

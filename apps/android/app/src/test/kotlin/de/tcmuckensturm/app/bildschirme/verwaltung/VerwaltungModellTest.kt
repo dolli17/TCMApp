@@ -66,9 +66,9 @@ class VerwaltungModellTest {
         assertEquals(4, s.aktivePlaetze.size)
         assertEquals(3, s.serien.size)
         // Platz 2 gesperrt, Platz 3 Serie; die Buchung auf Platz 1 zaehlt nicht.
-        assertEquals(setOf("p2", "p3", "p5"), s.zustand.keys)
-        assertEquals("gesperrt bis 14:00", s.zustand["p2"]?.text)
-        assertEquals("Serie bis 13:00", s.zustand["p3"]?.text)
+        assertEquals(setOf("p2", "p3", "p5"), s.zustand?.keys)
+        assertEquals("gesperrt bis 14:00", s.zustand?.get("p2")?.text)
+        assertEquals("Serie bis 13:00", s.zustand?.get("p3")?.text)
         assertEquals("Paula", m.ich?.person?.vorname)
     }
 
