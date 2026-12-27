@@ -93,9 +93,9 @@ struct Kontodaten: Sendable {
     init(client: SupabaseClient) { self.init(Rpc(client: client)) }
 
     /// Schreibt und macht aus jedem Fehler die Meldung fuer das Formular.
-    private func schreiben(_ erfolg: String, _ name: String, _ p: RpcParameter = [:], gibtWert: Bool = false) async -> Ergebnis {
+    private func schreiben(_ erfolg: String, _ name: String, _ p: RpcParameter = [:], gibtKennung: Bool = false) async -> Ergebnis {
         if !prueft { return await rpc.schreiben(name, p).map { .fehler($0) } ?? .erfolg(erfolg) }
-        if let fehler = await rpc.versuche(name, p, gibtWert: gibtWert) { return .fehler(fehler) }
+        if let fehler = await rpc.versuche(name, p, gibtKennung: gibtKennung) { return .fehler(fehler) }
         return .erfolg(erfolg)
     }
 
@@ -108,12 +108,22 @@ struct Kontodaten: Sendable {
     }
 
     func mandat() async throws -> MeinMandat {
-        Abrechnung.meinMandatLesen(try await rpc.json("mein_mandat"))
+        Abrechnung.meinMandatLesen(try await rpc.json("mein_mandat") {
+            switch $0["mandat"] {
+            case .objekt?, .null?: true
+            default: false
+            }
+        })
     }
 
     /// Was zum eigenen Mandat geht, mit dem Mandatstext.
     func mandatVorschau() async throws -> MandatVorschau {
-        Onboarding.mandatVorschauLesen(try await rpc.json("mandat_vorschau"))
+        Onboarding.mandatVorschauLesen(try await rpc.json("mandat_vorschau") {
+            switch $0["mandatstext"] {
+            case .text?, .null?: true
+            default: false
+            }
+        })
     }
 
     /**
@@ -127,7 +137,7 @@ struct Kontodaten: Sendable {
             "p_iban": .string(Iban.normalisiert(iban)),
             "p_inhaber": .string(kontoinhaber.trimmingCharacters(in: .whitespacesAndNewlines)),
             "p_zustimmung": .bool(true),
-        ], gibtWert: true)
+        ], gibtKennung: true)
     }
 
     func merkmale() async throws -> [MerkmalZeile] {

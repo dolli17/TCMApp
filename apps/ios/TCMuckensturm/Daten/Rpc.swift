@@ -55,6 +55,17 @@ struct Rpc: Sendable {
         Leser.parse(try await antwort(name, parameter).data)
     }
 
+    /// Wie `json`, glaubt aber nur der Datenbank: `stimmt` erkennt ihre Antwort. Aus einer Seite von davor machte der
+    /// Leser sonst "gibt es nicht".
+    func json(_ name: String, stimmt: (JSONWert) -> Bool) async throws -> JSONWert {
+        let antwort = try await json(name)
+        guard stimmt(antwort) else { throw Self.fremdeAntwort }
+        return antwort
+    }
+
+    /// Status 200, aber nicht von der Datenbank.
+    private static let fremdeAntwort = Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true)
+
     /// Ein Aufruf ohne Rueckgabe, der wirft.
     func ausfuehren(_ name: String, _ parameter: RpcParameter = [:]) async throws {
         _ = try await antwort(name, parameter)
@@ -70,14 +81,15 @@ struct Rpc: Sendable {
         }
     }
 
-    /// Wie `schreiben`, unterscheidet aber ein Nein von einer fehlenden Antwort. Ein Gateway kann auch mit 200 eine
-    /// HTML-Seite schicken: Dann hat die Datenbank nichts bestaetigt. `gibtWert`: Sie antwortet nie leer.
-    func versuche(_ name: String, _ parameter: RpcParameter = [:], gibtWert: Bool = false) async -> Meldung? {
+    /// Wie `schreiben`, unterscheidet aber ein Nein von einer fehlenden Antwort und glaubt nur der Datenbank: Auch was
+    /// davor steht, antwortet mit 200. `gibtKennung`: Sie schickt die Kennung des Neuen, sonst nichts oder `null`.
+    func versuche(_ name: String, _ parameter: RpcParameter = [:], gibtKennung: Bool = false) async -> Meldung? {
         do {
             let daten = try await antwort(name, parameter).data
-            if daten.isEmpty, !gibtWert { return nil }
-            if (try? JSONSerialization.jsonObject(with: daten, options: .fragmentsAllowed)) != nil { return nil }
-            return Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true)
+            let bestaetigt = gibtKennung
+                ? (try? JSONDecoder().decode(UUID.self, from: daten)) != nil
+                : ["", "null"].contains(Profil.trim(String(decoding: daten, as: UTF8.self)))
+            return bestaetigt ? nil : Self.fremdeAntwort
         } catch {
             return Meldung.aus(error)
         }

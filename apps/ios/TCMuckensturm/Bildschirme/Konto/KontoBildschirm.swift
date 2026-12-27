@@ -48,9 +48,12 @@ struct KontoBildschirm: View {
     @State private var meldung: String?
     @State private var fehlerMeldung: String?
     /// Zaehlt das Laden und merkt sich, welches zuletzt zu sehen war: Eine aeltere Antwort ersetzt keine neuere.
-    @State private var geladen = (gestartet: 0, gezeigt: 0)
-    /// Aenderungen unterwegs oder noch nicht nachgeladen (KontoBlattInhalt).
-    @State private var ausstehend = 0
+    /// `noetig`: ab welchem der Stand enthaelt, was ein Formular geaendert hat.
+    @State private var geladen = (gestartet: 0, gezeigt: 0, noetig: 0)
+    /// Was davon noch laeuft.
+    @State private var laeufe: [Int: Task<KontoInhalt, Never>] = [:]
+    /// Aenderungen aus Formularen, deren Antwort noch aussteht.
+    @State private var unterwegs = 0
     @State private var abmeldenFragen = false
     /// „Fehler melden“ aus der Gruppe „App“: das Blatt zum Einreichen.
     @State private var melden: RueckmeldungsArt?
@@ -118,18 +121,7 @@ struct KontoBildschirm: View {
                 case .profil, .einstellungen: einstellungenSeite
                 case .abrechnung: abrechnungSeite
                 case .ideen: IdeenBildschirm()
-                case let .blatt(art):
-                    KontoBlattInhalt(
-                        art: art, inhalt: inhalt, ausstehend: ausstehend, zaehle: { ausstehend += $0 },
-                        zuMandat: zuMandat, erneut: erneut, zu: { zurueck(von: art) }
-                    ) { text, haken in
-                        if haken.schliesst { zurueck(von: art) }
-                        (meldung, fehlerMeldung) = (haken.leiste(text), nil)
-                    } gescheitert: {
-                        (meldung, fehlerMeldung) = (nil, $0)
-                    } geaendert: {
-                        await laden(.still)
-                    }
+                case let .blatt(art): formular(art, zuMandat: zuMandat) { zurueck(von: art) }
                 }
             }
             .zurueckWischen()
@@ -159,18 +151,7 @@ struct KontoBildschirm: View {
         .onAppear { if inhalt != nil { Task { await laden(.still) } } }
         // Die Kuendigung bleibt ein Blatt (Entwurf).
         .sheet(item: $blatt) { art in
-            KontoBlattInhalt(
-                art: art, inhalt: inhalt, ausstehend: ausstehend, zaehle: { ausstehend += $0 },
-                erneut: erneut, zu: { blatt = nil }
-            ) { text, haken in
-                if haken.schliesst { blatt = nil }
-                (meldung, fehlerMeldung) = (haken.leiste(text), nil)
-            } gescheitert: {
-                (meldung, fehlerMeldung) = (nil, $0)
-            } geaendert: {
-                await laden(.still)
-            }
-            .environment(sitzung)
+            formular(art) { blatt = nil }.environment(sitzung)
         }
         .sheet(item: $melden) { art in
             RueckmeldungBlatt(art: art) { (meldung, fehlerMeldung) = ($0, nil) }
@@ -181,6 +162,24 @@ struct KontoBildschirm: View {
             Button("Abbrechen", role: .cancel) {}
             // Sitzung.abmelden meldet vorher das Geraet fuer Push ab.
             Button("Abmelden", role: .destructive) { Task { await sitzung.abmelden() } }
+        }
+    }
+
+    private func formular(_ art: KontoBlatt, zuMandat: (() -> Void)? = nil, zu: @escaping () -> Void) -> some View {
+        KontoBlattInhalt(
+            art: art, inhalt: inhalt, veraltet: unterwegs > 0 || geladen.gezeigt < geladen.noetig, zaehle: { unterwegs += $0 },
+            zuMandat: zuMandat, erneut: erneut, zu: zu
+        ) { text, haken in
+            if haken.schliesst { zu() }
+            (meldung, fehlerMeldung) = (haken.leiste(text), nil)
+        } gescheitert: {
+            (meldung, fehlerMeldung) = (nil, $0)
+        } geaendert: {
+            geladen.noetig = geladen.gestartet + 1
+            return Task {
+                await laden(.still)
+                return inhalt
+            }
         }
     }
 
@@ -337,13 +336,19 @@ struct KontoBildschirm: View {
         }
         geladen.gestartet += 1
         let nummer = geladen.gestartet
-        let neu = await Self.lade(Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc))
+        let (konto, start) = (Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc))
+        let lauf = Task { await Self.lade(konto, start) }
+        laeufe[nummer] = lauf
+        let neu = await lauf.value
+        laeufe[nummer] = nil
         guard nummer > geladen.gezeigt else { return }
         geladen.gezeigt = nummer
         inhalt = neu
         laedt = false
         // Ein juengeres Laden laeuft vielleicht noch.
         if nummer == geladen.gestartet { aktualisiert = false }
+        // Auf ein aelteres, das haengt, warteten sonst Knopf und Einwilligungen weiter.
+        for (aelter, lauf) in laeufe where aelter < nummer { lauf.cancel() }
     }
 
     nonisolated static func lade(_ k: Kontodaten, _ s: Startdaten) async -> KontoInhalt {

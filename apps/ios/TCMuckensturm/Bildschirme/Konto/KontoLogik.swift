@@ -87,6 +87,12 @@ enum KontoLogik {
     // Ohne Antwort kann es trotzdem geklappt haben: was dann zuerst zu pruefen ist. Der Knopf laedt nicht zum Wiederholen ein.
     static let mandatOhneAntwort =
         "Keine Antwort erhalten. Dein Mandat ist vielleicht schon erteilt. Sieh zuerst unter „Bankverbindung & Mandat“ nach."
+    /// Vor dem zweiten Versuch nachgesehen, und das Mandat ist da: Es ging nichts mehr hinaus.
+    static let mandatInzwischen =
+        "Inzwischen läuft ein neues Mandat. Sieh unter „Bankverbindung & Mandat“ nach, bevor du es wechselst."
+    /// Dabei steht ein anderer Mandatstext da als der, dem jemand zugestimmt hat.
+    static let mandatstextNeu =
+        "Der Mandatstext hat sich geändert. Bitte lies ihn und bestätige ihn noch einmal."
     static let einwilligungOhneAntwort =
         "Keine Antwort erhalten. Sieh unter „Einwilligungen“ nach, ob die Änderung schon gilt."
     static let freitextOhneAntwort =
@@ -97,6 +103,11 @@ enum KontoLogik {
         "Keine Antwort erhalten. Schließe das Blatt und sieh nach: Steht unten „\(Kuendigung.titel)“, ist sie schon zurückgenommen."
     static let loeschenOhneAntwort =
         "Keine Antwort erhalten. Dein Konto ist vielleicht schon gelöscht. Melde dich ab und prüfe, ob du dich noch anmelden kannst."
+
+    /// Die Datenbank laesst am Rand eines Freitexts nur Leerzeichen weg (btrim), keine geschuetzten und keine Umbrueche.
+    static func textGeaendert(_ text: String, gespeichert: String) -> Bool {
+        text.trimmingCharacters(in: [" "]) != gespeichert
+    }
 
     static func endeTitel(_ profil: MeinProfil?) -> String {
         if profil?.mitglied == false { return KontoLoeschen.titel }
@@ -213,6 +224,9 @@ enum KontoLogik {
     static func mandatAktion(_ d: KontoInhalt) -> MandatAktion {
         Mandatregeln.mandatAktion(stand: (d.mandat.wert ?? nil)?.mandat?.stand, vorschau: d.vorschau.wert ?? nil)
     }
+
+    /// Die Kennung des letzten eigenen Mandats; nil, wenn es nie eines gab.
+    static func mandatKennung(_ d: KontoInhalt) -> String? { (d.mandat.wert ?? nil)?.mandat?.id }
 
     static let mandatErsetzt = "Mit dem neuen Mandat wird dein bisheriges automatisch widerrufen."
 

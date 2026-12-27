@@ -227,6 +227,71 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertTrue(buehne.knoten().map(\.wert).contains("0711 123"), "Die Eingabe ist noch da.")
     }
 
+    /// Ob es ankam, ist offen: Was ohne Antwort hinausging, geht ab dann immer mit, auch zurueckgestellt und auch nach
+    /// einer Absage. Sonst zeigte der Knopf den Haken, und in der Datenbank stuende noch das Verworfene.
+    func testZurueckgestelltNachFehlenderAntwort() async {
+        for mitName in [false, true] {
+            let a = Attrappe()
+            a.setze("mein_profil", json: Beispiel.objekt("mein_profil") {
+                ($0["notfall_name"], $0["notfall_telefon"], $0["notfall_beziehung"]) = ("Jan", "0711 1", "Bruder")
+            })
+            zustand.pfad = []
+            buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+            await buehne.warteAuf(["Noah Brandt"])
+            zustand.pfad = [.blatt(.notfall)]
+            await buehne.warteAuf(["Verhältnis"])
+            await buehne.atme(0.6)
+            a.setze("person_aendern", .netzfehler(.timedOut))
+            await buehne.tippeText("x", feld: "Verhältnis")
+            await sende("Speichern", "person_aendern", a)
+            await uhr.vor(220)
+            await buehne.atme(0.6)
+            buehne.aktivesFeld?.deleteBackward()
+            await buehne.atme()
+            if mitName {
+                await buehne.tippeText("a", feld: "Name")
+                await buehne.atme()
+                a.setze("person_aendern", .fehler("P0001", "Das geht nicht."))
+                await sende("Speichern", "person_aendern", a)
+                await uhr.vor(220)
+                await buehne.atme(0.6)
+            } else {
+                XCTAssertTrue(buehne.tippe("Zurück"))
+                await buehne.atme(0.6)
+                XCTAssertTrue(buehne.tippeImDialog("Weiter bearbeiten"), "Die Korrektur ist noch nicht gespeichert.")
+                await buehne.atme(0.6)
+            }
+            a.setze("person_aendern", .leer)
+            await sende("Speichern", "person_aendern", a)
+            await bisZumWechsel()
+            XCTAssertEqual(zustand.pfad, [])
+            let aenderung = a.letzte("person_aendern")?["p_aenderung"] as? [String: String]
+            XCTAssertEqual(aenderung, mitName
+                ? ["notfall_name": "Jana", "notfall_telefon": "0711 1", "notfall_beziehung": "Bruder"]
+                : ["notfall_beziehung": "Bruder"])
+        }
+    }
+
+    /// Im Tennisblatt gehen immer beide Felder hinaus. Auch hier ist das Zurueckgestellte erst mit dem naechsten Speichern erledigt.
+    func testTennisZurueckgestelltNachFehlenderAntwort() async {
+        let a = Attrappe()
+        buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+        await buehne.warteAuf(["Noah Brandt"])
+        zustand.pfad = [.blatt(.tennis)]
+        await buehne.warteAuf([TennisLogik.nuligaLabel])
+        await buehne.atme(0.6)
+        a.setze("person_aendern", .netzfehler(.timedOut))
+        await buehne.tippeText("7", feld: TennisLogik.nuligaLabel)
+        await sende("Speichern", "person_aendern", a)
+        await uhr.vor(220)
+        await buehne.atme(0.6)
+        buehne.aktivesFeld?.deleteBackward()
+        await buehne.atme()
+        XCTAssertTrue(buehne.tippe("Zurück"))
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.tippeImDialog("Weiter bearbeiten"), "Die Korrektur ist noch nicht gespeichert.")
+    }
+
     /// Gespeichert, zurueck und gleich wieder hinein: Bis der Stand danach geladen ist, gibt es nichts auszufuellen.
     /// Zum Notfallkontakt gehen Name und Telefon immer zusammen hinaus, aus dem alten Stand ginge der alte Name mit.
     func testFormularWartetAufDenNeuenStand() async {
@@ -260,6 +325,45 @@ final class HakenTests: BildschirmTestfall {
         await bisZumWechsel()
         let aenderung = a.letzte("person_aendern")?["p_aenderung"] as? [String: Any]
         XCTAssertEqual(aenderung?["notfall_name"] as? String, "Bea")
+    }
+
+    /// Das Nachladen haengt, aber ein juengeres kommt durch: Dessen Stand genuegt, und auf das alte wartet niemand mehr.
+    func testNachladenHaengt() async {
+        let (a, tabs) = (Attrappe(), TabWahl())
+        await meineDaten(a, tabs: tabs)
+        a.setze("person_aendern") { [unowned a] _ in
+            a.setze("mein_profil", .haengt)
+            return .leer
+        }
+        await sende("Speichern", "person_aendern", a)
+        await bisZumWechsel()
+        zustand.pfad = [.blatt(.notfall)]
+        await buehne.atme(0.7)
+        XCTAssertFalse(frei("Speichern"))
+        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { ($0["notfall_name"], $0["notfall_telefon"]) = ("Bea", "0711 1") })
+        await tabs.zu(1, buehne)
+        await tabs.zu(0, buehne)
+        XCTAssertTrue(frei("Speichern"), "\(buehne.texte())")
+        XCTAssertTrue(buehne.knoten().map(\.wert).contains("Bea"))
+
+        a.setze("merkmal_setzen", .netzfehler(.timedOut))
+        a.setze("meine_merkmale", json: merkmale([:]))
+        await tabs.zu(1, buehne)
+        await tabs.zu(0, buehne)
+        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
+        await buehne.warteAuf(["Allergien", "Beruf"])
+        await buehne.atme(0.6)
+        await buehne.tippeText("Köchin", feld: "Beruf")
+        await buehne.atme()
+        a.setze("meine_merkmale", .haengt)
+        XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
+        await buehne.atme(0.6)
+        XCTAssertFalse(buehne.enthaelt(KontoLogik.freitextOhneAntwort))
+        a.setze("meine_merkmale", json: merkmale([:]))
+        await tabs.zu(1, buehne)
+        await tabs.zu(0, buehne)
+        XCTAssertTrue(buehne.enthaelt(KontoLogik.freitextOhneAntwort), "\(buehne.texte())")
+        XCTAssertTrue(frei("Sichern"))
     }
 
     /// Gespeichert, aber das Nachladen scheitert: Dann steht der Ladefehler da und nicht der Stand von vorher.
@@ -401,20 +505,8 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(zustand.pfad, [.blatt(.daten)])
         XCTAssertEqual(haptik, [.error])
 
-        a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat-ohne"))
-        a.setze("mandat_vorschau", json: Beispiel.roh("mandat_vorschau")!)
         a.setze("mandat_erteilen", .spaeter("<html>Bad gateway</html>", status: 502, nach: 1.5))
-        let konto = KontoZustand()
-        buehne.zeige(KontoBildschirm().environment(konto).environment(a.sitzung()))
-        await buehne.warteAuf([Mandatregeln.hinzufuegen])
-        konto.pfad = [.blatt(.mandat)]
-        await buehne.warteAuf(["IBAN"])
-        await buehne.atme(0.6)
-        await buehne.tippeText("DE89370400440532013000", feld: "IBAN")
-        await buehne.tippeText("Eva Beispiel", feld: "Kontoinhaber")
-        await buehne.rolle()
-        let zustimmung = "Ich erteile dieses Mandat. Als Kontoinhaber oder mit dessen Einverständnis."
-        XCTAssertTrue(buehne.tippe(zustimmung))
+        try await fuelleMandat(a)
         a.setze("mein_mandat", .spaeter(try Beispiel.beispiel("mein_mandat"), nach: 1))
         await sende(Mandatregeln.hinzufuegen, "mandat_erteilen", a)
         // Mit VoiceOver, an jeder Flaeche davor vorbei.
@@ -433,11 +525,111 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertFalse(buehne.enthaelt("Erneut versuchen"))
         XCTAssertTrue(frei(Mandatregeln.hinzufuegen))
         haengeAn(buehne.bild(), name: "haken-mandat-ohne-antwort")
-        konto.pfad = []
+
+        // Es ist doch angekommen: Ein zweites widerriefe es.
+        XCTAssertTrue(buehne.tippe(Mandatregeln.hinzufuegen))
+        await buehne.atme(1.5)
+        await uhr.vor(220)
+        await buehne.atme(0.6)
+        XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
+        XCTAssertTrue(buehne.enthaelt(KontoLogik.mandatInzwischen), "\(buehne.texte())")
+        XCTAssertTrue(buehne.enthaelt(Mandatregeln.wechseln))
+        XCTAssertFalse(frei(Mandatregeln.wechseln), "Ein neuer Auftrag beginnt von vorn.")
+        XCTAssertFalse(buehne.knoten().map(\.wert).contains("DE89370400440532013000"))
+        haengeAn(buehne.bild(), name: "haken-mandat-inzwischen")
+        XCTAssertTrue(buehne.tippe("Zurück"))
         await buehne.atme(0.8)
-        konto.pfad = [.blatt(.bank)]
+        XCTAssertEqual(zustand.pfad, [], "Nichts mehr zu verwerfen.")
+        zustand.pfad = [.blatt(.bank)]
         let fehlt = await buehne.warteAuf(["TCM-2026-00006"])
         XCTAssertEqual(fehlt, [], "Doch angekommen: \(buehne.texte())")
+    }
+
+    private let zustimmung = "Ich erteile dieses Mandat. Als Kontoinhaber oder mit dessen Einverständnis."
+
+    /// Das Formular des Mandats, fertig ausgefuellt. Bisher gibt es keins.
+    private func fuelleMandat(_ a: Attrappe) async throws {
+        a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat-ohne"))
+        a.setze("mandat_vorschau", json: Beispiel.roh("mandat_vorschau")!)
+        zustand.pfad = []
+        buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+        await buehne.warteAuf([Mandatregeln.hinzufuegen])
+        zustand.pfad = [.blatt(.mandat)]
+        await buehne.warteAuf(["IBAN"])
+        await buehne.atme(0.6)
+        await buehne.tippeText("DE89370400440532013000", feld: "IBAN")
+        await buehne.tippeText("Eva Beispiel", feld: "Kontoinhaber")
+        await buehne.rolle()
+        XCTAssertTrue(buehne.tippe(zustimmung))
+    }
+
+    /// Der erste Versuch bleibt ohne Antwort und kam nicht an.
+    private func mandatOhneAntwort(_ a: Attrappe) async throws {
+        try await fuelleMandat(a)
+        a.setze("mandat_erteilen", .netzfehler(.timedOut))
+        await sende(Mandatregeln.hinzufuegen, "mandat_erteilen", a)
+        await uhr.vor(220)
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.enthaelt(KontoLogik.mandatOhneAntwort), "\(buehne.texte())")
+        a.setze("mandat_erteilen", json: #""c0000000-0000-4000-8000-000000000009""#)
+    }
+
+    /// Tippt noch einmal und wartet, bis nachgesehen ist.
+    private func nochmalMandat() async {
+        XCTAssertTrue(buehne.tippe(Mandatregeln.hinzufuegen))
+        await buehne.atme(0.8)
+        await uhr.vor(220)
+        await buehne.atme(0.6)
+    }
+
+    /// Der zweite Versuch sieht erst nach. Ohne neues Mandat geht er hinaus, ohne Auskunft nicht: Dann ist offen, ob es doch da ist.
+    func testMandatNochEinmal() async throws {
+        let (a, ohne) = (Attrappe(), try Beispiel.beispiel("mein_mandat-ohne"))
+        try await mandatOhneAntwort(a)
+        for keineAuskunft in [Attrappe.Antwort.netzfehler(.timedOut), .json("<html>Wartung</html>")] {
+            a.setze("mein_mandat", keineAuskunft)
+            await nochmalMandat()
+            XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
+            XCTAssertTrue(buehne.enthaelt(KontoLogik.mandatOhneAntwort), "\(buehne.texte())")
+            XCTAssertTrue(buehne.knoten().map(\.wert).contains("DE89370400440532013000"), "Die Eingabe bleibt.")
+        }
+        a.setze("mein_mandat", json: ohne)
+        await sende(Mandatregeln.hinzufuegen, "mandat_erteilen", a)
+        await bisZumWechsel()
+        XCTAssertEqual(zustand.pfad, [])
+        XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 2)
+    }
+
+    /// Zugestimmt hat man einem Text. Steht beim Nachsehen ein anderer da, gilt das nicht mehr.
+    func testMandatstextInzwischenNeu() async throws {
+        let a = Attrappe()
+        try await mandatOhneAntwort(a)
+        a.setze("mandat_vorschau", json: Beispiel.objekt("mandat_vorschau") { $0["mandatstext"] = "Neuer Mandatstext" })
+        await nochmalMandat()
+        XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
+        XCTAssertTrue(buehne.enthaelt(KontoLogik.mandatstextNeu), "\(buehne.texte())")
+        XCTAssertTrue(buehne.enthaelt("Neuer Mandatstext"))
+        XCTAssertFalse(frei(Mandatregeln.hinzufuegen))
+        XCTAssertTrue(buehne.tippe(zustimmung))
+        await buehne.atme()
+        await sende(Mandatregeln.hinzufuegen, "mandat_erteilen", a)
+        XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 2)
+    }
+
+    /// Waehrend des Nachsehens meldet ein Link ein anderes Konto an: Dessen Zugang bekommt das Mandat nicht.
+    func testKontowechselBeimNachsehen() async throws {
+        let (a, neu) = (Attrappe(), DispatchGroup())
+        try await mandatOhneAntwort(a)
+        neu.enter()
+        a.setze("mein_mandat", .sobald(neu, try Beispiel.beispiel("mein_mandat-ohne")))
+        XCTAssertTrue(buehne.tippe(Mandatregeln.hinzufuegen))
+        await buehne.atme(0.4)
+        var andere = Beispiel.sitzung()
+        andere.user.id = UUID()
+        a.speicher.lege(andere, unter: Attrappe.speicherSchluessel)
+        neu.leave()
+        await buehne.atme(1)
+        XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
     }
 
     // MARK: Kuendigen und loeschen
@@ -559,7 +751,7 @@ final class HakenTests: BildschirmTestfall {
         let inhalt = await KontoBildschirm.lade(Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc))
         buehne.zeige(KontoBlattInhalt(
             art: .loeschen, inhalt: inhalt, erneut: Erneut(laeuft: false) {}, zu: {},
-            gespeichert: { _, _ in }, gescheitert: { _ in }, geaendert: {}
+            gespeichert: { _, _ in }, gescheitert: { _ in }, geaendert: { Task { nil } }
         ).environment(sitzung), schrift: .accessibility5)
         await buehne.warteAuf([Kuendigung.absenden])
         await buehne.rolle()
@@ -758,6 +950,25 @@ final class HakenTests: BildschirmTestfall {
         let dahinter = await buehne.warteAuf([KontoLogik.einwilligungOhneAntwort])
         XCTAssertEqual(dahinter, [])
         XCTAssertTrue(buehne.knoten().contains { $0.label == "Einwilligungen" }, "\(buehne.texte())")
+    }
+
+    /// Die Datenbank laesst am Rand nur Leerzeichen weg. Ein geschuetztes oder ein Umbruch gehoert zum Text und ist dann auch gespeichert.
+    func testSichernMitGeschuetztemLeerzeichen() async {
+        let a = Attrappe()
+        a.setze("meine_merkmale", json: merkmale([:]))
+        buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+        await buehne.warteAuf(["Noah Brandt"])
+        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
+        await buehne.warteAuf(["Allergien", "Beruf"])
+        await buehne.atme(0.6)
+        await buehne.tippeText("Köchin\u{A0} ", feld: "Beruf")
+        await buehne.atme()
+        a.setze("merkmal_setzen", .netzfehler(.timedOut))
+        a.setze("meine_merkmale", json: merkmale(["beruf": "Köchin\u{A0}"]))
+        XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
+        let fehlt = await buehne.warteAuf([KontoLogik.freitextOhneAntwort])
+        XCTAssertEqual(fehlt, [])
+        XCTAssertFalse(frei("Sichern"))
     }
 
     /// Wieder wie gespeichert ist kein Entwurf: Was inzwischen anderswo geaendert wurde, kommt mit dem Nachladen.

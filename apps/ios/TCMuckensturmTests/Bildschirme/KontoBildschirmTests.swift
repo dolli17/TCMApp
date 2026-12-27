@@ -91,7 +91,7 @@ final class KontoBildschirmTests: BildschirmTestfall {
             for wert in werte { XCTAssertTrue(vorhanden.contains(wert), "„\(wert)“ steht in keinem Feld: \(vorhanden)") }
             await danach?(b)
         }) {
-            KontoBlattInhalt(art: art, inhalt: inhalt, erneut: Erneut(laeuft: false) {}, zu: {}, gespeichert: { _, _ in }, gescheitert: { _ in }, geaendert: {})
+            KontoBlattInhalt(art: art, inhalt: inhalt, erneut: Erneut(laeuft: false) {}, zu: {}, gespeichert: { _, _ in }, gescheitert: { _ in }, geaendert: { Task { nil } })
                 .environment(a.sitzung())
         }
     }
@@ -215,7 +215,7 @@ final class KontoBildschirmTests: BildschirmTestfall {
             XCTAssertEqual(fehlt, [])
             XCTAssertFalse(b.texte().contains(KontoLoeschen.bestaetigungFrage))
         }) {
-            KontoBlattInhalt(art: .loeschen, inhalt: inhalt, erneut: Erneut(laeuft: false) {}, zu: {}, gespeichert: { _, _ in }, gescheitert: { _ in }, geaendert: {})
+            KontoBlattInhalt(art: .loeschen, inhalt: inhalt, erneut: Erneut(laeuft: false) {}, zu: {}, gespeichert: { _, _ in }, gescheitert: { _ in }, geaendert: { Task { nil } })
                 .environment(a.sitzung())
         }
     }

@@ -127,6 +127,7 @@ final class Vorgang {
     @ObservationIgnored private var spaeter: (lauf: Int, fehler: Fehlschlag)?
     /// Meldet `MitGrund`.
     @ObservationIgnored var knopfImBild = true
+    @ObservationIgnored var hakenImBild = true
     @ObservationIgnored private var danach: Task<Void, Never>?
     @ObservationIgnored private let uhr: Uhr
 
@@ -312,7 +313,7 @@ final class Vorgang {
         guard let dann = wechsel else { return }
         wechsel = nil
         danach?.cancel()
-        let haken = Haken(gesehen: gespuert && knopfImBild, schliesst: schliesst)
+        let haken = Haken(gesehen: gespuert && hakenImBild, schliesst: schliesst)
         spuere()
         dann(haken)
     }

@@ -71,7 +71,9 @@ struct MitGrund<Knoepfe: View>: View {
         let karte = Grundflaeche(ueberstand: Self.ueberstand)
         VStack(spacing: 0) {
             if platz.fest, let grund { zeile(grund) }
-            knoepfe.modifier(ImBild { vorgang.knopfImBild = $0 })
+            knoepfe
+                .modifier(ImBild { vorgang.knopfImBild = $0 })
+                .modifier(ImBild(nurMitte: true) { vorgang.hakenImBild = $0 })
             if !platz.fest, let grund { zeile(grund) }
         }
         .background {
@@ -233,12 +235,15 @@ struct VorgangSeite<Inhalt: View, Fuss: View>: View {
 
 /// Meldet, ob etwas davon im sichtbaren Teil des Scrollbereichs liegt.
 private struct ImBild: ViewModifier {
+    /// Dort steht der Haken.
+    var nurMitte = false
     let melde: (Bool) -> Void
 
     func body(content: Content) -> some View {
         content.onGeometryChange(for: Bool.self) { lage in
             guard let sicht = lage.bounds(of: .scrollView) else { return true }
-            return sicht.maxY > 0 && sicht.minY < lage.size.height
+            let rand = nurMitte ? lage.size.height / 2 : 0
+            return sicht.maxY > rand && sicht.minY < lage.size.height - rand
         } action: { melde($0) }
     }
 }

@@ -293,28 +293,45 @@ final class DatenschichtTests: XCTestCase {
         a.setze("kuendigen", .netzfehler(.notConnectedToInternet))
         r = await d.kuendigen(nil)
         XCTAssertEqual(r, .fehler(Meldung(text: DbFehler.verbindungsfehlerText, ohneAntwort: true)))
-        // Eine HTML-Seite kommt nicht von der Datenbank, auch nicht mit 200.
-        a.setze("kuendigen", .json("<html>Wartung</html>"))
-        r = await d.kuendigen(nil)
-        XCTAssertEqual(r, .fehler(Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true)))
-        a.setze("kuendigen", .json("null"))
-        r = await d.kuendigen(nil)
-        XCTAssertTrue(r.ok)
     }
 
-    /// Was die Datenbank mit einer Kennung bestaetigt, bestaetigt eine leere Antwort nicht.
-    func testLeereAntwortStattKennung() async {
-        let keine = Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true)
-        for rpc in ["rechtstext_anlegen", "beitragsgemeinschaft_bilden", "mandat_erteilen", "rueckmeldung_anlegen"] { a.setze(rpc, .leer) }
-        let v = Mitgliederdaten(client: client)
-        var absage = await v.rechtstextAnlegen(code: "satzung", titel: "Satzung", text: "§ 1", giltFuer: "alle")
-        XCTAssertEqual(absage, keine)
-        absage = await v.gemeinschaftBilden(a: "m1", b: "m2", beitragsart: "b1", korrektur: false)
-        XCTAssertEqual(absage, keine)
-        var r = await Kontodaten(client: client).erteileMandat(iban: "DE89370400440532013000", kontoinhaber: "Eva Beispiel", bestaetigt: true)
-        XCTAssertEqual(r, .fehler(keine))
-        r = await Ideendaten(client: client).anlegen(art: .idee, titel: "Flutlicht", beschreibung: "")
-        XCTAssertEqual(r, .fehler(keine))
+    /// Status 200 allein bestaetigt nichts, er kann auch von einem Gateway kommen. Wo die Datenbank eine Kennung
+    /// zurueckgibt, zaehlt nur die, sonst nur eine leere Antwort oder `null`.
+    func testNurDieDatenbankBestaetigt() async {
+        let (k, v, i) = (Kontodaten(client: client), Mitgliederdaten(client: client), Ideendaten(client: client))
+        func absage(_ r: Ergebnis) -> Meldung? { r.ok ? nil : Meldung(text: r.meldung, ohneAntwort: r.ohneAntwort) }
+        let kennung: [(String, () async -> Meldung?)] = [
+            ("rechtstext_anlegen", { await v.rechtstextAnlegen(code: "satzung", titel: "Satzung", text: "§ 1", giltFuer: "alle") }),
+            ("beitragsgemeinschaft_bilden", { await v.gemeinschaftBilden(a: "m1", b: "m2", beitragsart: "b1", korrektur: false) }),
+            ("mandat_erteilen", { absage(await k.erteileMandat(iban: "DE89370400440532013000", kontoinhaber: "Eva Beispiel", bestaetigt: true)) }),
+            ("rueckmeldung_anlegen", { absage(await i.anlegen(art: .idee, titel: "Flutlicht", beschreibung: "")) }),
+        ]
+        let nichts: [(String, () async -> Meldung?)] = [
+            ("kuendigen", { absage(await k.kuendigen(nil)) }),
+            ("rechtstext_aendern", { await v.rechtstextAendern(id: "r1", fassung: 1, titel: "Satzung", text: "§ 1") }),
+        ]
+        let (id, fremd) = (#""c0000000-0000-4000-8000-000000000009""#, Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true))
+        for (aufrufe, gut) in [(kennung, [id]), (nichts, ["", "null"])] {
+            for text in ["", "null", id, "{}", "[]", "false", #""ok""#, #"{"code":"P0001","message":"Nein."}"#, "<html>Wartung</html>"] {
+                for (rpc, ruf) in aufrufe {
+                    a.setze(rpc, .json(text))
+                    let r = await ruf()
+                    XCTAssertEqual(r, gut.contains(text) ? nil : fremd, "\(rpc): \(text)")
+                }
+            }
+        }
+    }
+
+    /// Eine Seite von davor heisst nicht „kein Mandat“: Danach ginge ein zweites hinaus.
+    func testMandatNurAusDerDatenbank() async {
+        let d = Kontodaten(client: client)
+        for text in ["<html>Wartung</html>", "", "null", "{}", #"{"mandat":"nein","mandatstext":7}"#] {
+            for rpc in ["mein_mandat", "mandat_vorschau"] { a.setze(rpc, .json(text)) }
+            let mandat = await meldung { try await d.mandat() }
+            XCTAssertEqual(mandat, DbFehler.allgemeinerFehlerText, text)
+            let vorschau = await meldung { try await d.mandatVorschau() }
+            XCTAssertEqual(vorschau, DbFehler.allgemeinerFehlerText, text)
+        }
     }
 
     // MARK: - Vereinsdaten

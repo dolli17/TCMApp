@@ -21,10 +21,11 @@ struct KontoBlattInhalt: View {
     @Environment(Sitzung.self) private var sitzung
     let art: KontoBlatt
     let inhalt: KontoInhalt?
-    /// Wie viele Aenderungen aus diesen Formularen unterwegs oder noch nicht nachgeladen sind. So lange wartet ein neu
+    /// Eine Aenderung aus diesen Formularen ist unterwegs oder noch nicht nachgeladen. So lange wartet ein neu
     /// geoeffnetes: Aus dem alten Stand schriebe es Altes zurueck oder boete dieselbe Aktion noch einmal an.
     /// Als Wert neben `inhalt`: Ein Binding waere einen Durchlauf eher da als der neue Stand.
-    var ausstehend = 0
+    var veraltet = false
+    /// Zaehlt, was unterwegs ist: +1 beim Absenden, -1 mit der Antwort.
     var zaehle: (Int) -> Void = { _ in }
     /// Von der Bankseite zum Formular des Mandats; nil, wo es das nicht gibt.
     var zuMandat: (() -> Void)?
@@ -34,8 +35,9 @@ struct KontoBlattInhalt: View {
     let gespeichert: (String, Haken) -> Void
     /// Nicht geklappt, und das Blatt war da schon zu.
     let gescheitert: (String) -> Void
-    /// Etwas hat sich geaendert: neu laden. Kommt zurueck, sobald der neue Stand da ist.
-    let geaendert: () async -> Void
+    /// Geaendert, oder das ist ohne Antwort offen: neu laden. Ab hier gilt `inhalt` als veraltet. Fertig, sobald ein
+    /// neuerer Stand da ist.
+    let geaendert: () -> Task<KontoInhalt?, Never>
 
     @State private var vorgang = Vorgang()
     /// Was beim Absenden dastand. Das Nachladen soll unter dem Haken weder Inhalt noch Knopf austauschen.
@@ -44,6 +46,8 @@ struct KontoBlattInhalt: View {
     /// offenes Formular damit stehen, sonst waere die Eingabe weg.
     @State private var letzter: KontoInhalt?
     @State private var merkmale = OffeneMerkmale()
+    /// Felder, die schon ohne Antwort hinausgingen. Was davon gilt, ist offen, also gehen sie bei jedem weiteren Versuch mit.
+    @State private var ungewiss: Set<String> = []
 
     private var stand: KontoInhalt? { fest ?? (ladefehler == nil ? inhalt : letzter) }
     /// Dieses Formular aendert, was geladen ist.
@@ -57,7 +61,7 @@ struct KontoBlattInhalt: View {
         }
     }
     /// Noch nichts da, was sich aendern liesse.
-    private var ohneStand: Bool { brauchtStand && letzter == nil && (inhalt == nil || ausstehend > 0 || ladefehler != nil) }
+    private var ohneStand: Bool { brauchtStand && letzter == nil && (inhalt == nil || veraltet || ladefehler != nil) }
     private var daten: Kontodaten { Kontodaten(sitzung.rpc) }
 
     var body: some View {
@@ -65,7 +69,7 @@ struct KontoBlattInhalt: View {
             switch art {
             case _ where ohneStand:
                 FormBlatt(titel: titel, art: art == .loeschen ? .blatt : .seite, zu: zu) {
-                    if ausstehend == 0, let ladefehler {
+                    if !veraltet, let ladefehler {
                         FehlerZeile(text: ladefehler, erneut: erneut)
                     } else {
                         ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
@@ -86,7 +90,7 @@ struct KontoBlattInhalt: View {
             }
         }
         .presentationDragIndicator(.visible)
-        .onChange(of: ausstehend > 0 ? nil : inhalt, initial: true) { _, neu in
+        .onChange(of: veraltet ? nil : inhalt, initial: true) { _, neu in
             if let neu, ladefehler == nil { letzter = neu }
         }
     }
@@ -116,15 +120,14 @@ struct KontoBlattInhalt: View {
         fest = stand
         if brauchtStand { zaehle(1) }
         Task {
-            defer { if brauchtStand { zaehle(-1) } }
             let r = await tun()
-            if r.ok {
-                vorgang.gelungen(lauf) { (fertig ?? gespeichert)(r.meldung, $0) }
-                return await geaendert()
-            }
+            // Vom Passwort steht im Konto nichts. Erst danach zaehlen: Dazwischen saehe der alte Stand wie der neue aus.
+            let neu = brauchtStand && (r.ok || r.ohneAntwort) ? geaendert() : nil
+            if brauchtStand { zaehle(-1) }
+            if r.ok { return vorgang.gelungen(lauf) { (fertig ?? gespeichert)(r.meldung, $0) } }
             let zuerst = r.ohneAntwort ? ohneAntwort : nil
-            // Der Grund schickt ins Konto: Dann steht dort schon, was vielleicht doch angekommen ist. Vom Passwort steht dort nichts.
-            if zuerst != nil, art != .passwort { await geaendert() }
+            // Der Grund schickt ins Konto: Dann steht dort schon, was vielleicht doch angekommen ist.
+            if zuerst != nil { _ = await neu?.value }
             let text = zuerst ?? r.meldung
             let gezeigt = vorgang.gescheitert(lauf, Fehlschlag(
                 text: text, feld: r.feld, wiederholbar: r.ohneAntwort && zuerst == nil, ohneAntwort: r.ohneAntwort
@@ -134,9 +137,30 @@ struct KontoBlattInhalt: View {
                 ErgebnisHaptik.senden(.error)
                 gescheitert(text)
             }
-            // Ohne Antwort bleibt der Stand hier, sonst hiesse der zweite Versuch "Nichts geändert.".
-            if !r.ohneAntwort { fest = vorher } else if zuerst == nil { await geaendert() }
+            // Ohne Antwort behaelt der Knopf seinen Namen. Das Mandat hat vor dem zweiten Versuch nachgesehen und zeigt, was gilt.
+            if !r.ohneAntwort { fest = art == .mandat ? nil : vorher }
         }
+    }
+
+    /// Speichert, was vom bisherigen Stand abweicht, und dazu alles Ungewisse, auch wenn es wieder wie vorher dasteht.
+    private func speichere(_ neu: [String: String], _ bisher: [String: String?]) {
+        sende {
+            let neu = neu.mapValues { Optional($0) }
+            // Gleicht keiner Eingabe, das Feld gilt also immer als geaendert.
+            let bisher = bisher.merging(ungewiss.map { ($0, Optional("\u{0}")) }) { $1 }
+            let r = await daten.speichereProfil(neu: neu, alt: bisher)
+            if r.ohneAntwort { ungewiss.formUnion(Profil.profilAenderung(eingabe: neu, bisher: bisher).map(\.feld)) }
+            return r
+        }
+    }
+
+    /// Vor einem zweiten Mandat: neu laden. nil, wenn danach nicht feststeht, was gilt, oder inzwischen ein anderes Konto
+    /// angemeldet ist. Dessen Zugang naehme der Aufruf sonst.
+    private func nachsehen() async -> KontoInhalt? {
+        let konto = sitzung.client.auth.currentSession?.user.id
+        let neu = await geaendert().value
+        guard sitzung.client.auth.currentSession?.user.id == konto, neu?.mandat.fehler == nil, neu?.vorschau.fehler == nil else { return nil }
+        return neu
     }
 
     /// Kuendigen, zuruecknehmen, loeschen: Nach dem Haken weicht der Knopf der Meldung im Blatt.
@@ -171,9 +195,10 @@ struct KontoBlattInhalt: View {
                     ],
                     gesperrt: [("E-Mail", p.email ?? "")].filter { !$0.1.isEmpty },
                     werte: p.formWerte,
+                    ungewiss: !ungewiss.isEmpty,
                     vorgang: vorgang,
                     zu: zu,
-                    speichern: { neu in sende { await daten.speichereProfil(neu: neu.mapValues { Optional($0) }, alt: p.felder) } }
+                    speichern: { speichere($0, p.felder) }
                 )
             } else {
                 Stammdatenformular(
@@ -187,9 +212,10 @@ struct KontoBlattInhalt: View {
                     ],
                     gesperrt: [],
                     werte: p.formWerte,
+                    ungewiss: !ungewiss.isEmpty,
                     vorgang: vorgang,
                     zu: zu,
-                    speichern: { neu in sende { await daten.speichereProfil(neu: neu.mapValues { Optional($0) }, alt: p.felder) } }
+                    speichern: { speichere($0, p.felder) }
                 )
             }
         }
@@ -200,9 +226,16 @@ struct KontoBlattInhalt: View {
     private var tennis: some View {
         TennisFormular(
             profil: stand?.profil.wert ?? nil,
+            ungewiss: !ungewiss.isEmpty,
             vorgang: vorgang,
             zu: zu,
-            speichern: { lk, nuliga in sende { await daten.speichereTennis(lk: lk, nuligaId: nuliga) } }
+            speichern: { lk, nuliga in
+                sende {
+                    let r = await daten.speichereTennis(lk: lk, nuligaId: nuliga)
+                    if r.ohneAntwort { ungewiss.insert(TennisLogik.feldLk) }
+                    return r
+                }
+            }
         )
     }
 
@@ -227,8 +260,8 @@ struct KontoBlattInhalt: View {
     @ViewBuilder private var mandat: some View {
         if let stand, let knopf = mandatAktion?.knopf, let vorschau = stand.vorschau.wert ?? nil {
             MandatFormular(
-                titel: knopf, vorschau: vorschau, hinweise: KontoLogik.mandatHinweise(stand),
-                daten: daten, vorgang: vorgang, zu: zu
+                titel: knopf, vorschau: vorschau, hinweise: KontoLogik.mandatHinweise(stand), bisher: KontoLogik.mandatKennung(stand),
+                daten: daten, vorgang: vorgang, zu: zu, nachsehen: nachsehen
             ) { sende(ohneAntwort: KontoLogik.mandatOhneAntwort, $0) }
         } else {
             FormBlatt(titel: titel, zu: zu) { FormMeldung(text: mandatAktion?.text ?? "") }
@@ -326,15 +359,27 @@ private struct MandatFormular: View {
     let titel: String
     let vorschau: MandatVorschau
     let hinweise: [String]
+    /// Die Kennung des Mandats, das gerade gilt.
+    let bisher: String?
     let daten: Kontodaten
     let vorgang: Vorgang
     let zu: () -> Void
+    /// Laedt neu; nil, wenn danach nicht feststeht, was gilt.
+    let nachsehen: () async -> KontoInhalt?
     let senden: (@escaping () async -> Ergebnis) -> Void
+
+    private struct Unbeantwortet { let vorher: String? }
 
     /// Pflicht fuer jede Person und leer, ohne Vorschlag; ohne Namen bleibt der Knopf gesperrt.
     @State private var kontoinhaber = ""
     @State private var iban = ""
-    @State private var bestaetigt = false
+    /// Der Text, dem jemand zugestimmt hat. Steht ein anderer da, gilt das nicht mehr.
+    @State private var zugestimmt: String?
+    /// Ein Auftrag blieb ohne Antwort. Kam er doch an, widerriefe derselbe das neue Mandat und legte noch eins an.
+    @State private var unbeantwortet: Unbeantwortet?
+
+    private var mandatstext: String { OnboardingLogik.mandatstext(vorschau) ?? "" }
+    private var bestaetigt: Bool { zugestimmt == mandatstext }
 
     private func leer(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespaces).isEmpty }
 
@@ -346,21 +391,32 @@ private struct MandatFormular: View {
         ) {
             ForEach(hinweise, id: \.self) { HinweisKasten(text: $0) }
             MandatFelder(
-                mandatstext: OnboardingLogik.mandatstext(vorschau) ?? "",
-                kontoinhaber: $kontoinhaber, iban: $iban, bestaetigt: $bestaetigt, ibanFehler: vorgang.feldfehler("iban")
+                mandatstext: mandatstext,
+                // Nicht mit `onChange`: Leert `absenden` die Felder, soll der Grund dafuer stehen bleiben.
+                kontoinhaber: Binding(get: { kontoinhaber }, set: { kontoinhaber = $0; vorgang.eingabeGeaendert("kontoinhaber") }),
+                iban: Binding(get: { iban }, set: { iban = $0; vorgang.eingabeGeaendert("iban") }),
+                bestaetigt: Binding(get: { bestaetigt }, set: { zugestimmt = $0 ? mandatstext : nil; vorgang.eingabeGeaendert("bestaetigt") }),
+                ibanFehler: vorgang.feldfehler("iban")
             )
         }
-        .onChange(of: iban) { vorgang.eingabeGeaendert("iban") }
-        .onChange(of: kontoinhaber) { vorgang.eingabeGeaendert("kontoinhaber") }
-        .onChange(of: bestaetigt) { vorgang.eingabeGeaendert("bestaetigt") }
     }
 
     private func absenden() {
-        let (iban, inhaber, ja) = (iban, kontoinhaber, bestaetigt)
+        let (iban, inhaber, ja, bisher, text) = (iban, kontoinhaber, bestaetigt, bisher, mandatstext)
         senden {
+            if let unbeantwortet {
+                guard let stand = await nachsehen() else { return .fehler(KontoLogik.mandatOhneAntwort) }
+                if let jetzt = KontoLogik.mandatKennung(stand), jetzt != unbeantwortet.vorher {
+                    // Erledigt. Ein neuer Auftrag beginnt von vorn.
+                    (self.iban, kontoinhaber, zugestimmt, self.unbeantwortet) = ("", "", nil, nil)
+                    return .fehler(KontoLogik.mandatInzwischen)
+                }
+                if OnboardingLogik.mandatstext(stand.vorschau.wert ?? nil) ?? "" != text { return .fehler(KontoLogik.mandatstextNeu) }
+            }
             var r = await daten.erteileMandat(iban: iban, kontoinhaber: inhaber, bestaetigt: ja)
             // Ohne `feld` aus der Datenschicht: Das Onboarding zeigt denselben Fehler anders.
             if !r.ok, !Iban.istGueltig(iban) { r.feld = "iban" }
+            if r.ohneAntwort, unbeantwortet == nil { unbeantwortet = Unbeantwortet(vorher: bisher) }
             return r
         }
     }
@@ -611,6 +667,8 @@ private struct Stammdatenformular: View {
     /// Was der Vorstand aendert: grau mit Schloss.
     let gesperrt: [(String, String)]
     let werte: [String: String]
+    /// Ein Versuch blieb ohne Antwort: Dann ist auch ein zurueckgestelltes Feld noch nicht gespeichert.
+    let ungewiss: Bool
     let vorgang: Vorgang
     let zu: () -> Void
     let speichern: ([String: String]) -> Void
@@ -619,7 +677,7 @@ private struct Stammdatenformular: View {
     @State private var entwurf: [String: String] = [:]
     @FocusState private var aktivesFeld: String?
 
-    private var geaendert: Bool { entwurf.contains { $0.value != werte[$0.key] ?? "" } }
+    private var geaendert: Bool { ungewiss || entwurf.contains { $0.value != werte[$0.key] ?? "" } }
     private var alle: [String: String] { werte.merging(entwurf) { _, neu in neu } }
     /// Nur, was hier zu sehen ist: Ein Fehler an einem anderen Feld gehoert an den Knopf.
     private var eingabe: [String: String] {
@@ -697,6 +755,8 @@ private struct Stammdatenformular: View {
 /// Dieselben Felder wie der Onboarding-Schritt (SchrittTennis); der Fehler steht am Feld.
 private struct TennisFormular: View {
     let profil: MeinProfil?
+    /// Wie beim Stammdatenformular. Hinaus gehen immer beide Felder.
+    let ungewiss: Bool
     let vorgang: Vorgang
     let zu: () -> Void
     let speichern: (String, String) -> Void
@@ -709,7 +769,7 @@ private struct TennisFormular: View {
         let bisher = TennisLogik.entwurf(profil)
         let (lk, nuliga) = (neueLk ?? bisher.lk, neueNuliga ?? bisher.nuliga)
         FormBlatt(
-            titel: TennisLogik.titel, geaendert: (lk, nuliga) != bisher, vorgang: vorgang,
+            titel: TennisLogik.titel, geaendert: ungewiss || (lk, nuliga) != bisher, vorgang: vorgang,
             speichern: { speichern(lk, nuliga) }, zu: zu
         ) {
             // Der gespeicherte Stand gross auf der blauen Karte, wie im Entwurf.
@@ -787,7 +847,7 @@ private struct Einwilligungen: View {
     let zaehle: (Int) -> Void
     /// Nicht geklappt, und die Seite war da schon zu.
     let gescheitert: (String) -> Void
-    let geaendert: () async -> Void
+    let geaendert: () -> Task<KontoInhalt?, Never>
 
     var body: some View {
         // Wie im Entwurf: jede Einwilligung als eigene Karte.
@@ -869,8 +929,7 @@ private struct Einwilligungen: View {
                     .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false, gesperrtBlass: false))
                     .font(.body.weight(.semibold))
                     .frame(minHeight: 44)
-                    // Die Datenbank speichert ohne Leerzeichen am Rand.
-                    .disabled(offen.laeuft != nil || Profil.trim(text) == gespeichert)
+                    .disabled(offen.laeuft != nil || !KontoLogik.textGeaendert(text, gespeichert: gespeichert))
             }
         }
     }
@@ -905,13 +964,12 @@ private struct Einwilligungen: View {
         zaehle(1)
         let entwurf = offen.texte[m.code]
         Task {
-            defer {
-                offen.laeuft = nil
-                zaehle(-1)
-            }
+            defer { offen.laeuft = nil }
             let r = await tun()
+            let neu = r.ok || r.ohneAntwort ? geaendert() : nil
+            zaehle(-1)
             // Der Grund schickt hierher: Dann steht hier schon, was vielleicht doch angekommen ist.
-            if r.ohneAntwort { await geaendert() }
+            if r.ohneAntwort { _ = await neu?.value }
             let ohneAntwort = entwurf == nil || offen.verlassen ? KontoLogik.einwilligungOhneAntwort : KontoLogik.freitextOhneAntwort
             let text = r.ohneAntwort ? ohneAntwort : r.meldung
             // Die Absage gilt einem Text, der nicht mehr dasteht.
@@ -921,7 +979,7 @@ private struct Einwilligungen: View {
             // Die Leiste dahinter liest sich selbst vor.
             if offen.verlassen, !r.ok { gescheitert(text) } else { FehlerAnsage.senden(text) }
             if r.ok {
-                await geaendert()
+                _ = await neu?.value
                 // Erst jetzt steht der neue Wert da. Andere Entwuerfe und was seither getippt wurde, bleiben.
                 if offen.texte[m.code] == entwurf { offen.texte[m.code] = nil }
             }

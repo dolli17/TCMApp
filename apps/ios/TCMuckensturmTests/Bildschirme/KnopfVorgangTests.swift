@@ -186,9 +186,25 @@ final class KnopfVorgangTests: BildschirmTestfall {
     func testHakenWeggerollt() async throws {
         gelungen(try starte())
         await uhr.vor(340)
-        vorgang.knopfImBild = false
+        vorgang.hakenImBild = false
         await uhr.vor(240)
         XCTAssertEqual(gewechselt, [.verpasst])
+    }
+
+    /// Ein Rest vom Knopf am Rand zeigt noch keinen Haken: Der steht in der Mitte.
+    func testNurDerKnopfrandImBild() async throws {
+        let rollen = try await zeigeLangeSeite()
+        let unten = rollen.bounds.height - rollen.adjustedContentInset.bottom
+        for (sichtbar, wie) in [(40, .gezeigt), (14, .verpasst)] as [(CGFloat, Haken)] {
+            (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
+            let seite = try await zeigeLangeSeite()
+            seite.contentOffset.y -= unten - (try lage("Speichern").minY) - sichtbar
+            await buehne.atme()
+            gelungen(try starte())
+            await uhr.vor(340)
+            await uhr.vor(240)
+            XCTAssertEqual(gewechselt, [wie], "\(sichtbar)")
+        }
     }
 
     /// Haelt der Finger die Seite fest, wechselt nichts unter ihm. Laesst er sie zurueckgleiten, folgt der Wechsel sofort.
