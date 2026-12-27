@@ -647,6 +647,18 @@ class PlaetzeAblaufTest {
         assertEquals(2, q.antworten.size)
     }
 
+    /** Der erste Versuch kam an, nur der Plan war da noch nicht zu laden. */
+    @Test
+    fun beimZweitenTippStehtEsSchonImPlan() {
+        val (q, m) = ohneAnnaGespeichert(danach = null)
+        q.innen.fehler = null
+        q.innen.belegung = listOf(eigenesDoppel.copy(spielerIds = emptyList()))
+        tippe("Mitspieler speichern")
+        warte(1_500)
+        assertEquals(1, q.antworten.size)
+        assertNull(m.fenster)
+    }
+
     /** Beim Filter gilt zweimal gesendet derselbe Stand. */
     @Test
     fun geaenderteSucheStehtImPlan() {
@@ -762,6 +774,12 @@ class PlaetzeAblaufTest {
         tippe(compose.onAllNodes(hasText("Platz 4") and hasClickAction()).onLast())
         tippe("Hierhin umsetzen")
         assertEquals(listOf(erstes, "p4 um 960"), q.ziele)
+
+        // Nach einem Nein zaehlt der neue Plan, auch wenn ihn gerade niemand meldet.
+        q.innen.belegung += PlatzAttrappe.SPERRE.copy(belegungId = "neu4", platzId = "p4", beginn = PlatzAttrappe.zeit(16 * 60), ende = PlatzAttrappe.zeit(17 * 60))
+        q.antworten.antworte(PlatzErgebnis(false, "Der Platz ist zu dieser Zeit belegt."))
+        warte(1_500)
+        zaehle("Neu: ").assertCountEquals(0)
     }
 
     /** Der Plan des anderen Tags steht nur im Blatt. Nach einem Fehler zaehlt der neue. */
@@ -775,7 +793,12 @@ class PlaetzeAblaufTest {
         q.innen.andererTag = listOf(
             PlatzAttrappe.SPERRE.copy(platzId = "p2", beginn = "2026-10-30T07:00:00Z", ende = "2026-10-30T20:00:00Z"),
         )
+        val plan = CompletableDeferred<Unit>().also { q.innen.planWartet = it }
         q.antworten.antworte(PlatzErgebnis(false, "Der Platz ist zu dieser Zeit belegt."))
+        warte(1_500)
+        knopf("Hierhin umsetzen").assertIsNotEnabled()
+        compose.runOnUiThread { plan.complete(Unit) }
+        compose.waitForIdle()
         warte(1_500)
         zaehle("Neu: ").assertCountEquals(0)
         zaehle(NICHT_FREI).assertCountEquals(1)

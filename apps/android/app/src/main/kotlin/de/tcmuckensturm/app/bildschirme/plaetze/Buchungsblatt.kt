@@ -1451,12 +1451,6 @@ private fun ColumnScope.UmsetzAnsicht(
         }
     }
 
-    // Den Plan des Buchungstags laedt der Tab neu, den hier niemand: Vielleicht scheiterte es, weil dort jetzt belegt ist.
-    LaunchedEffect(v.stand) {
-        val t = tag
-        if (v.stand is Knopfstand.Gescheitert && t != planTag) m.nachsehen(t)?.let { if (tag == t) andererTag = t to it }
-    }
-
     val laeuftSchon = (Zeit.datum(b.beginn) ?: Instant.MIN) <= jetzt
     // Bis zum Wechsel steht das gewaehlte Ziel da, auch wenn dahinter schon neu geladen ist.
     val belegung = k.blatt.fest(
@@ -1498,7 +1492,12 @@ private fun ColumnScope.UmsetzAnsicht(
                     Hauptknopf("Hierhin umsetzen", breite, gesperrt = !bereit, bild = bild) {
                         if (platz != null && minute != null) {
                             waehle(platz.id, minute)
-                            k.senden("umsetzen") { m.umsetzen(b.belegungId, platz.id, tag, minute, grund) }
+                            k.senden("umsetzen") {
+                                m.umsetzen(b.belegungId, platz.id, tag, minute, grund).also {
+                                    // Vielleicht scheiterte es, weil dort jetzt belegt ist. Den Buchungstag laedt der Tab.
+                                    if (it is Knopfstand.Gescheitert && tag != planTag) m.nachsehen(tag)?.let { neu -> andererTag = tag to neu }
+                                }
+                            }
                         }
                     }
                     Nebenknopf("Doch nicht", breite, aktion = v.tipp(zurueck))

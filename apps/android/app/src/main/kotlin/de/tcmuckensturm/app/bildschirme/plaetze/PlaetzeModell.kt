@@ -539,8 +539,12 @@ class PlaetzeModell(
         val blatt = fenster
         val neu = besetzung(mitglieder, gaeste)
         val offen = ungewiss?.takeIf { it.first === blatt }?.second
-        val bekannt = (offen ?: setOfNotNull((blatt as? Fenster.Bestehend)?.belegung?.besetzung)) + neu
-        if (offen != null) imPlan(id)?.besetzung.let { if (it == null || it !in bekannt) return besetzungOffen(it) }
+        val vorher = (blatt as? Fenster.Bestehend)?.belegung?.besetzung
+        val bekannt = (offen ?: setOfNotNull(vorher)) + neu
+        if (offen != null) imPlan(id)?.besetzung.let {
+            if (it == null || it !in bekannt) return besetzungOffen(it)
+            if (it == neu && neu != vorher) return geschafft("Mitspieler aktualisiert.", Markierung.Buchung(id))
+        }
         val r = quelle.aendereMitspieler(id, mitglieder, gaeste)
         if (!r.ohneAntwort) return gespeichert(r, id, doch = false)
         ungewiss = blatt to bekannt
@@ -595,6 +599,7 @@ class PlaetzeModell(
         val r = versuche(was, tag, { quelle.setzeUm(id, courtId, tag, minute, grund) }) { b, _ ->
             b.belegungId == id && dort.trifft(b)
         }
+        if (!r.ok && !r.ohneAntwort) nachladen()
         return ausgang(r, "Die Buchung ist vielleicht schon umgesetzt.", Markierung.Buchung(id))
     }
 
