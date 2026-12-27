@@ -7,10 +7,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.core.view.children
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.compose
@@ -20,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
 import de.tcmuckensturm.app.widgets.WidgetBeispiel.JETZT
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
@@ -101,6 +104,26 @@ class WidgetBildschirmfotoTest {
                 }
                 a.setContentView(t, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 t.captureRoboImage("../docs/$name.png")
+            }
+        }
+    }
+
+    private fun texte(v: View): List<String> = when (v) {
+        is ViewGroup -> v.children.flatMap(::texte).toList()
+        is TextView -> listOf(v.text.toString())
+        else -> emptyList()
+    }
+
+    /** Termine frisch, Plan eine Stunde alt: Oben steht die Uhrzeit des Plans. */
+    @Test
+    fun alterPlanNenntSeinenStand() {
+        val spaeter = JETZT.plusSeconds(3600)
+        val s = WidgetBeispiel.schnappschuss()
+        val gemischt = WidgetZustand.Daten(s.copy(plan = null, stand = spaeter).ueber(s))
+        ActivityScenario.launch(ComponentActivity::class.java).use { szenario ->
+            szenario.onActivity { a ->
+                val v = widget(a, mittel) { PlaetzeWidgetAnsicht(gemischt, spaeter, WidgetFamilie.MITTEL, mittel.width.value, null) }
+                assertTrue(texte(v).toString(), "Stand 14:00" in texte(v))
             }
         }
     }

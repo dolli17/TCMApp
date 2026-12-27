@@ -66,7 +66,7 @@ class VerwaltungsdatenServerTest : ServerTest() {
         assertEquals("""{"p_sorte":"sperrung"}""", server.rpcAnfrage("belegungsarten_aktiv").parameter)
     }
 
-    /** Die Plaetze tragen die Seite; ohne Tagesplan fehlt nur "gesperrt bis", ohne Einstellungen gelten 8 bis 21 Uhr. */
+    /** Die Plaetze tragen die Seite; ohne Tagesplan ist nur ihr Zustand unbekannt (nicht "frei"), ohne Einstellungen gelten 8 bis 21 Uhr. */
     @Test
     fun ladenOhneTagesplanUndEinstellungen() = runBlocking {
         stand()
@@ -74,7 +74,7 @@ class VerwaltungsdatenServerTest : ServerTest() {
         server.rpc("buchungsregeln", "[]")
         val s = daten.laden(jetzt)
         assertEquals(3, s.plaetze.size)
-        assertTrue(s.zustand.isEmpty())
+        assertNull(s.zustand)
         assertEquals("08:00", s.oeffnung)
         assertEquals("21:00", s.schluss)
     }
