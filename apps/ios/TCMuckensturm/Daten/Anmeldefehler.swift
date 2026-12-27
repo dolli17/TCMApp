@@ -112,6 +112,10 @@ extension AuthFehlerForm {
         if let url = fehler as? URLError, url.istVerbindungsfehler {
             return AuthFehlerForm(nachricht: url.localizedDescription, ohneAntwort: true)
         }
+        // Die Antwort ging verloren, oder sie kam nicht von Auth, sondern etwa vom WLAN-Portal.
+        if (fehler as NSError).domain == EinmalSenden.fehlerDomain || fehler is DecodingError {
+            return AuthFehlerForm(nachricht: String(describing: fehler), ohneAntwort: true)
+        }
         return AuthFehlerForm(nachricht: String(describing: fehler))
     }
 }
@@ -133,10 +137,9 @@ extension Absage {
 
     /**
      * Nur eine Antwort von Auth selbst sagt, was passiert ist. Alles andere
-     * laesst es offen, auch "kein Netz": supabase-swift versucht jede Anfrage
-     * zweimal und meldet nur den zweiten Fehler. Und ein Gateway antwortet fuer
-     * einen Server, der die Anfrage vielleicht noch bearbeitet hat. Schickt es
-     * HTML, meldet supabase-swift `unexpectedFailure` - Auth antwortet mit JSON.
+     * laesst es offen. Auch ein Gateway: Es antwortet fuer einen Server, der die
+     * Anfrage vielleicht noch bearbeitet hat. Schickt es HTML, meldet
+     * supabase-swift `unexpectedFailure` - Auth antwortet mit JSON.
      */
     private static func ohneAntwort(_ fehler: any Error) -> Bool {
         guard let auth = fehler as? AuthError else { return true }

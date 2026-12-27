@@ -26,7 +26,7 @@ struct Pushdaten: Sendable {
     func anmelden(marke: String, geraet: String?) async -> Ergebnis {
         var p: RpcParameter = ["p_token": .string(marke), "p_plattform": .string("ios"), "p_anbieter": .string("apns")]
         p.wennDa("p_geraetename", geraet)
-        if let fehler = await rpc.schreiben("push_geraet_anmelden", p) { return .fehler(fehler) }
+        if let fehler = await rpc.versuche("push_geraet_anmelden", p) { return .fehler(fehler) }
         return .erfolg("Benachrichtigungen sind eingeschaltet.")
     }
 

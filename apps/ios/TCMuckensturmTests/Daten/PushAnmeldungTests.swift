@@ -42,6 +42,39 @@ private final class Testgeraet: @unchecked Sendable {
     }
 }
 
+/// Die Marken wie in der Datenbank: Eine gehoert einer Person, eine fremde weist sie ab.
+private final class Marken: @unchecked Sendable {
+    private let schloss = NSLock()
+    private var besitzer: [String: String] = [:]
+    /// Der Server fuehrt das Anmelden aus, die Antwort kommt nicht an.
+    private var _antwortFehlt = false
+    var antwortFehlt: Bool {
+        get { schloss.withLock { _antwortFehlt } }
+        set { schloss.withLock { _antwortFehlt = newValue } }
+    }
+    var angemeldet: [String: String] { schloss.withLock { besitzer } }
+
+    func konto(_ person: String, _ a: Attrappe) -> Pushdaten {
+        a.setze("push_geraet_anmelden") { [self] anfrage in
+            schloss.withLock {
+                let marke = anfrage.text("p_token")!
+                if let wer = besitzer[marke], wer != person { return .fehler("23514", "Dieses Gerät ist noch für ein anderes Mitglied angemeldet.") }
+                besitzer[marke] = person
+                return _antwortFehlt ? .netzfehler(.networkConnectionLost) : .leer
+            }
+        }
+        a.setze("push_geraet_abmelden") { [self] anfrage in
+            schloss.withLock {
+                let marke = anfrage.text("p_token")!
+                guard besitzer[marke] == person else { return .json("false") }
+                besitzer[marke] = nil
+                return .json("true")
+            }
+        }
+        return Pushdaten(client: a.client())
+    }
+}
+
 /**
  * Der Push-Weg ohne echtes Geraet: Marke an- und abmelden (App/PushAnmeldung.swift,
  * Daten/Pushdaten.swift) ueber die Naht `PushGeraet`.
@@ -143,12 +176,55 @@ final class PushAnmeldungTests: XCTestCase {
         var r = await zentrale.anmelden(daten)
         XCTAssertEqual(r, .fehler("Diese Kennung ist ungültig."))
         XCTAssertNil(gespeichert)
-        a.setze("push_geraet_anmelden", .netzfehler(.notConnectedToInternet))
+        speicher.set("alt", forKey: PushZentrale.markeSchluessel)
         r = await zentrale.anmelden(daten)
-        XCTAssertEqual(r, .fehler(DbFehler.verbindungsfehlerText))
-        XCTAssertNil(gespeichert)
-        let an = await zentrale.istAngemeldet(daten)
-        XCTAssertFalse(an)
+        XCTAssertFalse(r.ok)
+        XCTAssertEqual(gespeichert, "alt")
+    }
+
+    /// Das Anmelden kam an, die Antwort nicht. Nach dem Abmelden darf das Handy nicht beim alten Konto bleiben.
+    func testAnmeldenOhneAntwort() async {
+        let marken = Marken()
+        let (noah, clara) = (marken.konto("noah", a), marken.konto("clara", Attrappe()))
+        marken.antwortFehlt = true
+        var r = await zentrale.anmelden(noah)
+        XCTAssertEqual(r, Ergebnis(ok: false, meldung: DbFehler.verbindungsfehlerText, ohneAntwort: true))
+        marken.antwortFehlt = false
+        _ = await zentrale.abmelden(noah)
+        XCTAssertEqual(marken.angemeldet, [:])
+        r = await zentrale.anmelden(clara)
+        XCTAssertTrue(r.ok, r.meldung)
+        XCTAssertEqual(marken.angemeldet, ["ab01ff": "clara"])
+    }
+
+    /// Eine Seite mit Status 200, die nicht von der Datenbank kommt, hat nichts angemeldet.
+    func testHtmlBeimAnmelden() async {
+        a.setze("push_geraet_anmelden", .json("<html></html>"))
+        let r = await zentrale.anmelden(daten)
+        XCTAssertFalse(r.ok)
+        XCTAssertTrue(r.ohneAntwort)
+    }
+
+    /// Die Absage kommt erst an, als schon das naechste Konto auf dem Geraet Push eingeschaltet hat.
+    func testSpaeteAbsageSchreibtNichtsZurueck() async {
+        for auffrischen in [false, true] {
+            geraet.status = .authorized
+            speicher.set("alt", forKey: PushZentrale.markeSchluessel)
+            let a = Attrappe()
+            let (daten, spaet) = (Pushdaten(client: a.client()), DispatchGroup())
+            spaet.enter()
+            a.setze("push_geraet_anmelden", .sobald(spaet, #"{"code":"23514","message":"Nein."}"#, status: 400))
+            let zentrale = zentrale!
+            let vorgang = Task { if auffrischen { await zentrale.auffrischen(daten) } else { _ = await zentrale.anmelden(daten) } }
+            await warte { a.aufrufe("push_geraet_anmelden").count == 1 }
+            _ = await zentrale.abmelden(daten)
+            XCTAssertNil(gespeichert)
+            let r = await zentrale.anmelden(self.daten)
+            XCTAssertTrue(r.ok)
+            spaet.leave()
+            await vorgang.value
+            XCTAssertEqual(gespeichert, "ab01ff")
+        }
     }
 
     // MARK: - Abmelden
@@ -240,10 +316,32 @@ final class PushAnmeldungTests: XCTestCase {
     func testAuffrischenScheitert() async {
         geraet.status = .authorized
         speicher.set("alt", forKey: PushZentrale.markeSchluessel)
-        a.setze("push_geraet_anmelden", .netzfehler(.timedOut))
-        await zentrale.auffrischen(daten)
+        // Auch wenn beim Versuch davor die Antwort fehlte.
+        for antwort in [Attrappe.Antwort.netzfehler(.timedOut), .fehler("P0001", "Nein.")] {
+            a.setze("push_geraet_anmelden", antwort)
+            await zentrale.auffrischen(daten)
+        }
+        XCTAssertEqual(a.aufrufe("push_geraet_anmelden").count, 2)
         XCTAssertEqual(gespeichert, "alt", "Die alte Marke bleibt, bis die neue angemeldet ist")
         XCTAssertTrue(a.aufrufe("push_geraet_abmelden").isEmpty)
+    }
+
+    /// Ob die neue Marke ankam, ist offen: Der naechste Start fragt noch einmal, und Abmelden nimmt beide weg.
+    func testAuffrischenOhneAntwort() async {
+        geraet.status = .authorized
+        for abmelden in [false, true] {
+            let marken = Marken()
+            let noah = marken.konto("noah", a)
+            geraet.marke = Data([0x01])
+            _ = await zentrale.anmelden(noah)
+            geraet.marke = Data([0x02])
+            marken.antwortFehlt = true
+            await zentrale.auffrischen(noah)
+            XCTAssertEqual(marken.angemeldet, ["01": "noah", "02": "noah"])
+            marken.antwortFehlt = false
+            if abmelden { _ = await zentrale.abmelden(noah) } else { await zentrale.auffrischen(noah) }
+            XCTAssertEqual(marken.angemeldet, abmelden ? [:] : ["02": "noah"])
+        }
     }
 
     // MARK: - Tippen auf eine Nachricht

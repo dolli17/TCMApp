@@ -58,6 +58,9 @@ final class PushZentrale {
     @ObservationIgnored private let speicher: UserDefaults
     @ObservationIgnored private let frist: Duration
     static let markeSchluessel = "tcm-push-marke"
+    static let bisherigeSchluessel = "tcm-push-marke-bisher"
+    /// Zaehlt Abmeldungen mit: Eine Antwort von davor schreibt nichts mehr zurueck.
+    @ObservationIgnored private var runde = 0
 
     @ObservationIgnored private var wartende: [CheckedContinuation<Data?, Never>] = []
 
@@ -73,14 +76,27 @@ final class PushZentrale {
         set { speicher.set(newValue, forKey: Self.markeSchluessel) }
     }
 
+    /// Nur solange offen ist, ob die neue Marke aus `auffrischen` ankam.
+    private var bisherigeMarke: String? {
+        get { speicher.string(forKey: Self.bisherigeSchluessel) }
+        set { speicher.set(newValue, forKey: Self.bisherigeSchluessel) }
+    }
+
     // MARK: - An- und Abmelden
 
     /// Erlaubnis holen, Marke besorgen, in der Datenbank anmelden.
     func anmelden(_ daten: Pushdaten) async -> Ergebnis {
         guard await erlaubnisHolen() else { return .fehler("Ohne Erlaubnis des Geräts geht es nicht.") }
         guard let marke = await markeHolen() else { return .fehler("Das Gerät hat keine Kennung geliefert.") }
+        return await senden(marke, daten)
+    }
+
+    /// Merkt sich die Marke vor dem Senden: Fehlt die Antwort, kann sie angemeldet sein, und `abmelden` muss sie kennen.
+    private func senden(_ marke: String, _ daten: Pushdaten) async -> Ergebnis {
+        let (vorher, meine) = (gespeicherteMarke, runde)
+        gespeicherteMarke = marke
         let r = await daten.anmelden(marke: marke, geraet: geraet.name())
-        if r.ok { gespeicherteMarke = marke }
+        if !r.ok, !r.ohneAntwort, meine == runde { gespeicherteMarke = vorher }
         return r
     }
 
@@ -89,9 +105,12 @@ final class PushZentrale {
      * bekommt das Geraet weiter die Nachrichten des Vorbesitzers.
      */
     func abmelden(_ daten: Pushdaten) async -> Ergebnis {
+        runde += 1
         guard let marke = gespeicherteMarke else { return .erfolg("") }
         let r = await daten.abmelden(marke: marke)
+        if let bisherigeMarke { _ = await daten.abmelden(marke: bisherigeMarke) }
         gespeicherteMarke = nil
+        bisherigeMarke = nil
         return r
     }
 
@@ -102,14 +121,17 @@ final class PushZentrale {
         return await daten.aktiv(marke: marke)
     }
 
-    /// War Push an und hat APNs inzwischen eine andere Marke vergeben, wird die neue angemeldet.
+    /// War Push an und hat APNs inzwischen eine andere Marke vergeben, wird die neue angemeldet. Fehlt die Antwort,
+    /// bleiben beide gemerkt, und der naechste Start fragt noch einmal.
     func auffrischen(_ daten: Pushdaten) async {
-        guard let alt = gespeicherteMarke else { return }
-        guard Self.erlaubt(await geraet.status()), let neu = await markeHolen(), neu != alt else { return }
-        if await daten.anmelden(marke: neu, geraet: geraet.name()).ok {
-            gespeicherteMarke = neu
-            _ = await daten.abmelden(marke: alt)
-        }
+        let meine = runde
+        guard let alt = bisherigeMarke ?? gespeicherteMarke else { return }
+        guard Self.erlaubt(await geraet.status()), let neu = await markeHolen(), neu != alt, meine == runde else { return }
+        bisherigeMarke = alt
+        let r = await senden(neu, daten)
+        guard !r.ohneAntwort, meine == runde else { return }
+        bisherigeMarke = nil
+        if r.ok { _ = await daten.abmelden(marke: alt) } else { gespeicherteMarke = alt }
     }
 
     nonisolated static func erlaubt(_ status: UNAuthorizationStatus) -> Bool {
