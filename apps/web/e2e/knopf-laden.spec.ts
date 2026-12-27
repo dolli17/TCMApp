@@ -141,6 +141,7 @@ test.describe("Knopf: Fehler beim Anmelden", () => {
     await expect(nochmal).toBeEnabled();
     await expect.poll(hoehe).toBeGreaterThan(ruhe + 20);
     await expect.poll(() => stand(nochmal)).toBe("ruhe");
+    await expect.poll(() => huelle.locator(".grund").evaluate((el) => el.getAnimations().length)).toBe(0);
     const offen = await hoehe();
 
     // Beim zweiten Versuch bleibt der Platz, danach steht der neue Grund da, genau einer.
