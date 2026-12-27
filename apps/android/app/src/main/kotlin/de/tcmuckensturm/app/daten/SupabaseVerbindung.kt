@@ -31,6 +31,7 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import java.io.IOException
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
 import okhttp3.RequestBody
 import okio.BufferedSink
 
@@ -92,19 +93,28 @@ object SupabaseVerbindung {
      * mehrere Buchungen. Einen einmaligen Rumpf wiederholt es nur, solange noch nichts gesendet ist. Der Schalter
      * retryOnConnectionFailure(false) reicht nicht, er laesst die Wiederholung nach einem 503 zu.
      *
-     * Eine RPC ist immer ein POST, der Anfrage sieht man das Lesen nicht an. Also gilt es auch fuers Laden. Ausgenommen
-     * ist das Erneuern der Sitzung: Auth erkennt das schon benutzte Token wieder und gibt dieselbe Folge heraus.
+     * Eine RPC ist immer ein POST, der Anfrage sieht man das Lesen nicht an. Also gilt es auch fuers Laden, siehe
+     * [darfZweimal].
      */
     internal fun netz(): HttpClientEngine = OkHttp.create {
         addInterceptor { kette ->
             val anfrage = kette.request()
             val rumpf = anfrage.body
-            if (rumpf == null || anfrage.url.queryParameter("grant_type") == "refresh_token") {
+            if (rumpf == null || darfZweimal(anfrage.url)) {
                 kette.proceed(anfrage)
             } else {
                 kette.proceed(anfrage.newBuilder().method(anfrage.method, EinmaligerRumpf(rumpf)).build())
             }
         }
+    }
+
+    /** Was nichts doppelt anlegt und ohne Wiederholung mehr kostet als einen Ladefehler. */
+    private fun darfZweimal(url: HttpUrl): Boolean = when (url.encodedPath) {
+        // Auth erkennt das schon benutzte Token wieder und gibt dieselbe Folge heraus.
+        "/auth/v1/token" -> url.queryParameter("grant_type") == "refresh_token"
+        // Liest nur. Faellt es aus, geht der Start ohne Meldung in die Tabs, am offenen Onboarding vorbei.
+        "/rest/v1/rpc/ich" -> true
+        else -> false
     }
 }
 

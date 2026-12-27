@@ -49,8 +49,9 @@ class NetzTest {
 
     @After
     fun schliessen() = runBlocking {
-        client.close()
         server.close()
+        client.close()
+        engine.close()
     }
 
     /** Wohin der Name des Servers zeigt, in dieser Reihenfolge. */
@@ -63,8 +64,8 @@ class NetzTest {
         val rpc = rpc // Der Client entsteht auf dem Hauptfaden.
         val alleDa = CountDownLatch(3)
         server.antwort = { alleDa.countDown(); alleDa.await(5, TimeUnit.SECONDS); JSON }
-        List(3) { async(Dispatchers.IO) { rpc.aufruf("ich") } }.awaitAll()
-        assertEquals(3, server.angekommen("rpc/ich"))
+        List(3) { async(Dispatchers.IO) { rpc.aufruf("plaetze_aktiv") } }.awaitAll()
+        assertEquals(3, server.angekommen("rpc/plaetze_aktiv"))
         server.angekommen.clear()
     }
 
@@ -89,13 +90,17 @@ class NetzTest {
         }
     }
 
-    /** Hier ist die Wiederholung gewollt: Auth erkennt sie, und ohne sie bliebe die Sitzung liegen. */
+    /** Hier ist die Wiederholung gewollt, sonst bliebe die Sitzung liegen oder der Start naehme die falsche Abzweigung. */
     @Test
-    fun erneuernDerSitzungWirdWiederholt() {
+    fun sitzungUndZugangWerdenWiederholt() {
         seiteLaden()
         server.antwort = { if (server.angekommen("token") == 1) null else ok(Antwort.sitzung("at-2").text) }
         assertEquals("at-2", runBlocking { client.auth.refreshSession("rt-1") }.accessToken)
         assertEquals(2, server.angekommen("token"))
+
+        server.antwort = { if (server.angekommen("rpc/ich") == 1) null else JSON }
+        runBlocking { rpc.aufruf("ich") }
+        assertEquals(2, server.angekommen("rpc/ich"))
     }
 
     /** OkHttp prueft eine Verbindung, die zehn Sekunden lag, vor dem Senden. Kuerzer geht dieser Test deshalb nicht. */
@@ -105,8 +110,8 @@ class NetzTest {
         server.verbindungenSchliessen()
         Thread.sleep(10_500)
         server.antwort = { JSON }
-        runBlocking { rpc.aufruf("ich") }
-        assertEquals(1, server.angekommen("rpc/ich"))
+        runBlocking { rpc.aufruf("plaetze_aktiv") }
+        assertEquals(1, server.angekommen("rpc/plaetze_aktiv"))
     }
 
     @Test
