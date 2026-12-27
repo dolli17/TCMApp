@@ -28,9 +28,9 @@ final class NetzTests: XCTestCase {
 
     /// Der erste Auftrag kommt an, seine Antwort nicht. Jeder weitere sieht, dass er schon ausgefuehrt ist.
     private func antwortFehltEinmal(_ ende: String, danach: String) {
-        server.antworte { [server] anfrage in
+        server.antworte { [weak server] anfrage in
             guard anfrage.pfad.contains(ende) else { return Testserver.antwort("{}") }
-            return server!.angekommen(ende).count == 1 ? nil : danach
+            return server?.angekommen(ende).count == 1 ? nil : danach
         }
     }
 
@@ -113,15 +113,17 @@ final class NetzTests: XCTestCase {
         XCTAssertTrue(user.kopf.contains("Bearer \(Beispiel.sitzung().accessToken)"), user.kopf)
     }
 
-    // MARK: - Status 200, aber nicht von Auth
+    // MARK: - Eine Antwort, die nicht von Auth kommt
 
-    /// Das WLAN-Portal hat geantwortet, der Link ist noch gut.
+    /// Ein WLAN-Portal oder ein Proxy hat geantwortet, der Link ist noch gut.
     func testHtmlBeimPasswortlink() async throws {
-        server.antworte { _ in Testserver.antwort("<html><body>Willkommen im WLAN</body></html>") }
-        let s = try sitzung(angemeldet: false)
-        s.linkOeffnen(link)
-        await warte { s.passwort != .laden }
-        XCTAssertEqual(s.passwort, .fehler(PasswortTexte.keinNetz))
-        XCTAssertFalse(speicher.linkOffen)
+        for status in [200, 403] {
+            server.antworte { _ in Testserver.antwort("<html><body>Willkommen im WLAN</body></html>", status: status) }
+            let s = try sitzung(angemeldet: false)
+            s.linkOeffnen(link)
+            await warte { s.passwort != .laden }
+            XCTAssertEqual(s.passwort, .fehler(PasswortTexte.keinNetz), "\(status)")
+            XCTAssertFalse(speicher.linkOffen)
+        }
     }
 }

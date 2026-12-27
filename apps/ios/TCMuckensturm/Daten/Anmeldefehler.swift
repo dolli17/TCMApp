@@ -105,7 +105,9 @@ extension AuthFehlerForm {
     static func aus(_ fehler: any Error) -> AuthFehlerForm {
         if let auth = fehler as? AuthError {
             if case let .api(nachricht, code, _, antwort) = auth {
-                return AuthFehlerForm(code: code.rawValue, status: antwort.statusCode, nachricht: nachricht)
+                return AuthFehlerForm(
+                    code: code.rawValue, status: antwort.statusCode, nachricht: nachricht, ohneAntwort: Absage.ohneAntwort(fehler)
+                )
             }
             return AuthFehlerForm(code: auth.errorCode.rawValue, nachricht: auth.message)
         }
@@ -141,7 +143,7 @@ extension Absage {
      * Anfrage vielleicht noch bearbeitet hat. Schickt es HTML, meldet
      * supabase-swift `unexpectedFailure` - Auth antwortet mit JSON.
      */
-    private static func ohneAntwort(_ fehler: any Error) -> Bool {
+    fileprivate static func ohneAntwort(_ fehler: any Error) -> Bool {
         guard let auth = fehler as? AuthError else { return true }
         guard case let .api(_, code, inhalt, antwort) = auth else { return false }
         if code == .unexpectedFailure, !((try? JSONSerialization.jsonObject(with: inhalt)) is [String: Any]) { return true }

@@ -227,6 +227,20 @@ final class PushAnmeldungTests: XCTestCase {
         }
     }
 
+    /// Die Marke von APNs kommt erst, als sich die Person schon abmeldet: Dann meldet sie niemand mehr an.
+    func testAbmeldenWaehrendDesWartensAufApns() async {
+        geraet.schweigt = true
+        let (zentrale, daten) = (zentrale!, daten!)
+        let vorgang = Task { await zentrale.anmelden(daten) }
+        await warte { self.geraet.angefordert == 1 }
+        _ = await zentrale.abmelden(daten)
+        zentrale.markeAngekommen(Data([0x01]))
+        let r = await vorgang.value
+        XCTAssertFalse(r.ok)
+        XCTAssertTrue(a.anfragen.isEmpty)
+        XCTAssertNil(gespeichert)
+    }
+
     // MARK: - Abmelden
 
     func testAbmelden() async {
@@ -316,20 +330,17 @@ final class PushAnmeldungTests: XCTestCase {
     func testAuffrischenScheitert() async {
         geraet.status = .authorized
         speicher.set("alt", forKey: PushZentrale.markeSchluessel)
-        // Auch wenn beim Versuch davor die Antwort fehlte.
-        for antwort in [Attrappe.Antwort.netzfehler(.timedOut), .fehler("P0001", "Nein.")] {
-            a.setze("push_geraet_anmelden", antwort)
-            await zentrale.auffrischen(daten)
-        }
-        XCTAssertEqual(a.aufrufe("push_geraet_anmelden").count, 2)
+        a.setze("push_geraet_anmelden", .fehler("P0001", "Nein."))
+        await zentrale.auffrischen(daten)
         XCTAssertEqual(gespeichert, "alt", "Die alte Marke bleibt, bis die neue angemeldet ist")
         XCTAssertTrue(a.aufrufe("push_geraet_abmelden").isEmpty)
     }
 
-    /// Ob die neue Marke ankam, ist offen: Der naechste Start fragt noch einmal, und Abmelden nimmt beide weg.
+    /// Ob die neue Marke ankam, ist offen: Der naechste Start fragt noch einmal, und Abmelden nimmt beide weg. Das bleibt
+    /// so, wenn der naechste Versuch abgelehnt wird - ueber den ersten sagt das nichts.
     func testAuffrischenOhneAntwort() async {
         geraet.status = .authorized
-        for abmelden in [false, true] {
+        for (abgelehnt, abmelden) in [(false, false), (false, true), (true, true)] {
             let marken = Marken()
             let noah = marken.konto("noah", a)
             geraet.marke = Data([0x01])
@@ -339,6 +350,10 @@ final class PushAnmeldungTests: XCTestCase {
             await zentrale.auffrischen(noah)
             XCTAssertEqual(marken.angemeldet, ["01": "noah", "02": "noah"])
             marken.antwortFehlt = false
+            if abgelehnt {
+                a.setze("push_geraet_anmelden", .fehler("P0001", "Nein."))
+                await zentrale.auffrischen(noah)
+            }
             if abmelden { _ = await zentrale.abmelden(noah) } else { await zentrale.auffrischen(noah) }
             XCTAssertEqual(marken.angemeldet, abmelden ? [:] : ["02": "noah"])
         }

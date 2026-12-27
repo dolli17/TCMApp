@@ -86,8 +86,9 @@ final class PushZentrale {
 
     /// Erlaubnis holen, Marke besorgen, in der Datenbank anmelden.
     func anmelden(_ daten: Pushdaten) async -> Ergebnis {
+        let meine = runde
         guard await erlaubnisHolen() else { return .fehler("Ohne Erlaubnis des Geräts geht es nicht.") }
-        guard let marke = await markeHolen() else { return .fehler("Das Gerät hat keine Kennung geliefert.") }
+        guard let marke = await markeHolen(), meine == runde else { return .fehler("Das Gerät hat keine Kennung geliefert.") }
         return await senden(marke, daten)
     }
 
@@ -124,14 +125,15 @@ final class PushZentrale {
     /// War Push an und hat APNs inzwischen eine andere Marke vergeben, wird die neue angemeldet. Fehlt die Antwort,
     /// bleiben beide gemerkt, und der naechste Start fragt noch einmal.
     func auffrischen(_ daten: Pushdaten) async {
-        let meine = runde
-        guard let alt = bisherigeMarke ?? gespeicherteMarke else { return }
+        let (offen, meine) = (bisherigeMarke, runde)
+        guard let alt = offen ?? gespeicherteMarke else { return }
         guard Self.erlaubt(await geraet.status()), let neu = await markeHolen(), neu != alt, meine == runde else { return }
         bisherigeMarke = alt
         let r = await senden(neu, daten)
         guard !r.ohneAntwort, meine == runde else { return }
-        bisherigeMarke = nil
-        if r.ok { _ = await daten.abmelden(marke: alt) } else { gespeicherteMarke = alt }
+        // Eine Absage gilt nur diesem Versuch. Der davor kann trotzdem angekommen sein.
+        bisherigeMarke = r.ok ? nil : offen
+        if r.ok { _ = await daten.abmelden(marke: alt) }
     }
 
     nonisolated static func erlaubt(_ status: UNAuthorizationStatus) -> Bool {
