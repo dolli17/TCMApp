@@ -14,8 +14,7 @@
  * Anders als die Expo-Marke kann sich die APNs-Marke aendern (etwa nach
  * einer Wiederherstellung). Die zuletzt angemeldete steht deshalb in den
  * UserDefaults; zum Abmelden und zum Pruefen nimmt die App diese, und beim
- * Start der Tabs frischt `auffrischen` sie auf. Daneben stehen die Marken,
- * bei denen eine Antwort fehlt: Auch sie koennen angemeldet sein.
+ * Start der Tabs frischt `auffrischen` sie auf.
  */
 
 import Foundation
@@ -59,7 +58,7 @@ final class PushZentrale {
     @ObservationIgnored private let speicher: UserDefaults
     @ObservationIgnored private let frist: Duration
     static let markeSchluessel = "tcm-push-marke"
-    static let offeneSchluessel = "tcm-push-marken-offen"
+    static let moeglicheSchluessel = "tcm-push-marken-moeglich"
     /// Der letzte Aufruf der Reihe (siehe `nacheinander`).
     @ObservationIgnored private var letzter: Task<Ergebnis, Never>?
 
@@ -72,20 +71,16 @@ final class PushZentrale {
         self.frist = frist
     }
 
-    /// Mit ihr ist Push eingeschaltet; der Server hat sie bestaetigt.
+    /// Vom Server bestaetigt; ohne sie ist Push aus.
     private var gespeicherteMarke: String? {
         get { speicher.string(forKey: Self.markeSchluessel) }
         set { speicher.set(newValue, forKey: Self.markeSchluessel) }
     }
 
-    /// Marken, die ausserdem angemeldet sein koennen, weil eine Antwort fehlt; die neueste zuletzt.
-    private var offeneMarken: [String] {
-        get { speicher.stringArray(forKey: Self.offeneSchluessel) ?? [] }
-        set { speicher.set(newValue, forKey: Self.offeneSchluessel) }
-    }
-
-    private var alleMarken: [String] {
-        [gespeicherteMarke].compactMap(\.self).filter { !offeneMarken.contains($0) } + offeneMarken
+    /// Was beim Server angemeldet sein kann: die gespeicherte Marke und jede, bei der eine Antwort fehlt.
+    private var moeglicheMarken: [String] {
+        get { (speicher.stringArray(forKey: Self.moeglicheSchluessel) ?? []).filter { $0 != gespeicherteMarke } + [gespeicherteMarke].compactMap(\.self) }
+        set { speicher.set(newValue, forKey: Self.moeglicheSchluessel) }
     }
 
     // MARK: - An- und Abmelden
@@ -115,54 +110,55 @@ final class PushZentrale {
 
     /// Nur innerhalb von `nacheinander`. Die Marke ist vor dem Senden gemerkt: Fehlt die Antwort, kann sie angemeldet sein.
     private func senden(_ marke: String, _ daten: Pushdaten) async -> Ergebnis {
-        let vorher = offeneMarken
-        offeneMarken = vorher.filter { $0 != marke } + [marke]
+        let vorher = moeglicheMarken
+        moeglicheMarken = vorher.filter { $0 != marke } + [marke]
         let r = await daten.anmelden(marke: marke, geraet: geraet.name())
         guard r.ok else {
             // Ein Nein gilt nur diesem Versuch. Blieb einer davor ohne Antwort, kann der angekommen sein.
-            if !r.ohneAntwort { offeneMarken = vorher }
+            if !r.ohneAntwort { moeglicheMarken = vorher }
             return r
         }
-        let alte = alleMarken.filter { $0 != marke }
-        (gespeicherteMarke, offeneMarken) = (marke, alte)
-        _ = await entfernen(alte, daten)
-        // Einmal genuegt: Fuer APNs gelten sie nicht mehr. Nur wenn das Abmelden dazwischenkam, nimmt es sie noch einmal mit.
-        if !Task.isCancelled { offeneMarken = [] }
+        gespeicherteMarke = marke
+        _ = await entfernen(daten)
+        // Einmal genuegt, die alten gelten bei APNs nicht mehr. Nur wenn `abmelden` dazwischenkam, nimmt es sie noch mit.
+        if !Task.isCancelled { moeglicheMarken = [marke] }
         return r
     }
 
-    /// Alle zugleich: Haengt eine, gehen die anderen trotzdem hinaus.
-    private func entfernen(_ marken: [String], _ daten: Pushdaten) async -> Ergebnis {
-        await withTaskGroup(of: Ergebnis.self) { gruppe in
-            for marke in marken { gruppe.addTask { await daten.abmelden(marke: marke) } }
+    /// Meldet alle Marken ausser der gespeicherten ab, zugleich: Haengt eine, gehen die anderen trotzdem hinaus. Vergessen
+    /// wird nur, was der Server wirklich geloescht hat. Sonst gehoert die Marke vielleicht noch dem Konto davor.
+    private func entfernen(_ daten: Pushdaten) async -> Ergebnis {
+        await withTaskGroup(of: (String, (Ergebnis, Bool)).self) { gruppe in
+            for marke in moeglicheMarken where marke != gespeicherteMarke { gruppe.addTask { (marke, await daten.abmelden(marke: marke)) } }
             var ergebnis = Ergebnis.erfolg("")
-            for await r in gruppe where ergebnis.ok { ergebnis = r }
+            for await (marke, (r, geloescht)) in gruppe {
+                if geloescht { moeglicheMarken.removeAll { $0 == marke } }
+                if ergebnis.ok { ergebnis = r }
+            }
             return ergebnis
         }
     }
 
     /**
-     * Vor dem Abmelden aufzurufen (Sitzung.abmelden). Bleibt eine Marke stehen,
-     * bekommt das Geraet weiter die Nachrichten des Vorbesitzers.
-     * Was davor noch laeuft, wird abgebrochen, auch das Warten auf APNs: Sitzung.abmelden wartet nicht ewig.
+     * Vor dem Abmelden aufzurufen (Sitzung.abmelden). Bleibt die Marke stehen,
+     * bekommt das Geraet weiter die Nachrichten des Vorbesitzers. Was noch
+     * laeuft, auch das Warten auf APNs, bricht es ab, statt die Frist zu verbrauchen.
      */
     func abmelden(_ daten: Pushdaten) async -> Ergebnis {
         letzter?.cancel()
         markeAngekommen(nil)
         return await nacheinander { [self] in
             // Push ist aus, auch ohne Antwort: Sonst frischte der naechste Start es fuer das naechste Mitglied auf.
-            (offeneMarken, gespeicherteMarke) = (alleMarken, nil)
-            let r = await entfernen(offeneMarken, daten)
-            if r.ok { offeneMarken = [] }
-            return r
+            (moeglicheMarken, gespeicherteMarke) = (moeglicheMarken, nil)
+            return await entfernen(daten)
         }
     }
 
     /// Ist auf diesem Geraet gerade ein Empfang angemeldet - und erlaubt das Geraet ihn noch?
     func istAngemeldet(_ daten: Pushdaten) async -> Bool {
-        guard let marke = gespeicherteMarke ?? offeneMarken.last else { return false }
-        guard Self.erlaubt(await geraet.status()) else { return false }
-        return await daten.aktiv(marke: marke)
+        guard !moeglicheMarken.isEmpty, Self.erlaubt(await geraet.status()) else { return false }
+        for marke in moeglicheMarken where await daten.aktiv(marke: marke) { return true }
+        return false
     }
 
     /// War Push an und hat APNs inzwischen eine andere Marke vergeben, wird die neue angemeldet.
@@ -181,9 +177,9 @@ final class PushZentrale {
     private func erlaubnisHolen() async -> Bool {
         let status = await geraet.status()
         if Self.erlaubt(status) { return true }
-        guard status == .notDetermined else { return false }
+        guard status == .notDetermined, !Task.isCancelled else { return false }
         // Hier hat die App noch nie gefragt. Was gemerkt ist, kam mit der Sicherung und gehoert dem alten iPhone.
-        (gespeicherteMarke, offeneMarken) = (nil, [])
+        (gespeicherteMarke, moeglicheMarken) = (nil, [])
         return await geraet.erlaubnisErbitten()
     }
 

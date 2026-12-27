@@ -30,9 +30,13 @@ struct Pushdaten: Sendable {
         return .erfolg("Benachrichtigungen sind eingeschaltet.")
     }
 
-    func abmelden(marke: String) async -> Ergebnis {
-        if let fehler = await rpc.schreiben("push_geraet_abmelden", ["p_token": .string(marke)]) { return .fehler(fehler) }
-        return .erfolg("Benachrichtigungen sind ausgeschaltet.")
+    /// Dazu, ob der Server etwas geloescht hat: Nein auch, wenn die Marke nicht (mehr) dieser Person gehoert.
+    func abmelden(marke: String) async -> (Ergebnis, geloescht: Bool) {
+        do {
+            return (.erfolg("Benachrichtigungen sind ausgeschaltet."), try await rpc.wert("push_geraet_abmelden", ["p_token": .string(marke)]))
+        } catch {
+            return (.fehler(Meldung.aus(error)), false)
+        }
     }
 
     /// true nur fuer die eigene, nicht stillgelegte Marke.

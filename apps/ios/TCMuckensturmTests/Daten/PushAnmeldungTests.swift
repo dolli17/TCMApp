@@ -73,6 +73,8 @@ private final class Server: @unchecked Sendable {
 
     var angemeldet: [String: String] { schloss.withLock { besitzer } }
 
+    func stilllegen(_ marke: String) { schloss.withLock { besitzer[marke] = nil } }
+
     /// Was hing oder unterwegs war, geht jetzt weiter.
     func weiter() {
         if schloss.withLock({ defer { haelt = false }; return haelt }) { halt.leave() }
@@ -84,17 +86,18 @@ private final class Server: @unchecked Sendable {
         let leitung = Leitung(wege)
         a.setze("push_geraet_anmelden") { [self] anfrage in
             let marke = anfrage.text("p_token")!
-            return antwort(leitung.naechster(), "") { [self] in
+            return antwort(leitung.naechster()) { [self] in
                 if let wer = besitzer[marke], wer != person { return .fehler("23514", "Dieses Gerät ist noch für ein anderes Mitglied angemeldet.") }
                 besitzer[marke] = person
-                return nil
+                return .leer
             }
         }
         a.setze("push_geraet_abmelden") { [self] anfrage in
             let marke = anfrage.text("p_token")!
-            return antwort(leitung.naechster(), "true") { [self] in
-                if besitzer[marke] == person { besitzer[marke] = nil }
-                return nil
+            return antwort(leitung.naechster()) { [self] in
+                guard besitzer[marke] == person else { return .json("false") }
+                besitzer[marke] = nil
+                return .json("true")
             } scheitert: {
                 leitung.vergeblich(marke)
             }
@@ -103,17 +106,18 @@ private final class Server: @unchecked Sendable {
         return leitung
     }
 
-    /// `aendern` gibt nur ein Nein zurueck.
     private func antwort(
-        _ weg: Weg, _ ja: String, _ aendern: @escaping @Sendable () -> Attrappe.Antwort?, scheitert: @escaping @Sendable () -> Void = {}
+        _ weg: Weg, _ aendern: @escaping @Sendable () -> Attrappe.Antwort, scheitert: @escaping @Sendable () -> Void = {}
     ) -> Attrappe.Antwort {
-        let ausfuehren: @Sendable () -> Attrappe.Antwort = { [schloss] in schloss.withLock { aendern() } ?? .json(ja) }
+        let ausfuehren: @Sendable () -> Attrappe.Antwort = { [schloss] in schloss.withLock(aendern) }
         switch weg {
         case .erfolg: return ausfuehren()
         case .nein: scheitert(); return .abgelaufen
         case .ohneAntwort: _ = ausfuehren(); return .netzfehler(.networkConnectionLost)
         case .verloren: scheitert(); return .netzfehler(.timedOut)
-        case .haengt: _ = ausfuehren(); return .sobald(halt, ja)
+        case .haengt:
+            guard case let .json(text, status) = ausfuehren() else { return .haengt }
+            return .sobald(halt, text, status: status)
         case .unterwegs: return .unterwegs(halt, ausfuehren)
         case .verschollen:
             return .unterwegs(halt) { [self] in
@@ -161,6 +165,7 @@ final class PushAnmeldungTests: XCTestCase {
     override func setUp() async throws {
         a = Attrappe()
         a.setze("push_geraet_aktiv", json: "true")
+        a.setze("push_geraet_abmelden", json: "true")
         geraet = Testgeraet()
         UserDefaults().removePersistentDomain(forName: suite)
         speicher = UserDefaults(suiteName: suite)
@@ -344,26 +349,29 @@ final class PushAnmeldungTests: XCTestCase {
         XCTAssertFalse(an)
     }
 
-    /// Scheitert das Entfernen, vergisst das Geraet die Marke trotzdem - der Fehler steht im Ergebnis.
-    func testAbmeldenMitFehler() async {
-        speicher.set("alt", forKey: PushZentrale.markeSchluessel)
-        a.setze("push_geraet_abmelden", .netzfehler(.timedOut))
-        let r = await zentrale.abmelden(daten)
-        XCTAssertEqual(r, .fehler(DbFehler.verbindungsfehlerText))
-        XCTAssertNil(gespeichert)
-    }
-
-    /// Aus, die Antwort fehlt: Beim zweiten Versuch geht es noch einmal zum Server.
-    func testAusschaltenOhneAntwort() async {
-        let server = angemeldetMitNeuerMarke()
-        server.bediene(a, als: "noah", [.verloren])
-        var r = await zentrale.abmelden(daten)
-        XCTAssertFalse(r.ok)
-        let an = await zentrale.istAngemeldet(daten)
-        XCTAssertTrue(an)
-        r = await zentrale.abmelden(daten)
-        XCTAssertTrue(r.ok)
-        XCTAssertEqual(server.angemeldet, [:])
+    /// Das Abmelden kam nicht an: Beim naechsten Mal geht es noch einmal zum Server, auch wenn sich dazwischen ein anderes
+    /// Mitglied abgemeldet hat. Das darf die Marke nicht loeschen, die Datenbank antwortet dann mit `false`.
+    func testAbmeldenOhneAntwort() async {
+        for claraDazwischen in [false, true] {
+            let server = angemeldetMitNeuerMarke()
+            server.bediene(a, als: "noah", [.verloren])
+            var r = await zentrale.abmelden(daten)
+            XCTAssertEqual(r, Ergebnis(ok: false, meldung: DbFehler.verbindungsfehlerText, ohneAntwort: true))
+            XCTAssertNil(gespeichert)
+            if claraDazwischen {
+                server.bediene(a, als: "clara")
+                let an = await zentrale.istAngemeldet(daten)
+                XCTAssertFalse(an)
+                r = await zentrale.abmelden(daten)
+                XCTAssertTrue(r.ok)
+                server.bediene(a, als: "noah")
+            }
+            let an = await zentrale.istAngemeldet(daten)
+            XCTAssertTrue(an)
+            r = await zentrale.abmelden(daten)
+            XCTAssertTrue(r.ok)
+            XCTAssertEqual(server.angemeldet, [:])
+        }
     }
 
     // MARK: - Reihenfolge
@@ -687,6 +695,9 @@ final class PushAnmeldungTests: XCTestCase {
             await zentrale.auffrischen(daten)
             XCTAssertEqual(server.angemeldet, ["01": "noah", "02": "noah"])
             neustart()
+            server.stilllegen("01") // APNs kennt sie nicht mehr.
+            let an = await zentrale.istAngemeldet(daten)
+            XCTAssertTrue(an)
             if abmelden { _ = await zentrale.abmelden(daten) } else { await zentrale.auffrischen(daten) }
             XCTAssertEqual(server.angemeldet, abmelden ? [:] : ["02": "noah"])
         }
