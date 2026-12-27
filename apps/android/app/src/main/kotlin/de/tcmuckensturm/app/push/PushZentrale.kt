@@ -84,7 +84,11 @@ class PushZentrale(
         val vorher = gespeicherteMarke()
         merken(marke)
         val r = konto.anmelden(marke, geraet)
-        if (!r.ok && !r.ohneAntwort) merken(vorher)
+        if (!r.ok && !r.ohneAntwort) speicher.edit {
+            // Hat sich die Person inzwischen abgemeldet, bleibt nichts gemerkt.
+            if (it[schluessel] != marke) return@edit
+            if (vorher == null) it.remove(schluessel) else it[schluessel] = vorher
+        }
         return r
     }
 

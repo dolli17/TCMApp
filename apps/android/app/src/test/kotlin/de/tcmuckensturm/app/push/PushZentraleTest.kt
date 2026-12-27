@@ -20,7 +20,6 @@ class PushZentraleTest {
         override suspend fun marke() = marke
         override suspend fun verwerfen() {
             verworfen++
-            marke = "fcm-neu-$verworfen"
         }
     }
 
@@ -127,7 +126,7 @@ class PushZentraleTest {
         assertTrue(z.anmelden(marken.konto("ben")).ok)
     }
 
-    /** Hier bleibt die alte Marke gemerkt. Das reicht: Das Abmelden verwirft bei FCM die neue. */
+    /** Hier bleibt die alte Marke gemerkt, sonst hielte der naechste Start die neue fuer angemeldet. */
     @Test
     fun fehlendeAntwortBeiNeuerMarke() = runTest {
         val marken = Marken()
@@ -139,8 +138,8 @@ class PushZentraleTest {
         z.auffrischen(marken.konto("anna"))
 
         marken.antwortFehlt = false
-        z.abmelden(marken.konto("anna"))
-        assertTrue(z.anmelden(marken.konto("ben")).ok)
+        z.auffrischen(marken.konto("anna"))
+        assertEquals(setOf("fcm-2"), marken.besitzer.keys)
     }
 
     /** Eine Absage aendert nichts: Was vorher angemeldet war, bleibt es. */

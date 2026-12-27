@@ -48,11 +48,12 @@ describe("docs/native/app-api.json", () => {
   it("die Android-App wiederholt nur, was in der Datenbank nur liest (TCM-182)", () => {
     const kotlin = "apps/android/app/src/main/kotlin/de/tcmuckensturm/app/daten/SupabaseVerbindung.kt";
     const liste = readFileSync(join(wurzel, kotlin), "utf-8").match(/LESENDE_RPCS = setOf\(([^)]*)\)/)?.[1] ?? "";
+    const hinweis = `${kotlin} - soll eine davon kuenftig schreiben, braucht sie einen neuen Namen: Installierte Apps wiederholen den alten weiter`;
     const lesende = [...Object.keys(RPCS), ...Object.keys(NATIVE_RPCS)].filter((name) => {
       const kopf = funktion(`public.${name}`)?.split("$$")[0] ?? "";
       return /^\s*(?:language \w+ )?(?:stable|immutable)\b/m.test(kopf);
     });
-    expect([...liste.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort(), kotlin).toEqual(lesende.sort());
+    expect([...liste.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort(), hinweis).toEqual(lesende.sort());
     // Sonst gaelte der Kopf der letzten Definition nicht mehr.
     expect(alleMigrationen()).not.toMatch(/alter function[^;]*\bvolatile\b/i);
   });
