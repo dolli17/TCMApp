@@ -96,7 +96,7 @@ test.describe("Bewegung und Rückmeldung", () => {
     const text = `Bewegungstest ${Date.now()}`;
     await page.getByLabel("Notiz für den Vorstand").fill(text);
     await page.locator(".notiz-feld").getByRole("button").click();
-    await erwarteKapsel(page.locator(".notiz-feld"));
+    await erwarteKapsel(page.locator(".notiz-feld").getByRole("button"));
     const eintrag = page.locator(".verlauf-eintrag", { hasText: text });
     await eintrag.getByRole("button", { name: "Notiz löschen" }).click();
     const loeschen = eintrag.getByRole("button", { name: "Wirklich löschen" });

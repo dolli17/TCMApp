@@ -17,6 +17,19 @@ function erfolgAus(ladetext: string): string {
   return wort ? wort.charAt(0).toUpperCase() + wort.slice(1) : "Gespeichert";
 }
 
+/** Nur wo derselbe Knopf stehen bleibt, die Aktion geklappt hat und keine Meldung mehr dazu sagt. */
+type Erfolg = { erfolg?: undefined; verdeckt?: undefined } | {
+  erfolg: boolean | undefined;
+  /** Der Knopf ist gerade nicht zu sehen und geht still zurück (nach Enter im Feld): Die Meldung muss es sagen, also `amKnopf` zurücknehmen. */
+  verdeckt: () => void;
+};
+
+/** Ist die Mitte im Bild, und liegt nichts darüber (feste Leiste, Dialog)? */
+function zuSehen(k: HTMLElement) {
+  const r = k.getBoundingClientRect();
+  return k.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+}
+
 /**
  * Der Inhalt eines Knopfs, der etwas abschickt (docs/design/web.md, „Laden und Ergebnis“).
  *
@@ -29,16 +42,14 @@ function erfolgAus(ladetext: string): string {
  * die übrigen Knöpfe. Am geklickten macht lib/knopf-vorgang.ts daraus eine Sperre, die
  * ihm den Fokus lässt.
  */
-export function KnopfInhalt({ laedt, ladetext, erfolg, fehler, children }: {
+export function KnopfInhalt({ laedt, ladetext, erfolg, verdeckt, fehler, children }: {
   laedt: boolean;
   /** „Wird gespeichert…“: wird angesagt, wenn es länger als 300 ms dauert; daraus entsteht der Text der Kapsel. */
   ladetext: string;
-  /** Nur wo derselbe Knopf stehen bleibt, die Aktion geklappt hat und keine Meldung mehr dazu sagt. */
-  erfolg?: boolean;
   /** Der Grund steht in KnopfMitGrund. */
   fehler?: Fehlschlag | null;
   children: ReactNode;
-}) {
+} & Erfolg) {
   const ort = useRef<HTMLSpanElement>(null);
   const vorgang = useRef<KnopfVorgang | null>(null);
   const bekannt = useRef(fehler);
@@ -59,7 +70,10 @@ export function KnopfInhalt({ laedt, ladetext, erfolg, fehler, children }: {
     }
     const v = vorgang.current;
     vorgang.current = null; // jedes Ergebnis nur einmal: Der Effekt läuft auch, wenn React den Knopf nur wieder einblendet
-    if (erfolg) v?.erfolg(erfolgAus(ladetext));
+    if (erfolg && v && !zuSehen(k)) {
+      v.ende();
+      verdeckt?.();
+    } else if (erfolg) v?.erfolg(erfolgAus(ladetext));
     else if (fehler && fehler !== bekannt.current) v?.fehler();
     else v?.ende();
     return v?.ende;

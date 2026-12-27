@@ -15,6 +15,13 @@
    ändert sich die Fläche, nie die Unterstreichung.
    --------------------------------------------------------------------------- */
 
+/* Gefüllte Knöpfe beim Überfahren. Ohne color-mix (Chrome bis 110, Safari bis 16.1) behalten sie ihre Farbe: Stünde
+   es direkt an :hover, wären sie dort durchsichtig, denn mit var() fällt die Angabe erst beim Berechnen weg. */
+:root { --blau-tief: var(--blue); --rot-tief: var(--red); }
+@supports (color: color-mix(in srgb, red, red)) {
+  :root { --blau-tief: color-mix(in srgb, var(--blue) 86%, #000); --rot-tief: color-mix(in srgb, var(--red) 86%, #000); }
+}
+
 .knopf {
   appearance: none; line-height: 1.2;
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -32,20 +39,20 @@
 .knopf.leise:hover { background: var(--chip); border-color: var(--line-2); color: var(--ink); }
 
 .knopf.haupt { padding: 0 20px; border-color: transparent; background: var(--blue); color: var(--on-brand); }
-.knopf.haupt:hover { background: color-mix(in srgb, var(--blue) 86%, #000); border-color: transparent; color: var(--on-brand); }
+.knopf.haupt:hover { background: var(--blau-tief); border-color: transparent; color: var(--on-brand); }
 
 .knopf.klein { min-height: 36px; padding: 0 14px; border-color: transparent; background: var(--chip); color: var(--ink); font-size: 14px; font-weight: 600; }
 .knopf.klein:hover { background: var(--line); border-color: transparent; }
 .knopf.klein svg { width: 16px; height: 16px; }
 .knopf.haupt.klein { background: var(--blue); color: var(--on-brand); }
-.knopf.haupt.klein:hover { background: color-mix(in srgb, var(--blue) 86%, #000); }
+.knopf.haupt.klein:hover { background: var(--blau-tief); }
 
 .knopf.gross { min-height: 48px; padding: 0 24px; font-size: 16px; }
 .knopf.block, .knopf.breit { display: flex; width: 100%; }
 
 /* Gefahr: gefüllt nur als großer Knopf, sonst rot getönt. */
 .knopf.gefahr { border-color: transparent; background: var(--red); color: var(--on-brand); }
-.knopf.gefahr:hover { background: color-mix(in srgb, var(--red) 86%, #000); color: var(--on-brand); }
+.knopf.gefahr:hover { background: var(--rot-tief); color: var(--on-brand); }
 .knopf.gefahr.klein, .knopf.gefahr-leise, .knopf.gefahr-sanft {
   border-color: transparent; background: color-mix(in srgb, var(--red) 10%, var(--surf)); color: var(--red-ink); box-shadow: none;
 }

@@ -167,7 +167,7 @@ export function Stammdatenkarte(props: Props) {
         )}
 
         <button className={props.hauptaktion ? "knopf haupt gross block" : props.zweitknopf ? "knopf leise" : "knopf haupt"} disabled={laeuft}>
-          <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.amKnopf}>Speichern</KnopfInhalt>
+          <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.amKnopf} verdeckt={() => setMeldung({ ...meldung!, amKnopf: false })}>Speichern</KnopfInhalt>
         </button>
       </form>
     </section>

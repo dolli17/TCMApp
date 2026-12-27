@@ -34,23 +34,24 @@ async function auth(page: Page, pfad: string) {
 }
 const nein = { status: 400, body: JSON.stringify({ code: "invalid_credentials", message: "Invalid login credentials" }) };
 
-async function loginBereit(page: Page) {
-  await page.goto("/login");
+async function loginBereit(page: Page, pfad = "/login") {
+  await page.goto(pfad);
   await page.waitForLoadState("networkidle");
   await page.getByLabel("E-Mail").fill(NUTZER.mitglied);
   await page.getByLabel("Passwort", { exact: true }).fill("falsch-2026");
 }
 
-/** Schreibt mit, was eine Ansage-Region der Reihe nach sagt. */
+/** Schreibt mit, was der Reihe nach angesagt wird: am Knopf, im Toast und am Formular. */
 async function ansagen(page: Page) {
   await page.evaluate(() => {
-    const w = window as unknown as { gesagt: string[] };
+    const w = window as unknown as { gesagt?: string[] };
+    const laeuft = w.gesagt;
     w.gesagt = [];
-    new MutationObserver((l) => {
+    if (!laeuft) new MutationObserver((l) => {
       for (const m of l) {
         const ort = m.target as Element;
-        if (ort.matches?.("[data-ansage]") && ort.textContent) w.gesagt.push(ort.textContent);
-        m.addedNodes.forEach((n) => { if (n instanceof Element && n.matches("[role=alert]")) w.gesagt.push(n.textContent!); });
+        if (ort.matches?.("[data-ansage]") && ort.textContent) w.gesagt!.push(ort.textContent);
+        m.addedNodes.forEach((n) => { if (n instanceof Element && n.matches("[role=alert], [role=status], .toast")) w.gesagt!.push(n.textContent!); });
       }
     }).observe(document.body, { childList: true, subtree: true });
   });
@@ -203,6 +204,41 @@ test.describe("Knopf: Fehler beim Anmelden", () => {
     await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 20_000 });
   });
 
+  test("kommt die Zusage erst auf einer anderen Seite, geht es trotzdem ins Konto", async ({ page }) => {
+    let weiter = () => {};
+    const warten = new Promise<void>((r) => { weiter = r; });
+    await page.route("**/auth/v1/token**", async (route) => { await warten; await route.continue(); });
+    await loginBereit(page, "/login?weiter=%2Fkonto");
+    await page.getByLabel("Passwort", { exact: true }).fill(PASSWORT);
+    await knopf(page, "Anmelden").click();
+    await page.getByRole("link", { name: "Passwort vergessen?" }).click();
+    await page.waitForURL(/\/passwort-vergessen$/);
+    weiter();
+    await page.waitForURL(/\/konto$/, { timeout: 20_000 });
+  });
+
+  test("nach Enter im Feld ist der Grund auch bei wenig Höhe zu sehen; wer weggescrollt hat, bleibt dort", async ({ page }) => {
+    const antwort = await auth(page, "token");
+    for (const [width, height] of [[390, 470], [844, 390]] as const) {
+      await page.setViewportSize({ width, height });
+      await loginBereit(page);
+      const feld = page.getByLabel("Passwort", { exact: true });
+      await feld.press("Enter");
+      await antwort.antworte(nein);
+      await expect(grund(page)).toBeInViewport({ ratio: 1 });
+      await expect(feld).toBeInViewport({ ratio: 1 });
+      expect(await hatFokus(feld)).toBe(true);
+    }
+    const k = knopf(page, "Anmelden");
+    await k.click();
+    await expect.poll(() => stand(k)).toBe("laedt");
+    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await antwort.antworte(nein);
+    await expect(k).toBeEnabled();
+    await page.waitForTimeout(1000);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+  });
+
   test("schmal heißt er „Noch einmal“, sonst behält er seinen Namen", async ({ page }) => {
     const antwort = await auth(page, "token");
     await page.setViewportSize({ width: 200, height: 700 });
@@ -277,13 +313,15 @@ test.describe("Knopf: Fehler bei Link und Passwort", () => {
 test.describe("Knopf: Erfolg", () => {
   test("Kapsel statt Toast, bis dahin gesperrt; ein neuer Klick beendet sie", async ({ page }) => {
     await anmelden(page, NUTZER.admin);
+    await page.clock.install();
     await page.goto(`/admin/mitglieder/${PERSON_ID.clara}?teil=stammdaten`);
     await page.waitForLoadState("networkidle");
-    let anzahl = 0;
+    let anzahl = 0, weiter = () => {};
+    const warten = new Promise<void>((r) => { weiter = r; });
     await page.route("**/admin/mitglieder/**", async (route) => {
       if (route.request().method() === "POST") {
         anzahl++;
-        await new Promise((r) => setTimeout(r, 800));
+        await warten;
       }
       await route.continue();
     });
@@ -295,16 +333,22 @@ test.describe("Knopf: Erfolg", () => {
 
     await feld.fill(await feld.inputValue() === "Mutter" ? "Vater" : "Mutter");
     await k.click();
-    await expect.poll(() => stand(k)).toBe("laedt");
-    await expect.poll(() => stand(k), { timeout: 15_000, intervals: [50] }).toBe("erfolg");
-    expect(await hatFokus(k)).toBe(true);
-    await feld.press("Enter"); // die Kapsel steht noch nicht
+    await expect.poll(gesagt).toEqual(["Wird gespeichert…"]);
     expect(await k.evaluate((el: HTMLElement) => el.offsetWidth)).toBe(breite);
+    // Die Uhr der Seite steht, solange Enter kommt: Die Kapsel kann also noch nicht fertig sein.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    weiter();
+    await expect.poll(() => stand(k), { timeout: 15_000 }).toBe("erfolg");
+    expect(await hatFokus(k)).toBe(true);
+    await expect(k).toBeDisabled();
+    await feld.press("Enter");
+    await expect(k).toBeDisabled();
+    await page.clock.resume();
+    await erwarteKapsel(k);
     await expect(k).toBeEnabled();
-    expect(await stand(k)).toBe("erfolg");
+    expect(await k.evaluate((el: HTMLElement) => el.offsetWidth)).toBe(breite);
     expect(anzahl).toBe(1);
     expect(await gesagt()).toEqual(["Wird gespeichert…", "Gespeichert"]);
-    await expect(page.locator(".toast-ort .hinweis")).toHaveCount(0);
 
     // Jetzt nimmt er wieder Klicks an. „Nichts geändert.“ steht wie bisher am Formular.
     await k.click();
@@ -312,6 +356,87 @@ test.describe("Knopf: Erfolg", () => {
     await expect(karte.locator(".hinweis.fehler")).toHaveText("Nichts geändert.", { timeout: 15_000 });
     await expect.poll(() => stand(k)).toBe("ruhe");
     await expect(k.locator(".knopf-form")).toHaveCount(0);
+  });
+
+  test("ist er nach Enter im Feld nicht zu sehen, steht die Bestätigung im Toast oder im Dialog", async ({ page }) => {
+    const pruefe = async (feld: Locator, k: Locator, meldung: Locator, text: string) => {
+      const lage = () => page.evaluate(() => [...document.querySelectorAll("*")].map((el) => el.scrollTop).filter(Boolean));
+      const mitteFrei = () => k.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+      await feld.focus();
+      const vorher = await lage(), gesagt = await ansagen(page);
+      expect(await mitteFrei()).toBe(false);
+      await feld.press("Enter");
+      await expect(meldung).toHaveText(text, { timeout: 15_000 });
+      await expect(meldung).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => stand(k)).toBe("ruhe");
+      await expect(k).toBeEnabled();
+      expect(await hatFokus(feld)).toBe(true);
+      expect(await lage()).toEqual(vorher);
+      expect((await gesagt()).filter((t) => t !== "Wird gespeichert…")).toEqual([text]);
+    };
+    const toast = page.locator(".toast-ort .hinweis.erfolg");
+
+    // Unter der festen Navigation
+    await page.setViewportSize({ width: 390, height: 844 });
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/konto/daten");
+    await page.waitForLoadState("networkidle");
+    const telefon = page.getByLabel("Telefon");
+    await telefon.fill(`0170 ${Date.now() % 1_000_000}`);
+    await pruefe(telefon, page.getByRole("button", { name: "Speichern" }), toast, "Gespeichert.");
+
+    // Unterhalb des Fensters
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto("/admin/einstellungen/buchen");
+    await page.waitForLoadState("networkidle");
+    const vorlauf = page.getByRole("spinbutton", { name: "Buchungsvorlauf in Tagen" });
+    const alt = await vorlauf.inputValue();
+    for (const tage of [String(Number(alt) + 1), alt]) {
+      await vorlauf.fill(tage);
+      await pruefe(vorlauf, page.getByRole("form", { name: "Regeln fürs Buchen" }).getByRole("button", { name: "Speichern" }), toast, "Einstellungen gespeichert.");
+    }
+
+    // Unterhalb des sichtbaren Teils im Dialog
+    await page.setViewportSize({ width: 1280, height: 600 });
+    await page.goto("/admin/einstellungen/mitgliederfelder?bearbeiten=foto");
+    await page.waitForLoadState("networkidle");
+    const blatt = page.getByRole("dialog", { name: "Merkmal bearbeiten" });
+    await pruefe(blatt.getByLabel("Name"), blatt.getByRole("button", { name: "Speichern" }), blatt.locator(".hinweis.erfolg"), "„Fotos und Veröffentlichung\" gespeichert.");
+    await expect(toast).toHaveCount(0);
+  });
+
+  test("die Kapsel löst die vorige Meldung desselben Formulars ab, keine fremde", async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 1460 });
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/einstellungen/buchen");
+    await page.waitForLoadState("networkidle");
+    const vorlauf = page.getByRole("spinbutton", { name: "Buchungsvorlauf in Tagen" });
+    const k = page.getByRole("form", { name: "Regeln fürs Buchen" }).getByRole("button", { name: "Speichern" });
+    const toast = page.locator(".toast-ort .hinweis");
+    const alt = await vorlauf.inputValue();
+    await k.click();
+    await expect(toast).toHaveText("Keine Änderungen.", { timeout: 15_000 });
+    await vorlauf.fill(String(Number(alt) + 1));
+    await k.click();
+    await expect.poll(() => stand(k), { timeout: 15_000, intervals: [30] }).toBe("erfolg");
+    await expect(toast).toHaveCount(0, { timeout: 500 });
+    await erwarteKapsel(k);
+    await vorlauf.fill(alt);
+    await k.click();
+    await erwarteKapsel(k);
+
+    await page.setContent("<main></main>");
+    await page.addScriptTag({ content: await modell() });
+    const meldung = (m: object) => page.evaluate((m) => (window as unknown as { setze(t: object): void }).setze({ meldung: m }), m);
+    await meldung({ ok: true, text: "Keine Änderungen." });
+    await expect(toast).toHaveText("Keine Änderungen.");
+    await page.evaluate(() => (window as unknown as { meldungZeigen(m: object, a: object): void }).meldungZeigen({ ok: true, text: "Notiz gelöscht." }, { label: "Rückgängig", ausfuehren() {} }));
+    await meldung({ ok: true, text: "Gespeichert.", amKnopf: true });
+    await page.waitForTimeout(400);
+    await expect(toast).toHaveText("Notiz gelöscht.Rückgängig");
   });
 
   test("wer das Gerät dreht, sieht die Bestätigung trotzdem", async ({ page }) => {
@@ -329,29 +454,48 @@ test.describe("Knopf: Erfolg", () => {
     await expect.poll(() => stand(k), { timeout: 15_000, intervals: [30] }).toBe("erfolg");
     await page.setViewportSize({ width: 800, height: 390 });
     expect(await breite()).not.toBe(vorher);
-    await erwarteKapsel(page);
+    await k.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" })); // quer steht er sonst unter der Navigation
+    await erwarteKapsel(k);
     await expect(k.locator(".knopf-form > .knopf-ergebnis")).toHaveText("Gespeichert");
     await expect.poll(() => stand(k)).toBe("ruhe");
   });
 
-  test("auch ohne verschachteltes CSS bleibt alles im Knopf", async ({ page }) => {
+  test("auch in älteren Browsern bleibt alles im Knopf und die Beschriftung lesbar", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
     await page.goto("/konto/notfall");
     await page.waitForLoadState("networkidle");
-    // Firefox bis 116, Chrome bis 111 und Safari bis 16.4 überspringen verschachtelte Regeln.
+    // Firefox bis 116, Chrome bis 111 und Safari bis 16.4 überspringen verschachtelte Regeln. Ohne color-mix (Chrome
+    // bis 110, Safari bis 16.1) fällt eine Angabe mit var() erst beim Berechnen weg, wie bei einer Variablen, die es nicht gibt.
     await page.evaluate(() => {
-      const leere = (regeln: CSSRuleList) => {
-        for (const r of regeln) {
-          if (r instanceof CSSStyleRule) while (r.cssRules.length) r.deleteRule(0);
-          else if (r instanceof CSSGroupingRule) leere(r.cssRules);
-        }
+      const alt = (wo: CSSStyleSheet | CSSGroupingRule) => {
+        [...wo.cssRules].forEach((r, i) => {
+          if (r instanceof CSSStyleRule) {
+            while (r.cssRules.length) r.deleteRule(0);
+            if (r.style.cssText.includes("color-mix")) r.style.cssText = r.style.cssText.replace(/color-mix\((?:[^()]|\([^()]*\))*\)/g, "var(--gibt-es-nicht)");
+          } else if (r instanceof CSSSupportsRule && r.conditionText.includes("color-mix")) {
+            wo.deleteRule(i);
+            wo.insertRule("@media not all {}", i);
+          } else if (r instanceof CSSGroupingRule) alt(r);
+        });
       };
-      for (const s of document.styleSheets) leere(s.cssRules);
+      for (const s of document.styleSheets) alt(s);
+    });
+    let weiter = () => {};
+    const warten = new Promise<void>((r) => { weiter = r; });
+    await page.route("**/konto/notfall", async (route) => {
+      if (route.request().method() === "POST") await warten;
+      await route.continue();
     });
     const feld = page.getByLabel("Verhältnis");
+    const k = page.getByRole("button", { name: "Speichern" });
+    const ruhe = await k.evaluate((el) => getComputedStyle(el).backgroundColor);
     await feld.fill(await feld.inputValue() === "Mutter" ? "Vater" : "Mutter");
-    await page.getByRole("button", { name: "Speichern" }).click();
-    await erwarteKapsel(page);
+    await k.click(); // die Maus bleibt darüber
+    await expect(k.locator(".knopf-balken")).toHaveCSS("opacity", "1");
+    expect(await k.evaluate((el) => el.matches(":hover"))).toBe(true);
+    await expect(k).toHaveCSS("background-color", ruhe);
+    weiter();
+    await erwarteKapsel(k);
   });
 
   test("blendet React den Knopf aus und wieder ein, bleibt er nicht gesperrt", async ({ page }) => {
@@ -391,6 +535,7 @@ async function modell(): Promise<string> {
       import { flushSync } from "react-dom";
       import { createRoot } from "react-dom/client";
       import { KnopfInhalt } from "@/components/KnopfInhalt";
+      import { meldungZeigen, Rueckmeldung, ToastOrt } from "@/components/Rueckmeldung";
       const nie = new Promise(() => {});
       function Knopf({ laedt = false, erfolg = false, weg = false }) {
         if (weg) use(nie);
@@ -400,8 +545,9 @@ async function modell(): Promise<string> {
       function Seite() {
         const [s, setS] = useState({});
         window.setze = (teil) => flushSync(() => setS((alt) => ({ ...alt, ...teil })));
-        return <Suspense fallback="…"><Knopf {...s} /></Suspense>;
+        return <><Suspense fallback="…"><Knopf {...s} /></Suspense><Rueckmeldung meldung={s.meldung} /><ToastOrt /></>;
       }
+      window.meldungZeigen = meldungZeigen;
       window.klicks = 0;
       createRoot(document.querySelector("main")).render(<Seite />);
     ` },

@@ -167,7 +167,7 @@ export function MerkmalsFormular({
       <div className="detailkopf aktionen">
         {/* Haupt-Knopf über die ganze Breite, Löschen leise darunter (ios-stil.md, Abschnitt 6) */}
         <button className="knopf haupt" disabled={laeuft}>
-          <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.amKnopf}>Speichern</KnopfInhalt>
+          <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.amKnopf} verdeckt={() => setMeldung({ ...meldung!, amKnopf: false })}>Speichern</KnopfInhalt>
         </button>
 
         {vorhanden &&

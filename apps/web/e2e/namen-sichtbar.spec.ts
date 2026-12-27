@@ -58,7 +58,7 @@ test.describe("Namen in der Belegung", () => {
     await schalter.uncheck();
     await expect(page.locator(".vorschau-beleg")).toContainText(NAMEN_VERBORGEN_TEXT);
     await form.getByRole("button", { name: "Speichern" }).click();
-    await erwarteKapsel(form);
+    await erwarteKapsel(form.getByRole("button", { name: "Speichern" }));
 
     await page.reload();
     await expect(page.getByRole("form", { name: "Regeln fürs Buchen" }).getByRole("checkbox", { name: SCHALTER })).not.toBeChecked();

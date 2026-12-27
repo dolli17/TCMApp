@@ -10,7 +10,6 @@ import { kontoGewechselt } from "@/lib/konto-kanal";
 import { createClient } from "@/lib/supabase/client";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { KnopfMitGrund, useFehlschlag } from "@/components/KnopfMitGrund";
-import { useNochOffen } from "@/components/Rueckmeldung";
 
 /**
  * Passwort festlegen.
@@ -35,7 +34,6 @@ export default function PasswortSetzenSeite() {
   const [ungueltig, setUngueltig] = useState<{ feld: "erstes" | "zweites"; text: string } | null>(null);
   const [zeigen, setZeigen] = useState(false);
   const { fehler, geaendert, versuch } = useFehlschlag();
-  const offen = useNochOffen();
   const [laeuft, setLaeuft] = useState(false);
   const [fertig, setFertig] = useState(false);
   // Für welches Konto das Passwort gilt - wer schon als Mitglied angemeldet
@@ -209,7 +207,6 @@ export default function PasswortSetzenSeite() {
     setLaeuft(false);
     // Kurz stehen lassen, damit die Bestätigung ankommt.
     setTimeout(() => {
-      if (!offen.current) return; // inzwischen auf einer anderen Seite
       router.push("/");
       router.refresh();
     }, 1500);

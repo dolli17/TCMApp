@@ -134,7 +134,7 @@ export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: str
           </small>
         </div>
         <div className="regeln-fuss">
-          <button className="knopf haupt" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.amKnopf}>Speichern</KnopfInhalt></button>
+          <button className="knopf haupt" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.amKnopf} verdeckt={() => setMeldung({ ...meldung!, amKnopf: false })}>Speichern</KnopfInhalt></button>
         </div>
       </form>
 

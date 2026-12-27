@@ -11,7 +11,6 @@ import { kontoGewechselt } from "@/lib/konto-kanal";
 import { createClient } from "@/lib/supabase/client";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { KnopfMitGrund, useFehlschlag } from "@/components/KnopfMitGrund";
-import { useNochOffen } from "@/components/Rueckmeldung";
 
 function Formular() {
   const router = useRouter();
@@ -36,7 +35,6 @@ function Formular() {
   const [passwort, setPasswort] = useState("");
   const { fehler, geaendert, versuch } = useFehlschlag();
   const [laeuft, setLaeuft] = useState(false);
-  const offen = useNochOffen();
 
   async function anmelden(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -76,7 +74,6 @@ function Formular() {
     // Frischer Stempel, bevor die erste Seite hinter dem Login geladen wird.
     aktivitaetMerken();
     kontoGewechselt();
-    if (!offen.current) return; // inzwischen auf einer anderen Seite
     router.push(weiter);
     router.refresh();
   }

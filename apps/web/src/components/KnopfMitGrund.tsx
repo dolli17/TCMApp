@@ -96,9 +96,16 @@ export function useFehlschlag() {
   };
 }
 
-/** Liegt der Grund unter dem Rand, rollt die Seite so weit wie nötig. Wer den Knopf schon weggescrollt hat, bleibt, wo er ist. */
+/**
+ * Liegt der Grund unter dem Rand, rollt die Seite so weit wie nötig. Dafür muss der Knopf noch im Bild sein oder das
+ * Feld, in dem Enter kam. Wer beides weggescrollt hat, bleibt, wo er ist.
+ */
 function nachfuehren(huelle: HTMLElement | null) {
-  const knopf = huelle?.querySelector("button")?.getBoundingClientRect();
-  if (!huelle || !knopf || knopf.top < 0 || knopf.bottom > innerHeight) return;
+  const feld = document.activeElement;
+  const imBild = [huelle?.querySelector("button"), huelle?.closest("form")?.contains(feld) && feld].some((el) => {
+    const r = el ? el.getBoundingClientRect() : null;
+    return r && r.bottom > 0 && r.top < innerHeight;
+  });
+  if (!huelle || !imBild) return;
   huelle.scrollIntoView({ block: "nearest", behavior: wenigBewegung() ? "auto" : "smooth" });
 }

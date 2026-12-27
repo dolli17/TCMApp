@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type Ref } from "react";
 export interface Meldung {
   ok: boolean;
   text: string;
-  /** Den Erfolg zeigt schon der Knopf selbst (KnopfInhalt). Eine Rückmeldung je Ergebnis, also bleibt es hier still. */
+  /** Den Erfolg zeigt schon der Knopf selbst (KnopfInhalt). Eine Rückmeldung je Ergebnis, also bleibt es hier still, solange er zu sehen ist (`verdeckt`). */
   amKnopf?: boolean;
 }
 
@@ -24,7 +24,14 @@ const MIT_AKTION_MS = 8000;
 const RAUS_MS = 160;
 
 let naechsteId = 1;
-const hoerer = new Set<(e: Eintrag) => void>();
+/** Eine Zahl nimmt den Toast mit dieser Nummer weg, wenn er noch steht. */
+const hoerer = new Set<(e: Eintrag | number) => void>();
+
+function toast(meldung: Meldung, aktion?: ToastAktion): number {
+  const eintrag: Eintrag = { ...meldung, aktion, id: naechsteId++ };
+  hoerer.forEach((h) => h(eintrag));
+  return eintrag.id;
+}
 
 /**
  * Zeigt eine Meldung unten als Toast – eine Stelle für die ganze App.
@@ -32,8 +39,7 @@ const hoerer = new Set<(e: Eintrag) => void>();
  * stehen, bis man ihn antippt oder Escape drückt (WCAG 2.2.1).
  */
 export function meldungZeigen(meldung: Meldung, aktion?: ToastAktion) {
-  const eintrag: Eintrag = { ...meldung, aktion, id: naechsteId++ };
-  hoerer.forEach((h) => h(eintrag));
+  toast(meldung, aktion);
 }
 
 /**
@@ -44,12 +50,16 @@ export function meldungZeigen(meldung: Meldung, aktion?: ToastAktion) {
  */
 export function ToastOrt() {
   const [eintrag, setEintrag] = useState<Eintrag | null>(null);
+  const [weg, setWeg] = useState(0);
   const [geht, setGeht] = useState(false);
   const [aktionLaeuft, setAktionLaeuft] = useState(false);
   const uhr = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
-    const h = (e: Eintrag) => { setGeht(false); setAktionLaeuft(false); setEintrag(e); };
+    const h = (e: Eintrag | number) => {
+      if (typeof e === "number") return setWeg(e);
+      setGeht(false); setAktionLaeuft(false); setEintrag(e);
+    };
     hoerer.add(h);
     return () => { hoerer.delete(h); };
   }, []);
@@ -70,6 +80,8 @@ export function ToastOrt() {
     window.addEventListener("keydown", taste);
     return () => { clearTimeout(uhr.current); window.removeEventListener("keydown", taste); };
   }, [eintrag]);
+
+  useEffect(() => { if (weg && weg === eintrag?.id) schliessen(); }, [weg]);
 
   async function aktionAusfuehren(a: ToastAktion) {
     setAktionLaeuft(true);
@@ -154,6 +166,9 @@ export function useNochOffen() {
  * Erfolg im Fenster: ein modales Fenster liegt über allem, der Toast wäre
  * dahinter nicht zu sehen. Mit `bleibt` steht auch der Erfolg am Formular,
  * für Meldungen, die man lesen muss (neue Mitgliedsnummer, Warnungen).
+ *
+ * Kommt ein neues Ergebnis, geht der Toast des vorigen. Fremde bleiben, vor
+ * allem die mit „Rückgängig“.
  */
 export function Rueckmeldung({ meldung, rolle = "status", bleibt = false }: {
   meldung: Meldung | null | undefined;
@@ -162,11 +177,14 @@ export function Rueckmeldung({ meldung, rolle = "status", bleibt = false }: {
 }) {
   const ort = useRef<HTMLSpanElement>(null);
   const [imFenster, setImFenster] = useState(bleibt);
+  const gezeigt = useRef(0);
   const still = !!meldung?.ok && !!meldung.amKnopf;
   useEffect(() => {
     const drin = bleibt || !!ort.current?.closest("dialog[open]");
     setImFenster(drin);
-    if (meldung?.ok && !drin && !still) meldungZeigen(meldung);
+    if (!meldung) return;
+    if (gezeigt.current) hoerer.forEach((h) => h(gezeigt.current));
+    gezeigt.current = meldung.ok && !drin && !still ? toast(meldung) : 0;
   }, [meldung]);
   if (!meldung || still) return null;
   if (meldung.ok && !imFenster) return <span ref={ort} hidden />;

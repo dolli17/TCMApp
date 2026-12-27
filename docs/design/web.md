@@ -168,6 +168,12 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
 - **`erfolg` nur, wenn derselbe Knopf stehen bleibt** und keine Meldung mehr dazu sagt. Dann trägt die
   `Meldung` `amKnopf` und bleibt still: eine Rückmeldung je Ergebnis. So ist es bei Stammdaten, Notfallkontakt,
   Tennis, Buchungsregeln, Merkmal, Notiz, Getränkepreis und Thekengerät.
+- **Zu sehen sein muss er auch.** Nach Enter im Feld steht der Knopf oft unter der festen Navigation oder außerhalb
+  des Fensters. `KnopfInhalt` prüft das einmal, wenn das Ergebnis kommt: Liegt die Mitte des Knopfs nicht frei, geht er
+  still zurück und ruft `verdeckt`. Dort nimmt das Formular `amKnopf` zurück, und die Meldung kommt als Toast oder im
+  Dialog am Formular. Nichts rollt, der Fokus bleibt, angesagt wird nur diese Meldung.
+- Ein neues Ergebnis nimmt den Toast des vorigen aus demselben Formular weg (`Rueckmeldung`). Sonst stünde
+  „Keine Änderungen.“ noch neben dem Haken. Fremde Toasts bleiben, vor allem die mit „Rückgängig“.
 - Sagt die Meldung mehr als „hat geklappt“ (Preis gilt erst später, Hinweis zur neuen E-Mail, „Keine Änderungen.“),
   gibt die Server-Aktion `mehr` zurück und der Text bleibt, ohne Kapsel. Sagt sie immer mehr („2 Stunden
   eingetragen.“ im Arbeitsdienst), bekommt der Knopf kein `erfolg`. „Rückgängig“ bleibt im Toast.
@@ -185,6 +191,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
   Grund stehen, damit nichts springt; ändert sich die Eingabe, verschwindet er. Eine Absage zu einer inzwischen
   geänderten Eingabe erscheint nicht mehr, eine fehlende Antwort schon (wie in den Apps). `erneut` nur, wenn eine
   Wiederholung nicht schadet: Dann heißt der Knopf „Erneut versuchen“, schmal „Noch einmal“, sonst wie immer.
+- Liegt der aufgeklappte Grund unter dem Rand, rollt die Seite so weit wie nötig, solange der Knopf oder das Feld mit
+  dem Fokus noch im Bild ist. Wer beides weggescrollt hat, bleibt, wo er ist.
 - Ob Auth geantwortet hat, entscheidet `ohneAuthAntwort` (`@tcm/core`). Was nur ein Gateway sagt, erkennt
   `lib/supabase/auth-antwort.ts`, auch mit Status 200. Als Erfolg zählt nur, was die Antwort belegt: beim neuen
   Passwort das Konto aus dem eigenen Zugangstoken, nicht `{}` oder ein fremdes (auth-js schriebe es sonst in die
@@ -193,7 +201,9 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
 - „Bewegung reduzieren“ und Kontrastmodus (`nurBlenden`): kein Kreis, der Grund klappt nicht auf, nur
   Überblenden in 120 ms. Der Balken wächst weiter, im Kontrastmodus als Streifen am unteren Rand.
 - **Ältere Browser** (Firefox bis 116, Chrome bis 111, Safari bis 16.4) überspringen verschachteltes CSS. Was für
-  Lage und Lesbarkeit nötig ist, steht deshalb unverschachtelt und mit Ersatz für `color-mix`. Dort fehlen
+  Lage und Lesbarkeit nötig ist, steht deshalb unverschachtelt und mit Ersatz für `color-mix`. Mit `var()` darin hilft
+  keine zweite Zeile davor, die Fläche würde durchsichtig: Gefüllte Knöpfe nehmen beim Überfahren `--blau-tief` und
+  `--rot-tief` (`knoepfe-felder.css`), die ohne `color-mix` bei Blau und Rot bleiben. Dort fehlen
   Eintauchen und Neigen; Chrome 110 und Safari 15 zeigen den Grund ohne Karte, Safari 15 färbt den ganzen Knopf
   statt des Kreises. Geprüft in Firefox 115, Chrome 110 und WebKit 15.4.
 - Bei langsamer Antwort selbst ansehen: hell, dunkel, 390 px, 200 % Zoom. Playwright braucht dafür

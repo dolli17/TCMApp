@@ -585,23 +585,18 @@ test.describe("Admin-Dashboard", () => {
     const alt = await feld.inputValue();
     const neu = alt === "7" ? "8" : "7";
 
+    const speichern = page.getByRole("form", { name: "Regeln fürs Buchen" }).getByRole("button", { name: "Speichern" });
     await feld.fill(neu);
-    await page
-      .getByRole("form", { name: "Regeln fürs Buchen" })
-      .getByRole("button", { name: "Speichern" })
-      .click();
-    await erwarteKapsel(page);
+    await speichern.click();
+    await erwarteKapsel(speichern);
 
     await page.reload();
     await expect(page.getByRole("spinbutton", { name: "Buchungsvorlauf in Tagen" })).toHaveValue(neu);
 
     // Wieder zuruecksetzen, damit der naechste Lauf denselben Ausgangspunkt hat
     await page.getByRole("spinbutton", { name: "Buchungsvorlauf in Tagen" }).fill(alt);
-    await page
-      .getByRole("form", { name: "Regeln fürs Buchen" })
-      .getByRole("button", { name: "Speichern" })
-      .click();
-    await erwarteKapsel(page);
+    await speichern.click();
+    await erwarteKapsel(speichern);
   });
 
   test("das Kontingent erklärt, dass 0 unbegrenzt bedeutet", async ({ page }) => {

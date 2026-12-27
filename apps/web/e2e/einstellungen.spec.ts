@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { anmelden, NUTZER, PASSWORT, erfolgIn, erwarteKapsel, kapselIn, testName } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, erfolgIn, erwarteKapsel, testName } from "./hilfen";
 import { alsKonto } from "./verwaltung-hilfen";
 
 /**
@@ -249,11 +249,12 @@ test.describe("Thekengeräte", () => {
     await expect(neu.getByRole("button", { name: "Thekengerät anlegen" })).toBeDisabled();
     // Das Testpasswort ist lang genug; so meldet anmelden() auch das Gerät an.
     await neu.locator('input[type="password"]').fill(PASSWORT);
-    await neu.getByRole("button", { name: "Thekengerät anlegen" }).click();
-    await erwarteKapsel(neu, 20_000);
+    const anlegen = neu.getByRole("button", { name: "Thekengerät anlegen" });
+    await anlegen.click();
+    await erwarteKapsel(anlegen, 20_000);
     // Danach gilt wieder, was die Seite sagt: Die Felder sind leer, der Knopf ist aus.
-    await expect(kapselIn(neu)).toHaveCount(0);
-    await expect(neu.getByRole("button", { name: "Thekengerät anlegen" })).toBeDisabled();
+    await expect(anlegen).not.toHaveAttribute("data-stand");
+    await expect(anlegen).toBeDisabled();
 
     const { data: geraet } = await admin.from("kiosk_geraete").select("id, aktiv").eq("name", name).single();
     expect(geraet?.aktiv).toBe(true);
@@ -294,7 +295,15 @@ test.describe("Mitgliederfelder", () => {
     await expect(blatt.getByRole("combobox", { name: /^Art/ })).toBeDisabled();
     await expect(blatt.getByRole("combobox", { name: /^Art/ })).toHaveAccessibleName(/Nicht mehr änderbar/);
 
-    await blatt.getByRole("button", { name: "Speichern" }).click();
-    await erwarteKapsel(blatt);
+    const admin = await alsKonto(NUTZER.admin);
+    const lies = async () => (await admin.from("merkmalsarten").select("name, wertart, reihenfolge").eq("code", "foto").single()).data;
+    const feld = blatt.getByLabel("Reihenfolge");
+    const vorher = Number(await feld.inputValue());
+    for (const reihenfolge of [vorher + 1, vorher]) {
+      await feld.fill(String(reihenfolge));
+      await blatt.getByRole("button", { name: "Speichern" }).click();
+      await erwarteKapsel(blatt.getByRole("button", { name: "Speichern" }));
+      expect(await lies()).toEqual({ name: "Fotos und Veröffentlichung", wertart: "ja_nein", reihenfolge });
+    }
   });
 });

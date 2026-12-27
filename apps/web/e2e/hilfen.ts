@@ -194,21 +194,25 @@ export function erfolgIn(bereich: Page | Locator): Locator {
   return seite.locator(".toast-ort .hinweis.erfolg").or(bereich.locator(".hinweis.erfolg"));
 }
 
-/** Der Knopf, der gerade selbst zeigt, dass es geklappt hat: Haken und Kapsel statt Toast (components/KnopfInhalt.tsx). */
-export function kapselIn(bereich: Page | Locator): Locator {
-  return bereich.locator('button[data-stand="erfolg"]');
-}
-
-/** Wartet, bis die Kapsel steht: Haken oder Text ist zu sehen, und alles liegt im Knopf statt irgendwo auf der Seite. */
-export async function erwarteKapsel(bereich: Page | Locator, timeout = 15_000) {
-  await expect.poll(() => kapselIn(bereich).evaluateAll(([k]) => {
-    const flaeche = k?.querySelector(".knopf-form"), inhalt = flaeche?.querySelector(".knopf-ergebnis");
-    if (!k || !flaeche || !inhalt?.checkVisibility({ visibilityProperty: true }) || getComputedStyle(inhalt).opacity !== "1") return "keine Kapsel zu sehen";
+/**
+ * Wartet, bis dieser Knopf selbst zeigt, dass es geklappt hat (components/KnopfInhalt.tsx): Haken oder Text
+ * ist zu sehen, alles liegt im Knopf, nichts darüber, und daneben steht nicht noch eine Erfolgsmeldung.
+ */
+export async function erwarteKapsel(knopf: Locator, timeout = 15_000) {
+  await expect.poll(() => knopf.evaluateAll((alle) => {
+    const [k] = alle, flaeche = k?.querySelector(".knopf-form"), inhalt = flaeche?.querySelector(".knopf-ergebnis");
+    if (alle.length > 1) return "mehrere Knöpfe";
+    if (k?.getAttribute("data-stand") !== "erfolg" || !flaeche || !inhalt || getComputedStyle(inhalt).opacity !== "1") return "keine Kapsel";
+    const zuSehen = (el: Element) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && el.getBoundingClientRect().width > 0;
+    if (![...inhalt.querySelectorAll("path, span")].some((el) => zuSehen(el) && parseFloat(getComputedStyle(el).strokeDashoffset) === 0)) return "weder Haken noch Text";
     const liegtIn = (innen: Element, aussen: Element) => {
       const i = innen.getBoundingClientRect(), a = aussen.getBoundingClientRect();
       return i.width > 0 && i.left >= a.left - 2 && i.right <= a.right + 2 && i.top >= a.top - 2 && i.bottom <= a.bottom + 2;
     };
-    return liegtIn(flaeche, k) && liegtIn(inhalt, flaeche) ? "steht im Knopf" : "liegt daneben";
+    if (!liegtIn(flaeche, k) || !liegtIn(inhalt, flaeche)) return "liegt daneben";
+    const r = k.getBoundingClientRect();
+    if (!k.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) return "verdeckt";
+    return [...document.querySelectorAll(".hinweis.erfolg")].some(zuSehen) ? "steht zweimal da" : "steht im Knopf";
   }), { timeout, intervals: [50] }).toBe("steht im Knopf");
 }
 

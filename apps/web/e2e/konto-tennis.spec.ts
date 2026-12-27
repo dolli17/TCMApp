@@ -62,7 +62,7 @@ test.describe("Konto › Tennis", () => {
       await lk.fill("14.5");
       await karte.getByLabel("nuLiga-ID").fill("e2e-12345678");
       await karte.getByRole("button", { name: "Speichern" }).click();
-      await erwarteKapsel(karte);
+      await erwarteKapsel(karte.getByRole("button", { name: "Speichern" }));
 
       await page.reload();
       await expect(lk).toHaveValue("LK14,5");

@@ -73,7 +73,7 @@ export function ThekeAnlegen() {
           })
         }
       >
-        <KnopfInhalt laedt={laeuft} ladetext="Wird angelegt…" erfolg={meldung?.amKnopf}>Thekengerät anlegen</KnopfInhalt>
+        <KnopfInhalt laedt={laeuft} ladetext="Wird angelegt…" erfolg={meldung?.amKnopf} verdeckt={() => setMeldung({ ...meldung!, amKnopf: false })}>Thekengerät anlegen</KnopfInhalt>
       </button>
       {!laeuft && <SperrGrund grund={fehlt} />}
     </>
