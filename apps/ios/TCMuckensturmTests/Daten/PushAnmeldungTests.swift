@@ -195,6 +195,14 @@ final class PushAnmeldungTests: XCTestCase {
         XCTAssertTrue(da, "Nie eingetreten: \(was)", file: datei, line: zeile)
     }
 
+    /// Wartet nicht auf das Ende; danach steht der Aufruf in der Reihe.
+    private func starte(_ aufruf: @escaping @MainActor () async -> Ergebnis) async -> Task<Ergebnis, Never> {
+        var gerufen = false
+        let aufgabe = Task { gerufen = true; return await aufruf() }
+        await bis("Aufruf hat begonnen") { gerufen }
+        return aufgabe
+    }
+
     /// Das naechste Mitglied schaltet auf demselben iPhone ein.
     private func claraSchaltetEin(_ server: Server, datei: StaticString = #filePath, zeile: UInt = #line) async {
         let a = Attrappe()
@@ -385,8 +393,7 @@ final class PushAnmeldungTests: XCTestCase {
             let (zentrale, daten, davor) = (zentrale!, daten!, a.anfragen.count)
             let auffrischen = Task { await zentrale.auffrischen(daten) }
             await bis("Anmeldung ist hinaus") { a.anfragen.count > davor }
-            let einschalten = Task { await zentrale.anmelden(daten) }
-            await Task.yield()
+            let einschalten = await starte { await zentrale.anmelden(daten) }
             let r = try await mitFrist(Sitzung.frist) { await zentrale.abmelden(daten) }
             XCTAssertTrue(r.ok, r.meldung)
             server.weiter()
@@ -406,7 +413,7 @@ final class PushAnmeldungTests: XCTestCase {
         let (zentrale, daten) = (zentrale!, daten!)
         let aus = Task { await zentrale.abmelden(daten) }
         await bis("Abmeldung ist hinaus") { a.aufrufe("push_geraet_abmelden").count == 1 }
-        let an = Task { await zentrale.anmelden(daten) }
+        let an = await starte { await zentrale.anmelden(daten) }
         let zuFrueh = await warte(hoechstens: 0.5) { !a.aufrufe("push_geraet_anmelden").isEmpty }
         XCTAssertFalse(zuFrueh)
         server.weiter()
@@ -453,8 +460,7 @@ final class PushAnmeldungTests: XCTestCase {
         let (zentrale, daten) = (zentrale!, daten!)
         let vorgang = Task { await zentrale.anmelden(daten) }
         await bis("APNs ist gefragt") { geraet.angefordert == 1 }
-        let naechster = Task { await zentrale.anmelden(daten) }
-        await Task.yield()
+        let naechster = await starte { await zentrale.anmelden(daten) }
         _ = try await mitFrist(.seconds(5)) { await zentrale.abmelden(daten) }
         zentrale.markeAngekommen(Data([0x01]))
         let (r1, r2) = (await vorgang.value, await naechster.value)

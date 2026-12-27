@@ -71,7 +71,7 @@ final class PushZentrale {
         self.frist = frist
     }
 
-    /// Vom Server bestaetigt; ohne sie ist Push aus.
+    /// Vom Server bestaetigt. Ohne sie weiss nur der Server, ob Push an ist.
     private var gespeicherteMarke: String? {
         get { speicher.string(forKey: Self.markeSchluessel) }
         set { speicher.set(newValue, forKey: Self.markeSchluessel) }
@@ -148,7 +148,7 @@ final class PushZentrale {
         letzter?.cancel()
         markeAngekommen(nil)
         return await nacheinander { [self] in
-            // Push ist aus, auch ohne Antwort: Sonst frischte der naechste Start es fuer das naechste Mitglied auf.
+            // Auch ohne Antwort nicht mehr bestaetigt: Sonst schaltete der naechste Start Push fuer das naechste Mitglied ein.
             (moeglicheMarken, gespeicherteMarke) = (moeglicheMarken, nil)
             return await entfernen(daten)
         }
