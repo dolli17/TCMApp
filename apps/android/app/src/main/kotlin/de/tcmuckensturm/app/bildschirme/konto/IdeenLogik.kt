@@ -36,6 +36,13 @@ object IdeenLogik {
     fun danke(art: RueckmeldungsArt): String =
         if (art == RueckmeldungsArt.IDEE) "Danke, deine Idee steht jetzt in der Liste." else "Danke, dein Fehler ist beim Vorstand angekommen."
 
+    /** Ohne Antwort ist offen, ob es angekommen ist; ein zweites Mal stuende es doppelt da. */
+    fun offen(art: RueckmeldungsArt): String = if (art == RueckmeldungsArt.IDEE) {
+        "Keine Antwort erhalten. Sieh zuerst unter „$TITEL“ nach, ob deine Idee schon dasteht."
+    } else {
+        "Keine Antwort erhalten. Dein Fehler ist vielleicht schon angekommen. Frag beim Vorstand nach, bevor du ihn noch einmal sendest."
+    }
+
     /** Die App prueft nur, dass etwas drinsteht; alles andere sagt die Datenbank. */
     fun kannSenden(titel: String): Boolean = titel.isNotBlank()
 

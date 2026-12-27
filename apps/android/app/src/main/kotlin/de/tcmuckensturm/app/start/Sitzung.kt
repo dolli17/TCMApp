@@ -14,6 +14,7 @@
 
 package de.tcmuckensturm.app.start
 
+import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Pushdaten
 import de.tcmuckensturm.app.daten.Zugangsdaten
@@ -33,10 +34,13 @@ import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 
@@ -71,6 +75,12 @@ class Sitzung(
     private val _ziel = MutableStateFlow<StartZiel>(StartZiel.Laden)
     val ziel: StateFlow<StartZiel> = _ziel.asStateFlow()
 
+    /** Wessen Sitzung gerade gilt: die Nutzer-ID, abgemeldet null. Scheitert nur das Erneuern, bleibt es dabei. */
+    internal val konto: Flow<String?> = client.auth.sessionStatus
+        .filter { it is SessionStatus.NotAuthenticated || (it is SessionStatus.Authenticated && it.session.user != null) }
+        .map { (it as? SessionStatus.Authenticated)?.session?.user?.id }
+        .distinctUntilChanged()
+
     private val _anmeldungBereit = MutableStateFlow(false)
 
     /**
@@ -83,6 +93,18 @@ class Sitzung(
     /** Der offene Link aus der E-Mail; null, solange keiner offen ist. */
     private val _passwort = MutableStateFlow<PasswortZustand?>(null)
     val passwort: StateFlow<PasswortZustand?> = _passwort.asStateFlow()
+
+    /** Ein Ergebnis, dessen Seite schon weg ist. Mit gesehenem Haken liest es TalkBack nur noch vor. */
+    private val _meldung = MutableStateFlow<Hinweis?>(null)
+    val meldung: StateFlow<Hinweis?> = _meldung.asStateFlow()
+
+    fun melden(hinweis: Hinweis) {
+        _meldung.value = hinweis
+    }
+
+    fun gemeldet() {
+        _meldung.value = null
+    }
 
     private var beobachter: Job? = null
 
@@ -207,6 +229,8 @@ class Sitzung(
     fun linkOeffnen(adresse: String): Boolean {
         val link = Passwortlink.auswerten(adresse) ?: return false
         _linkRunde.value += 1
+        // Was vom alten Link noch zu melden war, stuende sonst ueber dem neuen.
+        _meldung.value = null
         offenerLink = link
         ausfuehren(PasswortAblauf.beimOeffnen(link, angemeldetesKonto()))
         return true

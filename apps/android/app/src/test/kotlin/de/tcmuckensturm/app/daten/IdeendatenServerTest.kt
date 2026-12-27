@@ -3,6 +3,7 @@ package de.tcmuckensturm.app.daten
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -73,8 +74,8 @@ class IdeendatenServerTest : ServerTest() {
 
     @Test
     fun ideeEinreichenMitBeschreibung() = runBlocking {
-        server.rpc("rueckmeldung_anlegen", "\"c3\"")
-        assertEquals(Schreibergebnis.Ok("c3"), daten.einreichen(RueckmeldungsArt.IDEE, "  Flutlicht  ", " Abends sehen. "))
+        server.rpc("rueckmeldung_anlegen", "\"$KENNUNG\"")
+        assertEquals(Schreibergebnis.Ok(KENNUNG), daten.einreichen(RueckmeldungsArt.IDEE, "  Flutlicht  ", " Abends sehen. "))
         assertEquals(
             """{"p_art":"idee","p_beschreibung":"Abends sehen.","p_plattform":"android","p_titel":"Flutlicht","p_version":"0.1.0"}""",
             server.rpcAnfrage("rueckmeldung_anlegen").parameter,
@@ -84,8 +85,8 @@ class IdeendatenServerTest : ServerTest() {
     /** Ohne Beschreibung fehlt der Parameter, statt null zu sein. */
     @Test
     fun fehlerEinreichenOhneBeschreibung() = runBlocking {
-        server.rpc("rueckmeldung_anlegen", "\"d4\"")
-        assertEquals(Schreibergebnis.Ok("d4"), daten.einreichen(RueckmeldungsArt.FEHLER, "Absturz", "   "))
+        server.rpc("rueckmeldung_anlegen", "\"$KENNUNG\"")
+        assertEquals(Schreibergebnis.Ok(KENNUNG), daten.einreichen(RueckmeldungsArt.FEHLER, "Absturz", "   "))
         assertEquals(
             """{"p_art":"fehler","p_plattform":"android","p_titel":"Absturz","p_version":"0.1.0"}""",
             server.rpcAnfrage("rueckmeldung_anlegen").parameter,
@@ -94,12 +95,22 @@ class IdeendatenServerTest : ServerTest() {
 
     @Test
     fun ohneVersionFehltDerParameter() = runBlocking {
-        server.rpc("rueckmeldung_anlegen", "\"e5\"")
+        server.rpc("rueckmeldung_anlegen", "\"$KENNUNG\"")
         Ideendaten(client, null).einreichen(RueckmeldungsArt.IDEE, "Titel", null)
         assertEquals(
             """{"p_art":"idee","p_plattform":"android","p_titel":"Titel"}""",
             server.rpcAnfrage("rueckmeldung_anlegen").parameter,
         )
+    }
+
+    /** Nur die neue Kennung bestaetigt; was sonst mit Status 200 kommt, laesst offen, ob die Idee ankam. */
+    @Test
+    fun ohneKennungIstNichtsEingereicht() = runBlocking {
+        for (keine in Antwort.KEINE_KENNUNG) {
+            server.rpc("rueckmeldung_anlegen", keine)
+            val e = daten.einreichen(RueckmeldungsArt.IDEE, "Flutlicht", null)
+            assertTrue(keine.text, e is Schreibergebnis.Fehler && e.ohneAntwort)
+        }
     }
 
     @Test

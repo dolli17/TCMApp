@@ -7,7 +7,9 @@ import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.RueckmeldungsArt
 import de.tcmuckensturm.app.daten.Schreibergebnis
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -35,9 +37,11 @@ class IdeenModellTest {
         var antwort = CompletableDeferred<Schreibergebnis<Int>>()
         var einreichenAntwort: Schreibergebnis<String> = Schreibergebnis.Ok("neu")
         var ladefehler: String? = null
+        var ladenWartet: CompletableDeferred<Unit>? = null
 
         override suspend fun ideen(sortierung: IdeenSortierung): List<Idee> {
             sortierungen += sortierung
+            ladenWartet?.await()
             ladefehler?.let { throw Meldung(it) }
             return liste
         }
@@ -126,14 +130,14 @@ class IdeenModellTest {
     }
 
     @Test
-    fun ideeEinreichenDanktUndLaedtNeu() = runTest {
+    fun ideeEinreichenLaedtNeuUndDanktErstNachDemHaken() = runTest {
         val q = Quelle()
         val m = modell(q)
         val r = m.einreichen(RueckmeldungsArt.IDEE, "Flutlicht", null)
         advanceUntilIdle()
         assertEquals(Schreibergebnis.Ok("neu"), r)
         assertEquals(listOf(Triple(RueckmeldungsArt.IDEE, "Flutlicht", null as String?)), q.eingereicht)
-        assertEquals("Danke, deine Idee steht jetzt in der Liste.", m.zustand.value.meldung?.text)
+        assertNull(m.zustand.value.meldung)
         assertEquals(2, q.sortierungen.size)
     }
 
@@ -144,8 +148,36 @@ class IdeenModellTest {
         m.einreichen(RueckmeldungsArt.FEHLER, "Absturz", "Beim Buchen")
         advanceUntilIdle()
         assertEquals(RueckmeldungsArt.FEHLER, q.eingereicht.single().first)
-        assertEquals("Danke, dein Fehler ist beim Vorstand angekommen.", m.zustand.value.meldung?.text)
         assertEquals(1, q.sortierungen.size)
+    }
+
+    /** Vielleicht ist sie doch angekommen: Dann steht sie schon in der Liste, wenn der Grund dorthin schickt. */
+    @Test
+    fun ohneAntwortLaedtErstDieListeNeu() = runTest {
+        val q = Quelle()
+        q.einreichenAntwort = Schreibergebnis.Fehler("Keine Verbindung zum Server.", ohneAntwort = true)
+        val m = modell(q)
+        q.liste = q.liste.take(1)
+        m.einreichen(RueckmeldungsArt.IDEE, "Flutlicht", null)
+        assertEquals(1, m.zustand.value.ideen?.size)
+    }
+
+    /**
+     * Erscheint die Seite waehrenddessen neu, bricht das den Lauf ab. Der Grund wartet dann auf den naechsten. Wie in
+     * der App (Main.immediate) laeuft es hier ohne Einreihen weiter: Der Abbruch weckt den Wartenden sofort.
+     */
+    @Test
+    fun ohneAntwortWartetDerGrundAufDieJuengsteListe() = runTest(UnconfinedTestDispatcher()) {
+        val q = Quelle()
+        q.einreichenAntwort = Schreibergebnis.Fehler("Keine Verbindung zum Server.", ohneAntwort = true)
+        val m = IdeenModell(q, bereich = backgroundScope)
+        m.erscheinen()
+        val wartet = CompletableDeferred<Unit>().also { q.ladenWartet = it }
+        val ergebnis = async { m.einreichen(RueckmeldungsArt.IDEE, "Flutlicht", null) }
+        m.erscheinen()
+        assertFalse(ergebnis.isCompleted)
+        wartet.complete(Unit)
+        assertTrue(ergebnis.isCompleted)
     }
 
     @Test

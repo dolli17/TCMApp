@@ -43,6 +43,9 @@ abstract class ServerTest {
         const val ALLGEMEIN = "Das hat nicht geklappt. Bitte versuche es erneut."
         const val KEIN_RECHT = "Dafür fehlt dir die Berechtigung."
 
+        /** Was eine RPC zurueckgibt, die etwas anlegt. */
+        const val KENNUNG = "6e0f8f3a-0000-4000-a000-000000000001"
+
         /** permission denied, wie PostgREST es fuer eine RPC ohne Recht meldet. */
         val VERBOTEN = Antwort.dbFehler("permission denied for function x", code = "42501", status = 403)
     }

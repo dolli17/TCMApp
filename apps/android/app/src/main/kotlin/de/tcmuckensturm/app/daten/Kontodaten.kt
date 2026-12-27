@@ -64,33 +64,51 @@ data class Ergebnis(
     val meldung: String,
     /** Bei Pruefungsfehlern: welches Feld gemeint ist, damit das Formular es markiert. */
     val feld: String? = null,
+    /** Ob es trotzdem geklappt hat, ist offen ([Meldung.ohneAntwort]). */
+    val ohneAntwort: Boolean = false,
 ) {
     companion object {
         fun erfolg(meldung: String) = Ergebnis(ok = true, meldung = meldung)
-        fun fehler(meldung: String, feld: String? = null) = Ergebnis(ok = false, meldung = meldung, feld = feld)
+        fun fehler(meldung: String, feld: String? = null, ohneAntwort: Boolean = false) =
+            Ergebnis(ok = false, meldung = meldung, feld = feld, ohneAntwort = ohneAntwort)
     }
 }
 
 // ---- Laden und Speichern ----------------------------------------------------
 
-class Kontodaten(client: SupabaseClient) {
+/** `geprueft`: Schreiben gilt nur mit einer Antwort der Datenbank ([Rpc.schreibenGeprueft]). Das Onboarding prueft nicht. */
+class Kontodaten(client: SupabaseClient, private val geprueft: Boolean = true) {
     private val rpc = Rpc(client)
 
     /** Schreibt und macht aus jedem Fehler die Meldung fuer das Formular. */
-    private suspend fun schreiben(erfolg: String, name: String, parameter: JsonObject = JsonObject(emptyMap())): Ergebnis =
-        when (val e = rpc.schreiben(name, parameter)) {
-            is Schreibergebnis.Ok -> Ergebnis.erfolg(erfolg)
-            is Schreibergebnis.Fehler -> Ergebnis.fehler(e.meldung)
+    private suspend fun schreiben(
+        erfolg: String,
+        name: String,
+        parameter: JsonObject = JsonObject(emptyMap()),
+        gibtKennung: Boolean = false,
+    ): Ergebnis {
+        val e = when {
+            !geprueft -> rpc.schreiben(name, parameter)
+            gibtKennung -> rpc.schreibenMitKennung(name, parameter)
+            else -> rpc.schreibenGeprueft(name, parameter)
         }
+        return when (e) {
+            is Schreibergebnis.Ok -> Ergebnis.erfolg(erfolg)
+            is Schreibergebnis.Fehler -> Ergebnis.fehler(e.meldung, ohneAntwort = e.ohneAntwort)
+        }
+    }
 
     suspend fun profil(): MeinProfil = Profil.meinProfilLesen(rpc.json("mein_profil"))
 
     suspend fun forderungen(): List<ForderungZeile> = Abrechnung.meineForderungenLesen(rpc.json("meine_forderungen"))
 
-    suspend fun mandat(): MeinMandat = Abrechnung.meinMandatLesen(rpc.json("mein_mandat"))
+    suspend fun mandat(): MeinMandat = Abrechnung.meinMandatLesen(
+        rpc.jsonGeprueft("mein_mandat") { a -> (a as? JsonObject)?.get("mandat").let { it is JsonObject || it is JsonNull } },
+    )
 
     /** Was zum eigenen Mandat geht, mit dem Mandatstext. */
-    suspend fun mandatVorschau(): MandatVorschau = Onboarding.mandatVorschauLesen(rpc.json("mandat_vorschau"))
+    suspend fun mandatVorschau(): MandatVorschau =
+        Onboarding.mandatVorschauLesen(rpc.jsonGeprueft("mandat_vorschau") { it is JsonObject && "mandatstext" in it })
 
     /**
      * Erteilt das SEPA-Mandat (mandat_erteilen), im Onboarding wie im Konto
@@ -98,7 +116,7 @@ class Kontodaten(client: SupabaseClient) {
      */
     suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean): Ergebnis {
         if (!bestaetigt) return Ergebnis.fehler("Bitte bestätige das Mandat ausdrücklich.")
-        if (!Iban.istGueltig(iban)) return Ergebnis.fehler("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.")
+        if (!Iban.istGueltig(iban)) return Ergebnis.fehler("Diese IBAN ist nicht gültig. Bitte die Ziffern prüfen.", "iban")
         return schreiben(
             "Das Mandat ist erteilt.",
             "mandat_erteilen",
@@ -107,6 +125,7 @@ class Kontodaten(client: SupabaseClient) {
                 put("p_inhaber", kontoinhaber.trim())
                 put("p_zustimmung", true)
             },
+            gibtKennung = true,
         )
     }
 

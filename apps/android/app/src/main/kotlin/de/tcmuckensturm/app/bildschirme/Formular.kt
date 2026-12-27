@@ -214,9 +214,10 @@ private fun Eingabefeld(
     val f = TcmTheme.farben
     val stil = TcmSchrift.rolle(Schrift.Rolle.zeile)
     var fokus by remember { mutableStateOf(false) }
+    val (stand, tippen) = rememberFeldstand(wert, aendern)
     BasicTextField(
-        value = wert,
-        onValueChange = aendern,
+        value = stand,
+        onValueChange = tippen,
         enabled = !gesperrt,
         singleLine = !mehrzeilig,
         minLines = 1,
@@ -253,14 +254,13 @@ fun SuchFeld(
     bedienName: String = platzhalter,
     inGruppe: Boolean = false,
     erste: Boolean = true,
-    gesperrt: Boolean = false,
 ) {
     val f = TcmTheme.farben
     var fokus by remember { mutableStateOf(false) }
     val zeile: @Composable (Modifier) -> Unit = { m ->
         Row(m, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(Icons.Filled.Search, contentDescription = null, tint = f.muted, modifier = Modifier.size(20.dp))
-            Eingabefeld(wert, aendern, Modifier.weight(1f), platzhalter = platzhalter, bedienName = bedienName, gesperrt = gesperrt)
+            Eingabefeld(wert, aendern, Modifier.weight(1f), platzhalter = platzhalter, bedienName = bedienName)
         }
     }
     if (inGruppe) {
@@ -439,21 +439,22 @@ private fun ZeitDialog(label: String, wert: String, setzen: (String) -> Unit, zu
 
 /**
  * Graues Feld wie im Entwurf: klein das Etikett, darunter die Uhrzeit.
- * Antippen oeffnet die Uhr (ZeitFeld in iOS).
+ * Antippen oeffnet die Uhr (ZeitFeld in iOS). Solange `vorgang` gesperrt ist,
+ * oeffnet sich nichts, auch nicht ueber TalkBack oder die Tastatur.
  */
 @Composable
-fun ZeitFeld(label: String, wert: String, setzen: (String) -> Unit, modifier: Modifier = Modifier) {
+fun ZeitFeld(label: String, wert: String, setzen: (String) -> Unit, modifier: Modifier = Modifier, vorgang: Knopfvorgang? = null) {
     var offen by remember { mutableStateOf(false) }
     val zeit = FormularLogik.zeit(wert)
     val text = zeit?.let { FormularLogik.zeitText(it.first, it.second) }
-    GrauesFeld(label, text ?: "–", text?.let { "$it Uhr" } ?: "keine Uhrzeit", modifier) { offen = true }
+    GrauesFeld(label, text ?: "–", text?.let { "$it Uhr" } ?: "keine Uhrzeit", modifier) { if (vorgang?.gesperrt != true) offen = true }
     if (offen) ZeitDialog(label, wert, setzen) { offen = false }
 }
 
 /**
  * Feld mit dem Tag; `anzeige` schreibt ihn lang ("Freitag, 4. Dezember").
  * Antippen oeffnet den Kalender. Grau wie in der Verwaltung oder mit
- * `rahmen` weiss mit Linie wie die Formularfelder (Geburtsdatum).
+ * `rahmen` weiss mit Linie wie die Formularfelder (Geburtsdatum). `vorgang` wie bei [ZeitFeld].
  */
 @Composable
 fun DatumFeld(
@@ -467,12 +468,13 @@ fun DatumFeld(
     vorschlag: LocalDate? = null,
     von: LocalDate? = null,
     bis: LocalDate? = null,
+    vorgang: Knopfvorgang? = null,
 ) {
     var offen by remember { mutableStateOf(false) }
     val tag = FormularLogik.datum(wert)
     val text = if (tag != null) anzeige(FormularLogik.datumText(tag)) else "Datum wählen"
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        GrauesFeld(label, text, text, Modifier, rahmen = rahmen, leer = tag == null, fehler = fehler) { offen = true }
+        GrauesFeld(label, text, text, Modifier, rahmen = rahmen, leer = tag == null, fehler = fehler) { if (vorgang?.gesperrt != true) offen = true }
         if (fehler != null) Text(fehler, style = Entwurf.footnote, color = TcmTheme.farben.redInk)
     }
     if (offen) DatumDialog(label, tag, vorschlag, von, bis, setzen) { offen = false }
@@ -517,7 +519,7 @@ private fun GrauesFeld(
 /**
  * Auswahl als Menuezeile (Picker .menu in iOS): Etikett links, rechts der Wert in
  * muted und das Doppel-Chevron. Antippen oeffnet ein Menue. Fuer zwei bis drei
- * Werte lieber [Segment].
+ * Werte lieber [Segment]. Solange `vorgang` gesperrt ist, bleibt das Menue zu.
  */
 @Composable
 fun <W> AuswahlZeile(
@@ -529,7 +531,7 @@ fun <W> AuswahlZeile(
     erste: Boolean = false,
     fehler: String? = null,
     leerText: String = "Wählen",
-    gesperrt: Boolean = false,
+    vorgang: Knopfvorgang? = null,
 ) {
     val f = TcmTheme.farben
     var offen by remember { mutableStateOf(false) }
@@ -540,7 +542,7 @@ fun <W> AuswahlZeile(
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(enabled = !gesperrt, role = Role.DropdownList, onClickLabel = "Auswahl öffnen") { offen = true }
+                    .clickable(role = Role.DropdownList, onClickLabel = "Auswahl öffnen") { if (vorgang?.gesperrt != true) offen = true }
                     .semantics {
                         contentDescription = label
                         stateDescription = wertText ?: leerText
@@ -551,7 +553,7 @@ fun <W> AuswahlZeile(
                 verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Etikett(label, gesperrt, Modifier.weight(1f))
+                    Etikett(label, modifier = Modifier.weight(1f))
                     Text(
                         wertText ?: leerText,
                         style = TcmSchrift.rolle(Schrift.Rolle.zeile),

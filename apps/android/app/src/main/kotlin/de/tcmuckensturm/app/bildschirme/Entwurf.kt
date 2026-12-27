@@ -10,6 +10,7 @@
 
 package de.tcmuckensturm.app.bildschirme
 
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.SolidColor
@@ -58,6 +59,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +81,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -253,25 +256,21 @@ fun AbschnittKopf(
             Text(zusatz, style = Entwurf.schrift(15.sp), color = f.ink2, maxLines = 1, modifier = Modifier.padding(bottom = 2.dp))
         }
         if (verweis != null && aktion != null) {
-            Verweis(verweis, aktion)
+            Verweis(verweis, aktion = aktion)
         }
     }
 }
 
 /** Blauer Verweis rechts in einem Kopf ("Alle anzeigen"). */
 @Composable
-fun Verweis(text: String, aktion: () -> Unit) = Verweis(text, gesperrt = false, aktion = aktion)
-
-/** Ein Verweis, der waehrend des Speicherns grau und nicht antippbar ist. */
-@Composable
-fun Verweis(text: String, gesperrt: Boolean, bedienName: String? = null, aktion: () -> Unit) {
+fun Verweis(text: String, bedienName: String? = null, aktion: () -> Unit) {
     Text(
         text,
         style = Entwurf.schrift(15.sp, FontWeight.SemiBold),
-        color = if (gesperrt) TcmTheme.farben.muted else TcmTheme.farben.blueInk,
+        color = TcmTheme.farben.blueInk,
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = !gesperrt, role = Role.Button, onClick = aktion)
+            .clickable(role = Role.Button, onClick = aktion)
             .semantics { if (bedienName != null) contentDescription = bedienName }
             .padding(horizontal = 4.dp, vertical = 2.dp),
     )
@@ -294,7 +293,7 @@ fun KleinKopf(titel: String, modifier: Modifier = Modifier, zusatz: String? = nu
         )
         if (zusatz != null) Text("· $zusatz", style = Entwurf.footnote, color = f.ink2)
         Spacer(Modifier.weight(1f))
-        if (rechts != null && aktion != null) Verweis(rechts, aktion)
+        if (rechts != null && aktion != null) Verweis(rechts, aktion = aktion)
     }
 }
 
@@ -446,8 +445,6 @@ fun RahmenFeld(
     stil: FeldStil = FeldStil.RAHMEN,
     geheim: Boolean = false,
     gesperrt: Boolean = false,
-    /** Aus, solange gesendet wird: Das Feld sieht aus wie vorher, nimmt aber nichts an. */
-    bedienbar: Boolean = true,
     fehler: String? = null,
     tastatur: KeyboardOptions = KeyboardOptions.Default,
     /** Was TalkBack als Namen liest, wenn er vom Etikett abweicht. */
@@ -495,11 +492,12 @@ fun RahmenFeld(
             else -> null
         },
     ) { feld, dekoration ->
+        val (stand, tippen) = rememberFeldstand(wert, aendern)
         BasicTextField(
-            value = wert,
-            onValueChange = aendern,
+            value = stand,
+            onValueChange = tippen,
             modifier = feld,
-            enabled = bedienbar && !gesperrt,
+            enabled = !gesperrt,
             singleLine = zeilen.last == 1,
             minLines = zeilen.first,
             maxLines = zeilen.last,
@@ -509,6 +507,28 @@ fun RahmenFeld(
             cursorBrush = SolidColor(f.blue),
             decorationBox = dekoration,
         )
+    }
+}
+
+/**
+ * Text und Schreibmarke eines Felds. BasicTextField kann das auch selbst, merkt sich dabei aber eine Eingabe, die
+ * `aendern` nicht angenommen hat ([Knopfvorgang.eingabe]), und verschluckt sie beim naechsten Mal.
+ */
+@Composable
+internal fun rememberFeldstand(wert: String, aendern: (String) -> Unit): Pair<TextFieldValue, (TextFieldValue) -> Unit> {
+    var stand by remember { mutableStateOf(TextFieldValue(wert)) }
+    val zuletzt = remember { arrayOf(wert) }
+    val jetzt = stand.copy(text = wert)
+    SideEffect {
+        zuletzt[0] = wert
+        if (jetzt != stand) stand = jetzt
+    }
+    return jetzt to {
+        stand = it
+        // Gegen die letzte Eingabe, nicht gegen `wert`: Zwei schnelle kommen vor dem naechsten Bild.
+        val anders = zuletzt[0] != it.text
+        zuletzt[0] = it.text
+        if (anders) aendern(it.text)
     }
 }
 
@@ -562,7 +582,7 @@ fun <W> WahlFelder(
 /** Auswahl als runde Kapseln (Kategorie, Art): gewaehlt hellblau mit blauem Rand. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun <W> WahlKapseln(optionen: List<Pair<W, String>>, auswahl: W?, waehlen: (W) -> Unit, modifier: Modifier = Modifier, gesperrt: Boolean = false) {
+fun <W> WahlKapseln(optionen: List<Pair<W, String>>, auswahl: W?, waehlen: (W) -> Unit, modifier: Modifier = Modifier) {
     val f = TcmTheme.farben
     FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         for ((wert, text) in optionen) {
@@ -573,12 +593,12 @@ fun <W> WahlKapseln(optionen: List<Pair<W, String>>, auswahl: W?, waehlen: (W) -
                     .clip(Kapsel)
                     .background(if (an) f.blueSoft else f.surf)
                     .border(if (an) 2.dp else 1.dp, if (an) f.blue else f.line2, Kapsel)
-                    .clickable(enabled = !gesperrt, role = Role.RadioButton) { waehlen(wert) }
+                    .clickable(role = Role.RadioButton) { waehlen(wert) }
                     .semantics { selected = an }
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(text, style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = if (gesperrt) f.muted else if (an) f.blueInk else f.ink)
+                Text(text, style = Entwurf.schrift(15.sp, FontWeight.SemiBold), color = if (an) f.blueInk else f.ink)
             }
         }
     }
@@ -618,7 +638,8 @@ fun GrossKnopf(
         GrossStil.TEXT -> Color.Transparent
         GrossStil.ROT -> f.red
     }
-    val grau = gesperrt && !laeuft
+    // Laeuft der eigene Vorgang oder steht sein Haken, behaelt der Knopf seine Farbe.
+    val grau = gesperrt && !laeuft && bild?.vorgang?.gesperrt != true
     val besetzt = laeuft || erledigt != null
     val druck = rememberKnopfdruck(
         besetzt || (gesperrt && beiGesperrt == null),

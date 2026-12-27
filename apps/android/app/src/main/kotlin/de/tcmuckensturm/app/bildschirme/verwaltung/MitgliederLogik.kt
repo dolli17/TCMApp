@@ -39,6 +39,31 @@ data class StaffelEingabe(val von: Int, val bis: Int, val anteil: String)
 object MitgliederLogik {
     const val ZU_ERLEDIGEN = "Zu erledigen"
 
+    // ---- Keine Antwort --------------------------------------------------------------
+
+    /** Ein zweiter Versuch koennte doppelt wirken: erst nachsehen. */
+    fun ohneAntwort(vielleicht: String) = "Keine Antwort erhalten. $vielleicht Schließe das Blatt, lade neu und sieh zuerst nach."
+
+    /** Nach einer Rueckfrage auf der Seite selbst: Sie ist dann schon frisch geladen. */
+    const val SEITE_OFFEN = "Keine Antwort erhalten. Sieh hier nach, ob es trotzdem geklappt hat."
+
+    /** Dort liess sich auch das Neuladen nicht abschliessen: Der alte Stand beantwortet die Frage nicht. */
+    const val SEITE_ALT = "Keine Antwort erhalten. Lade neu und sieh dann nach, ob es trotzdem geklappt hat."
+
+    const val AUSGEBEN_OFFEN = "Der Schlüssel ist vielleicht schon ausgegeben."
+    const val BILDEN_OFFEN = "Die Beitragsgemeinschaft besteht vielleicht schon."
+    const val STAFFEL_OFFEN = "Der Anteil ist vielleicht schon gespeichert."
+
+    fun zuruecknehmenOffen(stand: String): String =
+        if (stand == "erlassen") "Der Erlass ist vielleicht schon zurückgenommen." else "Die Zahlung ist vielleicht schon zurückgenommen."
+
+    const val FASSUNG_OFFEN =
+        "Keine Antwort erhalten. Die neue Fassung gilt vielleicht schon. Die App sieht nach, bevor sie noch einmal veröffentlicht."
+
+    /** Seit der Rueckfrage hat jemand anderes veroeffentlicht. Die naechste nennt dann diese Fassung. */
+    fun fassungNeuer(fassung: Int) = "Inzwischen gilt Fassung $fassung. Sieh sie dir an, bevor du sie ersetzt."
+    const val TEXT_OFFEN = "Keine Antwort erhalten. Der Text ist vielleicht schon gespeichert. Ein zweiter Versuch legt ihn nicht doppelt an."
+
     // ---- Datum --------------------------------------------------------------------
 
     /** "2026-12-20" (auch mit Uhrzeit) -> "20.12.2026"; leer bleibt leer. */
@@ -270,6 +295,20 @@ object MitgliederLogik {
 
     const val FASSUNG_SATZ = "Der neue Text gilt sofort. Zustimmen muss ihm, wer das Onboarding noch vor sich hat. " +
         "Wer es abgeschlossen hat, wird nicht neu gefragt."
+
+    /**
+     * Ob jetzt genau dieser Entwurf gilt, obwohl die Antwort auf das Speichern verloren ging: die geltende Fassung
+     * nach `vorher` mit demselben Titel (den trimmt die Datenbank) und Text. "Text bearbeiten" behaelt die Zeile
+     * (`id`), eine neue Fassung muss auch fuer denselben Kreis gelten.
+     */
+    fun entwurfGilt(aktiv: RechtstextFassung?, vorher: Int?, id: String?, titel: String, text: String, giltFuer: String): Boolean = when {
+        aktiv == null || aktiv.fassung <= (vorher ?: 0) -> false
+        aktiv.titel != titel.trim() || aktiv.textMd != text -> false
+        else -> if (id != null) aktiv.id == id else aktiv.giltFuer == giltFuer
+    }
+
+    /** Die Rueckfrage vor dem Veroeffentlichen nennt die Folge, wie im Web und in iOS. */
+    fun fassungFrage(aktiv: Int?): String = if (aktiv == null) "Sie ist danach sofort öffentlich lesbar." else "Sie ersetzt sofort Fassung $aktiv."
 
     /** Unter dem Formular "Text bearbeiten": rechtstext_aendern vergibt die naechste Nummer, die id bleibt. */
     const val BEARBEITEN_SATZ = "Der geänderte Text bekommt die nächste Fassungsnummer und gilt ab heute."

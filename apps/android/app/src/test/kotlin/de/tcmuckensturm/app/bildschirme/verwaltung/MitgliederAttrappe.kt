@@ -51,6 +51,8 @@ class MitgliederAttrappe(
     /** Nach dem naechsten Laden: andere Mitgliedschaft und Gemeinschaft (jemand hat inzwischen etwas geaendert). */
     var neuerStand = false
 
+    var pfandCent = 5000
+
     /** Der Code zu `ladefehler`, etwa 42501. */
     var ladefehlerCode: String? = null
 
@@ -81,12 +83,12 @@ class MitgliederAttrappe(
         )
 
         val ARTEN = listOf(
-            Beitragsart("a-einzel", "Erwachsene", "erwachsene", "einzeln", true, 12000, staffel("""[{"monat_von":7,"monat_bis":12,"anteil_prozent":50}]""")),
+            Beitragsart("a-einzel", "Erwachsene", "erwachsene", "einzeln", true, 12000, staffel(50)),
             Beitragsart("a-paar", "Paare", "paare", "paar", true, 20000, null),
             Beitragsart("a-alt", "Paare (alt)", "paare_alt", "paar", false, 18000, null),
         )
 
-        private fun staffel(json: String): JsonElement = Json.parseToJsonElement(json)
+        fun staffel(prozent: Int): JsonElement = Json.parseToJsonElement("""[{"monat_von":7,"monat_bis":12,"anteil_prozent":$prozent}]""")
 
         val FASSUNGEN = listOf(
             RechtstextFassung(
@@ -105,7 +107,7 @@ class MitgliederAttrappe(
     private fun clara(): PersonAkte = PersonAkte(
         AktePerson("clara", "Clara", "Beispiel", "clara@tcm.local", "1990-04-01", null, null),
         mitglied = true,
-        pfandCent = 5000,
+        pfandCent = pfandCent,
         mitgliedschaften = listOfNotNull(
             if (schlicht) {
                 AkteMitgliedschaft(id = if (neuerStand) "ms-clara-2" else "ms-clara", nummer = "1042", beginn = "2020-01-01", spielrecht = "aktiv")
@@ -219,13 +221,26 @@ class MitgliederAttrappe(
     override suspend fun beitragsarten(jahr: Int): List<Beitragsart> {
         pruefeLaden()
         aufrufe += "beitragsarten $jahr"
-        return ARTEN
+        ladenHalten?.await()
+        return arten
     }
+
+    /** Was die Uebersicht liefert. */
+    var arten = ARTEN
+
+    /** Gesetzt: Die Arten kommen erst, wenn der Test es freigibt. */
+    var ladenHalten: CompletableDeferred<Unit>? = null
 
     override suspend fun rechtstexte(): List<RechtstextFassung> {
         pruefeLaden()
-        return FASSUNGEN
+        return fassungen
     }
+
+    /** Der Fehler ist keine Ablehnung, sondern eine fehlende Antwort. */
+    var ohneAntwort = false
+
+    /** Was die Uebersicht liefert. Ein Test stellt hier nach, dass ein Schreiben trotz fehlender Antwort ankam. */
+    var fassungen = FASSUNGEN
 
     /** Gesetzt: jedes Schreiben wartet, bis der Test es freigibt (etwa um "laeuft" zu sehen). */
     var schreibenHalten: CompletableDeferred<Unit>? = null
@@ -233,7 +248,7 @@ class MitgliederAttrappe(
     private suspend fun schreib(zeile: String): Schreibergebnis<Unit> {
         aufrufe += zeile
         schreibenHalten?.await()
-        return schreibfehler?.let { Schreibergebnis.Fehler(it) } ?: Schreibergebnis.Ok(Unit)
+        return schreibfehler?.let { Schreibergebnis.Fehler(it, ohneAntwort) } ?: Schreibergebnis.Ok(Unit)
     }
 
     override suspend fun schluesselSetzen(mitgliedschaftId: String, schluessel: Boolean, ohneForderung: Boolean) =

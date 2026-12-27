@@ -70,7 +70,7 @@ class IdeenModell(
     private fun laden(vonHand: Boolean) {
         val sortierung = _zustand.value.sortierung
         if (vonHand) _zustand.update { it.copy(aktualisiert = true) }
-        laden?.cancel()
+        val vorher = laden
         laden = scope.launch {
             try {
                 val liste = quelle.ideen(sortierung)
@@ -81,6 +81,8 @@ class IdeenModell(
                 _zustand.update { it.copy(fehler = e.text, aktualisiert = false) }
             }
         }
+        // Erst jetzt: Wer auf den alten Lauf wartet (einreichen), findet schon den neuen vor.
+        vorher?.cancel()
     }
 
     /** Der Tipp aufs Herz: sofort umschalten, dann fragen, bei Ablehnung zurueck. */
@@ -106,14 +108,24 @@ class IdeenModell(
         }
     }
 
-    /** Fuer das Blatt: senden und das Ergebnis zurueckgeben; nach einer Idee laedt die Liste neu. */
+    /**
+     * Fuer das Blatt: senden und das Ergebnis zurueckgeben. Die Liste laedt gleich neu, auch ohne Antwort: Der Grund
+     * schickt dorthin, und dann steht schon da, was vielleicht doch angekommen ist.
+     */
     suspend fun einreichen(art: RueckmeldungsArt, titel: String, beschreibung: String?): Schreibergebnis<String> {
         val r = quelle.einreichen(art, titel, beschreibung)
-        if (r is Schreibergebnis.Ok) {
-            _zustand.update { it.copy(meldung = Hinweis(true, IdeenLogik.danke(art))) }
-            if (art == RueckmeldungsArt.IDEE) laden(vonHand = false)
+        val ohneAntwort = r is Schreibergebnis.Fehler && r.ohneAntwort
+        if (art == RueckmeldungsArt.IDEE && (ohneAntwort || r is Schreibergebnis.Ok)) {
+            laden(vonHand = false)
+            // Ein juengeres Laden bricht dieses ab; dann zaehlt das juengere.
+            if (ohneAntwort) while (laden?.isActive == true) laden?.join()
         }
         return r
+    }
+
+    /** Der Dank, wenn das Blatt zugeht. */
+    fun melden(h: Hinweis) {
+        _zustand.update { it.copy(meldung = h) }
     }
 
     fun gemeldet(h: Hinweis) {

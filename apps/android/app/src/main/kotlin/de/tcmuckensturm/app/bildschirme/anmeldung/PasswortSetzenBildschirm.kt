@@ -4,17 +4,20 @@
  * Ziel des Links aus der E-Mail (Einladung, Passwort vergessen), wie
  * apps/mobile/app/passwort-setzen.tsx und PasswortSetzenBildschirm.swift der
  * iOS-App. Den Link loest Sitzung ein; dieser Bildschirm zeigt nur, was
- * Sitzung.passwort meldet. Nach dem Speichern geht es in die Weiche, die
- * Zurueck-Geste verwirft den Link.
+ * Sitzung.passwort meldet. Nach dem Speichern zeigt der Knopf den Haken, dann
+ * geht es in die Weiche; die Zurueck-Geste verwirft den Link.
  *
  * Wie im Web steht ueber den Feldern, fuer welches Konto das Passwort gilt.
  */
 
 package de.tcmuckensturm.app.bildschirme.anmeldung
 
+import de.tcmuckensturm.app.bildschirme.Blatt
+import de.tcmuckensturm.app.bildschirme.BlattAblauf
 import de.tcmuckensturm.app.bildschirme.GrossKnopf
 import de.tcmuckensturm.app.bildschirme.KnopfGruppe
 import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.Knopfstand
 import de.tcmuckensturm.app.bildschirme.Knopfvorgang
 import de.tcmuckensturm.app.bildschirme.rememberKnopfvorgang
 import de.tcmuckensturm.app.bildschirme.Entwurf
@@ -42,6 +45,7 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
+import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.start.LocalSitzung
 import de.tcmuckensturm.app.start.PasswortRegeln
 import de.tcmuckensturm.app.start.PasswortTexte
@@ -55,14 +59,24 @@ fun PasswortSetzenBildschirm(zustand: PasswortZustand) {
     val passwort = rememberTextFieldState()
     val wiederholung = rememberTextFieldState()
     var feldfehler by rememberSaveable { mutableStateOf<String?>(null) }
-    // Bei Erfolg in die Weiche: sie kennt das offene Onboarding und "Kein Zugang".
-    val vorgang = rememberKnopfvorgang(beiErfolg = sitzung::passwortSchliessen)
+    val vorgang = rememberKnopfvorgang()
+    val blatt = remember(vorgang) { Blatt(vorgang) }
+    val runde = remember { sitzung.linkRunde.value }
+    // Nach dem Haken in die Weiche: sie kennt das offene Onboarding und "Kein Zugang". Ein inzwischen geoeffneter
+    // neuer Link bleibt offen, und ueber ihm steht nichts vom alten.
+    val gilt = { sitzung.linkRunde.value == runde }
+    BlattAblauf(blatt, melden = { text, gesehen -> if (gilt()) sitzung.melden(Hinweis(ok = true, text, still = gesehen)) }) {
+        if (gilt()) sitzung.passwortSchliessen()
+    }
     var vergessenOffen by rememberSaveable { mutableStateOf(false) }
 
     // Wer weitertippt, korrigiert gerade. drop(1): nach dem Drehen bleibt der Fehler stehen.
     LaunchedEffect(vorgang) {
-        snapshotFlow { passwort.text.toString() to wiederholung.text.toString() }.drop(1).collect {
-            feldfehler = null
+        var bisher = passwort.text.toString()
+        snapshotFlow { passwort.text.toString() to wiederholung.text.toString() }.drop(1).collect { (neu, _) ->
+            // "Zu kurz" haengt nicht an der Wiederholung.
+            if (neu != bisher || feldfehler != PasswortTexte.ZU_KURZ) feldfehler = null
+            bisher = neu
             vorgang.fehlerVerwerfen()
         }
     }
@@ -72,7 +86,8 @@ fun PasswortSetzenBildschirm(zustand: PasswortZustand) {
         PasswortVergessenBildschirm(zurueck = sitzung::passwortSchliessen)
         return
     }
-    BackHandler(onBack = sitzung::passwortSchliessen)
+    // Solange gespeichert wird, bleibt die Seite: Sonst waere offen, welches Passwort gilt.
+    BackHandler { if (vorgang.gesperrt) blatt.schliessen() else sitzung.passwortSchliessen() }
 
     PasswortSetzenInhalt(
         zustand = zustand,
@@ -90,8 +105,11 @@ fun PasswortSetzenBildschirm(zustand: PasswortZustand) {
                 if (feldfehler != null) {
                     vorgang.fehlerVerwerfen()
                 } else {
-                    vorgang.starten {
-                        sitzung.passwortSpeichern(neu)?.let { Knopffehler(if (it.ohneAntwort) PasswortTexte.PASSWORT_OFFEN else it.text) }
+                    vorgang.senden {
+                        sitzung.passwortSpeichern(neu)
+                            ?.let { Knopffehler(if (it.ohneAntwort) PasswortTexte.PASSWORT_OFFEN else it.text, ohneAntwort = it.ohneAntwort) }
+                            ?.let(Knopfstand::Gescheitert)
+                            ?: Knopfstand.Geschafft(PasswortTexte.GESPEICHERT)
                     }
                 }
             }
@@ -147,6 +165,7 @@ fun PasswortSetzenInhalt(
                 zustand = passwort,
                 inhaltsTyp = ContentType.NewPassword,
                 passwort = true,
+                vorgang = vorgang,
             )
             AnmeldeFeld(
                 beschriftung = "Noch einmal",
@@ -154,6 +173,7 @@ fun PasswortSetzenInhalt(
                 zustand = wiederholung,
                 inhaltsTyp = ContentType.NewPassword,
                 passwort = true,
+                vorgang = vorgang,
                 absenden = ImeAction.Go,
                 beimAbsenden = speichern,
             )

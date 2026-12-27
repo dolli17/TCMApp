@@ -25,7 +25,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -189,11 +191,12 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
     override suspend fun beitragsarten(jahr: Int): List<Beitragsart> =
         rpc.liste("beitragsarten_uebersicht", buildJsonObject { put("p_jahr", jahr) })
 
-    override suspend fun rechtstexte(): List<RechtstextFassung> = Verwaltung.rechtstexteLesen(rpc.json("rechtstexte_uebersicht"))
+    override suspend fun rechtstexte(): List<RechtstextFassung> =
+        Verwaltung.rechtstexteLesen(rpc.jsonGeprueft("rechtstexte_uebersicht") { a -> a is JsonArray && a.all { it is JsonObject && "code" in it } })
 
     // ---- Schreiben ------------------------------------------------------------------
 
-    override suspend fun schluesselSetzen(mitgliedschaftId: String, schluessel: Boolean, ohneForderung: Boolean) = rpc.schreiben(
+    override suspend fun schluesselSetzen(mitgliedschaftId: String, schluessel: Boolean, ohneForderung: Boolean) = rpc.schreibenGeprueft(
         "schluessel_setzen",
         buildJsonObject {
             put("p_mitgliedschaft_id", mitgliedschaftId)
@@ -202,7 +205,7 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
         },
     )
 
-    override suspend fun pfandErledigen(mitgliedschaftId: String, art: String?) = rpc.schreiben(
+    override suspend fun pfandErledigen(mitgliedschaftId: String, art: String?) = rpc.schreibenGeprueft(
         "pfand_erledigen",
         buildJsonObject {
             put("p_mitgliedschaft_id", mitgliedschaftId)
@@ -213,7 +216,7 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
     /** Ohne `korrektur` faellt p_angaben weg: Der Beitrag wechselt zum naechsten 01.01. */
     override suspend fun gemeinschaftBilden(a: String, b: String, beitragsartId: String, korrektur: Boolean): Schreibergebnis<Unit> =
         when (
-            val e = rpc.schreibenMit<String>(
+            val e = rpc.schreibenMitKennung(
                 "beitragsgemeinschaft_bilden",
                 buildJsonObject {
                     put("p_mitgliedschaft_a", a)
@@ -228,11 +231,11 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
         }
 
     override suspend fun gemeinschaftAufloesen(id: String) =
-        rpc.schreiben("beitragsgemeinschaft_aufloesen", buildJsonObject { put("p_id", id) })
+        rpc.schreibenGeprueft("beitragsgemeinschaft_aufloesen", buildJsonObject { put("p_id", id) })
 
-    override suspend fun mandatEntsperren(id: String) = rpc.schreiben("mandat_entsperren", buildJsonObject { put("p_id", id) })
+    override suspend fun mandatEntsperren(id: String) = rpc.schreibenGeprueft("mandat_entsperren", buildJsonObject { put("p_id", id) })
 
-    override suspend fun zahlungZuruecknehmen(forderungId: String, zahlungId: String?, grund: String) = rpc.schreiben(
+    override suspend fun zahlungZuruecknehmen(forderungId: String, zahlungId: String?, grund: String) = rpc.schreibenGeprueft(
         "zahlung_zuruecknehmen",
         buildJsonObject {
             put("p_forderung", forderungId)
@@ -242,7 +245,7 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
     )
 
     /** Ersetzt die ganze Staffel; leer heisst voller Beitrag. */
-    override suspend fun staffelSetzen(beitragsartId: String, staffel: List<StaffelZeile>) = rpc.schreiben(
+    override suspend fun staffelSetzen(beitragsartId: String, staffel: List<StaffelZeile>) = rpc.schreibenGeprueft(
         "beitragsstaffel_setzen",
         buildJsonObject {
             put("p_beitragsart_id", beitragsartId)
@@ -261,7 +264,7 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
     /** Rueckgabe ist die Kennung der neuen Fassung; die Seite laedt ohnehin neu. */
     override suspend fun rechtstextAnlegen(code: String, titel: String, text: String, giltFuer: String): Schreibergebnis<Unit> =
         when (
-            val e = rpc.schreibenMit<String>(
+            val e = rpc.schreibenMitKennung(
                 "rechtstext_anlegen",
                 buildJsonObject {
                     put("p_code", code)
@@ -275,7 +278,7 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
             is Schreibergebnis.Fehler -> e
         }
 
-    override suspend fun rechtstextAendern(id: String, fassung: Int?, titel: String, text: String) = rpc.schreiben(
+    override suspend fun rechtstextAendern(id: String, fassung: Int?, titel: String, text: String) = rpc.schreibenGeprueft(
         "rechtstext_aendern",
         buildJsonObject {
             put("p_id", id)

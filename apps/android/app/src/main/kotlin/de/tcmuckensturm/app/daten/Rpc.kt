@@ -11,15 +11,19 @@ package de.tcmuckensturm.app.daten
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.result.PostgrestResult
+import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
 /** Schreibergebnis eines schreibenden Aufrufs: ok, sonst der Satz fuer die Anzeige. */
 sealed interface Schreibergebnis<out T> {
     data class Ok<T>(val wert: T) : Schreibergebnis<T>
 
-    data class Fehler(val meldung: String) : Schreibergebnis<Nothing>
+    /** `ohneAntwort`: Ob der Aufruf trotzdem ankam, ist offen ([Meldung.ohneAntwort]). */
+    data class Fehler(val meldung: String, val ohneAntwort: Boolean = false) : Schreibergebnis<Nothing>
 
     val ok: Boolean get() = this is Ok
 }
@@ -52,20 +56,45 @@ class Rpc(private val client: SupabaseClient) {
         return if (text.isBlank()) null else de.tcmuckensturm.kern.Leser.parse(text)
     }
 
+    /**
+     * Wie [json], glaubt aber nur der Datenbank: `stimmt` erkennt ihre Antwort. Der Leser machte sonst aus einer
+     * Seite von davor "gibt es nicht", und wo das etwas erlaubt, darf er nicht raten.
+     */
+    suspend fun jsonGeprueft(name: String, stimmt: (JsonElement?) -> Boolean): JsonElement? =
+        json(name).also { antwort -> dekodiert(name) { require(stimmt(antwort)) } }
+
     /** Ein schreibender Aufruf ohne Rueckgabe. */
     suspend fun schreiben(name: String, parameter: JsonObject = JsonObject(emptyMap())): Schreibergebnis<Unit> = try {
         aufruf(name, parameter)
         Schreibergebnis.Ok(Unit)
     } catch (e: Meldung) {
-        Schreibergebnis.Fehler(e.text)
+        Schreibergebnis.Fehler(e.text, e.ohneAntwort)
     }
 
-    /** Ein schreibender Aufruf mit Rueckgabe (etwa die neue Kennung). */
+    /**
+     * Wie [schreiben], glaubt aber nur der Datenbank: Wo sie nichts zurueckgibt, kommt alles andere als nichts von dem,
+     * was davor steht, und bestaetigt auch mit Status 200 nichts.
+     */
+    suspend fun schreibenGeprueft(name: String, parameter: JsonObject = JsonObject(emptyMap())): Schreibergebnis<Unit> =
+        bestaetigt(name, parameter) { if (it.isNotBlank()) Json.decodeFromString<JsonNull>(it) }
+
+    /** Ein schreibender Aufruf, der die Kennung des Neuen zurueckgibt. Alles andere bestaetigt nichts. */
+    suspend fun schreibenMitKennung(name: String, parameter: JsonObject = JsonObject(emptyMap())): Schreibergebnis<String> =
+        bestaetigt(name, parameter) { UUID.fromString(Json.decodeFromString<String>(it)).toString() }
+
+    private suspend fun <T> bestaetigt(name: String, parameter: JsonObject, lesen: (String) -> T): Schreibergebnis<T> = try {
+        val text = aufruf(name, parameter).data
+        Schreibergebnis.Ok(dekodiert(name) { lesen(text) })
+    } catch (e: Meldung) {
+        Schreibergebnis.Fehler(e.text, e.ohneAntwort)
+    }
+
+    /** Ein schreibender Aufruf mit Rueckgabe (etwa die neue Zahl der Stimmen). */
     suspend inline fun <reified T : Any> schreibenMit(name: String, parameter: JsonObject = JsonObject(emptyMap())): Schreibergebnis<T> =
         try {
             Schreibergebnis.Ok(wert<T>(name, parameter))
         } catch (e: Meldung) {
-            Schreibergebnis.Fehler(e.text)
+            Schreibergebnis.Fehler(e.text, e.ohneAntwort)
         }
 
     /** Eine Antwort, die nicht zum Modell passt, wird zum allgemeinen Satz. */

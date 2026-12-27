@@ -5,6 +5,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.daten.Antwort
 import de.tcmuckensturm.app.daten.Pushdaten
 import de.tcmuckensturm.app.daten.Serverattrappe
@@ -30,7 +31,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -162,6 +166,7 @@ class SitzungTest {
         val s = sitzung(gespeichert(abgelaufen = true))
         s.wartetAuf(StartZiel.Tabs)
         assertEquals(0, abgemeldet)
+        assertNull("gilt nicht als Abmelden", withTimeoutOrNull(200) { s.konto.map { it ?: "niemand" }.first() })
     }
 
     // ---- Anmelden und die Weiche ----------------------------------------------
@@ -360,6 +365,16 @@ class SitzungTest {
     }
 
     // ---- Passwort vergessen -----------------------------------------------------
+
+    /** Kam die Bestaetigung im Hintergrund, steht sie noch aus, wenn der naechste Link kommt. Zu ihm gehoert sie nicht. */
+    @Test
+    fun neuerLinkNimmtDieMeldungDesAltenMit() = runBlocking<Unit> {
+        val s = sitzung()
+        s.wartetAuf(StartZiel.Anmelden)
+        s.melden(Hinweis(ok = true, PasswortTexte.GESPEICHERT))
+        assertTrue(s.linkOeffnen("tcmlokal://passwort-setzen?token_hash=abc123&type=recovery"))
+        assertNull(s.meldung.value)
+    }
 
     @Test
     fun passwortLinkAnfordern() = runBlocking<Unit> {

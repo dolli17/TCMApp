@@ -6,15 +6,14 @@
  * drei zweistufig wie im Web: erst zaehlen bzw. die Vorschau, dann fragen,
  * dann verdraengen. Wer danach etwas aendert, muss neu pruefen - sonst
  * gaelte eine alte Zahl. Scheitert eine Aktion, bleibt das Blatt offen und
- * der Grund der Datenbank steht im Formular; klappt sie, schliesst es und
- * die Meldung steht auf der Seite. Gestaltet wie in iOS: ✕ links, der eine
- * Knopf unten fest, Datum und Uhrzeit in grauen Feldern mit Kalender und
- * Uhr, Rueckfragen als Dialog.
+ * der Grund der Datenbank steht am Knopf; klappt sie, zeigt er den Haken, das
+ * Blatt schliesst und die Meldung steht auf der Seite. Gestaltet wie in iOS:
+ * ✕ links, der eine Knopf unten fest, Datum und Uhrzeit in grauen Feldern mit
+ * Kalender und Uhr, Rueckfragen als Dialog.
  */
 
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,30 +30,21 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,62 +60,67 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.tcmuckensturm.app.bildschirme.Blatt
+import de.tcmuckensturm.app.bildschirme.BlattFenster
+import de.tcmuckensturm.app.bildschirme.BlattSchutz
 import de.tcmuckensturm.app.bildschirme.DatumFeld
 import de.tcmuckensturm.app.bildschirme.Entwurf
+import de.tcmuckensturm.app.bildschirme.FehlerKarte
 import de.tcmuckensturm.app.bildschirme.FeldStil
-import de.tcmuckensturm.app.bildschirme.FussLeiste
 import de.tcmuckensturm.app.bildschirme.GedeckelteSchrift
 import de.tcmuckensturm.app.bildschirme.GrossKnopf
-import de.tcmuckensturm.app.bildschirme.GrossStil
 import de.tcmuckensturm.app.bildschirme.Karte
+import de.tcmuckensturm.app.bildschirme.KnopfGruppe
+import de.tcmuckensturm.app.bildschirme.Knopfaufschrift
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.Knopfstand
+import de.tcmuckensturm.app.bildschirme.Knopfvorgang
 import de.tcmuckensturm.app.bildschirme.RahmenFeld
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
+import de.tcmuckensturm.app.bildschirme.SeiteMitLeiste
 import de.tcmuckensturm.app.bildschirme.Symbol
 import de.tcmuckensturm.app.bildschirme.WahlKapseln
 import de.tcmuckensturm.app.bildschirme.ZeitFeld
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
-import de.tcmuckensturm.app.bildschirme.knopf
+import de.tcmuckensturm.app.bildschirme.druckbar
+import de.tcmuckensturm.app.bildschirme.eingabenStehen
+import de.tcmuckensturm.app.bildschirme.eintauchen
+import de.tcmuckensturm.app.bildschirme.ladezustand
 import de.tcmuckensturm.app.bildschirme.plaetze.PlaetzeLogik
+import de.tcmuckensturm.app.bildschirme.rememberKnopfdruck
+import de.tcmuckensturm.app.bildschirme.verein.Ladekreis
+import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.app.daten.Serie
 import de.tcmuckensturm.app.daten.SerienTermin
 import de.tcmuckensturm.app.daten.VerwaltungsStand
 import de.tcmuckensturm.app.theme.TcmTheme
-import de.tcmuckensturm.app.ui.tokens.Radius
 import de.tcmuckensturm.kern.Zeit
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import java.util.UUID
-import kotlinx.coroutines.launch
 
-/** Das Blatt als Bottom Sheet, ganz aufgezogen; die Zurueck-Geste schliesst es. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Das Blatt als Bottom Sheet, ganz aufgezogen; Wischen und Zurueck schliessen es ohne Rueckfrage. */
 @Composable
-fun VerwaltungBlattFenster(m: VerwaltungModell, blatt: VerwaltungBlatt) {
-    val f = TcmTheme.farben
-    val zustand = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    // Erst zuschieben, dann entfernen - sonst springt das Blatt weg.
-    val schliessen: () -> Unit = { scope.launch { zustand.hide() }.invokeOnCompletion { m.blatt = null } }
-    ModalBottomSheet(
-        onDismissRequest = { m.blatt = null },
-        sheetState = zustand,
-        containerColor = f.bg,
-        shape = RoundedCornerShape(topStart = Radius.blatt, topEnd = Radius.blatt),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = f.line2) },
-    ) {
-        VerwaltungBlattInhalt(m, blatt, schliessen)
+fun VerwaltungBlattFenster(m: VerwaltungModell, offen: VerwaltungBlatt) {
+    BlattFenster(melden = { text, _ -> m.melden(text) }, weg = { if (m.blatt === offen) m.blatt = null }, schuetzt = false) { blatt ->
+        VerwaltungBlattInhalt(m, offen, blatt)
     }
 }
 
 /** Der Inhalt eines Blatts, ohne das Sheet drumherum (auch fuer die Screenshot-Tests). */
 @Composable
-fun VerwaltungBlattInhalt(m: VerwaltungModell, blatt: VerwaltungBlatt, zu: () -> Unit) {
-    val s = m.stand ?: return
-    when (blatt) {
-        VerwaltungBlatt.Sperren -> SperrenBlatt(m, s, zu)
-        VerwaltungBlatt.SerieAnlegen -> SerieAnlegenBlatt(m, s, zu)
-        is VerwaltungBlatt.SerieAendern -> SerieBlatt(m, blatt.serie, zu)
+fun VerwaltungBlattInhalt(m: VerwaltungModell, offen: VerwaltungBlatt, blatt: Blatt) {
+    val s = blatt.fest(m.stand) ?: return
+    when (offen) {
+        VerwaltungBlatt.Sperren -> SperrenBlatt(m, s, blatt)
+        VerwaltungBlatt.SerieAnlegen -> SerieAnlegenBlatt(m, s, blatt)
+        is VerwaltungBlatt.SerieAendern -> if (m.veraltet && !blatt.hatStand) {
+            BlattOhneStand("Serie", "Änderung speichern", blatt, m.fehler, m.aktualisiert, m::vonHand)
+        } else {
+            // Angetippt war vielleicht noch der alte Stand. Ab hier bleibt sie, wie sie beim Oeffnen war.
+            val serie by blatt.merken("serie") { s.serien.firstOrNull { it.id == offen.serie.id } ?: offen.serie }
+            SerieBlatt(m, blatt.geladen(serie) { false }, blatt)
+        }
     }
 }
 
@@ -133,113 +128,73 @@ fun VerwaltungBlattInhalt(m: VerwaltungModell, blatt: VerwaltungBlatt, zu: () ->
 
 /**
  * Rahmen eines Blatts wie FormBlatt in iOS: links rund ✕, mittig der Titel,
- * der Inhalt rollt, unten fest der eine Knopf. Mit Aenderungen fragt ✕ erst nach.
+ * der Inhalt rollt, unten fest der eine Knopf, der Laden, Fehler und Haken
+ * selbst zeigt. Mit Aenderungen fragt ✕ erst nach.
  */
 @Composable
 internal fun FormBlatt(
     titel: String,
+    blatt: Blatt,
     geaendert: Boolean,
-    laeuft: Boolean,
     knopf: String,
     knopfGesperrt: Boolean,
-    knopfStil: GrossStil = GrossStil.HAUPT,
     speichern: () -> Unit,
     fussHinweis: String? = null,
-    /**
-     * Mit Angabe schuetzt das Blatt Eingaben: Es meldet, ob Wischen es
-     * schliessen darf, und die Zurueck-Taste fragt wie das ✕ erst nach.
-     */
-    schutz: ((Boolean) -> Unit)? = null,
-    zu: () -> Unit,
+    /** Auch die Zurueck-Taste fragt nach; gehoert zu [BlattFenster] mit `schuetzt`. */
+    auchTaste: Boolean = true,
+    /** Zeigt gerade ein anderer Knopf im Blatt dessen Vorgang, bekommt der untere einen eigenen, der ruht. */
+    vorgang: Knopfvorgang = blatt.vorgang,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
     val f = TcmTheme.farben
-    var verwerfen by remember { mutableStateOf(false) }
-    if (schutz != null) {
-        LaunchedEffect(geaendert, laeuft) { schutz(geaendert || laeuft) }
-        BackHandler(enabled = geaendert || laeuft) { if (!laeuft) verwerfen = true }
-    }
+    BlattSchutz(blatt, geaendert, auchTaste = auchTaste)
     Column(Modifier.fillMaxWidth().background(f.bg).imePadding().navigationBarsPadding()) {
-        ZurueckKopf(
-            titel,
-            symbol = Icons.Outlined.Close,
-            label = "Schließen",
-            // Mit Schutz schliesst das Kreuz nicht, solange gespeichert wird: die Antwort gehoert zu diesem Blatt.
-            gesperrt = schutz != null && laeuft,
-            aktion = { if (schutz != null && laeuft) Unit else if (geaendert) verwerfen = true else zu() },
-            zeilen = 2,
-        )
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = Entwurf.rand)
-                .padding(top = 8.dp, bottom = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            content = inhalt,
-        )
-        FussLeiste {
-            GrossKnopf(knopf, stil = knopfStil, laeuft = laeuft, gesperrt = knopfGesperrt || laeuft, aktion = speichern)
-            if (fussHinweis != null) {
-                Text(
-                    fussHinweis,
-                    style = Entwurf.footnote,
-                    color = f.ink2,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                )
-            }
+        // Das Kreuz schliesst nicht, solange gesendet wird: Die Antwort gehoert zu diesem Blatt.
+        ZurueckKopf(titel, symbol = Icons.Outlined.Close, label = "Schließen", gesperrt = blatt.laeuft, aktion = blatt::zurueck, zeilen = 2)
+        SeiteMitLeiste(
+            leiste = {
+                KnopfGruppe(vorgang, inLeiste = true) {
+                    // Sendet der andere Knopf, nimmt dieser nichts an, sieht aber aus wie vorher.
+                    val wartet = vorgang !== blatt.vorgang && blatt.vorgang.knopfZu
+                    GrossKnopf(knopf, gesperrt = knopfGesperrt, laeuft = wartet && !knopfGesperrt, bild = it, aktion = speichern)
+                }
+                if (fussHinweis != null) {
+                    Text(
+                        fussHinweis,
+                        style = Entwurf.footnote,
+                        color = f.ink2,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    )
+                }
+            },
+            modifier = Modifier.weight(1f, fill = false),
+            fuellt = false,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .eingabenStehen(blatt.vorgang)
+                    .padding(horizontal = Entwurf.rand)
+                    .padding(top = 8.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = inhalt,
+            )
         }
     }
-    if (verwerfen) {
-        Rueckfrage(
-            titel = "Änderungen verwerfen?",
-            aktion = "Verwerfen",
-            abbrechenText = "Weiter bearbeiten",
-            abbrechen = { verwerfen = false },
-            bestaetigen = {
-                verwerfen = false
-                zu()
-            },
-        )
-    }
 }
-
-/** Speichern eines Blatts: `laeuft` sperrt das Blatt, `senden` startet es. */
-internal class BlattSpeichern(val laeuft: Boolean, val senden: (aufruf: suspend () -> String?) -> Unit)
 
 /**
- * Speichern aus einem Blatt (SeitenModell.blattSpeichern): Die Kennung
- * uebersteht eine Drehung, so holt genau dieses Blatt die Antwort ab, auch
- * wiederhergestellt. Ein anders geoeffnetes Blatt trifft sie nicht; kommt das
- * Blatt nicht wieder, steht eine Ablehnung oben auf der Seite.
- *
- * Ein Erfolg bleibt liegen, bis das Blatt wirklich weg ist: Wird es beim
- * Zuschieben wiederhergestellt (etwa eine Drehung vor schliessen()), bleibt
- * es gesperrt und schliesst gleich wieder, statt ein zweites Speichern zu
- * erlauben.
+ * Statt eines Formulars, das den alten Stand zurueckschriebe: Seit ihm hat ein Blatt davor etwas geaendert, und der
+ * neue ist noch nicht da.
  */
 @Composable
-internal fun rememberBlattSpeichern(m: SeitenModell<*>, fertig: (fehler: String?) -> Unit): BlattSpeichern {
-    val kennung = rememberSaveable { UUID.randomUUID().toString() }
-    DisposableEffect(m, kennung) {
-        m.blattZeigt(kennung)
-        onDispose { m.blattWeg(kennung) }
+internal fun BlattOhneStand(titel: String, knopf: String, blatt: Blatt, fehler: String?, laeuft: Boolean, erneut: () -> Unit) =
+    FormBlatt(titel, blatt, geaendert = false, knopf = knopf, knopfGesperrt = true, speichern = {}) {
+        if (fehler != null) FehlerKarte(fehler, laeuft, erneut) else Ladekreis()
     }
-    val nachher by rememberUpdatedState(fertig)
-    val antwort = m.blattAntwort?.takeIf { it.blatt == kennung }
-    LaunchedEffect(antwort) {
-        if (antwort != null) {
-            if (antwort.fehler != null) m.blattAntwortAbgeholt(antwort)
-            nachher(antwort.fehler)
-        }
-    }
-    val senden = remember(m, kennung) { { aufruf: suspend () -> String? -> m.blattSpeichern(kennung, aufruf) } }
-    return BlattSpeichern(laeuft = m.blattLaeuft || (antwort != null && antwort.fehler == null), senden = senden)
-}
 
-/** Fehler der Datenbank als rote Flaeche im Formular. */
+/** Etwas im Formular liess sich nicht laden. */
 @Composable
 internal fun BlattFehler(text: String) {
     val f = TcmTheme.farben
@@ -285,10 +240,10 @@ internal fun BlattNotiz(text: String) {
 
 /** Von und Bis als zwei graue Felder nebeneinander. */
 @Composable
-private fun VonBis(von: String, bis: String, vonSetzen: (String) -> Unit, bisSetzen: (String) -> Unit) {
+private fun VonBis(von: String, bis: String, vorgang: Knopfvorgang, vonSetzen: (String) -> Unit, bisSetzen: (String) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        ZeitFeld("Von", von, vonSetzen, Modifier.weight(1f))
-        ZeitFeld("Bis", bis, bisSetzen, Modifier.weight(1f))
+        ZeitFeld("Von", von, vonSetzen, Modifier.weight(1f), vorgang)
+        ZeitFeld("Bis", bis, bisSetzen, Modifier.weight(1f), vorgang)
     }
 }
 
@@ -365,150 +320,135 @@ private fun heute(m: VerwaltungModell): String = VerwaltungLogik.isoZuDeutsch(Ze
 // ---- Plaetze sperren --------------------------------------------------------------------
 
 @Composable
-private fun SperrenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: () -> Unit) {
-    val scope = rememberCoroutineScope()
+private fun SperrenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, blatt: Blatt) {
+    val v = blatt.vorgang
     val plaetze = stand.aktivePlaetze
-    var gewaehlt by remember { mutableStateOf(listOf<String>()) }
+    var gewaehlt by blatt.merken("plaetze") { listOf<String>() }
     // Vorgabe aus den Einstellungen, nicht fest eingetippt.
     var tag by rememberSaveable { mutableStateOf(heute(m)) }
     var von by rememberSaveable { mutableStateOf(stand.oeffnung) }
     var bis by rememberSaveable { mutableStateOf(stand.schluss) }
     var art by rememberSaveable { mutableStateOf(stand.blockungsarten.firstOrNull()?.schluessel ?: "platzpflege") }
     var grund by rememberSaveable { mutableStateOf("") }
-    var kollisionen by remember { mutableStateOf<Int?>(null) }
-    var fehler by remember { mutableStateOf<String?>(null) }
-    var laeuft by remember { mutableStateOf(false) }
+    var kollisionen by blatt.merken<Int?>("kollisionen") { null }
     val alleGewaehlt = plaetze.isNotEmpty() && gewaehlt.size == plaetze.size
 
-    // Jede Aenderung macht eine alte Kollisionszahl ungueltig.
-    fun geaendert(setze: () -> Unit) {
-        setze()
+    // Eine Eingabe, bevor die Rueckfrage zu sehen ist, macht deren Zahl falsch. Dann wird neu geprueft.
+    fun <W> setze(neu: (W) -> Unit): (W) -> Unit = v.eingabe {
         kollisionen = null
+        neu(it)
     }
 
-    fun absenden(verdraengen: Boolean) {
-        if (laeuft) return
-        laeuft = true
-        scope.launch {
-            val e = m.quelle.sperre(gewaehlt, tag, von, bis, art, grund, verdraengen)
-            laeuft = false
-            if (e.ok) {
-                m.erledigt(e)
-            } else {
-                kollisionen = e.kollisionen
-                fehler = if (e.kollisionen == null) e.meldung else null
-            }
-        }
+    fun absenden(verdraengen: Boolean) = v.senden {
+        m.ausgang(m.quelle.sperre(gewaehlt, tag, von, bis, art, grund, verdraengen), "Die Plätze sind vielleicht schon gesperrt.") { kollisionen = it }
     }
 
+    val alleSetzen = setze<Unit> { gewaehlt = if (alleGewaehlt) emptyList() else plaetze.map { it.id } }
     FormBlatt(
         titel = "Plätze sperren",
+        blatt = blatt,
         geaendert = gewaehlt.isNotEmpty() || grund.isNotEmpty(),
-        laeuft = laeuft,
         knopf = VerwaltungLogik.sperrenKnopf(plaetze.filter { it.id in gewaehlt }.map { VerwaltungLogik.platzChip(it.kurzname) }),
         knopfGesperrt = gewaehlt.isEmpty() || tag.isBlank(),
         speichern = { absenden(verdraengen = false) },
-        zu = zu,
+        auchTaste = false,
     ) {
-        fehler?.let { BlattFehler(it) }
         AbschnittTitel(
             "Plätze",
             verweis = if (alleGewaehlt) "Keinen" else "Alle",
             verweisName = if (alleGewaehlt) "Keinen Platz wählen" else "Alle Plätze wählen",
-        ) { geaendert { gewaehlt = if (alleGewaehlt) emptyList() else plaetze.map { it.id } } }
+            aktion = { alleSetzen(Unit) },
+        )
         KreisWahl(
             plaetze.map { Triple(it.id, VerwaltungLogik.platzChip(it.kurzname), it.name ?: "Platz ${VerwaltungLogik.platzChip(it.kurzname)}") },
             gewaehlt = { it in gewaehlt },
             mehrfach = true,
-        ) { id -> geaendert { gewaehlt = if (id in gewaehlt) gewaehlt - id else gewaehlt + id } }
+            tippen = setze { id -> gewaehlt = if (id in gewaehlt) gewaehlt - id else gewaehlt + id },
+        )
         AbschnittTitel("Zeit")
-        DatumFeld("Tag", tag, { geaendert { tag = it } }, anzeige = { d -> VerwaltungLogik.deutschZuIso(d)?.let(PlaetzeLogik::tagLang) ?: d })
-        VonBis(von, bis, { geaendert { von = it } }, { geaendert { bis = it } })
+        DatumFeld("Tag", tag, setze { tag = it }, anzeige = { d -> VerwaltungLogik.deutschZuIso(d)?.let(PlaetzeLogik::tagLang) ?: d }, vorgang = v)
+        VonBis(von, bis, v, setze { von = it }, setze { bis = it })
         AbschnittTitel("Art")
-        WahlKapseln(stand.blockungsarten.map { it.schluessel to (it.name ?: it.schluessel) }, art, { geaendert { art = it } })
-        RahmenFeld("Grund", grund, { grund = it }, hinweis = "Freiwillig", stil = FeldStil.GRAU)
+        WahlKapseln(stand.blockungsarten.map { it.schluessel to (it.name ?: it.schluessel) }, art, setze { art = it })
+        RahmenFeld("Grund", grund, setze { grund = it }, hinweis = "Freiwillig", stil = FeldStil.GRAU)
         BlattNotiz("Regen, Turnier, Platzpflege. Bestehende Buchungen werden erst nach Rückfrage verdrängt.")
     }
-    kollisionen?.let { k -> VerdraengenFrage(k, ja = { absenden(verdraengen = true) }, nein = { kollisionen = null }) }
+    kollisionen?.let { k ->
+        VerdraengenFrage(
+            k,
+            ja = {
+                // Null: Eine Eingabe hat die Frage schon zurueckgenommen, sie steht nur noch da.
+                if (kollisionen != null) {
+                    kollisionen = null
+                    absenden(verdraengen = true)
+                }
+            },
+            nein = { kollisionen = null },
+        )
+    }
 }
 
 // ---- Serie anlegen ----------------------------------------------------------------------
 
 @Composable
-private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: () -> Unit) {
+private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, blatt: Blatt) {
     val f = TcmTheme.farben
-    val scope = rememberCoroutineScope()
-    var form by remember {
+    val vorgang = blatt.vorgang
+    var form by blatt.merken("form") {
         val heute = m.jetzt.atZone(Zeit.berlinZone).toLocalDate()
-        mutableStateOf(
-            SerienEingabe(
-                courtId = stand.aktivePlaetze.firstOrNull()?.id ?: "",
-                bookingTypeCode = stand.blockungsarten.firstOrNull()?.schluessel ?: "training",
-                weekday = heute.dayOfWeek.value % 7,
-                startTime = "18:30",
-                endTime = "20:00",
-                validFrom = VerwaltungLogik.isoZuDeutsch(heute.toString()),
-                validTo = VerwaltungLogik.isoZuDeutsch(heute.plusDays(7).toString()),
-                title = "",
-            ),
+        SerienEingabe(
+            courtId = stand.aktivePlaetze.firstOrNull()?.id ?: "",
+            bookingTypeCode = stand.blockungsarten.firstOrNull()?.schluessel ?: "training",
+            weekday = heute.dayOfWeek.value % 7,
+            startTime = "18:30",
+            endTime = "20:00",
+            validFrom = VerwaltungLogik.isoZuDeutsch(heute.toString()),
+            validTo = VerwaltungLogik.isoZuDeutsch(heute.plusDays(7).toString()),
+            title = "",
         )
     }
-    var vorschau by remember { mutableStateOf<List<SerienTermin>?>(null) }
-    var fehler by remember { mutableStateOf<String?>(null) }
-    var laeuft by remember { mutableStateOf(false) }
-    var nachfragen by remember { mutableStateOf(false) }
+    var vorschau by blatt.merken<List<SerienTermin>?>("vorschau") { null }
+    var nachfragen by blatt.merken("nachfragen") { false }
     val ergebnis = remember { BringIntoViewRequester() }
     val kollisionen = vorschau.orEmpty().filter { it.belegungId != null }
 
-    // Jede Aenderung macht die Vorschau ungueltig.
-    fun setze(neu: SerienEingabe) {
-        form = neu
+    // Jede Aenderung macht die Vorschau ungueltig, und mit ihr die Rueckfrage dazu.
+    fun <W> setze(neu: (W) -> SerienEingabe): (W) -> Unit = vorgang.eingabe {
+        form = neu(it)
         vorschau = null
         nachfragen = false
-        fehler = null
     }
 
-    fun pruefen() {
-        if (laeuft) return
-        laeuft = true
-        val eingabe = form
-        scope.launch {
-            val antwort = m.quelle.vorschau(eingabe)
-            laeuft = false
-            if (form != eingabe) return@launch
-            antwort
-                .onSuccess {
-                    vorschau = it
-                    fehler = null
-                }
-                .onFailure { fehler = it.message }
-        }
+    // Die Vorschau aendert nichts und darf beliebig oft kommen.
+    fun pruefen() = vorgang.senden {
+        m.quelle.vorschau(form).fold(
+            onSuccess = {
+                vorschau = it
+                // Aus "Vorschau" oder "Erneut versuchen" wird "3 Termine anlegen".
+                Knopfstand.Umbenannt
+            },
+            onFailure = { Knopfstand.Gescheitert(Knopffehler(it.message ?: "", erneut = (it as? Meldung)?.ohneAntwort == true)) },
+        )
     }
 
-    fun anlegen(verdraengen: Boolean) {
-        if (laeuft) return
-        laeuft = true
-        val eingabe = form
-        scope.launch {
-            val e = m.quelle.legeSerieAn(eingabe, verdraengen)
-            laeuft = false
-            if (e.ok) m.erledigt(e) else {
-                vorschau = null
-                fehler = e.meldung
-            }
-        }
+    fun anlegen(verdraengen: Boolean) = vorgang.senden {
+        val e = m.quelle.legeSerieAn(form, verdraengen)
+        // Der naechste Versuch beginnt mit einer neuen Vorschau. Kam die Serie doch an, liegt sie dort im Weg.
+        if (!e.ok) vorschau = null
+        m.ausgang(e, "Die Serie ist vielleicht schon angelegt.")
     }
 
     val v = vorschau
     val schritt = VerwaltungLogik.serienAktion(v)
     FormBlatt(
         titel = "Serie anlegen",
+        blatt = blatt,
         geaendert = form.title.isNotEmpty(),
-        laeuft = laeuft,
         knopf = if (v.isNullOrEmpty()) "Vorschau" else VerwaltungLogik.anlegenText(v.size, kollisionen.size),
         knopfGesperrt = form.title.isBlank() || schritt == VerwaltungLogik.SerienAktion.LEER,
         speichern = {
-            when (schritt) {
+            // Angelegt wird nur, was gerade zu sehen ist. Kam vor dem naechsten Bild noch eine Eingabe, wird geprueft.
+            when (if (vorschau === v) schritt else VerwaltungLogik.SerienAktion.PRUEFEN) {
                 VerwaltungLogik.SerienAktion.PRUEFEN -> pruefen()
                 VerwaltungLogik.SerienAktion.LEER -> Unit
                 VerwaltungLogik.SerienAktion.NACHFRAGEN -> nachfragen = true
@@ -516,27 +456,28 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
             }
         },
         fussHinweis = if (v == null) "Erst die Vorschau zeigt, was im Weg liegt." else null,
-        zu = zu,
+        auchTaste = false,
     ) {
-        fehler?.let { BlattFehler(it) }
-        RahmenFeld("Titel", form.title, { setze(form.copy(title = it)) }, hinweis = "z. B. Jugendtraining", stil = FeldStil.GRAU)
+        RahmenFeld("Titel", form.title, setze { form.copy(title = it) }, hinweis = "z. B. Jugendtraining", stil = FeldStil.GRAU)
         AbschnittTitel("Art")
-        WahlKapseln(stand.blockungsarten.map { it.schluessel to (it.name ?: it.schluessel) }, form.bookingTypeCode, { setze(form.copy(bookingTypeCode = it)) })
+        WahlKapseln(stand.blockungsarten.map { it.schluessel to (it.name ?: it.schluessel) }, form.bookingTypeCode, setze { form.copy(bookingTypeCode = it) })
         AbschnittTitel("Platz")
         KreisWahl(
             stand.aktivePlaetze.map { Triple(it.id, VerwaltungLogik.platzChip(it.kurzname), it.name ?: VerwaltungLogik.platzChip(it.kurzname)) },
             gewaehlt = { it == form.courtId },
-        ) { setze(form.copy(courtId = it)) }
+            tippen = setze { form.copy(courtId = it) },
+        )
         AbschnittTitel("Wann")
         KreisWahl(
             VerwaltungLogik.wochentagWahl.map { (wert, kurz) -> Triple(wert, kurz, Zeit.wochentageLang[wert % 7]) },
             gewaehlt = { it == form.weekday },
-        ) { setze(form.copy(weekday = it)) }
-        VonBis(form.startTime, form.endTime, { setze(form.copy(startTime = it)) }, { setze(form.copy(endTime = it)) })
+            tippen = setze { form.copy(weekday = it) },
+        )
+        VonBis(form.startTime, form.endTime, vorgang, setze { form.copy(startTime = it) }, setze { form.copy(endTime = it) })
         AbschnittTitel("Zeitraum")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DatumFeld("Ab", form.validFrom, { setze(form.copy(validFrom = it)) }, Modifier.weight(1f))
-            DatumFeld("Bis", form.validTo, { setze(form.copy(validTo = it)) }, Modifier.weight(1f))
+            DatumFeld("Ab", form.validFrom, setze { form.copy(validFrom = it) }, Modifier.weight(1f), vorgang = vorgang)
+            DatumFeld("Bis", form.validTo, setze { form.copy(validTo = it) }, Modifier.weight(1f), vorgang = vorgang)
         }
         if (v != null) {
             LaunchedEffect(v) { ergebnis.bringIntoView() }
@@ -566,8 +507,10 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
             abbrechenText = "Doch nicht",
             abbrechen = { nachfragen = false },
             bestaetigen = {
-                nachfragen = false
-                anlegen(verdraengen = true)
+                if (nachfragen) {
+                    nachfragen = false
+                    anlegen(verdraengen = true)
+                }
             },
         )
     }
@@ -580,9 +523,9 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, zu: 
  * eine andere Serie und legt sie besser neu an.
  */
 @Composable
-private fun SerieBlatt(m: VerwaltungModell, serie: Serie, zu: () -> Unit) {
+private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
     val f = TcmTheme.farben
-    val scope = rememberCoroutineScope()
+    val v = blatt.vorgang
     val anfang = remember(serie.id) {
         listOf((serie.beginn ?: "").take(5), (serie.ende ?: "").take(5), serie.titel ?: "", VerwaltungLogik.isoZuDeutsch(serie.gueltigBis))
     }
@@ -590,46 +533,62 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, zu: () -> Unit) {
     var bis by rememberSaveable(serie.id) { mutableStateOf(anfang[1]) }
     var titel by rememberSaveable(serie.id) { mutableStateOf(anfang[2]) }
     var ende by rememberSaveable(serie.id) { mutableStateOf(anfang[3]) }
-    var kollisionen by remember { mutableStateOf<Int?>(null) }
-    var beendenFrage by remember { mutableStateOf(false) }
-    var fehler by remember { mutableStateOf<String?>(null) }
-    var laeuft by remember { mutableStateOf(false) }
+    var kollisionen by blatt.merken<Int?>("kollisionen") { null }
+    var beendenFrage by blatt.merken("beendenFrage") { false }
+    // Zwei Knoepfe, ein Vorgang: Er gehoert dem, der zuletzt gesendet hat.
+    var beendet by blatt.merken("beendet") { false }
+    // Beim Beenden fehlte einmal die Antwort: Ein Ende, das hier schon gewaehlt war, legte die Termine wieder an.
+    var vielleichtZuEnde by blatt.merken("vielleichtZuEnde") { false }
+    // Enden, die ohne Antwort hinausgingen: Eines davon gilt vielleicht schon. Leer hiess, es bleibt, wie es ist.
+    var unbeantwortet by blatt.merken("unbeantwortet") { emptySet<String>() }
+    val ruht = remember { Knopfvorgang() }
     val geaendert = listOf(von, bis, titel, ende) != anfang
 
-    fun ausfuehren(aufruf: suspend () -> PlatzErgebnis, mitKollisionen: Boolean) {
-        if (laeuft) return
-        laeuft = true
-        scope.launch {
-            val e = aufruf()
-            laeuft = false
-            when {
-                e.ok -> m.erledigt(e)
-                mitKollisionen -> {
-                    kollisionen = e.kollisionen
-                    fehler = if (e.kollisionen == null) e.meldung else null
-                }
-                else -> fehler = e.meldung
-            }
+    // Wie beim Sperren. Zu "Serie beenden" gehoert keine Eingabe: Dessen Grund bleibt stehen.
+    fun <W> setze(neu: (W) -> Unit): (W) -> Unit = {
+        if (!v.gesperrt) {
+            if (!beendet) v.fehlerVerwerfen()
+            kollisionen = null
+            neu(it)
         }
     }
 
-    fun speichern(verdraengen: Boolean) =
-        ausfuehren({ m.quelle.aendereSerie(serie.id, von, bis, titel, ende, verdraengen) }, mitKollisionen = true)
-
-    // Jede Aenderung macht eine alte Kollisionszahl ungueltig.
-    fun zuruecksetzend(setze: (String) -> Unit): (String) -> Unit = {
-        setze(it)
+    fun senden(beenden: Boolean, vielleicht: String, aufruf: suspend () -> PlatzErgebnis) {
+        if (v.knopfZu) return
+        if (beenden != beendet) v.fehlerVerwerfen()
+        beendet = beenden
+        // Auch eine Frage nach dem Verdraengen, die noch offen ist, gehoerte zum Versuch davor.
         kollisionen = null
+        v.senden {
+            val e = aufruf()
+            if (beenden && e.ohneAntwort) vielleichtZuEnde = true
+            m.ausgang(e, vielleicht) { kollisionen = it }
+        }
+    }
+
+    fun speichern(verdraengen: Boolean) = senden(beenden = false, "Die Änderung ist vielleicht schon gespeichert.") {
+        // Leer bleibt das Ende, wie es ist. Hat jemand anderes die Serie beendet, legte das alte ihre Termine neu an.
+        // Ging schon ein neues ohne Antwort hinaus, kommt das alte nur ausdruecklich zurueck. Auch verdraengt wird nur
+        // bis dorthin: Hat jemand die Serie verlaengert, standen die Buchungen danach nicht in der Rueckfrage.
+        val neue = unbeantwortet - ""
+        val wieVorher = ende == anfang[3]
+        val ausdruecklich = neue.isNotEmpty() || verdraengen
+        val fremd = if (wieVorher && ausdruecklich) m.fremdesEnde(serie.id, neue + anfang[3], unbeantwortet.isNotEmpty()) else null
+        val gueltigBis = if (wieVorher && !ausdruecklich) "" else ende
+        fremd ?: m.quelle.aendereSerie(serie.id, von, bis, titel, gueltigBis, verdraengen).also {
+            if (it.ohneAntwort) unbeantwortet += gueltigBis
+        }
     }
 
     FormBlatt(
         titel = "Serie",
+        blatt = blatt,
         geaendert = geaendert,
-        laeuft = laeuft,
         knopf = "Änderung speichern",
-        knopfGesperrt = !geaendert || titel.isBlank(),
+        knopfGesperrt = (!geaendert && unbeantwortet.isEmpty()) || titel.isBlank() || vielleichtZuEnde,
         speichern = { speichern(verdraengen = false) },
-        zu = zu,
+        auchTaste = false,
+        vorgang = if (beendet) ruht else v,
     ) {
         Column(Modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
@@ -640,10 +599,9 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, zu: () -> Unit) {
             )
             Text(VerwaltungLogik.serienUnterzeile(serie.platzName, serie.wochentag, serie.artName), style = Entwurf.schrift(16.sp), color = f.ink2)
         }
-        fehler?.let { BlattFehler(it) }
-        RahmenFeld("Titel", titel, { titel = it }, stil = FeldStil.GRAU)
-        VonBis(von, bis, zuruecksetzend { von = it }, zuruecksetzend { bis = it })
-        DatumFeld("Läuft bis", ende, zuruecksetzend { ende = it })
+        RahmenFeld("Titel", titel, setze { titel = it }, stil = FeldStil.GRAU)
+        VonBis(von, bis, v, setze { von = it }, setze { bis = it })
+        DatumFeld("Läuft bis", ende, setze { ende = it }, vorgang = v)
         BlattNotiz("Vergangene Termine bleiben stehen. Geändert wird ab heute: die künftigen werden abgesagt und in der neuen Lage neu angelegt.")
         Karte {
             Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(14.dp)) {
@@ -652,14 +610,19 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, zu: () -> Unit) {
             }
         }
         // Zerstoerendes am Ende, mit Rueckfrage.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 50.dp)
-                .knopf(CircleShape, f.red.copy(alpha = 0.1f), gesperrt = laeuft) { beendenFrage = true },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("Serie beenden", style = Entwurf.headline, color = f.redInk)
+        KnopfGruppe(if (beendet) v else ruht, rot = true) { bild ->
+            val druck = rememberKnopfdruck(gesperrt = !beendet && v.knopfZu, vorgang = bild.vorgang)
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 50.dp)
+                    .druckbar(druck) { beendenFrage = true }
+                    .eintauchen(druck, CircleShape, f.red.copy(alpha = 0.1f), bild = bild, getoent = f.redInk)
+                    .ladezustand(bild),
+                contentAlignment = Alignment.Center,
+            ) {
+                Knopfaufschrift("Serie beenden", f.redInk, bild, stil = Entwurf.headline)
+            }
         }
     }
     if (beendenFrage) {
@@ -671,9 +634,20 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, zu: () -> Unit) {
             abbrechen = { beendenFrage = false },
             bestaetigen = {
                 beendenFrage = false
-                ausfuehren({ m.quelle.beendeSerie(serie.id) }, mitKollisionen = false)
+                senden(beenden = true, "Die Serie ist vielleicht schon beendet.") { m.quelle.beendeSerie(serie.id) }
             },
         )
     }
-    kollisionen?.let { k -> VerdraengenFrage(k, ja = { speichern(verdraengen = true) }, nein = { kollisionen = null }) }
+    kollisionen?.let { k ->
+        VerdraengenFrage(
+            k,
+            ja = {
+                if (kollisionen != null) {
+                    kollisionen = null
+                    speichern(verdraengen = true)
+                }
+            },
+            nein = { kollisionen = null },
+        )
+    }
 }

@@ -74,7 +74,7 @@ class Ideendaten(
 
     /** Optionale Parameter fehlen, statt null zu sein; die Beschreibung nur, wenn etwas drinsteht. */
     override suspend fun einreichen(art: RueckmeldungsArt, titel: String, beschreibung: String?): Schreibergebnis<String> =
-        rpc.schreibenMit(
+        rpc.schreibenMitKennung(
             "rueckmeldung_anlegen",
             buildJsonObject {
                 put("p_art", art.wert)

@@ -2,10 +2,9 @@
  * Verwaltung Mitglieder & Verein (TCM-134): die Modelle der Seiten
  *
  * Jede Seite laedt einmal und beim Wiedererscheinen still nach (etwa nach
- * dem Detail einer Forderung). Klappt ein Schreiben, steht die Meldung oben
- * auf der Seite und sie laedt neu; scheitert es im Blatt, bleibt das Blatt
- * offen und zeigt den Satz der Datenbank (translateDbError). Aktionen nach
- * einer Rueckfrage zeigen auch den Fehler oben auf der Seite.
+ * dem Detail einer Forderung). Wie ein Schreiben aus einem Blatt ausging, zeigt
+ * dessen Knopf; hat das niemand gesehen, steht der Erfolg oben auf der Seite.
+ * Aktionen nach einer Rueckfrage melden Erfolg und Fehler dort.
  */
 
 package de.tcmuckensturm.app.bildschirme.verwaltung
@@ -15,6 +14,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.Knopfstand
 import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.daten.Beitragsart
 import de.tcmuckensturm.app.daten.Meldung
@@ -30,19 +31,15 @@ import de.tcmuckensturm.kern.RechtstextGruppe
 import de.tcmuckensturm.kern.SchluesselStand
 import de.tcmuckensturm.kern.Verwaltung
 import de.tcmuckensturm.kern.Zeit
+import java.io.Serializable
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-
-/**
- * Antwort auf ein Speichern aus dem Blatt mit der Kennung `blatt`: `fehler`
- * null heisst, es hat geklappt. `oben` ist die Meldung, die ersatzweise oben
- * auf der Seite steht, weil das Blatt bei der Antwort nicht zu sehen war.
- */
-class BlattAntwort(val blatt: String, val fehler: String?, val oben: Hinweis?)
 
 /**
  * Eine Seite, die etwas laedt und nach jedem Schreiben neu laedt.
@@ -71,21 +68,28 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
 
     protected abstract suspend fun holen(): T
 
+    /** Seit diesem Stand hat ein Blatt etwas geaendert, und der neue ist noch nicht da. */
+    var veraltet by mutableStateOf(false)
+        private set
+
     /** Wie in der Suche: Nur die Antwort auf das juengste Laden zaehlt. */
     private var ladeNummer = 0
+    private val geladen = MutableStateFlow(0)
 
-    suspend fun laden(nachladen: Boolean = false) {
+    /** Wahr, wenn danach der Stand von eben da steht. */
+    suspend fun laden(nachladen: Boolean = false): Boolean {
         val nr = ++ladeNummer
         if (nachladen) aktualisiert = true
         try {
             val neu = holen()
-            if (nr != ladeNummer) return
+            if (nr != ladeNummer) return false
             stand = neu
+            veraltet = false
             fehler = null
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (nr != ladeNummer) return
+            if (nr != ladeNummer) return false
             val m = Meldung.aus(e)
             fehler = m.text
             // Abgelehnt (keine Rechte mehr): Die geladene Akte bleibt nicht stehen,
@@ -97,6 +101,16 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
         }
         laedt = false
         aktualisiert = false
+        geladen.value = nr
+        return fehler == null
+    }
+
+    /** Laedt neu und wartet, bis dieser Stand oder ein juengerer da ist. */
+    private suspend fun neuGeladen(): Boolean {
+        val ab = ladeNummer + 1
+        neuLaden()
+        geladen.first { it >= ab }
+        return fehler == null
     }
 
     /**
@@ -119,75 +133,42 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
         vergessen++
     }
 
-    /** Ein Speichern aus einem Blatt laeuft: Das Blatt ist gesperrt, auch nach einer Drehung. */
-    var blattLaeuft by mutableStateOf(false)
-        private set
-
-    /** Die Antwort auf das letzte Speichern, bis das Blatt mit ihrer Kennung sie abholt. */
-    var blattAntwort by mutableStateOf<BlattAntwort?>(null)
-        private set
-
-    /** Die Kennungen der Blaetter, die gerade zu sehen sind (rememberBlattSpeichern). */
-    private val sichtbar = mutableSetOf<String>()
-
-    internal fun blattZeigt(blatt: String) {
-        sichtbar += blatt
-    }
-
-    internal fun blattWeg(blatt: String) {
-        sichtbar -= blatt
-    }
-
-    /**
-     * Das Speichern eines Blatts, im Modell statt im Blatt: Es uebersteht eine
-     * Drehung, und das wiederhergestellte Blatt (gleiche Kennung, per
-     * rememberSaveable) sieht `blattLaeuft` und holt die Antwort ab - auch wenn
-     * sie genau zwischen Abbau und Wiederaufbau kam. Ist das Blatt bei der
-     * Antwort nicht zu sehen, steht eine Ablehnung zusaetzlich oben auf der
-     * Seite: Kommt das Blatt nicht wieder (Seite verlassen), geht sie so nicht
-     * verloren; kommt es wieder, nimmt es sie von dort zu sich. Ein Erfolg
-     * steht ohnehin oben (schreibe).
-     */
-    fun blattSpeichern(blatt: String, aufruf: suspend () -> String?) {
-        if (blattLaeuft) return
-        blattLaeuft = true
-        scope.launch {
-            val f = try {
-                aufruf()
-            } finally {
-                blattLaeuft = false
-            }
-            val oben = if (f != null && blatt !in sichtbar) Hinweis(false, f).also { meldung = it } else null
-            blattAntwort = BlattAntwort(blatt, f, oben)
-        }
-    }
-
-    fun blattAntwortAbgeholt(a: BlattAntwort) {
-        if (blattAntwort === a) blattAntwort = null
-        if (a.oben != null && meldung === a.oben) meldung = null
+    /** Der Erfolg aus einem Blatt. `gesehen`: Der Haken stand da, dann wird er nur noch vorgelesen. */
+    fun melden(text: String, gesehen: Boolean) {
+        meldung = Hinweis(true, text, still = gesehen)
     }
 
     /** Beim Erscheinen der Seite: das erste Mal mit Ladekreis, danach still. */
-    fun erscheinen() {
-        scope.launch { laden() }
-    }
+    fun erscheinen() = neuLaden()
 
     fun vonHand() {
         scope.launch { laden(nachladen = true) }
     }
 
     /**
-     * Ein Schreiben aus einem Blatt: Klappt es, steht `erfolg` oben; sonst kommt
-     * der Satz der Datenbank zurueck und das Blatt bleibt offen. Die Seite laedt
-     * in beiden Faellen neu: Eine Ablehnung kommt meist, weil sich inzwischen
-     * etwas geaendert hat (23514), und ohne Rechte (42501) nimmt das Neuladen
-     * die Seite weg.
+     * Ein Schreiben aus einem Blatt: `erfolg` ist die Meldung dazu, `vielleicht` steht am Knopf, wenn die Antwort
+     * fehlt. Die Seite laedt immer neu: Eine Ablehnung kommt meist, weil sich inzwischen etwas geaendert hat (23514),
+     * und ohne Rechte (42501) nimmt das Neuladen die Seite weg.
      */
-    protected suspend fun schreibe(erfolg: String, aufruf: suspend () -> Schreibergebnis<Unit>): String? {
+    protected suspend fun schreibe(erfolg: String, vielleicht: String, aufruf: suspend () -> Schreibergebnis<Unit>): Knopfstand {
         val e = aufruf()
-        if (e is Schreibergebnis.Ok) meldung = Hinweis(true, erfolg)
+        veraltet = true
+        // Fehlt die Antwort, gilt ein zweiter Versuch dem neuen Stand: Der steht da, bevor der Knopf wieder frei ist.
+        if (e is Schreibergebnis.Fehler && e.ohneAntwort) neuGeladen() else neuLaden()
+        return when (e) {
+            is Schreibergebnis.Ok -> Knopfstand.Geschafft(erfolg)
+            is Schreibergebnis.Fehler -> abgelehnt(if (e.ohneAntwort) MitgliederLogik.ohneAntwort(vielleicht) else e.meldung, e.ohneAntwort)
+        }
+    }
+
+    protected fun neuLaden() {
         scope.launch { laden() }
-        return (e as? Schreibergebnis.Fehler)?.meldung
+    }
+
+    /** Der Grund steht am Knopf. Der Erfolg eines Versuchs davor stuende sonst weiter auf der Seite dahinter. */
+    protected fun abgelehnt(grund: String, ohneAntwort: Boolean = false): Knopfstand {
+        if (meldung?.ok == true) meldung = null
+        return Knopfstand.Gescheitert(Knopffehler(grund, ohneAntwort = ohneAntwort))
     }
 
     /**
@@ -206,7 +187,12 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
                         if (nr == vergessen) meldung = Hinweis(true, erfolg)
                         laden()
                     }
-                    is Schreibergebnis.Fehler -> {
+                    is Schreibergebnis.Fehler -> if (e.ohneAntwort) {
+                        // Der Satz schickt auf den neuen Stand, also steht der zuerst da, und solange kein alter Erfolg.
+                        meldung = null
+                        val frisch = neuGeladen()
+                        if (!ohneStand) meldung = Hinweis(false, if (frisch) MitgliederLogik.SEITE_OFFEN else MitgliederLogik.SEITE_ALT)
+                    } else {
                         meldung = Hinweis(false, e.meldung)
                         laden()
                     }
@@ -342,9 +328,9 @@ class MitgliedModell(
         meldung = Hinweis(false, MitgliederLogik.MITGLIEDSCHAFT_NEU)
     }
 
-    suspend fun ausgeben(mitgliedschaftId: String, ohneForderung: Boolean): String? {
-        if (veraltet(mitgliedschaftId)) return MitgliederLogik.MITGLIEDSCHAFT_NEU
-        return schreibe("Schlüssel ausgegeben.") { quelle.schluesselSetzen(mitgliedschaftId, schluessel = true, ohneForderung = ohneForderung) }
+    suspend fun ausgeben(mitgliedschaftId: String, ohneForderung: Boolean): Knopfstand {
+        if (veraltet(mitgliedschaftId)) return abgelehnt(MitgliederLogik.MITGLIEDSCHAFT_NEU)
+        return schreibe("Schlüssel ausgegeben.", MitgliederLogik.AUSGEBEN_OFFEN) { quelle.schluesselSetzen(mitgliedschaftId, schluessel = true, ohneForderung = ohneForderung) }
     }
 
     /** Die Rueckfragen geben die Mitgliedschaft beim Oeffnen mit, nicht die nach einem Neuladen. */
@@ -366,18 +352,18 @@ class MitgliedModell(
      * Gemeinschaft mit der juengsten Mitgliedschaft des Partners aus dessen
      * person_akte. Ohne `korrektur` wechselt der Beitrag zum naechsten 01.01.
      */
-    suspend fun bilden(mitgliedschaftId: String, partner: PersonZeile, beitragsartId: String, korrektur: Boolean): String? {
-        if (veraltet(mitgliedschaftId)) return MitgliederLogik.MITGLIEDSCHAFT_NEU
+    suspend fun bilden(mitgliedschaftId: String, partner: PersonZeile, beitragsartId: String, korrektur: Boolean): Knopfstand {
+        if (veraltet(mitgliedschaftId)) return abgelehnt(MitgliederLogik.MITGLIEDSCHAFT_NEU)
         val b = try {
             quelle.akte(partner.id).mitgliedschaften.firstOrNull()?.id
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             // Wie nach einem Schreiben: neu laden, ohne Rechte (42501) nimmt das die Akte weg.
-            scope.launch { laden() }
-            return Meldung.aus(e).text
-        } ?: return "${partner.name} hat keine Mitgliedschaft."
-        return schreibe("Beitragsgemeinschaft gebildet.") { quelle.gemeinschaftBilden(mitgliedschaftId, b, beitragsartId, korrektur) }
+            neuLaden()
+            return abgelehnt(Meldung.aus(e).text)
+        } ?: return abgelehnt("${partner.name} hat keine Mitgliedschaft.")
+        return schreibe("Beitragsgemeinschaft gebildet.", MitgliederLogik.BILDEN_OFFEN) { quelle.gemeinschaftBilden(mitgliedschaftId, b, beitragsartId, korrektur) }
     }
 
     /** Die Gemeinschaft, die beim Oeffnen der Rueckfrage dastand. */
@@ -388,6 +374,9 @@ class MitgliedModell(
 
 // ---- Eine Forderung ---------------------------------------------------------------
 
+/** Die Zahlung, die jemand zuruecknehmen will (ruecknehmbare_zahlung_id), und der Stand der Forderung dazu. */
+data class Ruecknahme(val zahlungId: String, val stand: String) : Serializable
+
 class ForderungModell(
     val quelle: MitgliederQuelle,
     val forderungId: String,
@@ -396,15 +385,14 @@ class ForderungModell(
     override suspend fun holen() = quelle.forderung(forderungId)
 
     /**
-     * Nimmt genau die Zahlung zurueck, die beim Oeffnen des Blatts zu sehen war
-     * (`zahlungId` aus ruecknehmbare_zahlung_id, `standBeimOeffnen` fuer die
-     * Meldung). Lehnt die Datenbank ab, etwa weil es inzwischen eine andere
-     * Buchung gibt, steht ihr Satz im Blatt und die Seite laedt den neuen Stand;
-     * ein zweiter Versuch nimmt trotzdem nicht die neue, ungesehene Buchung.
+     * Nimmt genau die Zahlung zurueck, die beim Tipp auf der Seite stand. Lehnt
+     * die Datenbank ab, etwa weil es inzwischen eine andere Buchung gibt, steht
+     * ihr Satz im Blatt und die Seite laedt den neuen Stand; ein zweiter Versuch
+     * nimmt trotzdem nicht die neue, ungesehene Buchung.
      */
-    suspend fun zuruecknehmen(grund: String, zahlungId: String?, standBeimOeffnen: String): String? =
-        schreibe(MitgliederLogik.zurueckgenommenMeldung(standBeimOeffnen)) {
-            quelle.zahlungZuruecknehmen(forderungId, zahlungId, grund)
+    suspend fun zuruecknehmen(grund: String, gemeint: Ruecknahme): Knopfstand =
+        schreibe(MitgliederLogik.zurueckgenommenMeldung(gemeint.stand), MitgliederLogik.zuruecknehmenOffen(gemeint.stand)) {
+            quelle.zahlungZuruecknehmen(forderungId, gemeint.zahlungId, grund)
         }
 }
 
@@ -419,13 +407,27 @@ class BeitragsartenModell(
     override suspend fun holen() = quelle.beitragsarten(Zeit.jahr(uhr())).filter { it.aktiv == true }
 
     /** Erst staffelFehler, dann die Datenbank. */
-    suspend fun staffelSpeichern(art: Beitragsart, eingaben: List<StaffelEingabe>): String? {
-        MitgliederLogik.staffelPruefen(eingaben)?.let { return it }
-        return schreibe("Anteil im Eintrittsjahr gespeichert.") { quelle.staffelSetzen(art.id, MitgliederLogik.staffel(eingaben)) }
+    suspend fun staffelSpeichern(art: Beitragsart, eingaben: List<StaffelEingabe>): Knopfstand {
+        MitgliederLogik.staffelPruefen(eingaben)?.let { return abgelehnt(it) }
+        return schreibe("Anteil im Eintrittsjahr gespeichert.", MitgliederLogik.STAFFEL_OFFEN) { quelle.staffelSetzen(art.id, MitgliederLogik.staffel(eingaben)) }
     }
 }
 
 // ---- Rechtstexte ------------------------------------------------------------------
+
+/**
+ * Was ein Blatt veroeffentlichen oder speichern will. `vorher` ist die Fassung beim Oeffnen, `id` gibt es nur beim
+ * Bearbeiten. `ersetzt`: die Fassung, die in der Rueckfrage stand.
+ */
+data class Fassungsentwurf(
+    val code: String,
+    val vorher: Int?,
+    val id: String?,
+    val titel: String,
+    val text: String,
+    val giltFuer: String,
+    val ersetzt: Int?,
+)
 
 class RechtstexteModell(
     val quelle: MitgliederQuelle,
@@ -437,14 +439,40 @@ class RechtstexteModell(
     fun fassung(id: String): RechtstextFassung? =
         stand.orEmpty().flatMap { listOfNotNull(it.aktiv) + it.fruehere }.firstOrNull { it.id == id }
 
-    suspend fun anlegen(code: String, titel: String, text: String, giltFuer: String): String? =
-        schreibe("Die neue Fassung gilt jetzt.") { quelle.rechtstextAnlegen(code, titel, text, giltFuer) }
+    private fun aktiv(code: String): RechtstextFassung? = stand?.firstOrNull { it.code == code }?.aktiv
+
+    /** Ob `e` schon gilt. Null: Das Nachsehen scheiterte. Verschwinden kann ein Text nicht, dann war die Antwort keine. */
+    private suspend fun gilt(e: Fassungsentwurf): Boolean? {
+        if (!laden()) return null
+        val aktiv = aktiv(e.code)
+        if (aktiv == null && (e.vorher != null || e.ersetzt != null)) return null
+        return MitgliederLogik.entwurfGilt(aktiv, e.vorher, e.id, e.titel, e.text, e.giltFuer)
+    }
+
+    private fun gespeichert(e: Fassungsentwurf) = Knopfstand.Geschafft(if (e.id == null) "Die neue Fassung gilt jetzt." else "Text gespeichert.")
 
     /**
-     * `fassung` ist die Nummer beim Oeffnen des Blatts. Lehnt die Datenbank ab
-     * (etwa 23514, inzwischen geaendert), bleibt das Blatt mit den Eingaben
-     * offen und die Liste dahinter laedt neu.
+     * Legt eine neue Fassung an oder aendert die geltende (`id`). Nach jedem Fehler sieht die App nach: Gilt genau
+     * dieser Entwurf, hat es doch geklappt, jetzt oder beim Versuch davor. Hat inzwischen jemand anderes den Text
+     * geaendert, lehnt die Datenbank ab (23514), und das Blatt bleibt mit den Eingaben offen.
+     *
+     * Vor einer neuen Fassung sieht sie immer nach: Sonst entstuende derselbe Text ein zweites Mal, wenn ein Versuch
+     * davor ohne Antwort blieb - auch einer aus einem Blatt, das inzwischen zu war, oder vor dem Ende der App.
+     * Und sie ersetzt nur die Fassung, die in der Rueckfrage stand (ganz dicht macht das erst die Datenbank, TCM-138).
      */
-    suspend fun aendern(id: String, fassung: Int?, titel: String, text: String): String? =
-        schreibe("Text gespeichert.") { quelle.rechtstextAendern(id, fassung, titel, text) }
+    suspend fun speichern(e: Fassungsentwurf): Knopfstand {
+        if (e.id == null) {
+            val gilt = gilt(e) ?: return abgelehnt(fehler ?: MitgliederLogik.FASSUNG_OFFEN, ohneAntwort = true)
+            if (gilt) return gespeichert(e)
+            val jetzt = aktiv(e.code)?.fassung
+            if (jetzt != null && jetzt != e.ersetzt) return abgelehnt(MitgliederLogik.fassungNeuer(jetzt))
+        }
+        val r = if (e.id == null) quelle.rechtstextAnlegen(e.code, e.titel, e.text, e.giltFuer) else quelle.rechtstextAendern(e.id, e.vorher, e.titel, e.text)
+        return when {
+            r !is Schreibergebnis.Fehler -> gespeichert(e).also { neuLaden() }
+            gilt(e) == true -> gespeichert(e)
+            r.ohneAntwort -> abgelehnt(if (e.id == null) MitgliederLogik.FASSUNG_OFFEN else MitgliederLogik.TEXT_OFFEN, ohneAntwort = true)
+            else -> abgelehnt(r.meldung)
+        }
+    }
 }

@@ -50,11 +50,24 @@ class KontodatenServerTest : ServerTest() {
 
         // Ohne Antwort stehen leere Werte da; nichts wirft.
         server.rpc("mein_profil", "null")
-        server.rpc("mein_mandat", "null")
         server.rpc("meine_forderungen", "{}")
         assertEquals("", daten.profil().vorname)
-        assertNull(daten.mandat().mandat)
         assertEquals(emptyList<Any>(), daten.forderungen())
+    }
+
+    /** "Kein Mandat" erlaubt, noch eins zu erteilen: Das sagt nur die Datenbank, keine Seite von davor. */
+    @Test
+    fun keinMandatSagtNurDieDatenbank() = runBlocking {
+        server.rpc("mein_mandat", """{"mandat":null,"braucht_mandat":true,"laufende_lastschriften":[]}""")
+        assertNull(daten.mandat().mandat)
+        server.rpc("mandat_vorschau", """{"moeglich":false,"glaeubiger_name":null,"glaeubiger_id":null,"mandatstext":null}""")
+        assertNull(daten.mandatVorschau().mandatstext)
+        for (keine in Antwort.KEINE_KENNUNG + Antwort(200, """{"mandat":[]}""")) {
+            server.rpc("mein_mandat", keine)
+            assertEquals(keine.text, ALLGEMEIN, meldung { daten.mandat() })
+            server.rpc("mandat_vorschau", keine)
+            assertEquals(keine.text, ALLGEMEIN, meldung { daten.mandatVorschau() })
+        }
     }
 
     @Test
@@ -110,7 +123,7 @@ class KontodatenServerTest : ServerTest() {
         server.rpc("person_aendern", Antwort.SITZUNG_ABGELAUFEN)
         assertEquals(Ergebnis.fehler(ALLGEMEIN), daten.speichereProfil(neu, alt))
         server.ohneNetz = true
-        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.speichereProfil(neu, alt))
+        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG, ohneAntwort = true), daten.speichereProfil(neu, alt))
     }
 
     /** LK und nuLiga-ID gehen immer beide mit; leer wird null. */
@@ -147,6 +160,30 @@ class KontodatenServerTest : ServerTest() {
 
         server.rpc("merkmal_setzen", VERBOTEN)
         assertEquals(Ergebnis.fehler(KEIN_RECHT), daten.setzeMerkmal("trikot", option = "l"))
+    }
+
+    /** Nur die Datenbank bestaetigt: mandat_erteilen gibt immer eine Kennung zurueck, eine leere Antwort ist keine. */
+    @Test
+    fun mandatBrauchtDieKennung() = runBlocking {
+        suspend fun erteile(d: Kontodaten) = d.erteileMandat("DE89370400440532013000", "Max Muster", bestaetigt = true)
+        val onboarding = Kontodaten(client, geprueft = false)
+        val erteilt = Ergebnis.erfolg("Das Mandat ist erteilt.")
+        server.rpc("mandat_erteilen", "\"$KENNUNG\"")
+        assertEquals(erteilt, erteile(daten))
+        for (keine in Antwort.KEINE_KENNUNG) {
+            server.rpc("mandat_erteilen", keine)
+            assertTrue(keine.text, erteile(daten).let { !it.ok && it.ohneAntwort })
+            assertEquals("das Onboarding bleibt, wie es war", erteilt, erteile(onboarding))
+        }
+        // Wo die RPC nichts zurueckgibt, ist nichts die richtige Antwort, und nur das.
+        for (nichts in listOf(Antwort.LEER, Antwort(200, ""), Antwort(200, "null"))) {
+            server.rpc("person_aendern", nichts)
+            assertEquals(Ergebnis.erfolg("Gespeichert."), daten.speichereTennis("", ""))
+        }
+        for (etwas in Antwort.KEINE_KENNUNG.filter { it.text !in listOf("", "null") }) {
+            server.rpc("person_aendern", etwas)
+            assertTrue(etwas.text, daten.speichereTennis("", "").let { !it.ok && it.ohneAntwort })
+        }
     }
 
     @Test

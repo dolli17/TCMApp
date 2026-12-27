@@ -4,8 +4,8 @@
  * Aufbau wie die Ideen-Seite und die Verwaltung selbst: "‹ Zurueck" in blau,
  * grosser Seitenkopf, darunter Karten mit feiner Linie und kleine Koepfe in
  * Grossbuchstaben. Blaetter wie "Plaetze sperren" (FormBlatt: ✕ links, ein
- * Knopf unten fest), mit Schutz vor dem Verlust ungespeicherter Eingaben
- * beim Wischen und mit der Zurueck-Taste (wie das Blatt "Idee vorschlagen").
+ * Knopf unten fest) in einem BlattFenster, das ungespeicherte Eingaben auch
+ * beim Wischen und mit der Zurueck-Taste schuetzt.
  * Rot nur fuer Fehler und Zerstoerendes.
  */
 
@@ -30,21 +30,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -58,6 +49,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.tcmuckensturm.app.bildschirme.Ansage
+import de.tcmuckensturm.app.bildschirme.BLATT_ZU
 import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.FehlerKarte
 import de.tcmuckensturm.app.bildschirme.Pille
@@ -70,8 +63,6 @@ import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.bildschirme.verein.Ladekreis
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Groesse
-import de.tcmuckensturm.app.ui.tokens.Radius
-import kotlinx.coroutines.launch
 
 /**
  * Die Wege aus der Verwaltung in ihre Unterseiten (Ziele in VerwaltungGraph).
@@ -120,6 +111,7 @@ fun <T> VerwaltungUnterseite(
 ) {
     val f = TcmTheme.farben
     val s = m.stand
+    val meldung = m.meldung.takeIf { mitMeldung }
     Column(Modifier.fillMaxSize().background(f.bg).statusBarsPadding()) {
         TennisAktualisieren(laeuft = m.aktualisiert, aktualisieren = m::vonHand, modifier = Modifier.weight(1f).fillMaxWidth()) {
             Column(
@@ -135,13 +127,15 @@ fun <T> VerwaltungUnterseite(
                     SeitenKopf(titel, unterzeile = unterzeile, rechts = { glocke() })
                 }
                 kopf?.invoke(this)
-                if (mitMeldung) m.meldung?.let { MeldungZeile(it) }
+                if (meldung?.still == false) MeldungZeile(meldung)
                 m.fehler?.let { FehlerKarte(it, laeuft = m.aktualisiert, erneut = m::vonHand) }
                 when {
                     s != null -> inhalt(s)
                     m.laedt -> Ladekreis()
                 }
             }
+            // Den Haken hat man gesehen; auf der Seite steht dazu nichts mehr.
+            Ansage(meldung?.takeIf { it.still }?.text, warten = BLATT_ZU) { if (m.meldung === meldung) m.meldung = null }
         }
     }
 }
@@ -271,33 +265,4 @@ internal fun blattErlaubt(m: SeitenModell<*>, vergessen: () -> Unit): Boolean {
     val zuruecksetzen by rememberUpdatedState(vergessen)
     LaunchedEffect(ohne) { if (ohne) zuruecksetzen() }
     return !ohne
-}
-
-/**
- * Das Blatt als Bottom Sheet, ganz aufgezogen. Mit Eingaben (oder waehrend
- * des Speicherns) springt es beim Wischen zurueck; die Zurueck-Taste faengt
- * FormBlatt mit `schutz` ab. `inhalt` bekommt den Schutz und das Schliessen.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun VerwaltungFormFenster(schliessen: () -> Unit, inhalt: @Composable (schutz: (Boolean) -> Unit, zu: () -> Unit) -> Unit) {
-    val f = TcmTheme.farben
-    var sperre by remember { mutableStateOf(false) }
-    val sperrt by rememberUpdatedState(sperre)
-    val zustand = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { it != SheetValue.Hidden || !sperrt })
-    val scope = rememberCoroutineScope()
-    // Erst zuschieben, dann entfernen - sonst springt das Blatt weg.
-    val zu: () -> Unit = {
-        sperre = false
-        scope.launch { zustand.hide() }.invokeOnCompletion { schliessen() }
-    }
-    ModalBottomSheet(
-        onDismissRequest = schliessen,
-        sheetState = zustand,
-        containerColor = f.bg,
-        shape = RoundedCornerShape(topStart = Radius.blatt, topEnd = Radius.blatt),
-        dragHandle = { BottomSheetDefaults.DragHandle(color = f.line2) },
-    ) {
-        inhalt({ sperre = it }, zu)
-    }
 }

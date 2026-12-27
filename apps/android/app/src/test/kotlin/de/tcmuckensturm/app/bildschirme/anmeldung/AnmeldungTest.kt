@@ -7,14 +7,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -27,6 +30,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
@@ -53,6 +57,8 @@ import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -397,18 +403,49 @@ class AnmeldungTest {
         compose.onNodeWithText("Willkommen zurück auf dem Platz.").assertIsDisplayed()
     }
 
-    /** Ohne Antwort ist offen, ob das Passwort schon gilt. Wer weitertippt, hat den Grund gelesen. */
-    @Test
-    fun passwortFestlegenMitSitzung() {
+    /** Ein Link aus der E-Mail ist geoeffnet, die Felder sind da. */
+    private fun passwortFestlegen(): Testsitzung {
         val t = Testsitzung().also { test = it }
         t.anmeldungGelingt()
         t.server.auth("verify") { Antwort.sitzung("at-link", "erika@tcm.local") }
         zeige {
             val zustand by t.sitzung.passwort.collectAsState()
-            CompositionLocalProvider(LocalSitzung provides t.sitzung) { zustand?.let { PasswortSetzenBildschirm(it) } }
+            val runde by t.sitzung.linkRunde.collectAsState()
+            CompositionLocalProvider(LocalSitzung provides t.sitzung) { zustand?.let { key(runde) { PasswortSetzenBildschirm(it) } } }
         }
         t.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=abc123&type=recovery")
         compose.bis("Felder") { compose.onAllNodes(hasContentDescription("Neues Passwort")).fetchSemanticsNodes().isNotEmpty() }
+        return t
+    }
+
+    /** "Zu kurz" gilt weiter, wenn sich nur die Wiederholung aendert. "Stimmt nicht ueberein" haengt an beiden Feldern. */
+    @Test
+    fun feldfehlerGehtErstMitSeinemFeld() {
+        passwortFestlegen()
+        val erstes = compose.onNodeWithContentDescription("Neues Passwort")
+        val zweites = compose.onNodeWithContentDescription("Passwort wiederholen")
+        val knopf = compose.onNode(hasText("Passwort festlegen") and hasClickAction())
+        erstes.performTextInput("kurz")
+        knopf.performClick()
+        compose.bisText(PasswortTexte.ZU_KURZ)
+        zweites.performTextInput("kurz")
+        compose.waitForIdle()
+        compose.onNodeWithText(PasswortTexte.ZU_KURZ).assertExists()
+        erstes.performTextReplacement("neues-passwort")
+        compose.bis("zu kurz ist weg") { !compose.zeigt(PasswortTexte.ZU_KURZ) }
+
+        for ((feld, text) in listOf(zweites to "neues-passwor", erstes to "neues-passwort-2")) {
+            knopf.performClick()
+            compose.bisText(PasswortTexte.UNGLEICH)
+            feld.performTextReplacement(text)
+            compose.bis("ungleich ist weg") { !compose.zeigt(PasswortTexte.UNGLEICH) }
+        }
+    }
+
+    /** Ohne Antwort ist offen, ob das Passwort schon gilt. Wer weitertippt, hat den Grund gelesen. */
+    @Test
+    fun passwortFestlegenMitSitzung() {
+        val t = passwortFestlegen()
         val knopf = compose.onNode(hasText("Passwort festlegen") and hasClickAction())
         compose.onNodeWithContentDescription("Neues Passwort").performTextInput("neues-passwort")
         compose.onNodeWithContentDescription("Passwort wiederholen").performTextInput("neues-passwort")
@@ -416,6 +453,7 @@ class AnmeldungTest {
         t.server.auth("user") { Antwort(503, "Service Unavailable") }
         knopf.performClick()
         compose.bisText(PasswortTexte.PASSWORT_OFFEN)
+        compose.mainClock.advanceTimeBy(1_000)
         knopf.assertIsDisplayed()
         compose.onNodeWithContentDescription("Passwort wiederholen").performTextInput("x")
         compose.bis("Grund ist weg") { !compose.zeigt(PasswortTexte.PASSWORT_OFFEN) }
@@ -425,5 +463,51 @@ class AnmeldungTest {
         knopf.performClick()
         compose.bis("Seite schliesst") { t.sitzung.passwort.value == null }
         assertEquals(2, t.server.auths("user").count { it.methode == "PUT" })
+    }
+
+    /** Haelt die Antwort an, bis der Balken da ist. Danach steht das Ergebnis am Knopf, und die Uhr steht still. */
+    private fun festlegenBisZumErgebnis(t: Testsitzung, antwort: Antwort): SemanticsNodeInteraction {
+        val tor = CountDownLatch(1)
+        t.server.auth("user") {
+            tor.await()
+            antwort
+        }
+        compose.onNodeWithContentDescription("Neues Passwort").performTextInput("neues-passwort")
+        compose.onNodeWithContentDescription("Passwort wiederholen").performTextInput("neues-passwort")
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        val knopf = compose.onNode(hasText("Passwort festlegen") and hasClickAction())
+        fun laedt() = knopf.fetchSemanticsNode().config.contains(SemanticsProperties.StateDescription)
+        knopf.performClick()
+        compose.bis("Balken") { compose.mainClock.advanceTimeByFrame(); laedt() }
+        tor.countDown()
+        compose.bis("Ergebnis") { compose.mainClock.advanceTimeByFrame(); !laedt() }
+        return knopf
+    }
+
+    /** Der Server hat das Passwort vielleicht schon. Ein Tipp, bevor der Grund dasteht, schickt es nicht noch einmal. */
+    @Test
+    fun ungeduldigerTippLegtDasPasswortNichtNochmalFest() {
+        val t = passwortFestlegen()
+        val knopf = festlegenBisZumErgebnis(t, Antwort(503, "Service Unavailable"))
+        knopf.performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.autoAdvance = true
+        compose.bisText(PasswortTexte.PASSWORT_OFFEN)
+        compose.mainClock.advanceTimeBy(1_000)
+        knopf.assertIsEnabled()
+        assertEquals(1, t.server.auths("user").count { it.methode == "PUT" })
+    }
+
+    /** Mitten im Haken kommt der naechste Link: Er bleibt offen, und ueber ihm steht nichts vom alten. */
+    @Test
+    fun neuerLinkWaehrendDesHakens() {
+        val t = passwortFestlegen()
+        festlegenBisZumErgebnis(t, Antwort(200, Antwort.nutzer("erika@tcm.local")))
+        assertNotNull(t.sitzung.passwort.value)
+        t.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=def456&type=recovery")
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertNull(t.sitzung.meldung.value)
+        assertNotNull("der neue bleibt offen", t.sitzung.passwort.value)
     }
 }
