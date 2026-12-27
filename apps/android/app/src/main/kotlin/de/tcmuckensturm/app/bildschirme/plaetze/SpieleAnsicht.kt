@@ -148,18 +148,15 @@ class SpieleModell(
 
     override fun onCleared() = vorgaenge.values.forEach { it.beenden() }
 
-    /**
-     * `behalten`: Laedt eine Liste nicht, bleibt sie stehen und mit ihr der Grund am Knopf. Gibt zurueck, ob die
-     * Antwort gilt.
-     */
-    suspend fun laden(behalten: Boolean = false): Boolean {
+    /** `behalten`: Laedt eine Liste nicht, bleibt sie stehen und mit ihr der Grund am Knopf. */
+    suspend fun laden(behalten: Boolean = false) {
         val nr = ++angefragt
         val (meine, offen) = coroutineScope {
             val meine = async { Abschnitt.von { quelle.meineBuchungen() } }
             val offen = async { Abschnitt.von { quelle.offeneSpiele() } }
             meine.await() to offen.await()
         }
-        if (nr < gezeigt) return false
+        if (nr < gezeigt) return
         gezeigt = nr
         val alt = inhalt?.takeIf { behalten }
         val m = alt?.meine?.takeIf { meine.wert == null } ?: meine
@@ -168,15 +165,17 @@ class SpieleModell(
         laedt = false
         // "Du bist vielleicht schon eingetragen" hat sich damit beantwortet.
         inhalt?.offen?.wert.orEmpty().forEach { if (it.binDabei == true) vorgaenge[it.belegungId]?.fehlerVerwerfen() }
-        return true
     }
 
     /** Herunterziehen und "Erneut versuchen": mit Kreis. */
     fun vonHand() {
+        val vorher = vorgaenge.mapValues { it.value.stand }
         scope.launch {
             aktualisiert = true
             try {
-                if (laden()) vorgaenge.values.forEach { it.fehlerVerwerfen() }
+                laden()
+                // Von einem Grund, der erst unterwegs kam, weiss diese Antwort vielleicht nichts.
+                vorgaenge.forEach { (id, v) -> if (v.stand === vorher[id]) v.fehlerVerwerfen() }
             } finally {
                 aktualisiert = false
             }
@@ -209,7 +208,8 @@ class SpieleModell(
             when {
                 dabei -> {
                     if (!r.ok) meldung = Hinweis(true, r.erfolg ?: r.meldung)
-                    if (zeile?.binDabei == true) Knopfstand.Erfolg else Knopfstand.Ruhe
+                    // Der Impuls gehoert zur Zeile. Sieht man sie nicht, kaeme er erst bei der Rueckkehr.
+                    if (zeile?.binDabei == true && zuSehen) Knopfstand.Erfolg else Knopfstand.Ruhe
                 }
                 zeile == null || !zuSehen -> {
                     meldung = Hinweis(false, text)

@@ -59,18 +59,25 @@ class PlaetzeAblaufTest {
     /** Haelt jedes Schreiben an, bis der Test antwortet. */
     private class Gehalten(val innen: PlatzAttrappe = PlatzAttrappe()) : PlatzQuelle by innen {
         val antworten = mutableListOf<CompletableDeferred<PlatzErgebnis>>()
+        var gesucht: Boolean? = null
 
         private suspend fun warte() = CompletableDeferred<PlatzErgebnis>().also { antworten += it }.await()
 
         override suspend fun bucheplatz(
             platzId: String, beginn: Instant, typ: String, mitspieler: List<String>, gaeste: List<String>, sucheMitspieler: Boolean, filter: Suchfilter,
-        ) = warte()
+        ): PlatzErgebnis {
+            gesucht = sucheMitspieler
+            return warte()
+        }
         override suspend fun aendereMitspieler(belegungId: String, mitglieder: List<String>, gaeste: List<String>) = warte()
         override suspend fun storniereBuchung(belegungId: String, grund: String?) = warte()
         override suspend fun spieleMit(belegungId: String) = warte()
         override suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean) = warte()
         override suspend fun setzeUm(belegungId: String, platzId: String, tag: String, minute: Int, grund: String?) = warte()
         override suspend fun sperre(platzId: String, von: Instant, bis: Instant, typCode: String, grund: String, verdraengen: Boolean) = warte()
+        override suspend fun aendereSperre(
+            belegungId: String, platzIds: List<String>, von: Instant, bis: Instant, typCode: String, grund: String, verdraengen: Boolean,
+        ) = warte()
     }
 
     private class Spiele : SpieleQuelle {
@@ -227,6 +234,34 @@ class PlaetzeAblaufTest {
         zaehle("Platz 2 ist gebucht").assertCountEquals(0)
     }
 
+    /** Solange das Blatt noch zugeht, hat die Bestaetigung niemand gelesen: Dann kommt sie nach dem Drehen. */
+    @Test
+    fun gleichNachDemBuchenGedreht() {
+        val q = Gehalten()
+        val m = zeigeBuchen(q)
+        tippe(buchen)
+        q.antworten.antworte(PlatzErgebnis(true, "Platz gebucht."))
+        drehen()
+        assertNull(m.fenster)
+        zaehle("Platz 2 ist gebucht").assertCountEquals(1)
+        drehen()
+        zaehle("Platz 2 ist gebucht").assertCountEquals(0)
+    }
+
+    /** Sind alle Plaetze besetzt, ist der Schalter weg. Die Datenbank lehnte die Suche ab, und man koennte nichts tun. */
+    @Test
+    fun vollBesetztSuchtNiemanden() {
+        val q = Gehalten()
+        zeige(q) { buchenAuf(platz("p2")!!, 17 * 60) }
+        tippe(compose.onNode(isToggleable()))
+        compose.onNodeWithContentDescription("Mitspieler suchen").performTextInput("Eva")
+        compose.waitForIdle()
+        warte(64)
+        tippe("Muster, Eva")
+        tippe(buchen)
+        assertEquals(false, q.gesucht)
+    }
+
     // ---- Sperren --------------------------------------------------------------------
 
     private fun zeigeSperren(q: Gehalten, antwort: PlatzErgebnis) {
@@ -265,6 +300,20 @@ class PlaetzeAblaufTest {
         zaehle("Das geht gerade nicht.").assertCountEquals(1)
         knopf("1 Buchung verdrängen").assertIsEnabled()
         knopf("Sperren").assertDoesNotExist()
+    }
+
+    /** Der Haken nennt keine Zahl. */
+    @Test
+    fun wieVieleVerdraengtSindStehtInDerLeiste() {
+        val q = Gehalten(PlatzAttrappe(platzrechte = true))
+        val m = zeige(q) { oeffne(PlatzAttrappe.SPERRE) }
+        tippe("Sperrung bearbeiten")
+        tippe("Änderungen speichern")
+        q.antworten.antworte(PlatzErgebnis(true, "Sperrung geändert, 1 Buchung verdrängt.", zeigen = true))
+        assertNotNull("erst der Haken", m.fenster)
+        warte(1_500)
+        assertNull(m.fenster)
+        zaehle("1 Buchung verdrängt.").assertCountEquals(1)
     }
 
     // ---- Stornieren -----------------------------------------------------------------
@@ -438,6 +487,10 @@ class PlaetzeAblaufTest {
         warte(1_500)
         tippe(compose.onNode(isToggleable()))
         assertEquals(2, q.antworten.size)
+        q.antworten.antworte(ohneAntwort)
+        warte(1_500)
+        tippe(compose.onNode(isToggleable()))
+        assertEquals("auch das Ausschalten ist noch offen", 3, q.antworten.size)
     }
 
     // ---- Mitspielen in der Liste --------------------------------------------------------
@@ -571,7 +624,7 @@ class PlaetzeAblaufTest {
         zaehle("Das Spiel ist schon voll.").assertCountEquals(1)
     }
 
-    /** Das Aktualisieren begann vor dem Nein und weiss nichts davon. */
+    /** Das Aktualisieren begann vor dem Nein und weiss nichts davon, auch wenn das Nachsehen ohne Antwort blieb. */
     @Test
     fun aelteresAktualisierenNimmtDenGrundNichtWeg() {
         val q = Spiele()
@@ -580,13 +633,31 @@ class PlaetzeAblaufTest {
         val langsam = CompletableDeferred<Unit>()
         q.wartet = langsam
         compose.runOnUiThread { s.vonHand() }
-        q.wartet = null
         q.antworten.antworte(PlatzErgebnis(false, "Das geht gerade nicht."))
+        // Diese Uhr stellt der Looper, nicht Compose.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(NACHSEHEN))
         warte(1_500)
+        zaehle("Das geht gerade nicht.").assertCountEquals(1)
         compose.runOnUiThread { langsam.complete(Unit) }
         compose.waitForIdle()
         warte(500)
         zaehle("Das geht gerade nicht.").assertCountEquals(1)
+    }
+
+    /** Meldet es die Leiste, weil man inzwischen woanders ist, vibriert nicht spaeter noch die Zeile. */
+    @Test
+    fun inDerBelegungBleibtKeinImpulsLiegen() {
+        val q = Spiele()
+        zeigeSpiele(q)
+        tippe(mitspielen)
+        tippe("Belegung")
+        q.dabei()
+        q.antworten.antworte(PlatzErgebnis(true, "Du bist eingetragen."))
+        warte(500)
+        zaehle("Du bist eingetragen.").assertCountEquals(1)
+        tippe("Meine & offene Spiele")
+        warte(500)
+        assertEquals(0, haken)
     }
 
     /** Traegt man sich anderswo ein, wechselt die Zeile beim Nachladen still. */

@@ -585,7 +585,8 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
                     bild = bild,
                 ) {
                     k.senden("buchen") {
-                        m.buchen(b.platzId, b.tag, start, art, mitglieder, gaeste, sucht, if (sucht && nochPlatz) filter else Suchfilter.OFFEN)
+                        val suche = sucht && nochPlatz
+                        m.buchen(b.platzId, b.tag, start, art, mitglieder, gaeste, suche, if (suche) filter else Suchfilter.OFFEN)
                     }
                 }
             }
@@ -1209,8 +1210,8 @@ private fun Ausschreiben(m: PlaetzeModell, b: TagesBelegung, k: Knoepfe) {
     KnopfGruppe(beenden, mitKarte = false) {
         // Unterwegs steht der Schalter schon auf aus; scheitert es, springt er mit dem Grund darunter zurueck.
         SuchKarte(an && !beenden.laeuft, k.vorgang.eingabe { neu ->
-            // Nach "Suche starten" ohne Antwort laeuft sie vielleicht schon.
-            if (!neu && (gesucht || k.offen("suche"))) k.senden("beenden") { m.sucheBeenden(b.belegungId) } else an = neu
+            // Nach "Suche starten" ohne Antwort laeuft sie vielleicht schon, nach dem Ausschalten vielleicht noch.
+            if (!neu && (gesucht || k.offen("suche") || k.offen("beenden"))) k.senden("beenden") { m.sucheBeenden(b.belegungId) } else an = neu
         })
     }
     if (an) {

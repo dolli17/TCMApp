@@ -84,7 +84,7 @@ private data class SperrErgebnis(
  * Weg liegen, steht deren Zahl in `kollisionen` - dann fragt das Blatt nach.
  * `ohneAntwort`: Ob es trotzdem geklappt hat, ist offen. Zeigt sich danach,
  * dass es so ist, oder nach einem Nein, dass es schon so war, steht die
- * Meldung dazu in `erfolg`.
+ * Meldung dazu in `erfolg`. `zeigen`: Die Meldung sagt mehr als der Haken.
  */
 data class PlatzErgebnis(
     val ok: Boolean,
@@ -92,6 +92,7 @@ data class PlatzErgebnis(
     val kollisionen: Int? = null,
     val ohneAntwort: Boolean = false,
     val erfolg: String? = null,
+    val zeigen: Boolean = false,
 )
 
 // ---- Quelle -----------------------------------------------------------------------
@@ -397,7 +398,7 @@ class Platzdaten(private val client: SupabaseClient) : PlatzQuelle {
         verdraengen: Boolean,
     ): PlatzErgebnis = try {
         val e = gesperrt("sperrung_aendern", sperrParameter(belegungId, platzIds, von, bis, typCode, grund, verdraengen))
-        PlatzErgebnis(ok = true, meldung = PlaetzeLogik.sperreGeaendert(e.verdraengt))
+        PlatzErgebnis(ok = true, meldung = PlaetzeLogik.sperreGeaendert(e.verdraengt), zeigen = e.verdraengt > 0)
     } catch (e: Meldung) {
         sperrFehler(e)
     }

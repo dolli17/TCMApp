@@ -403,9 +403,10 @@ class PlaetzeModell(
         scope.launch { laden(still = true) }
     }
 
-    private fun geschafft(text: String, ziel: Markierung?): Knopfstand {
+    private fun geschafft(text: String, ziel: Markierung?, zeigen: Boolean = false): Knopfstand {
         nachladen()
         return Knopfstand.Geschafft(text, danach = {
+            if (zeigen) melden(text, gesehen = false)
             markiert = ziel
             auswahl = null
         })
@@ -433,7 +434,7 @@ class PlaetzeModell(
         kollision: (Int) -> Unit = {},
         steht: ((List<TagesBelegung>) -> Boolean)? = null,
     ): Knopfstand = when {
-        r.ok -> geschafft(r.meldung, ziel)
+        r.ok -> geschafft(r.meldung, ziel, r.zeigen)
         steht != null && imPlan(tag, steht) -> geschafft(r.erfolg ?: r.meldung, ziel)
         r.ohneAntwort -> offen(vielleicht)
         r.kollisionen != null -> {

@@ -250,7 +250,7 @@ class PlatzdatenServerTest : ServerTest() {
     fun sperreAendern() = runBlocking {
         server.rpc("sperrung_aendern", """[{"angelegt":2,"verdraengt":2}]""")
         assertEquals(
-            PlatzErgebnis(true, "Sperrung geändert, 2 Buchungen verdrängt."),
+            PlatzErgebnis(true, "Sperrung geändert, 2 Buchungen verdrängt.", zeigen = true),
             daten.aendereSperre("b4", listOf("c1", "c2"), zehnUhr, elfUhr, "sperre", "Pflege", verdraengen = true),
         )
         assertEquals(
