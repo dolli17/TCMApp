@@ -198,7 +198,7 @@ final class PushZentrale {
                 self?.markeAngekommen(nil)
             }
         }
-        return Task.isCancelled ? nil : daten.map(Pushmarke.hex)
+        return daten.map(Pushmarke.hex)
     }
 
     /// Vom App-Delegate: die Marke oder (nil) der Fehlschlag.
