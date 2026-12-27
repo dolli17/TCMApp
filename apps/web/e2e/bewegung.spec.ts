@@ -1,10 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { anmelden, NUTZER, oeffneFreieStunde, PASSWORT, PERSON_ID, tagIn } from "./hilfen";
+import { anmelden, kapselIn, NUTZER, oeffneFreieStunde, PASSWORT, PERSON_ID, tagIn } from "./hilfen";
 
 /**
  * Bewegung und Rückmeldung (Pakete 1 und 2):
- * - Knöpfe laden mit Kreisel und zeigen danach ein Häkchen
  * - Erfolg kommt unten als Toast, mit „Rückgängig“, wo es geht
+ *   (was der Knopf selbst zeigt, steht in knopf-laden.spec.ts)
  * - Ladebalken beim Seitenwechsel, die neue Seite blendet ein
  * - die Markierung eines Reiters gleitet zum neuen Eintrag
  * Pakete 3 und 4:
@@ -62,35 +62,6 @@ test.describe("Bewegung und Rückmeldung", () => {
     await expect(page.locator(".reiter-geist")).toHaveCount(0);
   });
 
-  test("Speichern: Kreisel im Knopf, danach Häkchen und Toast", async ({ page }) => {
-    await anmelden(page, NUTZER.admin);
-    await page.goto(`/admin/mitglieder/${PERSON_ID.mitglied}?teil=stammdaten`);
-    await page.route("**/admin/mitglieder/**", async (route) => {
-      if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, 800));
-      await route.continue();
-    });
-    const karte = page.getByRole("region", { name: "Notfallkontakt" });
-    const feld = karte.getByLabel("Verhältnis");
-    const alt = await feld.inputValue();
-    await feld.fill(alt === "Mutter" ? "Vater" : "Mutter");
-    // Der einzige Knopf der Karte; sein Name wechselt beim Speichern.
-    const knopf = karte.getByRole("button");
-    // Die Breite im Layout: Nach dem Klick federt der Knopf noch zurück.
-    const breiteJetzt = () => knopf.evaluate((k: HTMLElement) => k.offsetWidth);
-    const breite = await breiteJetzt();
-    await knopf.click();
-
-    await expect(knopf.locator(".knopf-inhalt")).toHaveAttribute("data-zustand", "laedt");
-    await expect(knopf).toHaveAccessibleName("Wird gespeichert…");
-    expect(await breiteJetzt()).toBe(breite);
-
-    await expect(knopf.locator(".knopf-inhalt")).toHaveAttribute("data-zustand", "fertig", { timeout: 15_000 });
-    await expect(knopf).toHaveAccessibleName("Gespeichert");
-    await expect(page.locator(".toast-ort .hinweis.erfolg")).toBeVisible();
-    // Nach gut einer Sekunde steht wieder „Speichern“ im Knopf
-    await expect(knopf).toHaveAccessibleName("Speichern", { timeout: 5_000 });
-  });
-
   test("Getränk: „Rückgängig“ im Toast nimmt die Buchung zurück", async ({ page }) => {
     await aufzeichnen(page);
     await anmelden(page, NUTZER.mitglied);
@@ -125,7 +96,7 @@ test.describe("Bewegung und Rückmeldung", () => {
     const text = `Bewegungstest ${Date.now()}`;
     await page.getByLabel("Notiz für den Vorstand").fill(text);
     await page.locator(".notiz-feld").getByRole("button").click();
-    await expect(page.locator(".toast-ort .hinweis.erfolg")).toContainText("Notiz gespeichert", { timeout: 15_000 });
+    await expect(kapselIn(page.locator(".notiz-feld"))).toBeVisible({ timeout: 15_000 });
     const eintrag = page.locator(".verlauf-eintrag", { hasText: text });
     await eintrag.getByRole("button", { name: "Notiz löschen" }).click();
     const loeschen = eintrag.getByRole("button", { name: "Wirklich löschen" });

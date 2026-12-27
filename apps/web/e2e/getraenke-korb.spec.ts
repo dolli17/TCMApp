@@ -150,7 +150,7 @@ test.describe("Getränke-Korb", () => {
     await mehr.click();
     await page.getByRole("button", { name: "Eintragen" }).click();
 
-    await expect(page.getByRole("button", { name: "Wird eingetragen…" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Eintragen" })).toHaveAttribute("data-stand", "laedt");
     await expect(mehr).toBeDisabled();
     await expect(page.getByRole("button", { name: /eins weniger/ }).first()).toBeDisabled();
 

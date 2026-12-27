@@ -13,6 +13,7 @@ import {
   alsListendatum,
   anmelden,
   freieStunde,
+  kapselIn,
   mitspielerWaehlen,
   MITSPIELER,
   NUTZER,
@@ -589,9 +590,7 @@ test.describe("Admin-Dashboard", () => {
       .getByRole("form", { name: "Regeln fürs Buchen" })
       .getByRole("button", { name: "Speichern" })
       .click();
-    await expect(page.locator(".hinweis.erfolg").first()).toContainText("gespeichert", {
-      timeout: 15_000,
-    });
+    await expect(kapselIn(page)).toBeVisible({ timeout: 15_000 });
 
     await page.reload();
     await expect(page.getByRole("spinbutton", { name: "Buchungsvorlauf in Tagen" })).toHaveValue(neu);
@@ -602,7 +601,7 @@ test.describe("Admin-Dashboard", () => {
       .getByRole("form", { name: "Regeln fürs Buchen" })
       .getByRole("button", { name: "Speichern" })
       .click();
-    await expect(page.locator(".hinweis.erfolg").first()).toBeVisible({ timeout: 15_000 });
+    await expect(kapselIn(page)).toBeVisible({ timeout: 15_000 });
   });
 
   test("das Kontingent erklärt, dass 0 unbegrenzt bedeutet", async ({ page }) => {

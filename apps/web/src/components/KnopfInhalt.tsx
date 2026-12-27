@@ -82,20 +82,20 @@ const ERNEUT = [
 /** Das Erste, was in eine Zeile passt; sonst der eigene Name, der umbrechen darf. */
 function Erneut({ children }: { children: ReactNode }) {
   const ort = useRef<HTMLSpanElement>(null);
-  const [stufe, setStufe] = useState(0);
+  const [stand, setStand] = useState({ stufe: 0 }); // je Messung ein neues Objekt, auch wenn die Stufe gleich bleibt
 
   useLayoutEffect(() => {
     const k = ort.current?.closest("button");
     if (!ort.current || !k) return;
     const s = getComputedStyle(k);
-    if (ort.current.offsetWidth > k.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) setStufe(stufe + 1);
-  }, [stufe]);
+    if (ort.current.offsetWidth > k.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) setStand({ stufe: stand.stufe + 1 });
+  }, [stand]);
 
   useEffect(() => {
-    const vonVorn = () => setStufe(0);
+    const vonVorn = () => setStand({ stufe: 0 });
     window.addEventListener("resize", vonVorn);
     return () => window.removeEventListener("resize", vonVorn);
   }, []);
 
-  return stufe < ERNEUT.length ? <span ref={ort} className="knopf-erneut">{ERNEUT[stufe]}</span> : children;
+  return stand.stufe < ERNEUT.length ? <span ref={ort} className="knopf-erneut">{ERNEUT[stand.stufe]}</span> : children;
 }

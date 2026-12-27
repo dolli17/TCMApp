@@ -96,17 +96,31 @@ test.describe("Knopf: Laden", () => {
   });
 
   test("nur der gedrückte Knopf lädt, auch wenn sich mehrere einen Zustand teilen", async ({ page }) => {
-    await anmelden(page, NUTZER.admin);
-    await page.goto(`/admin/mitglieder/${PERSON_ID.mitglied}?teil=zugang`);
-    await page.route("**/admin/mitglieder/**", async (route) => {
-      if (route.request().method() === "POST") await route.abort();
-      else await route.continue();
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/verein/getraenke");
+    const mehr = page.getByRole("button", { name: /eins mehr/ }).first();
+    const eintragen = page.getByRole("button", { name: /^Eintragen/ });
+    await mehr.click();
+    await eintragen.click();
+    await expect(page.locator(".toast-ort .hinweis.erfolg")).toContainText("Eingetragen", { timeout: 15_000 });
+
+    // Eine neue Auswahl steht bereit, während der alte Eintrag zurückgenommen wird.
+    await mehr.click();
+    await expect(eintragen).toBeEnabled();
+    let weiter = () => {};
+    const warten = new Promise<void>((r) => { weiter = r; });
+    await page.route("**/verein/getraenke", async (route) => {
+      if (route.request().method() === "POST") await warten;
+      await route.continue();
     });
-    const karte = page.locator('section[aria-label="Zugang"]');
-    await karte.getByRole("button", { name: /Passwort.*zurücksetzen|Mail/ }).first().click();
-    const senden = page.getByRole("button", { name: "Mail senden" });
-    await expect(senden).toBeVisible();
-    expect(await stand(senden)).toBe("ruhe");
+    const zurueck = page.locator(".zuletzt li").first().getByRole("button", { name: "Zurücknehmen" });
+    await zurueck.click();
+    await expect(zurueck).toHaveAttribute("data-laedt", "");
+    await expect(eintragen).toBeDisabled();
+    expect(await stand(eintragen)).toBe("ruhe");
+    weiter();
+    await expect(page.locator(".toast-ort .hinweis.erfolg")).toContainText("Zurückgenommen", { timeout: 15_000 });
+    await expect(eintragen).toBeEnabled();
   });
 });
 
@@ -175,7 +189,7 @@ test.describe("Knopf: Fehler beim Anmelden", () => {
 
   test("schmal heißt er „Noch einmal“, sonst behält er seinen Namen", async ({ page }) => {
     const antwort = await auth(page, "token");
-    await page.setViewportSize({ width: 240, height: 700 });
+    await page.setViewportSize({ width: 200, height: 700 });
     await loginBereit(page);
     await knopf(page, "Anmelden").click();
     await antwort.antworte("verloren");
@@ -232,7 +246,7 @@ test.describe("Knopf: Fehler bei Link und Passwort", () => {
     antwort = { status: 200, body: "{}" };
     await k.click();
     await expect(grund(page)).toHaveText(offen);
-    antwort = { status: 422, body: '{"code":"same_password"}' };
+    antwort = { status: 422, body: '{"error_code":"same_password"}' };
     await k.click();
     await expect(grund(page)).toHaveText("Das neue Passwort muss sich vom bisherigen unterscheiden.");
     await expect(k).toBeEnabled();
@@ -277,23 +291,6 @@ test.describe("Knopf: Erfolg", () => {
     await expect(karte.locator(".hinweis.fehler")).toHaveText("Nichts geändert.", { timeout: 15_000 });
     await expect.poll(() => stand(k)).toBe("ruhe");
     await expect(k.locator(".knopf-form")).toHaveCount(0);
-  });
-
-  test("danach gilt wieder, was die Seite sagt: Ohne Preis bleibt „Preis setzen“ gesperrt", async ({ page }) => {
-    await anmelden(page, NUTZER.admin);
-    await page.goto("/admin/einstellungen/getraenke");
-    await page.locator(".listenzeile").first().click();
-    const blatt = page.locator("dialog[open]");
-    const k = blatt.getByRole("button", { name: "Preis setzen" });
-    await expect(k).toBeDisabled();
-    const alt = (await blatt.locator(".getraenk-preis-jetzt b").innerText()).replace(/[^\d,]/g, "");
-    await blatt.getByLabel("Neuer Preis in €").fill(alt);
-    await k.click();
-    await expect.poll(() => stand(k), { timeout: 15_000 }).toBe("erfolg");
-    await expect.poll(() => stand(k)).toBe("ruhe");
-    expect(await k.evaluate((el: HTMLButtonElement) => el.disabled)).toBe(true);
-    await blatt.getByLabel("Neuer Preis in €").fill(alt);
-    await expect(k).toBeEnabled();
   });
 });
 

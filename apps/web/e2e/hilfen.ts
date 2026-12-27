@@ -194,6 +194,11 @@ export function erfolgIn(bereich: Page | Locator): Locator {
   return seite.locator(".toast-ort .hinweis.erfolg").or(bereich.locator(".hinweis.erfolg"));
 }
 
+/** Der Knopf, der gerade selbst zeigt, dass es geklappt hat: Haken und Kapsel statt Toast (components/KnopfInhalt.tsx). */
+export function kapselIn(bereich: Page | Locator): Locator {
+  return bereich.locator('button[data-stand="erfolg"]');
+}
+
 /**
  * Nach dem Buchen: das Blatt zeigt die Bestätigung (wie in der iOS-App);
  * „Fertig“ schließt es.

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { berlinTime, NAMEN_VERBORGEN_TEXT } from "@tcm/core";
-import { anmelden, NUTZER, PERSON_ID, platzId, tagIn } from "./hilfen";
+import { anmelden, kapselIn, NUTZER, PERSON_ID, platzId, tagIn } from "./hilfen";
 import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
 import { alsKonto } from "./verwaltung-hilfen";
 
@@ -58,7 +58,7 @@ test.describe("Namen in der Belegung", () => {
     await schalter.uncheck();
     await expect(page.locator(".vorschau-beleg")).toContainText(NAMEN_VERBORGEN_TEXT);
     await form.getByRole("button", { name: "Speichern" }).click();
-    await expect(page.locator(".hinweis.erfolg").first()).toContainText("gespeichert", { timeout: 15_000 });
+    await expect(kapselIn(form)).toBeVisible({ timeout: 15_000 });
 
     await page.reload();
     await expect(page.getByRole("form", { name: "Regeln fürs Buchen" }).getByRole("checkbox", { name: SCHALTER })).not.toBeChecked();
