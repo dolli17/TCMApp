@@ -11,7 +11,7 @@ import { HinweisFeld } from "@/components/HinweisFeld";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
-import { Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung, useMeldung } from "@/components/Rueckmeldung";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 
 /**
@@ -308,7 +308,7 @@ function PreisImBlatt({ getraenk: g }: { getraenk: GetraenkZeile }) {
   const heute = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
   const [preis, setPreis] = useState("");
   const [ab, setAb] = useState(heute);
-  const [meldung, setMeldung] = useState<Meldung | null>(null);
+  const [meldung, setMeldung] = useMeldung();
   const [laeuft, starte] = useTransition();
   const geplant = g.naechster_preis_cent !== null && g.naechster_preis_ab !== null;
 
@@ -370,7 +370,7 @@ function PreisImBlatt({ getraenk: g }: { getraenk: GetraenkZeile }) {
           });
         }}
       >
-        <KnopfInhalt laedt={laeuft} ladetext="Wird gesetzt…" erfolg={meldung?.amKnopf} verdeckt={() => setMeldung({ ...meldung!, amKnopf: false })}>Preis setzen</KnopfInhalt>
+        <KnopfInhalt laedt={laeuft} ladetext="Wird gesetzt…" erfolg={meldung} verdeckt={() => setMeldung({ ...meldung!, amKnopf: false })}>Preis setzen</KnopfInhalt>
       </button>
     </section>
   );

@@ -161,30 +161,35 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
 |---|---|
 | `KnopfInhalt laedt` | Beschriftung bleibt bis zum Ergebnis (auch wenn man derweil tippt), Knopf bleibt unten, ab 300 ms der Balken. Gefüllte Knöpfe mit dunklem Grund, alle anderen mit Fläche getönt (`--knopf-balken` in `bewegung.css`) |
 | Knöpfe als Text, `.gruppen-zeile`; Knöpfe mit `data-laden` statt `KnopfInhalt` | Kreisel wie bisher |
-| `erfolg` | grüner Kreis, Haken, Kapsel. Passt der Text nicht, bleibt es beim Haken |
+| `erfolg` mit `amKnopf` | grüner Kreis, Haken, Kapsel. Passt der Text nicht, bleibt es beim Haken |
 | neuer `fehler` | roter Kreis mit „!“, dann klappt `KnopfMitGrund` den Grund auf |
 | weder noch | der Knopf geht zurück, das Ergebnis steht woanders |
 
-- **`erfolg` nur, wenn derselbe Knopf stehen bleibt** und keine Meldung mehr dazu sagt. Dann trägt die
-  `Meldung` `amKnopf` und bleibt still: eine Rückmeldung je Ergebnis. So ist es bei Stammdaten, Notfallkontakt,
-  Tennis, Buchungsregeln, Merkmal, Notiz, Getränkepreis und Thekengerät.
-- **Zu sehen sein muss er auch.** Nach Enter im Feld steht der Knopf oft unter der festen Navigation oder außerhalb
-  des Fensters. `KnopfInhalt` prüft das einmal, wenn das Ergebnis kommt: Liegt die Mitte des Knopfs nicht frei, geht er
-  still zurück und ruft `verdeckt`. Dort nimmt das Formular `amKnopf` zurück, und die Meldung kommt als Toast oder im
-  Dialog am Formular. Nichts rollt, der Fokus bleibt, angesagt wird nur diese Meldung.
+- **Haken nur, wenn derselbe Knopf stehen bleibt** und keine Meldung mehr dazu sagt. Dann trägt die
+  `Meldung` (`useMeldung`, an `erfolg`) `amKnopf` und bleibt still: eine Rückmeldung je Ergebnis. So ist es bei
+  Stammdaten, Notfallkontakt, Tennis, Buchungsregeln, Merkmal, Notiz, Getränkepreis und Thekengerät.
+- **Gesehen ist der Erfolg erst, wenn der Haken steht** und die Mitte des Knopfs dabei frei liegt. Sonst sagt es die
+  Meldung, ein einziges Mal. `KnopfInhalt` prüft das, wenn das Ergebnis kommt (nach Enter im Feld steht der Knopf oft
+  unter der festen Navigation) und noch einmal beim fertigen Haken (gedreht, weggescrollt, etwas liegt darüber): Der
+  Knopf geht still zurück und ruft `verdeckt`. Dort nimmt das Formular `amKnopf` zurück, und die Meldung kommt als
+  Toast oder im Dialog am Formular. Nichts rollt, der Fokus bleibt.
+- Geht der Knopf vorher ganz weg, kommt die Meldung als Toast, dort, wo man dann ist: beim Seitenwechsel aus
+  `KnopfInhalt`, bei geschlossenem Blatt aus `useMeldung`, auch eine Ablehnung. Nach dem Haken kommt nichts mehr.
+- Angesagt wird der Erfolg erst mit dem fertigen Haken, sonst hörte man ihn mit der Meldung doppelt.
 - Ein neues Ergebnis nimmt den Toast des vorigen aus demselben Formular weg (`Rueckmeldung`). Sonst stünde
   „Keine Änderungen.“ noch neben dem Haken. Fremde Toasts bleiben, vor allem die mit „Rückgängig“.
 - Sagt die Meldung mehr als „hat geklappt“ (Preis gilt erst später, Hinweis zur neuen E-Mail, „Keine Änderungen.“),
   gibt die Server-Aktion `mehr` zurück und der Text bleibt, ohne Kapsel. Sagt sie immer mehr („2 Stunden
   eingetragen.“ im Arbeitsdienst), bekommt der Knopf kein `erfolg`. „Rückgängig“ bleibt im Toast.
-- Schließt sich das Blatt oder verschwindet der Knopf (Leiste „Ungespeicherte Änderungen“, Mandat,
-  Beitragsart), bleibt vorerst der Toast. Der Haken vor dem Wechsel folgt.
+- Schließt das Speichern selbst das Blatt oder verschwindet der Knopf damit (Leiste „Ungespeicherte
+  Änderungen“, Mandat, Beitragsart), bleibt vorerst der Toast. Der Haken vor dem Wechsel folgt.
 - Der Text der Kapsel entsteht aus dem `ladetext`: „Wird eingetragen…“ wird „Eingetragen“. Der Ladetext selbst
   ist nur noch zu hören.
 - Der Knopf bekommt weiter `disabled`, solange `laedt` gilt. Am geklickten macht `knopf-vorgang.ts` daraus
   `aria-disabled` samt Sperre, sonst verlöre er den Fokus. Teilen sich mehrere Knöpfe ein `laedt`, bewegt
   sich nur der geklickte.
-- Jedes Ergebnis spielt im Knopf einmal. Blendet React ihn dabei aus und wieder ein (Suspense), ruht er und ist frei.
+- Jedes Ergebnis spielt im Knopf einmal. Blendet React ihn dabei aus und wieder ein (Suspense), ruht er und ist frei;
+  war der Haken noch nicht zu sehen, sagt es der Toast.
 - Kiosk: Balken ja, denn die Knöpfe sind dieselben und am Tablet dauert es am ehesten; kein Haken, die Ansicht
   danach bestätigt groß.
 - **`fehler` kommt aus `useFehlschlag`** und ist je Versuch ein neues Objekt. Beim Absenden bleibt der alte

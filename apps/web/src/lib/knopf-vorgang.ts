@@ -60,6 +60,12 @@ export function ansageOrt(k: HTMLElement) {
   return ort;
 }
 
+/** Ist die Mitte im Bild, und liegt nichts darüber (feste Leiste, Dialog)? */
+function zuSehen(k: HTMLElement) {
+  const r = k.getBoundingClientRect();
+  return k.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+}
+
 /**
  * Sperrt gegen den zweiten Klick und gegen Enter im Feld (das klickt den Knopf).
  * `disabled` täte das auch, nähme dem Knopf aber den Fokus; `statt` nimmt es deshalb
@@ -183,11 +189,23 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
     entsperren,
     ende,
 
-    /** Kreis mit Haken, dann Kapsel mit kurzem Text, dann zurück. Gesperrt, bis die Kapsel steht. */
-    erfolg(text: string) {
-      if (!art) return ende(); // ohne Fläche keine Kapsel
+    /**
+     * Kreis mit Haken, dann Kapsel mit kurzem Text, dann zurück. Gesperrt, bis die Kapsel steht.
+     * `gesehen` kommt einmal, sobald der Haken steht. War der Knopf dann oder schon am Anfang nicht
+     * zu sehen, geht er still zurück. Verschwindet er vorher ganz (`ende`), kommt es nicht.
+     */
+    erfolg(text: string, gesehen: (ja: boolean) => void) {
+      let offen = true;
+      const melde = (ja: boolean) => {
+        if (!offen) return;
+        offen = false;
+        if (ja) sage(text);
+        else ende();
+        gesehen(ja);
+      };
+      if (!art || !zuSehen(k)) return melde(false); // ohne Fläche keine Kapsel
+      const hakenSteht = () => melde(zuSehen(k));
       uhren.splice(0).forEach(clearTimeout);
-      sage(text);
       const voll = !still && performance.now() - seit > BALKEN_AB ? 180 : 0;
       oeffnen = sperren(k);
       k.dataset.stand = "erfolg";
@@ -213,6 +231,7 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
         bewege(balken, { opacity: 0 }, dauer);
         bewege(form, [grund, farbe("--green-satt")], dauer);
         bewege(da, { opacity: [0, 1] }, dauer);
+        nach(dauer, hakenSteht);
         nach(dauer, frei);
         nach(dauer + STEHT, () => {
           gedreht = ende;
@@ -244,6 +263,7 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
         bewege(form, { scale: [0.94, 1] }, 240, 340, FEDER);
         bewege(da, { opacity: [0, 1], translate: ["-9px -50%", "-9px -50%"] }, 60, 300);
         zeige(da.querySelector("path")!, { strokeDashoffset: [1, 0] }, 240, 340);
+        nach(580, hakenSteht);
         if (wort.isConnected) {
           bewege(form, [kreis, mass(kapsel)], 440, 580);
           bewege(da, { translate: ["-9px -50%", mitte] }, 440, 580);

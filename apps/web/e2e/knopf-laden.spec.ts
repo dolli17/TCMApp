@@ -34,6 +34,17 @@ async function auth(page: Page, pfad: string) {
 }
 const nein = { status: 400, body: JSON.stringify({ code: "invalid_credentials", message: "Invalid login credentials" }) };
 
+/** Hält das nächste Speichern fest, bis `weiter` kommt. */
+async function speichernHalten(page: Page) {
+  let weiter = () => {}, da = () => {};
+  const frei = new Promise<void>((r) => { weiter = r; }), unterwegs = new Promise<void>((r) => { da = r; });
+  await page.route((url) => url.port === "3000", async (route) => {
+    if (route.request().method() === "POST") { da(); await frei; }
+    await route.continue();
+  });
+  return { unterwegs, weiter };
+}
+
 async function loginBereit(page: Page, pfad = "/login") {
   await page.goto(pfad);
   await page.waitForLoadState("networkidle");
@@ -415,6 +426,7 @@ test.describe("Knopf: Erfolg", () => {
   test("die Kapsel löst die vorige Meldung desselben Formulars ab, keine fremde", async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 1460 });
     await anmelden(page, NUTZER.admin);
+    await page.clock.install();
     await page.goto("/admin/einstellungen/buchen");
     await page.waitForLoadState("networkidle");
     const vorlauf = page.getByRole("spinbutton", { name: "Buchungsvorlauf in Tagen" });
@@ -423,10 +435,12 @@ test.describe("Knopf: Erfolg", () => {
     const alt = await vorlauf.inputValue();
     await k.click();
     await expect(toast).toHaveText("Keine Änderungen.", { timeout: 15_000 });
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 500)); // sonst geht der Toast bei langsamer Antwort von selbst
     await vorlauf.fill(String(Number(alt) + 1));
     await k.click();
-    await expect.poll(() => stand(k), { timeout: 15_000, intervals: [30] }).toBe("erfolg");
-    await expect(toast).toHaveCount(0, { timeout: 500 });
+    await expect.poll(() => stand(k), { timeout: 15_000 }).toBe("erfolg");
+    await expect(toast).toHaveCount(0);
+    await page.clock.resume();
     await expect.poll(() => stand(k)).toBe("ruhe"); // sonst zählt unten noch diese Kapsel
     await vorlauf.fill(alt);
     await k.click();
@@ -444,25 +458,106 @@ test.describe("Knopf: Erfolg", () => {
     await expect(toast).toHaveText("Notiz gelöscht.Rückgängig");
   });
 
-  test("wer das Gerät dreht, sieht die Bestätigung trotzdem", async ({ page }) => {
+  test("wer dreht oder wegscrollt, bevor der Haken steht, sieht die Bestätigung trotzdem", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await anmelden(page, NUTZER.mitglied);
+    await page.clock.install();
     await page.goto("/konto/notfall");
     await page.waitForLoadState("networkidle");
     const feld = page.getByLabel("Verhältnis");
     const k = page.getByRole("button", { name: "Speichern" });
+    const toast = page.locator(".toast-ort .hinweis");
     const breite = () => k.evaluate((el: HTMLElement) => el.offsetWidth);
-    const vorher = await breite();
+    const drehen = async (height: number) => {
+      const vorher = await breite();
+      await page.setViewportSize({ width: 800, height });
+      expect(await breite()).not.toBe(vorher);
+    };
+    for (const [danach, zuSehen] of [
+      [() => drehen(390), false],
+      [() => page.evaluate(() => { document.body.style.paddingBottom = "200vh"; scrollTo({ top: innerHeight * 1.5, behavior: "instant" }); }), false],
+      [() => drehen(700), true],
+    ] as const) {
+      await page.setViewportSize({ width: 390, height: 800 });
+      await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+      const gesagt = await ansagen(page);
+      await feld.fill(await feld.inputValue() === "Mutter" ? "Vater" : "Mutter");
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100)); // Der Haken steht erst, wenn sie weiterläuft.
+      await k.click();
+      await expect.poll(() => stand(k), { timeout: 15_000 }).toBe("erfolg");
+      await danach();
+      await page.clock.resume();
+      if (zuSehen) {
+        await erwarteKapsel(k);
+        await expect(k.locator(".knopf-form > .knopf-ergebnis")).toHaveText("Gespeichert");
+      } else {
+        await expect(toast).toHaveText("Notfallkontakt gespeichert.");
+        await expect(toast).toBeInViewport({ ratio: 1 });
+      }
+      await expect.poll(() => stand(k)).toBe("ruhe");
+      await expect(k).toBeEnabled();
+      await expect(toast).toHaveCount(zuSehen ? 0 : 1);
+      expect((await gesagt()).filter((t) => t !== "Wird gespeichert…")).toEqual([zuSehen ? "Gespeichert" : "Notfallkontakt gespeichert."]);
+    }
+  });
 
-    await feld.fill(await feld.inputValue() === "Mutter" ? "Vater" : "Mutter");
+  test("wechselt man die Seite, bevor der Haken steht, kommt die Bestätigung dort", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await anmelden(page, NUTZER.admin);
+    const vorlauf = page.getByRole("spinbutton", { name: "Buchungsvorlauf in Tagen" });
+    const k = page.getByRole("form", { name: "Regeln fürs Buchen" }).getByRole("button", { name: "Speichern" });
+    const toast = page.locator(".toast-ort .hinweis");
+    const wechseln = () => page.getByRole("link", { name: "Mitgliederfelder" }).first().click();
+    const angekommen = () => expect(page.getByRole("button", { name: "Merkmal anlegen" })).toBeVisible({ timeout: 15_000 });
+    await page.goto("/admin/einstellungen/buchen");
+    await page.waitForLoadState("networkidle");
+    const alt = await vorlauf.inputValue();
+    const gesagt = await ansagen(page);
+    const { unterwegs, weiter } = await speichernHalten(page);
+    await vorlauf.fill(String(Number(alt) + 1));
+    await vorlauf.press("Enter");
+    await unterwegs;
+    await wechseln();
+    weiter();
+    await angekommen();
+    await expect(toast).toHaveText("Einstellungen gespeichert.");
+    expect((await gesagt()).filter((t) => t !== "Wird gespeichert…")).toEqual(["Einstellungen gespeichert."]);
+
+    // Hat man den Haken gesehen, kommt beim Wechsel nichts nach.
+    await page.setViewportSize({ width: 1600, height: 1460 });
+    await page.goto("/admin/einstellungen/buchen");
+    await page.waitForLoadState("networkidle");
+    await expect(vorlauf).toHaveValue(String(Number(alt) + 1));
+    await vorlauf.fill(alt);
     await k.click();
-    await expect.poll(() => stand(k), { timeout: 15_000, intervals: [30] }).toBe("erfolg");
-    await page.setViewportSize({ width: 800, height: 390 });
-    expect(await breite()).not.toBe(vorher);
-    await k.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" })); // quer steht er sonst unter der Navigation
     await erwarteKapsel(k);
-    await expect(k.locator(".knopf-form > .knopf-ergebnis")).toHaveText("Gespeichert");
-    await expect.poll(() => stand(k)).toBe("ruhe");
+    await wechseln();
+    await angekommen();
+    await expect(toast).toHaveCount(0);
+  });
+
+  test("schließt man das Blatt, bevor der Haken steht, kommt die Bestätigung auf der Seite", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    const toast = page.locator(".toast-ort .hinweis");
+    const blatt = page.getByRole("dialog", { name: "Merkmal bearbeiten" });
+    const k = blatt.getByRole("button", { name: "Speichern" });
+    for (const wann of ["laedt", "erfolg"]) {
+      await page.clock.install();
+      await page.goto("/admin/einstellungen/mitgliederfelder?bearbeiten=foto");
+      await page.waitForLoadState("networkidle");
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+      const { unterwegs, weiter } = await speichernHalten(page);
+      await k.click();
+      await unterwegs;
+      if (wann === "erfolg") weiter();
+      await expect.poll(() => stand(k), { timeout: 15_000 }).toBe(wann);
+      await page.keyboard.press("Escape");
+      await expect(blatt).toHaveCount(0);
+      weiter();
+      await page.clock.resume();
+      await expect(toast, wann).toHaveText("„Fotos und Veröffentlichung\" gespeichert.", { timeout: 15_000 });
+      await page.unrouteAll();
+    }
   });
 
   test("auch in älteren Browsern bleibt alles im Knopf und die Beschriftung lesbar", async ({ page }) => {
@@ -510,19 +605,25 @@ test.describe("Knopf: Erfolg", () => {
     const klicks = () => page.evaluate(() => (window as unknown as { klicks: number }).klicks);
     const gesagt = await ansagen(page);
     const k = page.getByRole("button", { includeHidden: true });
-    const fertig = { laedt: false, erfolg: true };
-    for (const [i, ablauf] of [[fertig, { weg: true }], [{ weg: true }, fertig]].entries()) {
+    const toast = page.locator(".toast-ort .hinweis");
+    const fertig = { laedt: false, meldung: { ok: true, text: "Gespeichert.", amKnopf: true } };
+    // Vor dem Haken weg: Der Toast sagt es. Erst danach fertig: der Knopf, sobald er wieder da ist.
+    for (const [i, [ablauf, wo]] of ([[[fertig, { weg: true }], "Gespeichert."], [[{ weg: true }, fertig], "Gespeichert"]] as const).entries()) {
       await k.click();
       expect(await stand(k)).toBe("laedt");
       for (const teil of ablauf) await setze(teil);
       await setze({ weg: false });
       await expect.poll(() => stand(k)).toBe("ruhe");
       await expect(k).toBeEnabled();
-      expect((await gesagt()).filter((t) => t === "Gespeichert")).toHaveLength(i + 1);
+      await expect(toast).toHaveCount(i ? 0 : 1);
+      expect((await gesagt()).splice(i)).toEqual([wo]);
       expect(await klicks()).toBe(i + 1);
     }
     await k.click();
     expect(await klicks()).toBe(3);
+    await setze({ entfernt: true });
+    await expect(k).toHaveCount(0);
+    await expect(toast).toHaveCount(0);
   });
 });
 
@@ -542,15 +643,16 @@ async function modell(): Promise<string> {
       import { KnopfInhalt } from "@/components/KnopfInhalt";
       import { meldungZeigen, Rueckmeldung, ToastOrt } from "@/components/Rueckmeldung";
       const nie = new Promise(() => {});
-      function Knopf({ laedt = false, erfolg = false, weg = false }) {
+      function Knopf({ laedt = false, meldung = null, weg = false }) {
         if (weg) use(nie);
-        const klick = () => { window.klicks++; window.setze({ laedt: true, erfolg: false }); };
-        return <button disabled={laedt} onClick={klick}><KnopfInhalt laedt={laedt} erfolg={erfolg} ladetext="Wird gespeichert…">Speichern</KnopfInhalt></button>;
+        const klick = () => { window.klicks++; window.setze({ laedt: true }); };
+        const verdeckt = () => window.setze({ meldung: { ...meldung, amKnopf: false } });
+        return <button disabled={laedt} onClick={klick}><KnopfInhalt laedt={laedt} erfolg={meldung} verdeckt={verdeckt} ladetext="Wird gespeichert…">Speichern</KnopfInhalt></button>;
       }
       function Seite() {
         const [s, setS] = useState({});
         window.setze = (teil) => flushSync(() => setS((alt) => ({ ...alt, ...teil })));
-        return <><Suspense fallback="…"><Knopf {...s} /></Suspense><Rueckmeldung meldung={s.meldung} /><ToastOrt /></>;
+        return <>{!s.entfernt && <Suspense fallback="…"><Knopf {...s} /></Suspense>}<Rueckmeldung meldung={s.meldung} /><ToastOrt /></>;
       }
       window.meldungZeigen = meldungZeigen;
       window.klicks = 0;

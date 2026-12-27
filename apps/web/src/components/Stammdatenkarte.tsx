@@ -1,9 +1,9 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useTransition } from "react";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung, useMeldung } from "@/components/Rueckmeldung";
 
 /** Was die Aktion einer Karte zurückgibt; Konto und Verwaltung liefern dieselbe Form. */
 export interface AktionsErgebnis {
@@ -74,7 +74,7 @@ function alsText(wert: string | boolean | null): string {
  * unterschiedlich ist nur, welche Felder hineingereicht werden.
  */
 export function Stammdatenkarte(props: Props) {
-  const [meldung, setMeldung] = useState<Meldung | null>(null);
+  const [meldung, setMeldung] = useMeldung();
   const [laeuft, starte] = useTransition();
   const id = useId();
 
@@ -167,7 +167,7 @@ export function Stammdatenkarte(props: Props) {
         )}
 
         <button className={props.hauptaktion ? "knopf haupt gross block" : props.zweitknopf ? "knopf leise" : "knopf haupt"} disabled={laeuft}>
-          <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.amKnopf} verdeckt={() => setMeldung({ ...meldung!, amKnopf: false })}>Speichern</KnopfInhalt>
+          <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung} verdeckt={() => setMeldung({ ...meldung!, amKnopf: false })}>Speichern</KnopfInhalt>
         </button>
       </form>
     </section>

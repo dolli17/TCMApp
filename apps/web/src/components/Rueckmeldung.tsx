@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type Ref } from "react";
 export interface Meldung {
   ok: boolean;
   text: string;
-  /** Den Erfolg zeigt schon der Knopf selbst (KnopfInhalt). Eine Rückmeldung je Ergebnis, also bleibt es hier still, solange er zu sehen ist (`verdeckt`). */
+  /** Den Erfolg zeigt schon der Knopf selbst (KnopfInhalt). Eine Rückmeldung je Ergebnis, also bleibt es hier still, solange der Haken zu sehen ist (`verdeckt`). */
   amKnopf?: boolean;
 }
 
@@ -153,6 +153,13 @@ export function useNochOffen() {
     return () => { offen.current = false; };
   }, []);
   return offen;
+}
+
+/** Die Meldung eines Formulars. Ist es schon weg, wenn die Antwort kommt (Blatt zu), wird sie zum Toast. */
+export function useMeldung() {
+  const [meldung, setMeldung] = useState<Meldung | null>(null);
+  const offen = useNochOffen();
+  return [meldung, (m: Meldung) => (offen.current ? setMeldung(m) : meldungZeigen(m))] as const;
 }
 
 /**

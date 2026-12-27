@@ -5,7 +5,7 @@ import { formatCentsZahl, NAMEN_VERBORGEN_TEXT } from "@tcm/core";
 import { einstellungenSpeichern } from "@/app/admin/einstellungs-aktionen";
 import { KapselFeld } from "@/components/KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung, useMeldung } from "@/components/Rueckmeldung";
 
 export interface RegelWerte {
   vorlauf: number;
@@ -34,7 +34,7 @@ function plusTage(iso: string, tage: number): Date {
  */
 export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: string }) {
   const [v, setV] = useState({ ...werte, gastText: formatCentsZahl(werte.gast) });
-  const [meldung, setMeldung] = useState<Meldung | null>(null);
+  const [meldung, setMeldung] = useMeldung();
   const [laeuft, starte] = useTransition();
 
   function abschicken(ev: FormEvent<HTMLFormElement>) {
@@ -134,7 +134,7 @@ export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: str
           </small>
         </div>
         <div className="regeln-fuss">
-          <button className="knopf haupt" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.amKnopf} verdeckt={() => setMeldung({ ...meldung!, amKnopf: false })}>Speichern</KnopfInhalt></button>
+          <button className="knopf haupt" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung} verdeckt={() => setMeldung({ ...meldung!, amKnopf: false })}>Speichern</KnopfInhalt></button>
         </div>
       </form>
 

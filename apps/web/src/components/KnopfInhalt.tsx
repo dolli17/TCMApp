@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ausgeloest } from "@/components/KnopfBewegung";
+import { meldungZeigen, type Meldung } from "@/components/Rueckmeldung";
 import { ansageOrt, knopfVorgang, type KnopfVorgang } from "@/lib/knopf-vorgang";
 
 /** Warum es nicht geklappt hat. Je Versuch ein neues Objekt, denn jeder zählt für sich. */
@@ -19,18 +20,12 @@ function erfolgAus(ladetext: string): string {
   return wort ? wort.charAt(0).toUpperCase() + wort.slice(1) : "Gespeichert";
 }
 
-/** Nur wo derselbe Knopf stehen bleibt, die Aktion geklappt hat und keine Meldung mehr dazu sagt. */
 type Erfolg = { erfolg?: undefined; verdeckt?: undefined } | {
-  erfolg: boolean | undefined;
-  /** Der Knopf ist gerade nicht zu sehen und geht still zurück (nach Enter im Feld): Die Meldung muss es sagen, also `amKnopf` zurücknehmen. */
+  /** Die Meldung des Formulars. Der Knopf zeigt sie, wenn sie `amKnopf` trägt: nur wo er stehen bleibt und sie nicht mehr sagt als „hat geklappt“. */
+  erfolg: Meldung | null;
+  /** Den Haken konnte niemand sehen, der Knopf geht still zurück: Die Meldung muss es sagen, also `amKnopf` zurücknehmen. */
   verdeckt: () => void;
 };
-
-/** Ist die Mitte im Bild, und liegt nichts darüber (feste Leiste, Dialog)? */
-function zuSehen(k: HTMLElement) {
-  const r = k.getBoundingClientRect();
-  return k.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-}
 
 /**
  * Der Inhalt eines Knopfs, der etwas abschickt (docs/design/web.md, „Laden und Ergebnis“).
@@ -39,6 +34,9 @@ function zuSehen(k: HTMLElement) {
  * füllt ihn ein Balken. Mit `erfolg` zeigt er danach Haken und Kapsel, mit einem neuen
  * `fehler` den roten Kreis. Ohne beides geht er einfach zurück, das Ergebnis steht dann
  * woanders. Teilen sich mehrere Knöpfe ein `laedt`, bewegt sich nur der geklickte.
+ *
+ * Gesehen ist ein Erfolg erst, wenn der Haken steht und der Knopf dabei zu sehen ist. Sonst
+ * sagt es die Meldung: über `verdeckt`, und ist der Knopf ganz weg, als Toast.
  *
  * Der Knopf braucht `disabled`, solange `laedt` gilt: Vor dem Start der App, und für
  * die übrigen Knöpfe. Am geklickten macht lib/knopf-vorgang.ts daraus eine Sperre, die
@@ -55,9 +53,19 @@ export function KnopfInhalt({ laedt, ladetext, erfolg, verdeckt, fehler, childre
   const ort = useRef<HTMLSpanElement>(null);
   const vorgang = useRef<KnopfVorgang | null>(null);
   const bekannt = useRef(fehler);
+  const letzter = useRef(erfolg);
+  /** Der Erfolg, bis der Haken zu sehen war oder die Meldung es sagt. */
+  const ungesehen = useRef<Meldung | null>(null);
   // Was beim Klick auf dem Knopf stand, bleibt bis zum Ergebnis, auch wenn jemand derweil tippt.
   const beschriftung = useRef<ReactNode>(null);
   if (!laedt || !beschriftung.current) beschriftung.current = fehler?.erneut ? <Erneut>{children}</Erneut> : children;
+
+  // Die Meldung ist oft vor dem Ende von `laedt` da: Beim Seitenwechsel wartet React damit auf die neue Seite.
+  useLayoutEffect(() => {
+    if (erfolg === letzter.current) return; // React blendet den Knopf nur wieder ein
+    letzter.current = erfolg;
+    ungesehen.current = erfolg?.amKnopf ? erfolg : null;
+  }, [erfolg]);
 
   // Vor dem nächsten Bild: Sonst wäre der Knopf kurz grau und der Fokus weg.
   useLayoutEffect(() => {
@@ -70,18 +78,27 @@ export function KnopfInhalt({ laedt, ladetext, erfolg, verdeckt, fehler, childre
       bekannt.current = fehler;
       return vorgang.current?.entsperren;
     }
-    const v = vorgang.current;
+    const v = vorgang.current, neu = ungesehen.current;
     vorgang.current = null; // jedes Ergebnis nur einmal: Der Effekt läuft auch, wenn React den Knopf nur wieder einblendet
-    if (erfolg && v && !zuSehen(k)) {
-      v.ende();
-      verdeckt?.();
-    } else if (erfolg) v?.erfolg(erfolgAus(ladetext));
+    const gesehen = (ja: boolean) => {
+      if (ungesehen.current !== neu) return;
+      ungesehen.current = null;
+      if (!ja) verdeckt?.();
+    };
+    if (neu && v) v.erfolg(erfolgAus(ladetext), gesehen);
+    else if (neu) gesehen(false);
     else if (fehler && fehler !== bekannt.current) v?.fehler();
     else v?.ende();
     return v?.ende;
   }, [laedt]);
 
   useEffect(() => () => vorgang.current?.ende(), []);
+
+  // Seite gewechselt oder Blatt zu, bevor der Haken stand: Das Formular kann nichts mehr sagen.
+  useLayoutEffect(() => () => {
+    if (ungesehen.current) meldungZeigen(ungesehen.current);
+    ungesehen.current = null;
+  }, []);
 
   return (
     <span ref={ort} className="knopf-inhalt">
