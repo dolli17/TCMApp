@@ -52,15 +52,15 @@ enum Anmeldefehler {
      */
     static func stoerungText(_ fehler: AuthFehlerForm?) -> String? {
         guard let fehler else { return nil }
+        if fehler.status == 429 || fehler.code == "over_request_rate_limit"
+            || fehler.code == "over_email_send_rate_limit" {
+            return zuVieleVersuche
+        }
         if fehler.ohneAntwort {
             if let status = fehler.status, status >= 500 { return server }
             return verbindung
         }
         if let nachricht = fehler.nachricht, klingtNachVerbindung(nachricht) { return verbindung }
-        if fehler.status == 429 || fehler.code == "over_request_rate_limit"
-            || fehler.code == "over_email_send_rate_limit" {
-            return zuVieleVersuche
-        }
         if let status = fehler.status, status >= 500 { return server }
         return nil
     }
