@@ -52,7 +52,7 @@ fun AnmeldenBildschirm() {
     var vergessenOffen by rememberSaveable { mutableStateOf(false) }
 
     // Nach dem Erfolg bleibt der Knopf gesperrt, bis die Weiche wechselt. Frei wird er, wenn es doch bei der Anmeldung
-    // bleibt: von "Kein Zugang" sofort zurueck, oder eine verspaetete Abmeldung hat die Sitzung gleich wieder beendet.
+    // bleibt: von "Kein Zugang" sofort zurueck, oder die Sitzung ist gleich wieder beendet.
     LaunchedEffect(vorgang, vorgang.stand) {
         if (vorgang.stand == Knopfstand.Erfolg) {
             sitzung.anmeldungBereit.first { it }

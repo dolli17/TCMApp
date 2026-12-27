@@ -18,11 +18,14 @@ import de.tcmuckensturm.kern.Anmeldefehler
 import de.tcmuckensturm.kern.ZugangsGrund
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.MemorySessionManager
+import io.github.jan.supabase.auth.SessionManager
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.auth.user.UserSession
 import java.io.File
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.CoroutineScope
@@ -30,11 +33,14 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,12 +64,15 @@ class SitzungTest {
 
     @After
     fun aufraeumen() = runBlocking<Unit> {
+        tor.countDown()
         scope.cancel()
         client?.close()
     }
 
-    private fun sitzung(gespeichert: UserSession? = null, push: PushZentrale? = null): Sitzung {
-        val c = server.client(MemorySessionManager(gespeichert)).also { client = it }
+    private fun sitzung(gespeichert: UserSession? = null, push: PushZentrale? = null) = sitzung(MemorySessionManager(gespeichert), push)
+
+    private fun sitzung(ablage: SessionManager, push: PushZentrale? = null): Sitzung {
+        val c = server.client(ablage).also { client = it }
         return Sitzung(Serverattrappe.UMGEBUNG, c, scope, push = push, nachAbmelden = { abgemeldet++ }).also { it.starten() }
     }
 
@@ -540,6 +549,8 @@ class SitzungTest {
         assertEquals(PasswortZustand.Bereit("erika@tcm.local"), s.wartetAufPasswort<PasswortZustand.Bereit>())
         val reihenfolge = server.anfragen.map { it.pfad }.filter { it.endsWith("/logout") || it.endsWith("/verify") }
         assertEquals(listOf("/auth/v1/logout", "/auth/v1/verify"), reihenfolge)
+        // Nur dieses Geraet: Gehoert der Link demselben Konto, traefe ein spaetes "global" auch die neue Sitzung.
+        assertEquals("local", server.auths("logout").single().abfrage["scope"])
     }
 
     /** Ohne Link, aber angemeldet: das eigene Passwort aendern. */
@@ -602,5 +613,288 @@ class SitzungTest {
         s.wartetAuf(StartZiel.Anmelden)
         assertEquals("Der Link ist abgelaufen. Bitte fordere einen neuen an.", s.passwortSpeichern("neues-passwort")?.text)
         assertEquals(Anmeldefehler.NEU_ANMELDEN, s.passwortSpeichern("neues-passwort", imKonto = true)?.text)
+    }
+
+    // ---- Zwei Links, und was sonst noch die Sitzung schreibt --------------------------
+
+    private val alt = "tcmlokal://passwort-setzen?token_hash=alt&type=recovery"
+    private val neu = "tcmlokal://passwort-setzen?token_hash=neu&type=recovery"
+
+    /** Bis dahin haengt die Antwort, um die es im Test geht. */
+    private val tor = CountDownLatch(1)
+
+    private fun haengt() = check(tor.await(20, TimeUnit.SECONDS))
+
+    /** Jeder Link gehoert einem eigenen Konto: <token_hash>@tcm.local. Speichern trifft das Konto des Tokens, wie bei Auth. */
+    private fun kontoJeLink(vorAntwort: (String) -> Unit = {}) {
+        zugang()
+        fun nummer(name: String) = "${if (name == "alt") "aaaaaaaa" else "bbbbbbbb"}-2222-4333-8444-555555555555"
+        server.auth("logout") { Antwort.LEER }
+        server.auth("verify") {
+            val name = it.json["token_hash"]!!.jsonPrimitive.content
+            vorAntwort(name)
+            Antwort.sitzung("at-$name", "$name@tcm.local", nummer(name))
+        }
+        server.auth("user") {
+            val name = it.kopf["Authorization"]!!.substringAfter("Bearer at-")
+            vorAntwort("user-$name")
+            Antwort(200, Antwort.nutzer("$name@tcm.local", nummer(name)))
+        }
+    }
+
+    private val eingeloest get() = server.auths("verify").map { it.json["token_hash"]!!.jsonPrimitive.content }
+    private val angemeldet get() = client!!.auth.currentUserOrNull()?.email
+
+    private fun abwarten() {
+        val ende = System.currentTimeMillis() + 700
+        warteBis("abgewartet") { System.currentTimeMillis() > ende }
+    }
+
+    /** Was die Antwort noch ausloeste, haette danach Zeit genug. */
+    private fun antwortKommt() {
+        tor.countDown()
+        abwarten()
+    }
+
+    private fun Sitzung.fragtNachWegen(email: String?) {
+        warteBis("Link geprueft") { passwort.value != PasswortZustand.Laden }
+        assertEquals(PasswortZustand.Rueckfrage(email), passwort.value)
+        assertEquals(emptyList<String>(), eingeloest)
+    }
+
+    /** Der Schirm nennt das neue Konto, angemeldet ist es auch, und das Passwort geht dorthin. */
+    private suspend fun Sitzung.giltFuerDenNeuen() {
+        warteBis("neuer Link eingeloest") { passwort.value is PasswortZustand.Bereit }
+        antwortKommt()
+        assertEquals(PasswortZustand.Bereit("neu@tcm.local"), passwort.value)
+        assertEquals("neu@tcm.local", angemeldet)
+        assertNull(passwortSpeichern("neues-passwort"))
+        assertEquals("Bearer at-neu", server.auths("user").last { it.methode == "PUT" }.kopf["Authorization"])
+    }
+
+    /** Der alte Link ist schon unterwegs und antwortet nach dem neuen: Seine Sitzung darf nicht gewinnen. */
+    @Test
+    fun alteAntwortUeberschreibtDenNeuenLinkNicht() = runBlocking<Unit> {
+        kontoJeLink { if (it == "alt") haengt() }
+        val s = sitzung()
+        s.wartetAuf(StartZiel.Anmelden)
+        s.linkOeffnen(alt)
+        warteBis("alter Link unterwegs") { eingeloest == listOf("alt") }
+        s.linkOeffnen(neu)
+        s.giltFuerDenNeuen()
+    }
+
+    /** "Zurueck", waehrend der Link eingeloest wird: Er meldet danach niemanden mehr an. */
+    @Test
+    fun verworfenerLinkMeldetNiemandenAn() = runBlocking<Unit> {
+        kontoJeLink { if (it == "alt") haengt() }
+        val s = sitzung()
+        s.wartetAuf(StartZiel.Anmelden)
+        s.linkOeffnen(alt)
+        warteBis("Link unterwegs") { eingeloest == listOf("alt") }
+        s.passwortSchliessen()
+        warteBis("zurueck in der Weiche") { s.passwort.value == null }
+        antwortKommt()
+        assertNull(angemeldet)
+        assertEquals(StartZiel.Anmelden, s.ziel.value)
+    }
+
+    /** Verworfen, als die Sitzung schon in der Ablage steht, aber noch nicht gilt: Sonst meldete der naechste Start sie an. */
+    @Test
+    fun verworfenerLinkBleibtNichtInDerAblage() = runBlocking<Unit> {
+        kontoJeLink()
+        val speicher = MemorySessionManager()
+        val s = sitzung(object : SessionManager by speicher {
+            override suspend fun saveSession(session: UserSession) {
+                speicher.saveSession(session)
+                awaitCancellation()
+            }
+        })
+        s.wartetAuf(StartZiel.Anmelden)
+        s.linkOeffnen(alt)
+        warteBis("in der Ablage") { runBlocking { speicher.loadSessionOrNull() } != null }
+        s.passwortSchliessen()
+        warteBis("zurueck in der Weiche") { s.passwort.value == null }
+        assertNull(speicher.loadSessionOrNull())
+    }
+
+    /** "Zurueck", waehrend die App noch nachsieht, wer angemeldet ist: Das meldet niemanden ab. */
+    @Test
+    fun zurueckBeimNachsehenMeldetNiemandenAb() = runBlocking<Unit> {
+        val speicher = MemorySessionManager(gespeichert())
+        val gefragt = CountDownLatch(1)
+        val s = sitzung(object : SessionManager by speicher {
+            override suspend fun loadSession(): UserSession = awaitCancellation()
+            override suspend fun loadSessionOrNull(): UserSession? {
+                gefragt.countDown()
+                awaitCancellation()
+            }
+        })
+        s.linkOeffnen(alt)
+        assertTrue(gefragt.await(5, TimeUnit.SECONDS))
+        s.passwortSchliessen()
+        warteBis("zurueck in der Weiche") { s.passwort.value == null }
+        assertEquals("at-alt", speicher.loadSessionOrNull()?.accessToken)
+    }
+
+    /** Gilt aus welchem Grund auch immer eine andere Sitzung als die genannte, bekommt sie das Passwort nicht. */
+    @Test
+    fun passwortNurFuerDasGenannteKonto() = runBlocking<Unit> {
+        kontoJeLink()
+        val s = sitzung()
+        s.wartetAuf(StartZiel.Anmelden)
+        s.linkOeffnen(neu)
+        s.wartetAufPasswort<PasswortZustand.Bereit>()
+        client!!.auth.importSession(gespeichert().copy(user = client!!.auth.currentUserOrNull()!!.copy(email = "alt@tcm.local")))
+        assertEquals("Der Link ist abgelaufen. Bitte fordere einen neuen an.", s.passwortSpeichern("neues-passwort")?.text)
+        assertTrue(server.auths("user").none { it.methode == "PUT" })
+    }
+
+    /** Lief die Seite des alten Kontos nach dem Speichern weiter? Das Onboarding ginge dann zum naechsten Schritt. */
+    private var alteSeiteLiefWeiter = false
+
+    /** Das Passwort ist unterwegs, da kommt der naechste Link; mit der alten Seite geht auch, wer auf die Antwort wartet. */
+    private suspend fun speichertUndOeffnetDenNeuen(): Sitzung {
+        kontoJeLink { if (it == "user-alt") haengt() }
+        val s = sitzung()
+        s.wartetAuf(StartZiel.Anmelden)
+        s.linkOeffnen(alt)
+        s.wartetAufPasswort<PasswortZustand.Bereit>()
+        val seite = scope.launch {
+            s.passwortSpeichern("neues-passwort")
+            alteSeiteLiefWeiter = true
+        }
+        warteBis("Speichern unterwegs") { server.auths("user").any { it.methode == "PUT" } }
+        s.linkOeffnen(neu)
+        assertEquals(PasswortZustand.Rueckfrage("alt@tcm.local"), s.passwort.value)
+        seite.cancel()
+        return s
+    }
+
+    @Test
+    fun neuerLinkWaehrendDesSpeicherns() = runBlocking<Unit> {
+        val s = speichertUndOeffnetDenNeuen()
+        s.linkBestaetigen()
+        abwarten()
+        assertTrue("erst das Speichern, dann das Abmelden", server.auths("logout").isEmpty())
+        tor.countDown()
+        s.giltFuerDenNeuen()
+        assertFalse(alteSeiteLiefWeiter)
+    }
+
+    /** Wie oben, aber "Abbrechen": Das Passwort steht, also bleibt man angemeldet. */
+    @Test
+    fun neuenLinkWaehrendDesSpeichernsAbbrechen() = runBlocking<Unit> {
+        val s = speichertUndOeffnetDenNeuen()
+        s.passwortSchliessen()
+        assertEquals("wartet auf das Speichern", PasswortZustand.Laden, s.passwort.value)
+        antwortKommt()
+        assertNull(s.passwort.value)
+        assertEquals("alt@tcm.local", angemeldet)
+        assertEquals(StartZiel.Tabs, s.ziel.value)
+        assertEquals(listOf("alt"), eingeloest)
+    }
+
+    /** "Fortfahren" ist getippt, waehrend des Abmeldens kommt ein zweiter Link: Nur der zweite wird eingeloest. */
+    @Test
+    fun zweiterLinkWaehrendDesAbmeldens() = runBlocking<Unit> {
+        anmeldungGelingt()
+        kontoJeLink()
+        server.auth("logout") {
+            haengt()
+            Antwort.LEER
+        }
+        val s = sitzung()
+        s.anmelden("max@tcm.local", "geheim123")
+        s.wartetAuf(StartZiel.Tabs)
+        s.linkOeffnen(alt)
+        s.linkBestaetigen()
+        warteBis("Abmelden unterwegs") { server.auths("logout").isNotEmpty() }
+        s.linkOeffnen(neu)
+        s.linkBestaetigen()
+        antwortKommt()
+        s.giltFuerDenNeuen()
+        assertEquals(listOf("neu"), eingeloest)
+    }
+
+    /** Das Abmelden haengt am Server: Ein neuer Link wartet darauf nicht endlos. */
+    @Test
+    fun haengendeAbmeldungHaeltDenNeuenLinkNichtAuf() = runBlocking<Unit> {
+        anmeldungGelingt()
+        kontoJeLink()
+        server.auth("logout") {
+            haengt()
+            Antwort.LEER
+        }
+        val s = sitzung()
+        s.anmelden("max@tcm.local", "geheim123")
+        s.wartetAuf(StartZiel.Tabs)
+        s.linkOeffnen(neu)
+        s.linkBestaetigen()
+        warteBis("eingeloest, obwohl das Abmelden haengt", fristMs = 8_000) { s.passwort.value is PasswortZustand.Bereit }
+        s.giltFuerDenNeuen()
+    }
+
+    /**
+     * ich() des alten Kontos laesst auf sich warten und meldet dann "Kein Zugang", waehrend ein Link schon das naechste
+     * anmeldet. Weder Hinweis noch Abmelden gelten dem neuen.
+     */
+    @Test
+    fun spaeteRechteDesAltenKontosGeltenNichtDemNeuen() = runBlocking<Unit> {
+        anmeldungGelingt()
+        kontoJeLink { if (it == "neu") haengt() }
+        val rechte = CountDownLatch(1)
+        server.rpc("ich") {
+            if (it.kopf["Authorization"] == "Bearer at-1") {
+                check(rechte.await(20, TimeUnit.SECONDS))
+                Antwort(200, """{"zugang":false,"grund":"gesperrt","person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+            } else {
+                Antwort(200, """{"zugang":true,"onboarding_offen":false,"person":{"id":"m2","vorname":"Neu","nachname":"Muster"}}""")
+            }
+        }
+        val s = sitzung()
+        s.wartetAuf(StartZiel.Anmelden)
+        s.anmelden("max@tcm.local", "geheim123")
+        warteBis("Rechte angefragt") { server.rpcs("ich").isNotEmpty() }
+        s.linkOeffnen(neu)
+        s.linkBestaetigen()
+        warteBis("neuer Link unterwegs") { eingeloest == listOf("neu") }
+        rechte.countDown()
+        antwortKommt()
+        s.giltFuerDenNeuen()
+        assertEquals("m2", s.ich.value?.person?.id)
+        assertEquals(StartZiel.Tabs, s.ziel.value)
+    }
+
+    /** Aus der Mail-App zurueck: supabase-kt laedt die Sitzung gerade erst wieder und nennt noch niemanden. */
+    @Test
+    fun linkBeimZurueckkehrenFragtNach() = runBlocking<Unit> {
+        anmeldungGelingt()
+        kontoJeLink()
+        val s = sitzung()
+        s.wartetAuf(StartZiel.Anmelden)
+        s.anmelden("max@tcm.local", "geheim123")
+        s.wartetAuf(StartZiel.Tabs)
+        warteBis("Sitzung wird aufgefrischt") { client!!.auth.isAutoRefreshRunning }
+        (ProcessLifecycleOwner.get().lifecycle as LifecycleRegistry).handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        warteBis("App im Hintergrund") { client!!.auth.sessionStatus.value is SessionStatus.Initializing }
+        s.linkOeffnen(neu)
+        s.fragtNachWegen("max@tcm.local")
+        s.linkBestaetigen()
+        s.giltFuerDenNeuen()
+    }
+
+    /** Ohne Netz mit abgelaufener Anmeldung gestartet: angemeldet ist man trotzdem. */
+    @Test
+    fun linkBeiAbgelaufenerSitzungFragtNach() = runBlocking<Unit> {
+        kontoJeLink()
+        server.ohneNetz = true
+        val s = sitzung(gespeichert(abgelaufen = true))
+        s.wartetAuf(StartZiel.Tabs)
+        server.ohneNetz = false
+        s.linkOeffnen(neu)
+        s.fragtNachWegen(null)
+        s.linkBestaetigen()
+        s.giltFuerDenNeuen()
     }
 }
