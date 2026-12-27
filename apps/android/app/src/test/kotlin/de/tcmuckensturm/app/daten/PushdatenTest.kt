@@ -56,8 +56,8 @@ class PushdatenTest : ServerTest() {
         assertFalse(daten.aktiv("fcm-1"))
 
         server.ohneNetz = true
-        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.anmelden("fcm-1", null))
-        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.abmelden("fcm-1"))
+        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG, ohneAntwort = true), daten.anmelden("fcm-1", null))
+        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG, ohneAntwort = true), daten.abmelden("fcm-1"))
         assertFalse(daten.aktiv("fcm-1"))
     }
 }

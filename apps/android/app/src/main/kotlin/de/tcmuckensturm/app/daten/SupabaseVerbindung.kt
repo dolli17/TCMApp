@@ -31,6 +31,9 @@ import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import java.io.IOException
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl
+import okhttp3.RequestBody
+import okio.BufferedSink
 
 object SupabaseVerbindung {
     /**
@@ -54,7 +57,7 @@ object SupabaseVerbindung {
         umgebung: Umgebung,
         sitzungen: SessionManager,
         autoRefresh: Boolean = true,
-        engine: HttpClientEngine = OkHttp.create(),
+        engine: HttpClientEngine = netz(),
     ): SupabaseClient =
         createSupabaseClient(umgebung.supabaseUrl, umgebung.supabaseKey) {
             defaultSerializer = KotlinXSerializer(json)
@@ -84,4 +87,80 @@ object SupabaseVerbindung {
             install(Realtime)
             install(Functions)
         }
+
+    /**
+     * OkHttp sendet nach einem Abbruch von selbst noch einmal, auch wenn der Server die Anfrage schon hat: ein Tipp,
+     * mehrere Buchungen. Einen einmaligen Rumpf wiederholt es nur, solange noch nichts gesendet ist. Der Schalter
+     * retryOnConnectionFailure(false) reicht nicht, er laesst die Wiederholung nach einem 503 zu.
+     */
+    internal fun netz(): HttpClientEngine = OkHttp.create {
+        addInterceptor { kette ->
+            val anfrage = kette.request()
+            val rumpf = anfrage.body
+            if (rumpf == null || darfZweimal(anfrage.url)) {
+                kette.proceed(anfrage)
+            } else {
+                kette.proceed(anfrage.newBuilder().method(anfrage.method, EinmaligerRumpf(rumpf)).build())
+            }
+        }
+    }
+
+    /** Nur was nachweislich nichts doppelt anlegt. Alles Unbekannte geht hoechstens einmal hinaus. */
+    private fun darfZweimal(url: HttpUrl): Boolean =
+        url.encodedPath.substringAfterLast("/rest/v1/rpc/", "") in LESENDE_RPCS ||
+            // Auth erkennt das schon benutzte Token wieder und gibt dieselbe Folge heraus.
+            url.encodedPath.endsWith("/auth/v1/token") && url.queryParameter("grant_type") == "refresh_token"
+}
+
+/**
+ * Eine RPC ist immer ein POST, der Anfrage sieht man das Lesen nicht an. Diese hier sind in der Datenbank `stable`,
+ * PostgREST fuehrt sie nur lesend aus. packages/core/src/app-api.test.ts vergleicht die Liste mit den Migrationen.
+ */
+private val LESENDE_RPCS = setOf(
+    "beitragsarten_uebersicht",
+    "beitragszuordnungen",
+    "belegungsarten_aktiv",
+    "buchungsregeln",
+    "forderung_akte",
+    "forderungen_uebersicht",
+    "getraenkekarte",
+    "ich",
+    "ideen",
+    "konto_loeschen_pruefen",
+    "mandat_vorschau",
+    "mein_arbeitsdienst",
+    "mein_kontingent",
+    "mein_mandat",
+    "mein_onboarding",
+    "mein_profil",
+    "mein_wartelistenplatz",
+    "meine_arbeitsstunden",
+    "meine_benachrichtigungen",
+    "meine_buchungen",
+    "meine_entnahmen",
+    "meine_forderungen",
+    "meine_merkmale",
+    "meine_ungelesenen",
+    "meine_zustimmungen",
+    "offene_spiele",
+    "person_akte",
+    "person_finanzen",
+    "personen_uebersicht",
+    "pfand_hinweise",
+    "plaetze_aktiv",
+    "plaetze_uebersicht",
+    "push_geraet_aktiv",
+    "rechtstexte_uebersicht",
+    "serie_vorschau",
+    "serien_uebersicht",
+    "tagesplan",
+    "veranstaltungen_fuer_mich",
+    "verzeichnis",
+)
+
+private class EinmaligerRumpf(private val rumpf: RequestBody) : RequestBody() {
+    override fun isOneShot() = true
+    override fun contentType() = rumpf.contentType()
+    override fun contentLength() = rumpf.contentLength()
+    override fun writeTo(sink: BufferedSink) = rumpf.writeTo(sink)
 }

@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { appApiJson, NATIVE_RPCS, RPCS, TABELLEN } from "../scripts/app-api";
-import { funktion } from "./geld-testhilfe";
+import { alleMigrationen, funktion } from "./geld-testhilfe";
 
 /**
  * Der API-Vertrag (docs/native/app-api.json) ist die Liste, an der die
@@ -43,5 +43,18 @@ describe("docs/native/app-api.json", () => {
       expect(rumpf, name).not.toBeNull();
       expect(rumpf, name).not.toMatch(/x-tcm-person|betroffene_person|darf_handeln_fuer|pruefe_ohne_kopf/);
     }
+  });
+
+  it("die Android-App wiederholt nur, was in der Datenbank nur liest (TCM-182)", () => {
+    const kotlin = "apps/android/app/src/main/kotlin/de/tcmuckensturm/app/daten/SupabaseVerbindung.kt";
+    const liste = readFileSync(join(wurzel, kotlin), "utf-8").match(/LESENDE_RPCS = setOf\(([^)]*)\)/)?.[1] ?? "";
+    const hinweis = `${kotlin} - soll eine davon kuenftig schreiben, braucht sie einen neuen Namen: Installierte Apps wiederholen den alten weiter`;
+    const lesende = [...Object.keys(RPCS), ...Object.keys(NATIVE_RPCS)].filter((name) => {
+      const kopf = funktion(`public.${name}`)?.split("$$")[0] ?? "";
+      return /^\s*(?:language \w+ )?(?:stable|immutable)\b/m.test(kopf);
+    });
+    expect([...liste.matchAll(/"(\w+)"/g)].map((m) => m[1]).sort(), hinweis).toEqual(lesende.sort());
+    // Sonst gaelte der Kopf der letzten Definition nicht mehr.
+    expect(alleMigrationen()).not.toMatch(/alter function[^;]*\bvolatile\b/i);
   });
 });

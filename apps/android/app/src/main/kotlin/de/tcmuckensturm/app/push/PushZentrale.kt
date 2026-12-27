@@ -80,8 +80,15 @@ class PushZentrale(
         val q = quelle ?: return Ergebnis.fehler(NICHT_EINGERICHTET)
         if (!erlaubt()) return Ergebnis.fehler(OHNE_ERLAUBNIS)
         val marke = neueMarkeHolen(q) ?: return Ergebnis.fehler("Das Gerät hat keine Kennung geliefert.")
+        // Vor dem Senden: Fehlt die Antwort, kann die Marke angemeldet sein, und `abmelden` muss sie kennen.
+        val vorher = gespeicherteMarke()
+        merken(marke)
         val r = konto.anmelden(marke, geraet)
-        if (r.ok) merken(marke)
+        if (!r.ok && !r.ohneAntwort) speicher.edit {
+            // Hat sich die Person inzwischen abgemeldet, bleibt nichts gemerkt.
+            if (it[schluessel] != marke) return@edit
+            if (vorher == null) it.remove(schluessel) else it[schluessel] = vorher
+        }
         return r
     }
 
@@ -120,7 +127,10 @@ class PushZentrale(
         neueMarkeHolen(q)?.let { neueMarke(it, konto) }
     }
 
-    /** Aus onNewToken (PushDienst) und `auffrischen`: nur wenn Push an war und die Marke wirklich neu ist. */
+    /**
+     * Aus onNewToken (PushDienst) und `auffrischen`: nur wenn Push an war und die Marke wirklich neu ist. Fehlt die
+     * Antwort, bleibt die alte gemerkt: Der naechste Start meldet die neue nach, `abmelden` verwirft sie bei FCM.
+     */
     suspend fun neueMarke(neu: String, konto: Pushkonto) {
         val alt = gespeicherteMarke() ?: return
         if (neu == alt) return
