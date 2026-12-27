@@ -420,6 +420,23 @@ class VerwaltungAblaufTest {
         assertEquals(2, q.antworten.size)
     }
 
+    /** Beide Rueckfragen offen, weil der rote Knopf noch vor dem naechsten Bild einen Tipp bekam. */
+    @Test
+    fun mitDemBeendenGiltDieFrageNachDemVerdraengenNichtMehr() {
+        val q = Gehalten(VerwaltungAttrappe())
+        zeige(q, VerwaltungBlatt.SerieAendern(VerwaltungAttrappe.SERIEN.first()))
+        neuesEnde()
+        val rot = knopf("Serie beenden")
+        knopf("Änderung speichern").performSemanticsAction(SemanticsActions.OnClick)
+        tippe(rot)
+        val absagen = knopf("7 Termine absagen").assertExists()
+        q.antworte(PlatzErgebnis(false, "2 Buchungen liegen im gewählten Zeitraum.", kollisionen = 2))
+        verdraengen(2)
+        tippe(absagen)
+        assertEquals("beendeSerie laeuft", 2, q.antworten.size)
+        compose.onNodeWithText("Doch nicht").assertDoesNotExist()
+    }
+
     private fun neuesEnde() {
         tippe(compose.onNode(hasContentDescription("Läuft bis, ", substring = true)))
         tippe(compose.onNode(hasText("December 10", substring = true) and hasClickAction()))

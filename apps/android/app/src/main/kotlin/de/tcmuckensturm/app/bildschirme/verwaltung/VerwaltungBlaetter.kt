@@ -537,6 +537,8 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
         if (v.knopfZu) return
         if (beenden != beendet) v.fehlerVerwerfen()
         beendet = beenden
+        // Auch eine Frage nach dem Verdraengen, die noch offen ist, gehoerte zum Versuch davor.
+        kollisionen = null
         v.senden {
             val e = aufruf()
             if (beenden && e.ohneAntwort) vielleichtZuEnde = true
