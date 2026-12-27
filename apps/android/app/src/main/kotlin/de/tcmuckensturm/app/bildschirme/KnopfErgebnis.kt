@@ -98,6 +98,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import de.tcmuckensturm.app.theme.TcmTheme
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.math.exp
@@ -719,6 +722,7 @@ fun KnopfGruppe(
     val f = TcmTheme.farben
     val context = LocalContext.current
     val haptik = LocalHapticFeedback.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val bild = remember(vorgang) { Knopfbild(vorgang) }
     bild.federt = !rot
     val grund = remember(bild) { Grundbild(offen = bild.amKnopf != null) }
@@ -748,10 +752,12 @@ fun KnopfGruppe(
             beiFehler = { haptik.performHapticFeedback(HapticFeedbackType.Reject) },
             beiHaken = { vorgang.spueren(haptik) },
         )
-        // Erst wenn der neue Name oder der Grund dasteht, laeuft die Zeit zum Lesen.
+        // Erst wenn der neue Name oder der Grund dasteht, laeuft die Zeit zum Lesen, und nur im Vordergrund.
         if (vorgang.ungelesen) {
-            delay(LESEZEIT)
-            vorgang.ungelesen = false
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                delay(LESEZEIT)
+                vorgang.ungelesen = false
+            }
         }
     }
 

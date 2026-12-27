@@ -693,6 +693,24 @@ class BlattTest {
 
     // ---- Fehler ------------------------------------------------------------------------
 
+    /** Die Zeit zum Lesen laeuft nur, solange die App vorn ist. */
+    @Test
+    fun imHintergrundLaeuftDieLesezeitNicht() {
+        zeige { Seite() }
+        ausloesen()
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        antworte(Knopfstand.Gescheitert(Knopffehler("Sieh zuerst nach.", ohneAntwort = true)))
+        warte(3_000)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+        warte(300)
+        ausloesen()
+        assertEquals("noch nicht gelesen", 1, antworten.size)
+        warte(200)
+        ausloesen()
+        assertEquals(2, antworten.size)
+    }
+
     @Test
     fun einFeldfehlerStehtAmFeldUndGehtBeimTippen() {
         zeige { Seite() }
