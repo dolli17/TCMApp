@@ -74,6 +74,8 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -120,6 +122,7 @@ import de.tcmuckensturm.app.bildschirme.Knopfvorgang
 import de.tcmuckensturm.app.bildschirme.Leise
 import de.tcmuckensturm.app.bildschirme.MarkeKlein
 import de.tcmuckensturm.app.bildschirme.NebeneinanderOderUntereinander
+import de.tcmuckensturm.app.bildschirme.RueckmeldungAusSnackbar
 import de.tcmuckensturm.app.bildschirme.Zweitknopf
 import de.tcmuckensturm.app.bildschirme.eingabenStehen
 import de.tcmuckensturm.app.bildschirme.knopf
@@ -176,6 +179,9 @@ fun BuchungsblattInhalt(m: PlaetzeModell, fenster: Fenster, blatt: Blatt) {
 @Stable
 private class Knoepfe(val blatt: Blatt) {
     val vorgang = blatt.vorgang
+
+    /** Fuer einen Grund, dessen Knopf aus dem Bild gerollt ist. */
+    val meldungen = SnackbarHostState()
     private val ruht = Knopfvorgang()
     private var wer by blatt.merken("wer") { "" }
 
@@ -211,18 +217,23 @@ private fun ColumnScope.Geruest(
     vorgang: Knopfvorgang,
     kopf: @Composable () -> Unit,
     fuss: (@Composable ColumnScope.() -> Unit)? = null,
+    meldungen: SnackbarHostState? = null,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        Modifier
-            .weight(1f, fill = false)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = BlattRand)
-            .padding(top = 4.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp),
-    ) {
-        kopf()
-        Column(Modifier.eingabenStehen(vorgang), verticalArrangement = Arrangement.spacedBy(22.dp), content = inhalt)
+    Box(Modifier.weight(1f, fill = false)) {
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = BlattRand)
+                .padding(top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
+        ) {
+            kopf()
+            Column(Modifier.eingabenStehen(vorgang), verticalArrangement = Arrangement.spacedBy(22.dp), content = inhalt)
+        }
+        if (meldungen != null) {
+            SnackbarHost(meldungen, Modifier.align(Alignment.BottomCenter).padding(12.dp)) { RueckmeldungAusSnackbar(it) }
+        }
     }
     if (fuss != null) {
         Trenner()
@@ -1039,6 +1050,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                 if (v.kannAustragen && !stornoOffen) Fussnote("Austragen geht bis Spielbeginn")
             }
         },
+        meldungen = k.meldungen,
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Infozeile(v.untertitel)
@@ -1207,9 +1219,9 @@ private fun Ausschreiben(m: PlaetzeModell, b: TagesBelegung, k: Knoepfe) {
     var filter by k.blatt.merken("filter") { gespeichert }
 
     val beenden = k.von("beenden")
-    KnopfGruppe(beenden, mitKarte = false) {
+    KnopfGruppe(beenden, meldungen = k.meldungen, mitKarte = false) {
         // Unterwegs steht der Schalter schon auf aus; scheitert es, springt er mit dem Grund darunter zurueck.
-        SuchKarte(an && !beenden.laeuft, k.vorgang.eingabe { neu ->
+        GesuchtKarte(an && !beenden.laeuft, k.vorgang.eingabe { neu ->
             // Nach "Suche starten" ohne Antwort laeuft sie vielleicht schon, nach dem Ausschalten vielleicht noch.
             if (!neu && (gesucht || k.offen("suche") || k.offen("beenden"))) k.senden("beenden") { m.sucheBeenden(b.belegungId) } else an = neu
         })
@@ -1217,7 +1229,7 @@ private fun Ausschreiben(m: PlaetzeModell, b: TagesBelegung, k: Knoepfe) {
     if (an) {
         SuchfilterKarte(filter, k.vorgang.eingabe { filter = it })
         if (!gesucht || filter != gespeichert || k.offen("suche")) {
-            KnopfGruppe(k.von("suche")) { bild ->
+            KnopfGruppe(k.von("suche"), meldungen = k.meldungen) { bild ->
                 Zweitknopf(if (gesucht) "Suche ändern" else "Suche starten", bild = bild) {
                     k.senden("suche") { m.sucheSpeichern(b.belegungId, filter, nurFilter = gesucht) }
                 }

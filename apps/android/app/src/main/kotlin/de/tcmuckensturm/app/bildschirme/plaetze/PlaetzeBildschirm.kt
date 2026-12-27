@@ -96,7 +96,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.tcmuckensturm.app.bildschirme.Ansage
-import de.tcmuckensturm.app.bildschirme.BLATT_ZU
 import de.tcmuckensturm.app.bildschirme.ImVordergrund
 import de.tcmuckensturm.app.bildschirme.Rueckmeldung
 import de.tcmuckensturm.app.bildschirme.RueckmeldungVisuals
@@ -247,9 +246,11 @@ fun PlaetzeInhalt(
     }
 
     Box(Modifier.fillMaxSize().background(f.bg)) {
-        Melden(m.meldung, snackbar) { if (m.meldung == it) m.meldung = null }
-        Melden(karte.meldung, snackbar) { if (karte.meldung == it) karte.meldung = null }
-        if (spiele != null) Melden(spiele.meldung, snackbar) { if (spiele.meldung == it) spiele.meldung = null }
+        // Hinter einem Blatt saehe und hoerte sie niemand: Sie wartet, bis es ganz zu ist.
+        val frei = m.fenster == null && karte.fenster == null
+        Melden(m.meldung.takeIf { frei }, snackbar) { if (m.meldung == it) m.meldung = null }
+        Melden(karte.meldung.takeIf { frei }, snackbar) { if (karte.meldung == it) karte.meldung = null }
+        if (spiele != null) Melden(spiele.meldung.takeIf { frei }, snackbar) { if (spiele.meldung == it) spiele.meldung = null }
         TennisAktualisieren(
             laeuft = if (belegung) m.aktualisiert else spiele.aktualisiert,
             aktualisieren = { if (belegung) m.vonHand() else spiele.vonHand() },
@@ -335,9 +336,8 @@ fun PlaetzeInhalt(
 }
 
 /**
- * Zeigt eine Rueckmeldung in der Leiste. Stand der Haken schon am Knopf, wird sie nur vorgelesen. Abgehakt ist sie, sobald
- * das Blatt davor zu ist: Danach kommt nach Tabwechsel oder Hell/Dunkel nichts noch einmal. Gezeigt wird im eigenen Scope,
- * weil das Abhaken den Effekt beendet.
+ * Zeigt eine Rueckmeldung in der Leiste. Stand der Haken schon am Knopf, wird sie nur vorgelesen. Abgehakt wird vor dem
+ * Zeigen und gezeigt im eigenen Scope wie bei `MeldungZeigen` im Konto: Nach Tabwechsel oder Hell/Dunkel kommt nichts noch einmal.
  */
 @Composable
 private fun Melden(h: Hinweis?, snackbar: SnackbarHostState, weg: (Hinweis) -> Unit) {
@@ -345,12 +345,11 @@ private fun Melden(h: Hinweis?, snackbar: SnackbarHostState, weg: (Hinweis) -> U
     val zuletzt = remember { arrayOf<Job?>(null) }
     LaunchedEffect(h) {
         if (h == null || h.still) return@LaunchedEffect
+        weg(h)
         zuletzt[0]?.cancel()
         zuletzt[0] = scope.launch { snackbar.showSnackbar(HinweisSnackbar(h)) }
-        delay(BLATT_ZU)
-        weg(h)
     }
-    Ansage(h?.takeIf { it.still }?.text, warten = BLATT_ZU) { h?.let(weg) }
+    Ansage(h?.takeIf { it.still }?.text) { h?.let(weg) }
 }
 
 private val platzFuerBuchungsleiste = 90.dp

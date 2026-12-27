@@ -15,8 +15,10 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -39,6 +41,7 @@ import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -187,9 +190,9 @@ class PlaetzeAblaufTest {
         q.innen.belegung += gebucht
         q.antworten.antworte(PlatzErgebnis(true, "Platz gebucht."))
         zaehle("nicht mehr frei").assertCountEquals(0)
-        zaehle("Platz 2 ist gebucht").assertCountEquals(1)
         warte(500)
         assertNull(m.fenster)
+        zaehle("Platz 2 ist gebucht").assertCountEquals(1)
         assertNull(m.auswahl)
         assertTrue(m.belegung.any { it.belegungId == "neu" })
     }
@@ -415,6 +418,26 @@ class PlaetzeAblaufTest {
         zaehle("Speichere zuerst die Mitspieler.").assertCountEquals(1)
     }
 
+    /** Wer beim Warten weitergerollt hat, wird nicht zum Knopf zurueckgeholt: Dann meldet das Blatt den Grund. */
+    @Test
+    @Config(qualifiers = "w412dp-h500dp-xxhdpi")
+    fun werWeitergerolltHatBleibtDort() {
+        val q = Gehalten()
+        zeige(q) { oeffne(PlatzAttrappe.SUCHT.copy(istEigene = true)) }
+        tippe("Damen")
+        tippe("Suche ändern")
+        compose.onNode(hasScrollAction() and hasAnyDescendant(hasText("18:00 – 19:00")))
+            .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, -9_999f) }
+        warte(1_000)
+        // Das Fenster eines Blatts hat hier keine Groesse, `isDisplayed` taugt deshalb nicht.
+        fun zuSehen(text: String) = zaehle(text).fetchSemanticsNodes().any { !it.boundsInRoot.isEmpty }
+        assertFalse(zuSehen("Suche ändern"))
+        q.antworten.antworte(PlatzErgebnis(false, "Das geht gerade nicht."))
+        warte(1_500)
+        assertFalse("nicht zurueckgeholt", zuSehen("Suche ändern"))
+        assertTrue(zuSehen("Das geht gerade nicht."))
+    }
+
     /** Der Schalter hat keinen Haken: Scheitert es, springt er mit dem Grund zurueck, sonst meldet es die Leiste. */
     @Test
     fun sucheBeenden() {
@@ -521,6 +544,34 @@ class PlaetzeAblaufTest {
         zaehle("Du bist eingetragen.").assertCountEquals(1)
         drehen()
         assertEquals("nach dem Drehen nicht noch einmal", 1, haken)
+    }
+
+    /** Kein Blatt davor: Die Leiste ist sofort zu sehen und zu hoeren, also auch gleich danach nicht noch einmal. */
+    @Test
+    fun gleichNachDemMitspielenGedreht() {
+        val q = Spiele()
+        zeigeSpiele(q)
+        tippe(mitspielen)
+        q.dabei()
+        q.antworten.antworte(PlatzErgebnis(true, "Du bist eingetragen."))
+        zaehle("Du bist eingetragen.").assertCountEquals(1)
+        drehen()
+        zaehle("Du bist eingetragen.").assertCountEquals(0)
+    }
+
+    /** Sagt die Liste inzwischen, dass man dabei ist, gilt der Grund nicht mehr, auch wenn ihn noch niemand lesen konnte. */
+    @Test
+    fun dabeiNimmtDenGrundSofortWeg() {
+        val q = Spiele()
+        val s = zeigeSpiele(q)
+        tippe(mitspielen)
+        q.antworten.antworte(ohneAntwort)
+        q.dabei()
+        compose.runOnUiThread { s.still() }
+        compose.waitForIdle()
+        warte(1_500)
+        zaehle("Du bist dabei").assertCountEquals(1)
+        zaehle("Du bist vielleicht schon eingetragen.").assertCountEquals(0)
     }
 
     @Test

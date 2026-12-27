@@ -163,8 +163,13 @@ class SpieleModell(
         val o = alt?.offen?.takeIf { offen.wert == null } ?: offen
         inhalt = SpieleInhalt(m, o.wert?.let { Abschnitt.Wert(SpieleLogik.abgleich(it, m.wert.orEmpty())) } ?: o)
         laedt = false
-        // "Du bist vielleicht schon eingetragen" hat sich damit beantwortet.
-        inhalt?.offen?.wert.orEmpty().forEach { if (it.binDabei == true) vorgaenge[it.belegungId]?.fehlerVerwerfen() }
+        // "Du bist vielleicht schon eingetragen" hat sich damit beantwortet, auch wenn es eben erst dasteht.
+        for (spiel in inhalt?.offen?.wert.orEmpty()) {
+            if (spiel.binDabei == true) vorgaenge[spiel.belegungId]?.run {
+                ungelesen = false
+                fehlerVerwerfen()
+            }
+        }
     }
 
     /** Herunterziehen und "Erneut versuchen": mit Kreis. */
