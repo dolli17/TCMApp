@@ -59,8 +59,8 @@ sealed interface PasswortZustand {
     /** Der Link wird eingeloest. */
     data object Laden : PasswortZustand
 
-    /** Bereit fuer das neue Passwort; `konto` ist die Adresse, fuer die es gilt. */
-    data class Bereit(val konto: String?) : PasswortZustand
+    /** Bereit fuer das neue Passwort; `konto` ist die Adresse, fuer die es gilt. Das alte Linkformat nennt niemanden. */
+    data class Bereit(val konto: String?, val nutzerId: String? = null) : PasswortZustand
 
     data class Fehler(val text: String) : PasswortZustand
 }
@@ -195,7 +195,7 @@ class Sitzung(
      */
     suspend fun anmelden(email: String, passwort: String): Meldung? = try {
         reihe.withLock {
-            mitFrist(FRIST) {
+            sitzungHolen {
                 client.auth.signInWith(Email) {
                     this.email = email.trim()
                     this.password = passwort
@@ -213,16 +213,34 @@ class Sitzung(
         Meldung.ausAuth(Anmeldefehler.anmeldeFehlerText(form), form)
     }
 
-    /** Die eine Stelle zum Abmelden. */
-    suspend fun abmelden() {
-        val konto = angemeldetesKonto()
-        nacheinander {
-            // Meldete inzwischen ein Link ein anderes Konto an, gilt das nicht ihm.
-            val jetzt = angemeldetesKonto()
-            // Wie supabase-js und supabase-swift: alle Sitzungen des Kontos beenden.
-            if (jetzt == null || jetzt.nutzerId == konto?.nutzerId) abmeldenJetzt(SignOutScope.GLOBAL)
+    /**
+     * Holt eine Sitzung, laengstens [FRIST]. supabase-kt legt sie erst ab und meldet dann an; dazwischen abgebrochen
+     * (Frist vorbei, verworfen), kaeme sie beim naechsten Start wieder.
+     */
+    private suspend fun <T> sitzungHolen(arbeit: suspend () -> T): T = mitFrist(FRIST) {
+        try {
+            arbeit()
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { if (client.auth.currentSessionOrNull() == null) client.auth.clearSession() }
+            throw e
         }
     }
+
+    /** Die eine Stelle zum Abmelden. */
+    suspend fun abmelden() {
+        val gemeint = kontoAufDemGeraet()
+        nacheinander {
+            // Meldete inzwischen ein Link nachweislich ein anderes Konto an, gilt das nicht ihm.
+            val jetzt = kontoAufDemGeraet()
+            val anderes = gemeint != null && jetzt != null && jetzt != gemeint
+            // Wie supabase-js und supabase-swift: alle Sitzungen des Kontos beenden.
+            if (!anderes) abmeldenJetzt(SignOutScope.GLOBAL)
+        }
+    }
+
+    /** Die Nutzer-ID, auch solange supabase-kt niemanden nennt (Rueckkehr in die App, Erneuern gescheitert). */
+    private suspend fun kontoAufDemGeraet(): String? =
+        (client.auth.currentSessionOrNull() ?: client.auth.sessionManager.loadSessionOrNull())?.user?.id
 
     /** Nur innerhalb eines Schritts der [reihe]. */
     private suspend fun abmeldenJetzt(umfang: SignOutScope) {
@@ -302,14 +320,14 @@ class Sitzung(
      * `imKonto`: aus dem Konto statt aus einem Mail-Link (andere Meldung ohne Sitzung).
      */
     suspend fun passwortSpeichern(neu: String, imKonto: Boolean = false): Meldung? = try {
-        val genannt = (_passwort.value as? PasswortZustand.Bereit)?.konto
+        val genannt = (_passwort.value as? PasswortZustand.Bereit)?.nutzerId
         nacheinander {
             val sitzung = client.auth.currentSessionOrNull()
             // Ohne Sitzung fragt supabase-kt mit dem oeffentlichen Schluessel und Auth
             // antwortet 403 bad_jwt - also gar nicht erst fragen, sondern sagen, was
             // fehlt: ein neuer Link bzw. neu anmelden (wie session_not_found).
             // Ebenso, wenn sie nicht dem Konto gehoert, das der Bildschirm nennt.
-            if (sitzung == null || (genannt != null && sitzung.user?.email != genannt)) {
+            if (sitzung == null || (genannt != null && sitzung.user?.id != genannt)) {
                 val form = AuthFehlerForm(code = "session_not_found")
                 Meldung.ausAuth(Anmeldefehler.passwortFehlerText(form, imKonto), form)
             } else {
@@ -334,7 +352,7 @@ class Sitzung(
             is PasswortAblauf.Schritt.Rueckfrage -> _passwort.value = PasswortZustand.Rueckfrage(schritt.email)
             PasswortAblauf.Schritt.EigenesKonto -> {
                 offenerLink = null
-                _passwort.value = PasswortZustand.Bereit(client.auth.currentUserOrNull()?.email)
+                _passwort.value = client.auth.currentUserOrNull().let { PasswortZustand.Bereit(it?.email, it?.id) }
             }
             is PasswortAblauf.Schritt.Fehler -> {
                 offenerLink = null
@@ -366,30 +384,20 @@ class Sitzung(
                 _passwort.value = PasswortZustand.Rueckfrage(gespeichert.user?.email)
                 return
             }
-            val konto = mitFrist(FRIST) {
-                try {
-                    when (link) {
-                        is LinkInhalt.Token -> {
-                            val art = if (link.typ == LinkTyp.INVITE) OtpType.Email.INVITE else OtpType.Email.RECOVERY
-                            auth.verifyEmailOtp(type = art, tokenHash = link.tokenHash)
-                            auth.currentUserOrNull()?.email
-                        }
-                        is LinkInhalt.Fragment -> {
-                            // Uebergang, bis die Cloud-Vorlagen token_hash schicken (S20).
-                            auth.importAuthToken(link.accessToken, link.refreshToken, retrieveUser = true)
-                            auth.currentUserOrNull()?.email
-                        }
-                        LinkInhalt.Ungueltig, LinkInhalt.Ohne -> error("Kein Link zum Einloesen")
+            val nutzer = sitzungHolen {
+                when (link) {
+                    is LinkInhalt.Token -> {
+                        val art = if (link.typ == LinkTyp.INVITE) OtpType.Email.INVITE else OtpType.Email.RECOVERY
+                        auth.verifyEmailOtp(type = art, tokenHash = link.tokenHash)
                     }
-                } catch (e: CancellationException) {
-                    // Verworfen oder Frist vorbei. supabase-kt legt die Sitzung erst ab und meldet dann an; dazwischen
-                    // abgebrochen, kaeme sie beim naechsten Start wieder.
-                    withContext(NonCancellable) { if (auth.currentSessionOrNull() == null) auth.clearSession() }
-                    throw e
+                    // Uebergang, bis die Cloud-Vorlagen token_hash schicken (S20).
+                    is LinkInhalt.Fragment -> auth.importAuthToken(link.accessToken, link.refreshToken, retrieveUser = true)
+                    LinkInhalt.Ungueltig, LinkInhalt.Ohne -> error("Kein Link zum Einloesen")
                 }
+                auth.currentUserOrNull()
             }
             if (meine != _linkRunde.value) return
-            _passwort.value = PasswortZustand.Bereit(konto)
+            _passwort.value = PasswortZustand.Bereit(nutzer?.email, nutzer?.id)
         } catch (e: Zeitueberschreitung) {
             if (meine != _linkRunde.value) return
             _passwort.value = PasswortZustand.Fehler(PasswortAblauf.einloeseFehlerText(null, zeitUeberschritten = true))

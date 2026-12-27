@@ -35,6 +35,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -373,6 +374,35 @@ class SitzungTest {
         assertNull(client!!.auth.currentSessionOrNull())
     }
 
+    /** Beim Zurueckkehren nennt supabase-kt kurz niemanden. Kommt die Sitzung wieder, bevor das Abmelden dran ist, gilt es ihr. */
+    @Test
+    fun abmeldenBeimZurueckkehren() = runBlocking<Unit> {
+        zugang()
+        anmeldungGelingt()
+        server.auth("logout") { Antwort.LEER }
+        server.auth("user") {
+            haengt()
+            Antwort(200, Antwort.nutzer())
+        }
+        val s = sitzung()
+        s.wartetAuf(StartZiel.Anmelden)
+        s.anmelden("max@tcm.local", "geheim123")
+        s.wartetAuf(StartZiel.Tabs)
+        scope.launch { s.passwortSpeichern("neues-passwort", imKonto = true) }
+        warteBis("Speichern unterwegs") { server.auths("user").isNotEmpty() }
+        val prozess = ProcessLifecycleOwner.get().lifecycle as LifecycleRegistry
+        warteBis("Sitzung wird aufgefrischt") { client!!.auth.isAutoRefreshRunning }
+        prozess.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        warteBis("App im Hintergrund") { client!!.auth.sessionStatus.value is SessionStatus.Initializing }
+
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { s.abmelden() }
+        prozess.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        warteBis("Sitzung wieder da") { angemeldet == "max@tcm.local" }
+        tor.countDown()
+        s.wartetAuf(StartZiel.Anmelden)
+        assertNull(angemeldet)
+    }
+
     // ---- Passwort vergessen -----------------------------------------------------
 
     /** Kam die Bestaetigung im Hintergrund, steht sie noch aus, wenn der naechste Link kommt. Zu ihm gehoert sie nicht. */
@@ -471,7 +501,7 @@ class SitzungTest {
         s.wartetAuf(StartZiel.Anmelden)
 
         assertTrue(s.linkOeffnen("tcmlokal://passwort-setzen?token_hash=abc123&type=recovery"))
-        assertEquals(PasswortZustand.Bereit("erika@tcm.local"), s.wartetAufPasswort<PasswortZustand.Bereit>())
+        assertEquals("erika@tcm.local", s.wartetAufPasswort<PasswortZustand.Bereit>().konto)
         val einloesen = server.auths("verify").single()
         assertEquals("\"abc123\"", einloesen.json["token_hash"].toString())
         assertEquals("\"recovery\"", einloesen.json["type"].toString())
@@ -546,7 +576,7 @@ class SitzungTest {
         // "Fortfahren": abmelden, dann einloesen.
         s.linkOeffnen("tcmlokal://passwort-setzen?token_hash=abc&type=recovery")
         s.linkBestaetigen()
-        assertEquals(PasswortZustand.Bereit("erika@tcm.local"), s.wartetAufPasswort<PasswortZustand.Bereit>())
+        assertEquals("erika@tcm.local", s.wartetAufPasswort<PasswortZustand.Bereit>().konto)
         val reihenfolge = server.anfragen.map { it.pfad }.filter { it.endsWith("/logout") || it.endsWith("/verify") }
         assertEquals(listOf("/auth/v1/logout", "/auth/v1/verify"), reihenfolge)
         // Nur dieses Geraet: Gehoert der Link demselben Konto, traefe ein spaetes "global" auch die neue Sitzung.
@@ -562,7 +592,7 @@ class SitzungTest {
         s.anmelden("max@tcm.local", "geheim123")
         s.wartetAuf(StartZiel.Tabs)
         assertTrue(s.linkOeffnen("tcmlokal://passwort-setzen"))
-        assertEquals(PasswortZustand.Bereit("max@tcm.local"), s.passwort.value)
+        assertEquals(PasswortZustand.Bereit("max@tcm.local", Antwort.NUTZER_ID), s.passwort.value)
     }
 
     @Test
@@ -666,7 +696,7 @@ class SitzungTest {
     private suspend fun Sitzung.giltFuerDenNeuen() {
         warteBis("neuer Link eingeloest") { passwort.value is PasswortZustand.Bereit }
         antwortKommt()
-        assertEquals(PasswortZustand.Bereit("neu@tcm.local"), passwort.value)
+        assertEquals("neu@tcm.local", (passwort.value as? PasswortZustand.Bereit)?.konto)
         assertEquals("neu@tcm.local", angemeldet)
         assertNull(passwortSpeichern("neues-passwort"))
         assertEquals("Bearer at-neu", server.auths("user").last { it.methode == "PUT" }.kopf["Authorization"])
@@ -737,6 +767,24 @@ class SitzungTest {
         assertEquals("at-alt", speicher.loadSessionOrNull()?.accessToken)
     }
 
+    /** Dasselbe beim Anmelden, etwa wenn die Frist ablaeuft: Die App meldet einen Fehler, also ist auch niemand angemeldet. */
+    @Test
+    fun abgebrocheneAnmeldungBleibtNichtInDerAblage() = runBlocking<Unit> {
+        anmeldungGelingt()
+        val speicher = MemorySessionManager()
+        val s = sitzung(object : SessionManager by speicher {
+            override suspend fun saveSession(session: UserSession) {
+                speicher.saveSession(session)
+                awaitCancellation()
+            }
+        })
+        s.wartetAuf(StartZiel.Anmelden)
+        val anmelden = scope.launch { s.anmelden("max@tcm.local", "geheim123") }
+        warteBis("in der Ablage") { runBlocking { speicher.loadSessionOrNull() } != null }
+        anmelden.cancelAndJoin()
+        assertNull(speicher.loadSessionOrNull())
+    }
+
     /** Gilt aus welchem Grund auch immer eine andere Sitzung als die genannte, bekommt sie das Passwort nicht. */
     @Test
     fun passwortNurFuerDasGenannteKonto() = runBlocking<Unit> {
@@ -745,9 +793,27 @@ class SitzungTest {
         s.wartetAuf(StartZiel.Anmelden)
         s.linkOeffnen(neu)
         s.wartetAufPasswort<PasswortZustand.Bereit>()
-        client!!.auth.importSession(gespeichert().copy(user = client!!.auth.currentUserOrNull()!!.copy(email = "alt@tcm.local")))
+        client!!.auth.importSession(gespeichert().copy(user = client!!.auth.currentUserOrNull()!!.copy(id = Antwort.NUTZER_ID)))
         assertEquals("Der Link ist abgelaufen. Bitte fordere einen neuen an.", s.passwortSpeichern("neues-passwort")?.text)
         assertTrue(server.auths("user").none { it.methode == "PUT" })
+    }
+
+    /** Das alte Linkformat nennt kein Konto; die Sitzung kommt erst nach. Das Passwort geht trotzdem durch. */
+    @Test
+    fun linkOhneGenanntesKonto() = runBlocking<Unit> {
+        kontoJeLink()
+        server.auth("token") {
+            haengt()
+            Antwort.sitzung("at-neu", "neu@tcm.local")
+        }
+        val s = sitzung()
+        s.wartetAuf(StartZiel.Anmelden)
+        s.linkOeffnen("tcmlokal://passwort-setzen#access_token=at-neu&refresh_token=rt-neu&type=recovery")
+        assertNull(s.wartetAufPasswort<PasswortZustand.Bereit>().konto)
+        tor.countDown()
+        warteBis("Sitzung da") { angemeldet == "neu@tcm.local" }
+        assertNull(s.passwortSpeichern("neues-passwort"))
+        assertEquals("Bearer at-neu", server.auths("user").last { it.methode == "PUT" }.kopf["Authorization"])
     }
 
     /** Lief die Seite des alten Kontos nach dem Speichern weiter? Das Onboarding ginge dann zum naechsten Schritt. */
