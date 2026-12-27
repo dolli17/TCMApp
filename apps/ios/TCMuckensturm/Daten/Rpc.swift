@@ -64,7 +64,7 @@ struct Rpc: Sendable {
     }
 
     /// Status 200, aber nicht von der Datenbank.
-    private static let fremdeAntwort = Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true)
+    static let fremdeAntwort = Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true)
 
     /// Ein Aufruf ohne Rueckgabe, der wirft.
     func ausfuehren(_ name: String, _ parameter: RpcParameter = [:]) async throws {

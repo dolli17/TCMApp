@@ -360,6 +360,11 @@ private struct HinweisKasten: View {
     }
 }
 
+private extension Sitzung {
+    /// Wer gerade angemeldet ist. Ein Link kann das aendern, waehrend etwas unterwegs ist.
+    var konto: UUID? { client.auth.currentSession?.user.id }
+}
+
 /// Ein Auftrag blieb ohne Antwort. Kam er doch an, widerriefe derselbe das neue Mandat und legte noch eins an.
 struct OffenesMandat {
     /// Nur dieses Konto darf es noch einmal versuchen. Ein anderes gaebe die Angaben sonst als seine aus.
@@ -393,8 +398,6 @@ private struct MandatFormular: View {
 
     private var mandatstext: String { OnboardingLogik.mandatstext(vorschau) ?? "" }
     private var bestaetigt: Bool { zugestimmt == mandatstext }
-    private var angemeldet: UUID? { sitzung.client.auth.currentSession?.user.id }
-
     private func leer(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
@@ -416,16 +419,19 @@ private struct MandatFormular: View {
     }
 
     private func absenden() {
-        let (iban, inhaber, ja, bisher, text, konto) = (iban, kontoinhaber, bestaetigt, bisher, mandatstext, angemeldet)
+        let (iban, inhaber, ja, bisher, text, konto) = (iban, kontoinhaber, bestaetigt, bisher, mandatstext, sitzung.konto)
         senden {
             if let unbeantwortet {
-                guard konto == unbeantwortet.konto, let stand = await nachsehen(), angemeldet == konto else {
+                guard konto == unbeantwortet.konto, let stand = await nachsehen(), sitzung.konto == konto else {
                     return .fehler(KontoLogik.mandatOhneAntwort)
                 }
                 if let jetzt = KontoLogik.mandatKennung(stand), jetzt != unbeantwortet.vorher {
-                    // Erledigt. Ein neuer Auftrag beginnt von vorn.
-                    (self.iban, kontoinhaber, zugestimmt, self.unbeantwortet) = ("", "", nil, nil)
-                    return .fehler(KontoLogik.mandatInzwischen)
+                    self.unbeantwortet = nil
+                    // Geklaert. Wer das neue Mandat beim Ausfuellen noch nicht sah, beginnt von vorn.
+                    if jetzt != bisher {
+                        (self.iban, kontoinhaber, zugestimmt) = ("", "", nil)
+                        return .fehler(KontoLogik.mandatInzwischen)
+                    }
                 }
                 guard vorgang.nochOffen else { return nil }
                 if OnboardingLogik.mandatstext(stand.vorschau.wert ?? nil) ?? "" != text { return .fehler(KontoLogik.mandatstextNeu) }
@@ -866,6 +872,7 @@ private struct Einwilligungen: View {
     /// Nicht geklappt, und die Seite war da schon zu.
     let gescheitert: (String) -> Void
     let geaendert: () -> Task<KontoInhalt?, Never>
+    @Environment(Sitzung.self) private var sitzung
 
     var body: some View {
         // Wie im Entwurf: jede Einwilligung als eigene Karte.
@@ -980,7 +987,7 @@ private struct Einwilligungen: View {
         guard offen.laeuft == nil else { return }
         offen.laeuft = m.code
         zaehle(1)
-        let entwurf = offen.texte[m.code]
+        let (entwurf, konto) = (offen.texte[m.code], sitzung.konto)
         Task {
             defer { offen.laeuft = nil }
             let r = await tun()
@@ -988,6 +995,8 @@ private struct Einwilligungen: View {
             zaehle(-1)
             // Der Grund schickt hierher: Dann steht hier schon, was vielleicht doch angekommen ist.
             if r.ohneAntwort { _ = await neu?.value }
+            // Inzwischen ist jemand anderes angemeldet: Das Ergebnis geht ihn nichts an.
+            guard konto == sitzung.konto else { return }
             let ohneAntwort = entwurf == nil || offen.verlassen ? KontoLogik.einwilligungOhneAntwort : KontoLogik.freitextOhneAntwort
             let text = r.ohneAntwort ? ohneAntwort : r.meldung
             // Die Absage gilt einem Text, der nicht mehr dasteht.
@@ -1096,6 +1105,8 @@ private struct EndeFormular: View {
     @State private var meldung: String?
     @State private var verwerfen = false
     @State private var hindernisse: [String] = []
+    /// Danach antwortet die Datenbank selbst, und ihr Grund braucht Knopf und Feld. Ein falscher Name geht gar nicht erst ab.
+    @State private var geschickt = false
 
     private var mitglied: Bool { profil?.mitglied ?? true }
     private var stand: Kuendigung.Stand? { Kuendigung.stand(profil?.mitgliedschaft) }
@@ -1201,7 +1212,8 @@ private struct EndeFormular: View {
         .interactiveDismissDisabled(offen || vorgang.laeuft)
         .task {
             guard !mitglied else { return }
-            hindernisse = (try? await daten.loeschHindernisse()) ?? []
+            let gefunden = (try? await daten.loeschHindernisse()) ?? []
+            if !geschickt, !gefunden.isEmpty { (hindernisse, rueckfrage) = (gefunden, false) }
         }
     }
 
@@ -1227,6 +1239,7 @@ private struct EndeFormular: View {
     private func absenden() {
         let (text, nachname) = (text, profil?.nachname ?? "")
         let (mitglied, zuruecknehmen) = (mitglied, zuruecknehmen)
+        geschickt = true
         senden(ohneAntwort, { meldung = $0 }) {
             if !mitglied { return await daten.kontoLoeschen(bestaetigung: text, nachname: nachname) }
             return zuruecknehmen ? await daten.kuendigungZuruecknehmen() : await daten.kuendigen(text)

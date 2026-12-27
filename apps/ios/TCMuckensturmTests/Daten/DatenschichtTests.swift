@@ -333,6 +333,13 @@ final class DatenschichtTests: XCTestCase {
             let vorschau = await meldung { try await d.mandatVorschau() }
             XCTAssertEqual(vorschau, DbFehler.allgemeinerFehlerText, text)
         }
+        // Alles genannt, aber „kein Mandat“ ist nur ein echtes `null`.
+        for (mandat, gut) in [("null", true), (#"{"id":"5529a1f6-6f98-41be-9b62-1dffbf9a28b9"}"#, true), ("false", false), ("{}", false),
+                              ("[]", false), (#""""#, false), (#"{"id":null}"#, false), (#"{"id":""}"#, false), (#"{"id":"m1"}"#, false)] {
+            a.setze("mein_mandat", json: #"{"mandat":\#(mandat),"braucht_mandat":true,"laufende_lastschriften":[]}"#)
+            let gemeldet = await meldung { try await d.mandat() }
+            XCTAssertEqual(gemeldet, gut ? nil : DbFehler.allgemeinerFehlerText, mandat)
+        }
     }
 
     // MARK: - Vereinsdaten

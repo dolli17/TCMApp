@@ -91,12 +91,17 @@ final class Vorgang {
     nonisolated static let gruenerKreis = Duration.milliseconds(340)
     /// Vom bestaetigten Erfolg bis zum Wechsel: der Kreis und 240 ms fuer den Haken.
     nonisolated static let bisZumWechsel = Duration.milliseconds(580)
+    /// So lange steht ein Grund da, den man vor dem naechsten Tipp gelesen haben muss.
+    nonisolated static let lesezeit = Duration.milliseconds(400)
 
     private(set) var phase = Phase.ruhe
     /// Steht am Knopf oder am Feld: bis zum Erfolg, zur Korrektur, zum Verlassen oder zum naechsten Fehler.
     private(set) var fehler: Fehlschlag?
     /// Das Feld des letzten Fehlers. Steht schon im roten Kreis fest, bevor der Grund dort erscheint.
     @ObservationIgnored private(set) var fehlerfeld: String?
+    /// Ohne Antwort taete ein zweiter Versuch vielleicht etwas doppelt: Bis man das lesen konnte, gilt ein Tipp noch dem
+    /// Versuch davor und zaehlt nicht.
+    private(set) var ungelesen = false
     /// Der bestaetigte Versuch war eine Wiederholung.
     @ObservationIgnored private var wiederholt = false
     /// Zaehlt die Versuche. Eine Antwort gehoert zu genau einem.
@@ -141,14 +146,16 @@ final class Vorgang {
     /// Gelungen. Der Wechsel folgt oder ist im Gang: Eingaben sind gesperrt, Schliessen fragt nicht mehr nach.
     var bestaetigt: Bool { phase == .kreis || phase == .haken }
     var gesperrt: Bool { laeuft || bestaetigt }
+    /// Der Knopf nimmt nichts an, Eingaben vielleicht schon wieder.
+    var knopfZu: Bool { gesperrt || ungelesen }
     /// Unterwegs, und niemand schliesst gerade die Seite. Zu fragen, bevor nach einem `await` erst gesendet wird.
     var nochOffen: Bool { laeuft && (!zieht || verdeckt) }
     /// Der Knopf heisst "Erneut versuchen". Gelingt es, behaelt er den Namen bis zum Wechsel.
     var wiederholen: Bool { bestaetigt ? wiederholt : fehler?.wiederholbar == true }
 
-    /// Beginnt einen Versuch; nil, solange noch einer laeuft oder gerade gelungen ist.
+    /// Beginnt einen Versuch; nil, solange noch einer laeuft, gerade gelungen oder sein Ausgang noch zu lesen ist.
     func starte() -> Int? {
-        guard !gesperrt else { return nil }
+        guard !knopfZu else { return nil }
         lauf += 1
         if let bewegtBis, uhr.jetzt() < bewegtBis { bild += 1 }
         geaendert = []
@@ -215,7 +222,7 @@ final class Vorgang {
         return true
     }
 
-    /// Doch noch nichts gesendet, etwa weil erst eine Rueckfrage kommt. Der letzte Grund bleibt stehen.
+    /// Doch nichts gesendet, etwa weil die Seite beim Nachsehen zuging. Der letzte Grund bleibt stehen.
     func ohneErgebnis(_ lauf: Int) {
         if gilt(lauf) { ruhe() }
     }
@@ -237,6 +244,7 @@ final class Vorgang {
             return true
         }
         fehlerfeld = neu.feld
+        ungelesen = neu.ohneAntwort && !neu.wiederholbar && neu.feld == nil
         if zieht, !verdeckt, dahinter {
             fehler = neu
             ruhe()
@@ -256,16 +264,23 @@ final class Vorgang {
         nach(Self.roterKreis) {
             $0.phase = .ruhe
             $0.fehler = $0.ueberholt(neu) ? nil : neu
+            $0.lies()
         }
         FehlerAnsage.senden(neu.text)
         return true
     }
 
-    /// Wer korrigiert, braucht den alten Grund nicht mehr. Waehrend eines Versuchs bleibt sein Platz stehen.
-    /// Mit `feld` bleibt der Grund an einem anderen Feld.
+    /// Die Zeit zum Lesen laeuft erst, wenn der Grund dasteht, und nur, solange ihn jemand sieht.
+    private func lies() {
+        guard ungelesen, phase == .ruhe else { return }
+        if zieht || verdeckt || ruht { danach?.cancel() } else { nach(Self.lesezeit) { $0.ungelesen = false } }
+    }
+
+    /// Wer korrigiert, braucht den alten Grund nicht mehr. Waehrend eines Versuchs bleibt sein Platz stehen, und was noch
+    /// niemand lesen konnte, auch. Mit `feld` bleibt der Grund an einem anderen Feld.
     func eingabeGeaendert(_ feld: String? = nil) {
         geaendert.insert(feld)
-        if !laeuft, feld == nil || fehler?.feld == nil || fehler?.feld == feld { fehler = nil }
+        if !laeuft, !ungelesen, feld == nil || fehler?.feld == nil || fehler?.feld == feld { fehler = nil }
     }
 
     private func ueberholt(_ neu: Fehlschlag) -> Bool {
@@ -291,6 +306,7 @@ final class Vorgang {
     /// Wechsel sofort, wenn er inzwischen dran war.
     func seiteGeht(_ an: Bool, andererTab: Bool = false) {
         (zieht, verdeckt) = (an, andererTab)
+        lies()
         if an { return }
         if ungesagt, let fehler { FehlerAnsage.senden(fehler.text) }
         ungesagt = false
@@ -303,6 +319,7 @@ final class Vorgang {
     func appRuht(_ an: Bool) {
         guard an != ruht else { return }
         ruht = an
+        lies()
         if an {
             if bestaetigt { danach?.cancel() }
         } else if bestaetigt {
@@ -340,6 +357,7 @@ final class Vorgang {
         wechsle(schliesst: false)
         lauf += 1
         fehler = nil
+        ungelesen = false
         ruhe()
     }
 
@@ -407,7 +425,7 @@ struct VorgangKnopf: View {
         .buttonStyle(.eintauchend(
             auf: vorgang.phase == .gescheitert || vorgang.bestaetigt ? nil : hinten, gesperrtBlass: false, gehalten: vorgang.laeuft
         ))
-        .disabled(gesperrt || vorgang.gesperrt)
+        .disabled(gesperrt || vorgang.knopfZu)
     }
 }
 

@@ -106,17 +106,20 @@ extension Vorgang {
     /// Sendet aus einem Blatt der Verwaltung. `ohneAntwort`: was dann zuerst zu pruefen ist.
     func sende(_ weg: Blattweg, ohneAntwort: String, _ tun: @escaping () async -> Meldung?) {
         guard let lauf = starte() else { return }
-        Task {
-            guard let fehler = await tun() else {
-                weg.gespeichert()
-                return gelungen(lauf, dann: weg.fertig)
-            }
-            switch await weg.nachsehen(fehler) {
-            case .passt:
-                gescheitert(lauf, Fehlschlag(text: fehler.ohneAntwort ? ohneAntwort : fehler.text, ohneAntwort: fehler.ohneAntwort))
-            case .gespeichert: gelungen(lauf, dann: weg.fertig)
-            case .geschlossen: ErgebnisHaptik.senden(.error)
-            }
+        Task { await sende(lauf, weg, ohneAntwort: ohneAntwort, tun) }
+    }
+
+    /// Dasselbe in einem Versuch, der schon laeuft.
+    func sende(_ lauf: Int, _ weg: Blattweg, ohneAntwort: String, _ tun: () async -> Meldung?) async {
+        guard let fehler = await tun() else {
+            weg.gespeichert()
+            return gelungen(lauf, dann: weg.fertig)
+        }
+        switch await weg.nachsehen(fehler) {
+        case .passt:
+            gescheitert(lauf, Fehlschlag(text: fehler.ohneAntwort ? ohneAntwort : fehler.text, ohneAntwort: fehler.ohneAntwort))
+        case .gespeichert: gelungen(lauf, dann: weg.fertig)
+        case .geschlossen: ErgebnisHaptik.senden(.error)
         }
     }
 }

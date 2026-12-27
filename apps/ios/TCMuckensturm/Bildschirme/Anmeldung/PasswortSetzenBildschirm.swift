@@ -122,7 +122,10 @@ struct PasswortSetzenBildschirm: View {
 
     /// Nicht waehrend des Speicherns: die Antwort legte die gerade beendete Sitzung wieder ab.
     private func zurueck() {
-        if !vorgang.laeuft { sitzung.passwortSchliessen() }
+        guard !vorgang.laeuft else { return }
+        // Vor dem Schliessen, solange die Runde noch gilt: Steht der Haken schon, wird das Ergebnis dabei noch vorgelesen.
+        vorgang.vergiss()
+        sitzung.passwortSchliessen()
     }
 
     private var rueckfrageOffen: Binding<Bool> {
@@ -151,8 +154,10 @@ struct PasswortSetzenBildschirm: View {
                 ))
             } else {
                 vorgang.gelungen(lauf) { haken in
-                    // In die Weiche: sie kennt das offene Onboarding und "Kein Zugang". Nach Zurueck oder einem neuen Link nicht noch einmal.
-                    if haken.schliesst, runde == sitzung.linkRunde { sitzung.passwortSchliessen() }
+                    // Ueber der Rueckfrage zu einem neuen Link gehoert das nicht mehr dazu.
+                    guard runde == sitzung.linkRunde else { return }
+                    // In die Weiche: sie kennt das offene Onboarding und "Kein Zugang". Nach Zurueck nicht noch einmal.
+                    if haken.schliesst { sitzung.passwortSchliessen() }
                     FehlerAnsage.beimWechsel("Passwort gespeichert.")
                 }
             }

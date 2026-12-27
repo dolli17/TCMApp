@@ -300,6 +300,10 @@ enum MitgliederLogik {
     // Hier hilft Schliessen nicht: Der Entwurf waere weg. Nachgesehen wird ohnehin (RechtstexteSeite).
     static let neueFassungOhneAntwort =
         "Keine Antwort erhalten. Die neue Fassung gilt vielleicht schon. Die App sieht nach, bevor sie noch einmal veröffentlicht."
+    /// Seit der Rueckfrage hat jemand anderes veroeffentlicht. Die naechste nennt dann diese Fassung.
+    static func neuereFassung(_ fassung: Int) -> String {
+        "Inzwischen gilt Fassung \(fassung). Sieh sie dir an, bevor du sie ersetzt."
+    }
     static let textOhneAntwort =
         "Keine Antwort erhalten. Der Text ist vielleicht schon gespeichert. Ein zweiter Versuch legt ihn nicht doppelt an."
     /// Das Blatt ist zu, die Seite darunter frisch geladen.

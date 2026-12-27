@@ -17,6 +17,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
     private var gewechselt: [Haken] = []
     private let nein = Fehlschlag(text: "Das geht nicht.")
     private let stille = Fehlschlag(text: "Keine Antwort.", wiederholbar: true, ohneAntwort: true)
+    private let offen = Fehlschlag(text: "Vielleicht kam es an.", ohneAntwort: true)
 
     override func setUp() async throws {
         try await super.setUp()
@@ -424,6 +425,87 @@ final class KnopfVorgangTests: BildschirmTestfall {
         XCTAssertNil(vorgang.starte(), "Gesperrt im Kreis.")
         await uhr.vor(340)
         XCTAssertNil(vorgang.starte(), "Und im Haken.")
+    }
+
+    /// Taete ein zweiter Versuch vielleicht etwas doppelt, zaehlt ein Tipp erst, wenn der Grund 400 ms dastand. Wo Wiederholen
+    /// sicher ist, bleibt es bei `testTippInJederPhase`.
+    func testUnklarerAusgangWillGelesenSein() async throws {
+        vorgang.gescheitert(try starte(), offen)
+        XCTAssertFalse(vorgang.gesperrt, "Eingaben und Schliessen sind sofort wieder frei.")
+        await uhr.vor(219)
+        XCTAssertNil(vorgang.starte(), "Im roten Kreis steht der Grund noch nicht da.")
+        await uhr.vor(1)
+        XCTAssertEqual(vorgang.fehler, offen)
+        vorgang.eingabeGeaendert()
+        XCTAssertEqual(vorgang.fehler, offen, "Das hat noch niemand gelesen.")
+        await uhr.vor(399)
+        XCTAssertNil(vorgang.starte())
+        await uhr.vor(1)
+        XCTAssertNotNil(vorgang.starte())
+        XCTAssertEqual(angesagt, [offen.text])
+        XCTAssertEqual(haptik, [.error])
+
+        // Am Feld und bei einem Nein weiss man, dass nichts ankam.
+        for klar in [nein, stille, Fehlschlag(text: "Ungültig.", feld: "iban", ohneAntwort: true)] {
+            vorgang = Vorgang(uhr: uhr.uhr)
+            vorgang.gescheitert(try starte(), klar)
+            XCTAssertNotNil(vorgang.starte(), klar.text)
+        }
+    }
+
+    /// Gelesen wird nur, wo jemand hinsieht: Hinter einem anderen Tab, unter dem Finger und im Hintergrund zaehlt die Zeit nicht.
+    func testLesezeitNurImVordergrund() async throws {
+        let wege: [(String, weg: () -> Void, zurueck: () -> Void)] = [
+            ("Tab", { self.andererTab() }, { self.vorgang.seiteGeht(false) }),
+            ("Finger", { self.vorgang.seiteGeht(true) }, { self.vorgang.seiteGeht(false) }),
+            ("App", { self.vorgang.appRuht(true) }, { self.vorgang.appRuht(false) }),
+        ]
+        for (name, weg, zurueck) in wege {
+            // Im roten Kreis, und als der Grund schon 300 ms dastand.
+            for bisher in [[100], [220, 300]] {
+                vorgang = Vorgang(uhr: uhr.uhr)
+                vorgang.gescheitert(try starte(), offen)
+                for ms in bisher { await uhr.vor(ms) }
+                weg()
+                for _ in 0..<3 { await uhr.vor(2000) }
+                XCTAssertNil(vorgang.starte(), "\(name) \(bisher)")
+                zurueck()
+                await uhr.vor(399)
+                XCTAssertNil(vorgang.starte(), "\(name) \(bisher)")
+                await uhr.vor(1)
+                XCTAssertNotNil(vorgang.starte(), "\(name) \(bisher)")
+            }
+        }
+    }
+
+    /// Kam die Antwort erst, als niemand hinsah, beginnt die Zeit mit dem Grund beim Wiederkommen.
+    func testLesezeitNachDemWiederkommen() async throws {
+        var lauf = try starte()
+        andererTab()
+        vorgang.gescheitert(lauf, offen)
+        await uhr.vor(5000)
+        XCTAssertNil(vorgang.starte())
+        vorgang.seiteGeht(false)
+        await uhr.vor(399)
+        XCTAssertNil(vorgang.starte())
+        await uhr.vor(1)
+
+        lauf = try starte()
+        vorgang.appRuht(true)
+        vorgang.gescheitert(lauf, offen)
+        await uhr.vor(5000)
+        vorgang.appRuht(false)
+        await uhr.vor(220)
+        await uhr.vor(399)
+        XCTAssertNil(vorgang.starte())
+        await uhr.vor(1)
+        XCTAssertNotNil(vorgang.starte())
+
+        // Von vorn begonnen, etwa mit einem neuen Link: Da gibt es nichts mehr zu lesen.
+        vorgang = Vorgang(uhr: uhr.uhr)
+        vorgang.gescheitert(try starte(), offen)
+        vorgang.vergiss()
+        XCTAssertNotNil(vorgang.starte())
     }
 
     /// Ein frisches Bild zeigte bei einem Feldfehler sofort den Kreis. Es braucht nur, wer in die Bewegung tippt.

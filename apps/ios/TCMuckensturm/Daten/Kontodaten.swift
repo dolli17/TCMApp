@@ -107,8 +107,12 @@ struct Kontodaten: Sendable {
         Abrechnung.meineForderungenLesen(try await rpc.json("meine_forderungen"))
     }
 
+    /// "Kein Mandat" ist nur ein echtes `null`: Darauf stuetzt sich, ob ein zweiter Auftrag hinausgeht.
     func mandat() async throws -> MeinMandat {
-        Abrechnung.meinMandatLesen(try await rpc.json("mein_mandat", felder: ["mandat", "braucht_mandat", "laufende_lastschriften"]))
+        let antwort = try await rpc.json("mein_mandat", felder: ["mandat", "braucht_mandat", "laufende_lastschriften"])
+        let kennung = Leser.textOderNil(antwort["mandat"]?["id"]).flatMap(UUID.init(uuidString:))
+        guard antwort["mandat"] == .null || kennung != nil else { throw Rpc.fremdeAntwort }
+        return Abrechnung.meinMandatLesen(antwort)
     }
 
     /// Was zum eigenen Mandat geht, mit dem Mandatstext.

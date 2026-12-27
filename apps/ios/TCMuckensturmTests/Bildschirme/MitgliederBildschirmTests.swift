@@ -177,9 +177,10 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
         await buehne.atme(0.8)
     }
 
-    /// Der rote Kreis, danach steht der Grund am Knopf.
+    /// Der rote Kreis, danach steht der Grund am Knopf und ist gelesen.
     private func bisZumGrund() async {
         await uhr.ablauf(220)
+        await uhr.vor(400)
         await buehne.atme(0.6)
     }
 
@@ -334,29 +335,43 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
 
     // MARK: Neue Fassung
 
-    /// Ohne Antwort, beim naechsten Tipp gilt der Entwurf schon: Haken, ohne ihn doppelt anzulegen. Auch nach einem Umweg
-    /// ueber einen anderen Text und die Rueckfrage dazu.
-    func testNeueFassungDochGespeichert() async {
-        let a = attrappe()
+    private static let kennung = #""c0000000-0000-4000-8000-000000000009""#
+
+    /// „Neue Fassung“ mit neuem Titel, bereit zum Veroeffentlichen.
+    private func neueFassung(_ a: Attrappe) async {
         await oeffne(a, .rechtstexte, "Neue Fassung", "Veröffentlichen")
         await buehne.tippeText(" 2027", feld: "Titel")
         await buehne.atme(0.3)
-        let (alt, neu) = (Self.rechtstexte(neuerTitel: nil), Self.rechtstexte(neuerTitel: "Satzung 2027"))
-        a.setze("rechtstext_anlegen", .fehler("503", "", status: 503))
-        a.setze("rechtstexte_uebersicht", json: alt)
+    }
+
+    /// Tippt „Veröffentlichen“ und bestaetigt die Rueckfrage.
+    private func veroeffentliche(_ frage: String) async {
         XCTAssertTrue(buehne.tippe("Veröffentlichen"))
         await buehne.atme(0.8)
         XCTAssertTrue(buehne.enthaelt("Neue Fassung veröffentlichen?"))
-        XCTAssertEqual(haptik, [], "Vor der Rueckfrage kein Haken.")
+        XCTAssertTrue(buehne.enthaelt(frage), "\(buehne.texte())")
         XCTAssertTrue(buehne.tippeImDialog("Veröffentlichen"))
+    }
+
+    /// Ohne Antwort, und dann gilt der Entwurf doch: Haken, ohne ihn doppelt anzulegen. Auch nach einem Umweg ueber einen
+    /// anderen Text und die Rueckfrage dazu.
+    func testNeueFassungDochGespeichert() async {
+        let a = attrappe()
+        await neueFassung(a)
+        a.setze("rechtstext_anlegen", .fehler("503", "", status: 503))
+        await veroeffentliche("Sie ersetzt sofort Fassung 2.")
+        XCTAssertEqual(haptik, [], "Vor der Rueckfrage kein Haken.")
         await bisGesendet("rechtstext_anlegen", a)
         await bisZumGrund()
         XCTAssertTrue(buehne.enthaelt(MitgliederLogik.neueFassungOhneAntwort), "\(buehne.texte())")
         haengeAn(buehne.bild(), name: "haken-fassung-ohne-antwort")
 
-        a.setze("rechtstexte_uebersicht", json: neu)
+        a.setze("rechtstexte_uebersicht", json: Self.rechtstexte(neuerTitel: "Satzung 2027"))
         await buehne.tippeText("x", feld: "Titel")
         await buehne.atme(0.3)
+        await veroeffentliche("Sie ersetzt sofort Fassung 2.")
+        await bisZumGrund()
+        XCTAssertTrue(buehne.enthaelt("Inzwischen gilt Fassung 3."), "\(buehne.texte())")
         XCTAssertTrue(buehne.tippe("Veröffentlichen"))
         await buehne.atme(0.8)
         XCTAssertTrue(buehne.enthaelt("Sie ersetzt sofort Fassung 3."), "\(buehne.texte())")
@@ -365,15 +380,83 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
         await buehne.tippeText("", feld: "Titel")
         buehne.aktivesFeld?.deleteBackward()
         await buehne.atme(0.3)
-        XCTAssertTrue(buehne.tippe("Veröffentlichen"))
-        await buehne.atme(0.8)
-        XCTAssertFalse(buehne.enthaelt("Neue Fassung veröffentlichen?"))
+        await veroeffentliche("Sie ersetzt sofort Fassung 3.")
         await bisZumWechsel()
         XCTAssertFalse(buehne.enthaelt("Veröffentlichen"), "\(buehne.texte())")
         XCTAssertTrue(buehne.enthaelt("Satzung 2027"))
         XCTAssertEqual(a.aufrufe("rechtstext_anlegen").count, 1)
+        XCTAssertEqual(angesagt.count, 3)
+        XCTAssertEqual(angesagt.last, "Die neue Fassung gilt jetzt.")
+        XCTAssertEqual(haptik, [.error, .error, .success])
+    }
+
+    /// Der erste Versuch kam erst an, als das Blatt schon zu war. Aus einem neuen entsteht derselbe Text nicht noch einmal.
+    func testNeueFassungAusNeuemBlatt() async {
+        let a = attrappe()
+        await neueFassung(a)
+        a.setze("rechtstext_anlegen", .fehler("503", "", status: 503))
+        await veroeffentliche("Sie ersetzt sofort Fassung 2.")
+        await bisGesendet("rechtstext_anlegen", a)
+        await bisZumGrund()
+        XCTAssertTrue(buehne.tippe("Schließen"))
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.tippeImDialog("Verwerfen"))
+        let zu = await buehne.warte { !self.buehne.enthaelt("Veröffentlichen") }
+        XCTAssertTrue(zu)
+        await buehne.atme(0.8)
+
+        await oeffne("Neue Fassung", "Veröffentlichen")
+        a.setze("rechtstexte_uebersicht", json: Self.rechtstexte(neuerTitel: "Satzung 2027"))
+        await buehne.tippeText(" 2027", feld: "Titel")
+        await buehne.atme(0.3)
+        await veroeffentliche("Sie ersetzt sofort Fassung 2.")
+        await bisZumWechsel()
+        XCTAssertFalse(buehne.enthaelt("Veröffentlichen"), "\(buehne.texte())")
+        XCTAssertEqual(a.aufrufe("rechtstext_anlegen").count, 1)
         XCTAssertEqual(angesagt, [MitgliederLogik.neueFassungOhneAntwort, "Die neue Fassung gilt jetzt."])
         XCTAssertEqual(haptik, [.error, .success])
+    }
+
+    /// Waehrend die Rueckfrage offen steht, veroeffentlicht jemand anderes: Bestaetigt war nur, Fassung 2 zu ersetzen.
+    func testNeueFassungErsetztNurDieBestaetigte() async {
+        let a = attrappe()
+        await neueFassung(a)
+        XCTAssertTrue(buehne.tippe("Veröffentlichen"))
+        await buehne.atme(0.8)
+        XCTAssertTrue(buehne.enthaelt("Sie ersetzt sofort Fassung 2."), "\(buehne.texte())")
+        a.setze("rechtstexte_uebersicht", json: Self.rechtstexte(neuerTitel: "Satzung 2028"))
+        XCTAssertTrue(buehne.tippeImDialog("Veröffentlichen"))
+        await bisZumGrund()
+        XCTAssertEqual(a.aufrufe("rechtstext_anlegen").count, 0)
+        XCTAssertTrue(buehne.enthaelt("Inzwischen gilt Fassung 3."), "\(buehne.texte())")
+        XCTAssertTrue(buehne.knoten().map(\.wert).contains("Satzung 2027"), "Die Eingabe bleibt.")
+        haengeAn(buehne.bild(), name: "haken-fassung-neuer")
+        a.setze("rechtstext_anlegen", json: Self.kennung)
+        await veroeffentliche("Sie ersetzt sofort Fassung 3.")
+        await bisGesendet("rechtstext_anlegen", a)
+        await bisZumWechsel()
+        XCTAssertFalse(buehne.enthaelt("Veröffentlichen"), "\(buehne.texte())")
+        XCTAssertEqual(haptik, [.error, .success])
+    }
+
+    /// Steht nicht fest, was gilt, geht nichts hinaus: kein Netz, eine Seite von davor, oder der Text fehlt in der Antwort.
+    func testNeueFassungOhneAuskunft() async {
+        let a = attrappe()
+        await neueFassung(a)
+        for antwort in [Attrappe.Antwort.netzfehler(.timedOut), .json("<html>Wartung</html>"), .json("[]")] {
+            a.setze("rechtstexte_uebersicht", antwort)
+            await veroeffentliche("Sie ersetzt sofort Fassung 2.")
+            await bisZumGrund()
+            XCTAssertEqual(a.aufrufe("rechtstext_anlegen").count, 0)
+            XCTAssertTrue(buehne.knoten().map(\.wert).contains("Satzung 2027"), "Die Eingabe bleibt.")
+        }
+        XCTAssertEqual(haptik, [.error, .error, .error])
+        a.setze("rechtstexte_uebersicht", json: Self.rechtstexte())
+        a.setze("rechtstext_anlegen", json: Self.kennung)
+        await veroeffentliche("Sie ersetzt sofort Fassung 2.")
+        await bisGesendet("rechtstext_anlegen", a)
+        await bisZumWechsel()
+        XCTAssertFalse(buehne.enthaelt("Veröffentlichen"), "\(buehne.texte())")
     }
 
     /// Nur die Antwort ging verloren: Das Nachladen zeigt den Entwurf, also ist es gelungen.

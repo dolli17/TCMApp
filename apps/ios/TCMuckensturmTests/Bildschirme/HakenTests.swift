@@ -21,9 +21,10 @@ final class HakenTests: BildschirmTestfall {
         await buehne.atme(0.8)
     }
 
-    /// Der rote Kreis, danach steht der Grund da.
+    /// Der rote Kreis, danach steht der Grund da und ist gelesen.
     private func bisZumGrund() async {
         await uhr.ablauf(220)
+        await uhr.vor(400)
         await buehne.atme(0.6)
     }
 
@@ -585,7 +586,8 @@ final class HakenTests: BildschirmTestfall {
     func testMandatNochEinmal() async throws {
         let (a, ohne) = (Attrappe(), try Beispiel.beispiel("mein_mandat-ohne"))
         try await mandatOhneAntwort(a)
-        for keineAuskunft in [Attrappe.Antwort.netzfehler(.timedOut), .json("<html>Wartung</html>")] {
+        let falscheForm = #"{"mandat":false,"braucht_mandat":true,"laufende_lastschriften":[]}"#
+        for keineAuskunft in [Attrappe.Antwort.netzfehler(.timedOut), .json("<html>Wartung</html>"), .json(falscheForm)] {
             a.setze("mein_mandat", keineAuskunft)
             await nochmalMandat()
             XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
@@ -711,6 +713,34 @@ final class HakenTests: BildschirmTestfall {
         await nochmalMandat()
         XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
         XCTAssertTrue(buehne.enthaelt(KontoLogik.mandatInzwischen), "\(buehne.texte())")
+    }
+
+    /// Das Nachladen zeigte das neue Mandat, und das neue Formular beruht darauf: Der Versuch davor ist geklaert. Wer jetzt
+    /// bewusst wechselt, verliert seine Eingabe nicht.
+    func testMandatWechselnNachGeklaertemVersuch() async throws {
+        let (a, neu) = (Attrappe(), try Beispiel.beispiel("mein_mandat"))
+        try await fuelleMandat(a)
+        a.setze("mandat_erteilen") { [unowned a] _ in
+            a.setze("mein_mandat", json: neu)
+            return .fehler("503", "", status: 503)
+        }
+        await sende(Mandatregeln.hinzufuegen, "mandat_erteilen", a)
+        await bisZumGrund()
+        XCTAssertTrue(buehne.enthaelt(KontoLogik.mandatOhneAntwort), "\(buehne.texte())")
+        XCTAssertTrue(buehne.tippe("Zurück"))
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.tippeImDialog("Verwerfen"))
+        let weg = await buehne.warte { !self.buehne.enthaelt("IBAN") }
+        XCTAssertTrue(weg)
+        a.setze("mandat_erteilen", json: #""c0000000-0000-4000-8000-000000000009""#)
+        await trageMandatEin()
+        let bisher = a.rpcs.count
+        await sende(Mandatregeln.wechseln, "mandat_erteilen", a)
+        XCTAssertTrue(a.rpcs.dropFirst(bisher).prefix { $0 != "mandat_erteilen" }.contains("mein_mandat"), "Nachgesehen ist trotzdem.")
+        await bisZumWechsel()
+        XCTAssertEqual(zustand.pfad, [])
+        XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 2)
+        XCTAssertEqual(haptik, [.error, .success])
     }
 
     // MARK: Kuendigen und loeschen
@@ -842,6 +872,57 @@ final class HakenTests: BildschirmTestfall {
         let oben = buehne.knoten().first { $0.label.contains(Kuendigung.eingereicht) }?.objekt.accessibilityFrame.minY ?? -1
         XCTAssertTrue((0..<Buehne.groesse.height).contains(oben), "\(oben)")
         haengeAn(buehne.bild(), name: "haken-gekuendigt-gross")
+    }
+
+    /// Das Blatt „Konto löschen“, ausgefuellt bis zur Rueckfrage. Die Hindernisse kommen erst mit `antwort`.
+    private func loescheKonto(_ a: Attrappe, _ antwort: DispatchGroup) async {
+        a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { ($0["mitglied"], $0["mitgliedschaft"]) = (false, NSNull()) })
+        a.setze("konto_loeschen_pruefen", .sobald(antwort, #"["\#(hindernis)"]"#))
+        let sitzung = a.sitzung()
+        let inhalt = await KontoBildschirm.lade(Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc))
+        buehne.zeige(KontoBlattInhalt(
+            art: .loeschen, inhalt: inhalt, erneut: Erneut(laeuft: false) {}, zu: {},
+            gespeichert: { _, _ in }, gescheitert: { _ in }, geaendert: { Task { nil } }
+        ).environment(sitzung))
+        await buehne.warteAuf([KontoLoeschen.absenden, "Nachname"])
+        await buehne.tippeText("Brandt", feld: "Nachname")
+        await buehne.atme()
+        XCTAssertTrue(buehne.tippe(KontoLoeschen.absenden))
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.enthaelt(KontoLoeschen.bestaetigungFrage), "\(buehne.texte())")
+    }
+
+    private let hindernis = "Du hast noch offene Beiträge."
+
+    /// Nach dem Absenden antwortet die Datenbank selbst, und ihr Grund braucht Knopf und Feld.
+    func testHindernisseNachDemAbsenden() async {
+        let (a, antwort) = (Attrappe(), DispatchGroup())
+        antwort.enter()
+        await loescheKonto(a, antwort)
+        a.setze("konto_loeschen", .spaeter(#"{"code":"P0001","message":"Erst die offenen Beiträge zahlen."}"#, status: 400, nach: 1))
+        XCTAssertTrue(buehne.tippeImDialog(KontoLoeschen.bestaetigen))
+        let gesendet = await buehne.warte { a.aufrufe("konto_loeschen").count == 1 }
+        XCTAssertTrue(gesendet)
+        antwort.leave()
+        await bisZumGrund()
+        XCTAssertTrue(buehne.enthaelt("Erst die offenen Beiträge zahlen."), "\(buehne.texte())")
+        XCTAssertTrue(frei(KontoLoeschen.absenden))
+        XCTAssertFalse(buehne.enthaelt(hindernis))
+    }
+
+    /// Kommen sie davor, geht es hier nicht weiter. Dann fragt auch niemand mehr, ob geloescht werden soll.
+    func testHindernisseWaehrendDerRueckfrage() async {
+        let (a, antwort) = (Attrappe(), DispatchGroup())
+        antwort.enter()
+        await loescheKonto(a, antwort)
+        antwort.leave()
+        let da = await buehne.warteAuf([hindernis])
+        XCTAssertEqual(da, [])
+        let zu = await buehne.warte { !self.buehne.enthaelt(KontoLoeschen.bestaetigungFrage) }
+        XCTAssertTrue(zu, "\(buehne.texte())")
+        XCTAssertFalse(buehne.knoten().contains { $0.label == KontoLoeschen.absenden && $0.merkmale.contains(.button) })
+        XCTAssertFalse(buehne.tippeImDialog(KontoLoeschen.bestaetigen))
+        XCTAssertEqual(a.aufrufe("konto_loeschen").count, 0)
     }
 
     // MARK: Einwilligungen (TCM-167)
@@ -1128,6 +1209,36 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [.error])
     }
 
+    /// Vor der Antwort meldet sich jemand anderes an: Das Ergebnis gehoert dem Konto davor. Hier sagt und spuert man nichts davon.
+    func testSichernNachKontowechsel() async {
+        for (zurueck, status, text) in [(false, 204, ""), (false, 502, "<html>"), (true, 400, #"{"code":"P0001","message":"Das ist zu lang."}"#)] {
+            let (a, antwort) = (Attrappe(), DispatchGroup())
+            antwort.enter()
+            a.setze("meine_merkmale", json: merkmale([:]))
+            a.setze("merkmal_setzen", .sobald(antwort, text, status: status))
+            buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+            await buehne.warteAuf(["Noah Brandt"])
+            zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
+            await buehne.warteAuf(["Allergien", "Beruf"])
+            await buehne.atme(0.6)
+            await buehne.tippeText("Köchin", feld: "Beruf")
+            await buehne.atme()
+            XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
+            await buehne.warte { a.aufrufe("merkmal_setzen").count == 1 }
+            if zurueck { zustand.pfad = [.einstellungen] }
+            await buehne.atme(1)
+            var andere = Beispiel.sitzung()
+            andere.user.id = UUID()
+            a.speicher.lege(andere, unter: Attrappe.speicherSchluessel)
+            antwort.leave()
+            await buehne.atme(1.5)
+            XCTAssertEqual(angesagt, [], "\(status)")
+            XCTAssertEqual(haptik, [], "\(status)")
+            XCTAssertFalse(buehne.enthaelt("Das ist zu lang."))
+            zustand.pfad = []
+        }
+    }
+
     // MARK: Rueckmeldung
 
     private func schreibeIdee(_ a: Attrappe) async {
@@ -1155,6 +1266,31 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertTrue(buehne.enthaelt(IdeenLogik.ohneAntwort(.idee)), "\(buehne.texte())")
         XCTAssertTrue(frei("Idee senden"))
         XCTAssertEqual(haptik, [.error])
+    }
+
+    /// „Fehler melden“ aus dem Konto laedt vor dem Grund nichts nach. Wer davor noch einmal tippt, meldet nichts doppelt.
+    func testFehlerMeldenOhneAntwortUndGleichNochEinmal() async {
+        let a = Attrappe()
+        buehne.zeige(RueckmeldungBlatt(art: .fehler) { _ in }.environment(a.sitzung()))
+        await buehne.warteAuf(["Fehler senden"])
+        await buehne.tippeText("Knopf klemmt", feld: "Titel")
+        await buehne.atme()
+        a.setze("rueckmeldung_anlegen", .spaeter("<html>Bad gateway</html>", status: 502, nach: 0))
+        await sende("Fehler senden", "rueckmeldung_anlegen", a)
+        await uhr.bis(220)
+        XCTAssertFalse(frei("Fehler senden"))
+        XCTAssertFalse(buehne.knoten().contains { $0.label == "Titel" && $0.merkmale.contains(.notEnabled) }, "Eingaben sind frei.")
+        buehne.tippe("Fehler senden")
+        await uhr.ablauf(220)
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.enthaelt(IdeenLogik.ohneAntwort(.fehler)), "\(buehne.texte())")
+        buehne.tippe("Fehler senden")
+        await buehne.atme(0.4)
+        XCTAssertEqual(a.aufrufe("rueckmeldung_anlegen").count, 1)
+        haengeAn(buehne.bild(), name: "haken-fehler-ungelesen")
+        await uhr.ablauf(400)
+        await sende("Fehler senden", "rueckmeldung_anlegen", a)
+        XCTAssertEqual(a.aufrufe("rueckmeldung_anlegen").count, 2, "Gelesen, also bewusst.")
     }
 
     func testIdeeSenden() async {
@@ -1194,14 +1330,28 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [.success])
     }
 
-    /// Waehrend des Hakens kommt ein neuer Link: Der geplante Wechsel schliesst ihn nicht.
+    /// Waehrend des Hakens kommt ein neuer Link: Der geplante Wechsel schliesst ihn nicht, und ueber seiner Rueckfrage liest
+    /// niemand mehr das alte Ergebnis vor.
     func testNeuerLinkWaehrendDesHakens() async {
         let sitzung = await legePasswortFest(Attrappe(), StartAnsicht())
         await uhr.ablauf(340)
         XCTAssertTrue(sitzung.linkOeffnen(URL(string: "tcmlokal://passwort-setzen?token_hash=neuer&type=recovery")!))
         await uhr.vor(240)
         XCTAssertNotNil(sitzung.passwort)
-        XCTAssertEqual(angesagt, ["Passwort gespeichert."], "Das erste gilt trotzdem.")
+        await buehne.atme(0.6)
+        XCTAssertEqual(angesagt, [])
+        XCTAssertEqual(haptik, [.success])
+    }
+
+    /// Wer waehrend des Hakens zurueckgeht, hat auch die Runde beendet. Das Ergebnis gehoert trotzdem noch dazu.
+    func testPasswortZurueckWaehrendDesHakens() async {
+        let sitzung = await legePasswortFest(Attrappe(), StartAnsicht())
+        await uhr.ablauf(340)
+        XCTAssertTrue(buehne.tippe("Zurück"))
+        let weg = await buehne.warte { sitzung.passwort == nil }
+        XCTAssertTrue(weg)
+        await buehne.atme(0.6)
+        XCTAssertEqual(angesagt, ["Passwort gespeichert."])
         XCTAssertEqual(haptik, [.success])
     }
 

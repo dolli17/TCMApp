@@ -19,11 +19,13 @@ final class MandatBildschirmTests: BildschirmTestfall {
         return s
     }
 
-    /// Noahs aktives Mandat m-heute; ein Einzug steckt schon in einer Bankdatei, ueber das Mandat `ueber`.
+    private static let heute = "c0000000-0000-4000-8000-000000000001"
+
+    /// Noahs aktives Mandat `heute`; ein Einzug steckt schon in einer Bankdatei, ueber das Mandat `ueber`.
     private func mandat(ueber: String) -> String {
         Beispiel.objekt("mein_mandat") { o in
             var m = o["mandat"] as! [String: Any]
-            m["id"] = "m-heute"
+            m["id"] = Self.heute
             o["mandat"] = m
             o["laufende_lastschriften"] = [["einzugstag": "2026-12-21", "betrag_cent": 18000, "mandat_id": ueber, "iban_ende": "0007"]]
         }
@@ -92,7 +94,7 @@ final class MandatBildschirmTests: BildschirmTestfall {
     /// Laeuft der Einzug ueber das heutige Mandat, ist nichts zu sagen; im Formular vor dem Wechsel schon.
     func testWechselnNenntLaufendeEinzuege() async throws {
         let a = Attrappe()
-        let s = await sitzung(a, mandat: mandat(ueber: "m-heute"))
+        let s = await sitzung(a, mandat: mandat(ueber: Self.heute))
         await pruefe("mandat-bank-laufend", schemata: [.hell], erwartet: [Mandatregeln.wechseln], nicht: ["Laufende Einzüge"]) {
             konto(s, pfad: [.blatt(.bank)])
         }
