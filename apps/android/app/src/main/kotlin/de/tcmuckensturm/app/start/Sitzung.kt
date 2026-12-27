@@ -34,6 +34,7 @@ import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +44,10 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Was "Passwort festlegen" gerade zeigt. */
 sealed interface PasswortZustand {
@@ -85,8 +90,8 @@ class Sitzung(
 
     /**
      * Entschieden ist, dass es bei der Anmeldung bleibt: Auf einen Wechsel wartet dort nichts mehr. Haengt
-     * nicht am Wechsel von [ziel], denn eine verspaetete Abmeldung kann eine neue Sitzung beenden, waehrend
-     * die Anmeldung laengst wieder dasteht.
+     * nicht am Wechsel von [ziel], denn eine neue Sitzung kann gleich wieder enden, waehrend die Anmeldung
+     * laengst wieder dasteht.
      */
     val anmeldungBereit: StateFlow<Boolean> = _anmeldungBereit.asStateFlow()
 
@@ -120,6 +125,21 @@ class Sitzung(
     /** Wie `runde`, fuer Links: oeffnet jemand einen neuen, verfaellt alles vom alten, auch die Eingaben. */
     val linkRunde: StateFlow<Int> = _linkRunde.asStateFlow()
 
+    /** Der Link, der gerade eingeloest wird; ein neuer bricht ihn ab. */
+    private var einloesung: Job? = null
+
+    /**
+     * Anmelden, Einloesen, Speichern und Abmelden schreiben alle die Sitzung, supabase-kt aber erst mit der Antwort.
+     * Gleichzeitig gewaenne die spaetere Antwort statt des neueren Links, und das neue Passwort gaelte fuer das
+     * falsche Konto. Deshalb strikt der Reihe nach, wie in iOS, und jeder Schritt hat eine Frist, damit keiner die
+     * naechsten aufhaelt. Wer aus einem Schritt heraus einen weiteren anstellt, wartet auf sich selbst.
+     */
+    private val reihe = Mutex()
+
+    /** Geht der Bildschirm, bevor der Schritt dran ist, entfaellt er. Danach laeuft er zu Ende. */
+    private suspend fun <T> nacheinander(schritt: suspend () -> T): T =
+        reihe.withLock { withContext(NonCancellable) { schritt() } }
+
     /** Startet die Beobachtung. Der erste Stand nach dem Laden meldet die gespeicherte Sitzung. */
     fun starten() {
         if (beobachter != null) return
@@ -129,10 +149,12 @@ class Sitzung(
                 // Token erneuert, Nutzer geaendert usw.: kein Wechsel des Bildschirms.
                 .distinctUntilChanged()
                 .collect { angemeldet ->
+                    runde += 1
                     if (angemeldet) {
-                        entscheiden()
+                        // Hier darauf zu warten, verpasste den Wechsel zum naechsten Konto.
+                        val meine = runde
+                        scope.launch { entscheiden(meine) }
                     } else {
-                        runde += 1
                         val neu = StartLogik.nachAbmelden(_ziel.value)
                         _ziel.value = neu
                         _anmeldungBereit.value = neu == StartZiel.Anmelden
@@ -150,9 +172,7 @@ class Sitzung(
         is SessionStatus.NotAuthenticated -> false
     }
 
-    private suspend fun entscheiden() {
-        runde += 1
-        val meine = runde
+    private suspend fun entscheiden(meine: Int) {
         val ich = Zugangsdaten(client).ichOderNull()
         if (meine != runde) return
         _ich.value = ich
@@ -169,12 +189,16 @@ class Sitzung(
      * Den Bildschirm wechselt danach die Weiche (sessionStatus).
      */
     suspend fun anmelden(email: String, passwort: String): Meldung? = try {
-        client.auth.signInWith(Email) {
-            this.email = email.trim()
-            this.password = passwort
+        reihe.withLock {
+            mitFrist(FRIST) {
+                client.auth.signInWith(Email) {
+                    this.email = email.trim()
+                    this.password = passwort
+                }
+            }
+            // Ist die Sitzung schon wieder beendet, kommt auch kein Wechsel.
+            if (client.auth.currentSessionOrNull() != null) _anmeldungBereit.value = false
         }
-        // Ist die Sitzung schon wieder beendet, kommt auch kein Wechsel.
-        if (client.auth.currentSessionOrNull() != null) _anmeldungBereit.value = false
         null
     } catch (e: CancellationException) {
         throw e
@@ -186,12 +210,22 @@ class Sitzung(
 
     /** Die eine Stelle zum Abmelden. */
     suspend fun abmelden() {
+        val konto = angemeldetesKonto()
+        nacheinander {
+            // Meldete inzwischen ein Link ein anderes Konto an, gilt das nicht ihm.
+            val jetzt = angemeldetesKonto()
+            if (jetzt == null || jetzt.nutzerId == konto?.nutzerId) abmeldenJetzt()
+        }
+    }
+
+    /** Nur innerhalb eines Schritts der [reihe]. */
+    private suspend fun abmeldenJetzt() {
         // Vorher das Geraet abmelden (push_geraet_abmelden), solange die Sitzung noch gilt -
         // sonst bekommt es weiter die Nachrichten des Vorbesitzers (wie meldeGeraetAb in push.ts).
-        push?.abmelden(Pushdaten(client))
+        withTimeoutOrNull(FRIST) { push?.abmelden(Pushdaten(client)) }
         try {
             // Wie supabase-js und supabase-swift: alle Sitzungen des Kontos beenden.
-            client.auth.signOut(SignOutScope.GLOBAL)
+            mitFrist(ABMELDE_FRIST) { client.auth.signOut(SignOutScope.GLOBAL) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -229,6 +263,7 @@ class Sitzung(
     fun linkOeffnen(adresse: String): Boolean {
         val link = Passwortlink.auswerten(adresse) ?: return false
         _linkRunde.value += 1
+        einloesung?.cancel()
         // Was vom alten Link noch zu melden war, stuende sonst ueber dem neuen.
         _meldung.value = null
         offenerLink = link
@@ -245,8 +280,16 @@ class Sitzung(
     /** "Abbrechen" in der Rueckfrage, "Zurueck" oder fertig: den Link verwerfen, zurueck in die Weiche. */
     fun passwortSchliessen() {
         _linkRunde.value += 1
+        einloesung?.cancel()
         offenerLink = null
-        _passwort.value = null
+        if (!reihe.isLocked) {
+            _passwort.value = null
+            return
+        }
+        // Laeuft noch ein Schritt (Speichern, Abmelden), entscheidet erst sein Ausgang, wohin es geht.
+        _passwort.value = PasswortZustand.Laden
+        val meine = _linkRunde.value
+        scope.launch { reihe.withLock { if (meine == _linkRunde.value) _passwort.value = null } }
     }
 
     /**
@@ -254,15 +297,17 @@ class Sitzung(
      * `imKonto`: aus dem Konto statt aus einem Mail-Link (andere Meldung ohne Sitzung).
      */
     suspend fun passwortSpeichern(neu: String, imKonto: Boolean = false): Meldung? = try {
-        // Ohne Sitzung fragt supabase-kt mit dem oeffentlichen Schluessel und Auth
-        // antwortet 403 bad_jwt - also gar nicht erst fragen, sondern sagen, was
-        // fehlt: ein neuer Link bzw. neu anmelden (wie session_not_found).
-        if (client.auth.currentSessionOrNull() == null) {
-            val form = AuthFehlerForm(code = "session_not_found")
-            Meldung.ausAuth(Anmeldefehler.passwortFehlerText(form, imKonto), form)
-        } else {
-            client.auth.updateUser { password = neu }
-            null
+        nacheinander {
+            // Ohne Sitzung fragt supabase-kt mit dem oeffentlichen Schluessel und Auth
+            // antwortet 403 bad_jwt - also gar nicht erst fragen, sondern sagen, was
+            // fehlt: ein neuer Link bzw. neu anmelden (wie session_not_found).
+            if (client.auth.currentSessionOrNull() == null) {
+                val form = AuthFehlerForm(code = "session_not_found")
+                Meldung.ausAuth(Anmeldefehler.passwortFehlerText(form, imKonto), form)
+            } else {
+                mitFrist(FRIST) { client.auth.updateUser { password = neu } }
+                null
+            }
         }
     } catch (e: CancellationException) {
         throw e
@@ -292,15 +337,25 @@ class Sitzung(
                 offenerLink = null
                 _passwort.value = PasswortZustand.Laden
                 val meine = _linkRunde.value
-                scope.launch { einloesen(link, schritt.abmelden, meine) }
+                einloesung = scope.launch { reihe.withLock { einloesen(link, schritt.abmelden, meine) } }
             }
         }
     }
 
     private suspend fun einloesen(link: LinkInhalt, vorherAbmelden: Boolean, meine: Int) {
         // Nie zwei Konten zugleich. Abgemeldet wird nur ueber die eine Stelle.
-        if (vorherAbmelden) abmelden()
+        if (vorherAbmelden) withContext(NonCancellable) { abmeldenJetzt() }
         val auth = client.auth
+        val gespeichert = auth.sessionManager.loadSessionOrNull()
+        // Waehrend des Wartens kam ein neuer Link oder "Zurueck": Dieser verfaellt uneingeloest.
+        if (meine != _linkRunde.value) return
+        if (gespeichert != null) {
+            // Beim Start, bei der Rueckkehr in die App und wenn das Erneuern scheitert, nennt supabase-kt niemanden,
+            // obwohl jemand angemeldet ist. Auch dann erst fragen (PasswortAblauf).
+            offenerLink = link
+            _passwort.value = PasswortZustand.Rueckfrage(gespeichert.user?.email)
+            return
+        }
         try {
             val konto = mitFrist(FRIST) {
                 when (link) {
@@ -361,5 +416,8 @@ class Sitzung(
     companion object {
         /** Laenger wartet niemand vor einem Ladekreis (wie FRIST_MS in passwort-setzen.tsx). */
         val FRIST = 15.seconds
+
+        /** Abmelden beim Server, wie in iOS: kuerzer, weil ein neuer Link darauf wartet. Danach gilt es auf dem Geraet. */
+        val ABMELDE_FRIST = 5.seconds
     }
 }

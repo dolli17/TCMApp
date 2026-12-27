@@ -226,7 +226,7 @@ class StartAnsichtTest {
 
     private fun anmeldenIstFrei() = compose.onAllNodes(hasText("Anmelden") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
 
-    /** Die Abmeldung des Kontos ohne Zugang haengt noch. Inzwischen meldet sich ein anderes an, und sie beendet dessen Sitzung mit. */
+    /** Die Abmeldung des Kontos ohne Zugang haengt noch. Meldet sich inzwischen ein anderes an, beendet sie dessen Sitzung nicht mit. */
     private fun spaeteAbmeldung(drehen: Boolean) {
         val tor = CountDownLatch(1)
         test.anmeldungGelingt("""{"zugang":false,"grund":"gesperrt","onboarding_offen":false,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
@@ -245,23 +245,20 @@ class StartAnsichtTest {
             test.anmeldungGelingt()
             test.server.auth("token") { Antwort.sitzung("at-2") }
             anmelden()
-            compose.bis("das andere Konto ist angemeldet") { test.client.auth.currentAccessTokenOrNull() == "at-2" }
             if (drehen) drehen()
             compose.waitForIdle()
-            assertTrue("wartet auf den Wechsel", !anmeldenIstFrei())
+            assertTrue("wartet auf die Abmeldung", !anmeldenIstFrei())
+            assertEquals(1, test.server.auths("token").size)
             tor.countDown()
-            compose.bis("Anmelden ist wieder frei") { anmeldenIstFrei() }
-            assertEquals(StartZiel.Anmelden, test.sitzung.ziel.value)
-
-            compose.onNodeWithText("Anmelden").performClick()
             compose.bis("Tabs") { tabDa("Start") }
+            assertEquals("at-2", test.client.auth.currentAccessTokenOrNull())
         } finally {
             tor.countDown()
         }
     }
 
     @Test
-    fun nachSpaeterAbmeldungLaesstSichDerKnopfBenutzen() = spaeteAbmeldung(drehen = false)
+    fun dieAnmeldungWartetAufDieSpaeteAbmeldung() = spaeteAbmeldung(drehen = false)
 
     @Test
     fun auchNachDemDrehen() = spaeteAbmeldung(drehen = true)
