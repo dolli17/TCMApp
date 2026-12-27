@@ -102,6 +102,9 @@ object KontoLogik {
     const val MANDAT_INZWISCHEN =
         "Inzwischen läuft ein neues Mandat. Sieh unter „Bankverbindung & Mandat“ nach, bevor du es wechselst."
 
+    /** Beim Nachsehen steht ein anderer Mandatstext da als der, dem jemand zugestimmt hat. */
+    const val MANDATSTEXT_NEU = "Der Mandatstext hat sich geändert. Bitte lies ihn und bestätige ihn noch einmal."
+
     const val EINWILLIGUNG_OFFEN = "Keine Antwort erhalten. Sieh unter „Einwilligungen“ nach, ob die Änderung schon gilt."
     const val FREITEXT_OFFEN = "Keine Antwort erhalten. Lässt sich „Sichern“ noch antippen, ist dein Text nicht gespeichert."
     const val KUENDIGEN_OFFEN =

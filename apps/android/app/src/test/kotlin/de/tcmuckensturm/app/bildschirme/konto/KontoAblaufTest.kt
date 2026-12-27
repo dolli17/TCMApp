@@ -51,6 +51,7 @@ import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.Lk
+import de.tcmuckensturm.kern.MandatVorschau
 import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.MeinProfil
 import java.util.concurrent.CountDownLatch
@@ -447,6 +448,27 @@ class KontoAblaufTest {
         warte(1_500)
         assertEquals(1, antworten.size)
         compose.onNodeWithText(KontoLogik.MANDAT_INZWISCHEN).assertExists()
+    }
+
+    /** Die Zustimmung gilt dem Text, den es dabei zu lesen gab. Aendert ihn der Verein, braucht es eine neue. */
+    @Test
+    fun geaenderterMandatstextBrauchtEineNeueZustimmung() {
+        zeige(KontoBlatt.MANDAT, KontoBeispiel.ohneMandat)
+        mandatAusfuellen()
+        tippe(Mandatregeln.HINZUFUEGEN)
+        inhalt = KontoBeispiel.ohneMandat.copy(vorschau = Abschnitt.Wert(MandatVorschau(true, "Der neue Text.")))
+        bleibtBeimNamen(Mandatregeln.HINZUFUEGEN, KontoLogik.MANDAT_OFFEN)
+        compose.onNodeWithText("Der neue Text.").assertDoesNotExist()
+        tippe(Mandatregeln.HINZUFUEGEN)
+        warte(1_500)
+        assertEquals("nicht mit der alten Zustimmung", 1, antworten.size)
+        compose.onNodeWithText(KontoLogik.MANDATSTEXT_NEU).assertExists()
+        compose.onNodeWithText("Der neue Text.").assertExists()
+        knopf(Mandatregeln.HINZUFUEGEN).assertIsNotEnabled()
+        feld("Kontoinhaber").assertTextContains("Anna Meier")
+        tippe(compose.onNode(isToggleable()))
+        tippe(Mandatregeln.HINZUFUEGEN)
+        assertEquals(2, antworten.size)
     }
 
     @Test

@@ -60,9 +60,13 @@ class KontodatenServerTest : ServerTest() {
     fun keinMandatSagtNurDieDatenbank() = runBlocking {
         server.rpc("mein_mandat", """{"mandat":null,"braucht_mandat":true,"laufende_lastschriften":[]}""")
         assertNull(daten.mandat().mandat)
-        for (keine in Antwort.KEINE_KENNUNG) {
+        server.rpc("mandat_vorschau", """{"moeglich":false,"glaeubiger_name":null,"glaeubiger_id":null,"mandatstext":null}""")
+        assertNull(daten.mandatVorschau().mandatstext)
+        for (keine in Antwort.KEINE_KENNUNG + Antwort(200, """{"mandat":[]}""")) {
             server.rpc("mein_mandat", keine)
             assertEquals(keine.text, ALLGEMEIN, meldung { daten.mandat() })
+            server.rpc("mandat_vorschau", keine)
+            assertEquals(keine.text, ALLGEMEIN, meldung { daten.mandatVorschau() })
         }
     }
 

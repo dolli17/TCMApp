@@ -27,6 +27,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -191,7 +192,7 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
         rpc.liste("beitragsarten_uebersicht", buildJsonObject { put("p_jahr", jahr) })
 
     override suspend fun rechtstexte(): List<RechtstextFassung> =
-        Verwaltung.rechtstexteLesen(rpc.jsonGeprueft("rechtstexte_uebersicht") { it is JsonArray })
+        Verwaltung.rechtstexteLesen(rpc.jsonGeprueft("rechtstexte_uebersicht") { a -> a is JsonArray && a.all { it is JsonObject } })
 
     // ---- Schreiben ------------------------------------------------------------------
 

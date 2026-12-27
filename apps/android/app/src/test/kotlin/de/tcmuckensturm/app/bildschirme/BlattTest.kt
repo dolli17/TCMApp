@@ -608,6 +608,7 @@ class BlattTest {
             compose.waitForIdle()
             warte(100)
             compose.onNodeWithContentDescription("Der Name fehlt.").assertExists()
+            // Sonst faende TalkBack ihn beim Wischen ein zweites Mal, neben dem am Feld.
             warte(3_200)
             compose.onNodeWithContentDescription("Der Name fehlt.").assertDoesNotExist()
         }
@@ -647,16 +648,6 @@ class BlattTest {
         warte(200)
         assertEquals(1, zu)
         assertEquals(listOf(HapticFeedbackType.Reject, HapticFeedbackType.Confirm), impulse)
-    }
-
-    /** Sonst faende TalkBack den Grund beim Wischen ein zweites Mal, neben dem am Feld. */
-    @Test
-    fun eineAnsageRaeumtSichAb() {
-        zeige { Ansage("Das ist zu lang.") {} }
-        warte(100)
-        compose.onNodeWithContentDescription("Das ist zu lang.").assertExists()
-        warte(3_100)
-        compose.onNodeWithContentDescription("Das ist zu lang.").assertDoesNotExist()
     }
 
     private fun geschafft() = Knopfstand.Geschafft("Gespeichert.") { danach++ }

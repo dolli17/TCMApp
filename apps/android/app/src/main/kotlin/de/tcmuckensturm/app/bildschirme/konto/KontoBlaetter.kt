@@ -1002,7 +1002,9 @@ private fun MandatFormular(
     // Am Blatt und nicht im Saveable: Die IBAN laege sonst im gespeicherten Zustand der App.
     var kontoinhaber by blatt.merken("kontoinhaber") { "" }
     var iban by blatt.merken("iban") { "" }
-    var bestaetigt by blatt.merken("bestaetigt") { false }
+    // Der Text, dem jemand zugestimmt hat: Steht ein anderer da, gilt die Zustimmung nicht mehr.
+    var zugestimmt by blatt.merken<String?>("zugestimmt") { null }
+    fun bestaetigt() = zugestimmt != null && zugestimmt == vorschau.mandatstext
     var unbeantwortet by blatt.merken<Mandatsauftrag?>("unbeantwortet") { null }
 
     /** Kam ein Mandat ohne Antwort doch an, widerriefe derselbe Auftrag es und legte noch eins an. */
@@ -1015,19 +1017,20 @@ private fun MandatFormular(
                 // Erledigt. Ein neuer Auftrag beginnt von vorn.
                 kontoinhaber = ""
                 iban = ""
-                bestaetigt = false
+                zugestimmt = null
                 unbeantwortet = null
                 return Ergebnis.fehler(KontoLogik.MANDAT_INZWISCHEN)
             }
+            if (stand.vorschau.wert?.mandatstext != zugestimmt) return Ergebnis.fehler(KontoLogik.MANDATSTEXT_NEU)
         }
-        return aktionen.erteileMandat(iban, kontoinhaber, bestaetigt).also { if (it.ohneAntwort) unbeantwortet = auftrag }
+        return aktionen.erteileMandat(iban, kontoinhaber, bestaetigt()).also { if (it.ohneAntwort) unbeantwortet = auftrag }
     }
     FormSeite(
         titel,
         blatt,
-        geaendert = iban.isNotBlank() || kontoinhaber.isNotBlank() || bestaetigt,
+        geaendert = iban.isNotBlank() || kontoinhaber.isNotBlank() || bestaetigt(),
         speichernText = titel,
-        speichernGesperrt = iban.isBlank() || kontoinhaber.isBlank() || !bestaetigt,
+        speichernGesperrt = iban.isBlank() || kontoinhaber.isBlank() || !bestaetigt(),
         speichern = { senden(KontoLogik.MANDAT_OFFEN, setOf("iban")) { erteilen() } },
     ) {
         hinweise.forEach { HinweisKasten(it) }
@@ -1037,8 +1040,8 @@ private fun MandatFormular(
             vorgang.eingabe("kontoinhaber") { kontoinhaber = it },
             iban,
             vorgang.eingabe("iban") { iban = it },
-            bestaetigt,
-            vorgang.eingabe("bestaetigt") { bestaetigt = it },
+            bestaetigt(),
+            vorgang.eingabe("bestaetigt") { zugestimmt = if (it) vorschau.mandatstext else null },
             ibanFehler = vorgang.feldfehler("iban"),
             ibanModifier = Modifier.zeigtFehler(vorgang, "iban"),
         )

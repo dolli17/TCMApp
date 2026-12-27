@@ -79,8 +79,8 @@ private fun rememberMitgliedschaftBeimOeffnen(m: MitgliedModell, blatt: Blatt): 
 fun SchluesselBlatt(m: MitgliedModell, blatt: Blatt) {
     val v = blatt.vorgang
     val mitgliedschaftId = rememberMitgliedschaftBeimOeffnen(m, blatt)
-    val stand = blatt.fest(m.schluessel) ?: return
-    val pfandCent = m.stand?.akte?.pfandCent ?: 0
+    val (stand, pfandCent, name) =
+        blatt.fest(m.schluessel?.let { Triple(it, m.stand?.akte?.pfandCent ?: 0, m.stand?.akte?.person?.name ?: "") }) ?: return
     var ohneForderung by rememberSaveable { mutableStateOf(false) }
     val schalter = MitgliederLogik.pfandSchalter(stand, pfandCent)
 
@@ -92,7 +92,7 @@ fun SchluesselBlatt(m: MitgliedModell, blatt: Blatt) {
         knopfGesperrt = false,
         speichern = { v.senden { m.ausgeben(mitgliedschaftId, ohneForderung = schalter && ohneForderung) } },
     ) {
-        BlattKicker(m.stand?.akte?.person?.name ?: "")
+        BlattKicker(name)
         BlattNotiz(MitgliederLogik.pfandSatz(stand, pfandCent, schalter && ohneForderung))
         if (schalter) {
             Karte {

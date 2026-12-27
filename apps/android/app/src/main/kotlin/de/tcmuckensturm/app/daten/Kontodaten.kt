@@ -102,11 +102,13 @@ class Kontodaten(client: SupabaseClient, private val geprueft: Boolean = true) {
 
     suspend fun forderungen(): List<ForderungZeile> = Abrechnung.meineForderungenLesen(rpc.json("meine_forderungen"))
 
-    suspend fun mandat(): MeinMandat =
-        Abrechnung.meinMandatLesen(rpc.jsonGeprueft("mein_mandat") { it is JsonObject && "mandat" in it })
+    suspend fun mandat(): MeinMandat = Abrechnung.meinMandatLesen(
+        rpc.jsonGeprueft("mein_mandat") { a -> (a as? JsonObject)?.get("mandat").let { it is JsonObject || it is JsonNull } },
+    )
 
     /** Was zum eigenen Mandat geht, mit dem Mandatstext. */
-    suspend fun mandatVorschau(): MandatVorschau = Onboarding.mandatVorschauLesen(rpc.json("mandat_vorschau"))
+    suspend fun mandatVorschau(): MandatVorschau =
+        Onboarding.mandatVorschauLesen(rpc.jsonGeprueft("mandat_vorschau") { it is JsonObject && "mandatstext" in it })
 
     /**
      * Erteilt das SEPA-Mandat (mandat_erteilen), im Onboarding wie im Konto
