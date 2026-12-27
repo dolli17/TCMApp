@@ -622,14 +622,37 @@ final class HakenTests: BildschirmTestfall {
         try await mandatOhneAntwort(a)
         neu.enter()
         a.setze("mein_mandat", .sobald(neu, try Beispiel.beispiel("mein_mandat-ohne")))
+        let geladen = a.aufrufe("mein_mandat").count
         XCTAssertTrue(buehne.tippe(Mandatregeln.hinzufuegen))
         await buehne.atme(0.4)
+        XCTAssertEqual(a.aufrufe("mein_mandat").count, geladen + 1)
         var andere = Beispiel.sitzung()
         andere.user.id = UUID()
         a.speicher.lege(andere, unter: Attrappe.speicherSchluessel)
         neu.leave()
         await buehne.atme(1)
+        await uhr.vor(220)
+        await buehne.atme(0.6)
         XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
+        XCTAssertTrue(frei(Mandatregeln.hinzufuegen), "Nachgesehen ist, gesendet nichts.")
+    }
+
+    /// Verworfen, waehrend noch nachgesehen wird: Dann geht nichts mehr hinaus, auch nicht, solange die Seite noch gleitet.
+    func testMandatVerworfenBeimNachsehen() async throws {
+        let (a, neu) = (Attrappe(), DispatchGroup())
+        try await mandatOhneAntwort(a)
+        neu.enter()
+        a.setze("mein_mandat", .sobald(neu, try Beispiel.beispiel("mein_mandat-ohne")))
+        XCTAssertTrue(buehne.tippe(Mandatregeln.hinzufuegen))
+        await buehne.atme(0.4)
+        XCTAssertTrue(buehne.tippe("Zurück"))
+        await buehne.atme(0.6)
+        XCTAssertTrue(buehne.tippeImDialog("Verwerfen"))
+        await buehne.atme(0.1)
+        neu.leave()
+        await buehne.atme(1.5)
+        XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
+        XCTAssertEqual(zustand.pfad, [])
     }
 
     // MARK: Kuendigen und loeschen

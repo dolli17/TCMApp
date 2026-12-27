@@ -48,6 +48,8 @@ struct KontoBlattInhalt: View {
     @State private var merkmale = OffeneMerkmale()
     /// Felder, die schon ohne Antwort hinausgingen. Was davon gilt, ist offen, also gehen sie bei jedem weiteren Versuch mit.
     @State private var ungewiss: Set<String> = []
+    /// Das Mandat ist zu oder gleitet gerade hinaus.
+    @State private var mandatZu = false
 
     private var stand: KontoInhalt? { fest ?? (ladefehler == nil ? inhalt : letzter) }
     /// Dieses Formular aendert, was geladen ist.
@@ -154,12 +156,14 @@ struct KontoBlattInhalt: View {
         }
     }
 
-    /// Vor einem zweiten Mandat: neu laden. nil, wenn danach nicht feststeht, was gilt, oder inzwischen ein anderes Konto
-    /// angemeldet ist. Dessen Zugang naehme der Aufruf sonst.
+    /// Vor einem zweiten Mandat: neu laden. nil, wenn danach nicht feststeht, was gilt, wenn jemand das Formular inzwischen
+    /// verworfen hat oder ein anderes Konto angemeldet ist. Dessen Zugang naehme der Aufruf sonst.
     private func nachsehen() async -> KontoInhalt? {
         let konto = sitzung.client.auth.currentSession?.user.id
         let neu = await geaendert().value
-        guard sitzung.client.auth.currentSession?.user.id == konto, neu?.mandat.fehler == nil, neu?.vorschau.fehler == nil else { return nil }
+        // `laeuft` endet erst, wenn die Seite weg ist.
+        guard vorgang.laeuft, !mandatZu, sitzung.client.auth.currentSession?.user.id == konto,
+              neu?.mandat.fehler == nil, neu?.vorschau.fehler == nil else { return nil }
         return neu
     }
 
@@ -261,7 +265,7 @@ struct KontoBlattInhalt: View {
         if let stand, let knopf = mandatAktion?.knopf, let vorschau = stand.vorschau.wert ?? nil {
             MandatFormular(
                 titel: knopf, vorschau: vorschau, hinweise: KontoLogik.mandatHinweise(stand), bisher: KontoLogik.mandatKennung(stand),
-                daten: daten, vorgang: vorgang, zu: zu, nachsehen: nachsehen
+                daten: daten, vorgang: vorgang, zu: { mandatZu = true; zu() }, nachsehen: nachsehen
             ) { sende(ohneAntwort: KontoLogik.mandatOhneAntwort, $0) }
         } else {
             FormBlatt(titel: titel, zu: zu) { FormMeldung(text: mandatAktion?.text ?? "") }
@@ -359,12 +363,12 @@ private struct MandatFormular: View {
     let titel: String
     let vorschau: MandatVorschau
     let hinweise: [String]
-    /// Die Kennung des Mandats, das gerade gilt.
+    /// Die Kennung des letzten eigenen Mandats.
     let bisher: String?
     let daten: Kontodaten
     let vorgang: Vorgang
     let zu: () -> Void
-    /// Laedt neu; nil, wenn danach nicht feststeht, was gilt.
+    /// Laedt neu; nil, wenn danach nichts hinausgehen darf.
     let nachsehen: () async -> KontoInhalt?
     let senden: (@escaping () async -> Ergebnis) -> Void
 
