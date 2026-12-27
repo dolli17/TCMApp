@@ -35,6 +35,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -136,9 +138,12 @@ class Sitzung(
      */
     private val reihe = Mutex()
 
-    /** Geht der Bildschirm, bevor der Schritt dran ist, entfaellt er. Danach laeuft er zu Ende. */
-    private suspend fun <T> nacheinander(schritt: suspend () -> T): T =
-        reihe.withLock { withContext(NonCancellable) { schritt() } }
+    /** Geht der Bildschirm, bevor der Schritt dran ist, entfaellt er. Danach laeuft er zu Ende, ohne den Aufrufer. */
+    private suspend fun <T> nacheinander(schritt: suspend () -> T): T {
+        val ergebnis = reihe.withLock { withContext(NonCancellable) { schritt() } }
+        currentCoroutineContext().ensureActive()
+        return ergebnis
+    }
 
     /** Startet die Beobachtung. Der erste Stand nach dem Laden meldet die gespeicherte Sitzung. */
     fun starten() {
@@ -214,18 +219,18 @@ class Sitzung(
         nacheinander {
             // Meldete inzwischen ein Link ein anderes Konto an, gilt das nicht ihm.
             val jetzt = angemeldetesKonto()
-            if (jetzt == null || jetzt.nutzerId == konto?.nutzerId) abmeldenJetzt()
+            // Wie supabase-js und supabase-swift: alle Sitzungen des Kontos beenden.
+            if (jetzt == null || jetzt.nutzerId == konto?.nutzerId) abmeldenJetzt(SignOutScope.GLOBAL)
         }
     }
 
     /** Nur innerhalb eines Schritts der [reihe]. */
-    private suspend fun abmeldenJetzt() {
+    private suspend fun abmeldenJetzt(umfang: SignOutScope) {
         // Vorher das Geraet abmelden (push_geraet_abmelden), solange die Sitzung noch gilt -
         // sonst bekommt es weiter die Nachrichten des Vorbesitzers (wie meldeGeraetAb in push.ts).
         withTimeoutOrNull(FRIST) { push?.abmelden(Pushdaten(client)) }
         try {
-            // Wie supabase-js und supabase-swift: alle Sitzungen des Kontos beenden.
-            mitFrist(ABMELDE_FRIST) { client.auth.signOut(SignOutScope.GLOBAL) }
+            mitFrist(ABMELDE_FRIST) { client.auth.signOut(umfang) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -297,11 +302,14 @@ class Sitzung(
      * `imKonto`: aus dem Konto statt aus einem Mail-Link (andere Meldung ohne Sitzung).
      */
     suspend fun passwortSpeichern(neu: String, imKonto: Boolean = false): Meldung? = try {
+        val genannt = (_passwort.value as? PasswortZustand.Bereit)?.konto
         nacheinander {
+            val sitzung = client.auth.currentSessionOrNull()
             // Ohne Sitzung fragt supabase-kt mit dem oeffentlichen Schluessel und Auth
             // antwortet 403 bad_jwt - also gar nicht erst fragen, sondern sagen, was
             // fehlt: ein neuer Link bzw. neu anmelden (wie session_not_found).
-            if (client.auth.currentSessionOrNull() == null) {
+            // Ebenso, wenn sie nicht dem Konto gehoert, das der Bildschirm nennt.
+            if (sitzung == null || (genannt != null && sitzung.user?.email != genannt)) {
                 val form = AuthFehlerForm(code = "session_not_found")
                 Meldung.ausAuth(Anmeldefehler.passwortFehlerText(form, imKonto), form)
             } else {
@@ -343,34 +351,41 @@ class Sitzung(
     }
 
     private suspend fun einloesen(link: LinkInhalt, vorherAbmelden: Boolean, meine: Int) {
-        // Nie zwei Konten zugleich. Abgemeldet wird nur ueber die eine Stelle.
-        if (vorherAbmelden) withContext(NonCancellable) { abmeldenJetzt() }
         val auth = client.auth
-        val gespeichert = auth.sessionManager.loadSessionOrNull()
-        // Waehrend des Wartens kam ein neuer Link oder "Zurueck": Dieser verfaellt uneingeloest.
-        if (meine != _linkRunde.value) return
-        if (gespeichert != null) {
-            // Beim Start, bei der Rueckkehr in die App und wenn das Erneuern scheitert, nennt supabase-kt niemanden,
-            // obwohl jemand angemeldet ist. Auch dann erst fragen (PasswortAblauf).
-            offenerLink = link
-            _passwort.value = PasswortZustand.Rueckfrage(gespeichert.user?.email)
-            return
-        }
         try {
-            val konto = mitFrist(FRIST) {
-                when (link) {
-                    is LinkInhalt.Token -> {
-                        val art = if (link.typ == LinkTyp.INVITE) OtpType.Email.INVITE else OtpType.Email.RECOVERY
-                        auth.verifyEmailOtp(type = art, tokenHash = link.tokenHash)
-                        auth.currentUserOrNull()?.email
+            // Nie zwei Konten zugleich. Nur auf diesem Geraet (app-api.md): Gehoert der Link demselben Konto, beendete
+            // ein GLOBAL, das erst nach der Frist ankommt, auch die neue Sitzung.
+            if (vorherAbmelden) withContext(NonCancellable) { abmeldenJetzt(SignOutScope.LOCAL) }
+            val gespeichert = auth.sessionManager.loadSessionOrNull()
+            // Waehrend des Wartens kam ein neuer Link oder "Zurueck": Dieser verfaellt uneingeloest.
+            if (meine != _linkRunde.value) return
+            if (gespeichert != null) {
+                // Beim Start, bei der Rueckkehr in die App und wenn das Erneuern scheitert, nennt supabase-kt niemanden,
+                // obwohl jemand angemeldet ist. Auch dann erst fragen (PasswortAblauf).
+                offenerLink = link
+                _passwort.value = PasswortZustand.Rueckfrage(gespeichert.user?.email)
+                return
+            }
+            val konto = try {
+                mitFrist(FRIST) {
+                    when (link) {
+                        is LinkInhalt.Token -> {
+                            val art = if (link.typ == LinkTyp.INVITE) OtpType.Email.INVITE else OtpType.Email.RECOVERY
+                            auth.verifyEmailOtp(type = art, tokenHash = link.tokenHash)
+                            auth.currentUserOrNull()?.email
+                        }
+                        is LinkInhalt.Fragment -> {
+                            // Uebergang, bis die Cloud-Vorlagen token_hash schicken (S20).
+                            auth.importAuthToken(link.accessToken, link.refreshToken, retrieveUser = true)
+                            auth.currentUserOrNull()?.email
+                        }
+                        LinkInhalt.Ungueltig, LinkInhalt.Ohne -> error("Kein Link zum Einloesen")
                     }
-                    is LinkInhalt.Fragment -> {
-                        // Uebergang, bis die Cloud-Vorlagen token_hash schicken (S20).
-                        auth.importAuthToken(link.accessToken, link.refreshToken, retrieveUser = true)
-                        auth.currentUserOrNull()?.email
-                    }
-                    LinkInhalt.Ungueltig, LinkInhalt.Ohne -> error("Kein Link zum Einloesen")
                 }
+            } catch (e: CancellationException) {
+                // supabase-kt legt die Sitzung erst ab und meldet dann an. Dazwischen verworfen, kaeme sie beim Start wieder.
+                withContext(NonCancellable) { if (auth.currentSessionOrNull() == null) auth.clearSession() }
+                throw e
             }
             if (meine != _linkRunde.value) return
             _passwort.value = PasswortZustand.Bereit(konto)
