@@ -104,8 +104,11 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
     return a;
   };
   /** Wie `bewege`, gilt aber schon vor dem ersten Bild: Bis dahin ist von `el` nichts zu sehen. */
-  const zeige = (el: Element, bilder: PropertyIndexedKeyframes, dauer: number, warten: number) =>
-    bewege(el, bilder, dauer, warten).effect!.updateTiming({ fill: "both" });
+  const zeige = (el: Element, bilder: PropertyIndexedKeyframes, dauer: number, warten: number) => {
+    const a = bewege(el, bilder, dauer, warten);
+    a.effect!.updateTiming({ fill: "both" });
+    return a;
+  };
   const dazu = (el: HTMLElement, wo: Element = k) => {
     wo.append(el);
     schichten.push(el);
@@ -191,20 +194,25 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
 
     /**
      * Kreis mit Haken, dann Kapsel mit kurzem Text, dann zurück. Gesperrt, bis die Kapsel steht.
-     * `gesehen` kommt einmal, sobald der Haken steht. War der Knopf dann oder schon am Anfang nicht
-     * zu sehen, geht er still zurück. Verschwindet er vorher ganz (`ende`), kommt es nicht.
+     * `gesehen` kommt einmal, sobald der Haken gezeichnet ist. War der Knopf dann oder schon am
+     * Anfang nicht zu sehen, geht er still zurück. Nach `ende` kommt es nicht mehr.
      */
     erfolg(text: string, gesehen: (ja: boolean) => void) {
+      if (!art || !zuSehen(k)) { // ohne Fläche keine Kapsel
+        ende();
+        return gesehen(false);
+      }
       let offen = true;
-      const melde = (ja: boolean) => {
-        if (!offen) return;
+      /** Kommt vom Ende der Animation, nicht von der Uhr: Stockt der Rechner, sähe den Haken sonst niemand. Sagt, ob es weitergeht. */
+      const hakenSteht = () => {
+        if (!offen) return true;
         offen = false;
+        const ja = zuSehen(k);
         if (ja) sage(text);
         else ende();
         gesehen(ja);
+        return ja;
       };
-      if (!art || !zuSehen(k)) return melde(false); // ohne Fläche keine Kapsel
-      const hakenSteht = () => melde(zuSehen(k));
       uhren.splice(0).forEach(clearTimeout);
       const voll = !still && performance.now() - seit > BALKEN_AB ? 180 : 0;
       oeffnen = sperren(k);
@@ -230,16 +238,17 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
         wortRaus(dauer);
         bewege(balken, { opacity: 0 }, dauer);
         bewege(form, [grund, farbe("--green-satt")], dauer);
-        bewege(da, { opacity: [0, 1] }, dauer);
-        nach(dauer, hakenSteht);
-        nach(dauer, frei);
-        nach(dauer + STEHT, () => {
-          gedreht = ende;
-          bewege(form, [farbe("--green-satt"), flaeche()], 120);
-          bewege(da, { opacity: [1, 0] }, 120);
-          bewege(label, { opacity: [0, 1] }, 120);
-          nach(120, ende);
-        });
+        bewege(da, { opacity: [0, 1] }, dauer).onfinish = () => {
+          if (!hakenSteht()) return;
+          frei();
+          nach(STEHT, () => {
+            gedreht = ende;
+            bewege(form, [farbe("--green-satt"), flaeche()], 120);
+            bewege(da, { opacity: [1, 0] }, 120);
+            bewege(label, { opacity: [0, 1] }, 120);
+            nach(120, ende);
+          });
+        };
       };
       /** Die Maße stimmen nicht mehr. Das Ergebnis bleibt trotzdem stehen, sonst sähe es niemand. */
       gedreht = () => {
@@ -262,23 +271,25 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
         bewege(form, [{ ...mass(breite), scale: 1 }, { ...kreis, scale: 0.94 }], 340, 0, SCHWUNG);
         bewege(form, { scale: [0.94, 1] }, 240, 340, FEDER);
         bewege(da, { opacity: [0, 1], translate: ["-9px -50%", "-9px -50%"] }, 60, 300);
-        zeige(da.querySelector("path")!, { strokeDashoffset: [1, 0] }, 240, 340);
-        nach(580, hakenSteht);
+        const haken = zeige(da.querySelector("path")!, { strokeDashoffset: [1, 0] }, 240, 340);
         if (wort.isConnected) {
           bewege(form, [kreis, mass(kapsel)], 440, 580);
           bewege(da, { translate: ["-9px -50%", mitte] }, 440, 580);
           zeige(wort, { opacity: [0, 1] }, 120, 580 + 200);
         }
-        nach(1020, frei);
-        nach(1020 + STEHT, () => {
-          gedreht = ende;
-          bewege(da, { opacity: [1, 0] }, 80);
-          bewege(form, [farbe("--green-satt"), flaeche()], 260);
-          // Die Feder als festes Maß: 9 % des Wegs wären bei breiten Knöpfen über 20 px.
-          bewege(form, [mass(wort.isConnected ? kapsel : h()), { ...mass(breite + 6), offset: 0.45, easing: "ease-in-out" }, mass(breite)], 480);
-          bewege(label, { opacity: [0, 1] }, 120, 150);
-          nach(480, ende);
-        });
+        haken.onfinish = () => {
+          if (!hakenSteht()) return;
+          nach(440, frei);
+          nach(440 + STEHT, () => {
+            gedreht = ende;
+            bewege(da, { opacity: [1, 0] }, 80);
+            bewege(form, [farbe("--green-satt"), flaeche()], 260);
+            // Die Feder als festes Maß: 9 % des Wegs wären bei breiten Knöpfen über 20 px.
+            bewege(form, [mass(wort.isConnected ? kapsel : h()), { ...mass(breite + 6), offset: 0.45, easing: "ease-in-out" }, mass(breite)], 480);
+            bewege(label, { opacity: [0, 1] }, 120, 150);
+            nach(480, ende);
+          });
+        };
       });
     },
 

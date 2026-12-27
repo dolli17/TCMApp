@@ -176,7 +176,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
 - Geht der Knopf vorher ganz weg (andere Seite, Blatt zu), kommt die Meldung als Toast, dort, wo man dann ist. War
   die Antwort schon da, macht das `KnopfInhalt`, sonst `useMeldung`, dort auch bei einer Ablehnung. Nach dem Haken
   kommt nichts mehr.
-- Angesagt wird der Erfolg erst mit dem fertigen Haken, sonst hörte man ihn mit der Meldung doppelt.
+- Der Haken steht, wenn seine Animation zu Ende ist, nicht nach einer festen Zeit: Stockt der Rechner, ginge er sonst
+  ungesehen vorbei. Erst dann wird der Erfolg auch angesagt, sonst hörte man ihn mit der Meldung doppelt.
 - Ein neues Ergebnis nimmt den Toast des vorigen aus demselben Formular weg (`Rueckmeldung`). Sonst stünde
   „Keine Änderungen.“ noch neben dem Haken. Fremde Toasts bleiben, vor allem die mit „Rückgängig“.
 - Sagt die Meldung mehr als „hat geklappt“ (Preis gilt erst später, Hinweis zur neuen E-Mail, „Keine Änderungen.“),

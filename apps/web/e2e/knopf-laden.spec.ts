@@ -358,6 +358,7 @@ test.describe("Knopf: Erfolg", () => {
     await expect(k).toBeDisabled();
     await feld.press("Enter");
     await expect(k).toBeDisabled();
+    await page.clock.runFor(4000); // Stockt der Rechner, zählt der gezeichnete Haken, nicht die Uhr.
     await page.clock.resume();
     await erwarteKapsel(k);
     await expect(k).toBeEnabled();
