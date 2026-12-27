@@ -710,8 +710,12 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
     // Noch nicht gesicherte Texte. Am Blatt, damit sie auch einen Fehler beim Laden ueberstehen.
     var texte by blatt.merken("texte") { emptyMap<String, String>() }
     // Der Grund je Merkmal: Gelingt oder scheitert ein anderes, bleibt er stehen.
-    var gruende by blatt.merken("gruende") { emptyMap<String, Ergebnis>() }
+    var gruende by blatt.merken("gruende") { emptyMap<String, Pair<Merkmal, Ergebnis>>() }
     var gemeldet by blatt.merken<Ergebnis?>("gemeldet") { null }
+
+    // Ohne Antwort nur, solange das Merkmal noch so dasteht wie beim Versuch. Sonst kam er an, und "noch einmal" naehme
+    // die Einwilligung zurueck.
+    fun grund(m: Merkmal): String? = gruende[m.code]?.let { (vorher, r) -> r.meldung.takeIf { !r.ohneAntwort || vorher == m } }
 
     fun ausfuehren(m: Merkmal, tun: suspend () -> Ergebnis) {
         val entwurf = texte[m.code]
@@ -720,15 +724,13 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
             // Die Absage gilt einem Text, der nicht mehr dasteht.
             if (!r.ok && !r.ohneAntwort && texte[m.code] != entwurf) return@senden Knopfstand.Ruhe
             gemeldet = r
-            gruende = if (r.ok) gruende - m.code else gruende + (m.code to r)
+            gruende = if (r.ok) gruende - m.code else gruende + (m.code to (m to r))
             // Nur dann: Ohne Netz scheiterte auch das Laden, und statt des Grunds stuende eine leere Seite da. Noch
             // einmal umzuschalten schadet nie.
             if (r.ok) nachladen()?.join()
             if (!r.ok) return@senden Knopfstand.Gescheitert(Knopffehler(r.meldung, feld = m.code, ohneAntwort = r.ohneAntwort))
             // Erst jetzt steht der neue Wert da. Andere Entwuerfe und was seither getippt wurde, bleiben (TCM-172).
             if (texte[m.code] == entwurf) texte = texte - m.code
-            // Und auch, was aus einem Versuch ohne Antwort geworden ist.
-            gruende = gruende.filterValues { !it.ohneAntwort }
             Knopfstand.Ruhe
         }
     }
@@ -744,7 +746,7 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
                 m.beschreibung.takeIf { it.isNotEmpty() },
                 if (m.gesetzt && seit != null) "Erteilt am ${KontoLogik.tagDatum(seit)}." else null,
             ).joinToString(" ")
-            SchalterKarte(m.name, text, an = m.gesetzt, gesperrt = laeuft, Modifier.zeigtFehler(vorgang, m.code), gruende[m.code]?.meldung) { ja ->
+            SchalterKarte(m.name, text, an = m.gesetzt, gesperrt = laeuft, Modifier.zeigtFehler(vorgang, m.code), grund(m)) { ja ->
                 if (ja != m.gesetzt) {
                     ausfuehren(m) { if (ja) aktionen.setzeMerkmal(m.code, option = "true") else aktionen.entferneMerkmal(m.code) }
                 }
@@ -785,7 +787,7 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
                             gruende = gruende - m.code
                         },
                         stil = FeldStil.GRAU,
-                        fehler = gruende[m.code]?.meldung,
+                        fehler = grund(m),
                         hinweis = m.beschreibung.ifEmpty { null },
                         tastatur = KeyboardOptions(keyboardType = if (m.istZahl) KeyboardType.Decimal else KeyboardType.Text),
                     )
@@ -806,7 +808,7 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
                 }
                 Merkmal.Darstellung.JA_NEIN -> {}
             }
-            if (m.darstellung != Merkmal.Darstellung.EINGABE) gruende[m.code]?.let { GrundZeile(it.meldung) }
+            if (m.darstellung != Merkmal.Darstellung.EINGABE) grund(m)?.let { GrundZeile(it) }
         }
     }
     Box {

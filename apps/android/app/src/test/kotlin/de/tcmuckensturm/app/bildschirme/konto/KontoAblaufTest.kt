@@ -553,15 +553,19 @@ class KontoAblaufTest {
         compose.onNodeWithText("Das geht nicht.").assertDoesNotExist()
     }
 
-    /** Vielleicht kam es an: Sobald neu geladen ist, zeigt es der Stand und nicht mehr der Satz von vorhin. */
+    /** Vielleicht kam es an: Dann zeigt es der neue Stand und nicht mehr der Satz von vorhin. Kam es nicht an, bleibt er. */
     @Test
-    fun nachDemNachladenGehtDerGrundOhneAntwort() {
+    fun ohneAntwortGiltDerGrundBisDasMerkmalSichAendert() {
         zeige(KontoBlatt.EINWILLIGUNGEN, mitTexten("alt", "alt"))
         schreibe("Trikotname", "MEIER")
         schreibe("Allergien", "Nüsse")
         sichern(0, Ergebnis.fehler(KEIN_NETZ, ohneAntwort = true))
-        compose.onNodeWithText(KEIN_NETZ).assertExists()
+        inhalt = mitTexten("alt", "Nüsse")
         sichern(1, Ergebnis.erfolg("Gespeichert."))
+        compose.onNodeWithText(KEIN_NETZ).assertExists()
+        inhalt = mitTexten("MEIER", "Nüsse")
+        compose.waitForIdle()
+        warte(200)
         compose.onNodeWithText(KEIN_NETZ).assertDoesNotExist()
         feld("Trikotname").assertTextContains("MEIER")
     }
