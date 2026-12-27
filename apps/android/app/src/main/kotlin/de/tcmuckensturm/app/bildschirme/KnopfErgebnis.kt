@@ -360,9 +360,10 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
 
     /**
      * Wer etwas aendert, was zum Knopf gehoert, hat den Fehler gelesen. Mit `feld` bleibt der Grund an einem anderen
-     * Feld stehen. Laeuft schon ein neuer Versuch, geht nur der alte Grund.
+     * Feld stehen. Laeuft schon ein neuer Versuch, geht nur der alte Grund. Was noch niemand lesen konnte, bleibt.
      */
     fun fehlerVerwerfen(feld: String? = null) {
+        if (ungelesen) return
         val an = grund?.feld
         if (feld != null && an != null && an != feld) return
         grund = null

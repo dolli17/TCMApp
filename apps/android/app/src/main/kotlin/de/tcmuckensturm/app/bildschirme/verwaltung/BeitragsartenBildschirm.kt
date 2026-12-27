@@ -113,7 +113,7 @@ fun StaffelBlatt(m: BeitragsartenModell, art: Beitragsart, blatt: Blatt) {
         knopfGesperrt = zeilen == anfang || pruefung != null,
         speichern = { v.senden { m.staffelSpeichern(art, zeilen) } },
     ) {
-        BlattKicker(art.name ?: "")
+        BlattKicker(blatt.fest(art.name ?: ""))
         zeilen.forEachIndexed { i, z ->
             Karte {
                 AuswahlZeile("von Monat", monate, z.von, setze(i) { copy(von = it) }, erste = true, vorgang = v)

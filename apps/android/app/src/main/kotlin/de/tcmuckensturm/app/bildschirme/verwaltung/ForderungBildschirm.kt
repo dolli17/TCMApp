@@ -141,8 +141,9 @@ fun ZuruecknehmenBlatt(m: ForderungModell, blatt: Blatt) {
         knopfGesperrt = grund.isBlank(),
         speichern = { blatt.vorgang.senden { m.zuruecknehmen(grund, zahlungBeimOeffnen, stand) } },
     ) {
-        BlattKicker(m.stand?.zeile?.bezeichnung ?: "")
+        val zeile = blatt.fest(m.stand?.zeile)
+        BlattKicker(zeile?.bezeichnung ?: "")
         RahmenFeld("Grund", grund, blatt.vorgang.eingabe { grund = it.take(MitgliederLogik.GRUND_HOECHSTENS) }, stil = FeldStil.GRAU)
-        BlattNotiz(MitgliederLogik.zuruecknehmenSatz(m.stand?.zeile?.art))
+        BlattNotiz(MitgliederLogik.zuruecknehmenSatz(zeile?.art))
     }
 }

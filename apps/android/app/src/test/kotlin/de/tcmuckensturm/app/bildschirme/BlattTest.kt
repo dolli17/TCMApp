@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -332,6 +333,21 @@ class BlattTest {
         compose.onNodeWithTag(KNOPF).assertIsEnabled()
         ausloesen()
         assertEquals(3, antworten.size)
+    }
+
+    /** Der Tastendruck galt noch dem Warten. Erst wer den Grund lesen konnte, nimmt ihn mit einer Eingabe weg. */
+    @Test
+    fun eineEingabeNimmtKeinenUngelesenenGrundWeg() {
+        zeige { Seite() }
+        ausloesen()
+        antworte(Knopfstand.Gescheitert(Knopffehler("Sieh zuerst nach.", ohneAntwort = true)))
+        tippe("E")
+        warte(1_500)
+        compose.onNodeWithContentDescription("Name").assertTextContains("E")
+        compose.onNodeWithText("Sieh zuerst nach.").assertExists()
+        tippe("r")
+        warte(500)
+        compose.onNodeWithText("Sieh zuerst nach.").assertDoesNotExist()
     }
 
     /** Nach einem Fehler zaehlt der neue Stand wieder; fehlt die Antwort, bleibt der alte fuer den naechsten Versuch. */

@@ -347,37 +347,60 @@ class VerwaltungAblaufTest {
         val m = zeige(q, VerwaltungBlatt.SerieAendern(VerwaltungAttrappe.SERIEN.first()))
         schreibe("Titel", "Training Herren 50")
         val blau = farbe("Änderung speichern")
-        tippe("Serie beenden")
-        tippe("7 Termine absagen")
-        warte(300)
-        assertEquals(1, q.antworten.size)
-        assertEquals("er wartet, ist aber nicht abgeschaltet", blau, farbe("Änderung speichern"))
-        knopf("Serie beenden").assertIsNotEnabled()
-        knopf("Änderung speichern").assertIsNotEnabled()
-        tippe(knopf("Änderung speichern"))
-        assertEquals(1, q.antworten.size)
-
-        q.antworte(PlatzErgebnis(false, KEIN_NETZ, ohneAntwort = true))
-        knopf("Änderung speichern").assertIsNotEnabled()
-        warte(1_500)
-        val satz = "Die Serie ist vielleicht schon beendet."
-        compose.onNodeWithText(satz, substring = true).assertExists()
-        knopf("Serie beenden").assertIsEnabled()
-        // Sein Grund gilt nicht fuer den anderen Knopf.
         tippe("Änderung speichern")
-        compose.onNodeWithText(satz, substring = true).assertDoesNotExist()
-        assertEquals(2, q.antworten.size)
         knopf("Serie beenden").assertIsNotEnabled()
         // Bis der Grund zu lesen ist, sendet keiner der beiden. Sonst ginge die Rueckfrage des anderen ins Leere.
         q.antworte(PlatzErgebnis(false, KEIN_NETZ, ohneAntwort = true))
         knopf("Serie beenden").assertIsNotEnabled()
         warte(1_500)
+        val gespeichert = "Die Änderung ist vielleicht schon gespeichert."
+        compose.onNodeWithText(gespeichert, substring = true).assertExists()
         knopf("Serie beenden").assertIsEnabled()
-        tippe("Änderung speichern")
+
+        tippe("Serie beenden")
+        tippe("7 Termine absagen")
+        // Sein Grund gilt nicht fuer den anderen Knopf.
+        compose.onNodeWithText(gespeichert, substring = true).assertDoesNotExist()
+        warte(300)
+        assertEquals(2, q.antworten.size)
+        assertEquals("er wartet, ist aber nicht abgeschaltet", blau, farbe("Änderung speichern"))
+        knopf("Serie beenden").assertIsNotEnabled()
+        knopf("Änderung speichern").assertIsNotEnabled()
+        tippe(knopf("Änderung speichern"))
+        assertEquals(2, q.antworten.size)
         q.antworte()
         warte(600)
         assertEquals(1, zu)
-        assertEquals(VerwaltungLogik.serieGeaendertMeldung(3, 0), m.meldung?.meldung)
+        assertEquals(VerwaltungLogik.serieBeendetMeldung(7), m.meldung?.meldung)
+    }
+
+    /** Speichern schickt das alte Ende mit und legte die abgesagten Termine wieder an. */
+    @Test
+    fun istDieSerieVielleichtBeendetSpeichertDasBlattNichtsMehr() {
+        val q = Gehalten(VerwaltungAttrappe())
+        zeige(q, VerwaltungBlatt.SerieAendern(VerwaltungAttrappe.SERIEN.first()))
+        schreibe("Titel", "Training Herren 50")
+        tippe("Serie beenden")
+        tippe("7 Termine absagen")
+        q.antworte(PlatzErgebnis(false, KEIN_NETZ, ohneAntwort = true))
+        warte(1_500)
+        val beendet = "Die Serie ist vielleicht schon beendet."
+        compose.onNodeWithText(beendet, substring = true).assertExists()
+        // Zum Beenden gehoert keine Eingabe, also nimmt auch keine den Grund weg.
+        schreibe("Titel", "Training Herren 60")
+        warte(500)
+        compose.onNodeWithText(beendet, substring = true).assertExists()
+        knopf("Änderung speichern").assertIsNotEnabled()
+        tippe(knopf("Änderung speichern"))
+        assertEquals(1, q.antworten.size)
+
+        // Sagt der Verein nein, laeuft die Serie noch.
+        tippe("Serie beenden")
+        tippe("7 Termine absagen")
+        q.antworte(PlatzErgebnis(false, "Dazu fehlt dir die Berechtigung."))
+        warte(1_500)
+        tippe("Änderung speichern")
+        assertEquals(3, q.antworten.size)
     }
 
     /** Wie beim Sperren: Die Zahl gilt der geprueften Eingabe. */

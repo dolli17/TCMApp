@@ -323,8 +323,9 @@ fun Ansage(text: String?, warten: Long = 0, versuch: Int = 0, gesagt: () -> Unit
         if (text != null) {
             // Auch derselbe Text ist eine neue Ansage.
             jetzt = ""
-            withFrameNanos {}
             delay(warten)
+            // Im Hintergrund kommt kein Bild: Dann wartet die Ansage auf die Rueckkehr.
+            withFrameNanos {}
             jetzt = text
             fertig()
         }

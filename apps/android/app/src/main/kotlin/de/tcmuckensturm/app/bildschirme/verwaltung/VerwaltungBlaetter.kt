@@ -522,10 +522,13 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
     val ruht = remember { Knopfvorgang() }
     val geaendert = listOf(von, bis, titel, ende) != anfang
 
-    // Wie beim Sperren.
-    fun <W> setze(neu: (W) -> Unit): (W) -> Unit = v.eingabe {
-        kollisionen = null
-        neu(it)
+    // Wie beim Sperren. Zu "Serie beenden" gehoert keine Eingabe: Dessen Grund bleibt stehen.
+    fun <W> setze(neu: (W) -> Unit): (W) -> Unit = {
+        if (!v.gesperrt) {
+            if (!beendet) v.fehlerVerwerfen()
+            kollisionen = null
+            neu(it)
+        }
     }
 
     fun senden(beenden: Boolean, vielleicht: String, aufruf: suspend () -> PlatzErgebnis) {
@@ -544,7 +547,8 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
         blatt = blatt,
         geaendert = geaendert,
         knopf = "Änderung speichern",
-        knopfGesperrt = !geaendert || titel.isBlank(),
+        // Ist die Serie vielleicht schon beendet, legte Speichern mit dem alten Ende die abgesagten Termine wieder an.
+        knopfGesperrt = !geaendert || titel.isBlank() || (beendet && v.grund?.ohneAntwort == true),
         speichern = { speichern(verdraengen = false) },
         auchTaste = false,
         vorgang = if (beendet) ruht else v,

@@ -453,11 +453,11 @@ class AnmeldungTest {
         t.server.auth("user") { Antwort(503, "Service Unavailable") }
         knopf.performClick()
         compose.bisText(PasswortTexte.PASSWORT_OFFEN)
+        compose.mainClock.advanceTimeBy(1_000)
         knopf.assertIsDisplayed()
         compose.onNodeWithContentDescription("Passwort wiederholen").performTextInput("x")
         compose.bis("Grund ist weg") { !compose.zeigt(PasswortTexte.PASSWORT_OFFEN) }
         compose.onNodeWithContentDescription("Passwort wiederholen").performTextReplacement("neues-passwort")
-        compose.mainClock.advanceTimeBy(1_000)
 
         t.server.auth("user") { Antwort(200, Antwort.nutzer("erika@tcm.local")) }
         knopf.performClick()
