@@ -17,7 +17,7 @@
    Liste. Stellschrauben (Vorgabe: kleiner Knopf auf ruhiger Fläche):
      --knopf-tiefe     so weit taucht er ein
      --knopf-schatten  Schatten nach innen beim Drücken
-   components/KnopfBewegung.tsx liefert --knopf-breite und drei Attribute:
+   components/KnopfBewegung.tsx liefert --knopf-breite, --knopf-rahmen und drei Attribute:
      data-druck    Finger, Stift und Leertaste: wartet, tief oder tipp
      data-maus     die Maus ist darüber, bei --maus-x und --maus-y (−1 bis 1).
                    Nur damit zählt :hover: Nach einem Tipp mit dem Finger
@@ -68,7 +68,7 @@
   &[data-abbild] { will-change: transform; }
   &[data-abbild]::before {
     content: ""; position: absolute; border: 0; border-radius: inherit; pointer-events: auto; /* auch wo ::before sonst Trennlinie ist */
-    inset: -2px; /* über den Rand, je nach Rahmen 1 bis 2 px: Firefox rundet bei krummen Maßen sonst daneben */
+    inset: calc(-1px - var(--knopf-rahmen, 1px)); /* 1 px über den Rand: Firefox rundet bei krummen Maßen sonst daneben */
     translate: 0 calc(var(--knopf-ein, 0px) / var(--knopf-mass, 1) * -1);
     scale: calc(1 / var(--knopf-mass, 1));
     transition: translate var(--knopf-zeit, .42s) var(--knopf-kurve, var(--ease-feder)),
@@ -81,8 +81,6 @@
 [data-abbild] { overflow-anchor: none; }
 /* Die Zahl an der Glocke ragt oben rechts über den Kreis: Dort reicht auch das Abbild um sie herum. */
 .glocke[data-abbild]:has(.glocke-zahl)::before { inset: -4px -4px -2px -2px; border-top-right-radius: 10px; }
-/* Ohne Rahmen steht das Abbild sonst doppelt so weit über. */
-button.blatt-aktion[data-abbild]::before { inset: -1px; }
 :is(.knopf:not(.klein), .rueckfrage-blatt .knopf, .geld-knopf, .kiosk-knopf, .blatt-aktion, .kiosk-mehr button) { --knopf-tiefe: 2px; }
 :is(.knopf.haupt:not(.wartet), .knopf.gefahr:not(.klein, .rand), .rueckfrage-blatt .knopf:not(.leise)) {
   --knopf-schatten: inset 0 2px 5px rgba(0, 0, 0, .28);

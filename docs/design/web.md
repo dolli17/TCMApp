@@ -124,9 +124,10 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
   Trennlinien), und ein Knopf darf kein `overflow: hidden` haben; `transform`, `translate` und
   `scale` gehören der Bewegung.
   Geneigt ragt der Knopf selbst über seinen Platz. Klicks nimmt deshalb nur das `::before` an, das
-  sich genau zurückdreht. Kein `preserve-3d`: Damit wird in Chrome die Schrift unscharf.
-  Das `::before` reicht gedrückt wie geneigt bis zu 2 px über den Knopf (WebKit rundet an runden
-  Enden bis 2,4 px): Knöpfe brauchen mindestens 2 px Abstand.
+  sich zurückdreht. Kein `preserve-3d`: Damit wird in Chrome die Schrift unscharf.
+  Das `::before` reicht rundum 1 px über den Rand, egal wie dick der Rahmen ist. Weil Browser runden,
+  trifft ein bewegter Knopf bis zu 2 px weiter außen als in Ruhe, in WebKit an runden Enden bis
+  2,4 px. Knöpfe brauchen also mindestens 2 px Abstand.
   In einem rollenden Rahmen (`overflow`) gilt das auch zur Kante, für geneigte sind es 8 px. Sonst
   erscheint ein Rollbalken, sobald die Maus darüber ist. Playwright blendet Rollbalken aus: dort
   `scrollWidth` und `clientWidth` vergleichen.

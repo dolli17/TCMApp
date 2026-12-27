@@ -63,10 +63,10 @@ test.describe("Knöpfe: Trefferfläche", () => {
   }
 
   // Geneigt ragt der Knopf selbst über seinen Platz, je breiter, desto weiter. Klicks fängt nur das Abbild.
-  test("auch breit und geneigt trifft er innen überall und außen höchstens 2 px weit", async ({ page }) => {
+  test("auch breit und geneigt trifft er innen überall und 3 px daneben nicht mehr", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 850 });
     const knopf = await anmeldeKnopf(page);
-    await knopf.evaluate((k) => { k.style.cssText = "position: fixed; left: 320px; top: 400px; width: 640px"; });
+    await knopf.evaluate((k) => { k.style.cssText = "position: fixed; left: 320px; top: 400px; width: 640px; border: 0"; }); // ohne Rahmen reichte das Abbild einmal weiter
     const k = await kasten(knopf);
     const { x, y } = mitte(k);
     const [rechts, unten] = [k.x + k.width, k.y + k.height];

@@ -19,8 +19,11 @@ function knopfAn(ziel: EventTarget | null): HTMLElement | null {
 
 const gesperrt = (k: HTMLElement) => k.matches(":disabled, [aria-disabled=true]");
 
-/** Mit der Breite wird jeder Knopf um dieselben 4 px schmaler. */
-const breiteMerken = (k: HTMLElement) => k.style.setProperty("--knopf-breite", String(k.offsetWidth));
+/** Mit der Breite wird jeder Knopf um dieselben 4 px schmaler, mit dem Rahmen steht sein Abbild überall gleich weit über. */
+function massNehmen(k: HTMLElement) {
+  k.style.setProperty("--knopf-breite", String(k.offsetWidth));
+  k.style.setProperty("--knopf-rahmen", getComputedStyle(k).borderTopWidth);
+}
 
 /** Wie der Knopf heißt. Kreisel und Häkchen (KnopfInhalt) ändern daran nichts. */
 const aufschrift = (k: HTMLElement) => k.getAttribute("aria-label") ?? (k.querySelector(".knopf-label") ?? k).textContent;
@@ -113,7 +116,7 @@ function neigen(k: HTMLElement, x: number, y: number) {
   const seite = (abstand: number, groesse: number) => Math.max(-1, Math.min(1, abstand / (groesse / 2))).toFixed(3);
   const waagerecht = seite(x - (r.left + r.width / 2 - jetzt.m41), k.offsetWidth);
   const senkrecht = seite(y - (r.top + r.height / 2 - jetzt.m42), k.offsetHeight);
-  breiteMerken(k);
+  massNehmen(k);
   k.style.setProperty("--maus-x", waagerecht);
   k.style.setProperty("--maus-y", senkrecht);
 }
@@ -121,7 +124,7 @@ function neigen(k: HTMLElement, x: number, y: number) {
 /**
  * Knöpfe tauchen ein und neigen sich zur Maus (docs/design/bewegung.md,
  * Abschnitt 2). Aussehen und Bewegung stehen in bewegung.css; von hier kommt
- * nur, was CSS nicht weiß: die Breite, Finger, Leertaste und Maus. Ein Satz
+ * nur, was CSS nicht weiß: Breite und Rahmen, Finger, Leertaste und Maus. Ein Satz
  * Zuhörer am Dokument reicht für alle Knöpfe.
  */
 function zuhoeren(): () => void {
@@ -155,7 +158,7 @@ function zuhoeren(): () => void {
     if (e.pointerType === "mouse" || e.button !== 0) return;
     const k = knopfAn(e.target);
     if (!k || gesperrt(k)) return;
-    breiteMerken(k);
+    massNehmen(k);
     beenden = finger(k, e);
   };
   const taste = (e: KeyboardEvent) => {
@@ -163,7 +166,7 @@ function zuhoeren(): () => void {
     const k = knopfAn(e.target);
     if (!(k instanceof HTMLButtonElement) || gesperrt(k)) return;
     beenden();
-    breiteMerken(k);
+    massNehmen(k);
     beenden = leertaste(k);
   };
   /** Höchstens einmal je Bild. */
@@ -195,7 +198,7 @@ function zuhoeren(): () => void {
     requestAnimationFrame(() => {
       if (aufschrift(k) === vorher) return;
       ende();
-      breiteMerken(k);
+      massNehmen(k);
       for (const a of k.getAnimations({ subtree: true })) if (a instanceof CSSTransition) a.finish();
     });
   };
