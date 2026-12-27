@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, PERSON_ID, NUTZER, PASSWORT, testName, EINZUG_PERSON, erfolgIn } from "./hilfen";
+import { anmelden, PERSON_ID, NUTZER, PASSWORT, testName, EINZUG_PERSON, erfolgIn, wechseltOhneDruck } from "./hilfen";
 import { istLokalerStack, sqlLokal } from "./lokale-db";
 import {
   alsKonto, blatt, diesesJahr, forderungAnlegen, forderungErledigen, forderungOeffnen, mitgliedAnlegen, mitgliedBeenden, zeileIn,
@@ -181,10 +181,12 @@ test.describe("Kasse: Beitragsarten und Jahresbeiträge", () => {
     const karte = page.locator("section.karte", { hasText: "Stand der Beiträge" });
     const bestaetigen = karte.getByRole("button", { name: /^\d+ Forderung(en)? über [\d.]+,\d\d\s€ erzeugen$/ });
 
-    await karte.getByRole("button", { name: "Jetzt nachziehen" }).click();
-    await expect(bestaetigen).toBeVisible();
-    await karte.getByRole("button", { name: "Doch nicht" }).click();
-    await expect(bestaetigen).toHaveCount(0);
+    for (const mit of ["Maus", "Finger"] as const) {
+      await wechseltOhneDruck(page, karte.getByRole("button", { name: "Jetzt nachziehen" }), mit);
+      await expect(bestaetigen).toBeVisible();
+      await karte.getByRole("button", { name: "Doch nicht" }).click();
+      await expect(bestaetigen).toHaveCount(0);
+    }
 
     await karte.getByRole("button", { name: "Jetzt nachziehen" }).click();
     await bestaetigen.click();
