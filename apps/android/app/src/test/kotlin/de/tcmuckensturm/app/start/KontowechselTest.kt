@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.konto.KontoLogik
 import de.tcmuckensturm.app.daten.Antwort
@@ -28,6 +29,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -250,6 +252,25 @@ class KontowechselTest {
         compose.runOnUiThread { konto.value = "a" }
         compose.waitForIdle()
         assertEquals("gewechselt", 2, beendet)
+    }
+
+    internal class Seite : ViewModel()
+
+    /** Zurueck, waehrend der Link schon einloest: As Seiten blenden noch aus, da ist B schon angemeldet. */
+    @Test
+    fun kommtDasNaechsteKontoSchonBeimAusblendenFaengtAllesNeuAn() {
+        val konto = MutableStateFlow<String?>("a")
+        lateinit var gezeigt: Seite
+        compose.runOnUiThread { compose.activity.setContent { ImKonto(konto) { gezeigt = viewModel { Seite() } } } }
+        compose.waitForIdle()
+        val vonA = gezeigt
+        konto.value = null
+        compose.waitForIdle()
+        assertTrue("blendet aus", vonA.viewModelScope.isActive)
+        konto.value = "b"
+        compose.waitForIdle()
+        assertFalse("A laeuft unter B weiter", vonA.viewModelScope.isActive)
+        assertTrue("B sieht As Stand", gezeigt !== vonA && gezeigt.viewModelScope.isActive)
     }
 
     /** Ein Vorgang wartet auf das Laden eines anderen Modells: Dessen Ende ist kein Zeichen zum Weitermachen. */

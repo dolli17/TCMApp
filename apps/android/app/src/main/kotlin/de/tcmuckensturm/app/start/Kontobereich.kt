@@ -12,6 +12,10 @@ package de.tcmuckensturm.app.start
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -30,6 +34,10 @@ internal class Kontobereich(konto: Flow<String?>) : ViewModel(), ViewModelStoreO
     private var fuer: String? = null
     private var vorbei = false
 
+    /** Zaehlt hoch, wenn die Seiten noch zu sehen sind und mit neuen Modellen von vorn anfangen muessen. */
+    var anfang by mutableIntStateOf(0)
+        private set
+
     /** Blenden die Seiten beim Abmelden noch aus, fingen sie ohne ihre Modelle sichtbar von vorn an. */
     var zuSehen = false
         set(wert) {
@@ -42,6 +50,12 @@ internal class Kontobereich(konto: Flow<String?>) : ViewModel(), ViewModelStoreO
             konto.collect { jetzt ->
                 if (jetzt == null || (fuer != null && jetzt != fuer)) vorbei = true
                 fuer = jetzt
+                // Das naechste Konto wartet nicht auf das Ausblenden: Es saehe den alten Stand, und der schriebe noch.
+                if (vorbei && zuSehen && jetzt != null) {
+                    anfang++
+                    vorbei = false
+                    leeren()
+                }
                 aufraeumen()
             }
         }
@@ -66,11 +80,11 @@ internal class Kontobereich(konto: Flow<String?>) : ViewModel(), ViewModelStoreO
 
 /** `inhalt` mit Modellen, die nur fuer das angemeldete Konto gelten. */
 @Composable
-internal fun ImKonto(sitzung: Sitzung, inhalt: @Composable () -> Unit) {
-    val bereich = viewModel { Kontobereich(sitzung.konto) }
+internal fun ImKonto(konto: Flow<String?>, inhalt: @Composable () -> Unit) {
+    val bereich = viewModel { Kontobereich(konto) }
     DisposableEffect(bereich) {
         bereich.zuSehen = true
         onDispose { bereich.zuSehen = false }
     }
-    CompositionLocalProvider(LocalViewModelStoreOwner provides bereich, content = inhalt)
+    key(bereich.anfang) { CompositionLocalProvider(LocalViewModelStoreOwner provides bereich, content = inhalt) }
 }
