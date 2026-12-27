@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
@@ -291,6 +292,21 @@ class StartAnsichtTest {
         assertTrue(!tabDa("Start"))
         // Das Onboarding liest seinen Stand selbst.
         compose.bis("Onboarding fragt den Server") { test.server.gefragt.any { it != "ich" } }
+    }
+
+    /** Auch ohne Drehen baut Android die Seite neu auf, etwa wenn das Handy abends auf dunkel wechselt. */
+    @Test
+    fun drehenBehaeltDieEingabenImOnboarding() {
+        test.anmeldungGelingt("""{"zugang":true,"grund":null,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        test.server.rpc("mein_onboarding", """{"person_id":"m1","schritte":[{"schluessel":"stammdaten","pflicht":true,"erledigt":false}]}""")
+        test.server.rpc("mein_profil", """{"id":"m1","vorname":"Max","nachname":"Muster"}""")
+        zeige()
+        anmelden()
+        compose.bisText("Max")
+        compose.onNodeWithContentDescription("Vorname").performTextReplacement("Maximilian")
+        drehen()
+        compose.bisText("Weiter")
+        assertTrue(compose.zeigt("Maximilian"))
     }
 
     /** Der Link aus der E-Mail legt "Passwort setzen" ueber alles andere. */

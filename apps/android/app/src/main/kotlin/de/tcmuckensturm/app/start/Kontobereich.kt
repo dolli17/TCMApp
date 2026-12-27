@@ -1,10 +1,11 @@
 /*
- * Was unter den Tabs laeuft, gehoert dem angemeldeten Konto
+ * Was im Onboarding und unter den Tabs laeuft, gehoert dem angemeldeten Konto
  *
  * Die Modelle der Seiten haengen sonst an der Activity und ueberleben einen
- * Kontowechsel (Link aus der E-Mail): Was sie noch vorhatten - nachsehen und
- * dann schreiben, nach dem Loeschen abmelden -, traefe das naechste Konto,
- * denn die Verbindung nimmt immer den Zugang, der gerade gilt.
+ * Kontowechsel (Link aus der E-Mail): Das naechste Konto saehe ihren Stand, und
+ * was sie noch vorhatten - nachsehen und dann schreiben, nach dem Loeschen
+ * abmelden -, traefe es, denn die Verbindung nimmt immer den Zugang, der gerade
+ * gilt.
  */
 
 package de.tcmuckensturm.app.start
@@ -78,10 +79,13 @@ internal class Kontobereich(konto: Flow<String?>) : ViewModel(), ViewModelStoreO
     override fun onCleared() = leeren()
 }
 
-/** `inhalt` mit Modellen, die nur fuer das angemeldete Konto gelten. */
+/**
+ * `inhalt` mit Modellen, die nur fuer das angemeldete Konto gelten. Jeder `name` hat seinen eigenen Bereich: Vom
+ * Onboarding in die Tabs blenden beide kurz zugleich, und das Ende des einen gilt nicht dem anderen.
+ */
 @Composable
-internal fun ImKonto(konto: Flow<String?>, inhalt: @Composable () -> Unit) {
-    val bereich = viewModel { Kontobereich(konto) }
+internal fun ImKonto(name: String, konto: Flow<String?>, inhalt: @Composable () -> Unit) {
+    val bereich = viewModel(key = name) { Kontobereich(konto) }
     DisposableEffect(bereich) {
         bereich.zuSehen = true
         onDispose { bereich.zuSehen = false }
