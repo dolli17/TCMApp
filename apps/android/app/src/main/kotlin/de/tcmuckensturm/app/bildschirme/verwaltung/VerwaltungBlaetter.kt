@@ -568,11 +568,13 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
 
     fun speichern(verdraengen: Boolean) = senden(beenden = false, "Die Änderung ist vielleicht schon gespeichert.") {
         // Leer bleibt das Ende, wie es ist. Hat jemand anderes die Serie beendet, legte das alte ihre Termine neu an.
-        // Ging schon ein neues ohne Antwort hinaus, kommt das alte nur ausdruecklich zurueck.
+        // Ging schon ein neues ohne Antwort hinaus, kommt das alte nur ausdruecklich zurueck. Auch verdraengt wird nur
+        // bis dorthin: Hat jemand die Serie verlaengert, standen die Buchungen danach nicht in der Rueckfrage.
         val neue = unbeantwortet - ""
         val wieVorher = ende == anfang[3]
-        val fremd = if (wieVorher && neue.isNotEmpty()) m.fremdesEnde(serie.id, neue + anfang[3]) else null
-        val gueltigBis = if (wieVorher && neue.isEmpty()) "" else ende
+        val ausdruecklich = neue.isNotEmpty() || verdraengen
+        val fremd = if (wieVorher && ausdruecklich) m.fremdesEnde(serie.id, neue + anfang[3], unbeantwortet.isNotEmpty()) else null
+        val gueltigBis = if (wieVorher && !ausdruecklich) "" else ende
         fremd ?: m.quelle.aendereSerie(serie.id, von, bis, titel, gueltigBis, verdraengen).also {
             if (it.ohneAntwort) unbeantwortet += gueltigBis
         }

@@ -131,10 +131,11 @@ class VerwaltungModell(
 
     /**
      * Darf ein frueheres Ende der Serie zurueckkommen? Nur, solange eines aus `eigene` gilt: Sonst hat sie inzwischen
-     * jemand anderes beendet, und ihre abgesagten Termine entstuenden neu. Null heisst ja.
+     * jemand anderes beendet, und ihre abgesagten Termine entstuenden neu. Null heisst ja. `offen`: Einem Versuch davor
+     * fehlt noch die Antwort.
      */
-    suspend fun fremdesEnde(id: String, eigene: Set<String>): PlatzErgebnis? {
-        val jetzt = neuerStand() ?: return PlatzErgebnis(ok = false, meldung = fehler.orEmpty(), ohneAntwort = true)
+    suspend fun fremdesEnde(id: String, eigene: Set<String>, offen: Boolean): PlatzErgebnis? {
+        val jetzt = neuerStand() ?: return PlatzErgebnis(ok = false, meldung = fehler.orEmpty(), ohneAntwort = offen)
         val ende = VerwaltungLogik.isoZuDeutsch(jetzt.serien.firstOrNull { it.id == id }?.gueltigBis)
         return if (ende in eigene) null else PlatzErgebnis(ok = false, meldung = VerwaltungLogik.SERIE_ANDERES_ENDE)
     }

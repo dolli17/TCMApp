@@ -504,6 +504,53 @@ class VerwaltungAblaufTest {
         assertEquals(0, zu)
     }
 
+    /** Nur der Titel ist neu, und die Rueckfrage nach dem Verdraengen steht offen. */
+    private fun titelMitRueckfrage(a: VerwaltungAttrappe): Gehalten {
+        val q = Gehalten(a)
+        zeige(q, VerwaltungBlatt.SerieAendern(VerwaltungAttrappe.SERIEN.first()))
+        schreibe("Titel", "Training Herren 50")
+        titelNochmal(q)
+        return q
+    }
+
+    private fun titelNochmal(q: Gehalten) {
+        tippe("Änderung speichern")
+        assertEquals("aendern s1 18:30-20:00 bis ", q.innen.aufrufe.last())
+        q.antworte(PlatzErgebnis(false, "2 Buchungen liegen im gewählten Zeitraum.", kollisionen = 2))
+    }
+
+    /** Verlaengert jemand die Serie gleich danach, gaelte ohne Angabe das spaetere Ende, und auch dort wuerde verdraengt. */
+    @Test
+    fun verdraengtWirdHoechstensBisZumBestaetigtenEnde() {
+        val a = VerwaltungAttrappe()
+        val q = titelMitRueckfrage(a)
+        tippe(verdraengen(2))
+        assertEquals("aendern s1 18:30-20:00 bis 15.12.2026", a.aufrufe.last())
+        q.antworte()
+        warte(600)
+        assertEquals(1, zu)
+    }
+
+    /** Die Rueckfrage zaehlte nur die Buchungen bis zum alten Ende. */
+    @Test
+    fun hatJemandDieSerieVerlaengertGiltDieBestaetigungNicht() {
+        val a = VerwaltungAttrappe()
+        val q = titelMitRueckfrage(a)
+        a.ersteSerie { copy(gueltigBis = "2027-06-15", kuenftige = 33) }
+        tippe(verdraengen(2))
+        warte(1_500)
+        compose.onNodeWithText(VerwaltungLogik.SERIE_ANDERES_ENDE).assertExists()
+        assertEquals(1, q.antworten.size)
+        assertEquals(0, zu)
+        // Der naechste Versuch fragt neu. Ohne den Stand von jetzt geht wieder nichts hinaus.
+        titelNochmal(q)
+        a.fehler = KEIN_NETZ
+        tippe(verdraengen(2))
+        warte(1_500)
+        compose.onNodeWithText(KEIN_NETZ).assertExists()
+        assertEquals(2, q.antworten.size)
+    }
+
     /** Oeffnet, was `m.blatt` nennt, wie die Seite. */
     private fun zeigeSerien(q: Gehalten): VerwaltungModell {
         val m = VerwaltungModell(q, uhr = { VerwaltungAttrappe.JETZT })
