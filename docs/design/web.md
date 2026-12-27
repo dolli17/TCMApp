@@ -178,7 +178,7 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
 - Der Knopf bekommt weiter `disabled`, solange `laedt` gilt. Am geklickten macht `knopf-vorgang.ts` daraus
   `aria-disabled` samt Sperre, sonst verlöre er den Fokus. Teilen sich mehrere Knöpfe ein `laedt`, bewegt
   sich nur der geklickte.
-- Jedes Ergebnis spielt einmal. Blendet React den Knopf aus (Suspense), endet die Bewegung und die Sperre fällt.
+- Jedes Ergebnis spielt im Knopf einmal. Blendet React ihn dabei aus und wieder ein (Suspense), ruht er und ist frei.
 - Kiosk: Balken ja, denn die Knöpfe sind dieselben und am Tablet dauert es am ehesten; kein Haken, die Ansicht
   danach bestätigt groß.
 - **`fehler` kommt aus `useFehlschlag`** und ist je Versuch ein neues Objekt. Beim Absenden bleibt der alte
@@ -189,7 +189,7 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
   `lib/supabase/auth-antwort.ts`, auch mit Status 200. Als Erfolg zählt nur, was die Antwort belegt: beim neuen
   Passwort das Konto aus dem eigenen Zugangstoken, nicht `{}` oder ein fremdes (auth-js schriebe es sonst in die
   Sitzung). Bei 408 und ab 500 zählt nur der Kopf der Antwort, ihr Text endet vielleicht nie. 408 heißt wie in den
-  Apps „Keine Verbindung …“. Das Abmelden bleibt außen vor.
+  Apps „Keine Verbindung …“.
 - „Bewegung reduzieren“ und Kontrastmodus (`nurBlenden`): kein Kreis, der Grund klappt nicht auf, nur
   Überblenden in 120 ms. Der Balken wächst weiter, im Kontrastmodus als Streifen am unteren Rand.
 - **Ältere Browser** (Firefox bis 116, Chrome bis 111, Safari bis 16.4) überspringen verschachteltes CSS. Was für

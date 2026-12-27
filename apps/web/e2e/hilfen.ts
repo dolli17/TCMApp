@@ -203,7 +203,7 @@ export function kapselIn(bereich: Page | Locator): Locator {
 export async function erwarteKapsel(bereich: Page | Locator, timeout = 15_000) {
   await expect.poll(() => kapselIn(bereich).evaluateAll(([k]) => {
     const flaeche = k?.querySelector(".knopf-form"), inhalt = flaeche?.querySelector(".knopf-ergebnis");
-    if (!k || !flaeche || !inhalt || getComputedStyle(inhalt).opacity !== "1") return "noch keine Kapsel";
+    if (!k || !flaeche || !inhalt?.checkVisibility({ visibilityProperty: true }) || getComputedStyle(inhalt).opacity !== "1") return "keine Kapsel zu sehen";
     const liegtIn = (innen: Element, aussen: Element) => {
       const i = innen.getBoundingClientRect(), a = aussen.getBoundingClientRect();
       return i.width > 0 && i.left >= a.left - 2 && i.right <= a.right + 2 && i.top >= a.top - 2 && i.bottom <= a.bottom + 2;

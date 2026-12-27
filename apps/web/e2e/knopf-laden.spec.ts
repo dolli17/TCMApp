@@ -329,7 +329,7 @@ test.describe("Knopf: Erfolg", () => {
     await expect.poll(() => stand(k), { timeout: 15_000, intervals: [30] }).toBe("erfolg");
     await page.setViewportSize({ width: 800, height: 390 });
     expect(await breite()).not.toBe(vorher);
-    await expect(k.locator(".knopf-form > .knopf-ergebnis")).toHaveCSS("opacity", "1");
+    await erwarteKapsel(page);
     await expect(k.locator(".knopf-form > .knopf-ergebnis")).toHaveText("Gespeichert");
     await expect.poll(() => stand(k)).toBe("ruhe");
   });
@@ -369,7 +369,7 @@ test.describe("Knopf: Erfolg", () => {
       await setze({ weg: false });
       await expect.poll(() => stand(k)).toBe("ruhe");
       await expect(k).toBeEnabled();
-      expect(await gesagt()).toEqual(Array(i + 1).fill("Gespeichert"));
+      expect((await gesagt()).filter((t) => t === "Gespeichert")).toHaveLength(i + 1);
       expect(await klicks()).toBe(i + 1);
     }
     await k.click();

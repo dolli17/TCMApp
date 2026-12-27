@@ -1,5 +1,3 @@
-import { ohneAuthAntwort } from "@tcm/core";
-
 /**
  * Was von Auth kommt und was nur von etwas davor (Gateway, WLAN-Anmeldung)
  *
@@ -14,8 +12,8 @@ async function nurVonAuth(antwort: Response): Promise<Response> {
   const { status } = antwort;
   if (status === 204) return antwort;
   if (status === 408) throw new TypeError("Zeitüberschreitung (408)");
-  // Ohne den Text zu lesen: Bei einer Störung endet er vielleicht nie, und auch auth-js wartet dort nicht auf ihn.
-  if (status >= 500) return !ohneAuthAntwort({ status }) && antwort.headers.get("Content-Type")?.includes("json") ? antwort : keine();
+  // Eine Absage von Auth selbst gibt es hier nur mit 500 und 501. Der Text einer Störung endet vielleicht nie, deshalb zählt der Kopf.
+  if (status >= 500) return status <= 501 && antwort.headers.get("Content-Type")?.includes("json") ? antwort : keine();
   const inhalt: unknown = await antwort.clone().json().catch(() => null);
   if (typeof inhalt === "object" && inhalt !== null) return antwort;
   return status === 429 ? new Response('{"code":"over_request_rate_limit"}', { status }) : keine();
@@ -44,11 +42,11 @@ function kontoAus(zugang: string | null): unknown {
   }
 }
 
-/** `fetch` für den Supabase-Client im Browser. Beim Abmelden liest auth-js keinen Text, dort bleibt alles, wie es ist. */
+/** `fetch` für den Supabase-Client im Browser. Den Text einer gelungenen Abmeldung liest auch auth-js nicht. */
 export async function authFetch(ziel: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const antwort = await fetch(ziel, init);
   const pfad = /\/auth\/v1\/([^?]*)/.exec(ziel instanceof Request ? ziel.url : String(ziel))?.[1];
-  if (pfad === undefined || pfad === "logout") return antwort;
+  if (pfad === undefined || (pfad === "logout" && antwort.ok)) return antwort;
   const geprueft = await nurVonAuth(antwort);
   return pfad === "user" ? nurMeinKonto(geprueft, init?.headers) : geprueft;
 }

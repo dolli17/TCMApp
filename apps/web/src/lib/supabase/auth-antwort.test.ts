@@ -45,14 +45,14 @@ describe("authFetch", () => {
 
   it("wartet bei einer Störung nicht auf den Text, wie auth-js selbst", async () => {
     const html = { "Content-Type": "text/html" };
-    for (const status of [500, 501, 502, 503, 504, 520, 530, 544]) expect(await kommtAn("token", ohneEnde(), status, html), String(status)).toBe(503);
+    for (const status of [500, 501, 502, 503, 504, 507, 520, 530, 544]) expect(await kommtAn("token", ohneEnde(), status, html), String(status)).toBe(503);
     expect(await kommtAn("token", ohneEnde(), 500)).toBe(500);
+    expect(await kommtAn("token", ohneEnde(), 507)).toBe(503); // sagt Auth nie, und auth-js wartete hier auf den Text
     expect(await kommtAn("token", ohneEnde(), 408, html)).toBe("Abbruch"); // „Keine Verbindung“, wie in den Apps
   });
 
-  it("lässt das Abmelden in Ruhe: Dort liest auth-js keinen Text", async () => {
+  it("wartet auch bei gelungener Abmeldung nicht auf den Text", async () => {
     expect(await kommtAn("logout?scope=global", ohneEnde(), 200)).toBe(200);
-    expect(await kommtAn("logout?scope=global", ohneEnde(), 503)).toBe(503);
   });
 
   it("nimmt ein gespeichertes Passwort erst an, wenn das eigene Konto dabei ist", async () => {
@@ -79,18 +79,26 @@ describe("authFetch", () => {
 });
 
 describe("auth-js mit authFetch", () => {
-  const anmelden = async () => {
-    const client = createClient("https://tcm.example.com", "schluessel", { global: { fetch: authFetch }, auth: { persistSession: false, autoRefreshToken: false } });
-    return (await client.auth.signInWithPassword({ email: "anna@example.com", password: "x" })).error;
-  };
+  const { auth } = createClient("https://tcm.example.com", "schluessel", { global: { fetch: authFetch }, auth: { persistSession: false, autoRefreshToken: false } });
+  const anmelden = () => auth.signInWithPassword({ email: "anna@example.com", password: "x" });
 
   it("liest jeden Gateway-Status als „keine Antwort“, auch wenn der Text nie endet", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {}); // auth-js schreibt Netzfehler in die Konsole
     for (const [status, text] of [[408, "Keine Verbindung"], [502, "nicht erreichbar"], [504, "nicht erreichbar"], [522, "nicht erreichbar"], [544, "nicht erreichbar"]] as const) {
       antwortet(ohneEnde(), status);
-      const fehler = await anmelden();
+      const { error: fehler } = await anmelden();
       expect(ohneAuthAntwort(fehler), String(status)).toBe(true);
       expect(authStoerungText(fehler), String(status)).toContain(text);
+    }
+  }, 2_000);
+
+  it("meldet bei jeder Störung ab, ohne auf den Text zu warten", async () => {
+    for (const status of [200, 408, 503, 544]) {
+      antwortet(JSON.stringify({ access_token: zugang(ICH), refresh_token: "r", expires_in: 3600, token_type: "bearer", user: { id: ICH } }), 200);
+      await anmelden();
+      expect((await auth.getSession()).data.session?.user.id, String(status)).toBe(ICH);
+      antwortet(ohneEnde(), status);
+      await auth.signOut();
+      expect((await auth.getSession()).data.session, String(status)).toBeNull();
     }
   }, 2_000);
 });
