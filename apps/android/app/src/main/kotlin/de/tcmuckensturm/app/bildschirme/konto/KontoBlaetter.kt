@@ -301,8 +301,9 @@ fun KontoBlattInhalt(
                     reihen = stammdatenReihen,
                     gesperrt = listOfNotNull(email?.takeIf { it.isNotEmpty() }?.let { "E-Mail" to it }),
                     werte = p.formWerte,
+                    aktionen = aktionen,
                     blatt = blatt,
-                    speichern = { neu, felder -> senden(null, felder) { aktionen.speichereProfil(neu, p.formWerte) } },
+                    senden = senden,
                 )
             } else {
                 Stammdatenformular(
@@ -312,8 +313,9 @@ fun KontoBlattInhalt(
                     reihen = notfallReihen,
                     gesperrt = emptyList(),
                     werte = p.formWerte,
+                    aktionen = aktionen,
                     blatt = blatt,
-                    speichern = { neu, felder -> senden(null, felder) { aktionen.speichereProfil(neu, p.formWerte) } },
+                    senden = senden,
                 )
             }
         }
@@ -577,20 +579,24 @@ private fun Stammdatenformular(
     /** Was der Vorstand aendert: grau mit Schloss. */
     gesperrt: List<Pair<String, String>>,
     werte: Map<String, String>,
+    aktionen: KontoAktionen,
     blatt: Blatt,
-    speichern: (neu: Map<String, String>, felder: Set<String>) -> Unit,
+    senden: Senden,
 ) {
     val vorgang = blatt.vorgang
     val felder = reihen.flatten().map { it.name }.toSet()
     // Nur, was jemand hier geschrieben hat; darunter liegt der gespeicherte Stand.
     var entwurf by blatt.merken("entwurf") { emptyMap<String, String>() }
+    // Felder, die ohne Antwort hinausgingen: Gespeichert ist vielleicht schon, was dort stand. Bis zum Erfolg gehen sie
+    // immer mit, auch zurueckgestellt; eine Absage danach sagt nichts ueber den Versuch davor.
+    var ungewiss by blatt.merken("ungewiss") { emptySet<String>() }
     val neu = werte + entwurf
-    val geaendert = felder.any { (neu[it] ?: "") != (werte[it] ?: "") }
+    val geaendert = ungewiss.isNotEmpty() || felder.any { (neu[it] ?: "") != (werte[it] ?: "") }
 
     fun aendern(feld: String, wert: String) {
         if (vorgang.gesperrt) return
         // Steht wieder der gespeicherte Wert da, gilt er und nicht der Entwurf.
-        entwurf = if (wert == (werte[feld] ?: "")) entwurf - feld else entwurf + (feld to wert)
+        entwurf = if (feld !in ungewiss && wert == (werte[feld] ?: "")) entwurf - feld else entwurf + (feld to wert)
         // "Beides oder keins" haengt an zwei Feldern: Behoben ist es erst, wenn sie zueinander passen.
         if (vorgang.feldfehler("notfall_name") != Profil.NOTFALL_PAAR_TEXT && vorgang.feldfehler("notfall_telefon") != Profil.NOTFALL_PAAR_TEXT) {
             vorgang.fehlerVerwerfen(feld)
@@ -599,7 +605,18 @@ private fun Stammdatenformular(
         }
     }
 
-    FormSeite(titel, blatt, geaendert = geaendert, speichern = { speichern(werte + entwurf, felder) }) {
+    fun speichern() {
+        val eingabe = werte + entwurf
+        // Geschickt wird nur, was vom Vergleich abweicht. Ein ungewisses Feld weicht immer ab.
+        val vergleich = werte + ungewiss.associateWith { if (eingabe[it].isNullOrBlank()) "?" else "" }
+        senden(null, felder) {
+            aktionen.speichereProfil(eingabe, vergleich).also { r ->
+                if (r.ohneAntwort) ungewiss += felder.filter { eingabe[it] != vergleich[it] }
+            }
+        }
+    }
+
+    FormSeite(titel, blatt, geaendert = geaendert, speichern = ::speichern) {
         kopf()
         for (reihe in reihen) {
             FeldReihe { breite ->

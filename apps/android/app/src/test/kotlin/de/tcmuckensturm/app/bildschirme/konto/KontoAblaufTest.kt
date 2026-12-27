@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -54,6 +55,7 @@ import de.tcmuckensturm.kern.Lk
 import de.tcmuckensturm.kern.MandatVorschau
 import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.MeinProfil
+import de.tcmuckensturm.kern.Profil
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
@@ -79,8 +81,12 @@ class KontoAblaufTest {
 
     private var inhalt by mutableStateOf(KontoBeispiel.inhalt)
     private var offen by mutableStateOf(true)
+    private var imTab by mutableStateOf(true)
     private var veraltet by mutableStateOf(false)
     private val antworten = mutableListOf<Pair<String, CompletableDeferred<Ergebnis>>>()
+
+    /** Was `speichereProfil` an person_aendern schickte. */
+    private val aenderungen = mutableListOf<Map<String, String?>>()
     private val gemeldet = mutableListOf<Pair<String, Boolean>>()
     private var nachgeladen = 0
     private var ladung: Job? = null
@@ -94,7 +100,15 @@ class KontoAblaufTest {
 
     private var aktionen: KontoAktionen = object : KontoAktionen {
         private suspend fun frage(was: String) = CompletableDeferred<Ergebnis>().also { antworten += was to it }.await()
-        override suspend fun speichereProfil(neu: Map<String, String>, alt: Map<String, String>) = frage("profil ${neu["notfall_name"]}")
+        override suspend fun speichereProfil(neu: Map<String, String>, alt: Map<String, String>) =
+            when (val schritt = Profil.speichern(neu, alt)) {
+                Profil.Speichern.NichtsGeaendert -> Ergebnis.fehler("Nichts geändert.")
+                is Profil.Speichern.Fehlerhaft -> Ergebnis.fehler(schritt.fehler.meldung, schritt.fehler.feld)
+                is Profil.Speichern.Senden -> {
+                    aenderungen += schritt.aenderung
+                    frage("profil ${neu["notfall_name"]}")
+                }
+            }
         override suspend fun speichereTennis(lk: String, nuligaId: String) = frage("tennis $lk $nuligaId")
         override suspend fun setzeMerkmal(code: String, option: String?, text: String?) = frage("$code=$text")
         override suspend fun entferneMerkmal(code: String, option: String?) = frage("$code weg")
@@ -114,7 +128,10 @@ class KontoAblaufTest {
                 LocalLifecycleOwner provides (halter as? LifecycleOwner ?: LocalLifecycleOwner.current),
             ) {
                 TcmTheme(dunkel = false) {
-                    if (offen) {
+                    val tabs = rememberSaveableStateHolder()
+                    if (!imTab) {
+                        Text("Anderer Tab")
+                    } else if (offen) tabs.SaveableStateProvider("konto") {
                         blatt = rememberBlatt({ text, gesehen -> gemeldet += text to gesehen }) {
                             zu++
                             offen = false
@@ -218,6 +235,83 @@ class KontoAblaufTest {
         assertEquals(0, nachgeladen)
         compose.onNodeWithText("Dazu fehlt dir die Berechtigung.").assertExists()
         knopf("Speichern").assertIsEnabled()
+    }
+
+    /** Das Verhaeltnis ging ohne Antwort hinaus und gilt schon. */
+    private fun onkelOhneAntwort(vorher: MeinProfil = KontoBeispiel.profil) {
+        zeige(KontoBlatt.NOTFALL, mitProfil { vorher })
+        schreibe("Verhältnis", "Onkel")
+        tippe("Speichern")
+        assertEquals(mapOf("notfall_beziehung" to "Onkel"), aenderungen.last())
+        ohneAntwort()
+        inhalt = mitProfil { vorher.copy(notfallBeziehung = "Onkel") }
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun zurueckgestelltGehtMit() {
+        schreibe("Verhältnis", "Bruder")
+        schreibe("Name", "Jan Beispiel")
+        tippe("Speichern")
+        assertEquals(
+            mapOf("notfall_name" to "Jan Beispiel", "notfall_telefon" to "0170 7654321", "notfall_beziehung" to "Bruder"),
+            aenderungen.last(),
+        )
+        antworte(Ergebnis.erfolg("Gespeichert."))
+        warte(700)
+        assertEquals(1, zu)
+    }
+
+    /** Der Haken stuende sonst da, obwohl die Korrektur nie hinausging. */
+    @Test
+    fun ohneAntwortGesendetesGehtZurueckgestelltAusdruecklichMit() {
+        onkelOhneAntwort()
+        zurueckgestelltGehtMit()
+    }
+
+    @Test
+    fun ohneAntwortGesendetesGehtAuchNachEinemTabwechselMit() {
+        onkelOhneAntwort()
+        imTab = false
+        compose.waitForIdle()
+        warte(64)
+        compose.onNodeWithText("Anderer Tab").assertExists()
+        imTab = true
+        compose.waitForIdle()
+        warte(64)
+        zurueckgestelltGehtMit()
+    }
+
+    /** Steht alles wieder wie beim Oeffnen, laesst es sich trotzdem speichern, auch ein leeres Feld. */
+    @Test
+    fun auchNurZurueckgestelltLaesstSichSpeichern() {
+        onkelOhneAntwort(KontoBeispiel.profil.copy(notfallBeziehung = null))
+        schreibe("Verhältnis", "")
+        warte(200)
+        tippe("Speichern")
+        assertEquals(mapOf("notfall_beziehung" to null), aenderungen.last())
+        assertEquals(2, aenderungen.size)
+    }
+
+    /** Eine Absage danach sagt nichts darueber, ob der erste Versuch ankam. Die Korrektur bleibt stehen und geht wieder mit. */
+    @Test
+    fun nachEinerAbsageGehtDasZurueckgestellteWiederMit() {
+        onkelOhneAntwort()
+        schreibe("Verhältnis", "Bruder")
+        schreibe("Telefon", "")
+        tippe("Speichern")
+        warte(1_500)
+        compose.onNodeWithText(Profil.NOTFALL_PAAR_TEXT).assertExists()
+        feld("Verhältnis").assertTextContains("Bruder")
+        schreibe("Telefon", KontoBeispiel.profil.notfallTelefon!!)
+        repeat(2) {
+            tippe("Speichern")
+            assertEquals(mapOf("notfall_beziehung" to "Bruder"), aenderungen.last())
+            assertEquals(it + 2, aenderungen.size)
+            antworte(Ergebnis.fehler("Dazu fehlt dir die Berechtigung."))
+            warte(1_500)
+            feld("Verhältnis").assertTextContains("Bruder")
+        }
     }
 
     /** Ohne Netz scheitert auch das Nachladen. Das Formular bleibt trotzdem stehen, sonst waeren Grund und Eingaben weg. */
