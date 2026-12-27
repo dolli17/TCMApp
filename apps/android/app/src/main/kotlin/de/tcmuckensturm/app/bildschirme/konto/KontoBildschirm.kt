@@ -375,6 +375,7 @@ fun KontoBildschirm(
             melden = erfolg,
             weg = { kuendigen = false },
             nachladen = modell::geaendert,
+            erneut = { modell.laden(KontoModell.Art.NACHLADEN) },
             veraltet = zustand.veraltet,
             // Im Modell: Es gilt auch, wenn jemand das Blatt vorher schliesst.
             geloescht = { modell.viewModelScope.launch { sitzung.abmelden() } },

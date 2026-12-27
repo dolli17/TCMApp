@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -53,6 +54,8 @@ import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.awaitCancellation
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -404,7 +407,8 @@ class AnmeldungTest {
         t.server.auth("verify") { Antwort.sitzung("at-link", "erika@tcm.local") }
         zeige {
             val zustand by t.sitzung.passwort.collectAsState()
-            CompositionLocalProvider(LocalSitzung provides t.sitzung) { zustand?.let { PasswortSetzenBildschirm(it) } }
+            val runde by t.sitzung.linkRunde.collectAsState()
+            CompositionLocalProvider(LocalSitzung provides t.sitzung) { zustand?.let { key(runde) { PasswortSetzenBildschirm(it) } } }
         }
         t.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=abc123&type=recovery")
         compose.bis("Felder") { compose.onAllNodes(hasContentDescription("Neues Passwort")).fetchSemanticsNodes().isNotEmpty() }
@@ -455,5 +459,27 @@ class AnmeldungTest {
         knopf.performClick()
         compose.bis("Seite schliesst") { t.sitzung.passwort.value == null }
         assertEquals(2, t.server.auths("user").count { it.methode == "PUT" })
+    }
+
+    /** Mitten im Haken kommt der naechste Link: Er bleibt offen, und ueber ihm steht nichts vom alten. */
+    @Test
+    fun neuerLinkWaehrendDesHakens() {
+        val t = passwortFestlegen()
+        t.server.auth("user") { Antwort(200, Antwort.nutzer("erika@tcm.local")) }
+        compose.onNodeWithContentDescription("Neues Passwort").performTextInput("neues-passwort")
+        compose.onNodeWithContentDescription("Passwort wiederholen").performTextInput("neues-passwort")
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        val knopf = compose.onNode(hasText("Passwort festlegen") and hasClickAction())
+        fun laedt() = knopf.fetchSemanticsNode().config.contains(SemanticsProperties.StateDescription)
+        knopf.performClick()
+        compose.bis("Laden") { compose.mainClock.advanceTimeByFrame(); laedt() || t.server.auths("user").any { it.methode == "PUT" } }
+        compose.bis("Haken") { compose.mainClock.advanceTimeByFrame(); t.server.auths("user").any { it.methode == "PUT" } && !laedt() }
+        assertNotNull(t.sitzung.passwort.value)
+        t.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=def456&type=recovery")
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertNull(t.sitzung.meldung.value)
+        assertNotNull("der neue bleibt offen", t.sitzung.passwort.value)
     }
 }

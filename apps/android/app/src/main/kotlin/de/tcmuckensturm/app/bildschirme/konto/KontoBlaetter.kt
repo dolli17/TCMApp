@@ -236,11 +236,12 @@ fun KuendigungsBlatt(
     melden: (text: String, gesehen: Boolean) -> Unit,
     weg: () -> Unit,
     nachladen: () -> Job?,
+    erneut: () -> Unit,
     veraltet: Boolean,
     geloescht: () -> Unit,
 ) {
     BlattFenster(melden, weg, schuetzt = false) { blatt ->
-        KontoBlattInhalt(KontoBlatt.LOESCHEN, inhalt, email = null, aktionen, blatt, nachladen, erneut = {}, veraltet = veraltet, geloescht = geloescht)
+        KontoBlattInhalt(KontoBlatt.LOESCHEN, inhalt, email = null, aktionen, blatt, nachladen, erneut, veraltet = veraltet, geloescht = geloescht)
     }
 }
 
@@ -266,7 +267,7 @@ fun KontoBlattInhalt(
     val titel = art.titel()
     val nochmal = Erneut(false, erneut)
     if (art.aendertGeladenes && (inhalt == null || (veraltet && !blatt.hatStand))) {
-        if (art == KontoBlatt.LOESCHEN) Box(Modifier.fillMaxWidth().padding(bottom = 60.dp)) { Ladekreis() } else FormSeite(titel, blatt) { Ladekreis() }
+        if (art == KontoBlatt.LOESCHEN) EndeOhneStand(blatt) { Ladekreis() } else FormSeite(titel, blatt) { Ladekreis() }
         return
     }
     @Suppress("NAME_SHADOWING")
@@ -350,14 +351,20 @@ fun KontoBlattInhalt(
             val fehler = inhalt?.mandatFehler
             when {
                 fehler != null -> FormSeite(titel, blatt) { FehlerKarte(fehler, erneut = nochmal.aktion) }
-                inhalt == null -> FormSeite(titel, blatt) {}
                 aktion?.knopf == null || vorschau == null -> FormSeite(titel, blatt) { FormMeldung(aktion?.text ?: "") }
                 else -> MandatFormular(aktion.knopf!!, vorschau, KontoLogik.mandatHinweise(inhalt), aktionen, blatt, senden)
             }
         }
         // Vom Passwort steht dahinter nichts.
         KontoBlatt.PASSWORT -> PasswortAendern(email, aktionen, blatt) { offen, felder, tun -> blatt.senden(offen, { null }, felder, tun = tun) }
-        KontoBlatt.LOESCHEN -> EndeFormular(inhalt?.profil?.wert, aktionen, blatt, nachladen, geloescht)
+        KontoBlatt.LOESCHEN -> {
+            val fehler = inhalt?.profil?.fehler
+            if (fehler != null) {
+                EndeOhneStand(blatt) { FehlerKarte(fehler, erneut = nochmal.aktion) }
+            } else {
+                EndeFormular(inhalt?.profil?.wert, aktionen, blatt, nachladen, geloescht)
+            }
+        }
     }
 }
 
@@ -703,7 +710,7 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
     // Noch nicht gesicherte Texte. Am Blatt, damit sie auch einen Fehler beim Laden ueberstehen.
     var texte by blatt.merken("texte") { emptyMap<String, String>() }
     // Der Grund je Merkmal: Gelingt oder scheitert ein anderes, bleibt er stehen.
-    var gruende by blatt.merken("gruende") { emptyMap<String, String>() }
+    var gruende by blatt.merken("gruende") { emptyMap<String, Ergebnis>() }
     var gemeldet by blatt.merken<Ergebnis?>("gemeldet") { null }
 
     fun ausfuehren(m: Merkmal, tun: suspend () -> Ergebnis) {
@@ -713,13 +720,15 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
             // Die Absage gilt einem Text, der nicht mehr dasteht.
             if (!r.ok && !r.ohneAntwort && texte[m.code] != entwurf) return@senden Knopfstand.Ruhe
             gemeldet = r
-            gruende = if (r.ok) gruende - m.code else gruende + (m.code to r.meldung)
+            gruende = if (r.ok) gruende - m.code else gruende + (m.code to r)
             // Nur dann: Ohne Netz scheiterte auch das Laden, und statt des Grunds stuende eine leere Seite da. Noch
             // einmal umzuschalten schadet nie.
             if (r.ok) nachladen()?.join()
             if (!r.ok) return@senden Knopfstand.Gescheitert(Knopffehler(r.meldung, feld = m.code, ohneAntwort = r.ohneAntwort))
             // Erst jetzt steht der neue Wert da. Andere Entwuerfe und was seither getippt wurde, bleiben (TCM-172).
             if (texte[m.code] == entwurf) texte = texte - m.code
+            // Und auch, was aus einem Versuch ohne Antwort geworden ist.
+            gruende = gruende.filterValues { !it.ohneAntwort }
             Knopfstand.Ruhe
         }
     }
@@ -735,7 +744,7 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
                 m.beschreibung.takeIf { it.isNotEmpty() },
                 if (m.gesetzt && seit != null) "Erteilt am ${KontoLogik.tagDatum(seit)}." else null,
             ).joinToString(" ")
-            SchalterKarte(m.name, text, an = m.gesetzt, gesperrt = laeuft, Modifier.zeigtFehler(vorgang, m.code), gruende[m.code]) { ja ->
+            SchalterKarte(m.name, text, an = m.gesetzt, gesperrt = laeuft, Modifier.zeigtFehler(vorgang, m.code), gruende[m.code]?.meldung) { ja ->
                 if (ja != m.gesetzt) {
                     ausfuehren(m) { if (ja) aktionen.setzeMerkmal(m.code, option = "true") else aktionen.entferneMerkmal(m.code) }
                 }
@@ -776,7 +785,7 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
                             gruende = gruende - m.code
                         },
                         stil = FeldStil.GRAU,
-                        fehler = gruende[m.code],
+                        fehler = gruende[m.code]?.meldung,
                         hinweis = m.beschreibung.ifEmpty { null },
                         tastatur = KeyboardOptions(keyboardType = if (m.istZahl) KeyboardType.Decimal else KeyboardType.Text),
                     )
@@ -797,7 +806,7 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
                 }
                 Merkmal.Darstellung.JA_NEIN -> {}
             }
-            if (m.darstellung != Merkmal.Darstellung.EINGABE) gruende[m.code]?.let { GrundZeile(it) }
+            if (m.darstellung != Merkmal.Darstellung.EINGABE) gruende[m.code]?.let { GrundZeile(it.meldung) }
         }
     }
     Box {
@@ -1032,6 +1041,15 @@ private fun PasswortAendern(email: String?, aktionen: KontoAktionen, blatt: Blat
 }
 
 // ---- Kuendigung und Konto loeschen ------------------------------------------
+
+/** Das Blatt, solange niemand weiss, ob schon gekuendigt ist: Dann bietet es nichts an, auch nicht nach einem Ladefehler. */
+@Composable
+private fun EndeOhneStand(blatt: Blatt, inhalt: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        ZurueckKopf(symbol = Icons.Outlined.Close, label = "Schließen", aktion = blatt::zurueck)
+        Box(Modifier.padding(horizontal = 20.dp)) { inhalt() }
+    }
+}
 
 /**
  * Wie im Entwurf: Blatt mit rotem Kicker, grossem Titel, Erklaerung, Hinweis

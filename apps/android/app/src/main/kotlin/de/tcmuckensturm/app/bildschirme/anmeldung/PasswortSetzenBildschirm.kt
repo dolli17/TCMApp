@@ -63,9 +63,10 @@ fun PasswortSetzenBildschirm(zustand: PasswortZustand) {
     val blatt = remember(vorgang) { Blatt(vorgang) }
     val runde = remember { sitzung.linkRunde.value }
     // Nach dem Haken in die Weiche: sie kennt das offene Onboarding und "Kein Zugang". Ein inzwischen geoeffneter
-    // neuer Link bleibt offen.
-    BlattAblauf(blatt, melden = { text, gesehen -> sitzung.melden(Hinweis(ok = true, text, still = gesehen)) }) {
-        if (sitzung.linkRunde.value == runde) sitzung.passwortSchliessen()
+    // neuer Link bleibt offen, und ueber ihm steht nichts vom alten.
+    val gilt = { sitzung.linkRunde.value == runde }
+    BlattAblauf(blatt, melden = { text, gesehen -> if (gilt()) sitzung.melden(Hinweis(ok = true, text, still = gesehen)) }) {
+        if (gilt()) sitzung.passwortSchliessen()
     }
     var vergessenOffen by rememberSaveable { mutableStateOf(false) }
 

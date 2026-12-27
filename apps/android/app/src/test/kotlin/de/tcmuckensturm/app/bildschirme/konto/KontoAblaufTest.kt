@@ -464,6 +464,28 @@ class KontoAblaufTest {
         assertEquals(listOf(KontoLoeschen.GELOESCHT to false), gemeldet)
     }
 
+    /** Ohne Stand weiss niemand, ob schon gekuendigt ist: Das Blatt bietet nichts an, bis er da ist. */
+    @Test
+    fun ohneStandLaesstSichNichtKuendigen() {
+        veraltet = true
+        zeige(KontoBlatt.LOESCHEN)
+        fun ohneAngebot() {
+            compose.onNodeWithText(Kuendigung.ABSENDEN).assertDoesNotExist()
+            feld("Schließen").assertIsEnabled()
+        }
+        ohneAngebot()
+        inhalt = KontoBeispiel.inhalt.copy(profil = Abschnitt.Fehler(KEIN_NETZ))
+        veraltet = false
+        compose.waitForIdle()
+        warte(64)
+        compose.onNodeWithText(KEIN_NETZ).assertExists()
+        ohneAngebot()
+        inhalt = EINGEREICHT
+        compose.waitForIdle()
+        warte(64)
+        knopf(Kuendigung.ZURUECKNEHMEN).assertIsEnabled()
+    }
+
     // ---- Einwilligungen (TCM-172) -----------------------------------------------------------------
 
     @Test
@@ -508,16 +530,17 @@ class KontoAblaufTest {
         compose.onNodeWithText("Das ist zu lang.").assertDoesNotExist()
     }
 
+    private fun sichern(nr: Int, r: Ergebnis) {
+        compose.onAllNodesWithText("Sichern")[nr].performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+        antworte(r)
+        warte(200)
+    }
+
     /** Jede Einwilligung ist fuer sich gescheitert: Der Grund der einen verschwindet nicht mit der anderen. */
     @Test
     fun jedeEinwilligungBehaeltIhrenGrund() {
-        fun sichern(nr: Int, r: Ergebnis) {
-            compose.onAllNodesWithText("Sichern")[nr].performSemanticsAction(SemanticsActions.OnClick)
-            compose.waitForIdle()
-            warte(64)
-            antworte(r)
-            warte(200)
-        }
         zeige(KontoBlatt.EINWILLIGUNGEN, mitTexten("alt", "alt"))
         schreibe("Trikotname", "MEIER")
         schreibe("Allergien", "Nüsse")
@@ -528,6 +551,19 @@ class KontoAblaufTest {
         sichern(1, Ergebnis.erfolg("Gespeichert."))
         compose.onNodeWithText("Das ist zu lang.").assertExists()
         compose.onNodeWithText("Das geht nicht.").assertDoesNotExist()
+    }
+
+    /** Vielleicht kam es an: Sobald neu geladen ist, zeigt es der Stand und nicht mehr der Satz von vorhin. */
+    @Test
+    fun nachDemNachladenGehtDerGrundOhneAntwort() {
+        zeige(KontoBlatt.EINWILLIGUNGEN, mitTexten("alt", "alt"))
+        schreibe("Trikotname", "MEIER")
+        schreibe("Allergien", "Nüsse")
+        sichern(0, Ergebnis.fehler(KEIN_NETZ, ohneAntwort = true))
+        compose.onNodeWithText(KEIN_NETZ).assertExists()
+        sichern(1, Ergebnis.erfolg("Gespeichert."))
+        compose.onNodeWithText(KEIN_NETZ).assertDoesNotExist()
+        feld("Trikotname").assertTextContains("MEIER")
     }
 
     /** Umschalten darf man noch einmal. Neu geladen wird nicht: Ohne Netz stuende sonst nur noch der Ladefehler da. */
