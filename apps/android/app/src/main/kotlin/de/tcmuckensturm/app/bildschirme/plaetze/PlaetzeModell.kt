@@ -43,6 +43,7 @@ import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -363,13 +364,17 @@ class PlaetzeModell(
         fenster = Fenster.Bestehend(b, platz.name ?: "", datum)
     }
 
+    private var oeffnet: Job? = null
+
     /**
      * Aus "Deine Termine": laedt den Tag des Spiels und oeffnet darauf die
-     * Buchung als Karte (oeffneKarte in SpieleBildschirm.swift).
+     * Buchung als Karte (oeffneKarte in SpieleBildschirm.swift). Es gilt der letzte Tipp: Ein spaeterer Treffer
+     * naehme dem offenen Blatt seinen Vorgang.
      */
     fun oeffneBuchung(bookingId: String, startsAt: String) {
         val beginn = Zeit.datum(startsAt) ?: return
-        scope.launch {
+        oeffnet?.cancel()
+        oeffnet = scope.launch {
             waehleTag(Zeit.berlinDay(beginn))
             laden()
             val b = belegung.firstOrNull { it.belegungId == bookingId }

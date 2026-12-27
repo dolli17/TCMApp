@@ -76,14 +76,14 @@ class PlaetzeAblaufTest {
 
     private class Spiele : SpieleQuelle {
         val antworten = mutableListOf<CompletableDeferred<PlatzErgebnis>>()
-        var offen = listOf(Beispiele.offen[0].copy(frei = 1))
+        var offen = listOf(Beispiele.offen[0].copy(frei = 2))
         var meine: List<MeineBuchung> = emptyList()
         var kommtAn = true
         var meineKommenAn = true
         var geladen = 0
 
         fun dabei() {
-            offen = offen.map { it.copy(binDabei = true, frei = 0) }
+            offen = offen.map { it.copy(binDabei = true, frei = 1) }
         }
 
         override suspend fun meineBuchungen() = if (meineKommenAn) meine else throw Meldung("Keine Verbindung zum Server.")

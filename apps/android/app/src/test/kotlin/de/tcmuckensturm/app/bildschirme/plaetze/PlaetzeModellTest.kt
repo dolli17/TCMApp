@@ -353,6 +353,23 @@ class PlaetzeModellTest {
         assertNull(m.meldung)
     }
 
+    /** Zwei Termine kurz nacheinander angetippt: Die spaete Antwort des ersten tauscht nicht das Blatt aus, in dem schon etwas laeuft. */
+    @Test
+    fun nurDerLetzteTippOeffnetSeineBuchung() = runTest {
+        val q = PlatzAttrappe()
+        val m = modell(q, backgroundScope)
+        val langsam = CompletableDeferred<Unit>()
+        q.planWartet = langsam
+        m.oeffneBuchung("eigen", PlatzAttrappe.EIGENE.beginn)
+        runCurrent()
+        q.planWartet = null
+        m.oeffneBuchung("sucht", PlatzAttrappe.SUCHT.beginn)
+        runCurrent()
+        langsam.complete(Unit)
+        runCurrent()
+        assertEquals("sucht", (m.fenster as Fenster.Bestehend).belegung.belegungId)
+    }
+
     @Test
     fun oeffneBuchungOhneTreffer() = runTest {
         val m = modell(PlatzAttrappe(), backgroundScope)
