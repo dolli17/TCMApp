@@ -311,6 +311,31 @@ class PlaetzeModellTest {
         assertEquals(emptyList<String>(), quelle.geschrieben)
     }
 
+    /** Jede Buchung hat ihren eigenen offenen Versuch, und hat es geklappt, haelt er nichts mehr auf. */
+    @Test
+    fun einOffenerVersuchGiltJeBuchungUndNurBisErGeklaertIst() = runTest {
+        val quelle = PlatzAttrappe(platzrechte = true).apply { speicherAntwort = ohneAntwort }
+        val m = geladen(quelle)
+        fun spielen(vararg ids: String) {
+            quelle.belegung = quelle.belegung.map { if (it.belegungId == "sucht") it.copy(spielerIds = ids.toList()) else it }
+        }
+        m.oeffne(PlatzAttrappe.SUCHT)
+        assertTrue(m.speichern("sucht", emptyList(), emptyList()).grund.erneut)
+        m.oeffne(PlatzAttrappe.BELEGT)
+        assertTrue(m.speichern("belegt", listOf("m2"), emptyList()).grund.erneut)
+
+        m.oeffne(PlatzAttrappe.SUCHT)
+        quelle.speicherAntwort = null
+        spielen("m4", "m1")
+        assertTrue("Eva floege wieder hinaus", m.speichern("sucht", emptyList(), emptyList()) is Knopfstand.Gescheitert)
+        spielen("m4")
+        assertTrue(m.speichern("sucht", emptyList(), emptyList()) is Knopfstand.Geschafft)
+
+        quelle.fehler = "Kein Netz."
+        assertTrue("geklaert", m.speichern("sucht", listOf("m2"), emptyList()) is Knopfstand.Geschafft)
+        assertEquals(2, quelle.geschrieben.size)
+    }
+
     /** Der Plan zeigt den Umzug, aber nicht, mit welchem Grund. Ein anderer Grund ist deshalb ein anderer Versuch. */
     @Test
     fun mitAnderemGrundGiltBeimUmsetzenDasNein() = runTest {

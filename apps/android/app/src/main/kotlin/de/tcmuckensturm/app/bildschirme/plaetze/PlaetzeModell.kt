@@ -528,8 +528,8 @@ class PlaetzeModell(
         return Knopfstand.Erfolg
     }
 
-    /** Fehlte schon eine Antwort: die Buchung und was die App da gesendet hat. */
-    private var ungewiss: Pair<String, Set<Any>>? = null
+    /** Je Buchung die Besetzungen, die ohne Antwort hinausgingen. */
+    private val ungewiss = mutableMapOf<String, Set<Any>>()
 
     /**
      * Gespeichert wird immer die ganze Besetzung. Fehlte schon eine Antwort, zaehlt deshalb zuerst der Plan: Steht dort
@@ -537,16 +537,17 @@ class PlaetzeModell(
      */
     suspend fun speichern(id: String, mitglieder: List<String>, gaeste: List<String>): Knopfstand {
         val neu = besetzung(mitglieder, gaeste)
-        val offen = ungewiss?.takeIf { it.first == id }?.second.orEmpty()
+        val offen = ungewiss[id].orEmpty()
         val bekannt = offen + setOfNotNull((fenster as? Fenster.Bestehend)?.belegung?.besetzung, neu)
         val davor = if (offen.isEmpty()) neu else imPlan(id)?.besetzung
         if (davor == null || davor !in bekannt) return besetzungOffen(davor)
         val r = quelle.aendereMitspieler(id, mitglieder, gaeste)
+        if (r.ohneAntwort) ungewiss[id] = offen + neu
         // Nach einem Nein gilt der Plan nur, wenn genau diese Liste schon einmal ohne Antwort blieb.
-        if (!r.ohneAntwort) return gespeichert(r, id, doch = !r.ok && neu in offen && imPlan(id)?.besetzung == neu)
-        ungewiss = id to offen + neu
-        val jetzt = imPlan(id)?.besetzung
-        return if (jetzt == null || jetzt !in bekannt) besetzungOffen(jetzt) else gespeichert(r, id, doch = jetzt == neu)
+        val jetzt = if (r.ohneAntwort || !r.ok && neu in offen) imPlan(id)?.besetzung else null
+        if (r.ohneAntwort && (jetzt == null || jetzt !in bekannt)) return besetzungOffen(jetzt)
+        if (r.ok || jetzt == neu) ungewiss -= id
+        return gespeichert(r, id, doch = jetzt == neu)
     }
 
     private fun besetzungOffen(jetzt: Any?): Knopfstand =
