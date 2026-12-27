@@ -609,13 +609,16 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: String?) {
     }
 
     meldung?.let {
+        // Warteliste statt Zusage: ein gruener Haken saehe nach dem aus, was gerade nicht geklappt hat.
+        val wartet = e.meinStand == "wartend"
+        val farbe = if (wartet) f.ink2 else f.greenInk
         Row(
             Modifier.padding(top = 14.dp).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = f.greenInk, modifier = Modifier.size(18.dp))
-            Text(it, style = Entwurf.subheadline, color = f.greenInk)
+            Icon(if (wartet) Symbol.sanduhr else Icons.Filled.CheckCircle, contentDescription = null, tint = farbe, modifier = Modifier.size(18.dp))
+            Text(it, style = Entwurf.subheadline, color = farbe)
         }
     }
 
@@ -873,8 +876,8 @@ fun AnmeldeBlattInhalt(
     val haptik = LocalHapticFeedback.current
     LaunchedEffect(vorgang.stand) {
         if (vorgang.stand != Knopfstand.Erfolg) return@LaunchedEffect
-        // Es kam anders als angekuendigt: ohne Haken, die Seite sagt es.
-        vorgang.spueren(haptik)
+        // Es kam anders als angekuendigt: ohne Haken, die Seite sagt es. Zu spueren ist nur eine Zusage.
+        if (aktuell.meinStand == "angemeldet") vorgang.spueren(haptik)
         blatt.weg()
     }
     // Die App war beendet, und die Anmeldung kam an: Hier gibt es nichts mehr anzumelden.

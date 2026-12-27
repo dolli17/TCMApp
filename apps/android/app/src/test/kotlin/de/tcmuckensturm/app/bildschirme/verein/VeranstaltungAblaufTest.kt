@@ -198,9 +198,11 @@ class VeranstaltungAblaufTest {
         knopf(absenden).assertIsNotEnabled()
         tippe(absenden)
         assertEquals("ein zweiter Tipp sendet nichts", 1, q.gesendet.size)
+        // Es war der letzte Platz: Der Knopfname bleibt trotzdem bis zum Wechsel.
         q.dabei("angemeldet")
+        q.e = q.e?.copy(personen = 80)
         q.antworte(ja("angemeldet"))
-        assertEquals("dahinter gilt es schon", "angemeldet", m.stand.detail?.event?.meinStand)
+        assertEquals("dahinter ist schon neu geladen", 80, m.stand.detail?.event?.personen)
         warte(400)
         blattOffen(true)
         knopf(absenden).assertExists()
@@ -264,24 +266,31 @@ class VeranstaltungAblaufTest {
     }
 
     /** Ein Blatt hat sein eigenes Fenster und damit seinen eigenen Fuehler. */
-    @Test
-    fun abweichungIstEinmalZuSpueren() {
-        val q = Datenbank(mitPreis)
+    private fun impulseNach(vorher: MitgliedEvent, stand: String): Int {
+        val q = Datenbank(vorher)
         val m = modell(q)
         var offen = true
         gezeigt = {
-            if (offen) BlattFenster(m::melden, { offen = false }) { blatt ->
-                CompositionLocalProvider(LocalHapticFeedback provides fuehler) { AnmeldeBlattInhalt(mitPreis, AnmeldeArt.NEU, m::schicke, blatt) }
+            val e = m.stand.detail?.event
+            if (offen && e != null) BlattFenster(m::melden, { offen = false }) { blatt ->
+                CompositionLocalProvider(LocalHapticFeedback provides fuehler) { AnmeldeBlattInhalt(e, AnmeldeArt.NEU, m::schicke, blatt) }
             }
         }
         setzeInhalt()
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
-        tippe(absenden)
-        q.antworte(ja("wartend"))
+        tippe(Veranstaltungen.eventAnmeldenKnopf(vorher, 0))
+        q.dabei(stand)
+        q.antworte(ja(stand))
         drehen()
-        assertEquals(1, haken)
+        return haken
     }
+
+    @Test
+    fun zusageStattWartelisteIstEinmalZuSpueren() = assertEquals(1, impulseNach(voll, "angemeldet"))
+
+    @Test
+    fun wartelisteStattZusageIstNichtZuSpueren() = assertEquals(0, impulseNach(fest, "wartend"))
 
     /** "Auf die Warteliste" ist angekuendigt: Das ist ein Erfolg wie jeder andere. */
     @Test
@@ -552,6 +561,8 @@ class VeranstaltungAblaufTest {
         abmelden()
         knopf("Abmelden").assertIsNotEnabled()
         knopf(aendern).assertIsNotEnabled()
+        m.neuLaden()
+        assertEquals("Neu laden wartet auf die Antwort", 1, q.geladen)
         q.dabei("abgemeldet", 1, "vegetarisch")
         q.antworte(ja(""))
         warte(400)
