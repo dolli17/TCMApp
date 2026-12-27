@@ -24,6 +24,7 @@ final class HakenTests: BildschirmTestfall {
     /// Der rote Kreis, danach steht der Grund da und ist gelesen.
     private func bisZumGrund() async {
         await uhr.ablauf(220)
+        await uhr.vor(320)
         await uhr.vor(400)
         await buehne.atme(0.6)
     }
@@ -553,11 +554,11 @@ final class HakenTests: BildschirmTestfall {
         await trageMandatEin()
     }
 
-    private func trageMandatEin() async {
+    private func trageMandatEin(_ iban: String = "DE89370400440532013000", _ inhaber: String = "Eva Beispiel") async {
         zustand.pfad = [.blatt(.mandat)]
         await buehne.warteAuf(["IBAN"])
         await buehne.atme(0.6)
-        for (text, feld) in [("DE89370400440532013000", "IBAN"), ("Eva Beispiel", "Kontoinhaber")] {
+        for (text, feld) in [(iban, "IBAN"), (inhaber, "Kontoinhaber")] {
             let getippt = await buehne.tippeText(text, feld: feld)
             XCTAssertTrue(getippt, "Kein Cursor in \(feld)")
             let da = await buehne.warte { self.buehne.knoten().map(\.wert).contains(text) }
@@ -734,13 +735,14 @@ final class HakenTests: BildschirmTestfall {
         let weg = await buehne.warte { !self.buehne.enthaelt("IBAN") }
         XCTAssertTrue(weg)
         a.setze("mandat_erteilen", json: #""c0000000-0000-4000-8000-000000000009""#)
-        await trageMandatEin()
+        await trageMandatEin("DE75512108001245126199", "Kim Muster")
         let bisher = a.rpcs.count
         await sende(Mandatregeln.wechseln, "mandat_erteilen", a)
         XCTAssertTrue(a.rpcs.dropFirst(bisher).prefix { $0 != "mandat_erteilen" }.contains("mein_mandat"), "Nachgesehen ist trotzdem.")
         await bisZumWechsel()
         XCTAssertEqual(zustand.pfad, [])
-        XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 2)
+        XCTAssertEqual(a.aufrufe("mandat_erteilen").map { $0.text("p_iban") }, ["DE89370400440532013000", "DE75512108001245126199"])
+        XCTAssertEqual(a.aufrufe("mandat_erteilen").map { $0.text("p_inhaber") }, ["Eva Beispiel", "Kim Muster"])
         XCTAssertEqual(haptik, [.error, .success])
     }
 
@@ -1238,6 +1240,10 @@ final class HakenTests: BildschirmTestfall {
 
     /// Vor der Antwort meldet sich jemand anderes an: Das Ergebnis gehoert dem Konto davor. Hier sagt und spuert man nichts davon.
     func testSichernNachKontowechsel() async {
+        /// Auf der Seite sind die Knoepfe wieder frei. Neu geoeffnet, wartet das Formular, solange noch etwas unterwegs ist.
+        func verarbeitet(_ zurueck: Bool) -> Bool {
+            zurueck ? buehne.enthaelt("Beruf") : buehne.knoten().contains { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }
+        }
         for (zurueck, status, text) in [(false, 204, ""), (false, 502, "<html>"), (true, 400, #"{"code":"P0001","message":"Das ist zu lang."}"#)] {
             let (a, antwort) = (Attrappe(), DispatchGroup())
             antwort.enter()
@@ -1253,13 +1259,22 @@ final class HakenTests: BildschirmTestfall {
             XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
             let gesendet = await buehne.warte { a.aufrufe("merkmal_setzen").count == 1 }
             XCTAssertTrue(gesendet)
-            if zurueck { zustand.pfad = [.einstellungen] }
+            if zurueck {
+                zustand.pfad = [.einstellungen]
+                await buehne.atme(1)
+                zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
+            }
             await buehne.atme(1)
             var andere = Beispiel.sitzung()
             andere.user.id = UUID()
             a.speicher.lege(andere, unter: Attrappe.speicherSchluessel)
+            XCTAssertFalse(verarbeitet(zurueck), "\(status)")
             antwort.leave()
-            await buehne.atme(1.5)
+            let da = await buehne.warte { verarbeitet(zurueck) }
+            XCTAssertTrue(da, "\(status): \(buehne.texte())")
+            // Die Leiste staende auf der Seite davor.
+            if zurueck { zustand.pfad = [.einstellungen] }
+            await buehne.atme(1)
             XCTAssertEqual(angesagt, [], "\(status)")
             XCTAssertEqual(haptik, [], "\(status)")
             XCTAssertFalse(buehne.enthaelt("Das ist zu lang."))
@@ -1316,6 +1331,7 @@ final class HakenTests: BildschirmTestfall {
         await buehne.atme(0.4)
         XCTAssertEqual(a.aufrufe("rueckmeldung_anlegen").count, 1)
         haengeAn(buehne.bild(), name: "haken-fehler-ungelesen")
+        await uhr.ablauf(320)
         await uhr.ablauf(400)
         await sende("Fehler senden", "rueckmeldung_anlegen", a)
         XCTAssertEqual(a.aufrufe("rueckmeldung_anlegen").count, 2, "Gelesen, also bewusst.")

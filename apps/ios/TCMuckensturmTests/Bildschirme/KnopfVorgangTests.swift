@@ -427,8 +427,8 @@ final class KnopfVorgangTests: BildschirmTestfall {
         XCTAssertNil(vorgang.starte(), "Und im Haken.")
     }
 
-    /// Taete ein zweiter Versuch vielleicht etwas doppelt, zaehlt ein Tipp erst, wenn der Grund 400 ms dastand. Wo Wiederholen
-    /// sicher ist, bleibt es bei `testTippInJederPhase`.
+    /// Taete ein zweiter Versuch vielleicht etwas doppelt, zaehlt ein Tipp erst, wenn der Grund aufgeklappt ist und dann
+    /// 400 ms dastand. Wo Wiederholen sicher ist, bleibt es bei `testTippInJederPhase`.
     func testUnklarerAusgangWillGelesenSein() async throws {
         vorgang.gescheitert(try starte(), offen)
         XCTAssertFalse(vorgang.gesperrt, "Eingaben und Schliessen sind sofort wieder frei.")
@@ -438,6 +438,8 @@ final class KnopfVorgangTests: BildschirmTestfall {
         XCTAssertEqual(vorgang.fehler, offen)
         vorgang.eingabeGeaendert()
         XCTAssertEqual(vorgang.fehler, offen, "Das hat noch niemand gelesen.")
+        await uhr.vor(320)
+        XCTAssertNil(vorgang.starte(), "Erst jetzt ist er ganz aufgeklappt.")
         await uhr.vor(399)
         XCTAssertNil(vorgang.starte())
         await uhr.vor(1)
@@ -453,7 +455,31 @@ final class KnopfVorgangTests: BildschirmTestfall {
         }
     }
 
+    /// Steht am Knopf schon ein Grund, wechselt nur der Text. Bei "Bewegung reduzieren" blendet er kuerzer ein, als er aufklappt.
+    func testLesezeitBeginntWennDerGrundGanzDasteht() async throws {
+        let amFeld = Fehlschlag(text: "Ungültig.", feld: "iban")
+        for (davor, ruhig, bisErDasteht) in [(nil, false, 320), (amFeld, false, 320), (nein, false, 0), (nil, true, 120), (nein, true, 0)] {
+            let fall = "\(davor?.text ?? "Nichts") davor, ruhig: \(ruhig)"
+            uhr.ruhig = ruhig
+            vorgang = Vorgang(uhr: uhr.uhr)
+            if let davor {
+                vorgang.gescheitert(try starte(), davor)
+                await uhr.vor(220)
+                await uhr.vor(1000)
+            }
+            vorgang.gescheitert(try starte(), offen)
+            await uhr.vor(220)
+            XCTAssertEqual(vorgang.fehler, offen, fall)
+            if bisErDasteht > 0 { await uhr.vor(bisErDasteht) }
+            await uhr.vor(399)
+            XCTAssertNil(vorgang.starte(), fall)
+            await uhr.vor(1)
+            XCTAssertNotNil(vorgang.starte(), fall)
+        }
+    }
+
     /// Gelesen wird nur, wo jemand hinsieht: Hinter einem anderen Tab, unter dem Finger und im Hintergrund zaehlt die Zeit nicht.
+    /// Stand der Grund davor noch nicht ganz da, klappt er danach vielleicht erst auf.
     func testLesezeitNurImVordergrund() async throws {
         let wege: [(String, weg: () -> Void, zurueck: () -> Void)] = [
             ("Tab", { self.andererTab() }, { self.vorgang.seiteGeht(false) }),
@@ -461,8 +487,8 @@ final class KnopfVorgangTests: BildschirmTestfall {
             ("App", { self.vorgang.appRuht(true) }, { self.vorgang.appRuht(false) }),
         ]
         for (name, weg, zurueck) in wege {
-            // Im roten Kreis, und als der Grund schon 300 ms dastand.
-            for bisher in [[100], [220, 300]] {
+            // Im roten Kreis, beim Aufklappen, und als der Grund schon 300 ms dastand.
+            for (bisher, bisErDasteht) in [([100], 320), ([220, 100], 320), ([220, 320, 300], 0)] {
                 vorgang = Vorgang(uhr: uhr.uhr)
                 vorgang.gescheitert(try starte(), offen)
                 for ms in bisher { await uhr.vor(ms) }
@@ -470,6 +496,7 @@ final class KnopfVorgangTests: BildschirmTestfall {
                 for _ in 0..<3 { await uhr.vor(2000) }
                 XCTAssertNil(vorgang.starte(), "\(name) \(bisher)")
                 zurueck()
+                if bisErDasteht > 0 { await uhr.vor(bisErDasteht) }
                 await uhr.vor(399)
                 XCTAssertNil(vorgang.starte(), "\(name) \(bisher)")
                 await uhr.vor(1)
@@ -486,10 +513,12 @@ final class KnopfVorgangTests: BildschirmTestfall {
         await uhr.vor(5000)
         XCTAssertNil(vorgang.starte())
         vorgang.seiteGeht(false)
+        await uhr.vor(320)
         await uhr.vor(399)
         XCTAssertNil(vorgang.starte())
         await uhr.vor(1)
 
+        // Hier steht der alte Grund noch da.
         lauf = try starte()
         vorgang.appRuht(true)
         vorgang.gescheitert(lauf, offen)

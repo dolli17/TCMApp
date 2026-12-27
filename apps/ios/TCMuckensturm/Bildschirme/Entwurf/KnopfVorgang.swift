@@ -91,7 +91,10 @@ final class Vorgang {
     nonisolated static let gruenerKreis = Duration.milliseconds(340)
     /// Vom bestaetigten Erfolg bis zum Wechsel: der Kreis und 240 ms fuer den Haken.
     nonisolated static let bisZumWechsel = Duration.milliseconds(580)
-    /// So lange steht ein Grund da, den man vor dem naechsten Tipp gelesen haben muss.
+    /// So lange klappt der Grund am Knopf auf. Bei "Bewegung reduzieren" blendet er nur ein.
+    nonisolated static let aufklappen = Duration.milliseconds(320)
+    nonisolated static let einblenden = Duration.seconds(Knopfdruck.blenden)
+    /// So lange steht ein Grund danach da, den man vor dem naechsten Tipp gelesen haben muss.
     nonisolated static let lesezeit = Duration.milliseconds(400)
 
     private(set) var phase = Phase.ruhe
@@ -102,6 +105,8 @@ final class Vorgang {
     /// Ohne Antwort taete ein zweiter Versuch vielleicht etwas doppelt: Bis man das lesen konnte, gilt ein Tipp noch dem
     /// Versuch davor und zaehlt nicht.
     private(set) var ungelesen = false
+    /// Der Grund klappt erst noch auf. Stand am Knopf schon einer, wechselt nur der Text.
+    @ObservationIgnored private var klapptAuf = false
     /// Der bestaetigte Versuch war eine Wiederholung.
     @ObservationIgnored private var wiederholt = false
     /// Zaehlt die Versuche. Eine Antwort gehoert zu genau einem.
@@ -245,6 +250,7 @@ final class Vorgang {
         }
         fehlerfeld = neu.feld
         ungelesen = neu.ohneAntwort && !neu.wiederholbar && neu.feld == nil
+        klapptAuf = fehler == nil || fehler?.feld != nil
         if zieht, !verdeckt, dahinter {
             fehler = neu
             ruhe()
@@ -270,10 +276,19 @@ final class Vorgang {
         return true
     }
 
-    /// Die Zeit zum Lesen laeuft erst, wenn der Grund dasteht, und nur, solange ihn jemand sieht.
+    /// Die Zeit zum Lesen laeuft erst, wenn der Grund ganz dasteht, und nur, solange ihn jemand sieht.
     private func lies() {
         guard ungelesen, phase == .ruhe else { return }
-        if zieht || verdeckt || ruht { danach?.cancel() } else { nach(Self.lesezeit) { $0.ungelesen = false } }
+        if zieht || verdeckt || ruht {
+            danach?.cancel()
+        } else if klapptAuf {
+            nach(uhr.ruhig() ? Self.einblenden : Self.aufklappen) {
+                $0.klapptAuf = false
+                $0.lies()
+            }
+        } else {
+            nach(Self.lesezeit) { $0.ungelesen = false }
+        }
     }
 
     /// Wer korrigiert, braucht den alten Grund nicht mehr. Waehrend eines Versuchs bleibt sein Platz stehen, und was noch
@@ -544,5 +559,5 @@ struct Zusammengezogen: Shape {
 enum KnopfErgebnis {
     static func weich(_ dauer: Double) -> Animation { .timingCurve(0.2, 0.8, 0.2, 1, duration: dauer) }
     static func schwung(_ dauer: Double) -> Animation { .timingCurve(0.65, 0, 0.25, 1, duration: dauer) }
-    static func klappen(auf: Bool) -> Animation { auf ? weich(0.32) : schwung(0.2) }
+    static func klappen(auf: Bool) -> Animation { auf ? weich(Vorgang.aufklappen / .seconds(1)) : schwung(0.2) }
 }

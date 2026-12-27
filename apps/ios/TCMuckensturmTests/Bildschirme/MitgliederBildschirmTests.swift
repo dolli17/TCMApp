@@ -180,6 +180,7 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
     /// Der rote Kreis, danach steht der Grund am Knopf und ist gelesen.
     private func bisZumGrund() async {
         await uhr.ablauf(220)
+        await uhr.vor(320)
         await uhr.vor(400)
         await buehne.atme(0.6)
     }
@@ -385,8 +386,9 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
         XCTAssertFalse(buehne.enthaelt("Veröffentlichen"), "\(buehne.texte())")
         XCTAssertTrue(buehne.enthaelt("Satzung 2027"))
         XCTAssertEqual(a.aufrufe("rechtstext_anlegen").count, 1)
-        XCTAssertEqual(angesagt.count, 3)
-        XCTAssertEqual(angesagt.last, "Die neue Fassung gilt jetzt.")
+        XCTAssertEqual(angesagt, [
+            MitgliederLogik.neueFassungOhneAntwort, MitgliederLogik.neuereFassung(3), "Die neue Fassung gilt jetzt.",
+        ])
         XCTAssertEqual(haptik, [.error, .error, .success])
     }
 
