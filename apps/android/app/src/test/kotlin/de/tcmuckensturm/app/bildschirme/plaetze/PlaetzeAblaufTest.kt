@@ -647,13 +647,13 @@ class PlaetzeAblaufTest {
         assertEquals(2, q.antworten.size)
     }
 
-    /** Der erste Versuch kam an, nur der Plan war da noch nicht zu laden. */
+    /** Der erste Versuch kommt erst an, waehrend der zweite laeuft. Deshalb zaehlt der Plan nach dem Nein. */
     @Test
-    fun nachDemNeinStehtEsSchonImPlan() {
-        val (q, m) = ohneAnnaGespeichert(danach = null)
-        q.innen.fehler = null
+    fun nachDemNeinStehtEsImPlan() {
+        val (q, m) = ohneAnnaGespeichert(danach = listOf("m4"))
+        tippe(ERNEUT_VERSUCHEN)
+        assertEquals(2, q.antworten.size)
         q.innen.belegung = listOf(eigenesDoppel.copy(spielerIds = emptyList()))
-        tippe("Mitspieler speichern")
         q.antworten.antworte(PlatzErgebnis(false, "Die Spielzeit hat schon begonnen.", erfolg = "Mitspieler aktualisiert."))
         warte(1_500)
         assertNull(m.fenster)

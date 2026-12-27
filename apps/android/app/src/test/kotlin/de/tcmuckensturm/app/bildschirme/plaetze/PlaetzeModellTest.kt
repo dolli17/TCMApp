@@ -293,6 +293,24 @@ class PlaetzeModellTest {
         assertEquals(listOf("update_booking_players:sucht"), quelle.geschrieben)
     }
 
+    /** Aus dem alten Raster neu geoeffnet, zeigt das Blatt noch die Besetzung von vorher. Eva floege wieder hinaus. */
+    @Test
+    fun auchNachDemSchliessenZaehltDerNeuePlan() = runTest {
+        val quelle = PlatzAttrappe(platzrechte = true).apply { speicherAntwort = ohneAntwort }
+        val m = geladen(quelle)
+        m.oeffne(PlatzAttrappe.SUCHT)
+        assertTrue(m.speichern("sucht", emptyList(), emptyList()).grund.erneut)
+        quelle.speicherAntwort = PlatzErgebnis(false, "Die Spielzeit hat schon begonnen.", erfolg = "Mitspieler aktualisiert.")
+        assertEquals("im Plan steht noch Anna", "Die Spielzeit hat schon begonnen.", m.speichern("sucht", emptyList(), emptyList()).grund.text)
+
+        m.schliesseFenster()
+        m.oeffne(PlatzAttrappe.SUCHT)
+        quelle.belegung = quelle.belegung.map { if (it.belegungId == "sucht") it.copy(spielerIds = listOf("m4", "m1")) else it }
+        quelle.speicherAntwort = null
+        assertTrue(m.speichern("sucht", emptyList(), emptyList()).grund.ohneAntwort)
+        assertEquals(emptyList<String>(), quelle.geschrieben)
+    }
+
     /** Der Plan zeigt den Umzug, aber nicht, mit welchem Grund. Ein anderer Grund ist deshalb ein anderer Versuch. */
     @Test
     fun mitAnderemGrundGiltBeimUmsetzenDasNein() = runTest {

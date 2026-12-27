@@ -528,24 +528,23 @@ class PlaetzeModell(
         return Knopfstand.Erfolg
     }
 
-    /** Fehlte schon eine Antwort: das Blatt und was es da gesendet hat. */
-    private var ungewiss: Pair<Fenster?, Set<Any>>? = null
+    /** Fehlte schon eine Antwort: die Buchung und was die App da gesendet hat. */
+    private var ungewiss: Pair<String, Set<Any>>? = null
 
     /**
      * Gespeichert wird immer die ganze Besetzung. Fehlte schon eine Antwort, zaehlt deshalb zuerst der Plan: Steht dort
      * etwas Drittes, truege die Liste jemanden ungefragt ein oder aus. Dann geht nichts hinaus.
      */
     suspend fun speichern(id: String, mitglieder: List<String>, gaeste: List<String>): Knopfstand {
-        val blatt = fenster
         val neu = besetzung(mitglieder, gaeste)
-        val offen = ungewiss?.takeIf { it.first === blatt }?.second.orEmpty()
-        val bekannt = offen + setOfNotNull((blatt as? Fenster.Bestehend)?.belegung?.besetzung, neu)
+        val offen = ungewiss?.takeIf { it.first == id }?.second.orEmpty()
+        val bekannt = offen + setOfNotNull((fenster as? Fenster.Bestehend)?.belegung?.besetzung, neu)
         val davor = if (offen.isEmpty()) neu else imPlan(id)?.besetzung
         if (davor == null || davor !in bekannt) return besetzungOffen(davor)
         val r = quelle.aendereMitspieler(id, mitglieder, gaeste)
         // Nach einem Nein gilt der Plan nur, wenn genau diese Liste schon einmal ohne Antwort blieb.
-        if (!r.ohneAntwort) return gespeichert(r, id, doch = neu in offen && davor == neu)
-        ungewiss = blatt to offen + neu
+        if (!r.ohneAntwort) return gespeichert(r, id, doch = !r.ok && neu in offen && imPlan(id)?.besetzung == neu)
+        ungewiss = id to offen + neu
         val jetzt = imPlan(id)?.besetzung
         return if (jetzt == null || jetzt !in bekannt) besetzungOffen(jetzt) else gespeichert(r, id, doch = jetzt == neu)
     }
