@@ -62,6 +62,53 @@ test.describe("Knöpfe: Trefferfläche", () => {
     });
   }
 
+  // Geneigt ragt der Knopf selbst über seinen Platz, je breiter, desto weiter. Klicks fängt nur das Abbild.
+  test("auch breit und geneigt trifft er innen überall und außen höchstens 2 px weit", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 850 });
+    const knopf = await anmeldeKnopf(page);
+    await knopf.evaluate((k) => { k.style.cssText = "position: fixed; left: 320px; top: 400px; width: 640px"; });
+    const k = await kasten(knopf);
+    const { x, y } = mitte(k);
+    const [rechts, unten] = [k.x + k.width, k.y + k.height];
+
+    /** Die Kanten, an denen innen etwas fehlt oder 3 px daneben noch trifft (ohne die runden Enden). */
+    const falsch = () => knopf.evaluate(async (el, k) => {
+      await new Promise(requestAnimationFrame); // so oft hört der Knopf auf die Maus
+      for (let l; (l = el.getAnimations({ subtree: true })).length;) await Promise.allSettled(l.map((a) => a.finished));
+      const rund = k.height / 2;
+      const kanten: [string, number, number, number, number][] = [
+        ["links", k.x, k.y + rund, -1, 0], ["rechts", k.x + k.width, k.y + rund, 1, 0],
+      ];
+      for (let x = k.x + rund; x <= k.x + k.width - rund; x += 7) {
+        kanten.push(["oben", x, k.y, 0, -1], ["unten", x, k.y + k.height, 0, 1]);
+      }
+      const wo = (abstand: number, trifft: boolean) => [...new Set(kanten
+        .filter(([, x, y, dx, dy]) => el.contains(document.elementFromPoint(x + dx * abstand, y + dy * abstand)) === trifft)
+        .map(([kante]) => kante))];
+      return { innenFehlt: wo(-0.5, false), aussenZuWeit: wo(3, true) };
+    }, k);
+
+    const { links: ganzLinks, rechts: ganzRechts } = raender(k);
+    const orte = { ganzLinks, ganzRechts, linksOben: { x: k.x + 30, y: k.y + 1 }, rechtsUnten: { x: rechts - 30, y: unten - 1 } };
+    for (const [ort, zeiger] of Object.entries(orte)) {
+      await page.mouse.move(x, y);
+      await page.mouse.move(zeiger.x, zeiger.y);
+      await expect(knopf).toHaveAttribute("data-maus");
+      expect(await falsch(), `${ort}, geneigt`).toEqual({ innenFehlt: [], aussenZuWeit: [] });
+      await page.mouse.down();
+      expect(await falsch(), `${ort}, gedrückt`).toEqual({ innenFehlt: [], aussenZuWeit: [] });
+      await page.mouse.move(x, unten + 60); // wegziehen, damit kein Klick entsteht
+      await page.mouse.up();
+    }
+
+    await page.mouse.move(rechts - 1, y);
+    await falsch(); // bis er steht
+    await page.mouse.click(rechts + 4, y);
+    expect(await klicks(page)).toBe(0);
+    await page.mouse.click(rechts - 1, y);
+    expect(await klicks(page)).toBe(1);
+  });
+
   test("die Zahl an der Glocke ragt über den Kreis und trifft auch gedrückt überall", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
     await page.waitForLoadState("networkidle");

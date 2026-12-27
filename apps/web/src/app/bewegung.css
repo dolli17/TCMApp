@@ -81,6 +81,8 @@
 [data-abbild] { overflow-anchor: none; }
 /* Die Zahl an der Glocke ragt oben rechts über den Kreis: Dort reicht auch das Abbild um sie herum. */
 .glocke[data-abbild]:has(.glocke-zahl)::before { inset: -4px -4px -2px -2px; border-top-right-radius: 10px; }
+/* Ohne Rahmen steht das Abbild sonst doppelt so weit über. */
+button.blatt-aktion[data-abbild]::before { inset: -1px; }
 :is(.knopf:not(.klein), .rueckfrage-blatt .knopf, .geld-knopf, .kiosk-knopf, .blatt-aktion, .kiosk-mehr button) { --knopf-tiefe: 2px; }
 :is(.knopf.haupt:not(.wartet), .knopf.gefahr:not(.klein, .rand), .rueckfrage-blatt .knopf:not(.leise)) {
   --knopf-schatten: inset 0 2px 5px rgba(0, 0, 0, .28);
@@ -102,14 +104,20 @@
     .knopf:not(.klein, .gefahr, .gefahr-leise, .gefahr-sanft, .gefahr-text), .rueckfrage-blatt .knopf:not(.gefahr),
     .geld-knopf:not(.ohne-mandat *), .kiosk-knopf, .kiosk-mehr button, .blatt-aktion
   ):where(:not(.kiosk-mobil, :is(td, .sammel-leiste, .filter-knoepfe, .leerzustand, .onboarding-leiste) .knopf:not(dialog *))) {
+    /* Geneigt ragt der Knopf über seinen Platz hinaus. Klicks fängt deshalb nur das Abbild. */
+    &[data-abbild] { pointer-events: none; }
     &[data-maus]:hover:not(:disabled, [aria-disabled="true"]) {
+      --maus-dreh: calc(var(--maus-x) * min(1, 150 / var(--knopf-breite))); /* breite drehen sich weniger */
       transform: perspective(500px) translate(calc(var(--maus-x) * 3px), calc(var(--maus-y) * 2px))
-        rotateX(calc(var(--maus-y) * -6deg)) rotateY(calc(var(--maus-x) * 6deg * min(1, 150 / var(--knopf-breite))));
+        rotateX(calc(var(--maus-y) * -6deg)) rotateY(calc(var(--maus-dreh) * 6deg));
       box-shadow: 0 5px 14px color-mix(in srgb, var(--blue) 26%, transparent), inset 0 0 0 transparent;
-      /* Das Abbild hält dagegen. Geneigt ist die Seite unter dem Zeiger rund 1 % schmaler. */
+      /* Das Abbild macht alles rückwärts und liegt wieder dort, wo der Knopf ruht. Dazu muss es aus demselben
+         Punkt gesehen sein, und der steht 500 px vor dem geneigten Knopf bis zu 52 px (500 · sin 6°) neben der Mitte. */
       &::before {
-        transform: translate(calc(var(--maus-x) * (.8% * min(1, var(--knopf-breite) / 150) - 3px)), calc(var(--maus-y) * -2px))
-          scale(1.01, 1.03);
+        transform: translate(calc(var(--maus-dreh) * -52px), calc(var(--maus-y) * -52px)) perspective(500px)
+          translate(calc(var(--maus-dreh) * 52px), calc(var(--maus-y) * 52px))
+          rotateY(calc(var(--maus-dreh) * -6deg)) rotateX(calc(var(--maus-y) * 6deg))
+          translate(calc(var(--maus-x) * -3px), calc(var(--maus-y) * -2px));
       }
     }
   }
