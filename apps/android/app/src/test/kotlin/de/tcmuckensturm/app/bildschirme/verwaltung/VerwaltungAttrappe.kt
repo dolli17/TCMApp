@@ -136,7 +136,7 @@ class VerwaltungAttrappe(
         validTo: String,
         verdraengen: Boolean,
     ): PlatzErgebnis {
-        aufrufe += "aendern $id $startTime-$endTime"
+        aufrufe += "aendern $id $startTime-$endTime bis $validTo"
         return PlatzErgebnis(true, VerwaltungLogik.serieGeaendertMeldung(3, 0))
     }
 

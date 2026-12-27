@@ -539,7 +539,8 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
     }
 
     fun speichern(verdraengen: Boolean) = senden(beenden = false, "Die Änderung ist vielleicht schon gespeichert.") {
-        m.quelle.aendereSerie(serie.id, von, bis, titel, ende, verdraengen)
+        // Leer bleibt das Ende, wie es ist. Ist die Serie laengst beendet, legte das alte die abgesagten Termine neu an.
+        m.quelle.aendereSerie(serie.id, von, bis, titel, if (ende == anfang[3]) "" else ende, verdraengen)
     }
 
     FormBlatt(
@@ -547,8 +548,7 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
         blatt = blatt,
         geaendert = geaendert,
         knopf = "Änderung speichern",
-        // Ist die Serie vielleicht schon beendet, legte Speichern mit dem alten Ende die abgesagten Termine wieder an.
-        knopfGesperrt = !geaendert || titel.isBlank() || (beendet && v.grund?.ohneAntwort == true),
+        knopfGesperrt = !geaendert || titel.isBlank(),
         speichern = { speichern(verdraengen = false) },
         auchTaste = false,
         vorgang = if (beendet) ruht else v,
