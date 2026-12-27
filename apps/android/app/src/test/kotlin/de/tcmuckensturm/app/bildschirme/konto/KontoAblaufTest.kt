@@ -293,6 +293,23 @@ class KontoAblaufTest {
         assertEquals(2, aenderungen.size)
     }
 
+    /** Ein Leerzeichen am Rand ging nie hinaus. Gaelte das Feld als gesendet, ueberschriebe es, was inzwischen woanders geaendert ist. */
+    @Test
+    fun wasNieHinausgingGehtAuchSpaeterNichtMit() {
+        zeige(KontoBlatt.DATEN)
+        schreibe("Ort", "Murr ")
+        schreibe("Mobil", "0170 1112223")
+        tippe("Speichern")
+        assertEquals(mapOf("mobil" to "0170 1112223"), aenderungen.last())
+        ohneAntwort()
+        schreibe("Ort", "Murr")
+        schreibe("Mobil", "0170 1234567")
+        warte(200)
+        tippe("Speichern")
+        assertEquals(mapOf("mobil" to "0170 1234567"), aenderungen.last())
+        assertEquals(2, aenderungen.size)
+    }
+
     /** Eine Absage danach sagt nichts darueber, ob der erste Versuch ankam. Die Korrektur bleibt stehen und geht wieder mit. */
     @Test
     fun nachEinerAbsageGehtDasZurueckgestellteWiederMit() {

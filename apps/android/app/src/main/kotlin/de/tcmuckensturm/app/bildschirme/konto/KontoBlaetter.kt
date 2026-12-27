@@ -611,7 +611,7 @@ private fun Stammdatenformular(
         val vergleich = werte + ungewiss.associateWith { if (eingabe[it].isNullOrBlank()) "?" else "" }
         senden(null, felder) {
             aktionen.speichereProfil(eingabe, vergleich).also { r ->
-                if (r.ohneAntwort) ungewiss += felder.filter { eingabe[it] != vergleich[it] }
+                if (r.ohneAntwort) ungewiss += Profil.profilAenderung(eingabe, vergleich).keys
             }
         }
     }
