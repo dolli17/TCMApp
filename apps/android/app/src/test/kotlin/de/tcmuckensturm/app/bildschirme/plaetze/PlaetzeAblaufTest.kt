@@ -37,7 +37,6 @@ import de.tcmuckensturm.kern.Suchfilter
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -78,7 +77,8 @@ class PlaetzeAblaufTest {
         val antworten = mutableListOf<CompletableDeferred<PlatzErgebnis>>()
         var offen = listOf(Beispiele.offen[0].copy(frei = 2))
         var meine: List<MeineBuchung> = emptyList()
-        var kommtAn = true
+        /** Haelt das Laden an, bis der Test es freigibt. */
+        var wartet: CompletableDeferred<Unit>? = null
         var meineKommenAn = true
         var geladen = 0
 
@@ -89,7 +89,7 @@ class PlaetzeAblaufTest {
         override suspend fun meineBuchungen() = if (meineKommenAn) meine else throw Meldung("Keine Verbindung zum Server.")
         override suspend fun offeneSpiele(): List<OffenesSpiel> {
             geladen++
-            return if (kommtAn) offen else awaitCancellation()
+            return offen.also { wartet?.await() }
         }
         override suspend fun spieleMit(bookingId: String) = CompletableDeferred<PlatzErgebnis>().also { antworten += it }.await()
     }
@@ -399,6 +399,47 @@ class PlaetzeAblaufTest {
         zaehle(ziel).assertCountEquals(1)
     }
 
+    /** "Doch nicht" verwirft. Sonst ginge die alte Endzeit beim naechsten Mal ungefragt mit hinaus. */
+    @Test
+    fun dochNichtVerwirftDieEingaben() {
+        val q = Gehalten(PlatzAttrappe(platzrechte = true))
+        zeige(q) { oeffne(PlatzAttrappe.SPERRE) }
+        tippe("Sperrung bearbeiten")
+        tippe("Bis 30 Minuten früher")
+        compose.onNodeWithContentDescription("Bis 20:30 Uhr").assertExists()
+        tippe("Doch nicht")
+        tippe("Sperrung bearbeiten")
+        compose.onNodeWithContentDescription("Bis 21:00 Uhr").assertExists()
+    }
+
+    /** Dort ist vielleicht inzwischen belegt, was eben noch frei war. */
+    @Test
+    fun jederTippAufDenZieltagLaedtNeu() {
+        val q = Gehalten(PlatzAttrappe(platzrechte = true))
+        zeige(q) { oeffne(PlatzAttrappe.EIGENE) }
+        tippe("Umsetzen")
+        val vorher = q.innen.tagesplanAufrufe
+        // Der erste steht in der Tagesleiste dahinter.
+        val freitag = compose.onAllNodes(hasContentDescription("Freitag, 30. Oktober") and hasClickAction())[1]
+        tippe(freitag)
+        assertEquals(vorher + 1, q.innen.tagesplanAufrufe)
+        tippe(freitag)
+        assertEquals(vorher + 2, q.innen.tagesplanAufrufe)
+    }
+
+    /** Vielleicht steht das Spiel schon bei den offenen: Dann reicht es nicht, den Schalter nur umzulegen. */
+    @Test
+    fun ausschaltenNachUngeklaertemStartSendet() {
+        val q = Gehalten()
+        zeige(q) { oeffne(PlatzAttrappe.SUCHT.copy(istEigene = true, suchtMitspieler = false)) }
+        tippe(compose.onNode(isToggleable()))
+        tippe("Suche starten")
+        q.antworten.antworte(ohneAntwort)
+        warte(1_500)
+        tippe(compose.onNode(isToggleable()))
+        assertEquals(2, q.antworten.size)
+    }
+
     // ---- Mitspielen in der Liste --------------------------------------------------------
 
     private val mitspielen get() = compose.onNode(hasContentDescription("Mitspielen: ", substring = true))
@@ -483,7 +524,7 @@ class PlaetzeAblaufTest {
     fun mitspielenMeldetVorDemNachladen() {
         val q = Spiele()
         zeigeSpiele(q)
-        q.kommtAn = false
+        q.wartet = CompletableDeferred()
         tippe(mitspielen)
         q.antworten.antworte(PlatzErgebnis(true, "Du bist eingetragen."))
         warte(500)
@@ -495,7 +536,7 @@ class PlaetzeAblaufTest {
     fun mitspielenOhneNetzBehaeltDieListe() {
         val q = Spiele()
         zeigeSpiele(q)
-        q.kommtAn = false
+        q.wartet = CompletableDeferred()
         tippe(mitspielen)
         q.antworten.antworte(ohneAntwort)
         // Diese Uhr stellt der Looper, nicht Compose.
@@ -518,6 +559,36 @@ class PlaetzeAblaufTest {
         assertEquals(0, haken)
     }
 
+    /** Wer inzwischen in der Belegung ist, sieht die Zeile nicht. */
+    @Test
+    fun inDerBelegungSagtDieLeisteDasNein() {
+        val q = Spiele()
+        zeigeSpiele(q)
+        tippe(mitspielen)
+        tippe("Belegung")
+        q.antworten.antworte(PlatzErgebnis(false, "Das Spiel ist schon voll."))
+        warte(500)
+        zaehle("Das Spiel ist schon voll.").assertCountEquals(1)
+    }
+
+    /** Das Aktualisieren begann vor dem Nein und weiss nichts davon. */
+    @Test
+    fun aelteresAktualisierenNimmtDenGrundNichtWeg() {
+        val q = Spiele()
+        val s = zeigeSpiele(q)
+        tippe(mitspielen)
+        val langsam = CompletableDeferred<Unit>()
+        q.wartet = langsam
+        compose.runOnUiThread { s.vonHand() }
+        q.wartet = null
+        q.antworten.antworte(PlatzErgebnis(false, "Das geht gerade nicht."))
+        warte(1_500)
+        compose.runOnUiThread { langsam.complete(Unit) }
+        compose.waitForIdle()
+        warte(500)
+        zaehle("Das geht gerade nicht.").assertCountEquals(1)
+    }
+
     /** Traegt man sich anderswo ein, wechselt die Zeile beim Nachladen still. */
     @Test
     fun nachladenVibriertNicht() {
@@ -531,7 +602,10 @@ class PlaetzeAblaufTest {
         assertEquals(0, haken)
     }
 
-    /** Zwei Blaetter teilten sich sonst einen Vorgang: Das zweite naehme dem ersten seine Antwort. */
+    /**
+     * Zwei Blaetter teilten sich sonst einen Vorgang: Das zweite naehme dem ersten seine Antwort. Auch zur selben
+     * Buchung beginnt es von vorn.
+     */
     @Test
     fun waehrendEinBlattOffenIstOeffnetSichKeinZweites() {
         val q = Gehalten()
@@ -541,13 +615,13 @@ class PlaetzeAblaufTest {
         zeige { PlaetzeInhalt(m, zustand = PlaetzeZustand(), karteVonAussen = karte) }
         tippe("Buchung stornieren")
         tippe("Wirklich stornieren")
-        compose.runOnUiThread { m.oeffne(PlatzAttrappe.SUCHT) }
+        compose.runOnUiThread { m.oeffne(PlatzAttrappe.EIGENE) }
         compose.waitForIdle()
         warte(500)
-        knopf("Mitspielen").assertDoesNotExist()
+        knopf("Buchung stornieren").assertDoesNotExist()
         q.antworten.antworte(PlatzErgebnis(true, "Buchung storniert."))
         warte(1_500)
         assertNull(karte.fenster)
-        knopf("Mitspielen").assertExists()
+        knopf("Buchung stornieren").assertExists()
     }
 }

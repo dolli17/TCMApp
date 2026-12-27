@@ -330,7 +330,7 @@ fun PlaetzeInhalt(
     val vorn = remember { arrayOf(m) }
     listOf(vorn[0], m, karte).firstOrNull { it.fenster != null }?.let { offen ->
         vorn[0] = offen
-        offen.fenster?.let { key(it) { Buchungsblatt(offen, it) } }
+        offen.fenster?.let { key(offen, it) { Buchungsblatt(offen, it) } }
     }
 }
 

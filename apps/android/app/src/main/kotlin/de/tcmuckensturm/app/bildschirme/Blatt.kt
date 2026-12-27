@@ -109,6 +109,11 @@ class Blatt internal constructor(val vorgang: Knopfvorgang = Knopfvorgang()) {
     @Suppress("UNCHECKED_CAST")
     fun <T> merken(name: String, anfang: () -> T): MutableState<T> = gemerkt.getOrPut(name) { mutableStateOf(anfang()) } as MutableState<T>
 
+    /** Verwirft, was unter `ansicht` gemerkt ist: "Doch nicht" schliesst nur eine Ansicht im Blatt. */
+    fun vergessen(ansicht: String) {
+        gemerkt.keys.removeAll { it.startsWith("$ansicht.") }
+    }
+
     /**
      * Haelt einen Wert vom Absenden bis zum Wechsel fest: Dahinter ist dann schon neu geladen, aber Inhalt, Knopfname
      * und Platz sollen bleiben. Einmal je Blatt. `auchOhneAntwort`: Der zweite Versuch gilt noch demselben Stand, weil

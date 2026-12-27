@@ -41,6 +41,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -133,6 +134,9 @@ class SpieleModell(
     /** Rueckmeldung nach "Mitspielen" (Snackbar des Tabs); ein Nein steht an der Zeile, solange es sie gibt. */
     var meldung by mutableStateOf<Hinweis?>(null)
 
+    /** Ob die Zeilen gerade stehen. In der Belegung saehe man den Grund an der Zeile nicht. */
+    internal var zuSehen = false
+
     /** Je Spiel ein Vorgang. Hier, damit er Drehen und Tabwechsel uebersteht. */
     private val vorgaenge = mutableMapOf<String, Knopfvorgang>()
 
@@ -144,15 +148,18 @@ class SpieleModell(
 
     override fun onCleared() = vorgaenge.values.forEach { it.beenden() }
 
-    /** `behalten`: Laedt eine Liste nicht, bleibt sie stehen und mit ihr der Grund am Knopf. */
-    suspend fun laden(behalten: Boolean = false) {
+    /**
+     * `behalten`: Laedt eine Liste nicht, bleibt sie stehen und mit ihr der Grund am Knopf. Gibt zurueck, ob die
+     * Antwort gilt.
+     */
+    suspend fun laden(behalten: Boolean = false): Boolean {
         val nr = ++angefragt
         val (meine, offen) = coroutineScope {
             val meine = async { Abschnitt.von { quelle.meineBuchungen() } }
             val offen = async { Abschnitt.von { quelle.offeneSpiele() } }
             meine.await() to offen.await()
         }
-        if (nr < gezeigt) return
+        if (nr < gezeigt) return false
         gezeigt = nr
         val alt = inhalt?.takeIf { behalten }
         val m = alt?.meine?.takeIf { meine.wert == null } ?: meine
@@ -161,6 +168,7 @@ class SpieleModell(
         laedt = false
         // "Du bist vielleicht schon eingetragen" hat sich damit beantwortet.
         inhalt?.offen?.wert.orEmpty().forEach { if (it.binDabei == true) vorgaenge[it.belegungId]?.fehlerVerwerfen() }
+        return true
     }
 
     /** Herunterziehen und "Erneut versuchen": mit Kreis. */
@@ -168,8 +176,7 @@ class SpieleModell(
         scope.launch {
             aktualisiert = true
             try {
-                laden()
-                vorgaenge.values.forEach { it.fehlerVerwerfen() }
+                if (laden()) vorgaenge.values.forEach { it.fehlerVerwerfen() }
             } finally {
                 aktualisiert = false
             }
@@ -204,7 +211,7 @@ class SpieleModell(
                     if (!r.ok) meldung = Hinweis(true, r.erfolg ?: r.meldung)
                     if (zeile?.binDabei == true) Knopfstand.Erfolg else Knopfstand.Ruhe
                 }
-                zeile == null -> {
+                zeile == null || !zuSehen -> {
                     meldung = Hinweis(false, text)
                     Knopfstand.Ruhe
                 }
@@ -232,6 +239,10 @@ fun SpieleAbschnitte(
     meldungen: SnackbarHostState? = null,
     oeffnen: (MeineBuchung) -> Unit,
 ) {
+    DisposableEffect(s) {
+        s.zuSehen = true
+        onDispose { s.zuSehen = false }
+    }
     val f = TcmTheme.farben
     val d = s.inhalt
     if (d == null) {

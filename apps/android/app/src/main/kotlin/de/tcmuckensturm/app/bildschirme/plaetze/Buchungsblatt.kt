@@ -551,7 +551,10 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
     var sperrOffen by blatt.merken("sperrOffen") { false }
 
     if (sperrOffen) {
-        SperrAnsicht(m, b.platzId, b.platzName, b.tag, b.stunde, kicker, k) { sperrOffen = false }
+        SperrAnsicht(m, b.platzId, b.platzName, b.tag, b.stunde, kicker, k) {
+            blatt.vergessen("sperre")
+            sperrOffen = false
+        }
         return
     }
 
@@ -570,13 +573,14 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
         v,
         fuss = {
             // Ein Grund am Knopf sagt mehr als "nicht mehr frei".
-            if (hinweis != null && k.von("buchen").stand !is Knopfstand.Gescheitert) Besetzungshinweis(hinweis)
+            val warum = hinweis.takeIf { k.von("buchen").stand !is Knopfstand.Gescheitert }
+            if (warum != null) Besetzungshinweis(warum)
             // Die eine Hauptaktion fest unten: "Platz 5 buchen", darunter die Regel zum Stornieren.
             KnopfGruppe(k.von("buchen"), inLeiste = true) { bild ->
                 GrossKnopf(
                     PlaetzeLogik.buchenKnopf(b.platzName, sucht, frei),
                     gesperrt = hinweis != null,
-                    beschreibung = PlaetzeLogik.buchenKnopf(b.platzName, false, 0) + (hinweis?.let { ". $it" } ?: ""),
+                    beschreibung = PlaetzeLogik.buchenKnopf(b.platzName, false, 0) + (warum?.let { ". $it" } ?: ""),
                     beiGesperrt = if (maxWeitere == 0 || start !in startzeiten) null else { { fokusAnfrage++ } },
                     bild = bild,
                 ) {
@@ -860,18 +864,18 @@ private fun ColumnScope.SperrAnsicht(
 ) {
     val v = k.vorgang
     // Vorgabe bleibt die Platzpflege; sonst die erste Kategorie.
-    var art by k.blatt.merken("sperrArt") {
+    var art by k.blatt.merken("sperre.art") {
         m.blockungsarten.firstOrNull { it.schluessel == "platzpflege" }?.schluessel ?: m.blockungsarten.firstOrNull()?.schluessel ?: "platzpflege"
     }
-    var grund by k.blatt.merken("sperrGrund") { "" }
-    var kollisionen by k.blatt.merken<Int?>("kollisionen") { null }
+    var grund by k.blatt.merken("sperre.grund") { "" }
+    var kollisionen by k.blatt.merken<Int?>("sperre.kollisionen") { null }
     val bis = stunde + m.anzeige
     val n = kollisionen
 
     Geruest(
         v,
         fuss = {
-            VerdraengenGruppe("Sperren", n, k, zurueck = { kollisionen = null; zurueck() }) {
+            VerdraengenGruppe("Sperren", n, k, zurueck = zurueck) {
                 m.sperren(courtId, tag, stunde, bis, art, grund, verdraengen = kollisionen != null) { kollisionen = it }
             }
         },
@@ -945,11 +949,17 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
 
     // Umsetzen und Sperrung bearbeiten sind eigene Ansichten des Blatts.
     if (umsetzOffen && v.kannUmsetzen) {
-        UmsetzAnsicht(m, b, tag, jetzt, "$kicker · $zeit", k) { umsetzOffen = false }
+        UmsetzAnsicht(m, b, tag, jetzt, "$kicker · $zeit", k) {
+            blatt.vergessen("umsetzen")
+            umsetzOffen = false
+        }
         return
     }
     if (bearbeitenOffen && v.kannSperreAendern) {
-        SperreBearbeiten(m, b, tag, "$kicker · $zeit", k) { bearbeitenOffen = false }
+        SperreBearbeiten(m, b, tag, "$kicker · $zeit", k) {
+            blatt.vergessen("sperre")
+            bearbeitenOffen = false
+        }
         return
     }
 
@@ -1199,7 +1209,8 @@ private fun Ausschreiben(m: PlaetzeModell, b: TagesBelegung, k: Knoepfe) {
     KnopfGruppe(beenden, mitKarte = false) {
         // Unterwegs steht der Schalter schon auf aus; scheitert es, springt er mit dem Grund darunter zurueck.
         SuchKarte(an && !beenden.laeuft, k.vorgang.eingabe { neu ->
-            if (!neu && gesucht) k.senden("beenden") { m.sucheBeenden(b.belegungId) } else an = neu
+            // Nach "Suche starten" ohne Antwort laeuft sie vielleicht schon.
+            if (!neu && (gesucht || k.offen("suche"))) k.senden("beenden") { m.sucheBeenden(b.belegungId) } else an = neu
         })
     }
     if (an) {
@@ -1231,13 +1242,13 @@ private fun ColumnScope.SperreBearbeiten(
 ) {
     val v = k.vorgang
     val zeit = remember(sperre) { Platzplan.sperrZeit(sperre) }
-    var plaetze by k.blatt.merken("plaetze") { listOf(sperre.platzId) }
-    var von by k.blatt.merken("von") { zeit.von }
-    var bis by k.blatt.merken("bis") { zeit.bis }
+    var plaetze by k.blatt.merken("sperre.plaetze") { listOf(sperre.platzId) }
+    var von by k.blatt.merken("sperre.von") { zeit.von }
+    var bis by k.blatt.merken("sperre.bis") { zeit.bis }
     // Eine abgeschaltete Kategorie bleibt waehlbar, solange die Sperrung sie traegt.
-    var art by k.blatt.merken("sperrArt") { sperre.artSchluessel ?: m.blockungsarten.firstOrNull()?.schluessel ?: "platzpflege" }
-    var grund by k.blatt.merken("sperrGrund") { Platzplan.nichtLeer(sperre.titel) ?: "" }
-    var kollisionen by k.blatt.merken<Int?>("kollisionen") { null }
+    var art by k.blatt.merken("sperre.art") { sperre.artSchluessel ?: m.blockungsarten.firstOrNull()?.schluessel ?: "platzpflege" }
+    var grund by k.blatt.merken("sperre.grund") { Platzplan.nichtLeer(sperre.titel) ?: "" }
+    var kollisionen by k.blatt.merken<Int?>("sperre.kollisionen") { null }
 
     val schritt = maxOf(m.raster, 1)
     val arten = buildList {
@@ -1250,7 +1261,7 @@ private fun ColumnScope.SperreBearbeiten(
     Geruest(
         v,
         fuss = {
-            VerdraengenGruppe("Änderungen speichern", n, k, gesperrt = plaetze.isEmpty(), zurueck = { kollisionen = null; zurueck() }) {
+            VerdraengenGruppe("Änderungen speichern", n, k, gesperrt = plaetze.isEmpty(), zurueck = zurueck) {
                 m.sperreAendern(sperre.belegungId, plaetze, tag, von, bis, art, grund, verdraengen = kollisionen != null) { kollisionen = it }
             }
         },
@@ -1328,15 +1339,15 @@ private fun ColumnScope.UmsetzAnsicht(
 ) {
     val f = TcmTheme.farben
     val v = k.vorgang
-    var tag by k.blatt.merken("zielTag") { planTag }
-    var andererTag by k.blatt.merken<Pair<String, List<TagesBelegung>>?>("andererTag") { null }
-    var ladeFehler by k.blatt.merken<String?>("ladeFehler") { null }
-    var platzWahl by k.blatt.merken<String?>("platzWahl") { null }
-    var minuteWahl by k.blatt.merken<Int?>("minuteWahl") { null }
-    var grund by k.blatt.merken("umsetzGrund") { "" }
+    var tag by k.blatt.merken("umsetzen.tag") { planTag }
+    var andererTag by k.blatt.merken<Pair<String, List<TagesBelegung>>?>("umsetzen.andererTag") { null }
+    var ladeFehler by k.blatt.merken<String?>("umsetzen.ladeFehler") { null }
+    var platzWahl by k.blatt.merken<String?>("umsetzen.platz") { null }
+    var minuteWahl by k.blatt.merken<Int?>("umsetzen.minute") { null }
+    var grund by k.blatt.merken("umsetzen.grund") { "" }
 
-    // Nur der letzte Tag zaehlt, wenn schnell durch die Tage getippt wird. Ein Tipp auf denselben laedt nach einem Fehler neu.
-    LaunchedEffect(tag, ladeFehler == null) {
+    // Nur der letzte Tag zaehlt, wenn schnell durch die Tage getippt wird. Jeder Tipp laedt neu, auch auf denselben.
+    LaunchedEffect(tag, andererTag == null, ladeFehler == null) {
         if (tag == planTag || ladeFehler != null || andererTag?.first == tag) return@LaunchedEffect
         try {
             andererTag = tag to m.tagesplan(tag)
@@ -1396,7 +1407,13 @@ private fun ColumnScope.UmsetzAnsicht(
             Column {
                 Feldname("Tag")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(tage) { t -> TagKachel(t, aktiv = t == tag, aktion = v.tipp { tag = t; ladeFehler = null }) }
+                    items(tage) { t ->
+                        TagKachel(t, aktiv = t == tag, aktion = v.tipp {
+                            tag = t
+                            andererTag = null
+                            ladeFehler = null
+                        })
+                    }
                 }
             }
         }
