@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  ANMELDEDATEN_FALSCH_TEXT, ZU_VIELE_VERSUCHE_TEXT, anmeldeFehlerText, authStoerungText, ohneAuthAntwort,
-  passwortFehlerText,
+  ANMELDEDATEN_FALSCH_TEXT, LINK_ABGELAUFEN_TEXT, ZU_VIELE_VERSUCHE_TEXT, anmeldeFehlerText, authStoerungText,
+  ohneAuthAntwort, passwortFehlerText,
 } from "./anmeldefehler";
 import { VERBINDUNGSFEHLER_TEXT } from "./errors";
 
@@ -49,6 +49,12 @@ describe("passwortFehlerText", () => {
     expect(passwortFehlerText({ status: 422, code: "weak_password" })).toContain("zu schwach");
     expect(passwortFehlerText({ status: 429 })).toBe(ZU_VIELE_VERSUCHE_TEXT);
     expect(passwortFehlerText({ name: "AuthRetryableFetchError", status: 0 })).toBe(VERBINDUNGSFEHLER_TEXT);
+  });
+
+  it("bittet ohne gültige Sitzung um einen neuen Link", () => {
+    for (const fehler of [{ name: "AuthSessionMissingError", status: 400 }, { status: 403, code: "session_not_found" }, { status: 401 }]) {
+      expect(passwortFehlerText(fehler), JSON.stringify(fehler)).toBe(LINK_ABGELAUFEN_TEXT);
+    }
   });
 
   it("zeigt keinen englischen Rohtext", () => {

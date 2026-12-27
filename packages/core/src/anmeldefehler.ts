@@ -52,6 +52,9 @@ export const LINK_OHNE_ANTWORT_TEXT =
 export const PASSWORT_OHNE_ANTWORT_TEXT =
   "Keine Antwort erhalten. Dein neues Passwort gilt vielleicht schon. Melde dich damit an, bevor du es noch einmal festlegst.";
 
+/** Die Sitzung aus dem Passwortlink gilt nicht mehr. Hier hilft nur ein neuer Link. */
+export const LINK_ABGELAUFEN_TEXT = "Der Link ist abgelaufen. Bitte fordere einen neuen an.";
+
 /**
  * Hat Auth selbst geantwortet? Wenn nicht, ist offen, ob die Anfrage ankam
  * (docs/design/bewegung.md, Abschnitt 3): kein Netz, ein Gateway (408,
@@ -98,8 +101,12 @@ export function passwortFehlerText(error: AuthLikeError | null | undefined): str
   if (error.code === "weak_password") {
     return "Das Passwort ist zu schwach. Bitte wähle ein längeres.";
   }
-  if (error.code === "session_not_found" || error.code === "session_expired" || error.status === 401) {
-    return "Der Link ist abgelaufen. Bitte fordere einen neuen an.";
+  // Ohne Sitzung fragt auth-js gar nicht erst, und auch aus session_not_found macht es diesen Fehler.
+  if (
+    error.name === "AuthSessionMissingError" ||
+    error.code === "session_not_found" || error.code === "session_expired" || error.status === 401
+  ) {
+    return LINK_ABGELAUFEN_TEXT;
   }
   return "Das Passwort ließ sich nicht speichern. Bitte versuche es erneut.";
 }

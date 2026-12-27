@@ -205,6 +205,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
   Passwort das Konto aus dem eigenen Zugangstoken, nicht `{}` oder ein fremdes (auth-js schriebe es sonst in die
   Sitzung). Bei 408 und ab 500 zählt nur der Kopf der Antwort, ihr Text endet vielleicht nie. 408 heißt wie in den
   Apps „Keine Verbindung …“.
+- `/passwort-setzen` speichert nur für das Konto, das es nennt. Gilt inzwischen eine andere Sitzung oder keine mehr
+  (anderer Tab), geht nichts hinaus: Der Grund am Knopf bittet um einen neuen Link, darunter steht der Weg dorthin.
 - „Bewegung reduzieren“ und Kontrastmodus (`nurBlenden`): kein Kreis, der Grund klappt nicht auf, nur
   Überblenden in 120 ms. Der Balken wächst weiter, im Kontrastmodus als Streifen am unteren Rand.
 - **Ältere Browser** (Firefox bis 116, Chrome bis 111, Safari bis 16.4) überspringen verschachteltes CSS. Was für

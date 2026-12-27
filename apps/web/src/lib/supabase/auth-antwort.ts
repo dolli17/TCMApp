@@ -50,3 +50,15 @@ export async function authFetch(ziel: RequestInfo | URL, init?: RequestInit): Pr
   const geprueft = await nurVonAuth(antwort);
   return pfad === "user" ? nurMeinKonto(geprueft, init?.headers) : geprueft;
 }
+
+/**
+ * `fetch` für /passwort-setzen: Ein neues Passwort geht nur hinaus, wenn das Zugangstoken der Anfrage zu dem Konto
+ * gehört, das die Seite nennt. auth-js liest die Sitzung erst beim Senden aus den Cookies, und bis dahin kann ein
+ * anderer Tab sie wechseln. Ein Vergleich vor `updateUser` käme zu früh. Die Absage ist dieselbe wie ohne Sitzung.
+ */
+export function passwortNurFuer(konto: () => string | undefined): typeof authFetch {
+  return async (ziel, init) =>
+    init?.method === "PUT" && kontoAus(new Headers(init.headers).get("Authorization")) !== konto()
+      ? new Response('{"error_code":"session_not_found"}', { status: 403 })
+      : authFetch(ziel, init);
+}
