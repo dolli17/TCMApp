@@ -334,6 +334,16 @@ class MitgliederModellTest {
         assertEquals(2, q.ladeZaehler)
     }
 
+    /** Das Pfand bestimmt der Verein beim Absenden. Der Knopf ist deshalb erst wieder frei, wenn der neue Stand dasteht. */
+    @Test
+    fun ohneAntwortStehtDerNeueStandVorDemGrundDa() = runTest {
+        val q = MitgliederAttrappe(schlicht = true, schreibfehler = "Keine Verbindung.").also { it.ohneAntwort = true }
+        val m = mitglied(q)
+        q.pfandCent = 8000
+        m.ausgeben("ms-clara", ohneForderung = false)
+        assertEquals(8000, m.stand?.akte?.pfandCent)
+    }
+
     @Test
     fun derErfolgAusDemBlattIstStillWennDerHakenZuSehenWar() = runTest {
         val m = mitglied(MitgliederAttrappe())

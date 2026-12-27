@@ -134,7 +134,8 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
      */
     protected suspend fun schreibe(erfolg: String, vielleicht: String, aufruf: suspend () -> Schreibergebnis<Unit>): Knopfstand {
         val e = aufruf()
-        neuLaden()
+        // Fehlt die Antwort, gilt ein zweiter Versuch dem neuen Stand: Der steht da, bevor der Knopf wieder frei ist.
+        if (e is Schreibergebnis.Fehler && e.ohneAntwort) laden() else neuLaden()
         return when (e) {
             is Schreibergebnis.Ok -> Knopfstand.Geschafft(erfolg)
             is Schreibergebnis.Fehler -> abgelehnt(if (e.ohneAntwort) MitgliederLogik.ohneAntwort(vielleicht) else e.meldung, e.ohneAntwort)

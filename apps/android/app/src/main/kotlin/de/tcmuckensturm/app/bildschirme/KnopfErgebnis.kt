@@ -737,12 +737,11 @@ fun KnopfGruppe(
             beiFehler = { haptik.performHapticFeedback(HapticFeedbackType.Reject) },
             beiHaken = { vorgang.spueren(haptik) },
         )
-    }
-
-    LaunchedEffect(vorgang, vorgang.nummer, vorgang.stand) {
-        if (vorgang.stand != Knopfstand.Umbenannt) return@LaunchedEffect
-        delay(NEUER_NAME)
-        vorgang.freigeben()
+        // Erst wenn der neue Name dasteht, laeuft die Zeit, in der noch der alte gemeint sein kann.
+        if (vorgang.stand == Knopfstand.Umbenannt) {
+            delay(NEUER_NAME)
+            vorgang.freigeben()
+        }
     }
 
     // Der Grund, der am Knopf steht und noch gilt: Beim naechsten Versuch gilt er nicht mehr, auch wenn sein Platz bleibt.

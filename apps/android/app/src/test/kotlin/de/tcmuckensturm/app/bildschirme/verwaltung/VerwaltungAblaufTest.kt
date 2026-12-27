@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -56,7 +57,14 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h1600dp-xxhdpi")
 class VerwaltungAblaufTest {
-    @get:Rule val compose = createComposeRule()
+    /** Wie die Animationsdauer in den Entwickleroptionen. */
+    private var tempo = 1f
+
+    @get:Rule val compose = createComposeRule(
+        effectContext = object : MotionDurationScale {
+            override val scaleFactor get() = tempo
+        },
+    )
 
     /** Haelt jedes Schreiben an, bis der Test antwortet. */
     private class Gehalten(val innen: VerwaltungAttrappe) : VerwaltungsQuelle by innen {
@@ -201,7 +209,7 @@ class VerwaltungAblaufTest {
         zeige(q, VerwaltungBlatt.SerieAnlegen)
         schreibe("Titel", "Jugendtraining")
         tippe("Vorschau")
-        warte(500)
+        warte(1_000)
         val name = VerwaltungLogik.anlegenText(2, 0)
         tippe(name)
         assertEquals(1, q.antworten.size)
@@ -212,7 +220,7 @@ class VerwaltungAblaufTest {
         compose.onNodeWithText(name).assertDoesNotExist()
         knopf("Vorschau").assertIsEnabled()
         tippe("Vorschau")
-        warte(500)
+        warte(1_000)
         assertEquals("nur geprueft", 1, q.antworten.size)
         knopf(name).assertIsEnabled()
     }
@@ -229,7 +237,7 @@ class VerwaltungAblaufTest {
         compose.onNodeWithText(KEIN_NETZ).assertExists()
         q.vorschau = Result.success(VerwaltungAttrappe.TERMINE.filter { it.belegungId == null })
         tippe(ERNEUT_VERSUCHEN)
-        warte(500)
+        warte(1_000)
         knopf(VerwaltungLogik.anlegenText(2, 0)).assertIsEnabled()
         assertEquals(0, zu)
     }
@@ -246,7 +254,7 @@ class VerwaltungAblaufTest {
         val anlegen = knopf(VerwaltungLogik.anlegenText(2, 0))
         anlegen.performTouchInput { click() }
         tippe(anlegen)
-        warte(500)
+        warte(1_000)
         assertEquals("nichts angelegt", 0, q.antworten.size)
         anlegen.assertIsEnabled()
         tippe(anlegen)
@@ -280,6 +288,30 @@ class VerwaltungAblaufTest {
         assertEquals(1, q.antworten.size)
     }
 
+    /** Mit gedehnten Animationen blendet der alte Name laenger aus. Solange er dasteht, legt auch ein neuer Tipp nichts an. */
+    @Test
+    fun solangeDerAlteNameDastehtLegtEinTippNichtsAn() {
+        tempo = 10f
+        val q = Gehalten(VerwaltungAttrappe())
+        q.vorschau = Result.failure(Meldung(KEIN_NETZ, ohneAntwort = true))
+        zeige(q, VerwaltungBlatt.SerieAnlegen)
+        schreibe("Titel", "Jugendtraining")
+        tippe("Vorschau")
+        warte(10_000)
+        q.vorschau = Result.success(VerwaltungAttrappe.TERMINE.filter { it.belegungId == null })
+        val knopf = knopf(ERNEUT_VERSUCHEN)
+        knopf.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(600)
+        knopf(ERNEUT_VERSUCHEN).performTouchInput { click() }
+        compose.waitForIdle()
+        warte(100)
+        assertEquals("nichts angelegt", 0, q.antworten.size)
+        warte(3_000)
+        tippe(knopf(VerwaltungLogik.anlegenText(2, 0)))
+        assertEquals(1, q.antworten.size)
+    }
+
     /** TCM-157: Wer schon drueckt, solange die Vorschau laedt, hat sie noch nicht gesehen. */
     @Test
     fun druckWaehrendDerVorschauLegtNichtsAn() {
@@ -294,7 +326,7 @@ class VerwaltungAblaufTest {
         compose.waitForIdle()
         compose.runOnUiThread { wartet.complete(Unit) }
         compose.waitForIdle()
-        warte(500)
+        warte(1_000)
         val anlegen = knopf(VerwaltungLogik.anlegenText(2, 0)).assertIsEnabled()
         anlegen.performTouchInput { up() }
         compose.waitForIdle()
@@ -603,7 +635,7 @@ class VerwaltungAblaufTest {
         zeige(q, VerwaltungBlatt.SerieAnlegen)
         schreibe("Titel", "Jugendtraining")
         tippe("Vorschau")
-        warte(500)
+        warte(1_000)
         val anlegen = knopf(VerwaltungLogik.anlegenText(2, 0)).assertIsEnabled()
         compose.onNode(hasContentDescription("Titel")).performTextReplacement("Training")
         tippe(anlegen)
@@ -622,13 +654,13 @@ class VerwaltungAblaufTest {
         val im = VerwaltungAttrappe.TERMINE.count { it.belegungId != null }
         val anlegen = VerwaltungLogik.anlegenText(VerwaltungAttrappe.TERMINE.size, im)
         tippe("Vorschau")
-        warte(500)
+        warte(1_000)
         knopf(anlegen).performSemanticsAction(SemanticsActions.OnClick)
         titel.performTextReplacement("Training")
         compose.waitForIdle()
         warte(64)
         tippe("Vorschau")
-        warte(500)
+        warte(1_000)
         compose.onNodeWithText("Doch nicht").assertDoesNotExist()
         tippe(anlegen)
         val ja = verdraengen(im)
