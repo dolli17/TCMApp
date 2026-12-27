@@ -28,6 +28,9 @@ struct IdeenBildschirm: View {
     /// Ideen, deren Stimme gerade unterwegs ist: ein weiterer Tipp wartet nicht, er faellt weg.
     @State private var laufend: Set<String> = []
 
+    /// Nummer des juengsten Ladens. Ein aelteres kommt sonst spaeter an und ersetzt die neuere Liste.
+    @State private var ladung = 0
+
     private var daten: Ideendaten { Ideendaten(client: sitzung.client) }
 
     var body: some View {
@@ -76,10 +79,9 @@ struct IdeenBildschirm: View {
         // Beim Oeffnen und bei jedem Wechsel der Sortierung.
         .task(id: sortierung) { await laden(ideen == nil ? .erstes : .still) }
         .sheet(item: $blatt) { art in
-            RueckmeldungBlatt(art: art) { gesendet, text in
-                meldung = text
-                if gesendet == .idee { Task { await laden(.still) } }
-            }
+            RueckmeldungBlatt(art: art) { gesendet in
+                if gesendet == .idee { await laden(.still) }
+            } fertig: { (meldung, fehlerMeldung) = ($0, nil) }
             .environment(sitzung)
         }
         .bestaetigung($meldung)
@@ -90,15 +92,16 @@ struct IdeenBildschirm: View {
 
     private func laden(_ art: Art) async {
         if art == .nachladen { aktualisiert = true }
-        let s = sortierung
+        ladung += 1
+        let nummer = ladung
         do {
-            let liste = try await daten.ideen(s)
-            // Inzwischen eine andere Sortierung gewaehlt: deren Laden gilt und raeumt auch auf.
-            guard s == sortierung else { return }
+            let liste = try await daten.ideen(sortierung)
+            // Inzwischen neu geladen, etwa mit anderer Sortierung: Das gilt und raeumt auch auf.
+            guard nummer == ladung else { return }
             ideen = liste
             fehler = nil
         } catch {
-            guard s == sortierung else { return }
+            guard nummer == ladung else { return }
             // Abgebrochen (Seite zu): kein Fehler zeigen.
             if !Task.isCancelled { fehler = Meldung.aus(error).text }
         }
@@ -121,7 +124,7 @@ struct IdeenBildschirm: View {
                 ideen = ideen.map { IdeenLogik.zahlSetzen($0, id: idee.id, zahl: n, dafuer: dafuer) }
             case let .fehler(satz):
                 ideen = ideen.map { IdeenLogik.zuruecksetzen($0, alt: idee) }
-                fehlerMeldung = satz
+                (meldung, fehlerMeldung) = (nil, satz)
             }
         }
     }

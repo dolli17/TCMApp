@@ -73,23 +73,29 @@ struct Ergebnis: Equatable, Sendable {
     let meldung: String
     /// Bei Pruefungsfehlern: welches Feld gemeint ist, damit das Formular es markiert.
     var feld: String?
+    /// Der Server hat nicht geantwortet: Vielleicht hat es trotzdem geklappt.
+    var ohneAntwort = false
 
     static func erfolg(_ meldung: String) -> Ergebnis { Ergebnis(ok: true, meldung: meldung) }
     static func fehler(_ meldung: String, feld: String? = nil) -> Ergebnis { Ergebnis(ok: false, meldung: meldung, feld: feld) }
+    static func fehler(_ meldung: Meldung) -> Ergebnis { Ergebnis(ok: false, meldung: meldung.text, ohneAntwort: meldung.ohneAntwort) }
 }
 
 // MARK: - Laden und Speichern
 
 struct Kontodaten: Sendable {
     let rpc: Rpc
+    /// Das Onboarding prueft den Inhalt der Antwort erst mit seinem Umbau.
+    private let prueft: Bool
 
-    init(_ rpc: Rpc) { self.rpc = rpc }
+    init(_ rpc: Rpc, prueft: Bool = true) { (self.rpc, self.prueft) = (rpc, prueft) }
 
-    init(client: SupabaseClient) { self.rpc = Rpc(client: client) }
+    init(client: SupabaseClient) { self.init(Rpc(client: client)) }
 
     /// Schreibt und macht aus jedem Fehler die Meldung fuer das Formular.
-    private func schreiben(_ erfolg: String, _ name: String, _ p: RpcParameter = [:]) async -> Ergebnis {
-        if let fehler = await rpc.schreiben(name, p) { return .fehler(fehler) }
+    private func schreiben(_ erfolg: String, _ name: String, _ p: RpcParameter = [:], gibtKennung: Bool = false) async -> Ergebnis {
+        if !prueft { return await rpc.schreiben(name, p).map { .fehler($0) } ?? .erfolg(erfolg) }
+        if let fehler = await rpc.versuche(name, p, gibtKennung: gibtKennung) { return .fehler(fehler) }
         return .erfolg(erfolg)
     }
 
@@ -101,13 +107,17 @@ struct Kontodaten: Sendable {
         Abrechnung.meineForderungenLesen(try await rpc.json("meine_forderungen"))
     }
 
+    /// "Kein Mandat" ist nur ein echtes `null`: Darauf stuetzt sich, ob ein zweiter Auftrag hinausgeht.
     func mandat() async throws -> MeinMandat {
-        Abrechnung.meinMandatLesen(try await rpc.json("mein_mandat"))
+        let antwort = try await rpc.json("mein_mandat", felder: ["mandat", "braucht_mandat", "laufende_lastschriften"])
+        let kennung = Leser.textOderNil(antwort["mandat"]?["id"]).flatMap(UUID.init(uuidString:))
+        guard antwort["mandat"] == .null || kennung != nil else { throw Rpc.fremdeAntwort }
+        return Abrechnung.meinMandatLesen(antwort)
     }
 
     /// Was zum eigenen Mandat geht, mit dem Mandatstext.
     func mandatVorschau() async throws -> MandatVorschau {
-        Onboarding.mandatVorschauLesen(try await rpc.json("mandat_vorschau"))
+        Onboarding.mandatVorschauLesen(try await rpc.json("mandat_vorschau", felder: ["moeglich", "mandatstext"]))
     }
 
     /**
@@ -121,7 +131,7 @@ struct Kontodaten: Sendable {
             "p_iban": .string(Iban.normalisiert(iban)),
             "p_inhaber": .string(kontoinhaber.trimmingCharacters(in: .whitespacesAndNewlines)),
             "p_zustimmung": .bool(true),
-        ])
+        ], gibtKennung: true)
     }
 
     func merkmale() async throws -> [MerkmalZeile] {
@@ -136,13 +146,14 @@ struct Kontodaten: Sendable {
     /**
      * Stammdaten oder Notfallkontakt speichern (person_aendern). Erst pruefen
      * (Profil.speichern), dann nur die geaenderten Felder schicken; leer wird nil.
+     * `neu` hat nur die Felder des Formulars: Ein Fehler an einem anderen gehoert an den Knopf.
      */
     func speichereProfil(neu: [String: String?], alt: [String: String?]) async -> Ergebnis {
         switch Profil.speichern(eingabe: neu, bisher: alt) {
         case .nichtsGeaendert:
             return .fehler("Nichts geändert.")
         case let .fehler(f):
-            return .fehler(f.meldung, feld: f.feld)
+            return .fehler(f.meldung, feld: neu.keys.contains(f.feld) ? f.feld : nil)
         case let .senden(werte):
             return await schreiben("Gespeichert.", "person_aendern", aenderung(werte))
         }

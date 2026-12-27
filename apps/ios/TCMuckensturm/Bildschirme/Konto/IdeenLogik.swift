@@ -45,6 +45,13 @@ enum IdeenLogik {
         art == .idee ? "Danke, deine Idee steht jetzt in der Liste." : "Danke, dein Fehler ist beim Vorstand angekommen."
     }
 
+    /// Es kann angekommen sein. Eine Idee steht dann in der Liste, einen Fehler sieht nur der Vorstand.
+    static func ohneAntwort(_ art: RueckmeldungsArt) -> String {
+        art == .idee
+            ? "Keine Antwort erhalten. Sieh zuerst unter „Ideen“ nach, ob deine Idee schon dasteht."
+            : "Keine Antwort erhalten. Dein Fehler ist vielleicht schon angekommen. Frag beim Vorstand nach, bevor du ihn noch einmal sendest."
+    }
+
     /// Senden geht erst mit einem Titel; alles Weitere sagt die Datenbank.
     static func kannSenden(titel: String) -> Bool {
         !titel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

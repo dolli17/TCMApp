@@ -48,6 +48,8 @@ final class Attrappe: @unchecked Sendable {
         case haengt
         /// Antwortet erst nach `nach` Sekunden - fuer eine Antwort, die eine andere ueberholt.
         case spaeter(String, status: Int = 200, nach: Double)
+        /// Antwortet erst, wenn der Test die Gruppe verlaesst - unabhaengig davon, wie schnell der Rechner ist.
+        case sobald(DispatchGroup, String, status: Int = 200)
 
         /// Ein Fehler, wie PostgREST ihn schickt (Aufzeichnung: P0002 kommt mit 500, PGRST301 mit 401).
         static func fehler(_ code: String, _ message: String, details: String? = nil, status: Int = 400) -> Antwort {
@@ -281,12 +283,15 @@ final class AttrappenProtokoll: URLProtocol, @unchecked Sendable {
         case let .json(text, status):
             liefere(text, status: status, pfad: anfrage.pfad, url: url)
         case let .spaeter(text, status, nach):
-            let pfad = anfrage.pfad
-            DispatchQueue.global().asyncAfter(deadline: .now() + nach) {
-                // Inzwischen abgebrochen (Seite zu): niemand wartet mehr auf die Antwort.
-                if !self.schloss.withLock({ self.gestoppt }) { self.liefere(text, status: status, pfad: pfad, url: url) }
-            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + nach) { self.liefereNoch(text, status: status, pfad: anfrage.pfad, url: url) }
+        case let .sobald(gruppe, text, status):
+            gruppe.notify(queue: .global()) { self.liefereNoch(text, status: status, pfad: anfrage.pfad, url: url) }
         }
+    }
+
+    /// Inzwischen abgebrochen (Seite zu): Dann wartet niemand mehr auf die Antwort.
+    private func liefereNoch(_ text: String, status: Int, pfad: String, url: URL) {
+        if !schloss.withLock({ gestoppt }) { liefere(text, status: status, pfad: pfad, url: url) }
     }
 
     private let schloss = NSLock()

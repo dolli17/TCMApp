@@ -2,23 +2,36 @@ import SwiftUI
 import XCTest
 @testable import TCMuckensturm
 
+private extension Haken {
+    static let gezeigt = Haken(gesehen: true, schliesst: true)
+    static let verpasst = Haken(gesehen: false, schliesst: true)
+    /// Schon zu, aber der Haken stand noch da.
+    static let imGehen = Haken(gesehen: true, schliesst: false)
+    static let verlassen = Haken(gesehen: false, schliesst: false)
+}
+
 /// Knoepfe beim Laden und mit Ergebnis (docs/design/bewegung.md, Abschnitt 3 bis 5).
 final class KnopfVorgangTests: BildschirmTestfall {
     private let uhr = Stelluhr()
     private lazy var vorgang = Vorgang(uhr: uhr.uhr)
-    private var haptik: [UINotificationFeedbackGenerator.FeedbackType] = []
+    private var gewechselt: [Haken] = []
     private let nein = Fehlschlag(text: "Das geht nicht.")
     private let stille = Fehlschlag(text: "Keine Antwort.", wiederholbar: true, ohneAntwort: true)
+    private let offen = Fehlschlag(text: "Vielleicht kam es an.", ohneAntwort: true)
 
     override func setUp() async throws {
         try await super.setUp()
         hoereMit()
-        let vorher = ErgebnisHaptik.senden
-        ErgebnisHaptik.senden = { [weak self] in self?.haptik.append($0) }
-        addTeardownBlock { @MainActor in ErgebnisHaptik.senden = vorher }
     }
 
     private func starte() throws -> Int { try XCTUnwrap(vorgang.starte()) }
+    private func gelungen(_ lauf: Int) { vorgang.gelungen(lauf) { self.gewechselt.append($0) } }
+    /// Wie die Seite es meldet: erst blendet der Tab ueber, dann ist sie weg.
+    private func andererTab(dazwischen: () -> Void = {}) {
+        vorgang.seiteGeht(true, andererTab: true)
+        dazwischen()
+        vorgang.verdecke()
+    }
 
     // MARK: Ablauf
 
@@ -26,11 +39,24 @@ final class KnopfVorgangTests: BildschirmTestfall {
         let lauf = try starte()
         await uhr.vor(299)
         XCTAssertFalse(vorgang.zeigtBalken)
-        XCTAssertTrue(vorgang.gelungen(lauf, meldung: "Gespeichert."))
-        XCTAssertEqual(vorgang.phase, .ruhe)
-        await uhr.vor(1000)
+        gelungen(lauf)
+        await uhr.vor(339)
+        XCTAssertEqual(vorgang.phase, .kreis)
+        XCTAssertEqual(haptik, [])
+        await uhr.vor(1)
+        XCTAssertEqual(vorgang.phase, .haken)
+        XCTAssertEqual(haptik, [.success], "Mit dem Haken, nicht mit dem Kreis.")
+        await uhr.vor(239)
+        XCTAssertEqual(gewechselt, [])
+        XCTAssertNil(vorgang.starte(), "Bis zum Wechsel gesperrt.")
+        await uhr.vor(1)
+        XCTAssertEqual(gewechselt, [.gezeigt])
+        await uhr.vor(5000)
         XCTAssertFalse(vorgang.zeigtBalken)
-        XCTAssertEqual(angesagt, ["Gespeichert."])
+        XCTAssertEqual(vorgang.phase, .haken, "Bleibt stehen, bis die Seite weg ist.")
+        XCTAssertNil(vorgang.starte())
+        XCTAssertEqual(gewechselt, [.gezeigt])
+        XCTAssertEqual(angesagt, [], "Das sagt die Seite dahinter.")
         XCTAssertEqual(haptik, [.success])
     }
 
@@ -53,15 +79,297 @@ final class KnopfVorgangTests: BildschirmTestfall {
         await uhr.vor(300)
         await uhr.vor(1400)
         let bisher = vorgang.anteil
-        XCTAssertTrue(vorgang.gelungen(lauf, meldung: "Gespeichert."))
-        XCTAssertFalse(vorgang.laeuft, "Sofort wieder frei.")
+        gelungen(lauf)
+        XCTAssertFalse(vorgang.laeuft)
         await uhr.vor(90)
         XCTAssertEqual(vorgang.anteil, (bisher + 1) / 2, accuracy: 0.001)
         await uhr.vor(90)
-        XCTAssertEqual(vorgang.phase, .ruhe)
-        XCTAssertFalse(vorgang.zeigtBalken)
-        XCTAssertEqual(angesagt, ["Wird geladen", "Gespeichert."])
+        XCTAssertEqual(vorgang.anteil, 1)
+        await uhr.vor(160)
+        XCTAssertEqual(vorgang.phase, .haken)
+        XCTAssertEqual(vorgang.anteil, 1)
+        await uhr.vor(240)
+        XCTAssertEqual(gewechselt, [.gezeigt], "Der Balken verlaengert nichts.")
+        XCTAssertEqual(angesagt, ["Wird geladen"])
         XCTAssertEqual(haptik, [.success])
+    }
+
+    /// Schliessen, solange Kreis oder Haken stehen: Der geplante Wechsel entfaellt, gespuert wird es trotzdem genau einmal.
+    func testVerlassenVorDemWechsel() async throws {
+        for (wartet, ruhig, haken) in [([100], false, .verlassen), ([340, 100], false, .imGehen), ([120], true, .imGehen)] as [([Int], Bool, Haken)] {
+            uhr.ruhig = ruhig
+            (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
+            let bisher = haptik.count
+            gelungen(try starte())
+            for ms in wartet { await uhr.vor(ms) }
+            vorgang.verlassen()
+            XCTAssertEqual(gewechselt, [haken])
+            XCTAssertTrue(vorgang.bestaetigt, "Im Weggehen steht der Haken weiter da.")
+            vorgang.vergiss()
+            await uhr.vor(1000)
+            XCTAssertEqual(gewechselt, [haken])
+            XCTAssertEqual(haptik.count, bisher + 1)
+        }
+    }
+
+    /// Die Antwort kommt, als schon niemand mehr da ist: kein Haken, aber der Aufrufer erfaehrt es sofort.
+    func testErfolgNachDemVerlassen() async throws {
+        let alt = try starte()
+        vorgang.vergiss()
+        let neu = try starte()
+        gelungen(alt)
+        XCTAssertEqual(gewechselt, [.verlassen])
+        XCTAssertTrue(vorgang.gilt(neu), "Der neue Versuch laeuft weiter.")
+        XCTAssertEqual(haptik, [.success])
+        gelungen(neu)
+        gelungen(neu)
+        await uhr.vor(340)
+        await uhr.vor(240)
+        XCTAssertEqual(gewechselt, [.verlassen, .gezeigt], "Ein Versuch, ein Ergebnis.")
+        XCTAssertEqual(haptik, [.success, .success])
+    }
+
+    /// "Bewegung reduzieren": Der Haken ist sofort fertig, also auch gleich zu spueren. Die Zeit bleibt dieselbe.
+    func testHakenOhneBewegung() async throws {
+        uhr.ruhig = true
+        gelungen(try starte())
+        XCTAssertEqual(haptik, [.success])
+        await uhr.vor(340)
+        await uhr.vor(239)
+        XCTAssertEqual(gewechselt, [])
+        await uhr.vor(1)
+        XCTAssertEqual(gewechselt, [.gezeigt])
+        XCTAssertEqual(haptik, [.success])
+    }
+
+    /// Im Hintergrund sieht, spuert und hoert niemand etwas. Haken oder Grund folgen beim Wiederkommen, ganz wie sonst.
+    /// Hatte der Haken davor schon begonnen, geht es dann gleich weiter.
+    func testErgebnisImHintergrund() async throws {
+        for weg in ["vor der Antwort", "im Kreis", "im Kreis ohne Bewegung", "im Haken"] {
+            uhr.ruhig = weg == "im Kreis ohne Bewegung"
+            (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
+            let lauf = try starte()
+            if weg == "vor der Antwort" { vorgang.appRuht(true) }
+            gelungen(lauf)
+            if weg == "im Haken" { await uhr.vor(340) }
+            vorgang.appRuht(true)
+            await uhr.vor(60_000)
+            XCTAssertEqual(vorgang.bestaetigt, weg != "vor der Antwort", "Der Kreis zieht sich erst zusammen, wenn man es sieht.")
+            XCTAssertEqual(gewechselt, [])
+            XCTAssertNil(vorgang.starte())
+            vorgang.appRuht(false)
+            if weg == "vor der Antwort" {
+                XCTAssertEqual(vorgang.phase, .kreis)
+                await uhr.vor(340)
+                await uhr.vor(240)
+            }
+            XCTAssertEqual(gewechselt, [weg == "im Kreis" ? .verpasst : .gezeigt], weg)
+        }
+        XCTAssertEqual(haptik, [.success, .success, .success, .success])
+
+        vorgang = Vorgang(uhr: uhr.uhr)
+        let lauf = try starte()
+        vorgang.appRuht(true)
+        XCTAssertTrue(vorgang.gescheitert(lauf, nein))
+        await uhr.vor(60_000)
+        XCTAssertNil(vorgang.fehler)
+        XCTAssertEqual(angesagt, [])
+        XCTAssertEqual(haptik.count, 4)
+        for _ in 1...2 { vorgang.appRuht(false) }
+        XCTAssertFalse(vorgang.zeigtBalken, "Die Antwort war schnell da.")
+        await uhr.vor(220)
+        XCTAssertEqual(vorgang.fehler, nein)
+        XCTAssertEqual(angesagt, [nein.text])
+        XCTAssertEqual(haptik, [.success, .success, .success, .success, .error])
+    }
+
+    /// Bei grosser Schrift rollt der Knopf mit. Wer inzwischen weiter oben liest, sieht den Haken nicht.
+    func testHakenWeggerollt() async throws {
+        gelungen(try starte())
+        await uhr.vor(340)
+        vorgang.hakenImBild = false
+        await uhr.vor(240)
+        XCTAssertEqual(gewechselt, [.verpasst])
+    }
+
+    /// Ein Rest vom Knopf am Rand zeigt noch keinen Haken: Der steht in der Mitte.
+    func testNurDerKnopfrandImBild() async throws {
+        let rollen = try await zeigeLangeSeite()
+        let unten = rollen.bounds.height - rollen.adjustedContentInset.bottom
+        for (sichtbar, wie) in [(40, .gezeigt), (14, .verpasst)] as [(CGFloat, Haken)] {
+            (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
+            let seite = try await zeigeLangeSeite()
+            seite.contentOffset.y -= unten - (try lage("Speichern").minY) - sichtbar
+            await buehne.atme()
+            gelungen(try starte())
+            await uhr.vor(340)
+            await uhr.vor(240)
+            XCTAssertEqual(gewechselt, [wie], "\(sichtbar)")
+        }
+    }
+
+    /// Haelt der Finger die Seite fest, wechselt nichts unter ihm. Laesst er sie zurueckgleiten, folgt der Wechsel sofort.
+    func testWechselWartetAufDenFinger() async throws {
+        for (imHaken, bleibt) in [(false, true), (false, false), (true, true), (true, false)] {
+            (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
+            let bisher = haptik.count
+            gelungen(try starte())
+            if imHaken { await uhr.vor(340) }
+            vorgang.seiteGeht(true)
+            if !imHaken { await uhr.vor(340) }
+            await uhr.vor(2000)
+            XCTAssertEqual(gewechselt, [])
+            if bleibt { vorgang.seiteGeht(false) } else { vorgang.vergiss() }
+            // Der Finger kann die Seite schon fast hinausgezogen haben, wenn der Haken erst beginnt.
+            XCTAssertEqual(gewechselt, [bleibt ? .gezeigt : imHaken ? .imGehen : .verlassen])
+            XCTAssertEqual(haptik.count, bisher + 1)
+        }
+        // "Bewegung reduzieren": Der fertige Haken steht da, sobald die Seite zurueck ist, auch noch im Kreis.
+        uhr.ruhig = true
+        (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
+        let ruhiger = try starte()
+        vorgang.seiteGeht(true)
+        gelungen(ruhiger)
+        vorgang.seiteGeht(false)
+        vorgang.verlassen()
+        XCTAssertEqual(gewechselt, [.imGehen])
+        uhr.ruhig = false
+        // Losgelassen, bevor es so weit war.
+        (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
+        gelungen(try starte())
+        vorgang.seiteGeht(true)
+        vorgang.seiteGeht(false)
+        XCTAssertEqual(gewechselt, [])
+        await uhr.vor(340)
+        await uhr.vor(240)
+        XCTAssertEqual(gewechselt, [.gezeigt])
+    }
+
+    /// Eine Absage, waehrend die Seite hinausgleitet, ginge mit ihr verloren: Sie gehoert auf die Seite dahinter.
+    func testAbsageWaehrendDieSeiteGeht() async throws {
+        let lauf = try starte()
+        vorgang.seiteGeht(true)
+        XCTAssertFalse(vorgang.gescheitert(lauf, nein, dahinter: true))
+        XCTAssertEqual(haptik, [], "Das macht die Seite dahinter.")
+        vorgang.seiteGeht(false)
+        XCTAssertEqual(vorgang.fehler, nein, "Bleibt sie doch, steht der Grund auch am Knopf.")
+        XCTAssertFalse(vorgang.gesperrt)
+
+        // Dahinter ist kein Platz fuer den Grund, etwa bei "Passwort vergessen": Er steht hier, falls die Seite bleibt.
+        vorgang = Vorgang(uhr: uhr.uhr)
+        let zweiter = try starte()
+        vorgang.seiteGeht(true)
+        XCTAssertTrue(vorgang.gescheitert(zweiter, nein))
+        XCTAssertEqual(haptik, [.error])
+        XCTAssertEqual(angesagt, [nein.text])
+    }
+
+    /// Ein anderer Tab liegt davor: Der Versuch gehoert weiter zur Seite und bleibt gesperrt. Den Haken saehe niemand, also ohne ihn weiter.
+    func testAndererTabDavor() async throws {
+        for (imWechsel, ruhig) in [(false, false), (true, false), (true, true)] {
+            uhr.ruhig = ruhig
+            (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
+            let lauf = try starte()
+            andererTab {
+                if imWechsel { gelungen(lauf) }
+                XCTAssertEqual(gewechselt, [], "Die Leiste kaeme noch in der alten Seite und spraeche zweimal.")
+            }
+            XCTAssertNil(vorgang.starte())
+            if !imWechsel {
+                await uhr.vor(300)
+                XCTAssertEqual(angesagt, [], "Im anderen Tab laedt nichts.")
+                gelungen(lauf)
+            }
+            XCTAssertEqual(gewechselt, [.verpasst])
+        }
+        uhr.ruhig = false
+        XCTAssertEqual(haptik, [.success, .success, .success])
+
+        // Rechtzeitig zurueck: wie sonst. Und noch einmal weg, solange der Haken steht.
+        for wieder in [false, true] {
+            (vorgang, gewechselt) = (Vorgang(uhr: uhr.uhr), [])
+            let lauf = try starte()
+            andererTab()
+            vorgang.seiteGeht(false)
+            gelungen(lauf)
+            await uhr.vor(340)
+            XCTAssertEqual(gewechselt, [])
+            if wieder { andererTab() }
+            XCTAssertEqual(gewechselt, wieder ? [.gezeigt] : [], "Im anderen Tab wartet der Wechsel nicht.")
+            await uhr.vor(240)
+            XCTAssertEqual(gewechselt, [.gezeigt])
+        }
+        XCTAssertEqual(haptik, [.success, .success, .success, .success, .success])
+    }
+
+    /// Eine Absage gehoert auch hinter dem anderen Tab zur Seite. Der Grund bleibt dort stehen, vorgelesen wird er einmal.
+    func testAbsageHinterDemAnderenTab() async throws {
+        for imWechsel in [false, true] {
+            let (lauf, bisher) = (try starte(), angesagt.count)
+            andererTab { if imWechsel { XCTAssertTrue(vorgang.gescheitert(lauf, nein, dahinter: true)) } }
+            if !imWechsel { XCTAssertTrue(vorgang.gescheitert(lauf, nein, dahinter: true)) }
+            XCTAssertEqual(angesagt.count, bisher, "Im anderen Tab steht davon nichts.")
+            for _ in 1...2 { vorgang.seiteGeht(false) }
+            XCTAssertEqual(vorgang.fehler, nein)
+            XCTAssertEqual(angesagt.count, bisher + 1)
+            andererTab()
+            vorgang.seiteGeht(false)
+            XCTAssertEqual(vorgang.fehler, nein)
+            XCTAssertEqual(angesagt.count, bisher + 1)
+        }
+
+        // Im roten Kreis gegangen: vorgelesen ist der Grund schon, gelesen noch nicht.
+        XCTAssertTrue(vorgang.gescheitert(try starte(), nein))
+        andererTab()
+        await uhr.vor(220)
+        vorgang.seiteGeht(false)
+        XCTAssertEqual(vorgang.fehler, nein)
+        XCTAssertEqual(angesagt, [nein.text, nein.text, nein.text])
+        XCTAssertEqual(haptik, [.error, .error, .error])
+    }
+
+    /// Eigene Bestaetigungsseite: weiter ohne Kreis.
+    func testSofortWeiter() async throws {
+        let lauf = try starte()
+        await uhr.vor(300)
+        XCTAssertTrue(vorgang.sofortGelungen(lauf, meldung: "Unterwegs."))
+        XCTAssertEqual(vorgang.phase, .ruhe)
+        XCTAssertFalse(vorgang.sofortGelungen(lauf, meldung: "Unterwegs."))
+        XCTAssertEqual(angesagt, ["Wird geladen", "Unterwegs."])
+        XCTAssertEqual(haptik, [.success])
+    }
+
+    /// Die Seite dahinter wiederholt den Haken nicht, liest ihn aber vor. Hat ihn niemand gesehen, sagt sie es selbst.
+    func testWasDieSeiteDahinterSagt() {
+        XCTAssertNil(Haken.gezeigt.leiste("Gespeichert."))
+        XCTAssertEqual(angesagt, ["Gespeichert."])
+        XCTAssertEqual(Haken.verpasst.leiste("Gespeichert."), "Gespeichert.")
+        XCTAssertEqual(angesagt, ["Gespeichert."], "Die Leiste liest sich selbst vor.")
+    }
+
+    /// Ein anderes Feld raeumt den Grund nicht weg, auch nicht, wenn es sich noch waehrend des Versuchs aendert.
+    func testGrundGehoertZumFeld() async throws {
+        let amFeld = Fehlschlag(text: "Zu kurz.", feld: "a")
+        var lauf = try starte()
+        vorgang.eingabeGeaendert("b")
+        vorgang.gescheitert(lauf, amFeld)
+        await uhr.vor(220)
+        vorgang.eingabeGeaendert("b")
+        XCTAssertEqual(vorgang.feldfehler("a"), "Zu kurz.")
+        vorgang.eingabeGeaendert("a")
+        XCTAssertNil(vorgang.fehler)
+
+        lauf = try starte()
+        vorgang.eingabeGeaendert("a")
+        vorgang.gescheitert(lauf, amFeld)
+        await uhr.vor(220)
+        XCTAssertNil(vorgang.fehler)
+        XCTAssertEqual(haptik, [.error])
+
+        vorgang.gescheitert(try starte(), nein)
+        await uhr.vor(220)
+        vorgang.eingabeGeaendert("b")
+        XCTAssertNil(vorgang.fehler, "Ohne Feld gilt der Grund der ganzen Eingabe.")
     }
 
     func testFehlerHaeltDenBalkenAnUndZeigtDanachDenGrund() async throws {
@@ -91,10 +399,10 @@ final class KnopfVorgangTests: BildschirmTestfall {
         XCTAssertEqual(vorgang.fehler, nein)
         await uhr.vor(220)
         XCTAssertEqual(vorgang.fehler, stille)
-        XCTAssertTrue(vorgang.gelungen(try starte(), meldung: "Gespeichert."))
+        gelungen(try starte())
         XCTAssertNil(vorgang.fehler)
-        XCTAssertEqual(angesagt, [nein.text, stille.text, "Gespeichert."])
-        XCTAssertEqual(haptik, [.error, .error, .success])
+        XCTAssertEqual(angesagt, [nein.text, stille.text])
+        XCTAssertEqual(haptik, [.error, .error])
     }
 
     func testTippInJederPhase() async throws {
@@ -113,12 +421,120 @@ final class KnopfVorgangTests: BildschirmTestfall {
 
         await uhr.vor(100)
         XCTAssertEqual(vorgang.phase, .laden)
-        XCTAssertTrue(vorgang.gelungen(lauf, meldung: "Gespeichert."))
-        await uhr.vor(100)
+        gelungen(lauf)
+        XCTAssertNil(vorgang.starte(), "Gesperrt im Kreis.")
+        await uhr.vor(340)
+        XCTAssertNil(vorgang.starte(), "Und im Haken.")
+    }
+
+    /// Taete ein zweiter Versuch vielleicht etwas doppelt, zaehlt ein Tipp erst, wenn der Grund aufgeklappt ist und dann
+    /// 400 ms dastand. Wo Wiederholen sicher ist, bleibt es bei `testTippInJederPhase`.
+    func testUnklarerAusgangWillGelesenSein() async throws {
+        vorgang.gescheitert(try starte(), offen)
+        XCTAssertFalse(vorgang.gesperrt, "Eingaben und Schliessen sind sofort wieder frei.")
+        await uhr.vor(219)
+        XCTAssertNil(vorgang.starte(), "Im roten Kreis steht der Grund noch nicht da.")
+        await uhr.vor(1)
+        XCTAssertEqual(vorgang.fehler, offen)
+        vorgang.eingabeGeaendert()
+        XCTAssertEqual(vorgang.fehler, offen, "Das hat noch niemand gelesen.")
+        await uhr.vor(320)
+        XCTAssertNil(vorgang.starte(), "Erst jetzt ist er ganz aufgeklappt.")
+        await uhr.vor(399)
+        XCTAssertNil(vorgang.starte())
+        await uhr.vor(1)
+        XCTAssertNotNil(vorgang.starte())
+        XCTAssertEqual(angesagt, [offen.text])
+        XCTAssertEqual(haptik, [.error])
+
+        // Am Feld und bei einem Nein weiss man, dass nichts ankam.
+        for klar in [nein, stille, Fehlschlag(text: "Ungültig.", feld: "iban", ohneAntwort: true)] {
+            vorgang = Vorgang(uhr: uhr.uhr)
+            vorgang.gescheitert(try starte(), klar)
+            XCTAssertNotNil(vorgang.starte(), klar.text)
+        }
+    }
+
+    /// Steht am Knopf schon ein Grund, wechselt nur der Text. Bei "Bewegung reduzieren" blendet er kuerzer ein, als er aufklappt.
+    func testLesezeitBeginntWennDerGrundGanzDasteht() async throws {
+        let amFeld = Fehlschlag(text: "Ungültig.", feld: "iban")
+        for (davor, ruhig, bisErDasteht) in [(nil, false, 320), (amFeld, false, 320), (nein, false, 0), (nil, true, 120), (nein, true, 0)] {
+            let fall = "\(davor?.text ?? "Nichts") davor, ruhig: \(ruhig)"
+            uhr.ruhig = ruhig
+            vorgang = Vorgang(uhr: uhr.uhr)
+            if let davor {
+                vorgang.gescheitert(try starte(), davor)
+                await uhr.vor(220)
+                await uhr.vor(1000)
+            }
+            vorgang.gescheitert(try starte(), offen)
+            await uhr.vor(220)
+            XCTAssertEqual(vorgang.fehler, offen, fall)
+            if bisErDasteht > 0 { await uhr.vor(bisErDasteht) }
+            await uhr.vor(399)
+            XCTAssertNil(vorgang.starte(), fall)
+            await uhr.vor(1)
+            XCTAssertNotNil(vorgang.starte(), fall)
+        }
+    }
+
+    /// Gelesen wird nur, wo jemand hinsieht: Hinter einem anderen Tab, unter dem Finger und im Hintergrund zaehlt die Zeit nicht.
+    /// Stand der Grund davor noch nicht ganz da, klappt er danach vielleicht erst auf.
+    func testLesezeitNurImVordergrund() async throws {
+        let wege: [(String, weg: () -> Void, zurueck: () -> Void)] = [
+            ("Tab", { self.andererTab() }, { self.vorgang.seiteGeht(false) }),
+            ("Finger", { self.vorgang.seiteGeht(true) }, { self.vorgang.seiteGeht(false) }),
+            ("App", { self.vorgang.appRuht(true) }, { self.vorgang.appRuht(false) }),
+        ]
+        for (name, weg, zurueck) in wege {
+            // Im roten Kreis, beim Aufklappen, und als der Grund schon 300 ms dastand.
+            for (bisher, bisErDasteht) in [([100], 320), ([220, 100], 320), ([220, 320, 300], 0)] {
+                vorgang = Vorgang(uhr: uhr.uhr)
+                vorgang.gescheitert(try starte(), offen)
+                for ms in bisher { await uhr.vor(ms) }
+                weg()
+                for _ in 0..<3 { await uhr.vor(2000) }
+                XCTAssertNil(vorgang.starte(), "\(name) \(bisher)")
+                zurueck()
+                if bisErDasteht > 0 { await uhr.vor(bisErDasteht) }
+                await uhr.vor(399)
+                XCTAssertNil(vorgang.starte(), "\(name) \(bisher)")
+                await uhr.vor(1)
+                XCTAssertNotNil(vorgang.starte(), "\(name) \(bisher)")
+            }
+        }
+    }
+
+    /// Kam die Antwort erst, als niemand hinsah, beginnt die Zeit mit dem Grund beim Wiederkommen.
+    func testLesezeitNachDemWiederkommen() async throws {
+        var lauf = try starte()
+        andererTab()
+        vorgang.gescheitert(lauf, offen)
+        await uhr.vor(5000)
+        XCTAssertNil(vorgang.starte())
+        vorgang.seiteGeht(false)
+        await uhr.vor(320)
+        await uhr.vor(399)
+        XCTAssertNil(vorgang.starte())
+        await uhr.vor(1)
+
+        // Hier steht der alte Grund noch da.
         lauf = try starte()
-        await uhr.vor(100)
-        XCTAssertEqual(vorgang.phase, .gestartet)
-        XCTAssertFalse(vorgang.zeigtBalken)
+        vorgang.appRuht(true)
+        vorgang.gescheitert(lauf, offen)
+        await uhr.vor(5000)
+        vorgang.appRuht(false)
+        await uhr.vor(220)
+        await uhr.vor(399)
+        XCTAssertNil(vorgang.starte())
+        await uhr.vor(1)
+        XCTAssertNotNil(vorgang.starte())
+
+        // Von vorn begonnen, etwa mit einem neuen Link: Da gibt es nichts mehr zu lesen.
+        vorgang = Vorgang(uhr: uhr.uhr)
+        vorgang.gescheitert(try starte(), offen)
+        vorgang.vergiss()
+        XCTAssertNotNil(vorgang.starte())
     }
 
     /// Ein frisches Bild zeigte bei einem Feldfehler sofort den Kreis. Es braucht nur, wer in die Bewegung tippt.
@@ -136,15 +552,12 @@ final class KnopfVorgangTests: BildschirmTestfall {
         let alt = try starte()
         vorgang.vergiss()
         XCTAssertFalse(vorgang.laeuft)
-        XCTAssertFalse(vorgang.gelungen(alt, meldung: "Gespeichert."), "Der Aufrufer schliesst dann auch nichts.")
-        let neu = try starte()
-        vorgang.gescheitert(alt, nein)
+        XCTAssertNotNil(vorgang.starte())
+        XCTAssertFalse(vorgang.gescheitert(alt, nein), "Der Aufrufer sagt es dann auf der Seite dahinter.")
         await uhr.vor(300)
         XCTAssertEqual(vorgang.phase, .laden, "Der neue Versuch laeuft weiter.")
-        XCTAssertTrue(vorgang.gelungen(neu, meldung: "Gespeichert."))
-        XCTAssertFalse(vorgang.gelungen(neu, meldung: "Gespeichert."), "Ein Versuch, ein Ergebnis.")
-        XCTAssertEqual(angesagt, ["Wird geladen", "Gespeichert."])
-        XCTAssertEqual(haptik, [.success])
+        XCTAssertEqual(angesagt, ["Wird geladen"])
+        XCTAssertEqual(haptik, [])
     }
 
     /// Ein Nein gilt der alten Eingabe. Eine fehlende Antwort bleibt wichtig: Die Aktion kann angekommen sein.
@@ -204,6 +617,27 @@ final class KnopfVorgangTests: BildschirmTestfall {
         }
     }
 
+    /// Gelungen: gruener Kreis, dann der Haken. Ohne Bewegung ist beides sofort fertig, und der Knopf dahinter weg.
+    func testGruenerKreisMitHaken() async throws {
+        for ruhig in [false, true] {
+            vorgang = Vorgang(uhr: uhr.uhr)
+            uhr.ruhig = ruhig
+            await zeigeKnopf(ruhig: ruhig)
+            gelungen(try starte())
+            await buehne.atme(0.6)
+            let kreis = try hakenbild()
+            XCTAssertGreaterThan(kreis.aussen, 0.97, "Links und rechts ist nur noch der Hintergrund.")
+            XCTAssertTrue(kreis.gruen, "Nicht blau oder rot.")
+            XCTAssertEqual(kreis.haken > 40, ruhig, "Der Haken kommt nach dem Kreis.")
+            await uhr.vor(340)
+            await buehne.atme(0.5)
+            XCTAssertGreaterThan(try hakenbild().haken, 40)
+            XCTAssertEqual(buehne.texte(), ["Speichern"], "Der Name bleibt, das Zeichen wird nicht vorgelesen.")
+            haengeAn(buehne.bild(), name: "vorgang-haken-\(ruhig ? "ruhig" : "bewegt")")
+            await uhr.vor(240)
+        }
+    }
+
     func testNameInJederPhase() async throws {
         await zeigeKnopf()
         func name() -> [String] { buehne.texte() }
@@ -217,9 +651,11 @@ final class KnopfVorgangTests: BildschirmTestfall {
         await uhr.vor(220)
         await buehne.atme()
         XCTAssertEqual(name(), ["Erneut versuchen"])
-        _ = try starte()
+        gelungen(try starte())
         await buehne.atme()
-        XCTAssertEqual(name(), ["Erneut versuchen"], "Der Name wechselt nicht unter dem Finger.")
+        XCTAssertEqual(name(), ["Erneut versuchen"], "Der Name wechselt nicht unter dem Finger, auch nicht im Kreis.")
+        await uhr.vor(340)
+        await uhr.vor(240)
     }
 
     /// Wird die Ansicht neu gebaut, spielt nichts ein zweites Mal.
@@ -280,6 +716,8 @@ final class KnopfVorgangTests: BildschirmTestfall {
         buehne.zeige(PasswortSetzenBildschirm(zustand: .bereit(konto: nil)).environment(a.sitzung()), schrift: .accessibility5)
         await buehne.warteAuf(["Passwort festlegen"])
         buehne.tippeText("geheim123")
+        // Im Testfenster rollt nichts hinter der Tastatur hervor; ob sie da ist, haengt am Simulator.
+        buehne.fenster.endEditing(true)
         await buehne.atme(0.5)
         XCTAssertTrue(buehne.tippe("Passwort festlegen"))
         let fehlt = await buehne.warteAuf([PasswortTexte.setzenOhneAntwort])
@@ -481,6 +919,12 @@ final class KnopfVorgangTests: BildschirmTestfall {
         XCTAssertTrue(buehne.tippe("Anmelden"))
         var fehlt = await buehne.warteAuf([Anmeldefehler.verbindung, "Erneut versuchen"])
         XCTAssertEqual(fehlt, [])
+        a.setzeFuerAlle { _ in .json("<html>Too many requests</html>", status: 429) }
+        XCTAssertTrue(buehne.tippe("Erneut versuchen"))
+        fehlt = await buehne.warteAuf([Anmeldefehler.zuVieleVersuche])
+        XCTAssertEqual(fehlt, [])
+        XCTAssertFalse(buehne.enthaelt("Erneut versuchen"), "Der Grund sagt: warten.")
+        a.setzeFuerAlle { _ in .netzfehler(.timedOut) }
 
         buehne.zeige(PasswortSetzenBildschirm(zustand: .bereit(konto: nil)).environment(a.sitzung()))
         await buehne.warteAuf(["Passwort festlegen"])
@@ -560,6 +1004,15 @@ final class KnopfVorgangTests: BildschirmTestfall {
         let bild = try Pixel(buehne.bild())
         let mitte = bild.hoehe / 2
         return (bild.rot(110, mitte), bild.rot(bild.breite / 2, mitte - 40), bild.rot(bild.breite - 110, mitte))
+    }
+
+    /// Aussen neben dem Kreis, ob sein Rand gruen ist und wie viele weisse Punkte darin liegen.
+    private func hakenbild() throws -> (aussen: Double, gruen: Bool, haken: Int) {
+        let bild = try Pixel(buehne.bild())
+        let (x, y) = (bild.breite / 2, bild.hoehe / 2)
+        let weiss = (-24...24).flatMap { dx in (-24...24).filter { bild.rot(x + dx, y + $0) > 0.9 } }.count
+        let gruen = bild.gruen(x, y - 44) > max(bild.rot(x, y - 44), bild.blau(x, y - 44)) + 0.1
+        return (min(bild.rot(110, y), bild.rot(bild.breite - 110, y)), gruen, weiss)
     }
 
     private func lage(_ name: String) throws -> CGRect {

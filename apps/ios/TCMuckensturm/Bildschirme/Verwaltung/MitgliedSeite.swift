@@ -119,8 +119,7 @@ struct MitgliedSeite: View {
                     SchluesselAusgebenBlatt(
                         name: s.akte.name, mitgliedschaftId: m.id, pfandCent: s.akte.pfandCent,
                         keinNeuesPfand: Verwaltung.schluesselStand(m, heute: heute).keinNeuesPfand,
-                        fertig: { erledigt("Schlüssel ausgegeben.") }
-                    ) { f in
+                        weg: weg("Schlüssel ausgegeben.") {
                         // Wie im Web auch nach einer Ablehnung neu laden: Laesst sich an derselben
                         // Mitgliedschaft inzwischen kein Schluessel mehr ausgeben (schon einer
                         // ausgegeben, beendet), passt das Blatt nicht mehr und geht zu.
@@ -129,33 +128,23 @@ struct MitgliedSeite: View {
                            Verwaltung.schluesselStand(nm, heute: heute).aktionen.contains(.ausgeben) {
                             // Bleibt offen, aber mit dem frischen Stand (Pfand-Satz, Schalter).
                             blatt = .schluesselAusgeben(neu)
-                            return false
+                            return true
                         }
-                        blatt = nil
-                        meldung = nil
-                        fehlerMeldung = f
-                        return true
-                    }
+                        return false
+                    })
                 }
             case let .gemeinschaftBilden(s):
                 if let m = s.mitgliedschaft {
                     GemeinschaftBildenBlatt(
                         name: s.akte.name, personId: s.akte.personId, mitgliedschaftId: m.id,
-                        fertig: { erledigt("Beitragsgemeinschaft gebildet.") }
-                    ) { f in
+                        weg: weg("Beitragsgemeinschaft gebildet.") {
                         // Wie im Web auch nach einer Ablehnung neu laden: Besteht inzwischen eine
                         // Gemeinschaft (oder laesst sich keine mehr bilden), passt das Blatt nicht
                         // mehr und geht zu.
                         await laden(still: true, frisch: true)
-                        if let neu = stand?.wert?.mitgliedschaft, neu.id == m.id, neu.beitragsgemeinschaftId == nil,
-                           MitgliederLogik.kannGemeinschaftBilden(neu, heute: heute) {
-                            return false
-                        }
-                        blatt = nil
-                        meldung = nil
-                        fehlerMeldung = f
-                        return true
-                    }
+                        guard let neu = stand?.wert?.mitgliedschaft else { return false }
+                        return neu.id == m.id && neu.beitragsgemeinschaftId == nil && MitgliederLogik.kannGemeinschaftBilden(neu, heute: heute)
+                    })
                 }
             }
         }
@@ -389,14 +378,26 @@ struct MitgliedSeite: View {
         }
     }
 
-    private func erledigt(_ text: String) {
-        blatt = nil
-        fehlerMeldung = nil
-        meldung = text
-        // Bis zum Neuladen gesperrt, wie nach einer Aktion.
-        laeuft = true
-        sperreBisGeladen = true
-        Task { await laden() }
+    /// Senden aus einem Blatt. `passt`: laedt nach einem Fehler neu und sagt, ob das Blatt noch zum Stand passt; sonst geht es zu.
+    private func weg(_ erfolg: String, passt: @escaping () async -> Bool) -> Blattweg {
+        Blattweg(gespeichert: {
+            fehlerMeldung = nil
+            // Bis zum Neuladen gesperrt, wie nach einer Aktion.
+            laeuft = true
+            sperreBisGeladen = true
+            Task { await laden() }
+        }, nachsehen: { fehler in
+            if await passt() { return .passt }
+            blatt = nil
+            meldung = nil
+            fehlerMeldung = MitgliederLogik.aufDerSeite(fehler)
+            return .geschlossen
+        }, fertig: { haken in
+            if haken.schliesst { blatt = nil }
+            meldung = haken.leiste(erfolg)
+            // Sonst staenden zwei Leisten uebereinander. Was beim Laden scheiterte, zeigt die Seite auch selbst.
+            if meldung != nil { fehlerMeldung = nil }
+        })
     }
 
     private func ausfuehren(_ f: MitgliedFrage) async {
@@ -440,44 +441,31 @@ private struct SchluesselAusgebenBlatt: View {
     let mitgliedschaftId: String
     let pfandCent: Int
     let keinNeuesPfand: String?
-    let fertig: () -> Void
-    /// Bekommt den Fehler; die Seite laedt still neu (die Antwort kann nach dem
-    /// Speichern verloren gegangen sein) und sagt, ob das Blatt zugeht.
-    let fehlgeschlagen: (String) async -> Bool
+    let weg: Blattweg
 
     @State private var vorApp = false
-    @State private var laeuft = false
-    @State private var fehler: String?
+    @State private var vorgang = Vorgang()
 
     var body: some View {
         let fall = MitgliederLogik.pfandFall(pfandCent: pfandCent, keinNeuesPfand: keinNeuesPfand)
         VerwaltungsBlatt(
             kicker: name, titel: "Schlüssel ausgeben", knopf: "Ausgeben",
-            geaendert: vorApp, laeuft: laeuft, fehler: fehler, aktion: { ausgeben(fall) }
+            geaendert: vorApp, vorgang: vorgang, aktion: { ausgeben(fall) }
         ) {
             if case .fordern = fall {
                 SchalterZeile(titel: "Pfand schon vor der App bezahlt", an: $vorApp)
             }
             BlattSatz(text: MitgliederLogik.pfandSatz(fall, ohneForderung: vorApp))
         }
+        .onChange(of: vorApp) { vorgang.eingabeGeaendert() }
     }
 
     private func ausgeben(_ fall: MitgliederLogik.PfandFall) {
-        guard !laeuft else { return }
-        laeuft = true
-        fehler = nil
         let d = Mitgliederdaten(sitzung.rpc)
         let ohne = MitgliederLogik.ohneForderung(fall, schalter: vorApp)
         let id = mitgliedschaftId
-        Task {
-            let f = await d.schluesselAusgeben(mitgliedschaftId: id, ohneForderung: ohne)
-            if let f {
-                let zu = await fehlgeschlagen(f)
-                if !zu { fehler = f }
-            } else {
-                fertig()
-            }
-            laeuft = false
+        vorgang.sende(weg, ohneAntwort: MitgliederLogik.schluesselOhneAntwort) {
+            await d.schluesselAusgeben(mitgliedschaftId: id, ohneForderung: ohne)
         }
     }
 }
@@ -489,10 +477,7 @@ private struct GemeinschaftBildenBlatt: View {
     let name: String
     let personId: String
     let mitgliedschaftId: String
-    let fertig: () -> Void
-    /// Bekommt den Fehler; die Seite laedt still neu (die Antwort kann nach dem
-    /// Speichern verloren gegangen sein) und sagt, ob das Blatt zugeht.
-    let fehlgeschlagen: (String) async -> Bool
+    let weg: Blattweg
 
     @State private var suche = ""
     @State private var treffer: Abschnitt<[VerwaltetePerson]>?
@@ -502,8 +487,7 @@ private struct GemeinschaftBildenBlatt: View {
     @State private var arten: Abschnitt<[Beitragsart]>?
     @State private var art: String = ""
     @State private var korrektur = false
-    @State private var laeuft = false
-    @State private var fehler: String?
+    @State private var vorgang = Vorgang()
 
     /// Die vorgewaehlte Beitragsart (nur eine fuer Paare); jede andere Wahl ist eine Eingabe.
     @State private var vorgewaehlt = ""
@@ -519,7 +503,7 @@ private struct GemeinschaftBildenBlatt: View {
     var body: some View {
         VerwaltungsBlatt(
             kicker: name, titel: "Beitragsgemeinschaft bilden", knopf: "Beitragsgemeinschaft bilden",
-            gesperrt: !bereit, geaendert: geaendert, laeuft: laeuft, fehler: fehler, aktion: bilden
+            gesperrt: !bereit, geaendert: geaendert, vorgang: vorgang, aktion: bilden
         ) {
             AbschnittKopf(titel: "Partner")
             if let p = partner {
@@ -580,6 +564,9 @@ private struct GemeinschaftBildenBlatt: View {
             SchalterZeile(titel: "Schon ab diesem Jahr", an: $korrektur).padding(.top, 8)
             BlattSatz(text: MitgliederLogik.gemeinschaftSatz(korrektur: korrektur, jetzt: Date()))
         }
+        .onChange(of: partner?.id) { vorgang.eingabeGeaendert() }
+        .onChange(of: art) { vorgang.eingabeGeaendert() }
+        .onChange(of: korrektur) { vorgang.eingabeGeaendert() }
         .task(id: suche) {
             guard partner == nil else { return }
             if treffer != nil { try? await Task.sleep(for: .milliseconds(300)) }
@@ -613,20 +600,11 @@ private struct GemeinschaftBildenBlatt: View {
     }
 
     private func bilden() {
-        guard !laeuft, let b = partnerMitgliedschaft?.wert.flatMap({ $0 }), !art.isEmpty else { return }
-        laeuft = true
-        fehler = nil
+        guard let b = partnerMitgliedschaft?.wert.flatMap({ $0 }), !art.isEmpty else { return }
         let d = Mitgliederdaten(sitzung.rpc)
         let (a, beitragsart, k) = (mitgliedschaftId, art, korrektur)
-        Task {
-            let f = await d.gemeinschaftBilden(a: a, b: b, beitragsart: beitragsart, korrektur: k)
-            if let f {
-                let zu = await fehlgeschlagen(f)
-                if !zu { fehler = f }
-            } else {
-                fertig()
-            }
-            laeuft = false
+        vorgang.sende(weg, ohneAntwort: MitgliederLogik.gemeinschaftOhneAntwort) {
+            await d.gemeinschaftBilden(a: a, b: b, beitragsart: beitragsart, korrektur: k)
         }
     }
 }

@@ -10,8 +10,9 @@
  *
  * Gestaltet nach dem Entwurf "hell und luftig": eigene Seiten mit rundem
  * Zurueck oben, Felder mit dem Etikett oben, unten gross "Speichern". Ein
- * Fehler mit Feld steht unter dem Feld, sonst oben. Wer etwas geaendert
- * hat, wird vor dem Verwerfen gefragt.
+ * Fehler mit Feld steht unter dem Feld, sonst am Knopf. Klappt es, wird der
+ * Knopf zum Haken, dann schliesst die Seite. Wer etwas geaendert hat, wird
+ * vor dem Verwerfen gefragt.
  */
 
 import SwiftUI
@@ -20,33 +21,80 @@ struct KontoBlattInhalt: View {
     @Environment(Sitzung.self) private var sitzung
     let art: KontoBlatt
     let inhalt: KontoInhalt?
+    /// Eine Aenderung aus diesen Formularen ist unterwegs oder noch nicht nachgeladen. So lange wartet ein neu
+    /// geoeffnetes: Aus dem alten Stand schriebe es Altes zurueck oder boete dieselbe Aktion noch einmal an.
+    /// Als Wert neben `inhalt`: Ein Binding waere einen Durchlauf eher da als der neue Stand.
+    var veraltet = false
+    /// Zaehlt, was unterwegs ist: +1 beim Absenden, -1 mit der Antwort.
+    var zaehle: (Int) -> Void = { _ in }
     /// Von der Bankseite zum Formular des Mandats; nil, wo es das nicht gibt.
     var zuMandat: (() -> Void)?
+    let erneut: Erneut
     let zu: () -> Void
-    /// Gespeichert: Blatt zu, die Meldung steht auf der Seite.
-    let gespeichert: (String) -> Void
-    /// Etwas hat sich geaendert, das Blatt bleibt offen (Einwilligungen).
-    let geaendert: () -> Void
-    let erneut: () -> Void
+    /// Haelt die Seite dahinter: Der erste Auftrag kann auch ankommen, wenn das Formular schon wieder zu ist.
+    var offenesMandat: Binding<OffenesMandat?> = .constant(nil)
+    /// Gespeichert, der Haken stand da oder wurde verpasst: Blatt zu, der Text gehoert der Seite dahinter.
+    let gespeichert: (String, Haken) -> Void
+    /// Nicht geklappt, und das Blatt war da schon zu.
+    let gescheitert: (String) -> Void
+    /// Geaendert, oder das ist ohne Antwort offen: neu laden. Ab hier gilt `inhalt` als veraltet. Fertig, sobald ein
+    /// neuerer Stand da ist.
+    let geaendert: () -> Task<KontoInhalt?, Never>
 
+    @State private var vorgang = Vorgang()
+    /// Was beim Absenden dastand. Das Nachladen soll unter dem Haken weder Inhalt noch Knopf austauschen.
+    @State private var fest: KontoInhalt?
+    /// Der letzte Stand ohne Ladefehler; nil, solange noch keiner zu sehen war. Scheitert das Nachladen, bleibt ein
+    /// offenes Formular damit stehen, sonst waere die Eingabe weg.
+    @State private var letzter: KontoInhalt?
+    @State private var merkmale = OffeneMerkmale()
+    /// Felder, die schon ohne Antwort hinausgingen. Was davon gilt, ist offen, also gehen sie bei jedem weiteren Versuch mit.
+    @State private var ungewiss: Set<String> = []
+
+    private var stand: KontoInhalt? { fest ?? (ladefehler == nil ? inhalt : letzter) }
+    /// Dieses Formular aendert, was geladen ist.
+    private var brauchtStand: Bool { art != .bank && art != .passwort }
+    private var ladefehler: String? {
+        switch art {
+        case .bank, .passwort: nil
+        case .mandat: inhalt?.mandat.fehler ?? inhalt?.vorschau.fehler
+        case .einwilligungen: inhalt?.merkmale.fehler
+        case .daten, .notfall, .tennis, .loeschen: inhalt?.profil.fehler
+        }
+    }
+    /// Noch nichts da, was sich aendern liesse.
+    private var ohneStand: Bool { brauchtStand && letzter == nil && (inhalt == nil || veraltet || ladefehler != nil) }
     private var daten: Kontodaten { Kontodaten(sitzung.rpc) }
 
     var body: some View {
         Group {
             switch art {
+            case _ where ohneStand:
+                FormBlatt(titel: titel, art: art == .loeschen ? .blatt : .seite, zu: zu) {
+                    if !veraltet, let ladefehler {
+                        FehlerZeile(text: ladefehler, erneut: erneut)
+                    } else {
+                        ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
+                    }
+                }
             case .daten, .notfall: formular
             case .tennis: tennis
             case .einwilligungen:
                 FormBlatt(titel: titel, zu: zu) { einwilligungen }
+                    // Hinter einem anderen Tab ist die Seite noch offen: Dort steht der Grund am Feld.
+                    .beimSeitenwechsel { geht, andererTab in merkmale.verlassen = geht && !andererTab }
             case .bank:
-                let knopf = inhalt?.mandat.fehler == nil ? mandatAktion?.knopf : nil
+                let knopf = stand?.mandat.fehler == nil ? mandatAktion?.knopf : nil
                 FormBlatt(titel: titel, grosserTitel: true, speichern: knopf == nil ? nil : zuMandat, speichernLabel: knopf ?? "", zu: zu) { bank }
             case .mandat: mandat
-            case .passwort: PasswortAendern(zu: zu, gespeichert: gespeichert)
-            case .loeschen: EndeFormular(profil: inhalt?.profil.wert ?? nil, daten: daten, zu: zu, geaendert: geaendert)
+            case .passwort: PasswortAendern(vorgang: vorgang, zu: zu) { sende(ohneAntwort: PasswortTexte.setzenOhneAntwort, $0) }
+            case .loeschen: EndeFormular(profil: stand?.profil.wert ?? nil, daten: daten, vorgang: vorgang, zu: zu, senden: beende)
             }
         }
         .presentationDragIndicator(.visible)
+        .onChange(of: veraltet ? nil : inhalt, initial: true) { _, neu in
+            if let neu, ladefehler == nil { letzter = neu }
+        }
     }
 
     private var titel: String {
@@ -58,14 +106,81 @@ struct KontoBlattInhalt: View {
         case .bank: "Bankverbindung & Mandat"
         case .mandat: "Mandat"
         case .passwort: "Passwort ändern"
-        case .loeschen: KontoLogik.endeTitel(inhalt?.profil.wert ?? nil)
+        // Ohne Profil ist offen, was hier zu beenden oder zurueckzunehmen waere.
+        case .loeschen: ladefehler == nil ? KontoLogik.endeTitel(stand?.profil.wert ?? nil) : "Konto"
         }
+    }
+
+    // MARK: - Absenden
+
+    /// `ohneAntwort`: was dann zuerst zu pruefen ist; nil, wo ein zweiter Versuch nichts verdoppelt.
+    /// `tun` ergibt nil, wenn die Seite zuging, bevor etwas gesendet war.
+    private func sende(
+        ohneAntwort: String? = nil, fertig: ((String, Haken) -> Void)? = nil, _ tun: @escaping () async -> Ergebnis?
+    ) {
+        guard let lauf = vorgang.starte() else { return }
+        let vorher = fest
+        fest = stand
+        if brauchtStand { zaehle(1) }
+        Task {
+            guard let r = await tun() else {
+                if brauchtStand { zaehle(-1) }
+                return vorgang.ohneErgebnis(lauf)
+            }
+            // Vom Passwort steht im Konto nichts. Erst danach zaehlen: Dazwischen saehe der alte Stand wie der neue aus.
+            let neu = brauchtStand && (r.ok || r.ohneAntwort) ? geaendert() : nil
+            if brauchtStand { zaehle(-1) }
+            if r.ok { return vorgang.gelungen(lauf) { (fertig ?? gespeichert)(r.meldung, $0) } }
+            let zuerst = r.ohneAntwort ? ohneAntwort : nil
+            // Der Grund schickt ins Konto: Dann steht dort schon, was vielleicht doch angekommen ist.
+            if zuerst != nil { _ = await neu?.value }
+            let text = zuerst ?? r.meldung
+            let gezeigt = vorgang.gescheitert(lauf, Fehlschlag(
+                text: text, feld: r.feld, wiederholbar: r.ohneAntwort && zuerst == nil, ohneAntwort: r.ohneAntwort
+            ), dahinter: true)
+            // Was nur ein Feld betraf, ist mit der Seite erledigt.
+            if !gezeigt, r.feld == nil {
+                ErgebnisHaptik.senden(.error)
+                gescheitert(text)
+            }
+            // Ohne Antwort behaelt der Knopf seinen Namen. Das Mandat hat vor dem zweiten Versuch nachgesehen und zeigt, was gilt.
+            if !r.ohneAntwort { fest = art == .mandat ? nil : vorher }
+        }
+    }
+
+    /// Speichert, was vom bisherigen Stand abweicht, und dazu alles Ungewisse, auch wenn es wieder wie vorher dasteht.
+    private func speichere(_ neu: [String: String], _ bisher: [String: String?]) {
+        sende {
+            let neu = neu.mapValues { Optional($0) }
+            // Gleicht keiner Eingabe, das Feld gilt also immer als geaendert.
+            let bisher = bisher.merging(ungewiss.map { ($0, Optional("\u{0}")) }) { $1 }
+            let r = await daten.speichereProfil(neu: neu, alt: bisher)
+            if r.ohneAntwort { ungewiss.formUnion(Profil.profilAenderung(eingabe: neu, bisher: bisher).map(\.feld)) }
+            return r
+        }
+    }
+
+    /// Vor einem zweiten Mandat: neu laden. nil, wenn danach nicht feststeht, was gilt.
+    private func nachsehen() async -> KontoInhalt? {
+        let neu = await geaendert().value
+        return neu?.mandat.fehler == nil && neu?.vorschau.fehler == nil ? neu : nil
+    }
+
+    /// Kuendigen, zuruecknehmen, loeschen: Nach dem Haken weicht der Knopf der Meldung im Blatt.
+    private func beende(ohneAntwort: String, zeige: @escaping (String) -> Void, _ tun: @escaping () async -> Ergebnis) {
+        sende(ohneAntwort: ohneAntwort, fertig: { text, haken in
+            // Schon zu: Dann steht sie dahinter, auch wenn der Haken zu sehen war. Sie sagt mehr als er.
+            guard haken.schliesst else { return gespeichert(text, Haken(gesehen: false, schliesst: false)) }
+            // `fest` bleibt: Nach dem Loeschen gibt es kein Profil mehr, das Blatt hielte die Person sonst fuer ein Mitglied.
+            zeige(text)
+            vorgang.vergiss()
+        }, tun)
     }
 
     // MARK: - Meine Daten und Notfallkontakt
 
     @ViewBuilder private var formular: some View {
-        if let p = inhalt?.profil.wert ?? nil {
+        if let p = stand?.profil.wert ?? nil {
             if art == .daten {
                 Stammdatenformular(
                     titel: titel,
@@ -83,9 +198,10 @@ struct KontoBlattInhalt: View {
                     ],
                     gesperrt: [("E-Mail", p.email ?? "")].filter { !$0.1.isEmpty },
                     werte: p.formWerte,
+                    ungewiss: !ungewiss.isEmpty,
+                    vorgang: vorgang,
                     zu: zu,
-                    speichern: { neu in await daten.speichereProfil(neu: neu.mapValues { Optional($0) }, alt: p.felder) },
-                    gespeichert: gespeichert
+                    speichern: { speichere($0, p.felder) }
                 )
             } else {
                 Stammdatenformular(
@@ -99,16 +215,10 @@ struct KontoBlattInhalt: View {
                     ],
                     gesperrt: [],
                     werte: p.formWerte,
+                    ungewiss: !ungewiss.isEmpty,
+                    vorgang: vorgang,
                     zu: zu,
-                    speichern: { neu in await daten.speichereProfil(neu: neu.mapValues { Optional($0) }, alt: p.felder) },
-                    gespeichert: gespeichert
-                )
-            }
-        } else {
-            FormBlatt(titel: titel, zu: zu) {
-                FehlerZeile(
-                    text: inhalt?.profil.fehler ?? "Deine Daten konnten nicht geladen werden.",
-                    erneut: Erneut(laeuft: false, aktion: erneut)
+                    speichern: { speichere($0, p.felder) }
                 )
             }
         }
@@ -116,63 +226,56 @@ struct KontoBlattInhalt: View {
 
     // MARK: - Tennis
 
-    /// Erst wenn mein_profil() geladen ist; sonst wuerde Speichern Leeres schicken.
-    @ViewBuilder private var tennis: some View {
-        if let f = inhalt?.profil.fehler {
-            FormBlatt(titel: TennisLogik.titel, zu: zu) {
-                FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
+    private var tennis: some View {
+        TennisFormular(
+            profil: stand?.profil.wert ?? nil,
+            ungewiss: !ungewiss.isEmpty,
+            vorgang: vorgang,
+            zu: zu,
+            speichern: { lk, nuliga in
+                sende {
+                    let r = await daten.speichereTennis(lk: lk, nuligaId: nuliga)
+                    if r.ohneAntwort { ungewiss.insert(TennisLogik.feldLk) }
+                    return r
+                }
             }
-        } else {
-            TennisFormular(
-                profil: inhalt?.profil.wert ?? nil,
-                zu: zu,
-                speichern: { lk, nuliga in await daten.speichereTennis(lk: lk, nuligaId: nuliga) },
-                gespeichert: gespeichert
-            )
-        }
+        )
     }
 
     // MARK: - Einwilligungen
 
     @ViewBuilder private var einwilligungen: some View {
         if let f = inhalt?.merkmale.fehler {
-            FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
+            FehlerZeile(text: f, erneut: erneut)
         } else {
-            Einwilligungen(merkmale: KontoLogik.merkmale(inhalt?.merkmale.wert ?? []), daten: daten, geaendert: geaendert)
+            Einwilligungen(
+                merkmale: KontoLogik.merkmale(inhalt?.merkmale.wert ?? []), daten: daten, offen: merkmale, zaehle: zaehle,
+                gescheitert: gescheitert, geaendert: geaendert
+            )
         }
     }
 
     // MARK: - Bankverbindung & Mandat
 
-    private var mandatAktion: MandatAktion? { inhalt.map(KontoLogik.mandatAktion) }
+    private var mandatAktion: MandatAktion? { stand.map(KontoLogik.mandatAktion) }
 
     /// Das eigene Mandat hinzufuegen oder wechseln; geht es nicht, steht hier, warum.
     @ViewBuilder private var mandat: some View {
-        if let inhalt, inhalt.mandat.fehler == nil, inhalt.vorschau.fehler == nil {
-            if let knopf = mandatAktion?.knopf, let vorschau = inhalt.vorschau.wert ?? nil {
-                MandatFormular(
-                    titel: knopf, vorschau: vorschau, hinweise: KontoLogik.mandatHinweise(inhalt),
-                    daten: daten, zu: zu, gespeichert: gespeichert
-                )
-            } else {
-                FormBlatt(titel: titel, zu: zu) { FormMeldung(text: mandatAktion?.text ?? "") }
-            }
+        if let stand, let knopf = mandatAktion?.knopf, let vorschau = stand.vorschau.wert ?? nil {
+            MandatFormular(
+                titel: knopf, vorschau: vorschau, hinweise: KontoLogik.mandatHinweise(stand), bisher: KontoLogik.mandatKennung(stand),
+                daten: daten, vorgang: vorgang, zu: zu, unbeantwortet: offenesMandat, nachsehen: nachsehen
+            ) { sende(ohneAntwort: KontoLogik.mandatOhneAntwort, $0) }
         } else {
-            FormBlatt(titel: titel, zu: zu) {
-                if let f = inhalt?.mandat.fehler ?? inhalt?.vorschau.fehler {
-                    FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
-                } else {
-                    ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
-                }
-            }
+            FormBlatt(titel: titel, zu: zu) { FormMeldung(text: mandatAktion?.text ?? "") }
         }
     }
 
     /// Das eigene Mandat; hinzufuegen und wechseln geht ueber den Knopf unten (TCM-123).
     @ViewBuilder private var bank: some View {
-        switch KontoLogik.bankAnzeige(mandat: inhalt?.mandat) {
+        switch KontoLogik.bankAnzeige(mandat: stand?.mandat) {
         case let .fehler(f):
-            FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
+            FehlerZeile(text: f, erneut: erneut)
         case let .mandat(alles):
             bankMandat(alles)
         case let .satz(text):
@@ -233,7 +336,10 @@ struct KontoBlattInhalt: View {
 
     /// Warum es hier keinen Knopf gibt.
     @ViewBuilder private var bankSatz: some View {
-        if let text = mandatAktion?.text {
+        let text = mandatAktion?.text
+        if text != Mandatregeln.gesperrt, let f = stand?.vorschau.fehler {
+            FehlerZeile(text: f, erneut: erneut)
+        } else if let text {
             Text(text).font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
         }
     }
@@ -254,50 +360,95 @@ private struct HinweisKasten: View {
     }
 }
 
+private extension Sitzung {
+    /// Wer gerade angemeldet ist. Ein Link kann das aendern, waehrend etwas unterwegs ist.
+    var konto: UUID? { client.auth.currentSession?.user.id }
+}
+
+/// Ein Auftrag blieb ohne Antwort. Kam er doch an, widerriefe derselbe das neue Mandat und legte noch eins an.
+struct OffenesMandat {
+    /// Nur dieses Konto darf es noch einmal versuchen. Ein anderes gaebe die Angaben sonst als seine aus.
+    let konto: UUID?
+    /// Die Kennung des letzten Mandats davor.
+    let vorher: String?
+}
+
 /// Das eigene Mandat hinzufuegen oder wechseln, mit den Feldern des Onboardings (TCM-123).
 private struct MandatFormular: View {
     let titel: String
     let vorschau: MandatVorschau
     let hinweise: [String]
+    /// Die Kennung des letzten eigenen Mandats.
+    let bisher: String?
     let daten: Kontodaten
+    let vorgang: Vorgang
     let zu: () -> Void
-    let gespeichert: (String) -> Void
+    @Binding var unbeantwortet: OffenesMandat?
+    /// Laedt neu; nil, wenn danach nicht feststeht, was gilt.
+    let nachsehen: () async -> KontoInhalt?
+    let senden: (@escaping () async -> Ergebnis?) -> Void
+
+    @Environment(Sitzung.self) private var sitzung
 
     /// Pflicht fuer jede Person und leer, ohne Vorschlag; ohne Namen bleibt der Knopf gesperrt.
     @State private var kontoinhaber = ""
     @State private var iban = ""
-    @State private var bestaetigt = false
-    @State private var fehler: String?
-    @State private var versuche = 0
-    @State private var laeuft = false
+    @State private var zugestimmt: Haekchen?
+
+    /// Wozu jemand Ja gesagt hat: zu diesem Text, und dass er dieses Mandat ersetzt. Steht inzwischen etwas anderes da, gilt es nicht mehr.
+    private struct Haekchen: Equatable {
+        let text: String
+        let bisher: String?
+    }
+
+    private var mandatstext: String { OnboardingLogik.mandatstext(vorschau) ?? "" }
+    private var haekchen: Haekchen { Haekchen(text: mandatstext, bisher: bisher) }
+    private var bestaetigt: Bool { zugestimmt == haekchen }
 
     private func leer(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         FormBlatt(
-            titel: titel, geaendert: !leer(iban) || !leer(kontoinhaber) || bestaetigt, laeuft: laeuft,
+            titel: titel, geaendert: !leer(iban) || !leer(kontoinhaber) || bestaetigt, vorgang: vorgang,
             speichern: absenden, speichernLabel: titel,
             speichernGesperrt: leer(iban) || leer(kontoinhaber) || !bestaetigt, zu: zu
         ) {
-            if let fehler { FormMeldung(text: fehler, versuch: versuche) }
             ForEach(hinweise, id: \.self) { HinweisKasten(text: $0) }
             MandatFelder(
-                mandatstext: OnboardingLogik.mandatstext(vorschau) ?? "",
-                kontoinhaber: $kontoinhaber, iban: $iban, bestaetigt: $bestaetigt
+                mandatstext: mandatstext,
+                // Nicht mit `onChange`: Leert `absenden` die Felder, soll der Grund dafuer stehen bleiben.
+                kontoinhaber: Binding(get: { kontoinhaber }, set: { kontoinhaber = $0; vorgang.eingabeGeaendert("kontoinhaber") }),
+                iban: Binding(get: { iban }, set: { iban = $0; vorgang.eingabeGeaendert("iban") }),
+                bestaetigt: Binding(get: { bestaetigt }, set: { zugestimmt = $0 ? haekchen : nil; vorgang.eingabeGeaendert("bestaetigt") }),
+                ibanFehler: vorgang.feldfehler("iban")
             )
         }
-        .onChange(of: iban) { fehler = nil }
     }
 
     private func absenden() {
-        guard !laeuft else { return }
-        laeuft = true
-        Task {
-            let r = await daten.erteileMandat(iban: iban, kontoinhaber: kontoinhaber, bestaetigt: bestaetigt)
-            laeuft = false
-            if r.ok { return gespeichert(r.meldung) }
-            fehler = r.meldung
-            versuche += 1
+        let (iban, inhaber, ja, bisher, text, konto) = (iban, kontoinhaber, bestaetigt, bisher, mandatstext, sitzung.konto)
+        senden {
+            if let unbeantwortet {
+                guard konto == unbeantwortet.konto, let stand = await nachsehen(), sitzung.konto == konto else {
+                    return .fehler(KontoLogik.mandatOhneAntwort)
+                }
+                if let jetzt = KontoLogik.mandatKennung(stand), jetzt != unbeantwortet.vorher {
+                    self.unbeantwortet = nil
+                    // Geklaert. Wer das neue Mandat beim Zustimmen noch nicht sah, beginnt von vorn.
+                    if jetzt != bisher {
+                        (self.iban, kontoinhaber, zugestimmt) = ("", "", nil)
+                        return .fehler(KontoLogik.mandatInzwischen)
+                    }
+                }
+                guard vorgang.nochOffen else { return nil }
+                if OnboardingLogik.mandatstext(stand.vorschau.wert ?? nil) ?? "" != text { return .fehler(KontoLogik.mandatstextNeu) }
+            }
+            var r = await daten.erteileMandat(iban: iban, kontoinhaber: inhaber, bestaetigt: ja)
+            // Ohne `feld` aus der Datenschicht: Das Onboarding zeigt denselben Fehler anders.
+            if !r.ok, !Iban.istGueltig(iban) { r.feld = "iban" }
+            if r.ok { unbeantwortet = nil }
+            if r.ohneAntwort, unbeantwortet == nil { unbeantwortet = OffenesMandat(konto: konto, vorher: bisher) }
+            return r
         }
     }
 }
@@ -307,7 +458,8 @@ private struct MandatFormular: View {
 /**
  * Seite eines Formulars wie im Entwurf: oben rund Zurueck (als Blatt: ✕) und
  * mittig der Titel, darunter der Inhalt, unten fest der grosse Knopf
- * ("Speichern"). Mit Aenderungen fragt Zurueck erst nach.
+ * ("Speichern"). Mit Aenderungen fragt Zurueck erst nach. Mit `vorgang` laedt
+ * der Knopf mit Balken und zeigt Fehler und Haken selbst.
  */
 struct FormBlatt<Inhalt: View>: View {
     enum Art { case seite, blatt }
@@ -317,6 +469,7 @@ struct FormBlatt<Inhalt: View>: View {
     var grosserTitel = false
     var geaendert = false
     var laeuft = false
+    var vorgang: Vorgang?
     /// nil: nichts zu speichern, kein Knopf unten.
     var speichern: (() -> Void)?
     var speichernLabel = "Speichern"
@@ -327,35 +480,26 @@ struct FormBlatt<Inhalt: View>: View {
 
     @State private var verwerfen = false
 
+    /// Ungesichert: Schliessen fragt erst nach.
+    private var offen: Bool { geaendert && vorgang?.bestaetigt != true }
+
     var body: some View {
         let seite = VStack(spacing: 0) {
             ZurueckKopf(
                 titel: grosserTitel ? "" : titel,
                 symbol: art == .blatt ? "xmark" : "chevron.left",
                 label: art == .blatt ? "Schließen" : "Zurück",
-                aktion: { geaendert ? (verwerfen = true) : zu() }
+                aktion: { offen ? (verwerfen = true) : schliesse() }
             )
-            .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfen, titleVisibility: .visible) {
-                Button("Verwerfen", role: .destructive, action: zu)
-                Button("Weiter bearbeiten", role: .cancel) {}
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    if grosserTitel {
-                        Text(titel)
-                            .font(.system(size: 32, weight: .heavy))
-                            .tracking(-0.8)
-                            .foregroundStyle(Farbe.ink)
-                            .padding(.horizontal, 4)
-                            .padding(.bottom, 10)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                    inhalt
+            .verwerfenFragen($verwerfen, vorgang: vorgang, verwerfen: schliesse)
+            Group {
+                if let vorgang {
+                    VorgangSeite(vorgang: vorgang, fuss: speichern.map {
+                        GrossKnopf(titel: speichernLabel, gesperrt: speichernGesperrt, vorgang: vorgang, aktion: $0)
+                    }) { spalte.eingabenStehen(vorgang.gesperrt) }
+                } else {
+                    ScrollView { spalte }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.top, 10)
-                .padding(.bottom, 24)
             }
             .scrollDismissesKeyboard(.interactively)
         }
@@ -365,17 +509,52 @@ struct FormBlatt<Inhalt: View>: View {
         .navigationTitle(titel)
         .modifier(FussKnopf(
             titel: speichernLabel, laeuft: laeuft, gesperrt: speichernGesperrt, hinweis: fussHinweis,
-            aktion: speichern
+            aktion: speichern, amInhalt: vorgang != nil
         ))
 
         if art == .blatt {
             NavigationStack { seite.zurueckWischen() }
-                .interactiveDismissDisabled(geaendert || laeuft)
+                .interactiveDismissDisabled(offen || laeuft || vorgang?.laeuft == true)
         } else {
             seite.navigationBarBackButtonHidden(true)
                 // Mit Aenderungen fragt erst "Änderungen verwerfen?"; Wischen ginge daran vorbei.
-                .zurueckWischenSperren(geaendert)
+                .zurueckWischenSperren(offen)
         }
+    }
+
+    private func schliesse() {
+        zu()
+        vorgang?.verlassen()
+    }
+
+    private var spalte: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if grosserTitel {
+                Text(titel)
+                    .font(.system(size: 32, weight: .heavy))
+                    .tracking(-0.8)
+                    .foregroundStyle(Farbe.ink)
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 10)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            inhalt
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .padding(.bottom, 24)
+    }
+}
+
+extension View {
+    /// "Änderungen verwerfen?" an der Stelle, die schliesst. Ist inzwischen gespeichert, gibt es nichts mehr zu fragen.
+    func verwerfenFragen(_ offen: Binding<Bool>, vorgang: Vorgang?, verwerfen: @escaping () -> Void) -> some View {
+        confirmationDialog("Änderungen verwerfen?", isPresented: offen, titleVisibility: .visible) {
+            Button("Verwerfen", role: .destructive, action: verwerfen)
+            Button("Weiter bearbeiten", role: .cancel) {}
+        }
+        .onChange(of: vorgang?.bestaetigt) { if vorgang?.bestaetigt == true { offen.wrappedValue = false } }
     }
 }
 
@@ -386,9 +565,13 @@ private struct FussKnopf: ViewModifier {
     let gesperrt: Bool
     let hinweis: String?
     let aktion: (() -> Void)?
+    /// Den Knopf hat schon die `VorgangSeite`.
+    let amInhalt: Bool
 
     func body(content: Content) -> some View {
-        if let aktion {
+        if amInhalt {
+            content
+        } else if let aktion {
             content.fussLeiste {
                 GrossKnopf(titel: titel, laeuft: laeuft, gesperrt: gesperrt, aktion: aktion)
                 if let hinweis { Text(hinweis).font(.footnote).foregroundStyle(Farbe.ink2) }
@@ -428,7 +611,6 @@ struct FormFeld: View {
 private struct FormMeldung: View {
     let text: String
     var ok = false
-    var versuch = 0
 
     var body: some View {
         Label(text, systemImage: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
@@ -437,7 +619,7 @@ private struct FormMeldung: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background((ok ? Farbe.green : Farbe.red).opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .sagtAn(text, versuch: versuch)
+            .onAppear { FehlerAnsage.senden(text) }
     }
 }
 
@@ -469,6 +651,7 @@ private struct SchalterKarte: View {
     var text: String?
     @Binding var an: Bool
     var gesperrt = false
+    var fehler: String?
 
     var body: some View {
         Karte(innen: 16) {
@@ -483,6 +666,7 @@ private struct SchalterKarte: View {
             .tint(Farbe.blue)
             .disabled(gesperrt)
             .padding(.vertical, 6)
+            if let fehler { GrundZeile(text: fehler) }
         }
     }
 }
@@ -514,24 +698,26 @@ private struct Stammdatenformular: View {
     /// Was der Vorstand aendert: grau mit Schloss.
     let gesperrt: [(String, String)]
     let werte: [String: String]
+    /// Ein Versuch blieb ohne Antwort: Dann ist auch ein zurueckgestelltes Feld noch nicht gespeichert.
+    let ungewiss: Bool
+    let vorgang: Vorgang
     let zu: () -> Void
-    let speichern: ([String: String]) async -> Ergebnis
-    let gespeichert: (String) -> Void
+    let speichern: ([String: String]) -> Void
 
+    /// Nur, was vom gespeicherten Stand abweicht: Laedt der neu, waehrend das Formular offen ist, ziehen die anderen Felder mit.
     @State private var entwurf: [String: String] = [:]
     @FocusState private var aktivesFeld: String?
-    @State private var fehlerFeld: String?
-    @State private var meldung: Ergebnis?
-    @State private var versuche = 0
-    @State private var laeuft = false
-    @State private var bereit = false
 
-    private var geaendert: Bool {
-        bereit && reihen.flatMap { $0 }.contains { (entwurf[$0.name] ?? "") != (werte[$0.name] ?? "") }
+    private var geaendert: Bool { ungewiss || entwurf.contains { $0.value != werte[$0.key] ?? "" } }
+    private var alle: [String: String] { werte.merging(entwurf) { _, neu in neu } }
+    /// Nur, was hier zu sehen ist: Ein Fehler an einem anderen Feld gehoert an den Knopf.
+    private var eingabe: [String: String] {
+        let felder = Set(reihen.joined().map(\.name))
+        return alle.filter { felder.contains($0.key) }
     }
 
     var body: some View {
-        FormBlatt(titel: titel, geaendert: geaendert, laeuft: laeuft, speichern: absenden, zu: zu) {
+        FormBlatt(titel: titel, geaendert: geaendert, vorgang: vorgang, speichern: { speichern(eingabe) }, zu: zu) {
             switch kopf {
             case let .person(name, initialen):
                 VStack(spacing: 10) {
@@ -547,9 +733,6 @@ private struct Stammdatenformular: View {
                 .padding(.bottom, 10)
             case let .einleitung(symbol, text):
                 FormEinleitung(symbol: symbol, text: text)
-            }
-            if let meldung, fehlerFeld == nil {
-                FormMeldung(text: meldung.meldung, ok: meldung.ok, versuch: versuche)
             }
             ForEach(Array(reihen.enumerated()), id: \.offset) { _, reihe in
                 FeldReihe {
@@ -569,29 +752,25 @@ private struct Stammdatenformular: View {
             }
         }
         .aktivesFeldZeigen(aktivesFeld)
-        .sagtFeldfehlerAn(fehlerFeld == nil ? nil : meldung?.meldung, versuch: versuche)
-        .sensoryFeedback(.error, trigger: meldung) { _, neu in neu?.ok == false }
-        // Der Entwurf startet beim gespeicherten Stand.
-        .onAppear {
-            guard !bereit else { return }
-            entwurf = werte
-            bereit = true
-        }
     }
 
     private func feld(_ f: Feld) -> some View {
         FormFeld(
             label: f.label,
             text: Binding(
-                get: { entwurf[f.name] ?? "" },
+                get: { alle[f.name] ?? "" },
                 set: {
-                    entwurf[f.name] = $0
-                    // "Beides oder keins" haengt an zwei Feldern: es behebt auch, wer das andere leert.
-                    let behoben = meldung?.meldung == Profil.notfallPaarText ? Profil.notfallPaar(entwurf) == nil : fehlerFeld == f.name
-                    if behoben { (fehlerFeld, meldung) = (nil, nil) }
+                    let fehlte = Profil.notfallPaar(alle)?.feld
+                    entwurf[f.name] = $0 == werte[f.name] ?? "" ? nil : $0
+                    // "Beides oder keins" haengt an zwei Feldern: Behoben ist es erst, wenn sie zueinander passen.
+                    if let fehlte, Profil.notfallPaar(alle) == nil {
+                        [fehlte, f.name].forEach(vorgang.eingabeGeaendert)
+                    } else if fehlte != f.name {
+                        vorgang.eingabeGeaendert(f.name)
+                    }
                 }
             ),
-            fehler: fehlerFeld == f.name ? meldung?.meldung : nil,
+            fehler: vorgang.feldfehler(f.name),
             inhaltsTyp: f.inhalt,
             tastatur: f.tastatur,
             gross: f.gross,
@@ -600,22 +779,6 @@ private struct Stammdatenformular: View {
         .focused($aktivesFeld, equals: f.name)
         .id(f.name)
     }
-
-    private func absenden() {
-        guard !laeuft else { return }
-        laeuft = true
-        Task {
-            let r = await speichern(entwurf)
-            laeuft = false
-            if r.ok {
-                gespeichert(r.meldung)
-            } else {
-                meldung = r
-                fehlerFeld = r.feld
-                versuche += 1
-            }
-        }
-    }
 }
 
 // MARK: - Tennis
@@ -623,31 +786,25 @@ private struct Stammdatenformular: View {
 /// Dieselben Felder wie der Onboarding-Schritt (SchrittTennis); der Fehler steht am Feld.
 private struct TennisFormular: View {
     let profil: MeinProfil?
+    /// Wie beim Stammdatenformular. Hinaus gehen immer beide Felder.
+    let ungewiss: Bool
+    let vorgang: Vorgang
     let zu: () -> Void
-    let speichern: (String, String) async -> Ergebnis
-    let gespeichert: (String) -> Void
+    let speichern: (String, String) -> Void
 
-    @State private var lk = ""
-    @State private var nuliga = ""
-    @State private var bereit = false
-    @State private var meldung: Ergebnis?
-    @State private var versuche = 0
-    @State private var laeuft = false
-
-    private var geaendert: Bool {
-        guard bereit else { return false }
-        let (l, n) = TennisLogik.entwurf(profil)
-        return lk != l || nuliga != n
-    }
+    /// Nur, was vom gespeicherten Stand abweicht, wie bei den Stammdaten.
+    @State private var neueLk: String?
+    @State private var neueNuliga: String?
 
     var body: some View {
-        let gespeicherteLk = TennisLogik.entwurf(profil).lk
-        FormBlatt(titel: TennisLogik.titel, geaendert: geaendert, laeuft: laeuft, speichern: absenden, zu: zu) {
-            if let meldung, meldung.feld == nil {
-                FormMeldung(text: meldung.meldung, ok: meldung.ok, versuch: versuche)
-            }
+        let bisher = TennisLogik.entwurf(profil)
+        let (lk, nuliga) = (neueLk ?? bisher.lk, neueNuliga ?? bisher.nuliga)
+        FormBlatt(
+            titel: TennisLogik.titel, geaendert: ungewiss || (lk, nuliga) != bisher, vorgang: vorgang,
+            speichern: { speichern(lk, nuliga) }, zu: zu
+        ) {
             // Der gespeicherte Stand gross auf der blauen Karte, wie im Entwurf.
-            if !gespeicherteLk.isEmpty {
+            if !bisher.lk.isEmpty {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Aktuell").font(.subheadline.weight(.semibold))
@@ -655,7 +812,7 @@ private struct TennisFormular: View {
                     }
                     .opacity(0.9)
                     Spacer()
-                    Text(gespeicherteLk.uppercased().hasPrefix("LK") ? gespeicherteLk : "LK \(gespeicherteLk)")
+                    Text(bisher.lk.uppercased().hasPrefix("LK") ? bisher.lk : "LK \(bisher.lk)")
                         .font(.system(size: 44, weight: .heavy))
                         .tracking(-1)
                         .monospacedDigit()
@@ -675,55 +832,39 @@ private struct TennisFormular: View {
             KleinKopf(titel: "Spielstärke").padding(.top, 8)
             FormFeld(
                 label: LkEingabe.beschriftung,
-                text: Binding(get: { lk }, set: { lk = $0; feldGeaendert(TennisLogik.feldLk) }),
-                fehler: fehler(TennisLogik.feldLk),
+                text: Binding(get: { lk }, set: { neueLk = $0 == bisher.lk ? nil : $0; vorgang.eingabeGeaendert(TennisLogik.feldLk) }),
+                fehler: vorgang.feldfehler(TennisLogik.feldLk),
                 tastatur: .numbersAndPunctuation,
                 gross: .characters,
                 hinweis: TennisLogik.lkBeispiel
             )
+            .id(TennisLogik.feldLk)
             FormFeld(
                 label: TennisLogik.nuligaLabel,
-                text: Binding(get: { nuliga }, set: { nuliga = $0; feldGeaendert(TennisLogik.feldNuliga) }),
-                fehler: fehler(TennisLogik.feldNuliga),
+                text: Binding(get: { nuliga }, set: { neueNuliga = $0 == bisher.nuliga ? nil : $0; vorgang.eingabeGeaendert(TennisLogik.feldNuliga) }),
+                fehler: vorgang.feldfehler(TennisLogik.feldNuliga),
                 gross: .never,
                 hinweis: "Freiwillig"
             )
+            .id(TennisLogik.feldNuliga)
             Text("\(TennisLogik.lkWarum) \(LkEingabe.hinweis)").font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
-        }
-        .sagtFeldfehlerAn(meldung?.feld == nil ? nil : meldung?.meldung, versuch: versuche)
-        // Der Entwurf startet beim gespeicherten Stand.
-        .onAppear {
-            guard !bereit else { return }
-            (lk, nuliga) = TennisLogik.entwurf(profil)
-            bereit = true
-        }
-    }
-
-    private func fehler(_ feld: String) -> String? {
-        meldung?.feld == feld ? meldung?.meldung : nil
-    }
-
-    private func feldGeaendert(_ feld: String) {
-        if meldung?.feld == feld { meldung = nil }
-    }
-
-    private func absenden() {
-        guard !laeuft else { return }
-        laeuft = true
-        Task {
-            let r = await speichern(lk, nuliga)
-            laeuft = false
-            if r.ok {
-                gespeichert(r.meldung)
-            } else {
-                meldung = r
-                versuche += 1
-            }
         }
     }
 }
 
 // MARK: - Einwilligungen
+
+/// Was in den Einwilligungen offen ist. Gehoert dem Blatt, damit es einen Ladefehler uebersteht, der die Karten ersetzt.
+@MainActor @Observable
+private final class OffeneMerkmale {
+    /// Freitexte, noch nicht gesichert.
+    var texte: [String: String] = [:]
+    /// Der Grund je Merkmal. Gelingt ein anderes, bleibt er stehen.
+    var fehler: [String: String] = [:]
+    /// Das Merkmal, das gerade unterwegs ist. So lange ist alles gesperrt.
+    var laeuft: String?
+    @ObservationIgnored var verlassen = false
+}
 
 /**
  * Nur Merkmale, die das Mitglied selbst setzen darf. Ob es sie aendern darf,
@@ -733,16 +874,14 @@ private struct TennisFormular: View {
 private struct Einwilligungen: View {
     let merkmale: [Merkmal]
     let daten: Kontodaten
-    let geaendert: () -> Void
-
-    @State private var laeuft = false
-    @State private var meldung: Ergebnis?
-    @State private var texte: [String: String] = [:]
+    let offen: OffeneMerkmale
+    let zaehle: (Int) -> Void
+    /// Nicht geklappt, und die Seite war da schon zu.
+    let gescheitert: (String) -> Void
+    let geaendert: () -> Task<KontoInhalt?, Never>
+    @Environment(Sitzung.self) private var sitzung
 
     var body: some View {
-        if let meldung, !meldung.ok {
-            FormMeldung(text: meldung.meldung)
-        }
         // Wie im Entwurf: jede Einwilligung als eigene Karte.
         ForEach(merkmale) { m in
             if m.darstellung == .jaNein {
@@ -752,9 +891,10 @@ private struct Einwilligungen: View {
                         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " "),
                     an: Binding(get: { m.gesetzt }, set: { ja in
                         guard ja != m.gesetzt else { return }
-                        ausfuehren { ja ? await daten.setzeMerkmal(code: m.code, option: "true") : await daten.entferneMerkmal(code: m.code) }
+                        ausfuehren(m) { ja ? await daten.setzeMerkmal(code: m.code, option: "true") : await daten.entferneMerkmal(code: m.code) }
                     }),
-                    gesperrt: laeuft
+                    gesperrt: offen.laeuft != nil,
+                    fehler: offen.fehler[m.code]
                 )
             } else {
                 Karte(innen: 16) {
@@ -769,12 +909,9 @@ private struct Einwilligungen: View {
                         .padding(.bottom, 6)
                     }
                     bedienung(m)
+                    if m.darstellung != .eingabe, let f = offen.fehler[m.code] { GrundZeile(text: f) }
                 }
             }
-        }
-        .sensoryFeedback(trigger: meldung) { _, neu in
-            guard let neu else { return nil }
-            return neu.ok ? .success : .error
         }
         Text("Was du hier setzt, kannst du jederzeit wieder zurücknehmen.").font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
     }
@@ -790,7 +927,7 @@ private struct Einwilligungen: View {
                 if i > 0 { Rectangle().fill(Farbe.line).frame(height: 1) }
                 wahlZeile(o.bezeichnung ?? o.wert, an: m.werte.first?.option == o.wert) {
                     guard o.wert != m.werte.first?.option else { return }
-                    ausfuehren { await daten.setzeMerkmal(code: m.code, option: o.wert) }
+                    ausfuehren(m) { await daten.setzeMerkmal(code: m.code, option: o.wert) }
                 }
             }
         case .liste:
@@ -798,7 +935,7 @@ private struct Einwilligungen: View {
                 let an = m.werte.contains { $0.option == o.wert }
                 if i > 0 { Rectangle().fill(Farbe.line).frame(height: 1) }
                 wahlZeile(o.bezeichnung ?? o.wert, an: an) {
-                    ausfuehren {
+                    ausfuehren(m) {
                         an ? await daten.entferneMerkmal(code: m.code, option: o.wert)
                             : await daten.setzeMerkmal(code: m.code, option: o.wert)
                     }
@@ -806,20 +943,25 @@ private struct Einwilligungen: View {
             }
         case .eingabe:
             let gespeichert = m.werte.first?.text ?? ""
-            let text = texte[m.code] ?? gespeichert
+            let text = offen.texte[m.code] ?? gespeichert
             VStack(alignment: .trailing, spacing: 8) {
                 RahmenFeld(
                     label: m.name,
-                    text: Binding(get: { text }, set: { texte[m.code] = $0 }),
+                    text: Binding(get: { text }, set: {
+                        // Zurueckgestellt ist kein Entwurf mehr, ausser hier ist gerade etwas anderes unterwegs.
+                        offen.texte[m.code] = $0 == gespeichert && offen.laeuft != m.code ? nil : $0
+                        offen.fehler[m.code] = nil
+                    }),
+                    fehler: offen.fehler[m.code],
                     tastatur: m.art == "zahl" ? .decimalPad : .default,
                     hinweis: m.beschreibung.isEmpty ? nil : m.beschreibung
                 )
                 // Steht immer da, sonst rueckte beim ersten Buchstaben alles darunter weg.
-                Button { ausfuehren { await daten.setzeMerkmal(code: m.code, text: text) } } label: { KnopfText("Sichern") }
+                Button { ausfuehren(m) { await daten.setzeMerkmal(code: m.code, text: text) } } label: { KnopfText("Sichern") }
                     .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false, gesperrtBlass: false))
                     .font(.body.weight(.semibold))
                     .frame(minHeight: 44)
-                    .disabled(laeuft || text == gespeichert)
+                    .disabled(offen.laeuft != nil || !KontoLogik.textGeaendert(text, gespeichert: gespeichert))
             }
         }
     }
@@ -844,22 +986,51 @@ private struct Einwilligungen: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(laeuft)
+        .disabled(offen.laeuft != nil)
         .accessibilityAddTraits(an ? .isSelected : [])
     }
 
-    private func ausfuehren(_ tun: @escaping () async -> Ergebnis) {
-        guard !laeuft else { return }
-        laeuft = true
+    private func ausfuehren(_ m: Merkmal, _ tun: @escaping () async -> Ergebnis) {
+        guard offen.laeuft == nil else { return }
+        offen.laeuft = m.code
+        zaehle(1)
+        let (entwurf, konto) = (offen.texte[m.code], sitzung.konto)
         Task {
+            defer { offen.laeuft = nil }
             let r = await tun()
-            laeuft = false
-            meldung = r
+            let neu = r.ok || r.ohneAntwort ? geaendert() : nil
+            zaehle(-1)
+            // Der Grund schickt hierher: Dann steht hier schon, was vielleicht doch angekommen ist.
+            if r.ohneAntwort { _ = await neu?.value }
+            // Inzwischen ist jemand anderes angemeldet: Das Ergebnis geht ihn nichts an.
+            guard konto == sitzung.konto else { return }
+            let ohneAntwort = entwurf == nil || offen.verlassen ? KontoLogik.einwilligungOhneAntwort : KontoLogik.freitextOhneAntwort
+            let text = r.ohneAntwort ? ohneAntwort : r.meldung
+            // Die Absage gilt einem Text, der nicht mehr dasteht.
+            if !r.ok, !r.ohneAntwort, !offen.verlassen, offen.texte[m.code] != entwurf { return }
+            offen.fehler[m.code] = r.ok ? nil : text
+            ErgebnisHaptik.senden(r.ok ? .success : .error)
+            // Die Leiste dahinter liest sich selbst vor.
+            if offen.verlassen, !r.ok { gescheitert(text) } else { FehlerAnsage.senden(text) }
             if r.ok {
-                texte = [:]
-                geaendert()
+                _ = await neu?.value
+                // Erst jetzt steht der neue Wert da. Andere Entwuerfe und was seither getippt wurde, bleiben.
+                if offen.texte[m.code] == entwurf { offen.texte[m.code] = nil }
             }
         }
+    }
+}
+
+/// Grund eines Fehlers in einer Karte oder Zeile, unten ueber die ganze Breite.
+private struct GrundZeile: View {
+    let text: String
+
+    var body: some View {
+        Label(text, systemImage: "exclamationmark.circle")
+            .font(.subheadline.weight(.medium))
+            .foregroundStyle(Farbe.redInk)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 6)
     }
 }
 
@@ -868,48 +1039,47 @@ private struct Einwilligungen: View {
 /// Neues Passwort fuer das angemeldete Konto, ohne Link aus der E-Mail.
 private struct PasswortAendern: View {
     @Environment(Sitzung.self) private var sitzung
+    let vorgang: Vorgang
     let zu: () -> Void
-    let gespeichert: (String) -> Void
+    let senden: (@escaping () async -> Ergebnis) -> Void
 
     @State private var passwort = ""
     @State private var wiederholung = ""
-    @State private var fehler: String?
-    @State private var versuche = 0
-    @State private var laeuft = false
 
     var body: some View {
         FormBlatt(
-            titel: "Passwort ändern", geaendert: !passwort.isEmpty || !wiederholung.isEmpty, laeuft: laeuft,
+            titel: "Passwort ändern", geaendert: !passwort.isEmpty || !wiederholung.isEmpty, vorgang: vorgang,
             speichern: speichern, speichernGesperrt: passwort.isEmpty || wiederholung.isEmpty, zu: zu
         ) {
             if let email = sitzung.client.auth.currentUser?.email {
                 FormEinleitung(symbol: "lock", text: "Für \(email)")
             }
-            if let fehler { FormMeldung(text: fehler, versuch: versuche) }
-            FormFeld(label: "Neues Passwort", text: $passwort, inhaltsTyp: .newPassword, gross: .never, geheim: true)
             FormFeld(
-                label: "Passwort wiederholen", text: $wiederholung, inhaltsTyp: .newPassword, gross: .never, geheim: true
+                label: "Neues Passwort", text: $passwort, fehler: vorgang.feldfehler("passwort"),
+                inhaltsTyp: .newPassword, gross: .never, geheim: true
             )
-                .onSubmit(speichern)
+            .id("passwort")
+            FormFeld(
+                label: "Passwort wiederholen", text: $wiederholung, fehler: vorgang.feldfehler("wiederholung"),
+                inhaltsTyp: .newPassword, gross: .never, geheim: true
+            )
+            .id("wiederholung")
+            .onSubmit(speichern)
             Text(PasswortTexte.setzenUnterzeile).font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
         }
-        .sensoryFeedback(.error, trigger: fehler) { _, neu in neu != nil }
+        .onChange(of: passwort) { vorgang.eingabeGeaendert() }
+        // "Zu kurz" haengt nicht an der Wiederholung.
+        .onChange(of: wiederholung) { vorgang.eingabeGeaendert("wiederholung") }
     }
 
     private func speichern() {
-        guard !laeuft else { return }
-        fehler = PasswortRegeln.pruefen(passwort: passwort, wiederholung: wiederholung)
-        versuche += 1
-        guard fehler == nil else { return }
-        laeuft = true
-        Task {
-            let meldung = await sitzung.passwortSpeichern(passwort, imKonto: true)?.text
-            laeuft = false
-            if let meldung {
-                fehler = meldung
-            } else {
-                gespeichert("Passwort gespeichert.")
+        let (neu, noch, sitzung) = (passwort, wiederholung, sitzung)
+        senden {
+            if let fehler = PasswortRegeln.pruefen(passwort: neu, wiederholung: noch) {
+                return .fehler(fehler, feld: fehler == PasswortTexte.zuKurz ? "passwort" : "wiederholung")
             }
+            guard let absage = await sitzung.passwortSpeichern(neu, imKonto: true) else { return .erfolg("Passwort gespeichert.") }
+            return Ergebnis(ok: false, meldung: absage.text, ohneAntwort: absage.ohneAntwort)
         }
     }
 }
@@ -931,22 +1101,28 @@ extension MeinProfil {
 private struct EndeFormular: View {
     let profil: MeinProfil?
     let daten: Kontodaten
+    let vorgang: Vorgang
     let zu: () -> Void
-    let geaendert: () -> Void
+    /// Was ohne Antwort zu pruefen ist, wohin die Meldung nach dem Haken kommt, und die Aktion.
+    let senden: (String, @escaping (String) -> Void, @escaping () async -> Ergebnis) -> Void
 
     @State private var text = ""
     @State private var rueckfrage = false
-    @State private var laeuft = false
-    @State private var meldung: Ergebnis?
+    /// Nach dem Haken steht sie statt des Knopfs im Blatt.
+    @State private var meldung: String?
     @State private var verwerfen = false
     @State private var hindernisse: [String] = []
-    @State private var nachnameFehler: String?
+    /// Danach antwortet die Datenbank selbst, und ihr Grund braucht Knopf und Feld. Ein falscher Name geht gar nicht erst ab.
+    @State private var geschickt = false
 
     private var mitglied: Bool { profil?.mitglied ?? true }
     private var stand: Kuendigung.Stand? { Kuendigung.stand(profil?.mitgliedschaft) }
     private var zuruecknehmen: Bool { mitglied && stand?.zuruecknehmbar == true }
     private var nurStand: Bool { mitglied && stand != nil && stand?.kuendbar == false && stand?.zuruecknehmbar == false }
-    private var fertig: Bool { meldung?.ok == true }
+    private var fertig: Bool { meldung != nil }
+    /// Ungesichert: Schliessen fragt erst nach.
+    private var offen: Bool { !text.isEmpty && !fertig && !vorgang.bestaetigt }
+    private var feld: String { mitglied ? "grund" : "bestaetigung" }
 
     private var titel: String { KontoLogik.endeTitel(profil) }
     private var erklaerung: [String] { mitglied ? Kuendigung.erklaerung : KontoLoeschen.erklaerung }
@@ -961,6 +1137,10 @@ private struct EndeFormular: View {
     private var bestaetigen: String {
         if !mitglied { return KontoLoeschen.bestaetigen }
         return zuruecknehmen ? Kuendigung.zuruecknehmenBestaetigen : Kuendigung.bestaetigen
+    }
+    private var ohneAntwort: String {
+        if !mitglied { return KontoLogik.loeschenOhneAntwort }
+        return zuruecknehmen ? KontoLogik.zuruecknehmenOhneAntwort : KontoLogik.kuendigenOhneAntwort
     }
 
     var body: some View {
@@ -981,21 +1161,18 @@ private struct EndeFormular: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 RunderKnopf(symbol: "xmark", label: "Schließen", groesse: 36, farbe: Farbe.ink2) {
-                    text.isEmpty || fertig ? zu() : (verwerfen = true)
+                    offen ? (verwerfen = true) : schliesse()
                 }
-                .confirmationDialog("Änderungen verwerfen?", isPresented: $verwerfen, titleVisibility: .visible) {
-                    Button("Verwerfen", role: .destructive, action: zu)
-                    Button("Weiter bearbeiten", role: .cancel) {}
-                }
+                // Solange gesendet wird, nicht: Es saehe aus, als sei damit alles abgebrochen.
+                .disabled(vorgang.laeuft)
+                .verwerfenFragen($verwerfen, vorgang: vorgang, verwerfen: schliesse)
             }
             .padding(.horizontal, 20)
             .padding(.top, 24)
             .padding(.bottom, 12)
-            ScrollView {
+            VorgangSeite(vorgang: vorgang, fuss: !fertig && !nurStand && (mitglied || hindernisse.isEmpty) ? knopf : nil) {
                 VStack(alignment: .leading, spacing: 16) {
-                    if let meldung {
-                        FormMeldung(text: meldung.meldung, ok: meldung.ok)
-                    }
+                    if let meldung { FormMeldung(text: meldung, ok: true) }
                     if mitglied, let stand, stand.stand != .laeuft, !fertig {
                         Text(stand.text).font(.headline).foregroundStyle(Farbe.ink)
                     }
@@ -1021,12 +1198,13 @@ private struct EndeFormular: View {
                                     get: { text },
                                     set: { text = mitglied ? $0.gekuerzt(auf: Kuendigung.grundMax) : $0 }
                                 ),
-                                stil: .grau, fehler: nachnameFehler, zeilen: mitglied ? 4...8 : nil
+                                stil: .grau, fehler: vorgang.feldfehler(feld), zeilen: mitglied ? 4...8 : nil
                             )
-                            .disabled(laeuft)
-                            .onChange(of: text) { nachnameFehler = nil }
+                            .onChange(of: text) { vorgang.eingabeGeaendert() }
+                            .id(feld)
                         }
                         .padding(.top, 4)
+                        .eingabenStehen(vorgang.gesperrt)
                     }
                 }
                 .padding(.horizontal, 20)
@@ -1034,54 +1212,44 @@ private struct EndeFormular: View {
                 .padding(.bottom, 20)
             }
             .scrollDismissesKeyboard(.interactively)
-            .platzUnterFeld()
-            if !fertig && !nurStand && (mitglied || hindernisse.isEmpty) {
-                VStack {
-                    GrossKnopf(titel: aktion, stil: .rot, laeuft: laeuft) {
-                        if !mitglied {
-                            nachnameFehler = KontoLoeschen.pruefen(text, nachname: profil?.nachname ?? "")
-                            if let nachnameFehler { FehlerAnsage.senden(nachnameFehler) }
-                        }
-                        rueckfrage = nachnameFehler == nil
-                    }
-                        .confirmationDialog(frage, isPresented: $rueckfrage, titleVisibility: .visible) {
-                            Button(bestaetigen, role: .destructive, action: senden)
-                            Button(Kuendigung.abbrechen, role: .cancel) {}
-                        }
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 12)
-                .padding(.bottom, 8)
-                .overlay(alignment: .top) { Rectangle().fill(Farbe.line).frame(height: 1) }
-            }
+            // Bei grosser Schrift ist man fuer den Knopf nach unten gerollt. Die Meldung steht oben, also dort beginnen.
+            .id(fertig)
         }
         .background(Farbe.bg.ignoresSafeArea())
-        .interactiveDismissDisabled(!text.isEmpty && !fertig)
-        .sensoryFeedback(trigger: meldung) { _, neu in
-            guard let neu else { return nil }
-            return neu.ok ? .success : .error
-        }
+        .interactiveDismissDisabled(offen || vorgang.laeuft)
         .task {
             guard !mitglied else { return }
-            hindernisse = (try? await daten.loeschHindernisse()) ?? []
+            let gefunden = (try? await daten.loeschHindernisse()) ?? []
+            if !geschickt, !gefunden.isEmpty { (hindernisse, rueckfrage) = (gefunden, false) }
         }
     }
 
-    private func senden() {
-        guard !laeuft else { return }
-        laeuft = true
-        Task {
-            let r: Ergebnis
-            if !mitglied {
-                r = await daten.kontoLoeschen(bestaetigung: text, nachname: profil?.nachname ?? "")
-            } else if zuruecknehmen {
-                r = await daten.kuendigungZuruecknehmen()
+    private var knopf: some View {
+        GrossKnopf(titel: aktion, stil: .rot, vorgang: vorgang) {
+            if !mitglied, let f = KontoLoeschen.pruefen(text, nachname: profil?.nachname ?? "") {
+                if let lauf = vorgang.starte() { vorgang.gescheitert(lauf, Fehlschlag(text: f, feld: feld)) }
             } else {
-                r = await daten.kuendigen(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text)
+                rueckfrage = true
             }
-            laeuft = false
-            meldung = r
-            if r.ok { geaendert() }
+        }
+        .confirmationDialog(frage, isPresented: $rueckfrage, titleVisibility: .visible) {
+            Button(bestaetigen, role: .destructive, action: absenden)
+            Button(Kuendigung.abbrechen, role: .cancel) {}
+        }
+    }
+
+    private func schliesse() {
+        zu()
+        vorgang.verlassen()
+    }
+
+    private func absenden() {
+        let (text, nachname) = (text, profil?.nachname ?? "")
+        let (mitglied, zuruecknehmen) = (mitglied, zuruecknehmen)
+        geschickt = true
+        senden(ohneAntwort, { meldung = $0 }) {
+            if !mitglied { return await daten.kontoLoeschen(bestaetigung: text, nachname: nachname) }
+            return zuruecknehmen ? await daten.kuendigungZuruecknehmen() : await daten.kuendigen(text)
         }
     }
 }

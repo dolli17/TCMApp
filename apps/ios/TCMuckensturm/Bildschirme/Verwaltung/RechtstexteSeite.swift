@@ -24,15 +24,14 @@ private enum RechtstextBlatt: Identifiable {
     }
 }
 
-/// Vor einem weiteren Veroeffentlichen: Ist der Ausgang des letzten Versuchs
-/// offen (Fehler, Nachladen gescheitert), laedt die Seite erst neu.
+/// Was die Seite vorfindet, wenn sie vor dem Veroeffentlichen neu geladen hat.
 private enum VorPruefung {
-    /// Stand bekannt: weiter zur Rueckfrage (mit der jetzt geltenden Nummer).
+    /// Es gilt noch die Fassung aus der Rueckfrage.
     case weiter
-    /// Der Entwurf gilt schon: Die Seite hat das Blatt mit Erfolg geschlossen.
+    /// Der Entwurf gilt schon, es gibt nichts mehr zu senden.
     case erledigt
-    /// Wieder nicht geladen: nichts senden, der Fehler bleibt im Blatt.
-    case fehler(String)
+    /// Nichts senden: Es gilt eine andere, oder niemand weiss, welche.
+    case fehler(Meldung)
 }
 
 /// Was ein Blatt gesendet hat: Daran erkennt die Seite nach einem Fehler, ob
@@ -60,8 +59,6 @@ struct RechtstexteSeite: View {
     @State private var veraltet = false
     /// Der Fehler, solange die Seite veraltet ist; mit "Noch einmal".
     @State private var nachladeFehler: String?
-    /// Ein Veroeffentlichen, dessen Ausgang offen ist (Fehler, Nachladen gescheitert).
-    @State private var offenerVersuch: (vorher: Int?, entwurf: TextEntwurf)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -95,22 +92,16 @@ struct RechtstexteSeite: View {
             switch b {
             case let .lesen(z, name): RechtstextLesenBlatt(zeile: z, name: name)
             case let .neu(g):
-                // Rueckfrage und Vergleich mit der Fassung, die jetzt gilt: Nach einem
-                // Fehler hat die Seite neu geladen, vielleicht gilt eine fremde Fassung.
-                NeueFassungBlatt(
-                    gruppe: g, aktiveFassung: aktiveFassung(g),
-                    pruefen: { jetzt in await vorVeroeffentlichen(code: g.code, jetzt: jetzt, erfolg: "Die neue Fassung gilt jetzt.") },
-                    fertig: { erledigt("Die neue Fassung gilt jetzt.") }
-                ) { e in
+                NeueFassungBlatt(gruppe: g, geltende: aktiveFassung(g.code), pruefen: { e, ersetzt in await vorVeroeffentlichen(g, e, ersetzt) }) { e in
                     // Ist der Entwurf doch gespeichert, schliesst das Blatt: ein zweites
                     // Veroeffentlichen legte ihn doppelt an.
-                    await nachFehler(code: g.code, vorher: aktiveFassung(g), entwurf: e, erfolg: "Die neue Fassung gilt jetzt.")
+                    weg("Die neue Fassung gilt jetzt.") { await nachFehler(code: g.code, vorher: g.aktiv?.fassung, entwurf: e) }
                 }
             case let .bearbeiten(z, name):
-                TextBearbeitenBlatt(zeile: z, name: name, fertig: { erledigt("Text gespeichert.") }) { e in
+                TextBearbeitenBlatt(zeile: z, name: name) { e in
                     // Bleibt offen, auch wenn die Fassung inzwischen gesperrt ist: Der Entwurf
                     // geht nicht verloren (ein zweiter Versuch lehnt die Datenbank ab, 23514).
-                    await nachFehler(code: z.code, vorher: z.fassung, entwurf: e, erfolg: "Text gespeichert.")
+                    weg("Text gespeichert.") { await nachFehler(code: z.code, vorher: z.fassung, entwurf: e) }
                 }
             }
         }
@@ -172,7 +163,13 @@ struct RechtstexteSeite: View {
         let nr = ladeNr
         laedt = true
         let d = Mitgliederdaten(sitzung.rpc)
-        let neu = await Abschnitt.aus { Verwaltung.rechtstextGruppen(try await d.rechtstexte()) }
+        let bekannt = gruppen?.wert?.filter { $0.aktiv != nil }.map(\.code) ?? []
+        let neu = await Abschnitt.aus {
+            let neu = Verwaltung.rechtstextGruppen(try await d.rechtstexte())
+            // Was einmal gilt, wird nur ersetzt. Fehlt es, war die Antwort keine.
+            guard Set(bekannt).isSubset(of: neu.filter { $0.aktiv != nil }.map(\.code)) else { throw Rpc.fremdeAntwort }
+            return neu
+        }
         // Abgebrochen oder ueberholt: nichts aendern. Ein Fehler beim Nachladen
         // verdraengt nicht, was schon da ist, meldet sich aber.
         guard nr == ladeNr, !Task.isCancelled else { return }
@@ -191,55 +188,53 @@ struct RechtstexteSeite: View {
 
     /// Nach einem Fehler beim Speichern: Ob die Datenbank schon gespeichert hat,
     /// ist offen (Antwort verloren). Also sperren und still neu laden. Gilt jetzt
-    /// genau der Entwurf (MitgliederLogik.entwurfGilt), geht das Blatt mit der
-    /// Erfolgsmeldung zu (sonst legte ein zweiter Versuch ihn doppelt an). Sonst
+    /// genau der Entwurf (MitgliederLogik.entwurfGilt), ist es doch gelungen
+    /// (sonst legte ein zweiter Versuch ihn doppelt an). Sonst
     /// bleibt es mit Fehler und Entwurf offen; vor dem Ueberschreiben einer
-    /// inzwischen neueren Fassung schuetzen die Rueckfrage bzw. p_fassung.
-    private func nachFehler(code: String, vorher: Int?, entwurf e: TextEntwurf, erfolg: String) async -> Bool {
+    /// inzwischen neueren Fassung schuetzen vorVeroeffentlichen bzw. p_fassung.
+    private func nachFehler(code: String, vorher: Int?, entwurf e: TextEntwurf) async -> Bool {
         veraltet = true
         await laden(still: true)
-        // Scheitert auch das Laden, bleibt der Ausgang offen: Vor dem naechsten
-        // Veroeffentlichen wird erst nachgesehen (vorVeroeffentlichen).
-        offenerVersuch = veraltet ? (vorher, e) : nil
-        guard !veraltet, let g = gruppen?.wert?.first(where: { $0.code == code }),
-              MitgliederLogik.entwurfGilt(g.aktiv, vorher: vorher, id: e.id, titel: e.titel, text: e.text, giltFuer: e.giltFuer)
-        else { return false }
-        // Eben frisch geladen: kein zweites Laden.
-        blatt = nil
-        fehlerMeldung = nil
-        meldung = erfolg
-        return true
+        return gilt(e, code: code, vorher: vorher)
     }
 
-    /// Ist der Ausgang des letzten Versuchs offen, erst neu laden: Gilt der gesendete
-    /// Entwurf dann schon, ist er gespeichert (sonst legte ein zweiter Versuch ihn
-    /// doppelt an). Das Blatt schliesst aber nur, wenn `jetzt` noch genau dieser
-    /// Entwurf ist; wurde weitergeschrieben, geht es zur Rueckfrage mit der jetzt
-    /// geltenden Nummer, und die Eingaben bleiben.
-    private func vorVeroeffentlichen(code: String, jetzt: TextEntwurf, erfolg: String) async -> VorPruefung {
-        guard veraltet, let (vorher, e) = offenerVersuch else { return .weiter }
-        if MitgliederLogik.gleicherEntwurf(
-            gesendet: (e.titel, e.text, e.giltFuer), jetzt: (jetzt.titel, jetzt.text, jetzt.giltFuer)) {
-            if await nachFehler(code: code, vorher: vorher, entwurf: e, erfolg: erfolg) { return .erledigt }
-        } else {
-            await laden(still: true)
-            if !veraltet { offenerVersuch = nil }
-        }
-        if veraltet { return .fehler(nachladeFehler ?? DbFehler.verbindungsfehlerText) }
-        return .weiter
+    /// Ob nach einem gelungenen Laden genau dieser Entwurf gilt.
+    private func gilt(_ e: TextEntwurf, code: String, vorher: Int?) -> Bool {
+        guard !veraltet, let g = gruppen?.wert?.first(where: { $0.code == code }) else { return false }
+        return MitgliederLogik.entwurfGilt(g.aktiv, vorher: vorher, id: e.id, titel: e.titel, text: e.text, giltFuer: e.giltFuer)
+    }
+
+    /// Vor jeder neuen Fassung neu laden: Sonst entstuende derselbe Text ein zweites Mal, wenn ein Versuch davor ohne
+    /// Antwort blieb, auch einer aus einem Blatt, das inzwischen zu war. Und sie ersetzt nur die Fassung, die in der
+    /// Rueckfrage stand (ganz dicht macht das erst die Datenbank, TCM-138).
+    private func vorVeroeffentlichen(_ g: RechtstextGruppe<RechtstextZeile>, _ e: TextEntwurf, _ ersetzt: Int?) async -> VorPruefung {
+        veraltet = true
+        await laden(still: true)
+        if veraltet { return .fehler(Meldung(text: nachladeFehler ?? DbFehler.verbindungsfehlerText, ohneAntwort: true)) }
+        if gilt(e, code: g.code, vorher: g.aktiv?.fassung) { return .erledigt }
+        let jetzt = aktiveFassung(g.code)
+        if jetzt == ersetzt { return .weiter }
+        return .fehler(Meldung(text: jetzt.map(MitgliederLogik.neuereFassung) ?? DbFehler.allgemeinerFehlerText))
     }
 
     /// Die Fassung, die nach dem zuletzt gelungenen Laden gilt.
-    private func aktiveFassung(_ g: RechtstextGruppe<RechtstextZeile>) -> Int? {
-        (gruppen?.wert?.first { $0.code == g.code } ?? g).aktiv?.fassung
+    private func aktiveFassung(_ code: String) -> Int? {
+        gruppen?.wert?.first { $0.code == code }?.aktiv?.fassung
     }
 
-    private func erledigt(_ text: String) {
-        blatt = nil
-        veraltet = true
-        fehlerMeldung = nil
-        meldung = text
-        Task { await laden() }
+    /// Senden aus einem Blatt. `dochGespeichert`: laedt nach einem Fehler neu und sieht nach.
+    private func weg(_ erfolg: String, dochGespeichert: @escaping () async -> Bool) -> Blattweg {
+        Blattweg(gespeichert: {
+            fehlerMeldung = nil
+            veraltet = true
+            Task { await laden() }
+        }, nachsehen: { _ in
+            await dochGespeichert() ? .gespeichert : .passt
+        }, fertig: { haken in
+            if haken.schliesst { blatt = nil }
+            meldung = haken.leiste(erfolg)
+            if meldung != nil { fehlerMeldung = nil }
+        })
     }
 }
 
@@ -248,9 +243,11 @@ struct RechtstexteSeite: View {
 private struct RechtstextLesenBlatt: View {
     let zeile: RechtstextZeile
     let name: String
+    /// Nichts zu senden, er bleibt in Ruhe.
+    @State private var vorgang = Vorgang()
 
     var body: some View {
-        VerwaltungsBlatt(kicker: name, titel: zeile.titel) {
+        VerwaltungsBlatt(kicker: name, titel: zeile.titel, vorgang: vorgang) {
             Text(MitgliederLogik.fassungText(zeile)).font(.subheadline).foregroundStyle(Farbe.ink2)
             Text(Verwaltung.kreisText[zeile.giltFuer].map { "Gilt für: \($0)" } ?? "")
                 .font(.subheadline).foregroundStyle(Farbe.ink2)
@@ -313,30 +310,27 @@ struct RechtstextAnsicht: View {
 private struct NeueFassungBlatt: View {
     @Environment(Sitzung.self) private var sitzung
     let gruppe: RechtstextGruppe<RechtstextZeile>
-    /// Die jetzt geltende Fassung fuer die Rueckfrage (nicht die beim Oeffnen).
-    let aktiveFassung: Int?
-    /// Vor der Rueckfrage, mit dem Entwurf im Blatt: ist der Stand nach einem Fehler bekannt?
-    let pruefen: (TextEntwurf) async -> VorPruefung
-    let fertig: () -> Void
-    /// Bekommt den gesendeten Entwurf; die Seite laedt still neu (die Antwort kann
-    /// nach dem Speichern verloren gegangen sein) und sagt, ob das Blatt zugeht.
-    let fehlgeschlagen: (TextEntwurf) async -> Bool
+    /// Die Fassung, die jetzt gilt. Nach einem Fehler hat die Seite neu geladen, dann ist es vielleicht nicht mehr die aus `gruppe`.
+    let geltende: Int?
+    /// Nach der Rueckfrage, mit der Fassung darin.
+    let pruefen: (TextEntwurf, Int?) async -> VorPruefung
+    let weg: (TextEntwurf) -> Blattweg
 
     @State private var titel: String
     @State private var text: String
     @State private var giltFuer: String
     @State private var fragen = false
-    @State private var laeuft = false
-    @State private var fehler: String?
+    /// Die Fassung in der Rueckfrage. Nur sie wird ersetzt.
+    @State private var ersetzt: Int?
+    @State private var vorgang = Vorgang()
     private let anfang: (String, String, String)
 
-    init(gruppe: RechtstextGruppe<RechtstextZeile>, aktiveFassung: Int?, pruefen: @escaping (TextEntwurf) async -> VorPruefung,
-         fertig: @escaping () -> Void, fehlgeschlagen: @escaping (TextEntwurf) async -> Bool) {
+    init(gruppe: RechtstextGruppe<RechtstextZeile>, geltende: Int?, pruefen: @escaping (TextEntwurf, Int?) async -> VorPruefung,
+         weg: @escaping (TextEntwurf) -> Blattweg) {
         self.gruppe = gruppe
-        self.aktiveFassung = aktiveFassung
+        self.geltende = geltende
         self.pruefen = pruefen
-        self.fertig = fertig
-        self.fehlgeschlagen = fehlgeschlagen
+        self.weg = weg
         let t = gruppe.aktiv?.titel ?? gruppe.name
         let md = gruppe.aktiv?.textMd ?? ""
         anfang = (t, md, gruppe.giltFuer)
@@ -352,7 +346,7 @@ private struct NeueFassungBlatt: View {
         VerwaltungsBlatt(
             kicker: gruppe.name, titel: "Neue Fassung", knopf: "Veröffentlichen",
             gesperrt: titelFehler != nil || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            geaendert: geaendert, laeuft: laeuft, fehler: fehler, aktion: vorFragen
+            geaendert: geaendert, vorgang: vorgang, aktion: { (ersetzt, fragen) = (geltende, true) }
         ) {
             RahmenFeld(label: "Titel", text: $titel, fehler: titel.isEmpty ? nil : titelFehler)
             RahmenFeld(label: "Text", text: $text, zeilen: 10...30)
@@ -361,45 +355,35 @@ private struct NeueFassungBlatt: View {
             WahlFelder(optionen: [("mitglieder", "Mitglieder"), ("alle", "Alle mit Zugang")], auswahl: $giltFuer)
             BlattSatz(text: MitgliederLogik.neueFassungSatz).padding(.top, 4)
         }
+        .onChange(of: titel) { vorgang.eingabeGeaendert() }
+        .onChange(of: text) { vorgang.eingabeGeaendert() }
+        .onChange(of: giltFuer) { vorgang.eingabeGeaendert() }
         .confirmationDialog("Neue Fassung veröffentlichen?", isPresented: $fragen, titleVisibility: .visible) {
             Button("Veröffentlichen") { veroeffentlichen() }
             Button("Doch nicht", role: .cancel) {}
         } message: {
-            Text(MitgliederLogik.neueFassungFrage(aktiveFassung: aktiveFassung))
+            Text(MitgliederLogik.neueFassungFrage(aktiveFassung: ersetzt))
         }
     }
 
-    private func vorFragen() {
-        guard !laeuft else { return }
-        laeuft = true
-        fehler = nil
-        let jetzt = TextEntwurf(id: nil, titel: titel.trimmingCharacters(in: .whitespacesAndNewlines), text: text, giltFuer: giltFuer)
-        Task {
-            let ergebnis = await pruefen(jetzt)
-            laeuft = false
-            switch ergebnis {
-            case .weiter: fragen = true
-            case .erledigt: break
-            case let .fehler(f): fehler = f
-            }
-        }
+    private var entwurf: TextEntwurf {
+        TextEntwurf(id: nil, titel: titel.trimmingCharacters(in: .whitespacesAndNewlines), text: text, giltFuer: giltFuer)
     }
 
     private func veroeffentlichen() {
-        guard !laeuft else { return }
-        laeuft = true
-        fehler = nil
+        guard let lauf = vorgang.starte() else { return }
         let d = Mitgliederdaten(sitzung.rpc)
-        let (c, t, md, g) = (gruppe.code, titel.trimmingCharacters(in: .whitespacesAndNewlines), text, giltFuer)
+        let (c, e, ersetzt) = (gruppe.code, entwurf, ersetzt)
         Task {
-            let f = await d.rechtstextAnlegen(code: c, titel: t, text: md, giltFuer: g)
-            if let f {
-                let zu = await fehlgeschlagen(TextEntwurf(id: nil, titel: t, text: md, giltFuer: g))
-                if !zu { fehler = f }
-            } else {
-                fertig()
+            switch await pruefen(e, ersetzt) {
+            case .weiter where vorgang.nochOffen:
+                await vorgang.sende(lauf, weg(e), ohneAntwort: MitgliederLogik.neueFassungOhneAntwort) {
+                    await d.rechtstextAnlegen(code: c, titel: e.titel, text: e.text, giltFuer: e.giltFuer)
+                }
+            case .weiter: vorgang.ohneErgebnis(lauf)
+            case .erledigt: vorgang.gelungen(lauf, dann: weg(e).fertig)
+            case let .fehler(f): vorgang.gescheitert(lauf, Fehlschlag(text: f.text, ohneAntwort: f.ohneAntwort))
             }
-            laeuft = false
         }
     }
 }
@@ -410,21 +394,16 @@ private struct TextBearbeitenBlatt: View {
     @Environment(Sitzung.self) private var sitzung
     let zeile: RechtstextZeile
     let name: String
-    let fertig: () -> Void
-    /// Bekommt den gesendeten Entwurf; die Seite laedt still neu (die Antwort kann
-    /// nach dem Speichern verloren gegangen sein) und sagt, ob das Blatt zugeht.
-    let fehlgeschlagen: (TextEntwurf) async -> Bool
+    let weg: (TextEntwurf) -> Blattweg
 
     @State private var titel: String
     @State private var text: String
-    @State private var laeuft = false
-    @State private var fehler: String?
+    @State private var vorgang = Vorgang()
 
-    init(zeile: RechtstextZeile, name: String, fertig: @escaping () -> Void, fehlgeschlagen: @escaping (TextEntwurf) async -> Bool) {
-        self.fehlgeschlagen = fehlgeschlagen
+    init(zeile: RechtstextZeile, name: String, weg: @escaping (TextEntwurf) -> Blattweg) {
         self.zeile = zeile
         self.name = name
-        self.fertig = fertig
+        self.weg = weg
         _titel = State(initialValue: zeile.titel)
         _text = State(initialValue: zeile.textMd ?? "")
     }
@@ -436,30 +415,23 @@ private struct TextBearbeitenBlatt: View {
         VerwaltungsBlatt(
             kicker: name, titel: "Text bearbeiten", knopf: "Speichern",
             gesperrt: !geaendert || titelFehler != nil || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            geaendert: geaendert, laeuft: laeuft, fehler: fehler, aktion: speichern
+            geaendert: geaendert, vorgang: vorgang, aktion: speichern
         ) {
             RahmenFeld(label: "Titel", text: $titel, fehler: titel.isEmpty ? nil : titelFehler)
             RahmenFeld(label: "Text", text: $text, zeilen: 10...30)
             BlattSatz(text: MitgliederLogik.textHilfe)
             BlattSatz(text: MitgliederLogik.textBearbeitenSatz).padding(.top, 4)
         }
+        .onChange(of: titel) { vorgang.eingabeGeaendert() }
+        .onChange(of: text) { vorgang.eingabeGeaendert() }
     }
 
     private func speichern() {
-        guard !laeuft else { return }
-        laeuft = true
-        fehler = nil
         let d = Mitgliederdaten(sitzung.rpc)
-        let (id, fassung, t, md, g) = (zeile.id, zeile.fassung, titel.trimmingCharacters(in: .whitespacesAndNewlines), text, zeile.giltFuer)
-        Task {
-            let f = await d.rechtstextAendern(id: id, fassung: fassung, titel: t, text: md)
-            if let f {
-                let zu = await fehlgeschlagen(TextEntwurf(id: id, titel: t, text: md, giltFuer: g))
-                if !zu { fehler = f }
-            } else {
-                fertig()
-            }
-            laeuft = false
+        let (id, fassung) = (zeile.id, zeile.fassung)
+        let e = TextEntwurf(id: id, titel: titel.trimmingCharacters(in: .whitespacesAndNewlines), text: text, giltFuer: zeile.giltFuer)
+        vorgang.sende(weg(e), ohneAntwort: MitgliederLogik.textOhneAntwort) {
+            await d.rechtstextAendern(id: id, fassung: fassung, titel: e.titel, text: e.text)
         }
     }
 }
