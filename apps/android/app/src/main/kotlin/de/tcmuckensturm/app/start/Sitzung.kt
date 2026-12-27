@@ -366,8 +366,8 @@ class Sitzung(
                 _passwort.value = PasswortZustand.Rueckfrage(gespeichert.user?.email)
                 return
             }
-            val konto = try {
-                mitFrist(FRIST) {
+            val konto = mitFrist(FRIST) {
+                try {
                     when (link) {
                         is LinkInhalt.Token -> {
                             val art = if (link.typ == LinkTyp.INVITE) OtpType.Email.INVITE else OtpType.Email.RECOVERY
@@ -381,11 +381,12 @@ class Sitzung(
                         }
                         LinkInhalt.Ungueltig, LinkInhalt.Ohne -> error("Kein Link zum Einloesen")
                     }
+                } catch (e: CancellationException) {
+                    // Verworfen oder Frist vorbei. supabase-kt legt die Sitzung erst ab und meldet dann an; dazwischen
+                    // abgebrochen, kaeme sie beim naechsten Start wieder.
+                    withContext(NonCancellable) { if (auth.currentSessionOrNull() == null) auth.clearSession() }
+                    throw e
                 }
-            } catch (e: CancellationException) {
-                // supabase-kt legt die Sitzung erst ab und meldet dann an. Dazwischen verworfen, kaeme sie beim Start wieder.
-                withContext(NonCancellable) { if (auth.currentSessionOrNull() == null) auth.clearSession() }
-                throw e
             }
             if (meine != _linkRunde.value) return
             _passwort.value = PasswortZustand.Bereit(konto)
