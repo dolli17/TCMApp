@@ -198,21 +198,32 @@ final class Buehne {
         return suche(fenster)
     }
 
-    /// Schreibt in das Eingabefeld, das VoiceOver mit diesem Namen vorliest. false, wenn es keins gibt.
+    /// Schreibt in das Eingabefeld, das VoiceOver mit diesem Namen vorliest. false, wenn es keins gibt oder es den Cursor
+    /// nicht bekommt. Beim Cursor dauert das: Auf der CI haengt der Tastaturdienst manchmal sekundenlang.
     @discardableResult
     func tippeText(_ text: String, feld name: String) async -> Bool {
-        let rahmen = knoten().filter { $0.label == name }.map(\.objekt.accessibilityFrame)
-        func suche(_ v: UIView) -> (UIView & UITextInput)? {
-            if let feld = v as? (UIView & UITextInput) {
-                let mitte = feld.convert(CGPoint(x: feld.bounds.midX, y: feld.bounds.midY), to: nil)
-                if rahmen.contains(where: { $0.contains(mitte) }) { return feld }
+        func feld() -> (UIView & UITextInput)? {
+            let rahmen = knoten().filter { $0.label == name }.map(\.objekt.accessibilityFrame)
+            func suche(_ v: UIView) -> (UIView & UITextInput)? {
+                if let feld = v as? (UIView & UITextInput) {
+                    let mitte = feld.convert(CGPoint(x: feld.bounds.midX, y: feld.bounds.midY), to: nil)
+                    if rahmen.contains(where: { $0.contains(mitte) }) { return feld }
+                }
+                return v.subviews.lazy.compactMap(suche).first
             }
-            return v.subviews.lazy.compactMap(suche).first
+            return suche(fenster)
         }
-        guard let feld = suche(fenster), feld.becomeFirstResponder() else { return false }
-        await atme()
-        aktivesFeld?.insertText(text)
-        return true
+        let ende = Date().addingTimeInterval(20)
+        repeat {
+            guard let ziel = feld() else { return false }
+            let nimmtAn = ziel.isFirstResponder || ziel.becomeFirstResponder()
+            await atme()
+            if nimmtAn, let aktiv = aktivesFeld, aktiv === feld() {
+                aktiv.insertText(text)
+                return true
+            }
+        } while Date() < ende
+        return false
     }
 
     /// Liegt irgendwo im Fenster oder in einem Blatt darueber ein offener Datums- oder Zeitwaehler (Kalender oder Raeder)?

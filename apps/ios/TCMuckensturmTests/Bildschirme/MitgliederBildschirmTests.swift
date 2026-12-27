@@ -172,14 +172,14 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
 
     /// Kreis und Haken ganz ablaufen lassen.
     private func bisZumWechsel() async {
-        await uhr.vor(340)
-        await uhr.vor(240)
+        await uhr.ablauf(340)
+        await uhr.ablauf(240)
         await buehne.atme(0.8)
     }
 
     /// Der rote Kreis, danach steht der Grund am Knopf.
     private func bisZumGrund() async {
-        await uhr.vor(220)
+        await uhr.ablauf(220)
         await buehne.atme(0.6)
     }
 
@@ -207,7 +207,7 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
     /// Was im Blatt steht, ohne die Seite dahinter.
     private var imBlatt: [String] { Array(buehne.texte().drop { $0 != "Schließen" }) }
 
-    /// Wartet, bis die Anfrage ankam und die Antwort verarbeitet ist.
+    /// Wartet, bis die Anfrage ankam.
     private func bisGesendet(_ rpc: String, _ a: Attrappe, mal: Int = 1) async {
         let da = await buehne.warte { a.aufrufe(rpc).count == mal }
         XCTAssertTrue(da, "\(rpc): \(a.aufrufe(rpc).count)")
@@ -235,14 +235,15 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
         let (vorher, geladen) = (imBlatt, a.aufrufe("person_akte").count)
         XCTAssertTrue(buehne.tippe("Ausgeben"))
         await bisGesendet("schluessel_setzen", a)
+        await uhr.bis(340)
         XCTAssertEqual(a.aufrufe("person_akte").count, geladen + 1, "Laedt sofort neu.")
         XCTAssertFalse(frei("Ausgeben"))
-        await uhr.vor(340)
+        await uhr.ablauf(340)
         buehne.tippe("Ausgeben")
         await buehne.atme(0.4)
         XCTAssertEqual(imBlatt, vorher, "Das Blatt behaelt Inhalt und Knopfnamen.")
         haengeAn(buehne.bild(), name: "haken-schluessel")
-        await uhr.vor(240)
+        await uhr.ablauf(240)
         await buehne.atme(0.8)
         XCTAssertFalse(buehne.enthaelt("Ausgeben"))
         XCTAssertTrue(buehne.enthaelt("Schlüssel zurücknehmen"), "\(buehne.texte())")
@@ -264,14 +265,15 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
         guard frei("Speichern") else { return XCTFail("\(buehne.texte())") }
         XCTAssertTrue(buehne.tippe("Speichern"))
         await bisGesendet("beitragsstaffel_setzen", a)
-        await uhr.vor(340)
+        await uhr.ablauf(340)
         XCTAssertTrue(buehne.tippe("Schließen"))
         await buehne.atme(0.8)
         XCTAssertFalse(buehne.enthaelt("Änderungen verwerfen?"))
         XCTAssertFalse(buehne.enthaelt("Speichern"))
         XCTAssertFalse(buehne.enthaelt("Anteil im Eintrittsjahr gespeichert."), "Den Haken sieht man noch im Zugehen: \(buehne.texte())")
         await oeffne(zeile, "Speichern")
-        await bisZumWechsel()
+        await uhr.vor(240)
+        await buehne.atme(0.8)
         XCTAssertTrue(buehne.enthaelt("Speichern"))
         XCTAssertEqual(angesagt, ["Anteil im Eintrittsjahr gespeichert."])
         XCTAssertEqual(haptik, [.success])
@@ -294,7 +296,6 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
         XCTAssertTrue(buehne.tippe("Ausgeben"))
         let ohne = await buehne.warte { a.aufrufe("schluessel_setzen").count >= 2 }
         XCTAssertTrue(ohne)
-        await buehne.atme(0.8)
         await bisZumGrund()
         XCTAssertTrue(buehne.enthaelt(MitgliederLogik.schluesselOhneAntwort), "\(buehne.texte())")
         XCTAssertFalse(buehne.enthaelt("Erneut versuchen"))
@@ -308,7 +309,7 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
         await buehne.atme(0.8)
         XCTAssertFalse(buehne.enthaelt("Ausgeben"))
         XCTAssertTrue(buehne.enthaelt("Schon ausgegeben."), "\(buehne.texte())")
-        await bisZumWechsel()
+        await uhr.vor(580)
         XCTAssertEqual(angesagt, ["Das geht gerade nicht.", MitgliederLogik.schluesselOhneAntwort, "Schon ausgegeben."])
         XCTAssertEqual(haptik, [.error, .error, .error])
     }
@@ -349,7 +350,6 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [], "Vor der Rueckfrage kein Haken.")
         XCTAssertTrue(buehne.tippeImDialog("Veröffentlichen"))
         await bisGesendet("rechtstext_anlegen", a)
-        await buehne.atme(0.4)
         await bisZumGrund()
         XCTAssertTrue(buehne.enthaelt(MitgliederLogik.neueFassungOhneAntwort), "\(buehne.texte())")
         haengeAn(buehne.bild(), name: "haken-fassung-ohne-antwort")

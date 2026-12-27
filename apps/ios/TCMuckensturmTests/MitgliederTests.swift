@@ -459,7 +459,7 @@ final class MitgliederdatenTests: XCTestCase {
     }
 
     func testBeitragsgemeinschaft() async {
-        a.setze("beitragsgemeinschaft_bilden", json: #""g1""#)
+        a.setze("beitragsgemeinschaft_bilden", json: #""c0000000-0000-4000-8000-000000000001""#)
         var f = await d.gemeinschaftBilden(a: "m1", b: "m2", beitragsart: "art", korrektur: false)
         XCTAssertNil(f)
         let p = a.letzte("beitragsgemeinschaft_bilden")
@@ -483,7 +483,7 @@ final class MitgliederdatenTests: XCTestCase {
     }
 
     func testRechtstexte() async {
-        a.setze("rechtstext_anlegen", json: #""r2""#)
+        a.setze("rechtstext_anlegen", json: #""c0000000-0000-4000-8000-000000000002""#)
         var f = await d.rechtstextAnlegen(code: "satzung", titel: "Satzung", text: "## § 1", giltFuer: "mitglieder")
         XCTAssertNil(f)
         XCTAssertEqual(
