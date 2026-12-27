@@ -363,9 +363,9 @@ class PlaetzeAblaufTest {
         return s
     }
 
-    /** Die Zeile zeigt es selbst: ein Impuls, keine Leiste, einmal vorgelesen. */
+    /** Der neue Termin schiebt die Zeile vielleicht aus dem Bild, deshalb sagt es immer die Leiste. Ein Impuls. */
     @Test
-    fun mitspielenZeigtDenMarkerInDerZeile() {
+    fun mitspielenZeigtDenMarkerUndMeldetEsUnten() {
         val q = Spiele()
         zeigeSpiele(q)
         tippe(mitspielen)
@@ -375,8 +375,7 @@ class PlaetzeAblaufTest {
         warte(500)
         zaehle("Du bist dabei").assertCountEquals(1)
         assertEquals(1, haken)
-        ansage("Du bist eingetragen.").assertCountEquals(1)
-        zaehle("Du bist eingetragen.").assertCountEquals(0)
+        zaehle("Du bist eingetragen.").assertCountEquals(1)
         drehen()
         assertEquals("nach dem Drehen nicht noch einmal", 1, haken)
     }
@@ -412,7 +411,7 @@ class PlaetzeAblaufTest {
         warte(1_000)
         zaehle("Keine Antwort erhalten.").assertCountEquals(0)
         assertEquals(1, haken)
-        ansage("Hat doch geklappt.").assertCountEquals(1)
+        zaehle("Hat doch geklappt.").assertCountEquals(1)
     }
 
     /** Laedt auch die Liste nicht, bleibt sie stehen, und mit ihr der Grund. */

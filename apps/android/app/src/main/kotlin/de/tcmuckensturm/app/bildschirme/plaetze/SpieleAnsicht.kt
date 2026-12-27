@@ -130,7 +130,7 @@ class SpieleModell(
     var laedt by mutableStateOf(true)
     var aktualisiert by mutableStateOf(false)
 
-    /** Rueckmeldung nach "Mitspielen", wenn die Zeile selbst sie nicht zeigt (Snackbar des Tabs). */
+    /** Rueckmeldung nach "Mitspielen" (Snackbar des Tabs); ein Nein steht an der Zeile, solange es sie gibt. */
     var meldung by mutableStateOf<Hinweis?>(null)
 
     /** Je Spiel ein Vorgang. Hier, damit er Drehen und Tabwechsel uebersteht. */
@@ -180,7 +180,8 @@ class SpieleModell(
 
     /**
      * Danach zeigt die Zeile, was jetzt gilt, auch nach einem Nein oder ohne Antwort: Vielleicht hat es geklappt, oder
-     * jemand war schneller. Nur was dort nicht steht, sagt die Leiste.
+     * jemand war schneller. Dass man dabei ist, sagt immer die Leiste: Der neue Termin schiebt die Zeile vielleicht aus
+     * dem Bild.
      */
     fun mitspielen(o: OffenesSpiel) {
         val id = o.belegungId
@@ -193,9 +194,8 @@ class SpieleModell(
             val text = if (r.ohneAntwort) "Keine Antwort erhalten. Du bist vielleicht schon eingetragen. Lade neu und sieh zuerst nach." else r.meldung
             when {
                 dabei -> {
-                    val still = zeile?.binDabei == true && v.imBild()
-                    meldung = Hinweis(true, r.erfolg ?: r.meldung, still = still)
-                    if (still) Knopfstand.Erfolg else Knopfstand.Ruhe
+                    meldung = Hinweis(true, r.erfolg ?: r.meldung)
+                    if (zeile?.binDabei == true) Knopfstand.Erfolg else Knopfstand.Ruhe
                 }
                 zeile == null -> {
                     meldung = Hinweis(false, text)
