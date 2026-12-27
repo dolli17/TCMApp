@@ -20,22 +20,30 @@ function knopfAn(ziel: EventTarget | null): HTMLElement | null {
 const gesperrt = (k: HTMLElement) => k.matches(":disabled, [aria-disabled=true]");
 
 /** Mit der Breite wird jeder Knopf um dieselben 4 px schmaler, mit dem Rahmen steht sein Abbild überall gleich weit über. */
-function massNehmen(k: HTMLElement) {
+export function massNehmen(k: HTMLElement) {
   k.style.setProperty("--knopf-breite", String(k.offsetWidth));
   k.style.setProperty("--knopf-rahmen", getComputedStyle(k).borderTopWidth);
 }
 
-/** Wie der Knopf heißt. Kreisel und Häkchen (KnopfInhalt) ändern daran nichts. */
+/** Wie der Knopf heißt. Balken und Kapsel (lib/knopf-vorgang.ts) ändern daran nichts. */
 const aufschrift = (k: HTMLElement) => k.getAttribute("aria-label") ?? (k.querySelector(".knopf-label") ?? k).textContent;
 
 /** Nimmt das Abbild weg (es hält die Trefferfläche), sobald der Knopf wieder ruht. */
-async function ruhen(k: HTMLElement) {
-  while (!k.matches("[data-druck], [data-maus]")) {
+export async function ruhen(k: HTMLElement) {
+  while (!k.matches("[data-druck], [data-maus], [data-stand]")) {
     const laufend = k.getAnimations().filter((a) => a instanceof CSSTransition && a.playState === "running");
     if (!laufend.length) return void delete k.dataset.abbild;
     await Promise.allSettled(laufend.map((a) => a.finished)); // abgebrochen oder ersetzt: noch einmal nachsehen
   }
 }
+
+let geklickt: Element | null = null;
+
+/**
+ * Hat dieser Knopf ausgelöst, was gerade beginnt? Mehrere Knöpfe teilen sich oft einen
+ * Ladezustand. Ist der geklickte schon weg (eine Rückfrage, die sich schließt), gilt jeder.
+ */
+export const ausgeloest = (k: HTMLElement) => !geklickt?.getClientRects().length || k.contains(geklickt);
 
 /**
  * Ein Finger oder Stift auf einem Knopf, vom Aufsetzen bis zum Ende. `:active` taugt
@@ -192,6 +200,7 @@ function zuhoeren(): () => void {
    * wird „Als bezahlt vermerken“). Den hat niemand gedrückt: Er ruht schon im nächsten Bild.
    */
   const klick = (e: MouseEvent) => {
+    geklickt = e.target instanceof Element ? e.target.closest("button, a") ?? e.target : null;
     const k = knopfAn(e.target);
     if (!k) return;
     const vorher = aufschrift(k);

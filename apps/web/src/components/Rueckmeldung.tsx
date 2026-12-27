@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState, type Ref } from "react";
 
-export interface Meldung { ok: boolean; text: string }
+export interface Meldung {
+  ok: boolean;
+  text: string;
+  /** Den Erfolg zeigt schon der Knopf selbst (KnopfInhalt). Eine Rückmeldung je Ergebnis, also bleibt es hier still. */
+  amKnopf?: boolean;
+}
 
 /** Eine Aktion im Toast, etwa „Rückgängig“. Gibt die Meldung danach zurück. */
 export interface ToastAktion {
@@ -157,12 +162,13 @@ export function Rueckmeldung({ meldung, rolle = "status", bleibt = false }: {
 }) {
   const ort = useRef<HTMLSpanElement>(null);
   const [imFenster, setImFenster] = useState(bleibt);
+  const still = !!meldung?.ok && !!meldung.amKnopf;
   useEffect(() => {
     const drin = bleibt || !!ort.current?.closest("dialog[open]");
     setImFenster(drin);
-    if (meldung?.ok && !drin) meldungZeigen(meldung);
+    if (meldung?.ok && !drin && !still) meldungZeigen(meldung);
   }, [meldung]);
-  if (!meldung) return null;
+  if (!meldung || still) return null;
   if (meldung.ok && !imFenster) return <span ref={ort} hidden />;
   return (
     <div ref={ort as unknown as Ref<HTMLDivElement>} className={`hinweis ${meldung.ok ? "erfolg" : "fehler"} einblenden`} role={rolle}>

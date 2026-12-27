@@ -10,7 +10,7 @@ import { HinweisFeld } from "@/components/HinweisFeld";
 import { Gruppenkopf, Listenzeile } from "@/components/Listenzeile";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Leerzustand } from "@/components/Leerzustand";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
 import { SperrGrund } from "@/components/SperrGrund";
 
 /** Eine Zeile von kiosk_geraete(). Ort und „zuletzt gesehen“ sind oft leer. */
@@ -31,7 +31,7 @@ const LEER = { name: "", ort: "", email: "", passwort: "" };
  */
 export function ThekeAnlegen() {
   const [form, setForm] = useState(LEER);
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  const [meldung, setMeldung] = useState<Meldung | null>(null);
   const [laeuft, starte] = useTransition();
   const fehlt = form.name.trim() === ""
     ? "Erst einen Namen eingeben."
@@ -68,12 +68,12 @@ export function ThekeAnlegen() {
         onClick={() =>
           starte(async () => {
             const e = await thekeAnlegen(form);
-            setMeldung({ ok: e.ok, text: e.meldung });
+            setMeldung({ ok: e.ok, text: e.meldung, amKnopf: e.ok });
             if (e.ok) setForm(LEER);
           })
         }
       >
-        <KnopfInhalt laedt={laeuft} ladetext="Wird angelegt…" erfolg={meldung?.ok}>Thekengerät anlegen</KnopfInhalt>
+        <KnopfInhalt laedt={laeuft} ladetext="Wird angelegt…" erfolg={meldung?.amKnopf}>Thekengerät anlegen</KnopfInhalt>
       </button>
       {!laeuft && <SperrGrund grund={fehlt} />}
     </>

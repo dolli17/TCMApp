@@ -5,7 +5,7 @@ import { formatCentsZahl, NAMEN_VERBORGEN_TEXT } from "@tcm/core";
 import { einstellungenSpeichern } from "@/app/admin/einstellungs-aktionen";
 import { KapselFeld } from "@/components/KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
 
 export interface RegelWerte {
   vorlauf: number;
@@ -34,7 +34,7 @@ function plusTage(iso: string, tage: number): Date {
  */
 export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: string }) {
   const [v, setV] = useState({ ...werte, gastText: formatCentsZahl(werte.gast) });
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  const [meldung, setMeldung] = useState<Meldung | null>(null);
   const [laeuft, starte] = useTransition();
 
   function abschicken(ev: FormEvent<HTMLFormElement>) {
@@ -53,7 +53,7 @@ export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: str
     setze("buchung.namen_sichtbar", String(v.namenSichtbar));
     starte(async () => {
       const r = await einstellungenSpeichern(fd);
-      setMeldung({ ok: r.ok, text: r.meldung });
+      setMeldung({ ok: r.ok, text: r.meldung, amKnopf: r.ok && !r.mehr });
     });
   }
 
@@ -134,7 +134,7 @@ export function BuchungsRegeln({ werte, heute }: { werte: RegelWerte; heute: str
           </small>
         </div>
         <div className="regeln-fuss">
-          <button className="knopf haupt" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt></button>
+          <button className="knopf haupt" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.amKnopf}>Speichern</KnopfInhalt></button>
         </div>
       </form>
 

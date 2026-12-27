@@ -2,13 +2,14 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { passwortFehlerText } from "@tcm/core";
+import { PASSWORT_OHNE_ANTWORT_TEXT, ohneAuthAntwort, passwortFehlerText } from "@tcm/core";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
 import { AnmeldeHinweis, PasswortAuge } from "@/components/AnmeldeFeld";
 import { aktivitaetVergessen } from "@/lib/inaktivitaet";
 import { kontoGewechselt } from "@/lib/konto-kanal";
 import { createClient } from "@/lib/supabase/client";
-import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { KnopfInhalt, type Fehlschlag } from "@/components/KnopfInhalt";
+import { KnopfMitGrund } from "@/components/KnopfMitGrund";
 
 /**
  * Passwort festlegen.
@@ -29,9 +30,10 @@ export default function PasswortSetzenSeite() {
   const [wiederholung, setWiederholung] = useState("");
   const erstes = useRef<HTMLInputElement>(null);
   const zweites = useRef<HTMLInputElement>(null);
-  const [ungueltig, setUngueltig] = useState<"erstes" | "zweites" | null>(null);
+  // Was die Seite selbst prüft, steht am Feld; was der Server ablehnt, am Knopf.
+  const [ungueltig, setUngueltig] = useState<{ feld: "erstes" | "zweites"; text: string } | null>(null);
   const [zeigen, setZeigen] = useState(false);
-  const [fehler, setFehler] = useState<string | null>(null);
+  const [fehler, setFehler] = useState<Fehlschlag | null>(null);
   const [laeuft, setLaeuft] = useState(false);
   const [fertig, setFertig] = useState(false);
   // Für welches Konto das Passwort gilt - wer schon als Mitglied angemeldet
@@ -170,36 +172,32 @@ export default function PasswortSetzenSeite() {
 
   // Ein angezeigter Fehler bleibt stehen, bis die Eingabe stimmt.
   function nachpruefen() {
+    setFehler(null);
     const a = erstes.current?.value ?? "", b = zweites.current?.value ?? "";
-    if (ungueltig && (ungueltig === "erstes" ? a.length >= 8 : a === b)) {
-      setUngueltig(null);
-      setFehler(null);
-    }
+    if (ungueltig && (ungueltig.feld === "erstes" ? a.length >= 8 : a === b)) setUngueltig(null);
   }
 
   async function speichern(e: React.FormEvent) {
     e.preventDefault();
-    setFehler(null);
 
     setUngueltig(null);
     if (passwort.length < 8) {
-      setUngueltig("erstes");
+      setUngueltig({ feld: "erstes", text: "Bitte mindestens acht Zeichen wählen." });
       erstes.current?.focus();
-      setFehler("Bitte mindestens acht Zeichen wählen.");
       return;
     }
     if (passwort !== wiederholung) {
-      setUngueltig("zweites");
+      setUngueltig({ feld: "zweites", text: "Die beiden Eingaben stimmen nicht überein." });
       zweites.current?.focus();
-      setFehler("Die beiden Eingaben stimmen nicht überein.");
       return;
     }
 
     setLaeuft(true);
-    const { error } = await createClient().auth.updateUser({ password: passwort });
+    const { data, error } = await createClient().auth.updateUser({ password: passwort });
 
-    if (error) {
-      setFehler(passwortFehlerText(error));
+    // Gespeichert ist es erst, wenn Auth das Konto zurückgibt; auth-js nimmt auch `{}` als Erfolg.
+    if (error || !data.user.id) {
+      setFehler({ text: !error || ohneAuthAntwort(error) ? PASSWORT_OHNE_ANTWORT_TEXT : passwortFehlerText(error) });
       setLaeuft(false);
       return;
     }
@@ -254,8 +252,8 @@ export default function PasswortSetzenSeite() {
                   onChange={(e) => setPasswort(e.target.value)}
                   autoComplete="new-password"
                   ref={erstes}
-                  aria-invalid={ungueltig === "erstes" || undefined}
-                  aria-describedby={ungueltig === "erstes" ? "passwort-fehler" : "passwort-hinweis"}
+                  aria-invalid={ungueltig?.feld === "erstes" || undefined}
+                  aria-describedby={ungueltig?.feld === "erstes" ? "passwort-fehler" : "passwort-hinweis"}
                   required
                   minLength={8}
                 />
@@ -270,8 +268,8 @@ export default function PasswortSetzenSeite() {
                   placeholder=" "
                   type={zeigen ? "text" : "password"}
                   ref={zweites}
-                  aria-invalid={ungueltig === "zweites" || undefined}
-                  aria-describedby={ungueltig === "zweites" ? "passwort-fehler" : undefined}
+                  aria-invalid={ungueltig?.feld === "zweites" || undefined}
+                  aria-describedby={ungueltig?.feld === "zweites" ? "passwort-fehler" : undefined}
                   value={wiederholung}
                   onChange={(e) => setWiederholung(e.target.value)}
                   autoComplete="new-password"
@@ -279,14 +277,16 @@ export default function PasswortSetzenSeite() {
                 />
               </label>
             </div>
-            {fehler && <AnmeldeHinweis id="passwort-fehler">{fehler}</AnmeldeHinweis>}
+            {ungueltig && <AnmeldeHinweis id="passwort-fehler">{ungueltig.text}</AnmeldeHinweis>}
           </div>
           <p className="anmelde-fuss" id="passwort-hinweis">Mindestens acht Zeichen.</p>
 
           <div className="anmelde-knoepfe">
-            <button className="knopf haupt gross block" disabled={laeuft}>
-              <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Passwort speichern</KnopfInhalt>
-            </button>
+            <KnopfMitGrund fehler={fehler}>
+              <button className="knopf haupt gross block" disabled={laeuft}>
+                <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" fehler={fehler}>Passwort speichern</KnopfInhalt>
+              </button>
+            </KnopfMitGrund>
           </div>
         </form>
       )}

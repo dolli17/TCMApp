@@ -1,0 +1,76 @@
+"use client";
+
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { Fehlschlag } from "@/components/KnopfInhalt";
+import { KREIS_ROT, SCHWUNG, WEICH, wenigBewegung } from "@/lib/knopf-vorgang";
+
+/**
+ * Ein Knopf (oder eine Gruppe), unter dem bei einem Fehler der Grund aufklappt
+ * (docs/design/bewegung.md, Abschnitt 3 und 4).
+ *
+ *     <KnopfMitGrund fehler={fehler}>
+ *       <button disabled={laeuft}><KnopfInhalt laedt={laeuft} fehler={fehler} …>Anmelden</KnopfInhalt></button>
+ *     </KnopfMitGrund>
+ *
+ * Die Seite hält `fehler`: Beim Absenden stehen lassen, damit nichts springt, und auf
+ * `null` setzen, sobald sich die Eingabe ändert. Fehler an einem Feld gehören ans Feld.
+ */
+export function KnopfMitGrund({ fehler, children }: { fehler: Fehlschlag | null; children: ReactNode }) {
+  const huelle = useRef<HTMLDivElement>(null);
+  const karte = useRef<HTMLSpanElement>(null);
+  const grund = useRef<HTMLDivElement>(null);
+  const hoehe = useRef(0);
+  const klappt = useRef<Animation[]>([]);
+  // Beim Zuklappen steht der alte Grund noch da.
+  const [steht, setSteht] = useState({ fehler, nr: 0 });
+  if (fehler && fehler !== steht.fehler) setSteht({ fehler, nr: steht.nr + 1 });
+
+  useLayoutEffect(() => {
+    const g = grund.current, k = karte.current;
+    if (!g || !k || !steht.fehler) return;
+    const unterwegs = klappt.current[0]?.playState === "running";
+    const von = unterwegs ? g.offsetHeight : hoehe.current, deckt = Number(getComputedStyle(k).opacity), soll = fehler ? 1 : 0;
+    klappt.current.forEach((a) => a.cancel());
+    const nach = hoehe.current = fehler ? g.offsetHeight : 0;
+    const still = wenigBewegung();
+    // Erst der rote Kreis, dann zusammen mit dem Weg zurück der Grund
+    const zeit = { duration: fehler ? 320 : 200, delay: fehler && !still ? KREIS_ROT : 0, easing: fehler ? WEICH : SCHWUNG, fill: "both" as const };
+    klappt.current = [
+      still ? g.animate({ opacity: [deckt, soll] }, { ...zeit, duration: 120 }) : g.animate({ height: [`${von}px`, `${nach}px`] }, zeit),
+      k.animate({ opacity: [deckt, soll] }, { ...zeit, duration: still ? 120 : 200 }),
+    ];
+    let gilt = true;
+    void Promise.all(klappt.current.map((a) => a.finished)).then(() => {
+      if (!gilt) return;
+      if (!fehler) return setSteht((s) => ({ ...s, fehler: null }));
+      klappt.current[0]?.cancel(); // ab jetzt darf der Grund mit dem Fenster umbrechen
+      nachfuehren(huelle.current);
+    }, () => {});
+    return () => { gilt = false; };
+  }, [fehler]);
+
+  return (
+    <div ref={huelle} className="knopf-mit-grund">
+      <span ref={karte} className="grund-karte" aria-hidden="true" />
+      {children}
+      <div ref={grund} className="grund">
+        {steht.fehler && (
+          // Neuer Schlüssel je Versuch: So wird auch derselbe Grund wieder vorgelesen.
+          <p key={steht.nr} role="alert">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M10.3 3.9 1.8 18.5A2 2 0 0 0 3.5 21.5h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0ZM12 8.5a1 1 0 0 1 1 1V14a1 1 0 0 1-2 0V9.5a1 1 0 0 1 1-1Zm0 7.5a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4Z" />
+            </svg>
+            <span>{steht.fehler.text}</span>
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Liegt der Grund unter dem Rand, rollt die Seite so weit wie nötig. Wer den Knopf schon weggescrollt hat, bleibt, wo er ist. */
+function nachfuehren(huelle: HTMLElement | null) {
+  const knopf = huelle?.querySelector("button")?.getBoundingClientRect();
+  if (!huelle || !knopf || knopf.top < 0 || knopf.bottom > innerHeight) return;
+  huelle.scrollIntoView({ block: "nearest", behavior: wenigBewegung() ? "auto" : "smooth" });
+}

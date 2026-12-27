@@ -1,68 +1,101 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ausgeloest } from "@/components/KnopfBewegung";
+import { ansageOrt, knopfVorgang, type KnopfVorgang } from "@/lib/knopf-vorgang";
 
-/** So lange steht das Häkchen im Knopf, dann wieder die Beschriftung. */
-const ERFOLG_MS = 1400;
+/** Warum es nicht geklappt hat. Je Versuch ein neues Objekt, denn jeder zählt für sich. */
+export interface Fehlschlag {
+  text: string;
+  /** Noch einmal schadet nicht: Der Knopf heißt „Erneut versuchen“. */
+  erneut?: boolean;
+}
 
 /** „Wird gespeichert…“ → „Gespeichert“, „Speichert …“ → „Gespeichert“. */
 function erfolgAus(ladetext: string): string {
-  const m = /^Wird ([^\s…]+)/.exec(ladetext);
-  const wort = m?.[1];
-  if (wort) return wort.charAt(0).toUpperCase() + wort.slice(1);
-  return "Gespeichert";
+  const wort = /^Wird ([^\s…]+)/.exec(ladetext)?.[1];
+  return wort ? wort.charAt(0).toUpperCase() + wort.slice(1) : "Gespeichert";
 }
 
 /**
- * Der Inhalt eines Knopfs, der etwas abschickt.
+ * Der Inhalt eines Knopfs, der etwas abschickt (docs/design/web.md, „Laden und Ergebnis“).
  *
- * Während die Aktion läuft, steht statt der Beschriftung ein Kreisel im
- * Knopf; die Breite bleibt, nichts springt. Klappt es und ist `erfolg`
- * gesetzt, steht kurz ein Häkchen mit „Gespeichert“ (aus dem Ladetext
- * abgeleitet) darin. Screenreader hören den Ladetext, denn die sichtbare
- * Beschriftung ist dann verborgen und zählt nicht zum Namen des Knopfs.
+ * Solange die Aktion läuft, bleibt die Beschriftung stehen und der Knopf unten; ab 300 ms
+ * füllt ihn ein Balken. Mit `erfolg` zeigt er danach Haken und Kapsel, mit einem neuen
+ * `fehler` den roten Kreis. Ohne beides geht er einfach zurück, das Ergebnis steht dann
+ * woanders. Teilen sich mehrere Knöpfe ein `laedt`, bewegt sich nur der geklickte.
  *
- * Beschriftung, Kreisel und Häkchen liegen in derselben Rasterzelle, so ist
- * der Knopf immer so breit wie das Längste davon.
+ * Der Knopf braucht `disabled`, solange `laedt` gilt: Vor dem Start der App, und für
+ * die übrigen Knöpfe. Am geklickten macht lib/knopf-vorgang.ts daraus eine Sperre, die
+ * ihm den Fokus lässt.
  */
-export function KnopfInhalt({ laedt, ladetext, erfolg, erfolgtext, children }: {
+export function KnopfInhalt({ laedt, ladetext, erfolg, fehler, children }: {
   laedt: boolean;
+  /** „Wird gespeichert…“: wird angesagt, wenn es länger als 300 ms dauert; daraus entsteht der Text der Kapsel. */
   ladetext: string;
-  /** Ergebnis der Aktion; nur wenn es feststeht, zeigt der Knopf das Häkchen. */
+  /** Nur wo derselbe Knopf stehen bleibt, die Aktion geklappt hat und keine Meldung mehr dazu sagt. */
   erfolg?: boolean;
-  erfolgtext?: string;
+  /** Der Grund steht in KnopfMitGrund. */
+  fehler?: Fehlschlag | null;
   children: ReactNode;
 }) {
-  const [fertig, setFertig] = useState(false);
-  const vorher = useRef(laedt);
+  const ort = useRef<HTMLSpanElement>(null);
+  const vorgang = useRef<KnopfVorgang | null>(null);
+  const bekannt = useRef(fehler);
 
-  useEffect(() => {
-    if (vorher.current && !laedt && erfolg) setFertig(true);
-    if (laedt) setFertig(false);
-    vorher.current = laedt;
-  }, [laedt, erfolg]);
+  // Vor dem nächsten Bild: Sonst wäre der Knopf kurz grau und der Fokus weg.
+  useLayoutEffect(() => {
+    const k = ort.current?.closest("button");
+    if (!k) return;
+    ansageOrt(k);
+    if (laedt) {
+      vorgang.current?.ende();
+      vorgang.current = ausgeloest(k) ? knopfVorgang(k, ladetext) : null;
+      bekannt.current = fehler;
+      return vorgang.current?.entsperren;
+    }
+    if (erfolg) vorgang.current?.erfolg(erfolgAus(ladetext));
+    else if (fehler && fehler !== bekannt.current) vorgang.current?.fehler();
+    else vorgang.current?.ende();
+  }, [laedt]);
 
-  useEffect(() => {
-    if (!fertig) return;
-    const uhr = setTimeout(() => setFertig(false), ERFOLG_MS);
-    return () => clearTimeout(uhr);
-  }, [fertig]);
+  useEffect(() => () => vorgang.current?.ende(), []);
 
-  const zustand = laedt ? "laedt" : fertig ? "fertig" : undefined;
   return (
-    <span className="knopf-inhalt" data-zustand={zustand}>
-      <span className="knopf-label">{children}</span>
-      <span className="knopf-kreisel" aria-hidden="true" />
-      {/* Nur wo das Ergebnis feststeht; sonst bliebe der Knopf grundlos breiter */}
-      {erfolg !== undefined && (
-        <span className="knopf-fertig">
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          {erfolgtext ?? erfolgAus(ladetext)}
-        </span>
-      )}
-      {laedt && <span className="sr-only">{ladetext}</span>}
+    <span ref={ort} className="knopf-inhalt">
+      <span className="knopf-label">{fehler?.erneut ? <Erneut>{children}</Erneut> : children}</span>
     </span>
   );
+}
+
+const ERNEUT = [
+  <>
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4.5V9H15" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+    Erneut versuchen
+  </>,
+  "Erneut versuchen",
+  "Noch einmal",
+];
+
+/** Das Erste, was in eine Zeile passt; sonst der eigene Name, der umbrechen darf. */
+function Erneut({ children }: { children: ReactNode }) {
+  const ort = useRef<HTMLSpanElement>(null);
+  const [stufe, setStufe] = useState(0);
+
+  useLayoutEffect(() => {
+    const k = ort.current?.closest("button");
+    if (!ort.current || !k) return;
+    const s = getComputedStyle(k);
+    if (ort.current.offsetWidth > k.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight)) setStufe(stufe + 1);
+  }, [stufe]);
+
+  useEffect(() => {
+    const vonVorn = () => setStufe(0);
+    window.addEventListener("resize", vonVorn);
+    return () => window.removeEventListener("resize", vonVorn);
+  }, []);
+
+  return stufe < ERNEUT.length ? <span ref={ort} className="knopf-erneut">{ERNEUT[stufe]}</span> : children;
 }

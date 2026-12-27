@@ -7,6 +7,8 @@ import { createServerSupabase } from "@/lib/supabase/server";
 export interface AktionsErgebnis {
   ok: boolean;
   meldung: string;
+  /** Die Meldung sagt mehr als „hat geklappt“ und bleibt deshalb stehen, statt nur einer Kapsel im Knopf. */
+  mehr?: boolean;
 }
 
 /**
@@ -81,6 +83,7 @@ export async function preisSetzen(daten: {
       meldung: `Der neue Preis gilt ab dem ${new Intl.DateTimeFormat("de-DE").format(
         new Date(daten.gueltigAb!),
       )}. Bis dahin bleibt alles beim Alten.`,
+      mehr: true,
     };
   }
 
@@ -92,6 +95,7 @@ export async function preisSetzen(daten: {
             alt === 1 ? "behält" : "behalten"
           } den alten Preis.`
         : "Preis geändert.",
+    mehr: alt > 0,
   };
 }
 

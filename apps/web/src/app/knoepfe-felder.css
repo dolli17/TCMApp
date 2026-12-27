@@ -54,9 +54,9 @@
 }
 .knopf.gefahr:focus-visible, .knopf.gefahr-leise:focus-visible, .knopf.gefahr-sanft:focus-visible { outline-color: var(--red); }
 
-/* Gesperrt: blass, aber lesbar (U26). */
-.knopf:disabled, .knopf[aria-disabled="true"],
-.knopf:disabled:hover, .knopf[aria-disabled="true"]:hover {
+/* Gesperrt: blass, aber lesbar (U26). Nicht, solange er lädt oder sein Ergebnis zeigt (bewegung.css, 2). */
+.knopf:disabled:where(:not([data-stand])), .knopf[aria-disabled="true"]:where(:not([data-stand])),
+.knopf:disabled:where(:not([data-stand])):hover, .knopf[aria-disabled="true"]:where(:not([data-stand])):hover {
   border-color: transparent; background: var(--surf-3); color: var(--muted); opacity: 1; cursor: not-allowed;
 }
 

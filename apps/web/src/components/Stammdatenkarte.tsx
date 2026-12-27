@@ -3,12 +3,14 @@
 import { useId, useState, useTransition } from "react";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
 
 /** Was die Aktion einer Karte zurückgibt; Konto und Verwaltung liefern dieselbe Form. */
 export interface AktionsErgebnis {
   ok: boolean;
   meldung: string;
+  /** Die Meldung sagt mehr als „hat geklappt“ und bleibt deshalb stehen, statt nur einer Kapsel im Knopf. */
+  mehr?: boolean;
 }
 
 export type FeldArt = "text" | "email" | "tel" | "datum" | "auswahl" | "schalter";
@@ -72,7 +74,7 @@ function alsText(wert: string | boolean | null): string {
  * unterschiedlich ist nur, welche Felder hineingereicht werden.
  */
 export function Stammdatenkarte(props: Props) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  const [meldung, setMeldung] = useState<Meldung | null>(null);
   const [laeuft, starte] = useTransition();
   const id = useId();
 
@@ -84,7 +86,7 @@ export function Stammdatenkarte(props: Props) {
     const fd = new FormData(e.currentTarget);
     starte(async () => {
       const ergebnis = await props.aktion(fd);
-      setMeldung({ ok: ergebnis.ok, text: ergebnis.meldung });
+      setMeldung({ ok: ergebnis.ok, text: ergebnis.meldung, amKnopf: ergebnis.ok && !ergebnis.mehr });
     });
   }
 
@@ -165,7 +167,7 @@ export function Stammdatenkarte(props: Props) {
         )}
 
         <button className={props.hauptaktion ? "knopf haupt gross block" : props.zweitknopf ? "knopf leise" : "knopf haupt"} disabled={laeuft}>
-          <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt>
+          <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.amKnopf}>Speichern</KnopfInhalt>
         </button>
       </form>
     </section>

@@ -206,7 +206,7 @@ function useSpeichern(aktion: (fd: FormData) => Promise<AktionsErgebnis> = einst
     <div className={`ungespeichert-leiste${geaendert ? " an" : ""}`} role="region" aria-label="Ungespeicherte Änderungen" hidden={!geaendert}>
       <span>Du hast Änderungen, die noch nicht gespeichert sind.</span>
       <button type="button" className="verwerfen" onClick={verwerfen} disabled={laeuft}>Verwerfen</button>
-      <button className="speichern" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>{text}</KnopfInhalt></button>
+      <button className="speichern" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">{text}</KnopfInhalt></button>
     </div>
   );
   const merken = () => setGeaendert(true);

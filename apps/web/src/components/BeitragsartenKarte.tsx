@@ -209,7 +209,7 @@ export function BeitragsartenKarte({
                 Abbrechen
               </button>
               <button className="knopf haupt" disabled={laeuft}>
-                <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt>
+                <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Speichern</KnopfInhalt>
               </button>
             </div>
           </form>

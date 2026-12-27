@@ -3,12 +3,12 @@
 import { useRef, useState, useTransition } from "react";
 import { notizAnhaengen, notizLoeschen } from "@/app/admin/mitglieder/[id]/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
+import { meldungZeigen, type Meldung } from "@/components/Rueckmeldung";
 
 /** „Notiz für den Vorstand schreiben“ über dem Verlauf (Board VwMitglied). */
 export function NotizFeld({ mitglied }: { mitglied: string }) {
   const feld = useRef<HTMLInputElement>(null);
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  const [meldung, setMeldung] = useState<Meldung | null>(null);
   const [laeuft, starte] = useTransition();
 
   return (
@@ -19,7 +19,7 @@ export function NotizFeld({ mitglied }: { mitglied: string }) {
         const text = feld.current?.value ?? "";
         starte(async () => {
           const r = await notizAnhaengen(mitglied, text);
-          setMeldung({ ok: r.ok, text: r.meldung });
+          setMeldung({ ok: r.ok, text: r.meldung, amKnopf: r.ok });
           if (r.ok && feld.current) feld.current.value = "";
         });
       }}
@@ -28,9 +28,8 @@ export function NotizFeld({ mitglied }: { mitglied: string }) {
         <span>Notiz für den Vorstand</span>
         <input ref={feld} id="notiz" name="notiz" placeholder=" " maxLength={2000} autoComplete="off" />
       </label>
-      <button type="submit" className="knopf klein" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Speichert …" erfolg={meldung?.ok}>Speichern</KnopfInhalt></button>
+      <button type="submit" className="knopf klein" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Speichert …" erfolg={meldung?.amKnopf}>Speichern</KnopfInhalt></button>
       {meldung && !meldung.ok && <p className="notiz-meldung fehler einblenden" role="alert">{meldung.text}</p>}
-      <Rueckmeldung meldung={meldung?.ok ? meldung : null} />
     </form>
   );
 }

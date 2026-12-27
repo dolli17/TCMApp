@@ -46,6 +46,28 @@ export function authStoerungText(error: AuthLikeError | null | undefined): strin
   return null;
 }
 
+/** Nach diesen Texten soll niemand gleich wiederholen: Die Aktion ist vielleicht schon angekommen. Gleich in den Apps. */
+export const LINK_OHNE_ANTWORT_TEXT =
+  "Keine Antwort erhalten. Sieh zuerst in dein Postfach, bevor du einen neuen Link anforderst.";
+export const PASSWORT_OHNE_ANTWORT_TEXT =
+  "Keine Antwort erhalten. Dein neues Passwort gilt vielleicht schon. Melde dich damit an, bevor du es noch einmal festlegst.";
+
+/**
+ * Hat Auth selbst geantwortet? Wenn nicht, ist offen, ob die Anfrage ankam
+ * (docs/design/bewegung.md, Abschnitt 3): kein Netz, ein Gateway (408,
+ * 502–504, 520–530, 544) oder eine Seite statt JSON. 500 und 501 mit JSON
+ * kommen von Auth und sind eine Absage; auth-js nennt auch sie
+ * AuthRetryableFetchError.
+ */
+export function ohneAuthAntwort(error: AuthLikeError | null | undefined): boolean {
+  if (!error) return false;
+  const status = error.status ?? 0;
+  if ([408, 502, 503, 504, 544].includes(status) || (status >= 520 && status <= 530)) return true;
+  if (error.name === "AuthRetryableFetchError") return status < 500;
+  // Unlesbare Antwort, oder 200 ohne Sitzung
+  return error.name === "AuthUnknownError" || error.name === "AuthInvalidTokenResponseError" || isNetworkError(error);
+}
+
 /**
  * Text für einen fehlgeschlagenen Login.
  *

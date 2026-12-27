@@ -1,0 +1,316 @@
+import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
+import { anmelden, NUTZER, PASSWORT, PERSON_ID } from "./hilfen";
+
+/**
+ * Der Knopf lädt, zeigt sein Ergebnis und nennt bei einem Fehler den Grund
+ * (docs/design/bewegung.md, Abschnitt 3 bis 5). Die Antworten von Auth sind
+ * hier nachgestellt: langsam, verloren, abgelehnt oder nicht von Auth.
+ */
+
+const KEINE_VERBINDUNG = "Keine Verbindung zum Server. Bitte prüfe die Internetverbindung und versuche es erneut.";
+const FALSCH = "E-Mail-Adresse oder Passwort stimmt nicht.";
+const knopf = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+/** Next.js hat selbst eine Live-Region mit role=alert. */
+const grund = (page: Page) => page.locator(".knopf-mit-grund").getByRole("alert");
+const stand = (k: Locator) => k.evaluate((el: HTMLElement) => el.dataset.stand ?? "ruhe");
+const hatFokus = (k: Locator) => k.evaluate((el) => document.activeElement === el);
+
+/** Hält Anfragen an Auth fest, bis der Test sie beantwortet. */
+async function auth(page: Page, pfad: string) {
+  const offen: Route[] = [];
+  let gesamt = 0;
+  await page.route(`**/auth/v1/${pfad}**`, (route) => { gesamt++; offen.push(route); });
+  return {
+    anzahl: () => gesamt,
+    async antworte(wie: "verloren" | { status: number; body: string; contentType?: string }) {
+      await expect.poll(() => offen.length).toBeGreaterThan(0);
+      const route = offen.shift()!;
+      if (wie === "verloren") await route.abort("connectionreset");
+      else await route.fulfill({ contentType: "application/json", ...wie });
+    },
+  };
+}
+const nein = { status: 400, body: JSON.stringify({ code: "invalid_credentials", message: "Invalid login credentials" }) };
+
+async function loginBereit(page: Page) {
+  await page.goto("/login");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("E-Mail").fill(NUTZER.mitglied);
+  await page.getByLabel("Passwort", { exact: true }).fill("falsch-2026");
+}
+
+/** Schreibt mit, was eine Ansage-Region der Reihe nach sagt. */
+async function ansagen(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { gesagt: string[] };
+    w.gesagt = [];
+    new MutationObserver((l) => {
+      for (const m of l) {
+        const ort = m.target as Element;
+        if (ort.matches?.("[data-ansage]") && ort.textContent) w.gesagt.push(ort.textContent);
+        m.addedNodes.forEach((n) => { if (n instanceof Element && n.matches("[role=alert]")) w.gesagt.push(n.textContent!); });
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { gesagt: string[] }).gesagt);
+}
+
+test.describe("Knopf: Laden", () => {
+  test("bleibt er selbst, behält den Fokus und schickt nichts doppelt", async ({ page }) => {
+    const antwort = await auth(page, "token");
+    await loginBereit(page);
+    const gesagt = await ansagen(page);
+    const k = knopf(page, "Anmelden");
+    const vorher = await k.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight, getComputedStyle(el).backgroundColor]);
+
+    await k.dblclick();
+    await expect.poll(() => stand(k)).toBe("laedt");
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Space");
+    await page.getByLabel("E-Mail").press("Enter");
+    await k.focus();
+    await expect(k).toBeDisabled();
+    await expect(k.locator(".knopf-balken")).toHaveCSS("opacity", "1");
+    expect(await gesagt()).toEqual(["Anmelden…"]);
+    expect(antwort.anzahl()).toBe(1);
+    expect(await hatFokus(k)).toBe(true);
+    await page.mouse.move(0, 0);
+    await expect.poll(() => k.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight, getComputedStyle(el).backgroundColor])).toEqual(vorher);
+
+    await antwort.antworte(nein);
+    await expect(grund(page)).toHaveText(FALSCH);
+    await expect(k).toBeEnabled();
+    expect(await hatFokus(k)).toBe(true);
+    expect(await gesagt()).toEqual(["Anmelden…", FALSCH]);
+    await expect.poll(() => stand(k)).toBe("ruhe");
+  });
+
+  test("eine schnelle Antwort zeigt keinen Balken und sagt kein Laden an", async ({ page }) => {
+    const antwort = await auth(page, "token");
+    await loginBereit(page);
+    const gesagt = await ansagen(page);
+    await knopf(page, "Anmelden").click();
+    await antwort.antworte(nein);
+    await expect(grund(page)).toHaveText(FALSCH);
+    expect(await gesagt()).toEqual([FALSCH]);
+  });
+
+  test("nur der gedrückte Knopf lädt, auch wenn sich mehrere einen Zustand teilen", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto(`/admin/mitglieder/${PERSON_ID.mitglied}?teil=zugang`);
+    await page.route("**/admin/mitglieder/**", async (route) => {
+      if (route.request().method() === "POST") await route.abort();
+      else await route.continue();
+    });
+    const karte = page.locator('section[aria-label="Zugang"]');
+    await karte.getByRole("button", { name: /Passwort.*zurücksetzen|Mail/ }).first().click();
+    const senden = page.getByRole("button", { name: "Mail senden" });
+    await expect(senden).toBeVisible();
+    expect(await stand(senden)).toBe("ruhe");
+  });
+});
+
+test.describe("Knopf: Fehler beim Anmelden", () => {
+  test("ohne Antwort lädt er zum Wiederholen ein, bis sich die Eingabe ändert", async ({ page }) => {
+    const antwort = await auth(page, "token");
+    await loginBereit(page);
+    const huelle = page.locator(".knopf-mit-grund");
+    const hoehe = () => huelle.evaluate((el: HTMLElement) => el.offsetHeight);
+    const ruhe = await hoehe();
+
+    await knopf(page, "Anmelden").click();
+    await antwort.antworte("verloren");
+    await expect(grund(page)).toHaveText(KEINE_VERBINDUNG);
+    const nochmal = knopf(page, "Erneut versuchen");
+    await expect(nochmal).toBeEnabled();
+    await expect.poll(hoehe).toBeGreaterThan(ruhe + 20);
+    await expect.poll(() => stand(nochmal)).toBe("ruhe");
+    const offen = await hoehe();
+
+    // Beim zweiten Versuch bleibt der Platz, danach steht der neue Grund da, genau einer.
+    await nochmal.click();
+    await expect.poll(() => stand(nochmal)).toBe("laedt");
+    expect(await hoehe()).toBe(offen);
+    await antwort.antworte(nein);
+    await expect(grund(page)).toHaveText(FALSCH);
+    await expect(grund(page)).toHaveCount(1);
+    await expect(knopf(page, "Anmelden")).toBeEnabled();
+
+    await page.getByLabel("Passwort", { exact: true }).press("x");
+    await expect(grund(page)).toHaveCount(0);
+    await expect.poll(hoehe).toBe(ruhe);
+  });
+
+  test("ein Gateway ist keine Antwort, „zu viele Versuche“ und ein Nein von Auth schon", async ({ page }) => {
+    const antwort = await auth(page, "token");
+    await loginBereit(page);
+    const html = (status: number) => ({ status, body: "<html>Gateway</html>", contentType: "text/html" });
+    for (const [wie, name, text] of [
+      [html(502), "Erneut versuchen", "Der Server ist gerade nicht erreichbar"],
+      [html(200), "Erneut versuchen", "Der Server ist gerade nicht erreichbar"],
+      [{ status: 200, body: "null" }, "Erneut versuchen", "Der Server ist gerade nicht erreichbar"],
+      [{ status: 200, body: "{}" }, "Erneut versuchen", "Der Server ist gerade nicht erreichbar"],
+      [{ status: 500, body: '{"code":"unexpected_failure"}' }, "Anmelden", "Der Server ist gerade nicht erreichbar"],
+      [html(429), "Anmelden", "Zu viele Versuche"],
+      [nein, "Anmelden", FALSCH],
+    ] as const) {
+      await page.locator(".knopf-mit-grund button").click();
+      await antwort.antworte(wie);
+      await expect(grund(page), JSON.stringify(wie)).toContainText(text);
+      await expect(knopf(page, name), JSON.stringify(wie)).toBeEnabled();
+      await page.getByLabel("Passwort", { exact: true }).press("x");
+      await expect(grund(page)).toHaveCount(0);
+    }
+    await expect(page).toHaveURL(/\/login/);
+  });
+
+  test("klappt der zweite Versuch, geht es weiter", async ({ page }) => {
+    await loginBereit(page);
+    await page.route("**/auth/v1/token**", (route) => route.abort(), { times: 1 });
+    await page.getByLabel("Passwort", { exact: true }).fill(PASSWORT);
+    await knopf(page, "Anmelden").click();
+    await knopf(page, "Erneut versuchen").click();
+    await page.waitForURL((u) => !u.pathname.startsWith("/login"), { timeout: 20_000 });
+  });
+
+  test("schmal heißt er „Noch einmal“, sonst behält er seinen Namen", async ({ page }) => {
+    const antwort = await auth(page, "token");
+    await page.setViewportSize({ width: 240, height: 700 });
+    await loginBereit(page);
+    await knopf(page, "Anmelden").click();
+    await antwort.antworte("verloren");
+    await expect(knopf(page, "Noch einmal")).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 700 });
+    await expect(knopf(page, "Erneut versuchen")).toBeVisible();
+    await page.setViewportSize({ width: 170, height: 700 });
+    await expect(knopf(page, "Anmelden")).toBeVisible();
+  });
+});
+
+test.describe("Knopf: Fehler bei Link und Passwort", () => {
+  test("Link anfordern: ohne Antwort erst ins Postfach sehen", async ({ page }) => {
+    const antwort = await auth(page, "recover");
+    await page.goto("/passwort-vergessen");
+    await page.waitForLoadState("networkidle");
+    await page.getByLabel("E-Mail").fill("anna@example.com");
+    const k = knopf(page, "Link anfordern");
+    for (const wie of ["verloren", { status: 504, body: "" }, { status: 200, body: "null" }] as const) {
+      await k.click();
+      await antwort.antworte(wie);
+      await expect(grund(page)).toHaveText("Keine Antwort erhalten. Sieh zuerst in dein Postfach, bevor du einen neuen Link anforderst.");
+      await expect(k).toBeEnabled();
+      await page.getByLabel("E-Mail").press("End");
+      await page.getByLabel("E-Mail").pressSequentially("x");
+      await expect(grund(page)).toHaveCount(0);
+    }
+    await k.click();
+    await antwort.antworte({ status: 200, body: "{}" });
+    await expect(page.locator(".anmelde-hinweis.erfolg")).toContainText("Wenn zu dieser Adresse");
+  });
+
+  test("Passwort speichern: ohne Antwort gilt es vielleicht schon", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    let antwort: { status: number; body: string } | null = null;
+    await page.route("**/auth/v1/user**", (route) => {
+      if (route.request().method() !== "PUT") return route.continue();
+      return antwort ? route.fulfill({ contentType: "application/json", ...antwort }) : route.abort();
+    });
+    await page.goto("/passwort-setzen");
+    await page.getByLabel("Neues Passwort").fill("Nie-gespeichert-26");
+    await page.getByLabel("Noch einmal").fill("Nie-gespeichert-2");
+    const k = knopf(page, "Passwort speichern");
+
+    // Was die Seite selbst prüft, bleibt am Feld.
+    await k.click();
+    await expect(page.locator(".anmelde-hinweis.fehler")).toHaveText("Die beiden Eingaben stimmen nicht überein.");
+    await expect(grund(page)).toHaveCount(0);
+    await page.getByLabel("Noch einmal").press("6");
+
+    const offen = "Keine Antwort erhalten. Dein neues Passwort gilt vielleicht schon. Melde dich damit an, bevor du es noch einmal festlegst.";
+    await k.click();
+    await expect(grund(page)).toHaveText(offen);
+    antwort = { status: 200, body: "{}" };
+    await k.click();
+    await expect(grund(page)).toHaveText(offen);
+    antwort = { status: 422, body: '{"code":"same_password"}' };
+    await k.click();
+    await expect(grund(page)).toHaveText("Das neue Passwort muss sich vom bisherigen unterscheiden.");
+    await expect(k).toBeEnabled();
+  });
+});
+
+test.describe("Knopf: Erfolg", () => {
+  test("Kapsel statt Toast, bis dahin gesperrt; ein neuer Klick beendet sie", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto(`/admin/mitglieder/${PERSON_ID.clara}?teil=stammdaten`);
+    await page.waitForLoadState("networkidle");
+    let anzahl = 0;
+    await page.route("**/admin/mitglieder/**", async (route) => {
+      if (route.request().method() === "POST") {
+        anzahl++;
+        await new Promise((r) => setTimeout(r, 800));
+      }
+      await route.continue();
+    });
+    const karte = page.getByRole("region", { name: "Notfallkontakt" });
+    const feld = karte.getByLabel("Verhältnis");
+    const k = karte.getByRole("button", { name: "Speichern" });
+    const breite = await k.evaluate((el: HTMLElement) => el.offsetWidth);
+    const gesagt = await ansagen(page);
+
+    await feld.fill(await feld.inputValue() === "Mutter" ? "Vater" : "Mutter");
+    await k.click();
+    await expect.poll(() => stand(k)).toBe("laedt");
+    await expect.poll(() => stand(k), { timeout: 15_000 }).toBe("erfolg");
+    await feld.press("Enter"); // die Kapsel steht noch nicht
+    expect(await k.evaluate((el: HTMLElement) => el.offsetWidth)).toBe(breite);
+    await expect(k).toBeEnabled();
+    expect(await stand(k)).toBe("erfolg");
+    expect(anzahl).toBe(1);
+    expect(await gesagt()).toEqual(["Wird gespeichert…", "Gespeichert"]);
+    await expect(page.locator(".toast-ort .hinweis")).toHaveCount(0);
+    expect(await hatFokus(k) || await hatFokus(feld)).toBe(true);
+
+    // Jetzt nimmt er wieder Klicks an. „Nichts geändert.“ steht wie bisher am Formular.
+    await k.click();
+    await expect.poll(() => stand(k)).toBe("laedt");
+    await expect(karte.locator(".hinweis.fehler")).toHaveText("Nichts geändert.", { timeout: 15_000 });
+    await expect.poll(() => stand(k)).toBe("ruhe");
+    await expect(k.locator(".knopf-form")).toHaveCount(0);
+  });
+
+  test("danach gilt wieder, was die Seite sagt: Ohne Preis bleibt „Preis setzen“ gesperrt", async ({ page }) => {
+    await anmelden(page, NUTZER.admin);
+    await page.goto("/admin/einstellungen/getraenke");
+    await page.locator(".listenzeile").first().click();
+    const blatt = page.locator("dialog[open]");
+    const k = blatt.getByRole("button", { name: "Preis setzen" });
+    await expect(k).toBeDisabled();
+    const alt = (await blatt.locator(".getraenk-preis-jetzt b").innerText()).replace(/[^\d,]/g, "");
+    await blatt.getByLabel("Neuer Preis in €").fill(alt);
+    await k.click();
+    await expect.poll(() => stand(k), { timeout: 15_000 }).toBe("erfolg");
+    await expect.poll(() => stand(k)).toBe("ruhe");
+    expect(await k.evaluate((el: HTMLButtonElement) => el.disabled)).toBe(true);
+    await blatt.getByLabel("Neuer Preis in €").fill(alt);
+    await expect(k).toBeEnabled();
+  });
+});
+
+test.describe("Knopf: weniger Bewegung", () => {
+  test.use({ contextOptions: { reducedMotion: "reduce" } });
+  test("kein Kreis, der Balken läuft, der Grund steht sofort", async ({ page }) => {
+    const antwort = await auth(page, "token");
+    await loginBereit(page);
+    const k = page.locator(".knopf-mit-grund button");
+    await k.click();
+    await expect(k.locator(".knopf-balken")).toHaveCSS("opacity", "1");
+    const lage = () => k.locator(".knopf-balken").evaluate((el) => getComputedStyle(el).translate);
+    const vorher = await lage();
+    await expect.poll(lage).not.toBe(vorher);
+    await antwort.antworte("verloren");
+    await expect(grund(page)).toHaveText(KEINE_VERBINDUNG);
+    await expect(k.locator(".knopf-ergebnis")).toHaveCount(0);
+    await expect(knopf(page, "Erneut versuchen")).toBeEnabled();
+  });
+});

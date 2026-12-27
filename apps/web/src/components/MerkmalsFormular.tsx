@@ -6,7 +6,7 @@ import type { Database } from "@tcm/core";
 import { merkmalLoeschen, merkmalSpeichern } from "@/app/admin/einstellungen/mitgliederfelder/aktionen";
 import { HinweisFeld } from "@/components/HinweisFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
 
 /** Eine Zeile von merkmalsarten mit ihren aktiven Optionen und der Zahl der Werte. */
 export type MerkmalsDefinition = Pick<
@@ -40,7 +40,7 @@ export function MerkmalsFormular({
   onFertig?: () => void;
 }) {
   const router = useRouter();
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  const [meldung, setMeldung] = useState<Meldung | null>(null);
   const [laeuft, starte] = useTransition();
   const [art, setArt] = useState<string>(vorhanden?.wertart ?? "liste");
   const [loeschenOffen, setLoeschenOffen] = useState(false);
@@ -48,7 +48,7 @@ export function MerkmalsFormular({
   function abschicken(fd: FormData) {
     starte(async () => {
       const e = await merkmalSpeichern(fd);
-      setMeldung({ ok: e.ok, text: e.meldung });
+      setMeldung({ ok: e.ok, text: e.meldung, amKnopf: e.ok && !onFertig });
       if (e.ok && onFertig) onFertig();
     });
   }
@@ -167,7 +167,7 @@ export function MerkmalsFormular({
       <div className="detailkopf aktionen">
         {/* Haupt-Knopf über die ganze Breite, Löschen leise darunter (ios-stil.md, Abschnitt 6) */}
         <button className="knopf haupt" disabled={laeuft}>
-          <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt>
+          <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.amKnopf}>Speichern</KnopfInhalt>
         </button>
 
         {vorhanden &&

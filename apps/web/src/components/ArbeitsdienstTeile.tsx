@@ -5,7 +5,7 @@ import { formatCents, stundenText, type Database } from "@tcm/core";
 import { jahrAbrechnen, sollStundenSetzen, stundenEintragen, stundenEntfernen } from "@/app/admin/arbeitsdienst/aktionen";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung, type Meldung as EineMeldung } from "@/components/Rueckmeldung";
 import { dienstName } from "@/lib/arbeitsdienst";
 
 type Zeile<N extends keyof Database["public"]["Functions"]> =
@@ -33,7 +33,7 @@ export interface DienstEintrag {
 }
 
 
-type Meldung = { ok: boolean; text: string } | null;
+type Meldung = EineMeldung | null;
 
 function Meldezeile({ meldung }: { meldung: Meldung }) {
   return meldung ? (
@@ -83,7 +83,7 @@ export function DienstMitglied({ zeile, vorname, eintraege, jahr }: {
             e.preventDefault();
             starte(async () => {
               const r = await stundenEintragen({ personId: zeile.person_id, stunden: Number(stunden), amTag, beschreibung: was });
-              setMeldung({ ok: r.ok, text: r.meldung });
+              setMeldung({ ok: r.ok, text: r.meldung, amKnopf: r.ok });
               if (r.ok) setWas("");
             });
           }}
@@ -104,7 +104,7 @@ export function DienstMitglied({ zeile, vorname, eintraege, jahr }: {
             <input value={was} placeholder=" " onChange={(e) => setWas(e.target.value)} />
           </label>
           <button className="knopf haupt breit" disabled={laeuft || amTag === "" || Number(stunden) <= 0}>
-            <KnopfInhalt laedt={laeuft} ladetext="Wird eingetragen…" erfolg={meldung?.ok} erfolgtext="Eingetragen">Eintragen</KnopfInhalt>
+            <KnopfInhalt laedt={laeuft} ladetext="Wird eingetragen…" erfolg={meldung?.amKnopf}>Eintragen</KnopfInhalt>
           </button>
         </form>
       )}
@@ -196,7 +196,7 @@ export function SollJeBeitragsart({ arten, jahr }: { arten: SollZeile[]; jahr: n
         <div className={`ungespeichert-leiste${geaendert.length > 0 ? " an" : ""}`} role="region" aria-label="Ungespeicherte Änderungen" hidden={geaendert.length === 0}>
           <span>Du hast Änderungen, die noch nicht gespeichert sind.</span>
           <button type="button" className="verwerfen" onClick={() => { setWerte({}); setMeldung(null); }} disabled={laeuft}>Verwerfen</button>
-          <button className="speichern" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt></button>
+          <button className="speichern" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Speichern</KnopfInhalt></button>
         </div>
       </form>
     </section>

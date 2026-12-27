@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { authStoerungText } from "@tcm/core";
+import { LINK_OHNE_ANTWORT_TEXT, authStoerungText, ohneAuthAntwort } from "@tcm/core";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
 import { AnmeldeFeld, AnmeldeHinweis, useAnmeldePruefung } from "@/components/AnmeldeFeld";
 import { createClient } from "@/lib/supabase/client";
-import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { KnopfInhalt, type Fehlschlag } from "@/components/KnopfInhalt";
+import { KnopfMitGrund } from "@/components/KnopfMitGrund";
 
 /**
  * Passwort vergessen.
@@ -21,11 +22,10 @@ export default function PasswortVergessenSeite() {
   const [email, setEmail] = useState("");
   const [laeuft, setLaeuft] = useState(false);
   const [abgeschickt, setAbgeschickt] = useState(false);
-  const [fehler, setFehler] = useState<string | null>(null);
+  const [fehler, setFehler] = useState<Fehlschlag | null>(null);
 
   async function anfordern(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setFehler(null);
     if (!pruefung.pruefen(e.currentTarget)) return;
     setLaeuft(true);
 
@@ -36,11 +36,12 @@ export default function PasswortVergessenSeite() {
 
     // Ob es die Adresse gibt, verrät die Antwort bewusst nicht. Eine Störung
     // (kein Netz, zu viele Versuche) schon - sonst wartet jemand auf eine
-    // Mail, die nie verschickt wurde (U19).
+    // Mail, die nie verschickt wurde (U19). Kam keine Antwort, ist die Mail
+    // vielleicht trotzdem unterwegs: erst nachsehen, nicht gleich wiederholen.
     const { error } = await createClient().auth.resetPasswordForEmail(email.trim(), { redirectTo: ziel });
-    const stoerung = authStoerungText(error);
-    if (stoerung) {
-      setFehler(stoerung);
+    const text = ohneAuthAntwort(error) ? LINK_OHNE_ANTWORT_TEXT : authStoerungText(error);
+    if (text) {
+      setFehler({ text });
       setLaeuft(false);
       return;
     }
@@ -66,7 +67,7 @@ export default function PasswortVergessenSeite() {
           </div>
         </>
       ) : (
-        <form noValidate onSubmit={anfordern}>
+        <form noValidate onSubmit={anfordern} onInput={() => setFehler(null)}>
           <div className="anmelde-gruppe">
             <AnmeldeFeld
               {...pruefung.eingabe("email")}
@@ -78,16 +79,17 @@ export default function PasswortVergessenSeite() {
               required
             />
             {pruefung.hinweis}
-            {fehler && <AnmeldeHinweis>{fehler}</AnmeldeHinweis>}
           </div>
           <p className="anmelde-fuss">
             Keine Einladung erhalten oder Adresse vergessen? Frag den Vorstand.
           </p>
 
           <div className="anmelde-knoepfe">
-            <button className="knopf haupt gross block" disabled={laeuft}>
-              <KnopfInhalt laedt={laeuft} ladetext="Wird verschickt…">Link anfordern</KnopfInhalt>
-            </button>
+            <KnopfMitGrund fehler={fehler}>
+              <button className="knopf haupt gross block" disabled={laeuft}>
+                <KnopfInhalt laedt={laeuft} ladetext="Wird verschickt…" fehler={fehler}>Link anfordern</KnopfInhalt>
+              </button>
+            </KnopfMitGrund>
             <Link className="leiser-verweis" href="/login">Zurück zur Anmeldung</Link>
           </div>
         </form>
