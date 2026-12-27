@@ -70,9 +70,9 @@ final class EinmalSenden: URLProtocol, @unchecked Sendable {
     /// Lesen darf sich wiederholen. Das Erneuern der Sitzung auch: Auth gibt fuer ein schon benutztes Token kurz
     /// darauf dieselbe Folge heraus.
     override class func canInit(with request: URLRequest) -> Bool {
-        guard let url = request.url, url.path().contains("/auth/v1/") else { return false }
+        guard let url = request.url, url.path().hasPrefix("/auth/v1/") else { return false }
         return !["GET", "HEAD"].contains(request.httpMethod)
-            && !(url.path().hasSuffix("/auth/v1/token") && url.query() == "grant_type=refresh_token")
+            && !(url.path() == "/auth/v1/token" && url.query() == "grant_type=refresh_token")
     }
 
     /// Ohne Frist an dieser Stelle: Die aeussere Sitzung meldete sonst selbst einen URLError. Es gilt die von `startLoading`.
@@ -85,7 +85,12 @@ final class EinmalSenden: URLProtocol, @unchecked Sendable {
     override func startLoading() {
         var anfrage = request
         anfrage.timeoutInterval = 60 // wie supabase-swift
-        anfrage.httpBody = request.httpBodyStream.map(Self.inhalt) // URLSession reicht ihn nur als Strom herein.
+        do {
+            // URLSession reicht ihn sonst nur als Strom herein.
+            anfrage.httpBody = try request.httpBody ?? request.httpBodyStream.map(Self.inhalt)
+        } catch {
+            return scheitern(error) // Nichts gesendet, auch nicht den halben Inhalt.
+        }
         // `client` will seine Aufrufe auf dem Faden, auf dem auch `startLoading` und `stopLoading` laufen.
         nonisolated(unsafe) let faden = CFRunLoopGetCurrent()
         aufgabe = URLSession.shared.dataTask(with: anfrage) { [self] daten, antwort, fehler in
@@ -103,16 +108,19 @@ final class EinmalSenden: URLProtocol, @unchecked Sendable {
     private func fertig(_ daten: Data?, _ antwort: URLResponse?, _ fehler: (any Error)?) {
         guard aufgabe != nil else { return } // Abgebrochen
         guard let daten, let antwort = antwort as? HTTPURLResponse else {
-            let grund = fehler ?? URLError(.badServerResponse)
-            client?.urlProtocol(self, didFailWithError: NSError(domain: Self.fehlerDomain, code: 0, userInfo: [NSUnderlyingErrorKey: grund]))
-            return
+            return scheitern(fehler ?? URLError(.badServerResponse))
         }
         client?.urlProtocol(self, didReceive: Self.ohneAufforderung(antwort), cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: daten)
         client?.urlProtocolDidFinishLoading(self)
     }
 
-    /// Nach diesen Statuswerten schickt supabase-swift noch einmal. Die Ersatzwerte heissen fuer Anmeldefehler.swift dasselbe.
+    private func scheitern(_ grund: any Error) {
+        client?.urlProtocol(self, didFailWithError: NSError(domain: Self.fehlerDomain, code: 0, userInfo: [NSUnderlyingErrorKey: grund]))
+    }
+
+    /// Nach diesen Statuswerten schickt supabase-swift noch einmal. Die Ersatzwerte heissen fuer Anmeldefehler.swift
+    /// dasselbe, nur 408 zaehlt jetzt wie die anderen als Stoerung des Servers.
     private static func ohneAufforderung(_ antwort: HTTPURLResponse) -> HTTPURLResponse {
         let status = switch antwort.statusCode {
         case 500: 501
@@ -124,12 +132,16 @@ final class EinmalSenden: URLProtocol, @unchecked Sendable {
         )!
     }
 
-    private static func inhalt(_ strom: InputStream) -> Data {
+    private static func inhalt(_ strom: InputStream) throws -> Data {
         strom.open()
         defer { strom.close() }
         var daten = Data()
         var puffer = [UInt8](repeating: 0, count: 4096)
-        while case let n = strom.read(&puffer, maxLength: puffer.count), n > 0 { daten.append(puffer, count: n) }
-        return daten
+        while true {
+            let n = strom.read(&puffer, maxLength: puffer.count)
+            if n == 0 { return daten }
+            guard n > 0 else { throw strom.streamError ?? URLError(.requestBodyStreamExhausted) }
+            daten.append(puffer, count: n)
+        }
     }
 }

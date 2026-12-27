@@ -31,14 +31,22 @@ final class Testserver: @unchecked Sendable {
         tcp.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         lauscher = try NWListener(using: tcp)
         let bereit = DispatchSemaphore(value: 0)
-        lauscher.stateUpdateHandler = { if case .ready = $0 { bereit.signal() } }
+        lauscher.stateUpdateHandler = { zustand in
+            switch zustand {
+            case .ready, .failed, .cancelled: bereit.signal()
+            default: break
+            }
+        }
         lauscher.newConnectionHandler = { [weak self] verbindung in
             guard let self else { return }
             verbindung.start(queue: schlange)
             lies(verbindung, Data())
         }
         lauscher.start(queue: schlange)
-        bereit.wait()
+        guard bereit.wait(timeout: .now() + 10) == .success, case .ready = lauscher.state else {
+            lauscher.cancel()
+            throw URLError(.cannotConnectToHost)
+        }
     }
 
     deinit { lauscher.cancel() }

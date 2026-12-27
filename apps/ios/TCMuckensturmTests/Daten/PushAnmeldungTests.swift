@@ -52,6 +52,12 @@ private final class Marken: @unchecked Sendable {
         get { schloss.withLock { _antwortFehlt } }
         set { schloss.withLock { _antwortFehlt = newValue } }
     }
+    /// Der Server fuehrt das Anmelden aus, die Antwort kommt erst, wenn der Test die Gruppe verlaesst.
+    private var _spaet: DispatchGroup?
+    var spaet: DispatchGroup? {
+        get { schloss.withLock { _spaet } }
+        set { schloss.withLock { _spaet = newValue } }
+    }
     var angemeldet: [String: String] { schloss.withLock { besitzer } }
 
     func konto(_ person: String, _ a: Attrappe) -> Pushdaten {
@@ -60,6 +66,7 @@ private final class Marken: @unchecked Sendable {
                 let marke = anfrage.text("p_token")!
                 if let wer = besitzer[marke], wer != person { return .fehler("23514", "Dieses Gerät ist noch für ein anderes Mitglied angemeldet.") }
                 besitzer[marke] = person
+                if let _spaet { return .sobald(_spaet, "", status: 204) }
                 return _antwortFehlt ? .netzfehler(.networkConnectionLost) : .leer
             }
         }
@@ -94,7 +101,7 @@ final class PushAnmeldungTests: XCTestCase {
         geraet = Testgeraet()
         UserDefaults().removePersistentDomain(forName: suite)
         speicher = UserDefaults(suiteName: suite)
-        zentrale = PushZentrale(geraet: geraet.geraet, speicher: speicher, frist: .milliseconds(150))
+        zentrale = PushZentrale(geraet: geraet.geraet, speicher: speicher)
         geraet.zentrale = zentrale
         daten = Pushdaten(client: a.client())
     }
@@ -164,7 +171,7 @@ final class PushAnmeldungTests: XCTestCase {
         XCTAssertEqual(r, .fehler("Das Gerät hat keine Kennung geliefert."))
         // APNs meldet sich gar nicht: nach der Frist dasselbe, kein Haenger.
         geraet.schweigt = true
-        r = await zentrale.anmelden(daten)
+        r = await PushZentrale(geraet: geraet.geraet, speicher: speicher, frist: .milliseconds(150)).anmelden(daten)
         XCTAssertEqual(r, .fehler("Das Gerät hat keine Kennung geliefert."))
         XCTAssertTrue(a.anfragen.isEmpty)
         XCTAssertNil(gespeichert)
@@ -182,12 +189,16 @@ final class PushAnmeldungTests: XCTestCase {
         XCTAssertEqual(gespeichert, "alt")
     }
 
-    /// Das Anmelden kam an, die Antwort nicht. Nach dem Abmelden darf das Handy nicht beim alten Konto bleiben.
+    /// Das Anmelden kam an, die Antwort nicht. Nach dem Abmelden darf das Handy nicht beim alten Konto bleiben, auch
+    /// nicht mit der Marke, die es davor hatte.
     func testAnmeldenOhneAntwort() async {
         let marken = Marken()
         let (noah, clara) = (marken.konto("noah", a), marken.konto("clara", Attrappe()))
-        marken.antwortFehlt = true
+        geraet.marke = Data([0x01])
         var r = await zentrale.anmelden(noah)
+        geraet.marke = Data([0xAB, 0x01, 0xFF])
+        marken.antwortFehlt = true
+        r = await zentrale.anmelden(noah)
         XCTAssertEqual(r, Ergebnis(ok: false, meldung: DbFehler.verbindungsfehlerText, ohneAntwort: true))
         marken.antwortFehlt = false
         _ = await zentrale.abmelden(noah)
@@ -225,6 +236,59 @@ final class PushAnmeldungTests: XCTestCase {
             await vorgang.value
             XCTAssertEqual(gespeichert, "ab01ff")
         }
+    }
+
+    /// Zwei Versuche zugleich: Der Schalter wurde neu geoeffnet, oder die App frischt gerade auf. Welcher auch abgelehnt
+    /// wird und welche Antwort zuletzt kommt: Beim Abmelden sind alle Marken bekannt, und das naechste Konto kann einschalten.
+    func testZweiVersucheZugleich() async {
+        geraet.status = .authorized
+        let nein = #"{"code":"PGRST301","message":"JWT expired"}"#
+        for auffrischen in [false, true] {
+            for ersterAbgelehnt in [true, false] {
+                let (a, marken, spaet, fall) = (Attrappe(), Marken(), DispatchGroup(), "\(auffrischen) \(ersterAbgelehnt)")
+                var noah = marken.konto("noah", a)
+                let zentrale = zentrale!
+                if auffrischen {
+                    geraet.marke = Data([0x01])
+                    _ = await zentrale.anmelden(noah)
+                }
+                geraet.marke = Data([0x02])
+                let davor = a.aufrufe("push_geraet_anmelden").count
+                spaet.enter()
+                if ersterAbgelehnt { a.setze("push_geraet_anmelden", .sobald(spaet, nein, status: 401)) } else { marken.spaet = spaet }
+                let erster = Task { [noah] in
+                    if auffrischen { await zentrale.auffrischen(noah) } else { _ = await zentrale.anmelden(noah) }
+                }
+                await warte { a.aufrufe("push_geraet_anmelden").count == davor + 1 }
+                marken.spaet = nil
+                if ersterAbgelehnt { noah = marken.konto("noah", a) } else { a.setze("push_geraet_anmelden", .json(nein, status: 401)) }
+                let zweiter = await zentrale.anmelden(noah)
+                XCTAssertEqual(zweiter.ok, ersterAbgelehnt, fall)
+                spaet.leave()
+                await erster.value
+                XCTAssertEqual(marken.angemeldet["02"], "noah", fall)
+                _ = await zentrale.abmelden(noah)
+                XCTAssertEqual(marken.angemeldet, [:], fall)
+                let clara = await zentrale.anmelden(marken.konto("clara", Attrappe()))
+                XCTAssertTrue(clara.ok, "\(fall): \(clara.meldung)")
+                speicher.removePersistentDomain(forName: suite)
+            }
+        }
+    }
+
+    /// Aus und gleich wieder an: Die spaete Antwort auf das Ausschalten vergisst die neue Anmeldung nicht.
+    func testAusUndGleichWiederAn() async {
+        _ = await zentrale.anmelden(daten)
+        let (zentrale, daten, spaet) = (zentrale!, daten!, DispatchGroup())
+        spaet.enter()
+        a.setze("push_geraet_abmelden", .sobald(spaet, "true"))
+        let aus = Task { await zentrale.abmelden(daten) }
+        await warte { self.a.aufrufe("push_geraet_abmelden").count == 1 }
+        let an = await zentrale.anmelden(daten)
+        XCTAssertTrue(an.ok)
+        spaet.leave()
+        _ = await aus.value
+        XCTAssertEqual(gespeichert, "ab01ff")
     }
 
     /// Die Marke von APNs kommt erst, als sich die Person schon abmeldet: Dann meldet sie niemand mehr an.

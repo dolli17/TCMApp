@@ -60,8 +60,9 @@ final class NetzTests: XCTestCase {
         let s = try sitzung()
         let vergessen = await s.passwortLinkAnfordern(email: "noah@example.com")
         XCTAssertEqual(vergessen, Absage(text: Anmeldefehler.verbindung, ohneAntwort: true))
+        XCTAssertNotNil(s.client.auth.currentSession)
         await s.abmelden(uebergang: false)
-        XCTAssertTrue(speicher.istLeer)
+        XCTAssertNil(s.client.auth.currentSession)
         let anmelden = await s.anmelden(email: "noah@example.com", passwort: "geheim123")
         XCTAssertEqual(anmelden, Absage(text: Anmeldefehler.verbindung, ohneAntwort: true))
         for ende in ["/recover", "/logout", "/token"] { XCTAssertEqual(server.angekommen(ende).count, 1, ende) }
@@ -87,6 +88,15 @@ final class NetzTests: XCTestCase {
         let fehler = await Rpc(client: try sitzung().client).versuche("getraenk_entnehmen")
         XCTAssertEqual(fehler?.ohneAntwort, true)
         XCTAssertEqual(server.angekommen("/getraenk_entnehmen").count, 1)
+    }
+
+    /// Die Regel gilt nur fuer Auth, nicht fuer einen Pfad, der zufaellig so weitergeht.
+    func testNurAuth() {
+        for (pfad, gilt) in [("/auth/v1/user", true), ("/storage/v1/object/x/auth/v1/y", false)] {
+            var anfrage = URLRequest(url: URL(string: "https://verein.example.com" + pfad)!)
+            anfrage.httpMethod = "PUT"
+            XCTAssertEqual(EinmalSenden.canInit(with: anfrage), gilt, pfad)
+        }
     }
 
     // MARK: - Was weiter gehen muss
