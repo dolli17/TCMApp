@@ -19,6 +19,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -383,6 +384,29 @@ class KnopfErgebnisTest {
         assertEquals(1f, bild.schrift.value, 0f)
         assertEquals("Der Server hat nein gesagt: Der Name bleibt", "Anmelden", name())
         assertEquals(1, fehlerImpulse())
+    }
+
+    /** Ohne Netz ist der Fehler manchmal schneller da als das erste Bild vom Laden: Auch dann stehen Kreis und Grund. */
+    @Test
+    fun scheitertErNochVorDemErstenBildStehtDerGrundTrotzdemDa() {
+        for (fehler in listOf(FALSCH, Knopffehler("Bitte prüfe das Feld.", feld = "feld"))) {
+            impulse.clear()
+            zeige {
+                Gruppe()
+                // Nach dem Aufbau fuers Laden, aber bevor dessen Effekte beginnen
+                if (vorgang.stand == Knopfstand.Laedt) SideEffect { antworten.last().complete(fehler) }
+            }
+            ausloesen()
+            assertEquals(Knopfstand.Gescheitert(fehler), vorgang.stand)
+            warte(210)
+            assertEquals("ein Kreis", 1f, bild.kreis.value, 0.05f)
+            warte(1_000)
+            assertEquals("wieder der ganze Knopf", 0f, bild.kreis.value, 0f)
+            assertEquals(1f, bild.schrift.value, 0f)
+            assertEquals(1, fehlerImpulse())
+            if (fehler.feld == null) compose.onNodeWithText(fehler.text).assertIsDisplayed()
+            compose.mainClock.autoAdvance = true
+        }
     }
 
     /** Helle Schrift am Rand des Kreises waere ein Wortteil. Der Rand selbst ist rot oder blau, nie weiss. */

@@ -731,7 +731,10 @@ fun KnopfGruppe(
         onDispose { if (vorgang.imBild === imBild) vorgang.imBild = { false } }
     }
 
-    LaunchedEffect(bild, vorgang.nummer, vorgang.stand, vorgang.grund) {
+    val stand = vorgang.stand
+    LaunchedEffect(bild, vorgang.nummer, stand, vorgang.grund) {
+        // Das Ergebnis kam noch vor diesem Effekt: Der naechste Aufbau zeigt es. Er braeche hier ab, was schon laeuft.
+        if (vorgang.stand != stand) return@LaunchedEffect
         bild.ohneBewegung = animationenAus(context)
         grund.ohneBewegung = bild.ohneBewegung
         // Ueber die Tastatur abgeschickt, liegt der Knopf vielleicht darunter.
