@@ -46,6 +46,7 @@ import { alsKonto } from "./verwaltung-hilfen";
  *           Platz 5 11:00  Sperrung fragt vor dem Verdrängen (sperrt den Tag)
  *   Tag +5  Platz 2 11:30  angebrochene Stunden (11:30 und 12:30)
  *           Platz 7 11:00  einzelne Stunde sperren
+ *           Platz 7 12:00  Gäste entfernen (knopf-bewegung.spec.ts)
  *           Platz 6 12:00  Umsetzen auf belegtes Ziel
  *           Platz 8 13:00  Bestätigung nach dem Buchen (bewegung.spec.ts)
  *   Tag +6  Platz 3 11:00  Meine Buchungen und Glocke
@@ -691,6 +692,7 @@ test.describe("Meine Buchungen und Benachrichtigungen", () => {
 
     const glocke = page.locator(".seitenkopf button.glocke");
     await expect(glocke.locator(".glocke-zahl")).toBeVisible();
+    await expect(glocke).toHaveAttribute("data-zahl"); // daran hängt ihre Trefferfläche (bewegung.css)
     await glocke.click();
 
     const nachrichten = page.locator("dialog.fenster .nachrichtenliste li");
@@ -703,6 +705,7 @@ test.describe("Meine Buchungen und Benachrichtigungen", () => {
     await page.getByRole("button", { name: "Markierungen zeigen" }).click();
     await expect(nachrichten.first()).toHaveClass(/neu/);
     await expect(glocke.locator(".glocke-zahl")).toHaveCount(0);
+    await expect(glocke).not.toHaveAttribute("data-zahl");
     await page.keyboard.press("Escape");
 
     // Als Mitspieler steht dort Austragen, nicht Stornieren.

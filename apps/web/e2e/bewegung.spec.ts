@@ -75,12 +75,14 @@ test.describe("Bewegung und Rückmeldung", () => {
     await feld.fill(alt === "Mutter" ? "Vater" : "Mutter");
     // Der einzige Knopf der Karte; sein Name wechselt beim Speichern.
     const knopf = karte.getByRole("button");
-    const breite = (await knopf.boundingBox())!.width;
+    // Die Breite im Layout: Nach dem Klick federt der Knopf noch zurück.
+    const breiteJetzt = () => knopf.evaluate((k: HTMLElement) => k.offsetWidth);
+    const breite = await breiteJetzt();
     await knopf.click();
 
     await expect(knopf.locator(".knopf-inhalt")).toHaveAttribute("data-zustand", "laedt");
     await expect(knopf).toHaveAccessibleName("Wird gespeichert…");
-    expect(Math.abs((await knopf.boundingBox())!.width - breite)).toBeLessThan(1);
+    expect(await breiteJetzt()).toBe(breite);
 
     await expect(knopf.locator(".knopf-inhalt")).toHaveAttribute("data-zustand", "fertig", { timeout: 15_000 });
     await expect(knopf).toHaveAccessibleName("Gespeichert");

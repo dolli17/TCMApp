@@ -85,6 +85,7 @@ export function Benachrichtigungen({ ungelesen, label }: { ungelesen: number; la
       <button
         type="button"
         className="glocke"
+        data-zahl={zaehler > 0 ? "" : undefined}
         onClick={oeffnen}
         aria-label={
           zaehler > 0 ? `Benachrichtigungen, ${zahl} ungelesen` : "Benachrichtigungen"
