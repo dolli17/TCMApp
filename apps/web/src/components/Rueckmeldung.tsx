@@ -50,14 +50,13 @@ export function meldungZeigen(meldung: Meldung, aktion?: ToastAktion) {
  */
 export function ToastOrt() {
   const [eintrag, setEintrag] = useState<Eintrag | null>(null);
-  const [weg, setWeg] = useState(0);
   const [geht, setGeht] = useState(false);
   const [aktionLaeuft, setAktionLaeuft] = useState(false);
   const uhr = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     const h = (e: Eintrag | number) => {
-      if (typeof e === "number") return setWeg(e);
+      if (typeof e === "number") return setEintrag((steht) => (steht?.id === e ? null : steht));
       setGeht(false); setAktionLaeuft(false); setEintrag(e);
     };
     hoerer.add(h);
@@ -80,8 +79,6 @@ export function ToastOrt() {
     window.addEventListener("keydown", taste);
     return () => { clearTimeout(uhr.current); window.removeEventListener("keydown", taste); };
   }, [eintrag]);
-
-  useEffect(() => { if (weg && weg === eintrag?.id) schliessen(); }, [weg]);
 
   async function aktionAusfuehren(a: ToastAktion) {
     setAktionLaeuft(true);

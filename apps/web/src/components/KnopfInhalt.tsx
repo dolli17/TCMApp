@@ -9,6 +9,8 @@ export interface Fehlschlag {
   text: string;
   /** Noch einmal schadet nicht: Der Knopf heißt „Erneut versuchen“. */
   erneut?: boolean;
+  /** Wo die Seite beim Absenden stand. Setzt useFehlschlag, für KnopfMitGrund. */
+  scrollY?: number;
 }
 
 /** „Wird gespeichert…“ → „Gespeichert“, „Speichert …“ → „Gespeichert“. */

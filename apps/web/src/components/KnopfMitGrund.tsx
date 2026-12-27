@@ -45,7 +45,7 @@ export function KnopfMitGrund({ fehler, children }: { fehler: Fehlschlag | null;
       if (!gilt) return;
       if (!fehler) return setSteht((s) => ({ ...s, fehler: null }));
       klappt.current[0]?.cancel(); // ab jetzt darf der Grund mit dem Fenster umbrechen
-      nachfuehren(huelle.current);
+      nachfuehren(huelle.current, fehler.scrollY);
     }, () => {});
     return () => { gilt = false; };
   }, [fehler]);
@@ -88,24 +88,20 @@ export function useFehlschlag() {
      * geänderten Eingabe zeigt es nicht mehr, eine fehlende Antwort schon (wie in den Apps).
      */
     versuch() {
-      const stand = aenderungen.current;
+      const stand = aenderungen.current, { scrollY } = window;
       return (f: Fehlschlag, ohneAntwort: boolean) => {
-        if (ohneAntwort || stand === aenderungen.current) setFehler(f);
+        if (ohneAntwort || stand === aenderungen.current) setFehler({ ...f, scrollY });
       };
     },
   };
 }
 
 /**
- * Liegt der Grund unter dem Rand, rollt die Seite so weit wie nötig. Dafür muss der Knopf noch im Bild sein oder das
- * Feld, in dem Enter kam. Wer beides weggescrollt hat, bleibt, wo er ist.
+ * Liegt der Grund unter dem Rand, rollt die Seite so weit wie nötig, auch wenn nach Enter im Feld schon der Knopf
+ * nicht zu sehen war. Wer ihn seit dem Absenden (`ab`) weggescrollt hat, bleibt, wo er ist.
  */
-function nachfuehren(huelle: HTMLElement | null) {
-  const feld = document.activeElement;
-  const imBild = [huelle?.querySelector("button"), huelle?.closest("form")?.contains(feld) && feld].some((el) => {
-    const r = el ? el.getBoundingClientRect() : null;
-    return r && r.bottom > 0 && r.top < innerHeight;
-  });
-  if (!huelle || !imBild) return;
+function nachfuehren(huelle: HTMLElement | null, ab?: number) {
+  const knopf = huelle?.querySelector("button")?.getBoundingClientRect();
+  if (!huelle || !knopf || (scrollY !== ab && (knopf.top < 0 || knopf.bottom > innerHeight))) return;
   huelle.scrollIntoView({ block: "nearest", behavior: wenigBewegung() ? "auto" : "smooth" });
 }

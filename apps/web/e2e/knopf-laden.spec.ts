@@ -219,24 +219,28 @@ test.describe("Knopf: Fehler beim Anmelden", () => {
 
   test("nach Enter im Feld ist der Grund auch bei wenig Höhe zu sehen; wer weggescrollt hat, bleibt dort", async ({ page }) => {
     const antwort = await auth(page, "token");
+    const feld = page.getByLabel("Passwort", { exact: true });
     for (const [width, height] of [[390, 470], [844, 390]] as const) {
       await page.setViewportSize({ width, height });
       await loginBereit(page);
-      const feld = page.getByLabel("Passwort", { exact: true });
+      await feld.scrollIntoViewIfNeeded(); // WebKit rollt beim Fokussieren per Test nicht mit
       await feld.press("Enter");
       await antwort.antworte(nein);
       await expect(grund(page)).toBeInViewport({ ratio: 1 });
       await expect(feld).toBeInViewport({ ratio: 1 });
       expect(await hatFokus(feld)).toBe(true);
     }
+    // Das Feld ist noch zu sehen, der Knopf nicht mehr.
     const k = knopf(page, "Anmelden");
-    await k.click();
+    await feld.press("Enter");
     await expect.poll(() => stand(k)).toBe("laedt");
-    await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+    await page.evaluate(() => scrollTo({ top: 100, behavior: "instant" }));
+    await expect(feld).toBeInViewport();
+    await expect(k).not.toBeInViewport();
     await antwort.antworte(nein);
     await expect(k).toBeEnabled();
     await page.waitForTimeout(1000);
-    expect(await page.evaluate(() => scrollY)).toBe(0);
+    expect(await page.evaluate(() => scrollY)).toBe(100);
   });
 
   test("schmal heißt er „Noch einmal“, sonst behält er seinen Namen", async ({ page }) => {
@@ -375,7 +379,7 @@ test.describe("Knopf: Erfolg", () => {
       await expect(k).toBeEnabled();
       expect(await hatFokus(feld)).toBe(true);
       expect(await lage()).toEqual(vorher);
-      expect((await gesagt()).filter((t) => t !== "Wird gespeichert…")).toEqual([text]);
+      await expect.poll(async () => (await gesagt()).filter((t) => t !== "Wird gespeichert…")).toEqual([text]);
     };
     const toast = page.locator(".toast-ort .hinweis.erfolg");
 

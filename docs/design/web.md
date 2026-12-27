@@ -191,8 +191,8 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
   Grund stehen, damit nichts springt; ändert sich die Eingabe, verschwindet er. Eine Absage zu einer inzwischen
   geänderten Eingabe erscheint nicht mehr, eine fehlende Antwort schon (wie in den Apps). `erneut` nur, wenn eine
   Wiederholung nicht schadet: Dann heißt der Knopf „Erneut versuchen“, schmal „Noch einmal“, sonst wie immer.
-- Liegt der aufgeklappte Grund unter dem Rand, rollt die Seite so weit wie nötig, solange der Knopf oder das Feld mit
-  dem Fokus noch im Bild ist. Wer beides weggescrollt hat, bleibt, wo er ist.
+- Liegt der aufgeklappte Grund unter dem Rand, rollt die Seite so weit wie nötig, auch wenn nach Enter im Feld schon
+  der Knopf nicht zu sehen war. Wer ihn seit dem Absenden weggescrollt hat, bleibt, wo er ist.
 - Ob Auth geantwortet hat, entscheidet `ohneAuthAntwort` (`@tcm/core`). Was nur ein Gateway sagt, erkennt
   `lib/supabase/auth-antwort.ts`, auch mit Status 200. Als Erfolg zählt nur, was die Antwort belegt: beim neuen
   Passwort das Konto aus dem eigenen Zugangstoken, nicht `{}` oder ein fremdes (auth-js schriebe es sonst in die

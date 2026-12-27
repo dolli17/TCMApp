@@ -196,7 +196,8 @@ export function erfolgIn(bereich: Page | Locator): Locator {
 
 /**
  * Wartet, bis dieser Knopf selbst zeigt, dass es geklappt hat (components/KnopfInhalt.tsx): Haken oder Text
- * ist zu sehen, alles liegt im Knopf, nichts darüber, und daneben steht nicht noch eine Erfolgsmeldung.
+ * ist zu sehen, alles liegt im Knopf, nichts darüber, und daneben steht nicht noch eine Erfolgsmeldung (hinter
+ * einem Dialog darf noch die von vorher stehen).
  */
 export async function erwarteKapsel(knopf: Locator, timeout = 15_000) {
   await expect.poll(() => knopf.evaluateAll((alle) => {
@@ -212,7 +213,7 @@ export async function erwarteKapsel(knopf: Locator, timeout = 15_000) {
     if (!liegtIn(flaeche, k) || !liegtIn(inhalt, flaeche)) return "liegt daneben";
     const r = k.getBoundingClientRect();
     if (!k.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) return "verdeckt";
-    return [...document.querySelectorAll(".hinweis.erfolg")].some(zuSehen) ? "steht zweimal da" : "steht im Knopf";
+    return [...(k.closest("dialog") ?? document).querySelectorAll(".hinweis.erfolg")].some(zuSehen) ? "steht zweimal da" : "steht im Knopf";
   }), { timeout, intervals: [50] }).toBe("steht im Knopf");
 }
 
