@@ -203,7 +203,10 @@ export default function PasswortSetzenSeite() {
 
     const gescheitert = versuch();
     setLaeuft(true);
-    const { error } = await client.current!.auth.updateUser({ password: passwort });
+    const senden = () => client.current!.auth.updateUser({ password: passwort });
+    let { error } = await senden();
+    // Ein anderer Tab hat die Sitzung gewechselt, während auth-js sie erneuerte. Das Passwort ging noch nicht hinaus.
+    if (error?.name === "AuthRefreshDiscardedError") ({ error } = await senden());
 
     if (error) {
       const ohneAntwort = ohneAuthAntwort(error);

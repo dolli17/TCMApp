@@ -52,7 +52,10 @@ describe("passwortFehlerText", () => {
   });
 
   it("bittet ohne gültige Sitzung um einen neuen Link", () => {
-    for (const fehler of [{ name: "AuthSessionMissingError", status: 400 }, { status: 403, code: "session_not_found" }, { status: 401 }]) {
+    for (const fehler of [
+      { name: "AuthSessionMissingError", status: 400 }, { status: 403, code: "session_not_found" },
+      { status: 400, code: "refresh_token_not_found" }, { status: 401 },
+    ]) {
       expect(passwortFehlerText(fehler), JSON.stringify(fehler)).toBe(LINK_ABGELAUFEN_TEXT);
     }
   });
