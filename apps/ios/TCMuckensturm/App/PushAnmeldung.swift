@@ -97,23 +97,22 @@ final class PushZentrale {
     /**
      * Merkt sich die Marke vor dem Senden: Fehlt die Antwort, kann sie angemeldet sein, und `abmelden` muss sie kennen.
      * Laeuft schon ein neuerer Versuch, bleibt alles gemerkt - eine Marke zu viel schadet beim Abmelden nicht.
-     * `ersetzen`: nach dem Erfolg die bisherigen abmelden.
+     * `ersetzen`: die Marken davor abmelden. Sonst werden sie nur vergessen: Nach einer Wiederherstellung kann es die
+     * des alten iPhones sein.
      */
     private func senden(_ marke: String, ersetzen: Bool = false, _ daten: Pushdaten) async -> Ergebnis {
         versuch += 1
         let (meiner, vorher, bisher) = (versuch, gespeicherteMarke, bisherigeMarken)
-        bisherigeMarken = (bisher + [vorher].compactMap(\.self)).filter { $0 != marke }
+        let davor = (bisher + [vorher].compactMap(\.self)).filter { $0 != marke }
+        bisherigeMarken = davor
         gespeicherteMarke = marke
         let r = await daten.anmelden(marke: marke, geraet: geraet.name())
-        guard meiner == versuch, !r.ohneAntwort else { return r }
-        if !r.ok {
+        if r.ok, ersetzen {
+            if await abmelden(davor, daten).ok { bisherigeMarken.removeAll { davor.contains($0) } }
+        } else if meiner == versuch, !r.ohneAntwort {
             // Eine Absage gilt nur diesem Versuch. Der davor kann trotzdem angekommen sein.
-            gespeicherteMarke = vorher
-            bisherigeMarken = bisher
-        } else if !ersetzen {
-            bisherigeMarken = bisher.filter { $0 != marke }
-        } else if await abmelden(bisherigeMarken, daten).ok, meiner == versuch {
-            bisherigeMarken = []
+            if !r.ok { gespeicherteMarke = vorher }
+            bisherigeMarken = r.ok ? [] : bisher
         }
         return r
     }

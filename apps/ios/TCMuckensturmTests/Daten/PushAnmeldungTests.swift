@@ -238,8 +238,8 @@ final class PushAnmeldungTests: XCTestCase {
         }
     }
 
-    /// Zwei Versuche zugleich: Der Schalter wurde neu geoeffnet, oder die App frischt gerade auf. Welcher auch abgelehnt
-    /// wird und welche Antwort zuletzt kommt: Beim Abmelden sind alle Marken bekannt, und das naechste Konto kann einschalten.
+    /// Zwei Versuche zugleich: Der Schalter wurde neu geoeffnet, oder die App frischt gerade auf. Welcher von beiden auch
+    /// abgelehnt wird: Das Abmelden nimmt die Marke des iPhones weg, und das naechste Konto kann einschalten.
     func testZweiVersucheZugleich() async {
         geraet.status = .authorized
         let nein = #"{"code":"PGRST301","message":"JWT expired"}"#
@@ -268,7 +268,7 @@ final class PushAnmeldungTests: XCTestCase {
                 marken.spaet = nil
                 XCTAssertEqual(marken.angemeldet["02"], "noah", fall)
                 _ = await zentrale.abmelden(noah)
-                XCTAssertEqual(marken.angemeldet, [:], fall)
+                XCTAssertNil(marken.angemeldet["02"], fall)
                 let clara = await zentrale.anmelden(marken.konto("clara", Attrappe()))
                 XCTAssertTrue(clara.ok, "\(fall): \(clara.meldung)")
                 speicher.removePersistentDomain(forName: suite)
@@ -427,14 +427,32 @@ final class PushAnmeldungTests: XCTestCase {
     func testAbmeldenKenntAlleMarken() async {
         let marken = Marken()
         let noah = marken.konto("noah", a)
-        for (marke, antwortFehlt) in [(1, false), (2, true), (2, false), (3, true)] as [(UInt8, Bool)] {
+        geraet.marke = Data([0x01])
+        _ = await zentrale.anmelden(noah)
+        marken.antwortFehlt = true
+        for marke in [0x02, 0x03] as [UInt8] {
             geraet.marke = Data([marke])
-            marken.antwortFehlt = antwortFehlt
-            if marke == 3 { await zentrale.auffrischen(noah) } else { _ = await zentrale.anmelden(noah) }
+            await zentrale.auffrischen(noah)
         }
         XCTAssertEqual(marken.angemeldet, ["01": "noah", "02": "noah", "03": "noah"])
         _ = await zentrale.abmelden(noah)
         XCTAssertEqual(marken.angemeldet, [:])
+    }
+
+    /// Aus einer Sicherung kommt die Marke des alten iPhones mit. Wer auf dem neuen einschaltet, nimmt sie dort nicht weg,
+    /// auch nicht beim naechsten Start und auch nicht, wenn erst der zweite Versuch eine Antwort bekam.
+    func testEinschaltenLaesstDasAlteIPhone() async {
+        let marken = Marken()
+        let noah = marken.konto("noah", a)
+        geraet.marke = Data([0x01])
+        _ = await zentrale.anmelden(noah)
+        geraet.marke = Data([0x02])
+        for antwortFehlt in [true, false] {
+            marken.antwortFehlt = antwortFehlt
+            _ = await zentrale.anmelden(noah)
+        }
+        await zentrale.auffrischen(noah)
+        XCTAssertEqual(marken.angemeldet, ["01": "noah", "02": "noah"])
     }
 
     // MARK: - Tippen auf eine Nachricht
