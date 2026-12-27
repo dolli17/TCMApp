@@ -194,7 +194,7 @@
   background: color-mix(in srgb, var(--red) 11%, var(--surf)); pointer-events: none;
 }
 .grund { overflow: hidden; }
-.grund p { display: flex; gap: 8px; margin: 0; padding: 10px 8px 12px; font-size: 14px; font-weight: 500; line-height: 1.4; color: var(--red-ink); }
+.grund > div { display: flex; gap: 8px; padding: 10px 8px 12px; font-size: 14px; font-weight: 500; line-height: 1.4; color: var(--red-ink); }
 .grund svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
 
 /* --- 3. Toast: rein, raus, Häkchen, Rückgängig ----------------------------- */

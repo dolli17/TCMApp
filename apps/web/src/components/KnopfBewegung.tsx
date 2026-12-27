@@ -38,12 +38,18 @@ export async function ruhen(k: HTMLElement) {
 }
 
 let geklickt: Element | null = null;
+let fokus: Element | null = null; // beim letzten Klick
 
 /**
  * Hat dieser Knopf ausgelöst, was gerade beginnt? Mehrere Knöpfe teilen sich oft einen
  * Ladezustand. Ist der geklickte schon weg (eine Rückfrage, die sich schließt), gilt jeder.
  */
 export const ausgeloest = (k: HTMLElement) => !geklickt?.getClientRects().length || k.contains(geklickt);
+
+/** Chrome nimmt einem Knopf den Fokus, sobald React ihn sperrt. Hatte er ihn beim Klick, bekommt er ihn zurück. */
+export function fokusZurueck(k: HTMLElement) {
+  if (fokus === k && document.activeElement === document.body) k.focus({ preventScroll: true });
+}
 
 /**
  * Ein Finger oder Stift auf einem Knopf, vom Aufsetzen bis zum Ende. `:active` taugt
@@ -201,6 +207,7 @@ function zuhoeren(): () => void {
    */
   const klick = (e: MouseEvent) => {
     geklickt = e.target instanceof Element ? e.target.closest("button, a") ?? e.target : null;
+    fokus = document.activeElement;
     const k = knopfAn(e.target);
     if (!k) return;
     const vorher = aufschrift(k);

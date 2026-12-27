@@ -56,12 +56,12 @@ export function KnopfMitGrund({ fehler, children }: { fehler: Fehlschlag | null;
       <div ref={grund} className="grund">
         {steht.fehler && (
           // Neuer Schlüssel je Versuch: So wird auch derselbe Grund wieder vorgelesen.
-          <p key={steht.nr} role="alert">
+          <div key={steht.nr} role="alert">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
               <path d="M10.3 3.9 1.8 18.5A2 2 0 0 0 3.5 21.5h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0ZM12 8.5a1 1 0 0 1 1 1V14a1 1 0 0 1-2 0V9.5a1 1 0 0 1 1-1Zm0 7.5a1.2 1.2 0 1 1 0 2.4 1.2 1.2 0 0 1 0-2.4Z" />
             </svg>
             <span>{steht.fehler.text}</span>
-          </p>
+          </div>
         )}
       </div>
     </div>

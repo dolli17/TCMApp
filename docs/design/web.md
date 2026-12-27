@@ -71,7 +71,8 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Marke | `.statusmarke` mit `gelb`/`blau`/`rot`/`gruen`/`grau` | Stand einer Sache. Farben wie in `begriffe.md` |
 | Datumskachel | `.datums-kachel` (`.gross`) | Termine, Veranstaltungen, nächster Einzug |
 | Knopf | `.knopf` mit `haupt`, `klein`, `gefahr`, `gross`, `block` (`knoepfe-felder.css`) | Haupt blau gefüllt, Zweit weiß mit Rand, Klein grau getönt; alle Kapseln 15/600. Bewegung: „Drücken und Neigen“ unten |
-| Knopf mit Laden und Erfolg | `KnopfInhalt` | jeder Knopf, der etwas speichert |
+| Knopf mit Laden und Erfolg | `KnopfInhalt` | jeder Knopf, der etwas speichert. Regeln: „Laden und Ergebnis“ unten |
+| Fehlergrund am Knopf | `KnopfMitGrund` um den Knopf (oder die Gruppe) | bisher Anmelden, Link anfordern, Passwort speichern. Nie für Feldfehler |
 | Blatt | `FensterKnopf` + `BlattKopf`, Klasse `blatt-neu kasten-felder` | Anlegen und Bearbeiten. Titel groß links, rundes ✕ rechts, Hauptknopf unten, der sagt, was passiert („Speichern“, „Platz 2 buchen“) |
 | Rückfrage | `Rueckfrage`, `VerwerfenFrage` | vor Zerstörendem. Nie `window.confirm` |
 | Formularfelder | Kästen: `.kasten-felder .formraster`, je Feld ein Kasten, `halb` für zwei nebeneinander (`kasten-felder.css`) | jedes Formular, im Blatt und auf der Seite. Regeln unter „Textfeld im Kasten“ |
@@ -148,7 +149,46 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
   Knopf und ruht schon im nächsten Bild. Das macht `KnopfBewegung.tsx` für alle; dafür kein eigener
   `key` und kein `autoFocus`: Beide verschieben Fokus und Scrollposition, und der zweite Klick eines
   Doppelklicks trifft dann etwas anderes. Verglichen wird das `aria-label`, sonst der Text;
-  Kreisel und Häkchen aus `KnopfInhalt` ändern den Namen nicht.
+  Balken und Kapsel aus `KnopfInhalt` ändern den Namen nicht.
+
+### Laden und Ergebnis
+
+Entschieden am 25.12.2026, Werte in [`bewegung.md`](bewegung.md) (Abschnitt 3 und 4). Den Ablauf macht
+`lib/knopf-vorgang.ts`, das Aussehen steht in `bewegung.css` (Abschnitt 2). Schichten für Balken, Kreis
+und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe ist er unverändert.
+
+| Fall | Was man sieht |
+|---|---|
+| `KnopfInhalt laedt` | Beschriftung bleibt, Knopf bleibt unten, ab 300 ms der Balken. Gefüllte Knöpfe mit dunklem Grund, alle anderen mit Fläche getönt (`--knopf-balken` in `bewegung.css`) |
+| Knöpfe als Text, `.gruppen-zeile`, alle Knöpfe mit `data-laden` | Kreisel wie bisher |
+| `erfolg` | grüner Kreis, Haken, Kapsel. Passt der Text nicht, bleibt es beim Haken |
+| neuer `fehler` | roter Kreis mit „!“, dann klappt `KnopfMitGrund` den Grund auf |
+| weder noch | der Knopf geht zurück, das Ergebnis steht woanders |
+
+- **`erfolg` nur, wenn derselbe Knopf stehen bleibt** und keine Meldung mehr dazu sagt. Dann trägt die
+  `Meldung` `amKnopf` und bleibt still: eine Rückmeldung je Ergebnis. So ist es bei Stammdaten, Notfallkontakt,
+  Tennis, Buchungsregeln, Merkmal, Notiz, Einsatz im Arbeitsdienst, Getränkepreis und Thekengerät.
+- Sagt die Meldung mehr als „hat geklappt“ (Preis gilt erst später, Hinweis zur neuen E-Mail, „Keine Änderungen.“),
+  gibt die Server-Aktion `mehr` zurück und der Text bleibt, ohne Kapsel. „Rückgängig“ bleibt im Toast.
+- Schließt sich das Blatt oder verschwindet der Knopf (Leiste „Ungespeicherte Änderungen“, Mandat,
+  Beitragsart), bleibt vorerst der Toast. Der Haken vor dem Wechsel folgt.
+- Der Text der Kapsel entsteht aus dem `ladetext`: „Wird eingetragen…“ wird „Eingetragen“. Der Ladetext selbst
+  ist nur noch zu hören.
+- Der Knopf bekommt weiter `disabled`, solange `laedt` gilt. Am geklickten macht `knopf-vorgang.ts` daraus
+  `aria-disabled` samt Sperre, sonst verlöre er den Fokus. Teilen sich mehrere Knöpfe ein `laedt`, bewegt
+  sich nur der geklickte.
+- Kiosk: Balken ja, denn die Knöpfe sind dieselben und am Tablet dauert es am ehesten; kein Haken, die Ansicht
+  danach bestätigt groß.
+- **`fehler` ist je Versuch ein neues Objekt.** Beim Absenden bleibt der alte Grund stehen, damit nichts
+  springt; ändert sich die Eingabe, setzt die Seite ihn auf `null`. `erneut` nur, wenn eine Wiederholung nicht
+  schadet: Dann heißt der Knopf „Erneut versuchen“, schmal „Noch einmal“, sonst wie immer.
+- Ob Auth geantwortet hat, entscheidet `ohneAuthAntwort` (`@tcm/core`). Was nur ein Gateway sagt, erkennt
+  `lib/supabase/auth-antwort.ts`, auch mit Status 200. Als Erfolg zählt nur, was die Antwort belegt: beim neuen
+  Passwort ein Konto, nicht `{}`.
+- „Bewegung reduzieren“ und Kontrastmodus: kein Kreis, nur Überblenden in 120 ms. Der Balken wächst weiter, im
+  Kontrastmodus als Streifen am unteren Rand.
+- Bei langsamer Antwort selbst ansehen: hell, dunkel, 390 px, 200 % Zoom. Playwright braucht dafür
+  verzögerte Antworten (`e2e/knopf-laden.spec.ts`).
 
 ### Gemeinsame Maße und Bedienung
 

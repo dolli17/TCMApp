@@ -63,8 +63,10 @@ test.describe("Knopf: Laden", () => {
     const k = knopf(page, "Anmelden");
     const vorher = await k.evaluate((el: HTMLElement) => [el.offsetWidth, el.offsetHeight, getComputedStyle(el).backgroundColor]);
 
-    await k.dblclick();
+    await k.click();
     await expect.poll(() => stand(k)).toBe("laedt");
+    expect(await hatFokus(k)).toBe(true);
+    await k.dblclick({ force: true });
     await page.keyboard.press("Enter");
     await page.keyboard.press("Space");
     await page.getByLabel("E-Mail").press("Enter");

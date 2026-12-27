@@ -1,4 +1,4 @@
-import { massNehmen, ruhen } from "@/components/KnopfBewegung";
+import { fokusZurueck, massNehmen, ruhen } from "@/components/KnopfBewegung";
 
 /**
  * Ein Knopf vom Klick bis zum Ergebnis (docs/design/bewegung.md, Abschnitt 3)
@@ -69,7 +69,10 @@ function sperren(k: HTMLButtonElement, statt = false) {
   const halt = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation(); };
   k.addEventListener("click", halt, true);
   k.setAttribute("aria-disabled", "true");
-  if (disabled) k.disabled = false;
+  if (disabled) {
+    k.disabled = false;
+    fokusZurueck(k);
+  }
   return () => {
     k.removeEventListener("click", halt, true);
     if (aria === null) k.removeAttribute("aria-disabled");
@@ -93,6 +96,9 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
     bewegungen.push(a);
     return a;
   };
+  /** Wie `bewege`, gilt aber schon vor dem ersten Bild: Bis dahin ist von `el` nichts zu sehen. */
+  const zeige = (el: Element, bilder: PropertyIndexedKeyframes, dauer: number, warten: number) =>
+    bewege(el, bilder, dauer, warten).effect!.updateTiming({ fill: "both" });
   const dazu = (el: HTMLElement, wo: Element = k) => {
     wo.append(el);
     schichten.push(el);
@@ -110,7 +116,8 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
   const label = k.querySelector<HTMLElement>(".knopf-label")!;
   const alt = label.cloneNode(true) as HTMLElement;
   const form = dazu(neu(art ? "knopf-form" : "knopf-kreisel"));
-  const balken = dazu(neu("knopf-balken"), form);
+  const balken = neu("knopf-balken");
+  if (art) dazu(balken, form);
   if (art === "voll" && !kontrast) balken.classList.add("dunkel");
   /** Im gefüllten Knopf weicht ein dunkler Grund nach rechts, im getönten kommt die Füllung von links. */
   const stelle = (a: number) => `${(balken.classList.contains("dunkel") ? a : a - 1) * 100}%`;
@@ -215,11 +222,11 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
         bewege(form, [{ ...mass(breite), scale: 1 }, { ...kreis, scale: 0.94 }], 340, 0, SCHWUNG);
         bewege(form, { scale: [0.94, 1] }, 240, 340, FEDER);
         bewege(da, { opacity: [0, 1], translate: ["-9px -50%", "-9px -50%"] }, 60, 300);
-        bewege(da.querySelector("path")!, { strokeDashoffset: [1, 0] }, 240, 340);
+        zeige(da.querySelector("path")!, { strokeDashoffset: [1, 0] }, 240, 340);
         if (wort.isConnected) {
           bewege(form, [kreis, mass(kapsel)], 440, 580);
           bewege(da, { translate: ["-9px -50%", mitte] }, 440, 580);
-          bewege(wort, { opacity: [0, 1] }, 120, 580 + 200);
+          zeige(wort, { opacity: [0, 1] }, 120, 580 + 200);
         }
         nach(1020, frei);
         nach(1020 + STEHT, () => {

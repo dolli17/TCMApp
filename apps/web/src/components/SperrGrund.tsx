@@ -4,7 +4,7 @@
  * Ein gesperrter Knopf ohne Begründung lässt raten, was fehlt. Der Satz steht
  * direkt am Knopf und nennt den nächsten Schritt, etwa „Erst ein Mitglied
  * wählen“. Ohne Grund (null) erscheint nichts – auch nicht, während etwas
- * läuft; dann sagt der Knopf selbst „Wird gespeichert…“.
+ * läuft; das zeigt der Knopf selbst.
  */
 export function SperrGrund({ grund, id }: { grund: string | null; id?: string }) {
   if (!grund) return null;
