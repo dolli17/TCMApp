@@ -459,6 +459,26 @@ final class MitgliederBildschirmTests: BildschirmTestfall {
         XCTAssertFalse(buehne.enthaelt("Veröffentlichen"), "\(buehne.texte())")
     }
 
+    /// Beim Oeffnen gab es noch keinen Text, inzwischen gilt einer. Fehlt er in den Antworten danach, auch zweimal, gilt er weiter.
+    func testNeueFassungErsterTextVerschwindetNicht() async {
+        let a = attrappe()
+        a.setze("rechtstexte_uebersicht", json: "[]")
+        await neueFassung(a)
+        await buehne.tippeText("Neu", feld: "Text")
+        await buehne.atme(0.3)
+        a.setze("rechtstexte_uebersicht", json: Self.rechtstexte())
+        a.setze("rechtstext_anlegen", json: Self.kennung)
+        await veroeffentliche(MitgliederLogik.neueFassungFrage(aktiveFassung: nil))
+        await bisZumGrund()
+        XCTAssertTrue(buehne.enthaelt("Inzwischen gilt Fassung 2."), "\(buehne.texte())")
+        a.setze("rechtstexte_uebersicht", json: "[]")
+        for _ in 1...2 {
+            await veroeffentliche("Sie ersetzt sofort Fassung 2.")
+            await bisZumGrund()
+            XCTAssertEqual(a.aufrufe("rechtstext_anlegen").count, 0)
+        }
+    }
+
     /// Nur die Antwort ging verloren: Das Nachladen zeigt den Entwurf, also ist es gelungen.
     func testTextGespeichertOhneAntwort() async {
         let a = attrappe()

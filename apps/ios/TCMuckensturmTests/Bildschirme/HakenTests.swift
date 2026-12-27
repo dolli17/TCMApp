@@ -543,11 +543,12 @@ final class HakenTests: BildschirmTestfall {
     private let zustimmung = "Ich erteile dieses Mandat. Als Kontoinhaber oder mit dessen Einverständnis."
 
     /// Das Formular des Mandats, fertig ausgefuellt. Bisher gibt es keins.
-    private func fuelleMandat(_ a: Attrappe) async throws {
+    private func fuelleMandat(_ a: Attrappe, tabs: TabWahl? = nil) async throws {
         a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat-ohne"))
         a.setze("mandat_vorschau", json: Beispiel.roh("mandat_vorschau")!)
         zustand.pfad = []
-        buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+        let konto = KontoBildschirm().environment(zustand).environment(a.sitzung())
+        if let tabs { buehne.zeige(ZweiTabs(wahl: tabs, konto: konto)) } else { buehne.zeige(konto) }
         await buehne.warteAuf([Mandatregeln.hinzufuegen])
         await trageMandatEin()
     }
@@ -567,8 +568,8 @@ final class HakenTests: BildschirmTestfall {
     }
 
     /// Der erste Versuch bleibt ohne Antwort und kam nicht an.
-    private func mandatOhneAntwort(_ a: Attrappe) async throws {
-        try await fuelleMandat(a)
+    private func mandatOhneAntwort(_ a: Attrappe, tabs: TabWahl? = nil) async throws {
+        try await fuelleMandat(a, tabs: tabs)
         a.setze("mandat_erteilen", .netzfehler(.timedOut))
         await sende(Mandatregeln.hinzufuegen, "mandat_erteilen", a)
         await bisZumGrund()
@@ -741,6 +742,32 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(zustand.pfad, [])
         XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 2)
         XCTAssertEqual(haptik, [.error, .success])
+    }
+
+    /// Das neue Mandat taucht unter dem offenen Formular auf, etwa nach einem Tabwechsel: Zugestimmt war dem ersten. Die alten
+    /// Angaben gehen nicht noch einmal hinaus, ohne dass jemand den Wechsel bestaetigt.
+    func testMandatTauchtUnterDemFormularAuf() async throws {
+        let (a, tabs) = (Attrappe(), TabWahl())
+        try await mandatOhneAntwort(a, tabs: tabs)
+        a.setze("mein_mandat", .netzfehler(.timedOut))
+        await nochmalMandat()
+        XCTAssertTrue(buehne.enthaelt(KontoLogik.mandatOhneAntwort), "\(buehne.texte())")
+        a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat"))
+        await tabs.zu(1, buehne)
+        await tabs.zu(0, buehne)
+        let da = await buehne.warte { self.buehne.enthaelt(Mandatregeln.wechseln) }
+        XCTAssertTrue(da, "\(buehne.texte())")
+        XCTAssertTrue(buehne.knoten().map(\.wert).contains("DE89370400440532013000"), "Die Eingabe bleibt.")
+        XCTAssertFalse(frei(Mandatregeln.wechseln), "Dem Wechsel hat niemand zugestimmt.")
+        XCTAssertEqual(buehne.knoten().first { $0.label == zustimmung }?.merkmale.contains(.selected), false)
+        haengeAn(buehne.bild(), name: "haken-mandat-aufgetaucht")
+        XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
+        XCTAssertTrue(buehne.tippe(zustimmung))
+        await buehne.atme()
+        await sende(Mandatregeln.wechseln, "mandat_erteilen", a)
+        await bisZumWechsel()
+        XCTAssertEqual(zustand.pfad, [])
+        XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 2)
     }
 
     // MARK: Kuendigen und loeschen
@@ -1224,7 +1251,8 @@ final class HakenTests: BildschirmTestfall {
             await buehne.tippeText("Köchin", feld: "Beruf")
             await buehne.atme()
             XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
-            await buehne.warte { a.aufrufe("merkmal_setzen").count == 1 }
+            let gesendet = await buehne.warte { a.aufrufe("merkmal_setzen").count == 1 }
+            XCTAssertTrue(gesendet)
             if zurueck { zustand.pfad = [.einstellungen] }
             await buehne.atme(1)
             var andere = Beispiel.sitzung()

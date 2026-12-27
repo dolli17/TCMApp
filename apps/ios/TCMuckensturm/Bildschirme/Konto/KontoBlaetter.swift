@@ -393,11 +393,18 @@ private struct MandatFormular: View {
     /// Pflicht fuer jede Person und leer, ohne Vorschlag; ohne Namen bleibt der Knopf gesperrt.
     @State private var kontoinhaber = ""
     @State private var iban = ""
-    /// Der Text, dem jemand zugestimmt hat. Steht ein anderer da, gilt das nicht mehr.
-    @State private var zugestimmt: String?
+    @State private var zugestimmt: Haekchen?
+
+    /// Wozu jemand Ja gesagt hat: zu diesem Text, und dass er dieses Mandat ersetzt. Steht inzwischen etwas anderes da, gilt es nicht mehr.
+    private struct Haekchen: Equatable {
+        let text: String
+        let bisher: String?
+    }
 
     private var mandatstext: String { OnboardingLogik.mandatstext(vorschau) ?? "" }
-    private var bestaetigt: Bool { zugestimmt == mandatstext }
+    private var haekchen: Haekchen { Haekchen(text: mandatstext, bisher: bisher) }
+    private var bestaetigt: Bool { zugestimmt == haekchen }
+
     private func leer(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
@@ -412,7 +419,7 @@ private struct MandatFormular: View {
                 // Nicht mit `onChange`: Leert `absenden` die Felder, soll der Grund dafuer stehen bleiben.
                 kontoinhaber: Binding(get: { kontoinhaber }, set: { kontoinhaber = $0; vorgang.eingabeGeaendert("kontoinhaber") }),
                 iban: Binding(get: { iban }, set: { iban = $0; vorgang.eingabeGeaendert("iban") }),
-                bestaetigt: Binding(get: { bestaetigt }, set: { zugestimmt = $0 ? mandatstext : nil; vorgang.eingabeGeaendert("bestaetigt") }),
+                bestaetigt: Binding(get: { bestaetigt }, set: { zugestimmt = $0 ? haekchen : nil; vorgang.eingabeGeaendert("bestaetigt") }),
                 ibanFehler: vorgang.feldfehler("iban")
             )
         }
@@ -427,7 +434,7 @@ private struct MandatFormular: View {
                 }
                 if let jetzt = KontoLogik.mandatKennung(stand), jetzt != unbeantwortet.vorher {
                     self.unbeantwortet = nil
-                    // Geklaert. Wer das neue Mandat beim Ausfuellen noch nicht sah, beginnt von vorn.
+                    // Geklaert. Wer das neue Mandat beim Zustimmen noch nicht sah, beginnt von vorn.
                     if jetzt != bisher {
                         (self.iban, kontoinhaber, zugestimmt) = ("", "", nil)
                         return .fehler(KontoLogik.mandatInzwischen)

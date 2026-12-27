@@ -92,7 +92,7 @@ struct RechtstexteSeite: View {
             switch b {
             case let .lesen(z, name): RechtstextLesenBlatt(zeile: z, name: name)
             case let .neu(g):
-                NeueFassungBlatt(gruppe: g, geltende: aktiveFassung(g), pruefen: { e, ersetzt in await vorVeroeffentlichen(g, e, ersetzt) }) { e in
+                NeueFassungBlatt(gruppe: g, geltende: aktiveFassung(g.code), pruefen: { e, ersetzt in await vorVeroeffentlichen(g, e, ersetzt) }) { e in
                     // Ist der Entwurf doch gespeichert, schliesst das Blatt: ein zweites
                     // Veroeffentlichen legte ihn doppelt an.
                     weg("Die neue Fassung gilt jetzt.") { await nachFehler(code: g.code, vorher: g.aktiv?.fassung, entwurf: e) }
@@ -163,7 +163,13 @@ struct RechtstexteSeite: View {
         let nr = ladeNr
         laedt = true
         let d = Mitgliederdaten(sitzung.rpc)
-        let neu = await Abschnitt.aus { Verwaltung.rechtstextGruppen(try await d.rechtstexte()) }
+        let bekannt = gruppen?.wert?.filter { $0.aktiv != nil }.map(\.code) ?? []
+        let neu = await Abschnitt.aus {
+            let neu = Verwaltung.rechtstextGruppen(try await d.rechtstexte())
+            // Was einmal gilt, wird nur ersetzt. Fehlt es, war die Antwort keine.
+            guard Set(bekannt).isSubset(of: neu.filter { $0.aktiv != nil }.map(\.code)) else { throw Rpc.fremdeAntwort }
+            return neu
+        }
         // Abgebrochen oder ueberholt: nichts aendern. Ein Fehler beim Nachladen
         // verdraengt nicht, was schon da ist, meldet sich aber.
         guard nr == ladeNr, !Task.isCancelled else { return }
@@ -206,16 +212,14 @@ struct RechtstexteSeite: View {
         await laden(still: true)
         if veraltet { return .fehler(Meldung(text: nachladeFehler ?? DbFehler.verbindungsfehlerText, ohneAntwort: true)) }
         if gilt(e, code: g.code, vorher: g.aktiv?.fassung) { return .erledigt }
-        guard let jetzt = gruppen?.wert?.first(where: { $0.code == g.code })?.aktiv?.fassung else {
-            // Verschwinden kann ein Text nicht. Dann war die Antwort keine.
-            return ersetzt == nil ? .weiter : .fehler(Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true))
-        }
-        return jetzt == ersetzt ? .weiter : .fehler(Meldung(text: MitgliederLogik.neuereFassung(jetzt)))
+        let jetzt = aktiveFassung(g.code)
+        if jetzt == ersetzt { return .weiter }
+        return .fehler(Meldung(text: jetzt.map(MitgliederLogik.neuereFassung) ?? DbFehler.allgemeinerFehlerText))
     }
 
     /// Die Fassung, die nach dem zuletzt gelungenen Laden gilt.
-    private func aktiveFassung(_ g: RechtstextGruppe<RechtstextZeile>) -> Int? {
-        gruppen?.wert?.first { $0.code == g.code }?.aktiv?.fassung ?? g.aktiv?.fassung
+    private func aktiveFassung(_ code: String) -> Int? {
+        gruppen?.wert?.first { $0.code == code }?.aktiv?.fassung
     }
 
     /// Senden aus einem Blatt. `dochGespeichert`: laedt nach einem Fehler neu und sieht nach.
