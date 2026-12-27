@@ -23,8 +23,8 @@ function erfolgAus(ladetext: string): string {
 type Erfolg = { erfolg?: undefined; verdeckt?: undefined } | {
   /** Die Meldung des Formulars. Der Knopf zeigt sie, wenn sie `amKnopf` trägt: nur wo er stehen bleibt und sie nicht mehr sagt als „hat geklappt“. */
   erfolg: Meldung | null;
-  /** Den Haken konnte niemand sehen, der Knopf geht still zurück: Die Meldung muss es sagen, also `amKnopf` zurücknehmen. */
-  verdeckt: () => void;
+  /** Den Haken konnte niemand sehen, der Knopf geht still zurück: Diese Meldung sagt es, ohne `amKnopf`. */
+  verdeckt: (meldung: Meldung) => void;
 };
 
 /**
@@ -67,12 +67,16 @@ export function KnopfInhalt({ laedt, ladetext, erfolg, verdeckt, fehler, childre
     ungesehen.current = erfolg?.amKnopf ? erfolg : null;
   }, [erfolg]);
 
+  /** Als ungesehen gilt er, bis die neue Meldung wirklich da ist: Geht das Blatt gerade zu, sagt es noch der Toast. */
+  const sagen = () => { if (ungesehen.current) verdeckt?.({ ...ungesehen.current, amKnopf: false }); };
+
   // Vor dem nächsten Bild: Sonst wäre der Knopf kurz grau und der Fokus weg.
   useLayoutEffect(() => {
     const k = ort.current?.closest("button");
     if (!k) return;
     ansageOrt(k);
     if (laedt) {
+      sagen(); // ein Nachbar mit demselben `laedt` war schneller als der Haken
       vorgang.current?.ende();
       vorgang.current = ausgeloest(k) ? knopfVorgang(k, ladetext) : null;
       bekannt.current = fehler;
@@ -82,11 +86,11 @@ export function KnopfInhalt({ laedt, ladetext, erfolg, verdeckt, fehler, childre
     vorgang.current = null; // jedes Ergebnis nur einmal: Der Effekt läuft auch, wenn React den Knopf nur wieder einblendet
     const gesehen = (ja: boolean) => {
       if (ungesehen.current !== neu) return;
-      ungesehen.current = null;
-      if (!ja) verdeckt?.();
+      if (ja) ungesehen.current = null;
+      else sagen();
     };
     if (neu && v) v.erfolg(erfolgAus(ladetext), gesehen);
-    else if (neu) gesehen(false);
+    else if (neu) sagen();
     else if (fehler && fehler !== bekannt.current) v?.fehler();
     else v?.ende();
     return v?.ende;

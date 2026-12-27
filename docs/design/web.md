@@ -171,10 +171,11 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
 - **Gesehen ist der Erfolg erst, wenn der Haken steht** und die Mitte des Knopfs dabei frei liegt. Sonst sagt es die
   Meldung, ein einziges Mal. `KnopfInhalt` prüft das, wenn das Ergebnis kommt (nach Enter im Feld steht der Knopf oft
   unter der festen Navigation) und noch einmal beim fertigen Haken (gedreht, weggescrollt, etwas liegt darüber): Der
-  Knopf geht still zurück und ruft `verdeckt`. Dort nimmt das Formular `amKnopf` zurück, und die Meldung kommt als
-  Toast oder im Dialog am Formular. Nichts rollt, der Fokus bleibt.
-- Geht der Knopf vorher ganz weg, kommt die Meldung als Toast, dort, wo man dann ist: beim Seitenwechsel aus
-  `KnopfInhalt`, bei geschlossenem Blatt aus `useMeldung`, auch eine Ablehnung. Nach dem Haken kommt nichts mehr.
+  Knopf geht still zurück und gibt dem Formular über `verdeckt` die Meldung ohne `amKnopf`; sie kommt als Toast oder
+  im Dialog. Nichts rollt, der Fokus bleibt.
+- Geht der Knopf vorher ganz weg (andere Seite, Blatt zu), kommt die Meldung als Toast, dort, wo man dann ist. War
+  die Antwort schon da, macht das `KnopfInhalt`, sonst `useMeldung`, dort auch bei einer Ablehnung. Nach dem Haken
+  kommt nichts mehr.
 - Angesagt wird der Erfolg erst mit dem fertigen Haken, sonst hörte man ihn mit der Meldung doppelt.
 - Ein neues Ergebnis nimmt den Toast des vorigen aus demselben Formular weg (`Rueckmeldung`). Sonst stünde
   „Keine Änderungen.“ noch neben dem Haken. Fremde Toasts bleiben, vor allem die mit „Rückgängig“.

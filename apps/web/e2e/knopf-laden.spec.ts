@@ -34,11 +34,11 @@ async function auth(page: Page, pfad: string) {
 }
 const nein = { status: 400, body: JSON.stringify({ code: "invalid_credentials", message: "Invalid login credentials" }) };
 
-/** Hält das nächste Speichern fest, bis `weiter` kommt. */
+/** Hält das Speichern auf einer Seite der Einstellungen fest, bis `weiter` kommt. */
 async function speichernHalten(page: Page) {
   let weiter = () => {}, da = () => {};
   const frei = new Promise<void>((r) => { weiter = r; }), unterwegs = new Promise<void>((r) => { da = r; });
-  await page.route((url) => url.port === "3000", async (route) => {
+  await page.route("**/admin/einstellungen/**", async (route) => {
     if (route.request().method() === "POST") { da(); await frei; }
     await route.continue();
   });
@@ -482,7 +482,7 @@ test.describe("Knopf: Erfolg", () => {
       await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
       const gesagt = await ansagen(page);
       await feld.fill(await feld.inputValue() === "Mutter" ? "Vater" : "Mutter");
-      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100)); // Der Haken steht erst, wenn sie weiterläuft.
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000)); // Der Haken steht erst, wenn sie weiterläuft.
       await k.click();
       await expect.poll(() => stand(k), { timeout: 15_000 }).toBe("erfolg");
       await danach();
@@ -541,21 +541,22 @@ test.describe("Knopf: Erfolg", () => {
     const toast = page.locator(".toast-ort .hinweis");
     const blatt = page.getByRole("dialog", { name: "Merkmal bearbeiten" });
     const k = blatt.getByRole("button", { name: "Speichern" });
+    await page.clock.install();
     for (const wann of ["laedt", "erfolg"]) {
-      await page.clock.install();
       await page.goto("/admin/einstellungen/mitgliederfelder?bearbeiten=foto");
       await page.waitForLoadState("networkidle");
-      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 100));
+      await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
       const { unterwegs, weiter } = await speichernHalten(page);
       await k.click();
       await unterwegs;
       if (wann === "erfolg") weiter();
       await expect.poll(() => stand(k), { timeout: 15_000 }).toBe(wann);
       await page.keyboard.press("Escape");
-      await expect(blatt).toHaveCount(0);
+      await expect(page.locator("dialog.fenster")).toHaveCount(0);
       weiter();
       await page.clock.resume();
       await expect(toast, wann).toHaveText("„Fotos und Veröffentlichung\" gespeichert.", { timeout: 15_000 });
+      await expect(page).toHaveURL(/mitgliederfelder$/); // sonst bricht der Wechsel das nächste Laden ab
       await page.unrouteAll();
     }
   });
@@ -601,29 +602,34 @@ test.describe("Knopf: Erfolg", () => {
   test("blendet React den Knopf aus und wieder ein, bleibt er nicht gesperrt", async ({ page }) => {
     await page.setContent('<main style="--knopf-balken: voll"></main>');
     await page.addScriptTag({ content: await modell() });
-    const setze = (teil: object) => page.evaluate((t) => (window as unknown as { setze(t: object): void }).setze(t), teil);
+    // In einem Zug, sonst stünde der Haken auf einem vollen Rechner schon.
+    const setze = (...teile: object[]) => page.evaluate((l) => l.forEach((t) => (window as unknown as { setze(t: object): void }).setze(t)), teile);
     const klicks = () => page.evaluate(() => (window as unknown as { klicks: number }).klicks);
-    const gesagt = await ansagen(page);
     const k = page.getByRole("button", { includeHidden: true });
     const toast = page.locator(".toast-ort .hinweis");
     const fertig = { laedt: false, meldung: { ok: true, text: "Gespeichert.", amKnopf: true } };
-    // Vor dem Haken weg: Der Toast sagt es. Erst danach fertig: der Knopf, sobald er wieder da ist.
-    for (const [i, [ablauf, wo]] of ([[[fertig, { weg: true }], "Gespeichert."], [[{ weg: true }, fertig], "Gespeichert"]] as const).entries()) {
+    const weg = { weg: true }, da = { weg: false };
+    for (const [i, [ablauf, wo]] of ([
+      [[weg, fertig, da], "Gespeichert"], // erst danach fertig: der Knopf, sobald er wieder da ist
+      [[fertig, weg, da], "Gespeichert."], // vor dem Haken weg: der Toast
+      [[fertig, { laedt: true }, { laedt: false }], "Gespeichert."], // vor dem Haken beginnt ein Nachbar mit demselben `laedt`
+    ] as const).entries()) {
+      const gesagt = await ansagen(page);
       await k.click();
       expect(await stand(k)).toBe("laedt");
-      for (const teil of ablauf) await setze(teil);
-      await setze({ weg: false });
+      await setze(...ablauf);
       await expect.poll(() => stand(k)).toBe("ruhe");
       await expect(k).toBeEnabled();
-      await expect(toast).toHaveCount(i ? 0 : 1);
-      expect((await gesagt()).splice(i)).toEqual([wo]);
+      await expect(toast).toHaveCount(i ? 1 : 0);
+      expect((await gesagt()).filter((t) => t !== "Wird gespeichert…")).toEqual([wo]);
       expect(await klicks()).toBe(i + 1);
     }
+    const gesagt = await ansagen(page);
     await k.click();
-    expect(await klicks()).toBe(3);
+    expect(await klicks()).toBe(4);
     await setze({ entfernt: true });
     await expect(k).toHaveCount(0);
-    await expect(toast).toHaveCount(0);
+    expect((await gesagt()).filter((t) => t !== "Wird gespeichert…")).toEqual([]);
   });
 });
 
@@ -646,8 +652,7 @@ async function modell(): Promise<string> {
       function Knopf({ laedt = false, meldung = null, weg = false }) {
         if (weg) use(nie);
         const klick = () => { window.klicks++; window.setze({ laedt: true }); };
-        const verdeckt = () => window.setze({ meldung: { ...meldung, amKnopf: false } });
-        return <button disabled={laedt} onClick={klick}><KnopfInhalt laedt={laedt} erfolg={meldung} verdeckt={verdeckt} ladetext="Wird gespeichert…">Speichern</KnopfInhalt></button>;
+        return <button disabled={laedt} onClick={klick}><KnopfInhalt laedt={laedt} erfolg={meldung} verdeckt={(m) => window.setze({ meldung: m })} ladetext="Wird gespeichert…">Speichern</KnopfInhalt></button>;
       }
       function Seite() {
         const [s, setS] = useState({});

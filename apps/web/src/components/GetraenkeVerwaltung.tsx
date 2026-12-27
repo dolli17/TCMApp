@@ -370,7 +370,7 @@ function PreisImBlatt({ getraenk: g }: { getraenk: GetraenkZeile }) {
           });
         }}
       >
-        <KnopfInhalt laedt={laeuft} ladetext="Wird gesetzt…" erfolg={meldung} verdeckt={() => setMeldung({ ...meldung!, amKnopf: false })}>Preis setzen</KnopfInhalt>
+        <KnopfInhalt laedt={laeuft} ladetext="Wird gesetzt…" erfolg={meldung} verdeckt={setMeldung}>Preis setzen</KnopfInhalt>
       </button>
     </section>
   );
