@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type MouseEvent, type TransitionStartFunction } from "react";
+import { startTransition, useState, type MouseEvent, type TransitionStartFunction } from "react";
 import { MONATSNAMEN, staffelFehler, type StaffelZeile } from "@tcm/core";
 import { beitragsstaffelSetzen } from "@/app/admin/finanzen/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
@@ -65,7 +65,7 @@ export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaend
     setSpeichert(true);
     starte(async () => {
       const e = await mitAntwort(beitragsstaffelSetzen(beitragsartId, neu));
-      setSpeichert(false);
+      startTransition(() => setSpeichert(false)); // endet zusammen mit `laeuft`, sonst wäre der Knopf dazwischen gesperrt und der Fokus weg
       if (e.ok) onGeaendert(false);
       onFertig(e);
     });
@@ -115,7 +115,7 @@ export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaend
           Zeile hinzufügen
         </button>
         {(zeilen.length > 0 || staffel.length > 0) && (
-          <button data-laden type="button" className="knopf" disabled={laeuft} onClick={speichern}>
+          <button type="button" className="knopf" disabled={laeuft} onClick={speichern}>
             <KnopfInhalt laedt={speichert} ladetext="Wird gespeichert…">Anteil speichern</KnopfInhalt>
           </button>
         )}

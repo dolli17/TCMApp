@@ -71,7 +71,8 @@ Erst nachsehen, ob es den Baustein gibt. Komponenten liegen in
 | Marke | `.statusmarke` mit `gelb`/`blau`/`rot`/`gruen`/`grau` | Stand einer Sache. Farben wie in `begriffe.md` |
 | Datumskachel | `.datums-kachel` (`.gross`) | Termine, Veranstaltungen, nächster Einzug |
 | Knopf | `.knopf` mit `haupt`, `klein`, `gefahr`, `gross`, `block` (`knoepfe-felder.css`) | Haupt blau gefüllt, Zweit weiß mit Rand, Klein grau getönt; alle Kapseln 15/600. Bewegung: „Drücken und Neigen“ unten |
-| Knopf mit Laden und Erfolg | `KnopfInhalt` | jeder Knopf, der etwas speichert |
+| Knopf mit Laden und Erfolg | `KnopfInhalt` | jeder Knopf, der etwas speichert. Regeln: „Laden und Ergebnis“ unten |
+| Fehlergrund am Knopf | `KnopfMitGrund` um den Knopf (oder die Gruppe) | bisher Anmelden, Link anfordern, Passwort speichern. Nie für Feldfehler |
 | Blatt | `FensterKnopf` + `BlattKopf`, Klasse `blatt-neu kasten-felder` | Anlegen und Bearbeiten. Titel groß links, rundes ✕ rechts, Hauptknopf unten, der sagt, was passiert („Speichern“, „Platz 2 buchen“) |
 | Rückfrage | `Rueckfrage`, `VerwerfenFrage` | vor Zerstörendem. Nie `window.confirm` |
 | Formularfelder | Kästen: `.kasten-felder .formraster`, je Feld ein Kasten, `halb` für zwei nebeneinander (`kasten-felder.css`) | jedes Formular, im Blatt und auf der Seite. Regeln unter „Textfeld im Kasten“ |
@@ -148,7 +149,72 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
   Knopf und ruht schon im nächsten Bild. Das macht `KnopfBewegung.tsx` für alle; dafür kein eigener
   `key` und kein `autoFocus`: Beide verschieben Fokus und Scrollposition, und der zweite Klick eines
   Doppelklicks trifft dann etwas anderes. Verglichen wird das `aria-label`, sonst der Text;
-  Kreisel und Häkchen aus `KnopfInhalt` ändern den Namen nicht.
+  Balken und Kapsel aus `KnopfInhalt` ändern den Namen nicht.
+
+### Laden und Ergebnis
+
+Entschieden am 25.12.2026, Werte in [`bewegung.md`](bewegung.md) (Abschnitt 3 und 4). Den Ablauf macht
+`lib/knopf-vorgang.ts`, das Aussehen steht in `bewegung.css` (Abschnitt 2). Schichten für Balken, Kreis
+und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie vorher.
+
+| Fall | Was man sieht |
+|---|---|
+| `KnopfInhalt laedt` | Beschriftung bleibt bis zum Ergebnis (auch wenn man derweil tippt), Knopf bleibt unten, ab 300 ms der Balken. Gefüllte Knöpfe mit dunklem Grund, alle anderen mit Fläche getönt (`--knopf-balken` in `bewegung.css`) |
+| Knöpfe als Text, `.gruppen-zeile`; Knöpfe mit `data-laden` statt `KnopfInhalt` | Kreisel wie bisher |
+| `erfolg` mit `amKnopf` | grüner Kreis, Haken, Kapsel. Passt der Text nicht, bleibt es beim Haken |
+| neuer `fehler` | roter Kreis mit „!“, dann klappt `KnopfMitGrund` den Grund auf |
+| weder noch | der Knopf geht zurück, das Ergebnis steht woanders |
+
+- **Haken nur, wenn derselbe Knopf stehen bleibt** und keine Meldung mehr dazu sagt. Dann trägt die
+  `Meldung` (`useMeldung`, an `erfolg`) `amKnopf` und bleibt still: eine Rückmeldung je Ergebnis. So ist es bei
+  Stammdaten, Notfallkontakt, Tennis, Buchungsregeln, Merkmal, Notiz, Getränkepreis und Thekengerät.
+- **Gesehen ist der Erfolg erst, wenn der Haken steht** und die Mitte des Knopfs dabei frei liegt. Sonst sagt es die
+  Meldung, ein einziges Mal. `KnopfInhalt` prüft das, wenn das Ergebnis kommt (nach Enter im Feld steht der Knopf oft
+  unter der festen Navigation) und noch einmal beim fertigen Haken (gedreht, weggescrollt, etwas liegt darüber): Der
+  Knopf geht still zurück und gibt dem Formular über `verdeckt` die Meldung ohne `amKnopf`; sie kommt als Toast oder
+  im Dialog. Nichts rollt, der Fokus bleibt.
+- Geht der Knopf vorher ganz weg (andere Seite, Blatt zu), kommt die Meldung als Toast, dort, wo man dann ist. War
+  die Antwort schon da, macht das `KnopfInhalt`, sonst `useMeldung`, dort auch bei einer Ablehnung. Nach dem Haken
+  kommt nichts mehr.
+- Der Haken steht, wenn seine Animation zu Ende ist, nicht nach einer festen Zeit: Stockt der Rechner, ginge er sonst
+  ungesehen vorbei. Erst dann wird der Erfolg auch angesagt, sonst hörte man ihn mit der Meldung doppelt.
+- Ein neues Ergebnis nimmt den Toast des vorigen aus demselben Formular weg (`Rueckmeldung`). Sonst stünde
+  „Keine Änderungen.“ noch neben dem Haken. Fremde Toasts bleiben, vor allem die mit „Rückgängig“.
+- Sagt die Meldung mehr als „hat geklappt“ (Preis gilt erst später, Hinweis zur neuen E-Mail, „Keine Änderungen.“),
+  gibt die Server-Aktion `mehr` zurück und der Text bleibt, ohne Kapsel. Sagt sie immer mehr („2 Stunden
+  eingetragen.“ im Arbeitsdienst), bekommt der Knopf kein `erfolg`. „Rückgängig“ bleibt im Toast.
+- Schließt das Speichern selbst das Blatt oder verschwindet der Knopf damit (Leiste „Ungespeicherte
+  Änderungen“, Mandat, Beitragsart), bleibt vorerst der Toast. Der Haken vor dem Wechsel folgt.
+- Der Text der Kapsel entsteht aus dem `ladetext`: „Wird eingetragen…“ wird „Eingetragen“. Der Ladetext selbst
+  ist nur noch zu hören.
+- Der Knopf bekommt weiter `disabled`, solange `laedt` gilt. Am geklickten macht `knopf-vorgang.ts` daraus
+  `aria-disabled` samt Sperre, sonst verlöre er den Fokus. Teilen sich mehrere Knöpfe ein `laedt`, bewegt
+  sich nur der geklickte.
+- Jedes Ergebnis spielt im Knopf einmal. Blendet React ihn dabei aus und wieder ein (Suspense), ruht er und ist frei;
+  war der Haken noch nicht zu sehen, sagt es der Toast.
+- Kiosk: Balken ja, denn die Knöpfe sind dieselben und am Tablet dauert es am ehesten; kein Haken, die Ansicht
+  danach bestätigt groß.
+- **`fehler` kommt aus `useFehlschlag`** und ist je Versuch ein neues Objekt. Beim Absenden bleibt der alte
+  Grund stehen, damit nichts springt; ändert sich die Eingabe, verschwindet er. Eine Absage zu einer inzwischen
+  geänderten Eingabe erscheint nicht mehr, eine fehlende Antwort schon (wie in den Apps). `erneut` nur, wenn eine
+  Wiederholung nicht schadet: Dann heißt der Knopf „Erneut versuchen“, schmal „Noch einmal“, sonst wie immer.
+- Liegt der aufgeklappte Grund unter dem Rand, rollt die Seite so weit wie nötig, auch wenn nach Enter im Feld schon
+  der Knopf nicht zu sehen war. Wer ihn seit dem Absenden weggescrollt hat, bleibt, wo er ist.
+- Ob Auth geantwortet hat, entscheidet `ohneAuthAntwort` (`@tcm/core`). Was nur ein Gateway sagt, erkennt
+  `lib/supabase/auth-antwort.ts`, auch mit Status 200. Als Erfolg zählt nur, was die Antwort belegt: beim neuen
+  Passwort das Konto aus dem eigenen Zugangstoken, nicht `{}` oder ein fremdes (auth-js schriebe es sonst in die
+  Sitzung). Bei 408 und ab 500 zählt nur der Kopf der Antwort, ihr Text endet vielleicht nie. 408 heißt wie in den
+  Apps „Keine Verbindung …“.
+- „Bewegung reduzieren“ und Kontrastmodus (`nurBlenden`): kein Kreis, der Grund klappt nicht auf, nur
+  Überblenden in 120 ms. Der Balken wächst weiter, im Kontrastmodus als Streifen am unteren Rand.
+- **Ältere Browser** (Firefox bis 116, Chrome bis 111, Safari bis 16.4) überspringen verschachteltes CSS. Was für
+  Lage und Lesbarkeit nötig ist, steht deshalb unverschachtelt und mit Ersatz für `color-mix`. Mit `var()` darin hilft
+  keine zweite Zeile davor, die Fläche würde durchsichtig: Gefüllte Knöpfe nehmen beim Überfahren `--blau-tief` und
+  `--rot-tief` (`knoepfe-felder.css`), die ohne `color-mix` bei Blau und Rot bleiben. Dort fehlen
+  Eintauchen und Neigen; Chrome 110 und Safari 15 zeigen den Grund ohne Karte, Safari 15 färbt den ganzen Knopf
+  statt des Kreises. Geprüft in Firefox 115, Chrome 110 und WebKit 15.4.
+- Bei langsamer Antwort selbst ansehen: hell, dunkel, 390 px, 200 % Zoom. Playwright braucht dafür
+  verzögerte Antworten (`e2e/knopf-laden.spec.ts`).
 
 ### Gemeinsame Maße und Bedienung
 

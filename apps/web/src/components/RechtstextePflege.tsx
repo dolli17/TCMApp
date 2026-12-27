@@ -168,7 +168,7 @@ function RechtstextBlatt({ gruppe, bearbeitet, onSchliessen }: {
           </p>
         )}
         <div className="fenster-fuss haftend">
-          <button data-laden className="knopf haupt block" disabled={laeuft}>
+          <button className="knopf haupt block" disabled={laeuft}>
             <KnopfInhalt laedt={laeuft} ladetext={bearbeitet ? "Wird gespeichert…" : "Wird veröffentlicht…"}>
               {bearbeitet ? "Speichern" : "Veröffentlichen"}
             </KnopfInhalt>

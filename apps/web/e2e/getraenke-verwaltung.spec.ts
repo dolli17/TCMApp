@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, NUTZER, PASSWORT, erfolgIn } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, erfolgIn, erwarteKapsel } from "./hilfen";
 import { blatt, zeileIn } from "./verwaltung-hilfen";
 
 /**
@@ -70,7 +70,7 @@ test.describe("Getränkekarte pflegen", () => {
     const preis = fenster.getByRole("region", { name: "Preis" });
     await preis.getByLabel("Neuer Preis").fill(`1,${cent}`);
     await preis.getByRole("button", { name: "Preis setzen" }).click();
-    await expect(preis.locator(".hinweis.erfolg")).toContainText("Preis geändert", { timeout: 20_000 });
+    await erwarteKapsel(preis.getByRole("button", { name: "Preis setzen" }), 20_000);
     await expect(preis.locator(".getraenk-preis-jetzt b")).toHaveText(new RegExp(`^1,${cent}\\s€$`));
 
     // Dann die Beschreibung; das Blatt schließt sich nach dem Speichern.

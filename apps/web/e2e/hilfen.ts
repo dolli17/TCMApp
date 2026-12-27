@@ -195,6 +195,29 @@ export function erfolgIn(bereich: Page | Locator): Locator {
 }
 
 /**
+ * Wartet, bis dieser Knopf selbst zeigt, dass es geklappt hat (components/KnopfInhalt.tsx): Haken oder Text
+ * ist zu sehen, alles liegt im Knopf, nichts darüber, und daneben steht nicht noch eine Erfolgsmeldung (hinter
+ * einem Dialog darf noch die von vorher stehen).
+ */
+export async function erwarteKapsel(knopf: Locator, timeout = 15_000) {
+  await expect.poll(() => knopf.evaluateAll((alle) => {
+    const [k] = alle, flaeche = k?.querySelector(".knopf-form"), inhalt = flaeche?.querySelector(".knopf-ergebnis");
+    if (alle.length > 1) return "mehrere Knöpfe";
+    if (k?.getAttribute("data-stand") !== "erfolg" || !flaeche || !inhalt || getComputedStyle(inhalt).opacity !== "1") return "keine Kapsel";
+    const zuSehen = (el: Element) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && el.getBoundingClientRect().width > 0;
+    if (![...inhalt.querySelectorAll("path, span")].some((el) => zuSehen(el) && parseFloat(getComputedStyle(el).strokeDashoffset) === 0)) return "weder Haken noch Text";
+    const liegtIn = (innen: Element, aussen: Element) => {
+      const i = innen.getBoundingClientRect(), a = aussen.getBoundingClientRect();
+      return i.width > 0 && i.left >= a.left - 2 && i.right <= a.right + 2 && i.top >= a.top - 2 && i.bottom <= a.bottom + 2;
+    };
+    if (!liegtIn(flaeche, k) || !liegtIn(inhalt, flaeche)) return "liegt daneben";
+    const r = k.getBoundingClientRect();
+    if (!k.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) return "verdeckt";
+    return [...(k.closest("dialog") ?? document).querySelectorAll(".hinweis.erfolg")].some(zuSehen) ? "steht zweimal da" : "steht im Knopf";
+  }), { timeout, intervals: [50] }).toBe("steht im Knopf");
+}
+
+/**
  * Nach dem Buchen: das Blatt zeigt die Bestätigung (wie in der iOS-App);
  * „Fertig“ schließt es.
  */

@@ -256,7 +256,7 @@ export function BankUndMandatKarte({
               Abbrechen
             </button>
             <button className="knopf haupt" disabled={laeuft || ibanGeprueft !== true}>
-              <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Mandat erfassen</KnopfInhalt>
+              <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Mandat erfassen</KnopfInhalt>
             </button>
           </div>
         </form>

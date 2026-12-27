@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  ANMELDEDATEN_FALSCH_TEXT, ZU_VIELE_VERSUCHE_TEXT, anmeldeFehlerText, authStoerungText, passwortFehlerText,
+  ANMELDEDATEN_FALSCH_TEXT, ZU_VIELE_VERSUCHE_TEXT, anmeldeFehlerText, authStoerungText, ohneAuthAntwort,
+  passwortFehlerText,
 } from "./anmeldefehler";
 import { VERBINDUNGSFEHLER_TEXT } from "./errors";
 
@@ -63,5 +64,25 @@ describe("authStoerungText", () => {
     expect(authStoerungText({ status: 400, code: "user_not_found" })).toBeNull();
     expect(authStoerungText({ status: 429, code: "over_email_send_rate_limit" })).toBe(ZU_VIELE_VERSUCHE_TEXT);
     expect(authStoerungText({ name: "AuthRetryableFetchError", status: 0 })).toBe(VERBINDUNGSFEHLER_TEXT);
+    expect(authStoerungText({ name: "AuthApiError", status: 408 })).toBe(VERBINDUNGSFEHLER_TEXT); // wie in den Apps
+    expect(authStoerungText({ name: "AuthApiError", status: 544 })).toContain("nicht erreichbar");
+  });
+});
+
+describe("ohneAuthAntwort", () => {
+  const fehler = (status: number, name = "AuthApiError") => ({ name, status, message: "" });
+
+  it("erkennt, dass offen ist, ob die Anfrage ankam", () => {
+    expect(ohneAuthAntwort(fehler(0, "AuthRetryableFetchError"))).toBe(true);
+    for (const status of [408, 502, 503, 504, 520, 530, 544]) expect(ohneAuthAntwort(fehler(status)), String(status)).toBe(true);
+    expect(ohneAuthAntwort({ name: "AuthUnknownError", message: "Unexpected token <" })).toBe(true);
+    expect(ohneAuthAntwort(fehler(500, "AuthInvalidTokenResponseError"))).toBe(true);
+    expect(ohneAuthAntwort({ message: "Load failed" })).toBe(true);
+  });
+
+  it("nimmt ein ausdrückliches Nein von Auth als Antwort", () => {
+    expect(ohneAuthAntwort(null)).toBe(false);
+    expect(ohneAuthAntwort(fehler(500, "AuthRetryableFetchError"))).toBe(false);
+    for (const status of [400, 401, 403, 422, 429]) expect(ohneAuthAntwort(fehler(status)), String(status)).toBe(false);
   });
 });

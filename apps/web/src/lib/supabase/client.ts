@@ -9,6 +9,7 @@
 
 import { createBrowserClient } from "@supabase/ssr";
 import type { Database } from "@tcm/core";
+import { authFetch } from "./auth-antwort";
 
 /**
  * linkSelbstEinloesen: der Client tauscht ?code=… aus der Adresse nicht von
@@ -26,12 +27,14 @@ export function createClient({ linkSelbstEinloesen = false } = {}) {
     );
   }
 
+  const global = { fetch: authFetch };
   if (linkSelbstEinloesen) {
     // Eigene Instanz: der geteilte Client wuerde die Option ignorieren.
     return createBrowserClient<Database>(url, key, {
+      global,
       isSingleton: false,
       auth: { detectSessionInUrl: false },
     });
   }
-  return createBrowserClient<Database>(url, key);
+  return createBrowserClient<Database>(url, key, { global });
 }

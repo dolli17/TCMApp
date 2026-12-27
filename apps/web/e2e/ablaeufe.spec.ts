@@ -13,6 +13,7 @@ import {
   alsListendatum,
   anmelden,
   freieStunde,
+  erwarteKapsel,
   mitspielerWaehlen,
   MITSPIELER,
   NUTZER,
@@ -114,7 +115,7 @@ test.describe("Anmeldung", () => {
     await page.getByLabel("Passwort", { exact: true }).fill("definitiv-falsch");
     await page.getByRole("button", { name: "Anmelden" }).click();
 
-    const meldung = page.locator(".anmelde-gruppe").getByRole("alert");
+    const meldung = page.locator(".knopf-mit-grund").getByRole("alert");
     await expect(meldung).toBeVisible();
     await expect(meldung).toContainText("stimmt nicht");
     await expect(page).toHaveURL(/\/login/);
@@ -584,25 +585,18 @@ test.describe("Admin-Dashboard", () => {
     const alt = await feld.inputValue();
     const neu = alt === "7" ? "8" : "7";
 
+    const speichern = page.getByRole("form", { name: "Regeln fürs Buchen" }).getByRole("button", { name: "Speichern" });
     await feld.fill(neu);
-    await page
-      .getByRole("form", { name: "Regeln fürs Buchen" })
-      .getByRole("button", { name: "Speichern" })
-      .click();
-    await expect(page.locator(".hinweis.erfolg").first()).toContainText("gespeichert", {
-      timeout: 15_000,
-    });
+    await speichern.click();
+    await erwarteKapsel(speichern);
 
     await page.reload();
     await expect(page.getByRole("spinbutton", { name: "Buchungsvorlauf in Tagen" })).toHaveValue(neu);
 
     // Wieder zuruecksetzen, damit der naechste Lauf denselben Ausgangspunkt hat
     await page.getByRole("spinbutton", { name: "Buchungsvorlauf in Tagen" }).fill(alt);
-    await page
-      .getByRole("form", { name: "Regeln fürs Buchen" })
-      .getByRole("button", { name: "Speichern" })
-      .click();
-    await expect(page.locator(".hinweis.erfolg").first()).toBeVisible({ timeout: 15_000 });
+    await speichern.click();
+    await erwarteKapsel(speichern);
   });
 
   test("das Kontingent erklärt, dass 0 unbegrenzt bedeutet", async ({ page }) => {

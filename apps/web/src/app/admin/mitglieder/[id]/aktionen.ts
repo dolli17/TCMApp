@@ -8,6 +8,8 @@ import { createServerSupabase } from "@/lib/supabase/server";
 export interface AktionsErgebnis {
   ok: boolean;
   meldung: string;
+  /** Die Meldung sagt mehr als „hat geklappt“ und bleibt deshalb stehen, statt nur einer Kapsel im Knopf. */
+  mehr?: boolean;
 }
 
 /** Alle Seiten, die eine geänderte Person betreffen. */
@@ -111,7 +113,7 @@ export async function stammdatenSpeichern(formData: FormData): Promise<AktionsEr
         : grund,
     };
   }
-  return { ok: true, meldung: hinweis ? `Gespeichert. ${hinweis}` : "Gespeichert." };
+  return hinweis ? { ok: true, meldung: `Gespeichert. ${hinweis}`, mehr: true } : { ok: true, meldung: "Gespeichert." };
 }
 
 export async function rolleSetzen(id: string, rolle: Rolle, erteilen: boolean): Promise<AktionsErgebnis> {

@@ -104,7 +104,7 @@ export function DienstMitglied({ zeile, vorname, eintraege, jahr }: {
             <input value={was} placeholder=" " onChange={(e) => setWas(e.target.value)} />
           </label>
           <button className="knopf haupt breit" disabled={laeuft || amTag === "" || Number(stunden) <= 0}>
-            <KnopfInhalt laedt={laeuft} ladetext="Wird eingetragen…" erfolg={meldung?.ok} erfolgtext="Eingetragen">Eintragen</KnopfInhalt>
+            <KnopfInhalt laedt={laeuft} ladetext="Wird eingetragen…">Eintragen</KnopfInhalt>
           </button>
         </form>
       )}
@@ -196,7 +196,7 @@ export function SollJeBeitragsart({ arten, jahr }: { arten: SollZeile[]; jahr: n
         <div className={`ungespeichert-leiste${geaendert.length > 0 ? " an" : ""}`} role="region" aria-label="Ungespeicherte Änderungen" hidden={geaendert.length === 0}>
           <span>Du hast Änderungen, die noch nicht gespeichert sind.</span>
           <button type="button" className="verwerfen" onClick={() => { setWerte({}); setMeldung(null); }} disabled={laeuft}>Verwerfen</button>
-          <button className="speichern" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…" erfolg={meldung?.ok}>Speichern</KnopfInhalt></button>
+          <button className="speichern" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Speichern</KnopfInhalt></button>
         </div>
       </form>
     </section>

@@ -1,6 +1,6 @@
 /* ==========================================================================
    Bewegung und Rückmeldung (Pakete 1 und 2): Knöpfe tauchen ein und neigen
-   sich zur Maus, laden mit Kreisel und zeigen ein Häkchen; Toasts gleiten
+   sich zur Maus, füllen sich beim Laden und zeigen ihr Ergebnis; Toasts gleiten
    rein und raus; Ladebalken, Einblenden der Seite und gleitende Reiter
    (components/Bewegung.tsx). Kurz (80–480 ms), am Ende weich. „Bewegung
    reduzieren“ lässt nur das Überblenden übrig. Wird ganz zuletzt geladen.
@@ -23,6 +23,8 @@
                    Nur damit zählt :hover: Nach einem Tipp mit dem Finger
                    bliebe es stehen.
      data-abbild   ab dem ersten von beiden, bis der Knopf wieder ruht
+   lib/knopf-vorgang.ts setzt data-stand, solange der Knopf lädt oder sein
+   Ergebnis zeigt (Abschnitt 2).
    Eingetaucht wird über translate und scale, geneigt über transform; in Ruhe
    sind alle drei none, der Knopf sieht aus wie ohne diese Regeln. */
 :root { --knopf-innen: inset 0 2px 5px rgba(10, 22, 36, .16); }
@@ -35,7 +37,7 @@
   .zeilen-stift, a.stift, .mehr-knopf, .fz-zu, .fz-csv, .entfernen, a.tag-pfeil, .onboarding-zurueck,
   .tag-schieber a, .zaehler button, .geld-knopf, .kiosk-knopf, .kiosk-mehr button, .ungespeichert-leiste button
 ) {
-  --knopf: 1;
+  --knopf: 1; --knopf-balken: getoent;
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--knopf-farbzeit, .15s) ease, border-color var(--knopf-farbzeit, .15s) ease,
     color var(--knopf-farbzeit, .15s) ease, opacity .1s ease-out, box-shadow var(--knopf-zeit, .2s) ease-out,
@@ -44,10 +46,11 @@
 
   /* Gedrückt: mit der Maus (:active; wer wegzieht, lässt los) oder mit Finger,
      Stift und Leertaste (data-druck). „tipp“ ist der Rest eines kurzen Tipps
-     und bleibt sichtbar, auch wenn sich der Knopf durch ihn sofort sperrt. */
+     und bleibt sichtbar, auch wenn sich der Knopf durch ihn sofort sperrt.
+     Solange er lädt, bleibt er unten. */
   &:is(
     :not(:disabled, [aria-disabled="true"]):is(:active[data-maus]:hover:not([data-druck]), [data-druck="tief"]),
-    [data-druck="tipp"]
+    [data-druck="tipp"], [data-stand="laedt"]
   ) {
     box-shadow: 0 0 0 transparent, var(--knopf-schatten, var(--knopf-innen));
     @media (prefers-reduced-motion: reduce) and (forced-colors: active) { opacity: .82; } /* der Kontrastmodus streicht Schatten */
@@ -58,6 +61,9 @@
       translate: 0 var(--knopf-ein);
       scale: var(--knopf-mass);
     }
+  }
+  &[data-stand="laedt"]:not([data-druck="tipp"]) {
+    @media (prefers-reduced-motion: no-preference) { --knopf-ein: min(var(--knopf-tiefe, 1px), 1.5px); }
   }
   &:active:not(:disabled) { opacity: 1; }
 
@@ -83,12 +89,12 @@
 .glocke[data-abbild][data-zahl]::before { inset: -4px -4px -2px -2px; border-top-right-radius: 10px; }
 :is(.knopf:not(.klein), .rueckfrage-blatt .knopf, .geld-knopf, .kiosk-knopf, .blatt-aktion, .kiosk-mehr button) { --knopf-tiefe: 2px; }
 :is(.knopf.haupt:not(.wartet), .knopf.gefahr:not(.klein, .rand), .rueckfrage-blatt .knopf:not(.leise)) {
-  --knopf-schatten: inset 0 2px 5px rgba(0, 0, 0, .28);
+  --knopf-schatten: inset 0 2px 5px rgba(0, 0, 0, .28); --knopf-balken: voll;
 }
 /* Klein, auch ohne .klein: Knöpfe in Tabellenzeilen und schmalen Leisten. Ein Blatt darin zählt für sich. */
 :is(td, .sammel-leiste, .filter-knoepfe) .knopf:not(dialog *) { --knopf-tiefe: 1px; }
-/* Als Text gestaltet: keine Fläche, also auch kein Schatten. */
-:is(.leerzustand, .onboarding-leiste) .knopf:not(dialog *) { --knopf-tiefe: 1px; --knopf-schatten: inset 0 0 0 transparent; }
+/* Als Text gestaltet: keine Fläche, also auch kein Schatten und kein Balken. */
+:is(.leerzustand, .onboarding-leiste) .knopf:not(dialog *) { --knopf-tiefe: 1px; --knopf-schatten: inset 0 0 0 transparent; --knopf-balken: initial; }
 @media (prefers-reduced-motion: reduce) { /* Ohne Eintauchen braucht der Druck hier ein anderes Zeichen: eine leichte Tönung. */
   :is(.leerzustand, .onboarding-leiste) .knopf:not(dialog *) { --knopf-schatten: inset 0 0 0 999px color-mix(in srgb, currentColor 10%, transparent); }
 }
@@ -104,7 +110,7 @@
   ):where(:not(.kiosk-mobil, :is(td, .sammel-leiste, .filter-knoepfe, .leerzustand, .onboarding-leiste) .knopf:not(dialog *))) {
     /* Geneigt ragt der Knopf über seinen Platz hinaus. Klicks fängt deshalb nur das Abbild. */
     &[data-abbild] { pointer-events: none; }
-    &[data-maus]:hover:not(:disabled, [aria-disabled="true"]) {
+    &[data-maus]:hover:not(:disabled, [aria-disabled="true"], [data-stand]) {
       --maus-dreh: calc(var(--maus-x) * min(1, 150 / var(--knopf-breite))); /* breite drehen sich weniger */
       transform: perspective(500px) translate(calc(var(--maus-x) * 3px), calc(var(--maus-y) * 2px))
         rotateX(calc(var(--maus-y) * -6deg)) rotateY(calc(var(--maus-dreh) * 6deg));
@@ -141,35 +147,62 @@
 /* Alles andere, was man drückt (und in älteren Browsern jeder Knopf), wird kurz etwas blasser (wie iOS, 0.82) */
 :where(button, summary, [role="button"], a.akte-aktion):not(:disabled):active { opacity: .82; }
 
-/* --- 2. Laden und Erfolg im Knopf (components/KnopfInhalt.tsx) ------------- */
-.knopf-inhalt { display: inline-grid; place-items: center; vertical-align: middle; }
-.knopf-inhalt > :not(.sr-only) { grid-area: 1 / 1; }
-.knopf-kreisel {
-  width: 18px; height: 18px; border-radius: 50%; visibility: hidden;
-  border: 2px solid currentColor; border-right-color: transparent;
+/* --- 2. Laden und Ergebnis im Knopf (components/KnopfInhalt.tsx) ----------- */
+/* lib/knopf-vorgang.ts legt für die Dauer eines Vorgangs Schichten in den Knopf
+   und bewegt sie. Hier steht, wie sie ohne Bewegung liegen. data-stand:
+     laedt     der Balken läuft; der Knopf bleibt unten (Abschnitt 1)
+     erfolg    grüner Kreis und Kapsel
+     fehler    roter Kreis; der Grund steht in .knopf-mit-grund
+     kreisel   Text- und Symbolknöpfe (ohne --knopf-balken): Kreisel statt Balken
+   Gesperrt ist der Knopf dabei mit aria-disabled und behält seine Farbe.
+   Was für Lage und Lesbarkeit nötig ist, steht hier unverschachtelt: Firefox bis
+   116, Chrome bis 111 und Safari bis 16.4 überspringen verschachtelte Regeln. */
+/* Die Schichten liegen im Knopf und nicht irgendwo auf der Seite. Mit :where behält ein Knopf seine eigene position. */
+:where(button[data-stand]) { position: relative; isolation: isolate; }
+.knopf-inhalt { display: inline-grid; place-items: center; min-width: 18px; min-height: 18px; vertical-align: middle; }
+:is([data-stand="laedt"], [data-stand="kreisel"]) { cursor: progress; }
+/* Unter der Beschriftung, über Grund und Schatten des Knopfs; schneidet den Balken an den runden Enden ab. */
+.knopf-form {
+  position: absolute; z-index: -1; inset: calc(var(--knopf-rahmen, 1px) * -1);
+  overflow: hidden; border-radius: inherit; pointer-events: none;
 }
-.knopf-fertig { visibility: hidden; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.knopf-fertig svg { width: 18px; height: 18px; flex: none; }
-.knopf-inhalt[data-zustand] > .knopf-label { visibility: hidden; }
-.knopf-inhalt[data-zustand="laedt"] > .knopf-kreisel { visibility: visible; animation: knopf-kreisel .7s linear infinite; }
-.knopf-inhalt[data-zustand="fertig"] > .knopf-fertig { visibility: visible; animation: knopf-fertig .18s var(--ease-weich); }
-.knopf-inhalt[data-zustand="fertig"] > .knopf-fertig path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: haken-zeichnen .18s var(--ease-weich) forwards; }
+.knopf-balken {
+  position: absolute; inset: 0; opacity: 0;
+  background: rgba(120, 130, 145, .2); /* ohne color-mix (Chrome bis 110, Safari bis 16.1) */
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.knopf-balken.dunkel { background: rgba(0, 0, 0, .3); } /* gefüllte Knöpfe: 30 % Schwarz über dem, was noch fehlt */
+.knopf-ergebnis {
+  position: absolute; top: 50%; left: 50%; translate: -50% -50%;
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; pointer-events: none;
+}
+.knopf-form > .knopf-ergebnis { opacity: 0; color: var(--on-brand); }
+.knopf .knopf-ergebnis > svg { width: 18px; height: 18px; flex: none; }
+.knopf-ergebnis path { stroke-dasharray: 1; }
+.knopf-erneut { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+@media (forced-colors: active) { /* Farbflächen verschwinden hier: ein Streifen am unteren Rand */
+  .knopf-balken { top: auto; height: 4px; background: Highlight; forced-color-adjust: none; }
+}
+
+.knopf-kreisel {
+  position: absolute; inset: 0; margin: auto; width: 18px; height: 18px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent; animation: knopf-kreisel .7s linear infinite;
+}
+[data-stand="kreisel"] .knopf-label { opacity: 0; } /* nicht visibility: Der Knopf behält seinen Namen */
 @keyframes knopf-kreisel { to { transform: rotate(360deg); } }
-@keyframes knopf-fertig { from { opacity: 0; } }
 @keyframes haken-zeichnen { to { stroke-dashoffset: 0; } }
 
-/* Während der Knopf lädt, ist er gesperrt, behält aber seine Farbe: der
-   Kreisel zeigt, dass es weitergeht, nicht dass der Knopf nicht geht. */
-.knopf:disabled:has(> .knopf-inhalt[data-zustand="laedt"]),
-button:disabled:has(> .knopf-inhalt[data-zustand="laedt"]) { cursor: progress; }
-.knopf:disabled:has(> .knopf-inhalt[data-zustand="laedt"]) { background: var(--surf); border-color: var(--line); color: var(--ink); }
-.knopf.haupt:disabled:has(> .knopf-inhalt[data-zustand="laedt"]) { background: var(--blue); border-color: transparent; color: var(--on-brand); }
-.knopf.klein:disabled:has(> .knopf-inhalt[data-zustand="laedt"]) { background: var(--chip); border-color: transparent; color: var(--ink); }
-.knopf.haupt.klein:disabled:has(> .knopf-inhalt[data-zustand="laedt"]) { background: var(--blue); color: var(--on-brand); }
-.knopf.gefahr:disabled:has(> .knopf-inhalt[data-zustand="laedt"]) { background: var(--red); border-color: transparent; color: var(--on-brand); }
-:is(.knopf.gefahr.klein, .knopf.gefahr-leise, .knopf.gefahr-sanft):disabled:has(> .knopf-inhalt[data-zustand="laedt"]) {
-  background: color-mix(in srgb, var(--red) 10%, var(--surf)); color: var(--red-ink);
+/* Der Grund klappt unter dem Knopf auf, die Karte liegt dahinter und ragt 8 px
+   über (components/KnopfMitGrund.tsx). Nach unten hält der Grund den Abstand
+   selbst, damit sie nichts darunter berührt. */
+.knopf-mit-grund { position: relative; isolation: isolate; scroll-margin: 16px; }
+.grund-karte {
+  position: absolute; z-index: -1; inset: -8px -8px 0; border-radius: 34px 34px 26px 26px; opacity: 0;
+  background: color-mix(in srgb, var(--red) 11%, var(--surf)); pointer-events: none;
 }
+.grund { overflow: hidden; }
+.grund > div { display: flex; gap: 8px; padding: 10px 8px 12px; font-size: 14px; font-weight: 500; line-height: 1.4; color: var(--red-ink); }
+.grund svg { flex: none; width: 18px; height: 18px; margin-top: 1px; }
 
 /* --- 3. Toast: rein, raus, Häkchen, Rückgängig ----------------------------- */
 .hinweis.toast { animation: toast-rein .22s var(--ease-weich); }
@@ -207,9 +240,9 @@ button:disabled:has(> .knopf-inhalt[data-zustand="laedt"]) { cursor: progress; }
 
 /* --- Bewegung reduzieren --------------------------------------------------- */
 @media (prefers-reduced-motion: reduce) {
-  .hinweis.toast, .hinweis.toast.geht, .hinweis.fehler.einblenden, .knopf-inhalt[data-zustand="fertig"] > .knopf-fertig { animation-name: nur-blenden; }
+  .hinweis.toast, .hinweis.toast.geht, .hinweis.fehler.einblenden { animation-name: nur-blenden; }
   .ladebalken[data-stand="laeuft"] { animation: none; width: 60%; }
-  .knopf-inhalt[data-zustand="laedt"] > .knopf-kreisel { animation-duration: 1.4s; }
+  .knopf-kreisel { animation-duration: 1.4s; }
 }
 @keyframes nur-blenden { from { opacity: 0; } to { opacity: 1; } }
 
@@ -380,7 +413,6 @@ details:is(.filter-menue, .akte-mehr, .mehr-menue)[open] > :not(summary) {
 @keyframes spiel-ziel { from { outline-color: transparent; } }
 @keyframes dabei { 0%, 62% { opacity: 1; } 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .knopf-inhalt[data-zustand="fertig"] > .knopf-fertig path,
   .hinweis.toast.erfolg .toast-haken { stroke-dashoffset: 0; }
 }
 

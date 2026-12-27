@@ -20,21 +20,35 @@ function knopfAn(ziel: EventTarget | null): HTMLElement | null {
 const gesperrt = (k: HTMLElement) => k.matches(":disabled, [aria-disabled=true]");
 
 /** Mit der Breite wird jeder Knopf um dieselben 4 px schmaler, mit dem Rahmen steht sein Abbild überall gleich weit über. */
-function massNehmen(k: HTMLElement) {
+export function massNehmen(k: HTMLElement) {
   k.style.setProperty("--knopf-breite", String(k.offsetWidth));
   k.style.setProperty("--knopf-rahmen", getComputedStyle(k).borderTopWidth);
 }
 
-/** Wie der Knopf heißt. Kreisel und Häkchen (KnopfInhalt) ändern daran nichts. */
+/** Wie der Knopf heißt. Balken und Kapsel (lib/knopf-vorgang.ts) ändern daran nichts. */
 const aufschrift = (k: HTMLElement) => k.getAttribute("aria-label") ?? (k.querySelector(".knopf-label") ?? k).textContent;
 
 /** Nimmt das Abbild weg (es hält die Trefferfläche), sobald der Knopf wieder ruht. */
-async function ruhen(k: HTMLElement) {
-  while (!k.matches("[data-druck], [data-maus]")) {
+export async function ruhen(k: HTMLElement) {
+  while (!k.matches("[data-druck], [data-maus], [data-stand]")) {
     const laufend = k.getAnimations().filter((a) => a instanceof CSSTransition && a.playState === "running");
     if (!laufend.length) return void delete k.dataset.abbild;
     await Promise.allSettled(laufend.map((a) => a.finished)); // abgebrochen oder ersetzt: noch einmal nachsehen
   }
+}
+
+let geklickt: Element | null = null;
+let fokus: Element | null = null; // beim letzten Klick
+
+/**
+ * Hat dieser Knopf ausgelöst, was gerade beginnt? Mehrere Knöpfe teilen sich oft einen
+ * Ladezustand. Ist der geklickte schon weg (eine Rückfrage, die sich schließt), gilt jeder.
+ */
+export const ausgeloest = (k: HTMLElement) => !geklickt?.getClientRects().length || k.contains(geklickt);
+
+/** Chrome nimmt einem Knopf den Fokus, sobald React ihn sperrt. Hatte er ihn beim Klick, bekommt er ihn zurück. */
+export function fokusZurueck(k: HTMLElement) {
+  if (fokus === k && document.activeElement === document.body) k.focus({ preventScroll: true });
 }
 
 /**
@@ -192,6 +206,8 @@ function zuhoeren(): () => void {
    * wird „Als bezahlt vermerken“). Den hat niemand gedrückt: Er ruht schon im nächsten Bild.
    */
   const klick = (e: MouseEvent) => {
+    geklickt = e.target instanceof Element ? e.target.closest("button, a") ?? e.target : null;
+    fokus = document.activeElement;
     const k = knopfAn(e.target);
     if (!k) return;
     const vorher = aufschrift(k);

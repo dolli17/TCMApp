@@ -2,7 +2,12 @@
 
 import { useEffect, useRef, useState, type Ref } from "react";
 
-export interface Meldung { ok: boolean; text: string }
+export interface Meldung {
+  ok: boolean;
+  text: string;
+  /** Den Erfolg zeigt schon der Knopf selbst (KnopfInhalt). Eine Rückmeldung je Ergebnis, also bleibt es hier still, solange der Haken zu sehen ist (`verdeckt`). */
+  amKnopf?: boolean;
+}
 
 /** Eine Aktion im Toast, etwa „Rückgängig“. Gibt die Meldung danach zurück. */
 export interface ToastAktion {
@@ -19,7 +24,14 @@ const MIT_AKTION_MS = 8000;
 const RAUS_MS = 160;
 
 let naechsteId = 1;
-const hoerer = new Set<(e: Eintrag) => void>();
+/** Eine Zahl nimmt den Toast mit dieser Nummer weg, wenn er noch steht. */
+const hoerer = new Set<(e: Eintrag | number) => void>();
+
+function toast(meldung: Meldung, aktion?: ToastAktion): number {
+  const eintrag: Eintrag = { ...meldung, aktion, id: naechsteId++ };
+  hoerer.forEach((h) => h(eintrag));
+  return eintrag.id;
+}
 
 /**
  * Zeigt eine Meldung unten als Toast – eine Stelle für die ganze App.
@@ -27,8 +39,7 @@ const hoerer = new Set<(e: Eintrag) => void>();
  * stehen, bis man ihn antippt oder Escape drückt (WCAG 2.2.1).
  */
 export function meldungZeigen(meldung: Meldung, aktion?: ToastAktion) {
-  const eintrag: Eintrag = { ...meldung, aktion, id: naechsteId++ };
-  hoerer.forEach((h) => h(eintrag));
+  toast(meldung, aktion);
 }
 
 /**
@@ -44,7 +55,10 @@ export function ToastOrt() {
   const uhr = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
-    const h = (e: Eintrag) => { setGeht(false); setAktionLaeuft(false); setEintrag(e); };
+    const h = (e: Eintrag | number) => {
+      if (typeof e === "number") return setEintrag((steht) => (steht?.id === e ? null : steht));
+      setGeht(false); setAktionLaeuft(false); setEintrag(e);
+    };
     hoerer.add(h);
     return () => { hoerer.delete(h); };
   }, []);
@@ -141,6 +155,13 @@ export function useNochOffen() {
   return offen;
 }
 
+/** Die Meldung eines Formulars. Ist es schon weg, wenn die Antwort kommt (Blatt zu), wird sie zum Toast. */
+export function useMeldung() {
+  const [meldung, setMeldung] = useState<Meldung | null>(null);
+  const offen = useNochOffen();
+  return [meldung, (m: Meldung) => (offen.current ? setMeldung(m) : meldungZeigen(m))] as const;
+}
+
 /**
  * Die Rückmeldung eines Formulars: Erfolg kommt unten als Toast, ein Fehler
  * bleibt am Formular stehen, dort, wo man ihn beheben kann.
@@ -149,6 +170,9 @@ export function useNochOffen() {
  * Erfolg im Fenster: ein modales Fenster liegt über allem, der Toast wäre
  * dahinter nicht zu sehen. Mit `bleibt` steht auch der Erfolg am Formular,
  * für Meldungen, die man lesen muss (neue Mitgliedsnummer, Warnungen).
+ *
+ * Kommt ein neues Ergebnis, geht der Toast des vorigen. Fremde bleiben, vor
+ * allem die mit „Rückgängig“.
  */
 export function Rueckmeldung({ meldung, rolle = "status", bleibt = false }: {
   meldung: Meldung | null | undefined;
@@ -157,12 +181,16 @@ export function Rueckmeldung({ meldung, rolle = "status", bleibt = false }: {
 }) {
   const ort = useRef<HTMLSpanElement>(null);
   const [imFenster, setImFenster] = useState(bleibt);
+  const gezeigt = useRef(0);
+  const still = !!meldung?.ok && !!meldung.amKnopf;
   useEffect(() => {
     const drin = bleibt || !!ort.current?.closest("dialog[open]");
     setImFenster(drin);
-    if (meldung?.ok && !drin) meldungZeigen(meldung);
+    if (!meldung) return;
+    if (gezeigt.current) hoerer.forEach((h) => h(gezeigt.current));
+    gezeigt.current = meldung.ok && !drin && !still ? toast(meldung) : 0;
   }, [meldung]);
-  if (!meldung) return null;
+  if (!meldung || still) return null;
   if (meldung.ok && !imFenster) return <span ref={ort} hidden />;
   return (
     <div ref={ort as unknown as Ref<HTMLDivElement>} className={`hinweis ${meldung.ok ? "erfolg" : "fehler"} einblenden`} role={rolle}>

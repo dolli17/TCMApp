@@ -12,6 +12,8 @@ import { createServerSupabase } from "@/lib/supabase/server";
 export interface AktionsErgebnis {
   ok: boolean;
   meldung: string;
+  /** Die Meldung sagt mehr als „hat geklappt“ und bleibt deshalb stehen, statt nur einer Kapsel im Knopf. */
+  mehr?: boolean;
 }
 
 function auffrischen() {
@@ -71,7 +73,7 @@ export async function einstellungenSpeichern(formData: FormData): Promise<Aktion
   if (fehler.length > 0) {
     return { ok: false, meldung: `${fehler.map((f) => f.meldung).join(" ")} Nichts wurde gespeichert.` };
   }
-  if (Object.keys(werte).length === 0) return { ok: true, meldung: "Keine Änderungen." };
+  if (Object.keys(werte).length === 0) return { ok: true, meldung: "Keine Änderungen.", mehr: true };
 
   const { error } = await supabase.rpc("einstellungen_setzen", { p_werte: werte as Json });
   if (error) return { ok: false, meldung: `${translateDbError(error)} Nichts wurde gespeichert.` };
@@ -97,7 +99,7 @@ export async function benachrichtigungenSpeichern(formData: FormData): Promise<A
     const push = formData.has(`push:${art}`);
     if (mail !== (mailVorher === "1") || push !== (pushVorher === "1")) aenderungen.push({ art, mail, push });
   }
-  if (aenderungen.length === 0) return { ok: true, meldung: "Keine Änderungen." };
+  if (aenderungen.length === 0) return { ok: true, meldung: "Keine Änderungen.", mehr: true };
 
   const supabase = await createServerSupabase();
   let gespeichert = 0;

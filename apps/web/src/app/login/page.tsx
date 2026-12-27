@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { anmeldeFehlerText, sichererWeiterPfad } from "@tcm/core";
+import { ZU_VIELE_VERSUCHE_TEXT, anmeldeFehlerText, ohneAuthAntwort, sichererWeiterPfad } from "@tcm/core";
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
-import { AnmeldeFeld, AnmeldeHinweis, useAnmeldePruefung } from "@/components/AnmeldeFeld";
+import { AnmeldeFeld, useAnmeldePruefung } from "@/components/AnmeldeFeld";
 import { aktivitaetMerken } from "@/lib/inaktivitaet";
 import { kontoGewechselt } from "@/lib/konto-kanal";
 import { createClient } from "@/lib/supabase/client";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { KnopfMitGrund, useFehlschlag } from "@/components/KnopfMitGrund";
 
 function Formular() {
   const router = useRouter();
@@ -32,13 +33,13 @@ function Formular() {
   const pruefung = useAnmeldePruefung();
   const [email, setEmail] = useState("");
   const [passwort, setPasswort] = useState("");
-  const [fehler, setFehler] = useState<string | null>(null);
+  const { fehler, geaendert, versuch } = useFehlschlag();
   const [laeuft, setLaeuft] = useState(false);
 
   async function anmelden(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setFehler(null);
     if (!pruefung.pruefen(e.currentTarget)) return;
+    const gescheitert = versuch();
     setLaeuft(true);
 
     const supabase = createClient();
@@ -62,7 +63,10 @@ function Formular() {
       // Falsche Adresse und falsches Passwort bleiben ein Satz - sonst
       // liesse sich herausfinden, wer im Verein ist. Kein Netz oder zu viele
       // Versuche dagegen werden gesondert gemeldet (U19).
-      setFehler(anmeldeFehlerText(error));
+      // Kam keine Antwort, schadet ein zweiter Versuch nicht; nach zu
+      // vielen heißt es warten.
+      const text = anmeldeFehlerText(error), ohneAntwort = ohneAuthAntwort(error);
+      gescheitert({ text, erneut: ohneAntwort && text !== ZU_VIELE_VERSUCHE_TEXT }, ohneAntwort);
       setLaeuft(false);
       return;
     }
@@ -76,8 +80,8 @@ function Formular() {
 
   return (
     <AnmeldeBuehne karte anmeldungLaeuft={laeuft} titel="Willkommen zurück auf dem Platz." unterzeile="Melde dich mit deiner Vereins-E-Mail an.">
-      <form noValidate onSubmit={anmelden}>
-        {hinweis && !fehler && !pruefung.hinweis && (
+      <form noValidate onSubmit={anmelden} onInput={geaendert}>
+        {hinweis && !pruefung.hinweis && (
           <div className="hinweis" role="status">
             {hinweis}
           </div>
@@ -102,14 +106,15 @@ function Formular() {
             required
           />
           {pruefung.hinweis}
-          {fehler && <AnmeldeHinweis>{fehler}</AnmeldeHinweis>}
         </div>
         <Link className="leiser-verweis vergessen" href="/passwort-vergessen">Passwort vergessen?</Link>
 
         <div className="anmelde-knoepfe">
-          <button className="knopf haupt gross block" disabled={laeuft}>
-            <KnopfInhalt laedt={laeuft} ladetext="Anmelden…">Anmelden</KnopfInhalt>
-          </button>
+          <KnopfMitGrund fehler={fehler}>
+            <button className="knopf haupt gross block" disabled={laeuft}>
+              <KnopfInhalt laedt={laeuft} ladetext="Anmelden…" fehler={fehler}>Anmelden</KnopfInhalt>
+            </button>
+          </KnopfMitGrund>
           <p className="anmelde-fusszeile">
             Noch kein Mitglied? <Link href="/antrag">Antrag stellen</Link>
           </p>
