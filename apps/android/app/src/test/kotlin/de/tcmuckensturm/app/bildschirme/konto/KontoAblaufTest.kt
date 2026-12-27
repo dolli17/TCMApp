@@ -1,5 +1,6 @@
 package de.tcmuckensturm.app.bildschirme.konto
 
+import android.os.Looper
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -32,6 +33,7 @@ import de.tcmuckensturm.app.bildschirme.Blatt
 import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.rememberBlatt
+import de.tcmuckensturm.app.daten.Antwort
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Kontodaten
 import de.tcmuckensturm.app.daten.MerkmalZeile
@@ -43,6 +45,9 @@ import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.Lk
+import de.tcmuckensturm.kern.MeinProfil
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
@@ -52,6 +57,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -64,6 +70,7 @@ class KontoAblaufTest {
 
     private var inhalt by mutableStateOf(KontoBeispiel.inhalt)
     private var offen by mutableStateOf(true)
+    private var veraltet by mutableStateOf(false)
     private val antworten = mutableListOf<Pair<String, CompletableDeferred<Ergebnis>>>()
     private val gemeldet = mutableListOf<Pair<String, Boolean>>()
     private var nachgeladen = 0
@@ -110,6 +117,7 @@ class KontoAblaufTest {
                                 ladung
                             },
                             erneut = {},
+                            veraltet = veraltet,
                             geloescht = { geloescht++ },
                         )
                     } else {
@@ -212,6 +220,87 @@ class KontoAblaufTest {
         warte(1_500)
         compose.onNodeWithText("Dazu fehlt dir die Berechtigung.").assertExists()
         feld(Lk.FELD_LABEL).assertTextContains("11,5")
+    }
+
+    /** Gleich nach dem Speichern wieder geoeffnet: Auf dem alten Stand schriebe das Formular den alten Namen zurueck. */
+    @Test
+    fun neuGeoeffnetWartetDasFormularAufDenNeuenStand() {
+        veraltet = true
+        zeige(KontoBlatt.NOTFALL)
+        feld("Name").assertDoesNotExist()
+        inhalt = mitProfil { it.copy(notfallName = "Jule Meier") }
+        veraltet = false
+        compose.waitForIdle()
+        warte(64)
+        feld("Name").assertTextContains("Jule Meier")
+        // Einmal offen, bleibt es stehen, auch waehrend sein eigenes Speichern nachlaedt.
+        schreibe("Name", "Jule")
+        veraltet = true
+        compose.waitForIdle()
+        warte(64)
+        feld("Name").assertTextContains("Jule")
+    }
+
+    /** Ein Laden von vor der Aenderung bringt noch den alten Stand: Erst das danach zaehlt. */
+    @Test
+    fun erstDasLadenNachDerAenderungBringtDenNeuenStand() {
+        val tore = List(2) { CountDownLatch(1) }
+        val gefragt = AtomicInteger()
+        val server = Serverattrappe().apply {
+            rpc("mein_profil") {
+                tore[gefragt.getAndIncrement()].await()
+                Antwort.dbFehler("Nein.")
+            }
+        }
+        val client = server.client()
+        val modell = KontoModell(Kontodaten(client), Startdaten(client))
+        fun bis(ist: () -> Boolean) = compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            ist()
+        }
+        compose.runOnUiThread { modell.laden(KontoModell.Art.STILL) }
+        bis { gefragt.get() == 1 }
+        compose.runOnUiThread { modell.geaendert() }
+        bis { gefragt.get() == 2 }
+        tore[0].countDown()
+        bis { modell.zustand.value.inhalt != null }
+        assertTrue(modell.zustand.value.veraltet)
+        tore[1].countDown()
+        bis { !modell.zustand.value.veraltet }
+        runBlocking { client.close() }
+    }
+
+    /** Nur was abweicht, ist ein Entwurf. Alles andere folgt dem Stand, sonst schriebe das Formular Altes zurueck. */
+    @Test
+    fun wiederWieGespeichertIstKeineAenderung() {
+        val alt = KontoBeispiel.profil
+        zeige(KontoBlatt.TENNIS)
+        schreibe(Lk.FELD_LABEL, "9,9")
+        schreibe(Lk.FELD_LABEL, alt.lk!!)
+        compose.runOnUiThread { blatt.zurueck() }
+        compose.waitForIdle()
+        assertEquals("ohne Rueckfrage", 1, zu)
+        offen = true
+        compose.waitForIdle()
+        warte(64)
+        schreibe(Lk.FELD_LABEL, "9,9")
+        schreibe(Lk.FELD_LABEL, alt.lk!!)
+        inhalt = mitProfil { it.copy(lk = "LK 3,3", nuligaId = "777") }
+        compose.waitForIdle()
+        warte(64)
+        feld(Lk.FELD_LABEL).assertTextContains("LK 3,3")
+        feld(KontoLogik.NULIGA_LABEL).assertTextContains("777")
+    }
+
+    @Test
+    fun wiederWieGespeichertFolgtDemStand() {
+        zeige(KontoBlatt.NOTFALL)
+        schreibe("Name", "Jule Meier")
+        schreibe("Name", KontoBeispiel.profil.notfallName!!)
+        inhalt = mitProfil { it.copy(notfallName = "Vom Server") }
+        compose.waitForIdle()
+        warte(64)
+        feld("Name").assertTextContains("Vom Server")
     }
 
     // ---- Wo Wiederholen etwas doppelt taete ------------------------------------------------
@@ -419,6 +508,28 @@ class KontoAblaufTest {
         compose.onNodeWithText("Das ist zu lang.").assertDoesNotExist()
     }
 
+    /** Jede Einwilligung ist fuer sich gescheitert: Der Grund der einen verschwindet nicht mit der anderen. */
+    @Test
+    fun jedeEinwilligungBehaeltIhrenGrund() {
+        fun sichern(nr: Int, r: Ergebnis) {
+            compose.onAllNodesWithText("Sichern")[nr].performSemanticsAction(SemanticsActions.OnClick)
+            compose.waitForIdle()
+            warte(64)
+            antworte(r)
+            warte(200)
+        }
+        zeige(KontoBlatt.EINWILLIGUNGEN, mitTexten("alt", "alt"))
+        schreibe("Trikotname", "MEIER")
+        schreibe("Allergien", "Nüsse")
+        sichern(0, Ergebnis.fehler("Das ist zu lang."))
+        sichern(1, Ergebnis.fehler("Das geht nicht."))
+        compose.onNodeWithText("Das ist zu lang.").assertExists()
+        compose.onNodeWithText("Das geht nicht.").assertExists()
+        sichern(1, Ergebnis.erfolg("Gespeichert."))
+        compose.onNodeWithText("Das ist zu lang.").assertExists()
+        compose.onNodeWithText("Das geht nicht.").assertDoesNotExist()
+    }
+
     /** Umschalten darf man noch einmal. Neu geladen wird nicht: Ohne Netz stuende sonst nur noch der Ladefehler da. */
     @Test
     fun sichernOhneAntwortBehaeltAlles() {
@@ -519,6 +630,8 @@ class KontoAblaufTest {
         assertEquals(1, antworten.size)
         runBlocking { client.close() }
     }
+
+    private fun mitProfil(neu: (MeinProfil) -> MeinProfil) = KontoBeispiel.inhalt.copy(profil = Abschnitt.Wert(neu(KontoBeispiel.profil)))
 
     private fun mitTexten(trikot: String, allergien: String) = KontoBeispiel.inhalt.copy(
         merkmale = Abschnitt.Wert(

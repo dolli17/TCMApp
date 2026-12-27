@@ -47,6 +47,9 @@ object MitgliederLogik {
     /** Nach einer Rueckfrage auf der Seite selbst: Sie ist dann schon frisch geladen. */
     const val SEITE_OFFEN = "Keine Antwort erhalten. Sieh hier nach, ob es trotzdem geklappt hat."
 
+    /** Dort liess sich auch das Neuladen nicht abschliessen: Der alte Stand beantwortet die Frage nicht. */
+    const val SEITE_ALT = "Keine Antwort erhalten. Lade neu und sieh dann nach, ob es trotzdem geklappt hat."
+
     const val AUSGEBEN_OFFEN = "Der Schlüssel ist vielleicht schon ausgegeben."
     const val BILDEN_OFFEN = "Die Beitragsgemeinschaft besteht vielleicht schon."
     const val STAFFEL_OFFEN = "Der Anteil ist vielleicht schon gespeichert."

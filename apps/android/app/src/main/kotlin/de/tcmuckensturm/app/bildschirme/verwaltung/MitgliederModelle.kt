@@ -164,9 +164,10 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
                         laden()
                     }
                     is Schreibergebnis.Fehler -> if (e.ohneAntwort) {
-                        // Der Satz schickt auf den neuen Stand, also steht der zuerst da.
-                        laden()
-                        if (!ohneStand) meldung = Hinweis(false, MitgliederLogik.SEITE_OFFEN)
+                        // Der Satz schickt auf den neuen Stand, also steht der zuerst da, und solange kein alter Erfolg.
+                        meldung = null
+                        val frisch = laden()
+                        if (!ohneStand) meldung = Hinweis(false, if (frisch) MitgliederLogik.SEITE_OFFEN else MitgliederLogik.SEITE_ALT)
                     } else {
                         meldung = Hinweis(false, e.meldung)
                         laden()

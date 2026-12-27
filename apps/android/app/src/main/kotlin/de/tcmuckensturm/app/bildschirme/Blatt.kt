@@ -117,6 +117,9 @@ class Blatt internal constructor(val vorgang: Knopfvorgang = Knopfvorgang()) {
         return festgehalten as T
     }
 
+    /** Das Formular steht schon da, auf einem geladenen Stand ([geladen]). */
+    val hatStand: Boolean get() = geladener != null
+
     /** Der letzte Stand, der sich laden liess: Scheitert das Nachladen, bleibt das Formular mit seinem Grund stehen. */
     @Suppress("UNCHECKED_CAST")
     fun <T> geladen(wert: T, gescheitert: (T) -> Boolean): T {
@@ -221,7 +224,11 @@ fun BlattFenster(
         },
     )
     // Sonst bliebe es unten liegen, samt der Antwort.
-    SideEffect { blatt.vorgang.gehtZu = { zustand.targetValue == SheetValue.Hidden } }
+    DisposableEffect(blatt, zustand) {
+        val gehtZu = { schliesst || zustand.targetValue == SheetValue.Hidden }
+        blatt.vorgang.gehtZu = gehtZu
+        onDispose { if (blatt.vorgang.gehtZu === gehtZu) blatt.vorgang.gehtZu = { false } }
+    }
     // Gedreht, als der Wechsel schon dran war: Das Blatt geht nicht noch einmal auf, nur um wieder zuzugehen.
     val gleich = remember(blatt) { blatt.vorgang.sollWeg }
     BlattAblauf(blatt, melden) {

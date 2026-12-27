@@ -37,9 +37,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -442,7 +442,8 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
     /** Spielt, was seit dem letzten Mal geschehen ist. Ein neuer Stand loest den alten ab, wo er gerade ist. */
     internal suspend fun zeigen(beiFehler: () -> Unit, beiHaken: () -> Unit) = coroutineScope {
         val stand = vorgang.stand
-        if (stand is Knopfstand.Geschafft) return@coroutineScope gelingen(beiHaken)
+        // Der Wechsel wartet immer gleich lang, also laeuft auch der Haken nicht im Tempo der Entwickleroptionen.
+        if (stand is Knopfstand.Geschafft) return@coroutineScope withContext(EIGENE_DAUER) { gelingen(beiHaken) }
         if (stand is Knopfstand.Gescheitert) {
             if (vorgang.gemeldet == vorgang.nummer) return@coroutineScope
             vorgang.gemeldet = vorgang.nummer
@@ -701,7 +702,11 @@ fun KnopfGruppe(
     val gruppeZeigen = remember { BringIntoViewRequester() }
     val knopfZeigen = remember { BringIntoViewRequester() }
     val ort = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    SideEffect { vorgang.imBild = { ort[0] == null || ort[0].istZuSehen() } }
+    DisposableEffect(vorgang) {
+        val imBild = { ort[0] == null || ort[0].istZuSehen() }
+        vorgang.imBild = imBild
+        onDispose { if (vorgang.imBild === imBild) vorgang.imBild = { false } }
+    }
 
     LaunchedEffect(bild, vorgang.nummer, vorgang.stand, vorgang.grund) {
         bild.ohneBewegung = animationenAus(context)

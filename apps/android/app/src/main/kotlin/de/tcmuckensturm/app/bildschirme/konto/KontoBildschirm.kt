@@ -162,6 +162,8 @@ data class KontoZustand(
     val laedt: Boolean = true,
     /** Ziehen zum Aktualisieren oder "Erneut versuchen" laeuft. */
     val aktualisiert: Boolean = false,
+    /** Seit diesem Stand hat ein Formular etwas geaendert, und der neue ist noch unterwegs. */
+    val veraltet: Boolean = false,
 )
 
 class KontoModell(
@@ -186,6 +188,7 @@ class KontoModell(
     private var gefragt = 0
     private var gezeigt = 0
     private var gezogen = 0
+    private var geaendert = 0
 
     fun gemeldet() {
         _meldung.value = null
@@ -220,6 +223,13 @@ class KontoModell(
     /** Beim Erscheinen: erst laden, danach still nachladen - etwa nach einem Getraenk (B19). */
     fun erscheinen() = laden(if (_zustand.value.inhalt == null) Art.ERSTES else Art.STILL)
 
+    /** Aus einem Formular: Bis der neue Stand da ist, beginnt auf dem alten kein weiteres. */
+    fun geaendert(): Job {
+        geaendert = gefragt + 1
+        _zustand.update { it.copy(veraltet = true) }
+        return laden(Art.STILL)
+    }
+
     fun laden(art: Art): Job {
         val nr = ++gefragt
         if (art == Art.NACHLADEN) {
@@ -230,7 +240,9 @@ class KontoModell(
             val neu = lade(konto, start)
             if (nr < gezeigt) return@launch
             gezeigt = nr
-            _zustand.update { KontoZustand(inhalt = neu, laedt = false, aktualisiert = it.aktualisiert && nr < gezogen) }
+            _zustand.update {
+                KontoZustand(inhalt = neu, laedt = false, aktualisiert = it.aktualisiert && nr < gezogen, veraltet = it.veraltet && nr < geaendert)
+            }
         }
     }
 
@@ -320,9 +332,10 @@ fun KontoBildschirm(
                 email = sitzung.client.auth.currentUserOrNull()?.email,
                 aktionen = remember(aktionen, modell, blatt) { modell.mitMeldungDahinter(aktionen, blatt.vorgang) },
                 blatt = blatt,
-                nachladen = { modell.laden(KontoModell.Art.STILL) },
+                nachladen = modell::geaendert,
                 erneut = { modell.laden(KontoModell.Art.NACHLADEN) },
                 zuMandat = wege.zuMandat,
+                veraltet = zustand.veraltet,
             )
         } else {
             TennisAktualisieren(
@@ -361,7 +374,8 @@ fun KontoBildschirm(
             aktionen = aktionen,
             melden = erfolg,
             weg = { kuendigen = false },
-            nachladen = { modell.laden(KontoModell.Art.STILL) },
+            nachladen = modell::geaendert,
+            veraltet = zustand.veraltet,
             // Im Modell: Es gilt auch, wenn jemand das Blatt vorher schliesst.
             geloescht = { modell.viewModelScope.launch { sitzung.abmelden() } },
         )

@@ -1,6 +1,8 @@
 package de.tcmuckensturm.app.bildschirme.verwaltung
 
 import de.tcmuckensturm.app.bildschirme.Knopfstand
+import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
+import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.MitgliederQuelle
 import de.tcmuckensturm.app.daten.PersonZeile
 import de.tcmuckensturm.app.daten.Schreibergebnis
@@ -62,7 +64,7 @@ class MitgliederModellTest {
         val (alt, neu) = m.antworten.toList()
         neu.complete("neu")
         runCurrent()
-        alt.completeExceptionally(de.tcmuckensturm.app.daten.Meldung("Keine Verbindung."))
+        alt.completeExceptionally(Meldung("Keine Verbindung."))
         runCurrent()
         assertEquals("neu", m.stand)
         assertNull(m.fehler)
@@ -270,26 +272,28 @@ class MitgliederModellTest {
         assertEquals(3, q.ladeZaehler)
     }
 
-    /** Der Satz schickt auf den neuen Stand: Vorher steht er nicht da. Kommt eine Ablehnung, steht nur sie. */
+    /**
+     * Der Satz schickt auf den neuen Stand: Vorher steht er nicht da, und auch kein alter Erfolg. Scheitert das
+     * Neuladen, steht dort noch der alte Stand, und der Satz sagt es. Kommt eine Ablehnung, steht nur sie.
+     */
     @Test
     fun ohneAntwortKommtDerSatzErstNachDemNeuenStand() = runTest {
-        for (abgelehnt in listOf(false, true)) {
+        val abgelehnt = Meldung("Dazu fehlt dir die Berechtigung.", code = "42501")
+        val ohneNetz = Meldung("Keine Verbindung zum Server.")
+        for ((ladefehler, satz) in listOf(null to MitgliederLogik.SEITE_OFFEN, ohneNetz to MitgliederLogik.SEITE_ALT, abgelehnt to null)) {
             val m = Gestaffelt(backgroundScope)
             m.erscheinen()
             runCurrent()
             m.antworten.last().complete("alt")
             runCurrent()
+            m.meldung = Hinweis(true, "Von vorhin.")
             m.tun { Schreibergebnis.Fehler("Keine Verbindung.", ohneAntwort = true) }
             runCurrent()
             assertNull(m.meldung)
             assertTrue(m.arbeitet)
-            if (abgelehnt) {
-                m.antworten.last().completeExceptionally(de.tcmuckensturm.app.daten.Meldung("Dazu fehlt dir die Berechtigung.", code = "42501"))
-            } else {
-                m.antworten.last().complete("neu")
-            }
+            if (ladefehler != null) m.antworten.last().completeExceptionally(ladefehler) else m.antworten.last().complete("neu")
             runCurrent()
-            assertEquals(MitgliederLogik.SEITE_OFFEN.takeIf { !abgelehnt }, m.meldung?.text)
+            assertEquals(satz, m.meldung?.text)
             assertFalse(m.arbeitet)
         }
     }
@@ -429,7 +433,7 @@ class MitgliederModellTest {
     fun bildenOhneRechteBeimPartnerLaedtNeu() = runTest {
         val q = MitgliederAttrappe(schlicht = true)
         val m = mitglied(q)
-        q.partnerfehler = de.tcmuckensturm.app.daten.Meldung("Dafür fehlt dir die Berechtigung.", "42501")
+        q.partnerfehler = Meldung("Dafür fehlt dir die Berechtigung.", "42501")
         q.ladefehler = "Dafür fehlt dir die Berechtigung."
         q.ladefehlerCode = "42501"
         assertEquals(

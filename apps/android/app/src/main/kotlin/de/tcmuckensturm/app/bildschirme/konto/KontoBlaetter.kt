@@ -110,6 +110,7 @@ import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
 import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.bildschirme.onboarding.MandatFelder
+import de.tcmuckensturm.app.bildschirme.verein.Ladekreis
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Kontodaten
 import de.tcmuckensturm.app.start.PasswortRegeln
@@ -193,6 +194,10 @@ fun KontoBlatt.titel(): String = when (this) {
     KontoBlatt.LOESCHEN -> Kuendigung.TITEL
 }
 
+/** Diese Formulare aendern, was geladen ist. */
+private val KontoBlatt.aendertGeladenes: Boolean
+    get() = this != KontoBlatt.EINWILLIGUNGEN && this != KontoBlatt.BANK && this != KontoBlatt.PASSWORT
+
 /**
  * Schickt ab und laedt dahinter gleich neu, auch ohne Antwort: Dort zeigt sich, ob es doch geklappt hat. `offen`: was
  * dann zuerst zu pruefen ist, sobald der neue Stand da ist; ohne Angabe darf man es einfach noch einmal versuchen.
@@ -231,10 +236,11 @@ fun KuendigungsBlatt(
     melden: (text: String, gesehen: Boolean) -> Unit,
     weg: () -> Unit,
     nachladen: () -> Job?,
+    veraltet: Boolean,
     geloescht: () -> Unit,
 ) {
     BlattFenster(melden, weg, schuetzt = false) { blatt ->
-        KontoBlattInhalt(KontoBlatt.LOESCHEN, inhalt, email = null, aktionen, blatt, nachladen, erneut = {}, geloescht = geloescht)
+        KontoBlattInhalt(KontoBlatt.LOESCHEN, inhalt, email = null, aktionen, blatt, nachladen, erneut = {}, veraltet = veraltet, geloescht = geloescht)
     }
 }
 
@@ -252,11 +258,17 @@ fun KontoBlattInhalt(
     erneut: () -> Unit,
     /** Von der Bankseite zum Formular des Mandats. */
     zuMandat: () -> Unit = {},
+    /** [KontoZustand.veraltet]: Was `inhalt` aendert, beginnt erst mit dem neuen Stand. Sonst schriebe es Altes zurueck. */
+    veraltet: Boolean = false,
     /** Das Konto ist weg: abmelden. */
     geloescht: () -> Unit = {},
 ) {
     val titel = art.titel()
     val nochmal = Erneut(false, erneut)
+    if (art.aendertGeladenes && (inhalt == null || (veraltet && !blatt.hatStand))) {
+        if (art == KontoBlatt.LOESCHEN) Box(Modifier.fillMaxWidth().padding(bottom = 60.dp)) { Ladekreis() } else FormSeite(titel, blatt) { Ladekreis() }
+        return
+    }
     @Suppress("NAME_SHADOWING")
     val inhalt = when (art) {
         // Zeigen immer den neuesten Stand.
@@ -556,7 +568,8 @@ private fun Stammdatenformular(
 
     fun aendern(feld: String, wert: String) {
         if (vorgang.gesperrt) return
-        entwurf = entwurf + (feld to wert)
+        // Steht wieder der gespeicherte Wert da, gilt er und nicht der Entwurf.
+        entwurf = if (wert == (werte[feld] ?: "")) entwurf - feld else entwurf + (feld to wert)
         // "Beides oder keins" haengt an zwei Feldern: Behoben ist es erst, wenn sie zueinander passen.
         if (vorgang.feldfehler("notfall_name") != Profil.NOTFALL_PAAR_TEXT && vorgang.feldfehler("notfall_telefon") != Profil.NOTFALL_PAAR_TEXT) {
             vorgang.fehlerVerwerfen(feld)
@@ -611,8 +624,11 @@ private fun TennisFormular(
     val vorgang = blatt.vorgang
     val lkVorher = profil?.lk ?: ""
     val nuligaVorher = profil?.nuligaId ?: ""
-    var lk by rememberSaveable { mutableStateOf(lkVorher) }
-    var nuliga by rememberSaveable { mutableStateOf(nuligaVorher) }
+    // Nur, was vom gespeicherten Stand abweicht, wie bei den Stammdaten.
+    var lkNeu by rememberSaveable { mutableStateOf<String?>(null) }
+    var nuligaNeu by rememberSaveable { mutableStateOf<String?>(null) }
+    val lk = lkNeu ?: lkVorher
+    val nuliga = nuligaNeu ?: nuligaVorher
 
     val absenden: () -> Unit = {
         senden(null, setOf("lk", "nuliga_id")) {
@@ -647,7 +663,7 @@ private fun TennisFormular(
         RahmenFeld(
             label = Lk.FELD_LABEL,
             wert = lk,
-            aendern = vorgang.eingabe("lk") { lk = it },
+            aendern = vorgang.eingabe("lk") { neu -> lkNeu = neu.takeIf { it != lkVorher } },
             modifier = Modifier.zeigtFehler(vorgang, "lk"),
             hinweis = "z. B. 18,5",
             fehler = vorgang.feldfehler("lk"),
@@ -656,7 +672,7 @@ private fun TennisFormular(
         RahmenFeld(
             label = KontoLogik.NULIGA_LABEL,
             wert = nuliga,
-            aendern = vorgang.eingabe("nuliga_id") { nuliga = it },
+            aendern = vorgang.eingabe("nuliga_id") { neu -> nuligaNeu = neu.takeIf { it != nuligaVorher } },
             modifier = Modifier.zeigtFehler(vorgang, "nuliga_id"),
             hinweis = "Freiwillig",
             fehler = vorgang.feldfehler("nuliga_id"),
@@ -686,6 +702,8 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
     val laeuft = vorgang.laeuft
     // Noch nicht gesicherte Texte. Am Blatt, damit sie auch einen Fehler beim Laden ueberstehen.
     var texte by blatt.merken("texte") { emptyMap<String, String>() }
+    // Der Grund je Merkmal: Gelingt oder scheitert ein anderes, bleibt er stehen.
+    var gruende by blatt.merken("gruende") { emptyMap<String, String>() }
     var gemeldet by blatt.merken<Ergebnis?>("gemeldet") { null }
 
     fun ausfuehren(m: Merkmal, tun: suspend () -> Ergebnis) {
@@ -695,6 +713,7 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
             // Die Absage gilt einem Text, der nicht mehr dasteht.
             if (!r.ok && !r.ohneAntwort && texte[m.code] != entwurf) return@senden Knopfstand.Ruhe
             gemeldet = r
+            gruende = if (r.ok) gruende - m.code else gruende + (m.code to r.meldung)
             // Nur dann: Ohne Netz scheiterte auch das Laden, und statt des Grunds stuende eine leere Seite da. Noch
             // einmal umzuschalten schadet nie.
             if (r.ok) nachladen()?.join()
@@ -716,7 +735,7 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
                 m.beschreibung.takeIf { it.isNotEmpty() },
                 if (m.gesetzt && seit != null) "Erteilt am ${KontoLogik.tagDatum(seit)}." else null,
             ).joinToString(" ")
-            SchalterKarte(m.name, text, an = m.gesetzt, gesperrt = laeuft, Modifier.zeigtFehler(vorgang, m.code), vorgang.feldfehler(m.code)) { ja ->
+            SchalterKarte(m.name, text, an = m.gesetzt, gesperrt = laeuft, Modifier.zeigtFehler(vorgang, m.code), gruende[m.code]) { ja ->
                 if (ja != m.gesetzt) {
                     ausfuehren(m) { if (ja) aktionen.setzeMerkmal(m.code, option = "true") else aktionen.entferneMerkmal(m.code) }
                 }
@@ -754,10 +773,10 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
                         wert = text,
                         aendern = {
                             texte = texte + (m.code to it)
-                            vorgang.fehlerVerwerfen(m.code)
+                            gruende = gruende - m.code
                         },
                         stil = FeldStil.GRAU,
-                        fehler = vorgang.feldfehler(m.code),
+                        fehler = gruende[m.code],
                         hinweis = m.beschreibung.ifEmpty { null },
                         tastatur = KeyboardOptions(keyboardType = if (m.istZahl) KeyboardType.Decimal else KeyboardType.Text),
                     )
@@ -778,7 +797,7 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
                 }
                 Merkmal.Darstellung.JA_NEIN -> {}
             }
-            if (m.darstellung != Merkmal.Darstellung.EINGABE) vorgang.feldfehler(m.code)?.let { GrundZeile(it) }
+            if (m.darstellung != Merkmal.Darstellung.EINGABE) gruende[m.code]?.let { GrundZeile(it) }
         }
     }
     Box {

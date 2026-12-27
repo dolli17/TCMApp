@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -63,7 +64,14 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h800dp-xxhdpi")
 class BlattTest {
-    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+    /** Wie die Animationsdauer in den Entwickleroptionen. */
+    private var tempo = 1f
+
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>(
+        effectContext = object : MotionDurationScale {
+            override val scaleFactor get() = tempo
+        },
+    )
 
     private val impulse = mutableListOf<HapticFeedbackType>()
     private val antworten = mutableListOf<CompletableDeferred<Knopfstand>>()
@@ -206,6 +214,22 @@ class BlattTest {
         assertEquals(1, haken())
         assertEquals(1, gemeldet.size)
         assertEquals(1, danach)
+    }
+
+    /** Die Entwickleroptionen dehnen jede Animation. Der Wechsel kommt trotzdem nach 580 ms, also ist der Haken bis dahin fertig. */
+    @Test
+    fun gedehnteAnimationenSchneidenDenHakenNichtAb() {
+        tempo = 3f
+        zeige { Seite() }
+        ausloesen()
+        antworte()
+        warte(560)
+        assertEquals(0, zu)
+        assertEquals(1f, bild.kreis.value, 0f)
+        assertTrue("fast fertig, wie sonst auch", bild.haken.value > 0.9f)
+        warte(60)
+        assertEquals(1, zu)
+        assertEquals(listOf("Gespeichert." to true), gemeldet)
     }
 
     @Test
@@ -469,6 +493,20 @@ class BlattTest {
         wische()
         warte(48)
         compose.runOnUiThread { blatt.vorgang.senden { neueAntwort().await() } }
+        warte(1_000)
+        assertEquals(0, antworten.size)
+        assertEquals(1, zu)
+    }
+
+    /** Mit dem Kreuz geschlossen, zaehlt schon der Tipp im selben Bild nicht mehr. */
+    @Test
+    fun nachDemKreuzSendetEinTippNichtsMehr() {
+        zeige { Fenster() }
+        compose.runOnUiThread {
+            blatt.zurueck()
+            blatt.vorgang.senden { neueAntwort().await() }
+        }
+        compose.waitForIdle()
         warte(1_000)
         assertEquals(0, antworten.size)
         assertEquals(1, zu)
