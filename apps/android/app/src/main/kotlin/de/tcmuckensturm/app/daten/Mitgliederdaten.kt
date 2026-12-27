@@ -213,7 +213,7 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
     /** Ohne `korrektur` faellt p_angaben weg: Der Beitrag wechselt zum naechsten 01.01. */
     override suspend fun gemeinschaftBilden(a: String, b: String, beitragsartId: String, korrektur: Boolean): Schreibergebnis<Unit> =
         when (
-            val e = rpc.schreibenMit<String>(
+            val e = rpc.schreibenMitKennung(
                 "beitragsgemeinschaft_bilden",
                 buildJsonObject {
                     put("p_mitgliedschaft_a", a)
@@ -261,7 +261,7 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
     /** Rueckgabe ist die Kennung der neuen Fassung; die Seite laedt ohnehin neu. */
     override suspend fun rechtstextAnlegen(code: String, titel: String, text: String, giltFuer: String): Schreibergebnis<Unit> =
         when (
-            val e = rpc.schreibenMit<String>(
+            val e = rpc.schreibenMitKennung(
                 "rechtstext_anlegen",
                 buildJsonObject {
                     put("p_code", code)

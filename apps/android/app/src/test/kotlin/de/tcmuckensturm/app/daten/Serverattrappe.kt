@@ -60,6 +60,20 @@ data class Antwort(val status: Int = 200, val text: String = "", val typ: String
         /** Eine RPC ohne Rueckgabe (void): PostgREST antwortet mit 204 ohne Rumpf. */
         val LEER = Antwort(204)
 
+        /** Was mit Status 200 kommen kann und trotzdem keine neue Kennung ist. */
+        val KEINE_KENNUNG = listOf(
+            LEER,
+            Antwort(200, ""),
+            Antwort(200, "null"),
+            Antwort(200, "{}"),
+            Antwort(200, "[]"),
+            Antwort(200, "false"),
+            Antwort(200, "\"\""),
+            Antwort(200, "\"ok\""),
+            Antwort(200, """{"code":"P0001","message":"Das geht nicht.","details":null,"hint":null}"""),
+            Antwort(200, "<html>Anmelden im WLAN</html>", typ = "text/html"),
+        )
+
         /** Ein Fehler, wie PostgREST ihn meldet (code, message, details, hint). */
         fun dbFehler(
             message: String,

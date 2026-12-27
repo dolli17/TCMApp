@@ -111,6 +111,7 @@ import de.tcmuckensturm.app.bildschirme.schalterFarben
 import de.tcmuckensturm.app.bildschirme.zeigtFehler
 import de.tcmuckensturm.app.bildschirme.Trennlinie
 import de.tcmuckensturm.app.bildschirme.ZurueckKopf
+import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.bildschirme.onboarding.MandatFelder
 import de.tcmuckensturm.app.bildschirme.verein.Ladekreis
@@ -263,6 +264,8 @@ fun KontoBlattInhalt(
     zuMandat: () -> Unit = {},
     /** [KontoZustand.veraltet]: Was `inhalt` aendert, beginnt erst mit dem neuen Stand. Sonst schriebe es Altes zurueck. */
     veraltet: Boolean = false,
+    /** Der Stand gleich nach dem Nachladen, noch bevor er hier gezeichnet ist. */
+    neuester: () -> KontoInhalt? = { inhalt },
     /** Das Konto ist weg: abmelden. */
     geloescht: () -> Unit = {},
 ) {
@@ -355,7 +358,10 @@ fun KontoBlattInhalt(
             when {
                 fehler != null -> FormSeite(titel, blatt) { FehlerKarte(fehler, erneut = nochmal.aktion) }
                 aktion?.knopf == null || vorschau == null -> FormSeite(titel, blatt) { FormMeldung(aktion?.text ?: "") }
-                else -> MandatFormular(aktion.knopf!!, vorschau, KontoLogik.mandatHinweise(inhalt), aktionen, blatt, senden)
+                else -> MandatFormular(aktion.knopf!!, vorschau, KontoLogik.mandatHinweise(inhalt), aktionen, blatt, senden, inhalt.mandat.wert?.mandat?.id) {
+                    nachladen()?.join()
+                    neuester()?.mandat
+                }
             }
         }
         // Vom Passwort steht dahinter nichts.
@@ -799,8 +805,7 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
                         tastatur = KeyboardOptions(keyboardType = if (m.istZahl) KeyboardType.Decimal else KeyboardType.Text),
                     )
                     // Steht immer da: Kaeme es erst beim Tippen, schoebe es die Karten darunter weg.
-                    // Die Datenbank speichert ohne Leerzeichen am Rand.
-                    val offen = Profil.trim(text) != gespeichert && !laeuft
+                    val offen = KontoLogik.textGeaendert(text, gespeichert) && !laeuft
                     Box(
                         Modifier
                             .align(Alignment.End)
@@ -808,7 +813,7 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
                             .knopf(RoundedCornerShape(8.dp), Color.Transparent, klein = true, gesperrt = !offen, haptik = false) {
                                 // Jetzt gelesen: Der letzte Buchstabe ist vielleicht noch nicht gezeichnet.
                                 val jetzt = texte[m.code] ?: gespeichert
-                                if (Profil.trim(jetzt) != gespeichert) ausfuehren(m) { aktionen.setzeMerkmal(m.code, text = jetzt) }
+                                if (KontoLogik.textGeaendert(jetzt, gespeichert)) ausfuehren(m) { aktionen.setzeMerkmal(m.code, text = jetzt) }
                             }
                             .padding(horizontal = 8.dp),
                         contentAlignment = Alignment.Center,
@@ -976,6 +981,9 @@ private fun HinweisKasten(text: String) {
     }
 }
 
+/** `vorher`: die Kennung des Mandats, das vor dem ersten Versuch galt. */
+private data class Mandatsauftrag(val vorher: String?)
+
 /** Das eigene Mandat hinzufuegen oder wechseln, mit den Feldern des Onboardings (TCM-123). */
 @Composable
 private fun MandatFormular(
@@ -985,19 +993,41 @@ private fun MandatFormular(
     aktionen: KontoAktionen,
     blatt: Blatt,
     senden: Senden,
+    /** Die Kennung des bisherigen Mandats. */
+    bisher: String?,
+    /** Laedt neu und wartet darauf. */
+    nachsehen: suspend () -> Abschnitt<MeinMandat?>?,
 ) {
     val vorgang = blatt.vorgang
     // Am Blatt und nicht im Saveable: Die IBAN laege sonst im gespeicherten Zustand der App.
     var kontoinhaber by blatt.merken("kontoinhaber") { "" }
     var iban by blatt.merken("iban") { "" }
     var bestaetigt by blatt.merken("bestaetigt") { false }
+    var unbeantwortet by blatt.merken<Mandatsauftrag?>("unbeantwortet") { null }
+
+    /** Kam ein Mandat ohne Antwort doch an, widerriefe derselbe Auftrag es und legte noch eins an. */
+    suspend fun erteilen(): Ergebnis {
+        val auftrag = unbeantwortet ?: Mandatsauftrag(bisher)
+        if (unbeantwortet != null) {
+            val stand = nachsehen()?.takeIf { it.fehler == null } ?: return Ergebnis.fehler(KontoLogik.MANDAT_OFFEN)
+            val jetzt = stand.wert?.mandat
+            if (jetzt != null && jetzt.id != auftrag.vorher) {
+                // Erledigt. Ein neuer Auftrag beginnt von vorn.
+                iban = ""
+                bestaetigt = false
+                unbeantwortet = null
+                return Ergebnis.fehler(KontoLogik.MANDAT_INZWISCHEN)
+            }
+        }
+        return aktionen.erteileMandat(iban, kontoinhaber, bestaetigt).also { if (it.ohneAntwort) unbeantwortet = auftrag }
+    }
     FormSeite(
         titel,
         blatt,
         geaendert = iban.isNotBlank() || kontoinhaber.isNotBlank() || bestaetigt,
         speichernText = titel,
         speichernGesperrt = iban.isBlank() || kontoinhaber.isBlank() || !bestaetigt,
-        speichern = { senden(KontoLogik.MANDAT_OFFEN, setOf("iban")) { aktionen.erteileMandat(iban, kontoinhaber, bestaetigt) } },
+        speichern = { senden(KontoLogik.MANDAT_OFFEN, setOf("iban")) { erteilen() } },
     ) {
         hinweise.forEach { HinweisKasten(it) }
         MandatFelder(

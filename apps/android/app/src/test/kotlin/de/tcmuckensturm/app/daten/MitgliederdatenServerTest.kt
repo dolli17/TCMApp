@@ -135,7 +135,7 @@ class MitgliederdatenServerTest : ServerTest() {
 
     @Test
     fun gemeinschaftKorrekturNurAlsAngabe() = runBlocking {
-        server.rpc("beitragsgemeinschaft_bilden", Antwort(200, "\"bg-1\""))
+        server.rpc("beitragsgemeinschaft_bilden", Antwort(200, "\"$KENNUNG\""))
         server.rpc("beitragsgemeinschaft_aufloesen", ok)
         assertEquals(Schreibergebnis.Ok(Unit), daten.gemeinschaftBilden("m1", "m2", "a1", korrektur = false))
         assertEquals(Schreibergebnis.Ok(Unit), daten.gemeinschaftBilden("m1", "m2", "a1", korrektur = true))
@@ -180,7 +180,7 @@ class MitgliederdatenServerTest : ServerTest() {
 
     @Test
     fun rechtstextAnlegenUndAendern() = runBlocking {
-        server.rpc("rechtstext_anlegen", Antwort(200, "\"r2\""))
+        server.rpc("rechtstext_anlegen", Antwort(200, "\"$KENNUNG\""))
         server.rpc("rechtstext_aendern", ok)
         assertEquals(Schreibergebnis.Ok(Unit), daten.rechtstextAnlegen("satzung", " Satzung ", "## Text", "alle"))
         daten.rechtstextAendern("r1", 3, "Satzung", "Text")
@@ -196,6 +196,18 @@ class MitgliederdatenServerTest : ServerTest() {
             ),
             parameter("rechtstext_aendern"),
         )
+    }
+
+    /** Nur die neue Kennung bestaetigt; was sonst mit Status 200 kommt, laesst offen, ob es angelegt ist. */
+    @Test
+    fun ohneKennungIstNichtsAngelegt() = runBlocking {
+        fun offen(e: Schreibergebnis<Unit>) = e is Schreibergebnis.Fehler && e.ohneAntwort
+        for (keine in Antwort.KEINE_KENNUNG) {
+            server.rpc("beitragsgemeinschaft_bilden", keine)
+            server.rpc("rechtstext_anlegen", keine)
+            assertTrue(keine.text, offen(daten.gemeinschaftBilden("m1", "m2", "a1", korrektur = false)))
+            assertTrue(keine.text, offen(daten.rechtstextAnlegen("satzung", "Satzung", "Text", "alle")))
+        }
     }
 
     @Test

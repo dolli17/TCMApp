@@ -85,12 +85,18 @@ class Kontodaten(client: SupabaseClient, private val geprueft: Boolean = true) {
         erfolg: String,
         name: String,
         parameter: JsonObject = JsonObject(emptyMap()),
-        gibtWert: Boolean = false,
-    ): Ergebnis =
-        when (val e = if (geprueft) rpc.schreibenGeprueft(name, parameter, gibtWert) else rpc.schreiben(name, parameter)) {
+        gibtKennung: Boolean = false,
+    ): Ergebnis {
+        val e = when {
+            !geprueft -> rpc.schreiben(name, parameter)
+            gibtKennung -> rpc.schreibenMitKennung(name, parameter)
+            else -> rpc.schreibenGeprueft(name, parameter)
+        }
+        return when (e) {
             is Schreibergebnis.Ok -> Ergebnis.erfolg(erfolg)
             is Schreibergebnis.Fehler -> Ergebnis.fehler(e.meldung, ohneAntwort = e.ohneAntwort)
         }
+    }
 
     suspend fun profil(): MeinProfil = Profil.meinProfilLesen(rpc.json("mein_profil"))
 
@@ -116,7 +122,7 @@ class Kontodaten(client: SupabaseClient, private val geprueft: Boolean = true) {
                 put("p_inhaber", kontoinhaber.trim())
                 put("p_zustimmung", true)
             },
-            gibtWert = true,
+            gibtKennung = true,
         )
     }
 

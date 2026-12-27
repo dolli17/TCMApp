@@ -51,6 +51,7 @@ import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.KontoLoeschen
 import de.tcmuckensturm.kern.Kuendigung
 import de.tcmuckensturm.kern.Lk
+import de.tcmuckensturm.kern.Mandatregeln
 import de.tcmuckensturm.kern.MeinProfil
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
@@ -124,6 +125,7 @@ class KontoAblaufTest {
                                 ladung
                             },
                             erneut = {},
+                            neuester = { inhalt },
                             veraltet = veraltet,
                             geloescht = { geloescht++ },
                         )
@@ -376,18 +378,68 @@ class KontoAblaufTest {
         assertTrue(gemeldet.isEmpty())
     }
 
+    private fun mandatAusfuellen() {
+        schreibe("Kontoinhaber", "Anna Meier")
+        schreibe("IBAN", "DE89 3704 0044 0532 0130 00")
+        tippe(compose.onNode(isToggleable()))
+    }
+
     @Test
     fun mandatOhneAntwort() {
         zeige(KontoBlatt.MANDAT, KontoBeispiel.ohneMandat)
-        schreibe("Kontoinhaber", "Anna Meier")
-        schreibe("IBAN", "DE89 3704 0044 0532 0130 00")
-        compose.onNode(isToggleable()).performSemanticsAction(SemanticsActions.OnClick)
+        mandatAusfuellen()
+        tippe(Mandatregeln.HINZUFUEGEN)
+        bleibtBeimNamen(Mandatregeln.HINZUFUEGEN, KontoLogik.MANDAT_OFFEN)
+        assertEquals("ob es schon steht, zeigt die Bankseite", 1, nachgeladen)
+        // Nachgesehen und nichts gefunden: Dann darf es noch einmal.
+        tippe(Mandatregeln.HINZUFUEGEN)
+        assertEquals(2, nachgeladen)
+        assertEquals(2, antworten.size)
+        antworte(Ergebnis.erfolg("Das Mandat ist erteilt."))
+        warte(700)
+        assertEquals(1, zu)
+    }
+
+    /** Kam das Mandat doch an, widerriefe derselbe Auftrag es und legte noch eins an. */
+    @Test
+    fun angekommenesMandatWirdNichtNochmalErteilt() {
+        zeige(KontoBlatt.MANDAT, KontoBeispiel.ohneMandat)
+        mandatAusfuellen()
+        tippe(Mandatregeln.HINZUFUEGEN)
+        // Zu sehen ist hier weiter der Stand von vorher.
+        inhalt = KontoBeispiel.inhalt
+        bleibtBeimNamen(Mandatregeln.HINZUFUEGEN, KontoLogik.MANDAT_OFFEN)
+        tippe(Mandatregeln.HINZUFUEGEN)
+        warte(1_500)
+        assertEquals("noch einmal nachgesehen", 2, nachgeladen)
+        assertEquals("nicht noch einmal geschickt", 1, antworten.size)
+        compose.onNodeWithText(KontoLogik.MANDAT_INZWISCHEN).assertExists()
+        // Der alte Auftrag ist erledigt. Ein neuer beginnt von vorn, mit dem laufenden Mandat vor Augen.
+        knopf(Mandatregeln.WECHSELN).assertIsNotEnabled()
+        mandatAusfuellen()
+        tippe(Mandatregeln.WECHSELN)
+        assertEquals(2, antworten.size)
+    }
+
+    /** Ohne Netz weiss niemand, ob das Mandat ankam: Dann geht auch nichts ab. */
+    @Test
+    fun ohneStandGehtDasMandatNichtNochmalAb() {
+        zeige(KontoBlatt.MANDAT, KontoBeispiel.ohneMandat)
+        mandatAusfuellen()
+        tippe(Mandatregeln.HINZUFUEGEN)
+        inhalt = KontoBeispiel.ohneMandat.copy(mandat = Abschnitt.Fehler(KEIN_NETZ))
+        bleibtBeimNamen(Mandatregeln.HINZUFUEGEN, KontoLogik.MANDAT_OFFEN)
+        tippe(Mandatregeln.HINZUFUEGEN)
+        warte(1_500)
+        bleibtBeimNamen(Mandatregeln.HINZUFUEGEN, KontoLogik.MANDAT_OFFEN)
+        // Steht es spaeter da, zaehlt weiter der Stand vor dem ersten Versuch.
+        inhalt = KontoBeispiel.inhalt
         compose.waitForIdle()
         warte(64)
-        val name = KontoLogik.mandatAktion(KontoBeispiel.ohneMandat).knopf!!
-        tippe(name)
-        bleibtBeimNamen(name, KontoLogik.MANDAT_OFFEN)
-        assertEquals("ob es schon steht, zeigt die Bankseite", 1, nachgeladen)
+        tippe(Mandatregeln.WECHSELN)
+        warte(1_500)
+        assertEquals(1, antworten.size)
+        compose.onNodeWithText(KontoLogik.MANDAT_INZWISCHEN).assertExists()
     }
 
     @Test
@@ -706,6 +758,23 @@ class KontoAblaufTest {
         feld("Trikotname").assertTextContains("Vom Server")
     }
 
+    /** Die Datenbank kuerzt am Rand nur Leerzeichen. Alles andere steht im gespeicherten Text und zaehlt. */
+    @Test
+    fun umbruchAmRandGehoertZumText() {
+        zeige(KontoBlatt.EINWILLIGUNGEN, mitTexten("MEIER\u00a0", "Nüsse\n"))
+        compose.onAllNodesWithText("Sichern")[0].assertIsNotEnabled()
+        compose.onAllNodesWithText("Sichern")[1].assertIsNotEnabled()
+        schreibe("Trikotname", " MEIER\u00a0 ")
+        compose.onAllNodesWithText("Sichern")[0].assertIsNotEnabled()
+        schreibe("Trikotname", "MEIER")
+        compose.onAllNodesWithText("Sichern")[0].assertIsEnabled()
+        inhalt = mitTexten("MEIER", "alt")
+        schreibe("Allergien", "alt\u00a0")
+        compose.onAllNodesWithText("Sichern")[1].assertIsEnabled()
+        tippe(compose.onAllNodesWithText("Sichern")[1])
+        assertEquals("allergien=alt\u00a0", antworten.single().first)
+    }
+
     /** Waehrend genau dieser Text gesichert wird, ist auch der alte eine Eingabe: Sonst stuende danach der neue da. */
     @Test
     fun zurueckgestelltWaehrendDesSicherns() {
@@ -745,7 +814,7 @@ class KontoAblaufTest {
     /** Vom Absenden bis zum neuen Stand gilt der alte nicht, auch wenn dazwischen ein anderes Laden fertig wird. */
     @Test
     fun abDemSichernIstDerStandAlt() {
-        val tore = List(4) { CountDownLatch(1) }
+        val tore = List(6) { CountDownLatch(1) }
         val gefragt = AtomicInteger()
         val server = Serverattrappe().apply {
             rpc("mein_profil") {
@@ -809,6 +878,16 @@ class KontoAblaufTest {
         tore[3].countDown()
         bis { !alt() }
         assertNull(modell.meldung.value)
+
+        // Haengt das Laden nach der fehlenden Antwort, reicht ein juengeres.
+        sichernUndGehen().complete(Ergebnis.fehler(KEIN_NETZ, ohneAntwort = true))
+        bis { gefragt.get() == 5 }
+        modell.erscheinen()
+        bis { gefragt.get() == 6 }
+        tore[5].countDown()
+        bis { !alt() }
+        bis { modell.meldung.value?.text == KontoLogik.EINWILLIGUNG_OFFEN }
+        tore[4].countDown()
         runBlocking { client.close() }
     }
 

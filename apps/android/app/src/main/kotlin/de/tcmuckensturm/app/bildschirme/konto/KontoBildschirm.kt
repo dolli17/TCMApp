@@ -189,6 +189,7 @@ class KontoModell(
     private var gezeigt = 0
     private var gezogen = 0
     private var geaendert = 0
+    private val laeufe = sortedMapOf<Int, Job>()
 
     /** Einwilligungen, deren Ausgang noch offen ist. */
     private var unterwegs = 0
@@ -246,6 +247,7 @@ class KontoModell(
         return laden(Art.STILL)
     }
 
+    /** Der Lauf endet, sobald sein Stand oder ein juengerer da ist. */
     fun laden(art: Art): Job {
         val nr = ++gefragt
         if (art == Art.NACHLADEN) {
@@ -259,7 +261,12 @@ class KontoModell(
             _zustand.update {
                 KontoZustand(inhalt = neu, laedt = false, aktualisiert = it.aktualisiert && nr < gezogen, veraltet = it.veraltet && (unterwegs > 0 || nr < geaendert))
             }
-        }
+            // Auf einen aelteren, der noch haengt, warteten sonst Knopf und Formular weiter.
+            val aeltere = laeufe.headMap(nr)
+            val haengen = aeltere.values.toList()
+            aeltere.clear()
+            haengen.forEach { it.cancel() }
+        }.also { laeufe[nr] = it }
     }
 
     companion object {
@@ -350,6 +357,7 @@ fun KontoBildschirm(
                 blatt = blatt,
                 nachladen = modell::geaendert,
                 erneut = { modell.laden(KontoModell.Art.NACHLADEN) },
+                neuester = { modell.zustand.value.inhalt },
                 zuMandat = wege.zuMandat,
                 veraltet = zustand.veraltet,
             )

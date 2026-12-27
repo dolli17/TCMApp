@@ -97,6 +97,11 @@ object KontoLogik {
     // ---- Ohne Antwort: erst nachsehen, dann noch einmal ------------------------
 
     const val MANDAT_OFFEN = "Keine Antwort erhalten. Dein Mandat ist vielleicht schon erteilt. Sieh zuerst unter „Bankverbindung & Mandat“ nach."
+
+    /** Nach [MANDAT_OFFEN] noch einmal getippt, und das Mandat ist da: Es ging nichts mehr ab. */
+    const val MANDAT_INZWISCHEN =
+        "Inzwischen läuft ein neues Mandat. Sieh unter „Bankverbindung & Mandat“ nach, bevor du es wechselst."
+
     const val EINWILLIGUNG_OFFEN = "Keine Antwort erhalten. Sieh unter „Einwilligungen“ nach, ob die Änderung schon gilt."
     const val FREITEXT_OFFEN = "Keine Antwort erhalten. Lässt sich „Sichern“ noch antippen, ist dein Text nicht gespeichert."
     const val KUENDIGEN_OFFEN =
@@ -105,6 +110,9 @@ object KontoLogik {
         "Keine Antwort erhalten. Schließe das Blatt und sieh nach: Steht unten „${Kuendigung.TITEL}“, ist sie schon zurückgenommen."
     const val LOESCHEN_OFFEN =
         "Keine Antwort erhalten. Dein Konto ist vielleicht schon gelöscht. Melde dich ab und prüfe, ob du dich noch anmelden kannst."
+
+    /** Die Datenbank kuerzt einen Freitext nur um Leerzeichen am Rand (btrim), nicht um Umbrueche. */
+    fun textGeaendert(text: String, gespeichert: String): Boolean = text.trim(' ') != gespeichert
 
     // ---- Profilkopf -----------------------------------------------------------
 

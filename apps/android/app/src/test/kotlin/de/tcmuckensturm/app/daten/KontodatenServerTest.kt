@@ -155,16 +155,22 @@ class KontodatenServerTest : ServerTest() {
         suspend fun erteile(d: Kontodaten) = d.erteileMandat("DE89370400440532013000", "Max Muster", bestaetigt = true)
         val onboarding = Kontodaten(client, geprueft = false)
         val erteilt = Ergebnis.erfolg("Das Mandat ist erteilt.")
-        server.rpc("mandat_erteilen", "\"6e0f8f3a-0000-4000-a000-000000000001\"")
+        server.rpc("mandat_erteilen", "\"$KENNUNG\"")
         assertEquals(erteilt, erteile(daten))
-        for (keine in listOf(Antwort(200, ""), Antwort(200, "<html>Anmelden im WLAN</html>", typ = "text/html"))) {
+        for (keine in Antwort.KEINE_KENNUNG) {
             server.rpc("mandat_erteilen", keine)
-            assertTrue(erteile(daten).let { !it.ok && it.ohneAntwort })
+            assertTrue(keine.text, erteile(daten).let { !it.ok && it.ohneAntwort })
             assertEquals("das Onboarding bleibt, wie es war", erteilt, erteile(onboarding))
         }
-        // Wo die RPC nichts zurueckgibt, ist nichts die richtige Antwort.
-        server.rpc("person_aendern", Antwort(200, ""))
-        assertEquals(Ergebnis.erfolg("Gespeichert."), daten.speichereTennis("", ""))
+        // Wo die RPC nichts zurueckgibt, ist nichts die richtige Antwort, und nur das.
+        for (nichts in listOf(Antwort.LEER, Antwort(200, ""), Antwort(200, "null"))) {
+            server.rpc("person_aendern", nichts)
+            assertEquals(Ergebnis.erfolg("Gespeichert."), daten.speichereTennis("", ""))
+        }
+        for (etwas in Antwort.KEINE_KENNUNG.filter { it.text !in listOf("", "null") }) {
+            server.rpc("person_aendern", etwas)
+            assertTrue(etwas.text, daten.speichereTennis("", "").let { !it.ok && it.ohneAntwort })
+        }
     }
 
     @Test

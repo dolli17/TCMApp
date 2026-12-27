@@ -11,9 +11,11 @@ package de.tcmuckensturm.app.daten
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.result.PostgrestResult
+import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
 /** Schreibergebnis eines schreibenden Aufrufs: ok, sonst der Satz fuer die Anzeige. */
@@ -63,22 +65,24 @@ class Rpc(private val client: SupabaseClient) {
     }
 
     /**
-     * Wie [schreiben], glaubt aber nur der Datenbank: Eine Seite von dem, was davor steht, bestaetigt auch mit Status
-     * 200 nichts. `gibtWert`: Die RPC gibt immer etwas zurueck, eine leere Antwort ist dann keine.
+     * Wie [schreiben], glaubt aber nur der Datenbank: Wo sie nichts zurueckgibt, kommt alles andere als nichts von dem,
+     * was davor steht, und bestaetigt auch mit Status 200 nichts.
      */
-    suspend fun schreibenGeprueft(
-        name: String,
-        parameter: JsonObject = JsonObject(emptyMap()),
-        gibtWert: Boolean = false,
-    ): Schreibergebnis<Unit> = try {
+    suspend fun schreibenGeprueft(name: String, parameter: JsonObject = JsonObject(emptyMap())): Schreibergebnis<Unit> =
+        bestaetigt(name, parameter) { if (it.isNotBlank()) Json.decodeFromString<JsonNull>(it) }
+
+    /** Ein schreibender Aufruf, der die Kennung des Neuen zurueckgibt. Alles andere bestaetigt nichts. */
+    suspend fun schreibenMitKennung(name: String, parameter: JsonObject = JsonObject(emptyMap())): Schreibergebnis<String> =
+        bestaetigt(name, parameter) { UUID.fromString(Json.decodeFromString<String>(it)).toString() }
+
+    private suspend fun <T> bestaetigt(name: String, parameter: JsonObject, lesen: (String) -> T): Schreibergebnis<T> = try {
         val text = aufruf(name, parameter).data
-        dekodiert(name) { if (gibtWert || text.isNotBlank()) Json.parseToJsonElement(text) }
-        Schreibergebnis.Ok(Unit)
+        Schreibergebnis.Ok(dekodiert(name) { lesen(text) })
     } catch (e: Meldung) {
         Schreibergebnis.Fehler(e.text, e.ohneAntwort)
     }
 
-    /** Ein schreibender Aufruf mit Rueckgabe (etwa die neue Kennung). */
+    /** Ein schreibender Aufruf mit Rueckgabe (etwa die neue Zahl der Stimmen). */
     suspend inline fun <reified T : Any> schreibenMit(name: String, parameter: JsonObject = JsonObject(emptyMap())): Schreibergebnis<T> =
         try {
             Schreibergebnis.Ok(wert<T>(name, parameter))
