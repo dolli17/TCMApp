@@ -9,6 +9,7 @@ import de.tcmuckensturm.app.daten.Schreibergebnis
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -161,20 +162,21 @@ class IdeenModellTest {
         assertEquals(1, m.zustand.value.ideen?.size)
     }
 
-    /** Erscheint die Seite waehrenddessen neu, bricht das den Lauf ab. Der Grund wartet dann auf den naechsten. */
+    /**
+     * Erscheint die Seite waehrenddessen neu, bricht das den Lauf ab. Der Grund wartet dann auf den naechsten. Wie in
+     * der App (Main.immediate) laeuft es hier ohne Einreihen weiter: Der Abbruch weckt den Wartenden sofort.
+     */
     @Test
-    fun ohneAntwortWartetDerGrundAufDieJuengsteListe() = runTest {
+    fun ohneAntwortWartetDerGrundAufDieJuengsteListe() = runTest(UnconfinedTestDispatcher()) {
         val q = Quelle()
         q.einreichenAntwort = Schreibergebnis.Fehler("Keine Verbindung zum Server.", ohneAntwort = true)
-        val m = modell(q)
+        val m = IdeenModell(q, bereich = backgroundScope)
+        m.erscheinen()
         val wartet = CompletableDeferred<Unit>().also { q.ladenWartet = it }
         val ergebnis = async { m.einreichen(RueckmeldungsArt.IDEE, "Flutlicht", null) }
-        advanceUntilIdle()
         m.erscheinen()
-        advanceUntilIdle()
         assertFalse(ergebnis.isCompleted)
         wartet.complete(Unit)
-        advanceUntilIdle()
         assertTrue(ergebnis.isCompleted)
     }
 

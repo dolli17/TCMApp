@@ -529,7 +529,7 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
     }
 
     fun senden(beenden: Boolean, vielleicht: String, aufruf: suspend () -> PlatzErgebnis) {
-        if (v.gesperrt) return
+        if (v.knopfZu) return
         if (beenden != beendet) v.fehlerVerwerfen()
         beendet = beenden
         v.senden { m.ausgang(aufruf(), vielleicht) { kollisionen = it } }

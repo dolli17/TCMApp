@@ -314,6 +314,26 @@ class BlattTest {
         compose.onNodeWithText("Stand 2").assertExists()
     }
 
+    /**
+     * Wer beim Warten weitertippt, meint noch den ersten Versuch. Tut ein zweiter vielleicht etwas doppelt, zaehlt ein
+     * Tipp deshalb erst, wenn der Grund dasteht; wo Wiederholen sicher ist, sofort.
+     */
+    @Test
+    fun ungeduldigerTippNachFehlenderAntwortSendetNichts() {
+        zeige { Seite() }
+        ausloesen()
+        antworte(Knopfstand.Gescheitert(Knopffehler("Kein Netz.", erneut = true, ohneAntwort = true)))
+        ausloesen()
+        assertEquals(2, antworten.size)
+        antworte(Knopfstand.Gescheitert(Knopffehler("Sieh zuerst nach.", ohneAntwort = true)))
+        ausloesen()
+        assertEquals("der Grund steht noch nicht da", 2, antworten.size)
+        warte(1_500)
+        compose.onNodeWithTag(KNOPF).assertIsEnabled()
+        ausloesen()
+        assertEquals(3, antworten.size)
+    }
+
     /** Nach einem Fehler zaehlt der neue Stand wieder; fehlt die Antwort, bleibt der alte fuer den naechsten Versuch. */
     @Test
     fun nachEinemFehlerZaehltDerNeueStandWiederOhneAntwortNicht() {

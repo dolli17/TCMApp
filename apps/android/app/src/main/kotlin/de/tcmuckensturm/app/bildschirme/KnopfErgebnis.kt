@@ -9,8 +9,8 @@
  * [Blatt].
  *
  * Der Knopf haelt nichts auf: Gesperrt ist er, solange der Vorgang laeuft, nicht
- * solange sich etwas bewegt. Nur nach einem neuen Namen wartet er kurz
- * ([Knopfstand.Umbenannt]).
+ * solange sich etwas bewegt. Nur wenn der naechste Tipp etwas anderes bedeutet,
+ * wartet er, bis man das lesen konnte ([Knopfvorgang.ungelesen]).
  */
 
 package de.tcmuckensturm.app.bildschirme
@@ -128,8 +128,8 @@ private const val ZU = 200
 private const val SCHRIFT_AUS = 80
 private const val UEBERBLENDEN = 120
 
-/** So lange steht ein neuer Name da, bevor der Knopf wieder etwas annimmt. */
-private const val NEUER_NAME = 400L
+/** So lange steht etwas Neues am Knopf, bevor er wieder etwas annimmt ([Knopfvorgang.ungelesen]). */
+private const val LESEZEIT = 400L
 
 /** So lange bleibt der Knopf nach dem bestaetigten Erfolg stehen: Kreis und Haken. In Millisekunden. */
 internal const val HAKEN_STEHT = (ZUM_HAKEN + HAKEN).toLong()
@@ -156,10 +156,7 @@ class Knopffehler(val text: String, val erneut: Boolean = false, val feld: Strin
 sealed interface Knopfstand {
     data object Ruhe : Knopfstand
 
-    /**
-     * Wie [Ruhe], aber der Knopf heisst danach anders und tut etwas anderes. Bis man das lesen konnte, nimmt er nichts
-     * an: Ein Doppeltipp galt noch dem alten Namen.
-     */
+    /** Nur als Ergebnis: danach [Ruhe], aber der Knopf heisst anders und tut etwas anderes. */
     data object Umbenannt : Knopfstand
 
     data object Laedt : Knopfstand
@@ -204,8 +201,15 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
     val bestaetigt: Boolean get() = stand is Knopfstand.Geschafft
     val gesperrt: Boolean get() = laeuft || bestaetigt
 
+    /**
+     * Der naechste Tipp bedeutet etwas anderes als der letzte: Der Knopf heisst anders, oder ohne Antwort taete ein
+     * zweiter Versuch vielleicht etwas doppelt. Bis man das lesen konnte, gilt ein Tipp noch dem Stand davor und zaehlt
+     * nicht. [KnopfGruppe] nimmt es zurueck.
+     */
+    internal var ungelesen by mutableStateOf(false)
+
     /** Der Knopf nimmt nichts an, Eingaben vielleicht schon wieder. */
-    internal val knopfZu: Boolean get() = gesperrt || stand == Knopfstand.Umbenannt
+    internal val knopfZu: Boolean get() = gesperrt || ungelesen
 
     /** Jeder Versuch zaehlt fuer sich, auch wenn er genauso endet wie der vorige. */
     internal var nummer by mutableIntStateOf(0)
@@ -286,13 +290,13 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
 
     /** Fuer Knoepfe ohne Haken: `arbeit` gibt bei Erfolg null zurueck. */
     fun starten(arbeit: suspend () -> Knopffehler?) =
-        senden { arbeit()?.let(Knopfstand::Gescheitert) ?: Knopfstand.Erfolg }
+        senden(erstLesen = false) { arbeit()?.let(Knopfstand::Gescheitert) ?: Knopfstand.Erfolg }
 
     /**
      * Sperrt sofort, nicht erst mit dem naechsten Bild: Ein zweiter Tipp startet nichts. `arbeit` gibt zurueck, wie
      * es ausging; [Knopfstand.Ruhe] heisst, dass am Knopf nichts zu melden ist (etwa weil eine Rueckfrage folgt).
      */
-    fun senden(arbeit: suspend () -> Knopfstand) {
+    fun senden(erstLesen: Boolean = true, arbeit: suspend () -> Knopfstand) {
         if (knopfZu || gehtZu()) return
         nummer++
         beginn = null
@@ -308,9 +312,11 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
                 ergebnis = arbeit()
             } finally {
                 laeuftVoll = anteil > 0f
-                stand = ergebnis
+                stand = if (ergebnis == Knopfstand.Umbenannt) Knopfstand.Ruhe else ergebnis
                 if (ergebnis !is Knopfstand.Geschafft) haelt = (ergebnis as? Knopfstand.Gescheitert)?.fehler?.ohneAntwort == true
                 grund = (ergebnis as? Knopfstand.Gescheitert)?.fehler
+                val offen = grund?.let { it.ohneAntwort && !it.erneut && it.feld == null } == true
+                ungelesen = erstLesen && (offen || ergebnis == Knopfstand.Umbenannt)
                 if (!zuSehen) abschliessen(Abschluss.VERPASST)
             }
         }
@@ -363,9 +369,9 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
         if (stand is Knopfstand.Gescheitert) stand = Knopfstand.Ruhe
     }
 
-    /** Nach einem Erfolg oder einem neuen Namen, wenn derselbe Knopf noch einmal gebraucht wird. */
+    /** Nach einem Erfolg, wenn derselbe Knopf noch einmal gebraucht wird. */
     fun freigeben() {
-        if (stand == Knopfstand.Erfolg || stand == Knopfstand.Umbenannt) stand = Knopfstand.Ruhe
+        if (stand == Knopfstand.Erfolg) stand = Knopfstand.Ruhe
     }
 
     internal fun beenden() = arbeitet.cancel()
@@ -467,7 +473,7 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
         launch { formLoesen() }
         launch { benennen(vorgang.grund.ohneFeld()) }
         when {
-            stand == Knopfstand.Ruhe || stand == Knopfstand.Umbenannt -> blenden(balken, 0f)
+            stand == Knopfstand.Ruhe -> blenden(balken, 0f)
             stand == Knopfstand.Erfolg && vorgang.laeuftVoll -> fuellen()
             else -> laden()
         }
@@ -738,10 +744,10 @@ fun KnopfGruppe(
             beiFehler = { haptik.performHapticFeedback(HapticFeedbackType.Reject) },
             beiHaken = { vorgang.spueren(haptik) },
         )
-        // Erst wenn der neue Name dasteht, laeuft die Zeit, in der noch der alte gemeint sein kann.
-        if (vorgang.stand == Knopfstand.Umbenannt) {
-            delay(NEUER_NAME)
-            vorgang.freigeben()
+        // Erst wenn der neue Name oder der Grund dasteht, laeuft die Zeit zum Lesen.
+        if (vorgang.ungelesen) {
+            delay(LESEZEIT)
+            vorgang.ungelesen = false
         }
     }
 

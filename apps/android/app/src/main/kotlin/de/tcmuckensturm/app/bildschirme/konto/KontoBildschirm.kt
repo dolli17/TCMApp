@@ -339,7 +339,8 @@ fun KontoBildschirm(
     var abmeldenFragen by rememberSaveable { mutableStateOf(false) }
     var fehlerMelden by rememberSaveable { mutableStateOf(false) }
     val aktionen = remember(sitzung) { SitzungsAktionen(kontodaten, sitzung) }
-    val oeffnen: (KontoBlatt) -> Unit = { if (it == KontoBlatt.LOESCHEN) kuendigen = true else wege.zuFormular(it) }
+    // Nie zwei Blaetter zugleich, auch nicht mit zwei Fingern: Sie teilten sich einen Vorgang (Blattmodell).
+    val oeffnen: (KontoBlatt) -> Unit = { if (it != KontoBlatt.LOESCHEN) wege.zuFormular(it) else if (!fehlerMelden) kuendigen = true }
 
     // Zurueck auf den Tab, etwa nach einem Getraenk: die Forderungen stimmen sonst nicht mehr (B19).
     // Auf jeder Seite, auch den Unterseiten. Mit Inhalt laedt das still nach.
@@ -382,7 +383,7 @@ fun KontoBildschirm(
                     seite = seite,
                     wege = wege,
                     mitglied = ich?.mitglied ?: true,
-                    fehlerMelden = { fehlerMelden = true },
+                    fehlerMelden = { if (!kuendigen) fehlerMelden = true },
                 )
             }
         }

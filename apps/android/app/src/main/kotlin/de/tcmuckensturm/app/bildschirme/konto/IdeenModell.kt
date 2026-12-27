@@ -70,7 +70,7 @@ class IdeenModell(
     private fun laden(vonHand: Boolean) {
         val sortierung = _zustand.value.sortierung
         if (vonHand) _zustand.update { it.copy(aktualisiert = true) }
-        laden?.cancel()
+        val vorher = laden
         laden = scope.launch {
             try {
                 val liste = quelle.ideen(sortierung)
@@ -81,6 +81,8 @@ class IdeenModell(
                 _zustand.update { it.copy(fehler = e.text, aktualisiert = false) }
             }
         }
+        // Erst jetzt: Wer auf den alten Lauf wartet (einreichen), findet schon den neuen vor.
+        vorher?.cancel()
     }
 
     /** Der Tipp aufs Herz: sofort umschalten, dann fragen, bei Ablehnung zurueck. */
