@@ -248,7 +248,7 @@ fun PlaetzeWidgetAnsicht(zustand: WidgetZustand, jetzt: Instant, familie: Widget
     Column(modifier = GlanceModifier.flaeche(WidgetFarbe.surf, aktion)) {
         Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Kicker("Plätze jetzt", WidgetFarbe.muted, modifier = GlanceModifier.defaultWeight())
-            WidgetInhalt.standText(s.stand, jetzt)?.let {
+            WidgetInhalt.standText(s.planStand ?: s.stand, jetzt)?.let {
                 Text(it, modifier = GlanceModifier.padding(end = 6.dp), style = text(11.sp, WidgetFarbe.muted), maxLines = 1)
             }
             if (lage != null) {

@@ -167,14 +167,17 @@ class VerwaltungLogikTest {
 
     @Test
     fun platzHinweis() {
-        assertEquals("stillgelegt" to HinweisTon.LEISE, VerwaltungLogik.platzHinweis(aktiv = false, jetzt = null))
-        assertEquals("frei" to HinweisTon.GRUEN, VerwaltungLogik.platzHinweis(aktiv = true, jetzt = null))
+        assertEquals("stillgelegt" to HinweisTon.LEISE, VerwaltungLogik.platzHinweis(aktiv = false, bekannt = true, jetzt = null))
+        assertEquals("frei" to HinweisTon.GRUEN, VerwaltungLogik.platzHinweis(aktiv = true, bekannt = true, jetzt = null))
+        // Ohne Tagesplan weiss die App es nicht; stillgelegt ist der Platz trotzdem.
+        assertEquals("unbekannt" to HinweisTon.LEISE, VerwaltungLogik.platzHinweis(aktiv = true, bekannt = false, jetzt = null))
+        assertEquals("stillgelegt" to HinweisTon.LEISE, VerwaltungLogik.platzHinweis(aktiv = false, bekannt = false, jetzt = null))
         val gesperrt = PlatzJetzt(PlatzJetzt.Art.GESPERRT, "gesperrt bis 14:00")
         val laufend = PlatzJetzt(PlatzJetzt.Art.SERIE, "Serie bis 13:00")
-        assertEquals("gesperrt bis 14:00" to HinweisTon.ROT, VerwaltungLogik.platzHinweis(aktiv = true, jetzt = gesperrt))
-        assertEquals(HinweisTon.GOLD, VerwaltungLogik.platzHinweis(aktiv = true, jetzt = laufend).second)
+        assertEquals("gesperrt bis 14:00" to HinweisTon.ROT, VerwaltungLogik.platzHinweis(aktiv = true, bekannt = true, jetzt = gesperrt))
+        assertEquals(HinweisTon.GOLD, VerwaltungLogik.platzHinweis(aktiv = true, bekannt = true, jetzt = laufend).second)
         // Ein stillgelegter Platz bleibt stillgelegt, auch wenn etwas auf ihm liegt.
-        assertEquals("stillgelegt", VerwaltungLogik.platzHinweis(aktiv = false, jetzt = gesperrt).first)
+        assertEquals("stillgelegt", VerwaltungLogik.platzHinweis(aktiv = false, bekannt = true, jetzt = gesperrt).first)
         // Nur eine Sperrung fuehrt in den Platzplan.
         assertTrue(VerwaltungLogik.fuehrtZuPlaetzen(gesperrt))
         assertFalse(VerwaltungLogik.fuehrtZuPlaetzen(laufend))

@@ -13,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -147,6 +148,14 @@ class VerwaltungBildschirmfotoTest {
         ziel = null
         compose.onNode(hasText("Serie bis 13:00")).performClick()
         assertEquals(null, ziel)
+    }
+
+    /** Faellt nur der Tagesplan aus, behauptet keine Zeile, ihr Platz sei frei. */
+    @Test
+    fun ohneTagesplanIstKeinPlatzFrei() {
+        setze(dunkel = false) { Seite(modell(VerwaltungAttrappe().apply { stand = stand.copy(zustand = null) })) }
+        compose.onAllNodes(hasText("frei")).assertCountEquals(0)
+        compose.onAllNodes(hasText("unbekannt")).assertCountEquals(VerwaltungAttrappe.STAND.aktivePlaetze.size)
     }
 
     /** iOS-Stil (TCM-43): Segment, "Jetzt" mit den aktiven Plaetzen, die Hauptaktion als Symbol oben rechts. */

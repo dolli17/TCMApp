@@ -61,6 +61,8 @@ data class WidgetSchnappschuss(
     val termine: List<WidgetTermin>? = null,
     /** Belegung eines Tages; null, wenn sie nie geladen werden konnte. */
     val plan: WidgetPlan? = null,
+    /** Wann der Plan geladen wurde, wenn er aelter ist als `stand`; sonst null. */
+    @Serializable(InstantAlsText::class) val planStand: Instant? = null,
     /** Die naechsten Veranstaltungen; null, wenn sie nie geladen werden konnten. */
     val veranstaltungen: List<WidgetVeranstaltung>? = null,
 ) {
@@ -73,6 +75,8 @@ data class WidgetSchnappschuss(
         return copy(
             termine = termine ?: alt.termine,
             plan = plan ?: alt.plan,
+            // Der alte Plan behaelt seinen Zeitpunkt: `stand` ist schon der neue.
+            planStand = if (plan != null || alt.plan == null) planStand else alt.planStand ?: alt.stand,
             veranstaltungen = veranstaltungen ?: alt.veranstaltungen,
         )
     }

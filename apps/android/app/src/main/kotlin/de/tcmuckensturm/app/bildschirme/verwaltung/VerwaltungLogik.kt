@@ -152,9 +152,13 @@ object VerwaltungLogik {
         return zustand
     }
 
-    /** Hinweis und Ton rechts in der Platzzeile: stillgelegt, gesperrt/Serie bis …, sonst frei. */
-    fun platzHinweis(aktiv: Boolean, jetzt: PlatzJetzt?): Pair<String, HinweisTon> = when {
+    /**
+     * Hinweis und Ton rechts in der Platzzeile: stillgelegt, gesperrt/Serie bis …, sonst frei.
+     * Ohne Tagesplan (`bekannt` = false) behauptet die Zeile nicht, der Platz sei frei.
+     */
+    fun platzHinweis(aktiv: Boolean, bekannt: Boolean, jetzt: PlatzJetzt?): Pair<String, HinweisTon> = when {
         !aktiv -> "stillgelegt" to HinweisTon.LEISE
+        !bekannt -> "unbekannt" to HinweisTon.LEISE
         jetzt == null -> "frei" to HinweisTon.GRUEN
         else -> jetzt.text to if (jetzt.art == PlatzJetzt.Art.GESPERRT) HinweisTon.ROT else HinweisTon.GOLD
     }
