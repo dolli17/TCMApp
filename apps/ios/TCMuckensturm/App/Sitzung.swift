@@ -53,7 +53,7 @@ final class Sitzung {
 
     /// Das laufende verifyOTP/setSession; ein neuer Link bricht es ab.
     @ObservationIgnored private var einloesung: Task<User, any Error>?
-    /// Die Anmeldung, die laeuft oder wartet; auch sie bricht ein Link ab.
+    /// Die Anmeldung, die laeuft oder wartet; ein Link, der eingeloest wird, bricht auch sie ab.
     @ObservationIgnored private var anmeldung: Task<Absage?, Never>?
     /// Der letzte Schritt der Reihe und wie viele noch laufen (siehe `nacheinander`).
     @ObservationIgnored private var letzterSchritt: Task<Void, Never>?
@@ -267,11 +267,8 @@ final class Sitzung {
         guard let link = Passwortlink.auswerten(url) else { return false }
         linkRunde += 1
         einloesung?.cancel()
-        let konto = angemeldetesKonto
-        // Wer schon angemeldet ist, wird gefragt und bleibt es bei "Abbrechen".
-        if konto == nil { anmeldung?.cancel() }
         offenerLink = link
-        ausfuehren(PasswortAblauf.beimOeffnen(link, angemeldet: konto))
+        ausfuehren(PasswortAblauf.beimOeffnen(link, angemeldet: angemeldetesKonto))
         return true
     }
 
@@ -383,6 +380,7 @@ final class Sitzung {
         case let .einloesen(vorherAbmelden):
             guard let link = offenerLink else { return }
             offenerLink = nil
+            anmeldung?.cancel()
             passwort = .laden
             let meine = linkRunde
             nacheinander { [self] in await einloesen(link, vorherAbmelden: vorherAbmelden, runde: meine) }
