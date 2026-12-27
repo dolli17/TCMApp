@@ -427,13 +427,14 @@ test.describe("Knopf: Erfolg", () => {
     await k.click();
     await expect.poll(() => stand(k), { timeout: 15_000, intervals: [30] }).toBe("erfolg");
     await expect(toast).toHaveCount(0, { timeout: 500 });
-    await erwarteKapsel(k);
+    await expect.poll(() => stand(k)).toBe("ruhe"); // sonst zählt unten noch diese Kapsel
     await vorlauf.fill(alt);
     await k.click();
     await erwarteKapsel(k);
 
     await page.setContent("<main></main>");
     await page.addScriptTag({ content: await modell() });
+    await expect(page.getByRole("button", { name: "Speichern" })).toBeVisible(); // erst dann hat React gezeichnet
     const meldung = (m: object) => page.evaluate((m) => (window as unknown as { setze(t: object): void }).setze({ meldung: m }), m);
     await meldung({ ok: true, text: "Keine Änderungen." });
     await expect(toast).toHaveText("Keine Änderungen.");
