@@ -477,9 +477,10 @@ final class PushAnmeldungTests: XCTestCase {
         } catch {}
         XCTAssertEqual(Set(a.aufrufe("push_geraet_abmelden").map { $0.text("p_token") }), ["01", "02"], "Eine haengt, die andere geht trotzdem hinaus")
         XCTAssertNil(gespeichert)
-        server.bediene(a, als: "noah")
+        server.bediene(a, als: "clara")
         await zentrale.auffrischen(daten)
-        XCTAssertEqual(a.aufrufe("push_geraet_anmelden").count, 1, "Nach dem Abmelden meldet der Start nichts mehr an")
+        XCTAssertEqual(a.aufrufe("push_geraet_anmelden").count, 1, "Der Start schaltet beim naechsten Mitglied nichts ein")
+        server.bediene(a, als: "noah")
         let r = await zentrale.abmelden(daten)
         XCTAssertTrue(r.ok)
         XCTAssertEqual(server.angemeldet, [:])
@@ -685,6 +686,21 @@ final class PushAnmeldungTests: XCTestCase {
         XCTAssertTrue(a.aufrufe("push_geraet_abmelden").isEmpty)
         _ = await zentrale.abmelden(daten)
         XCTAssertEqual(a.aufrufe("push_geraet_abmelden").map { $0.text("p_token") }, ["alt"], "Die abgelehnte ist nicht angemeldet")
+    }
+
+    /// Beim ersten Einschalten fehlte die Antwort: Der Start fragt den Server, ob Push an ist, und frischt nur dann auf.
+    func testAuffrischenNachEinschaltenOhneAntwort() async {
+        for weg in [Server.Weg.ohneAntwort, .verloren] {
+            let server = Server()
+            server.bediene(a, als: "noah", [weg])
+            geraet.marke = Data([0x01])
+            _ = await zentrale.anmelden(daten)
+            geraet.marke = Data([0x02])
+            neustart()
+            await zentrale.auffrischen(daten)
+            XCTAssertEqual(server.angemeldet, weg == .ohneAntwort ? ["02": "noah"] : [:])
+            speicher.removePersistentDomain(forName: suite)
+        }
     }
 
     /// Ob die neue Marke ankam, ist offen: Der naechste Start fragt noch einmal, und Abmelden nimmt beide weg.

@@ -164,7 +164,9 @@ final class PushZentrale {
     /// War Push an und hat APNs inzwischen eine andere Marke vergeben, wird die neue angemeldet.
     func auffrischen(_ daten: Pushdaten) async {
         _ = await nacheinander { [self] in
-            guard gespeicherteMarke != nil, Self.erlaubt(await geraet.status()), let neu = await markeHolen(),
+            // Fehlte beim Einschalten die Antwort, weiss nur der Server, ob Push an ist.
+            let an = await gespeicherteMarke != nil ? true : istAngemeldet(daten)
+            guard an, Self.erlaubt(await geraet.status()), let neu = await markeHolen(),
                   neu != gespeicherteMarke else { return .erfolg("") }
             return await senden(neu, daten)
         }
