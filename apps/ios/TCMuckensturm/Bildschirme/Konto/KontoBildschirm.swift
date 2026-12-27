@@ -72,7 +72,6 @@ struct KontoBildschirm: View {
                         if laedt && inhalt == nil {
                             ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
                         } else if let d = inhalt {
-                            let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
                             Profilkopf(profil: d.profil, erneut: erneut) { gehe(.blatt(.daten)) }
                             AbrechnungKurzKarte(
                                 forderungen: d.forderungen, getraenke: d.getraenke, erneut: erneut,
@@ -122,7 +121,7 @@ struct KontoBildschirm: View {
                 case let .blatt(art):
                     KontoBlattInhalt(
                         art: art, inhalt: inhalt, ausstehend: ausstehend, zaehle: { ausstehend += $0 },
-                        zuMandat: zuMandat, zu: { zurueck(von: art) }
+                        zuMandat: zuMandat, erneut: erneut, zu: { zurueck(von: art) }
                     ) { text, haken in
                         if haken.schliesst { zurueck(von: art) }
                         (meldung, fehlerMeldung) = (haken.leiste(text), nil)
@@ -130,8 +129,6 @@ struct KontoBildschirm: View {
                         (meldung, fehlerMeldung) = (nil, $0)
                     } geaendert: {
                         await laden(.still)
-                    } erneut: {
-                        Task { await laden(.nachladen) }
                     }
                 }
             }
@@ -162,15 +159,16 @@ struct KontoBildschirm: View {
         .onAppear { if inhalt != nil { Task { await laden(.still) } } }
         // Die Kuendigung bleibt ein Blatt (Entwurf).
         .sheet(item: $blatt) { art in
-            KontoBlattInhalt(art: art, inhalt: inhalt, ausstehend: ausstehend, zaehle: { ausstehend += $0 }, zu: { blatt = nil }) { text, haken in
+            KontoBlattInhalt(
+                art: art, inhalt: inhalt, ausstehend: ausstehend, zaehle: { ausstehend += $0 },
+                erneut: erneut, zu: { blatt = nil }
+            ) { text, haken in
                 if haken.schliesst { blatt = nil }
                 (meldung, fehlerMeldung) = (haken.leiste(text), nil)
             } gescheitert: {
                 (meldung, fehlerMeldung) = (nil, $0)
             } geaendert: {
                 await laden(.still)
-            } erneut: {
-                Task { await laden(.nachladen) }
             }
             .environment(sitzung)
         }
@@ -255,7 +253,6 @@ struct KontoBildschirm: View {
             ZurueckKopf()
             ScrollView {
                 if let d = inhalt {
-                    let erneut = Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } }
                     AbrechnungSeite(
                         forderungen: d.forderungen, getraenke: d.getraenke,
                         sepa: KontoLogik.abrechnungSepa(mandat: d.mandat),
@@ -329,6 +326,8 @@ struct KontoBildschirm: View {
     // MARK: - Laden
 
     private enum Art { case erstes, nachladen, still }
+
+    private var erneut: Erneut { Erneut(laeuft: aktualisiert) { Task { await laden(.nachladen) } } }
 
     private func laden(_ art: Art) async {
         if art == .nachladen {

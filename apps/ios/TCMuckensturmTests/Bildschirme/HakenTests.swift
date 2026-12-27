@@ -296,10 +296,9 @@ final class HakenTests: BildschirmTestfall {
     }
 
     /// Der Name steht ohne Nummer da und verschwindet wieder, waehrend der Kreis rot ist: Dann ist nichts mehr zu
-    /// bemaengeln. Ein Fehler an einem anderen Feld bleibt, wenn das Paar vollstaendig wird.
+    /// bemaengeln. Ist der Name zu lang, aendert eine Nummer daran nichts.
     func testPaarfehlerBehoben() async {
         let a = Attrappe()
-        await meineDaten(a)
         a.setze("mein_profil", json: Beispiel.objekt("mein_profil") {
             for feld in ["notfall_name", "notfall_telefon", "notfall_beziehung"] { $0[feld] = NSNull() }
         })
@@ -319,8 +318,7 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertFalse(buehne.enthaelt(Profil.notfallPaarText), "\(buehne.texte())")
         XCTAssertEqual(haptik, [.error])
 
-        await buehne.tippeText("B", feld: "Name")
-        await buehne.tippeText(String(repeating: "x", count: 101), feld: "Verhältnis")
+        await buehne.tippeText(String(repeating: "x", count: 101), feld: "Name")
         await buehne.atme()
         XCTAssertTrue(buehne.tippe("Speichern"))
         await buehne.atme(0.4)
@@ -542,7 +540,8 @@ final class HakenTests: BildschirmTestfall {
         let sitzung = a.sitzung()
         let inhalt = await KontoBildschirm.lade(Kontodaten(sitzung.rpc), Startdaten(sitzung.rpc))
         buehne.zeige(KontoBlattInhalt(
-            art: .loeschen, inhalt: inhalt, zu: {}, gespeichert: { _, _ in }, gescheitert: { _ in }, geaendert: {}, erneut: {}
+            art: .loeschen, inhalt: inhalt, erneut: Erneut(laeuft: false) {}, zu: {},
+            gespeichert: { _, _ in }, gescheitert: { _ in }, geaendert: {}
         ).environment(sitzung), schrift: .accessibility5)
         await buehne.warteAuf([Kuendigung.absenden])
         await buehne.rolle()
@@ -677,32 +676,60 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertTrue(buehne.knoten().map(\.wert).contains("Köchin"))
     }
 
-    /// Gesichert, zurueck und gleich wieder hinein: Am alten Text weiterzuschreiben naehme den neuen zurueck.
+    /// Gesichert, zurueck und gleich wieder hinein: Am alten Text weiterzuschreiben naehme den neuen zurueck, auch wenn
+    /// nur die Antwort verloren ging.
     func testEinwilligungenWartenAufDenNeuenStand() async {
+        let ohneNetz = Attrappe.Antwort.netzfehler(.timedOut)
+        for (antwort, ansage) in [(.leer, "Gespeichert."), (ohneNetz, KontoLogik.einwilligungOhneAntwort)] {
+            let a = Attrappe()
+            zustand.pfad = []
+            a.setze("meine_merkmale", json: merkmale(["allergien": "Birke"]))
+            a.setze("merkmal_setzen", antwort)
+            buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+            await buehne.warteAuf(["Noah Brandt"])
+            zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
+            await buehne.warteAuf(["Allergien", "Beruf"])
+            await buehne.atme(0.6)
+            await buehne.tippeText(" und Hasel", feld: "Allergien")
+            await buehne.atme()
+            let neu = DispatchGroup()
+            neu.enter()
+            a.setze("meine_merkmale", .sobald(neu, merkmale(["allergien": "Birke und Hasel"])))
+            XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
+            await buehne.atme(0.6)
+            zustand.pfad = [.einstellungen]
+            await buehne.atme(0.7)
+            zustand.pfad.append(.blatt(.einwilligungen))
+            await buehne.atme(0.7)
+            XCTAssertFalse(buehne.enthaelt("Allergien"), "\(buehne.texte())")
+            neu.leave()
+            let da = await buehne.warte { self.buehne.knoten().map(\.wert).contains("Birke und Hasel") }
+            XCTAssertTrue(da, "\(buehne.texte())")
+            XCTAssertEqual(angesagt.last, ansage)
+        }
+        XCTAssertEqual(angesagt.count, 2)
+    }
+
+    /// Ohne Antwort steht erst der neue Stand da, dann der Grund, der dorthin schickt. Die Eingabe bleibt.
+    func testSichernOhneAntwort() async {
         let a = Attrappe()
-        a.setze("meine_merkmale", json: merkmale(["allergien": "Birke"]))
-        a.setze("merkmal_setzen", .leer)
+        a.setze("meine_merkmale", json: merkmale([:]))
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
         await buehne.warteAuf(["Noah Brandt"])
         zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
         await buehne.warteAuf(["Allergien", "Beruf"])
         await buehne.atme(0.6)
-        await buehne.tippeText(" und Hasel", feld: "Allergien")
+        await buehne.tippeText("Köchin", feld: "Beruf")
         await buehne.atme()
-        let neu = DispatchGroup()
-        neu.enter()
-        a.setze("meine_merkmale", .sobald(neu, merkmale(["allergien": "Birke und Hasel"])))
+        a.setze("merkmal_setzen", .netzfehler(.timedOut))
+        a.setze("meine_merkmale", json: merkmale(["beruf": "Köchin"]))
         XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
-        await buehne.atme(0.6)
-        XCTAssertEqual(angesagt, ["Gespeichert."])
-        zustand.pfad = [.einstellungen]
-        await buehne.atme(0.7)
-        zustand.pfad.append(.blatt(.einwilligungen))
-        await buehne.atme(0.7)
-        XCTAssertFalse(buehne.enthaelt("Allergien"), "\(buehne.texte())")
-        neu.leave()
-        let da = await buehne.warte { self.buehne.knoten().map(\.wert).contains("Birke und Hasel") }
-        XCTAssertTrue(da, "\(buehne.texte())")
+        let fehlt = await buehne.warteAuf([KontoLogik.einwilligungOhneAntwort])
+        XCTAssertEqual(fehlt, [])
+        XCTAssertTrue(buehne.knoten().map(\.wert).contains("Köchin"))
+        XCTAssertFalse(frei("Sichern"), "Schon gespeichert.")
+        XCTAssertEqual(angesagt, [KontoLogik.einwilligungOhneAntwort])
+        XCTAssertEqual(haptik, [.error])
     }
 
     /// Ein Ladefehler ersetzt die Karten. Danach ist das Sichern von vorher noch unterwegs, also bleibt alles gesperrt.

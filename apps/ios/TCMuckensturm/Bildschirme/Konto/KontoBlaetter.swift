@@ -28,6 +28,7 @@ struct KontoBlattInhalt: View {
     var zaehle: (Int) -> Void = { _ in }
     /// Von der Bankseite zum Formular des Mandats; nil, wo es das nicht gibt.
     var zuMandat: (() -> Void)?
+    let erneut: Erneut
     let zu: () -> Void
     /// Gespeichert, der Haken stand da oder wurde verpasst: Blatt zu, der Text gehoert der Seite dahinter.
     let gespeichert: (String, Haken) -> Void
@@ -35,7 +36,6 @@ struct KontoBlattInhalt: View {
     let gescheitert: (String) -> Void
     /// Etwas hat sich geaendert: neu laden. Kommt zurueck, sobald der neue Stand da ist.
     let geaendert: () async -> Void
-    let erneut: () -> Void
 
     @State private var vorgang = Vorgang()
     /// Was beim Absenden dastand. Das Nachladen soll unter dem Haken weder Inhalt noch Knopf austauschen.
@@ -66,7 +66,7 @@ struct KontoBlattInhalt: View {
             case _ where ohneStand:
                 FormBlatt(titel: titel, art: art == .loeschen ? .blatt : .seite, zu: zu) {
                     if ausstehend == 0, let ladefehler {
-                        FehlerZeile(text: ladefehler, erneut: Erneut(laeuft: false, aktion: erneut))
+                        FehlerZeile(text: ladefehler, erneut: erneut)
                     } else {
                         ProgressView().tint(Farbe.muted).frame(maxWidth: .infinity).padding(.vertical, 40)
                     }
@@ -210,7 +210,7 @@ struct KontoBlattInhalt: View {
 
     @ViewBuilder private var einwilligungen: some View {
         if let f = inhalt?.merkmale.fehler {
-            FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
+            FehlerZeile(text: f, erneut: erneut)
         } else {
             Einwilligungen(
                 merkmale: KontoLogik.merkmale(inhalt?.merkmale.wert ?? []), daten: daten, offen: merkmale, zaehle: zaehle,
@@ -239,7 +239,7 @@ struct KontoBlattInhalt: View {
     @ViewBuilder private var bank: some View {
         switch KontoLogik.bankAnzeige(mandat: stand?.mandat) {
         case let .fehler(f):
-            FehlerZeile(text: f, erneut: Erneut(laeuft: false, aktion: erneut))
+            FehlerZeile(text: f, erneut: erneut)
         case let .mandat(alles):
             bankMandat(alles)
         case let .satz(text):
@@ -671,11 +671,11 @@ private struct Stammdatenformular: View {
             text: Binding(
                 get: { alle[f.name] ?? "" },
                 set: {
-                    let paarfehler = Profil.notfallPaar(alle) != nil
+                    let fehlte = Profil.notfallPaar(alle)?.feld
                     entwurf[f.name] = $0 == werte[f.name] ?? "" ? nil : $0
                     // "Beides oder keins" haengt an zwei Feldern: Behoben ist es erst, wenn sie zueinander passen.
-                    if paarfehler, Profil.notfallPaar(alle) == nil {
-                        ["notfall_name", "notfall_telefon"].forEach(vorgang.eingabeGeaendert)
+                    if let fehlte, Profil.notfallPaar(alle) == nil {
+                        [fehlte, f.name].forEach(vorgang.eingabeGeaendert)
                     } else if vorgang.fehler?.text != Profil.notfallPaarText {
                         vorgang.eingabeGeaendert(f.name)
                     }
@@ -907,12 +907,15 @@ private struct Einwilligungen: View {
                 zaehle(-1)
             }
             let r = await tun()
+            // Der Grund schickt hierher: Dann steht hier schon, was vielleicht doch angekommen ist.
+            if r.ohneAntwort { await geaendert() }
+            let text = r.ohneAntwort ? KontoLogik.einwilligungOhneAntwort : r.meldung
             // Die Absage gilt einem Text, der nicht mehr dasteht.
             if !r.ok, !r.ohneAntwort, !offen.verlassen, offen.texte[m.code] != entwurf { return }
-            offen.fehler[m.code] = r.ok ? nil : r.meldung
+            offen.fehler[m.code] = r.ok ? nil : text
             ErgebnisHaptik.senden(r.ok ? .success : .error)
             // Die Leiste dahinter liest sich selbst vor.
-            if offen.verlassen, !r.ok { gescheitert(r.meldung) } else { FehlerAnsage.senden(r.meldung) }
+            if offen.verlassen, !r.ok { gescheitert(text) } else { FehlerAnsage.senden(text) }
             if r.ok {
                 await geaendert()
                 // Erst jetzt steht der neue Wert da. Andere Entwuerfe und was seither getippt wurde, bleiben.

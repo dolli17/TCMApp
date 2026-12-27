@@ -87,6 +87,8 @@ enum KontoLogik {
     // Ohne Antwort kann es trotzdem geklappt haben: was dann zuerst zu pruefen ist. Der Knopf laedt nicht zum Wiederholen ein.
     static let mandatOhneAntwort =
         "Keine Antwort erhalten. Dein Mandat ist vielleicht schon erteilt. Sieh zuerst unter „Bankverbindung & Mandat“ nach."
+    static let einwilligungOhneAntwort =
+        "Keine Antwort erhalten. Sieh unter „Einwilligungen“ nach, ob die Änderung schon gilt."
     static let kuendigenOhneAntwort =
         "Keine Antwort erhalten. Schließe das Blatt und sieh nach: Steht unten „\(Kuendigung.zuruecknehmen)“, ist sie schon eingereicht."
     static let zuruecknehmenOhneAntwort =
