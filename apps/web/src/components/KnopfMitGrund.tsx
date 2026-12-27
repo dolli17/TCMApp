@@ -22,15 +22,17 @@ export function KnopfMitGrund({ fehler, children }: { fehler: Fehlschlag | null;
   const klappt = useRef<Animation[]>([]);
   // Beim Zuklappen steht der alte Grund noch da.
   const [steht, setSteht] = useState({ fehler, nr: 0 });
-  if (fehler && fehler !== steht.fehler) setSteht({ fehler, nr: steht.nr + 1 });
+  if (fehler && fehler !== steht.fehler) {
+    hoehe.current = grund.current?.offsetHeight ?? 0; // jetzt steht noch der alte Grund da, im Effekt schon der neue
+    setSteht({ fehler, nr: steht.nr + 1 });
+  }
 
   useLayoutEffect(() => {
     const g = grund.current, k = karte.current;
     if (!g || !k || !steht.fehler) return;
-    const unterwegs = klappt.current[0]?.playState === "running";
-    const von = unterwegs || !fehler ? g.offsetHeight : hoehe.current, deckt = Number(getComputedStyle(k).opacity), soll = fehler ? 1 : 0;
+    const von = fehler ? hoehe.current : g.offsetHeight, deckt = Number(getComputedStyle(k).opacity), soll = fehler ? 1 : 0;
     klappt.current.forEach((a) => a.cancel());
-    const nach = hoehe.current = fehler ? g.offsetHeight : 0;
+    const nach = fehler ? g.offsetHeight : 0;
     const still = wenigBewegung();
     // Erst der rote Kreis, dann zusammen mit dem Weg zurück der Grund
     const zeit = { duration: fehler ? 320 : 200, delay: fehler && !still ? KREIS_ROT : 0, easing: fehler ? WEICH : SCHWUNG, fill: "both" as const };

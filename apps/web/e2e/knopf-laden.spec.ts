@@ -308,6 +308,26 @@ test.describe("Knopf: Erfolg", () => {
     await expect.poll(() => stand(k)).toBe("ruhe");
     await expect(k.locator(".knopf-form")).toHaveCount(0);
   });
+
+  test("wer das Gerät dreht, sieht die Bestätigung trotzdem", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto/notfall");
+    await page.waitForLoadState("networkidle");
+    const feld = page.getByLabel("Verhältnis");
+    const k = page.getByRole("button", { name: "Speichern" });
+    const breite = () => k.evaluate((el: HTMLElement) => el.offsetWidth);
+    const vorher = await breite();
+
+    await feld.fill(await feld.inputValue() === "Mutter" ? "Vater" : "Mutter");
+    await k.click();
+    await expect.poll(() => stand(k), { timeout: 15_000, intervals: [30] }).toBe("erfolg");
+    await page.setViewportSize({ width: 800, height: 390 });
+    expect(await breite()).not.toBe(vorher);
+    await expect(k.locator(".knopf-form > .knopf-ergebnis")).toHaveCSS("opacity", "1");
+    await expect(k.locator(".knopf-form > .knopf-ergebnis")).toHaveText("Gespeichert");
+    await expect.poll(() => stand(k)).toBe("ruhe");
+  });
 });
 
 test.describe("Knopf: weniger Bewegung", () => {

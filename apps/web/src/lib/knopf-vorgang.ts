@@ -160,7 +160,8 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
   }
   const b = () => k.offsetWidth, h = () => k.offsetHeight;
   let breite = 0;
-  function neueBreite() { if (b() !== breite) ende(); }
+  let gedreht = ende;
+  function neueBreite() { if (b() !== breite) gedreht(); }
   /** Die Schicht `w` breit, in der Mitte des Knopfs. */
   const mass = (w: number) => {
     const rand = parseFloat(getComputedStyle(k).borderTopWidth);
@@ -168,13 +169,13 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
   };
 
   /** Beschriftung raus. Heißt der Knopf inzwischen anders, geht die alte und nicht die neue. */
-  function wortRaus() {
+  function wortRaus(dauer = 80) {
     if (label.textContent !== alt.textContent) {
       const geist = dazu(neu("knopf-ergebnis"));
       geist.append(alt);
-      bewege(geist, { opacity: [1, 0] }, 80);
+      bewege(geist, { opacity: [1, 0] }, dauer);
       bewege(label, { opacity: [0, 0] }, 0);
-    } else bewege(label, { opacity: [1, 0] }, 80);
+    } else bewege(label, { opacity: [1, 0] }, dauer);
   }
 
   return {
@@ -204,24 +205,39 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
       const kapsel = da.offsetWidth + 30;
       if (kapsel > breite) wort.remove(); // schmaler Knopf: der Haken genügt
 
+      /** Ohne Formen: Der ganze Knopf wird grün. */
+      const ruhig = (dauer: number) => {
+        const grund = flaeche();
+        wortRaus(dauer);
+        bewege(balken, { opacity: 0 }, dauer);
+        bewege(form, [grund, farbe("--green-satt")], dauer);
+        bewege(da, { opacity: [0, 1] }, dauer);
+        nach(dauer, frei);
+        nach(dauer + STEHT, () => {
+          gedreht = ende;
+          bewege(form, [farbe("--green-satt"), flaeche()], 120);
+          bewege(da, { opacity: [1, 0] }, 120);
+          bewege(label, { opacity: [0, 1] }, 120);
+          nach(120, ende);
+        });
+      };
+      /** Die Maße stimmen nicht mehr. Das Ergebnis bleibt trotzdem stehen, sonst sähe es niemand. */
+      gedreht = () => {
+        uhren.splice(0).forEach(clearTimeout);
+        bewegungen.splice(0).forEach((a) => a.cancel());
+        breite = b();
+        if (da.offsetWidth + 30 > breite) wort.remove();
+        ruhig(0);
+      };
+
       if (voll) bewege(balken, { translate: [getComputedStyle(balken).translate, stelle(1)] }, voll);
       else fuellt.pause();
       nach(voll, () => {
+        if (still) return ruhig(120);
         const grund = flaeche();
         wortRaus();
         bewege(balken, { opacity: 0 }, 80);
-        bewege(form, [grund, farbe("--green-satt")], still ? 120 : 260);
-        if (still) {
-          bewege(da, { opacity: [0, 1] }, 120);
-          nach(120, frei);
-          nach(120 + STEHT, () => {
-            bewege(form, [farbe("--green-satt"), flaeche()], 120);
-            bewege(da, { opacity: [1, 0] }, 120);
-            bewege(label, { opacity: [0, 1] }, 120);
-            nach(120, ende);
-          });
-          return;
-        }
+        bewege(form, [grund, farbe("--green-satt")], 260);
         const kreis = mass(h()), mitte = "-50% -50%";
         bewege(form, [{ ...mass(breite), scale: 1 }, { ...kreis, scale: 0.94 }], 340, 0, SCHWUNG);
         bewege(form, { scale: [0.94, 1] }, 240, 340, FEDER);
@@ -234,6 +250,7 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
         }
         nach(1020, frei);
         nach(1020 + STEHT, () => {
+          gedreht = ende;
           bewege(da, { opacity: [1, 0] }, 80);
           bewege(form, [farbe("--green-satt"), flaeche()], 260);
           // Die Feder als festes Maß: 9 % des Wegs wären bei breiten Knöpfen über 20 px.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type MouseEvent, type TransitionStartFunction } from "react";
+import { startTransition, useState, type MouseEvent, type TransitionStartFunction } from "react";
 import { MONATSNAMEN, staffelFehler, type StaffelZeile } from "@tcm/core";
 import { beitragsstaffelSetzen } from "@/app/admin/finanzen/aktionen";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
@@ -30,6 +30,7 @@ export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaend
 }) {
   const [zeilen, setZeilen] = useState<Eingabe[]>(() => alsEingaben(staffel));
   const [fehler, setFehler] = useState<string | null>(null);
+  const [speichert, setSpeichert] = useState(false);
 
   function uebernehmen(neu: Eingabe[]) {
     setFehler(null);
@@ -61,8 +62,10 @@ export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaend
     }));
     const falsch = staffelFehler(neu);
     if (falsch) return setFehler(falsch);
+    setSpeichert(true);
     starte(async () => {
       const e = await mitAntwort(beitragsstaffelSetzen(beitragsartId, neu));
+      startTransition(() => setSpeichert(false)); // endet zusammen mit `laeuft`, sonst wäre der Knopf dazwischen gesperrt und der Fokus weg
       if (e.ok) onGeaendert(false);
       onFertig(e);
     });
@@ -113,7 +116,7 @@ export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaend
         </button>
         {(zeilen.length > 0 || staffel.length > 0) && (
           <button type="button" className="knopf" disabled={laeuft} onClick={speichern}>
-            <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Anteil speichern</KnopfInhalt>
+            <KnopfInhalt laedt={speichert} ladetext="Wird gespeichert…">Anteil speichern</KnopfInhalt>
           </button>
         )}
       </div>
