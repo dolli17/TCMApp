@@ -415,7 +415,7 @@ class PlaetzeModell(
     }
 
     /** Der Plan, wie er jetzt ist. Null: Er laesst sich nicht laden, also ist nichts bewiesen. */
-    private suspend fun nachsehen(tag: String): List<TagesBelegung>? = try {
+    suspend fun nachsehen(tag: String): List<TagesBelegung>? = try {
         withTimeoutOrNull(NACHSEHEN) { quelle.tagesplan(tag) }
     } catch (e: CancellationException) {
         throw e
@@ -464,9 +464,10 @@ class PlaetzeModell(
         return Knopfstand.Gescheitert(Knopffehler(MitgliederLogik.ohneAntwort(vielleicht), ohneAntwort = true))
     }
 
+    private suspend fun imPlan(id: String): TagesBelegung? = nachsehen(fenster?.tag ?: datum)?.firstOrNull { it.belegungId == id }
+
     /** Ohne Antwort die Buchung, wie sie jetzt im Plan steht. */
-    private suspend fun dochNoch(r: PlatzErgebnis, id: String): TagesBelegung? =
-        if (r.ohneAntwort) nachsehen(fenster?.tag ?: datum)?.firstOrNull { it.belegungId == id } else null
+    private suspend fun dochNoch(r: PlatzErgebnis, id: String): TagesBelegung? = if (r.ohneAntwort) imPlan(id) else null
 
     /**
      * Zweimal gespeichert gilt derselbe Stand: Zeigt der Plan ihn ohne Antwort noch nicht (`doch`), laedt der Knopf zum
@@ -504,7 +505,7 @@ class PlaetzeModell(
         val name = platz(courtId)?.name?.trim()?.ifEmpty { null } ?: "Der Platz"
         val ende = Zeit.berlinTime(tag, start + dauer)
         val r = versuche(
-            listOf("buchen", stelle, typ, besetzung(mitglieder, gaeste), sucht, filter), tag,
+            listOf("buchen", stelle, ende, typ, besetzung(mitglieder, gaeste), sucht, filter), tag,
             { quelle.bucheplatz(courtId, beginn, typ, mitglieder, gaeste, sucht, filter) },
         ) { b, neu ->
             // Bestaetigt wird nur, was das Blatt zeigt, nicht noch die Mitspieler von davor oder eine andere Dauer.
@@ -527,30 +528,28 @@ class PlaetzeModell(
         return Knopfstand.Erfolg
     }
 
-    /** In diesem Blatt gilt die Besetzung von vorher nicht mehr. Seine Liste traege jemanden ungefragt ein oder aus. */
-    private var ueberholt: Fenster? = null
+    /** Fehlte schon eine Antwort: das Blatt und die Besetzungen, die von ihm stammen oder vorher galten. */
+    private var ungewiss: Pair<Fenster?, Set<Any>>? = null
 
     /**
-     * Gespeichert wird immer die ganze Besetzung. Ohne Antwort laedt der Knopf deshalb nur zum Wiederholen ein, solange
-     * im Plan noch die von vorher steht.
+     * Gespeichert wird immer die ganze Besetzung. Fehlte schon eine Antwort, zaehlt deshalb zuerst der Plan: Steht dort
+     * etwas Drittes, truege die Liste jemanden ungefragt ein oder aus. Dann geht nichts hinaus.
      */
     suspend fun speichern(id: String, mitglieder: List<String>, gaeste: List<String>): Knopfstand {
         val blatt = fenster
-        val geaendert = "Die Besetzung hat sich inzwischen geändert."
-        if (blatt != null && blatt === ueberholt) return offen(geaendert)
+        val neu = besetzung(mitglieder, gaeste)
+        val offen = ungewiss?.takeIf { it.first === blatt }?.second
+        val bekannt = (offen ?: setOfNotNull((blatt as? Fenster.Bestehend)?.belegung?.besetzung)) + neu
+        if (offen != null) imPlan(id)?.besetzung.let { if (it == null || it !in bekannt) return besetzungOffen(it) }
         val r = quelle.aendereMitspieler(id, mitglieder, gaeste)
-        val jetzt = dochNoch(r, id)?.besetzung
-        val doch = jetzt == besetzung(mitglieder, gaeste)
-        val vorher = (blatt as? Fenster.Bestehend)?.belegung?.besetzung
-        return when {
-            !r.ohneAntwort || doch || jetzt != null && jetzt == vorher -> gespeichert(r, id, doch)
-            jetzt == null || vorher == null -> offen("Die Mitspieler sind vielleicht schon gespeichert.")
-            else -> {
-                ueberholt = blatt
-                offen(geaendert)
-            }
-        }
+        if (!r.ohneAntwort) return gespeichert(r, id, doch = false)
+        ungewiss = blatt to bekannt
+        val jetzt = imPlan(id)?.besetzung
+        return if (jetzt == null || jetzt !in bekannt) besetzungOffen(jetzt) else gespeichert(r, id, doch = jetzt == neu)
     }
+
+    private fun besetzungOffen(jetzt: Any?): Knopfstand =
+        offen(if (jetzt == null) "Die Mitspieler sind vielleicht schon gespeichert." else "Die Besetzung hat sich inzwischen geändert.")
 
     /** Die Suche starten oder - mit nurFilter - nur den Filter einer laufenden Suche aendern. */
     suspend fun sucheSpeichern(id: String, filter: Suchfilter, nurFilter: Boolean): Knopfstand {
@@ -592,7 +591,8 @@ class PlaetzeModell(
 
     suspend fun umsetzen(id: String, courtId: String, tag: String, minute: Int, grund: String): Knopfstand {
         val dort = Markierung.Stelle(courtId, Zeit.berlinTime(tag, minute))
-        val r = versuche(listOf("umsetzen", id, dort), tag, { quelle.setzeUm(id, courtId, tag, minute, grund) }) { b, _ ->
+        val was = listOf("umsetzen", id, dort, Platzplan.nichtLeer(grund))
+        val r = versuche(was, tag, { quelle.setzeUm(id, courtId, tag, minute, grund) }) { b, _ ->
             b.belegungId == id && dort.trifft(b)
         }
         return ausgang(r, "Die Buchung ist vielleicht schon umgesetzt.", Markierung.Buchung(id))

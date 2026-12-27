@@ -206,14 +206,18 @@ class SpieleModell(
         if (unterwegs != null) return
         v.senden {
             unterwegs = id
-            val r = quelle.spieleMit(id)
-            if (r.ok) {
-                meldung = Hinweis(true, r.meldung)
-                laden()
-            } else {
-                withTimeoutOrNull(NACHSEHEN) { laden(behalten = true) }
+            val r = try {
+                quelle.spieleMit(id).also {
+                    if (it.ok) {
+                        meldung = Hinweis(true, it.meldung)
+                        laden()
+                    } else {
+                        withTimeoutOrNull(NACHSEHEN) { laden(behalten = true) }
+                    }
+                }
+            } finally {
+                unterwegs = null
             }
-            unterwegs = null
             val zeile = inhalt?.offen?.wert?.firstOrNull { it.belegungId == id }
             val dabei = r.ok || zeile?.binDabei == true || inhalt?.meine?.wert?.any { it.belegungId == id } == true
             val text = if (r.ohneAntwort) "Keine Antwort erhalten. Du bist vielleicht schon eingetragen. Lade neu und sieh zuerst nach." else r.meldung

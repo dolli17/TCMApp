@@ -87,6 +87,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -256,6 +257,8 @@ private fun ColumnScope.Geruest(
     k: Knoepfe,
     kopf: @Composable () -> Unit,
     fuss: (@Composable ColumnScope.() -> Unit)? = null,
+    /** Der Fuss wurde zuletzt durch einen Tipp in ihm selbst hoeher. */
+    amFuss: Boolean = false,
     inhalt: @Composable ColumnScope.() -> Unit,
 ) {
     val lage = remember { Fusslage() }
@@ -291,10 +294,15 @@ private fun ColumnScope.Geruest(
                 .fillMaxWidth()
                 .layout { messbar, grenzen ->
                     val standFest = !lage.rolltMit && lage.platz == grenzen.maxHeight
+                    // Es rollt immer nur einer, der andere steht auf 0.
+                    val stand = Snapshot.withoutReadObservation { inhaltRollt.value + allesRollt.value }
                     lage.platz = grenzen.maxHeight
                     val blatt = messbar.measure(grenzen)
-                    // Wird der Fuss selbst zu hoch, etwa durch den Grund am Knopf, bleibt er unter dem Finger stehen.
-                    if (lage.rolltMit && standFest) allesRollt.dispatchRawDelta(allesRollt.maxValue.toFloat())
+                    val rollt = if (lage.rolltMit) allesRollt else inhaltRollt
+                    // Wechselt der Fuss, bleibt stehen, was man angetippt hat: der Inhalt oder am Ende der Knopf.
+                    val amKnopf = lage.rolltMit && standFest && (amFuss || k.imWeg != null || k.vorgang.stand is Knopfstand.Gescheitert)
+                    val ziel = if (amKnopf) rollt.maxValue else stand
+                    Snapshot.withoutReadObservation { rollt.dispatchRawDelta((ziel - rollt.value).toFloat()) }
                     layout(blatt.width, blatt.height) { blatt.place(0, 0) }
                 }
                 .verticalScroll(allesRollt, enabled = lage.rolltMit),
@@ -1063,6 +1071,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
 
     Geruest(
         k,
+        amFuss = stornoOffen,
         kopf = { EntwurfKopf(null, zeit, PlaetzeLogik.blattUnterzeile(kicker.substringBefore(" · "), tag), blatt, marke) },
         fuss = if (!hatFuss) {
             null
@@ -1442,6 +1451,12 @@ private fun ColumnScope.UmsetzAnsicht(
         }
     }
 
+    // Den Plan des Buchungstags laedt der Tab neu, den hier niemand: Vielleicht scheiterte es, weil dort jetzt belegt ist.
+    LaunchedEffect(v.stand) {
+        val t = tag
+        if (v.stand is Knopfstand.Gescheitert && t != planTag) m.nachsehen(t)?.let { if (tag == t) andererTag = t to it }
+    }
+
     val laeuftSchon = (Zeit.datum(b.beginn) ?: Instant.MIN) <= jetzt
     // Bis zum Wechsel steht das gewaehlte Ziel da, auch wenn dahinter schon neu geladen ist.
     val belegung = k.blatt.fest(
@@ -1465,6 +1480,7 @@ private fun ColumnScope.UmsetzAnsicht(
     // Vorgewaehlt wird ein anderer Platz zur selben Zeit. Was man gewaehlt oder gesendet hat, wechselt aber nie von
     // selbst: Ist es nicht mehr frei, waehlt man neu.
     val vergeben = gewaehltFuer == tag && ziele.none { it.courtId == platzWahl && it.minute == minuteWahl }
+    LaunchedEffect(vergeben, belegung == null) { if (vergeben && belegung != null) platzWahl = null }
     val mitZiel = m.plaetze.filter { p -> ziele.any { it.courtId == p.id } }
     val platz = if (vergeben) null else mitZiel.firstOrNull { it.id == platzWahl } ?: mitZiel.firstOrNull { it.id != b.platzId } ?: mitZiel.firstOrNull()
     val minute = beginnAuf(platz?.id)

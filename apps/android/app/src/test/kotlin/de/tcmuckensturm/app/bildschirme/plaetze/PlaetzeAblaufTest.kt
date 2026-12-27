@@ -46,6 +46,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -496,11 +497,42 @@ class PlaetzeAblaufTest {
     @Config(qualifiers = "w640dp-h360dp-xhdpi", fontScale = 2f)
     fun beiGrosserSchriftRolltDerFussAuchQuerMit() = grosseSchrift()
 
+    /** Daneben ist gerade noch Platz: Der Fuss steht fest, bis ihn der Grund zu hoch macht. */
+    @Test
+    @Config(qualifiers = "w360dp-h640dp-xhdpi", fontScale = 2f)
+    fun beiGrosserSchriftBleibtDerFussErreichbar() = grosseSchrift()
+
+    /**
+     * Wer mitspielt, aendert auch den Hinweis im Fuss: Ohne ihn steht der Fuss hier fest, mit ihm rollt er mit. Was man
+     * antippt, bleibt dabei stehen.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h480dp-xhdpi", fontScale = 2f)
+    fun eingabenVerschiebenDasBlattNicht() {
+        zeige(Gehalten()) { buchenAuf(platz("p2")!!, 17 * 60) }
+        warte(1_000)
+        fun stand() = rollt.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        compose.onNodeWithContentDescription("Mitspieler suchen").performTextInput("Eva")
+        compose.waitForIdle()
+        warte(500)
+        for (tipp in listOf("Muster, Eva", "Doppel", "Einzel")) {
+            rolle(150f - stand())
+            val (vorher, bereich) = stand() to hoehe(rollt)
+            assertEquals(150f, vorher, 1f)
+            tippe(tipp)
+            warte(1_000)
+            assertNotEquals("der Fuss wechselt mit $tipp", bereich, hoehe(rollt))
+            assertEquals("nach $tipp", vorher, stand(), 1f)
+        }
+    }
+
     private fun grosseSchrift() {
         val q = Gehalten(PlatzAttrappe(platzrechte = true))
         zeige(q) { oeffne(PlatzAttrappe.FREMD) }
         assertEquals("oeffnet am Anfang", 0f, rollt.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value())
+        val zuSehen = hoehe(knopf("Buchung stornieren")) > 0f
         tippe("Buchung stornieren")
+        if (zuSehen) assertTrue("der Fuss bleibt unter dem Finger", hoehe(knopf("Wirklich stornieren")) > 0f)
         val grund = compose.onNode(hasSetTextAction() and hasContentDescription("Grund"))
         grund.performTextInput("Regen")
         compose.waitForIdle()
@@ -580,16 +612,39 @@ class PlaetzeAblaufTest {
         compose.onNodeWithText(ERNEUT_VERSUCHEN).assertDoesNotExist()
         tippe("Mitspieler speichern")
         warte(1_500)
-        assertEquals("dieses Blatt speichert nichts mehr", 1, q.antworten.size)
+        assertEquals(1, q.antworten.size)
         zaehle("Die Besetzung hat sich inzwischen geändert.").assertCountEquals(1)
+    }
+
+    /** Eva kommt erst dazu, als der Knopf schon zum Wiederholen einlaedt. */
+    @Test
+    fun vorDemWiederholenZaehltDerNeuePlan() {
+        val (q, m) = ohneAnnaGespeichert(danach = listOf("m4"))
+        q.innen.belegung = listOf(eigenesDoppel.copy(spielerIds = listOf("m4", "m1")))
+        tippe(ERNEUT_VERSUCHEN)
+        warte(1_500)
+        assertEquals("Eva floege wieder hinaus", 1, q.antworten.size)
+        zaehle("Die Besetzung hat sich inzwischen geändert.").assertCountEquals(1)
+        compose.onNodeWithText(ERNEUT_VERSUCHEN).assertDoesNotExist()
+        q.innen.belegung = listOf(eigenesDoppel)
+        tippe("Mitspieler speichern")
+        q.antworten.antworte(PlatzErgebnis(true, "Mitspieler aktualisiert."))
+        warte(1_500)
+        assertNull("Eva ist wieder ausgetragen", m.fenster)
     }
 
     /** Ob inzwischen jemand anderes mitspielt, weiss dann niemand. */
     @Test
-    fun ohnePlanLaedtNichtsZumWiederholenEin() {
-        ohneAnnaGespeichert(danach = null)
+    fun ohnePlanWirdNichtsUeberschrieben() {
+        val (q, _) = ohneAnnaGespeichert(danach = null)
         zaehle("Die Mitspieler sind vielleicht schon gespeichert.").assertCountEquals(1)
         compose.onNodeWithText(ERNEUT_VERSUCHEN).assertDoesNotExist()
+        tippe("Mitspieler speichern")
+        warte(1_500)
+        assertEquals("immer noch kein Plan", 1, q.antworten.size)
+        q.innen.fehler = null
+        tippe("Mitspieler speichern")
+        assertEquals(2, q.antworten.size)
     }
 
     /** Beim Filter gilt zweimal gesendet derselbe Stand. */
@@ -698,10 +753,38 @@ class PlaetzeAblaufTest {
         warte(500)
         zaehle("Neu: ").assertCountEquals(0)
         knopf("Hierhin umsetzen").assertIsNotEnabled()
+        q.innen.belegung = q.innen.belegung.dropLast(1)
+        compose.runOnUiThread { m.vonHand() }
+        compose.waitForIdle()
+        warte(500)
+        zaehle("Neu: ").assertCountEquals(0)
+        knopf("Hierhin umsetzen").assertIsNotEnabled()
         tippe(compose.onAllNodes(hasText("Platz 4") and hasClickAction()).onLast())
         tippe("Hierhin umsetzen")
         assertEquals(listOf(erstes, "p4 um 960"), q.ziele)
     }
+
+    /** Der Plan des anderen Tags steht nur im Blatt. Nach einem Fehler zaehlt der neue. */
+    @Test
+    fun auchAmAnderenTagIstEinVergebenesZielNichtGewaehlt() {
+        val q = Gehalten(PlatzAttrappe(platzrechte = true))
+        zeige(q) { oeffne(PlatzAttrappe.EIGENE) }
+        tippe("Umsetzen")
+        tippe(freitag)
+        tippe("Hierhin umsetzen")
+        q.innen.andererTag = listOf(
+            PlatzAttrappe.SPERRE.copy(platzId = "p2", beginn = "2026-10-30T07:00:00Z", ende = "2026-10-30T20:00:00Z"),
+        )
+        q.antworten.antworte(PlatzErgebnis(false, "Der Platz ist zu dieser Zeit belegt."))
+        warte(1_500)
+        zaehle("Neu: ").assertCountEquals(0)
+        zaehle(NICHT_FREI).assertCountEquals(1)
+        knopf("Hierhin umsetzen").assertIsNotEnabled()
+        zaehle("Der Platz ist zu dieser Zeit belegt.").assertCountEquals(1)
+    }
+
+    /** Der erste steht in der Tagesleiste dahinter. */
+    private val freitag get() = compose.onAllNodes(hasContentDescription("Freitag, 30. Oktober") and hasClickAction())[1]
 
     /** "Doch nicht" verwirft. Sonst ginge die alte Endzeit beim naechsten Mal ungefragt mit hinaus. */
     @Test
@@ -723,8 +806,6 @@ class PlaetzeAblaufTest {
         zeige(q) { oeffne(PlatzAttrappe.EIGENE) }
         tippe("Umsetzen")
         val vorher = q.innen.tagesplanAufrufe
-        // Der erste steht in der Tagesleiste dahinter.
-        val freitag = compose.onAllNodes(hasContentDescription("Freitag, 30. Oktober") and hasClickAction())[1]
         tippe(freitag)
         assertEquals(vorher + 1, q.innen.tagesplanAufrufe)
         tippe(freitag)
@@ -811,6 +892,11 @@ class PlaetzeAblaufTest {
         zaehle("Das Spiel ist schon voll.").assertCountEquals(1)
         tippe(mitspielen)
         assertEquals(2, q.antworten.size)
+        compose.runOnUiThread { q.antworten.last().cancel() }
+        compose.waitForIdle()
+        warte(64)
+        tippe(mitspielen)
+        assertEquals("auch ein Abbruch gibt die Liste frei", 3, q.antworten.size)
     }
 
     /** Der neue Termin schiebt die Zeile vielleicht aus dem Bild, deshalb sagt es immer die Leiste. Ein Impuls. */
