@@ -51,6 +51,8 @@ class MitgliederAttrappe(
     /** Nach dem naechsten Laden: andere Mitgliedschaft und Gemeinschaft (jemand hat inzwischen etwas geaendert). */
     var neuerStand = false
 
+    var pfandCent = 5000
+
     /** Der Code zu `ladefehler`, etwa 42501. */
     var ladefehlerCode: String? = null
 
@@ -105,7 +107,7 @@ class MitgliederAttrappe(
     private fun clara(): PersonAkte = PersonAkte(
         AktePerson("clara", "Clara", "Beispiel", "clara@tcm.local", "1990-04-01", null, null),
         mitglied = true,
-        pfandCent = 5000,
+        pfandCent = pfandCent,
         mitgliedschaften = listOfNotNull(
             if (schlicht) {
                 AkteMitgliedschaft(id = if (neuerStand) "ms-clara-2" else "ms-clara", nummer = "1042", beginn = "2020-01-01", spielrecht = "aktiv")

@@ -403,12 +403,11 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, blat
 
     // Die Vorschau aendert nichts und darf beliebig oft kommen.
     fun pruefen() = vorgang.senden {
-        // Kommt keine neue, gilt auch die davor nicht mehr.
-        vorschau = null
         m.quelle.vorschau(form).fold(
             onSuccess = {
                 vorschau = it
-                Knopfstand.Ruhe
+                // Aus "Vorschau" oder "Erneut versuchen" wird "3 Termine anlegen".
+                Knopfstand.Umbenannt
             },
             onFailure = { Knopfstand.Gescheitert(Knopffehler(it.message ?: "", erneut = (it as? Meldung)?.ohneAntwort == true)) },
         )
@@ -430,9 +429,8 @@ private fun SerieAnlegenBlatt(m: VerwaltungModell, stand: VerwaltungsStand, blat
         knopf = if (v.isNullOrEmpty()) "Vorschau" else VerwaltungLogik.anlegenText(v.size, kollisionen.size),
         knopfGesperrt = form.title.isBlank() || schritt == VerwaltungLogik.SerienAktion.LEER,
         speichern = {
-            // Angelegt wird nur, was gerade zu sehen ist. Kam vor dem naechsten Bild noch eine Eingabe oder erst die
-            // Vorschau selbst, wird geprueft, und auch, solange der Knopf noch zum Wiederholen einlaedt.
-            when (if (vorschau === v && vorgang.steht?.erneut != true) schritt else VerwaltungLogik.SerienAktion.PRUEFEN) {
+            // Angelegt wird nur, was gerade zu sehen ist. Kam vor dem naechsten Bild noch eine Eingabe, wird geprueft.
+            when (if (vorschau === v) schritt else VerwaltungLogik.SerienAktion.PRUEFEN) {
                 VerwaltungLogik.SerienAktion.PRUEFEN -> pruefen()
                 VerwaltungLogik.SerienAktion.LEER -> Unit
                 VerwaltungLogik.SerienAktion.NACHFRAGEN -> nachfragen = true

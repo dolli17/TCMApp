@@ -201,6 +201,7 @@ class VerwaltungAblaufTest {
         zeige(q, VerwaltungBlatt.SerieAnlegen)
         schreibe("Titel", "Jugendtraining")
         tippe("Vorschau")
+        warte(500)
         val name = VerwaltungLogik.anlegenText(2, 0)
         tippe(name)
         assertEquals(1, q.antworten.size)
@@ -211,6 +212,7 @@ class VerwaltungAblaufTest {
         compose.onNodeWithText(name).assertDoesNotExist()
         knopf("Vorschau").assertIsEnabled()
         tippe("Vorschau")
+        warte(500)
         assertEquals("nur geprueft", 1, q.antworten.size)
         knopf(name).assertIsEnabled()
     }
@@ -232,53 +234,28 @@ class VerwaltungAblaufTest {
         assertEquals(0, zu)
     }
 
-    /** Der Knopf heisst noch "Vorschau", die Antwort ist aber schon da: Auch dann legt ein zweiter Tipp nichts an. */
+    /** Aus "Vorschau" wird "2 Termine anlegen": Ein Doppeltipp galt noch der Vorschau. */
     @Test
-    fun zweiterTippAufVorschauLegtNichtsAn() {
+    fun doppeltippAufVorschauLegtNichtsAn() {
         val q = Gehalten(VerwaltungAttrappe())
-        val wartet = CompletableDeferred<Unit>()
         q.vorschau = Result.success(VerwaltungAttrappe.TERMINE.filter { it.belegungId == null })
-        q.vorschauWartet = wartet
         zeige(q, VerwaltungBlatt.SerieAnlegen)
         schreibe("Titel", "Jugendtraining")
         tippe("Vorschau")
-        val nochVorschau = knopf("Vorschau")
-        compose.runOnUiThread { wartet.complete(Unit) }
-        tippe(nochVorschau)
+        warte(200)
+        val anlegen = knopf(VerwaltungLogik.anlegenText(2, 0))
+        anlegen.performTouchInput { click() }
+        tippe(anlegen)
         warte(500)
         assertEquals("nichts angelegt", 0, q.antworten.size)
-        assertEquals("noch einmal geprueft", 2, q.innen.aufrufe.count { it.startsWith("vorschau") })
-        tippe(VerwaltungLogik.anlegenText(2, 0))
+        anlegen.assertIsEnabled()
+        tippe(anlegen)
         assertEquals(1, q.antworten.size)
     }
 
-    /** Zwei Vorschauen, die zweite ohne Antwort: Der Knopf laedt zum Wiederholen ein, nicht zum Anlegen. */
+    /** Die Vorschau ist da, der Knopf heisst aber noch kurz "Erneut versuchen": Ein Druck darauf legt nichts an. */
     @Test
-    fun erneutVersuchenLegtNachEinerFrueherenVorschauNichtsAn() {
-        val q = Gehalten(VerwaltungAttrappe())
-        val wartet = CompletableDeferred<Unit>()
-        val frei = Result.success(VerwaltungAttrappe.TERMINE.filter { it.belegungId == null })
-        q.vorschau = frei
-        q.vorschauWartet = wartet
-        zeige(q, VerwaltungBlatt.SerieAnlegen)
-        schreibe("Titel", "Jugendtraining")
-        tippe("Vorschau")
-        val nochVorschau = knopf("Vorschau")
-        compose.runOnUiThread { wartet.complete(Unit) }
-        compose.runOnUiThread { q.vorschau = Result.failure(Meldung(KEIN_NETZ, ohneAntwort = true)) }
-        tippe(nochVorschau)
-        warte(1_500)
-        q.vorschau = frei
-        tippe(ERNEUT_VERSUCHEN)
-        warte(500)
-        assertEquals("nichts angelegt", 0, q.antworten.size)
-        assertEquals("nur geprueft", 3, q.innen.aufrufe.count { it.startsWith("vorschau") })
-        knopf(VerwaltungLogik.anlegenText(2, 0)).assertIsEnabled()
-    }
-
-    /** Die Vorschau ist da, der Knopf heisst aber noch kurz "Erneut versuchen". */
-    @Test
-    fun solangeErneutVersuchenDastehtWirdNichtsAngelegt() {
+    fun druckAufErneutVersuchenLegtNichtsAn() {
         val q = Gehalten(VerwaltungAttrappe())
         q.vorschau = Result.failure(Meldung(KEIN_NETZ, ohneAntwort = true))
         zeige(q, VerwaltungBlatt.SerieAnlegen)
@@ -286,16 +263,20 @@ class VerwaltungAblaufTest {
         tippe("Vorschau")
         warte(1_500)
         q.vorschau = Result.success(VerwaltungAttrappe.TERMINE.filter { it.belegungId == null })
-        val nochErneut = knopf(ERNEUT_VERSUCHEN)
-        nochErneut.performSemanticsAction(SemanticsActions.OnClick)
+        val erneut = knopf(ERNEUT_VERSUCHEN)
+        erneut.performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         warte(32)
-        nochErneut.assertExists()
         compose.onNodeWithText("Vorschau").assertExists()
-        tippe(nochErneut)
-        warte(500)
+        erneut.performTouchInput { down(center) }
+        compose.waitForIdle()
+        warte(1_000)
+        val anlegen = knopf(VerwaltungLogik.anlegenText(2, 0))
+        anlegen.performTouchInput { up() }
+        compose.waitForIdle()
+        warte(100)
         assertEquals("nichts angelegt", 0, q.antworten.size)
-        tippe(VerwaltungLogik.anlegenText(2, 0))
+        tippe(anlegen)
         assertEquals(1, q.antworten.size)
     }
 
@@ -622,9 +603,11 @@ class VerwaltungAblaufTest {
         zeige(q, VerwaltungBlatt.SerieAnlegen)
         schreibe("Titel", "Jugendtraining")
         tippe("Vorschau")
+        warte(500)
         val anlegen = knopf(VerwaltungLogik.anlegenText(2, 0)).assertIsEnabled()
         compose.onNode(hasContentDescription("Titel")).performTextReplacement("Training")
         tippe(anlegen)
+        warte(500)
         assertEquals(0, q.antworten.size)
         knopf(VerwaltungLogik.anlegenText(2, 0)).assertIsEnabled()
     }
@@ -639,11 +622,13 @@ class VerwaltungAblaufTest {
         val im = VerwaltungAttrappe.TERMINE.count { it.belegungId != null }
         val anlegen = VerwaltungLogik.anlegenText(VerwaltungAttrappe.TERMINE.size, im)
         tippe("Vorschau")
+        warte(500)
         knopf(anlegen).performSemanticsAction(SemanticsActions.OnClick)
         titel.performTextReplacement("Training")
         compose.waitForIdle()
         warte(64)
         tippe("Vorschau")
+        warte(500)
         compose.onNodeWithText("Doch nicht").assertDoesNotExist()
         tippe(anlegen)
         val ja = verdraengen(im)

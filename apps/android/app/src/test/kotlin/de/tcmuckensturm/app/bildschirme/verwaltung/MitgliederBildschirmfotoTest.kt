@@ -433,6 +433,21 @@ class MitgliederBildschirmfotoTest {
         assertEquals(listOf("schluessel ms-clara true ohneForderung=true"), q.aufrufe)
     }
 
+    /** Welches Pfand entsteht, bestimmt der Verein beim Absenden: Vor dem zweiten Versuch steht da, was jetzt gilt. */
+    @Test
+    fun nachFehlenderAntwortZeigtDasBlattDasNeuePfand() {
+        val q = MitgliederAttrappe(schlicht = true, schreibfehler = "Keine Verbindung zum Server.")
+        q.ohneAntwort = true
+        val m = mitglied(q)
+        setze(dunkel = false) { Blatt { SchluesselBlatt(m, blatt(m)) } }
+        q.pfandCent = 8000
+        compose.onNodeWithText("Ausgeben").performClick()
+        compose.waitUntil { m.stand?.akte?.pfandCent == 8000 }
+        compose.waitForIdle()
+        compose.onNodeWithText(MitgliederLogik.AUSGEBEN_OFFEN, substring = true).assertExists()
+        compose.onNodeWithText("Der Verein fordert 80,00\u00a0€ Schlüsselpfand, fällig heute.").assertExists()
+    }
+
     /**
      * Ein offenes Blatt gehoert zur Mitgliedschaft beim Oeffnen: Gibt es nach
      * einem Neuladen eine neuere, schreibt es nicht, sondern schliesst mit

@@ -115,7 +115,7 @@ class MitgliederdatenServerTest : ServerTest() {
     fun keinRechtstextSagtNurDieDatenbank() = runBlocking {
         server.rpc("rechtstexte_uebersicht", "[]")
         assertEquals(emptyList<Any>(), daten.rechtstexte())
-        for (keine in Antwort.KEINE_KENNUNG.filter { it.text != "[]" } + Antwort(200, "[null]")) {
+        for (keine in Antwort.KEINE_KENNUNG.filter { it.text != "[]" } + Antwort(200, "[{}]")) {
             server.rpc("rechtstexte_uebersicht", keine)
             assertEquals(keine.text, ALLGEMEIN, meldung { daten.rechtstexte() })
         }

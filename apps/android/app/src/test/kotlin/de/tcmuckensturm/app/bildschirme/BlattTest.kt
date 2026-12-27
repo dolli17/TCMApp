@@ -121,7 +121,7 @@ class BlattTest {
         var text by rememberSaveable { mutableStateOf("") }
         BlattSchutz(b, ungesichert = text.isNotEmpty())
         Column(Modifier.eingabenStehen(b.vorgang).verticalScroll(scroll)) {
-            Text("Stand ${b.fest(geladen)}")
+            Text("Stand ${b.fest(geladen, auchOhneAntwort = true)}")
             b.ergebnis?.let { Text(it) }
             RahmenFeld("Name", text, b.vorgang.eingabe { text = it }, Modifier.testTag("feld"), fehler = b.vorgang.feldfehler("name"))
             KnopfGruppe(b.vorgang, rot = rot) {

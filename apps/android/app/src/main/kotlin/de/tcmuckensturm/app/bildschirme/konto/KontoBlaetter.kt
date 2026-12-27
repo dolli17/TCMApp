@@ -280,8 +280,8 @@ fun KontoBlattInhalt(
         // Zeigen immer den neuesten Stand.
         KontoBlatt.EINWILLIGUNGEN -> blatt.geladen(inhalt) { false }
         KontoBlatt.BANK -> inhalt
-        KontoBlatt.MANDAT -> blatt.fest(blatt.geladen(inhalt) { it?.mandatFehler != null })
-        else -> blatt.fest(blatt.geladen(inhalt) { it?.profil?.fehler != null })
+        KontoBlatt.MANDAT -> blatt.fest(blatt.geladen(inhalt) { it?.mandatFehler != null }, auchOhneAntwort = true)
+        else -> blatt.fest(blatt.geladen(inhalt) { it?.profil?.fehler != null }, auchOhneAntwort = true)
     }
     val senden: Senden = { offen, felder, tun -> blatt.senden(offen, nachladen, felder, tun = tun) }
     when (art) {

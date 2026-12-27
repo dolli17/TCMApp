@@ -109,11 +109,12 @@ class Blatt internal constructor(val vorgang: Knopfvorgang = Knopfvorgang()) {
 
     /**
      * Haelt einen Wert vom Absenden bis zum Wechsel fest: Dahinter ist dann schon neu geladen, aber Inhalt, Knopfname
-     * und Platz sollen bleiben. Einmal je Blatt.
+     * und Platz sollen bleiben. Einmal je Blatt. `auchOhneAntwort`: Der zweite Versuch gilt noch demselben Stand, weil
+     * die Eingaben auf ihm beruhen. Sonst zeigt das Blatt dann wieder, was jetzt gilt.
      */
     @Suppress("UNCHECKED_CAST")
-    fun <T> fest(wert: T): T {
-        if (!vorgang.haelt) festgehalten = wert
+    fun <T> fest(wert: T, auchOhneAntwort: Boolean = false): T {
+        if (!(if (auchOhneAntwort) vorgang.haelt else vorgang.gesperrt)) festgehalten = wert
         return festgehalten as T
     }
 

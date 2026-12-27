@@ -192,7 +192,7 @@ class Mitgliederdaten(client: SupabaseClient) : MitgliederQuelle {
         rpc.liste("beitragsarten_uebersicht", buildJsonObject { put("p_jahr", jahr) })
 
     override suspend fun rechtstexte(): List<RechtstextFassung> =
-        Verwaltung.rechtstexteLesen(rpc.jsonGeprueft("rechtstexte_uebersicht") { a -> a is JsonArray && a.all { it is JsonObject } })
+        Verwaltung.rechtstexteLesen(rpc.jsonGeprueft("rechtstexte_uebersicht") { a -> a is JsonArray && a.all { it is JsonObject && "code" in it } })
 
     // ---- Schreiben ------------------------------------------------------------------
 

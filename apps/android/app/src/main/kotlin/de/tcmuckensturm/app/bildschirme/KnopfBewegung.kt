@@ -99,8 +99,8 @@ class Knopfdruck internal constructor(private val vorgang: Knopfvorgang?, ohneBe
     /** Die Seite sperrt den Knopf. */
     internal var zu by mutableStateOf(false)
 
-    /** Gesperrt, weil der eigene Vorgang laeuft oder sein Haken steht: Dabei behaelt er den Fokus der Tastatur. */
-    internal val haelt: Boolean get() = vorgang?.gesperrt == true
+    /** Gesperrt durch den eigenen Vorgang, etwa solange er laeuft: Dabei behaelt er den Fokus der Tastatur. */
+    internal val haelt: Boolean get() = vorgang?.knopfZu == true
 
     /** Nimmt keine Tipps an. Der eigene Vorgang sperrt sofort, nicht erst mit dem naechsten Bild. */
     internal val gesperrt: Boolean get() = zu || haelt

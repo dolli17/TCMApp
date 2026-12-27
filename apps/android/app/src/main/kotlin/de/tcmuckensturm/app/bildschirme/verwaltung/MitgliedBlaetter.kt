@@ -119,6 +119,7 @@ private val PartnerSpeicher = listSaver<PersonZeile?, String?>(
 fun GemeinschaftBlatt(m: MitgliedModell, blatt: Blatt) {
     val v = blatt.vorgang
     val mitgliedschaftId = rememberMitgliedschaftBeimOeffnen(m, blatt)
+    val name = blatt.fest(m.stand?.akte?.person?.name ?: "")
     // Die Eingaben ueberstehen eine Drehung; Treffer und Arten laedt das Blatt neu.
     var suche by rememberSaveable { mutableStateOf("") }
     // null: noch keine Antwort auf die Suche.
@@ -174,7 +175,7 @@ fun GemeinschaftBlatt(m: MitgliedModell, blatt: Blatt) {
             if (p != null && a != null) v.senden { m.bilden(mitgliedschaftId, p, a, korrektur) }
         },
     ) {
-        BlattKicker(m.stand?.akte?.person?.name ?: "")
+        BlattKicker(name)
         AbschnittTitel("Partner", verweis = if (partner != null) "Ändern" else null, verweisName = "Partner ändern", aktion = v.tipp { partner = null })
         val p = partner
         if (p != null) {

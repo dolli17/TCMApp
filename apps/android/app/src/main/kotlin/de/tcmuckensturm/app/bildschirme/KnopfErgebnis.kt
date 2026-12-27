@@ -106,6 +106,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -125,6 +126,9 @@ private const val AUF = 320
 private const val ZU = 200
 private const val SCHRIFT_AUS = 80
 private const val UEBERBLENDEN = 120
+
+/** So lange steht ein neuer Name da, bevor der Knopf wieder etwas annimmt. */
+private const val NEUER_NAME = 400L
 
 /** So lange bleibt der Knopf nach dem bestaetigten Erfolg stehen: Kreis und Haken. In Millisekunden. */
 internal const val HAKEN_STEHT = (ZUM_HAKEN + HAKEN).toLong()
@@ -150,6 +154,12 @@ class Knopffehler(val text: String, val erneut: Boolean = false, val feld: Strin
 @Immutable
 sealed interface Knopfstand {
     data object Ruhe : Knopfstand
+
+    /**
+     * Wie [Ruhe], aber der Knopf heisst danach anders und tut etwas anderes. Bis man das lesen konnte, nimmt er nichts
+     * an: Ein Doppeltipp galt noch dem alten Namen.
+     */
+    data object Umbenannt : Knopfstand
 
     data object Laedt : Knopfstand
 
@@ -192,6 +202,9 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
     /** Der Haken steht am Knopf, der Wechsel folgt. */
     val bestaetigt: Boolean get() = stand is Knopfstand.Geschafft
     val gesperrt: Boolean get() = laeuft || bestaetigt
+
+    /** Der Knopf nimmt nichts an, Eingaben vielleicht schon wieder. */
+    internal val knopfZu: Boolean get() = gesperrt || stand == Knopfstand.Umbenannt
 
     /** Jeder Versuch zaehlt fuer sich, auch wenn er genauso endet wie der vorige. */
     internal var nummer by mutableIntStateOf(0)
@@ -279,7 +292,7 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
      * es ausging; [Knopfstand.Ruhe] heisst, dass am Knopf nichts zu melden ist (etwa weil eine Rueckfrage folgt).
      */
     fun senden(arbeit: suspend () -> Knopfstand) {
-        if (gesperrt || gehtZu()) return
+        if (knopfZu || gehtZu()) return
         nummer++
         beginn = null
         anteil = 0f
@@ -349,9 +362,9 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
         if (stand is Knopfstand.Gescheitert) stand = Knopfstand.Ruhe
     }
 
-    /** Nach einem Erfolg, wenn derselbe Knopf noch einmal gebraucht wird. */
+    /** Nach einem Erfolg oder einem neuen Namen, wenn derselbe Knopf noch einmal gebraucht wird. */
     fun freigeben() {
-        if (stand == Knopfstand.Erfolg) stand = Knopfstand.Ruhe
+        if (stand == Knopfstand.Erfolg || stand == Knopfstand.Umbenannt) stand = Knopfstand.Ruhe
     }
 
     internal fun beenden() = arbeitet.cancel()
@@ -453,7 +466,7 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
         launch { formLoesen() }
         launch { benennen(vorgang.grund.ohneFeld()) }
         when {
-            stand == Knopfstand.Ruhe -> blenden(balken, 0f)
+            stand == Knopfstand.Ruhe || stand == Knopfstand.Umbenannt -> blenden(balken, 0f)
             stand == Knopfstand.Erfolg && vorgang.laeuftVoll -> fuellen()
             else -> laden()
         }
@@ -724,6 +737,12 @@ fun KnopfGruppe(
             beiFehler = { haptik.performHapticFeedback(HapticFeedbackType.Reject) },
             beiHaken = { vorgang.spueren(haptik) },
         )
+    }
+
+    LaunchedEffect(vorgang, vorgang.nummer, vorgang.stand) {
+        if (vorgang.stand != Knopfstand.Umbenannt) return@LaunchedEffect
+        delay(NEUER_NAME)
+        vorgang.freigeben()
     }
 
     // Der Grund, der am Knopf steht und noch gilt: Beim naechsten Versuch gilt er nicht mehr, auch wenn sein Platz bleibt.
