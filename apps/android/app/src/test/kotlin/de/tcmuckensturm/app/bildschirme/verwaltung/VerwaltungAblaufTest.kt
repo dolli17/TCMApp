@@ -358,6 +358,7 @@ class VerwaltungAblaufTest {
         assertEquals(1, q.antworten.size)
 
         q.antworte(PlatzErgebnis(false, KEIN_NETZ, ohneAntwort = true))
+        knopf("Änderung speichern").assertIsNotEnabled()
         warte(1_500)
         val satz = "Die Serie ist vielleicht schon beendet."
         compose.onNodeWithText(satz, substring = true).assertExists()
@@ -367,6 +368,12 @@ class VerwaltungAblaufTest {
         compose.onNodeWithText(satz, substring = true).assertDoesNotExist()
         assertEquals(2, q.antworten.size)
         knopf("Serie beenden").assertIsNotEnabled()
+        // Bis der Grund zu lesen ist, sendet keiner der beiden. Sonst ginge die Rueckfrage des anderen ins Leere.
+        q.antworte(PlatzErgebnis(false, KEIN_NETZ, ohneAntwort = true))
+        knopf("Serie beenden").assertIsNotEnabled()
+        warte(1_500)
+        knopf("Serie beenden").assertIsEnabled()
+        tippe("Änderung speichern")
         q.antworte()
         warte(600)
         assertEquals(1, zu)

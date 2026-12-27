@@ -107,7 +107,8 @@ fun PasswortSetzenBildschirm(zustand: PasswortZustand) {
                 } else {
                     vorgang.senden {
                         sitzung.passwortSpeichern(neu)
-                            ?.let { Knopfstand.Gescheitert(Knopffehler(if (it.ohneAntwort) PasswortTexte.PASSWORT_OFFEN else it.text)) }
+                            ?.let { Knopffehler(if (it.ohneAntwort) PasswortTexte.PASSWORT_OFFEN else it.text, ohneAntwort = it.ohneAntwort) }
+                            ?.let(Knopfstand::Gescheitert)
                             ?: Knopfstand.Geschafft(PasswortTexte.GESPEICHERT)
                     }
                 }

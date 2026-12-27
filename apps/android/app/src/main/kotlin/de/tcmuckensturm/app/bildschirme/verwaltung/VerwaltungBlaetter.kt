@@ -147,7 +147,7 @@ internal fun FormBlatt(
             leiste = {
                 KnopfGruppe(vorgang, inLeiste = true) {
                     // Sendet der andere Knopf, nimmt dieser nichts an, sieht aber aus wie vorher.
-                    val wartet = vorgang !== blatt.vorgang && blatt.vorgang.gesperrt
+                    val wartet = vorgang !== blatt.vorgang && blatt.vorgang.knopfZu
                     GrossKnopf(knopf, gesperrt = knopfGesperrt, laeuft = wartet && !knopfGesperrt, bild = it, aktion = speichern)
                 }
                 if (fussHinweis != null) {
@@ -570,7 +570,7 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
         }
         // Zerstoerendes am Ende, mit Rueckfrage.
         KnopfGruppe(if (beendet) v else ruht, rot = true) { bild ->
-            val druck = rememberKnopfdruck(gesperrt = !beendet && v.gesperrt, vorgang = bild.vorgang)
+            val druck = rememberKnopfdruck(gesperrt = !beendet && v.knopfZu, vorgang = bild.vorgang)
             Box(
                 Modifier
                     .fillMaxWidth()

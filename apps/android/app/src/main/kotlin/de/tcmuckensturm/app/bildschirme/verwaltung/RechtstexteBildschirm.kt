@@ -240,7 +240,7 @@ fun FassungBlatt(m: RechtstexteModell, g: RechtstextGruppe, art: FassungArt, bla
         knopfGesperrt = titel.isBlank() || text.isBlank() || (fassungBeimOeffnen != null && !geaendert),
         speichern = { if (neu) frage = Ersatzfrage(aktiv?.fassung) else absenden(ersetzt = fassungBeimOeffnen) },
     ) {
-        BlattKicker(g.name)
+        BlattKicker(blatt.fest(g.name))
         RahmenFeld(
             "Titel",
             titel,

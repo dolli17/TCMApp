@@ -14,8 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -28,6 +30,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
@@ -454,6 +457,7 @@ class AnmeldungTest {
         compose.onNodeWithContentDescription("Passwort wiederholen").performTextInput("x")
         compose.bis("Grund ist weg") { !compose.zeigt(PasswortTexte.PASSWORT_OFFEN) }
         compose.onNodeWithContentDescription("Passwort wiederholen").performTextReplacement("neues-passwort")
+        compose.mainClock.advanceTimeBy(1_000)
 
         t.server.auth("user") { Antwort(200, Antwort.nutzer("erika@tcm.local")) }
         knopf.performClick()
@@ -461,11 +465,13 @@ class AnmeldungTest {
         assertEquals(2, t.server.auths("user").count { it.methode == "PUT" })
     }
 
-    /** Mitten im Haken kommt der naechste Link: Er bleibt offen, und ueber ihm steht nichts vom alten. */
-    @Test
-    fun neuerLinkWaehrendDesHakens() {
-        val t = passwortFestlegen()
-        t.server.auth("user") { Antwort(200, Antwort.nutzer("erika@tcm.local")) }
+    /** Haelt die Antwort an, bis der Balken da ist. Danach steht das Ergebnis am Knopf, und die Uhr steht still. */
+    private fun festlegenBisZumErgebnis(t: Testsitzung, antwort: Antwort): SemanticsNodeInteraction {
+        val tor = CountDownLatch(1)
+        t.server.auth("user") {
+            tor.await()
+            antwort
+        }
         compose.onNodeWithContentDescription("Neues Passwort").performTextInput("neues-passwort")
         compose.onNodeWithContentDescription("Passwort wiederholen").performTextInput("neues-passwort")
         compose.waitForIdle()
@@ -473,8 +479,30 @@ class AnmeldungTest {
         val knopf = compose.onNode(hasText("Passwort festlegen") and hasClickAction())
         fun laedt() = knopf.fetchSemanticsNode().config.contains(SemanticsProperties.StateDescription)
         knopf.performClick()
-        compose.bis("Laden") { compose.mainClock.advanceTimeByFrame(); laedt() || t.server.auths("user").any { it.methode == "PUT" } }
-        compose.bis("Haken") { compose.mainClock.advanceTimeByFrame(); t.server.auths("user").any { it.methode == "PUT" } && !laedt() }
+        compose.bis("Balken") { compose.mainClock.advanceTimeByFrame(); laedt() }
+        tor.countDown()
+        compose.bis("Ergebnis") { compose.mainClock.advanceTimeByFrame(); !laedt() }
+        return knopf
+    }
+
+    /** Der Server hat das Passwort vielleicht schon. Ein Tipp, bevor der Grund dasteht, schickt es nicht noch einmal. */
+    @Test
+    fun ungeduldigerTippLegtDasPasswortNichtNochmalFest() {
+        val t = passwortFestlegen()
+        val knopf = festlegenBisZumErgebnis(t, Antwort(503, "Service Unavailable"))
+        knopf.performSemanticsAction(SemanticsActions.OnClick)
+        compose.mainClock.autoAdvance = true
+        compose.bisText(PasswortTexte.PASSWORT_OFFEN)
+        compose.mainClock.advanceTimeBy(1_000)
+        knopf.assertIsEnabled()
+        assertEquals(1, t.server.auths("user").count { it.methode == "PUT" })
+    }
+
+    /** Mitten im Haken kommt der naechste Link: Er bleibt offen, und ueber ihm steht nichts vom alten. */
+    @Test
+    fun neuerLinkWaehrendDesHakens() {
+        val t = passwortFestlegen()
+        festlegenBisZumErgebnis(t, Antwort(200, Antwort.nutzer("erika@tcm.local")))
         assertNotNull(t.sitzung.passwort.value)
         t.sitzung.linkOeffnen("tcmlokal://passwort-setzen?token_hash=def456&type=recovery")
         compose.mainClock.autoAdvance = true

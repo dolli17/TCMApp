@@ -290,13 +290,13 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
 
     /** Fuer Knoepfe ohne Haken: `arbeit` gibt bei Erfolg null zurueck. */
     fun starten(arbeit: suspend () -> Knopffehler?) =
-        senden(erstLesen = false) { arbeit()?.let(Knopfstand::Gescheitert) ?: Knopfstand.Erfolg }
+        senden { arbeit()?.let(Knopfstand::Gescheitert) ?: Knopfstand.Erfolg }
 
     /**
      * Sperrt sofort, nicht erst mit dem naechsten Bild: Ein zweiter Tipp startet nichts. `arbeit` gibt zurueck, wie
      * es ausging; [Knopfstand.Ruhe] heisst, dass am Knopf nichts zu melden ist (etwa weil eine Rueckfrage folgt).
      */
-    fun senden(erstLesen: Boolean = true, arbeit: suspend () -> Knopfstand) {
+    fun senden(arbeit: suspend () -> Knopfstand) {
         if (knopfZu || gehtZu()) return
         nummer++
         beginn = null
@@ -316,7 +316,7 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
                 if (ergebnis !is Knopfstand.Geschafft) haelt = (ergebnis as? Knopfstand.Gescheitert)?.fehler?.ohneAntwort == true
                 grund = (ergebnis as? Knopfstand.Gescheitert)?.fehler
                 val offen = grund?.let { it.ohneAntwort && !it.erneut && it.feld == null } == true
-                ungelesen = erstLesen && (offen || ergebnis == Knopfstand.Umbenannt)
+                ungelesen = offen || ergebnis == Knopfstand.Umbenannt
                 if (!zuSehen) abschliessen(Abschluss.VERPASST)
             }
         }

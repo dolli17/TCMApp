@@ -778,6 +778,10 @@ class KontoAblaufTest {
         compose.onNodeWithText(KontoLogik.FREITEXT_OFFEN).assertExists()
         feld("Trikotname").assertTextContains("MEIER ")
         compose.onAllNodesWithText("Sichern")[0].assertIsEnabled()
+        // Hier gibt es keine KnopfGruppe, die eine Lesezeit beendet: "Sichern" ist gleich wieder frei.
+        val vorher = antworten.size
+        sichern(0, Ergebnis.fehler(KEIN_NETZ, ohneAntwort = true))
+        assertEquals(vorher + 1, antworten.size)
         inhalt = mitTexten("MEIER", "alt")
         compose.waitForIdle()
         warte(200)
