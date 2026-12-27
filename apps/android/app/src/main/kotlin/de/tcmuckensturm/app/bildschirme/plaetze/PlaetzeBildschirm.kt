@@ -203,7 +203,9 @@ fun PlaetzeInhalt(
     }
     // Ein eigener Termin oeffnet seine Karte in einem eigenen Modell, auf den Tag des Spiels
     // geladen (wie SpieleBildschirm.swift) - der Plan der Belegung bleibt, wo er war.
-    val karte = karteVonAussen ?: viewModel(key = "karte") { PlaetzeModell(quelle = m.quelle, uhr = m.uhr, live = false) }
+    val karte = karteVonAussen ?: viewModel(key = "karte") {
+        PlaetzeModell(quelle = m.quelle, uhr = m.uhr, live = false, unbeantwortet = m.unbeantwortet)
+    }
     // Die Spiele laden beim ersten Zeigen, danach still.
     LaunchedEffect(belegung) {
         if (spiele == null || belegung) return@LaunchedEffect

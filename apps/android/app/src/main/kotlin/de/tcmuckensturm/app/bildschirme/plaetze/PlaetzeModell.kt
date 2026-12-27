@@ -102,6 +102,15 @@ data class Hinweis(
 
 data class Buchungsinfo(val titel: String, val zeile: String)
 
+/** Was ohne Antwort blieb. Die Karte aus "Deine Termine" und die Belegung teilen es sich. */
+class Unbeantwortet {
+    /** Je Aktion und Inhalt, woran man ihn im Plan erkennt. */
+    val versuche = mutableMapOf<List<Any?>, (List<TagesBelegung>?) -> Boolean>()
+
+    /** Je Buchung die Besetzungen, die hinausgingen. */
+    val besetzungen = mutableMapOf<String, Set<Any>>()
+}
+
 /**
  * @param uhr die Zeit fuer Plan und Blatt; die Bildschirmfotos halten sie fest.
  * @param live Realtime, Minutentakt und Nachladen im Vordergrund - aus in den Bildschirmfotos.
@@ -112,6 +121,7 @@ class PlaetzeModell(
     val uhr: () -> Instant = Instant::now,
     val live: Boolean = true,
     private val bereich: CoroutineScope? = null,
+    val unbeantwortet: Unbeantwortet = Unbeantwortet(),
 ) : ViewModel() {
     private val scope: CoroutineScope get() = bereich ?: viewModelScope
 
@@ -349,6 +359,7 @@ class PlaetzeModell(
             return
         }
         val stunde = PlaetzeLogik.stunde(minute, oeffnung, anzeige)
+        geklaert()
         fenster = Fenster.Buchen(
             platzId = platz.id,
             platzName = platz.name ?: "",
@@ -361,7 +372,16 @@ class PlaetzeModell(
     fun oeffne(b: TagesBelegung) {
         if (!oeffnebar(b)) return
         val platz = platz(b.platzId) ?: return
+        geklaert()
         fenster = Fenster.Bestehend(b, platz.name ?: "", datum)
+    }
+
+    /**
+     * Was der Plan beim Oeffnen schon zeigt, ist geklaert. Sonst zaehlte derselbe Eintrag von jemand anderem spaeter als
+     * der eigene. Hinter dem offenen Blatt gilt das nicht: Dort trifft der zweite Tipp auf die eigene Buchung.
+     */
+    private fun geklaert() {
+        unbeantwortet.versuche.values.removeAll { it(belegung) }
     }
 
     private var oeffnet: Job? = null
@@ -423,9 +443,6 @@ class PlaetzeModell(
         null
     }
 
-    /** Versuche ohne Antwort: Aktion und Inhalt, dazu was davor schon im Plan stand (null: Er war nicht geladen). */
-    private val ungeklaert = mutableMapOf<List<Any?>, Set<String>?>()
-
     /**
      * Sendet, und ohne Antwort zaehlt, was im Plan steht. Nach einem Nein nur, wenn davor derselbe Versuch ohne Antwort
      * blieb: Vielleicht gilt es nur, weil der schon ankam. `steht` bekommt jeden Eintrag und ob er seit dem ersten
@@ -437,12 +454,12 @@ class PlaetzeModell(
         senden: suspend () -> PlatzErgebnis,
         steht: (TagesBelegung, neu: Boolean) -> Boolean,
     ): PlatzErgebnis {
-        val nochOffen = was in ungeklaert
-        val davor = if (nochOffen) ungeklaert[was] else belegung.takeIf { geladenFuer == tag }?.map { it.belegungId }?.toSet()
+        val davor = belegung.takeIf { geladenFuer == tag }?.map { it.belegungId }?.toSet()
+        val nochOffen = unbeantwortet.versuche[was]
+        val erkannt = nochOffen ?: { plan -> plan?.any { steht(it, davor != null && it.belegungId !in davor) } == true }
         val r = senden()
-        val doch = !r.ok && (r.ohneAntwort || nochOffen) &&
-            nachsehen(tag)?.any { steht(it, davor != null && it.belegungId !in davor) } == true
-        if (r.ok || doch) ungeklaert -= was else if (r.ohneAntwort) ungeklaert[was] = davor
+        val doch = !r.ok && (r.ohneAntwort || nochOffen != null) && erkannt(nachsehen(tag))
+        if (r.ok || doch) unbeantwortet.versuche -= was else if (r.ohneAntwort) unbeantwortet.versuche[was] = erkannt
         return if (doch) PlatzErgebnis(true, r.erfolg ?: r.meldung) else r
     }
 
@@ -528,25 +545,22 @@ class PlaetzeModell(
         return Knopfstand.Erfolg
     }
 
-    /** Je Buchung die Besetzungen, die ohne Antwort hinausgingen. */
-    private val ungewiss = mutableMapOf<String, Set<Any>>()
-
     /**
      * Gespeichert wird immer die ganze Besetzung. Fehlte schon eine Antwort, zaehlt deshalb zuerst der Plan: Steht dort
      * etwas Drittes, truege die Liste jemanden ungefragt ein oder aus. Dann geht nichts hinaus.
      */
     suspend fun speichern(id: String, mitglieder: List<String>, gaeste: List<String>): Knopfstand {
         val neu = besetzung(mitglieder, gaeste)
-        val offen = ungewiss[id].orEmpty()
+        val offen = unbeantwortet.besetzungen[id].orEmpty()
         val bekannt = offen + setOfNotNull((fenster as? Fenster.Bestehend)?.belegung?.besetzung, neu)
         val davor = if (offen.isEmpty()) neu else imPlan(id)?.besetzung
         if (davor == null || davor !in bekannt) return besetzungOffen(davor)
         val r = quelle.aendereMitspieler(id, mitglieder, gaeste)
-        if (r.ohneAntwort) ungewiss[id] = offen + neu
+        if (r.ohneAntwort) unbeantwortet.besetzungen[id] = offen + neu
         // Nach einem Nein gilt der Plan nur, wenn genau diese Liste schon einmal ohne Antwort blieb.
         val jetzt = if (r.ohneAntwort || !r.ok && neu in offen) imPlan(id)?.besetzung else null
         if (r.ohneAntwort && (jetzt == null || jetzt !in bekannt)) return besetzungOffen(jetzt)
-        if (r.ok || jetzt == neu) ungewiss -= id
+        if (r.ok || jetzt == neu) unbeantwortet.besetzungen -= id
         return gespeichert(r, id, doch = jetzt == neu)
     }
 

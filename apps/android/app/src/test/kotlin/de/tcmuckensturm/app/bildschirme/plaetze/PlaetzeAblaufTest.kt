@@ -168,7 +168,7 @@ class PlaetzeAblaufTest {
     private fun tippe(name: String) = tippe(knopf(name))
 
     private fun MutableList<CompletableDeferred<PlatzErgebnis>>.antworte(r: PlatzErgebnis) {
-        compose.runOnUiThread { last().complete(r) }
+        compose.runOnUiThread { assertTrue("wartet niemand auf diese Antwort", last().complete(r)) }
         compose.waitForIdle()
         warte(64)
     }
@@ -547,8 +547,9 @@ class PlaetzeAblaufTest {
         val ganz = mutableSetOf<String>()
         rolle(9_999f)
         repeat(40) {
-            if (hoehe(knopf("Wirklich stornieren")) >= 48 * dichte) ganz += "Knopf"
-            if (hoehe(grund) >= 24 * dichte) ganz += "Grund"
+            for ((name, knoten) in listOf("Knopf" to knopf("Wirklich stornieren"), "Grund" to grund)) {
+                if (hoehe(knoten) >= knoten.fetchSemanticsNode().size.height - 1) ganz += name
+            }
             rolle(-40f)
         }
         assertEquals(setOf("Knopf", "Grund"), ganz)
@@ -631,6 +632,38 @@ class PlaetzeAblaufTest {
         q.antworten.antworte(PlatzErgebnis(true, "Mitspieler aktualisiert."))
         warte(1_500)
         assertNull("Eva ist wieder ausgetragen", m.fenster)
+    }
+
+    /** Die Karte aus „Deine Termine“ und das Raster haben je ein Modell. Die fehlende Antwort kennen beide. */
+    @Test
+    fun auchUeberDieBelegungZaehltDerNeuePlan() {
+        val q = Gehalten(PlatzAttrappe().apply { belegung = listOf(eigenesDoppel) })
+        val m = PlaetzeModell(q, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
+        val spiele = Spiele().apply {
+            meine = listOf(MeineBuchung("sucht", eigenesDoppel.beginn, eigenesDoppel.ende, platzName = "Platz 4", artSchluessel = "doppel", artName = "Doppel"))
+        }
+        val s = SpieleModell(spiele, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
+        val zustand = PlaetzeZustand().apply { oeffne(PlaetzeZiel.Spiele(offeneZuerst = false)) }
+        zeige { PlaetzeInhalt(m, s, zustand) }
+        tippe(compose.onNode(hasContentDescription("Platz 4 · Doppel", substring = true) and hasClickAction()))
+        warte(1_000)
+        tippe("Anna Schmidt entfernen")
+        tippe("Mitspieler speichern")
+        q.antworten.antworte(ohneAntwort)
+        warte(1_500)
+        knopf(ERNEUT_VERSUCHEN).assertExists()
+        tippe("Schließen")
+        warte(1_000)
+
+        q.innen.belegung = listOf(eigenesDoppel.copy(spielerIds = listOf("m4", "m1")))
+        compose.runOnUiThread { m.oeffne(m.belegung.single()) }
+        compose.waitForIdle()
+        warte(1_000)
+        tippe("Anna Schmidt entfernen")
+        tippe("Mitspieler speichern")
+        warte(1_500)
+        assertEquals("Eva floege wieder hinaus", 1, q.antworten.size)
+        zaehle("Die Besetzung hat sich inzwischen geändert.").assertCountEquals(1)
     }
 
     /** Ob inzwischen jemand anderes mitspielt, weiss dann niemand. */
@@ -883,6 +916,7 @@ class PlaetzeAblaufTest {
         warte(1_500)
         zaehle("Die Spielzeit hat schon begonnen.").assertCountEquals(1)
         tippe("Mitspielen")
+        assertEquals("bis zum naechsten Aufbau noch tippbar", 2, q.antworten.size)
         q.antworten.antworte(PlatzErgebnis(false, "Die Spielzeit hat schon begonnen."))
         warte(1_500)
         drehen()

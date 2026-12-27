@@ -279,6 +279,39 @@ class PlaetzeModellTest {
         assertNull(m.meldung)
     }
 
+    /**
+     * Wer ein neues Blatt oeffnet, sieht den Eintrag schon im Plan: Damit ist der Versuch geklaert. Nach dem Aufheben
+     * und Stornieren stammt derselbe Eintrag von jemand anderem oder aus dem Web, und das Nein gilt.
+     */
+    @Test
+    fun wasDerPlanBeimOeffnenZeigtIstGeklaert() = runTest {
+        val quelle = PlatzAttrappe(platzrechte = true).apply {
+            buchAntwort = ohneAntwort
+            sperrAntwort = ohneAntwort
+        }
+        val m = geladen(quelle)
+        quelle.fehler = "Kein Netz."
+        assertTrue(m.bucheP2().grund.ohneAntwort)
+        assertTrue(m.sperreP2("nach Regen").grund.ohneAntwort)
+        quelle.fehler = null
+        quelle.buchAntwort = PlatzErgebnis(false, "Der Platz ist belegt.")
+        quelle.sperrAntwort = PlatzErgebnis(false, "1 Buchungen liegen in diesem Zeitraum.", kollisionen = 1, erfolg = "Gesperrt.")
+        val vorher = quelle.belegung
+        // Die eigene Buchung oeffnet man eher aus "Deine Termine".
+        val karte = PlaetzeModell(quelle, uhr = m.uhr, live = false, unbeantwortet = m.unbeantwortet)
+        for ((modell, eigener) in listOf(karte to gebucht, m to sperrungP2)) {
+            quelle.belegung = vorher + eigener
+            modell.laden()
+            modell.oeffne(eigener)
+            modell.schliesseFenster()
+        }
+        quelle.belegung = vorher + gebucht.copy(belegungId = "aus dem Web")
+        assertEquals("Der Platz ist belegt.", m.bucheP2().grund.text)
+        quelle.belegung = vorher + sperrungP2.copy(belegungId = "von jemand anderem")
+        assertEquals(Knopfstand.Umbenannt, m.sperreP2("nach Regen"))
+        assertNull(m.meldung)
+    }
+
     /** Zwei Listen blieben ohne Antwort. Steht die erste schon im Plan, kann die zweite noch ankommen. */
     @Test
     fun nachZweiOffenenListenGehtDieErsteNochEinmalHinaus() = runTest {
