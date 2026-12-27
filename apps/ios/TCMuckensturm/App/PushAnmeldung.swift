@@ -78,9 +78,9 @@ final class PushZentrale {
         set { speicher.set(newValue, forKey: Self.markeSchluessel) }
     }
 
-    /// Die Marke vor `gespeicherteMarke`, solange offen ist, ob die neue ankam.
-    private var bisherigeMarke: String? {
-        get { speicher.string(forKey: Self.bisherigeSchluessel) }
+    /// Marken vor `gespeicherteMarke`, die noch angemeldet sein koennen.
+    private var bisherigeMarken: [String] {
+        get { speicher.stringArray(forKey: Self.bisherigeSchluessel) ?? [] }
         set { speicher.set(newValue, forKey: Self.bisherigeSchluessel) }
     }
 
@@ -97,20 +97,35 @@ final class PushZentrale {
     /**
      * Merkt sich die Marke vor dem Senden: Fehlt die Antwort, kann sie angemeldet sein, und `abmelden` muss sie kennen.
      * Laeuft schon ein neuerer Versuch, bleibt alles gemerkt - eine Marke zu viel schadet beim Abmelden nicht.
-     * `statt`: die Marke, die nach dem Erfolg weg soll.
+     * `ersetzen`: nach dem Erfolg die bisherigen abmelden.
      */
-    private func senden(_ marke: String, statt alt: String? = nil, _ daten: Pushdaten) async -> Ergebnis {
+    private func senden(_ marke: String, ersetzen: Bool = false, _ daten: Pushdaten) async -> Ergebnis {
         versuch += 1
-        let (meiner, vorher, bisher) = (versuch, gespeicherteMarke, bisherigeMarke)
-        if bisher == nil, vorher != marke { bisherigeMarke = vorher }
+        let (meiner, vorher, bisher) = (versuch, gespeicherteMarke, bisherigeMarken)
+        bisherigeMarken = (bisher + [vorher].compactMap(\.self)).filter { $0 != marke }
         gespeicherteMarke = marke
         let r = await daten.anmelden(marke: marke, geraet: geraet.name())
         guard meiner == versuch, !r.ohneAntwort else { return r }
-        // Eine Absage gilt nur diesem Versuch. Der davor kann trotzdem angekommen sein.
-        if !r.ok { gespeicherteMarke = vorher }
-        bisherigeMarke = r.ok && alt != nil ? nil : bisher
-        if r.ok, let alt { _ = await daten.abmelden(marke: alt) }
+        if !r.ok {
+            // Eine Absage gilt nur diesem Versuch. Der davor kann trotzdem angekommen sein.
+            gespeicherteMarke = vorher
+            bisherigeMarken = bisher
+        } else if !ersetzen {
+            bisherigeMarken = bisher.filter { $0 != marke }
+        } else if await abmelden(bisherigeMarken, daten).ok, meiner == versuch {
+            bisherigeMarken = []
+        }
         return r
+    }
+
+    /// Alle zugleich: Haengt eine, gehen die anderen trotzdem hinaus.
+    private func abmelden(_ marken: [String], _ daten: Pushdaten) async -> Ergebnis {
+        await withTaskGroup(of: Ergebnis.self) { gruppe in
+            for marke in marken { gruppe.addTask { await daten.abmelden(marke: marke) } }
+            var ergebnis = Ergebnis.erfolg("")
+            for await r in gruppe where ergebnis.ok { ergebnis = r }
+            return ergebnis
+        }
     }
 
     /**
@@ -122,11 +137,10 @@ final class PushZentrale {
         versuch += 1
         let meiner = versuch
         guard let marke = gespeicherteMarke else { return .erfolg("") }
-        let r = await daten.abmelden(marke: marke)
-        if let bisherigeMarke { _ = await daten.abmelden(marke: bisherigeMarke) }
+        let r = await abmelden([marke] + bisherigeMarken, daten)
         guard meiner == versuch else { return r } // Inzwischen wieder eingeschaltet
         gespeicherteMarke = nil
-        bisherigeMarke = nil
+        bisherigeMarken = []
         return r
     }
 
@@ -137,13 +151,13 @@ final class PushZentrale {
         return await daten.aktiv(marke: marke)
     }
 
-    /// War Push an und hat APNs inzwischen eine andere Marke vergeben, wird die neue angemeldet. Fehlt die Antwort,
-    /// bleiben beide gemerkt, und der naechste Start fragt noch einmal.
+    /// War Push an und hat APNs inzwischen eine andere Marke vergeben, ersetzt die neue die alte. Fehlt eine Antwort,
+    /// bleiben alle gemerkt, und der naechste Start versucht es noch einmal.
     func auffrischen(_ daten: Pushdaten) async {
         let meine = runde
-        guard let alt = bisherigeMarke ?? gespeicherteMarke else { return }
-        guard Self.erlaubt(await geraet.status()), let neu = await markeHolen(), neu != alt, meine == runde else { return }
-        _ = await senden(neu, statt: alt, daten)
+        guard gespeicherteMarke != nil, Self.erlaubt(await geraet.status()), let neu = await markeHolen(),
+              meine == runde, neu != gespeicherteMarke || !bisherigeMarken.isEmpty else { return }
+        _ = await senden(neu, ersetzen: true, daten)
     }
 
     nonisolated static func erlaubt(_ status: UNAuthorizationStatus) -> Bool {

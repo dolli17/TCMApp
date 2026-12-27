@@ -260,12 +260,12 @@ final class PushAnmeldungTests: XCTestCase {
                     if auffrischen { await zentrale.auffrischen(noah) } else { _ = await zentrale.anmelden(noah) }
                 }
                 await warte { a.aufrufe("push_geraet_anmelden").count == davor + 1 }
-                marken.spaet = nil
                 if ersterAbgelehnt { noah = marken.konto("noah", a) } else { a.setze("push_geraet_anmelden", .json(nein, status: 401)) }
                 let zweiter = await zentrale.anmelden(noah)
                 XCTAssertEqual(zweiter.ok, ersterAbgelehnt, fall)
                 spaet.leave()
                 await erster.value
+                marken.spaet = nil
                 XCTAssertEqual(marken.angemeldet["02"], "noah", fall)
                 _ = await zentrale.abmelden(noah)
                 XCTAssertEqual(marken.angemeldet, [:], fall)
@@ -421,6 +421,20 @@ final class PushAnmeldungTests: XCTestCase {
             if abmelden { _ = await zentrale.abmelden(noah) } else { await zentrale.auffrischen(noah) }
             XCTAssertEqual(marken.angemeldet, abmelden ? [:] : ["02": "noah"])
         }
+    }
+
+    /// Die Marke wechselt noch einmal, waehrend die davor offen ist: Abmelden kennt trotzdem alle.
+    func testAbmeldenKenntAlleMarken() async {
+        let marken = Marken()
+        let noah = marken.konto("noah", a)
+        for (marke, antwortFehlt) in [(1, false), (2, true), (2, false), (3, true)] as [(UInt8, Bool)] {
+            geraet.marke = Data([marke])
+            marken.antwortFehlt = antwortFehlt
+            if marke == 3 { await zentrale.auffrischen(noah) } else { _ = await zentrale.anmelden(noah) }
+        }
+        XCTAssertEqual(marken.angemeldet, ["01": "noah", "02": "noah", "03": "noah"])
+        _ = await zentrale.abmelden(noah)
+        XCTAssertEqual(marken.angemeldet, [:])
     }
 
     // MARK: - Tippen auf eine Nachricht
