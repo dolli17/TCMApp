@@ -42,6 +42,98 @@ private final class Testgeraet: @unchecked Sendable {
     }
 }
 
+/// Die Marken beim Server. Er fuehrt die Aufrufe in der Reihenfolge aus, in der sie ankommen.
+private final class Server: @unchecked Sendable {
+    /// Was mit einem Aufruf geschieht.
+    enum Weg: CaseIterable {
+        case erfolg, nein
+        /// Ausgefuehrt, aber die Antwort geht verloren.
+        case ohneAntwort
+        /// Kommt nie an.
+        case verloren
+        /// Ausgefuehrt, aber die Antwort kommt erst mit `weiter()`.
+        case haengt
+        /// Kommt erst mit `weiter()` an, oder wenn die App abbricht.
+        case unterwegs
+    }
+
+    private let schloss = NSLock()
+    private var besitzer: [String: String]
+    private let halt = DispatchGroup()
+    private var haelt = true
+
+    init(_ angemeldet: [String: String] = [:]) {
+        besitzer = angemeldet
+        halt.enter()
+    }
+
+    deinit { weiter() }
+
+    var angemeldet: [String: String] { schloss.withLock { besitzer } }
+
+    /// Was hing oder unterwegs war, geht jetzt weiter.
+    func weiter() {
+        if schloss.withLock({ defer { haelt = false }; return haelt }) { halt.leave() }
+    }
+
+    /// Die naechsten Aufrufe ueber `a` kommen von `person` und nehmen der Reihe nach diese Wege, alle weiteren gelingen.
+    @discardableResult
+    func bediene(_ a: Attrappe, als person: String, _ wege: [Weg] = []) -> Leitung {
+        let leitung = Leitung(wege)
+        a.setze("push_geraet_anmelden") { [self] anfrage in
+            let marke = anfrage.text("p_token")!
+            return antwort(leitung.naechster(), "") { [self] in
+                if let wer = besitzer[marke], wer != person { return .fehler("23514", "Dieses Gerät ist noch für ein anderes Mitglied angemeldet.") }
+                besitzer[marke] = person
+                return nil
+            }
+        }
+        a.setze("push_geraet_abmelden") { [self] anfrage in
+            let marke = anfrage.text("p_token")!
+            return antwort(leitung.naechster(marke), "true") { [self] in
+                if besitzer[marke] == person { besitzer[marke] = nil }
+                return nil
+            }
+        }
+        a.setze("push_geraet_aktiv") { [self] anfrage in .json(angemeldet[anfrage.text("p_token")!] == person ? "true" : "false") }
+        return leitung
+    }
+
+    /// `aendern` gibt nur ein Nein zurueck.
+    private func antwort(_ weg: Weg, _ ja: String, _ aendern: @escaping @Sendable () -> Attrappe.Antwort?) -> Attrappe.Antwort {
+        let ausfuehren: @Sendable () -> Attrappe.Antwort = { [schloss] in schloss.withLock { aendern() } ?? .json(ja) }
+        switch weg {
+        case .erfolg: return ausfuehren()
+        case .nein: return .abgelaufen
+        case .ohneAntwort: _ = ausfuehren(); return .netzfehler(.networkConnectionLost)
+        case .verloren: return .netzfehler(.timedOut)
+        case .haengt: _ = ausfuehren(); return .sobald(halt, ja)
+        case .unterwegs: return .unterwegs(halt, ausfuehren)
+        }
+    }
+
+    /// Wie viele Aufrufe hinaus sind, und welche Marken dabei vergeblich abgemeldet wurden.
+    final class Leitung: @unchecked Sendable {
+        private let schloss = NSLock()
+        private var wege: [Weg]
+        private var _hinaus = 0
+        private var _vergeblich: Set<String> = []
+        var hinaus: Int { schloss.withLock { _hinaus } }
+        var vergeblich: Set<String> { schloss.withLock { _vergeblich } }
+
+        init(_ wege: [Weg]) { self.wege = wege }
+
+        func naechster(_ abmelden: String? = nil) -> Weg {
+            schloss.withLock {
+                _hinaus += 1
+                let weg = wege.isEmpty ? .erfolg : wege.removeFirst()
+                if let abmelden, weg == .nein || weg == .verloren { _vergeblich.insert(abmelden) }
+                return weg
+            }
+        }
+    }
+}
+
 /**
  * Der Push-Weg ohne echtes Geraet: Marke an- und abmelden (App/PushAnmeldung.swift,
  * Daten/Pushdaten.swift) ueber die Naht `PushGeraet`.
@@ -61,9 +153,39 @@ final class PushAnmeldungTests: XCTestCase {
         geraet = Testgeraet()
         UserDefaults().removePersistentDomain(forName: suite)
         speicher = UserDefaults(suiteName: suite)
-        zentrale = PushZentrale(geraet: geraet.geraet, speicher: speicher, frist: .milliseconds(150))
+        zentrale = PushZentrale(geraet: geraet.geraet, speicher: speicher)
         geraet.zentrale = zentrale
         daten = Pushdaten(client: a.client())
+    }
+
+    /// Push ist an mit Marke 01, und APNs hat inzwischen 02 vergeben.
+    private func angemeldetMitNeuerMarke() -> Server {
+        speicher.removePersistentDomain(forName: suite)
+        speicher.set("01", forKey: PushZentrale.markeSchluessel)
+        geraet.status = .authorized
+        geraet.marke = Data([0x02])
+        return Server(["01": "noah"])
+    }
+
+    /// Die App startet neu; gemerkt ist nur, was im Speicher steht.
+    private func neustart() {
+        zentrale = PushZentrale(geraet: geraet.geraet, speicher: speicher)
+        geraet.zentrale = zentrale
+    }
+
+    /// Wie `warte`, aber eine abgelaufene Frist macht den Test rot.
+    private func bis(_ was: String, datei: StaticString = #filePath, zeile: UInt = #line, _ bedingung: () -> Bool) async {
+        let da = await warte(bis: bedingung)
+        XCTAssertTrue(da, "Nie eingetreten: \(was)", file: datei, line: zeile)
+    }
+
+    /// Das naechste Mitglied schaltet auf demselben iPhone ein.
+    private func claraSchaltetEin(_ server: Server, datei: StaticString = #filePath, zeile: UInt = #line) async {
+        let a = Attrappe()
+        server.bediene(a, als: "clara")
+        let r = await zentrale.anmelden(Pushdaten(client: a.client()))
+        XCTAssertTrue(r.ok, r.meldung, file: datei, line: zeile)
+        XCTAssertEqual(server.angemeldet[Pushmarke.hex(geraet.marke!)], "clara", file: datei, line: zeile)
     }
 
     override func tearDown() async throws {
@@ -131,7 +253,7 @@ final class PushAnmeldungTests: XCTestCase {
         XCTAssertEqual(r, .fehler("Das Gerät hat keine Kennung geliefert."))
         // APNs meldet sich gar nicht: nach der Frist dasselbe, kein Haenger.
         geraet.schweigt = true
-        r = await zentrale.anmelden(daten)
+        r = await PushZentrale(geraet: geraet.geraet, speicher: speicher, frist: .milliseconds(150)).anmelden(daten)
         XCTAssertEqual(r, .fehler("Das Gerät hat keine Kennung geliefert."))
         XCTAssertTrue(a.anfragen.isEmpty)
         XCTAssertNil(gespeichert)
@@ -143,12 +265,55 @@ final class PushAnmeldungTests: XCTestCase {
         var r = await zentrale.anmelden(daten)
         XCTAssertEqual(r, .fehler("Diese Kennung ist ungültig."))
         XCTAssertNil(gespeichert)
-        a.setze("push_geraet_anmelden", .netzfehler(.notConnectedToInternet))
-        r = await zentrale.anmelden(daten)
-        XCTAssertEqual(r, .fehler(DbFehler.verbindungsfehlerText))
-        XCTAssertNil(gespeichert)
         let an = await zentrale.istAngemeldet(daten)
         XCTAssertFalse(an)
+        speicher.set("alt", forKey: PushZentrale.markeSchluessel)
+        r = await zentrale.anmelden(daten)
+        XCTAssertFalse(r.ok)
+        XCTAssertEqual(gespeichert, "alt")
+    }
+
+    /// Das Einschalten kam an, die Antwort nicht. Nach einem Neustart sagt der Schalter, was beim Server steht, und das
+    /// Abmelden nimmt die Marke weg - auch wenn ein zweiter Versuch ein Nein bekam: ueber den ersten sagt das nichts.
+    func testAnmeldenOhneAntwort() async {
+        for zweiter in [nil, Server.Weg.nein] {
+            let server = Server()
+            server.bediene(a, als: "noah", [.ohneAntwort] + [zweiter].compactMap(\.self))
+            var r = await zentrale.anmelden(daten)
+            XCTAssertEqual(r, Ergebnis(ok: false, meldung: DbFehler.verbindungsfehlerText, ohneAntwort: true))
+            if zweiter != nil { r = await zentrale.anmelden(daten) }
+            XCTAssertFalse(r.ok)
+            neustart()
+            let an = await zentrale.istAngemeldet(daten)
+            XCTAssertTrue(an)
+            _ = await zentrale.abmelden(daten)
+            XCTAssertEqual(server.angemeldet, [:])
+            await claraSchaltetEin(server)
+            speicher.removePersistentDomain(forName: suite)
+        }
+    }
+
+    /// Eine Seite mit Status 200, die nicht von der Datenbank kommt, hat nichts angemeldet.
+    func testHtmlBeimAnmelden() async {
+        a.setze("push_geraet_anmelden", .json("<html></html>"))
+        let r = await zentrale.anmelden(daten)
+        XCTAssertFalse(r.ok)
+        XCTAssertTrue(r.ohneAntwort)
+    }
+
+    /// In der Sicherung steht die Marke des alten iPhones. Wer auf dem neuen einschaltet, nimmt sie dort nicht weg, auch
+    /// nicht nach einem Neustart, wenn die Antwort fehlte.
+    func testEinschaltenLaesstDasAlteIPhone() async {
+        for weg in [Server.Weg.erfolg, .ohneAntwort] {
+            let server = angemeldetMitNeuerMarke()
+            geraet.status = .notDetermined // Hier hat die App noch nie gefragt.
+            server.bediene(a, als: "noah", [weg])
+            _ = await zentrale.anmelden(daten)
+            neustart()
+            await zentrale.auffrischen(daten)
+            _ = await zentrale.anmelden(daten)
+            XCTAssertEqual(server.angemeldet, ["01": "noah", "02": "noah"])
+        }
     }
 
     // MARK: - Abmelden
@@ -175,6 +340,226 @@ final class PushAnmeldungTests: XCTestCase {
         let r = await zentrale.abmelden(daten)
         XCTAssertEqual(r, .fehler(DbFehler.verbindungsfehlerText))
         XCTAssertNil(gespeichert)
+    }
+
+    /// Aus, die Antwort fehlt: Beim zweiten Versuch geht es noch einmal zum Server.
+    func testAusschaltenOhneAntwort() async {
+        let server = angemeldetMitNeuerMarke()
+        server.bediene(a, als: "noah", [.verloren])
+        var r = await zentrale.abmelden(daten)
+        XCTAssertFalse(r.ok)
+        let an = await zentrale.istAngemeldet(daten)
+        XCTAssertTrue(an)
+        r = await zentrale.abmelden(daten)
+        XCTAssertTrue(r.ok)
+        XCTAssertEqual(server.angemeldet, [:])
+    }
+
+    // MARK: - Reihenfolge
+
+    /// Beim Abmelden ist noch eine Anmeldung unterwegs. Sie wird abgebrochen, statt die Frist zu verbrauchen, und kommt
+    /// nicht danach an.
+    func testAbmeldenWaehrendDesAuffrischens() async throws {
+        for weg in [Server.Weg.unterwegs, .haengt] {
+            let server = angemeldetMitNeuerMarke()
+            server.bediene(a, als: "noah", [weg])
+            let (zentrale, daten, davor) = (zentrale!, daten!, a.anfragen.count)
+            let auffrischen = Task { await zentrale.auffrischen(daten) }
+            await bis("Anmeldung ist hinaus") { a.anfragen.count > davor }
+            let r = try await mitFrist(Sitzung.frist) { await zentrale.abmelden(daten) }
+            XCTAssertTrue(r.ok, r.meldung)
+            server.weiter()
+            await auffrischen.value
+            XCTAssertEqual(server.angemeldet, [:], "\(weg)")
+            await claraSchaltetEin(server)
+        }
+    }
+
+    /// Aus und gleich wieder an: Das Einschalten wartet auf das Ausschalten, sonst kaeme das zuletzt an.
+    func testAusUndGleichWiederAn() async {
+        let server = angemeldetMitNeuerMarke()
+        geraet.marke = Data([0x01])
+        server.bediene(a, als: "noah", [.unterwegs])
+        let (zentrale, daten) = (zentrale!, daten!)
+        let aus = Task { await zentrale.abmelden(daten) }
+        await bis("Abmeldung ist hinaus") { a.aufrufe("push_geraet_abmelden").count == 1 }
+        let an = Task { await zentrale.anmelden(daten) }
+        let zuFrueh = await warte(hoechstens: 0.5) { !a.aufrufe("push_geraet_anmelden").isEmpty }
+        XCTAssertFalse(zuFrueh)
+        server.weiter()
+        let (r1, r2) = (await aus.value, await an.value)
+        XCTAssertTrue(r1.ok && r2.ok)
+        XCTAssertEqual(server.angemeldet, ["01": "noah"])
+        XCTAssertEqual(gespeichert, "01")
+    }
+
+    /// Der Wechsel auf 02 ist bestaetigt, nur die Antwort auf das Abmelden von 01 fehlte. Der naechste Start wiederholt
+    /// nichts, was nach einem Abmelden ankommen koennte.
+    func testAbmeldenNachBestaetigtemWechsel() async {
+        let server = angemeldetMitNeuerMarke()
+        server.bediene(a, als: "noah", [.erfolg, .ohneAntwort, .unterwegs])
+        await zentrale.auffrischen(daten)
+        XCTAssertEqual(server.angemeldet, ["02": "noah"])
+        neustart()
+        await zentrale.auffrischen(daten)
+        XCTAssertEqual(a.rpcs, ["push_geraet_anmelden", "push_geraet_abmelden"])
+        server.bediene(a, als: "noah")
+        _ = await zentrale.abmelden(daten)
+        XCTAssertEqual(a.letzte("push_geraet_abmelden") as? [String: String], ["p_token": "02"])
+        XCTAssertEqual(server.angemeldet, [:])
+        await claraSchaltetEin(server)
+    }
+
+    /// Die Marke von APNs kommt erst, als sich die Person schon abmeldet: Dann meldet sie niemand mehr an.
+    func testAbmeldenWaehrendDesWartensAufApns() async throws {
+        geraet.schweigt = true
+        let (zentrale, daten) = (zentrale!, daten!)
+        let vorgang = Task { await zentrale.anmelden(daten) }
+        await bis("APNs ist gefragt") { geraet.angefordert == 1 }
+        _ = try await mitFrist(.seconds(5)) { await zentrale.abmelden(daten) }
+        zentrale.markeAngekommen(Data([0x01]))
+        let r = await vorgang.value
+        XCTAssertFalse(r.ok)
+        XCTAssertTrue(a.anfragen.isEmpty)
+        XCTAssertNil(gespeichert)
+    }
+
+    /// Das Abmelden selbst laeuft in die Frist: Es endet sofort, Push gilt als aus, und die Marke bleibt fuer den
+    /// naechsten Versuch gemerkt.
+    func testAbmeldenAbgebrochen() async {
+        let server = angemeldetMitNeuerMarke()
+        server.bediene(a, als: "noah", [.verloren])
+        await zentrale.auffrischen(daten)
+        a.setze("push_geraet_abmelden", .haengt)
+        let (zentrale, daten) = (zentrale!, daten!)
+        do {
+            _ = try await mitFrist(.milliseconds(300)) { await zentrale.abmelden(daten) }
+            XCTFail("Die Frist lief nicht ab")
+        } catch {}
+        XCTAssertEqual(Set(a.aufrufe("push_geraet_abmelden").map { $0.text("p_token") }), ["01", "02"], "Eine haengt, die andere geht trotzdem hinaus")
+        XCTAssertNil(gespeichert)
+        server.bediene(a, als: "noah")
+        await zentrale.auffrischen(daten)
+        XCTAssertEqual(a.aufrufe("push_geraet_anmelden").count, 1, "Nach dem Abmelden meldet der Start nichts mehr an")
+        let r = await zentrale.abmelden(daten)
+        XCTAssertTrue(r.ok)
+        XCTAssertEqual(server.angemeldet, [:])
+    }
+
+    // MARK: - Alle Folgen
+
+    private enum Aktion: CaseIterable { case einschalten, auffrischen, auffrischenGleich, ausschalten, kontoAbmelden }
+
+    /// Eine Aktion und was mit ihrem ersten Aufruf und den weiteren geschieht. `sofort`: Die naechste Aktion beginnt,
+    /// bevor ihr erster Aufruf hinaus ist.
+    private struct Schritt {
+        let aktion: Aktion
+        let erster: Server.Weg
+        var danach = Server.Weg.erfolg
+        var sofort = false
+
+        static let alle = Aktion.allCases.flatMap { aktion in
+            return Server.Weg.allCases.map { Schritt(aktion: aktion, erster: $0) }
+                + Server.Weg.allCases.filter { !schaltetAus(aktion) && $0 != .erfolg }.map { Schritt(aktion: aktion, erster: .erfolg, danach: $0) }
+                + [Server.Weg.erfolg, .ohneAntwort].map { Schritt(aktion: aktion, erster: $0, sofort: true) }
+        }
+
+        private static func schaltetAus(_ aktion: Aktion) -> Bool { aktion == .ausschalten || aktion == .kontoAbmelden }
+        var schaltetAus: Bool { Self.schaltetAus(aktion) }
+        var haelt: Bool { [erster, danach].contains { $0 == .haengt || $0 == .unterwegs } }
+        var text: String { "\(aktion) \(erster)" + (danach == .erfolg ? "" : ", \(danach)") + (sofort ? " sofort" : "") }
+    }
+
+    /// Einschalten, Ausschalten, Auffrischen und Konto abmelden in jeder Reihenfolge, mit Erfolg, Nein und fehlender
+    /// Antwort, auch ueberlappend. Danach stimmen Speicher und Server ueberein, und das Abmelden laesst nichts stehen.
+    func testAlleFolgen() async {
+        let zugaenge = (0..<4).map { _ in Attrappe() }.map { ($0, Pushdaten(client: $0.client())) }
+        var fehler: [String] = []
+        for warAn in [false, true] {
+            for erster in Schritt.alle {
+                fehler += await spiele([erster], warAn: warAn, zugaenge)
+                for zweiter in Schritt.alle { fehler += await spiele([erster, zweiter], warAn: warAn, zugaenge) }
+            }
+        }
+        XCTAssertEqual(fehler.count, 0, fehler.prefix(10).joined(separator: "\n"))
+    }
+
+    private func spiele(_ folge: [Schritt], warAn: Bool, _ zugaenge: [(Attrappe, Pushdaten)]) async -> [String] {
+        let server = Server(warAn ? ["01": "noah"] : [:])
+        speicher.removePersistentDomain(forName: suite)
+        if warAn { speicher.set("01", forKey: PushZentrale.markeSchluessel) }
+        geraet.status = .authorized
+        geraet.marke = Data([0x01])
+        neustart()
+        let zentrale = zentrale!
+        var fehler: [String] = []
+        var laufend: [Task<Bool, Never>] = []
+        var fertig = 0
+        var leitungen: [Server.Leitung] = []
+        for (schritt, (a, daten)) in zip(folge, zugaenge) {
+            let leitung = server.bediene(a, als: "noah", [schritt.erster] + Array(repeating: schritt.danach, count: 4))
+            if schritt.aktion == .auffrischen { geraet.marke![0] += 1 }
+            leitungen.append(leitung)
+            var gerufen = false
+            let aufgabe = Task {
+                gerufen = true
+                defer { fertig += 1 }
+                switch schritt.aktion {
+                case .einschalten: return await zentrale.anmelden(daten).ok
+                case .auffrischen, .auffrischenGleich: await zentrale.auffrischen(daten); return true
+                case .ausschalten, .kontoAbmelden: return await zentrale.abmelden(daten).ok
+                }
+            }
+            laufend.append(aufgabe)
+            func ende() -> Bool { fertig == laufend.count }
+            if schritt.haelt {
+                // Bis der angehaltene Aufruf hinaus ist - oder keiner kommt, weil er davor wartet oder nichts zu tun ist.
+                let hinaus = schritt.erster == .erfolg ? 2 : 1
+                let wartet = !schritt.schaltetAus && fertig < laufend.count - 1
+                await zuegig("\(folge.map(\.text)) \(schritt.aktion)", &fehler) { gerufen && (ende() || leitung.hinaus >= hinaus || wartet) }
+                // Die Frist von Sitzung.abmeldenJetzt laeuft ab.
+                if schritt.aktion == .kontoAbmelden { aufgabe.cancel(); _ = await aufgabe.value }
+            } else if schritt.sofort || fertig < laufend.count - 1 {
+                await zuegig("gerufen", &fehler) { gerufen }
+            } else {
+                _ = await aufgabe.value
+            }
+        }
+        server.weiter()
+        var ok: [Bool] = []
+        for aufgabe in laufend { ok.append(await aufgabe.value) }
+        // Nach einem bestaetigten Wechsel einmal vergeblich abgemeldet: Mehr versucht die App nicht.
+        let aufgegeben = zip(folge, leitungen).filter { !$0.0.schaltetAus }.reduce(into: Set()) { $0.formUnion($1.1.vergeblich) }
+
+        func pruefe(_ stimmt: Bool, _ was: String) {
+            if !stimmt { fehler.append("\(warAn ? "an" : "aus"), \(folge.map(\.text)): \(was), Server \(server.angemeldet), gemerkt \(gespeichert ?? "-")") }
+        }
+        if let gespeichert { pruefe(server.angemeldet[gespeichert] == "noah", "Gemerkte Marke fehlt beim Server") }
+        if let i = folge.lastIndex(where: { ![.auffrischen, .auffrischenGleich].contains($0.aktion) }), ok[i] {
+            if folge[i].aktion == .einschalten {
+                pruefe(gespeichert != nil, "Eingeschaltet, aber nicht gemerkt")
+            } else {
+                pruefe(gespeichert == nil && aufgegeben.isSuperset(of: server.angemeldet.keys), "Abgemeldet, aber noch beim Server")
+            }
+        }
+        // Zum Schluss meldet sich das Konto ab, und das naechste Mitglied schaltet ein.
+        let (a, daten) = zugaenge.last!
+        server.bediene(a, als: "noah")
+        let r = await zentrale.abmelden(daten)
+        pruefe(r.ok && gespeichert == nil && aufgegeben.isSuperset(of: server.angemeldet.keys), "Nach dem Abmelden noch beim Server")
+        server.bediene(a, als: "clara")
+        let clara = await zentrale.anmelden(daten)
+        pruefe(clara.ok && server.angemeldet[Pushmarke.hex(geraet.marke!)] == "clara", "Clara kann nicht einschalten")
+        return fehler
+    }
+
+    /// Wie `bis`, nur ohne Pausen: Hier laufen tausende Folgen.
+    private func zuegig(_ was: String, _ fehler: inout [String], _ bedingung: () -> Bool) async {
+        let ende = Date().addingTimeInterval(5)
+        while !bedingung() {
+            if Date() > ende { return fehler.append("Nie eingetreten: \(was)") }
+            await Task.yield()
+        }
     }
 
     // MARK: - Zustand
@@ -240,10 +625,25 @@ final class PushAnmeldungTests: XCTestCase {
     func testAuffrischenScheitert() async {
         geraet.status = .authorized
         speicher.set("alt", forKey: PushZentrale.markeSchluessel)
-        a.setze("push_geraet_anmelden", .netzfehler(.timedOut))
+        a.setze("push_geraet_anmelden", .fehler("P0001", "Nein."))
         await zentrale.auffrischen(daten)
         XCTAssertEqual(gespeichert, "alt", "Die alte Marke bleibt, bis die neue angemeldet ist")
         XCTAssertTrue(a.aufrufe("push_geraet_abmelden").isEmpty)
+        _ = await zentrale.abmelden(daten)
+        XCTAssertEqual(a.aufrufe("push_geraet_abmelden").map { $0.text("p_token") }, ["alt"], "Die abgelehnte ist nicht angemeldet")
+    }
+
+    /// Ob die neue Marke ankam, ist offen: Der naechste Start fragt noch einmal, und Abmelden nimmt beide weg.
+    func testAuffrischenOhneAntwort() async {
+        for abmelden in [false, true] {
+            let server = angemeldetMitNeuerMarke()
+            server.bediene(a, als: "noah", [.ohneAntwort])
+            await zentrale.auffrischen(daten)
+            XCTAssertEqual(server.angemeldet, ["01": "noah", "02": "noah"])
+            neustart()
+            if abmelden { _ = await zentrale.abmelden(daten) } else { await zentrale.auffrischen(daten) }
+            XCTAssertEqual(server.angemeldet, abmelden ? [:] : ["02": "noah"])
+        }
     }
 
     // MARK: - Tippen auf eine Nachricht
