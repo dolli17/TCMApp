@@ -639,7 +639,7 @@ class VerwaltungAblaufTest {
         val anlegen = knopf(VerwaltungLogik.anlegenText(2, 0)).assertIsEnabled()
         compose.onNode(hasContentDescription("Titel")).performTextReplacement("Training")
         tippe(anlegen)
-        warte(500)
+        warte(1_000)
         assertEquals(0, q.antworten.size)
         knopf(VerwaltungLogik.anlegenText(2, 0)).assertIsEnabled()
     }

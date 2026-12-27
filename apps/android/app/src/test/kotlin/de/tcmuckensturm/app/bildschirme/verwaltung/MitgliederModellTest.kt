@@ -8,6 +8,7 @@ import de.tcmuckensturm.app.daten.PersonZeile
 import de.tcmuckensturm.app.daten.Schreibergebnis
 import de.tcmuckensturm.kern.RechtstextFassung
 import de.tcmuckensturm.kern.SchluesselAktion
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -33,6 +34,7 @@ class MitgliederModellTest {
         val antworten = ArrayDeque<kotlinx.coroutines.CompletableDeferred<String>>()
         override suspend fun holen(): String = kotlinx.coroutines.CompletableDeferred<String>().also { antworten.addLast(it) }.await()
         fun tun(aufruf: suspend () -> Schreibergebnis<Unit>) = aktion("Erledigt.", aufruf)
+        suspend fun ausDemBlatt(aufruf: suspend () -> Schreibergebnis<Unit>) = schreibe("Erledigt.", "Vielleicht.", aufruf)
     }
 
     /** Wie in der Suche: Eine aeltere Antwort ueberschreibt eine neuere nicht. */
@@ -342,6 +344,26 @@ class MitgliederModellTest {
         q.pfandCent = 8000
         m.ausgeben("ms-clara", ohneForderung = false)
         assertEquals(8000, m.stand?.akte?.pfandCent)
+    }
+
+    /** Laedt die Seite waehrenddessen noch einmal, zaehlt deren Stand. Auf den aelteren, der noch haengt, wartet niemand. */
+    @Test
+    fun ohneAntwortWartetDerKnopfAufDenJuengstenStand() = runTest {
+        for (alterKommt in listOf(true, false)) {
+            val m = Gestaffelt(backgroundScope)
+            val knopf = backgroundScope.async { m.ausDemBlatt { Schreibergebnis.Fehler("Keine Verbindung.", ohneAntwort = true) } }
+            runCurrent()
+            m.erscheinen()
+            runCurrent()
+            val (alt, neu) = m.antworten.toList()
+            if (alterKommt) alt.complete("alt")
+            runCurrent()
+            assertFalse(knopf.isCompleted)
+            neu.complete("neu")
+            runCurrent()
+            assertTrue(knopf.isCompleted)
+            assertEquals("neu", m.stand)
+        }
     }
 
     @Test

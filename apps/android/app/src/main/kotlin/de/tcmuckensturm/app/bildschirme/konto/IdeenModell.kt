@@ -115,7 +115,8 @@ class IdeenModell(
         val ohneAntwort = r is Schreibergebnis.Fehler && r.ohneAntwort
         if (art == RueckmeldungsArt.IDEE && (ohneAntwort || r is Schreibergebnis.Ok)) {
             laden(vonHand = false)
-            if (ohneAntwort) laden?.join()
+            // Ein juengeres Laden bricht dieses ab; dann zaehlt das juengere.
+            if (ohneAntwort) while (laden?.isActive == true) laden?.join()
         }
         return r
     }

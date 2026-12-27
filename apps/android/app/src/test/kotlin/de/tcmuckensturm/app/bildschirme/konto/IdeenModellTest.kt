@@ -7,6 +7,7 @@ import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.RueckmeldungsArt
 import de.tcmuckensturm.app.daten.Schreibergebnis
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -35,9 +36,11 @@ class IdeenModellTest {
         var antwort = CompletableDeferred<Schreibergebnis<Int>>()
         var einreichenAntwort: Schreibergebnis<String> = Schreibergebnis.Ok("neu")
         var ladefehler: String? = null
+        var ladenWartet: CompletableDeferred<Unit>? = null
 
         override suspend fun ideen(sortierung: IdeenSortierung): List<Idee> {
             sortierungen += sortierung
+            ladenWartet?.await()
             ladefehler?.let { throw Meldung(it) }
             return liste
         }
@@ -156,6 +159,23 @@ class IdeenModellTest {
         q.liste = q.liste.take(1)
         m.einreichen(RueckmeldungsArt.IDEE, "Flutlicht", null)
         assertEquals(1, m.zustand.value.ideen?.size)
+    }
+
+    /** Erscheint die Seite waehrenddessen neu, bricht das den Lauf ab. Der Grund wartet dann auf den naechsten. */
+    @Test
+    fun ohneAntwortWartetDerGrundAufDieJuengsteListe() = runTest {
+        val q = Quelle()
+        q.einreichenAntwort = Schreibergebnis.Fehler("Keine Verbindung zum Server.", ohneAntwort = true)
+        val m = modell(q)
+        val wartet = CompletableDeferred<Unit>().also { q.ladenWartet = it }
+        val ergebnis = async { m.einreichen(RueckmeldungsArt.IDEE, "Flutlicht", null) }
+        advanceUntilIdle()
+        m.erscheinen()
+        advanceUntilIdle()
+        assertFalse(ergebnis.isCompleted)
+        wartet.complete(Unit)
+        advanceUntilIdle()
+        assertTrue(ergebnis.isCompleted)
     }
 
     @Test

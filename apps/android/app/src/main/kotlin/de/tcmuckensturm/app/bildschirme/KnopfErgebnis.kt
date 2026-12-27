@@ -9,7 +9,8 @@
  * [Blatt].
  *
  * Der Knopf haelt nichts auf: Gesperrt ist er, solange der Vorgang laeuft, nicht
- * solange sich etwas bewegt.
+ * solange sich etwas bewegt. Nur nach einem neuen Namen wartet er kurz
+ * ([Knopfstand.Umbenannt]).
  */
 
 package de.tcmuckensturm.app.bildschirme

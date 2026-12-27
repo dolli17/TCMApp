@@ -36,6 +36,8 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -67,6 +69,7 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
 
     /** Wie in der Suche: Nur die Antwort auf das juengste Laden zaehlt. */
     private var ladeNummer = 0
+    private val geladen = MutableStateFlow(0)
 
     /** Wahr, wenn danach der Stand von eben da steht. */
     suspend fun laden(nachladen: Boolean = false): Boolean {
@@ -92,6 +95,15 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
         }
         laedt = false
         aktualisiert = false
+        geladen.value = nr
+        return fehler == null
+    }
+
+    /** Laedt neu und wartet, bis dieser Stand oder ein juengerer da ist. */
+    private suspend fun neuGeladen(): Boolean {
+        val ab = ladeNummer + 1
+        neuLaden()
+        geladen.first { it >= ab }
         return fehler == null
     }
 
@@ -135,7 +147,7 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
     protected suspend fun schreibe(erfolg: String, vielleicht: String, aufruf: suspend () -> Schreibergebnis<Unit>): Knopfstand {
         val e = aufruf()
         // Fehlt die Antwort, gilt ein zweiter Versuch dem neuen Stand: Der steht da, bevor der Knopf wieder frei ist.
-        if (e is Schreibergebnis.Fehler && e.ohneAntwort) laden() else neuLaden()
+        if (e is Schreibergebnis.Fehler && e.ohneAntwort) neuGeladen() else neuLaden()
         return when (e) {
             is Schreibergebnis.Ok -> Knopfstand.Geschafft(erfolg)
             is Schreibergebnis.Fehler -> abgelehnt(if (e.ohneAntwort) MitgliederLogik.ohneAntwort(vielleicht) else e.meldung, e.ohneAntwort)
@@ -171,7 +183,7 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
                     is Schreibergebnis.Fehler -> if (e.ohneAntwort) {
                         // Der Satz schickt auf den neuen Stand, also steht der zuerst da, und solange kein alter Erfolg.
                         meldung = null
-                        val frisch = laden()
+                        val frisch = neuGeladen()
                         if (!ohneStand) meldung = Hinweis(false, if (frisch) MitgliederLogik.SEITE_OFFEN else MitgliederLogik.SEITE_ALT)
                     } else {
                         meldung = Hinweis(false, e.meldung)
