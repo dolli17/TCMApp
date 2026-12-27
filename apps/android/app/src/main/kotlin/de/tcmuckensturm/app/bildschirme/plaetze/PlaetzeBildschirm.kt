@@ -215,6 +215,7 @@ fun PlaetzeInhalt(
         delay(5_000)
         m.markiert = null
     }
+
     // Heute rollt der Plan einmal zur aktuellen Uhrzeit, wenn sie sonst nicht im Bild waere.
     val rollen = rememberScrollState()
     var rasterOben by remember { mutableIntStateOf(-1) }
