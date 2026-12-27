@@ -104,6 +104,7 @@ function leertaste(k: HTMLElement): () => void {
   document.addEventListener("keyup", (e) => { if (e.key === " " || e.code === "Space") weg(); }, { capture: true, signal: hoerer.signal });
   k.addEventListener("blur", weg, { signal: hoerer.signal });
   k.dataset.abbild = "";
+  massNehmen(k); // Erst dazwischen messen: Das legt das Abbild in Ruhe an, sonst entstünde es schon in der Endlage.
   k.dataset.druck = "tief";
   return weg;
 }
@@ -166,7 +167,6 @@ function zuhoeren(): () => void {
     const k = knopfAn(e.target);
     if (!(k instanceof HTMLButtonElement) || gesperrt(k)) return;
     beenden();
-    massNehmen(k);
     beenden = leertaste(k);
   };
   /** Höchstens einmal je Bild. */

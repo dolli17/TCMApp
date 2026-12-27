@@ -126,9 +126,11 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
   Geneigt ragt der Knopf selbst über seinen Platz. Klicks nimmt deshalb nur das `::before` an, das
   sich zurückdreht. Kein `preserve-3d`: Damit wird in Chrome die Schrift unscharf.
   Das `::before` reicht rundum 1 px über den Rand, egal wie dick der Rahmen ist. Weil Browser runden,
-  trifft ein bewegter Knopf bis zu 2 px weiter außen als in Ruhe, in WebKit an runden Enden bis
-  2,4 px. Knöpfe brauchen also mindestens 2 px Abstand.
-  In einem rollenden Rahmen (`overflow`) gilt das auch zur Kante, für geneigte sind es 8 px. Sonst
+  trifft ein bewegter Knopf bis zu 2 px weiter außen als in Ruhe, in WebKit an runden Ecken bis gut
+  4 px. Knöpfe brauchen also mindestens 5 px Abstand zu allem, was man sonst anklicken kann. Bekannt
+  enger stehen „Zurück zur Anmeldung“ (4 px) und im Onboarding „Überspringen“ (2 px), beide unter
+  einer geraden Kante: Nachgemessen geht auf ihnen selbst kein Klick verloren.
+  In einem rollenden Rahmen (`overflow`) brauchen sie zur Kante 2 px, geneigte 8 px. Sonst
   erscheint ein Rollbalken, sobald die Maus darüber ist. Playwright blendet Rollbalken aus: dort
   `scrollWidth` und `clientWidth` vergleichen.
   Ragt etwas über seine Form hinaus wie die Zahl an der Glocke, muss es dort mitreichen.
@@ -140,8 +142,8 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
   Tipp zeigt sich nach dem Loslassen. Der Klick selbst wird nie verzögert.
 - Listen mit Knöpfen brauchen je Zeile einen festen Schlüssel, nie die Position. Sonst übernimmt
   der nachrückende Knopf die Bewegung des entfernten. Sehen die Zeilen gleich aus wie bei den
-  Gästen, klappt trotzdem die letzte zu (`ListenBewegung`): Der zweite von zwei schnellen Klicks
-  trifft dann den nächsten Gast und nicht das zuklappende Abbild.
+  Gästen, klappt trotzdem die letzte zu (`ListenBewegung`). So treffen schnelle Klicks dasselbe wie
+  vor den festen Schlüsseln (#389).
 - Heißt ein Knopf durch den Klick anders („Zurück“ wird „Als bezahlt vermerken“), zählt er als neuer
   Knopf und ruht schon im nächsten Bild. Das macht `KnopfBewegung.tsx` für alle; dafür kein eigener
   `key` und kein `autoFocus`: Beide verschieben Fokus und Scrollposition, und der zweite Klick eines

@@ -692,6 +692,7 @@ test.describe("Meine Buchungen und Benachrichtigungen", () => {
 
     const glocke = page.locator(".seitenkopf button.glocke");
     await expect(glocke.locator(".glocke-zahl")).toBeVisible();
+    await expect(glocke).toHaveAttribute("data-zahl"); // daran hängt ihre Trefferfläche (bewegung.css)
     await glocke.click();
 
     const nachrichten = page.locator("dialog.fenster .nachrichtenliste li");
@@ -704,6 +705,7 @@ test.describe("Meine Buchungen und Benachrichtigungen", () => {
     await page.getByRole("button", { name: "Markierungen zeigen" }).click();
     await expect(nachrichten.first()).toHaveClass(/neu/);
     await expect(glocke.locator(".glocke-zahl")).toHaveCount(0);
+    await expect(glocke).not.toHaveAttribute("data-zahl");
     await page.keyboard.press("Escape");
 
     // Als Mitspieler steht dort Austragen, nicht Stornieren.

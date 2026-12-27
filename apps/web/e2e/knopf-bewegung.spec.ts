@@ -121,6 +121,7 @@ test.describe("Knöpfe: Trefferfläche", () => {
       const punkte = await glocke.evaluate((k, text) => {
         const zahl = k.querySelector(".glocke-zahl") ?? k.appendChild(Object.assign(document.createElement("span"), { className: "glocke-zahl tnum" }));
         zahl.textContent = text;
+        k.dataset.zahl = ""; // dass die Glocke es selbst setzt, prüft ablaeufe.spec.ts
         const { left, right, top, bottom } = zahl.getBoundingClientRect();
         const treffer: { x: number; y: number }[] = [];
         for (let x = left + 0.5; x < right; x++) for (let y = top + 0.5; y < bottom; y++) {
@@ -163,6 +164,9 @@ test.describe("Knöpfe: Trefferfläche", () => {
             for (const [rand, p] of Object.entries(punkte)) {
               if (!k.contains(document.elementFromPoint(p.x, p.y))) ergebnis.daneben.push(rand);
             }
+            // Das Abbild macht die Gegenbewegung, auch schon im ersten Bild.
+            const mass = (teil?: string) => parseFloat(getComputedStyle(k, teil).scale) || 1;
+            if (Math.abs(mass() * mass("::before") - 1) > 0.003) ergebnis.daneben.push(`${mass()} gegen ${mass("::before")}`);
             ergebnis.ruht = ergebnis.bewegt && !inBewegung;
             if (!ergebnis.ruht) requestAnimationFrame(bild);
           };
