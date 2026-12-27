@@ -42,11 +42,11 @@ class SuchfilterKarteTest {
     private var filter by mutableStateOf(Suchfilter())
     private val aenderungen = mutableListOf<Suchfilter>()
 
-    private fun zeige(start: Suchfilter = Suchfilter(), deaktiviert: Boolean = false) {
+    private fun zeige(start: Suchfilter = Suchfilter()) {
         filter = start
         compose.setContent {
             TcmTheme(dunkel = false) {
-                SuchfilterKarte(filter, deaktiviert) {
+                SuchfilterKarte(filter) {
                     aenderungen += it
                     filter = it
                 }
@@ -139,17 +139,5 @@ class SuchfilterKarteTest {
         compose.waitForIdle()
         assertEquals(Suchfilter(von = 100, bis = 165), filter)
         compose.onNodeWithText("LK 10–16,5").assertIsDisplayed()
-    }
-
-    /** Solange gespeichert wird, ist die Karte stillgelegt. */
-    @Test
-    fun deaktiviert() {
-        zeige(Suchfilter(von = 100, bis = 160), deaktiviert = true)
-        pille("Damen").assertIsNotEnabled()
-        for (knopf in listOf("Von LK 0,1 niedriger", "Von LK 0,1 höher", "Bis LK 0,1 niedriger", "Bis LK 0,1 höher")) {
-            compose.onNodeWithContentDescription(knopf).assertIsNotEnabled()
-        }
-        compose.onAllNodes(schieber)[0].assertIsNotEnabled()
-        assertEquals(emptyList<Suchfilter>(), aenderungen)
     }
 }

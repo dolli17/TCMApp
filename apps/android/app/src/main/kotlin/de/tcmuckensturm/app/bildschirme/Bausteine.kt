@@ -230,7 +230,8 @@ internal fun knopfSchrift(stufe: Knopfstufe, groesse: Knopfgroesse, eng: Boolean
  *
  * Gesperrt ist neutral statt blass (U26). Mit `beiGesperrt` nimmt der
  * gesperrte Knopf das Tippen noch an und fuehrt zum naechsten Schritt; `grund`
- * sagt TalkBack, warum er gesperrt ist.
+ * sagt TalkBack, warum er gesperrt ist. In einer [KnopfGruppe] kommt mit
+ * `bild` der Vorgang dazu; dann zeigt der Knopf Laden und Ergebnis selbst.
  */
 @Composable
 fun Knopf(
@@ -248,12 +249,15 @@ fun Knopf(
     beschreibung: String? = null,
     beiGesperrt: (() -> Unit)? = null,
     schrift: TextStyle? = null,
+    bild: Knopfbild? = null,
     aktion: () -> Unit,
 ) {
     val f = TcmTheme.farben
+    // Laeuft der eigene Vorgang oder steht sein Haken, behaelt der Knopf seine Farbe.
+    val grau = gesperrt && bild?.vorgang?.gesperrt != true
     val gefuellt = stufe == Knopfstufe.HAUPT || stufe == Knopfstufe.GEFAHR
     val getoent = stufe == Knopfstufe.ZWEIT
-    val neutral = gesperrt && (gefuellt || getoent)
+    val neutral = grau && (gefuellt || getoent)
     val flaeche = when {
         neutral -> f.surf3
         stufe == Knopfstufe.HAUPT -> f.blue
@@ -262,13 +266,12 @@ fun Knopf(
         else -> Color.Transparent
     }
     val tinte = when {
-        neutral -> f.muted
-        gesperrt -> f.muted
+        grau -> f.muted
         gefuellt -> f.onBrand
         stufe == Knopfstufe.GEFAHR_LEISE -> f.redInk
         else -> f.blueInk
     }
-    val druck = rememberKnopfdruck(gesperrt && beiGesperrt == null, ruht = gesperrt, haptik = gefuellt || getoent)
+    val druck = rememberKnopfdruck(gesperrt && beiGesperrt == null, ruht = gesperrt, haptik = gefuellt || getoent, vorgang = bild?.vorgang)
     Row(
         modifier
             .then(if (breit) Modifier.fillMaxWidth() else Modifier)
@@ -276,7 +279,8 @@ fun Knopf(
             .druckbar(druck) {
                 if (gesperrt) beiGesperrt?.invoke() else aktion()
             }
-            .eintauchen(druck, Kapsel, flaeche, klein = groesse == Knopfgroesse.KLEIN)
+            .eintauchen(druck, Kapsel, flaeche, klein = groesse == Knopfgroesse.KLEIN, bild = bild, getoent = tinte.takeIf { getoent })
+            .then(if (bild != null) Modifier.ladezustand(bild) else Modifier)
             .semantics {
                 if (gesperrt && grund != null) {
                     contentDescription = "${beschreibung ?: text}. $grund"
@@ -289,12 +293,8 @@ fun Knopf(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (symbol != null) Icon(symbol, contentDescription = null, tint = tinte, modifier = Modifier.size(18.dp))
-        Text(
-            text,
-            style = schrift ?: knopfSchrift(stufe, groesse, eng),
-            color = tinte,
-            textAlign = TextAlign.Center,
-        )
+        val stil = schrift ?: knopfSchrift(stufe, groesse, eng)
+        if (bild != null) Knopfaufschrift(text, tinte, bild, stil) else Text(text, style = stil, color = tinte, textAlign = TextAlign.Center)
     }
 }
 
@@ -312,10 +312,11 @@ fun Hauptknopf(
     gesperrt: Boolean = false,
     grund: String? = null,
     beiGesperrt: (() -> Unit)? = null,
+    bild: Knopfbild? = null,
     aktion: () -> Unit,
 ) = Knopf(
     text, modifier, if (rot) Knopfstufe.GEFAHR else Knopfstufe.HAUPT,
-    breit = breit, gesperrt = gesperrt, grund = grund, beiGesperrt = beiGesperrt, aktion = aktion,
+    breit = breit, gesperrt = gesperrt, grund = grund, beiGesperrt = beiGesperrt, bild = bild, aktion = aktion,
 )
 
 /** Zweitaktion: getoent blueSoft mit blueInk, ohne Rand ("Getränk eintragen", "Mitspielen"). */
@@ -327,10 +328,11 @@ fun Zweitknopf(
     breit: Boolean = !klein,
     gesperrt: Boolean = false,
     beschreibung: String? = null,
+    bild: Knopfbild? = null,
     aktion: () -> Unit,
 ) = Knopf(
     text, modifier, Knopfstufe.ZWEIT, if (klein) Knopfgroesse.KLEIN else Knopfgroesse.NORMAL,
-    breit = breit, gesperrt = gesperrt, beschreibung = beschreibung, aktion = aktion,
+    breit = breit, gesperrt = gesperrt, beschreibung = beschreibung, bild = bild, aktion = aktion,
 )
 
 /**

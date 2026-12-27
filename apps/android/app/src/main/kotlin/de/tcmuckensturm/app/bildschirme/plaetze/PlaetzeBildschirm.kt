@@ -74,6 +74,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -94,8 +95,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.tcmuckensturm.app.bildschirme.Ansage
 import de.tcmuckensturm.app.bildschirme.ImVordergrund
 import de.tcmuckensturm.app.bildschirme.Rueckmeldung
+import de.tcmuckensturm.app.bildschirme.RueckmeldungVisuals
 import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.bildschirme.nachrichten.Glocke
 import de.tcmuckensturm.app.bildschirme.randlos
@@ -109,8 +112,10 @@ import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Abstand
 import de.tcmuckensturm.kern.Zeit
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 @Composable
 fun PlaetzeBildschirm() {
@@ -198,43 +203,21 @@ fun PlaetzeInhalt(
     }
     // Ein eigener Termin oeffnet seine Karte in einem eigenen Modell, auf den Tag des Spiels
     // geladen (wie SpieleBildschirm.swift) - der Plan der Belegung bleibt, wo er war.
-    val bereich = rememberCoroutineScope()
-    val karte = karteVonAussen ?: remember(m) { PlaetzeModell(quelle = m.quelle, uhr = m.uhr, live = false, bereich = bereich) }
+    val karte = karteVonAussen ?: viewModel(key = "karte") {
+        PlaetzeModell(quelle = m.quelle, uhr = m.uhr, live = false, unbeantwortet = m.unbeantwortet)
+    }
     // Die Spiele laden beim ersten Zeigen, danach still.
     LaunchedEffect(belegung) {
         if (spiele == null || belegung) return@LaunchedEffect
         if (spiele.inhalt == null) spiele.laden() else spiele.still()
     }
-    // Nach der Karte (storniert, ausgetragen, Mitspieler geaendert) die Spiele neu.
-    var karteWarOffen by remember { mutableStateOf(false) }
-    LaunchedEffect(karte.fenster == null) {
-        if (karte.fenster != null) {
-            karteWarOffen = true
-        } else if (karteWarOffen) {
-            karteWarOffen = false
-            spiele?.still()
-        }
-    }
+    // Nach jeder Aktion in der Karte (storniert, ausgetragen, Mitspieler geaendert) die Spiele neu.
+    LaunchedEffect(karte.geschrieben) { if (karte.geschrieben > 0) spiele?.still() }
     // Die Hervorhebung nach einer Aktion bleibt fuenf Sekunden.
     LaunchedEffect(m.markiert) {
         if (m.markiert == null) return@LaunchedEffect
         delay(5_000)
         m.markiert = null
-    }
-    LaunchedEffect(m.meldung) {
-        val h = m.meldung ?: return@LaunchedEffect
-        snackbar.showSnackbar(HinweisSnackbar(h))
-        if (m.meldung == h) m.meldung = null
-    }
-    LaunchedEffect(karte.meldung) {
-        val h = karte.meldung ?: return@LaunchedEffect
-        snackbar.showSnackbar(HinweisSnackbar(h))
-        if (karte.meldung == h) karte.meldung = null
-    }
-    LaunchedEffect(spiele?.meldung) {
-        val h = spiele?.meldung ?: return@LaunchedEffect
-        snackbar.showSnackbar(HinweisSnackbar(h))
-        if (spiele.meldung == h) spiele.meldung = null
     }
 
     // Heute rollt der Plan einmal zur aktuellen Uhrzeit, wenn sie sonst nicht im Bild waere.
@@ -265,6 +248,11 @@ fun PlaetzeInhalt(
     }
 
     Box(Modifier.fillMaxSize().background(f.bg)) {
+        // Hinter einem Blatt saehe und hoerte sie niemand: Sie wartet, bis es ganz zu ist.
+        val frei = m.fenster == null && karte.fenster == null
+        Melden(m.meldung.takeIf { frei }, snackbar) { if (m.meldung == it) m.meldung = null }
+        Melden(karte.meldung.takeIf { frei }, snackbar) { if (karte.meldung == it) karte.meldung = null }
+        if (spiele != null) Melden(spiele.meldung.takeIf { frei }, snackbar) { if (spiele.meldung == it) spiele.meldung = null }
         TennisAktualisieren(
             laeuft = if (belegung) m.aktualisiert else spiele.aktualisiert,
             aktualisieren = { if (belegung) m.vonHand() else spiele.vonHand() },
@@ -306,6 +294,7 @@ fun PlaetzeInhalt(
                             spiel = zustand.spiel,
                             zuBelegung = { zustand.wechsle(PlaetzeSicht.BELEGUNG) },
                             ich = ich,
+                            meldungen = snackbar,
                         ) { b ->
                             if (zustand.spiel == b.belegungId) zustand.spiel = null
                             karte.oeffneBuchung(b.belegungId, b.beginn)
@@ -320,7 +309,8 @@ fun PlaetzeInhalt(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             SnackbarHost(snackbar, Modifier.align(Alignment.CenterHorizontally)) { daten ->
-                val h = (daten.visuals as? HinweisSnackbar)?.hinweis ?: Hinweis(true, daten.visuals.message)
+                val h = (daten.visuals as? HinweisSnackbar)?.hinweis
+                    ?: Hinweis((daten.visuals as? RueckmeldungVisuals)?.ok ?: true, daten.visuals.message)
                 if (h.buchung != null) {
                     Buchungsbestaetigung(h.buchung) { daten.dismiss() }
                 } else {
@@ -339,8 +329,32 @@ fun PlaetzeInhalt(
         }
     }
 
-    m.fenster?.let { Buchungsblatt(m, it) }
-    karte.fenster?.let { Buchungsblatt(karte, it) }
+    // Nur ein Blatt zugleich, beide halten ihren Vorgang am selben Ort: Was schon offen ist, bleibt.
+    val vorn = remember { arrayOf(m) }
+    listOf(vorn[0], m, karte).firstOrNull { it.fenster != null }?.let { offen ->
+        vorn[0] = offen
+        offen.fenster?.let { key(offen, it) { Buchungsblatt(offen, it) } }
+    }
+}
+
+/**
+ * Zeigt eine Rueckmeldung in der Leiste. Stand der Haken schon am Knopf, wird sie nur vorgelesen. Abgehakt ist sie, sobald
+ * sie dasteht: Nach Tabwechsel oder Hell/Dunkel kommt nichts noch einmal, und was hinter einer anderen Meldung wartet, geht
+ * nicht verloren. Gezeigt wird im eigenen Scope, weil das Abhaken den Effekt beendet.
+ */
+@Composable
+private fun Melden(h: Hinweis?, snackbar: SnackbarHostState, weg: (Hinweis) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val zuletzt = remember { arrayOf<Job?>(null) }
+    LaunchedEffect(h) {
+        if (h == null || h.still) return@LaunchedEffect
+        val zeigen = HinweisSnackbar(h)
+        zuletzt[0]?.cancel()
+        zuletzt[0] = scope.launch { snackbar.showSnackbar(zeigen) }
+        snapshotFlow { snackbar.currentSnackbarData?.visuals }.first { it === zeigen }
+        weg(h)
+    }
+    Ansage(h?.takeIf { it.still }?.text) { h?.let(weg) }
 }
 
 private val platzFuerBuchungsleiste = 90.dp

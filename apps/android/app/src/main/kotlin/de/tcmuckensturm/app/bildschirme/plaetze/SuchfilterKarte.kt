@@ -45,7 +45,7 @@ private fun lkGenau(zehntel: Int): String = "${zehntel / 10},${zehntel % 10}"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SuchfilterKarte(filter: Suchfilter, deaktiviert: Boolean = false, aendern: (Suchfilter) -> Unit) {
+fun SuchfilterKarte(filter: Suchfilter, aendern: (Suchfilter) -> Unit) {
     val f = TcmTheme.farben
     val form = RoundedCornerShape(Radius.karte)
     Column(
@@ -67,15 +67,15 @@ fun SuchfilterKarte(filter: Suchfilter, deaktiviert: Boolean = false, aendern: (
         }
 
         // Fuer wen: Alle, Damen, Herren.
-        Segmente("Für wen", SuchFuer.entries.map { Segment(it, it.label, aus = deaktiviert) }, filter.fuer, { aendern(filter.copy(fuer = it)) })
+        Segmente("Für wen", SuchFuer.entries.map { Segment(it, it.label) }, filter.fuer, { aendern(filter.copy(fuer = it)) })
 
         // Von und Bis nebeneinander (fein, je 0,1); der Schieber darunter fuer grob.
         Column {
             NebeneinanderOderUntereinander(abstand = 12.dp) { breite ->
-                LkSchritt("Von", filter.von, aus = deaktiviert, kleiner = filter.von <= Suchfilter.MIN, groesser = filter.von >= filter.bis, breite) {
+                LkSchritt("Von", filter.von, kleiner = filter.von <= Suchfilter.MIN, groesser = filter.von >= filter.bis, breite) {
                     aendern(filter.mitVon(it))
                 }
-                LkSchritt("Bis", filter.bis, aus = deaktiviert, kleiner = filter.bis <= filter.von, groesser = filter.bis >= Suchfilter.MAX, breite) {
+                LkSchritt("Bis", filter.bis, kleiner = filter.bis <= filter.von, groesser = filter.bis >= Suchfilter.MAX, breite) {
                     aendern(filter.mitBis(it))
                 }
             }
@@ -87,7 +87,6 @@ fun SuchfilterKarte(filter: Suchfilter, deaktiviert: Boolean = false, aendern: (
                     aendern(filter.copy(von = minOf(von, bis), bis = maxOf(von, bis)))
                 },
                 valueRange = Suchfilter.MIN.toFloat()..Suchfilter.MAX.toFloat(),
-                enabled = !deaktiviert,
                 colors = SliderDefaults.colors(
                     thumbColor = f.blue,
                     activeTrackColor = f.blue,
@@ -106,15 +105,15 @@ fun SuchfilterKarte(filter: Suchfilter, deaktiviert: Boolean = false, aendern: (
 
 /** Eine LK-Grenze mit Minus und Plus, je 0,1. */
 @Composable
-private fun LkSchritt(name: String, zehntel: Int, aus: Boolean, kleiner: Boolean, groesser: Boolean, modifier: Modifier, wert: (Int) -> Unit) {
+private fun LkSchritt(name: String, zehntel: Int, kleiner: Boolean, groesser: Boolean, modifier: Modifier, wert: (Int) -> Unit) {
     Schrittfeld(
         name = "LK ${name.lowercase()}",
         wert = lkGenau(zehntel),
         wertLabel = "$name LK ${lkGenau(zehntel)}",
         wenigerLabel = "$name LK 0,1 niedriger",
         mehrLabel = "$name LK 0,1 höher",
-        wenigerAus = aus || kleiner,
-        mehrAus = aus || groesser,
+        wenigerAus = kleiner,
+        mehrAus = groesser,
         weniger = { wert(zehntel - 1) },
         mehr = { wert(zehntel + 1) },
         modifier = modifier,

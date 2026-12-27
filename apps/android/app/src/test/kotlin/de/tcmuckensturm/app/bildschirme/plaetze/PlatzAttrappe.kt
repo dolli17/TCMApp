@@ -13,6 +13,7 @@ import de.tcmuckensturm.app.daten.TagesBelegung
 import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 
@@ -99,6 +100,9 @@ class PlatzAttrappe(
     }
 
     var belegung = listOf(EIGENE, TRAINING, FREMD, SUCHT, SPERRE, BELEGT)
+
+    /** Was an jedem anderen Tag im Plan steht. */
+    var andererTag = emptyList<TagesBelegung>()
     var kontingent = Kontingent(belegt = 1, erlaubt = 3)
 
     /** Der Filter des letzten create_booking bzw. set_partner_wanted. */
@@ -116,6 +120,21 @@ class PlatzAttrappe(
     /** Antwort der naechsten Sperrung; null heisst ok. */
     var sperrAntwort: PlatzErgebnis? = null
 
+    /** Dasselbe mit dem Ja zum Verdraengen. */
+    var verdraengAntwort: PlatzErgebnis? = null
+
+    /** Dasselbe fuer das Buchen, das Mitspielen, die Mitspieler und das Umsetzen. */
+    var buchAntwort: PlatzErgebnis? = null
+    var beitretenAntwort: PlatzErgebnis? = null
+    var speicherAntwort: PlatzErgebnis? = null
+    var umsetzAntwort: PlatzErgebnis? = null
+
+    /** Das Stornieren scheitert: die Spielzeit hat begonnen. */
+    var stornoAntwort = PlatzErgebnis(ok = false, meldung = "Die Spielzeit hat schon begonnen.")
+
+    /** Haelt den gelesenen Tagesplan zurueck, bis der Test ihn freigibt. */
+    var planWartet: CompletableDeferred<Unit>? = null
+
     val aenderungen = MutableSharedFlow<Unit>(extraBufferCapacity = 100)
 
     private fun pruefe() {
@@ -130,7 +149,9 @@ class PlatzAttrappe(
     override suspend fun tagesplan(tag: String): List<TagesBelegung> {
         pruefe()
         tagesplanAufrufe++
-        return if (tag == TAG) belegung else emptyList()
+        val plan = if (tag == TAG) belegung else andererTag
+        planWartet?.await()
+        return plan
     }
 
     override suspend fun kontingent() = kontingent
@@ -162,22 +183,21 @@ class PlatzAttrappe(
         filter: Suchfilter,
     ): PlatzErgebnis {
         letzterFilter = filter
-        return ok("create_booking", "$courtId@${Zeit.iso(beginn)}", "Platz gebucht.")
+        return buchAntwort ?: ok("create_booking", "$courtId@${Zeit.iso(beginn)}", "Platz gebucht.")
     }
 
     override suspend fun aendereMitspieler(belegungId: String, mitglieder: List<String>, gaeste: List<String>) =
-        ok("update_booking_players", belegungId, "Mitspieler aktualisiert.")
+        speicherAntwort ?: ok("update_booking_players", belegungId, "Mitspieler aktualisiert.")
 
-    /** Das Stornieren scheitert: die Spielzeit hat begonnen. */
-    override suspend fun storniereBuchung(belegungId: String, grund: String?) =
-        PlatzErgebnis(ok = false, meldung = "Die Spielzeit hat schon begonnen.")
+    override suspend fun storniereBuchung(belegungId: String, grund: String?) = stornoAntwort
 
     override suspend fun sageSerienterminAb(belegungId: String, grund: String?) =
         ok("cancel_series_occurrence", belegungId, "Der Termin ist abgesagt.")
 
     override suspend fun hebeSperreAuf(belegungId: String) = ok("cancel_booking", belegungId, "Die Sperrung ist aufgehoben.")
 
-    override suspend fun spieleMit(belegungId: String) = beitretenFehler?.let { PlatzErgebnis(ok = false, meldung = it) }
+    override suspend fun spieleMit(belegungId: String) = beitretenAntwort
+        ?: beitretenFehler?.let { PlatzErgebnis(ok = false, meldung = it, erfolg = "Hat geklappt.") }
         ?: ok("join_booking", belegungId, "Du bist eingetragen. Viel Spaß!")
 
     override suspend fun verlasseBuchung(belegungId: String) =
@@ -189,7 +209,7 @@ class PlatzAttrappe(
     }
 
     override suspend fun setzeUm(belegungId: String, platzId: String, tag: String, minute: Int, grund: String?) =
-        ok("move_booking", belegungId, "Die Buchung ist umgesetzt.")
+        umsetzAntwort ?: ok("move_booking", belegungId, "Die Buchung ist umgesetzt.")
 
     override suspend fun sperre(
         platzId: String,
@@ -199,8 +219,8 @@ class PlatzAttrappe(
         grund: String,
         verdraengen: Boolean,
     ): PlatzErgebnis {
-        val antwort = sperrAntwort
-        if (antwort != null && !verdraengen) return antwort
+        val antwort = if (verdraengen) verdraengAntwort else sperrAntwort
+        if (antwort != null) return antwort
         return ok("create_blocking", platzId, "Gesperrt.")
     }
 

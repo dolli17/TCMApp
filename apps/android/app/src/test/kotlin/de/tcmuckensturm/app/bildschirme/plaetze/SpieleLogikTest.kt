@@ -6,8 +6,6 @@ import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.kern.Zeit
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -112,28 +110,6 @@ class SpieleLogikTest {
     }
 
     @Test
-    fun mitspielenMeldetUndLaedtNeu() = runTest {
-        val q = SpieleAttrappe()
-        val s = SpieleModell(q, uhr = { jetzt }, bereich = TestScope(testScheduler))
-        s.mitspielen(offen[0])
-        advanceUntilIdle()
-        assertEquals(listOf("o1"), q.beigetreten)
-        assertEquals(true, s.meldung?.ok)
-        assertEquals("Du spielst mit.", s.meldung?.text)
-        assertEquals(1, q.ladungen)
-        assertFalse(s.laeuft)
-
-        q.beitretenFehler = "Dieses Spiel sucht Herren mit LK 10–16."
-        s.meldung = null
-        s.mitspielen(offen[0])
-        advanceUntilIdle()
-        assertEquals(false, s.meldung?.ok)
-        // Abgelehnt: nicht neu geladen
-        assertEquals(1, q.ladungen)
-        assertNull(s.inhalt?.offen?.fehler)
-    }
-
-    @Test
     fun besetzungKurz() {
         assertEquals("2 von 4 dabei", SpieleLogik.besetzungKurz(dabei = 2, frei = 2))
         assertEquals("1 von 1 dabei", SpieleLogik.besetzungKurz(dabei = 1, frei = -1))
@@ -148,22 +124,18 @@ class SpieleLogikTest {
     }
 }
 
-/** Beispieldaten fuer die Spiele-Sicht; zaehlt, was gelesen und geschrieben wurde. */
+/** Beispieldaten fuer die Spiele-Sicht; merkt sich, wo man beigetreten ist. */
 class SpieleAttrappe(
     var offenFehler: String? = null,
-    var beitretenFehler: String? = null,
 ) : SpieleQuelle {
     val beigetreten = mutableListOf<String>()
-    var ladungen = 0
-
     var termine = Beispiele.termine
 
-    override suspend fun meineBuchungen() = termine.also { ladungen++ }
+    override suspend fun meineBuchungen() = termine
 
     override suspend fun offeneSpiele() = offenFehler?.let { throw Meldung(it) } ?: Beispiele.offen
 
     override suspend fun spieleMit(belegungId: String): PlatzErgebnis {
-        beitretenFehler?.let { return PlatzErgebnis(false, it) }
         beigetreten += belegungId
         return PlatzErgebnis(true, "Du spielst mit.")
     }

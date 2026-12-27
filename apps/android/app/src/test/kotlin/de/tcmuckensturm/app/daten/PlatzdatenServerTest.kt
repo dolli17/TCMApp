@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Der Tab Plaetze gegen nachgebaute Antworten: Tagesplan, Buchen, Mitspieler, Sperren. */
@@ -86,7 +87,7 @@ class PlatzdatenServerTest : ServerTest() {
 
     @Test
     fun buchen() = runBlocking {
-        server.rpc("buchung_anlegen", """"b1"""")
+        server.rpc("buchung_anlegen", """"11111111-1111-4111-8111-111111111111"""")
         val r = daten.bucheplatz(
             "c1", zehnUhr, "doppel", mitspieler = listOf("m2"), gaeste = listOf("Gast"),
             sucheMitspieler = true, filter = Suchfilter(von = 100, bis = 165, fuer = SuchFuer.DAMEN),
@@ -114,13 +115,13 @@ class PlatzdatenServerTest : ServerTest() {
             "buchung_anlegen",
             Antwort.dbFehler("""conflicting key value violates exclusion constraint "belegungen_keine_ueberschneidung"""", code = "23P01", status = 409),
         )
-        assertEquals(PlatzErgebnis(false, "Dieser Platz ist zu der Zeit bereits belegt."), buche())
+        assertEquals(nein("Dieser Platz ist zu der Zeit bereits belegt.", "Platz gebucht."), buche())
         server.rpc("buchung_anlegen", Antwort.dbFehler("Du hast bereits 2 offene Buchungen."))
-        assertEquals(PlatzErgebnis(false, "Du hast bereits 2 offene Buchungen."), buche())
+        assertEquals(nein("Du hast bereits 2 offene Buchungen.", "Platz gebucht."), buche())
         server.rpc("buchung_anlegen", Antwort.SITZUNG_ABGELAUFEN)
-        assertEquals(PlatzErgebnis(false, ALLGEMEIN), buche())
+        assertEquals(nein(ALLGEMEIN, "Platz gebucht."), buche())
         server.ohneNetz = true
-        assertEquals(PlatzErgebnis(false, KEINE_VERBINDUNG), buche())
+        assertEquals(offen("Platz gebucht."), buche())
     }
 
     @Test
@@ -163,14 +164,14 @@ class PlatzdatenServerTest : ServerTest() {
             Antwort.dbFehler("""new row for relation "mitspieler" violates check constraint "x"""", code = "23514"),
         )
         assertEquals(
-            PlatzErgebnis(false, "Diese Suche richtet sich an andere Spieler (LK oder Damen/Herren)."),
+            nein("Diese Suche richtet sich an andere Spieler (LK oder Damen/Herren).", "Du bist eingetragen. Viel Spaß!"),
             daten.spieleMit("b1"),
         )
         // Mit Satz der RPC bleibt der Satz.
         server.rpc("buchung_mitspielen", Antwort.dbFehler("Das Spiel ist schon voll.", code = "23514"))
-        assertEquals(PlatzErgebnis(false, "Das Spiel ist schon voll."), daten.spieleMit("b1"))
+        assertEquals(nein("Das Spiel ist schon voll.", "Du bist eingetragen. Viel Spaß!"), daten.spieleMit("b1"))
         server.ohneNetz = true
-        assertEquals(PlatzErgebnis(false, KEINE_VERBINDUNG), daten.spieleMit("b1"))
+        assertEquals(offen("Du bist eingetragen. Viel Spaß!"), daten.spieleMit("b1"))
     }
 
     @Test
@@ -214,7 +215,7 @@ class PlatzdatenServerTest : ServerTest() {
             server.rpcs("buchung_umsetzen").map { it.parameter },
         )
         server.rpc("buchung_umsetzen", VERBOTEN)
-        assertEquals(PlatzErgebnis(false, KEIN_RECHT), daten.setzeUm("b1", "c2", "2026-10-29", 600, null))
+        assertEquals(nein(KEIN_RECHT, "Die Buchung ist umgesetzt."), daten.setzeUm("b1", "c2", "2026-10-29", 600, null))
     }
 
     @Test
@@ -236,20 +237,20 @@ class PlatzdatenServerTest : ServerTest() {
             Antwort.dbFehler("3 Buchungen liegen in diesem Zeitraum. Sollen sie abgesagt werden?"),
         )
         assertEquals(
-            PlatzErgebnis(false, "3 Buchungen liegen in diesem Zeitraum. Sollen sie abgesagt werden?", kollisionen = 3),
+            PlatzErgebnis(false, "3 Buchungen liegen in diesem Zeitraum. Sollen sie abgesagt werden?", kollisionen = 3, erfolg = "Gesperrt."),
             daten.sperre("c1", zehnUhr, elfUhr, "sperre", "Pflege", verdraengen = false),
         )
         server.rpc("sperrung_anlegen", VERBOTEN)
-        assertEquals(PlatzErgebnis(false, KEIN_RECHT), daten.sperre("c1", zehnUhr, elfUhr, "sperre", "Pflege", false))
+        assertEquals(nein(KEIN_RECHT, "Gesperrt."), daten.sperre("c1", zehnUhr, elfUhr, "sperre", "Pflege", false))
         server.ohneNetz = true
-        assertEquals(PlatzErgebnis(false, KEINE_VERBINDUNG), daten.sperre("c1", zehnUhr, elfUhr, "sperre", "Pflege", true))
+        assertEquals(offen("Gesperrt."), daten.sperre("c1", zehnUhr, elfUhr, "sperre", "Pflege", true))
     }
 
     @Test
     fun sperreAendern() = runBlocking {
         server.rpc("sperrung_aendern", """[{"angelegt":2,"verdraengt":2}]""")
         assertEquals(
-            PlatzErgebnis(true, "Sperrung geändert, 2 Buchungen verdrängt."),
+            PlatzErgebnis(true, "Sperrung geändert, 2 Buchungen verdrängt.", zeigen = true),
             daten.aendereSperre("b4", listOf("c1", "c2"), zehnUhr, elfUhr, "sperre", "Pflege", verdraengen = true),
         )
         assertEquals(
@@ -257,10 +258,42 @@ class PlatzdatenServerTest : ServerTest() {
                 """"p_verdraengen":true,"p_von":"2026-10-29T09:00:00.000Z"}""",
             server.rpcAnfrage("sperrung_aendern").parameter,
         )
-        server.rpc("sperrung_aendern", "[]")
+        server.rpc("sperrung_aendern", """[{"angelegt":1,"verdraengt":0}]""")
         assertEquals(PlatzErgebnis(true, "Sperrung geändert."), daten.aendereSperre("b4", listOf("c1"), zehnUhr, elfUhr, "sperre", "", false))
         server.rpc("sperrung_aendern", Antwort.dbFehler("1 Buchungen liegen in diesem Zeitraum."))
         assertEquals(1, daten.aendereSperre("b4", listOf("c1"), zehnUhr, elfUhr, "sperre", "", false).kollisionen)
+    }
+
+    private fun nein(text: String, erfolg: String) = PlatzErgebnis(false, text, erfolg = erfolg)
+
+    private fun offen(erfolg: String) = PlatzErgebnis(false, KEINE_VERBINDUNG, ohneAntwort = true, erfolg = erfolg)
+
+    /** Status 200 allein bestaetigt nichts: Erfolg ist nur, was die Datenbank wirklich zurueckgibt. */
+    @Test
+    fun nurDieDatenbankBestaetigt() = runBlocking {
+        val offen = Suchfilter.OFFEN
+        val aktionen: Map<String, suspend () -> PlatzErgebnis> = mapOf(
+            "buchen" to { daten.bucheplatz("c1", zehnUhr, "einzel", emptyList(), emptyList(), false, offen) },
+            "mitspieler" to { daten.aendereMitspieler("b1", emptyList(), emptyList()) },
+            "stornieren" to { daten.storniereBuchung("b1", null) },
+            "austragen" to { daten.verlasseBuchung("b1") },
+            "absagen" to { daten.sageSerienterminAb("b1", null) },
+            "aufheben" to { daten.hebeSperreAuf("b1") },
+            "mitspielen" to { daten.spieleMit("b1") },
+            "suche" to { daten.sucheMitspieler("b1", true, offen, false) },
+            "umsetzen" to { daten.setzeUm("b1", "c2", "2026-10-29", 600, null) },
+            "sperren" to { daten.sperre("c1", zehnUhr, elfUhr, "sperre", "", false) },
+            "sperre aendern" to { daten.aendereSperre("b1", listOf("c1"), zehnUhr, elfUhr, "sperre", "", false) },
+        )
+        for (fremd in listOf("<html>Bitte anmelden</html>", "[]")) {
+            server.sonst = { Antwort(200, fremd) }
+            for ((name, aktion) in aktionen) {
+                val r = aktion()
+                assertTrue("$name bei $fremd: $r", !r.ok && r.ohneAntwort)
+            }
+        }
+        server.sonst = { Antwort(200, "[{}]") }
+        for (name in listOf("sperren", "sperre aendern")) assertTrue(name, aktionen.getValue(name)().ohneAntwort)
     }
 
     /**
