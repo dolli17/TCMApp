@@ -336,8 +336,9 @@ fun PlaetzeInhalt(
 }
 
 /**
- * Zeigt eine Rueckmeldung in der Leiste. Stand der Haken schon am Knopf, wird sie nur vorgelesen. Abgehakt wird vor dem
- * Zeigen und gezeigt im eigenen Scope wie bei `MeldungZeigen` im Konto: Nach Tabwechsel oder Hell/Dunkel kommt nichts noch einmal.
+ * Zeigt eine Rueckmeldung in der Leiste. Stand der Haken schon am Knopf, wird sie nur vorgelesen. Abgehakt ist sie, sobald
+ * sie dasteht: Nach Tabwechsel oder Hell/Dunkel kommt nichts noch einmal, und was hinter einer anderen Meldung wartet, geht
+ * nicht verloren. Gezeigt wird im eigenen Scope, weil das Abhaken den Effekt beendet.
  */
 @Composable
 private fun Melden(h: Hinweis?, snackbar: SnackbarHostState, weg: (Hinweis) -> Unit) {
@@ -345,9 +346,11 @@ private fun Melden(h: Hinweis?, snackbar: SnackbarHostState, weg: (Hinweis) -> U
     val zuletzt = remember { arrayOf<Job?>(null) }
     LaunchedEffect(h) {
         if (h == null || h.still) return@LaunchedEffect
-        weg(h)
+        val zeigen = HinweisSnackbar(h)
         zuletzt[0]?.cancel()
-        zuletzt[0] = scope.launch { snackbar.showSnackbar(HinweisSnackbar(h)) }
+        zuletzt[0] = scope.launch { snackbar.showSnackbar(zeigen) }
+        snapshotFlow { snackbar.currentSnackbarData?.visuals }.first { it === zeigen }
+        weg(h)
     }
     Ansage(h?.takeIf { it.still }?.text) { h?.let(weg) }
 }

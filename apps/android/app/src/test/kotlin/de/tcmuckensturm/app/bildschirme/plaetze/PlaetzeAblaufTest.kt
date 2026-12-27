@@ -521,8 +521,9 @@ class PlaetzeAblaufTest {
     private val mitspielen get() = compose.onNode(hasContentDescription("Mitspielen: ", substring = true))
     private val haken get() = impulse.count { it == HapticFeedbackType.Confirm }
 
-    private fun zeigeSpiele(q: Spiele): SpieleModell {
+    private fun zeigeSpiele(q: Spiele, vorher: String? = null): SpieleModell {
         val m = PlaetzeModell(PlatzAttrappe(), uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
+        if (vorher != null) m.melden(vorher, gesehen = false)
         val s = SpieleModell(q, uhr = { Beispiele.jetzt }, live = false).also { runBlocking { it.laden() } }
         val zustand = PlaetzeZustand().apply { oeffne(PlaetzeZiel.Spiele(offeneZuerst = true)) }
         zeige { PlaetzeInhalt(m, s, zustand) }
@@ -557,6 +558,22 @@ class PlaetzeAblaufTest {
         zaehle("Du bist eingetragen.").assertCountEquals(1)
         drehen()
         zaehle("Du bist eingetragen.").assertCountEquals(0)
+    }
+
+    /** Steht in der Leiste noch die Buchung, wartet die Zusage dahinter. Dann hat sie noch niemand gesehen. */
+    @Test
+    fun wartendeMeldungUeberstehtDasDrehen() {
+        val q = Spiele()
+        zeigeSpiele(q, vorher = "Platz gebucht.")
+        warte(64)
+        zaehle("Platz gebucht.").assertCountEquals(1)
+        tippe(mitspielen)
+        q.dabei()
+        q.antworten.antworte(PlatzErgebnis(true, "Du bist eingetragen."))
+        zaehle("Du bist eingetragen.").assertCountEquals(0)
+        drehen()
+        zaehle("Du bist eingetragen.").assertCountEquals(1)
+        zaehle("Platz gebucht.").assertCountEquals(0)
     }
 
     /** Sagt die Liste inzwischen, dass man dabei ist, gilt der Grund nicht mehr, auch wenn ihn noch niemand lesen konnte. */
