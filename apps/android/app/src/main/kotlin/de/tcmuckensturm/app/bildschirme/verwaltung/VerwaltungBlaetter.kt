@@ -519,6 +519,8 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
     var beendenFrage by blatt.merken("beendenFrage") { false }
     // Zwei Knoepfe, ein Vorgang: Er gehoert dem, der zuletzt gesendet hat.
     var beendet by blatt.merken("beendet") { false }
+    // Beim Beenden fehlte einmal die Antwort: Ein Ende, das hier schon gewaehlt war, legte die Termine wieder an.
+    var vielleichtZuEnde by blatt.merken("vielleichtZuEnde") { false }
     val ruht = remember { Knopfvorgang() }
     val geaendert = listOf(von, bis, titel, ende) != anfang
 
@@ -535,7 +537,11 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
         if (v.knopfZu) return
         if (beenden != beendet) v.fehlerVerwerfen()
         beendet = beenden
-        v.senden { m.ausgang(aufruf(), vielleicht) { kollisionen = it } }
+        v.senden {
+            val e = aufruf()
+            if (beenden && e.ohneAntwort) vielleichtZuEnde = true
+            m.ausgang(e, vielleicht) { kollisionen = it }
+        }
     }
 
     fun speichern(verdraengen: Boolean) = senden(beenden = false, "Die Änderung ist vielleicht schon gespeichert.") {
@@ -548,8 +554,7 @@ private fun SerieBlatt(m: VerwaltungModell, serie: Serie, blatt: Blatt) {
         blatt = blatt,
         geaendert = geaendert,
         knopf = "Änderung speichern",
-        // Ist die Serie vielleicht schon beendet, legte ein Ende, das hier schon gewaehlt war, ihre Termine neu an.
-        knopfGesperrt = !geaendert || titel.isBlank() || (beendet && v.grund?.ohneAntwort == true),
+        knopfGesperrt = !geaendert || titel.isBlank() || vielleichtZuEnde,
         speichern = { speichern(verdraengen = false) },
         auchTaste = false,
         vorgang = if (beendet) ruht else v,

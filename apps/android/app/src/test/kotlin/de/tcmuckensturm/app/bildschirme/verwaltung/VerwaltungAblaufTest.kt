@@ -356,6 +356,7 @@ class VerwaltungAblaufTest {
         val gespeichert = "Die Änderung ist vielleicht schon gespeichert."
         compose.onNodeWithText(gespeichert, substring = true).assertExists()
         knopf("Serie beenden").assertIsEnabled()
+        knopf("Änderung speichern").assertIsEnabled()
 
         tippe("Serie beenden")
         tippe("7 Termine absagen")
@@ -410,13 +411,13 @@ class VerwaltungAblaufTest {
         tippe("Änderung speichern")
         assertEquals(1, q.antworten.size)
 
-        // Sagt der Verein nein, laeuft die Serie noch.
+        // Eine Absage danach sagt nichts darueber, ob der erste Versuch ankam.
         tippe("Serie beenden")
         tippe("7 Termine absagen")
         q.antworte(PlatzErgebnis(false, "Dazu fehlt dir die Berechtigung."))
         warte(1_500)
         tippe("Änderung speichern")
-        assertEquals(3, q.antworten.size)
+        assertEquals(2, q.antworten.size)
     }
 
     private fun neuesEnde() {
