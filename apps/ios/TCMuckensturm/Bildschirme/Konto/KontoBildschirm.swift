@@ -223,7 +223,8 @@ struct KontoBildschirm: View {
                             .padding(.vertical, 6)
                     }
                     Karte {
-                        if let d = inhalt, KontoLogik.zeigeEinwilligungen(d.merkmale.wert) {
+                        // Nicht geladen heisst nicht, dass es keine gibt: Dort steht dann der Ladefehler.
+                        if let d = inhalt, d.merkmale.fehler != nil || KontoLogik.zeigeEinwilligungen(d.merkmale.wert) {
                             Button { gehe(.blatt(.einwilligungen)) } label: {
                                 SymbolZeile(symbol: "checkmark", titel: "Einwilligungen")
                             }
@@ -341,7 +342,8 @@ struct KontoBildschirm: View {
         geladen.gezeigt = nummer
         inhalt = neu
         laedt = false
-        aktualisiert = false
+        // Ein juengeres Laden laeuft vielleicht noch.
+        if nummer == geladen.gestartet { aktualisiert = false }
     }
 
     nonisolated static func lade(_ k: Kontodaten, _ s: Startdaten) async -> KontoInhalt {

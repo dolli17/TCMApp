@@ -676,7 +676,7 @@ private struct Stammdatenformular: View {
                     // "Beides oder keins" haengt an zwei Feldern: Behoben ist es erst, wenn sie zueinander passen.
                     if let fehlte, Profil.notfallPaar(alle) == nil {
                         [fehlte, f.name].forEach(vorgang.eingabeGeaendert)
-                    } else if vorgang.fehler?.text != Profil.notfallPaarText {
+                    } else if fehlte != f.name {
                         vorgang.eingabeGeaendert(f.name)
                     }
                 }
@@ -855,7 +855,8 @@ private struct Einwilligungen: View {
                 RahmenFeld(
                     label: m.name,
                     text: Binding(get: { text }, set: {
-                        offen.texte[m.code] = $0
+                        // Zurueckgestellt ist kein Entwurf mehr, ausser es ist gerade etwas anderes unterwegs.
+                        offen.texte[m.code] = $0 == gespeichert && !offen.laeuft ? nil : $0
                         offen.fehler[m.code] = nil
                     }),
                     fehler: offen.fehler[m.code],
@@ -909,7 +910,8 @@ private struct Einwilligungen: View {
             let r = await tun()
             // Der Grund schickt hierher: Dann steht hier schon, was vielleicht doch angekommen ist.
             if r.ohneAntwort { await geaendert() }
-            let text = r.ohneAntwort ? KontoLogik.einwilligungOhneAntwort : r.meldung
+            let ohneAntwort = entwurf == nil || offen.verlassen ? KontoLogik.einwilligungOhneAntwort : KontoLogik.freitextOhneAntwort
+            let text = r.ohneAntwort ? ohneAntwort : r.meldung
             // Die Absage gilt einem Text, der nicht mehr dasteht.
             if !r.ok, !r.ohneAntwort, !offen.verlassen, offen.texte[m.code] != entwurf { return }
             offen.fehler[m.code] = r.ok ? nil : text

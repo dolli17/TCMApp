@@ -89,6 +89,8 @@ enum KontoLogik {
         "Keine Antwort erhalten. Dein Mandat ist vielleicht schon erteilt. Sieh zuerst unter „Bankverbindung & Mandat“ nach."
     static let einwilligungOhneAntwort =
         "Keine Antwort erhalten. Sieh unter „Einwilligungen“ nach, ob die Änderung schon gilt."
+    static let freitextOhneAntwort =
+        "Keine Antwort erhalten. Lässt sich „Sichern“ noch antippen, ist dein Text nicht gespeichert."
     static let kuendigenOhneAntwort =
         "Keine Antwort erhalten. Schließe das Blatt und sieh nach: Steht unten „\(Kuendigung.zuruecknehmen)“, ist sie schon eingereicht."
     static let zuruecknehmenOhneAntwort =

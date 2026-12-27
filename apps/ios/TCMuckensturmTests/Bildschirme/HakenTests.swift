@@ -318,7 +318,25 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertFalse(buehne.enthaelt(Profil.notfallPaarText), "\(buehne.texte())")
         XCTAssertEqual(haptik, [.error])
 
-        await buehne.tippeText(String(repeating: "x", count: 101), feld: "Name")
+        // Erst fehlt die Nummer, dann ist der Name zu lang und wird im roten Kreis kuerzer.
+        for text in ["B", String(repeating: "x", count: 100)] {
+            await buehne.tippeText(text, feld: "Name")
+            await buehne.atme()
+            XCTAssertTrue(buehne.tippe("Speichern"))
+            await buehne.atme()
+            if text == "B" {
+                await uhr.vor(220)
+                let paar = await buehne.warteAuf([Profil.notfallPaarText])
+                XCTAssertEqual(paar, [])
+            }
+        }
+        buehne.aktivesFeld?.deleteBackward()
+        await buehne.atme()
+        await uhr.vor(220)
+        await buehne.atme(0.6)
+        XCTAssertFalse(buehne.enthaelt("Höchstens 100 Zeichen."), "\(buehne.texte())")
+
+        await buehne.tippeText("x", feld: "Name")
         await buehne.atme()
         XCTAssertTrue(buehne.tippe("Speichern"))
         await buehne.atme(0.4)
@@ -724,12 +742,45 @@ final class HakenTests: BildschirmTestfall {
         a.setze("merkmal_setzen", .netzfehler(.timedOut))
         a.setze("meine_merkmale", json: merkmale(["beruf": "Köchin"]))
         XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
-        let fehlt = await buehne.warteAuf([KontoLogik.einwilligungOhneAntwort])
+        let fehlt = await buehne.warteAuf([KontoLogik.freitextOhneAntwort])
         XCTAssertEqual(fehlt, [])
         XCTAssertTrue(buehne.knoten().map(\.wert).contains("Köchin"))
         XCTAssertFalse(frei("Sichern"), "Schon gespeichert.")
-        XCTAssertEqual(angesagt, [KontoLogik.einwilligungOhneAntwort])
+        XCTAssertEqual(angesagt, [KontoLogik.freitextOhneAntwort])
         XCTAssertEqual(haptik, [.error])
+
+        // Schon zurueck, und auch das Nachladen scheitert: Den Eintrag, zu dem der Grund schickt, gibt es weiter.
+        await buehne.tippeText("nen", feld: "Beruf")
+        await buehne.atme()
+        a.setze("meine_merkmale", .netzfehler(.timedOut))
+        XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
+        zustand.pfad = [.einstellungen]
+        let dahinter = await buehne.warteAuf([KontoLogik.einwilligungOhneAntwort])
+        XCTAssertEqual(dahinter, [])
+        XCTAssertTrue(buehne.knoten().contains { $0.label == "Einwilligungen" }, "\(buehne.texte())")
+    }
+
+    /// Wieder wie gespeichert ist kein Entwurf: Was inzwischen anderswo geaendert wurde, kommt mit dem Nachladen.
+    func testZurueckgestelltIstKeinEntwurf() async {
+        let a = Attrappe()
+        a.setze("meine_merkmale", json: merkmale(["beruf": "Koch"]))
+        a.setze("merkmal_setzen", .leer)
+        buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+        await buehne.warteAuf(["Noah Brandt"])
+        zustand.pfad = [.einstellungen, .blatt(.einwilligungen)]
+        await buehne.warteAuf(["Allergien", "Beruf"])
+        await buehne.atme(0.6)
+        await buehne.tippeText("s", feld: "Beruf")
+        await buehne.atme()
+        buehne.aktivesFeld?.deleteBackward()
+        await buehne.atme()
+        await buehne.tippeText("Birke", feld: "Allergien")
+        await buehne.atme()
+        a.setze("meine_merkmale", json: merkmale(["allergien": "Birke", "beruf": "Köchin"]))
+        XCTAssertEqual(buehne.knoten().first { $0.label == "Sichern" && !$0.merkmale.contains(.notEnabled) }?.objekt.accessibilityActivate(), true)
+        let da = await buehne.warte { self.buehne.knoten().map(\.wert).contains("Köchin") }
+        XCTAssertTrue(da, "\(buehne.texte())")
+        XCTAssertFalse(frei("Sichern"))
     }
 
     /// Ein Ladefehler ersetzt die Karten. Danach ist das Sichern von vorher noch unterwegs, also bleibt alles gesperrt.
@@ -878,7 +929,7 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [.success])
     }
 
-    private func legePasswortFest(_ a: Attrappe, _ ansicht: some View, vorher: () -> Void = {}) async -> Sitzung {
+    private func legePasswortFest(_ a: Attrappe, _ ansicht: some View, nachDemTipp: () -> Void = {}) async -> Sitzung {
         let sitzung = a.sitzung(.keine)
         sitzung.starten()
         buehne.zeige(ansicht.environment(sitzung))
@@ -887,9 +938,8 @@ final class HakenTests: BildschirmTestfall {
         await buehne.atme(0.5)
         buehne.tippeText("geheim123")
         await buehne.atme(0.3)
-        vorher()
-        await buehne.atme()
         XCTAssertTrue(buehne.tippe("Passwort festlegen"))
+        nachDemTipp()
         await buehne.warte { a.anfragen.contains { $0.pfad == "/auth/v1/user" && $0.methode == "PUT" } }
         await buehne.atme(0.4)
         return sitzung
