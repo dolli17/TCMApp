@@ -59,6 +59,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -414,7 +415,9 @@ class KontoAblaufTest {
         assertEquals("noch einmal nachgesehen", 2, nachgeladen)
         assertEquals("nicht noch einmal geschickt", 1, antworten.size)
         compose.onNodeWithText(KontoLogik.MANDAT_INZWISCHEN).assertExists()
-        // Der alte Auftrag ist erledigt. Ein neuer beginnt von vorn, mit dem laufenden Mandat vor Augen.
+        // Der alte Auftrag ist erledigt: Zum Nachsehen geht es ohne Rueckfrage zurueck.
+        assertFalse(blatt.ungesichert)
+        // Ein neuer beginnt von vorn, mit dem laufenden Mandat vor Augen.
         knopf(Mandatregeln.WECHSELN).assertIsNotEnabled()
         mandatAusfuellen()
         tippe(Mandatregeln.WECHSELN)
@@ -429,9 +432,13 @@ class KontoAblaufTest {
         tippe(Mandatregeln.HINZUFUEGEN)
         inhalt = KontoBeispiel.ohneMandat.copy(mandat = Abschnitt.Fehler(KEIN_NETZ))
         bleibtBeimNamen(Mandatregeln.HINZUFUEGEN, KontoLogik.MANDAT_OFFEN)
-        tippe(Mandatregeln.HINZUFUEGEN)
-        warte(1_500)
-        bleibtBeimNamen(Mandatregeln.HINZUFUEGEN, KontoLogik.MANDAT_OFFEN)
+        // Auch ohne den Mandatstext: Das Formular zeigte sonst weiter den Stand von vorher.
+        for (ohneStand in listOf(inhalt, KontoBeispiel.inhalt.copy(vorschau = Abschnitt.Fehler(KEIN_NETZ)))) {
+            inhalt = ohneStand
+            tippe(Mandatregeln.HINZUFUEGEN)
+            warte(1_500)
+            bleibtBeimNamen(Mandatregeln.HINZUFUEGEN, KontoLogik.MANDAT_OFFEN)
+        }
         // Steht es spaeter da, zaehlt weiter der Stand vor dem ersten Versuch.
         inhalt = KontoBeispiel.inhalt
         compose.waitForIdle()
@@ -542,6 +549,19 @@ class KontoAblaufTest {
         bleibtBeimNamen(KontoLoeschen.ABSENDEN, KontoLogik.LOESCHEN_OFFEN)
     }
 
+    /** Ein falscher Name geht nicht ab: Dann zaehlt noch, was gegen das Loeschen spricht. */
+    @Test
+    fun hindernisseKommenAuchNachEinemFalschenNamen() {
+        hindernisse = CompletableDeferred()
+        zeige(KontoBlatt.LOESCHEN, OHNE_MITGLIEDSCHAFT)
+        schreibe("Nachname", "Falsch")
+        tippe(KontoLoeschen.ABSENDEN)
+        warte(1_500)
+        hindernisseKommen()
+        compose.onNodeWithText(HINDERNIS).assertExists()
+        knopf(KontoLoeschen.ABSENDEN).assertDoesNotExist()
+    }
+
     @Test
     fun hindernisseNehmenDieRueckfrageWeg() {
         hindernisse = CompletableDeferred()
@@ -620,6 +640,22 @@ class KontoAblaufTest {
         compose.onNodeWithText(Kuendigung.ZURUECKNEHMEN_BESTAETIGEN).assertDoesNotExist()
         tippe(Kuendigung.BESTAETIGEN)
         assertEquals("kuendigen", antworten.single().first)
+    }
+
+    /** Bestaetigt der Vorstand, waehrend die Frage offen ist, gibt es keinen Knopf mehr: Die Absage steht dann im Blatt. */
+    @Test
+    fun ohneKnopfStehtDieAbsageImBlatt() {
+        zeige(KontoBlatt.LOESCHEN, EINGEREICHT)
+        tippe(Kuendigung.ZURUECKNEHMEN)
+        inhalt = BESTAETIGT
+        compose.waitForIdle()
+        warte(64)
+        tippe(Kuendigung.ZURUECKNEHMEN_BESTAETIGEN)
+        assertEquals("zuruecknehmen", antworten.single().first)
+        val absage = "Der Vorstand hat die Kündigung schon bestätigt."
+        antworte(Ergebnis.fehler(absage))
+        warte(1_500)
+        compose.onNodeWithText(absage).assertExists()
     }
 
     /** Ohne Stand weiss niemand, ob schon gekuendigt ist: Das Blatt bietet nichts an, bis er da ist. */
@@ -992,10 +1028,17 @@ class KontoAblaufTest {
     private companion object {
         const val HINDERNIS = "Du hast noch offene Getränke."
         const val KEIN_NETZ = "Keine Verbindung zum Server."
-        val EINGEREICHT = KontoBeispiel.inhalt.copy(
+        val EINGEREICHT = gekuendigt(bestaetigtAm = null)
+        val BESTAETIGT = gekuendigt(bestaetigtAm = "2026-10-02")
+
+        private fun gekuendigt(bestaetigtAm: String?) = KontoBeispiel.inhalt.copy(
             profil = Abschnitt.Wert(
                 KontoBeispiel.profil.copy(
-                    mitgliedschaft = KontoBeispiel.profil.mitgliedschaft!!.copy(gekuendigtAm = "2026-10-01", ende = "2099-12-31"),
+                    mitgliedschaft = KontoBeispiel.profil.mitgliedschaft!!.copy(
+                        gekuendigtAm = "2026-10-01",
+                        kuendigungBestaetigtAm = bestaetigtAm,
+                        ende = "2099-12-31",
+                    ),
                 ),
             ),
         )

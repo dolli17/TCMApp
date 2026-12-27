@@ -360,7 +360,7 @@ fun KontoBlattInhalt(
                 aktion?.knopf == null || vorschau == null -> FormSeite(titel, blatt) { FormMeldung(aktion?.text ?: "") }
                 else -> MandatFormular(aktion.knopf!!, vorschau, KontoLogik.mandatHinweise(inhalt), aktionen, blatt, senden, inhalt.mandat.wert?.mandat?.id) {
                     nachladen()?.join()
-                    neuester()?.mandat
+                    neuester()?.takeIf { it.mandatFehler == null }
                 }
             }
         }
@@ -995,8 +995,8 @@ private fun MandatFormular(
     senden: Senden,
     /** Die Kennung des bisherigen Mandats. */
     bisher: String?,
-    /** Laedt neu und wartet darauf. */
-    nachsehen: suspend () -> Abschnitt<MeinMandat?>?,
+    /** Laedt neu und wartet darauf; null, wenn der Stand danach nicht feststeht. */
+    nachsehen: suspend () -> KontoInhalt?,
 ) {
     val vorgang = blatt.vorgang
     // Am Blatt und nicht im Saveable: Die IBAN laege sonst im gespeicherten Zustand der App.
@@ -1009,10 +1009,11 @@ private fun MandatFormular(
     suspend fun erteilen(): Ergebnis {
         val auftrag = unbeantwortet ?: Mandatsauftrag(bisher)
         if (unbeantwortet != null) {
-            val stand = nachsehen()?.takeIf { it.fehler == null } ?: return Ergebnis.fehler(KontoLogik.MANDAT_OFFEN)
-            val jetzt = stand.wert?.mandat
+            val stand = nachsehen() ?: return Ergebnis.fehler(KontoLogik.MANDAT_OFFEN)
+            val jetzt = stand.mandat.wert?.mandat
             if (jetzt != null && jetzt.id != auftrag.vorher) {
                 // Erledigt. Ein neuer Auftrag beginnt von vorn.
+                kontoinhaber = ""
                 iban = ""
                 bestaetigt = false
                 unbeantwortet = null
@@ -1140,13 +1141,15 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, blatt: Bl
     // Sie gilt dem, wonach sie fragt, auch wenn dahinter neu geladen wird.
     var rueckfrage by rememberSaveable { mutableStateOf<Endeart?>(null) }
     var hindernisse by remember { mutableStateOf<List<String>>(emptyList()) }
+    // Ein falscher Name geht gar nicht erst ab.
+    var geschickt by blatt.merken("geschickt") { false }
     val fertig = blatt.ergebnis != null
 
     if (!mitglied) {
         LaunchedEffect(Unit) {
             val gefunden = runCatching { aktionen.loeschHindernisse() }.getOrDefault(emptyList())
             // Nach dem Absenden antwortet die Datenbank selbst, und ihr Grund braucht den Knopf.
-            if (vorgang.nummer == 0 && gefunden.isNotEmpty()) {
+            if (!geschickt && gefunden.isNotEmpty()) {
                 hindernisse = gefunden
                 rueckfrage = null
             }
@@ -1155,10 +1158,13 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, blatt: Bl
     BlattSchutz(blatt, ungesichert = text.isNotEmpty() && !fertig, auchTaste = false)
 
     // Der Knopf weicht der Meldung im Blatt.
-    fun senden(was: Endeart) = when (was) {
-        Endeart.LOESCHEN -> blatt.senden(KontoLogik.LOESCHEN_OFFEN, { null }, setOf(feld), geloescht) { aktionen.kontoLoeschen(text, nachname) }
-        Endeart.ZURUECKNEHMEN -> blatt.senden(KontoLogik.ZURUECKNEHMEN_OFFEN, nachladen, danach = {}) { aktionen.kuendigungZuruecknehmen() }
-        Endeart.KUENDIGEN -> blatt.senden(KontoLogik.KUENDIGEN_OFFEN, nachladen, setOf(feld), danach = {}) { aktionen.kuendigen(text.ifBlank { null }) }
+    fun senden(was: Endeart) {
+        geschickt = true
+        when (was) {
+            Endeart.LOESCHEN -> blatt.senden(KontoLogik.LOESCHEN_OFFEN, { null }, setOf(feld), geloescht) { aktionen.kontoLoeschen(text, nachname) }
+            Endeart.ZURUECKNEHMEN -> blatt.senden(KontoLogik.ZURUECKNEHMEN_OFFEN, nachladen, danach = {}) { aktionen.kuendigungZuruecknehmen() }
+            Endeart.KUENDIGEN -> blatt.senden(KontoLogik.KUENDIGEN_OFFEN, nachladen, setOf(feld), danach = {}) { aktionen.kuendigen(text.ifBlank { null }) }
+        }
     }
 
     val titel = if (mitglied) KontoLogik.kuendigungTitel(stand) else KontoLoeschen.TITEL
@@ -1190,6 +1196,8 @@ private fun EndeFormular(profil: MeinProfil?, aktionen: KontoAktionen, blatt: Bl
                 RunderKnopf(Icons.Outlined.Close, "Schließen", groesse = 36.dp, farbe = f.ink2, gesperrt = blatt.laeuft, aktion = blatt::zurueck)
             }
             blatt.ergebnis?.let { FormMeldung(it, ok = true) }
+            // Bestaetigte der Vorstand, waehrend die Rueckfrage offen war, hat der Grund keinen Knopf mehr.
+            if (nurStand) vorgang.grund?.let { FormMeldung(it.text) }
             if (mitglied && stand != null && stand.stand != Kuendigung.StandArt.LAEUFT && !fertig) {
                 Text(stand.text, style = Entwurf.headline, color = f.ink)
             }

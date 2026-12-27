@@ -56,6 +56,13 @@ class Rpc(private val client: SupabaseClient) {
         return if (text.isBlank()) null else de.tcmuckensturm.kern.Leser.parse(text)
     }
 
+    /**
+     * Wie [json], glaubt aber nur der Datenbank: `stimmt` erkennt ihre Antwort. Der Leser machte sonst aus einer
+     * Seite von davor "gibt es nicht", und wo das etwas erlaubt, darf er nicht raten.
+     */
+    suspend fun jsonGeprueft(name: String, stimmt: (JsonElement?) -> Boolean): JsonElement? =
+        json(name).also { antwort -> dekodiert(name) { require(stimmt(antwort)) } }
+
     /** Ein schreibender Aufruf ohne Rueckgabe. */
     suspend fun schreiben(name: String, parameter: JsonObject = JsonObject(emptyMap())): Schreibergebnis<Unit> = try {
         aufruf(name, parameter)

@@ -147,7 +147,7 @@ abstract class SeitenModell<T>(private val bereich: CoroutineScope?) : ViewModel
 
     /** Der Grund steht am Knopf. Der Erfolg eines Versuchs davor stuende sonst weiter auf der Seite dahinter. */
     protected fun abgelehnt(grund: String, ohneAntwort: Boolean = false): Knopfstand {
-        meldung = null
+        if (meldung?.ok == true) meldung = null
         return Knopfstand.Gescheitert(Knopffehler(grund, ohneAntwort = ohneAntwort))
     }
 

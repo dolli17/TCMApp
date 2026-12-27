@@ -102,7 +102,8 @@ class Kontodaten(client: SupabaseClient, private val geprueft: Boolean = true) {
 
     suspend fun forderungen(): List<ForderungZeile> = Abrechnung.meineForderungenLesen(rpc.json("meine_forderungen"))
 
-    suspend fun mandat(): MeinMandat = Abrechnung.meinMandatLesen(rpc.json("mein_mandat"))
+    suspend fun mandat(): MeinMandat =
+        Abrechnung.meinMandatLesen(rpc.jsonGeprueft("mein_mandat") { it is JsonObject && "mandat" in it })
 
     /** Was zum eigenen Mandat geht, mit dem Mandatstext. */
     suspend fun mandatVorschau(): MandatVorschau = Onboarding.mandatVorschauLesen(rpc.json("mandat_vorschau"))

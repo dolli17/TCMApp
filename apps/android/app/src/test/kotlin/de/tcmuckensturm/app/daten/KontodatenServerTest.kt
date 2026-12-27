@@ -50,11 +50,20 @@ class KontodatenServerTest : ServerTest() {
 
         // Ohne Antwort stehen leere Werte da; nichts wirft.
         server.rpc("mein_profil", "null")
-        server.rpc("mein_mandat", "null")
         server.rpc("meine_forderungen", "{}")
         assertEquals("", daten.profil().vorname)
-        assertNull(daten.mandat().mandat)
         assertEquals(emptyList<Any>(), daten.forderungen())
+    }
+
+    /** "Kein Mandat" erlaubt, noch eins zu erteilen: Das sagt nur die Datenbank, keine Seite von davor. */
+    @Test
+    fun keinMandatSagtNurDieDatenbank() = runBlocking {
+        server.rpc("mein_mandat", """{"mandat":null,"braucht_mandat":true,"laufende_lastschriften":[]}""")
+        assertNull(daten.mandat().mandat)
+        for (keine in Antwort.KEINE_KENNUNG) {
+            server.rpc("mein_mandat", keine)
+            assertEquals(keine.text, ALLGEMEIN, meldung { daten.mandat() })
+        }
     }
 
     @Test

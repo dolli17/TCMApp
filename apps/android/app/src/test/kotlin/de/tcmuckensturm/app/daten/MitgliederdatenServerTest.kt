@@ -110,6 +110,17 @@ class MitgliederdatenServerTest : ServerTest() {
         assertEquals("Satzung", daten.rechtstexte().single().titel)
     }
 
+    /** Ohne Fassung darf die erste entstehen: Dass es keine gibt, sagt nur die Datenbank. */
+    @Test
+    fun keinRechtstextSagtNurDieDatenbank() = runBlocking {
+        server.rpc("rechtstexte_uebersicht", "[]")
+        assertEquals(emptyList<Any>(), daten.rechtstexte())
+        for (keine in Antwort.KEINE_KENNUNG.filter { it.text != "[]" }) {
+            server.rpc("rechtstexte_uebersicht", keine)
+            assertEquals(keine.text, ALLGEMEIN, meldung { daten.rechtstexte() })
+        }
+    }
+
     @Test
     fun schluesselOhneForderungNurWennGesetzt() = runBlocking {
         server.rpc("schluessel_setzen", ok)

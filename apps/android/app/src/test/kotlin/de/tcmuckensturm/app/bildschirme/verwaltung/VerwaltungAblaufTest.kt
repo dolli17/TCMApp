@@ -252,6 +252,53 @@ class VerwaltungAblaufTest {
         assertEquals(1, q.antworten.size)
     }
 
+    /** Zwei Vorschauen, die zweite ohne Antwort: Der Knopf laedt zum Wiederholen ein, nicht zum Anlegen. */
+    @Test
+    fun erneutVersuchenLegtNachEinerFrueherenVorschauNichtsAn() {
+        val q = Gehalten(VerwaltungAttrappe())
+        val wartet = CompletableDeferred<Unit>()
+        val frei = Result.success(VerwaltungAttrappe.TERMINE.filter { it.belegungId == null })
+        q.vorschau = frei
+        q.vorschauWartet = wartet
+        zeige(q, VerwaltungBlatt.SerieAnlegen)
+        schreibe("Titel", "Jugendtraining")
+        tippe("Vorschau")
+        val nochVorschau = knopf("Vorschau")
+        compose.runOnUiThread { wartet.complete(Unit) }
+        compose.runOnUiThread { q.vorschau = Result.failure(Meldung(KEIN_NETZ, ohneAntwort = true)) }
+        tippe(nochVorschau)
+        warte(1_500)
+        q.vorschau = frei
+        tippe(ERNEUT_VERSUCHEN)
+        warte(500)
+        assertEquals("nichts angelegt", 0, q.antworten.size)
+        assertEquals("nur geprueft", 3, q.innen.aufrufe.count { it.startsWith("vorschau") })
+        knopf(VerwaltungLogik.anlegenText(2, 0)).assertIsEnabled()
+    }
+
+    /** Die Vorschau ist da, der Knopf heisst aber noch kurz "Erneut versuchen". */
+    @Test
+    fun solangeErneutVersuchenDastehtWirdNichtsAngelegt() {
+        val q = Gehalten(VerwaltungAttrappe())
+        q.vorschau = Result.failure(Meldung(KEIN_NETZ, ohneAntwort = true))
+        zeige(q, VerwaltungBlatt.SerieAnlegen)
+        schreibe("Titel", "Jugendtraining")
+        tippe("Vorschau")
+        warte(1_500)
+        q.vorschau = Result.success(VerwaltungAttrappe.TERMINE.filter { it.belegungId == null })
+        val nochErneut = knopf(ERNEUT_VERSUCHEN)
+        nochErneut.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(32)
+        nochErneut.assertExists()
+        compose.onNodeWithText("Vorschau").assertExists()
+        tippe(nochErneut)
+        warte(500)
+        assertEquals("nichts angelegt", 0, q.antworten.size)
+        tippe(VerwaltungLogik.anlegenText(2, 0))
+        assertEquals(1, q.antworten.size)
+    }
+
     /** TCM-157: Wer schon drueckt, solange die Vorschau laedt, hat sie noch nicht gesehen. */
     @Test
     fun druckWaehrendDerVorschauLegtNichtsAn() {
