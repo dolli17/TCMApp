@@ -37,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,6 +60,7 @@ import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Radius
 import java.util.UUID
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -248,6 +250,13 @@ fun BlattFenster(
         }
     }
     if (gleich) return
+    // Wechselt der Inhalt seine Hoehe genau am Ende des Aufgehens, haelt Material (1.4) das Blatt fuer zu: Es steht am
+    // falschen Platz und verschwindet vielleicht beim naechsten Wechsel. Dann geht es noch einmal auf.
+    LaunchedEffect(blatt, zustand) {
+        snapshotFlow { zustand.isAnimationRunning }.dropWhile { !it }.collect { bewegt ->
+            if (!bewegt && !zustand.isVisible && !schliesst && blatt.vorgang.abschluss == null) launch { zustand.show() }
+        }
+    }
     ModalBottomSheet(
         onDismissRequest = { if (!schliesst) blatt.schliessen() },
         sheetState = zustand,

@@ -12,18 +12,24 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -42,6 +48,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -50,7 +57,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Hell
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -532,6 +541,68 @@ class BlattTest {
         warte(1_000)
         assertEquals(0, antworten.size)
         assertEquals(1, zu)
+    }
+
+    /**
+     * Waehrend das Fenster aufgeht, kommt der neue Stand, und der Inhalt wird hoeher oder niedriger. Lag das zwischen
+     * dem letzten Bild und dem Ende der Bewegung, hielt Material das Fenster fuer geschlossen: Es blieb zu tief stehen
+     * oder verschwand beim naechsten Wechsel und lag unsichtbar ueber der Seite.
+     */
+    @Test
+    fun wechseltDerInhaltBeimAufgehenBleibtDasFensterStehen() {
+        var hoehe by mutableStateOf(100.dp)
+        var dann = 100.dp
+        var nach = 0
+        offen = false
+        zeige {
+            Text("Dahinter")
+            if (offen) {
+                BlattFenster(melden, ::schliessen) {
+                    val wurzel = LocalView.current as RootForTest
+                    LaunchedEffect(Unit) {
+                        // Zwischen zwei Bildern angemeldet, kommt es im naechsten nach der Bewegung dran.
+                        delay(nach * 16L + 8)
+                        withFrameNanos {
+                            hoehe = dann
+                            Snapshot.sendApplyNotifications()
+                            wurzel.measureAndLayoutForTest()
+                        }
+                    }
+                    Spacer(
+                        Modifier.testTag(KNOPF).layout { inhalt, grenzen ->
+                            val p = inhalt.measure(Constraints.fixed(grenzen.maxWidth, hoehe.roundToPx()))
+                            layout(p.width, p.height) { p.place(0, 0) }
+                        },
+                    )
+                }
+            }
+        }
+        fun setze(aendern: () -> Unit) {
+            compose.runOnUiThread(aendern)
+            repeat(60) {
+                compose.waitForIdle()
+                warte(16)
+            }
+        }
+        val unten = compose.activity.resources.displayMetrics.heightPixels
+        fun stehtUnten() = compose.onNodeWithTag(KNOPF).fetchSemanticsNode().run { positionInRoot.y.roundToInt() + size.height == unten }
+        val falsch = listOf(200.dp, 50.dp).flatMap { ziel ->
+            (24..40).filter {
+                dann = ziel
+                nach = it
+                setze {
+                    hoehe = 100.dp
+                    offen = true
+                }
+                val steht = stehtUnten()
+                setze { hoehe = 400.dp }
+                val bleibt = stehtUnten()
+                setze { offen = false }
+                !steht || !bleibt
+            }.map { "$ziel nach $it Bildern" }
+        }
+        assertEquals(emptyList<String>(), falsch)
+        assertEquals(0, zu)
     }
 
     /** Mit dem Kreuz geschlossen, zaehlt schon der Tipp im selben Bild nicht mehr. */
