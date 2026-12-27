@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, PERSON_ID, NUTZER, PASSWORT, testName, EINZUG_PERSON, erfolgIn, kapselIn, wechseltOhneDruck } from "./hilfen";
+import { anmelden, PERSON_ID, NUTZER, PASSWORT, testName, EINZUG_PERSON, erfolgIn, wechseltOhneDruck } from "./hilfen";
 import { istLokalerStack, sqlLokal } from "./lokale-db";
 import {
   alsKonto, blatt, diesesJahr, forderungAnlegen, forderungErledigen, forderungOeffnen, mitgliedAnlegen, mitgliedBeenden, zeileIn,
@@ -317,7 +317,7 @@ test.describe("Arbeitsdienst", () => {
     await mitglied.getByLabel("Am").fill(heute);
     await mitglied.getByLabel("Was wurde gemacht").fill("ZZTest Platzaufbau");
     await mitglied.getByRole("button", { name: "Eintragen" }).click();
-    await expect(kapselIn(mitglied)).toBeVisible({ timeout: 20_000 });
+    await expect(erfolg(page)).toHaveText("2 Stunden eingetragen.", { timeout: 20_000 });
     await expect(zeile).toContainText("2 / 6 Std");
     await expect(zeile.locator(".betrag")).toHaveText("4 Std");
     await expect(mitglied.getByRole("list", { name: "Einsätze" })).toContainText("ZZTest Platzaufbau");

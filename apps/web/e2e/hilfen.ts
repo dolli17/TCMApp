@@ -199,6 +199,19 @@ export function kapselIn(bereich: Page | Locator): Locator {
   return bereich.locator('button[data-stand="erfolg"]');
 }
 
+/** Wartet, bis die Kapsel steht: Haken oder Text ist zu sehen, und alles liegt im Knopf statt irgendwo auf der Seite. */
+export async function erwarteKapsel(bereich: Page | Locator, timeout = 15_000) {
+  await expect.poll(() => kapselIn(bereich).evaluateAll(([k]) => {
+    const flaeche = k?.querySelector(".knopf-form"), inhalt = flaeche?.querySelector(".knopf-ergebnis");
+    if (!k || !flaeche || !inhalt || getComputedStyle(inhalt).opacity !== "1") return "noch keine Kapsel";
+    const liegtIn = (innen: Element, aussen: Element) => {
+      const i = innen.getBoundingClientRect(), a = aussen.getBoundingClientRect();
+      return i.width > 0 && i.left >= a.left - 2 && i.right <= a.right + 2 && i.top >= a.top - 2 && i.bottom <= a.bottom + 2;
+    };
+    return liegtIn(flaeche, k) && liegtIn(inhalt, flaeche) ? "steht im Knopf" : "liegt daneben";
+  }), { timeout, intervals: [50] }).toBe("steht im Knopf");
+}
+
 /**
  * Nach dem Buchen: das Blatt zeigt die Bestätigung (wie in der iOS-App);
  * „Fertig“ schließt es.

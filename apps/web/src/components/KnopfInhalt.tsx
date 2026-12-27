@@ -57,9 +57,12 @@ export function KnopfInhalt({ laedt, ladetext, erfolg, fehler, children }: {
       bekannt.current = fehler;
       return vorgang.current?.entsperren;
     }
-    if (erfolg) vorgang.current?.erfolg(erfolgAus(ladetext));
-    else if (fehler && fehler !== bekannt.current) vorgang.current?.fehler();
-    else vorgang.current?.ende();
+    const v = vorgang.current;
+    vorgang.current = null; // jedes Ergebnis nur einmal: Der Effekt läuft auch, wenn React den Knopf nur wieder einblendet
+    if (erfolg) v?.erfolg(erfolgAus(ladetext));
+    else if (fehler && fehler !== bekannt.current) v?.fehler();
+    else v?.ende();
+    return v?.ende;
   }, [laedt]);
 
   useEffect(() => () => vorgang.current?.ende(), []);

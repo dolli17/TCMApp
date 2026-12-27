@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { anmelden, NUTZER, PASSWORT, erfolgIn, kapselIn, testName } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, erfolgIn, erwarteKapsel, kapselIn, testName } from "./hilfen";
 import { alsKonto } from "./verwaltung-hilfen";
 
 /**
@@ -250,7 +250,7 @@ test.describe("Thekengeräte", () => {
     // Das Testpasswort ist lang genug; so meldet anmelden() auch das Gerät an.
     await neu.locator('input[type="password"]').fill(PASSWORT);
     await neu.getByRole("button", { name: "Thekengerät anlegen" }).click();
-    await expect(kapselIn(neu)).toBeVisible({ timeout: 20_000 });
+    await erwarteKapsel(neu, 20_000);
     // Danach gilt wieder, was die Seite sagt: Die Felder sind leer, der Knopf ist aus.
     await expect(kapselIn(neu)).toHaveCount(0);
     await expect(neu.getByRole("button", { name: "Thekengerät anlegen" })).toBeDisabled();
@@ -295,6 +295,6 @@ test.describe("Mitgliederfelder", () => {
     await expect(blatt.getByRole("combobox", { name: /^Art/ })).toHaveAccessibleName(/Nicht mehr änderbar/);
 
     await blatt.getByRole("button", { name: "Speichern" }).click();
-    await expect(kapselIn(blatt)).toBeVisible({ timeout: 15_000 });
+    await erwarteKapsel(blatt);
   });
 });

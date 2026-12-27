@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { LK_FELD_LABEL, LK_TEXT, meinProfilLesen } from "@tcm/core";
-import { anmelden, NUTZER, PASSWORT, kapselIn } from "./hilfen";
+import { anmelden, NUTZER, PASSWORT, erwarteKapsel } from "./hilfen";
 
 /**
  * Konto › Tennis: LK und nuLiga-ID nach dem Onboarding
@@ -62,7 +62,7 @@ test.describe("Konto › Tennis", () => {
       await lk.fill("14.5");
       await karte.getByLabel("nuLiga-ID").fill("e2e-12345678");
       await karte.getByRole("button", { name: "Speichern" }).click();
-      await expect(kapselIn(karte)).toBeVisible();
+      await erwarteKapsel(karte);
 
       await page.reload();
       await expect(lk).toHaveValue("LK14,5");

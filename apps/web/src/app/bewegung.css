@@ -154,7 +154,11 @@
      erfolg    grüner Kreis und Kapsel
      fehler    roter Kreis; der Grund steht in .knopf-mit-grund
      kreisel   Text- und Symbolknöpfe (ohne --knopf-balken): Kreisel statt Balken
-   Gesperrt ist der Knopf dabei mit aria-disabled und behält seine Farbe. */
+   Gesperrt ist der Knopf dabei mit aria-disabled und behält seine Farbe.
+   Was für Lage und Lesbarkeit nötig ist, steht hier unverschachtelt: Firefox bis
+   116, Chrome bis 111 und Safari bis 16.4 überspringen verschachtelte Regeln. */
+/* Die Schichten liegen im Knopf und nicht irgendwo auf der Seite. Mit :where behält ein Knopf seine eigene position. */
+:where(button[data-stand]) { position: relative; isolation: isolate; }
 .knopf-inhalt { display: inline-grid; place-items: center; min-width: 18px; min-height: 18px; vertical-align: middle; }
 :is([data-stand="laedt"], [data-stand="kreisel"]) { cursor: progress; }
 /* Unter der Beschriftung, über Grund und Schatten des Knopfs; schneidet den Balken an den runden Enden ab. */
@@ -162,7 +166,11 @@
   position: absolute; z-index: -1; inset: calc(var(--knopf-rahmen, 1px) * -1);
   overflow: hidden; border-radius: inherit; pointer-events: none;
 }
-.knopf-balken { position: absolute; inset: 0; opacity: 0; background: color-mix(in srgb, currentColor 8%, transparent); }
+.knopf-balken {
+  position: absolute; inset: 0; opacity: 0;
+  background: rgba(120, 130, 145, .2); /* ohne color-mix (Chrome bis 110, Safari bis 16.1) */
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
 .knopf-balken.dunkel { background: rgba(0, 0, 0, .3); } /* gefüllte Knöpfe: 30 % Schwarz über dem, was noch fehlt */
 .knopf-ergebnis {
   position: absolute; top: 50%; left: 50%; translate: -50% -50%;
@@ -180,7 +188,6 @@
   position: absolute; inset: 0; margin: auto; width: 18px; height: 18px; border-radius: 50%;
   border: 2px solid currentColor; border-right-color: transparent; animation: knopf-kreisel .7s linear infinite;
 }
-[data-stand="kreisel"] { position: relative; }
 [data-stand="kreisel"] .knopf-label { opacity: 0; } /* nicht visibility: Der Knopf behält seinen Namen */
 @keyframes knopf-kreisel { to { transform: rotate(360deg); } }
 @keyframes haken-zeichnen { to { stroke-dashoffset: 0; } }

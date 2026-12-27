@@ -1,5 +1,7 @@
+import { createRequire } from "node:module";
+import { join } from "node:path";
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
-import { anmelden, NUTZER, PASSWORT, PERSON_ID } from "./hilfen";
+import { anmelden, erwarteKapsel, NUTZER, PASSWORT, PERSON_ID } from "./hilfen";
 
 /**
  * Der Knopf lädt, zeigt sein Ergebnis und nennt bei einem Fehler den Grund
@@ -177,7 +179,7 @@ test.describe("Knopf: Fehler beim Anmelden", () => {
     const html = (status: number) => ({ status, body: "<html>Gateway</html>", contentType: "text/html" });
     for (const [wie, name, text] of [
       [html(200), "Erneut versuchen", "Der Server ist gerade nicht erreichbar"],
-      [{ status: 408, body: '{"message":"Timeout"}' }, "Erneut versuchen", "Der Server ist gerade nicht erreichbar"],
+      [{ status: 408, body: '{"message":"Timeout"}' }, "Erneut versuchen", "Keine Verbindung zum Server"],
       [{ status: 200, body: "{}" }, "Erneut versuchen", "Der Server ist gerade nicht erreichbar"],
       [{ status: 500, body: '{"code":"unexpected_failure"}' }, "Anmelden", "Der Server ist gerade nicht erreichbar"],
       [html(429), "Anmelden", "Zu viele Versuche"],
@@ -258,11 +260,13 @@ test.describe("Knopf: Fehler bei Link und Passwort", () => {
     const offen = "Keine Antwort erhalten. Dein neues Passwort gilt vielleicht schon. Melde dich damit an, bevor du es noch einmal festlegst.";
     await k.click();
     await expect(grund(page)).toHaveText(offen);
-    antwort = { status: 200, body: "{}" };
-    await k.click();
-    await expect.poll(() => anzahl).toBe(2);
-    await expect(k).toBeEnabled();
-    await expect(grund(page)).toHaveText(offen);
+    for (const [i, body] of ["{}", JSON.stringify({ id: PERSON_ID.admin })].entries()) {
+      antwort = { status: 200, body };
+      await k.click();
+      await expect.poll(() => anzahl).toBe(i + 2);
+      await expect(k).toBeEnabled();
+      await expect(grund(page), body).toHaveText(offen);
+    }
     antwort = { status: 422, body: '{"error_code":"same_password"}' };
     await k.click();
     await expect(grund(page)).toHaveText("Das neue Passwort muss sich vom bisherigen unterscheiden.");
@@ -329,11 +333,97 @@ test.describe("Knopf: Erfolg", () => {
     await expect(k.locator(".knopf-form > .knopf-ergebnis")).toHaveText("Gespeichert");
     await expect.poll(() => stand(k)).toBe("ruhe");
   });
+
+  test("auch ohne verschachteltes CSS bleibt alles im Knopf", async ({ page }) => {
+    await anmelden(page, NUTZER.mitglied);
+    await page.goto("/konto/notfall");
+    await page.waitForLoadState("networkidle");
+    // Firefox bis 116, Chrome bis 111 und Safari bis 16.4 überspringen verschachtelte Regeln.
+    await page.evaluate(() => {
+      const leere = (regeln: CSSRuleList) => {
+        for (const r of regeln) {
+          if (r instanceof CSSStyleRule) while (r.cssRules.length) r.deleteRule(0);
+          else if (r instanceof CSSGroupingRule) leere(r.cssRules);
+        }
+      };
+      for (const s of document.styleSheets) leere(s.cssRules);
+    });
+    const feld = page.getByLabel("Verhältnis");
+    await feld.fill(await feld.inputValue() === "Mutter" ? "Vater" : "Mutter");
+    await page.getByRole("button", { name: "Speichern" }).click();
+    await erwarteKapsel(page);
+  });
+
+  test("blendet React den Knopf aus und wieder ein, bleibt er nicht gesperrt", async ({ page }) => {
+    await page.setContent('<main style="--knopf-balken: voll"></main>');
+    await page.addScriptTag({ content: await modell() });
+    const setze = (teil: object) => page.evaluate((t) => (window as unknown as { setze(t: object): void }).setze(t), teil);
+    const klicks = () => page.evaluate(() => (window as unknown as { klicks: number }).klicks);
+    const gesagt = await ansagen(page);
+    const k = page.getByRole("button", { includeHidden: true });
+    const fertig = { laedt: false, erfolg: true };
+    for (const [i, ablauf] of [[fertig, { weg: true }], [{ weg: true }, fertig]].entries()) {
+      await k.click();
+      expect(await stand(k)).toBe("laedt");
+      for (const teil of ablauf) await setze(teil);
+      await setze({ weg: false });
+      await expect.poll(() => stand(k)).toBe("ruhe");
+      await expect(k).toBeEnabled();
+      expect(await gesagt()).toEqual(Array(i + 1).fill("Gespeichert"));
+      expect(await klicks()).toBe(i + 1);
+    }
+    await k.click();
+    expect(await klicks()).toBe(3);
+  });
 });
 
-test.describe("Knopf: weniger Bewegung", () => {
-  test.use({ contextOptions: { reducedMotion: "reduce" } });
-  test("kein Kreis, der Balken läuft, der Grund steht sofort", async ({ page }) => {
+/**
+ * KnopfInhalt in echtem React mit einem Suspense-Rand darum. In der App selbst blendet
+ * heute nichts ein Formular so aus, deshalb das kleine Modell. esbuild kommt mit Vitest.
+ */
+async function modell(): Promise<string> {
+  const aus = (paket: string, ort: string) => createRequire(ort).resolve(paket);
+  const { build } = createRequire(aus("vite", aus("vitest", __filename)))("esbuild");
+  const web = join(__dirname, "..");
+  const { outputFiles } = await build({
+    stdin: { resolveDir: web, loader: "tsx", contents: `
+      import { Suspense, use, useState } from "react";
+      import { flushSync } from "react-dom";
+      import { createRoot } from "react-dom/client";
+      import { KnopfInhalt } from "@/components/KnopfInhalt";
+      const nie = new Promise(() => {});
+      function Knopf({ laedt = false, erfolg = false, weg = false }) {
+        if (weg) use(nie);
+        const klick = () => { window.klicks++; window.setze({ laedt: true, erfolg: false }); };
+        return <button disabled={laedt} onClick={klick}><KnopfInhalt laedt={laedt} erfolg={erfolg} ladetext="Wird gespeichert…">Speichern</KnopfInhalt></button>;
+      }
+      function Seite() {
+        const [s, setS] = useState({});
+        window.setze = (teil) => flushSync(() => setS((alt) => ({ ...alt, ...teil })));
+        return <Suspense fallback="…"><Knopf {...s} /></Suspense>;
+      }
+      window.klicks = 0;
+      createRoot(document.querySelector("main")).render(<Seite />);
+    ` },
+    alias: { "@": join(web, "src") }, jsx: "automatic", bundle: true, write: false, logLevel: "error",
+    define: { "process.env.NODE_ENV": '"production"' },
+  });
+  return outputFiles[0].text;
+}
+
+for (const [name, contextOptions] of [["weniger Bewegung", { reducedMotion: "reduce" }], ["Kontrastmodus", { forcedColors: "active" }]] as const) test.describe(`Knopf: ${name}`, () => {
+  test.use({ contextOptions });
+  test("kein Kreis, der Balken läuft, der Grund steht sofort", async ({ page, browserName }) => {
+    test.skip(browserName === "webkit" && name === "Kontrastmodus", "WebKit kennt ihn nicht");
+    await page.addInitScript(() => {
+      const w = window as unknown as { klappt: number };
+      const animate = Element.prototype.animate;
+      w.klappt = 0;
+      Element.prototype.animate = function (bilder, zeit) {
+        if (this.matches(".grund") && bilder && "height" in bilder) w.klappt++;
+        return animate.call(this, bilder, zeit);
+      };
+    });
     const antwort = await auth(page, "token");
     await loginBereit(page);
     const k = page.locator(".knopf-mit-grund button");
@@ -345,6 +435,7 @@ test.describe("Knopf: weniger Bewegung", () => {
     await antwort.antworte("verloren");
     await expect(grund(page)).toHaveText(KEINE_VERBINDUNG);
     await expect(k.locator(".knopf-ergebnis")).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as { klappt: number }).klappt)).toBe(0);
     await expect(knopf(page, "Erneut versuchen")).toBeEnabled();
   });
 });

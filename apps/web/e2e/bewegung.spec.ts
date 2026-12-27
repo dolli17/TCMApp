@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { anmelden, kapselIn, NUTZER, oeffneFreieStunde, PASSWORT, PERSON_ID, tagIn } from "./hilfen";
+import { anmelden, erwarteKapsel, NUTZER, oeffneFreieStunde, PASSWORT, PERSON_ID, tagIn } from "./hilfen";
 
 /**
  * Bewegung und Rückmeldung (Pakete 1 und 2):
@@ -96,7 +96,7 @@ test.describe("Bewegung und Rückmeldung", () => {
     const text = `Bewegungstest ${Date.now()}`;
     await page.getByLabel("Notiz für den Vorstand").fill(text);
     await page.locator(".notiz-feld").getByRole("button").click();
-    await expect(kapselIn(page.locator(".notiz-feld"))).toBeVisible({ timeout: 15_000 });
+    await erwarteKapsel(page.locator(".notiz-feld"));
     const eintrag = page.locator(".verlauf-eintrag", { hasText: text });
     await eintrag.getByRole("button", { name: "Notiz löschen" }).click();
     const loeschen = eintrag.getByRole("button", { name: "Wirklich löschen" });

@@ -1,7 +1,7 @@
 import { NOTFALL_PAAR_TEXT } from "@tcm/core";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { anmelden, NUTZER, PERSON_ID, testName, erfolgIn, kapselIn } from "./hilfen";
+import { anmelden, NUTZER, PERSON_ID, testName, erfolgIn, erwarteKapsel } from "./hilfen";
 import { antragsLink, leerePostfach, mailLink, mailsAn, warteAufMails } from "./mailpit";
 import { mitgliedLoeschen, testEmail } from "./verwaltung-hilfen";
 
@@ -247,7 +247,7 @@ test.describe("Mitgliederverwaltung", () => {
     const text = `Testnotiz ${Date.now()}`;
     await page.getByLabel("Notiz für den Vorstand").fill(text);
     await page.getByRole("button", { name: "Speichern" }).click();
-    await expect(kapselIn(page)).toBeVisible({ timeout: 15_000 });
+    await erwarteKapsel(page);
     const notiz = page.locator(".verlauf-eintrag").filter({ hasText: text });
     await expect(notiz).toBeVisible();
 
@@ -308,7 +308,7 @@ test.describe("Mitgliederverwaltung", () => {
     const karte = page.locator('section[aria-label="Person und Kontakt"]');
     await karte.getByLabel("Mobil").fill("0170 1234567");
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(kapselIn(karte)).toBeVisible();
+    await erwarteKapsel(karte);
 
     // Neu laden: der Wert muss stehen
     await page.reload();
@@ -332,7 +332,7 @@ test.describe("Mitgliederverwaltung", () => {
     const sport = page.locator('section[aria-label="Sport"]');
     await sport.getByLabel("Spielberechtigung").selectOption("zweitverein");
     await sport.getByRole("button", { name: "Speichern" }).click();
-    await expect(kapselIn(sport)).toBeVisible();
+    await erwarteKapsel(sport);
 
     await page.reload();
     await expect(sport.getByLabel("Spielberechtigung")).toHaveValue("zweitverein");
@@ -469,7 +469,7 @@ test.describe("Mitgliederverwaltung", () => {
     // mehr (Adressen auch im Ausland, Feld land); geprüft wird nur die Länge.
     await karte.getByLabel("Ort").fill(ort);
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(kapselIn(karte)).toBeVisible();
+    await erwarteKapsel(karte);
 
     await page.reload();
     await expect(karte.getByLabel("Ort")).toHaveValue(ort);
@@ -504,7 +504,7 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByLabel("Name").fill(name);
     await karte.getByLabel("Verhältnis").fill("Mutter");
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(kapselIn(karte)).toBeVisible();
+    await erwarteKapsel(karte);
 
     await page.reload();
     await expect(karte.getByLabel("Name")).toHaveValue(name);
@@ -604,7 +604,7 @@ test.describe("Mitgliederverwaltung", () => {
     await page.getByLabel("Wofür wird das gebraucht?").fill("Nur für den automatischen Test.");
     await page.getByLabel("Mögliche Werte").fill("rot = Rot\nblau = Blau");
     await page.getByRole("button", { name: "Speichern" }).click();
-    await expect(kapselIn(page)).toBeVisible();
+    await erwarteKapsel(page);
 
     const adresse = await mitgliedAnlegen(page, nachname);
     await page.goto(`${adresse.split("?")[0]}?teil=merkmale`);

@@ -6,8 +6,7 @@ import { fokusZurueck, massNehmen, ruhen } from "@/components/KnopfBewegung";
  * KnopfInhalt meldet Beginn und Ergebnis; hier steht, was man davon sieht und
  * hört. Der Knopf selbst behält Platz, Trefferfläche, Namen und Fokus. Nur eine
  * Schicht darin (.knopf-form, bewegung.css Abschnitt 2) füllt sich und zieht sich
- * zusammen. Es gibt sie nur, solange etwas läuft, deshalb spielt ein Neuaufbau
- * nichts ein zweites Mal ab.
+ * zusammen. Es gibt sie nur, solange etwas läuft.
  */
 
 /** Erst ab hier ist der Balken zu sehen und wird das Laden angesagt. */
@@ -22,6 +21,9 @@ export const SCHWUNG = "cubic-bezier(.65, 0, .25, 1)";
 const FEDER = "cubic-bezier(.32, 1.68, .1, .9)";
 
 export const wenigBewegung = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const kontrastmodus = () => matchMedia("(forced-colors: active)").matches; // dort gibt es keine Flächen, die sich verwandeln
+/** Weder Kreis noch Aufklappen, nur 120 ms Überblenden. */
+export const nurBlenden = () => kontrastmodus() || wenigBewegung();
 
 /** Schnell voran, dann immer langsamer: Wie lange es dauert, weiß niemand. */
 const anteil = (sekunden: number) => 0.04 + 0.88 * (1 - Math.exp(-sekunden / 1.4));
@@ -85,8 +87,7 @@ export type KnopfVorgang = ReturnType<typeof knopfVorgang>;
 
 /** Beginnt einen Vorgang: Der Knopf bleibt unten, ist gesperrt und füllt sich ab 300 ms. */
 export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
-  const kontrast = matchMedia("(forced-colors: active)").matches; // dort gibt es keine Flächen, die sich verwandeln
-  const still = kontrast || wenigBewegung();
+  const kontrast = kontrastmodus(), still = nurBlenden();
   const uhren: ReturnType<typeof setTimeout>[] = [];
   const bewegungen: Animation[] = [];
   const schichten: Element[] = [];

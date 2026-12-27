@@ -2,7 +2,7 @@
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Fehlschlag } from "@/components/KnopfInhalt";
-import { KREIS_ROT, SCHWUNG, WEICH, wenigBewegung } from "@/lib/knopf-vorgang";
+import { KREIS_ROT, nurBlenden, SCHWUNG, WEICH, wenigBewegung } from "@/lib/knopf-vorgang";
 
 /**
  * Ein Knopf (oder eine Gruppe), unter dem bei einem Fehler der Grund aufklappt
@@ -33,7 +33,7 @@ export function KnopfMitGrund({ fehler, children }: { fehler: Fehlschlag | null;
     const von = fehler ? hoehe.current : g.offsetHeight, deckt = Number(getComputedStyle(k).opacity), soll = fehler ? 1 : 0;
     klappt.current.forEach((a) => a.cancel());
     const nach = fehler ? g.offsetHeight : 0;
-    const still = wenigBewegung();
+    const still = nurBlenden();
     // Erst der rote Kreis, dann zusammen mit dem Weg zurück der Grund
     const zeit = { duration: fehler ? 320 : 200, delay: fehler && !still ? KREIS_ROT : 0, easing: fehler ? WEICH : SCHWUNG, fill: "both" as const };
     klappt.current = [

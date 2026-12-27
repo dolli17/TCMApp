@@ -64,7 +64,8 @@ describe("authStoerungText", () => {
     expect(authStoerungText({ status: 400, code: "user_not_found" })).toBeNull();
     expect(authStoerungText({ status: 429, code: "over_email_send_rate_limit" })).toBe(ZU_VIELE_VERSUCHE_TEXT);
     expect(authStoerungText({ name: "AuthRetryableFetchError", status: 0 })).toBe(VERBINDUNGSFEHLER_TEXT);
-    expect(authStoerungText({ name: "AuthApiError", status: 408 })).toContain("nicht erreichbar"); // Gateway mit JSON
+    expect(authStoerungText({ name: "AuthApiError", status: 408 })).toBe(VERBINDUNGSFEHLER_TEXT); // wie in den Apps
+    expect(authStoerungText({ name: "AuthApiError", status: 544 })).toContain("nicht erreichbar");
   });
 });
 

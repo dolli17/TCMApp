@@ -155,7 +155,7 @@ einmal für alle Knöpfe in `bewegung.css` (Abschnitt 1), den Rest macht `KnopfB
 
 Entschieden am 25.12.2026, Werte in [`bewegung.md`](bewegung.md) (Abschnitt 3 und 4). Den Ablauf macht
 `lib/knopf-vorgang.ts`, das Aussehen steht in `bewegung.css` (Abschnitt 2). Schichten für Balken, Kreis
-und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe ist er unverändert.
+und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie vorher.
 
 | Fall | Was man sieht |
 |---|---|
@@ -167,9 +167,10 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe ist er unveränd
 
 - **`erfolg` nur, wenn derselbe Knopf stehen bleibt** und keine Meldung mehr dazu sagt. Dann trägt die
   `Meldung` `amKnopf` und bleibt still: eine Rückmeldung je Ergebnis. So ist es bei Stammdaten, Notfallkontakt,
-  Tennis, Buchungsregeln, Merkmal, Notiz, Einsatz im Arbeitsdienst, Getränkepreis und Thekengerät.
+  Tennis, Buchungsregeln, Merkmal, Notiz, Getränkepreis und Thekengerät.
 - Sagt die Meldung mehr als „hat geklappt“ (Preis gilt erst später, Hinweis zur neuen E-Mail, „Keine Änderungen.“),
-  gibt die Server-Aktion `mehr` zurück und der Text bleibt, ohne Kapsel. „Rückgängig“ bleibt im Toast.
+  gibt die Server-Aktion `mehr` zurück und der Text bleibt, ohne Kapsel. Sagt sie immer mehr („2 Stunden
+  eingetragen.“ im Arbeitsdienst), bekommt der Knopf kein `erfolg`. „Rückgängig“ bleibt im Toast.
 - Schließt sich das Blatt oder verschwindet der Knopf (Leiste „Ungespeicherte Änderungen“, Mandat,
   Beitragsart), bleibt vorerst der Toast. Der Haken vor dem Wechsel folgt.
 - Der Text der Kapsel entsteht aus dem `ladetext`: „Wird eingetragen…“ wird „Eingetragen“. Der Ladetext selbst
@@ -177,6 +178,7 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe ist er unveränd
 - Der Knopf bekommt weiter `disabled`, solange `laedt` gilt. Am geklickten macht `knopf-vorgang.ts` daraus
   `aria-disabled` samt Sperre, sonst verlöre er den Fokus. Teilen sich mehrere Knöpfe ein `laedt`, bewegt
   sich nur der geklickte.
+- Jedes Ergebnis spielt einmal. Blendet React den Knopf aus (Suspense), endet die Bewegung und die Sperre fällt.
 - Kiosk: Balken ja, denn die Knöpfe sind dieselben und am Tablet dauert es am ehesten; kein Haken, die Ansicht
   danach bestätigt groß.
 - **`fehler` kommt aus `useFehlschlag`** und ist je Versuch ein neues Objekt. Beim Absenden bleibt der alte
@@ -185,9 +187,15 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe ist er unveränd
   Wiederholung nicht schadet: Dann heißt der Knopf „Erneut versuchen“, schmal „Noch einmal“, sonst wie immer.
 - Ob Auth geantwortet hat, entscheidet `ohneAuthAntwort` (`@tcm/core`). Was nur ein Gateway sagt, erkennt
   `lib/supabase/auth-antwort.ts`, auch mit Status 200. Als Erfolg zählt nur, was die Antwort belegt: beim neuen
-  Passwort ein Konto, nicht `{}` (auth-js schriebe es sonst in die Sitzung).
-- „Bewegung reduzieren“ und Kontrastmodus: kein Kreis, nur Überblenden in 120 ms. Der Balken wächst weiter, im
-  Kontrastmodus als Streifen am unteren Rand.
+  Passwort das Konto aus dem eigenen Zugangstoken, nicht `{}` oder ein fremdes (auth-js schriebe es sonst in die
+  Sitzung). Bei 408 und ab 500 zählt nur der Kopf der Antwort, ihr Text endet vielleicht nie. 408 heißt wie in den
+  Apps „Keine Verbindung …“. Das Abmelden bleibt außen vor.
+- „Bewegung reduzieren“ und Kontrastmodus (`nurBlenden`): kein Kreis, der Grund klappt nicht auf, nur
+  Überblenden in 120 ms. Der Balken wächst weiter, im Kontrastmodus als Streifen am unteren Rand.
+- **Ältere Browser** (Firefox bis 116, Chrome bis 111, Safari bis 16.4) überspringen verschachteltes CSS. Was für
+  Lage und Lesbarkeit nötig ist, steht deshalb unverschachtelt und mit Ersatz für `color-mix`. Dort fehlen
+  Eintauchen und Neigen; Chrome 110 und Safari 15 zeigen den Grund ohne Karte, Safari 15 färbt den ganzen Knopf
+  statt des Kreises. Geprüft in Firefox 115, Chrome 110 und WebKit 15.4.
 - Bei langsamer Antwort selbst ansehen: hell, dunkel, 390 px, 200 % Zoom. Playwright braucht dafür
   verzögerte Antworten (`e2e/knopf-laden.spec.ts`).
 
