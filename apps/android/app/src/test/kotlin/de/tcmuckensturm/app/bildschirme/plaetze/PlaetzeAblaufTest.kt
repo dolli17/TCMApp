@@ -1,0 +1,478 @@
+package de.tcmuckensturm.app.bildschirme.plaetze
+
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
+import de.tcmuckensturm.app.bildschirme.home.Beispiele
+import de.tcmuckensturm.app.daten.MeineBuchung
+import de.tcmuckensturm.app.daten.OffenesSpiel
+import de.tcmuckensturm.app.daten.PlatzErgebnis
+import de.tcmuckensturm.app.daten.PlatzQuelle
+import de.tcmuckensturm.app.theme.TcmTheme
+import de.tcmuckensturm.kern.Suchfilter
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Der ganze Tab nach dem Absenden, mit gestellter Uhr. Den Haken selbst prueft BlattTest. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h1600dp-xxhdpi")
+class PlaetzeAblaufTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    /** Haelt jedes Schreiben an, bis der Test antwortet. */
+    private class Gehalten(val innen: PlatzAttrappe = PlatzAttrappe()) : PlatzQuelle by innen {
+        val antworten = mutableListOf<CompletableDeferred<PlatzErgebnis>>()
+
+        private suspend fun warte() = CompletableDeferred<PlatzErgebnis>().also { antworten += it }.await()
+
+        override suspend fun bucheplatz(
+            platzId: String, beginn: Instant, typ: String, mitspieler: List<String>, gaeste: List<String>, sucheMitspieler: Boolean, filter: Suchfilter,
+        ) = warte()
+        override suspend fun aendereMitspieler(belegungId: String, mitglieder: List<String>, gaeste: List<String>) = warte()
+        override suspend fun storniereBuchung(belegungId: String, grund: String?) = warte()
+        override suspend fun spieleMit(belegungId: String) = warte()
+        override suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean) = warte()
+        override suspend fun setzeUm(belegungId: String, platzId: String, tag: String, minute: Int, grund: String?) = warte()
+    }
+
+    private class Spiele : SpieleQuelle {
+        val antworten = mutableListOf<CompletableDeferred<PlatzErgebnis>>()
+        var offen = listOf(Beispiele.offen[0].copy(frei = 1))
+        var meine: List<MeineBuchung> = emptyList()
+        var kommtAn = true
+        var geladen = 0
+
+        fun dabei() {
+            offen = offen.map { it.copy(binDabei = true, frei = 0) }
+        }
+
+        override suspend fun meineBuchungen() = meine
+        override suspend fun offeneSpiele(): List<OffenesSpiel> {
+            geladen++
+            return if (kommtAn) offen else awaitCancellation()
+        }
+        override suspend fun spieleMit(bookingId: String) = CompletableDeferred<PlatzErgebnis>().also { antworten += it }.await()
+    }
+
+    private val ohneAntwort = PlatzErgebnis(false, "Keine Verbindung zum Server.", ohneAntwort = true, erfolg = "Hat doch geklappt.")
+    private val impulse = mutableListOf<HapticFeedbackType>()
+    private val fuehler = object : HapticFeedback {
+        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { impulse += hapticFeedbackType }
+    }
+    private var gezeigt: @Composable () -> Unit = {}
+
+    private fun warte(millis: Long) = compose.mainClock.advanceTimeBy(millis)
+
+    private fun setzeInhalt() = compose.runOnUiThread {
+        compose.activity.setContent { CompositionLocalProvider(LocalHapticFeedback provides fuehler) { TcmTheme(dunkel = false) { gezeigt() } } }
+    }
+
+    private fun zeige(inhalt: @Composable () -> Unit) {
+        gezeigt = inhalt
+        setzeInhalt()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+    }
+
+    private fun zeige(q: Gehalten, oeffne: PlaetzeModell.() -> Unit): PlaetzeModell {
+        val m = PlaetzeModell(q, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
+        m.oeffne()
+        zeige { PlaetzeInhalt(m, zustand = PlaetzeZustand()) }
+        return m
+    }
+
+    private fun drehen() {
+        compose.activityRule.scenario.recreate()
+        setzeInhalt()
+        compose.waitForIdle()
+        warte(1_000)
+    }
+
+    private fun knopf(name: String): SemanticsNodeInteraction =
+        compose.onNode((hasText(name) or hasContentDescription(name)) and hasClickAction())
+
+    private fun tippe(knoten: SemanticsNodeInteraction) {
+        knoten.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun tippe(name: String) = tippe(knopf(name))
+
+    private fun MutableList<CompletableDeferred<PlatzErgebnis>>.antworte(r: PlatzErgebnis) {
+        compose.runOnUiThread { last().complete(r) }
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun zaehle(text: String) = compose.onAllNodes(hasText(text, substring = true))
+    private fun ansage(text: String) = compose.onAllNodes(hasContentDescription(text))
+
+    // ---- Buchen ---------------------------------------------------------------------
+
+    private val buchen = "Platz 2 buchen"
+    private val gebucht = PlatzAttrappe.EIGENE.copy(
+        belegungId = "neu", platzId = "p2", beginn = PlatzAttrappe.zeit(17 * 60), ende = PlatzAttrappe.zeit(18 * 60), spielerIds = listOf("m1"),
+    )
+
+    /** Das Blatt fuer Platz 2 um 17 Uhr mit einem Mitspieler. */
+    private fun zeigeBuchen(q: Gehalten): PlaetzeModell {
+        val m = zeige(q) {
+            auswahl = Auswahl("p2", 17 * 60, 21 * 60)
+            buchenAuf(platz("p2")!!, 17 * 60)
+        }
+        compose.onNodeWithContentDescription("Mitspieler suchen").performTextInput("Eva")
+        compose.waitForIdle()
+        warte(64)
+        tippe("Muster, Eva")
+        return m
+    }
+
+    /** Die Bestaetigung nennt Platz und Zeit und kommt sofort, ohne Haken davor. */
+    @Test
+    fun gebuchtSchliesstGleichUndMeldetEinmal() {
+        val q = Gehalten()
+        val m = zeigeBuchen(q)
+        tippe(buchen)
+        knopf(buchen).assertIsNotEnabled()
+        tippe(buchen)
+        assertEquals("ein zweiter Tipp sendet nichts", 1, q.antworten.size)
+        q.innen.belegung += gebucht
+        q.antworten.antworte(PlatzErgebnis(true, "Platz gebucht."))
+        zaehle("nicht mehr frei").assertCountEquals(0)
+        zaehle("Platz 2 ist gebucht").assertCountEquals(1)
+        warte(500)
+        assertNull(m.fenster)
+        assertNull(m.auswahl)
+        assertTrue(m.belegung.any { it.belegungId == "neu" })
+    }
+
+    /** Weder Erfolg noch eine Einladung zum zweiten Tipp. Danach sagt das Nein der Datenbank, dass es doch geklappt hat. */
+    @Test
+    fun buchenOhneAntwort() {
+        val q = Gehalten()
+        val m = zeigeBuchen(q)
+        tippe(buchen)
+        q.antworten.antworte(ohneAntwort)
+        warte(1_500)
+        zaehle("Der Platz ist vielleicht schon gebucht. Schließe das Blatt, lade neu und sieh zuerst nach.").assertCountEquals(1)
+        compose.onNodeWithText(ERNEUT_VERSUCHEN).assertDoesNotExist()
+        assertNotNull(m.fenster)
+        assertNull(m.meldung)
+
+        tippe(buchen)
+        q.innen.belegung += gebucht
+        q.antworten.antworte(PlatzErgebnis(false, "Der Platz ist belegt."))
+        warte(500)
+        assertNull(m.fenster)
+        zaehle("Platz 2 ist gebucht").assertCountEquals(1)
+        zaehle("belegt.").assertCountEquals(0)
+    }
+
+    /** Die Antwort kommt nach dem Drehen: Eingaben stehen noch da, gesendet wird nichts noch einmal. */
+    @Test
+    fun gedrehtBeimBuchen() {
+        val q = Gehalten()
+        val m = zeigeBuchen(q)
+        tippe(buchen)
+        drehen()
+        compose.onNodeWithContentDescription("Eva Muster entfernen").assertExists()
+        knopf(buchen).assertIsNotEnabled()
+        q.antworten.antworte(PlatzErgebnis(true, "Platz gebucht."))
+        warte(500)
+        assertEquals(1, q.antworten.size)
+        assertNull(m.fenster)
+        zaehle("Platz 2 ist gebucht").assertCountEquals(1)
+    }
+
+    // ---- Stornieren -----------------------------------------------------------------
+
+    private fun zeigeStorno(q: Gehalten): PlaetzeModell {
+        val m = zeige(q) { oeffne(PlatzAttrappe.EIGENE) }
+        tippe("Buchung stornieren")
+        tippe("Wirklich stornieren")
+        return m
+    }
+
+    /** Der Haken hat es gezeigt: Dahinter wird es nur noch vorgelesen, und zwar einmal. */
+    @Test
+    fun storniertZeigtDenHakenUndWirdVorgelesen() {
+        val q = Gehalten()
+        val m = zeigeStorno(q)
+        q.innen.belegung -= PlatzAttrappe.EIGENE
+        q.antworten.antworte(PlatzErgebnis(true, "Buchung storniert."))
+        assertTrue("dahinter ist schon neu geladen", m.belegung.none { it.belegungId == "eigen" })
+        warte(400)
+        assertNotNull("der Haken steht noch", m.fenster)
+        warte(600)
+        assertNull(m.fenster)
+        warte(500)
+        ansage("Buchung storniert.").assertCountEquals(1)
+        zaehle("Buchung storniert.").assertCountEquals(0)
+        warte(5_000)
+        ansage("Buchung storniert.").assertCountEquals(0)
+        assertNull(m.meldung)
+    }
+
+    /** Wer vorher geht, hat den Haken nicht ganz gesehen: Dann steht es in der Leiste. */
+    @Test
+    fun schliessenWaehrendDesHakensGehtSofort() {
+        val q = Gehalten()
+        val m = zeigeStorno(q)
+        q.antworten.antworte(PlatzErgebnis(true, "Buchung storniert."))
+        warte(100)
+        tippe("Schließen")
+        warte(350)
+        assertNull(m.fenster)
+        zaehle("Buchung storniert.").assertCountEquals(1)
+        // Was danach aufgeht, trifft der geplante Wechsel nicht mehr.
+        compose.runOnUiThread { m.oeffne(PlatzAttrappe.SUCHT) }
+        warte(2_000)
+        assertNotNull(m.fenster)
+    }
+
+    @Test
+    fun stornierenOhneAntwortUndGedreht() {
+        val q = Gehalten()
+        val m = zeigeStorno(q)
+        q.antworten.antworte(ohneAntwort)
+        warte(1_500)
+        zaehle("Die Buchung ist vielleicht schon storniert.").assertCountEquals(1)
+        drehen()
+        zaehle("Die Buchung ist vielleicht schon storniert.").assertCountEquals(1)
+        knopf("Wirklich stornieren").assertIsEnabled()
+        assertEquals(1, q.antworten.size)
+        assertNull(m.meldung)
+    }
+
+    // ---- Mitspieler und Suche ---------------------------------------------------------
+
+    /** Zweimal gespeichert gilt derselbe Stand. Auch die alten Mitspieler lassen sich danach wieder speichern. */
+    @Test
+    fun mitspielerSpeichernOhneAntwortDarfManWiederholen() {
+        val q = Gehalten()
+        val m = zeige(q) { oeffne(PlatzAttrappe.EIGENE) }
+        tippe("Eva Muster entfernen")
+        tippe("Mitspieler speichern")
+        q.antworten.antworte(ohneAntwort)
+        warte(1_500)
+        zaehle("Keine Verbindung zum Server.").assertCountEquals(1)
+        knopf(ERNEUT_VERSUCHEN).assertIsEnabled()
+        compose.onNodeWithContentDescription("Mitspieler suchen").performTextInput("Eva")
+        compose.waitForIdle()
+        warte(64)
+        tippe("Muster, Eva")
+        warte(1_000)
+        tippe("Mitspieler speichern")
+        q.antworten.antworte(PlatzErgebnis(true, "Mitspieler aktualisiert."))
+        warte(1_500)
+        assertEquals(2, q.antworten.size)
+        assertNull(m.fenster)
+    }
+
+    /** Mitspieler und Suche speichert die App einzeln. Der Haken am einen soll nicht auch fuer das andere gelten. */
+    @Test
+    fun mitGeaendertenMitspielernWartetDieSuche() {
+        zeige(Gehalten()) { oeffne(PlatzAttrappe.SUCHT.copy(istEigene = true)) }
+        compose.onNode(isToggleable()).assertIsOn()
+        tippe("Anna Schmidt entfernen")
+        compose.onNode(isToggleable()).assertDoesNotExist()
+        zaehle("Speichere zuerst die Mitspieler.").assertCountEquals(1)
+    }
+
+    /** Der Schalter hat keinen Haken: Scheitert es, springt er mit dem Grund zurueck, sonst meldet es die Leiste. */
+    @Test
+    fun sucheBeenden() {
+        val q = Gehalten()
+        val m = zeige(q) { oeffne(PlatzAttrappe.SUCHT.copy(istEigene = true)) }
+        tippe(compose.onNode(isToggleable()))
+        compose.onNode(isToggleable()).assertIsOff()
+        q.antworten.antworte(PlatzErgebnis(false, "Das geht gerade nicht."))
+        warte(1_500)
+        compose.onNode(isToggleable()).assertIsOn()
+        zaehle("Das geht gerade nicht.").assertCountEquals(1)
+        tippe(compose.onNode(isToggleable()))
+        q.antworten.antworte(PlatzErgebnis(true, "Die Suche ist beendet."))
+        warte(500)
+        assertNull(m.fenster)
+        zaehle("Die Suche ist beendet.").assertCountEquals(1)
+    }
+
+    /** Bis zum Wechsel bleibt das Ziel stehen, auch wenn im neuen Plan dort nichts mehr frei ist. */
+    @Test
+    fun umgesetztBleibtDasZielBisZumWechselStehen() {
+        val q = Gehalten(PlatzAttrappe(platzrechte = true))
+        zeige(q) { oeffne(PlatzAttrappe.EIGENE) }
+        tippe("Umsetzen")
+        val ziel = "Neu: Platz 2 · "
+        zaehle(ziel).assertCountEquals(1)
+        tippe("Hierhin umsetzen")
+        q.innen.belegung = listOf(PlatzAttrappe.SPERRE.copy(platzId = "p2", beginn = PlatzAttrappe.zeit(8 * 60)))
+        q.antworten.antworte(PlatzErgebnis(true, "Die Buchung ist umgesetzt."))
+        warte(300)
+        zaehle(ziel).assertCountEquals(1)
+    }
+
+    // ---- Mitspielen in der Liste --------------------------------------------------------
+
+    private val mitspielen get() = compose.onNode(hasContentDescription("Mitspielen: ", substring = true))
+    private val haken get() = impulse.count { it == HapticFeedbackType.Confirm }
+
+    private fun zeigeSpiele(q: Spiele): SpieleModell {
+        val m = PlaetzeModell(PlatzAttrappe(), uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
+        val s = SpieleModell(q, uhr = { Beispiele.jetzt }, live = false).also { runBlocking { it.laden() } }
+        val zustand = PlaetzeZustand().apply { oeffne(PlaetzeZiel.Spiele(offeneZuerst = true)) }
+        zeige { PlaetzeInhalt(m, s, zustand) }
+        return s
+    }
+
+    /** Die Zeile zeigt es selbst: ein Impuls, keine Leiste, einmal vorgelesen. */
+    @Test
+    fun mitspielenZeigtDenMarkerInDerZeile() {
+        val q = Spiele()
+        zeigeSpiele(q)
+        tippe(mitspielen)
+        mitspielen.assertIsNotEnabled()
+        q.dabei()
+        q.antworten.antworte(PlatzErgebnis(true, "Du bist eingetragen."))
+        warte(500)
+        zaehle("Du bist dabei").assertCountEquals(1)
+        assertEquals(1, haken)
+        ansage("Du bist eingetragen.").assertCountEquals(1)
+        zaehle("Du bist eingetragen.").assertCountEquals(0)
+        drehen()
+        assertEquals("nach dem Drehen nicht noch einmal", 1, haken)
+    }
+
+    @Test
+    fun abgelehntesMitspielenStehtAnDerZeile() {
+        val q = Spiele()
+        val s = zeigeSpiele(q)
+        val vorher = q.geladen
+        tippe(mitspielen)
+        q.antworten.antworte(PlatzErgebnis(false, PlaetzeLogik.SUCHE_PASST_NICHT_TEXT))
+        warte(1_500)
+        zaehle(PlaetzeLogik.SUCHE_PASST_NICHT_TEXT).assertCountEquals(1)
+        mitspielen.assertIsEnabled()
+        assertEquals("die Zeile zeigt, was jetzt gilt", vorher + 1, q.geladen)
+        assertNull(s.meldung)
+        assertEquals(0, haken)
+    }
+
+    /** Ohne Antwort zaehlt die Liste: Steht man darin, hat es geklappt. */
+    @Test
+    fun mitspielenOhneAntwortSiehtInDerListeNach() {
+        val q = Spiele()
+        zeigeSpiele(q)
+        tippe(mitspielen)
+        q.antworten.antworte(ohneAntwort)
+        warte(1_500)
+        zaehle("Keine Antwort erhalten. Du bist vielleicht schon eingetragen.").assertCountEquals(1)
+        tippe(mitspielen)
+        q.dabei()
+        q.meine = listOf(Beispiele.termine[1].copy(belegungId = "o1"))
+        q.antworten.antworte(ohneAntwort)
+        warte(1_000)
+        zaehle("Keine Antwort erhalten.").assertCountEquals(0)
+        assertEquals(1, haken)
+        ansage("Hat doch geklappt.").assertCountEquals(1)
+    }
+
+    /** Laedt auch die Liste nicht, bleibt sie stehen, und mit ihr der Grund. */
+    @Test
+    fun mitspielenOhneNetzBehaeltDieListe() {
+        val q = Spiele()
+        zeigeSpiele(q)
+        q.kommtAn = false
+        tippe(mitspielen)
+        q.antworten.antworte(ohneAntwort)
+        // Diese Uhr stellt der Looper, nicht Compose.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(NACHSEHEN))
+        warte(1_500)
+        zaehle("Du bist vielleicht schon eingetragen.").assertCountEquals(1)
+        mitspielen.assertIsEnabled()
+    }
+
+    /** Jemand war schneller, die Zeile ist weg: Dann sagt es die Leiste. */
+    @Test
+    fun verschwindetDasSpielSagtEsDieLeiste() {
+        val q = Spiele()
+        zeigeSpiele(q)
+        tippe(mitspielen)
+        q.offen = emptyList()
+        q.antworten.antworte(PlatzErgebnis(false, "Das Spiel ist schon voll."))
+        warte(500)
+        zaehle("Das Spiel ist schon voll.").assertCountEquals(1)
+        assertEquals(0, haken)
+    }
+
+    /** Traegt man sich anderswo ein, wechselt die Zeile beim Nachladen still. */
+    @Test
+    fun nachladenVibriertNicht() {
+        val q = Spiele()
+        val s = zeigeSpiele(q)
+        q.dabei()
+        compose.runOnUiThread { s.still() }
+        compose.waitForIdle()
+        warte(500)
+        zaehle("Du bist dabei").assertCountEquals(1)
+        assertEquals(0, haken)
+    }
+
+    /** Zwei Blaetter teilten sich sonst einen Vorgang: Das zweite naehme dem ersten seine Antwort. */
+    @Test
+    fun waehrendEinBlattOffenIstOeffnetSichKeinZweites() {
+        val q = Gehalten()
+        val m = PlaetzeModell(q, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
+        val karte = PlaetzeModell(q, uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
+        karte.oeffne(PlatzAttrappe.EIGENE)
+        zeige { PlaetzeInhalt(m, zustand = PlaetzeZustand(), karteVonAussen = karte) }
+        tippe("Buchung stornieren")
+        tippe("Wirklich stornieren")
+        compose.runOnUiThread { m.oeffne(PlatzAttrappe.SUCHT) }
+        compose.waitForIdle()
+        warte(500)
+        knopf("Mitspielen").assertDoesNotExist()
+        q.antworten.antworte(PlatzErgebnis(true, "Buchung storniert."))
+        warte(1_500)
+        assertNull(karte.fenster)
+        knopf("Mitspielen").assertExists()
+    }
+}

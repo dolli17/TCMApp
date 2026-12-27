@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -48,7 +49,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -69,13 +69,22 @@ import de.tcmuckensturm.app.bildschirme.Entwurf
 import de.tcmuckensturm.app.bildschirme.FehlerKarte
 import de.tcmuckensturm.app.bildschirme.GrauFlaeche
 import de.tcmuckensturm.app.bildschirme.Karte
+import de.tcmuckensturm.app.bildschirme.Knopfaufschrift
+import de.tcmuckensturm.app.bildschirme.Knopfbild
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.KnopfGruppe
+import de.tcmuckensturm.app.bildschirme.Knopfstand
+import de.tcmuckensturm.app.bildschirme.Knopfvorgang
 import de.tcmuckensturm.app.bildschirme.KreisArt
 import de.tcmuckensturm.app.bildschirme.LeerKarte
 import de.tcmuckensturm.app.bildschirme.NamensKreis
 import de.tcmuckensturm.app.bildschirme.Symbol
+import de.tcmuckensturm.app.bildschirme.druckbar
+import de.tcmuckensturm.app.bildschirme.eintauchen
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.home.HomeLogik
-import de.tcmuckensturm.app.bildschirme.knopf
+import de.tcmuckensturm.app.bildschirme.ladezustand
+import de.tcmuckensturm.app.bildschirme.rememberKnopfdruck
 import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.MeineBuchung
 import de.tcmuckensturm.app.daten.OffenesSpiel
@@ -89,6 +98,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 // ---- Daten und Modell -------------------------------------------------------------------
 
@@ -120,20 +130,35 @@ class SpieleModell(
     var laedt by mutableStateOf(true)
     var aktualisiert by mutableStateOf(false)
 
-    /** Eine Aktion nach der anderen. */
-    var laeuft by mutableStateOf(false)
-
-    /** Rueckmeldung nach "Mitspielen" (Snackbar des Tabs). */
+    /** Rueckmeldung nach "Mitspielen", wenn die Zeile selbst sie nicht zeigt (Snackbar des Tabs). */
     var meldung by mutableStateOf<Hinweis?>(null)
 
-    suspend fun laden() {
-        inhalt = coroutineScope {
+    /** Je Spiel ein Vorgang. Hier, damit er Drehen und Tabwechsel uebersteht. */
+    private val vorgaenge = mutableMapOf<String, Knopfvorgang>()
+
+    /** Eine aeltere Antwort, die spaeter kommt, zeigt nicht wieder den alten Stand. */
+    private var angefragt = 0
+    private var gezeigt = 0
+
+    fun vorgang(id: String): Knopfvorgang = vorgaenge.getOrPut(id) { Knopfvorgang() }
+
+    override fun onCleared() = vorgaenge.values.forEach { it.beenden() }
+
+    /** `behalten`: Laedt es nicht, bleibt die Liste stehen und mit ihr der Grund am Knopf. */
+    suspend fun laden(behalten: Boolean = false) {
+        val nr = ++angefragt
+        val neu = coroutineScope {
             val meine = async { Abschnitt.von { quelle.meineBuchungen() } }
             val offen = async { Abschnitt.von { quelle.offeneSpiele() } }
             val m = meine.await()
             SpieleInhalt(m, offen.await().let { o -> o.wert?.let { Abschnitt.Wert(SpieleLogik.abgleich(it, m.wert.orEmpty())) } ?: o })
         }
+        if (nr < gezeigt || behalten && (neu.meine.wert == null || neu.offen.wert == null)) return
+        gezeigt = nr
+        inhalt = neu
         laedt = false
+        // "Du bist vielleicht schon eingetragen" hat sich damit beantwortet.
+        neu.offen.wert.orEmpty().forEach { if (it.binDabei == true) vorgaenge[it.belegungId]?.fehlerVerwerfen() }
     }
 
     /** Herunterziehen und "Erneut versuchen": mit Kreis. */
@@ -142,6 +167,7 @@ class SpieleModell(
             aktualisiert = true
             try {
                 laden()
+                vorgaenge.values.forEach { it.fehlerVerwerfen() }
             } finally {
                 aktualisiert = false
             }
@@ -152,16 +178,30 @@ class SpieleModell(
         scope.launch { laden() }
     }
 
+    /**
+     * Danach zeigt die Zeile, was jetzt gilt, auch nach einem Nein oder ohne Antwort: Vielleicht hat es geklappt, oder
+     * jemand war schneller. Nur was dort nicht steht, sagt die Leiste.
+     */
     fun mitspielen(o: OffenesSpiel) {
-        if (laeuft) return
-        scope.launch {
-            laeuft = true
-            try {
-                val r = quelle.spieleMit(o.belegungId)
-                meldung = Hinweis(r.ok, r.meldung)
-                if (r.ok) laden()
-            } finally {
-                laeuft = false
+        val id = o.belegungId
+        val v = vorgang(id)
+        v.senden {
+            val r = quelle.spieleMit(id)
+            if (r.ok) laden() else withTimeoutOrNull(NACHSEHEN) { laden(behalten = true) }
+            val zeile = inhalt?.offen?.wert?.firstOrNull { it.belegungId == id }
+            val dabei = r.ok || inhalt?.meine?.wert?.any { it.belegungId == id } == true
+            val text = if (r.ohneAntwort) "Keine Antwort erhalten. Du bist vielleicht schon eingetragen. Lade neu und sieh zuerst nach." else r.meldung
+            when {
+                dabei -> {
+                    val still = zeile?.binDabei == true && v.imBild()
+                    meldung = Hinweis(true, r.erfolg ?: r.meldung, still = still)
+                    if (still) Knopfstand.Erfolg else Knopfstand.Ruhe
+                }
+                zeile == null -> {
+                    meldung = Hinweis(false, text)
+                    Knopfstand.Ruhe
+                }
+                else -> Knopfstand.Gescheitert(Knopffehler(text, ohneAntwort = r.ohneAntwort))
             }
         }
     }
@@ -181,6 +221,8 @@ fun SpieleAbschnitte(
     spiel: String? = null,
     /** Der eigene Name, um sich unter den Mitspielern nicht selbst zu zeigen. */
     ich: MeinName? = null,
+    /** Hier steht der Grund, wenn die Zeile inzwischen aus dem Bild ist. */
+    meldungen: SnackbarHostState? = null,
     oeffnen: (MeineBuchung) -> Unit,
 ) {
     val f = TcmTheme.farben
@@ -209,7 +251,7 @@ fun SpieleAbschnitte(
         for (a in SpieleLogik.abschnitte(offeneZuerst)) {
             when (a) {
                 SpieleAbschnitt.MEINE -> DeineTermine(d.meine, ich, jetzt, s, zuBelegung, oeffnen)
-                SpieleAbschnitt.OFFEN -> OffeneSpieleListe(d.offen, jetzt, s, zuBelegung, spiel)
+                SpieleAbschnitt.OFFEN -> OffeneSpieleListe(d.offen, jetzt, s, zuBelegung, spiel, meldungen)
             }
         }
     }
@@ -317,6 +359,7 @@ private fun OffeneSpieleListe(
     s: SpieleModell,
     zuBelegung: () -> Unit,
     spiel: String?,
+    meldungen: SnackbarHostState?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         AbschnittKopf("Offene Spiele", zusatz = "Mitspieler gesucht", zusatzRechts = true)
@@ -339,7 +382,7 @@ private fun OffeneSpieleListe(
         for (o in liste.orEmpty().sortedBy { it.belegungId != spiel }) {
             val rahmen = if (o.belegungId == spiel) Modifier.border(2.dp, TcmTheme.farben.blue, RoundedCornerShape(20.dp)) else Modifier
             // Ist der letzte Platz belegt, rueckt das naechste Spiel nach. Es soll nicht die Bewegung des getippten Knopfs uebernehmen.
-            key(o.belegungId) { Box(rahmen) { OffeneSpielZeile(o, jetzt, s.laeuft) { s.mitspielen(o) } } }
+            key(o.belegungId) { Box(rahmen) { OffeneSpielZeile(o, jetzt, s.vorgang(o.belegungId), meldungen) { s.mitspielen(o) } } }
         }
     }
 }
@@ -349,7 +392,8 @@ private fun OffeneSpieleListe(
 private fun OffeneSpielZeile(
     o: OffenesSpiel,
     jetzt: Instant,
-    laeuft: Boolean,
+    vorgang: Knopfvorgang,
+    meldungen: SnackbarHostState?,
     mitspielen: () -> Unit,
 ) {
     val f = TcmTheme.farben
@@ -357,10 +401,11 @@ private fun OffeneSpielZeile(
     val marker = SpieleLogik.offenMarker(o)
     val leute = SpieleLogik.leute(o)
     val haptik = LocalHapticFeedback.current
-    var warDabei by remember(o.belegungId) { mutableStateOf(o.binDabei == true) }
-    LaunchedEffect(o.binDabei) {
-        if (o.binDabei == true && !warDabei) haptik.performHapticFeedback(HapticFeedbackType.Confirm)
-        warDabei = o.binDabei == true
+    // Nur zum eigenen Tipp, nicht wenn die Liste von selbst neu laedt.
+    LaunchedEffect(vorgang.stand) {
+        if (vorgang.stand != Knopfstand.Erfolg) return@LaunchedEffect
+        vorgang.spueren(haptik)
+        vorgang.freigeben()
     }
     Karte(innen = 16.dp) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -402,18 +447,20 @@ private fun OffeneSpielZeile(
                 for (n in leute) NamensKreis(HomeLogik.initialen(n), groesse = 32.dp)
                 repeat(maxOf(o.frei ?: 0, 0)) { NamensKreis(art = KreisArt.FREI, groesse = 32.dp) }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(text.kopf, style = Entwurf.subheadline, color = f.ink2, modifier = Modifier.weight(1f))
-                // Zustand: Marker-Text, "" fuer den Knopf, null fuer nichts.
-                AnimatedContent(
-                    marker ?: if (SpieleLogik.darfMitspielen(o, jetzt)) "" else null,
-                    transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.8f)) togetherWith fadeOut() },
-                    label = "Mitspielen",
-                ) { stand ->
-                    when (stand) {
-                        null -> Box(Modifier)
-                        "" -> MitspielenKnopf(laeuft, SpieleLogik.mitspielenLabel(o, jetzt), mitspielen)
-                        else -> DeinMarker(stand)
+            KnopfGruppe(vorgang, meldungen = meldungen, mitKarte = false) { bild ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(text.kopf, style = Entwurf.subheadline, color = f.ink2, modifier = Modifier.weight(1f))
+                    // Zustand: Marker-Text, "" fuer den Knopf, null fuer nichts.
+                    AnimatedContent(
+                        marker ?: if (SpieleLogik.darfMitspielen(o, jetzt)) "" else null,
+                        transitionSpec = { (fadeIn() + scaleIn(initialScale = 0.8f)) togetherWith fadeOut() },
+                        label = "Mitspielen",
+                    ) { stand ->
+                        when (stand) {
+                            null -> Box(Modifier)
+                            "" -> MitspielenKnopf(bild, SpieleLogik.mitspielenLabel(o, jetzt), mitspielen)
+                            else -> DeinMarker(stand)
+                        }
                     }
                 }
             }
@@ -423,16 +470,19 @@ private fun OffeneSpielZeile(
 
 /** Der blaue Knopf "Mitspielen". */
 @Composable
-private fun MitspielenKnopf(laeuft: Boolean, beschreibung: String, aktion: () -> Unit) {
+private fun MitspielenKnopf(bild: Knopfbild, beschreibung: String, aktion: () -> Unit) {
     val f = TcmTheme.farben
+    val druck = rememberKnopfdruck(vorgang = bild.vorgang)
     Box(
         Modifier
             .heightIn(min = 42.dp)
-            .knopf(CircleShape, if (laeuft) f.blue.copy(alpha = 0.5f) else f.blue, klein = true, gesperrt = laeuft, aktion = aktion)
-            .clearAndSetSemantics { contentDescription = beschreibung }
+            .druckbar(druck, aktion)
+            .eintauchen(druck, CircleShape, f.blue, klein = true, bild = bild)
+            .ladezustand(bild)
+            .semantics { contentDescription = beschreibung }
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text("Mitspielen", style = Entwurf.schrift(16.sp, FontWeight.Bold), color = f.onBrand)
+        Knopfaufschrift("Mitspielen", f.onBrand, bild, Entwurf.schrift(16.sp, FontWeight.Bold))
     }
 }

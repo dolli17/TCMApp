@@ -33,6 +33,7 @@ import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.home.Beispiele
 import de.tcmuckensturm.app.bildschirme.nachrichten.GlockeKnopf
 import de.tcmuckensturm.app.daten.AktiverPlatz
+import de.tcmuckensturm.app.bildschirme.Blatt
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.app.ui.tokens.Radius
 import kotlinx.coroutines.runBlocking
@@ -86,7 +87,7 @@ class PlaetzeBildschirmfotoTest {
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.padding(vertical = 14.dp).size(32.dp, 4.dp).background(f.line2, RoundedCornerShape(2.dp)))
-                Box(Modifier.fillMaxWidth()) { BuchungsblattInhalt(m, fenster) {} }
+                Box(Modifier.fillMaxWidth()) { BuchungsblattInhalt(m, fenster, Blatt()) }
             }
         }
     }

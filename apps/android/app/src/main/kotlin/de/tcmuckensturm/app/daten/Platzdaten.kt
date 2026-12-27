@@ -82,9 +82,16 @@ private data class SperrErgebnis(
 /**
  * Ausgang einer schreibenden Aktion. Bei einer Sperrung, der Buchungen im
  * Weg liegen, steht deren Zahl in `kollisionen` - dann fragt das Blatt nach.
- * `ohneAntwort`: Ob es trotzdem geklappt hat, ist offen.
+ * `ohneAntwort`: Ob es trotzdem geklappt hat, ist offen. Zeigt sich spaeter,
+ * dass es so ist, steht die Meldung dazu in `erfolg`.
  */
-data class PlatzErgebnis(val ok: Boolean, val meldung: String, val kollisionen: Int? = null, val ohneAntwort: Boolean = false)
+data class PlatzErgebnis(
+    val ok: Boolean,
+    val meldung: String,
+    val kollisionen: Int? = null,
+    val ohneAntwort: Boolean = false,
+    val erfolg: String? = null,
+)
 
 // ---- Quelle -----------------------------------------------------------------------
 
@@ -206,12 +213,14 @@ class Platzdaten(private val client: SupabaseClient) : PlatzQuelle {
     private val start = Startdaten(client)
     private val rpc = Rpc(client)
 
-    /** Fuehrt eine schreibende RPC aus; jeder Fehler wird zur Meldung im PlatzErgebnis. */
+    /** Fuehrt eine schreibende RPC ohne Rueckgabe aus; jeder Fehler wird zur Meldung im PlatzErgebnis. */
     private suspend fun schreibe(erfolg: String, name: String, parameter: JsonObject): PlatzErgebnis =
-        when (val e = rpc.schreiben(name, parameter)) {
-            is Schreibergebnis.Ok -> PlatzErgebnis(ok = true, meldung = erfolg)
-            is Schreibergebnis.Fehler -> PlatzErgebnis(ok = false, meldung = e.meldung)
-        }
+        ergebnis(erfolg, rpc.schreibenGeprueft(name, parameter))
+
+    private fun ergebnis(erfolg: String, e: Schreibergebnis<*>): PlatzErgebnis = when (e) {
+        is Schreibergebnis.Ok -> PlatzErgebnis(ok = true, meldung = erfolg)
+        is Schreibergebnis.Fehler -> PlatzErgebnis(false, e.meldung, ohneAntwort = e.ohneAntwort, erfolg = if (e.ohneAntwort) erfolg else null)
+    }
 
     override suspend fun plaetze(): List<AktiverPlatz> = start.plaetze()
 
@@ -268,11 +277,10 @@ class Platzdaten(private val client: SupabaseClient) : PlatzQuelle {
         gaeste: List<String>,
         sucheMitspieler: Boolean,
         filter: Suchfilter,
-    ) = schreibe(
-        "Platz gebucht.",
-        "buchung_anlegen",
-        buchungsParameter(platzId, beginn, typ, mitspieler, gaeste, sucheMitspieler, filter),
-    )
+    ): PlatzErgebnis {
+        val parameter = buchungsParameter(platzId, beginn, typ, mitspieler, gaeste, sucheMitspieler, filter)
+        return ergebnis("Platz gebucht.", rpc.schreibenMitKennung("buchung_anlegen", parameter))
+    }
 
     /** Tauscht die Mitspieler komplett aus; leere Gastnamen fallen weg. */
     override suspend fun aendereMitspieler(belegungId: String, mitglieder: List<String>, gaeste: List<String>): PlatzErgebnis {
@@ -313,12 +321,9 @@ class Platzdaten(private val client: SupabaseClient) : PlatzQuelle {
      * Datenbank; eine check_violation ohne lesbaren Satz sagt, worum es geht
      * (PlaetzeLogik.beitretenFehler).
      */
-    override suspend fun spieleMit(belegungId: String): PlatzErgebnis = try {
-        rpc.aufruf("buchung_mitspielen", buildJsonObject { put("p_id", belegungId) })
-        PlatzErgebnis(ok = true, meldung = "Du bist eingetragen. Viel Spaß!")
-    } catch (e: Meldung) {
-        val text = if (e.text == DbFehler.codeTexte["23514"]) PlaetzeLogik.SUCHE_PASST_NICHT_TEXT else e.text
-        PlatzErgebnis(ok = false, meldung = text)
+    override suspend fun spieleMit(belegungId: String): PlatzErgebnis {
+        val r = schreibe("Du bist eingetragen. Viel Spaß!", "buchung_mitspielen", mitGrund(belegungId, null))
+        return if (r.meldung == DbFehler.codeTexte["23514"]) r.copy(meldung = PlaetzeLogik.SUCHE_PASST_NICHT_TEXT) else r
     }
 
     override suspend fun sucheMitspieler(belegungId: String, gesucht: Boolean, filter: Suchfilter, nurFilter: Boolean) =
@@ -374,7 +379,7 @@ class Platzdaten(private val client: SupabaseClient) : PlatzQuelle {
         grund: String,
         verdraengen: Boolean,
     ): PlatzErgebnis = try {
-        rpc.liste<SperrErgebnis>("sperrung_anlegen", sperrParameter(null, listOf(platzId), von, bis, typCode, grund, verdraengen))
+        gesperrt("sperrung_anlegen", sperrParameter(null, listOf(platzId), von, bis, typCode, grund, verdraengen))
         PlatzErgebnis(ok = true, meldung = "Gesperrt.")
     } catch (e: Meldung) {
         sperrFehler(e)
@@ -390,15 +395,15 @@ class Platzdaten(private val client: SupabaseClient) : PlatzQuelle {
         grund: String,
         verdraengen: Boolean,
     ): PlatzErgebnis = try {
-        val zeilen = rpc.liste<SperrErgebnis>(
-            "sperrung_aendern",
-            sperrParameter(belegungId, platzIds, von, bis, typCode, grund, verdraengen),
-        )
-        PlatzErgebnis(ok = true, meldung = PlaetzeLogik.sperreGeaendert(zeilen.firstOrNull()?.verdraengt ?: 0))
+        val e = gesperrt("sperrung_aendern", sperrParameter(belegungId, platzIds, von, bis, typCode, grund, verdraengen))
+        PlatzErgebnis(ok = true, meldung = PlaetzeLogik.sperreGeaendert(e.verdraengt ?: 0))
     } catch (e: Meldung) {
         sperrFehler(e)
     }
 
-    private fun sperrFehler(fehler: Meldung): PlatzErgebnis =
-        PlatzErgebnis(ok = false, meldung = fehler.text, kollisionen = PlaetzeLogik.kollisionen(fehler.text))
+    /** Beide Sperr-RPCs antworten mit genau einer Zeile. Alles andere bestaetigt nichts. */
+    private suspend fun gesperrt(name: String, parameter: JsonObject): SperrErgebnis =
+        rpc.liste<SperrErgebnis>(name, parameter).let { zeilen -> rpc.dekodiert(name) { zeilen.single() } }
+
+    private fun sperrFehler(e: Meldung) = PlatzErgebnis(false, e.text, PlaetzeLogik.kollisionen(e.text), e.ohneAntwort)
 }

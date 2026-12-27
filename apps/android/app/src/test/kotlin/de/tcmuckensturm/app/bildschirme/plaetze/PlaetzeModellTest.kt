@@ -1,10 +1,12 @@
 package de.tcmuckensturm.app.bildschirme.plaetze
 
+import de.tcmuckensturm.app.bildschirme.Knopfstand
 import de.tcmuckensturm.app.daten.Kontingent
 import de.tcmuckensturm.app.daten.PlatzErgebnis
 import de.tcmuckensturm.kern.SuchFuer
 import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.Zeit
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -22,6 +24,8 @@ import org.junit.Test
  * Die Zeit steht auf Donnerstag, 29.10.2026, 15:00 Berlin.
  */
 class PlaetzeModellTest {
+    private val Knopfstand.grund get() = (this as Knopfstand.Gescheitert).fehler
+
     private fun modell(quelle: PlatzAttrappe, bereich: CoroutineScope) =
         PlaetzeModell(quelle = quelle, uhr = { PlatzAttrappe.JETZT }, live = false, bereich = bereich)
 
@@ -108,19 +112,21 @@ class PlaetzeModellTest {
     }
 
     @Test
-    fun gebuchtSchliesstDasBlattUndMarkiert() = runTest {
+    fun gebuchtMeldetSofortUndMarkiert() = runTest {
         val quelle = PlatzAttrappe()
         val m = geladen(quelle)
         m.buchenAuf(m.platz("p2")!!, 17 * 60)
-        m.buchen("p2", PlatzAttrappe.TAG, 17 * 60, "einzel", listOf("m1"), emptyList(), sucht = false)
-        runCurrent()
-        assertNull(m.fenster)
+        val stand = m.buchen("p2", PlatzAttrappe.TAG, 17 * 60, "einzel", listOf("m1"), emptyList(), sucht = false)
+        // Ohne Haken: Die Bestaetigung nennt Platz und Zeit.
+        assertEquals(Knopfstand.Erfolg, stand)
         assertEquals("Platz gebucht.", m.meldung?.text)
         assertEquals(Buchungsinfo("Platz 2 ist gebucht", "Donnerstag, 29.10. · 17:00 – 18:00"), m.meldung?.buchung)
         assertEquals(Markierung.Stelle("p2", Zeit.berlinTime(PlatzAttrappe.TAG, 17 * 60)), m.markiert)
         // Berliner Zeit, nicht die des Geraets: 17:00 im Winter ist 16:00 UTC.
         assertEquals("create_booking:p2@2026-10-29T16:00:00.000Z", quelle.geschrieben.last())
-        assertFalse(m.laeuft)
+        val vorher = quelle.tagesplanAufrufe
+        runCurrent()
+        assertEquals("der Plan laedt gleich neu", vorher + 1, quelle.tagesplanAufrufe)
     }
 
     @Test
@@ -129,7 +135,6 @@ class PlaetzeModellTest {
         val m = geladen(quelle)
         val filter = Suchfilter(100, 160, SuchFuer.DAMEN)
         m.buchen("p2", PlatzAttrappe.TAG, 17 * 60, "doppel", emptyList(), emptyList(), sucht = true, filter = filter)
-        runCurrent()
         assertEquals(filter, quelle.letzterFilter)
     }
 
@@ -138,12 +143,11 @@ class PlaetzeModellTest {
         val quelle = PlatzAttrappe()
         val m = geladen(quelle)
         m.oeffne(PlatzAttrappe.EIGENE)
-        m.ausschreiben("eigen", true, Suchfilter(bis = 160), nurFilter = true)
-        runCurrent()
+        val stand = m.sucheSpeichern("eigen", Suchfilter(bis = 160), nurFilter = true) as Knopfstand.Geschafft
         assertEquals("set_partner_wanted:eigen", quelle.geschrieben.last())
         assertEquals(Suchfilter(bis = 160), quelle.letzterFilter)
-        assertEquals("Die Suche ist geändert.", m.meldung?.text)
-        assertNull(m.fenster)
+        assertEquals("Die Suche ist geändert.", stand.text)
+        assertNull("gemeldet wird erst mit dem Wechsel", m.meldung)
     }
 
     @Test
@@ -151,20 +155,20 @@ class PlaetzeModellTest {
         val quelle = PlatzAttrappe().apply { beitretenFehler = PlaetzeLogik.SUCHE_PASST_NICHT_TEXT }
         val m = geladen(quelle)
         m.oeffne(PlatzAttrappe.SUCHT)
-        m.beitreten("sucht")
-        runCurrent()
+        val grund = m.beitreten("sucht").grund
         assertTrue(m.fenster is Fenster.Bestehend)
-        assertEquals(PlaetzeLogik.SUCHE_PASST_NICHT_TEXT, m.fensterFehler)
+        assertEquals(PlaetzeLogik.SUCHE_PASST_NICHT_TEXT, grund.text)
+        assertFalse(grund.erneut)
     }
 
     @Test
     fun fehlerBleibtImBlatt() = runTest {
         val m = geladen()
         m.oeffne(PlatzAttrappe.EIGENE)
-        m.stornieren("eigen", "")
-        runCurrent()
+        val grund = m.stornieren("eigen", "").grund
         assertTrue(m.fenster is Fenster.Bestehend)
-        assertEquals("Die Spielzeit hat schon begonnen.", m.fensterFehler)
+        assertEquals("Die Spielzeit hat schon begonnen.", grund.text)
+        assertFalse(grund.erneut)
         assertNull(m.meldung)
     }
 
@@ -193,17 +197,103 @@ class PlaetzeModellTest {
         val m = geladen(quelle)
         m.buchenAuf(m.platz("p1")!!, 17 * 60)
         var kollisionen: Int? = -1
-        m.sperren("p1", PlatzAttrappe.TAG, 1020, 1080, "platzpflege", "", verdraengen = false) { kollisionen = it }
-        runCurrent()
+        val frage = m.sperren("p1", PlatzAttrappe.TAG, 1020, 1080, "platzpflege", "", verdraengen = false) { kollisionen = it }
         assertEquals(2, kollisionen)
-        assertTrue(m.fenster is Fenster.Buchen)
-        assertNull(m.fensterFehler)
+        assertEquals(Knopfstand.Umbenannt, frage)
 
-        m.sperren("p1", PlatzAttrappe.TAG, 1020, 1080, "platzpflege", "", verdraengen = true) { kollisionen = it }
+        val stand = m.sperren("p1", PlatzAttrappe.TAG, 1020, 1080, "platzpflege", "", verdraengen = true) { kollisionen = it }
+        assertEquals("der Name des Knopfs bleibt bis zum Wechsel", 2, kollisionen)
+        assertEquals("Gesperrt.", (stand as Knopfstand.Geschafft).text)
+        assertNull(m.meldung)
+    }
+
+    // ---- Fehlende Antwort ------------------------------------------------------------
+
+    private val ohneAntwort = PlatzErgebnis(false, "Keine Verbindung.", ohneAntwort = true, erfolg = "Hat geklappt.")
+
+    private suspend fun PlaetzeModell.bucheP2(mitspieler: String = "m1") =
+        buchen("p2", PlatzAttrappe.TAG, 17 * 60, "einzel", listOf(mitspieler), emptyList(), sucht = false)
+
+    private val gebucht = PlatzAttrappe.EIGENE.copy(
+        belegungId = "neu", platzId = "p2", beginn = PlatzAttrappe.zeit(17 * 60), ende = PlatzAttrappe.zeit(18 * 60), spielerIds = listOf("m1"),
+    )
+
+    /** Der Plan ist der Beweis: Steht die Buchung dort, hat sie geklappt. */
+    @Test
+    fun buchenOhneAntwortSiehtImPlanNach() = runTest {
+        val quelle = PlatzAttrappe().apply { buchAntwort = ohneAntwort }
+        val m = geladen(quelle)
+        m.auswahl = Auswahl("p2", 17 * 60, 19 * 60)
+        m.buchenAuf(m.platz("p2")!!, 17 * 60)
+        val offen = m.bucheP2().grund
+        assertEquals(
+            "Keine Antwort erhalten. Der Platz ist vielleicht schon gebucht. Schließe das Blatt, lade neu und sieh zuerst nach.", offen.text,
+        )
+        assertFalse("ein zweiter Tipp bucht vielleicht doppelt", offen.erneut)
+        assertTrue(offen.ohneAntwort)
+        assertNull(m.meldung)
+        assertNull("nach dem Schliessen heisst es nicht, der Platz sei weg", m.auswahl)
+
+        quelle.belegung += gebucht
+        assertEquals(Knopfstand.Erfolg, m.bucheP2())
+        assertEquals("Platz 2 ist gebucht", m.meldung?.buchung?.titel)
+    }
+
+    /** Der erste Versuch hat doch gebucht: Beim zweiten sagt die Datenbank nein, aber dort steht die eigene Buchung. */
+    @Test
+    fun zweiterVersuchTrifftDieEigeneBuchung() = runTest {
+        val quelle = PlatzAttrappe().apply { buchAntwort = PlatzErgebnis(false, "Der Platz ist belegt.") }
+        val m = geladen(quelle)
+        assertEquals("Der Platz ist belegt.", m.bucheP2().grund.text)
+        quelle.belegung += gebucht.copy(istEigene = false)
+        assertEquals("gebucht von jemand anderem", "Der Platz ist belegt.", m.bucheP2().grund.text)
+        quelle.belegung = quelle.belegung.dropLast(1) + gebucht
+        assertEquals("dort steht noch ein anderer Mitspieler", "Der Platz ist belegt.", m.bucheP2("m2").grund.text)
+        assertNull(m.meldung)
+        assertEquals(Knopfstand.Erfolg, m.bucheP2())
+    }
+
+    @Test
+    fun stornierenOhneAntwortSiehtImPlanNach() = runTest {
+        val quelle = PlatzAttrappe().apply { stornoAntwort = ohneAntwort }
+        val m = geladen(quelle)
+        m.oeffne(PlatzAttrappe.EIGENE)
+        val offen = m.stornieren("eigen", "").grund
+        assertEquals(
+            "Keine Antwort erhalten. Die Buchung ist vielleicht schon storniert. Schließe das Blatt, lade neu und sieh zuerst nach.", offen.text,
+        )
+        assertFalse(offen.erneut)
+        quelle.belegung -= PlatzAttrappe.EIGENE
+        assertEquals("Hat geklappt.", (m.stornieren("eigen", "") as Knopfstand.Geschafft).text)
+        // Laedt auch der Plan nicht, ist nichts bewiesen.
+        quelle.fehler = "Keine Verbindung zum Server."
+        assertTrue(m.stornieren("eigen", "").grund.ohneAntwort)
+    }
+
+    /** Zweimal gespeichert gilt derselbe Stand. */
+    @Test
+    fun mitspielerOhneAntwortDarfManWiederholen() = runTest {
+        val m = geladen(PlatzAttrappe().apply { speicherAntwort = ohneAntwort })
+        val grund = m.speichern("eigen", listOf("m2"), emptyList()).grund
+        assertEquals("Keine Verbindung.", grund.text)
+        assertTrue(grund.erneut)
+    }
+
+    /** Die Antwort des ersten Ladens kommt nach der des zweiten: Sie zeigt nicht wieder den alten Plan. */
+    @Test
+    fun alteAntwortUeberschreibtNichtDenNeuenPlan() = runTest {
+        val quelle = PlatzAttrappe()
+        val m = geladen(quelle)
+        val langsam = CompletableDeferred<Unit>()
+        quelle.planWartet = langsam
+        backgroundScope.launch { m.laden(still = true) }
         runCurrent()
-        assertNull(kollisionen)
-        assertNull(m.fenster)
-        assertEquals("Gesperrt.", m.meldung?.text)
+        quelle.planWartet = null
+        quelle.belegung -= PlatzAttrappe.EIGENE
+        m.laden(still = true)
+        langsam.complete(Unit)
+        runCurrent()
+        assertTrue(m.belegung.none { it.belegungId == "eigen" })
     }
 
     @Test

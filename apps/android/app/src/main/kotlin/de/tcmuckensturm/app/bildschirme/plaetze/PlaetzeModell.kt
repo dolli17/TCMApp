@@ -3,9 +3,10 @@
  *
  * Wie PlaetzeModell.swift der iOS-App: laedt den Tag, haelt ihn ueber
  * Realtime aktuell und fuehrt aus, was im Blatt angestossen wird. Klappt eine
- * Aktion, schliesst das Blatt, die Meldung kommt als Snackbar und die
- * betroffene Belegung ist kurz hervorgehoben (U16). Scheitert sie, bleibt das
- * Blatt offen und der Grund der Datenbank steht ueber dem Knopf.
+ * Aktion, zeigt der Knopf den Haken, das Blatt schliesst, und die betroffene
+ * Belegung ist kurz hervorgehoben (U16). Scheitert sie, bleibt das Blatt offen
+ * und der Grund der Datenbank steht am Knopf. Fehlt die Antwort, zaehlt, was im
+ * neu geladenen Plan steht.
  *
  * Ein ViewModel je Tab-Eintrag: Beim Wechsel zwischen den Tabs bleiben Tag,
  * Ansicht und Plan stehen.
@@ -14,10 +15,14 @@
 package de.tcmuckensturm.app.bildschirme.plaetze
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.Knopfstand
+import de.tcmuckensturm.app.bildschirme.verwaltung.MitgliederLogik
 import de.tcmuckensturm.app.daten.AktiverPlatz
 import de.tcmuckensturm.app.daten.Buchungsart
 import de.tcmuckensturm.app.daten.Buchungsregeln
@@ -42,8 +47,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 const val NICHT_FREI = "Diese Zeit ist nicht mehr frei. Bitte wähle eine andere."
+
+/** So lange darf es dauern, ohne Antwort im Plan nachzusehen, ob es geklappt hat. In Millisekunden. */
+internal const val NACHSEHEN = 5_000L
 
 /** Was im Blatt gerade bearbeitet wird. */
 sealed interface Fenster {
@@ -132,8 +141,6 @@ class PlaetzeModell(
 
     var fenster by mutableStateOf<Fenster?>(null)
         private set
-    var fensterFehler by mutableStateOf<String?>(null)
-        private set
     var laedt by mutableStateOf(true)
         private set
 
@@ -142,14 +149,20 @@ class PlaetzeModell(
         private set
     var aktualisiert by mutableStateOf(false)
         private set
-    var laeuft by mutableStateOf(false)
-        private set
     var meldung by mutableStateOf<Hinweis?>(null)
 
     /** Plan nicht ladbar: steht oben mit "Erneut versuchen" statt als Snackbar (U3). */
     var ladeFehler by mutableStateOf<String?>(null)
         private set
     var markiert by mutableStateOf<Markierung?>(null)
+
+    /** Zaehlt, was hier vielleicht etwas geaendert hat: Die Spiele laden danach auch neu. */
+    var geschrieben by mutableIntStateOf(0)
+        private set
+
+    /** Welches Laden gerade zu sehen ist: Eine aeltere Antwort, die spaeter kommt, zeigt nicht wieder den alten Stand. */
+    private var angefragt = 0
+    private var gezeigt = 0
 
     private var letztesNachladen: Instant? = null
     private var nachladenWartet = false
@@ -174,6 +187,7 @@ class PlaetzeModell(
      */
     suspend fun laden(tag: String = datum, still: Boolean = false) {
         if (!still) laedt = true
+        val nr = ++angefragt
         try {
             coroutineScope {
                 val i = async { quelle.ich() }
@@ -186,7 +200,8 @@ class PlaetzeModell(
                 val k = async { quelle.kontingent() }
                 val werte = listOf(p, b, e, a, ba, v, k, i).map { it.await() }
                 // Inzwischen auf einen anderen Tag gewechselt: diese Antwort gilt nicht mehr.
-                if (tag != datum) return@coroutineScope
+                if (tag != datum || nr < gezeigt) return@coroutineScope
+                gezeigt = nr
                 val ich = werte[7] as Ich
                 @Suppress("UNCHECKED_CAST")
                 run {
@@ -203,7 +218,7 @@ class PlaetzeModell(
                 geladenFuer = tag
                 ladeFehler = null
                 val aktiv = auswahl
-                if (aktiv != null && fenster == null && !laeuft && !verfuegbar(aktiv.platzId, aktiv.minute)) {
+                if (aktiv != null && fenster == null && !verfuegbar(aktiv.platzId, aktiv.minute)) {
                     auswahl = null
                     meldung = Hinweis(false, NICHT_FREI)
                 }
@@ -211,7 +226,7 @@ class PlaetzeModell(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (tag == datum) ladeFehler = Meldung.aus(e).text
+            if (tag == datum && nr > gezeigt) ladeFehler = Meldung.aus(e).text
         }
         if (tag == datum) laedt = false
     }
@@ -333,7 +348,6 @@ class PlaetzeModell(
             return
         }
         val stunde = PlaetzeLogik.stunde(minute, oeffnung, anzeige)
-        fensterFehler = null
         fenster = Fenster.Buchen(
             platzId = platz.id,
             platzName = platz.name ?: "",
@@ -346,7 +360,6 @@ class PlaetzeModell(
     fun oeffne(b: TagesBelegung) {
         if (!oeffnebar(b)) return
         val platz = platz(b.platzId) ?: return
-        fensterFehler = null
         fenster = Fenster.Bestehend(b, platz.name ?: "", datum)
     }
 
@@ -370,42 +383,72 @@ class PlaetzeModell(
 
     fun schliesseFenster() {
         fenster = null
-        fensterFehler = null
     }
 
     // ---- Aktionen -----------------------------------------------------------------
 
-    /** Fuehrt eine schreibende Aktion aus; danach Snackbar und Markierung oder der Fehler im Blatt. */
-    private fun aktion(ziel: Markierung? = null, buchung: Buchungsinfo? = null, arbeit: suspend () -> PlatzErgebnis) {
-        if (laeuft) return
-        scope.launch { ergebnis(mitLauf(arbeit), ziel, buchung) }
+    /** Der Erfolg aus dem Blatt. Hat man den Haken gesehen, wird er nur noch vorgelesen. */
+    fun melden(text: String, gesehen: Boolean) {
+        meldung = Hinweis(ok = true, text = text, still = gesehen)
     }
 
-    private suspend fun mitLauf(arbeit: suspend () -> PlatzErgebnis): PlatzErgebnis {
-        laeuft = true
-        try {
-            return arbeit()
-        } finally {
-            laeuft = false
-        }
+    /** Gleich nach dem Schreiben, nicht erst nach dem Haken. */
+    private fun nachladen() {
+        geschrieben++
+        scope.launch { laden(still = true) }
     }
 
-    private suspend fun ergebnis(r: PlatzErgebnis, ziel: Markierung? = null, buchung: Buchungsinfo? = null) {
-        if (r.ok) {
-            if (buchung != null) nurFrei = false
-            meldung = Hinweis(ok = true, text = r.meldung, buchung = buchung)
+    private fun geschafft(text: String, ziel: Markierung?): Knopfstand {
+        nachladen()
+        return Knopfstand.Geschafft(text, danach = {
             markiert = ziel
-            fenster = null
             auswahl = null
-            fensterFehler = null
-            laden(still = true)
-        } else {
-            fensterFehler = r.meldung
-        }
+        })
     }
 
-    /** Der Zeitpunkt wird in Europe/Berlin gebildet, nicht in der Zeitzone des Telefons. */
-    fun buchen(
+    /** Ob `steht` auf den frisch geladenen Plan zutrifft. Laedt er nicht, ist nichts bewiesen. */
+    private suspend fun imPlan(tag: String, steht: (List<TagesBelegung>) -> Boolean): Boolean = try {
+        withTimeoutOrNull(NACHSEHEN) { quelle.tagesplan(tag) }?.let(steht) == true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
+
+    /**
+     * Was aus einer Aktion im Blatt wird. Fehlt die Antwort, sagt `steht`, woran man im Plan sieht, dass sie doch
+     * geklappt hat. Sonst nennt `vielleicht`, was zuerst zu pruefen ist.
+     */
+    private suspend fun ausgang(
+        r: PlatzErgebnis,
+        vielleicht: String,
+        ziel: Markierung? = null,
+        tag: String = fenster?.tag ?: datum,
+        steht: ((List<TagesBelegung>) -> Boolean)? = null,
+    ): Knopfstand = when {
+        r.ok -> geschafft(r.meldung, ziel)
+        !r.ohneAntwort -> Knopfstand.Gescheitert(Knopffehler(r.meldung))
+        steht != null && imPlan(tag, steht) -> geschafft(r.erfolg ?: r.meldung, ziel)
+        else -> offen(vielleicht)
+    }
+
+    private fun offen(vielleicht: String): Knopfstand {
+        nachladen()
+        return Knopfstand.Gescheitert(Knopffehler(MitgliederLogik.ohneAntwort(vielleicht), ohneAntwort = true))
+    }
+
+    /** Zweimal gespeichert gilt derselbe Stand: Ohne Antwort laedt der Knopf zum Wiederholen ein. */
+    private fun gespeichert(r: PlatzErgebnis, id: String): Knopfstand {
+        if (r.ok) return geschafft(r.meldung, Markierung.Buchung(id))
+        if (r.ohneAntwort) nachladen()
+        return Knopfstand.Gescheitert(Knopffehler(r.meldung, erneut = r.ohneAntwort, ohneAntwort = r.ohneAntwort))
+    }
+
+    /**
+     * Der Zeitpunkt wird in Europe/Berlin gebildet, nicht in der Zeitzone des Telefons. Gebucht hat eine eigene
+     * Bestaetigung mit Platz und Zeit; sie kommt sofort und ohne Haken.
+     */
+    suspend fun buchen(
         courtId: String,
         tag: String,
         start: Int,
@@ -414,45 +457,91 @@ class PlaetzeModell(
         gaeste: List<String>,
         sucht: Boolean,
         filter: Suchfilter = Suchfilter.OFFEN,
-    ) {
+    ): Knopfstand {
         val beginn = Zeit.berlinTime(tag, start)
+        val stelle = Markierung.Stelle(courtId, beginn)
         val dauer = arten.firstOrNull { it.schluessel == typ }?.dauerMinuten ?: 60
         val name = platz(courtId)?.name?.trim()?.ifEmpty { null } ?: "Der Platz"
-        val info = Buchungsinfo(
-            "$name ist gebucht",
-            "${PlaetzeLogik.tagText(tag)} · ${Zeit.minutesToTime(start)} – ${Zeit.minutesToTime(start + dauer)}",
-        )
-        aktion(Markierung.Stelle(courtId, beginn), info) {
-            quelle.bucheplatz(courtId, beginn, typ, mitglieder, gaeste, sucht, filter)
+        val r = quelle.bucheplatz(courtId, beginn, typ, mitglieder, gaeste, sucht, filter)
+        // Auch nach einem Nein: "bereits belegt" heisst vielleicht, dass der Versuch davor ohne Antwort geklappt hat.
+        // Aber nur, wenn dort steht, was das Blatt zeigt, nicht noch die Mitspieler von davor.
+        if (!r.ok && !imPlan(tag) { plan ->
+                plan.any {
+                    stelle.trifft(it) && it.istEigene == true && it.spielerIds.orEmpty().toSet() == mitglieder.toSet() &&
+                        it.gaeste.orEmpty().size == gaeste.size && (it.suchtMitspieler == true) == sucht && it.suchfilter == filter
+                }
+            }
+        ) {
+            if (!r.ohneAntwort) return Knopfstand.Gescheitert(Knopffehler(r.meldung))
+            // Sonst hiesse es nach dem Schliessen "nicht mehr frei", obwohl dort vielleicht die eigene Buchung steht.
+            auswahl = null
+            return offen("Der Platz ist vielleicht schon gebucht.")
         }
+        nurFrei = false
+        meldung = Hinweis(
+            ok = true,
+            text = "Platz gebucht.",
+            buchung = Buchungsinfo(
+                "$name ist gebucht",
+                "${PlaetzeLogik.tagText(tag)} · ${Zeit.minutesToTime(start)} – ${Zeit.minutesToTime(start + dauer)}",
+            ),
+        )
+        markiert = stelle
+        auswahl = null
+        nachladen()
+        return Knopfstand.Erfolg
     }
 
-    fun speichern(id: String, mitglieder: List<String>, gaeste: List<String>) =
-        aktion(Markierung.Buchung(id)) { quelle.aendereMitspieler(id, mitglieder, gaeste) }
+    suspend fun speichern(id: String, mitglieder: List<String>, gaeste: List<String>): Knopfstand =
+        gespeichert(quelle.aendereMitspieler(id, mitglieder, gaeste), id)
 
-    fun stornieren(id: String, grund: String) = aktion { quelle.storniereBuchung(id, grund) }
+    /** Die Suche starten oder - mit nurFilter - nur den Filter einer laufenden Suche aendern. */
+    suspend fun sucheSpeichern(id: String, filter: Suchfilter, nurFilter: Boolean): Knopfstand =
+        gespeichert(quelle.sucheMitspieler(id, true, filter, nurFilter), id)
+
+    /** Ein Schalter, kein Knopf: Ohne Haken schliesst das Blatt gleich, und die Leiste sagt es. */
+    suspend fun sucheBeenden(id: String): Knopfstand {
+        val ausgang = gespeichert(quelle.sucheMitspieler(id, false, Suchfilter.OFFEN, false), id)
+        if (ausgang !is Knopfstand.Geschafft) return ausgang
+        melden(ausgang.text, gesehen = false)
+        ausgang.danach()
+        return Knopfstand.Erfolg
+    }
+
+    suspend fun beitreten(id: String): Knopfstand =
+        ausgang(quelle.spieleMit(id), "Du bist vielleicht schon eingetragen.", Markierung.Buchung(id)) { plan ->
+            plan.any { it.belegungId == id && it.binDabei == true }
+        }
+
+    suspend fun stornieren(id: String, grund: String): Knopfstand =
+        entfernt(id, quelle.storniereBuchung(id, grund), "Die Buchung ist vielleicht schon storniert.")
 
     /** Als Mitspieler austragen - das storniert die ganze Buchung. */
-    fun austragen(id: String) = aktion { quelle.verlasseBuchung(id) }
+    suspend fun austragen(id: String): Knopfstand =
+        entfernt(id, quelle.verlasseBuchung(id), "Die Buchung ist vielleicht schon storniert.")
 
-    fun terminAbsagen(id: String, grund: String) = aktion { quelle.sageSerienterminAb(id, grund) }
+    suspend fun terminAbsagen(id: String, grund: String): Knopfstand =
+        entfernt(id, quelle.sageSerienterminAb(id, grund), "Der Termin ist vielleicht schon abgesagt.")
 
-    fun sperreAufheben(id: String) = aktion { quelle.hebeSperreAuf(id) }
+    suspend fun sperreAufheben(id: String): Knopfstand =
+        entfernt(id, quelle.hebeSperreAuf(id), "Die Sperrung ist vielleicht schon aufgehoben.")
 
-    /** Suche an/aus oder - mit nurFilter - nur den Filter einer laufenden Suche aendern. */
-    fun ausschreiben(id: String, gesucht: Boolean, filter: Suchfilter = Suchfilter.OFFEN, nurFilter: Boolean = false) =
-        aktion(Markierung.Buchung(id)) { quelle.sucheMitspieler(id, gesucht, filter, nurFilter) }
+    /** Das Blatt ging aus dem Plan auf. Fehlt die Belegung dort jetzt, ist sie weg. */
+    private suspend fun entfernt(id: String, r: PlatzErgebnis, vielleicht: String): Knopfstand =
+        ausgang(r, vielleicht) { plan -> plan.none { it.belegungId == id } }
 
-    fun beitreten(id: String) = aktion(Markierung.Buchung(id)) { quelle.spieleMit(id) }
-
-    fun umsetzen(id: String, courtId: String, tag: String, minute: Int, grund: String) =
-        aktion(Markierung.Buchung(id)) { quelle.setzeUm(id, courtId, tag, minute, grund) }
+    suspend fun umsetzen(id: String, courtId: String, tag: String, minute: Int, grund: String): Knopfstand {
+        val dort = Markierung.Stelle(courtId, Zeit.berlinTime(tag, minute))
+        return ausgang(
+            quelle.setzeUm(id, courtId, tag, minute, grund), "Die Buchung ist vielleicht schon umgesetzt.", Markierung.Buchung(id), tag,
+        ) { plan -> plan.any { it.belegungId == id && dort.trifft(it) } }
+    }
 
     /**
      * Sperren. Liegen Buchungen im Weg, kommt deren Zahl ueber `kollision`
-     * zurueck und das Blatt fragt selbst nach ("1 Buchung verdraengen") - sonst null.
+     * zurueck, und der Knopf fragt nach ("1 Buchung verdraengen") - nach einem anderen Nein null.
      */
-    fun sperren(
+    suspend fun sperren(
         courtId: String,
         tag: String,
         von: Int,
@@ -461,18 +550,13 @@ class PlaetzeModell(
         grund: String,
         verdraengen: Boolean,
         kollision: (Int?) -> Unit,
-    ) {
-        if (laeuft) return
+    ): Knopfstand {
         val beginn = Zeit.berlinTime(tag, von)
-        scope.launch {
-            val r = mitLauf {
-                quelle.sperre(courtId, beginn, Zeit.berlinTime(tag, bis), typ, grund, verdraengen)
-            }
-            kollision(kollisionOderErgebnis(r, Markierung.Stelle(courtId, beginn)))
-        }
+        val r = quelle.sperre(courtId, beginn, Zeit.berlinTime(tag, bis), typ, grund, verdraengen)
+        return kollisionOder(r, kollision) { ausgang(r, "Der Platz ist vielleicht schon gesperrt.", Markierung.Stelle(courtId, beginn)) }
     }
 
-    fun sperreAendern(
+    suspend fun sperreAendern(
         id: String,
         platzIds: List<String>,
         tag: String,
@@ -482,26 +566,15 @@ class PlaetzeModell(
         grund: String,
         verdraengen: Boolean,
         kollision: (Int?) -> Unit,
-    ) {
-        if (laeuft) return
-        scope.launch {
-            val r = mitLauf {
-                quelle.aendereSperre(
-                    id, platzIds, Zeit.berlinTime(tag, von), Zeit.berlinTime(tag, bis), typ, grund, verdraengen,
-                )
-            }
-            kollision(kollisionOderErgebnis(r, Markierung.Buchung(id)))
-        }
+    ): Knopfstand {
+        val r = quelle.aendereSperre(id, platzIds, Zeit.berlinTime(tag, von), Zeit.berlinTime(tag, bis), typ, grund, verdraengen)
+        return kollisionOder(r, kollision) { ausgang(r, "Die Änderung ist vielleicht schon gespeichert.", Markierung.Buchung(id)) }
     }
 
-    private suspend fun kollisionOderErgebnis(r: PlatzErgebnis, ziel: Markierung): Int? {
-        val n = r.kollisionen
-        if (n != null && !r.ok) {
-            fensterFehler = null
-            return n
-        }
-        ergebnis(r, ziel)
-        return null
+    /** Nach dem Erfolg bleibt der Name des Knopfs bis zum Wechsel stehen. */
+    private suspend fun kollisionOder(r: PlatzErgebnis, kollision: (Int?) -> Unit, sonst: suspend () -> Knopfstand): Knopfstand {
+        if (!r.ok) kollision(r.kollisionen)
+        return if (!r.ok && r.kollisionen != null) Knopfstand.Umbenannt else sonst()
     }
 
     /** Belegung eines anderen Tages, fuer das Umsetzen dorthin. */

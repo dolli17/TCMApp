@@ -49,12 +49,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -200,18 +198,6 @@ fun Feldname(text: String, zusatz: String? = null) {
         },
         style = TcmSchrift.kicker,
         modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
-    )
-}
-
-/** Rueckmeldung der Datenbank, steht ueber dem Hauptknopf; TalkBack liest sie vor. */
-@Composable
-fun FehlerText(text: String?) {
-    if (text == null) return
-    Text(
-        text,
-        style = TcmSchrift.text(Schrift.gewichtMittel, 14.sp),
-        color = TcmTheme.farben.redInk,
-        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
     )
 }
 

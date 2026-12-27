@@ -72,23 +72,20 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -102,6 +99,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.tcmuckensturm.app.bildschirme.Blatt
+import de.tcmuckensturm.app.bildschirme.BlattFenster
+import de.tcmuckensturm.app.bildschirme.BlattSchutz
 import de.tcmuckensturm.app.bildschirme.DeinMarker
 import de.tcmuckensturm.app.bildschirme.Hauptknopf
 import de.tcmuckensturm.app.bildschirme.AuswahlZeile
@@ -114,10 +114,14 @@ import de.tcmuckensturm.app.bildschirme.Platzhalter
 import de.tcmuckensturm.app.bildschirme.SuchFeld
 import de.tcmuckensturm.app.bildschirme.feldRand
 import de.tcmuckensturm.app.bildschirme.Kapsel
+import de.tcmuckensturm.app.bildschirme.KnopfGruppe
+import de.tcmuckensturm.app.bildschirme.Knopfstand
+import de.tcmuckensturm.app.bildschirme.Knopfvorgang
 import de.tcmuckensturm.app.bildschirme.Leise
 import de.tcmuckensturm.app.bildschirme.MarkeKlein
 import de.tcmuckensturm.app.bildschirme.NebeneinanderOderUntereinander
 import de.tcmuckensturm.app.bildschirme.Zweitknopf
+import de.tcmuckensturm.app.bildschirme.eingabenStehen
 import de.tcmuckensturm.app.bildschirme.knopf
 import de.tcmuckensturm.app.daten.Initialen
 import de.tcmuckensturm.app.daten.Meldung
@@ -135,7 +139,6 @@ import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 /**
  * Gaeste haben keinen Namen - es geht um die Gebuehr und den belegten Platz.
@@ -144,35 +147,48 @@ import kotlinx.coroutines.launch
  */
 private const val GAST = "Gast"
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Buchungsblatt(m: PlaetzeModell, fenster: Fenster) {
-    val f = TcmTheme.farben
-    val zustand = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    val schliessen: () -> Unit = {
-        scope.launch { zustand.hide() }.invokeOnCompletion { m.schliesseFenster() }
-    }
-    ModalBottomSheet(
-        onDismissRequest = m::schliesseFenster,
-        sheetState = zustand,
-        containerColor = f.surf,
-        contentColor = f.ink,
-        shape = RoundedCornerShape(topStart = Radius.blatt, topEnd = Radius.blatt),
-    ) {
-        key(fenster) { BuchungsblattInhalt(m, fenster, schliessen) }
-    }
-}
+fun Buchungsblatt(m: PlaetzeModell, fenster: Fenster) = BlattFenster(
+    melden = m::melden,
+    weg = m::schliesseFenster,
+    schuetzt = false,
+    griff = MaterialTheme.colorScheme.onSurfaceVariant,
+    grund = TcmTheme.farben.surf,
+) { blatt -> BuchungsblattInhalt(m, fenster, blatt) }
 
 /** Der Inhalt des Blatts, ohne das Blatt selbst - so zeichnen ihn auch die Bildschirmfotos. */
 @Composable
-fun BuchungsblattInhalt(m: PlaetzeModell, fenster: Fenster, schliessen: () -> Unit) {
+fun BuchungsblattInhalt(m: PlaetzeModell, fenster: Fenster, blatt: Blatt) {
     val kicker = "${fenster.platzName} · ${PlaetzeLogik.tagText(fenster.tag)}"
+    val k = remember(blatt) { Knoepfe(blatt) }
+    BlattSchutz(blatt, ungesichert = false)
+    // Ohne Haken: Nach dem Buchen kommt die eigene Bestaetigung, nach dem Schalter der Suche die Leiste.
+    LaunchedEffect(k.vorgang.stand) { if (k.vorgang.stand == Knopfstand.Erfolg) blatt.weg() }
     Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding()) {
         when (fenster) {
-            is Fenster.Buchen -> BuchenInhalt(m, fenster, kicker, schliessen)
-            is Fenster.Bestehend -> VerwaltenInhalt(m, fenster.belegung, fenster.tag, kicker, schliessen)
+            is Fenster.Buchen -> BuchenInhalt(m, fenster, kicker, k)
+            is Fenster.Bestehend -> VerwaltenInhalt(m, fenster.belegung, fenster.tag, kicker, k)
         }
+    }
+}
+
+/** Mehrere Knoepfe im Blatt, ein Vorgang: Er gehoert dem, der zuletzt gesendet hat. Die anderen ruhen. */
+@Stable
+private class Knoepfe(val blatt: Blatt) {
+    val vorgang = blatt.vorgang
+    private val ruht = Knopfvorgang()
+    private var wer by blatt.merken("wer") { "" }
+
+    fun von(knopf: String): Knopfvorgang = if (wer == knopf) vorgang else ruht
+
+    /** Ohne Antwort gilt vielleicht schon, was der Knopf zuletzt gesendet hat, auch wenn die Eingabe wieder zurueck ist. */
+    fun offen(knopf: String): Boolean = von(knopf).haelt
+
+    fun senden(knopf: String, arbeit: suspend () -> Knopfstand) {
+        if (vorgang.knopfZu) return
+        if (wer != knopf) vorgang.fehlerVerwerfen()
+        wer = knopf
+        vorgang.senden(arbeit)
     }
 }
 
@@ -181,10 +197,15 @@ private val BlattRand = 24.dp
 /**
  * Der Aufbau jedes Blatts (docs/design/stitch, "blatt-*"): oben rollt der
  * Inhalt, unten steht - durch eine Linie abgesetzt - der Fuss mit der einen
- * Hauptaktion und der Fussnote.
+ * Hauptaktion und der Fussnote. Nach dem Absenden geht nur noch der Kopf mit ✕.
  */
 @Composable
-private fun ColumnScope.Geruest(fuss: (@Composable ColumnScope.() -> Unit)? = null, inhalt: @Composable ColumnScope.() -> Unit) {
+private fun ColumnScope.Geruest(
+    vorgang: Knopfvorgang,
+    kopf: @Composable () -> Unit,
+    fuss: (@Composable ColumnScope.() -> Unit)? = null,
+    inhalt: @Composable ColumnScope.() -> Unit,
+) {
     Column(
         Modifier
             .weight(1f, fill = false)
@@ -192,12 +213,14 @@ private fun ColumnScope.Geruest(fuss: (@Composable ColumnScope.() -> Unit)? = nu
             .padding(horizontal = BlattRand)
             .padding(top = 4.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp),
-        content = inhalt,
-    )
+    ) {
+        kopf()
+        Column(Modifier.eingabenStehen(vorgang), verticalArrangement = Arrangement.spacedBy(22.dp), content = inhalt)
+    }
     if (fuss != null) {
         Trenner()
         Column(
-            Modifier.padding(horizontal = BlattRand).padding(top = 16.dp, bottom = 16.dp),
+            Modifier.eingabenStehen(vorgang).padding(horizontal = BlattRand).padding(top = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             content = fuss,
         )
@@ -221,7 +244,7 @@ private fun Trenner() {
 private fun PlatzBlattKopf(
     kicker: String,
     titel: String,
-    schliessen: () -> Unit,
+    blatt: Blatt,
     marke: (@Composable () -> Unit)? = null,
 ) {
     val f = TcmTheme.farben
@@ -242,7 +265,7 @@ private fun PlatzBlattKopf(
             }
             Text(kicker, style = TcmSchrift.text(Schrift.gewichtNormal, 16.sp), color = f.muted)
         }
-        Rundknopf("Schließen", groesse = 44.dp, aktion = schliessen) {
+        Rundknopf("Schließen", aus = blatt.laeuft, groesse = 44.dp, aktion = blatt::zurueck) {
             Icon(Icons.Filled.Close, contentDescription = null, tint = f.ink2, modifier = Modifier.size(18.dp))
         }
     }
@@ -508,18 +531,20 @@ private fun Spielerzeile(
 // ---- Buchen -------------------------------------------------------------------------------
 
 @Composable
-private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker: String, schliessen: () -> Unit) {
-    var start by remember { mutableIntStateOf(b.start) }
-    var art by remember { mutableStateOf(m.arten.firstOrNull()?.schluessel ?: "einzel") }
-    var mitglieder by remember { mutableStateOf(listOf<String>()) }
-    var gaeste by remember { mutableStateOf(listOf<String>()) }
-    var sucht by remember { mutableStateOf(false) }
-    var filter by remember { mutableStateOf(Suchfilter.OFFEN) }
+private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker: String, k: Knoepfe) {
+    val blatt = k.blatt
+    val v = k.vorgang
+    var start by blatt.merken("start") { b.start }
+    var art by blatt.merken("art") { m.arten.firstOrNull()?.schluessel ?: "einzel" }
+    var mitglieder by blatt.merken("mitglieder") { listOf<String>() }
+    var gaeste by blatt.merken("gaeste") { listOf<String>() }
+    var sucht by blatt.merken("sucht") { false }
+    var filter by blatt.merken("filter") { Suchfilter.OFFEN }
     var fokusAnfrage by remember { mutableIntStateOf(0) }
-    var sperrOffen by remember { mutableStateOf(false) }
+    var sperrOffen by blatt.merken("sperrOffen") { false }
 
     if (sperrOffen) {
-        SperrAnsicht(m, b.platzId, b.platzName, b.tag, b.stunde, kicker, schliessen) { sperrOffen = false }
+        SperrAnsicht(m, b.platzId, b.platzName, b.tag, b.stunde, kicker, k) { sperrOffen = false }
         return
     }
 
@@ -528,47 +553,54 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
     val dauer = gewaehlt?.dauerMinuten ?: 60
     val maxWeitere = maxOf((gewaehlt?.maxSpieler ?: 2) - 1, 0)
     val nochPlatz = mitglieder.size + gaeste.size < maxWeitere
-    val startzeiten = m.startzeiten(b, dauer, rememberJetzt(m))
+    // Dahinter ist schon neu geladen: Die eigene Buchung soll die Zeit nicht noch im Blatt als vergeben zeigen.
+    val startzeiten = blatt.fest(m.startzeiten(b, dauer, rememberJetzt(m)))
     val hinweis = if (start !in startzeiten) NICHT_FREI else PlaetzeLogik.buchenHinweis(info, mitglieder.size, gaeste.size, sucht)
     val haelften = (b.stunde until b.stunde + m.anzeige step maxOf(m.raster, 1)).toList()
 
     val frei = maxWeitere - mitglieder.size - gaeste.size
     Geruest(
+        v,
         fuss = {
-            FehlerText(m.fensterFehler)
-            if (hinweis != null && !m.laeuft) Besetzungshinweis(hinweis)
+            // Ein Grund am Knopf sagt mehr als "nicht mehr frei".
+            if (hinweis != null && v.stand !is Knopfstand.Gescheitert) Besetzungshinweis(hinweis)
             // Die eine Hauptaktion fest unten: "Platz 5 buchen", darunter die Regel zum Stornieren.
-            GrossKnopf(
-                if (m.laeuft) "Wird gebucht …" else PlaetzeLogik.buchenKnopf(b.platzName, sucht, frei),
-                laeuft = m.laeuft,
-                gesperrt = hinweis != null,
-                beschreibung = if (m.laeuft) null else PlaetzeLogik.buchenKnopf(b.platzName, false, 0) + (hinweis?.let { ". $it" } ?: ""),
-                beiGesperrt = if (maxWeitere == 0 || start !in startzeiten) null else { { fokusAnfrage++ } },
-            ) {
-                m.buchen(b.platzId, b.tag, start, art, mitglieder, gaeste, sucht, if (sucht && nochPlatz) filter else Suchfilter.OFFEN)
+            KnopfGruppe(k.von("buchen"), inLeiste = true) { bild ->
+                GrossKnopf(
+                    PlaetzeLogik.buchenKnopf(b.platzName, sucht, frei),
+                    gesperrt = hinweis != null,
+                    beschreibung = PlaetzeLogik.buchenKnopf(b.platzName, false, 0) + (hinweis?.let { ". $it" } ?: ""),
+                    beiGesperrt = if (maxWeitere == 0 || start !in startzeiten) null else { { fokusAnfrage++ } },
+                    bild = bild,
+                ) {
+                    k.senden("buchen") {
+                        m.buchen(b.platzId, b.tag, start, art, mitglieder, gaeste, sucht, if (sucht && nochPlatz) filter else Suchfilter.OFFEN)
+                    }
+                }
             }
             Fussnote("Stornieren geht bis Spielbeginn")
         },
+        kopf = {
+            // Kopf wie im Entwurf: blauer Kicker, die Zeit gross, darunter Platz und Tag; rechts rund ✕.
+            EntwurfKopf(
+                kicker = "Neue Buchung",
+                titel = "${Zeit.minutesToTime(start)} – ${Zeit.minutesToTime(start + dauer)}",
+                unterzeile = PlaetzeLogik.blattUnterzeile(b.platzName, b.tag),
+                blatt = blatt,
+            )
+        },
     ) {
-        // Kopf wie im Entwurf: blauer Kicker, die Zeit gross, darunter Platz und Tag; rechts rund ✕.
-        EntwurfKopf(
-            kicker = "Neue Buchung",
-            titel = "${Zeit.minutesToTime(start)} – ${Zeit.minutesToTime(start + dauer)}",
-            unterzeile = PlaetzeLogik.blattUnterzeile(b.platzName, b.tag),
-            schliessen = schliessen,
-        )
-
         Column {
             AbschnittKopf("Beginn", modifier = Modifier.padding(bottom = 12.dp))
-            Segmente("Beginn", haelften.map { Segment(it, Zeit.minutesToTime(it), it !in startzeiten) }, start, { start = it })
+            Segmente("Beginn", haelften.map { Segment(it, Zeit.minutesToTime(it), it !in startzeiten) }, start, v.eingabe { start = it })
         }
         Column {
             AbschnittKopf("Spielform", modifier = Modifier.padding(bottom = 12.dp))
-            val wechsle: (String) -> Unit = { neu ->
+            val wechsle: (String) -> Unit = v.eingabe { neu ->
                 art = neu
-                val k = PlaetzeLogik.kuerze(mitglieder, gaeste, m.arten.firstOrNull { it.schluessel == neu }?.maxSpieler ?: 2)
-                mitglieder = k.mitglieder
-                gaeste = k.gaeste
+                val besetzung = PlaetzeLogik.kuerze(mitglieder, gaeste, m.arten.firstOrNull { it.schluessel == neu }?.maxSpieler ?: 2)
+                mitglieder = besetzung.mitglieder
+                gaeste = besetzung.gaeste
             }
             if (m.arten.size <= 3) {
                 // Je Spielform eine Karte mit so vielen Personen, wie mitspielen duerfen.
@@ -592,7 +624,7 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
             umfang = info?.let(Platzplan::otherPlayersLabel) ?: "",
             gastgebuehrCents = m.gastgebuehr,
             fokusAnfrage = fokusAnfrage,
-            aendern = { tun ->
+            aendern = v.eingabe { tun ->
                 val neu = tun(Besetzung(mitglieder, gaeste))
                 mitglieder = neu.mitglieder
                 gaeste = neu.gaeste
@@ -600,15 +632,15 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
         )
 
         if (nochPlatz) {
-            SuchKarte(sucht, deaktiviert = m.laeuft) { sucht = it }
-            if (sucht) SuchfilterKarte(filter, deaktiviert = m.laeuft) { filter = it }
+            SuchKarte(sucht, v.eingabe { sucht = it })
+            if (sucht) SuchfilterKarte(filter, v.eingabe { filter = it })
         }
 
         // Sperren ist die Ausnahme, nicht der Regelfall: am Ende unter "Platzwart".
         if (m.darfPlaetze) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AbschnittKopf("Platzwart")
-                SperrenKarte { sperrOffen = true }
+                SperrenKarte(v.tipp { sperrOffen = true })
             }
         }
     }
@@ -618,7 +650,7 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
 
 /** Kopf eines Blatts wie im Entwurf: blauer Kicker, gross der Titel, darunter grau die Unterzeile, rechts rund ✕. */
 @Composable
-private fun EntwurfKopf(kicker: String?, titel: String, unterzeile: String, schliessen: () -> Unit, marke: (@Composable () -> Unit)? = null) {
+private fun EntwurfKopf(kicker: String?, titel: String, unterzeile: String, blatt: Blatt, marke: (@Composable () -> Unit)? = null) {
     val f = TcmTheme.farben
     Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -636,7 +668,7 @@ private fun EntwurfKopf(kicker: String?, titel: String, unterzeile: String, schl
             )
             Text(unterzeile, style = Entwurf.schrift(17.sp), color = f.ink2)
         }
-        RunderKnopf(Icons.Filled.Close, "Abbrechen", groesse = 34.dp, aktion = schliessen)
+        RunderKnopf(Icons.Filled.Close, "Schließen", groesse = 34.dp, gesperrt = blatt.laeuft, aktion = blatt::zurueck)
     }
 }
 
@@ -754,7 +786,7 @@ private fun GrauesSuchfeld(wert: String, aendern: (String) -> Unit, modifier: Mo
 
 /** "Mitspieler gesucht" als Karte mit Schalter; eingeschaltet hellblau mit blauem Rand. */
 @Composable
-private fun SuchKarte(an: Boolean, deaktiviert: Boolean, wechsel: (Boolean) -> Unit) {
+private fun SuchKarte(an: Boolean, wechsel: (Boolean) -> Unit) {
     val f = TcmTheme.farben
     val form = RoundedCornerShape(Entwurf.karte)
     Row(
@@ -763,7 +795,7 @@ private fun SuchKarte(an: Boolean, deaktiviert: Boolean, wechsel: (Boolean) -> U
             .clip(form)
             .background(if (an) f.blueSoft else f.surf)
             .border(if (an) 2.dp else 1.dp, if (an) f.blue else f.line, form)
-            .toggleable(an, enabled = !deaktiviert, role = Role.Switch, onValueChange = wechsel)
+            .toggleable(an, role = Role.Switch, onValueChange = wechsel)
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -779,7 +811,6 @@ private fun SuchKarte(an: Boolean, deaktiviert: Boolean, wechsel: (Boolean) -> U
         Switch(
             checked = an,
             onCheckedChange = null,
-            enabled = !deaktiviert,
             colors = SwitchDefaults.colors(checkedTrackColor = f.blue, checkedThumbColor = f.onBrand),
         )
     }
@@ -817,45 +848,60 @@ private fun ColumnScope.SperrAnsicht(
     tag: String,
     stunde: Int,
     kicker: String,
-    schliessen: () -> Unit,
+    k: Knoepfe,
     zurueck: () -> Unit,
 ) {
+    val v = k.vorgang
     // Vorgabe bleibt die Platzpflege; sonst die erste Kategorie.
-    var art by remember {
-        mutableStateOf(
-            m.blockungsarten.firstOrNull { it.schluessel == "platzpflege" }?.schluessel ?: m.blockungsarten.firstOrNull()?.schluessel ?: "platzpflege",
-        )
+    var art by k.blatt.merken("sperrArt") {
+        m.blockungsarten.firstOrNull { it.schluessel == "platzpflege" }?.schluessel ?: m.blockungsarten.firstOrNull()?.schluessel ?: "platzpflege"
     }
-    var grund by remember { mutableStateOf("") }
-    var kollisionen by remember { mutableStateOf<Int?>(null) }
+    var grund by k.blatt.merken("sperrGrund") { "" }
+    var kollisionen by k.blatt.merken<Int?>("kollisionen") { null }
     val bis = stunde + m.anzeige
     val n = kollisionen
-    val sperren = { m.sperren(courtId, tag, stunde, bis, art, grund, verdraengen = n != null) { kollisionen = it } }
 
     Geruest(
+        v,
         fuss = {
-            FehlerText(m.fensterFehler)
-            NebeneinanderOderUntereinander { breite ->
-                // Verdraengen ist die rote Bestaetigung neben dem neutralen "Doch nicht".
-                if (n != null) {
-                    Hauptknopf(PlaetzeLogik.verdraengenText(n), breite, rot = true, gesperrt = m.laeuft, aktion = sperren)
-                } else {
-                    Hauptknopf("Sperren", breite, gesperrt = m.laeuft, aktion = sperren)
-                }
-                Nebenknopf("Doch nicht", breite, aktion = zurueck)
+            VerdraengenGruppe("Sperren", n, k, zurueck = { kollisionen = null; zurueck() }) {
+                m.sperren(courtId, tag, stunde, bis, art, grund, verdraengen = kollisionen != null) { kollisionen = it }
             }
         },
+        kopf = { PlatzBlattKopf(kicker, "${Zeit.minutesToTime(stunde)} – ${Zeit.minutesToTime(bis)}", k.blatt) },
     ) {
-        PlatzBlattKopf(kicker, "${Zeit.minutesToTime(stunde)} – ${Zeit.minutesToTime(bis)}", schliessen)
         Gruppe(flaeche = TcmTheme.farben.chip) {
-            AuswahlZeile("Kategorie", m.blockungsarten.map { it.schluessel to (it.name ?: it.schluessel) }, art, {
+            AuswahlZeile("Kategorie", m.blockungsarten.map { it.schluessel to (it.name ?: it.schluessel) }, art, v.eingabe {
                 art = it
                 kollisionen = null
             }, erste = true)
-            FeldZeile("Grund", grund, { grund = it }, platzhalter = "Freiwillig", bedienName = "Grund der Sperrung, freiwillig")
+            FeldZeile("Grund", grund, v.eingabe { grund = it }, platzhalter = "Freiwillig", bedienName = "Grund der Sperrung, freiwillig")
         }
         Leise("Gesperrt wird ${Zeit.minutesToTime(stunde)}–${Zeit.minutesToTime(bis)} Uhr auf $platzName.")
         if (n != null) Warnkasten(PlaetzeLogik.imWegText(n))
+    }
+}
+
+/**
+ * Sperren oder die Sperrung speichern. Liegen `n` Buchungen im Weg, wird der Knopf zur roten Bestaetigung neben dem
+ * neutralen "Doch nicht".
+ */
+@Composable
+private fun VerdraengenGruppe(
+    titel: String,
+    n: Int?,
+    k: Knoepfe,
+    gesperrt: Boolean = false,
+    zurueck: () -> Unit,
+    arbeit: suspend () -> Knopfstand,
+) {
+    KnopfGruppe(k.von("sperren"), inLeiste = true, rot = n != null) { bild ->
+        NebeneinanderOderUntereinander { breite ->
+            Hauptknopf(n?.let(PlaetzeLogik::verdraengenText) ?: titel, breite, rot = n != null, gesperrt = gesperrt, bild = bild) {
+                k.senden("sperren", arbeit)
+            }
+            Nebenknopf("Doch nicht", breite, aktion = k.vorgang.tipp(zurueck))
+        }
     }
 }
 
@@ -863,18 +909,20 @@ private fun ColumnScope.SperrAnsicht(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag: String, kicker: String, schliessen: () -> Unit) {
+private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag: String, kicker: String, k: Knoepfe) {
     val f = TcmTheme.farben
+    val blatt = k.blatt
+    val vorgang = k.vorgang
     val vorher = remember(b) { b.spielerIds.orEmpty().filterNotNull() }
     val vorherGaeste = remember(b) { b.gaeste.orEmpty().filterNotNull() }
-    var mitglieder by remember { mutableStateOf(vorher) }
-    var gaeste by remember { mutableStateOf(vorherGaeste) }
-    var stornoOffen by remember { mutableStateOf(false) }
-    var umsetzOffen by remember { mutableStateOf(false) }
-    var bearbeitenOffen by remember { mutableStateOf(false) }
-    var grund by remember { mutableStateOf("") }
+    var mitglieder by blatt.merken("mitglieder") { vorher }
+    var gaeste by blatt.merken("gaeste") { vorherGaeste }
+    var stornoOffen by blatt.merken("stornoOffen") { false }
+    var umsetzOffen by blatt.merken("umsetzOffen") { false }
+    var bearbeitenOffen by blatt.merken("bearbeitenOffen") { false }
+    var grund by blatt.merken("grund") { "" }
     // Einmal beim Oeffnen: die Uhr soll nicht unter dem Finger Knoepfe wegnehmen.
-    val jetzt = remember { m.uhr() }
+    val jetzt by blatt.merken("jetzt") { m.uhr() }
 
     val v = Verwalten(b, m.darfPlaetze, jetzt)
     val art = m.arten.firstOrNull { it.schluessel == b.artSchluessel }
@@ -890,62 +938,81 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
 
     // Umsetzen und Sperrung bearbeiten sind eigene Ansichten des Blatts.
     if (umsetzOffen && v.kannUmsetzen) {
-        UmsetzAnsicht(m, b, tag, jetzt, "$kicker · $zeit", schliessen) { umsetzOffen = false }
+        UmsetzAnsicht(m, b, tag, jetzt, "$kicker · $zeit", k) { umsetzOffen = false }
         return
     }
     if (bearbeitenOffen && v.kannSperreAendern) {
-        SperreBearbeiten(m, b, tag, "$kicker · $zeit", schliessen) { bearbeitenOffen = false }
+        SperreBearbeiten(m, b, tag, "$kicker · $zeit", k) { bearbeitenOffen = false }
         return
     }
 
-    val speichernOffen = !v.nurStorno && v.darfVerwalten && geaendert
+    val speichernOffen = !v.nurStorno && v.darfVerwalten && (geaendert || k.offen("speichern"))
     val fussnote = b.istEigene == true && !v.nurStorno && !v.laeuftSchon
-    val hatFuss = m.fensterFehler != null || v.kannSperreAendern || v.kannMitspielen || speichernOffen || v.darfVerwalten || v.kannAustragen
+    val hatFuss = v.kannSperreAendern || v.kannMitspielen || speichernOffen || v.darfVerwalten || v.kannAustragen
+
+    // Wie im Entwurf: die Marke ueber der Zeit, die Zeit gross, darunter Platz und Tag.
+    val marke: (@Composable () -> Unit)? = when {
+        // Gelb heisst "deins"; hellblau: hier wird noch jemand gesucht.
+        b.istEigene == true && !v.nurStorno -> { { DeinMarker("Dein Spiel") } }
+        b.binDabei == true -> { { DeinMarker("Du bist dabei") } }
+        Verwalten.suchtText(b) != null -> { { MarkeKlein("Mitspieler gesucht") } }
+        else -> null
+    }
 
     Geruest(
+        vorgang,
+        kopf = { EntwurfKopf(null, zeit, PlaetzeLogik.blattUnterzeile(kicker.substringBefore(" · "), tag), blatt, marke) },
         fuss = if (!hatFuss) {
             null
         } else {
             {
-                FehlerText(m.fensterFehler)
                 if (v.kannSperreAendern && !stornoOffen) {
-                    GrossKnopf("Sperrung bearbeiten", gesperrt = m.laeuft) { bearbeitenOffen = true }
+                    GrossKnopf("Sperrung bearbeiten", aktion = vorgang.tipp { bearbeitenOffen = true })
                 }
                 if (v.kannMitspielen) {
-                    GrossKnopf(if (m.laeuft) "Wird eingetragen …" else "Mitspielen", gesperrt = m.laeuft) { m.beitreten(b.belegungId) }
+                    KnopfGruppe(k.von("mitspielen"), inLeiste = true) { bild ->
+                        GrossKnopf("Mitspielen", bild = bild) { k.senden("mitspielen") { m.beitreten(b.belegungId) } }
+                    }
                     Fussnote("Hier fehlt noch jemand. Ein Tipp genügt.")
                 }
                 if (speichernOffen && !stornoOffen) {
-                    GrossKnopf(if (m.laeuft) "Wird gespeichert …" else "Mitspieler speichern", gesperrt = m.laeuft) {
-                        m.speichern(b.belegungId, mitglieder, gaeste)
+                    KnopfGruppe(k.von("speichern"), inLeiste = true) { bild ->
+                        GrossKnopf("Mitspieler speichern", bild = bild) {
+                            k.senden("speichern") { m.speichern(b.belegungId, mitglieder, gaeste) }
+                        }
                     }
                 }
                 if (v.darfVerwalten || v.kannAustragen) {
                     if (!stornoOffen) {
                         // Erster Schritt: roter Text, noch keine rote Flaeche.
-                        Gefahrverweis(v.stornoText(bestaetigen = false), gesperrt = m.laeuft) { stornoOffen = true }
+                        Gefahrverweis(v.stornoText(bestaetigen = false), vorgang.tipp { stornoOffen = true })
                     } else {
                         if (v.kannAustragen) {
                             Fussnote("Wenn du dich austrägst, wird die ganze Buchung storniert. Alle Beteiligten werden benachrichtigt.")
                         }
                         // Zweiter Schritt: rot gefuellt als Bestaetigung, daneben der neutrale Weg zurueck (U76).
-                        NebeneinanderOderUntereinander { breite ->
-                            Hauptknopf(
-                                v.stornoText(bestaetigen = true),
-                                breite,
-                                rot = true,
-                                gesperrt = m.laeuft || (v.grundNoetig && grund.isBlank()),
-                            ) {
-                                when {
-                                    v.kannAustragen -> m.austragen(b.belegungId)
-                                    v.serientermin -> m.terminAbsagen(b.belegungId, grund)
-                                    v.nurStorno -> m.sperreAufheben(b.belegungId)
-                                    else -> m.stornieren(b.belegungId, grund)
+                        KnopfGruppe(k.von("storno"), inLeiste = true, rot = true) { bild ->
+                            NebeneinanderOderUntereinander { breite ->
+                                Hauptknopf(
+                                    v.stornoText(bestaetigen = true),
+                                    breite,
+                                    rot = true,
+                                    gesperrt = v.grundNoetig && grund.isBlank(),
+                                    bild = bild,
+                                ) {
+                                    k.senden("storno") {
+                                        when {
+                                            v.kannAustragen -> m.austragen(b.belegungId)
+                                            v.serientermin -> m.terminAbsagen(b.belegungId, grund)
+                                            v.nurStorno -> m.sperreAufheben(b.belegungId)
+                                            else -> m.stornieren(b.belegungId, grund)
+                                        }
+                                    }
                                 }
-                            }
-                            Nebenknopf("Abbrechen", breite, gesperrt = m.laeuft) {
-                                stornoOffen = false
-                                grund = ""
+                                Nebenknopf("Abbrechen", breite, aktion = vorgang.tipp {
+                                    stornoOffen = false
+                                    grund = ""
+                                })
                             }
                         }
                     }
@@ -955,16 +1022,6 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
             }
         },
     ) {
-        // Wie im Entwurf: die Marke ueber der Zeit, die Zeit gross, darunter Platz und Tag.
-        val marke: (@Composable () -> Unit)? = when {
-            // Gelb heisst "deins"; hellblau: hier wird noch jemand gesucht.
-            b.istEigene == true && !v.nurStorno -> { { DeinMarker("Dein Spiel") } }
-            b.binDabei == true -> { { DeinMarker("Du bist dabei") } }
-            Verwalten.suchtText(b) != null -> { { MarkeKlein("Mitspieler gesucht") } }
-            else -> null
-        }
-        EntwurfKopf(null, zeit, PlaetzeLogik.blattUnterzeile(kicker.substringBefore(" · "), tag), schliessen, marke)
-
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Infozeile(v.untertitel)
             Verwalten.suchtText(b)?.let { MarkeKlein(it) }
@@ -985,7 +1042,7 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
                 maxWeitere = maxWeitere,
                 umfang = art?.let { Platzplan.otherPlayersLabel(it.info) } ?: "",
                 gastgebuehrCents = m.gastgebuehr,
-                aendern = { tun ->
+                aendern = vorgang.eingabe { tun ->
                     val neu = tun(Besetzung(mitglieder, gaeste))
                     mitglieder = neu.mitglieder
                     gaeste = neu.gaeste
@@ -1044,18 +1101,19 @@ private fun ColumnScope.VerwaltenInhalt(m: PlaetzeModell, b: TagesBelegung, tag:
 
         if (!v.nurStorno && v.darfVerwalten && ((b.frei ?: 0) > 0 || b.suchtMitspieler == true)) {
             Trenner()
-            Ausschreiben(m, b)
+            // Beides einzeln gespeichert: Der Haken am einen verspraeche sonst, das andere sei auch gespeichert.
+            if (speichernOffen) Leise("Speichere zuerst die Mitspieler. Danach kannst du die Suche ändern.") else Ausschreiben(m, b, k)
         }
 
         // Umsetzen ist die Ausnahme, wenn ein Platz ausfaellt: eine Zeile, die in die eigene Ansicht fuehrt.
-        if (v.kannUmsetzen && !stornoOffen) Verweiszeile("Umsetzen") { umsetzOffen = true }
+        if (v.kannUmsetzen && !stornoOffen && !speichernOffen) Verweiszeile("Umsetzen", vorgang.tipp { umsetzOffen = true })
 
         if (v.darfVerwalten && stornoOffen && v.grundFeld) {
             Gruppe(flaeche = TcmTheme.farben.chip) {
                 FeldZeile(
                     "Grund",
                     grund,
-                    { grund = it },
+                    vorgang.eingabe { grund = it },
                     erste = true,
                     platzhalter = when {
                         v.serientermin -> "z. B. Ferien"
@@ -1103,14 +1161,13 @@ private fun Verweiszeile(titel: String, aktion: () -> Unit) {
 
 /** Der erste Schritt zum Stornieren: rot getoent wie im Entwurf - die Gefahr sieht man, bevor man liest. */
 @Composable
-private fun Gefahrverweis(text: String, gesperrt: Boolean, aktion: () -> Unit) {
+private fun Gefahrverweis(text: String, aktion: () -> Unit) {
     val f = TcmTheme.farben
     Box(
         Modifier
             .fillMaxWidth()
             .heightIn(min = 50.dp)
-            .alpha(if (gesperrt) 0.5f else 1f)
-            .knopf(Kapsel, f.red.copy(alpha = 0.1f), gesperrt = gesperrt, aktion = aktion),
+            .knopf(Kapsel, f.red.copy(alpha = 0.1f), aktion = aktion),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, style = Entwurf.headline, color = f.redInk)
@@ -1125,24 +1182,26 @@ private fun Gefahrverweis(text: String, gesperrt: Boolean, aktion: () -> Unit) {
  * steht der gespeicherte Filter da; geaendert wird er mit "Suche ändern".
  */
 @Composable
-private fun Ausschreiben(m: PlaetzeModell, b: TagesBelegung) {
+private fun Ausschreiben(m: PlaetzeModell, b: TagesBelegung, k: Knoepfe) {
     val gesucht = b.suchtMitspieler == true
     val gespeichert = remember(b) { b.suchfilter }
-    var an by remember(b) { mutableStateOf(gesucht) }
-    var filter by remember(b) { mutableStateOf(gespeichert) }
+    var an by k.blatt.merken("sucheAn") { gesucht }
+    var filter by k.blatt.merken("filter") { gespeichert }
 
-    GesuchtKarte(an, deaktiviert = m.laeuft) { neu ->
-        if (!neu && gesucht) m.ausschreiben(b.belegungId, false) else an = neu
+    val beenden = k.von("beenden")
+    KnopfGruppe(beenden, mitKarte = false) {
+        // Unterwegs steht der Schalter schon auf aus; scheitert es, springt er mit dem Grund darunter zurueck.
+        SuchKarte(an && !beenden.laeuft, k.vorgang.eingabe { neu ->
+            if (!neu && gesucht) k.senden("beenden") { m.sucheBeenden(b.belegungId) } else an = neu
+        })
     }
     if (an) {
-        SuchfilterKarte(filter, deaktiviert = m.laeuft) { filter = it }
-        if (!gesucht) {
-            Zweitknopf(if (m.laeuft) "Wird ausgeschrieben …" else "Suche starten", gesperrt = m.laeuft) {
-                m.ausschreiben(b.belegungId, true, filter)
-            }
-        } else if (filter != gespeichert) {
-            Zweitknopf(if (m.laeuft) "Wird gespeichert …" else "Suche ändern", gesperrt = m.laeuft) {
-                m.ausschreiben(b.belegungId, true, filter, nurFilter = true)
+        SuchfilterKarte(filter, k.vorgang.eingabe { filter = it })
+        if (!gesucht || filter != gespeichert || k.offen("suche")) {
+            KnopfGruppe(k.von("suche")) { bild ->
+                Zweitknopf(if (gesucht) "Suche ändern" else "Suche starten", bild = bild) {
+                    k.senden("suche") { m.sucheSpeichern(b.belegungId, filter, nurFilter = gesucht) }
+                }
             }
         }
     }
@@ -1160,17 +1219,18 @@ private fun ColumnScope.SperreBearbeiten(
     sperre: TagesBelegung,
     tag: String,
     kicker: String,
-    schliessen: () -> Unit,
+    k: Knoepfe,
     zurueck: () -> Unit,
 ) {
+    val v = k.vorgang
     val zeit = remember(sperre) { Platzplan.sperrZeit(sperre) }
-    var plaetze by remember { mutableStateOf(listOf(sperre.platzId)) }
-    var von by remember { mutableIntStateOf(zeit.von) }
-    var bis by remember { mutableIntStateOf(zeit.bis) }
+    var plaetze by k.blatt.merken("plaetze") { listOf(sperre.platzId) }
+    var von by k.blatt.merken("von") { zeit.von }
+    var bis by k.blatt.merken("bis") { zeit.bis }
     // Eine abgeschaltete Kategorie bleibt waehlbar, solange die Sperrung sie traegt.
-    var art by remember { mutableStateOf(sperre.artSchluessel ?: m.blockungsarten.firstOrNull()?.schluessel ?: "platzpflege") }
-    var grund by remember { mutableStateOf(Platzplan.nichtLeer(sperre.titel) ?: "") }
-    var kollisionen by remember { mutableStateOf<Int?>(null) }
+    var art by k.blatt.merken("sperrArt") { sperre.artSchluessel ?: m.blockungsarten.firstOrNull()?.schluessel ?: "platzpflege" }
+    var grund by k.blatt.merken("sperrGrund") { Platzplan.nichtLeer(sperre.titel) ?: "" }
+    var kollisionen by k.blatt.merken<Int?>("kollisionen") { null }
 
     val schritt = maxOf(m.raster, 1)
     val arten = buildList {
@@ -1178,34 +1238,22 @@ private fun ColumnScope.SperreBearbeiten(
         if (code != null && m.blockungsarten.none { it.schluessel == code }) add(code to (sperre.artName ?: code))
         addAll(m.blockungsarten.map { it.schluessel to (it.name ?: it.schluessel) })
     }
-    val speichern = { verdraengen: Boolean ->
-        m.sperreAendern(sperre.belegungId, plaetze, tag, von, bis, art, grund, verdraengen) { kollisionen = it }
-    }
     val n = kollisionen
 
     Geruest(
+        v,
         fuss = {
-            FehlerText(m.fensterFehler)
-            NebeneinanderOderUntereinander { breite ->
-                if (n != null) {
-                    Hauptknopf(PlaetzeLogik.verdraengenText(n), breite, rot = true, gesperrt = m.laeuft) { speichern(true) }
-                } else {
-                    Hauptknopf(
-                        if (m.laeuft) "Wird gespeichert …" else "Änderungen speichern",
-                        breite,
-                        gesperrt = m.laeuft || plaetze.isEmpty(),
-                    ) { speichern(false) }
-                }
-                Nebenknopf("Doch nicht", breite, aktion = zurueck)
+            VerdraengenGruppe("Änderungen speichern", n, k, gesperrt = plaetze.isEmpty(), zurueck = { kollisionen = null; zurueck() }) {
+                m.sperreAendern(sperre.belegungId, plaetze, tag, von, bis, art, grund, verdraengen = kollisionen != null) { kollisionen = it }
             }
         },
+        kopf = { PlatzBlattKopf(kicker, "Sperrung bearbeiten", k.blatt) },
     ) {
-        PlatzBlattKopf(kicker, "Sperrung bearbeiten", schliessen)
         Column {
             GruppenKopf("Plätze")
             Gruppe(flaeche = TcmTheme.farben.chip) {
                 m.plaetze.forEachIndexed { i, p ->
-                    HakenZeile(p.name ?: p.kurzname ?: "", p.id in plaetze, {
+                    HakenZeile(p.name ?: p.kurzname ?: "", p.id in plaetze, v.tipp {
                         plaetze = if (p.id in plaetze) plaetze - p.id else plaetze + p.id
                         kollisionen = null
                     }, erste = i == 0, mehrfach = true)
@@ -1215,22 +1263,22 @@ private fun ColumnScope.SperreBearbeiten(
         Column {
             Feldname("Zeit")
             NebeneinanderOderUntereinander(abstand = 12.dp) { breite ->
-                Zeitschritt("Von", von, schritt, min = 0, max = bis - schritt, modifier = breite) {
+                Zeitschritt("Von", von, schritt, min = 0, max = bis - schritt, modifier = breite, wert = v.eingabe {
                     von = it
                     kollisionen = null
-                }
-                Zeitschritt("Bis", bis, schritt, min = von + schritt, max = 24 * 60, modifier = breite) {
+                })
+                Zeitschritt("Bis", bis, schritt, min = von + schritt, max = 24 * 60, modifier = breite, wert = v.eingabe {
                     bis = it
                     kollisionen = null
-                }
+                })
             }
         }
         Gruppe(flaeche = TcmTheme.farben.chip) {
-            AuswahlZeile("Kategorie", arten, art, {
+            AuswahlZeile("Kategorie", arten, art, v.eingabe {
                 art = it
                 kollisionen = null
             }, erste = true)
-            FeldZeile("Grund", grund, { grund = it }, platzhalter = "Freiwillig", bedienName = "Grund der Sperrung, freiwillig")
+            FeldZeile("Grund", grund, v.eingabe { grund = it }, platzhalter = "Freiwillig", bedienName = "Grund der Sperrung, freiwillig")
         }
         if (n != null) Warnkasten(PlaetzeLogik.imWegText(n))
     }
@@ -1268,41 +1316,39 @@ private fun ColumnScope.UmsetzAnsicht(
     planTag: String,
     jetzt: Instant,
     kicker: String,
-    schliessen: () -> Unit,
+    k: Knoepfe,
     zurueck: () -> Unit,
 ) {
     val f = TcmTheme.farben
-    var tag by remember { mutableStateOf(planTag) }
-    var andererTag by remember { mutableStateOf<Pair<String, List<TagesBelegung>>?>(null) }
-    var ladeFehler by remember { mutableStateOf<String?>(null) }
-    var platzWahl by remember { mutableStateOf<String?>(null) }
-    var minuteWahl by remember { mutableStateOf<Int?>(null) }
-    var grund by remember { mutableStateOf("") }
-    val scope = rememberCoroutineScope()
+    val v = k.vorgang
+    var tag by k.blatt.merken("zielTag") { planTag }
+    var andererTag by k.blatt.merken<Pair<String, List<TagesBelegung>>?>("andererTag") { null }
+    var ladeFehler by k.blatt.merken<String?>("ladeFehler") { null }
+    var platzWahl by k.blatt.merken<String?>("platzWahl") { null }
+    var minuteWahl by k.blatt.merken<Int?>("minuteWahl") { null }
+    var grund by k.blatt.merken("umsetzGrund") { "" }
 
-    /** Nur die letzte Anfrage zaehlt, wenn schnell durch die Tage getippt wird. */
-    fun waehle(neu: String) {
-        tag = neu
-        ladeFehler = null
-        if (neu == planTag) return
-        scope.launch {
-            try {
-                val belegung = m.tagesplan(neu)
-                if (tag == neu) andererTag = neu to belegung
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                if (tag == neu) ladeFehler = Meldung.aus(e).text
-            }
+    // Nur der letzte Tag zaehlt, wenn schnell durch die Tage getippt wird. Ein Tipp auf denselben laedt nach einem Fehler neu.
+    LaunchedEffect(tag, ladeFehler == null) {
+        if (tag == planTag || ladeFehler != null || andererTag?.first == tag) return@LaunchedEffect
+        try {
+            andererTag = tag to m.tagesplan(tag)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            ladeFehler = Meldung.aus(e).text
         }
     }
 
     val laeuftSchon = (Zeit.datum(b.beginn) ?: Instant.MIN) <= jetzt
-    val belegung = when {
-        tag == planTag -> m.belegung
-        andererTag?.first == tag -> andererTag?.second
-        else -> null
-    }
+    // Bis zum Wechsel steht das gewaehlte Ziel da, auch wenn dahinter schon neu geladen ist.
+    val belegung = k.blatt.fest(
+        when {
+            tag == planTag -> m.belegung
+            andererTag?.first == tag -> andererTag?.second
+            else -> null
+        },
+    )
     val ziele = belegung?.let {
         Platzplan.umsetzZiele(b, tag, m.plaetze.map { p -> p.id }, m.oeffnung, m.schluss, m.raster, it, jetzt)
     }.orEmpty()
@@ -1319,25 +1365,31 @@ private fun ColumnScope.UmsetzAnsicht(
     val tage = (listOf(planTag) + m.tage).toSet().filter { it >= Zeit.berlinDay(jetzt) }.sorted()
 
     Geruest(
+        v,
         fuss = {
-            FehlerText(m.fensterFehler)
-            NebeneinanderOderUntereinander { breite ->
-                Hauptknopf(if (m.laeuft) "Wird umgesetzt …" else "Hierhin umsetzen", breite, gesperrt = m.laeuft || !bereit) {
-                    if (platz != null && minute != null) m.umsetzen(b.belegungId, platz.id, tag, minute, grund)
+            KnopfGruppe(k.von("umsetzen"), inLeiste = true) { bild ->
+                NebeneinanderOderUntereinander { breite ->
+                    Hauptknopf("Hierhin umsetzen", breite, gesperrt = !bereit, bild = bild) {
+                        if (platz != null && minute != null) {
+                            // Festgelegt: Ohne Antwort zeigt der neue Plan sonst ein anderes Ziel als das, das hinausging.
+                            platzWahl = platz.id
+                            minuteWahl = minute
+                            k.senden("umsetzen") { m.umsetzen(b.belegungId, platz.id, tag, minute, grund) }
+                        }
+                    }
+                    Nebenknopf("Doch nicht", breite, aktion = v.tipp(zurueck))
                 }
-                Nebenknopf("Doch nicht", breite, aktion = zurueck)
             }
         },
+        kopf = { PlatzBlattKopf(kicker, "Umsetzen", k.blatt) },
     ) {
-        PlatzBlattKopf(kicker, "Umsetzen", schliessen)
-
         if (laeuftSchon) {
             Leise("Die Buchung läuft schon – sie kann nur noch den Platz wechseln.")
         } else {
             Column {
                 Feldname("Tag")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(tage) { t -> TagKachel(t, aktiv = t == tag) { waehle(t) } }
+                    items(tage) { t -> TagKachel(t, aktiv = t == tag, aktion = v.tipp { tag = t; ladeFehler = null }) }
                 }
             }
         }
@@ -1354,7 +1406,7 @@ private fun ColumnScope.UmsetzAnsicht(
                             HakenZeile(
                                 p.name ?: p.kurzname ?: "",
                                 p.id == platz?.id,
-                                { platzWahl = p.id },
+                                v.tipp { platzWahl = p.id },
                                 erste = i == 0,
                                 aus = p !in mitZiel,
                             )
@@ -1362,7 +1414,7 @@ private fun ColumnScope.UmsetzAnsicht(
                     }
                 }
                 Gruppe(flaeche = TcmTheme.farben.chip) {
-                    AuswahlZeile("Beginn", zeiten.map { it to Zeit.minutesToTime(it) }, minute, { minuteWahl = it }, erste = true)
+                    AuswahlZeile("Beginn", zeiten.map { it to Zeit.minutesToTime(it) }, minute, v.eingabe { minuteWahl = it }, erste = true)
                 }
             }
         }
@@ -1371,7 +1423,7 @@ private fun ColumnScope.UmsetzAnsicht(
             FeldZeile(
                 "Grund",
                 grund,
-                { grund = it },
+                v.eingabe { grund = it },
                 erste = true,
                 platzhalter = if (grundNoetig) "z. B. Platz 3 steht unter Wasser" else "Freiwillig",
                 bedienName = "Grund fürs Umsetzen",

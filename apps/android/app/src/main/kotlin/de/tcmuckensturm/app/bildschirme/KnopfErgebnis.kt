@@ -708,7 +708,8 @@ internal fun Knopfaufschrift(titel: String, farbe: Color, bild: Knopfbild, stil:
  *
  * `meldungen`: Ist der Knopf gerade aus dem Bild gescrollt, steht der Fehler
  * dort, statt dass die Seite zurueckspringt. Ohne Angabe kommt der Knopf ins
- * Bild. `rot`: Eine gefaehrliche Aktion gelingt ohne Nachfedern.
+ * Bild. `rot`: Eine gefaehrliche Aktion gelingt ohne Nachfedern. `mitKarte`: In
+ * einer Listenzeile und unter einem Schalter steht der Grund ohne Karte.
  */
 @Composable
 fun KnopfGruppe(
@@ -717,6 +718,7 @@ fun KnopfGruppe(
     inLeiste: Boolean = false,
     meldungen: SnackbarHostState? = null,
     rot: Boolean = false,
+    mitKarte: Boolean = true,
     knopf: @Composable (Knopfbild) -> Unit,
 ) {
     val f = TcmTheme.farben
@@ -792,7 +794,7 @@ fun KnopfGruppe(
                 .bringIntoViewRequester(gruppeZeigen)
                 .graphicsLayer { alpha = grund.sicht.value }
                 .drawBehind {
-                    drawRoundRect(
+                    if (mitKarte) drawRoundRect(
                         f.red.copy(alpha = 0.11f).compositeOver(f.surf),
                         cornerRadius = CornerRadius(bild.groesse.height / 2f + UEBERSTAND.toPx()),
                     )

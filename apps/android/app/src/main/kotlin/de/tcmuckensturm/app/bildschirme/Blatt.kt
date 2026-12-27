@@ -210,6 +210,7 @@ fun BlattFenster(
     weg: () -> Unit,
     schuetzt: Boolean = true,
     griff: Color = TcmTheme.farben.line2,
+    grund: Color = TcmTheme.farben.bg,
     inhalt: @Composable (Blatt) -> Unit,
 ) {
     val f = TcmTheme.farben
@@ -260,7 +261,7 @@ fun BlattFenster(
     ModalBottomSheet(
         onDismissRequest = { if (!schliesst) blatt.schliessen() },
         sheetState = zustand,
-        containerColor = f.bg,
+        containerColor = grund,
         contentColor = f.ink,
         shape = RoundedCornerShape(topStart = Radius.blatt, topEnd = Radius.blatt),
         dragHandle = { BottomSheetDefaults.DragHandle(color = griff) },

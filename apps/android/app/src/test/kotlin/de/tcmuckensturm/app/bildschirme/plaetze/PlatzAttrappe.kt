@@ -13,6 +13,7 @@ import de.tcmuckensturm.app.daten.TagesBelegung
 import de.tcmuckensturm.kern.Suchfilter
 import de.tcmuckensturm.kern.Zeit
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 
@@ -116,6 +117,16 @@ class PlatzAttrappe(
     /** Antwort der naechsten Sperrung; null heisst ok. */
     var sperrAntwort: PlatzErgebnis? = null
 
+    /** Dasselbe fuer das Buchen und die Mitspieler. */
+    var buchAntwort: PlatzErgebnis? = null
+    var speicherAntwort: PlatzErgebnis? = null
+
+    /** Das Stornieren scheitert: die Spielzeit hat begonnen. */
+    var stornoAntwort = PlatzErgebnis(ok = false, meldung = "Die Spielzeit hat schon begonnen.")
+
+    /** Haelt den gelesenen Tagesplan zurueck, bis der Test ihn freigibt. */
+    var planWartet: CompletableDeferred<Unit>? = null
+
     val aenderungen = MutableSharedFlow<Unit>(extraBufferCapacity = 100)
 
     private fun pruefe() {
@@ -130,7 +141,9 @@ class PlatzAttrappe(
     override suspend fun tagesplan(tag: String): List<TagesBelegung> {
         pruefe()
         tagesplanAufrufe++
-        return if (tag == TAG) belegung else emptyList()
+        val plan = if (tag == TAG) belegung else emptyList()
+        planWartet?.await()
+        return plan
     }
 
     override suspend fun kontingent() = kontingent
@@ -162,15 +175,13 @@ class PlatzAttrappe(
         filter: Suchfilter,
     ): PlatzErgebnis {
         letzterFilter = filter
-        return ok("create_booking", "$courtId@${Zeit.iso(beginn)}", "Platz gebucht.")
+        return buchAntwort ?: ok("create_booking", "$courtId@${Zeit.iso(beginn)}", "Platz gebucht.")
     }
 
     override suspend fun aendereMitspieler(belegungId: String, mitglieder: List<String>, gaeste: List<String>) =
-        ok("update_booking_players", belegungId, "Mitspieler aktualisiert.")
+        speicherAntwort ?: ok("update_booking_players", belegungId, "Mitspieler aktualisiert.")
 
-    /** Das Stornieren scheitert: die Spielzeit hat begonnen. */
-    override suspend fun storniereBuchung(belegungId: String, grund: String?) =
-        PlatzErgebnis(ok = false, meldung = "Die Spielzeit hat schon begonnen.")
+    override suspend fun storniereBuchung(belegungId: String, grund: String?) = stornoAntwort
 
     override suspend fun sageSerienterminAb(belegungId: String, grund: String?) =
         ok("cancel_series_occurrence", belegungId, "Der Termin ist abgesagt.")

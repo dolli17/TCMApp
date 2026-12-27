@@ -342,6 +342,26 @@ class KnopfBewegungTest {
         assertEquals(emptyList<HapticFeedbackType>(), impulse)
     }
 
+    /** Wird der graue Knopf unter dem Finger frei, galt der Tipp noch dem Hinweis: Loslassen bucht nichts (TCM-174). */
+    @Test
+    fun freigabeUnterDemFingerLoestNichtsAus() {
+        var gesperrt by mutableStateOf(true)
+        var hilfe = 0
+        zeige { GrossKnopf("Buchen", Modifier.testTag(KNOPF), gesperrt = gesperrt, beiGesperrt = { hilfe++ }) { tipps++ } }
+        val ruhe = text("Buchen")
+        druecken()
+        warte(300)
+        sperren { gesperrt = false }
+        knopf().performTouchInput { up() }
+        warte(1_000)
+        assertEquals(0, tipps)
+        assertEquals(0, hilfe)
+        assertEquals(ruhe, text("Buchen"))
+        knopf().performTouchInput { down(center); up() }
+        warte(1_000)
+        assertEquals("der naechste Tipp zaehlt", 1, tipps)
+    }
+
     /** Ein Tipp auf den inzwischen gesperrten Knopf darf das Zurueckfedern nicht anhalten. */
     @Test
     fun hinweisImRueckfedernLaesstDenKnopfNichtUntenStehen() {

@@ -99,6 +99,9 @@ class Knopfdruck internal constructor(private val vorgang: Knopfvorgang?, ohneBe
     /** Die Seite sperrt den Knopf. */
     internal var zu by mutableStateOf(false)
 
+    /** Der Knopf ist grau: Ein Tipp gilt hoechstens dem Hinweis. */
+    internal var ruht = false
+
     /** Gesperrt durch den eigenen Vorgang, etwa solange er laeuft: Dabei behaelt er den Fokus der Tastatur. */
     internal val haelt: Boolean get() = vorgang?.knopfZu == true
 
@@ -136,6 +139,7 @@ fun rememberKnopfdruck(gesperrt: Boolean = false, ruht: Boolean = gesperrt, hapt
     val context = LocalContext.current
     val druck = remember(vorgang) { Knopfdruck(vorgang, animationenAus(context)) }
     druck.zu = gesperrt
+    druck.ruht = ruht
     // Im Scrollbereich meldet Compose einen Druck erst nach 100 ms, auch wenn der Knopf inzwischen gesperrt wurde, und
     // sein Ende dann nie. Er landet in der alten Quelle, der niemand mehr zuhoert. Wo der Knopf gesperrt noch Tipps
     // annimmt oder nur der eigene Vorgang laeuft, passen Druck und Ende zusammen; dort kostete eine neue Quelle nur
@@ -210,7 +214,8 @@ internal fun animationenAus(context: Context): Boolean =
 /**
  * Nimmt die Tipps an. Steht vor [eintauchen] und bewegt sich nie mit. Was
  * aufsetzt, solange der Knopf gesperrt ist, zaehlt auch beim Loslassen nicht,
- * und was vor einem Versuch aufsetzt, danach nicht mehr.
+ * und was vor einem Versuch aufsetzt, danach nicht mehr. Wird ein grauer Knopf
+ * unter dem Finger frei, galt der Tipp noch dem Hinweis.
  */
 fun Modifier.druckbar(druck: Knopfdruck, aktion: () -> Unit): Modifier =
     pointerInput(druck) { fingerLesen(druck) }
@@ -236,12 +241,13 @@ private fun Knopfdruck.schluckt(taste: KeyEvent): Boolean = when (taste.type) {
 private suspend fun PointerInputScope.fingerLesen(druck: Knopfdruck) = awaitEachGesture {
     val start = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
     val versuch = druck.versuch
+    val ruhte = druck.ruht
     // clickable merkt sich den Finger sonst auch abgeschaltet. Scrollen geht trotzdem.
     if (druck.gesperrt) start.consume()
     try {
         do {
             val alle = awaitPointerEvent(PointerEventPass.Initial).changes
-            if (druck.versuch != versuch) alle.forEach { if (it.changedToUp()) it.consume() }
+            if (druck.versuch != versuch || ruhte && !druck.ruht) alle.forEach { if (it.changedToUp()) it.consume() }
             if (alle.any { it.id != start.id || (it.position - start.position).getDistance() > WANDERT.toPx() }) druck.wandert = true
         } while (alle.any { it.pressed })
     } finally {

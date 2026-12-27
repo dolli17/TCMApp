@@ -11,6 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.bildschirme.Blatt
 import de.tcmuckensturm.app.theme.TcmTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
@@ -30,7 +31,7 @@ class MitspielerEntfernenTest {
     private fun zeige(spieler: List<String> = emptyList(), gaeste: List<String> = emptyList()) {
         val m = modell()
         val b = PlatzAttrappe.EIGENE.copy(artSchluessel = "doppel", artName = "Doppel", spielerIds = spieler, gaeste = gaeste)
-        compose.setContent { TcmTheme(dunkel = false) { BuchungsblattInhalt(m, Fenster.Bestehend(b, "Platz 1", PlatzAttrappe.TAG)) {} } }
+        compose.setContent { TcmTheme(dunkel = false) { BuchungsblattInhalt(m, Fenster.Bestehend(b, "Platz 1", PlatzAttrappe.TAG), Blatt()) } }
     }
 
     private fun modell() = PlaetzeModell(quelle = PlatzAttrappe(), uhr = { PlatzAttrappe.JETZT }, live = false).also { runBlocking { it.laden() } }
@@ -63,7 +64,7 @@ class MitspielerEntfernenTest {
     fun zweiFingerEntfernenGenauDieGetipptenKreise() {
         val m = modell()
         compose.setContent {
-            TcmTheme(dunkel = false) { BuchungsblattInhalt(m, Fenster.Buchen("p2", "Platz 2", PlatzAttrappe.TAG, stunde = 17 * 60, start = 1020)) {} }
+            TcmTheme(dunkel = false) { BuchungsblattInhalt(m, Fenster.Buchen("p2", "Platz 2", PlatzAttrappe.TAG, stunde = 17 * 60, start = 1020), Blatt()) }
         }
         compose.onNodeWithText("Doppel").performClick()
         for ((suche, treffer) in listOf("Eva" to "Muster, Eva", "Max" to "Mustermann, Max", "Jonas" to "Berg, Jonas")) {
