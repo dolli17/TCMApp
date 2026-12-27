@@ -374,13 +374,28 @@ class VerwaltungAblaufTest {
         assertEquals(VerwaltungLogik.serieBeendetMeldung(7), m.meldung?.meldung)
     }
 
-    /** Ist die Serie laengst beendet, legte das alte Ende die abgesagten Termine wieder an. */
+    /** Ist die Serie laengst beendet und die Liste veraltet, legte das alte Ende die abgesagten Termine wieder an. */
     @Test
-    fun speichernSchicktDasEndeNurMitWennEsJemandGeaendertHat() {
+    fun dasEndeGehtNurMitWennEsJemandGeaendertHat() {
         val a = VerwaltungAttrappe()
         val q = Gehalten(a)
         zeige(q, VerwaltungBlatt.SerieAendern(VerwaltungAttrappe.SERIEN.first()))
         schreibe("Titel", "Training Herren 50")
+        tippe("Änderung speichern")
+        assertEquals("aendern s1 18:30-20:00 bis ", a.aufrufe.last())
+        q.antworte(PlatzErgebnis(false, "Dazu fehlt dir die Berechtigung."))
+        warte(1_500)
+        neuesEnde()
+        tippe("Änderung speichern")
+        assertEquals("aendern s1 18:30-20:00 bis 10.12.2026", a.aufrufe.last())
+    }
+
+    /** Ein Ende, das schon vor dem Beenden gewaehlt war, legte die abgesagten Termine wieder an. */
+    @Test
+    fun istDieSerieVielleichtBeendetSpeichertDasBlattNichtsMehr() {
+        val q = Gehalten(VerwaltungAttrappe())
+        zeige(q, VerwaltungBlatt.SerieAendern(VerwaltungAttrappe.SERIEN.first()))
+        neuesEnde()
         tippe("Serie beenden")
         tippe("7 Termine absagen")
         q.antworte(PlatzErgebnis(false, KEIN_NETZ, ohneAntwort = true))
@@ -391,16 +406,23 @@ class VerwaltungAblaufTest {
         schreibe("Titel", "Training Herren 60")
         warte(500)
         compose.onNodeWithText(beendet, substring = true).assertExists()
+        knopf("Änderung speichern").assertIsNotEnabled()
         tippe("Änderung speichern")
-        assertEquals("aendern s1 18:30-20:00 bis ", a.aufrufe.last())
+        assertEquals(1, q.antworten.size)
+
+        // Sagt der Verein nein, laeuft die Serie noch.
+        tippe("Serie beenden")
+        tippe("7 Termine absagen")
         q.antworte(PlatzErgebnis(false, "Dazu fehlt dir die Berechtigung."))
         warte(1_500)
+        tippe("Änderung speichern")
+        assertEquals(3, q.antworten.size)
+    }
 
+    private fun neuesEnde() {
         tippe(compose.onNode(hasContentDescription("Läuft bis, ", substring = true)))
         tippe(compose.onNode(hasText("December 10", substring = true) and hasClickAction()))
         tippe("Übernehmen")
-        tippe("Änderung speichern")
-        assertEquals("aendern s1 18:30-20:00 bis 10.12.2026", a.aufrufe.last())
     }
 
     /** Wie beim Sperren: Die Zahl gilt der geprueften Eingabe. */
