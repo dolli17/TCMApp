@@ -770,7 +770,8 @@ private final class OffeneMerkmale {
     var texte: [String: String] = [:]
     /// Der Grund je Merkmal. Gelingt ein anderes, bleibt er stehen.
     var fehler: [String: String] = [:]
-    var laeuft = false
+    /// Das Merkmal, das gerade unterwegs ist. So lange ist alles gesperrt.
+    var laeuft: String?
     @ObservationIgnored var verlassen = false
 }
 
@@ -800,7 +801,7 @@ private struct Einwilligungen: View {
                         guard ja != m.gesetzt else { return }
                         ausfuehren(m) { ja ? await daten.setzeMerkmal(code: m.code, option: "true") : await daten.entferneMerkmal(code: m.code) }
                     }),
-                    gesperrt: offen.laeuft,
+                    gesperrt: offen.laeuft != nil,
                     fehler: offen.fehler[m.code]
                 )
             } else {
@@ -855,8 +856,8 @@ private struct Einwilligungen: View {
                 RahmenFeld(
                     label: m.name,
                     text: Binding(get: { text }, set: {
-                        // Zurueckgestellt ist kein Entwurf mehr, ausser es ist gerade etwas anderes unterwegs.
-                        offen.texte[m.code] = $0 == gespeichert && !offen.laeuft ? nil : $0
+                        // Zurueckgestellt ist kein Entwurf mehr, ausser hier ist gerade etwas anderes unterwegs.
+                        offen.texte[m.code] = $0 == gespeichert && offen.laeuft != m.code ? nil : $0
                         offen.fehler[m.code] = nil
                     }),
                     fehler: offen.fehler[m.code],
@@ -868,7 +869,8 @@ private struct Einwilligungen: View {
                     .buttonStyle(.eintauchend(auf: nil, klein: true, haptik: false, gesperrtBlass: false))
                     .font(.body.weight(.semibold))
                     .frame(minHeight: 44)
-                    .disabled(offen.laeuft || text == gespeichert)
+                    // Die Datenbank speichert ohne Leerzeichen am Rand.
+                    .disabled(offen.laeuft != nil || Profil.trim(text) == gespeichert)
             }
         }
     }
@@ -893,18 +895,18 @@ private struct Einwilligungen: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(offen.laeuft)
+        .disabled(offen.laeuft != nil)
         .accessibilityAddTraits(an ? .isSelected : [])
     }
 
     private func ausfuehren(_ m: Merkmal, _ tun: @escaping () async -> Ergebnis) {
-        guard !offen.laeuft else { return }
-        offen.laeuft = true
+        guard offen.laeuft == nil else { return }
+        offen.laeuft = m.code
         zaehle(1)
         let entwurf = offen.texte[m.code]
         Task {
             defer {
-                offen.laeuft = false
+                offen.laeuft = nil
                 zaehle(-1)
             }
             let r = await tun()
