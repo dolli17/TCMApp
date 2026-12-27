@@ -52,15 +52,15 @@ enum Anmeldefehler {
      */
     static func stoerungText(_ fehler: AuthFehlerForm?) -> String? {
         guard let fehler else { return nil }
+        if fehler.status == 429 || fehler.code == "over_request_rate_limit"
+            || fehler.code == "over_email_send_rate_limit" {
+            return zuVieleVersuche
+        }
         if fehler.ohneAntwort {
             if let status = fehler.status, status >= 500 { return server }
             return verbindung
         }
         if let nachricht = fehler.nachricht, klingtNachVerbindung(nachricht) { return verbindung }
-        if fehler.status == 429 || fehler.code == "over_request_rate_limit"
-            || fehler.code == "over_email_send_rate_limit" {
-            return zuVieleVersuche
-        }
         if let status = fehler.status, status >= 500 { return server }
         return nil
     }
@@ -105,12 +105,18 @@ extension AuthFehlerForm {
     static func aus(_ fehler: any Error) -> AuthFehlerForm {
         if let auth = fehler as? AuthError {
             if case let .api(nachricht, code, _, antwort) = auth {
-                return AuthFehlerForm(code: code.rawValue, status: antwort.statusCode, nachricht: nachricht)
+                return AuthFehlerForm(
+                    code: code.rawValue, status: antwort.statusCode, nachricht: nachricht, ohneAntwort: Absage.ohneAntwort(fehler)
+                )
             }
             return AuthFehlerForm(code: auth.errorCode.rawValue, nachricht: auth.message)
         }
         if let url = fehler as? URLError, url.istVerbindungsfehler {
             return AuthFehlerForm(nachricht: url.localizedDescription, ohneAntwort: true)
+        }
+        // Die Antwort ging verloren, oder sie kam nicht von Auth, sondern etwa vom WLAN-Portal.
+        if (fehler as NSError).domain == EinmalSenden.fehlerDomain || fehler is DecodingError {
+            return AuthFehlerForm(nachricht: String(describing: fehler), ohneAntwort: true)
         }
         return AuthFehlerForm(nachricht: String(describing: fehler))
     }
@@ -133,12 +139,11 @@ extension Absage {
 
     /**
      * Nur eine Antwort von Auth selbst sagt, was passiert ist. Alles andere
-     * laesst es offen, auch "kein Netz": supabase-swift versucht jede Anfrage
-     * zweimal und meldet nur den zweiten Fehler. Und ein Gateway antwortet fuer
-     * einen Server, der die Anfrage vielleicht noch bearbeitet hat. Schickt es
-     * HTML, meldet supabase-swift `unexpectedFailure` - Auth antwortet mit JSON.
+     * laesst es offen. Auch ein Gateway: Es antwortet fuer einen Server, der die
+     * Anfrage vielleicht noch bearbeitet hat. Schickt es HTML, meldet
+     * supabase-swift `unexpectedFailure` - Auth antwortet mit JSON.
      */
-    private static func ohneAntwort(_ fehler: any Error) -> Bool {
+    fileprivate static func ohneAntwort(_ fehler: any Error) -> Bool {
         guard let auth = fehler as? AuthError else { return true }
         guard case let .api(_, code, inhalt, antwort) = auth else { return false }
         if code == .unexpectedFailure, !((try? JSONSerialization.jsonObject(with: inhalt)) is [String: Any]) { return true }
