@@ -171,7 +171,8 @@ final class Sitzung {
     /// Meldet an. Gibt bei Erfolg nil zurueck, sonst den Grund fuer die Anzeige - auch nil, wenn ein Link sie abbrach.
     /// Den Bildschirm wechselt danach die Weiche (Ereignis signedIn).
     func anmelden(email: String, passwort: String) async -> Absage? {
-        guard !anmeldungLaeuft else { return nil }
+        // Ist schon ein Link offen, war er der juengere Wille.
+        guard !anmeldungLaeuft, self.passwort == nil else { return nil }
         anmeldungLaeuft = true
         // Ab dem Tippen: Laeuft noch ein Abmelden, dreht der Ladekreis schon.
         let ende = ContinuousClock.now + frist
@@ -186,10 +187,15 @@ final class Sitzung {
                 _ = try await mitFrist(rest) {
                     try await auth.signIn(email: email.trimmingCharacters(in: .whitespacesAndNewlines), password: passwort)
                 }
+                try Task.checkCancellation()
                 return nil
             } catch {
                 anmeldungLaeuft = false
-                if Task.isCancelled { return nil }
+                if Task.isCancelled {
+                    // Ein Link kam dazwischen. War die Antwort schon da, zaehlt sie trotzdem nicht mehr.
+                    if auth.currentSession != nil { await abmeldenJetzt(uebergang: false) }
+                    return nil
+                }
                 if error is Zeitueberschreitung { return Absage(text: Anmeldefehler.verbindung, ohneAntwort: true) }
                 return Absage(error) { Anmeldefehler.anmeldeFehlerText($0) }
             }
@@ -261,9 +267,11 @@ final class Sitzung {
         guard let link = Passwortlink.auswerten(url) else { return false }
         linkRunde += 1
         einloesung?.cancel()
-        anmeldung?.cancel()
+        let konto = angemeldetesKonto
+        // Wer schon angemeldet ist, wird gefragt und bleibt es bei "Abbrechen".
+        if konto == nil { anmeldung?.cancel() }
         offenerLink = link
-        ausfuehren(PasswortAblauf.beimOeffnen(link, angemeldet: angemeldetesKonto))
+        ausfuehren(PasswortAblauf.beimOeffnen(link, angemeldet: konto))
         return true
     }
 
@@ -384,8 +392,7 @@ final class Sitzung {
     private func einloesen(_ link: LinkInhalt, vorherAbmelden: Bool, runde meine: Int) async {
         guard meine == linkRunde else { return }
         // Nie zwei Konten zugleich. Abgemeldet wird nur ueber die eine Stelle.
-        // Auch wer angemeldet wurde, bevor dieser Link die Anmeldung abbrechen konnte.
-        if vorherAbmelden || client.auth.currentSession != nil { await abmeldenJetzt(uebergang: vorherAbmelden) }
+        if vorherAbmelden { await abmeldenJetzt() }
         // Waehrend des Wartens kam ein neuer Link oder "Abbrechen": dieser verfaellt uneingeloest.
         guard meine == linkRunde else { return }
         let auth = client.auth

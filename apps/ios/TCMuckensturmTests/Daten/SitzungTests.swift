@@ -681,11 +681,10 @@ final class SitzungTests: XCTestCase {
     func testLinkNachDerAntwortAufDieAnmeldung() async {
         let s = await gestartet(.keine)
         a.setze("/auth/v1/verify", .authFehler("otp_expired", "Email link is invalid or has expired", status: 403))
-        let (angekommen, weiter) = (DispatchGroup(), DispatchSemaphore(value: 0))
-        angekommen.enter()
-        a.speicher.vorDemAblegen = { angekommen.leave(); weiter.wait() }
+        let (angekommen, weiter) = (expectation(description: "Antwort da"), DispatchSemaphore(value: 0))
+        a.speicher.vorDemAblegen = { angekommen.fulfill(); weiter.wait() }
         let anmelden = Task { await s.anmelden(email: "clara@example.org", passwort: "geheim123") }
-        await withCheckedContinuation { f in angekommen.notify(queue: .main) { f.resume() } }
+        await fulfillment(of: [angekommen], timeout: 5)
         s.linkOeffnen(link)
         weiter.signal()
         _ = await anmelden.value
