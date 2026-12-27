@@ -279,6 +279,20 @@ class PlaetzeModellTest {
         assertNull(m.meldung)
     }
 
+    /** Zwei Listen blieben ohne Antwort. Steht die erste schon im Plan, kann die zweite noch ankommen. */
+    @Test
+    fun nachZweiOffenenListenGehtDieErsteNochEinmalHinaus() = runTest {
+        val quelle = PlatzAttrappe(platzrechte = true).apply { speicherAntwort = ohneAntwort }
+        val m = geladen(quelle)
+        m.oeffne(PlatzAttrappe.SUCHT)
+        assertTrue(m.speichern("sucht", listOf("m1"), emptyList()).grund.erneut)
+        assertTrue(m.speichern("sucht", listOf("m2"), emptyList()).grund.erneut)
+        quelle.belegung = quelle.belegung.map { if (it.belegungId == "sucht") it.copy(spielerIds = listOf("m1")) else it }
+        quelle.speicherAntwort = null
+        assertTrue(m.speichern("sucht", listOf("m1"), emptyList()) is Knopfstand.Geschafft)
+        assertEquals(listOf("update_booking_players:sucht"), quelle.geschrieben)
+    }
+
     /** Der Plan zeigt den Umzug, aber nicht, mit welchem Grund. Ein anderer Grund ist deshalb ein anderer Versuch. */
     @Test
     fun mitAnderemGrundGiltBeimUmsetzenDasNein() = runTest {

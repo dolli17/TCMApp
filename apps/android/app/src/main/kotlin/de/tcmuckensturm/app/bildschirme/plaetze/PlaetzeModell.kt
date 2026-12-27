@@ -543,7 +543,8 @@ class PlaetzeModell(
         val bekannt = (offen ?: setOfNotNull(vorher)) + neu
         if (offen != null) imPlan(id)?.besetzung.let {
             if (it == null || it !in bekannt) return besetzungOffen(it)
-            if (it == neu && neu != vorher) return geschafft("Mitspieler aktualisiert.", Markierung.Buchung(id))
+            // Blieb noch eine andere Liste offen, kommt sie vielleicht erst nachher an. Dann geht diese noch einmal hinaus.
+            if (it == neu && neu != vorher && offen == setOfNotNull(vorher, neu)) return geschafft("Mitspieler aktualisiert.", Markierung.Buchung(id))
         }
         val r = quelle.aendereMitspieler(id, mitglieder, gaeste)
         if (!r.ohneAntwort) return gespeichert(r, id, doch = false)
