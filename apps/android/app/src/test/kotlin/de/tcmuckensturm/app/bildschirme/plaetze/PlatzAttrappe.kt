@@ -188,7 +188,7 @@ class PlatzAttrappe(
 
     override suspend fun hebeSperreAuf(belegungId: String) = ok("cancel_booking", belegungId, "Die Sperrung ist aufgehoben.")
 
-    override suspend fun spieleMit(belegungId: String) = beitretenFehler?.let { PlatzErgebnis(ok = false, meldung = it) }
+    override suspend fun spieleMit(belegungId: String) = beitretenFehler?.let { PlatzErgebnis(ok = false, meldung = it, erfolg = "Hat geklappt.") }
         ?: ok("join_booking", belegungId, "Du bist eingetragen. Viel Spaß!")
 
     override suspend fun verlasseBuchung(belegungId: String) =

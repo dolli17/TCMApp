@@ -82,8 +82,9 @@ private data class SperrErgebnis(
 /**
  * Ausgang einer schreibenden Aktion. Bei einer Sperrung, der Buchungen im
  * Weg liegen, steht deren Zahl in `kollisionen` - dann fragt das Blatt nach.
- * `ohneAntwort`: Ob es trotzdem geklappt hat, ist offen. Zeigt sich spaeter,
- * dass es so ist, steht die Meldung dazu in `erfolg`.
+ * `ohneAntwort`: Ob es trotzdem geklappt hat, ist offen. Zeigt sich danach,
+ * dass es so ist, oder nach einem Nein, dass es schon so war, steht die
+ * Meldung dazu in `erfolg`.
  */
 data class PlatzErgebnis(
     val ok: Boolean,
@@ -219,7 +220,7 @@ class Platzdaten(private val client: SupabaseClient) : PlatzQuelle {
 
     private fun ergebnis(erfolg: String, e: Schreibergebnis<*>): PlatzErgebnis = when (e) {
         is Schreibergebnis.Ok -> PlatzErgebnis(ok = true, meldung = erfolg)
-        is Schreibergebnis.Fehler -> PlatzErgebnis(false, e.meldung, ohneAntwort = e.ohneAntwort, erfolg = if (e.ohneAntwort) erfolg else null)
+        is Schreibergebnis.Fehler -> PlatzErgebnis(false, e.meldung, ohneAntwort = e.ohneAntwort, erfolg = erfolg)
     }
 
     override suspend fun plaetze(): List<AktiverPlatz> = start.plaetze()
@@ -382,7 +383,7 @@ class Platzdaten(private val client: SupabaseClient) : PlatzQuelle {
         gesperrt("sperrung_anlegen", sperrParameter(null, listOf(platzId), von, bis, typCode, grund, verdraengen))
         PlatzErgebnis(ok = true, meldung = "Gesperrt.")
     } catch (e: Meldung) {
-        sperrFehler(e)
+        sperrFehler(e).copy(erfolg = "Gesperrt.")
     }
 
     /** Eine Sperrung aendern (sperrung_aendern), zweistufig wie sperre. */

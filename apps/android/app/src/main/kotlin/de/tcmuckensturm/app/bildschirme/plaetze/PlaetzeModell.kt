@@ -416,20 +416,26 @@ class PlaetzeModell(
     }
 
     /**
-     * Was aus einer Aktion im Blatt wird. Fehlt die Antwort, sagt `steht`, woran man im Plan sieht, dass sie doch
-     * geklappt hat. Sonst nennt `vielleicht`, was zuerst zu pruefen ist.
+     * Was aus einer Aktion im Blatt wird. `steht` sagt, woran man im Plan sieht, dass sie doch geklappt hat, auch nach
+     * einem Nein: Vielleicht gilt es nur, weil der Versuch davor ohne Antwort ankam. Sonst nennt `vielleicht`, was
+     * zuerst zu pruefen ist.
      */
     private suspend fun ausgang(
         r: PlatzErgebnis,
         vielleicht: String,
         ziel: Markierung? = null,
         tag: String = fenster?.tag ?: datum,
+        kollision: (Int) -> Unit = {},
         steht: ((List<TagesBelegung>) -> Boolean)? = null,
     ): Knopfstand = when {
         r.ok -> geschafft(r.meldung, ziel)
-        !r.ohneAntwort -> Knopfstand.Gescheitert(Knopffehler(r.meldung))
         steht != null && imPlan(tag, steht) -> geschafft(r.erfolg ?: r.meldung, ziel)
-        else -> offen(vielleicht)
+        r.ohneAntwort -> offen(vielleicht)
+        r.kollisionen != null -> {
+            kollision(r.kollisionen)
+            Knopfstand.Umbenannt
+        }
+        else -> Knopfstand.Gescheitert(Knopffehler(r.meldung))
     }
 
     private fun offen(vielleicht: String): Knopfstand {
@@ -549,9 +555,15 @@ class PlaetzeModell(
         verdraengen: Boolean,
         kollision: (Int) -> Unit,
     ): Knopfstand {
-        val beginn = Zeit.berlinTime(tag, von)
-        val r = quelle.sperre(courtId, beginn, Zeit.berlinTime(tag, bis), typ, grund, verdraengen)
-        return kollisionOder(r, kollision) { ausgang(r, "Der Platz ist vielleicht schon gesperrt.", Markierung.Stelle(courtId, beginn)) }
+        val stelle = Markierung.Stelle(courtId, Zeit.berlinTime(tag, von))
+        val ende = Zeit.berlinTime(tag, bis)
+        val r = quelle.sperre(courtId, stelle.beginn, ende, typ, grund, verdraengen)
+        return ausgang(r, "Der Platz ist vielleicht schon gesperrt.", stelle, tag, kollision) { plan ->
+            plan.any {
+                stelle.trifft(it) && it.sorte == "sperrung" && Zeit.datum(it.ende) == ende && it.artSchluessel == typ &&
+                    it.titel == Platzplan.nichtLeer(grund)
+            }
+        }
     }
 
     suspend fun sperreAendern(
@@ -566,13 +578,7 @@ class PlaetzeModell(
         kollision: (Int) -> Unit,
     ): Knopfstand {
         val r = quelle.aendereSperre(id, platzIds, Zeit.berlinTime(tag, von), Zeit.berlinTime(tag, bis), typ, grund, verdraengen)
-        return kollisionOder(r, kollision) { ausgang(r, "Die Änderung ist vielleicht schon gespeichert.", Markierung.Buchung(id)) }
-    }
-
-    private suspend fun kollisionOder(r: PlatzErgebnis, kollision: (Int) -> Unit, sonst: suspend () -> Knopfstand): Knopfstand {
-        val n = r.kollisionen?.takeIf { !r.ok } ?: return sonst()
-        kollision(n)
-        return Knopfstand.Umbenannt
+        return ausgang(r, "Die Änderung ist vielleicht schon gespeichert.", Markierung.Buchung(id), tag, kollision)
     }
 
     /** Belegung eines anderen Tages, fuer das Umsetzen dorthin. */

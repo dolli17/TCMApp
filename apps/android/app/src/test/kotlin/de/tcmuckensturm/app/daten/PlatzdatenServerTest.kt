@@ -115,11 +115,11 @@ class PlatzdatenServerTest : ServerTest() {
             "buchung_anlegen",
             Antwort.dbFehler("""conflicting key value violates exclusion constraint "belegungen_keine_ueberschneidung"""", code = "23P01", status = 409),
         )
-        assertEquals(PlatzErgebnis(false, "Dieser Platz ist zu der Zeit bereits belegt."), buche())
+        assertEquals(nein("Dieser Platz ist zu der Zeit bereits belegt.", "Platz gebucht."), buche())
         server.rpc("buchung_anlegen", Antwort.dbFehler("Du hast bereits 2 offene Buchungen."))
-        assertEquals(PlatzErgebnis(false, "Du hast bereits 2 offene Buchungen."), buche())
+        assertEquals(nein("Du hast bereits 2 offene Buchungen.", "Platz gebucht."), buche())
         server.rpc("buchung_anlegen", Antwort.SITZUNG_ABGELAUFEN)
-        assertEquals(PlatzErgebnis(false, ALLGEMEIN), buche())
+        assertEquals(nein(ALLGEMEIN, "Platz gebucht."), buche())
         server.ohneNetz = true
         assertEquals(offen("Platz gebucht."), buche())
     }
@@ -164,12 +164,12 @@ class PlatzdatenServerTest : ServerTest() {
             Antwort.dbFehler("""new row for relation "mitspieler" violates check constraint "x"""", code = "23514"),
         )
         assertEquals(
-            PlatzErgebnis(false, "Diese Suche richtet sich an andere Spieler (LK oder Damen/Herren)."),
+            nein("Diese Suche richtet sich an andere Spieler (LK oder Damen/Herren).", "Du bist eingetragen. Viel Spaß!"),
             daten.spieleMit("b1"),
         )
         // Mit Satz der RPC bleibt der Satz.
         server.rpc("buchung_mitspielen", Antwort.dbFehler("Das Spiel ist schon voll.", code = "23514"))
-        assertEquals(PlatzErgebnis(false, "Das Spiel ist schon voll."), daten.spieleMit("b1"))
+        assertEquals(nein("Das Spiel ist schon voll.", "Du bist eingetragen. Viel Spaß!"), daten.spieleMit("b1"))
         server.ohneNetz = true
         assertEquals(offen("Du bist eingetragen. Viel Spaß!"), daten.spieleMit("b1"))
     }
@@ -215,7 +215,7 @@ class PlatzdatenServerTest : ServerTest() {
             server.rpcs("buchung_umsetzen").map { it.parameter },
         )
         server.rpc("buchung_umsetzen", VERBOTEN)
-        assertEquals(PlatzErgebnis(false, KEIN_RECHT), daten.setzeUm("b1", "c2", "2026-10-29", 600, null))
+        assertEquals(nein(KEIN_RECHT, "Die Buchung ist umgesetzt."), daten.setzeUm("b1", "c2", "2026-10-29", 600, null))
     }
 
     @Test
@@ -237,13 +237,13 @@ class PlatzdatenServerTest : ServerTest() {
             Antwort.dbFehler("3 Buchungen liegen in diesem Zeitraum. Sollen sie abgesagt werden?"),
         )
         assertEquals(
-            PlatzErgebnis(false, "3 Buchungen liegen in diesem Zeitraum. Sollen sie abgesagt werden?", kollisionen = 3),
+            PlatzErgebnis(false, "3 Buchungen liegen in diesem Zeitraum. Sollen sie abgesagt werden?", kollisionen = 3, erfolg = "Gesperrt."),
             daten.sperre("c1", zehnUhr, elfUhr, "sperre", "Pflege", verdraengen = false),
         )
         server.rpc("sperrung_anlegen", VERBOTEN)
-        assertEquals(PlatzErgebnis(false, KEIN_RECHT), daten.sperre("c1", zehnUhr, elfUhr, "sperre", "Pflege", false))
+        assertEquals(nein(KEIN_RECHT, "Gesperrt."), daten.sperre("c1", zehnUhr, elfUhr, "sperre", "Pflege", false))
         server.ohneNetz = true
-        assertEquals(PlatzErgebnis(false, KEINE_VERBINDUNG, ohneAntwort = true), daten.sperre("c1", zehnUhr, elfUhr, "sperre", "Pflege", true))
+        assertEquals(offen("Gesperrt."), daten.sperre("c1", zehnUhr, elfUhr, "sperre", "Pflege", true))
     }
 
     @Test
@@ -263,6 +263,8 @@ class PlatzdatenServerTest : ServerTest() {
         server.rpc("sperrung_aendern", Antwort.dbFehler("1 Buchungen liegen in diesem Zeitraum."))
         assertEquals(1, daten.aendereSperre("b4", listOf("c1"), zehnUhr, elfUhr, "sperre", "", false).kollisionen)
     }
+
+    private fun nein(text: String, erfolg: String) = PlatzErgebnis(false, text, erfolg = erfolg)
 
     private fun offen(erfolg: String) = PlatzErgebnis(false, KEINE_VERBINDUNG, ohneAntwort = true, erfolg = erfolg)
 

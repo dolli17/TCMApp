@@ -229,24 +229,22 @@ class PlaetzeAblaufTest {
 
     // ---- Sperren --------------------------------------------------------------------
 
-    private val imWeg = PlatzErgebnis(false, "1 Buchung liegt in diesem Zeitraum.", kollisionen = 1)
-
-    private fun zeigeSperren(q: Gehalten): PlaetzeModell {
-        val m = zeige(q) { buchenAuf(platz("p2")!!, 17 * 60) }
+    private fun zeigeSperren(q: Gehalten, antwort: PlatzErgebnis) {
+        zeige(q) { buchenAuf(platz("p2")!!, 17 * 60) }
         tippe(compose.onNode(hasText("Stattdessen sperren", substring = true) and hasClickAction()))
         tippe("Sperren")
-        q.antworten.antworte(imWeg)
-        return m
+        q.antworten.antworte(antwort)
     }
 
-    /** Die Rueckfrage schuetzt nur ihren eigenen Knopf vor dem schnellen zweiten Tipp. */
+    /** Was noch niemand lesen konnte, schuetzt nur seinen eigenen Knopf vor dem schnellen zweiten Tipp. */
     @Test
     fun nachDochNichtGehtDerNaechsteKnopfSofort() {
         val q = Gehalten(PlatzAttrappe(platzrechte = true))
-        zeigeSperren(q)
-        tippe("1 Buchung verdrängen")
-        assertEquals("die Rueckfrage hat noch niemand gelesen", 1, q.antworten.size)
+        zeigeSperren(q, ohneAntwort)
+        tippe("Sperren")
+        assertEquals("den Grund hat noch niemand gelesen", 1, q.antworten.size)
         tippe("Doch nicht")
+        zaehle("Noch 1 Mitspieler wählen").assertCountEquals(1)
         compose.onNodeWithContentDescription("Mitspieler suchen").performTextInput("Eva")
         compose.waitForIdle()
         warte(64)
@@ -259,7 +257,7 @@ class PlaetzeAblaufTest {
     @Test
     fun scheitertDasVerdraengenBleibtDerNameDesKnopfs() {
         val q = Gehalten(PlatzAttrappe(platzrechte = true))
-        zeigeSperren(q)
+        zeigeSperren(q, PlatzErgebnis(false, "1 Buchung liegt in diesem Zeitraum.", kollisionen = 1))
         warte(1_500)
         tippe("1 Buchung verdrängen")
         q.antworten.antworte(PlatzErgebnis(false, "Das geht gerade nicht."))
@@ -348,9 +346,13 @@ class PlaetzeAblaufTest {
         tippe("Muster, Eva")
         warte(1_000)
         tippe("Mitspieler speichern")
+        q.antworten.antworte(PlatzErgebnis(false, "Das geht gerade nicht."))
+        warte(1_500)
+        zaehle("Das geht gerade nicht.").assertCountEquals(1)
+        tippe("Mitspieler speichern")
         q.antworten.antworte(PlatzErgebnis(true, "Mitspieler aktualisiert."))
         warte(1_500)
-        assertEquals(2, q.antworten.size)
+        assertEquals(3, q.antworten.size)
         assertNull(m.fenster)
     }
 

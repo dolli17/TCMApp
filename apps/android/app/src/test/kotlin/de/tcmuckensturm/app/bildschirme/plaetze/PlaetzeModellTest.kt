@@ -271,6 +271,31 @@ class PlaetzeModellTest {
         assertTrue("der Plan zeigt, was jetzt gilt", m.belegung.none { it.belegungId == "eigen" })
     }
 
+    /** Der erste Versuch hat geklappt, nur die Antwort fehlte. Beim zweiten sagt die Datenbank nein, aber man ist dabei. */
+    @Test
+    fun zweitesMitspielenTrifftDieEigeneZusage() = runTest {
+        val quelle = PlatzAttrappe().apply { beitretenFehler = "Für diese Buchung werden keine Mitspieler gesucht." }
+        val m = geladen(quelle)
+        m.oeffne(PlatzAttrappe.SUCHT)
+        quelle.belegung = quelle.belegung.map { if (it.belegungId == "sucht") it.copy(binDabei = true) else it }
+        assertEquals("Hat geklappt.", (m.beitreten("sucht") as Knopfstand.Geschafft).text)
+    }
+
+    /** Sonst fragte der zweite Versuch, ob er die eigene Sperrung verdraengen darf. */
+    @Test
+    fun zweitesSperrenTrifftDieEigeneSperrung() = runTest {
+        val quelle = PlatzAttrappe(platzrechte = true).apply {
+            sperrAntwort = PlatzErgebnis(false, "1 Buchung liegt in diesem Zeitraum.", kollisionen = 1, erfolg = "Hat geklappt.")
+        }
+        val m = geladen(quelle)
+        m.buchenAuf(m.platz("p2")!!, 17 * 60)
+        quelle.belegung += PlatzAttrappe.SPERRE.copy(platzId = "p2", beginn = PlatzAttrappe.zeit(17 * 60), ende = PlatzAttrappe.zeit(18 * 60))
+        suspend fun sperre(grund: String) =
+            m.sperren("p2", PlatzAttrappe.TAG, 17 * 60, 18 * 60, "platzpflege", grund, verdraengen = false) {}
+        assertEquals("dort steht noch der andere Grund", Knopfstand.Umbenannt, sperre("Regen"))
+        assertEquals("Hat geklappt.", (sperre(" nach Regen ") as Knopfstand.Geschafft).text)
+    }
+
     /** Zweimal gespeichert gilt derselbe Stand. */
     @Test
     fun mitspielerOhneAntwortDarfManWiederholen() = runTest {

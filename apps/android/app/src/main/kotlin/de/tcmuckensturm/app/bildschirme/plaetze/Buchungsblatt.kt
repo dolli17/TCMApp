@@ -181,8 +181,11 @@ private class Knoepfe(val blatt: Blatt) {
 
     fun von(knopf: String): Knopfvorgang = if (wer == knopf) vorgang else ruht
 
-    /** Ohne Antwort gilt vielleicht schon, was der Knopf zuletzt gesendet hat, auch wenn die Eingabe wieder zurueck ist. */
-    fun offen(knopf: String): Boolean = von(knopf).haelt
+    /**
+     * Ohne Antwort gilt vielleicht schon, was der Knopf zuletzt gesendet hat, auch wenn die Eingabe wieder zurueck ist.
+     * Und solange sein Grund dasteht, bleibt auch er.
+     */
+    fun offen(knopf: String): Boolean = von(knopf).run { haelt || stand is Knopfstand.Gescheitert }
 
     fun senden(knopf: String, arbeit: suspend () -> Knopfstand) {
         if (vorgang.gesperrt) return
@@ -567,7 +570,7 @@ private fun ColumnScope.BuchenInhalt(m: PlaetzeModell, b: Fenster.Buchen, kicker
         v,
         fuss = {
             // Ein Grund am Knopf sagt mehr als "nicht mehr frei".
-            if (hinweis != null && v.stand !is Knopfstand.Gescheitert) Besetzungshinweis(hinweis)
+            if (hinweis != null && k.von("buchen").stand !is Knopfstand.Gescheitert) Besetzungshinweis(hinweis)
             // Die eine Hauptaktion fest unten: "Platz 5 buchen", darunter die Regel zum Stornieren.
             KnopfGruppe(k.von("buchen"), inLeiste = true) { bild ->
                 GrossKnopf(
