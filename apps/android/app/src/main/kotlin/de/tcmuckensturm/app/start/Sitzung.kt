@@ -59,8 +59,8 @@ sealed interface PasswortZustand {
     /** Der Link wird eingeloest. */
     data object Laden : PasswortZustand
 
-    /** Bereit fuer das neue Passwort; `konto` ist die Adresse, fuer die es gilt. Das alte Linkformat nennt niemanden. */
-    data class Bereit(val konto: String?, val nutzerId: String? = null) : PasswortZustand
+    /** Bereit fuer das neue Passwort; `konto` ist die Adresse, fuer die es gilt. */
+    data class Bereit(val konto: String?, val nutzerId: String?) : PasswortZustand
 
     data class Fehler(val text: String) : PasswortZustand
 }
@@ -390,8 +390,9 @@ class Sitzung(
                         val art = if (link.typ == LinkTyp.INVITE) OtpType.Email.INVITE else OtpType.Email.RECOVERY
                         auth.verifyEmailOtp(type = art, tokenHash = link.tokenHash)
                     }
-                    // Uebergang, bis die Cloud-Vorlagen token_hash schicken (S20).
-                    is LinkInhalt.Fragment -> auth.importAuthToken(link.accessToken, link.refreshToken, retrieveUser = true)
+                    // Uebergang, bis die Cloud-Vorlagen token_hash schicken (S20). importAuthToken erneuerte erst
+                    // hinterher, an der Reihe vorbei, und bis dahin gaelte noch niemand oder das Konto davor.
+                    is LinkInhalt.Fragment -> auth.importSession(auth.refreshSession(link.refreshToken))
                     LinkInhalt.Ungueltig, LinkInhalt.Ohne -> error("Kein Link zum Einloesen")
                 }
                 auth.currentUserOrNull()

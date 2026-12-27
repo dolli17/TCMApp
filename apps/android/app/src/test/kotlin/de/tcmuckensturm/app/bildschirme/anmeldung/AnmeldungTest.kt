@@ -227,7 +227,7 @@ class AnmeldungTest {
         zeige {
             Box(Modifier.height(130.dp)) {
                 if (festlegen) {
-                    PasswortSetzenInhalt(PasswortZustand.Bereit("max@tcm.local"), TextFieldState(), TextFieldState(), null, vorgaenge[1], {}, {}, {}, {})
+                    PasswortSetzenInhalt(PasswortZustand.Bereit("max@tcm.local", "m1"), TextFieldState(), TextFieldState(), null, vorgaenge[1], {}, {}, {}, {})
                 } else {
                     PasswortVergessenInhalt(TextFieldState(), null, null, vorgaenge[0], zurueck = {}, absenden = {})
                 }

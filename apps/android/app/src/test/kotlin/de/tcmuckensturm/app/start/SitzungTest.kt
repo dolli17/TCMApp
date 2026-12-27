@@ -798,22 +798,21 @@ class SitzungTest {
         assertTrue(server.auths("user").none { it.methode == "PUT" })
     }
 
-    /** Das alte Linkformat nennt kein Konto; die Sitzung kommt erst nach. Das Passwort geht trotzdem durch. */
+    /** Das alte Linkformat bringt eine Sitzung mit, die erst erneuert wird. Vorher weiss niemand, fuer wen das Passwort gilt. */
     @Test
-    fun linkOhneGenanntesKonto() = runBlocking<Unit> {
+    fun linkImAltenFormatNenntDasKonto() = runBlocking<Unit> {
         kontoJeLink()
         server.auth("token") {
             haengt()
-            Antwort.sitzung("at-neu", "neu@tcm.local")
+            Antwort.sitzung("at-neu", "neu@tcm.local", "bbbbbbbb-2222-4333-8444-555555555555")
         }
         val s = sitzung()
         s.wartetAuf(StartZiel.Anmelden)
         s.linkOeffnen("tcmlokal://passwort-setzen#access_token=at-neu&refresh_token=rt-neu&type=recovery")
-        assertNull(s.wartetAufPasswort<PasswortZustand.Bereit>().konto)
+        warteBis("Erneuern unterwegs") { server.auths("token").isNotEmpty() }
+        assertEquals(PasswortZustand.Laden, s.passwort.value)
         tor.countDown()
-        warteBis("Sitzung da") { angemeldet == "neu@tcm.local" }
-        assertNull(s.passwortSpeichern("neues-passwort"))
-        assertEquals("Bearer at-neu", server.auths("user").last { it.methode == "PUT" }.kopf["Authorization"])
+        s.giltFuerDenNeuen()
     }
 
     /** Lief die Seite des alten Kontos nach dem Speichern weiter? Das Onboarding ginge dann zum naechsten Schritt. */

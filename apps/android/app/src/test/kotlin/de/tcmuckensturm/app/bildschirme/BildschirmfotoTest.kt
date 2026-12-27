@@ -112,7 +112,7 @@ class BildschirmfotoTest {
     @Test
     fun passwortSetzen() = foto("passwort-setzen", dunkel = true) {
         PasswortSetzenInhalt(
-            zustand = PasswortZustand.Bereit("mitglied@tcm.local"),
+            zustand = PasswortZustand.Bereit("mitglied@tcm.local", "m1"),
             passwort = TextFieldState("neues-passwort"),
             wiederholung = TextFieldState("neues-passwort"),
             feldfehler = null,
