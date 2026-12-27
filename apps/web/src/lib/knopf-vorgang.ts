@@ -125,7 +125,11 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
   bewege(balken, { opacity: [0, 1] }, 120, BALKEN_AB);
 
   const ort = ansageOrt(k);
-  nach(BALKEN_AB, () => { ort.textContent = ladetext; });
+  let gesagt = "";
+  const sage = (text: string) => { ort.textContent = gesagt = text; };
+  /** Nur die eigene Ansage: Am selben Ort kann inzwischen die eines anderen Knopfs stehen. */
+  const verstumme = () => { if (ort.textContent === gesagt) ort.textContent = ""; };
+  nach(BALKEN_AB, () => sage(ladetext));
 
   let oeffnen = () => {};
   let verdeckt: Animation | undefined;
@@ -151,7 +155,7 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
     k.removeEventListener("click", ende, true);
     removeEventListener("resize", neueBreite);
     delete k.dataset.stand;
-    ort.textContent = "";
+    verstumme();
     void ruhen(k);
   }
   const b = () => k.offsetWidth, h = () => k.offsetHeight;
@@ -181,7 +185,7 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
     erfolg(text: string) {
       if (!art) return ende(); // ohne Fläche keine Kapsel
       uhren.splice(0).forEach(clearTimeout);
-      ort.textContent = text;
+      sage(text);
       const voll = !still && performance.now() - seit > BALKEN_AB ? 180 : 0;
       oeffnen = sperren(k);
       k.dataset.stand = "erfolg";
@@ -244,7 +248,7 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
     fehler() {
       if (!art) return ende();
       uhren.splice(0).forEach(clearTimeout);
-      ort.textContent = ""; // den Grund sagt KnopfMitGrund an
+      verstumme(); // den Grund sagt KnopfMitGrund an
       fuellt.pause();
       k.dataset.stand = "fehler";
       k.addEventListener("click", ende, true);

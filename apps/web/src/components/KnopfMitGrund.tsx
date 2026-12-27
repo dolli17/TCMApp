@@ -12,8 +12,7 @@ import { KREIS_ROT, SCHWUNG, WEICH, wenigBewegung } from "@/lib/knopf-vorgang";
  *       <button disabled={laeuft}><KnopfInhalt laedt={laeuft} fehler={fehler} …>Anmelden</KnopfInhalt></button>
  *     </KnopfMitGrund>
  *
- * Die Seite hält `fehler`: Beim Absenden stehen lassen, damit nichts springt, und auf
- * `null` setzen, sobald sich die Eingabe ändert. Fehler an einem Feld gehören ans Feld.
+ * `fehler` kommt aus useFehlschlag. Fehler an einem Feld gehören ans Feld.
  */
 export function KnopfMitGrund({ fehler, children }: { fehler: Fehlschlag | null; children: ReactNode }) {
   const huelle = useRef<HTMLDivElement>(null);
@@ -66,6 +65,33 @@ export function KnopfMitGrund({ fehler, children }: { fehler: Fehlschlag | null;
       </div>
     </div>
   );
+}
+
+/**
+ * Der Grund zu einem Formular. Beim neuen Versuch bleibt er stehen, damit nichts springt;
+ * er verschwindet, sobald sich die Eingabe ändert.
+ */
+export function useFehlschlag() {
+  const [fehler, setFehler] = useState<Fehlschlag | null>(null);
+  const aenderungen = useRef(0);
+  return {
+    fehler,
+    /** Für `onInput` am Formular. */
+    geaendert() {
+      aenderungen.current++;
+      setFehler(null);
+    },
+    /**
+     * Beim Absenden aufrufen; das Ergebnis zeigt den Grund. Eine Absage zu einer inzwischen
+     * geänderten Eingabe zeigt es nicht mehr, eine fehlende Antwort schon (wie in den Apps).
+     */
+    versuch() {
+      const stand = aenderungen.current;
+      return (f: Fehlschlag, ohneAntwort: boolean) => {
+        if (ohneAntwort || stand === aenderungen.current) setFehler(f);
+      };
+    },
+  };
 }
 
 /** Liegt der Grund unter dem Rand, rollt die Seite so weit wie nötig. Wer den Knopf schon weggescrollt hat, bleibt, wo er ist. */

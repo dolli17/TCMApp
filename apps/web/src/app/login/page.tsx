@@ -9,8 +9,8 @@ import { AnmeldeFeld, useAnmeldePruefung } from "@/components/AnmeldeFeld";
 import { aktivitaetMerken } from "@/lib/inaktivitaet";
 import { kontoGewechselt } from "@/lib/konto-kanal";
 import { createClient } from "@/lib/supabase/client";
-import { KnopfInhalt, type Fehlschlag } from "@/components/KnopfInhalt";
-import { KnopfMitGrund } from "@/components/KnopfMitGrund";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { KnopfMitGrund, useFehlschlag } from "@/components/KnopfMitGrund";
 import { useNochOffen } from "@/components/Rueckmeldung";
 
 function Formular() {
@@ -34,13 +34,14 @@ function Formular() {
   const pruefung = useAnmeldePruefung();
   const [email, setEmail] = useState("");
   const [passwort, setPasswort] = useState("");
-  const [fehler, setFehler] = useState<Fehlschlag | null>(null);
+  const { fehler, geaendert, versuch } = useFehlschlag();
   const [laeuft, setLaeuft] = useState(false);
   const offen = useNochOffen();
 
   async function anmelden(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!pruefung.pruefen(e.currentTarget)) return;
+    const gescheitert = versuch();
     setLaeuft(true);
 
     const supabase = createClient();
@@ -66,8 +67,8 @@ function Formular() {
       // Versuche dagegen werden gesondert gemeldet (U19).
       // Kam keine Antwort, schadet ein zweiter Versuch nicht; nach zu
       // vielen heißt es warten.
-      const text = anmeldeFehlerText(error);
-      setFehler({ text, erneut: ohneAuthAntwort(error) && text !== ZU_VIELE_VERSUCHE_TEXT });
+      const text = anmeldeFehlerText(error), ohneAntwort = ohneAuthAntwort(error);
+      gescheitert({ text, erneut: ohneAntwort && text !== ZU_VIELE_VERSUCHE_TEXT }, ohneAntwort);
       setLaeuft(false);
       return;
     }
@@ -82,8 +83,8 @@ function Formular() {
 
   return (
     <AnmeldeBuehne karte anmeldungLaeuft={laeuft} titel="Willkommen zurück auf dem Platz." unterzeile="Melde dich mit deiner Vereins-E-Mail an.">
-      <form noValidate onSubmit={anmelden} onInput={() => setFehler(null)}>
-        {hinweis && !fehler && !pruefung.hinweis && (
+      <form noValidate onSubmit={anmelden} onInput={geaendert}>
+        {hinweis && !pruefung.hinweis && (
           <div className="hinweis" role="status">
             {hinweis}
           </div>

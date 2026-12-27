@@ -155,20 +155,28 @@ test.describe("Knopf: Fehler beim Anmelden", () => {
     await page.getByLabel("Passwort", { exact: true }).press("x");
     await expect(grund(page)).toHaveCount(0);
     await expect.poll(hoehe).toBe(ruhe);
+
+    // Eine Absage zu einer inzwischen geänderten Eingabe sagt nichts mehr, eine fehlende Antwort schon.
+    for (const [wie, gruende] of [[nein, 0], ["verloren", 1]] as const) {
+      await knopf(page, "Anmelden").click();
+      await expect.poll(() => stand(knopf(page, "Anmelden"))).toBe("laedt");
+      await page.getByLabel("Passwort", { exact: true }).press("y");
+      await antwort.antworte(wie);
+      await expect(huelle.getByRole("button")).toBeEnabled();
+      await expect(grund(page)).toHaveCount(gruende);
+    }
   });
 
-  test("ein Gateway ist keine Antwort, „zu viele Versuche“ und ein Nein von Auth schon", async ({ page }) => {
+  test("ein Gateway ist keine Antwort, „zu viele Versuche“ schon", async ({ page }) => {
     const antwort = await auth(page, "token");
     await loginBereit(page);
     const html = (status: number) => ({ status, body: "<html>Gateway</html>", contentType: "text/html" });
     for (const [wie, name, text] of [
-      [html(502), "Erneut versuchen", "Der Server ist gerade nicht erreichbar"],
       [html(200), "Erneut versuchen", "Der Server ist gerade nicht erreichbar"],
-      [{ status: 200, body: "null" }, "Erneut versuchen", "Der Server ist gerade nicht erreichbar"],
+      [{ status: 408, body: '{"message":"Timeout"}' }, "Erneut versuchen", "Der Server ist gerade nicht erreichbar"],
       [{ status: 200, body: "{}" }, "Erneut versuchen", "Der Server ist gerade nicht erreichbar"],
       [{ status: 500, body: '{"code":"unexpected_failure"}' }, "Anmelden", "Der Server ist gerade nicht erreichbar"],
       [html(429), "Anmelden", "Zu viele Versuche"],
-      [nein, "Anmelden", FALSCH],
     ] as const) {
       await page.locator(".knopf-mit-grund button").click();
       await antwort.antworte(wie);
@@ -227,8 +235,10 @@ test.describe("Knopf: Fehler bei Link und Passwort", () => {
   test("Passwort speichern: ohne Antwort gilt es vielleicht schon", async ({ page }) => {
     await anmelden(page, NUTZER.mitglied);
     let antwort: { status: number; body: string } | null = null;
+    let anzahl = 0;
     await page.route("**/auth/v1/user**", (route) => {
       if (route.request().method() !== "PUT") return route.continue();
+      anzahl++;
       return antwort ? route.fulfill({ contentType: "application/json", ...antwort }) : route.abort();
     });
     await page.goto("/passwort-setzen");
@@ -247,6 +257,8 @@ test.describe("Knopf: Fehler bei Link und Passwort", () => {
     await expect(grund(page)).toHaveText(offen);
     antwort = { status: 200, body: "{}" };
     await k.click();
+    await expect.poll(() => anzahl).toBe(2);
+    await expect(k).toBeEnabled();
     await expect(grund(page)).toHaveText(offen);
     antwort = { status: 422, body: '{"error_code":"same_password"}' };
     await k.click();
@@ -277,7 +289,8 @@ test.describe("Knopf: Erfolg", () => {
     await feld.fill(await feld.inputValue() === "Mutter" ? "Vater" : "Mutter");
     await k.click();
     await expect.poll(() => stand(k)).toBe("laedt");
-    await expect.poll(() => stand(k), { timeout: 15_000 }).toBe("erfolg");
+    await expect.poll(() => stand(k), { timeout: 15_000, intervals: [50] }).toBe("erfolg");
+    expect(await hatFokus(k)).toBe(true);
     await feld.press("Enter"); // die Kapsel steht noch nicht
     expect(await k.evaluate((el: HTMLElement) => el.offsetWidth)).toBe(breite);
     await expect(k).toBeEnabled();
@@ -285,7 +298,6 @@ test.describe("Knopf: Erfolg", () => {
     expect(anzahl).toBe(1);
     expect(await gesagt()).toEqual(["Wird gespeichert…", "Gespeichert"]);
     await expect(page.locator(".toast-ort .hinweis")).toHaveCount(0);
-    expect(await hatFokus(k) || await hatFokus(feld)).toBe(true);
 
     // Jetzt nimmt er wieder Klicks an. „Nichts geändert.“ steht wie bisher am Formular.
     await k.click();

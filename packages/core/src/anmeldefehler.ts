@@ -42,7 +42,7 @@ export function authStoerungText(error: AuthLikeError | null | undefined): strin
   ) {
     return ZU_VIELE_VERSUCHE_TEXT;
   }
-  if (error.status && error.status >= 500) return SERVER_TEXT;
+  if (error.status && (error.status >= 500 || error.status === 408)) return SERVER_TEXT;
   return null;
 }
 

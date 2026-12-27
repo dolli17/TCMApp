@@ -563,7 +563,7 @@ function BuchenInhalt(props: Props & { fenster: Extract<Fenster, { modus: "buche
           <button
             className={`knopf haupt gross block${blockiert ? " wartet" : ""}`}
             disabled={props.laeuft}
-            aria-disabled={sperrHinweis !== null || undefined}
+            aria-disabled={blockiert || undefined}
             aria-describedby={blockiert ? hinweisId : undefined}
             onClick={(e) => {
               if (sperrHinweis === null) return;

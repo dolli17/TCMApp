@@ -160,7 +160,7 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe ist er unveränd
 | Fall | Was man sieht |
 |---|---|
 | `KnopfInhalt laedt` | Beschriftung bleibt, Knopf bleibt unten, ab 300 ms der Balken. Gefüllte Knöpfe mit dunklem Grund, alle anderen mit Fläche getönt (`--knopf-balken` in `bewegung.css`) |
-| Knöpfe als Text, `.gruppen-zeile`, alle Knöpfe mit `data-laden` | Kreisel wie bisher |
+| Knöpfe als Text, `.gruppen-zeile`; Knöpfe mit `data-laden` statt `KnopfInhalt` | Kreisel wie bisher |
 | `erfolg` | grüner Kreis, Haken, Kapsel. Passt der Text nicht, bleibt es beim Haken |
 | neuer `fehler` | roter Kreis mit „!“, dann klappt `KnopfMitGrund` den Grund auf |
 | weder noch | der Knopf geht zurück, das Ergebnis steht woanders |
@@ -179,12 +179,13 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe ist er unveränd
   sich nur der geklickte.
 - Kiosk: Balken ja, denn die Knöpfe sind dieselben und am Tablet dauert es am ehesten; kein Haken, die Ansicht
   danach bestätigt groß.
-- **`fehler` ist je Versuch ein neues Objekt.** Beim Absenden bleibt der alte Grund stehen, damit nichts
-  springt; ändert sich die Eingabe, setzt die Seite ihn auf `null`. `erneut` nur, wenn eine Wiederholung nicht
-  schadet: Dann heißt der Knopf „Erneut versuchen“, schmal „Noch einmal“, sonst wie immer.
+- **`fehler` kommt aus `useFehlschlag`** und ist je Versuch ein neues Objekt. Beim Absenden bleibt der alte
+  Grund stehen, damit nichts springt; ändert sich die Eingabe, verschwindet er. Eine Absage zu einer inzwischen
+  geänderten Eingabe erscheint nicht mehr, eine fehlende Antwort schon (wie in den Apps). `erneut` nur, wenn eine
+  Wiederholung nicht schadet: Dann heißt der Knopf „Erneut versuchen“, schmal „Noch einmal“, sonst wie immer.
 - Ob Auth geantwortet hat, entscheidet `ohneAuthAntwort` (`@tcm/core`). Was nur ein Gateway sagt, erkennt
   `lib/supabase/auth-antwort.ts`, auch mit Status 200. Als Erfolg zählt nur, was die Antwort belegt: beim neuen
-  Passwort ein Konto, nicht `{}`.
+  Passwort ein Konto, nicht `{}` (auth-js schriebe es sonst in die Sitzung).
 - „Bewegung reduzieren“ und Kontrastmodus: kein Kreis, nur Überblenden in 120 ms. Der Balken wächst weiter, im
   Kontrastmodus als Streifen am unteren Rand.
 - Bei langsamer Antwort selbst ansehen: hell, dunkel, 390 px, 200 % Zoom. Playwright braucht dafür

@@ -107,7 +107,6 @@ export function SchluesselKarte({
           )}
           <div className="fenster-fuss haftend">
             <button
-              data-laden
               type="button"
               className="knopf haupt block"
               disabled={laeuft}

@@ -8,8 +8,9 @@ import { AnmeldeHinweis, PasswortAuge } from "@/components/AnmeldeFeld";
 import { aktivitaetVergessen } from "@/lib/inaktivitaet";
 import { kontoGewechselt } from "@/lib/konto-kanal";
 import { createClient } from "@/lib/supabase/client";
-import { KnopfInhalt, type Fehlschlag } from "@/components/KnopfInhalt";
-import { KnopfMitGrund } from "@/components/KnopfMitGrund";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { KnopfMitGrund, useFehlschlag } from "@/components/KnopfMitGrund";
+import { useNochOffen } from "@/components/Rueckmeldung";
 
 /**
  * Passwort festlegen.
@@ -33,7 +34,8 @@ export default function PasswortSetzenSeite() {
   // Was die Seite selbst prüft, steht am Feld; was der Server ablehnt, am Knopf.
   const [ungueltig, setUngueltig] = useState<{ feld: "erstes" | "zweites"; text: string } | null>(null);
   const [zeigen, setZeigen] = useState(false);
-  const [fehler, setFehler] = useState<Fehlschlag | null>(null);
+  const { fehler, geaendert, versuch } = useFehlschlag();
+  const offen = useNochOffen();
   const [laeuft, setLaeuft] = useState(false);
   const [fertig, setFertig] = useState(false);
   // Für welches Konto das Passwort gilt - wer schon als Mitglied angemeldet
@@ -172,7 +174,7 @@ export default function PasswortSetzenSeite() {
 
   // Ein angezeigter Fehler bleibt stehen, bis die Eingabe stimmt.
   function nachpruefen() {
-    setFehler(null);
+    geaendert();
     const a = erstes.current?.value ?? "", b = zweites.current?.value ?? "";
     if (ungueltig && (ungueltig.feld === "erstes" ? a.length >= 8 : a === b)) setUngueltig(null);
   }
@@ -192,12 +194,13 @@ export default function PasswortSetzenSeite() {
       return;
     }
 
+    const gescheitert = versuch();
     setLaeuft(true);
-    const { data, error } = await createClient().auth.updateUser({ password: passwort });
+    const { error } = await createClient().auth.updateUser({ password: passwort });
 
-    // Gespeichert ist es erst, wenn Auth das Konto zurückgibt; auth-js nimmt auch `{}` als Erfolg.
-    if (error || !data.user.id) {
-      setFehler({ text: !error || ohneAuthAntwort(error) ? PASSWORT_OHNE_ANTWORT_TEXT : passwortFehlerText(error) });
+    if (error) {
+      const ohneAntwort = ohneAuthAntwort(error);
+      gescheitert({ text: ohneAntwort ? PASSWORT_OHNE_ANTWORT_TEXT : passwortFehlerText(error) }, ohneAntwort);
       setLaeuft(false);
       return;
     }
@@ -206,6 +209,7 @@ export default function PasswortSetzenSeite() {
     setLaeuft(false);
     // Kurz stehen lassen, damit die Bestätigung ankommt.
     setTimeout(() => {
+      if (!offen.current) return; // inzwischen auf einer anderen Seite
       router.push("/");
       router.refresh();
     }, 1500);

@@ -459,7 +459,7 @@ function GrundBlatt({
           </label>
         </div>
       </div>
-      <button data-laden type="button" className="knopf gefahr block gross" disabled={laeuft} onClick={() => onBestaetigen(grund)}>
+      <button type="button" className="knopf gefahr block gross" disabled={laeuft} onClick={() => onBestaetigen(grund)}>
         <KnopfInhalt laedt={laeuft} ladetext="Einen Moment…">{aktion.titel}</KnopfInhalt>
       </button>
     </FensterKnopf>
@@ -554,7 +554,7 @@ function RueckgabeBlatt({
           <span>Mandat sperren</span>
         </label>
       </div>
-      <button data-laden type="button" className="knopf gefahr block gross" disabled={laeuft} onClick={erfassen}>
+      <button type="button" className="knopf gefahr block gross" disabled={laeuft} onClick={erfassen}>
         <KnopfInhalt laedt={laeuft} ladetext="Wird erfasst…">Rückgabe erfassen</KnopfInhalt>
       </button>
     </FensterKnopf>
@@ -598,7 +598,7 @@ function KlaerenBlatt({
           </div>
         </div>
       )}
-      <button data-laden type="button" className="knopf haupt block gross" disabled={laeuft} onClick={() => onKlaeren(folge, folge === "bezahlt" ? weg : undefined)}>
+      <button type="button" className="knopf haupt block gross" disabled={laeuft} onClick={() => onKlaeren(folge, folge === "bezahlt" ? weg : undefined)}>
         <KnopfInhalt laedt={laeuft} ladetext="Einen Moment…">Klärung übernehmen</KnopfInhalt>
       </button>
     </FensterKnopf>

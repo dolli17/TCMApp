@@ -19,6 +19,12 @@ describe("nurVonAuth", () => {
     expect(await status("<html>", 401)).toBe(503);
   });
 
+  it("nimmt ein gespeichertes Passwort erst an, wenn das Konto dabei ist", async () => {
+    expect((await nurVonAuth(new Response("{}"), true)).status).toBe(503);
+    expect((await nurVonAuth(new Response('{"id":"1"}'), true)).status).toBe(200);
+    expect((await nurVonAuth(new Response('{"code":"same_password"}', { status: 422 }), true)).status).toBe(422);
+  });
+
   it("behält „zu viele Versuche“, auch von einem Gateway", async () => {
     const antwort = await nurVonAuth(new Response("<html>", { status: 429 }));
     expect(antwort.status).toBe(429);

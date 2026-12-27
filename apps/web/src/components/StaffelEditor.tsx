@@ -115,7 +115,7 @@ export function StaffelEditor({ beitragsartId, staffel, laeuft, starte, onGeaend
           Zeile hinzufügen
         </button>
         {(zeilen.length > 0 || staffel.length > 0) && (
-          <button data-laden type="button" className="knopf" disabled={laeuft} onClick={speichern}>
+          <button type="button" className="knopf" disabled={laeuft} onClick={speichern}>
             <KnopfInhalt laedt={speichert} ladetext="Wird gespeichert…">Anteil speichern</KnopfInhalt>
           </button>
         )}

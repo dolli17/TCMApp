@@ -6,8 +6,8 @@ import { LINK_OHNE_ANTWORT_TEXT, authStoerungText, ohneAuthAntwort } from "@tcm/
 import { AnmeldeBuehne } from "@/components/AnmeldeBuehne";
 import { AnmeldeFeld, AnmeldeHinweis, useAnmeldePruefung } from "@/components/AnmeldeFeld";
 import { createClient } from "@/lib/supabase/client";
-import { KnopfInhalt, type Fehlschlag } from "@/components/KnopfInhalt";
-import { KnopfMitGrund } from "@/components/KnopfMitGrund";
+import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { KnopfMitGrund, useFehlschlag } from "@/components/KnopfMitGrund";
 
 /**
  * Passwort vergessen.
@@ -22,11 +22,12 @@ export default function PasswortVergessenSeite() {
   const [email, setEmail] = useState("");
   const [laeuft, setLaeuft] = useState(false);
   const [abgeschickt, setAbgeschickt] = useState(false);
-  const [fehler, setFehler] = useState<Fehlschlag | null>(null);
+  const { fehler, geaendert, versuch } = useFehlschlag();
 
   async function anfordern(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!pruefung.pruefen(e.currentTarget)) return;
+    const gescheitert = versuch();
     setLaeuft(true);
 
     const ziel =
@@ -39,9 +40,10 @@ export default function PasswortVergessenSeite() {
     // Mail, die nie verschickt wurde (U19). Kam keine Antwort, ist die Mail
     // vielleicht trotzdem unterwegs: erst nachsehen, nicht gleich wiederholen.
     const { error } = await createClient().auth.resetPasswordForEmail(email.trim(), { redirectTo: ziel });
-    const text = ohneAuthAntwort(error) ? LINK_OHNE_ANTWORT_TEXT : authStoerungText(error);
+    const ohneAntwort = ohneAuthAntwort(error);
+    const text = ohneAntwort ? LINK_OHNE_ANTWORT_TEXT : authStoerungText(error);
     if (text) {
-      setFehler({ text });
+      gescheitert({ text }, ohneAntwort);
       setLaeuft(false);
       return;
     }
@@ -67,7 +69,7 @@ export default function PasswortVergessenSeite() {
           </div>
         </>
       ) : (
-        <form noValidate onSubmit={anfordern} onInput={() => setFehler(null)}>
+        <form noValidate onSubmit={anfordern} onInput={geaendert}>
           <div className="anmelde-gruppe">
             <AnmeldeFeld
               {...pruefung.eingabe("email")}

@@ -101,7 +101,7 @@ export function BeitragsgemeinschaftBlatt({
           : `Der Beitrag wechselt für beide zum ${isoDateLabel(naechsterJanuar)}. Wer noch keine Beitragsart hat, bekommt sie ab dem Beginn der Mitgliedschaft.`}
       </p>
       <div className="fenster-fuss haftend">
-        <button data-laden type="button" className="knopf haupt block" disabled={laeuft || grund !== null} onClick={bilden}>
+        <button type="button" className="knopf haupt block" disabled={laeuft || grund !== null} onClick={bilden}>
           <KnopfInhalt laedt={laeuft} ladetext="Wird gebildet…">Beitragsgemeinschaft bilden</KnopfInhalt>
         </button>
         {!laeuft && <SperrGrund grund={grund} />}

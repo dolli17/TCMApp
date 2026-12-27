@@ -48,7 +48,7 @@ export function MerkmalsFormular({
   function abschicken(fd: FormData) {
     starte(async () => {
       const e = await merkmalSpeichern(fd);
-      setMeldung({ ok: e.ok, text: e.meldung, amKnopf: e.ok && !onFertig });
+      setMeldung({ ok: e.ok, text: e.meldung, amKnopf: e.ok });
       if (e.ok && onFertig) onFertig();
     });
   }
