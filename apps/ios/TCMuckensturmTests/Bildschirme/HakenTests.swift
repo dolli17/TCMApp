@@ -554,6 +554,10 @@ final class HakenTests: BildschirmTestfall {
         zustand.pfad = []
         buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
         await buehne.warteAuf([Mandatregeln.hinzufuegen])
+        await trageMandatEin()
+    }
+
+    private func trageMandatEin() async {
         zustand.pfad = [.blatt(.mandat)]
         await buehne.warteAuf(["IBAN"])
         await buehne.atme(0.6)
@@ -635,24 +639,68 @@ final class HakenTests: BildschirmTestfall {
         await buehne.atme(0.6)
         XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
         XCTAssertTrue(frei(Mandatregeln.hinzufuegen), "Nachgesehen ist, gesendet nichts.")
+        await nochmalMandat()
+        XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1, "Auch beim dritten Mal nicht.")
     }
 
-    /// Verworfen, waehrend noch nachgesehen wird: Dann geht nichts mehr hinaus, auch nicht, solange die Seite noch gleitet.
-    func testMandatVerworfenBeimNachsehen() async throws {
-        let (a, neu) = (Attrappe(), DispatchGroup())
+    /// Ob ein Mandat moeglich ist, liess sich nicht laden. Das heisst nicht, dass der Verein nichts eingerichtet hat.
+    func testVorschauNichtGeladen() async throws {
+        let a = Attrappe()
+        a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat-ohne"))
+        a.setze("mandat_vorschau", .json("<html>Wartung</html>"))
+        buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+        await buehne.warteAuf(["Noah Brandt"])
+        zustand.pfad = [.blatt(.bank)]
+        let fehlt = await buehne.warteAuf([KontoLogik.mandatFehlt, DbFehler.allgemeinerFehlerText, "Noch einmal"])
+        XCTAssertEqual(fehlt, [])
+        XCTAssertFalse(buehne.enthaelt(Mandatregeln.nichtEingerichtet))
+    }
+
+    /// Geschlossen, waehrend noch nachgesehen wird: Dann geht nichts mehr hinaus, auch nicht, solange die Seite noch gleitet.
+    /// Es kam auch nichts an, also gibt es nichts zu melden.
+    func testMandatVerlassenBeimNachsehen() async throws {
+        for verworfen in [true, false] {
+            let (a, neu) = (Attrappe(), DispatchGroup())
+            try await mandatOhneAntwort(a)
+            neu.enter()
+            a.setze("mein_mandat", .sobald(neu, try Beispiel.beispiel("mein_mandat-ohne")))
+            a.setze("mein_profil", json: Beispiel.objekt("mein_profil") { $0["vorname"] = "Nora" })
+            let (geladen, bisher) = (a.aufrufe("mein_mandat").count, haptik)
+            XCTAssertTrue(buehne.tippe(Mandatregeln.hinzufuegen))
+            await buehne.atme(0.4)
+            XCTAssertEqual(a.aufrufe("mein_mandat").count, geladen + 1)
+            if verworfen {
+                XCTAssertTrue(buehne.tippe("Zurück"))
+                await buehne.atme(0.6)
+                XCTAssertTrue(buehne.tippeImDialog("Verwerfen"))
+            } else {
+                // Wie ein Tipp auf den Tab, der schon vorn ist: Dabei fragt niemand nach.
+                zustand.pfad = []
+            }
+            await buehne.atme(0.1)
+            neu.leave()
+            await buehne.atme(1.5)
+            XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
+            XCTAssertEqual(zustand.pfad, [])
+            XCTAssertTrue(buehne.enthaelt("Nora Brandt"), "Nachgesehen ist.")
+            XCTAssertFalse(buehne.enthaelt(KontoLogik.mandatOhneAntwort), "\(buehne.texte())")
+            XCTAssertEqual(haptik, bisher)
+        }
+    }
+
+    /// Der erste Auftrag kam erst nach dem Nachladen an, und das Formular ist inzwischen neu: Auch dann sieht es erst nach.
+    func testMandatNeuGeoeffnetNachFehlenderAntwort() async throws {
+        let a = Attrappe()
         try await mandatOhneAntwort(a)
-        neu.enter()
-        a.setze("mein_mandat", .sobald(neu, try Beispiel.beispiel("mein_mandat-ohne")))
-        XCTAssertTrue(buehne.tippe(Mandatregeln.hinzufuegen))
-        await buehne.atme(0.4)
+        a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat"))
         XCTAssertTrue(buehne.tippe("Zurück"))
         await buehne.atme(0.6)
         XCTAssertTrue(buehne.tippeImDialog("Verwerfen"))
-        await buehne.atme(0.1)
-        neu.leave()
-        await buehne.atme(1.5)
+        await buehne.atme(0.8)
+        await trageMandatEin()
+        await nochmalMandat()
         XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
-        XCTAssertEqual(zustand.pfad, [])
+        XCTAssertTrue(buehne.enthaelt(KontoLogik.mandatInzwischen), "\(buehne.texte())")
     }
 
     // MARK: Kuendigen und loeschen

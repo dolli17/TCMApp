@@ -54,6 +54,7 @@ struct KontoBildschirm: View {
     @State private var laeufe: [Int: Task<KontoInhalt, Never>] = [:]
     /// Aenderungen aus Formularen, deren Antwort noch aussteht.
     @State private var unterwegs = 0
+    @State private var offenesMandat: OffenesMandat?
     @State private var abmeldenFragen = false
     /// „Fehler melden“ aus der Gruppe „App“: das Blatt zum Einreichen.
     @State private var melden: RueckmeldungsArt?
@@ -168,7 +169,7 @@ struct KontoBildschirm: View {
     private func formular(_ art: KontoBlatt, zuMandat: (() -> Void)? = nil, zu: @escaping () -> Void) -> some View {
         KontoBlattInhalt(
             art: art, inhalt: inhalt, veraltet: unterwegs > 0 || geladen.gezeigt < geladen.noetig, zaehle: { unterwegs += $0 },
-            zuMandat: zuMandat, erneut: erneut, zu: zu
+            zuMandat: zuMandat, erneut: erneut, zu: zu, offenesMandat: $offenesMandat
         ) { text, haken in
             if haken.schliesst { zu() }
             (meldung, fehlerMeldung) = (haken.leiste(text), nil)

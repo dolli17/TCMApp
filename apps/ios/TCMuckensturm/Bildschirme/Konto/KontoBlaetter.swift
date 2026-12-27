@@ -31,6 +31,8 @@ struct KontoBlattInhalt: View {
     var zuMandat: (() -> Void)?
     let erneut: Erneut
     let zu: () -> Void
+    /// Haelt die Seite dahinter: Der erste Auftrag kann auch ankommen, wenn das Formular schon wieder zu ist.
+    var offenesMandat: Binding<OffenesMandat?> = .constant(nil)
     /// Gespeichert, der Haken stand da oder wurde verpasst: Blatt zu, der Text gehoert der Seite dahinter.
     let gespeichert: (String, Haken) -> Void
     /// Nicht geklappt, und das Blatt war da schon zu.
@@ -48,8 +50,6 @@ struct KontoBlattInhalt: View {
     @State private var merkmale = OffeneMerkmale()
     /// Felder, die schon ohne Antwort hinausgingen. Was davon gilt, ist offen, also gehen sie bei jedem weiteren Versuch mit.
     @State private var ungewiss: Set<String> = []
-    /// Das Mandat ist zu oder gleitet gerade hinaus.
-    @State private var mandatZu = false
 
     private var stand: KontoInhalt? { fest ?? (ladefehler == nil ? inhalt : letzter) }
     /// Dieses Formular aendert, was geladen ist.
@@ -114,15 +114,19 @@ struct KontoBlattInhalt: View {
     // MARK: - Absenden
 
     /// `ohneAntwort`: was dann zuerst zu pruefen ist; nil, wo ein zweiter Versuch nichts verdoppelt.
+    /// `tun` ergibt nil, wenn die Seite zuging, bevor etwas gesendet war.
     private func sende(
-        ohneAntwort: String? = nil, fertig: ((String, Haken) -> Void)? = nil, _ tun: @escaping () async -> Ergebnis
+        ohneAntwort: String? = nil, fertig: ((String, Haken) -> Void)? = nil, _ tun: @escaping () async -> Ergebnis?
     ) {
         guard let lauf = vorgang.starte() else { return }
         let vorher = fest
         fest = stand
         if brauchtStand { zaehle(1) }
         Task {
-            let r = await tun()
+            guard let r = await tun() else {
+                if brauchtStand { zaehle(-1) }
+                return vorgang.ohneErgebnis(lauf)
+            }
             // Vom Passwort steht im Konto nichts. Erst danach zaehlen: Dazwischen saehe der alte Stand wie der neue aus.
             let neu = brauchtStand && (r.ok || r.ohneAntwort) ? geaendert() : nil
             if brauchtStand { zaehle(-1) }
@@ -156,15 +160,10 @@ struct KontoBlattInhalt: View {
         }
     }
 
-    /// Vor einem zweiten Mandat: neu laden. nil, wenn danach nicht feststeht, was gilt, wenn jemand das Formular inzwischen
-    /// verworfen hat oder ein anderes Konto angemeldet ist. Dessen Zugang naehme der Aufruf sonst.
+    /// Vor einem zweiten Mandat: neu laden. nil, wenn danach nicht feststeht, was gilt.
     private func nachsehen() async -> KontoInhalt? {
-        let konto = sitzung.client.auth.currentSession?.user.id
         let neu = await geaendert().value
-        // `laeuft` endet erst, wenn die Seite weg ist.
-        guard vorgang.laeuft, !mandatZu, sitzung.client.auth.currentSession?.user.id == konto,
-              neu?.mandat.fehler == nil, neu?.vorschau.fehler == nil else { return nil }
-        return neu
+        return neu?.mandat.fehler == nil && neu?.vorschau.fehler == nil ? neu : nil
     }
 
     /// Kuendigen, zuruecknehmen, loeschen: Nach dem Haken weicht der Knopf der Meldung im Blatt.
@@ -265,7 +264,7 @@ struct KontoBlattInhalt: View {
         if let stand, let knopf = mandatAktion?.knopf, let vorschau = stand.vorschau.wert ?? nil {
             MandatFormular(
                 titel: knopf, vorschau: vorschau, hinweise: KontoLogik.mandatHinweise(stand), bisher: KontoLogik.mandatKennung(stand),
-                daten: daten, vorgang: vorgang, zu: { mandatZu = true; zu() }, nachsehen: nachsehen
+                daten: daten, vorgang: vorgang, zu: zu, unbeantwortet: offenesMandat, nachsehen: nachsehen
             ) { sende(ohneAntwort: KontoLogik.mandatOhneAntwort, $0) }
         } else {
             FormBlatt(titel: titel, zu: zu) { FormMeldung(text: mandatAktion?.text ?? "") }
@@ -337,7 +336,9 @@ struct KontoBlattInhalt: View {
 
     /// Warum es hier keinen Knopf gibt.
     @ViewBuilder private var bankSatz: some View {
-        if let text = mandatAktion?.text {
+        if let f = stand?.vorschau.fehler {
+            FehlerZeile(text: f, erneut: erneut)
+        } else if let text = mandatAktion?.text {
             Text(text).font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
         }
     }
@@ -358,6 +359,14 @@ private struct HinweisKasten: View {
     }
 }
 
+/// Ein Auftrag blieb ohne Antwort. Kam er doch an, widerriefe derselbe das neue Mandat und legte noch eins an.
+struct OffenesMandat {
+    /// Nur dieses Konto darf es noch einmal versuchen. Ein anderes gaebe die Angaben sonst als seine aus.
+    let konto: UUID?
+    /// Die Kennung des letzten Mandats davor.
+    let vorher: String?
+}
+
 /// Das eigene Mandat hinzufuegen oder wechseln, mit den Feldern des Onboardings (TCM-123).
 private struct MandatFormular: View {
     let titel: String
@@ -368,22 +377,22 @@ private struct MandatFormular: View {
     let daten: Kontodaten
     let vorgang: Vorgang
     let zu: () -> Void
-    /// Laedt neu; nil, wenn danach nichts hinausgehen darf.
+    @Binding var unbeantwortet: OffenesMandat?
+    /// Laedt neu; nil, wenn danach nicht feststeht, was gilt.
     let nachsehen: () async -> KontoInhalt?
-    let senden: (@escaping () async -> Ergebnis) -> Void
+    let senden: (@escaping () async -> Ergebnis?) -> Void
 
-    private struct Unbeantwortet { let vorher: String? }
+    @Environment(Sitzung.self) private var sitzung
 
     /// Pflicht fuer jede Person und leer, ohne Vorschlag; ohne Namen bleibt der Knopf gesperrt.
     @State private var kontoinhaber = ""
     @State private var iban = ""
     /// Der Text, dem jemand zugestimmt hat. Steht ein anderer da, gilt das nicht mehr.
     @State private var zugestimmt: String?
-    /// Ein Auftrag blieb ohne Antwort. Kam er doch an, widerriefe derselbe das neue Mandat und legte noch eins an.
-    @State private var unbeantwortet: Unbeantwortet?
 
     private var mandatstext: String { OnboardingLogik.mandatstext(vorschau) ?? "" }
     private var bestaetigt: Bool { zugestimmt == mandatstext }
+    private var angemeldet: UUID? { sitzung.client.auth.currentSession?.user.id }
 
     private func leer(_ s: String) -> Bool { s.trimmingCharacters(in: .whitespaces).isEmpty }
 
@@ -406,21 +415,23 @@ private struct MandatFormular: View {
     }
 
     private func absenden() {
-        let (iban, inhaber, ja, bisher, text) = (iban, kontoinhaber, bestaetigt, bisher, mandatstext)
+        let (iban, inhaber, ja, bisher, text, konto) = (iban, kontoinhaber, bestaetigt, bisher, mandatstext, angemeldet)
         senden {
             if let unbeantwortet {
-                guard let stand = await nachsehen() else { return .fehler(KontoLogik.mandatOhneAntwort) }
+                guard let stand = await nachsehen(), angemeldet == unbeantwortet.konto else { return .fehler(KontoLogik.mandatOhneAntwort) }
                 if let jetzt = KontoLogik.mandatKennung(stand), jetzt != unbeantwortet.vorher {
                     // Erledigt. Ein neuer Auftrag beginnt von vorn.
                     (self.iban, kontoinhaber, zugestimmt, self.unbeantwortet) = ("", "", nil, nil)
                     return .fehler(KontoLogik.mandatInzwischen)
                 }
+                guard vorgang.nochOffen else { return nil }
                 if OnboardingLogik.mandatstext(stand.vorschau.wert ?? nil) ?? "" != text { return .fehler(KontoLogik.mandatstextNeu) }
             }
             var r = await daten.erteileMandat(iban: iban, kontoinhaber: inhaber, bestaetigt: ja)
             // Ohne `feld` aus der Datenschicht: Das Onboarding zeigt denselben Fehler anders.
             if !r.ok, !Iban.istGueltig(iban) { r.feld = "iban" }
-            if r.ohneAntwort, unbeantwortet == nil { unbeantwortet = Unbeantwortet(vorher: bisher) }
+            if r.ok { unbeantwortet = nil }
+            if r.ohneAntwort, unbeantwortet == nil { unbeantwortet = OffenesMandat(konto: konto, vorher: bisher) }
             return r
         }
     }

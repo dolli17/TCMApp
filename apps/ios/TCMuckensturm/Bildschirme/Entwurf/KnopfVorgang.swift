@@ -141,6 +141,8 @@ final class Vorgang {
     /// Gelungen. Der Wechsel folgt oder ist im Gang: Eingaben sind gesperrt, Schliessen fragt nicht mehr nach.
     var bestaetigt: Bool { phase == .kreis || phase == .haken }
     var gesperrt: Bool { laeuft || bestaetigt }
+    /// Unterwegs, und niemand schliesst gerade die Seite. Zu fragen, bevor nach einem `await` erst gesendet wird.
+    var nochOffen: Bool { laeuft && (!zieht || verdeckt) }
     /// Der Knopf heisst "Erneut versuchen". Gelingt es, behaelt er den Namen bis zum Wechsel.
     var wiederholen: Bool { bestaetigt ? wiederholt : fehler?.wiederholbar == true }
 
@@ -271,8 +273,12 @@ final class Vorgang {
         return neu.feld == nil ? !geaendert.isEmpty : geaendert.contains(nil) || geaendert.contains(neu.feld)
     }
 
-    /// Schliessen, waehrend der Haken steht: Der geplante Wechsel entfaellt. Erst schliessen, dann rufen.
-    func verlassen() { wechsle(schliesst: false) }
+    /// Jemand schliesst die Seite: Ein geplanter Wechsel entfaellt. Erst schliessen, dann rufen.
+    func verlassen() {
+        // Bis sie sich zu bewegen beginnt, vergeht nach einer Rueckfrage noch ein Moment.
+        zieht = true
+        wechsle(schliesst: false)
+    }
 
     /// Ein anderer Tab liegt davor. Die Seite bleibt offen, und was unterwegs ist, gehoert weiter zu ihr: Kaeme der Knopf
     /// jetzt frei, ginge dasselbe zweimal hinaus.
@@ -331,7 +337,7 @@ final class Vorgang {
 
     /// Seite verlassen oder von vorn begonnen: Was noch kommt, zeigt nichts mehr.
     func vergiss() {
-        verlassen()
+        wechsle(schliesst: false)
         lauf += 1
         fehler = nil
         ruhe()

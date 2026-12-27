@@ -312,7 +312,7 @@ final class DatenschichtTests: XCTestCase {
         ]
         let (id, fremd) = (#""c0000000-0000-4000-8000-000000000009""#, Meldung(text: DbFehler.allgemeinerFehlerText, ohneAntwort: true))
         for (aufrufe, gut) in [(kennung, [id]), (nichts, ["", "null"])] {
-            for text in ["", "null", id, "{}", "[]", "false", #""ok""#, #"{"code":"P0001","message":"Nein."}"#, "<html>Wartung</html>"] {
+            for text in ["", "null", id, "{}", "[]", "false", #""ok""#, #"{"code":"P0001","message":"Nein."}"#, " ", "<html>Wartung</html>"] {
                 for (rpc, ruf) in aufrufe {
                     a.setze(rpc, .json(text))
                     let r = await ruf()
@@ -325,7 +325,7 @@ final class DatenschichtTests: XCTestCase {
     /// Eine Seite von davor heisst nicht „kein Mandat“: Danach ginge ein zweites hinaus.
     func testMandatNurAusDerDatenbank() async {
         let d = Kontodaten(client: client)
-        for text in ["<html>Wartung</html>", "", "null", "{}", #"{"mandat":"nein","mandatstext":7}"#] {
+        for text in ["<html>Wartung</html>", "", "null", "{}", #"{"mandat":{},"mandatstext":null}"#] {
             for rpc in ["mein_mandat", "mandat_vorschau"] { a.setze(rpc, .json(text)) }
             let mandat = await meldung { try await d.mandat() }
             XCTAssertEqual(mandat, DbFehler.allgemeinerFehlerText, text)

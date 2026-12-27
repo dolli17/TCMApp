@@ -88,7 +88,7 @@ struct Rpc: Sendable {
             let daten = try await antwort(name, parameter).data
             let bestaetigt = gibtKennung
                 ? (try? JSONDecoder().decode(UUID.self, from: daten)) != nil
-                : ["", "null"].contains(Profil.trim(String(decoding: daten, as: UTF8.self)))
+                : daten.isEmpty || daten == Data("null".utf8)
             return bestaetigt ? nil : Self.fremdeAntwort
         } catch {
             return Meldung.aus(error)
