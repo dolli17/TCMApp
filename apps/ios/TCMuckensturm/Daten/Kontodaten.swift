@@ -108,14 +108,12 @@ struct Kontodaten: Sendable {
     }
 
     func mandat() async throws -> MeinMandat {
-        Abrechnung.meinMandatLesen(try await rpc.json("mein_mandat") {
-            $0["mandat"] == JSONWert.null || Leser.textOderNil($0["mandat"]?["id"]) != nil
-        })
+        Abrechnung.meinMandatLesen(try await rpc.json("mein_mandat", felder: ["mandat", "braucht_mandat", "laufende_lastschriften"]))
     }
 
     /// Was zum eigenen Mandat geht, mit dem Mandatstext.
     func mandatVorschau() async throws -> MandatVorschau {
-        Onboarding.mandatVorschauLesen(try await rpc.json("mandat_vorschau") { Leser.wahrOderNil($0["moeglich"]) != nil })
+        Onboarding.mandatVorschauLesen(try await rpc.json("mandat_vorschau", felder: ["moeglich", "mandatstext"]))
     }
 
     /**

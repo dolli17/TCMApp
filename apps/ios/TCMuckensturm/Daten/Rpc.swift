@@ -55,11 +55,11 @@ struct Rpc: Sendable {
         Leser.parse(try await antwort(name, parameter).data)
     }
 
-    /// Wie `json`, glaubt aber nur der Datenbank: `stimmt` erkennt ihre Antwort. Aus einer Seite von davor machte der
-    /// Leser sonst "gibt es nicht".
-    func json(_ name: String, stimmt: (JSONWert) -> Bool) async throws -> JSONWert {
+    /// Wie `json`, glaubt aber nur der Datenbank: Sie nennt alle `felder`, auch die leeren. Aus einer Seite von davor
+    /// machte der Leser sonst "gibt es nicht".
+    func json(_ name: String, felder: [String]) async throws -> JSONWert {
         let antwort = try await json(name)
-        guard stimmt(antwort) else { throw Self.fremdeAntwort }
+        guard felder.allSatisfy({ antwort[$0] != nil }) else { throw Self.fremdeAntwort }
         return antwort
     }
 

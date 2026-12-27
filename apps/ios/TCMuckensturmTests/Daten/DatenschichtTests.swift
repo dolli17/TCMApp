@@ -325,7 +325,8 @@ final class DatenschichtTests: XCTestCase {
     /// Eine Seite von davor heisst nicht „kein Mandat“: Danach ginge ein zweites hinaus.
     func testMandatNurAusDerDatenbank() async {
         let d = Kontodaten(client: client)
-        for text in ["<html>Wartung</html>", "", "null", "{}", #"{"mandat":{},"mandatstext":null}"#] {
+        for text in ["<html>Wartung</html>", "", "null", "{}", #"{"mandat":{},"mandatstext":null}"#,
+                     #"{"mandat":null,"moeglich":true}"#, #"{"mandat":{"id":""},"moeglich":false}"#] {
             for rpc in ["mein_mandat", "mandat_vorschau"] { a.setze(rpc, .json(text)) }
             let mandat = await meldung { try await d.mandat() }
             XCTAssertEqual(mandat, DbFehler.allgemeinerFehlerText, text)

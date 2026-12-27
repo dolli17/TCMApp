@@ -336,9 +336,10 @@ struct KontoBlattInhalt: View {
 
     /// Warum es hier keinen Knopf gibt.
     @ViewBuilder private var bankSatz: some View {
-        if let f = stand?.vorschau.fehler {
+        let text = mandatAktion?.text
+        if text != Mandatregeln.gesperrt, let f = stand?.vorschau.fehler {
             FehlerZeile(text: f, erneut: erneut)
-        } else if let text = mandatAktion?.text {
+        } else if let text {
             Text(text).font(.footnote).foregroundStyle(Farbe.ink2).padding(.horizontal, 4)
         }
     }
@@ -418,7 +419,9 @@ private struct MandatFormular: View {
         let (iban, inhaber, ja, bisher, text, konto) = (iban, kontoinhaber, bestaetigt, bisher, mandatstext, angemeldet)
         senden {
             if let unbeantwortet {
-                guard let stand = await nachsehen(), angemeldet == unbeantwortet.konto else { return .fehler(KontoLogik.mandatOhneAntwort) }
+                guard konto == unbeantwortet.konto, let stand = await nachsehen(), angemeldet == konto else {
+                    return .fehler(KontoLogik.mandatOhneAntwort)
+                }
                 if let jetzt = KontoLogik.mandatKennung(stand), jetzt != unbeantwortet.vorher {
                     // Erledigt. Ein neuer Auftrag beginnt von vorn.
                     (self.iban, kontoinhaber, zugestimmt, self.unbeantwortet) = ("", "", nil, nil)

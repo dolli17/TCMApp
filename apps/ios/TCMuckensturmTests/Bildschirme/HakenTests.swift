@@ -620,27 +620,29 @@ final class HakenTests: BildschirmTestfall {
         XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 2)
     }
 
-    /// Waehrend des Nachsehens meldet ein Link ein anderes Konto an: Dessen Zugang bekommt das Mandat nicht.
+    /// Waehrend des Nachsehens meldet ein Link ein anderes Konto an: Dessen Zugang bekommt das Mandat nicht. Tippt das andere
+    /// Konto und wechselt zurueck, geht auch nichts hinaus.
     func testKontowechselBeimNachsehen() async throws {
-        let (a, neu) = (Attrappe(), DispatchGroup())
+        let (a, ohne) = (Attrappe(), try Beispiel.beispiel("mein_mandat-ohne"))
         try await mandatOhneAntwort(a)
-        neu.enter()
-        a.setze("mein_mandat", .sobald(neu, try Beispiel.beispiel("mein_mandat-ohne")))
-        let geladen = a.aufrufe("mein_mandat").count
-        XCTAssertTrue(buehne.tippe(Mandatregeln.hinzufuegen))
-        await buehne.atme(0.4)
-        XCTAssertEqual(a.aufrufe("mein_mandat").count, geladen + 1)
         var andere = Beispiel.sitzung()
         andere.user.id = UUID()
-        a.speicher.lege(andere, unter: Attrappe.speicherSchluessel)
-        neu.leave()
-        await buehne.atme(1)
-        await uhr.vor(220)
-        await buehne.atme(0.6)
-        XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
-        XCTAssertTrue(frei(Mandatregeln.hinzufuegen), "Nachgesehen ist, gesendet nichts.")
-        await nochmalMandat()
-        XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1, "Auch beim dritten Mal nicht.")
+        for danach in [andere, Beispiel.sitzung()] {
+            let neu = DispatchGroup()
+            neu.enter()
+            a.setze("mein_mandat", .sobald(neu, ohne))
+            XCTAssertTrue(buehne.tippe(Mandatregeln.hinzufuegen))
+            await buehne.atme(0.4)
+            a.speicher.lege(danach, unter: Attrappe.speicherSchluessel)
+            neu.leave()
+            await buehne.atme(1)
+            await uhr.vor(220)
+            await buehne.atme(0.6)
+            XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 1)
+            XCTAssertTrue(frei(Mandatregeln.hinzufuegen), "Gesendet ist nichts.")
+        }
+        await sende(Mandatregeln.hinzufuegen, "mandat_erteilen", a)
+        XCTAssertEqual(a.aufrufe("mandat_erteilen").count, 2, "Im eigenen Konto schon.")
     }
 
     /// Ob ein Mandat moeglich ist, liess sich nicht laden. Das heisst nicht, dass der Verein nichts eingerichtet hat.
@@ -654,6 +656,19 @@ final class HakenTests: BildschirmTestfall {
         let fehlt = await buehne.warteAuf([KontoLogik.mandatFehlt, DbFehler.allgemeinerFehlerText, "Noch einmal"])
         XCTAssertEqual(fehlt, [])
         XCTAssertFalse(buehne.enthaelt(Mandatregeln.nichtEingerichtet))
+    }
+
+    /// Ein gesperrtes Mandat klaert der Vorstand. Daran aendert auch „Noch einmal“ nichts.
+    func testGesperrtOhneVorschau() async throws {
+        let a = Attrappe()
+        a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat").replacingOccurrences(of: #""stand": "aktiv""#, with: #""stand": "gesperrt""#))
+        a.setze("mandat_vorschau", .json("<html>Wartung</html>"))
+        buehne.zeige(KontoBildschirm().environment(zustand).environment(a.sitzung()))
+        await buehne.warteAuf(["Noah Brandt"])
+        zustand.pfad = [.blatt(.bank)]
+        let fehlt = await buehne.warteAuf([Mandatregeln.gesperrt])
+        XCTAssertEqual(fehlt, [])
+        XCTAssertFalse(buehne.enthaelt("Noch einmal"), "\(buehne.texte())")
     }
 
     /// Geschlossen, waehrend noch nachgesehen wird: Dann geht nichts mehr hinaus, auch nicht, solange die Seite noch gleitet.

@@ -189,9 +189,9 @@ final class KontoBildschirmTests: BildschirmTestfall {
         await blatt(.bank, Attrappe(), erwartet: ["Bankverbindung & Mandat", "TCM-2026-00006", "Eva Elternteil", "0007"])
     }
 
-    func testBlattBankOhneMandat() async {
+    func testBlattBankOhneMandat() async throws {
         let a = Attrappe()
-        a.setze("mein_mandat", json: #"{"mandat":null,"braucht_mandat":true}"#)
+        a.setze("mein_mandat", json: try Beispiel.beispiel("mein_mandat-ohne"))
         await blatt(.bank, a, erwartet: ["Bankverbindung & Mandat"], schemata: [.hell])
     }
 
