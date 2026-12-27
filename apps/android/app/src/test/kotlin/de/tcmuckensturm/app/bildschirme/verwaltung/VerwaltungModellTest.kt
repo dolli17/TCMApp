@@ -119,6 +119,15 @@ class VerwaltungModellTest {
         assertEquals(3, q.ladeZaehler)
     }
 
+    /** Sonst stuende "gesperrt" noch da, waehrend offen ist, ob der naechste Versuch ankam. */
+    @Test
+    fun derNaechsteVersuchNimmtDieMeldungMit() = runTest {
+        val m = geladen()
+        m.melden("1 Platz gesperrt.")
+        m.ausgang(PlatzErgebnis(false, "Keine Verbindung.", ohneAntwort = true), "Die Plätze sind vielleicht schon gesperrt.")
+        assertNull(m.meldung)
+    }
+
     @Test
     fun kollisionenFragenUndAblehnungenStehenAmKnopf() = runTest {
         val m = geladen()

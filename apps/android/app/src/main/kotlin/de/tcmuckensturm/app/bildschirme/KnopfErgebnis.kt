@@ -296,8 +296,7 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
                 laeuftVoll = anteil > 0f
                 stand = ergebnis
                 if (ergebnis !is Knopfstand.Geschafft) haelt = (ergebnis as? Knopfstand.Gescheitert)?.fehler?.ohneAntwort == true
-                // Unter dem Haken bleibt der Platz des alten Grunds stehen, sonst rueckte der Inhalt noch einmal.
-                if (ergebnis !is Knopfstand.Geschafft) grund = (ergebnis as? Knopfstand.Gescheitert)?.fehler
+                grund = (ergebnis as? Knopfstand.Gescheitert)?.fehler
                 if (!zuSehen) abschliessen(Abschluss.VERPASST)
             }
         }
@@ -320,7 +319,7 @@ class Knopfvorgang(anfang: Knopfstand = Knopfstand.Ruhe) : RetainObserver {
     }
 
     /** Der Grund, der an diesem Feld steht. */
-    fun feldfehler(feld: String): String? = grund?.takeIf { it.feld == feld && !bestaetigt }?.text
+    fun feldfehler(feld: String): String? = grund?.takeIf { it.feld == feld }?.text
 
     /**
      * Um jede Eingabe, die zum Knopf gehoert: Wer etwas aendert, hat den Fehler gelesen. Nach dem Absenden aendert
@@ -393,7 +392,7 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
      */
     internal var amKnopf: Knopffehler? by mutableStateOf(
         vorgang.grund.ohneFeld().takeIf {
-            !vorgang.bestaetigt && (vorgang.stand !is Knopfstand.Gescheitert || vorgang.gemeldet == vorgang.nummer)
+            vorgang.stand !is Knopfstand.Gescheitert || vorgang.gemeldet == vorgang.nummer
         },
     )
         private set
@@ -467,7 +466,10 @@ class Knopfbild internal constructor(internal val vorgang: Knopfvorgang) {
         animate(vorgang.anteil, 1f, animationSpec = tween(180)) { wert, _ -> vorgang.anteil = wert }
     }
 
-    /** Kreis, dann Haken. Der Knopf bleibt so stehen, bis die Seite wechselt. */
+    /**
+     * Kreis, dann Haken. Der Knopf bleibt so stehen, bis die Seite wechselt, und mit ihm der Platz des Grunds vom
+     * Versuch davor ([amKnopf]): Sonst rueckte der Inhalt noch einmal.
+     */
     private suspend fun gelingen(beiHaken: () -> Unit): Unit = coroutineScope {
         launch { blenden(ausruf, 0f) }
         launch { blenden(rot, 0f) }

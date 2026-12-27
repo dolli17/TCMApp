@@ -97,6 +97,8 @@ object KontoLogik {
     // ---- Ohne Antwort: erst nachsehen, dann noch einmal ------------------------
 
     const val MANDAT_OFFEN = "Keine Antwort erhalten. Dein Mandat ist vielleicht schon erteilt. Sieh zuerst unter „Bankverbindung & Mandat“ nach."
+    const val EINWILLIGUNG_OFFEN = "Keine Antwort erhalten. Sieh unter „Einwilligungen“ nach, ob die Änderung schon gilt."
+    const val FREITEXT_OFFEN = "Keine Antwort erhalten. Lässt sich „Sichern“ noch antippen, ist dein Text nicht gespeichert."
     const val KUENDIGEN_OFFEN =
         "Keine Antwort erhalten. Schließe das Blatt und sieh nach: Steht unten „${Kuendigung.ZURUECKNEHMEN}“, ist sie schon eingereicht."
     const val ZURUECKNEHMEN_OFFEN =

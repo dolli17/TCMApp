@@ -162,7 +162,7 @@ data class KontoZustand(
     val laedt: Boolean = true,
     /** Ziehen zum Aktualisieren oder "Erneut versuchen" laeuft. */
     val aktualisiert: Boolean = false,
-    /** Seit diesem Stand hat ein Formular etwas geaendert, und der neue ist noch unterwegs. */
+    /** Seit diesem Stand hat ein Formular etwas geaendert oder ist gerade dabei, und der neue ist noch nicht da. */
     val veraltet: Boolean = false,
 )
 
@@ -190,6 +190,9 @@ class KontoModell(
     private var gezogen = 0
     private var geaendert = 0
 
+    /** Einwilligungen, deren Ausgang noch offen ist. */
+    private var unterwegs = 0
+
     fun gemeldet() {
         _meldung.value = null
     }
@@ -203,9 +206,22 @@ class KontoModell(
         override suspend fun entferneMerkmal(code: String, option: String?) = zuEnde(vorgang) { direkt.entferneMerkmal(code, option) }
     }
 
-    /** Laeuft weiter, auch wenn die Formularseite weg ist. */
+    /**
+     * Laeuft weiter, auch wenn die Formularseite weg ist. Wer sie so lange wieder oeffnet, wartet: Auf dem alten Stand
+     * naehme der naechste Tipp die Aenderung zurueck.
+     */
     private suspend fun zuEnde(vorgang: Knopfvorgang, tun: suspend () -> Ergebnis): Ergebnis {
-        val lauf = viewModelScope.async { tun() }
+        unterwegs++
+        _zustand.update { it.copy(veraltet = true) }
+        val lauf = viewModelScope.async {
+            val r = tun()
+            // Der Grund schickt auf die Seite: Dann steht dort schon, was vielleicht doch angekommen ist.
+            if (r.ohneAntwort) geaendert().join()
+            unterwegs--
+            // Nach einem Erfolg folgt das Laden gleich, siehe unten und auf der Seite selbst.
+            if (!r.ok && unterwegs == 0 && gezeigt >= geaendert) _zustand.update { it.copy(veraltet = false) }
+            r
+        }
         try {
             val r = lauf.await()
             // Blendet die Seite gerade aus, laese die Absage dort niemand mehr. Kommt sie wieder (anderer Tab), steht sie dort.
@@ -214,7 +230,7 @@ class KontoModell(
         } catch (e: CancellationException) {
             viewModelScope.launch {
                 val r = lauf.await()
-                if (r.ok) laden(Art.STILL) else melden(Hinweis(ok = false, r.meldung))
+                if (r.ok) geaendert() else melden(Hinweis(ok = false, if (r.ohneAntwort) KontoLogik.EINWILLIGUNG_OFFEN else r.meldung))
             }
             throw e
         }
@@ -241,7 +257,7 @@ class KontoModell(
             if (nr < gezeigt) return@launch
             gezeigt = nr
             _zustand.update {
-                KontoZustand(inhalt = neu, laedt = false, aktualisiert = it.aktualisiert && nr < gezogen, veraltet = it.veraltet && nr < geaendert)
+                KontoZustand(inhalt = neu, laedt = false, aktualisiert = it.aktualisiert && nr < gezogen, veraltet = it.veraltet && (unterwegs > 0 || nr < geaendert))
             }
         }
     }
@@ -820,7 +836,8 @@ private fun ColumnScope.Einstellungen(
     }
     Karte { push() }
     Karte {
-        if (d != null && KontoLogik.zeigeEinwilligungen(d.merkmale.wert)) {
+        // Nicht geladen heisst nicht, dass es keine gibt: Dort steht dann der Ladefehler.
+        if (d != null && (d.merkmale.fehler != null || KontoLogik.zeigeEinwilligungen(d.merkmale.wert))) {
             SymbolZeile(Icons.Outlined.Check, "Einwilligungen") { oeffnen(KontoBlatt.EINWILLIGUNGEN) }
             Trennlinie(52.dp)
         }

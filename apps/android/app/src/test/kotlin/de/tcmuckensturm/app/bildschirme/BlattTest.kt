@@ -128,7 +128,7 @@ class BlattTest {
                 bild = it
                 GrossKnopf("Speichern", Modifier.testTag(KNOPF), bild = it) { b.vorgang.senden { neueAntwort().await() } }
             }
-            Spacer(Modifier.height(900.dp))
+            Spacer(Modifier.testTag(DARUNTER).height(900.dp))
         }
     }
 
@@ -634,12 +634,14 @@ class BlattTest {
         antworte(Knopfstand.Gescheitert(Knopffehler("Das ging nicht.")))
         warte(1_000)
         compose.onNodeWithText("Das ging nicht.").assertIsDisplayed()
-        val vorher = compose.onNodeWithTag(KNOPF).fetchSemanticsNode().positionInRoot
+        // Der Grund steht unter dem Knopf: Ob sein Platz bleibt, zeigt erst, was darunter kommt.
+        fun stehen() = listOf(KNOPF, DARUNTER).map { compose.onNodeWithTag(it).fetchSemanticsNode().positionInRoot }
+        val vorher = stehen()
         ausloesen()
         antworte()
         repeat(30) {
             warte(16)
-            assertEquals("Bild $it", vorher, compose.onNodeWithTag(KNOPF).fetchSemanticsNode().positionInRoot)
+            assertEquals("Bild $it", vorher, stehen())
         }
         compose.onNodeWithText("Das ging nicht.").assertDoesNotExist()
         warte(200)
@@ -661,5 +663,6 @@ class BlattTest {
 
     private companion object {
         const val KNOPF = "knopf"
+        const val DARUNTER = "darunter"
     }
 }

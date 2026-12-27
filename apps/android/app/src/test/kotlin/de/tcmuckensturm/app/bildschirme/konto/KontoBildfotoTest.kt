@@ -427,6 +427,16 @@ class KontoBildfotoTest {
         assertEquals(listOf(KontoBlatt.PASSWORT), blaetter)
     }
 
+    /** Nicht geladen heisst nicht, dass es keine gibt: Ohne die Zeile kaeme niemand zu "Noch einmal". */
+    @Test
+    fun einwilligungenBleibenNachEinemLadefehlerErreichbar() {
+        val blaetter = mutableListOf<KontoBlatt>()
+        val ohne = KontoBeispiel.inhalt.copy(merkmale = Abschnitt.Fehler("Keine Verbindung zum Server."))
+        compose.setContent { TcmTheme(dunkel = false) { Seite(ohne, seite = KontoSeite.EINSTELLUNGEN, oeffnen = { blaetter += it }) } }
+        compose.onNodeWithText("Einwilligungen").performClick()
+        assertEquals(listOf(KontoBlatt.EINWILLIGUNGEN), blaetter)
+    }
+
     /** Mit Aenderungen geht Zurueck nicht einfach zu: erst kommt "Änderungen verwerfen?". */
     @Test
     fun formularFragtVorDemVerwerfen() {

@@ -31,6 +31,8 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.Blatt
 import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
+import de.tcmuckensturm.app.bildschirme.Knopfstand
+import de.tcmuckensturm.app.bildschirme.Knopfvorgang
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.bildschirme.rememberBlatt
 import de.tcmuckensturm.app.daten.Antwort
@@ -85,7 +87,7 @@ class KontoAblaufTest {
     private var aktionen: KontoAktionen = object : KontoAktionen {
         private suspend fun frage(was: String) = CompletableDeferred<Ergebnis>().also { antworten += was to it }.await()
         override suspend fun speichereProfil(neu: Map<String, String>, alt: Map<String, String>) = frage("profil ${neu["notfall_name"]}")
-        override suspend fun speichereTennis(lk: String, nuligaId: String) = frage("tennis")
+        override suspend fun speichereTennis(lk: String, nuligaId: String) = frage("tennis $lk $nuligaId")
         override suspend fun setzeMerkmal(code: String, option: String?, text: String?) = frage("$code=$text")
         override suspend fun entferneMerkmal(code: String, option: String?) = frage("$code weg")
         override suspend fun erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Boolean) = frage("mandat")
@@ -301,6 +303,39 @@ class KontoAblaufTest {
         compose.waitForIdle()
         warte(64)
         feld("Name").assertTextContains("Vom Server")
+    }
+
+    /** Der Tipp auf den Knopf kommt vor dem naechsten Bild: Abgeschickt wird trotzdem, was im Feld steht. */
+    private fun schreibeUndTippe(feld: String, text: String, knopf: SemanticsNodeInteraction) {
+        schreibe(feld, "1,1")
+        feld(feld).performTextReplacement(text)
+        knopf.performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    @Test
+    fun derLetzteBuchstabeKommtMit() {
+        zeige(KontoBlatt.NOTFALL)
+        schreibeUndTippe("Name", "Jule Meier", knopf("Speichern"))
+        assertEquals("profil Jule Meier", antworten.single().first)
+    }
+
+    @Test
+    fun derLetzteBuchstabeKommtMitBeimTennis() {
+        zeige(KontoBlatt.TENNIS)
+        schreibeUndTippe(KontoLogik.NULIGA_LABEL, "87654321", knopf("Speichern"))
+        antworte(Ergebnis.fehler("Nein."))
+        warte(1_500)
+        schreibeUndTippe(Lk.FELD_LABEL, "9,9", knopf("Speichern"))
+        assertEquals(listOf("tennis LK14,5 87654321", "tennis LK9,9 87654321"), antworten.map { it.first })
+    }
+
+    @Test
+    fun derLetzteBuchstabeKommtMitBeimSichern() {
+        zeige(KontoBlatt.EINWILLIGUNGEN, mitTexten("alt", "alt"))
+        schreibeUndTippe("Trikotname", "MEIER", compose.onAllNodesWithText("Sichern")[0])
+        assertEquals("trikot=MEIER", antworten.single().first)
     }
 
     // ---- Wo Wiederholen etwas doppelt taete ------------------------------------------------
@@ -553,37 +588,157 @@ class KontoAblaufTest {
         compose.onNodeWithText("Das geht nicht.").assertDoesNotExist()
     }
 
-    /** Vielleicht kam es an: Dann zeigt es der neue Stand und nicht mehr der Satz von vorhin. Kam es nicht an, bleibt er. */
-    @Test
-    fun ohneAntwortGiltDerGrundBisDasMerkmalSichAendert() {
-        zeige(KontoBlatt.EINWILLIGUNGEN, mitTexten("alt", "alt"))
-        schreibe("Trikotname", "MEIER")
-        schreibe("Allergien", "Nüsse")
-        sichern(0, Ergebnis.fehler(KEIN_NETZ, ohneAntwort = true))
-        inhalt = mitTexten("alt", "Nüsse")
-        sichern(1, Ergebnis.erfolg("Gespeichert."))
-        compose.onNodeWithText(KEIN_NETZ).assertExists()
-        inhalt = mitTexten("MEIER", "Nüsse")
-        compose.waitForIdle()
-        warte(200)
-        compose.onNodeWithText(KEIN_NETZ).assertDoesNotExist()
-        feld("Trikotname").assertTextContains("MEIER")
-    }
-
-    /** Umschalten darf man noch einmal. Neu geladen wird nicht: Ohne Netz stuende sonst nur noch der Ladefehler da. */
+    /** Vielleicht kam es an. Der Knopf zeigt es, und der Satz sagt, wie. */
     @Test
     fun sichernOhneAntwortBehaeltAlles() {
+        zeige(KontoBlatt.EINWILLIGUNGEN, mitTexten("alt", "alt"))
+        schreibe("Trikotname", "MEIER ")
+        sichern(0, Ergebnis.fehler(KEIN_NETZ, ohneAntwort = true))
+        compose.onNodeWithText(KontoLogik.FREITEXT_OFFEN).assertExists()
+        feld("Trikotname").assertTextContains("MEIER ")
+        compose.onAllNodesWithText("Sichern")[0].assertIsEnabled()
+        inhalt = mitTexten("MEIER", "alt")
+        compose.waitForIdle()
+        warte(200)
+        compose.onAllNodesWithText("Sichern")[0].assertIsNotEnabled()
+    }
+
+    /** Ohne Netz scheitert auch das Laden danach: Vorgelesen wird es trotzdem, und der Grund steht da, sobald die Karten es tun. */
+    @Test
+    fun schalterOhneAntwort() {
+        zeige(KontoBlatt.EINWILLIGUNGEN)
+        compose.onAllNodes(isToggleable())[0].performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+        inhalt = KontoBeispiel.inhalt.copy(merkmale = Abschnitt.Fehler(KEIN_NETZ))
+        antworte(Ergebnis.fehler(KEIN_NETZ, ohneAntwort = true))
+        warte(200)
+        compose.onNodeWithText(KEIN_NETZ).assertExists()
+        feld(KontoLogik.EINWILLIGUNG_OFFEN).assertExists()
+        inhalt = KontoBeispiel.inhalt
+        compose.waitForIdle()
+        warte(200)
+        compose.onNodeWithText(KontoLogik.EINWILLIGUNG_OFFEN).assertExists()
+    }
+
+    /** Leerzeichen am Rand speichert die Datenbank nicht, und zurueckgestellt ist nichts mehr zu sichern. */
+    @Test
+    fun wiederWieGesichertIstKeinEntwurf() {
+        zeige(KontoBlatt.EINWILLIGUNGEN, mitTexten("alt", "alt"))
+        schreibe("Trikotname", " alt ")
+        compose.onAllNodesWithText("Sichern")[0].assertIsNotEnabled()
+        schreibe("Trikotname", "MEIER")
+        schreibe("Trikotname", "alt")
+        inhalt = mitTexten("Vom Server", "alt")
+        compose.waitForIdle()
+        warte(64)
+        feld("Trikotname").assertTextContains("Vom Server")
+    }
+
+    /** Waehrend genau dieser Text gesichert wird, ist auch der alte eine Eingabe: Sonst stuende danach der neue da. */
+    @Test
+    fun zurueckgestelltWaehrendDesSicherns() {
         zeige(KontoBlatt.EINWILLIGUNGEN, mitTexten("alt", "alt"))
         schreibe("Trikotname", "MEIER")
         compose.onAllNodesWithText("Sichern")[0].performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         warte(64)
-        antworte(Ergebnis.fehler(KEIN_NETZ, ohneAntwort = true))
+        schreibe("Trikotname", "alt")
+        inhalt = mitTexten("MEIER", "alt")
+        antworte(Ergebnis.erfolg("Gespeichert."))
         warte(200)
-        compose.onNodeWithText(KEIN_NETZ).assertExists()
-        feld("Trikotname").assertTextContains("MEIER")
-        assertEquals(0, nachgeladen)
+        feld("Trikotname").assertTextContains("alt")
         compose.onAllNodesWithText("Sichern")[0].assertIsEnabled()
+    }
+
+    /** Auf dem alten Stand naehme der naechste Tipp zurueck, was gerade gespeichert wird. */
+    @Test
+    fun neuGeoeffnetWartenAuchDieEinwilligungen() {
+        veraltet = true
+        zeige(KontoBlatt.EINWILLIGUNGEN, mitTexten("alt", "alt"))
+        feld("Trikotname").assertDoesNotExist()
+        feld("Zurück").assertIsEnabled()
+        inhalt = mitTexten("MEIER", "alt")
+        veraltet = false
+        compose.waitForIdle()
+        warte(64)
+        feld("Trikotname").assertTextContains("MEIER")
+        // Einmal offen, zeigen sie immer den neuesten Stand und verschwinden nicht mehr.
+        inhalt = mitTexten("MEIER", "Pollen")
+        veraltet = true
+        compose.waitForIdle()
+        warte(64)
+        feld("Allergien").assertTextContains("Pollen")
+    }
+
+    /** Vom Absenden bis zum neuen Stand gilt der alte nicht, auch wenn dazwischen ein anderes Laden fertig wird. */
+    @Test
+    fun abDemSichernIstDerStandAlt() {
+        val tore = List(4) { CountDownLatch(1) }
+        val gefragt = AtomicInteger()
+        val server = Serverattrappe().apply {
+            rpc("mein_profil") {
+                tore[gefragt.getAndIncrement()].await()
+                Antwort.dbFehler("Nein.")
+            }
+        }
+        val client = server.client()
+        val modell = KontoModell(Kontodaten(client), Startdaten(client))
+        fun bis(ist: () -> Boolean) = compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            ist()
+        }
+        fun alt() = modell.zustand.value.veraltet
+
+        /** Schickt ab und verlaesst die Seite. */
+        fun sichernUndGehen(): CompletableDeferred<Ergebnis> {
+            val vorgang = Knopfvorgang()
+            val direkt = modell.mitMeldungDahinter(aktionen, vorgang)
+            compose.runOnUiThread {
+                vorgang.senden {
+                    direkt.setzeMerkmal("trikot", text = "MEIER")
+                    Knopfstand.Ruhe
+                }
+                vorgang.beenden()
+            }
+            bis { antworten.lastOrNull()?.second?.isCompleted == false }
+            return antworten.last().second
+        }
+
+        val absage = sichernUndGehen()
+        assertTrue(alt())
+        val dazwischen = modell.erscheinen()
+        tore[0].countDown()
+        bis { dazwischen.isCompleted }
+        assertTrue("das Laden von vor der Antwort zaehlt nicht", alt())
+        absage.complete(Ergebnis.fehler("Das ist zu lang."))
+        bis { !alt() }
+        assertEquals("abgelehnt ist nichts neu", 1, gefragt.get())
+        bis { modell.meldung.value?.text == "Das ist zu lang." }
+
+        modell.gemeldet()
+        val offen = sichernUndGehen()
+        offen.complete(Ergebnis.fehler(KEIN_NETZ, ohneAntwort = true))
+        bis { gefragt.get() == 2 }
+        assertTrue(alt())
+        assertNull("erst nachsehen, dann schicken", modell.meldung.value)
+        tore[1].countDown()
+        bis { !alt() }
+        bis { modell.meldung.value?.text == KontoLogik.EINWILLIGUNG_OFFEN }
+
+        modell.gemeldet()
+        val erfolg = sichernUndGehen()
+        val vorDerAntwort = modell.erscheinen()
+        bis { gefragt.get() == 3 }
+        erfolg.complete(Ergebnis.erfolg("Gespeichert."))
+        bis { gefragt.get() == 4 }
+        tore[2].countDown()
+        bis { vorDerAntwort.isCompleted }
+        assertTrue("auch danach nicht", alt())
+        tore[3].countDown()
+        bis { !alt() }
+        assertNull(modell.meldung.value)
+        runBlocking { client.close() }
     }
 
     /** Zurueck geht auch waehrend des Speicherns. Die Absage steht dann auf der Seite dahinter, ein Erfolg braucht keinen Satz. */

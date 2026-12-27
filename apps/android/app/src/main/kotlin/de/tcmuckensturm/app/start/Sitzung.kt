@@ -220,6 +220,8 @@ class Sitzung(
     fun linkOeffnen(adresse: String): Boolean {
         val link = Passwortlink.auswerten(adresse) ?: return false
         _linkRunde.value += 1
+        // Was vom alten Link noch zu melden war, stuende sonst ueber dem neuen.
+        _meldung.value = null
         offenerLink = link
         ausfuehren(PasswortAblauf.beimOeffnen(link, angemeldetesKonto()))
         return true

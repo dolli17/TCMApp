@@ -195,8 +195,7 @@ fun KontoBlatt.titel(): String = when (this) {
 }
 
 /** Diese Formulare aendern, was geladen ist. */
-private val KontoBlatt.aendertGeladenes: Boolean
-    get() = this != KontoBlatt.EINWILLIGUNGEN && this != KontoBlatt.BANK && this != KontoBlatt.PASSWORT
+private val KontoBlatt.aendertGeladenes: Boolean get() = this != KontoBlatt.BANK && this != KontoBlatt.PASSWORT
 
 /**
  * Schickt ab und laedt dahinter gleich neu, auch ohne Antwort: Dort zeigt sich, ob es doch geklappt hat. `offen`: was
@@ -273,7 +272,8 @@ fun KontoBlattInhalt(
     @Suppress("NAME_SHADOWING")
     val inhalt = when (art) {
         // Zeigen immer den neuesten Stand.
-        KontoBlatt.EINWILLIGUNGEN, KontoBlatt.BANK -> inhalt
+        KontoBlatt.EINWILLIGUNGEN -> blatt.geladen(inhalt) { false }
+        KontoBlatt.BANK -> inhalt
         KontoBlatt.MANDAT -> blatt.fest(blatt.geladen(inhalt) { it?.mandatFehler != null })
         else -> blatt.fest(blatt.geladen(inhalt) { it?.profil?.fehler != null })
     }
@@ -323,7 +323,7 @@ fun KontoBlattInhalt(
         KontoBlatt.EINWILLIGUNGEN -> FormSeite(titel, blatt) {
             val fehler = inhalt?.merkmale?.fehler
             if (fehler != null) {
-                FehlerKarte(fehler, erneut = nochmal.aktion)
+                MitAnsage(blatt) { FehlerKarte(fehler, erneut = nochmal.aktion) }
             } else {
                 Einwilligungen(KontoLogik.merkmale(inhalt?.merkmale?.wert.orEmpty()), aktionen, blatt, nachladen)
             }
@@ -585,7 +585,7 @@ private fun Stammdatenformular(
         }
     }
 
-    FormSeite(titel, blatt, geaendert = geaendert, speichern = { speichern(neu, felder) }) {
+    FormSeite(titel, blatt, geaendert = geaendert, speichern = { speichern(werte + entwurf, felder) }) {
         kopf()
         for (reihe in reihen) {
             FeldReihe { breite ->
@@ -639,7 +639,7 @@ private fun TennisFormular(
 
     val absenden: () -> Unit = {
         senden(null, setOf("lk", "nuliga_id")) {
-            when (val e = Profil.tennisEingabePruefen(lk, nuliga)) {
+            when (val e = Profil.tennisEingabePruefen(lkNeu ?: lkVorher, nuligaNeu ?: nuligaVorher)) {
                 is Profil.Tennis.Fehler -> Ergebnis.fehler(e.meldung, if (e.meldung == Profil.NULIGA_ID_FEHLER) "nuliga_id" else "lk")
                 is Profil.Tennis.Ok -> aktionen.speichereTennis(e.lk ?: "", e.nuligaId ?: "")
             }
@@ -704,40 +704,37 @@ private fun TennisFormular(
 @Composable
 private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, blatt: Blatt, nachladen: () -> Job?) {
     val f = TcmTheme.farben
-    val haptik = LocalHapticFeedback.current
     val vorgang = blatt.vorgang
     val laeuft = vorgang.laeuft
     // Noch nicht gesicherte Texte. Am Blatt, damit sie auch einen Fehler beim Laden ueberstehen.
     var texte by blatt.merken("texte") { emptyMap<String, String>() }
     // Der Grund je Merkmal: Gelingt oder scheitert ein anderes, bleibt er stehen.
-    var gruende by blatt.merken("gruende") { emptyMap<String, Pair<Merkmal, Ergebnis>>() }
-    var gemeldet by blatt.merken<Ergebnis?>("gemeldet") { null }
-
-    // Ohne Antwort nur, solange das Merkmal noch so dasteht wie beim Versuch. Sonst kam er an, und "noch einmal" naehme
-    // die Einwilligung zurueck.
-    fun grund(m: Merkmal): String? = gruende[m.code]?.let { (vorher, r) -> r.meldung.takeIf { !r.ohneAntwort || vorher == m } }
+    var gruende by blatt.merken("gruende") { emptyMap<String, String>() }
+    var gemeldet by blatt.gemeldet()
+    // Das zuletzt abgeschickte Merkmal.
+    var gesendet by blatt.merken<String?>("gesendet") { null }
 
     fun ausfuehren(m: Merkmal, tun: suspend () -> Ergebnis) {
+        if (vorgang.gesperrt) return
         val entwurf = texte[m.code]
+        gesendet = m.code
         vorgang.senden {
-            val r = tun()
+            // Ohne Antwort ist hier schon neu geladen (KontoModell): Der Grund schickt auf diese Seite.
+            val r = tun().let {
+                if (it.ohneAntwort) it.copy(meldung = if (entwurf == null) KontoLogik.EINWILLIGUNG_OFFEN else KontoLogik.FREITEXT_OFFEN) else it
+            }
             // Die Absage gilt einem Text, der nicht mehr dasteht.
             if (!r.ok && !r.ohneAntwort && texte[m.code] != entwurf) return@senden Knopfstand.Ruhe
             gemeldet = r
-            gruende = if (r.ok) gruende - m.code else gruende + (m.code to (m to r))
-            // Nur dann: Ohne Netz scheiterte auch das Laden, und statt des Grunds stuende eine leere Seite da. Noch
-            // einmal umzuschalten schadet nie.
-            if (r.ok) nachladen()?.join()
+            gruende = if (r.ok) gruende - m.code else gruende + (m.code to r.meldung)
             if (!r.ok) return@senden Knopfstand.Gescheitert(Knopffehler(r.meldung, feld = m.code, ohneAntwort = r.ohneAntwort))
+            nachladen()?.join()
             // Erst jetzt steht der neue Wert da. Andere Entwuerfe und was seither getippt wurde, bleiben (TCM-172).
             if (texte[m.code] == entwurf) texte = texte - m.code
             Knopfstand.Ruhe
         }
     }
 
-    LaunchedEffect(gemeldet) {
-        gemeldet?.let { haptik.performHapticFeedback(if (it.ok) HapticFeedbackType.Confirm else HapticFeedbackType.Reject) }
-    }
     // Wie im Entwurf: jede Einwilligung als eigene Karte.
     for (m in merkmale) {
         if (m.darstellung == Merkmal.Darstellung.JA_NEIN) {
@@ -746,7 +743,7 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
                 m.beschreibung.takeIf { it.isNotEmpty() },
                 if (m.gesetzt && seit != null) "Erteilt am ${KontoLogik.tagDatum(seit)}." else null,
             ).joinToString(" ")
-            SchalterKarte(m.name, text, an = m.gesetzt, gesperrt = laeuft, Modifier.zeigtFehler(vorgang, m.code), grund(m)) { ja ->
+            SchalterKarte(m.name, text, an = m.gesetzt, gesperrt = laeuft, Modifier.zeigtFehler(vorgang, m.code), gruende[m.code]) { ja ->
                 if (ja != m.gesetzt) {
                     ausfuehren(m) { if (ja) aktionen.setzeMerkmal(m.code, option = "true") else aktionen.entferneMerkmal(m.code) }
                 }
@@ -783,22 +780,27 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
                         label = m.name,
                         wert = text,
                         aendern = {
-                            texte = texte + (m.code to it)
+                            // Zurueckgestellt ist es kein Entwurf mehr, ausser genau dieses Merkmal wird gerade gesichert.
+                            val unterwegs = vorgang.laeuft && gesendet == m.code
+                            texte = if (it == gespeichert && !unterwegs) texte - m.code else texte + (m.code to it)
                             gruende = gruende - m.code
                         },
                         stil = FeldStil.GRAU,
-                        fehler = grund(m),
+                        fehler = gruende[m.code],
                         hinweis = m.beschreibung.ifEmpty { null },
                         tastatur = KeyboardOptions(keyboardType = if (m.istZahl) KeyboardType.Decimal else KeyboardType.Text),
                     )
                     // Steht immer da: Kaeme es erst beim Tippen, schoebe es die Karten darunter weg.
-                    val offen = text != gespeichert && !laeuft
+                    // Die Datenbank speichert ohne Leerzeichen am Rand.
+                    val offen = Profil.trim(text) != gespeichert && !laeuft
                     Box(
                         Modifier
                             .align(Alignment.End)
                             .heightIn(min = 48.dp)
                             .knopf(RoundedCornerShape(8.dp), Color.Transparent, klein = true, gesperrt = !offen, haptik = false) {
-                                ausfuehren(m) { aktionen.setzeMerkmal(m.code, text = text) }
+                                // Jetzt gelesen: Der letzte Buchstabe ist vielleicht noch nicht gezeichnet.
+                                val jetzt = texte[m.code] ?: gespeichert
+                                if (Profil.trim(jetzt) != gespeichert) ausfuehren(m) { aktionen.setzeMerkmal(m.code, text = jetzt) }
                             }
                             .padding(horizontal = 8.dp),
                         contentAlignment = Alignment.Center,
@@ -808,16 +810,32 @@ private fun Einwilligungen(merkmale: List<Merkmal>, aktionen: KontoAktionen, bla
                 }
                 Merkmal.Darstellung.JA_NEIN -> {}
             }
-            if (m.darstellung != Merkmal.Darstellung.EINGABE) grund(m)?.let { GrundZeile(it) }
+            if (m.darstellung != Merkmal.Darstellung.EINGABE) gruende[m.code]?.let { GrundZeile(it) }
         }
     }
-    Box {
+    MitAnsage(blatt) {
         Text(
             "Was du hier setzt, kannst du jederzeit wieder zurücknehmen.",
             style = Entwurf.footnote,
             color = f.ink2,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
+    }
+}
+
+/** Wie die letzte Einwilligung ausging, bis es einmal gespuert und vorgelesen ist. */
+private fun Blatt.gemeldet() = merken<Ergebnis?>("gemeldet") { null }
+
+/** Auch neben dem Ladefehler: Ohne Netz steht er statt der Karten da. */
+@Composable
+private fun MitAnsage(blatt: Blatt, inhalt: @Composable () -> Unit) {
+    val haptik = LocalHapticFeedback.current
+    var gemeldet by blatt.gemeldet()
+    LaunchedEffect(gemeldet) {
+        gemeldet?.let { haptik.performHapticFeedback(if (it.ok) HapticFeedbackType.Confirm else HapticFeedbackType.Reject) }
+    }
+    Box {
+        inhalt()
         Ansage(gemeldet?.meldung) { gemeldet = null }
     }
 }
@@ -1048,7 +1066,9 @@ private fun PasswortAendern(email: String?, aktionen: KontoAktionen, blatt: Blat
 @Composable
 private fun EndeOhneStand(blatt: Blatt, inhalt: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ZurueckKopf(symbol = Icons.Outlined.Close, label = "Schließen", aktion = blatt::zurueck)
+        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp), contentAlignment = Alignment.CenterEnd) {
+            RunderKnopf(Icons.Outlined.Close, "Schließen", groesse = 36.dp, farbe = TcmTheme.farben.ink2, aktion = blatt::zurueck)
+        }
         Box(Modifier.padding(horizontal = 20.dp)) { inhalt() }
     }
 }

@@ -151,6 +151,8 @@ class VerwaltungModell(
      * Buchungen im Weg, fragt das Blatt (`kollision`). Geladen wird gleich, nicht erst nach dem Haken.
      */
     fun ausgang(e: PlatzErgebnis, vielleicht: String, kollision: (Int) -> Unit = {}): Knopfstand {
+        // Was vom Versuch davor noch dasteht, gilt diesem nicht.
+        meldung = null
         if (e.ok || e.ohneAntwort) still()
         return when {
             e.ok -> Knopfstand.Geschafft(e.meldung)
