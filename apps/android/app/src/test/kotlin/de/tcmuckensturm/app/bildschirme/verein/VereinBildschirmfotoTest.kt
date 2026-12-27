@@ -21,6 +21,11 @@ import androidx.compose.ui.test.performClick
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
 import de.tcmuckensturm.app.daten.ArbeitsdienstZeile
 import de.tcmuckensturm.app.daten.ArbeitsdienstEintrag
+import androidx.compose.runtime.remember
+import de.tcmuckensturm.app.bildschirme.Blatt
+import de.tcmuckensturm.app.bildschirme.Knopffehler
+import de.tcmuckensturm.app.bildschirme.Knopfstand
+import de.tcmuckensturm.app.daten.Anmeldung
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import androidx.compose.ui.test.onRoot
@@ -36,7 +41,6 @@ import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.Getraenk
 import de.tcmuckensturm.app.daten.VeranstaltungDetail
-import de.tcmuckensturm.app.daten.Vereinsdaten
 import de.tcmuckensturm.app.theme.TcmTheme
 import de.tcmuckensturm.kern.MitgliedEvent
 import de.tcmuckensturm.kern.Zeit
@@ -327,7 +331,7 @@ class VereinBildschirmfotoTest {
     // ---- Detail ----
 
     @Composable
-    private fun Detail(e: MitgliedEvent, wartePlatz: Int? = null, meldung: Vereinsdaten.Ergebnis? = null) = VeranstaltungSeite(
+    private fun Detail(e: MitgliedEvent, wartePlatz: Int? = null, meldung: String? = null) = VeranstaltungSeite(
         stand = VeranstaltungStand(detail = VeranstaltungDetail(e, wartePlatz), laedt = false, meldung = meldung),
         jetzt = Beispiele.jetzt,
         aktionen = VeranstaltungAktionen(),
@@ -336,13 +340,13 @@ class VereinBildschirmfotoTest {
     @Test
     @Config(qualifiers = "w412dp-h1300dp-xxhdpi")
     fun veranstaltungAngemeldetHell() = foto("verein-veranstaltung-hell", dunkel = false) {
-        Detail(Beispiele.fest, meldung = Vereinsdaten.Ergebnis(true, "Du bist angemeldet."))
+        Detail(Beispiele.fest, meldung = "Du bist angemeldet.")
     }
 
     @Test
     @Config(qualifiers = "w412dp-h1300dp-xxhdpi")
     fun veranstaltungAngemeldetDunkel() = foto("verein-veranstaltung-dunkel", dunkel = true) {
-        Detail(Beispiele.fest, meldung = Vereinsdaten.Ergebnis(true, "Du bist angemeldet."))
+        Detail(Beispiele.fest, meldung = "Du bist angemeldet.")
     }
 
     @Test
@@ -390,29 +394,28 @@ class VereinBildschirmfotoTest {
     @Test
     @Config(qualifiers = "w412dp-h1100dp-xxhdpi")
     fun anmeldeblattHell() = foto("verein-anmeldeblatt-hell", dunkel = false) {
-        AnmeldeBlattInhalt(Beispiele.fest.copy(meinStand = null, meineBegleitpersonen = null, meineBemerkung = null), AnmeldeArt.NEU, { _, _, _, _ -> }, {}, {})
+        AnmeldeBlattInhalt(Beispiele.fest.copy(meinStand = null, meineBegleitpersonen = null, meineBemerkung = null), AnmeldeArt.NEU, { _, _ -> Knopfstand.Ruhe }, Blatt())
     }
 
     @Test
     fun anmeldeblattArbeitsdienstDunkel() = foto("verein-anmeldeblatt-arbeitsdienst-dunkel", dunkel = true) {
-        AnmeldeBlattInhalt(Beispiele.dienst, AnmeldeArt.NEU, { _, _, _, _ -> }, {}, {})
+        AnmeldeBlattInhalt(Beispiele.dienst, AnmeldeArt.NEU, { _, _ -> Knopfstand.Ruhe }, Blatt())
     }
 
     /** Das Blatt schickt Begleitpersonen und Bemerkung; ein Fehler bleibt im Blatt stehen. */
     @Test
     fun anmeldeblattBedienen() {
-        val geschickt = mutableListOf<Triple<Boolean, Int, String>>()
+        val geschickt = mutableListOf<Pair<Anmeldung, String?>>()
         compose.setContent {
             TcmTheme(dunkel = false) {
                 AnmeldeBlattInhalt(
                     Beispiele.fest.copy(meinStand = null, meineBegleitpersonen = null, meineBemerkung = null),
                     AnmeldeArt.NEU,
-                    { neu, b, text, fertig ->
-                        geschickt += Triple(neu, b, text)
-                        fertig(Vereinsdaten.Ergebnis(false, "Die Anmeldefrist ist abgelaufen."))
+                    { a, erwartet ->
+                        geschickt += a to erwartet
+                        Knopfstand.Gescheitert(Knopffehler("Die Anmeldefrist ist abgelaufen."))
                     },
-                    {},
-                    {},
+                    remember { Blatt() },
                 )
             }
         }
@@ -420,7 +423,7 @@ class VereinBildschirmfotoTest {
         compose.onNodeWithContentDescription("1 Begleitperson").assertExists()
         compose.onNodeWithText("2 Personen", substring = true).assertExists()
         compose.onNode(hasText("anmelden", substring = true, ignoreCase = true) and hasClickAction()).performClick()
-        assertEquals(listOf(Triple(true, 1, "")), geschickt)
+        assertEquals(listOf(Anmeldung(neu = true, 1, "") to "angemeldet"), geschickt)
         compose.onNodeWithText("Die Anmeldefrist ist abgelaufen.").assertExists()
     }
 

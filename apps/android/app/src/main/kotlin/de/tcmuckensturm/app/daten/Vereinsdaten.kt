@@ -7,14 +7,16 @@
  * Forderung zur Veranstaltung aus veranstaltungen_fuer_mich
  * (meine_forderung_*).
  *
- * Lesende Aufrufe werfen den uebersetzten Satz als `Meldung`, schreibende
- * geben ein `Ergebnis` zurueck, dessen Meldung als Snackbar oder Hinweis erscheint.
+ * Lesende Aufrufe werfen den uebersetzten Satz als `Meldung`. Die Getraenke
+ * geben beim Schreiben ein `Ergebnis` zurueck, dessen Meldung als Snackbar
+ * erscheint, die Veranstaltungen ein `Schreibergebnis`.
  */
 
 package de.tcmuckensturm.app.daten
 
 import de.tcmuckensturm.kern.Korbartikel
 import de.tcmuckensturm.kern.MitgliedEvent
+import de.tcmuckensturm.kern.Veranstaltungen
 import de.tcmuckensturm.kern.ZahlOderText
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
@@ -58,15 +60,32 @@ data class VeranstaltungDetail(
     val wartePlatz: Int?,
 )
 
+/** Was beim Anmelden (`neu`) und beim Aendern hinausgeht. Ohne Raender, wie die Datenbank es ablegt. */
+data class Anmeldung(val neu: Boolean, val begleitpersonen: Int, val bemerkung: String) {
+    /** Ob genau das in der Datenbank steht, gleich ob angemeldet oder auf der Warteliste. */
+    fun steht(e: MitgliedEvent): Boolean = e.stand != "abgesagt" && Veranstaltungen.eventIchDabei(e) &&
+        (e.meineBegleitpersonen ?: 0) == begleitpersonen && e.meineBemerkung.orEmpty().trim() == bemerkung
+}
+
+/** Eine Veranstaltung und die eigene Anmeldung; in der App [Vereinsdaten], in den Tests eine Attrappe. */
+interface VeranstaltungQuelle {
+    /** Ohne Treffer null. */
+    suspend fun veranstaltung(id: String): VeranstaltungDetail?
+
+    /** Meldet an oder aendert und gibt den Stand danach zurueck: "angemeldet" oder "wartend". */
+    suspend fun sende(id: String, a: Anmeldung): Schreibergebnis<String>
+
+    suspend fun meldeAb(id: String): Schreibergebnis<Unit>
+}
+
 // ---- Laden und Schreiben -----------------------------------------------------
 
-class Vereinsdaten(private val client: SupabaseClient) {
+class Vereinsdaten(private val client: SupabaseClient) : VeranstaltungQuelle {
     /**
      * Was ein schreibender Aufruf zurueckgibt: der Satz fuer die Anzeige und ob es geklappt hat.
      * `id`: was die Datenbank angelegt hat (entnahme_buchen), sonst null.
-     * `warteliste`: veranstaltung_anmelden hat "wartend" geantwortet.
      */
-    data class Ergebnis(val ok: Boolean, val meldung: String, val id: String? = null, val warteliste: Boolean = false)
+    data class Ergebnis(val ok: Boolean, val meldung: String, val id: String? = null)
 
     private val rpc = Rpc(client)
     private val start = Startdaten(client)
@@ -122,8 +141,8 @@ class Vereinsdaten(private val client: SupabaseClient) {
 
     suspend fun veranstaltungen(): List<MitgliedEvent> = start.veranstaltungen()
 
-    /** Ohne Treffer null. Der Platz auf der Warteliste ist Beiwerk: schlaegt er fehl, gibt es keinen. */
-    suspend fun veranstaltung(id: String): VeranstaltungDetail? = coroutineScope {
+    /** Der Platz auf der Warteliste ist Beiwerk: schlaegt er fehl, gibt es keinen. */
+    override suspend fun veranstaltung(id: String): VeranstaltungDetail? = coroutineScope {
         // Beim Zurückkehren ist der Bildschirm vor der Sitzung aktiv. Sonst
         // laufen beide Anfragen kurzzeitig ohne angemeldetes Mitglied.
         client.auth.awaitInitialization()
@@ -145,33 +164,25 @@ class Vereinsdaten(private val client: SupabaseClient) {
         VeranstaltungDetail(event, platz.await())
     }
 
-    /** Ohne Bemerkung faellt p_bemerkung weg. */
-    private fun anmeldung(id: String, begleitpersonen: Int, bemerkung: String) = buildJsonObject {
-        put("p_veranstaltung", id)
-        put("p_begleitpersonen", begleitpersonen)
-        bemerkung.trim().takeIf { it.isNotEmpty() }?.let { put("p_bemerkung", it) }
-    }
-
-    /** Ob angemeldet oder auf der Warteliste, sagt die Antwort der Datenbank (`warteliste`). */
-    suspend fun meldeAn(id: String, begleitpersonen: Int, bemerkung: String): Ergebnis {
-        var warteliste = false
-        val r = schreiben {
-            val stand = rpc.wert<String>("veranstaltung_anmelden", anmeldung(id, begleitpersonen, bemerkung))
-            warteliste = stand == "wartend"
-            if (warteliste) "Du stehst auf der Warteliste." else "Du bist angemeldet."
+    /** Ohne Bemerkung faellt p_bemerkung weg. Einen anderen Stand als die beiden meldet die Datenbank hier nie. */
+    override suspend fun sende(id: String, a: Anmeldung): Schreibergebnis<String> {
+        val name = if (a.neu) "veranstaltung_anmelden" else "anmeldung_aendern"
+        val parameter = buildJsonObject {
+            put("p_veranstaltung", id)
+            put("p_begleitpersonen", a.begleitpersonen)
+            if (a.bemerkung.isNotEmpty()) put("p_bemerkung", a.bemerkung)
         }
-        return r.copy(warteliste = warteliste)
+        return try {
+            val stand = rpc.wert<String>(name, parameter)
+            rpc.dekodiert(name) { require(stand == "angemeldet" || stand == "wartend") }
+            Schreibergebnis.Ok(stand)
+        } catch (e: Meldung) {
+            Schreibergebnis.Fehler(e.text, e.ohneAntwort)
+        }
     }
 
-    suspend fun aendereAnmeldung(id: String, begleitpersonen: Int, bemerkung: String): Ergebnis = schreiben {
-        val stand = rpc.wert<String>("anmeldung_aendern", anmeldung(id, begleitpersonen, bemerkung))
-        if (stand == "wartend") "Geändert – du stehst weiter auf der Warteliste." else "Deine Anmeldung ist geändert."
-    }
-
-    suspend fun meldeAb(id: String): Ergebnis = schreiben {
-        rpc.aufruf("veranstaltung_abmelden", buildJsonObject { put("p_veranstaltung", id) })
-        "Du bist abgemeldet."
-    }
+    override suspend fun meldeAb(id: String): Schreibergebnis<Unit> =
+        rpc.schreibenGeprueft("veranstaltung_abmelden", buildJsonObject { put("p_veranstaltung", id) })
 
     /** Fuer den Avatar im Kopf, wie auf Home (Startdaten). */
     suspend fun meinName(): MeinName? = start.meinName()

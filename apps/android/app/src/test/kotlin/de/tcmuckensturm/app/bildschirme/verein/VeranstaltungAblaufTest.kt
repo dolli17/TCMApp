@@ -1,0 +1,682 @@
+package de.tcmuckensturm.app.bildschirme.verein
+
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
+import androidx.lifecycle.ViewModelStore
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.bildschirme.BlattFenster
+import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
+import de.tcmuckensturm.app.daten.Anmeldung
+import de.tcmuckensturm.app.daten.Meldung
+import de.tcmuckensturm.app.daten.Schreibergebnis
+import de.tcmuckensturm.app.daten.VeranstaltungDetail
+import de.tcmuckensturm.app.daten.VeranstaltungQuelle
+import de.tcmuckensturm.app.theme.TcmTheme
+import de.tcmuckensturm.kern.MitgliedEvent
+import de.tcmuckensturm.kern.Veranstaltungen
+import de.tcmuckensturm.kern.Zeit
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Anmelden, aendern und abmelden vom Tipp bis zum Ergebnis, mit gestellter Uhr. Den Haken selbst prueft BlattTest. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w412dp-h1600dp-xxhdpi")
+class VeranstaltungAblaufTest {
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    /** Haelt jedes Schreiben an, bis der Test antwortet. `e` ist, was in der Datenbank steht. */
+    private class Datenbank(var e: MitgliedEvent?) : VeranstaltungQuelle {
+        val antworten = mutableListOf<CompletableDeferred<Schreibergebnis<String>>>()
+        val gesendet = mutableListOf<Anmeldung>()
+        var ladbar = true
+        var geladen = 0
+
+        /** Haelt das Laden an; was danach kommt, ist der Stand von davor. */
+        var wartet: CompletableDeferred<Unit>? = null
+
+        fun dabei(stand: String, begleitpersonen: Int = 0, bemerkung: String? = null) {
+            e = e?.copy(meinStand = stand, meineBegleitpersonen = begleitpersonen, meineBemerkung = bemerkung)
+        }
+
+        override suspend fun veranstaltung(id: String): VeranstaltungDetail? {
+            geladen++
+            val jetzt = e
+            wartet?.await()
+            if (!ladbar) throw Meldung("Keine Verbindung zum Server.")
+            return jetzt?.let { VeranstaltungDetail(it, wartePlatz = null) }
+        }
+
+        override suspend fun sende(id: String, a: Anmeldung): Schreibergebnis<String> {
+            gesendet += a
+            return warte()
+        }
+
+        override suspend fun meldeAb(id: String): Schreibergebnis<Unit> = when (val r = warte()) {
+            is Schreibergebnis.Ok -> Schreibergebnis.Ok(Unit)
+            is Schreibergebnis.Fehler -> r
+        }
+
+        private suspend fun warte() = CompletableDeferred<Schreibergebnis<String>>().also { antworten += it }.await()
+    }
+
+    private val jetzt = Zeit.datum("2026-10-20T10:00:00Z")!!
+    private val fest = MitgliedEvent(
+        id = "e1", art = "fest", stand = "veroeffentlicht", titel = "Saisonabschlussfest", beginn = "2026-11-06T18:00:00Z",
+        mitAnmeldung = true, anmeldeschluss = "2026-10-30T22:59:00Z", plaetze = 80, begleitpersonenErlaubt = true, personen = 62, warteliste = 0,
+    )
+    private val voll = fest.copy(personen = 80, warteliste = 2)
+    private val angemeldet = fest.copy(meinStand = "angemeldet", meineBegleitpersonen = 1, meineBemerkung = "vegetarisch")
+    private val wartend = voll.copy(meinStand = "wartend", meineBegleitpersonen = 2)
+
+    private val ohneAntwort = Schreibergebnis.Fehler("Keine Verbindung zum Server.", ohneAntwort = true)
+    private fun nein(text: String) = Schreibergebnis.Fehler(text)
+    private fun ja(stand: String) = Schreibergebnis.Ok(stand)
+
+    private val impulse = mutableListOf<HapticFeedbackType>()
+    private val haken get() = impulse.count { it == HapticFeedbackType.Confirm }
+    private val fuehler = object : HapticFeedback {
+        override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) { impulse += hapticFeedbackType }
+    }
+    private val speicher = ViewModelStore()
+    private var gezeigt: @Composable () -> Unit = {}
+
+    private fun warte(millis: Long) = compose.mainClock.advanceTimeBy(millis)
+
+    private fun setzeInhalt() = compose.runOnUiThread {
+        compose.activity.setContent { CompositionLocalProvider(LocalHapticFeedback provides fuehler) { TcmTheme(dunkel = false) { gezeigt() } } }
+    }
+
+    private fun modell(q: Datenbank): VeranstaltungModell =
+        compose.runOnUiThread<VeranstaltungModell> { VeranstaltungModell(q, "e1").also { speicher.put("modell", it) } }
+
+    private fun zeige(q: Datenbank): VeranstaltungModell {
+        val m = modell(q)
+        gezeigt = { VeranstaltungSeite(m, jetzt, zurueck = {}, mitglied = true, nurMitglieder = {}) }
+        setzeInhalt()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        return m
+    }
+
+    private fun drehen() {
+        compose.activityRule.scenario.recreate()
+        setzeInhalt()
+        compose.waitForIdle()
+        warte(1_000)
+    }
+
+    private fun knopf(name: String): SemanticsNodeInteraction = compose.onNode((hasText(name) or hasContentDescription(name)) and hasClickAction())
+    private fun zaehle(text: String) = compose.onAllNodes(hasText(text, substring = true))
+    private fun ansage(text: String) = compose.onAllNodes(hasContentDescription(text))
+
+    private fun tippe(name: String) {
+        knopf(name).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun Datenbank.antworte(r: Schreibergebnis<String>) {
+        compose.runOnUiThread { assertTrue("wartet niemand auf diese Antwort", antworten.last().complete(r)) }
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    private fun VeranstaltungModell.neuLaden() {
+        compose.runOnUiThread { laden(nachladen = true) }
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    /** Heissen zwei Knoepfe gleich, liegt der im Blatt oben. */
+    private fun tippeImBlatt(name: String) {
+        compose.onNode(hasText(name) and hasClickAction() and hasAnyAncestor(isDialog())).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    /** Das Blatt ist offen, solange es sein ✕ hat. */
+    private fun blattOffen(offen: Boolean) = ansage("Schließen").assertCountEquals(if (offen) 1 else 0)
+
+    private fun oeffne(name: String) {
+        tippe(name)
+        // Das Fenster des Blatts steht erst nach dem ersten Bild und gleitet dann auf.
+        repeat(2) {
+            warte(500)
+            compose.waitForIdle()
+        }
+        blattOffen(true)
+    }
+
+    private fun bemerke(text: String) {
+        compose.onNode(hasSetTextAction()).performTextReplacement(text)
+        compose.waitForIdle()
+        warte(64)
+    }
+
+    // ---- Anmelden -------------------------------------------------------------------
+
+    /** Mit Preis heisst der Knopf im Blatt anders als der auf der Seite. */
+    private val mitPreis = fest.copy(gebuehrCent = 1800)
+    private val absenden = Veranstaltungen.eventAnmeldenKnopf(mitPreis, 0)
+    private val absendenZuZweit = Veranstaltungen.eventAnmeldenKnopf(mitPreis, 1)
+
+    private fun zeigeAnmelden(q: Datenbank): VeranstaltungModell = zeige(q).also { oeffne("Anmelden") }
+
+    @Test
+    fun angemeldetMitHakenUndEinerAnsage() {
+        val q = Datenbank(mitPreis)
+        val m = zeigeAnmelden(q)
+        tippe(absenden)
+        knopf(absenden).assertIsNotEnabled()
+        tippe(absenden)
+        assertEquals("ein zweiter Tipp sendet nichts", 1, q.gesendet.size)
+        q.dabei("angemeldet")
+        q.antworte(ja("angemeldet"))
+        assertEquals("dahinter gilt es schon", "angemeldet", m.stand.detail?.event?.meinStand)
+        warte(400)
+        blattOffen(true)
+        knopf(absenden).assertExists()
+        warte(600)
+        blattOffen(false)
+        zaehle("Du bist angemeldet.").assertCountEquals(0)
+        warte(500)
+        ansage("Du bist angemeldet.").assertCountEquals(1)
+        zaehle("Du bist angemeldet").assertCountEquals(1)
+        drehen()
+        warte(5_000)
+        ansage("Du bist angemeldet.").assertCountEquals(0)
+        assertEquals(1, q.gesendet.size)
+    }
+
+    /** Bestaetigt ist bestaetigt: Ohne Netz danach stuende sonst wieder "Anmelden" da. */
+    @Test
+    fun angemeldetAuchWennDieSeiteDanachNichtLaedt() {
+        val q = Datenbank(mitPreis)
+        zeigeAnmelden(q)
+        tippe(absenden)
+        q.ladbar = false
+        q.antworte(ja("angemeldet"))
+        warte(1_500)
+        zaehle("Du bist angemeldet").assertCountEquals(1)
+        knopf("Abmelden").assertExists()
+    }
+
+    /** Was vor der Zusage gefragt war, bringt die Seite nicht auf den alten Stand zurueck. */
+    @Test
+    fun spaeteAntwortUeberschreibtDieZusageNicht() {
+        val q = Datenbank(mitPreis)
+        val m = zeigeAnmelden(q)
+        val alt = CompletableDeferred<Unit>().also { q.wartet = it }
+        m.neuLaden()
+        tippe(absenden)
+        q.ladbar = false
+        q.wartet = null
+        q.antworte(ja("angemeldet"))
+        q.ladbar = true
+        compose.runOnUiThread { alt.complete(Unit) }
+        warte(1_500)
+        assertEquals("angemeldet", m.stand.detail?.event?.meinStand)
+    }
+
+    /** Es kam anders als angekuendigt: sofort, ohne Haken, und die Seite sagt es. */
+    @Test
+    fun wartelisteStattZusage() {
+        val q = Datenbank(mitPreis)
+        val m = zeigeAnmelden(q)
+        tippe(absenden)
+        q.dabei("wartend")
+        q.antworte(ja("wartend"))
+        warte(400)
+        blattOffen(false)
+        val satz = "Für dich war kein Platz mehr frei. Du stehst auf der Warteliste."
+        zaehle(satz).assertCountEquals(1)
+        assertEquals(satz, m.stand.meldung)
+        warte(500)
+        ansage(satz).assertCountEquals(1)
+    }
+
+    /** Ein Blatt hat sein eigenes Fenster und damit seinen eigenen Fuehler. */
+    @Test
+    fun abweichungIstEinmalZuSpueren() {
+        val q = Datenbank(mitPreis)
+        val m = modell(q)
+        var offen = true
+        gezeigt = {
+            if (offen) BlattFenster(m::melden, { offen = false }) { blatt ->
+                CompositionLocalProvider(LocalHapticFeedback provides fuehler) { AnmeldeBlattInhalt(mitPreis, AnmeldeArt.NEU, m::schicke, blatt) }
+            }
+        }
+        setzeInhalt()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        tippe(absenden)
+        q.antworte(ja("wartend"))
+        drehen()
+        assertEquals(1, haken)
+    }
+
+    /** "Auf die Warteliste" ist angekuendigt: Das ist ein Erfolg wie jeder andere. */
+    @Test
+    fun angekuendigteWartelisteMitHaken() {
+        val q = Datenbank(voll)
+        val m = zeige(q)
+        oeffne("Auf die Warteliste")
+        tippeImBlatt("Auf die Warteliste")
+        q.dabei("wartend")
+        q.antworte(ja("wartend"))
+        warte(400)
+        blattOffen(true)
+        warte(600)
+        blattOffen(false)
+        assertNull(m.stand.meldung)
+    }
+
+    @Test
+    fun neinStehtAmKnopfUndNichtsGeht() {
+        val q = Datenbank(mitPreis)
+        val m = zeigeAnmelden(q)
+        tippe("Eine Begleitperson mehr")
+        tippe(absendenZuZweit)
+        val geladen = q.geladen
+        // Von einem anderen Geraet: Das Nein bleibt ein Nein.
+        q.dabei("angemeldet", 1)
+        q.antworte(nein("Du bist schon angemeldet."))
+        warte(1_500)
+        blattOffen(true)
+        zaehle("Du bist schon angemeldet.").assertCountEquals(1)
+        knopf(absendenZuZweit).assertIsEnabled()
+        assertEquals(geladen, q.geladen)
+        assertNull(m.stand.meldung)
+        tippe("Eine Begleitperson weniger")
+        warte(500)
+        zaehle("Du bist schon angemeldet.").assertCountEquals(0)
+    }
+
+    @Test
+    fun ohneAntwortAberAngekommen() {
+        val q = Datenbank(mitPreis)
+        val m = zeigeAnmelden(q)
+        bemerke("vegetarisch ")
+        tippe(absenden)
+        q.dabei("angemeldet", bemerkung = "vegetarisch")
+        q.antworte(ohneAntwort)
+        warte(400)
+        blattOffen(true)
+        zaehle("Keine Antwort").assertCountEquals(0)
+        warte(700)
+        blattOffen(false)
+        assertNull(m.stand.meldung)
+        assertEquals("angemeldet", m.stand.detail?.event?.meinStand)
+    }
+
+    /** Erst im zweiten Anlauf sagt das Nein, dass der erste ankam. */
+    @Test
+    fun ohneAntwortUndDannSchonAngemeldet() {
+        val q = Datenbank(mitPreis)
+        zeigeAnmelden(q)
+        tippe(absenden)
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        zaehle(VereinLogik.ANMELDEN_OFFEN).assertCountEquals(1)
+        blattOffen(true)
+        q.dabei("angemeldet")
+        tippe(ERNEUT_VERSUCHEN)
+        q.antworte(nein("Du bist schon angemeldet."))
+        warte(1_500)
+        blattOffen(false)
+        zaehle("schon angemeldet").assertCountEquals(0)
+        assertEquals(listOf(Anmeldung(true, 0, ""), Anmeldung(true, 0, "")), q.gesendet)
+    }
+
+    /** Angekommen ist der erste Versuch, nicht das, was jetzt im Blatt steht. */
+    @Test
+    fun ohneAntwortUndDannMitAnderenAngaben() {
+        val q = Datenbank(mitPreis)
+        zeigeAnmelden(q)
+        tippe(absenden)
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        q.dabei("angemeldet")
+        tippe("Eine Begleitperson mehr")
+        warte(500)
+        tippe(absendenZuZweit)
+        q.antworte(nein("Du bist schon angemeldet."))
+        warte(1_500)
+        blattOffen(true)
+        zaehle("Du bist schon angemeldet.").assertCountEquals(1)
+        tippe(absendenZuZweit)
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        blattOffen(true)
+        zaehle(VereinLogik.ANMELDEN_OFFEN).assertCountEquals(1)
+    }
+
+    /** Wer mit offener Antwort schliesst, sieht danach, was jetzt gilt. */
+    @Test
+    fun ohneAntwortUndGeschlossen() {
+        val q = Datenbank(mitPreis)
+        zeigeAnmelden(q)
+        tippe(absenden)
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        q.dabei("angemeldet")
+        tippe("Schließen")
+        warte(1_500)
+        blattOffen(false)
+        zaehle("Du bist angemeldet").assertCountEquals(1)
+    }
+
+    @Test
+    fun gedrehtBeimSendenUndBeimHaken() {
+        val q = Datenbank(mitPreis)
+        val m = zeigeAnmelden(q)
+        bemerke("vegetarisch")
+        tippe(absenden)
+        drehen()
+        compose.onNode(hasSetTextAction() and hasText("vegetarisch")).assertExists()
+        knopf(absenden).assertIsNotEnabled()
+        q.dabei("angemeldet", bemerkung = "vegetarisch")
+        q.antworte(ja("angemeldet"))
+        warte(100)
+        drehen()
+        blattOffen(false)
+        assertEquals("den Haken hat niemand ganz gesehen", "Du bist angemeldet.", m.stand.meldung)
+        zaehle("Du bist angemeldet.").assertCountEquals(1)
+        assertEquals(1, q.gesendet.size)
+        assertNull("schon vorgelesen", m.stand.ansage)
+    }
+
+    @Test
+    fun schliessenWaehrendDesHakensGehtSofort() {
+        val q = Datenbank(mitPreis)
+        val m = zeigeAnmelden(q)
+        bemerke("vegetarisch")
+        tippe(absenden)
+        q.dabei("angemeldet", bemerkung = "vegetarisch")
+        q.antworte(ja("angemeldet"))
+        warte(100)
+        tippe("Schließen")
+        warte(350)
+        blattOffen(false)
+        zaehle("verwerfen").assertCountEquals(0)
+        assertEquals("Du bist angemeldet.", m.stand.meldung)
+    }
+
+    /** Die App war beendet, waehrend gesendet wurde, und die Anmeldung kam an. */
+    @Test
+    fun nachDemProzessendeSchonAngemeldet() {
+        val q = Datenbank(mitPreis)
+        var m = modell(q)
+        val neustart = StateRestorationTester(compose)
+        neustart.setContent { TcmTheme(dunkel = false) { VeranstaltungSeite(m, jetzt, zurueck = {}, mitglied = true, nurMitglieder = {}) } }
+        compose.waitForIdle()
+        oeffneMitUhr("Anmelden")
+        q.dabei("angemeldet")
+        m = modell(q)
+        neustart.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        blattOffen(false)
+        assertEquals(0, q.gesendet.size)
+    }
+
+    private fun oeffneMitUhr(name: String) {
+        knopf(name).performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitForIdle()
+        blattOffen(true)
+    }
+
+    // ---- Aendern --------------------------------------------------------------------
+
+    private val aendern = "Anmeldung ändern"
+    private val speichern = "Änderung speichern"
+
+    @Test
+    fun geaendertMitHaken() {
+        val q = Datenbank(angemeldet)
+        val m = zeige(q)
+        oeffne(aendern)
+        knopf(speichern).assertIsNotEnabled()
+        bemerke("vegan")
+        tippe(speichern)
+        assertEquals(Anmeldung(neu = false, 1, "vegan"), q.gesendet.single())
+        q.dabei("angemeldet", 1, "vegan")
+        q.antworte(ja("angemeldet"))
+        warte(400)
+        blattOffen(true)
+        warte(600)
+        blattOffen(false)
+        zaehle("Deine Anmeldung ist geändert.").assertCountEquals(0)
+        warte(500)
+        ansage("Deine Anmeldung ist geändert.").assertCountEquals(1)
+        assertNull(m.stand.meldung)
+    }
+
+    /** Mit weniger Begleitpersonen passt die Gruppe: nachgerueckt, das sagt der Haken nicht. */
+    @Test
+    fun geaendertUndNachgerueckt() {
+        val q = Datenbank(wartend)
+        zeige(q)
+        oeffne(aendern)
+        tippe("Eine Begleitperson weniger")
+        tippe(speichern)
+        q.dabei("angemeldet", 1)
+        q.antworte(ja("angemeldet"))
+        warte(400)
+        blattOffen(false)
+        zaehle("Geändert – du bist jetzt angemeldet.").assertCountEquals(1)
+        warte(500)
+        ansage("Geändert – du bist jetzt angemeldet.").assertCountEquals(1)
+        ansage("Du bist angemeldet.").assertCountEquals(0)
+    }
+
+    /** Dabei ist man schon vorher: Der alte Stand ist noch kein Erfolg. */
+    @Test
+    fun aendernOhneAntwortUndNichtAngekommen() {
+        val q = Datenbank(angemeldet)
+        zeige(q)
+        oeffne(aendern)
+        bemerke("vegan")
+        tippe(speichern)
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        blattOffen(true)
+        zaehle(VereinLogik.AENDERN_OFFEN).assertCountEquals(1)
+        // Vielleicht kommt "vegan" noch an: Auch der alte Stand laesst sich dann wieder speichern.
+        bemerke("vegetarisch")
+        warte(500)
+        knopf(speichern).assertIsEnabled()
+        tippe(speichern)
+        q.antworte(ja("angemeldet"))
+        warte(1_500)
+        blattOffen(false)
+        assertEquals(listOf("vegan", "vegetarisch"), q.gesendet.map { it.bemerkung })
+    }
+
+    @Test
+    fun aendernOhneAntwortAberAngekommen() {
+        val q = Datenbank(angemeldet)
+        zeige(q)
+        oeffne(aendern)
+        bemerke("vegan")
+        tippe(speichern)
+        q.dabei("angemeldet", 1, "vegan")
+        q.antworte(ohneAntwort)
+        warte(1_100)
+        blattOffen(false)
+        zaehle("Bemerkung: vegan").assertCountEquals(1)
+    }
+
+    // ---- Abmelden -------------------------------------------------------------------
+
+    private fun abmelden() {
+        tippe("Abmelden")
+        warte(1_000)
+        tippeImBlatt("Abmelden")
+        warte(1_000)
+        zaehle("Wirklich abmelden?").assertCountEquals(0)
+    }
+
+    /** Bis zum Wechsel bleibt die Seite, wie sie war; dann weicht der Knopf "Anmelden". */
+    @Test
+    fun abgemeldetMitHaken() {
+        val q = Datenbank(angemeldet)
+        val m = zeige(q)
+        abmelden()
+        knopf("Abmelden").assertIsNotEnabled()
+        knopf(aendern).assertIsNotEnabled()
+        q.dabei("abgemeldet", 1, "vegetarisch")
+        q.antworte(ja(""))
+        warte(400)
+        knopf("Abmelden").assertExists()
+        zaehle("Du bist angemeldet").assertCountEquals(1)
+        assertEquals(1, haken)
+        warte(700)
+        knopf("Anmelden").assertIsEnabled()
+        zaehle("Du bist angemeldet").assertCountEquals(0)
+        zaehle("Du bist abgemeldet.").assertCountEquals(0)
+        warte(200)
+        ansage("Du bist abgemeldet.").assertCountEquals(1)
+        assertNull(m.stand.meldung)
+    }
+
+    @Test
+    fun abmeldenNeinStehtAmKnopf() {
+        val q = Datenbank(angemeldet)
+        val m = zeige(q)
+        abmelden()
+        q.antworte(nein("Die Stunden sind schon bestätigt."))
+        warte(1_500)
+        zaehle("Die Stunden sind schon bestätigt.").assertCountEquals(1)
+        knopf("Abmelden").assertIsEnabled()
+        knopf(aendern).assertIsEnabled()
+        m.neuLaden()
+        warte(1_000)
+        zaehle("Die Stunden sind schon bestätigt.").assertCountEquals(0)
+    }
+
+    @Test
+    fun abmeldenOhneAntwortAberAngekommen() {
+        val q = Datenbank(angemeldet)
+        zeige(q)
+        abmelden()
+        q.dabei("abgemeldet")
+        q.antworte(ohneAntwort)
+        warte(400)
+        knopf("Abmelden").assertExists()
+        warte(700)
+        knopf("Anmelden").assertExists()
+        zaehle("Keine Antwort").assertCountEquals(0)
+    }
+
+    /** Der Name bleibt, und erst das Nein im zweiten Anlauf zeigt, dass der erste ankam. */
+    @Test
+    fun abmeldenOhneAntwortUndNochEinmal() {
+        val q = Datenbank(angemeldet)
+        zeige(q)
+        abmelden()
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        zaehle(VereinLogik.ABMELDEN_OFFEN).assertCountEquals(1)
+        zaehle(ERNEUT_VERSUCHEN).assertCountEquals(0)
+        zaehle("Du bist angemeldet").assertCountEquals(1)
+        abmelden()
+        q.dabei("abgemeldet")
+        q.antworte(nein("Du bist nicht angemeldet."))
+        warte(1_100)
+        knopf("Anmelden").assertExists()
+        zaehle("nicht angemeldet").assertCountEquals(0)
+    }
+
+    /** Auch das Nachsehen scheitert: ein Grund, nicht noch eine Karte oben. */
+    @Test
+    fun abmeldenGanzOhneNetz() {
+        val q = Datenbank(angemeldet)
+        zeige(q)
+        abmelden()
+        q.ladbar = false
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        zaehle(VereinLogik.ABMELDEN_OFFEN).assertCountEquals(1)
+        zaehle("Keine Verbindung").assertCountEquals(0)
+    }
+
+    @Test
+    fun beimAbmeldenGedreht() {
+        val q = Datenbank(angemeldet)
+        val m = zeige(q)
+        abmelden()
+        drehen()
+        knopf("Abmelden").assertIsNotEnabled()
+        q.dabei("abgemeldet")
+        q.antworte(ja(""))
+        warte(100)
+        drehen()
+        knopf("Anmelden").assertExists()
+        assertEquals("Du bist abgemeldet.", m.stand.meldung)
+        assertEquals(1, haken)
+        assertEquals(1, q.antworten.size)
+        // Wieder angemeldet beginnt der Knopf von vorn.
+        q.dabei("angemeldet")
+        m.neuLaden()
+        warte(1_000)
+        knopf("Abmelden").assertIsEnabled()
+        assertNull("gilt nicht mehr", m.stand.meldung)
+    }
+
+    /** Nach dem Kontowechsel ist das Modell abgebaut: Die Antwort von davor aendert nichts mehr. */
+    @Test
+    fun nachDemKontowechselKommtNichtsMehr() {
+        val q = Datenbank(angemeldet)
+        val m = zeige(q)
+        abmelden()
+        val geladen = q.geladen
+        compose.runOnUiThread { speicher.clear() }
+        q.antworte(ja(""))
+        warte(1_500)
+        assertEquals("angemeldet", m.stand.detail?.event?.meinStand)
+        assertNull(m.stand.ansage)
+        assertEquals(geladen, q.geladen)
+        assertEquals(0, haken)
+    }
+
+    // ---- Ohne eigenes Zutun -----------------------------------------------------------
+
+    @Test
+    fun nachgerueckt() {
+        val q = Datenbank(wartend)
+        val m = zeige(q)
+        q.dabei("angemeldet", 2)
+        m.neuLaden()
+        warte(1_000)
+        ansage("Du bist angemeldet.").assertCountEquals(1)
+        assertNull(m.stand.meldung)
+    }
+}

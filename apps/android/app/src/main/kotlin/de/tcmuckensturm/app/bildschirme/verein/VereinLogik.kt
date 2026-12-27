@@ -12,6 +12,7 @@ package de.tcmuckensturm.app.bildschirme.verein
 
 import de.tcmuckensturm.app.daten.ArbeitsdienstEintrag
 import de.tcmuckensturm.app.bildschirme.home.Abschnitt
+import de.tcmuckensturm.app.daten.Anmeldung
 import de.tcmuckensturm.app.daten.ArbeitsdienstZeile
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Getraenk
@@ -199,6 +200,33 @@ object VereinLogik {
         return (if (e.begleitpersonenErlaubt == true) "Auch für Begleitpersonen. " else "") +
             "Die Gebühr wird nach dem Anmeldeschluss fällig und per Lastschrift eingezogen."
     }
+
+    /** Der eigene Stand in einem Satz. Nicht dabei: null. */
+    fun standSatz(e: MitgliedEvent): String? = when {
+        e.stand == "abgesagt" -> "Diese Veranstaltung ist abgesagt."
+        e.meinStand == "wartend" -> "Du stehst auf der Warteliste."
+        e.meinStand == "angemeldet" -> "Du bist angemeldet."
+        else -> null
+    }
+
+    /** Was aus dem Anmelden oder Aendern wurde. `erwartet` ist der Stand, den das Blatt angekuendigt hat. */
+    fun anmeldeSatz(a: Anmeldung, stand: String, erwartet: String?): String = when {
+        !a.neu && stand == "wartend" -> "Geändert – du stehst weiter auf der Warteliste."
+        !a.neu && stand != erwartet -> "Geändert – du bist jetzt angemeldet."
+        !a.neu -> "Deine Anmeldung ist geändert."
+        stand == "wartend" && stand != erwartet ->
+            "Für ${if (a.begleitpersonen > 0) "euch alle" else "dich"} war kein Platz mehr frei. Du stehst auf der Warteliste."
+        stand == "wartend" -> "Du stehst auf der Warteliste."
+        stand != erwartet -> "Es war doch noch Platz: Du bist angemeldet."
+        else -> "Du bist angemeldet."
+    }
+
+    const val ABGEMELDET = "Du bist abgemeldet."
+
+    // Ohne Antwort, und auch in der Datenbank steht noch nichts davon.
+    const val ANMELDEN_OFFEN = "Keine Antwort erhalten. Du bist vielleicht schon angemeldet. Ein zweiter Versuch meldet dich nicht doppelt an."
+    const val AENDERN_OFFEN = "Keine Antwort erhalten. Deine Änderung ist vielleicht schon gespeichert. Ein zweiter Versuch schadet nicht."
+    const val ABMELDEN_OFFEN = "Keine Antwort erhalten. Du bist vielleicht schon abgemeldet. Lade neu und sieh zuerst nach."
 
     /** Die Rueckfrage vor dem Abmelden. */
     fun abmeldenFrage(e: MitgliedEvent, now: Instant): String {

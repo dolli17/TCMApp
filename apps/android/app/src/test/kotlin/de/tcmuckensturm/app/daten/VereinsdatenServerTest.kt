@@ -5,6 +5,7 @@ import io.github.jan.supabase.auth.status.SessionStatus
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Getraenke, Arbeitsdienst und Veranstaltungen gegen nachgebaute Antworten. */
@@ -125,9 +126,9 @@ class VereinsdatenServerTest : ServerTest() {
         server.rpc("veranstaltung_anmelden", """"angemeldet"""")
         server.rpc("anmeldung_aendern", """"angemeldet"""")
         server.rpc("veranstaltung_abmelden", Antwort.LEER)
-        assertEquals(Vereinsdaten.Ergebnis(true, "Du bist angemeldet."), daten.meldeAn("e1", 2, "Vegetarisch"))
-        assertEquals(Vereinsdaten.Ergebnis(true, "Deine Anmeldung ist geändert."), daten.aendereAnmeldung("e1", 0, " "))
-        assertEquals(Vereinsdaten.Ergebnis(true, "Du bist abgemeldet."), daten.meldeAb("e1"))
+        assertEquals(Schreibergebnis.Ok("angemeldet"), daten.sende("e1", Anmeldung(neu = true, 2, "Vegetarisch")))
+        assertEquals(Schreibergebnis.Ok("angemeldet"), daten.sende("e1", Anmeldung(neu = false, 0, "")))
+        assertEquals(Schreibergebnis.Ok(Unit), daten.meldeAb("e1"))
         assertEquals(
             """{"p_begleitpersonen":2,"p_bemerkung":"Vegetarisch","p_veranstaltung":"e1"}""",
             server.rpcAnfrage("veranstaltung_anmelden").parameter,
@@ -136,19 +137,32 @@ class VereinsdatenServerTest : ServerTest() {
         assertEquals("""{"p_begleitpersonen":0,"p_veranstaltung":"e1"}""", server.rpcAnfrage("anmeldung_aendern").parameter)
         assertEquals("""{"p_veranstaltung":"e1"}""", server.rpcAnfrage("veranstaltung_abmelden").parameter)
 
-        // Nicht genug Plaetze: die Datenbank setzt auf die Warteliste, die Meldung sagt es.
+        // Nicht genug Plaetze: Die Datenbank setzt auf die Warteliste.
         server.rpc("veranstaltung_anmelden", """"wartend"""")
-        server.rpc("anmeldung_aendern", """"wartend"""")
-        assertEquals(Vereinsdaten.Ergebnis(true, "Du stehst auf der Warteliste.", warteliste = true), daten.meldeAn("e1", 0, ""))
-        assertEquals(
-            Vereinsdaten.Ergebnis(true, "Geändert – du stehst weiter auf der Warteliste."),
-            daten.aendereAnmeldung("e1", 1, ""),
-        )
+        assertEquals(Schreibergebnis.Ok("wartend"), daten.sende("e1", Anmeldung(neu = true, 0, "")))
 
         server.rpc("veranstaltung_anmelden", Antwort.dbFehler("Die Anmeldefrist ist abgelaufen."))
-        assertEquals(Vereinsdaten.Ergebnis(false, "Die Anmeldefrist ist abgelaufen."), daten.meldeAn("e1", 0, ""))
+        assertEquals(Schreibergebnis.Fehler("Die Anmeldefrist ist abgelaufen."), daten.sende("e1", Anmeldung(neu = true, 0, "")))
         server.rpc("veranstaltung_abmelden", Antwort.SITZUNG_ABGELAUFEN)
-        assertEquals(Vereinsdaten.Ergebnis(false, ALLGEMEIN), daten.meldeAb("e1"))
+        assertEquals(Schreibergebnis.Fehler(ALLGEMEIN), daten.meldeAb("e1"))
+    }
+
+    /** Ohne Netz und bei allem, was nicht von der Datenbank kommt, ist offen, ob es ankam. */
+    @Test
+    fun anmeldenOhneAntwort() = runBlocking {
+        val a = Anmeldung(neu = true, 0, "")
+        for (antwort in Antwort.KEINE_KENNUNG + Antwort(200, """"abgemeldet"""") + Antwort(504, "Gateway Timeout", typ = "text/plain")) {
+            server.rpc("veranstaltung_anmelden", antwort)
+            server.rpc("anmeldung_aendern", antwort)
+            assertTrue(antwort.text, (daten.sende("e1", a) as Schreibergebnis.Fehler).ohneAntwort)
+            assertTrue(antwort.text, (daten.sende("e1", a.copy(neu = false)) as Schreibergebnis.Fehler).ohneAntwort)
+        }
+        // Das Abmelden gibt nichts zurueck; eine Seite von davor bestaetigt es nicht.
+        server.rpc("veranstaltung_abmelden", Antwort(200, "<html>Anmelden im WLAN</html>", typ = "text/html"))
+        assertTrue((daten.meldeAb("e1") as Schreibergebnis.Fehler).ohneAntwort)
+        server.ohneNetz = true
+        assertEquals(Schreibergebnis.Fehler(KEINE_VERBINDUNG, ohneAntwort = true), daten.sende("e1", a))
+        assertEquals(Schreibergebnis.Fehler(KEINE_VERBINDUNG, ohneAntwort = true), daten.meldeAb("e1"))
     }
 
     @Test
