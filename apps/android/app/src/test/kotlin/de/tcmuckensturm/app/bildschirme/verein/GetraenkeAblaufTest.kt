@@ -425,6 +425,20 @@ class GetraenkeAblaufTest {
         warte(1_000)
         zuLesen("1× Wasser ist vielleicht schon eingetragen")
         assertEquals(1, nein)
+        // Auch eine andere Aktion dort nimmt ihn nicht mit.
+        ziehen(gesehen = true)
+        q.liste = listOf(entnahme("s", "Saft"))
+        tippe("Bier: eins mehr")
+        tippe(EINTRAGEN)
+        zu(Ort.ZULETZT)
+        q.antworte(nein("Das geht nicht."))
+        tippe("Saft zurücknehmen")
+        q.zurueck("s")
+        q.antworte(Schreibergebnis.Ok(""))
+        zu(Ort.KARTE)
+        warte(1_000)
+        zuLesen("Nicht eingetragen: 1× Bier (Das geht nicht).")
+        assertEquals(2, nein)
     }
 
     /** Was schon unterwegs war, als die Antwort ausblieb, weiss davon nichts. */
@@ -626,9 +640,13 @@ class GetraenkeAblaufTest {
         zu(Ort.ZULETZT)
         q.bucheEin("w")
         q.bucheEin("b2", "Bier")
+        // Das gilt auch, wenn erst ein spaeteres Laden es bestaetigt.
+        q.ladbar = false
         tippe("Wasser zurücknehmen")
+        q.antworte(ohneAntwort)
         q.zurueck("w")
-        q.antworte(Schreibergebnis.Ok(""))
+        q.ladbar = true
+        ziehen(gesehen = true)
         zu(Ort.KARTE)
         warte(500)
         steht("Eingetragen: 1× Bier.")
@@ -871,8 +889,19 @@ class GetraenkeAblaufTest {
         warte(1_000)
         tippe("Bier: eins mehr")
         warte(500)
-        val rand = knopf(EINTRAGEN).rand()
-        assertTrue("$rand", rand.height >= knopf(EINTRAGEN).fetchSemanticsNode().size.height - 1)
+        fun ganzZuSehen(name: String) = knopf(name).let { assertTrue("$name: ${it.rand()}", it.rand().height >= it.fetchSemanticsNode().size.height - 1) }
+        ganzZuSehen(EINTRAGEN)
+        // Die acht Sekunden fuer "Rückgängig" helfen nur, wenn man es sieht.
+        hoehe = 200.dp
+        val alles = Datenbank()
+        compose.mainClock.autoAdvance = true
+        zeige(alles, mapOf("wasser" to 2, "saft" to 1, "bier" to 1))
+        tippe(EINTRAGEN)
+        alles.bucheEin("w", menge = 2)
+        alles.bucheEin("s", "Saft")
+        alles.bucheEin("b", "Bier")
+        warte(500)
+        ganzZuSehen("Rückgängig")
     }
 
     private fun SemanticsNodeInteraction.rand(): Rect = fetchSemanticsNode().boundsInRoot

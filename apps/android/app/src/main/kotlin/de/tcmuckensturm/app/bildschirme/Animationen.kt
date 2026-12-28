@@ -270,7 +270,8 @@ fun RueckgaengigLeiste(
     ) {
         Row(
             Modifier.padding(start = 16.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            // Mit grosser Schrift ist der Text vielleicht hoeher als das Bild, und der Knopf laege in der Mitte ausserhalb.
+            verticalAlignment = if (grosseSchrift()) Alignment.Top else Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = f.green, modifier = Modifier.size(20.dp))

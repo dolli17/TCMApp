@@ -313,7 +313,12 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         vorlaeufig = false
         // Was in der Liste fehlt, etwa aus dem Monat davor, bleibt offen.
         unbestaetigt -= buchungen.map { it.id }.toSet()
-        buchungen.forEach { if (it.storniertAm != null) vorgaenge.zeilen[it.id]?.hinfaellig() }
+        val zurueck = buchungen.filter { it.storniertAm != null }.map { it.id }.toSet()
+        zurueck.forEach { vorgaenge.zeilen[it]?.hinfaellig() }
+        // Einzeln Zurueckgenommenes gehoert nicht mehr zum Angebot.
+        if (!vorgaenge.rueckgaengig.laeuft) {
+            stand = stand.copy(rueckgaengig = stand.rueckgaengig?.let { it.copy(entnahmen = it.entnahmen - zurueck) }?.takeIf { it.entnahmen.isNotEmpty() })
+        }
     }
 
     /** Der Grund gilt nicht mehr, auch wenn ihn noch niemand lesen konnte. */
@@ -339,12 +344,12 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         zustand.korb = Getraenke.changeBasket(zustand.korb, id, um)
     }
 
-    /** Immer nur eine Aktion. Ein Nein an einem anderen Knopf geht damit, Offenes bleibt offen. */
+    /** Immer nur eine Aktion. Ein gelesenes Nein an einem anderen Knopf geht damit, Offenes bleibt offen. */
     private fun tun(vorgang: Knopfvorgang, arbeit: suspend () -> Knopfstand) {
         if (stand.laeuft) return
         vorgang.senden {
             stand = stand.copy(laeuft = true)
-            vorgaenge.alle.forEach { if (it !== vorgang && it.grund?.ohneAntwort != true) it.fehlerVerwerfen() }
+            vorgaenge.alle.forEach { if (it !== vorgang && it.steht === it.grund && it.grund?.ohneAntwort != true) it.fehlerVerwerfen() }
             try {
                 arbeit()
             } finally {
@@ -449,7 +454,6 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         tun(vorgang) {
             val fehler = storniere(id)
             if (fehler == null) {
-                stand = stand.copy(rueckgaengig = stand.rueckgaengig?.let { it.copy(entnahmen = it.entnahmen - id) }?.takeIf { it.entnahmen.isNotEmpty() })
                 markiere(Hervorhebung.Eine(id))
                 return@tun melde(true, "Zurückgenommen.")
             }
@@ -696,11 +700,10 @@ private fun Leiste(
     // Mit grosser Schrift passt nicht alles ins Bild. Dann scrollt die Leiste in sich, und die Karte bleibt erreichbar.
     val scroll = rememberScrollState()
     val enger = if (etwasUnten(stand, summe, vorgaenge)) Modifier.hoechstensZweiDrittel().verticalScroll(scroll).padding(top = 8.dp) else Modifier
-    // "Jetzt eintragen" steht ganz unten. Kommt es dazu, ist es auch zu sehen.
+    // "Jetzt eintragen" steht ganz unten. Kommt es dazu, ist es auch zu sehen; alles andere liest man von oben.
     LaunchedEffect(gewaehlt) {
-        if (!gewaehlt) return@LaunchedEffect
         withFrameNanos {}
-        scroll.scrollTo(scroll.maxValue)
+        scroll.scrollTo(if (gewaehlt) scroll.maxValue else 0)
     }
     Column(modifier.then(enger).padding(bottom = 8.dp)) {
         KnopfGruppe(vorgaenge.rueckgaengig, inLeiste = true) { bild ->
@@ -752,7 +755,7 @@ private fun Modifier.hoechstensZweiDrittel(): Modifier = layout { messbar, grenz
     layout(p.width, p.height) { p.place(0, 0) }
 }
 
-/** Der Weg dorthin, wo steht, was wirklich gebucht ist. "Dein Monat" fehlt, solange das offen ist. */
+/** Der Weg dorthin, wo steht, was wirklich gebucht ist. "Dein Monat" fehlt, bis neu geladen ist. */
 @Composable
 private fun EntnahmenAnsehen(zeigen: Boolean, bild: Knopfbild, aktion: () -> Unit, modifier: Modifier = Modifier) {
     AnimatedVisibility(zeigen, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {

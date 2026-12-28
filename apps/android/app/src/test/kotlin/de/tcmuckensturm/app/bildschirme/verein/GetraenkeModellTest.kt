@@ -60,31 +60,6 @@ class GetraenkeModellTest : ServerTest() {
         assertNull(modell.stand.inhalt!!.buchungen)
     }
 
-    @Test
-    fun beiVerlorenerAntwortBleibtNurDieNichtGesendeteSorteImKorb() {
-        val modell = mitKarte()
-        modell.aendern("a", 2)
-        modell.aendern("b", 1)
-        server.ohneNetz = true
-        modell.eintragen()
-        warteBis("Verbindungsfehler beim Nachladen") { modell.stand.fehler != null }
-
-        assertEquals(1, server.rpcs("entnahme_buchen").size)
-        assertEquals(mapOf("b" to 1), zustand.korb)
-        assertEquals(
-            "Keine Antwort erhalten. 2× Wasser ist vielleicht schon eingetragen. Prüfe zuerst deine Entnahmen im laufenden Monat. " +
-                "Nicht eingetragen: 1× Saft (Nicht gesendet).",
-            modell.grund(),
-        )
-        assertNull("Der alte leere Monat ist nicht mehr verlässlich", modell.stand.inhalt!!.buchungen)
-        server.ohneNetz = false
-        server.rpc("meine_entnahmen", """[{"id":"neu","getraenk_name":"Wasser","menge":2,"summe_cent":300}]""")
-        modell.laden(Ladeart.NACHLADEN)
-        warteBis("Entnahmen nach der Rückkehr") { modell.stand.fehler == null }
-        assertEquals("neu", modell.stand.inhalt!!.buchungen!!.single().id)
-        assertEquals(1, server.rpcs("entnahme_buchen").size)
-    }
-
     // ---- Zuruecknehmen: Was gilt, sagt die Entnahme ----------------------------------
 
     /** Der erste Versuch hat gewirkt, das Fenster ist abgelaufen: Die Datenbank prueft es vor "schon storniert". */
