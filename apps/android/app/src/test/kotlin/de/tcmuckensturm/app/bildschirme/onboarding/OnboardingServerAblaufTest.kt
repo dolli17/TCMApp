@@ -56,6 +56,9 @@ class OnboardingServerAblaufTest {
     /** So oft antwortet `mein_onboarding` nur mit einer Seite von davor. */
     private var ladenScheitert = 0
 
+    /** `mein_onboarding` antwortet erst mit [antwort]. */
+    private var ladenHaengt = false
+
     private val gateway = Antwort(503, "<html>Gateway</html>", "text/html")
 
     @After
@@ -68,6 +71,7 @@ class OnboardingServerAblaufTest {
         test.sonstLeer()
         test.anmeldungGelingt("""{"zugang":true,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster","mitglied":true}}""")
         server.rpc("mein_onboarding") {
+            if (ladenHaengt) check(antwort.await(20, TimeUnit.SECONDS))
             if (ladenScheitert > 0) {
                 ladenScheitert--
                 gateway
@@ -261,6 +265,33 @@ class OnboardingServerAblaufTest {
         antwort.countDown()
         compose.bisText(OnboardingLogik.FREIGESCHALTET_TITEL)
         assertEquals(1, mandate)
+    }
+
+    /** Die App sieht noch nach, als jemand "Abmelden" tippt. Kommt die Antwort vor dem Ende der Abmeldung, sendet sie nichts mehr. */
+    @Test
+    fun nachAbmeldenGehtKeinMandatMehrHinaus() {
+        val logout = CountDownLatch(1)
+        beginne()
+        server.auth("logout") {
+            check(logout.await(20, TimeUnit.SECONDS))
+            Antwort.LEER
+        }
+        fuelleMandat()
+        val vorher = server.rpcs("mein_onboarding").size
+        ladenHaengt = true
+        tippe("Mandat erteilen")
+        compose.bis("sieht nach") { server.rpcs("mein_onboarding").size > vorher }
+        tippe("Abmelden")
+        compose.bis("Abmeldung unterwegs") { server.auths("logout").isNotEmpty() }
+        // Drehen haelt die Abmeldung nicht auf.
+        compose.activityRule.scenario.recreate()
+        compose.runOnUiThread { compose.activity.setContent { StartAnsicht(test.sitzung) } }
+        antwort.countDown()
+        val ende = System.currentTimeMillis() + 1_500
+        compose.bis("abgewartet") { System.currentTimeMillis() > ende }
+        assertEquals(0, mandate)
+        logout.countDown()
+        compose.bisText("Willkommen zurück auf dem Platz.")
     }
 
     @Test

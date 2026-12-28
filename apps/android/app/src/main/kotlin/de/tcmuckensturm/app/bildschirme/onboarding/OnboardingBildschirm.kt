@@ -85,7 +85,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -141,7 +140,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 // ---- Was die Schritte brauchen ----------------------------------------------
@@ -237,6 +235,7 @@ class OnboardingModell(
     private val _stand = MutableStateFlow(OnboardingStand())
     val stand: StateFlow<OnboardingStand> = _stand.asStateFlow()
     private var gestartet = false
+    private var beendet = false
 
     /** Beim ersten Erscheinen; eine neu gebaute Activity laedt nicht noch einmal. */
     fun starten() {
@@ -267,10 +266,10 @@ class OnboardingModell(
     /**
      * Der Stand, auf dem ein Versuch aufbaut, neu gelesen: Der vorige kam vielleicht an, auch wenn die Antwort fehlte,
      * oder im Web ging es inzwischen weiter. Geht das nicht, scheitert der Versuch, bevor er etwas sendet. Zu sehen ist
-     * der neue Stand erst mit dem Ergebnis.
+     * der neue Stand erst mit dem Ergebnis. Eine Antwort ohne Person sagt hier nichts: Im Schritt gibt es eine.
      */
     suspend fun nachsehen(): OnboardingZustand {
-        val neu = aktionen.laden() ?: return (_stand.value.laden as OnboardingLaden.Da).zustand
+        val neu = checkNotNull(aktionen.laden()) { "keine Person" }
         _stand.update { it.copy(laden = OnboardingLaden.Da(neu)) }
         return neu
     }
@@ -310,7 +309,7 @@ class OnboardingModell(
         val knoepfe = _stand.value.knoepfe
         val vorgang = if (speichern != null) knoepfe.weiter else knoepfe.ueberspringen
         val anderer = if (speichern != null) knoepfe.ueberspringen else knoepfe.weiter
-        if (anderer.gesperrt) return
+        if (beendet || anderer.gesperrt) return
         anderer.fehlerVerwerfen()
         // Der neue Stand nennt vielleicht einen anderen offenen Schritt. Gewechselt wird erst mit dem Ergebnis.
         _stand.update { it.copy(schritt = von) }
@@ -330,8 +329,11 @@ class OnboardingModell(
             if (ergebnis !is Knopfstand.Gescheitert) return@senden ergebnis
             // "Gespeichert." vom Schritt davor laese sich neben dem Grund wie das Ergebnis von diesem.
             _stand.update { it.copy(hinweis = it.hinweis?.takeUnless(Ergebnis::ok)) }
+            // Hinter "Erneut versuchen" uebersprange, wer inzwischen etwas eingetragen hat, und verloere es.
+            if (speichern == null) return@senden Knopfstand.Gescheitert(Knopffehler(ergebnis.fehler.text))
+            // Scheiterte schon das Speichern, gilt auch ein Haken nicht mehr, der von frueher noch aussteht.
+            knoepfe.hakenOffen = gespeichert && haken
             if (!gespeichert) return@senden ergebnis
-            knoepfe.hakenOffen = haken
             // Das Mandat steht, nur die Freischaltung nicht: Ein Teil hat geklappt, also ohne roten Kreis.
             if (haken) ergebnis.copy(ergebnis.fehler.run { Knopffehler(text, erneut, ohneAntwort = ohneAntwort, sofort = true) }) else ergebnis
         }
@@ -369,7 +371,7 @@ class OnboardingModell(
         val text = if (schaltetFrei) OnboardingLogik.FREIGESCHALTET_TITEL else OnboardingLogik.EINGERICHTET
         val wechsel = wechsel@{
             // Der Haken kann noch enden, wenn schon das naechste Konto da ist.
-            if (!viewModelScope.isActive) return@wechsel
+            if (beendet) return@wechsel
             _stand.update { it.copy(laden = OnboardingLaden.Da(neu)) }
             when {
                 // Jemand ging im letzten Schritt zurueck: Dann bleibt das Onboarding offen, und zurueck() sagt, was gilt.
@@ -388,12 +390,22 @@ class OnboardingModell(
                 }
             }
         }
-        if (haken) return Knopfstand.Geschafft(text, danach = wechsel)
+        // Ist das Mandat inzwischen widerrufen, bestaetigt es kein Haken mehr; freigeschaltet ist das Konto trotzdem.
+        if (haken && (von != OnboardingSchrittKey.MANDAT || neu.erledigt(von))) return Knopfstand.Geschafft(text, danach = wechsel)
         wechsel()
         return Knopfstand.Erfolg
     }
 
-    override fun onCleared() = _stand.value.knoepfe.beenden()
+    /** Ab dem Tipp geht nichts mehr hinaus, und auch ein Haken fuehrt nirgends mehr hin. Drehen haelt das Abmelden nicht auf. */
+    fun abmelden(abmelden: suspend () -> Unit) {
+        onCleared()
+        viewModelScope.launch { abmelden() }
+    }
+
+    override fun onCleared() {
+        beendet = true
+        _stand.value.knoepfe.beenden()
+    }
 }
 
 /** Was jeder Schritt braucht (SchrittEigenschaften in onboarding.tsx). */
@@ -434,7 +446,6 @@ internal fun Ergebnis.fehler(offen: String? = null): Knopffehler? = if (ok) null
 @Composable
 fun OnboardingBildschirm() {
     val sitzung = LocalSitzung.current
-    val scope = rememberCoroutineScope()
     val aktionen = remember(sitzung) { SitzungsOnboarding(sitzung) }
     val modell = viewModel {
         OnboardingModell(
@@ -458,7 +469,7 @@ fun OnboardingBildschirm() {
             erneut = modell::erstesLaden,
             webLink = sitzung.umgebung::webLink,
             // Sitzung.abmelden meldet vorher das Geraet fuer Push ab - wie im Konto.
-            abmelden = { scope.launch { sitzung.abmelden() } },
+            abmelden = { modell.abmelden(sitzung::abmelden) },
             pushSchalter = { PushSchalter(symbol = true, beschreibung = it) },
             gefeiert = modell::gefeiert,
             verlassen = sitzung::onboardingVerlassen,

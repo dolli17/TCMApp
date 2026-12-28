@@ -79,6 +79,7 @@ class OnboardingAblaufTest {
         val gesendet = mutableListOf<String>()
         private val antworten = mutableListOf<CompletableDeferred<Ergebnis>>()
         var ladbar = true
+        var ohnePerson = false
 
         /** Haelt das Laden an. */
         var wartet: CompletableDeferred<Unit>? = null
@@ -93,7 +94,7 @@ class OnboardingAblaufTest {
 
         override suspend fun laden(): OnboardingZustand? {
             wartet?.await()
-            return if (ladbar) zustand else throw Meldung(OHNE_NETZ, ohneAntwort = true)
+            return if (ohnePerson) null else if (ladbar) zustand else throw Meldung(OHNE_NETZ, ohneAntwort = true)
         }
         override suspend fun schliesseAb() = Abschluss(abschluss.also { gesendet += "abschluss" })
         override suspend fun speichereStammdaten(werte: Map<String, String>) = sende("stammdaten")
@@ -440,6 +441,86 @@ class OnboardingAblaufTest {
         assertEquals(1, ja)
     }
 
+    /** Die Freischaltung kam an, nur die Antwort fehlte; das Mandat ist seitdem widerrufen. Dann bestaetigt es kein Haken mehr. */
+    @Test
+    fun nachgeholteFreischaltungOhneMandatOhneHaken() {
+        zeige(MANDAT)
+        val ohne = q.zustand
+        fuelleMandat()
+        tippe(ERTEILEN)
+        q.abschluss = ohneAntwort
+        erteilt()
+        warte(1_000)
+        q.zustand = ohne
+        q.abschluss = Ergebnis.erfolg("")
+        tippe(ERNEUT_VERSUCHEN)
+        steht(FREI)
+        assertEquals(1, q.gesendet.count { it.startsWith("mandat") })
+    }
+
+    /** Der Haken stand noch zum eigenen Mandat aus. Das ist widerrufen, und das neue kommt aus dem Web. */
+    @Test
+    fun derAlteHakenGiltKeinemAnderenMandat() {
+        zeige(MANDAT)
+        val ohne = q.zustand
+        fuelleMandat()
+        tippe(ERTEILEN)
+        q.abschluss = ohneAntwort
+        erteilt()
+        warte(1_000)
+        q.zustand = ohne
+        q.abschluss = Ergebnis.fehler("Es fehlt noch: SEPA-Mandat.")
+        tippe(ERNEUT_VERSUCHEN)
+        warte(1_000)
+        fuelleMandat()
+        q.erledige(MANDAT)
+        q.abschluss = Ergebnis.erfolg("")
+        tippe(ERTEILEN)
+        warte(1_000)
+        steht(OnboardingLogik.MANDAT_INZWISCHEN)
+        tippe("Weiter")
+        steht(FREI)
+    }
+
+    /** Die Datenbank lehnte dieselben Angaben ab: Ein Mandat, das danach dasteht, ist ein anderes. */
+    @Test
+    fun abgelehnteAngabenBekommenKeinenHaken() {
+        zeige(MANDAT)
+        fuelleMandat()
+        tippe(ERTEILEN)
+        antworte(ohneAntwort)
+        warte(1_500)
+        tippe(ERTEILEN)
+        antworte(Ergebnis.fehler("Der Name ist zu lang."))
+        warte(1_000)
+        q.erledige(MANDAT)
+        tippe(ERTEILEN)
+        warte(1_000)
+        steht(OnboardingLogik.MANDAT_INZWISCHEN)
+        assertEquals(2, q.gesendet.size)
+        assertEquals(0, ja)
+    }
+
+    /** Ohne Person sagt die Antwort nichts ueber das Mandat: Der alte Stand ersetzt sie nicht. */
+    @Test
+    fun ohnePersonGehtNichtsHinaus() {
+        zeige(MANDAT)
+        fuelleMandat()
+        q.ohnePerson = true
+        tippe(ERTEILEN)
+        warte(1_000)
+        assertEquals(emptyList<String>(), q.gesendet)
+        q.ohnePerson = false
+        tippe(ERNEUT_VERSUCHEN)
+        q.ohnePerson = true
+        antworte(ohneAntwort)
+        warte(1_500)
+        tippe(ERTEILEN)
+        warte(1_500)
+        steht(OnboardingLogik.MANDAT_OFFEN)
+        assertEquals(1, q.gesendet.size)
+    }
+
     /** Es gibt inzwischen eins, aber mit anderen Angaben als zuletzt eingegeben: Das wird nicht als Erfolg verkauft. */
     @Test
     fun inzwischenEinAnderesMandat() {
@@ -701,14 +782,30 @@ class OnboardingAblaufTest {
         steht(OHNE_NETZ)
         knopf("Weiter").assertIsEnabled()
         val grund = compose.onNode(hasText(OHNE_NETZ)).rand()
-        assertTrue("zwischen den Knöpfen", grund.top >= knopf("Weiter").rand().bottom && grund.bottom <= knopf(ERNEUT_VERSUCHEN).rand().top)
+        assertTrue("zwischen den Knöpfen", grund.top >= knopf("Weiter").rand().bottom && grund.bottom <= knopf("Überspringen").rand().top)
         q.ladbar = true
         q.wartet = null
-        tippe(ERNEUT_VERSUCHEN)
+        tippe("Überspringen")
         assertEquals(MANDAT, schritt)
         steht(OHNE_NETZ, 0)
         assertEquals(0 to 1, ja to nein)
         assertEquals(emptyList<String>(), q.gesendet)
+    }
+
+    /** Hinter "Erneut versuchen" uebersprange, wer inzwischen etwas eingetragen hat, und verloere es. */
+    @Test
+    fun ueberspringenBehaeltSeinenNamen() {
+        zeige(NOTFALLKONTAKT)
+        q.ladbar = false
+        tippe("Überspringen")
+        warte(1_000)
+        steht(OHNE_NETZ)
+        q.ladbar = true
+        fuelle("Name", "Kim")
+        knopf("Überspringen").assertIsEnabled()
+        knopf(ERNEUT_VERSUCHEN).assertDoesNotExist()
+        tippe("Weiter")
+        assertEquals(listOf("notfall Kim"), q.gesendet)
     }
 
     /** Wer beim Laden auf den anderen Knopf drueckt und erst nach dem Fehler loslaesst, hat ihn nicht gemeint. */

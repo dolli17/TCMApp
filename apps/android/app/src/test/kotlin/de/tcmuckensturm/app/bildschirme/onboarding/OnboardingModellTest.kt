@@ -30,6 +30,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnboardingModellTest {
     private val start = OnboardingBeispiel.kind
+    private val mitMandat = OnboardingBeispiel.erledigt(start, OnboardingSchrittKey.MANDAT)
 
     /** Gibt der Reihe nach `zustaende` zurueck (den letzten immer wieder) und merkt sich die Abschluesse. */
     private class Ersatz(var zustaende: List<OnboardingZustand?>, var abschluss: Abschluss = Abschluss(Ergebnis.erfolg("ok"))) :
@@ -194,7 +195,7 @@ class OnboardingModellTest {
     /** Der Haken steht; erst danach geht es weiter, je Versuch einmal. */
     @Test
     fun mitHakenGehtEsErstDanachWeiter() {
-        val m = modell(Ersatz(listOf(start)))
+        val m = modell(Ersatz(listOf(mitMandat)))
         m.weiter(OnboardingSchrittKey.MANDAT, haken = true)
         val vorgang = m.weiter
         assertTrue(vorgang.bestaetigt)
@@ -207,7 +208,7 @@ class OnboardingModellTest {
     /** In den 580 ms zurueck: In die Pflichtschritte fuehrt nach der Freischaltung kein Weg, also sofort weiter. */
     @Test
     fun zurueckBeimHakenDesMandatsZeigtDieFreischaltung() {
-        val m = modell(Ersatz(listOf(start)))
+        val m = modell(Ersatz(listOf(mitMandat)))
         m.weiter(OnboardingSchrittKey.MANDAT, haken = true)
         m.zurueck(OnboardingSchrittKey.NOTFALLKONTAKT)
         assertNotNull(m.stand.value.feiern)
@@ -255,7 +256,7 @@ class OnboardingModellTest {
         e.ladefehler = Meldung("Keine Verbindung zum Server.", ohneAntwort = true)
         m.senden(OnboardingSchrittKey.NOTFALLKONTAKT, false, null)
         assertNull(m.weiter.grund)
-        assertTrue(m.stand.value.knoepfe.ueberspringen.grund!!.erneut)
+        assertFalse("behält seinen Namen", m.stand.value.knoepfe.ueberspringen.grund!!.erneut)
         assertFalse(m.stand.value.knoepfe.gesichert)
         // Wer es anders versucht, hat den Grund gelesen.
         m.weiter(OnboardingSchrittKey.NOTFALLKONTAKT)
@@ -272,8 +273,8 @@ class OnboardingModellTest {
     /** Ohne freiwillige Schritte geht es gleich in die Tabs. Dort steht, was kein Haken gezeigt hat. */
     @Test
     fun ohneFreiwilligeSchritteInDieTabs() {
-        val nurPflicht = start.copy(
-            onboarding = start.onboarding.copy(schritte = start.schritte.filter { it.key !in OnboardingZustand.NACH_ABSCHLUSS }),
+        val nurPflicht = mitMandat.copy(
+            onboarding = mitMandat.onboarding.copy(schritte = mitMandat.schritte.filter { it.key !in OnboardingZustand.NACH_ABSCHLUSS }),
         )
         modell(Ersatz(listOf(nurPflicht))).weiter(OnboardingSchrittKey.MANDAT)
         assertEquals(1, verlassen)
@@ -296,6 +297,23 @@ class OnboardingModellTest {
         m.weiter(OnboardingSchrittKey.EINSTELLUNGEN, haken = true)
         speicher.clear()
         m.weiter.zuSehen = false
+        assertEquals(0, verlassen)
+        assertEquals(emptyList<Pair<String, Boolean>>(), gemeldet)
+    }
+
+    /** "Abmelden" gilt sofort, auch wenn es dauert: Der Haken fuehrt nirgends mehr hin, und kein Tipp sendet noch etwas. */
+    @Test
+    fun nachAbmeldenGeschiehtNichtsMehr() {
+        val m = modell(Ersatz(listOf(start)))
+        m.weiter(OnboardingSchrittKey.MANDAT)
+        m.weiter(OnboardingSchrittKey.EINSTELLUNGEN, haken = true)
+        var abgemeldet = 0
+        m.abmelden { abgemeldet++ }
+        m.weiter.abschliessen(Haken.GESEHEN)
+        m.zurueck(OnboardingSchrittKey.TENNIS)
+        var gesendet = 0
+        m.senden(OnboardingSchrittKey.TENNIS, false) { gesendet++; null }
+        assertEquals(1 to 0, abgemeldet to gesendet)
         assertEquals(0, verlassen)
         assertEquals(emptyList<Pair<String, Boolean>>(), gemeldet)
     }

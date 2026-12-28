@@ -485,6 +485,9 @@ private fun SepaFormular(k: OnboardingKontext) {
             if (k.neuLaden()?.erledigt(OnboardingSchrittKey.MANDAT) == true) {
                 return@knoepfe if (unbeantwortet.size == 1) null else inzwischen(OnboardingLogik.MANDAT_INZWISCHEN)
             }
+        } else if (!r.ok) {
+            // Abgelehnt: Steht spaeter ein Mandat da, ist es nicht dieses.
+            unbeantwortet -= angaben
         }
         r.fehler(offen = OnboardingLogik.MANDAT_OFFEN)
     }
