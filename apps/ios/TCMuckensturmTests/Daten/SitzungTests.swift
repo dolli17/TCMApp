@@ -735,6 +735,59 @@ final class SitzungTests: XCTestCase {
         XCTAssertEqual(s.client.auth.currentUser?.email, "clara@example.com")
     }
 
+    /// Die erste Antwort auf ich() bleibt aus, bis der Test die Gruppe verlaesst. Clara bekommt ihre sofort: Ihr Onboarding ist offen.
+    private func ersteAntwortHaengt() -> DispatchGroup {
+        a.setze("/auth/v1/verify", .json(konto("clara")))
+        let antwort = DispatchGroup()
+        antwort.enter()
+        a.setze("ich") {
+            let offen = Beispiel.objekt("ich") { $0["onboarding_offen"] = true }
+            return $0.kopf["Authorization"] == "Bearer clara" ? .json(offen) : .sobald(antwort, offen)
+        }
+        return antwort
+    }
+
+    private func claraPerLink(_ s: Sitzung) async {
+        await warte { self.a.aufrufe("ich").count == 1 }
+        s.linkOeffnen(link)
+        s.linkBestaetigen()
+        await warte { self.bereit(s) }
+        XCTAssertEqual(s.passwort, .bereit(konto: "clara@example.com"))
+        let fehler = await s.passwortSpeichern("neuesPasswort1")
+        XCTAssertNil(fehler)
+        s.passwortSchliessen()
+        XCTAssertNil(s.passwort)
+    }
+
+    /// Kaltstart ueber Claras Link: Die App fragt noch, wohin das alte Konto kommt. Clara ist da schon angemeldet und sieht
+    /// weiter das Ladelogo, kein Formular.
+    func testLinkVorDerErstenAntwort() async {
+        let antwort = ersteAntwortHaengt()
+        let s = a.sitzung()
+        s.starten()
+        await claraPerLink(s)
+        XCTAssertEqual(s.ziel, .laden)
+        antwort.leave()
+        await warte { s.ziel == .onboarding }
+        XCTAssertEqual(s.ziel, .onboarding)
+    }
+
+    /// Dasselbe gleich nach dem Anmelden: Das Formular bleibt gesperrt.
+    func testLinkVorDerErstenAntwortNachDemAnmelden() async {
+        let s = await gestartet(.keine)
+        a.setze("/auth/v1/token", .json(konto("eltern")))
+        let antwort = ersteAntwortHaengt()
+        let absage = await s.anmelden(email: "eltern@example.com", passwort: "geheim123")
+        XCTAssertNil(absage)
+        await claraPerLink(s)
+        XCTAssertEqual(s.ziel, .anmelden)
+        XCTAssertTrue(s.anmeldungLaeuft)
+        antwort.leave()
+        await warte { s.ziel == .onboarding }
+        XCTAssertEqual(s.ziel, .onboarding)
+        XCTAssertFalse(s.anmeldungLaeuft)
+    }
+
     /// Gilt trotzdem eine andere Sitzung als die genannte, wird nichts gespeichert. Es zaehlt die Kennung: Die Adresse ist hier dieselbe.
     func testNeuesPasswortNurFuerDasGenannteKonto() async throws {
         let s = await gestartet(.keine)

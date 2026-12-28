@@ -56,9 +56,14 @@ final class OnboardingKontowechselTests: BildschirmTestfall {
         }
         let vorher = aufrufe(Self.noah).count { $0 == rpc }
         XCTAssertTrue(buehne.tippe("Weiter"))
-        let unterwegs = await buehne.warte { self.aufrufe(Self.noah).count { $0 == rpc } > vorher }
-        XCTAssertTrue(unterwegs, rpc)
+        await erreicht("\(rpc) unterwegs") { self.aufrufe(Self.noah).count { $0 == rpc } > vorher }
         return antwort
+    }
+
+    /// Wie `buehne.warte`, und der Test scheitert, wenn es nicht so weit kommt.
+    private func erreicht(_ was: String, line: UInt = #line, _ bedingung: () -> Bool) async {
+        let da = await buehne.warte(bis: bedingung)
+        XCTAssertTrue(da, was, line: line)
     }
 
     private func aufrufe(_ zugang: String) -> [String] {
@@ -68,11 +73,11 @@ final class OnboardingKontowechselTests: BildschirmTestfall {
     /// Clara ist da, erst jetzt kommt Noahs `antwort`. Sie steht trotzdem bei ihrem eigenen Schritt, und mit ihrem Zugang ging
     /// nur hinaus, was ihr eigener Start liest.
     private func pruefeClara(_ fall: String, nach antwort: DispatchGroup, line: UInt = #line) async {
-        await buehne.warte { self.s.ziel == .onboarding && self.s.passwort == nil }
+        await erreicht("\(fall): Clara ist da", line: line) { self.s.ziel == .onboarding && self.s.passwort == nil }
         antwort.leave()
         // Noahs Seite blendet erst noch aus. Auch darauf erscheint nichts mehr.
         var meldung = false
-        await buehne.warte {
+        await erreicht("\(fall): Noahs Seite ist weg", line: line) {
             meldung = meldung || self.buehne.enthaelt("Keine Verbindung")
             return !self.buehne.enthaelt("Noah")
         }
@@ -94,7 +99,7 @@ final class OnboardingKontowechselTests: BildschirmTestfall {
             await noahImOnboarding()
             let antwort = await weiterBis(rpc)
             XCTAssertTrue(buehne.tippe("Abmelden"))
-            await buehne.warte { self.s.ziel == .anmelden }
+            await erreicht("\(rpc): abgemeldet") { self.s.ziel == .anmelden }
             let absage = await s.anmelden(email: "clara@example.com", passwort: "geheim123")
             XCTAssertNil(absage)
             await pruefeClara(rpc, nach: antwort)
@@ -107,7 +112,7 @@ final class OnboardingKontowechselTests: BildschirmTestfall {
     private func claraPerLink() async {
         s.linkOeffnen(link)
         s.linkBestaetigen()
-        await buehne.warte { self.s.passwort == .bereit(konto: "clara@example.com") }
+        await erreicht("Link eingeloest") { self.s.passwort == .bereit(konto: "clara@example.com") }
         let absage = await s.passwortSpeichern("neuesPasswort1")
         XCTAssertNil(absage)
         s.passwortSchliessen()
@@ -145,16 +150,15 @@ final class OnboardingKontowechselTests: BildschirmTestfall {
         a.setze("push_geraet_abmelden", .sobald(geraet, "true"))
         let antwort = await weiterBis("onboarding_stammdaten_speichern")
         s.linkOeffnen(link)
-        await buehne.warte { !self.buehne.enthaelt("Noah") }
+        guard case .rueckfrage = s.passwort else { return XCTFail("Zustand: \(String(describing: s.passwort))") }
+        await erreicht("Rueckfrage liegt darueber") { !self.buehne.enthaelt("Noah") }
         s.passwortSchliessen()
-        _ = await buehne.warteAuf(["Noah"])
+        await erreicht("Noahs Schritt steht wieder da") { self.buehne.enthaelt("Noah") }
         XCTAssertTrue(buehne.tippe("Abmelden"))
-        await buehne.warte { self.aufrufe(Self.noah).contains("push_geraet_abmelden") }
+        await erreicht("Abmelden wartet auf den Server") { self.aufrufe(Self.noah).contains("push_geraet_abmelden") }
         antwort.leave()
-        let fertig = await buehne.warte { self.aufrufe(Self.noah).contains("onboarding_abschliessen") }
-        XCTAssertTrue(fertig)
+        await erreicht("Noahs Schritt laeuft zu Ende") { self.aufrufe(Self.noah).contains("onboarding_abschliessen") }
         geraet.leave()
-        await buehne.warte { self.s.ziel == .anmelden }
-        XCTAssertEqual(s.ziel, .anmelden)
+        await erreicht("abgemeldet") { self.s.ziel == .anmelden }
     }
 }
