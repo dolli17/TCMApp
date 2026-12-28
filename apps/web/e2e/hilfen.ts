@@ -304,8 +304,9 @@ export async function serverMitAbriss() {
 }
 
 /**
- * Lässt das Ergebnis der nächsten Server-Aktion gleich durch und hält die neu geladene Seite dahinter zurück, bis der
- * Test sie mit `weiter` schickt: So kommt beides an, wenn die Seite langsam lädt. Nach dem Seitenaufruf aufrufen.
+ * Lässt das Ergebnis einer Server-Aktion gleich durch und hält die neu geladene Seite dahinter zurück, bis der Test
+ * sie mit `weiter` schickt: So kommt beides an, wenn die Seite langsam lädt. Nach dem Seitenaufruf aufrufen.
+ * `ende` schickt sie ebenso und hält danach keine mehr, etwa die Akte, die sich das Detail zum neuen Stand holt.
  */
 export async function seiteHalten(page: Page) {
   await page.evaluate(() => {
@@ -313,19 +314,23 @@ export async function seiteHalten(page: Page) {
     window.fetch = async (...was) => {
       const antwort = await echt(...was);
       if (!new Headers(was[1]?.headers).has("next-action")) return antwort;
-      window.fetch = echt;
       const alles = new Uint8Array(await antwort.arrayBuffer());
       // Je Zeile „<Nummer>:<Inhalt>“, ein Zeichen je Byte. Nach der mit dem Ergebnis ist Schluss.
       const text = new TextDecoder("latin1").decode(alles), schnitt = text.indexOf("\n", text.search(/^\w+:\{"ok":/m)) + 1;
       return new Response(new ReadableStream({
         start(strom) {
           strom.enqueue(alles.slice(0, schnitt));
-          (window as unknown as { seite: () => void }).seite = () => { strom.enqueue(alles.slice(schnitt)); strom.close(); };
+          (window as unknown as { seite: (letzte: boolean) => void }).seite = (letzte) => {
+            if (letzte) window.fetch = echt;
+            strom.enqueue(alles.slice(schnitt));
+            strom.close();
+          };
         },
       }), antwort);
     };
   });
-  return { weiter: () => page.evaluate(() => (window as unknown as { seite: () => void }).seite()) };
+  const schicke = (letzte: boolean) => page.evaluate((l) => (window as unknown as { seite: (letzte: boolean) => void }).seite(l), letzte);
+  return { weiter: () => schicke(false), ende: () => schicke(true) };
 }
 
 /**

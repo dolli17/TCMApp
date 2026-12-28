@@ -222,7 +222,7 @@ test.describe("Knopf: Haken bei Forderungen", () => {
       const zurueck = knopf(d, "Zahlung zurücknehmen");
       await expect(zurueck).toBeVisible();
       expect(await d.locator("[data-stand]").count()).toBe(0); // sonst sagte er „Wird zurückgenommen…“ an
-      await seite.weiter();
+      await seite.ende();
       await d.getByLabel("Grund").fill("falsche Person");
       await expect(zurueck).toBeEnabled();
     });
