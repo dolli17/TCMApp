@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { KUENDIGUNG_TEXT as K } from "@tcm/core";
-import { aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, platzId, seiteHalten } from "./hilfen";
+import { aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, platzId, seiteHalten, tagIn } from "./hilfen";
 import { sqlLokal, sqlWert } from "./lokale-db";
 
 /**
@@ -341,6 +341,32 @@ test("Knopf: Ein Passwortentwurf übersteht das Speichern von Name und Ort", asy
   } finally {
     zurueck();
   }
+});
+
+test("Knopf: „Preis setzen“ lässt den nächsten Betrag stehen, den jemand derweil tippt", async ({ page }) => {
+  await anmelden(page, NUTZER.vorstand);
+  await page.goto("/admin/einstellungen/getraenke");
+  const aktion = await aktionenHalten(page);
+  await page.getByRole("list", { name: "Getränke" }).getByRole("button").first().click();
+  const preis = page.getByRole("region", { name: "Preis" }), feld = preis.getByLabel("Neuer Preis");
+  const geplant = preis.locator(".getraenk-preis-geplant"), k = preis.getByRole("button", { name: "Preis setzen" });
+  await preis.getByLabel("Gültig ab").fill(tagIn(12));
+  await feld.fill("9,97");
+  await k.click();
+  await aktion.unterwegs();
+  await feld.fill("9,96");
+  await aktion.antworte();
+  await expect(geplant).toContainText("9,97");
+  await expect(feld).toHaveValue("9,96");
+  await expect(k).toBeEnabled();
+
+  await k.click();
+  await aktion.antworte();
+  await expect(geplant).toContainText("9,96");
+  await expect(feld).toHaveValue("");
+  await geplant.getByRole("button", { name: "Zurücknehmen" }).click();
+  await aktion.antworte();
+  await expect(geplant).toHaveCount(0);
 });
 
 test("Knopf: Nach einer Ablehnung sind die Eingaben gleich wieder geschützt, nicht erst mit der neuen Seite", async ({ page }) => {
