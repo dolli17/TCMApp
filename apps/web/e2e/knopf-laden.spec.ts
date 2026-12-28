@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
-import { anmelden, erwarteKapsel, NUTZER, PASSWORT, PERSON_ID } from "./hilfen";
+import { aktionenHalten, anmelden, erwarteKapsel, NUTZER, PASSWORT, PERSON_ID } from "./hilfen";
 
 /**
  * Der Knopf lädt, zeigt sein Ergebnis und nennt bei einem Fehler den Grund
@@ -331,15 +331,7 @@ test.describe("Knopf: Erfolg", () => {
     await page.clock.install();
     await page.goto(`/admin/mitglieder/${PERSON_ID.clara}?teil=stammdaten`);
     await page.waitForLoadState("networkidle");
-    let anzahl = 0, weiter = () => {};
-    const warten = new Promise<void>((r) => { weiter = r; });
-    await page.route("**/admin/mitglieder/**", async (route) => {
-      if (route.request().method() === "POST") {
-        anzahl++;
-        await warten;
-      }
-      await route.continue();
-    });
+    const aktion = await aktionenHalten(page);
     const karte = page.getByRole("region", { name: "Notfallkontakt" });
     const feld = karte.getByLabel("Verhältnis");
     const k = karte.getByRole("button", { name: "Speichern" });
@@ -352,7 +344,7 @@ test.describe("Knopf: Erfolg", () => {
     expect(await k.evaluate((el: HTMLElement) => el.offsetWidth)).toBe(breite);
     // Die Uhr der Seite steht, solange Enter kommt: Die Kapsel kann also noch nicht fertig sein.
     await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
-    weiter();
+    await aktion.antworte();
     await expect.poll(() => stand(k), { timeout: 15_000 }).toBe("erfolg");
     expect(await hatFokus(k)).toBe(true);
     await expect(k).toBeDisabled();
@@ -363,12 +355,13 @@ test.describe("Knopf: Erfolg", () => {
     await erwarteKapsel(k);
     await expect(k).toBeEnabled();
     expect(await k.evaluate((el: HTMLElement) => el.offsetWidth)).toBe(breite);
-    expect(anzahl).toBe(1);
+    expect(aktion.anzahl()).toBe(1);
     expect(await gesagt()).toEqual(["Wird gespeichert…", "Gespeichert"]);
 
     // Jetzt nimmt er wieder Klicks an. „Nichts geändert.“ steht wie bisher am Formular.
     await k.click();
     await expect.poll(() => stand(k)).toBe("laedt");
+    await aktion.antworte();
     await expect(karte.locator(".hinweis.fehler")).toHaveText("Nichts geändert.", { timeout: 15_000 });
     await expect.poll(() => stand(k)).toBe("ruhe");
     await expect(k.locator(".knopf-form")).toHaveCount(0);

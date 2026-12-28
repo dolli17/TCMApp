@@ -1,6 +1,7 @@
-import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
-import { anmelden, hakenHalten, NUTZER, platzId } from "./hilfen";
-import { sqlLokal } from "./lokale-db";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { KUENDIGUNG_TEXT as K } from "@tcm/core";
+import { aktionenHalten, anmelden, hakenHalten, NUTZER, PERSON_ID, platzId } from "./hilfen";
+import { sqlLokal, sqlWert } from "./lokale-db";
 
 /**
  * Geht nach dem Speichern das Blatt zu oder weicht der Knopf, zeigt er vorher den Haken (docs/design/bewegung.md,
@@ -8,31 +9,6 @@ import { sqlLokal } from "./lokale-db";
  */
 
 type Fenster = Window & { gesagt: string[] };
-
-/** Hält jede Server-Aktion fest, bis der Test sie laufen oder abreißen lässt. */
-async function aktionenHalten(page: Page) {
-  const offen: Route[] = [];
-  let gesamt = 0;
-  await page.route("**/*", async (route) => {
-    if (!route.request().headers()["next-action"]) return route.fallback();
-    gesamt++;
-    offen.push(route);
-  });
-  const naechste = async () => {
-    await expect.poll(() => offen.length).toBeGreaterThan(0);
-    return offen.shift()!;
-  };
-  return {
-    anzahl: () => gesamt,
-    unterwegs: () => expect.poll(() => offen.length).toBeGreaterThan(0),
-    /** Antwort und neu geladene Seite kommen zusammen an. */
-    async antworte() {
-      const route = await naechste();
-      await route.fulfill({ response: await route.fetch() });
-    },
-    verliere: async () => (await naechste()).abort("connectionreset"),
-  };
-}
 
 /** Schreibt mit, was angesagt wird, je Text einmal am Stück. */
 async function ansagen(page: Page) {
@@ -59,8 +35,8 @@ async function platzOeffnen(page: Page, name: string) {
 }
 
 test.describe("Knopf: Haken, dann schließt das Blatt", () => {
-  // Der erste Test benennt ihn um. Bricht er ab, fehlte Platz 8 sonst allen anderen.
-  test.afterEach(() => sqlLokal(`update public.plaetze set name = 'Platz 8' where id = '${platzId(8)}'`, "Platz 8 zurücksetzen"));
+  // Die Tests ändern ihn. Bricht einer ab, fehlte Platz 8 sonst allen anderen.
+  test.afterEach(() => sqlLokal(`update public.plaetze set name = 'Platz 8', zusatz = 'Sandplatz' where id = '${platzId(8)}'`, "Platz 8 zurücksetzen"));
 
   test("bis dahin ändert sich nichts, und es gibt genau eine Rückmeldung", async ({ page }) => {
     const haken = await hakenHalten(page);
@@ -124,13 +100,14 @@ test.describe("Knopf: Haken, dann schließt das Blatt", () => {
     await speichern(await platzOeffnen(page, "Platz 7")).click();
     await aktion.unterwegs();
     await page.keyboard.press("Escape");
-    const d = await platzOeffnen(page, "Platz 6");
+    await page.getByRole("button", { name: "Doppel bearbeiten", exact: true }).click();
     await aktion.antworte();
     await expect(toast(page)).toHaveText("Platz gespeichert.");
-    await expect(d).toBeVisible();
-    await expect(speichern(d)).toBeEnabled();
-    await expect(speichern(d)).not.toHaveAttribute("data-stand", /./);
+    await expect(blatt(page, "„Doppel“ bearbeiten")).toBeVisible();
+    await expect(blatt(page, "„Doppel“ bearbeiten").getByRole("button", { name: "Speichern" })).not.toHaveAttribute("data-stand", /./);
+    await page.keyboard.press("Escape");
 
+    const d = await platzOeffnen(page, "Platz 6");
     await d.getByLabel("Zusatz").fill("ZZTest");
     await speichern(d).click();
     await aktion.verliere();
@@ -142,13 +119,92 @@ test.describe("Knopf: Haken, dann schließt das Blatt", () => {
     await expect(page.getByRole("dialog", { name: "Eingaben verwerfen?" })).toBeVisible();
     await page.getByRole("button", { name: "Weiter bearbeiten" }).click();
 
-    await d.getByLabel("Zusatz").fill("");
+    await d.getByLabel("Zusatz").fill("Sandplatz");
     await speichern(d).click();
     await aktion.antworte();
     await haken.steht();
     await expect(d.locator(".hinweis")).toHaveCount(0);
     await haken.weiter();
     await expect(d).toHaveCount(0);
+  });
+
+  test("ab dem Abschicken ändert sich im Blatt nichts mehr, nach einem Fehler geht es weiter", async ({ page }) => {
+    await anmelden(page, NUTZER.vorstand);
+    await page.goto("/admin/einstellungen/buchen");
+    const aktion = await aktionenHalten(page);
+    await page.getByRole("button", { name: "Doppel bearbeiten", exact: true }).click();
+    const d = blatt(page, "„Doppel“ bearbeiten"), k = d.getByRole("button", { name: "Speichern" });
+    const name = d.getByLabel("Name"), dauer = d.getByLabel("Dauer in Minuten"), art = d.getByLabel("Wofür"), zaehlt = d.getByLabel("Zählt auf das Buchungskontingent");
+    const stand = async () => [await name.inputValue(), await dauer.inputValue(), await art.inputValue(), await zaehlt.isChecked()];
+    /** Klicken, tippen, wählen. Das letzte „z“ kommt wie von der Tastatur am Telefon: Es lässt sich nicht vorher anhalten. */
+    const aendern = async () => {
+      await name.click({ force: true });
+      await name.focus();
+      await page.keyboard.press("End");
+      await page.keyboard.type("x");
+      await page.keyboard.insertText("y");
+      await name.evaluate(() => document.execCommand("insertText", false, "z"));
+      await dauer.focus();
+      await page.keyboard.press("ArrowUp");
+      await zaehlt.click({ force: true });
+      await zaehlt.focus();
+      await page.keyboard.press("Space");
+      await art.selectOption("sperrung");
+    };
+    await name.fill("Doppel ");
+    await zaehlt.setChecked(true);
+    await dauer.fill("75");
+    const gesendet = await stand();
+    await k.click();
+    await aktion.unterwegs();
+    await aendern();
+    expect(await stand()).toEqual(gesendet);
+    await expect(name).toBeEnabled(); // nichts wird grau
+
+    await aktion.verliere();
+    await expect(d.locator(".hinweis.fehler")).toContainText("Es kam keine Antwort.");
+    expect(await stand()).toEqual(gesendet);
+    await aendern();
+    await expect(name).toHaveValue("Doppel xyz");
+    await expect(art).toHaveValue("sperrung");
+
+    // Abgeschickt ist nicht verloren: Escape fragt nicht. Das Ergebnis sagt dann der Toast.
+    await k.click();
+    await aktion.unterwegs();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await aktion.verliere();
+    await expect(toast(page)).toContainText("Es kam keine Antwort.");
+  });
+
+  test("bis die neuen Werte da sind, geht das Blatt nicht wieder auf: Sonst überschriebe das nächste Speichern sie", async ({ page }) => {
+    await anmelden(page, NUTZER.vorstand);
+    await page.goto("/admin/einstellungen/buchen");
+    const aktion = await aktionenHalten(page);
+    const stift = page.getByRole("button", { name: "Platz 8 bearbeiten", exact: true });
+    const d = await platzOeffnen(page, "Platz 8");
+    await d.getByLabel("Zusatz").fill("Halle");
+    await speichern(d).click();
+    await aktion.unterwegs();
+    await d.getByRole("button", { name: "Schließen" }).click();
+    await expect(stift).toBeFocused();
+    await stift.click({ force: true });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    /** Was in der Zeile steht, sobald sich der Stift wieder drücken lässt. */
+    const danach = stift.evaluate((k) => new Promise<string>((f) => {
+      new MutationObserver(() => { if (!k.matches(":disabled, [aria-disabled=true]")) f(k.closest("li")!.innerText); }).observe(k, { attributes: true });
+    }));
+    await aktion.antworte();
+    expect(await danach).toContain("Halle");
+    await expect(stift).toBeFocused();
+
+    await platzOeffnen(page, "Platz 8");
+    await d.getByLabel("Name", { exact: true }).fill("Platz 8 neu");
+    await speichern(d).click();
+    await aktion.antworte();
+    await expect(d).toHaveCount(0);
+    expect(sqlWert(`select name || ', ' || zusatz from public.plaetze where id = '${platzId(8)}'`, "Platz 8 lesen")).toBe("Platz 8 neu, Halle");
   });
 
   for (const [wie, medien] of [["weniger Bewegung", { reducedMotion: "reduce" }], ["Kontrastmodus", { forcedColors: "active" }]] as const) {
@@ -167,6 +223,60 @@ test.describe("Knopf: Haken, dann schließt das Blatt", () => {
       await haken.weiter();
       await expect(d).toHaveCount(0);
       await expect(toast(page)).toHaveCount(0);
+    });
+  }
+});
+
+/** Jedes Blatt, das sich nach dem Speichern schließt, und was es dazu braucht. */
+const BLAETTER: { konto: string; pfad: string; auf: string; ab: string; ausfuellen?: (d: Locator) => Promise<unknown> }[] = [
+  { konto: NUTZER.vorstand, pfad: "/admin/einstellungen/buchen", auf: "Platz 7 bearbeiten", ab: "Änderungen speichern" },
+  { konto: NUTZER.vorstand, pfad: "/admin/einstellungen/buchen", auf: "Doppel bearbeiten", ab: "Speichern" },
+  { konto: NUTZER.vorstand, pfad: "/admin/einstellungen/theke", auf: "Theke Clubheim", ab: "Änderungen speichern" },
+  {
+    konto: NUTZER.vorstand, pfad: `/admin/mitglieder/${PERSON_ID.ausgetreten}`, auf: "Wieder aufnehmen", ab: "Wieder aufnehmen",
+    ausfuellen: (d) => d.getByLabel("Beitragsart").selectOption({ index: 1 }),
+  },
+  {
+    konto: NUTZER.vorstand, pfad: `/admin/mitglieder/${PERSON_ID.widerruf}?teil=beitraege`, auf: "Beitragsgemeinschaft bilden", ab: "Beitragsgemeinschaft bilden",
+    ausfuellen: async (d) => {
+      await d.getByLabel("Partner").fill((await d.locator("datalist option").first().getAttribute("value"))!);
+      await d.getByLabel("Beitragsart").selectOption({ index: 1 });
+    },
+  },
+  { konto: NUTZER.mitglied, pfad: "/konto/loeschen", auf: K.absenden, ab: K.bestaetigen },
+  { konto: NUTZER.mitglied, pfad: "/konto", auf: "Fehler melden", ab: "Fehler senden", ausfuellen: (d) => d.getByLabel("Titel").fill("E2E Sperre") },
+  {
+    konto: NUTZER.clara, pfad: "/konto/bank", auf: "Mandat hinzufügen", ab: "Mandat hinzufügen",
+    ausfuellen: async (d) => {
+      await d.getByLabel("IBAN").fill("DE89 3704 0044 0532 0130 00");
+      await d.getByLabel("Kontoinhaber").fill("Clara Cross");
+      await d.getByRole("checkbox").check();
+    },
+  },
+];
+
+test.describe("Knopf: Solange die Antwort aussteht, geht dasselbe Blatt nicht noch einmal auf", () => {
+  for (const { konto, pfad, auf, ab, ausfuellen } of BLAETTER) {
+    test(`${auf} (${pfad.split("?")[0]!.replace(/[0-9a-f-]{36}/, "…")})`, async ({ page }) => {
+      await anmelden(page, konto);
+      await page.goto(pfad);
+      const aktion = await aktionenHalten(page);
+      const ausloeser = page.getByRole("button", { name: auf }).first(), d = page.getByRole("dialog");
+      await ausloeser.click();
+      await ausfuellen?.(d);
+      await d.getByRole("button", { name: ab, exact: true }).click();
+      await aktion.unterwegs();
+      await page.keyboard.press("Escape");
+      await expect(d).toHaveCount(0);
+      if (auf !== K.absenden) await expect(ausloeser).toBeFocused(); // auch gesperrt; dieser eine ist weg, solange die Rückfrage offen ist
+      await expect(ausloeser).toBeDisabled();
+      await ausloeser.click({ force: true });
+      await expect(d).toHaveCount(0);
+      // Die Antwort bleibt aus: So ist danach nichts gespeichert.
+      await aktion.verliere();
+      await expect(page.locator(".hinweis.fehler")).toContainText("Es kam keine Antwort.");
+      await expect(ausloeser).toBeEnabled();
+      expect(aktion.anzahl()).toBe(1);
     });
   }
 });
@@ -240,6 +350,7 @@ test.describe("Knopf: Haken am Telefon", () => {
   for (const [wie, tu] of [
     ["dreht", (page: Page) => page.setViewportSize({ width: 844, height: 390 })],
     ["aus einem anderen Tab zurückkommt", (page: Page) => page.evaluate(() => { document.dispatchEvent(new Event("visibilitychange")); })],
+    ["einen Browser hat, der die Bewegung abbricht", (page: Page) => page.evaluate(() => document.getAnimations().forEach((a) => a.cancel()))],
   ] as const) {
     test(`wer ${wie}, wartet nicht mehr`, async ({ page }) => {
       const { d } = await gemeldet(page);

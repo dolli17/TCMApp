@@ -8,7 +8,7 @@ import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { PfandAbhakenFrage } from "@/components/PfandAbhakenFrage";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
-import { useAbschluss, useGehalten } from "@/lib/abschluss";
+import { undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
 
 /**
  * Schlüssel und Pfand einer Mitgliedschaft (TCM-134): ausgeben, zurücknehmen
@@ -54,7 +54,6 @@ export function SchluesselKarte({
       <section className="karte einstellungen" aria-label={titel}>
         <h2 className="dpl">{titel}</h2>
         <p className="unterzeile">{stand.text}.</p>
-        {meldung && offen === null && <Rueckmeldung meldung={meldung} />}
 
         {stand.hinweis && (
           <div className="einstellung">
@@ -94,7 +93,7 @@ export function SchluesselKarte({
           {mitPfand && (
             <div className="formraster">
               <label className="schalter">
-                <input type="checkbox" checked={vorApp} disabled={laeuft} onChange={(e) => setVorApp(e.target.checked)} />
+                <input type="checkbox" checked={vorApp} onChange={(e) => setVorApp(e.target.checked)} />
                 <span>Pfand schon vor der App bezahlt</span>
               </label>
             </div>
@@ -122,11 +121,11 @@ export function SchluesselKarte({
               type="button"
               className="knopf haupt klein"
               disabled={laeuft}
-              onClick={() => abschicken(() => schluesselZuruecknehmen(personId, mitgliedschaft.id), zu, zu)}
+              onClick={() => abschicken(() => schluesselZuruecknehmen(personId, mitgliedschaft.id), zu, undToast(zu))}
             >
               <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird zurückgenommen…">Schlüssel zurücknehmen</KnopfInhalt>
             </button>
-            <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setOffen(null)}>
+            <button type="button" className="knopf leise klein" onClick={zu}>
               Abbrechen
             </button>
           </span>
@@ -139,7 +138,7 @@ export function SchluesselKarte({
           laeuft={laeuft}
           erfolg={meldung}
           onAbbrechen={zu}
-          onAbhaken={() => abschicken(() => pfandAbhaken(personId, mitgliedschaft.id, stand.hinweis_art!), zu, zu)}
+          onAbhaken={() => abschicken(() => pfandAbhaken(personId, mitgliedschaft.id, stand.hinweis_art!), zu, undToast(zu))}
         />
       )}
     </>

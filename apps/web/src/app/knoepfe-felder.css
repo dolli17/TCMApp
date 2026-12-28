@@ -66,6 +66,7 @@
 .knopf:disabled:where(:not([data-stand])):hover, .knopf[aria-disabled="true"]:where(:not([data-stand])):hover {
   border-color: transparent; background: var(--surf-3); color: var(--muted); opacity: 1; cursor: not-allowed;
 }
+:is(.zeilen-stift, .listenzeile, .gruppen-zeile)[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }
 
 /* --- Zurück ---------------------------------------------------------------- */
 /* Ein runder Knopf mit Pfeil links neben dem Titel (Wise, Square). */

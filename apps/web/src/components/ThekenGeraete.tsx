@@ -120,6 +120,7 @@ export function ThekenGeraete({ geraete }: { geraete: ThekenZeile[] }) {
                 ].filter(Boolean).join(" · ")}
                 neben={!g.aktiv ? <span className="statusmarke grau">stillgelegt</span> : undefined}
                 onClick={() => oeffnen(g)}
+                gesperrt={laeuft}
               />
             </li>
           ))}

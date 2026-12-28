@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type Route } from "@playwright/test";
 
 /**
  * Gemeinsames Rüstzeug der E2E-Tests: Konten und feste Kennungen aus
@@ -243,6 +243,31 @@ export async function hakenHalten(page: Page) {
       await Promise.allSettled(alle.map((a) => a.finished));
       await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
     }),
+  };
+}
+
+/** Hält jede Server-Aktion fest, bis der Test sie laufen oder abreißen lässt. */
+export async function aktionenHalten(page: Page) {
+  const offen: Route[] = [];
+  let gesamt = 0;
+  await page.route("**/*", async (route) => {
+    if (!route.request().headers()["next-action"]) return route.fallback();
+    gesamt++;
+    offen.push(route);
+  });
+  const naechste = async () => {
+    await expect.poll(() => offen.length).toBeGreaterThan(0);
+    return offen.shift()!;
+  };
+  return {
+    anzahl: () => gesamt,
+    unterwegs: () => expect.poll(() => offen.length).toBeGreaterThan(0),
+    /** Antwort und neu geladene Seite kommen zusammen an. */
+    async antworte() {
+      const route = await naechste();
+      await route.fulfill({ response: await route.fetch() });
+    },
+    verliere: async () => (await naechste()).abort("connectionreset"),
   };
 }
 

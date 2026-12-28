@@ -13,7 +13,7 @@ import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
-import { useAbschluss, useGehalten } from "@/lib/abschluss";
+import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
 
 /** Eine Zeile aus beitragszuordnungen(p_mitgliedschaft_id). */
 export interface BeitragsZeile {
@@ -77,7 +77,12 @@ export function BeitragsartenKarte({
     });
   }
 
-  const gemeinschaftZu = () => setGemeinschaftOffen(null);
+  /** Karte und Blatt teilen sich die Meldung: Keins zeigt die des anderen. */
+  function gemeinschaftZeigen(was: typeof gemeinschaftOffen) {
+    setMeldung(null);
+    setGemeinschaftOffen(was);
+  }
+  const gemeinschaftZu = () => gemeinschaftZeigen(null);
 
   if (!mitgliedschaftId) {
     return (
@@ -98,7 +103,7 @@ export function BeitragsartenKarte({
             : "Heute gilt keine Beitragsart – es entsteht kein Jahresbeitrag."}
         </p>
 
-        {meldung && <Rueckmeldung meldung={meldung} />}
+        {meldung && !gemeinschaftOffen && <Rueckmeldung meldung={meldung} />}
 
         {zeilen.length > 0 && (
           <ul className="liste-gruppe" aria-label="Zuordnungen">
@@ -139,7 +144,7 @@ export function BeitragsartenKarte({
             <span className="beschreibung">
               Um die Beitragsart zu wechseln, erst die Gemeinschaft auflösen.
             </span>
-            <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setGemeinschaftOffen("aufloesen")}>
+            <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => gemeinschaftZeigen("aufloesen")}>
               Beitragsgemeinschaft auflösen
             </button>
           </div>
@@ -202,7 +207,7 @@ export function BeitragsartenKarte({
         )}
 
         {!besteht && !offen && gemeinschaft.moeglich && (
-          <button type="button" className="knopf leise" disabled={laeuft} onClick={() => setGemeinschaftOffen("bilden")}>
+          <button type="button" className="knopf leise" onClick={() => gemeinschaftZeigen("bilden")} {...gesperrt(laeuft)}>
             Beitragsgemeinschaft bilden
           </button>
         )}
@@ -215,6 +220,9 @@ export function BeitragsartenKarte({
           mitgliedschaftId={mitgliedschaftId}
           personen={gemeinschaft.personen}
           paarArten={gemeinschaft.paarArten}
+          meldung={meldung}
+          laeuft={laeuft}
+          abschicken={abschicken}
           onSchliessen={gemeinschaftZu}
         />
       )}
@@ -229,11 +237,11 @@ export function BeitragsartenKarte({
               type="button"
               className="knopf gefahr klein"
               disabled={laeuft}
-              onClick={() => abschicken(() => beitragsgemeinschaftAufloesen(personId, besteht.partner.person_id, besteht.id), gemeinschaftZu, gemeinschaftZu)}
+              onClick={() => abschicken(() => beitragsgemeinschaftAufloesen(personId, besteht.partner.person_id, besteht.id), gemeinschaftZu, undToast(gemeinschaftZu))}
             >
               <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird aufgelöst…">Auflösen</KnopfInhalt>
             </button>
-            <button type="button" className="knopf leise klein" disabled={laeuft} onClick={gemeinschaftZu}>
+            <button type="button" className="knopf leise klein" onClick={gemeinschaftZu}>
               Abbrechen
             </button>
           </span>

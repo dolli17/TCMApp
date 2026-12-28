@@ -7,7 +7,7 @@ import { FensterKnopf } from "@/components/FensterKnopf";
 import { KapselFeld } from "@/components/KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
-import { useAbschluss, useGehalten } from "@/lib/abschluss";
+import { gesperrt, useAbschluss, useGehalten } from "@/lib/abschluss";
 import type { Beitragsart } from "@/lib/beitragsarten";
 
 /**
@@ -41,7 +41,7 @@ export function WiederAufnehmen(props: {
     <section className="akte-karte wieder-karte" aria-labelledby="h-akte-wieder">
       <h2 id="h-akte-wieder">Ausgetreten</h2>
       <p className="geld-info">Mitglied bis {isoDateLabel(ende)}</p>
-      <button type="button" className="knopf haupt breit wieder-aufnehmen" onClick={() => { setMeldung(null); setOffen(true); }}>
+      <button type="button" className="knopf haupt breit wieder-aufnehmen" onClick={() => { setMeldung(null); setOffen(true); }} {...gesperrt(laeuft)}>
         Wieder aufnehmen
       </button>
       {offen && (

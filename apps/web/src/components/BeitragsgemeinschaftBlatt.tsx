@@ -9,7 +9,7 @@ import { HinweisFeld } from "@/components/HinweisFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
 import { SperrGrund } from "@/components/SperrGrund";
-import { useAbschluss, useGehalten } from "@/lib/abschluss";
+import type { useAbschluss } from "@/lib/abschluss";
 import type { Beitragsart } from "@/lib/beitragsarten";
 
 /**
@@ -20,8 +20,12 @@ import type { Beitragsart } from "@/lib/beitragsarten";
 export function BeitragsgemeinschaftBlatt({
   personId,
   mitgliedschaftId,
+  personen,
+  paarArten,
   onSchliessen,
-  ...stand
+  meldung,
+  laeuft,
+  abschicken,
 }: {
   personId: string;
   mitgliedschaftId: string;
@@ -29,10 +33,8 @@ export function BeitragsgemeinschaftBlatt({
   personen: PersonWahl[];
   paarArten: Beitragsart[];
   onSchliessen: () => void;
-}) {
-  const { meldung, laeuft, abschicken } = useAbschluss();
-  // Mit dem Speichern gibt es nichts mehr zu wählen.
-  const { personen, paarArten } = useGehalten(stand, meldung);
+  /** Aus der Karte: Sie sperrt den Auslöser, bis die Antwort da ist, und hält so lange Personen und Beitragsarten fest. */
+} & Pick<ReturnType<typeof useAbschluss>, "meldung" | "laeuft" | "abschicken">) {
   const [name, setName] = useState("");
   const [art, setArt] = useState(paarArten.length === 1 ? paarArten[0]!.id : "");
   const [abDiesemJahr, setAbDiesemJahr] = useState(false);
@@ -61,7 +63,7 @@ export function BeitragsgemeinschaftBlatt({
             <>
               <input
                 {...angaben}
-                list="gemeinschaft-personen" value={name} disabled={laeuft} autoComplete="off"
+                list="gemeinschaft-personen" value={name} autoComplete="off"
                 onChange={(e) => setName(e.target.value)}
               />
               <datalist id="gemeinschaft-personen">
@@ -72,7 +74,7 @@ export function BeitragsgemeinschaftBlatt({
         </HinweisFeld>
         <label className="breit">
           <span>Beitragsart</span>
-          <select value={art} disabled={laeuft} onChange={(e) => setArt(e.target.value)}>
+          <select value={art} onChange={(e) => setArt(e.target.value)}>
             <option value="" disabled>Bitte wählen</option>
             {paarArten.map((b) => {
               const preis = abDiesemJahr ? b.preis_cent : b.folgepreis_cent;
@@ -81,12 +83,12 @@ export function BeitragsgemeinschaftBlatt({
           </select>
         </label>
         <label className="schalter">
-          <input type="checkbox" checked={abDiesemJahr} disabled={laeuft} onChange={(e) => setAbDiesemJahr(e.target.checked)} />
+          <input type="checkbox" checked={abDiesemJahr} onChange={(e) => setAbDiesemJahr(e.target.checked)} />
           <span>Schon ab diesem Jahr</span>
         </label>
         <label className="breit">
           <span>Hinweis (freiwillig)</span>
-          <input placeholder=" " type="text" value={hinweis} disabled={laeuft} maxLength={500} onChange={(e) => setHinweis(e.target.value)} />
+          <input placeholder=" " type="text" value={hinweis} maxLength={500} onChange={(e) => setHinweis(e.target.value)} />
         </label>
       </div>
       <p className="blatt-erklaerung">

@@ -9,7 +9,7 @@ import { HinweisFeld } from "@/components/HinweisFeld";
 import { KontoSymbol } from "@/components/KontoSymbole";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
-import { useAbschluss } from "@/lib/abschluss";
+import { gesperrt, useAbschluss } from "@/lib/abschluss";
 
 // Die Hinweise lauten wie in iOS und Android (IdeenLogik dort).
 const TEXT: Record<Rueckmeldungsart, { titel: string; senden: string; titelHinweis: string; hinweis: string }> = {
@@ -60,10 +60,11 @@ export function RueckmeldungBlatt({
       <GruppenZeile
         titel={TEXT[start].titel}
         onClick={oeffnen}
+        gesperrt={laeuft}
         kachel={<IconKachel><KontoSymbol name="kaefer" /></IconKachel>}
       />
     ) : (
-      <button type="button" className={als === "knopf" ? "knopf haupt ideen-vorschlagen" : "knopf leise klein"} onClick={oeffnen}>
+      <button type="button" className={als === "knopf" ? "knopf haupt ideen-vorschlagen" : "knopf leise klein"} onClick={oeffnen} {...gesperrt(laeuft)}>
         {TEXT[start].titel}
       </button>
     );

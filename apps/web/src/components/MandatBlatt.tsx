@@ -8,7 +8,7 @@ import { FensterKnopf } from "@/components/FensterKnopf";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { MandatFelder, useMandatEingabe } from "@/components/MandatFelder";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
-import { useAbschluss, useGehalten } from "@/lib/abschluss";
+import { gesperrt, useAbschluss, useGehalten } from "@/lib/abschluss";
 
 interface BlattProps {
   /** „Mandat hinzufügen“ oder „Mandat wechseln“ (mandatAktion im Kern). */
@@ -38,7 +38,9 @@ export function MandatBlatt({ offen: anfangsOffen, ...stand }: BlattProps & { of
 
   return (
     <>
-      <button type="button" className="knopf haupt breit" onClick={() => { abschluss.setMeldung(null); setOffen(true); }}>{props.titel}</button>
+      <button type="button" className="knopf haupt breit" onClick={() => { abschluss.setMeldung(null); setOffen(true); }} {...gesperrt(abschluss.laeuft)}>
+        {props.titel}
+      </button>
       {offen && (
         <FensterKnopf titel={props.titel} offen onSchliessen={schliessen}>
           <Formular {...props} {...abschluss} fertig={schliessen} />

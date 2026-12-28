@@ -23,7 +23,7 @@ export function PfandAbhakenFrage({ name, hinweis, laeuft, erfolg, onAbbrechen, 
         <button type="button" className="knopf haupt klein" disabled={laeuft} onClick={onAbhaken}>
           <KnopfInhalt laedt={laeuft} erfolg={erfolg} ladetext="Wird abgehakt…">Abhaken</KnopfInhalt>
         </button>
-        <button type="button" className="knopf leise klein" disabled={laeuft} onClick={onAbbrechen}>
+        <button type="button" className="knopf leise klein" onClick={onAbbrechen}>
           Abbrechen
         </button>
       </span>

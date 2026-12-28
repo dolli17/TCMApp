@@ -12,7 +12,7 @@ import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
-import { useAbschluss, useGehalten } from "@/lib/abschluss";
+import { gesperrt, useAbschluss, useGehalten } from "@/lib/abschluss";
 
 /** Eine Zeile aus plaetze_uebersicht. */
 export type PlatzZeile = Database["public"]["Functions"]["plaetze_uebersicht"]["Returns"][number];
@@ -357,7 +357,7 @@ function Platzliste({
                 gesperrt={laeuft}
                 umschalten={() => starte(async () => melde(await platzUmschalten(p.id, !p.aktiv)))}
               />
-              <button type="button" className="zeilen-stift" onClick={() => oeffnen(p)} aria-label={`${p.name} bearbeiten`}>
+              <button type="button" className="zeilen-stift" onClick={() => oeffnen(p)} {...gesperrt(laeuft)} aria-label={`${p.name} bearbeiten`}>
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                   <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
                 </svg>
@@ -373,7 +373,7 @@ function Platzliste({
           <h2 id="h-plaetze">Plätze</h2>
           <p className="unterzeile">Reihenfolge wie in der Belegung. Ziehen zum Sortieren.</p>
         </div>
-        <button type="button" className="knopf leise klein" onClick={() => oeffnen(null)}>
+        <button type="button" className="knopf leise klein" onClick={() => oeffnen(null)} {...gesperrt(laeuft)}>
           <span aria-hidden="true">+</span> Platz
         </button>
       </header>
@@ -522,7 +522,7 @@ function Artenliste({
           <h2 id="h-arten">Buchungsarten</h2>
           <p className="unterzeile">Der Code bleibt nach dem Anlegen fest – er steht in bestehenden Buchungen.</p>
         </div>
-        <button type="button" className="knopf leise klein" onClick={() => oeffnen(null)}>
+        <button type="button" className="knopf leise klein" onClick={() => oeffnen(null)} {...gesperrt(laeuft)}>
           <span aria-hidden="true">+</span> Buchungsart
         </button>
       </header>
@@ -568,7 +568,7 @@ function Artenliste({
                   />
                 </td>
                 <td>
-                  <button type="button" className="zeilen-stift" onClick={() => oeffnen(a)} aria-label={`${a.name} bearbeiten`}>
+                  <button type="button" className="zeilen-stift" onClick={() => oeffnen(a)} {...gesperrt(laeuft)} aria-label={`${a.name} bearbeiten`}>
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                       <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
                     </svg>

@@ -28,6 +28,7 @@ export function Listenzeile({
   pfeil,
   aktuell,
   gefahr,
+  gesperrt,
   label,
 }: {
   href?: string;
@@ -49,6 +50,8 @@ export function Listenzeile({
   aktuell?: boolean;
   /** Zerstoerende Aktion: rote Textzeile am Ende eines Details */
   gefahr?: boolean;
+  /** Bleibt ein Knopf samt Fokus, tut aber nichts (`gesperrt` in lib/abschluss.ts) */
+  gesperrt?: boolean;
   /** Vorlesetext, wenn der sichtbare Text nicht genuegt */
   label?: string;
 }) {
@@ -83,7 +86,7 @@ export function Listenzeile({
   }
   if (onClick) {
     return (
-      <button type="button" className={klasse} onClick={onClick} aria-label={label}>
+      <button type="button" className={klasse} onClick={gesperrt ? undefined : onClick} aria-disabled={gesperrt || undefined} aria-label={label}>
         {inhalt}
       </button>
     );

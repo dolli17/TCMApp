@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ausgeloest } from "@/components/KnopfBewegung";
 import { meldungZeigen, type Meldung } from "@/components/Rueckmeldung";
-import { istGespeichert } from "@/components/VerwerfenFrage";
+import { vermerken } from "@/components/VerwerfenFrage";
 import { ansagen, ansageOrt, knopfVorgang, type KnopfVorgang } from "@/lib/knopf-vorgang";
 
 /** Warum es nicht geklappt hat. Je Versuch ein neues Objekt, denn jeder zählt für sich. */
@@ -76,7 +76,7 @@ export function KnopfInhalt({ laedt, ladetext, erfolg, verdeckt, fehler, childre
     const v = vorgang.current;
     const danach = erfolg.danach;
     if (!v && !ausgeloest(k)) return; // das Ergebnis eines Nachbarn
-    if (v) istGespeichert(k); // sonst war es vielleicht doch ein Nachbar, der inzwischen weg ist
+    if (v) vermerken(k, "gespeichert"); // sonst war es vielleicht doch ein Nachbar, der inzwischen weg ist
     if (!danach) return;
     // Beginnt mit der Antwort und nicht erst, wenn `laedt` endet: Das wartet auf die neu geladene Seite.
     const weiter = (gesehen: boolean, jetzt = true) => {
@@ -106,11 +106,13 @@ export function KnopfInhalt({ laedt, ladetext, erfolg, verdeckt, fehler, childre
       sagen();
       vorgang.current?.ende();
       vorgang.current = ausgeloest(k) ? knopfVorgang(k, ladetext) : null;
+      if (vorgang.current && erfolg !== undefined) vermerken(k, "abgeschickt"); // sonst erführe hier niemand, wie es ausging
       bekannt.current = fehler;
       return vorgang.current?.entsperren;
     }
     const v = vorgang.current, neu = ungesehen.current;
     vorgang.current = null; // jedes Ergebnis nur einmal: Der Effekt läuft auch, wenn React den Knopf nur wieder einblendet
+    if (v && erfolg !== undefined) vermerken(k, "fehler"); // nach einem Erfolg steht hier schon nichts mehr
     if (wechsel.current) {
       if (!v) wechsel.current(false);
       return v?.ende;

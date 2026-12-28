@@ -99,18 +99,24 @@ export function ansagen(text: string) {
 }
 
 /**
- * Gespeichert ist gespeichert: Bis zum Wechsel ändern Eingaben und weitere Klicks im Blatt oder in der Karte nichts
+ * Abgeschickt ist abgeschickt: Eingaben und weitere Klicks im Blatt oder in der Karte dieses Knopfs ändern nichts
  * mehr, ohne dass etwas grau wird. Weggehen geht immer: Escape, der Klick neben das Blatt, ✕ und „Abbrechen“ in
- * einer Rückfrage.
+ * einer Rückfrage. Gibt zurück, wie man es wieder aufhebt.
  */
-function stilllegen(wo: HTMLElement) {
+export function stilllegen(k: HTMLElement) {
+  const wo = k.closest("dialog") ?? k.closest("section") ?? k.closest("form") ?? k;
+  const werte = new Map([...wo.querySelectorAll<HTMLInputElement>("input, select, textarea")].map((el) => [el as Element, el.value]));
   const halt = (e: Event) => {
-    if (e.target === wo && wo.matches("dialog") || (e.target as Element).closest(".blatt-zu, .rueckfrage-blatt .leise")) return;
-    if (e instanceof KeyboardEvent && (e.key === "Escape" || e.key === "Tab")) return;
+    const ziel = e.target as HTMLInputElement, wert = werte.get(ziel);
+    if (ziel === wo && wo.matches("dialog") || ziel.closest(".blatt-zu, .rueckfrage-blatt .leise")) return;
+    // Tasten nur im Feld, und nicht die des Browsers (neu laden, zurück): Knöpfe hält schon „click“ an.
+    if (e instanceof KeyboardEvent && (wert === undefined || e.ctrlKey || e.metaKey || e.altKey || /^(Escape|Tab|F\d+)$/.test(e.key))) return;
     e.preventDefault();
     e.stopImmediatePropagation();
+    // Was sich nicht vorher anhalten lässt: Wortvorschläge am Telefon, das Mausrad im Zahlenfeld.
+    if (e.type === "input" && wert !== undefined) ziel.value = wert;
   };
-  const arten = ["mousedown", "click", "keydown", "beforeinput", "submit"];
+  const arten = ["mousedown", "click", "keydown", "beforeinput", "input", "change", "submit"];
   arten.forEach((a) => wo.addEventListener(a, halt, true));
   return () => arten.forEach((a) => wo.removeEventListener(a, halt, true));
 }
@@ -212,7 +218,7 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
       return;
     }
     uhren.splice(0).forEach(clearTimeout);
-    bewegungen.splice(0).forEach((a) => a.cancel());
+    bewegungen.splice(0).forEach((a) => { a.oncancel = null; a.cancel(); });
     verdeckt?.cancel();
     schichten.splice(0).forEach((el) => el.remove());
     oeffnen();
@@ -254,8 +260,8 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
      * `gesehen` kommt einmal, sobald der Haken gezeichnet ist. War der Knopf dann oder schon am
      * Anfang nicht zu sehen, geht er still zurück. Nach `ende` kommt es nicht mehr.
      *
-     * Ohne `text` geht es danach weiter: Es bleibt beim Haken, und bis `gesehen` ruht das ganze Blatt
-     * oder Formular. Wer dreht oder von einem anderen Tab zurückkommt, wartet nicht mehr darauf.
+     * Ohne `text` geht es danach weiter: Es bleibt beim Haken. Wer dreht oder von einem anderen Tab
+     * zurückkommt, wartet nicht mehr darauf, auch nicht, wenn der Browser die Bewegung abbricht.
      */
     erfolg(text: string | null, gesehen: (ja: boolean) => void) {
       if (!art || !zuSehen(k)) { // ohne Fläche keine Kapsel
@@ -278,9 +284,8 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
       uhren.splice(0).forEach(clearTimeout);
       const voll = !still && performance.now() - seit > BALKEN_AB ? 180 : 0;
       if (text === null) {
-        const auf = stilllegen(k.closest("dialog") ?? k.closest("section") ?? k.closest("form") ?? k);
-        ruht = true;
-        oeffnen = () => { ruht = false; auf(); k.removeAttribute("aria-disabled"); };
+        ruht = true; // stillgelegt hat das Blatt schon useAbschluss
+        oeffnen = () => { ruht = false; k.removeAttribute("aria-disabled"); };
       } else oeffnen = sperren(k);
       k.dataset.stand = "erfolg";
       breite = b();
@@ -307,7 +312,9 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
           const kreis = { ...farbe("--green-satt"), ...mass(h()) };
           bewege(dazu(neu("knopf-form")), [{ ...grund, opacity: 1 }, { ...grund, opacity: 0 }], dauer);
           bewege(form, [{ ...kreis, opacity: 0 }, { ...kreis, opacity: 1 }], dauer);
-          bewege(da, { opacity: [1, 1] }, BIS_ZUM_WECHSEL).onfinish = hakenSteht;
+          const haken = bewege(da, { opacity: [1, 1] }, BIS_ZUM_WECHSEL);
+          haken.onfinish = hakenSteht;
+          haken.oncancel = gedreht;
           return;
         }
         bewege(form, [grund, farbe("--green-satt")], dauer);
@@ -350,6 +357,7 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
           bewege(da, { translate: ["-9px -50%", mitte] }, 440, 580);
           zeige(wort, { opacity: [0, 1] }, 120, 580 + 200);
         }
+        if (text === null) haken.oncancel = gedreht;
         haken.onfinish = () => {
           if (!hakenSteht() || text === null) return;
           nach(440, frei);

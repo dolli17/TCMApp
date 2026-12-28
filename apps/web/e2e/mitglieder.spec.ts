@@ -735,6 +735,20 @@ test.describe("Mitgliederverwaltung", () => {
     await haken.weiter();
     await expect(karte.getByRole("button", { name: "Speichern" })).toBeHidden();
     await page.reload();
+
+    // Solange der Haken steht, geht keine zweite Aktion hinaus, auch wenn die Seite schon neu geladen ist.
+    await karte.getByRole("button", { name: "Beitragsart wechseln" }).click();
+    await waehleBeitragsart(karte, "Student");
+    await karte.getByLabel(/^Korrektur/).check();
+    let aktionen = 0;
+    page.on("request", (r) => { if (r.headers()["next-action"]) aktionen++; });
+    await karte.getByRole("button", { name: "Speichern" }).click();
+    await haken.steht();
+    await expect(karte.getByRole("button", { name: "Abbrechen" })).toBeEnabled(); // fertig geladen
+    await karte.getByRole("button", { name: "Geplanten Wechsel entfernen" }).click();
+    await haken.weiter();
+    await expect(karte.getByRole("button", { name: "Speichern" })).toBeHidden();
+    expect(aktionen).toBe(1);
     await karte.getByRole("button", { name: "Geplanten Wechsel entfernen" }).click();
     await expect(erfolgIn(karte)).toContainText("entfernt");
 

@@ -21,7 +21,7 @@ import {
   tagIn,
   waehleUndBuche,
   EINZUG_PERSON,
-  erfolgIn, gebuchtFertig } from "./hilfen";
+  aktionenHalten, erfolgIn, gebuchtFertig } from "./hilfen";
 import { FREMDE_BUCHUNG } from "./testbestand-zuruecksetzen";
 import { alsKonto } from "./verwaltung-hilfen";
 
@@ -1389,9 +1389,34 @@ test.describe("Verwaltung", () => {
     await expect(preis.locator(".hinweis.erfolg")).toContainText("zurückgenommen", { timeout: 20_000 });
     await expect(geplant).toHaveCount(0);
 
-    // Der heutige Preis war zu keinem Zeitpunkt betroffen. Gespeichert ist alles, also schließt das Blatt ohne Rückfrage.
-    await blatt.getByRole("button", { name: "Schließen" }).click();
+    // Wer nach dem Abschicken weitertippt, hat wieder etwas zu verlieren.
+    const verwerfen = page.getByRole("dialog", { name: "Eingaben verwerfen?" });
+    const aktion = await aktionenHalten(page);
+    await preis.getByLabel("Neuer Preis").fill("9,99");
+    await preis.getByRole("button", { name: "Preis setzen" }).click();
+    await aktion.unterwegs();
+    await preis.getByLabel("Gültig ab").fill(new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10));
+    await aktion.antworte();
+    await expect(preis.locator(".hinweis.erfolg")).toContainText("gilt ab", { timeout: 20_000 });
+    await page.keyboard.press("Escape");
+    await expect(verwerfen).toBeVisible();
+    await verwerfen.getByRole("button", { name: "Verwerfen" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // Sonst ist alles gespeichert, und Escape schließt ohne Rückfrage.
+    await zeile.getByRole("button").first().click();
+    await preis.getByLabel("Neuer Preis").fill("9,98");
+    await preis.getByLabel("Gültig ab").fill(stichtag);
+    await preis.getByRole("button", { name: "Preis setzen" }).click();
+    await aktion.antworte();
+    await expect(geplant).toContainText("9,98", { timeout: 20_000 });
+    await geplant.getByRole("button", { name: "Zurücknehmen" }).click();
+    await aktion.antworte();
+    await expect(geplant).toHaveCount(0, { timeout: 20_000 });
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    // Der heutige Preis war zu keinem Zeitpunkt betroffen.
     await expect(zeile.locator(".betrag")).toHaveText(preisVorher);
     await expect(liste).not.toContainText("9,99");
   });

@@ -12,7 +12,7 @@ import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "@/components/Rueckfrage";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
-import { useAbschluss, useGehalten } from "@/lib/abschluss";
+import { undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
 
 /** Ton einer Beschriftung des Kerns für Listenzeile: gelb wird gold, grau wird leise. */
 function ton(t: GeldTon): HinweisTon {
@@ -163,11 +163,11 @@ export function BankUndMandatKarte({
               type="button"
               className="knopf haupt klein"
               disabled={laeuft}
-              onClick={() => abschicken(() => mandatEntsperren(personId, entsperren), entsperrenZu, entsperrenZu)}
+              onClick={() => abschicken(() => mandatEntsperren(personId, entsperren), entsperrenZu, undToast(entsperrenZu))}
             >
               <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird aufgehoben…">Sperre aufheben</KnopfInhalt>
             </button>
-            <button type="button" className="knopf leise klein" disabled={laeuft} onClick={entsperrenZu}>
+            <button type="button" className="knopf leise klein" onClick={entsperrenZu}>
               Abbrechen
             </button>
           </span>

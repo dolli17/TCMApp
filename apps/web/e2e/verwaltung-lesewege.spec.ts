@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, erfolgIn, NUTZER, PASSWORT, testName } from "./hilfen";
+import { aktionenHalten, anmelden, erfolgIn, NUTZER, PASSWORT, testName } from "./hilfen";
 import { istLokalerStack, sqlLokal, sqlWert } from "./lokale-db";
 import { alsKonto, blatt, diesesJahr, mitgliedLoeschen, zeileIn } from "./verwaltung-hilfen";
 
@@ -67,10 +67,22 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await expect(page.getByRole("heading", { name: "Schlüsselpfand", level: 1 })).toBeVisible();
     const zeile = zeileIn(page, "Hinweise zum Schlüsselpfand", nachname);
     await expect(zeile).toContainText(/Pfand zurückzahlen · 50,00\s€/);
-    await zeile.getByRole("button", { name: `Hinweis zu Test ${nachname} abhaken` }).click();
-    await rueckfrage(page, "Hinweis abhaken?").getByRole("button", { name: "Abhaken" }).click();
+    // Die Rückfrage geht auch bei einem Fehler zu. Der Grund kommt als Toast: Über einer langen Liste sähe ihn niemand.
+    const abhaken = async () => {
+      await zeile.getByRole("button", { name: `Hinweis zu Test ${nachname} abhaken` }).click();
+      await rueckfrage(page, "Hinweis abhaken?").getByRole("button", { name: "Abhaken" }).click();
+    };
+    const aktion = await aktionenHalten(page);
+    await abhaken();
+    await aktion.verliere();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.locator(".toast-ort .hinweis.fehler")).toContainText("Es kam keine Antwort.");
+    await expect(page.locator(".hinweis.fehler")).toHaveCount(1);
+    await abhaken();
+    await aktion.antworte();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(zeile).toHaveCount(0);
+    await page.unrouteAll({ behavior: "wait" });
 
     await mitgliedLoeschen(page, adresse, nachname);
   });

@@ -55,6 +55,7 @@ export function GruppenZeile({
   extern = false,
   onClick,
   gefahr = false,
+  gesperrt = false,
 }: {
   titel: ReactNode;
   wert?: ReactNode;
@@ -64,6 +65,8 @@ export function GruppenZeile({
   extern?: boolean;
   onClick?: () => void;
   gefahr?: boolean;
+  /** Bleibt ein Knopf samt Fokus, tut aber nichts (`gesperrt` in lib/abschluss.ts) */
+  gesperrt?: boolean;
 }) {
   const inhalt = (
     <>
@@ -94,7 +97,7 @@ export function GruppenZeile({
   }
   if (onClick) {
     return (
-      <button type="button" className={klasse} onClick={onClick}>
+      <button type="button" className={klasse} onClick={gesperrt ? undefined : onClick} aria-disabled={gesperrt || undefined}>
         {inhalt}
       </button>
     );
