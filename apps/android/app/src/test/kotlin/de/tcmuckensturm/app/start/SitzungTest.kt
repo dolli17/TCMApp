@@ -187,6 +187,7 @@ class SitzungTest {
         s.wartetAuf(StartZiel.Tabs)
         scope.launch(start = CoroutineStart.UNDISPATCHED) { s.ichNachholen() }
         assertEquals("ohne gueltige Sitzung kein Versuch", 1, server.rpcs("ich").size)
+        assertEquals("nicht: neu anmelden", Anmeldefehler.VERBINDUNG, s.passwortSpeichern("neues-passwort", imKonto = true)?.text)
 
         server.ohneNetz = false
         zugang("""{"zugang":true,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
@@ -661,10 +662,12 @@ class SitzungTest {
             assertEquals(code, Anmeldefehler.NEU_ANMELDEN, s.passwortSpeichern("neues-passwort", imKonto = true)?.text)
             assertEquals(code, "Der Link ist abgelaufen. Bitte fordere einen neuen an.", s.passwortSpeichern("neues-passwort")?.text)
         }
-        // Ohne Netz ist sie nicht verloren, und das Passwort ging nicht hinaus: "gilt vielleicht schon" waere falsch.
+        // Ohne Antwort ist sie nicht verloren, und das Passwort ging nicht hinaus: "gilt vielleicht schon" waere falsch.
+        suspend fun meldung() = s.passwortSpeichern("neues-passwort", imKonto = true).let { it?.text to it?.ohneAntwort }
+        server.auth("token") { Antwort.authFehler(504, "request_timeout", "Processing this request timed out") }
+        assertEquals(Anmeldefehler.SERVER to false, meldung())
         server.ohneNetz = true
-        val ohneNetz = s.passwortSpeichern("neues-passwort", imKonto = true)
-        assertEquals("Das Passwort ließ sich nicht speichern. Bitte versuche es erneut." to false, ohneNetz?.text to ohneNetz?.ohneAntwort)
+        assertEquals(Anmeldefehler.VERBINDUNG to false, meldung())
         assertTrue(server.auths("user").isEmpty())
 
         server.ohneNetz = false

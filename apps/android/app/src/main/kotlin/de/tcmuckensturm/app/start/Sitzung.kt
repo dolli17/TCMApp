@@ -28,7 +28,6 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.SignOutScope
 import io.github.jan.supabase.auth.auth
-import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlin.coroutines.cancellation.CancellationException
@@ -349,33 +348,39 @@ class Sitzung(
      * Speichert das neue Passwort. Gibt bei Erfolg null zurueck, sonst die Meldung fuer die Anzeige.
      * `imKonto`: aus dem Konto statt aus einem Mail-Link (andere Meldung ohne Sitzung).
      */
-    suspend fun passwortSpeichern(neu: String, imKonto: Boolean = false): Meldung? = try {
-        val genannt = (_passwort.value as? PasswortZustand.Bereit)?.nutzerId
-        nacheinander {
-            val sitzung = client.auth.currentSessionOrNull()
-            // Ohne Sitzung fragt supabase-kt mit dem oeffentlichen Schluessel und Auth
-            // antwortet 403 bad_jwt - also gar nicht erst fragen, sondern sagen, was
-            // fehlt: ein neuer Link bzw. neu anmelden (wie session_not_found).
-            // Ebenso, wenn sie nicht dem Konto gehoert, das der Bildschirm nennt.
-            if (sitzung == null || (genannt != null && sitzung.user?.id != genannt)) {
-                val form = AuthFehlerForm(code = "session_not_found")
-                Meldung.ausAuth(Anmeldefehler.passwortFehlerText(form, imKonto), form)
-            } else {
-                mitFrist(FRIST) {
-                    // updateUser erneuert einen abgelaufenen Zugang selbst, verschweigt aber, wenn Auth das ablehnt.
-                    if (sitzung.expiresAt <= Clock.System.now()) {
-                        runCatching { client.auth.refreshCurrentSession() }.onFailure { if (it is AuthRestException) throw it }
+    suspend fun passwortSpeichern(neu: String, imKonto: Boolean = false): Meldung? {
+        var gesendet = false
+        // Ging das neue Passwort nicht hinaus, gilt es auch ohne Antwort sicher noch nicht.
+        fun meldung(form: AuthFehlerForm) =
+            Meldung.ausAuth(Anmeldefehler.passwortFehlerText(form, imKonto), form.copy(ohneAntwort = form.ohneAntwort && gesendet))
+        return try {
+            val genannt = (_passwort.value as? PasswortZustand.Bereit)?.nutzerId
+            nacheinander {
+                val sitzung = client.auth.currentSessionOrNull()
+                if (client.auth.sessionStatus.value is SessionStatus.RefreshFailure) {
+                    // Abgelaufen, und das Erneuern bekam bisher keine Antwort: Angemeldet ist man trotzdem.
+                    meldung(AuthFehlerForm(ohneAntwort = true))
+                } else if (sitzung == null || (genannt != null && sitzung.user?.id != genannt)) {
+                    // Ohne Sitzung fragt supabase-kt mit dem oeffentlichen Schluessel und Auth
+                    // antwortet 403 bad_jwt - also gar nicht erst fragen, sondern sagen, was
+                    // fehlt: ein neuer Link bzw. neu anmelden (wie session_not_found).
+                    // Ebenso, wenn sie nicht dem Konto gehoert, das der Bildschirm nennt.
+                    meldung(AuthFehlerForm(code = "session_not_found"))
+                } else {
+                    mitFrist(FRIST) {
+                        // updateUser erneuerte auch selbst, verschwiege aber, woran es scheitert.
+                        if (sitzung.expiresAt <= Clock.System.now()) client.auth.refreshCurrentSession()
+                        gesendet = true
+                        client.auth.updateUser { password = neu }
                     }
-                    client.auth.updateUser { password = neu }
+                    null
                 }
-                null
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            meldung(authFehlerForm(e))
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        val form = authFehlerForm(e)
-        Meldung.ausAuth(Anmeldefehler.passwortFehlerText(form, imKonto), form)
     }
 
     private fun angemeldetesKonto(): AngemeldetesKonto? {
