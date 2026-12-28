@@ -233,7 +233,7 @@ class KontowechselTest {
             Antwort(200, """{"id":"m1","vorname":"$vorname","nachname":"Muster","geburtsdatum":"1990-01-15","geschlecht":"divers","mobil":"0170 1234567","strasse":"Testweg 1","plz":"70372","ort":"Stuttgart"}""")
         }
         server.rpc("onboarding_stammdaten_speichern", Antwort.LEER)
-        server.rpc("onboarding_abschliessen", Antwort.LEER)
+        server.rpc("onboarding_abschliessen", "\"2026-12-28T10:00:00+00:00\"")
         alsA(onboarding = true)
         compose.bisText("Max")
     }

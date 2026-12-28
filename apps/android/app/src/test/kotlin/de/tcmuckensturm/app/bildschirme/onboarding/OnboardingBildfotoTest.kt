@@ -25,6 +25,7 @@ import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import de.tcmuckensturm.app.bildschirme.Knopfvorgang
 import de.tcmuckensturm.app.bildschirme.konto.KontoGruppe
 import de.tcmuckensturm.app.daten.Abschluss
 import de.tcmuckensturm.app.daten.Ergebnis
@@ -143,7 +144,7 @@ object OnboardingBeispiel {
         override suspend fun speichereTennis(lk: String, nuligaId: String) = Ergebnis.erfolg("")
         override suspend fun setzeMerkmal(code: String, option: String) = Ergebnis.erfolg("")
         override suspend fun entferneMerkmal(code: String) = Ergebnis.erfolg("")
-        override suspend fun passwortSpeichern(neu: String): String? = null
+        override suspend fun passwortSpeichern(neu: String) = Ergebnis.erfolg("")
     }
 }
 
@@ -170,11 +171,11 @@ class OnboardingBildfotoTest {
         freigeschaltet: Boolean = false,
         hinweis: Ergebnis? = null,
         laden: OnboardingLaden = OnboardingLaden.Da(zustand),
-        feiern: Boolean = false,
+        feiern: Knopfvorgang? = null,
     ) = OnboardingAnsicht(
         stand = OnboardingStand(laden, schritt, freigeschaltet, hinweis, feiern),
         aktionen = OnboardingBeispiel.aktionen,
-        weiter = { Ergebnis.erfolg("") },
+        senden = { _, _, _ -> },
         zurueck = {},
         erneut = {},
         webLink = { "https://dev.tennisclub-muckensturm.de$it" },
@@ -243,7 +244,7 @@ class OnboardingBildfotoTest {
     /** Nach dem Mandat: die Seite "freigeschaltet" mit den freiwilligen Schritten. */
     @Test
     fun freigeschaltet() = foto("onboarding-freigeschaltet-hell", dunkel = false) {
-        Assistent(OnboardingBeispiel.erwachsen, OnboardingSchrittKey.EINWILLIGUNGEN, freigeschaltet = true, feiern = true)
+        Assistent(OnboardingBeispiel.erwachsen, OnboardingSchrittKey.EINWILLIGUNGEN, freigeschaltet = true, feiern = Knopfvorgang())
     }
 
     @Test

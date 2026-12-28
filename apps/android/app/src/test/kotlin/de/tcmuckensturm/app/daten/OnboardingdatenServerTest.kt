@@ -13,6 +13,9 @@ import org.junit.Test
 class OnboardingdatenServerTest : ServerTest() {
     private val daten by lazy { Onboardingdaten(client) }
 
+    /** Kommt mit Status 200, aber nicht von der Datenbank. */
+    private val SEITE = Antwort(200, "<html>Wartung</html>", "text/html")
+
     private val stammdaten = mapOf(
         "vorname" to " Max ", "nachname" to "Muster", "geburtsdatum" to "1985-05-03", "geschlecht" to "maennlich",
         "strasse" to "Am Platz 1", "plz" to "69469", "ort" to "Weinheim", "telefon" to "", "mobil" to "0170 1234567",
@@ -81,6 +84,12 @@ class OnboardingdatenServerTest : ServerTest() {
         assertNull(daten.laden())
         server.rpc("mein_onboarding", "{}")
         assertNull(daten.laden())
+        // Eine Seite von davor heisst nicht "keine Person", und leere Stammdaten heisst sie auch nicht.
+        for (rpc in listOf("mein_onboarding", "mein_profil")) {
+            onboarding()
+            server.rpc(rpc, SEITE)
+            assertEquals(ALLGEMEIN, meldung { daten.laden() })
+        }
     }
 
     @Test
@@ -170,7 +179,7 @@ class OnboardingdatenServerTest : ServerTest() {
 
     @Test
     fun mandat() = runBlocking {
-        server.rpc("mandat_erteilen", Antwort.LEER)
+        server.rpc("mandat_erteilen", "\"$KENNUNG\"")
         assertEquals(
             Ergebnis.erfolg("Das Mandat ist erteilt."),
             daten.erteileMandat("DE89 3704 0044 0532 0130 00", " Erika Muster ", bestaetigt = true),
@@ -194,19 +203,24 @@ class OnboardingdatenServerTest : ServerTest() {
 
     @Test
     fun abschliessen() = runBlocking {
-        server.rpc("onboarding_abschliessen", Antwort.LEER)
+        server.rpc("onboarding_abschliessen", "\"2026-12-28T10:00:00.123456+00:00\"")
         assertEquals(Abschluss(Ergebnis.erfolg("Dein Konto ist freigeschaltet.")), daten.schliesseAb())
         server.rpc("onboarding_abschliessen", Antwort.dbFehler("Es fehlen noch Angaben."))
         assertEquals(Abschluss(Ergebnis.fehler("Es fehlen noch Angaben.")), daten.schliesseAb())
+        // Bestaetigt ist es nur mit dem Zeitpunkt der Datenbank.
+        for (keine in listOf(SEITE, Antwort.LEER)) {
+            server.rpc("onboarding_abschliessen", keine)
+            assertTrue(keine.text, daten.schliesseAb().ergebnis.let { !it.ok && it.ohneAntwort })
+        }
         server.ohneNetz = true
-        assertEquals(Abschluss(Ergebnis.fehler(KEINE_VERBINDUNG)), daten.schliesseAb())
+        assertEquals(Abschluss(Ergebnis.fehler(KEINE_VERBINDUNG, ohneAntwort = true)), daten.schliesseAb())
     }
 
     @Test
     fun schreibfehlerOhneNetz() = runBlocking {
         server.ohneNetz = true
-        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.speichereStammdaten(stammdaten))
-        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG), daten.akzeptiereDokumente(listOf(Zustimmung("satzung", "Satzung", 1))))
+        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG, ohneAntwort = true), daten.speichereStammdaten(stammdaten))
+        assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG, ohneAntwort = true), daten.akzeptiereDokumente(listOf(Zustimmung("satzung", "Satzung", 1))))
         assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG, ohneAntwort = true), daten.erteileMandat("DE89370400440532013000", "", true))
         assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG, ohneAntwort = true), daten.speichereTennis("", ""))
     }

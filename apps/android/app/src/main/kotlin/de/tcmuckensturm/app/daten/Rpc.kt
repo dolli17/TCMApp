@@ -64,16 +64,8 @@ class Rpc(private val client: SupabaseClient) {
     suspend fun jsonGeprueft(name: String, stimmt: (JsonElement?) -> Boolean): JsonElement? =
         json(name).also { antwort -> dekodiert(name) { require(stimmt(antwort)) } }
 
-    /** Ein schreibender Aufruf ohne Rueckgabe. */
-    suspend fun schreiben(name: String, parameter: JsonObject = JsonObject(emptyMap())): Schreibergebnis<Unit> = try {
-        aufruf(name, parameter)
-        Schreibergebnis.Ok(Unit)
-    } catch (e: Meldung) {
-        Schreibergebnis.Fehler(e.text, e.ohneAntwort)
-    }
-
     /**
-     * Wie [schreiben], glaubt aber nur der Datenbank: Wo sie nichts zurueckgibt, kommt alles andere als nichts von dem,
+     * Ein schreibender Aufruf ohne Rueckgabe. Glaubt nur der Datenbank: Wo sie nichts zurueckgibt, kommt alles andere als nichts von dem,
      * was davor steht, und bestaetigt auch mit Status 200 nichts.
      */
     suspend fun schreibenGeprueft(name: String, parameter: JsonObject = JsonObject(emptyMap())): Schreibergebnis<Unit> =
