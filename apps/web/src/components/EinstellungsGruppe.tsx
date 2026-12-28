@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   BENACHRICHTIGUNGS_GRUPPEN, einstellungsEingabe, einstellungsEingabeWert, formatCents,
   type BenachrichtigungsGruppe, type EinstellungZeile,
@@ -12,6 +12,7 @@ import { KapselFeld } from "@/components/KapselFeld";
 import { Gruppenkopf } from "@/components/Listenzeile";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { useAbschluss, useGehalten } from "@/lib/abschluss";
 
 /** Eine Zeile der Tabelle einstellungen (EinstellungZeile im Kern). */
 export type Einstellung = EinstellungZeile;
@@ -175,27 +176,28 @@ function EinstellungsFeld({ e }: { e: Einstellung }) {
  * Action zurück, auch wenn sie {ok:false} meldet - dann wären alle Eingaben
  * weg. So bleiben sie stehen. Nach einem Erfolg baut `stand` die Felder neu
  * auf, damit sie die gespeicherten Werte zeigen (etwa "17,50" statt "17,5").
+ * `werte` sind die geladenen; neue kommen erst, wenn die Leiste geht.
  */
-function useSpeichern(aktion: (fd: FormData) => Promise<AktionsErgebnis> = einstellungenSpeichern) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+function useSpeichern<T>(geladen: T, aktion: (fd: FormData) => Promise<AktionsErgebnis> = einstellungenSpeichern) {
+  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss();
+  const werte = useGehalten(geladen, meldung);
   const [stand, setStand] = useState(0);
   const [geaendert, setGeaendert] = useState(false);
-  const [laeuft, starte] = useTransition();
 
-  function abschicken(ev: FormEvent<HTMLFormElement>) {
-    ev.preventDefault();
-    const fd = new FormData(ev.currentTarget);
-    starte(async () => {
-      const e = await aktion(fd);
-      setMeldung({ ok: e.ok, text: e.meldung });
-      if (e.ok) { setStand((n) => n + 1); setGeaendert(false); }
-    });
-  }
-
-  /** „Verwerfen“: das Formular baut sich mit den gespeicherten Werten neu auf. */
-  function verwerfen() {
+  /** Das Formular baut sich mit den gespeicherten Werten neu auf, die Leiste geht. */
+  function neuAufbauen() {
     setStand((n) => n + 1);
     setGeaendert(false);
+  }
+
+  function speichern(ev: FormEvent<HTMLFormElement>) {
+    ev.preventDefault();
+    const fd = new FormData(ev.currentTarget);
+    abschicken(() => aktion(fd), neuAufbauen);
+  }
+
+  function verwerfen() {
+    neuAufbauen();
     setMeldung(null);
   }
 
@@ -206,11 +208,11 @@ function useSpeichern(aktion: (fd: FormData) => Promise<AktionsErgebnis> = einst
     <div className={`ungespeichert-leiste${geaendert ? " an" : ""}`} role="region" aria-label="Ungespeicherte Änderungen" hidden={!geaendert}>
       <span>Du hast Änderungen, die noch nicht gespeichert sind.</span>
       <button type="button" className="verwerfen" onClick={verwerfen} disabled={laeuft}>Verwerfen</button>
-      <button className="speichern" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">{text}</KnopfInhalt></button>
+      <button className="speichern" disabled={laeuft}><KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gespeichert…">{text}</KnopfInhalt></button>
     </div>
   );
   const merken = () => setGeaendert(true);
-  return { abschicken, stand, laeuft, hinweis, leiste, merken };
+  return { werte, speichern, stand, hinweis, leiste, merken };
 }
 
 /**
@@ -239,13 +241,13 @@ function Felder({ eintraege }: { eintraege: Einstellung[] }) {
  * soll nicht versehentlich die Gläubiger-ID mit abschicken.
  */
 export function EinstellungsGruppe({
-  titel, text, eintraege,
+  titel, text, eintraege: geladen,
 }: {
   titel: string;
   text: string;
   eintraege: Einstellung[];
 }) {
-  const { abschicken, stand, hinweis, leiste, merken } = useSpeichern();
+  const { werte: eintraege, speichern, stand, hinweis, leiste, merken } = useSpeichern(geladen);
   if (eintraege.length === 0) return null;
 
   // Gespeichert wird über die dunkle Leiste, sobald sich etwas geändert hat (Board VwLastschrift).
@@ -255,7 +257,7 @@ export function EinstellungsGruppe({
       <p className="unterzeile">{text}</p>
       {hinweis}
 
-      <form key={`${stand}:${fassung(eintraege)}`} onSubmit={abschicken} onChange={merken} onInput={merken}>
+      <form key={`${stand}:${fassung(eintraege)}`} onSubmit={speichern} onChange={merken} onInput={merken}>
         <Felder eintraege={eintraege} />
         {leiste()}
       </form>
@@ -270,16 +272,16 @@ export function EinstellungsGruppe({
  * Knopf haftet unten am Bildschirm, solange das Formular zu sehen ist (U64).
  */
 export function EinstellungsFormular({
-  gruppen,
+  gruppen: geladen,
 }: {
   gruppen: { titel: string; text: string; eintraege: Einstellung[] }[];
 }) {
-  const { abschicken, stand, hinweis, leiste, merken } = useSpeichern();
+  const { werte: gruppen, speichern, stand, hinweis, leiste, merken } = useSpeichern(geladen);
 
   return (
     <form
       key={`${stand}:${fassung(gruppen.flatMap((g) => g.eintraege))}`}
-      onSubmit={abschicken}
+      onSubmit={speichern}
       onChange={merken}
       onInput={merken}
       className="einstellungs-formular"
@@ -326,8 +328,8 @@ function gruppenTitel(gruppe: string): string {
  * Je Art geht `art:<art>` mit dem bisherigen Stand mit, damit die Aktion nur
  * Geändertes speichert.
  */
-export function BenachrichtigungsFormular({ arten }: { arten: Benachrichtigungsart[] }) {
-  const { abschicken, stand, hinweis, leiste, merken } = useSpeichern(benachrichtigungenSpeichern);
+export function BenachrichtigungsFormular(props: { arten: Benachrichtigungsart[] }) {
+  const { werte: arten, speichern, stand, hinweis, leiste, merken } = useSpeichern(props.arten, benachrichtigungenSpeichern);
   const bekannt = new Set<string>(GRUPPEN_REIHE);
   const gruppen = [...GRUPPEN_REIHE, "weitere"]
     .map((g) => ({
@@ -341,7 +343,7 @@ export function BenachrichtigungsFormular({ arten }: { arten: Benachrichtigungsa
   return (
     <form
       key={`${stand}:${arten.map((a) => `${a.art}=${a.mail ? 1 : 0}${a.push ? 1 : 0}`).join("|")}`}
-      onSubmit={abschicken}
+      onSubmit={speichern}
       onChange={merken}
       className="einstellungs-formular"
     >

@@ -1,13 +1,16 @@
 "use client";
 
+import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "@/components/Rueckfrage";
+import type { Meldung } from "@/components/Rueckmeldung";
 
 /** Die Rückfrage vor dem Abhaken eines Pfandhinweises: beim Mitglied und in der Liste gleich. */
-export function PfandAbhakenFrage({ name, hinweis, laeuft, onAbbrechen, onAbhaken }: {
+export function PfandAbhakenFrage({ name, hinweis, laeuft, erfolg, onAbbrechen, onAbhaken }: {
   /** In der Liste: um wen es geht. */
   name?: string;
   hinweis: string;
   laeuft: boolean;
+  erfolg: Meldung | null;
   onAbbrechen: () => void;
   onAbhaken: () => void;
 }) {
@@ -17,8 +20,8 @@ export function PfandAbhakenFrage({ name, hinweis, laeuft, onAbbrechen, onAbhake
         <strong>Hinweis abhaken?</strong> {name ? `${name}, ` : ""}{hinweis}: Bitte erst abhaken, wenn das erledigt ist.
       </span>
       <span className="knopfreihe">
-        <button data-laden type="button" className="knopf haupt klein" disabled={laeuft} onClick={onAbhaken}>
-          Abhaken
+        <button type="button" className="knopf haupt klein" disabled={laeuft} onClick={onAbhaken}>
+          <KnopfInhalt laedt={laeuft} erfolg={erfolg} ladetext="Wird abgehakt…">Abhaken</KnopfInhalt>
         </button>
         <button type="button" className="knopf leise klein" disabled={laeuft} onClick={onAbbrechen}>
           Abbrechen

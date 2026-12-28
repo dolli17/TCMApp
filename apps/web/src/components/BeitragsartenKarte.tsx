@@ -12,7 +12,7 @@ import { Listenzeile } from "@/components/Listenzeile";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "@/components/Rueckfrage";
-import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 import { useAbschluss, useGehalten } from "@/lib/abschluss";
 
 /** Eine Zeile aus beitragszuordnungen(p_mitgliedschaft_id). */
@@ -77,14 +77,7 @@ export function BeitragsartenKarte({
     });
   }
 
-  function aufloesen() {
-    if (!besteht) return;
-    starte(async () => {
-      const e = await beitragsgemeinschaftAufloesen(personId, besteht.partner.person_id, besteht.id);
-      setGemeinschaftOffen(null);
-      meldungZeigen({ ok: e.ok, text: e.meldung });
-    });
-  }
+  const gemeinschaftZu = () => setGemeinschaftOffen(null);
 
   if (!mitgliedschaftId) {
     return (
@@ -222,20 +215,25 @@ export function BeitragsartenKarte({
           mitgliedschaftId={mitgliedschaftId}
           personen={gemeinschaft.personen}
           paarArten={gemeinschaft.paarArten}
-          onSchliessen={() => setGemeinschaftOffen(null)}
+          onSchliessen={gemeinschaftZu}
         />
       )}
-      {gemeinschaftOffen === "aufloesen" && (
-        <Rueckfrage name="Beitragsgemeinschaft auflösen?" onAbbrechen={() => setGemeinschaftOffen(null)}>
+      {gemeinschaftOffen === "aufloesen" && besteht && (
+        <Rueckfrage name="Beitragsgemeinschaft auflösen?" onAbbrechen={gemeinschaftZu}>
           <span>
             <strong>Beitragsgemeinschaft auflösen?</strong> Ab dem nächsten 01.01. zahlen beide wieder einzeln.
             Beide bekommen eine Nachricht.
           </span>
           <span className="knopfreihe">
-            <button data-laden type="button" className="knopf gefahr klein" disabled={laeuft} onClick={aufloesen}>
-              Auflösen
+            <button
+              type="button"
+              className="knopf gefahr klein"
+              disabled={laeuft}
+              onClick={() => abschicken(() => beitragsgemeinschaftAufloesen(personId, besteht.partner.person_id, besteht.id), gemeinschaftZu, gemeinschaftZu)}
+            >
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird aufgelöst…">Auflösen</KnopfInhalt>
             </button>
-            <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setGemeinschaftOffen(null)}>
+            <button type="button" className="knopf leise klein" disabled={laeuft} onClick={gemeinschaftZu}>
               Abbrechen
             </button>
           </span>

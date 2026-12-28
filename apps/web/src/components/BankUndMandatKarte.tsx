@@ -11,7 +11,7 @@ import { Listenzeile, type HinweisTon } from "@/components/Listenzeile";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "@/components/Rueckfrage";
-import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 import { useAbschluss, useGehalten } from "@/lib/abschluss";
 
 /** Ton einer Beschriftung des Kerns für Listenzeile: gelb wird gold, grau wird leise. */
@@ -66,13 +66,7 @@ export function BankUndMandatKarte({
     });
   }
 
-  function sperreAufheben(mandatId: string) {
-    starte(async () => {
-      const e = await mandatEntsperren(personId, mandatId);
-      setEntsperren(null);
-      meldungZeigen({ ok: e.ok, text: e.meldung });
-    });
-  }
+  const entsperrenZu = () => setEntsperren(null);
 
   const { bankverbindungen, mandate, lastschriften } = finanzen;
 
@@ -160,15 +154,20 @@ export function BankUndMandatKarte({
       })}
 
       {entsperren && (
-        <Rueckfrage name="Sperre aufheben?" onAbbrechen={() => setEntsperren(null)}>
+        <Rueckfrage name="Sperre aufheben?" onAbbrechen={entsperrenZu}>
           <span>
             <strong>Sperre aufheben?</strong> Danach zieht der Verein wieder über dieses Mandat ein.
           </span>
           <span className="knopfreihe">
-            <button data-laden type="button" className="knopf haupt klein" disabled={laeuft} onClick={() => sperreAufheben(entsperren)}>
-              Sperre aufheben
+            <button
+              type="button"
+              className="knopf haupt klein"
+              disabled={laeuft}
+              onClick={() => abschicken(() => mandatEntsperren(personId, entsperren), entsperrenZu, entsperrenZu)}
+            >
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird aufgehoben…">Sperre aufheben</KnopfInhalt>
             </button>
-            <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setEntsperren(null)}>
+            <button type="button" className="knopf leise klein" disabled={laeuft} onClick={entsperrenZu}>
               Abbrechen
             </button>
           </span>

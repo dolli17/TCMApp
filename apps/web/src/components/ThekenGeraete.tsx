@@ -12,6 +12,7 @@ import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Rueckmeldung, useMeldung } from "@/components/Rueckmeldung";
 import { SperrGrund } from "@/components/SperrGrund";
+import { useAbschluss } from "@/lib/abschluss";
 
 /** Eine Zeile von kiosk_geraete(). Ort und „zuletzt gesehen“ sind oft leer. */
 export type ThekenZeile = Omit<
@@ -86,10 +87,9 @@ export function ThekeAnlegen() {
  * mehr und bucht nichts.
  */
 export function ThekenGeraete({ geraete }: { geraete: ThekenZeile[] }) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  const { meldung, setMeldung, laeuft, starte, abschicken } = useAbschluss();
   const [offen, setOffen] = useState<ThekenZeile | null>(null);
   const [form, setForm] = useState({ name: "", ort: "", passwort: "" });
-  const [laeuft, starte] = useTransition();
 
   function oeffnen(g: ThekenZeile) {
     setOffen(g);
@@ -143,15 +143,9 @@ export function ThekenGeraete({ geraete }: { geraete: ThekenZeile[] }) {
             type="button"
             className="knopf haupt block gross"
             disabled={laeuft || form.name.trim() === ""}
-            onClick={() =>
-              starte(async () => {
-                const e = await thekeSpeichern(offen.id, form.name, form.ort);
-                setMeldung({ ok: e.ok, text: e.meldung });
-                if (e.ok) setOffen(null);
-              })
-            }
+            onClick={() => abschicken(() => thekeSpeichern(offen.id, form.name, form.ort), () => setOffen(null))}
           >
-            <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Änderungen speichern</KnopfInhalt>
+            <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gespeichert…">Änderungen speichern</KnopfInhalt>
           </button>
 
           <h3 className="dpl">Neues Passwort</h3>

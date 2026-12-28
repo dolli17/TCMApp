@@ -1,19 +1,22 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { formatCents, isoDateLabel, pfandHinweisText, type Database } from "@tcm/core";
 import { pfandAbhaken } from "@/app/admin/mitglieder/[id]/aktionen";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Listenzeile } from "@/components/Listenzeile";
 import { PfandAbhakenFrage } from "@/components/PfandAbhakenFrage";
-import { meldungZeigen } from "@/components/Rueckmeldung";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { useAbschluss, useGehalten } from "@/lib/abschluss";
 
 export type PfandHinweis = Database["public"]["Functions"]["pfand_hinweise"]["Returns"][number];
 
 /** Die offenen Hinweise zum Schlüsselpfand (pfand_hinweise), der älteste zuerst. */
-export function PfandHinweise({ hinweise }: { hinweise: PfandHinweis[] }) {
+export function PfandHinweise({ hinweise: geladen }: { hinweise: PfandHinweis[] }) {
   const [frage, setFrage] = useState<PfandHinweis | null>(null);
-  const [laeuft, starte] = useTransition();
+  const { meldung, laeuft, abschicken } = useAbschluss();
+  const hinweise = useGehalten(geladen, meldung);
+  const zu = () => setFrage(null);
 
   if (hinweise.length === 0) {
     return <Leerzustand text="Kein Hinweis zum Schlüsselpfand offen." aktion={{ href: "/admin/mitglieder", label: "Zu den Mitgliedern" }} />;
@@ -21,6 +24,7 @@ export function PfandHinweise({ hinweise }: { hinweise: PfandHinweis[] }) {
 
   return (
     <>
+      {meldung && !frage && <Rueckmeldung meldung={meldung} />}
       <ul className="liste-gruppe" aria-label="Hinweise zum Schlüsselpfand">
         {hinweise.map((h) => (
           <li key={h.mitgliedschaft_id}>
@@ -46,12 +50,9 @@ export function PfandHinweise({ hinweise }: { hinweise: PfandHinweis[] }) {
           name={frage.name}
           hinweis={pfandHinweisText(frage)}
           laeuft={laeuft}
-          onAbbrechen={() => setFrage(null)}
-          onAbhaken={() => starte(async () => {
-            const e = await pfandAbhaken(frage.person_id, frage.mitgliedschaft_id, frage.art);
-            setFrage(null);
-            meldungZeigen({ ok: e.ok, text: e.meldung });
-          })}
+          erfolg={meldung}
+          onAbbrechen={zu}
+          onAbhaken={() => abschicken(() => pfandAbhaken(frage.person_id, frage.mitgliedschaft_id, frage.art), zu, zu)}
         />
       )}
     </>

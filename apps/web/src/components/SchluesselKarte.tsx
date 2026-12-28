@@ -7,7 +7,7 @@ import { FensterKnopf } from "@/components/FensterKnopf";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { PfandAbhakenFrage } from "@/components/PfandAbhakenFrage";
 import { Rueckfrage } from "@/components/Rueckfrage";
-import { meldungZeigen, mitAntwort, Rueckmeldung, type Ergebnis } from "@/components/Rueckmeldung";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 import { useAbschluss, useGehalten } from "@/lib/abschluss";
 
 /**
@@ -30,7 +30,7 @@ export function SchluesselKarte({
 }) {
   const [offen, setOffen] = useState<"ausgeben" | "zuruecknehmen" | "abhaken" | null>(null);
   const [vorApp, setVorApp] = useState(false);
-  const { meldung, setMeldung, laeuft, starte, abschicken } = useAbschluss();
+  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss();
   const mitgliedschaft = useGehalten(geladen, meldung);
 
   const titel = frueher ? `Schlüssel, Mitgliedschaft bis ${isoDateLabel(mitgliedschaft.ende ?? "")}` : "Schlüssel";
@@ -43,20 +43,15 @@ export function SchluesselKarte({
     setOffen(was);
   }
 
-  /** Aus einer Rückfrage: Sie geht immer zu, das Ergebnis kommt als Toast. */
-  function tun(aktion: () => Promise<Ergebnis>) {
-    starte(async () => {
-      const e = await mitAntwort(aktion());
-      setOffen(null);
-      meldungZeigen({ ok: e.ok, text: e.meldung });
-    });
-  }
+  // Das Blatt bleibt bei einem Fehler offen, eine Rückfrage geht immer zu.
+  const zu = () => setOffen(null);
 
   return (
     <>
       <section className="karte einstellungen" aria-label={titel}>
         <h2 className="dpl">{titel}</h2>
         <p className="unterzeile">{stand.text}.</p>
+        {meldung && offen === null && <Rueckmeldung meldung={meldung} />}
 
         {stand.hinweis && (
           <div className="einstellung">
@@ -106,7 +101,7 @@ export function SchluesselKarte({
               type="button"
               className="knopf haupt block"
               disabled={laeuft}
-              onClick={() => abschicken(() => schluesselAusgeben(personId, mitgliedschaft.id, mitPfand && vorApp), () => setOffen(null))}
+              onClick={() => abschicken(() => schluesselAusgeben(personId, mitgliedschaft.id, mitPfand && vorApp), zu)}
             >
               <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird ausgegeben…">Ausgeben</KnopfInhalt>
             </button>
@@ -121,13 +116,12 @@ export function SchluesselKarte({
           </span>
           <span className="knopfreihe">
             <button
-              data-laden
               type="button"
               className="knopf haupt klein"
               disabled={laeuft}
-              onClick={() => tun(() => schluesselZuruecknehmen(personId, mitgliedschaft.id))}
+              onClick={() => abschicken(() => schluesselZuruecknehmen(personId, mitgliedschaft.id), zu, zu)}
             >
-              Schlüssel zurücknehmen
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird zurückgenommen…">Schlüssel zurücknehmen</KnopfInhalt>
             </button>
             <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setOffen(null)}>
               Abbrechen
@@ -140,8 +134,9 @@ export function SchluesselKarte({
         <PfandAbhakenFrage
           hinweis={stand.hinweis}
           laeuft={laeuft}
-          onAbbrechen={() => setOffen(null)}
-          onAbhaken={() => tun(() => pfandAbhaken(personId, mitgliedschaft.id, stand.hinweis_art!))}
+          erfolg={meldung}
+          onAbbrechen={zu}
+          onAbhaken={() => abschicken(() => pfandAbhaken(personId, mitgliedschaft.id, stand.hinweis_art!), zu, zu)}
         />
       )}
     </>

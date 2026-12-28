@@ -6,6 +6,7 @@ import { jahrAbrechnen, sollStundenSetzen, stundenEintragen, stundenEntfernen } 
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { useAbschluss, useGehalten } from "@/lib/abschluss";
 import { dienstName } from "@/lib/arbeitsdienst";
 
 type Zeile<N extends keyof Database["public"]["Functions"]> =
@@ -144,30 +145,29 @@ export function DienstMitglied({ zeile, vorname, eintraege, jahr }: {
  * VwLastschrift): links die Beitragsart, rechts die Stunden. Gespeichert wird
  * über die dunkle Leiste, nur was sich geändert hat.
  */
-export function SollJeBeitragsart({ arten, jahr }: { arten: SollZeile[]; jahr: number }) {
+export function SollJeBeitragsart({ arten: geladen, jahr }: { arten: SollZeile[]; jahr: number }) {
   // Nur geänderte Felder stehen in `werte`; alle anderen zeigen den Stand aus der Datenbank,
   // auch nachdem die Seite nach dem Speichern neu geladen hat.
   const gespeichert = (a: SollZeile) => String(Number(a.pflichtstunden ?? 0));
   const [werte, setWerte] = useState<Record<string, string>>({});
-  const [meldung, setMeldung] = useState<Meldung>(null);
-  const [laeuft, starte] = useTransition();
+  const { meldung, setMeldung, laeuft, abschicken } = useAbschluss();
+  const arten = useGehalten(geladen, meldung);
   const wert = (a: SollZeile) => werte[a.id] ?? gespeichert(a);
   const geaendert = arten.filter((a) => wert(a) !== gespeichert(a));
 
   function speichern(ev: FormEvent) {
     ev.preventDefault();
-    starte(async () => {
+    abschicken(async () => {
       for (const a of geaendert) {
         const r = await sollStundenSetzen({
           artId: a.id, jahr, stunden: Number(wert(a).replace(",", ".")),
           // Das Soll im ersten Jahr pflegt diese Liste nicht: es bleibt, wie es ist.
           ersteJahr: a.pflichtstunden_erstes_jahr ?? Number(wert(a).replace(",", ".")),
         });
-        if (!r.ok) { setMeldung({ ok: false, text: `${a.name}: ${r.meldung}` }); return; }
+        if (!r.ok) return { ok: false, meldung: `${a.name}: ${r.meldung}` };
       }
-      setWerte({});
-      setMeldung({ ok: true, text: geaendert.length === 1 ? "Das Soll ist gespeichert." : "Die Soll-Stunden sind gespeichert." });
-    });
+      return { ok: true, meldung: geaendert.length === 1 ? "Das Soll ist gespeichert." : "Die Soll-Stunden sind gespeichert." };
+    }, () => setWerte({}));
   }
 
   return (
@@ -196,7 +196,7 @@ export function SollJeBeitragsart({ arten, jahr }: { arten: SollZeile[]; jahr: n
         <div className={`ungespeichert-leiste${geaendert.length > 0 ? " an" : ""}`} role="region" aria-label="Ungespeicherte Änderungen" hidden={geaendert.length === 0}>
           <span>Du hast Änderungen, die noch nicht gespeichert sind.</span>
           <button type="button" className="verwerfen" onClick={() => { setWerte({}); setMeldung(null); }} disabled={laeuft}>Verwerfen</button>
-          <button className="speichern" disabled={laeuft}><KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Speichern</KnopfInhalt></button>
+          <button className="speichern" disabled={laeuft}><KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gespeichert…">Speichern</KnopfInhalt></button>
         </div>
       </form>
     </section>
