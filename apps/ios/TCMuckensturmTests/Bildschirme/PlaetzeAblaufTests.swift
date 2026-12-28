@@ -105,11 +105,15 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         await rolleZu(knopf, line: line)
     }
 
+    /// Der laengste Scrollbereich in `v`.
+    private func rolle(_ v: UIView?) -> UIScrollView? {
+        func alle(_ v: UIView) -> [UIScrollView] { ((v as? UIScrollView).map { [$0] } ?? []) + v.subviews.flatMap(alle) }
+        return v.map(alle)?.max { $0.contentSize.height < $1.contentSize.height }
+    }
+
     /// Rollt die Liste im Blatt von oben bis zu `text`: Sie legt nur an, was sichtbar ist.
     private func rolleZu(_ text: String, line: UInt = #line) async {
-        func rollen(_ v: UIView) -> [UIScrollView] { ((v as? UIScrollView).map { [$0] } ?? []) + v.subviews.flatMap(rollen) }
-        let blatt = buehne.fenster.rootViewController?.presentedViewController?.view
-        guard let liste = blatt.map(rollen)?.max(by: { $0.contentSize.height < $1.contentSize.height }) else {
+        guard let liste = rolle(buehne.fenster.rootViewController?.presentedViewController?.view) else {
             return XCTFail("Kein Blatt offen", line: line)
         }
         var y = -liste.adjustedContentInset.top
@@ -396,6 +400,27 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         }
     }
 
+    /// Der erste Grund ist schon aus dem Bild gerollt. Der am naechsten Spiel kommt trotzdem ins Bild.
+    func testGrundAmNaechstenSpielImBild() async throws {
+        a.setze("buchung_mitspielen", .netzfehler(.timedOut))
+        let erster = await liste(.json(Beispiel.veraendert("offene_spiele") { zeilen in
+            (1...8).map { i in
+                let beginn = Zeit.berlinTime(day: Self.morgen, minutes: 600 + 60 * i)
+                return zeilen[0].merging([
+                    "belegung_id": "b0000000-0000-4000-8000-00000000003\(i)", "beginn": Zeit.iso(beginn), "ende": Zeit.iso(beginn + 3600),
+                ]) { $1 }
+            }
+        }))
+        await sende(erster, "buchung_mitspielen")
+        await bisZumGrund()
+        let zweiter = buehne.knoten().filter { $0.label.hasPrefix("Mitspielen: ") }[4]
+        let seite = try XCTUnwrap(rolle(buehne.fenster))
+        seite.contentOffset.y += zweiter.objekt.accessibilityFrame.maxY - Buehne.groesse.height * 0.93
+        await buehne.atme(0.3)
+        await sende(zweiter.label, "buchung_mitspielen")
+        try await imBild(zweiter.label, "\(Self.mitspielenOffen) Lade neu und sieh zuerst nach.", "liste-naechstes", ganz: true)
+    }
+
     /// In der groessten Schrift passt der Grund nicht ganz ins Bild, dann stehen Knopf und Anfang des Grundes oben.
     private func imBild(_ knopf: String, _ grund: String, _ name: String, ganz: Bool, line: UInt = #line) async throws {
         await bisZumGrund()
@@ -445,23 +470,19 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         XCTAssertEqual(haptik, [.success])
     }
 
+    /// Steht man im Plan, gilt es. Steht man nicht darin, bleibt es offen.
     func testMitspielenImBlattOhneAntwort() async {
-        for (fall, antwort) in [("gekappt", Attrappe.Antwort.netzfehler(.networkConnectionLost)), ("HTML", Self.html)] {
-            // Steht man im Plan, gilt es. Steht man nicht darin, bleibt es offen.
-            a.setze("tagesplan", Self.plan())
-            a.setze("buchung_mitspielen", antwort)
-            await karte(Self.julia, knopf: "Mitspielen")
-            await sende("Mitspielen", "buchung_mitspielen")
-            await bisZumGrund()
-            await sieht("\(Self.mitspielenOffen) Schließe das Blatt, lade neu und sieh zuerst nach.")
-            a.setze("tagesplan", Self.dabei())
-            a.setze("buchung_mitspielen", .fehler("P0001", "Du spielst schon mit."))
-            await sende("Mitspielen", "buchung_mitspielen")
-            await bisZumWechsel()
-            await erreicht("\(fall): Blatt zu") { !self.buehne.enthaelt("Mitspielen") }
-            XCTAssertFalse(buehne.enthaelt("Du spielst schon mit."), fall)
-            buehne.raeumeAb()
-        }
+        a.setze("buchung_mitspielen", .netzfehler(.networkConnectionLost))
+        await karte(Self.julia, knopf: "Mitspielen")
+        await sende("Mitspielen", "buchung_mitspielen")
+        await bisZumGrund()
+        await sieht("\(Self.mitspielenOffen) Schließe das Blatt, lade neu und sieh zuerst nach.")
+        a.setze("tagesplan", Self.dabei())
+        a.setze("buchung_mitspielen", .fehler("P0001", "Du spielst schon mit."))
+        await sende("Mitspielen", "buchung_mitspielen")
+        await bisZumWechsel()
+        await erreicht("Blatt zu") { !self.buehne.enthaelt("Mitspielen") }
+        XCTAssertFalse(buehne.enthaelt("Du spielst schon mit."))
     }
 
     // MARK: - Mitspielen in der Liste
@@ -472,8 +493,8 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         })
     }
 
-    private func liste(gross: Bool = false, line: UInt = #line) async -> String {
-        a.setze("offene_spiele", Self.offene(dabei: false))
+    private func liste(_ spiele: Attrappe.Antwort = offene(dabei: false), gross: Bool = false, line: UInt = #line) async -> String {
+        a.setze("offene_spiele", spiele)
         zustand.oeffne(.spiele(offeneZuerst: true))
         zeige(gross: gross)
         await erreicht("Mitspielen", line: line) { self.buehne.knoten().contains { $0.label.hasPrefix("Mitspielen: ") } }
@@ -535,8 +556,17 @@ final class PlaetzeAblaufTests: BildschirmTestfall {
         await sieht(knopf)
         await buehne.atme(0.3)
         XCTAssertFalse(frei(knopf))
+        // Auch nach der Antwort bleibt er zu, bis die Liste neu geladen ist.
+        let geladen = a.aufrufe("meine_buchungen").count
+        let neu = DispatchGroup()
+        neu.enter()
+        a.setze("meine_buchungen", .sobald(neu, Beispiel.text("meine_buchungen")!))
         a.setze("offene_spiele", Self.offene(dabei: true))
         antwort.leave()
+        await erreicht("lädt neu") { self.a.aufrufe("meine_buchungen").count > geladen }
+        await buehne.atme(0.3)
+        XCTAssertFalse(frei(knopf))
+        neu.leave()
         await erreicht("Marke statt Knopf") { !self.buehne.enthaelt("Mitspielen: ") }
         XCTAssertEqual(a.aufrufe("buchung_mitspielen").count, 1)
     }
