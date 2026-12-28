@@ -857,7 +857,7 @@ test.describe("Plätze und Sperrungen", () => {
     await anlegen.getByLabel("Name", { exact: true }).fill(name);
     await anlegen.getByLabel("Kurzname").fill("ZZ");
     await anlegen.getByRole("button", { name: "Platz anlegen" }).click();
-    await expect(page.locator(".hinweis.erfolg").last()).toContainText("angelegt", { timeout: 15_000 });
+    await expect(anlegen).toHaveCount(0, { timeout: 15_000 });
 
     // Jeder Platz ist eine Zeile; der Schalter nimmt ihn aus dem Plan.
     const zeile = abschnitt.getByRole("list", { name: "Plätze" }).getByRole("listitem").filter({ hasText: name });
@@ -1389,8 +1389,9 @@ test.describe("Verwaltung", () => {
     await expect(preis.locator(".hinweis.erfolg")).toContainText("zurückgenommen", { timeout: 20_000 });
     await expect(geplant).toHaveCount(0);
 
-    // Der heutige Preis war zu keinem Zeitpunkt betroffen.
+    // Der heutige Preis war zu keinem Zeitpunkt betroffen. Gespeichert ist alles, also schließt das Blatt ohne Rückfrage.
     await blatt.getByRole("button", { name: "Schließen" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(zeile.locator(".betrag")).toHaveText(preisVorher);
     await expect(liste).not.toContainText("9,99");
   });

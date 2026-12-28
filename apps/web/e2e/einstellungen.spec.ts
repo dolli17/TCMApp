@@ -40,8 +40,9 @@ function karte(page: Page, titel: string): Locator {
 }
 
 async function speichern(k: Locator, knopf = "Speichern") {
-  await k.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: knopf }).click();
-  await expect(erfolgIn(k)).toContainText("gespeichert", { timeout: 15_000 });
+  const leiste = k.getByRole("region", { name: "Ungespeicherte Änderungen" });
+  await leiste.getByRole("button", { name: knopf }).click();
+  await expect(leiste).toBeHidden({ timeout: 15_000 });
 }
 
 test.describe("Einstellungen der Verwaltung", () => {
@@ -215,7 +216,7 @@ test.describe("Einstellungen der Verwaltung", () => {
     const warAn = await haken.isChecked();
     await haken.setChecked(!warAn);
     await page.getByRole("button", { name: "Alle Änderungen speichern" }).click();
-    await expect(erfolgIn(page.locator(".einstellungs-formular"))).toContainText("gespeichert", { timeout: 15_000 });
+    await expect(page.getByRole("button", { name: "Alle Änderungen speichern" })).toBeHidden({ timeout: 15_000 });
 
     const jetzt = await arten(admin);
     expect(jetzt.find((a) => a.art === ERINNERUNG)?.push).toBe(!warAn);
@@ -255,6 +256,9 @@ test.describe("Thekengeräte", () => {
     // Danach gilt wieder, was die Seite sagt: Die Felder sind leer, der Knopf ist aus.
     await expect(anlegen).not.toHaveAttribute("data-stand");
     await expect(anlegen).toBeDisabled();
+    // Angelegt ist angelegt: Beim Schließen gibt es nichts mehr zu verwerfen.
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
 
     const { data: geraet } = await admin.from("kiosk_geraete").select("id, aktiv").eq("name", name).single();
     expect(geraet?.aktiv).toBe(true);

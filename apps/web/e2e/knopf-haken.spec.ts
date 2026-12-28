@@ -1,33 +1,13 @@
 import { expect, test, type Locator, type Page, type Route } from "@playwright/test";
-import { anmelden, NUTZER, platzId } from "./hilfen";
+import { anmelden, hakenHalten, NUTZER, platzId } from "./hilfen";
 import { sqlLokal } from "./lokale-db";
 
 /**
  * Geht nach dem Speichern das Blatt zu oder weicht der Knopf, zeigt er vorher den Haken (docs/design/bewegung.md,
- * Abschnitt 3, „Erfolg, und danach geht es weiter“). Der Haken steht hier still, bis der Test ihn weiterspielen
- * lässt: So hängt nichts daran, wie schnell der Rechner ist.
+ * Abschnitt 3, „Erfolg, und danach geht es weiter“).
  */
 
-type Fenster = Window & { angehalten: Animation[]; gesagt: string[] };
-
-async function hakenHalten(page: Page) {
-  await page.addInitScript(() => {
-    const w = window as unknown as Fenster, echt = Element.prototype.animate;
-    w.angehalten = [];
-    Element.prototype.animate = function (...was) {
-      const a = echt.apply(this, was);
-      if (this.closest(".knopf-ergebnis")) {
-        a.pause();
-        w.angehalten.push(a);
-      }
-      return a;
-    };
-  });
-  return {
-    steht: () => expect.poll(() => page.evaluate(() => (window as unknown as Fenster).angehalten.length), { timeout: 15_000 }).toBeGreaterThan(0),
-    weiter: () => page.evaluate(() => (window as unknown as Fenster).angehalten.splice(0).forEach((a) => a.play())),
-  };
-}
+type Fenster = Window & { gesagt: string[] };
 
 /** Hält jede Server-Aktion fest, bis der Test sie laufen oder abreißen lässt. */
 async function aktionenHalten(page: Page) {
@@ -186,6 +166,36 @@ test.describe("Knopf: Haken, dann schließt das Blatt", () => {
       await expect(toast(page)).toHaveCount(0);
     });
   }
+});
+
+test("Knopf: Haken, dann geht die Leiste „Ungespeicherte Änderungen“", async ({ page }) => {
+  const haken = await hakenHalten(page);
+  await anmelden(page, NUTZER.vorstand);
+  await page.goto("/admin/einstellungen/lastschrift");
+  const karte = page.getByRole("region", { name: "Einzug", exact: true }), feld = karte.getByLabel("Mindestbetrag je Person");
+  const leiste = karte.getByRole("region", { name: "Ungespeicherte Änderungen" }), k = leiste.getByRole("button", { name: "Speichern" });
+  const vorher = await feld.inputValue();
+
+  // Nichts zu tun ist kein Erfolg: kein Haken, gleich weiter.
+  await feld.fill(`${vorher} `);
+  await k.click();
+  await expect(toast(page)).toHaveText("Keine Änderungen.");
+  await expect(leiste).toBeHidden();
+
+  for (const [eingabe, danach] of [["7,5", "7,50"], [vorher, vorher]] as const) {
+    await feld.fill(eingabe);
+    await k.click();
+    await haken.steht();
+    await expect(page.getByRole("button", { name: "Verwerfen" })).toBeEnabled(); // fertig geladen
+    await expect(feld).toHaveValue(eingabe);
+    await feld.press("9");
+    await leiste.getByRole("button", { name: "Verwerfen" }).click();
+    await expect(k).toHaveAttribute("data-stand", "erfolg");
+    await haken.weiter();
+    await expect(leiste).toBeHidden();
+    await expect(feld).toHaveValue(danach);
+  }
+  await expect(toast(page)).toHaveCount(0);
 });
 
 test.describe("Knopf: Haken am Telefon", () => {

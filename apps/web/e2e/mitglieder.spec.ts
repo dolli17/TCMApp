@@ -1,7 +1,7 @@
 import { NOTFALL_PAAR_TEXT } from "@tcm/core";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { anmelden, NUTZER, PERSON_ID, testName, erfolgIn, erwarteKapsel } from "./hilfen";
+import { anmelden, NUTZER, PERSON_ID, testName, erfolgIn, hakenHalten, erwarteKapsel } from "./hilfen";
 import { antragsLink, leerePostfach, mailLink, mailsAn, warteAufMails } from "./mailpit";
 import { mitgliedLoeschen, testEmail } from "./verwaltung-hilfen";
 
@@ -688,7 +688,7 @@ test.describe("Mitgliederverwaltung", () => {
     await feld.fill("DE89370400440532013000");
     await expect(feld).toHaveAccessibleDescription("Prüfziffer stimmt: DE89 3704 0044 0532 0130 00");
     await erfassen.click();
-    await expect(erfolgIn(karte)).toContainText("Mandat erfasst");
+    await expect(erfassen).toBeHidden();
 
     await page.reload();
     await expect(karte).toContainText("IBAN •••• 3000");
@@ -705,6 +705,7 @@ test.describe("Mitgliederverwaltung", () => {
 
   test("Beitragsart zuordnen, einen Wechsel planen und wieder entfernen", async ({ page }) => {
     const nachname = testName("Beitrag");
+    const haken = await hakenHalten(page);
     await anmelden(page, NUTZER.admin);
     const adresse = await mitgliedAnlegen(page, nachname);
 
@@ -715,7 +716,12 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByRole("button", { name: "Beitragsart zuordnen" }).click();
     await waehleBeitragsart(karte, "Erwachsen");
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(erfolgIn(karte)).toContainText("zugeordnet");
+    // Solange der Haken steht, wächst die Liste darüber nicht: Sonst rutschte er weg.
+    await haken.steht();
+    await expect(karte.getByRole("button", { name: "Abbrechen" })).toBeEnabled(); // fertig geladen
+    await expect(karte).toContainText("Heute gilt keine Beitragsart");
+    await haken.weiter();
+    await expect(karte.getByRole("button", { name: "Speichern" })).toBeHidden();
 
     await page.reload();
     await expect(karte).toContainText("Heute:");
@@ -724,7 +730,9 @@ test.describe("Mitgliederverwaltung", () => {
     await karte.getByRole("button", { name: "Beitragsart wechseln" }).click();
     await waehleBeitragsart(karte, "Passiv");
     await karte.getByRole("button", { name: "Speichern" }).click();
-    await expect(erfolgIn(karte)).toContainText("zugeordnet");
+    await haken.steht();
+    await haken.weiter();
+    await expect(karte.getByRole("button", { name: "Speichern" })).toBeHidden();
     await page.reload();
     await karte.getByRole("button", { name: "Geplanten Wechsel entfernen" }).click();
     await expect(erfolgIn(karte)).toContainText("entfernt");

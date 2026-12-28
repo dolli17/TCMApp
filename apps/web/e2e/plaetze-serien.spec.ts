@@ -217,7 +217,7 @@ test.describe("Plätze und Buchungsarten", () => {
       await neu.getByLabel("Name").fill(BUCHUNGSART.name);
       await neu.getByLabel("Wofür").selectOption("sperrung");
       await neu.getByRole("button", { name: "Speichern" }).click();
-      await expect(erfolg(page)).toHaveText("Buchungsart gespeichert.", { timeout: 15_000 });
+      await expect(neu).toHaveCount(0, { timeout: 15_000 });
     }
     await expect(zeile).toHaveCount(1);
 
@@ -231,7 +231,7 @@ test.describe("Plätze und Buchungsarten", () => {
     await expect(fenster.getByLabel("Dauer in Minuten")).toHaveCount(0);
     await fenster.getByLabel(/^Aktiv/).check();
     await fenster.getByRole("button", { name: "Speichern" }).click();
-    await expect(erfolg(page)).toHaveText("Buchungsart gespeichert.", { timeout: 15_000 });
+    await expect(fenster).toHaveCount(0, { timeout: 15_000 });
     await expect(zeile.locator("th .arten-name")).toHaveText(name);
     await expect(zeile).toContainText("Sperre");
     await expect(zeile.getByRole("switch", { name: `${name} aktiv` })).toBeChecked();

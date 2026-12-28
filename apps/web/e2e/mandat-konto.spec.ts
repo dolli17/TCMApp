@@ -52,7 +52,6 @@ async function erteilen(page: Page, titel: string, iban: string, kontoinhaber = 
   await inhaber.fill(kontoinhaber);
   await expect(knopf).toBeEnabled();
   await knopf.click();
-  await expect(page.getByText("Das Mandat ist erteilt.")).toBeVisible();
   await expect(d).toHaveCount(0);
 }
 

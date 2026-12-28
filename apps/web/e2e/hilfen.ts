@@ -218,6 +218,29 @@ export async function erwarteKapsel(knopf: Locator, timeout = 15_000) {
 }
 
 /**
+ * Hält den Haken im Knopf an, bis der Test ihn mit `weiter` zu Ende spielen lässt: So hängt nichts daran, wie
+ * schnell der Rechner ist. Vor dem ersten Seitenaufruf aufrufen.
+ */
+export async function hakenHalten(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { angehalten: Animation[] }, echt = Element.prototype.animate;
+    w.angehalten = [];
+    Element.prototype.animate = function (...was) {
+      const a = echt.apply(this, was);
+      if (this.closest(".knopf-ergebnis")) {
+        a.pause();
+        w.angehalten.push(a);
+      }
+      return a;
+    };
+  });
+  return {
+    steht: () => expect.poll(() => page.evaluate(() => (window as unknown as { angehalten: Animation[] }).angehalten.length), { timeout: 15_000 }).toBeGreaterThan(0),
+    weiter: () => page.evaluate(() => (window as unknown as { angehalten: Animation[] }).angehalten.splice(0).forEach((a) => a.play())),
+  };
+}
+
+/**
  * Nach dem Buchen: das Blatt zeigt die Bestätigung (wie in der iOS-App);
  * „Fertig“ schließt es.
  */

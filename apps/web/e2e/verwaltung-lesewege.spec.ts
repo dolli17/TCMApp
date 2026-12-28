@@ -43,7 +43,7 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await karte.getByRole("button", { name: "Schlüssel ausgeben" }).click();
     await expect(blatt(page)).toContainText(/Der Verein fordert 50,00\s€ Schlüsselpfand, fällig heute\./);
     await blatt(page).getByRole("button", { name: "Ausgeben", exact: true }).click();
-    await expect(erfolgIn(page)).toHaveText("Schlüssel ausgegeben.");
+    await expect(blatt(page)).toHaveCount(0);
     await expect(karte).toContainText("Schlüssel ausgegeben, Pfand noch offen.");
     await karte.getByRole("button", { name: "Schlüssel zurücknehmen" }).click();
     const zurueck = rueckfrage(page, "Schlüssel zurücknehmen?");
@@ -69,7 +69,7 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await expect(zeile).toContainText(/Pfand zurückzahlen · 50,00\s€/);
     await zeile.getByRole("button", { name: `Hinweis zu Test ${nachname} abhaken` }).click();
     await rueckfrage(page, "Hinweis abhaken?").getByRole("button", { name: "Abhaken" }).click();
-    await expect(erfolgIn(page)).toHaveText("Hinweis abgehakt.");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(zeile).toHaveCount(0);
 
     await mitgliedLoeschen(page, adresse, nachname);
@@ -94,7 +94,6 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await expect(karte).toContainText("Konto erloschen (AC04)");
     await karte.getByRole("button", { name: "Sperre aufheben" }).click();
     await rueckfrage(page, "Sperre aufheben?").getByRole("button", { name: "Sperre aufheben" }).click();
-    await expect(erfolgIn(page)).toHaveText("Sperre aufgehoben.");
     await expect(karte.getByRole("button", { name: "Sperre aufheben" })).toHaveCount(0);
     await expect(karte.getByRole("button", { name: "Widerrufen" })).toBeVisible();
 
@@ -115,7 +114,7 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     expect(partner).toBeTruthy();
     await blatt(page).getByLabel("Partner").fill(partner!);
     await blatt(page).getByRole("button", { name: "Beitragsgemeinschaft bilden" }).click();
-    await expect(erfolgIn(page)).toHaveText("Beitragsgemeinschaft gebildet.");
+    await expect(blatt(page)).toHaveCount(0);
     await expect(karte).toContainText(`Beitragsgemeinschaft mit Bo ${nachname}`);
     // In einer Gemeinschaft lehnt die Datenbank den einzelnen Wechsel ab.
     await expect(karte.getByRole("button", { name: /^Beitragsart (wechseln|zuordnen)$/ })).toHaveCount(0);
@@ -124,7 +123,6 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await expect(karte).toContainText(`Beitragsgemeinschaft mit Alex ${nachname}`);
     await karte.getByRole("button", { name: "Beitragsgemeinschaft auflösen" }).click();
     await rueckfrage(page, "Beitragsgemeinschaft auflösen?").getByRole("button", { name: "Auflösen" }).click();
-    await expect(erfolgIn(page)).toHaveText("Beitragsgemeinschaft aufgelöst.");
     await expect(karte.getByRole("button", { name: "Beitragsgemeinschaft bilden" })).toBeVisible();
 
     // Löschen geht erst, wenn der Arbeitsdienst abgerechnet ist; der Austritt
