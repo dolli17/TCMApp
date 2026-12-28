@@ -551,6 +551,31 @@ final class PushAnmeldungTests: XCTestCase {
         }
     }
 
+    /// Noahs Sitzung endet ohne "Abmelden", waehrend APNs noch nicht geantwortet hat: Sein Einschalten gilt nicht dem
+    /// naechsten Konto.
+    func testEinschaltenEndetMitDerSitzung() async throws {
+        let buehne = try await Buehne()
+        defer { buehne.raeumeAb() }
+        (geraet.status, geraet.schweigt) = (.authorized, true)
+        let s = a.sitzung()
+        s.starten()
+        await bis("Noah ist angemeldet") { s.ziel == .tabs }
+        buehne.zeige(PushSchalter(zentrale: zentrale).environment(s))
+        await bis("Schalter") { buehne.enthaelt(PushSchalter.titel) }
+        XCTAssertTrue(buehne.tippe(PushSchalter.titel))
+        await bis("APNs ist gefragt") { geraet.angefordert == 1 }
+        // Wie supabase-swift, wenn der Server die Sitzung nicht mehr kennt.
+        try await s.client.auth.signOut()
+        await bis("Die Sitzung ist zu Ende") { s.ziel == .anmelden }
+        let absage = await s.anmelden(email: "clara@example.com", passwort: "geheim123")
+        XCTAssertNil(absage)
+        await bis("Clara ist angemeldet") { s.ziel == .tabs }
+        zentrale.markeAngekommen(Data([0x01]))
+        await buehne.atme(0.5)
+        XCTAssertEqual(a.aufrufe("push_geraet_anmelden").count, 0)
+        XCTAssertNil(gespeichert)
+    }
+
     // MARK: - Alle Folgen
 
     private enum Aktion: CaseIterable {

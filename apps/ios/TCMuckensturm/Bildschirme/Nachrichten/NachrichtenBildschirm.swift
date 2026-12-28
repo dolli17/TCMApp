@@ -12,6 +12,7 @@ import SwiftUI
 struct NachrichtenBildschirm: View {
     @Environment(Sitzung.self) private var sitzung
     @Environment(\.zuVerein) private var zuVerein
+    @Environment(\.kontoRunde) private var runde
     @State private var nachrichten: [Benachrichtigung]?
     @State private var fehler: String?
     @State private var laedt = true
@@ -84,6 +85,8 @@ struct NachrichtenBildschirm: View {
         let daten = Startdaten(sitzung.rpc)
         do {
             let liste = try await daten.benachrichtigungen()
+            // Inzwischen abgemeldet: Abgehakt wuerden sonst die Nachrichten des naechsten Kontos.
+            guard runde == sitzung.kontoRunde else { return }
             nachrichten = liste
             ausgeblendet = false
             fehler = nil

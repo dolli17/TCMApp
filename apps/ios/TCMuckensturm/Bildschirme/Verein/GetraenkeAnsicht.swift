@@ -80,7 +80,7 @@ struct GetraenkeAnsicht: View {
                             ZuletztSeite(
                                 buchungen: buchungen, stornoHinweis: VereinLogik.stornoHinweis(inhalt.karte), jetzt: jetzt,
                                 laeuft: laeuft, markiert: markiert
-                            ) { id in Task { await zuruecknehmen(id) } }
+                            ) { id in sitzung.imKonto { await zuruecknehmen(id) } }
                         } label: {
                             Monatszeile(buchungen: buchungen, jetzt: jetzt)
                         }
@@ -125,11 +125,11 @@ struct GetraenkeAnsicht: View {
             VStack(spacing: 8) {
                 if let meldung { Toast(meldung: meldung) { self.meldung = nil } }
                 if let r = rueckgaengig {
-                    RueckgaengigLeiste(text: r.text, laeuft: laeuft) { Task { await zuruecknehmen(r) } }
+                    RueckgaengigLeiste(text: r.text, laeuft: laeuft) { sitzung.imKonto { await zuruecknehmen(r) } }
                         .id(r.id)
                 }
                 if summe.stueck > 0 {
-                    Korbleiste(stueck: summe.stueck, sorten: summe.sorten, betrag: summe.betrag, laeuft: laeuft) { Task { await eintragen() } }
+                    Korbleiste(stueck: summe.stueck, sorten: summe.sorten, betrag: summe.betrag, laeuft: laeuft) { sitzung.imKonto { await eintragen() } }
                 }
             }
             .padding(.horizontal, Tokens.Abstand.m)
@@ -289,6 +289,8 @@ struct GetraenkeAnsicht: View {
             if let id { neue.append(id) }
             ergebnisse.append(EintragErgebnis(id: a.id, name: name, quantity: menge, ok: r.ok, message: r.ok ? nil : r.meldung))
         }
+        // Abgemeldet: Die Seite blendet nur noch aus und meldet nichts mehr.
+        guard !Task.isCancelled else { return }
         laeuft = false
         let bericht = Getraenke.drinkBatchReport(ergebnisse)
         if !neue.isEmpty || !unklar.isEmpty { markiert = .neu(vorher: vorher) }
@@ -317,6 +319,7 @@ struct GetraenkeAnsicht: View {
             let e = await daten.storniereGetraenk(id)
             if !e.ok { fehler = e.meldung; break }
         }
+        guard !Task.isCancelled else { return }
         laeuft = false
         rueckgaengig = nil
         meldung = ToastMeldung(ok: fehler == nil, text: fehler ?? "Zurückgenommen.")
@@ -326,6 +329,7 @@ struct GetraenkeAnsicht: View {
     private func zuruecknehmen(_ id: String) async {
         laeuft = true
         let r = await daten.storniereGetraenk(id)
+        guard !Task.isCancelled else { return }
         laeuft = false
         meldung = ToastMeldung(ok: r.ok, text: r.meldung)
         if r.ok {

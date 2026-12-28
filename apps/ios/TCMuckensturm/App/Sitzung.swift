@@ -63,7 +63,7 @@ final class Sitzung {
     /// Das neue Passwort ist unterwegs: scheitert es, sagt "Passwort festlegen" es selbst.
     @ObservationIgnored private var speichert = false
 
-    /// Zaehlt die Abmeldungen; das Onboarding beginnt damit bei jedem Konto von vorn.
+    /// Zaehlt die Abmeldungen; Onboarding und Tabs beginnen damit bei jedem Konto von vorn.
     private(set) var kontoRunde = 0
     /// Was gerade in `imKonto` laeuft.
     @ObservationIgnored private var vorgaenge: [UUID: Task<Void, Never>] = [:]
@@ -114,6 +114,7 @@ final class Sitzung {
         // Keine Termine mehr auf dem Home-Bildschirm des Geraets.
         WidgetBruecke.vergessen(umgebung: umgebung)
         vorgaenge.values.forEach { $0.cancel() }
+        ich = nil
         runde += 1
         // Ruhig: die weisse Blende geht weg, die Anmeldung gleitet ein.
         withAnimation(.smooth(duration: 0.55)) {
@@ -124,6 +125,12 @@ final class Sitzung {
             // Ohne Sitzung kein neues Passwort. Gibt es schon eine neue, war das die Abmeldung davor.
             if client.auth.currentSession == nil, !speichert { festlegenSchliessen() }
         }
+    }
+
+    /// Steht hier noch die Seite des alten Kontos, kam kein signedOut: Das Widget loescht eine Sitzung, die es nicht mehr
+    /// erneuern kann. In den anderen Faellen entscheidet die Weiche noch, und ein Formular kaeme zu frueh.
+    private func alteSeiteBeenden() {
+        if ziel == .onboarding || ziel == .tabs { abgemeldet() }
     }
 
     private func entscheiden(angemeldet: Bool) async {
@@ -252,12 +259,14 @@ final class Sitzung {
         // weiter die Nachrichten des Vorbesitzers (wie meldeGeraetAb in push.ts).
         // Die laengere Frist: bricht sie ab, versucht es niemand noch einmal.
         _ = try? await mitFrist(frist) { await PushZentrale.shared.abmelden(Pushdaten(client: client)) }
-        ich = nil
         // signOut entfernt die Sitzung zuerst lokal und meldet dann den Server;
         // faellt der aus (kein Netz), ist man trotzdem abgemeldet.
         try? await mitFrist(Self.abmeldeFrist) { try await client.auth.signOut() }
         // Die Sperre gehoerte dieser Sitzung; ein neuer Link setzt seine erst im naechsten Schritt.
-        if client.auth.currentSession == nil { sperre.loesen() }
+        if client.auth.currentSession == nil {
+            sperre.loesen()
+            alteSeiteBeenden()
+        }
         // Sicherheitsnetz: kommt kein signedOut, bleibt die Seite nicht weiss.
         if abmeldenBlende {
             try? await Task.sleep(for: .seconds(2))
@@ -424,9 +433,7 @@ final class Sitzung {
         if vorherAbmelden { await abmeldenJetzt() }
         // Waehrend des Wartens kam ein neuer Link oder "Abbrechen": dieser verfaellt uneingeloest.
         guard meine == linkRunde else { return }
-        // Steht hier noch die Seite des alten Kontos, kam kein signedOut: Das Widget loescht eine Sitzung, die es nicht mehr
-        // erneuern kann. In den anderen Faellen entscheidet die Weiche noch, und ein Formular kaeme zu frueh.
-        if ziel == .onboarding || ziel == .tabs { abgemeldet() }
+        alteSeiteBeenden()
         let auth = client.auth
         do {
             // Vor dem Einloesen: danach ist man angemeldet, auch wenn die App jetzt endet.

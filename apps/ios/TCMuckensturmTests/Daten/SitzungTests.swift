@@ -212,6 +212,23 @@ final class SitzungTests: XCTestCase {
         XCTAssertTrue(a.speicher.istLeer)
     }
 
+    /// Das Widget hat die Sitzung geloescht, die es nicht mehr erneuern konnte. Dann meldet supabase-swift keine Abmeldung.
+    func testAbmeldenOhneGespeicherteSitzung() async throws {
+        for uebergang in [true, false] {
+            for offen in [true, false] {
+                a = Attrappe()
+                zugang(true, onboarding: offen)
+                let s = await gestartet()
+                XCTAssertEqual(s.ziel, offen ? .onboarding : .tabs)
+                try a.speicher.remove(key: Attrappe.speicherSchluessel)
+                await s.abmelden(uebergang: uebergang)
+                XCTAssertEqual(s.ziel, .anmelden)
+                XCTAssertFalse(s.abmeldenBlende)
+                XCTAssertNil(s.ich)
+            }
+        }
+    }
+
     // MARK: - Passwort
 
     func testPasswortLinkAnfordern() async throws {
