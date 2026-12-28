@@ -5,8 +5,10 @@
  * der gewaehlte Reiter (Getraenke, Veranstaltungen, Arbeitsdienst) (gemerkt unter tcm-verein-reiter, beim ersten Mal die
  * Getraenke) und der Getraenkekorb (U17). Der Korb uebersteht Reiter- und
  * Tab-Wechsel; wer mit vollem Korb geht, bekommt eine Erinnerung mit dem Weg
- * zurueck. Bewusst nur im Speicher - HauptTabs haelt den Zustand, mit dem
- * Abmelden ist er weg, und der Naechste auf dem Geraet erbt keinen Korb.
+ * zurueck. Bewusst nur im Speicher: Zustand und GetraenkeModell gehoeren beide
+ * dem Konto (ImKonto). Was unterwegs ist, laeuft auch zu Ende, wenn jemand den
+ * Tab verlaesst; mit dem Abmelden ist beides weg, und der Naechste auf dem
+ * Geraet erbt keinen Korb.
  *
  * VereinTab haengt das an die Tabs: stellt Zustand und LocalZuVerein bereit
  * und zeigt die Erinnerung, auch wenn schon ein anderer Tab offen ist.
@@ -22,10 +24,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.retain.retain
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.edit
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import de.tcmuckensturm.app.bildschirme.Rueckfrage
 import de.tcmuckensturm.app.daten.Getraenk
@@ -53,7 +58,7 @@ interface Reiterspeicher {
     fun schreiben(wert: String)
 }
 
-class VereinZustand(private val speicher: Reiterspeicher) {
+class VereinZustand(private val speicher: Reiterspeicher) : ViewModel() {
     var reiter: VereinReiter by mutableStateOf(VereinReiter.aus(speicher.lesen()))
         private set
 
@@ -112,6 +117,12 @@ private class Einstellungsspeicher(context: Context) : Reiterspeicher {
 val LocalVereinZustand = staticCompositionLocalOf<VereinZustand> { error("VereinTab fehlt") }
 
 /**
+ * Wo [VereinZustand] lebt. Der Eintrag im Stapel geht mit "Zurück" weg; ein Modell, das in den Korb schreibt, bliebe dort
+ * mitten im Auftrag stehen und liesse im Korb, was schon gebucht ist.
+ */
+val LocalVereinModelle = staticCompositionLocalOf<ViewModelStoreOwner> { error("VereinTab fehlt") }
+
+/**
  * Springt in den Verein - wie `zuVerein` in der iOS-App. Home und Neuigkeiten
  * rufen `LocalZuVerein.current(VereinZiel.Veranstaltung(id))`.
  */
@@ -129,8 +140,8 @@ fun VereinTab(
     inhalt: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    // Das Modell der Getraenke uebersteht den Wechsel zu Dunkel und legt danach weiter in diesen Korb.
-    val zustand = retain { VereinZustand(Einstellungsspeicher(context.applicationContext)) }
+    val modelle = checkNotNull(LocalViewModelStoreOwner.current)
+    val zustand = viewModel(modelle) { VereinZustand(Einstellungsspeicher(context.applicationContext)) }
     val zuVerein: (VereinZiel) -> Unit = { ziel ->
         zustand.oeffne(ziel)
         zuTab(HauptTab.VEREIN)
@@ -145,7 +156,7 @@ fun VereinTab(
         warOffen = vereinOffen
     }
 
-    CompositionLocalProvider(LocalVereinZustand provides zustand, LocalZuVerein provides zuVerein) {
+    CompositionLocalProvider(LocalVereinZustand provides zustand, LocalVereinModelle provides modelle, LocalZuVerein provides zuVerein) {
         inhalt()
         zustand.erinnerung?.let { text ->
             Erinnerung(

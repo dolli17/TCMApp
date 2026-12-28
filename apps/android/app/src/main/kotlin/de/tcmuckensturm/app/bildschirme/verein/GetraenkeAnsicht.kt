@@ -121,7 +121,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -138,8 +137,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.tcmuckensturm.app.bildschirme.tippbar
@@ -208,7 +207,20 @@ data class GetraenkeStand(
     val fehlgeschlagen: Set<String> = emptySet(),
     /** Nach dem Eintragen: acht Sekunden "Rückgängig" fuer genau diese Buchungen. */
     val rueckgaengig: Rueckgaengig? = null,
-)
+    /** Die Entnahmen sind nach der letzten Aktion geladen. */
+    val frisch: Boolean = false,
+) {
+    /** Was "Rückgängig" jetzt anbietet. Sah es noch niemand, vielleicht nichts mehr: Dann ist das Stornofenster vorbei. */
+    fun angebot(jetzt: Instant): Rueckgaengig? = rueckgaengig?.takeUnless { r ->
+        r.bis == null && inhalt?.buchungen.orEmpty().any {
+            // Eben erst gebucht und noch nicht geladen, fehlt die Frist nur noch.
+            it.id in r.entnahmen && (frisch || it.stornierbarBis != null) && !Getraenke.canVoidSelf(it.storniertAm, it.stornierbarBis, jetzt)
+        }
+    }
+}
+
+/** "Rückgängig" brach bei dieser Kennung ab. Was davon zurueckgenommen ist, kann sich danach noch aendern. */
+private class Abbruch(val entnahmen: Map<String, String>, val bei: String, val fehler: Schreibergebnis.Fehler)
 
 /** Je Knopf ein Vorgang. Im Modell, damit er Drehen und den Weg zwischen Karte und "Zuletzt" uebersteht. */
 class GetraenkeVorgaenge {
@@ -220,7 +232,8 @@ class GetraenkeVorgaenge {
 
     fun zeile(id: String): Knopfvorgang = zeilen.getOrPut(id) { Knopfvorgang() }
 
-    internal val alle: List<Knopfvorgang> get() = zeilen.values + eintragen + rueckgaengig
+    internal val karte = listOf(eintragen, rueckgaengig)
+    internal val alle: List<Knopfvorgang> get() = zeilen.values + karte
 
     /** Unten ueber der Karte steht ein Grund. */
     internal val grundUnten: Boolean get() = eintragen.grund != null || rueckgaengig.grund != null
@@ -245,11 +258,14 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
     /** Ob das zurueckgenommen ist, blieb ohne Antwort, und seitdem kam keine neue Liste. */
     private val unbestaetigt = mutableSetOf<String>()
 
+    /** Sicher zurueckgenommen, gleich ob einzeln, ueber "Rückgängig" oder laut einer neuen Liste. */
+    private val zurueckgenommen = mutableSetOf<String>()
+
+    /** Woraus der Grund an "Rückgängig" entsteht. */
+    private var abbruch: Abbruch? = null
+
     /** Bestaetigt und schon mitgezaehlt, aber noch nicht geladen: Den Betrag legt die Datenbank fest. */
     private var vorlaeufig = false
-
-    /** Jemand sieht gerade bei den Entnahmen nach. Nur dann beantwortet eine neue Liste, was offen blieb. */
-    var zuletztOffen = false
 
     init {
         laden(Ladeart.ERSTES)
@@ -265,27 +281,25 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         }
         viewModelScope.launch {
             hole(art) {
-                vorgaenge.alle.forEach {
-                    // Wer selbst neu laedt, hat ein Nein gelesen. Was offen ist, bleibt, bis er die neuen Entnahmen sieht.
-                    val gelesen = zuletztOffen || art == Ladeart.NACHLADEN && it.grund?.ohneAntwort != true
-                    // Nur, was schon am Knopf stand: Unter "Zuletzt" sieht man die Gruende der Karte nicht.
-                    if (gelesen && it.steht === it.grund) {
-                        it.hinfaellig()
-                        if (it === vorgaenge.eintragen) offen = emptyList()
-                    }
-                }
+                // Was eine Zeile sagte, sagt jetzt die Zeile selbst.
+                vorgaenge.zeilen.values.forEach { if (it.gelesen) it.hinfaellig() }
+                // Wer selbst neu laedt, hat ein Nein gelesen. Was an der Karte offen ist, bleibt bis [gesehen].
+                if (art == Ladeart.NACHLADEN) vorgaenge.karte.forEach { if (it.gelesen && it.grund?.ohneAntwort != true) it.hinfaellig() }
             }
         }
     }
 
     /** Nach einer Aktion. Scheitert es, faellt das nur auf, wenn ohne neue Liste etwas fehlt. */
-    private fun ladeNach(): Job = viewModelScope.launch { hole(Ladeart.STILL, leise = true) }
+    private fun ladeNach(): Job {
+        stand = stand.copy(frisch = false)
+        return viewModelScope.launch { hole(Ladeart.STILL, leise = true) }
+    }
 
     /** `gezeigt` laeuft, sobald die Entnahmen neu dastehen: Bis die Karte kommt, kann schon wieder etwas offen sein. */
     private suspend fun hole(art: Ladeart, leise: Boolean = false, gezeigt: () -> Unit = {}) {
         val nummer = ++anfrage
         if (art == Ladeart.NACHLADEN) stand = stand.copy(aktualisiert = true)
-        viewModelScope.launch { ladeName(zustand, daten::meinName) }
+        if (!leise) viewModelScope.launch { ladeName(zustand, daten::meinName) }
         try {
             supervisorScope {
                 val karte = async { daten.getraenkekarte() }
@@ -312,19 +326,44 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
     }
 
     private fun zeige(buchungen: List<EigenesGetraenk>) {
-        stand = stand.copy(inhalt = stand.inhalt?.copy(buchungen = buchungen))
+        stand = stand.copy(inhalt = stand.inhalt?.copy(buchungen = buchungen), frisch = true)
         vorlaeufig = false
         // Was in der Liste fehlt, etwa aus dem Monat davor, bleibt offen.
         unbestaetigt -= buchungen.map { it.id }.toSet()
         val zurueck = buchungen.filter { it.storniertAm != null }.map { it.id }.toSet()
         zurueck.forEach { vorgaenge.zeilen[it]?.hinfaellig() }
-        if (!vorgaenge.rueckgaengig.laeuft) ausDemAngebot(zurueck)
+        bestaetigt(zurueck)
     }
 
-    /** Einzeln Zurueckgenommenes gehoert nicht mehr zu "Rückgängig". */
-    private fun ausDemAngebot(ids: Set<String>) {
-        stand = stand.copy(rueckgaengig = stand.rueckgaengig?.let { it.copy(entnahmen = it.entnahmen - ids) }?.takeIf { it.entnahmen.isNotEmpty() })
+    /** Zurueckgenommen: "Rückgängig" bietet es nicht mehr an, und sein Bericht nennt es nicht mehr als Fehlschlag. */
+    private fun bestaetigt(ids: Set<String>) {
+        zurueckgenommen += ids
+        if (!vorgaenge.rueckgaengig.laeuft) {
+            stand = stand.copy(rueckgaengig = stand.rueckgaengig?.let { it.copy(entnahmen = it.entnahmen - ids) }?.takeIf { it.entnahmen.isNotEmpty() })
+        }
+        berichtigen()
     }
+
+    /** Null, wenn von "Rückgängig" nichts mehr aussteht. */
+    private fun bericht(a: Abbruch): Knopffehler? {
+        val aus = a.entnahmen - zurueckgenommen
+        if (aus.isEmpty()) return null
+        val (offen, noch) = aus.entries.partition { it.key in unbestaetigt }
+        val nein = noch.map { (id, posten) -> if (id == a.bei && !a.fehler.ohneAntwort) "$posten (${a.fehler.meldung.removeSuffix(".")})" else posten }
+        val text = VereinLogik.rueckgaengigBericht(offen.map { it.value }, nein, fertig = (a.entnahmen - aus.keys).values.toList())
+        return Knopffehler(text, ohneAntwort = offen.isNotEmpty(), sofort = true)
+    }
+
+    /** Der Grund an "Rückgängig" sagt immer, was gerade gilt. */
+    private fun berichtigen() {
+        val grund = vorgaenge.rueckgaengig.grund ?: return
+        val neu = bericht(abbruch ?: return) ?: return vorgaenge.rueckgaengig.hinfaellig()
+        grund.text = neu.text
+        grund.ohneAntwort = neu.ohneAntwort
+    }
+
+    /** Er stand schon am Knopf. Unter "Zuletzt" sieht man die Gruende der Karte nicht. */
+    private val Knopfvorgang.gelesen: Boolean get() = steht === grund
 
     /** Der Grund gilt nicht mehr, auch wenn ihn noch niemand lesen konnte. */
     private fun Knopfvorgang.hinfaellig() {
@@ -332,9 +371,14 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         fehlerVerwerfen()
     }
 
+    /** "Zuletzt" ist vorn und zeigt Entnahmen, die nach allem geladen sind: Das beantwortet, was an der Karte zu lesen war. */
+    fun gesehen() {
+        if (vorgaenge.eintragen.gelesen) offen = emptyList()
+        vorgaenge.karte.forEach { if (it.gelesen) it.hinfaellig() }
+    }
+
     /** Auf dem Weg zu den Entnahmen. Neu geladen wird nur, wenn dort etwas nachzusehen ist. */
     fun nachsehen() {
-        zuletztOffen = true
         if (unbestaetigt.isNotEmpty() || vorgaenge.alle.any { it.grund != null }) laden(Ladeart.STILL)
     }
 
@@ -440,21 +484,9 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         val r = stand.rueckgaengig ?: return
         tun(vorgaenge.rueckgaengig) {
             rueckgaengigAus?.cancel()
-            val fertig = mutableSetOf<String>()
-            var fehler: Schreibergebnis.Fehler? = null
-            for (id in r.entnahmen.keys) {
-                fehler = storniere(id)
-                if (fehler != null) break
-                fertig += id
-            }
+            abbruch = r.entnahmen.keys.firstNotNullOfOrNull { id -> storniere(id)?.let { Abbruch(r.entnahmen, id, it) } }
             stand = stand.copy(rueckgaengig = null)
-            if (fehler == null) return@tun melde(true, "Zurückgenommen.")
-            // Auch, was nach der neuen Liste schon vorher zurueckgenommen war.
-            stand.inhalt?.buchungen?.forEach { if (it.storniertAm != null) fertig += it.id }
-            fun posten(passt: (String) -> Boolean) = r.entnahmen.filterKeys(passt).values.toList()
-            val offen = posten { it !in fertig && it in unbestaetigt }
-            val text = VereinLogik.rueckgaengigBericht(fehler, offen, noch = posten { it !in fertig && it !in unbestaetigt }, fertig = posten { it in fertig })
-            Knopfstand.Gescheitert(Knopffehler(text, ohneAntwort = offen.isNotEmpty(), sofort = true))
+            abbruch?.let(::bericht)?.let(Knopfstand::Gescheitert) ?: melde(true, "Zurückgenommen.")
         }
     }
 
@@ -462,8 +494,9 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         val vorgang = vorgaenge.zeile(id)
         tun(vorgang) {
             val fehler = storniere(id)
+            // Ohne Antwort ist es auch im Bericht von "Rückgängig" offen.
+            berichtigen()
             if (fehler == null) {
-                ausDemAngebot(setOf(id))
                 markiere(Hervorhebung.Eine(id))
                 return@tun melde(true, "Zurückgenommen.")
             }
@@ -495,6 +528,7 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         val jetzt = Instant.now().toString()
         val buchungen = stand.inhalt?.buchungen?.map { if (it.id == id) it.copy(storniertAm = jetzt) else it }
         stand = stand.copy(inhalt = stand.inhalt?.copy(buchungen = buchungen))
+        bestaetigt(setOf(id))
         ladeNach()
         return null
     }
@@ -562,13 +596,12 @@ internal fun aktionen(modell: GetraenkeModell, zuletzt: (() -> Unit)?) = Getraen
     },
 )
 
-/** Das Modell der Getraenke; "Zuletzt" holt es sich vom Eintrag des Reiters (VereinGraph). */
+/** Das Modell der Getraenke, eines fuer den Reiter und "Zuletzt". Es lebt so lange wie der Korb. */
 @Composable
-fun getraenkeModell(owner: ViewModelStoreOwner? = null): GetraenkeModell {
+fun getraenkeModell(): GetraenkeModell {
     val sitzung = LocalSitzung.current
     val zustand = LocalVereinZustand.current
-    val init: () -> GetraenkeModell = { GetraenkeModell(Vereinsdaten(sitzung.client), zustand) }
-    return if (owner == null) viewModel { init() } else viewModel(owner) { init() }
+    return viewModel(LocalVereinModelle.current) { GetraenkeModell(Vereinsdaten(sitzung.client), zustand) }
 }
 
 @Composable
@@ -577,7 +610,7 @@ fun GetraenkeAnsicht(kopf: @Composable () -> Unit, zuletzt: () -> Unit) {
     val modell = getraenkeModell()
     // Zurueck auf den Reiter oder Tab: still nachladen, ohne Ladekreis.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (modell.stand.inhalt != null) modell.laden(Ladeart.STILL)
+        if (!modell.stand.laedt) modell.laden(Ladeart.STILL)
     }
     val ich by LocalSitzung.current.ich.collectAsState()
     GetraenkeSeite(
@@ -595,9 +628,11 @@ fun GetraenkeAnsicht(kopf: @Composable () -> Unit, zuletzt: () -> Unit) {
 /** "Zuletzt" als eigene Seite hinter "Dein Monat" (ZuletztSeite in iOS). */
 @Composable
 fun ZuletztAnsicht(modell: GetraenkeModell, zurueck: () -> Unit) {
-    DisposableEffect(modell) {
-        modell.zuletztOffen = true
-        onDispose { modell.zuletztOffen = false }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val da = modell.stand.run { frisch && inhalt?.buchungen != null }
+    LaunchedEffect(modell, da) {
+        // Beim Ausblenden steht die Seite noch da, aber niemand liest sie mehr.
+        if (da) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { modell.gesehen() }
     }
     ZuletztSeite(stand = modell.stand, jetzt = takt(modell), zurueck = zurueck, aktionen = aktionen(modell, zuletzt = null), vorgaenge = modell.vorgaenge)
 }
@@ -618,6 +653,7 @@ fun GetraenkeSeite(
     val haptik = LocalHapticFeedback.current
     val inhalt = stand.inhalt
     val summe = Getraenke.basketSummary(inhalt?.karte.orEmpty(), korb)
+    val unten = stand.copy(rueckgaengig = stand.angebot(jetzt))
 
     var leiste by remember { mutableIntStateOf(0) }
     val verdeckt = with(LocalDensity.current) { leiste.toDp() }
@@ -633,7 +669,7 @@ fun GetraenkeSeite(
                     .statusBarsPadding()
                     .padding(horizontal = Entwurf.rand)
                     // Platz fuer die Leiste unten, damit die letzte Zeile frei bleibt.
-                    .padding(bottom = if (etwasUnten(stand, summe, vorgaenge)) maxOf(96.dp, verdeckt + 20.dp) else 28.dp),
+                    .padding(bottom = if (etwasUnten(unten, summe, vorgaenge)) maxOf(96.dp, verdeckt + 20.dp) else 28.dp),
             ) {
                 kopf()
                 Spacer(Modifier.height(18.dp))
@@ -675,7 +711,7 @@ fun GetraenkeSeite(
 
         Column(Modifier.align(Alignment.BottomCenter).padding(horizontal = Abstand.m)) {
             Meldungen(stand.meldung, Modifier.padding(bottom = 8.dp), aktionen.gemeldet)
-            Leiste(stand, summe, aktionen, vorgaenge, Modifier.onSizeChanged { leiste = it.height })
+            Leiste(unten, summe, aktionen, vorgaenge, Modifier.onSizeChanged { leiste = it.height })
         }
     }
 }

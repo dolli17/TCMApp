@@ -63,7 +63,8 @@ class VereinsdatenServerTest : ServerTest() {
             server.rpc("entnahme_buchen", antwort)
             assertTrue("$antwort", (daten.bucheGetraenk("d1", 1) as Schreibergebnis.Fehler).ohneAntwort)
         }
-        for (antwort in listOf(gateway, Antwort(200, "<html>Anmelden im WLAN</html>", typ = "text/html"))) {
+        val seiten = listOf("<html>Anmelden im WLAN</html>", "").map { Antwort(200, it, typ = "text/html; charset=utf-8") }
+        for (antwort in seiten + gateway) {
             server.rpc("entnahme_stornieren", antwort)
             assertTrue("$antwort", (daten.storniereGetraenk(KENNUNG) as Schreibergebnis.Fehler).ohneAntwort)
         }

@@ -153,14 +153,19 @@ private val UEBERSTAND = 8.dp
  * Kreis. Keine data class: Derselbe Text beim naechsten Versuch ist ein neuer
  * Fehler.
  */
-@Immutable
+@Stable
 class Knopffehler(
-    val text: String,
+    text: String,
     val erneut: Boolean = false,
     val feld: String? = null,
-    val ohneAntwort: Boolean = false,
+    ohneAntwort: Boolean = false,
     val sofort: Boolean = false,
-)
+) {
+    // Beides kann sich aendern, solange der Grund dasteht: Der Bericht von "Rückgängig" folgt dem, was danach geschieht.
+    // Es bleibt derselbe Fehler, man spuert ihn also nicht noch einmal.
+    var text by mutableStateOf(text)
+    var ohneAntwort by mutableStateOf(ohneAntwort)
+}
 
 @Immutable
 sealed interface Knopfstand {

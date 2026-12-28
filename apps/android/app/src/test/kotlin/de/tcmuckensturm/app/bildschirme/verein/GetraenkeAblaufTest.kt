@@ -42,6 +42,7 @@ import de.tcmuckensturm.app.bildschirme.plaetze.NACHSEHEN
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Getraenk
 import de.tcmuckensturm.app.daten.GetraenkeQuelle
+import de.tcmuckensturm.app.daten.MeinName
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Schreibergebnis
 import de.tcmuckensturm.app.theme.TcmTheme
@@ -94,7 +95,8 @@ class GetraenkeAblaufTest {
             if (!ladbar) throw Meldung("Keine Verbindung zum Server.")
             return jetzt
         }
-        override suspend fun meinName() = null
+        var namen = 0
+        override suspend fun meinName(): MeinName? = null.also { namen++ }
         override suspend fun bucheGetraenk(getraenkId: String, menge: Int): Schreibergebnis<String> {
             gebucht += "$menge $getraenkId"
             return warte()
@@ -245,6 +247,7 @@ class GetraenkeAblaufTest {
         assertEquals(emptyMap<String, Int>(), zustand.korb)
         assertEquals("einmal zu spüren", 1 to 0, ja to nein)
         compose.onAllNodes(vorgelesen).assertCountEquals(1)
+        assertEquals("der Name laedt nicht mit jeder Aktion", 1, q.namen)
         drehen()
         steht("Eingetragen: 2× Wasser, 1× Saft.")
         assertEquals("nach dem Drehen nicht noch einmal", 1, ja)
@@ -331,6 +334,7 @@ class GetraenkeAblaufTest {
         val q = Datenbank()
         zeige(q, mapOf("wasser" to 2, "saft" to 1))
         tippe(EINTRAGEN)
+        q.wartet = CompletableDeferred()
         q.antworte(ohneAntwort)
         val offen = "Keine Antwort erhalten. 2× Wasser ist vielleicht schon eingetragen."
         steht(offen)
@@ -341,15 +345,15 @@ class GetraenkeAblaufTest {
         steht(ERNEUT_VERSUCHEN, 0)
         steht(NOCH_EINMAL, 0)
         tippe("Wasser: eins mehr")
-        ziehen()
-        warte(500)
-        steht(offen)
-        q.ladbar = false
         tippe("Entnahmen ansehen")
         assertEquals(Ort.ZULETZT, ort)
         zu(Ort.KARTE)
         steht(offen)
-        q.ladbar = true
+        // Auf der Karte neu geladen: Die Entnahmen hat damit noch niemand gesehen.
+        q.gibFrei()
+        ziehen()
+        warte(500)
+        steht(offen)
         tippe("Entnahmen ansehen")
         zu(Ort.KARTE)
         warte(500)
@@ -451,7 +455,7 @@ class GetraenkeAblaufTest {
         zu(Ort.ZULETZT)
         ziehen()
         zu(Ort.KARTE)
-        q.wartet = null
+        q.wartet = CompletableDeferred()
         tippe(EINTRAGEN)
         q.antworte(ohneAntwort)
         zu(Ort.ZULETZT)
@@ -469,15 +473,31 @@ class GetraenkeAblaufTest {
         val q = Datenbank()
         zeige(q, mapOf("wasser" to 1))
         tippe(EINTRAGEN)
+        q.wartet = CompletableDeferred()
         q.antworte(ohneAntwort)
         warte(1_000)
-        q.wartet = CompletableDeferred()
         tippe("Entnahmen ansehen")
         zu(Ort.ANDERSWO)
         q.gibFrei()
         zu(Ort.KARTE)
         warte(1_000)
         steht("1× Wasser ist vielleicht schon eingetragen")
+    }
+
+    /** Neu geladen war schon, bevor man zu den Entnahmen ging. Mehr gibt es dort nicht zu sehen, auch wenn danach nichts mehr laedt. */
+    @Test
+    fun schonGeladeneEntnahmenBeantwortenDenHinweis() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1))
+        tippe(EINTRAGEN)
+        q.antworte(ohneAntwort)
+        warte(1_000)
+        steht("1× Wasser ist vielleicht schon eingetragen")
+        q.ladbar = false
+        tippe("Entnahmen ansehen")
+        zu(Ort.KARTE)
+        warte(1_000)
+        steht("vielleicht schon eingetragen", 0)
     }
 
     /** Die Entnahmen waren schon da, nur die Karte haengt noch: Auch das weiss nichts von dem, was danach geschah. */
@@ -621,6 +641,65 @@ class GetraenkeAblaufTest {
         steht("Rückgängig", 0)
     }
 
+    private fun stillLaden() {
+        compose.runOnUiThread { m.laden(Ladeart.STILL) }
+        compose.waitForIdle()
+        warte(500)
+    }
+
+    /** Was danach doch zurueckgenommen ist, einzeln oder laut einer spaeteren Liste, steht nicht weiter als Fehlschlag da. */
+    @Test
+    fun derBerichtFolgtDenSpaeterenRuecknahmen() {
+        val q = Datenbank()
+        zeigeRueckgaengig(q)
+        zu(Ort.ZULETZT)
+        q.antworte(ohneAntwort)
+        assertEquals("Nicht zurückgenommen: 2× Wasser (Keine Antwort erhalten), 1× Saft, 1× Bier.", grund)
+        tippe("Wasser zurücknehmen")
+        q.zurueck("w")
+        q.antworte(Schreibergebnis.Ok(""))
+        zu(Ort.KARTE)
+        warte(500)
+        // Der Grund galt dem Wasser, nicht dem Saft.
+        zuLesen("Nicht zurückgenommen: 1× Saft, 1× Bier. Zurückgenommen: 2× Wasser.")
+        q.zurueck("s")
+        stillLaden()
+        steht("Nicht zurückgenommen: 1× Bier. Zurückgenommen: 2× Wasser, 1× Saft.")
+        assertEquals("es ist kein neuer Fehler", 1, nein)
+        q.zurueck("b")
+        stillLaden()
+        steht("Nicht zurückgenommen", 0)
+        steht("Entnahmen ansehen", 0)
+        summe(0)
+    }
+
+    /** Aus offen wird nein und umgekehrt, je nachdem, was ein Versuch oder die Liste danach sagt. */
+    @Test
+    fun derBerichtFolgtAuchDemWasOffenIst() {
+        val q = Datenbank()
+        zeigeRueckgaengig(q)
+        zu(Ort.ZULETZT)
+        q.antworte(nein("Das geht nicht."))
+        q.ladbar = false
+        tippe("Bier zurücknehmen")
+        q.antworte(ohneAntwort)
+        zu(Ort.KARTE)
+        warte(500)
+        steht("1× Bier ist vielleicht schon zurückgenommen.")
+        steht("Nicht zurückgenommen: 2× Wasser (Das geht nicht), 1× Saft.")
+        q.ladbar = true
+        stillLaden()
+        steht("vielleicht", 0)
+        steht("Nicht zurückgenommen: 2× Wasser (Das geht nicht), 1× Saft, 1× Bier.")
+        // Offen ist nichts mehr. Das gelesene Nein geht mit der naechsten Aktion, und es gibt wieder "Rückgängig".
+        tippe("Bier: eins mehr")
+        tippe(EINTRAGEN)
+        q.bucheEin("b2", "Bier")
+        warte(500)
+        steht("Nicht zurückgenommen", 0)
+        steht("Rückgängig")
+    }
+
     /** Nach Mitternacht am Monatsletzten fehlt sie in der neuen Liste. Das heisst nicht, dass sie noch dasteht. */
     @Test
     fun imNeuenMonatBleibtOffenWasFehlt() {
@@ -649,6 +728,33 @@ class GetraenkeAblaufTest {
         drehen()
         vergehen(1_000)
         steht("Rückgängig", 0)
+    }
+
+    /** Kommt jemand erst nach dem Stornofenster zurueck, wiese die Datenbank es ab. */
+    @Test
+    fun nachDemStornofensterGibtEsKeinRueckgaengig() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1))
+        tippe(EINTRAGEN)
+        zu(Ort.ANDERSWO)
+        q.bucheEin("w")
+        for (bis in listOf(null, "2026-01-01T00:00:00Z")) {
+            q.liste = q.liste.map { it.copy(stornierbarBis = bis) }
+            stillLaden()
+            zu(Ort.KARTE)
+            warte(500)
+            steht("Rückgängig", 0)
+            zu(Ort.ANDERSWO)
+        }
+        // Eben erst gebucht und noch nicht geladen: Da fehlt die Frist noch.
+        zu(Ort.KARTE)
+        tippe("Saft: eins mehr")
+        q.wartet = CompletableDeferred()
+        tippe(EINTRAGEN)
+        q.bucheEin("s", "Saft")
+        warte(500)
+        steht("Eingetragen: 1× Saft.")
+        steht("Rückgängig")
     }
 
     /** Auf dem Weg zu "Zuletzt" ist die Karte noch da, aber nicht mehr vorn. */

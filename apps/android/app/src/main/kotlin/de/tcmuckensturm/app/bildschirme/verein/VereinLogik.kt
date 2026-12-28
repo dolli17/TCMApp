@@ -16,7 +16,6 @@ import de.tcmuckensturm.app.daten.Anmeldung
 import de.tcmuckensturm.app.daten.ArbeitsdienstZeile
 import de.tcmuckensturm.app.daten.EigenesGetraenk
 import de.tcmuckensturm.app.daten.Getraenk
-import de.tcmuckensturm.app.daten.Schreibergebnis
 import de.tcmuckensturm.kern.EventTon
 import de.tcmuckensturm.kern.Geld
 import de.tcmuckensturm.kern.Getraenke
@@ -96,15 +95,12 @@ object VereinLogik {
     const val ZURUECKNEHMEN_OFFEN =
         "Keine Antwort erhalten. Die Entnahme ist vielleicht schon zurückgenommen. Lade neu und sieh zuerst nach."
 
-    /** "Rückgängig" brach ab. `offen` ist vielleicht trotzdem zurueckgenommen, ein Nein gilt dem ersten von `noch`. */
-    fun rueckgaengigBericht(fehler: Schreibergebnis.Fehler, offen: List<String>, noch: List<String>, fertig: List<String>): String {
-        val da = if (fehler.ohneAntwort) noch else listOf("${noch.first()} (${fehler.meldung.removeSuffix(".")})") + noch.drop(1)
-        return listOfNotNull(
-            if (offen.isEmpty()) null else entnahmeOffen(offen, "zurückgenommen"),
-            if (da.isEmpty()) null else "Nicht zurückgenommen: ${da.joinToString()}.",
-            if (fertig.isEmpty()) null else "Zurückgenommen: ${fertig.joinToString()}.",
-        ).joinToString(" ")
-    }
+    /** "Rückgängig" brach ab. `offen` ist vielleicht trotzdem zurueckgenommen, `noch` sicher nicht. */
+    fun rueckgaengigBericht(offen: List<String>, noch: List<String>, fertig: List<String>): String = listOfNotNull(
+        if (offen.isEmpty()) null else entnahmeOffen(offen, "zurückgenommen"),
+        if (noch.isEmpty()) null else "Nicht zurückgenommen: ${noch.joinToString()}.",
+        if (fertig.isEmpty()) null else "Zurückgenommen: ${fertig.joinToString()}.",
+    ).joinToString(" ")
 
     /** Die Rueckfrage beim Verlassen mit vollem Korb. */
     fun erinnerung(stueck: Int, betrag: Int): String =
