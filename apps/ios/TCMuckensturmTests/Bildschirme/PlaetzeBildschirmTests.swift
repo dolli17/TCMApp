@@ -85,7 +85,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     /// Ein geladenes Modell fuer morgen - dann liegt kein Termin in der Vergangenheit.
     private func modell(_ a: Attrappe, platzrechte: Bool = false) async -> PlaetzeModell {
         if platzrechte { a.setze("ich", json: Beispiel.text("ich-admin")!) }
-        let m = PlaetzeModell(Rpc(client: a.client()))
+        let m = PlaetzeModell(a.sitzung())
         m.datum = Beispiel.tag(1)
         await m.laden()
         XCTAssertNil(m.ladeFehler)
@@ -306,7 +306,7 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         }) { Buchungsblatt(modell: m, fenster: fenster) }
         XCTAssertEqual(a.letzte("buchung_austragen") as? [String: String], ["p_id": b.belegungId])
         XCTAssertNil(m.fenster, "Danach schliesst das Blatt")
-        XCTAssertEqual(m.meldung?.text, "Du bist ausgetragen, die Buchung ist storniert.")
+        XCTAssertNil(m.meldung, "Das hat schon der Haken gesagt")
     }
 
     func testBlattSperrung() async throws {
@@ -336,10 +336,16 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         let b = try belegung(m, "0001")
         a.setze("buchung_stornieren", .fehler("P0002", "Diese Buchung gibt es nicht.", status: 500))
         m.fenster = .verwalten(belegung: b, platzName: "Platz 1", tag: m.datum)
-        await m.stornieren(b.belegungId, grund: "")
-        XCTAssertEqual(m.fensterFehler, "Diese Buchung gibt es nicht.")
-        XCTAssertNotNil(m.fenster, "Das Blatt bleibt offen")
-        await blatt("plaetze-aktion-fehler", m, try XCTUnwrap(m.fenster), erwartet: ["Diese Buchung gibt es nicht."], schemata: [.hell])
+        let offen = try XCTUnwrap(m.fenster)
+        await pruefe("plaetze-aktion-fehler", erwartet: ["Buchung stornieren"], danach: { b in
+            await b.atme(0.6)
+            XCTAssertTrue(b.tippe("Buchung stornieren"))
+            await b.warte { b.tippeImDialog("Buchung stornieren") }
+            let fehlt = await b.warteAuf(["Diese Buchung gibt es nicht."])
+            XCTAssertEqual(fehlt, [])
+            await b.atme(0.6)
+            XCTAssertNotNil(m.fenster, "Das Blatt bleibt offen")
+        }) { Buchungsblatt(modell: m, fenster: offen) }
     }
 
     // MARK: - Blatt waehrend der Buchung geschlossen
@@ -355,15 +361,14 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
         m.belegung = []
         m.buchenAuf(platz, minute: minute)
         a.setze("tagesplan", .spaeter(plan, nach: 0.5))
-        let lauf = Task {
-            await m.buchen(courtId: platz.id, tag: m.datum, start: minute, typ: "einzel", mitglieder: [], gaeste: [], sucht: true,
-                           bestaetigung: Gebucht(titel: "Platz 1 ist gebucht", zeile: "Morgen", art: nil, frei: true))
-        }
+        a.setze("buchung_anlegen", json: "\"\(b.belegungId)\"")
+        m.buchen(Vorgang(), courtId: platz.id, tag: m.datum, start: minute, dauer: 60, typ: "einzel", mitglieder: [], gaeste: [],
+                 suche: .offen, bestaetigung: Gebucht(titel: "Platz 1 ist gebucht", zeile: "Morgen", art: nil, frei: true))
         let sichtbar = await warte { m.gebucht != nil }
         XCTAssertTrue(sichtbar)
         m.gebuchtOeffnen()
         XCTAssertNotNil(m.gebucht)
-        await lauf.value
+        await warte { m.gebucht == nil }
         XCTAssertNil(m.gebucht)
         guard case let .verwalten(karte, _, _) = m.fenster else { return XCTFail("Die Buchung wurde nicht geöffnet") }
         XCTAssertEqual(karte.belegungId, b.belegungId)
@@ -372,36 +377,40 @@ final class PlaetzeBildschirmTests: BildschirmTestfall {
     /// Eine spaete Antwort darf die naechste Buchung nicht ueberdecken.
     func testBuchungsbestaetigungNachWegwischenNichtImNaechstenBlatt() async throws {
         let a = Attrappe()
-        a.setze("buchung_anlegen", .spaeter("null", nach: 0.5))
+        a.setze("buchung_anlegen", .spaeter("\"b0000000-0000-4000-8000-0000000000ff\"", nach: 0.5))
         let m = await modell(a)
         let platz = m.plaetze[4]
         m.buchenAuf(platz, minute: 10 * 60)
         let bestaetigung = Gebucht(titel: "Platz 5 ist gebucht", zeile: "Morgen · 10:00 – 11:00", art: nil, frei: false)
-        let lauf = Task {
-            await m.buchen(courtId: platz.id, tag: m.datum, start: 10 * 60, typ: "einzel", mitglieder: [], gaeste: [], sucht: false,
-                           bestaetigung: bestaetigung)
-        }
+        let vorgang = Vorgang()
+        m.buchen(vorgang, courtId: platz.id, tag: m.datum, start: 10 * 60, dauer: 60, typ: "einzel", mitglieder: [], gaeste: [],
+                 suche: nil, bestaetigung: bestaetigung)
         let unterwegs = await warte { a.letzte("buchung_anlegen") != nil }
         XCTAssertTrue(unterwegs)
         m.schliesseFenster()
+        vorgang.vergiss()
         m.buchenAuf(m.plaetze[2], minute: 11 * 60)
-        await lauf.value
+        await warte { m.meldung != nil }
         XCTAssertNil(m.gebucht, "Das naechste Buchungsblatt zeigt die alte Bestaetigung")
         XCTAssertEqual(m.meldung?.ok, true, "Die Buchung ist trotzdem angelegt und wird gemeldet")
     }
 
-    /// Ist nach dem Haken "Storniert" schon ein anderes Blatt offen, bleibt es offen.
+    /// Ist nach dem Haken schon ein anderes Blatt offen, bleibt es offen.
     func testHakenSchliesstNichtDasNaechsteBlatt() async throws {
-        let m = await modell(Attrappe())
+        let a = Attrappe()
+        let m = await modell(a)
         let b = try belegung(m, "0001")
         m.fenster = .verwalten(belegung: b, platzName: "Platz 1", tag: m.datum)
-        let lauf = Task { await m.stornieren(b.belegungId, grund: "") }
-        let grau = await warte { m.erledigt != nil }
-        XCTAssertTrue(grau, "Der Knopf zeigt „Storniert“ nicht")
+        let (vorgang, geladen) = (Vorgang(), a.aufrufe("tagesplan").count)
+        m.stornieren(vorgang, b.belegungId, grund: "")
+        let haken = await warte { vorgang.bestaetigt }
+        XCTAssertTrue(haken, "Der Knopf zeigt den Haken nicht")
         m.schliesseFenster()
+        vorgang.verlassen()
         m.buchenAuf(m.plaetze[4], minute: 10 * 60)
         let neu = try XCTUnwrap(m.fenster)
-        await lauf.value
+        await warte { a.aufrufe("tagesplan").count > geladen && !m.laedt }
+        await buehne.atme(1)
         XCTAssertEqual(m.fenster, neu, "Das neue Blatt wurde geschlossen")
     }
 }

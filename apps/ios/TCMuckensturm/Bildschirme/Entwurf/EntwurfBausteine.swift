@@ -661,6 +661,8 @@ struct SuchEingabe: View {
 
     @FocusState private var imFeld: Bool
     @Environment(\.dynamicTypeSize) private var schrift
+    @Environment(\.isEnabled) private var bedienbar
+    @Environment(\.eingabeSteht) private var steht
 
     var body: some View {
         // Der Platzhalter haelt seinen Platz auch unsichtbar, damit das Feld gleich hoch bleibt.
@@ -675,6 +677,7 @@ struct SuchEingabe: View {
             TextField("", text: $text)
                 .autocorrectionDisabled()
                 .focused($imFeld)
+                .environment(\.isEnabled, bedienbar || steht && imFeld)
                 .accessibilityLabel(bedienName)
         }
         // Auch ein Tipp neben die Textzeile, etwa auf den umbrochenen Platzhalter, setzt den Cursor.

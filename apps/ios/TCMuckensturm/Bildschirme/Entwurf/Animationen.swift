@@ -16,7 +16,7 @@ enum Bewegung {
 
 /// Endzustand eines Knopfs nach der Aktion: Haken und kurzer Text.
 struct Erledigt: Equatable {
-    enum Stil { case gruen, gelb, grau, warteliste }
+    enum Stil { case gruen, gelb, warteliste }
     let text: String
     var stil: Stil = .gruen
 
@@ -24,7 +24,7 @@ struct Erledigt: Equatable {
         switch stil {
         case .gruen: Farbe.onBrand
         case .gelb: Farbe.onGold
-        case .grau, .warteliste: Farbe.ink2
+        case .warteliste: Farbe.ink2
         }
     }
 
@@ -32,7 +32,7 @@ struct Erledigt: Equatable {
         switch stil {
         case .gruen: Farbe.green
         case .gelb: Farbe.gold
-        case .grau, .warteliste: Farbe.chip
+        case .warteliste: Farbe.chip
         }
     }
 }
@@ -70,7 +70,6 @@ struct ZeichnenderHaken: View {
 /// Die Sanduhr kennzeichnet eine Warteliste. Erst bei Zusage erscheint der Haken.
 struct ErledigtInhalt: View {
     let erledigt: Erledigt
-    var schrift: Font = .system(size: 17, weight: .bold)
 
     var body: some View {
         HStack(spacing: 8) {
@@ -79,7 +78,7 @@ struct ErledigtInhalt: View {
             } else {
                 ZeichnenderHaken(farbe: erledigt.vorne, dauer: 0.22, verzug: 0)
             }
-            Text(erledigt.text).font(schrift)
+            Text(erledigt.text).font(.system(size: 17, weight: .bold))
         }
         .foregroundStyle(erledigt.vorne)
         .transition(.opacity.combined(with: .scale(scale: 0.85)))

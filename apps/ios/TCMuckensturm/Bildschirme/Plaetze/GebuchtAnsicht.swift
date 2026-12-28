@@ -74,11 +74,7 @@ struct GebuchtAnsicht: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Farbe.surf)
-        .onAppear {
-            guard !da else { return }
-            da = true
-            UIAccessibility.post(notification: .announcement, argument: "\(gebucht.titel), \(gebucht.zeile)")
-        }
+        .onAppear { da = true }
     }
 }
 

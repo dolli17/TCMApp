@@ -63,6 +63,8 @@ struct PlatzErgebnis: Equatable, Sendable {
     let ok: Bool
     let meldung: String
     var kollisionen: Int?
+    /// Nichts von der Datenbank gehoert: Es kann trotzdem geklappt haben.
+    var ohneAntwort = false
 }
 
 extension Buchungsart {
@@ -86,10 +88,19 @@ struct Platzdaten: Sendable {
 
     var start: Startdaten { Startdaten(rpc) }
 
+    static let gebucht = "Platz gebucht."
+    static let eingetragen = "Du bist eingetragen. Viel Spaß!"
+
     /// Fuehrt eine schreibende RPC aus; jeder Fehler wird zur Meldung im PlatzErgebnis.
     private func schreibe(_ erfolg: String, _ name: String, _ p: RpcParameter) async -> PlatzErgebnis {
         if let fehler = await rpc.schreiben(name, p) { return PlatzErgebnis(ok: false, meldung: fehler) }
         return PlatzErgebnis(ok: true, meldung: erfolg)
+    }
+
+    /// Wie `schreibe`, glaubt aber nur der Datenbank und trennt ihr Nein von einer fehlenden Antwort.
+    private func versuche(_ erfolg: String, _ name: String, _ p: RpcParameter, gibtKennung: Bool = false) async -> PlatzErgebnis {
+        let fehler = await rpc.versuche(name, p, gibtKennung: gibtKennung)
+        return PlatzErgebnis(ok: fehler == nil, meldung: fehler?.text ?? erfolg, ohneAntwort: fehler?.ohneAntwort == true)
     }
 
     /// Ohne Zeile gilt {0, 0}, also unbegrenzt.
@@ -132,7 +143,7 @@ struct Platzdaten: Sendable {
         p.wennDa("p_lk_von", f.paramVon)
         p.wennDa("p_lk_bis", f.paramBis)
         p.wennDa("p_fuer", f.paramFuer)
-        return await schreibe("Platz gebucht.", "buchung_anlegen", p)
+        return await versuche(Self.gebucht, "buchung_anlegen", p, gibtKennung: true)
     }
 
     /// Tauscht die Mitspieler komplett aus; leere Gastnamen fallen weg.
@@ -151,26 +162,26 @@ struct Platzdaten: Sendable {
     }
 
     func storniereBuchung(_ bookingId: String, grund: String?) async -> PlatzErgebnis {
-        await schreibe("Buchung storniert.", "buchung_stornieren", mitGrund(bookingId, grund))
+        await versuche("Buchung storniert.", "buchung_stornieren", mitGrund(bookingId, grund))
     }
 
     /// Ein Serientermin faellt aus, die Serie bleibt.
     func sageSerienterminAb(_ bookingId: String, grund: String?) async -> PlatzErgebnis {
-        await schreibe("Der Termin ist abgesagt.", "serientermin_absagen", mitGrund(bookingId, grund))
+        await versuche("Der Termin ist abgesagt.", "serientermin_absagen", mitGrund(bookingId, grund))
     }
 
     /// Eine Sperrung aufheben (sperrung_aufheben, nur mit Platzrechten).
     func hebeSperreAuf(_ bookingId: String) async -> PlatzErgebnis {
-        await schreibe("Die Sperrung ist aufgehoben.", "sperrung_aufheben", ["p_id": .string(bookingId)])
+        await versuche("Die Sperrung ist aufgehoben.", "sperrung_aufheben", ["p_id": .string(bookingId)])
     }
 
     func spieleMit(_ bookingId: String) async -> PlatzErgebnis {
-        await schreibe("Du bist eingetragen. Viel Spaß!", "buchung_mitspielen", ["p_id": .string(bookingId)])
+        await versuche(Self.eingetragen, "buchung_mitspielen", ["p_id": .string(bookingId)])
     }
 
     /// Als Mitspieler austragen - das storniert die ganze Buchung, die Datenbank benachrichtigt alle.
     func verlasseBuchung(_ bookingId: String) async -> PlatzErgebnis {
-        await schreibe("Du bist ausgetragen, die Buchung ist storniert.", "buchung_austragen", ["p_id": .string(bookingId)])
+        await versuche("Du bist ausgetragen, die Buchung ist storniert.", "buchung_austragen", ["p_id": .string(bookingId)])
     }
 
     /**

@@ -26,6 +26,10 @@ final class PlaetzeZustand {
     var wunsch: Platzwunsch?
     /// "8 Plätze · 08 bis 21 Uhr" aus der Belegung - steht auch ueber den Spielen.
     var kopfzeile: String?
+    /// "Mitspielen" aus der Liste: ob es gerade hinausgeht und bei welchen Spielen die Antwort fehlte. Steht hier, weil
+    /// die Liste mit jedem Reiterwechsel neu entsteht.
+    var beitrittUnterwegs = false
+    var beitrittUnbeantwortet: Set<String> = []
 
     func oeffne(_ ziel: PlaetzeZiel) {
         wunsch = nil
@@ -99,7 +103,7 @@ struct PlaetzeBildschirm: View {
             }
         } else {
             switch zustand.sicht {
-            case .belegung: PlaetzeInhalt(modell: PlaetzeModell(sitzung.rpc))
+            case .belegung: PlaetzeInhalt(modell: PlaetzeModell(sitzung))
             case .spiele: SpieleBildschirm()
             }
         }

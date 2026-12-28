@@ -542,6 +542,7 @@ private struct BuchenInhalt: View {
     @State private var suchen = false
     @State private var sperrenOffen = false
     @State private var suche = ""
+    @State private var vorgang = Vorgang()
     @FocusState private var suchfokus: Bool
     @Environment(\.blattSchliessen) private var schliessen
 
@@ -576,7 +577,10 @@ private struct BuchenInhalt: View {
         let info = gewaehlt?.info
         let dauer = gewaehlt?.dauerMinuten ?? 60
         let maxWeitere = max((gewaehlt?.maxSpieler ?? 2) - 1, 0)
-        let nochPlatz = mitglieder.count + gaeste.count < maxWeitere
+        let frei = maxWeitere - mitglieder.count - gaeste.count
+        let nochPlatz = frei > 0
+        // Sind inzwischen alle Plaetze besetzt, ist der Schalter weg: Dann sucht auch die Buchung niemanden mehr.
+        let sucht = sucht && nochPlatz
         let startzeiten = PlaetzeLogik.startzeiten(
             tag: tag, courtId: courtId, stunde: stunde, anzeige: m.anzeige, raster: m.raster, dauer: dauer,
             schluss: m.schluss, belegung: m.belegung, vorlauf: m.vorlauf, jetzt: jetzt
@@ -593,27 +597,32 @@ private struct BuchenInhalt: View {
             gaeste = k.gaeste
         })
 
-        let gesperrt = m.laeuft || hinweis != nil
         let buchen = {
-            Task {
-                let frei = maxWeitere - mitglieder.count - gaeste.count
-                let bestaetigung = Gebucht(
-                    titel: "\(Platzplan.nichtLeer(platzName) ?? "Der Platz") ist gebucht",
-                    zeile: [PlaetzeLogik.tagLang(tag), "\(Zeit.minutesToTime(start)) – \(Zeit.minutesToTime(start + dauer))"]
-                        .compactMap { $0 }.joined(separator: " · "),
-                    art: [gewaehlt?.name, frei > 0 ? (frei == 1 ? "1 Platz ist noch frei" : "\(frei) Plätze sind noch frei") : nil]
-                        .compactMap { $0 }.joined(separator: " · "),
-                    frei: frei > 0
-                )
-                await m.buchen(
-                    courtId: courtId, tag: tag, start: start, typ: art, mitglieder: mitglieder, gaeste: gaeste.map(\.name),
-                    sucht: sucht, filter: filter, bestaetigung: bestaetigung
-                )
-            }
+            let bestaetigung = Gebucht(
+                titel: "\(Platzplan.nichtLeer(platzName) ?? "Der Platz") ist gebucht",
+                zeile: [PlaetzeLogik.tagLang(tag), "\(Zeit.minutesToTime(start)) – \(Zeit.minutesToTime(start + dauer))"]
+                    .compactMap { $0 }.joined(separator: " · "),
+                art: [gewaehlt?.name, frei > 0 ? (frei == 1 ? "1 Platz ist noch frei" : "\(frei) Plätze sind noch frei") : nil]
+                    .compactMap { $0 }.joined(separator: " · "),
+                frei: frei > 0
+            )
+            m.buchen(
+                vorgang, courtId: courtId, tag: tag, start: start, dauer: dauer, typ: art, mitglieder: mitglieder,
+                gaeste: gaeste.map(\.name), suche: sucht ? filter : nil, bestaetigung: bestaetigung
+            )
+        }
+        // Die Hauptaktion fest unten: "Platz 5 buchen", darunter die Regel zum Stornieren.
+        let fuss = VStack(spacing: 8) {
+            GrossKnopf(
+                titel: PlaetzeLogik.buchenKnopf(platzName, sucht: sucht, frei: frei),
+                gesperrt: !vorgang.gesperrt && (m.laeuft || hinweis != nil), vorgang: vorgang, aktion: buchen
+            )
+            .accessibilityHint(vorgang.fehler == nil ? hinweis ?? "" : "")
+            Text("Stornieren geht bis Spielbeginn").font(.footnote).foregroundStyle(Farbe.muted)
         }
 
         return NavigationStack {
-            List {
+            VorgangSeite(vorgang: vorgang, alsListe: true, fuss: fuss) {
 
                 // Kopf wie im Entwurf: blauer Kicker, die Zeit gross, darunter Platz und Tag; rechts rund ✕.
                 Section {
@@ -634,7 +643,11 @@ private struct BuchenInhalt: View {
                             Text(PlaetzeLogik.blattUnterzeile(platzName, tag: tag)).font(.system(size: 17)).foregroundStyle(Farbe.ink2)
                         }
                         Spacer(minLength: 8)
-                        RunderKnopf(symbol: "xmark", label: "Abbrechen", groesse: 34) { schliessen() }
+                        RunderKnopf(symbol: "xmark", label: "Abbrechen", groesse: 34) {
+                            schliessen()
+                            vorgang.verlassen()
+                        }
+                        .environment(\.isEnabled, true)
                     }
                     .padding(.top, 8)
                     .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 4, trailing: Entwurf.rand))
@@ -654,7 +667,8 @@ private struct BuchenInhalt: View {
                 } header: {
                     GruppenKopf(titel: "Beginn")
                 } footer: {
-                    if !verfuegbar && !m.laeuft { Text(PlaetzeModell.nichtFrei).foregroundStyle(Farbe.redInk) }
+                    // Der Grund am Knopf sagt mehr: Vielleicht steht dort die eigene Buchung.
+                    if !verfuegbar && !m.laeuft && vorgang.fehler == nil { Text(PlaetzeModell.nichtFrei).foregroundStyle(Farbe.redInk) }
                 }
 
                 Section {
@@ -742,26 +756,11 @@ private struct BuchenInhalt: View {
                     }
                 }
             }
-            .gruppenListe()
             .listSectionSpacing(20)
             .scrollDismissesKeyboard(.interactively)
             .modifier(SucheImBild(fokus: suchfokus, text: suche))
-            // Die Hauptaktion fest unten: "Platz 5 buchen", darunter die Regel zum Stornieren.
-            .safeAreaInset(edge: .bottom) {
-                VStack(spacing: 8) {
-                    GrossKnopf(
-                        titel: PlaetzeLogik.buchenKnopf(platzName, sucht: sucht, frei: maxWeitere - mitglieder.count - gaeste.count),
-                        laeuft: m.laeuft, gesperrt: gesperrt, erledigt: m.erledigt
-                    ) { buchen() }
-                    .accessibilityHint(hinweis ?? "")
-                    Text("Stornieren geht bis Spielbeginn").font(.footnote).foregroundStyle(Farbe.muted)
-                }
-                .padding(.horizontal, Tokens.Abstand.rand)
-                .padding(.top, 12)
-                .padding(.bottom, 6)
-                .background(Farbe.bg)
-            }
-            // Fehler unten, ueber dem Knopf.
+            .onChange(of: [start, art, mitglieder, gaeste.map(\.id), sucht, filter] as [AnyHashable]) { vorgang.eingabeGeaendert() }
+            // Ein Fehler beim Sperren, der erst nach "Zurück" kommt.
             .bestaetigung(Binding(get: { m.fensterFehler }, set: { m.fensterFehler = $0 }), ok: false)
             .navigationTitle("Neue Buchung")
             .navigationBarTitleDisplayMode(.inline)
@@ -1029,6 +1028,8 @@ private struct SperrAnsicht: View {
  * speichert). Stornieren fragt per Action Sheet, mit Grund per Alert.
  */
 private struct VerwaltenInhalt: View {
+    @State private var absage = Vorgang()
+    @State private var beitritt = Vorgang()
     @Environment(\.accessibilityReduceMotion) private var ruhig
     @Environment(\.blattSchliessen) private var schliessen
     let modell: PlaetzeModell
@@ -1129,9 +1130,14 @@ private struct VerwaltenInhalt: View {
         // Ohne Namen keine Spieler und kein Bearbeiten: Speichern ersetzt die ganze Besetzung, auch die nicht gezeigte.
         let kannBearbeiten = !v.nurStorno && v.darfVerwalten && !v.namenVerborgen
         let gesuchtZeile = kannBearbeiten && ((b.frei ?? 0) > 0 || b.suchtMitspieler == true)
+        let mitspielen = v.kannMitspielen && !bearbeiten
+        let fuss = !mitspielen ? nil : VStack(spacing: 8) {
+            GrossKnopf(titel: "Mitspielen", gesperrt: !beitritt.gesperrt && ruht, vorgang: beitritt) { m.beitreten(beitritt, b.belegungId) }
+            Text("Hier fehlt noch jemand. Ein Tipp genügt.").font(.footnote).foregroundStyle(Farbe.muted)
+        }
 
         return NavigationStack {
-            List {
+            VorgangSeite(vorgang: beitritt, imInhalt: absage, alsListe: true, fuss: fuss) {
                 kopf(v, eigen: eigen)
                 if !bearbeiten { aktionen(v) }
                 if !v.nurStorno && !v.namenVerborgen { spieler(v, kannBearbeiten: kannBearbeiten) }
@@ -1139,40 +1145,27 @@ private struct VerwaltenInhalt: View {
                 if (v.darfVerwalten || v.kannAustragen) && !bearbeiten {
                     let austragen = SpieleLogik.rueckfrage(.austragen)
                     Section {
-                        Button(role: .destructive) {
-                            m.fensterFehler = nil
-                            if v.kannAustragen { austragenFragen = true } else if v.grundNoetig || v.serientermin { grundFragen = true } else { stornoFragen = true }
-                        } label: {
-                            // Nach dem Stornieren ruhig grau mit Haken, bevor die Karte schliesst.
-                            ZStack {
-                                if let e = m.erledigt, e.stil == .grau {
-                                    ErledigtInhalt(erledigt: e, schrift: .headline)
-                                } else {
-                                    Text(v.kannAustragen ? SpieleLogik.aktionText(.austragen) : v.stornoText(bestaetigen: false))
-                                        .font(.headline)
-                                        .foregroundStyle(Farbe.redInk)
-                                        .transition(.opacity)
-                                }
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 50)
+                        MitGrund(vorgang: absage) {
                             // Rot getoent wie im Entwurf: die Gefahr sieht man, bevor man liest.
-                            .background(m.erledigt?.stil == .grau ? Farbe.chip : Farbe.red.opacity(0.1), in: Capsule())
-                        }
-                        .buttonStyle(.eintauchend(auf: Farbe.red.opacity(0.1), gesperrtBlass: false))
-                        .disabled(m.laeuft || m.erledigt != nil)
-                        // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
-                        .confirmationDialog(
-                            "\(v.stornoText(bestaetigen: false))?", isPresented: $stornoFragen, titleVisibility: .visible
-                        ) {
-                            Button(v.stornoText(bestaetigen: false), role: .destructive) { ausfuehren(v) }
-                        }
-                        .animation(Bewegung.feder, value: m.erledigt)
-                        .nachgeben(bei: m.erledigt)
-                        // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
-                        .confirmationDialog(austragen.titel, isPresented: $austragenFragen, titleVisibility: .visible) {
-                            Button(austragen.knopf, role: .destructive) { Task { await m.austragen(b.belegungId) } }
-                        } message: {
-                            Text(austragen.text)
+                            VorgangKnopf(
+                                titel: v.kannAustragen ? SpieleLogik.aktionText(.austragen) : v.stornoText(bestaetigen: false),
+                                vorne: Farbe.redInk, hinten: Farbe.red.opacity(0.1), getoent: true,
+                                gesperrt: !absage.gesperrt && ruht, federt: false, vorgang: absage
+                            ) {
+                                m.fensterFehler = nil
+                                if v.kannAustragen { austragenFragen = true } else if v.grundNoetig || v.serientermin { grundFragen = true } else { stornoFragen = true }
+                            }
+                            // Am Knopf: Unter iOS 26 erscheint die Rueckfrage dort, wo der Modifier haengt.
+                            .confirmationDialog(
+                                "\(v.stornoText(bestaetigen: false))?", isPresented: $stornoFragen, titleVisibility: .visible
+                            ) {
+                                Button(v.stornoText(bestaetigen: false), role: .destructive) { ausfuehren(v) }
+                            }
+                            .confirmationDialog(austragen.titel, isPresented: $austragenFragen, titleVisibility: .visible) {
+                                Button(austragen.knopf, role: .destructive) { m.austragen(absage, b.belegungId) }
+                            } message: {
+                                Text(austragen.text)
+                            }
                         }
                         .listRowInsets(EdgeInsets(top: 0, leading: Entwurf.rand, bottom: 0, trailing: Entwurf.rand))
                         .listRowBackground(Color.clear)
@@ -1186,7 +1179,6 @@ private struct VerwaltenInhalt: View {
                     }
                 }
             }
-            .gruppenListe()
             .listSectionSpacing(20)
             .scrollDismissesKeyboard(.interactively)
             .modifier(SucheImBild(fokus: suchfokus, text: suche))
@@ -1201,21 +1193,10 @@ private struct VerwaltenInhalt: View {
             .navigationDestination(isPresented: Binding(get: { sperreOffen && v.kannSperreAendern }, set: { sperreOffen = $0 })) {
                 SperreBearbeiten(modell: modell, sperre: b, tag: tag)
             }
+            // Mitspieler und Suche speichert der Haken oben: Ihr Fehler steht immer fest unten.
             .safeAreaInset(edge: .bottom) {
-                if m.fensterFehler != nil || (v.kannMitspielen && !bearbeiten) {
-                    VStack(spacing: 8) {
-                        FehlerText(text: m.fensterFehler)
-                        if v.kannMitspielen && !bearbeiten {
-                            GrossKnopf(titel: m.laeuft ? "Wird eingetragen …" : "Mitspielen", gesperrt: m.laeuft, erledigt: m.erledigt) {
-                                Task { await m.beitreten(b.belegungId) }
-                            }
-                            Text("Hier fehlt noch jemand. Ein Tipp genügt.").font(.footnote).foregroundStyle(Farbe.muted)
-                        }
-                    }
-                    .padding(.horizontal, Entwurf.rand)
-                    .padding(.top, 12)
-                    .padding(.bottom, 6)
-                    .background(Farbe.bg)
+                if let fehler = m.fensterFehler {
+                    FehlerText(text: fehler).padding(.horizontal, Entwurf.rand).padding(.top, 12).padding(.bottom, 6).background(Farbe.bg)
                 }
             }
             .zurueckWischen()
@@ -1224,7 +1205,8 @@ private struct VerwaltenInhalt: View {
             TextField(v.grundNoetig ? "Grund" : "Grund (freiwillig)", text: $grund)
             Button(v.stornoText(bestaetigen: false), role: .destructive) {
                 if v.grundNoetig && grund.trimmingCharacters(in: .whitespaces).isEmpty {
-                    m.fensterFehler = "Bitte gib einen Grund an – er steht in der Nachricht an die Betroffenen."
+                    guard let lauf = absage.starte() else { return }
+                    absage.gescheitert(lauf, Fehlschlag(text: "Bitte gib einen Grund an – er steht in der Nachricht an die Betroffenen."))
                 } else {
                     ausfuehren(v)
                 }
@@ -1238,13 +1220,16 @@ private struct VerwaltenInhalt: View {
     private func ausfuehren(_ v: Verwalten) {
         let m = modell
         if v.serientermin {
-            Task { await m.terminAbsagen(b.belegungId, grund: grund) }
+            m.terminAbsagen(absage, b.belegungId, grund: grund)
         } else if v.nurStorno {
-            Task { await m.sperreAufheben(b.belegungId) }
+            m.sperreAufheben(absage, b.belegungId)
         } else {
-            Task { await m.stornieren(b.belegungId, grund: grund) }
+            m.stornieren(absage, b.belegungId, grund: grund)
         }
     }
+
+    /// Eins nach dem anderen: Laeuft etwas oder ist es gerade gelungen, ruht der Rest der Karte.
+    private var ruht: Bool { modell.laeuft || absage.gesperrt || beitritt.gesperrt }
 
     // MARK: Leiste: ✕ links, rechts "Bearbeiten" bzw. ✓
 
@@ -1254,6 +1239,8 @@ private struct VerwaltenInhalt: View {
             Button {
                 if !bearbeiten {
                     schliessen()
+                    absage.verlassen()
+                    beitritt.verlassen()
                 } else if spielerGeaendert || sucheGeaendert {
                     verwerfenFragen = true
                 } else {
@@ -1289,9 +1276,11 @@ private struct VerwaltenInhalt: View {
             ToolbarItem(placement: .primaryAction) {
                 Button("Bearbeiten") {
                     modell.fensterFehler = nil
+                    absage.vergiss()
+                    beitritt.vergiss()
                     if v.kannSperreAendern { sperreOffen = true } else { bearbeiten = true }
                 }
-                .disabled(modell.laeuft)
+                .disabled(ruht)
             }
         }
     }
@@ -1314,7 +1303,7 @@ private struct VerwaltenInhalt: View {
                     }
                 }
                 .animation(Bewegung.feder, value: Verwalten.suchtText(b) != nil)
-                let storniert = modell.erledigt?.stil == .grau
+                let storniert = absage.bestaetigt
                 Text(zeit)
                     .font(.system(size: 40, weight: .heavy))
                     .monospacedDigit()
