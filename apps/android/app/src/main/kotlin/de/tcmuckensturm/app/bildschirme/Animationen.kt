@@ -14,12 +14,10 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -69,9 +67,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -96,26 +92,7 @@ fun ruhig(): Boolean {
     }
 }
 
-// ---- Knopf wird zur Bestaetigung ----------------------------------------------
-
-enum class ErledigtStil { GRUEN, GELB, WARTELISTE }
-
-/** Endzustand eines Knopfs nach der Aktion: Haken und kurzer Text. */
-data class Erledigt(val text: String, val stil: ErledigtStil = ErledigtStil.GRUEN) {
-    @Composable
-    fun vorne(): Color = when (stil) {
-        ErledigtStil.GRUEN -> TcmTheme.farben.onBrand
-        ErledigtStil.GELB -> TcmTheme.farben.onGold
-        ErledigtStil.WARTELISTE -> TcmTheme.farben.ink2
-    }
-
-    @Composable
-    fun hinten(): Color = when (stil) {
-        ErledigtStil.GRUEN -> TcmTheme.farben.green
-        ErledigtStil.GELB -> TcmTheme.farben.gold
-        ErledigtStil.WARTELISTE -> TcmTheme.farben.chip
-    }
-}
+// ---- Haken ----------------------------------------------------------------------
 
 /** Haken, der sich einzeichnet. */
 @Composable
@@ -151,45 +128,6 @@ internal fun DrawScope.haken(farbe: Color, anteil: Float, feld: Rect, strich: Fl
         }
     }
     drawPath(p, farbe, alpha = deckung, style = Stroke(strich, cap = StrokeCap.Round, join = StrokeJoin.Round))
-}
-
-/** Die Sanduhr kennzeichnet eine Warteliste. Erst bei Zusage erscheint der Haken. */
-@Composable
-fun ErledigtInhalt(erledigt: Erledigt, schrift: TextStyle = Entwurf.schrift(17.sp, FontWeight.Bold)) {
-    val haptik = LocalHapticFeedback.current
-    LaunchedEffect(erledigt) {
-        if (erledigt.stil != ErledigtStil.WARTELISTE) haptik.performHapticFeedback(HapticFeedbackType.Confirm)
-    }
-    Row(
-        Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (erledigt.stil == ErledigtStil.WARTELISTE) {
-            Icon(Symbol.sanduhr, contentDescription = null, modifier = Modifier.size(20.dp), tint = erledigt.vorne())
-        } else {
-            ZeichnenderHaken(erledigt.vorne(), dauer = 220, verzug = 0)
-        }
-        Text(erledigt.text, style = schrift, color = erledigt.vorne())
-    }
-}
-
-/** Gibt beim Wechsel kurz nach und federt zurueck (Knopf nach der Aktion). */
-@Composable
-fun Modifier.nachgeben(wert: Any?): Modifier {
-    val still = ruhig()
-    val s = remember { Animatable(1f) }
-    val erster = remember { booleanArrayOf(true) }
-    LaunchedEffect(wert) {
-        if (erster[0]) {
-            erster[0] = false
-            return@LaunchedEffect
-        }
-        if (still) return@LaunchedEffect
-        s.animateTo(0.94f, tween(100))
-        s.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
-    }
-    return this.graphicsLayer { scaleX = s.value; scaleY = s.value }
 }
 
 // ---- Zahlen --------------------------------------------------------------------

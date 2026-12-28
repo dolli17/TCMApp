@@ -610,8 +610,8 @@ enum class GrossStil { HAUPT, ZWEIT, TEXT, ROT }
 
 /**
  * Grosser runder Knopf, 54 hoch: blau (haupt), hellblau (zweit), nur Text, rot.
- * Nach der Aktion Haken und Text. In einer [KnopfGruppe] kommt mit `bild` der
- * Vorgang dazu; dann zeigt der Knopf Laden und Fehler selbst.
+ * In einer [KnopfGruppe] kommt mit `bild` der Vorgang dazu; dann zeigt der
+ * Knopf Laden, Haken und Fehler selbst.
  */
 @Composable
 fun GrossKnopf(
@@ -620,7 +620,6 @@ fun GrossKnopf(
     stil: GrossStil = GrossStil.HAUPT,
     laeuft: Boolean = false,
     gesperrt: Boolean = false,
-    erledigt: Erledigt? = null,
     beschreibung: String? = null,
     /** Gesperrt antippbar: etwa zur Suche, wenn noch ein Mitspieler fehlt. */
     beiGesperrt: (() -> Unit)? = null,
@@ -640,10 +639,9 @@ fun GrossKnopf(
     }
     // Laeuft der eigene Vorgang oder steht sein Haken, behaelt der Knopf seine Farbe.
     val grau = gesperrt && !laeuft && bild?.vorgang?.gesperrt != true
-    val besetzt = laeuft || erledigt != null
     val druck = rememberKnopfdruck(
-        besetzt || (gesperrt && beiGesperrt == null),
-        ruht = besetzt || gesperrt,
+        laeuft || (gesperrt && beiGesperrt == null),
+        ruht = laeuft || gesperrt,
         haptik = stil != GrossStil.TEXT,
         vorgang = bild?.vorgang,
     )
@@ -654,17 +652,14 @@ fun GrossKnopf(
             .druckbar(druck) {
                 if (gesperrt) beiGesperrt?.invoke() else aktion()
             }
-            .nachgeben(erledigt)
-            .eintauchen(druck, Kapsel, erledigt?.hinten() ?: if (grau) f.chip else hinten, bild = bild)
+            .eintauchen(druck, Kapsel, if (grau) f.chip else hinten, bild = bild)
             .then(if (bild != null) Modifier.ladezustand(bild) else Modifier)
             .then(if (gesperrt) Modifier.semantics { disabled() } else Modifier)
             .then(if (beschreibung != null) Modifier.semantics { contentDescription = beschreibung } else Modifier)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (erledigt != null) {
-            ErledigtInhalt(erledigt)
-        } else if (bild != null) {
+        if (bild != null) {
             Knopfaufschrift(titel, if (grau) f.muted else vorne, bild)
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
