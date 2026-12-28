@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { translateDbError } from "@tcm/core";
+import { translateDbError, VERBINDUNGSFEHLER_TEXT } from "@tcm/core";
 import type { LoginAktion } from "@/components/LoginKarte";
 import { anmeldedienst } from "@/lib/supabase/member-login";
 import { createServerSupabase } from "@/lib/supabase/server";
@@ -33,6 +33,8 @@ export async function loginVerwalten(personId: string, aktion: LoginAktion): Pro
     ergebnis = eins ? { ok: eins.ok, meldung: eins.meldung } : { ok: e.ok, meldung: e.meldung };
   }
 
+  // Der Stand der Karte kommt vom selben Dienst: Fehlt auch er, nähme die Fehlerseite den Grund mit.
+  if (ergebnis.meldung === VERBINDUNGSFEHLER_TEXT) return ergebnis;
   revalidatePath(`/admin/mitglieder/${personId}`);
   revalidatePath("/admin/mitglieder");
   return ergebnis;

@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { isNetworkError, translateDbError, type RechtstextKreis } from "@tcm/core";
+import { translateDbError, type RechtstextKreis } from "@tcm/core";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 export interface AktionsErgebnis {
@@ -39,7 +39,8 @@ export async function rechtstextAendern(id: string, fassung: number, titel: stri
   const { error } = await supabase.rpc("rechtstext_aendern", {
     p_id: id, p_titel: titel, p_text_md: text, p_fassung: fassung,
   });
-  if (!isNetworkError(error)) frisch(); // sonst lädt auch die Seite nicht, und ihre Fehlerseite nähme den Text mit
+  // Sonst nur nach „inzwischen geändert“: Bei einer Störung lüde auch die Seite nicht, und ihre Fehlerseite nähme den Text mit.
+  if (!error || error.code === "23514") frisch();
   if (error) return { ok: false, meldung: translateDbError(error) };
   return { ok: true, meldung: "Text gespeichert." };
 }

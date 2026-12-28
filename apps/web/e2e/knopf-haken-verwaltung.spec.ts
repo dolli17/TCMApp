@@ -331,10 +331,10 @@ test.describe("Knopf: Haken bei Rollen", () => {
     await vorstand.click();
     const entziehen = knopf(dialog(page, "Vorstand entziehen"), "Wirklich entziehen");
     await entziehen.click();
-    await aktion.unterwegs();
-    await page.keyboard.press("Escape");
     await aktion.antworte();
-    await expect(toast(page)).toHaveText("Vorstand entzogen.");
+    await haken.steht();
+    await haken.weiter();
+    await expect(toast(page)).toHaveText("Vorstand entzogen."); // nicht mehr „hat jetzt volle Rechte“
     await expect(vorstand).not.toBeChecked();
     await expect(vorstand).toBeEnabled();
 

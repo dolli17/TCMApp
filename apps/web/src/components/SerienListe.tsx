@@ -143,7 +143,7 @@ function SerienFenster({
         titel,
         gueltigBis: ende,
         verdraengen: kollisionen,
-      }));
+      }), "Die Serie kann trotzdem schon geändert sein: Sieh in einem neuen Tab nach, bevor du noch einmal speicherst.");
       // Verdrängen ist nur für diesen einen Versuch bestätigt. Nach einem Erfolg heißt der Knopf weiter, wie er hieß.
       if (!e.ok) setKollisionen("kollisionen" in e ? e.kollisionen ?? null : null);
       return e;

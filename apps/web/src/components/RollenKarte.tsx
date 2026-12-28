@@ -41,7 +41,8 @@ export function RollenKarte(props: Props) {
 
   const bestaetigt = (r: Rolle, erteilen: boolean) => abschicken(async () => {
     const e = await setzen(r, erteilen);
-    return e.ok && erteilen ? { ...e, meldung: `${e.meldung} ${props.vorname} hat jetzt volle Rechte.`, mehr: true } : e;
+    // Auch der Entzug mit Toast: Sonst stünde neben dem Haken noch der vom Erteilen gerade eben.
+    return e.ok ? { ...e, meldung: erteilen ? `${e.meldung} ${props.vorname} hat jetzt volle Rechte.` : e.meldung, mehr: true } : e;
   }, frageZu, undToast(frageZu));
 
   // Die letzte Rolle mit vollen Rechten im Verein bleibt gesperrt. Wer
