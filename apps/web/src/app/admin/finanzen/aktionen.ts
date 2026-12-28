@@ -2,14 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  forderungAkteLesen, translateDbError, type Enums, type ForderungAkte, type Json, type StaffelZeile,
+  forderungAkteLesen, formatCents, translateDbError, type Enums, type ForderungAkte, type Json, type StaffelZeile,
 } from "@tcm/core";
+import type { Ergebnis } from "@/components/Rueckmeldung";
 import { createServerSupabase } from "@/lib/supabase/server";
 
-export interface AktionsErgebnis {
-  ok: boolean;
-  meldung: string;
-}
+export type AktionsErgebnis = Ergebnis;
 
 /**
  * Die RPCs nennen die Person als Parameter. Was erlaubt ist, prüft die
@@ -29,6 +27,11 @@ function frisch() {
   revalidatePath("/admin/getraenke");
   revalidatePath("/admin/einstellungen/beitraege");
   revalidatePath("/konto");
+}
+
+/** Nur neu laden, für lib/finanzen.ts. */
+export async function finanzenNeuLaden() {
+  frisch();
 }
 
 function anzahl(n: number, eins: string, mehr: string): string {
@@ -133,23 +136,24 @@ export async function beitragsartUmschalten(id: string, aktiv: boolean): Promise
  * sonst von selbst mit dem Monatslauf; von Hand rechnet er zum heutigen Tag
  * nach, was fehlt, und ist beliebig oft wiederholbar.
  */
-export async function beitraegeNachziehen(): Promise<AktionsErgebnis> {
+export async function beitraegeNachziehen(angekuendigt: { anzahl: number; summeCent: number }): Promise<AktionsErgebnis> {
   const supabase = await createServerSupabase();
   const { data, error } = await supabase.rpc("beitraege_nachziehen_jetzt");
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   frisch();
 
-  const z = data?.[0];
-  const erzeugt = z?.erzeugt ?? 0;
+  const { erzeugt = 0, summe_cent = 0, uebersprungen = 0 } = data?.[0] ?? {};
   // Null erzeugte Forderungen ist kein Fehler, sondern der Normalfall beim
   // zweiten Klick. Die Meldung sagt das, statt schweigend Erfolg zu melden.
-  if (erzeugt === 0) return { ok: true, meldung: "Es gab nichts Neues zu berechnen." };
+  const neu = erzeugt === 0
+    ? "Es gab nichts Neues zu berechnen."
+    : `${anzahl(erzeugt, "Forderung", "Forderungen")} über ${formatCents(summe_cent)} erzeugt.`;
   return {
     ok: true,
-    meldung: `${anzahl(erzeugt, "Forderung", "Forderungen")} erzeugt${
-      (z?.uebersprungen ?? 0) > 0 ? `, ${z!.uebersprungen} bestanden schon` : ""
-    }.`,
+    meldung: uebersprungen === 0 ? neu : `${neu} ${anzahl(uebersprungen, "Zuordnung", "Zuordnungen")} ohne Preis ausgelassen.`,
+    mehr: true,
+    sofort: uebersprungen > 0 || erzeugt !== angekuendigt.anzahl || summe_cent !== angekuendigt.summeCent,
   };
 }
 
@@ -165,7 +169,8 @@ export async function monatslaufStarten(): Promise<AktionsErgebnis> {
   if (error) return { ok: false, meldung: translateDbError(error) };
   frisch();
   revalidatePath("/verein/getraenke");
-  return { ok: true, meldung: "Der Monatslauf ist durch." };
+  // Die RPC läuft auch nach einem gescheiterten Schritt weiter und sagt es nur der Verwaltung.
+  return { ok: true, meldung: "Der Monatslauf ist durch. Ist dabei ein Schritt gescheitert, steht es in deinen Benachrichtigungen.", mehr: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -304,7 +309,7 @@ export async function zahlungenErfassen(ids: string[], weg: HandWeg): Promise<Ak
   if (error) return { ok: false, meldung: translateDbError(error) };
   frisch();
   const n = data ?? ids.length;
-  return { ok: true, meldung: `${anzahl(n, "Forderung ist", "Forderungen sind")} als bezahlt vermerkt.` };
+  return { ok: true, meldung: `${anzahl(n, "Forderung ist", "Forderungen sind")} als bezahlt vermerkt.`, mehr: true };
 }
 
 /** Alle gewählten mit einem Grund erlassen - alle oder keine (forderungen_erlassen). */
@@ -314,5 +319,5 @@ export async function forderungenErlassen(ids: string[], grund: string): Promise
   if (error) return { ok: false, meldung: translateDbError(error) };
   frisch();
   const n = data ?? ids.length;
-  return { ok: true, meldung: `${anzahl(n, "Forderung ist", "Forderungen sind")} erlassen.` };
+  return { ok: true, meldung: `${anzahl(n, "Forderung ist", "Forderungen sind")} erlassen.`, mehr: true };
 }

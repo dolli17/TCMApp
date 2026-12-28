@@ -255,9 +255,9 @@ export async function hakenHalten(page: Page) {
 /** Hält jede Server-Aktion fest, bis der Test sie laufen oder abreißen lässt. */
 export async function aktionenHalten(page: Page) {
   const offen: Route[] = [];
-  let gesamt = 0;
+  let gesamt = 0, frei = false;
   await page.route("**/*", async (route) => {
-    if (!route.request().headers()["next-action"]) return route.fallback();
+    if (frei || !route.request().headers()["next-action"]) return route.fallback();
     gesamt++;
     offen.push(route);
   });
@@ -274,6 +274,11 @@ export async function aktionenHalten(page: Page) {
       await route.fulfill({ response, body: statt && (await response.text()).replace(...statt) });
     },
     verliere: async () => (await naechste()).abort("connectionreset"),
+    /** Ab jetzt geht jede Aktion durch, auch die gerade festgehaltene. */
+    async laufen() {
+      frei = true;
+      for (const route of offen.splice(0)) await route.fallback();
+    },
   };
 }
 

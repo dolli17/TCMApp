@@ -254,6 +254,7 @@ export default async function MitgliedSeite({
 
           <RollenKarte
             mitgliedId={id}
+            name={`${m.vorname} ${m.nachname}`}
             vorname={m.vorname}
             hatLogin={Boolean(m.auth_user_id)}
             rollen={rollen}
@@ -298,7 +299,7 @@ export default async function MitgliedSeite({
       {teil === "merkmale" && <MerkmaleTeil id={id} />}
 
       {teil === "zugang" && (
-        <Zugang id={id} vorname={m.vorname} email={m.email} selbst={istSelbst} onboardingOffen={!m.onboarding_abgeschlossen_am} />
+        <Zugang id={id} name={`${m.vorname} ${m.nachname}`} vorname={m.vorname} email={m.email} selbst={istSelbst} onboardingOffen={!m.onboarding_abgeschlossen_am} />
       )}
 
       {teil === "protokoll" && <Protokoll id={id} />}
@@ -306,8 +307,9 @@ export default async function MitgliedSeite({
   );
 }
 
-async function Zugang({ id, vorname, email, selbst, onboardingOffen }: {
+async function Zugang({ id, name, vorname, email, selbst, onboardingOffen }: {
   id: string;
+  name: string;
   vorname: string;
   email: string | null;
   selbst: boolean;
@@ -322,6 +324,7 @@ async function Zugang({ id, vorname, email, selbst, onboardingOffen }: {
   return (
     <LoginKarte
       mitgliedId={id}
+      name={name}
       vorname={vorname}
       zustand={{ ...stand, email }}
       selbst={selbst}

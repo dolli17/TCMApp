@@ -3024,7 +3024,6 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
 .fz-stapel { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-top: 1px solid var(--line); background: var(--surf); }
 .fz-stapel-zahl { margin: 0; display: grid; gap: 2px; font-size: 15px; color: var(--ink); }
 .fz-stapel-zahl small { font-size: 13px; color: var(--muted); }
-.fz-stapel .hinweis { flex-basis: 100%; margin: 0; }
 .fz-stapel-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fz-stapel-knoepfe .fz-grund { min-width: 240px; height: 40px; }
 .fz-stapel-knoepfe .feld-kasten { flex: 1 1 240px; }
@@ -3044,7 +3043,6 @@ dialog.fenster.blatt-neu .kreis.frei .avatar.leer { font-size: 20px; font-weight
   .sperr-knoepfe { flex-wrap: wrap; }
   .sperr-knoepfe .knopf.klein { min-height: var(--size-zeile); }
 }
-.fz-stapel-erfolg { margin: 12px 18px 0; }
 .fz-weiter .fz-hinweis { margin: 0; font-size: 13px; color: var(--muted); }
 
 /* --- Konto › Ideen (TCM-101, Entwurf B, Entscheidung 14.12.2026) -----------

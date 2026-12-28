@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { CHARGE_KINDS, CHARGE_KIND_LABEL, parseAmountToCents, type Forderungsart } from "@tcm/core";
+import { useState } from "react";
+import { CHARGE_KINDS, CHARGE_KIND_LABEL, formatCents, parseAmountToCents, type Forderungsart } from "@tcm/core";
 import { forderungAnlegen } from "@/app/admin/finanzen/aktionen";
 import { SperrGrund } from "@/components/SperrGrund";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { mitAntwort, Rueckmeldung } from "@/components/Rueckmeldung";
+import type { useAbschluss } from "@/lib/abschluss";
 
 /**
  * Von Hand nicht: das Schlüsselpfand entsteht nur über den Schlüssel an der
@@ -30,13 +31,16 @@ export interface PersonWahl {
  * Person, nicht der Mitgliedschaft: auch wer ausgetreten ist, kann noch etwas
  * schulden.
  */
-export function ForderungAnlegen({ personen, vorwahl }: { personen: PersonWahl[]; vorwahl?: string }) {
+export function ForderungAnlegen({ personen, vorwahl, abschluss: { meldung, setMeldung, laeuft, abschicken }, onFertig }: {
+  personen: PersonWahl[];
+  vorwahl?: string;
+  abschluss: ReturnType<typeof useAbschluss>;
+  onFertig: () => void;
+}) {
   const [name, setName] = useState(() => personen.find((p) => p.id === vorwahl)?.name ?? "");
   const [art, setArt] = useState<HandArt>("sonstiges");
   const [betrag, setBetrag] = useState("");
   const [bezeichnung, setBezeichnung] = useState("");
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [laeuft, starte] = useTransition();
 
   const person = personen.find((p) => p.name === name.trim());
 
@@ -52,13 +56,15 @@ export function ForderungAnlegen({ personen, vorwahl }: { personen: PersonWahl[]
       setMeldung({ ok: false, text: "Bitte eine Person aus der Liste wählen." });
       return;
     }
-    starte(async () => {
-      const e = await forderungAnlegen({ personId: person.id, art, betragCents: cents, bezeichnung });
-      setMeldung({ ok: e.ok, text: e.meldung });
-      if (e.ok) {
-        setName(""); setBetrag(""); setBezeichnung("");
-      }
-    });
+    // Ein zweiter Versuch legte eine zweite Forderung an.
+    const welche = `Die Forderung über ${formatCents(cents)} für ${person.name}`;
+    abschicken(async () => {
+      const e = await mitAntwort(
+        forderungAnlegen({ personId: person.id, art, betragCents: cents, bezeichnung }),
+        `${welche} kann trotzdem schon angelegt sein: Sieh in einem neuen Tab in der Liste nach, bevor du sie noch einmal anlegst.`,
+      );
+      return e.ok ? { ...e, meldung: `${welche} ist angelegt.`, mehr: true } : e;
+    }, onFertig);
   }
 
   return (
@@ -68,8 +74,6 @@ export function ForderungAnlegen({ personen, vorwahl }: { personen: PersonWahl[]
         Für alles ohne eigene Abrechnung. Die Forderung ist danach offen und geht mit dem nächsten
         Einzug mit.
       </p>
-
-      {meldung && <Rueckmeldung meldung={meldung} />}
 
       <div className="formraster">
         <label>
@@ -100,6 +104,7 @@ export function ForderungAnlegen({ personen, vorwahl }: { personen: PersonWahl[]
         </label>
       </div>
 
+      {meldung && <Rueckmeldung meldung={meldung} />}
       <div className="fenster-fuss">
         <button
           type="button"
@@ -107,7 +112,7 @@ export function ForderungAnlegen({ personen, vorwahl }: { personen: PersonWahl[]
           disabled={laeuft || name.trim() === "" || betrag.trim() === "" || bezeichnung.trim() === ""}
           onClick={anlegen}
         >
-          <KnopfInhalt laedt={laeuft} ladetext="Wird angelegt…">Forderung anlegen</KnopfInhalt>
+          <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird angelegt…">Forderung anlegen</KnopfInhalt>
         </button>
         {!laeuft && (
           <SperrGrund
