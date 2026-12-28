@@ -201,11 +201,11 @@ class Schrittknoepfe {
     val weiter: Knopfvorgang get() = blatt.vorgang
     val ueberspringen = Knopfvorgang()
 
-    /** Der Schritt ist bestaetigt gespeichert, danach scheiterte etwas: Offen ist nur noch der Rest. */
+    /** Der Schritt ist bestaetigt gespeichert, danach kam kein neuer Stand: Offen ist nur noch der Rest. */
     var gesichert by mutableStateOf(false)
         internal set
 
-    /** Wie [gesichert], und den Haken zum Gespeicherten gibt es erst mit dem Rest. */
+    /** Der Schritt ist gespeichert, und den Haken dazu gibt es erst mit dem Rest. */
     var hakenOffen by mutableStateOf(false)
         internal set
 
@@ -324,13 +324,13 @@ class OnboardingModell(
                 throw e
             } catch (e: Exception) {
                 val m = Meldung.aus(e)
+                if (gespeichert) knoepfe.gesichert = true
                 Knopfstand.Gescheitert(Knopffehler(m.text, erneut = m.ohneAntwort, ohneAntwort = m.ohneAntwort))
             }
             if (ergebnis !is Knopfstand.Gescheitert) return@senden ergebnis
             // "Gespeichert." vom Schritt davor laese sich neben dem Grund wie das Ergebnis von diesem.
             _stand.update { it.copy(hinweis = it.hinweis?.takeUnless(Ergebnis::ok)) }
             if (!gespeichert) return@senden ergebnis
-            knoepfe.gesichert = true
             knoepfe.hakenOffen = haken
             // Das Mandat steht, nur die Freischaltung nicht: Ein Teil hat geklappt, also ohne roten Kreis.
             if (haken) ergebnis.copy(ergebnis.fehler.run { Knopffehler(text, erneut, ohneAntwort = ohneAntwort, sofort = true) }) else ergebnis
@@ -356,7 +356,9 @@ class OnboardingModell(
                 // Die Datenbank nennt, was fehlt; der Assistent springt zum ersten offenen Pflichtschritt.
                 val ziel = neu.naechsterPflichtschritt?.takeUnless { it == von || abschluss.ohneAntwort }
                 if (ziel == null) {
+                    // Der neue Stand sagt selbst, was gilt: Das Mandat kann inzwischen widerrufen sein.
                     _stand.update { it.copy(laden = OnboardingLaden.Da(neu)) }
+                    _stand.value.knoepfe.gesichert = false
                     return Knopfstand.Gescheitert(abschluss.grund())
                 }
                 wechseln { it.copy(laden = OnboardingLaden.Da(neu), schritt = ziel, hinweis = abschluss) }

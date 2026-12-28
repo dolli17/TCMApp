@@ -487,6 +487,35 @@ class OnboardingAblaufTest {
         assertEquals(emptyList<String>(), q.gesendet)
     }
 
+    /** Ob das Mandat ankam, bleibt offen; warum der Knopf jetzt gesperrt ist, steht trotzdem da. */
+    @Test
+    fun ohneAntwortUndLastschriftAbgeschaltet() {
+        zeige(MANDAT)
+        fuelleMandat()
+        tippe(ERTEILEN)
+        val v = q.zustand
+        q.zustand = v.copy(onboarding = v.onboarding.copy(mandatVorschau = v.mandat!!.copy(moeglich = false)))
+        antworte(ohneAntwort)
+        warte(1_000)
+        steht(OnboardingLogik.MANDAT_OFFEN)
+        steht(OnboardingLogik.LASTSCHRIFT_FEHLT)
+        knopf("Weiter").assertIsNotEnabled()
+    }
+
+    /** Der Verein hat das Mandat inzwischen widerrufen: Es gilt, was frisch gelesen ist, und das Formular ist wieder da. */
+    @Test
+    fun widerrufenesMandatGiltNichtMehr() {
+        zeige(MANDAT, OnboardingBeispiel.erledigt(OnboardingBeispiel.erwachsen, MANDAT))
+        steht("Für dich liegt ein SEPA-Mandat vor")
+        q.zustand = OnboardingBeispiel.erwachsen
+        q.abschluss = Ergebnis.fehler("Es fehlt noch: Mandat.")
+        tippe("Weiter")
+        warte(1_000)
+        steht("Es fehlt noch: Mandat.")
+        steht("Für dich liegt ein SEPA-Mandat vor", 0)
+        knopf(ERTEILEN).assertExists()
+    }
+
     // ---- Zurueck ------------------------------------------------------------------------
 
     @Test

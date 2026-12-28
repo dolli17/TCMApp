@@ -187,7 +187,7 @@ class OnboardingModellTest {
         m.weiter(OnboardingSchrittKey.MANDAT, haken = true)
         assertEquals(OnboardingSchrittKey.MANDAT, m.stand.value.schritt)
         assertTrue(m.weiter.grund!!.erneut)
-        assertTrue("gespeichert ist schon", m.stand.value.knoepfe.gesichert)
+        assertFalse("der neue Stand ist da und sagt es selbst", m.stand.value.knoepfe.gesichert)
         assertTrue("ein Teil hat geklappt: ohne roten Kreis", m.weiter.grund!!.sofort)
     }
 
@@ -261,6 +261,7 @@ class OnboardingModellTest {
         m.weiter(OnboardingSchrittKey.NOTFALLKONTAKT)
         assertNull(m.stand.value.knoepfe.ueberspringen.grund)
         assertNotNull(m.weiter.grund)
+        assertTrue("gespeichert ist schon", m.stand.value.knoepfe.gesichert)
         e.ladefehler = null
         m.weiter(OnboardingSchrittKey.NOTFALLKONTAKT)
         assertEquals(OnboardingSchrittKey.MANDAT, m.stand.value.schritt)

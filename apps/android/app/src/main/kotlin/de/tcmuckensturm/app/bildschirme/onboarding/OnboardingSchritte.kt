@@ -436,7 +436,7 @@ fun SchrittMandat(k: OnboardingKontext) {
         // Jede Person zahlt selbst, auch ein Kind (TCM-129); ohne Lastschrift des Vereins geht es nicht.
         !OnboardingLogik.mandatEinrichtbar(m) -> {
             // Kam es erst beim Absenden heraus, steht es schon am Knopf.
-            if (k.vorgang.grund == null) SchrittHinweis(OnboardingLogik.LASTSCHRIFT_FEHLT, warnung = true)
+            if (k.vorgang.grund?.text != OnboardingLogik.LASTSCHRIFT_FEHLT) SchrittHinweis(OnboardingLogik.LASTSCHRIFT_FEHLT, warnung = true)
             OnboardingKnoepfe(k, gesperrt = true) { null }
         }
         else -> SepaFormular(k)
