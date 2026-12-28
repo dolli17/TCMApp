@@ -670,7 +670,7 @@ internal fun aktionen(modell: GetraenkeModell, zuletzt: (() -> Unit)?) = Getraen
 fun getraenkeModell(): GetraenkeModell {
     val sitzung = LocalSitzung.current
     val zustand = LocalVereinZustand.current
-    return viewModel(LocalVereinModelle.current) { GetraenkeModell(Vereinsdaten(sitzung.client), zustand) }
+    return viewModel(LocalVereinModelle.current) { GetraenkeModell(Vereinsdaten(sitzung.client, sitzung.startdaten), zustand) }
 }
 
 @Composable

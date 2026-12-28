@@ -17,6 +17,7 @@ package de.tcmuckensturm.app.start
 import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Pushdaten
+import de.tcmuckensturm.app.daten.Startdaten
 import de.tcmuckensturm.app.daten.Zugangsdaten
 import de.tcmuckensturm.app.daten.authFehlerForm
 import de.tcmuckensturm.app.push.PushZentrale
@@ -27,10 +28,12 @@ import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.SignOutScope
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.status.SessionStatus
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.random.Random
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -187,6 +190,33 @@ class Sitzung(
         if (neu is StartZiel.KeinZugang) abmelden()
     }
 
+    /**
+     * Fragt ich() und merkt sich die Antwort; wirft eine Meldung. Wie in iOS bleibt der Bildschirm dabei stehen: Eine
+     * Antwort von unterwegs soll niemanden aus den Tabs holen.
+     */
+    suspend fun ladeIch(): Ich {
+        val meine = runde
+        // Inzwischen abgemeldet oder ein anderes Konto: Die Antwort gilt nicht mehr.
+        return Zugangsdaten(client).ich().also { if (meine == runde) _ich.value = it }
+    }
+
+    /** Fuer die Seiten der Tabs: Fragt eine ich(), kennen danach alle die Antwort. */
+    val startdaten = Startdaten(client, ::ladeIch)
+
+    /**
+     * Fiel ich() beim Start aus: ein Versuch jetzt und einer, sobald die Sitzung wieder gilt. Solange supabase-kt sie
+     * noch laedt oder erneuert, fragte die App ohne Anmeldung.
+     */
+    suspend fun ichNachholen() {
+        client.auth.sessionStatus.filter { it is SessionStatus.Authenticated && _ich.value == null }.collect {
+            try {
+                ladeIch()
+            } catch (_: Meldung) {
+                // Bleibt offen bis zum naechsten Anlass.
+            }
+        }
+    }
+
     // ---- An- und Abmelden ---------------------------------------------------
 
     /**
@@ -331,7 +361,13 @@ class Sitzung(
                 val form = AuthFehlerForm(code = "session_not_found")
                 Meldung.ausAuth(Anmeldefehler.passwortFehlerText(form, imKonto), form)
             } else {
-                mitFrist(FRIST) { client.auth.updateUser { password = neu } }
+                mitFrist(FRIST) {
+                    // updateUser erneuert einen abgelaufenen Zugang selbst, verschweigt aber, wenn Auth das ablehnt.
+                    if (sitzung.expiresAt <= Clock.System.now()) {
+                        runCatching { client.auth.refreshCurrentSession() }.onFailure { if (it is AuthRestException) throw it }
+                    }
+                    client.auth.updateUser { password = neu }
+                }
                 null
             }
         }

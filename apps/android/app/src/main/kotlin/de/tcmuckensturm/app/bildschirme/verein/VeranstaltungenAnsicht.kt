@@ -121,7 +121,7 @@ fun VeranstaltungenAnsicht(kopf: @Composable () -> Unit, oeffne: (String) -> Uni
     val zustand = LocalVereinZustand.current
     val context = LocalContext.current.applicationContext
     val modell = viewModel {
-        VeranstaltungenModell(Vereinsdaten(sitzung.client), zustand) { WidgetBruecke.veranstaltungenAblegen(context, it) }
+        VeranstaltungenModell(Vereinsdaten(sitzung.client, sitzung.startdaten), zustand) { WidgetBruecke.veranstaltungenAblegen(context, it) }
     }
     // Zurueck aus dem Detail oder auf den Tab: still nachladen.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {

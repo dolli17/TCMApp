@@ -179,6 +179,25 @@ class SitzungTest {
         assertNull("gilt nicht als Abmelden", withTimeoutOrNull(200) { s.konto.map { it ?: "niemand" }.first() })
     }
 
+    /** Die Rechte kommen nach, sobald die Sitzung wieder gilt: mit einer Anfrage und ohne die Tabs zu verlassen. */
+    @Test
+    fun ohneNetzGestartetKommenDieRechteNach() = runBlocking<Unit> {
+        server.ohneNetz = true
+        val s = sitzung(gespeichert(abgelaufen = true))
+        s.wartetAuf(StartZiel.Tabs)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { s.ichNachholen() }
+        assertEquals("ohne gueltige Sitzung kein Versuch", 1, server.rpcs("ich").size)
+
+        server.ohneNetz = false
+        zugang("""{"zugang":true,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+        anmeldungGelingt("at-neu")
+        client!!.auth.importSession(client!!.auth.refreshSession("rt-alt"))
+        warteBis("Rechte nachgeholt") { s.ich.value?.person?.id == "m1" }
+        assertEquals("Bearer at-neu", server.rpcs("ich").last().kopf["Authorization"])
+        assertEquals(2, server.rpcs("ich").size)
+        assertEquals(StartZiel.Tabs, s.ziel.value)
+    }
+
     // ---- Anmelden und die Weiche ----------------------------------------------
 
     @Test
@@ -630,6 +649,31 @@ class SitzungTest {
         assertEquals(Anmeldefehler.NEU_ANMELDEN, s.passwortSpeichern("neues-passwort", imKonto = true)?.text)
     }
 
+    /** Der Zugang ist abgelaufen, ohne dass supabase-kt ihn schon erneuert hat (Uhr verstellt, Handy schlief). */
+    @Test
+    fun passwortSpeichernMitAbgelaufenerSitzung() = runBlocking<Unit> {
+        val s = sitzung()
+        s.wartetAuf(StartZiel.Anmelden)
+        zugang()
+        client!!.auth.importSession(gespeichert(abgelaufen = true), autoRefresh = false)
+        for (code in listOf("refresh_token_not_found", "refresh_token_already_used", "session_expired")) {
+            server.auth("token") { Antwort.authFehler(400, code, "Invalid Refresh Token") }
+            assertEquals(code, Anmeldefehler.NEU_ANMELDEN, s.passwortSpeichern("neues-passwort", imKonto = true)?.text)
+            assertEquals(code, "Der Link ist abgelaufen. Bitte fordere einen neuen an.", s.passwortSpeichern("neues-passwort")?.text)
+        }
+        // Ohne Netz ist sie nicht verloren, und das Passwort ging nicht hinaus: "gilt vielleicht schon" waere falsch.
+        server.ohneNetz = true
+        val ohneNetz = s.passwortSpeichern("neues-passwort", imKonto = true)
+        assertEquals("Das Passwort ließ sich nicht speichern. Bitte versuche es erneut." to false, ohneNetz?.text to ohneNetz?.ohneAntwort)
+        assertTrue(server.auths("user").isEmpty())
+
+        server.ohneNetz = false
+        anmeldungGelingt("at-neu")
+        server.auth("user") { Antwort(200, Antwort.nutzer()) }
+        assertNull(s.passwortSpeichern("neues-passwort", imKonto = true))
+        assertEquals("Bearer at-neu", server.auths("user").single().kopf["Authorization"])
+    }
+
     /**
      * Ohne Sitzung auf dem Geraet sagt "Passwort speichern", dass der Link
      * abgelaufen ist bzw. dass man sich neu anmelden muss. Frueher kam hier der
@@ -929,6 +973,32 @@ class SitzungTest {
         s.giltFuerDenNeuen()
         assertEquals("m2", s.ich.value?.person?.id)
         assertEquals(StartZiel.Tabs, s.ziel.value)
+    }
+
+    /** Dasselbe, wenn ich() erst nachgeholt wird: Die spaete Antwort landet nicht beim naechsten Konto. */
+    @Test
+    fun spaetNachgeholteRechteGeltenNichtDemNeuen() = runBlocking<Unit> {
+        anmeldungGelingt()
+        kontoJeLink()
+        val rechte = CountDownLatch(1)
+        server.rpc("ich", Antwort(500, """{"message":"kaputt"}"""))
+        val s = sitzung()
+        s.wartetAuf(StartZiel.Anmelden)
+        s.anmelden("max@tcm.local", "geheim123")
+        s.wartetAuf(StartZiel.Tabs)
+        server.rpc("ich") {
+            val alt = it.kopf["Authorization"] == "Bearer at-1"
+            if (alt) check(rechte.await(20, TimeUnit.SECONDS))
+            Antwort(200, """{"zugang":true,"onboarding_offen":false,"person":{"id":"${if (alt) "m1" else "m2"}","vorname":"V","nachname":"N"}}""")
+        }
+        scope.launch { s.ichNachholen() }
+        warteBis("Rechte werden nachgeholt") { server.rpcs("ich").size == 2 }
+        s.linkOeffnen(neu)
+        s.linkBestaetigen()
+        warteBis("Rechte des neuen Kontos") { s.ich.value?.person?.id == "m2" }
+        rechte.countDown()
+        s.giltFuerDenNeuen()
+        assertEquals("m2", s.ich.value?.person?.id)
     }
 
     /** Aus der Mail-App zurueck: supabase-kt laedt die Sitzung gerade erst wieder und nennt noch niemanden. */

@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.Lifecycle
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.tcmuckensturm.app.bildschirme.NurMitglieder
 import de.tcmuckensturm.app.bildschirme.plaetze.Hinweis
 import de.tcmuckensturm.app.daten.Antwort
 import de.tcmuckensturm.app.theme.TcmTheme
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -129,6 +131,55 @@ class StartAnsichtTest {
             compose.onAllNodes(hasText("Verwaltung") and SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
                 .fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    /** ich() faellt beim Start aus, offen ist das Konto. Danach antwortet der Server wieder: kein Mitglied. */
+    private fun ohneRechteGestartet() {
+        test.anmeldungGelingt()
+        test.server.rpc("ich", Antwort(500, """{"message":"kaputt"}"""))
+        zeige()
+        anmelden()
+        compose.bis("Tabs") { tabDa("Start") }
+        tab("Konto").performClick()
+        compose.bisText("Abmelden")
+        test.server.rpc("ich", """{"zugang":true,"mitglied":false,"onboarding_offen":true,"person":{"id":"m1","vorname":"Max","nachname":"Muster"}}""")
+    }
+
+    /** Laedt eine Seite, die ich() ohnehin fragt, kennen danach alle die Antwort. Die Tabs bleiben, auch mit offenem Onboarding. */
+    private fun holtDieRechteNach(titel: String) {
+        ohneRechteGestartet()
+        assertNull(test.sitzung.ich.value)
+        tab(titel).performClick()
+        compose.bis("Rechte") { test.sitzung.ich.value?.mitglied == false }
+        assertEquals(StartZiel.Tabs, test.sitzung.ziel.value)
+    }
+
+    @Test
+    fun dieStartseiteHoltDieRechteNach() = holtDieRechteNach("Start")
+
+    @Test
+    fun diePlaetzeHolenDieRechteNach() {
+        holtDieRechteNach("Plätze")
+        compose.bisText(NurMitglieder.BUCHEN)
+    }
+
+    @Test
+    fun derVereinHoltDieRechteNach() {
+        holtDieRechteNach("Verein")
+        compose.bisText(NurMitglieder.GETRAENKE)
+    }
+
+    /** Zurueck in der App: auch auf einer Seite, die selbst nicht fragt, und nur, solange die Antwort fehlt. */
+    @Test
+    fun dieRueckkehrHoltDieRechteNach() {
+        ohneRechteGestartet()
+        val vorher = test.server.rpcs("ich").size
+        repeat(2) {
+            compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+            compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+            compose.bis("Rechte") { test.sitzung.ich.value?.mitglied == false }
+        }
+        assertEquals(vorher + 1, test.server.rpcs("ich").size)
     }
 
     @Test
