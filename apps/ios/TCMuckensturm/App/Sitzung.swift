@@ -424,8 +424,9 @@ final class Sitzung {
         if vorherAbmelden { await abmeldenJetzt() }
         // Waehrend des Wartens kam ein neuer Link oder "Abbrechen": dieser verfaellt uneingeloest.
         guard meine == linkRunde else { return }
-        // Auch ohne signedOut: Das Widget loescht eine Sitzung, die es nicht mehr erneuern kann, und die App erfaehrt es nicht.
-        abgemeldet()
+        // Steht hier noch die Seite des alten Kontos, kam kein signedOut: Das Widget loescht eine Sitzung, die es nicht mehr
+        // erneuern kann. In den anderen Faellen entscheidet die Weiche noch, und ein Formular kaeme zu frueh.
+        if ziel == .onboarding || ziel == .tabs { abgemeldet() }
         let auth = client.auth
         do {
             // Vor dem Einloesen: danach ist man angemeldet, auch wenn die App jetzt endet.
