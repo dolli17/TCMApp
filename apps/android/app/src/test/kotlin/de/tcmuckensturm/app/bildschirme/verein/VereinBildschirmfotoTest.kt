@@ -185,7 +185,7 @@ class VereinBildschirmfotoTest {
                     stand = GetraenkeStand(
                         inhalt = GetraenkeInhalt(karte, if (korb.isEmpty()) null else emptyList()),
                         laedt = false,
-                        meldung = if (korb.isEmpty()) Hinweis(false, "Eintrag für 1× Saft 0 nicht bestätigt.") else null,
+                        meldung = if (korb.isEmpty()) Hinweis(false, "Das geht nicht.") else null,
                     ),
                     korb = korb,
                     jetzt = Beispiele.jetzt,

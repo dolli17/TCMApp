@@ -5,7 +5,6 @@ import de.tcmuckensturm.app.daten.Antwort
 import de.tcmuckensturm.app.daten.ServerTest
 import de.tcmuckensturm.app.daten.Vereinsdaten
 import de.tcmuckensturm.app.daten.warteBis
-import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.job
@@ -105,19 +104,6 @@ class GetraenkeModellTest : ServerTest() {
         warteBis("Ende des Zurücknehmens") { !stand.laeuft }
     }
 
-    @Test
-    fun zurueckgenommenAuchWennNurDieAntwortFehlt() {
-        val modell = mitKarte()
-        entnahmen(WASSER)
-        server.rpc("entnahme_stornieren") {
-            storniert = setOf(WASSER)
-            throw IOException("Verbindung abgerissen")
-        }
-        modell.nimmZurueck(WASSER)
-        assertEquals("Zurückgenommen.", modell.stand.meldung?.text)
-        assertEquals(1, server.rpcs("entnahme_stornieren").size)
-    }
-
     /** Der erste Versuch hat gewirkt, das Fenster ist abgelaufen: Die Datenbank prueft es vor "schon storniert". */
     @Test
     fun neinNachAblaufDesFenstersIstKeinFehlschlag() {
@@ -134,6 +120,5 @@ class GetraenkeModellTest : ServerTest() {
 
     private companion object {
         const val WASSER = "6e0f8f3a-0000-4000-a000-00000000000a"
-        const val SAFT = "6e0f8f3a-0000-4000-a000-00000000000b"
     }
 }

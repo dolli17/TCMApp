@@ -33,6 +33,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.tcmuckensturm.app.bildschirme.ERNEUT_VERSUCHEN
@@ -244,6 +245,7 @@ class GetraenkeAblaufTest {
         assertEquals("nach dem Drehen nicht noch einmal", 1, ja)
         compose.onAllNodes(vorgelesen).assertCountEquals(0)
         assertEquals(2, q.gebucht.size)
+        assertEquals("nach der schnellen Antwort läuft kein Balken mehr an", 0f, m.vorgaenge.eintragen.anteil, 0f)
     }
 
     /** Der Knopf laedt, behaelt aber seine Aufschrift. Drehen sendet nichts noch einmal. */
@@ -393,6 +395,8 @@ class GetraenkeAblaufTest {
         q.antworte(ohneAntwort)
         warte(1_000)
         steht("2× Wasser, 1× Bier sind vielleicht schon eingetragen.")
+        // Zum Nachsehen reichen die Entnahmen.
+        q.karteLadbar = false
         tippe("Entnahmen ansehen")
         zu(Ort.KARTE)
         tippe("Saft: eins mehr")
@@ -436,16 +440,26 @@ class GetraenkeAblaufTest {
         assertEquals(1, nein)
     }
 
+    /** Den Betrag legt die Datenbank fest: Bis zum Laden zaehlt der Preis der Karte, scheitert es, gibt es keine Summe. */
     @Test
     fun gebuchtStimmtDieSummeSofort() {
         val q = Datenbank(entnahme("alt"))
-        zeige(q, mapOf("wasser" to 2))
+        zeige(q, mapOf("wasser" to 2, "saft" to 1))
+        // Ein Laden von davor bringt das Wasser schon mit. Es zaehlt trotzdem nur einmal.
+        val vorher = CompletableDeferred<Unit>().also { q.wartet = it }
+        q.liste += entnahme("w", menge = 2)
+        ziehen(gesehen = false)
+        q.wartet = CompletableDeferred()
         tippe(EINTRAGEN)
+        q.antworte(Schreibergebnis.Ok("w"))
+        compose.runOnUiThread { vorher.complete(Unit) }
+        q.bucheEin("s", "Saft")
+        summe(500)
         q.ladbar = false
-        q.bucheEin("w", menge = 2)
-        warte(1_000)
-        summe(450)
-        assertNull("die Liste stimmt, also kein Ladefehler", m.stand.fehler)
+        q.gibFrei()
+        warte(500)
+        deinMonat(0)
+        assertEquals("Keine Verbindung zum Server.", m.stand.fehler)
     }
 
     // ---- Rueckgaengig ---------------------------------------------------------------
@@ -509,6 +523,15 @@ class GetraenkeAblaufTest {
                 "Nicht zurückgenommen: 1× Bier. Zurückgenommen: 2× Wasser.",
         )
         assertEquals(listOf("w", "s"), q.storniert)
+        // Das bleibt stehen, bis jemand nachsieht. So lange gibt es daneben kein zweites "Rückgängig".
+        warte(1_000)
+        tippe("Wasser: eins mehr")
+        tippe(EINTRAGEN)
+        q.bucheEin("w2")
+        warte(500)
+        steht("1× Saft ist vielleicht schon zurückgenommen.")
+        steht("Eingetragen: 1× Wasser.")
+        steht("Rückgängig", 0)
     }
 
     /** Die acht Sekunden laufen erst, wenn man es sieht. */
@@ -528,6 +551,24 @@ class GetraenkeAblaufTest {
         steht("Eingetragen: 1× Wasser.")
         drehen()
         vergehen(1_000)
+        steht("Rückgängig", 0)
+    }
+
+    /** Auf dem Weg zu "Zuletzt" ist die Karte noch da, aber nicht mehr vorn. */
+    @Test
+    fun imHintergrundLaeuftKeineFrist() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1))
+        tippe(EINTRAGEN)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        q.bucheEin("w")
+        vergehen(20_000)
+        assertEquals(0, ja)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        warte(500)
+        steht("Rückgängig")
+        assertEquals(1, ja)
+        vergehen(8_000)
         steht("Rückgängig", 0)
     }
 
@@ -650,6 +691,14 @@ class GetraenkeAblaufTest {
             q.antworte(if (it == 0) ohneAntwort else nein("Das Fenster ist vorbei."))
             warte(1_000)
             steht(VereinLogik.ZURUECKNEHMEN_OFFEN)
+        }
+        // Steht sie nach dem Nachsehen noch da, ist nichts mehr offen.
+        q.ladbar = true
+        for ((antwort, text) in listOf(nein("Das Fenster ist vorbei.") to "Das Fenster ist vorbei.", ohneAntwort to "Keine Antwort erhalten.")) {
+            tippe("Wasser zurücknehmen")
+            q.antworte(antwort)
+            warte(1_000)
+            assertEquals(text, grund)
         }
     }
 

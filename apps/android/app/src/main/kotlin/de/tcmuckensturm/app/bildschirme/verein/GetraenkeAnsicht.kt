@@ -236,6 +236,9 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
     /** Ob das zurueckgenommen ist, blieb ohne Antwort, und seitdem kam keine neue Liste. */
     private val unbestaetigt = mutableSetOf<String>()
 
+    /** Bestaetigt und schon mitgezaehlt, aber noch nicht geladen: Den Betrag legt die Datenbank fest. */
+    private var vorlaeufig = false
+
     init {
         laden(Ladeart.ERSTES)
     }
@@ -263,39 +266,44 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         }
     }
 
-    /** Nach einer Aktion. `leise`: Was dasteht, stimmt auch, wenn das Laden scheitert. */
-    private fun ladeNach(leise: Boolean): Job = viewModelScope.launch { hole(Ladeart.STILL, leise) }
+    /** Nach einer Aktion. Scheitert es, faellt das nur auf, wenn ohne neue Liste etwas fehlt. */
+    private fun ladeNach(): Job = viewModelScope.launch { hole(Ladeart.STILL, leise = true) }
 
-    /** True, wenn der neue Stand dasteht. */
+    /** True, wenn die Entnahmen neu dastehen. */
     private suspend fun hole(art: Ladeart, leise: Boolean = false): Boolean {
         val nummer = ++anfrage
+        var gezeigt = false
         if (art == Ladeart.NACHLADEN) stand = stand.copy(aktualisiert = true)
         viewModelScope.launch { ladeName(zustand, daten::meinName) }
         try {
-            return supervisorScope {
+            supervisorScope {
                 val karte = async { daten.getraenkekarte() }
                 val buchungen = daten.eigeneGetraenke()
-                if (nummer != anfrage) return@supervisorScope false
+                if (nummer != anfrage) return@supervisorScope
                 // Die Entnahmen gelten sofort, auch wenn die Karte haengt oder nicht laedt.
                 zeige(buchungen)
+                gezeigt = true
                 val neu = karte.await()
-                if (nummer != anfrage) return@supervisorScope false
+                if (nummer != anfrage) return@supervisorScope
                 zustand.karte = neu
                 stand = stand.copy(inhalt = GetraenkeInhalt(neu, buchungen), fehler = null)
-                true
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (nummer == anfrage && !leise) stand = stand.copy(fehler = Meldung.aus(e).text)
-            return false
+            if (nummer == anfrage) {
+                if (vorlaeufig) stand = stand.copy(inhalt = stand.inhalt?.copy(buchungen = null))
+                if (!leise || stand.inhalt?.buchungen == null) stand = stand.copy(fehler = Meldung.aus(e).text)
+            }
         } finally {
             if (nummer == anfrage) stand = stand.copy(laedt = false, aktualisiert = false)
         }
+        return gezeigt
     }
 
     private fun zeige(buchungen: List<EigenesGetraenk>) {
         stand = stand.copy(inhalt = stand.inhalt?.copy(buchungen = buchungen))
+        vorlaeufig = false
         unbestaetigt.clear()
         buchungen.forEach { if (it.storniertAm != null) vorgaenge.zeilen[it.id]?.hinfaellig() }
     }
@@ -375,17 +383,25 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
             // Nur abgelehnte und noch nicht gesendete Positionen bleiben im Korb.
             zustand.korb = Getraenke.basketAfterBatch(ergebnisse)
             // Bestaetigtes zaehlt sofort mit. Ist etwas offen, gibt es bis zum Laden keine Summe.
-            val buchungen = if (unklar) null else stand.inhalt?.buchungen?.let { gebucht + it }
+            val geladen = stand.inhalt?.buchungen.takeUnless { unklar }
+            val buchungen = geladen?.let { liste -> gebucht.filter { g -> liste.none { it.id == g.id } } + liste }
+            if (gebucht.isNotEmpty()) vorlaeufig = true
             stand = stand.copy(fehlgeschlagen = zustand.korb.keys, inhalt = stand.inhalt?.copy(buchungen = buchungen))
-            ladeNach(leise = !unklar)
+            ladeNach()
             when {
                 offen.isNotEmpty() -> {
                     val text = VereinLogik.entnahmeOffen(offen, "eingetragen") + if (ergebnisse.isEmpty()) "" else " ${bericht.text}"
                     Knopfstand.Gescheitert(Knopffehler(text, ohneAntwort = true, sofort = true))
                 }
-                // „Rückgängig“ gilt nur fuer bestaetigte Entnahmen und nur, wenn alles geklappt hat.
-                bericht.ok -> Knopfstand.Erfolg.also { stand = stand.copy(rueckgaengig = Rueckgaengig(bericht.text, neue)) }
-                else -> Knopfstand.Gescheitert(Knopffehler(bericht.text, sofort = neue.isNotEmpty()))
+                !bericht.ok -> Knopfstand.Gescheitert(Knopffehler(bericht.text, sofort = neue.isNotEmpty()))
+                // Neben einem Grund, der noch offen ist, gibt es kein zweites „Rückgängig“.
+                vorgaenge.rueckgaengig.grund != null -> melde(true, bericht.text)
+                else -> {
+                    // „Rückgängig“ gilt nur fuer bestaetigte Entnahmen und nur, wenn alles geklappt hat.
+                    stand = stand.copy(rueckgaengig = Rueckgaengig(bericht.text, neue))
+                    // Ein Balken, der noch nicht da war, kommt nicht mehr: Die Leiste geht gerade.
+                    if (vorgaenge.eintragen.mitBalken) Knopfstand.Erfolg else Knopfstand.Ruhe
+                }
             }
         }
     }
@@ -442,16 +458,21 @@ class GetraenkeModell(private val daten: GetraenkeQuelle, private val zustand: V
         val fehler = daten.storniereGetraenk(id) as? Schreibergebnis.Fehler
         if (fehler != null) {
             if (fehler.ohneAntwort) unbestaetigt += id
-            withTimeoutOrNull(NACHSEHEN) { ladeNach(leise = true).join() }
-            if (stand.inhalt?.buchungen?.firstOrNull { it.id == id }?.storniertAm != null) return null
-            // Laedt die Liste nicht, sagt ein Nein nichts darueber, ob ein frueherer Versuch gewirkt hat.
-            return if (id in unbestaetigt) fehler.copy(ohneAntwort = true) else fehler
+            withTimeoutOrNull(NACHSEHEN) { ladeNach().join() }
+            return when {
+                stand.inhalt?.buchungen?.firstOrNull { it.id == id }?.storniertAm != null -> null
+                // Ohne neue Liste sagt auch ein Nein nichts darueber, ob ein frueherer Versuch gewirkt hat.
+                id in unbestaetigt -> fehler.copy(ohneAntwort = true)
+                // Nachgesehen: Sie steht noch da.
+                fehler.ohneAntwort -> Schreibergebnis.Fehler("Keine Antwort erhalten.")
+                else -> fehler
+            }
         }
         // Die Summe stimmt sofort, auch wenn das Nachladen scheitert.
         val jetzt = Instant.now().toString()
         val buchungen = stand.inhalt?.buchungen?.map { if (it.id == id) it.copy(storniertAm = jetzt) else it }
         stand = stand.copy(inhalt = stand.inhalt?.copy(buchungen = buchungen))
-        ladeNach(leise = true)
+        ladeNach()
         return null
     }
 
@@ -662,6 +683,7 @@ private fun Leiste(
     val haptik = LocalHapticFeedback.current
     val eintragen = vorgaenge.eintragen
     val gewaehlt = summe.count > 0
+    val lebt by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     // Mit grosser Schrift passt nicht alles ins Bild. Dann scrollt die Leiste in sich, und die Karte bleibt erreichbar.
     val enger = if (etwasUnten(stand, summe, vorgaenge)) Modifier.hoechstensZweiDrittel().verticalScroll(rememberScrollState()).padding(top = 8.dp) else Modifier
     Column(modifier.then(enger).padding(bottom = 8.dp)) {
@@ -671,7 +693,9 @@ private fun Leiste(
                 stand.rueckgaengig?.let { r ->
                     key(r.nummer) {
                         val neu = remember { eintragen.angesagt != eintragen.nummer }
-                        LaunchedEffect(Unit) {
+                        LaunchedEffect(lebt) {
+                            // Auf dem Weg zu einer anderen Seite steht die Leiste noch da, aber niemand liest sie.
+                            if (lebt != Lifecycle.State.RESUMED) return@LaunchedEffect
                             aktionen.gezeigt()
                             eintragen.angesagt = eintragen.nummer
                             eintragen.spueren(haptik)
