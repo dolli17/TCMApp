@@ -575,7 +575,7 @@ class OnboardingAblaufTest {
         assertEquals(listOf("passwort"), q.gesendet)
     }
 
-    /** Das erste kam an, das zweite nicht: "Gesetzt" bestaetigt dann nicht, was zuletzt dastand. */
+    /** Zwei Versuche ohne Antwort, das erste Passwort kam spaet an, das zweite nicht: "Gesetzt" bestaetigt dann nicht, was zuletzt dastand. */
     @Test
     fun einAnderesPasswortNachFehlenderAntwort() {
         val z = OnboardingBeispiel.erwachsen
@@ -583,17 +583,23 @@ class OnboardingAblaufTest {
         fuelle("Neues Passwort", "Testbeispiel-123")
         fuelle("Passwort wiederholen", "Testbeispiel-123")
         tippe("Weiter")
+        // Aus dem ersten Schritt fuehrt Zurueck sonst aus der App.
+        zurueck()
+        assertTrue("noch da", !compose.activity.isFinishing)
+        antworte(ohneAntwort)
+        warte(1_500)
+        fuelle("Neues Passwort", "Testbeispiel-456")
+        fuelle("Passwort wiederholen", "Testbeispiel-456")
+        tippe("Weiter")
         antworte(ohneAntwort)
         warte(1_500)
         q.erledige(PASSWORT)
-        fuelle("Neues Passwort", "Testbeispiel-456")
-        fuelle("Passwort wiederholen", "Testbeispiel-456")
         tippe("Weiter")
         warte(1_000)
         assertEquals(PASSWORT, schritt)
         steht(OnboardingLogik.PASSWORT_INZWISCHEN)
         steht("Dein Passwort ist gesetzt.")
-        assertEquals(listOf("passwort"), q.gesendet)
+        assertEquals(listOf("passwort", "passwort"), q.gesendet)
         tippe("Weiter")
         assertEquals(STAMMDATEN, schritt)
     }

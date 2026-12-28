@@ -327,11 +327,10 @@ class OnboardingModell(
                 Knopfstand.Gescheitert(Knopffehler(m.text, erneut = m.ohneAntwort, ohneAntwort = m.ohneAntwort))
             }
             if (!gespeichert || ergebnis !is Knopfstand.Gescheitert) return@senden ergebnis
-            // Das Mandat steht, nur die Freischaltung nicht: Ein Teil hat geklappt, also ohne roten Kreis.
-            val teil = haken && !knoepfe.gesichert
             knoepfe.gesichert = true
             knoepfe.hakenOffen = haken
-            if (teil) ergebnis.copy(ergebnis.fehler.run { Knopffehler(text, erneut, ohneAntwort = ohneAntwort, sofort = true) }) else ergebnis
+            // Das Mandat steht, nur die Freischaltung nicht: Ein Teil hat geklappt, also ohne roten Kreis.
+            if (haken) ergebnis.copy(ergebnis.fehler.run { Knopffehler(text, erneut, ohneAntwort = ohneAntwort, sofort = true) }) else ergebnis
         }
     }
 
@@ -527,7 +526,8 @@ fun OnboardingAnsicht(
                 nachsehen = nachsehen,
                 neuLaden = neuLaden,
             )
-            BackHandler(enabled = zurueckZu != null) { zurueckZu?.invoke() }
+            // Auch vom ersten Schritt aus nicht aus der App, solange gesendet wird.
+            BackHandler(enabled = zurueckZu != null || knoepfe.weiter.laeuft || knoepfe.ueberspringen.laeuft) { zurueckZu?.invoke() }
 
             val fortschritt = OnboardingLogik.fortschritt(schritte, index)
             OnboardingRahmen(

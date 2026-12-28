@@ -214,8 +214,8 @@ object OnboardingLogik {
     /** Beim Nachsehen steht schon ein Mandat da. Ob mit den Angaben von eben, weiss die App nicht. */
     const val MANDAT_INZWISCHEN = "Es liegt schon ein Mandat vor, vielleicht mit anderen Angaben. Prüfe sie später im Konto."
 
-    /** Das erste Passwort kam ohne Antwort doch an, inzwischen steht ein anderes da. */
-    const val PASSWORT_INZWISCHEN = "Es gilt schon das Passwort, das du davor eingegeben hast. Ändern kannst du es später im Konto."
+    /** Ein Versuch ohne Antwort kam doch an. Ob mit dem zuletzt eingegebenen Passwort, weiss die App nicht. */
+    const val PASSWORT_INZWISCHEN = "Es ist schon ein Passwort gesetzt, vielleicht das davor eingegebene. Ändern kannst du es später im Konto."
 
     /** Der Text aus mandat_vorschau; leer, wenn er fehlt (dann ist mandatEinrichtbar falsch). */
     fun mandatstext(m: MandatVorschau?): String = m?.mandatstext?.takeIf { it.isNotBlank() } ?: ""

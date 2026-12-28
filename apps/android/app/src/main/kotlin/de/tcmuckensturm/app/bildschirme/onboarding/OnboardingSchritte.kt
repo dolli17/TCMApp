@@ -155,7 +155,8 @@ fun SchrittPasswort(k: OnboardingKontext) {
     val vorgang = k.vorgang
     var passwort by retain { mutableStateOf("") }
     var wiederholung by retain { mutableStateOf("") }
-    var unbeantwortet by retain { mutableStateOf<String?>(null) }
+    /** Alle, die ohne Antwort blieben: Jedes davon kann noch ankommen. */
+    var unbeantwortet by retain { mutableStateOf(emptySet<String>()) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         RahmenFeld(
@@ -180,16 +181,16 @@ fun SchrittPasswort(k: OnboardingKontext) {
         PasswortRegeln.pruefen(passwort, wiederholung)?.let { text ->
             return@knoepfe Knopffehler(text, feld = if (text == PasswortTexte.ZU_KURZ) "passwort" else "wiederholung")
         }
-        // Kam es ohne Antwort doch an, lehnte der Server dasselbe Passwort jetzt ab. Ein anderes hiesse sonst gesetzt,
-        // obwohl das erste gilt.
-        if (unbeantwortet != null) {
+        // Kam es ohne Antwort doch an, lehnte der Server dasselbe Passwort jetzt ab. Nach einem anderen dazwischen
+        // weiss die App nicht, welches gilt.
+        if (unbeantwortet.isNotEmpty()) {
             val stand = k.neuLaden() ?: return@knoepfe Knopffehler(PasswortTexte.PASSWORT_OFFEN, ohneAntwort = true)
             if (stand.erledigt(OnboardingSchrittKey.PASSWORT)) {
-                return@knoepfe if (passwort == unbeantwortet) null else inzwischen(OnboardingLogik.PASSWORT_INZWISCHEN)
+                return@knoepfe if (unbeantwortet == setOf(passwort)) null else inzwischen(OnboardingLogik.PASSWORT_INZWISCHEN)
             }
         }
         val r = k.aktionen.passwortSpeichern(passwort)
-        if (r.ohneAntwort) unbeantwortet = passwort
+        if (r.ohneAntwort) unbeantwortet += passwort
         r.fehler(offen = PasswortTexte.PASSWORT_OFFEN)
     }
 }
@@ -448,7 +449,7 @@ private fun SepaFormular(k: OnboardingKontext) {
     var iban by retain { mutableStateOf("") }
     // Der Text (mit dem Glaeubiger), dem jemand zugestimmt hat: Steht ein anderer da, gilt die Zustimmung nicht mehr.
     var zugestimmt by retain { mutableStateOf<String?>(null) }
-    var unbeantwortet by retain { mutableStateOf<Pair<String, String>?>(null) }
+    var unbeantwortet by retain { mutableStateOf(emptySet<Pair<String, String>>()) }
     val vorgang = k.vorgang
     val bestaetigt = zugestimmt != null && zugestimmt == m?.mandatstext
 
@@ -466,20 +467,22 @@ private fun SepaFormular(k: OnboardingKontext) {
         Kontodaten.mandatFehler(iban, bestaetigt)?.let { return@knoepfe it.fehler() }
         val angaben = Iban.normalisiert(iban) to kontoinhaber.trim()
         // Solange ein Versuch offen ist, bleibt er es auch, wenn das Nachsehen scheitert.
-        val stand = if (unbeantwortet == null) {
+        val stand = if (unbeantwortet.isEmpty()) {
             k.nachsehen()
         } else {
             k.neuLaden() ?: return@knoepfe Knopffehler(OnboardingLogik.MANDAT_OFFEN, ohneAntwort = true)
         }
         when {
             stand.erledigt(OnboardingSchrittKey.MANDAT) ->
-                return@knoepfe if (angaben == unbeantwortet) null else inzwischen(OnboardingLogik.MANDAT_INZWISCHEN)
+                return@knoepfe if (unbeantwortet == setOf(angaben)) null else inzwischen(OnboardingLogik.MANDAT_INZWISCHEN)
             stand.mandat?.mandatstext != zugestimmt -> return@knoepfe Knopffehler(KontoLogik.MANDATSTEXT_NEU)
         }
         val r = k.aktionen.erteileMandat(iban, kontoinhaber, bestaetigt)
         if (r.ohneAntwort) {
-            unbeantwortet = angaben
-            if (k.neuLaden()?.erledigt(OnboardingSchrittKey.MANDAT) == true) return@knoepfe null
+            unbeantwortet += angaben
+            if (k.neuLaden()?.erledigt(OnboardingSchrittKey.MANDAT) == true) {
+                return@knoepfe if (unbeantwortet.size == 1) null else inzwischen(OnboardingLogik.MANDAT_INZWISCHEN)
+            }
         }
         r.fehler(offen = OnboardingLogik.MANDAT_OFFEN)
     }
