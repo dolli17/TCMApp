@@ -490,6 +490,9 @@ class VeranstaltungAblaufTest {
         q.dabei("angemeldet")
         q.e = q.e?.copy(stand = "abgesagt")
         q.antworte(ja("angemeldet"))
+        warte(480)
+        blattOffen(true)
+        ansage("Diese Veranstaltung ist abgesagt.").assertCountEquals(0)
         warte(1_500)
         blattOffen(false)
         ansage("Diese Veranstaltung ist abgesagt.").assertCountEquals(1)
@@ -559,8 +562,10 @@ class VeranstaltungAblaufTest {
         warte(500)
         knopf(speichern).assertIsEnabled()
         tippe(speichern)
-        // Der stand schon vorher da und beweist nichts, auch nicht nach einem Nein.
+        // Der stand schon vorher da und beweist nichts, auch nicht nach einem Nein. Neu geladen wird trotzdem.
+        val geladen = q.geladen
         q.antworte(ohneAntwort)
+        assertEquals(geladen + 1, q.geladen)
         warte(1_500)
         zaehle(VereinLogik.AENDERN_OFFEN).assertCountEquals(1)
         tippe(ERNEUT_VERSUCHEN)
@@ -572,6 +577,27 @@ class VeranstaltungAblaufTest {
         warte(1_500)
         blattOffen(false)
         assertEquals(listOf("vegan", "vegetarisch", "vegetarisch", "vegetarisch"), q.gesendet.map { it.bemerkung })
+    }
+
+    /** "vegan" kam an und steht schon da: Danach beweist es fuer einen neuen Versuch nichts mehr. */
+    @Test
+    fun aendernDreimalOhneAntwort() {
+        val q = Datenbank(angemeldet)
+        zeige(q)
+        oeffne(aendern)
+        fun ohneAntwort(bemerkung: String) {
+            bemerke(bemerkung)
+            warte(500)
+            tippe(speichern)
+            q.antworte(ohneAntwort)
+            warte(1_500)
+        }
+        ohneAntwort("vegan")
+        q.dabei("angemeldet", 1, "vegan")
+        ohneAntwort("glutenfrei")
+        ohneAntwort("vegan")
+        blattOffen(true)
+        zaehle(VereinLogik.AENDERN_OFFEN).assertCountEquals(1)
     }
 
     @Test
@@ -621,6 +647,21 @@ class VeranstaltungAblaufTest {
         warte(200)
         ansage("Du bist abgemeldet.").assertCountEquals(1)
         assertNull(m.stand.meldung)
+    }
+
+    /** Sie beginnt, waehrend gesendet wird: Der Knopf bleibt bis zum Haken. */
+    @Test
+    fun beimAbmeldenBeginntDieVeranstaltung() {
+        val q = Datenbank(angemeldet)
+        zeige(q)
+        abmelden()
+        jetzt = Zeit.datum("2026-11-06T18:00:00Z")!!
+        q.dabei("abgemeldet")
+        q.antworte(ja(""))
+        warte(400)
+        knopf("Abmelden").assertExists()
+        warte(700)
+        compose.onAllNodes(hasText("Abmelden")).assertCountEquals(0)
     }
 
     @Test
@@ -750,7 +791,7 @@ class VeranstaltungAblaufTest {
     // ---- Ohne eigenes Zutun -----------------------------------------------------------
 
     @Test
-    fun nachgerueckt() {
+    fun nachgeruecktUndAusgetragen() {
         val q = Datenbank(wartend)
         val m = zeige(q)
         q.dabei("angemeldet", 2)
@@ -758,6 +799,11 @@ class VeranstaltungAblaufTest {
         warte(1_000)
         ansage("Du bist angemeldet.").assertCountEquals(1)
         assertNull(m.stand.meldung)
+        q.dabei("abgemeldet")
+        m.neuLaden()
+        warte(1_000)
+        ansage("Du bist abgemeldet.").assertCountEquals(1)
+        assertNull("kein gruener Haken fuer etwas, das man nicht selbst getan hat", m.stand.meldung)
     }
 
     /** Die Seite steht lange offen: Nach dem Neuladen gilt auch die neue Uhrzeit. */

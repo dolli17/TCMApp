@@ -333,7 +333,7 @@ class VereinBildschirmfotoTest {
     @Composable
     private fun Detail(e: MitgliedEvent, wartePlatz: Int? = null, meldung: String? = null) = VeranstaltungSeite(
         stand = VeranstaltungStand(detail = VeranstaltungDetail(e, wartePlatz), laedt = false, meldung = meldung),
-        jetzt = Beispiele.jetzt,
+        uhrzeit = Beispiele.jetzt,
         aktionen = VeranstaltungAktionen(),
     )
 
@@ -435,7 +435,7 @@ class VereinBildschirmfotoTest {
             TcmTheme(dunkel = false) {
                 VeranstaltungSeite(
                     stand = VeranstaltungStand(detail = VeranstaltungDetail(Beispiele.fest, null), laedt = false),
-                    jetzt = Beispiele.jetzt,
+                    uhrzeit = Beispiele.jetzt,
                     aktionen = VeranstaltungAktionen(meldeAb = { abgemeldet++ }),
                 )
             }

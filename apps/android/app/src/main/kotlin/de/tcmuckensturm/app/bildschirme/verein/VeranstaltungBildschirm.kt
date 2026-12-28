@@ -199,14 +199,17 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
             val neu = daten.veranstaltung(id)
             if (nummer != anfrage) return false
             val satz = neu?.event?.let(VereinLogik::standSatz)
-            if (neu?.event?.meinStand == "abgemeldet") abmeldenOffen = false
-            // Nachgerueckt, abgesagt oder erst jetzt abgemeldet: Was davor gemeldet war, gilt nicht mehr.
+            // Was ohne Antwort blieb und jetzt dasteht, ist angekommen und beweist spaeter nichts mehr.
+            neu?.event?.let { e -> offen -= offen.filter { it.steht(e) }.toSet() }
+            val abgemeldet = abmeldenOffen && neu?.event?.meinStand == "abgemeldet"
+            if (abgemeldet) abmeldenOffen = false
+            // Nachgerueckt, abgesagt oder ausgetragen: Was davor gemeldet war, gilt nicht mehr.
             val anders = stand.detail?.let { VereinLogik.standSatz(it.event) != satz } == true
             stand = stand.copy(
                 detail = neu,
                 fehler = null,
-                // Abgemeldet zeigt keine Karte.
-                meldung = if (anders) satz.takeIf { it == VereinLogik.ABGEMELDET } else stand.meldung,
+                // Anders als "angemeldet" zeigt das keine Karte.
+                meldung = if (abgemeldet) VereinLogik.ABGEMELDET else if (anders) null else stand.meldung,
                 ansage = if (anders) satz else stand.ansage,
             )
             return true
@@ -251,8 +254,10 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
         val dabei = when (r) {
             is Schreibergebnis.Ok -> r.wert
             is Schreibergebnis.Fehler -> {
-                if (r.ohneAntwort && !schon) offen = offen + a
-                (if (a in offen) nachsehen()?.takeIf(a::steht)?.meinStand else null) ?: return Knopfstand.Gescheitert(
+                if (r.ohneAntwort && !schon) offen += a
+                val zaehlt = a in offen
+                val da = if (r.ohneAntwort || zaehlt) nachsehen() else null
+                da?.takeIf { zaehlt && a.steht(it) }?.meinStand ?: return Knopfstand.Gescheitert(
                     if (!r.ohneAntwort) Knopffehler(r.meldung)
                     else Knopffehler(if (a.neu) VereinLogik.ANMELDEN_OFFEN else VereinLogik.AENDERN_OFFEN, erneut = true, ohneAntwort = true),
                 )
@@ -342,7 +347,7 @@ internal fun VeranstaltungSeite(
     nurMitglieder: @Composable (String) -> Unit,
 ) = VeranstaltungSeite(
     stand = modell.stand,
-    jetzt = uhr(),
+    uhrzeit = uhr(),
     aktionen = VeranstaltungAktionen(
         zurueck = zurueck,
         nachladen = { modell.laden(nachladen = true) },
@@ -365,7 +370,7 @@ enum class AnmeldeArt { NEU, AENDERN }
 @Composable
 fun VeranstaltungSeite(
     stand: VeranstaltungStand,
-    jetzt: Instant,
+    uhrzeit: Instant,
     aktionen: VeranstaltungAktionen,
     /** Der Knopf "Abmelden". Bis er weicht, bleibt die Seite, wie sie beim Absenden war. */
     abmelden: Blatt = remember { Blatt() },
@@ -375,7 +380,7 @@ fun VeranstaltungSeite(
 ) {
     val f = TcmTheme.farben
     val context = LocalContext.current
-    val d = abmelden.fest(stand.detail)
+    val (d, jetzt) = abmelden.fest(stand.detail to uhrzeit)
     val e = d?.event
     var blatt by rememberSaveable { mutableStateOf<AnmeldeArt?>(null) }
     var frage by rememberSaveable { mutableStateOf(false) }
@@ -420,7 +425,8 @@ fun VeranstaltungSeite(
                     }
                 }
             }
-            Ansage(stand.ansage, warten = BLATT_ZU, gesagt = aktionen.angesagt)
+            // Hinter einem offenen Blatt hoerte es niemand.
+            Ansage(stand.ansage.takeIf { blatt == null }, warten = BLATT_ZU, gesagt = aktionen.angesagt)
         }
         // Unten fest: Preis und "Anmelden", angemeldet "Anmeldung ändern" und "Abmelden".
         e?.let {
