@@ -371,7 +371,7 @@ class VereinBildschirmfotoTest {
         }
         val wartend = Beispiele.fest.copy(meinStand = "wartend", warteliste = 1, meineGebuehrCent = null)
         var detail by mutableStateOf(VeranstaltungDetail(wartend, 1))
-        val aktionen = VeranstaltungAktionen(nachladen = { detail = VeranstaltungDetail(Beispiele.fest, null) })
+        val aktionen = VeranstaltungAktionen(wiederDa = { detail = VeranstaltungDetail(Beispiele.fest, null) })
         compose.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides app) {
                 TcmTheme(dunkel = false) {

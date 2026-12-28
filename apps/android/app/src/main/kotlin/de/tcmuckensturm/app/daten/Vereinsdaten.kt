@@ -58,7 +58,7 @@ data class VeranstaltungDetail(
     val event: MitgliedEvent,
     /** Eigener Platz auf der Warteliste, sonst null */
     val wartePlatz: Int?,
-    /** false: Danach hat man sich selbst an- oder abgemeldet, wie viele Plaetze frei sind, ist noch nicht neu geladen. */
+    /** false: Seitdem hat man selbst etwas geaendert, und neu geladen ist noch nicht. */
     val belegungGilt: Boolean = true,
 )
 

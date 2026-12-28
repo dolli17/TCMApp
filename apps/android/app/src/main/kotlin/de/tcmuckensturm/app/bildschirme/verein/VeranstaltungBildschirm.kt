@@ -180,13 +180,15 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
 
     override fun onCleared() = abmelden.vorgang.beenden()
 
-    fun laden(nachladen: Boolean) {
+    /** `wiederDa`: Von selbst beim Zurueckkommen; ein Nein am Knopf hat da vielleicht noch niemand gelesen. */
+    fun laden(nachladen: Boolean, wiederDa: Boolean = false) {
         // Solange der Knopf sendet, sieht er selbst nach; dazwischen zaehlte seine Antwort nicht mehr.
         if (nachladen && abmelden.laeuft) return
         val vorher = abmelden.vorgang.stand
+        val bleibt = wiederDa && (vorher as? Knopfstand.Gescheitert)?.fehler?.ohneAntwort == false
         viewModelScope.launch {
             // Der Grund am Knopf hat sich damit beantwortet, ausser er kam erst unterwegs.
-            if (holen(nachladen) && abmelden.vorgang.stand === vorher) abmelden.vorgang.fehlerVerwerfen()
+            if (holen(nachladen) && !bleibt && abmelden.vorgang.stand === vorher) abmelden.vorgang.fehlerVerwerfen()
         }
     }
 
@@ -265,9 +267,11 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
                 if (r.ohneAntwort && !schon) offen += a to erwartet
                 // Auch nach einem Nein: Kam ein anderer Versuch an, aendert das Blatt von da an diese Anmeldung.
                 val da = if (r.ohneAntwort || nochmal || offen.isNotEmpty()) nachsehen() else null
+                // Kam ein frueherer Versuch an, geht es jetzt um eine Aenderung.
+                val neu = a.neu && da?.let(VereinLogik::dabei) != true
                 da?.takeIf { (r.ohneAntwort || nochmal) && !schon && a.steht(it) }?.meinStand ?: return Knopfstand.Gescheitert(
                     if (!r.ohneAntwort) Knopffehler(r.meldung)
-                    else Knopffehler(if (a.neu) VereinLogik.ANMELDEN_OFFEN else VereinLogik.AENDERN_OFFEN, erneut = true, ohneAntwort = true),
+                    else Knopffehler(if (neu) VereinLogik.ANMELDEN_OFFEN else VereinLogik.AENDERN_OFFEN, erneut = true, ohneAntwort = true),
                 )
             }
         }
@@ -329,6 +333,7 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
 class VeranstaltungAktionen(
     val zurueck: () -> Unit = {},
     val nachladen: () -> Unit = {},
+    val wiederDa: () -> Unit = {},
     val meldungWeg: () -> Unit = {},
     val melden: (text: String, gesehen: Boolean) -> Unit = { _, _ -> },
     val angesagt: () -> Unit = {},
@@ -363,6 +368,7 @@ internal fun VeranstaltungSeite(
     aktionen = VeranstaltungAktionen(
         zurueck = zurueck,
         nachladen = { modell.laden(nachladen = true) },
+        wiederDa = { modell.laden(nachladen = true, wiederDa = true) },
         meldungWeg = modell::meldungWeg,
         melden = modell::melden,
         angesagt = modell::angesagt,
@@ -404,10 +410,8 @@ fun VeranstaltungSeite(
     val abmeldbar = e != null && Veranstaltungen.eventAbmeldbar(e, jetzt)
     LaunchedEffect(abmeldbar) { if (!abmeldbar) frage = false }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        // Ein Nein am Knopf hat noch niemand gelesen; erst Ziehen zum Neuladen raeumt es weg.
-        val nein = (abmelden.vorgang.stand as? Knopfstand.Gescheitert)?.fehler?.ohneAntwort == false
-        if (e?.meinStand == "wartend" && e.stand != "abgesagt" && !stand.aktualisiert && !sendet && !nein && blatt == null) {
-            aktionen.nachladen()
+        if (e?.meinStand == "wartend" && e.stand != "abgesagt" && !stand.aktualisiert && !sendet && blatt == null) {
+            aktionen.wiederDa()
         }
     }
 
@@ -435,7 +439,8 @@ fun VeranstaltungSeite(
                 when {
                     mitglied == false -> nurMitglieder(NurMitglieder.VERANSTALTUNGEN)
                     stand.laedt && d == null -> Ladekreis()
-                    d != null -> Inhalt(d, jetzt, stand.meldung.takeUnless { sendet })
+                    // Laedt es nach einer eigenen Aenderung nicht, stimmt die Zahl der freien Plaetze nicht mehr.
+                    d != null -> Inhalt(d, jetzt, stand.meldung.takeUnless { sendet }, belegung = d.belegungGilt || stand.fehler == null)
                     fehler == null -> GrauFlaeche {
                         Text("Diese Veranstaltung gibt es nicht (mehr).", style = Entwurf.body, color = f.ink2)
                     }
@@ -610,7 +615,7 @@ private fun KapselKnopf(
 // ---- Inhalt --------------------------------------------------------------------
 
 @Composable
-private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: String?) {
+private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: String?, belegung: Boolean) {
     val f = TcmTheme.farben
     val e = d.event
     val dabei = VereinLogik.dabei(e)
@@ -654,7 +659,7 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: String?) {
         }
     }
 
-    Eckdaten(e, jetzt, d.belegungGilt, Modifier.padding(top = 14.dp))
+    Eckdaten(e, jetzt, belegung, Modifier.padding(top = 14.dp))
 
     val text = e.beschreibung?.trim()
     if (!text.isNullOrEmpty()) {
@@ -801,7 +806,7 @@ private fun MeinStand(d: VeranstaltungDetail, jetzt: Instant) {
 
 /** Die Eckdaten wie im Entwurf: Symbol, Text und grau der Zusatz, dazwischen eine feine Linie. */
 @Composable
-private fun Eckdaten(e: MitgliedEvent, jetzt: Instant, belegungGilt: Boolean, modifier: Modifier) {
+private fun Eckdaten(e: MitgliedEvent, jetzt: Instant, belegung: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     val abgesagt = e.stand == "abgesagt"
     val (tag, uhr) = VereinLogik.tagUndUhr(e)
@@ -832,7 +837,7 @@ private fun Eckdaten(e: MitgliedEvent, jetzt: Instant, belegungGilt: Boolean, mo
                 "Anmeldeschluss ${VereinLogik.tagLang(Veranstaltungen.eventSchluss(e))}",
                 if (!abgesagt && (e.gebuehrCent ?: 0) != 0 && e.meinStand == "angemeldet") "Wer sich danach abmeldet, zahlt trotzdem." else null,
             )
-            if (!abgesagt && belegungGilt) {
+            if (!abgesagt && belegung) {
                 Trennlinie(38.dp)
                 Eckzeile(Symbol.raster, VereinLogik.platzText(e))
             }
@@ -914,10 +919,17 @@ fun AnmeldeBlattInhalt(
     }
     val a = Anmeldung(neu = !aendern, begleitung, bemerkung.trim())
     // Ein Versuch von davor kam an, auch nach einem Prozessende. Steht hier schon anderes, aendert das Blatt ihn.
-    val dabei = VereinLogik.dabei(e)
-    LaunchedEffect(dabei) {
-        if (aendern || !dabei) return@LaunchedEffect
-        if (vorgang.stand == Knopfstand.Ruhe && (!geaendert || a.steht(e))) blatt.weg() else aendern = true
+    var vorher by blatt.merken("vorher") { e }
+    LaunchedEffect(e) {
+        val ruhe = vorgang.stand == Knopfstand.Ruhe
+        if (!aendern && VereinLogik.dabei(e)) {
+            if (ruhe && (!geaendert || a.steht(e))) return@LaunchedEffect blatt.weg()
+            aendern = true
+        }
+        // Unberuehrte Felder zeigen, was jetzt gilt: Sonst schriebe das Blatt den Stand von davor zurueck.
+        if (ruhe && begleitung == (vorher.meineBegleitpersonen ?: 0)) begleitung = e.meineBegleitpersonen ?: 0
+        if (ruhe && bemerkung == vorher.meineBemerkung.orEmpty()) bemerkung = e.meineBemerkung.orEmpty()
+        vorher = e
     }
 
     val absenden: () -> Unit = {

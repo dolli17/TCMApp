@@ -230,9 +230,14 @@ class VeranstaltungAblaufTest {
         val m = zeigeAnmelden(q)
         tippe(absenden)
         q.ladbar = false
-        zaehle("Plätze frei").assertCountEquals(1)
+        val langsam = CompletableDeferred<Unit>().also { q.wartet = it }
         q.antworte(ja("angemeldet"))
         warte(1_500)
+        zaehle("Plätze frei").assertCountEquals(1)
+        q.wartet = null
+        compose.runOnUiThread { langsam.complete(Unit) }
+        compose.waitForIdle()
+        warte(64)
         zaehle("Du bist angemeldet").assertCountEquals(1)
         knopf("Abmelden").assertExists()
         zaehle("Plätze frei").assertCountEquals(0)
@@ -418,6 +423,25 @@ class VeranstaltungAblaufTest {
         blattOffen(false)
         zaehle("Du bist angemeldet.").assertCountEquals(1)
         ansage("Du bist angemeldet.").assertCountEquals(1)
+    }
+
+    /** Der erste kam an, der zweite blieb offen: Von da an geht es um eine Aenderung. */
+    @Test
+    fun zweimalOhneAntwortUndDerErsteKamAn() {
+        val q = Datenbank(mitPreis)
+        zeigeAnmelden(q)
+        tippe(absenden)
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        q.dabei("angemeldet")
+        tippe("Eine Begleitperson mehr")
+        warte(500)
+        tippe(absendenZuZweit)
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        zaehle(VereinLogik.AENDERN_OFFEN).assertCountEquals(1)
+        tippe(ERNEUT_VERSUCHEN)
+        assertEquals(Anmeldung(neu = false, 1, ""), q.gesendet.last())
     }
 
     @Test
@@ -692,6 +716,32 @@ class VeranstaltungAblaufTest {
         ansage("Geändert – du bist jetzt angemeldet.").assertCountEquals(1)
     }
 
+    /** Das Blatt ging wieder auf, bevor "vegan" ankam: Unberuehrt schreibt es nicht den alten Stand zurueck. */
+    @Test
+    fun aendernblattZeigtWasInzwischenGilt() {
+        val q = Datenbank(angemeldet)
+        zeige(q)
+        oeffne(aendern)
+        bemerke("vegan")
+        tippe(speichern)
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        q.dabei("angemeldet", 1, "vegan")
+        val langsam = CompletableDeferred<Unit>().also { q.wartet = it }
+        tippe("Schließen")
+        warte(1_000)
+        tippe("Verwerfen")
+        warte(1_000)
+        oeffne(aendern)
+        tippe("Eine Begleitperson mehr")
+        q.wartet = null
+        compose.runOnUiThread { langsam.complete(Unit) }
+        compose.waitForIdle()
+        warte(500)
+        tippe(speichern)
+        assertEquals(Anmeldung(neu = false, 2, "vegan"), q.gesendet.last())
+    }
+
     @Test
     fun aendernOhneAntwortAberAngekommen() {
         val q = Datenbank(angemeldet)
@@ -779,8 +829,13 @@ class VeranstaltungAblaufTest {
         abmelden()
         q.antworte(nein("Die Veranstaltung hat schon begonnen."))
         warte(1_500)
+        val geladen = q.geladen
         drehen()
         zaehle("Die Veranstaltung hat schon begonnen.").assertCountEquals(1)
+        assertEquals("neu geladen wird trotzdem", geladen + 1, q.geladen)
+        q.dabei("abgemeldet")
+        drehen()
+        zaehle("Die Veranstaltung hat schon begonnen.").assertCountEquals(0)
     }
 
     @Test
