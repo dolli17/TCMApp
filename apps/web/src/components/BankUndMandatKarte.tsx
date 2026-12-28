@@ -167,7 +167,7 @@ export function BankUndMandatKarte({
             >
               <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird aufgehoben…">Sperre aufheben</KnopfInhalt>
             </button>
-            <button type="button" className="knopf leise klein" onClick={entsperrenZu} {...gesperrt(laeuft)}>
+            <button type="button" className="knopf leise klein" onClick={entsperrenZu} {...gesperrt(laeuft, meldung)}>
               Abbrechen
             </button>
           </span>

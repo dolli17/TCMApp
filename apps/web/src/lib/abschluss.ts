@@ -60,9 +60,11 @@ export const undToast = (zu: () => void) => (fehler: Meldung) => { zu(); return 
 
 /**
  * Für den Auslöser eines Blatts, hinter seinem `onClick`: `{...gesperrt(laeuft)}`. Nicht `disabled`: Schließt jemand
- * das Blatt, bevor die Antwort da ist, bekäme er sonst den Fokus nicht zurück.
+ * das Blatt, bevor die Antwort da ist, bekäme er sonst den Fokus nicht zurück. „Abbrechen“ in einer Rückfrage gibt auch
+ * die `meldung` mit: Steht der Haken, geht es wieder, auch wenn die Seite noch lädt.
  */
-export const gesperrt = (laeuft: boolean) => (laeuft ? { "aria-disabled": true, onClick: undefined } : {});
+export const gesperrt = (laeuft: boolean, meldung?: Meldung | null) =>
+  (laeuft && !meldung?.danach ? { "aria-disabled": true, onClick: undefined } : {});
 
 /**
  * Nach dem Speichern ist der neue Stand sofort da. Blatt oder Karte zeigen aber noch den alten, bis der Haken stand:
