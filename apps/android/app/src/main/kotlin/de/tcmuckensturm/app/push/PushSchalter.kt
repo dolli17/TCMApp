@@ -39,10 +39,9 @@ const val PUSH_TITEL = "Mitteilungen aufs Handy"
  * Meldung darunter; im Onboarding ohne, mit Erklaerung unter dem Titel.
  */
 @Composable
-fun PushSchalter(symbol: Boolean = false, beschreibung: String? = null) {
+fun PushSchalter(symbol: Boolean = false, beschreibung: String? = null, zentrale: PushZentrale = TcmApp.aus(LocalContext.current).push) {
     val context = LocalContext.current
     val sitzung = LocalSitzung.current
-    val zentrale = remember { TcmApp.aus(context).push }
     val konto = remember(sitzung) { Pushdaten(sitzung.client) }
     val scope = rememberCoroutineScope()
     var an by remember { mutableStateOf(false) }
@@ -51,7 +50,8 @@ fun PushSchalter(symbol: Boolean = false, beschreibung: String? = null) {
 
     val schalten: (Boolean) -> Unit = { ziel ->
         laeuft = true
-        scope.launch {
+        // Ausschalten laeuft auch ohne die Seite zu Ende. Einschalten endet mit ihr, sonst traefe es noch das naechste Konto.
+        (if (ziel) scope else TcmApp.aus(context).appScope).launch {
             val r = if (ziel) zentrale.anmelden(konto) else zentrale.abmelden(konto)
             laeuft = false
             meldung = r.meldung.ifEmpty { null }
@@ -67,7 +67,13 @@ fun PushSchalter(symbol: Boolean = false, beschreibung: String? = null) {
         }
     }
 
-    LaunchedEffect(zentrale) { an = zentrale.istAngemeldet(konto) }
+    // Auch nach dem Umschalten: Ob es ohne Antwort geklappt hat, weiss nur der Server. Umschalten bricht die Frage ab.
+    LaunchedEffect(zentrale, laeuft) {
+        val stand = if (laeuft) an else zentrale.istAngemeldet(konto, sonst = an)
+        // Hat es doch geklappt, gilt auch die Meldung vom Fehlschlag nicht mehr.
+        if (stand != an) meldung = null
+        an = stand
+    }
 
     PushSchalterAnsicht(
         an = an,

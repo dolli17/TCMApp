@@ -4,8 +4,18 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import de.tcmuckensturm.app.daten.Ergebnis
 import de.tcmuckensturm.app.daten.Pushkonto
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,16 +24,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** An- und Abmelden, Auffrischen und das offene Ziel - mit Ersatz fuer FCM und Datenbank, ohne Netz. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class PushZentraleTest {
     private class Quelle(var marke: String?) : Markenquelle {
         var verworfen = 0
+        var ohneNetz = false
         override suspend fun marke() = marke
         override suspend fun verwerfen() {
+            if (ohneNetz) throw IOException("SERVICE_NOT_AVAILABLE")
             verworfen++
         }
     }
 
     private class Konto(var ok: Boolean = true) : Pushkonto {
+        override val nutzer = "anna"
         val angemeldet = mutableListOf<Pair<String, String?>>()
         val abgemeldet = mutableListOf<String>()
         val aktiv = mutableSetOf<String>()
@@ -42,17 +56,30 @@ class PushZentraleTest {
     }
 
     /** Die Marken wie in der Datenbank: Eine gehoert einer Person, eine fremde weist sie ab. */
-    private class Marken {
+    private class Marken(private val netz: CoroutineScope) {
         val besitzer = mutableMapOf<String, String>()
         /** Der Server fuehrt das Anmelden aus, die Antwort kommt nicht an. */
         var antwortFehlt = false
+        /** So lange ist das Anmelden zum Server unterwegs. Es kommt auch an, wenn die App inzwischen abbricht. */
+        var unterwegs = Duration.ZERO
+        /** Der Server fuehrt alles aus, antwortet aber nie. */
+        var haengt = false
+        /** Es kommt gar nichts an. */
+        var ohneNetz = false
 
         fun konto(person: String) = object : Pushkonto {
+            override val nutzer = person
             override suspend fun anmelden(marke: String, geraet: String?): Ergebnis {
-                if (besitzer.getOrPut(marke) { person } != person) return Ergebnis.fehler("Dieses Gerät ist noch für ein anderes Mitglied angemeldet.")
-                return if (antwortFehlt) Ergebnis.fehler("Keine Verbindung zum Server.", ohneAntwort = true) else Ergebnis.erfolg("")
+                val gehoert = netz.async {
+                    delay(unterwegs)
+                    besitzer.getOrPut(marke) { person }
+                }.await()
+                if (gehoert != person) return Ergebnis.fehler("Dieses Gerät ist noch für ein anderes Mitglied angemeldet.")
+                if (haengt) awaitCancellation()
+                return if (antwortFehlt) OHNE_ANTWORT else Ergebnis.erfolg("")
             }
             override suspend fun abmelden(marke: String): Ergebnis {
+                if (ohneNetz) return OHNE_ANTWORT
                 besitzer.remove(marke, person)
                 return Ergebnis.erfolg("")
             }
@@ -114,7 +141,7 @@ class PushZentraleTest {
     /** Sonst bekaeme das Geraet nach dem Abmelden weiter Annas Nachrichten, und Ben koennte Push nicht einschalten. */
     @Test
     fun fehlendeAntwortBeimEinschalten() = runTest {
-        val marken = Marken()
+        val marken = Marken(backgroundScope)
         val z = zentrale(backgroundScope, Quelle("fcm-1"))
         marken.antwortFehlt = true
         assertFalse(z.anmelden(marken.konto("anna")).ok)
@@ -129,7 +156,7 @@ class PushZentraleTest {
     /** Hier bleibt die alte Marke gemerkt, sonst hielte der naechste Start die neue fuer angemeldet. */
     @Test
     fun fehlendeAntwortBeiNeuerMarke() = runTest {
-        val marken = Marken()
+        val marken = Marken(backgroundScope)
         val quelle = Quelle("fcm-1")
         val z = zentrale(backgroundScope, quelle)
         z.anmelden(marken.konto("anna"))
@@ -145,7 +172,7 @@ class PushZentraleTest {
     /** Eine Absage aendert nichts: Was vorher angemeldet war, bleibt es. */
     @Test
     fun absageLaesstDieAlteMarkeStehen() = runTest {
-        val marken = Marken()
+        val marken = Marken(backgroundScope)
         val quelle = Quelle("fcm-1")
         val z = zentrale(backgroundScope, quelle)
         z.anmelden(marken.konto("anna"))
@@ -189,6 +216,88 @@ class PushZentraleTest {
         assertTrue(z.istAngemeldet(konto))
     }
 
+    /** Kaeme das Ausschalten vor der neuen Marke an, bliebe die beim Server, und die App hielte Push wieder fuer an. */
+    @Test
+    fun ausschaltenWaehrendDesAuffrischens() = runTest {
+        val marken = Marken(backgroundScope)
+        val quelle = Quelle("fcm-1")
+        val z = zentrale(backgroundScope, quelle)
+        z.anmelden(marken.konto("anna"))
+        quelle.marke = "fcm-2"
+        marken.unterwegs = 1.seconds
+        launch { z.auffrischen(marken.konto("anna")) }
+        runCurrent()
+        z.abmelden(marken.konto("anna"))
+        delay(5.seconds)
+        assertEquals(emptyMap<String, String>(), marken.besitzer)
+        assertFalse(z.istAngemeldet(marken.konto("anna")))
+    }
+
+    @Test
+    fun abmeldenWaehrendDesEinschaltens() = runTest {
+        val marken = Marken(backgroundScope)
+        val z = zentrale(backgroundScope, Quelle("fcm-1"))
+        marken.unterwegs = 1.seconds
+        launch { z.anmelden(marken.konto("anna")) }
+        runCurrent()
+        z.abmelden(marken.konto("anna")) {}
+        delay(5.seconds)
+        assertEquals(emptyMap<String, String>(), marken.besitzer)
+        // Das naechste Konto kann einschalten.
+        assertTrue(z.anmelden(marken.konto("ben")).ok)
+    }
+
+    /** Haengt ein frueherer Schritt am Netz, kommt das Abmelden der Person trotzdem dran - und nimmt auch dessen Marke mit. */
+    @Test
+    fun haengenderSchrittHaeltDasAbmeldenNichtAuf() = runTest {
+        val marken = Marken(backgroundScope)
+        val quelle = Quelle("fcm-1")
+        val z = zentrale(backgroundScope, quelle)
+        z.anmelden(marken.konto("anna"))
+        quelle.marke = "fcm-2"
+        marken.haengt = true
+        launch { z.auffrischen(marken.konto("anna")) }
+        runCurrent()
+        val beginn = currentTime
+        var beendet = Long.MAX_VALUE
+        z.abmelden(marken.konto("anna")) { beendet = currentTime }
+        assertTrue("nach ${beendet - beginn} ms", beendet - beginn <= 15_000)
+        assertEquals(emptyMap<String, String>(), marken.besitzer)
+    }
+
+    /** Annas Sitzung endete ohne Abmelden (etwa auf einem anderen Geraet beendet), die Marke blieb gemerkt. Ben hat nichts eingeschaltet. */
+    @Test
+    fun neueMarkeNichtFuerDasNaechsteKonto() = runTest {
+        val marken = Marken(backgroundScope)
+        val quelle = Quelle("fcm-1")
+        val z = zentrale(backgroundScope, quelle)
+        z.anmelden(marken.konto("anna"))
+        quelle.marke = "fcm-2"
+        z.auffrischen(marken.konto("ben"))
+        z.neueMarke("fcm-2", marken.konto("ben"))
+        assertEquals(mapOf("fcm-1" to "anna"), marken.besitzer)
+        // Fuer Anna holt der naechste Start es nach.
+        z.auffrischen(marken.konto("anna"))
+        assertEquals(mapOf("fcm-2" to "anna"), marken.besitzer)
+    }
+
+    /** Sonst kaemen weiter Nachrichten, der Schalter stuende auf "aus", und noch einmal ausschalten taete nichts. */
+    @Test
+    fun ausschaltenOhneNetz() = runTest {
+        val marken = Marken(backgroundScope)
+        val quelle = Quelle("fcm-1")
+        val z = zentrale(backgroundScope, quelle)
+        z.anmelden(marken.konto("anna"))
+        marken.ohneNetz = true
+        quelle.ohneNetz = true
+        assertFalse(z.abmelden(marken.konto("anna")).ok)
+
+        marken.ohneNetz = false
+        assertTrue(z.istAngemeldet(marken.konto("anna")))
+        assertTrue(z.abmelden(marken.konto("anna")).ok)
+        assertEquals(emptyMap<String, String>(), marken.besitzer)
+    }
+
     @Test
     fun offenesZielNurEinmal() = runTest {
         val z = zentrale(backgroundScope, null)
@@ -198,5 +307,9 @@ class PushZentraleTest {
         assertEquals(PushZiel.Nachrichten, z.offenesZiel.value)
         z.zielGeoeffnet(PushZiel.Nachrichten)
         assertNull(z.offenesZiel.value)
+    }
+
+    private companion object {
+        val OHNE_ANTWORT = Ergebnis.fehler("Keine Verbindung zum Server.", ohneAntwort = true)
     }
 }

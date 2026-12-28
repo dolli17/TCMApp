@@ -52,7 +52,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** Was "Passwort festlegen" gerade zeigt. */
 sealed interface PasswortZustand {
@@ -290,7 +289,10 @@ class Sitzung(
     private suspend fun abmeldenJetzt(umfang: SignOutScope) {
         // Vorher das Geraet abmelden (push_geraet_abmelden), solange die Sitzung noch gilt -
         // sonst bekommt es weiter die Nachrichten des Vorbesitzers (wie meldeGeraetAb in push.ts).
-        withTimeoutOrNull(FRIST) { push?.abmelden(Pushdaten(client)) }
+        if (push == null) sitzungBeenden(umfang) else push.abmelden(Pushdaten(client)) { sitzungBeenden(umfang) }
+    }
+
+    private suspend fun sitzungBeenden(umfang: SignOutScope) {
         try {
             mitFrist(ABMELDE_FRIST) { client.auth.signOut(umfang) }
         } catch (e: CancellationException) {

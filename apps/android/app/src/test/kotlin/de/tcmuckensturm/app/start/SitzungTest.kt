@@ -444,6 +444,32 @@ class SitzungTest {
         assertEquals(1, abgemeldet)
     }
 
+    /** Der Server braucht fuer das Abmelden, und jemand legt den Schalter noch einmal um: Das Geraet bliebe sonst nach dem Abmelden angemeldet. */
+    @Test
+    fun waehrendDesAbmeldensKeineNeueAnmeldungDesGeraets() = runBlocking<Unit> {
+        zugang()
+        anmeldungGelingt()
+        server.rpc("push_geraet_anmelden", Antwort.LEER)
+        server.rpc("push_geraet_abmelden", Antwort.LEER)
+        server.auth("logout") {
+            haengt()
+            Antwort.LEER
+        }
+        val push = zentrale(Marke())
+        val s = sitzung(push = push)
+        s.anmelden("max@tcm.local", "geheim123")
+        s.wartetAuf(StartZiel.Tabs)
+        assertTrue(push.anmelden(Pushdaten(client!!)).ok)
+
+        scope.launch { s.abmelden() }
+        warteBis("Abmelden unterwegs") { server.auths("logout").isNotEmpty() }
+        val noch = scope.async { push.anmelden(Pushdaten(client!!)) }
+        abwarten()
+        tor.countDown()
+        noch.await()
+        assertEquals(1, server.rpcs("push_geraet_anmelden").count { it.kopf["Authorization"] == "Bearer at-1" })
+    }
+
     /** Kein Netz oder Server gestoert: abgemeldet ist man trotzdem. */
     @Test
     fun abmeldenOhneNetz() = runBlocking<Unit> {

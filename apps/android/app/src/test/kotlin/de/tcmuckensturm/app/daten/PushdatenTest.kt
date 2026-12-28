@@ -2,8 +2,7 @@ package de.tcmuckensturm.app.daten
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** Die FCM-Marke in der Datenbank an- und abmelden (push_geraet_anmelden, push_geraet_abmelden, push_geraet_aktiv). */
@@ -37,13 +36,13 @@ class PushdatenTest : ServerTest() {
     @Test
     fun aktiv() = runBlocking {
         server.rpc("push_geraet_aktiv", "true")
-        assertTrue(daten.aktiv("fcm-1"))
+        assertEquals(true, daten.aktiv("fcm-1"))
         server.rpc("push_geraet_aktiv", "false")
-        assertFalse(daten.aktiv("fcm-1"))
+        assertEquals(false, daten.aktiv("fcm-1"))
         assertEquals("""{"p_token":"fcm-1"}""", server.rpcs("push_geraet_aktiv").first().parameter)
     }
 
-    /** Ein Fehler steht als Satz im Ergebnis und haelt nichts auf; `aktiv` ist dann einfach false. */
+    /** Ein Fehler steht als Satz im Ergebnis und haelt nichts auf; `aktiv` ist dann offen. */
     @Test
     fun fehler() = runBlocking {
         server.rpc("push_geraet_anmelden", Antwort.dbFehler("Du bist nicht angemeldet."))
@@ -51,13 +50,13 @@ class PushdatenTest : ServerTest() {
         server.rpc("push_geraet_abmelden", Antwort.SITZUNG_ABGELAUFEN)
         assertEquals(Ergebnis.fehler(ALLGEMEIN), daten.abmelden("fcm-1"))
         server.rpc("push_geraet_aktiv", Antwort.SITZUNG_ABGELAUFEN)
-        assertFalse(daten.aktiv("fcm-1"))
+        assertNull(daten.aktiv("fcm-1"))
         server.rpc("push_geraet_aktiv", "null")
-        assertFalse(daten.aktiv("fcm-1"))
+        assertNull(daten.aktiv("fcm-1"))
 
         server.ohneNetz = true
         assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG, ohneAntwort = true), daten.anmelden("fcm-1", null))
         assertEquals(Ergebnis.fehler(KEINE_VERBINDUNG, ohneAntwort = true), daten.abmelden("fcm-1"))
-        assertFalse(daten.aktiv("fcm-1"))
+        assertNull(daten.aktiv("fcm-1"))
     }
 }
