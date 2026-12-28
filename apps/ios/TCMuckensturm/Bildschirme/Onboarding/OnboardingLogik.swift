@@ -208,6 +208,11 @@ enum OnboardingLogik {
      * 10.12.2026). Der fruehere Satz zu den Glaeubigerdaten entfaellt.
      */
     static let mandatFehlt = "Die Lastschrift ist noch nicht eingerichtet. Bitte wende dich an den Vorstand."
+    /// Der Auftrag blieb ohne Antwort, und niemand weiss, ob er ankam.
+    static let mandatOffen =
+        "Keine Antwort erhalten. Dein Mandat ist vielleicht schon erteilt. Beim nächsten Versuch sieht die App zuerst nach."
+    /// Es steht eins da, aber nicht sicher dieses.
+    static let mandatInzwischen = "Es liegt schon ein Mandat vor, vielleicht mit anderen Angaben. Prüfe sie später im Konto."
 
     /// Was der Schritt Mandat zeigt.
     enum MandatSchritt: Equatable {
