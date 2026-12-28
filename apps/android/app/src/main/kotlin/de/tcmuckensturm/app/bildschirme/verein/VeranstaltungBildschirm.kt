@@ -198,18 +198,14 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
         try {
             val neu = daten.veranstaltung(id)
             if (nummer != anfrage) return false
-            val satz = neu?.event?.let(VereinLogik::standSatz)
-            // Was ohne Antwort blieb und jetzt dasteht, ist angekommen und beweist spaeter nichts mehr.
-            neu?.event?.let { e -> offen -= offen.filter { it.steht(e) }.toSet() }
-            val abgemeldet = abmeldenOffen && neu?.event?.meinStand == "abgemeldet"
-            if (abgemeldet) abmeldenOffen = false
+            val spaet = neu?.event?.let(::angekommen)
+            val satz = spaet ?: neu?.event?.let(VereinLogik::standSatz)
             // Nachgerueckt, abgesagt oder ausgetragen: Was davor gemeldet war, gilt nicht mehr.
             val anders = stand.detail?.let { VereinLogik.standSatz(it.event) != satz } == true
             stand = stand.copy(
                 detail = neu,
                 fehler = null,
-                // Anders als "angemeldet" zeigt das keine Karte.
-                meldung = if (abgemeldet) VereinLogik.ABGEMELDET else if (anders) null else stand.meldung,
+                meldung = if (anders) spaet else stand.meldung,
                 ansage = if (anders) satz else stand.ansage,
             )
             return true
@@ -221,6 +217,17 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
         } finally {
             if (nummer == anfrage) stand = stand.copy(laedt = false, aktualisiert = false)
         }
+    }
+
+    /** Was ohne Antwort blieb und jetzt dasteht, ist angekommen: der Satz dazu. Spaeter beweist es nichts mehr. */
+    private fun angekommen(e: MitgliedEvent): String? {
+        if (abmeldenOffen && e.meinStand == "abgemeldet") {
+            abmeldenOffen = false
+            return VereinLogik.ABGEMELDET
+        }
+        val a = offen.firstOrNull { it.steht(e) } ?: return null
+        offen -= a
+        return VereinLogik.anmeldeSatz(a, e.meinStand.orEmpty(), erwartet = e.meinStand)
     }
 
     /** Was jetzt in der Datenbank steht. Null: Es laesst sich nicht laden, also ist nichts bewiesen. */
@@ -250,14 +257,14 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
     suspend fun schicke(a: Anmeldung, erwartet: String?): Knopfstand {
         // Steht genau das schon da, beweist Nachsehen nichts: Ein frueherer Versuch kann noch ankommen.
         val schon = stand.detail?.event?.let(a::steht) == true
+        val nochmal = a in offen
         val r = daten.sende(id, a)
         val dabei = when (r) {
             is Schreibergebnis.Ok -> r.wert
             is Schreibergebnis.Fehler -> {
                 if (r.ohneAntwort && !schon) offen += a
-                val zaehlt = a in offen
-                val da = if (r.ohneAntwort || zaehlt) nachsehen() else null
-                da?.takeIf { zaehlt && a.steht(it) }?.meinStand ?: return Knopfstand.Gescheitert(
+                val da = if (r.ohneAntwort || nochmal) nachsehen() else null
+                da?.takeIf { !schon && a.steht(it) }?.meinStand ?: return Knopfstand.Gescheitert(
                     if (!r.ohneAntwort) Knopffehler(r.meldung)
                     else Knopffehler(if (a.neu) VereinLogik.ANMELDEN_OFFEN else VereinLogik.AENDERN_OFFEN, erneut = true, ohneAntwort = true),
                 )
@@ -275,11 +282,13 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
     fun meldeAb() {
         abmelden.vorgang.senden {
             meldungWeg()
+            val nochmal = abmeldenOffen
             val r = daten.meldeAb(id)
             val ohneAntwort = r is Schreibergebnis.Fehler && r.ohneAntwort
-            abmeldenOffen = abmeldenOffen || ohneAntwort
+            if (ohneAntwort) abmeldenOffen = true
             when {
-                r.ok || abmeldenOffen && nachsehen()?.meinStand == "abgemeldet" -> {
+                r.ok || (ohneAntwort || nochmal) && nachsehen()?.meinStand == "abgemeldet" -> {
+                    abmeldenOffen = false
                     geschafft { it.copy(meinStand = "abgemeldet") }
                     Knopfstand.Geschafft(VereinLogik.ABGEMELDET)
                 }
@@ -292,7 +301,6 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
     /** Die Datenbank hat es bestaetigt: Das gilt auch, wenn sich die Seite danach nicht laden laesst. */
     private fun geschafft(neu: (MitgliedEvent) -> MitgliedEvent) {
         offen = emptySet()
-        abmeldenOffen = false
         stand = stand.copy(
             detail = stand.detail?.let { VeranstaltungDetail(neu(it.event), wartePlatz = null) },
             meldung = null,
@@ -896,8 +904,9 @@ fun AnmeldeBlattInhalt(
         if (aktuell.meinStand == "angemeldet") vorgang.spueren(haptik)
         blatt.weg()
     }
-    // Die App war beendet, und die Anmeldung kam an: Hier gibt es nichts mehr anzumelden.
-    LaunchedEffect(blatt) { if (!aendern && vorgang.stand == Knopfstand.Ruhe && VereinLogik.dabei(aktuell)) blatt.weg() }
+    // Ein Versuch von davor kam an, auch nach einem Prozessende: Hier gibt es nichts mehr anzumelden.
+    val dabei = VereinLogik.dabei(aktuell)
+    LaunchedEffect(dabei) { if (!aendern && vorgang.stand == Knopfstand.Ruhe && dabei) blatt.weg() }
 
     val absenden: () -> Unit = {
         val a = Anmeldung(neu = !aendern, begleitung, bemerkung.trim())

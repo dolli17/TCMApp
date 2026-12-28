@@ -407,8 +407,37 @@ class VeranstaltungAblaufTest {
         tippe("Schließen")
         warte(1_500)
         blattOffen(false)
-        zaehle("Du bist angemeldet").assertCountEquals(1)
+        zaehle("Du bist angemeldet.").assertCountEquals(1)
+        ansage("Du bist angemeldet.").assertCountEquals(1)
     }
+
+    /** Das Nachladen nach dem Schliessen dauert, und das Blatt ist schon wieder offen. */
+    private fun langsamNachgeladen(beimSenden: Boolean) {
+        val q = Datenbank(mitPreis)
+        zeigeAnmelden(q)
+        tippe(absenden)
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        q.dabei("angemeldet")
+        val langsam = CompletableDeferred<Unit>().also { q.wartet = it }
+        tippe("Schließen")
+        warte(1_000)
+        oeffne("Anmelden")
+        if (beimSenden) tippe(absenden)
+        q.wartet = null
+        compose.runOnUiThread { langsam.complete(Unit) }
+        compose.waitForIdle()
+        if (beimSenden) q.antworte(nein("Du bist schon angemeldet."))
+        warte(1_500)
+        blattOffen(false)
+        zaehle("Du bist angemeldet").assertCountEquals(if (beimSenden) 1 else 2)
+    }
+
+    @Test
+    fun schonAngemeldetSchliesstDasNeueBlatt() = langsamNachgeladen(beimSenden = false)
+
+    @Test
+    fun schonAngemeldetBeimZweitenSenden() = langsamNachgeladen(beimSenden = true)
 
     @Test
     fun gedrehtBeimSendenUndBeimHaken() {
@@ -601,6 +630,24 @@ class VeranstaltungAblaufTest {
     }
 
     @Test
+    fun aendernOhneAntwortUndSpaeterAngekommen() {
+        val q = Datenbank(angemeldet)
+        zeige(q)
+        oeffne(aendern)
+        bemerke("vegan")
+        tippe(speichern)
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        q.dabei("angemeldet", 1, "vegan")
+        tippe("Schließen")
+        warte(1_000)
+        tippe("Verwerfen")
+        warte(1_000)
+        zaehle("Deine Anmeldung ist geändert.").assertCountEquals(1)
+        ansage("Deine Anmeldung ist geändert.").assertCountEquals(1)
+    }
+
+    @Test
     fun aendernOhneAntwortAberAngekommen() {
         val q = Datenbank(angemeldet)
         zeige(q)
@@ -697,22 +744,30 @@ class VeranstaltungAblaufTest {
     @Test
     fun abmeldenOhneAntwortUndNochEinmal() {
         val q = Datenbank(angemeldet)
-        zeige(q)
+        val m = zeige(q)
         abmelden()
         q.antworte(ohneAntwort)
         warte(1_500)
         zaehle(VereinLogik.ABMELDEN_OFFEN).assertCountEquals(1)
         zaehle(ERNEUT_VERSUCHEN).assertCountEquals(0)
         zaehle("Du bist angemeldet").assertCountEquals(1)
-        abmelden()
+        // Das Neuladen von davor wird erst fertig, waehrend schon wieder gesendet wird.
         q.dabei("abgemeldet")
+        val langsam = CompletableDeferred<Unit>().also { q.wartet = it }
+        m.neuLaden()
+        abmelden()
+        q.wartet = null
+        compose.runOnUiThread { langsam.complete(Unit) }
+        compose.waitForIdle()
         q.antworte(nein("Du bist nicht angemeldet."))
-        warte(1_100)
+        warte(400)
+        assertEquals(1, haken)
+        warte(700)
         knopf("Anmelden").assertExists()
         zaehle("nicht angemeldet").assertCountEquals(0)
     }
 
-    /** Die Abmeldung kam spaeter an, und erst nach dem Blatt daneben sieht die Seite nach. */
+    /** Die Abmeldung kam spaeter an als das Aendern danach; erst nach dessen Blatt sieht die Seite nach. */
     @Test
     fun abmeldenOhneAntwortUndSpaeterAngekommen() {
         val q = Datenbank(angemeldet)
@@ -723,13 +778,11 @@ class VeranstaltungAblaufTest {
         oeffne(aendern)
         bemerke("vegan")
         tippe(speichern)
+        q.dabei("angemeldet", 1, "vegan")
+        q.antworte(ja("angemeldet"))
         q.dabei("abgemeldet")
-        q.antworte(nein("Du bist nicht angemeldet."))
-        warte(1_500)
-        tippe("Schließen")
-        warte(1_000)
-        tippe("Verwerfen")
-        warte(1_000)
+        warte(2_000)
+        blattOffen(false)
         zaehle("Du bist abgemeldet.").assertCountEquals(1)
         ansage("Du bist abgemeldet.").assertCountEquals(1)
         zaehle("Keine Antwort").assertCountEquals(0)
