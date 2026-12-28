@@ -37,6 +37,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -195,9 +196,23 @@ class Sitzung(
      */
     suspend fun ladeIch(): Ich {
         val meine = runde
-        // Inzwischen abgemeldet oder ein anderes Konto: Die Antwort gilt nicht mehr.
-        return Zugangsdaten(client).ich().also { if (meine == runde) _ich.value = it }
+        val frage = ++gefragt
+        // Nicht im scope der Seite: Ohne Mitgliedschaft lehnt die Datenbank deren uebrige Fragen ab, und sie bricht alles ab.
+        return scope.async {
+            Zugangsdaten(client).ich().also {
+                // Inzwischen abgemeldet, ein anderes Konto oder schon juenger beantwortet: Die Antwort gilt nicht mehr.
+                if (meine == runde && frage > beantwortet) {
+                    beantwortet = frage
+                    // Ohne Zugang heisst nicht "kein Mitglied": Was nicht geht, sagt dann weiter die Datenbank.
+                    _ich.value = it.takeIf { ich -> ich.zugang }
+                }
+            }
+        }.await()
     }
+
+    /** Die letzte Frage von [ladeIch] und die juengste, deren Antwort gilt: Mehrere Seiten fragen zugleich. */
+    private var gefragt = 0
+    private var beantwortet = 0
 
     /** Fuer die Seiten der Tabs: Fragt eine ich(), kennen danach alle die Antwort. */
     val startdaten = Startdaten(client, ::ladeIch)

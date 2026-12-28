@@ -29,7 +29,7 @@ class PlatzdatenServerTest : ServerTest() {
             Antwort(200, if (a.parameter.contains("sperrung")) """[{"schluessel":"sperre","name":"Sperrung"}]""" else """[{"schluessel":"einzel","dauer_minuten":60}]""")
         }
         server.rpc("verzeichnis", """[{"id":"m2","vorname":"Erika","nachname":"Muster"},{"id":"m3","vorname":null,"nachname":"Solo"}]""")
-        server.rpc("ich", """{"zugang":true,"person":{"id":"m1","vorname":"P","nachname":"W"},"rollen":["platzwart"]}""")
+        server.rpc("ich", """{"zugang":true,"mitglied":false,"person":{"id":"m1","vorname":"P","nachname":"W"},"rollen":["platzwart"]}""")
 
         assertEquals("Platz 1", daten.plaetze().single().name)
         assertEquals(emptyList<TagesBelegung>(), daten.tagesplan("2026-10-29"))

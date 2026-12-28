@@ -178,7 +178,7 @@ class VereinsdatenServerTest : ServerTest() {
 
     @Test
     fun meinName() = runBlocking {
-        server.rpc("ich", """{"zugang":true,"person":{"id":"p1","vorname":"Max","nachname":"Muster"}}""")
+        server.rpc("ich", """{"zugang":true,"mitglied":false,"person":{"id":"p1","vorname":"Max","nachname":"Muster"}}""")
         assertEquals(MeinName("Max", "Muster"), daten.meinName())
     }
 }

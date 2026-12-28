@@ -5,7 +5,6 @@ import de.tcmuckensturm.kern.Ich
 import de.tcmuckensturm.kern.IchKurz
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -49,17 +48,18 @@ class ZugangsdatenTest : ServerTest() {
     /** Ohne Person (etwa die Theke): Zugang nach der Antwort, keine Personen. */
     @Test
     fun ichOhnePerson() = runBlocking {
-        server.rpc("ich", """{"zugang":false,"grund":"keine_person","theke":false,"person":null,"rollen":[],"personen":[]}""")
+        server.rpc("ich", """{"zugang":false,"mitglied":false,"grund":"keine_person","theke":false,"person":null,"rollen":[],"personen":[]}""")
         assertEquals(Ich(zugang = false, grund = "keine_person"), daten.ich())
     }
 
-    /** Eine Antwort, die nicht passt, liest der Kern mit Vorgaben: kein Zugang, keine Person. */
+    /** Was nicht von der Datenbank kommt, hiesse sonst "kein Zugang, kein Mitglied". */
     @Test
     fun ichUnerwarteteAntwort() = runBlocking {
-        server.rpc("ich", """{"unerwartet":true}""")
-        val ich = daten.ich()
-        assertFalse(ich.zugang)
-        assertNull(ich.person)
+        for (antwort in Antwort.KEINE_KENNUNG + Antwort(200, """{"zugang":true}""") + Antwort(200, """{"zugang":"true","mitglied":true}""")) {
+            server.rpc("ich", antwort)
+            assertEquals(antwort.text, DbFehler.ALLGEMEINER_FEHLER_TEXT, meldung { daten.ich() })
+            assertNull(antwort.text, daten.ichOderNull())
+        }
     }
 
     /** Faellt das Lesen aus, entscheidet die Weiche ohne Antwort (StartLogik) - es wirft nichts. */

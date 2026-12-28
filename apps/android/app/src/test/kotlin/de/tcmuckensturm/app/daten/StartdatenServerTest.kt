@@ -99,10 +99,10 @@ class StartdatenServerTest : ServerTest() {
 
     @Test
     fun meinName() = runBlocking {
-        server.rpc("ich", """{"zugang":true,"person":{"id":"p1","vorname":"Max","nachname":"Muster"}}""")
+        server.rpc("ich", """{"zugang":true,"mitglied":false,"person":{"id":"p1","vorname":"Max","nachname":"Muster"}}""")
         assertEquals(MeinName("Max", "Muster"), daten.meinName())
         // Theke: ich() ohne Person.
-        server.rpc("ich", """{"zugang":true,"theke":true,"person":null}""")
+        server.rpc("ich", """{"zugang":true,"mitglied":false,"theke":true,"person":null}""")
         assertNull(daten.meinName())
     }
 
