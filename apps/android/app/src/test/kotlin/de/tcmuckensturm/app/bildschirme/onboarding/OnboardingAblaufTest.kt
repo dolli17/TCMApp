@@ -50,6 +50,7 @@ import de.tcmuckensturm.app.daten.OnboardingZustand
 import de.tcmuckensturm.app.daten.Zustimmung
 import de.tcmuckensturm.app.start.PasswortTexte
 import de.tcmuckensturm.app.theme.TcmTheme
+import de.tcmuckensturm.kern.Lk
 import de.tcmuckensturm.kern.OnboardingSchrittKey
 import de.tcmuckensturm.kern.OnboardingSchrittKey.EINSTELLUNGEN
 import de.tcmuckensturm.kern.OnboardingSchrittKey.EINWILLIGUNGEN
@@ -455,6 +456,19 @@ class OnboardingAblaufTest {
         assertEquals(NOTFALLKONTAKT, schritt)
     }
 
+    /** Abgeschaltet, waehrend jemand das Formular ausfuellt: ein Satz, nicht Kasten und Grund. */
+    @Test
+    fun lastschriftInzwischenAbgeschaltet() {
+        zeige(MANDAT)
+        fuelleMandat()
+        val ohne = q.zustand.mandat!!.copy(moeglich = false, mandatstext = null)
+        q.zustand = q.zustand.copy(onboarding = q.zustand.onboarding.copy(mandatVorschau = ohne))
+        tippe(ERTEILEN)
+        warte(1_000)
+        steht(OnboardingLogik.LASTSCHRIFT_FEHLT)
+        assertEquals(emptyList<String>(), q.gesendet)
+    }
+
     // ---- Zurueck ------------------------------------------------------------------------
 
     @Test
@@ -532,6 +546,24 @@ class OnboardingAblaufTest {
         // Oben im Schritt: Eine Meldung unten laege auf "Weiter" und spraeche vom ganzen Konto.
         steht("Gespeichert.")
         assertEquals(emptyList<Any>(), gemeldet)
+        // Neben einem Fehler dieses Schritts laese es sich wie dessen Ergebnis.
+        fuelle(Lk.FELD_LABEL, "18,5")
+        tippe("Weiter")
+        antworte(Ergebnis.fehler("Das ging nicht."))
+        warte(1_000)
+        steht("Das ging nicht.")
+        steht("Gespeichert.", 0)
+    }
+
+    /** Seit dem Oeffnen im Web umgestellt: "Fertig" ohne eigene Wahl laesst es dabei. */
+    @Test
+    fun fertigUeberschreibtKeineNeuereWahl() {
+        zeigeFrei(EINSTELLUNGEN)
+        q.zustand = q.zustand.copy(onboarding = q.zustand.onboarding.copy(mailbenachrichtigung = "keine"))
+        tippe("Fertig")
+        warte(700)
+        assertEquals(emptyList<String>(), q.gesendet)
+        assertEquals(1, verlassen)
     }
 
     @Test

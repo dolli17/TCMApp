@@ -435,7 +435,8 @@ fun SchrittMandat(k: OnboardingKontext) {
         }
         // Jede Person zahlt selbst, auch ein Kind (TCM-129); ohne Lastschrift des Vereins geht es nicht.
         !OnboardingLogik.mandatEinrichtbar(m) -> {
-            SchrittHinweis(OnboardingLogik.LASTSCHRIFT_FEHLT, warnung = true)
+            // Kam es erst beim Absenden heraus, steht es schon am Knopf.
+            if (k.vorgang.grund == null) SchrittHinweis(OnboardingLogik.LASTSCHRIFT_FEHLT, warnung = true)
             OnboardingKnoepfe(k, gesperrt = true) { null }
         }
         else -> SepaFormular(k)
@@ -628,9 +629,11 @@ fun SchrittTennis(k: OnboardingKontext) {
 @Composable
 fun SchrittEinstellungen(k: OnboardingKontext) {
     val f = TcmTheme.farben
-    val gespeichert = k.zustand.mail
     val optionen = k.zustand.mailOptionen
-    var mails by retain { mutableStateOf(OnboardingLogik.mailWert(gespeichert, optionen.map { it.wert })) }
+    // Nur was hier jemand antippt; sonst gilt, was gespeichert ist, auch wenn es sich inzwischen im Web geaendert hat.
+    var gewaehlt by retain { mutableStateOf<String?>(null) }
+    fun wahl(gespeichert: String?) = gewaehlt ?: OnboardingLogik.mailWert(gespeichert, optionen.map { it.wert })
+    val mails = wahl(k.zustand.mail)
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Einfachauswahl: eine Zeile je Wahl, die gewaehlte mit blauem Kreis.
@@ -654,7 +657,7 @@ fun SchrittEinstellungen(k: OnboardingKontext) {
                         Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
-                            .selectable(aktiv, role = Role.RadioButton, onClick = k.vorgang.tipp { mails = wert })
+                            .selectable(aktiv, role = Role.RadioButton, onClick = k.vorgang.tipp { gewaehlt = wert })
                             .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -668,8 +671,9 @@ fun SchrittEinstellungen(k: OnboardingKontext) {
     }
     OnboardingKnoepfe(k, weiterText = if (k.letzter) "Fertig" else "Weiter", haken = k.letzter) {
         // Wie bei den Einwilligungen: Denselben Wert nimmt die Datenbank nicht noch einmal.
-        if (optionen.isNotEmpty() && OnboardingLogik.mailSpeichern(mails, k.nachsehen().mail)) {
-            k.aktionen.setzeMerkmal(OnboardingZustand.MAIL_MERKMAL, mails).fehler()
+        val gespeichert = k.nachsehen().mail
+        if (optionen.isNotEmpty() && OnboardingLogik.mailSpeichern(wahl(gespeichert), gespeichert)) {
+            k.aktionen.setzeMerkmal(OnboardingZustand.MAIL_MERKMAL, wahl(gespeichert)).fehler()
         } else {
             null
         }

@@ -326,7 +326,10 @@ class OnboardingModell(
                 val m = Meldung.aus(e)
                 Knopfstand.Gescheitert(Knopffehler(m.text, erneut = m.ohneAntwort, ohneAntwort = m.ohneAntwort))
             }
-            if (!gespeichert || ergebnis !is Knopfstand.Gescheitert) return@senden ergebnis
+            if (ergebnis !is Knopfstand.Gescheitert) return@senden ergebnis
+            // "Gespeichert." vom Schritt davor laese sich neben dem Grund wie das Ergebnis von diesem.
+            _stand.update { it.copy(hinweis = it.hinweis?.takeUnless(Ergebnis::ok)) }
+            if (!gespeichert) return@senden ergebnis
             knoepfe.gesichert = true
             knoepfe.hakenOffen = haken
             // Das Mandat steht, nur die Freischaltung nicht: Ein Teil hat geklappt, also ohne roten Kreis.
