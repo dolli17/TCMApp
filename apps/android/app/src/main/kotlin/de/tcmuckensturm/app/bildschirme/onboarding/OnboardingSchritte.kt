@@ -449,7 +449,7 @@ private fun SepaFormular(k: OnboardingKontext) {
     var iban by retain { mutableStateOf("") }
     // Der Text (mit dem Glaeubiger), dem jemand zugestimmt hat: Steht ein anderer da, gilt die Zustimmung nicht mehr.
     var zugestimmt by retain { mutableStateOf<String?>(null) }
-    var unbeantwortet by retain { mutableStateOf(emptySet<Pair<String, String>>()) }
+    var unbeantwortet by retain { mutableStateOf(emptySet<Triple<String, String, String?>>()) }
     val vorgang = k.vorgang
     val bestaetigt = zugestimmt != null && zugestimmt == m?.mandatstext
 
@@ -465,7 +465,7 @@ private fun SepaFormular(k: OnboardingKontext) {
     // an und ersetzt das alte: Vor jedem Senden und nach fehlender Antwort sagt der neue Stand, ob es schon eins gibt.
     OnboardingKnoepfe(k, weiterText = "Mandat erteilen", gesperrt = kontoinhaber.isBlank(), haken = true) knoepfe@{
         Kontodaten.mandatFehler(iban, bestaetigt)?.let { return@knoepfe it.fehler() }
-        val angaben = Iban.normalisiert(iban) to kontoinhaber.trim()
+        val angaben = Triple(Iban.normalisiert(iban), kontoinhaber.trim(), zugestimmt)
         // Solange ein Versuch offen ist, bleibt er es auch, wenn das Nachsehen scheitert.
         val stand = if (unbeantwortet.isEmpty()) {
             k.nachsehen()
@@ -475,6 +475,7 @@ private fun SepaFormular(k: OnboardingKontext) {
         when {
             stand.erledigt(OnboardingSchrittKey.MANDAT) ->
                 return@knoepfe if (unbeantwortet == setOf(angaben)) null else inzwischen(OnboardingLogik.MANDAT_INZWISCHEN)
+            !OnboardingLogik.mandatEinrichtbar(stand.mandat) -> return@knoepfe Knopffehler(OnboardingLogik.LASTSCHRIFT_FEHLT)
             stand.mandat?.mandatstext != zugestimmt -> return@knoepfe Knopffehler(KontoLogik.MANDATSTEXT_NEU)
         }
         val r = k.aktionen.erteileMandat(iban, kontoinhaber, bestaetigt)
