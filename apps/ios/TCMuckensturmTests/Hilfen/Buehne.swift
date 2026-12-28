@@ -73,14 +73,28 @@ final class Buehne {
 
     // MARK: - Warten
 
-    /// Laesst die Hauptschleife laufen, bis die Bedingung gilt. false nach Ablauf der Frist.
+    /**
+     * Laesst die Hauptschleife laufen, bis die Bedingung gilt. false nach Ablauf der Frist.
+     *
+     * Stand der Hauptthread zwischendurch (auf der CI haengt das erste Zeichnen manchmal laenger als die ganze Frist),
+     * folgen danach noch hoechstens 50 Durchlaeufe: Was die App erst nach dem Haenger verarbeitet, zaehlt noch.
+     */
     @discardableResult
     func warte(hoechstens sekunden: Double = 6, bis bedingung: () -> Bool) async -> Bool {
-        let ende = Date().addingTimeInterval(sekunden)
+        var zuletzt = Date()
+        let ende = zuletzt.addingTimeInterval(sekunden)
+        var gehangen = false
+        var nachlauf = 50
         while true {
             fenster.layoutIfNeeded()
             if bedingung() { return true }
-            if Date() > ende { return false }
+            let jetzt = Date()
+            if jetzt.timeIntervalSince(zuletzt) > 0.5 { gehangen = true }
+            zuletzt = jetzt
+            if jetzt > ende {
+                guard gehangen, nachlauf > 0 else { return false }
+                nachlauf -= 1
+            }
             try? await Task.sleep(for: .milliseconds(20))
         }
     }
