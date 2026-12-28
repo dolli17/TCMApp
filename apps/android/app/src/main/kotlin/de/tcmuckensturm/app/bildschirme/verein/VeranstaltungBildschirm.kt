@@ -227,7 +227,8 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
         }
         val a = offen.firstOrNull { it.steht(e) } ?: return null
         offen -= a
-        return VereinLogik.anmeldeSatz(a, e.meinStand.orEmpty(), erwartet = e.meinStand)
+        // Beim Aendern erwartet, was die Seite noch zeigt: Sonst ist man nachgerueckt.
+        return VereinLogik.anmeldeSatz(a, e.meinStand.orEmpty(), erwartet = if (a.neu) e.meinStand else stand.detail?.event?.meinStand)
     }
 
     /** Was jetzt in der Datenbank steht. Null: Es laesst sich nicht laden, also ist nichts bewiesen. */
@@ -272,7 +273,7 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
         }
         // Ein Grund am Knopf "Abmelden" galt der Anmeldung von davor.
         abmelden.vorgang.fehlerVerwerfen()
-        geschafft { it.copy(meinStand = dabei, meineBegleitpersonen = a.begleitpersonen, meineBemerkung = a.bemerkung, meineGebuehrCent = null) }
+        geschafft(r.ok) { it.copy(meinStand = dabei, meineBegleitpersonen = a.begleitpersonen, meineBemerkung = a.bemerkung, meineGebuehrCent = null) }
         val text = VereinLogik.anmeldeSatz(a, dabei, erwartet)
         if (dabei == erwartet) return Knopfstand.Geschafft(text)
         melden(text, gesehen = false)
@@ -289,7 +290,7 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
             when {
                 r.ok || (ohneAntwort || nochmal) && nachsehen()?.meinStand == "abgemeldet" -> {
                     abmeldenOffen = false
-                    geschafft { it.copy(meinStand = "abgemeldet") }
+                    geschafft(r.ok) { it.copy(meinStand = "abgemeldet") }
                     Knopfstand.Geschafft(VereinLogik.ABGEMELDET)
                 }
                 ohneAntwort -> Knopfstand.Gescheitert(Knopffehler(VereinLogik.ABMELDEN_OFFEN, ohneAntwort = true))
@@ -298,16 +299,19 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
         }
     }
 
-    /** Die Datenbank hat es bestaetigt: Das gilt auch, wenn sich die Seite danach nicht laden laesst. */
-    private fun geschafft(neu: (MitgliedEvent) -> MitgliedEvent) {
+    /**
+     * Die Datenbank hat es bestaetigt. Mit `antwort` gilt `neu`, auch wenn sich die Seite danach nicht laden laesst;
+     * ohne hat [nachsehen] sie gerade geladen.
+     */
+    private fun geschafft(antwort: Boolean, neu: (MitgliedEvent) -> MitgliedEvent) {
         offen = emptySet()
         stand = stand.copy(
-            detail = stand.detail?.let { VeranstaltungDetail(neu(it.event), wartePlatz = null) },
+            detail = if (antwort) stand.detail?.let { VeranstaltungDetail(neu(it.event), wartePlatz = null) } else stand.detail,
             meldung = null,
             ansage = null,
         )
         bestaetigt = stand.detail?.event?.let(VereinLogik::standSatz)
-        laden(nachladen = false)
+        if (antwort) laden(nachladen = false)
     }
 
     /** Nach dem Haken: Die Seite zeigt den neuen Stand. */
@@ -390,6 +394,8 @@ fun VeranstaltungSeite(
     val context = LocalContext.current
     val (d, jetzt) = abmelden.fest(stand.detail to uhrzeit)
     val e = d?.event
+    // Was das Nachladen waehrenddessen meldet, sagt gleich der Knopf.
+    val sendet = abmelden.vorgang.gesperrt
     var blatt by rememberSaveable { mutableStateOf<AnmeldeArt?>(null) }
     var frage by rememberSaveable { mutableStateOf(false) }
 
@@ -398,7 +404,7 @@ fun VeranstaltungSeite(
     val abmeldbar = e != null && Veranstaltungen.eventAbmeldbar(e, jetzt)
     LaunchedEffect(abmeldbar) { if (!abmeldbar) frage = false }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (e?.meinStand == "wartend" && e.stand != "abgesagt" && !stand.aktualisiert && !abmelden.vorgang.gesperrt && blatt == null) {
+        if (e?.meinStand == "wartend" && e.stand != "abgesagt" && !stand.aktualisiert && !sendet && blatt == null) {
             aktionen.nachladen()
         }
     }
@@ -427,14 +433,14 @@ fun VeranstaltungSeite(
                 when {
                     mitglied == false -> nurMitglieder(NurMitglieder.VERANSTALTUNGEN)
                     stand.laedt && d == null -> Ladekreis()
-                    d != null -> Inhalt(d, jetzt, stand.meldung)
+                    d != null -> Inhalt(d, jetzt, stand.meldung.takeUnless { sendet })
                     fehler == null -> GrauFlaeche {
                         Text("Diese Veranstaltung gibt es nicht (mehr).", style = Entwurf.body, color = f.ink2)
                     }
                 }
             }
             // Hinter einem offenen Blatt hoerte es niemand.
-            Ansage(stand.ansage.takeIf { blatt == null }, warten = BLATT_ZU, gesagt = aktionen.angesagt)
+            Ansage(stand.ansage.takeUnless { sendet || blatt != null }, warten = BLATT_ZU, gesagt = aktionen.angesagt)
         }
         // Unten fest: Preis und "Anmelden", angemeldet "Anmeldung ändern" und "Abmelden".
         e?.let {
@@ -904,12 +910,14 @@ fun AnmeldeBlattInhalt(
         if (aktuell.meinStand == "angemeldet") vorgang.spueren(haptik)
         blatt.weg()
     }
-    // Ein Versuch von davor kam an, auch nach einem Prozessende: Hier gibt es nichts mehr anzumelden.
+    val a = Anmeldung(neu = !aendern, begleitung, bemerkung.trim())
+    // Ein Versuch von davor kam an, auch nach einem Prozessende: Hier gibt es nichts mehr anzumelden. Andere Eingaben bleiben.
     val dabei = VereinLogik.dabei(aktuell)
-    LaunchedEffect(dabei) { if (!aendern && vorgang.stand == Knopfstand.Ruhe && dabei) blatt.weg() }
+    LaunchedEffect(dabei) {
+        if (!aendern && vorgang.stand == Knopfstand.Ruhe && dabei && (!geaendert || a.steht(aktuell))) blatt.weg()
+    }
 
     val absenden: () -> Unit = {
-        val a = Anmeldung(neu = !aendern, begleitung, bemerkung.trim())
         val erwartet = if (aendern) e.meinStand else if (Veranstaltungen.eventNurWarteliste(e, begleitung)) "wartend" else "angemeldet"
         vorgang.senden { schicke(a, erwartet).also { if ((it as? Knopfstand.Gescheitert)?.fehler?.ohneAntwort == true) offen = true } }
     }

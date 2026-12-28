@@ -343,7 +343,10 @@ class VeranstaltungAblaufTest {
         bemerke("vegetarisch ")
         tippe(absenden)
         q.dabei("angemeldet", bemerkung = "vegetarisch")
+        q.e = q.e?.copy(meineGebuehrCent = 1800)
         q.antworte(ohneAntwort)
+        assertEquals("Nachsehen reicht, nichts davon verschwindet noch einmal", 1800, m.stand.detail?.event?.meineGebuehrCent)
+        assertEquals(2, q.geladen)
         warte(400)
         blattOffen(true)
         zaehle("Keine Antwort").assertCountEquals(0)
@@ -411,8 +414,8 @@ class VeranstaltungAblaufTest {
         ansage("Du bist angemeldet.").assertCountEquals(1)
     }
 
-    /** Das Nachladen nach dem Schliessen dauert, und das Blatt ist schon wieder offen. */
-    private fun langsamNachgeladen(beimSenden: Boolean) {
+    /** Das Nachladen nach dem Schliessen dauert, und das Blatt ist schon wieder offen. `dann` passiert vor dessen Ende. */
+    private fun langsamNachgeladen(dann: () -> Unit): Datenbank {
         val q = Datenbank(mitPreis)
         zeigeAnmelden(q)
         tippe(absenden)
@@ -423,21 +426,37 @@ class VeranstaltungAblaufTest {
         tippe("Schließen")
         warte(1_000)
         oeffne("Anmelden")
-        if (beimSenden) tippe(absenden)
+        dann()
         q.wartet = null
         compose.runOnUiThread { langsam.complete(Unit) }
         compose.waitForIdle()
-        if (beimSenden) q.antworte(nein("Du bist schon angemeldet."))
-        warte(1_500)
-        blattOffen(false)
-        zaehle("Du bist angemeldet").assertCountEquals(if (beimSenden) 1 else 2)
+        return q
     }
 
     @Test
-    fun schonAngemeldetSchliesstDasNeueBlatt() = langsamNachgeladen(beimSenden = false)
+    fun schonAngemeldetSchliesstDasNeueBlatt() {
+        langsamNachgeladen {}
+        warte(1_500)
+        blattOffen(false)
+        zaehle("Du bist angemeldet.").assertCountEquals(1)
+    }
 
     @Test
-    fun schonAngemeldetBeimZweitenSenden() = langsamNachgeladen(beimSenden = true)
+    fun schonAngemeldetVerwirftKeineEingaben() {
+        langsamNachgeladen { bemerke("vegan") }
+        warte(1_500)
+        blattOffen(true)
+        compose.onNode(hasSetTextAction() and hasText("vegan")).assertExists()
+    }
+
+    @Test
+    fun schonAngemeldetBeimZweitenSenden() {
+        val q = langsamNachgeladen { tippe(absenden) }
+        q.antworte(nein("Du bist schon angemeldet."))
+        warte(1_500)
+        blattOffen(false)
+        zaehle("Du bist angemeldet").assertCountEquals(1)
+    }
 
     @Test
     fun gedrehtBeimSendenUndBeimHaken() {
@@ -629,22 +648,23 @@ class VeranstaltungAblaufTest {
         zaehle(VereinLogik.AENDERN_OFFEN).assertCountEquals(1)
     }
 
+    /** Mit weniger Begleitpersonen passt die Gruppe, aber das zeigt sich erst nach dem Schliessen. */
     @Test
     fun aendernOhneAntwortUndSpaeterAngekommen() {
-        val q = Datenbank(angemeldet)
+        val q = Datenbank(wartend)
         zeige(q)
         oeffne(aendern)
-        bemerke("vegan")
+        tippe("Eine Begleitperson weniger")
         tippe(speichern)
         q.antworte(ohneAntwort)
         warte(1_500)
-        q.dabei("angemeldet", 1, "vegan")
+        q.dabei("angemeldet", 1)
         tippe("Schließen")
         warte(1_000)
         tippe("Verwerfen")
         warte(1_000)
-        zaehle("Deine Anmeldung ist geändert.").assertCountEquals(1)
-        ansage("Deine Anmeldung ist geändert.").assertCountEquals(1)
+        zaehle("Geändert – du bist jetzt angemeldet.").assertCountEquals(1)
+        ansage("Geändert – du bist jetzt angemeldet.").assertCountEquals(1)
     }
 
     @Test
@@ -759,6 +779,9 @@ class VeranstaltungAblaufTest {
         q.wartet = null
         compose.runOnUiThread { langsam.complete(Unit) }
         compose.waitForIdle()
+        warte(1_000)
+        zaehle("Du bist abgemeldet.").assertCountEquals(0)
+        ansage("Du bist abgemeldet.").assertCountEquals(0)
         q.antworte(nein("Du bist nicht angemeldet."))
         warte(400)
         assertEquals(1, haken)
