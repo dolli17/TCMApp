@@ -466,7 +466,8 @@ class GetraenkeModell(
             return gescheitert(Knopffehler(VereinLogik.nichtEingetragen(posten, m.text), erneut = m.ohneAntwort, erstLesen = true))
         }
         val jetzt = Getraenke.basketSummary(zustand.karte, korb)
-        if (jetzt.count == amKnopf.count && jetzt.lines.associate { it.id to it.preisCent } == amKnopf.lines.associate { it.id to it.preisCent }) return null
+        val gleich = jetzt.lines.associate { it.id to it.preisCent } == amKnopf.lines.associate { it.id to it.preisCent }
+        if (gleich && jetzt.count == amKnopf.count && jetzt.totalCents == amKnopf.totalCents) return null
         val text = VereinLogik.nichtEingetragen(posten, VereinLogik.karteGeaendert(amKnopf.totalCents, jetzt.totalCents))
         return gescheitert(Knopffehler(text, sofort = true, erstLesen = true))
     }

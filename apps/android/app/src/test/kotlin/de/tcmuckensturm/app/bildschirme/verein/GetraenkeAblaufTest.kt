@@ -649,7 +649,7 @@ class GetraenkeAblaufTest {
         assertEquals(listOf("1 wasser"), q.gebucht)
         compose.runOnUiThread { alt.complete(Unit) }
         compose.waitForIdle()
-        assertEquals(270, zustand.karte.first { it.id == "saft" }.preisCent)
+        for (karte in listOf(zustand.karte, m.stand.inhalt!!.karte)) assertEquals(270, karte.first { it.id == "saft" }.preisCent)
     }
 
     /** Ohne neue Karte weiss die App den Preis nicht. Der Korb bleibt, und derselbe Knopf versucht es noch einmal. */
