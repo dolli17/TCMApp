@@ -227,13 +227,18 @@ class VeranstaltungAblaufTest {
     @Test
     fun angemeldetAuchWennDieSeiteDanachNichtLaedt() {
         val q = Datenbank(mitPreis)
-        zeigeAnmelden(q)
+        val m = zeigeAnmelden(q)
         tippe(absenden)
         q.ladbar = false
+        zaehle("Plätze frei").assertCountEquals(1)
         q.antworte(ja("angemeldet"))
         warte(1_500)
         zaehle("Du bist angemeldet").assertCountEquals(1)
         knopf("Abmelden").assertExists()
+        zaehle("Plätze frei").assertCountEquals(0)
+        q.ladbar = true
+        m.neuLaden()
+        zaehle("Plätze frei").assertCountEquals(1)
     }
 
     /** Was vor der Zusage gefragt war, bringt die Seite nicht auf den alten Stand zurueck. */
@@ -375,7 +380,7 @@ class VeranstaltungAblaufTest {
         assertEquals(listOf(Anmeldung(true, 0, ""), Anmeldung(true, 0, "")), q.gesendet)
     }
 
-    /** Angekommen ist der erste Versuch, nicht das, was jetzt im Blatt steht. */
+    /** Angekommen ist der erste Versuch, nicht das, was jetzt im Blatt steht: Von da an aendert es ihn. */
     @Test
     fun ohneAntwortUndDannMitAnderenAngaben() {
         val q = Datenbank(mitPreis)
@@ -391,11 +396,12 @@ class VeranstaltungAblaufTest {
         warte(1_500)
         blattOffen(true)
         zaehle("Du bist schon angemeldet.").assertCountEquals(1)
-        tippe(absendenZuZweit)
+        tippe(speichern)
         q.antworte(ohneAntwort)
         warte(1_500)
         blattOffen(true)
-        zaehle(VereinLogik.ANMELDEN_OFFEN).assertCountEquals(1)
+        zaehle(VereinLogik.AENDERN_OFFEN).assertCountEquals(1)
+        assertEquals(Anmeldung(neu = false, 1, ""), q.gesendet.last())
     }
 
     /** Wer mit offener Antwort schliesst, sieht danach, was jetzt gilt. */
@@ -412,6 +418,19 @@ class VeranstaltungAblaufTest {
         blattOffen(false)
         zaehle("Du bist angemeldet.").assertCountEquals(1)
         ansage("Du bist angemeldet.").assertCountEquals(1)
+    }
+
+    @Test
+    fun ohneAntwortUndSpaeterAufDerWarteliste() {
+        val q = Datenbank(mitPreis)
+        zeigeAnmelden(q)
+        tippe(absenden)
+        q.antworte(ohneAntwort)
+        warte(1_500)
+        q.dabei("wartend")
+        tippe("Schließen")
+        warte(1_500)
+        zaehle("Für dich war kein Platz mehr frei. Du stehst auf der Warteliste.").assertCountEquals(1)
     }
 
     /** Das Nachladen nach dem Schliessen dauert, und das Blatt ist schon wieder offen. `dann` passiert vor dessen Ende. */
@@ -443,10 +462,16 @@ class VeranstaltungAblaufTest {
 
     @Test
     fun schonAngemeldetVerwirftKeineEingaben() {
-        langsamNachgeladen { bemerke("vegan") }
+        val q = langsamNachgeladen { bemerke("vegan") }
         warte(1_500)
         blattOffen(true)
         compose.onNode(hasSetTextAction() and hasText("vegan")).assertExists()
+        tippe(speichern)
+        assertEquals(Anmeldung(neu = false, 0, "vegan"), q.gesendet.last())
+        q.dabei("angemeldet", bemerkung = "vegan")
+        q.antworte(ja("angemeldet"))
+        warte(1_500)
+        blattOffen(false)
     }
 
     @Test
@@ -744,6 +769,18 @@ class VeranstaltungAblaufTest {
         m.neuLaden()
         warte(1_000)
         zaehle("Die Stunden sind schon bestätigt.").assertCountEquals(0)
+    }
+
+    /** Wer wartet, bekommt beim Zurueckkommen den neuen Stand. Ein Nein hat er da noch nicht gelesen. */
+    @Test
+    fun abmeldenNeinUeberstehtDasZurueckkommen() {
+        val q = Datenbank(wartend)
+        zeige(q)
+        abmelden()
+        q.antworte(nein("Die Veranstaltung hat schon begonnen."))
+        warte(1_500)
+        drehen()
+        zaehle("Die Veranstaltung hat schon begonnen.").assertCountEquals(1)
     }
 
     @Test

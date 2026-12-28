@@ -166,8 +166,8 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
     var abmelden by mutableStateOf(Blatt())
         private set
 
-    /** Was hinausging und ohne Antwort blieb: Es gilt vielleicht schon oder kommt noch an. */
-    private var offen = emptySet<Anmeldung>()
+    /** Was hinausging und ohne Antwort blieb, mit dem angekuendigten Stand: Es gilt vielleicht schon oder kommt noch an. */
+    private var offen = emptyMap<Anmeldung, String?>()
     private var abmeldenOffen = false
 
     /** Der eigene Stand in einem Satz, wie ihn die Datenbank zuletzt bestaetigt hat. */
@@ -225,10 +225,9 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
             abmeldenOffen = false
             return VereinLogik.ABGEMELDET
         }
-        val a = offen.firstOrNull { it.steht(e) } ?: return null
+        val (a, erwartet) = offen.entries.firstOrNull { it.key.steht(e) } ?: return null
         offen -= a
-        // Beim Aendern erwartet, was die Seite noch zeigt: Sonst ist man nachgerueckt.
-        return VereinLogik.anmeldeSatz(a, e.meinStand.orEmpty(), erwartet = if (a.neu) e.meinStand else stand.detail?.event?.meinStand)
+        return VereinLogik.anmeldeSatz(a, e.meinStand.orEmpty(), erwartet)
     }
 
     /** Was jetzt in der Datenbank steht. Null: Es laesst sich nicht laden, also ist nichts bewiesen. */
@@ -263,9 +262,10 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
         val dabei = when (r) {
             is Schreibergebnis.Ok -> r.wert
             is Schreibergebnis.Fehler -> {
-                if (r.ohneAntwort && !schon) offen += a
-                val da = if (r.ohneAntwort || nochmal) nachsehen() else null
-                da?.takeIf { !schon && a.steht(it) }?.meinStand ?: return Knopfstand.Gescheitert(
+                if (r.ohneAntwort && !schon) offen += a to erwartet
+                // Auch nach einem Nein: Kam ein anderer Versuch an, aendert das Blatt von da an diese Anmeldung.
+                val da = if (r.ohneAntwort || nochmal || offen.isNotEmpty()) nachsehen() else null
+                da?.takeIf { (r.ohneAntwort || nochmal) && !schon && a.steht(it) }?.meinStand ?: return Knopfstand.Gescheitert(
                     if (!r.ohneAntwort) Knopffehler(r.meldung)
                     else Knopffehler(if (a.neu) VereinLogik.ANMELDEN_OFFEN else VereinLogik.AENDERN_OFFEN, erneut = true, ohneAntwort = true),
                 )
@@ -304,9 +304,9 @@ class VeranstaltungModell(private val daten: VeranstaltungQuelle, private val id
      * ohne hat [nachsehen] sie gerade geladen.
      */
     private fun geschafft(antwort: Boolean, neu: (MitgliedEvent) -> MitgliedEvent) {
-        offen = emptySet()
+        offen = emptyMap()
         stand = stand.copy(
-            detail = if (antwort) stand.detail?.let { VeranstaltungDetail(neu(it.event), wartePlatz = null) } else stand.detail,
+            detail = if (antwort) stand.detail?.let { VeranstaltungDetail(neu(it.event), wartePlatz = null, belegungGilt = false) } else stand.detail,
             meldung = null,
             ansage = null,
         )
@@ -404,7 +404,9 @@ fun VeranstaltungSeite(
     val abmeldbar = e != null && Veranstaltungen.eventAbmeldbar(e, jetzt)
     LaunchedEffect(abmeldbar) { if (!abmeldbar) frage = false }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        if (e?.meinStand == "wartend" && e.stand != "abgesagt" && !stand.aktualisiert && !sendet && blatt == null) {
+        // Ein Nein am Knopf hat noch niemand gelesen; erst Ziehen zum Neuladen raeumt es weg.
+        val nein = (abmelden.vorgang.stand as? Knopfstand.Gescheitert)?.fehler?.ohneAntwort == false
+        if (e?.meinStand == "wartend" && e.stand != "abgesagt" && !stand.aktualisiert && !sendet && !nein && blatt == null) {
             aktionen.nachladen()
         }
     }
@@ -652,7 +654,7 @@ private fun Inhalt(d: VeranstaltungDetail, jetzt: Instant, meldung: String?) {
         }
     }
 
-    Eckdaten(e, jetzt, Modifier.padding(top = 14.dp))
+    Eckdaten(e, jetzt, d.belegungGilt, Modifier.padding(top = 14.dp))
 
     val text = e.beschreibung?.trim()
     if (!text.isNullOrEmpty()) {
@@ -799,7 +801,7 @@ private fun MeinStand(d: VeranstaltungDetail, jetzt: Instant) {
 
 /** Die Eckdaten wie im Entwurf: Symbol, Text und grau der Zusatz, dazwischen eine feine Linie. */
 @Composable
-private fun Eckdaten(e: MitgliedEvent, jetzt: Instant, modifier: Modifier) {
+private fun Eckdaten(e: MitgliedEvent, jetzt: Instant, belegungGilt: Boolean, modifier: Modifier) {
     val context = LocalContext.current
     val abgesagt = e.stand == "abgesagt"
     val (tag, uhr) = VereinLogik.tagUndUhr(e)
@@ -830,7 +832,7 @@ private fun Eckdaten(e: MitgliedEvent, jetzt: Instant, modifier: Modifier) {
                 "Anmeldeschluss ${VereinLogik.tagLang(Veranstaltungen.eventSchluss(e))}",
                 if (!abgesagt && (e.gebuehrCent ?: 0) != 0 && e.meinStand == "angemeldet") "Wer sich danach abmeldet, zahlt trotzdem." else null,
             )
-            if (!abgesagt) {
+            if (!abgesagt && belegungGilt) {
                 Trennlinie(38.dp)
                 Eckzeile(Symbol.raster, VereinLogik.platzText(e))
             }
@@ -892,7 +894,7 @@ fun AnmeldeBlattInhalt(
     // Dahinter ist nach dem Absenden schon neu geladen.
     val e = blatt.fest(aktuell)
     val arbeitsdienst = e.art == "arbeitseinsatz"
-    val aendern = art == AnmeldeArt.AENDERN
+    var aendern by rememberSaveable { mutableStateOf(art == AnmeldeArt.AENDERN) }
     var begleitung by rememberSaveable { mutableIntStateOf(if (aendern) e.meineBegleitpersonen ?: 0 else 0) }
     var bemerkung by rememberSaveable { mutableStateOf(if (aendern) e.meineBemerkung ?: "" else "") }
     val geaendert = if (aendern) {
@@ -911,10 +913,11 @@ fun AnmeldeBlattInhalt(
         blatt.weg()
     }
     val a = Anmeldung(neu = !aendern, begleitung, bemerkung.trim())
-    // Ein Versuch von davor kam an, auch nach einem Prozessende: Hier gibt es nichts mehr anzumelden. Andere Eingaben bleiben.
-    val dabei = VereinLogik.dabei(aktuell)
+    // Ein Versuch von davor kam an, auch nach einem Prozessende. Steht hier schon anderes, aendert das Blatt ihn.
+    val dabei = VereinLogik.dabei(e)
     LaunchedEffect(dabei) {
-        if (!aendern && vorgang.stand == Knopfstand.Ruhe && dabei && (!geaendert || a.steht(aktuell))) blatt.weg()
+        if (aendern || !dabei) return@LaunchedEffect
+        if (vorgang.stand == Knopfstand.Ruhe && (!geaendert || a.steht(e))) blatt.weg() else aendern = true
     }
 
     val absenden: () -> Unit = {
