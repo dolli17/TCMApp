@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { berlinDay, formatCents, isoDateLabel, type AktePartner } from "@tcm/core";
 import {
   beitragsartZuordnen, beitragsgemeinschaftAufloesen, beitragszuordnungEntfernen,
@@ -12,7 +12,8 @@ import { Listenzeile } from "@/components/Listenzeile";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckfrage } from "@/components/Rueckfrage";
-import { meldungZeigen, Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
 
 /** Eine Zeile aus beitragszuordnungen(p_mitgliedschaft_id). */
 export interface BeitragsZeile {
@@ -41,9 +42,8 @@ export interface BeitragsZeile {
 export function BeitragsartenKarte({
   personId,
   mitgliedschaftId,
-  zeilen,
   beitragsarten,
-  gemeinschaft,
+  ...stand
 }: {
   personId: string;
   mitgliedschaftId: string | null;
@@ -58,8 +58,9 @@ export function BeitragsartenKarte({
     paarArten: Beitragsart[];
   };
 }) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [laeuft, starte] = useTransition();
+  const { meldung, setMeldung, laeuft, starte, abschicken, absenden } = useAbschluss();
+  // Die neue Zeile kommt erst, wenn das Formular geht: Sonst rutschte es unter dem Haken weg.
+  const { zeilen, gemeinschaft } = useGehalten(stand, meldung);
   const [offen, setOffen] = useState(false);
   const [korrektur, setKorrektur] = useState(false);
   const [gemeinschaftOffen, setGemeinschaftOffen] = useState<"bilden" | "aufloesen" | null>(null);
@@ -69,14 +70,6 @@ export function BeitragsartenKarte({
   const naechsterJanuar = `${Number(heute.slice(0, 4)) + 1}-01-01`;
   const laufend = zeilen.find((z) => z.gueltig_ab <= heute && (!z.gueltig_bis || z.gueltig_bis >= heute));
 
-  function abschicken(fd: FormData) {
-    starte(async () => {
-      const e = await beitragsartZuordnen(fd);
-      setMeldung({ ok: e.ok, text: e.meldung });
-      if (e.ok) setOffen(false);
-    });
-  }
-
   function entfernen(id: string) {
     starte(async () => {
       const e = await beitragszuordnungEntfernen(personId, id);
@@ -84,14 +77,12 @@ export function BeitragsartenKarte({
     });
   }
 
-  function aufloesen() {
-    if (!besteht) return;
-    starte(async () => {
-      const e = await beitragsgemeinschaftAufloesen(personId, besteht.partner.person_id, besteht.id);
-      setGemeinschaftOffen(null);
-      meldungZeigen({ ok: e.ok, text: e.meldung });
-    });
+  /** Karte und Blatt teilen sich die Meldung: Keins zeigt die des anderen. */
+  function gemeinschaftZeigen(was: typeof gemeinschaftOffen) {
+    setMeldung(null);
+    setGemeinschaftOffen(was);
   }
+  const gemeinschaftZu = () => gemeinschaftZeigen(null);
 
   if (!mitgliedschaftId) {
     return (
@@ -112,7 +103,7 @@ export function BeitragsartenKarte({
             : "Heute gilt keine Beitragsart – es entsteht kein Jahresbeitrag."}
         </p>
 
-        {meldung && <Rueckmeldung meldung={meldung} />}
+        {meldung && !gemeinschaftOffen && <Rueckmeldung meldung={meldung} />}
 
         {zeilen.length > 0 && (
           <ul className="liste-gruppe" aria-label="Zuordnungen">
@@ -153,7 +144,7 @@ export function BeitragsartenKarte({
             <span className="beschreibung">
               Um die Beitragsart zu wechseln, erst die Gemeinschaft auflösen.
             </span>
-            <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setGemeinschaftOffen("aufloesen")}>
+            <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => gemeinschaftZeigen("aufloesen")}>
               Beitragsgemeinschaft auflösen
             </button>
           </div>
@@ -164,7 +155,7 @@ export function BeitragsartenKarte({
             {laufend ? "Beitragsart wechseln" : "Beitragsart zuordnen"}
           </button>
         ) : (
-          <form action={abschicken}>
+          <form onSubmit={absenden(beitragsartZuordnen, () => setOffen(false))}>
             <input type="hidden" name="person" value={personId} />
             <input type="hidden" name="mitgliedschaft" value={mitgliedschaftId} />
             <div className="formraster">
@@ -209,14 +200,14 @@ export function BeitragsartenKarte({
                 Abbrechen
               </button>
               <button className="knopf haupt" disabled={laeuft}>
-                <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Speichern</KnopfInhalt>
+                <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gespeichert…">Speichern</KnopfInhalt>
               </button>
             </div>
           </form>
         )}
 
         {!besteht && !offen && gemeinschaft.moeglich && (
-          <button type="button" className="knopf leise" disabled={laeuft} onClick={() => setGemeinschaftOffen("bilden")}>
+          <button type="button" className="knopf leise" onClick={() => gemeinschaftZeigen("bilden")} {...gesperrt(laeuft)}>
             Beitragsgemeinschaft bilden
           </button>
         )}
@@ -229,20 +220,28 @@ export function BeitragsartenKarte({
           mitgliedschaftId={mitgliedschaftId}
           personen={gemeinschaft.personen}
           paarArten={gemeinschaft.paarArten}
-          onSchliessen={() => setGemeinschaftOffen(null)}
+          meldung={meldung}
+          laeuft={laeuft}
+          abschicken={abschicken}
+          onSchliessen={gemeinschaftZu}
         />
       )}
-      {gemeinschaftOffen === "aufloesen" && (
-        <Rueckfrage name="Beitragsgemeinschaft auflösen?" onAbbrechen={() => setGemeinschaftOffen(null)}>
+      {gemeinschaftOffen === "aufloesen" && besteht && (
+        <Rueckfrage name="Beitragsgemeinschaft auflösen?" onAbbrechen={gemeinschaftZu}>
           <span>
             <strong>Beitragsgemeinschaft auflösen?</strong> Ab dem nächsten 01.01. zahlen beide wieder einzeln.
             Beide bekommen eine Nachricht.
           </span>
           <span className="knopfreihe">
-            <button data-laden type="button" className="knopf gefahr klein" disabled={laeuft} onClick={aufloesen}>
-              Auflösen
+            <button
+              type="button"
+              className="knopf gefahr klein"
+              disabled={laeuft}
+              onClick={() => abschicken(() => beitragsgemeinschaftAufloesen(personId, besteht.partner.person_id, besteht.id), gemeinschaftZu, undToast(gemeinschaftZu))}
+            >
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird aufgelöst…">Auflösen</KnopfInhalt>
             </button>
-            <button type="button" className="knopf leise klein" disabled={laeuft} onClick={() => setGemeinschaftOffen(null)}>
+            <button type="button" className="knopf leise klein" onClick={gemeinschaftZu} {...gesperrt(laeuft)}>
               Abbrechen
             </button>
           </span>

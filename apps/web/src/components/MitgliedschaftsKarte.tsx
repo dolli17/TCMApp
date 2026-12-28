@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { berlinDay, isoDateLabel, kuendigungStand, type AkteMitgliedschaft } from "@tcm/core";
 import {
   kuendigungBestaetigen,
@@ -9,7 +9,8 @@ import {
 } from "@/app/admin/mitglieder/[id]/aktionen";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung, type Ergebnis } from "@/components/Rueckmeldung";
+import { useAbschluss, useGehalten } from "@/lib/abschluss";
 
 interface Props {
   personId: string;
@@ -31,8 +32,8 @@ interface Props {
  * wirklich tut. Kein window.confirm.
  */
 export function MitgliedschaftsKarte(props: Props) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [laeuft, starte] = useTransition();
+  const { meldung, setMeldung, laeuft, starte, absenden } = useAbschluss();
+  const { mitgliedschaften } = useGehalten(props, meldung);
   const [beendenOffen, setBeendenOffen] = useState(false);
 
   const heute = berlinDay(new Date());
@@ -40,14 +41,13 @@ export function MitgliedschaftsKarte(props: Props) {
   const jahresende = `${heute.slice(0, 4)}-12-31`;
   const [ende, setEnde] = useState(jahresende);
 
-  const ms = props.mitgliedschaften[0] ?? null;
+  const ms = mitgliedschaften[0] ?? null;
   const stand = ms ? kuendigungStand(ms, heute) : null;
 
-  function tun(aktion: () => Promise<{ ok: boolean; meldung: string }>, danach?: () => void) {
+  function tun(aktion: () => Promise<Ergebnis>) {
     starte(async () => {
       const e = await aktion();
       setMeldung({ ok: e.ok, text: e.meldung });
-      if (e.ok) danach?.();
     });
   }
 
@@ -116,7 +116,7 @@ export function MitgliedschaftsKarte(props: Props) {
             Austritt eintragen
           </button>
         ) : (
-          <form action={(fd) => tun(() => mitgliedschaftBeenden(fd), () => setBeendenOffen(false))}>
+          <form onSubmit={absenden(mitgliedschaftBeenden, () => setBeendenOffen(false))}>
             <input type="hidden" name="person" value={props.personId} />
             <input type="hidden" name="mitgliedschaft" value={ms.id} />
             <div className="formraster">
@@ -145,7 +145,7 @@ export function MitgliedschaftsKarte(props: Props) {
                 Abbrechen
               </button>
               <button className="knopf gefahr" disabled={laeuft}>
-                <KnopfInhalt laedt={laeuft} ladetext="Wird eingetragen…">
+                <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird eingetragen…">
                   {ende ? `Zum ${isoDateLabel(ende)} beenden` : "Wirklich beenden"}
                 </KnopfInhalt>
               </button>

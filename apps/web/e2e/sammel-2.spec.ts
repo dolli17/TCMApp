@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { anmelden, erfolgIn, NUTZER, PERSON_ID } from "./hilfen";
+import { anmelden, erfolgIn, hakenHalten, NUTZER, PERSON_ID } from "./hilfen";
 import { formatCents, formatCentsZahl } from "@tcm/core";
 import { sqlLokal, sqlWert } from "./lokale-db";
 import { zeileIn } from "./verwaltung-hilfen";
@@ -41,6 +41,7 @@ test.describe("W1 Wieder aufnehmen", () => {
   });
 
   test("die Akte eines Ausgetretenen nimmt ihn mit neuer Mitgliedschaft wieder auf", async ({ page }) => {
+    const haken = await hakenHalten(page);
     await anmelden(page, NUTZER.vorstand);
     await page.goto(`/admin/mitglieder/${otto}`);
     const profil = page.getByRole("region", { name: "Profil" });
@@ -53,7 +54,11 @@ test.describe("W1 Wieder aufnehmen", () => {
     await blatt.getByLabel("Beitragsart").selectOption({ index: 1 });
     await blatt.getByRole("button", { name: "Wieder aufnehmen" }).click();
 
-    await expect(erfolgIn(page)).toContainText("Wieder aufgenommen.");
+    // Die Akte dahinter zeigt schon das Mitglied, das Blatt bleibt noch für den Haken.
+    await haken.steht();
+    await expect(page.locator("main .statusmarke").first()).toHaveText("Mitglied");
+    await expect(blatt).toBeVisible();
+    await haken.weiter();
     await expect(blatt).toBeHidden();
     await expect(profil.locator(".statusmarke").first()).toHaveText("Mitglied");
     await expect(page.getByRole("button", { name: "Wieder aufnehmen" })).toHaveCount(0);
@@ -72,6 +77,11 @@ test.describe("W1 Wieder aufnehmen", () => {
     await blatt.getByLabel("Beitragsart").selectOption({ index: 1 });
     await blatt.getByRole("button", { name: "Wieder aufnehmen" }).click();
     await expect(blatt.locator(".hinweis.fehler")).toContainText("Der Beginn liegt vor dem Ende der letzten Mitgliedschaft.");
+    // Was gewählt war, bleibt stehen, und Escape wirft es nicht ohne Rückfrage weg.
+    await expect(blatt.locator('input[name="beginn"]')).toHaveValue("2025-06-01");
+    await expect(blatt.getByLabel("Beitragsart")).not.toHaveValue("");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Eingaben verwerfen?" })).toBeVisible();
   });
 });
 

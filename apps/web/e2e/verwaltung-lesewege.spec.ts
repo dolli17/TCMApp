@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { anmelden, erfolgIn, NUTZER, PASSWORT, testName } from "./hilfen";
+import { aktionenHalten, anmelden, erfolgIn, NUTZER, PASSWORT, testName } from "./hilfen";
 import { istLokalerStack, sqlLokal, sqlWert } from "./lokale-db";
 import { alsKonto, blatt, diesesJahr, mitgliedLoeschen, zeileIn } from "./verwaltung-hilfen";
 
@@ -43,13 +43,22 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await karte.getByRole("button", { name: "Schlüssel ausgeben" }).click();
     await expect(blatt(page)).toContainText(/Der Verein fordert 50,00\s€ Schlüsselpfand, fällig heute\./);
     await blatt(page).getByRole("button", { name: "Ausgeben", exact: true }).click();
-    await expect(erfolgIn(page)).toHaveText("Schlüssel ausgegeben.");
+    await expect(blatt(page)).toHaveCount(0);
     await expect(karte).toContainText("Schlüssel ausgegeben, Pfand noch offen.");
     await karte.getByRole("button", { name: "Schlüssel zurücknehmen" }).click();
     const zurueck = rueckfrage(page, "Schlüssel zurücknehmen?");
     await expect(zurueck).toContainText("Das offene Pfand wird storniert.");
+    // Erst beim zweiten Mal klappt es: Der Fehler des ersten Versuchs geht damit.
+    const fehler = page.locator(".toast-ort .hinweis.fehler"), aktion = await aktionenHalten(page);
     await zurueck.getByRole("button", { name: "Schlüssel zurücknehmen" }).click();
+    await aktion.verliere();
+    await expect(fehler).toContainText("Es kam keine Antwort.");
+    await karte.getByRole("button", { name: "Schlüssel zurücknehmen" }).click();
+    await zurueck.getByRole("button", { name: "Schlüssel zurücknehmen" }).click();
+    await aktion.antworte();
     await expect(karte).toContainText("Kein Schlüssel ausgegeben.");
+    await expect(fehler).toHaveCount(0);
+    await page.unrouteAll({ behavior: "wait" });
 
     // Altbestand: keine Forderung, beim Zurücknehmen bleibt ein Hinweis.
     await karte.getByRole("button", { name: "Schlüssel ausgeben" }).click();
@@ -67,10 +76,23 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await expect(page.getByRole("heading", { name: "Schlüsselpfand", level: 1 })).toBeVisible();
     const zeile = zeileIn(page, "Hinweise zum Schlüsselpfand", nachname);
     await expect(zeile).toContainText(/Pfand zurückzahlen · 50,00\s€/);
-    await zeile.getByRole("button", { name: `Hinweis zu Test ${nachname} abhaken` }).click();
-    await rueckfrage(page, "Hinweis abhaken?").getByRole("button", { name: "Abhaken" }).click();
-    await expect(erfolgIn(page)).toHaveText("Hinweis abgehakt.");
+    // Die Rückfrage geht auch bei einem Fehler zu. Der Grund kommt als Toast: Über einer langen Liste sähe ihn niemand.
+    const abhaken = async () => {
+      await zeile.getByRole("button", { name: `Hinweis zu Test ${nachname} abhaken` }).click();
+      await rueckfrage(page, "Hinweis abhaken?").getByRole("button", { name: "Abhaken" }).click();
+    };
+    const inDerListe = await aktionenHalten(page);
+    await abhaken();
+    await inDerListe.verliere();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(fehler).toContainText("Es kam keine Antwort.");
+    await expect(page.locator(".hinweis.fehler")).toHaveCount(1);
+    await abhaken();
+    await inDerListe.antworte();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(zeile).toHaveCount(0);
+    await expect(fehler).toHaveCount(0);
+    await page.unrouteAll({ behavior: "wait" });
 
     await mitgliedLoeschen(page, adresse, nachname);
   });
@@ -94,7 +116,6 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await expect(karte).toContainText("Konto erloschen (AC04)");
     await karte.getByRole("button", { name: "Sperre aufheben" }).click();
     await rueckfrage(page, "Sperre aufheben?").getByRole("button", { name: "Sperre aufheben" }).click();
-    await expect(erfolgIn(page)).toHaveText("Sperre aufgehoben.");
     await expect(karte.getByRole("button", { name: "Sperre aufheben" })).toHaveCount(0);
     await expect(karte.getByRole("button", { name: "Widerrufen" })).toBeVisible();
 
@@ -114,8 +135,13 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
       (o, name) => o.map((x) => (x as HTMLOptionElement).value).find((v) => v.startsWith(name)), `Bo ${nachname}`);
     expect(partner).toBeTruthy();
     await blatt(page).getByLabel("Partner").fill(partner!);
+    // Danach gibt es keine Beitragsart mehr zu wählen. Das Blatt zeigt trotzdem bis zum Schluss, was gewählt war.
+    await page.evaluate(() => new MutationObserver(() => {
+      if (document.querySelector("dialog[open]")?.textContent?.includes("Es gibt keine aktive")) document.body.dataset.leer = "";
+    }).observe(document.body, { childList: true, subtree: true }));
     await blatt(page).getByRole("button", { name: "Beitragsgemeinschaft bilden" }).click();
-    await expect(erfolgIn(page)).toHaveText("Beitragsgemeinschaft gebildet.");
+    await expect(blatt(page)).toHaveCount(0);
+    await expect(page.locator("body")).not.toHaveAttribute("data-leer");
     await expect(karte).toContainText(`Beitragsgemeinschaft mit Bo ${nachname}`);
     // In einer Gemeinschaft lehnt die Datenbank den einzelnen Wechsel ab.
     await expect(karte.getByRole("button", { name: /^Beitragsart (wechseln|zuordnen)$/ })).toHaveCount(0);
@@ -124,7 +150,6 @@ test.describe("Verwaltung: Schlüssel, Geld und Rechtstexte", () => {
     await expect(karte).toContainText(`Beitragsgemeinschaft mit Alex ${nachname}`);
     await karte.getByRole("button", { name: "Beitragsgemeinschaft auflösen" }).click();
     await rueckfrage(page, "Beitragsgemeinschaft auflösen?").getByRole("button", { name: "Auflösen" }).click();
-    await expect(erfolgIn(page)).toHaveText("Beitragsgemeinschaft aufgelöst.");
     await expect(karte.getByRole("button", { name: "Beitragsgemeinschaft bilden" })).toBeVisible();
 
     // Löschen geht erst, wenn der Arbeitsdienst abgerechnet ist; der Austritt

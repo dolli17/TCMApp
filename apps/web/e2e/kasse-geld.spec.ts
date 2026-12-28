@@ -88,7 +88,7 @@ async function beitragZuordnen(page: Page, adresse: string, art: RegExp) {
   const wert = await auswahl.locator("option", { hasText: art }).first().getAttribute("value");
   await auswahl.selectOption(wert!);
   await karte.getByRole("button", { name: "Speichern" }).click();
-  await expect(erfolgIn(karte)).toContainText("Beitragsart zugeordnet.", { timeout: 20_000 });
+  await expect(auswahl).toBeHidden({ timeout: 20_000 });
 }
 
 /** Eine Gläubiger-IBAN, falls keine gesetzt ist: ohne sie entsteht keine Bankdatei. Der Seed setzt eine. */
@@ -230,8 +230,9 @@ test.describe("Arbeitsdienst", () => {
     const karte = page.getByRole("region", { name: `Soll je Beitragsart ${jahr}` });
     if ((await sollFeld(page, jahr).inputValue()) === stunden) return;
     await sollFeld(page, jahr).fill(stunden);
-    await karte.getByRole("region", { name: "Ungespeicherte Änderungen" }).getByRole("button", { name: "Speichern" }).click();
-    await expect(erfolg(page)).toHaveText("Das Soll ist gespeichert.", { timeout: 20_000 });
+    const leiste = karte.getByRole("region", { name: "Ungespeicherte Änderungen" });
+    await leiste.getByRole("button", { name: "Speichern" }).click();
+    await expect(leiste).toBeHidden({ timeout: 20_000 });
     await page.reload();
     await expect(sollFeld(page, jahr)).toHaveValue(stunden, { timeout: 20_000 });
   }
@@ -267,7 +268,7 @@ test.describe("Arbeitsdienst", () => {
     await page.goto(`/admin/einstellungen/arbeitsdienst?jahr=${jahr}`);
     await erste.fill(vorher);
     await leiste.getByRole("button", { name: "Speichern" }).click();
-    await expect(erfolg(page)).toBeVisible({ timeout: 20_000 });
+    await expect(leiste).toBeHidden({ timeout: 20_000 });
   });
 
   test("Soll-Stunden setzen, Einsatz eintragen; ein abgerechnetes Jahr bleibt fest", async ({ page }) => {

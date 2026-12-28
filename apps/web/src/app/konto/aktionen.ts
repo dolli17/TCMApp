@@ -21,6 +21,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 export interface AktionsErgebnis {
   ok: boolean;
   meldung: string;
+  mehr?: boolean;
 }
 
 /**
@@ -132,7 +133,7 @@ export async function kuendigungEinreichen(formData: FormData): Promise<AktionsE
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   neuLaden("/konto/loeschen");
-  return { ok: true, meldung: KUENDIGUNG_TEXT.eingereicht };
+  return { ok: true, meldung: KUENDIGUNG_TEXT.eingereicht, mehr: true };
 }
 
 /** Eine eingereichte, noch nicht bestätigte Kündigung zurücknehmen. */
@@ -142,7 +143,7 @@ export async function kuendigungZuruecknehmen(): Promise<AktionsErgebnis> {
   if (error) return { ok: false, meldung: translateDbError(error) };
 
   neuLaden("/konto/loeschen");
-  return { ok: true, meldung: KUENDIGUNG_TEXT.zurueckgenommen };
+  return { ok: true, meldung: KUENDIGUNG_TEXT.zurueckgenommen, mehr: true };
 }
 
 /**

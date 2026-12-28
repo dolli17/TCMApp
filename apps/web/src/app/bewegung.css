@@ -177,7 +177,7 @@
   display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; pointer-events: none;
 }
 .knopf-form > .knopf-ergebnis { opacity: 0; color: var(--on-brand); }
-.knopf .knopf-ergebnis > svg { width: 18px; height: 18px; flex: none; }
+:is(.knopf, button) .knopf-ergebnis > svg { width: 18px; height: 18px; flex: none; } /* .knopf im :is hält den Vorrang vor „.knopf svg“ */
 .knopf-ergebnis path { stroke-dasharray: 1; }
 .knopf-erneut { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
 @media (forced-colors: active) { /* Farbflächen verschwinden hier: ein Streifen am unteren Rand */

@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "@playwright/test";
+import { expect, type Locator, type Page, type Route } from "@playwright/test";
 
 /**
  * Gemeinsames Rüstzeug der E2E-Tests: Konten und feste Kennungen aus
@@ -215,6 +215,84 @@ export async function erwarteKapsel(knopf: Locator, timeout = 15_000) {
     if (!k.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) return "verdeckt";
     return [...(k.closest("dialog") ?? document).querySelectorAll(".hinweis.erfolg")].some(zuSehen) ? "steht zweimal da" : "steht im Knopf";
   }), { timeout, intervals: [50] }).toBe("steht im Knopf");
+}
+
+/**
+ * Hält den Haken im Knopf an, bis der Test ihn mit `weiter` zu Ende spielen lässt: So hängt nichts daran, wie
+ * schnell der Rechner ist. Vor dem ersten Seitenaufruf aufrufen.
+ */
+export async function hakenHalten(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { angehalten: Animation[] }, echt = Element.prototype.animate;
+    w.angehalten = [];
+    Element.prototype.animate = function (...was) {
+      const a = echt.apply(this, was);
+      if (this.closest(".knopf-ergebnis")) {
+        a.pause();
+        w.angehalten.push(a);
+      }
+      return a;
+    };
+  });
+  return {
+    steht: () => expect.poll(() => page.evaluate(() => (window as unknown as { angehalten: Animation[] }).angehalten.length), { timeout: 15_000 }).toBeGreaterThan(0),
+    /** Lässt sie laufen und wartet, bis auch der Knopf ihr Ende erfahren hat. */
+    weiter: () => page.evaluate(async () => {
+      const alle = (window as unknown as { angehalten: Animation[] }).angehalten.splice(0);
+      alle.forEach((a) => a.play());
+      await Promise.allSettled(alle.map((a) => a.finished));
+      await new Promise((f) => requestAnimationFrame(() => requestAnimationFrame(f)));
+    }),
+  };
+}
+
+/** Hält jede Server-Aktion fest, bis der Test sie laufen oder abreißen lässt. */
+export async function aktionenHalten(page: Page) {
+  const offen: Route[] = [];
+  let gesamt = 0;
+  await page.route("**/*", async (route) => {
+    if (!route.request().headers()["next-action"]) return route.fallback();
+    gesamt++;
+    offen.push(route);
+  });
+  const naechste = async () => {
+    await expect.poll(() => offen.length).toBeGreaterThan(0);
+    return offen.shift()!;
+  };
+  return {
+    anzahl: () => gesamt,
+    unterwegs: () => expect.poll(() => offen.length).toBeGreaterThan(0),
+    /** Antwort und neu geladene Seite kommen zusammen an. */
+    async antworte() {
+      const route = await naechste();
+      await route.fulfill({ response: await route.fetch() });
+    },
+    verliere: async () => (await naechste()).abort("connectionreset"),
+  };
+}
+
+/**
+ * Lässt das Ergebnis einer Server-Aktion gleich durch und hält die neu geladene Seite dahinter zurück, bis der Test
+ * sie mit `weiter` schickt: So kommt beides an, wenn die Seite langsam lädt. Nach dem Seitenaufruf aufrufen.
+ */
+export async function seiteHalten(page: Page) {
+  await page.evaluate(() => {
+    const echt = window.fetch;
+    window.fetch = async (...was) => {
+      const antwort = await echt(...was);
+      if (!new Headers(was[1]?.headers).has("next-action")) return antwort;
+      const alles = new Uint8Array(await antwort.arrayBuffer());
+      // Je Zeile „<Nummer>:<Inhalt>“, ein Zeichen je Byte. Nach der mit dem Ergebnis ist Schluss.
+      const text = new TextDecoder("latin1").decode(alles), schnitt = text.indexOf("\n", text.search(/^\w+:\{"ok":/m)) + 1;
+      return new Response(new ReadableStream({
+        start(strom) {
+          strom.enqueue(alles.slice(0, schnitt));
+          (window as unknown as { seite: () => void }).seite = () => { strom.enqueue(alles.slice(schnitt)); strom.close(); };
+        },
+      }), antwort);
+    };
+  });
+  return { weiter: () => page.evaluate(() => (window as unknown as { seite: () => void }).seite()) };
 }
 
 /**

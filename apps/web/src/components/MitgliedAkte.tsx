@@ -445,19 +445,15 @@ export async function MitgliedAkte({ id, herkunft, reiter }: {
           {s && !s.ende && (
             <Link className="akte-karte beenden" href={teil("mitgliedschaft")}>Mitgliedschaft beenden …</Link>
           )}
-          {ausgetreten && s?.ende && (
-            <section className="akte-karte wieder-karte" aria-labelledby="h-akte-wieder">
-              <h2 id="h-akte-wieder">Ausgetreten</h2>
-              <p className="geld-info">Mitglied bis {datum(s.ende)}</p>
-              <WiederAufnehmen
-                personId={id}
-                name={name}
-                heute={heuteTag}
-                fruehestens={naechsterTag(s.ende)}
-                beitragsarten={aufnahmeArten}
-              />
-            </section>
-          )}
+          {/* Immer da, damit das Blatt nach dem Speichern noch den Haken zeigen kann. */}
+          <WiederAufnehmen
+            personId={id}
+            name={name}
+            heute={heuteTag}
+            ende={ausgetreten && s ? s.ende : null}
+            fruehestens={naechsterTag(s?.ende ?? heuteTag)}
+            beitragsarten={aufnahmeArten}
+          />
         </div>
       </div>
     </div>

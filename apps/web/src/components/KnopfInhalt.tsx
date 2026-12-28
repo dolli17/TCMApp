@@ -3,7 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ausgeloest } from "@/components/KnopfBewegung";
 import { meldungZeigen, type Meldung } from "@/components/Rueckmeldung";
-import { ansageOrt, knopfVorgang, type KnopfVorgang } from "@/lib/knopf-vorgang";
+import { vermerken } from "@/components/VerwerfenFrage";
+import { ansagen, ansageOrt, knopfVorgang, type KnopfVorgang } from "@/lib/knopf-vorgang";
 
 /** Warum es nicht geklappt hat. Je Versuch ein neues Objekt, denn jeder zählt für sich. */
 export interface Fehlschlag {
@@ -21,10 +22,10 @@ function erfolgAus(ladetext: string): string {
 }
 
 type Erfolg = { erfolg?: undefined; verdeckt?: undefined } | {
-  /** Die Meldung des Formulars. Der Knopf zeigt sie, wenn sie `amKnopf` trägt: nur wo er stehen bleibt und sie nicht mehr sagt als „hat geklappt“. */
+  /** Die Meldung des Formulars. Der Knopf zeigt sie, wenn sie `amKnopf` trägt und nicht mehr sagt als „hat geklappt“. Mit `danach` zeigt er nur den Haken und wechselt dann (useAbschluss). */
   erfolg: Meldung | null;
-  /** Den Haken konnte niemand sehen, der Knopf geht still zurück: Diese Meldung sagt es, ohne `amKnopf`. */
-  verdeckt: (meldung: Meldung) => void;
+  /** Den Haken konnte niemand sehen, der Knopf geht still zurück: Diese Meldung sagt es, ohne `amKnopf`. Mit `danach` kommt sie immer als Toast. */
+  verdeckt?: (meldung: Meldung) => void;
 };
 
 /**
@@ -37,6 +38,9 @@ type Erfolg = { erfolg?: undefined; verdeckt?: undefined } | {
  *
  * Gesehen ist ein Erfolg erst, wenn der Haken steht und der Knopf dabei zu sehen ist. Sonst
  * sagt es die Meldung: über `verdeckt`, und ist der Knopf ganz weg, als Toast.
+ *
+ * Trägt die Meldung `danach` (useAbschluss), bleibt es beim Haken, und dann geht es weiter. Geht
+ * jemand vorher selbst weg, entfällt der Wechsel.
  *
  * Der Knopf braucht `disabled`, solange `laedt` gilt: Vor dem Start der App, und für
  * die übrigen Knöpfe. Am geklickten macht lib/knopf-vorgang.ts daraus eine Sperre, die
@@ -56,19 +60,44 @@ export function KnopfInhalt({ laedt, ladetext, erfolg, verdeckt, fehler, childre
   const letzter = useRef(erfolg);
   /** Der Erfolg, bis der Haken zu sehen war oder die Meldung es sagt. */
   const ungesehen = useRef<Meldung | null>(null);
+  /** Der geplante Wechsel, bis er dran war. Ohne `jetzt` entfällt er, und es bleibt die Meldung. */
+  const wechsel = useRef<((gesehen: boolean, jetzt?: boolean) => void) | null>(null);
   // Was beim Klick auf dem Knopf stand, bleibt bis zum Ergebnis, auch wenn jemand derweil tippt.
   const beschriftung = useRef<ReactNode>(null);
-  if (!laedt || !beschriftung.current) beschriftung.current = fehler?.erneut ? <Erneut>{children}</Erneut> : children;
+  if (!(laedt || erfolg?.danach) || !beschriftung.current) beschriftung.current = fehler?.erneut ? <Erneut>{children}</Erneut> : children;
 
   // Die Meldung ist oft vor dem Ende von `laedt` da: Beim Seitenwechsel wartet React damit auf die neue Seite.
   useLayoutEffect(() => {
     if (erfolg === letzter.current) return; // React blendet den Knopf nur wieder ein
     letzter.current = erfolg;
-    ungesehen.current = erfolg?.amKnopf ? erfolg : null;
+    ungesehen.current = erfolg?.amKnopf && !erfolg.danach ? erfolg : null;
+    const k = ort.current?.closest("button"), v = vorgang.current;
+    if (!k || !erfolg) return;
+    if (!erfolg.ok) {
+      // Nicht erst mit dem Ende von `laedt`: Solange die Seite neu lädt, ginge das Blatt sonst ohne Nachfrage zu.
+      if (v) vermerken(k, "fehler");
+      return;
+    }
+    const danach = erfolg.danach;
+    if (!v && !ausgeloest(k)) return; // das Ergebnis eines Nachbarn
+    if (v) vermerken(k, "gespeichert"); // sonst war es vielleicht doch ein Nachbar, der inzwischen weg ist
+    if (!danach) return;
+    // Beginnt mit der Antwort und nicht erst, wenn `laedt` endet: Das wartet auf die neu geladene Seite.
+    const weiter = (gesehen: boolean, jetzt = true) => {
+      if (wechsel.current !== weiter) return; // nur einmal, auch wenn der Haken danach noch zu Ende spielt
+      wechsel.current = null;
+      danach(jetzt);
+      if (gesehen && erfolg.amKnopf) ansagen(erfolg.text);
+      else meldungZeigen({ ok: true, text: erfolg.text });
+      if (v) setTimeout(v.ende, 100); // falls der Knopf doch stehen bleibt
+    };
+    wechsel.current = weiter;
+    if (v) v.erfolg(null, weiter);
+    else weiter(false);
   }, [erfolg]);
 
   /** Als ungesehen gilt er, bis die neue Meldung wirklich da ist: Geht das Blatt gerade zu, sagt es noch der Toast. */
-  const sagen = () => { if (ungesehen.current) verdeckt?.({ ...ungesehen.current, amKnopf: false }); };
+  const sagen = () => { if (ungesehen.current) (verdeckt ?? meldungZeigen)({ ...ungesehen.current, amKnopf: false }); };
 
   // Vor dem nächsten Bild: Sonst wäre der Knopf kurz grau und der Fokus weg.
   useLayoutEffect(() => {
@@ -76,14 +105,22 @@ export function KnopfInhalt({ laedt, ladetext, erfolg, verdeckt, fehler, childre
     if (!k) return;
     ansageOrt(k);
     if (laedt) {
-      sagen(); // ein Nachbar mit demselben `laedt` war schneller als der Haken
+      // ein Nachbar mit demselben `laedt` war schneller als der Haken
+      wechsel.current?.(false);
+      sagen();
       vorgang.current?.ende();
       vorgang.current = ausgeloest(k) ? knopfVorgang(k, ladetext) : null;
+      if (vorgang.current && erfolg !== undefined) vermerken(k, "abgeschickt"); // sonst erführe hier niemand, wie es ausging
       bekannt.current = fehler;
       return vorgang.current?.entsperren;
     }
     const v = vorgang.current, neu = ungesehen.current;
     vorgang.current = null; // jedes Ergebnis nur einmal: Der Effekt läuft auch, wenn React den Knopf nur wieder einblendet
+    if (v && erfolg !== undefined) vermerken(k, "fehler"); // nach einem Erfolg steht hier schon nichts mehr
+    if (wechsel.current) {
+      if (!v) wechsel.current(false);
+      return v?.ende;
+    }
     const gesehen = (ja: boolean) => {
       if (ungesehen.current !== neu) return;
       if (ja) ungesehen.current = null;
@@ -103,6 +140,9 @@ export function KnopfInhalt({ laedt, ladetext, erfolg, verdeckt, fehler, childre
     if (ungesehen.current) meldungZeigen(ungesehen.current);
     ungesehen.current = null;
   }, []);
+
+  // Jemand hat selbst geschlossen: Der geplante Wechsel entfällt. Nicht im Layout-Effekt, der endet auch beim Ausblenden.
+  useEffect(() => () => wechsel.current?.(false, false), []);
 
   return (
     <span ref={ort} className="knopf-inhalt">

@@ -12,6 +12,7 @@ import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Leerzustand } from "@/components/Leerzustand";
 import { Rueckmeldung, useMeldung } from "@/components/Rueckmeldung";
 import { SperrGrund } from "@/components/SperrGrund";
+import { useAbschluss } from "@/lib/abschluss";
 
 /** Eine Zeile von kiosk_geraete(). Ort und „zuletzt gesehen“ sind oft leer. */
 export type ThekenZeile = Omit<
@@ -86,10 +87,9 @@ export function ThekeAnlegen() {
  * mehr und bucht nichts.
  */
 export function ThekenGeraete({ geraete }: { geraete: ThekenZeile[] }) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  const { meldung, setMeldung, laeuft, starte, abschicken } = useAbschluss();
   const [offen, setOffen] = useState<ThekenZeile | null>(null);
   const [form, setForm] = useState({ name: "", ort: "", passwort: "" });
-  const [laeuft, starte] = useTransition();
 
   function oeffnen(g: ThekenZeile) {
     setOffen(g);
@@ -120,6 +120,7 @@ export function ThekenGeraete({ geraete }: { geraete: ThekenZeile[] }) {
                 ].filter(Boolean).join(" · ")}
                 neben={!g.aktiv ? <span className="statusmarke grau">stillgelegt</span> : undefined}
                 onClick={() => oeffnen(g)}
+                gesperrt={laeuft}
               />
             </li>
           ))}
@@ -143,39 +144,36 @@ export function ThekenGeraete({ geraete }: { geraete: ThekenZeile[] }) {
             type="button"
             className="knopf haupt block gross"
             disabled={laeuft || form.name.trim() === ""}
-            onClick={() =>
-              starte(async () => {
-                const e = await thekeSpeichern(offen.id, form.name, form.ort);
-                setMeldung({ ok: e.ok, text: e.meldung });
-                if (e.ok) setOffen(null);
-              })
-            }
+            onClick={() => abschicken(() => thekeSpeichern(offen.id, form.name, form.ort), () => setOffen(null))}
           >
-            <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">Änderungen speichern</KnopfInhalt>
+            <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gespeichert…">Änderungen speichern</KnopfInhalt>
           </button>
 
-          <h3 className="dpl">Neues Passwort</h3>
-          <div className="formraster">
-            <HinweisFeld className="breit" name="Passwort" hinweis={`Mindestens ${THEKE_PASSWORT_MIN} Zeichen.`}>
-              {(angaben) => (
-                <input {...angaben} type="password" autoComplete="new-password" value={form.passwort} onChange={(e) => setForm({ ...form, passwort: e.target.value })} />
-              )}
-            </HinweisFeld>
-          </div>
-          <button
-            type="button"
-            className="knopf leise block"
-            disabled={laeuft || thekePasswortPruefen(form.passwort) !== null}
-            onClick={() =>
-              starte(async () => {
-                const e = await thekePasswortSetzen(offen.id, form.passwort);
-                setMeldung({ ok: e.ok, text: e.meldung });
-                if (e.ok) setForm({ ...form, passwort: "" });
-              })
-            }
-          >
-            Passwort setzen
-          </button>
+          {/* Ein eigener Teil des Blatts: „Änderungen speichern“ schickt das Passwort nicht mit (VerwerfenFrage). */}
+          <section style={{ display: "contents" }}>
+            <h3 className="dpl">Neues Passwort</h3>
+            <div className="formraster">
+              <HinweisFeld className="breit" name="Passwort" hinweis={`Mindestens ${THEKE_PASSWORT_MIN} Zeichen.`}>
+                {(angaben) => (
+                  <input {...angaben} type="password" autoComplete="new-password" value={form.passwort} onChange={(e) => setForm({ ...form, passwort: e.target.value })} />
+                )}
+              </HinweisFeld>
+            </div>
+            <button
+              type="button"
+              className="knopf leise block"
+              disabled={laeuft || thekePasswortPruefen(form.passwort) !== null}
+              onClick={() =>
+                starte(async () => {
+                  const e = await thekePasswortSetzen(offen.id, form.passwort);
+                  setMeldung({ ok: e.ok, text: e.meldung });
+                  if (e.ok) setForm({ ...form, passwort: "" });
+                })
+              }
+            >
+              Passwort setzen
+            </button>
+          </section>
 
           <div className="liste-gruppe">
             <Listenzeile

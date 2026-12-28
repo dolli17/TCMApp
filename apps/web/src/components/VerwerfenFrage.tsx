@@ -3,6 +3,22 @@
 import { useEffect, useRef, useState, type RefObject, type SyntheticEvent } from "react";
 import { Rueckfrage } from "./Rueckfrage";
 
+/** Der Teil eines Blatts, der für sich gespeichert wird. An ihm steht, dass etwas eingegeben ist. */
+const teil = (el: Element) => el.closest<HTMLElement>("form, section, dialog");
+/** Nur das hat jemand zu verlieren. Was abgeschickt ist (`data-geaendert="abgeschickt"`), nicht. */
+const GEAENDERT = '[data-geaendert=""]';
+
+/**
+ * Was der Knopf abschickt, gilt nicht mehr als geändert. Nach einem Fehler wieder; was jemand derweil eingibt, bleibt
+ * geändert, auch wenn das Abgeschickte gespeichert ist.
+ */
+export function vermerken(k: Element, was: "abgeschickt" | "gespeichert" | "fehler") {
+  const wo = teil(k);
+  if (wo?.dataset.geaendert !== (was === "abgeschickt" ? "" : "abgeschickt")) return;
+  if (was === "gespeichert") delete wo.dataset.geaendert;
+  else wo.dataset.geaendert = was === "fehler" ? "" : was;
+}
+
 /**
  * Schutz vor verlorenen Eingaben in einem Fenster (U60)
  *
@@ -17,8 +33,6 @@ import { Rueckfrage } from "./Rueckfrage";
  * eingesetzt.
  */
 export function useVerwerfenFrage(dialog: RefObject<HTMLDialogElement | null>, onClose: () => void) {
-  // Ein Ref statt Zustand: jede Eingabe neu zu rendern wäre unnötig.
-  const geaendert = useRef(false);
   const [frage, setFrage] = useState(false);
   // Der Fokus landet auf dem harmlosen Knopf, Enter verwirft also nichts.
   const zurueck = useRef<HTMLButtonElement>(null);
@@ -27,8 +41,14 @@ export function useVerwerfenFrage(dialog: RefObject<HTMLDialogElement | null>, o
     if (frage) zurueck.current?.focus();
   }, [frage]);
 
+  /** Was gerade jemand zu verlieren hätte: das ganze Blatt oder Teile davon. */
+  const geaendert = () => {
+    const d = dialog.current;
+    return d ? [d, ...d.querySelectorAll<HTMLElement>(GEAENDERT)].filter((el) => el.matches(GEAENDERT)) : [];
+  };
+
   function schliessenVersuchen() {
-    if (geaendert.current) setFrage(true);
+    if (geaendert().length > 0) setFrage(true);
     else dialog.current?.close();
   }
 
@@ -39,17 +59,19 @@ export function useVerwerfenFrage(dialog: RefObject<HTMLDialogElement | null>, o
       // Fenster mit.
       if (e.target !== dialog.current) return;
       // Das nächste Öffnen beginnt leer.
-      geaendert.current = false;
+      geaendert().forEach((el) => delete el.dataset.geaendert);
       setFrage(false);
       onClose();
     },
-    onInput: () => {
-      geaendert.current = true;
+    onInput: (e: SyntheticEvent) => {
+      const wo = teil(e.target as Element);
+      if (wo) wo.dataset.geaendert = "";
     },
-    // Abgeschickt ist nicht verloren: React leert das Formular danach ohnehin.
-    onSubmit: () => {
-      geaendert.current = false;
-    },
+    // Abgeschickt ist nicht verloren. Ein Formular mit `action` leert React danach sogar, auch nach einem Fehler.
+    onSubmit: (e: SyntheticEvent) => geaendert().forEach((el) => {
+      if (e.isDefaultPrevented()) el.dataset.geaendert = "abgeschickt";
+      else delete el.dataset.geaendert;
+    }),
     onClick: (e: SyntheticEvent) => {
       // Das Ziel ist nur dann der Dialog selbst, wenn wirklich daneben
       // geklickt wurde.

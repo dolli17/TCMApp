@@ -1,14 +1,15 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { berlinDay, formatCents, isoDateLabel } from "@tcm/core";
 import { beitragsgemeinschaftBilden } from "@/app/admin/mitglieder/[id]/finanz-aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
 import type { PersonWahl } from "@/components/ForderungAnlegen";
 import { HinweisFeld } from "@/components/HinweisFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { meldungZeigen, mitAntwort, Rueckmeldung, useNochOffen } from "@/components/Rueckmeldung";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
 import { SperrGrund } from "@/components/SperrGrund";
+import type { useAbschluss } from "@/lib/abschluss";
 import type { Beitragsart } from "@/lib/beitragsarten";
 
 /**
@@ -22,6 +23,9 @@ export function BeitragsgemeinschaftBlatt({
   personen,
   paarArten,
   onSchliessen,
+  meldung,
+  laeuft,
+  abschicken,
 }: {
   personId: string;
   mitgliedschaftId: string;
@@ -29,14 +33,12 @@ export function BeitragsgemeinschaftBlatt({
   personen: PersonWahl[];
   paarArten: Beitragsart[];
   onSchliessen: () => void;
-}) {
+  /** Aus der Karte: Sie sperrt den Auslöser, bis die Antwort da ist, und hält so lange Personen und Beitragsarten fest. */
+} & Pick<ReturnType<typeof useAbschluss>, "meldung" | "laeuft" | "abschicken">) {
   const [name, setName] = useState("");
   const [art, setArt] = useState(paarArten.length === 1 ? paarArten[0]!.id : "");
   const [abDiesemJahr, setAbDiesemJahr] = useState(false);
   const [hinweis, setHinweis] = useState("");
-  const [fehler, setFehler] = useState<string | null>(null);
-  const [laeuft, starte] = useTransition();
-  const nochOffen = useNochOffen();
 
   const partner = personen.find((p) => p.name === name.trim());
   const naechsterJanuar = `${Number(berlinDay(new Date()).slice(0, 4)) + 1}-01-01`;
@@ -47,27 +49,21 @@ export function BeitragsgemeinschaftBlatt({
 
   function bilden() {
     if (!partner || art === "") return;
-    setFehler(null);
-    starte(async () => {
-      const e = await mitAntwort(beitragsgemeinschaftBilden({
-        personId, mitgliedschaftId, partnerId: partner.id, beitragsartId: art, abDiesemJahr, hinweis,
-      }));
-      if (!e.ok) return nochOffen.current ? setFehler(e.meldung) : meldungZeigen({ ok: false, text: e.meldung });
-      onSchliessen();
-      meldungZeigen({ ok: true, text: e.meldung });
-    });
+    abschicken(() => beitragsgemeinschaftBilden({
+      personId, mitgliedschaftId, partnerId: partner.id, beitragsartId: art, abDiesemJahr, hinweis,
+    }), onSchliessen);
   }
 
   return (
     <FensterKnopf titel="Beitragsgemeinschaft bilden" offen onSchliessen={onSchliessen}>
-      {fehler && <Rueckmeldung meldung={{ ok: false, text: fehler }} />}
+      {meldung && <Rueckmeldung meldung={meldung} />}
       <div className="formraster">
         <HinweisFeld className="breit" name="Partner" hinweis="Namen tippen und in der Liste wählen.">
           {(angaben) => (
             <>
               <input
                 {...angaben}
-                list="gemeinschaft-personen" value={name} disabled={laeuft} autoComplete="off"
+                list="gemeinschaft-personen" value={name} autoComplete="off"
                 onChange={(e) => setName(e.target.value)}
               />
               <datalist id="gemeinschaft-personen">
@@ -78,7 +74,7 @@ export function BeitragsgemeinschaftBlatt({
         </HinweisFeld>
         <label className="breit">
           <span>Beitragsart</span>
-          <select value={art} disabled={laeuft} onChange={(e) => setArt(e.target.value)}>
+          <select value={art} onChange={(e) => setArt(e.target.value)}>
             <option value="" disabled>Bitte wählen</option>
             {paarArten.map((b) => {
               const preis = abDiesemJahr ? b.preis_cent : b.folgepreis_cent;
@@ -87,12 +83,12 @@ export function BeitragsgemeinschaftBlatt({
           </select>
         </label>
         <label className="schalter">
-          <input type="checkbox" checked={abDiesemJahr} disabled={laeuft} onChange={(e) => setAbDiesemJahr(e.target.checked)} />
+          <input type="checkbox" checked={abDiesemJahr} onChange={(e) => setAbDiesemJahr(e.target.checked)} />
           <span>Schon ab diesem Jahr</span>
         </label>
         <label className="breit">
           <span>Hinweis (freiwillig)</span>
-          <input placeholder=" " type="text" value={hinweis} disabled={laeuft} maxLength={500} onChange={(e) => setHinweis(e.target.value)} />
+          <input placeholder=" " type="text" value={hinweis} maxLength={500} onChange={(e) => setHinweis(e.target.value)} />
         </label>
       </div>
       <p className="blatt-erklaerung">
@@ -102,7 +98,7 @@ export function BeitragsgemeinschaftBlatt({
       </p>
       <div className="fenster-fuss haftend">
         <button type="button" className="knopf haupt block" disabled={laeuft || grund !== null} onClick={bilden}>
-          <KnopfInhalt laedt={laeuft} ladetext="Wird gebildet…">Beitragsgemeinschaft bilden</KnopfInhalt>
+          <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gebildet…">Beitragsgemeinschaft bilden</KnopfInhalt>
         </button>
         {!laeuft && <SperrGrund grund={grund} />}
       </div>

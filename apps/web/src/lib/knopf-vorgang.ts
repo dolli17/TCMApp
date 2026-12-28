@@ -13,6 +13,8 @@ import { fokusZurueck, massNehmen, ruhen } from "@/components/KnopfBewegung";
 const BALKEN_AB = 300;
 /** So lange steht das Ergebnis, bevor der Knopf zurückgeht. */
 const STEHT = 1500;
+/** Vom bestätigten Erfolg bis zum Wechsel, wenn es danach weitergeht: 340 ms Kreis, 240 ms Haken. */
+const BIS_ZUM_WECHSEL = 580;
 /** So lange dauert der rote Kreis; danach klappt der Grund auf (KnopfMitGrund). */
 export const KREIS_ROT = 220;
 
@@ -89,6 +91,37 @@ function sperren(k: HTMLButtonElement, statt = false) {
   };
 }
 
+/** Sagt etwas auf der Seite an, nachdem das Blatt darüber zu ist: Bis dahin ist sie für Screenreader stumm. */
+export function ansagen(text: string) {
+  const ort = ansageOrt(document.body), gesagt = document.createTextNode(text);
+  setTimeout(() => ort.replaceChildren(gesagt), 100);
+  setTimeout(() => gesagt.remove(), 100 + STEHT);
+}
+
+/**
+ * Abgeschickt ist abgeschickt: Eingaben und weitere Klicks im Blatt oder in der Karte dieses Knopfs ändern nichts
+ * mehr, ohne dass etwas grau wird. Weggehen geht immer: Escape, der Klick neben das Blatt, ✕ und ein Link.
+ * „Abbrechen“ in einer Rückfrage sperrt das Bauteil selbst (`gesperrt`). Gibt zurück, wie man es wieder aufhebt.
+ */
+export function stilllegen(k: HTMLElement) {
+  const wo = k.closest("dialog") ?? k.closest("section") ?? k.closest("form") ?? k;
+  const werte = new Map([...wo.querySelectorAll<HTMLInputElement>("input, select, textarea")].map((el) => [el as Element, el.value]));
+  const halt = (e: Event) => {
+    const ziel = e.target as HTMLInputElement, wert = werte.get(ziel);
+    if (ziel === wo && wo.matches("dialog") || ziel.closest(".blatt-zu, a, .rueckfrage-blatt .leise")) return;
+    if (ziel.closest("dialog") !== k.closest("dialog")) return; // „Eingaben verwerfen?“ über dem Blatt
+    // Tasten nur im Feld, und nicht die des Browsers (neu laden, zurück): Knöpfe hält schon „click“ an.
+    if (e instanceof KeyboardEvent && (wert === undefined || e.ctrlKey || e.metaKey || e.altKey || /^(Escape|Tab|F\d+)$/.test(e.key))) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    // Was sich nicht vorher anhalten lässt: Wortvorschläge am Telefon, das Mausrad im Zahlenfeld.
+    if (e.type === "input" && wert !== undefined) ziel.value = wert;
+  };
+  const arten = ["mousedown", "click", "keydown", "beforeinput", "input", "change", "submit"];
+  arten.forEach((a) => wo.addEventListener(a, halt, true));
+  return () => arten.forEach((a) => wo.removeEventListener(a, halt, true));
+}
+
 export type KnopfVorgang = ReturnType<typeof knopfVorgang>;
 
 /** Beginnt einen Vorgang: Der Knopf bleibt unten, ist gesperrt und füllt sich ab 300 ms. */
@@ -117,6 +150,8 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
 
   const seit = performance.now();
   const entsperren = sperren(k, true);
+  /** Bis zum Wechsel bleibt der Knopf auch für Screenreader gesperrt, obwohl React ihn schon freigibt. */
+  let ruht = false;
   /** „voll“ (gefüllter Knopf), „getoent“ oder leer: Text- und Symbolknöpfe behalten den Kreisel. */
   const art = getComputedStyle(k).getPropertyValue("--knopf-balken").trim();
   k.dataset.abbild = "";
@@ -142,6 +177,8 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
   nach(BALKEN_AB, () => sage(ladetext));
 
   let oeffnen = () => {};
+  let steht = false;
+  let gleich: ReturnType<typeof setTimeout> | undefined;
   let verdeckt: Animation | undefined;
   /** Grund und Rand des Knopfs. Ab jetzt zeichnet sie die Schicht, der Knopf selbst ist durchsichtig. */
   function flaeche() {
@@ -154,16 +191,42 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
   }
   const farbe = (name: string) => ({ backgroundColor: `var(${name})`, boxShadow: "inset 0 0 0 0 transparent" });
 
+  /**
+   * Schreibt das letzte Bild ins DOM. Nur das kennt das Abbild, mit dem ein Blatt hinausgleitet (BlattGeist):
+   * Dort stünde sonst wieder der blaue Knopf. Nicht mit commitStyles: Safari schreibt den Anfang fest, wenn das
+   * Ende dem Wert ohne Bewegung gleicht, und der Haken fehlte.
+   */
+  function festhalten() {
+    steht = true;
+    for (const a of [...bewegungen, verdeckt]) {
+      const e = a?.effect as KeyframeEffect | undefined, el = e?.target as HTMLElement | undefined;
+      if (!e || !el) continue;
+      for (const was of Object.keys(e.getKeyframes()[0]!) as "opacity"[]) {
+        if (!/^(offset|computedOffset|easing|composite)$/.test(was)) el.style[was] = getComputedStyle(el)[was];
+      }
+    }
+  }
+
   /** Alles weg, der Knopf ist wieder er selbst. */
   function ende() {
+    if (steht) { // erst nach dem Abbild, das im selben Zug entsteht, in dem das Blatt verschwindet
+      clearTimeout(gleich);
+      gleich = setTimeout(() => {
+        steht = false;
+        for (const el of [k, label]) for (const was of ["background-color", "border-color", "box-shadow", "opacity"]) el.style.removeProperty(was);
+        ende();
+      });
+      return;
+    }
     uhren.splice(0).forEach(clearTimeout);
-    bewegungen.splice(0).forEach((a) => a.cancel());
+    bewegungen.splice(0).forEach((a) => { a.oncancel = null; a.cancel(); });
     verdeckt?.cancel();
     schichten.splice(0).forEach((el) => el.remove());
     oeffnen();
     oeffnen = () => {};
     k.removeEventListener("click", ende, true);
     removeEventListener("resize", neueBreite);
+    document.removeEventListener("visibilitychange", zurueckgekehrt);
     delete k.dataset.stand;
     verstumme();
     void ruhen(k);
@@ -172,6 +235,7 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
   let breite = 0;
   let gedreht = ende;
   function neueBreite() { if (b() !== breite) gedreht(); }
+  function zurueckgekehrt() { if (!document.hidden) gedreht(); }
   /** Die Schicht `w` breit, in der Mitte des Knopfs. */
   const mass = (w: number) => {
     const rand = parseFloat(getComputedStyle(k).borderTopWidth);
@@ -189,15 +253,18 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
   }
 
   return {
-    entsperren,
+    entsperren() { entsperren(); if (ruht) k.setAttribute("aria-disabled", "true"); },
     ende,
 
     /**
      * Kreis mit Haken, dann Kapsel mit kurzem Text, dann zurück. Gesperrt, bis die Kapsel steht.
      * `gesehen` kommt einmal, sobald der Haken gezeichnet ist. War der Knopf dann oder schon am
      * Anfang nicht zu sehen, geht er still zurück. Nach `ende` kommt es nicht mehr.
+     *
+     * Ohne `text` geht es danach weiter: Es bleibt beim Haken. Wer dreht oder von einem anderen Tab
+     * zurückkommt, wartet nicht mehr darauf, auch nicht, wenn der Browser die Bewegung abbricht.
      */
-    erfolg(text: string, gesehen: (ja: boolean) => void) {
+    erfolg(text: string | null, gesehen: (ja: boolean) => void) {
       if (!art || !zuSehen(k)) { // ohne Fläche keine Kapsel
         ende();
         return gesehen(false);
@@ -206,16 +273,21 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
       /** Kommt vom Ende der Animation, nicht von der Uhr: Stockt der Rechner, sähe den Haken sonst niemand. Sagt, ob es weitergeht. */
       const hakenSteht = () => {
         if (!offen) return true;
+        if (text === null && document.hidden) return false; // zurueckgekehrt macht weiter
         offen = false;
         const ja = zuSehen(k);
-        if (ja) sage(text);
-        else ende();
+        if (!ja) ende();
+        else if (text === null) festhalten();
+        else sage(text);
         gesehen(ja);
         return ja;
       };
       uhren.splice(0).forEach(clearTimeout);
       const voll = !still && performance.now() - seit > BALKEN_AB ? 180 : 0;
-      oeffnen = sperren(k);
+      if (text === null) {
+        ruht = true; // stillgelegt hat das Blatt schon useAbschluss
+        oeffnen = () => { ruht = false; k.removeAttribute("aria-disabled"); };
+      } else oeffnen = sperren(k);
       k.dataset.stand = "erfolg";
       breite = b();
       addEventListener("resize", neueBreite);
@@ -227,16 +299,25 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
 
       const da = dazu(neu("knopf-ergebnis", HAKEN), form);
       const wort = neu("");
-      wort.textContent = text;
+      wort.textContent = text ?? "";
       da.append(wort);
       const kapsel = da.offsetWidth + 30;
-      if (kapsel > breite) wort.remove(); // schmaler Knopf: der Haken genügt
+      if (text === null || kapsel > breite) wort.remove(); // schmaler Knopf: der Haken genügt
 
-      /** Ohne Formen: Der ganze Knopf wird grün. */
+      /** Ohne Formen: Der ganze Knopf wird grün. Vor dem Wechsel blendet er zum fertigen Kreis über. */
       const ruhig = (dauer: number) => {
         const grund = flaeche();
         wortRaus(dauer);
         bewege(balken, { opacity: 0 }, dauer);
+        if (text === null) {
+          const kreis = { ...farbe("--green-satt"), ...mass(h()) };
+          bewege(dazu(neu("knopf-form")), [{ ...grund, opacity: 1 }, { ...grund, opacity: 0 }], dauer);
+          bewege(form, [{ ...kreis, opacity: 0 }, { ...kreis, opacity: 1 }], dauer);
+          const haken = bewege(da, { opacity: [1, 1] }, BIS_ZUM_WECHSEL);
+          haken.onfinish = hakenSteht;
+          haken.oncancel = gedreht;
+          return;
+        }
         bewege(form, [grund, farbe("--green-satt")], dauer);
         bewege(da, { opacity: [0, 1] }, dauer).onfinish = () => {
           if (!hakenSteht()) return;
@@ -251,7 +332,7 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
         };
       };
       /** Die Maße stimmen nicht mehr. Das Ergebnis bleibt trotzdem stehen, sonst sähe es niemand. */
-      gedreht = () => {
+      gedreht = text === null ? () => { if (offen) { offen = false; ende(); gesehen(false); } } : () => {
         uhren.splice(0).forEach(clearTimeout);
         bewegungen.splice(0).forEach((a) => a.cancel());
         breite = b();
@@ -261,15 +342,15 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
 
       if (voll) bewege(balken, { translate: [getComputedStyle(balken).translate, stelle(1)] }, voll);
       else fuellt.pause();
-      nach(voll, () => {
+      const los = () => {
         if (still) return ruhig(120);
         const grund = flaeche();
         wortRaus();
-        bewege(balken, { opacity: 0 }, 80);
+        bewege(balken, { opacity: 0 }, 80, text === null ? voll : 0); // vor dem Wechsel läuft er voll, während der Kreis schon entsteht
         bewege(form, [grund, farbe("--green-satt")], 260);
-        const kreis = mass(h()), mitte = "-50% -50%";
-        bewege(form, [{ ...mass(breite), scale: 1 }, { ...kreis, scale: 0.94 }], 340, 0, SCHWUNG);
-        bewege(form, { scale: [0.94, 1] }, 240, 340, FEDER);
+        const kreis = mass(h()), mitte = "-50% -50%", klein = k.matches(".gefahr") ? 1 : 0.94; // Rotes federt nicht
+        bewege(form, [{ ...mass(breite), scale: 1 }, { ...kreis, scale: klein }], 340, 0, SCHWUNG);
+        bewege(form, { scale: [klein, 1] }, 240, 340, FEDER);
         bewege(da, { opacity: [0, 1], translate: ["-9px -50%", "-9px -50%"] }, 60, 300);
         const haken = zeige(da.querySelector("path")!, { strokeDashoffset: [1, 0] }, 240, 340);
         if (wort.isConnected) {
@@ -277,8 +358,9 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
           bewege(da, { translate: ["-9px -50%", mitte] }, 440, 580);
           zeige(wort, { opacity: [0, 1] }, 120, 580 + 200);
         }
+        if (text === null) haken.oncancel = gedreht;
         haken.onfinish = () => {
-          if (!hakenSteht()) return;
+          if (!hakenSteht() || text === null) return;
           nach(440, frei);
           nach(440 + STEHT, () => {
             gedreht = ende;
@@ -290,7 +372,10 @@ export function knopfVorgang(k: HTMLButtonElement, ladetext: string) {
             nach(480, ende);
           });
         };
-      });
+      };
+      if (text !== null) return nach(voll, los);
+      document.addEventListener("visibilitychange", zurueckgekehrt);
+      los();
     },
 
     /** Der Balken hält an, roter Kreis mit „!“, dann zurück. Der Knopf ist schon wieder frei. */

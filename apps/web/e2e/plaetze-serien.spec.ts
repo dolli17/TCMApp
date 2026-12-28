@@ -166,11 +166,11 @@ test.describe("Plätze und Buchungsarten", () => {
     await anlegen.getByLabel("Name", { exact: true }).fill(name);
     await anlegen.getByLabel("Kurzname").fill("ZZ");
     await anlegen.getByRole("button", { name: "Platz anlegen" }).click();
-    await expect(erfolg(page)).toContainText("angelegt", { timeout: 15_000 });
+    await expect(anlegen).toHaveCount(0, { timeout: 15_000 });
 
     const namen = async () =>
       (await abschnitt.getByRole("list", { name: "Plätze" }).locator("> li .titel").allTextContents()).map((t) => t.trim());
-    // Die Liste kommt erst nach der Meldung neu vom Server.
+    // Die Liste kommt neu vom Server.
     await expect.poll(async () => (await namen()).includes(name), { timeout: 15_000 }).toBe(true);
     const vorher = await namen();
     const stelle = vorher.indexOf(name);
@@ -217,7 +217,7 @@ test.describe("Plätze und Buchungsarten", () => {
       await neu.getByLabel("Name").fill(BUCHUNGSART.name);
       await neu.getByLabel("Wofür").selectOption("sperrung");
       await neu.getByRole("button", { name: "Speichern" }).click();
-      await expect(erfolg(page)).toHaveText("Buchungsart gespeichert.", { timeout: 15_000 });
+      await expect(neu).toHaveCount(0, { timeout: 15_000 });
     }
     await expect(zeile).toHaveCount(1);
 
@@ -231,7 +231,7 @@ test.describe("Plätze und Buchungsarten", () => {
     await expect(fenster.getByLabel("Dauer in Minuten")).toHaveCount(0);
     await fenster.getByLabel(/^Aktiv/).check();
     await fenster.getByRole("button", { name: "Speichern" }).click();
-    await expect(erfolg(page)).toHaveText("Buchungsart gespeichert.", { timeout: 15_000 });
+    await expect(fenster).toHaveCount(0, { timeout: 15_000 });
     await expect(zeile.locator("th .arten-name")).toHaveText(name);
     await expect(zeile).toContainText("Sperre");
     await expect(zeile.getByRole("switch", { name: `${name} aktiv` })).toBeChecked();

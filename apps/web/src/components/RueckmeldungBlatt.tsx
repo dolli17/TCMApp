@@ -1,7 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useState, useTransition, type FormEvent } from "react";
+import { useState } from "react";
 import { RUECKMELDUNG_GRENZEN, type Rueckmeldungsart } from "@tcm/core";
 import { rueckmeldungAnlegen } from "@/app/konto/ideen/aktionen";
 import { FensterKnopf } from "@/components/FensterKnopf";
@@ -9,7 +8,8 @@ import { GruppenZeile, IconKachel } from "@/components/Gruppe";
 import { HinweisFeld } from "@/components/HinweisFeld";
 import { KontoSymbol } from "@/components/KontoSymbole";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { meldungZeigen, Rueckmeldung, type Meldung } from "@/components/Rueckmeldung";
+import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { gesperrt, useAbschluss } from "@/lib/abschluss";
 
 // Die Hinweise lauten wie in iOS und Android (IdeenLogik dort).
 const TEXT: Record<Rueckmeldungsart, { titel: string; senden: string; titelHinweis: string; hinweis: string }> = {
@@ -39,11 +39,9 @@ export function RueckmeldungBlatt({
   start: Rueckmeldungsart;
   als: "knopf" | "zeile" | "leise";
 }) {
-  const router = useRouter();
   const [offen, setOffen] = useState(false);
   const [art, setArt] = useState<Rueckmeldungsart>(start);
-  const [meldung, setMeldung] = useState<Meldung | null>(null);
-  const [laeuft, starte] = useTransition();
+  const { meldung, setMeldung, laeuft, absenden } = useAbschluss();
   const text = TEXT[art];
 
   function oeffnen() {
@@ -52,31 +50,21 @@ export function RueckmeldungBlatt({
     setOffen(true);
   }
 
-  // onSubmit statt action: Eine Formular-Action leert die Felder nach jedem
-  // Durchlauf, auch wenn die Datenbank ablehnt (etwa nach 5 Meldungen am Tag).
-  function abschicken(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
+  const senden = absenden((fd) => {
     fd.set("art", art);
-    starte(async () => {
-      const r = await rueckmeldungAnlegen(fd);
-      if (!r.ok) return setMeldung({ ok: false, text: r.meldung });
-      setMeldung(null);
-      setOffen(false);
-      meldungZeigen({ ok: true, text: r.meldung });
-      if (art === "idee") router.refresh();
-    });
-  }
+    return rueckmeldungAnlegen(fd);
+  }, () => setOffen(false));
 
   const ausloeser =
     als === "zeile" ? (
       <GruppenZeile
         titel={TEXT[start].titel}
         onClick={oeffnen}
+        gesperrt={laeuft}
         kachel={<IconKachel><KontoSymbol name="kaefer" /></IconKachel>}
       />
     ) : (
-      <button type="button" className={als === "knopf" ? "knopf haupt ideen-vorschlagen" : "knopf leise klein"} onClick={oeffnen}>
+      <button type="button" className={als === "knopf" ? "knopf haupt ideen-vorschlagen" : "knopf leise klein"} onClick={oeffnen} {...gesperrt(laeuft)}>
         {TEXT[start].titel}
       </button>
     );
@@ -86,7 +74,7 @@ export function RueckmeldungBlatt({
       {ausloeser}
       {offen && (
         <FensterKnopf titel={text.titel} offen onSchliessen={() => setOffen(false)}>
-          <form onSubmit={abschicken} className="rueckmeldung-form">
+          <form onSubmit={senden} className="rueckmeldung-form">
             <div className="segtoggle rueckmeldung-art" role="group" aria-label="Art">
               {(["idee", "fehler"] as const).map((a) => (
                 <button key={a} type="button" aria-pressed={art === a} onClick={() => { setArt(a); setMeldung(null); }}>
@@ -117,7 +105,7 @@ export function RueckmeldungBlatt({
             </p>
             <div className="fenster-fuss haftend">
               <button className="knopf haupt block" disabled={laeuft}>
-                <KnopfInhalt laedt={laeuft} ladetext="Wird gesendet…">{text.senden}</KnopfInhalt>
+                <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gesendet…">{text.senden}</KnopfInhalt>
               </button>
             </div>
           </form>

@@ -103,8 +103,9 @@ export async function mitgliedLoeschen(page: Page, adresse: string, nachname: st
     if (await eintragen.isVisible()) {
       await eintragen.click();
       await karte.getByLabel("Austritt zum").fill(gestern());
-      await karte.getByRole("button", { name: /^Zum .* beenden$/ }).click();
-      await expect(erfolgIn(karte)).toBeVisible({ timeout: 20_000 });
+      const beenden = karte.getByRole("button", { name: /^Zum .* beenden$/ });
+      await beenden.click();
+      await expect(beenden).toHaveCount(0, { timeout: 20_000 });
     }
     const zone = await gefahrenzone(page, adresse);
     await zone.getByRole("button", { name: /^Konto löschen/ }).click();

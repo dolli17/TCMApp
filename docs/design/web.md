@@ -162,10 +162,11 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
 | `KnopfInhalt laedt` | Beschriftung bleibt bis zum Ergebnis (auch wenn man derweil tippt), Knopf bleibt unten, ab 300 ms der Balken. Gefüllte Knöpfe mit dunklem Grund, alle anderen mit Fläche getönt (`--knopf-balken` in `bewegung.css`) |
 | Knöpfe als Text, `.gruppen-zeile`; Knöpfe mit `data-laden` statt `KnopfInhalt` | Kreisel wie bisher |
 | `erfolg` mit `amKnopf` | grüner Kreis, Haken, Kapsel. Passt der Text nicht, bleibt es beim Haken |
+| `erfolg` mit `danach` | grüner Kreis und Haken, nach 580 ms geht das Blatt zu oder das Formular weicht (`useAbschluss`) |
 | neuer `fehler` | roter Kreis mit „!“, dann klappt `KnopfMitGrund` den Grund auf |
 | weder noch | der Knopf geht zurück, das Ergebnis steht woanders |
 
-- **Haken nur, wenn derselbe Knopf stehen bleibt** und keine Meldung mehr dazu sagt. Dann trägt die
+- **Die Kapsel mit Text nur, wenn derselbe Knopf stehen bleibt** und keine Meldung mehr dazu sagt. Dann trägt die
   `Meldung` (`useMeldung`, an `erfolg`) `amKnopf` und bleibt still: eine Rückmeldung je Ergebnis. So ist es bei
   Stammdaten, Notfallkontakt, Tennis, Buchungsregeln, Merkmal, Notiz, Getränkepreis und Thekengerät.
 - **Gesehen ist der Erfolg erst, wenn der Haken steht** und die Mitte des Knopfs dabei frei liegt. Sonst sagt es die
@@ -183,8 +184,34 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
 - Sagt die Meldung mehr als „hat geklappt“ (Preis gilt erst später, Hinweis zur neuen E-Mail, „Keine Änderungen.“),
   gibt die Server-Aktion `mehr` zurück und der Text bleibt, ohne Kapsel. Sagt sie immer mehr („2 Stunden
   eingetragen.“ im Arbeitsdienst), bekommt der Knopf kein `erfolg`. „Rückgängig“ bleibt im Toast.
-- Schließt das Speichern selbst das Blatt oder verschwindet der Knopf damit (Leiste „Ungespeicherte
-  Änderungen“, Mandat, Beitragsart), bleibt vorerst der Toast. Der Haken vor dem Wechsel folgt.
+- **Schließt das Speichern das Blatt oder verschwindet der Knopf damit** (Leiste „Ungespeicherte Änderungen“, Mandat,
+  Beitragsart, Rückfrage), nimmt das Formular `useAbschluss` und gibt mit `abschicken(aktion, danach)` an, was danach
+  zugeht. `danach` läuft genau einmal, wenn der Haken steht, und sofort, wenn ihn niemand sehen kann (verdeckt, gedreht,
+  aus einem anderen Tab zurück). Dann sagt es der Toast. Nur für Knöpfe mit `KnopfInhalt`, sonst löst es niemand aus.
+  - Ein `<form>` bekommt `onSubmit={absenden(aktion, danach)}`, nie `action`: Damit leerte React die Felder auch nach
+    einem Fehler.
+  - Vom Abschicken bis dahin ruht das Blatt, ohne grau zu werden: Tippen und weitere Klicks ändern nichts, sonst stünde
+    der Haken neben Eingaben, die niemand gespeichert hat. Nach einem Fehler geht es mit denselben Eingaben weiter. ✕,
+    Escape, der Klick daneben und Links gehen immer und sofort; `danach` entfällt, damit es kein neu geöffnetes Blatt
+    schließt. „Abbrechen“ in einer Rückfrage bekommt `{...gesperrt(laeuft)}`: Sonst sähe es aus, als ließe sich das
+    Abgeschickte noch stoppen.
+  - Solange `laeuft` gilt, geht dasselbe Blatt nicht noch einmal auf: Sein Auslöser bekommt `{...gesperrt(laeuft)}`
+    (`Listenzeile` und `GruppenZeile`: `gesperrt`). Frei wird er erst mit den neu geladenen Werten. Mit den alten
+    überschriebe das nächste Speichern, was gerade gespeichert wurde. Der Hook gehört deshalb zum Auslöser, nicht ins Blatt.
+    So lange wechselt das Blatt auch die Adresse nicht (`MandatBlatt`): Next verwirft sonst mit der Antwort die neuen Werte.
+  - Geht mit einem Fehler die Rückfrage zu, kommt der Grund als Toast (`undToast`): Die Karte dahinter kann weit außerhalb
+    des Bilds liegen. Nur die Kündigung zeigt ihn in ihrer Karte. Mit dem nächsten Ergebnis derselben Karte oder Liste
+    geht dieser Toast, fremde bleiben.
+  - Der neue Stand ist mit der Antwort schon geladen. Was sich dadurch im Blatt oder in der Karte ändern würde (Knopfname,
+    Zeilen, die ganze Karte), hält `useGehalten` bis zum Wechsel fest. Ob es noch etwas zu zeigen gibt,
+    entscheidet deshalb das Bauteil (`WiederAufnehmen`, `SchluesselKarte`), nicht die Seite: Sie nähme es zu früh weg.
+  - Gibt die Aktion `mehr` zurück, kommt nach dem Haken der Toast. `sofort` heißt: anders als erwartet („Keine
+    Änderungen.“, nur zum Teil gelungen), gleich weiter ohne Haken.
+  - Ohne Haken bleiben kleine Knöpfe in Zeilen und im Kopf, Textknöpfe, reine Navigation und Zwischenschritte.
+  - Noch mit Toast: Serien, Rechtstexte, Rollen, Zugang, Finanzen, Anträge, Rückmeldungen.
+- „Eingaben verwerfen?“ fragt nur nach dem, was noch nicht abgeschickt ist (`vermerken`): auch nach dem, was jemand in einem
+  Formular mit Kapsel tippt, während es speichert, und nach einem Fehler wieder nach allem. Was ein Knopf nicht mitschickt,
+  steht in einer eigenen `<section>` (Passwort des Thekengeräts, Preis des Getränks).
 - Der Text der Kapsel entsteht aus dem `ladetext`: „Wird eingetragen…“ wird „Eingetragen“. Der Ladetext selbst
   ist nur noch zu hören.
 - Der Knopf bekommt weiter `disabled`, solange `laedt` gilt. Am geklickten macht `knopf-vorgang.ts` daraus

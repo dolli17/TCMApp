@@ -1,0 +1,76 @@
+"use client";
+
+import { useLayoutEffect, useRef, useState, useTransition, type FormEvent } from "react";
+import { ausloeser } from "@/components/KnopfBewegung";
+import { mitAntwort, toast, toastWeg, type Ergebnis, type Meldung } from "@/components/Rueckmeldung";
+import { stilllegen } from "@/lib/knopf-vorgang";
+
+/**
+ * Speichern, und danach geht das Blatt zu oder das Formular weicht (docs/design/web.md, „Laden und Ergebnis“).
+ *
+ * Der geklickte Knopf zeigt erst den Haken, dann kommt `danach`: KnopfInhalt braucht dafür `laedt` und die
+ * `meldung` als `erfolg`. Gehört die Antwort zu einem Blatt, das inzwischen zu ist, gibt es nur noch den Toast.
+ * `danach` schlösse sonst eines, das jemand derweil geöffnet hat.
+ *
+ * Vom Abschicken bis dahin ruht das Blatt (stilllegen): Der Haken stünde sonst neben Eingaben, die niemand gespeichert
+ * hat. Wer es vorher schließt, öffnet es erst wieder, wenn `laeuft` vorbei ist (gesperrt): Dann sind auch die neuen
+ * Werte da. Mit den alten überschriebe das nächste Speichern, was gerade gespeichert wurde.
+ */
+export function useAbschluss() {
+  const [meldung, setMeldung] = useState<Meldung | null>(null);
+  const [laeuft, starte] = useTransition();
+  /** Der eigene Toast. Beim nächsten Ergebnis geht er: Ein Fehler stünde sonst neben dem Haken des nächsten Versuchs. */
+  const gezeigt = useRef(0);
+
+  /** Nach einem Fehler bleibt alles, wie es war, und die Meldung steht am Formular. Eine Rückfrage geht zu: `sonst` mit undToast. */
+  function abschicken(aktion: () => Promise<Ergebnis>, danach: () => void, sonst: (fehler: Meldung) => number | void = setMeldung) {
+    const knopf = ausloeser();
+    const freigeben = knopf ? stilllegen(knopf) : () => {};
+    starte(async () => {
+      const e = await mitAntwort(aktion());
+      const neu: Meldung = { ok: e.ok, text: e.meldung };
+      // Zu ist es schon, bevor React es abbaut: „close“ kommt erst danach.
+      const zu = !knopf?.isConnected || knopf.closest("dialog:not([open])");
+      toastWeg(gezeigt.current);
+      if (!zu && e.ok && !e.sofort) {
+        return setMeldung({ ...neu, amKnopf: !e.mehr, danach: (jetzt) => { freigeben(); setMeldung(null); if (jetzt) danach(); } });
+      }
+      freigeben();
+      if (zu || !e.ok) {
+        gezeigt.current = (zu ? toast : sonst)(neu) ?? 0;
+        return;
+      }
+      danach();
+      setMeldung(neu); // Toast der Rueckmeldung, die dafür stehen bleiben muss: Beim nächsten Ergebnis geht er wieder
+    });
+  }
+
+  /** Dasselbe als `onSubmit`. Nicht als `action`: React leerte die Felder danach auch bei einem Fehler. */
+  const absenden = (aktion: (fd: FormData) => Promise<Ergebnis>, danach: () => void) => (ev: FormEvent<HTMLFormElement>) => {
+    ev.preventDefault();
+    const fd = new FormData(ev.currentTarget);
+    abschicken(() => aktion(fd), danach);
+  };
+
+  return { meldung, setMeldung, laeuft, starte, abschicken, absenden };
+}
+
+/** Der Grund als Toast: Mit der Rückfrage ist man wieder auf der Seite, und deren Meldezeile kann weit außerhalb des Bilds liegen. */
+export const undToast = (zu: () => void) => (fehler: Meldung) => { zu(); return toast(fehler); };
+
+/**
+ * Für den Auslöser eines Blatts, hinter seinem `onClick`: `{...gesperrt(laeuft)}`. Nicht `disabled`: Schließt jemand
+ * das Blatt, bevor die Antwort da ist, bekäme er sonst den Fokus nicht zurück.
+ */
+export const gesperrt = (laeuft: boolean) => (laeuft ? { "aria-disabled": true, onClick: undefined } : {});
+
+/**
+ * Nach dem Speichern ist der neue Stand sofort da. Blatt oder Karte zeigen aber noch den alten, bis der Haken stand:
+ * Sonst hieße der Knopf plötzlich anders oder rutschte weg.
+ */
+export function useGehalten<T>(wert: T, meldung: Meldung | null): T {
+  const alt = useRef(wert);
+  const halten = !!meldung?.danach;
+  useLayoutEffect(() => { if (!halten) alt.current = wert; });
+  return halten ? alt.current : wert;
+}

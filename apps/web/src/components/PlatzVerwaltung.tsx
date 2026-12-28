@@ -12,6 +12,7 @@ import { SperrGrund } from "@/components/SperrGrund";
 import { KapselFeld } from "./KapselFeld";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
 import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { gesperrt, useAbschluss, useGehalten } from "@/lib/abschluss";
 
 /** Eine Zeile aus plaetze_uebersicht. */
 export type PlatzZeile = Database["public"]["Functions"]["plaetze_uebersicht"]["Returns"][number];
@@ -44,8 +45,8 @@ export function PlatzVerwaltung(props: Props) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, starte] = useTransition();
 
-  function melde(e: { ok: boolean; meldung: string }) {
-    setMeldung({ ok: e.ok, text: e.meldung });
+  const melde: Melder = (e) => {
+    setMeldung(e && { ok: e.ok, text: e.meldung });
   }
 
   return (
@@ -68,7 +69,8 @@ export function PlatzVerwaltung(props: Props) {
 }
 
 type Starter = (f: () => void | Promise<void>) => void;
-type Melder = (e: { ok: boolean; meldung: string }) => void;
+/** `null` räumt die letzte Meldung weg, wenn ein Blatt mit eigener aufgeht. */
+type Melder = (e: { ok: boolean; meldung: string } | null) => void;
 
 /**
  * Das Sperrformular fuer sich, mit eigener Rueckmeldung - es steht im
@@ -95,7 +97,7 @@ export function PlatzSperren(props: {
         plaetze={props.plaetze.filter((p) => p.aktiv)}
         laeuft={laeuft}
         starte={starte}
-        melde={(e) => setMeldung({ ok: e.ok, text: e.meldung })}
+        melde={(e) => setMeldung(e && { ok: e.ok, text: e.meldung })}
       />
     </>
   );
@@ -275,7 +277,7 @@ function Sperrformular({
 }
 
 function Platzliste({
-  plaetze, zustand, laeuft, starte, melde,
+  plaetze: geladen, zustand, laeuft: andereLaeuft, starte, melde,
 }: {
   plaetze: PlatzZeile[];
   zustand: Props["zustand"];
@@ -285,19 +287,11 @@ function Platzliste({
 }) {
   const [form, setForm] = useState(LEERER_PLATZ);
   const [offen, setOffen] = useState(false);
+  const { meldung, setMeldung, laeuft: speichert, abschicken } = useAbschluss();
+  const laeuft = andereLaeuft || speichert;
+  const plaetze = useGehalten(geladen, meldung);
   const index = plaetze.findIndex((p) => p.id === form.id);
   const bearbeitet = index >= 0 ? plaetze[index]! : null;
-
-  function speichern() {
-    starte(async () => {
-      const e = await platzSpeichern(form);
-      melde(e);
-      if (e.ok) {
-        setForm(LEERER_PLATZ);
-        setOffen(false);
-      }
-    });
-  }
 
   /** Der nächste Platz derselben Liste (aktiv bzw. stillgelegt) in dieser Richtung. */
   function nachbar(i: number, richtung: -1 | 1): number {
@@ -319,6 +313,8 @@ function Platzliste({
 
   function oeffnen(p: PlatzZeile | null) {
     setForm(p ? { id: p.id, name: p.name, kurzname: p.kurzname, zusatz: p.zusatz ?? "" } : LEERER_PLATZ);
+    setMeldung(null);
+    melde(null);
     setOffen(true);
   }
 
@@ -361,7 +357,7 @@ function Platzliste({
                 gesperrt={laeuft}
                 umschalten={() => starte(async () => melde(await platzUmschalten(p.id, !p.aktiv)))}
               />
-              <button type="button" className="zeilen-stift" onClick={() => oeffnen(p)} aria-label={`${p.name} bearbeiten`}>
+              <button type="button" className="zeilen-stift" onClick={() => oeffnen(p)} {...gesperrt(laeuft)} aria-label={`${p.name} bearbeiten`}>
                 <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                   <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
                 </svg>
@@ -377,7 +373,7 @@ function Platzliste({
           <h2 id="h-plaetze">Plätze</h2>
           <p className="unterzeile">Reihenfolge wie in der Belegung. Ziehen zum Sortieren.</p>
         </div>
-        <button type="button" className="knopf leise klein" onClick={() => oeffnen(null)}>
+        <button type="button" className="knopf leise klein" onClick={() => oeffnen(null)} {...gesperrt(speichert)}>
           <span aria-hidden="true">+</span> Platz
         </button>
       </header>
@@ -400,6 +396,7 @@ function Platzliste({
           offen
           onSchliessen={() => setOffen(false)}
         >
+          {meldung && <Rueckmeldung meldung={meldung} />}
           <div className="formraster">
             <label>
               <span>Name</span>
@@ -430,13 +427,13 @@ function Platzliste({
               )}
             </HinweisFeld>
           </div>
-          <button data-laden
+          <button
             type="button"
             className="knopf haupt block gross"
             disabled={laeuft || form.name.trim() === "" || form.kurzname.trim() === ""}
-            onClick={speichern}
+            onClick={() => abschicken(() => platzSpeichern(form), () => setOffen(false))}
           >
-            {form.id ? "Änderungen speichern" : "Platz anlegen"}
+            <KnopfInhalt laedt={speichert} erfolg={meldung} ladetext="Wird gespeichert…">{form.id ? "Änderungen speichern" : "Platz anlegen"}</KnopfInhalt>
           </button>
           {!laeuft && (
             <SperrGrund
@@ -488,10 +485,13 @@ const LEERE_ART = {
 };
 
 function Artenliste({
-  arten, laeuft, starte, melde,
+  arten: geladen, laeuft: andereLaeuft, starte, melde,
 }: { arten: ArtZeile[]; laeuft: boolean; starte: Starter; melde: Melder }) {
   const [form, setForm] = useState(LEERE_ART);
   const [offen, setOffen] = useState(false);
+  const { meldung, setMeldung, laeuft: speichert, abschicken } = useAbschluss();
+  const laeuft = andereLaeuft || speichert;
+  const arten = useGehalten(geladen, meldung);
   const vorhanden = arten.some((a) => a.schluessel === form.schluessel);
 
   function oeffnen(a: ArtZeile | null) {
@@ -510,6 +510,8 @@ function Artenliste({
           }
         : LEERE_ART,
     );
+    setMeldung(null);
+    melde(null);
     setOffen(true);
   }
 
@@ -520,7 +522,7 @@ function Artenliste({
           <h2 id="h-arten">Buchungsarten</h2>
           <p className="unterzeile">Der Code bleibt nach dem Anlegen fest – er steht in bestehenden Buchungen.</p>
         </div>
-        <button type="button" className="knopf leise klein" onClick={() => oeffnen(null)}>
+        <button type="button" className="knopf leise klein" onClick={() => oeffnen(null)} {...gesperrt(speichert)}>
           <span aria-hidden="true">+</span> Buchungsart
         </button>
       </header>
@@ -566,7 +568,7 @@ function Artenliste({
                   />
                 </td>
                 <td>
-                  <button type="button" className="zeilen-stift" onClick={() => oeffnen(a)} aria-label={`${a.name} bearbeiten`}>
+                  <button type="button" className="zeilen-stift" onClick={() => oeffnen(a)} {...gesperrt(laeuft)} aria-label={`${a.name} bearbeiten`}>
                     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
                       <path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
                     </svg>
@@ -585,6 +587,7 @@ function Artenliste({
           offen
           onSchliessen={() => setOffen(false)}
         >
+          {meldung && <Rueckmeldung meldung={meldung} />}
           <div className="formraster">
             <label>
               <span>Code</span>
@@ -677,19 +680,13 @@ function Artenliste({
               <span>Aktiv – wird zur Auswahl angeboten</span>
             </label>
           </div>
-          <button data-laden
+          <button
             type="button"
             className="knopf haupt block gross"
             disabled={laeuft || form.schluessel.trim() === "" || form.name.trim() === ""}
-            onClick={() =>
-              starte(async () => {
-                const e = await buchungsartSpeichern(form);
-                melde(e);
-                if (e.ok) setOffen(false);
-              })
-            }
+            onClick={() => abschicken(() => buchungsartSpeichern(form), () => setOffen(false))}
           >
-            Speichern
+            <KnopfInhalt laedt={speichert} erfolg={meldung} ladetext="Wird gespeichert…">Speichern</KnopfInhalt>
           </button>
           {!laeuft && (
             <SperrGrund

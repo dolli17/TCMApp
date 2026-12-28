@@ -7,6 +7,21 @@ export interface Meldung {
   text: string;
   /** Den Erfolg zeigt schon der Knopf selbst (KnopfInhalt). Eine Rückmeldung je Ergebnis, also bleibt es hier still, solange der Haken zu sehen ist (`verdeckt`). */
   amKnopf?: boolean;
+  /**
+   * Danach geht es weiter: Das Blatt geht zu, oder der Knopf weicht. Er zeigt nur den Haken, dann ruft KnopfInhalt
+   * das hier einmal auf und meldet, was der Haken nicht sagt. `false`: Es ist schon jemand gegangen, nichts mehr wechseln.
+   */
+  danach?: (jetzt: boolean) => void;
+}
+
+/** Was eine Server-Aktion antwortet. */
+export interface Ergebnis {
+  ok: boolean;
+  meldung: string;
+  /** Die Meldung sagt mehr als „hat geklappt“ und bleibt deshalb. */
+  mehr?: boolean;
+  /** Anders als erwartet (nichts zu tun, nur zum Teil gelungen): sofort weiter, ohne Haken. */
+  sofort?: boolean;
 }
 
 /** Eine Aktion im Toast, etwa „Rückgängig“. Gibt die Meldung danach zurück. */
@@ -27,11 +42,15 @@ let naechsteId = 1;
 /** Eine Zahl nimmt den Toast mit dieser Nummer weg, wenn er noch steht. */
 const hoerer = new Set<(e: Eintrag | number) => void>();
 
-function toast(meldung: Meldung, aktion?: ToastAktion): number {
+/** Wie meldungZeigen, gibt aber die Nummer für toastWeg zurück. */
+export function toast(meldung: Meldung, aktion?: ToastAktion): number {
   const eintrag: Eintrag = { ...meldung, aktion, id: naechsteId++ };
   hoerer.forEach((h) => h(eintrag));
   return eintrag.id;
 }
+
+/** Nimmt genau diesen Toast weg. Steht inzwischen ein fremder da, bleibt der, vor allem mit „Rückgängig“. */
+export const toastWeg = (nummer: number) => hoerer.forEach((h) => h(nummer));
 
 /**
  * Zeigt eine Meldung unten als Toast – eine Stelle für die ganze App.
@@ -134,11 +153,11 @@ export function ToastOrt() {
  * Wartet auf eine Server-Aktion. Reißt die Verbindung ab, wirft sie; ohne das
  * hier ersetzte dann die Fehlerseite das Blatt samt den Eingaben.
  */
-export async function mitAntwort(aktion: Promise<{ ok: boolean; meldung: string }>): Promise<{ ok: boolean; meldung: string }> {
+export async function mitAntwort<E extends Ergebnis>(aktion: Promise<E>): Promise<E | Ergebnis> {
   try {
     return await aktion;
   } catch {
-    return { ok: false, meldung: "Es kam keine Antwort. Bitte prüfe, ob es gespeichert ist, bevor du es noch einmal versuchst." };
+    return { ok: false, meldung: "Es kam keine Antwort. Bitte lade die Seite neu und prüfe, ob es gespeichert ist, bevor du es noch einmal versuchst." };
   }
 }
 
@@ -182,12 +201,12 @@ export function Rueckmeldung({ meldung, rolle = "status", bleibt = false }: {
   const ort = useRef<HTMLSpanElement>(null);
   const [imFenster, setImFenster] = useState(bleibt);
   const gezeigt = useRef(0);
-  const still = !!meldung?.ok && !!meldung.amKnopf;
+  const still = !!meldung?.ok && !!(meldung.amKnopf || meldung.danach);
   useEffect(() => {
     const drin = bleibt || !!ort.current?.closest("dialog[open]");
     setImFenster(drin);
     if (!meldung) return;
-    if (gezeigt.current) hoerer.forEach((h) => h(gezeigt.current));
+    toastWeg(gezeigt.current);
     gezeigt.current = meldung.ok && !drin && !still ? toast(meldung) : 0;
   }, [meldung]);
   if (!meldung || still) return null;
