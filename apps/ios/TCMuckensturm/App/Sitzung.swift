@@ -265,6 +265,8 @@ final class Sitzung {
         // Die Sperre gehoerte dieser Sitzung; ein neuer Link setzt seine erst im naechsten Schritt.
         if client.auth.currentSession == nil {
             sperre.loesen()
+            // Auch ohne signedOut und bei "Kein Zugang": Die Antwort gilt nicht dem naechsten Konto.
+            ich = nil
             alteSeiteBeenden()
         }
         // Sicherheitsnetz: kommt kein signedOut, bleibt die Seite nicht weiss.

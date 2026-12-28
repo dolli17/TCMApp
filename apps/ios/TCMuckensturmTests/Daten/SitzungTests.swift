@@ -229,6 +229,30 @@ final class SitzungTests: XCTestCase {
         }
     }
 
+    /// Waehrend "Kein Zugang" noch das Geraet abmeldet, loescht das Widget die Sitzung. Faellt beim naechsten Mitglied das
+    /// erste ich() aus, gilt dort nicht die alte Antwort: Es saehe sonst "Mitglied werden".
+    func testKeinZugangOhneGespeicherteSitzung() async throws {
+        UserDefaults.standard.set("ab01", forKey: PushZentrale.markeSchluessel)
+        let geraet = DispatchGroup()
+        geraet.enter()
+        a.setze("push_geraet_abmelden", .sobald(geraet, "true"))
+        zugang(false, grund: "geloescht")
+        let s = await gestartet()
+        let gefragt = await warte { !self.a.aufrufe("push_geraet_abmelden").isEmpty }
+        XCTAssertTrue(gefragt)
+        XCTAssertEqual(s.ich?.mitglied, false)
+        try a.speicher.remove(key: Attrappe.speicherSchluessel)
+        geraet.leave()
+        s.zurAnmeldung()
+        a.setze("/auth/v1/token", json: Beispiel.anmeldung("clara"))
+        a.setze("ich", .netzfehler(.timedOut))
+        let absage = await s.anmelden(email: "clara@example.com", passwort: "geheim123")
+        XCTAssertNil(absage)
+        let da = await warte { s.ziel == .tabs }
+        XCTAssertTrue(da, "Ziel: \(s.ziel)")
+        XCTAssertNil(s.ich)
+    }
+
     // MARK: - Passwort
 
     func testPasswortLinkAnfordern() async throws {

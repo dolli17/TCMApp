@@ -35,11 +35,7 @@ final class TabsKontowechselTests: BildschirmTestfall {
                 if anfrage.kopf["Authorization"] == Self.clara { $0["person"] = ["id": UUID().uuidString, "vorname": "Clara", "nachname": "Stein"] }
             })
         }
-        a.setze("/auth/v1/token", json: Beispiel.objekt("auth-token") {
-            var nutzer = $0["user"] as! [String: Any]
-            (nutzer["id"], nutzer["email"]) = (UUID().uuidString, "clara@example.com")
-            ($0["user"], $0["access_token"], $0["refresh_token"]) = (nutzer, "clara", "clara")
-        })
+        a.setze("/auth/v1/token", json: Beispiel.anmeldung("clara"))
         a.setze("meine_buchungen") { .json($0.kopf["Authorization"] == Self.clara ? "[]" : Beispiel.text("meine_buchungen")!) }
         s = Sitzung(umgebung: umgebung, client: a.client(), ablage: a.speicher)
         s.starten()

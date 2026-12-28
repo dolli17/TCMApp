@@ -567,9 +567,10 @@ final class PushAnmeldungTests: XCTestCase {
         // Wie supabase-swift, wenn der Server die Sitzung nicht mehr kennt.
         try await s.client.auth.signOut()
         await bis("Die Sitzung ist zu Ende") { s.ziel == .anmelden }
+        a.setze("/auth/v1/token", json: Beispiel.anmeldung("clara"))
         let absage = await s.anmelden(email: "clara@example.com", passwort: "geheim123")
         XCTAssertNil(absage)
-        await bis("Clara ist angemeldet") { s.ziel == .tabs }
+        await bis("Clara ist angemeldet") { s.ziel == .tabs && s.client.auth.currentSession?.accessToken == "clara" }
         zentrale.markeAngekommen(Data([0x01]))
         await buehne.atme(0.5)
         XCTAssertEqual(a.aufrufe("push_geraet_anmelden").count, 0)
