@@ -239,7 +239,7 @@ const BLAETTER: { konto: string; pfad: string; auf: string; ab: string; ausfuell
   { konto: NUTZER.vorstand, pfad: "/admin/einstellungen/buchen", auf: "Platz 7 bearbeiten", ab: "Änderungen speichern" },
   { konto: NUTZER.vorstand, pfad: "/admin/einstellungen/buchen", auf: "Doppel bearbeiten", ab: "Speichern" },
   { konto: NUTZER.vorstand, pfad: "/admin/einstellungen/theke", auf: "Theke Clubheim", ab: "Änderungen speichern" },
-  { konto: NUTZER.vorstand, pfad: "/admin/plaetze?ansicht=serien", auf: "Jugendtraining, ", ab: "Änderung speichern" },
+  { konto: NUTZER.vorstand, pfad: "/admin/plaetze?ansicht=serien", auf: "Jugendtraining", ab: "Änderung speichern" },
   { konto: NUTZER.vorstand, pfad: `/admin/mitglieder/${PERSON_ID.clara}?teil=zugang`, auf: "Zugang sperren", ab: "Wirklich sperren" },
   {
     konto: NUTZER.vorstand, pfad: `/admin/mitglieder/${PERSON_ID.widerruf}?teil=austritt`, auf: "Konto löschen …", ab: "Endgültig löschen",
