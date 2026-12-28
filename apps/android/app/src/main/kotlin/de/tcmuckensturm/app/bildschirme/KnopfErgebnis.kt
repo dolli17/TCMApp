@@ -851,7 +851,11 @@ private class Grundbild(offen: Boolean) {
         val offen = fehler != null
         val ziel = if (offen) voll.toFloat() else 0f
         when {
-            hoehe.value < 0f -> hoehe.snapTo(ziel)
+            hoehe.value < 0f -> {
+                // Kommt der Grund gleich im ersten Bild der Seite, stand er hier noch nicht: Dann fehlt auch die Deckkraft.
+                hoehe.snapTo(ziel)
+                sicht.snapTo(if (offen) 1f else 0f)
+            }
             ohneBewegung -> withContext(EIGENE_DAUER) {
                 if (offen) hoehe.snapTo(ziel)
                 sicht.animateTo(if (offen) 1f else 0f, tween(UEBERBLENDEN))

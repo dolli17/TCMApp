@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -42,6 +44,7 @@ import de.tcmuckensturm.app.daten.GetraenkeQuelle
 import de.tcmuckensturm.app.daten.Meldung
 import de.tcmuckensturm.app.daten.Schreibergebnis
 import de.tcmuckensturm.app.theme.TcmTheme
+import de.tcmuckensturm.app.ui.tokens.Hell
 import de.tcmuckensturm.kern.Geld
 import java.time.Duration
 import java.time.Instant
@@ -197,6 +200,12 @@ class GetraenkeAblaufTest {
 
     private fun zaehle(text: String) = compose.onAllNodes(hasText(text, substring = true))
     private fun steht(text: String, mal: Int = 1) = zaehle(text).assertCountEquals(mal)
+
+    /** Auch Durchsichtiges gilt in Compose als angezeigt. */
+    private fun zuLesen(text: String) = compose.onNode(hasText(text, substring = true)).captureToImage().toPixelMap().let { bild ->
+        assertTrue("„$text“ ist nicht zu sehen", (0 until bild.width).any { x -> (0 until bild.height).any { bild[x, it] == Hell.redInk } })
+    }
+
     private fun summe(cent: Int) =
         compose.onAllNodes(hasContentDescription("Summe diesen Monat: ${Geld.formatCents(cent)}", substring = true)).assertCountEquals(1)
     private fun deinMonat(mal: Int) = compose.onAllNodes(hasContentDescription("Summe diesen Monat", substring = true)).assertCountEquals(mal)
@@ -405,7 +414,7 @@ class GetraenkeAblaufTest {
         ziehen(gesehen = true)
         zu(Ort.KARTE)
         warte(1_000)
-        steht("1× Wasser ist vielleicht schon eingetragen")
+        zuLesen("1× Wasser ist vielleicht schon eingetragen")
         assertEquals(1, nein)
     }
 
