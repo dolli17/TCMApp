@@ -52,6 +52,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.retain.retain
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -80,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.tcmuckensturm.app.R
 import de.tcmuckensturm.app.theme.TcmTheme
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /** Sind Animationen abgeschaltet ("Animationen entfernen")? In Vorschauen und Bildschirmfotos nie. */
@@ -253,8 +255,8 @@ fun RueckgaengigLeiste(
 ) {
     val f = TcmTheme.farben
     val still = ruhig()
-    val rest = remember { Animatable(1f) }
-    LaunchedEffect(Unit) { if (!still) rest.animateTo(0f, tween(dauer, easing = LinearEasing)) }
+    val rest = retain { Animatable(1f) }
+    LaunchedEffect(Unit) { if (!still) rest.animateTo(0f, tween((dauer * rest.value).roundToInt(), easing = LinearEasing)) }
     Column(
         modifier
             .fillMaxWidth()

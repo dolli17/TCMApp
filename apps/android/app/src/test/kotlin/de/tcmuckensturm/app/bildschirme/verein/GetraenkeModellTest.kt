@@ -57,7 +57,7 @@ class GetraenkeModellTest : ServerTest() {
         }
         warteBis("Ende des ersten Nachladens") { ersteBuchung.all { it.isCompleted } }
         assertNull(modell.stand.rueckgaengig)
-        assertEquals(VereinLogik.entnahmeOffen("1× Saft", "eingetragen"), modell.grund())
+        assertEquals(VereinLogik.entnahmeOffen(listOf("1× Saft"), "eingetragen"), modell.grund())
         assertNull(modell.stand.inhalt!!.buchungen)
     }
 
@@ -127,37 +127,6 @@ class GetraenkeModellTest : ServerTest() {
         server.rpc("entnahme_stornieren", Antwort.dbFehler("Die Entnahme lässt sich nicht mehr zurücknehmen."))
         modell.nimmZurueck(WASSER)
         assertEquals("Zurückgenommen.", modell.stand.meldung?.text)
-    }
-
-    @Test
-    fun rueckgaengigSagtWasSchonZurueckgenommenIst() {
-        val modell = mitKarte()
-        entnahmen(WASSER, SAFT)
-        server.rpc("entnahme_buchen") { Antwort(200, if ("\"a\"" in it.text) "\"$WASSER\"" else "\"$SAFT\"") }
-        modell.aendern("a", 2)
-        modell.aendern("b", 1)
-        modell.eintragen()
-        warteBis("Rückgängig") { modell.stand.rueckgaengig != null }
-        server.rpc("entnahme_stornieren") {
-            if (SAFT in it.text) Antwort.dbFehler("Das geht nicht.") else Antwort.LEER.also { storniert = setOf(WASSER) }
-        }
-        modell.rueckgaengig()
-        warteBis("Ende von Rückgängig") { !modell.stand.laeuft }
-        assertEquals("Nicht zurückgenommen: 1× Saft (Das geht nicht). Zurückgenommen: 2× Wasser.", modell.grund())
-    }
-
-    // ---- Betraege --------------------------------------------------------------------
-
-    /** Gebucht, aber nicht neu geladen: Die alte Summe waere zu niedrig. */
-    @Test
-    fun alteSummeGehtWennDasNachladenScheitert() {
-        val modell = mitKarte()
-        server.rpc("entnahme_buchen", "\"$WASSER\"")
-        server.rpc("meine_entnahmen", Antwort(503, "<html>Gateway</html>", "text/html"))
-        modell.aendern("a", 1)
-        modell.eintragen()
-        warteBis("Nachladen gescheitert") { modell.stand.fehler != null }
-        assertNull(modell.stand.inhalt!!.buchungen)
     }
 
     /** Was gerade an einem Knopf steht. */

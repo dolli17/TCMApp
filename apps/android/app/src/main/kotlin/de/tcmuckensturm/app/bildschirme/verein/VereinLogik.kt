@@ -89,8 +89,9 @@ object VereinLogik {
         "${korbMenge(stueck, sorten)} · ${Geld.formatCents(betrag)}"
 
     /** Ohne Antwort, ob `posten` "eingetragen" oder "zurückgenommen" ist. Neu eingetragen, kostete er vielleicht doppelt. */
-    fun entnahmeOffen(posten: String, was: String): String =
-        "Keine Antwort erhalten. $posten ist vielleicht schon $was. Prüfe zuerst deine Entnahmen im laufenden Monat."
+    fun entnahmeOffen(posten: List<String>, was: String): String =
+        "Keine Antwort erhalten. ${posten.joinToString()} ${if (posten.size == 1) "ist" else "sind"} vielleicht schon $was. " +
+            "Prüfe zuerst deine Entnahmen im laufenden Monat."
 
     const val ZURUECKNEHMEN_OFFEN =
         "Keine Antwort erhalten. Die Entnahme ist vielleicht schon zurückgenommen. Lade neu und sieh zuerst nach."
@@ -99,7 +100,7 @@ object VereinLogik {
     fun rueckgaengigBericht(fehler: Schreibergebnis.Fehler, offen: List<String>, fertig: List<String>): String {
         val noch = if (fehler.ohneAntwort) offen.drop(1) else listOf("${offen.first()} (${fehler.meldung.removeSuffix(".")})") + offen.drop(1)
         return listOfNotNull(
-            if (fehler.ohneAntwort) entnahmeOffen(offen.first(), "zurückgenommen") else null,
+            if (fehler.ohneAntwort) entnahmeOffen(offen.take(1), "zurückgenommen") else null,
             if (noch.isEmpty()) null else "Nicht zurückgenommen: ${noch.joinToString()}.",
             if (fertig.isEmpty()) null else "Zurückgenommen: ${fertig.joinToString()}.",
         ).joinToString(" ")

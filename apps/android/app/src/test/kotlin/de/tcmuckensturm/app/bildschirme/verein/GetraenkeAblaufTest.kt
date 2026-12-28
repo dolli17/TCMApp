@@ -70,6 +70,7 @@ class GetraenkeAblaufTest {
         val storniert = mutableListOf<String>()
         val antworten = mutableListOf<CompletableDeferred<Schreibergebnis<String>>>()
         var ladbar = true
+        var karteLadbar = true
 
         /** Haelt das Laden an; was danach kommt, ist der Stand von davor. */
         var wartet: CompletableDeferred<Unit>? = null
@@ -78,7 +79,7 @@ class GetraenkeAblaufTest {
             liste = liste.map { if (it.id == id) it.copy(storniertAm = "2026-10-20T10:01:00Z") else it }
         }
 
-        override suspend fun getraenkekarte() = KARTE
+        override suspend fun getraenkekarte() = if (karteLadbar) KARTE else throw Meldung("Die Karte lädt nicht.")
         override suspend fun eigeneGetraenke(): List<EigenesGetraenk> {
             val jetzt = liste
             wartet?.await()
@@ -171,6 +172,12 @@ class GetraenkeAblaufTest {
         warte(64)
     }
 
+    /** Fuer die Fristen im Modell; die Compose-Uhr steht dabei. */
+    private fun vergehen(millis: Long) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+        warte(500)
+    }
+
     private fun Datenbank.antworte(r: Schreibergebnis<String>) {
         compose.runOnUiThread { assertTrue("wartet niemand auf diese Antwort", antworten.last().complete(r)) }
         compose.waitForIdle()
@@ -190,6 +197,8 @@ class GetraenkeAblaufTest {
 
     private fun zaehle(text: String) = compose.onAllNodes(hasText(text, substring = true))
     private fun steht(text: String, mal: Int = 1) = zaehle(text).assertCountEquals(mal)
+    private fun summe(cent: Int) =
+        compose.onAllNodes(hasContentDescription("Summe diesen Monat: ${Geld.formatCents(cent)}", substring = true)).assertCountEquals(1)
     private fun deinMonat(mal: Int) = compose.onAllNodes(hasContentDescription("Summe diesen Monat", substring = true)).assertCountEquals(mal)
     private val laedt = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Lädt")
     private val vorgelesen = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion) and hasAnyDescendant(hasText("Rückgängig"))
@@ -356,6 +365,50 @@ class GetraenkeAblaufTest {
         assertEquals(1, q.gebucht.size)
     }
 
+    /** Mit dem naechsten Eintragen ist nicht beantwortet, ob das erste ankam. */
+    @Test
+    fun naechstesEintragenVergisstDasOffeneNicht() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 2, "saft" to 1))
+        tippe(EINTRAGEN)
+        q.antworte(ohneAntwort)
+        warte(1_000)
+        tippe(EINTRAGEN)
+        q.bucheEin("s", "Saft")
+        warte(1_000)
+        steht("Keine Antwort erhalten. 2× Wasser ist vielleicht schon eingetragen.")
+        steht("Eingetragen: 1× Saft.")
+        steht("Rückgängig", 0)
+        tippe("Bier: eins mehr")
+        tippe(EINTRAGEN)
+        q.antworte(ohneAntwort)
+        warte(1_000)
+        steht("2× Wasser, 1× Bier sind vielleicht schon eingetragen.")
+        tippe("Entnahmen ansehen")
+        zu(Ort.KARTE)
+        tippe("Saft: eins mehr")
+        tippe(EINTRAGEN)
+        q.bucheEin("s2", "Saft")
+        warte(1_000)
+        steht("Keine Antwort", 0)
+        steht("Rückgängig")
+    }
+
+    /** Kam das Ergebnis, waehrend "Zuletzt" offen war, hat es dort niemand gelesen. */
+    @Test
+    fun ungelesenGehtKeinGrundVerloren() {
+        val q = Datenbank()
+        zeige(q, mapOf("wasser" to 1))
+        tippe(EINTRAGEN)
+        zu(Ort.ZULETZT)
+        q.antworte(ohneAntwort)
+        ziehen(gesehen = true)
+        zu(Ort.KARTE)
+        warte(1_000)
+        steht("1× Wasser ist vielleicht schon eingetragen")
+        assertEquals(1, nein)
+    }
+
     /** Was schon unterwegs war, als die Antwort ausblieb, weiss davon nichts. */
     @Test
     fun aelteresNachsehenBeantwortetNichts() {
@@ -372,6 +425,18 @@ class GetraenkeAblaufTest {
         warte(1_000)
         steht("1× Wasser ist vielleicht schon eingetragen")
         assertEquals(1, nein)
+    }
+
+    @Test
+    fun gebuchtStimmtDieSummeSofort() {
+        val q = Datenbank(entnahme("alt"))
+        zeige(q, mapOf("wasser" to 2))
+        tippe(EINTRAGEN)
+        q.ladbar = false
+        q.bucheEin("w", menge = 2)
+        warte(1_000)
+        summe(450)
+        assertNull("die Liste stimmt, also kein Ladefehler", m.stand.fehler)
     }
 
     // ---- Rueckgaengig ---------------------------------------------------------------
@@ -396,7 +461,7 @@ class GetraenkeAblaufTest {
             q.antworte(Schreibergebnis.Ok(""))
         }
         steht("Zurückgenommen.")
-        compose.onAllNodes(hasContentDescription("Summe diesen Monat: ${Geld.formatCents(0)}", substring = true)).assertCountEquals(1)
+        summe(0)
         assertEquals(1 to 0, ja to nein)
         drehen()
         assertEquals(1, ja)
@@ -437,26 +502,50 @@ class GetraenkeAblaufTest {
         assertEquals(listOf("w", "s"), q.storniert)
     }
 
-    /** Gebucht, aber noch nie neu geladen: Lieber keine Summe als eine zu niedrige. */
+    /** Die acht Sekunden laufen erst, wenn man es sieht. */
     @Test
-    fun ohneNeuenStandKeineAlteSumme() {
-        val q = Datenbank(entnahme("alt"))
+    fun rueckgaengigWartetBisManEsSieht() {
+        val q = Datenbank()
         zeige(q, mapOf("wasser" to 1))
         tippe(EINTRAGEN)
-        val nie = CompletableDeferred<Unit>().also { q.wartet = it }
+        zu(Ort.ZULETZT)
         q.bucheEin("w")
-        tippe("Rückgängig")
-        q.antworte(ohneAntwort)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(NACHSEHEN))
-        warte(1_000)
-        steht("1× Wasser ist vielleicht schon zurückgenommen")
-        deinMonat(1)
-        q.ladbar = false
-        compose.runOnUiThread { nie.complete(Unit) }
-        compose.waitForIdle()
+        vergehen(20_000)
+        zu(Ort.KARTE)
         warte(500)
-        deinMonat(0)
-        steht("Keine Verbindung zum Server.")
+        steht("Eingetragen: 1× Wasser.")
+        assertEquals(1 to 0, ja to nein)
+        vergehen(7_000)
+        steht("Eingetragen: 1× Wasser.")
+        drehen()
+        vergehen(1_000)
+        steht("Rückgängig", 0)
+    }
+
+    @Test
+    fun andereAktionenHaltenDasAngebotNichtFest() {
+        val q = Datenbank(entnahme("s", "Saft"))
+        zeige(q, mapOf("bier" to 1))
+        tippe(EINTRAGEN)
+        zu(Ort.ZULETZT)
+        q.bucheEin("b", "Bier")
+        // Auch waehrend eine Zeile laedt, laeuft die Frist.
+        tippe("Saft zurücknehmen")
+        zu(Ort.KARTE)
+        vergehen(8_000)
+        steht("Rückgängig", 0)
+        q.antworte(nein("Das geht nicht."))
+        // Einzeln zurueckgenommen, ist es nicht mehr eingetragen.
+        tippe("Wasser: eins mehr")
+        tippe(EINTRAGEN)
+        zu(Ort.ZULETZT)
+        q.bucheEin("w")
+        tippe("Wasser zurücknehmen")
+        q.zurueck("w")
+        q.antworte(Schreibergebnis.Ok(""))
+        zu(Ort.KARTE)
+        warte(500)
+        steht("Eingetragen:", 0)
     }
 
     // ---- Zuruecknehmen --------------------------------------------------------------
@@ -516,7 +605,7 @@ class GetraenkeAblaufTest {
         q.wartet = CompletableDeferred()
         q.antworte(ohneAntwort)
         assertTrue(m.stand.laeuft)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(NACHSEHEN))
+        vergehen(NACHSEHEN)
         warte(1_000)
         steht(VereinLogik.ZURUECKNEHMEN_OFFEN)
         knopf("Wasser zurücknehmen").assertIsEnabled()
@@ -526,6 +615,33 @@ class GetraenkeAblaufTest {
         warte(500)
         steht(VereinLogik.ZURUECKNEHMEN_OFFEN, 0)
         steht(Geld.formatCents(0))
+    }
+
+    /** Ob es gewirkt hat, sagen die Entnahmen. Die Karte darf dabei fehlen. */
+    @Test
+    fun zumNachsehenReichenDieEntnahmen() {
+        val q = Datenbank(entnahme("w"))
+        zeigeZuletzt(q)
+        tippe("Wasser zurücknehmen")
+        q.zurueck("w")
+        q.karteLadbar = false
+        q.antworte(ohneAntwort)
+        assertNull(grund)
+        steht("Zurückgenommen.")
+    }
+
+    /** Das Nein sagt nichts darueber, ob der erste Versuch gewirkt hat. */
+    @Test
+    fun neinNachOffenemVersuchBleibtOffen() {
+        val q = Datenbank(entnahme("w"))
+        zeigeZuletzt(q)
+        q.ladbar = false
+        repeat(2) {
+            tippe("Wasser zurücknehmen")
+            q.antworte(if (it == 0) ohneAntwort else nein("Das Fenster ist vorbei."))
+            warte(1_000)
+            steht(VereinLogik.ZURUECKNEHMEN_OFFEN)
+        }
     }
 
     /** Wer waehrend des Nachsehens an der Liste zieht, ersetzt nicht die Abfrage, nach der es sich entscheidet. */
