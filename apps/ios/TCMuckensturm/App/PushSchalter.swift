@@ -21,7 +21,7 @@ struct PushSchalter: View {
 
     @State private var an = false
     @State private var laeuft = false
-    /// Seit der Frage nach dem Stand hat jemand geschaltet: Die Antwort ist ueberholt.
+    /// Seit der Frage nach dem Stand hat das Umschalten geklappt: Die Antwort ist ueberholt.
     @State private var geschaltet = false
     @State private var meldung: String?
 
@@ -58,7 +58,7 @@ struct PushSchalter: View {
         .frame(minHeight: inListe ? 0 : 56)
         .accessibilityElement(children: .contain)
         .task {
-            geschaltet = laeuft
+            geschaltet = false
             let stand = await zentrale.istAngemeldet(daten)
             if !geschaltet { an = stand }
         }
@@ -66,13 +66,13 @@ struct PushSchalter: View {
 
     private func umschalten(_ ziel: Bool) {
         guard !laeuft else { return }
-        (laeuft, geschaltet) = (true, true)
+        laeuft = true
         let daten = daten
         Task {
             let r = ziel ? await zentrale.anmelden(daten) : await zentrale.abmelden(daten)
             laeuft = false
             meldung = r.meldung.isEmpty ? nil : r.meldung
-            if r.ok { an = ziel }
+            if r.ok { (an, geschaltet) = (ziel, true) }
         }
     }
 }

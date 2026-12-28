@@ -527,23 +527,28 @@ final class PushAnmeldungTests: XCTestCase {
 
     // MARK: - Schalter
 
-    /// Der Stand vom Oeffnen der Seite trifft erst ein, nachdem jemand geschaltet hat: Dann gilt, was geschaltet wurde.
-    func testSchalterVerwirftDenAltenStand() async throws {
+    /// Der Stand vom Oeffnen der Seite trifft erst ein, nachdem jemand geschaltet hat: Hat das geklappt, gilt es. Sonst gilt
+    /// der Stand, denn Push kann schon an gewesen sein.
+    func testSchalterMitSpaetemStand() async throws {
         let buehne = try await Buehne()
         defer { buehne.raeumeAb() }
         geraet.status = .authorized
-        speicher.set("ab01ff", forKey: PushZentrale.markeSchluessel)
-        let stand = DispatchGroup()
-        stand.enter()
-        a.setze("push_geraet_aktiv", .sobald(stand, "false"))
-        buehne.zeige(PushSchalter(zentrale: zentrale).environment(a.sitzung()))
-        func an() -> Bool { buehne.knoten().contains { $0.label == PushSchalter.titel && $0.wert == "1" } }
-        await bis("Der Stand ist gefragt") { a.aufrufe("push_geraet_aktiv").count == 1 }
-        XCTAssertTrue(buehne.tippe(PushSchalter.titel))
-        await bis("Eingeschaltet") { buehne.enthaelt("Benachrichtigungen sind eingeschaltet.") && an() }
-        stand.leave()
-        let zurueck = await buehne.warte(hoechstens: 1) { !an() }
-        XCTAssertFalse(zurueck, "Der Schalter springt auf den alten Stand")
+        for klappt in [true, false] {
+            let a = Attrappe()
+            let stand = DispatchGroup()
+            stand.enter()
+            speicher.set("ab01ff", forKey: PushZentrale.markeSchluessel)
+            a.setze("push_geraet_aktiv", .sobald(stand, klappt ? "false" : "true"))
+            if !klappt { a.setze("push_geraet_anmelden", .fehler("P0001", "Nein.")) }
+            buehne.zeige(PushSchalter(zentrale: zentrale).environment(a.sitzung()).id(klappt))
+            func an() -> Bool { buehne.knoten().contains { $0.label == PushSchalter.titel && $0.wert == "1" } }
+            await bis("Der Stand ist gefragt") { a.aufrufe("push_geraet_aktiv").count == 1 }
+            XCTAssertTrue(buehne.tippe(PushSchalter.titel))
+            await bis("Geschaltet") { buehne.enthaelt(klappt ? "Benachrichtigungen sind eingeschaltet." : "Nein.") && an() == klappt }
+            stand.leave()
+            let gewechselt = await buehne.warte(hoechstens: 1) { an() != klappt }
+            XCTAssertEqual(gewechselt, !klappt, "Der Schalter steht auf \(an() ? "an" : "aus")")
+        }
     }
 
     // MARK: - Alle Folgen
