@@ -4,8 +4,9 @@
  * Jeder Schritt haelt sein Formular selbst und ruft beim Weiter erst seine
  * RPC, dann `k.weiter`. Ein Fehler mit Feld steht rot am Feld; sobald man
  * dort tippt, verschwindet er (useFeldfehler). Jeder Schritt liefert
- * Sections fuer die gruppierte Liste des Rahmens; die Knoepfe legt er mit
- * `.fuss(...)` in die feste Leiste unten.
+ * Sections; `.fuss(...)` macht daraus die Seite mit den Knoepfen in der festen
+ * Leiste unten. Wechselt der Inhalt, bleibt sie dieselbe, sonst ginge ein
+ * laufender Vorgang verloren.
  */
 
 import SwiftUI
@@ -61,20 +62,22 @@ struct SchrittPasswort: View {
     @State private var fehler: Profil.Fehler?
 
     var body: some View {
-        if k.zustand.erledigt(.passwort) {
-            SchrittHinweis(text: "Dein Passwort ist gesetzt.", ok: true)
-                .fuss(OnboardingAktionen(k: k, speichern: k.weiter))
-        } else {
-            Section {
-                FormFeld(label: "Neues Passwort", text: $passwort.nimmt($fehler, an: "passwort"), fehler: fehler.an("passwort"),
-                         inhaltsTyp: .newPassword, gross: .never, geheim: true, bedienName: "Passwort")
-                FormFeld(label: "Passwort wiederholen", text: $wiederholung.nimmt($fehler, an: "wiederholung"), fehler: fehler.an("wiederholung"),
-                         inhaltsTyp: .newPassword, gross: .never, geheim: true, bedienName: "Passwort wiederholen")
-            } footer: {
-                Text(PasswortTexte.setzenUnterzeile).font(.footnote).foregroundStyle(Farbe.ink2)
+        let erledigt = k.zustand.erledigt(.passwort)
+        Group {
+            if erledigt {
+                SchrittHinweis(text: "Dein Passwort ist gesetzt.", ok: true)
+            } else {
+                Section {
+                    FormFeld(label: "Neues Passwort", text: $passwort.nimmt($fehler, an: "passwort"), fehler: fehler.an("passwort"),
+                             inhaltsTyp: .newPassword, gross: .never, geheim: true, bedienName: "Passwort")
+                    FormFeld(label: "Passwort wiederholen", text: $wiederholung.nimmt($fehler, an: "wiederholung"), fehler: fehler.an("wiederholung"),
+                             inhaltsTyp: .newPassword, gross: .never, geheim: true, bedienName: "Passwort wiederholen")
+                } footer: {
+                    Text(PasswortTexte.setzenUnterzeile).font(.footnote).foregroundStyle(Farbe.ink2)
+                }
             }
-            .fuss(OnboardingAktionen(k: k, speichern: speichern))
         }
+        .fuss(OnboardingAktionen(k: k, speichern: erledigt ? k.weiter : speichern))
     }
 
     private func speichern() async -> Ergebnis {
@@ -315,33 +318,141 @@ struct SchrittNotfallkontakt: View {
 
 // MARK: - Mandat
 
+/**
+ * `mandat_erteilen` legt jedes Mal ein neues Mandat an und widerruft das alte.
+ * Vor jedem Senden und nach fehlender Antwort sagt deshalb der neue Stand, ob
+ * es schon eins gibt. Steht es, holt ein weiterer Tipp nur den Rest nach.
+ */
 struct SchrittMandat: View {
+    @Environment(Sitzung.self) private var sitzung
     let k: OnboardingKontext
 
+    /// Womit ein Auftrag hinausging.
+    private struct Angaben: Hashable {
+        let iban: String
+        let inhaber: String
+        let text: String
+    }
+
+    @State private var vorgang = Vorgang()
     @State private var kontoinhaber = ""
     @State private var iban = ""
-    @State private var bestaetigt = false
+    /// Der Text (mit dem Glaeubiger), dem jemand zugestimmt hat. Steht ein anderer da, gilt es nicht mehr.
+    @State private var zugestimmt: String?
+    @State private var unbeantwortet: Set<Angaben> = []
+    /// Hier gerade erteilt, nur die Freischaltung fehlt noch. Dann gibt es dafuer noch den Haken.
+    @State private var erteilt = false
+
+    private var schritt: OnboardingLogik.MandatSchritt {
+        OnboardingLogik.mandatSchritt(erledigt: erteilt || k.zustand.erledigt(.mandat), vorschau: k.zustand.mandat)
+    }
 
     var body: some View {
-        let m = k.zustand.mandat
-        switch OnboardingLogik.mandatSchritt(erledigt: k.zustand.erledigt(.mandat), vorschau: m) {
-        case .liegtVor:
-            SchrittHinweis(text: "Für dich liegt ein SEPA-Mandat vor. Wechseln kannst du es später im Konto.", ok: true)
-                .fuss(OnboardingAktionen(k: k, speichern: k.weiter))
-        case .gesperrt:
-            // Ohne Mandatstext, ohne Glaeubigerdaten oder ohne Vorschau kein Mandat (Teil 21, W10).
-            SchrittHinweis(text: OnboardingLogik.mandatFehlt, warnung: true)
-                .fuss(OnboardingAktionen(k: k, gesperrt: true, speichern: k.weiter))
-        case let .formular(mandatstext):
-            // Jede Person zahlt selbst (TCM-129). Der Kontoinhaber ist fuer alle Pflicht und beginnt leer.
-            MandatFelder(mandatstext: mandatstext, kontoinhaber: $kontoinhaber, iban: $iban, bestaetigt: $bestaetigt)
-            .fuss(OnboardingAktionen(
-                k: k, weiterText: "Mandat erteilen",
-                gesperrt: kontoinhaber.trimmingCharacters(in: .whitespaces).isEmpty
-            ) {
-                let r = await k.daten.erteileMandat(iban: iban, kontoinhaber: kontoinhaber, bestaetigt: bestaetigt)
-                return r.ok ? await k.weiter() : r
-            })
+        Group {
+            switch schritt {
+            case .liegtVor:
+                SchrittHinweis(text: "Für dich liegt ein SEPA-Mandat vor. Wechseln kannst du es später im Konto.", ok: true)
+            case .gesperrt:
+                // Ohne Mandatstext, ohne Glaeubigerdaten oder ohne Vorschau kein Mandat (Teil 21, W10). Kam es erst beim
+                // Absenden heraus, steht es schon am Knopf.
+                if vorgang.fehler?.text != OnboardingLogik.mandatFehlt { SchrittHinweis(text: OnboardingLogik.mandatFehlt, warnung: true) }
+            case let .formular(mandatstext):
+                // Jede Person zahlt selbst (TCM-129). Der Kontoinhaber ist fuer alle Pflicht und beginnt leer.
+                MandatFelder(
+                    mandatstext: mandatstext,
+                    kontoinhaber: Binding(get: { kontoinhaber }, set: { kontoinhaber = $0; vorgang.eingabeGeaendert("kontoinhaber") }),
+                    iban: Binding(get: { iban }, set: { iban = $0; vorgang.eingabeGeaendert("iban") }),
+                    bestaetigt: Binding(
+                        get: { zugestimmt == mandatstext },
+                        set: { zugestimmt = $0 ? mandatstext : nil; vorgang.eingabeGeaendert("bestaetigt") }
+                    ),
+                    ibanFehler: vorgang.feldfehler("iban")
+                )
+                .eingabenStehen(vorgang.gesperrt)
+            }
+        }
+        .fuss(aktionen)
+    }
+
+    private var aktionen: OnboardingAktionen {
+        guard case let .formular(text) = schritt else {
+            return OnboardingAktionen(k: k, gesperrt: schritt == .gesperrt, vorgang: vorgang) { _, lauf in
+                await rest(lauf, eigenes: erteilt, neu: false)
+            }
+        }
+        let inhaber = kontoinhaber.trimmingCharacters(in: .whitespacesAndNewlines)
+        return OnboardingAktionen(k: k, weiterText: "Mandat erteilen", gesperrt: inhaber.isEmpty, vorgang: vorgang) { _, lauf in
+            if let f = Kontodaten.mandatFehler(iban: iban, bestaetigt: zugestimmt == text) { return Fehlschlag(text: f.meldung, feld: f.feld) }
+            return await erteile(Angaben(iban: Iban.normalisiert(iban), inhaber: inhaber, text: text), lauf)
+        }
+    }
+
+    private func erteile(_ angaben: Angaben, _ lauf: Int) async -> Fehlschlag? {
+        // Ob ein frueherer Versuch ankam, weiss auch der naechste nicht, solange die App nicht nachsehen konnte.
+        let offen = Fehlschlag(text: OnboardingLogik.mandatOffen, ohneAntwort: true)
+        let stand: OnboardingZustand
+        do {
+            stand = try await k.daten.mandatNachsehen()
+        } catch {
+            return unbeantwortet.isEmpty ? Fehlschlag(text: Meldung.aus(error).text) : offen
+        }
+        // Abgemeldet: Ab hier geht nichts mehr hinaus.
+        guard vorgang.gilt(lauf), !Task.isCancelled else { return nil }
+        if stand.erledigt(.mandat) { return await vorhanden(stand, angaben, lauf) }
+        k.zeige(stand)
+        switch OnboardingLogik.mandatSchritt(erledigt: false, vorschau: stand.mandat) {
+        case .formular(angaben.text): break
+        case .formular: return Fehlschlag(text: KontoLogik.mandatstextNeu)
+        default: return Fehlschlag(text: OnboardingLogik.mandatFehlt)
+        }
+
+        let r = await k.daten.erteileMandat(iban: angaben.iban, kontoinhaber: angaben.inhaber, bestaetigt: true)
+        if r.ok { return await rest(lauf, eigenes: true, neu: true) }
+        guard r.ohneAntwort else {
+            // Abgelehnt: Steht spaeter ein Mandat da, ist es nicht dieses.
+            unbeantwortet.remove(angaben)
+            return Fehlschlag(text: r.meldung, feld: r.feld)
+        }
+        unbeantwortet.insert(angaben)
+        guard let neu = try? await k.daten.mandatNachsehen() else { return offen }
+        if neu.erledigt(.mandat) { return await vorhanden(neu, angaben, lauf) }
+        k.zeige(neu)
+        return offen
+    }
+
+    /// Es liegt schon ein Mandat vor. Das eigene ist es nur, wenn nichts anderes hinausging als genau diese Angaben.
+    private func vorhanden(_ stand: OnboardingZustand, _ angaben: Angaben, _ lauf: Int) async -> Fehlschlag? {
+        if unbeantwortet == [angaben] { return await rest(lauf, eigenes: true, neu: true) }
+        k.zeige(stand)
+        // Der Knopf fuehrt danach weiter: erst lesen lassen.
+        return Fehlschlag(text: OnboardingLogik.mandatInzwischen, ohneAntwort: true, sofort: true)
+    }
+
+    /// Neu laden und freischalten. `neu`: Das Mandat steht erst seit diesem Versuch.
+    private func rest(_ lauf: Int, eigenes: Bool, neu: Bool) async -> Fehlschlag? {
+        switch await k.naechstes() {
+        case let .gescheitert(grund, stand):
+            if Task.isCancelled { return nil }
+            // Ist es inzwischen widerrufen, steht wieder das Formular da.
+            erteilt = eigenes && stand?.erledigt(.mandat) != false
+            if let stand { k.zeige(stand) }
+            return Fehlschlag(text: grund.meldung, wiederholbar: grund.ohneAntwort, sofort: neu)
+        case let .geschafft(stand, freigeschaltet, gehe):
+            if Task.isCancelled { return nil }
+            let titel = OnboardingLogik.freigeschaltetTitel
+            if freigeschaltet, eigenes, stand?.erledigt(.mandat) == true, vorgang.gilt(lauf) {
+                let konto = sitzung.kontoRunde
+                vorgang.gelungen(lauf) { _ in
+                    // Verschwindet die Seite mit der Abmeldung, traefe der Wechsel schon das naechste Konto.
+                    guard sitzung.kontoRunde == konto else { return }
+                    FehlerAnsage.beimWechsel(titel)
+                    gehe()
+                }
+            } else {
+                if freigeschaltet { _ = vorgang.sofortGelungen(lauf, meldung: titel) }
+                gehe()
+            }
+            return nil
         }
     }
 }
@@ -353,7 +464,6 @@ struct MandatFelder: View {
     @Binding var kontoinhaber: String
     @Binding var iban: String
     @Binding var bestaetigt: Bool
-    /// Im Konto steht der Fehler am Feld, im Onboarding unten.
     var ibanFehler: String?
 
     var body: some View {

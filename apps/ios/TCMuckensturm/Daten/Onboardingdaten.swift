@@ -111,7 +111,7 @@ struct Onboardingdaten: Sendable {
 
     /// Alles fuer den Assistenten in einem Zug; nil ohne Person (Thekengeraet). Wirft eine Meldung.
     func laden() async throws -> OnboardingZustand? {
-        let onboarding = Onboarding.meinOnboardingLesen(try await rpc.json("mein_onboarding"))
+        let onboarding = Onboarding.meinOnboardingLesen(try await rpc.json("mein_onboarding", felder: ["person_id", "schritte"]))
         if onboarding.personId.isEmpty { return nil }
         async let profil = konto.profil()
         async let zustimmungen: [Zustimmung] = rpc.liste("meine_zustimmungen")
@@ -129,6 +129,12 @@ struct Onboardingdaten: Sendable {
             merkmale: einwilligungen,
             mailOptionen: zeilen.first { $0.code == OnboardingZustand.mailMerkmal }?.optionen ?? []
         )
+    }
+
+    /// Wie `laden`, fuer die Frage, ob es schon ein Mandat gibt: Ohne Person und ohne den Schritt ist nicht nachgesehen.
+    func mandatNachsehen() async throws -> OnboardingZustand {
+        guard let stand = try await laden(), stand.schritt(.mandat) != nil else { throw Rpc.fremdeAntwort }
+        return stand
     }
 
     private static func objekt(_ werte: [String: String]) -> AnyJSON {
@@ -172,7 +178,7 @@ struct Onboardingdaten: Sendable {
 
     /// Das SEPA-Mandat, wie im Konto (Kontodaten.erteileMandat).
     func erteileMandat(iban: String, kontoinhaber: String, bestaetigt: Bool) async -> Ergebnis {
-        await konto.erteileMandat(iban: iban, kontoinhaber: kontoinhaber, bestaetigt: bestaetigt)
+        await Kontodaten(rpc).erteileMandat(iban: iban, kontoinhaber: kontoinhaber, bestaetigt: bestaetigt)
     }
 
     /// LK und nuLiga-ID, wie im Konto.
@@ -191,6 +197,12 @@ struct Onboardingdaten: Sendable {
 
     /// Schaltet das Konto frei. Fehlt noch etwas, nennt die Meldung der Datenbank es.
     func schliesseAb() async -> Abschluss {
-        Abschluss(ergebnis: await schreiben("Dein Konto ist freigeschaltet.", "onboarding_abschliessen"))
+        do {
+            // Sie antwortet mit dem Zeitpunkt. Was davor steht, antwortet auch mit 200, aber nicht so.
+            let _: String = try await rpc.wert("onboarding_abschliessen")
+            return Abschluss(ergebnis: .erfolg("Dein Konto ist freigeschaltet."))
+        } catch {
+            return Abschluss(ergebnis: .fehler(Meldung.aus(error)))
+        }
     }
 }

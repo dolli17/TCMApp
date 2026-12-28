@@ -167,7 +167,8 @@ final class OnboardingBildschirmTests: BildschirmTestfall {
             let sitzung = a.sitzung()
             let k = OnboardingKontext(
                 zustand: zustand, daten: Onboardingdaten(client: sitzung.client), weiter: { .erfolg("") }, zurueck: {},
-                ueberspringen: { .erfolg("") }, letzter: key == .einstellungen
+                ueberspringen: { .erfolg("") }, letzter: key == .einstellungen,
+                naechstes: { .geschafft(nil, freigeschaltet: false) {} }, zeige: { _ in }
             )
             OnboardingRahmen(kicker: OnboardingLogik.kicker, titel: titel) {
                 switch key {
