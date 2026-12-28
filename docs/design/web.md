@@ -193,8 +193,11 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
   - Vom Abschicken bis dahin ruht das Blatt, ohne grau zu werden: Tippen und weitere Klicks ändern nichts, sonst stünde
     der Haken neben Eingaben, die niemand gespeichert hat. Nach einem Fehler geht es mit denselben Eingaben weiter. ✕,
     Escape, der Klick daneben und Links gehen immer und sofort; `danach` entfällt, damit es kein neu geöffnetes Blatt
-    schließt. „Abbrechen“ in einer Rückfrage bekommt `{...gesperrt(laeuft)}`: Sonst sähe es aus, als ließe sich das
-    Abgeschickte noch stoppen.
+    schließt. „Abbrechen“ in einer Rückfrage bekommt `{...gesperrt(laeuft, meldung)}`: Sonst sähe es
+    aus, als ließe sich das Abgeschickte noch stoppen. Mit dem Haken geht es wieder, auch wenn die Seite noch lädt.
+  - **Eine Rückfrage über einem Blatt** („Serie beenden“, „Neue Fassung veröffentlichen?“) gehört zu ihm: Beide ruhen und
+    gehen nach dem Haken zusammen zu. Schließt jemand beim Senden nur die Rückfrage, geht das Blatt mit dem Erfolg zu, und
+    der Toast sagt es. Ein Fehler steht immer im Blatt; als Toast läge er dahinter.
   - Solange `laeuft` gilt, geht dasselbe Blatt nicht noch einmal auf: Sein Auslöser bekommt `{...gesperrt(laeuft)}`
     (`Listenzeile` und `GruppenZeile`: `gesperrt`). Frei wird er erst mit den neu geladenen Werten. Mit den alten
     überschriebe das nächste Speichern, was gerade gespeichert wurde. Der Hook gehört deshalb zum Auslöser, nicht ins Blatt.
@@ -206,9 +209,15 @@ und Kapsel liegen nur während eines Vorgangs im Knopf; in Ruhe sieht er aus wie
     Zeilen, die ganze Karte), hält `useGehalten` bis zum Wechsel fest. Ob es noch etwas zu zeigen gibt,
     entscheidet deshalb das Bauteil (`WiederAufnehmen`, `SchluesselKarte`), nicht die Seite: Sie nähme es zu früh weg.
   - Gibt die Aktion `mehr` zurück, kommt nach dem Haken der Toast. `sofort` heißt: anders als erwartet („Keine
-    Änderungen.“, nur zum Teil gelungen), gleich weiter ohne Haken.
+    Änderungen.“, nur zum Teil gelungen), gleich weiter ohne Haken. So auch, wenn von einer Serie andere oder gar keine
+    Termine betroffen sind, wenn „Einladen“ einen Zugang schon vorfindet und wenn beim Thekengerät noch ein Passwort steht.
   - Ohne Haken bleiben kleine Knöpfe in Zeilen und im Kopf, Textknöpfe, reine Navigation und Zwischenschritte.
-  - Noch mit Toast: Serien, Rechtstexte, Rollen, Zugang, Finanzen, Anträge, Rückmeldungen.
+    Auch „Einladung erneut senden“, weil der Knopf stehen bleibt und die Meldung mehr sagt, und Schalter ohne Rückfrage
+    (Rolle „Platzwart“).
+  - Noch mit Toast: Finanzen, Anträge, Rückmeldungen.
+- **Bleibt die Antwort aus**, sagt `mitAntwort` „Bitte lade die Seite neu und prüfe, …“. Legt ein zweiter Versuch etwas
+  doppelt an oder lehnt die Datenbank ihn missverständlich ab, bekommt es als zweiten Wert den eigenen Satz, was zuerst zu
+  prüfen ist (Serie anlegen, neue Fassung, Einladung, „Konto löschen“).
 - „Eingaben verwerfen?“ fragt nur nach dem, was noch nicht abgeschickt ist (`vermerken`): auch nach dem, was jemand in einem
   Formular mit Kapsel tippt, während es speichert, und nach einem Fehler wieder nach allem. Was ein Knopf nicht mitschickt,
   steht in einer eigenen `<section>` (Passwort des Thekengeräts, Preis des Getränks).

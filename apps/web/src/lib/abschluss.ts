@@ -15,6 +15,9 @@ import { stilllegen } from "@/lib/knopf-vorgang";
  * Vom Abschicken bis dahin ruht das Blatt (stilllegen): Der Haken stünde sonst neben Eingaben, die niemand gespeichert
  * hat. Wer es vorher schließt, öffnet es erst wieder, wenn `laeuft` vorbei ist (gesperrt): Dann sind auch die neuen
  * Werte da. Mit den alten überschriebe das nächste Speichern, was gerade gespeichert wurde.
+ *
+ * Eine Rückfrage über einem Blatt gehört zu ihm: Beide ruhen, und wer beim Senden nur die Rückfrage schließt, bekommt
+ * die Antwort im Blatt. Nach einem Erfolg geht es zu, sonst schickte man dasselbe noch einmal ab.
  */
 export function useAbschluss() {
   const [meldung, setMeldung] = useState<Meldung | null>(null);
@@ -25,23 +28,24 @@ export function useAbschluss() {
   /** Nach einem Fehler bleibt alles, wie es war, und die Meldung steht am Formular. Eine Rückfrage geht zu: `sonst` mit undToast. */
   function abschicken(aktion: () => Promise<Ergebnis>, danach: () => void, sonst: (fehler: Meldung) => number | void = setMeldung) {
     const knopf = ausloeser();
-    const freigeben = knopf ? stilllegen(knopf) : () => {};
+    const darunter = knopf?.closest("dialog")?.parentElement?.closest("dialog");
+    const darunterOffen = () => !!darunter?.isConnected && darunter.open;
+    const ruht = [knopf, darunter].map((el) => el && stilllegen(el));
+    const freigeben = () => ruht.forEach((auf) => auf?.());
     starte(async () => {
       const e = await mitAntwort(aktion());
       const neu: Meldung = { ok: e.ok, text: e.meldung };
       // Zu ist es schon, bevor React es abbaut: „close“ kommt erst danach.
-      const zu = !knopf?.isConnected || knopf.closest("dialog:not([open])");
+      const weg = !knopf?.isConnected || !!knopf.closest("dialog:not([open])"), zu = weg && !darunterOffen();
       toastWeg(gezeigt.current);
-      if (!zu && e.ok && !e.sofort) {
-        return setMeldung({ ...neu, amKnopf: !e.mehr, danach: (jetzt) => { freigeben(); setMeldung(null); if (jetzt) danach(); } });
+      if (!weg && e.ok && !e.sofort) {
+        return setMeldung({ ...neu, amKnopf: !e.mehr, danach: (jetzt) => { freigeben(); setMeldung(null); if (jetzt || darunterOffen()) danach(); } });
       }
       freigeben();
-      if (zu || !e.ok) {
-        gezeigt.current = (zu ? toast : sonst)(neu) ?? 0;
-        return;
-      }
-      danach();
-      setMeldung(neu); // Toast der Rueckmeldung, die dafür stehen bleiben muss: Beim nächsten Ergebnis geht er wieder
+      if (!zu && !e.ok) return void (gezeigt.current = sonst(neu) ?? 0);
+      if (!zu) danach();
+      if (weg) gezeigt.current = toast(neu);
+      else setMeldung(neu); // Toast der Rueckmeldung, die dafür stehen bleiben muss: Beim nächsten Ergebnis geht er wieder
     });
   }
 

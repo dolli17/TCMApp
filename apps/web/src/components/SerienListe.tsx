@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Database } from "@tcm/core";
 import { BlattKopf } from "@/components/BlattKopf";
 import { serieAendern, serieBeenden } from "@/app/admin/plaetze/aktionen";
@@ -9,8 +9,9 @@ import { Listenzeile } from "@/components/Listenzeile";
 import { useVerwerfenFrage } from "@/components/VerwerfenFrage";
 import { KapselFeld } from "./KapselFeld";
 import { Rueckfrage } from "./Rueckfrage";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { mitAntwort, Rueckmeldung } from "@/components/Rueckmeldung";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
+import { gesperrt, useAbschluss } from "@/lib/abschluss";
 
 /** Eine Zeile aus serien_uebersicht. */
 export type SerienZeile = Database["public"]["Functions"]["serien_uebersicht"]["Returns"][number];
@@ -36,20 +37,21 @@ function artTon(art: string): string {
  * und genau das ist die Frage, die bei einem Streit gestellt wird.
  */
 export function SerienListe({ serien, beendet }: { serien: SerienZeile[]; beendet: boolean }) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
+  const abschluss = useAbschluss();
+  const { meldung, setMeldung, laeuft } = abschluss;
   const [bearbeitet, setBearbeitet] = useState<SerienZeile | null>(null);
-  const [laeuft, starte] = useTransition();
+  // Auch ohne Liste: Mit der letzten Serie ist sie weg, bevor der Haken im Blatt steht.
+  const blatt = bearbeitet
+    ? <SerienFenster serie={bearbeitet} abschluss={abschluss} onSchliessen={() => setBearbeitet(null)} />
+    : meldung && <Rueckmeldung meldung={meldung} />;
 
   if (serien.length === 0) {
-    return <Leerzustand text={beendet ? "Noch keine beendeten Serien." : "Keine laufenden Serien."} />;
+    return <>{blatt}<Leerzustand text={beendet ? "Noch keine beendeten Serien." : "Keine laufenden Serien."} /></>;
   }
 
   return (
     <>
-      {meldung && (
-        <Rueckmeldung meldung={meldung} />
-      )}
-
+      {blatt}
       <div className="serien-tabelle">
         <table aria-label="Serien">
           <thead>
@@ -83,12 +85,12 @@ export function SerienListe({ serien, beendet }: { serien: SerienZeile[]; beende
                   </span>
                 </td>
                 <td>
-                  <button data-laden
+                  <button
                     type="button"
                     className="mehr-knopf"
                     aria-label={`${s.titel}, ${WOCHENTAGE[s.wochentag]} ${String(s.beginn).slice(0, 5)} bearbeiten`}
-                    disabled={laeuft}
-                    onClick={() => setBearbeitet(s)}
+                    onClick={() => { setMeldung(null); setBearbeitet(s); }}
+                    {...gesperrt(laeuft)}
                   >
                     <span aria-hidden="true">···</span>
                   </button>
@@ -99,23 +101,6 @@ export function SerienListe({ serien, beendet }: { serien: SerienZeile[]; beende
         </table>
       </div>
       <p className="serien-fuss">Eine Serie beenden löscht nur künftige Termine. Was schon war, bleibt in der Belegung.</p>
-
-      {bearbeitet && (
-        <SerienFenster
-          serie={bearbeitet}
-          laeuft={laeuft}
-          starte={starte}
-          melde={(e) => setMeldung({ ok: e.ok, text: e.meldung })}
-          onSchliessen={() => setBearbeitet(null)}
-          onBeenden={() =>
-            starte(async () => {
-              const e = await serieBeenden(bearbeitet.id);
-              setMeldung({ ok: e.ok, text: e.meldung });
-              if (e.ok) setBearbeitet(null);
-            })
-          }
-        />
-      )}
     </>
   );
 }
@@ -128,16 +113,14 @@ export function SerienListe({ serien, beendet }: { serien: SerienZeile[]; beende
  * Historie der alten mitzuschleppen — deshalb stehen sie hier nur als Text.
  */
 function SerienFenster({
-  serie, laeuft, starte, melde, onSchliessen, onBeenden,
+  serie, abschluss: { meldung, setMeldung, laeuft, abschicken }, onSchliessen,
 }: {
   serie: SerienZeile;
-  laeuft: boolean;
-  starte: (f: () => void | Promise<void>) => void;
-  melde: (e: { ok: boolean; meldung: string }) => void;
+  abschluss: ReturnType<typeof useAbschluss>;
   onSchliessen: () => void;
-  onBeenden: () => void;
 }) {
   const [beendenFrage, setBeendenFrage] = useState(false);
+  const frageZu = () => setBeendenFrage(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const { fenster, rueckfrage } = useVerwerfenFrage(dialog, onSchliessen);
   const [von, setVon] = useState(String(serie.beginn).slice(0, 5));
@@ -152,19 +135,19 @@ function SerienFenster({
   }, []);
 
   function speichern(verdraengen: boolean) {
-    starte(async () => {
-      const e = await serieAendern({
+    abschicken(async () => {
+      const e = await mitAntwort(serieAendern({
         serieId: serie.id,
         beginn: von,
         ende: bis,
         titel,
         gueltigBis: ende,
         verdraengen,
-      });
-      melde(e);
-      setKollisionen(e.kollisionen ?? null);
-      if (e.ok) onSchliessen();
-    });
+      }));
+      // Verdrängen ist nur für diesen einen Versuch bestätigt. Nach einem Erfolg heißt der Knopf weiter, wie er hieß.
+      if (!e.ok) setKollisionen("kollisionen" in e ? e.kollisionen ?? null : null);
+      return e;
+    }, onSchliessen);
   }
 
   return (
@@ -207,6 +190,7 @@ function SerienFenster({
           </label>
         </div>
 
+        {meldung && <Rueckmeldung meldung={meldung} />}
         <div className="fenster-fuss">
           <button
             type="button"
@@ -214,7 +198,7 @@ function SerienFenster({
             disabled={laeuft || titel.trim() === ""}
             onClick={() => speichern(kollisionen !== null)}
           >
-            <KnopfInhalt laedt={laeuft} ladetext="Wird gespeichert…">
+            <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gespeichert…">
               {kollisionen === null
                 ? "Änderung speichern"
                 : `${kollisionen} ${kollisionen === 1 ? "Buchung" : "Buchungen"} verdrängen`}
@@ -226,13 +210,18 @@ function SerienFenster({
         <div className="liste-gruppe">
           <Listenzeile titel="Serie beenden" gefahr pfeil={false} onClick={() => setBeendenFrage(true)} />
           {beendenFrage && (
-            <Rueckfrage name="Serie beenden" gefahr onAbbrechen={() => setBeendenFrage(false)}>
+            <Rueckfrage name="Serie beenden" gefahr onAbbrechen={frageZu}>
               <span>Die künftigen Termine der Serie werden abgesagt. Vergangene bleiben stehen.</span>
               <span className="knopfreihe">
-                <button data-laden type="button" className="knopf gefahr klein" disabled={laeuft} onClick={onBeenden}>
-                  {serie.kuenftige} Termine absagen
+                <button
+                  type="button"
+                  className="knopf gefahr klein"
+                  disabled={laeuft}
+                  onClick={() => abschicken(() => serieBeenden(serie.id, serie.kuenftige), onSchliessen, (fehler) => { frageZu(); setMeldung(fehler); })}
+                >
+                  <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird abgesagt…">{`${serie.kuenftige} Termine absagen`}</KnopfInhalt>
                 </button>
-                <button type="button" className="knopf leise klein" onClick={() => setBeendenFrage(false)}>
+                <button type="button" className="knopf leise klein" onClick={frageZu} {...gesperrt(laeuft, meldung)}>
                   Doch nicht
                 </button>
               </span>

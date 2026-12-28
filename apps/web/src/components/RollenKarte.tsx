@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useOptimistic, useState } from "react";
 import { ROLLEN, hatVolleRechte, type Rolle, type RollenInfo } from "@tcm/core";
 import { rolleSetzen } from "@/app/admin/mitglieder/[id]/aktionen";
 import { Rueckfrage } from "./Rueckfrage";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { mitAntwort, Rueckmeldung } from "@/components/Rueckmeldung";
+import { gesperrt, undToast, useAbschluss } from "@/lib/abschluss";
 
 interface Props {
   mitgliedId: string;
@@ -26,35 +27,33 @@ interface Props {
  * nicht mehr.
  */
 export function RollenKarte(props: Props) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [laeuft, starte] = useTransition();
+  const { meldung, setMeldung, laeuft, starte, abschicken } = useAbschluss();
   // Volle Rechte gehen nur über eine Rückfrage, in beide Richtungen.
   const [frage, setFrage] = useState<{ rolle: Rolle; erteilen: boolean } | null>(null);
-  // Die Schalter springen sofort um und gehen bei einem Fehler zurück.
-  const [rollen, setRollen] = useState<string[]>(props.rollen);
+  const frageZu = () => setFrage(null);
+  // Die Schalter springen sofort um und gehen bei einem Fehler von selbst zurück.
+  const [rollen, setRollen] = useOptimistic(props.rollen);
 
-  function rolle(r: Rolle, erteilen: boolean) {
-    const vorher = rollen;
-    setRollen(erteilen ? [...vorher, r] : vorher.filter((x) => x !== r));
-    starte(async () => {
-      const e = await rolleSetzen(props.mitgliedId, r, erteilen);
-      const voll = erteilen && e.ok && hatVolleRechte([r]);
-      setMeldung({ ok: e.ok, text: voll ? `${e.meldung} ${props.vorname} hat jetzt volle Rechte.` : e.meldung });
-      setFrage(null);
-      if (!e.ok) setRollen(vorher);
-    });
+  function setzen(r: Rolle, erteilen: boolean) {
+    setRollen(erteilen ? [...rollen, r] : rollen.filter((x) => x !== r));
+    return mitAntwort(rolleSetzen(props.mitgliedId, r, erteilen));
   }
+
+  const bestaetigt = (r: Rolle, erteilen: boolean) => abschicken(async () => {
+    const e = await setzen(r, erteilen);
+    return e.ok && erteilen ? { ...e, meldung: `${e.meldung} ${props.vorname} hat jetzt volle Rechte.`, mehr: true } : e;
+  }, frageZu, undToast(frageZu));
 
   // Die letzte Rolle mit vollen Rechten im Verein bleibt gesperrt. Wer
   // Vorstand und App Admin zugleich ist, darf eine davon abgeben.
   const volleRollen = rollen.filter((r) => hatVolleRechte([r]));
-  const gesperrt = (r: RollenInfo) =>
+  const letzte = (r: RollenInfo) =>
     r.vollRechte && props.einzigeVolleRechte && volleRollen.length === 1 && volleRollen[0] === r.rolle;
 
   function rollenZeile(r: RollenInfo) {
     const hat = rollen.includes(r.rolle);
     const ohneLogin = r.brauchtZugang && !props.hatLogin && !hat;
-    const sperre = gesperrt(r);
+    const sperre = letzte(r);
 
     return (
       <div className="einstellung" key={r.rolle}>
@@ -70,7 +69,7 @@ export function RollenKarte(props: Props) {
           <Rueckfrage
             name={`${r.label} ${frage.erteilen ? "erteilen" : "entziehen"}`}
             gefahr={!frage.erteilen}
-            onAbbrechen={() => setFrage(null)}
+            onAbbrechen={frageZu}
           >
             <span>
               {frage.erteilen
@@ -78,18 +77,14 @@ export function RollenKarte(props: Props) {
                 : `${props.vorname} verliert die vollen Rechte als ${r.label}.`}
             </span>
             <span className="knopfreihe">
-              <button className="knopf leise klein" disabled={laeuft} onClick={() => setFrage(null)} autoFocus>
+              <button className="knopf leise klein" onClick={frageZu} autoFocus {...gesperrt(laeuft, meldung)}>
                 Abbrechen
               </button>
-              {frage.erteilen ? (
-                <button className="knopf klein" disabled={laeuft} onClick={() => rolle(r.rolle, true)}>
-                  <KnopfInhalt laedt={laeuft} ladetext="Wird erteilt…">Wirklich erteilen</KnopfInhalt>
-                </button>
-              ) : (
-                <button className="knopf gefahr klein" disabled={laeuft} onClick={() => rolle(r.rolle, false)}>
-                  <KnopfInhalt laedt={laeuft} ladetext="Wird entzogen…">Wirklich entziehen</KnopfInhalt>
-                </button>
-              )}
+              <button className={`knopf klein${frage.erteilen ? "" : " gefahr"}`} disabled={laeuft} onClick={() => bestaetigt(r.rolle, frage.erteilen)}>
+                <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext={frage.erteilen ? "Wird erteilt…" : "Wird entzogen…"}>
+                  {frage.erteilen ? "Wirklich erteilen" : "Wirklich entziehen"}
+                </KnopfInhalt>
+              </button>
             </span>
           </Rueckfrage>
         ) : (
@@ -103,10 +98,16 @@ export function RollenKarte(props: Props) {
               // Volle Rechte erteilen oder entziehen nur mit Rückfrage:
               // das eine öffnet Mitglieder und Kasse, das andere sperrt
               // womöglich jemanden aus. Alles andere geht sofort.
+              const erteilen = e.target.checked;
               if (r.vollRechte) {
                 setMeldung(null);
-                setFrage({ rolle: r.rolle, erteilen: e.target.checked });
-              } else rolle(r.rolle, e.target.checked);
+                setFrage({ rolle: r.rolle, erteilen });
+              } else {
+                starte(async () => {
+                  const antwort = await setzen(r.rolle, erteilen);
+                  setMeldung({ ok: antwort.ok, text: antwort.meldung });
+                });
+              }
             }}
           />
         )}

@@ -152,12 +152,17 @@ export function ToastOrt() {
 /**
  * Wartet auf eine Server-Aktion. Reißt die Verbindung ab, wirft sie; ohne das
  * hier ersetzte dann die Fehlerseite das Blatt samt den Eingaben.
+ *
+ * `pruefen` sagt, wo man nachsieht, wenn ein zweiter Versuch mehr tut als der erste (noch eine Serie, noch eine Mail).
  */
-export async function mitAntwort<E extends Ergebnis>(aktion: Promise<E>): Promise<E | Ergebnis> {
+export async function mitAntwort<E extends Ergebnis>(
+  aktion: Promise<E>,
+  pruefen = "Bitte lade die Seite neu und prüfe, ob es gespeichert ist, bevor du es noch einmal versuchst.",
+): Promise<E | Ergebnis> {
   try {
     return await aktion;
   } catch {
-    return { ok: false, meldung: "Es kam keine Antwort. Bitte lade die Seite neu und prüfe, ob es gespeichert ist, bevor du es noch einmal versuchst." };
+    return { ok: false, meldung: `Es kam keine Antwort. ${pruefen}` };
   }
 }
 

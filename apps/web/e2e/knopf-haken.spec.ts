@@ -239,6 +239,12 @@ const BLAETTER: { konto: string; pfad: string; auf: string; ab: string; ausfuell
   { konto: NUTZER.vorstand, pfad: "/admin/einstellungen/buchen", auf: "Platz 7 bearbeiten", ab: "Änderungen speichern" },
   { konto: NUTZER.vorstand, pfad: "/admin/einstellungen/buchen", auf: "Doppel bearbeiten", ab: "Speichern" },
   { konto: NUTZER.vorstand, pfad: "/admin/einstellungen/theke", auf: "Theke Clubheim", ab: "Änderungen speichern" },
+  { konto: NUTZER.vorstand, pfad: "/admin/plaetze?ansicht=serien", auf: "Jugendtraining, ", ab: "Änderung speichern" },
+  { konto: NUTZER.vorstand, pfad: `/admin/mitglieder/${PERSON_ID.clara}?teil=zugang`, auf: "Zugang sperren", ab: "Wirklich sperren" },
+  {
+    konto: NUTZER.vorstand, pfad: `/admin/mitglieder/${PERSON_ID.widerruf}?teil=austritt`, auf: "Konto löschen …", ab: "Endgültig löschen",
+    ausfuellen: (d) => d.getByLabel(/Nachnamen tippen/).fill("Widerruf"),
+  },
   {
     konto: NUTZER.vorstand, pfad: `/admin/mitglieder/${PERSON_ID.ausgetreten}`, auf: "Wieder aufnehmen", ab: "Wieder aufnehmen",
     ausfuellen: (d) => d.getByLabel("Beitragsart").selectOption({ index: 1 }),
@@ -274,8 +280,8 @@ test.describe("Knopf: Solange die Antwort aussteht, geht dasselbe Blatt nicht no
       await d.getByRole("button", { name: ab, exact: true }).click();
       await aktion.unterwegs();
       // „Abbrechen“ in der Rückfrage sähe aus, als ließe sich das Abgeschickte noch stoppen.
-      const abbrechen = d.getByRole("button", { name: "Abbrechen", exact: true });
-      if (await abbrechen.count()) {
+      const abbrechen = d.getByRole("button", { name: "Abbrechen", exact: true }), rueckfrage = (await abbrechen.count()) > 0;
+      if (rueckfrage) {
         await expect(abbrechen).toBeDisabled();
         await abbrechen.press("Enter");
         await abbrechen.click({ force: true });
@@ -283,7 +289,7 @@ test.describe("Knopf: Solange die Antwort aussteht, geht dasselbe Blatt nicht no
       await expect(d).toHaveCount(1);
       await page.keyboard.press("Escape");
       await expect(d).toHaveCount(0);
-      if (auf !== K.absenden) await expect(ausloeser).toBeFocused(); // auch gesperrt; dieser eine ist weg, solange die Rückfrage offen ist
+      if (!rueckfrage) await expect(ausloeser).toBeFocused(); // auch gesperrt; eine Rückfrage gibt den Fokus nie zurück
       await expect(ausloeser).toBeDisabled();
       await ausloeser.click({ force: true });
       await expect(d).toHaveCount(0);

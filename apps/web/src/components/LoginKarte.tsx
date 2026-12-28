@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { EINLADUNGS_STATUS_TEXT, type AnmeldungStand, type EinladungsStatus } from "@tcm/core";
+import { useState } from "react";
+import { anmeldedienstSatz, EINLADUNGS_STATUS_TEXT, type AnmeldungStand, type EinladungsStatus } from "@tcm/core";
 // Die Aktion gehört der Verwaltung (Paket der Mitgliederakte); sie stellt
 // loginVerwalten auf LoginAktion unten um (Regel 7 in docs/umbau/17-web-grundlage.md).
 import { loginVerwalten } from "@/app/admin/mitglieder/[id]/login-aktionen";
 import { Rueckfrage } from "./Rueckfrage";
 import { KnopfInhalt } from "@/components/KnopfInhalt";
-import { Rueckmeldung } from "@/components/Rueckmeldung";
+import { mitAntwort, Rueckmeldung } from "@/components/Rueckmeldung";
+import { gesperrt, undToast, useAbschluss, useGehalten } from "@/lib/abschluss";
 
 /**
  * Was die Karte am Zugang auslösen kann. einladen, einladung_erneut und
@@ -44,9 +45,8 @@ function zeitpunkt(wert: string | null): string {
 export function LoginKarte({
   mitgliedId,
   vorname,
-  zustand,
   selbst,
-  einladung = null,
+  ...stand
 }: {
   mitgliedId: string;
   vorname: string;
@@ -55,21 +55,29 @@ export function LoginKarte({
   /** Nur bei offenem Onboarding: wo die Einladung steht. */
   einladung?: EinladungsStatus | null;
 }) {
-  const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
-  const [laeuft, starte] = useTransition();
+  const { meldung, laeuft, abschicken } = useAbschluss();
+  // Mit der Antwort wechseln die Knöpfe. Der geklickte zeigt vorher den Haken.
+  const { zustand, einladung } = useGehalten(stand, meldung);
   // Sperren und Zurücksetzen wirken nach außen, deshalb mit Rückfrage.
   // Sperre aufheben und neu einladen gehen sofort.
   const [frage, setFrage] = useState<"sperren" | "zuruecksetzen" | null>(null);
 
+  const frageZu = () => setFrage(null);
+
   function fuehreAus(aktion: LoginAktion) {
-    starte(async () => {
-      const e = await loginVerwalten(mitgliedId, aktion);
-      setMeldung({ ok: e.ok, text: e.meldung });
-      setFrage(null);
-    });
+    const mail = aktion !== "sperren" && aktion !== "entsperren";
+    abschicken(async () => {
+      const e = await mitAntwort(loginVerwalten(mitgliedId, aktion), mail
+        ? "Die Mail kann trotzdem unterwegs sein: Lade die Seite neu und sieh im Änderungsprotokoll nach, bevor du es noch einmal versuchst."
+        : undefined);
+      // „Erneut senden“ bleibt stehen, und den alten Link gibt es nicht mehr. Beim Einladen kann es anders kommen:
+      // Es gab schon einen Zugang, oder an eine Testadresse geht keine Mail.
+      const sofort = aktion === "einladung_erneut" || (aktion === "einladen" && e.meldung !== anmeldedienstSatz.eingeladen(zustand.email ?? ""));
+      return { ...e, sofort };
+    }, frageZu, frage ? undToast(frageZu) : undefined);
   }
 
-  const gesperrt = zustand.gesperrt;
+  const zu = zustand.gesperrt;
 
   return (
     <section className="karte einstellungen" aria-label="Zugang">
@@ -86,7 +94,7 @@ export function LoginKarte({
       <div className="einstellung">
         <span className="titel">
           Status{" "}
-          {gesperrt ? (
+          {zu ? (
             <span className="marke-klein rot">gesperrt</span>
           ) : zustand.hat_zugang ? (
             <span className="marke-klein gruen">aktiv</span>
@@ -115,35 +123,35 @@ export function LoginKarte({
         {zustand.grund && <p className="hinweis">{zustand.grund}</p>}
       </div>
 
-      {!zustand.hat_zugang && !gesperrt && !zustand.grund && frage === null && (
+      {!zustand.hat_zugang && !zu && !zustand.grund && (
         <div className="detailkopf aktionen">
-          <button data-laden className="knopf" disabled={laeuft} onClick={() => fuehreAus("einladen")}>
-            Einladen
+          <button className="knopf" disabled={laeuft} onClick={() => fuehreAus("einladen")}>
+            <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird eingeladen…">Einladen</KnopfInhalt>
           </button>
         </div>
       )}
 
-      {(zustand.hat_zugang || gesperrt) && frage === null && (
+      {(zustand.hat_zugang || zu) && (
         <div className="detailkopf aktionen">
-          {zustand.hat_zugang && einladung && !gesperrt && (
-            <button data-laden className="knopf" disabled={laeuft} onClick={() => fuehreAus("einladung_erneut")}>
-              Einladung erneut senden
+          {zustand.hat_zugang && einladung && !zu && (
+            <button className="knopf" disabled={laeuft} onClick={() => fuehreAus("einladung_erneut")}>
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gesendet…">Einladung erneut senden</KnopfInhalt>
             </button>
           )}
-          {zustand.hat_zugang && !gesperrt && (
-            <button data-laden className="knopf leise" disabled={laeuft} onClick={() => setFrage("zuruecksetzen")}>
+          {zustand.hat_zugang && !zu && (
+            <button className="knopf leise" onClick={() => setFrage("zuruecksetzen")} {...gesperrt(laeuft)}>
               Passwort zurücksetzen lassen
             </button>
           )}
 
           {selbst ? (
             <span className="beschreibung">Den eigenen Zugang kannst du hier nicht sperren.</span>
-          ) : gesperrt ? (
-            <button data-laden className="knopf leise" disabled={laeuft} onClick={() => fuehreAus("entsperren")}>
-              Sperre aufheben
+          ) : zu ? (
+            <button className="knopf leise" disabled={laeuft} onClick={() => fuehreAus("entsperren")}>
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird aufgehoben…">Sperre aufheben</KnopfInhalt>
             </button>
           ) : (
-            <button data-laden className="knopf gefahr-leise" disabled={laeuft} onClick={() => setFrage("sperren")}>
+            <button className="knopf gefahr-leise" onClick={() => setFrage("sperren")} {...gesperrt(laeuft)}>
               Zugang sperren
             </button>
           )}
@@ -151,33 +159,33 @@ export function LoginKarte({
       )}
 
       {frage === "zuruecksetzen" && (
-        <Rueckfrage name="Passwort zurücksetzen" onAbbrechen={() => setFrage(null)}>
+        <Rueckfrage name="Passwort zurücksetzen" onAbbrechen={frageZu}>
           <span>
             Mail mit Link an <strong>{zustand.email ?? "die hinterlegte Adresse"}</strong> senden?
           </span>
           <span className="knopfreihe">
-            <button className="knopf leise klein" disabled={laeuft} onClick={() => setFrage(null)} autoFocus>
+            <button className="knopf leise klein" onClick={frageZu} autoFocus {...gesperrt(laeuft, meldung)}>
               Abbrechen
             </button>
             <button className="knopf klein" disabled={laeuft} onClick={() => fuehreAus("passwort_zuruecksetzen")}>
-              <KnopfInhalt laedt={laeuft} ladetext="Wird gesendet…">Mail senden</KnopfInhalt>
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gesendet…">Mail senden</KnopfInhalt>
             </button>
           </span>
         </Rueckfrage>
       )}
 
       {frage === "sperren" && (
-        <Rueckfrage name="Zugang sperren" gefahr onAbbrechen={() => setFrage(null)}>
+        <Rueckfrage name="Zugang sperren" gefahr onAbbrechen={frageZu}>
           <span>
             {vorname} kann sich danach nicht mehr anmelden, auch nicht in der App. Lässt sich wieder
             aufheben.
           </span>
           <span className="knopfreihe">
-            <button className="knopf leise klein" disabled={laeuft} onClick={() => setFrage(null)} autoFocus>
+            <button className="knopf leise klein" onClick={frageZu} autoFocus {...gesperrt(laeuft, meldung)}>
               Abbrechen
             </button>
             <button className="knopf gefahr klein" disabled={laeuft} onClick={() => fuehreAus("sperren")}>
-              <KnopfInhalt laedt={laeuft} ladetext="Wird gesperrt…">Wirklich sperren</KnopfInhalt>
+              <KnopfInhalt laedt={laeuft} erfolg={meldung} ladetext="Wird gesperrt…">Wirklich sperren</KnopfInhalt>
             </button>
           </span>
         </Rueckfrage>
