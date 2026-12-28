@@ -246,15 +246,15 @@ private struct VerwaltungInhalt: View {
 private struct PlatzListe: View {
     @Environment(\.zuPlaetze) private var zuPlaetze
     let plaetze: [VerwalteterPlatz]
-    let zustand: [String: PlatzJetzt]
+    let zustand: [String: PlatzJetzt]?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             KleinKopf(titel: "Jetzt", zusatz: "\(plaetze.filter(\.aktiv).count) Plätze aktiv")
             Karte {
                 ForEach(Array(plaetze.enumerated()), id: \.element.id) { i, p in
-                    let jetzt = p.aktiv ? zustand[p.id] : nil
-                    let hinweis = VerwaltungLogik.platzHinweis(aktiv: p.aktiv, jetzt: jetzt)
+                    let jetzt = p.aktiv ? zustand?[p.id] : nil
+                    let hinweis = VerwaltungLogik.platzHinweis(aktiv: p.aktiv, bekannt: zustand != nil, jetzt: jetzt)
                     let fuehrt = VerwaltungLogik.fuehrtZuPlaetzen(jetzt)
                     let zeile = VerwaltungZeile(
                         symbol: .platz(p.kurzname ?? p.name ?? "", gesperrt: hinweis.ton == .rot, aktiv: p.aktiv),

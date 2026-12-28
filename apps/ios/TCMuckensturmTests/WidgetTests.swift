@@ -40,6 +40,28 @@ final class WidgetTests: XCTestCase {
         XCTAssertEqual(neu.ueber(nil), neu)
     }
 
+    /// Der alte Plan bleibt stehen, aber nicht als frisch: Er nennt weiter, wann er geladen wurde.
+    func testOhneTagesplanBleibtDerPlanMitSeinemStand() throws {
+        let ablage = WidgetAblage(datei: FileManager.default.temporaryDirectory.appending(path: "widget-test-\(UUID().uuidString).json"))
+        defer { ablage.loeschen() }
+        let alt = WidgetSchnappschuss.beispiel(jetzt: jetzt)
+        try ablage.speichern(alt)
+        // Eine Datei von vorher kennt das Feld nicht und bleibt lesbar.
+        XCTAssertFalse(try String(contentsOf: ablage.datei, encoding: .utf8).contains("planStand"))
+        XCTAssertEqual(ablage.lesen(), alt)
+        // Zwei Ausfaelle hintereinander, dazwischen wird aus der Datei gelesen.
+        for stunden in [1.0, 2.0] {
+            let spaeter = jetzt.addingTimeInterval(stunden * 3600)
+            try ablage.speichern(WidgetSchnappschuss(stand: spaeter, termine: [], plan: nil, veranstaltungen: []))
+            let s = try XCTUnwrap(ablage.lesen())
+            XCTAssertEqual(s.stand, spaeter)
+            XCTAssertEqual(s.plan, alt.plan)
+            XCTAssertEqual(s.planStand, jetzt)
+        }
+        let wieder = try ablage.speichern(.beispiel(jetzt: jetzt.addingTimeInterval(3 * 3600)))
+        XCTAssertNil(wieder.planStand, "frisch geladen gilt wieder `stand`")
+    }
+
     func testGleicherInhaltOhneZeitpunkt() {
         let a = WidgetSchnappschuss.beispiel(jetzt: jetzt)
         var b = a
