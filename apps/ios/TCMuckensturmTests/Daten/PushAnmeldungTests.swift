@@ -529,19 +529,17 @@ final class PushAnmeldungTests: XCTestCase {
     func testAlleFolgen() async {
         let laenge = ProcessInfo.processInfo.environment["TCM_FOLGEN"].flatMap(Int.init) ?? 2
         let zugaenge = (0...laenge).map { _ in Attrappe() }.map { ($0, Pushdaten(client: $0.client())) }
-        var (gespielt, fehler) = (0, [String]())
+        var fehler: [String] = []
         func weiter(_ folge: [Schritt], warAn: Bool) async {
             for schritt in Schritt.alle where fehler.count < 10 {
                 // Ohne Wirkung: War Push nie an, gibt es davor nichts aufzufrischen oder auszuschalten.
                 if folge.isEmpty && !warAn && schritt.aktion != .einschalten { continue }
                 if schritt.aktion == .nochmalAuffrischen && !folge.contains(where: { $0.aktion == .auffrischen }) { continue }
                 fehler += await spiele(folge + [schritt], warAn: warAn, zugaenge)
-                gespielt += 1
                 if folge.count + 1 < laenge { await weiter(folge + [schritt], warAn: warAn) }
             }
         }
         for warAn in [true, false] { await weiter([], warAn: warAn) }
-        print("Folgen gespielt: \(gespielt)")
         XCTAssertEqual(fehler.count, 0, fehler.prefix(10).joined(separator: "\n"))
     }
 
