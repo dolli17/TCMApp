@@ -38,9 +38,9 @@ export function useAbschluss() {
   /** Dasselbe als `onSubmit`. Nicht als `action`: React leerte die Felder danach auch bei einem Fehler. */
   const absenden = (aktion: (fd: FormData) => Promise<Ergebnis>, danach: () => void) => (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
-    ev.stopPropagation(); // sonst hielte das Fenster die Eingaben auch nach einem Fehler für gespeichert (useVerwerfenFrage)
-    const fd = new FormData(ev.currentTarget);
-    abschicken(() => aktion(fd), danach);
+    const form = ev.currentTarget, fd = new FormData(form), geaendert = form.dataset.geaendert;
+    // Mit dem Abschicken vergisst das Fenster die Eingaben (useVerwerfenFrage). Nach einem Fehler gibt es sie noch.
+    abschicken(() => aktion(fd), danach, () => { if (geaendert != null) form.dataset.geaendert = geaendert; });
   };
 
   return { meldung, setMeldung, laeuft, starte, abschicken, absenden };
